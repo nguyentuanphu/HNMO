@@ -101,6 +101,11 @@ public sealed class MagicEffectsList(IAttackable owner, IAttributeSystem attribu
                     return;
                 }
 
+                if (effect.HasEnd && effect.ExpiresAtUtc is null)
+                {
+                    effect.ExpiresAtUtc = clock.UtcNow + effect.Duration;
+                }
+
                 this.TakeOut(effect.Id);
                 foreach (var powerUp in effect.PowerUps)
                 {
@@ -132,7 +137,7 @@ public sealed class MagicEffectsList(IAttackable owner, IAttributeSystem attribu
 
     /// <summary>Ends the effects which don't outlast a death.</summary>
     /// <returns>The task.</returns>
-    public async ValueTask ClearEffectsAfterDeathAsync() => await this.RemoveAsync(x => x.Definition.StopByDeath).ConfigureAwait(false);
+    public async ValueTask ClearEffectsAfterDeathAsync() => await this.RemoveAsync(x => x.Definition.StopByDeath && !x.IsPurchased).ConfigureAwait(false);
 
     /// <summary>Ends all effects without showing it.</summary>
     public void Dispose()

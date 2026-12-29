@@ -28,8 +28,13 @@ public class MagicEffect(MagicEffectDefinition definition, TimeSpan duration, IR
     public bool HasEnd => this.Duration != Timeout.InfiniteTimeSpan;
 
     /// <summary>Gets or sets a value indicating whether it goes on after the player has left and come back.</summary>
-    /// <remarks>Missing: nobody saves it yet.</remarks>
     public bool KeepsAcrossLogout { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether this effect originated from a purchased cash-shop boost.</summary>
+    public bool IsPurchased { get; set; }
+
+    /// <summary>Gets or sets the UTC expiration timestamp of this effect, when timed.</summary>
+    public DateTime? ExpiresAtUtc { get; set; }
 
     /// <summary>Gets what it does to attributes.</summary>
     public IReadOnlyList<EffectPowerUp> PowerUps { get; } = powerUps;

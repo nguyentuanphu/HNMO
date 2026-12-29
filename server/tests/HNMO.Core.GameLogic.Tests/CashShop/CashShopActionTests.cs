@@ -181,7 +181,7 @@ internal class CashShopActionTests : CashShopTestBase
     /// <param name="expected">The answer.</param>
     [TestCase("package", CashShopGiftResult.PackageNotFound)]
     [TestCase("not for sale", CashShopGiftResult.NotForSale)]
-    [TestCase("timed", CashShopGiftResult.NotForSale)]
+    [TestCase("negative duration", CashShopGiftResult.NotForSale)]
     [TestCase("full", CashShopGiftResult.RecipientStorageFull)]
     [TestCase("empty", CashShopGiftResult.InvalidPriceOption)]
     [TestCase("inactive", CashShopGiftResult.NotForSale)]
@@ -200,9 +200,9 @@ internal class CashShopActionTests : CashShopTestBase
             kind.IsActive = reason != "inactive";
             var package = this.Package(1, reason == "empty" ? [] : [Product(10, kind, reason == "negative" ? -1 : 1000)]);
             package.IsForSale = reason != "not for sale";
-            if (reason == "timed")
+            if (reason == "negative duration")
             {
-                package.Products.First().Duration = TimeSpan.FromDays(7);
+                package.Products.First().Duration = TimeSpan.FromDays(-1);
             }
 
             if (reason == "full")
@@ -356,9 +356,9 @@ internal class CashShopActionTests : CashShopTestBase
     public async Task ChosenProductAsync()
     {
         this.Package(1, Product(10, this.Thing()));
-        var timed = Product(11, this.Thing());
-        timed.Duration = TimeSpan.FromDays(1);
-        var other = this.Package(2, Product(10, this.Thing()), timed);
+        var unavailable = Product(11, this.Thing());
+        unavailable.Duration = TimeSpan.FromDays(-1);
+        var other = this.Package(2, Product(10, this.Thing()), unavailable);
         await this.OpenAsync().ConfigureAwait(false);
         await this.Actions.BuyAsync(this.Player, 1, 0, CashShopCoinType.WCoinC).ConfigureAwait(false);
         await this.Actions.BuyAsync(this.Player, 2, 10, CashShopCoinType.WCoinC).ConfigureAwait(false);
