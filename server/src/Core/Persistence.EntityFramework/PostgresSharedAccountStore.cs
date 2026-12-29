@@ -4,15 +4,20 @@
 
 namespace HNMO.Persistence.EntityFramework;
 
+using System.Globalization;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 
 /// <summary>PostgreSQL-backed <see cref="ICoordinatedSharedCoinStore"/> executing parameterized atomic and two-phase queries against <c>data."Account"</c> and <c>data."CashShopCoinGrant"</c>.</summary>
 /// <remarks>Two-phase commit operations (<see cref="BeginPreparedCoinChangeAsync"/>, <see cref="CommitPreparedAsync"/>, <see cref="RollbackPreparedAsync"/>) require PostgreSQL <c>max_prepared_transactions &gt; 0</c>.</remarks>
 public sealed class PostgresSharedAccountStore : ICoordinatedSharedCoinStore
 {
+    /// <summary>SQL querying the PostgreSQL <c>max_prepared_transactions</c> setting.</summary>
+    internal const string ShowMaxPreparedTransactionsSql = "SHOW max_prepared_transactions";
+
     /// <summary>SQL setting the per-transaction lock timeout before preparing a coin change.</summary>
     internal const string SetLockTimeoutSql = "SET LOCAL lock_timeout = '5000ms'";
 
@@ -127,6 +132,75 @@ public sealed class PostgresSharedAccountStore : ICoordinatedSharedCoinStore
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
         this._connectionString = connectionString;
+    }
+
+    /// <summary>Gets the configured PostgreSQL connection string.</summary>
+    public string ConnectionString => this._connectionString;
+
+    /// <summary>Determines whether two PostgreSQL connection strings target the same host, port, and database (ignoring casing, options, credentials, and default port 5432).</summary>
+    /// <param name="firstConnectionString">The first connection string.</param>
+    /// <param name="secondConnectionString">The second connection string.</param>
+    /// <returns><c>true</c> if both parse cleanly and target the same database; otherwise <c>false</c>.</returns>
+    public static bool TargetsSameDatabase(string? firstConnectionString, string? secondConnectionString)
+    {
+        if (!TryNormalizeTarget(firstConnectionString, out var first)
+            || !TryNormalizeTarget(secondConnectionString, out var second))
+        {
+            return false;
+        }
+
+        return string.Equals(first.Host, second.Host, StringComparison.OrdinalIgnoreCase)
+            && first.Port == second.Port
+            && string.Equals(first.Database, second.Database, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Parses the value returned by <c>SHOW max_prepared_transactions</c>.</summary>
+    /// <param name="rawValue">The raw server setting value.</param>
+    /// <returns>The non-negative integer value, or <c>null</c> when unparseable or negative.</returns>
+    public static int? ParseMaxPreparedTransactions(string? rawValue)
+        => int.TryParse(rawValue?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) && value >= 0
+            ? value
+            : null;
+
+    /// <summary>Builds the startup warning message when <c>max_prepared_transactions</c> is disabled (<c>0</c>).</summary>
+    /// <param name="maxPreparedTransactions">The parsed <c>max_prepared_transactions</c> value.</param>
+    /// <returns>An actionable warning message when <paramref name="maxPreparedTransactions"/> is <c>0</c>; otherwise <c>null</c>.</returns>
+    public static string? BuildMaxPreparedTransactionsWarning(int? maxPreparedTransactions)
+        => maxPreparedTransactions == 0
+            ? "PostgreSQL max_prepared_transactions is 0; two-phase shared-coin commits will fail. Set 'max_prepared_transactions = 64' in postgresql.conf and restart PostgreSQL."
+            : null;
+
+    /// <summary>Checks <c>SHOW max_prepared_transactions</c> and logs an actionable warning if it is <c>0</c>.</summary>
+    /// <param name="logger">The logger receiving any warning.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The parsed setting value, or <c>null</c> if unavailable or unparseable.</returns>
+    public async ValueTask<int?> CheckPreparedTransactionsAsync(ILogger logger, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(logger);
+        try
+        {
+            await using var connection = await this.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using var command = new NpgsqlCommand(ShowMaxPreparedTransactionsSql, connection);
+            var raw = (await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))?.ToString();
+            var parsed = ParseMaxPreparedTransactions(raw);
+            if (BuildMaxPreparedTransactionsWarning(parsed) is { } warning)
+            {
+                logger.LogWarning("{Warning}", warning);
+            }
+
+            return parsed;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+#pragma warning disable CA1031 // Startup diagnostic check must not crash the host when the database is unreachable.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            logger.LogWarning(ex, "Could not verify PostgreSQL max_prepared_transactions on the shared account database.");
+            return null;
+        }
     }
 
     /// <inheritdoc />
@@ -568,6 +642,34 @@ public sealed class PostgresSharedAccountStore : ICoordinatedSharedCoinStore
     {
         ValidateGid(gid);
         return $"ROLLBACK PREPARED '{gid}'";
+    }
+
+    private static bool TryNormalizeTarget(string? connectionString, out (string Host, int Port, string Database) target)
+    {
+        target = default;
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            return false;
+        }
+
+        try
+        {
+            var builder = new NpgsqlConnectionStringBuilder(connectionString);
+            var host = string.Join(',', (builder.Host ?? string.Empty).Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
+            var database = (builder.Database ?? string.Empty).Trim();
+            if (host.Length == 0 || database.Length == 0)
+            {
+                return false;
+            }
+
+            var port = builder.Port > 0 ? builder.Port : 5432;
+            target = (host, port, database);
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
     }
 
     private static void ValidateGid(string gid)
