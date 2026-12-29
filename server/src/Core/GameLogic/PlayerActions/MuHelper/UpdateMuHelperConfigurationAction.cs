@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlayerActions.MuHelper;
 
+using HNMO.GameLogic.MuHelper;
 using HNMO.GameLogic.Views.MuHelper;
 
 /// <summary>Keeps the settings which the client has for its helper.</summary>
@@ -18,6 +19,13 @@ public class UpdateMuHelperConfigurationAction
         if (player.SelectedCharacter is { } character)
         {
             var settings = data.ToArray();
+            var cfg = new FeaturePlugInContainer(player.GameContext.PlugInManager).GetPlugIn<MuHelperFeaturePlugIn>()?.Configuration;
+            if (cfg?.FeatureModes is { } modes)
+            {
+                var vipTier = AutoPlayFeatureModes.GetVipTier(player);
+                settings = modes.SanitizeConfigurationBlob(settings, vipTier, cfg.HigherVipMinLevel, out _);
+            }
+
             character.MuHelperConfiguration = settings;
             player.Show<IMuHelperConfigurationUpdatePlugIn>(x => x.UpdateMuHelperConfigurationAsync(settings));
         }

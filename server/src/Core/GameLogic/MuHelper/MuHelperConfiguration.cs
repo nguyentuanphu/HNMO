@@ -5,6 +5,8 @@
 namespace HNMO.GameLogic.MuHelper;
 
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using HNMO.GameLogic.Properties;
 
 /// <summary>The settings for the helper of the client.</summary>
@@ -37,6 +39,19 @@ public class MuHelperConfiguration
     /// <summary>Gets or sets the highest level. Master levels don't count.</summary>
     [Display(Name = nameof(PlugInResources.MuHelperConfiguration_MaxLevel_Name), ResourceType = typeof(PlugInResources))]
     public int MaxLevel { get; set; }
+
+    /// <summary>Gets or sets the minimum VIP level ID required for <see cref="AutoPlayFeatureMode.HigherVip"/> features.</summary>
+    public int HigherVipMinLevel { get; set; } = 2;
+
+    /// <summary>Gets or sets the 27 per-feature access modes for Auto-Play.</summary>
+    public AutoPlayFeatureModes FeatureModes { get; set; } = new();
+
+    /// <summary>Gets or sets the default Auto-Play settings for newly initialized characters.</summary>
+    public MuHelperDefaultSettings DefaultCharacterSettings { get; set; } = new();
+
+    /// <summary>Gets or sets unknown or future JSON fields preserved across round-trips.</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 
     /// <summary>Gets the lowest level for a player.</summary>
     /// <param name="isVip">Whether the player is a VIP.</param>

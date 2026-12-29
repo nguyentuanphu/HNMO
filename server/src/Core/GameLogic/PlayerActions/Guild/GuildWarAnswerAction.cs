@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlayerActions.Guild;
 
 using HNMO.GameLogic.GuildWar;
+using HNMO.GameLogic.PlugIns;
 
 /// <summary>Handles the answers of guild masters who were asked for a war.</summary>
 public class GuildWarAnswerAction
@@ -19,6 +20,15 @@ public class GuildWarAnswerAction
         {
             if (isWarAccepted)
             {
+                if (!HostFeatureSwitches.IsEnabled(player.GameContext, s => match.WarType == GuildWarType.Soccer ? s.GuildSoccer : s.GuildWar))
+                {
+                    player.ShowMessage(() => match.WarType == GuildWarType.Soccer
+                        ? player.GetText("Battle Soccer is disabled by the server plan.", "Bóng đá Guild đang tắt theo gói máy chủ.")
+                        : player.GetText("Guild War is disabled by the server plan.", "Chiến tranh Guild đang tắt theo gói máy chủ."));
+                    match.Refuse(player);
+                    return;
+                }
+
                 var field = match.WarType == GuildWarType.Soccer ? await SoccerBattle.FindFieldAsync(player.GameContext).ConfigureAwait(false) : null;
                 match.Accept(player, field);
             }
