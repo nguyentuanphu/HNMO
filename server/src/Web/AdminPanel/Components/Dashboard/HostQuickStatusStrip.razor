@@ -1,0 +1,178 @@
+@using System.Globalization
+
+<section class="mb-3" id="host-quick-status-strip" aria-label="@(IsVi ? "Trạng thái nhanh hệ thống" : "Quick host readiness strip")">
+    <div class="d-flex flex-wrap align-items-center gap-2 p-2 rounded border bg-body-tertiary">
+        @foreach (var badge in this.GetBadges())
+        {
+            <a href="@badge.TargetRoute"
+               class="badge rounded-pill text-decoration-none @badge.ToneClass d-inline-flex align-items-center gap-1 py-2 px-3"
+               id="@($"quick-status-{badge.Id}")">
+                <span class="fw-semibold">@(IsVi ? badge.LabelVi : badge.LabelEn):</span>
+                <span>@(IsVi ? badge.ValueVi : badge.ValueEn)</span>
+            </a>
+        }
+        @if (this._whatsNewDismissed)
+        {
+            <button type="button"
+                    class="btn btn-sm btn-outline-secondary ms-auto"
+                    id="host-whats-new-reopen-btn"
+                    @onclick="() => this._whatsNewDismissed = false">
+                @(IsVi ? "Có gì mới ở 1.1.0" : "What's New in 1.1.0")
+            </button>
+        }
+    </div>
+
+    @if (!this._whatsNewDismissed)
+    {
+        <div class="card mt-2 border-info-subtle" id="host-whats-new-card">
+            <div class="card-header d-flex justify-content-between align-items-center py-2">
+                <strong class="small">
+                    @(IsVi ? "Có gì mới trong HNMO 1.1.0" : "What's New in HNMO 1.1.0")
+                </strong>
+                <button type="button"
+                        class="btn btn-sm btn-outline-secondary"
+                        id="host-whats-new-dismiss-btn"
+                        @onclick="() => this._whatsNewDismissed = true">
+                    @(IsVi ? "Ẩn" : "Dismiss")
+                </button>
+            </div>
+            <ul class="list-group list-group-flush small">
+                @foreach (var item in WhatsNewHighlights)
+                {
+                    <li class="list-group-item py-1 px-3">
+                        <strong>@(IsVi ? item.TitleVi : item.TitleEn):</strong>
+                        <span class="text-body-secondary ms-1">@(IsVi ? item.DetailVi : item.DetailEn)</span>
+                    </li>
+                }
+            </ul>
+        </div>
+    }
+</section>
+
+@code {
+    /// <summary>
+    /// Optional summary of enabled seasons shown in the read-only seasons badge.
+    /// </summary>
+    [Parameter]
+    public string? EnabledSeasonsSummary { get; set; }
+
+    /// <summary>
+    /// Optional read-only PostgreSQL 16 pool health text.
+    /// </summary>
+    [Parameter]
+    public string? PgPoolStatusSummary { get; set; }
+
+    /// <summary>
+    /// Optional read-only backup freshness text.
+    /// </summary>
+    [Parameter]
+    public string? BackupFreshnessSummary { get; set; }
+
+    /// <summary>
+    /// Optional read-only online connectivity mode text.
+    /// </summary>
+    [Parameter]
+    public string? OnlineModeSummary { get; set; }
+
+    /// <summary>
+    /// Read-only status badge descriptor for the quick-health strip.
+    /// </summary>
+    public sealed record StatusBadge(
+        string Id,
+        string LabelEn,
+        string LabelVi,
+        string ValueEn,
+        string ValueVi,
+        string ToneClass,
+        string TargetRoute);
+
+    /// <summary>
+    /// Highlight entry for the collapsible 1.1.0 What's New card.
+    /// </summary>
+    public sealed record WhatsNewItem(
+        string Id,
+        string TitleEn,
+        string TitleVi,
+        string DetailEn,
+        string DetailVi);
+
+    /// <summary>
+    /// Bilingual 1.1.0 release highlights displayed in the collapsible card.
+    /// </summary>
+    public static IReadOnlyList<WhatsNewItem> WhatsNewHighlights { get; } =
+    [
+        new(
+            "ctrl-k-palette",
+            "Ctrl+K Quick-Command & FAQ Palette",
+            "Bảng lệnh nhanh & Hỏi đáp Ctrl+K",
+            "Press Ctrl+K anywhere in AdminPanel to jump to any page or troubleshooting answer.",
+            "Nhấn Ctrl+K ở bất kỳ đâu trong AdminPanel để mở nhanh trang cài đặt hoặc câu trả lời xử lý sự cố."),
+        new(
+            "full-infotip-guide",
+            "100% Inline <InfoTip /> & /online-guide",
+            "Phủ 100% gợi ý <InfoTip /> & /online-guide",
+            "Every AdminPanel page now explains what changes, player impact, and restart rules in EN & VI.",
+            "Mọi trang AdminPanel đều có giải thích tác động, ảnh hưởng người chơi và yêu cầu khởi động lại bằng EN/VI."),
+        new(
+            "onboarding-readiness",
+            "5-Step Host Onboarding & Readiness Strip",
+            "Lộ trình Host 5 bước & Thanh trạng thái",
+            "Track security, seasons, gameplay rates, online readiness, and GFS backups from the Dashboard.",
+            "Theo dõi bảo mật, season, tỉ lệ game, trạng thái mở Online và sao lưu GFS ngay trên Bảng điều khiển."),
+    ];
+
+    private bool _whatsNewDismissed;
+
+    private static bool IsVi =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Builds the four read-only host readiness badges without exposing any secrets, tokens, or connection strings.
+    /// </summary>
+    public static IReadOnlyList<StatusBadge> BuildBadges(
+        string? enabledSeasonsSummary = null,
+        string? pgPoolStatusSummary = null,
+        string? backupFreshnessSummary = null,
+        string? onlineModeSummary = null) =>
+    [
+        new(
+            "seasons",
+            "Seasons",
+            "Season",
+            string.IsNullOrWhiteSpace(enabledSeasonsSummary) ? "6.3 / 9 / Arena / 0.97d" : enabledSeasonsSummary,
+            string.IsNullOrWhiteSpace(enabledSeasonsSummary) ? "6.3 / 9 / Arena / 0.97d" : enabledSeasonsSummary,
+            "text-bg-primary",
+            "seasons"),
+        new(
+            "pg16-pool",
+            "PG16 Pool",
+            "Pool PG16",
+            string.IsNullOrWhiteSpace(pgPoolStatusSummary) ? "Ready" : pgPoolStatusSummary,
+            string.IsNullOrWhiteSpace(pgPoolStatusSummary) ? "Sẵn sàng" : pgPoolStatusSummary,
+            "text-bg-success",
+            "host-settings"),
+        new(
+            "backup",
+            "Backups",
+            "Sao lưu",
+            string.IsNullOrWhiteSpace(backupFreshnessSummary) ? "GFS 7d/4w/3m" : backupFreshnessSummary,
+            string.IsNullOrWhiteSpace(backupFreshnessSummary) ? "GFS 7n/4t/3th" : backupFreshnessSummary,
+            "text-bg-info",
+            "db-log-retention"),
+        new(
+            "online-mode",
+            "Online Mode",
+            "Chế độ Online",
+            string.IsNullOrWhiteSpace(onlineModeSummary) ? "LAN / Tunnel / VPS" : onlineModeSummary,
+            string.IsNullOrWhiteSpace(onlineModeSummary) ? "LAN / Tunnel / VPS" : onlineModeSummary,
+            "text-bg-secondary",
+            "online-guide"),
+    ];
+
+    private IReadOnlyList<StatusBadge> GetBadges() =>
+        BuildBadges(
+            this.EnabledSeasonsSummary,
+            this.PgPoolStatusSummary,
+            this.BackupFreshnessSummary,
+            this.OnlineModeSummary);
+}
