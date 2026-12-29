@@ -39,6 +39,7 @@ public class ItemStacksPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Item
     {
         if (this.Configuration is not { Enabled: true } settings
             || item.Definition is not { } definition
+            || IsNonStackableItem(definition.Group, definition.Number)
             || IsTransformingTicketPart(definition.Group, definition.Number)
             || FindMatchingKind(settings, definition.Group, definition.Number) is not { } kind)
         {
@@ -231,6 +232,9 @@ public class ItemStacksPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Item
             && new FeaturePlugInContainer(context.PlugInManager).GetPlugIn<ItemStacksPlugIn>() is { } plugin
                 ? plugin.GetEffectiveLimit(player.Account, item)
                 : null;
+
+    private static bool IsNonStackableItem(byte group, short number)
+        => group == 13 && number == 70;
 
     private static bool IsTransformingTicketPart(byte group, short number)
         => group == 14 && number is 29 or 101 or 110;
