@@ -337,6 +337,10 @@ public class IllusionTempleGame(MiniGameDefinition definition, GameContext gameC
         {
             hadTeam = this._teams.Remove(player);
             this._skillPoints.Remove(player);
+            foreach (var key in this._effects.Keys.Where(k => k.Player == player).ToList())
+            {
+                this._effects.Remove(key);
+            }
         }
 
         if (hadTeam)
