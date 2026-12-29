@@ -47,7 +47,7 @@ internal sealed class PlugInResourcesTests
     [Test]
     public void PlugInsHaveTheirTexts()
     {
-        Assert.That(PlugIns, Has.Count.EqualTo(458));
+        Assert.That(PlugIns, Has.Count.EqualTo(500));
         List<string> english = [];
         List<string> vietnamese = [];
         Assert.Multiple(() =>

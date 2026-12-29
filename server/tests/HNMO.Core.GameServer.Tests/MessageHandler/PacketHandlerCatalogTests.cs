@@ -212,6 +212,30 @@ internal class PacketHandlerCatalogTests
         WarpGateHandlerPlugIn D8F56DA4-774B-42AF-96AC-12A10EA0187B 1C 1.0.Invariant - C3
         WarpHandlerPlugIn 3D261A26-4357-4367-B999-703EA936F4E9 8E - - C1
         WhisperedChatMessageHandlerPlugIn A81C652C-4DAE-477F-A7D0-328924B8A3FC 02 - - C1
+        HnmoAccountSafetyActionHandlerPlugIn 77FCA130-51FA-444D-A918-C9D960204033 F5:22 106.3.Invariant - C1
+        HnmoAccountSafetyRequestHandlerPlugIn D2307E81-4E04-3C42-B917-2C6E35B638C0 F5:20 106.3.Invariant - C1
+        HnmoArenaTravelRequestHandlerPlugIn 34D38DD4-C1D1-1448-88C5-059511BF56C7 F5:52 106.3.Invariant - C1
+        HnmoBugReportCommandHandlerPlugIn 33CD0EEA-D442-834B-9D4C-D5FE34D3561B F5:54 106.3.Invariant - C1
+        HnmoCatchupCapRequestHandlerPlugIn FA30759B-AC41-E34E-AFC9-5492CF19410F F5:3C 106.3.Invariant - C1
+        HnmoCommunityActionHandlerPlugIn 33831C02-86E8-874A-8083-E80F81393A51 F5:16 106.3.Invariant - C1
+        HnmoCommunityRequestHandlerPlugIn C8AE6310-9629-144E-B7D1-297C948B2D9B F5:14 106.3.Invariant - C1
+        HnmoCustomRanksCommandHandlerPlugIn C7108381-A22C-5A49-8EA1-A90BE9DCB4BC F5:48 106.3.Invariant - C1
+        HnmoEscrowCommandHandlerPlugIn C9F34FB9-1D57-C84F-AF3C-41123D8C465C F5:4C 106.3.Invariant - C1
+        HnmoGiftBoxRequestHandlerPlugIn 41839FDE-7E8F-7A43-AD52-A89021C71EC5 F5:27 106.3.Invariant - C1
+        HnmoGiftCodeRedeemExtendedHandlerPlugIn 7564A017-C817-1F40-8D5F-8B031820D4B0 F5:23 106.3.Invariant - C1
+        HnmoGiftCodesActionHandlerPlugIn DE0733AE-2A8D-F94C-BA94-E65983A84502 F5:1C 106.3.Invariant - C1
+        HnmoGiftCodesRequestHandlerPlugIn 440F50DF-DDCE-E746-9765-940D610B8A3C F5:1A 106.3.Invariant - C1
+        HnmoGuildsActionHandlerPlugIn B881B153-D959-B949-BCC1-E73094BE5BC5 F5:13 106.3.Invariant - C1
+        HnmoGuildsRequestHandlerPlugIn 5A21F241-85F2-9342-AB85-7641BE615788 F5:11 106.3.Invariant - C1
+        HnmoItemStackCommandHandlerPlugIn BD36AA6C-CFEA-CC49-B192-7322103B8928 F5:50 106.3.Invariant - C1
+        HnmoJewelBankCommandHandlerPlugIn DB462DCD-C2CA-9846-8805-DBABB34D88B6 F5:3A 106.3.Invariant - C1
+        HnmoLeftoversCommandHandlerPlugIn 71CD340F-2E22-7144-949B-08013EB9ECE4 F5:40 106.3.Invariant - C1
+        HnmoLuckyNumberCommandHandlerPlugIn 75A7D8D4-675C-7C44-8648-3E79622C185E F5:34 106.3.Invariant - C1
+        HnmoMarketCommandHandlerPlugIn 418B3C24-F2E0-724A-B69C-79ABFD466677 F5:38 106.3.Invariant - C1
+        HnmoMarriageCommandHandlerPlugIn 76940EAC-8186-1540-B707-86C69455A64B F5:36 106.3.Invariant - C1
+        HnmoMissionsActionHandlerPlugIn 36C5135E-1E2A-A540-A084-9382336FDB83 F5:0A 106.3.Invariant - C1
+        HnmoMissionsRequestHandlerPlugIn 601637DF-64EB-CE4F-A49B-8CDDCB384A5B F5:08 106.3.Invariant - C1
+        HnmoMountChainCommandHandlerPlugIn 2CE7890B-8431-9841-B473-E8DD22EC07D4 F5:42 106.3.Invariant - C1
         """;
 
     /// <summary>Everything which decides whether a handler gets a packet, and the id under which its settings are stored.</summary>

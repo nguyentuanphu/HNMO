@@ -1170,6 +1170,258 @@
   <data name="HnmoBanNoticeViewPlugIn_Name" xml:space="preserve">
     <value>HNMO ban notice view</value>
   </data>
+  <data name="HnmoAccountSafetyActionHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles account safety actions (F5:22) from the client.</value>
+  </data>
+  <data name="HnmoAccountSafetyActionHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO account safety action handler</value>
+  </data>
+  <data name="HnmoAccountSafetyRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles account safety state requests (F5:20) from the client.</value>
+  </data>
+  <data name="HnmoAccountSafetyRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO account safety request handler</value>
+  </data>
+  <data name="HnmoAccountSafetyViewPlugIn_Description" xml:space="preserve">
+    <value>Sends account safety window state (F5:21) to the client.</value>
+  </data>
+  <data name="HnmoAccountSafetyViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO account safety view</value>
+  </data>
+  <data name="HnmoArenaTravelRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles Arena travel requests (F5:52) from the client.</value>
+  </data>
+  <data name="HnmoArenaTravelRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO Arena travel request handler</value>
+  </data>
+  <data name="HnmoArenaTravelViewPlugIn_Description" xml:space="preserve">
+    <value>Sends Arena travel window state (F5:53) to the client.</value>
+  </data>
+  <data name="HnmoArenaTravelViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO Arena travel view</value>
+  </data>
+  <data name="HnmoBugReportCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles bug report commands (F5:54) from the client.</value>
+  </data>
+  <data name="HnmoBugReportCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO bug report command handler</value>
+  </data>
+  <data name="HnmoBugReportViewPlugIn_Description" xml:space="preserve">
+    <value>Sends bug report window state (F5:55) to the client.</value>
+  </data>
+  <data name="HnmoBugReportViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO bug report view</value>
+  </data>
+  <data name="HnmoCatchupCapRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles catch-up cap state requests (F5:3C) from the client.</value>
+  </data>
+  <data name="HnmoCatchupCapRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO catch-up cap request handler</value>
+  </data>
+  <data name="HnmoCatchupCapViewPlugIn_Description" xml:space="preserve">
+    <value>Sends catch-up cap window state (F5:3D) to the client.</value>
+  </data>
+  <data name="HnmoCatchupCapViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO catch-up cap view</value>
+  </data>
+  <data name="HnmoCommunityActionHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles community reward actions (F5:16) from the client.</value>
+  </data>
+  <data name="HnmoCommunityActionHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO community action handler</value>
+  </data>
+  <data name="HnmoCommunityRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles community state requests (F5:14) from the client.</value>
+  </data>
+  <data name="HnmoCommunityRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO community request handler</value>
+  </data>
+  <data name="HnmoCommunityViewPlugIn_Description" xml:space="preserve">
+    <value>Sends community rewards window state (F5:15) to the client.</value>
+  </data>
+  <data name="HnmoCommunityViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO community view</value>
+  </data>
+  <data name="HnmoCustomRanksCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles custom ranks commands (F5:48) from the client.</value>
+  </data>
+  <data name="HnmoCustomRanksCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO custom ranks command handler</value>
+  </data>
+  <data name="HnmoCustomRanksViewPlugIn_Description" xml:space="preserve">
+    <value>Sends custom ranks window state (F5:49) to the client.</value>
+  </data>
+  <data name="HnmoCustomRanksViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO custom ranks view</value>
+  </data>
+  <data name="HnmoEscrowCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles escrow contract commands (F5:4C) from the client.</value>
+  </data>
+  <data name="HnmoEscrowCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO escrow command handler</value>
+  </data>
+  <data name="HnmoEscrowViewPlugIn_Description" xml:space="preserve">
+    <value>Sends escrow contracts window state (F5:4D) to the client.</value>
+  </data>
+  <data name="HnmoEscrowViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO escrow view</value>
+  </data>
+  <data name="HnmoGiftBoxRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles gift box requests (F5:27) from the client.</value>
+  </data>
+  <data name="HnmoGiftBoxRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO gift box request handler</value>
+  </data>
+  <data name="HnmoGiftBoxViewPlugIn_Description" xml:space="preserve">
+    <value>Sends gift box response state (F5:28) to the client.</value>
+  </data>
+  <data name="HnmoGiftBoxViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO gift box view</value>
+  </data>
+  <data name="HnmoGiftCodeRedeemExtendedHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles extended gift code redemption requests (F5:23) from the client.</value>
+  </data>
+  <data name="HnmoGiftCodeRedeemExtendedHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO gift code redeem handler</value>
+  </data>
+  <data name="HnmoGiftCodesActionHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles gift code actions (F5:1C) from the client.</value>
+  </data>
+  <data name="HnmoGiftCodesActionHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO gift codes action handler</value>
+  </data>
+  <data name="HnmoGiftCodesRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles gift codes state requests (F5:1A) from the client.</value>
+  </data>
+  <data name="HnmoGiftCodesRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO gift codes request handler</value>
+  </data>
+  <data name="HnmoGiftCodesViewPlugIn_Description" xml:space="preserve">
+    <value>Sends gift codes window state (F5:1B) to the client.</value>
+  </data>
+  <data name="HnmoGiftCodesViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO gift codes view</value>
+  </data>
+  <data name="HnmoGuildsActionHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles guild progression actions (F5:13) from the client.</value>
+  </data>
+  <data name="HnmoGuildsActionHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO guilds action handler</value>
+  </data>
+  <data name="HnmoGuildsRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles guild progression state requests (F5:11) from the client.</value>
+  </data>
+  <data name="HnmoGuildsRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO guilds request handler</value>
+  </data>
+  <data name="HnmoGuildsViewPlugIn_Description" xml:space="preserve">
+    <value>Sends guild progression window state (F5:12) to the client.</value>
+  </data>
+  <data name="HnmoGuildsViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO guilds view</value>
+  </data>
+  <data name="HnmoItemStackCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles item stack commands (F5:50) from the client.</value>
+  </data>
+  <data name="HnmoItemStackCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO item stack command handler</value>
+  </data>
+  <data name="HnmoItemStackViewPlugIn_Description" xml:space="preserve">
+    <value>Sends item stack window state (F5:51) to the client.</value>
+  </data>
+  <data name="HnmoItemStackViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO item stack view</value>
+  </data>
+  <data name="HnmoJewelBankCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles jewel bank commands (F5:3A) from the client.</value>
+  </data>
+  <data name="HnmoJewelBankCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO jewel bank command handler</value>
+  </data>
+  <data name="HnmoJewelBankViewPlugIn_Description" xml:space="preserve">
+    <value>Sends jewel bank window state (F5:3B) to the client.</value>
+  </data>
+  <data name="HnmoJewelBankViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO jewel bank view</value>
+  </data>
+  <data name="HnmoLeftoversCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles leftovers commands (F5:40) from the client.</value>
+  </data>
+  <data name="HnmoLeftoversCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO leftovers command handler</value>
+  </data>
+  <data name="HnmoLeftoversViewPlugIn_Description" xml:space="preserve">
+    <value>Sends leftovers window state (F5:41) to the client.</value>
+  </data>
+  <data name="HnmoLeftoversViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO leftovers view</value>
+  </data>
+  <data name="HnmoLuckyNumberCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles lucky number commands (F5:34) from the client.</value>
+  </data>
+  <data name="HnmoLuckyNumberCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO lucky number command handler</value>
+  </data>
+  <data name="HnmoLuckyNumberViewPlugIn_Description" xml:space="preserve">
+    <value>Sends lucky number window state (F5:35) to the client.</value>
+  </data>
+  <data name="HnmoLuckyNumberViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO lucky number view</value>
+  </data>
+  <data name="HnmoMarketCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles item market commands (F5:38) from the client.</value>
+  </data>
+  <data name="HnmoMarketCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO market command handler</value>
+  </data>
+  <data name="HnmoMarketViewPlugIn_Description" xml:space="preserve">
+    <value>Sends item market window state (F5:39) to the client.</value>
+  </data>
+  <data name="HnmoMarketViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO market view</value>
+  </data>
+  <data name="HnmoMarriageCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles marriage commands (F5:36) from the client.</value>
+  </data>
+  <data name="HnmoMarriageCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO marriage command handler</value>
+  </data>
+  <data name="HnmoMarriageViewPlugIn_Description" xml:space="preserve">
+    <value>Sends marriage window state (F5:37) to the client.</value>
+  </data>
+  <data name="HnmoMarriageViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO marriage view</value>
+  </data>
+  <data name="HnmoMissionsActionHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles missions actions (F5:0A) from the client.</value>
+  </data>
+  <data name="HnmoMissionsActionHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO missions action handler</value>
+  </data>
+  <data name="HnmoMissionsRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles missions state requests (F5:08) from the client.</value>
+  </data>
+  <data name="HnmoMissionsRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO missions request handler</value>
+  </data>
+  <data name="HnmoMissionsViewPlugIn_Description" xml:space="preserve">
+    <value>Sends missions window state (F5:09) to the client.</value>
+  </data>
+  <data name="HnmoMissionsViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO missions view</value>
+  </data>
+  <data name="HnmoMountChainCommandHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles mount chain commands (F5:42) from the client.</value>
+  </data>
+  <data name="HnmoMountChainCommandHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO mount chain command handler</value>
+  </data>
+  <data name="HnmoMountChainViewPlugIn_Description" xml:space="preserve">
+    <value>Sends mount chain window state (F5:43) to the client.</value>
+  </data>
+  <data name="HnmoMountChainViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO mount chain view</value>
+  </data>
   <data name="IllusionTempleEnterHandlerPlugIn_Description" xml:space="preserve">
     <value>Asks for entering the illusion temple. The client names the level or the map.</value>
   </data>
