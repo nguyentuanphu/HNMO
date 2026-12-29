@@ -69,6 +69,7 @@ internal sealed class PlayerAttack : IDisposable
             return null;
         }
 
+        var pentagrams = Pentagram.PentagramService.BuildClash(this._player, target);
         var attack = new Attack(this._player.GameContext.Realm, this._player, target, skill)
         {
             IsCombo = isCombo,
@@ -76,6 +77,7 @@ internal sealed class PlayerAttack : IDisposable
             MapNumber = map.Definition.Number,
             IsDuel = this._player.GetDuelOpponent() == target,
             IsInChaosCastle = this._player.CurrentMiniGame is MiniGames.ChaosCastleGame,
+            Pentagrams = pentagrams,
             Adjustments = PlugIns.CombatDamageLimitsPlugIn.GetAdjustments(this._player.GameContext, this._player),
         };
         var hit = DamageCalculator.CalculateHit(attack, this._random) with { IsFromSkill = skill is not null };
@@ -86,6 +88,11 @@ internal sealed class PlayerAttack : IDisposable
 
         (this._player.PetCommandManager as RavenCommandManager)?.OnOwnerAttacked(target);
         await target.TakeHitAsync(hit, this._player).ConfigureAwait(false);
+        if (pentagrams is not null && hit.ElementalDamage > 0 && target is IIdentifiable identifiable)
+        {
+            this._player.Show<Views.IHnmoPentagramViewPlugIn>(x => x.ShowElementalHitAsync(identifiable.Id, hit.ElementalDamage, (byte)pentagrams.AttackerElement));
+        }
+
         this.UseAmmunition(hit.Hit.Attributes);
         this.WearOff(hit.Hit.PetDamage);
         if (skill is not null)

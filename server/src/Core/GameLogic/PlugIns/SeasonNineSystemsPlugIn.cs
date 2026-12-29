@@ -126,29 +126,10 @@ public class SeasonNineSystemsPlugIn :
     /// <param name="player">The player.</param>
     /// <param name="message">Optional message.</param>
     /// <returns>The task.</returns>
-    /// <remarks>Emits <c>enabled: false</c> with safe empty arrays until full F5:5B gameplay is wired.</remarks>
     public ValueTask SendPentagramStateAsync(Player player, string? message = null)
     {
         var settings = this.Configuration ??= new();
-        var json = JsonSerializer.Serialize(new
-        {
-            enabled = false,
-            equipped = Array.Empty<object>(),
-            pentagrams = Array.Empty<object>(),
-            errtels = Array.Empty<object>(),
-            items = Array.Empty<object>(),
-            slots = Array.Empty<object>(),
-            grades = Array.Empty<object>(),
-            elementalDamageMultiplier = settings.PentagramElementalDamageMultiplier,
-            elementalAdvantageBonusPct = settings.PentagramElementalAdvantageBonusPct,
-            errtelLevelUpZenPerLevel = settings.ErrtelLevelUpZenPerLevel,
-            errtelLevelUpBaseRatePct = settings.ErrtelLevelUpBaseRatePct,
-            errtelRankUpZen = settings.ErrtelRankUpZen,
-            errtelRankUpRatePct = settings.ErrtelRankUpRatePct,
-            errtelExtractZen = settings.ErrtelExtractZen,
-            message = message ?? string.Empty,
-        });
-
+        var json = Pentagram.PentagramService.Shared.BuildStateJson(player, settings, ok: true, code: "ok", message: message);
         return player.InvokeViewPlugInAsync<IHnmoPentagramViewPlugIn>(x => x.ShowPentagramAsync(json));
     }
 

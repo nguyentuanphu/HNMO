@@ -78,6 +78,12 @@ public sealed class KillDrops
         {
             await this.DropItemAsync(monster, death, player, catalog.CreateItem(item)).ConfigureAwait(false);
         }
+
+        if (Pentagram.PentagramService.TryRollMaterialDrop(this._gameContext, (int)monster.Attributes[Attributes.Stats.Level], map.Definition.Number, Rand.GetRandomizer()) is { } materialDef)
+        {
+            var dropped = new TemporaryItem { Definition = materialDef, Durability = Math.Max((byte)1, materialDef.Durability) };
+            await this.DropItemAsync(monster, death, player, dropped).ConfigureAwait(false);
+        }
     }
 
     /// <summary>Gets who may take what a player gets.</summary>
