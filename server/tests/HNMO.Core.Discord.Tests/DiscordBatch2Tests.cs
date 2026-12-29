@@ -91,6 +91,13 @@ public sealed class DiscordBatch2Tests
         var large = new DiscordEmbedPayload("T", new string('a', 3500), 0, now);
         var bySize = DiscordEmbedPayload.BatchEmbeds([large, large]);
         Assert.That(bySize, Has.Count.EqualTo(2));
+
+        var oversized = new DiscordEmbedPayload(new string('T', 400), new string('D', 5000), 0, now, new string('F', 3000));
+        var clamped = oversized.Limit();
+        Assert.That(clamped.Title.Length, Is.EqualTo(DiscordFormatting.MaxTitleLength));
+        Assert.That(clamped.Description.Length, Is.EqualTo(DiscordFormatting.MaxDescriptionLength));
+        Assert.That(clamped.Footer!.Length, Is.EqualTo(DiscordEmbedPayload.MaxTotalTextLength - DiscordFormatting.MaxTitleLength - DiscordFormatting.MaxDescriptionLength));
+        Assert.That(clamped.TextLength, Is.EqualTo(DiscordEmbedPayload.MaxTotalTextLength));
     }
 
     /// <summary>Verifies <see cref="DiscordFloodGuard"/> sliding window and <see cref="DiscordRoleHierarchy"/> (§5.6, §5.8).</summary>

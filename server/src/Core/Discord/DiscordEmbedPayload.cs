@@ -21,14 +21,56 @@ public sealed record DiscordEmbedPayload(
     /// <summary>Gets the combined UTF-16 text length (<c>Title + Description + Footer</c>).</summary>
     public int TextLength => this.Title.Length + this.Description.Length + (this.Footer?.Length ?? 0);
 
-    /// <summary>Returns a copy with <see cref="Title"/>, <see cref="Description"/>, and <see cref="Footer"/> clamped to Discord limits.</summary>
+    /// <summary>Returns a copy with <see cref="Title"/>, <see cref="Description"/>, and <see cref="Footer"/> clamped to Discord field and total message limits.</summary>
     /// <returns>The clamped payload.</returns>
-    public DiscordEmbedPayload Limit() => new(
-        DiscordFormatting.TruncateWithEllipsis(this.Title, DiscordFormatting.MaxTitleLength),
-        DiscordFormatting.TruncateWithEllipsis(this.Description, DiscordFormatting.MaxDescriptionLength),
-        this.Color,
-        DateTime.SpecifyKind(this.TimestampUtc, DateTimeKind.Utc),
-        this.Footer is null ? null : DiscordFormatting.TruncateWithEllipsis(this.Footer, DiscordFormatting.MaxFooterLength));
+    public DiscordEmbedPayload Limit()
+    {
+        var title = DiscordFormatting.TruncateWithEllipsis(this.Title, DiscordFormatting.MaxTitleLength);
+        var description = DiscordFormatting.TruncateWithEllipsis(this.Description, DiscordFormatting.MaxDescriptionLength);
+        var footer = this.Footer is null ? null : DiscordFormatting.TruncateWithEllipsis(this.Footer, DiscordFormatting.MaxFooterLength);
+
+        var excess = title.Length + description.Length + (footer?.Length ?? 0) - MaxTotalTextLength;
+        if (excess > 0)
+        {
+            if (footer is not null)
+            {
+                var remainingFooter = footer.Length - excess;
+                if (remainingFooter <= 0)
+                {
+                    excess -= footer.Length;
+                    footer = null;
+                }
+                else
+                {
+                    footer = DiscordFormatting.TruncateWithEllipsis(footer, remainingFooter);
+                    excess = 0;
+                }
+            }
+
+            if (excess > 0)
+            {
+                var remainingDescription = description.Length - excess;
+                if (remainingDescription <= 0)
+                {
+                    excess -= description.Length;
+                    description = string.Empty;
+                }
+                else
+                {
+                    description = DiscordFormatting.TruncateWithEllipsis(description, remainingDescription);
+                    excess = 0;
+                }
+            }
+
+            if (excess > 0)
+            {
+                var remainingTitle = title.Length - excess;
+                title = remainingTitle <= 0 ? string.Empty : DiscordFormatting.TruncateWithEllipsis(title, remainingTitle);
+            }
+        }
+
+        return new(title, description, this.Color, DateTime.SpecifyKind(this.TimestampUtc, DateTimeKind.Utc), footer);
+    }
 
     /// <summary>Splits <paramref name="embeds"/> into batches of up to 10 embeds and &lt;= 6000 total chars (§5.3).</summary>
     /// <param name="embeds">The embeds to batch.</param>

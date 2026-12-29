@@ -46,6 +46,13 @@ public sealed class DiscordSecurityRoutingAndQueueTests
     [TestCase("https://discord.com@evil.example/api/webhooks/123/tok", false)]
     [TestCase("https://discord.com/api/webhooks/../users/@me", false)]
     [TestCase("https://discord.com/api/webhook/123/tok", false)]
+    [TestCase("https://discord.com/api/webhooks/", false)]
+    [TestCase("https://discord.com/api/webhooks/123", false)]
+    [TestCase("https://discord.com/api/webhooks/123/", false)]
+    [TestCase("https://discord.com/api/webhooks/abc/tok", false)]
+    [TestCase("https://discord.com/api/webhooks/123/tok/", false)]
+    [TestCase("https://discord.com/api/webhooks/123/tok/extra", false)]
+    [TestCase("https://discord.com/api/webhooks/123456789/valid-token_abc-123", true)]
     public void WebhookValidatorEnforcesAllowlist(string? url, bool expected)
         => Assert.That(DiscordWebhookValidator.IsValidWebhookUrl(url), Is.EqualTo(expected), url);
 
@@ -290,7 +297,9 @@ public sealed class DiscordSecurityRoutingAndQueueTests
         var serializedEmbed = doc.RootElement.GetProperty("embeds")[0];
         Assert.That(serializedEmbed.GetProperty("title").GetString()!.Length, Is.EqualTo(DiscordFormatting.MaxTitleLength));
         Assert.That(serializedEmbed.GetProperty("description").GetString()!.Length, Is.EqualTo(DiscordFormatting.MaxDescriptionLength));
-        Assert.That(serializedEmbed.GetProperty("footer").GetProperty("text").GetString()!.Length, Is.EqualTo(DiscordFormatting.MaxFooterLength));
+        var footerLength = serializedEmbed.GetProperty("footer").GetProperty("text").GetString()!.Length;
+        Assert.That(footerLength, Is.EqualTo(DiscordEmbedPayload.MaxTotalTextLength - DiscordFormatting.MaxTitleLength - DiscordFormatting.MaxDescriptionLength));
+        Assert.That(serializedEmbed.GetProperty("title").GetString()!.Length + serializedEmbed.GetProperty("description").GetString()!.Length + footerLength, Is.LessThanOrEqualTo(DiscordEmbedPayload.MaxTotalTextLength));
 
         // 400 / 401 / 403 / 404 do not retry.
         var calls = 0;

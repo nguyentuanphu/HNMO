@@ -116,6 +116,7 @@ internal sealed class RealmTelemetryTests
         var classicFirst = builder.BuildSnapshot("classic", true, clock.GetUtcNow(), [new ServerTrafficCounterSample(0, 30, 40, 2, 0)]);
         clock.Advance(TimeSpan.FromSeconds(5));
         var s9Second = builder.BuildSnapshot("s9", true, clock.GetUtcNow(), [new ServerTrafficCounterSample(0, 5500, 4250, 6, 1)]);
+        var classicMixedCaseSecond = builder.BuildSnapshot("CLASSIC", true, clock.GetUtcNow(), [new ServerTrafficCounterSample(0, 280, 140, 2, 0)]);
 
         Assert.Multiple(() =>
         {
@@ -124,6 +125,8 @@ internal sealed class RealmTelemetryTests
             Assert.That(classicFirst.TotalOutboundBytesPerSecond, Is.Zero);
             Assert.That(s9Second.TotalOutboundBytesPerSecond, Is.EqualTo(100).Within(0.001));
             Assert.That(s9Second.TotalInboundBytesPerSecond, Is.EqualTo(50).Within(0.001));
+            Assert.That(classicMixedCaseSecond.TotalOutboundBytesPerSecond, Is.EqualTo(50).Within(0.001));
+            Assert.That(classicMixedCaseSecond.TotalInboundBytesPerSecond, Is.EqualTo(20).Within(0.001));
         });
 
         var provider = new InMemoryRealmTelemetryProvider();
