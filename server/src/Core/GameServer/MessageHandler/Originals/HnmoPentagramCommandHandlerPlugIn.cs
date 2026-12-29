@@ -7,6 +7,9 @@ namespace HNMO.GameServer.MessageHandler.Originals;
 using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
+using HNMO.GameLogic;
+using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Views;
 using HNMO.GameServer.Properties;
 
 /// <summary>Handles F5:5B Pentagram commands.</summary>
@@ -34,6 +37,7 @@ public class HnmoPentagramCommandHandlerPlugIn : ISubPacketHandlerPlugIn
             return default;
         }
 
-        return default;
+        return sender.InvokeViewPlugInAsync<IHnmoPentagramViewPlugIn>(
+            x => x.ShowPentagramAsync(SeasonNineSystemsPlugIn.CreateDisabledPentagramPayload()));
     }
 }

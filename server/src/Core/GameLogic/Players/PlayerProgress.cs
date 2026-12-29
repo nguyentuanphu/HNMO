@@ -66,7 +66,17 @@ internal sealed class PlayerProgress
         return this._player.ChangeStoredDataAsync(
             () =>
             {
-                progress = this._player.GameContext.Leveling.Add(this.State, experience, (killed as AttackableNpcBase)?.Attributes[Stats.Level]);
+                var effectiveMasterCap = PlugIns.SeasonNineSystemsPlugIn.GetEffectiveMasterLevelCap(this._player, this._player.GameContext.Leveling.Rules.MaximumMasterLevel);
+                var current = this.State;
+                if (ExperienceAward.IsMasterExperience(this._player.GameContext.Leveling.Rules, current) && current.MasterLevel >= effectiveMasterCap)
+                {
+                    progress = new(ExperienceType.MaxMasterLevelReached, current, 0, Math.Max(experience, 0), 0, 0);
+                }
+                else
+                {
+                    progress = this._player.GameContext.Leveling.Add(current, experience, (killed as AttackableNpcBase)?.Attributes[Stats.Level]);
+                }
+
                 this._character.Experience = progress.State.Experience;
                 this._character.MasterExperience = progress.State.MasterExperience;
                 if (progress.GainedLevels > 0)
@@ -112,8 +122,11 @@ internal sealed class PlayerProgress
     public ValueTask SetLevelAsync(int level, bool isMaster) => this._player.ChangeStoredDataAsync(
         () =>
         {
-            this._attributes[isMaster ? Stats.MasterLevel : Stats.Level] = level;
-            var experience = this._player.GameContext.Leveling.GetExperienceOfLevel(level, isMaster);
+            var effectiveLevel = isMaster
+                ? Math.Clamp(level, 0, PlugIns.SeasonNineSystemsPlugIn.GetEffectiveMasterLevelCap(this._player, this._player.GameContext.Leveling.Rules.MaximumMasterLevel))
+                : level;
+            this._attributes[isMaster ? Stats.MasterLevel : Stats.Level] = effectiveLevel;
+            var experience = this._player.GameContext.Leveling.GetExperienceOfLevel(effectiveLevel, isMaster);
             if (isMaster)
             {
                 this._character.MasterExperience = experience;

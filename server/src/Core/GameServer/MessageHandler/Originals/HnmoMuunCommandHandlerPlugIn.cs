@@ -7,6 +7,9 @@ namespace HNMO.GameServer.MessageHandler.Originals;
 using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
+using HNMO.GameLogic;
+using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Views;
 using HNMO.GameServer.Properties;
 
 /// <summary>Handles F5:2B Muun commands.</summary>
@@ -34,6 +37,7 @@ public class HnmoMuunCommandHandlerPlugIn : ISubPacketHandlerPlugIn
             return default;
         }
 
-        return default;
+        return sender.InvokeViewPlugInAsync<IHnmoMuunViewPlugIn>(
+            x => x.ShowMuunAsync(SeasonNineSystemsPlugIn.CreateDisabledMuunPayload(), true));
     }
 }

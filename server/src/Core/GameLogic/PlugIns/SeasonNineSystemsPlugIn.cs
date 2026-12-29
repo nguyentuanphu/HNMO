@@ -26,6 +26,49 @@ public class SeasonNineSystemsPlugIn :
     /// <inheritdoc />
     public SeasonNineSystemsConfiguration? Configuration { get; set; }
 
+    /// <summary>Builds a safe disabled Muun state payload with empty lists so clients never dereference missing arrays.</summary>
+    /// <param name="message">Optional status message.</param>
+    /// <returns>The serialized JSON payload.</returns>
+    public static string CreateDisabledMuunPayload(string? message = null) => JsonSerializer.Serialize(new
+    {
+        enabled = false,
+        equipped = Array.Empty<object>(),
+        inventory = Array.Empty<object>(),
+        items = Array.Empty<object>(),
+        pets = Array.Empty<object>(),
+        message = message ?? string.Empty,
+    });
+
+    /// <summary>Builds a safe disabled Pentagram state payload with empty lists so clients never dereference missing arrays.</summary>
+    /// <param name="message">Optional status message.</param>
+    /// <returns>The serialized JSON payload.</returns>
+    public static string CreateDisabledPentagramPayload(string? message = null) => JsonSerializer.Serialize(new
+    {
+        enabled = false,
+        equipped = Array.Empty<object>(),
+        pentagrams = Array.Empty<object>(),
+        errtels = Array.Empty<object>(),
+        items = Array.Empty<object>(),
+        slots = Array.Empty<object>(),
+        grades = Array.Empty<object>(),
+        message = message ?? string.Empty,
+    });
+
+    /// <summary>Gets the effective master level cap for <paramref name="player"/>, clamping to the realm table maximum.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="realmMaximumMasterLevel">The realm leveling table maximum master level.</param>
+    /// <returns>The effective master level cap.</returns>
+    public static int GetEffectiveMasterLevelCap(Player player, int realmMaximumMasterLevel)
+    {
+        if (Find(player.GameContext) is not { } plugIn || !plugIn.IsActiveFor(player))
+        {
+            return realmMaximumMasterLevel;
+        }
+
+        var configuredCap = (plugIn.Configuration ??= new()).MasterLevelMaxCap;
+        return configuredCap > 0 ? Math.Min(realmMaximumMasterLevel, configuredCap) : realmMaximumMasterLevel;
+    }
+
     /// <inheritdoc />
     public object CreateDefaultConfig() => new SeasonNineSystemsConfiguration();
 
@@ -55,13 +98,17 @@ public class SeasonNineSystemsPlugIn :
     /// <param name="requested">Whether explicitly requested.</param>
     /// <param name="message">Optional message.</param>
     /// <returns>The task.</returns>
+    /// <remarks>Emits <c>enabled: false</c> with safe empty arrays until full F5:2B gameplay is wired.</remarks>
     public ValueTask SendMuunStateAsync(Player player, bool requested = true, string? message = null)
     {
         var settings = this.Configuration ??= new();
-        var active = this.IsActiveFor(player) && settings.MuunEnabled;
         var json = JsonSerializer.Serialize(new
         {
-            enabled = active,
+            enabled = false,
+            equipped = Array.Empty<object>(),
+            inventory = Array.Empty<object>(),
+            items = Array.Empty<object>(),
+            pets = Array.Empty<object>(),
             evoPointMultiplier = settings.MuunEvoPointMultiplier,
             strictConditions = settings.MuunStrictConditions,
             enforceDatePeriod = settings.MuunEnforceDatePeriod,
@@ -79,13 +126,19 @@ public class SeasonNineSystemsPlugIn :
     /// <param name="player">The player.</param>
     /// <param name="message">Optional message.</param>
     /// <returns>The task.</returns>
+    /// <remarks>Emits <c>enabled: false</c> with safe empty arrays until full F5:5B gameplay is wired.</remarks>
     public ValueTask SendPentagramStateAsync(Player player, string? message = null)
     {
         var settings = this.Configuration ??= new();
-        var active = this.IsActiveFor(player) && settings.PentagramEnabled;
         var json = JsonSerializer.Serialize(new
         {
-            enabled = active,
+            enabled = false,
+            equipped = Array.Empty<object>(),
+            pentagrams = Array.Empty<object>(),
+            errtels = Array.Empty<object>(),
+            items = Array.Empty<object>(),
+            slots = Array.Empty<object>(),
+            grades = Array.Empty<object>(),
             elementalDamageMultiplier = settings.PentagramElementalDamageMultiplier,
             elementalAdvantageBonusPct = settings.PentagramElementalAdvantageBonusPct,
             errtelLevelUpZenPerLevel = settings.ErrtelLevelUpZenPerLevel,

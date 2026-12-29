@@ -171,6 +171,12 @@ public class MoveItemAction
                 return string.Empty;
             }
 
+            if (move.ToSlot == EquipmentSlots.PentagramSlot
+                && !PentagramSlotRules.Accepts(player.GameContext.Realm, definition.Group, definition.Number))
+            {
+                return PlayerMessage.YouCantWearThisItem;
+            }
+
             if (player.CurrentMiniGame?.IsItemAllowedToEquip(item) is false)
             {
                 return PlayerMessage.CantEquipItemDuringEvent;
