@@ -604,16 +604,40 @@ internal sealed class WebAdminPanelTests
         Assert.That(allowedCtx.Request.Path.Value, Is.EqualTo("/accounts"));
     }
 
-    /// <summary>AdminPanelRateLimitOptions classifies auth, blazor, static, mcp, and general routes per §5.5 and §6.</summary>
+    /// <summary>AdminPanelRateLimitOptions classifies auth, blazor, static, host, mcp, and general routes and exposes expected default limits/timeouts.</summary>
     [Test]
     public void AdminPanelRateLimitOptionsClassifiesBuckets()
     {
-        Assert.That(AdminPanelRateLimitOptions.ClassifyBucket("/auth/complete"), Is.EqualTo("auth"));
-        Assert.That(AdminPanelRateLimitOptions.ClassifyBucket("/auth/logout"), Is.EqualTo("auth"));
-        Assert.That(AdminPanelRateLimitOptions.ClassifyBucket("/auth/proxy"), Is.EqualTo("general"));
-        Assert.That(AdminPanelRateLimitOptions.ClassifyBucket("/item-icons/items/item_0_1_0.png"), Is.EqualTo("general"));
-        Assert.That(AdminPanelRateLimitOptions.ClassifyBucket("/_blazor/negotiate"), Is.EqualTo("blazor"));
-        Assert.That(AdminPanelRateLimitOptions.ClassifyBucket("/mcp"), Is.EqualTo("unlimited"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(AdminPanelRateLimitOptions.ClassifyBucket("/auth/complete"), Is.EqualTo("auth"));
+            Assert.That(AdminPanelRateLimitOptions.ClassifyBucket("/AUTH/LOGOUT"), Is.EqualTo("auth"));
+            Assert.That(AdminPanelRateLimitOptions.ClassifyBucket("/auth/proxy"), Is.EqualTo("general"));
+            Assert.That(AdminPanelRateLimitOptions.ClassifyBucket("/item-icons/items/item_0_1_0.png"), Is.EqualTo("general"));
+            Assert.That(AdminPanelRateLimitOptions.ClassifyBucket(""), Is.EqualTo("general"));
+            Assert.That(AdminPanelRateLimitOptions.ClassifyBucket("/_blazor/negotiate"), Is.EqualTo("blazor"));
+            Assert.That(AdminPanelRateLimitOptions.ClassifyBucket("/mcp"), Is.EqualTo("unlimited"));
+            Assert.That(AdminPanelRateLimitOptions.ClassifyBucket("/mcp/sse"), Is.EqualTo("unlimited"));
+            Assert.That(AdminPanelRateLimitOptions.ClassifyBucket("/_content/pkg/app.css"), Is.EqualTo("static"));
+            Assert.That(AdminPanelRateLimitOptions.ClassifyBucket("/_framework/blazor.web.js"), Is.EqualTo("static"));
+            Assert.That(AdminPanelRateLimitOptions.ClassifyBucket("/css/site.css"), Is.EqualTo("static"));
+            Assert.That(AdminPanelRateLimitOptions.ClassifyBucket("/js/map.js"), Is.EqualTo("static"));
+            Assert.That(AdminPanelRateLimitOptions.ClassifyBucket("/api/host/telemetry"), Is.EqualTo("host-telemetry"));
+            Assert.That(AdminPanelRateLimitOptions.ClassifyBucket("/api/host/telemetry/cpu"), Is.EqualTo("host-telemetry"));
+            Assert.That(AdminPanelRateLimitOptions.ClassifyBucket("/api/host/restart"), Is.EqualTo("host"));
+
+            Assert.That(AdminPanelRateLimitOptions.MaxRequestBodyBytes, Is.EqualTo(32L * 1024 * 1024));
+            Assert.That(AdminPanelRateLimitOptions.MaxConcurrentConnections, Is.EqualTo(1_000));
+            Assert.That(AdminPanelRateLimitOptions.MaxConcurrentUpgradedConnections, Is.EqualTo(500));
+            Assert.That(AdminPanelRateLimitOptions.MinRequestBodyBytesPerSecond, Is.EqualTo(240));
+            Assert.That(AdminPanelRateLimitOptions.AuthRequestsPerMinute, Is.EqualTo(20));
+            Assert.That(AdminPanelRateLimitOptions.HostRequestsPerMinute, Is.EqualTo(60));
+            Assert.That(AdminPanelRateLimitOptions.HostTelemetryRequestsPerMinute, Is.EqualTo(600));
+            Assert.That(AdminPanelRateLimitOptions.BlazorRequestsPerMinute, Is.EqualTo(300));
+            Assert.That(AdminPanelRateLimitOptions.GeneralRequestsPerMinute, Is.EqualTo(240));
+            Assert.That(AdminPanelRateLimitOptions.RequestHeadersTimeout, Is.EqualTo(TimeSpan.FromSeconds(15)));
+            Assert.That(AdminPanelRateLimitOptions.MinRequestBodyGracePeriod, Is.EqualTo(TimeSpan.FromSeconds(5)));
+        });
     }
 
     /// <summary>BackupController returns 404 when snapshot or backup service is absent.</summary>

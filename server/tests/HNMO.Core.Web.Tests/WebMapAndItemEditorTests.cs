@@ -5,15 +5,22 @@
 namespace HNMO.Web.Tests;
 
 using System.ComponentModel;
+using System.IO;
+using System.Reflection;
 using System.Threading;
 using HNMO.Core.PlugIns;
+using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
+using HNMO.Interfaces;
 using HNMO.Web.ItemEditor;
 using HNMO.Web.Map;
 using HNMO.Web.Map.Map;
+using HNMO.Web.Shared;
 using Microsoft.AspNetCore.Components.Server.Circuits;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.JSInterop;
 using Microsoft.JSInterop.Infrastructure;
@@ -145,6 +152,295 @@ internal sealed class WebMapAndItemEditorTests
 
         Assert.That(container.GetPlugIn<IStubViewPlugIn>(), Is.SameAs(plugIn));
         Assert.That(() => container.GetPlugIn<IOtherViewPlugIn>(), Throws.TypeOf<KeyNotFoundException>());
+    }
+
+    /// <summary>Covers <see cref="MonsterFilterMatch"/>, <see cref="Step"/>, and <see cref="MapObject"/> payloads.</summary>
+    [Test]
+    public void MapPayloadModelsPreserveValues()
+    {
+        var filter = new MonsterFilterMatch { Id = 42, Name = "Spider", X = 120, Y = 135 };
+        var step = new Step(10, 20, 3);
+        var mapObj = new MapObject { Id = 7, Name = "Hero", MapId = 2, X = 15, Y = 25, Direction = 6, NpcObjectKind = 1, Level = 350, MasterLevel = 50 };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((filter.Id, filter.Name, filter.X, filter.Y), Is.EqualTo((42, "Spider", 120, 135)));
+            Assert.That((step.X, step.Y, step.Direction), Is.EqualTo(((byte)10, (byte)20, 3)));
+            Assert.That((mapObj.Id, mapObj.Name, mapObj.MapId, mapObj.X, mapObj.Y, mapObj.Direction, mapObj.NpcObjectKind, mapObj.Level, mapObj.MasterLevel), Is.EqualTo((7, "Hero", 2, (byte)15, (byte)25, 6, 1, 350, 50)));
+        });
+    }
+
+    /// <summary>Covers <see cref="GameMapInfoExtensions"/> PNG stream/data-URL helpers and null guards.</summary>
+    [Test]
+    public void GameMapInfoExtensionsProducePngOutputs()
+    {
+        var terrain = new byte[3 + (256 * 256)];
+        var info = new StubGameMapInfo(Guid.NewGuid(), 0, "Lorencia", terrain);
+
+        using var stream = info.GetTerrainStream();
+        var dataUrl = info.GetTerrainString();
+        Assert.Multiple(() =>
+        {
+            Assert.That(stream.Length, Is.GreaterThan(0));
+            Assert.That(dataUrl, Does.StartWith("data:image/png;base64,"));
+            Assert.That(() => ((IGameMapInfo)null!).GetTerrainStream(), Throws.ArgumentNullException);
+            Assert.That(() => ((IGameMapInfo)null!).GetTerrainString(), Throws.ArgumentNullException);
+        });
+    }
+
+    /// <summary>Covers <see cref="TerrainController"/> 404 and PNG 200 responses.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TerrainControllerServesPngOrNotFoundAsync()
+    {
+        var (context, mapDef, _) = CreateMinimalMapContext();
+        var server = GameServerProxy.Create(5, context);
+        var controller = new TerrainController([server])
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+        };
+
+        Assert.That(await controller.GetAsync(999, mapDef.GetId()).ConfigureAwait(false), Is.TypeOf<NotFoundResult>());
+        Assert.That(await controller.GetAsync(5, Guid.NewGuid()).ConfigureAwait(false), Is.TypeOf<NotFoundResult>());
+
+        var result = await controller.GetAsync(5, mapDef.GetId()).ConfigureAwait(false) as FileStreamResult;
+        Assert.Multiple(() =>
+        {
+            Assert.That(result, Is.Not.Null);
+            Assert.That(result!.ContentType, Is.EqualTo("image/png"));
+            Assert.That(controller.Response.ContentLength, Is.EqualTo(result.FileStream.Length));
+        });
+        result?.FileStream.Dispose();
+    }
+
+    /// <summary>Covers <see cref="GameMapInfoAdapter"/> and <see cref="ObservableGameServerAdapter"/> initialization, observer add/remove, and disposal.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task MapAndServerAdaptersTrackMapsAndObserversAsync()
+    {
+        var (context, mapDef, map) = CreateMinimalMapContext();
+        using var mapAdapter = new GameMapInfoAdapter(map, subscribeEvents: true);
+        Assert.Multiple(() =>
+        {
+            Assert.That(mapAdapter.Id, Is.EqualTo(mapDef.GetId()));
+            Assert.That(mapAdapter.MapNumber, Is.EqualTo(mapDef.Number));
+            Assert.That(mapAdapter.PlayerCount, Is.Zero);
+        });
+
+        using var serverAdapter = new ObservableGameServerAdapter(context);
+        var mapsChanged = 0;
+        serverAdapter.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ObservableGameServerAdapter.Maps))
+            {
+                mapsChanged++;
+            }
+        };
+
+        await serverAdapter.InitializeAsync(withMapInfos: false).ConfigureAwait(false);
+        Assert.That(serverAdapter.Maps, Is.Empty);
+
+        await serverAdapter.InitializeAsync(withMapInfos: true).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(serverAdapter.Id, Is.EqualTo(context.Id));
+            Assert.That(serverAdapter.Maps, Has.Count.EqualTo(1));
+            Assert.That(mapsChanged, Is.EqualTo(1));
+        });
+
+        var observer = new StubWorldObserver { Id = 123, CurrentMap = map };
+        await serverAdapter.RegisterMapObserverAsync(mapDef.GetId(), observer).ConfigureAwait(false);
+        Assert.That(map.GetObject(observer.Id), Is.SameAs(observer));
+
+        await serverAdapter.UnregisterMapObserverAsync(mapDef.GetId(), observer.Id).ConfigureAwait(false);
+        Assert.That(map.GetObject(observer.Id), Is.Null);
+
+        // Missing map IDs are safe no-ops; double Dispose is idempotent.
+        await serverAdapter.RegisterMapObserverAsync(Guid.NewGuid(), observer).ConfigureAwait(false);
+        await serverAdapter.UnregisterMapObserverAsync(Guid.NewGuid(), observer.Id).ConfigureAwait(false);
+        serverAdapter.Dispose();
+        serverAdapter.Dispose();
+    }
+
+    /// <summary>Covers <see cref="StorageViewModelFactory"/> for all <see cref="StorageType"/> variants and invalid enum handling.</summary>
+    [Test]
+    public void StorageViewModelFactorySupportsAllStorageTypes()
+    {
+        var storage = new Model.ItemStorage();
+        Assert.Multiple(() =>
+        {
+            Assert.That(StorageViewModelFactory.CreateViewModel(storage, StorageType.Merchant), Has.Property("Rows").EqualTo(15).And.Property("Columns").EqualTo(8).And.Property("StartSlot").EqualTo((byte)0));
+            Assert.That(StorageViewModelFactory.CreateViewModel(storage, StorageType.Inventory), Has.Property("Rows").EqualTo(8).And.Property("Columns").EqualTo(8).And.Property("StartSlot").EqualTo((byte)12));
+            Assert.That(StorageViewModelFactory.CreateViewModel(storage, StorageType.InventoryExtension, extensionIndex: 1), Has.Property("Rows").EqualTo(4).And.Property("Columns").EqualTo(8).And.Property("StartSlot").EqualTo((byte)108));
+            Assert.That(StorageViewModelFactory.CreateViewModel(storage, StorageType.PersonalStore, inventoryExtensions: 2), Has.Property("Rows").EqualTo(4).And.Property("Columns").EqualTo(8).And.Property("StartSlot").EqualTo((byte)140));
+            Assert.That(StorageViewModelFactory.CreateViewModel(storage, StorageType.Vault), Has.Property("Rows").EqualTo(15).And.Property("Columns").EqualTo(8).And.Property("StartSlot").EqualTo((byte)0));
+            Assert.That(StorageViewModelFactory.CreateViewModel(storage, StorageType.VaultExtension), Has.Property("Rows").EqualTo(15).And.Property("Columns").EqualTo(8).And.Property("StartSlot").EqualTo((byte)120));
+            Assert.That(() => StorageViewModelFactory.CreateViewModel(null!, StorageType.Inventory), Throws.ArgumentNullException);
+            Assert.That(() => StorageViewModelFactory.CreateViewModel(storage, (StorageType)99), Throws.TypeOf<ArgumentOutOfRangeException>());
+        });
+    }
+
+    /// <summary>Covers <see cref="ItemExtensions.MoveLeft"/>, <see cref="ItemExtensions.MoveUp"/>, boundary clamping, and out-of-range slots.</summary>
+    [Test]
+    public void ItemExtensionsEdgeMovesAndBoundsClamping()
+    {
+        var storage = new Model.ItemStorage();
+        var vm = StorageViewModelFactory.CreateViewModel(storage, StorageType.Inventory);
+        var item = new Model.Item { Definition = new Model.ItemDefinition { Group = 14, Number = 1, Width = 1, Height = 1 }, ItemSlot = 12 };
+        storage.Items.Add(item);
+
+        // Top-left corner cannot move left or up.
+        Assert.Multiple(() =>
+        {
+            Assert.That(item.MoveLeft(vm), Is.False);
+            Assert.That(item.MoveUp(vm), Is.False);
+            Assert.That(item.ItemSlot, Is.EqualTo((byte)12));
+        });
+
+        // Move right & down then back left & up.
+        Assert.That(item.MoveRight(vm), Is.True);
+        Assert.That(item.MoveDown(vm), Is.True);
+        Assert.That(item.ItemSlot, Is.EqualTo((byte)21));
+        Assert.That(item.MoveLeft(vm), Is.True);
+        Assert.That(item.MoveUp(vm), Is.True);
+        Assert.That(item.ItemSlot, Is.EqualTo((byte)12));
+
+        // Bottom-right corner cannot move right or down; out-of-range slot cannot move.
+        item.ItemSlot = (byte)(vm.EndSlot - 1);
+        Assert.Multiple(() =>
+        {
+            Assert.That(item.MoveRight(vm), Is.False);
+            Assert.That(item.MoveDown(vm), Is.False);
+        });
+        item.ItemSlot = 0;
+        Assert.That(item.MoveRight(vm), Is.False);
+    }
+
+    /// <summary>Covers multi-tile placement, full-storage detection, drop coordinates, and equip-slot compatibility.</summary>
+    [Test]
+    public void InventoryPlacementMultiTileFullStorageDropAndEquip()
+    {
+        var storage = new Model.ItemStorage();
+        var vm = StorageViewModelFactory.CreateViewModel(storage, StorageType.Inventory);
+        var fullDef = new Model.ItemDefinition { Group = 0, Number = 1, Width = 8, Height = 8 };
+        var bigSword = new Model.ItemDefinition { Group = 0, Number = 2, Width = 2, Height = 3 };
+        var swordItem = new Model.Item { Definition = bigSword };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(InventoryPlacementService.GetDropPosition(vm, swordItem, -1, 0), Is.Null);
+            Assert.That(InventoryPlacementService.GetDropPosition(vm, swordItem, 0, 0, boxSize: 0), Is.Null);
+            Assert.That(InventoryPlacementService.GetDropPosition(vm, swordItem, 7 * 42, 0), Is.Null);
+            Assert.That(InventoryPlacementService.GetDropPosition(vm, swordItem, 2 * 42, 1 * 42), Is.EqualTo(((byte)2, (byte)1)));
+        });
+
+        storage.Items.Add(new Model.Item { Definition = fullDef, ItemSlot = 12 });
+        Assert.That(InventoryPlacementService.FindFreeSlot([vm], swordItem), Is.Null);
+
+        var handSlot = new Model.ItemSlotType();
+        handSlot.ItemSlots.Add(0);
+        var weapon = new Model.Item { Definition = new Model.ItemDefinition { Group = 0, Number = 5, Width = 1, Height = 2, ItemSlot = handSlot }, ItemSlot = 12 };
+        Assert.Multiple(() =>
+        {
+            Assert.That(InventoryPlacementService.CanEquipItem(vm, weapon, 0), Is.True);
+            Assert.That(InventoryPlacementService.CanEquipItem(vm, weapon, 1), Is.False);
+            Assert.That(InventoryPlacementService.CanEquipItem(vm, weapon, 12), Is.False);
+        });
+
+        storage.Items.Add(new Model.Item { Definition = weapon.Definition, ItemSlot = 0 });
+        Assert.That(InventoryPlacementService.CanEquipItem(vm, weapon, 0), Is.False);
+    }
+
+    private static (IGameServerContext Context, Model.GameMapDefinition MapDef, GameMap Map) CreateMinimalMapContext()
+    {
+        var config = new Model.GameConfiguration();
+        var mapDef = new Model.GameMapDefinition { Id = Guid.NewGuid(), Number = 0, Name = "Lorencia", TerrainData = new byte[3 + (256 * 256)] };
+        config.Maps.Add(mapDef);
+        var map = new GameMap(mapDef);
+        var context = GameServerContextProxy.Create(5, config, mapDef, map);
+        return (context, mapDef, map);
+    }
+
+    private sealed record StubGameMapInfo(Guid Id, short MapNumber, string MapName, byte[]? TerrainData) : IGameMapInfo
+    {
+        public event PropertyChangedEventHandler? PropertyChanged
+        {
+            add
+            {
+            }
+
+            remove
+            {
+            }
+        }
+
+        public IList<IPlayerInfo> Players { get; } = [];
+
+        public int PlayerCount => this.Players.Count;
+    }
+
+    /// <summary>Proxy implementing <see cref="IGameServerContext"/> for minimal map/server adapter tests.</summary>
+    public class GameServerContextProxy : DispatchProxy
+    {
+        private byte _id;
+        private GameConfiguration _configuration = null!;
+        private GameMapDefinition _mapDef = null!;
+        private GameMap _map = null!;
+
+        internal static IGameServerContext Create(byte id, GameConfiguration configuration, GameMapDefinition mapDef, GameMap map)
+        {
+            var proxy = Create<IGameServerContext, GameServerContextProxy>();
+            var self = (GameServerContextProxy)(object)proxy;
+            self._id = id;
+            self._configuration = configuration;
+            self._mapDef = mapDef;
+            self._map = map;
+            return proxy;
+        }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) => targetMethod?.Name switch
+        {
+            "get_Id" => this._id,
+            "get_Configuration" => this._configuration,
+            "GetMapAsync" => new ValueTask<GameMap?>(args?[0] is GameMapDefinition d && d.GetId() == this._mapDef.GetId() ? this._map : null),
+            _ => throw new NotSupportedException(targetMethod?.Name),
+        };
+    }
+
+    private interface ICombinedGameServer : IGameServer, IGameServerContextProvider
+    {
+    }
+
+    /// <summary>Proxy implementing <see cref="IGameServer"/> and <see cref="IGameServerContextProvider"/> for <see cref="TerrainController"/> tests.</summary>
+    public class GameServerProxy : DispatchProxy
+    {
+        private int _id;
+        private IGameServerContext _context = null!;
+
+        internal static IGameServer Create(int id, IGameServerContext context)
+        {
+            var proxy = Create<ICombinedGameServer, GameServerProxy>();
+            var self = (GameServerProxy)(object)proxy;
+            self._id = id;
+            self._context = context;
+            return proxy;
+        }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) => targetMethod?.Name switch
+        {
+            "get_Id" => this._id,
+            "get_Context" => this._context,
+            _ => throw new NotSupportedException(targetMethod?.Name),
+        };
+    }
+
+    private sealed class StubWorldObserver : ILocateable, ISupportIdUpdate
+    {
+        public ushort Id { get; set; }
+
+        public GameMap? CurrentMap { get; set; }
+
+        public HNMO.Pathfinding.Point Position { get; set; }
     }
 
     private interface IStubViewPlugIn : IViewPlugIn
