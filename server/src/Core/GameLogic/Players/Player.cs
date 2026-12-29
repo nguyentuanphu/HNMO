@@ -9,6 +9,7 @@ using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.Pet;
@@ -383,6 +384,8 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
                 this._pendingExpiredItemNames.AddRange(removedOnLogin);
             }
         }
+
+        await CharacterTimedEffectRestore.RestoreOnLoginAsync(this, this.GameContext.Clock.UtcNow).ConfigureAwait(false);
 
         // Unconfirmed: which views are shown in which order.
         await this.InvokeViewPlugInAsync<IUpdateCharacterStatsPlugIn>(x => x.UpdateCharacterStatsAsync()).ConfigureAwait(false);

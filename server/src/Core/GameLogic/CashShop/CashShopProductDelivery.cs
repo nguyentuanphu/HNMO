@@ -139,20 +139,10 @@ internal static class CashShopProductDelivery
             foreach (var item in added)
             {
                 player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(item));
-                if (item.ExpiresAtUtc is { } exp)
-                {
-                    var unixSeconds = ToClampedUnixSeconds(exp);
-                    player.Show<IPeriodItemInfoPlugIn>(x => x.SendPeriodItemInfoAsync(item.ItemSlot, unixSeconds));
-                }
+                ItemExpirySender.QueueItemExpiry(player, item);
             }
 
             return default;
         }, rollback);
-    }
-
-    private static uint ToClampedUnixSeconds(DateTime utcExpiration)
-    {
-        var seconds = new DateTimeOffset(CharacterTimedEffectRestore.NormalizeUtc(utcExpiration)).ToUnixTimeSeconds();
-        return (uint)Math.Clamp(seconds, 1L, int.MaxValue);
     }
 }
