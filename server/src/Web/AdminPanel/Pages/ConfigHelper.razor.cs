@@ -19,6 +19,7 @@ using HNMO.GameLogic.PlugIns.ItemMarket;
 using HNMO.GameLogic.PlugIns.OfflineTrade;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.PlugIns.ResetOptions;
+using HNMO.GameLogic.PlugIns.Vip;
 using HNMO.GameLogic.PlugIns.WorldBosses;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -229,6 +230,22 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
     private int _progRelifeDailyLimit = 1;
     private List<ConfigHelperPresetService.ClassProgressionRow> _progClassRows = ConfigHelperPresetService.CreateDefaultClassProgressionRows();
 
+    private string _selectedShopVipPresetId = "standard-retail";
+    private ConfigHelperPresetService.ShopVipState _shopVipState = new();
+    private ConfigHelperPresetService.ShopVipRollbackSnapshot? _shopVipRollbackSnapshot;
+    private PlugInSettingsEdit? _vipEdit;
+    private bool _vipActive = true;
+    private bool _shopVipDirty;
+
+    private int _shopVipGlobalDiscountPercent;
+    private bool _shopVipEnabled;
+    private bool _shopVipShowChatBadge = true;
+    private int _shopVipBronzeWeeklyPrice = 100;
+    private int _shopVipSilverWeeklyPrice = 200;
+    private int _shopVipGoldWeeklyPrice = 300;
+    private double _shopCashShopMultiplier = 1.00;
+    private List<ConfigHelperPresetService.ShopPricingItemRow> _shopVipItemRows = ConfigHelperPresetService.CreateDefaultShopPricingRows();
+
     /// <summary>Gets or sets the optional clock override used for deterministic trigger previews in tests.</summary>
     internal Func<DateTimeOffset> Clock { get; set; } = static () => DateTimeOffset.UtcNow;
 
@@ -328,6 +345,7 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
             await this.LoadPvpSiegeStateAsync(config, cancellationToken).ConfigureAwait(true);
             await this.LoadEconomyStateAsync(config, cancellationToken).ConfigureAwait(true);
             await this.LoadProgressionStateAsync(config, cancellationToken).ConfigureAwait(true);
+            await this.LoadShopVipStateAsync(config, cancellationToken).ConfigureAwait(true);
         }
         catch (OperationCanceledException)
         {
@@ -1200,6 +1218,145 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
             isError: false);
     }
 
+    private async Task LoadShopVipStateAsync(GameConfiguration config, CancellationToken cancellationToken)
+    {
+        if (this.Services?.GetService(typeof(IPersistenceContextProvider)) is IPersistenceContextProvider persistence)
+        {
+            var (_, vipActive, vipSaved) = await PlugInSettings.ReadStoredAsync<VipConfiguration>(
+                persistence,
+                typeof(VipPlugIn),
+                cancellationToken).ConfigureAwait(true);
+            this._vipActive = vipActive;
+            this._vipEdit = PlugInSettingsEdit.Of(typeof(VipPlugIn), vipSaved, vipActive);
+
+            this._shopVipState = new ConfigHelperPresetService.ShopVipState
+            {
+                CashShopConfiguration = config.CashShopConfiguration,
+                VipConfiguration = vipSaved ?? new VipConfiguration(),
+            };
+        }
+        else
+        {
+            this._shopVipState = new ConfigHelperPresetService.ShopVipState
+            {
+                CashShopConfiguration = config.CashShopConfiguration,
+                VipConfiguration = new VipConfiguration(),
+            };
+        }
+
+        this.SyncShopVipFieldsFromState();
+        this._shopVipRollbackSnapshot = null;
+        this._shopVipDirty = false;
+    }
+
+    private void SyncShopVipFieldsFromState()
+    {
+        if (this._shopVipState.VipConfiguration is { } vip)
+        {
+            this._shopVipEnabled = vip.Enabled;
+            this._shopVipShowChatBadge = vip.ShowChatBadge;
+
+            var bronze = vip.Levels.FirstOrDefault(l => l.Id == 1)?.Offers.FirstOrDefault(o => o.Days == 7);
+            var silver = vip.Levels.FirstOrDefault(l => l.Id == 2)?.Offers.FirstOrDefault(o => o.Days == 7);
+            var gold = vip.Levels.FirstOrDefault(l => l.Id == 3)?.Offers.FirstOrDefault(o => o.Days == 7);
+
+            if (bronze is not null)
+            {
+                this._shopVipBronzeWeeklyPrice = Math.Clamp(bronze.Price, ConfigHelperPresetService.MinShopPrice, ConfigHelperPresetService.MaxShopPrice);
+            }
+
+            if (silver is not null)
+            {
+                this._shopVipSilverWeeklyPrice = Math.Clamp(silver.Price, ConfigHelperPresetService.MinShopPrice, ConfigHelperPresetService.MaxShopPrice);
+            }
+
+            if (gold is not null)
+            {
+                this._shopVipGoldWeeklyPrice = Math.Clamp(gold.Price, ConfigHelperPresetService.MinShopPrice, ConfigHelperPresetService.MaxShopPrice);
+            }
+        }
+    }
+
+    private void SelectShopVipPreset(ConfigHelperPresetService.ShopVipPresetDefinition preset)
+    {
+        this._selectedShopVipPresetId = preset.Id;
+        var o = preset.Options;
+        this._shopVipGlobalDiscountPercent = o.GlobalDiscountPercent;
+        this._shopVipEnabled = o.VipEnabled;
+        this._shopVipShowChatBadge = o.VipShowChatBadge;
+        this._shopVipBronzeWeeklyPrice = o.VipBronzeWeeklyPrice;
+        this._shopVipSilverWeeklyPrice = o.VipSilverWeeklyPrice;
+        this._shopVipGoldWeeklyPrice = o.VipGoldWeeklyPrice;
+        this._shopCashShopMultiplier = o.CashShopPriceMultiplier;
+        this._shopVipItemRows = o.Items.Select(r => r.Clone()).ToList();
+    }
+
+    private ConfigHelperPresetService.ShopVipTuningOptions CurrentShopVipOptions() =>
+        new(
+            GlobalDiscountPercent: this._shopVipGlobalDiscountPercent,
+            VipEnabled: this._shopVipEnabled,
+            VipShowChatBadge: this._shopVipShowChatBadge,
+            VipBronzeWeeklyPrice: this._shopVipBronzeWeeklyPrice,
+            VipSilverWeeklyPrice: this._shopVipSilverWeeklyPrice,
+            VipGoldWeeklyPrice: this._shopVipGoldWeeklyPrice,
+            CashShopPriceMultiplier: this._shopCashShopMultiplier,
+            Items: this._shopVipItemRows);
+
+    private ConfigHelperPresetService.ShopVipPresetPreview BuildShopVipPreview() =>
+        ConfigHelperPresetService.PreviewShopVipTuning(this._shopVipState, this.CurrentShopVipOptions(), IsVi);
+
+    private void ApplyShopVipPreset()
+    {
+        var result = ConfigHelperPresetService.ApplyShopVipTuning(this._shopVipState, this.CurrentShopVipOptions(), IsVi);
+        if (!result.Success)
+        {
+            this.SetStatus(
+                result.ErrorMessage ?? L("Invalid Cash Shop / VIP pricing safety configuration.", "Cấu hình an toàn giá Cash Shop / VIP không hợp lệ."),
+                isError: true);
+            return;
+        }
+
+        this._shopVipRollbackSnapshot = result.RollbackSnapshot;
+        this._shopVipDirty = true;
+        this.SyncShopVipFieldsFromState();
+        this.SetStatus(
+            L($"Applied Cash Shop, VIP & WebShop pricing safety rules ({result.UpdatedCashShopCount} Cash Shop, {result.UpdatedVipCount} VIP tiers, {result.UpdatedWebShopCount} WebShop items). Click Save Changes to persist.",
+              $"Đã áp dụng quy tắc an toàn giá Cash Shop, VIP & WebShop ({result.UpdatedCashShopCount} Cash Shop, {result.UpdatedVipCount} bậc VIP, {result.UpdatedWebShopCount} mục WebShop). Nhấn Lưu thay đổi để ghi lại."),
+            isError: false);
+    }
+
+    private void ResetShopVipDefaults()
+    {
+        var result = ConfigHelperPresetService.ResetShopVipToDefaults(this._shopVipState, this._shopVipItemRows);
+        this._shopVipRollbackSnapshot = result.RollbackSnapshot;
+        this._shopVipGlobalDiscountPercent = 0;
+        this._shopCashShopMultiplier = 1.00;
+        this._selectedShopVipPresetId = "standard-retail";
+        this._shopVipDirty = true;
+        this.SyncShopVipFieldsFromState();
+        this.SetStatus(
+            L("Reset Cash Shop, VIP & WebShop pricing to safe defaults. Click Save Changes to persist.",
+              "Đã khôi phục giá Cash Shop, VIP & WebShop về mặc định an toàn. Nhấn Lưu thay đổi để ghi lại."),
+            isError: false);
+    }
+
+    private void RollbackShopVipPreset()
+    {
+        if (this._shopVipRollbackSnapshot is null)
+        {
+            return;
+        }
+
+        var restored = ConfigHelperPresetService.RollbackShopVipSnapshot(this._shopVipState, this._shopVipRollbackSnapshot, this._shopVipItemRows);
+        this._shopVipRollbackSnapshot = null;
+        this._shopVipDirty = true;
+        this.SyncShopVipFieldsFromState();
+        this.SetStatus(
+            L($"Rolled back {restored} Cash Shop, VIP & WebShop pricing entries.",
+              $"Đã hoàn tác {restored} mục cấu hình giá Cash Shop, VIP & WebShop."),
+            isError: false);
+    }
+
     private ConfigHelperPresetService.SkillTuningOptions CurrentSkillOptions() =>
         new(this._manaMultiplier, this._abilityMultiplier, this._buffDurationMultiplier);
 
@@ -1559,6 +1716,18 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
                 }
 
                 this._economyDirty = false;
+            }
+
+            if (this._shopVipDirty
+                && this.Services?.GetService(typeof(IPersistenceContextProvider)) is IPersistenceContextProvider shopPersistence
+                && this.Services?.GetService(typeof(PluginWriteOperations)) is PluginWriteOperations shopPluginOps)
+            {
+                if (this._vipEdit is not null && this._shopVipState.VipConfiguration is not null)
+                {
+                    await this._vipEdit.SaveAsync(shopPersistence, shopPluginOps, this._shopVipState.VipConfiguration, this._vipActive).ConfigureAwait(true);
+                }
+
+                this._shopVipDirty = false;
             }
 
             var msg = L("Configuration changes saved.", "Đã lưu thay đổi cấu hình.");

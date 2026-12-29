@@ -27,6 +27,7 @@ using HNMO.GameLogic.PlugIns.ItemMarket;
 using HNMO.GameLogic.PlugIns.OfflineTrade;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.PlugIns.ResetOptions;
+using HNMO.GameLogic.PlugIns.Vip;
 using HNMO.GameLogic.PlugIns.WorldBosses;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -1266,6 +1267,208 @@ public sealed class ConfigHelperTests
         Assert.That(classTable, Does.Not.Contain("Summoner"));
         Assert.That(classTable, Does.Not.Contain("Rage Fighter"));
         Assert.That(page.Markup, Does.Not.Contain(string.Concat("github", ".com")).IgnoreCase);
+    }
+
+    /// <summary>UX-RAW-07 presets have distinct EN/VI labels and compute non-mutating discount % previews.</summary>
+    [Test]
+    public void ShopVipPresetsHaveEnViLabelsAndNonMutatingDiscountPreview()
+    {
+        Assert.That(ConfigHelperPresetService.ShopVipPresets, Has.Count.EqualTo(4));
+        foreach (var preset in ConfigHelperPresetService.ShopVipPresets)
+        {
+            Assert.That(preset.LocalizedName(false), Is.Not.Empty);
+            Assert.That(preset.LocalizedName(true), Is.Not.Empty.And.Not.EqualTo(preset.LocalizedName(false)));
+            Assert.That(preset.LocalizedDescription(false), Is.Not.Empty);
+            Assert.That(preset.LocalizedDescription(true), Is.Not.Empty.And.Not.EqualTo(preset.LocalizedDescription(false)));
+        }
+
+        Assert.That(ConfigHelperPresetService.CalculateDiscountedPrice(1000, 15), Is.EqualTo(850));
+        Assert.That(ConfigHelperPresetService.CalculateDiscountedPrice(200, 30), Is.EqualTo(140));
+        Assert.That(ConfigHelperPresetService.CalculateDiscountedPrice(0, 50), Is.EqualTo(0));
+
+        var provider = new InMemoryPersistenceContextProvider();
+        using var setup = provider.CreateNewContext();
+        var config = CreateSampleConfiguration(setup);
+        var state = CreateSampleShopVipState(setup, config);
+
+        var promo = ConfigHelperPresetService.ShopVipPresets.Single(p => p.Id == "launch-promo-15");
+        var preview = ConfigHelperPresetService.PreviewShopVipTuning(state, promo.Options, vi: false);
+
+        Assert.That(preview.ValidationError, Is.Null);
+        Assert.That(preview.ViolationCount, Is.EqualTo(0));
+        Assert.That(preview.Rows.Any(r => r.Id == "vip-tier-1" && r.OriginalPrice == 100 && r.DiscountPercent == 15 && r.EffectivePrice == 85), Is.True);
+        Assert.That(preview.Rows.Any(r => r.Id == "cs-pkg-1" && r.OriginalPrice == 400 && r.DiscountPercent == 15 && r.EffectivePrice == 340), Is.True);
+        Assert.That(preview.Rows.Any(r => r.Id == "item-webshop-ticket-perm" && r.OriginalPrice == 300 && r.DiscountPercent == 15 && r.EffectivePrice == 255), Is.True);
+
+        // Non-mutating check
+        Assert.That(state.VipConfiguration!.Enabled, Is.False);
+        Assert.That(state.CashShopConfiguration!.Packages.First().Price, Is.EqualTo(400));
+    }
+
+    /// <summary>UX-RAW-07 rejects negative prices and timed permanent items cleanly in EN and VI.</summary>
+    [Test]
+    public void ShopVipValidationRejectsNegativePricesAndTimedPermanentItemsInEnAndVi()
+    {
+        var baseOpts = ConfigHelperPresetService.ShopVipPresets[0].Options;
+
+        // Negative VIP price
+        var badVipEn = ConfigHelperPresetService.ValidateShopVipTuning(baseOpts with { VipBronzeWeeklyPrice = -1 }, vi: false);
+        Assert.That(badVipEn.IsValid, Is.False);
+        Assert.That(badVipEn.ErrorMessage, Does.Contain("negative"));
+
+        var badVipVi = ConfigHelperPresetService.ValidateShopVipTuning(baseOpts with { VipGoldWeeklyPrice = -50 }, vi: true);
+        Assert.That(badVipVi.IsValid, Is.False);
+        Assert.That(badVipVi.ErrorMessage, Does.Contain("không được âm"));
+
+        // Negative item price
+        var negItemRows = ConfigHelperPresetService.CreateDefaultShopPricingRows();
+        negItemRows[0].OriginalPrice = -10;
+        var badItemEn = ConfigHelperPresetService.ValidateShopVipTuning(baseOpts with { Items = negItemRows }, vi: false);
+        Assert.That(badItemEn.IsValid, Is.False);
+        Assert.That(badItemEn.ErrorMessage, Does.Contain("negative"));
+
+        // Timed permanent item (days > 0)
+        var timedPermDaysRows = ConfigHelperPresetService.CreateDefaultShopPricingRows();
+        timedPermDaysRows[1].IsPermanent = true;
+        timedPermDaysRows[1].DurationDays = 7;
+        var badPermEn = ConfigHelperPresetService.ValidateShopVipTuning(baseOpts with { Items = timedPermDaysRows }, vi: false);
+        Assert.That(badPermEn.IsValid, Is.False);
+        Assert.That(badPermEn.ErrorMessage, Does.Contain("Permanent"));
+
+        var badPermVi = ConfigHelperPresetService.ValidateShopVipTuning(baseOpts with { Items = timedPermDaysRows }, vi: true);
+        Assert.That(badPermVi.IsValid, Is.False);
+        Assert.That(badPermVi.ErrorMessage, Does.Contain("Vĩnh viễn"));
+
+        // Timed permanent item (seconds > 0)
+        var timedPermSecsRows = ConfigHelperPresetService.CreateDefaultShopPricingRows();
+        timedPermSecsRows[3].IsPermanent = true;
+        timedPermSecsRows[3].DurationSeconds = 3600;
+        var badPermSecs = ConfigHelperPresetService.ValidateShopVipTuning(baseOpts with { Items = timedPermSecsRows }, vi: false);
+        Assert.That(badPermSecs.IsValid, Is.False);
+        Assert.That(badPermSecs.ErrorMessage, Does.Contain("Permanent"));
+
+        // Out-of-bounds discount
+        var badDiscount = ConfigHelperPresetService.ValidateShopVipTuning(baseOpts with { GlobalDiscountPercent = 95 }, vi: false);
+        Assert.That(badDiscount.IsValid, Is.False);
+
+        // State validation rejects negative CashShop & VIP offer prices
+        var provider = new InMemoryPersistenceContextProvider();
+        using var setup = provider.CreateNewContext();
+        var config = CreateSampleConfiguration(setup);
+        var state = CreateSampleShopVipState(setup, config);
+        state.CashShopConfiguration!.Packages.First().Price = -5;
+        Assert.That(ConfigHelperPresetService.ValidateShopVipState(state, vi: false).IsValid, Is.False);
+    }
+
+    /// <summary>UX-RAW-07 applies discounted pricing, rolls back cleanly, and resets to safe defaults.</summary>
+    [Test]
+    public void ShopVipApplyResetAndRollbackWorkSafely()
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        using var setup = provider.CreateNewContext();
+        var config = CreateSampleConfiguration(setup);
+        var state = CreateSampleShopVipState(setup, config);
+
+        var promo = ConfigHelperPresetService.ShopVipPresets.Single(p => p.Id == "launch-promo-15");
+        var apply = ConfigHelperPresetService.ApplyShopVipTuning(state, promo.Options, vi: false);
+        Assert.That(apply.Success, Is.True);
+        Assert.That(apply.RollbackSnapshot, Is.Not.Null);
+        Assert.That(state.VipConfiguration!.Enabled, Is.True);
+        Assert.That(state.VipConfiguration.Levels[0].Offers[0].Price, Is.EqualTo(85));
+        Assert.That(state.CashShopConfiguration!.Packages.First().Price, Is.EqualTo(340));
+
+        // Rollback restores original values
+        var restored = ConfigHelperPresetService.RollbackShopVipSnapshot(state, apply.RollbackSnapshot!);
+        Assert.That(restored, Is.GreaterThan(0));
+        Assert.That(state.VipConfiguration.Enabled, Is.False);
+        Assert.That(state.VipConfiguration.Levels[0].Offers[0].Price, Is.EqualTo(100));
+        Assert.That(state.CashShopConfiguration.Packages.First().Price, Is.EqualTo(400));
+
+        // Apply 30% sale + inject negative CashShop price, then Reset to Defaults
+        var sale = ConfigHelperPresetService.ShopVipPresets.Single(p => p.Id == "weekend-flash-30");
+        Assert.That(ConfigHelperPresetService.ApplyShopVipTuning(state, sale.Options, vi: false).Success, Is.True);
+        state.CashShopConfiguration.Packages.First().Price = -100;
+
+        var rows = sale.Options.Items.Select(r => r.Clone()).ToList();
+        var reset = ConfigHelperPresetService.ResetShopVipToDefaults(state, rows);
+        Assert.That(reset.Success, Is.True);
+        Assert.That(state.VipConfiguration.Enabled, Is.False);
+        Assert.That(state.VipConfiguration.Levels[0].Offers[0].Price, Is.EqualTo(100));
+        Assert.That(state.CashShopConfiguration.Packages.First().Price, Is.EqualTo(0));
+        Assert.That(rows.All(r => r.DiscountPercent == 0 && r.OriginalPrice >= 0), Is.True);
+    }
+
+    /// <summary>bUnit test verifying UX-RAW-07 renders EN/VI labels, discount preview, rejects timed permanent items and negative prices, and has 0 GitHub links.</summary>
+    [Test]
+    public async Task ConfigHelperShopVipSectionRendersEnViWithoutGithubLinksAsync()
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        GameConfiguration config;
+        using (var setup = provider.CreateNewContext())
+        {
+            config = CreateSampleConfiguration(setup);
+            CreateSampleShopVipState(setup, config);
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        using var ctx = CreateBunitContext(provider, config, out _);
+        var page = ctx.Render<ConfigHelper>();
+
+        page.WaitForElement("#ch-shopvip-items-table", TimeSpan.FromSeconds(5));
+        Assert.That(page.Markup, Does.Contain("9. Cash Shop, VIP &amp; WebShop Pricing Safety"));
+        Assert.That(page.Markup, Does.Not.Contain(string.Concat("github", ".com")).IgnoreCase);
+
+        // Accessible <label for=...> checks
+        Assert.That(page.Find("label[for='ch-shopvip-discount']").TextContent, Does.Contain("Global Discount %"));
+        Assert.That(page.Find("label[for='ch-shopvip-vip-bronze']").TextContent, Does.Contain("VIP Bronze 7d"));
+
+        // Discount % preview via preset
+        page.Find("#ch-shopvip-preset-weekend-flash-30").Click();
+        var previewText = page.Find("#ch-shopvip-preview-table").TextContent;
+        Assert.That(previewText, Does.Contain("30%"));
+        Assert.That(previewText, Does.Contain("70"));
+
+        // Reject timed permanent item
+        page.Find("#ch-shopvip-item-cashshop-pet-perm-days").Change("7");
+        page.Find("#ch-apply-shopvip-preset").Click();
+        Assert.That(page.Find("#ch-status-banner").TextContent, Does.Contain("Permanent"));
+
+        // Reset to defaults clears violations
+        page.Find("#ch-reset-shopvip-defaults").Click();
+        Assert.That(page.Find("#ch-status-banner").TextContent, Does.Contain("safe defaults"));
+
+        // Reject negative price
+        page.Find("#ch-shopvip-vip-bronze").Change("-10");
+        page.Find("#ch-apply-shopvip-preset").Click();
+        Assert.That(page.Find("#ch-status-banner").TextContent, Does.Contain("negative"));
+
+        // Vietnamese localization check
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+        var pageVi = ctx.Render<ConfigHelper>();
+        pageVi.WaitForElement("#ch-shopvip-items-table", TimeSpan.FromSeconds(5));
+        Assert.That(pageVi.Markup, Does.Contain("9. An toàn giá Cash Shop, VIP &amp; WebShop"));
+        Assert.That(pageVi.Find("label[for='ch-shopvip-discount']").TextContent, Does.Contain("Giảm giá chung %"));
+        Assert.That(pageVi.Markup, Does.Not.Contain(string.Concat("github", ".com")).IgnoreCase);
+    }
+
+    private static ConfigHelperPresetService.ShopVipState CreateSampleShopVipState(IContext context, GameConfiguration config)
+    {
+        var cashShop = context.CreateNew<CashShopConfiguration>();
+        var bundle = context.CreateNew<CashShopPackage>();
+        bundle.PackageSequence = 1;
+        bundle.Name = new LocalizedString("Starter Bundle");
+        bundle.IsBundle = true;
+        bundle.IsForSale = true;
+        bundle.Price = 400;
+        bundle.CoinType = CashShopCoinType.WCoinC;
+        cashShop.Packages.Add(bundle);
+        config.CashShopConfiguration = cashShop;
+
+        return new ConfigHelperPresetService.ShopVipState
+        {
+            CashShopConfiguration = cashShop,
+            VipConfiguration = new VipConfiguration(),
+        };
     }
 
     private static ConfigHelperPresetService.ProgressionState CreateSampleProgressionState(IContext context, GameConfiguration config)

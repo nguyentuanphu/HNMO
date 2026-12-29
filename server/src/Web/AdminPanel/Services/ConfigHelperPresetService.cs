@@ -21,6 +21,7 @@ using HNMO.GameLogic.PlugIns.ItemMarket;
 using HNMO.GameLogic.PlugIns.OfflineTrade;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.PlugIns.ResetOptions;
+using HNMO.GameLogic.PlugIns.Vip;
 using HNMO.GameLogic.PlugIns.WorldBosses;
 
 /// <summary>
@@ -4780,4 +4781,824 @@ public static class ConfigHelperPresetService
         int UpdatedSectionsCount,
         int UpdatedClassesCount,
         ProgressionRollbackSnapshot? RollbackSnapshot);
+
+    // =====================================================================
+    // UX-RAW-07: Cash Shop, VIP & WebShop Pricing Safety
+    // =====================================================================
+
+    /// <summary>Minimum allowed shop/VIP price (0 = free/non-negative).</summary>
+    public const int MinShopPrice = 0;
+
+    /// <summary>Maximum allowed shop/VIP price.</summary>
+    public const int MaxShopPrice = 1_000_000;
+
+    /// <summary>Minimum allowed discount percentage.</summary>
+    public const int MinDiscountPercent = 0;
+
+    /// <summary>Maximum allowed discount percentage (capped at 90% for pricing safety).</summary>
+    public const int MaxDiscountPercent = 90;
+
+    /// <summary>Maximum allowed item/VIP duration in days.</summary>
+    public const int MaxShopDurationDays = 3_650;
+
+    /// <summary>Maximum allowed item duration in seconds (3,650 days).</summary>
+    public const int MaxShopDurationSeconds = MaxShopDurationDays * 86_400;
+
+    /// <summary>
+    /// Built-in presets for Cash Shop, VIP &amp; WebShop Pricing Safety (<c>UX-RAW-07</c>).
+    /// </summary>
+    public static IReadOnlyList<ShopVipPresetDefinition> ShopVipPresets { get; } =
+    [
+        new(
+            Id: "standard-retail",
+            NameEn: "Standard Retail (0% Off)",
+            NameVi: "Giá Bán Lẻ Chuẩn (Giảm 0%)",
+            DescriptionEn: "0% discount, default VIP prices (100/200/300 WCoinC per 7d), 1.00x Cash Shop prices.",
+            DescriptionVi: "Giảm 0%, giá VIP mặc định (100/200/300 WCoinC / 7 ngày), giá Cash Shop 1.00x.",
+            Options: new ShopVipTuningOptions(
+                GlobalDiscountPercent: 0,
+                VipEnabled: false,
+                VipShowChatBadge: true,
+                VipBronzeWeeklyPrice: 100,
+                VipSilverWeeklyPrice: 200,
+                VipGoldWeeklyPrice: 300,
+                CashShopPriceMultiplier: 1.00,
+                Items: CreateDefaultShopPricingRows())),
+        new(
+            Id: "launch-promo-15",
+            NameEn: "Launch Promo (-15%)",
+            NameVi: "Khuyến Mãi Khai Trương (-15%)",
+            DescriptionEn: "15% discount across Cash Shop, VIP & WebShop items with VIP enabled.",
+            DescriptionVi: "Giảm 15% toàn bộ Cash Shop, VIP & WebShop và bật mua VIP.",
+            Options: new ShopVipTuningOptions(
+                GlobalDiscountPercent: 15,
+                VipEnabled: true,
+                VipShowChatBadge: true,
+                VipBronzeWeeklyPrice: 100,
+                VipSilverWeeklyPrice: 200,
+                VipGoldWeeklyPrice: 300,
+                CashShopPriceMultiplier: 1.00,
+                Items: CreateDefaultShopPricingRows(discountPercent: 15))),
+        new(
+            Id: "weekend-flash-30",
+            NameEn: "Weekend Flash Sale (-30%)",
+            NameVi: "Giảm Giá Cuối Tuần (-30%)",
+            DescriptionEn: "30% weekend discount previewed safely with non-negative bounds and permanent-item checks.",
+            DescriptionVi: "Giảm 30% cuối tuần với kiểm tra giá không âm và chặn vật phẩm vĩnh viễn có thời hạn.",
+            Options: new ShopVipTuningOptions(
+                GlobalDiscountPercent: 30,
+                VipEnabled: true,
+                VipShowChatBadge: true,
+                VipBronzeWeeklyPrice: 100,
+                VipSilverWeeklyPrice: 200,
+                VipGoldWeeklyPrice: 300,
+                CashShopPriceMultiplier: 1.00,
+                Items: CreateDefaultShopPricingRows(discountPercent: 30))),
+        new(
+            Id: "vip-boost-20",
+            NameEn: "VIP Value Pack (-20%)",
+            NameVi: "Gói Ưu Đãi VIP (-20%)",
+            DescriptionEn: "20% discount with lower VIP weekly base prices (80/160/240 WCoinC).",
+            DescriptionVi: "Giảm 20% kèm giá gốc VIP tuần ưu đãi hơn (80/160/240 WCoinC).",
+            Options: new ShopVipTuningOptions(
+                GlobalDiscountPercent: 20,
+                VipEnabled: true,
+                VipShowChatBadge: true,
+                VipBronzeWeeklyPrice: 80,
+                VipSilverWeeklyPrice: 160,
+                VipGoldWeeklyPrice: 240,
+                CashShopPriceMultiplier: 1.00,
+                Items: CreateDefaultShopPricingRows(discountPercent: 20))),
+    ];
+
+    /// <summary>Creates the default Cash Shop, VIP &amp; WebShop pricing safety rows.</summary>
+    public static List<ShopPricingItemRow> CreateDefaultShopPricingRows(int discountPercent = 0)
+    {
+        var clampedDiscount = Math.Clamp(discountPercent, MinDiscountPercent, MaxDiscountPercent);
+        return
+        [
+            new(
+                Id: "cashshop-seal-7d",
+                Channel: ShopPricingChannel.CashShop,
+                NameEn: "Seal of Ascension (7d)",
+                NameVi: "Bùa Thăng Cấp (7 ngày)",
+                OriginalPrice: 200,
+                DiscountPercent: clampedDiscount,
+                IsPermanent: false,
+                DurationDays: 7,
+                DurationSeconds: 0,
+                CoinType: CashShopCoinType.WCoinC),
+            new(
+                Id: "cashshop-pet-perm",
+                Channel: ShopPricingChannel.CashShop,
+                NameEn: "Panda Pet (Permanent)",
+                NameVi: "Thú Cưng Gấu Trúc (Vĩnh viễn)",
+                OriginalPrice: 500,
+                DiscountPercent: clampedDiscount,
+                IsPermanent: true,
+                DurationDays: 0,
+                DurationSeconds: 0,
+                CoinType: CashShopCoinType.WCoinC),
+            new(
+                Id: "vip-bronze-7d",
+                Channel: ShopPricingChannel.Vip,
+                NameEn: "VIP Bronze (7d)",
+                NameVi: "VIP Đồng (7 ngày)",
+                OriginalPrice: 100,
+                DiscountPercent: clampedDiscount,
+                IsPermanent: false,
+                DurationDays: 7,
+                DurationSeconds: 0,
+                CoinType: CashShopCoinType.WCoinC),
+            new(
+                Id: "webshop-ticket-perm",
+                Channel: ShopPricingChannel.WebShop,
+                NameEn: "WebShop Name Change Ticket (Permanent)",
+                NameVi: "Thẻ Đổi Tên WebShop (Vĩnh viễn)",
+                OriginalPrice: 300,
+                DiscountPercent: clampedDiscount,
+                IsPermanent: true,
+                DurationDays: 0,
+                DurationSeconds: 0,
+                CoinType: CashShopCoinType.WCoinC),
+        ];
+    }
+
+    /// <summary>
+    /// Calculates the non-negative discounted price for <paramref name="originalPrice"/> and <paramref name="discountPercent"/>.
+    /// </summary>
+    public static int CalculateDiscountedPrice(int originalPrice, int discountPercent)
+    {
+        if (originalPrice <= 0)
+        {
+            return 0;
+        }
+
+        var clampedDiscount = Math.Clamp(discountPercent, MinDiscountPercent, MaxDiscountPercent);
+        var effective = (int)Math.Round(originalPrice * (100 - clampedDiscount) / 100.0, MidpointRounding.AwayFromZero);
+        return Math.Clamp(effective, MinShopPrice, MaxShopPrice);
+    }
+
+    /// <summary>
+    /// Validates Cash Shop, VIP &amp; WebShop pricing safety options, rejecting negative prices and timed permanent items.
+    /// </summary>
+    public static PresetValidationResult ValidateShopVipTuning(ShopVipTuningOptions options, bool vi = false)
+    {
+        if (options.GlobalDiscountPercent < MinDiscountPercent || options.GlobalDiscountPercent > MaxDiscountPercent)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Phần trăm giảm giá chung phải từ {MinDiscountPercent}% đến {MaxDiscountPercent}%."
+                : $"Global discount percentage must be between {MinDiscountPercent}% and {MaxDiscountPercent}%.");
+        }
+
+        if (options.CashShopPriceMultiplier < MinMultiplier || options.CashShopPriceMultiplier > MaxMultiplier)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Hệ số giá Cash Shop phải từ {MinMultiplier:0.00}x đến {MaxMultiplier:0.00}x."
+                : $"Cash Shop price multiplier must be between {MinMultiplier:0.00}x and {MaxMultiplier:0.00}x.");
+        }
+
+        if (options.VipBronzeWeeklyPrice < MinShopPrice || options.VipBronzeWeeklyPrice > MaxShopPrice
+            || options.VipSilverWeeklyPrice < MinShopPrice || options.VipSilverWeeklyPrice > MaxShopPrice
+            || options.VipGoldWeeklyPrice < MinShopPrice || options.VipGoldWeeklyPrice > MaxShopPrice)
+        {
+            return PresetValidationResult.Fail(vi
+                ? $"Giá VIP không được âm (phải từ {MinShopPrice:N0} – {MaxShopPrice:N0})."
+                : $"VIP price cannot be negative (must be {MinShopPrice:N0} – {MaxShopPrice:N0}).");
+        }
+
+        foreach (var item in options.Items)
+        {
+            var itemName = vi ? item.NameVi : item.NameEn;
+            if (item.OriginalPrice < MinShopPrice || item.OriginalPrice > MaxShopPrice)
+            {
+                return PresetValidationResult.Fail(vi
+                    ? $"Giá cho '{itemName}' không được âm hoặc vượt giới hạn ({MinShopPrice:N0} – {MaxShopPrice:N0}, hiện nhập {item.OriginalPrice})."
+                    : $"Price for '{itemName}' cannot be negative or exceed bounds ({MinShopPrice:N0} – {MaxShopPrice:N0}, got {item.OriginalPrice}).");
+            }
+
+            if (item.DiscountPercent < MinDiscountPercent || item.DiscountPercent > MaxDiscountPercent)
+            {
+                return PresetValidationResult.Fail(vi
+                    ? $"Giảm giá cho '{itemName}' phải từ {MinDiscountPercent}% đến {MaxDiscountPercent}%."
+                    : $"Discount for '{itemName}' must be between {MinDiscountPercent}% and {MaxDiscountPercent}%.");
+            }
+
+            if (item.DurationDays < 0 || item.DurationDays > MaxShopDurationDays
+                || item.DurationSeconds < 0 || item.DurationSeconds > MaxShopDurationSeconds)
+            {
+                return PresetValidationResult.Fail(vi
+                    ? $"Thời hạn cho '{itemName}' không hợp lệ (không được âm)."
+                    : $"Duration for '{itemName}' is invalid (cannot be negative).");
+            }
+
+            if (item.IsPermanent && (item.DurationDays > 0 || item.DurationSeconds > 0))
+            {
+                return PresetValidationResult.Fail(vi
+                    ? $"'{itemName}' được đánh dấu Vĩnh viễn nên không thể có thời hạn khác 0 ({item.DurationDays} ngày / {item.DurationSeconds} giây)."
+                    : $"'{itemName}' is marked Permanent and cannot have a non-zero duration ({item.DurationDays}d / {item.DurationSeconds}s).");
+            }
+        }
+
+        return PresetValidationResult.Ok();
+    }
+
+    /// <summary>
+    /// Validates a <see cref="CashShopConfiguration"/> and <see cref="VipConfiguration"/> state for negative prices or invalid durations.
+    /// </summary>
+    public static PresetValidationResult ValidateShopVipState(ShopVipState state, bool vi = false)
+    {
+        if (state.CashShopConfiguration is { } cashShop)
+        {
+            foreach (var package in cashShop.Packages)
+            {
+                if (package.IsBundle && package.Price < MinShopPrice)
+                {
+                    return PresetValidationResult.Fail(vi
+                        ? $"Giá gói Cash Shop #{package.PackageSequence} không được âm ({package.Price})."
+                        : $"Cash Shop bundle #{package.PackageSequence} price cannot be negative ({package.Price}).");
+                }
+
+                foreach (var product in package.Products)
+                {
+                    if (!package.IsBundle && product.Price < MinShopPrice)
+                    {
+                        return PresetValidationResult.Fail(vi
+                            ? $"Giá sản phẩm Cash Shop #{product.PriceSequence} không được âm ({product.Price})."
+                            : $"Cash Shop product #{product.PriceSequence} price cannot be negative ({product.Price}).");
+                    }
+
+                    if (product.Duration < TimeSpan.Zero)
+                    {
+                        return PresetValidationResult.Fail(vi
+                            ? $"Thời hạn sản phẩm Cash Shop #{product.PriceSequence} không được âm."
+                            : $"Cash Shop product #{product.PriceSequence} duration cannot be negative.");
+                    }
+                }
+            }
+        }
+
+        if (state.VipConfiguration is { } vip)
+        {
+            foreach (var level in vip.Levels)
+            {
+                foreach (var offer in level.Offers)
+                {
+                    if (offer.Price < MinShopPrice)
+                    {
+                        var tierName = vi ? level.NameVi : level.NameEn;
+                        return PresetValidationResult.Fail(vi
+                            ? $"Giá gói VIP {tierName} ({offer.Days} ngày) không được âm ({offer.Price})."
+                            : $"VIP {tierName} ({offer.Days}d) offer price cannot be negative ({offer.Price}).");
+                    }
+
+                    if (offer.Days <= 0)
+                    {
+                        var tierName = vi ? level.NameVi : level.NameEn;
+                        return PresetValidationResult.Fail(vi
+                            ? $"Số ngày gói VIP {tierName} phải lớn hơn 0."
+                            : $"VIP {tierName} offer days must be greater than 0.");
+                    }
+                }
+            }
+        }
+
+        return PresetValidationResult.Ok();
+    }
+
+    /// <summary>
+    /// Builds a non-mutating preview of Cash Shop, VIP &amp; WebShop pricing safety, discount %, and permanent vs timed rules.
+    /// </summary>
+    public static ShopVipPresetPreview PreviewShopVipTuning(
+        ShopVipState state,
+        ShopVipTuningOptions options,
+        bool vi = false)
+    {
+        var validation = ValidateShopVipTuning(options, vi);
+        var rows = new List<ShopVipPreviewRow>();
+        var violationCount = 0;
+
+        string ChannelLabel(ShopPricingChannel ch) => ch switch
+        {
+            ShopPricingChannel.CashShop => "Cash Shop",
+            ShopPricingChannel.Vip => "VIP",
+            ShopPricingChannel.WebShop => "WebShop",
+            _ => "Shop",
+        };
+
+        // 1. Per-item Cash Shop / VIP / WebShop safety rows
+        foreach (var item in options.Items)
+        {
+            var isNegative = item.OriginalPrice < MinShopPrice || item.OriginalPrice > MaxShopPrice;
+            var isTimedPermanent = item.IsPermanent && (item.DurationDays > 0 || item.DurationSeconds > 0);
+            var hasViolation = isNegative || isTimedPermanent || item.DurationDays < 0 || item.DurationSeconds < 0;
+            if (hasViolation)
+            {
+                violationCount++;
+            }
+
+            var safeOriginal = Math.Max(0, item.OriginalPrice);
+            var effective = CalculateDiscountedPrice(safeOriginal, item.DiscountPercent);
+            var durationSummary = item.IsPermanent
+                ? (isTimedPermanent
+                    ? (vi ? $"Vĩnh viễn + {item.DurationDays}d/{item.DurationSeconds}s (LỖI)" : $"Permanent + {item.DurationDays}d/{item.DurationSeconds}s (INVALID)")
+                    : (vi ? "Vĩnh viễn (0s)" : "Permanent (0s)"))
+                : (item.DurationDays > 0
+                    ? (vi ? $"{item.DurationDays} ngày" : $"{item.DurationDays}d")
+                    : (vi ? $"{item.DurationSeconds} giây" : $"{item.DurationSeconds}s"));
+
+            rows.Add(new ShopVipPreviewRow(
+                Id: $"item-{item.Id}",
+                ChannelLabel: ChannelLabel(item.Channel),
+                Label: vi ? item.NameVi : item.NameEn,
+                OriginalPrice: item.OriginalPrice,
+                DiscountPercent: item.DiscountPercent,
+                EffectivePrice: effective,
+                DurationSummary: durationSummary,
+                HasViolation: hasViolation));
+        }
+
+        // 2. VIP tier weekly/monthly/quarterly preview
+        var vipBasePrices = new (int Id, string En, string Vi, int WeeklyPrice)[]
+        {
+            (1, "VIP Bronze (7d)", "VIP Đồng (7 ngày)", options.VipBronzeWeeklyPrice),
+            (2, "VIP Silver (7d)", "VIP Bạc (7 ngày)", options.VipSilverWeeklyPrice),
+            (3, "VIP Gold (7d)", "VIP Vàng (7 ngày)", options.VipGoldWeeklyPrice),
+        };
+
+        foreach (var tier in vipBasePrices)
+        {
+            var hasViolation = tier.WeeklyPrice < MinShopPrice || tier.WeeklyPrice > MaxShopPrice;
+            if (hasViolation)
+            {
+                violationCount++;
+            }
+
+            var safeOriginal = Math.Max(0, tier.WeeklyPrice);
+            var effective = CalculateDiscountedPrice(safeOriginal, options.GlobalDiscountPercent);
+            rows.Add(new ShopVipPreviewRow(
+                Id: $"vip-tier-{tier.Id}",
+                ChannelLabel: "VIP",
+                Label: vi ? tier.Vi : tier.En,
+                OriginalPrice: tier.WeeklyPrice,
+                DiscountPercent: options.GlobalDiscountPercent,
+                EffectivePrice: effective,
+                DurationSummary: vi ? "7 ngày" : "7d",
+                HasViolation: hasViolation));
+        }
+
+        // 3. Loaded Cash Shop packages preview (if any)
+        if (state.CashShopConfiguration is { } cashShop)
+        {
+            foreach (var package in cashShop.Packages.OrderBy(p => p.PackageSequence).Take(10))
+            {
+                var pkgName = package.Name.GetTranslation(vi ? CultureInfo.GetCultureInfo("vi") : CultureInfo.GetCultureInfo("en"));
+                if (string.IsNullOrWhiteSpace(pkgName))
+                {
+                    pkgName = $"Package #{package.PackageSequence}";
+                }
+
+                if (package.IsBundle)
+                {
+                    var scaled = (int)Math.Round(Math.Max(0, package.Price) * options.CashShopPriceMultiplier, MidpointRounding.AwayFromZero);
+                    var effective = CalculateDiscountedPrice(scaled, options.GlobalDiscountPercent);
+                    var hasViolation = package.Price < MinShopPrice;
+                    if (hasViolation)
+                    {
+                        violationCount++;
+                    }
+
+                    rows.Add(new ShopVipPreviewRow(
+                        Id: $"cs-pkg-{package.PackageSequence}",
+                        ChannelLabel: "Cash Shop",
+                        Label: pkgName,
+                        OriginalPrice: package.Price,
+                        DiscountPercent: options.GlobalDiscountPercent,
+                        EffectivePrice: effective,
+                        DurationSummary: vi ? "Gói Bundle" : "Bundle",
+                        HasViolation: hasViolation));
+                }
+                else
+                {
+                    foreach (var product in package.Products.OrderBy(p => p.PriceSequence).Take(3))
+                    {
+                        var scaled = (int)Math.Round(Math.Max(0, product.Price) * options.CashShopPriceMultiplier, MidpointRounding.AwayFromZero);
+                        var effective = CalculateDiscountedPrice(scaled, options.GlobalDiscountPercent);
+                        var hasViolation = product.Price < MinShopPrice || product.Duration < TimeSpan.Zero;
+                        if (hasViolation)
+                        {
+                            violationCount++;
+                        }
+
+                        var dur = product.Duration == TimeSpan.Zero
+                            ? (vi ? "Vĩnh viễn" : "Permanent")
+                            : (product.Duration.TotalDays >= 1
+                                ? $"{Math.Round(product.Duration.TotalDays, 1):0.#}d"
+                                : $"{Math.Round(product.Duration.TotalSeconds, 0):0}s");
+
+                        rows.Add(new ShopVipPreviewRow(
+                            Id: $"cs-prod-{package.PackageSequence}-{product.PriceSequence}",
+                            ChannelLabel: "Cash Shop",
+                            Label: $"{pkgName} (#{product.PriceSequence})",
+                            OriginalPrice: product.Price,
+                            DiscountPercent: options.GlobalDiscountPercent,
+                            EffectivePrice: effective,
+                            DurationSummary: dur,
+                            HasViolation: hasViolation));
+                    }
+                }
+            }
+        }
+
+        return new ShopVipPresetPreview(
+            RowCount: rows.Count,
+            ViolationCount: violationCount,
+            ValidationError: validation.IsValid ? null : validation.ErrorMessage,
+            Rows: rows);
+    }
+
+    /// <summary>
+    /// Captures a rollback snapshot of the current Cash Shop, VIP &amp; WebShop state before mutation.
+    /// </summary>
+    public static ShopVipRollbackSnapshot CaptureShopVipSnapshot(
+        ShopVipState state,
+        IReadOnlyList<ShopPricingItemRow>? itemRows = null)
+    {
+        var pkgPrices = new List<(CashShopPackage, int)>();
+        var prodStates = new List<(CashShopProduct, int, TimeSpan)>();
+
+        if (state.CashShopConfiguration is { } cashShop)
+        {
+            foreach (var pkg in cashShop.Packages)
+            {
+                pkgPrices.Add((pkg, pkg.Price));
+                foreach (var prod in pkg.Products)
+                {
+                    prodStates.Add((prod, prod.Price, prod.Duration));
+                }
+            }
+        }
+
+        var vipEnabled = state.VipConfiguration?.Enabled ?? false;
+        var vipBadge = state.VipConfiguration?.ShowChatBadge ?? true;
+        var vipOffers = new List<(VipLevel, IReadOnlyList<VipOffer>)>();
+        if (state.VipConfiguration is { } vip)
+        {
+            foreach (var level in vip.Levels)
+            {
+                vipOffers.Add((level, level.Offers.ToList()));
+            }
+        }
+
+        var clonedRows = itemRows?.Select(r => r.Clone()).ToList() ?? [];
+        return new ShopVipRollbackSnapshot(pkgPrices, prodStates, vipEnabled, vipBadge, vipOffers, clonedRows);
+    }
+
+    /// <summary>
+    /// Validates and applies Cash Shop, VIP &amp; WebShop pricing safety rules, capturing a rollback snapshot.
+    /// </summary>
+    public static ShopVipPresetApplyResult ApplyShopVipTuning(
+        ShopVipState state,
+        ShopVipTuningOptions options,
+        bool vi = false)
+    {
+        var validation = ValidateShopVipTuning(options, vi);
+        if (!validation.IsValid)
+        {
+            return new ShopVipPresetApplyResult(false, validation.ErrorMessage, 0, 0, 0, null);
+        }
+
+        var snapshot = CaptureShopVipSnapshot(state, options.Items);
+        var updatedCashShop = 0;
+        var updatedVip = 0;
+        var updatedWebShop = options.Items.Count(i => i.Channel == ShopPricingChannel.WebShop);
+
+        if (state.VipConfiguration is { } vip)
+        {
+            vip.Enabled = options.VipEnabled;
+            vip.ShowChatBadge = options.VipShowChatBadge;
+
+            var tierWeeklyPrices = new Dictionary<int, int>
+            {
+                [1] = CalculateDiscountedPrice(options.VipBronzeWeeklyPrice, options.GlobalDiscountPercent),
+                [2] = CalculateDiscountedPrice(options.VipSilverWeeklyPrice, options.GlobalDiscountPercent),
+                [3] = CalculateDiscountedPrice(options.VipGoldWeeklyPrice, options.GlobalDiscountPercent),
+            };
+
+            foreach (var level in vip.Levels)
+            {
+                if (tierWeeklyPrices.TryGetValue(level.Id, out var weekly))
+                {
+                    level.Offers =
+                    [
+                        new VipOffer(7, weekly, CashShopCoinType.WCoinC),
+                        new VipOffer(30, Math.Clamp(weekly * 4, MinShopPrice, MaxShopPrice), CashShopCoinType.WCoinC),
+                        new VipOffer(90, Math.Clamp(weekly * 11, MinShopPrice, MaxShopPrice), CashShopCoinType.WCoinC),
+                    ];
+                    updatedVip++;
+                }
+            }
+        }
+
+        if (state.CashShopConfiguration is { } cashShop)
+        {
+            foreach (var pkg in cashShop.Packages)
+            {
+                if (pkg.IsBundle)
+                {
+                    var scaled = (int)Math.Round(Math.Max(0, pkg.Price) * options.CashShopPriceMultiplier, MidpointRounding.AwayFromZero);
+                    pkg.Price = CalculateDiscountedPrice(scaled, options.GlobalDiscountPercent);
+                    updatedCashShop++;
+                }
+                else
+                {
+                    foreach (var prod in pkg.Products)
+                    {
+                        var scaled = (int)Math.Round(Math.Max(0, prod.Price) * options.CashShopPriceMultiplier, MidpointRounding.AwayFromZero);
+                        prod.Price = CalculateDiscountedPrice(scaled, options.GlobalDiscountPercent);
+                        updatedCashShop++;
+                    }
+                }
+            }
+        }
+
+        return new ShopVipPresetApplyResult(true, null, updatedCashShop, updatedVip, updatedWebShop, snapshot);
+    }
+
+    /// <summary>
+    /// Safely resets Cash Shop, VIP &amp; WebShop pricing to canonical defaults, capturing a rollback snapshot.
+    /// </summary>
+    public static ShopVipPresetApplyResult ResetShopVipToDefaults(
+        ShopVipState state,
+        IList<ShopPricingItemRow>? itemRows = null)
+    {
+        var snapshot = CaptureShopVipSnapshot(state, itemRows?.ToList());
+        var updatedCashShop = 0;
+        var updatedVip = 0;
+
+        if (state.VipConfiguration is { } vip)
+        {
+            var defaults = new VipConfiguration();
+            vip.Enabled = defaults.Enabled;
+            vip.ShowChatBadge = defaults.ShowChatBadge;
+            foreach (var level in vip.Levels)
+            {
+                var defLevel = defaults.Levels.FirstOrDefault(l => l.Id == level.Id);
+                if (defLevel is not null)
+                {
+                    level.Offers = defLevel.Offers.ToList();
+                    updatedVip++;
+                }
+            }
+        }
+
+        if (state.CashShopConfiguration is { } cashShop)
+        {
+            foreach (var pkg in cashShop.Packages)
+            {
+                if (pkg.Price < MinShopPrice)
+                {
+                    pkg.Price = MinShopPrice;
+                    updatedCashShop++;
+                }
+
+                foreach (var prod in pkg.Products)
+                {
+                    if (prod.Price < MinShopPrice)
+                    {
+                        prod.Price = MinShopPrice;
+                        updatedCashShop++;
+                    }
+
+                    if (prod.Duration < TimeSpan.Zero)
+                    {
+                        prod.Duration = TimeSpan.Zero;
+                        updatedCashShop++;
+                    }
+                }
+            }
+        }
+
+        var defaultRows = CreateDefaultShopPricingRows();
+        if (itemRows is not null)
+        {
+            itemRows.Clear();
+            foreach (var row in defaultRows)
+            {
+                itemRows.Add(row);
+            }
+        }
+
+        return new ShopVipPresetApplyResult(true, null, updatedCashShop, updatedVip, defaultRows.Count(r => r.Channel == ShopPricingChannel.WebShop), snapshot);
+    }
+
+    /// <summary>
+    /// Restores a previously captured <see cref="ShopVipRollbackSnapshot"/>.
+    /// </summary>
+    public static int RollbackShopVipSnapshot(
+        ShopVipState state,
+        ShopVipRollbackSnapshot snapshot,
+        IList<ShopPricingItemRow>? itemRows = null)
+    {
+        var restored = 0;
+        foreach (var (pkg, price) in snapshot.PackagePrices)
+        {
+            pkg.Price = price;
+            restored++;
+        }
+
+        foreach (var (prod, price, duration) in snapshot.ProductStates)
+        {
+            prod.Price = price;
+            prod.Duration = duration;
+            restored++;
+        }
+
+        if (state.VipConfiguration is { } vip)
+        {
+            vip.Enabled = snapshot.VipEnabled;
+            vip.ShowChatBadge = snapshot.VipShowChatBadge;
+            foreach (var (level, offers) in snapshot.VipOffers)
+            {
+                level.Offers = offers.ToList();
+                restored++;
+            }
+        }
+
+        if (itemRows is not null && snapshot.ItemRows.Count > 0)
+        {
+            itemRows.Clear();
+            foreach (var row in snapshot.ItemRows)
+            {
+                itemRows.Add(row.Clone());
+            }
+
+            restored += snapshot.ItemRows.Count;
+        }
+
+        return restored;
+    }
+
+    /// <summary>Pricing channel for <see cref="ShopPricingItemRow"/>.</summary>
+    public enum ShopPricingChannel
+    {
+        /// <summary>In-game Cash Shop (X-Shop).</summary>
+        CashShop = 0,
+
+        /// <summary>VIP Subscription tier.</summary>
+        Vip = 1,
+
+        /// <summary>WebShop catalog item.</summary>
+        WebShop = 2,
+    }
+
+    /// <summary>Editable Cash Shop, VIP, or WebShop item row for pricing safety &amp; permanent/duration validation.</summary>
+    public sealed class ShopPricingItemRow
+    {
+        /// <summary>Initializes a new <see cref="ShopPricingItemRow"/>.</summary>
+        public ShopPricingItemRow()
+        {
+        }
+
+        /// <summary>Initializes a new <see cref="ShopPricingItemRow"/> with explicit values.</summary>
+        public ShopPricingItemRow(
+            string Id,
+            ShopPricingChannel Channel,
+            string NameEn,
+            string NameVi,
+            int OriginalPrice,
+            int DiscountPercent,
+            bool IsPermanent,
+            int DurationDays,
+            int DurationSeconds,
+            CashShopCoinType CoinType)
+        {
+            this.Id = Id;
+            this.Channel = Channel;
+            this.NameEn = NameEn;
+            this.NameVi = NameVi;
+            this.OriginalPrice = OriginalPrice;
+            this.DiscountPercent = DiscountPercent;
+            this.IsPermanent = IsPermanent;
+            this.DurationDays = DurationDays;
+            this.DurationSeconds = DurationSeconds;
+            this.CoinType = CoinType;
+        }
+
+        /// <summary>Gets or sets the stable row identifier.</summary>
+        public string Id { get; set; } = string.Empty;
+
+        /// <summary>Gets or sets the pricing channel.</summary>
+        public ShopPricingChannel Channel { get; set; }
+
+        /// <summary>Gets or sets the English item name.</summary>
+        public string NameEn { get; set; } = string.Empty;
+
+        /// <summary>Gets or sets the Vietnamese item name.</summary>
+        public string NameVi { get; set; } = string.Empty;
+
+        /// <summary>Gets or sets the original coin price (&gt;= 0).</summary>
+        public int OriginalPrice { get; set; }
+
+        /// <summary>Gets or sets the discount percentage (0..90).</summary>
+        public int DiscountPercent { get; set; }
+
+        /// <summary>Gets or sets a value indicating whether the item is permanent (must have 0 duration).</summary>
+        public bool IsPermanent { get; set; }
+
+        /// <summary>Gets or sets the duration in days (must be 0 when permanent).</summary>
+        public int DurationDays { get; set; }
+
+        /// <summary>Gets or sets the duration in seconds (must be 0 when permanent).</summary>
+        public int DurationSeconds { get; set; }
+
+        /// <summary>Gets or sets the coin currency.</summary>
+        public CashShopCoinType CoinType { get; set; } = CashShopCoinType.WCoinC;
+
+        /// <summary>Creates a shallow copy of this row.</summary>
+        public ShopPricingItemRow Clone() => new(
+            this.Id,
+            this.Channel,
+            this.NameEn,
+            this.NameVi,
+            this.OriginalPrice,
+            this.DiscountPercent,
+            this.IsPermanent,
+            this.DurationDays,
+            this.DurationSeconds,
+            this.CoinType);
+    }
+
+    /// <summary>State container for Cash Shop, VIP &amp; WebShop pricing safety.</summary>
+    public sealed class ShopVipState
+    {
+        /// <summary>Gets or sets the Cash Shop configuration.</summary>
+        public CashShopConfiguration? CashShopConfiguration { get; set; }
+
+        /// <summary>Gets or sets the VIP configuration.</summary>
+        public VipConfiguration? VipConfiguration { get; set; }
+    }
+
+    /// <summary>Cash Shop, VIP &amp; WebShop pricing safety tuning options.</summary>
+    public sealed record ShopVipTuningOptions(
+        int GlobalDiscountPercent,
+        bool VipEnabled,
+        bool VipShowChatBadge,
+        int VipBronzeWeeklyPrice,
+        int VipSilverWeeklyPrice,
+        int VipGoldWeeklyPrice,
+        double CashShopPriceMultiplier,
+        IReadOnlyList<ShopPricingItemRow> Items);
+
+    /// <summary>Named Cash Shop, VIP &amp; WebShop preset definition.</summary>
+    public sealed record ShopVipPresetDefinition(
+        string Id,
+        string NameEn,
+        string NameVi,
+        string DescriptionEn,
+        string DescriptionVi,
+        ShopVipTuningOptions Options)
+    {
+        /// <summary>Gets the localized preset name.</summary>
+        public string LocalizedName(bool vi) => vi ? this.NameVi : this.NameEn;
+
+        /// <summary>Gets the localized preset description.</summary>
+        public string LocalizedDescription(bool vi) => vi ? this.DescriptionVi : this.DescriptionEn;
+    }
+
+    /// <summary>Preview row for Cash Shop, VIP &amp; WebShop pricing safety.</summary>
+    public sealed record ShopVipPreviewRow(
+        string Id,
+        string ChannelLabel,
+        string Label,
+        int OriginalPrice,
+        int DiscountPercent,
+        int EffectivePrice,
+        string DurationSummary,
+        bool HasViolation);
+
+    /// <summary>Non-mutating Cash Shop, VIP &amp; WebShop pricing safety preview.</summary>
+    public sealed record ShopVipPresetPreview(
+        int RowCount,
+        int ViolationCount,
+        string? ValidationError,
+        IReadOnlyList<ShopVipPreviewRow> Rows);
+
+    /// <summary>Rollback snapshot captured before applying or resetting Cash Shop, VIP &amp; WebShop pricing.</summary>
+    public sealed record ShopVipRollbackSnapshot(
+        IReadOnlyList<(CashShopPackage Package, int Price)> PackagePrices,
+        IReadOnlyList<(CashShopProduct Product, int Price, TimeSpan Duration)> ProductStates,
+        bool VipEnabled,
+        bool VipShowChatBadge,
+        IReadOnlyList<(VipLevel Level, IReadOnlyList<VipOffer> Offers)> VipOffers,
+        IReadOnlyList<ShopPricingItemRow> ItemRows);
+
+    /// <summary>Result of applying or resetting Cash Shop, VIP &amp; WebShop pricing.</summary>
+    public sealed record ShopVipPresetApplyResult(
+        bool Success,
+        string? ErrorMessage,
+        int UpdatedCashShopCount,
+        int UpdatedVipCount,
+        int UpdatedWebShopCount,
+        ShopVipRollbackSnapshot? RollbackSnapshot);
 }
