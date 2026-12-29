@@ -29,6 +29,9 @@ public partial class Player
         && this.BackupInventory is not null
         && (this.PlayerState.CurrentState == GameLogic.PlayerState.TradeOpened || this.PlayerState.CurrentState == GameLogic.PlayerState.TradeButtonPressed);
 
+    /// <summary>Gets a value indicating whether the player currently has items detached in a trade or crafting window.</summary>
+    internal bool HasOfferedItems => this.BackupInventory is not null || this.TradeSession is not null || this._loaded?.Temporary.Items.Count > 0;
+
     /// <summary>Gets the merchant with whom the player is dealing.</summary>
     internal NonPlayerCharacter? Merchant => this.IsAlive && this.IsTalkingAt(NpcWindows.IsStore) ? this.OpenedNpc : null;
 
