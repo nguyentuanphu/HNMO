@@ -3684,6 +3684,18 @@
   <data name="WerewolfQuarrelNpcPlugIn_Description" xml:space="preserve">
     <value>Dịch chuyển người chơi đủ điều kiện nhiệm vụ cấp 3 và tổ đội ở gần vào Doanh trại Balgass.</value>
   </data>
+  <data name="ExtraEventPrizesPlugIn_Description" xml:space="preserve">
+    <value>Trao phần thưởng phụ tùy chọn cho Huyết Lâu, Quảng Trường Quỷ, Hỗn Nguyên Lâu, Kanturu, Crywolf, xâm lược và Công Thành Chiến.</value>
+  </data>
+  <data name="ExtraEventPrizesPlugIn_Name" xml:space="preserve">
+    <value>Phần thưởng sự kiện phụ</value>
+  </data>
+  <data name="SeasonNineEventsPlugIn_Description" xml:space="preserve">
+    <value>Điều phối các sự kiện Season 9: Acheron Guardian, Arca Battle, Chaos Castle Survival và Tormented Square.</value>
+  </data>
+  <data name="SeasonNineEventsPlugIn_Name" xml:space="preserve">
+    <value>Sự kiện Season 9</value>
+  </data>
   <data name="WerewolfQuarrelNpcPlugIn_Name" xml:space="preserve">
     <value>Người sói Quarrel</value>
   </data>

@@ -31,6 +31,12 @@ public class S6EventsPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<S6Even
 
     private readonly ConditionalWeakTable<Player, MuRummySession> _rummySessions = [];
 
+    /// <summary>Gets the Last Man Standing runtime state.</summary>
+    public LmsEventState Lms { get; } = new();
+
+    /// <summary>Gets the Loren Deep runtime state.</summary>
+    public LorenDeepEventState LorenDeep { get; } = new();
+
     /// <inheritdoc />
     public S6EventsConfiguration? Configuration { get; set; }
 
@@ -45,6 +51,65 @@ public class S6EventsPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<S6Even
 
     /// <inheritdoc />
     public object CreateDefaultConfig() => new S6EventsConfiguration();
+
+    /// <summary>Opens Last Man Standing registration when enabled.</summary>
+    /// <returns><c>true</c> if opened.</returns>
+    public bool TryStartLmsRegistration()
+        => this.Configuration is { Enabled: true, LmsEnabled: true } && this.Lms.TryOpenRegistration();
+
+    /// <summary>Joins an active Last Man Standing registration window, verifying minimum level and optional Zen entry fee.</summary>
+    /// <param name="player">The player.</param>
+    /// <returns><c>true</c> if joined.</returns>
+    public bool TryJoinLms(Player player)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        if (this.Configuration is not { Enabled: true, LmsEnabled: true } cfg
+            || player.SelectedCharacter is not { } character
+            || !this.Lms.IsRegistering)
+        {
+            return false;
+        }
+
+        if (player.Attributes is not null && player.Attributes[Attributes.Stats.Level] < cfg.LmsMinLevel)
+        {
+            return false;
+        }
+
+        if (cfg.LmsEntryFeeZen > 0 && !player.TryRemoveMoney(cfg.LmsEntryFeeZen))
+        {
+            return false;
+        }
+
+        if (!this.Lms.TryJoin(character.Id, character.Name))
+        {
+            if (cfg.LmsEntryFeeZen > 0)
+            {
+                player.TryAddMoney(cfg.LmsEntryFeeZen);
+            }
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>Starts Last Man Standing once minimum players joined.</summary>
+    /// <returns><c>true</c> if started.</returns>
+    public bool TryStartLms()
+        => this.Configuration is { Enabled: true, LmsEnabled: true } cfg && this.Lms.TryStart(cfg.LmsMinPlayers);
+
+    /// <summary>Starts Loren Deep using configured assault/raid weights.</summary>
+    /// <param name="utcNow">Current UTC timestamp.</param>
+    /// <param name="random">Optional random source.</param>
+    /// <returns><c>true</c> if started.</returns>
+    public bool TryStartLorenDeep(DateTime utcNow, IRandomizer? random = null)
+        => this.Configuration is { Enabled: true, LorenDeepEnabled: true } cfg
+            && this.LorenDeep.TryStart(
+                utcNow,
+                TimeSpan.FromMinutes(Math.Max(1, cfg.LorenDeepDurationMinutes)),
+                cfg.LorenDeepCommonAssaultWeight,
+                cfg.LorenDeepSpecialRaidWeight,
+                random ?? Rand.GetRandomizer());
 
     /// <summary>Determines whether <paramref name="utcNow"/> falls inside the configured Christmas date window (<c>MM-dd</c>).</summary>
     public bool IsXMasWindowActive(DateTime utcNow)
