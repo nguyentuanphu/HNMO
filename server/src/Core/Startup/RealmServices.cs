@@ -21,10 +21,12 @@ using HNMO.LoginServer;
 using HNMO.Network;
 using HNMO.Network.Analyzer.Archive;
 using HNMO.Persistence;
+using HNMO.Persistence.EntityFramework;
 using HNMO.Persistence.Initialization;
 using HNMO.Persistence.Initialization.Updates;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -45,7 +47,7 @@ public static class RealmServices
         services.AddSingleton(x => IpAddressResolverFactory.CreateIpResolver(args, ReadResolver(configuration), x.GetRequiredService<ILoggerFactory>()));
         services.AddSingleton<IIpAddressResolver>(x => x.GetRequiredService<ConfigurableIpResolver>());
         services.AddNetworkObservation(configuration);
-        AddPersistence(services, realm, args, configuration, extensions);
+        AddPersistence(services, realm, args, options, configuration, extensions);
         AddSmallServers(services);
         AddGameServers(services, realm, configuration);
         services.AddDiscordIntegration(configuration, realm.Season);
@@ -61,7 +63,7 @@ public static class RealmServices
         return services;
     }
 
-    private static void AddPersistence(IServiceCollection services, RealmProfile realm, string[] args, IConfiguration configuration, HostExtensions extensions)
+    private static void AddPersistence(IServiceCollection services, RealmProfile realm, string[] args, StartupOptions options, IConfiguration configuration, HostExtensions extensions)
     {
         services.AddSingleton<IPersistenceContextProvider>(x => x.GetRequiredService<IMigratableDatabaseContextProvider>());
         services.AddSingleton<ConfigurationChangeSwitch>();
@@ -88,6 +90,35 @@ public static class RealmServices
             ];
         });
         services.AddSingleton<DatabasePreparation>();
+        services.TryAddSingleton<ISharedAccountStore>(_ => ResolveSharedAccountStore(configuration, options));
+    }
+
+    private static ISharedAccountStore ResolveSharedAccountStore(IConfiguration configuration, StartupOptions options)
+    {
+        var configured = configuration["SharedAccountStore:ConnectionString"];
+        if (!string.IsNullOrWhiteSpace(configured))
+        {
+            return new PostgresSharedAccountStore(configured);
+        }
+
+        if (!options.IsDemo && TryGetSharedConnectionString() is { Length: > 0 } sharedConnectionString)
+        {
+            return new PostgresSharedAccountStore(sharedConnectionString);
+        }
+
+        return new InMemorySharedAccountStore();
+    }
+
+    private static string? TryGetSharedConnectionString()
+    {
+        try
+        {
+            return ConnectionConfigurator.SharedDatabaseConnectionString();
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
     }
 
     private static void AddSmallServers(IServiceCollection services)
