@@ -5,12 +5,14 @@
 namespace HNMO.GameLogic;
 
 using System.Collections.Concurrent;
+using System.Threading;
 using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.Offline;
 
 /// <summary>Tracks active licensed player seats across realms, including offline handoff without double-counting.</summary>
 public sealed class LicensedPlaces : ILicensedPlaces
 {
+    private readonly Lock _capLock = new();
     private readonly ConcurrentDictionary<(RealmKind Realm, string AccountKey), object> _seats = new();
 
     /// <summary>Gets the shared instance.</summary>
@@ -30,7 +32,10 @@ public sealed class LicensedPlaces : ILicensedPlaces
     {
         ArgumentNullException.ThrowIfNull(player);
         var key = BuildKey(player);
-        this._seats[key] = player;
+        lock (this._capLock)
+        {
+            this._seats[key] = player;
+        }
     }
 
     /// <summary>Attempts to acquire a seat for <paramref name="player"/> within an optional total cross-realm limit.</summary>
@@ -41,19 +46,22 @@ public sealed class LicensedPlaces : ILicensedPlaces
     {
         ArgumentNullException.ThrowIfNull(player);
         var key = BuildKey(player);
-        if (this._seats.ContainsKey(key))
+        lock (this._capLock)
         {
+            if (this._seats.ContainsKey(key))
+            {
+                this._seats[key] = player;
+                return true;
+            }
+
+            if (maxLicensedPlaces is > 0 and var limit && this._seats.Count >= limit)
+            {
+                return false;
+            }
+
             this._seats[key] = player;
             return true;
         }
-
-        if (maxLicensedPlaces is > 0 and var limit && this._seats.Count >= limit)
-        {
-            return false;
-        }
-
-        this._seats[key] = player;
-        return true;
     }
 
     /// <inheritdoc />
@@ -62,7 +70,10 @@ public sealed class LicensedPlaces : ILicensedPlaces
         ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(offlinePlayer);
         var key = BuildKey(player);
-        this._seats[key] = offlinePlayer;
+        lock (this._capLock)
+        {
+            this._seats[key] = offlinePlayer;
+        }
     }
 
     /// <inheritdoc />
@@ -70,7 +81,10 @@ public sealed class LicensedPlaces : ILicensedPlaces
     {
         ArgumentNullException.ThrowIfNull(player);
         var key = BuildKey(player);
-        this._seats.TryRemove(new KeyValuePair<(RealmKind Realm, string AccountKey), object>(key, player));
+        lock (this._capLock)
+        {
+            this._seats.TryRemove(new KeyValuePair<(RealmKind Realm, string AccountKey), object>(key, player));
+        }
     }
 
     /// <summary>Releases a seat previously transferred to <paramref name="offlinePlayer"/>.</summary>
@@ -81,11 +95,20 @@ public sealed class LicensedPlaces : ILicensedPlaces
     {
         ArgumentNullException.ThrowIfNull(offlinePlayer);
         var key = (realm, NormalizeKey(loginName));
-        this._seats.TryRemove(new KeyValuePair<(RealmKind Realm, string AccountKey), object>(key, offlinePlayer));
+        lock (this._capLock)
+        {
+            this._seats.TryRemove(new KeyValuePair<(RealmKind Realm, string AccountKey), object>(key, offlinePlayer));
+        }
     }
 
     /// <summary>Clears all tracked seats.</summary>
-    public void Clear() => this._seats.Clear();
+    public void Clear()
+    {
+        lock (this._capLock)
+        {
+            this._seats.Clear();
+        }
+    }
 
     private static (RealmKind Realm, string AccountKey) BuildKey(Player player)
         => (player.GameContext.Realm, NormalizeKey(player.Account?.LoginName ?? player.Id.ToString()));
