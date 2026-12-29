@@ -31,6 +31,8 @@ public static class GameConfigurationHelper
         [typeof(ItemOfItemSet)] = x => x.ItemSetGroups.SelectMany(s => s.Items),
         [typeof(ItemLevelBonusTable)] = x => x.ItemLevelBonusTables,
         [typeof(LevelBonus)] = x => x.ItemLevelBonusTables.SelectMany(t => t.BonusPerLevel),
+        [typeof(WeightedValueTable)] = x => x.WeightedValueTables,
+        [typeof(WeightedValue)] = x => x.WeightedValueTables.SelectMany(t => t.Values),
         [typeof(ItemStatProfile)] = x => x.ItemStatProfiles,
         [typeof(ItemStatTerms)] = x => x.ItemStatProfiles.SelectMany(p => p.StatTerms),
         [typeof(ItemRequirementFormula)] = x => x.ItemStatProfiles.SelectMany(p => p.RequirementFormulas),

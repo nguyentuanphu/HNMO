@@ -23,13 +23,13 @@ internal sealed class BaselineMigrationContractTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(gameTables.Count(t => t.Schema == "config"), Is.EqualTo(95));
+            Assert.That(gameTables.Count(t => t.Schema == "config"), Is.EqualTo(97));
             Assert.That(gameTables.Count(t => t.Schema == "data"), Is.EqualTo(34));
             Assert.That(gameTables.Count(t => t.Schema == "guild"), Is.EqualTo(2));
             Assert.That(gameTables.Count(t => t.Schema == "friend"), Is.EqualTo(1));
-            Assert.That(gameTables, Has.Count.EqualTo(132));
+            Assert.That(gameTables, Has.Count.EqualTo(134));
             Assert.That(adminTables.Count(t => t.Schema == "admin"), Is.EqualTo(8));
-            Assert.That(gameTables.Count + adminTables.Count, Is.EqualTo(140));
+            Assert.That(gameTables.Count + adminTables.Count, Is.EqualTo(142));
         });
     }
 

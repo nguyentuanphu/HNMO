@@ -43,7 +43,7 @@ public class StoredClassTests
         try
         {
             Assert.That(Program.Main("HNMO.Persistence.EntityFramework", target.FullName), Is.Zero);
-            Assert.That(target.GetFiles("*.Generated.cs"), Has.Length.EqualTo(132));
+            Assert.That(target.GetFiles("*.Generated.cs"), Has.Length.EqualTo(134));
         }
         finally
         {

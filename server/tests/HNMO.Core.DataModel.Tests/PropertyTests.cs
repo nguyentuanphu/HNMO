@@ -24,7 +24,7 @@ internal class PropertyTests
     public void EntitiesAreIncluded()
     {
         Assert.That(TypesWithSetters, Has.Member(typeof(Account)).And.Member(typeof(CashShopCoinGrant)).And.Member(typeof(Configuration.CastleSiegeConfiguration)));
-        Assert.That(TypesWithSetters.Count(), Is.EqualTo(113));
+        Assert.That(TypesWithSetters.Count(), Is.EqualTo(115));
     }
 
     /// <summary>

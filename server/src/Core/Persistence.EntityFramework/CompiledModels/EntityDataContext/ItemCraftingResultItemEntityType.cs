@@ -23,7 +23,7 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.EntityDataContextFiles
                 "HNMO.Persistence.EntityFramework.Model.ItemCraftingResultItem",
                 typeof(HNMO.Persistence.EntityFramework.Model.ItemCraftingResultItem),
                 baseEntityType,
-                propertyCount: 8,
+                propertyCount: 9,
                 navigationCount: 1,
                 foreignKeyCount: 2,
                 unnamedIndexCount: 2,
@@ -55,6 +55,14 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.EntityDataContextFiles
                 fieldInfo: typeof(HNMO.DataModel.Configuration.ItemCrafting.ItemCraftingResultItem).GetField("<Durability>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
                 nullable: true);
             durability.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+            var excellentOptionChance = runtimeEntityType.AddProperty(
+                "ExcellentOptionChance",
+                typeof(float),
+                propertyInfo: typeof(HNMO.DataModel.Configuration.ItemCrafting.ItemCraftingResultItem).GetProperty("ExcellentOptionChance", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                fieldInfo: typeof(HNMO.DataModel.Configuration.ItemCrafting.ItemCraftingResultItem).GetField("<ExcellentOptionChance>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                sentinel: 0f);
+            excellentOptionChance.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
             var itemDefinitionId = runtimeEntityType.AddProperty(
                 "ItemDefinitionId",

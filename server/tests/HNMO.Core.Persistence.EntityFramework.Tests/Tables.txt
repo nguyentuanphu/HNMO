@@ -144,6 +144,9 @@ table config.CastleSiegeConfiguration key(Id)
   column GuildScoreCastleSiegeMembers integer not null
   column Id uuid not null
   column LandOfTrialsMapDefinitionId uuid
+  column LordsMixEnabled boolean not null
+  column LordsMixLimit integer not null
+  column LordsMixLimitPeriod interval not null
   column MaxAttackingGuilds integer not null default 3
   column ParticipantRewardMinSeconds integer not null
   column RegisterMinLevel integer not null default 200
@@ -330,10 +333,13 @@ table config.DropItemGroup key(Id)
   column MaximumMonsterLevel smallint
   column MinimumMonsterLevel smallint
   column MonsterId uuid
+  column SocketCountTableId uuid
   reference(GameConfigurationId) config.GameConfiguration(Id) Cascade
   reference(MonsterId) config.MonsterDefinition(Id) NoAction
+  reference(SocketCountTableId) config.WeightedValueTable(Id) NoAction
   index(GameConfigurationId)
   index(MonsterId)
+  index(SocketCountTableId)
 table config.DropItemGroupItemDefinition key(DropItemGroupId, ItemDefinitionId)
   column DropItemGroupId uuid not null
   column ItemDefinitionId uuid not null
@@ -531,6 +537,7 @@ table config.ItemBasePowerUpDefinition key(Id)
   index(TargetAttributeId)
 table config.ItemCrafting key(Id)
   column Id uuid not null
+  column IntroducedIn integer not null
   column ItemCraftingHandlerClassName text not null
   column MonsterDefinitionId uuid
   column Name text not null
@@ -544,6 +551,7 @@ table config.ItemCraftingRequiredItem key(Id)
   column AddPercentage smallint not null
   column FailResult integer not null
   column Id uuid not null
+  column LevelAfterFail smallint
   column MaximumAmount smallint not null
   column MaximumItemLevel smallint not null
   column MinimumAmount smallint not null
@@ -569,6 +577,7 @@ table config.ItemCraftingRequiredItemItemOptionType key(ItemCraftingRequiredItem
 table config.ItemCraftingResultItem key(Id)
   column AddLevel smallint not null
   column Durability smallint
+  column ExcellentOptionChance real not null
   column Id uuid not null
   column ItemDefinitionId uuid
   column RandomMaximumLevel smallint not null
@@ -610,6 +619,7 @@ table config.ItemDefinition key(Id)
   column PetExperienceFormula text
   column PriceDefinitionId uuid
   column SkillId uuid
+  column SocketCountTableId uuid
   column StatProfileId uuid
   column StorageLimitPerCharacter integer not null
   column Value integer not null
@@ -619,12 +629,14 @@ table config.ItemDefinition key(Id)
   reference(ItemSlotId) config.ItemSlotType(Id) NoAction
   reference(PriceDefinitionId) config.ItemPriceDefinition(Id) NoAction
   reference(SkillId) config.Skill(Id) NoAction
+  reference(SocketCountTableId) config.WeightedValueTable(Id) NoAction
   reference(StatProfileId) config.ItemStatProfile(Id) Restrict
   index(ConsumeEffectId)
   index(GameConfigurationId)
   index(ItemSlotId)
   index(PriceDefinitionId)
   index(SkillId)
+  index(SocketCountTableId)
   index(StatProfileId)
 table config.ItemDefinitionCharacterClass key(ItemDefinitionId, CharacterClassId)
   column CharacterClassId uuid not null
@@ -661,11 +673,14 @@ table config.ItemDropItemGroup key(Id)
   column MoneyAmount integer not null
   column MonsterId uuid
   column RequiredCharacterLevel smallint not null
+  column SocketCountTableId uuid
   column SourceItemLevel smallint not null
   reference(ItemDefinitionId) config.ItemDefinition(Id) Cascade
   reference(MonsterId) config.MonsterDefinition(Id) NoAction
+  reference(SocketCountTableId) config.WeightedValueTable(Id) NoAction
   index(ItemDefinitionId)
   index(MonsterId)
+  index(SocketCountTableId)
 table config.ItemDropItemGroupItemDefinition key(ItemDropItemGroupId, ItemDefinitionId)
   column ItemDefinitionId uuid not null
   column ItemDropItemGroupId uuid not null
@@ -1153,16 +1168,25 @@ table config.SimpleCraftingSettings key(Id)
   column MultipleAllowed boolean not null
   column NpcPriceDivisor integer not null
   column ResultItemExcellentOptionChance smallint not null
+  column ResultItemExcellentOptionCountTableId uuid
+  column ResultItemLevelTableId uuid
   column ResultItemLuckOptionChance smallint not null
   column ResultItemMaxExcOptionCount smallint not null
   column ResultItemSelect integer not null
   column ResultItemSkillChance smallint not null
+  column ResultItemSocketCountTableId uuid
   column SuccessPercent smallint not null
   column SuccessPercentageAdditionForAncientItem integer not null
   column SuccessPercentageAdditionForExcellentItem integer not null
   column SuccessPercentageAdditionForGuardianItem integer not null
   column SuccessPercentageAdditionForLuck integer not null
   column SuccessPercentageAdditionForSocketItem integer not null
+  reference(ResultItemExcellentOptionCountTableId) config.WeightedValueTable(Id) NoAction
+  reference(ResultItemLevelTableId) config.WeightedValueTable(Id) NoAction
+  reference(ResultItemSocketCountTableId) config.WeightedValueTable(Id) NoAction
+  index(ResultItemExcellentOptionCountTableId)
+  index(ResultItemLevelTableId)
+  index(ResultItemSocketCountTableId)
 table config.Skill key(Id)
   column AreaSkillSettingsId uuid
   column AttackDamage integer not null
@@ -1345,10 +1369,25 @@ table data.CashShopStorageItem key(Id)
   column ProductSequence integer not null
   reference(AccountId) data.Account(Id) Cascade
   index(AccountId)
+table config.WeightedValue key(Id)
+  column Id uuid not null
+  column Value integer not null
+  column WeightedValueTableId uuid
+  column Weight double precision not null
+  reference(WeightedValueTableId) config.WeightedValueTable(Id) Cascade
+  index(WeightedValueTableId)
+table config.WeightedValueTable key(Id)
+  column GameConfigurationId uuid
+  column Id uuid not null
+  column Name text not null
+  reference(GameConfigurationId) config.GameConfiguration(Id) Cascade
+  index(GameConfigurationId)
 table data.CastleSiegeData key(Id)
   column Id uuid not null
   column IsHuntZoneEnabled boolean not null
   column IsOccupied boolean not null
+  column LordsMixCount integer not null
+  column LordsMixCountDate timestamp with time zone
   column OwnerGuildId uuid
   column TaxChaos smallint not null
   column TaxHunt integer not null
@@ -1442,6 +1481,7 @@ table data.CharacterQuestState key(Id)
   column ActiveQuestId uuid
   column CharacterId uuid
   column ClientActionPerformed boolean not null
+  column FinishedQuestNumbers text
   column Group smallint not null
   column Id uuid not null
   column LastFinishedQuestId uuid

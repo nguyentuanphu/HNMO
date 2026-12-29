@@ -19,6 +19,9 @@ public partial class ItemCrafting
     /// <summary>Gets or sets the name of the class which handles the crafting.</summary>
     public string ItemCraftingHandlerClassName { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets the version which introduced the crafting.</summary>
+    public GameVersion IntroducedIn { get; set; }
+
     /// <summary>Gets or sets the settings of a simple crafting.</summary>
     [MemberOfAggregate]
     public virtual SimpleCraftingSettings? SimpleCraftingSettings { get; set; }

@@ -51,6 +51,48 @@ public partial class SimpleCraftingSettings : global::HNMO.DataModel.Configurati
         }
     }
 
+    [JsonPropertyName("resultItemLevelTable")]
+    public WeightedValueTable RawResultItemLevelTable
+    {
+        get => base.ResultItemLevelTable as WeightedValueTable;
+        set => base.ResultItemLevelTable = value;
+    }
+
+    [JsonIgnore]
+    public override global::HNMO.DataModel.Configuration.WeightedValueTable ResultItemLevelTable
+    {
+        get => base.ResultItemLevelTable;
+        set => base.ResultItemLevelTable = value;
+    }
+
+    [JsonPropertyName("resultItemExcellentOptionCountTable")]
+    public WeightedValueTable RawResultItemExcellentOptionCountTable
+    {
+        get => base.ResultItemExcellentOptionCountTable as WeightedValueTable;
+        set => base.ResultItemExcellentOptionCountTable = value;
+    }
+
+    [JsonIgnore]
+    public override global::HNMO.DataModel.Configuration.WeightedValueTable ResultItemExcellentOptionCountTable
+    {
+        get => base.ResultItemExcellentOptionCountTable;
+        set => base.ResultItemExcellentOptionCountTable = value;
+    }
+
+    [JsonPropertyName("resultItemSocketCountTable")]
+    public WeightedValueTable RawResultItemSocketCountTable
+    {
+        get => base.ResultItemSocketCountTable as WeightedValueTable;
+        set => base.ResultItemSocketCountTable = value;
+    }
+
+    [JsonIgnore]
+    public override global::HNMO.DataModel.Configuration.WeightedValueTable ResultItemSocketCountTable
+    {
+        get => base.ResultItemSocketCountTable;
+        set => base.ResultItemSocketCountTable = value;
+    }
+
     public override global::HNMO.DataModel.Configuration.ItemCrafting.SimpleCraftingSettings Clone(global::HNMO.DataModel.Configuration.GameConfiguration gameConfiguration)
     {
         var clone = new SimpleCraftingSettings();

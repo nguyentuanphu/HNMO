@@ -66,6 +66,15 @@ public partial class CastleSiegeConfiguration
     /// <summary>Gets or sets the item of the reward.</summary>
     public virtual ItemDefinition? RewardItemDefinition { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether the Lord's Mix is enabled.</summary>
+    public bool LordsMixEnabled { get; set; }
+
+    /// <summary>Gets or sets the maximum number of Lord's Mix uses per period.</summary>
+    public int LordsMixLimit { get; set; }
+
+    /// <summary>Gets or sets the period over which <see cref="LordsMixLimit"/> applies.</summary>
+    public TimeSpan LordsMixLimitPeriod { get; set; }
+
     /// <summary>Gets the schedule of the states.</summary>
     [MemberOfAggregate]
     public virtual ICollection<CastleSiegeStateScheduleEntry> StateSchedule { get; protected set; } = null!;

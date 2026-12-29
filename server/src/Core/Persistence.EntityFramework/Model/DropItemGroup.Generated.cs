@@ -34,6 +34,25 @@ public partial class DropItemGroup : global::HNMO.DataModel.Configuration.DropIt
         }
     }
 
+    public Guid? SocketCountTableId { get; set; }
+
+    public WeightedValueTable RawSocketCountTable
+    {
+        get => base.SocketCountTable as WeightedValueTable;
+        set => base.SocketCountTable = value;
+    }
+
+    [NotMapped]
+    public override global::HNMO.DataModel.Configuration.WeightedValueTable SocketCountTable
+    {
+        get => base.SocketCountTable;
+        set
+        {
+            base.SocketCountTable = value;
+            this.SocketCountTableId = value.GetStoredId();
+        }
+    }
+
     public ICollection<DropItemGroupItemDefinition> JoinedPossibleItems { get; } = new List<DropItemGroupItemDefinition>();
 
     private global::System.Collections.Generic.ICollection<global::HNMO.DataModel.Configuration.Items.ItemDefinition> _adapterOfPossibleItems;

@@ -137,6 +137,9 @@ Configuration.CastleSiegeConfiguration
     CastleSiegeMapDefinition GameMapDefinition? virtual
     LandOfTrialsMapDefinition GameMapDefinition? virtual
     RewardItemDefinition ItemDefinition? virtual
+    LordsMixEnabled bool
+    LordsMixLimit int
+    LordsMixLimitPeriod TimeSpan
     StateSchedule ICollection<CastleSiegeStateScheduleEntry> virtual protected-set [MemberOfAggregate]
     NpcDefinitions ICollection<CastleSiegeNpcDefinition> virtual protected-set [MemberOfAggregate]
     GateDefenseUpgrades ICollection<CastleSiegeUpgradeDefinition> virtual protected-set [MemberOfAggregate]
@@ -279,6 +282,7 @@ Configuration.DropItemGroup
     ItemType SpecialItemType
     ExcellentOptionsAddChance float?
     ExcellentOptionsMaximumOptionsPerItem int?
+    SocketCountTable WeightedValueTable? virtual
     PossibleItems ICollection<ItemDefinition> virtual protected-set
     public override string ToString()
 
@@ -372,6 +376,7 @@ Configuration.GameConfiguration
     CharacterClasses ICollection<CharacterClass> virtual protected-set [MemberOfAggregate]
     Items ICollection<ItemDefinition> virtual protected-set [MemberOfAggregate]
     ItemLevelBonusTables ICollection<ItemLevelBonusTable> virtual protected-set [MemberOfAggregate]
+    WeightedValueTables ICollection<WeightedValueTable> virtual protected-set [MemberOfAggregate]
     ItemStatProfiles ICollection<ItemStatProfile> virtual protected-set [MemberOfAggregate]
     ItemPriceDefinitions ICollection<ItemPriceDefinition> virtual protected-set [MemberOfAggregate]
     ItemSlotTypes ICollection<ItemSlotType> virtual protected-set [MemberOfAggregate]
@@ -469,6 +474,7 @@ Configuration.ItemCrafting.ItemCrafting
     Number byte
     Name LocalizedString
     ItemCraftingHandlerClassName string = ""
+    IntroducedIn GameVersion
     SimpleCraftingSettings SimpleCraftingSettings? virtual [MemberOfAggregate]
 
 Configuration.ItemCrafting.ItemCraftingRequiredItem
@@ -482,6 +488,7 @@ Configuration.ItemCrafting.ItemCraftingRequiredItem
     MaximumAmount byte
     SuccessResult MixResult
     FailResult MixResult
+    LevelAfterFail byte?
     NpcPriceDivisor int
     AddPercentage byte
     Reference byte
@@ -496,6 +503,7 @@ Configuration.ItemCrafting.ItemCraftingResultItem
     Durability byte?
     Reference byte
     AddLevel byte
+    ExcellentOptionChance float
     public override string ToString()
 
 Configuration.ItemCrafting.SimpleCraftingSettings
@@ -519,6 +527,9 @@ Configuration.ItemCrafting.SimpleCraftingSettings
     ResultItemSkillChance byte
     ResultItemExcellentOptionChance byte
     ResultItemMaxExcOptionCount byte
+    ResultItemLevelTable WeightedValueTable? virtual
+    ResultItemExcellentOptionCountTable WeightedValueTable? virtual
+    ResultItemSocketCountTable WeightedValueTable? virtual
 
 Configuration.ItemDropItemGroup : DropItemGroup
     [Cloneable]
@@ -598,6 +609,7 @@ Configuration.Items.ItemDefinition
     PetExperienceFormula string?
     ConsumeEffect MagicEffectDefinition? virtual
     MaximumSockets int
+    SocketCountTable WeightedValueTable? virtual
     Skill Skill? virtual
     QualifiedCharacters ICollection<CharacterClass> virtual protected-set
     PossibleItemSetGroups ICollection<ItemSetGroup> virtual protected-set
@@ -1233,6 +1245,20 @@ Entities.CashShopStorageItem
     GiftMessage string?
     AddedAt DateTime
 
+Configuration.WeightedValue
+    [Cloneable]
+    public WeightedValue()
+    Value int
+    Weight double
+    public override string ToString()
+
+Configuration.WeightedValueTable
+    [Cloneable]
+    public WeightedValueTable()
+    Name LocalizedString
+    Values ICollection<WeightedValue> virtual protected-set [MemberOfAggregate]
+    public override string ToString()
+
 Entities.CastleSiegeData
     [AggregateRoot]
     public CastleSiegeData()
@@ -1244,6 +1270,8 @@ Entities.CastleSiegeData
     TaxHunt int
     IsHuntZoneEnabled bool
     TributeMoney long
+    LordsMixCount int
+    LordsMixCountDate DateTime?
     NpcStates ICollection<CastleSiegeNpcState> virtual protected-set [MemberOfAggregate]
     Guilds ICollection<CastleSiegeGuild> virtual protected-set [MemberOfAggregate]
     public override string ToString()
@@ -1324,6 +1352,7 @@ Entities.CharacterQuestState
     public CharacterQuestState()
     Group short
     ClientActionPerformed bool
+    FinishedQuestNumbers string?
     LastFinishedQuest QuestDefinition? virtual
     ActiveQuest QuestDefinition? virtual
     RequirementStates ICollection<QuestMonsterKillRequirementState> virtual protected-set [MemberOfAggregate]

@@ -153,6 +153,23 @@ public partial class GameConfiguration : global::HNMO.DataModel.Configuration.Ga
         }
     }
 
+    public ICollection<WeightedValueTable> RawWeightedValueTables { get; } = new List<WeightedValueTable>();
+
+    private global::System.Collections.Generic.ICollection<global::HNMO.DataModel.Configuration.WeightedValueTable> _adapterOfWeightedValueTables;
+
+    [NotMapped]
+    public override global::System.Collections.Generic.ICollection<global::HNMO.DataModel.Configuration.WeightedValueTable> WeightedValueTables
+    {
+        get => this._adapterOfWeightedValueTables ??= new CollectionAdapter<global::HNMO.DataModel.Configuration.WeightedValueTable, WeightedValueTable>(this.RawWeightedValueTables);
+
+        protected set
+        {
+            var items = value.ToList();
+            this.WeightedValueTables.Clear();
+            items.ForEach(this.WeightedValueTables.Add);
+        }
+    }
+
     public ICollection<ItemStatProfile> RawItemStatProfiles { get; } = new List<ItemStatProfile>();
 
     private global::System.Collections.Generic.ICollection<global::HNMO.DataModel.Configuration.Items.ItemStatProfile> _adapterOfItemStatProfiles;

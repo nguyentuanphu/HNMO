@@ -34,6 +34,12 @@ public class CastleSiegeData
     /// <summary>Gets or sets the money of the tribute.</summary>
     public long TributeMoney { get; set; }
 
+    /// <summary>Gets or sets the number of Lord's Mix uses in the current period.</summary>
+    public int LordsMixCount { get; set; }
+
+    /// <summary>Gets or sets the UTC date of the current Lord's Mix period.</summary>
+    public DateTime? LordsMixCountDate { get; set; }
+
     /// <summary>Gets the states of the NPCs.</summary>
     [MemberOfAggregate]
     public virtual ICollection<CastleSiegeNpcState> NpcStates { get; protected set; } = null!;

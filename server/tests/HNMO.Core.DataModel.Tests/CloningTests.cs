@@ -28,7 +28,7 @@ internal class CloningTests
     [Test]
     public void AllConfigurationTypesCanBeCloned()
     {
-        Assert.That(CloneableTypes.Count(), Is.EqualTo(82));
+        Assert.That(CloneableTypes.Count(), Is.EqualTo(84));
     }
 
     /// <summary>

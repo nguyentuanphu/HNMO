@@ -66,7 +66,7 @@ public class ModelGeneratorTests
         var expected = typeof(GameConfiguration).Assembly.GetExportedTypes()
             .Where(x => x is { IsClass: true, IsAbstract: false, IsSealed: false } && x.GetConstructor(Type.EmptyTypes) is not null)
             .Concat([typeof(AttributeSystem.AttributeDefinition), typeof(AttributeSystem.StatAttribute), typeof(AttributeSystem.ConstValueAttribute), typeof(AttributeSystem.AttributeRelationship), typeof(Interfaces.LetterHeader), typeof(Interfaces.Friend), typeof(Core.PlugIns.PlugInConfiguration)]).ToList();
-        Assert.That(expected, Has.Count.EqualTo(118));
+        Assert.That(expected, Has.Count.EqualTo(120));
         Assert.That(StoredTypes.Select(x => x.BaseType), Is.EquivalentTo(expected));
     }
 

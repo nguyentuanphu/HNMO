@@ -12,7 +12,7 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.EntityDataContextFiles
     public partial class EntityDataContextModel
     {
         private EntityDataContextModel()
-            : base(skipDetectChanges: false, modelId: new Guid("966fa804-d33a-a5a2-752b-98d270a95b38"), entityTypeCount: 132)
+            : base(skipDetectChanges: false, modelId: new Guid("966fa804-d33a-a5a2-752b-98d270a95b38"), entityTypeCount: 134)
         {
         }
 
@@ -150,6 +150,8 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.EntityDataContextFiles
             var statAttributeDefinition = StatAttributeDefinitionEntityType.Create(this);
             var systemConfiguration = SystemConfigurationEntityType.Create(this);
             var warpInfo = WarpInfoEntityType.Create(this);
+            var weightedValue = WeightedValueEntityType.Create(this);
+            var weightedValueTable = WeightedValueTableEntityType.Create(this);
 
             AccountEntityType.CreateForeignKey1(account, itemStorage);
             AccountAttributeGrantEntityType.CreateForeignKey1(accountAttributeGrant, account);
@@ -230,6 +232,7 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.EntityDataContextFiles
             ConstValueAttributeEntityType.CreateForeignKey3(constValueAttribute, gameConfiguration);
             DropItemGroupEntityType.CreateForeignKey1(dropItemGroup, gameConfiguration);
             DropItemGroupEntityType.CreateForeignKey2(dropItemGroup, monsterDefinition);
+            DropItemGroupEntityType.CreateForeignKey3(dropItemGroup, weightedValueTable);
             DropItemGroupItemDefinitionEntityType.CreateForeignKey1(dropItemGroupItemDefinition, dropItemGroup);
             DropItemGroupItemDefinitionEntityType.CreateForeignKey2(dropItemGroupItemDefinition, itemDefinition);
             DuelAreaEntityType.CreateForeignKey1(duelArea, duelConfiguration);
@@ -290,7 +293,8 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.EntityDataContextFiles
             ItemDefinitionEntityType.CreateForeignKey3(itemDefinition, itemSlotType);
             ItemDefinitionEntityType.CreateForeignKey4(itemDefinition, itemPriceDefinition);
             ItemDefinitionEntityType.CreateForeignKey5(itemDefinition, skill);
-            ItemDefinitionEntityType.CreateForeignKey6(itemDefinition, itemStatProfile);
+            ItemDefinitionEntityType.CreateForeignKey6(itemDefinition, weightedValueTable);
+            ItemDefinitionEntityType.CreateForeignKey7(itemDefinition, itemStatProfile);
             ItemDefinitionCharacterClassEntityType.CreateForeignKey1(itemDefinitionCharacterClass, characterClass);
             ItemDefinitionCharacterClassEntityType.CreateForeignKey2(itemDefinitionCharacterClass, itemDefinition);
             ItemDefinitionItemOptionDefinitionEntityType.CreateForeignKey1(itemDefinitionItemOptionDefinition, itemDefinition);
@@ -299,6 +303,7 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.EntityDataContextFiles
             ItemDefinitionItemSetGroupEntityType.CreateForeignKey2(itemDefinitionItemSetGroup, itemSetGroup);
             ItemDropItemGroupEntityType.CreateForeignKey1(itemDropItemGroup, itemDefinition);
             ItemDropItemGroupEntityType.CreateForeignKey2(itemDropItemGroup, monsterDefinition);
+            ItemDropItemGroupEntityType.CreateForeignKey3(itemDropItemGroup, weightedValueTable);
             ItemDropItemGroupItemDefinitionEntityType.CreateForeignKey1(itemDropItemGroupItemDefinition, itemDefinition);
             ItemDropItemGroupItemDefinitionEntityType.CreateForeignKey2(itemDropItemGroupItemDefinition, itemDropItemGroup);
             ItemItemOfItemSetEntityType.CreateForeignKey1(itemItemOfItemSet, item);
@@ -391,6 +396,9 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.EntityDataContextFiles
             QuestRewardEntityType.CreateForeignKey2(questReward, item);
             QuestRewardEntityType.CreateForeignKey3(questReward, questDefinition);
             QuestRewardEntityType.CreateForeignKey4(questReward, skill);
+            SimpleCraftingSettingsEntityType.CreateForeignKey1(simpleCraftingSettings, weightedValueTable);
+            SimpleCraftingSettingsEntityType.CreateForeignKey2(simpleCraftingSettings, weightedValueTable);
+            SimpleCraftingSettingsEntityType.CreateForeignKey3(simpleCraftingSettings, weightedValueTable);
             SkillEntityType.CreateForeignKey1(skill, areaSkillSettings);
             SkillEntityType.CreateForeignKey2(skill, attributeDefinition);
             SkillEntityType.CreateForeignKey3(skill, gameConfiguration);
@@ -409,6 +417,8 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.EntityDataContextFiles
             StatAttributeDefinitionEntityType.CreateForeignKey2(statAttributeDefinition, characterClass);
             WarpInfoEntityType.CreateForeignKey1(warpInfo, gameConfiguration);
             WarpInfoEntityType.CreateForeignKey2(warpInfo, exitGate);
+            WeightedValueEntityType.CreateForeignKey1(weightedValue, weightedValueTable);
+            WeightedValueTableEntityType.CreateForeignKey1(weightedValueTable, gameConfiguration);
 
             AccountEntityType.CreateAnnotations(account);
             AccountAttributeGrantEntityType.CreateAnnotations(accountAttributeGrant);
@@ -542,6 +552,8 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.EntityDataContextFiles
             StatAttributeDefinitionEntityType.CreateAnnotations(statAttributeDefinition);
             SystemConfigurationEntityType.CreateAnnotations(systemConfiguration);
             WarpInfoEntityType.CreateAnnotations(warpInfo);
+            WeightedValueEntityType.CreateAnnotations(weightedValue);
+            WeightedValueTableEntityType.CreateAnnotations(weightedValueTable);
 
             AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn);
             AddAnnotation("ProductVersion", "10.0.16");

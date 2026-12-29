@@ -22,7 +22,7 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.EntityDataContextFiles
                 "HNMO.Persistence.EntityFramework.Model.CastleSiegeConfiguration",
                 typeof(HNMO.Persistence.EntityFramework.Model.CastleSiegeConfiguration),
                 baseEntityType,
-                propertyCount: 21,
+                propertyCount: 24,
                 navigationCount: 15,
                 foreignKeyCount: 6,
                 unnamedIndexCount: 6,
@@ -120,6 +120,30 @@ namespace HNMO.Persistence.EntityFramework.CompiledModels.EntityDataContextFiles
                 fieldInfo: typeof(HNMO.Persistence.EntityFramework.Model.CastleSiegeConfiguration).GetField("<LandOfTrialsMapDefinitionId>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
                 nullable: true);
             landOfTrialsMapDefinitionId.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+            var lordsMixEnabled = runtimeEntityType.AddProperty(
+                "LordsMixEnabled",
+                typeof(bool),
+                propertyInfo: typeof(HNMO.DataModel.Configuration.CastleSiegeConfiguration).GetProperty("LordsMixEnabled", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                fieldInfo: typeof(HNMO.DataModel.Configuration.CastleSiegeConfiguration).GetField("<LordsMixEnabled>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                sentinel: false);
+            lordsMixEnabled.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+            var lordsMixLimit = runtimeEntityType.AddProperty(
+                "LordsMixLimit",
+                typeof(int),
+                propertyInfo: typeof(HNMO.DataModel.Configuration.CastleSiegeConfiguration).GetProperty("LordsMixLimit", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                fieldInfo: typeof(HNMO.DataModel.Configuration.CastleSiegeConfiguration).GetField("<LordsMixLimit>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                sentinel: 0);
+            lordsMixLimit.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
+
+            var lordsMixLimitPeriod = runtimeEntityType.AddProperty(
+                "LordsMixLimitPeriod",
+                typeof(TimeSpan),
+                propertyInfo: typeof(HNMO.DataModel.Configuration.CastleSiegeConfiguration).GetProperty("LordsMixLimitPeriod", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                fieldInfo: typeof(HNMO.DataModel.Configuration.CastleSiegeConfiguration).GetField("<LordsMixLimitPeriod>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+                sentinel: new TimeSpan(0, 0, 0, 0, 0));
+            lordsMixLimitPeriod.AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.None);
 
             var maxAttackingGuilds = runtimeEntityType.AddProperty(
                 "MaxAttackingGuilds",

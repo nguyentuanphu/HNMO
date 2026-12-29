@@ -40,7 +40,7 @@ public class ContextTests
     {
         using var context = new ConfigurationContext(Options);
         Assert.That(context.ChangeTracker.QueryTrackingBehavior, Is.EqualTo(QueryTrackingBehavior.NoTracking));
-        Assert.That(context.Model.GetEntityTypes().Count(), Is.EqualTo(132));
+        Assert.That(context.Model.GetEntityTypes().Count(), Is.EqualTo(134));
         using var other = new EntityDataContext(Options);
         Assert.That(other.ChangeTracker.QueryTrackingBehavior, Is.EqualTo(QueryTrackingBehavior.TrackAll));
     }
