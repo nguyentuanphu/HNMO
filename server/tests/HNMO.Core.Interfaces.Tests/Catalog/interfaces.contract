@@ -309,6 +309,7 @@ record WorldBossAnnouncedEvent : GameEvent
   new(Byte ServerId, DateTime TimestampUtc, String BossName, String MapName, Byte SpawnX, Byte SpawnY, Boolean Spawned, Nullable<DateTime> SpawnAtUtc)
 record CommunityHighlightEvent : GameEvent
   new(Byte ServerId, DateTime TimestampUtc, String Category, String HeadlineEn, String HeadlineVi, String SubjectName, String Detail)
+
 record BossContributionOptions
   new(Int32 MaximumAttackers = 40, Double MinimumDamageShareFraction = 0.005, Int32 PartyProximityDistance = 15, Boolean Enabled = False)
 record BossContributionEntry
@@ -335,3 +336,42 @@ interface ISkillCooldownGuard
   SkillCooldownCheckResult EvaluateAndRecord(Guid playerId, Int16 skillNumber, Int32 attackSpeed, SkillCooldownPolicy policy)
   Void RemovePlayer(Guid playerId)
   Int32 CleanupStaleEntries(TimeSpan maxIdle)
+
+enum SpectatorJoinResult
+  Joined = 0, AlreadyJoined = 1, RoomFull = 2, RoomClosed = 3, Disposed = 4
+record SpectatorEventFrame
+  new(String RoomId, Int64 Sequence, DateTimeOffset TimestampUtc, String EventKind, ReadOnlyMemory<Byte> Payload)
+record SpectatorRoomSnapshot
+  new(String RoomId, Int32 ViewerCount, Int32 MaxViewers, Boolean IsUpstreamAttached, Int64 LastSequence, Int64 PublishedFrames, Int64 DroppedOrFailedDeliveries, Boolean IsClosed)
+interface ISpectatorSink
+  String ViewerId { get }
+  ValueTask DeliverAsync(SpectatorEventFrame frame, CancellationToken cancellationToken)
+interface IEventSpectatorRoom
+  String RoomId { get }
+  Int32 ViewerCount { get }
+  Int32 MaxViewers { get }
+  Boolean IsUpstreamAttached { get }
+  SpectatorJoinResult TryJoin(ISpectatorSink sink)
+  Boolean Leave(String viewerId)
+  ValueTask<Int32> PublishAsync(String eventKind, ReadOnlyMemory<Byte> payload, CancellationToken cancellationToken = default)
+  SpectatorRoomSnapshot GetSnapshot()
+interface IEventSpectatorRelay
+  Int32 ActiveRoomCount { get }
+  Int32 TotalViewerCount { get }
+  SpectatorJoinResult JoinRoom(String roomId, ISpectatorSink sink)
+  Boolean LeaveRoom(String roomId, String viewerId)
+  Int32 RemoveViewerFromAllRooms(String viewerId)
+  ValueTask<Int32> PublishAsync(String roomId, String eventKind, ReadOnlyMemory<Byte> payload, CancellationToken cancellationToken = default)
+  Boolean CloseRoom(String roomId)
+  SpectatorRoomSnapshot GetRoomSnapshot(String roomId)
+  IReadOnlyList<SpectatorRoomSnapshot> GetSnapshots()
+
+enum RealmFreshness
+  Fresh = 0, Stale = 1, Offline = 2
+record RealmHeartbeatStatus
+  new(String RealmId, Nullable<DateTimeOffset> LastHeartbeatUtc, Boolean IsConnected, RealmFreshness Freshness, Nullable<TimeSpan> Age)
+  static RealmHeartbeatStatus Evaluate(String realmId, Nullable<DateTimeOffset> lastHeartbeatUtc, Boolean isConnected, DateTimeOffset nowUtc, TimeSpan staleAfter)
+record ServerBandwidthSnapshot
+  new(Int32 ServerId, Int64 OutboundBytesTotal, Int64 InboundBytesTotal, Double OutboundBytesPerSecond, Double InboundBytesPerSecond, Int32 ActiveConnections, Int32 ActiveSpectators, DateTimeOffset SampledAtUtc)
+record RealmHealthTelemetry
+  new(RealmHeartbeatStatus Heartbeat, IReadOnlyList<ServerBandwidthSnapshot> Servers, Double TotalOutboundBytesPerSecond, Double TotalInboundBytesPerSecond, Int32 TotalActiveConnections, Int32 TotalActiveSpectators, DateTimeOffset CapturedAtUtc)

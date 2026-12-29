@@ -82,7 +82,7 @@ internal class ContractTests
         var results = typeof(LocalizedString).Assembly.GetExportedTypes().Except(Texts).Where(type => !Originals.Contains(type.Name))
             .SelectMany(type => type.GetMethods(Declared).Where(method => type.IsInterface && IsOptional(context.Create(method.ReturnParameter))))
             .Select(method => method.Name);
-        Assert.That(results, Is.EquivalentTo(new[] { "RegisterClientAsync", "GetGuildAsync", "GetPersistentGuildNameAsync", "GetPlayerAsync" }));
+        Assert.That(results, Is.EquivalentTo(new[] { "RegisterClientAsync", "GetGuildAsync", "GetPersistentGuildNameAsync", "GetPlayerAsync", "GetRoomSnapshot" }));
         var parameters = typeof(LocalizedString).Assembly.GetExportedTypes().Where(type => type.IsInterface && !Originals.Contains(type.Name))
             .SelectMany(type => type.GetMethods(Declared)).SelectMany(method => method.GetParameters())
             .Where(parameter => IsOptional(context.Create(parameter)))
