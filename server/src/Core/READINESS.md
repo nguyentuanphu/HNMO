@@ -1,8 +1,8 @@
 # HNMO Core Wave 6 Readiness
 
-This document records the verified Core baseline at `core/integration-check` (`f45e3795`), the 19/19 test scorecard, the `PacketGenerator` / `Packets` audit, the exact breakdown of skipped integration tests, the read-only source hygiene audit, the runbook for the first full real-game Core execution, and the items intentionally parked or deferred past `1.0.9`.
+This document records the verified Core baseline at `core/integration-check` (`2abed211`), the 19/19 test scorecard, the `PacketGenerator` / `Packets` audit, the exact breakdown of skipped integration tests, the read-only source hygiene audit, the runbook for the first full real-game Core execution, and the items intentionally parked or deferred past `1.0.9`.
 
-## 1. Verified Baseline (`core/integration-check` @ `f45e3795`)
+## 1. Verified Baseline (`core/integration-check` @ `2abed211`)
 
 - **Standalone solution:** `server/src/HNMO.Core.sln` — **50 `.csproj` projects** (52 solution entries including 2 solution folders)
   - `src/`: **31** Core library, generator, tooling, and host projects under `server/src/Core/`
@@ -11,13 +11,13 @@ This document records the verified Core baseline at `core/integration-check` (`f
 - **NuGet audit:** `HNMO.Core.Web.Tests` and `HNMO.Core.Startup.Tests` transitive vulnerability checks report **0 vulnerable packages**.
 - **Embedded Admin Panel seam:** `AdminPanelHostExtensions` embeds `HNMO.Core.Web.AdminPanel` inside `RealmHost` on an opt-in basis (`--with-admin-panel` or explicit `AdminPanelHostExtensions` construction), exposing anonymous `GET /healthz` and guarding `MapStaticAssets()` when running under non-Web SDK hosts (`Startup` / `testhost`).
 
-### 1.1 19/19 Test Scorecard (`f45e3795`)
+### 1.1 19/19 Test Scorecard (`2abed211`)
 
 | Test Project | Passed | Failed | Skipped | Verified Commit |
 |---|---:|---:|---:|---|
 | `HNMO.Core.AttributeSystem.Tests` | 110 | 0 | 0 | `eb13484f` |
 | `HNMO.Core.DataModel.Tests` | 896 | 0 | 0 | `2849f458` |
-| `HNMO.Core.Discord.Tests` | 59 | 0 | 0 | `8639f421` |
+| `HNMO.Core.Discord.Tests` | 66 | 0 | 0 | `d04dd036` |
 | `HNMO.Core.GameLogic.Tests` | 7,363 | 0 | 0 | `eb13484f` *(0 hangs)* |
 | `HNMO.Core.GameServer.Tests` | 1,517 | 0 | 0 | `f45e3795` |
 | `HNMO.Core.GeneratorsAndTelemetry.Tests` | 40 | 0 | 0 | `f45e3795` |
@@ -26,15 +26,15 @@ This document records the verified Core baseline at `core/integration-check` (`f
 | `HNMO.Core.Network.Tests` | 36 | 0 | 0 | `2849f458` |
 | `HNMO.Core.Packets.Tests` | 749 | 0 | 0 | `2849f458` |
 | `HNMO.Core.Pathfinding.Tests` | 60 | 0 | 0 | `eb13484f` |
-| `HNMO.Core.Persistence.EntityFramework.Tests` | 431 | 0 | 169 | `eb13484f` |
+| `HNMO.Core.Persistence.EntityFramework.Tests` | 435 | 0 | 169 | `2abed211` |
 | `HNMO.Core.Persistence.InMemory.Tests` | 176 | 0 | 0 | `8639f421` |
-| `HNMO.Core.Persistence.Initialization.Tests` | 266 | 0 | 32 | `8639f421` |
+| `HNMO.Core.Persistence.Initialization.Tests` | 281 | 0 | 32 | `2abed211` |
 | `HNMO.Core.Persistence.Tests` | 884 | 0 | 0 | `eb13484f` |
 | `HNMO.Core.PlugIns.Tests` | 56 | 0 | 0 | `f45e3795` |
 | `HNMO.Core.SmallServers.Tests` | 236 | 0 | 0 | `eb13484f` |
 | `HNMO.Core.Startup.Tests` | 247 | 0 | 63 | `2849f458` |
-| `HNMO.Core.Web.Tests` | 162 | 0 | 0 | `f45e3795` |
-| **Total (19/19 suites)** | **13,610** | **0** | **264** | **`13,874` total** |
+| `HNMO.Core.Web.Tests` | 162 | 0 | 0 | `d04dd036` |
+| **Total (19/19 suites)** | **13,636** | **0** | **264** | **`13,900` total** |
 
 ## 2. Exact Breakdown of Skipped Tests (`264` Total)
 
@@ -147,8 +147,6 @@ Scanned **4,168** `.cs`/`.razor` files and **50** configuration/project files un
 - **0** hardcoded local paths, **0** private IP literals, **0** legacy sidecar references
 - **1** `TODO` (`Web.AdminPanel/Services/CashShopCatalogCheck.cs:19`)
 - **600** `UNCONFIRMED` spec-assumption remarks: `GameLogic` **408**, `GameServer` **92**, `Persistence` **56**, `Persistence.InMemory` **16**, `Persistence.EntityFramework` **13**, `Interfaces` **6**, `DataModel` **3**, `Startup` **2**, `Persistence.Initialization` **2**, `Network.Analyzer` **1**, `Persistence.SourceGenerator` **1**
-- **Minor follow-ups noted for review:**
-  - `4` `ItemExtensions` `int? stackLimitOverride` catalog overloads flagged for review
-  - `2` minor `Discord` input / embed-clamping notes
-  - `1` key-comparer case-sensitivity note in `RealmTelemetrySnapshotBuilder._previous`
-  - `1` inline `EnsureCachesAsync().AsTask().GetAwaiter().GetResult()` note in `CacheAwareRepositoryProvider.cs:36`
+- **Minor follow-ups status:**
+  - **Resolved (`d04dd036`):** Discord webhook segment validation, Discord embed total-length clamping, and `RealmTelemetrySnapshotBuilder._previous` `OrdinalIgnoreCase` realm-key comparison.
+  - **Open for review:** `4` `ItemExtensions` `int? stackLimitOverride` catalog overloads; `CashShopCatalogCheck.cs:19` `TODO` (needs realm-config flag decision); `CacheAwareRepositoryProvider.cs:36` inline `EnsureCachesAsync().AsTask().GetAwaiter().GetResult()` (awaits already use `ConfigureAwait(false)`).

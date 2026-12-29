@@ -1,17 +1,18 @@
 # HNMO Core Wave 6 Readiness Checklist
 
-Concise tracking checklist for Wave 6 parity, live verification, and owner decisions at `core/integration-check` (`479526f3`). Detailed evidence and runbooks live in [`READINESS.md`](READINESS.md), [`BUILD-AND-TEST.md`](BUILD-AND-TEST.md), and [`OPS-AND-MIGRATIONS.md`](OPS-AND-MIGRATIONS.md).
+Concise tracking checklist for Wave 6 parity, live verification, and owner decisions at `core/integration-check` (`2abed211`). Detailed evidence and runbooks live in [`READINESS.md`](READINESS.md), [`BUILD-AND-TEST.md`](BUILD-AND-TEST.md), and [`OPS-AND-MIGRATIONS.md`](OPS-AND-MIGRATIONS.md).
 
-## (a) Done and Verified in Core (`479526f3`)
+## (a) Done and Verified in Core (`2abed211`)
 
 - [x] **Standalone solution:** `server/src/HNMO.Core.sln` — 50 `.csproj` projects (31 `src/` + 19 `tests/`).
-- [x] **19/19 Core test suites green:** **13,610 passed, 0 failed, 264 env-gated skipped** (`13,874` total), including `HNMO.Core.GameLogic.Tests` (7,363/0/0, 0 hangs) and `HNMO.Core.GameServer.Tests` (1,517/0/0).
+- [x] **19/19 Core test suites green:** **13,636 passed, 0 failed, 264 env-gated skipped** (`13,900` total), including `HNMO.Core.GameLogic.Tests` (7,363/0/0, 0 hangs), `HNMO.Core.GameServer.Tests` (1,517/0/0), `HNMO.Core.Discord.Tests` (66/0/0), `HNMO.Core.Persistence.Initialization.Tests` (281/0/32), `HNMO.Core.Persistence.EntityFramework.Tests` (435/0/169), and `HNMO.Core.Web.Tests` (162/0/0).
 - [x] **Build and package hygiene:** **0 warnings, 0 errors, 0 vulnerable packages** on verified test graphs (`HNMO.Core.Web.Tests`, `HNMO.Core.Startup.Tests`).
 - [x] **Packet contract parity:** `PacketGenerator` / `Packets` audit clean (705 catalog + 1 raw extension = 706 packets, 0 legacy XML/XSD, 19 generated `.g.cs` files, 749/749 `HNMO.Core.Packets.Tests` passing).
 - [x] **Embedded Admin Panel seam:** `--with-admin-panel`, `AdminPanel:BasePort` / `ASPNETCORE_URLS`, `GET /healthz`, `AddApplicationPart` API controller discovery, `IApiKeyRegistry` DI seam in `ApiKeyAuthenticationHandler`, RBAC E2E tests (`401` / `403` / `200` / `404`), and `DiscordIntegration` coexistence verified on ephemeral loopback port `0`.
 - [x] **Persistence & RealmData offline parity:** `SharedRealmSchemaSql`, `ISharedRealmSchemaInitializer`, `RealmDataManifestSerializer`, `DirectoryRealmDataSource`, `InMemoryRealmDataSource` (with duplicate normalized-key rejection), `RealmDataValidator`, `RealmDataSourceVerifier`, and `TableGameContent.FromRealmDataSource` verified across all 4 realms (`s6`, `s9`, `arena`, `classic`).
 - [x] **Read-only source hygiene audit (`d06a3644`):** 4,168 `.cs`/`.razor` + 50 project/config files scanned — 0 unfinished stubs, 0 `FIXME`/`XXX`, 0 `Thread.Sleep`, 0 `async void`, 0 `Console.Write`/`Debug.Write` in production libs, 0 hardcoded local paths, 0 private IPs, 0 legacy sidecar references, 1 `TODO`, 600 `UNCONFIRMED` remarks catalogued.
 - [x] **Docs hygiene:** `README.md`, `BUILD-AND-TEST.md`, `READINESS.md`, `OPS-AND-MIGRATIONS.md`, and `WAVE6-CHECKLIST.md` sanitized (0 local paths, 0 URLs, 0 secrets, 0 legacy sidecar terms).
+- [x] **Resolved minor follow-ups (`d04dd036`):** Discord webhook segment validation, Discord embed total-length clamping, and `RealmTelemetrySnapshotBuilder._previous` `OrdinalIgnoreCase` realm-key comparison.
 
 ## (b) Pending Real PostgreSQL and Game-Data Environment
 
@@ -31,4 +32,4 @@ Concise tracking checklist for Wave 6 parity, live verification, and owner decis
   - Bounded boss contribution tracker & skill cooldown guard (`core/seams-boss-cooldown-195`, `c72980d5`, reverted by `5de92935`)
 - [ ] Complete non-Core Wave 6 handoffs: **`W6-D3`**, **`W6-D4`**, **`W6-D6`**.
 - [ ] Regenerate/verify web packet consumer (`client/web/tools/generate-packets.mjs`) against `PacketGenerator` web descriptors.
-- [ ] Triage minor non-blocking hygiene follow-ups: `CashShopCatalogCheck.cs:19` `TODO`, 2 minor `Discord` input/embed-clamping notes, `RealmTelemetrySnapshotBuilder._previous` case-sensitivity note, and `CacheAwareRepositoryProvider.cs:36` inline `GetAwaiter().GetResult()` note.
+- [ ] Triage remaining minor non-blocking hygiene follow-ups: `CashShopCatalogCheck.cs:19` `TODO` (needs realm-config flag decision) and `CacheAwareRepositoryProvider.cs:36` inline `EnsureCachesAsync().AsTask().GetAwaiter().GetResult()` note (awaits already use `ConfigureAwait(false)`).
