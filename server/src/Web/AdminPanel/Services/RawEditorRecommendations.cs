@@ -32,6 +32,9 @@ internal static class RawEditorRecommendations
         // Rules
         [typeof(GameConfiguration)] = new("servers", "Servers & Rates", "Server & Tỉ lệ"),
 
+        // Skills
+        [typeof(Skill)] = new("config-helper", "Skill & Drop Config Helper", "Trợ lý cấu hình Kỹ năng & Tỉ lệ rơi"),
+
         // Items
         [typeof(ItemDefinition)] = new("item-definitions", "Item Definitions", "Định nghĩa vật phẩm"),
         [typeof(ItemCrafting)] = new("vault-chaos-rewards", "Chaos Machine & Rewards", "Máy Chaos & Thưởng sự kiện"),

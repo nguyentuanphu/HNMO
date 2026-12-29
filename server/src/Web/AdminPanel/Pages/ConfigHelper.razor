@@ -1,0 +1,323 @@
+@page "/config-helper"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+
+@using System.Globalization
+@using HNMO.DataModel.Configuration
+@using HNMO.GameLogic.Attributes
+@using HNMO.Web.AdminPanel.Auth
+@using HNMO.Web.AdminPanel.Properties
+@using HNMO.Web.AdminPanel.Services
+@using Microsoft.AspNetCore.Authorization
+
+<AdminPageTitle>@L("Skill & Drop Config Helper", "Trợ lý cấu hình Kỹ năng & Tỉ lệ rơi")</AdminPageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@L("Skill & Drop Config Helper", "Trợ lý cấu hình Kỹ năng & Tỉ lệ rơi")" />
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <div class="d-flex align-items-center gap-2">
+        <h1 class="mb-0">@L("Skill & Drop Config Helper", "Trợ lý cấu hình Kỹ năng & Tỉ lệ rơi")</h1>
+    </div>
+    <PageHelp Text="@L("Tune skill Mana/AG costs, buff durations, and item drop-rate presets safely with live previews and bounds checks instead of editing raw database tables.", "Cân chỉnh tiêu hao Mana/Nội lực, thời gian buff kỹ năng và tỉ lệ rơi đồ theo gói cài sẵn an toàn với xem trước và kiểm tra giới hạn thay vì sửa trực tiếp bảng dữ liệu thô.")" />
+</div>
+
+@if (!string.IsNullOrWhiteSpace(this._statusMessage))
+{
+    <div class="alert @(this._statusIsError ? "alert-danger" : "alert-success") py-2 mb-3" role="status" id="ch-status-banner">
+        @this._statusMessage
+    </div>
+}
+
+@if (this._isLoading || this._gameConfiguration is null)
+{
+    <p>@Resources.Loading</p>
+    return;
+}
+
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+    <button type="button" class="btn btn-primary" id="ch-save-all" disabled="@this._isSaving" @onclick="this.SaveChangesAsync">
+        @Resources.SaveChanges
+    </button>
+    <button type="button" class="btn btn-secondary" id="ch-discard-all" disabled="@this._isSaving" @onclick="this.DiscardChangesAsync">
+        @Resources.DiscardChanges
+    </button>
+    <a class="btn btn-outline-secondary ms-auto" href="edit-item-drops">@L("Open Item Drops", "Mở Tỉ lệ rớt vật phẩm")</a>
+    <a class="btn btn-outline-secondary" href="rate-tuning">@L("Open Rate Tuning", "Mở Cân chỉnh tỉ lệ")</a>
+</div>
+
+<CollapsibleSection Title="@L("1. Skill Mana / AG & Buff Duration Presets", "1. Gói cấu hình Mana / Nội lực (AG) & Thời gian buff kỹ năng")" StorageKey="ch-skill-presets" InitiallyExpanded="true">
+    <p class="text-muted mb-3">
+        @L("Choose a preset or enter custom multipliers (0.10x – 5.00x). Values are clamped safely so non-zero resource costs never drop below 1.", "Chọn gói cài sẵn hoặc nhập hệ số tùy chỉnh (0.10x – 5.00x). Giá trị được giới hạn an toàn để kỹ năng có tiêu hao không bị về 0.")
+    </p>
+
+    <div class="row g-2 mb-3" id="ch-skill-preset-list">
+        @foreach (var preset in ConfigHelperPresetService.SkillPresets)
+        {
+            var isSelected = string.Equals(this._selectedSkillPresetId, preset.Id, StringComparison.Ordinal);
+            <div class="col-md-6 col-xl-3" @key="preset.Id">
+                <div class="card h-100 @(isSelected ? "border-primary" : string.Empty)">
+                    <div class="card-body d-flex flex-column">
+                        <h3 class="h6 card-title">@preset.LocalizedName(IsVi)</h3>
+                        <p class="card-text small text-muted flex-grow-1">@preset.LocalizedDescription(IsVi)</p>
+                        <button type="button"
+                                id="@($"ch-skill-preset-{preset.Id}")"
+                                class="btn btn-sm @(isSelected ? "btn-primary" : "btn-outline-primary")"
+                                @onclick="() => this.SelectSkillPreset(preset)">
+                            @L("Load Preset", "Nạp gói này")
+                        </button>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    <div class="row g-3 align-items-end mb-3">
+        <div class="col-md-3">
+            <label for="ch-mana-mult" class="form-label">@L("Mana Cost Multiplier (0.10–5.00x)", "Hệ số Mana (0.10–5.00x)")</label>
+            <input id="ch-mana-mult" type="number" step="0.05" min="0.10" max="5.00" class="form-control form-control-sm"
+                   @bind="this._manaMultiplier" />
+        </div>
+        <div class="col-md-3">
+            <label for="ch-ag-mult" class="form-label">@L("Ability (AG) Multiplier (0.10–5.00x)", "Hệ số Nội lực AG (0.10–5.00x)")</label>
+            <input id="ch-ag-mult" type="number" step="0.05" min="0.10" max="5.00" class="form-control form-control-sm"
+                   @bind="this._abilityMultiplier" />
+        </div>
+        <div class="col-md-3">
+            <label for="ch-dur-mult" class="form-label">@L("Buff Duration Multiplier (0.10–5.00x)", "Hệ số Thời gian buff (0.10–5.00x)")</label>
+            <input id="ch-dur-mult" type="number" step="0.05" min="0.10" max="5.00" class="form-control form-control-sm"
+                   @bind="this._buffDurationMultiplier" />
+        </div>
+        <div class="col-md-3">
+            <button type="button" class="btn btn-sm btn-primary w-100" id="ch-apply-skill-preset" @onclick="this.ApplySkillPreset">
+                @L("Apply Skill Preset", "Áp dụng gói Kỹ năng")
+            </button>
+        </div>
+    </div>
+
+    @{
+        var skillPreview = this.BuildSkillPreview();
+    }
+    <div class="small text-muted mb-2" id="ch-skill-preview-summary">
+        @L($"Skills: {skillPreview.TotalSkills} total | {skillPreview.SkillsWithMana} with Mana | {skillPreview.SkillsWithAbility} with AG | {skillPreview.SkillsWithBuffDuration} with Buff Duration",
+           $"Kỹ năng: {skillPreview.TotalSkills} tổng | {skillPreview.SkillsWithMana} dùng Mana | {skillPreview.SkillsWithAbility} dùng AG | {skillPreview.SkillsWithBuffDuration} có thời gian buff")
+    </div>
+
+    @if (skillPreview.Samples.Count > 0)
+    {
+        <div class="table-responsive mb-3">
+            <table class="table table-sm table-striped mb-0" id="ch-skill-preview-table">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>@L("Skill", "Kỹ năng")</th>
+                        <th>@L("Mana (Before → After)", "Mana (Trước → Sau)")</th>
+                        <th>@L("AG (Before → After)", "AG (Trước → Sau)")</th>
+                        <th>@L("Buff Sec (Before → After)", "Buff giây (Trước → Sau)")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in skillPreview.Samples)
+                    {
+                        <tr>
+                            <td>@row.Number</td>
+                            <td>@row.Name</td>
+                            <td>@(row.BeforeMana.HasValue ? $"{row.BeforeMana} → {row.AfterMana}" : "—")</td>
+                            <td>@(row.BeforeAbility.HasValue ? $"{row.BeforeAbility} → {row.AfterAbility}" : "—")</td>
+                            <td>@(row.BeforeDurationSeconds.HasValue ? $"{row.BeforeDurationSeconds:0.#}s → {row.AfterDurationSeconds:0.#}s" : "—")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    <div class="border-top pt-3">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+            <h3 class="h6 mb-0">@L("Quick Per-Skill Mana / AG / Buff Editor", "Chỉnh nhanh từng kỹ năng (Mana / AG / Buff)")</h3>
+            <div style="min-width: 240px;">
+                <input id="ch-skill-filter" type="search" class="form-control form-control-sm"
+                       placeholder="@L("Filter skill by name or #...", "Lọc kỹ năng theo tên hoặc mã #...")"
+                       aria-label="@L("Filter skill by name or number", "Lọc kỹ năng theo tên hoặc mã")"
+                       @bind="this._skillFilter" @bind:event="oninput" />
+            </div>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0" id="ch-skill-quick-table">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>@L("Skill Name", "Tên kỹ năng")</th>
+                        <th style="width: 140px;">@L("Mana Cost", "Tiêu hao Mana")</th>
+                        <th style="width: 140px;">@L("AG Cost", "Tiêu hao AG")</th>
+                        <th style="width: 150px;">@L("Buff Duration (s)", "Thời gian buff (s)")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var skill in this.FilteredSkills.Take(15))
+                    {
+                        var manaReq = ConfigHelperPresetService.FindConsumeRequirement(skill, Stats.CurrentMana);
+                        var agReq = ConfigHelperPresetService.FindConsumeRequirement(skill, Stats.CurrentAbility);
+                        var durVal = skill.MagicEffectDef?.Duration?.ConstantValue;
+                        <tr @key="skill">
+                            <td>@skill.Number</td>
+                            <td>@skill.Name.ToString()</td>
+                            <td>
+                                @if (manaReq is not null)
+                                {
+                                    <input type="number" class="form-control form-control-sm" min="0" max="50000"
+                                           aria-label="@($"{skill.Name} Mana")"
+                                           value="@manaReq.MinimumValue"
+                                           @onchange="e => this.UpdateSingleSkillMana(skill, e.Value?.ToString())" />
+                                }
+                                else
+                                {
+                                    <span class="text-muted">—</span>
+                                }
+                            </td>
+                            <td>
+                                @if (agReq is not null)
+                                {
+                                    <input type="number" class="form-control form-control-sm" min="0" max="50000"
+                                           aria-label="@($"{skill.Name} AG")"
+                                           value="@agReq.MinimumValue"
+                                           @onchange="e => this.UpdateSingleSkillAbility(skill, e.Value?.ToString())" />
+                                }
+                                else
+                                {
+                                    <span class="text-muted">—</span>
+                                }
+                            </td>
+                            <td>
+                                @if (durVal is not null)
+                                {
+                                    <input type="number" class="form-control form-control-sm" min="1" max="3600" step="1"
+                                           aria-label="@($"{skill.Name} Buff Duration")"
+                                           value="@durVal.Value"
+                                           @onchange="e => this.UpdateSingleSkillDuration(skill, e.Value?.ToString())" />
+                                }
+                                else
+                                {
+                                    <span class="text-muted">—</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</CollapsibleSection>
+
+<CollapsibleSection Title="@L("2. Drop-Rate & Ground Drop Presets", "2. Gói cấu hình Tỉ lệ rơi đồ & Thời gian nhặt")" StorageKey="ch-drop-presets" InitiallyExpanded="true">
+    <p class="text-muted mb-3">
+        @L("Scale drop group chances safely (clamped between 0.01% and 100%) and align ground drop timers and max Life option caps.", "Điều chỉnh tỉ lệ các nhóm rơi đồ an toàn (giới hạn từ 0.01% đến 100%) cùng thời gian tồn tại trên đất và mốc Life tối đa.")
+    </p>
+
+    <div class="row g-2 mb-3" id="ch-drop-preset-list">
+        @foreach (var preset in ConfigHelperPresetService.DropPresets)
+        {
+            var isSelected = string.Equals(this._selectedDropPresetId, preset.Id, StringComparison.Ordinal);
+            <div class="col-md-6 col-xl-3" @key="preset.Id">
+                <div class="card h-100 @(isSelected ? "border-primary" : string.Empty)">
+                    <div class="card-body d-flex flex-column">
+                        <h3 class="h6 card-title">@preset.LocalizedName(IsVi)</h3>
+                        <p class="card-text small text-muted flex-grow-1">@preset.LocalizedDescription(IsVi)</p>
+                        <button type="button"
+                                id="@($"ch-drop-preset-{preset.Id}")"
+                                class="btn btn-sm @(isSelected ? "btn-primary" : "btn-outline-primary")"
+                                @onclick="() => this.SelectDropPreset(preset)">
+                            @L("Load Preset", "Nạp gói này")
+                        </button>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    <div class="row g-3 align-items-end mb-3">
+        <div class="col-md-3">
+            <label for="ch-drop-mult" class="form-label">@L("Drop Chance Multiplier (0.10–5.00x)", "Hệ số tỉ lệ rơi (0.10–5.00x)")</label>
+            <input id="ch-drop-mult" type="number" step="0.05" min="0.10" max="5.00" class="form-control form-control-sm"
+                   @bind="this._dropChanceMultiplier" />
+        </div>
+        <div class="col-md-3">
+            <label for="ch-drop-scope" class="form-label">@L("Drop Group Scope", "Phạm vi nhóm rơi")</label>
+            <select id="ch-drop-scope" class="form-select form-select-sm" @bind="this._dropScope">
+                <option value="@ConfigHelperPresetService.DropPresetScope.All">@L("All Drop Groups", "Tất cả nhóm rơi")</option>
+                <option value="@ConfigHelperPresetService.DropPresetScope.JewelsOnly">@L("Jewels Only", "Chỉ Ngọc (Jewel)")</option>
+                <option value="@ConfigHelperPresetService.DropPresetScope.ExcellentAndAncient">@L("Excellent & Ancient", "Đồ Hoàn Hảo & Thần")</option>
+                <option value="@ConfigHelperPresetService.DropPresetScope.SocketItems">@L("Socket Items", "Đồ Socket")</option>
+                <option value="@ConfigHelperPresetService.DropPresetScope.RegularItems">@L("Regular Items", "Đồ thường")</option>
+            </select>
+        </div>
+        <div class="col-md-3">
+            <div class="form-check">
+                <input id="ch-drop-apply-general" type="checkbox" class="form-check-input" @bind="this._applyGeneralDropSettings" />
+                <label for="ch-drop-apply-general" class="form-check-label">@L("Also update timers & option caps", "Cập nhật cả thời gian & mốc Life")</label>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <button type="button" class="btn btn-sm btn-primary w-100" id="ch-apply-drop-preset" @onclick="this.ApplyDropPreset">
+                @L("Apply Drop Preset", "Áp dụng gói Tỉ lệ rơi")
+            </button>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-md-3">
+            <label for="ch-item-drop-sec" class="form-label">@L("Item Drop Duration (s)", "Thời gian đồ rơi (giây)")</label>
+            <input id="ch-item-drop-sec" type="number" min="1" max="600" class="form-control form-control-sm"
+                   disabled="@(!this._applyGeneralDropSettings)"
+                   @bind="this._itemDropDurationSeconds" />
+        </div>
+        <div class="col-md-3">
+            <label for="ch-money-drop-sec" class="form-label">@L("Money Drop Duration (s)", "Thời gian Zen rơi (giây)")</label>
+            <input id="ch-money-drop-sec" type="number" min="1" max="600" class="form-control form-control-sm"
+                   disabled="@(!this._applyGeneralDropSettings)"
+                   @bind="this._moneyDropDurationSeconds" />
+        </div>
+        <div class="col-md-3">
+            <label for="ch-max-opt-lvl" class="form-label">@L("Max Item Option Level (1–7)", "Mốc Option Life tối đa (1–7)")</label>
+            <input id="ch-max-opt-lvl" type="number" min="1" max="7" class="form-control form-control-sm"
+                   disabled="@(!this._applyGeneralDropSettings)"
+                   @bind="this._maxItemOptionLevel" />
+        </div>
+        <div class="col-md-3">
+            <label for="ch-exc-delta" class="form-label">@L("Excellent Drop Level Delta (0–255)", "Chênh lệch cấp rơi đồ Exc (0–255)")</label>
+            <input id="ch-exc-delta" type="number" min="0" max="255" class="form-control form-control-sm"
+                   disabled="@(!this._applyGeneralDropSettings)"
+                   @bind="this._excellentDropLevelDelta" />
+        </div>
+    </div>
+
+    @{
+        var dropPreview = this.BuildDropPreview();
+    }
+    <div class="small text-muted mb-2" id="ch-drop-preview-summary">
+        @L($"Drop groups: {dropPreview.MatchingGroups} matching of {dropPreview.TotalGroups} total ({dropPreview.ClampedAtMaxCount} capped at 100%).",
+           $"Nhóm rơi: {dropPreview.MatchingGroups} nhóm khớp trên tổng {dropPreview.TotalGroups} ({dropPreview.ClampedAtMaxCount} nhóm chạm trần 100%).")
+    </div>
+
+    @if (dropPreview.Samples.Count > 0)
+    {
+        <div class="table-responsive">
+            <table class="table table-sm table-striped mb-0" id="ch-drop-preview-table">
+                <thead>
+                    <tr>
+                        <th>@L("Drop Group", "Nhóm rơi")</th>
+                        <th>@L("Type", "Loại")</th>
+                        <th>@L("Chance (Before → After)", "Tỉ lệ (Trước → Sau)")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in dropPreview.Samples)
+                    {
+                        <tr>
+                            <td>@row.Description</td>
+                            <td>@row.ItemType</td>
+                            <td>@($"{row.BeforeChance:P2} → {row.AfterChance:P2}")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</CollapsibleSection>
