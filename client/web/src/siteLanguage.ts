@@ -5,8 +5,9 @@ import { currentLanguage, onLanguageChange, savedLanguage, setLanguage, translat
 const PICKERS = '[data-site-language], [data-play-lang], [data-gift-lang], [data-reset-lang], [data-safety-lang]';
 const STORAGE_KEY = 'hnmo.language';
 let synchronizing = false;
-/** The visitor's choice: the saved one at the start, then each language whose texts could be loaded. */
-let chosen = savedLanguage();
+const queryLang = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('lang') : null;
+/** The visitor's choice: query override, else saved one at the start, then each language whose texts could be loaded. */
+let chosen = queryLang === 'en' || queryLang === 'vi' ? queryLang : savedLanguage();
 
 function buttonLanguage(button: HTMLElement): string | undefined {
   return button.dataset.siteLanguage ?? button.dataset.playLang ?? button.dataset.giftLang ?? button.dataset.resetLang ?? button.dataset.safetyLang;

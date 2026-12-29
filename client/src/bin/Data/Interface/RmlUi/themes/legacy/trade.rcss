@@ -67,8 +67,9 @@
 
 .level-text {
 	position: absolute;
-	left: 134px;
+	right: 16px;
 	top: 48px;
+	text-align: right;
 	font-weight: bold;
 	font-size: 1em;
 	white-space: nowrap;
@@ -157,9 +158,14 @@
 	display: inline-block;
 	color: #d20000;
 	font-weight: bold;
+	margin-right: 0.28em;
 }
 .notice-line {
 	color: token(text-hint);
+}
+#notice_line1,
+#notice_line2 {
+	margin-right: 0.28em;
 }
 
 /* Former RenderWarningArrow()'s "Warning" text badge -- left/top/width come live from C++ per

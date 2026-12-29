@@ -8,21 +8,23 @@
 #mhc_sticky_top > * + * { margin-top: 3px; }
 .mhc-status-bar { display: flex; flex-direction: row; align-items: center; justify-content: space-between; }
 #mhc_sticky_top .mh-text { position: relative; left: auto; top: auto; white-space: normal; word-break: break-word; font-size: 10px; }
-.mhc-chip { padding: 1px 6px; border: 1px solid #475569; background-color: #161b26; color: #94a3b8; border-radius: 3px; }
+.mhc-status-bar .mh-text { white-space: nowrap; }
+.mhc-chip { flex: 1 1 auto; min-width: 0; margin-right: 4px; padding: 2px 6px; border: 1px solid #475569; background-color: #161b26; color: #94a3b8; border-radius: 3px; text-align: center; }
 .mhc-chip.active { border-color: #22c55e; background-color: rgba(22, 163, 74, 60); color: #bbf7d0; }
-.mhc-chip-btn { padding: 2px 8px; border: 1px solid #64748b; background-color: #334155; cursor: pointer; pointer-events: auto; border-radius: 3px; }
+.mhc-chip-btn { flex: 0 0 auto; min-width: 54px; padding: 3px 8px; border: 1px solid #64748b; background-color: #334155; cursor: pointer; pointer-events: auto; border-radius: 3px; text-align: center; }
 .mhc-chip-btn.active { border-color: #ef4444; background-color: rgba(185, 28, 28, 80); }
 .mhc-preset-strip { display: flex; flex-direction: row; flex-wrap: wrap; }
-.mhc-preset-strip .hnmo-preset { flex: 1 1 45%; min-width: 0; margin: 1px; padding: 2px 4px; text-align: center; box-sizing: border-box; }
+.mhc-preset-strip .hnmo-preset { flex: 1 1 45%; min-width: 0; min-height: 20px; margin: 1px; padding: 3px 5px; display: flex; align-items: center; justify-content: center; text-align: center; box-sizing: border-box; }
 .mhc-preset-strip .hnmo-preset-off { border-color: #7f1d1d; background-color: #2a1215; }
 
 #mhc_body { position: relative; flex: 1 1 0; min-height: 0; margin: 0 1px 0 1px; }
+#mhc_body scrollbarvertical, #extra_list scrollbarvertical { width: 6px; margin: 0; }
 #panel #mhc_main .hidden, #panel .hidden, #panel .collapsed { display: none; }
 #mhc_body > * + * { margin-top: 4px; }
 
 .mhc-sec { display: flex; flex-direction: column; border: 1px solid #5a4b32; background-color: rgba(0, 0, 0, 92); }
 .mhc-sec-head { padding: 3px 6px; background-color: #261f16; border-bottom: 1px solid #5a4b32; cursor: pointer; pointer-events: auto; }
-.mhc-sec-head .mh-text { color: #fde68a; font-size: 10px; }
+.mhc-sec-head .mh-text { color: #fde68a; font-size: 9.5px; white-space: nowrap; }
 .mhc-sec-body { display: flex; flex-direction: column; }
 .mhc-sec-body > * + * { margin-top: 2px; }
 
@@ -73,18 +75,18 @@
 	left: auto; top: auto; width: auto; height: auto;
 	margin-top: -1px;
 	padding: 0 3px;
+	font-size: 9px;
 	line-height: 1.1;
-	white-space: normal;
-	word-break: break-word;
+	white-space: nowrap;
 }
 
 .mhc-wrap { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; }
-.mhc-wrap > .mh-check { flex: 1 0 auto; max-width: 100%; }
-.mhc-wrap > .mhc-inline, .mhc-wrap > .mhc-btn { margin-left: auto; }
+.mhc-wrap > .mh-check { flex: 1 1 90px; max-width: 100%; }
+.mhc-wrap > .mhc-inline, .mhc-wrap > .mhc-btn { margin-left: auto; margin-top: 2px; }
 .mhc-inline { display: flex; flex-direction: row; align-items: center; flex: 0 0 auto; }
-.mhc-inline > * + * { margin-left: 2px; }
+.mhc-inline > * + * { margin-left: 3px; }
 
-.mhc-number { position: relative; flex: 0 0 auto; width: 22px; min-width: 1.9em; height: 15px; min-height: 1.3em; }
+.mhc-number { position: relative; flex: 0 0 auto; width: 30px; min-width: 2.2em; height: 16px; min-height: 1.3em; }
 #mhc_body .mhc-number .mh-number-plate,
 #mhc_body .mhc-string .mh-string-plate { position: absolute; left: 0; right: 0; top: 0; bottom: 0; width: auto; height: auto; }
 #mhc_body .mhc-number .mh-field,

@@ -652,7 +652,7 @@ void CHnmoGuideWindow::SyncContent()
             "Phím U mở menu cửa sổ, có đủ các cửa sổ HNMO. Bấm F1 hai lần để xem phím của từng cửa sổ.")},
         {Tx("Getting Started", "Bắt đầu chơi"),
          Tx("Equip your starter weapon, talk to Elf Soldier for quests, and follow the New-player guide.",
-            "Trang bị vũ khí khởi đầu, nói chuyện với Elf Soldier để nhận nhiệm vụ và theo hướng dẫn tân thủ.")},
+            "Trang bị vũ khí khởi đầu, nói chuyện với Nữ Chiến Binh (Elf Soldier) để nhận nhiệm vụ và theo hướng dẫn tân thủ.")},
         {Tx("Events & Bosses", "Sự kiện & Boss"),
          Tx("Check the Timetable and World Boss windows for live Blood Castle, Chaos Castle, and boss timers.",
             "Xem lịch sự kiện và Boss thế giới để theo dõi Huyết Lâu, Hỗn Nguyên Lâu và thời gian boss.")},

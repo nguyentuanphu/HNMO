@@ -114,9 +114,21 @@ body { --item-cell: 26px; }
    is drawn in the middle of its 31 px slot, and a cooldown wipes the icon only. */
 .s9-frame #item_slots .slot-hotkey-label, .s9-frame #skill_slots .skill-hotkey-label { display: none; }
 .s9-frame #skill_slots .skill-icon, .s9-frame #skill_slots .selected .skill-icon,
-.s9-frame #current_skill_slot .skill-icon, .s9-frame .skill-cell .skill-icon {
+.s9-frame .skill-cell .skill-icon {
 	left: 5dp;
 	top: 5dp;
+	width: 25dp;
+	height: 35dp;
+}
+.s9-frame #current_skill_slot {
+	width: 25dp;
+	height: 35dp;
+	background-color: transparent;
+	border-width: 0px;
+}
+.s9-frame #current_skill_slot .skill-icon {
+	left: 0dp;
+	top: 0dp;
 	width: 25dp;
 	height: 35dp;
 }

@@ -349,8 +349,8 @@ TEST_CASE("CUltimateAutoPlayWindow respects default OFF toggle Classic gate and 
     CHECK(showHudRow == nullptr);
     Rml::ElementList hiddenLiveEls;
     configDoc->QuerySelectorAll(hiddenLiveEls, ".hnmo-row.hidden, .hnmo-preset.hidden");
-    REQUIRE(hiddenLiveEls.size() >= 24);
-    for (const char* hiddenAction : {
+    CHECK(hiddenLiveEls.empty());
+    for (const char* wiredAction : {
              "muhelper_hnmo_preset(0)",
              "muhelper_hnmo_preset(1)",
              "muhelper_hnmo_preset(2)",
@@ -369,18 +369,20 @@ TEST_CASE("CUltimateAutoPlayWindow respects default OFF toggle Classic gate and 
              "muhelper_hnmo_toggle('sell_junk')",
              "muhelper_hnmo_toggle('patrol_enabled')"})
     {
-        CAPTURE(std::string(hiddenAction));
+        CAPTURE(std::string(wiredAction));
         Rml::Element* found = nullptr;
-        for (Rml::Element* el : hiddenLiveEls)
+        Rml::ElementList allWired;
+        configDoc->QuerySelectorAll(allWired, ".hnmo-row, .hnmo-preset");
+        for (Rml::Element* el : allWired)
         {
-            if (el->GetAttribute<Rml::String>("data-event-click", "") == hiddenAction)
+            if (el->GetAttribute<Rml::String>("data-event-click", "") == wiredAction)
             {
                 found = el;
                 break;
             }
         }
         REQUIRE(found != nullptr);
-        CHECK_FALSE(found->IsVisible(true));
+        CHECK(found->IsVisible(true));
     }
 
     MUHelper::HnmoState().Settings().showUltimateHud = true;
@@ -553,7 +555,7 @@ TEST_CASE("Desktop mu_helper_config hides unimplemented Ultimate controls across
         ~ThemeGuard() { UI::RmlBridge::SetActiveThemeName(prev); }
     } guard{previousTheme};
 
-    constexpr std::array<const char*, 12> kHiddenIds = {
+    constexpr std::array<const char*, 12> kWiredIds = {
         "mhc_tier", "hnmo_mana_pct", "hnmo_mana_buy", "hnmo_sd_pct", "hnmo_retreat_hp",
         "hnmo_potions_buy", "hnmo_stop_minutes", "uap-go-town",
         "hnmo_patrol_idle", "uap-add-spot", "uap-clear-spots", "uap-reset-stats",
@@ -571,12 +573,12 @@ TEST_CASE("Desktop mu_helper_config hides unimplemented Ultimate controls across
         auto* doc = fixture.Load(theme, "mu_helper_config");
         REQUIRE(doc != nullptr);
 
-        for (const char* id : kHiddenIds)
+        for (const char* id : kWiredIds)
         {
             CAPTURE(std::string(id));
             Rml::Element* el = doc->GetElementById(id);
             REQUIRE(el != nullptr);
-            CHECK_FALSE(el->IsVisible(true));
+            CHECK(el->IsVisible(true));
         }
 
         Rml::ElementList presets;
@@ -585,24 +587,15 @@ TEST_CASE("Desktop mu_helper_config hides unimplemented Ultimate controls across
         int visiblePresets = 0;
         for (Rml::Element* preset : presets)
         {
-            if (preset->GetId() == "btn_reset_off")
-            {
-                CHECK(preset->IsVisible(true));
-                ++visiblePresets;
-            }
-            else
-            {
-                CHECK(preset->IsClassSet("hidden"));
-                CHECK_FALSE(preset->IsVisible(true));
-            }
+            CHECK_FALSE(preset->IsClassSet("hidden"));
+            CHECK(preset->IsVisible(true));
+            ++visiblePresets;
         }
-        CHECK(visiblePresets == 1);
+        CHECK(visiblePresets == 4);
 
         Rml::ElementList hiddenRows;
         doc->QuerySelectorAll(hiddenRows, ".hnmo-row.hidden");
-        REQUIRE(hiddenRows.size() == 21);
-        for (Rml::Element* row : hiddenRows)
-            CHECK_FALSE(row->IsVisible(true));
+        CHECK(hiddenRows.empty());
 
         for (const char* clsSelector : {".hnmo-divider", ".hnmo-hint", ".hnmo-stat-row", ".mhc-btn-row"})
         {
@@ -611,7 +604,7 @@ TEST_CASE("Desktop mu_helper_config hides unimplemented Ultimate controls across
             doc->QuerySelectorAll(els, clsSelector);
             REQUIRE_FALSE(els.empty());
             for (Rml::Element* el : els)
-                CHECK_FALSE(el->IsVisible(true));
+                CHECK(el->IsVisible(true));
         }
         for (const char* id : kKeptIds)
         {
@@ -632,7 +625,7 @@ TEST_CASE("Desktop mu_helper_config hides unimplemented Ultimate controls across
             bool foundTag = false;
             const bool isHidden = TagWithClickActionHasHiddenClass(boundMarkup, action, foundTag);
             REQUIRE(foundTag);
-            CHECK(isHidden);
+            CHECK_FALSE(isHidden);
         }
         for (const char* keptAction : {"muhelper_hnmo_action('autopick_skills')", "muhelper_hnmo_action('reset_all_off')"})
         {

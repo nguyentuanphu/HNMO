@@ -24,15 +24,18 @@
 	height: 155rem;
 }
 
-#btn_exit_game    { left: 52rem; top: 33rem; }
-#btn_select_server{ left: 52rem; top: 67rem; }
-#btn_option       { left: 52rem; bottom: 56rem; }
-#btn_close        { left: 52rem; bottom: 22rem; }
+#btn_exit_game    { left: 42rem; top: 33rem; }
+#btn_select_server{ left: 42rem; top: 67rem; }
+#btn_option       { left: 42rem; bottom: 56rem; }
+#btn_close        { left: 42rem; bottom: 22rem; }
 
 #panel .btn {
-	width: 108rem;
+	width: 128rem;
 	height: 30rem;
 	line-height: 30rem;
+	padding: 0 4rem;
+	box-sizing: border-box;
+	overflow: hidden;
 }
 
 .panel-cap-top {

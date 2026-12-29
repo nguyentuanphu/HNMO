@@ -1,6 +1,7 @@
 // The (i) button: the HNMO guide (public/guide.html) over the game — what to play and what each
 // feature does. An HNMO extra; the page loads on first open.
 
+import { currentLanguage } from '../i18n.js';
 import { syncOpenPanelState } from './rml.js';
 
 export function setUpGuide(): void {
@@ -11,7 +12,8 @@ export function setUpGuide(): void {
   if (!button || !overlay || !frame || !close) return;
   const hide = () => { overlay.hidden = true; syncOpenPanelState(); };
   const toggle = () => {
-    if (frame.getAttribute('src') !== 'guide.html') frame.setAttribute('src', 'guide.html');
+    const src = `guide.html?lang=${encodeURIComponent(currentLanguage())}`;
+    if (frame.getAttribute('src') !== src) frame.setAttribute('src', src);
     overlay.hidden = !overlay.hidden;
     syncOpenPanelState();
   };
