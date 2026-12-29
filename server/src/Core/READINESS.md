@@ -1,0 +1,111 @@
+# HNMO Core Wave 6 Readiness
+
+This document records the verified Core baseline at `core/integration-check` (`190f1116`), the `PacketGenerator` / `Packets` audit, the exact breakdown of skipped integration tests, the runbook for the first full real-game Core execution, and the items intentionally parked or deferred past `1.0.9`.
+
+## 1. Verified Baseline (`core/integration-check` @ `190f1116`)
+
+- **Standalone solution:** `server/src/HNMO.Core.sln` — **50 `.csproj` projects** (52 solution entries including 2 solution folders)
+  - `src/`: **31** Core library, generator, tooling, and host projects under `server/src/Core/`
+  - `tests/`: **19** Core test projects under `server/tests/HNMO.Core.*`
+- **Build hygiene:** **0 warnings, 0 errors, 0 `NU*` vulnerability warnings** across the affected Core build graphs verified on `core/integration-check` (including `HNMO.Core.Interfaces`, `HNMO.Core.GameLogic`, `HNMO.Core.GameServer`, `HNMO.Core.Discord`, `HNMO.Core.Web.AdminPanel`, `HNMO.Core.Web.AdminPanel.Operations`, `HNMO.Core.Persistence.Initialization`, `HNMO.Core.Persistence.EntityFramework`, and `HNMO.Core.Startup`).
+- **NuGet audit:** `HNMO.Core.Web.Tests` transitive vulnerability check reports **0 vulnerable packages**.
+- **Embedded Admin Panel seam:** `AdminPanelHostExtensions` embeds `HNMO.Core.Web.AdminPanel` inside `RealmHost` on an opt-in basis (`--with-admin-panel` or explicit `AdminPanelHostExtensions` construction), exposing anonymous `GET /healthz` and guarding `MapStaticAssets()` when running under non-Web SDK hosts (`Startup` / `testhost`).
+
+## 2. Exact Breakdown of Skipped Tests (`264` Total)
+
+When `HNMO_TEST_POSTGRES` and `HNMO_GAME_DATA` are unset, exactly **264** Core tests are skipped cleanly via `Assert.Ignore`:
+
+| Test Project | Skipped | Gate Breakdown | Primary Guard Locations |
+|---|---:|---|---|
+| `HNMO.Core.Persistence.EntityFramework.Tests` | 169 | 169 × `HNMO_TEST_POSTGRES` (102 per-test + 67 `OneTimeSetUp`) | `TestDatabase.cs:30`, `ConnectionTests.cs:343` *(secondary `HNMO_GAME_DATA` check in `PersistenceContextProviderTests.cs:159` runs only after PostgreSQL is configured)* |
+| `HNMO.Core.Startup.Tests` | 63 | 62 × `HNMO_GAME_DATA` + 1 × `HNMO_TEST_POSTGRES` | `RealmHostTests.cs:84`, `TestRealmDatabase.cs:38` |
+| `HNMO.Core.Persistence.Initialization.Tests` | 32 | 32 × `HNMO_GAME_DATA` (`OneTimeSetUp`) | `GameDataTests.cs:42` *(secondary realm-only skip `"Only the first realm has them."` at `GameDataTests.cs:185` runs only after `HNMO_GAME_DATA` is set)* |
+| **Total** | **264** | **170 × `HNMO_TEST_POSTGRES` + 94 × `HNMO_GAME_DATA`** | — |
+
+The other 16 Core test projects have **0** environment-gated skips.
+
+## 3. `PacketGenerator` & `Packets` Audit
+
+Read-only audit at `190f1116` found zero drift, zero legacy XML/XSD definitions, and clean idempotence verification:
+
+- **`server/src/Core/PacketGenerator/` — 25 files total**
+  - **9** non-spec files: `HNMO.Core.PacketGenerator.csproj` + **8** C# files (`Program.cs`, `CatalogReader.cs`, `CatalogValidationException.cs`, `ProtocolBundle.cs`, `IdentifierFormatting.cs`, `CSharpPacketEmitter.cs`, `WebDescriptorEmitter.cs`, `DesktopInteropEmitter.cs`)
+  - **15** JSON definition files under `Spec/definitions/` (`index.json`, `packet-headers.json`, `common-enums.json`, `s2c-shared-types.json`, `chat-server.json`, `connect-server.json`, `client-to-server.json`, `s2c-auth-and-character.json`, `s2c-combat-and-skills.json`, `s2c-events-and-minigames.json`, `s2c-hnmo-extensions.json`, `s2c-items-and-inventory.json`, `s2c-shops-and-cashshop.json`, `s2c-social-party-guild.json`, `s2c-world-and-movement.json`)
+  - **1** schema file under `Spec/schema/` (`packet-spec.schema.json`)
+- **Declared catalog totals (`Spec/definitions/index.json`)**
+  - Packets: **705** catalog + **1** raw extension = **706** total
+  - Headers: **8**
+  - Structures: **8** top-level + **62** packet-local = **78** including headers
+  - Enums: **7** common + **33** top-level + **95** packet-local = **135** total
+- **`server/src/Core/Packets/` — 23 files total**
+  - **19** generated `.g.cs` files under `Generated/`
+  - **3** handwritten `.cs` files (`ByteSpanExtensions.cs` + 2 files under `ServerToClient/`)
+  - **1** project file (`HNMO.Core.Packets.csproj`)
+  - Legacy `.json` / `.xml` / `.xsd` files under `Packets/`: **0**
+- **`server/tests/HNMO.Core.Packets.Tests/` — 6 files total**
+  - `All705PacketsRoundTripTests.cs`, `DeterministicVectorTests.cs`, `GeneratorIdempotenceAndContractTests.cs`, `HNMO.Core.Packets.Tests.csproj`, and **2** vector files under `Vectors/` (`c2s-connect-chat-vectors.json`, `s2c-vectors.json`).
+  - Covers full round-trip serialization, deterministic wire vectors, and generator idempotence / CRLF-normalized drift checks (**746/746 passing, 0 skipped**).
+
+## 4. Runbook: First Full Real-Game Core Execution
+
+Set all commands with `-m:2` on single projects (no full-solution build required until hardware budget allows) and always disable external hub reporting during test runs.
+
+### 4.1 Required Environment Variables
+
+| Variable | Purpose |
+|---|---|
+| `HNMO_DEVELOPER_HUB=off` | Prevents tests or local runs from contacting an external developer hub. |
+| `HNMO_GAME_DATA=<game-data-root>` | Root directory containing realm data folders (`s6`, `s9`, `arena`, `classic`). Enables the 94 `HNMO_GAME_DATA` tests across `Initialization.Tests` and `Startup.Tests`. |
+| `HNMO_TEST_POSTGRES=<connection-string>` | Dedicated PostgreSQL test database connection string (never a production instance). Enables the 170 `HNMO_TEST_POSTGRES` tests across `EntityFramework.Tests` and `Startup.Tests`. |
+| `HNMO_SEASON=<s6\|s9\|arena\|classic>` | Selects the realm profile (`s6` default when unset). |
+
+### 4.2 Realm Data Manifest Verification
+
+Before booting a realm against real assets, validate each realm directory with `DirectoryRealmDataSource` and `RealmDataSourceVerifier` (`HNMO.Core.Persistence.Initialization.RealmData`):
+
+1. Ensure each realm folder contains a valid `manifest.json` matching `RealmDataManifestSerializer` and all listed asset entries.
+2. Run `RealmDataSourceVerifier` to confirm every required asset exists, matches declared hashes/lengths, and passes `RealmDataValidator` checks with zero errors before seeding or starting listeners.
+
+### 4.3 Shared Realm PostgreSQL Schema Initialization
+
+When running multi-realm PostgreSQL databases (e.g., `s6` + `s9` / `classic`), initialize the shared schema tables via `SharedRealmSchemaSql` (`HNMO.Core.Persistence.EntityFramework`) / `ISharedRealmSchemaInitializer` (`HNMO.Core.Startup`) prior to cross-realm login or shared-coin recovery.
+
+### 4.4 Launching Core Host with Embedded Admin Panel
+
+```powershell
+$env:HNMO_DEVELOPER_HUB = 'off'
+$env:HNMO_SEASON = 's6'
+$env:HNMO_GAME_DATA = '<game-data-root>'
+dotnet run --project server/src/Core/Startup/HNMO.Core.Startup.csproj -- --with-admin-panel -autostart
+```
+
+- **Port configuration:** Set `AdminPanel:BasePort` in `appsettings.json` (or environment override `AdminPanel__BasePort`) to a non-reserved port; `AdminPanelHostExtensions` binds `127.0.0.1:(BasePort + realm.AdminPortOffset)` unless `ASPNETCORE_URLS` is explicitly set.
+- **Default-off safety:** Omitting `--with-admin-panel` keeps the headless `HostExtensions` behavior unchanged.
+- **Health check:** Verify `GET /healthz` returns `200 OK` with `{"status":"ok"}` and `GET /login` returns `200 OK`.
+
+### 4.5 Executing the Full Environment-Enabled Core Test Gates
+
+Run each gated project sequentially with `-m:2`:
+
+```powershell
+$env:HNMO_DEVELOPER_HUB = 'off'
+$env:HNMO_GAME_DATA = '<game-data-root>'
+$env:HNMO_TEST_POSTGRES = '<postgres-connection-string>'
+
+dotnet test server/tests/HNMO.Core.Persistence.Initialization.Tests/HNMO.Core.Persistence.Initialization.Tests.csproj -m:2
+dotnet test server/tests/HNMO.Core.Persistence.EntityFramework.Tests/HNMO.Core.Persistence.EntityFramework.Tests.csproj -m:2
+dotnet test server/tests/HNMO.Core.Startup.Tests/HNMO.Core.Startup.Tests.csproj -m:2
+```
+
+Expect **0 failed** and **0 environment-gated skips** (only the realm-specific secondary check in `GameDataTests` may skip when running non-primary realms).
+
+## 5. Deferred, Paused, and Post-`1.0.9` Items
+
+- **Parked for R0 parity:** `core/persistence-updates-hardening-194` (`befdfb13` — `PlayerContext`, `DataUpdateService`, `UpdatePlugInBase`, feature-state version checks for `Q6` and `OQ-4..7`) is intentionally **not** merged into `core/integration-check` until Wave 6 parity completes.
+- **Paused awaiting specs (reverted from `core/integration-check`):**
+  - Price-band evaluator & capability-lease verifier seams (`core/economy-lease-seams-197`, `fc6403c3`, reverted by `96979cd8`).
+  - Bounded boss contribution tracker & skill cooldown guard seams (`core/seams-boss-cooldown-195`, `c72980d5`, reverted by `5de92935`).
+- **Non-Core Wave 6 handoffs:**
+  - `W6-D3`, `W6-D4`, `W6-D6` (outside `server/src/Core/`).
+  - `client/web/tools/generate-packets.mjs` consumer regeneration / verification against `PacketGenerator` web descriptors.
+- **Release gates:** `D2` and `D3` parity/readiness gates remain pending full real-game data and PostgreSQL execution.
