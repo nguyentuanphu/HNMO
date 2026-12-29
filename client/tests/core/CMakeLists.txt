@@ -284,4 +284,9 @@ target_compile_definitions(vi_label_wrap_guard_tests PRIVATE
     SOURCES
         test_host_brand_config_validator.cpp
         ${CMAKE_SOURCE_DIR}/src/source/Core/Utilities/HostBrandConfigValidator.cpp
+
+    NAME auto_play_policy_mapper_tests
+    SOURCES
+        test_auto_play_policy_mapper.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameLogic/MuHelper/AutoPlayPolicyMapper.cpp
 )
