@@ -18,16 +18,18 @@ public class UpdateMuHelperConfigurationAction
     {
         if (player.SelectedCharacter is { } character)
         {
-            var settings = data.ToArray();
+            var rawSettings = data.ToArray();
+            var effectiveSettings = rawSettings;
             var cfg = new FeaturePlugInContainer(player.GameContext.PlugInManager).GetPlugIn<MuHelperFeaturePlugIn>()?.Configuration;
             if (cfg?.FeatureModes is { } modes)
             {
                 var vipTier = AutoPlayFeatureModes.GetVipTier(player);
-                settings = modes.SanitizeConfigurationBlob(settings, vipTier, cfg.HigherVipMinLevel, out _);
+                effectiveSettings = modes.SanitizeConfigurationBlob(rawSettings, vipTier, cfg.HigherVipMinLevel, out _);
             }
 
-            character.MuHelperConfiguration = settings;
-            player.Show<IMuHelperConfigurationUpdatePlugIn>(x => x.UpdateMuHelperConfigurationAsync(settings));
+            // Preserve the player's saved settings untouched so VIP expiry never wipes them.
+            character.MuHelperConfiguration = rawSettings;
+            player.Show<IMuHelperConfigurationUpdatePlugIn>(x => x.UpdateMuHelperConfigurationAsync(effectiveSettings));
         }
 
         return default;

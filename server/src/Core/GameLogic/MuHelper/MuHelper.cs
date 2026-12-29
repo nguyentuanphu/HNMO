@@ -130,14 +130,13 @@ public class MuHelper : IAsyncDisposable
             return () => string.Format(CultureInfo.InvariantCulture, PlayerMessage.MuHelperMaximumLevel, configuration.MaxLevel);
         }
 
-        // Re-apply host per-feature mode rules at activation so expired VIPs cannot keep running VIP-only flags.
-        if (this._player.SelectedCharacter is { MuHelperConfiguration: { Length: > 0 } savedBlob } character)
+        // Re-apply host per-feature mode rules at activation without overwriting stored player settings so renewing VIP restores them.
+        if (this._player.SelectedCharacter is { MuHelperConfiguration: { Length: > 0 } savedBlob })
         {
             var vipTier = AutoPlayFeatureModes.GetVipTier(this._player);
             var sanitized = configuration.FeatureModes.SanitizeConfigurationBlob(savedBlob, vipTier, configuration.HigherVipMinLevel, out var stripped);
             if (stripped.Count > 0)
             {
-                character.MuHelperConfiguration = sanitized;
                 this._player.Show<IMuHelperConfigurationUpdatePlugIn>(x => x.UpdateMuHelperConfigurationAsync(sanitized));
             }
         }

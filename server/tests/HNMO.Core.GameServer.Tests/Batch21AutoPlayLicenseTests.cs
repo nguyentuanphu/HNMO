@@ -68,6 +68,8 @@ internal sealed class Batch21AutoPlayLicenseTests : ViewTestBase
             Assert.Multiple(() =>
             {
                 Assert.That(root.GetProperty("vipTier").GetInt32(), Is.Zero);
+                Assert.That(root.GetProperty("vipLevel").GetInt32(), Is.Zero);
+                Assert.That(root.GetProperty("features").EnumerateObject().Count(), Is.EqualTo(27));
                 Assert.That(root.GetProperty("featureModes").EnumerateObject().Count(), Is.EqualTo(27));
                 Assert.That(root.GetProperty("featureAccess").EnumerateObject().Count(), Is.EqualTo(27));
                 Assert.That(root.GetProperty("featureAccess").GetProperty("huntingRange").GetBoolean(), Is.True);
@@ -94,6 +96,7 @@ internal sealed class Batch21AutoPlayLicenseTests : ViewTestBase
             Assert.Multiple(() =>
             {
                 Assert.That(root.GetProperty("vipTier").GetInt32(), Is.EqualTo(2));
+                Assert.That(root.GetProperty("vipLevel").GetInt32(), Is.EqualTo(2));
                 Assert.That(root.GetProperty("featureAccess").GetProperty("useCombo").GetBoolean(), Is.True);
                 Assert.That(root.GetProperty("featureAccess").GetProperty("pickExcellent").GetBoolean(), Is.True);
                 Assert.That(root.GetProperty("featureAccess").GetProperty("repairItem").GetBoolean(), Is.False);

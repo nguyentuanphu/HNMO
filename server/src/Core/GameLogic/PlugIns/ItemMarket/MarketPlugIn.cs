@@ -863,7 +863,7 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
             }),
             deliveries = Array.Empty<object>(),
             pendingZen = state.PendingZenByAccount.GetValueOrDefault(login),
-            pendingCoins = state.PendingCoinsByAccount.GetValueOrDefault(login),
+            pendingCoins = state.PendingCoinsByAccount.GetValueOrDefault(login) ?? new PendingCoinBalance(),
             history = state.History.Take(50),
             bagItems,
             @event = eventNotice,

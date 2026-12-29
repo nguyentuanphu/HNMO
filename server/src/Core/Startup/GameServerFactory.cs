@@ -8,7 +8,10 @@ using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Administration;
+using HNMO.GameLogic.Arena;
 using HNMO.GameLogic.Limits;
+using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.Arena;
 using HNMO.GameServer;
 using HNMO.Interfaces;
 using HNMO.Network;
@@ -35,6 +38,7 @@ using Microsoft.Extensions.Logging;
 /// <param name="loginRules">The login lockout rules.</param>
 /// <param name="accountBlocks">The account/character/address/device block list.</param>
 /// <param name="giftItemRegistry">The gift-bound item registry (ensures startup default configuration runs).</param>
+/// <param name="arenaBattleService">Optional Arena battle service wired into active <see cref="ArenaTeamRulesPlugIn"/> instances.</param>
 public sealed class GameServerFactory(
     IGuildServer guildServer,
     IEventPublisher eventPublisher,
@@ -53,7 +57,8 @@ public sealed class GameServerFactory(
     IPlayerRestrictions? restrictions = null,
     ILoginRules? loginRules = null,
     IAccountBlocks? accountBlocks = null,
-    GiftItemRegistry? giftItemRegistry = null)
+    GiftItemRegistry? giftItemRegistry = null,
+    ArenaBattleService? arenaBattleService = null)
     : IGameServerFactory
 {
     private readonly GiftItemRegistry? _giftItemRegistry = giftItemRegistry;
@@ -62,6 +67,14 @@ public sealed class GameServerFactory(
     public IGameServer Create(GameServerDefinition definition)
     {
         _ = this._giftItemRegistry;
+        if (arenaBattleService is not null)
+        {
+            foreach (var rules in plugInManager.GetActivePlugInsOf<IPlayerAttackRestrictionPlugIn>().OfType<ArenaTeamRulesPlugIn>())
+            {
+                rules.BattleService = arenaBattleService;
+            }
+        }
+
         var server = new GameServer(
             definition,
             guildServer,
@@ -78,6 +91,7 @@ public sealed class GameServerFactory(
             restrictions: restrictions,
             loginRules: loginRules,
             accountBlocks: accountBlocks);
+        HostFeatureSwitches.SetFor(server.Context, hostSettings.PlanFeatureSwitches);
         foreach (var endpoint in definition.Endpoints)
         {
             // Without this, every client would count as the default version after its login.
