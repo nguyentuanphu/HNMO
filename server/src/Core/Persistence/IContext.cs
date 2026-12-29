@@ -16,6 +16,9 @@ public interface IContext : IDisposable
     /// <summary>Gets a value indicating whether there are changes which aren't saved.</summary>
     bool HasChanges { get; }
 
+    /// <summary>Gets a value indicating whether the most recent save sent a coin delta or grant mark commit whose outcome is indeterminate.</summary>
+    bool HasIndeterminateCoinCommit => false;
+
     /// <summary>Saves the changes.</summary>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns><c>true</c>, if they were saved.</returns>

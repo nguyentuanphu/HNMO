@@ -159,12 +159,12 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
                 logger.LogError(ex, "The progress of a player wasn't saved, because it doesn't fit to the stored one.");
                 return false;
             }
-#pragma warning disable CA1031 // The player goes on, and the next save can succeed.
+#pragma warning disable CA1031 // The player goes on unless a coin/grant commit outcome is indeterminate.
             catch (Exception ex)
 #pragma warning restore CA1031
             {
                 logger.LogError(ex, "The progress of a player couldn't be saved.");
-                if (hasBegun)
+                if (hasBegun && this.Context.HasIndeterminateCoinCommit)
                 {
                     this.HandleUnknownOutcome();
                     return null;
@@ -236,19 +236,18 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
             logger.LogError(ex, "An atomic trade save was rejected and rolled back.");
             return TradeSaveResult.NotSaved;
         }
-#pragma warning disable CA1031 // Unknown commit state must disconnect both players without saving again.
+#pragma warning disable CA1031 // Only indeterminate coin/grant commits must disconnect both players without saving again.
         catch (Exception ex)
 #pragma warning restore CA1031
         {
             logger.LogError(ex, "An atomic trade save failed.");
-            if (hasBegun)
+            if (hasBegun && (this.Context.HasIndeterminateCoinCommit || other.Context.HasIndeterminateCoinCommit))
             {
                 this.HandleUnknownOutcome();
                 other.HandleUnknownOutcome();
-                return TradeSaveResult.Unknown;
             }
 
-            return TradeSaveResult.NotSaved;
+            return hasBegun ? TradeSaveResult.Unknown : TradeSaveResult.NotSaved;
         }
     }
 
