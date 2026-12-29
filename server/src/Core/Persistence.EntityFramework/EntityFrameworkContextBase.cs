@@ -555,16 +555,91 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
     private async ValueTask<List<ConfigurationChange>> SaveOnceAsync(bool isStoredAtOnce, CancellationToken cancellationToken)
     {
         var changes = this.CollectChanges();
+        var isRelational = this.Context.Database.IsRelational();
+        var pendingCoinDeltas = isRelational
+            ? AccountCoinDeltaHelper.CollectAndDetachCoinProperties(this.Context.ChangeTracker)
+            : [];
+
+        if (pendingCoinDeltas.Count == 0)
+        {
+            try
+            {
+                await this.Context.SaveChangesAsync(isStoredAtOnce, cancellationToken).ConfigureAwait(false);
+                return changes;
+            }
+            catch (Exception ex) when (SaveErrors.IsRejected(ex))
+            {
+                var objects = string.Join(", ", (ex as DbUpdateException)?.Entries.Select(x => $"{x.Metadata.ClrType.Name} {(x.Entity as IIdentifiable)?.Id} ({x.State})") ?? []);
+                this._logger.LogWarning(ex, "The database has rejected the changes. Objects: {Objects}", objects);
+                throw new PersistenceConflictException($"The database has rejected the changes. Objects: {objects}", ex);
+            }
+        }
+
+        var existingTransaction = this.Context.Database.CurrentTransaction;
+        await using var localTransaction = existingTransaction is null
+            ? await this.Context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false)
+            : null;
+        var activeTransaction = existingTransaction ?? localTransaction!;
+        var committed = false;
         try
         {
-            await this.Context.SaveChangesAsync(isStoredAtOnce, cancellationToken).ConfigureAwait(false);
+            await this.Context.SaveChangesAsync(false, cancellationToken).ConfigureAwait(false);
+            var returnedBalances = await AccountCoinDeltaHelper.ExecuteDeltasAsync(this.Context, pendingCoinDeltas, activeTransaction, cancellationToken).ConfigureAwait(false);
+
+            if (localTransaction is not null)
+            {
+                await localTransaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            committed = true;
+            AccountCoinDeltaHelper.ApplyReturnedBalances(returnedBalances);
+            if (isStoredAtOnce && localTransaction is not null)
+            {
+                this.Context.ChangeTracker.AcceptAllChanges();
+            }
+
             return changes;
+        }
+        catch (PersistenceConflictException)
+        {
+            if (localTransaction is not null)
+            {
+                try
+                {
+                    await localTransaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+                catch
+                {
+                    // Preserve the original conflict exception when rollback also fails.
+                }
+            }
+
+            throw;
         }
         catch (Exception ex) when (SaveErrors.IsRejected(ex))
         {
+            if (localTransaction is not null)
+            {
+                try
+                {
+                    await localTransaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+                catch
+                {
+                    // Preserve the original conflict exception when rollback also fails.
+                }
+            }
+
             var objects = string.Join(", ", (ex as DbUpdateException)?.Entries.Select(x => $"{x.Metadata.ClrType.Name} {(x.Entity as IIdentifiable)?.Id} ({x.State})") ?? []);
             this._logger.LogWarning(ex, "The database has rejected the changes. Objects: {Objects}", objects);
             throw new PersistenceConflictException($"The database has rejected the changes. Objects: {objects}", ex);
+        }
+        finally
+        {
+            if (!committed)
+            {
+                AccountCoinDeltaHelper.RestoreModifiedState(pendingCoinDeltas);
+            }
         }
     }
 
