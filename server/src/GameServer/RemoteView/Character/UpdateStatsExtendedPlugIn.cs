@@ -57,7 +57,7 @@ public class UpdateStatsExtendedPlugIn : UpdateStatsBasePlugIn
     private static async ValueTask OnCurrentStatsChangedAsync(RemotePlayer player)
     {
         await player.Connection.SendCurrentStatsExtendedAsync(
-            (uint)player.Attributes![Stats.CurrentHealth],
+            player.Attributes![Stats.CurrentHealth].ToShownHealth(),
             (uint)player.Attributes[Stats.CurrentShield],
             (uint)player.Attributes[Stats.CurrentMana],
             (uint)player.Attributes[Stats.CurrentAbility],

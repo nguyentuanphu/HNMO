@@ -135,7 +135,7 @@ public class AreaSkillAttackAction
     /// </summary>
     /// <param name="player">The player who performed the skill.</param>
     /// <param name="attackCount">The number of scheduled attacks.</param>
-    private static void ApplyElectricSpikePartyCost(Player player, int attackCount)
+    internal static void ApplyElectricSpikePartyCost(Player player, int attackCount)
     {
         if (attackCount == 0 || player.Attributes![Stats.NearbyPartyMemberCount] <= 0)
         {
@@ -146,7 +146,7 @@ public class AreaSkillAttackAction
         {
             if (partyMember.Attributes is { } memberAttributes)
             {
-                memberAttributes.Update(Stats.CurrentHealth, value => value * 0.8f);
+                memberAttributes.Update(Stats.CurrentHealth, value => value.IsHealthLeft() ? Math.Max(value * 0.8f, 1) : value);
                 memberAttributes.Update(Stats.CurrentMana, value => value * 0.95f);
             }
         }

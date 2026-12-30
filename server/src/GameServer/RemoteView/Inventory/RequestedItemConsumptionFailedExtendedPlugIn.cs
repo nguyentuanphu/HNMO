@@ -38,7 +38,7 @@ public class RequestedItemConsumptionFailedExtendedPlugIn : IRequestedItemConsum
         }
 
         await this._player.Connection.SendItemConsumptionFailedExtendedAsync(
-                (uint)Math.Max(this._player.Attributes[Stats.CurrentHealth], 0f),
+                this._player.Attributes[Stats.CurrentHealth].ToShownHealth(),
                 (uint)Math.Max(this._player.Attributes[Stats.CurrentShield], 0f))
             .ConfigureAwait(false);
     }

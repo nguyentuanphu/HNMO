@@ -229,6 +229,7 @@ internal sealed class PlayerMapTransitions
             player.CurrentMap = await this.GetMapToEnterAsync(player.SelectedCharacter!.CurrentMap!).ConfigureAwait(false) ?? throw new InvalidOperationException("Current map not found.");
             await respawnPlugIn.RespawnAsync().ConfigureAwait(false);
             player.ForgetDialogOfPreviousMap();
+            player.RestoreHealthIfNoneIsLeft();
             await player.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
             await this.EndDialogOfPreviousMapAsync().ConfigureAwait(false);
             player.IsAlive = true;
@@ -285,6 +286,7 @@ internal sealed class PlayerMapTransitions
             return;
         }
 
+        player.RestoreHealthIfNoneIsLeft();
         await player.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
         await this.EndDialogOfPreviousMapAsync().ConfigureAwait(false);
         player.IsAlive = true;

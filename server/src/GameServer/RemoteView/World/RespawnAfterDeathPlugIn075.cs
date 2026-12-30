@@ -44,7 +44,7 @@ public class RespawnAfterDeathPlugIn075 : IRespawnAfterDeathPlugIn
             position.Y,
             mapNumber,
             this._player.Rotation.ToPacketByte(),
-            this._player.Attributes[Stats.CurrentHealth].ToUInt16Clamped(),
+            this._player.Attributes[Stats.CurrentHealth].ToShownHealth().ToUInt16Clamped(),
             this._player.Attributes[Stats.CurrentMana].ToUInt16Clamped(),
             (uint)this._player.SelectedCharacter.Experience,
             (uint)this._player.Money)

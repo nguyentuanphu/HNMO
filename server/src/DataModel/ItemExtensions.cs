@@ -242,7 +242,8 @@ public static class ItemExtensions
     {
         return item.IsWearable()
                && item.Definition!.ItemSlot!.ItemSlots.Any(slot => slot <= InventoryConstants.WingsSlot)
-               && item.Level < item.Definition.MaximumItemLevel;
+               && item.Level < item.Definition.MaximumItemLevel
+               && !item.IsTrainablePet();
     }
 
     /// <summary>

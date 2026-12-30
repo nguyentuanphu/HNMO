@@ -14,6 +14,11 @@ using HNMO.GameLogic.Views.NPC;
 public class SimpleItemCraftingHandler : BaseItemCraftingHandler
 {
     /// <summary>
+    /// The group of the boots, the last one of the weapons and armors.
+    /// </summary>
+    private const byte LastArmorGroup = 11;
+
+    /// <summary>
     /// The weights of the fruit levels 0 to 4 (the kinds of fruits) for a crafting without a level table.
     /// </summary>
     private static readonly int[] DefaultFruitLevelWeights = [30, 25, 20, 20, 5];
@@ -85,6 +90,14 @@ public class SimpleItemCraftingHandler : BaseItemCraftingHandler
         return default;
     }
 
+    /// <summary>
+    /// Determines whether the level of an item can be raised. That's the case for weapons, armors and wings only: for other
+    /// items the level tells which kind of item it is (e.g. boxes and rings), or it's gained by the item itself (pets).
+    /// </summary>
+    /// <param name="definition">The definition of the item.</param>
+    /// <returns><c>true</c>, if the item is a weapon, shield, armor or wing.</returns>
+    private static bool HasUpgradableLevel(ItemDefinition definition) => definition.Group <= LastArmorGroup || definition.IsWing();
+
     private static long PriceOf(ItemCostPieces taken, Func<Item, long> calculate)
     {
         var (item, pieces) = taken;
@@ -109,6 +122,15 @@ public class SimpleItemCraftingHandler : BaseItemCraftingHandler
 
     private bool RaisesRatePerPiece(ItemCraftingRequiredItem requiredItem) =>
         requiredItem.AddPercentage > 0 || this._settings.NpcPriceDivisor > 0 || requiredItem.NpcPriceDivisor > 0;
+
+    /// <summary>
+    /// Determines whether the crafting raises the level of the required item.
+    /// </summary>
+    /// <param name="requiredItem">The required item.</param>
+    /// <returns><c>true</c>, if a result refers to the item and adds levels to it.</returns>
+    private bool RaisesLevelOf(ItemCraftingRequiredItem requiredItem) =>
+        requiredItem.Reference > 0
+        && this._settings.ResultItems.Any(result => result.AddLevel > 0 && result.Reference == requiredItem.Reference);
 
     /// <summary>
     /// Sets the fewest pieces with which the highest rate is reached; all possible ones, if it isn't reached.
@@ -282,7 +304,8 @@ public class SimpleItemCraftingHandler : BaseItemCraftingHandler
         return (!requiredItem.PossibleItems.Any() || requiredItem.PossibleItems.Contains(item.Definition))
                && item.Level >= requiredItem.MinimumItemLevel
                && item.Level <= requiredItem.MaximumItemLevel
-               && requiredItem.RequiredItemOptions.All(r => item.ItemOptions.Any(o => o.ItemOption!.OptionType == r));
+               && requiredItem.RequiredItemOptions.All(r => item.ItemOptions.Any(o => o.ItemOption!.OptionType == r))
+               && (!this.RaisesLevelOf(requiredItem) || HasUpgradableLevel(item.Definition));
     }
 
     /// <inheritdoc />
