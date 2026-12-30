@@ -42,6 +42,8 @@ public:
     // Lifecycle
     [[nodiscard]] bool Initialize() override;
     void Shutdown() override;
+    [[nodiscard]] bool IsInitialized() const noexcept { return m_initialized; }
+    [[nodiscard]] bool IsAudioDisabled() const noexcept { return m_audioDisabled; }
 
     // Sound effects
     void LoadSound(ESound buffer, const wchar_t* filename, int channels = MAX_CHANNEL, bool enable3D = false) override;
@@ -141,6 +143,8 @@ private:
     // Session failures survive stop calls and track changes; enforced playback retries them.
     std::vector<std::string> m_failedMusicNames;
     bool m_initialized = false;
+    bool m_audioDisabled = false;
+    bool m_initFailureLogged = false;
 };
 
 } // namespace mu

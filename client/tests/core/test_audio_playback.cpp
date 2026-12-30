@@ -834,3 +834,42 @@ TEST_CASE("the backend counts the starts the Sound Mixer lists, not a call while
         ma_audio_buffer_uninit(&buffer);
     }
 }
+
+TEST_CASE("CL120c uninitialized or disabled MiniAudioBackend degrades silently without crashing [audio][fallback]")
+{
+    auto backend = std::make_unique<mu::MiniAudioBackend>();
+    CHECK_FALSE(backend->IsInitialized());
+    CHECK_FALSE(backend->IsAudioDisabled());
+
+    // Simulate failed WASAPI/audio-endpoint initialization.
+    backend->m_audioDisabled = true;
+    CHECK_FALSE(backend->Initialize());
+    CHECK_FALSE(backend->IsInitialized());
+    CHECK(backend->IsAudioDisabled());
+
+    // All playback, volume, music, and teardown calls must safely no-op.
+    backend->LoadSound(SOUND_CLICK01, L"Data\\Sound\\nClick.wav");
+    CHECK_FALSE(backend->PlaySound(SOUND_CLICK01, nullptr, false));
+    CHECK_FALSE(backend->PlaySoundAtLevel(SOUND_CLICK01, 0.5f));
+    CHECK_FALSE(backend->PlaySoundOnFreeChannel(SOUND_CLICK01, 0.5f));
+    backend->StopSound(SOUND_CLICK01, true);
+    backend->AllStopSound();
+    backend->ReleaseSound(SOUND_CLICK01);
+    backend->Set3DSoundPosition();
+    backend->SetVolume(SOUND_CLICK01, -500);
+    backend->SetMasterVolume(0);
+    backend->SetBGMVolume(0.4f);
+    backend->SetSFXVolume(0.6f);
+    CHECK(backend->GetBGMVolume() == doctest::Approx(0.4f));
+    CHECK(backend->GetSFXVolume() == doctest::Approx(0.6f));
+    backend->PlayMusic("Data\\Music\\Pub.mp3", true);
+    backend->StopMusic("Data\\Music\\Pub.mp3", true);
+    CHECK(backend->IsEndMusic());
+    CHECK(backend->GetMusicPosition() == 0);
+    CHECK_FALSE(backend->IsSoundPlaying(SOUND_CLICK01));
+    CHECK(backend->GetSoundLength(SOUND_CLICK01) == 0.0f);
+
+    // Repeated Shutdown() on a disabled/uninitialized backend must be safe.
+    backend->Shutdown();
+    backend->Shutdown();
+}

@@ -28,6 +28,7 @@
 #include "Core/Platform/WinNls.h"      // WideCharToMultiByte / CP_UTF8
 #include "Core/Platform/BundledFonts.h" // curated font list shared with Windows
 #include "Core/Text/Utf8Path.h"
+#include "Core/Text/FontGlyphFallbackGuard.h"
 #include "Core/Utilities/Log/MuLogger.h"
 #include "Data/SeasonData/SeasonDataRoot.h"
 
@@ -252,10 +253,16 @@ namespace
     int MeasureWidth(const MuGdiFont* font, LPCWSTR text, int len)
     {
         float pen = 0.0f;
+        const stbtt_fontinfo* info = &font->face->info;
         for (int i = 0; i < len; ++i)
         {
+            const char32_t rawCp = static_cast<char32_t>(text[i]);
+            const auto decision = Core::Text::ResolveGlyphCodepoint(
+                rawCp, stbtt_FindGlyphIndex(info, static_cast<int>(rawCp)) != 0);
+            if (decision.skip)
+                continue;
             int advance = 0, lsb = 0;
-            stbtt_GetCodepointHMetrics(&font->face->info, static_cast<int>(text[i]), &advance, &lsb);
+            stbtt_GetCodepointHMetrics(info, static_cast<int>(decision.codepoint), &advance, &lsb);
             pen += advance * font->scale;
         }
         return static_cast<int>(std::ceil(pen));
@@ -457,7 +464,12 @@ BOOL TextOut(HDC hdc, int x, int y, LPCWSTR lpString, int c)
     float pen = static_cast<float>(x);
     for (int i = 0; i < len; ++i)
     {
-        const int cp = static_cast<int>(lpString[i]);
+        const char32_t rawCp = static_cast<char32_t>(lpString[i]);
+        const auto decision = Core::Text::ResolveGlyphCodepoint(
+            rawCp, stbtt_FindGlyphIndex(info, static_cast<int>(rawCp)) != 0);
+        if (decision.skip)
+            continue;
+        const int cp = static_cast<int>(decision.codepoint);
         int advance = 0, lsb = 0;
         stbtt_GetCodepointHMetrics(info, cp, &advance, &lsb);
 
