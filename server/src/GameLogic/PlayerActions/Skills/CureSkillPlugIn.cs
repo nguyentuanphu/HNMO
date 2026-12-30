@@ -50,9 +50,12 @@ public class CureSkillPlugIn : CooldownSkillPlugInBase
     protected override async ValueTask PerformCooledSkillAsync(Player player, IAttackable target, ushort skillId)
     {
         if (target is not Player patient
+            || player.IsAtSafezone()
+            || patient.IsAtSafezone()
             || AttackActionValidator.IsIncapacitated(player)
             || player.SkillList?.GetSkill(skillId) is not { Skill: { } skill } skillEntry
             || !patient.IsActive()
+            || !patient.CheckSkillTargetRestrictions(player, skill)
             || !player.IsInRange(patient.Position, skill.Range + 2)
             || !await player.TryConsumeForSkillAsync(skillEntry).ConfigureAwait(false))
         {

@@ -42,7 +42,18 @@ internal class DevilSquareEnterHandlerPlugIn : IPacketHandlerPlugIn
 
         DevilSquareEnterRequest request = packet;
         var actualLevel = request.SquareLevel + 1;
-        var ticketIndex = request.TicketItemInventoryIndex - InventoryConstants.EquippableSlotsCount;
-        await this._enterAction.TryEnterMiniGameAsync(player, MiniGameType.DevilSquare, actualLevel, (byte)ticketIndex).ConfigureAwait(false);
+        byte ticketIndex = 0xFF;
+        if (request.TicketItemInventoryIndex != 0xFF)
+        {
+            var adjusted = request.TicketItemInventoryIndex - InventoryConstants.EquippableSlotsCount;
+            if (adjusted < 0)
+            {
+                return;
+            }
+
+            ticketIndex = (byte)adjusted;
+        }
+
+        await this._enterAction.TryEnterMiniGameAsync(player, MiniGameType.DevilSquare, actualLevel, ticketIndex).ConfigureAwait(false);
     }
 }

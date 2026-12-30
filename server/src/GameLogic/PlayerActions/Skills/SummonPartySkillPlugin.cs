@@ -68,10 +68,17 @@ public class SummonPartySkillPlugin : TargetedSkillPluginBase
 
                 var offsetX = Rand.NextInt(-2, 3);
                 var offsetY = Rand.NextInt(-2, 3);
-                Point testPoint = new((byte)(player.Position.X + offsetX), (byte)(player.Position.Y + offsetY));
+                var rawX = player.Position.X + offsetX;
+                var rawY = player.Position.Y + offsetY;
+                if (rawX is < byte.MinValue or > byte.MaxValue || rawY is < byte.MinValue or > byte.MaxValue)
+                {
+                    continue;
+                }
+
+                Point testPoint = new((byte)rawX, (byte)rawY);
 
                 if (player.CurrentMap!.Terrain.WalkMap[testPoint.X, testPoint.Y]
-                    && player.Position.EuclideanDistanceTo(targetPoint) < 6)
+                    && player.Position.EuclideanDistanceTo(testPoint) < 6)
                 {
                     targetPoint = testPoint;
                     foundValidPoint = true;
