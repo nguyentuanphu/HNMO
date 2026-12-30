@@ -51,6 +51,11 @@ for db in hnmo hnmo_s9 hnmo_arena hnmo_classic; do
           RAISE EXCEPTION 'Template contamination: data.Character is non-empty';
         END IF;
       END IF;
+      IF to_regclass('admin.\"UserRole\"') IS NOT NULL THEN
+        IF (SELECT count(*) FROM admin.\"UserRole\") > 0 THEN
+          RAISE EXCEPTION 'Template contamination: admin.UserRole is non-empty';
+        END IF;
+      END IF;
     END \$\$;
   "
 done

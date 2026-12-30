@@ -57,4 +57,24 @@ public sealed class HostPreflightCheckerTests
         Assert.That(unc.BlockersEn, Has.Some.Contains("local drive"));
         Assert.That(unc.BlockersVi, Has.Some.Contains("ổ đĩa cục bộ"));
     }
+
+    /// <summary>Deterministic matrix for UNC/network-share paths and Server+Client co-location.</summary>
+    [TestCase(@"\\Mac\Home\Downloads\HNMO-Server", false)]
+    [TestCase(@"\\server\share\HNMO", false)]
+    [TestCase(@"//server/share/HNMO", false)]
+    [TestCase(@"HNMO-Local", true)]
+    public void Evaluate_UncAndCollisionMatrix(string installFolder, bool sameFolderCollision)
+    {
+        var result = HostPreflightChecker.Evaluate(new HostPreflightInput(
+            OccupiedTcpPorts: new HashSet<int>(),
+            FreeDiskBytes: 10L * 1024 * 1024 * 1024,
+            PostgresDataDirExists: true,
+            PostgresDataDirWritable: true,
+            ServerClientSameFolderCollision: sameFolderCollision,
+            InstallFolder: installFolder));
+
+        Assert.That(result.CanStart, Is.False);
+        Assert.That(result.BlockersEn, Is.Not.Empty);
+        Assert.That(result.BlockersVi, Is.Not.Empty);
+    }
 }
