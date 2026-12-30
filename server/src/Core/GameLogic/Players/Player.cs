@@ -1328,6 +1328,11 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     {
     }
 
+    /// <summary>Is called when somebody has hit the player, or tried to, with full hit metadata.</summary>
+    /// <param name="attacker">Who it was.</param>
+    /// <param name="hit">The hit details.</param>
+    internal virtual void OnHitBy(ICombatant attacker, HitInfo hit) => this.OnHitBy(attacker);
+
     /// <summary>Makes the views of the client. It's called once, when the views are needed for the first time.</summary>
     /// <returns>The views.</returns>
     protected virtual ICustomPlugInContainer<IViewPlugIn> CreateViewPlugInContainer() => throw new NotSupportedException("This player has no views.");
