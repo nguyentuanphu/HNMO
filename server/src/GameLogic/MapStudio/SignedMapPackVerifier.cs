@@ -138,6 +138,75 @@ public sealed class SignedMapPackVerifier
     ];
 
     /// <summary>
+    /// Reloads and re-verifies raw Ed25519 envelope bytes from <paramref name="envelopeFilePath"/> on disk
+    /// (never trusting an unsigned cached JSON snapshot) and persists monotonic <c>ClockHighWaterUtc</c>.
+    /// </summary>
+    /// <param name="envelopeFilePath">Path to the signed envelope JSON file on disk.</param>
+    /// <param name="context">The host verification context.</param>
+    /// <param name="clockHighWaterPath">Optional path to persist monotonic <c>ClockHighWaterUtc</c>.</param>
+    /// <param name="allowedClassicObjectIds">Optional Classic 0.97d object ID allowlist.</param>
+    /// <param name="protectedTiles">Optional protected spawn/gate tile rectangles.</param>
+    /// <returns>Fail-closed verification result.</returns>
+    public SignedPackVerificationResult<MapOverridePayload> ReloadFromDisk(
+        string envelopeFilePath,
+        SignedPackVerificationContext context,
+        string? clockHighWaterPath = null,
+        IReadOnlySet<int>? allowedClassicObjectIds = null,
+        IReadOnlyList<ProtectedTileRect>? protectedTiles = null)
+        => VerifyFromDiskCore(
+            envelopeFilePath,
+            context,
+            clockHighWaterPath,
+            bytes => this.Verify(bytes, context, allowedClassicObjectIds, protectedTiles));
+
+    internal static SignedPackVerificationResult<TPayload> VerifyFromDiskCore<TPayload>(
+        string envelopeFilePath,
+        SignedPackVerificationContext context,
+        string? clockHighWaterPath,
+        Func<byte[], SignedPackVerificationResult<TPayload>> verifyFunc)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(verifyFunc);
+
+        if (string.IsNullOrWhiteSpace(envelopeFilePath) || !System.IO.File.Exists(envelopeFilePath))
+        {
+            return SignedPackVerificationResult<TPayload>.Fail(
+                SignedEnvelopeStatus.Malformed,
+                "ENVELOPE_FILE_MISSING",
+                "Signed envelope file is missing on disk; reverted to defaults.",
+                "Thiếu tệp gói ký trên đĩa; đã khôi phục mặc định.");
+        }
+
+        byte[] rawBytes;
+        try
+        {
+            rawBytes = System.IO.File.ReadAllBytes(envelopeFilePath);
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            return SignedPackVerificationResult<TPayload>.Fail(
+                SignedEnvelopeStatus.Malformed,
+                "ENVELOPE_FILE_UNREADABLE",
+                "Signed envelope file could not be read from disk; reverted to defaults.",
+                "Không thể đọc tệp gói ký trên đĩa; đã khôi phục mặc định.");
+        }
+
+        var storedHw = MonotonicClockHighWaterStore.Read(clockHighWaterPath);
+        if (storedHw is { } hw && (context.PersistedClockHighWaterUtc is null || hw > context.PersistedClockHighWaterUtc))
+        {
+            context.PersistedClockHighWaterUtc = hw;
+        }
+
+        var result = verifyFunc(rawBytes);
+        if (result.IsValid && !string.IsNullOrWhiteSpace(clockHighWaterPath))
+        {
+            context.PersistedClockHighWaterUtc = MonotonicClockHighWaterStore.AdvanceAndPersist(clockHighWaterPath, context.NowUtc);
+        }
+
+        return result;
+    }
+
+    /// <summary>
     /// Verifies a Hub-signed <c>HNMO-MAP-OVERRIDE-V1\n</c> envelope against all 9 fail-closed checks.
     /// </summary>
     /// <param name="envelopeUtf8">The raw UTF-8 JSON envelope bytes.</param>
@@ -548,6 +617,16 @@ public sealed class SignedMapPackVerifier
             return false;
         }
 
+        if (context.PersistedClockHighWaterUtc is { } highWater && context.NowUtc < highWater - MaxClockSkew)
+        {
+            failure = (
+                SignedEnvelopeStatus.ClockSkew,
+                "CLOCK_ROLLBACK_DETECTED",
+                "System clock is behind persisted high-water timestamp; reverted to defaults.",
+                "Đồng hồ hệ thống bị lùi so với mốc thời gian đã lưu; đã khôi phục mặc định.");
+            return false;
+        }
+
         if (issuedAtUtc > context.NowUtc + MaxClockSkew)
         {
             failure = (
@@ -568,7 +647,10 @@ public sealed class SignedMapPackVerifier
             return false;
         }
 
-        if (revision <= 0 || revision <= context.LastRevokedRevision || revision <= context.LastAppliedRevision)
+        var revisionTooOld = context.AllowEqualRevisionOnReload
+            ? revision <= 0 || revision <= context.LastRevokedRevision || revision < context.LastAppliedRevision
+            : revision <= 0 || revision <= context.LastRevokedRevision || revision <= context.LastAppliedRevision;
+        if (revisionTooOld)
         {
             failure = (
                 SignedEnvelopeStatus.StaleRevision,
@@ -588,7 +670,9 @@ public sealed class SignedMapPackVerifier
             return false;
         }
 
-        if (context.ConsumedNonces is not null && context.ConsumedNonces.Contains(nonce.Trim()))
+        if (!context.AllowEqualRevisionOnReload
+            && context.ConsumedNonces is not null
+            && context.ConsumedNonces.Contains(nonce.Trim()))
         {
             failure = (
                 SignedEnvelopeStatus.NonceReplayed,
@@ -596,6 +680,11 @@ public sealed class SignedMapPackVerifier
                 "Signed pack nonce was already consumed; reverted to defaults.",
                 "Mã nonce đã được sử dụng trước đó; đã khôi phục mặc định.");
             return false;
+        }
+
+        if (context.PersistedClockHighWaterUtc is null || context.NowUtc > context.PersistedClockHighWaterUtc)
+        {
+            context.PersistedClockHighWaterUtc = context.NowUtc;
         }
 
         return true;

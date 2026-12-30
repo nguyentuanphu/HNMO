@@ -155,6 +155,25 @@ public sealed class HolidayOptInApplier : ILiveConfigDomainHook
     public AtomicSnapshotStore<HolidayPackSnapshot> Store { get; } = new();
 
     /// <summary>
+    /// Reloads and re-verifies a raw <c>HNMO-SEASONAL-PACK-V1\n</c> envelope from disk and persists monotonic <c>ClockHighWaterUtc</c>.
+    /// </summary>
+    /// <param name="envelopeFilePath">Path to the signed envelope JSON file on disk.</param>
+    /// <param name="context">Host verification context.</param>
+    /// <param name="clockHighWaterPath">Optional path to persist monotonic <c>ClockHighWaterUtc</c>.</param>
+    /// <param name="allowedClassicMonsterIds">Optional Classic 0.97d monster ID allowlist.</param>
+    /// <returns>Fail-closed verification result.</returns>
+    public static SignedPackVerificationResult<SeasonalPackPayload> ReloadFromDisk(
+        string envelopeFilePath,
+        SignedPackVerificationContext context,
+        string? clockHighWaterPath = null,
+        IReadOnlySet<int>? allowedClassicMonsterIds = null)
+        => SignedMapPackVerifier.VerifyFromDiskCore(
+            envelopeFilePath,
+            context,
+            clockHighWaterPath,
+            bytes => Verify(bytes, context, allowedClassicMonsterIds));
+
+    /// <summary>
     /// Verifies a Hub-signed <c>HNMO-SEASONAL-PACK-V1\n</c> pack with mandatory <c>hostOptIn == true</c>,
     /// <c>startUtc..endUtc</c> window, and Classic 0.97d bounds.
     /// </summary>

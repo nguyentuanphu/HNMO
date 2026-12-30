@@ -376,6 +376,26 @@ public sealed class SignedCustomPackVerifier
     ];
 
     /// <summary>
+    /// Reloads and re-verifies raw Ed25519 envelope bytes from <paramref name="envelopeFilePath"/> on disk
+    /// (never trusting an unsigned cached JSON snapshot) and persists monotonic <c>ClockHighWaterUtc</c>.
+    /// </summary>
+    /// <param name="envelopeFilePath">Path to the signed envelope JSON file on disk.</param>
+    /// <param name="context">Host verification context.</param>
+    /// <param name="clockHighWaterPath">Optional path to persist monotonic <c>ClockHighWaterUtc</c>.</param>
+    /// <param name="allowedClassicMonsterIds">Optional Classic 0.97d monster ID allowlist.</param>
+    /// <returns>Fail-closed verification result.</returns>
+    public SignedPackVerificationResult<SignedCustomPackPayload> ReloadFromDisk(
+        string envelopeFilePath,
+        SignedPackVerificationContext context,
+        string? clockHighWaterPath = null,
+        IReadOnlySet<int>? allowedClassicMonsterIds = null)
+        => SignedMapPackVerifier.VerifyFromDiskCore(
+            envelopeFilePath,
+            context,
+            clockHighWaterPath,
+            bytes => this.Verify(bytes, context, allowedClassicMonsterIds));
+
+    /// <summary>
     /// Verifies a Hub-signed <c>HNMO-CUSTOM-PACK-V1\n</c> envelope against all 9 fail-closed checks.
     /// </summary>
     /// <param name="envelopeUtf8">Raw UTF-8 JSON envelope bytes.</param>

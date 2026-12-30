@@ -281,6 +281,57 @@ public static class BrandAndFeedVerifiers
     };
 
     /// <summary>
+    /// Reloads and re-verifies a raw <c>HNMO-BRAIN-MANIFEST-V2\n</c> envelope from disk and persists monotonic <c>ClockHighWaterUtc</c>.
+    /// </summary>
+    /// <param name="envelopeFilePath">Path to the signed envelope JSON file on disk.</param>
+    /// <param name="context">Host verification context.</param>
+    /// <param name="clockHighWaterPath">Optional path to persist monotonic <c>ClockHighWaterUtc</c>.</param>
+    /// <returns>Fail-closed verification result.</returns>
+    public static SignedPackVerificationResult<BrainPresetManifestPayload> ReloadBrainManifestFromDisk(
+        string envelopeFilePath,
+        SignedPackVerificationContext context,
+        string? clockHighWaterPath = null)
+        => SignedMapPackVerifier.VerifyFromDiskCore(
+            envelopeFilePath,
+            context,
+            clockHighWaterPath,
+            bytes => VerifyBrainManifest(bytes, context));
+
+    /// <summary>
+    /// Reloads and re-verifies a raw <c>HNMO-BRAND-PACK-V1\n</c> envelope from disk and persists monotonic <c>ClockHighWaterUtc</c>.
+    /// </summary>
+    /// <param name="envelopeFilePath">Path to the signed envelope JSON file on disk.</param>
+    /// <param name="context">Host verification context.</param>
+    /// <param name="clockHighWaterPath">Optional path to persist monotonic <c>ClockHighWaterUtc</c>.</param>
+    /// <returns>Fail-closed verification result.</returns>
+    public static SignedPackVerificationResult<BrandPackPayload> ReloadBrandPackFromDisk(
+        string envelopeFilePath,
+        SignedPackVerificationContext context,
+        string? clockHighWaterPath = null)
+        => SignedMapPackVerifier.VerifyFromDiskCore(
+            envelopeFilePath,
+            context,
+            clockHighWaterPath,
+            bytes => VerifyBrandPack(bytes, context));
+
+    /// <summary>
+    /// Reloads and re-verifies a raw <c>HNMO-REPUTATION-FEED-V1\n</c> envelope from disk and persists monotonic <c>ClockHighWaterUtc</c>.
+    /// </summary>
+    /// <param name="envelopeFilePath">Path to the signed envelope JSON file on disk.</param>
+    /// <param name="context">Host verification context.</param>
+    /// <param name="clockHighWaterPath">Optional path to persist monotonic <c>ClockHighWaterUtc</c>.</param>
+    /// <returns>Fail-closed verification result.</returns>
+    public static SignedPackVerificationResult<ReputationFeedPayload> ReloadReputationFeedFromDisk(
+        string envelopeFilePath,
+        SignedPackVerificationContext context,
+        string? clockHighWaterPath = null)
+        => SignedMapPackVerifier.VerifyFromDiskCore(
+            envelopeFilePath,
+            context,
+            clockHighWaterPath,
+            bytes => VerifyReputationFeed(bytes, context));
+
+    /// <summary>
     /// Verifies a Hub-signed <c>HNMO-BRAIN-MANIFEST-V2\n</c> preset-pack manifest (&lt;= 64 KB).
     /// </summary>
     /// <param name="envelopeUtf8">Raw UTF-8 JSON envelope bytes.</param>

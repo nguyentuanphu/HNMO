@@ -319,6 +319,66 @@ public class SignedMapPackVerifierTests
         Assert.That(new SignedMapPackVerifier().Verify(spawnEnv, CreateValidContext(pub)).Status, Is.EqualTo(SignedEnvelopeStatus.BoundsViolation));
     }
 
+    /// <summary>
+    /// Verifies monotonic <c>ClockHighWaterUtc</c> rollback rejection, future <c>issuedAtUtc</c> skew rejection,
+    /// and raw-envelope byte re-verification on disk reload.
+    /// </summary>
+    [Test]
+    public void ClockRollbackFutureSkewAndDiskReload_FailClosed()
+    {
+        var (priv, pub) = TestEd25519Helper.GenerateKeyPair();
+        var payload = CreateValidPayload();
+        var envelope = TestEd25519Helper.SignEnvelope(
+            SignedStudioDomains.MapOverrideDomain,
+            SignedStudioDomains.MapOverridePrefix,
+            "hub-ed25519-2026-q4",
+            1,
+            payload,
+            priv);
+
+        var verifier = new SignedMapPackVerifier();
+
+        // Clock rollback (> 5m behind ClockHighWaterUtc)
+        var rollbackCtx = CreateValidContext(pub);
+        rollbackCtx.PersistedClockHighWaterUtc = BaseNow.AddMinutes(10);
+        Assert.That(verifier.Verify(envelope, rollbackCtx).Status, Is.EqualTo(SignedEnvelopeStatus.ClockSkew));
+
+        // Future issuedAtUtc skew (> nowUtc + 5m)
+        var futurePayload = CreateValidPayload();
+        futurePayload.IssuedAtUtc = BaseNow.AddMinutes(6);
+        var futureEnv = TestEd25519Helper.SignEnvelope(
+            SignedStudioDomains.MapOverrideDomain,
+            SignedStudioDomains.MapOverridePrefix,
+            "hub-ed25519-2026-q4",
+            1,
+            futurePayload,
+            priv);
+        Assert.That(verifier.Verify(futureEnv, CreateValidContext(pub)).Status, Is.EqualTo(SignedEnvelopeStatus.ClockSkew));
+
+        // Disk reload raw-envelope re-verification
+        var tempDir = Path.Combine(Path.GetTempPath(), "hnmo-map-reload-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var envPath = Path.Combine(tempDir, "map.json");
+            var hwPath = Path.Combine(tempDir, "map.clock-hw.json");
+            File.WriteAllBytes(envPath, envelope);
+
+            var ok = verifier.ReloadFromDisk(envPath, CreateValidContext(pub), hwPath);
+            Assert.That(ok.IsValid, Is.True);
+
+            var tampered = Encoding.UTF8.GetString(envelope).Replace("\"mapId\":0", "\"mapId\":1", StringComparison.Ordinal);
+            File.WriteAllText(envPath, tampered);
+            var fail = verifier.ReloadFromDisk(envPath, CreateValidContext(pub), hwPath);
+            Assert.That(fail.Status, Is.EqualTo(SignedEnvelopeStatus.InvalidSignature));
+        }
+        finally
+        {
+            HNMO.Security.Core.MonotonicClockHighWaterStore.ClearCacheForTests();
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
     private static MapOverridePayload CreateValidPayload() => new()
     {
         FeatureSwitch = "map-studio:enabled",

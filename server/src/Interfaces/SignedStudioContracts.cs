@@ -278,6 +278,14 @@ public sealed class SignedPackVerificationContext
     /// <summary>Gets or sets a value indicating whether the host has opted in (used by Holiday Scheduler).</summary>
     [JsonPropertyName("hostOptIn")]
     public bool HostOptIn { get; set; }
+
+    /// <summary>Gets or sets the persisted monotonic clock high-water UTC timestamp for anti-rollback detection.</summary>
+    [JsonPropertyName("persistedClockHighWaterUtc")]
+    public DateTimeOffset? PersistedClockHighWaterUtc { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether reloading an already-applied revision from disk is permitted.</summary>
+    [JsonPropertyName("allowEqualRevisionOnReload")]
+    public bool AllowEqualRevisionOnReload { get; set; }
 }
 
 /// <summary>

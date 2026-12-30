@@ -217,6 +217,73 @@ public class HubBrainVerifiersTests
         });
     }
 
+    /// <summary>
+    /// Verifies monotonic <c>ClockHighWaterUtc</c> rollback rejection, future <c>issuedAtUtc</c> skew rejection,
+    /// and raw-envelope disk reload across Hub Brain and Holiday verifiers.
+    /// </summary>
+    [Test]
+    public void ClockRollbackFutureSkewAndDiskReload_FailClosed()
+    {
+        var (priv, pub) = TestEd25519Helper.GenerateKeyPair();
+        var payload = new BrainPresetManifestPayload
+        {
+            ManifestKind = "preset-pack",
+            PresetId = "balanced-s6",
+            SeasonCode = "s6.3",
+            Revision = 2,
+            IssuedAtUtc = BaseNow.AddMinutes(-5),
+            ExpiresAtUtc = BaseNow.AddDays(14),
+            Nonce = "m_hw_11223344",
+            ExpMultiplier = 50.0,
+            DropRatePercent = 40.0,
+            MaxMapId = 30,
+        };
+
+        var env = TestEd25519Helper.SignEnvelope(
+            SignedStudioDomains.BrainManifestDomain,
+            SignedStudioDomains.BrainManifestPrefix,
+            "hub-ed25519-2026-q4",
+            2,
+            payload,
+            priv);
+
+        var rollbackCtx = CreateContext(pub, "hub-brain:preset-library");
+        rollbackCtx.PersistedClockHighWaterUtc = BaseNow.AddMinutes(10);
+        Assert.That(BrandAndFeedVerifiers.VerifyBrainManifest(env, rollbackCtx).Status, Is.EqualTo(SignedEnvelopeStatus.ClockSkew));
+
+        payload.IssuedAtUtc = BaseNow.AddMinutes(6);
+        var futureEnv = TestEd25519Helper.SignEnvelope(
+            SignedStudioDomains.BrainManifestDomain,
+            SignedStudioDomains.BrainManifestPrefix,
+            "hub-ed25519-2026-q4",
+            2,
+            payload,
+            priv);
+        Assert.That(BrandAndFeedVerifiers.VerifyBrainManifest(futureEnv, CreateContext(pub, "hub-brain:preset-library")).Status, Is.EqualTo(SignedEnvelopeStatus.ClockSkew));
+
+        var tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "hnmo-brain-reload-" + Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(tempDir);
+        try
+        {
+            var envPath = System.IO.Path.Combine(tempDir, "brain.json");
+            var hwPath = System.IO.Path.Combine(tempDir, "brain.clock-hw.json");
+            System.IO.File.WriteAllBytes(envPath, env);
+
+            var ok = BrandAndFeedVerifiers.ReloadBrainManifestFromDisk(envPath, CreateContext(pub, "hub-brain:preset-library"), hwPath);
+            Assert.That(ok.IsValid, Is.True);
+
+            var tampered = System.Text.Encoding.UTF8.GetString(env).Replace("\"revision\":2", "\"revision\":9", StringComparison.Ordinal);
+            System.IO.File.WriteAllText(envPath, tampered);
+            var fail = BrandAndFeedVerifiers.ReloadBrainManifestFromDisk(envPath, CreateContext(pub, "hub-brain:preset-library"), hwPath);
+            Assert.That(fail.Status, Is.EqualTo(SignedEnvelopeStatus.InvalidSignature));
+        }
+        finally
+        {
+            HNMO.Security.Core.MonotonicClockHighWaterStore.ClearCacheForTests();
+            System.IO.Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
     private static SignedPackVerificationContext CreateContext(byte[] pub, string switchName) => new()
     {
         HostId = "0123456789abcdef",
