@@ -488,6 +488,11 @@ public sealed class BotNavigator(BotPlayer bot) : IAsyncDisposable
             return true;
         }
 
+        if (leader is Player leaderPlayer && !BotFairnessRules.IsBot(leaderPlayer) && MovementHandler.GetDistance(bot.Position, leader.Position) <= OfflineParty.PartyAssistMaxDistance)
+        {
+            bot.MoveHuntingOrigin(leader.Position);
+        }
+
         if (this.Now >= this._nextFollow && (this._destination is not { } destination || MovementHandler.GetDistance(destination, leader.Position) > ArrivalDistance))
         {
             this.GoTo(this.FindPlaceNear(map, leader.Position) ?? leader.Position);

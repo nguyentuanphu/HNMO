@@ -86,6 +86,7 @@ internal sealed class PlayerAttack : IDisposable
             hit = hit with { Hit = new(0, 0, hit.Hit.Attributes) };
         }
 
+        this._player.RecordLastAttackTarget(target);
         (this._player.PetCommandManager as RavenCommandManager)?.OnOwnerAttacked(target);
         await target.TakeHitAsync(hit, this._player).ConfigureAwait(false);
         if (pentagrams is not null && hit.ElementalDamage > 0 && target is IIdentifiable identifiable)
