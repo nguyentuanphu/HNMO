@@ -186,17 +186,22 @@ public sealed class QuirksAndFunAdminService
     /// <returns><see langword="true"/> unless a valid, verified, unexpired Hub policy explicitly disables the switch.</returns>
     public static bool IsHubSwitchEnabled(EffectiveFeaturePolicyState? policy, string featureKey, DateTimeOffset nowUtc)
     {
-        if (policy is null || !policy.IsVerified || policy.Status != FeaturePolicyStatus.Valid)
+        if (policy is null || policy.Status == FeaturePolicyStatus.Missing)
         {
             return true;
+        }
+
+        if (!policy.IsVerified || policy.Status != FeaturePolicyStatus.Valid)
+        {
+            return false;
         }
 
         if (policy.ExpiresAt is { } exp && exp <= nowUtc)
         {
-            return true;
+            return false;
         }
 
-        return !policy.GlobalDisable.Any(p => featureKey.StartsWith(p, StringComparison.OrdinalIgnoreCase))
+        return !policy.GlobalDisable.Any(p => p == "*" || featureKey.StartsWith(p, StringComparison.OrdinalIgnoreCase))
             && !policy.DisabledFeatures.Contains(featureKey, StringComparer.OrdinalIgnoreCase);
     }
 
