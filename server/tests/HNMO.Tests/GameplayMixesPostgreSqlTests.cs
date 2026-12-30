@@ -150,8 +150,8 @@ internal class GameplayMixesPostgreSqlTests : PlayerPostgreSqlTestBase
         foreach (var color in new[] { ItemOptionTypes.BlackFenrir, ItemOptionTypes.BlueFenrir, ItemOptionTypes.GoldFenrir })
         {
             await this.PutAsync([this.Create(13, 37, 0, (color, 0)), .. this.FenrirMaterial()]).ConfigureAwait(false);
-            Assert.That(handler.TryGetRequiredItems(this._player, out _, out _), Is.EqualTo(CraftingResult.LackingMixItems), color.Name.ToString());
-            Assert.That((await handler.DoMixAsync(this._player, 0).ConfigureAwait(false)).Result, Is.EqualTo(CraftingResult.LackingMixItems));
+            Assert.That(handler.TryGetRequiredItems(this._player, out _, out _), Is.EqualTo(CraftingResult.IncorrectMixItems), color.Name.ToString());
+            Assert.That((await handler.DoMixAsync(this._player, 0).ConfigureAwait(false)).Result, Is.EqualTo(CraftingResult.IncorrectMixItems));
             Assert.That(this._player.TemporaryStorage!.Items.Count(), Is.EqualTo(8), "Nothing is used up");
             Assert.That(this._player.Money, Is.EqualTo(StartZen));
         }
