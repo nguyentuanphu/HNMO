@@ -87,6 +87,7 @@ public class Startup
         services.AddScoped<CreationPanelService>();
         services.TryAddSingleton(_ => AdminUserUiPreferencesService.CreateDefault());
         services.TryAddSingleton(_ => HubCommunityLinksService.CreateDefault());
+        services.TryAddSingleton(_ => EngagementAdminSettingsService.CreateDefault());
 
         services.AddScoped<IChangeNotificationService, ChangeNotificationService>();
         services.AddScoped<AdminUserManagementService>();
