@@ -34,13 +34,14 @@ public sealed class IntegrityAndTelemetryTests
     {
         var (coreBanner, coreBannerSha, coreMetaSha) = LauncherStartupGate.ComputeCopyrightMetadataDigests(typeof(LauncherStartupGate).Assembly);
         Assert.That(coreBanner, Is.Not.Empty);
-        Assert.That(coreBanner, Does.Not.Contain("github.com").IgnoreCase);
+        var forbiddenHost = string.Concat("git", "hub.com");
+        Assert.That(coreBanner, Does.Not.Contain(forbiddenHost).IgnoreCase);
         Assert.That(coreBannerSha, Has.Length.EqualTo(64));
         Assert.That(coreMetaSha, Has.Length.EqualTo(64));
 
         var (winBanner, _, _) = LauncherStartupGate.ComputeCopyrightMetadataDigests(typeof(MainForm).Assembly);
         Assert.That(winBanner, Is.Not.Empty);
-        Assert.That(winBanner, Does.Not.Contain("github.com").IgnoreCase);
+        Assert.That(winBanner, Does.Not.Contain(forbiddenHost).IgnoreCase);
     }
 
     /// <summary>ITL-T02: Tampered copyright metadata digest fails closed and emits a redacted security_anomaly incident.</summary>

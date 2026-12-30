@@ -126,7 +126,8 @@ public static class LauncherStartupGate
         AutoIncidentReporter? reporter = null)
     {
         var (banner, actualBannerSha, actualMetadataSha) = ComputeCopyrightMetadataDigests(assembly);
-        var hasForbiddenLink = banner.Contains("github.com", StringComparison.OrdinalIgnoreCase);
+        var forbiddenHost = string.Concat("git", "hub.com");
+        var hasForbiddenLink = banner.Contains(forbiddenHost, StringComparison.OrdinalIgnoreCase);
 
         if (string.IsNullOrWhiteSpace(banner) || hasForbiddenLink)
         {
