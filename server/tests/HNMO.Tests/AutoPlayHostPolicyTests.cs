@@ -27,9 +27,23 @@ public sealed class AutoPlayHostPolicyTests
         Assert.That(def.CanUseAutoPlay(characterLevel: 401, isVip: false), Is.False);
         Assert.That(def.CanUseOffAttack(mapId: 0, usedHoursToday: 0, characterLevel: 200, isVip: false), Is.False);
 
-        // 2. Classic disables AutoPlay completely
+        // 2. Classic mode or Classic 0.97d realmKey locks AutoPlay + Off-Attack OFF
         var classic = def with { Mode = AutoPlayTierMode.Classic };
         Assert.That(classic.CanUseAutoPlay(characterLevel: 10, isVip: true), Is.False);
+
+        var classicRealm = (def with
+        {
+            RealmKey = "classic",
+            Mode = AutoPlayTierMode.Ultimate,
+            Enabled = true,
+            OffAttack = new OffAttackGuardrails(Enabled: true, MaxHoursPerDay: 12, AllowedMapIds: new[] { 0 }),
+        }).Normalize();
+        Assert.That(classicRealm.ClassicAutoPlayLockedOff, Is.True);
+        Assert.That(classicRealm.Enabled, Is.False);
+        Assert.That(classicRealm.Mode, Is.EqualTo(AutoPlayTierMode.Classic));
+        Assert.That(classicRealm.OffAttack.Enabled, Is.False);
+        Assert.That(classicRealm.CanUseAutoPlay(characterLevel: 10, isVip: true), Is.False);
+        Assert.That(classicRealm.CanUseOffAttack(mapId: 0, usedHoursToday: 0, characterLevel: 10, isVip: true), Is.False);
 
         // 3. Boundary clamping + JSON round-trip
         var raw = new AutoPlayHostPolicy(

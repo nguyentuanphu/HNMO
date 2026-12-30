@@ -49,7 +49,13 @@ public sealed record AutoPlayHostPolicy(
     int FreeTierLevelCap,
     int ZenPerMinuteSink,
     bool RequireVipForUltimate,
-    OffAttackGuardrails OffAttack)
+    OffAttackGuardrails OffAttack,
+    string RealmKey = "s6",
+    bool Enabled = true,
+    bool ClassicAutoPlayLockedOff = true,
+    bool UnifiedSingleWindow = true,
+    bool PaidLockActive = false,
+    bool EnforceFeatureGates = false)
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -66,7 +72,13 @@ public sealed record AutoPlayHostPolicy(
         FreeTierLevelCap: 400,
         ZenPerMinuteSink: 0,
         RequireVipForUltimate: false,
-        new OffAttackGuardrails(Enabled: false, MaxHoursPerDay: 0, Array.Empty<int>()));
+        new OffAttackGuardrails(Enabled: false, MaxHoursPerDay: 0, Array.Empty<int>()),
+        RealmKey: "s6",
+        Enabled: true,
+        ClassicAutoPlayLockedOff: true,
+        UnifiedSingleWindow: true,
+        PaidLockActive: false,
+        EnforceFeatureGates: false);
 
     /// <summary>Deserializes and normalizes an <see cref="AutoPlayHostPolicy"/> from JSON, falling back to <see cref="CreateDefaultSafe"/> on invalid input.</summary>
     /// <param name="json">JSON payload.</param>
@@ -89,17 +101,34 @@ public sealed record AutoPlayHostPolicy(
         }
     }
 
-    /// <summary>Clamps all policy fields to safe bounds.</summary>
+    /// <summary>Clamps all policy fields to safe bounds and enforces the Classic 0.97d LOCKED OFF invariant.</summary>
     /// <returns>Normalized <see cref="AutoPlayHostPolicy"/>.</returns>
     public AutoPlayHostPolicy Normalize()
     {
-        var safeMode = Enum.IsDefined(this.Mode) ? this.Mode : AutoPlayTierMode.Classic;
+        string realm = string.IsNullOrWhiteSpace(this.RealmKey) ? "s6" : this.RealmKey.Trim().ToLowerInvariant();
+        bool isClassicRealm = string.Equals(realm, "classic", StringComparison.OrdinalIgnoreCase);
+        var safeMode = isClassicRealm
+            ? AutoPlayTierMode.Classic
+            : Enum.IsDefined(this.Mode) ? this.Mode : AutoPlayTierMode.Classic;
+        bool effectiveEnabled = !isClassicRealm && safeMode != AutoPlayTierMode.Classic && this.Enabled;
+        var offAttack = (this.OffAttack ?? new OffAttackGuardrails(false, 0, Array.Empty<int>())).Normalize();
+        if (!effectiveEnabled)
+        {
+            offAttack = offAttack with { Enabled = false };
+        }
+
         return new AutoPlayHostPolicy(
             safeMode,
             Math.Clamp(this.FreeTierLevelCap, 0, 1000),
             Math.Clamp(this.ZenPerMinuteSink, 0, 10_000_000),
             this.RequireVipForUltimate,
-            (this.OffAttack ?? new OffAttackGuardrails(false, 0, Array.Empty<int>())).Normalize());
+            offAttack,
+            realm,
+            effectiveEnabled,
+            ClassicAutoPlayLockedOff: true,
+            UnifiedSingleWindow: true,
+            PaidLockActive: false,
+            EnforceFeatureGates: false);
     }
 
     /// <summary>Serializes this normalized policy to JSON.</summary>
@@ -113,7 +142,7 @@ public sealed record AutoPlayHostPolicy(
     public bool CanUseAutoPlay(int characterLevel, bool isVip)
     {
         var n = this.Normalize();
-        if (n.Mode == AutoPlayTierMode.Classic)
+        if (!n.Enabled || n.Mode == AutoPlayTierMode.Classic)
         {
             return false;
         }

@@ -26,6 +26,10 @@ public sealed class BotPresetsAndAntiKsPolicyTests
         Assert.That(fresh.Key, Is.EqualTo("fresh_launch"));
         Assert.That(lively.Key, Is.EqualTo("lively_town_farm"));
         Assert.That(endgame.Key, Is.EqualTo("endgame_pvp_boss"));
+        Assert.That(fresh.Enabled, Is.False);
+        Assert.That(fresh.ForbidExceedingAdvisorCeiling, Is.True);
+        Assert.That(BotPresetsAndAntiKsPolicy.CanSavePolicy(lively, maxPlayers: 1000, isHostLinked: true), Is.True);
+        Assert.That(BotPresetsAndAntiKsPolicy.CanSavePolicy(endgame, maxPlayers: 500, isHostLinked: true), Is.False);
 
         // Peak vs off-peak curve within linked capacity
         var (peakBots, peakCap) = BotPresetsAndAntiKsPolicy.EvaluatePresetForHour(lively, hourUtc: 13, maxPlayers: 1000, isHostLinked: true);

@@ -55,6 +55,8 @@ public sealed record BotPopulationPresetProfile(
     string Key,
     string NameEn,
     string NameVi,
+    bool Enabled,
+    bool ForbidExceedingAdvisorCeiling,
     int BotAccounts,
     int CharsPerAccount,
     double BotCapacityPct,
@@ -81,6 +83,8 @@ public static class BotPresetsAndAntiKsPolicy
             "fresh_launch",
             "Fresh Launch",
             "Mới mở máy chủ",
+            Enabled: false,
+            ForbidExceedingAdvisorCeiling: true,
             BotAccounts: 20,
             CharsPerAccount: 2,
             BotCapacityPct: 25.0,
@@ -96,6 +100,8 @@ public static class BotPresetsAndAntiKsPolicy
             "lively_town_farm",
             "Lively Town & Farm",
             "Thị trấn & Bãi train sôi động",
+            Enabled: false,
+            ForbidExceedingAdvisorCeiling: true,
             BotAccounts: 100,
             CharsPerAccount: 2,
             BotCapacityPct: 35.0,
@@ -111,6 +117,8 @@ public static class BotPresetsAndAntiKsPolicy
             "endgame_pvp_boss",
             "Endgame PvP & Boss",
             "Cuối mùa PvP & Săn Boss",
+            Enabled: false,
+            ForbidExceedingAdvisorCeiling: true,
             BotAccounts: 250,
             CharsPerAccount: 2,
             BotCapacityPct: 45.0,
@@ -156,7 +164,36 @@ public static class BotPresetsAndAntiKsPolicy
             ? capacity.EffectiveAllowedBots
             : Math.Min(capacity.EffectiveAllowedBots, capacity.MaxAllowedByCapacityRule);
 
+        if (preset.ForbidExceedingAdvisorCeiling && !capacity.IsWithinCapacityRule)
+        {
+            maxSafe = Math.Min(maxSafe, capacity.MaxAllowedByCapacityRule);
+        }
+
         int targetAtHour = (int)Math.Floor(maxSafe * mult);
         return (Math.Max(0, targetAtHour), capacity);
+    }
+
+    /// <summary>Validates that a preset save obeys <c>forbidExceedingAdvisorCeiling: true</c>.</summary>
+    /// <param name="preset">Candidate preset profile.</param>
+    /// <param name="maxPlayers">Realm max players.</param>
+    /// <param name="isHostLinked">Whether the host is linked to Hub.</param>
+    /// <returns><see langword="true"/> if valid to save; <see langword="false"/> if ceiling is exceeded.</returns>
+    public static bool CanSavePolicy(BotPopulationPresetProfile preset, int maxPlayers, bool isHostLinked)
+    {
+        ArgumentNullException.ThrowIfNull(preset);
+        if (!preset.ForbidExceedingAdvisorCeiling)
+        {
+            return false;
+        }
+
+        var capacity = BotPopulationCapacityAdvisor.Evaluate(new BotCapacityAdvisorInput(
+            preset.BotAccounts,
+            preset.CharsPerAccount,
+            maxPlayers,
+            preset.BotCapacityPct,
+            isHostLinked,
+            preset.ForbiddenBotMaps));
+
+        return capacity.IsWithinCapacityRule && !capacity.IsUnlinkedCapApplied;
     }
 }
