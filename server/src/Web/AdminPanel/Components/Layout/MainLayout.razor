@@ -255,6 +255,7 @@
         <article class="content px-4 py-3">
             <HostSettingsUnreadableBanner Page="@this.NavigationManager.Uri" />
             <HostUpdateBanner />
+            <PendingRestartBanner />
             <GoogleNoticeBanner />
             @if (this._isAdministrator && this.ServiceProvider.GetService<HNMO.Web.AdminPanel.Auth.HostAgreementService>() is { IsUnsaved: true })
             {

@@ -90,6 +90,7 @@ public class Startup
         services.TryAddSingleton(_ => EngagementAdminSettingsService.CreateDefault());
         services.TryAddSingleton(_ => CrossHostArenaOptInService.CreateDefault());
         services.TryAddSingleton(_ => CustomServerBrandingService.CreateDefault());
+        services.TryAddSingleton<IPendingRestartCoordinator>(_ => new PendingRestartCoordinator());
 
         services.AddScoped<IChangeNotificationService, ChangeNotificationService>();
         services.AddScoped<AdminUserManagementService>();
