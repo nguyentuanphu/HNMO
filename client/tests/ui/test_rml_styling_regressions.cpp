@@ -1762,11 +1762,14 @@ TEST_CASE("EN+VI desktop QC fixes prevent overflow, clipping, tofu glyphs, and o
     const auto root = std::filesystem::path(MU_RMLUI_DIR);
     const auto clientSrc = root.parent_path().parent_path().parent_path().parent_path() / "source";
 
-    // Classic character sheet: widened stat boxes prevent EN/VI label-value collisions; high-contrast Points plate.
+    // Classic & Legacy character sheet: widened stat boxes, high-contrast Points plate, and bounded servername fit.
     const std::string classicCharRcss = UI::Tests::ReadFile(root / "themes" / "classic" / "character_info.rcss");
     CHECK(classicCharRcss.find("width: 106px;") != std::string::npos);
     CHECK(classicCharRcss.find("calc(100px * var(--root-scale))") != std::string::npos);
     CHECK(classicCharRcss.find("background-color: #1e6ec8;") == std::string::npos);
+    const std::string legacyCharRcss = UI::Tests::ReadFile(root / "themes" / "legacy" / "character_info.rcss");
+    CHECK(legacyCharRcss.find("width: calc(164px * var(--root-scale)); margin-left: 0; overflow: hidden;") != std::string::npos);
+    CHECK(legacyCharRcss.find("#servername .text-fit { display: block; width: 100%; white-space: nowrap;") != std::string::npos);
 
     // Classic & Legacy & Modern NPC Shop: non-overlapping repair Zen strip, bounded text-fit tax line, no U+238B tofu.
     const std::string classicShopRcss = UI::Tests::ReadFile(root / "themes" / "classic" / "npc_shop.rcss");
@@ -1776,6 +1779,7 @@ TEST_CASE("EN+VI desktop QC fixes prevent overflow, clipping, tofu glyphs, and o
     CHECK(legacyShopRml.find("<span class=\"text-fit\">{{tax_rate_text}}</span>") != std::string::npos);
     const std::string legacyShopRcss = UI::Tests::ReadFile(root / "themes" / "legacy" / "npc_shop.rcss");
     CHECK(legacyShopRcss.find("width: calc(166px * var(--root-scale));") != std::string::npos);
+    CHECK(legacyShopRcss.find("font-size: 0.56em;") != std::string::npos);
     const std::string modernInvRml = UI::Tests::ReadFile(root / "themes" / "modern" / "my_inventory.rml");
     const std::string modernShopRml = UI::Tests::ReadFile(root / "themes" / "modern" / "npc_shop.rml");
     CHECK(modernInvRml.find("&#9099;") == std::string::npos);
@@ -1787,12 +1791,12 @@ TEST_CASE("EN+VI desktop QC fixes prevent overflow, clipping, tofu glyphs, and o
     const std::string classicThemeIni = UI::Tests::ReadFile(root / "themes" / "classic" / "theme.ini");
     CHECK(classicThemeIni.find("in_game_shop.rml=10.62") != std::string::npos);
 
-    // AutoPlay 5-Tab: spacious 360px single-row 5-tab bar across Legacy, Classic, and S9; razor-sharp ninepatch + real MU checkboxes.
+    // AutoPlay 5-Tab: spacious 360px single-row 5-tab bar across Legacy, Classic, and S9; razor-sharp ninepatch + dark recessed MU checkboxes.
     const std::string legacyMhcRcss = UI::Tests::ReadFile(root / "themes" / "legacy" / "mu_helper_config.rcss");
     CHECK(legacyMhcRcss.find("#panel { width: 360px; height: 429px;") != std::string::npos);
     CHECK(legacyMhcRcss.find(".mhc-tab-bar { display: flex; flex-direction: row; flex-wrap: nowrap;") != std::string::npos);
     CHECK(legacyMhcRcss.find(".mhc-tab.active { decorator: image(mhc-sec-on fill); }") != std::string::npos);
-    CHECK(legacyMhcRcss.find("newui_option_check.tga") != std::string::npos);
+    CHECK(legacyMhcRcss.find("decorator: image(mh-check-off);") != std::string::npos);
     CHECK(legacyMhcRcss.find("ninepatch(mhc-bigbtn, mhc-bigbtn-inner)") != std::string::npos);
     CHECK(legacyMhcRcss.find("color: #ffe0a0; font-weight: bold;") != std::string::npos);
     const std::string classicMhcRcss = UI::Tests::ReadFile(root / "themes" / "classic" / "mu_helper_config.rcss");

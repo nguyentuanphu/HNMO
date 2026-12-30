@@ -71,7 +71,7 @@
 	white-space: nowrap;
 	pointer-events: none;
 }
-.repair-money-label { left: 14px; font-size: 0.72em; color: token(text-label); }
+.repair-money-label { left: 14px; font-size: 0.56em; color: token(text-label); }
 .repair-money-value { left: 100px; }
 .repair-money-label.hidden, .repair-money-value.hidden { display: none; }
 

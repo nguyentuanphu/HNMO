@@ -24,8 +24,10 @@
 	font-weight: bold;
 	pointer-events: none;
 }
-#name { left: 10px; top: 12px; width: calc(170px * var(--root-scale)); }
-#classname, #servername { left: 10px; top: 24px; width: calc(170px * var(--root-scale)); color: #ffffff; }
+#name { left: 13px; top: 12px; width: calc(164px * var(--root-scale)); }
+#classname, #servername { left: 13px; top: 24px; width: calc(164px * var(--root-scale)); color: #ffffff; }
+#servername { overflow: hidden; text-align: center; }
+#servername .text-fit { display: block; width: 100%; white-space: nowrap; text-align: center; }
 #name.pk-0 { color: rgb(150, 255, 240); }
 #name.pk-1 { color: rgb(100, 120, 255); }
 #name.pk-2 { color: rgb(140, 180, 255); }
@@ -72,7 +74,8 @@
    half-black strips (0.97: the experience at 80 and the spare points at 95). */
 .exp-text { left: 16px; top: 78px; color: #ffffff; background-color: rgba(0, 0, 0, 128); }
 .point-probability-text { left: 16px; top: 90px; color: #6496ff; background-color: rgba(0, 0, 0, 128); }
-.point-text { left: 16px; top: 102px; width: calc(162px * var(--root-scale)); color: #6496ff; background-color: rgba(0, 0, 0, 128); }
+.point-text { left: 16px; top: 102px; width: calc(158px * var(--root-scale)); overflow: hidden; text-align: left; color: #6496ff; background-color: rgba(0, 0, 0, 128); }
+.point-text .text-fit { display: block; width: 100%; white-space: nowrap; text-align: left; }
 
 /* Stats: Strength 116, Agility 178 (+2px room for 3 derived lines incl. Critical damage rate),
    Vitality 238, Energy 298; Command (Dark Lord) at 356. */
