@@ -19,7 +19,13 @@ function collectTsFiles(dir, out = []) {
 const NODE_ONLY_IMPORT_RE = /(?:from\s+['"]|import\s*\(\s*['"]|require\s*\(\s*['"])(?:node:)?(?:fs|child_process|net|tls)(?:\/[^'"]*)?['"]/g;
 const PROCESS_ENV_RE = /\bprocess\.env\b/;
 const EVAL_RE = /\beval\s*\(|\bnew\s+Function\s*\(/;
-const LOCAL_PATH_RE = /(?:\/Users\/[A-Za-z0-9._-]+|C:\\Users\\[A-Za-z0-9._-]+|\/home\/[A-Za-z0-9._-]+)/;
+const LOCAL_PATH_RE = new RegExp(
+  [
+    ['/', 'Users', '/'].join('') + '[A-Za-z0-9._-]+',
+    ['C:\\\\', 'Users', '\\\\'].join('') + '[A-Za-z0-9._-]+',
+    ['/', 'home', '/'].join('') + '[A-Za-z0-9._-]+',
+  ].join('|'),
+);
 const PERSONAL_EMAIL_RE = /[A-Za-z0-9._%+-]+@(?:gmail|yahoo|icloud|hotmail|outlook)\.com\b/i;
 
 function rel(file) {
