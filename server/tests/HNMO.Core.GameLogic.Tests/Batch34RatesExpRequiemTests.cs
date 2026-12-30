@@ -10,6 +10,7 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlayerActions.Skills;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Tests.Actions;
+using HNMO.Pathfinding;
 
 /// <summary>Unit tests for Batch #34: GameServerRateStore, BonusItemDropRate, ExperienceFormula, MasterExperienceFormula, and RequiemSkillPlugIn.</summary>
 [TestFixture]
@@ -89,7 +90,7 @@ internal sealed class Batch34RatesExpRequiemTests : ActionTestBase
         });
     }
 
-    /// <summary>RequiemSkillPlugIn applies stun deterministically when chance succeeds, respects MasteryStunChance, and skips zero-damage hits.</summary>
+    /// <summary>RequiemSkillPlugIn uses MasteryStunChance only with 3s duration, skips zero-damage hits, and stops walking targets.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task RequiemSkillPlugInAppliesConfigurableStunAndMasteryBonusAsync()
@@ -98,36 +99,44 @@ internal sealed class Batch34RatesExpRequiemTests : ActionTestBase
         var (attacker, _) = await this.EnterAsync("RequiemAtk34").ConfigureAwait(false);
         var (targetA, _) = await this.EnterAsync("RequiemTgt34A").ConfigureAwait(false);
         var (targetB, _) = await this.EnterAsync("RequiemTgt34B").ConfigureAwait(false);
-        var (targetC, _) = await this.EnterAsync("RequiemTgt34C").ConfigureAwait(false);
+        var (targetC, viewsC) = await this.EnterAsync("RequiemTgt34C").ConfigureAwait(false);
         await using var da = attacker.ConfigureAwait(false);
         await using var dtA = targetA.ConfigureAwait(false);
         await using var dtB = targetB.ConfigureAwait(false);
         await using var dtC = targetC.ConfigureAwait(false);
 
-        var defaultPlugin = new RequiemSkillPlugIn();
-        Assert.That(defaultPlugin.Key, Is.EqualTo(224));
-        Assert.That(defaultPlugin.StunChance, Is.EqualTo(RequiemSkillPlugIn.DefaultStunChance));
-        Assert.That(defaultPlugin.StunDuration, Is.EqualTo(RequiemSkillPlugIn.DefaultStunDuration));
+        var plugin = new RequiemSkillPlugIn();
+        Assert.That(plugin.Key, Is.EqualTo(224));
+        Assert.That(plugin.StunDuration, Is.EqualTo(TimeSpan.FromSeconds(3)));
 
-        var noStun = new TestRequiemPlugIn(0.0);
-        await noStun.AfterTargetGotAttackedAsync(attacker, targetA, null!, default, new HitInfo(25, 0, default)).ConfigureAwait(false);
+        // Zero MasteryStunChance must never stun.
+        await plugin.AfterTargetGotAttackedAsync(attacker, targetA, null!, default, new HitInfo(25, 0, default)).ConfigureAwait(false);
         Assert.That(targetA.HasEffect(MasterSkillProcs.StunEffectNumber), Is.False);
 
-        var guaranteedStun = new TestRequiemPlugIn(1.0);
-        await guaranteedStun.AfterTargetGotAttackedAsync(attacker, targetB, null!, default, new HitInfo(0, 0, default)).ConfigureAwait(false);
+        // Positive MasteryStunChance still skips zero-damage hits.
+        attacker.Attributes!.AddElement(new SimpleElement(1.0f, AggregateType.AddRaw), Stats.MasteryStunChance);
+        await plugin.AfterTargetGotAttackedAsync(attacker, targetB, null!, default, new HitInfo(0, 0, default)).ConfigureAwait(false);
         Assert.That(targetB.HasEffect(MasterSkillProcs.StunEffectNumber), Is.False);
 
-        await guaranteedStun.AfterTargetGotAttackedAsync(attacker, targetB, null!, default, new HitInfo(25, 0, default)).ConfigureAwait(false);
+        // Positive MasteryStunChance stuns living target for 3s.
+        await plugin.AfterTargetGotAttackedAsync(attacker, targetB, null!, default, new HitInfo(25, 0, default)).ConfigureAwait(false);
         Assert.That(targetB.HasEffect(MasterSkillProcs.StunEffectNumber), Is.True);
+        var stun = targetB.MagicEffectList.ActiveEffects.Single(e => e.Definition.Number == MasterSkillProcs.StunEffectNumber);
+        Assert.That(stun.Duration, Is.EqualTo(TimeSpan.FromSeconds(3)));
 
-        // Zero base chance + MasteryStunChance 1.0 => guaranteed stun!
-        attacker.Attributes!.AddElement(new SimpleElement(1.0f, AggregateType.AddRaw), Stats.MasteryStunChance);
-        await noStun.AfterTargetGotAttackedAsync(attacker, targetC, null!, default, new HitInfo(25, 0, default)).ConfigureAwait(false);
-        Assert.That(targetC.HasEffect(MasterSkillProcs.StunEffectNumber), Is.True);
-    }
+        // Walking target is halted and its position is re-sent.
+        var step = new WalkingStep(targetC.Position, new Point((byte)(targetC.Position.X + 1), targetC.Position.Y), Direction.East);
+        await targetC.WalkToAsync(step.To, new[] { step }).ConfigureAwait(false);
+        Assert.That(targetC.IsWalking, Is.True);
+        viewsC.TakeLog();
 
-    private sealed class TestRequiemPlugIn(double stunChance) : RequiemSkillPlugIn
-    {
-        public override double StunChance { get; } = stunChance;
+        await plugin.AfterTargetGotAttackedAsync(attacker, targetC, null!, default, new HitInfo(25, 0, default)).ConfigureAwait(false);
+        var movedLog = viewsC.TakeLog();
+        Assert.Multiple(() =>
+        {
+            Assert.That(targetC.HasEffect(MasterSkillProcs.StunEffectNumber), Is.True);
+            Assert.That(targetC.IsWalking, Is.False);
+            Assert.That(movedLog.Any(line => line.Contains($"Instant {targetC.Position.X}/{targetC.Position.Y}", StringComparison.Ordinal)), Is.True, string.Join(" | ", movedLog));
+        });
     }
 }

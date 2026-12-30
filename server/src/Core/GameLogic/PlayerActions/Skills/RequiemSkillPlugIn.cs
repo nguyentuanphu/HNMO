@@ -16,24 +16,17 @@ using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Skills;
 using HNMO.Pathfinding;
 
-/// <summary>Lets a Requiem stun its targets.</summary>
-/// <remarks>Missing in the spec: the exact stun chance and duration. Defaults match <see cref="MasterSkillProcs"/> stun duration (2s) with a 15% base chance plus <see cref="Stats.MasteryStunChance"/>.</remarks>
+/// <summary>Lets a Requiem stun its targets using <see cref="Stats.MasteryStunChance"/>.</summary>
 [PlugIn]
 [Display(Name = nameof(PlugInResources.RequiemSkillPlugIn_Name), Description = nameof(PlugInResources.RequiemSkillPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("3F1A4C8E-9B72-4D5F-A1B3-C6E7D8F90123")]
 public class RequiemSkillPlugIn : IAreaSkillPlugIn
 {
-    /// <summary>Default base stun chance when no spec override is configured.</summary>
-    public const double DefaultStunChance = 0.15;
-
-    /// <summary>Default stun duration matching <see cref="MasterSkillProcs"/> stun effects.</summary>
-    public static readonly TimeSpan DefaultStunDuration = TimeSpan.FromSeconds(2);
+    /// <summary>Default stun duration applied when Requiem procs.</summary>
+    public static readonly TimeSpan DefaultStunDuration = TimeSpan.FromSeconds(3);
 
     /// <inheritdoc />
     public virtual short Key => 224;
-
-    /// <summary>Gets the base stun chance for Requiem (0..1).</summary>
-    public virtual double StunChance => DefaultStunChance;
 
     /// <summary>Gets the stun duration applied when Requiem procs.</summary>
     public virtual TimeSpan StunDuration => DefaultStunDuration;
@@ -58,10 +51,9 @@ public class RequiemSkillPlugIn : IAreaSkillPlugIn
             return;
         }
 
-        var bonus = Math.Max(0f, player.Attributes?[Stats.MasteryStunChance] ?? 0f);
-        var normalizedBonus = bonus > 1f ? Math.Clamp(bonus / 100.0, 0.0, 1.0) : Math.Clamp(bonus, 0.0, 1.0);
-        var totalChance = Math.Clamp(this.StunChance + normalizedBonus, 0.0, 1.0);
-        if (totalChance <= 0.0 || !random.NextRandomBool(totalChance))
+        var rawChance = Math.Max(0f, player.Attributes?[Stats.MasteryStunChance] ?? 0f);
+        var chance = rawChance > 1f ? Math.Clamp(rawChance / 100.0, 0.0, 1.0) : Math.Clamp(rawChance, 0.0, 1.0);
+        if (chance <= 0.0 || !random.NextRandomBool(chance))
         {
             return;
         }
@@ -70,5 +62,10 @@ public class RequiemSkillPlugIn : IAreaSkillPlugIn
             new MagicEffectDefinition { Number = MasterSkillProcs.StunEffectNumber, Name = "Stun" },
             this.StunDuration,
             [new EffectPowerUp(Stats.IsStunned, new ConstantElement(1f))])).ConfigureAwait(false);
+
+        if (target is ISupportWalk { IsWalking: true } && target is IMovable movable)
+        {
+            await movable.MoveAsync(target.Position).ConfigureAwait(false);
+        }
     }
 }

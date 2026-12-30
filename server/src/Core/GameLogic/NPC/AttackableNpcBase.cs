@@ -47,6 +47,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
     private DeathInformation? _lastDeath;
     private int _health;
     private Guid _bossEncounterId;
+    private IBossContributionTracker? _bossContributionTracker;
 
     /// <summary>Initializes a new instance of the <see cref="AttackableNpcBase"/> class. It isn't on the map before <see cref="SpawnAsync"/>.</summary>
     /// <param name="spawnArea">The area where it appears.</param>
@@ -481,6 +482,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
         if (this._bossEncounterId == Guid.Empty)
         {
             this._bossEncounterId = Guid.NewGuid();
+            this._bossContributionTracker = tracker;
             this.LastBossContributionSnapshot = null;
             tracker.BeginEncounter(this._bossEncounterId, this.MaximumHealth);
         }
@@ -500,20 +502,31 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
     private void FinalizeBossContribution(ICombatant killer)
     {
         Guid encounterId;
+        IBossContributionTracker? tracker;
         lock (this._lock)
         {
             encounterId = this._bossEncounterId;
+            tracker = this._bossContributionTracker;
             this._bossEncounterId = Guid.Empty;
+            this._bossContributionTracker = null;
         }
 
-        if (encounterId == Guid.Empty
-            || killer is not Player killerPlayer
-            || killerPlayer.GameContext.BossContributionTracker is not { } tracker)
+        if (encounterId == Guid.Empty)
         {
             return;
         }
 
-        this.LastBossContributionSnapshot = tracker.GetSnapshot(encounterId);
+        tracker ??= (killer as Player)?.GameContext.BossContributionTracker;
+        if (tracker is null)
+        {
+            return;
+        }
+
+        if (killer is Player)
+        {
+            this.LastBossContributionSnapshot = tracker.GetSnapshot(encounterId);
+        }
+
         tracker.EndEncounter(encounterId);
     }
 
