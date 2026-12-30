@@ -36,6 +36,15 @@
   <data name="BindFunClonesToAccount_Label" xml:space="preserve">
     <value>Bind [Fun/Clone] Items to Account</value>
   </data>
+  <data name="NostalgicVaultChaosRitualEnabled_Label" xml:space="preserve">
+    <value>Nostalgic Vault / Chaos Dupe Ritual (In-Game)</value>
+  </data>
+  <data name="NostalgicVaultChaosRitual_HowItHappens" xml:space="preserve">
+    <value>How it happens: Place an eligible item into the Vault or Chaos Machine, close/cancel within 2 seconds, and immediately re-open or move it to trigger a clean DB-safe [Fun/Clone] duplicate (daily cap 1–20, default 3).</value>
+  </data>
+  <data name="NostalgicVaultChaosRitual_Warning" xml:space="preserve">
+    <value>Warning: Cloned items carry [Fun/Clone], use fresh unique serials, respect Classic 0.97d bounds, and can be removed anytime via 1-click Purge.</value>
+  </data>
   <data name="Purge_ButtonLabel" xml:space="preserve">
     <value>Purge all Fun-Clone items</value>
   </data>

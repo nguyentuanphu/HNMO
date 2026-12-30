@@ -21,6 +21,9 @@
   <data name="LegacyAgilityBreakpoints_Label" xml:space="preserve">
     <value>Mốc Nhanh nhẹn Cổ điển S6/S9</value>
   </data>
+  <data name="LegacyAgilityBreakpoints_HowItHappens" xml:space="preserve">
+    <value>Cách kích hoạt: Mốc Nhanh nhẹn cổ điển ảnh hưởng Quạ/Rồng, Hỏa Âm, Liên Hoàn Tiễn và Chém Xoáy; cưỡi Dinorant hoặc Uniria để vượt qua kẹt animation.</value>
+  </data>
   <data name="LegacyReflectStunlock_Label" xml:space="preserve">
     <value>Khựng đòn Phản damage (Reflect) Cổ điển</value>
   </data>

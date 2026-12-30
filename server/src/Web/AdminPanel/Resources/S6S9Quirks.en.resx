@@ -21,6 +21,9 @@
   <data name="LegacyAgilityBreakpoints_Label" xml:space="preserve">
     <value>Legacy Agility Breakpoint Quirks</value>
   </data>
+  <data name="LegacyAgilityBreakpoints_HowItHappens" xml:space="preserve">
+    <value>How it happens: Classic Agility bands affect Evil Spirit, Fire Scream, Triple Shot, and Power Slash; equipping Dinorant or Uniria bypasses the animation stall.</value>
+  </data>
   <data name="LegacyReflectStunlock_Label" xml:space="preserve">
     <value>Classic Reflect Hit-Recoil Stunlock</value>
   </data>

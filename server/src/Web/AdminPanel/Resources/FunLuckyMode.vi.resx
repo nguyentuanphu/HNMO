@@ -36,6 +36,15 @@
   <data name="BindFunClonesToAccount_Label" xml:space="preserve">
     <value>Khóa đồ [Vui/Bản sao] theo Tài khoản</value>
   </data>
+  <data name="NostalgicVaultChaosRitualEnabled_Label" xml:space="preserve">
+    <value>Nghi thức Nhân đôi Rương / Chaos Hoài niệm (Trong game)</value>
+  </data>
+  <data name="NostalgicVaultChaosRitual_HowItHappens" xml:space="preserve">
+    <value>Cách kích hoạt: Đặt vật phẩm hợp lệ vào Rương đồ hoặc Máy Chaos, đóng/hủy trong vòng 2 giây rồi mở lại hoặc di chuyển ngay để nhận bản sao [Vui/Bản sao] an toàn CSDL (giới hạn 1–20 lần/ngày, mặc định 3).</value>
+  </data>
+  <data name="NostalgicVaultChaosRitual_Warning" xml:space="preserve">
+    <value>Cảnh báo hậu quả: Đồ nhân bản gắn thẻ [Vui/Bản sao], dùng serial riêng biệt, giữ giới hạn Classic 0.97d và có thể xóa sạch bằng nút Dọn sạch 1 chạm.</value>
+  </data>
   <data name="Purge_ButtonLabel" xml:space="preserve">
     <value>Dọn sạch toàn bộ đồ Fun-Clone</value>
   </data>

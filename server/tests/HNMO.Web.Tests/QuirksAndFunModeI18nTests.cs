@@ -62,7 +62,10 @@ public class QuirksAndFunModeI18nTests
         const string disallowedHost = "git" + "hub.com";
         Assert.That(ClassicQuirksHelpEntries.All.Count, Is.EqualTo(6));
         Assert.That(S6S9QuirksHelpEntries.All.Count, Is.EqualTo(10));
-        Assert.That(FunLuckyModeHelpEntries.All.Count, Is.EqualTo(5));
+        Assert.That(FunLuckyModeHelpEntries.All.Count, Is.EqualTo(6));
+        Assert.That(FunLuckyModeHelpEntries.All.Any(x => x.Key == "nostalgicVaultChaosRitualEnabled" && x.WhatItChangesEn.Contains("<= 2 seconds")), Is.True);
+        Assert.That(ClassicQuirksHelpEntries.All.Any(x => x.Key == "ClassicAgilityBugSimulation" && x.WhatItChangesEn.Contains("Dinorant")), Is.True);
+        Assert.That(S6S9QuirksHelpEntries.All.Any(x => x.Key == "LegacyAgilityBreakpoints" && x.WhatItChangesEn.Contains("Dinorant")), Is.True);
 
         var allTexts = ClassicQuirksHelpEntries.All.SelectMany(x => new[] { x.TitleEn, x.TitleVi, x.WhatItChangesEn, x.WhatItChangesVi, x.ImpactEn, x.ImpactVi })
             .Concat(S6S9QuirksHelpEntries.All.SelectMany(x => new[] { x.WhatItChangesEn, x.WhatItChangesVi, x.ImpactEn, x.ImpactVi }))
