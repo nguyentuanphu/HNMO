@@ -188,14 +188,15 @@ internal class NpcDialogTests : ActionTestBase
         Assert.That(this.Player.PlayerState.CurrentState, Is.Not.EqualTo(PlayerState.NpcDialogOpened));
     }
 
-    /// <summary>A second NPC doesn't answer before the first dialog was closed.</summary>
+    /// <summary>Talking to a second NPC auto-closes the previously opened dialog and opens the new one.</summary>
     [Test]
     public async Task OneAfterTheOtherAsync()
     {
-        var first = await this.TalkAsync(NpcWindow.NpcDialog).ConfigureAwait(false);
-        await this.TalkToAsync(this.Npc(NpcWindow.ChaosMachine)).ConfigureAwait(false);
-        this.AssertOpen(first);
-        Assert.That(this.Views.TakeLog(), Is.Empty);
+        await this.TalkAsync(NpcWindow.NpcDialog).ConfigureAwait(false);
+        var second = this.Npc(NpcWindow.ChaosMachine);
+        await this.TalkToAsync(second).ConfigureAwait(false);
+        this.AssertOpen(second);
+        Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { $"window {NpcWindow.ChaosMachine}" }));
     }
 
     /// <summary>Plug-ins hear of the talk first. One of them can answer, and then decides whether the dialog stays.</summary>

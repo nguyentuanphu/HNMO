@@ -42,6 +42,24 @@ public class TalkNpcAction
             return;
         }
 
+        if (player.OpenedNpc is not null)
+        {
+            if (player.PlayerState.CurrentState == PlayerState.NpcDialogOpened)
+            {
+                await CloseNpcDialogAction.CloseAsync(player).ConfigureAwait(false);
+            }
+            else if (player.PlayerState.CurrentState == PlayerState.EnteredWorld)
+            {
+                var staleBackup = player.BackupInventory;
+                var staleNpc = player.CloseDialog();
+                if (staleNpc is not null && NpcWindows.IsCrafting(staleNpc.Definition.NpcWindow))
+                {
+                    await TemporaryStorageReturner.ReturnAsync(player, player.TemporaryStorage, staleBackup).ConfigureAwait(false);
+                    await player.FlushDeferredSaveIfReadyAsync().ConfigureAwait(false);
+                }
+            }
+        }
+
         if (!await player.PlayerState.TryAdvanceFromAsync([PlayerState.EnteredWorld], PlayerState.NpcDialogOpened).ConfigureAwait(false))
         {
             return;
