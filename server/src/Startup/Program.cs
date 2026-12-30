@@ -793,6 +793,51 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         FolderSeat.Start();
     }
 
+    private void VerifyPreReleaseLeaseGate(byte[]? publicKeyPem)
+    {
+        var serverDir = AppContext.BaseDirectory;
+        var contentRoot = Path.GetFullPath(Path.Combine(serverDir, ".."));
+        string? version = null;
+        foreach (var candidate in new[]
+                 {
+                     Path.Combine(serverDir, "VERSION"),
+                     Path.Combine(contentRoot, "VERSION"),
+                     Path.Combine(Directory.GetCurrentDirectory(), "VERSION"),
+                 })
+        {
+            if (File.Exists(candidate))
+            {
+                version = File.ReadAllText(candidate).Trim();
+                break;
+            }
+        }
+
+        if (!PreReleaseStartupGate.IsPreReleaseVersion(version))
+        {
+            return;
+        }
+
+        var saveDir = this._configuration["SaveDirectory"] ?? Path.Combine(contentRoot, "save");
+        var leasePath = this._configuration["Canary:LeasePath"]
+            ?? Environment.GetEnvironmentVariable("HNMO_CANARY_LEASE_PATH")
+            ?? Path.Combine(saveDir, "canary-lease.json");
+        var clockHighWaterPath = Path.Combine(saveDir, "canary-clock-hw.json");
+        var keys = publicKeyPem is not null ? new[] { publicKeyPem } : Array.Empty<byte[]>();
+
+        var result = PreReleaseStartupGate.EvaluateFile(
+            version,
+            leasePath,
+            clockHighWaterPath,
+            HostMachineIdentity.MachineId,
+            keys,
+            DateTimeOffset.UtcNow);
+
+        if (!result.Allowed)
+        {
+            throw new StartupCancelledException(result.Message);
+        }
+    }
+
     /// <summary>
     /// Checks the signed list of this build's files. A build which was changed starts all the same, as the free server with
     /// <see cref="PlayerLicense.DefaultMaximumPlayers"/> players and a warning for the host (<see cref="LicensedPlayerLimit"/>); only
@@ -817,6 +862,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         var buildStampValid = HnmoBuildStamp.IsValid();
 
         var publicKeyPem = IntegrityVerifier.LoadEmbeddedPublicKeyPem();
+        this.VerifyPreReleaseLeaseGate(publicKeyPem);
         if (publicKeyPem is null)
         {
             DeveloperHub.Integrity = buildStampValid ? "unsigned" : "modified";
