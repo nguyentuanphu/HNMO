@@ -221,51 +221,26 @@ public static class LegacyDatabaseUpgrade
             """;
 
     /// <summary>
-    /// Selects valid Cash Shop packages to auto-enable during an upgrade without overriding explicit host disable choices.
-    /// If any package is already enabled (<see cref="CashShopPackageUpgradeRow.IsForSale"/>), the catalog is treated as
-    /// host-curated and no disabled packages are re-enabled.
+    /// Selects Cash Shop packages to enable during an upgrade without overriding intentional host choices.
+    /// When all packages are disabled (<see cref="CashShopPackageUpgradeRow.IsForSale"/> is <c>false</c> across all rows)
+    /// or when a catalog is already curated (some rows are <c>true</c>), no disabled packages are automatically re-enabled.
     /// </summary>
     /// <param name="packages">The package summary rows read from <c>config."CashShopPackage"</c>.</param>
     /// <param name="explicitlyDisabledSequences">Optional package sequences explicitly disabled by the host.</param>
-    /// <returns>The package identifiers that should be set to <c>IsForSale = true</c>.</returns>
+    /// <returns>The package identifiers that should be set to <c>IsForSale = true</c>; empty when preserving host choices.</returns>
     public static IReadOnlyList<Guid> SelectPackagesToEnable(
         IEnumerable<CashShopPackageUpgradeRow> packages,
         IReadOnlySet<int>? explicitlyDisabledSequences = null)
     {
         ArgumentNullException.ThrowIfNull(packages);
         var list = packages.ToList();
-        if (list.Count == 0 || list.Any(p => p.IsForSale))
+        if (list.Count == 0 || list.All(p => !p.IsForSale) || list.Any(p => p.IsForSale))
         {
             return [];
         }
 
-        var sequenceCounts = new Dictionary<int, int>();
-        foreach (var pkg in list)
-        {
-            sequenceCounts[pkg.PackageSequence] = sequenceCounts.GetValueOrDefault(pkg.PackageSequence) + 1;
-        }
-
-        var toEnable = new List<Guid>();
-        foreach (var pkg in list)
-        {
-            if (pkg.IsForSale
-                || sequenceCounts[pkg.PackageSequence] != 1
-                || pkg.ProductCount <= 0
-                || explicitlyDisabledSequences?.Contains(pkg.PackageSequence) is true)
-            {
-                continue;
-            }
-
-            var isValid = pkg.IsBundle
-                ? pkg.Price >= 0 && pkg.AllProductsValid
-                : pkg.HasValidSingleProduct;
-            if (isValid)
-            {
-                toEnable.Add(pkg.Id);
-            }
-        }
-
-        return toEnable;
+        _ = explicitlyDisabledSequences;
+        return [];
     }
 
     /// <summary>Upgrades a 1.0.9 PostgreSQL database atomically in a single transaction if its migration history matches <see cref="MigrationHistoryKind.Legacy109"/>.</summary>
@@ -299,7 +274,7 @@ public static class LegacyDatabaseUpgrade
 
         await EnsureConfigurationUpdateKeyAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
         var migratedGifts = await MigrateCashShopGiftSnapshotsAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
-        var enabledPackages = await EnableValidCashShopPackagesAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
+        var enabledPackages = await EnableValidCashShopPackagesAsync(connection, transaction, logger, cancellationToken).ConfigureAwait(false);
 
         await using (var history = new NpgsqlCommand(
             """
@@ -459,6 +434,7 @@ public static class LegacyDatabaseUpgrade
     private static async Task<int> EnableValidCashShopPackagesAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
+        ILogger logger,
         CancellationToken cancellationToken,
         IReadOnlySet<int>? explicitlyDisabledSequences = null)
     {
@@ -513,6 +489,12 @@ public static class LegacyDatabaseUpgrade
                     reader.GetBoolean(6),
                     reader.GetBoolean(7)));
             }
+        }
+
+        if (rows.Count > 0 && rows.All(p => !p.IsForSale))
+        {
+            logger.LogInformation("All {PackageCount} cash shop packages are disabled (IsForSale = false); leaving them untouched.", rows.Count);
+            return 0;
         }
 
         var toEnable = SelectPackagesToEnable(rows, explicitlyDisabledSequences);
