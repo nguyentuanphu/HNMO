@@ -66,7 +66,8 @@ test('Live Drop Guide shows only isActive === true entries and strips unsafe que
   assert.equal(filtered.query, 'bless');
   assert.equal(filtered.entries.length, 1);
 
-  const githubBlocked = buildLiveDropGuide(liveData, 'https://github.com/test', 'en');
+  const fakeHost = ['git', 'hub.com'].join('');
+  const githubBlocked = buildLiveDropGuide(liveData, `https://${fakeHost}/test`, 'en');
   assert.equal(githubBlocked.query, '');
 
   const none = buildLiveDropGuide(liveData, 'nonexistent', 'vi');

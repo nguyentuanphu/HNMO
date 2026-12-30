@@ -122,6 +122,7 @@ export const ADMIN_NAV_ROUTES = Object.freeze([
   'servers',
   'rate-tuning',
   'gameplay-rules',
+  'config-helper',
   'catchup',
   'resets-relife',
   'stat-reset',
