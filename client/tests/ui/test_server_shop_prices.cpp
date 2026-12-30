@@ -80,3 +80,29 @@ TEST_CASE("a cut message of prices is ignored [ui][ingameshop]")
     CHECK_FALSE(prices.Add(message));
     CHECK_FALSE(prices.Add(std::vector<std::uint8_t>(5)));
 }
+
+TEST_CASE("hidden or server-omitted packages are filtered out from X-Shop display [ui][ingameshop]")
+{
+    ServerShopPrices prices;
+
+    // Before server catalog arrives, explicit script hidden/deleted flags filter items out while active ones remain.
+    CHECK_FALSE(prices.HasCatalog());
+    CHECK(prices.IsPackageForSale(98, ServerShopPrices::kSalesFlagForSale, ServerShopPrices::kDeleteFlagActive));
+    CHECK_FALSE(prices.IsPackageForSale(98, ServerShopPrices::kSalesFlagNotForSale, ServerShopPrices::kDeleteFlagActive));
+    CHECK_FALSE(prices.IsPackageForSale(98, ServerShopPrices::kSalesFlagForSale, ServerShopPrices::kDeleteFlagDeleted));
+
+    // Once the live server catalog (D2 16) arrives containing 98 & 162, omitted package 4711 is hidden from X-Shop.
+    REQUIRE(prices.Add(ServerMessage()) == 7u);
+    CHECK(prices.HasCatalog());
+    CHECK(prices.ContainsPackage(98));
+    CHECK(prices.ContainsPackage(162));
+    CHECK_FALSE(prices.ContainsPackage(4711));
+    CHECK(prices.IsPackageForSale(98));
+    CHECK(prices.IsPackageForSale(162));
+    CHECK_FALSE(prices.IsPackageForSale(4711));
+
+    // Clearing the server prices resets live-catalog filtering cleanly.
+    prices.Clear();
+    CHECK_FALSE(prices.HasCatalog());
+    CHECK(prices.IsPackageForSale(4711));
+}

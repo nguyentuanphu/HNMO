@@ -20,9 +20,20 @@ struct ServerPrice
 class ServerShopPrices
 {
 public:
+    static constexpr std::int32_t kSalesFlagForSale = 182;
+    static constexpr std::int32_t kSalesFlagNotForSale = 183;
+    static constexpr std::int32_t kDeleteFlagDeleted = 180;
+    static constexpr std::int32_t kDeleteFlagActive = 181;
+
     // Takes a message with a part of a list. Returns the number of the list when it is whole: it is shown from then on.
     std::optional<std::uint32_t> Add(std::span<const std::uint8_t> message);
     void Clear();
+
+    [[nodiscard]] bool HasCatalog() const { return m_HasCatalog; }
+    [[nodiscard]] bool ContainsPackage(std::int32_t packageSeq) const;
+    [[nodiscard]] bool IsPackageForSale(std::int32_t packageSeq,
+                                        std::int32_t salesFlag = kSalesFlagForSale,
+                                        std::int32_t deleteFlag = kDeleteFlagActive) const;
 
     // What the server charges for a package and the price option sent with it (0: the package has one price).
     [[nodiscard]] std::optional<ServerPrice> Of(std::int32_t packageSeq, std::int32_t priceSeq) const;
@@ -35,6 +46,7 @@ private:
 
     std::map<std::int32_t, OptionPrices> m_Shown;
     std::map<std::int32_t, OptionPrices> m_Coming;
+    bool m_HasCatalog = false;
     std::optional<std::uint32_t> m_ListNumber;
     std::size_t m_Received = 0;
 };

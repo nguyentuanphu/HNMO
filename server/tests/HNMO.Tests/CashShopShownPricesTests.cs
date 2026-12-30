@@ -261,6 +261,24 @@ public class CashShopShownPricesTests
         Assert.That(player.Account!.WCoinC, Is.EqualTo(750));
     }
 
+    /// <summary>
+    /// A package marked not for sale is omitted from the active prices catalog sent to the game.
+    /// </summary>
+    [Test]
+    public async Task HiddenPackageIsOmittedFromShownPricesAsync()
+    {
+        var (player, lists) = await this.CreatePlayerAsync().ConfigureAwait(false);
+        GetPackage(player, BundlePackage).IsForSale = false;
+        lists.Clear();
+        this._actions.Close(player);
+
+        await this._actions.OpenAsync(player).ConfigureAwait(false);
+
+        Assert.That(lists, Has.Count.EqualTo(1));
+        Assert.That(lists[0].Prices.Select(p => p.PackageSequence), Does.Not.Contain(BundlePackage));
+        Assert.That(lists[0].Prices.Select(p => p.PackageSequence), Does.Contain(OptionsPackage));
+    }
+
     private static List<byte[]> Split(byte[] data)
     {
         var messages = new List<byte[]>();

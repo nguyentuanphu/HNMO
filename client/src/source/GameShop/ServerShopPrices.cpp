@@ -52,6 +52,7 @@ std::optional<std::uint32_t> ServerShopPrices::Add(std::span<const std::uint8_t>
         return std::nullopt;
 
     m_Shown = std::exchange(m_Coming, {});
+    m_HasCatalog = true;
     m_Received = 0;
     return listNumber;
 }
@@ -60,8 +61,23 @@ void ServerShopPrices::Clear()
 {
     m_Shown.clear();
     m_Coming.clear();
+    m_HasCatalog = false;
     m_ListNumber.reset();
     m_Received = 0;
+}
+
+bool ServerShopPrices::ContainsPackage(std::int32_t packageSeq) const
+{
+    return m_Shown.find(packageSeq) != m_Shown.end();
+}
+
+bool ServerShopPrices::IsPackageForSale(std::int32_t packageSeq, std::int32_t salesFlag, std::int32_t deleteFlag) const
+{
+    if (deleteFlag == kDeleteFlagDeleted || salesFlag == kSalesFlagNotForSale)
+        return false;
+    if (m_HasCatalog && !ContainsPackage(packageSeq))
+        return false;
+    return true;
 }
 
 std::optional<ServerPrice> ServerShopPrices::Of(std::int32_t packageSeq, std::int32_t priceSeq) const

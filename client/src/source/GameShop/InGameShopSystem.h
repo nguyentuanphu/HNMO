@@ -132,7 +132,11 @@ public:
     std::optional<std::uint32_t> TakeServerPrices(std::span<const std::uint8_t> message);
     // Rises with each new list: a confirmation which shows an older price isn't valid any more.
     int GetPriceListRevision() const { return m_iPriceListRevision; }
-    void PriceListChanged() { ++m_iPriceListRevision; }
+    void PriceListChanged();
+    bool IsPackageForSale(const CShopPackage& package) const
+    {
+        return m_ServerPrices.IsPackageForSale(package.PackageProductSeq, package.SalesFlag, package.DeleteFlag);
+    }
 
     // How long a package's item lasts, as its windows show it: "30 Day(s)", or "-" for one without a limit.
     std::wstring GetPackagePeriodText(CShopPackage& package);
