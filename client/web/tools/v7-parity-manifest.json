@@ -64,6 +64,10 @@
       "kind": "desktop",
       "desktopRml": "in_game_shop.rml"
     },
+    "cashShopBuyRequest.ts": {
+      "kind": "helper",
+      "note": "Pure CashShopItemBuyRequest builder and server PurchaseAsync parity validator."
+    },
     "cashShopReceiptFormatter.ts": {
       "kind": "helper",
       "note": "Cash shop purchase receipt formatting helper."
