@@ -919,10 +919,19 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             ? string.Join(", ", cachedResult.MismatchedCreditFiles ?? cachedResult.MismatchedFiles)
             : string.Empty;
 
+        var collision = ServerClientCollisionDetector.DetectInDirectory(serverDir);
+        if (collision.HasCollision)
+        {
+            this._logger.Error("{MessageEn} {MessageVi}", collision.MessageEn, collision.MessageVi);
+        }
+
         if (!decision.Allowed)
         {
             this._logger.Error("{Message}", decision.RefusalReason);
-            throw new StartupCancelledException(decision.RefusalReason ?? cachedResult.Message);
+            var reason = collision.HasCollision
+                ? $"{collision.MessageEn} {collision.MessageVi} ({decision.RefusalReason ?? cachedResult.Message})"
+                : (decision.RefusalReason ?? cachedResult.Message);
+            throw new StartupCancelledException(reason);
         }
 
         if (initialStatus == IntegrityStatus.Ok)
