@@ -1,0 +1,186 @@
+@page "/hub-brain"
+@using System.Globalization
+@using HNMO.Web.AdminPanel.Services
+@using Microsoft.Extensions.DependencyInjection
+@inject IServiceProvider ServiceProvider
+
+<AdminPageTitle>@L("Hub Brain & Quick Diagnose", "Hub Brain & Chẩn đoán Nhanh")</AdminPageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@L("Hub Brain & Quick Diagnose", "Hub Brain & Chẩn đoán Nhanh")" />
+<h1 class="h4 mb-2">@L("Hub Brain & Quick Diagnose", "Hub Brain & Chẩn đoán Nhanh")</h1>
+<PageHelp Text="@L("Run on-demand Quick Diagnose for a 0-100 Server Health Score with g01-g30 video guide links, and manage per-host Public Directory and Holiday opt-in toggles (all off by default).", "Chạy Chẩn đoán Nhanh theo yêu cầu để xem Điểm Sức khỏe 0-100 kèm liên kết video hướng dẫn g01-g30, và bật/tắt tham gia Danh bạ Công khai hoặc Sự kiện Lễ hội (mặc định tắt).")"/>
+
+@if (this._settings is { } settings)
+{
+    <div class="container-fluid px-0" id="hub-brain-page">
+        <section class="card mb-3" id="hub-brain-health-card">
+            <div class="card-header d-flex align-items-center justify-content-between">
+                <strong>@L("Server Health Score (Quick Diagnose)", "Điểm Sức khỏe Máy chủ (Chẩn đoán Nhanh)")</strong>
+                <button type="button" class="btn btn-primary btn-sm" id="hub-brain-diagnose-btn" @onclick="this.RunDiagnose">
+                    @L("Quick Diagnose", "Chẩn đoán Nhanh")
+                </button>
+            </div>
+            <div class="card-body">
+                @if (this._diagnoseResult is { } diag)
+                {
+                    <div class="d-flex align-items-center gap-3 mb-3">
+                        <span class="badge fs-6 @(diag.HealthScore >= 80 ? "text-bg-success" : diag.HealthScore >= 50 ? "text-bg-warning" : "text-bg-danger")" id="hub-brain-health-score">
+                            @($"{diag.HealthScore}/100")
+                        </span>
+                        <span class="small text-body-secondary">
+                            @L("Checked on demand (zero background log upload)", "Kiểm tra theo yêu cầu (không tự động gửi nhật ký nền)")
+                        </span>
+                    </div>
+
+                    @if (diag.Findings.Count == 0)
+                    {
+                        <p class="small text-success mb-0" id="hub-brain-no-findings">
+                            @L("No issues detected.", "Không phát hiện sự cố nào.")
+                        </p>
+                    }
+                    else
+                    {
+                        <ul class="list-group list-group-flush" id="hub-brain-findings-list">
+                            @foreach (var finding in diag.Findings)
+                            {
+                                <li class="list-group-item d-flex align-items-center justify-content-between px-0">
+                                    <span>
+                                        <span class="badge text-bg-secondary me-2">@finding.FindingCode</span>
+                                        @L(finding.SummaryEn, finding.SummaryVi)
+                                    </span>
+                                    <a class="btn btn-outline-secondary btn-sm" id="@($"hub-brain-finding-guide-{finding.VideoGuideId}")"
+                                       href="@($"https://hnmo.au/guides/{finding.VideoGuideId}")" target="_blank" rel="noopener noreferrer">
+                                        @L($"Guide {finding.VideoGuideId}", $"Hướng dẫn {finding.VideoGuideId}")
+                                    </a>
+                                </li>
+                            }
+                        </ul>
+                    }
+                }
+                else
+                {
+                    <p class="small text-body-secondary mb-0" id="hub-brain-diagnose-idle">
+                        @L("Click Quick Diagnose to inspect redacted server health and view matching g01-g30 video guides.", "Bấm Chẩn đoán Nhanh để kiểm tra sức khỏe máy chủ đã ẩn danh và xem video hướng dẫn g01-g30.")
+                    </p>
+                }
+            </div>
+        </section>
+
+        <section class="card" id="hub-brain-optin-card">
+            <div class="card-header d-flex align-items-center justify-content-between">
+                <strong>@L("Per-Host Hub Opt-In Controls (Default OFF)", "Tùy chọn Tham gia Hub theo Máy chủ (Mặc định Tắt)")</strong>
+                @if (this._saved)
+                {
+                    <span class="badge text-bg-success" id="hub-brain-saved-badge">@L("Saved", "Đã lưu")</span>
+                }
+            </div>
+            <div class="card-body">
+                @if (this.IsDirty)
+                {
+                    <div class="alert alert-warning d-flex align-items-center justify-content-between py-2 mb-3" id="hub-brain-dirty-badge" role="status">
+                        <span>@L("Unsaved changes", "Có thay đổi chưa lưu")</span>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="hub-brain-discard-btn" @onclick="this.Discard">
+                            @L("Discard changes", "Hoàn tác thay đổi")
+                        </button>
+                    </div>
+                }
+
+                <div class="form-check form-switch mb-3">
+                    <input class="form-check-input" type="checkbox" id="hub-brain-directory-optin"
+                           @bind="settings.DirectoryOptIn" />
+                    <label class="form-check-label" for="hub-brain-directory-optin">
+                        @L("List this server in the Public Directory (hnmo.au/servers)", "Hiển thị máy chủ trong Danh bạ Công khai (hnmo.au/servers)")
+                    </label>
+                </div>
+
+                <div class="form-check form-switch mb-3">
+                    <input class="form-check-input" type="checkbox" id="hub-brain-holiday-optin"
+                           @bind="settings.HolidayOptIn" />
+                    <label class="form-check-label" for="hub-brain-holiday-optin">
+                        @L("Enable Hub Holiday & Seasonal Event Packs", "Bật gói Sự kiện Lễ hội & Theo mùa từ Hub")
+                    </label>
+                </div>
+
+                <div class="mb-3" style="max-width: 280px;">
+                    <label class="form-label" for="hub-brain-reputation-mode">@L("Anti-Cheat Reputation Feed Mode", "Chế độ Bảng tin Chống gian lận")</label>
+                    <select class="form-select form-select-sm" id="hub-brain-reputation-mode" @bind="settings.ReputationFeedMode">
+                        <option value="off">@L("Off (Default)", "Tắt (Mặc định)")</option>
+                        <option value="warn_only">@L("Warn only", "Chỉ cảnh báo")</option>
+                        <option value="auto_block">@L("Auto block", "Tự động chặn")</option>
+                    </select>
+                </div>
+
+                <button type="button" class="btn btn-primary btn-sm" id="hub-brain-save-btn" @onclick="this.Save">
+                    @L("Save Hub Brain Settings", "Lưu cài đặt Hub Brain")
+                </button>
+            </div>
+        </section>
+    </div>
+}
+
+@code {
+    private HubBrainLaunchpadService? _service;
+    private HubBrainLaunchpadService.HubBrainHostSettings? _settings;
+    private HubBrainLaunchpadService.HubBrainHostSettings _baseline = new();
+    private HubBrainLaunchpadService.QuickDiagnoseResult? _diagnoseResult;
+    private bool _saved;
+
+    /// <summary>Optional callback invoked when clicking Quick Diagnose.</summary>
+    [Parameter]
+    public Func<HubBrainLaunchpadService.QuickDiagnoseResult>? DiagnoseCallback { get; set; }
+
+    private bool IsDirty => this._settings is { } s && (
+        s.DirectoryOptIn != this._baseline.DirectoryOptIn
+        || s.HolidayOptIn != this._baseline.HolidayOptIn
+        || !string.Equals(s.ReputationFeedMode, this._baseline.ReputationFeedMode, StringComparison.Ordinal));
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        this._service = this.ServiceProvider.GetService<HubBrainLaunchpadService>();
+        if (this._service is not null)
+        {
+            this._settings = this._service.LoadSettings();
+            this._baseline = Clone(this._settings);
+        }
+    }
+
+    private void RunDiagnose()
+    {
+        if (this._service is null)
+        {
+            return;
+        }
+
+        this._diagnoseResult = this._service.RunQuickDiagnose(this.DiagnoseCallback);
+    }
+
+    private void Save()
+    {
+        if (this._service is null || this._settings is null)
+        {
+            return;
+        }
+
+        this._service.SaveSettings(this._settings);
+        this._settings = this._service.LoadSettings();
+        this._baseline = Clone(this._settings);
+        this._saved = true;
+    }
+
+    private void Discard()
+    {
+        this._settings = Clone(this._baseline);
+        this._saved = false;
+    }
+
+    private static HubBrainLaunchpadService.HubBrainHostSettings Clone(HubBrainLaunchpadService.HubBrainHostSettings s) => new()
+    {
+        DirectoryOptIn = s.DirectoryOptIn,
+        HolidayOptIn = s.HolidayOptIn,
+        ReputationFeedMode = s.ReputationFeedMode,
+    };
+
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+}
