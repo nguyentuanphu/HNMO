@@ -56,6 +56,9 @@ public sealed class ArenaMatch
     /// <summary>Gets the winning player login for Battle Royale.</summary>
     public string? WinnerLogin { get; private set; }
 
+    /// <summary>Gets the winning player character name for Battle Royale.</summary>
+    public string? WinnerCharacterName { get; private set; }
+
     /// <summary>Gets the score of <see cref="ArenaTeam.TeamA"/>.</summary>
     public int TeamAScore { get; private set; }
 
@@ -284,6 +287,7 @@ public sealed class ArenaMatch
     private void FinishRoyale(ArenaParticipant? winner, DateTime nowUtc)
     {
         this.WinnerLogin = winner?.LoginName;
+        this.WinnerCharacterName = winner?.CharacterName;
         this.State = ArenaMatchState.Finished;
         this.FinishedUtc = nowUtc.ToUniversalTime();
     }

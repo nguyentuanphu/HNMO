@@ -157,6 +157,7 @@ internal sealed class Batch21ArenaBattlesTests : GameContextTestBase
         var rules = new ArenaTeamRulesPlugIn(service);
 
         var p1 = await this.EnterArenaPlayerAsync(arena, "Roy1").ConfigureAwait(false);
+        p1.Account!.LoginName = "roy_secret_login";
         var p2 = await this.EnterArenaPlayerAsync(arena, "Roy2").ConfigureAwait(false);
         var p3 = await this.EnterArenaPlayerAsync(arena, "Roy3").ConfigureAwait(false);
 
@@ -181,8 +182,9 @@ internal sealed class Batch21ArenaBattlesTests : GameContextTestBase
         // Eliminate p3; p1 wins Battle Royale (+60 pts).
         await rules.AttackableGotKilledAsync(p3, p1).ConfigureAwait(false);
         Assert.That(match.State, Is.EqualTo(ArenaMatchState.Finished));
-        Assert.That(match.WinnerLogin, Is.EqualTo("Roy1"));
-        Assert.That(service.RankingStore.GetPoints("Roy1"), Is.EqualTo(60));
+        Assert.That(match.WinnerLogin, Is.EqualTo("roy_secret_login"));
+        Assert.That(match.WinnerCharacterName, Is.EqualTo("Roy1"));
+        Assert.That(service.RankingStore.GetPoints("roy_secret_login"), Is.EqualTo(60));
         Assert.That(service.RankingStore.GetPoints("Roy2"), Is.EqualTo(10));
     }
 
@@ -207,6 +209,9 @@ internal sealed class Batch21ArenaBattlesTests : GameContextTestBase
 
         Assert.That(service.JoinQueue(g1a, ArenaMode.GuildWar, out _, out _), Is.True);
         Assert.That(service.JoinQueue(g1b, ArenaMode.GuildWar, out _, out _), Is.True);
+        var signups = service.GetGuildWarSignups();
+        Assert.That(signups, Has.Count.EqualTo(1));
+        Assert.That(signups[0], Is.EqualTo((10u, 2)));
         Assert.That(service.JoinQueue(g2a, ArenaMode.GuildWar, out _, out _), Is.True);
         Assert.That(service.JoinQueue(g2b, ArenaMode.GuildWar, out _, out var match), Is.True);
         Assert.That(match, Is.Not.Null);
@@ -324,6 +329,54 @@ internal sealed class Batch21ArenaBattlesTests : GameContextTestBase
         Assert.That(homeOk, Is.True, homeErr);
         Assert.That(rankingStore.GetPoints("Buyer"), Is.EqualTo(50));
         Assert.That(homePlayer.Inventory!.Items.Count(), Is.EqualTo(1));
+    }
+
+    /// <summary>Verifies legacy Arena shop JSON with Price/Level and no Key deserializes and buys cleanly by index with level clamping.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task Batch38LegacyShopConfigDeserializesPriceLevelWithoutKeyAsync()
+    {
+        var home = this.Create(realm: RealmKind.SeasonSix);
+        var swordDef = new Model.ItemDefinition { Id = Guid.NewGuid(), Group = 0, Number = 1, Name = "Short Sword", Width = 1, Height = 3, Durability = 20, IsActive = true };
+        this.World.Configuration.Items.Add(swordDef);
+
+        var legacyJson = """{"Items":[{"Group":0,"Number":1,"Price":75,"Level":9},{"Group":0,"Number":1,"Price":60,"Level":22}]}""";
+        var cfg = JsonSerializer.Deserialize<ArenaShopConfiguration>(legacyJson)!;
+        Assert.That(cfg.Items, Has.Count.EqualTo(2));
+        Assert.That(cfg.Items[0].Key, Is.Empty);
+        Assert.That(cfg.Items[0].EffectivePrice, Is.EqualTo(75));
+        Assert.That(cfg.Items[0].Level, Is.EqualTo(9));
+        Assert.That(cfg.Items[1].EffectivePrice, Is.EqualTo(60));
+
+        // Explicit PricePoints wins over legacy Price regardless of JSON property order.
+        var orderJson = """{"Price":75,"PricePoints":120}""";
+        Assert.That(JsonSerializer.Deserialize<ArenaShopItem>(orderJson)!.EffectivePrice, Is.EqualTo(120));
+        var zeroOverrideJson = """{"Price":75,"PricePoints":0}""";
+        Assert.That(JsonSerializer.Deserialize<ArenaShopItem>(zeroOverrideJson)!.EffectivePrice, Is.EqualTo(75));
+
+        var store = new JsonStateStore();
+        var rankingStore = new ArenaRankingStore(store, "shop-legacy.json");
+        rankingStore.AddPoints("LegacyBuyer", "LegacyBuyer", 200, "win", ArenaMode.Duel1v1, "m1", home.Clock.UtcNow);
+
+        var shop = new ArenaShopPlugIn { Configuration = cfg };
+        var homePlayer = await this.EnterArenaPlayerAsync(home, "LegacyBuyer").ConfigureAwait(false);
+
+        // Empty key must NOT match keyless items via BuyAsync.
+        var (emptyOk, emptyErr) = await shop.BuyWithStoreAsync(homePlayer, string.Empty, rankingStore).ConfigureAwait(false);
+        Assert.That(emptyOk, Is.False);
+        Assert.That(emptyErr, Is.EqualTo("unknownItem"));
+
+        // Index 0 deducts 75 and grants Level 9 item.
+        var (ok0, err0) = await shop.BuyByIndexWithStoreAsync(homePlayer, 0, rankingStore).ConfigureAwait(false);
+        Assert.That(ok0, Is.True, err0);
+        Assert.That(rankingStore.GetPoints("LegacyBuyer"), Is.EqualTo(125));
+        Assert.That(homePlayer.Inventory!.Items.Single().Level, Is.EqualTo(9));
+
+        // Index 1 deducts 60 and clamps Level 22 -> 15.
+        var (ok1, err1) = await shop.BuyByIndexWithStoreAsync(homePlayer, 1, rankingStore).ConfigureAwait(false);
+        Assert.That(ok1, Is.True, err1);
+        Assert.That(rankingStore.GetPoints("LegacyBuyer"), Is.EqualTo(65));
+        Assert.That(homePlayer.Inventory!.Items.Select(i => i.Level), Is.EquivalentTo(new byte[] { 9, 15 }));
     }
 
     private async Task<Player> EnterArenaPlayerAsync(GameContext context, string name, uint guildId = 0)

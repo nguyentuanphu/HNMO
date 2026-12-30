@@ -39,8 +39,26 @@ public class ArenaShopPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Arena
             (login, price) => rankingStore.RefundPoints(login, price, $"arena_shop_refund:{itemKey}", player.GameContext.Clock.UtcNow));
     }
 
+    /// <summary>Buys an Arena shop item by configuration array index using <paramref name="rankingStore"/> with automatic refund on failure.</summary>
+    public ValueTask<(bool Ok, string Error)> BuyByIndexWithStoreAsync(
+        Player player,
+        int index,
+        HNMO.GameLogic.Arena.ArenaRankingStore rankingStore)
+    {
+        ArgumentNullException.ThrowIfNull(rankingStore);
+        var cfg = this.StateOf(player.GameContext);
+        var ledgerKey = cfg is not null && index >= 0 && index < cfg.Items.Count && !string.IsNullOrWhiteSpace(cfg.Items[index].Key)
+            ? cfg.Items[index].Key
+            : $"index:{index}";
+        return this.BuyByIndexAsync(
+            player,
+            index,
+            (login, price) => rankingStore.TrySpendPoints(login, price, $"arena_shop:{ledgerKey}", player.GameContext.Clock.UtcNow),
+            (login, price) => rankingStore.RefundPoints(login, price, $"arena_shop_refund:{ledgerKey}", player.GameContext.Clock.UtcNow));
+    }
+
     /// <summary>Buys an Arena shop item using <paramref name="trySpendPoints"/> and refunds on inventory failure.</summary>
-    public async ValueTask<(bool Ok, string Error)> BuyAsync(
+    public ValueTask<(bool Ok, string Error)> BuyAsync(
         Player player,
         string itemKey,
         Func<string, int, bool> trySpendPoints,
@@ -49,15 +67,57 @@ public class ArenaShopPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Arena
         ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(trySpendPoints);
 
-        if (this.StateOf(player.GameContext) is not { } cfg || player.Account is not { } account || player.Inventory is null)
+        if (this.StateOf(player.GameContext) is not { } cfg || player.Account is null || player.Inventory is null)
         {
-            return (false, "disabled");
+            return ValueTask.FromResult((false, "disabled"));
+        }
+
+        if (string.IsNullOrWhiteSpace(itemKey))
+        {
+            return ValueTask.FromResult((false, "unknownItem"));
         }
 
         var shopItem = cfg.Items.FirstOrDefault(i => string.Equals(i.Key, itemKey, StringComparison.OrdinalIgnoreCase));
         if (shopItem is null)
         {
-            return (false, "unknownItem");
+            return ValueTask.FromResult((false, "unknownItem"));
+        }
+
+        return BuyItemAsync(player, shopItem, trySpendPoints, refundPoints);
+    }
+
+    /// <summary>Buys an Arena shop item by configuration array index using <paramref name="trySpendPoints"/> and refunds on failure.</summary>
+    public ValueTask<(bool Ok, string Error)> BuyByIndexAsync(
+        Player player,
+        int index,
+        Func<string, int, bool> trySpendPoints,
+        Action<string, int>? refundPoints = null)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        ArgumentNullException.ThrowIfNull(trySpendPoints);
+
+        if (this.StateOf(player.GameContext) is not { } cfg || player.Account is null || player.Inventory is null)
+        {
+            return ValueTask.FromResult((false, "disabled"));
+        }
+
+        if (index < 0 || index >= cfg.Items.Count)
+        {
+            return ValueTask.FromResult((false, "unknownItem"));
+        }
+
+        return BuyItemAsync(player, cfg.Items[index], trySpendPoints, refundPoints);
+    }
+
+    private static async ValueTask<(bool Ok, string Error)> BuyItemAsync(
+        Player player,
+        ArenaShopItem shopItem,
+        Func<string, int, bool> trySpendPoints,
+        Action<string, int>? refundPoints)
+    {
+        if (player.Account is not { } account || player.Inventory is null)
+        {
+            return (false, "disabled");
         }
 
         var def = player.GameContext.Configuration.Items.FirstOrDefault(i => i.Group == shopItem.Group && i.Number == shopItem.Number);
@@ -66,7 +126,8 @@ public class ArenaShopPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Arena
             return (false, "missingDefinition");
         }
 
-        if (!trySpendPoints(account.LoginName, shopItem.PricePoints))
+        var price = shopItem.EffectivePrice;
+        if (!trySpendPoints(account.LoginName, price))
         {
             return (false, "notEnoughPoints");
         }
@@ -74,10 +135,15 @@ public class ArenaShopPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Arena
         var created = player.PersistenceContext.CreateNew<HNMO.DataModel.Entities.Item>();
         created.Definition = def;
         created.Durability = Math.Max((byte)1, def.Durability);
+        if (shopItem.Level > 0)
+        {
+            created.Level = Math.Min((byte)15, shopItem.Level);
+        }
+
         if (!await player.Inventory.AddItemAsync(created).ConfigureAwait(false))
         {
             await player.PersistenceContext.DeleteAsync(created).ConfigureAwait(false);
-            refundPoints?.Invoke(account.LoginName, shopItem.PricePoints);
+            refundPoints?.Invoke(account.LoginName, price);
             return (false, "noSpace");
         }
 
@@ -85,7 +151,7 @@ public class ArenaShopPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Arena
         {
             await player.Inventory.RemoveItemAsync(created).ConfigureAwait(false);
             await player.PersistenceContext.DeleteAsync(created).ConfigureAwait(false);
-            refundPoints?.Invoke(account.LoginName, shopItem.PricePoints);
+            refundPoints?.Invoke(account.LoginName, price);
             return (false, "saveFailed");
         }
 

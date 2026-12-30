@@ -265,6 +265,24 @@ public sealed class ArenaBattleService
         }
     }
 
+    /// <summary>Gets signed-up Guild War member counts per guild ID from the active queue.</summary>
+    /// <returns>Guild ID and signed-up member count pairs ordered by count descending then guild ID.</returns>
+    public IReadOnlyList<(uint GuildId, int Count)> GetGuildWarSignups()
+    {
+        lock (this._lock)
+        {
+            return
+            [
+                .. this._queues[ArenaMode.GuildWar]
+                    .Where(p => p.GuildStatus is { GuildId: > 0 })
+                    .GroupBy(p => p.GuildStatus!.GuildId)
+                    .Select(g => (g.Key, g.Count()))
+                    .OrderByDescending(x => x.Item2)
+                    .ThenBy(x => x.Key),
+            ];
+        }
+    }
+
     /// <summary>Gets snapshots of all active matches.</summary>
     /// <returns>Active match list.</returns>
     public IReadOnlyList<ArenaMatch> GetActiveMatches()
