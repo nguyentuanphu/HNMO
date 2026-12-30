@@ -3,6 +3,8 @@
 // to players, and formats Price changed / NotForSale error banners.
 // Zero deps, strict TS.
 
+import { coinName } from '../coinNames.js';
+
 export type CashShopLocale = 'en' | 'vi';
 
 export interface CashShopBalances {
@@ -45,8 +47,8 @@ export function formatCashShopBalances(
   balances: CashShopBalances | null | undefined,
   locale: CashShopLocale = 'en',
 ): FormattedCashShopBalances {
-  const wcoinC = `${formatInt(balances?.wcoinC)} WCoinC`;
-  const wcoinP = `${formatInt(balances?.wcoinP)} WCoinP`;
+  const wcoinC = `${formatInt(balances?.wcoinC)} ${coinName('WCoinC')}`;
+  const wcoinP = `${formatInt(balances?.wcoinP)} ${coinName('WCoinP')}`;
   const goblinPoints = `${formatInt(balances?.goblinPoints)} GP`;
   const summaryText =
     locale === 'vi'

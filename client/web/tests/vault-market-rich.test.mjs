@@ -3,7 +3,7 @@ import test from 'node:test';
 import {
   formatRichMarketCard,
   formatVaultPager,
-} from '../src/ui/vaultMarketRichFormatter.ts';
+} from '../public/js/ui/vaultMarketRichFormatter.js';
 
 test('clamps Vault pages and formats ActivePage badges and VIP lock hints in EN and VI', () => {
   const en = formatVaultPager({ activePage: 99, totalPages: 4, unlockedPages: 2 }, 'en');
@@ -45,8 +45,8 @@ test('formats rich Market listing cards with Ancient, Excellent, Skill/Luck, Pen
   assert.equal(en.title, 'Dark Spirit +13');
   assert.deepEqual(en.badges, ['Ancient: Hyon', 'Skill', 'Luck', 'Fire · 3 Errtel']);
   assert.deepEqual(en.details, ['Damage +2%', 'Attack Speed +7', 'Pet EXP: 4,500/10,000']);
-  assert.equal(en.priceText, '1,000 WCoinC');
-  assert.equal(en.feeSummaryText, 'Fee 5% (50 WCoinC) · Seller receives 950 WCoinC');
+  assert.equal(en.priceText, '1,000 W Coin (C)');
+  assert.equal(en.feeSummaryText, 'Fee 5% (50 W Coin (C)) · Seller receives 950 W Coin (C)');
 
   const vi = formatRichMarketCard(
     {

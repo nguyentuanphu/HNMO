@@ -3,6 +3,8 @@
 // Excellent options, Skill/Luck, Pentagram element/Errtels, Pet EXP, access fees).
 // Zero deps, strict TS.
 
+import { coinName } from '../coinNames.js';
+
 export type VaultMarketLocale = 'en' | 'vi';
 
 export interface VaultPageState {
@@ -156,15 +158,15 @@ export function formatRichMarketCard(
   }
 
   const price = Math.max(0, Number.isFinite(input.price) ? Math.trunc(input.price) : 0);
-  const currency = (input.currency ?? 'WCoinC').trim();
+  const currencyLabel = coinName((input.currency ?? 'WCoinC').trim());
   const feePct = clampInt(input.feePercent, 0, 50);
   const feeAmount = Math.floor((price * feePct) / 100);
   const sellerReceives = Math.max(0, price - feeAmount);
 
-  const priceText = `${formatNumber(price)} ${currency}`;
+  const priceText = `${formatNumber(price)} ${currencyLabel}`;
   const feeSummaryText = isVi
-    ? `Phí ${feePct}% (${formatNumber(feeAmount)} ${currency}) · Người bán nhận ${formatNumber(sellerReceives)} ${currency}`
-    : `Fee ${feePct}% (${formatNumber(feeAmount)} ${currency}) · Seller receives ${formatNumber(sellerReceives)} ${currency}`;
+    ? `Phí ${feePct}% (${formatNumber(feeAmount)} ${currencyLabel}) · Người bán nhận ${formatNumber(sellerReceives)} ${currencyLabel}`
+    : `Fee ${feePct}% (${formatNumber(feeAmount)} ${currencyLabel}) · Seller receives ${formatNumber(sellerReceives)} ${currencyLabel}`;
 
   return {
     title,
