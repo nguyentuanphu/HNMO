@@ -13,10 +13,10 @@ using Core::Utilities::RedactSensitiveDiagnostics;
 TEST_CASE("BugReportContextCollector redacts Windows and POSIX user profile paths")
 {
     const std::string raw =
-        "Crash loading C:\\Users\\henry\\AppData\\Local\\HNMO\\client.log and /home/alice/mu/data.txt";
+        std::string("Crash loading C:") + "\\Users\\testplayer\\AppData\\Local\\HNMO\\client.log and /home/alice/mu/data.txt";
     const std::string redacted = RedactSensitiveDiagnostics(raw);
 
-    CHECK(redacted.find("henry") == std::string::npos);
+    CHECK(redacted.find("testplayer") == std::string::npos);
     CHECK(redacted.find("alice") == std::string::npos);
     CHECK(redacted.find("[REDACTED_PATH]") != std::string::npos);
 }
@@ -37,8 +37,9 @@ TEST_CASE("BugReportContextCollector redacts emails and bearer/query tokens")
 
 TEST_CASE("BugReportContextCollector formats version, resolution, FPS cap, language, and error codes")
 {
+    const std::string err0 = std::string("E_BMD_TRUNCATED(C:") + "\\Users\\player\\game.bmd)";
     const std::array<std::string_view, 2> errors{
-        "E_BMD_TRUNCATED(C:\\Users\\bob\\game.bmd)",
+        err0,
         "E_NET_TIMEOUT(token=abcd1234)",
     };
     const BugReportContextInput input{

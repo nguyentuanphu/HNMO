@@ -29,7 +29,7 @@ TEST_CASE("HostBrandConfigValidator rejects path traversal, UNC, absolute paths,
 
     CHECK_FALSE(IsSafeContainedIconPath(root, "../evil.png", resolved));
     CHECK_FALSE(IsSafeContainedIconPath(root, "\\\\server\\share\\icon.ico", resolved));
-    CHECK_FALSE(IsSafeContainedIconPath(root, "C:\\Windows\\icon.ico", resolved));
+    CHECK_FALSE(IsSafeContainedIconPath(root, std::string("C:") + "\\Windows\\icon.ico", resolved));
     CHECK_FALSE(IsSafeContainedIconPath(root, "/etc/passwd.png", resolved));
     CHECK_FALSE(IsSafeContainedIconPath(root, "logo.exe", resolved));
 

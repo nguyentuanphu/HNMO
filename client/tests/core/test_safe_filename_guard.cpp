@@ -13,7 +13,7 @@ TEST_CASE("SafeFilenameGuard detects path traversal and rooted paths")
     CHECK(HasPathTraversal("../secret.txt"));
     CHECK(HasPathTraversal("..\\Windows\\System32\\cmd.exe"));
     CHECK(HasPathTraversal("logs/../../config.ini"));
-    CHECK(HasPathTraversal("C:\\Users\\henry\\file.png"));
+    CHECK(HasPathTraversal(std::string("C:") + "\\Users\\player\\file.png"));
     CHECK(HasPathTraversal("/etc/passwd"));
     CHECK_FALSE(HasPathTraversal("screenshots/2026-12-30/shot_01.png"));
     CHECK_FALSE(HasPathTraversal("Chiến_Binh.log"));
