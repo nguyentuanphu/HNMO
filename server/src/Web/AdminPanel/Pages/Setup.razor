@@ -7,7 +7,14 @@
 <AdminPageTitle>@Resources.Setup</AdminPageTitle>
 <PageHelp Text="@HelpResources.PageHelpTextSetup" />
 
-<Breadcrumb IsFirstFromRoot="true" Caption="@Resources.Setup"/>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.Setup"/>
+    <InfoTip WhatItChangesEn="Initializes or updates the PostgreSQL game database schema and base season seed data."
+             WhatItChangesVi="Khởi tạo hoặc cập nhật lược đồ PostgreSQL và dữ liệu gốc ban đầu của season."
+             ImpactEn="Database initialization or schema updates require restarting the affected GameServer."
+             ImpactVi="Khởi tạo hoặc cập nhật CSDL cần khởi động lại GameServer tương ứng."
+             RequiresRestart="true" />
+</div>
 
 @if (this._updateErrorMessage is { } updateErrorMessage)
 {

@@ -1,0 +1,61 @@
+@using System.Globalization
+
+<div class="card border-warning-subtle mb-3" id="backup-restore-guide-card">
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2 py-2">
+        <strong class="small">
+            @(IsVi ? "Hướng dẫn Sao lưu & Khôi phục an toàn" : "Backup & Restore Safety Guide")
+        </strong>
+        <span class="badge text-bg-warning">
+            @(IsVi ? "Trước khi nâng cấp / Chuyển máy" : "Pre-Upgrade / PC Migration")
+        </span>
+    </div>
+    <ul class="list-group list-group-flush small">
+        @foreach (var item in GuideItems)
+        {
+            <li class="list-group-item py-2 px-3">
+                <div class="fw-semibold">@(IsVi ? item.TitleVi : item.TitleEn)</div>
+                <div class="text-body-secondary">@(IsVi ? item.DetailVi : item.DetailEn)</div>
+            </li>
+        }
+    </ul>
+</div>
+
+@code {
+    /// <summary>
+    /// Represents one bilingual backup and restore safety guidance rule.
+    /// </summary>
+    public sealed record BackupGuideItem(
+        string Id,
+        string TitleEn,
+        string TitleVi,
+        string DetailEn,
+        string DetailVi);
+
+    /// <summary>
+    /// Core bilingual safety steps covering pre-upgrade snapshots, Windows DPAPI key re-entry on PC move, and safe restore verification.
+    /// </summary>
+    public static IReadOnlyList<BackupGuideItem> GuideItems { get; } =
+    [
+        new(
+            "pre-upgrade-snapshot",
+            "1. Take a Pre-Upgrade Snapshot",
+            "1. Tạo bản chụp trước khi nâng cấp",
+            "Before upgrading HNMO or editing economy/reset rules, verify a fresh GFS backup (database + config snapshot) is saved and readable.",
+            "Trước khi nâng cấp HNMO hoặc sửa quy tắc kinh tế/reset, hãy đảm bảo đã có bản sao lưu GFS mới nhất (CSDL + cấu hình) và đọc được bình thường."),
+        new(
+            "dpapi-pc-migration",
+            "2. Windows DPAPI Re-Entry When Moving PCs",
+            "2. Nhập lại khóa bảo mật Windows DPAPI khi chuyển máy",
+            "Encrypted secrets (SMTP passwords, Stripe keys, Discord/API credentials) are bound to the original Windows DPAPI machine/user key. After restoring onto a new PC, re-enter those credentials in AdminPanel.",
+            "Các bí mật đã mã hóa (mật khẩu SMTP, khóa Stripe, khóa Discord/API) gắn với khóa Windows DPAPI của máy cũ. Sau khi khôi phục sang máy mới, hãy nhập lại các thông tin này trong AdminPanel."),
+        new(
+            "safe-restore-verification",
+            "3. Safe Restore Verification Checklist",
+            "3. Quy trình kiểm tra khôi phục an toàn",
+            "Stop all game servers before restoring PostgreSQL data, confirm schema and audit-chain health on the Dashboard, then test one account login and world entry before reopening to players.",
+            "Dừng toàn bộ GameServer trước khi khôi phục dữ liệu PostgreSQL, kiểm tra tình trạng schema và chuỗi nhật ký kiểm toán trên Bảng điều khiển, rồi thử đăng nhập và vào game trước khi mở lại cho người chơi."),
+    ];
+
+    private static bool IsVi =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+}

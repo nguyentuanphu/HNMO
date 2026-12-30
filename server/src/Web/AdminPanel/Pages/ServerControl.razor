@@ -6,7 +6,14 @@
 
 <AdminPageTitle>@ServerControlText.Title</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@ServerControlText.Title" />
-<h1>@ServerControlText.Title</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@ServerControlText.Title</h1>
+    <InfoTip WhatItChangesEn="Starts, stops, restarts HNMO server processes, and manages full database backups/restores."
+             WhatItChangesVi="Khởi động, dừng, khởi động lại tiến trình server HNMO và sao lưu/khôi phục toàn bộ CSDL."
+             ImpactEn="Stopping or restarting disconnects active players; backups run safely with integrity verification."
+             ImpactVi="Dừng hoặc khởi động lại sẽ ngắt kết nối người chơi đang online; sao lưu được kiểm tra toàn vẹn."
+             RequiresRestart="false" />
+</div>
 <PageHelp Text="@ServerControlText.Help" />
 
 @if (this._untrustedBrowser)

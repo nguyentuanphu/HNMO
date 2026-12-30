@@ -17,7 +17,14 @@
 }
 
 <div class="alert alert-light">
-    <p>@Resources.NewConfigurationUpdatesAvailable</p>
+    <div class="d-flex align-items-center gap-2 mb-2">
+        <InfoTip WhatItChangesEn="Applies built-in configuration data updates to the active season database."
+                 WhatItChangesVi="Áp dụng các bản cập nhật dữ liệu cấu hình có sẵn cho CSDL season hiện tại."
+                 ImpactEn="Configuration updates require restarting the server process to take effect."
+                 ImpactVi="Cập nhật dữ liệu cấu hình cần khởi động lại tiến trình server để có hiệu lực."
+                 RequiresRestart="true" />
+        <span>@Resources.NewConfigurationUpdatesAvailable</span>
+    </div>
     <p>@Resources.MandatoryUpdatesAreAlwaysAppliedAndCannotBeDeselected</p>
     <p>@Resources.TheUpdatesRequireARestartOfTheServerProcessToTakeEffect</p>
 </div>

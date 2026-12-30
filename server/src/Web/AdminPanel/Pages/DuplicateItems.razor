@@ -6,7 +6,14 @@
 
 <AdminPageTitle>@L("Duplicate items", "Đồ nhân bản")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Duplicate items", "Đồ nhân bản")" />
-<h1>@L("Duplicate items", "Đồ nhân bản")</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@L("Duplicate items", "Đồ nhân bản")</h1>
+    <InfoTip WhatItChangesEn="Toggles hourly duplicate-serial detection scans and runs on-demand database serial checks."
+             WhatItChangesVi="Bật/tắt quét phát hiện trùng serial mỗi giờ và chạy kiểm tra serial trực tiếp trên CSDL."
+             ImpactEn="Flags duplicate serials and assigns missing serials without interrupting live gameplay."
+             ImpactVi="Đánh dấu vật phẩm trùng serial và gắn serial còn thiếu mà không làm gián đoạn game."
+             RequiresRestart="false" />
+</div>
 <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextDuplicateItems" />
 
 @if (this._isLoading)

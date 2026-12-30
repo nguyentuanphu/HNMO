@@ -133,6 +133,10 @@ public static class AdminNavHints
         ["create-connect-server"] = ("Add a connect server", "Thêm server kết nối"),
         ["email-settings"] = ("Sign-up email (SMTP)", "Email đăng ký (SMTP)"),
         ["finish-setup"] = ("Step-by-step host setup", "Thiết lập từng bước"),
+        ["online-guide"] = ("LAN, Tunnel & VPS guide", "Hướng dẫn LAN, Tunnel, VPS"),
+        ["upgrade-readiness"] = ("1.0.9 -> 1.1.0 upgrade check", "Kiểm tra nâng cấp 1.1.0"),
+        ["help-hub"] = ("All guides & FAQ hub", "Trung tâm hướng dẫn & FAQ"),
+        ["remote-support"] = ("Time-bounded Hub consent", "Chấp thuận hỗ trợ từ xa"),
     };
 
     /// <summary>Gets all hints, for tests.</summary>

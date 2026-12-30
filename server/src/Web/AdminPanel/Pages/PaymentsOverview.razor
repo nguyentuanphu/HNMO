@@ -9,7 +9,14 @@
 
 <AdminPageTitle>@Title</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Title" />
-<h1>@Title</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@Title</h1>
+    <InfoTip WhatItChangesEn="Displays read-only player top-up history and 30-day totals across payment methods."
+             WhatItChangesVi="Hiển thị lịch sử nạp của người chơi (chỉ đọc) và tổng hợp 30 ngày theo từng phương thức."
+             ImpactEn="Read-only financial overview; approving transfers happens on /bank-topups."
+             ImpactVi="Trang tổng quan chỉ đọc; xác nhận chuyển khoản thực hiện tại /bank-topups."
+             RequiresRestart="false" />
+</div>
 <PaymentsBetaNotice />
 <PageHelp Text="@HelpText" />
 

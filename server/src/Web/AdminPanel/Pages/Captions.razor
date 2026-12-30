@@ -8,7 +8,14 @@
 <PageHelp Text="@HelpResources.PageHelpTextCaptions" />
 
 <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.Captions" />
-<h3>@Resources.Captions</h3>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h3 class="mb-0">@Resources.Captions</h3>
+    <InfoTip WhatItChangesEn="Refreshes or updates bilingual EN/VI captions for game items, maps, and skills."
+             WhatItChangesVi="Làm mới hoặc cập nhật bản dịch song ngữ EN/VI cho vật phẩm, bản đồ và kỹ năng."
+             ImpactEn="Updates localized labels in AdminPanel and web views without altering gameplay stats."
+             ImpactVi="Cập nhật nhãn hiển thị trong AdminPanel và web mà không thay đổi chỉ số game."
+             RequiresRestart="false" />
+</div>
 
 @if (!this.SetupService.IsInstalled || this.SetupService.IsUpdateRequired)
 {

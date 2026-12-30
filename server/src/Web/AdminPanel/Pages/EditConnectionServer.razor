@@ -5,6 +5,13 @@
 @using HNMO.Web.AdminPanel.Components.ConnectServer
 @using HNMO.Web.AdminPanel.Components.Layout
 
+<div class="mb-2">
+    <InfoTip WhatItChangesEn="Edits ConnectServer listener port, client version, and server list settings."
+             WhatItChangesVi="Chỉnh sửa cổng lắng nghe ConnectServer, phiên bản client và danh sách server."
+             ImpactEn="Port or listener changes require restarting the ConnectServer/host process."
+             ImpactVi="Thay đổi cổng hoặc bộ lắng nghe cần khởi động lại tiến trình ConnectServer/host."
+             RequiresRestart="true" />
+</div>
 <EditShell HelpText="@HelpResources.PageHelpTextEditConnectionServer" Model="@this.Model" ModelType="@this.Type" PersistenceContext="@this.PersistenceContext" IsOwningContext="@this.IsOwningContext" IsReadOnly="@(!this.CanWrite)" SaveContextAsync="@(this.CanWrite ? this.SaveFromChildAsync : null)" DownloadMarkup="@this.DownloadMarkup" EditorsMarkup="@this.GetEditorsMarkup()">
     <ConnectServerConfiguration Model="@((ConnectServerDefinition)this.Model!)" OnValidSubmit="this.SaveChangesAsync" />
 </EditShell>

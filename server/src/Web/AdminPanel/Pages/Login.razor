@@ -9,6 +9,13 @@
 <PageHelp Text="@HelpResources.PageHelpTextLogin" />
 
 
+<div class="d-flex align-items-center gap-2 mb-2">
+    <InfoTip WhatItChangesEn="Authenticates Admin Panel operators via Google OAuth (300s clock-skew tolerance) or local credentials + 2FA."
+             WhatItChangesVi="Xác thực quản trị viên Admin Panel qua Google OAuth (chịu lệch giờ 300s) hoặc tài khoản cục bộ + 2FA."
+             ImpactEn="Starts an authenticated operator session without affecting running GameServers."
+             ImpactVi="Mở phiên đăng nhập quản trị mà không ảnh hưởng tới các GameServer đang chạy."
+             RequiresRestart="false" />
+</div>
 <div class="card shadow-sm">
     <div class="card-body">
         @if (this._needsHostAccount)

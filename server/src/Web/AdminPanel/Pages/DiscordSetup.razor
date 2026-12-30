@@ -12,7 +12,14 @@
 
 <AdminPageTitle>@Resources.Discord</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.Discord"/>
-<h1>@Resources.Discord</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@Resources.Discord</h1>
+    <InfoTip WhatItChangesEn="Configures Discord webhook/bot tokens, event alert channels, and in-game chat bridge rules."
+             WhatItChangesVi="Cấu hình webhook/bot token Discord, kênh thông báo sự kiện và cầu nối chat trong game."
+             ImpactEn="Applies to Discord notifications and chat forwarding; bot token changes require a host restart."
+             ImpactVi="Áp dụng cho thông báo Discord và cầu nối chat; thay đổi bot token cần khởi động lại host."
+             RequiresRestart="true" />
+</div>
 <PageHelp Text="@HelpResources.PageHelpTextDiscordSetup" />
 
 

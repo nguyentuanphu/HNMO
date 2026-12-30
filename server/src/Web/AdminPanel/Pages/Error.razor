@@ -5,7 +5,14 @@
 @using HNMO.Web.AdminPanel.Properties
 
 <AdminPageTitle>@Resources.Error</AdminPageTitle>
-<h1 class="text-danger">@Resources.Error</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="text-danger mb-0">@Resources.Error</h1>
+    <InfoTip WhatItChangesEn="Displays safe fallback error guidance and a link to Server logs without leaking secrets."
+             WhatItChangesVi="Hiển thị hướng dẫn lỗi an toàn và liên kết tới Nhật ký server mà không lộ dữ liệu nhạy cảm."
+             ImpactEn="Read-only error screen; check /server-logs for stack details."
+             ImpactVi="Màn hình lỗi chỉ đọc; xem chi tiết tại /server-logs."
+             RequiresRestart="false" />
+</div>
 <PageHelp Text="@HelpResources.PageHelpTextError" />
 
 <div class="alert alert-danger mt-3" role="alert">

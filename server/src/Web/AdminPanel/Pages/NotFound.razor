@@ -4,6 +4,13 @@
 @using HNMO.Web.AdminPanel.Components.Layout
 @layout MainLayout
 
-<h3>@HNMO.Web.AdminPanel.Properties.Resources.PageNotFound</h3>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h3 class="mb-0">@HNMO.Web.AdminPanel.Properties.Resources.PageNotFound</h3>
+    <InfoTip WhatItChangesEn="Displays a safe 404 route fallback inside AdminPanel."
+             WhatItChangesVi="Hiển thị trang thông báo đường dẫn không tồn tại (404) an toàn trong AdminPanel."
+             ImpactEn="Read-only fallback; use Ctrl+K global search to jump to any valid AdminPanel page."
+             ImpactVi="Trang dự phòng chỉ đọc; nhấn Ctrl+K để tìm và chuyển tới bất kỳ trang hợp lệ nào."
+             RequiresRestart="false" />
+</div>
 <p>@HNMO.Web.AdminPanel.Properties.Resources.PageNotFoundDescription</p>
 <PageHelp Text="@HelpResources.PageHelpTextNotFound" />

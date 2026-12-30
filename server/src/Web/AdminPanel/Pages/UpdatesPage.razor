@@ -7,14 +7,23 @@
    season: one program folder) and the game data updates of this season's database. The old pages /hnmo-update and
    /config-updates open their tab here, so links in docs and older panels keep working. *@
 @using System.Globalization
+@using HNMO.Web.AdminPanel.Components.Dashboard
 @using HNMO.Web.AdminPanel.Properties
 @using HNMO.Web.AdminPanel.Services
 @inject NavigationManager Navigation
 
 <AdminPageTitle>@L("Updates", "Cập nhật")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Updates", "Cập nhật")" />
-<h1>@L("Updates", "Cập nhật")</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@L("Updates", "Cập nhật")</h1>
+    <InfoTip WhatItChangesEn="Applies HNMO binary updates, per-season game data migrations, and desktop client patch manifests."
+             WhatItChangesVi="Cập nhật phiên bản HNMO, nâng cấp dữ liệu game theo season và phát hành bản vá client máy tính."
+             ImpactEn="Applying HNMO program or schema updates restarts affected server processes safely with backups."
+             ImpactVi="Áp dụng cập nhật chương trình hoặc dữ liệu HNMO sẽ sao lưu và khởi động lại tiến trình liên quan."
+             RequiresRestart="true" />
+</div>
 <PageHelp Text="@this.HelpText" />
+<UpdateChannelGuideCard />
 
 <ul class="nav nav-tabs mb-3" role="tablist" id="updates-tabs">
     <li class="nav-item" role="presentation">

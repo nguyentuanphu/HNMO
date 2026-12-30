@@ -8,7 +8,14 @@
 <AdminPageTitle>@L("Commands & Mining", "Lệnh tiện ích & Đào khoáng")</AdminPageTitle>
 
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Commands & Mining", "Lệnh tiện ích & Đào khoáng")" />
-<h1>@L("Commands & Mining", "Lệnh tiện ích & Đào khoáng")</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@L("Commands & Mining", "Lệnh tiện ích & Đào khoáng")</h1>
+    <InfoTip WhatItChangesEn="Toggles /requests auto-reject, /srvinfo rate display, and /qolmine Zen/jewel mining commands."
+             WhatItChangesVi="Bật/tắt lệnh /requests, /srvinfo xem tỷ lệ server và /qolmine đào Zen/ngọc."
+             ImpactEn="Applies immediately to player chat commands in the active season."
+             ImpactVi="Áp dụng ngay cho các lệnh chat tiện ích của người chơi trong season này."
+             RequiresRestart="false" />
+</div>
 <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextQolSettings">
     <ul class="mb-0 mt-1">
         <li>@L("/requests off refuses trades, parties and duels for a player by itself; /requests on allows them again.", "/requests off tự động từ chối giao dịch, tổ đội và thách đấu; /requests on cho phép lại.")</li>

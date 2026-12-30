@@ -1,0 +1,142 @@
+@using System.Globalization
+
+@if (this._isDismissed)
+{
+    <div class="d-flex justify-content-end mb-2" id="host-onboarding-checklist-collapsed">
+        <button type="button"
+                class="btn btn-sm btn-outline-secondary"
+                id="host-onboarding-reopen-btn"
+                title="@(IsVi ? "Mở lại hướng dẫn khởi đầu" : "Show first-run onboarding checklist")"
+                @onclick="() => this._isDismissed = false">
+            @(IsVi ? "Hiện hướng dẫn khởi đầu (5 bước)" : "Show First-Run Onboarding Checklist (5 steps)")
+        </button>
+    </div>
+}
+else
+{
+    var completedCount = this._completedIds.Count;
+    <div class="card border-primary-subtle mb-3" id="host-onboarding-checklist">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2 py-2">
+            <div class="d-flex align-items-center gap-2">
+                <h2 class="h6 mb-0">
+                    @(IsVi ? "Lộ trình khởi đầu cho Host mới" : "First-Run Host Onboarding Checklist")
+                </h2>
+                <span class="badge @(completedCount == Milestones.Count ? "text-bg-success" : "text-bg-primary")">
+                    @completedCount / @Milestones.Count
+                </span>
+            </div>
+            <button type="button"
+                    class="btn btn-sm btn-outline-secondary"
+                    id="host-onboarding-dismiss-btn"
+                    title="@(IsVi ? "Ẩn lộ trình khởi đầu" : "Hide onboarding checklist")"
+                    @onclick="() => this._isDismissed = true">
+                @(IsVi ? "Ẩn" : "Dismiss")
+            </button>
+        </div>
+        <ul class="list-group list-group-flush small">
+            @foreach (var milestone in Milestones)
+            {
+                var isDone = this._completedIds.Contains(milestone.Id);
+                <li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 px-3">
+                    <label class="form-check-label d-flex align-items-start gap-2 mb-0">
+                        <input type="checkbox"
+                               class="form-check-input mt-1"
+                               id="@($"onboarding-chk-{milestone.Id}")"
+                               checked="@isDone"
+                               @onchange="e => this.ToggleMilestone(milestone.Id, e.Value is true)" />
+                        <span>
+                            <strong class="@(isDone ? "text-decoration-line-through text-body-secondary" : string.Empty)">
+                                @milestone.StepNumber. @(IsVi ? milestone.TitleVi : milestone.TitleEn)
+                            </strong>
+                            <span class="d-block text-body-secondary">
+                                @(IsVi ? milestone.SummaryVi : milestone.SummaryEn)
+                            </span>
+                        </span>
+                    </label>
+                    <a class="btn btn-sm btn-outline-primary flex-shrink-0" href="@milestone.Route">
+                        @(IsVi ? "Mở" : "Open")
+                    </a>
+                </li>
+            }
+        </ul>
+    </div>
+}
+
+@code {
+    /// <summary>
+    /// Represents one of the five core first-run onboarding milestones for a new host.
+    /// </summary>
+    public sealed record OnboardingMilestone(
+        string Id,
+        int StepNumber,
+        string Route,
+        string TitleEn,
+        string TitleVi,
+        string SummaryEn,
+        string SummaryVi);
+
+    /// <summary>
+    /// Ordered 5-step onboarding milestones: Host Account &amp; Security, Pick Seasons, Review Gameplay/Rates, Go Online, and Backup &amp; Undo Readiness.
+    /// </summary>
+    public static IReadOnlyList<OnboardingMilestone> Milestones { get; } =
+    [
+        new(
+            "host-security",
+            1,
+            "account/security",
+            "Secure Host Account (2FA & Security)",
+            "Bảo mật tài khoản Host (2FA & Đăng nhập)",
+            "Enable two-factor authentication and verify operator access before opening ports.",
+            "Bật xác thực 2 lớp và kiểm tra quyền quản trị trước khi mở cổng."),
+        new(
+            "pick-seasons",
+            2,
+            "seasons",
+            "Pick Active Seasons",
+            "Chọn các Season hoạt động",
+            "Enable Season 6.3, Season 9, Arena, or Classic 0.97d and inspect their assigned ports.",
+            "Chọn bật Season 6.3, Season 9, Arena hoặc Classic 0.97d và xem cổng kết nối."),
+        new(
+            "gameplay-rates",
+            3,
+            "resets-relife",
+            "Review Gameplay & Rates",
+            "Kiểm tra lối chơi & tỉ lệ (Reset/EXP)",
+            "Confirm reset caps, EXP pacing, and progression rules before players join.",
+            "Kiểm tra giới hạn reset, tốc độ EXP và quy tắc thăng cấp trước khi mở cửa."),
+        new(
+            "go-online",
+            4,
+            "online-guide",
+            "Go Online (/online-guide)",
+            "Mở Online (/online-guide)",
+            "Follow the step-by-step LAN/Tailscale, Cloudflare Tunnel, or VPS port checklist.",
+            "Làm theo từng bước hướng dẫn mở Online qua LAN/Tailscale, Cloudflare Tunnel hoặc VPS."),
+        new(
+            "backup-readiness",
+            5,
+            "db-log-retention",
+            "Verify Backup & Undo Readiness",
+            "Kiểm tra Sao lưu & Khả năng hoàn tác",
+            "Confirm GFS backup retention (7 daily / 4 weekly / 3 monthly) and disk thresholds.",
+            "Xác nhận lịch sao lưu GFS (7 ngày / 4 tuần / 3 tháng) và ngưỡng dung lượng đĩa."),
+    ];
+
+    private readonly HashSet<string> _completedIds = new(StringComparer.Ordinal);
+    private bool _isDismissed;
+
+    private static bool IsVi =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
+    private void ToggleMilestone(string id, bool isChecked)
+    {
+        if (isChecked)
+        {
+            this._completedIds.Add(id);
+        }
+        else
+        {
+            this._completedIds.Remove(id);
+        }
+    }
+}

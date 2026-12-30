@@ -55,6 +55,7 @@ public static class AdminNavCatalog
                 new("account/security", "profile", "oi-lock-locked", "2FA & Security", "Bảo mật 2 lớp (2FA)", "Set up authenticator two-factor security for your admin login.", "Thiết lập xác thực hai lớp cho tài khoản quản trị.", "users", "api-keys", "audit"),
                 new("api-keys", "profile", "oi-share-boxed", "API Keys & MCP", "Khóa API & MCP", "Create scoped API tokens for website bridge and external tools.", "Tạo khóa API cho bridge website và công cụ tự động.", "users", "audit", "host-settings"),
                 new("management-devices", "profile", "oi-tablet", "Management devices", "Thiết bị quản lý", "Pair and revoke private-network management devices with scoped Viewer, Operator, or Administrator roles.", "Ghép nối và thu hồi thiết bị quản lý qua mạng riêng với quyền Chỉ xem, Vận hành hoặc Quản trị viên.", "server-control", "api-keys", "users"),
+                new("remote-support", "profile", "oi-shield", "Remote Support Consent", "Chấp thuận Hỗ trợ Từ xa", "View, enable with expiry, or immediately revoke Hub remote-support consent (off by default).", "Xem, bật có thời hạn hoặc thu hồi ngay quyền hỗ trợ từ xa của Hub (mặc định tắt).", "management-devices", "audit", "api-keys"),
                 new("audit", "profile", "oi-clipboard", "Admin Audit", "Nhật ký quản trị", "Track every operator and API action recorded by the panel.", "Theo dõi mọi thao tác quản trị đã thực hiện.", "activity-log", "api-keys", "users"),
                 new("bug-reports", "profile", "oi-bug", "Bug Reports", "Báo lỗi", "Players' bug reports: answer, reward, send to the developer.", "Báo lỗi của người chơi: trả lời, thưởng, gửi nhà phát triển.", "activity-log", "account-safety"),
             ]),
@@ -212,6 +213,9 @@ public static class AdminNavCatalog
             "Trợ giúp",
             [
                 new("admin-guide", "help", "oi-book", "Admin Guide & Recipes", "Cẩm nang quản trị", "Searchable host manual with step-by-step configuration recipes.", "Tài liệu quản trị có tìm kiếm và các công thức thao tác nhanh.", "", "setup", "import-server"),
+                new("online-guide", "help", "oi-globe", "Go Online Guide (LAN / Tunnel / VPS)", "Hướng dẫn mở Online (LAN / Tunnel / VPS)", "Step-by-step guide for LAN/Tailscale, Cloudflare Tunnel, and VPS ports.", "Hướng dẫn từng bước mở Online qua LAN/Tailscale, Cloudflare Tunnel và cổng VPS.", "", "servers", "domain-https"),
+                new("upgrade-readiness", "help", "oi-task", "1.0.9 -> 1.1.0 Upgrade Readiness", "Kiểm tra nâng cấp 1.0.9 -> 1.1.0", "Pre-flight checklist for PostgreSQL 16, backups, disk headroom, and safe rollback.", "Bảng kiểm tra trước khi nâng cấp: PostgreSQL 16, sao lưu, dung lượng đĩa và hoàn tác an toàn.", "", "updates", "db-log-retention"),
+                new("help-hub", "help", "oi-compass", "Host Help & Guide Hub", "Trung tâm Trợ giúp Host", "Unified searchable hub linking every AdminPanel guide, checklist, safety card, and FAQ.", "Trung tâm tra cứu hợp nhất toàn bộ hướng dẫn, lộ trình, thẻ bảo mật và hỏi đáp.", "", "online-guide", "upgrade-readiness"),
             ]),
     ];
 

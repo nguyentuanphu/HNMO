@@ -11,7 +11,14 @@
 
 <AdminPageTitle>@Resources.MissionsAndRewards</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.MissionsAndRewards" />
-<h1>@Resources.MissionsAndRewards</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@Resources.MissionsAndRewards</h1>
+    <InfoTip WhatItChangesEn="Sets daily/weekly missions, kill/reset targets, and coin/item reward payouts."
+             WhatItChangesVi="Thiết lập nhiệm vụ ngày/tuần, mục tiêu tiêu diệt/reset và phần thưởng coin/vật phẩm."
+             ImpactEn="Updates mission objectives and claimable rewards for the current season immediately."
+             ImpactVi="Cập nhật ngay mục tiêu nhiệm vụ và phần thưởng có thể nhận trong season hiện tại."
+             RequiresRestart="false" />
+</div>
 <PageHelp Text="@HelpResources.PageHelpTextMissionsRewards" />
 
 @if (this._isLoading)

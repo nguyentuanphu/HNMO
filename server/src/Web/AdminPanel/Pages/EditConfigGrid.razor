@@ -17,7 +17,14 @@
 {
     var typeCaption = this.Type.GetPluralizedTypeCaption();
     
-    <h1>@typeCaption</h1>
+    <div class="d-flex align-items-center gap-2 mb-2">
+        <h1 class="mb-0">@typeCaption</h1>
+        <InfoTip WhatItChangesEn="Edits raw GameConfiguration table entries in bulk grid view for advanced administrators."
+                 WhatItChangesVi="Chỉnh sửa hàng loạt bảng cấu hình gốc GameConfiguration dạng lưới cho quản trị nâng cao."
+                 ImpactEn="Writes directly to configuration records; some raw schema changes require reloading or restarting."
+                 ImpactVi="Ghi trực tiếp vào bản ghi cấu hình; một số thay đổi cấu trúc cần tải lại hoặc khởi động lại."
+                 RequiresRestart="true" />
+    </div>
 <PageHelp Text="@HelpResources.PageHelpTextEditConfigGrid" />
 
     <AdminPageTitle>@typeCaption</AdminPageTitle>

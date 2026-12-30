@@ -8,7 +8,14 @@
 
 <AdminPageTitle>@Resources.AccountSafetyPage</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.AccountSafetyPage" />
-<h1>@Resources.AccountSafetyPage</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@Resources.AccountSafetyPage</h1>
+    <InfoTip WhatItChangesEn="Controls the 4-digit Second Password (vault PIN) requirements, item lock wait hours, and new-IP login notifications."
+             WhatItChangesVi="Điều chỉnh yêu cầu Mật khẩu cấp 2 (PIN hòm đồ 4 số), thời gian chờ mở khóa vật phẩm và cảnh báo đăng nhập IP lạ."
+             ImpactEn="Protects player vaults, trades, personal stores, and valuable items; applies across all shared-setting seasons."
+             ImpactVi="Bảo vệ hòm đồ, giao dịch, cửa hàng cá nhân và đồ quý; áp dụng cho các season dùng chung cài đặt."
+             RequiresRestart="false" />
+</div>
 <PageHelp Text="@HelpResources.PageHelpTextAccountSafety" />
 
 <p class="text-muted">@T("The second password is the account's vault PIN (4 digits). When an account has one, the actions switched on here need it once per session: the game's vault lock, /unlock 1234, or the web game's prompt. Players set it on the account page or at the vault. Locked items can't be traded, sold, dropped, put in a personal store or mixed; an unlock needs the second password and waits. Times are Sydney time. Players: /unlock PIN, /lockitem CELL, /lockitem list, /unlockitem CELL PIN.", "Mật khẩu cấp 2 là mã PIN hòm đồ của tài khoản (4 chữ số). Khi tài khoản có mật khẩu này, các thao tác được bật ở đây cần nhập một lần mỗi phiên: ổ khóa hòm đồ trong game, /unlock 1234 hoặc hộp nhập của web game. Người chơi đặt mật khẩu trên trang tài khoản hoặc ở hòm đồ. Vật phẩm bị khóa không thể giao dịch, bán, vứt, bày bán hay ép; mở khóa cần mật khẩu cấp 2 và phải chờ. Thời gian theo giờ Sydney. Người chơi: /unlock PIN, /lockitem Ô, /lockitem list, /unlockitem Ô PIN.")</p>

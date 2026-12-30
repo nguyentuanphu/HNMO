@@ -9,7 +9,14 @@
 
 <AdminPageTitle>@Title</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Title" />
-<h1>@Title</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@Title</h1>
+    <InfoTip WhatItChangesEn="Schedules rotating in-game global notice messages and their broadcast interval."
+             WhatItChangesVi="Thiết lập danh sách thông báo luân phiên trong game và khoảng thời gian lặp lại."
+             ImpactEn="Immediately updates the repeating in-game announcement cycle for this season."
+             ImpactVi="Cập nhật ngay chu kỳ phát thông báo tự động trong game của season này."
+             RequiresRestart="false" />
+</div>
 <PageHelp Text="@HelpText" />
 <PlugInSettingsEditor PlugInType="typeof(ServerAnnouncementsPlugIn)" Id="server-announcements-settings">
     <Fields Context="settings">
