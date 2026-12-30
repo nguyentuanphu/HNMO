@@ -900,5 +900,36 @@ if [ -n "${SERVER_WWWROOT_BEFORE_FILES:-}" ]; then
 fi
 TOTAL_FILES="$(find "$OUT" -type f | wc -l | tr -d ' ')"
 TOTAL_MB="$(du -sm "$OUT" | awk '{print $1}')"
-printf '  %-16s %10s %10s\n' "TOTAL" "$TOTAL_FILES" "${TOTAL_MB} MB"
+printf '  %-16s %10s %10s\n' "TOTAL" "$TOTAL_FILES" "${mb:-$TOTAL_MB} MB"
+
+# Optional 1.1.0 clean root layout (SO-HVR-02) and pre-seeded pgdata-template (SO-HVR-04).
+if [ "${HNMO_BUILD_PGDATA_TEMPLATE:-0}" = 1 ]; then
+  PG_TEMPLATE_BIN="${POSTGRES_DIR:+$POSTGRES_DIR/bin}"
+  PG_TEMPLATE_BIN="${PG_TEMPLATE_BIN:-${POSTGRES_BIN:-/usr/lib/postgresql/16/bin}}"
+  if [ -x "$PG_TEMPLATE_BIN/initdb" ]; then
+    bash "$WEB/tools/hnmo/build-pgdata-template.sh" "$PG_TEMPLATE_BIN" "$OUT/pgdata-template" "$HNMO_VERSION"
+  fi
+fi
+
+if [ "${HNMO_CLEAN_ROOT_LAYOUT:-0}" = 1 ]; then
+  echo "Applying 1.1.0 clean root layout (HNMO Server.exe + app/ + data/)"
+  mkdir -p "$OUT/app" "$OUT/data/pgdata" "$OUT/data/packs" "$OUT/data/backups" "$OUT/data/updates" "$OUT/data/logs" "$OUT/data/config"
+  for item in server web postgres pgdata-template runtime licenses launcher manifest.json manifest.json.sig version.json README.txt; do
+    if [ -e "$OUT/$item" ]; then
+      mv "$OUT/$item" "$OUT/app/"
+    fi
+  done
+  if [ -d "$OUT/Data/packs" ]; then
+    mv "$OUT/Data/packs/"* "$OUT/data/packs/" 2>/dev/null || true
+    rmdir "$OUT/Data/packs" 2>/dev/null || true
+  fi
+  if [ -d "$OUT/Data" ]; then
+    mv "$OUT/Data" "$OUT/app/Data"
+  fi
+  rm -f "$OUT/Start HNMO.bat"
+  if [ -f "$WEB/tools/hnmo/launcher-stub/HNMO.Server.Launcher.csproj" ]; then
+    dotnet publish "$WEB/tools/hnmo/launcher-stub/HNMO.Server.Launcher.csproj" -c Release -r win-x64 --no-self-contained -o "$OUT/" -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false
+    rm -f "$OUT/"*.pdb
+  fi
+fi
 echo "Done: $OUT"

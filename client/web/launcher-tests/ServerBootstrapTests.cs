@@ -1,0 +1,138 @@
+// <copyright file="ServerBootstrapTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+#nullable enable
+
+using System;
+using System.Formats.Tar;
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Threading.Tasks;
+using HNMO.Web;
+using NUnit.Framework;
+using ZstdSharp;
+
+namespace HNMO.Launcher.Tests;
+
+[TestFixture]
+public sealed class ServerBootstrapTests
+{
+    private string _tempDir = null!;
+
+    [SetUp]
+    public void SetUp()
+    {
+        this._tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-bootstrap-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(this._tempDir);
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        if (Directory.Exists(this._tempDir))
+        {
+            Directory.Delete(this._tempDir, recursive: true);
+        }
+    }
+
+    [Test]
+    public void IsSafeArchiveEntryPath_RejectsTraversalAndAbsolutePaths()
+    {
+        string staging = Path.Combine(this._tempDir, "pgdata.staging");
+        Assert.That(PgDataTemplateUnpacker.IsSafeArchiveEntryPath("../evil", staging, out _), Is.False);
+        Assert.That(PgDataTemplateUnpacker.IsSafeArchiveEntryPath("/etc/passwd", staging, out _), Is.False);
+        Assert.That(PgDataTemplateUnpacker.IsSafeArchiveEntryPath(Environment.SystemDirectory, staging, out _), Is.False);
+        Assert.That(PgDataTemplateUnpacker.IsSafeArchiveEntryPath("./PG_VERSION", staging, out string dest), Is.True);
+        Assert.That(dest, Is.EqualTo(Path.Combine(staging, "PG_VERSION")));
+    }
+
+    [Test]
+    public async Task TryUnpackAsync_GeneratesUniquePasswords_HardensPgHba_And_PreservesExistingCluster()
+    {
+        string templateDir = Path.Combine(this._tempDir, "template");
+        Directory.CreateDirectory(templateDir);
+        string archivePath = Path.Combine(templateDir, "pgdata-template.tar.zst");
+
+        long uncompressedBytes = CreateMinimalTarZst(archivePath, "PG_VERSION", "16\n");
+        string sha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(archivePath))).ToLowerInvariant();
+        File.WriteAllText(Path.Combine(templateDir, "pgdata-template.meta.json"), JsonSerializer.Serialize(new
+        {
+            schemaVersion = 1,
+            postgresVersion = "16.4",
+            archiveFile = "pgdata-template.tar.zst",
+            sha256,
+            uncompressedBytes = Math.Max(4096, uncompressedBytes * 4),
+            hnmoVersion = "1.1.0",
+        }));
+
+        string pg1 = Path.Combine(this._tempDir, "install1", "pgdata");
+        string cfg1 = Path.Combine(this._tempDir, "install1", "config");
+        var res1 = await PgDataTemplateUnpacker.TryUnpackAsync(templateDir, pg1, cfg1, "16.4", 2L * 1024 * 1024 * 1024);
+
+        string pg2 = Path.Combine(this._tempDir, "install2", "pgdata");
+        string cfg2 = Path.Combine(this._tempDir, "install2", "config");
+        var res2 = await PgDataTemplateUnpacker.TryUnpackAsync(templateDir, pg2, cfg2, "16.4", 2L * 1024 * 1024 * 1024);
+
+        Assert.That(res1.UsedTemplate, Is.True);
+        Assert.That(res2.UsedTemplate, Is.True);
+        Assert.That(res1.GeneratedAppPassword, Is.Not.Null.And.Not.EqualTo(res2.GeneratedAppPassword));
+        Assert.That(File.ReadAllText(Path.Combine(pg1, "PG_VERSION")).Trim(), Is.EqualTo("16"));
+
+        string pgHba = File.ReadAllText(Path.Combine(pg1, "pg_hba.conf"));
+        Assert.That(pgHba, Does.Contain("scram-sha-256"));
+        Assert.That(pgHba, Does.Not.Contain("trust"));
+
+        // Existing PG_VERSION must never be overwritten.
+        var existingRes = await PgDataTemplateUnpacker.TryUnpackAsync(templateDir, pg1, cfg1, "16.4", 2L * 1024 * 1024 * 1024);
+        Assert.That(existingRes.UsedTemplate, Is.False);
+        Assert.That(existingRes.FallbackToLiveInit, Is.False);
+
+        // Version mismatch falls back cleanly to live init.
+        string pg3 = Path.Combine(this._tempDir, "install3", "pgdata");
+        string cfg3 = Path.Combine(this._tempDir, "install3", "config");
+        var mismatch = await PgDataTemplateUnpacker.TryUnpackAsync(templateDir, pg3, cfg3, "17.0", 2L * 1024 * 1024 * 1024);
+        Assert.That(mismatch.UsedTemplate, Is.False);
+        Assert.That(mismatch.FallbackToLiveInit, Is.True);
+    }
+
+    [Test]
+    public void EmptySchemaRecoveryGuard_RefusesWhenPlayerDataExists_And_CapsRetries()
+    {
+        string stateDir = Path.Combine(this._tempDir, "state");
+
+        var refuse = EmptySchemaRecoveryGuard.Evaluate(
+            accountCount: 3,
+            characterCount: 1,
+            catalogSeedRowCount: 0,
+            startupHitNoDataInstalledError: true,
+            stateDir);
+        Assert.That(refuse.Action, Is.EqualTo(EmptySchemaRecoveryAction.RefusePlayerDataPresent));
+
+        var first = EmptySchemaRecoveryGuard.Evaluate(0, 0, 0, true, stateDir);
+        Assert.That(first.Action, Is.EqualTo(EmptySchemaRecoveryAction.AutoReseed));
+
+        var second = EmptySchemaRecoveryGuard.Evaluate(0, 0, 0, true, stateDir);
+        Assert.That(second.Action, Is.EqualTo(EmptySchemaRecoveryAction.RetryLimitReached));
+    }
+
+    private static long CreateMinimalTarZst(string archivePath, string fileName, string content)
+    {
+        using var tarBuffer = new MemoryStream();
+        using (var writer = new TarWriter(tarBuffer, TarEntryFormat.Pax, leaveOpen: true))
+        {
+            var entry = new PaxTarEntry(TarEntryType.RegularFile, fileName);
+            byte[] payload = Encoding.UTF8.GetBytes(content);
+            entry.DataStream = new MemoryStream(payload);
+            writer.WriteEntry(entry);
+        }
+
+        byte[] tarBytes = tarBuffer.ToArray();
+        using var outFs = File.Create(archivePath);
+        using var zstd = new CompressionStream(outFs);
+        zstd.Write(tarBytes, 0, tarBytes.Length);
+        return tarBytes.Length;
+    }
+}
