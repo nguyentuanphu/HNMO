@@ -99,9 +99,13 @@ void CHnmoAddStatsWindow::Tick()
 {
     if (!m_Open || CharacterAttribute == nullptr || Hero == nullptr)
         return;
-    const StatPoints current{CharacterAttribute->Strength, CharacterAttribute->Dexterity, CharacterAttribute->Vitality,
-                             CharacterAttribute->Energy, CharacterAttribute->Charisma};
-    Show(current, CharacterAttribute->LevelUpPoint, gCharacterManager.GetBaseClass(Hero->Class) == CLASS_DARK_LORD);
+    const StatPoints current{static_cast<int>(CharacterAttribute->Strength),
+                             static_cast<int>(CharacterAttribute->Dexterity),
+                             static_cast<int>(CharacterAttribute->Vitality),
+                             static_cast<int>(CharacterAttribute->Energy),
+                             static_cast<int>(CharacterAttribute->Charisma)};
+    Show(current, static_cast<int>(CharacterAttribute->LevelUpPoint),
+         gCharacterManager.GetBaseClass(Hero->Class) == CLASS_DARK_LORD);
 }
 
 void CHnmoAddStatsWindow::Show(const StatPoints& current, int available, bool hasCommand)
