@@ -1306,7 +1306,7 @@ void CMixRecipeMgr::OpenRecipeFile(const wchar_t* szFileName)
     iSize = sizeof(MIX_RECIPE);
     for (j = 0; j < MAX_MIX_TYPES; ++j)
     {
-        if (feof(fp.get()) || iNumMixRecipes[j] > 1000)
+        if (feof(fp.get()) || iNumMixRecipes[j] < 0 || iNumMixRecipes[j] > 1000)
         {
             wchar_t Text[256];
             mu_swprintf(Text, L"%ls - Version not matched.", szFileName);

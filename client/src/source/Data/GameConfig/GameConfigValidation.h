@@ -17,6 +17,14 @@ namespace GameConfigValidation
 {
 int ValidateServerPort(int value, int defaultPort);
 std::wstring ValidateServerIP(const std::wstring& value, const std::wstring& defaultIP);
+int ValidateWindowWidth(int value, int defaultWidth);
+int ValidateWindowHeight(int value, int defaultHeight);
+int ValidateAudioVolume(int value, int defaultVolume);
+// -1 (or <= 0) means uncapped; positive values are clamped to [15, 500].
+int ValidateFpsCap(int value);
+// Safe integer parser for config.ini values: returns `defaultValue` on empty/malformed/overflow text,
+// otherwise clamps into [minValue, maxValue].
+int ParseBoundedInt(std::wstring_view text, int defaultValue, int minValue, int maxValue);
 // config.ini WebPort as written: 0 when empty, the number when it is a whole number 0..65535 (blanks around it
 // ignored), and -1 otherwise, so a typo is refused rather than read as another port.
 int ParseWebPort(const std::wstring& value);

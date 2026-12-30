@@ -496,3 +496,10 @@ mu_add_test(
         ${CMAKE_SOURCE_DIR}/tests/data/ClientFolderScope.cpp
     LINK_LIBS MuClient
 )
+
+mu_add_test(
+    NAME render_fallback_guard_tests
+    SOURCES
+        test_render_fallback_guard.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Render/Renderer/RenderFallbackGuard.cpp
+)

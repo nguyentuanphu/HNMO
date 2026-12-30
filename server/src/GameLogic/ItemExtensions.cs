@@ -465,9 +465,14 @@ public static class ItemExtensions
     public static IReadOnlyList<(AttributeDefinition Attr, int Value)> GetRequirements(this Item item, GameConfiguration gameConfiguration)
     {
         item.ThrowNotInitializedProperty(item.Definition is null, nameof(item.Definition));
+        if (item.Definition.Requirements is not { Count: > 0 } definitionRequirements)
+        {
+            return Array.Empty<(AttributeDefinition Attr, int Value)>();
+        }
+
         ResolvedItemStatProfile? profile = null;
-        var requirements = new List<(AttributeDefinition Attr, int Value)>(item.Definition.Requirements.Count);
-        foreach (var requirement in item.Definition.Requirements)
+        var requirements = new List<(AttributeDefinition Attr, int Value)>(definitionRequirements.Count);
+        foreach (var requirement in definitionRequirements)
         {
             requirements.Add(item.GetRequirement(requirement, gameConfiguration, ref profile));
         }

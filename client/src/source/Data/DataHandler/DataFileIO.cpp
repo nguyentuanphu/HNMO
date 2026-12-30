@@ -2,11 +2,24 @@
 #include "DataFileIO.h"
 #include "Engine/Object/ZzzInfomation.h"
 #include "Core/Platform/WinCompat.h"
+#include <limits>
 
 namespace DataFileIO
 {
     std::unique_ptr<BYTE[]> ReadBuffer(FILE* fp, const IOConfig& config, DWORD* outChecksum)
     {
+        if (!fp || config.itemSize <= 0 || config.itemCount <= 0)
+        {
+            ReportError(L"Invalid file handle or record dimensions");
+            return nullptr;
+        }
+        const std::size_t itemSize = static_cast<std::size_t>(config.itemSize);
+        const std::size_t itemCount = static_cast<std::size_t>(config.itemCount);
+        if (itemCount > static_cast<std::size_t>(std::numeric_limits<int>::max()) / itemSize)
+        {
+            ReportError(L"Buffer size overflow");
+            return nullptr;
+        }
         int bufferSize = config.itemSize * config.itemCount;
         auto buffer = std::make_unique<BYTE[]>(bufferSize);
 
