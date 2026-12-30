@@ -2,6 +2,8 @@
 // clearly why a purchase is blocked (plugin disabled, outside safezone, or
 // insufficient WCoinC / WCoinP / GoblinPoints). Zero deps, strict TS.
 
+import { coinName } from '../coinNames.js';
+
 export type XShopLocale = 'en' | 'vi';
 
 export type XShopCurrency = 'WCoinC' | 'WCoinP' | 'GoblinPoints';
@@ -83,6 +85,7 @@ export function buildXShopStatusBanner(
   const price = safeInt(input.price);
   const balance = safeInt(input.balance);
   const currency: XShopCurrency = input.currency ?? 'WCoinC';
+  const currencyLabel = coinName(currency);
 
   if (price > 0 && balance < price) {
     const missing = price - balance;
@@ -91,10 +94,10 @@ export function buildXShopStatusBanner(
       canPurchase: false,
       reason: 'insufficient-funds',
       severity: 'warning',
-      title: isVi ? `Không đủ ${currency}` : `Insufficient ${currency}`,
+      title: isVi ? `Không đủ ${currencyLabel}` : `Insufficient ${currencyLabel}`,
       message: isVi
-        ? `Cần ${fmt(price)} ${currency} nhưng bạn chỉ có ${fmt(balance)} (thiếu ${fmt(missing)}).`
-        : `Requires ${fmt(price)} ${currency}, you have ${fmt(balance)} (short by ${fmt(missing)}).`,
+        ? `Cần ${fmt(price)} ${currencyLabel} nhưng bạn chỉ có ${fmt(balance)} (thiếu ${fmt(missing)}).`
+        : `Requires ${fmt(price)} ${currencyLabel}, you have ${fmt(balance)} (short by ${fmt(missing)}).`,
       actionHint: isVi
         ? 'Tham gia sự kiện hoặc kiểm tra số dư tài khoản để bổ sung.'
         : 'Earn more from events or check your account balance.',
