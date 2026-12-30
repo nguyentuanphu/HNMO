@@ -31,6 +31,7 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
     private readonly bool _isOwner;
     private volatile bool _savesBlocked;
     private volatile bool _indeterminateCoinCommit;
+    private volatile bool _lastSaveFailedBeforeCommit;
     private bool _coinCommitAttempted;
     private int _suspensions;
     private IDbContextTransaction? _edit;
@@ -58,6 +59,9 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
 
     /// <inheritdoc />
     public bool HasIndeterminateCoinCommit => this._indeterminateCoinCommit;
+
+    /// <inheritdoc />
+    public bool LastSaveFailedBeforeCommit => this._lastSaveFailedBeforeCommit;
 
     /// <summary>Gets the context of the database.</summary>
     public DbContext Context { get; }
@@ -92,6 +96,7 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
             PendingPostCommitBatch? pendingPostCommit = null;
             this._coinCommitAttempted = false;
             this._indeterminateCoinCommit = false;
+            this._lastSaveFailedBeforeCommit = false;
             try
             {
                 for (var attempt = 1; ; attempt++)
@@ -101,6 +106,7 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
                         return false;
                     }
 
+                    this._lastSaveFailedBeforeCommit = false;
                     try
                     {
                         (changes, pendingPostCommit) = await this.SaveOnceAsync(this._edit is null, cancellationToken).ConfigureAwait(false);
@@ -183,16 +189,31 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
 
                 // Capture the full connection string before swapping: SetDbConnection disposes the partner's owned connection.
                 var otherConnectionString = otherEf.Context.Database.GetConnectionString() ?? otherConnection.ConnectionString;
-                await using var transaction = await this.Context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+                this._indeterminateCoinCommit = false;
+                otherEf._indeterminateCoinCommit = false;
+                this._lastSaveFailedBeforeCommit = false;
+                otherEf._lastSaveFailedBeforeCommit = false;
+                IDbContextTransaction transaction;
+                try
+                {
+                    transaction = await this.Context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch
+                {
+                    this._lastSaveFailedBeforeCommit = true;
+                    otherEf._lastSaveFailedBeforeCommit = true;
+                    throw;
+                }
+
+                await using var ownedTransaction = transaction;
                 var sharedConnection = this.Context.Database.GetDbConnection();
-                var dbTransaction = transaction.GetDbTransaction();
+                var dbTransaction = ownedTransaction.GetDbTransaction();
                 var connectionSwapped = false;
                 PendingPostCommitBatch? selfPostCommit = null;
                 PendingPostCommitBatch? otherPostCommit = null;
                 var committed = false;
+                var txCommitAttempted = false;
                 var coinCommitAttempted = false;
-                this._indeterminateCoinCommit = false;
-                otherEf._indeterminateCoinCommit = false;
                 try
                 {
                     (_, selfPostCommit) = await this.SaveOnceAsync(false, cancellationToken).ConfigureAwait(false);
@@ -203,7 +224,8 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
                     (_, otherPostCommit) = await otherEf.SaveOnceAsync(false, cancellationToken).ConfigureAwait(false);
 
                     coinCommitAttempted = (selfPostCommit?.HasChanges is true) || (otherPostCommit?.HasChanges is true);
-                    await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                    txCommitAttempted = true;
+                    await ownedTransaction.CommitAsync(cancellationToken).ConfigureAwait(false);
                     committed = true;
                     selfPostCommit?.Commit();
                     otherPostCommit?.Commit();
@@ -213,12 +235,17 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
                 }
                 catch (Exception ex) when (SaveErrors.IsRejected(ex))
                 {
-                    await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+                    await ownedTransaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
                     throw new PersistenceConflictException("The database rejected the atomic trade save.", ex);
                 }
                 catch
                 {
-                    if (coinCommitAttempted)
+                    if (!txCommitAttempted)
+                    {
+                        this._lastSaveFailedBeforeCommit = true;
+                        otherEf._lastSaveFailedBeforeCommit = true;
+                    }
+                    else if (coinCommitAttempted)
                     {
                         this._indeterminateCoinCommit = true;
                         otherEf._indeterminateCoinCommit = true;
@@ -226,7 +253,7 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
 
                     try
                     {
-                        await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+                        await ownedTransaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
                     }
                     catch
                     {
@@ -466,11 +493,27 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
                 return false;
             }
 
-            await using var transaction = this._edit is null ? await this.Context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false) : null;
+            this._indeterminateCoinCommit = false;
+            this._lastSaveFailedBeforeCommit = false;
+            IDbContextTransaction? transaction = null;
+            if (this._edit is null)
+            {
+                try
+                {
+                    transaction = await this.Context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch
+                {
+                    this._lastSaveFailedBeforeCommit = true;
+                    throw;
+                }
+            }
+
+            await using var ownedTransaction = transaction;
             PendingPostCommitBatch? pendingPostCommit = null;
             var committed = false;
+            var txCommitAttempted = false;
             var coinCommitAttempted = false;
-            this._indeterminateCoinCommit = false;
             try
             {
                 if (prepare is not null && !await prepare().ConfigureAwait(false))
@@ -480,10 +523,11 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
 
                 (changes, pendingPostCommit) = await this.SaveOnceAsync(false, cancellationToken).ConfigureAwait(false);
                 await complete().ConfigureAwait(false);
-                if (transaction is not null)
+                if (ownedTransaction is not null)
                 {
                     coinCommitAttempted = pendingPostCommit?.HasChanges is true;
-                    await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                    txCommitAttempted = true;
+                    await ownedTransaction.CommitAsync(cancellationToken).ConfigureAwait(false);
                     committed = true;
                     pendingPostCommit?.Commit();
                     this.Context.ChangeTracker.AcceptAllChanges();
@@ -491,6 +535,7 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
                 else
                 {
                     coinCommitAttempted = pendingPostCommit?.HasChanges is true;
+                    txCommitAttempted = true;
                     await this.EndEditAsync(cancellationToken, pendingPostCommit).ConfigureAwait(false);
                     committed = true;
                 }
@@ -501,7 +546,11 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
             }
             catch
             {
-                if (coinCommitAttempted)
+                if (!txCommitAttempted)
+                {
+                    this._lastSaveFailedBeforeCommit = true;
+                }
+                else if (coinCommitAttempted)
                 {
                     this._indeterminateCoinCommit = true;
                 }
@@ -553,6 +602,19 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
 
         // The database doesn't have a new object, so that there's nothing to delete.
         entry.State = entry.State is EntityState.Added ? EntityState.Detached : state;
+    }
+
+    private static bool IsConnectionRefused(Exception exception)
+    {
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is System.Net.Sockets.SocketException { SocketErrorCode: System.Net.Sockets.SocketError.ConnectionRefused })
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Stores the origins of new items.</summary>
@@ -658,6 +720,11 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
                 this._logger.LogWarning(ex, "The database has rejected the changes. Objects: {Objects}", objects);
                 throw new PersistenceConflictException($"The database has rejected the changes. Objects: {objects}", ex);
             }
+            catch (Exception ex) when (IsConnectionRefused(ex))
+            {
+                this._lastSaveFailedBeforeCommit = true;
+                throw;
+            }
         }
 
         var existingTransaction = this.Context.Database.CurrentTransaction;
@@ -744,6 +811,10 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
             if (this._coinCommitAttempted)
             {
                 this._indeterminateCoinCommit = true;
+            }
+            else
+            {
+                this._lastSaveFailedBeforeCommit = true;
             }
 
             throw;

@@ -164,13 +164,17 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
 #pragma warning restore CA1031
             {
                 logger.LogError(ex, "The progress of a player couldn't be saved.");
-                if (hasBegun && this.Context.HasIndeterminateCoinCommit)
+                if (!hasBegun || this.Context.LastSaveFailedBeforeCommit)
                 {
-                    this.HandleUnknownOutcome();
-                    return null;
+                    return false;
                 }
 
-                return false;
+                if (this.Context.HasIndeterminateCoinCommit)
+                {
+                    this.HandleUnknownOutcome();
+                }
+
+                return null;
             }
         });
     }
@@ -241,13 +245,18 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
 #pragma warning restore CA1031
         {
             logger.LogError(ex, "An atomic trade save failed.");
-            if (hasBegun && (this.Context.HasIndeterminateCoinCommit || other.Context.HasIndeterminateCoinCommit))
+            if (!hasBegun || this.Context.LastSaveFailedBeforeCommit || other.Context.LastSaveFailedBeforeCommit)
+            {
+                return TradeSaveResult.NotSaved;
+            }
+
+            if (this.Context.HasIndeterminateCoinCommit || other.Context.HasIndeterminateCoinCommit)
             {
                 this.HandleUnknownOutcome();
                 other.HandleUnknownOutcome();
             }
 
-            return hasBegun ? TradeSaveResult.Unknown : TradeSaveResult.NotSaved;
+            return TradeSaveResult.Unknown;
         }
     }
 
