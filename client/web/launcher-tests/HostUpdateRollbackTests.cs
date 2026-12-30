@@ -6,6 +6,7 @@
 
 using System;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using HNMO.Web;
 using NUnit.Framework;
@@ -47,6 +48,73 @@ public sealed class HostUpdateRollbackTests
         var before = new HostDataParitySnapshot(AccountCount: 10, CharacterCount: 15, ItemCount: 200);
         Assert.That(HostUpdateJournal.CheckDataParity(before, new HostDataParitySnapshot(10, 15, 200)), Is.True);
         Assert.That(HostUpdateJournal.CheckDataParity(before, new HostDataParitySnapshot(9, 15, 200)), Is.False);
+    }
+
+    /// <summary>The old program is back when the new one can't be put in place.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task ApplyAndVerifyAsync_NewVersionCannotBePlaced_BringsTheOldOneBackAsync()
+    {
+        var (root, updates, backup) = this.PrepareSwap("place");
+
+        var result = await HostUpdateJournal.ApplyAndVerifyAsync(root, updates, Path.Combine(root, "missing"), "1.0.9", "1.1.0", backup, _ => Task.FromResult(true));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.RolledBack, Is.True);
+            Assert.That(File.ReadAllText(Path.Combine(root, "app", "version")), Is.EqualTo("old"));
+            Assert.That(HostUpdateJournal.ReadJournal(updates)?.Phase, Is.EqualTo(HostUpdateJournalPhases.RolledBack));
+        });
+    }
+
+    /// <summary>The host is only told that the data was restored when it was, and a cancelled update is still undone.</summary>
+    /// <param name="restore">What the way back of the data does.</param>
+    /// <param name="cancel">Whether the update is cancelled while the new version is checked.</param>
+    /// <param name="restored">Whether the data is restored.</param>
+    /// <returns>The test task.</returns>
+    [TestCase("works", false, true)]
+    [TestCase("works", true, true)]
+    [TestCase("fails", false, false)]
+    [TestCase("throws", false, false)]
+    public async Task ApplyAndVerifyAsync_RolledBack_SaysWhatHappenedToTheDataAsync(string restore, bool cancel, bool restored)
+    {
+        var (root, updates, backup) = this.PrepareSwap($"{restore}{cancel}");
+        var next = Path.Combine(root, "next");
+        Directory.CreateDirectory(next);
+        File.WriteAllText(Path.Combine(next, "version"), "new");
+        using var cancellation = new CancellationTokenSource();
+
+        var result = await HostUpdateJournal.ApplyAndVerifyAsync(
+            root,
+            updates,
+            next,
+            "1.0.9",
+            "1.1.0",
+            backup,
+            _ =>
+            {
+                if (cancel)
+                {
+                    cancellation.Cancel();
+                }
+
+                return Task.FromResult(false);
+            },
+            token =>
+            {
+                token.ThrowIfCancellationRequested();
+                return restore == "throws" ? throw new IOException("disk") : Task.FromResult(restore == "works");
+            },
+            dbMigrationStarted: true,
+            cancellationToken: cancellation.Token);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.RolledBack, Is.True);
+            Assert.That(File.ReadAllText(Path.Combine(root, "app", "version")), Is.EqualTo("old"));
+            Assert.That(result.MessageEn, restored ? Does.Contain("data was restored") : Does.Contain("NOT be restored"));
+            Assert.That(HostUpdateJournal.ReadJournal(updates)?.Phase, Is.EqualTo(HostUpdateJournalPhases.RolledBack));
+        });
     }
 
     [Test]
@@ -125,5 +193,15 @@ public sealed class HostUpdateRollbackTests
         Assert.That(committed.Phase, Is.EqualTo(HostUpdateJournalPhases.Committed));
         Assert.That(File.ReadAllText(Path.Combine(appDir, "ver.txt")), Is.EqualTo("1.1.1"));
         Assert.That(File.ReadAllText(Path.Combine(dataDir, "player-save.txt")), Is.EqualTo("keep-me"));
+    }
+
+    private (string Root, string Updates, string Backup) PrepareSwap(string name)
+    {
+        var root = Path.Combine(this._tempDir, name);
+        Directory.CreateDirectory(Path.Combine(root, "app"));
+        File.WriteAllText(Path.Combine(root, "app", "version"), "old");
+        var backup = Path.Combine(root, "backup.dump");
+        File.WriteAllText(backup, "backup");
+        return (root, Path.Combine(root, "updates"), backup);
     }
 }

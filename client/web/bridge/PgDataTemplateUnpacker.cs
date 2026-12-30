@@ -44,6 +44,9 @@ internal static class PgDataTemplateUnpacker
 {
     private const long ExtraSafetyMarginBytes = 256L * 1024 * 1024;
 
+    // PostgreSQL doesn't start when pg_hba.conf begins with a byte order mark.
+    private static readonly Encoding Utf8WithoutBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+
     /// <summary>Generates a fresh CSPRNG base64url password (at least 32 random bytes).</summary>
     public static string GenerateFreshPassword(int byteLength = 32)
     {
@@ -303,7 +306,7 @@ internal static class PgDataTemplateUnpacker
             "# HNMO hardened loopback-only authentication\n" +
             "host    all             all             127.0.0.1/32            scram-sha-256\n" +
             "host    all             all             ::1/128                 scram-sha-256\n";
-        await File.WriteAllTextAsync(Path.Combine(stagingDir, "pg_hba.conf"), pgHba, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+        await File.WriteAllTextAsync(Path.Combine(stagingDir, "pg_hba.conf"), pgHba, Utf8WithoutBom, cancellationToken).ConfigureAwait(false);
 
         var creds = JsonSerializer.Serialize(new
         {
@@ -313,7 +316,7 @@ internal static class PgDataTemplateUnpacker
             rotatedUtc = DateTimeOffset.UtcNow,
         });
         string credsPath = Path.Combine(configDir, "pg-credentials.json");
-        await File.WriteAllTextAsync(credsPath, creds, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+        await File.WriteAllTextAsync(credsPath, creds, Utf8WithoutBom, cancellationToken).ConfigureAwait(false);
 
         if (!OperatingSystem.IsWindows())
         {
