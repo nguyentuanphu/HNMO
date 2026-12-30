@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Page_Title" xml:space="preserve">
+    <value>Fun / Lucky x2 Mode &amp; FunCloneTag</value>
+  </data>
+  <data name="FunCloneTag_Badge" xml:space="preserve">
+    <value>[Fun/Clone]</value>
+  </data>
+  <data name="FunCloneTag_Tooltip" xml:space="preserve">
+    <value>[Fun/Clone] item created by Lucky x2 or GM /dup. Excluded from Cross-Host Arena and competitive leaderboards.</value>
+  </data>
+  <data name="Enabled_Label" xml:space="preserve">
+    <value>Enable Fun / Lucky x2 Mode (per season)</value>
+  </data>
+  <data name="LuckyDoubleChancePercent_Label" xml:space="preserve">
+    <value>Lucky x2 Bonus Copy Chance (0–25%)</value>
+  </data>
+  <data name="GmCloneCommandEnabled_Label" xml:space="preserve">
+    <value>Enable GM /dup Command</value>
+  </data>
+  <data name="MaxDailyGmClones_Label" xml:space="preserve">
+    <value>Max Daily GM /dup Cap (1–100)</value>
+  </data>
+  <data name="BindFunClonesToAccount_Label" xml:space="preserve">
+    <value>Bind [Fun/Clone] Items to Account</value>
+  </data>
+  <data name="NostalgicVaultChaosRitualEnabled_Label" xml:space="preserve">
+    <value>Nostalgic Vault / Chaos Dupe Ritual (In-Game)</value>
+  </data>
+  <data name="NostalgicVaultChaosRitual_HowItHappens" xml:space="preserve">
+    <value>How it happens: Place an eligible item into the Vault or Chaos Machine, close/cancel within 2 seconds, and immediately re-open or move it to trigger a clean DB-safe [Fun/Clone] duplicate (daily cap 1–20, default 3).</value>
+  </data>
+  <data name="NostalgicVaultChaosRitual_Warning" xml:space="preserve">
+    <value>Warning: Cloned items carry [Fun/Clone], use fresh unique serials, respect Classic 0.97d bounds, and can be removed anytime via 1-click Purge.</value>
+  </data>
+  <data name="Purge_ButtonLabel" xml:space="preserve">
+    <value>Purge all Fun-Clone items</value>
+  </data>
+  <data name="Purge_ConfirmWarning" xml:space="preserve">
+    <value>Warning: This permanently deletes ONLY items tagged with FunCloneTag ([Fun/Clone]) across inventories, vaults, and active sessions. Normal items are untouched. Type PURGE to confirm.</value>
+  </data>
+  <data name="Purge_SuccessToast" xml:space="preserve">
+    <value>Purged all [Fun/Clone] items and recorded the admin audit entry.</value>
+  </data>
+</root>

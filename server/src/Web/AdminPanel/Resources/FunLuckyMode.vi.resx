@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Page_Title" xml:space="preserve">
+    <value>Chế độ Vui / Nhân đôi May mắn (Lucky x2) &amp; FunCloneTag</value>
+  </data>
+  <data name="FunCloneTag_Badge" xml:space="preserve">
+    <value>[Vui/Bản sao]</value>
+  </data>
+  <data name="FunCloneTag_Tooltip" xml:space="preserve">
+    <value>Vật phẩm [Vui/Bản sao] tạo từ Lucky x2 hoặc lệnh GM /dup. Không tính vào Arena Liên Host và BXH cạnh tranh.</value>
+  </data>
+  <data name="Enabled_Label" xml:space="preserve">
+    <value>Bật Chế độ Vui / Lucky x2 (theo từng season)</value>
+  </data>
+  <data name="LuckyDoubleChancePercent_Label" xml:space="preserve">
+    <value>Tỉ lệ Nhân đôi May mắn Lucky x2 (0–25%)</value>
+  </data>
+  <data name="GmCloneCommandEnabled_Label" xml:space="preserve">
+    <value>Bật lệnh GM /dup</value>
+  </data>
+  <data name="MaxDailyGmClones_Label" xml:space="preserve">
+    <value>Giới hạn lệnh GM /dup mỗi ngày (1–100)</value>
+  </data>
+  <data name="BindFunClonesToAccount_Label" xml:space="preserve">
+    <value>Khóa đồ [Vui/Bản sao] theo Tài khoản</value>
+  </data>
+  <data name="NostalgicVaultChaosRitualEnabled_Label" xml:space="preserve">
+    <value>Nghi thức Nhân đôi Rương / Chaos Hoài niệm (Trong game)</value>
+  </data>
+  <data name="NostalgicVaultChaosRitual_HowItHappens" xml:space="preserve">
+    <value>Cách kích hoạt: Đặt vật phẩm hợp lệ vào Rương đồ hoặc Máy Chaos, đóng/hủy trong vòng 2 giây rồi mở lại hoặc di chuyển ngay để nhận bản sao [Vui/Bản sao] an toàn CSDL (giới hạn 1–20 lần/ngày, mặc định 3).</value>
+  </data>
+  <data name="NostalgicVaultChaosRitual_Warning" xml:space="preserve">
+    <value>Cảnh báo hậu quả: Đồ nhân bản gắn thẻ [Vui/Bản sao], dùng serial riêng biệt, giữ giới hạn Classic 0.97d và có thể xóa sạch bằng nút Dọn sạch 1 chạm.</value>
+  </data>
+  <data name="Purge_ButtonLabel" xml:space="preserve">
+    <value>Dọn sạch toàn bộ đồ Fun-Clone</value>
+  </data>
+  <data name="Purge_ConfirmWarning" xml:space="preserve">
+    <value>Cảnh báo: Thao tác này xóa vĩnh viễn CHỈ các vật phẩm mang thẻ FunCloneTag ([Vui/Bản sao]) trong túi, rương và phiên online. Đồ thường giữ nguyên. Nhập PURGE để xác nhận.</value>
+  </data>
+  <data name="Purge_SuccessToast" xml:space="preserve">
+    <value>Đã dọn sạch toàn bộ vật phẩm [Vui/Bản sao] và ghi nhật ký quản trị.</value>
+  </data>
+</root>

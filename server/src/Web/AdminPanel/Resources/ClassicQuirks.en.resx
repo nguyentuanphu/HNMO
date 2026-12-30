@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Page_Title" xml:space="preserve">
+    <value>Classic 0.97d Nostalgia / Quirks</value>
+  </data>
+  <data name="ClassicLegacyManaShield_Label" xml:space="preserve">
+    <value>Legacy Uncapped Mana Shield</value>
+  </data>
+  <data name="ClassicAgilityBugSimulation_Label" xml:space="preserve">
+    <value>Classic 0.97d Agility Breakpoint Quirks</value>
+  </data>
+  <data name="ClassicAgilityBugSimulation_HowItHappens" xml:space="preserve">
+    <value>How it happens: Certain Agility bands cause Evil Spirit or Twisting Slash animation stalls; equipping a Dinorant or Uniria mount bypasses the stall just like classic MU.</value>
+  </data>
+  <data name="ClassicAllowPlus15Items_Label" xml:space="preserve">
+    <value>Allow +15 Item Upgrades in Classic</value>
+  </data>
+  <data name="ClassicAllowMuHelperAutoPlay_Label" xml:space="preserve">
+    <value>Allow MuHelper / AutoPlay in Classic</value>
+  </data>
+  <data name="ClassicAllowPost097dSkillsAndCombo_Label" xml:space="preserve">
+    <value>Allow 0.97p+ Skills &amp; DK Combo</value>
+  </data>
+  <data name="ClassicStrictChaosMachineRates_Label" xml:space="preserve">
+    <value>Strict Classic Chaos Machine Rates</value>
+  </data>
+  <data name="ClassicStrictChaosMachineRates_Warning" xml:space="preserve">
+    <value>Disables modern Luck Charm and Chaos Assembly Protection Charm bonuses on new mix/upgrade rolls.</value>
+  </data>
+</root>
