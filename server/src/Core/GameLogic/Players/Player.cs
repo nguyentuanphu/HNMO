@@ -39,6 +39,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     public static readonly TimeSpan ReturnDelay = TimeSpan.FromSeconds(5);
 
     private static readonly State[] TradeStates = [GameLogic.PlayerState.TradeRequested, GameLogic.PlayerState.TradeOpened, GameLogic.PlayerState.TradeButtonPressed];
+    private static readonly TimeSpan LastAttackTargetMemory = TimeSpan.FromSeconds(10);
 
     private readonly Lock _lock = new();
     private readonly PlayerPersistence _persistence;
@@ -47,6 +48,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     private readonly AsyncLocal<TaskCompletionSource?> _leavingFlow = new();
     private readonly List<string> _pendingExpiredItemNames = [];
     private readonly PlayerMovement _movement;
+
     private readonly IRandomizer _random;
     private readonly Lazy<ICustomPlugInContainer<IViewPlugIn>> _viewPlugIns;
     private volatile Loaded? _loaded;
@@ -58,6 +60,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
 
     // It has brought the player to its area. It stays until the player is on the way to another map, also after the end of the duel.
     private volatile DuelRoom? _duelPlace;
+    private volatile LastAttackTarget? _lastAttackTarget;
     private volatile string _lastName = string.Empty;
     private GameMapDefinition? _place;
     private int _isDisconnected;
@@ -305,6 +308,14 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
 
     /// <summary>Gets a value indicating whether the player has left for good, or is about to.</summary>
     internal bool IsDisconnected => Volatile.Read(ref this._isDisconnected) != 0;
+
+    /// <summary>Gets the target most recently attacked by this player while it remains alive on the same map.</summary>
+    internal IAttackable? RecentAttackTarget
+        => this._lastAttackTarget is { } last
+            && this.GameContext.Clock.UtcNow < last.End
+            && last.Target.IsAlive
+            && last.Target.CurrentMap is { } map
+            && map == this._currentMap ? last.Target : null;
 
     /// <summary>Gets a value indicating whether the character isn't in the world any more, or is just leaving it.</summary>
     internal bool IsLeaving => Volatile.Read(ref this._isDisconnected) != 0 || this._loaded is not { IsLeaving: false };
@@ -786,6 +797,11 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             this.OnDisposed();
         }
     }
+
+    /// <summary>Records the most recent attack target so party bots can prioritize assisting it.</summary>
+    /// <param name="target">The attacked target.</param>
+    internal void RecordLastAttackTarget(IAttackable target)
+        => this._lastAttackTarget = new(target, this.GameContext.Clock.UtcNow + LastAttackTargetMemory);
 
     /// <summary>Resynchronizes the client's view of the player's position after an out-of-range skill attempt (throttled to 1/s per move).</summary>
     /// <returns>The task.</returns>
@@ -1746,6 +1762,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             this.TradingMoney = 0;
             this._duelPlace = null;
             this._duelRoom = null;
+            this._lastAttackTarget = null;
         }
 
         lock (loaded.Inventory.ItemStorage)
@@ -1909,6 +1926,8 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         queue.Start();
         return true;
     }
+
+    private sealed record LastAttackTarget(IAttackable Target, DateTime End);
 
     private sealed record Loaded(Character Character, ItemAwareAttributeSystem Attributes, InventoryStorage Inventory, ShopStorage Shop, Storage Temporary, PlayerFight Fight, PlayerAttack Attack, PlayerProgress Progress, SkillList Skills)
     {

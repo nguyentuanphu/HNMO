@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.Offline;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.MuHelper;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerActions;
@@ -110,7 +111,13 @@ public sealed class CombatHandler
             return;
         }
 
-        if (this.FindTarget(config) is not { } target)
+        var humanLeader = config.SupportParty && this._player is BotPlayer ? OfflineParty.GetHumanPartyLeaderInRange(this._player) : null;
+        if (humanLeader is not null && this._player is BotPlayer bot)
+        {
+            bot.MoveHuntingOrigin(humanLeader.Position);
+        }
+
+        if (this.FindTarget(config, humanLeader) is not { } target)
         {
             return;
         }
@@ -170,25 +177,34 @@ public sealed class CombatHandler
         }
     }
 
-    private Monster? FindTarget(IMuHelperSettings config)
+    private Monster? FindTarget(IMuHelperSettings config, Player? humanLeader = null)
     {
-        if (this._target is { } known && this.CanBeTarget(known, config))
+        if (humanLeader?.RecentAttackTarget is Monster leaderTarget && this.CanBeTarget(leaderTarget, config, humanLeader))
+        {
+            this._target = leaderTarget;
+            return leaderTarget;
+        }
+
+        if (this._target is { } known && this.CanBeTarget(known, config, humanLeader))
         {
             return known;
         }
 
         this._target = this._player.CurrentMap?.GetAttackablesInRange(this._player.Position, byte.MaxValue)
             .OfType<Monster>()
-            .Where(x => this.CanBeTarget(x, config))
+            .Where(x => this.CanBeTarget(x, config, humanLeader))
             .MinBy(x => MovementHandler.GetDistance(this._player.Position, x.Position));
         return this._target;
     }
 
-    private bool CanBeTarget(Monster monster, IMuHelperSettings config)
+    private bool CanBeTarget(Monster monster, IMuHelperSettings config, Player? humanLeader = null)
         => this.IsMonster(monster)
             && (this.IsInHuntingRange(monster) || this.IsCounterAttack(monster, config))
             && !this.IsAvoided(monster)
-            && (!config.OnlyHuntSafeMonsters || this._player.CurrentMiniGame is not null || IsSafeTarget(this._player, monster.Definition));
+            && (!config.OnlyHuntSafeMonsters
+                || this._player.CurrentMiniGame is not null
+                || (humanLeader is not null && BotFairnessRules.IsTargetAllowedForBot(this._player, monster.Definition, monster))
+                || IsSafeTarget(this._player, monster.Definition));
 
     private bool IsAvoided(IAttackable target) => this._avoided.TryGetValue(target, out var end) && this.Now < end;
 
