@@ -1148,7 +1148,9 @@ export async function openDocument(
 }
 
 export function setTheme(name: string): void {
-  theme = THEMES[name] !== undefined ? name : 'legacy';
+  // Never allow selecting the flat self-drawn 'modern' theme directly; auto-fallback to authentic 'legacy' (S6.3).
+  const resolved = name === 'modern' ? 'legacy' : name;
+  theme = THEMES[resolved] !== undefined ? resolved : 'legacy';
   tokenCache.clear();
   scheduler.clearCache();
 }
