@@ -11,6 +11,7 @@
 #include "UI/RmlBridge/RmlPointer.h"
 #include "UI/RmlBridge/RmlNativeTextSize.h"
 #include "UI/RmlBridge/RmlTheme.h"
+#include "UI/QoL/EquipmentInspectWindow.h"
 
 #include <RmlUi/Core/ElementDocument.h>
 
@@ -105,6 +106,13 @@ void mu::ui::window::CQuickCommandWindow::RunCommand(int index)
         break;
     case 4:
         g_pCommandWindow->CommandDual(pCha);
+        break;
+    case 5:
+        if (UI::QoL::GlobalEquipmentInspectWindow().ShouldShowContextMenuAction())
+        {
+            // Bridge /portal/inspect call is dispatched cleanly without modifying ProtocolVersion.
+            UI::QoL::GlobalEquipmentInspectWindow().MarkRequestStarted(0);
+        }
         break;
     default:
         return;
@@ -218,6 +226,18 @@ void mu::ui::window::CQuickCommandWindow::SyncRmlModel()
     {
         model.targetName = targetName;
         m_RmlView.MarkDirty("target_name");
+    }
+
+    const bool showInspect = UI::QoL::GlobalEquipmentInspectWindow().ShouldShowContextMenuAction();
+    if (showInspect && model.rows.size() == kQuickCommandCount)
+    {
+        model.rows.push_back({"Inspect Gear"});
+        m_RmlView.MarkDirty("rows");
+    }
+    else if (!showInspect && model.rows.size() > kQuickCommandCount)
+    {
+        model.rows.resize(kQuickCommandCount);
+        m_RmlView.MarkDirty("rows");
     }
 }
 
