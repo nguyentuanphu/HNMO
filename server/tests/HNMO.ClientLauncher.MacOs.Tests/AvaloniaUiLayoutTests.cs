@@ -133,6 +133,68 @@ public sealed class AvaloniaUiLayoutTests
         }
     }
 
+    /// <summary>What was typed for one server is gone from the boxes once a link selects another one.</summary>
+    [Test]
+    public void HandleIncomingJoinUri_OfAnotherServer_EmptiesTheLoginBoxes()
+    {
+        if (ShouldSkipAvaloniaUi())
+        {
+            return;
+        }
+
+        EnsureAvaloniaInitialized();
+        var tempRoot = Path.Combine(Path.GetTempPath(), "hnmo-mac-join-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            var win = new MainWindow(
+                initialJoinUri: null,
+                overrideClientRoot: tempRoot,
+                overrideUserDataDir: Path.Combine(tempRoot, "user"),
+                processStarter: _ => null,
+                autoRefreshOnOpen: false);
+            Assert.That(win.HandleIncomingJoinUri("hnmo://join?host=one.invalid&port=44406&name=One&url=https%3A%2F%2Fone.invalid"), Is.True);
+            var nameBox = win.FindControl<TextBox>("PasswordUsernameBox")!;
+            var secretBox = win.FindControl<TextBox>("PasswordSecretBox")!;
+            nameBox.Text = "hero";
+            secretBox.Text = "typed";
+
+            Assert.That(win.HandleIncomingJoinUri("hnmo://join?host=two.invalid&port=44406&name=One&url=https%3A%2F%2Ftwo.invalid"), Is.True);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(win.GetSelectedServer()?.WebsiteUrl, Is.EqualTo("https://two.invalid"));
+                Assert.That(nameBox.Text, Is.Null.Or.Empty);
+                Assert.That(secretBox.Text, Is.Null.Or.Empty);
+            });
+            win.Close();
+        }
+        finally
+        {
+            Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    /// <summary>A saved server without a website only gets one of its own host from a link.</summary>
+    /// <param name="website">The website of the link.</param>
+    /// <param name="cards">The expected number of saved servers.</param>
+    /// <param name="saved">The expected website of the first one.</param>
+    [TestCase("https://one.invalid", 1, "https://one.invalid")]
+    [TestCase("https://two.invalid", 2, null)]
+    public void UpsertServer_WithoutWebsite_OnlyGetsOneOfItsOwnHost(string website, int cards, string? saved)
+    {
+        var servers = new List<SavedServerEntry>();
+        ServerCatalog.UpsertServer(servers, "one.invalid", 44406, "One", "s6", null, null);
+
+        ServerCatalog.UpsertServer(servers, "one.invalid", 44406, "One", "s6", website, null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(servers, Has.Count.EqualTo(cards));
+            Assert.That(servers[0].WebsiteUrl, Is.EqualTo(saved));
+        });
+    }
+
     [Test]
     public void TryLaunchSelectedServer_SeedsClientLanguageFromLauncher_UnlessAlreadySaved()
     {

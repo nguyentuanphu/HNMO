@@ -54,6 +54,12 @@ public partial class MainForm : Form
     private readonly bool _ownsLogoLoader;
     private readonly List<SavedServerEntry> _servers = new();
     private readonly List<SavedServerEntry> _lanServers = new();
+    private readonly List<SavedServerEntry> _publicServers = new();
+    private bool _showPublicDirectory;
+    private bool _serverDirectoryTabsAttached;
+    private FlowLayoutPanel? _serverDirectoryTabsPanel;
+    private Button? _savedServersTabButton;
+    private Button? _communityServersTabButton;
     private readonly HostProfileResult _hostProfile;
     private readonly CancellationTokenSource _lifetimeCts = new();
     private readonly Dictionary<(float Size, FontStyle Style), Font> _fontCache = new();
@@ -155,6 +161,7 @@ public partial class MainForm : Form
     {
         ArgumentNullException.ThrowIfNull(logoLoader);
         this.InitializeComponent();
+        this.InitializeServerDirectoryTabs();
         this._catalogPath = ServerCatalog.DefaultPath;
         this._credentialStore = new DpapiCredentialStore();
         this._logoLoader = logoLoader;
@@ -396,11 +403,16 @@ public partial class MainForm : Form
     /// <summary>Gets the resolved server catalog file path used by this form (for tests).</summary>
     internal string CatalogPathForTests => this._catalogPath;
 
-    /// <summary>Gets the combined list of saved and deduplicated LAN-discovered servers.</summary>
+    /// <summary>Gets the combined list of saved and deduplicated LAN-discovered servers, or public directory servers when the Community tab is active.</summary>
     internal IReadOnlyList<SavedServerEntry> DisplayedServers
     {
         get
         {
+            if (this._showPublicDirectory)
+            {
+                return this._publicServers;
+            }
+
             var combined = new List<SavedServerEntry>(this._servers.Count + this._lanServers.Count);
             combined.AddRange(this._servers);
             foreach (var lan in this._lanServers)
@@ -412,6 +424,35 @@ public partial class MainForm : Form
             }
 
             return combined;
+        }
+    }
+
+    /// <summary>Gets the currently cached Hub public directory servers (for tests).</summary>
+    internal IReadOnlyList<SavedServerEntry> PublicDirectoryServers => this._publicServers;
+
+    /// <summary>Switches between Saved &amp; Local and Community tabs (for tests).</summary>
+    internal void SetPublicDirectoryModeForTests(bool showPublic)
+    {
+        this._showPublicDirectory = showPublic;
+        this.UpdateServerTabsAppearance();
+        this.RebuildServerCards();
+        this.BindSelectedServer();
+    }
+
+    /// <summary>Sets Hub public directory servers directly (for tests).</summary>
+    internal void SetPublicDirectoryServersForTests(IEnumerable<SavedServerEntry> servers)
+    {
+        this._publicServers.Clear();
+        this._publicServers.AddRange(servers);
+        if (this._publicServers.Count > 0)
+        {
+            this.EnsureServerDirectoryTabsAttached();
+        }
+
+        if (this._showPublicDirectory)
+        {
+            this.RebuildServerCards();
+            this.BindSelectedServer();
         }
     }
 
@@ -495,7 +536,13 @@ public partial class MainForm : Form
     /// <param name="joinRequest">The parsed join request.</param>
     public void ReceiveExternalJoinRequest(JoinRequest joinRequest)
     {
-        var selected = this.StageJoinRequest(joinRequest);
+        if (this.TryStageJoinRequest(joinRequest, confirmUntrustedPublic: true) is not { } selected)
+        {
+            return;
+        }
+
+        this._showPublicDirectory = false;
+        this.UpdateServerTabsAppearance();
         this.RefreshServerList(selected);
         if (this.WindowState == FormWindowState.Minimized)
         {
@@ -1516,12 +1563,24 @@ public partial class MainForm : Form
 
     private static bool AreSameServer(SavedServerEntry a, SavedServerEntry b)
     {
+        if (!string.Equals(a.Host, b.Host, StringComparison.OrdinalIgnoreCase) || a.Port != b.Port)
+        {
+            return false;
+        }
+
+        var originA = HNMO.ClientLauncher.Core.ServerCatalog.NormalizeWebsiteOrigin(a.WebsiteUrl);
+        var originB = HNMO.ClientLauncher.Core.ServerCatalog.NormalizeWebsiteOrigin(b.WebsiteUrl);
+        if (originA is not null && originB is not null && !string.Equals(originA, originB, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
         if (!string.IsNullOrWhiteSpace(a.ServerId) && !string.IsNullOrWhiteSpace(b.ServerId))
         {
             return string.Equals(a.ServerId, b.ServerId, StringComparison.OrdinalIgnoreCase);
         }
 
-        return string.Equals(a.Host, b.Host, StringComparison.OrdinalIgnoreCase) && a.Port == b.Port;
+        return true;
     }
 
     private static string FormatNoticeTime(string? publishedAt)
@@ -1660,9 +1719,45 @@ public partial class MainForm : Form
         }
     }
 
-    private SavedServerEntry StageJoinRequest(JoinRequest joinRequest)
+    private SavedServerEntry StageJoinRequest(JoinRequest joinRequest) =>
+        this.TryStageJoinRequest(joinRequest, confirmUntrustedPublic: false)
+        ?? ServerCatalog.UpsertFromJoin(this._servers, joinRequest with { Ticket = null, Username = null });
+
+    private SavedServerEntry? TryStageJoinRequest(JoinRequest joinRequest, bool confirmUntrustedPublic)
     {
         var sanitized = joinRequest with { Ticket = null, Username = null };
+        var joinOrigin = HNMO.ClientLauncher.Core.ServerCatalog.NormalizeWebsiteOrigin(sanitized.WebsiteUrl);
+        var alreadySaved = this._servers.Any(s =>
+            string.Equals(s.Host, sanitized.Host, StringComparison.OrdinalIgnoreCase)
+            && s.Port == sanitized.Port
+            && (joinOrigin is null
+                || (HNMO.ClientLauncher.Core.ServerCatalog.NormalizeWebsiteOrigin(s.WebsiteUrl) is { } savedOrigin
+                    ? string.Equals(savedOrigin, joinOrigin, StringComparison.OrdinalIgnoreCase)
+                    : HNMO.ClientLauncher.Core.ServerCatalog.IsWebsiteOfHost(joinOrigin, s.Host))));
+
+        if (confirmUntrustedPublic &&
+            !this.SuppressMessageBoxesForTests &&
+            !alreadySaved &&
+            !HNMO.ClientLauncher.Core.ServerDirectoryClient.IsPrivateOrLoopbackOrLinkLocalHost(sanitized.Host))
+        {
+            var prompt = string.Format(
+                CultureInfo.CurrentCulture,
+                LauncherLocalization.Get("UntrustedJoinPrompt", this._language),
+                string.IsNullOrWhiteSpace(sanitized.Name) ? sanitized.Host : sanitized.Name,
+                sanitized.Host,
+                sanitized.Port);
+            var answer = MessageBox.Show(
+                this,
+                prompt,
+                LauncherLocalization.Get("UntrustedJoinTitle", this._language),
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question);
+            if (answer != DialogResult.Yes)
+            {
+                return null;
+            }
+        }
+
         var selected = ServerCatalog.UpsertFromJoin(this._servers, sanitized);
         if (!this.SkipCatalogSaveForTests)
         {
@@ -1841,14 +1936,61 @@ public partial class MainForm : Form
 
         try
         {
-            var found = await LanServerDiscovery.DiscoverAsync(cancellationToken: ct).ConfigureAwait(true);
+            var savedLocalPorts = this._servers
+                .Where(s => HNMO.ClientLauncher.Core.LanServerDiscovery.IsLoopbackOrUnspecifiedHost(s.Host)
+                            && !string.IsNullOrWhiteSpace(s.WebsiteUrl)
+                            && Uri.TryCreate(s.WebsiteUrl, UriKind.Absolute, out var u))
+                .Select(s => new Uri(s.WebsiteUrl!).Port)
+                .Distinct()
+                .ToList();
+
+            var hasPendingTicket = !string.IsNullOrWhiteSpace(this._pendingTicket);
+            var localProbeTask = hasPendingTicket
+                ? Task.FromResult<IReadOnlyList<SavedServerEntry>>(Array.Empty<SavedServerEntry>())
+                : LanServerDiscovery.ProbeLocalhostAsync(this._httpClient, savedLocalPorts, cancellationToken: ct);
+            var lanProbeTask = LanServerDiscovery.DiscoverAsync(cancellationToken: ct);
+            var publicTask = (hasPendingTicket || this.SuppressMessageBoxesForTests)
+                ? Task.FromResult<IReadOnlyList<HNMO.ClientLauncher.Core.SavedServerEntry>>(Array.Empty<HNMO.ClientLauncher.Core.SavedServerEntry>())
+                : HNMO.ClientLauncher.Core.ServerDirectoryClient.FetchPublicServersAsync(this._httpClient, cancellationToken: ct);
+
+            await Task.WhenAll(localProbeTask, lanProbeTask, publicTask).ConfigureAwait(true);
             if (!this.IsLifetimeAlive(ct))
             {
                 return;
             }
 
+            var localResults = await localProbeTask.ConfigureAwait(true);
+            var lanResults = await lanProbeTask.ConfigureAwait(true);
+            var publicResults = await publicTask.ConfigureAwait(true);
+
             this._lanServers.Clear();
-            this._lanServers.AddRange(found);
+            foreach (var local in localResults)
+            {
+                if (!this._lanServers.Any(x => AreSameServer(x, local)))
+                {
+                    this._lanServers.Add(local);
+                }
+            }
+
+            foreach (var lan in lanResults)
+            {
+                if (!this._lanServers.Any(x => AreSameServer(x, lan)))
+                {
+                    this._lanServers.Add(lan);
+                }
+            }
+
+            if (publicResults.Count > 0)
+            {
+                this._publicServers.Clear();
+                foreach (var pub in publicResults)
+                {
+                    this._publicServers.Add(LanServerDiscovery.MapFromCore(pub));
+                }
+
+                this.EnsureServerDirectoryTabsAttached();
+            }
+
             if (!this._isUpdating)
             {
                 this.RebuildServerCards();
@@ -1857,8 +1999,102 @@ public partial class MainForm : Form
         }
         catch (Exception)
         {
-            // Ignore LAN discovery errors when socket is unavailable or cancelled.
+            // Ignore LAN/directory discovery errors when socket or network is unavailable or cancelled.
         }
+    }
+
+    private void InitializeServerDirectoryTabs()
+    {
+        if (this._serversHeaderTable is null)
+        {
+            return;
+        }
+
+        var tabRow = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+            Margin = new Padding(0, 6, 0, 2),
+            BackColor = Color.Transparent,
+        };
+        this._serverDirectoryTabsPanel = tabRow;
+
+        this._savedServersTabButton = new Button
+        {
+            AutoSize = true,
+            FlatStyle = FlatStyle.Flat,
+            Cursor = Cursors.Hand,
+            Font = this.GetCachedFont(8.25F, FontStyle.Bold),
+            Text = LauncherLocalization.Get("SavedAndLocalTab", this._language),
+            Margin = new Padding(0, 0, 6, 0),
+            Padding = new Padding(8, 3, 8, 3),
+        };
+        this._savedServersTabButton.FlatAppearance.BorderSize = 1;
+        this._savedServersTabButton.Click += (_, _) =>
+        {
+            this._showPublicDirectory = false;
+            this.UpdateServerTabsAppearance();
+            this.RebuildServerCards();
+            this.BindSelectedServer();
+        };
+
+        this._communityServersTabButton = new Button
+        {
+            AutoSize = true,
+            FlatStyle = FlatStyle.Flat,
+            Cursor = Cursors.Hand,
+            Font = this.GetCachedFont(8.25F, FontStyle.Bold),
+            Text = LauncherLocalization.Get("CommunityTab", this._language),
+            Margin = new Padding(0),
+            Padding = new Padding(8, 3, 8, 3),
+        };
+        this._communityServersTabButton.FlatAppearance.BorderSize = 1;
+        this._communityServersTabButton.Click += (_, _) =>
+        {
+            this._showPublicDirectory = true;
+            this.UpdateServerTabsAppearance();
+            this.RebuildServerCards();
+            this.BindSelectedServer();
+        };
+
+        tabRow.Controls.Add(this._savedServersTabButton);
+        tabRow.Controls.Add(this._communityServersTabButton);
+        this.UpdateServerTabsAppearance();
+    }
+
+    private void EnsureServerDirectoryTabsAttached()
+    {
+        if (this._serverDirectoryTabsAttached || this._serversHeaderTable is null || this._serverDirectoryTabsPanel is null)
+        {
+            return;
+        }
+
+        this._serverDirectoryTabsAttached = true;
+        this._serversHeaderTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        this._serversHeaderTable.Controls.Add(this._serverDirectoryTabsPanel, 0, 1);
+        this._serversHeaderTable.SetColumnSpan(this._serverDirectoryTabsPanel, 2);
+        this.UpdateServerTabsAppearance();
+    }
+
+    private void UpdateServerTabsAppearance()
+    {
+        if (this._savedServersTabButton is null || this._communityServersTabButton is null)
+        {
+            return;
+        }
+
+        this._savedServersTabButton.Text = LauncherLocalization.Get("SavedAndLocalTab", this._language);
+        this._communityServersTabButton.Text = LauncherLocalization.Get("CommunityTab", this._language);
+
+        this._savedServersTabButton.BackColor = !this._showPublicDirectory ? this.BgChipSelected : this.BgInner;
+        this._savedServersTabButton.ForeColor = !this._showPublicDirectory ? this.Gold : this.TextMuted;
+        this._savedServersTabButton.FlatAppearance.BorderColor = !this._showPublicDirectory ? this.Gold : this.TextMuted;
+
+        this._communityServersTabButton.BackColor = this._showPublicDirectory ? this.BgChipSelected : this.BgInner;
+        this._communityServersTabButton.ForeColor = this._showPublicDirectory ? this.Gold : this.TextMuted;
+        this._communityServersTabButton.FlatAppearance.BorderColor = this._showPublicDirectory ? this.Gold : this.TextMuted;
     }
 
     internal Task<bool> RefreshServerDetailsAsync(SavedServerEntry entry, bool preserveStatusWhenInfoUnavailable = false) =>
@@ -2565,7 +2801,7 @@ public partial class MainForm : Form
         this.BindNewsPreview(s);
         this.RebuildRealmChips(s);
 
-        if (this._credentialStore.TryLoad(s.Key, out var user, out var pass))
+        if (this._credentialStore.TryLoad(s.GetCredentialKey(), out var user, out var pass))
         {
             this._rememberMeCheckBox.Checked = true;
             this._usernameTextBox.Text = user;
@@ -4251,7 +4487,7 @@ public partial class MainForm : Form
     {
         try
         {
-            this._credentialStore.Clear(s.Key);
+            this._credentialStore.Clear(s.GetCredentialKey());
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -4298,7 +4534,7 @@ public partial class MainForm : Form
         {
             try
             {
-                this._credentialStore.Save(s.Key, this._usernameTextBox.Text, this._passwordTextBox.Text);
+                this._credentialStore.Save(s.GetCredentialKey(), this._usernameTextBox.Text, this._passwordTextBox.Text);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
             {
@@ -5097,7 +5333,7 @@ public partial class MainForm : Form
         {
             try
             {
-                this._credentialStore.Save(s.Key, loginName, password);
+                this._credentialStore.Save(s.GetCredentialKey(), loginName, password);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
             {

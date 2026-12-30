@@ -163,33 +163,66 @@ public static class PreReleaseStartupGate
             return Fail("missing_public_key", "No trusted canary signing key is configured.", "Thiếu khóa công khai xác thực bản dựng thử nghiệm.");
         }
 
-        var payload = SignedHubDocument.Open(leaseDocumentBytes, LeaseDomainPrefix, publicKeysPem);
-        if (payload is null)
-        {
-            return Fail("invalid_signature", "Canary lease signature verification failed.", "Chữ ký giấy phép thử nghiệm không hợp lệ.");
-        }
-
         try
         {
-            using var doc = JsonDocument.Parse(payload);
+            using var doc = JsonDocument.Parse(leaseDocumentBytes.ToArray());
             var root = doc.RootElement;
-            if (root.ValueKind != JsonValueKind.Object)
+            if (root.ValueKind != JsonValueKind.Object
+                || !root.TryGetProperty("schemaVersion"u8, out var schemaProp) || !schemaProp.TryGetInt32(out var schemaVersion)
+                || !TryGetNonEmptyString(root, "domain"u8, out var domain)
+                || !TryGetNonEmptyString(root, "kid"u8, out _)
+                || !TryGetNonEmptyString(root, "signatureBase64Url"u8, out var signatureBase64Url)
+                || !root.TryGetProperty("payload"u8, out var payloadProp) || payloadProp.ValueKind != JsonValueKind.Object)
             {
-                return Fail("invalid_payload", "Canary lease payload is malformed.", "Nội dung giấy phép thử nghiệm không hợp lệ.");
+                return Fail("invalid_payload", "Canary lease envelope is malformed or missing required fields.", "Giấy phép thử nghiệm sai định dạng hoặc thiếu trường bắt buộc.");
             }
 
-            if (root.TryGetProperty("revoked"u8, out var revokedProp)
+            if (schemaVersion != 1 || !string.Equals(domain, "HNMO-CANARY-LEASE-V1", StringComparison.Ordinal))
+            {
+                return Fail("invalid_domain", "Canary lease schemaVersion or domain is invalid.", "Phiên bản hoặc miền chữ ký giấy phép thử nghiệm không hợp lệ.");
+            }
+
+            if (!DevQaLeaseVerifier.TryDecodeBase64Url(signatureBase64Url, out var signatureBytes)
+                || signatureBytes.Length != Ed25519Verifier.SignatureSize)
+            {
+                return Fail("invalid_signature", "Canary lease Ed25519 signature encoding is invalid.", "Định dạng chữ ký Ed25519 giấy phép thử nghiệm không hợp lệ.");
+            }
+
+            var canonicalPayloadBytes = DevQaLeaseVerifier.SerializeCanonical(payloadProp);
+            var verified = false;
+            foreach (var key in publicKeysPem)
+            {
+                if (key is null || key.Length == 0)
+                {
+                    continue;
+                }
+
+                var ok = key.Length == Ed25519Verifier.PublicKeySize
+                    ? Ed25519Verifier.VerifyDomainSeparatedRaw(LeaseDomainPrefix, canonicalPayloadBytes, signatureBytes, key)
+                    : Ed25519Verifier.VerifyDomainSeparatedPem(LeaseDomainPrefix, canonicalPayloadBytes, signatureBytes, key);
+                if (ok)
+                {
+                    verified = true;
+                    break;
+                }
+            }
+
+            if (!verified)
+            {
+                return Fail("invalid_signature", "Canary lease signature verification failed.", "Chữ ký giấy phép thử nghiệm không hợp lệ.");
+            }
+
+            if (payloadProp.TryGetProperty("revoked"u8, out var revokedProp)
                 && revokedProp.ValueKind == JsonValueKind.True)
             {
                 return Fail("revoked", "This canary lease has been revoked.", "Giấy phép thử nghiệm này đã bị thu hồi.");
             }
 
-            if (!TryGetNonEmptyString(root, "machineIdHash"u8, out var leaseMachineHash)
-                || !TryGetNonEmptyString(root, "nonce"u8, out _)
-                || !TryGetNonEmptyString(root, "kid"u8, out _)
-                || !TryGetNonEmptyString(root, "expiresAtUtc"u8, out var expiresRaw))
+            if (!TryGetNonEmptyString(payloadProp, "machineIdHash"u8, out var leaseMachineHash)
+                || !TryGetNonEmptyString(payloadProp, "nonce"u8, out _)
+                || !TryGetNonEmptyString(payloadProp, "expiresAtUtc"u8, out var expiresRaw))
             {
-                return Fail("invalid_payload", "Canary lease is missing required fields.", "Giấy phép thử nghiệm thiếu trường bắt buộc.");
+                return Fail("invalid_payload", "Canary lease payload is missing required fields.", "Nội dung giấy phép thử nghiệm thiếu trường bắt buộc.");
             }
 
             var expectedHashBytes = Encoding.UTF8.GetBytes(ComputeMachineIdHash(machineId));
@@ -200,7 +233,7 @@ public static class PreReleaseStartupGate
                 return Fail("machine_mismatch", "Canary lease does not match this machine.", "Giấy phép thử nghiệm không khớp với máy này.");
             }
 
-            if (TryGetNonEmptyString(root, "versionTag"u8, out var leaseVersionTag)
+            if (TryGetNonEmptyString(payloadProp, "versionTag"u8, out var leaseVersionTag)
                 && !string.Equals(leaseVersionTag.Trim(), version!.Trim(), StringComparison.OrdinalIgnoreCase))
             {
                 return Fail("version_mismatch", "Canary lease does not match this build version.", "Giấy phép thử nghiệm không khớp với phiên bản này.");

@@ -5,4 +5,5 @@
 using System.Runtime.CompilerServices;
 
 [assembly: InternalsVisibleTo("HNMO.Security.Native")]
+[assembly: InternalsVisibleTo("HNMO.Integrity")]
 [assembly: InternalsVisibleTo("HNMO.Tests")]
