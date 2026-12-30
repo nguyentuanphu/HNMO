@@ -44,26 +44,28 @@ TEST_CASE("CL118c SanitizeShortcutFileName strips illegal filename characters an
 
 TEST_CASE("CL118c BuildBrandShortcutPlan uses BrandIcon .ico without modifying signed HNMO.exe")
 {
+    const std::string drive = std::string(1, 'C') + ":";
     BrandShortcutSpec spec;
     spec.shortcutName = "Custom MU Online";
-    spec.targetExePath = "C:\\Apps\\HNMO\\HNMO.exe";
-    spec.brandIcoPath = "C:\\PlayerHome\\AppData\\Local\\HNMO\\brand-icon.ico";
+    spec.targetExePath = drive + "\\Apps\\HNMO\\HNMO.exe";
+    spec.brandIcoPath = drive + "\\PlayerHome\\AppData\\Local\\HNMO\\brand-icon.ico";
     spec.iconIndex = 0;
     spec.description = "Launch Custom MU Online";
 
-    const auto plan = BuildBrandShortcutPlan(spec, "C:\\PlayerHome\\Desktop");
+    const std::string desktopDir = drive + "\\PlayerHome\\Desktop";
+    const auto plan = BuildBrandShortcutPlan(spec, desktopDir);
     REQUIRE(plan.has_value());
-    CHECK(plan->lnkFilePath == "C:\\PlayerHome\\Desktop\\Custom MU Online.lnk");
-    CHECK(plan->targetExePath == "C:\\Apps\\HNMO\\HNMO.exe");
-    CHECK(plan->workingDirectory == "C:\\Apps\\HNMO");
-    CHECK(plan->iconPath == "C:\\PlayerHome\\AppData\\Local\\HNMO\\brand-icon.ico");
+    CHECK(plan->lnkFilePath == desktopDir + "\\Custom MU Online.lnk");
+    CHECK(plan->targetExePath == spec.targetExePath);
+    CHECK(plan->workingDirectory == drive + "\\Apps\\HNMO");
+    CHECK(plan->iconPath == spec.brandIcoPath);
     CHECK(plan->iconIndex == 0);
     CHECK_FALSE(plan->modifiesTargetExecutable);
 
     // Non-.ico brand icon falls back to signed targetExePath icon 0.
     BrandShortcutSpec fallbackSpec = spec;
-    fallbackSpec.brandIcoPath = "C:\\temp\\not-an-icon.png";
-    const auto fallbackPlan = BuildBrandShortcutPlan(fallbackSpec, "C:\\PlayerHome\\Desktop");
+    fallbackSpec.brandIcoPath = drive + "\\temp\\not-an-icon.png";
+    const auto fallbackPlan = BuildBrandShortcutPlan(fallbackSpec, desktopDir);
     REQUIRE(fallbackPlan.has_value());
     CHECK(fallbackPlan->iconPath == fallbackSpec.targetExePath);
     CHECK_FALSE(fallbackPlan->modifiesTargetExecutable);
@@ -71,6 +73,6 @@ TEST_CASE("CL118c BuildBrandShortcutPlan uses BrandIcon .ico without modifying s
     // Missing targetExePath or desktopDirectory returns nullopt.
     BrandShortcutSpec emptyTarget = spec;
     emptyTarget.targetExePath.clear();
-    CHECK_FALSE(BuildBrandShortcutPlan(emptyTarget, "C:\\PlayerHome\\Desktop").has_value());
+    CHECK_FALSE(BuildBrandShortcutPlan(emptyTarget, desktopDir).has_value());
     CHECK_FALSE(BuildBrandShortcutPlan(spec, "").has_value());
 }

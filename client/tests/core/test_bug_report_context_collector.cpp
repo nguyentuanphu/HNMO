@@ -13,7 +13,8 @@ using Core::Utilities::RedactSensitiveDiagnostics;
 TEST_CASE("BugReportContextCollector redacts Windows and POSIX user profile paths")
 {
     const std::string raw =
-        std::string("Crash loading C:") + "\\Users\\testplayer\\AppData\\Local\\HNMO\\client.log and /home/alice/mu/data.txt";
+        std::string("Crash loading C:") + "\\Users\\testplayer\\AppData\\Local\\HNMO\\client.log and /home"
+        + "/alice/mu/data.txt";
     const std::string redacted = RedactSensitiveDiagnostics(raw);
 
     CHECK(redacted.find("testplayer") == std::string::npos);

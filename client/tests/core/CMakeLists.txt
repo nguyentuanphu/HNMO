@@ -236,7 +236,6 @@ mu_add_test(
     SOURCES
         test_game_config_bounds.cpp
         ${CMAKE_SOURCE_DIR}/src/source/Data/GameConfig/GameConfigValidation.cpp
-        ${CMAKE_SOURCE_DIR}/src/source/Core/Text/Utf8Path.cpp
 )
 
 mu_add_test(
