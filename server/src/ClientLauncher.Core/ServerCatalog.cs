@@ -86,7 +86,7 @@ public static class ServerCatalog
 
     private static bool IsSameServer(SavedServerEntry a, SavedServerEntry b)
     {
-        if (!string.Equals(a.Host, b.Host, StringComparison.OrdinalIgnoreCase) || a.Port != b.Port)
+        if (!string.Equals(a.Host, b.Host, StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
@@ -103,7 +103,7 @@ public static class ServerCatalog
             return string.Equals(a.ServerId.Trim(), b.ServerId.Trim(), StringComparison.OrdinalIgnoreCase);
         }
 
-        return true;
+        return a.Port == b.Port;
     }
 
     // The realm stays the one on the screen. A pinned update key which was saved counts more than a new one.
