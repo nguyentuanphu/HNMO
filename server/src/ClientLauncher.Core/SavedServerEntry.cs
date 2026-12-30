@@ -129,6 +129,14 @@ public sealed class SavedServerEntry
     [JsonPropertyName("lastCheckedUtc")]
     public DateTimeOffset? LastCheckedUtc { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether this entry came from the Hub public directory.</summary>
+    [JsonIgnore]
+    public bool IsPublicDirectory { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether this entry was discovered on localhost or LAN.</summary>
+    [JsonIgnore]
+    public bool IsLanDiscovered { get; set; }
+
     /// <summary>Gets or sets values of a newer launcher, which are kept as they are.</summary>
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? MoreValues { get; set; }
@@ -139,6 +147,20 @@ public sealed class SavedServerEntry
     /// <returns>Server key string.</returns>
     public string GetStableKey() =>
         !string.IsNullOrWhiteSpace(this.ServerId)
-            ? this.ServerId.Trim()
+            ? $"{this.ServerId.Trim()}@{this.GetCredentialKey()}"
+            : this.GetCredentialKey();
+
+    /// <summary>
+    /// Computes the origin-scoped credential key so saved credentials are bound to the exact
+    /// normalized website origin (or <c>host:port</c> when no website is configured) and never
+    /// shared across different hosts that happen to have the same <see cref="ServerId"/>.
+    /// </summary>
+    /// <returns>Origin-scoped credential key.</returns>
+    public string GetCredentialKey()
+    {
+        var origin = ServerCatalog.NormalizeWebsiteOrigin(this.WebsiteUrl);
+        return origin is not null
+            ? origin.ToLowerInvariant()
             : $"{this.Host.Trim().ToLowerInvariant()}:{this.Port}";
+    }
 }

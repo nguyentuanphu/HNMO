@@ -84,10 +84,37 @@ public static class ServerCatalog
         UserFile.WriteJson(path, servers, JsonOptions);
     }
 
-    private static bool IsSameServer(SavedServerEntry a, SavedServerEntry b) =>
-        !string.IsNullOrWhiteSpace(a.ServerId) && !string.IsNullOrWhiteSpace(b.ServerId)
-            ? string.Equals(a.ServerId.Trim(), b.ServerId.Trim(), StringComparison.OrdinalIgnoreCase)
-            : string.Equals(a.Host, b.Host, StringComparison.OrdinalIgnoreCase) && a.Port == b.Port;
+    /// <summary>
+    /// Whether a saved server without a website may get this one from a link: only one of its own host, because the login goes there.
+    /// </summary>
+    /// <param name="origin">The normalized origin of the website, if any.</param>
+    /// <param name="host">The host of the saved server.</param>
+    /// <returns><see langword="true"/> when the website may be taken.</returns>
+    public static bool IsWebsiteOfHost(string? origin, string host) =>
+        origin is null
+        || string.Equals(new Uri(origin).Host.Trim('[', ']'), host.Trim().Trim('[', ']'), StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsSameServer(SavedServerEntry a, SavedServerEntry b)
+    {
+        if (!string.Equals(a.Host, b.Host, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var originA = NormalizeWebsiteOrigin(a.WebsiteUrl);
+        var originB = NormalizeWebsiteOrigin(b.WebsiteUrl);
+        if (originA is not null && originB is not null && !string.Equals(originA, originB, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(a.ServerId) && !string.IsNullOrWhiteSpace(b.ServerId))
+        {
+            return string.Equals(a.ServerId.Trim(), b.ServerId.Trim(), StringComparison.OrdinalIgnoreCase);
+        }
+
+        return a.Port == b.Port;
+    }
 
     // The realm stays the one on the screen. A pinned update key which was saved counts more than a new one.
     private static void TakeOver(SavedServerEntry current, SavedServerEntry saved)
@@ -282,9 +309,21 @@ public static class ServerCatalog
         }
 
         var existing = servers.FirstOrDefault(s =>
-            (string.Equals(s.Host, validHost, StringComparison.OrdinalIgnoreCase) &&
-             (!string.IsNullOrWhiteSpace(serverId) && string.Equals(s.ServerId, serverId, StringComparison.OrdinalIgnoreCase))) ||
-            (string.Equals(s.Host, validHost, StringComparison.OrdinalIgnoreCase) && s.Port == port));
+        {
+            if (!string.Equals(s.Host, validHost, StringComparison.OrdinalIgnoreCase) || s.Port != port)
+            {
+                return false;
+            }
+
+            var existingOrigin = NormalizeWebsiteOrigin(s.WebsiteUrl);
+            if (existingOrigin is not null && normalizedWebsite is not null &&
+                !string.Equals(existingOrigin, normalizedWebsite, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            return existingOrigin is not null || IsWebsiteOfHost(normalizedWebsite, s.Host);
+        });
 
         if (existing is not null)
         {
@@ -293,8 +332,7 @@ public static class ServerCatalog
                 existing.Name = name.Trim();
             }
 
-            if (normalizedWebsite is not null &&
-                string.Equals(existing.Host, validHost, StringComparison.OrdinalIgnoreCase))
+            if (normalizedWebsite is not null)
             {
                 existing.WebsiteUrl = normalizedWebsite;
             }

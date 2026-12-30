@@ -772,7 +772,7 @@ public static class DevQaLeaseVerifier
         return true;
     }
 
-    private static byte[] SerializeCanonical(JsonElement element)
+    internal static byte[] SerializeCanonical(JsonElement element)
     {
         using var stream = new MemoryStream();
         using (var writer = new Utf8JsonWriter(stream, CompactWriterOptions))
@@ -821,7 +821,7 @@ public static class DevQaLeaseVerifier
         }
     }
 
-    private static bool TryDecodeBase64Url(string? base64Url, out byte[] bytes)
+    internal static bool TryDecodeBase64Url(string? base64Url, out byte[] bytes)
     {
         bytes = [];
         if (string.IsNullOrWhiteSpace(base64Url))
