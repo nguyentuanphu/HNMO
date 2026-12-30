@@ -162,7 +162,10 @@ public static class ResetApplier
         switch (plan.PointsMode)
         {
             case ResetPointsMode.Total:
-                character.LevelUpPoints = Math.Max(0, plan.Points);
+                var alreadyInvested = plan.ClearStats
+                    ? 0L
+                    : IncreasableStats(character).Sum(stat => (long)Math.Max(0, (int)get(stat.Attribute!) - (int)stat.BaseValue));
+                character.LevelUpPoints = (int)Math.Max(0L, Math.Max(0, plan.Points) - alreadyInvested);
                 break;
             case ResetPointsMode.Add:
                 character.LevelUpPoints = (int)Math.Min((long)character.LevelUpPoints + Math.Max(0, plan.Points), int.MaxValue);

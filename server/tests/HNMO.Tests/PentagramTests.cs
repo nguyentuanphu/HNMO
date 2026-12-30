@@ -721,6 +721,10 @@ public class PentagramTests
         gameContext.Configuration.Items.Add(blessing);
         var attacker = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
         var defender = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var characterClass = new BasicModel.CharacterClass { Number = 0 };
+        attacker.SelectedCharacter!.CharacterClass = characterClass;
+        defender.SelectedCharacter!.CharacterClass = characterClass;
+        pentagram.QualifiedCharacters.Add(characterClass);
         foreach (var player in new[] { attacker, defender })
         {
             player.TryAddMoney(10_000_000);

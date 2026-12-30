@@ -292,13 +292,14 @@ public sealed class ResetEngine
             plan.DailyLimit = plan.DailyLimit > 0 ? Math.Min(plan.DailyLimit, cap) : cap;
         }
 
-        var zen = (long)Math.Max(0, tier.Zen) * (tier.ZenTimesResetNumber ? plan.ResetsAfter : 1);
+        var zen = (long)Math.Max(0, tier.Zen) * (tier.ZenTimesResetNumber ? Math.Max(0, plan.ResetsAfter) : 1);
+        zen = Math.Clamp(zen, 0L, int.MaxValue);
         plan.Zen = vip ? Discount(zen, configuration.Vip.ZenDiscountPercent) : zen;
         var coins = new List<ResetCoinCost>();
         AddCoins(coins, tier.CoinType, vip ? (int)Discount(tier.Coins, configuration.Vip.CoinsDiscountPercent) : tier.Coins);
         if (source == ResetSource.Delegated)
         {
-            plan.Zen += Math.Max(0, configuration.Delegated.ExtraZen);
+            plan.Zen = Math.Clamp(plan.Zen + Math.Max(0, configuration.Delegated.ExtraZen), 0L, int.MaxValue);
             AddCoins(coins, configuration.Delegated.ExtraCoinType, configuration.Delegated.ExtraCoins);
         }
 
