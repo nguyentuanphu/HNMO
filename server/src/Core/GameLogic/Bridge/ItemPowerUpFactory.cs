@@ -8,6 +8,7 @@ using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Bridge;
 
 /// <summary>
@@ -17,6 +18,11 @@ using HNMO.GameLogic.Bridge;
 /// <param name="settings">Knows the settings of the kinds of items.</param>
 public sealed class ItemPowerUpFactory(GameConfiguration configuration, IItemStatSettings settings) : IItemPowerUpFactory
 {
+    private const byte PetGroup = 13;
+    private const short BrownPandaRingNumber = 77;
+    private const short PandaPetNumber = 80;
+    private const float BrownPandaPairExpAdjustment = -0.15f;
+
     /// <inheritdoc />
     public IReadOnlyList<ItemPowerUp> GetPowerUps(Item item, IAttributeSystem attributes)
         => item.Definition is null ? [] : ItemPowerUps.GetPowerUps(new ItemFacts(item, settings), attributes);
@@ -25,7 +31,20 @@ public sealed class ItemPowerUpFactory(GameConfiguration configuration, IItemSta
     public IReadOnlyList<ItemPowerUp> GetSetPowerUps(IEnumerable<Item> wornItems, IAttributeSystem attributes)
     {
         var items = wornItems.Where(x => x.Durability > 0).ToList();
-        return ItemPowerUps.GetSetPowerUps(FindSets(items), this.FindCombinations(items), attributes);
+        var result = ItemPowerUps.GetSetPowerUps(FindSets(items), this.FindCombinations(items), attributes);
+        if (HasBrownPandaRingAndPandaPet(items))
+        {
+            return [.. result, new ItemPowerUp(Stats.BonusExperienceRate, new ConstantElement(BrownPandaPairExpAdjustment, AggregateType.AddRaw))];
+        }
+
+        return result;
+    }
+
+    private static bool HasBrownPandaRingAndPandaPet(List<Item> items)
+    {
+        var hasRing = items.Any(x => x.ItemSlot is EquipmentSlots.Ring1Slot or EquipmentSlots.Ring2Slot && x.Definition is { Group: PetGroup, Number: BrownPandaRingNumber });
+        var hasPet = items.Any(x => x.ItemSlot == EquipmentSlots.PetSlot && x.Definition is { Group: PetGroup, Number: PandaPetNumber });
+        return hasRing && hasPet;
     }
 
     private static SetBonuses<PowerUpEffect> FindSets(List<Item> items)
