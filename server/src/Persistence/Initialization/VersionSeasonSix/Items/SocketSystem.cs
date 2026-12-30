@@ -292,6 +292,14 @@ public class SocketSystem : InitializerBase
         }
 
         item.MaximumSockets = socketCount;
+        var harmonyOptions = item.PossibleItemOptions
+            .Where(o => o.PossibleOptions.Any(po => po.OptionType == ItemOptionTypes.HarmonyOption))
+            .ToList();
+        foreach (var harmonyOption in harmonyOptions)
+        {
+            item.PossibleItemOptions.Remove(harmonyOption);
+        }
+
         item.PossibleItemOptions.Add(this._fireOptions!);
         item.PossibleItemOptions.Add(this._lightningOptions!);
         item.PossibleItemOptions.Add(this._iceOptions!);

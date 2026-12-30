@@ -22,7 +22,9 @@
 #include <unordered_map>
 #include <unordered_set>
 #include "Engine/Object/ZzzCharacter.h"
+#include "Render/Look/CustomVisualsClient.h"
 #include "Render/Terrain/ZzzLodTerrain.h"
+#include "World/MapInfra/MapOverrideClient.h"
 #include "Render/Textures/ZzzTexture.h"
 #include "Engine/AI/ZzzAI.h"
 #include "Engine/Object/ZzzInterface.h"
@@ -5991,6 +5993,9 @@ int OpenObjectsEnc(wchar_t* FileName)
     memcpy(&Count, Data + DataPtr, sizeof(Count));
     DataPtr += sizeof(Count);
     g_iTotalObj = Count;
+    const bool officeCompat = (g_pOption != nullptr && g_pOption->GetRenderLevel() <= 1);
+    auto& mapOverride = World::MapInfra::GlobalMapOverrideClient();
+
     for (int i = 0; i < Count; i++)
     {
         if (ExtraBytes != 0 && DataPtr + RecordBytes > DataBytes)
@@ -6010,7 +6015,40 @@ int OpenObjectsEnc(wchar_t* FileName)
         memcpy(&Scale, Data + DataPtr, sizeof(Scale));
         DataPtr += sizeof(Scale);
         DataPtr += ExtraBytes;
-        CreateObject(Type, Position, Angle, Scale);
+
+        char instanceRef[24]{};
+        World::MapInfra::MapOverrideClient::FormatWorldObjectRef(i, instanceRef, sizeof(instanceRef));
+        const auto resolved = mapOverride.ResolveWorldObject(
+            iMapNumber,
+            instanceRef,
+            Type,
+            {Position[0], Position[1], Position[2]},
+            {Angle[0], Angle[1], Angle[2]},
+            Scale,
+            officeCompat);
+        if (resolved.hidden)
+        {
+            continue;
+        }
+
+        vec3_t finalPos{resolved.position[0], resolved.position[1], resolved.position[2]};
+        vec3_t finalAngle{resolved.rotation[0], resolved.rotation[1], resolved.rotation[2]};
+        OBJECT* created = CreateObject(resolved.effectiveObjectId, finalPos, finalAngle, resolved.scale);
+        if (created != nullptr && resolved.tintRgb.has_value())
+        {
+            Vector((*resolved.tintRgb)[0], (*resolved.tintRgb)[1], (*resolved.tintRgb)[2], created->Light);
+        }
+    }
+
+    for (const auto& placed : mapOverride.GetPlacedObjects(iMapNumber, officeCompat))
+    {
+        vec3_t finalPos{placed.position[0], placed.position[1], placed.position[2]};
+        vec3_t finalAngle{placed.rotation[0], placed.rotation[1], placed.rotation[2]};
+        OBJECT* created = CreateObject(placed.effectiveObjectId, finalPos, finalAngle, placed.scale);
+        if (created != nullptr && placed.tintRgb.has_value())
+        {
+            Vector((*placed.tintRgb)[0], (*placed.tintRgb)[1], (*placed.tintRgb)[2], created->Light);
+        }
     }
 
     return iMapNumber;
@@ -6616,6 +6654,22 @@ void PartObjectColor(int Type, float Alpha, float Bright, vec3_t Light, bool Ext
 
     Bright *= Alpha;
     Vector(Bright * color[0], Bright * color[1], Bright * color[2], Light);
+
+    if (Type >= MODEL_ITEM && Type < MODEL_ITEM + MAX_ITEM)
+    {
+        const int rel = Type - MODEL_ITEM;
+        const int itemGroup = rel / MAX_ITEM_INDEX;
+        const int itemNumber = rel % MAX_ITEM_INDEX;
+        const bool officeCompat = (g_pOption != nullptr && g_pOption->GetRenderLevel() <= 1);
+        const auto tint = Render::Look::GlobalCustomVisualsClient().ResolveItemTint(
+            itemGroup, itemNumber, 0, false, officeCompat, false);
+        if (tint.active)
+        {
+            Light[0] *= tint.baseTintRgb[0];
+            Light[1] *= tint.baseTintRgb[1];
+            Light[2] *= tint.baseTintRgb[2];
+        }
+    }
 }
 
 void PartObjectColor2(int Type, float Alpha, float Bright, vec3_t Light, bool ExtraMon)

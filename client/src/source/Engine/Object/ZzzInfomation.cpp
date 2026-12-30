@@ -1452,11 +1452,11 @@ bool IsRequireEquipItem(ITEM* pItem)
     if (bEquipable == false)
         return false;
 
-    WORD wStrength = CharacterAttribute->Strength + CharacterAttribute->AddStrength;
-    WORD wDexterity = CharacterAttribute->Dexterity + CharacterAttribute->AddDexterity;
-    WORD wEnergy = CharacterAttribute->Energy + CharacterAttribute->AddEnergy;
-    WORD wVitality = CharacterAttribute->Vitality + CharacterAttribute->AddVitality;
-    WORD wCharisma = CharacterAttribute->Charisma + CharacterAttribute->AddCharisma;
+    DWORD wStrength = CharacterAttribute->Strength + CharacterAttribute->AddStrength;
+    DWORD wDexterity = CharacterAttribute->Dexterity + CharacterAttribute->AddDexterity;
+    DWORD wEnergy = CharacterAttribute->Energy + CharacterAttribute->AddEnergy;
+    DWORD wVitality = CharacterAttribute->Vitality + CharacterAttribute->AddVitality;
+    DWORD wCharisma = CharacterAttribute->Charisma + CharacterAttribute->AddCharisma;
     WORD wLevel = CharacterAttribute->Level;
 
     int iItemLevel = pItem->Level;
@@ -1546,6 +1546,24 @@ void PlusSpecialPercentOfSlot(WORD* Value, int Special, ITEM* Item)
             const long long percent = GameLogic::Items::GetCurrentSlotValue(*Item, i);
             const long long added = *Value * percent / 100;
             *Value = static_cast<WORD>(std::min<long long>(*Value + added, std::numeric_limits<WORD>::max()));
+        }
+    }
+}
+
+void PlusSpecialPercentOfSlot(DWORD* Value, int Special, ITEM* Item)
+{
+    if (!AreItemOptionsActive(Item))
+    {
+        return;
+    }
+
+    for (int i = 0; i < Item->SpecialNum; i++)
+    {
+        if (Item->Special[i] == Special)
+        {
+            const long long percent = GameLogic::Items::GetCurrentSlotValue(*Item, i);
+            const long long added = *Value * percent / 100;
+            *Value = static_cast<DWORD>(std::min<long long>(*Value + added, std::numeric_limits<DWORD>::max()));
         }
     }
 }
@@ -1708,7 +1726,7 @@ void CHARACTER_MACHINE::InputEnemyAttribute(MONSTER* e)
 
 void CHARACTER_MACHINE::CalculateDamage()
 {
-    WORD    DamageMin, DamageMax;
+    DWORD   DamageMin, DamageMax;
 
     ITEM* Right = &Equipment[EQUIPMENT_WEAPON_RIGHT];
     ITEM* Left = &Equipment[EQUIPMENT_WEAPON_LEFT];
@@ -1716,10 +1734,10 @@ void CHARACTER_MACHINE::CalculateDamage()
     ITEM* RRing = &Equipment[EQUIPMENT_RING_RIGHT];
     ITEM* LRing = &Equipment[EQUIPMENT_RING_LEFT];
 
-    WORD Strength = Character.Strength + Character.AddStrength;
-    WORD Dexterity = Character.Dexterity + Character.AddDexterity;
-    WORD Energy = Character.Energy + Character.AddEnergy;
-    WORD Vitality = Character.Vitality + Character.AddVitality;
+    DWORD Strength = Character.Strength + Character.AddStrength;
+    DWORD Dexterity = Character.Dexterity + Character.AddDexterity;
+    DWORD Energy = Character.Energy + Character.AddEnergy;
+    DWORD Vitality = Character.Vitality + Character.AddVitality;
 
     int CharacterClass = gCharacterManager.GetBaseClass(Character.Class);
 
@@ -1916,14 +1934,14 @@ void CHARACTER_MACHINE::CalculateDamage()
 
         if (Left->Type == ITEM_BOLT && LLevel >= 1)
         {
-            Character.AttackDamageMinRight += (WORD)(Character.AttackDamageMinRight * ((LLevel * 2 + 1) * 0.01f) + 1);
-            Character.AttackDamageMaxRight += (WORD)(Character.AttackDamageMaxRight * ((LLevel * 2 + 1) * 0.01f) + 1);
+            Character.AttackDamageMinRight += static_cast<DWORD>(Character.AttackDamageMinRight * ((LLevel * 2 + 1) * 0.01f) + 1);
+            Character.AttackDamageMaxRight += static_cast<DWORD>(Character.AttackDamageMaxRight * ((LLevel * 2 + 1) * 0.01f) + 1);
         }
         else
             if (Right->Type == ITEM_ARROWS && RLevel >= 1)
             {
-                Character.AttackDamageMinLeft += (WORD)(Character.AttackDamageMinLeft * ((RLevel * 2 + 1) * 0.01f) + 1);
-                Character.AttackDamageMaxLeft += (WORD)(Character.AttackDamageMaxLeft * ((RLevel * 2 + 1) * 0.01f) + 1);
+                Character.AttackDamageMinLeft += static_cast<DWORD>(Character.AttackDamageMinLeft * ((RLevel * 2 + 1) * 0.01f) + 1);
+                Character.AttackDamageMaxLeft += static_cast<DWORD>(Character.AttackDamageMaxLeft * ((RLevel * 2 + 1) * 0.01f) + 1);
             }
     }
     if (g_isCharacterBuff((&Hero->Object), eBuff_EliteScroll3))
@@ -1978,7 +1996,7 @@ void CHARACTER_MACHINE::CalculateDamage()
 
 void CHARACTER_MACHINE::CalculateMagicDamage()
 {
-    WORD Energy;
+    DWORD Energy;
     Energy = Character.Energy + Character.AddEnergy;
     Character.MagicDamageMin = Energy / 9;
     Character.MagicDamageMax = Energy / 4;
@@ -2134,7 +2152,7 @@ void CHARACTER_MACHINE::CalculateCurseDamage()
     if (CLASS_SUMMONER != gCharacterManager.GetBaseClass(Character.Class))
         return;
 
-    WORD wEnergy = Character.Energy + Character.AddEnergy;
+    DWORD wEnergy = Character.Energy + Character.AddEnergy;
     Character.CurseDamageMin = wEnergy / 9;
     Character.CurseDamageMax = wEnergy / 4;
 
@@ -2191,9 +2209,9 @@ void CHARACTER_MACHINE::CalculateCurseDamage()
 
 void CHARACTER_MACHINE::CalculateAttackRating()
 {
-    const WORD Strength = Character.Strength + Character.AddStrength;
-    const WORD Dexterity = Character.Dexterity + Character.AddDexterity;
-    const WORD Charisma = Character.Charisma + Character.AddCharisma;
+    const DWORD Strength = Character.Strength + Character.AddStrength;
+    const DWORD Dexterity = Character.Dexterity + Character.AddDexterity;
+    const DWORD Charisma = Character.Charisma + Character.AddCharisma;
     const int totalLevel = Character.Level + gCharacterManager.GetHeroMasterLevel();
 
     WORD setBonus = 0;
@@ -2213,7 +2231,7 @@ void CHARACTER_MACHINE::CalculateAttackRatingPK()
         return;
     }
 
-    WORD Dexterity;
+    DWORD Dexterity;
     Dexterity = Character.Dexterity + Character.AddDexterity;
     const float totalLevel = static_cast<float>(Character.Level + gCharacterManager.GetHeroMasterLevel());
     int CharacterClass = gCharacterManager.GetBaseClass(Character.Class);
@@ -2254,7 +2272,7 @@ void CHARACTER_MACHINE::CalculateSuccessfulBlockingPK()
         return;
     }
 
-    WORD Dexterity;
+    DWORD Dexterity;
     Dexterity = Character.Dexterity + Character.AddDexterity;
     const float totalLevel = static_cast<float>(Character.Level + gCharacterManager.GetHeroMasterLevel());
     int CharacterClass = gCharacterManager.GetBaseClass(Character.Class);
@@ -2289,7 +2307,7 @@ void CHARACTER_MACHINE::CalculateSuccessfulBlockingPK()
 
 void CHARACTER_MACHINE::CalculateSuccessfulBlocking()
 {
-    WORD Dexterity = Character.Dexterity + Character.AddDexterity;
+    DWORD Dexterity = Character.Dexterity + Character.AddDexterity;
 
     int CharacterClass = gCharacterManager.GetBaseClass(Character.Class);
 
@@ -2343,14 +2361,14 @@ void CHARACTER_MACHINE::CalculateSuccessfulBlocking()
 
 void CHARACTER_MACHINE::CalculateDefense()
 {
-    WORD Dexterity;
+    DWORD Dexterity;
 
     Dexterity = Character.Dexterity + Character.AddDexterity;
 
     Character.Defense =
         Dexterity / GameLogic::Combat::DefenseAgilityDivisor(gCharacterManager.GetBaseClass(Character.Class));
 
-    WORD    Defense = 0;
+    DWORD   Defense = 0;
     for (int i = EQUIPMENT_WEAPON_LEFT; i <= EQUIPMENT_WING; ++i)
     {
         if (Equipment[i].Durability != 0)
@@ -2426,11 +2444,15 @@ void CHARACTER_MACHINE::CalculateDefense()
         Character.Defense += _Temp;
     }
 
-    g_csItemOption.PlusSpecial(&Character.Defense, AT_SET_OPTION_IMPROVE_DEFENCE);
-
-    if (GameLogic::Items::IsShieldType(Equipment[EQUIPMENT_WEAPON_LEFT].Type))
     {
-        g_csItemOption.PlusSpecialPercent(&Character.Defense, AT_SET_OPTION_IMPROVE_SHIELD_DEFENCE);
+        std::uint32_t defense = Character.Defense;
+        g_csItemOption.PlusSpecial(&defense, AT_SET_OPTION_IMPROVE_DEFENCE);
+
+        if (GameLogic::Items::IsShieldType(Equipment[EQUIPMENT_WEAPON_LEFT].Type))
+        {
+            g_csItemOption.PlusSpecialPercent(&defense, AT_SET_OPTION_IMPROVE_SHIELD_DEFENCE);
+        }
+        Character.Defense = defense;
     }
 
     PlusSpecial(&Character.Defense, AT_SET_OPTION_IMPROVE_DEFENCE, &Equipment[EQUIPMENT_HELPER]);
@@ -2618,7 +2640,8 @@ void CHARACTER_MACHINE::CalculateAll()
 
     CalculateBasicState();
 
-    WORD wAddStrength = 0, wAddDexterity = 0, wAddEnergy = 0, wAddVitality = 0, wStrengthResult = 0, wDexterityResult = 0, wEnergyResult = 0, wVitalityResult = 0, wAddCharisma = 0, wCharismaResult = 0;
+    WORD wAddStrength = 0, wAddDexterity = 0, wAddEnergy = 0, wAddVitality = 0, wAddCharisma = 0;
+    DWORD wStrengthResult = 0, wDexterityResult = 0, wEnergyResult = 0, wVitalityResult = 0, wCharismaResult = 0;
 
     g_csItemOption.getAllAddStateOnlyAddValue(&wAddStrength, &wAddDexterity, &wAddEnergy, &wAddVitality, &wAddCharisma);
 

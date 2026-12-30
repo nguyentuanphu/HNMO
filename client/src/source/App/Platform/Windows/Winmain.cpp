@@ -12,6 +12,7 @@
 #include "App/Platform/ClientMain.h"
 #include "App/Control/DrawPurityCheck.h"
 #include "App/StartupErrorText.h"
+#include "App/StartupDiagnostics.h"
 #include "Core/Utilities/DrawSpawnCheck.h"
 #include "Core/Text/Utf8.h"
 #include "Core/Text/Utf8Path.h"
@@ -2136,6 +2137,20 @@ bool StartClient(char* szCmdLine)
 
     WriteStartupDiagnostics(Core::Build::ResolveDisplayVersion(lpszExeVersion), wVersion);
     {
+        const std::filesystem::path exeDir =
+            !cwdResult.executableDir.empty() ? cwdResult.executableDir : cwdResult.resolvedDir;
+        const auto collisionProbe = App::DetectSameFolderCollision("en", exeDir);
+        if (collisionProbe.detected)
+        {
+            g_ErrorReport.Write(L"> Same-folder server collision detected (%hs%hs).\r\n",
+                                collisionProbe.hasStartupDll ? "HNMO.Startup.dll " : "",
+                                collisionProbe.hasAppSettingsJson ? "appsettings.json" : "");
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "HNMO",
+                                     App::SameFolderCollisionText(StartupLocale(), collisionProbe).c_str(), nullptr);
+            return false;
+        }
+    }
+    {
         std::string pakError;
         const bool requirePak = Data::SeasonData::DetectPackagedClientLayout(
             !cwdResult.executableDir.empty() ? cwdResult.executableDir : cwdResult.resolvedDir);
@@ -2318,9 +2333,12 @@ bool StartClient(char* szCmdLine)
                                 static_cast<float>(initialFontSizes.big),
                                 static_cast<float>(initialFontSizes.fixed)))
     {
-        g_ErrorReport.Write(L"SDL_gpu renderer init failed.\r\n");
-        MessageBox(nullptr, I18N::Game::InstallTheLatestGraphicsCardDriver, L"SDL_gpu Renderer Error.",
-                   MB_OK | MB_ICONEXCLAMATION);
+        const char* rawSdlErr = SDL_GetError();
+        const std::string sdlErr = rawSdlErr != nullptr ? rawSdlErr : "";
+        g_ErrorReport.Write(L"SDL_gpu renderer init failed: %hs\r\n", sdlErr.c_str());
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "HNMO",
+                                 App::GpuStartupFallbackText(StartupLocale(), renderBackend, sdlErr).c_str(),
+                                 nullptr);
         return false;
     }
 

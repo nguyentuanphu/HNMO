@@ -160,6 +160,10 @@
       "kind": "helper",
       "note": "Fail-closed endgame and armory feature visibility gate helper."
     },
+    "equipmentInspectModal.ts": {
+      "kind": "helper",
+      "note": "Read-only 12-slot Equipment Inspect modal model and HideMyEquipment toggle."
+    },
     "escapeHtml.ts": {
       "kind": "helper",
       "note": "HTML escaping utility"
@@ -185,6 +189,10 @@
     "eventWindows.ts": {
       "kind": "helper",
       "note": "Shared event dialog helper"
+    },
+    "eventsTimetableModal.ts": {
+      "kind": "helper",
+      "note": "In-game Events timetable and localStorage click-to-remind model."
     },
     "fieldEventDocs.ts": {
       "kind": "helper",

@@ -436,7 +436,7 @@ void CInGameShop::BuyPackage(int index)
     if (index < 0 || index >= g_InGameShopSystem->GetSizePackageAsDisplayPackage())
         return;
     CShopPackage* pPackage = g_InGameShopSystem->GetDisplayPackage(index);
-    if (pPackage == nullptr)
+    if (pPackage == nullptr || !g_InGameShopSystem->IsPackageForSale(*pPackage))
         return;
     switch (m_GiftMode.Choose(pPackage->IsGiftable(), pPackage->PriceCount))
     {

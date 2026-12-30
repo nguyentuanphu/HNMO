@@ -7,7 +7,24 @@ param(
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 
-$pgWinBin = Join-Path $PackageDir "postgres\bin"
+$appRoot = if (Test-Path -LiteralPath (Join-Path $PackageDir "app")) { Join-Path $PackageDir "app" } else { $PackageDir }
+$dataRoot = if (Test-Path -LiteralPath (Join-Path $PackageDir "data")) { Join-Path $PackageDir "data" } else { Join-Path $PackageDir "save" }
+
+if (Test-Path -LiteralPath (Join-Path $PackageDir "app")) {
+    $topEntries = @(Get-ChildItem -LiteralPath $PackageDir -Force | Select-Object -ExpandProperty Name | Sort-Object)
+    foreach ($required in @("HNMO Server.exe", "app", "data")) {
+        if ($topEntries -notcontains $required) {
+            throw "Clean 1.1.0 root missing '$required'. Found: $($topEntries -join ', ')"
+        }
+    }
+    foreach ($forbidden in @("Start HNMO.bat", "manifest.json", "version.json", "README.txt")) {
+        if ($topEntries -contains $forbidden) {
+            throw "Clean 1.1.0 root must not contain '$forbidden' at top level."
+        }
+    }
+}
+
+$pgWinBin = Join-Path $appRoot "postgres\bin"
 foreach ($dll in @("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll")) {
     $dllPath = Join-Path $pgWinBin $dll
     if (-not (Test-Path -LiteralPath $dllPath -PathType Leaf)) {
@@ -15,7 +32,11 @@ foreach ($dll in @("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll")) {
     }
 }
 
-$pgVersionFile = Join-Path $PackageDir "save\database\PG_VERSION"
+$pgVersionFile = if (Test-Path -LiteralPath (Join-Path $dataRoot "pgdata\PG_VERSION")) {
+    Join-Path $dataRoot "pgdata\PG_VERSION"
+} else {
+    Join-Path $PackageDir "save\database\PG_VERSION"
+}
 $deadline = (Get-Date).AddSeconds(720)
 $ready = $false
 

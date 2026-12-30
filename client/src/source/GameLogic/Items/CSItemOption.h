@@ -150,7 +150,9 @@ public:
     // The active set options' value of an AT_SET_OPTION_* effect, added up over the worn sets.
     int GetSetOptionValue(int Special) const;
     void	PlusSpecial(std::uint16_t* Value, int Special) const;
+    void	PlusSpecial(std::uint32_t* Value, int Special) const;
     void	PlusSpecialPercent(std::uint16_t* Value, int Special) const;
+    void	PlusSpecialPercent(std::uint32_t* Value, int Special) const;
     void    PlusMastery(int* Value, std::uint8_t MasteryType) const;
 
     // Adds the options of `setOptions` to `set`: its standard options, ext options and full options,

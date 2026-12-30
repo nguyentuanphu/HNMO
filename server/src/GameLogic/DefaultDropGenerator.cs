@@ -82,13 +82,22 @@ public partial class DefaultDropGenerator : IDropGenerator
     public IGameContext? GameContext { get; set; }
 
     /// <inheritdoc/>
-    public async ValueTask<(IEnumerable<Item> Items, uint? Money)> GenerateItemDropsAsync(MonsterDefinition monster, int gainedExperience, Player player)
+    public ValueTask<(IEnumerable<Item> Items, uint? Money)> GenerateItemDropsAsync(MonsterDefinition monster, int gainedExperience, Player player)
+        => this.GenerateItemDropsAsync(monster, gainedExperience, player, player.CurrentMap?.Definition);
+
+    /// <inheritdoc/>
+    public async ValueTask<(IEnumerable<Item> Items, uint? Money)> GenerateItemDropsAsync(MonsterDefinition monster, int gainedExperience, Player player, GameMapDefinition? mapDefinition)
     {
         var character = player.SelectedCharacter;
-        var map = player.CurrentMap?.Definition;
-        if (map is null || character is null)
+        var map = mapDefinition ?? player.CurrentMap?.Definition;
+        if (map is null)
         {
             return ([], null);
+        }
+
+        if (character is null)
+        {
+            return await this.GenerateKillDropsAsync(monster, gainedExperience, player.GameContext, map).ConfigureAwait(false);
         }
 
         var questGroups = monster.ObjectKind == NpcObjectKind.Destructible

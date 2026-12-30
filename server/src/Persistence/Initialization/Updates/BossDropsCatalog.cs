@@ -18,7 +18,7 @@ internal static class BossDropsCatalog
     /// </summary>
     internal static IReadOnlyList<Boss> Bosses { get; } =
     [
-        new(275, LocalizedString.FromResource(() => DropGroupDescriptions.ItemsFromKundun), 0.8, 0.1, 5,
+        new(275, LocalizedString.FromResource(() => DropGroupDescriptions.ItemsFromKundun), 1, 1, 5,
         [
             new(36 / 42.0, SpecialItemType.None, 0, 4, [
                 (0, 17), (0, 18), (0, 31), (0, 20), (0, 21), (0, 22), (0, 23), (2, 14), (2, 12), (4, 19), (4, 20), (4, 21),
@@ -27,7 +27,7 @@ internal static class BossDropsCatalog
             ]),
             new(6 / 42.0, SpecialItemType.Excellent, 0, 0, [(0, 16), (2, 10), (3, 10), (4, 16), (4, 17), (5, 8)]),
         ]),
-        new(295, LocalizedString.FromResource(() => DropGroupDescriptions.ItemsFromErohim), 0.1, 0.1, 1,
+        new(295, LocalizedString.FromResource(() => DropGroupDescriptions.ItemsFromErohim), 1, 1, 1,
         [
             new(5 / 32.0, SpecialItemType.None, 0, 4, [(0, 17), (0, 18), (0, 31), (4, 19), (5, 9)]),
             new(5 / 32.0, SpecialItemType.None, 0, 1, [(0, 20), (0, 21), (2, 12), (4, 20), (5, 11)]),
@@ -123,7 +123,7 @@ internal static class BossDropsCatalog
                 (11, 51), (11, 52),
             ]),
         ]),
-        new(561, LocalizedString.FromResource(() => DropGroupDescriptions.ItemsFromMedusa), 0.1, 0.1, 1,
+        new(561, LocalizedString.FromResource(() => DropGroupDescriptions.ItemsFromMedusa), 1088000.0 / 1079000.0, 1088000.0 / 1079000.0, 1,
         [
             new(3000 / 13600.0 * 2 / 4, SpecialItemType.None, 0, 0, [(12, 30), (12, 31)]),
             new(3000 / 13600.0 * 2 / 4, SpecialItemType.None, 1, 1, [(12, 30), (12, 31)]),

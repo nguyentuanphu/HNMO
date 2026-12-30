@@ -793,6 +793,51 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         FolderSeat.Start();
     }
 
+    private void VerifyPreReleaseLeaseGate(byte[]? publicKeyPem)
+    {
+        var serverDir = AppContext.BaseDirectory;
+        var contentRoot = Path.GetFullPath(Path.Combine(serverDir, ".."));
+        string? version = null;
+        foreach (var candidate in new[]
+                 {
+                     Path.Combine(serverDir, "VERSION"),
+                     Path.Combine(contentRoot, "VERSION"),
+                     Path.Combine(Directory.GetCurrentDirectory(), "VERSION"),
+                 })
+        {
+            if (File.Exists(candidate))
+            {
+                version = File.ReadAllText(candidate).Trim();
+                break;
+            }
+        }
+
+        if (!PreReleaseStartupGate.IsPreReleaseVersion(version))
+        {
+            return;
+        }
+
+        var saveDir = this._configuration["SaveDirectory"] ?? Path.Combine(contentRoot, "save");
+        var leasePath = this._configuration["Canary:LeasePath"]
+            ?? Environment.GetEnvironmentVariable("HNMO_CANARY_LEASE_PATH")
+            ?? Path.Combine(saveDir, "canary-lease.json");
+        var clockHighWaterPath = Path.Combine(saveDir, "canary-clock-hw.json");
+        var keys = publicKeyPem is not null ? new[] { publicKeyPem } : Array.Empty<byte[]>();
+
+        var result = PreReleaseStartupGate.EvaluateFile(
+            version,
+            leasePath,
+            clockHighWaterPath,
+            HostMachineIdentity.MachineId,
+            keys,
+            DateTimeOffset.UtcNow);
+
+        if (!result.Allowed)
+        {
+            throw new StartupCancelledException(result.Message);
+        }
+    }
+
     /// <summary>
     /// Checks the signed list of this build's files. A build which was changed starts all the same, as the free server with
     /// <see cref="PlayerLicense.DefaultMaximumPlayers"/> players and a warning for the host (<see cref="LicensedPlayerLimit"/>); only
@@ -817,6 +862,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         var buildStampValid = HnmoBuildStamp.IsValid();
 
         var publicKeyPem = IntegrityVerifier.LoadEmbeddedPublicKeyPem();
+        this.VerifyPreReleaseLeaseGate(publicKeyPem);
         if (publicKeyPem is null)
         {
             DeveloperHub.Integrity = buildStampValid ? "unsigned" : "modified";
@@ -919,10 +965,19 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             ? string.Join(", ", cachedResult.MismatchedCreditFiles ?? cachedResult.MismatchedFiles)
             : string.Empty;
 
+        var collision = ServerClientCollisionDetector.DetectInDirectory(serverDir);
+        if (collision.HasCollision)
+        {
+            this._logger.Error("{MessageEn} {MessageVi}", collision.MessageEn, collision.MessageVi);
+        }
+
         if (!decision.Allowed)
         {
             this._logger.Error("{Message}", decision.RefusalReason);
-            throw new StartupCancelledException(decision.RefusalReason ?? cachedResult.Message);
+            var reason = collision.HasCollision
+                ? $"{collision.MessageEn} {collision.MessageVi} ({decision.RefusalReason ?? cachedResult.Message})"
+                : (decision.RefusalReason ?? cachedResult.Message);
+            throw new StartupCancelledException(reason);
         }
 
         if (initialStatus == IntegrityStatus.Ok)
@@ -2688,6 +2743,17 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                         ? WorldDatabaseSeedStatus.Empty
                         : WorldDatabaseSeedStatus.DatabaseMissing;
             var gateAction = EvaluateRealmStartGate(seedStatus, explicitInit, HostMode);
+            if (gateAction == RealmStartGateAction.Refuse && seedStatus == WorldDatabaseSeedStatus.Empty)
+            {
+                using var probeContext = contextProvider.CreateNewContext();
+                var recovery = await DataUpdateService.CheckEmptySchemaRecoveryAsync(probeContext).ConfigureAwait(false);
+                if (recovery.ShouldResumeInitialSeeding)
+                {
+                    this._logger.Warning("{Reason}", recovery.ReasonEn);
+                    gateAction = RealmStartGateAction.Initialize;
+                }
+            }
+
             if (gateAction == RealmStartGateAction.Refuse)
             {
                 throw new StartupCancelledException(
@@ -2832,6 +2898,18 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         // The changes are not published: nothing listens to them yet, and the change listener
         // would require the context provider which is created right now.
         var updateContextProvider = new PersistenceContextProvider(loggerFactory, null);
+        using (var probeContext = updateContextProvider.CreateNewContext())
+        {
+            var recovery = await DataUpdateService.CheckEmptySchemaRecoveryAsync(probeContext).ConfigureAwait(false);
+            if (recovery.ShouldResumeInitialSeeding)
+            {
+                this._logger.Warning(
+                    "Empty-Schema Auto-Recovery triggered before updates: {Reason} Skipping mandatory updates on unseeded schema instead of failing with 'No data installed'.",
+                    recovery.ReasonEn);
+                return;
+            }
+        }
+
         var plugInManager = await CreateUpdatePlugInManagerAsync(updateContextProvider, loggerFactory).ConfigureAwait(false);
         var updateService = new DataUpdateService(updateContextProvider, plugInManager);
         var updates = await updateService.DetermineMandatoryUpdatesAsync().ConfigureAwait(false);

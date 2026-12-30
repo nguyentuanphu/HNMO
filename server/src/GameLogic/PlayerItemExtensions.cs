@@ -25,7 +25,9 @@ public static class PlayerItemExtensions
         item.ThrowNotInitializedProperty(item.Definition is null, nameof(item.Definition));
 
         return UnmetRequirements(player.Attributes!, item, player.GameContext.Configuration).Count == 0
-               && item.Definition.QualifiedCharacters.Contains(player.SelectedCharacter!.CharacterClass!);
+               && item.Definition.QualifiedCharacters is { } qualifiedCharacters
+               && player.SelectedCharacter?.CharacterClass is { } characterClass
+               && qualifiedCharacters.Contains(characterClass);
     }
 
     /// <summary>

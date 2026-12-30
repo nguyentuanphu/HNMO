@@ -928,6 +928,15 @@ typedef struct {
     DWORD		 Charisma;      // 20
 } PRECEIVE_SET_POINTS_EXTENDED, * LPPRECEIVE_SET_POINTS_EXTENDED;
 
+// C1 F5 6E - HnmoLevelUpPoints (by server)
+#pragma pack(push, 1)
+typedef struct {
+    PBMSG_HEADER Header;
+    BYTE         SubCode;
+    DWORD        LevelUpPoints;
+} PRECEIVE_HNMO_LEVEL_UP_POINTS, * LPPRECEIVE_HNMO_LEVEL_UP_POINTS;
+#pragma pack(pop)
+
 typedef struct {
     PBMSG_HEADER Header;
     BYTE         KeyH;

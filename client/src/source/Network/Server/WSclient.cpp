@@ -10755,6 +10755,11 @@ void ReceiveUseStateItem(const BYTE* ReceiveBuffer)
         break;
     }
 
+    if (result == 0x00 || result == 0x03 || result == 0x06)
+    {
+        CharacterMachine->CalculateAll();
+    }
+
     EnableUse = 0;
 }
 
@@ -14037,6 +14042,14 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         else if (bIsC1C3 && subcode == 0x79)
         {
             GameLogic::Character::ServerValues().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (bIsC1C3 && subcode == 0x6E)
+        {
+            if (Size >= static_cast<int>(sizeof(PRECEIVE_HNMO_LEVEL_UP_POINTS)) && CharacterAttribute != nullptr)
+            {
+                const auto* data = reinterpret_cast<const PRECEIVE_HNMO_LEVEL_UP_POINTS*>(ReceiveBuffer);
+                CharacterAttribute->LevelUpPoint = data->LevelUpPoints;
+            }
         }
         else if (!bIsC1C3 && subcode == 0x57)
         {

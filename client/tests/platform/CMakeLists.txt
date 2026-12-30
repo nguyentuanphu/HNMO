@@ -16,6 +16,13 @@ target_compile_definitions(startup_error_text_tests PRIVATE
 )
 
 mu_add_test(
+    NAME startup_diagnostics_tests
+    SOURCES
+        test_startup_diagnostics.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/App/StartupDiagnostics.cpp
+)
+
+mu_add_test(
     NAME process_locale_tests
     SOURCES
         test_process_locale.cpp

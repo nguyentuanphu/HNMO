@@ -284,6 +284,14 @@ public class Launcher : ILauncher
             return;
         }
 
+        var exeDirectory = Path.GetDirectoryName(Path.GetFullPath(this.MainExePath));
+        var folderCheck = InstallFolderGuard.DetectServerInstallConflict(exeDirectory, this.Language);
+        if (folderCheck.IsConflict)
+        {
+            this.ShowErrorMessage(folderCheck.Message);
+            return;
+        }
+
         if (ClientHost(this.HostAddress) is not { } clientHost)
         {
             this.ShowError("LaunchBadHost", this.HostAddress);
