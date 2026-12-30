@@ -28,6 +28,9 @@ public sealed class QuirksAndFunAdminService
     /// <summary>Hub master switch for Fun / Lucky x2 Mode (<c>DEFAULT OFF</c>).</summary>
     public const string FunLuckyHubKey = "fun_lucky_dupe_mode";
 
+    /// <summary>Hub master switch for Soi Server / Public Item Trail (<c>DEFAULT OFF</c>).</summary>
+    public const string PublicItemTrailHubKey = "public_item_trail";
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
@@ -128,6 +131,19 @@ public sealed class QuirksAndFunAdminService
         public bool BindFunClonesToAccount { get; set; } = true;
     }
 
+    /// <summary>Persisted per-season Soi Server / Public Item Trail configuration (<c>DEFAULT OFF</c>).</summary>
+    public sealed class PublicItemTrailConfig
+    {
+        /// <summary>Gets or sets a value indicating whether Public Item Trail is enabled for this season.</summary>
+        public bool Enabled { get; set; }
+
+        /// <summary>Gets or sets a value indicating whether character names are masked (e.g. <c>K***o</c>).</summary>
+        public bool MaskCharacterNames { get; set; }
+
+        /// <summary>Gets or sets daily JSONL retention days (clamped <c>1..30</c>, default <c>7</c>).</summary>
+        public int RetentionDays { get; set; } = 7;
+    }
+
     /// <summary>Audit entry recorded on save or <c>FunCloneTag</c> purge.</summary>
     public sealed class QuirksAuditEntry
     {
@@ -155,6 +171,9 @@ public sealed class QuirksAndFunAdminService
 
         /// <summary>Gets or sets Fun / Lucky x2 config.</summary>
         public FunLuckyModeConfig FunLucky { get; set; } = new();
+
+        /// <summary>Gets or sets Soi Server / Public Item Trail config.</summary>
+        public PublicItemTrailConfig PublicItemTrail { get; set; } = new();
 
         /// <summary>Gets or sets recent audit entries (capped at 50).</summary>
         public List<QuirksAuditEntry> AuditLog { get; set; } = [];
@@ -293,6 +312,33 @@ public sealed class QuirksAndFunAdminService
         var state = this.LoadState();
         state.FunLucky = config;
         this.AppendAudit(state, "SaveFunLuckyMode", seasonCode, $"Enabled={config.Enabled}, Chance={config.LuckyDoubleChancePercent}%, Bind={config.BindFunClonesToAccount}");
+        this.SaveState(state);
+        error = null;
+        return true;
+    }
+
+    /// <summary>Saves Soi Server / Public Item Trail settings with 1..30 retention clamp and fail-closed Hub check.</summary>
+    /// <param name="config">Config to save.</param>
+    /// <param name="seasonCode"><c>classic</c>, <c>s6</c>, <c>s9</c>, or <c>arena</c>.</param>
+    /// <param name="isVi">True for Vietnamese error message.</param>
+    /// <param name="error">Error message if rejected.</param>
+    /// <returns><see langword="true"/> if saved.</returns>
+    public bool TrySavePublicItemTrail(PublicItemTrailConfig config, string seasonCode, bool isVi, out string? error)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        if (!this.IsHubEnabled(PublicItemTrailHubKey))
+        {
+            error = isVi
+                ? "Tính năng Soi Server / Nhật ký Vật phẩm Công khai đang bị khóa bởi Hub."
+                : "Soi Server / Public Item Trail is locked by Hub.";
+            return false;
+        }
+
+        config.RetentionDays = Math.Clamp(config.RetentionDays, 1, 30);
+
+        var state = this.LoadState();
+        state.PublicItemTrail = config;
+        this.AppendAudit(state, "SavePublicItemTrail", seasonCode, $"Enabled={config.Enabled}, Mask={config.MaskCharacterNames}, RetentionDays={config.RetentionDays}");
         this.SaveState(state);
         error = null;
         return true;

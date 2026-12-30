@@ -26,6 +26,7 @@ public static class AdminNavHints
         ["classic-quirks"] = ("Classic 0.97d nostalgia quirks", "Hoài niệm Classic 0.97d"),
         ["season-quirks"] = ("S6.3/S9 combat & item rules", "Quirk & quy tắc S6.3 / S9"),
         ["fun-lucky-mode"] = ("Lucky x2 & FunClone purge", "Nhân đôi x2 & xóa Fun-Clone"),
+        ["public-item-trail"] = ("Soi Server item trail", "Nhật ký đồ Soi Server"),
         ["servers"] = ("Start, stop, EXP/drop rates", "Bật/tắt, tỉ lệ EXP/rớt đồ"),
         ["worlds"] = ("Worlds, seasons, opening", "Thế giới, season, ngày mở"),
         ["logged-in"] = ("Who is online, kick", "Ai đang online, ngắt"),

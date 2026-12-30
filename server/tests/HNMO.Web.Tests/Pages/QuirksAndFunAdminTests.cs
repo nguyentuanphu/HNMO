@@ -57,12 +57,14 @@ public sealed class QuirksAndFunAdminTests
         var c97 = ctx.Render<Classic097dQuirks>();
         var s69 = ctx.Render<SeasonQuirksAndRules>();
         var fld = ctx.Render<FunLuckyMode>();
+        var sit = ctx.Render<PublicItemTrail>();
 
         Assert.Multiple(() =>
         {
             Assert.That(c97.FindAll("#classic-quirks-page"), Is.Empty);
             Assert.That(s69.FindAll("#s69-quirks-page"), Is.Empty);
             Assert.That(fld.FindAll("#fun-lucky-page"), Is.Empty);
+            Assert.That(sit.FindAll("#public-item-trail-page"), Is.Empty);
         });
     }
 
@@ -160,6 +162,42 @@ public sealed class QuirksAndFunAdminTests
         cut.Find("#fld-purge-btn").Click();
         Assert.That(cut.Find("#fld-purge-toast").TextContent, Does.Contain("4"));
         Assert.That(cut.Find("#fld-audit-list").TextContent, Does.Contain("PurgeFunCloneItems"));
+    }
+
+    /// <summary>SIT-AS-01 defaults OFF, clamps retentionDays 1..30, persists MaskCharacterNames, and shows How/Warning blocks.</summary>
+    [Test]
+    public void PublicItemTrail_DefaultsOff_ClampsRetention_AndSavesLiveApply()
+    {
+        var service = new QuirksAndFunAdminService(this._settingsPath, () => PolicyWith(QuirksAndFunAdminService.PublicItemTrailHubKey));
+        var initial = service.LoadState().PublicItemTrail;
+        Assert.Multiple(() =>
+        {
+            Assert.That(initial.Enabled, Is.False);
+            Assert.That(initial.MaskCharacterNames, Is.False);
+            Assert.That(initial.RetentionDays, Is.EqualTo(7));
+        });
+
+        using var ctx = new BunitContext();
+        ctx.Services.AddSingleton<NavigationHistory>();
+        ctx.Services.AddSingleton(service);
+
+        var cut = ctx.Render<PublicItemTrail>(p => p.Add(x => x.SeasonCode, "s6"));
+        Assert.That(cut.Find("#sit-how-trigger"), Is.Not.Null);
+        Assert.That(cut.Find("#sit-warn-privacy"), Is.Not.Null);
+
+        cut.Find("#sit-enabled").Change(true);
+        cut.Find("#sit-mask-names").Change(true);
+        cut.Find("#sit-retention-days").Change(99);
+        cut.Find("#sit-save-btn").Click();
+
+        Assert.That(cut.Find("#sit-live-apply-toast"), Is.Not.Null);
+        var saved = service.LoadState().PublicItemTrail;
+        Assert.Multiple(() =>
+        {
+            Assert.That(saved.Enabled, Is.True);
+            Assert.That(saved.MaskCharacterNames, Is.True);
+            Assert.That(saved.RetentionDays, Is.EqualTo(30));
+        });
     }
 
     private static EffectiveFeaturePolicyState PolicyWith(string featureKey)
