@@ -6,6 +6,7 @@ namespace HNMO.ClientLauncher.Core;
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
@@ -59,6 +60,9 @@ public sealed class AutoIncidentReporter
         "revenue",
         "connectionstring",
     ];
+
+    // The hub refuses a longer summary.
+    private const int MaxSummaryLength = 512;
 
     private readonly HttpClient _httpClient;
     private readonly string _endpointUrl;
@@ -126,24 +130,27 @@ public sealed class AutoIncidentReporter
     {
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
         {
-            var ex = args.ExceptionObject as Exception;
-            this.TryEnqueue(
-                IncidentCategory.Crash,
-                "P0",
-                "desktop-launcher",
-                ex?.GetType().Name ?? "UNHANDLED_EXCEPTION",
-                ex?.Message ?? "Unhandled domain exception.");
+            // The process ends right after this handler, and the report with it, if it isn't waited for.
+            this.ReportCrashAsync(args.ExceptionObject as Exception, "P0").Wait(DefaultTimeout);
         };
 
-        TaskScheduler.UnobservedTaskException += (_, args) =>
-        {
-            this.TryEnqueue(
-                IncidentCategory.Crash,
-                "P1",
-                "desktop-launcher",
-                args.Exception.GetType().Name,
-                args.Exception.Message);
-        };
+        TaskScheduler.UnobservedTaskException += (_, args) => _ = this.ReportCrashAsync(args.Exception, "P1");
+    }
+
+    /// <summary>
+    /// Reports a fault with its type and place. The message isn't sent: it can hold names of accounts, computers and files.
+    /// </summary>
+    /// <param name="exception">The fault.</param>
+    /// <param name="severity">Severity (<c>P0</c> or <c>P1</c>).</param>
+    /// <returns><see langword="true"/> when the hub took it.</returns>
+    public Task<bool> ReportCrashAsync(Exception? exception, string severity)
+    {
+        // The wrapper of a task is the same for every fault; what happened is inside.
+        var fault = exception is AggregateException wrapper ? wrapper.Flatten().InnerExceptions.FirstOrDefault() ?? exception : exception;
+        var type = fault?.GetType().Name ?? "UNHANDLED_EXCEPTION";
+        var method = fault is null ? null : new System.Diagnostics.StackTrace(fault, false).GetFrame(0)?.GetMethod();
+        var place = method is null ? string.Empty : $" {method.DeclaringType?.FullName}.{method.Name}";
+        return Task.Run(() => this.ReportAsync(IncidentCategory.Crash, severity, "desktop-launcher", type, type + place));
     }
 
     /// <summary>
@@ -228,9 +235,9 @@ public sealed class AutoIncidentReporter
         DateTimeOffset? occurredAtUtc = null)
     {
         var sanitizedSummary = ProblemReporter.RedactSensitiveText(summary);
-        if (sanitizedSummary.Length > 1024)
+        if (sanitizedSummary.Length > MaxSummaryLength)
         {
-            sanitizedSummary = sanitizedSummary[..1024];
+            sanitizedSummary = sanitizedSummary[..MaxSummaryLength];
         }
 
         var sanitizedContext = new Dictionary<string, object?>(StringComparer.Ordinal);

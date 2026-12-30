@@ -12,6 +12,8 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using HNMO.Integrity;
+using HNMO.Interfaces;
+using HNMO.Security.Core;
 
 /// <summary>
 /// Enforces pre-release 1-folder canary lease binding and copyright metadata integrity verification
@@ -32,8 +34,8 @@ public static class LauncherStartupGate
     /// <param name="launcherDirectory">Directory containing the launcher binary and optional <c>canary-lease.json</c>.</param>
     /// <param name="userDataDirectory">Per-user writable directory for <c>canary-clock-hw.json</c>.</param>
     /// <param name="version">Launcher version string (defaults to assembly informational version).</param>
-    /// <param name="publicKeysPem">Trusted Ed25519 public key PEMs or raw keys.</param>
-    /// <param name="machineIdOverride">Optional machine identifier override for tests.</param>
+    /// <param name="publicKeysPem">Trusted Ed25519 public key PEMs or raw keys (defaults to the keys of the hub's documents).</param>
+    /// <param name="machineIdOverride">Optional machine identifier override for tests (defaults to the id of this computer, which the hub signs).</param>
     /// <param name="utcNow">Optional UTC clock override for tests.</param>
     /// <returns>Gate decision (<see cref="PreReleaseGateResult"/>).</returns>
     public static PreReleaseGateResult EvaluateLauncherFolder(
@@ -55,7 +57,7 @@ public static class LauncherStartupGate
         var leaseBytes = File.Exists(leasePath) ? File.ReadAllBytes(leasePath) : Array.Empty<byte>();
         var highWaterPath = Path.Combine(userDataDirectory, ClockHighWaterFileName);
         var machineId = string.IsNullOrWhiteSpace(machineIdOverride)
-            ? $"{Environment.MachineName}|{Environment.UserName}|{Environment.OSVersion.Platform}"
+            ? HostMachineIdentity.MachineId
             : machineIdOverride.Trim();
 
         return PreReleaseStartupGate.Evaluate(
@@ -63,7 +65,7 @@ public static class LauncherStartupGate
             leaseBytes,
             highWaterPath,
             machineId,
-            publicKeysPem ?? Array.Empty<byte[]>(),
+            publicKeysPem ?? SecurityKeys.Documents,
             utcNow ?? DateTimeOffset.UtcNow);
     }
 

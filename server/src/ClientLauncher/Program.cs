@@ -104,7 +104,16 @@ internal static class Program
         var reporter = AutoIncidentReporter.CreateDefault(incidentHttp);
         reporter.RegisterUnhandledExceptionHooks();
         Application.ThreadException += (_, e) =>
-            reporter.TryEnqueue(IncidentCategory.Crash, "P0", "desktop-launcher", e.Exception.GetType().Name, e.Exception.Message);
+        {
+            _ = reporter.ReportCrashAsync(e.Exception, "P0");
+
+            // Windows Forms shows its own message only as long as nobody listens; without one the fault goes unnoticed.
+            using var dialog = new ThreadExceptionDialog(e.Exception);
+            if (dialog.ShowDialog() == DialogResult.Abort)
+            {
+                Application.Exit();
+            }
+        };
 
         var gateResult = LauncherStartupGate.EvaluateDefaultLauncherFolder();
         if (!gateResult.Allowed)
