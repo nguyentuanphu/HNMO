@@ -519,3 +519,15 @@ mu_add_test(
         test_classic_plus15_effect.cpp
         ${CMAKE_SOURCE_DIR}/src/source/Render/Effects/ClassicPlus15Effect.cpp
 )
+
+mu_add_test(
+    NAME map_and_custom_tests
+    SOURCES
+        test_map_and_custom.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/World/MapInfra/MapOverrideClient.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Render/Look/CustomVisualsClient.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameLogic/Items/GearComparisonAndTransmog.cpp
+    LINK_LIBS
+        OpenSSL::Crypto
+)
+target_include_directories(map_and_custom_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)
