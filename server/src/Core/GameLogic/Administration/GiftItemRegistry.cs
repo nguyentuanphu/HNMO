@@ -66,6 +66,29 @@ public sealed class GiftItemRegistry
         }
     }
 
+    /// <summary>Marks all non-empty <paramref name="serials"/> not already present as bound, persisting once when at least one new serial is added.</summary>
+    /// <param name="serials">The item serials to mark bound.</param>
+    /// <returns>The number of newly added serials.</returns>
+    public int MarkBoundRange(IEnumerable<Guid> serials)
+    {
+        ArgumentNullException.ThrowIfNull(serials);
+        var added = 0;
+        foreach (var serial in serials)
+        {
+            if (serial != Guid.Empty && this._boundSerials.TryAdd(serial, 1))
+            {
+                added++;
+            }
+        }
+
+        if (added > 0)
+        {
+            this.PersistToStore();
+        }
+
+        return added;
+    }
+
     /// <summary>Marks <paramref name="item"/> as bound using its <see cref="Item.Serial"/>.</summary>
     /// <param name="item">The item.</param>
     public void Bind(Item item)

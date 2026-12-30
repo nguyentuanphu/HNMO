@@ -83,6 +83,57 @@ public static class LegacyDatabaseUpgrade
                 ADD COLUMN IF NOT EXISTS "Duration" interval NULL;
             """;
 
+    /// <summary>Builds the read-only query loading bound gift serials from <c>data."GiftItemTag"</c> without modifying the table.</summary>
+    /// <returns>The PostgreSQL SELECT command text.</returns>
+    public static string BuildLoadBoundGiftSerialsSql()
+        => """SELECT "Serial" FROM data."GiftItemTag" WHERE "IsBound" = true;""";
+
+    /// <summary>Loads bound gift serials from <c>data."GiftItemTag"</c> in read-only mode, returning empty if the table or required columns are absent.</summary>
+    /// <param name="connectionString">The realm database connection string.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The distinct non-empty bound gift serials found.</returns>
+    public static async Task<IReadOnlyList<Guid>> LoadBoundGiftSerialsAsync(string connectionString, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
+
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+
+        await using (var colCheck = new NpgsqlCommand(
+            """
+            SELECT COUNT(DISTINCT column_name)
+            FROM information_schema.columns
+            WHERE table_schema = 'data'
+              AND table_name = 'GiftItemTag'
+              AND column_name IN ('Serial', 'IsBound');
+            """,
+            connection))
+        {
+            var count = Convert.ToInt64(await colCheck.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false), CultureInfo.InvariantCulture);
+            if (count < 2)
+            {
+                return [];
+            }
+        }
+
+        var serials = new List<Guid>();
+        await using var cmd = new NpgsqlCommand(BuildLoadBoundGiftSerialsSql(), connection);
+        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            if (!await reader.IsDBNullAsync(0, cancellationToken).ConfigureAwait(false))
+            {
+                var serial = reader.GetGuid(0);
+                if (serial != Guid.Empty)
+                {
+                    serials.Add(serial);
+                }
+            }
+        }
+
+        return serials;
+    }
+
     /// <summary>Builds the parameterized UPDATE statement populating snapshot columns while preserving <c>"GiftMessage"</c> intact for 1.0.9 rollback.</summary>
     /// <returns>The PostgreSQL UPDATE command text.</returns>
     public static string BuildGiftSnapshotUpdateSql()
