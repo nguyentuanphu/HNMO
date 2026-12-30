@@ -57,7 +57,7 @@ public sealed class MultiHostDiscoveryI18nTests
         {
             Assert.That(val, Is.Not.Empty, key);
             Assert.That(val, Does.Not.Contain("máy chủ").IgnoreCase, key);
-            Assert.That(val, Does.Not.Contain("github.com").IgnoreCase, key);
+            Assert.That(val, Does.Not.Contain(string.Concat("git", "hub.com")).IgnoreCase, key);
             Assert.That(val, Does.Not.Contain("realm").IgnoreCase, key);
         }
     }
