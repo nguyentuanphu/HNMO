@@ -321,7 +321,21 @@ public sealed class RealmHost(HostExtensions? extensions = null)
                 }
             }
 
-            _ = services.GetService<HNMO.GameLogic.Administration.GiftItemRegistry>();
+            if (services.GetService<HNMO.GameLogic.Administration.GiftItemRegistry>() is { } giftRegistry
+                && !services.GetRequiredService<StartupOptions>().IsDemo
+                && TryGetRealmConnectionString() is { Length: > 0 } boundGiftConnStr)
+            {
+                var boundSerials = await LegacyDatabaseUpgrade.LoadBoundGiftSerialsAsync(boundGiftConnStr, cancellationToken).ConfigureAwait(false);
+                var addedBound = giftRegistry.MarkBoundRange(boundSerials);
+                if (addedBound > 0)
+                {
+                    logger.LogInformation("Loaded {Added} bound gift serial(s) from data.\"GiftItemTag\" ({Total} found).", addedBound, boundSerials.Count);
+                }
+                else
+                {
+                    logger.LogDebug("No new bound gift serials loaded from data.\"GiftItemTag\" ({Total} found).", boundSerials.Count);
+                }
+            }
 
             await this.RecoverSharedCoinsAsync(services, realm, logger, cancellationToken).ConfigureAwait(false);
             changes.Connect(services.GetRequiredService<ConfigurationChangeHandler>());
