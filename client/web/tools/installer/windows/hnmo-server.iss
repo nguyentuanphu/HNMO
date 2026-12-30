@@ -54,7 +54,7 @@ begin
     TargetDir := ExpandConstant('{app}');
     if FileExists(TargetDir + '\HNMO Client.exe') or DirExists(TargetDir + '\client') then
     begin
-      MsgBox('Do not install HNMO Server inside the HNMO Desktop Client folder. Choose a dedicated folder such as C:\HNMO-Server.', mbError, MB_OK);
+      MsgBox('Do not install HNMO Server inside the HNMO Desktop Client folder. Choose a dedicated folder such as HNMO-Server on your system drive.', mbError, MB_OK);
       Result := False;
     end;
   end;

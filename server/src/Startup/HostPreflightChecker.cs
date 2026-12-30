@@ -105,8 +105,8 @@ internal static class HostPreflightChecker
         if (IsUncOrNetworkPath(input.InstallFolder))
         {
             string loc = input.InstallFolder!.Trim();
-            blockersEn.Add($"HNMO Server cannot run from a network share or UNC path ({loc}). Copy the folder to a local drive (e.g. C:\\HNMO) — or use the native macOS build if on a Mac.");
-            blockersVi.Add($"HNMO Server không thể chạy từ đường dẫn mạng hoặc thư mục chia sẻ ({loc}). Hãy chép thư mục sang ổ đĩa cục bộ (ví dụ C:\\HNMO) — hoặc dùng bản macOS gốc nếu bạn đang dùng Mac.");
+            blockersEn.Add($"HNMO Server cannot run from a network share or UNC path ({loc}). Copy the folder to a local drive (e.g. HNMO-Server on your system drive) — or use the native macOS build if on a Mac.");
+            blockersVi.Add($"HNMO Server không thể chạy từ đường dẫn mạng hoặc thư mục chia sẻ ({loc}). Hãy chép thư mục sang ổ đĩa cục bộ (ví dụ thư mục HNMO-Server trên ổ hệ thống) — hoặc dùng bản macOS gốc nếu bạn đang dùng Mac.");
         }
 
         return new HostPreflightResult(

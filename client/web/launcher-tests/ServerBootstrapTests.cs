@@ -44,7 +44,7 @@ public sealed class ServerBootstrapTests
         string staging = Path.Combine(this._tempDir, "pgdata.staging");
         Assert.That(PgDataTemplateUnpacker.IsSafeArchiveEntryPath("../evil", staging, out _), Is.False);
         Assert.That(PgDataTemplateUnpacker.IsSafeArchiveEntryPath("/etc/passwd", staging, out _), Is.False);
-        Assert.That(PgDataTemplateUnpacker.IsSafeArchiveEntryPath(@"C:\Windows\System32\cmd.exe", staging, out _), Is.False);
+        Assert.That(PgDataTemplateUnpacker.IsSafeArchiveEntryPath(Environment.SystemDirectory, staging, out _), Is.False);
         Assert.That(PgDataTemplateUnpacker.IsSafeArchiveEntryPath("./PG_VERSION", staging, out string dest), Is.True);
         Assert.That(dest, Is.EqualTo(Path.Combine(staging, "PG_VERSION")));
     }

@@ -116,8 +116,8 @@ internal static class LauncherGuard
         {
             return new LauncherPreflightOutcome(
                 LauncherExitCode.UncOrNetworkShare,
-                $"HNMO Server cannot run from a network share or UNC path ({rootDir}). Copy this folder to a local drive such as C:\\HNMO-Server — or use the native macOS build if you are on a Mac.",
-                $"HNMO Server không thể chạy từ đường dẫn mạng hoặc thư mục chia sẻ ({rootDir}). Hãy chép thư mục này sang ổ đĩa cục bộ (ví dụ C:\\HNMO-Server) — hoặc dùng bản macOS gốc nếu bạn đang dùng Mac.");
+                $"HNMO Server cannot run from a network share or UNC path ({rootDir}). Copy this folder to a local drive (such as the HNMO-Server folder on your system drive) — or use the native macOS build if you are on a Mac.",
+                $"HNMO Server không thể chạy từ đường dẫn mạng hoặc thư mục chia sẻ ({rootDir}). Hãy chép thư mục này sang ổ đĩa cục bộ (ví dụ thư mục HNMO-Server trên ổ hệ thống) — hoặc dùng bản macOS gốc nếu bạn đang dùng Mac.");
         }
 
         if (IsInsideUnextractedZip(rootDir))
@@ -151,8 +151,8 @@ internal static class LauncherGuard
         {
             return new LauncherPreflightOutcome(
                 LauncherExitCode.ClientCollision,
-                "Desktop Client files were found in the same folder as HNMO Server. Move the Desktop Client to a separate folder (C:\\HNMO-Client).",
-                "Phát hiện tệp Desktop Client nằm chung thư mục với HNMO Server. Hãy chuyển Desktop Client sang thư mục riêng (C:\\HNMO-Client).");
+                "Desktop Client files were found in the same folder as HNMO Server. Move the Desktop Client to a separate folder (HNMO-Client on your system drive).",
+                "Phát hiện tệp Desktop Client nằm chung thư mục với HNMO Server. Hãy chuyển Desktop Client sang thư mục riêng (HNMO-Client trên ổ hệ thống).");
         }
 
         string webDir = Path.Combine(appDir, "web");
@@ -196,8 +196,8 @@ internal static class LauncherGuard
         {
             return new LauncherPreflightOutcome(
                 LauncherExitCode.NotWritable,
-                "Cannot write to the data folder. Move HNMO Server to a writable folder such as C:\\HNMO-Server.",
-                "Không thể ghi vào thư mục dữ liệu. Hãy chuyển HNMO Server sang thư mục có quyền ghi như C:\\HNMO-Server.");
+                "Cannot write to the data folder. Move HNMO Server to a writable folder such as HNMO-Server on your system drive.",
+                "Không thể ghi vào thư mục dữ liệu. Hãy chuyển HNMO Server sang thư mục có quyền ghi như HNMO-Server trên ổ hệ thống.");
         }
 
         return new LauncherPreflightOutcome(

@@ -41,14 +41,14 @@ public sealed class ServerLauncherGuardTests
         Assert.That(unc.MessageEn, Does.Contain("local drive").And.Contain("macOS"));
         Assert.That(unc.MessageVi, Does.Contain("ổ đĩa cục bộ").And.Contain("macOS"));
 
-        var mappedNet = LauncherGuard.Evaluate(@"Z:\HNMO-Server", isNetworkDrive: _ => true);
+        var mappedNet = LauncherGuard.Evaluate(Path.Combine(this._tempDir, "HNMO-Server"), isNetworkDrive: _ => true);
         Assert.That(mappedNet.ExitCode, Is.EqualTo(LauncherExitCode.UncOrNetworkShare));
     }
 
     [Test]
     public void Evaluate_DetectsUnextractedZipTempPath()
     {
-        var outcome = LauncherGuard.Evaluate(@"C:\Users\demo\AppData\Local\Temp\Temp1_HNMO.zip\HNMO");
+        var outcome = LauncherGuard.Evaluate(Path.Combine(Path.GetTempPath(), "Temp1_HNMO.zip", "HNMO"));
         Assert.That(outcome.ExitCode, Is.EqualTo(LauncherExitCode.UnextractedZip));
     }
 
