@@ -52,7 +52,7 @@ internal sealed class Batch28IndeterminateSaveTests
         }
     }
 
-    /// <summary>An exception when HasIndeterminateCoinCommit=false (connection refused or non-coin save) keeps the player online so the next save succeeds.</summary>
+    /// <summary>An exception when HasIndeterminateCoinCommit=false and LastSaveFailedBeforeCommit=true (pre-commit refusal) returns false and keeps the player online.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task NonCoinOrPreCommitExceptionKeepsPlayerOnlineAndAllowsNextSaveAsync()
@@ -65,7 +65,7 @@ internal sealed class Batch28IndeterminateSaveTests
             var storeCalls = 0;
             var disconnectCalls = 0;
             var ctx = (IPlayerContext)GetProp(persistence, "Context")!;
-            SetProp(persistence, "Context", IndeterminateProxy.Wrap(ctx, () => false));
+            SetProp(persistence, "Context", IndeterminateProxy.Wrap(ctx, () => false, beforeCommit: () => true));
             SetProp(persistence, "UnknownSaveOutcome", new Action(() => disconnectCalls++));
             SetProp(persistence, "Store", new Func<ValueTask<bool?>>(() =>
             {
@@ -83,7 +83,7 @@ internal sealed class Batch28IndeterminateSaveTests
 
             Assert.Multiple(() =>
             {
-                Assert.That(first, Is.False, "Non-coin / pre-commit failure must return false.");
+                Assert.That(first, Is.False, "Pre-commit failure must return false.");
                 Assert.That(player.SavesDisabled, Is.False, "Player saves must stay enabled.");
                 Assert.That(disconnectCalls, Is.Zero, "Disconnect must not fire.");
                 Assert.That(second, Is.True, "Next save must succeed cleanly.");
@@ -93,6 +93,79 @@ internal sealed class Batch28IndeterminateSaveTests
         finally
         {
             await player.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>A non-coin mid-commit exception (neither pre-commit nor indeterminate coin commit) returns null while keeping SavesDisabled false.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task NonCoinMidCommitExceptionReturnsNullWithoutDisablingSavesAsync()
+    {
+        var world = new PlayerWorld();
+        var (player, _) = await world.EnterAsync().ConfigureAwait(false);
+        try
+        {
+            var persistence = GetPersistence(player);
+            var disconnectCalls = 0;
+            var ctx = (IPlayerContext)GetProp(persistence, "Context")!;
+            SetProp(persistence, "Context", IndeterminateProxy.Wrap(ctx, () => false, beforeCommit: () => false));
+            SetProp(persistence, "UnknownSaveOutcome", new Action(() => disconnectCalls++));
+            SetProp(persistence, "Store", new Func<ValueTask<bool?>>(() => throw new TimeoutException("Timeout during non-coin commit.")));
+
+            var result = await InvokeTrySaveAsync(persistence).ConfigureAwait(false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(result, Is.Null, "Non-coin mid-commit failure must still return null (indeterminate).");
+                Assert.That(player.SavesDisabled, Is.False, "Saves must remain enabled when no coin/gift commit was indeterminate.");
+                Assert.That(disconnectCalls, Is.Zero, "Disconnect must not fire for non-coin indeterminate outcome.");
+            });
+        }
+        finally
+        {
+            await player.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Pre-commit connection refusal in TrySavePairAsync returns NotSaved and leaves both players enabled.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task PairSavePreCommitRefusalReturnsNotSavedWithoutBlockingAsync()
+    {
+        var world = new PlayerWorld();
+        var charA = world.Character(100, 100);
+        charA.Name = "RefA";
+        var charB = world.Character(101, 100);
+        charB.Name = "RefB";
+        var (playerA, _) = await world.EnterAsync(charA).ConfigureAwait(false);
+        var (playerB, _) = await world.EnterAsync(charB).ConfigureAwait(false);
+        try
+        {
+            var pA = GetPersistence(playerA);
+            var pB = GetPersistence(playerB);
+            var discA = 0;
+            var discB = 0;
+            SetProp(pA, "UnknownSaveOutcome", new Action(() => discA++));
+            SetProp(pB, "UnknownSaveOutcome", new Action(() => discB++));
+            SetProp(pA, "IsTemporary", false);
+            SetProp(pB, "IsTemporary", false);
+            var ctxA = (IPlayerContext)GetProp(pA, "Context")!;
+            SetProp(pA, "Context", IndeterminateProxy.Wrap(ctxA, () => false, throwOnPair: true, beforeCommit: () => true));
+
+            var tryPair = typeof(PlayerPersistence).GetMethod("TrySavePairAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var result = await ((ValueTask<TradeSaveResult>)tryPair.Invoke(pA, [pB])!).ConfigureAwait(false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(result, Is.EqualTo(TradeSaveResult.NotSaved));
+                Assert.That(pA.SavesDisabled, Is.False);
+                Assert.That(pB.SavesDisabled, Is.False);
+                Assert.That(discA, Is.Zero);
+                Assert.That(discB, Is.Zero);
+            });
+        }
+        finally
+        {
+            await playerB.DisposeAsync().ConfigureAwait(false);
+            await playerA.DisposeAsync().ConfigureAwait(false);
         }
     }
 
@@ -239,15 +312,17 @@ internal sealed class Batch28IndeterminateSaveTests
     {
         private IPlayerContext _inner = null!;
         private Func<bool> _indeterminate = null!;
+        private Func<bool> _beforeCommit = () => false;
         private bool _throwOnPair;
 
-        public static IPlayerContext Wrap(IPlayerContext inner, Func<bool> indeterminate, bool throwOnPair = false)
+        public static IPlayerContext Wrap(IPlayerContext inner, Func<bool> indeterminate, bool throwOnPair = false, Func<bool>? beforeCommit = null)
         {
             var proxy = Create<IPlayerContext, IndeterminateProxy>();
             var target = (IndeterminateProxy)(object)proxy;
             target._inner = inner;
             target._indeterminate = indeterminate;
             target._throwOnPair = throwOnPair;
+            target._beforeCommit = beforeCommit ?? (() => false);
             return proxy;
         }
 
@@ -256,6 +331,11 @@ internal sealed class Batch28IndeterminateSaveTests
             if (targetMethod?.Name == "get_HasIndeterminateCoinCommit")
             {
                 return this._indeterminate();
+            }
+
+            if (targetMethod?.Name == "get_LastSaveFailedBeforeCommit")
+            {
+                return this._beforeCommit();
             }
 
             if (this._throwOnPair && targetMethod?.Name == nameof(IContext.SavePairAtomicallyAsync))

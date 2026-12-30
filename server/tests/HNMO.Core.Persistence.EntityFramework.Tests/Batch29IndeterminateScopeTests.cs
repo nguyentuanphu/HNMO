@@ -37,6 +37,7 @@ internal sealed class Batch29IndeterminateScopeTests
         Assert.Multiple(() =>
         {
             Assert.That(context.HasIndeterminateCoinCommit, Is.False, "Refused connection before commit must not be indeterminate.");
+            Assert.That(context.LastSaveFailedBeforeCommit, Is.True, "Refused connection before commit must set LastSaveFailedBeforeCommit.");
             Assert.That(conn.CoinUpdates, Is.Zero, "Coin update must not have run when connection was refused.");
             Assert.That(db.Entry(account).Property(nameof(Stored.Account.WCoinC)).IsModified, Is.True, "Coin dirty flag must be restored for retry.");
         });
@@ -64,7 +65,11 @@ internal sealed class Batch29IndeterminateScopeTests
         // SaveInTransactionAsync opens a transaction before executing non-coin writes.
         Assert.ThrowsAsync<InvalidOperationException>(async () =>
             await context.RunSaveInTransactionAsync(prepare: null, complete: () => Task.CompletedTask).ConfigureAwait(false));
-        Assert.That(context.HasIndeterminateCoinCommit, Is.False);
+        Assert.Multiple(() =>
+        {
+            Assert.That(context.HasIndeterminateCoinCommit, Is.False);
+            Assert.That(context.LastSaveFailedBeforeCommit, Is.True);
+        });
 
         conn.FailBeginTx = false;
         Assert.That(await context.RunSaveInTransactionAsync(prepare: null, complete: () => Task.CompletedTask).ConfigureAwait(false), Is.True);
@@ -83,7 +88,11 @@ internal sealed class Batch29IndeterminateScopeTests
 
         Assert.ThrowsAsync<InvalidOperationException>(async () =>
             await context.RunSaveInTransactionAsync(prepare: null, complete: () => Task.CompletedTask).ConfigureAwait(false));
-        Assert.That(context.HasIndeterminateCoinCommit, Is.False, "Non-coin mid-commit failure must not flag indeterminate coin commit.");
+        Assert.Multiple(() =>
+        {
+            Assert.That(context.HasIndeterminateCoinCommit, Is.False, "Non-coin mid-commit failure must not flag indeterminate coin commit.");
+            Assert.That(context.LastSaveFailedBeforeCommit, Is.False);
+        });
 
         conn.FailCommitOnce = false;
         Assert.That(await context.RunSaveInTransactionAsync(prepare: null, complete: () => Task.CompletedTask).ConfigureAwait(false), Is.True);
@@ -110,6 +119,7 @@ internal sealed class Batch29IndeterminateScopeTests
         Assert.Multiple(() =>
         {
             Assert.That(context.HasIndeterminateCoinCommit, Is.True, "Coin commit failure after CommitAsync must set HasIndeterminateCoinCommit.");
+            Assert.That(context.LastSaveFailedBeforeCommit, Is.False);
             Assert.That(conn.CoinUpdates, Is.EqualTo(1), "Must not retry coin delta after CommitAsync was attempted.");
         });
     }
@@ -143,6 +153,7 @@ internal sealed class Batch29IndeterminateScopeTests
         Assert.Multiple(() =>
         {
             Assert.That(context.HasIndeterminateCoinCommit, Is.True, "Grant mark commit failure after CommitAsync must set HasIndeterminateCoinCommit.");
+            Assert.That(context.LastSaveFailedBeforeCommit, Is.False);
             Assert.That(conn.GrantUpdates, Is.EqualTo(1), "Must not retry grant mark after CommitAsync was attempted.");
         });
     }
