@@ -342,3 +342,9 @@ mu_add_test(
         test_startup_error_dialogs.cpp
         ${CMAKE_SOURCE_DIR}/src/source/Core/Utilities/StartupErrorDialogs.cpp
 )
+
+mu_add_test(
+    NAME npc_selection_tests
+    SOURCES
+        test_npc_selection.cpp
+)

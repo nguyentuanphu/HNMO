@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "Core/Input/KeyState.h"
+#include "Input/NpcSelectionRules.h"
 #include "Input/Selection.h"
 #include "Camera/CameraProjection.h"
 #include "Character/CharacterManager.h" // gCharacterManager
@@ -194,18 +195,20 @@ int SelectCharacter(BYTE Kind)
 
                     if (fNewDist < fNearestDist)
                     {
-                        BOOL bCanTalk = TRUE;
-                        if (gMapManager.WorldActive == WD_0LORENCIA || gMapManager.WorldActive == WD_2DEVIAS)
-                        {
-                            int Index = ((int)o->Position[1] / (int)TERRAIN_SCALE) * 256 + ((int)o->Position[0] / (int)TERRAIN_SCALE);
-                            if ((gMapManager.WorldActive == WD_0LORENCIA && TerrainMappingLayer1[Index] == 4) ||
-                                (gMapManager.WorldActive == WD_2DEVIAS && TerrainMappingLayer1[Index] == 3))
-                            {
-                                if (TerrainMappingLayer1[Index] != HeroTile && (gMapManager.WorldActive == WD_2DEVIAS && HeroTile != 11))
-                                    bCanTalk = FALSE;
-                            }
-                        }
-                        if (bCanTalk == TRUE)
+                        const int Index = Input::Selection::ClampTerrainTileIndex(o->Position[0], o->Position[1], TERRAIN_SCALE);
+                        const float heroPosX = Hero != nullptr ? Hero->Object.Position[0] : o->Position[0];
+                        const float heroPosY = Hero != nullptr ? Hero->Object.Position[1] : o->Position[1];
+                        const bool canTalk = Input::Selection::CanSelectNpcAtPosition(
+                            gMapManager.WorldActive == WD_0LORENCIA,
+                            gMapManager.WorldActive == WD_2DEVIAS,
+                            TerrainMappingLayer1[Index],
+                            HeroTile,
+                            heroPosX,
+                            heroPosY,
+                            o->Position[0],
+                            o->Position[1],
+                            TERRAIN_SCALE);
+                        if (canTalk)
                         {
                             iSelected = i;
                             fNearestDist = fNewDist;

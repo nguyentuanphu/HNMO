@@ -333,6 +333,11 @@ void CInGameShopSystem::SetNormalPackage()
     int iPackageSeqIndex;
 
     m_listNormalPackage.clear();
+    if (m_pPackageList == nullptr)
+    {
+        BeginPage();
+        return;
+    }
 
     m_SelectedCategory.SetPackagSeqFirst();
 
@@ -340,6 +345,8 @@ void CInGameShopSystem::SetNormalPackage()
     {
         if (!m_pPackageList->GetValueByKey(iPackageSeqIndex, Package))
             break;
+        if (!IsPackageForSale(Package))
+            continue;
 
         m_listNormalPackage.push_back(Package);
     }
@@ -368,7 +375,8 @@ void CInGameShopSystem::InsertEventPackage(int* pPackageSeq)
 
     for (int i = 0; i < INGAMESHOP_DISPLAY_ITEMLIST_SIZE; i++)
     {
-        if (m_pPackageList->GetValueByKey(pPackageSeq[i], Package))
+        if (m_pPackageList != nullptr && m_pPackageList->GetValueByKey(pPackageSeq[i], Package) &&
+            IsPackageForSale(Package))
         {
             m_listEventPackage.push_back(Package);
         }
@@ -566,6 +574,24 @@ std::wstring CInGameShopSystem::ScriptText(const wchar_t* text)
 {
     const char* locale = I18N::GetCurrentLocale();
     return GameShop::ScriptText(text, locale != nullptr ? locale : "");
+}
+
+void CInGameShopSystem::PriceListChanged()
+{
+    ++m_iPriceListRevision;
+    if (!m_bSelectEventCategory)
+    {
+        SetNormalPackage();
+        return;
+    }
+    for (auto it = m_listEventPackage.begin(); it != m_listEventPackage.end();)
+    {
+        if (!IsPackageForSale(*it))
+            it = m_listEventPackage.erase(it);
+        else
+            ++it;
+    }
+    BeginPage();
 }
 
 std::optional<std::uint32_t> CInGameShopSystem::TakeServerPrices(std::span<const std::uint8_t> message)
