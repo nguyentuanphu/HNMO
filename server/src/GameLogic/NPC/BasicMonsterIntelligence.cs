@@ -19,7 +19,12 @@ public class BasicMonsterIntelligence : INpcIntelligence, IDisposable
     /// <summary>How long a leashed monster may walk home before it is put back into its spawn area.</summary>
     private static readonly TimeSpan MaximumWalkHomeTime = TimeSpan.FromSeconds(20);
 
+    /// <summary>A monster which wasn't hit for this long isn't in a fight anymore.</summary>
+    private static readonly TimeSpan FightEndDelay = TimeSpan.FromSeconds(10);
+
     private Timer? _aiTimer;
+    private DateTime _lastHitAt;
+    private bool _isHealPending;
     private TimeSpan _normalPause;
     private TimeSpan _currentPause;
     private int _isAcceleratedTickRunning;
@@ -92,6 +97,7 @@ public class BasicMonsterIntelligence : INpcIntelligence, IDisposable
     /// <inheritdoc/>
     public virtual void RegisterHit(IAttacker attacker)
     {
+        this._lastHitAt = DateTime.UtcNow;
         if (this._isReturningHome)
         {
             return;
@@ -276,9 +282,11 @@ public class BasicMonsterIntelligence : INpcIntelligence, IDisposable
             this.CurrentTarget = null;
             this._provokedTarget = null;
             this._isReturningHome = false;
+            this._isHealPending = false;
             return;
         }
 
+        this.HealAfterFight();
         if (this.Monster.IsWalking)
         {
             return;
@@ -300,10 +308,8 @@ public class BasicMonsterIntelligence : INpcIntelligence, IDisposable
                 this._provokedTarget = null;
                 this._isReturningHome = true;
                 this._returningHomeSince = DateTime.UtcNow;
-                if (cfg.HealToFullOnLeash)
-                {
-                    this.Monster.RestoreHealth(int.MaxValue);
-                }
+                this._isHealPending = true;
+                this.HealAfterFight();
             }
 
             if (this._isReturningHome)
@@ -311,10 +317,6 @@ public class BasicMonsterIntelligence : INpcIntelligence, IDisposable
                 if (distFromSpawn <= 1)
                 {
                     this._isReturningHome = false;
-                    if (cfg.HealToFullOnLeash)
-                    {
-                        this.Monster.RestoreHealth(int.MaxValue);
-                    }
                 }
                 else
                 {
@@ -424,6 +426,24 @@ public class BasicMonsterIntelligence : INpcIntelligence, IDisposable
 
         return this.CurrentTarget.IsInRange(this.Monster.Position, this.Npc.Definition.ViewRange)
                && this.Monster.HasLineOfSightTo(this.CurrentTarget);
+    }
+
+    /// <summary>
+    /// Heals a monster which was pulled away from its home, as soon as nobody hits it anymore. A monster which heals while
+    /// it's still being hit can't be killed by somebody who shoots from further away than it may go.
+    /// </summary>
+    private void HealAfterFight()
+    {
+        if (!this._isHealPending || DateTime.UtcNow - this._lastHitAt < FightEndDelay)
+        {
+            return;
+        }
+
+        this._isHealPending = false;
+        if (this.GetConfig().HealToFullOnLeash)
+        {
+            this.Monster.RestoreHealth(int.MaxValue);
+        }
     }
 
     private MonsterAiConfiguration GetConfig() => MonsterAiPlugIn.For(this.Monster.PlugInManager);
