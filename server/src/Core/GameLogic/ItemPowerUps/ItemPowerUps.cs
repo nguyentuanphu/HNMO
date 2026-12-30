@@ -15,6 +15,11 @@ public static class ItemPowerUps
     private const int ThirdWingGroup = 12;
     private const int CapeOfLordGroup = 13;
     private const int CapeOfLordNumber = 30;
+    private const int BrownPandaRingNumber = 77;
+    private const float BrownPandaMoneyRate = 1.5f;
+    private const float BrownPandaBaseDamage = 30f;
+    private const float BrownPandaCurseDamage = 30f;
+    private const float BrownPandaBonusExpRate = 0.30f;
     private const float CapeOfLordBaseAbsorption = 0.10f;
     private const float CapeOfLordAbsorptionPerLevel = 0.01f;
     private const int DarkHorseNumber = 4;
@@ -55,6 +60,7 @@ public static class ItemPowerUps
             .. GetPetLevel(item),
             .. GetWingBonuses(item, attributes),
             .. GetCapeBonuses(item),
+            .. GetBrownPandaRingBonuses(item),
         ];
     }
 
@@ -274,6 +280,44 @@ public static class ItemPowerUps
 
         var absorption = CapeOfLordBaseAbsorption + (CapeOfLordAbsorptionPerLevel * item.Level);
         yield return new(Stats.DamageReceiveDecrement, new ConstantElement(Math.Max(0f, 1f - absorption), AggregateType.Multiplicate));
+    }
+
+    private static IEnumerable<ItemPowerUp> GetBrownPandaRingBonuses(IPowerUpItem item)
+    {
+        if (item.Group != CapeOfLordGroup || item.Number != BrownPandaRingNumber)
+        {
+            yield break;
+        }
+
+        if (!Has(item, Stats.TransformationSkin))
+        {
+            yield return new(Stats.TransformationSkin, new ConstantElement((float)CharacterTransformationSkin.BrownPanda, AggregateType.AddRaw));
+        }
+
+        if (!Has(item, Stats.MoneyAmountRate))
+        {
+            yield return new(Stats.MoneyAmountRate, new ConstantElement(BrownPandaMoneyRate, AggregateType.Multiplicate));
+        }
+
+        if (!Has(item, Stats.BaseDamageBonus))
+        {
+            yield return new(Stats.BaseDamageBonus, new ConstantElement(BrownPandaBaseDamage, AggregateType.AddRaw));
+        }
+
+        if (!Has(item, Stats.CurseBaseDmg))
+        {
+            yield return new(Stats.CurseBaseDmg, new ConstantElement(BrownPandaCurseDamage, AggregateType.AddRaw));
+        }
+
+        if (!Has(item, Stats.BonusExperienceRate))
+        {
+            yield return new(Stats.BonusExperienceRate, new ConstantElement(BrownPandaBonusExpRate, AggregateType.AddRaw));
+        }
+
+        if (!Has(item, Stats.IsBrownPandaRingEquipped))
+        {
+            yield return new(Stats.IsBrownPandaRingEquipped, new ConstantElement(1f, AggregateType.AddRaw));
+        }
     }
 
     private static AttributeDefinition[] GetWingDamage(int wingNumber) =>

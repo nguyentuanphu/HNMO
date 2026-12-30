@@ -23,7 +23,7 @@ internal class StatsTests
         using var reader = new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("attributes.csv")!);
         var expected = reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-        Assert.That(expected, Has.Length.EqualTo(323));
+        Assert.That(expected, Has.Length.EqualTo(324));
         Assert.That(actual, Is.EquivalentTo(expected));
     }
 
