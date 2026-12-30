@@ -1,0 +1,321 @@
+// <copyright file="FunLuckyModeTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Tests;
+
+using System;
+using System.Collections.Generic;
+using System.Text.Json;
+using System.Threading.Tasks;
+using HNMO.DataModel.Configuration.Items;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic;
+using HNMO.GameLogic.FunMode;
+using HNMO.GameLogic.LiveReload;
+using HNMO.Integrity;
+using HNMO.Interfaces;
+using HNMO.Interfaces.LiveReload;
+using HNMO.Security.Core;
+using NUnit.Framework;
+
+/// <summary>
+/// Deterministic acceptance tests for <c>FLD-AE-01</c> (<c>FLD-T01..T06</c>):
+/// 2-layer fail-closed gate, 0..25% Lucky x2 bounds + unique serials, GM <c>/dup</c> daily cap,
+/// account bind + Cross-Host Arena exclusion, 1-click Purge safety, Classic 0.97d purity, and hot-reload.
+/// </summary>
+[TestFixture]
+public sealed class FunLuckyModeTests
+{
+    /// <summary>FLD-T01: Default OFF and 2-layer gate fail-closed when Hub OFF or Host OFF.</summary>
+    [Test]
+    public void FLD_T01_DefaultOffAndTwoLayerGate_FailClosed()
+    {
+        var defaultCfg = FunLuckyModeConfig.CreateDefault();
+        Assert.Multiple(() =>
+        {
+            Assert.That(defaultCfg.Enabled, Is.False);
+            Assert.That(defaultCfg.LuckyDoubleChancePercent, Is.EqualTo(0));
+            Assert.That(defaultCfg.GmCloneCommandEnabled, Is.False);
+            Assert.That(defaultCfg.MaxDailyGmClones, Is.EqualTo(10));
+            Assert.That(defaultCfg.BindFunClonesToAccount, Is.True);
+            Assert.That(defaultCfg.NostalgicVaultChaosRitualEnabled, Is.False);
+            Assert.That(defaultCfg.MaxDailyRitualClonesPerPlayer, Is.EqualTo(3));
+        });
+
+        var hubOff = MakePolicy([]);
+        var hubOn = MakePolicy([FunLuckyModeService.HubSwitchKey]);
+        var hostOn = new FunLuckyModeConfig { Enabled = true, LuckyDoubleChancePercent = 20, GmCloneCommandEnabled = true };
+        var svc = new FunLuckyModeService();
+        var item = MakeClassicSword();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(svc.TryRollLuckyDouble("s6", hubOff, hostOn, LuckyDoubleTrigger.BoxOpen, item, 0).Triggered, Is.False);
+            Assert.That(svc.TryRollLuckyDouble("s6", hubOn, defaultCfg, LuckyDoubleTrigger.BoxOpen, item, 0).Triggered, Is.False);
+            Assert.That(svc.TryGmDup("s6", hubOff, hostOn, true, "gm1", item).Succeeded, Is.False);
+            Assert.That(svc.TryGmDup("s6", hubOn, defaultCfg, true, "gm1", item).Succeeded, Is.False);
+            Assert.That(FunLuckyModeService.IsEnabled("arena", hubOn, hostOn), Is.False);
+        });
+    }
+
+    /// <summary>FLD-T02: Lucky x2 clamps to 0..25%, assigns a fresh unique serial + FunCloneTag, and never stacks past 1 bonus copy.</summary>
+    [Test]
+    public void FLD_T02_LuckyDoubleBoundsAndUniqueSerial_NeverStacks()
+    {
+        var hubOn = MakePolicy([FunLuckyModeService.HubSwitchKey]);
+        var hostOn = new FunLuckyModeConfig { Enabled = true, LuckyDoubleChancePercent = 99 }; // clamped to 25%
+        var svc = new FunLuckyModeService(() => new DateTimeOffset(2026, 12, 30, 12, 0, 0, TimeSpan.Zero));
+        var source = MakeClassicSword();
+
+        // Roll 25 misses because chance is hard-clamped to 25% (0..24 hit).
+        var miss = svc.TryRollLuckyDouble("s6", hubOn, hostOn, LuckyDoubleTrigger.ChaosMixSuccess, source, rollPercent: 25, actorName: "Hero");
+        var hit = svc.TryRollLuckyDouble("s6", hubOn, hostOn, LuckyDoubleTrigger.JewelDrop, source, rollPercent: 24, actorName: "Hero");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(miss.Triggered, Is.False);
+            Assert.That(hit.Triggered, Is.True);
+            Assert.That(hit.ClonedItem, Is.Not.Null);
+            Assert.That(hit.ClonedItem!.Serial, Is.Not.EqualTo(source.Serial));
+            Assert.That(FunCloneTag.IsFunClone(hit.ClonedItem), Is.True);
+            Assert.That(FunCloneTag.GetTooltipBadge(hit.ClonedItem, vietnamese: false), Is.EqualTo("[Fun/Clone]"));
+            Assert.That(FunCloneTag.GetTooltipBadge(hit.ClonedItem, vietnamese: true), Is.EqualTo("[Vui/Bản sao]"));
+        });
+
+        // Never stacks past 1 bonus copy.
+        var stacked = svc.TryRollLuckyDouble("s6", hubOn, hostOn, LuckyDoubleTrigger.BoxOpen, hit.ClonedItem, rollPercent: 0);
+        Assert.Multiple(() =>
+        {
+            Assert.That(stacked.Triggered, Is.False);
+            Assert.That(stacked.ReasonCode, Is.EqualTo("no_stacking"));
+        });
+    }
+
+    /// <summary>FLD-T03: GM /dup denies normal players, enforces maxDailyGmClones on Australia/Sydney day, and logs to Admin audit.</summary>
+    [Test]
+    public void FLD_T03_GmDupCapAndRoleGuard_WritesAudit()
+    {
+        var hubOn = MakePolicy([FunLuckyModeService.HubSwitchKey]);
+        var hostOn = new FunLuckyModeConfig { Enabled = true, GmCloneCommandEnabled = true, MaxDailyGmClones = 2 };
+        var now = new DateTimeOffset(2026, 12, 30, 12, 55, 0, TimeSpan.Zero); // 23:55 Sydney (UTC+11)
+        var svc = new FunLuckyModeService(() => now);
+        var item = MakeClassicSword();
+
+        var playerAttempt = svc.TryGmDup("s6", hubOn, hostOn, isAuthorizedGmOrAdmin: false, "Player1", item, 1);
+        var gm1 = svc.TryGmDup("s6", hubOn, hostOn, isAuthorizedGmOrAdmin: true, "GM_One", item, 2);
+        var gmOver = svc.TryGmDup("s6", hubOn, hostOn, isAuthorizedGmOrAdmin: true, "GM_One", item, 1);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(playerAttempt.Succeeded, Is.False);
+            Assert.That(playerAttempt.ReasonCode, Is.EqualTo("forbidden"));
+            Assert.That(gm1.Succeeded, Is.True);
+            Assert.That(gm1.ClonedItems, Has.Count.EqualTo(2));
+            Assert.That(gm1.RemainingDailyCap, Is.EqualTo(0));
+            Assert.That(gmOver.Succeeded, Is.False);
+            Assert.That(gmOver.ReasonCode, Is.EqualTo("daily_cap_exceeded"));
+            Assert.That(svc.GetAuditLog(), Has.Count.EqualTo(2)); // GmDup + GmDupRejected
+        });
+
+        // Advance past Australia/Sydney midnight -> daily cap resets.
+        now = now.AddMinutes(10);
+        var gmNextDay = svc.TryGmDup("s6", hubOn, hostOn, isAuthorizedGmOrAdmin: true, "GM_One", item, 1);
+        Assert.That(gmNextDay.Succeeded, Is.True);
+    }
+
+    /// <summary>FLD-T04: BindFunClonesToAccount blocks trade/market/drop/PK-drop and excludes [Fun/Clone] from Cross-Host Arena exports.</summary>
+    [Test]
+    public void FLD_T04_AccountBindEnforcementAndCrossHostArenaExclusion()
+    {
+        var hubOn = MakePolicy([FunLuckyModeService.HubSwitchKey]);
+        var hostBound = new FunLuckyModeConfig { Enabled = true, LuckyDoubleChancePercent = 25, BindFunClonesToAccount = true };
+        var hostUnbound = new FunLuckyModeConfig { Enabled = true, LuckyDoubleChancePercent = 25, BindFunClonesToAccount = false };
+        var svc = new FunLuckyModeService();
+
+        var boundClone = svc.TryRollLuckyDouble("s6", hubOn, hostBound, LuckyDoubleTrigger.BoxOpen, MakeClassicSword(), 0).ClonedItem!;
+        var unboundClone = svc.TryRollLuckyDouble("s6", hubOn, hostUnbound, LuckyDoubleTrigger.BoxOpen, MakeClassicSword(), 0).ClonedItem!;
+        var normalItem = MakeClassicSword();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(boundClone.IsBoundToOwner(), Is.True);
+            Assert.That(GiftItemRegistry.IsBound(boundClone.Serial), Is.True);
+            Assert.That(FunCloneTag.IsAllowedInCrossHostArenaExport(boundClone), Is.False);
+            Assert.That(FunCloneTag.IsAllowedInCrossHostArenaExport(unboundClone), Is.False);
+            Assert.That(FunCloneTag.IsAllowedInCrossHostArenaExport(normalItem), Is.True);
+        });
+    }
+
+    /// <summary>FLD-T05: 1-click Purge requires Administrator + confirm, removes 100% of FunCloneTag items, leaves 100% of normal items, and audits.</summary>
+    [Test]
+    public void FLD_T05_PurgeAllFunClones_RequiresAdminAndConfirmAndPreservesNormalItems()
+    {
+        var hubOn = MakePolicy([FunLuckyModeService.HubSwitchKey]);
+        var hostOn = new FunLuckyModeConfig { Enabled = true, LuckyDoubleChancePercent = 25 };
+        var svc = new FunLuckyModeService();
+        var purgeSvc = new FunClonePurgeService();
+
+        var normal1 = MakeClassicSword();
+        var normal2 = MakeClassicSword();
+        var clone1 = svc.TryRollLuckyDouble("s9", hubOn, hostOn, LuckyDoubleTrigger.BoxOpen, normal1, 0).ClonedItem!;
+        var clone2 = svc.TryRollLuckyDouble("s9", hubOn, hostOn, LuckyDoubleTrigger.JewelDrop, normal2, 0).ClonedItem!;
+
+        var inventory = new List<Item> { normal1, clone1 };
+        var vault = new List<Item> { clone2, normal2 };
+
+        Assert.That(FunClonePurgeService.CountFunCloneItems([inventory, vault]), Is.EqualTo(2));
+
+        var denied = purgeSvc.PurgeAllFunClones("s9", isAdministrator: false, confirmed: true, "PURGE", "mod", [inventory, vault], svc);
+        var unconfirmed = purgeSvc.PurgeAllFunClones("s9", isAdministrator: true, confirmed: false, null, "admin", [inventory, vault], svc);
+        Assert.Multiple(() =>
+        {
+            Assert.That(denied.Succeeded, Is.False);
+            Assert.That(unconfirmed.Succeeded, Is.False);
+            Assert.That(FunClonePurgeService.CountFunCloneItems([inventory, vault]), Is.EqualTo(2));
+        });
+
+        var purged = purgeSvc.PurgeAllFunClones("s9", isAdministrator: true, confirmed: false, "PURGE", "admin", [inventory, vault], svc);
+        Assert.Multiple(() =>
+        {
+            Assert.That(purged.Succeeded, Is.True);
+            Assert.That(purged.PurgedCount, Is.EqualTo(2));
+            Assert.That(inventory, Is.EqualTo(new[] { normal1 }));
+            Assert.That(vault, Is.EqualTo(new[] { normal2 }));
+            Assert.That(FunClonePurgeService.CountFunCloneItems([inventory, vault]), Is.EqualTo(0));
+            Assert.That(svc.GetAuditLog()[^1].Action, Is.EqualTo("Purge"));
+            Assert.That(svc.GetAuditLog()[^1].Quantity, Is.EqualTo(2));
+        });
+    }
+
+    /// <summary>FLD-T06: Classic 0.97d rejects S6/S9 items under /dup and Lucky x2, JSON round-trips cleanly, and ILiveConfigReloadService hot-reloads.</summary>
+    [Test]
+    public async Task FLD_T06_Classic097dPurityGuardAndHotReload()
+    {
+        var hubOn = MakePolicy([FunLuckyModeService.HubSwitchKey]);
+        var hostOn = new FunLuckyModeConfig { Enabled = true, LuckyDoubleChancePercent = 25, GmCloneCommandEnabled = true };
+        var svc = new FunLuckyModeService();
+
+        var classicItem = MakeClassicSword();
+        var s9Pentagram = new Item { Serial = Guid.NewGuid(), Definition = new ItemDefinition { Group = 12, Number = 200 } };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(svc.TryRollLuckyDouble("classic", hubOn, hostOn, LuckyDoubleTrigger.BoxOpen, s9Pentagram, 0).ReasonCode, Is.EqualTo("classic_purity_blocked"));
+            Assert.That(svc.TryGmDup("classic", hubOn, hostOn, true, "gm", s9Pentagram, 1).ReasonCode, Is.EqualTo("classic_purity_blocked"));
+            Assert.That(svc.TryRollLuckyDouble("classic", hubOn, hostOn, LuckyDoubleTrigger.BoxOpen, classicItem, 0).Triggered, Is.True);
+        });
+
+        var doc = new FunLuckyModeSettingsDocument { FunLuckyModeConfig = hostOn };
+        var json = JsonSerializer.Serialize(doc);
+        Assert.That(json, Does.Contain("\"funLuckyModeConfig\""));
+        var roundTripped = JsonSerializer.Deserialize<FunLuckyModeSettingsDocument>(json);
+        Assert.That(roundTripped?.FunLuckyModeConfig.Enabled, Is.True);
+
+        var hook = new FunLuckyModeReloadHook((_, _, _) => ValueTask.FromResult(hostOn));
+        var reloadService = new LiveConfigReloadService([hook]);
+        var res = await reloadService.ReloadAsync("classic", LiveReloadDomain.RatesAndDrops, "admin");
+        Assert.Multiple(() =>
+        {
+            Assert.That(res.Succeeded, Is.True);
+            Assert.That(hook.GetActiveOrDefault("classic").Config.LuckyDoubleChancePercent, Is.EqualTo(25));
+        });
+    }
+
+    /// <summary>FLD-T07: Nostalgic Vault/Chaos &lt;= 2s dupe ritual grants FunCloneTag duplicate within 2s, rejects &gt; 2s, enforces daily cap, binds to account, and purges cleanly.</summary>
+    [Test]
+    public void FLD_T07_NostalgicVaultChaosRitual_Respects2SecondWindowCapBindAndPurge()
+    {
+        var hubOn = MakePolicy([FunLuckyModeService.HubSwitchKey]);
+        var hubOff = MakePolicy([]);
+        var hostOn = new FunLuckyModeConfig
+        {
+            Enabled = true,
+            NostalgicVaultChaosRitualEnabled = true,
+            MaxDailyRitualClonesPerPlayer = 2,
+            BindFunClonesToAccount = true,
+        };
+
+        var now = new DateTimeOffset(2026, 12, 30, 12, 0, 0, TimeSpan.Zero);
+        var svc = new FunLuckyModeService(() => now);
+        var purgeSvc = new FunClonePurgeService(() => now);
+        var sword = MakeClassicSword();
+
+        // Fail-closed when Hub switch is OFF or NostalgicVaultChaosRitualEnabled is OFF.
+        svc.BeginVaultChaosRitual("PlayerA", VaultOrChaosRitualSource.Vault, sword);
+        now = now.AddSeconds(1);
+        Assert.That(svc.CloseOrCancelVaultChaosRitual("PlayerA"), Is.True);
+        var hubOffRes = svc.CompleteVaultChaosRitual("classic", hubOff, hostOn, "PlayerA", VaultOrChaosRitualSource.Vault);
+        Assert.That(hubOffRes.Triggered, Is.False);
+
+        // <= 2s Vault ritual succeeds with fresh unique serial + FunCloneTag + BindFunClonesToAccount.
+        svc.BeginVaultChaosRitual("PlayerA", VaultOrChaosRitualSource.Vault, sword);
+        now = now.AddMilliseconds(1500);
+        Assert.That(svc.CloseOrCancelVaultChaosRitual("PlayerA"), Is.True);
+        now = now.AddMilliseconds(200);
+        var vaultSuccess = svc.CompleteVaultChaosRitual("classic", hubOn, hostOn, "PlayerA", VaultOrChaosRitualSource.Vault);
+        Assert.Multiple(() =>
+        {
+            Assert.That(vaultSuccess.Triggered, Is.True);
+            Assert.That(vaultSuccess.ClonedItem, Is.Not.Null);
+            Assert.That(vaultSuccess.ClonedItem!.Serial, Is.Not.EqualTo(sword.Serial));
+            Assert.That(FunCloneTag.IsFunClone(vaultSuccess.ClonedItem), Is.True);
+            Assert.That(vaultSuccess.ClonedItem.IsBoundToOwner(), Is.True);
+        });
+
+        // > 2s Chaos Machine close/cancel fails closed (0 duplicate).
+        svc.BeginVaultChaosRitual("PlayerA", VaultOrChaosRitualSource.ChaosMachine, sword);
+        now = now.AddMilliseconds(2100);
+        Assert.That(svc.CloseOrCancelVaultChaosRitual("PlayerA"), Is.False);
+        var expiredRes = svc.CompleteVaultChaosRitual("classic", hubOn, hostOn, "PlayerA", VaultOrChaosRitualSource.ChaosMachine);
+        Assert.That(expiredRes.Triggered, Is.False);
+
+        // 2nd ritual within daily cap (2) succeeds; 3rd ritual exceeds daily cap.
+        svc.BeginVaultChaosRitual("PlayerA", VaultOrChaosRitualSource.ChaosMachine, sword);
+        now = now.AddMilliseconds(1000);
+        Assert.That(svc.CloseOrCancelVaultChaosRitual("PlayerA"), Is.True);
+        var chaosSuccess = svc.CompleteVaultChaosRitual("classic", hubOn, hostOn, "PlayerA", VaultOrChaosRitualSource.ChaosMachine);
+        Assert.That(chaosSuccess.Triggered, Is.True);
+
+        svc.BeginVaultChaosRitual("PlayerA", VaultOrChaosRitualSource.Vault, sword);
+        now = now.AddMilliseconds(500);
+        Assert.That(svc.CloseOrCancelVaultChaosRitual("PlayerA"), Is.True);
+        var capExceeded = svc.CompleteVaultChaosRitual("classic", hubOn, hostOn, "PlayerA", VaultOrChaosRitualSource.Vault);
+        Assert.Multiple(() =>
+        {
+            Assert.That(capExceeded.Triggered, Is.False);
+            Assert.That(capExceeded.ReasonCode, Is.EqualTo("daily_cap_exceeded"));
+        });
+
+        // 1-click Purge removes both ritual clones and leaves original sword untouched.
+        var bag = new List<Item> { sword, vaultSuccess.ClonedItem!, chaosSuccess.ClonedItem! };
+        var purgeResult = purgeSvc.PurgeAllFunClones("classic", true, true, "PURGE", "admin", [bag], svc);
+        Assert.Multiple(() =>
+        {
+            Assert.That(purgeResult.Succeeded, Is.True);
+            Assert.That(purgeResult.PurgedCount, Is.EqualTo(2));
+            Assert.That(bag, Is.EqualTo(new[] { sword }));
+        });
+
+        // JSON round-trip preserves new properties.
+        var json = JsonSerializer.Serialize(new FunLuckyModeSettingsDocument { FunLuckyModeConfig = hostOn });
+        Assert.That(json, Does.Contain("\"nostalgicVaultChaosRitualEnabled\":true"));
+        Assert.That(json, Does.Contain("\"maxDailyRitualClonesPerPlayer\":2"));
+    }
+
+    private static Item MakeClassicSword()
+        => new() { Serial = Guid.NewGuid(), Definition = new ItemDefinition { Group = 0, Number = 5 }, Level = 9 };
+
+    private static EffectiveFeaturePolicyState MakePolicy(string[] enabled)
+        => new(
+            FeaturePolicyStatus.Valid,
+            IsVerified: true,
+            EnforceFeatureGates: true,
+            GlobalDisable: Array.Empty<string>(),
+            EnabledFeatures: enabled,
+            DisabledFeatures: Array.Empty<string>(),
+            Revision: 1,
+            IssuedAt: DateTimeOffset.UtcNow.AddMinutes(-1),
+            ExpiresAt: DateTimeOffset.UtcNow.AddDays(1),
+            Message: "ok");
+}

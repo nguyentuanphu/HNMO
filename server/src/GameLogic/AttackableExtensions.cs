@@ -321,8 +321,19 @@ public static class AttackableExtensions
         {
             manaToll = soulBarrierManaToll;
             float soulBarrierReduction = defender.Attributes[Stats.SoulBarrierReceiveDecrement];
-            soulBarrierReduction = Math.Clamp(soulBarrierReduction, 0f, 0.9f);
-            dmg -= (int)(dmg * soulBarrierReduction);
+            if (PlugIns.ClassicRules.Active)
+            {
+                var legacyManaShield = Classic.ClassicQuirksEvaluator.IsCurrentToggleActive(static c => c.ClassicLegacyManaShield);
+                soulBarrierReduction = Classic.ClassicQuirksEvaluator.EvaluateManaShieldReduction(soulBarrierReduction, legacyManaShield);
+            }
+            else
+            {
+                soulBarrierReduction = float.IsFinite(soulBarrierReduction)
+                    ? Math.Clamp(soulBarrierReduction, 0f, 0.9f)
+                    : 0f;
+            }
+
+            dmg = Math.Max(0, dmg - (int)(dmg * soulBarrierReduction));
         }
 
         dmg += (int)attacker.Attributes[Stats.FinalDamageBonus];

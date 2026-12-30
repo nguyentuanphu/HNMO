@@ -64,8 +64,10 @@ public class MuHelper : AsyncDisposable
     public async ValueTask<bool> TryStartAsync()
     {
         var configuration = this.CurrentConfiguration;
-        if (!configuration.Enabled
-            || (PlugIns.ClassicRules.Active && this._player.GameContext.FeaturePlugIns.GetPlugIn<MuHelperFeaturePlugIn>() is null))
+        var classicOverride = PlugIns.ClassicRules.Active
+            && Classic.ClassicQuirksEvaluator.IsCurrentToggleActive(static c => c.ClassicAllowMuHelperAutoPlay);
+        if ((!configuration.Enabled && !classicOverride)
+            || (PlugIns.ClassicRules.Active && !classicOverride && this._player.GameContext.FeaturePlugIns.GetPlugIn<MuHelperFeaturePlugIn>() is null))
         {
             await this._player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.MuHelperIsDisabled)).ConfigureAwait(false);
             return false;

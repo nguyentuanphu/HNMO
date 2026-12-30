@@ -1,0 +1,248 @@
+// <copyright file="PublicItemTrailEndpoints.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Web.Api;
+
+using System.Collections.Concurrent;
+using System.Globalization;
+using HNMO.GameLogic.Inspect;
+using HNMO.GameLogic.ItemTrail;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+/// <summary>
+/// Maps <c>GET /portal/public/item-trail</c> (<c>SIT-AE-01</c>) backed by <see cref="PublicItemTrailWriter"/>,
+/// enforcing the 2-layer fail-closed gate (<c>public_item_trail</c> Hub switch AND host per-season toggle),
+/// <c>30 req / min / client IP</c> sliding-window rate limiting, strict realm/date/category allowlists,
+/// server-side name masking + brute-force blocking, and Classic <c>0.97d</c> purity.
+/// </summary>
+public static class PublicItemTrailEndpoints
+{
+    /// <summary>Maximum requests per client IP per minute.</summary>
+    public const int MaxRequestsPerMinute = 30;
+
+    /// <summary>Sliding rate-limit window duration (1 minute).</summary>
+    public static readonly TimeSpan RateWindow = TimeSpan.FromMinutes(1);
+
+    /// <summary>
+    /// Registers <see cref="IPublicItemTrailConfigStore"/>, <see cref="PublicItemTrailWriter"/>,
+    /// and <see cref="PublicItemTrailRateLimiter"/> services.
+    /// </summary>
+    /// <param name="services">The service collection.</param>
+    /// <returns>The same service collection.</returns>
+    public static IServiceCollection AddPublicItemTrailServices(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.TryAddSingleton<IPublicItemTrailConfigStore, InMemoryPublicItemTrailConfigStore>();
+        services.TryAddSingleton<PublicItemTrailWriter>(sp =>
+            new PublicItemTrailWriter(configStore: sp.GetRequiredService<IPublicItemTrailConfigStore>()));
+        services.TryAddSingleton<PublicItemTrailRateLimiter>();
+        return services;
+    }
+
+    /// <summary>
+    /// Maps <c>GET /portal/public/item-trail</c>.
+    /// </summary>
+    /// <param name="endpoints">The endpoint route builder.</param>
+    /// <returns>The same endpoint route builder.</returns>
+    public static IEndpointRouteBuilder MapPublicItemTrailEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        ArgumentNullException.ThrowIfNull(endpoints);
+
+        endpoints.MapGet("/portal/public/item-trail", HandleGetAsync)
+            .AllowAnonymous();
+
+        return endpoints;
+    }
+
+    /// <summary>
+    /// Handles <c>GET /portal/public/item-trail</c>.
+    /// </summary>
+    public static Task<IResult> HandleGetAsync(
+        HttpContext httpContext,
+        PublicItemTrailWriter writer,
+        PublicItemTrailRateLimiter rateLimiter,
+        string? realm = null,
+        string? fromDate = null,
+        string? toDate = null,
+        string? character = null,
+        string? itemQuery = null,
+        string? eventType = null,
+        int page = 1,
+        int limit = 25)
+    {
+        ArgumentNullException.ThrowIfNull(httpContext);
+        ArgumentNullException.ThrowIfNull(writer);
+        ArgumentNullException.ThrowIfNull(rateLimiter);
+
+        var targetRealm = string.IsNullOrWhiteSpace(realm) ? "s6" : realm;
+        if (!PublicItemTrailWriter.TryNormalizeRealm(targetRealm, out var normalizedRealm))
+        {
+            httpContext.Response.Headers.CacheControl = "no-store";
+            return Task.FromResult(Results.Json(
+                new InspectErrorDto { Error = "invalid_realm" },
+                statusCode: StatusCodes.Status400BadRequest));
+        }
+
+        if (!writer.IsActiveForRealm(normalizedRealm))
+        {
+            httpContext.Response.Headers.CacheControl = "no-store";
+            return Task.FromResult(Results.Json(
+                new InspectErrorDto { Error = "feature_disabled", Feature = PublicItemTrailWriter.FeatureSwitchKey },
+                statusCode: StatusCodes.Status403Forbidden));
+        }
+
+        var clientIp = ResolveClientIpKey(httpContext);
+        if (!rateLimiter.TryAcquire(clientIp, out var retryAfterMs))
+        {
+            httpContext.Response.Headers.CacheControl = "no-store";
+            return Task.FromResult(Results.Json(
+                new InspectErrorDto { Error = "rate_limited", RetryAfterMs = retryAfterMs },
+                statusCode: StatusCodes.Status429TooManyRequests));
+        }
+
+        if (!TryParseOptionalDate(fromDate, out var parsedFrom) || !TryParseOptionalDate(toDate, out var parsedTo))
+        {
+            httpContext.Response.Headers.CacheControl = "no-store";
+            return Task.FromResult(Results.Json(
+                new InspectErrorDto { Error = "invalid_date" },
+                statusCode: StatusCodes.Status400BadRequest));
+        }
+
+        string? normalizedEventType = null;
+        if (!string.IsNullOrWhiteSpace(eventType) && !string.Equals(eventType.Trim(), "all", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!PublicItemTrailWriter.TryNormalizeEventType(eventType, out var validEventType))
+            {
+                httpContext.Response.Headers.CacheControl = "no-store";
+                return Task.FromResult(Results.Json(
+                    new InspectErrorDto { Error = "invalid_event_type" },
+                    statusCode: StatusCodes.Status400BadRequest));
+            }
+
+            normalizedEventType = validEventType;
+        }
+
+        var boundedItemQuery = string.IsNullOrWhiteSpace(itemQuery) ? null : itemQuery.Trim();
+        if (boundedItemQuery is { Length: > 60 })
+        {
+            boundedItemQuery = boundedItemQuery[..60];
+        }
+
+        var result = writer.Query(new PublicItemTrailQuery
+        {
+            RealmKey = normalizedRealm,
+            FromDate = parsedFrom,
+            ToDate = parsedTo,
+            CharacterFilter = character,
+            ItemQuery = boundedItemQuery,
+            EventType = normalizedEventType ?? "all",
+            Page = Math.Max(1, page),
+            Limit = Math.Clamp(limit, 1, 100),
+        });
+
+        httpContext.Response.Headers.CacheControl = "public, max-age=15";
+
+        var response = new PublicItemTrailResponseDto
+        {
+            SchemaVersion = 1,
+            Realm = normalizedRealm,
+            MaskedNames = result.MaskedNames,
+            Page = result.Page,
+            Limit = result.Limit,
+            Total = result.Total,
+            Items = result.Items,
+        };
+
+        return Task.FromResult(Results.Json(response, statusCode: StatusCodes.Status200OK));
+    }
+
+    private static bool TryParseOptionalDate(string? raw, out DateOnly? parsed)
+    {
+        parsed = null;
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return true;
+        }
+
+        var trimmed = raw.Trim();
+        if (trimmed.Contains("..", StringComparison.Ordinal)
+            || trimmed.Contains('/', StringComparison.Ordinal)
+            || trimmed.Contains('\\', StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (!DateOnly.TryParseExact(trimmed, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+        {
+            return false;
+        }
+
+        parsed = date;
+        return true;
+    }
+
+    private static string ResolveClientIpKey(HttpContext httpContext)
+        => httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+}
+
+/// <summary>
+/// Thread-safe sliding-window rate limiter (<c>30 req / min / client IP</c>) for <see cref="PublicItemTrailEndpoints"/>.
+/// </summary>
+public sealed class PublicItemTrailRateLimiter
+{
+    private readonly Func<DateTimeOffset> _utcNow;
+    private readonly ConcurrentDictionary<string, BucketState> _buckets = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="PublicItemTrailRateLimiter"/> class.
+    /// </summary>
+    /// <param name="utcNow">Optional UTC clock for deterministic tests.</param>
+    public PublicItemTrailRateLimiter(Func<DateTimeOffset>? utcNow = null)
+    {
+        this._utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
+    }
+
+    /// <summary>
+    /// Attempts to acquire a request slot for <paramref name="clientKey"/>.
+    /// </summary>
+    /// <param name="clientKey">Client IP key.</param>
+    /// <param name="retryAfterMs">Retry delay in milliseconds when rate limited.</param>
+    /// <returns><see langword="true"/> if allowed; <see langword="false"/> if rate limited.</returns>
+    public bool TryAcquire(string clientKey, out int retryAfterMs)
+    {
+        var now = this._utcNow();
+        var bucket = this._buckets.GetOrAdd(clientKey, static _ => new BucketState());
+        lock (bucket.SyncRoot)
+        {
+            var cutoff = now - PublicItemTrailEndpoints.RateWindow;
+            while (bucket.Timestamps.Count > 0 && bucket.Timestamps.Peek() <= cutoff)
+            {
+                bucket.Timestamps.Dequeue();
+            }
+
+            if (bucket.Timestamps.Count >= PublicItemTrailEndpoints.MaxRequestsPerMinute)
+            {
+                var oldest = bucket.Timestamps.Peek();
+                retryAfterMs = Math.Max(1, (int)Math.Ceiling((oldest + PublicItemTrailEndpoints.RateWindow - now).TotalMilliseconds));
+                return false;
+            }
+
+            bucket.Timestamps.Enqueue(now);
+            retryAfterMs = 0;
+            return true;
+        }
+    }
+
+    private sealed class BucketState
+    {
+        public object SyncRoot { get; } = new();
+
+        public Queue<DateTimeOffset> Timestamps { get; } = new();
+    }
+}

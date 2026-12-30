@@ -5,18 +5,23 @@
 namespace HNMO.GameLogic;
 
 using System.Collections;
+using System.Threading;
 using HNMO.PlugIns;
-using Nito.AsyncEx;
 
 /// <summary>
 /// A bucket, which can be observed for added and removed items.
 /// </summary>
+/// <remarks>
+/// Whoever enumerates it gets the items of that moment. The lock is only held for the short time of copying them. It must
+/// not be one which is awaited by writers and blocks readers: when many players die or change the map at once, the blocked
+/// readers take all threads of the server, and none is left for the writer who has to release the lock.
+/// </remarks>
 /// <typeparam name="T">The type which should be hold by this bucket.</typeparam>
 public sealed class Bucket<T> : IEnumerable<T>
 {
     private readonly List<T> _innerList;
 
-    private readonly AsyncReaderWriterLock _locker = new();
+    private readonly Lock _lock = new();
 
     /// <summary>
     /// Initializes a new instance of the <see cref="Bucket{T}"/> class.
@@ -40,7 +45,16 @@ public sealed class Bucket<T> : IEnumerable<T>
     /// <summary>
     /// Gets the count.
     /// </summary>
-    public int Count => this._innerList.Count;
+    public int Count
+    {
+        get
+        {
+            lock (this._lock)
+            {
+                return this._innerList.Count;
+            }
+        }
+    }
 
     /// <summary>
     /// Adds the specified item.
@@ -52,7 +66,7 @@ public sealed class Bucket<T> : IEnumerable<T>
     /// <returns><c>true</c>, if the item was added.</returns>
     public async ValueTask<bool> AddAsync(T item, Func<bool>? condition = null)
     {
-        using (await this._locker.WriterLockAsync().ConfigureAwait(false))
+        lock (this._lock)
         {
             if (condition is not null && !condition())
             {
@@ -81,7 +95,7 @@ public sealed class Bucket<T> : IEnumerable<T>
     public async ValueTask<bool> RemoveAsync(T item, Func<bool>? condition = null)
     {
         bool result;
-        using (await this._locker.WriterLockAsync().ConfigureAwait(false))
+        lock (this._lock)
         {
             if (condition is not null && !condition())
             {
@@ -114,60 +128,18 @@ public sealed class Bucket<T> : IEnumerable<T>
     /// <inheritdoc/>
     public IEnumerator<T> GetEnumerator()
     {
-        return new LockingEnumerator<T>(this._locker, this._innerList);
+        T[] items;
+        lock (this._lock)
+        {
+            items = this._innerList.Count == 0 ? [] : this._innerList.ToArray();
+        }
+
+        return ((IEnumerable<T>)items).GetEnumerator();
     }
 
     /// <inheritdoc/>
     IEnumerator IEnumerable.GetEnumerator()
     {
         return this.GetEnumerator();
-    }
-
-    private sealed class LockingEnumerator<TEnumerated> : IEnumerator<TEnumerated>
-    {
-        private readonly AsyncReaderWriterLock _locker;
-        private readonly IEnumerable<TEnumerated> _enumerable;
-        private IEnumerator<TEnumerated>? _enumerator;
-        private IDisposable? _lockRelease;
-
-        public LockingEnumerator(AsyncReaderWriterLock locker, IEnumerable<TEnumerated> enumerable)
-        {
-            this._locker = locker;
-            this._enumerable = enumerable;
-        }
-
-        public TEnumerated Current => this.Enumerator.Current;
-
-        object IEnumerator.Current => this.Enumerator.Current!;
-
-        private IEnumerator<TEnumerated> Enumerator
-        {
-            get
-            {
-                if (this._enumerator is { })
-                {
-                    return this._enumerator;
-                }
-
-                this._lockRelease = this._locker.ReaderLock();
-                return this._enumerator ??= this._enumerable.GetEnumerator();
-            }
-        }
-
-        public bool MoveNext()
-        {
-            return this.Enumerator.MoveNext();
-        }
-
-        public void Reset()
-        {
-            this.Enumerator.Reset();
-        }
-
-        public void Dispose()
-        {
-            this._enumerator?.Dispose();
-            this._lockRelease?.Dispose();
-        }
     }
 }

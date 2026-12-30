@@ -3847,7 +3847,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       slotOrder: kind === 'my_quest' || kind === 'quest_progress_etc' ? 10 : 1,
       isOpen: () => quests.isKindOpen(kind),
       dockedWidth: () => quests.dockedWidthOf(kind),
-      close: () => quests.closeKind(kind),
+      close: (fromPlayer = false) => quests.closeKind(kind, fromPlayer),
       place: () => quests.place(),
     });
   }

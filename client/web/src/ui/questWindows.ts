@@ -1068,11 +1068,13 @@ export class QuestWindows implements QuestEvents {
 
   isKindOpen(kind: QuestWindowKind): boolean { return this.windowOfKind(kind).view.isOpen; }
 
-  closeKind(kind: QuestWindowKind): void {
-    const view = this.windowOfKind(kind).view;
+  /** @param fromPlayer another window took its place because the player opened it: the server's dialog ends as well */
+  closeKind(kind: QuestWindowKind, fromPlayer = false): void {
+    const window = this.windowOfKind(kind), view = window.view;
     if (!view.isOpen && !view.isWanted) return;
     this.openEpoch++;
     view.close();
+    if (fromPlayer && window !== this.myQuest) this.closeNpc();
     this.hideItem();
     this.questAlertChanged();
   }

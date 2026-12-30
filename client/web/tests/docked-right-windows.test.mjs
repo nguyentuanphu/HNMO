@@ -1358,7 +1358,8 @@ test('QuestWindows preserves newly opened quest windows when RightDockCoordinato
     const { QuestWindows } = await import(jsUrl('ui/questWindows.js'));
     const { QuestLog } = await import(jsUrl('game/quests.js'));
 
-    const conn = makeConnection();
+    const sent = [];
+    const conn = { ...makeConnection(), send: (_direction, name) => { sent.push(name); } };
     const stats = makeStats();
     const inventory = new Inventory(conn);
     const itemWindows = new ItemWindows({ inventory, parent: env.document.body });
@@ -1404,7 +1405,7 @@ test('QuestWindows preserves newly opened quest windows when RightDockCoordinato
         slotOrder: k === 'my_quest' || k === 'quest_progress_etc' ? 10 : 1,
         isOpen: () => quests.isKindOpen(k),
         dockedWidth: () => quests.dockedWidthOf(k),
-        close: () => quests.closeKind(k),
+        close: (fromPlayer = false) => quests.closeKind(k, fromPlayer),
         place: () => quests.place(),
       });
     }
@@ -1464,6 +1465,22 @@ test('QuestWindows preserves newly opened quest windows when RightDockCoordinato
     characterWindow.close();
     quests.closeAll();
     assert.equal(itemWindows.dockedRight, 0);
+
+    // 5b. The player opens another window over the NPC's dialogue: the server's dialog ends too, or no NPC answers any more.
+    // A window the server opened leaves it alone: the dialog goes on in there.
+    const closed = () => sent.filter((name) => name === 'CloseNpcRequest').length;
+    quests.openDialogue(0);
+    await waitUntil(() => quests.isDialogueOpen, 'npc_dialogue opens');
+    const before = closed();
+    await partyWindow.open();
+    assert.equal(quests.isDialogueOpen, false);
+    assert.equal(closed(), before + 1, 'the server is told');
+    partyWindow.close();
+    quests.openDialogue(0);
+    await waitUntil(() => quests.isDialogueOpen, 'npc_dialogue opens again');
+    await quests.showProgress(1, false, false);
+    assert.equal(closed(), before + 1, 'the dialog goes on');
+    quests.closeAll();
 
     // 6. Mid-fetch Group A preemption: if Party opens while quest_progress_etc is loading, closeKind cancels it cleanly.
     setTheme('modern');
