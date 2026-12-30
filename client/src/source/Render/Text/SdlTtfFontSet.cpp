@@ -1,5 +1,6 @@
 #include "SdlTtfFontSet.h"
 
+#include "App/StartupCrashGuard.h"
 #include "Core/Text/Utf8Path.h"
 #include "Core/Utilities/Log/MuLogger.h"
 #include "Data/SeasonData/SeasonDataRoot.h"
@@ -42,7 +43,7 @@ constexpr bool IsBoldRole(std::size_t role)
 
 [[nodiscard]] std::string BundledFontPath(const char* relativePath)
 {
-    return ResolveBundledFontPath(Core::Text::PathFromUtf8(relativePath)).string();
+    return App::SafePathToUtf8(ResolveBundledFontPath(Core::Text::PathFromUtf8(relativePath)));
 }
 
 [[nodiscard]] std::string FindDeveloperFontPath()
