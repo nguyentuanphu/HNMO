@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.Offline;
 
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.Bridge;
 using HNMO.GameLogic.Limits;
@@ -23,6 +24,7 @@ using HNMO.GameLogic.PlayerActions.Items;
 public sealed class ItemPickupHandler(OfflinePlayer player, IMuHelperSettings? config, MovementHandler? movementHandler = null)
 {
     private const int MaximumWalks = 3;
+    private const double SurvivalLootHealthPercent = 35.0;
 
     private static readonly TimeSpan IgnoreTime = TimeSpan.FromSeconds(30);
 
@@ -61,7 +63,7 @@ public sealed class ItemPickupHandler(OfflinePlayer player, IMuHelperSettings? c
             }
         }
 
-        if (movementHandler is null || player.IsWalking || drops[false].FirstOrDefault() is not { } far)
+        if (movementHandler is null || player.IsWalking || IsLowHealth(player) || drops[false].FirstOrDefault() is not { } far)
         {
             return;
         }
@@ -80,6 +82,17 @@ public sealed class ItemPickupHandler(OfflinePlayer player, IMuHelperSettings? c
     /// <param name="definition">The kind of item.</param>
     /// <returns><c>true</c>, if it does.</returns>
     internal static bool IsJewel(ItemDefinition definition) => Jewels.Contains((definition.Group, definition.Number));
+
+    private static bool IsLowHealth(Player player)
+    {
+        if (player.Attributes is not { } attributes)
+        {
+            return false;
+        }
+
+        var maximumHealth = attributes[Stats.MaximumHealth];
+        return maximumHealth > 0f && (double)attributes[Stats.CurrentHealth] * 100.0 < (double)maximumHealth * SurvivalLootHealthPercent;
+    }
 
     /// <summary>The money of a party is shared, so others can have room for it.</summary>
     private bool CanTakeMoney() => player.Party is not null || player.Money < player.MaximumMoney;
