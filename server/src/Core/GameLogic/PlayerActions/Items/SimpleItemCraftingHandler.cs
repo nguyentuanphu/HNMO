@@ -124,7 +124,8 @@ public class SimpleItemCraftingHandler(SimpleCraftingSettings settings) : BaseIt
         => (requirement.PossibleItems.Count == 0 || requirement.PossibleItems.Contains(item.Definition!))
             && item.Level >= requirement.MinimumItemLevel
             && item.Level <= requirement.MaximumItemLevel
-            && requirement.RequiredItemOptions.All(type => item.ItemOptions.Any(x => x.ItemOption?.OptionType?.Id == type.Id));
+            && requirement.RequiredItemOptions.All(type => item.ItemOptions.Any(x => x.ItemOption?.OptionType?.Id == type.Id))
+            && (!this.IsEquipmentUpgradeRequirement(requirement) || IsUpgradeableEquipment(item));
 
     /// <inheritdoc />
     /// <remarks>Unconfirmed: the price follows the chance after its maximum was applied.</remarks>
@@ -217,6 +218,11 @@ public class SimpleItemCraftingHandler(SimpleCraftingSettings settings) : BaseIt
     protected virtual void AddRandomExcellentOptions(Player player, Item item)
         => this.AddExcellentOptionsWithChance(player, item, this.Settings.ResultItemExcellentOptionChance);
 
+    private static bool IsUpgradeableEquipment(Item item)
+        => !item.IsDarkRaven()
+            && item.Definition is { ItemSlot.ItemSlots: { } slots }
+            && slots.Any(slot => slot <= InventoryConstants.WingsSlot);
+
     private static int GetBatchCount(IList<CraftingRequiredItemLink> requiredItems)
         => requiredItems.Select(x => x.ItemRequirement).OfType<EffectiveCraftingRequiredItem>().Select(x => x.BatchCount).DefaultIfEmpty(1).Max();
 
@@ -304,6 +310,14 @@ public class SimpleItemCraftingHandler(SimpleCraftingSettings settings) : BaseIt
             yield return item;
         }
     }
+
+    private bool IsEquipmentUpgradeRequirement(ItemCraftingRequiredItem requirement)
+        => requirement.SuccessResult == MixResult.StaysAsIs
+            && requirement.Reference != 0
+            && this.Settings.ResultItems.Any(r =>
+                r.ItemDefinition is null
+                && r.Reference == requirement.Reference
+                && r.AddLevel > 0);
 
     private int?[] ComputeTakeAmounts(Player player, List<(List<Item> Found, ItemCraftingRequiredItem Requirement, int Pieces)> rawLinks)
     {
