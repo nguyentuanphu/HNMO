@@ -183,15 +183,15 @@ internal sealed class Batch19F5RemainingPluginsTests : ViewTestBase
         await handler.HandlePacketAsync(this.Player, BuildArenaPacket(0, 0)).ConfigureAwait(false);
         var query = ParseLastJsonFrame();
         Assert.That(query["inArena"]?.GetValue<bool>(), Is.False);
-        Assert.That(query["shop"]?["enabled"]?.GetValue<bool>(), Is.True);
+        Assert.That(query["ranked"], Is.Null);
         Assert.That(query["shop"]?["items"]?.AsArray(), Has.Count.EqualTo(1));
-        Assert.That(query["shop"]?["items"]?[0]?["key"]?.GetValue<string>(), Is.EqualTo("bless"));
+        Assert.That(query["shop"]?["items"]?[0]?["NameEn"]?.GetValue<string>(), Is.EqualTo("bless"));
 
-        // Action 2 (1v1 queue join) without ArenaBattleService attached returns explicit message.
+        // Action 2 (1v1 queue join) on a home realm keeps ranked null and returns explicit message.
         this.Connection.TakePackets();
         await handler.HandlePacketAsync(this.Player, BuildArenaPacket(2, 0)).ConfigureAwait(false);
         var joinResp = ParseLastJsonFrame();
-        Assert.That(joinResp["ranked"]?["queued"]?.GetValue<bool>(), Is.False);
+        Assert.That(joinResp["ranked"], Is.Null);
         Assert.That(joinResp["message"]?.GetValue<string>(), Does.Contain("unavailable"));
     }
 

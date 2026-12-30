@@ -23,6 +23,18 @@ public class HnmoUltimateAutoPlayRequestHandlerPlugIn : ISubPacketHandlerPlugIn
     /// <summary>Exact S2C F5:57 payload returned when ultimate auto-play is disabled or unavailable.</summary>
     public const string DisabledPayloadJson = "{\"v\":2,\"enabled\":false,\"isVip\":false,\"vipLevel\":0,\"features\":{}}";
 
+    /// <summary>Wire mode: disabled / off.</summary>
+    public const int WireModeOff = 0;
+
+    /// <summary>Wire mode: free for all players.</summary>
+    public const int WireModeFree = 1;
+
+    /// <summary>Wire mode: requires VIP tier 1 or higher.</summary>
+    public const int WireModeVipOnly = 2;
+
+    /// <summary>Wire mode: requires higher VIP tier (2 or higher).</summary>
+    public const int WireModeHigherVip = 3;
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -73,40 +85,49 @@ public class HnmoUltimateAutoPlayRequestHandlerPlugIn : ISubPacketHandlerPlugIn
         await sender.InvokeViewPlugInAsync<IHnmoUltimateAutoPlayViewPlugIn>(v => v.ShowUltimateAutoPlayPolicyAsync(json)).ConfigureAwait(false);
     }
 
+    private static int ToWireMode(AutoPlayFeatureMode mode) => mode switch
+    {
+        AutoPlayFeatureMode.Disabled => WireModeOff,
+        AutoPlayFeatureMode.Free => WireModeFree,
+        AutoPlayFeatureMode.Vip => WireModeVipOnly,
+        AutoPlayFeatureMode.HigherVip => WireModeHigherVip,
+        _ => WireModeOff,
+    };
+
     private static Dictionary<string, object> BuildFeaturesPayload(AutoPlayFeatureModes modes, bool enabled, int vipLevel)
     {
         var ext = modes.ExtensionData;
         return new Dictionary<string, object>(13, StringComparer.Ordinal)
         {
-            ["sparkleGuide"] = BuildFeatureEntry(ReadMode(ext, "sparkleGuide", AutoPlayFeatureMode.Free), enabled, vipLevel),
-            ["extrasTown"] = BuildFeatureEntry(ReadMode(ext, "extrasTown", modes.RepairItem), enabled, vipLevel),
-            ["manaSdPotions"] = BuildFeatureEntry(ReadMode(ext, "manaSdPotions", modes.UseHealPotion), enabled, vipLevel),
-            ["jewelDeposit"] = BuildFeatureEntry(ReadMode(ext, "jewelDeposit", modes.PickJewel), enabled, vipLevel),
-            ["targetPriority"] = BuildFeatureEntry(ReadMode(ext, "targetPriority", modes.PickSelectItems), enabled, vipLevel),
-            ["patrol"] = BuildFeatureEntry(ReadMode(ext, "patrol", modes.ReturnToOriginalPosition), enabled, vipLevel),
-            ["survival"] = BuildFeatureEntry(ReadMode(ext, "survival", modes.AutoHeal), enabled, vipLevel),
-            ["bossFocus"] = BuildFeatureEntry(ReadMode(ext, "bossFocus", modes.LongRangeCounterAttack), enabled, vipLevel),
-            ["presetsStats"] = BuildFeatureEntry(ReadMode(ext, "presetsStats", AutoPlayFeatureMode.Free), enabled, vipLevel),
-            ["stopTimer"] = BuildFeatureEntry(ReadMode(ext, "stopTimer", AutoPlayFeatureMode.Free), enabled, vipLevel),
-            ["alerts"] = BuildFeatureEntry(ReadMode(ext, "alerts", AutoPlayFeatureMode.Free), enabled, vipLevel),
-            ["hudBar"] = BuildFeatureEntry(ReadMode(ext, "hudBar", AutoPlayFeatureMode.Free), enabled, vipLevel),
-            ["autoPickSkills"] = BuildFeatureEntry(ReadMode(ext, "autoPickSkills", modes.BasicSkill), enabled, vipLevel),
+            ["sparkleGuide"] = BuildFeatureEntry(ReadWireMode(ext, "sparkleGuide", AutoPlayFeatureMode.Free, WireModeFree), enabled, vipLevel),
+            ["extrasTown"] = BuildFeatureEntry(ReadWireMode(ext, "extrasTown", modes.RepairItem, WireModeVipOnly), enabled, vipLevel),
+            ["manaSdPotions"] = BuildFeatureEntry(ReadWireMode(ext, "manaSdPotions", modes.UseHealPotion, WireModeHigherVip), enabled, vipLevel),
+            ["jewelDeposit"] = BuildFeatureEntry(ReadWireMode(ext, "jewelDeposit", modes.PickJewel, WireModeHigherVip), enabled, vipLevel),
+            ["targetPriority"] = BuildFeatureEntry(ReadWireMode(ext, "targetPriority", modes.PickSelectItems, WireModeHigherVip), enabled, vipLevel),
+            ["patrol"] = BuildFeatureEntry(ReadWireMode(ext, "patrol", modes.ReturnToOriginalPosition, WireModeHigherVip), enabled, vipLevel),
+            ["survival"] = BuildFeatureEntry(ReadWireMode(ext, "survival", modes.AutoHeal, WireModeHigherVip), enabled, vipLevel),
+            ["bossFocus"] = BuildFeatureEntry(ReadWireMode(ext, "bossFocus", modes.LongRangeCounterAttack, WireModeHigherVip), enabled, vipLevel),
+            ["presetsStats"] = BuildFeatureEntry(ReadWireMode(ext, "presetsStats", AutoPlayFeatureMode.Free, WireModeHigherVip), enabled, vipLevel),
+            ["stopTimer"] = BuildFeatureEntry(ReadWireMode(ext, "stopTimer", AutoPlayFeatureMode.Free, WireModeFree), enabled, vipLevel),
+            ["alerts"] = BuildFeatureEntry(ReadWireMode(ext, "alerts", AutoPlayFeatureMode.Free, WireModeFree), enabled, vipLevel),
+            ["hudBar"] = BuildFeatureEntry(ReadWireMode(ext, "hudBar", AutoPlayFeatureMode.Free, WireModeFree), enabled, vipLevel),
+            ["autoPickSkills"] = BuildFeatureEntry(ReadWireMode(ext, "autoPickSkills", modes.BasicSkill, WireModeFree), enabled, vipLevel),
         };
     }
 
-    private static object BuildFeatureEntry(AutoPlayFeatureMode mode, bool enabled, int vipLevel)
+    private static object BuildFeatureEntry(int wireMode, bool enabled, int vipLevel)
     {
-        var requiredVipLevel = mode switch
+        var requiredVipLevel = wireMode switch
         {
-            AutoPlayFeatureMode.Vip => 1,
-            AutoPlayFeatureMode.HigherVip => 2,
+            WireModeVipOnly => 1,
+            WireModeHigherVip => 2,
             _ => 0,
         };
-        var allowed = enabled && (mode == AutoPlayFeatureMode.Free || (requiredVipLevel > 0 && vipLevel >= requiredVipLevel));
+        var allowed = enabled && (wireMode == WireModeFree || (requiredVipLevel > 0 && vipLevel >= requiredVipLevel));
         var vipRequired = enabled && requiredVipLevel > 0 && vipLevel < requiredVipLevel;
         return new
         {
-            mode = (int)mode,
+            mode = wireMode,
             allowed,
             vipRequired,
             requiredVipLevel,
@@ -118,7 +139,7 @@ public class HnmoUltimateAutoPlayRequestHandlerPlugIn : ISubPacketHandlerPlugIn
         var ext = d.ExtensionData;
         return new
         {
-            preset = ReadInt(ext, "preset", 0, 0, int.MaxValue),
+            preset = ReadString(ext, "preset", "custom"),
             returnWhenBagFull = ReadBool(ext, "returnWhenBagFull", false),
             returnWhenOutOfPotions = ReadBool(ext, "returnWhenOutOfPotions", false),
             potionsToBuy = ReadInt(ext, "potionsToBuy", 0, 0, 255),
@@ -132,7 +153,7 @@ public class HnmoUltimateAutoPlayRequestHandlerPlugIn : ISubPacketHandlerPlugIn
             useSdPotion = ReadBool(ext, "useSdPotion", false),
             sdThreshold = ReadInt(ext, "sdThreshold", 0, 0, 99),
             autoDepositJewels = ReadBool(ext, "autoDepositJewels", d.PickJewel),
-            targetPriority = ReadInt(ext, "targetPriority", 0, 0, int.MaxValue),
+            targetPriority = ReadString(ext, "targetPriority", "nearest"),
             prioritizeRareDrops = ReadBool(ext, "prioritizeRareDrops", d.PickExcellent),
             patrolEnabled = ReadBool(ext, "patrolEnabled", d.ReturnToOriginalPosition),
             patrolIdleSeconds = ReadInt(ext, "patrolIdleSeconds", d.MaxSecondsAway, 0, 120),
@@ -144,18 +165,44 @@ public class HnmoUltimateAutoPlayRequestHandlerPlugIn : ISubPacketHandlerPlugIn
         };
     }
 
-    private static AutoPlayFeatureMode ReadMode(Dictionary<string, JsonElement>? ext, string key, AutoPlayFeatureMode fallback)
+    private static int ReadWireMode(
+        Dictionary<string, JsonElement>? ext,
+        string key,
+        AutoPlayFeatureMode mappedFallback,
+        int defaultWireMode)
     {
         if (ext is not null && ext.TryGetValue(key, out var raw))
         {
-            if (raw.ValueKind == JsonValueKind.Number && raw.TryGetInt32(out var num) && Enum.IsDefined(typeof(AutoPlayFeatureMode), num))
+            if (raw.ValueKind == JsonValueKind.Number && raw.TryGetInt32(out var num) && num is >= WireModeOff and <= WireModeHigherVip)
             {
-                return (AutoPlayFeatureMode)num;
+                return num;
             }
 
-            if (raw.ValueKind == JsonValueKind.String && Enum.TryParse<AutoPlayFeatureMode>(raw.GetString(), ignoreCase: true, out var parsed))
+            if (raw.ValueKind == JsonValueKind.String)
             {
-                return parsed;
+                return (raw.GetString() ?? string.Empty).Trim().ToLowerInvariant() switch
+                {
+                    "off" or "disabled" => WireModeOff,
+                    "free" => WireModeFree,
+                    "viponly" or "vip" => WireModeVipOnly,
+                    "highervip" => WireModeHigherVip,
+                    _ => defaultWireMode,
+                };
+            }
+        }
+
+        // Honor explicit host configuration when set away from the unconfigured Free default.
+        return mappedFallback != AutoPlayFeatureMode.Free ? ToWireMode(mappedFallback) : defaultWireMode;
+    }
+
+    private static string ReadString(Dictionary<string, JsonElement>? ext, string key, string fallback)
+    {
+        if (ext is not null && ext.TryGetValue(key, out var raw) && raw.ValueKind == JsonValueKind.String)
+        {
+            var value = raw.GetString();
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                return value;
             }
         }
 

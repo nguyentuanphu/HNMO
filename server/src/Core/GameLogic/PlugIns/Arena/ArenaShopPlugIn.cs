@@ -81,6 +81,15 @@ public class ArenaShopPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Arena
             return (false, "noSpace");
         }
 
+        if (!await player.SaveProgressAsync().ConfigureAwait(false))
+        {
+            await player.Inventory.RemoveItemAsync(created).ConfigureAwait(false);
+            await player.PersistenceContext.DeleteAsync(created).ConfigureAwait(false);
+            refundPoints?.Invoke(account.LoginName, shopItem.PricePoints);
+            return (false, "saveFailed");
+        }
+
+        await player.InvokeViewPlugInAsync<HNMO.GameLogic.Views.Inventory.IItemAppearPlugIn>(v => v.ItemAppearAsync(created)).ConfigureAwait(false);
         return (true, string.Empty);
     }
 }
