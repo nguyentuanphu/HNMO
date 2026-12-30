@@ -85,12 +85,24 @@ public static class EmptySchemaRecoveryEvaluator
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        var accounts = (await context.GetAsync<Account>().ConfigureAwait(false)).Count();
-        var characters = (await context.GetAsync<Character>().ConfigureAwait(false)).Count();
-        var configs = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).Count();
-        var clientDefs = (await context.GetAsync<GameClientDefinition>().ConfigureAwait(false)).Count();
-        var updateStates = (await context.GetAsync<ConfigurationUpdateState>().ConfigureAwait(false)).Count();
+        try
+        {
+            var accounts = (await context.GetAsync<Account>().ConfigureAwait(false)).Count();
+            var characters = (await context.GetAsync<Character>().ConfigureAwait(false)).Count();
+            var configs = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).Count();
+            var clientDefs = (await context.GetAsync<GameClientDefinition>().ConfigureAwait(false)).Count();
+            var updateStates = (await context.GetAsync<ConfigurationUpdateState>().ConfigureAwait(false)).Count();
 
-        return Evaluate(new EmptySchemaRowCounts(accounts, characters, configs, clientDefs, updateStates));
+            return Evaluate(new EmptySchemaRowCounts(accounts, characters, configs, clientDefs, updateStates));
+        }
+        catch (Exception ex) when (ex.GetType().Name == "PostgresException" && ex.Message.Contains("does not exist", StringComparison.OrdinalIgnoreCase))
+        {
+            return new EmptySchemaRecoveryDecision(
+                ShouldResumeInitialSeeding: false,
+                IsPopulatedDatabase: false,
+                IsPartialSeededConfigOnly: false,
+                ReasonEn: "Database schema tables do not exist yet; empty-schema auto-recovery skipped.",
+                ReasonVi: "Bảng schema cơ sở dữ liệu chưa tồn tại; bỏ qua tự động khôi phục schema trống.");
+        }
     }
 }
