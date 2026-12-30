@@ -52,6 +52,7 @@ std::optional<std::uint32_t> ServerShopPrices::Add(std::span<const std::uint8_t>
         return std::nullopt;
 
     m_Shown = std::exchange(m_Coming, {});
+    m_HasCatalog = true;
     m_Received = 0;
     return listNumber;
 }
@@ -60,8 +61,23 @@ void ServerShopPrices::Clear()
 {
     m_Shown.clear();
     m_Coming.clear();
+    m_HasCatalog = false;
     m_ListNumber.reset();
     m_Received = 0;
+}
+
+bool ServerShopPrices::ContainsPackage(std::int32_t packageSeq) const
+{
+    return m_Shown.find(packageSeq) != m_Shown.end();
+}
+
+bool ServerShopPrices::IsPackageForSale(std::int32_t packageSeq, std::int32_t salesFlag, std::int32_t deleteFlag) const
+{
+    if (deleteFlag == kDeleteFlagDeleted || salesFlag == kSalesFlagNotForSale)
+        return false;
+    if (m_HasCatalog && !ContainsPackage(packageSeq))
+        return false;
+    return true;
 }
 
 std::optional<ServerPrice> ServerShopPrices::Of(std::int32_t packageSeq, std::int32_t priceSeq) const
@@ -92,5 +108,42 @@ const wchar_t* ServerShopPrices::UnitOf(std::int32_t cashType)
     default:
         return nullptr;
     }
+}
+
+ServerShopPrices::BuyPacketFields ServerShopPrices::ResolveBuyPacketFields(
+    std::int32_t packageSeq,
+    std::int32_t displayCategorySeq,
+    std::int32_t priceCount,
+    std::int32_t selectedPriceSeq,
+    std::uint16_t packageItemCode,
+    std::uint16_t optionItemCode,
+    std::int32_t fallbackScriptCashType,
+    std::int32_t fallbackScriptPrice,
+    std::int32_t* outEffectivePrice) const
+{
+    BuyPacketFields fields;
+    fields.packageMainIndex = static_cast<std::uint32_t>(packageSeq > 0 ? packageSeq : 0);
+    fields.category = static_cast<std::uint32_t>(displayCategorySeq >= 0 ? displayCategorySeq : 0);
+    fields.productMainIndex =
+        (priceCount > 1 && selectedPriceSeq > 0) ? static_cast<std::uint32_t>(selectedPriceSeq) : 0u;
+    fields.itemIndex = (priceCount > 1 && optionItemCode != 0 && optionItemCode != 65535) ? optionItemCode
+                                                                                          : packageItemCode;
+
+    const std::int32_t lookupSeq =
+        (priceCount > 1 && selectedPriceSeq > 0) ? selectedPriceSeq : 0;
+    if (const auto told = Of(packageSeq, lookupSeq))
+    {
+        fields.coinIndex = static_cast<std::uint32_t>(told->cashType);
+        if (outEffectivePrice != nullptr)
+            *outEffectivePrice = told->price;
+    }
+    else
+    {
+        fields.coinIndex = static_cast<std::uint32_t>(fallbackScriptCashType);
+        if (outEffectivePrice != nullptr)
+            *outEffectivePrice = fallbackScriptPrice;
+    }
+    fields.mileageFlag = 0;
+    return fields;
 }
 } // namespace GameShop

@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlayerActions.Character;
 
 using HNMO.AttributeSystem;
+using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Character;
 using HNMO.Interfaces;
@@ -41,16 +42,17 @@ public class IncreaseStatsAction
         var attributeDef = selectedCharacter.CharacterClass?.GetStatAttribute(targetAttribute);
         if (attributeDef is { IncreasableByPlayer: true })
         {
-            if (attributeDef.Attribute?.MaximumValue is { } maximumValue
+            var effectiveMaximum = attributeDef.Attribute?.MaximumValue ?? StatLimits.MaximumBaseStat;
+            if (attributeDef.Attribute is not null
                 && player.Attributes![attributeDef.Attribute] is { } current
-                && current + amount > maximumValue)
+                && current + amount > effectiveMaximum)
             {
-                amount = current >= maximumValue
+                amount = current >= effectiveMaximum
                     ? (ushort)0
-                    : (ushort)(maximumValue - current);
+                    : (ushort)(effectiveMaximum - current);
                 if (amount == 0)
                 {
-                    await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.MaximumAttributeValueReachedFormat), attributeDef.Attribute?.MaximumValue, new LocalizedString(attributeDef.Attribute?.Designation).GetTranslation(player.Culture)).ConfigureAwait(false);
+                    await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.MaximumAttributeValueReachedFormat), effectiveMaximum, new LocalizedString(attributeDef.Attribute.Designation).GetTranslation(player.Culture)).ConfigureAwait(false);
                     return;
                 }
             }

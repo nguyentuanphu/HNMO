@@ -24,7 +24,7 @@ public sealed record CashShopPrice(int PackageSequence, int PriceSequence, int P
     public static IReadOnlyList<CashShopPrice> GetAll(CashShopConfiguration configuration)
     {
         var prices = new List<CashShopPrice>();
-        foreach (var package in configuration.Packages.GroupBy(p => p.PackageSequence).Where(g => g.Count() == 1).Select(g => g.Single()).OrderBy(p => p.PackageSequence))
+        foreach (var package in configuration.Packages.Where(p => p.IsForSale).GroupBy(p => p.PackageSequence).Where(g => g.Count() == 1).Select(g => g.Single()).OrderBy(p => p.PackageSequence))
         {
             if (package.IsBundle)
             {

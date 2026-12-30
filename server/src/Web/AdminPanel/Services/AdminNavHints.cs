@@ -18,6 +18,9 @@ public static class AdminNavHints
     private static readonly IReadOnlyDictionary<string, (string En, string Vi)> Hints = new Dictionary<string, (string En, string Vi)>(StringComparer.OrdinalIgnoreCase)
     {
         [""] = ("Players online, health", "Người online, tình trạng"),
+        ["custom-branding"] = ("Name, logo, icon & background", "Tên, logo, biểu tượng & nền"),
+        ["cross-host-arena"] = ("Cross-host PvP arena opt-in", "Tham gia Đấu trường Liên Sv"),
+        ["engagement-settings"] = ("Daily quests, store, rankings", "Nhiệm vụ ngày, off-store, BXH"),
         ["servers"] = ("Start, stop, EXP/drop rates", "Bật/tắt, tỉ lệ EXP/rớt đồ"),
         ["worlds"] = ("Worlds, seasons, opening", "Thế giới, season, ngày mở"),
         ["logged-in"] = ("Who is online, kick", "Ai đang online, ngắt"),
@@ -96,6 +99,7 @@ public static class AdminNavHints
         ["teleport-npc"] = ("Warp gates and costs", "Cổng dịch chuyển, phí"),
         ["rankings-settings"] = ("Rankings, quick stats", "Bảng xếp hạng, cộng điểm"),
         ["custom-ranks"] = ("Titles and bonuses", "Danh hiệu và chỉ số"),
+        ["custom-modules-status"] = ("Hub Studio & 5 modules", "Hub Studio & 5 module"),
         ["map-editor"] = ("Monster and NPC spots", "Vị trí quái và NPC"),
         ["terrain-editor"] = ("Safe zones, walls", "Vùng an toàn, vật cản"),
         ["world-editor"] = ("3D map objects", "Vật thể bản đồ 3D"),
@@ -123,6 +127,7 @@ public static class AdminNavHints
         ["website-appearance"] = ("Website theme, six previews", "Giao diện website, sáu mẫu"),
         ["server-plan"] = ("Your plan and its limits", "Gói đang dùng và giới hạn"),
         ["crash-watch"] = ("Crashes and restarts", "Sự cố và khởi động lại"),
+        ["smart-diagnostics"] = ("Health score & quick check", "Điểm sức khỏe, chẩn đoán"),
         ["import-server"] = ("Bring in another server", "Nhập dữ liệu server khác"),
         ["maintenance-tools"] = ("Clean-up and fixes", "Dọn dẹp và sửa lỗi"),
         ["state-retention"] = ("Player state archival", "Lưu trữ & dọn dữ liệu"),

@@ -339,9 +339,10 @@ export class AutoPlay {
     this.consumePotion();
     if (!this.buff()) return;
     if (!this.recoverHealth(now)) return;
-    if (this.currentItem !== null && !this.obtainItem(now)) return;
+    const lowHealthForLooting = this.isLowHealthForLooting();
+    if (!lowHealthForLooting && this.currentItem !== null && !this.obtainItem(now)) return;
     if (!this.regroup()) return;
-    if (!this.obtainItem(now)) return;
+    if (!lowHealthForLooting && !this.obtainItem(now)) return;
     this.attackStep(now);
     this.repairEquipment();
   }
@@ -597,7 +598,16 @@ export class AutoPlay {
     const alive = new Set(monsters.map((m) => m.id));
     for (const id of this.attackers) if (!alive.has(id)) this.attackers.delete(id);
     const current = this.currentTarget;
-    if (current && alive.has(current.id) && this.inHuntingRange(current)) return current;
+    if (current && alive.has(current.id) && this.inHuntingRange(current)) {
+      if (this.distanceTo(current) >= 5 && (current.healthStatus < 0 || current.healthStatus > 0.3)) {
+        const meleeThreat = this.nearestMeleeThreat(now, monsters);
+        if (meleeThreat && meleeThreat.id !== current.id) {
+          this.currentTarget = meleeThreat;
+          return meleeThreat;
+        }
+      }
+      return current;
+    }
     if (current && (current.dead || !alive.has(current.id))) this.ultimateHooks.onKill?.();
     this.currentTarget = null;
     if (this.config!.longRangeCounterAttack && this.allowed('longRangeCounterAttack')) {
@@ -635,6 +645,25 @@ export class AutoPlay {
       }
     }
     return best;
+  }
+
+  private isLowHealthForLooting(): boolean {
+    const max = this.world.maxLife();
+    return max > 0 && this.world.life() / max < 0.35;
+  }
+
+  private nearestMeleeThreat(now: number, monsters: Character[]): Character | null {
+    let near: Character | null = null;
+    let nearDistance = 2;
+    for (const m of monsters) {
+      if (this.coolingDown(m.id, now)) continue;
+      const d = this.distanceTo(m);
+      if (d <= nearDistance) {
+        nearDistance = d;
+        near = m;
+      }
+    }
+    return near;
   }
 
   // GetNearestTarget: the nearest living monster in the hunting range that isn't cooling down.

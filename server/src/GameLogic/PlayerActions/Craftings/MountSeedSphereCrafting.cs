@@ -118,8 +118,12 @@ public class MountSeedSphereCrafting : SimpleItemCraftingHandler
         sphereOption.Index = socketSlot;
         socketItem.ItemOptions.Add(sphereOption);
 
-        var currentSocketOptionCount = socketItem.ItemOptions.Count(optionLink => optionLink.ItemOption?.OptionType == ItemOptionTypes.SocketOption);
-        if (currentSocketOptionCount == 3
+        var hasBonusOption = socketItem.ItemOptions.Any(optionLink => optionLink.ItemOption?.OptionType == ItemOptionTypes.SocketBonusOption);
+        var hasFirstThreeSockets = socketSlot < 3
+            && Enumerable.Range(0, 3).All(slotIndex =>
+                socketItem.ItemOptions.Any(optionLink => optionLink.Index == slotIndex && optionLink.ItemOption?.OptionType == ItemOptionTypes.SocketOption));
+        if (!hasBonusOption
+            && hasFirstThreeSockets
             && Rand.NextRandomBool(30)
             && this.GetPossibleBonusOption(socketItem) is { } bonusOption)
         {

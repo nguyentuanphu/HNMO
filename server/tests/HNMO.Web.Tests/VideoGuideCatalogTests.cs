@@ -60,6 +60,39 @@ public class VideoGuideCatalogTests
     }
 
     [Test]
+    public void VG_AL_Audit_All30Clips_HaveValidAdminNavRoutes_NoGitHubLinks_AndNoRetiredTerms()
+    {
+        const string disallowedHost = "git" + "hub.com";
+        foreach (var guide in VideoGuideBundledCatalog.Guides)
+        {
+            Assert.That(guide.Routes.Count, Is.GreaterThan(0), $"{guide.GuideId} must map to at least one AdminNav route");
+            foreach (var route in guide.Routes)
+            {
+                Assert.That(AdminNavCatalog.FindByRoute(route), Is.Not.Null, $"{guide.GuideId} references unknown AdminNavCatalog route '{route}'");
+            }
+
+            Assert.That(guide.FallbackSteps.En.Count, Is.GreaterThanOrEqualTo(3), $"{guide.GuideId} EN fallback should have >= 3 steps");
+            Assert.That(guide.FallbackSteps.Vi.Count, Is.GreaterThanOrEqualTo(3), $"{guide.GuideId} VI fallback should have >= 3 steps");
+
+            var allCopy = new[]
+            {
+                guide.Title.En, guide.Title.Vi,
+                guide.Summary.En, guide.Summary.Vi,
+            }
+            .Concat(guide.FallbackSteps.En)
+            .Concat(guide.FallbackSteps.Vi);
+
+            foreach (var text in allCopy)
+            {
+                Assert.That(string.IsNullOrWhiteSpace(text), Is.False, $"{guide.GuideId} contains empty copy");
+                Assert.That(text, Does.Not.Contain(disallowedHost).IgnoreCase, $"{guide.GuideId} contains disallowed host");
+                Assert.That(text, Does.Not.Contain("máy chủ").IgnoreCase, $"{guide.GuideId} contains retired term 'máy chủ'");
+                Assert.That(text, Does.Not.Contain("realm").IgnoreCase, $"{guide.GuideId} contains retired term 'realm'");
+            }
+        }
+    }
+
+    [Test]
     public void VG_T03_OriginAllowlist_RejectsHttpArbitraryHostsAndGitHub()
     {
         Assert.That(VideoGuideOriginValidator.IsAllowedSource(new("cdn-mp4", "https://download.hnmo.au/guides/g01-en.mp4")), Is.True);

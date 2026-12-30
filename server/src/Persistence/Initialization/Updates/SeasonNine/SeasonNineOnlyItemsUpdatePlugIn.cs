@@ -516,7 +516,7 @@ public class SeasonNineOnlyItemsUpdatePlugIn : SeasonNineUpdatePlugInBase
         wing.ItemSlot = config.ItemSlotTypes.First(st => st.ItemSlots.Contains(InventoryConstants.WingsSlot));
         AddRequirementIfNeeded(context, config, wing, Stats.Level, spec.LevelRequirement);
 
-        var isThirdTier = spec.LevelRequirement >= 350;
+        var isThirdTier = spec.WingTier >= 3;
         if (spec.Defense > 0)
         {
             var defenseTable = FindBonusTable(config, isThirdTier ? nameof(LevelBonusNames.DefenseBonus3rdWings) : nameof(LevelBonusNames.DefenseBonus1stAnd2ndWings));
@@ -534,6 +534,18 @@ public class SeasonNineOnlyItemsUpdatePlugIn : SeasonNineUpdatePlugInBase
         AddPowerUp(context, config, wing, Stats.MovementSpeed, MovementSpeedConstants.DefaultWingMovementSpeed, AggregateType.Maximum);
         AddPowerUp(context, config, wing, Stats.MovementSpeedUnderwater, MovementSpeedConstants.DefaultWingMovementSpeed, AggregateType.Maximum);
         AddQualifiedClasses(config, wing, spec.DarkWizardClass, spec.DarkKnightClass, spec.ElfClass, spec.MagicGladiatorClass, spec.DarkLordClass, spec.SummonerClass, spec.RageFighterClass);
+        var wingOptionKey = isThirdTier ? nameof(ItemOptionNames.Level3rdWingOptions) : nameof(ItemOptionNames.Level2ndWingOptions);
+        AddOptionIfFound(config, wing, FindOptionBySourceKey(config, wingOptionKey) ?? FindOptionByType(config, ItemOptionTypes.Wing));
+
+        var optionKey = spec.Number switch
+        {
+            262 => nameof(ItemOptionNames.CapeOfEmperorOptions),
+            264 => nameof(ItemOptionNames.WingOfEternalOptions),
+            265 => nameof(ItemOptionNames.WingOfIllusionOptions),
+            266 or 267 or 268 => nameof(ItemOptionNames.WingOfRuinOptions),
+            _ => nameof(ItemOptionNames.WingOfStormOptions),
+        };
+        AddOptionIfFound(config, wing, FindOptionBySourceKey(config, optionKey) ?? FindOptionByType(config, ItemOptionTypes.Option));
         AddOptionIfFound(config, wing, FindLuck(config));
     }
 
@@ -825,6 +837,9 @@ public class SeasonNineOnlyItemsUpdatePlugIn : SeasonNineUpdatePlugInBase
 
     private static ItemOptionDefinition? FindLuck(GameConfiguration config) =>
         config.ItemOptions.FirstOrDefault(o => o.PossibleOptions.Any(po => po.OptionType == ItemOptionTypes.Luck));
+
+    private static ItemOptionDefinition? FindOptionByType(GameConfiguration config, ItemOptionType optionType) =>
+        config.ItemOptions.FirstOrDefault(o => o.PossibleOptions.Any(po => po.OptionType == optionType));
 
     private static ItemOptionDefinition? FindOptionByTarget(GameConfiguration config, AttributeDefinition target) =>
         config.ItemOptions.FirstOrDefault(o => o.PossibleOptions.Any(po => po.OptionType == ItemOptionTypes.Option && po.PowerUpDefinition?.TargetAttribute == target));

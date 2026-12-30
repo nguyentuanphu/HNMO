@@ -219,6 +219,12 @@ public class DataUpdateService
         return result;
     }
 
+    /// <summary>Checks whether the database is an empty or interrupted first-start schema safe for auto-recovery.</summary>
+    /// <param name="context">The persistence context.</param>
+    /// <returns>The <see cref="EmptySchemaRecoveryDecision"/>.</returns>
+    public static ValueTask<EmptySchemaRecoveryDecision> CheckEmptySchemaRecoveryAsync(IContext context) =>
+        EmptySchemaRecoveryEvaluator.ProbeAsync(context);
+
     /// <summary>
     /// Determines the key of the data initialization which created the configuration.
     /// </summary>

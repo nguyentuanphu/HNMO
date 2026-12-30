@@ -53,6 +53,16 @@ public class NovaSkillStartPlugin : TargetedSkillPluginBase
             return;
         }
 
+        if (player.Attributes is null
+            || !player.IsAlive
+            || AttackActionValidator.IsIncapacitated(player)
+            || player.IsAtSafezone()
+            || !player.CompliesRequirements(skillEntry.Skill)
+            || !SkillEquipmentValidator.HasRequiredEquipment(player, skillEntry.Skill))
+        {
+            return;
+        }
+
         // Consume full ability points first (from NovaStart or from Nova skill 40)...
         var novaStart = player.GameContext.Configuration.Skills.First(s => s.Number == skillId);
         var startRequirements = novaStart.ConsumeRequirements
@@ -192,9 +202,7 @@ public class NovaSkillStartPlugin : TargetedSkillPluginBase
                 return true;
             }
 
-            // todo: during castle siege, nova attacks everyone
-            // todo: during duel, it always attacks the opponent
-            return false;
+            return attackable.CanBeHitByAreaSkill(player);
         }
 
         bool FilterMonster(Monster monster)

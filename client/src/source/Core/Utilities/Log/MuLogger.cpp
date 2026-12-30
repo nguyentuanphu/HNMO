@@ -2,6 +2,8 @@
 
 #include "MuLogger.h"
 
+#include "App/StartupCrashGuard.h"
+
 #include <array>
 #include <cstdio>
 #include <cstdlib>
@@ -273,17 +275,59 @@ bool TryOpenLogSinkInDirectory(
         TryAcquireLogLock(directory / ("HNMO-error." + pidSuffix + ".lock"), candidateLock);
     }
 
+    std::string candidatePathStr;
+#ifdef _WIN32
     try
     {
-        outSink = std::make_shared<spdlog::sinks::rotating_file_sink_mt>(candidateFile.string(), 5 * 1024 * 1024, 3);
+        candidatePathStr = candidateFile.string();
+    }
+    catch (const std::exception&)
+    {
+        // Non-ACP directory names (e.g. accented Vietnamese user folders) throw in .string();
+        // try the NTFS 8.3 short directory name before falling back to UTF-8.
+        std::array<wchar_t, 4096> shortDir{};
+        const DWORD shortLen = GetShortPathNameW(directory.c_str(), shortDir.data(),
+                                                 static_cast<DWORD>(shortDir.size()));
+        if (shortLen > 0 && shortLen < shortDir.size())
+        {
+            const std::filesystem::path shortFile =
+                std::filesystem::path(std::wstring_view(shortDir.data(), shortLen)) / candidateFile.filename();
+            try
+            {
+                candidatePathStr = shortFile.string();
+            }
+            catch (const std::exception&)
+            {
+                candidatePathStr = App::SafePathToUtf8(candidateFile);
+            }
+        }
+        else
+        {
+            candidatePathStr = App::SafePathToUtf8(candidateFile);
+        }
+    }
+#else
+    candidatePathStr = App::SafePathToUtf8(candidateFile);
+#endif
+
+    try
+    {
+        outSink = std::make_shared<spdlog::sinks::rotating_file_sink_mt>(candidatePathStr, 5 * 1024 * 1024, 3);
         outFile = std::move(candidateFile);
         outLock = std::move(candidateLock);
         return true;
     }
-    catch (const spdlog::spdlog_ex& exception)
+    catch (const std::exception& exception)
     {
         outFile = std::move(candidateFile);
-        outError = exception.what();
+        outError = exception.what() ? exception.what() : "failed to open log sink";
+        outSink.reset();
+        return false;
+    }
+    catch (...)
+    {
+        outFile = std::move(candidateFile);
+        outError = "unknown exception opening log sink";
         outSink.reset();
         return false;
     }

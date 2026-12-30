@@ -110,16 +110,16 @@ internal static class SeasonNineOnlyItemsCatalog
         new(11, 77, 6, 2, 2, nameof(SeasonNineItemNames.BloodyDragonBoots), 140, 39, 0, 90, 400, 95, 0, 0, 83, 0, 3, 0, 0, 0, 0, 0, 0, 3),
     ];
 
-    /// <summary>Season 9-only wings and cloaks.</summary>
+    /// <summary>Season 9-only wings and cloaks (both 12-266 and 12-268 WingsOfConqueror are kept to preserve existing player-owned items).</summary>
     internal static readonly WingSpec[] Wings =
     [
-        new(262, 2, 3, nameof(SeasonNineItemNames.CloakOfDeath), 150, 27, 210, 290, 0, 0, 0, 0, 1, 0, 1),
-        new(263, 4, 3, nameof(SeasonNineItemNames.WingsOfChaos), 150, 46, 210, 290, 0, 2, 0, 1, 0, 0, 0),
-        new(264, 4, 3, nameof(SeasonNineItemNames.WingsOfMagic), 150, 37, 210, 290, 2, 0, 0, 1, 0, 2, 0),
-        new(265, 4, 3, nameof(SeasonNineItemNames.WingsOfLife), 150, 37, 210, 290, 0, 0, 2, 0, 0, 0, 0),
-        new(266, 4, 3, nameof(SeasonNineItemNames.WingsOfConqueror), 150, 200, 220, 280, 2, 2, 2, 1, 1, 2, 1),
-        new(267, 4, 3, nameof(SeasonNineItemNames.WingsOfAngelAndDevil), 255, 100, 220, 350, 2, 2, 2, 1, 1, 2, 1),
-        new(268, 4, 3, nameof(SeasonNineItemNames.WingsOfConqueror), 150, 60, 220, 400, 3, 3, 3, 3, 3, 3, 3),
+        new(262, 2, 3, nameof(SeasonNineItemNames.CloakOfDeath), 150, 27, 210, 290, 2, 0, 0, 0, 0, 1, 0, 1),
+        new(263, 4, 3, nameof(SeasonNineItemNames.WingsOfChaos), 150, 46, 210, 290, 2, 0, 2, 0, 1, 0, 0, 0),
+        new(264, 4, 3, nameof(SeasonNineItemNames.WingsOfMagic), 150, 37, 210, 290, 2, 2, 0, 0, 1, 0, 2, 0),
+        new(265, 4, 3, nameof(SeasonNineItemNames.WingsOfLife), 150, 37, 210, 290, 2, 0, 0, 2, 0, 0, 0, 0),
+        new(266, 4, 3, nameof(SeasonNineItemNames.WingsOfConqueror), 150, 200, 220, 280, 3, 2, 2, 2, 1, 1, 2, 1),
+        new(267, 4, 3, nameof(SeasonNineItemNames.WingsOfAngelAndDevil), 255, 100, 220, 350, 3, 2, 2, 2, 1, 1, 2, 1),
+        new(268, 4, 3, nameof(SeasonNineItemNames.WingsOfConqueror), 150, 60, 220, 400, 3, 3, 3, 3, 3, 3, 3, 3),
     ];
 
     /// <summary>Season 9-only accessories, pentagrams, Muun pets, consumables, and materials.</summary>
@@ -442,6 +442,7 @@ internal static class SeasonNineOnlyItemsCatalog
         int Defense,
         byte Durability,
         int LevelRequirement,
+        byte WingTier,
         int DarkWizardClass,
         int DarkKnightClass,
         int ElfClass,

@@ -82,7 +82,8 @@ public class FireScreamSkillPlugIn : IAreaSkillPlugIn
 
             return attackable is Player targetPlayer
                    && attacker is Player attackingPlayer
-                   && (attackingPlayer.IsDuelOpponent(targetPlayer) || attackingPlayer.IsGuildWarOpponent(targetPlayer));
+                   && targetPlayer != attackingPlayer
+                   && targetPlayer.CanBeHitByAreaSkill(attackingPlayer);
         }
 
         var explosionTargets = target.CurrentMap?

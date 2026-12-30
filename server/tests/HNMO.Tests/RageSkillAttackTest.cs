@@ -128,6 +128,7 @@ public class RageSkillAttackTest
         var mock = new Mock<IAttackable>();
         mock.SetupGet(a => a.Id).Returns(id);
         mock.SetupGet(a => a.Position).Returns(new Point(x, y));
+        mock.SetupGet(a => a.IsAlive).Returns(true);
         return mock.Object;
     }
 }

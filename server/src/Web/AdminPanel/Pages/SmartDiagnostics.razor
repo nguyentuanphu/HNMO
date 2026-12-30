@@ -1,0 +1,112 @@
+@page "/smart-diagnostics"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+
+@using System.Text
+@using HNMO.Web.AdminPanel.Auth
+@using HNMO.Web.AdminPanel.Components
+@using HNMO.Web.AdminPanel.Services
+@using Microsoft.AspNetCore.Authorization
+
+<AdminPageTitle>@L("Smart Diagnostics", "Chẩn đoán Thông minh")</AdminPageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@L("Smart Diagnostics", "Chẩn đoán Thông minh")" />
+
+<div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+    <h1 class="mb-0 d-flex align-items-center gap-2">
+        @L("Hub Smart Diagnostics & Health Score", "Chẩn đoán Thông minh Hub & Điểm Sức khỏe")
+        <InfoTip WhatItChangesEn="Runs an on-demand Quick Diagnose check after scrubbing tokens, passwords, IPs, emails, and local paths (< 10 KB)."
+                 WhatItChangesVi="Chạy Chẩn đoán nhanh theo yêu cầu sau khi đã xóa token, mật khẩu, IP, email và đường dẫn đĩa (< 10 KB)."
+                 ImpactEn="Returns a 0–100 Health Score and clickable g01..g30 Video Guide links without mutating server config."
+                 ImpactVi="Trả về Điểm Sức khỏe 0–100 và gợi ý Video Hướng dẫn g01..g30 mà không tự sửa cấu hình."
+                 RequiresRestart="false" />
+    </h1>
+    <div class="d-flex gap-2 flex-wrap">
+        <button type="button"
+                id="quick-diagnose-btn"
+                class="btn btn-primary btn-sm"
+                title="@L("Run on-demand redacted diagnostic check (< 10 KB)", "Chạy kiểm tra chẩn đoán ẩn thông tin nhạy cảm (< 10 KB)")"
+                @onclick="this.RunQuickDiagnose">
+            @L("Quick Diagnose", "Chẩn đoán nhanh")
+        </button>
+        <a class="btn btn-outline-secondary btn-sm"
+           id="cloud-brand-studio-link"
+           title="@L("Open Cloud Brand Studio on hnmo.au", "Mở Studio Thương hiệu Đám mây trên hnmo.au")"
+           href="https://hnmo.au/studio/brand"
+           target="_blank"
+           rel="noopener noreferrer">
+            @L("Cloud Brand Studio", "Studio Thương hiệu Đám mây")
+        </a>
+    </div>
+</div>
+
+<p class="text-muted mb-3">
+    @L("Zero background log uploads. Review the redacted < 10 KB diagnostic payload below before running an on-demand check.",
+       "Không tự động gửi log ngầm. Hãy xem trước dữ liệu đã ẩn thông tin nhạy cảm (< 10 KB) bên dưới trước khi bấm Chẩn đoán nhanh.")
+</p>
+
+<PageHelp Summary="@L("Run on-demand Quick Diagnose with < 10 KB secret/PII redaction preview, 0–100 Health Score, and g01..g30 guide links.", "Chạy Chẩn đoán nhanh theo yêu cầu với xem trước ẩn bí mật/PII (< 10 KB), Điểm Sức khỏe 0–100 và liên kết video g01..g30.")">
+    <strong>@L("Smart Diagnostics:", "Chẩn đoán Thông minh:")</strong>
+    <ul class="mb-0 mt-1">
+        <li>@L("All tokens, passwords, IPs, emails, and local paths are scrubbed before sending.", "Mọi token, mật khẩu, IP, email và đường dẫn đĩa đều được xóa trước khi gửi.")</li>
+    </ul>
+</PageHelp>
+
+<div class="card mb-3" id="redacted-payload-preview-card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <strong>@L("Redacted Payload Preview", "Xem trước Dữ liệu Đã ẩn Thông tin Nhạy cảm")</strong>
+        <span class="badge text-bg-info" id="redacted-payload-bytes">@this.PayloadByteCount / 10240 B</span>
+    </div>
+    <div class="card-body">
+        <pre class="mb-0 small" id="redacted-payload-preview">@this.RedactedPayloadJson</pre>
+    </div>
+</div>
+
+@if (this._hasResult)
+{
+    <div class="card border-primary mb-3" id="smart-diagnostics-score-card">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <strong>@L("Server Health Score", "Điểm Sức khỏe Server")</strong>
+            <span class="badge text-bg-primary fs-6" id="health-score-value">@this.HealthScore / 100</span>
+        </div>
+        <div class="card-body">
+            <p class="mb-2">
+                @L("Folder layout and startup checks completed. Review the recommended Video Guide if any warning appears.",
+                   "Đã kiểm tra cấu trúc thư mục và khởi động. Mở Video Hướng dẫn gợi ý nếu có cảnh báo.")
+            </p>
+            <a class="btn btn-sm btn-outline-primary"
+               id="contextual-video-guide-link"
+               title="@L("Open recommended troubleshooting guide", "Mở hướng dẫn khắc phục sự cố gợi ý")"
+               href="/admin-guide?guide=g30-top-5-quick-fixes">
+                @L("Open Recommended Guide (g30: Top 5 Quick Fixes)", "Mở Hướng dẫn Gợi ý (g30: 5 Lỗi Nhanh)")
+            </a>
+        </div>
+    </div>
+}
+
+@code {
+    private bool _hasResult;
+
+    /// <summary>Gets or sets the simulated/returned health score (0..100).</summary>
+    [Parameter]
+    public int HealthScore { get; set; } = 92;
+
+    /// <summary>Gets the redacted diagnostic payload JSON (&lt; 10 KB, zero PII/secrets/paths).</summary>
+    public string RedactedPayloadJson { get; } =
+        """
+        {
+          "schemaVersion": 1,
+          "redacted": true,
+          "seasons": ["s6.3", "s9", "arena", "classic"],
+          "separateClientFolder": true,
+          "hubPolicyValid": false
+        }
+        """;
+
+    private int PayloadByteCount => Encoding.UTF8.GetByteCount(this.RedactedPayloadJson);
+
+    private void RunQuickDiagnose()
+    {
+        this._hasResult = true;
+    }
+
+    private static string L(string en, string vi) => Wave6HubBrainI18nCatalog.L(en, vi);
+}

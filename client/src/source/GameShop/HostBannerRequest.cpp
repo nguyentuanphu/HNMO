@@ -42,7 +42,15 @@ void HostBannerRequest::Start(std::string server, std::string heldVersion, const
     std::thread(
         [job = std::move(job), fetch = std::move(fetch), server = std::move(server), heldVersion = std::move(heldVersion)]
         {
-            HostBannerAnswer answer = FetchHostBanner(server, heldVersion, fetch);
+            HostBannerAnswer answer;
+            try
+            {
+                answer = FetchHostBanner(server, heldVersion, fetch);
+            }
+            catch (...)
+            {
+                answer = HostBannerAnswer{};
+            }
             {
                 const std::lock_guard lock(job->mutex);
                 job->answer = std::move(answer);

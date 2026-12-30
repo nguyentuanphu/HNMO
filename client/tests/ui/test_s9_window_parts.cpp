@@ -1002,9 +1002,10 @@ TEST_CASE("Season 9 mu_helper_config exposes unified Ultimate AutoPlay controls 
     };
 
     for (const char* visibleId : {
-             "mhc_tier", "hnmo_mana_pct", "hnmo_mana_buy", "hnmo_sd_pct", "hnmo_retreat_hp",
+             "mhc_tier", "mhc_tabs", "mh_tab_0", "mh_tab_4",
+             "hnmo_mana_pct", "hnmo_mana_buy", "hnmo_sd_pct", "hnmo_retreat_hp",
              "hnmo_potions_buy", "hnmo_stop_minutes", "uap-go-town",
-             "hnmo_patrol_idle", "uap-add-spot", "uap-clear-spots", "uap-reset-stats"})
+             "hnmo_patrol_idle", "uap-add-spot", "uap-clear-spots", "uap-offlevel", "uap-reset-stats"})
     {
         CAPTURE(std::string(visibleId));
         Rml::Element* el = document->GetElementById(visibleId);
@@ -1023,7 +1024,7 @@ TEST_CASE("Season 9 mu_helper_config exposes unified Ultimate AutoPlay controls 
     document->QuerySelectorAll(
         hiddenRows,
         "#sec_hud_stats .hnmo-row.hidden, #sec_recovery .hnmo-row.hidden, "
-        "#sec_obtaining .hnmo-row.hidden, #sec_extras .hnmo-row.hidden");
+        "#sec_patrol_social .hnmo-row.hidden");
     CHECK(hiddenRows.empty());
 
     for (const char* clsSelector : {".hnmo-divider", ".hnmo-hint", ".hnmo-stat-row", ".mhc-btn-row"})
@@ -1049,6 +1050,7 @@ TEST_CASE("Season 9 mu_helper_config exposes unified Ultimate AutoPlay controls 
              "muhelper_hnmo_preset(0)",
              "muhelper_hnmo_preset(1)",
              "muhelper_hnmo_preset(2)",
+             "muhelper_hnmo_preset(3)",
              "muhelper_hnmo_action('cycle_target_priority')",
              "muhelper_hnmo_toggle('boss_focus')",
              "muhelper_hnmo_toggle('sparkle_guide')",
@@ -1064,6 +1066,7 @@ TEST_CASE("Season 9 mu_helper_config exposes unified Ultimate AutoPlay controls 
              "muhelper_hnmo_toggle('sell_junk')",
              "muhelper_hnmo_toggle('patrol_enabled')",
              "muhelper_hnmo_action('autopick_skills')",
+             "muhelper_hnmo_action('start_offlevel')",
              "muhelper_hnmo_action('reset_all_off')"})
     {
         CAPTURE(std::string(action));

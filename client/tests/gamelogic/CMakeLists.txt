@@ -346,3 +346,46 @@ if(TARGET ClientLibraryCodegen)
         VERBATIM
     )
 endif()
+
+mu_add_test(
+    NAME cross_host_arena_gate_tests
+    SOURCES
+        test_cross_host_arena_gate.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameLogic/CrossHost/CrossHostArenaGate.cpp
+)
+target_include_directories(cross_host_arena_gate_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)
+
+mu_add_test(
+    NAME autoplay_host_policy_tests
+    SOURCES
+        test_autoplay_host_policy.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameLogic/Automation/AutoPlayHostPolicy.cpp
+)
+target_include_directories(autoplay_host_policy_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)
+
+mu_add_test(
+    NAME gear_comparison_and_transmog_tests
+    SOURCES
+        test_gear_comparison_and_transmog.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameLogic/Items/GearComparisonAndTransmog.cpp
+)
+
+mu_add_test(
+    NAME drop_guide_query_model_tests
+    SOURCES
+        test_drop_guide_query_model.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameLogic/Items/DropGuideQueryModel.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameLogic/Items/GearComparisonAndTransmog.cpp
+)
+target_include_directories(drop_guide_query_model_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)
+
+mu_add_test(
+    NAME dev_qa_bot_studio_tests
+    SOURCES
+        test_dev_qa_bot_studio.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameLogic/DevQa/DevQaBotStudio.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameLogic/DevQa/DevQaScenarios.cpp
+    LINK_LIBS
+        OpenSSL::Crypto
+)
+target_include_directories(dev_qa_bot_studio_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)

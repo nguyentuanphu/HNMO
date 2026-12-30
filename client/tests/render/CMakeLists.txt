@@ -503,3 +503,31 @@ mu_add_test(
         test_render_fallback_guard.cpp
         ${CMAKE_SOURCE_DIR}/src/source/Render/Renderer/RenderFallbackGuard.cpp
 )
+
+mu_add_test(
+    NAME hd_visuals_profile_tests
+    SOURCES
+        test_hd_visuals_profile.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Render/Look/HdVisualsProfile.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Data/GameConfig/GameConfigValidation.cpp
+)
+target_include_directories(hd_visuals_profile_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)
+
+mu_add_test(
+    NAME classic_plus15_effect_tests
+    SOURCES
+        test_classic_plus15_effect.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Render/Effects/ClassicPlus15Effect.cpp
+)
+
+mu_add_test(
+    NAME map_and_custom_tests
+    SOURCES
+        test_map_and_custom.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/World/MapInfra/MapOverrideClient.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Render/Look/CustomVisualsClient.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameLogic/Items/GearComparisonAndTransmog.cpp
+    LINK_LIBS
+        OpenSSL::Crypto
+)
+target_include_directories(map_and_custom_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)

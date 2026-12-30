@@ -161,6 +161,131 @@ public sealed class ShopDraft
         return true;
     }
 
+    /// <summary>Inspects all draft items for 8x15 bounds violations and overlapping cells.</summary>
+    /// <returns>Lists of out-of-bounds and overlapping item names.</returns>
+    public (IReadOnlyList<string> OutOfBounds, IReadOnlyList<string> Overlapping) InspectSlotIssues()
+    {
+        var outOfBounds = new List<string>();
+        var overlapping = new List<string>();
+        var cells = new HashSet<int>();
+
+        foreach (var item in this.Items)
+        {
+            if (item.Definition is not { Width: > 0, Height: > 0 } def)
+            {
+                continue;
+            }
+
+            var label = item.Definition.Name.ValueInNeutralLanguage is { Length: > 0 } n
+                ? n
+                : $"Slot {item.ItemSlot}";
+
+            if (item.ItemSlot < 0)
+            {
+                outOfBounds.Add(label);
+                continue;
+            }
+
+            var column = item.ItemSlot % InventoryConstants.RowSize;
+            var row = item.ItemSlot / InventoryConstants.RowSize;
+            if (column + def.Width > InventoryConstants.RowSize || row + def.Height > InventoryConstants.WarehouseRows)
+            {
+                outOfBounds.Add(label);
+                continue;
+            }
+
+            var itemOverlaps = false;
+            for (var y = 0; y < def.Height; y++)
+            {
+                for (var x = 0; x < def.Width; x++)
+                {
+                    if (!cells.Add(item.ItemSlot + (y * InventoryConstants.RowSize) + x))
+                    {
+                        itemOverlaps = true;
+                    }
+                }
+            }
+
+            if (itemOverlaps)
+            {
+                overlapping.Add(label);
+            }
+        }
+
+        return (outOfBounds, overlapping);
+    }
+
+    /// <summary>Auto-places all items cleanly within the 8x15 merchant grid without overlaps, recording an undo checkpoint.</summary>
+    /// <returns>Number of items relocated.</returns>
+    public int AutoPlaceAll()
+    {
+        var occupied = new bool[InventoryConstants.RowSize * InventoryConstants.WarehouseRows];
+        var moved = 0;
+
+        foreach (var item in this.Items.OrderBy(i => i.ItemSlot))
+        {
+            if (item.Definition is not { Width: > 0, Height: > 0 } def)
+            {
+                continue;
+            }
+
+            if (TryPlaceInGrid(occupied, def.Width, def.Height, out var targetSlot))
+            {
+                if (item.ItemSlot != targetSlot)
+                {
+                    item.ItemSlot = (byte)targetSlot;
+                    moved++;
+                }
+            }
+        }
+
+        if (moved > 0)
+        {
+            this.Record();
+        }
+
+        return moved;
+    }
+
+    private static bool TryPlaceInGrid(bool[] occupied, byte width, byte height, out int slot)
+    {
+        for (var row = 0; row <= InventoryConstants.WarehouseRows - height; row++)
+        {
+            for (var col = 0; col <= InventoryConstants.RowSize - width; col++)
+            {
+                var fits = true;
+                for (var y = 0; y < height && fits; y++)
+                {
+                    for (var x = 0; x < width; x++)
+                    {
+                        if (occupied[((row + y) * InventoryConstants.RowSize) + col + x])
+                        {
+                            fits = false;
+                            break;
+                        }
+                    }
+                }
+
+                if (fits)
+                {
+                    for (var y = 0; y < height; y++)
+                    {
+                        for (var x = 0; x < width; x++)
+                        {
+                            occupied[((row + y) * InventoryConstants.RowSize) + col + x] = true;
+                        }
+                    }
+
+                    slot = (row * InventoryConstants.RowSize) + col;
+                    return true;
+                }
+            }
+        }
+
+        slot = -1;
+        return false;
+    }
+
     private static bool Same(IReadOnlyList<ShopItemDraft> left, IReadOnlyList<ShopItemDraft> right) =>
         left.Count == right.Count && left.OrderBy(i => i.Key).Zip(right.OrderBy(i => i.Key)).All(p => p.First.Key == p.Second.Key && p.First.Signature() == p.Second.Signature());
 

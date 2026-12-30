@@ -49,9 +49,10 @@ internal class AreaSkillAttackHandlerPlugIn : IPacketHandlerPlugIn
 
         if (player.SkillList.GetSkill(message.SkillId) is { Skill.SkillType: SkillType.AreaSkillExplicitHits })
         {
-            // we don't need to return if it fails - it doesn't cause any damage, and the player
-            // still "pays" the mana and ag.
-            player.SkillHitValidator.TryRegisterAnimation(message.SkillId, message.AnimationCounter);
+            if (!player.SkillHitValidator.TryRegisterAnimation(message.SkillId, message.AnimationCounter))
+            {
+                return;
+            }
         }
 
         await this._attackAction.AttackAsync(player, message.ExtraTargetId, message.SkillId, new Point(message.TargetX, message.TargetY), message.Rotation).ConfigureAwait(false);
@@ -71,7 +72,7 @@ internal class AreaSkillAttackHandlerPlugIn : IPacketHandlerPlugIn
                         for (int i = 1; i <= 5; i++)
                         {
                             await Task.Delay(1000).ConfigureAwait(false);
-                            await this._attackAction.AttackAsync(player, extraTargetId, PollutionSkillId, point, rotation).ConfigureAwait(false);
+                            await this._attackAction.AttackFollowUpTickAsync(player, extraTargetId, PollutionSkillId, point, rotation).ConfigureAwait(false);
                         }
                     }
                     catch (Exception ex)
