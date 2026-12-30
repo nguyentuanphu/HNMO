@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Page_Title" xml:space="preserve">
+    <value>Season 6.3 &amp; Season 9 Quirks and Custom Rules</value>
+  </data>
+  <data name="LegacyManaShieldAndSwellLifeUncapped_Label" xml:space="preserve">
+    <value>Uncapped DW Mana Shield &amp; DK Swell Life</value>
+  </data>
+  <data name="LegacyAgilityBreakpoints_Label" xml:space="preserve">
+    <value>Legacy Agility Breakpoint Quirks</value>
+  </data>
+  <data name="LegacyReflectStunlock_Label" xml:space="preserve">
+    <value>Classic Reflect Hit-Recoil Stunlock</value>
+  </data>
+  <data name="LegacyDwTeleportNoCooldown_Label" xml:space="preserve">
+    <value>Remove DW Teleport PvP/CS Cooldown</value>
+  </data>
+  <data name="LegacyRfAndSummonerPvpRules_Label" xml:space="preserve">
+    <value>Classic RF Range &amp; Unreduced Summoner Sleep</value>
+  </data>
+  <data name="AllowAncientPlusExcellent_Label" xml:space="preserve">
+    <value>Allow Ancient + Excellent Options</value>
+  </data>
+  <data name="AllowExcellentPlusSocket_Label" xml:space="preserve">
+    <value>Allow Excellent + Socket Options</value>
+  </data>
+  <data name="AllowHarmonyOnAncient_Label" xml:space="preserve">
+    <value>Allow Jewel of Harmony on Ancient Items</value>
+  </data>
+  <data name="PentagramUnlimitedTrades_Label" xml:space="preserve">
+    <value>Unlimited Pentagram Trades (S9 Only)</value>
+  </data>
+  <data name="PkRedDropItemsOnDeath_Label" xml:space="preserve">
+    <value>PK Red (Murderer) Drop Items on Death</value>
+  </data>
+  <data name="PkRedDropItemsOnDeath_Warning" xml:space="preserve">
+    <value>Warning: PK Red players may drop non-bound items on death (0..100% configurable cap; excludes [Fun/Clone] items).</value>
+  </data>
+</root>

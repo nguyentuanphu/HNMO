@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Page_Title" xml:space="preserve">
+    <value>Tùy biến &amp; Luật Riêng Season 6.3 / Season 9</value>
+  </data>
+  <data name="LegacyManaShieldAndSwellLifeUncapped_Label" xml:space="preserve">
+    <value>Gỡ trần MNS (DW) &amp; Gồng máu (DK)</value>
+  </data>
+  <data name="LegacyAgilityBreakpoints_Label" xml:space="preserve">
+    <value>Mốc Nhanh nhẹn Cổ điển S6/S9</value>
+  </data>
+  <data name="LegacyReflectStunlock_Label" xml:space="preserve">
+    <value>Khựng đòn Phản damage (Reflect) Cổ điển</value>
+  </data>
+  <data name="LegacyDwTeleportNoCooldown_Label" xml:space="preserve">
+    <value>Tắt hồi chiêu Biến hình (Teleport) DW trong PvP/CTC</value>
+  </data>
+  <data name="LegacyRfAndSummonerPvpRules_Label" xml:space="preserve">
+    <value>Tầm đánh RF &amp; Thời gian Ngủ Summoner Cổ điển</value>
+  </data>
+  <data name="AllowAncientPlusExcellent_Label" xml:space="preserve">
+    <value>Cho phép Đồ Thần + Dòng Hoàn hảo (Exl)</value>
+  </data>
+  <data name="AllowExcellentPlusSocket_Label" xml:space="preserve">
+    <value>Cho phép Đồ Hoàn hảo + Khảm Socket</value>
+  </data>
+  <data name="AllowHarmonyOnAncient_Label" xml:space="preserve">
+    <value>Cho phép Gia cường Đá Tạo Hóa lên Đồ Thần</value>
+  </data>
+  <data name="PentagramUnlimitedTrades_Label" xml:space="preserve">
+    <value>Giao dịch Sách Ngũ Hành không giới hạn (Chỉ S9)</value>
+  </data>
+  <data name="PkRedDropItemsOnDeath_Label" xml:space="preserve">
+    <value>Quỷ Đỏ (PK Red) Rơi đồ khi Chết</value>
+  </data>
+  <data name="PkRedDropItemsOnDeath_Warning" xml:space="preserve">
+    <value>Cảnh báo: Nhân vật Quỷ Đỏ có thể rơi đồ không khóa khi chết (giới hạn 0..100%; trừ đồ [Vui/Bản sao]).</value>
+  </data>
+</root>
