@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "UI/RmlBridge/S9ThemeLayout.h"
 
+#include "Data/SeasonData/SeasonDataRoot.h"
 #include "GameLogic/SeasonNine/S9FrameLayout.h"
 #include "GameLogic/SeasonNine/S9InterfaceImporter.h"
 #include "UI/RmlBridge/RmlTheme.h"
@@ -17,13 +18,14 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
-#include <fstream>
 #include <map>
 #include <mutex>
 #include <set>
 #include <sstream>
 #include <unordered_map>
+#include <vector>
 
 namespace UI::RmlBridge
 {
@@ -101,16 +103,16 @@ const S9FrameLayout* LoadFrame(const std::string& frameId)
         return nullptr;
     }
     const auto path = *bundle / "gfx" / (frameId + ".json");
-    std::ifstream file(path, std::ios::binary);
-    if (!file)
+    std::vector<std::uint8_t> bytes;
+    std::string readError;
+    if (!Data::SeasonData::ReadPakOrDiskBytes(path.wstring(), bytes, &readError))
     {
         ReportOnce("The S9 bundle has no " + path.generic_string() + "; using the inherited layout.");
         return nullptr;
     }
-    std::ostringstream text;
-    text << file.rdbuf();
     std::string error;
-    slot = S9FrameLayout::Parse(text.str(), &error);
+    const std::string json(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+    slot = S9FrameLayout::Parse(json, &error);
     if (!slot)
         ReportOnce("Cannot read " + path.generic_string() + " (" + error + "); using the inherited layout.");
     return slot ? &*slot : nullptr;
