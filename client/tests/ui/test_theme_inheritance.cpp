@@ -310,7 +310,6 @@ TEST_CASE("UI and Render contain no un-vetted disk-only file or directory reads 
         {"UI/RmlBridge/RmlTheme.cpp", "std::ifstream file(*base, std::ios::binary);", "pak-guarded above via PakContains"},
         {"UI/RmlBridge/RmlTheme.cpp", "std::filesystem::directory_iterator(themesDir, ec)", "pak-guarded below via ListPakSubdirectories"},
         {"UI/RmlBridge/RmlTheme.cpp", "!entry.is_directory()", "inside DiscoverAvailableThemes loop with pak fallback"},
-        {"UI/RmlBridge/S9ThemeLayout.cpp", "std::ifstream file(path, std::ios::binary);", "reads extracted AppData S9 bundle cache"},
         {"UI/RmlBridge/ThemeFonts.cpp", "std::filesystem::is_regular_file(path, error)", "pak-guarded via PakContains"},
         {"UI/RmlBridge/ThemeInheritance.cpp", "MuResolvePath(path.string().c_str())", "dev fallback path only; ReadPakOrDiskBytes primary"},
         {"UI/RmlBridge/ThemeInheritance.cpp", "std::filesystem::is_regular_file(path, error)", "system font check and pak-fallback path"},
