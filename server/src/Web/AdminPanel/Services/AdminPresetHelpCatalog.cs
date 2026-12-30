@@ -38,7 +38,7 @@ public static class AdminPresetHelpCatalog
             "Shop Nguyên bản +0",
             "Resets NPC merchant stock to classic +0 non-excellent base items so early progression relies on hunting and crafting rather than NPC gear.",
             "Đưa cửa hàng NPC về trang bị +0 nguyên bản không dòng hoàn hảo để người chơi săn quái và ép đồ tự nhiên ở giai đoạn đầu.",
-            "shops"),
+            "merchants"),
         new(
             "preset-bot-gear-tier",
             "Bot Gear Tier",
