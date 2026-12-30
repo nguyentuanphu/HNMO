@@ -2045,7 +2045,7 @@ static WorkingDirectoryResult SetWorkingDirectoryToBasePath()
     {
         return {false, {}, {}, std::make_error_code(std::errc::no_such_file_or_directory)};
     }
-    return TryApplyWorkingDirectory(std::filesystem::path(basePath));
+    return TryApplyWorkingDirectory(Core::Text::PathFromUtf8(basePath));
 #endif
 }
 
@@ -2405,6 +2405,7 @@ bool StartClient(char* szCmdLine)
     const std::string renderBackend = WideToUtf8(GameConfig::GetInstance().GetRenderBackend());
     const FontSizes initialFontSizes = CalculateFontSizes();
     // Before Init, so the pipelines are built once, with the sample count of the configured look.
+    App::SetActiveStartupPhase("InitSDLGpuRenderer");
     MuSetAntialiasingActive(Render::Look::PresetFeatures(GameConfig::GetInstance().GetLook()).antialiasing);
     if (!mu::InitSDLGpuRenderer(g_sdlWindow, selectedFontFamily, renderBackend,
                                 static_cast<float>(initialFontSizes.normal),
@@ -2459,6 +2460,7 @@ bool StartClient(char* szCmdLine)
 
     // Must run after InitSDLGpuRenderer() -- RmlUiRuntime::Create() needs a live
     // SDL_GPUDevice/SDL_Window from mu::GetRenderer() (GetDevice()/GetWindow()).
+    App::SetActiveStartupPhase("RmlUiRuntime");
     UI::RmlBridge::InstallRuntimeHooks();
     RmlUiRuntime::Instance().Create(WindowWidth, WindowHeight);
 

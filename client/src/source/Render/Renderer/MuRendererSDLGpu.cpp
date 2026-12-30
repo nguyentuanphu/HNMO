@@ -32,6 +32,7 @@
 #endif
 
 #include "Antialiasing.h"
+#include "App/StartupCrashGuard.h"
 #include "BitmapUpload.h"
 #include "D3D12Diagnostics.h"
 #include "DrawCommandHistory.h"
@@ -48,6 +49,7 @@
 #include "SdlGpuValidation.h"
 #include "SingleSampleTwins.h"
 #include "WorldPipelineSet.h"
+#include "Core/Text/Utf8Path.h"
 #include "Core/Utilities/FrameProfiler.h"
 #include "Core/Utilities/Log/MuLogger.h"
 #include "Render/PostProcessing/BloomSource.h"
@@ -230,19 +232,20 @@ static_assert(sizeof(FogUniform) == 48, "FogUniform must be 48 bytes (HLSL cbuff
 #endif
     // Primary: cmake build-output path (works for local dev builds).
     // Fallback: shaders/ next to the executable (works for CI artifacts and installs).
-    std::string filename = std::string(name) + "." + stage + "." + ext;
-    std::filesystem::path cmakePath = std::filesystem::path(MU_SHADER_DIR) / filename;
-    if (!cmakePath.empty() && std::filesystem::exists(cmakePath))
+    const std::string filename = std::string(name) + "." + stage + "." + ext;
+    const std::filesystem::path cmakePath = Core::Text::PathFromUtf8(MU_SHADER_DIR) / filename;
+    std::error_code cmakeExistsError;
+    if (!cmakePath.empty() && std::filesystem::exists(cmakePath, cmakeExistsError) && !cmakeExistsError)
     {
-        return cmakePath.string();
+        return App::SafePathToUtf8(cmakePath);
     }
     const char* basePath = SDL_GetBasePath();
     if (basePath != nullptr)
     {
-        const auto resolvedRoot = Data::SeasonData::ResolveWorkingDirectory(std::filesystem::path(basePath));
-        return (resolvedRoot / "shaders" / filename).string();
+        const auto resolvedRoot = Data::SeasonData::ResolveWorkingDirectory(Core::Text::PathFromUtf8(basePath));
+        return App::SafePathToUtf8(resolvedRoot / "shaders" / filename);
     }
-    return (std::filesystem::path("shaders") / filename).string();
+    return App::SafePathToUtf8(std::filesystem::path("shaders") / filename);
 }
 
 // ---------------------------------------------------------------------------
@@ -271,7 +274,7 @@ static_assert(sizeof(FogUniform) == 48, "FogUniform must be 48 bytes (HLSL cbuff
     const std::string path = GetShaderBlobPath(driver, stage, name);
     std::vector<Uint8> blob;
     std::string err;
-    if (Data::SeasonData::ReadPakOrDiskBytes(std::filesystem::path(path).wstring(), blob, &err))
+    if (Data::SeasonData::ReadPakOrDiskBytes(Core::Text::PathFromUtf8(path).wstring(), blob, &err))
     {
         if (blob.empty())
         {

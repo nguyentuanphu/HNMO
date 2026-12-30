@@ -1,6 +1,7 @@
 #include <doctest.h>
 
 #include "App/StartupCrashGuard.h"
+#include "Core/Text/Utf8Path.h"
 
 #include <array>
 #include <cstdlib>
@@ -129,4 +130,25 @@ TEST_CASE("ScopedStartupCrashHandlers installs and cleanly restores terminate an
     CHECK(_get_invalid_parameter_handler() == originalInvalidParam);
     CHECK(_get_purecall_handler() == originalPurecall);
 #endif
+}
+
+TEST_CASE("UTF-8 shader and font path helpers preserve accented Vietnamese Windows paths and init phases")
+{
+    const std::filesystem::path viRoot =
+        std::filesystem::path(L"Th\u1EED nghi\u1EC7m Vi\u1EC7t") / "shaders" / "basic_textured.vert.spv";
+    const std::string utf8 = App::SafePathToUtf8(viRoot);
+    CHECK_FALSE(utf8.empty());
+    CHECK(utf8.find("basic_textured.vert.spv") != std::string::npos);
+
+    const std::filesystem::path roundTripped = Core::Text::PathFromUtf8(utf8);
+    CHECK(roundTripped.wstring() == viRoot.wstring());
+
+    std::error_code missingEc;
+    CHECK_FALSE(std::filesystem::exists(
+        Core::Text::PathFromUtf8("nonexistent_drive_or_dir") / "basic_textured.vert.spv", missingEc));
+
+    App::SetActiveStartupPhase("InitSDLGpuRenderer");
+    CHECK(App::GetActiveStartupPhase() == "InitSDLGpuRenderer");
+    App::SetActiveStartupPhase("RmlUiRuntime");
+    CHECK(App::GetActiveStartupPhase() == "RmlUiRuntime");
 }
