@@ -23,6 +23,49 @@ public class CashShopActions
 {
     private static readonly ConditionalWeakTable<Player, Visit> Visits = [];
 
+    /// <summary>Gets the packages visible to clients in exact catalog order, excluding off-sale, duplicate-sequence, empty, negative-price, or undeliverable entries.</summary>
+    /// <param name="context">The game context.</param>
+    /// <returns>The visible packages in catalog order.</returns>
+    public static IReadOnlyList<CashShopPackage> GetVisiblePackages(IGameContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (context.Configuration.CashShopConfiguration is not { } config || config.Packages.Count == 0)
+        {
+            return [];
+        }
+
+        var sequenceCounts = new Dictionary<int, int>();
+        foreach (var package in config.Packages)
+        {
+            sequenceCounts[package.PackageSequence] = sequenceCounts.GetValueOrDefault(package.PackageSequence) + 1;
+        }
+
+        var visible = new List<CashShopPackage>();
+        foreach (var package in config.Packages)
+        {
+            if (!package.IsForSale
+                || sequenceCounts[package.PackageSequence] != 1
+                || package.Products.Count == 0)
+            {
+                continue;
+            }
+
+            if (package.IsBundle)
+            {
+                if (package.Price >= 0 && package.Products.All(p => CashShopProductDelivery.CanDeliver(context, p)))
+                {
+                    visible.Add(package);
+                }
+            }
+            else if (package.Products.Any(p => p.Price >= 0 && CashShopProductDelivery.CanDeliver(context, p)))
+            {
+                visible.Add(package);
+            }
+        }
+
+        return visible;
+    }
+
     /// <summary>Gets the catalog price recorded when <paramref name="player"/> opened the cash shop, if any.</summary>
     /// <param name="player">The player.</param>
     /// <param name="packageSequence">The package sequence.</param>
@@ -611,12 +654,8 @@ public class CashShopActions
 
     private static void CaptureShownPrices(Player player, Dictionary<(int PackageSequence, int PriceSequence), int> shownPrices)
     {
-        if (player.GameContext.Configuration.CashShopConfiguration is not { } config)
-        {
-            return;
-        }
-
-        foreach (var package in config.Packages)
+        var context = player.GameContext;
+        foreach (var package in GetVisiblePackages(context))
         {
             if (package.IsBundle)
             {
@@ -628,12 +667,15 @@ public class CashShopActions
             }
             else
             {
-                if (package.Products.Count == 1)
+                var availableProducts = package.Products
+                    .Where(p => p.Price >= 0 && CashShopProductDelivery.CanDeliver(context, p))
+                    .ToList();
+                if (package.Products.Count == 1 && availableProducts.Count == 1)
                 {
-                    shownPrices[(package.PackageSequence, 0)] = package.Products.First().Price;
+                    shownPrices[(package.PackageSequence, 0)] = availableProducts[0].Price;
                 }
 
-                foreach (var product in package.Products)
+                foreach (var product in availableProducts)
                 {
                     shownPrices[(package.PackageSequence, product.PriceSequence)] = product.Price;
                 }

@@ -210,6 +210,64 @@ public static class LegacyDatabaseUpgrade
         }
     }
 
+    /// <summary>Builds the parameterized UPDATE statement enabling selected <c>config."CashShopPackage"</c> rows that are currently off-sale.</summary>
+    /// <returns>The PostgreSQL UPDATE command text.</returns>
+    public static string BuildCashShopPackageEnableSql()
+        => """
+            UPDATE config."CashShopPackage"
+            SET "IsForSale" = true
+            WHERE "Id" = ANY(@ids)
+              AND "IsForSale" = false;
+            """;
+
+    /// <summary>
+    /// Selects valid Cash Shop packages to auto-enable during an upgrade without overriding explicit host disable choices.
+    /// If any package is already enabled (<see cref="CashShopPackageUpgradeRow.IsForSale"/>), the catalog is treated as
+    /// host-curated and no disabled packages are re-enabled.
+    /// </summary>
+    /// <param name="packages">The package summary rows read from <c>config."CashShopPackage"</c>.</param>
+    /// <param name="explicitlyDisabledSequences">Optional package sequences explicitly disabled by the host.</param>
+    /// <returns>The package identifiers that should be set to <c>IsForSale = true</c>.</returns>
+    public static IReadOnlyList<Guid> SelectPackagesToEnable(
+        IEnumerable<CashShopPackageUpgradeRow> packages,
+        IReadOnlySet<int>? explicitlyDisabledSequences = null)
+    {
+        ArgumentNullException.ThrowIfNull(packages);
+        var list = packages.ToList();
+        if (list.Count == 0 || list.Any(p => p.IsForSale))
+        {
+            return [];
+        }
+
+        var sequenceCounts = new Dictionary<int, int>();
+        foreach (var pkg in list)
+        {
+            sequenceCounts[pkg.PackageSequence] = sequenceCounts.GetValueOrDefault(pkg.PackageSequence) + 1;
+        }
+
+        var toEnable = new List<Guid>();
+        foreach (var pkg in list)
+        {
+            if (pkg.IsForSale
+                || sequenceCounts[pkg.PackageSequence] != 1
+                || pkg.ProductCount <= 0
+                || explicitlyDisabledSequences?.Contains(pkg.PackageSequence) is true)
+            {
+                continue;
+            }
+
+            var isValid = pkg.IsBundle
+                ? pkg.Price >= 0 && pkg.AllProductsValid
+                : pkg.HasValidSingleProduct;
+            if (isValid)
+            {
+                toEnable.Add(pkg.Id);
+            }
+        }
+
+        return toEnable;
+    }
+
     /// <summary>Upgrades a 1.0.9 PostgreSQL database atomically in a single transaction if its migration history matches <see cref="MigrationHistoryKind.Legacy109"/>.</summary>
     /// <param name="connectionString">The database connection string.</param>
     /// <param name="logger">The logger.</param>
@@ -241,6 +299,7 @@ public static class LegacyDatabaseUpgrade
 
         await EnsureConfigurationUpdateKeyAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
         var migratedGifts = await MigrateCashShopGiftSnapshotsAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
+        var enabledPackages = await EnableValidCashShopPackagesAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
 
         await using (var history = new NpgsqlCommand(
             """
@@ -257,7 +316,11 @@ public static class LegacyDatabaseUpgrade
         }
 
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        logger.LogInformation("Completed atomic 1.0.9 database upgrade to {Baseline} ({MigratedGifts} cash shop snapshot rows migrated).", BaselineMigrationId, migratedGifts);
+        logger.LogInformation(
+            "Completed atomic 1.0.9 database upgrade to {Baseline} ({MigratedGifts} cash shop snapshot rows migrated, {EnabledPackages} cash shop packages enabled).",
+            BaselineMigrationId,
+            migratedGifts,
+            enabledPackages);
         return true;
     }
 
@@ -391,6 +454,76 @@ public static class LegacyDatabaseUpgrade
         }
 
         return pending.Count;
+    }
+
+    private static async Task<int> EnableValidCashShopPackagesAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        CancellationToken cancellationToken,
+        IReadOnlySet<int>? explicitlyDisabledSequences = null)
+    {
+        await using (var tableCheck = new NpgsqlCommand(
+            """
+            SELECT COUNT(DISTINCT table_name)
+            FROM information_schema.tables
+            WHERE table_schema = 'config'
+              AND table_name IN ('CashShopPackage', 'CashShopProduct', 'ItemDefinition');
+            """,
+            connection,
+            transaction))
+        {
+            var count = Convert.ToInt64(await tableCheck.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false), CultureInfo.InvariantCulture);
+            if (count < 3)
+            {
+                return 0;
+            }
+        }
+
+        var rows = new List<CashShopPackageUpgradeRow>();
+        await using (var select = new NpgsqlCommand(
+            """
+            SELECT
+                p."Id",
+                p."PackageSequence",
+                p."IsForSale",
+                p."IsBundle",
+                p."Price",
+                COUNT(pr."Id")::int AS "ProductCount",
+                COALESCE(BOOL_AND(COALESCE(pr."Quantity" >= 1 AND pr."Duration" >= interval '0' AND i."IsActive" = true, false)), false) AS "AllProductsValid",
+                COALESCE(BOOL_OR(COALESCE(pr."Price" >= 0 AND pr."Quantity" >= 1 AND pr."Duration" >= interval '0' AND i."IsActive" = true, false)), false) AS "HasValidSingleProduct"
+            FROM config."CashShopPackage" p
+            LEFT JOIN config."CashShopProduct" pr ON pr."CashShopPackageId" = p."Id"
+            LEFT JOIN config."ItemDefinition" i ON i."Id" = pr."ItemDefinitionId"
+            GROUP BY p."Id", p."PackageSequence", p."IsForSale", p."IsBundle", p."Price"
+            ORDER BY p."PackageSequence", p."Id";
+            """,
+            connection,
+            transaction))
+        await using (var reader = await select.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+        {
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                rows.Add(new CashShopPackageUpgradeRow(
+                    reader.GetGuid(0),
+                    reader.GetInt32(1),
+                    reader.GetBoolean(2),
+                    reader.GetBoolean(3),
+                    reader.GetInt32(4),
+                    reader.GetInt32(5),
+                    reader.GetBoolean(6),
+                    reader.GetBoolean(7)));
+            }
+        }
+
+        var toEnable = SelectPackagesToEnable(rows, explicitlyDisabledSequences);
+        if (toEnable.Count == 0)
+        {
+            return 0;
+        }
+
+        await using var update = new NpgsqlCommand(BuildCashShopPackageEnableSql(), connection, transaction);
+        update.Parameters.AddWithValue("ids", toEnable.ToArray());
+        return await update.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private static bool TryGetPropertyIgnoreCase(JsonElement obj, string name, out JsonElement value)
