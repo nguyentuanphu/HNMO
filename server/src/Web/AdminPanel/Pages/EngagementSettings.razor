@@ -15,6 +15,15 @@
             }
         </div>
 
+        @if (this._isDirty)
+        {
+            <div class="alert alert-warning d-flex align-items-center justify-content-between py-2" id="engagement-dirty-badge" role="status">
+                <span>@L("Unsaved changes", "Có thay đổi chưa lưu")</span>
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="engagement-discard-btn" @onclick="this.Discard">
+                    @L("Discard changes", "Hoàn tác thay đổi")
+                </button>
+            </div>
+        }
         @if (vm.IsClassicRealm)
         {
             <div class="alert alert-info" id="engagement-classic-note" role="status">
@@ -35,7 +44,8 @@
                     </p>
                     <div class="form-check form-switch mb-3">
                         <input class="form-check-input" type="checkbox" id="daily-host-enabled"
-                               @bind="vm.Settings.DailyQuests.HostEnabled" />
+                               checked="@vm.Settings.DailyQuests.HostEnabled"
+                               @onchange="e => { vm.Settings.DailyQuests.HostEnabled = e.Value is true; this._isDirty = true; }" />
                         <label class="form-check-label" for="daily-host-enabled">
                             @L("Enable Daily Quests & Free Pass", "Bật Nhiệm vụ ngày & Thẻ miễn phí")
                         </label>
@@ -180,6 +190,7 @@
     private EngagementAdminSettingsService? _service;
     private EngagementAdminSettingsService.EngagementAdminViewModel? _vm;
     private bool _savedNotice;
+    private bool _isDirty;
 
     /// <summary>Gets or sets whether the active realm is Classic <c>0.97d</c>.</summary>
     [Parameter]
@@ -195,6 +206,19 @@
         base.OnParametersSet();
         this._service = this.ServiceProvider.GetService<EngagementAdminSettingsService>();
         this._vm = this._service?.LoadViewModel(this.IsClassicRealm, this.LegacyBossRankingEnabled);
+        this._isDirty = false;
+    }
+
+    private void Discard()
+    {
+        if (this._service is null)
+        {
+            return;
+        }
+
+        this._vm = this._service.LoadViewModel(this.IsClassicRealm, this.LegacyBossRankingEnabled);
+        this._isDirty = false;
+        this._savedNotice = false;
     }
 
     private void Save()
@@ -205,6 +229,7 @@
         }
 
         this._vm.Settings = this._service.SaveSettings(this._vm.Settings);
+        this._isDirty = false;
         this._savedNotice = true;
     }
 

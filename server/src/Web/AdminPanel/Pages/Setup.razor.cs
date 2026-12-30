@@ -53,7 +53,11 @@ public partial class Setup
 
     /// <summary>Updates the local cookie preflight state (used by embedded/browser preflight probe).</summary>
     /// <param name="cookiesOk">Whether same-origin cookies are working.</param>
-    internal void ApplyCookiePreflightResult(bool cookiesOk) => this._cookiePreflightOk = cookiesOk;
+    internal void ApplyCookiePreflightResult(bool cookiesOk)
+    {
+        this._cookiePreflightOk = cookiesOk;
+        this.StateHasChanged();
+    }
 
     /// <summary>
     /// Gets or sets a value indicating whether to show the <see cref="Install"/> component.

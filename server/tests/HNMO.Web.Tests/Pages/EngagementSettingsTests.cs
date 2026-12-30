@@ -213,6 +213,13 @@ public sealed class EngagementSettingsTests
                 Assert.That(cut.Find("#engagement-legacy-boss-warning").TextContent, Does.Contain("Boss Thế giới"));
                 Assert.That(cut.Markup, Does.Not.Contain("github." + "com").IgnoreCase);
             });
+
+            // Dirty-form guard & Discard/Restore
+            Assert.That(cut.FindAll("#engagement-dirty-badge"), Is.Empty);
+            cut.Find("#daily-host-enabled").Change(true);
+            Assert.That(cut.Find("#engagement-dirty-badge"), Is.Not.Null);
+            cut.Find("#engagement-discard-btn").Click();
+            Assert.That(cut.FindAll("#engagement-dirty-badge"), Is.Empty);
         }
         finally
         {
