@@ -6,7 +6,14 @@
 
 <AdminPageTitle>@L("Hub Brain & Quick Diagnose", "Hub Brain & Chẩn đoán Nhanh")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Hub Brain & Quick Diagnose", "Hub Brain & Chẩn đoán Nhanh")" />
-<h1 class="h4 mb-2">@L("Hub Brain & Quick Diagnose", "Hub Brain & Chẩn đoán Nhanh")</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="h4 mb-0">@L("Hub Brain & Quick Diagnose", "Hub Brain & Chẩn đoán Nhanh")</h1>
+    <InfoTip WhatItChangesEn="Runs on-demand Quick Diagnose (0-100 Health Score with g01-g30 guides) and manages per-host Hub opt-in toggles."
+             WhatItChangesVi="Chạy Chẩn đoán Nhanh theo yêu cầu (Điểm Sức khỏe 0-100 kèm video g01-g30) và bật/tắt tham gia Hub."
+             ImpactEn="Zero background log upload; all per-host Hub opt-ins remain off by default."
+             ImpactVi="Không gửi nhật ký nền tự động; mọi tùy chọn tham gia Hub đều mặc định tắt."
+             RequiresRestart="false" />
+</div>
 <PageHelp Text="@L("Run on-demand Quick Diagnose for a 0-100 Server Health Score with g01-g30 video guide links, and manage per-host Public Directory and Holiday opt-in toggles (all off by default).", "Chạy Chẩn đoán Nhanh theo yêu cầu để xem Điểm Sức khỏe 0-100 kèm liên kết video hướng dẫn g01-g30, và bật/tắt tham gia Danh bạ Công khai hoặc Sự kiện Lễ hội (mặc định tắt).")"/>
 
 @if (this._settings is { } settings)
@@ -14,7 +21,7 @@
     <div class="container-fluid px-0" id="hub-brain-page">
         <section class="card mb-3" id="hub-brain-health-card">
             <div class="card-header d-flex align-items-center justify-content-between">
-                <strong>@L("Server Health Score (Quick Diagnose)", "Điểm Sức khỏe Máy chủ (Chẩn đoán Nhanh)")</strong>
+                <strong>@L("Server Health Score (Quick Diagnose)", "Điểm Sức khỏe Server (Chẩn đoán Nhanh)")</strong>
                 <button type="button" class="btn btn-primary btn-sm" id="hub-brain-diagnose-btn" @onclick="this.RunDiagnose">
                     @L("Quick Diagnose", "Chẩn đoán Nhanh")
                 </button>
@@ -59,7 +66,7 @@
                 else
                 {
                     <p class="small text-body-secondary mb-0" id="hub-brain-diagnose-idle">
-                        @L("Click Quick Diagnose to inspect redacted server health and view matching g01-g30 video guides.", "Bấm Chẩn đoán Nhanh để kiểm tra sức khỏe máy chủ đã ẩn danh và xem video hướng dẫn g01-g30.")
+                        @L("Click Quick Diagnose to inspect redacted server health and view matching g01-g30 video guides.", "Bấm Chẩn đoán Nhanh để kiểm tra sức khỏe server đã ẩn danh và xem video hướng dẫn g01-g30.")
                     </p>
                 }
             </div>
@@ -67,7 +74,7 @@
 
         <section class="card" id="hub-brain-optin-card">
             <div class="card-header d-flex align-items-center justify-content-between">
-                <strong>@L("Per-Host Hub Opt-In Controls (Default OFF)", "Tùy chọn Tham gia Hub theo Máy chủ (Mặc định Tắt)")</strong>
+                <strong>@L("Per-Host Hub Opt-In Controls (Default OFF)", "Tùy chọn Tham gia Hub theo Server (Mặc định Tắt)")</strong>
                 @if (this._saved)
                 {
                     <span class="badge text-bg-success" id="hub-brain-saved-badge">@L("Saved", "Đã lưu")</span>
@@ -88,7 +95,7 @@
                     <input class="form-check-input" type="checkbox" id="hub-brain-directory-optin"
                            @bind="settings.DirectoryOptIn" />
                     <label class="form-check-label" for="hub-brain-directory-optin">
-                        @L("List this server in the Public Directory (hnmo.au/servers)", "Hiển thị máy chủ trong Danh bạ Công khai (hnmo.au/servers)")
+                        @L("List this server in the Public Directory (hnmo.au/servers)", "Hiển thị server trong Danh bạ Công khai (hnmo.au/servers)")
                     </label>
                 </div>
 

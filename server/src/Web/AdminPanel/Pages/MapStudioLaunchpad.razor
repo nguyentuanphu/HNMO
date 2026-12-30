@@ -6,7 +6,14 @@
 
 <AdminPageTitle>@L("HNMO Map Studio", "HNMO Map Studio (trên Hub)")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("HNMO Map Studio", "HNMO Map Studio (trên Hub)")" />
-<h1 class="h4 mb-2">@L("HNMO Map Studio (Hub-Hosted)", "HNMO Map Studio (Trên Hub)")</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="h4 mb-0">@L("HNMO Map Studio (Hub-Hosted)", "HNMO Map Studio (Trên Hub)")</h1>
+    <InfoTip WhatItChangesEn="Launches Hub-hosted HNMO Map Studio and syncs or restores signed map override packs."
+             WhatItChangesVi="Mở HNMO Map Studio trên Hub và đồng bộ hoặc khôi phục gói bản đồ đã ký."
+             ImpactEn="Zero editor code runs locally; Restore Original reverts maps to 100% vanilla."
+             ImpactVi="Không chạy mã chỉnh sửa trên server; Khôi phục bản gốc đưa bản đồ về nguyên bản 100%."
+             RequiresRestart="false" />
+</div>
 <PageHelp Text="@L("Authoring lives on the Hub. Launch HNMO Map Studio on Hub to edit maps, then click Sync Now to pull the signed pack or Restore Original to revert to vanilla.", "Trình chỉnh sửa bản đồ chạy trên Hub. Mở HNMO Map Studio trên Hub để chỉnh sửa, sau đó bấm Đồng bộ ngay để tải gói đã ký hoặc Khôi phục bản gốc.")" />
 
 @if (this._vm is { } vm)
@@ -57,7 +64,7 @@
                 else
                 {
                     <p class="small text-body-secondary mb-3" id="map-studio-vanilla-note">
-                        @L("No map override pack is active. Server and clients run 100% original maps.", "Chưa có gói ghi đè nào đang hoạt động. Máy chủ và client đang chạy bản đồ gốc 100%.")
+                        @L("No map override pack is active. Server and clients run 100% original maps.", "Chưa có gói ghi đè nào đang hoạt động. Server và client đang chạy bản đồ gốc 100%.")
                     </p>
                 }
 
