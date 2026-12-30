@@ -348,11 +348,28 @@ internal sealed class Batch21ArenaBattlesTests : GameContextTestBase
         Assert.That(cfg.Items[0].Level, Is.EqualTo(9));
         Assert.That(cfg.Items[1].EffectivePrice, Is.EqualTo(60));
 
-        // Explicit PricePoints wins over legacy Price regardless of JSON property order.
-        var orderJson = """{"Price":75,"PricePoints":120}""";
-        Assert.That(JsonSerializer.Deserialize<ArenaShopItem>(orderJson)!.EffectivePrice, Is.EqualTo(120));
-        var zeroOverrideJson = """{"Price":75,"PricePoints":0}""";
-        Assert.That(JsonSerializer.Deserialize<ArenaShopItem>(zeroOverrideJson)!.EffectivePrice, Is.EqualTo(75));
+        // Explicit PricePoints wins over legacy Price regardless of JSON property order,
+        // and legacy Price populates PricePoints so serialize -> deserialize round-trips cleanly.
+        var priceOnly = JsonSerializer.Deserialize<ArenaShopItem>("""{"Price":500}""")!;
+        var legacyFirstZero = JsonSerializer.Deserialize<ArenaShopItem>("""{"Price":500,"PricePoints":0}""")!;
+        var zeroFirstLegacy = JsonSerializer.Deserialize<ArenaShopItem>("""{"PricePoints":0,"Price":500}""")!;
+        var pointsFirstWin = JsonSerializer.Deserialize<ArenaShopItem>("""{"PricePoints":300,"Price":500}""")!;
+        var legacyFirstWin = JsonSerializer.Deserialize<ArenaShopItem>("""{"Price":500,"PricePoints":300}""")!;
+        var savedJson = JsonSerializer.Serialize(priceOnly);
+        var reloaded = JsonSerializer.Deserialize<ArenaShopItem>(savedJson)!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(priceOnly.PricePoints, Is.EqualTo(500));
+            Assert.That(legacyFirstZero.PricePoints, Is.EqualTo(500));
+            Assert.That(zeroFirstLegacy.PricePoints, Is.EqualTo(500));
+            Assert.That(pointsFirstWin.PricePoints, Is.EqualTo(300));
+            Assert.That(legacyFirstWin.PricePoints, Is.EqualTo(300));
+            Assert.That(savedJson, Does.Contain("\"PricePoints\":500"));
+            Assert.That(savedJson, Does.Not.Contain("\"Price\":"));
+            Assert.That(reloaded.PricePoints, Is.EqualTo(500));
+            Assert.That(reloaded.EffectivePrice, Is.EqualTo(500));
+        });
 
         var store = new JsonStateStore();
         var rankingStore = new ArenaRankingStore(store, "shop-legacy.json");
