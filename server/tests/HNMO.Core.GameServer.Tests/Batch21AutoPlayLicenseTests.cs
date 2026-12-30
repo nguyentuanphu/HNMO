@@ -13,15 +13,75 @@ using HNMO.GameLogic.PlugIns.Vip;
 using HNMO.GameServer.MessageHandler.Originals;
 using HNMO.GameServer.Tests.RemoteView;
 
-/// <summary>Verifies F5:56 exposes all 27 Auto-Play feature modes, effective per-tier access, and default character settings.</summary>
+/// <summary>Verifies F5:56 / F5:57 v2 wire format, exact 13 feature keys, exact 23 default keys, and range clamping.</summary>
 [TestFixture]
 internal sealed class Batch21AutoPlayLicenseTests : ViewTestBase
 {
-    /// <summary>F5:56 returns all 27 feature modes and accurate access flags across non-VIP, VIP 1, and VIP 2 tiers.</summary>
+    private static readonly string[] ExpectedFeatureKeys =
+    [
+        "sparkleGuide", "extrasTown", "manaSdPotions", "jewelDeposit", "targetPriority",
+        "patrol", "survival", "bossFocus", "presetsStats", "stopTimer",
+        "alerts", "hudBar", "autoPickSkills",
+    ];
+
+    private static readonly string[] ExpectedDefaultKeys =
+    [
+        "preset", "returnWhenBagFull", "returnWhenOutOfPotions", "potionsToBuy", "sellJunk",
+        "stopAfterMinutes", "alertOnDeath", "alertOnBagFull", "useManaPotion", "manaThreshold",
+        "manaPotionsToBuy", "useSdPotion", "sdThreshold", "autoDepositJewels", "targetPriority",
+        "prioritizeRareDrops", "patrolEnabled", "patrolIdleSeconds", "retreatHpPercent", "autoReturnAfterDeath",
+        "showUltimateHud", "sparkleGuide", "bossFocus",
+    ];
+
+    /// <summary>Disabled or unavailable F5:57 emits the exact v2 disabled payload string.</summary>
     /// <returns>The task.</returns>
     [Test]
-    public async Task UltimateAutoPlayPolicyExposesAll27ModesAndEffectiveAccessAsync()
+    public async Task UltimateAutoPlayPolicyEmitsExactDisabledPayloadAsync()
     {
+        await this.EnterAsync(Extended).ConfigureAwait(false);
+        var handler = new HnmoUltimateAutoPlayRequestHandlerPlugIn();
+        var pkt = new byte[] { 0xC1, 4, 0xF5, 0x56 };
+
+        this.Connection.TakePackets();
+        await handler.HandlePacketAsync(this.Player, pkt).ConfigureAwait(false);
+        Assert.That(this.DecodeJson(0x57), Is.EqualTo("{\"v\":2,\"enabled\":false,\"isVip\":false,\"vipLevel\":0,\"features\":{}}"));
+
+        this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IFeaturePlugIn>(new MuHelperFeaturePlugIn
+        {
+            Configuration = new MuHelperConfiguration { Enabled = false },
+        });
+        this.Connection.TakePackets();
+        await handler.HandlePacketAsync(this.Player, pkt).ConfigureAwait(false);
+        Assert.That(this.DecodeJson(0x57), Is.EqualTo("{\"v\":2,\"enabled\":false,\"isVip\":false,\"vipLevel\":0,\"features\":{}}"));
+    }
+
+    /// <summary>F5:57 emits v=2, exact 13 features with integer mode/allowed/vipRequired/requiredVipLevel, and exact 23 clamped defaults.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task UltimateAutoPlayPolicyExposesExact13FeaturesAnd23ClampedDefaultsAsync()
+    {
+        var modes = new AutoPlayFeatureModes
+        {
+            RepairItem = AutoPlayFeatureMode.Disabled,
+            ExtensionData = new Dictionary<string, JsonElement>
+            {
+                ["sparkleGuide"] = JsonSerializer.Deserialize<JsonElement>("1"), // VipOnly
+                ["bossFocus"] = JsonSerializer.Deserialize<JsonElement>("2"), // HigherVip
+            },
+        };
+        var defaults = new MuHelperDefaultSettings
+        {
+            ExtensionData = new Dictionary<string, JsonElement>
+            {
+                ["potionsToBuy"] = JsonSerializer.Deserialize<JsonElement>("999"),
+                ["stopAfterMinutes"] = JsonSerializer.Deserialize<JsonElement>("5000"),
+                ["manaThreshold"] = JsonSerializer.Deserialize<JsonElement>("150"),
+                ["manaPotionsToBuy"] = JsonSerializer.Deserialize<JsonElement>("-5"),
+                ["sdThreshold"] = JsonSerializer.Deserialize<JsonElement>("120"),
+                ["patrolIdleSeconds"] = JsonSerializer.Deserialize<JsonElement>("300"),
+                ["retreatHpPercent"] = JsonSerializer.Deserialize<JsonElement>("100"),
+            },
+        };
         var muCfg = new MuHelperConfiguration
         {
             Enabled = true,
@@ -30,12 +90,8 @@ internal sealed class Batch21AutoPlayLicenseTests : ViewTestBase
             PayInterval = TimeSpan.FromMinutes(5),
             StageInterval = TimeSpan.FromMinutes(200),
             HigherVipMinLevel = 2,
-            FeatureModes = new AutoPlayFeatureModes
-            {
-                UseCombo = AutoPlayFeatureMode.Vip,
-                PickExcellent = AutoPlayFeatureMode.HigherVip,
-                RepairItem = AutoPlayFeatureMode.Disabled,
-            },
+            FeatureModes = modes,
+            DefaultCharacterSettings = defaults,
         };
         var vipPlugIn = new VipPlugIn
         {
@@ -65,18 +121,42 @@ internal sealed class Batch21AutoPlayLicenseTests : ViewTestBase
         using (var doc0 = JsonDocument.Parse(this.DecodeJson(0x57)))
         {
             var root = doc0.RootElement;
+            var feat = root.GetProperty("features");
+            var def = root.GetProperty("defaults");
             Assert.Multiple(() =>
             {
-                Assert.That(root.GetProperty("vipTier").GetInt32(), Is.Zero);
+                Assert.That(root.GetProperty("v").GetInt32(), Is.EqualTo(2));
+                Assert.That(root.GetProperty("enabled").GetBoolean(), Is.True);
+                Assert.That(root.GetProperty("isVip").GetBoolean(), Is.False);
                 Assert.That(root.GetProperty("vipLevel").GetInt32(), Is.Zero);
-                Assert.That(root.GetProperty("features").EnumerateObject().Count(), Is.EqualTo(27));
-                Assert.That(root.GetProperty("featureModes").EnumerateObject().Count(), Is.EqualTo(27));
-                Assert.That(root.GetProperty("featureAccess").EnumerateObject().Count(), Is.EqualTo(27));
-                Assert.That(root.GetProperty("featureAccess").GetProperty("huntingRange").GetBoolean(), Is.True);
-                Assert.That(root.GetProperty("featureAccess").GetProperty("useCombo").GetBoolean(), Is.False);
-                Assert.That(root.GetProperty("featureAccess").GetProperty("pickExcellent").GetBoolean(), Is.False);
-                Assert.That(root.GetProperty("featureAccess").GetProperty("repairItem").GetBoolean(), Is.False);
-                Assert.That(root.TryGetProperty("defaultCharacterSettings", out _), Is.True);
+                Assert.That(feat.EnumerateObject().Select(p => p.Name), Is.EquivalentTo(ExpectedFeatureKeys));
+                Assert.That(def.EnumerateObject().Select(p => p.Name), Is.EquivalentTo(ExpectedDefaultKeys));
+
+                var sparkle = feat.GetProperty("sparkleGuide");
+                Assert.That(sparkle.GetProperty("mode").GetInt32(), Is.EqualTo(1));
+                Assert.That(sparkle.GetProperty("requiredVipLevel").GetInt32(), Is.EqualTo(1));
+                Assert.That(sparkle.GetProperty("allowed").GetBoolean(), Is.False);
+                Assert.That(sparkle.GetProperty("vipRequired").GetBoolean(), Is.True);
+
+                var boss = feat.GetProperty("bossFocus");
+                Assert.That(boss.GetProperty("mode").GetInt32(), Is.EqualTo(2));
+                Assert.That(boss.GetProperty("requiredVipLevel").GetInt32(), Is.EqualTo(2));
+                Assert.That(boss.GetProperty("allowed").GetBoolean(), Is.False);
+                Assert.That(boss.GetProperty("vipRequired").GetBoolean(), Is.True);
+
+                var town = feat.GetProperty("extrasTown");
+                Assert.That(town.GetProperty("mode").GetInt32(), Is.EqualTo(3));
+                Assert.That(town.GetProperty("requiredVipLevel").GetInt32(), Is.Zero);
+                Assert.That(town.GetProperty("allowed").GetBoolean(), Is.False);
+                Assert.That(town.GetProperty("vipRequired").GetBoolean(), Is.False);
+
+                Assert.That(def.GetProperty("potionsToBuy").GetInt32(), Is.EqualTo(255));
+                Assert.That(def.GetProperty("stopAfterMinutes").GetInt32(), Is.EqualTo(1440));
+                Assert.That(def.GetProperty("manaThreshold").GetInt32(), Is.EqualTo(99));
+                Assert.That(def.GetProperty("manaPotionsToBuy").GetInt32(), Is.Zero);
+                Assert.That(def.GetProperty("sdThreshold").GetInt32(), Is.EqualTo(99));
+                Assert.That(def.GetProperty("patrolIdleSeconds").GetInt32(), Is.EqualTo(120));
+                Assert.That(def.GetProperty("retreatHpPercent").GetInt32(), Is.EqualTo(90));
             });
         }
 
@@ -93,13 +173,16 @@ internal sealed class Batch21AutoPlayLicenseTests : ViewTestBase
         using (var doc2 = JsonDocument.Parse(this.DecodeJson(0x57)))
         {
             var root = doc2.RootElement;
+            var feat = root.GetProperty("features");
             Assert.Multiple(() =>
             {
-                Assert.That(root.GetProperty("vipTier").GetInt32(), Is.EqualTo(2));
+                Assert.That(root.GetProperty("isVip").GetBoolean(), Is.True);
                 Assert.That(root.GetProperty("vipLevel").GetInt32(), Is.EqualTo(2));
-                Assert.That(root.GetProperty("featureAccess").GetProperty("useCombo").GetBoolean(), Is.True);
-                Assert.That(root.GetProperty("featureAccess").GetProperty("pickExcellent").GetBoolean(), Is.True);
-                Assert.That(root.GetProperty("featureAccess").GetProperty("repairItem").GetBoolean(), Is.False);
+                Assert.That(feat.GetProperty("sparkleGuide").GetProperty("allowed").GetBoolean(), Is.True);
+                Assert.That(feat.GetProperty("sparkleGuide").GetProperty("vipRequired").GetBoolean(), Is.False);
+                Assert.That(feat.GetProperty("bossFocus").GetProperty("allowed").GetBoolean(), Is.True);
+                Assert.That(feat.GetProperty("bossFocus").GetProperty("vipRequired").GetBoolean(), Is.False);
+                Assert.That(feat.GetProperty("extrasTown").GetProperty("allowed").GetBoolean(), Is.False);
             });
         }
     }

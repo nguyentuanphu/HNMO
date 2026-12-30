@@ -182,22 +182,20 @@ internal sealed class Batch19F5RemainingPluginsTests : ViewTestBase
         this.Connection.TakePackets();
         await handler.HandlePacketAsync(this.Player, BuildArenaPacket(0, 0)).ConfigureAwait(false);
         var query = ParseLastJsonFrame();
-        Assert.That(query["enabled"]?.GetValue<bool>(), Is.True);
-        Assert.That(query["ok"]?.GetValue<bool>(), Is.True);
-        Assert.That(query["shopEnabled"]?.GetValue<bool>(), Is.True);
-        Assert.That(query["shopItems"]?.AsArray(), Has.Count.EqualTo(1));
-        Assert.That(query["shopItems"]?[0]?["key"]?.GetValue<string>(), Is.EqualTo("bless"));
+        Assert.That(query["inArena"]?.GetValue<bool>(), Is.False);
+        Assert.That(query["shop"]?["enabled"]?.GetValue<bool>(), Is.True);
+        Assert.That(query["shop"]?["items"]?.AsArray(), Has.Count.EqualTo(1));
+        Assert.That(query["shop"]?["items"]?[0]?["key"]?.GetValue<string>(), Is.EqualTo("bless"));
 
-        // Non-query queue join without ArenaBattleService attached returns explicit arena_service_unavailable.
+        // Action 2 (1v1 queue join) without ArenaBattleService attached returns explicit message.
         this.Connection.TakePackets();
-        await handler.HandlePacketAsync(this.Player, BuildArenaPacket(1, 0)).ConfigureAwait(false);
-        var transfer = ParseLastJsonFrame();
-        Assert.That(transfer["enabled"]?.GetValue<bool>(), Is.True);
-        Assert.That(transfer["ok"]?.GetValue<bool>(), Is.False);
-        Assert.That(transfer["error"]?.GetValue<string>(), Is.EqualTo("arena_service_unavailable"));
+        await handler.HandlePacketAsync(this.Player, BuildArenaPacket(2, 0)).ConfigureAwait(false);
+        var joinResp = ParseLastJsonFrame();
+        Assert.That(joinResp["ranked"]?["queued"]?.GetValue<bool>(), Is.False);
+        Assert.That(joinResp["message"]?.GetValue<string>(), Does.Contain("unavailable"));
     }
 
-    /// <summary>F5:56 computes real MU Helper auto-play policy from <see cref="MuHelperFeaturePlugIn"/> and player attributes.</summary>
+    /// <summary>F5:56 returns v2 auto-play policy payload from <see cref="MuHelperFeaturePlugIn"/> and player attributes.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task AutoPlayHandlerComputesLiveMuHelperPolicyAsync()
@@ -215,34 +213,36 @@ internal sealed class Batch19F5RemainingPluginsTests : ViewTestBase
         var feature = new MuHelperFeaturePlugIn();
         this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IFeaturePlugIn>(feature);
 
-        // Level 50 non-VIP below default MinLevel 80.
+        // Enabled non-VIP emits v2 payload with 13 features and 23 defaults.
         this.Connection.TakePackets();
         await handler.HandlePacketAsync(this.Player, new byte[] { 0xC1, 4, 0xF5, 0x56 }).ConfigureAwait(false);
-        var denied = ParseLastJsonFrame();
-        Assert.That(denied["enabled"]?.GetValue<bool>(), Is.True);
-        Assert.That(denied["allowed"]?.GetValue<bool>(), Is.False);
-        Assert.That(denied["reason"]?.GetValue<string>(), Is.EqualTo("below_min_level"));
-        Assert.That(denied["minLevel"]?.GetValue<int>(), Is.EqualTo(80));
+        var active = ParseLastJsonFrame();
+        Assert.That(active["v"]?.GetValue<int>(), Is.EqualTo(2));
+        Assert.That(active["enabled"]?.GetValue<bool>(), Is.True);
+        Assert.That(active["isVip"]?.GetValue<bool>(), Is.False);
+        Assert.That(active["vipLevel"]?.GetValue<int>(), Is.Zero);
+        Assert.That(active["features"]?.AsObject().Count, Is.EqualTo(13));
+        Assert.That(active["defaults"]?.AsObject().Count, Is.EqualTo(23));
 
-        // VIP lowers minLevel to 1 -> allowed with calculated Zen cost.
+        // VIP updates isVip and vipLevel in v2 payload.
         this.Player.Attributes![Stats.IsVip] = 1;
         this.Connection.TakePackets();
         await handler.HandlePacketAsync(this.Player, new byte[] { 0xC1, 4, 0xF5, 0x56 }).ConfigureAwait(false);
-        var allowed = ParseLastJsonFrame();
-        Assert.That(allowed["enabled"]?.GetValue<bool>(), Is.True);
-        Assert.That(allowed["allowed"]?.GetValue<bool>(), Is.True);
-        Assert.That(allowed["isVip"]?.GetValue<bool>(), Is.True);
-        Assert.That(allowed["minLevel"]?.GetValue<int>(), Is.EqualTo(1));
-        Assert.That(allowed["zenCost"]?.GetValue<int>(), Is.EqualTo(1000));
+        var vip = ParseLastJsonFrame();
+        Assert.That(vip["enabled"]?.GetValue<bool>(), Is.True);
+        Assert.That(vip["isVip"]?.GetValue<bool>(), Is.True);
+        Assert.That(vip["vipLevel"]?.GetValue<int>(), Is.EqualTo(1));
 
-        // Disabled feature configuration reports disabled explicitly.
+        // Disabled feature configuration reports exact v2 disabled payload.
         feature.Configuration!.Enabled = false;
         this.Connection.TakePackets();
         await handler.HandlePacketAsync(this.Player, new byte[] { 0xC1, 4, 0xF5, 0x56 }).ConfigureAwait(false);
         var off = ParseLastJsonFrame();
+        Assert.That(off["v"]?.GetValue<int>(), Is.EqualTo(2));
         Assert.That(off["enabled"]?.GetValue<bool>(), Is.False);
-        Assert.That(off["allowed"]?.GetValue<bool>(), Is.False);
-        Assert.That(off["reason"]?.GetValue<string>(), Is.EqualTo("disabled"));
+        Assert.That(off["isVip"]?.GetValue<bool>(), Is.False);
+        Assert.That(off["vipLevel"]?.GetValue<int>(), Is.Zero);
+        Assert.That(off["features"]?.AsObject().Count, Is.Zero);
     }
 
     /// <summary>F5:54 and F5:60 persist bounded, validated reports to <see cref="BugReportsPlugIn"/> with per-player rate limiting.</summary>
