@@ -366,7 +366,7 @@ public static class ServerCatalog
                 return false;
             }
 
-            return true;
+            return existingOrigin is not null || HNMO.ClientLauncher.Core.ServerCatalog.IsWebsiteOfHost(joinOrigin, s.Host);
         });
 
         if (existing is null)

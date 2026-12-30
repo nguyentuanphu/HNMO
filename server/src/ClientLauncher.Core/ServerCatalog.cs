@@ -84,6 +84,16 @@ public static class ServerCatalog
         UserFile.WriteJson(path, servers, JsonOptions);
     }
 
+    /// <summary>
+    /// Whether a saved server without a website may get this one from a link: only one of its own host, because the login goes there.
+    /// </summary>
+    /// <param name="origin">The normalized origin of the website, if any.</param>
+    /// <param name="host">The host of the saved server.</param>
+    /// <returns><see langword="true"/> when the website may be taken.</returns>
+    public static bool IsWebsiteOfHost(string? origin, string host) =>
+        origin is null
+        || string.Equals(new Uri(origin).Host.Trim('[', ']'), host.Trim().Trim('[', ']'), StringComparison.OrdinalIgnoreCase);
+
     private static bool IsSameServer(SavedServerEntry a, SavedServerEntry b)
     {
         if (!string.Equals(a.Host, b.Host, StringComparison.OrdinalIgnoreCase))
@@ -312,7 +322,7 @@ public static class ServerCatalog
                 return false;
             }
 
-            return true;
+            return existingOrigin is not null || IsWebsiteOfHost(normalizedWebsite, s.Host);
         });
 
         if (existing is not null)

@@ -1731,8 +1731,9 @@ public partial class MainForm : Form
             string.Equals(s.Host, sanitized.Host, StringComparison.OrdinalIgnoreCase)
             && s.Port == sanitized.Port
             && (joinOrigin is null
-                || HNMO.ClientLauncher.Core.ServerCatalog.NormalizeWebsiteOrigin(s.WebsiteUrl) is not { } savedOrigin
-                || string.Equals(savedOrigin, joinOrigin, StringComparison.OrdinalIgnoreCase)));
+                || (HNMO.ClientLauncher.Core.ServerCatalog.NormalizeWebsiteOrigin(s.WebsiteUrl) is { } savedOrigin
+                    ? string.Equals(savedOrigin, joinOrigin, StringComparison.OrdinalIgnoreCase)
+                    : HNMO.ClientLauncher.Core.ServerCatalog.IsWebsiteOfHost(joinOrigin, s.Host))));
 
         if (confirmUntrustedPublic &&
             !this.SuppressMessageBoxesForTests &&
