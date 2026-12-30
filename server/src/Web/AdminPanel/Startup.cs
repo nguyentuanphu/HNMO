@@ -144,6 +144,7 @@ public class Startup
         }
 
         app.UseAdminPanelForwardedHeaders();
+        app.UseHnmoAntiScrapeHeaders();
         app.UseHttpsRedirection();
         app.UseStaticFiles();
         app.UseWebsiteThemePictures();
@@ -169,6 +170,7 @@ public class Startup
                 .AddInteractiveServerRenderMode();
             endpoints.MapControllers().RequireAuthorization();
             endpoints.MapAdminPanelAuthEndpoints();
+            endpoints.MapHnmoRobotsTxt();
             HNMO.Web.Api.PlayerInspectEndpoints.MapPlayerInspectEndpoints(endpoints);
             HNMO.Web.Api.EventsTimetableEndpoints.MapEventsTimetableEndpoints(endpoints);
             HNMO.Web.Api.PublicItemTrailEndpoints.MapPublicItemTrailEndpoints(endpoints);
