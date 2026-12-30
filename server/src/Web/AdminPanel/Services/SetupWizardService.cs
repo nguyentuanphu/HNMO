@@ -15,6 +15,7 @@ using System.Net.Mail;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using HNMO.DataModel.Configuration;
@@ -172,7 +173,8 @@ public sealed class SetupWizardService : ISetupWizardService
                 });
             }
 
-            File.WriteAllText(temporary, JsonSerializer.Serialize(state));
+            var serialized = SerializeStatePreservingPresetFields(path, state);
+            File.WriteAllText(temporary, serialized);
             RetryWhileHeld(() =>
             {
                 File.Move(temporary, path, overwrite: true);
@@ -392,6 +394,12 @@ public sealed class SetupWizardService : ISetupWizardService
         if (!featureGate.IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId))
         {
             return [HostBrandResolver.DescribeWhiteLabelLock(featureGate, isVi).Message];
+        }
+
+        var nameErrors = ValidateCustomServerName(draft.Name, isVi);
+        if (nameErrors.Count > 0)
+        {
+            return nameErrors;
         }
 
         IReadOnlyList<string> validationErrors;
@@ -1582,17 +1590,9 @@ public sealed class SetupWizardService : ISetupWizardService
         bool isVi,
         CancellationToken cancellationToken)
     {
-        var name = (draft.Name ?? string.Empty).Trim();
+        var name = AdminHostBranding.StripControlAndBidiChars(draft.Name ?? string.Empty).Trim();
         var description = (draft.ShortDescription ?? string.Empty).Trim();
-        var validationErrors = new List<string>();
-
-        if (name.Length is < 1 or > 60 || IsDisallowedBrandText(name, disallowBackslash: true))
-        {
-            validationErrors.Add(L(
-                isVi,
-                "Server name must be 1–60 characters without <, > or \\.",
-                "Tên server phải từ 1–60 ký tự và không chứa <, > hoặc \\."));
-        }
+        var validationErrors = new List<string>(ValidateCustomServerName(name, isVi));
 
         if (description.Length > 200 || IsDisallowedBrandText(description, disallowBackslash: false))
         {
@@ -2003,5 +2003,709 @@ public sealed class SetupWizardService : ISetupWizardService
         }
 
         return false;
+    }
+
+    /// <summary>Minimum allowed custom server name length.</summary>
+    public const int MinCustomServerNameLength = 2;
+
+    /// <summary>Maximum allowed custom server name length.</summary>
+    public const int MaxCustomServerNameLength = 48;
+
+    private static readonly string[] PresetChecklistJsonKeys =
+    [
+        "authMode",
+        "presetId",
+        "shopPreset",
+        "serverName",
+        "defaultSeason",
+        "autoPlayEnabled",
+    ];
+
+    /// <summary>
+    /// Validates a custom server name for the setup wizard, rejecting blank/whitespace,
+    /// the default <see cref="HostBrandSettings.DefaultName"/> (case-insensitive, trimmed),
+    /// lengths outside <c>2..48</c> characters, or disallowed control/HTML characters.
+    /// </summary>
+    /// <param name="rawName">The candidate server name.</param>
+    /// <param name="isVi">Whether Vietnamese messages should be returned.</param>
+    /// <returns>Validation errors, or empty when valid.</returns>
+    public static IReadOnlyList<string> ValidateCustomServerName(string? rawName, bool isVi)
+    {
+        var trimmed = AdminHostBranding.StripControlAndBidiChars(rawName ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(trimmed))
+        {
+            return
+            [
+                L(
+                    isVi,
+                    $"Enter a custom server name ({MinCustomServerNameLength}–{MaxCustomServerNameLength} characters).",
+                    $"Hãy nhập tên server riêng ({MinCustomServerNameLength}–{MaxCustomServerNameLength} ký tự)."),
+            ];
+        }
+
+        if (trimmed.Equals(HostBrandSettings.DefaultName, StringComparison.OrdinalIgnoreCase))
+        {
+            return
+            [
+                L(
+                    isVi,
+                    $"Replace the default server name \"{HostBrandSettings.DefaultName}\" with your own custom server name.",
+                    $"Hãy đổi tên server mặc định \"{HostBrandSettings.DefaultName}\" sang tên server riêng của bạn."),
+            ];
+        }
+
+        if (trimmed.Length is < MinCustomServerNameLength or > MaxCustomServerNameLength)
+        {
+            return
+            [
+                L(
+                    isVi,
+                    $"Server name must be {MinCustomServerNameLength}–{MaxCustomServerNameLength} characters.",
+                    $"Tên server phải từ {MinCustomServerNameLength}–{MaxCustomServerNameLength} ký tự."),
+            ];
+        }
+
+        if (IsDisallowedBrandText(trimmed, disallowBackslash: true))
+        {
+            return
+            [
+                L(
+                    isVi,
+                    "Server name cannot contain <, > or \\.",
+                    "Tên server không được chứa <, > hoặc \\."),
+            ];
+        }
+
+        return [];
+    }
+
+    /// <summary>
+    /// Loads the persisted preset/streamline fields (<c>authMode</c>, <c>presetId</c>,
+    /// <c>shopPreset</c>, <c>serverName</c>, <c>defaultSeason</c>, <c>autoPlayEnabled</c>)
+    /// from <c>host-setup-checklist.json</c>, enforcing Classic AutoPlay lock if applicable.
+    /// </summary>
+    /// <returns>A clean <see cref="SetupWizardPresetDraft"/> representing the persisted state.</returns>
+    public SetupWizardPresetDraft LoadPresetChecklist()
+    {
+        var draft = SetupWizardPresetDraft.CreateDefault();
+        if (this.ResolveSharedChecklistPath() is not { } path || !File.Exists(path))
+        {
+            return draft;
+        }
+
+        try
+        {
+            var node = RetryWhileHeld(() => JsonNode.Parse(File.ReadAllText(path))) as JsonObject;
+            if (node is null)
+            {
+                return draft;
+            }
+
+            if (node["authMode"]?.GetValue<string>() is { Length: > 0 } authMode)
+            {
+                draft.AuthMode = authMode.Trim();
+            }
+
+            if (node["presetId"]?.GetValue<string>() is { Length: > 0 } presetId
+                && SetupWizardDifficultyPresets.TryGetSettings(presetId, out _))
+            {
+                SetupWizardDifficultyPresets.ApplyTo(draft, presetId);
+            }
+
+            if (node["shopPreset"]?.GetValue<string>() is { Length: > 0 } shopPreset
+                && SetupWizardShopPresets.TryGetSettings(shopPreset, out _))
+            {
+                SetupWizardShopPresets.ApplyTo(draft, shopPreset);
+            }
+
+            if (node["serverName"]?.GetValue<string>() is { } serverName)
+            {
+                draft.ServerName = AdminHostBranding.StripControlAndBidiChars(serverName).Trim();
+            }
+
+            if (node["defaultSeason"]?.GetValue<string>() is { Length: > 0 } defaultSeason
+                && HnmoSeasonInstance.TryParse(defaultSeason, out var canonicalSeason))
+            {
+                draft.DefaultSeason = canonicalSeason;
+            }
+
+            var requestedAutoPlay = node["autoPlayEnabled"]?.GetValue<bool>() ?? draft.AutoPlayEnabled;
+            var policy = SetupWizardSeasonsAdapter.ResolveAutoPlayPolicy(draft.DefaultSeason, requestedAutoPlay);
+            draft.DefaultSeason = policy.SeasonKey;
+            draft.AutoPlayEnabled = policy.AutoPlayEnabled;
+            draft.AutoPlayLockedOff = policy.AutoPlayLockedOff;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+        {
+            this._logger.LogWarning(ex, "Couldn't read preset fields from host-setup-checklist.json.");
+        }
+
+        return draft;
+    }
+
+    /// <summary>
+    /// Validates and atomically persists <paramref name="draft"/> (<c>authMode</c>, <c>presetId</c>,
+    /// <c>shopPreset</c>, <c>serverName</c>, <c>defaultSeason</c>, <c>autoPlayEnabled</c>) into
+    /// <c>host-setup-checklist.json</c> using temp-file write + replace/move.
+    /// </summary>
+    /// <param name="draft">The preset draft to validate and persist.</param>
+    /// <param name="isVi">Whether Vietnamese messages should be returned.</param>
+    /// <returns>Validation errors, or empty when saved.</returns>
+    public IReadOnlyList<string> SavePresetChecklist(SetupWizardPresetDraft draft, bool isVi = false)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+
+        var errors = new List<string>();
+        errors.AddRange(ValidateCustomServerName(draft.ServerName, isVi));
+
+        var season = HnmoSeasonInstance.TryParse(draft.DefaultSeason, out var canonicalSeason)
+            ? canonicalSeason
+            : string.Empty;
+        if (string.IsNullOrEmpty(season))
+        {
+            errors.Add(L(
+                isVi,
+                "Select a valid default season (s6, s9, arena, or classic).",
+                "Hãy chọn một season mặc định hợp lệ (s6, s9, arena hoặc classic)."));
+        }
+        else
+        {
+            errors.AddRange(SetupWizardSeasonsAdapter.ValidateAutoPlaySelection(season, draft.AutoPlayEnabled, isVi));
+        }
+
+        if (!SetupWizardDifficultyPresets.TryGetSettings(draft.PresetId, out _))
+        {
+            errors.Add(L(
+                isVi,
+                "Select a valid difficulty preset (easy, medium, or hard).",
+                "Hãy chọn một gói độ khó hợp lệ (easy, medium hoặc hard)."));
+        }
+
+        if (!SetupWizardShopPresets.TryGetSettings(draft.ShopPreset, out _))
+        {
+            errors.Add(L(
+                isVi,
+                "Select a valid shop preset (original_plus0, balanced_shop, or custom).",
+                "Hãy chọn một gói cửa hàng hợp lệ (original_plus0, balanced_shop hoặc custom)."));
+        }
+
+        if (errors.Count > 0)
+        {
+            return errors;
+        }
+
+        draft.ServerName = AdminHostBranding.StripControlAndBidiChars(draft.ServerName).Trim();
+        draft.AuthMode = string.IsNullOrWhiteSpace(draft.AuthMode) ? "local" : draft.AuthMode.Trim();
+        SetupWizardDifficultyPresets.ApplyTo(draft, draft.PresetId);
+        SetupWizardShopPresets.ApplyTo(draft, draft.ShopPreset);
+
+        var policy = SetupWizardSeasonsAdapter.ResolveAutoPlayPolicy(season, draft.AutoPlayEnabled);
+        draft.DefaultSeason = policy.SeasonKey;
+        draft.AutoPlayEnabled = policy.AutoPlayEnabled;
+        draft.AutoPlayLockedOff = policy.AutoPlayLockedOff;
+
+        var checklist = this.LoadChecklist();
+        checklist.GameName = true;
+        checklist.Seasons = true;
+        checklist.ClassicSelected = SetupWizardSeasonsAdapter.IsClassicSeason(draft.DefaultSeason);
+        checklist.DismissedHints.Remove("gameName");
+        this.SaveChecklist(checklist);
+
+        if (this.ResolveSharedChecklistPath() is { } path)
+        {
+            this.WriteSharedPresetFields(path, checklist, draft);
+        }
+
+        return [];
+    }
+
+    /// <summary>
+    /// Creates an isolated <see cref="SetupWizardPresetSession"/> backed by the current
+    /// persisted state so preset edits, undo baseline snapshots, and Back/draft cancellation
+    /// never mutate <c>host-setup-checklist.json</c> until <see cref="SetupWizardPresetSession.Save"/> succeeds.
+    /// </summary>
+    /// <returns>A new isolated preset session.</returns>
+    public SetupWizardPresetSession CreatePresetSession() => new(this, this.LoadPresetChecklist());
+
+    private void WriteSharedPresetFields(string path, SetupWizardChecklistState checklist, SetupWizardPresetDraft draft)
+    {
+        var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            JsonObject root;
+            if (File.Exists(path))
+            {
+                root = RetryWhileHeld(() => JsonNode.Parse(File.ReadAllText(path))) as JsonObject
+                    ?? (JsonObject)JsonSerializer.SerializeToNode(checklist)!;
+            }
+            else
+            {
+                root = (JsonObject)JsonSerializer.SerializeToNode(checklist)!;
+            }
+
+            root["authMode"] = draft.AuthMode;
+            root["presetId"] = draft.PresetId;
+            root["shopPreset"] = draft.ShopPreset;
+            root["serverName"] = draft.ServerName;
+            root["defaultSeason"] = draft.DefaultSeason;
+            root["autoPlayEnabled"] = draft.AutoPlayEnabled;
+
+            File.WriteAllText(temporary, root.ToJsonString());
+            RetryWhileHeld(() =>
+            {
+                File.Move(temporary, path, overwrite: true);
+                return true;
+            });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            this._logger.LogWarning(ex, "Couldn't save preset fields to host-setup-checklist.json.");
+            try
+            {
+                File.Delete(temporary);
+            }
+            catch (Exception deleteEx) when (deleteEx is IOException or UnauthorizedAccessException)
+            {
+                // Leftover temp file cleanup best-effort.
+            }
+        }
+    }
+
+    private static string SerializeStatePreservingPresetFields(string path, SetupWizardChecklistState state)
+    {
+        var stateNode = JsonSerializer.SerializeToNode(state) as JsonObject;
+        if (stateNode is null || !File.Exists(path))
+        {
+            return JsonSerializer.Serialize(state);
+        }
+
+        try
+        {
+            if (RetryWhileHeld(() => JsonNode.Parse(File.ReadAllText(path))) is JsonObject existing)
+            {
+                foreach (var key in PresetChecklistJsonKeys)
+                {
+                    if (existing.TryGetPropertyValue(key, out var value) && value is not null)
+                    {
+                        stateNode[key] = value.DeepClone();
+                    }
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            // If existing file is unreadable/damaged, WriteSharedChecklist handles backup and fresh write.
+        }
+
+        return stateNode.ToJsonString();
+    }
+}
+
+/// <summary>Deterministic gameplay rate and starting settings for a difficulty preset.</summary>
+/// <param name="PresetId">Canonical preset identifier (<c>easy</c>, <c>medium</c>, or <c>hard</c>).</param>
+/// <param name="ExperienceMultiplier">Experience rate multiplier.</param>
+/// <param name="DropRateMultiplier">Item drop rate multiplier.</param>
+/// <param name="ZenDropMultiplier">Zen drop multiplier.</param>
+/// <param name="ResetLevel">Required reset level.</param>
+/// <param name="StartingCoins">Starting coins granted to new accounts.</param>
+public sealed record SetupWizardDifficultySettings(
+    string PresetId,
+    double ExperienceMultiplier,
+    double DropRateMultiplier,
+    double ZenDropMultiplier,
+    int ResetLevel,
+    int StartingCoins);
+
+/// <summary>1-click difficulty presets (<c>easy</c>, <c>medium</c>, <c>hard</c>).</summary>
+public static class SetupWizardDifficultyPresets
+{
+    /// <summary>Easy / fast-progression preset.</summary>
+    public const string Easy = "easy";
+
+    /// <summary>Balanced medium progression preset.</summary>
+    public const string Medium = "medium";
+
+    /// <summary>Hard / low-rate classic progression preset.</summary>
+    public const string Hard = "hard";
+
+    private static readonly Dictionary<string, SetupWizardDifficultySettings> Catalog = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [Easy] = new(Easy, ExperienceMultiplier: 50.0, DropRateMultiplier: 3.0, ZenDropMultiplier: 3.0, ResetLevel: 300, StartingCoins: 5000),
+        [Medium] = new(Medium, ExperienceMultiplier: 15.0, DropRateMultiplier: 1.5, ZenDropMultiplier: 1.5, ResetLevel: 350, StartingCoins: 1000),
+        [Hard] = new(Hard, ExperienceMultiplier: 3.0, DropRateMultiplier: 1.0, ZenDropMultiplier: 1.0, ResetLevel: 400, StartingCoins: 0),
+    };
+
+    /// <summary>Gets all supported difficulty preset identifiers.</summary>
+    public static IReadOnlyList<string> All { get; } = [Easy, Medium, Hard];
+
+    /// <summary>Looks up deterministic settings for <paramref name="presetId"/>.</summary>
+    /// <param name="presetId">The difficulty preset identifier.</param>
+    /// <param name="settings">When this method returns <see langword="true"/>, the matching settings.</param>
+    /// <returns><see langword="true"/> when <paramref name="presetId"/> is recognized; otherwise <see langword="false"/>.</returns>
+    public static bool TryGetSettings(string? presetId, out SetupWizardDifficultySettings settings)
+    {
+        if (!string.IsNullOrWhiteSpace(presetId) && Catalog.TryGetValue(presetId.Trim(), out var found))
+        {
+            settings = found;
+            return true;
+        }
+
+        settings = null!;
+        return false;
+    }
+
+    /// <summary>Applies <paramref name="presetId"/> deterministically to <paramref name="draft"/>.</summary>
+    /// <param name="draft">The draft to update.</param>
+    /// <param name="presetId">The difficulty preset identifier.</param>
+    /// <returns><see langword="true"/> if applied; <see langword="false"/> if <paramref name="presetId"/> is unknown.</returns>
+    public static bool ApplyTo(SetupWizardPresetDraft draft, string? presetId)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+        if (!TryGetSettings(presetId, out var settings))
+        {
+            return false;
+        }
+
+        draft.PresetId = settings.PresetId;
+        draft.ExperienceMultiplier = settings.ExperienceMultiplier;
+        draft.DropRateMultiplier = settings.DropRateMultiplier;
+        draft.ZenDropMultiplier = settings.ZenDropMultiplier;
+        draft.ResetLevel = settings.ResetLevel;
+        draft.StartingCoins = settings.StartingCoins;
+        return true;
+    }
+}
+
+/// <summary>Deterministic NPC shop settings for a shop preset.</summary>
+/// <param name="ShopPresetId">Canonical shop preset identifier (<c>original_plus0</c>, <c>balanced_shop</c>, or <c>custom</c>).</param>
+/// <param name="MaxShopItemLevel">Maximum item upgrade level sold in NPC shops.</param>
+/// <param name="ExcellentItemsInShops">Whether excellent items appear in NPC shops.</param>
+/// <param name="StarterBoxesInShops">Whether starter boxes appear in NPC shops.</param>
+/// <param name="JewelsInShops">Whether jewels appear in NPC shops.</param>
+/// <param name="ShopPriceMultiplier">NPC shop Zen price multiplier.</param>
+public sealed record SetupWizardShopSettings(
+    string ShopPresetId,
+    int MaxShopItemLevel,
+    bool ExcellentItemsInShops,
+    bool StarterBoxesInShops,
+    bool JewelsInShops,
+    double ShopPriceMultiplier);
+
+/// <summary>1-click NPC shop presets (<c>original_plus0</c>, <c>balanced_shop</c>, <c>custom</c>).</summary>
+public static class SetupWizardShopPresets
+{
+    /// <summary>Original +0 gear only shop preset.</summary>
+    public const string OriginalPlus0 = "original_plus0";
+
+    /// <summary>Balanced starter shop preset.</summary>
+    public const string BalancedShop = "balanced_shop";
+
+    /// <summary>Custom shop configuration preset.</summary>
+    public const string Custom = "custom";
+
+    private static readonly Dictionary<string, SetupWizardShopSettings> Catalog = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [OriginalPlus0] = new(OriginalPlus0, MaxShopItemLevel: 0, ExcellentItemsInShops: false, StarterBoxesInShops: false, JewelsInShops: false, ShopPriceMultiplier: 1.0),
+        [BalancedShop] = new(BalancedShop, MaxShopItemLevel: 3, ExcellentItemsInShops: false, StarterBoxesInShops: true, JewelsInShops: false, ShopPriceMultiplier: 1.0),
+        [Custom] = new(Custom, MaxShopItemLevel: 4, ExcellentItemsInShops: false, StarterBoxesInShops: true, JewelsInShops: true, ShopPriceMultiplier: 1.0),
+    };
+
+    /// <summary>Gets all supported shop preset identifiers.</summary>
+    public static IReadOnlyList<string> All { get; } = [OriginalPlus0, BalancedShop, Custom];
+
+    /// <summary>Looks up deterministic settings for <paramref name="shopPresetId"/>.</summary>
+    /// <param name="shopPresetId">The shop preset identifier.</param>
+    /// <param name="settings">When this method returns <see langword="true"/>, the matching settings.</param>
+    /// <returns><see langword="true"/> when <paramref name="shopPresetId"/> is recognized; otherwise <see langword="false"/>.</returns>
+    public static bool TryGetSettings(string? shopPresetId, out SetupWizardShopSettings settings)
+    {
+        if (!string.IsNullOrWhiteSpace(shopPresetId) && Catalog.TryGetValue(shopPresetId.Trim(), out var found))
+        {
+            settings = found;
+            return true;
+        }
+
+        settings = null!;
+        return false;
+    }
+
+    /// <summary>Applies <paramref name="shopPresetId"/> deterministically to <paramref name="draft"/>.</summary>
+    /// <param name="draft">The draft to update.</param>
+    /// <param name="shopPresetId">The shop preset identifier.</param>
+    /// <returns><see langword="true"/> if applied; <see langword="false"/> if <paramref name="shopPresetId"/> is unknown.</returns>
+    public static bool ApplyTo(SetupWizardPresetDraft draft, string? shopPresetId)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+        if (!TryGetSettings(shopPresetId, out var settings))
+        {
+            return false;
+        }
+
+        draft.ShopPreset = settings.ShopPresetId;
+        draft.MaxShopItemLevel = settings.MaxShopItemLevel;
+        draft.ExcellentItemsInShops = settings.ExcellentItemsInShops;
+        draft.StarterBoxesInShops = settings.StarterBoxesInShops;
+        draft.JewelsInShops = settings.JewelsInShops;
+        draft.ShopPriceMultiplier = settings.ShopPriceMultiplier;
+        return true;
+    }
+}
+
+/// <summary>Isolated draft state for the setup wizard preset/season/config flow.</summary>
+public sealed class SetupWizardPresetDraft
+{
+    /// <summary>Gets or sets the authentication mode (<c>local</c> or <c>hub</c>).</summary>
+    public string AuthMode { get; set; } = "local";
+
+    /// <summary>Gets or sets the selected difficulty preset identifier.</summary>
+    public string PresetId { get; set; } = SetupWizardDifficultyPresets.Medium;
+
+    /// <summary>Gets or sets the selected shop preset identifier.</summary>
+    public string ShopPreset { get; set; } = SetupWizardShopPresets.OriginalPlus0;
+
+    /// <summary>Gets or sets the custom server name.</summary>
+    public string ServerName { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the default season key (<c>s6</c>, <c>s9</c>, <c>arena</c>, or <c>classic</c>).</summary>
+    public string DefaultSeason { get; set; } = HnmoSeasonInstance.SeasonSix;
+
+    /// <summary>Gets or sets a value indicating whether AutoPlay is enabled.</summary>
+    public bool AutoPlayEnabled { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether AutoPlay is locked OFF (true for <c>classic</c>).</summary>
+    public bool AutoPlayLockedOff { get; set; }
+
+    /// <summary>Gets or sets the experience rate multiplier.</summary>
+    public double ExperienceMultiplier { get; set; } = 15.0;
+
+    /// <summary>Gets or sets the item drop rate multiplier.</summary>
+    public double DropRateMultiplier { get; set; } = 1.5;
+
+    /// <summary>Gets or sets the Zen drop multiplier.</summary>
+    public double ZenDropMultiplier { get; set; } = 1.5;
+
+    /// <summary>Gets or sets the required reset level.</summary>
+    public int ResetLevel { get; set; } = 350;
+
+    /// <summary>Gets or sets the starting coins.</summary>
+    public int StartingCoins { get; set; } = 1000;
+
+    /// <summary>Gets or sets the maximum item level sold in NPC shops.</summary>
+    public int MaxShopItemLevel { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether excellent items are sold in NPC shops.</summary>
+    public bool ExcellentItemsInShops { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether starter boxes are sold in NPC shops.</summary>
+    public bool StarterBoxesInShops { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether jewels are sold in NPC shops.</summary>
+    public bool JewelsInShops { get; set; }
+
+    /// <summary>Gets or sets the NPC shop price multiplier.</summary>
+    public double ShopPriceMultiplier { get; set; } = 1.0;
+
+    /// <summary>Creates a default preset draft with <c>medium</c> difficulty and <c>original_plus0</c> shop.</summary>
+    /// <returns>A new default <see cref="SetupWizardPresetDraft"/>.</returns>
+    public static SetupWizardPresetDraft CreateDefault()
+    {
+        var draft = new SetupWizardPresetDraft();
+        SetupWizardDifficultyPresets.ApplyTo(draft, SetupWizardDifficultyPresets.Medium);
+        SetupWizardShopPresets.ApplyTo(draft, SetupWizardShopPresets.OriginalPlus0);
+        return draft;
+    }
+
+    /// <summary>Creates an independent deep copy of this draft.</summary>
+    /// <returns>A cloned <see cref="SetupWizardPresetDraft"/>.</returns>
+    public SetupWizardPresetDraft Clone() => new()
+    {
+        AuthMode = this.AuthMode,
+        PresetId = this.PresetId,
+        ShopPreset = this.ShopPreset,
+        ServerName = this.ServerName,
+        DefaultSeason = this.DefaultSeason,
+        AutoPlayEnabled = this.AutoPlayEnabled,
+        AutoPlayLockedOff = this.AutoPlayLockedOff,
+        ExperienceMultiplier = this.ExperienceMultiplier,
+        DropRateMultiplier = this.DropRateMultiplier,
+        ZenDropMultiplier = this.ZenDropMultiplier,
+        ResetLevel = this.ResetLevel,
+        StartingCoins = this.StartingCoins,
+        MaxShopItemLevel = this.MaxShopItemLevel,
+        ExcellentItemsInShops = this.ExcellentItemsInShops,
+        StarterBoxesInShops = this.StarterBoxesInShops,
+        JewelsInShops = this.JewelsInShops,
+        ShopPriceMultiplier = this.ShopPriceMultiplier,
+    };
+}
+
+/// <summary>
+/// Manages an isolated setup wizard preset draft, undo baseline snapshot, and Back/revert
+/// behavior without mutating persisted <c>host-setup-checklist.json</c> until <see cref="Save"/> succeeds.
+/// </summary>
+public sealed class SetupWizardPresetSession
+{
+    private readonly SetupWizardService _service;
+    private SetupWizardPresetDraft _persistedBaseline;
+    private SetupWizardPresetDraft? _undoBaseline;
+
+    internal SetupWizardPresetSession(SetupWizardService service, SetupWizardPresetDraft initialPersisted)
+    {
+        this._service = service ?? throw new ArgumentNullException(nameof(service));
+        this._persistedBaseline = (initialPersisted ?? throw new ArgumentNullException(nameof(initialPersisted))).Clone();
+        this.Draft = this._persistedBaseline.Clone();
+    }
+
+    /// <summary>Gets the editable working draft (isolated from persisted state until <see cref="Save"/>).</summary>
+    public SetupWizardPresetDraft Draft { get; private set; }
+
+    /// <summary>Gets a clone of the last persisted baseline.</summary>
+    public SetupWizardPresetDraft PersistedBaseline => this._persistedBaseline.Clone();
+
+    /// <summary>Gets a value indicating whether an undo baseline snapshot is available.</summary>
+    public bool CanUndo => this._undoBaseline is not null;
+
+    /// <summary>Captures a baseline snapshot and applies a 1-click difficulty preset to <see cref="Draft"/>.</summary>
+    /// <param name="presetId">The difficulty preset (<c>easy</c>, <c>medium</c>, or <c>hard</c>).</param>
+    /// <param name="isVi">Whether Vietnamese messages should be returned.</param>
+    /// <returns>Validation errors, or empty when applied.</returns>
+    public IReadOnlyList<string> ApplyDifficultyPreset(string presetId, bool isVi = false)
+    {
+        if (!SetupWizardDifficultyPresets.TryGetSettings(presetId, out _))
+        {
+            return
+            [
+                isVi
+                    ? "Gói độ khó không hợp lệ (chỉ hỗ trợ easy, medium hoặc hard)."
+                    : "Invalid difficulty preset (supported: easy, medium, hard).",
+            ];
+        }
+
+        this._undoBaseline = this.Draft.Clone();
+        SetupWizardDifficultyPresets.ApplyTo(this.Draft, presetId);
+        return [];
+    }
+
+    /// <summary>Captures a baseline snapshot and applies a 1-click shop preset to <see cref="Draft"/>.</summary>
+    /// <param name="shopPresetId">The shop preset (<c>original_plus0</c>, <c>balanced_shop</c>, or <c>custom</c>).</param>
+    /// <param name="isVi">Whether Vietnamese messages should be returned.</param>
+    /// <returns>Validation errors, or empty when applied.</returns>
+    public IReadOnlyList<string> ApplyShopPreset(string shopPresetId, bool isVi = false)
+    {
+        if (!SetupWizardShopPresets.TryGetSettings(shopPresetId, out _))
+        {
+            return
+            [
+                isVi
+                    ? "Gói cửa hàng không hợp lệ (chỉ hỗ trợ original_plus0, balanced_shop hoặc custom)."
+                    : "Invalid shop preset (supported: original_plus0, balanced_shop, custom).",
+            ];
+        }
+
+        this._undoBaseline = this.Draft.Clone();
+        SetupWizardShopPresets.ApplyTo(this.Draft, shopPresetId);
+        return [];
+    }
+
+    /// <summary>Captures a baseline snapshot and applies both difficulty and shop presets atomically to <see cref="Draft"/>.</summary>
+    /// <param name="difficultyPresetId">The difficulty preset identifier.</param>
+    /// <param name="shopPresetId">The shop preset identifier.</param>
+    /// <param name="isVi">Whether Vietnamese messages should be returned.</param>
+    /// <returns>Validation errors, or empty when applied.</returns>
+    public IReadOnlyList<string> ApplyPresets(string difficultyPresetId, string shopPresetId, bool isVi = false)
+    {
+        var errors = new List<string>();
+        if (!SetupWizardDifficultyPresets.TryGetSettings(difficultyPresetId, out _))
+        {
+            errors.Add(isVi
+                ? "Gói độ khó không hợp lệ (chỉ hỗ trợ easy, medium hoặc hard)."
+                : "Invalid difficulty preset (supported: easy, medium, hard).");
+        }
+
+        if (!SetupWizardShopPresets.TryGetSettings(shopPresetId, out _))
+        {
+            errors.Add(isVi
+                ? "Gói cửa hàng không hợp lệ (chỉ hỗ trợ original_plus0, balanced_shop hoặc custom)."
+                : "Invalid shop preset (supported: original_plus0, balanced_shop, custom).");
+        }
+
+        if (errors.Count > 0)
+        {
+            return errors;
+        }
+
+        this._undoBaseline = this.Draft.Clone();
+        SetupWizardDifficultyPresets.ApplyTo(this.Draft, difficultyPresetId);
+        SetupWizardShopPresets.ApplyTo(this.Draft, shopPresetId);
+        return [];
+    }
+
+    /// <summary>Restores <see cref="Draft"/> from the baseline snapshot captured before the last preset apply.</summary>
+    /// <returns><see langword="true"/> when a baseline snapshot was restored; otherwise <see langword="false"/>.</returns>
+    public bool UndoLastPresetApply()
+    {
+        if (this._undoBaseline is null)
+        {
+            return false;
+        }
+
+        this.Draft = this._undoBaseline.Clone();
+        this._undoBaseline = null;
+        return true;
+    }
+
+    /// <summary>Reverts all uncommitted draft changes back to <see cref="PersistedBaseline"/> (for Back/Cancel).</summary>
+    public void RevertDraft()
+    {
+        this.Draft = this._persistedBaseline.Clone();
+        this._undoBaseline = null;
+    }
+
+    /// <summary>
+    /// Updates <see cref="Draft"/>'s selected season and enforces the Classic AutoPlay=OFF lock.
+    /// Does not mutate persisted state.
+    /// </summary>
+    /// <param name="seasonKey">The season key (<c>s6</c>, <c>s9</c>, <c>arena</c>, or <c>classic</c>).</param>
+    /// <param name="requestedAutoPlay">Optional requested AutoPlay flag.</param>
+    /// <param name="isVi">Whether Vietnamese messages should be returned.</param>
+    /// <returns>Validation errors (e.g. attempting to enable AutoPlay on Classic), or empty when valid.</returns>
+    public IReadOnlyList<string> SelectSeason(string seasonKey, bool? requestedAutoPlay = null, bool isVi = false)
+    {
+        if (!HnmoSeasonInstance.TryParse(seasonKey, out var canonical))
+        {
+            return
+            [
+                isVi
+                    ? "Season không hợp lệ (chỉ hỗ trợ s6, s9, arena hoặc classic)."
+                    : "Invalid season key (supported: s6, s9, arena, classic).",
+            ];
+        }
+
+        var desiredAutoPlay = requestedAutoPlay ?? this.Draft.AutoPlayEnabled;
+        var errors = SetupWizardSeasonsAdapter.ValidateAutoPlaySelection(canonical, desiredAutoPlay, isVi);
+        var policy = SetupWizardSeasonsAdapter.ResolveAutoPlayPolicy(canonical, desiredAutoPlay);
+
+        this.Draft.DefaultSeason = policy.SeasonKey;
+        this.Draft.AutoPlayEnabled = policy.AutoPlayEnabled;
+        this.Draft.AutoPlayLockedOff = policy.AutoPlayLockedOff;
+        return errors;
+    }
+
+    /// <summary>
+    /// Validates <see cref="Draft"/> and persists it to <c>host-setup-checklist.json</c>.
+    /// When validation fails, persisted state remains untouched.
+    /// </summary>
+    /// <param name="isVi">Whether Vietnamese messages should be returned.</param>
+    /// <returns>Validation errors, or empty when saved.</returns>
+    public IReadOnlyList<string> Save(bool isVi = false)
+    {
+        var errors = this._service.SavePresetChecklist(this.Draft, isVi);
+        if (errors.Count == 0)
+        {
+            this._persistedBaseline = this.Draft.Clone();
+            this._undoBaseline = null;
+        }
+
+        return errors;
     }
 }
