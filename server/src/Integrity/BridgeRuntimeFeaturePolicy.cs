@@ -130,6 +130,9 @@ public static class BridgeRuntimeFeaturePolicy
         byte[]? overridePublicKeyPem = null)
     {
         var fullPath = Path.GetFullPath(hubStatePath);
+        var clockHwPath = fullPath + ".clock-hw.json";
+        var storedClockHw = MonotonicClockHighWaterStore.Read(clockHwPath);
+
         if (!File.Exists(fullPath))
         {
             if (LastValidPolicyByFile.TryGetValue(fullPath, out var cachedOnMissing))
@@ -141,7 +144,7 @@ public static class BridgeRuntimeFeaturePolicy
                 policyNode: null,
                 machineId: machineId,
                 nowUtc: nowUtc,
-                persistedClockHighWaterUtc: null,
+                persistedClockHighWaterUtc: storedClockHw,
                 legacyMachineId: legacyMachineId,
                 overridePublicKeyPem: overridePublicKeyPem);
         }
@@ -161,7 +164,7 @@ public static class BridgeRuntimeFeaturePolicy
                     null,
                     machineId,
                     nowUtc,
-                    null,
+                    storedClockHw,
                     legacyMachineId,
                     overridePublicKeyPem,
                     0,
@@ -206,7 +209,7 @@ public static class BridgeRuntimeFeaturePolicy
                 null,
                 machineId,
                 nowUtc,
-                null,
+                storedClockHw,
                 legacyMachineId,
                 overridePublicKeyPem,
                 prevRev,
@@ -218,7 +221,14 @@ public static class BridgeRuntimeFeaturePolicy
 
         var policyNode = root["FeaturePolicy"] ?? root["featurePolicy"];
         var rev = ReadLong(root["FeaturePolicyRevision"] ?? root["featurePolicyRevision"]);
-        var clockHw = TryParseIsoUtc((root["FeaturePolicyClockHighWaterUtc"] ?? root["featurePolicyClockHighWaterUtc"])?.GetValue<string?>());
+        var jsonClockHw = TryParseIsoUtc((root["FeaturePolicyClockHighWaterUtc"] ?? root["featurePolicyClockHighWaterUtc"])?.GetValue<string?>());
+        var clockHw = (jsonClockHw, storedClockHw) switch
+        {
+            ({ } j, { } s) => j >= s ? j : s,
+            ({ } j, null) => j,
+            (null, { } s) => s,
+            _ => (DateTimeOffset?)null,
+        };
         var lastGlobal = ReadStringArray(root["LastVerifiedGlobalDisable"] ?? root["lastVerifiedGlobalDisable"]);
         var lastDisabled = ReadStringArray(root["LastVerifiedDisabledFeatures"] ?? root["lastVerifiedDisabledFeatures"]);
         var persistedSwitches = ReadSeasonSwitches(root["LastVerifiedSeasonSwitches"] ?? root["lastVerifiedSeasonSwitches"]);
@@ -240,12 +250,20 @@ public static class BridgeRuntimeFeaturePolicy
         if (evaluated.IsVerified || evaluated.Status == FeaturePolicyStatus.Expired)
         {
             LastValidPolicyByFile[fullPath] = evaluated;
+            if (evaluated.IsVerified)
+            {
+                MonotonicClockHighWaterStore.AdvanceAndPersist(clockHwPath, nowUtc);
+            }
         }
 
         return evaluated;
     }
 
-    internal static void ClearCachedPoliciesForTests() => LastValidPolicyByFile.Clear();
+    internal static void ClearCachedPoliciesForTests()
+    {
+        LastValidPolicyByFile.Clear();
+        MonotonicClockHighWaterStore.ClearCacheForTests();
+    }
 
     private static bool IsPausedInStateFiles(string saveDir, string canonicalFeatureId, string? realm)
     {

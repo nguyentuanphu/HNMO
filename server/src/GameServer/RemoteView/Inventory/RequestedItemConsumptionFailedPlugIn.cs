@@ -36,7 +36,7 @@ public class RequestedItemConsumptionFailedPlugIn : IRequestedItemConsumptionFai
         }
 
         await this._player.Connection.SendItemConsumptionFailedAsync(
-            this._player.Attributes[Stats.CurrentHealth].ToUInt16Clamped(),
+            this._player.Attributes[Stats.CurrentHealth].ToShownHealth().ToUInt16Clamped(),
             this._player.Attributes[Stats.CurrentShield].ToUInt16Clamped())
             .ConfigureAwait(false);
     }

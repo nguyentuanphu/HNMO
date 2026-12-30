@@ -564,7 +564,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     public uint MaximumHealth => (uint)(this.Attributes?[Stats.MaximumHealth] ?? 0);
 
     /// <inheritdoc/>
-    public uint CurrentHealth => (uint)(this.Attributes?[Stats.CurrentHealth] ?? 0);
+    public uint CurrentHealth => (this.Attributes?[Stats.CurrentHealth] ?? 0).ToShownHealth();
 
     /// <summary>
     /// Gets or sets a value indicating whether this player is online as a friend and shown as online in its friends friendlists.
@@ -1065,7 +1065,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     public async ValueTask AfterHitTargetAsync(float targetDefense, DamageType? damageType)
     {
         var healthLoss = this.Attributes![Stats.HealthLossAfterHit];
-        this.Attributes.Update(Stats.CurrentHealth, health => health < 1 ? health : Math.Max(health - healthLoss, 1));
+        this.Attributes.Update(Stats.CurrentHealth, health => health.IsHealthLeft() ? Math.Max(health - healthLoss, 1) : health);
 
         await this.DecreaseWeaponDurabilityAfterHitAsync(targetDefense, damageType ?? DamageType.Physical).ConfigureAwait(false);
     }
@@ -2101,6 +2101,20 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     }
 
     /// <summary>
+    /// Gives a character without any health its full health back when it enters a map, like the respawn does it.
+    /// Otherwise, it would walk around there with 0 health, because only a hit makes a character die.
+    /// That's the case when it left the game while it was dead, or when it was moved to another map (e.g. at the end of
+    /// an event) before its respawn.
+    /// </summary>
+    internal void RestoreHealthIfNoneIsLeft()
+    {
+        if (this.Attributes is { } attributes && !attributes[Stats.CurrentHealth].IsHealthLeft())
+        {
+            attributes[Stats.CurrentHealth] = attributes[Stats.MaximumHealth];
+        }
+    }
+
+    /// <summary>
     /// Sets the current map without raising the enter/leave map events, when the player is
     /// removed from the game.
     /// </summary>
@@ -2398,7 +2412,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         var excessDamage = (uint)Math.Max(0, shieldDamage - shield.Previous);
         var healthDamage = hitInfo.HealthDamage + excessDamage;
         var health = attributes.Update(Stats.CurrentHealth, value => value - healthDamage);
-        var isFatal = health.Current < 1;
+        var isFatal = !health.Current.IsHealthLeft();
 
         if (isFinalStreakHit.HasValue)
         {
@@ -2637,6 +2651,25 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     }
 
     /// <summary>
+    /// Gets a value indicating whether the player stands on a map, but still has the state of the map change. It couldn't
+    /// die in this state.
+    /// </summary>
+    private bool IsOnMapInStateOfMapChange
+        => this.IsAlive && this.CurrentMap is not null && this.PlayerState.CurrentState == GameLogic.PlayerState.ChangingMap;
+
+    /// <summary>
+    /// Ends the state of the map change, if the player stands on a map already.
+    /// </summary>
+    internal async ValueTask EndStateOfMapChangeAsync()
+    {
+        if (this.IsOnMapInStateOfMapChange)
+        {
+            this.Logger.LogWarning("Player {Player} is on map {Map} in the state of a map change; continuing.", this, this.CurrentMap);
+            await this.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
     /// Ends the open NPC dialog, party request or trade of the player.
     /// </summary>
     internal async ValueTask EndInteractionsAsync()
@@ -2713,7 +2746,8 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
                                 || this.PlayerState.CurrentState == GameLogic.PlayerState.PartyRequest
                                 || this.PlayerState.CurrentState == GameLogic.PlayerState.TradeRequested
                                 || this.PlayerState.CurrentState == GameLogic.PlayerState.TradeOpened
-                                || this.PlayerState.CurrentState == GameLogic.PlayerState.TradeButtonPressed;
+                                || this.PlayerState.CurrentState == GameLogic.PlayerState.TradeButtonPressed
+                                || this.IsOnMapInStateOfMapChange;
             if (!isInteracting || retries == 0)
             {
                 break;
@@ -2721,6 +2755,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
 
             // Another one was opened in the moment between.
             await this.EndInteractionsAsync().ConfigureAwait(false);
+            await this.EndStateOfMapChangeAsync().ConfigureAwait(false);
         }
 
         Interlocked.CompareExchange(ref this._fatalHit, null, fatalHit);
@@ -3299,6 +3334,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         this.Attributes[Stats.CurrentMana] = this.Attributes[Stats.MaximumMana];
         this.Attributes[Stats.CurrentAbility] = this.Attributes[Stats.MaximumAbility] / 2;
         this.Attributes[Stats.CurrentHealth] = Math.Min(this.Attributes[Stats.CurrentHealth], this.Attributes[Stats.MaximumHealth]);
+        this.RestoreHealthIfNoneIsLeft();
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100:Avoid async void methods", Justification = "Catching all Exceptions.")]

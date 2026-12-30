@@ -125,6 +125,7 @@ public static class WebApplicationExtensions
         services.TryAddSingleton<HostOverviewService>();
         services.TryAddSingleton<BotTestRunService>();
         services.TryAddSingleton<BotAccountTestService>();
+        HNMO.Web.Api.PlayerInspectEndpoints.AddPortalQolServices(services);
         services.AddHostedService(provider => provider.GetRequiredService<BotAccountTestService>());
         services.TryAddSingleton(_ => WebsiteThemePictures.Resolve());
         services.AddSingleton(new LoggingConfigurationService(Path.Combine(Directory.GetCurrentDirectory(), "appsettings.json")));
@@ -261,6 +262,8 @@ public static class WebApplicationExtensions
         app.MapControllers().RequireAuthorization();
         app.MapAdminPanelAuthEndpoints();
         app.MapItemIconEndpoints();
+        HNMO.Web.Api.PlayerInspectEndpoints.MapPlayerInspectEndpoints(app);
+        HNMO.Web.Api.EventsTimetableEndpoints.MapEventsTimetableEndpoints(app);
 
         AdminPanelEnvironment.IsHostingEmbedded = true;
 

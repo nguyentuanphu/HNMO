@@ -132,6 +132,8 @@ public static class LoginNameStates
         new("onboarding.char", Own("Account")),
         new("onboarding.claim") { RowKey = Key("*|{}", Lower) },
         new("onboarding.owed", Own("[].Login")),
+        new("playerInspect.hideEquipment.account") { HasHashedRowKey = true },
+        new("playerInspect.hideEquipment.char") { HasHashedRowKey = true },
         new("playerStore.pendingSale", Own("buyerLogin"), Own("sellerLogin")),
         new("resets", Own("Characters.*.Login"), Log("Log[].Login")),
         new("resets.char", Own("Login")),

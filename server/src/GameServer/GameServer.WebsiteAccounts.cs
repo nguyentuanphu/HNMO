@@ -57,7 +57,7 @@ public sealed partial class GameServer : IWebsiteAccountGameServer
 
         var mapId = (int)(player.CurrentMap?.Definition?.Number ?? 0);
         var mapName = player.CurrentMap?.Definition is { } currentMap ? LiveNames.English(currentMap.Name) : string.Empty;
-        var hp = (int)(player.Attributes?[Stats.CurrentHealth] ?? 0);
+        var hp = (int)(player.Attributes?[Stats.CurrentHealth] ?? 0).ToShownHealth();
         var maxHp = (int)(player.Attributes?[Stats.MaximumHealth] ?? 0);
         var mp = (int)(player.Attributes?[Stats.CurrentMana] ?? 0);
         var maxMp = (int)(player.Attributes?[Stats.MaximumMana] ?? 0);

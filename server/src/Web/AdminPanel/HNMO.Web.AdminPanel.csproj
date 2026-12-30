@@ -55,6 +55,8 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\..\..\..\client\web\bridge\HpkCodec.cs" Link="Services\HpkCodec.cs" />
+    <Compile Include="..\Api\PlayerInspectEndpoints.cs" Link="API\PlayerInspectEndpoints.cs" />
+    <Compile Include="..\Api\EventsTimetableEndpoints.cs" Link="API\EventsTimetableEndpoints.cs" />
     <Compile Update="Properties\Resources.Designer.cs">
       <DesignTime>True</DesignTime>
       <AutoGen>True</AutoGen>

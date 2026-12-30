@@ -49,7 +49,7 @@ public class UpdateCharacterStatsPlugIn : IUpdateCharacterStatsPlugIn
             this._player.Attributes[Stats.BaseAgility].ToUInt16Clamped(),
             this._player.Attributes[Stats.BaseVitality].ToUInt16Clamped(),
             this._player.Attributes[Stats.BaseEnergy].ToUInt16Clamped(),
-            this._player.Attributes[Stats.CurrentHealth].ToUInt16Clamped(),
+            this._player.Attributes[Stats.CurrentHealth].ToShownHealth().ToUInt16Clamped(),
             this._player.Attributes[Stats.MaximumHealth].ToUInt16Clamped(),
             this._player.Attributes[Stats.CurrentMana].ToUInt16Clamped(),
             this._player.Attributes[Stats.MaximumMana].ToUInt16Clamped(),

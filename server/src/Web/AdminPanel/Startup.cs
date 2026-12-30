@@ -119,6 +119,7 @@ public class Startup
         services.TryAddSingleton<HostBrandState>();
         services.TryAddScoped<ISetupWizardBrandAdapter, BrandSetupWizardAdapter>();
         services.TryAddSingleton(_ => WebsiteThemePictures.Resolve());
+        HNMO.Web.Api.PlayerInspectEndpoints.AddPortalQolServices(services);
     }
 
     /// <summary>
@@ -167,6 +168,8 @@ public class Startup
                 .AddInteractiveServerRenderMode();
             endpoints.MapControllers().RequireAuthorization();
             endpoints.MapAdminPanelAuthEndpoints();
+            HNMO.Web.Api.PlayerInspectEndpoints.MapPlayerInspectEndpoints(endpoints);
+            HNMO.Web.Api.EventsTimetableEndpoints.MapEventsTimetableEndpoints(endpoints);
         });
     }
 }
