@@ -21,7 +21,13 @@
 #include "World/GameMaps/GM_Kanturu_3rd.h"
 #include "Render/Text/CUIRenderText.h"
 #include "GameLogic/DevQa/DevQaBotStudio.h"
+#include "UI/Core/WindowSystem.h"
+#include "UI/QoL/EquipmentInspectWindow.h"
+#include "UI/QoL/EventsTimetableWindow.h"
 #include "Core/Text/Utf8.h"
+#include "Core/Platform/GameWindow.h"
+#include "Audio/DSPlaySound.h"
+#include <SDL3/SDL_video.h>
 #include <ctime>
 
 // DevEditor forward declarations (must be at global scope)
@@ -277,6 +283,72 @@ void mu::ui::window::CNameWindow::RenderLabels()
             const std::wstring wline = Core::Text::FromUtf8(line);
             g_pRenderText->RenderText(320, 26, wline.c_str(), 0, 0, RT3_WRITE_CENTER);
             g_pRenderText->SetFont(g_hFont);
+        }
+    }
+
+    {
+        const auto& inspectWin = UI::QoL::GlobalEquipmentInspectWindow();
+        if (inspectWin.IsOpen())
+        {
+            const auto vm = inspectWin.BuildViewModel("en", static_cast<int>(WindowWidth), static_cast<int>(WindowHeight));
+            char headerBuf[160]{};
+            if (vm.hiddenByTarget)
+            {
+                std::snprintf(headerBuf, sizeof(headerBuf), "%s — %s", vm.titleText.c_str(), vm.statusMessage.c_str());
+            }
+            else if (vm.character.has_value())
+            {
+                std::snprintf(headerBuf, sizeof(headerBuf), "%s: %s (Lv.%d R.%d) [%zu slots]",
+                              vm.titleText.c_str(), vm.character->characterName.c_str(),
+                              vm.character->level, vm.character->resetCount, vm.slots.size());
+            }
+            if (headerBuf[0] != '\0')
+            {
+                g_pRenderText->SetFont(g_hFontBold);
+                g_pRenderText->SetTextColor(255, 230, 170, 255);
+                g_pRenderText->SetBgColor(16, 20, 30, 220);
+                const std::wstring wHeader = Core::Text::FromUtf8(headerBuf);
+                g_pRenderText->RenderText(320, 44, wHeader.c_str(), 0, 0, RT3_WRITE_CENTER);
+                g_pRenderText->SetFont(g_hFont);
+            }
+        }
+
+        auto& eventsWin = UI::QoL::GlobalEventsTimetableWindow();
+        if (eventsWin.IsFeatureEnabled())
+        {
+            const std::int64_t clientNow = static_cast<std::int64_t>(std::time(nullptr));
+            const std::int64_t serverNow = eventsWin.GetServerAdjustedNowSeconds(clientNow);
+            const bool audioMuted = (g_pOption != nullptr && g_pOption->GetVolumeLevel() <= 0);
+#ifdef _WIN32
+            const bool minimized = (g_hWnd != nullptr && IsIconic(g_hWnd) != FALSE);
+#else
+            SDL_Window* const sdlWin = Core::Platform::GameWindow();
+            const bool minimized = (sdlWin != nullptr && (SDL_GetWindowFlags(sdlWin) & SDL_WINDOW_MINIMIZED) != 0);
+#endif
+            eventsWin.PollDueReminders(
+                serverNow,
+                "en",
+                audioMuted,
+                minimized,
+                [](std::string_view, int) { PlayBuffer(SOUND_CLICK01); },
+                [](std::string_view title, std::string_view body) {
+                    return UI::QoL::EventsTimetableWindow::TryShowWindowsTrayNotification(
+                        g_hWnd, title, body);
+                });
+
+            if (eventsWin.IsOpen())
+            {
+                const auto vm = eventsWin.BuildViewModel("en", clientNow, static_cast<int>(WindowWidth));
+                char evBuf[160]{};
+                std::snprintf(evBuf, sizeof(evBuf), "%s | Events: %zu | Rev: %lld",
+                              vm.titleText.c_str(), vm.rows.size(), static_cast<long long>(vm.scheduleRevision));
+                g_pRenderText->SetFont(g_hFontBold);
+                g_pRenderText->SetTextColor(180, 235, 255, 255);
+                g_pRenderText->SetBgColor(16, 20, 30, 220);
+                const std::wstring wEv = Core::Text::FromUtf8(evBuf);
+                g_pRenderText->RenderText(320, 62, wEv.c_str(), 0, 0, RT3_WRITE_CENTER);
+                g_pRenderText->SetFont(g_hFont);
+            }
         }
     }
     DisableAlphaBlend();

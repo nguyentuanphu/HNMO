@@ -552,3 +552,12 @@ mu_add_test(
         ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
     LINK_LIBS MuClient
 )
+
+mu_add_test(
+    NAME inspect_and_events_tests
+    SOURCES
+        test_inspect_and_events.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/UI/QoL/EquipmentInspectWindow.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/UI/QoL/EventsTimetableWindow.cpp
+)
+target_include_directories(inspect_and_events_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)
