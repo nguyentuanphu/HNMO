@@ -1069,13 +1069,16 @@ void CHnmoBugReportWindow::Submit()
     if (SocketClient == nullptr || !b.GetModel().canSend)
         return;
     SyncField(b, &BugReportRmlModel::canSend, "can_send", false);
+#ifdef HNMO_APP_VERSION
+    const std::string_view clientVersion = HNMO_APP_VERSION;
+#else
+    const std::string_view clientVersion = "desktop";
+#endif
     const Core::Utilities::BugReportContextInput ctx{
-        GameConfig::GetInstance().GetClientVersion().empty()
-            ? std::string_view("desktop")
-            : std::string_view(GameConfig::GetInstance().GetClientVersion()),
+        clientVersion,
         static_cast<int>(WindowWidth),
         static_cast<int>(WindowHeight),
-        GameConfig::GetInstance().GetTargetFps(),
+        GameConfig::GetInstance().GetFpsCap(),
         IsVietnamese() ? "vi" : "en",
         {},
     };
