@@ -8,7 +8,7 @@ import {
   TITLE_GLOW_LABELS,
   buildOverheadTitle,
   validateShaderTintConfig,
-} from '../src/ui/customTitlesAndShaderTint.ts';
+} from '../public/js/ui/customTitlesAndShaderTint.js';
 
 test('overhead title sanitizes XSS, strips bidi/URLs, preserves VI code points, and caps length', () => {
   const title = buildOverheadTitle({

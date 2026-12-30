@@ -9,7 +9,7 @@ import {
   normalizeWeatherMode,
   resolveWeatherLightingProfile,
   stepWeatherParticles,
-} from '../src/ui/mapWeatherFestival.ts';
+} from '../public/js/ui/mapWeatherFestival.js';
 
 test('supports all 6 weather/festival modes with EN/VI labels and <2% GPU budget', () => {
   for (const mode of VALID_WEATHER_MODES) {
