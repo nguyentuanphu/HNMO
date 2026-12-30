@@ -1,0 +1,86 @@
+@using System.Globalization
+@using HNMO.Web.AdminPanel.Services
+
+<div class="card border-secondary mb-3" id="referral-progress-card">
+    <div class="card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2">
+            <strong>@L("Referral Time-Gate Progress", "Tiến độ Mốc Thời gian Giới thiệu")</strong>
+            <InfoTip WhatItChangesEn="Displays read-only referral qualification steps (Installed -> Verifying -> Qualified) and remaining time-gate countdown."
+                     WhatItChangesVi="Hiển thị tiến trình xác minh giới thiệu (Đã cài -> Đang xác minh -> Đạt chuẩn) và thời gian đếm ngược."
+                     ImpactEn="Fail-closed when Hub is offline or disabled; prevents duplicate or instant self-referral abuse."
+                     ImpactVi="Tự khóa an toàn khi Hub tắt hoặc ngoại tuyến; ngăn gian lận tự mời tức thì."
+                     RequiresRestart="false" />
+        </div>
+        <span class="badge @this.StatusBadgeClass" id="referral-stage-badge">@this.StatusBadgeText</span>
+    </div>
+    <div class="card-body">
+        @if (!this.HubEnabled)
+        {
+            <div class="alert alert-secondary py-2 mb-0" id="referral-fail-closed-notice">
+                @L("Hub Referral Time-Gate tracking is disabled (fail-closed).", "Theo dõi Mốc Thời gian Giới thiệu đang tắt (khóa an toàn).")
+            </div>
+        }
+        else
+        {
+            <div class="d-flex align-items-center flex-wrap gap-2 mb-2" id="referral-pipeline-steps">
+                <span class="badge @(this.StageIndex >= 1 ? "text-bg-primary" : "text-bg-light text-dark")">
+                    1. @L("Installed", "Đã cài đặt")
+                </span>
+                <span>→</span>
+                <span class="badge @(this.StageIndex >= 2 ? "text-bg-warning" : "text-bg-light text-dark")">
+                    2. @L($"Verifying ({this.ActiveDays}/{this.RequiredDays}d, {this.UptimeHours}/{this.RequiredHours}h)",
+                          $"Đang xác minh ({this.ActiveDays}/{this.RequiredDays} ngày, {this.UptimeHours}/{this.RequiredHours} giờ)")
+                </span>
+                <span>→</span>
+                <span class="badge @(this.StageIndex >= 3 ? "text-bg-success" : "text-bg-light text-dark")">
+                    3. @L("Qualified ✓", "Đạt chuẩn ✓")
+                </span>
+            </div>
+            <div class="small text-muted" id="referral-countdown-label">
+                @L($"Remaining time-gate window: {this.RemainingHours}h", $"Thời gian chờ còn lại: {this.RemainingHours} giờ")
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    /// <summary>Gets or sets whether Hub referral tracking is enabled.</summary>
+    [Parameter]
+    public bool HubEnabled { get; set; }
+
+    /// <summary>Gets or sets the current stage index (0=Disabled, 1=Installed, 2=Verifying, 3=Qualified).</summary>
+    [Parameter]
+    public int StageIndex { get; set; } = 2;
+
+    /// <summary>Gets or sets active days verified so far.</summary>
+    [Parameter]
+    public int ActiveDays { get; set; } = 2;
+
+    /// <summary>Gets or sets required active days.</summary>
+    [Parameter]
+    public int RequiredDays { get; set; } = 3;
+
+    /// <summary>Gets or sets active uptime hours verified so far.</summary>
+    [Parameter]
+    public int UptimeHours { get; set; } = 16;
+
+    /// <summary>Gets or sets required uptime hours.</summary>
+    [Parameter]
+    public int RequiredHours { get; set; } = 24;
+
+    /// <summary>Gets or sets remaining hours in the verification window.</summary>
+    [Parameter]
+    public int RemainingHours { get; set; } = 8;
+
+    private string StatusBadgeClass => !this.HubEnabled
+        ? "text-bg-secondary"
+        : this.StageIndex >= 3 ? "text-bg-success" : "text-bg-warning";
+
+    private string StatusBadgeText => !this.HubEnabled
+        ? L("Disabled (Fail-Closed)", "Đang tắt (Khóa an toàn)")
+        : this.StageIndex >= 3
+            ? L("Qualified ✓", "Đạt chuẩn ✓")
+            : L("Verifying", "Đang xác minh");
+
+    private static string L(string en, string vi) => Wave6HubBrainI18nCatalog.L(en, vi);
+}
