@@ -135,6 +135,14 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
     private IReadOnlyList<CashShopPackage> PackagesToPutOnSale =>
         this.FilteredPackages.Where(p => !p.IsForSale && CashShopCatalogCheck.CanBeSold(p, this.IsClassicSeason)).ToList();
 
+    private IReadOnlyList<CashShopPackage> ReadyToEnablePackages => this._configuration is null
+        ? []
+        : this.OrderedPackages
+            .Where(p => !p.IsForSale
+                && CashShopCatalogCheck.CanBeSold(p, this.IsClassicSeason)
+                && CashShopCatalogCheck.GetIssues(this._configuration, p, this.IsClassicSeason).Count == 0)
+            .ToList();
+
     private IReadOnlyList<CashShopPackage> PackagesToTakeOffSale =>
         this.FilteredPackages.Where(p => p.IsForSale).ToList();
 
@@ -764,6 +772,41 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
         {
             this._isSavingSale = false;
             this._saleQuestion = null;
+        }
+    }
+
+    private async Task EnableAllReadyPackagesAsync()
+    {
+        if (this._isSavingSale)
+        {
+            return;
+        }
+
+        var ready = this.ReadyToEnablePackages;
+        if (ready.Count == 0)
+        {
+            return;
+        }
+
+        this._isSavingSale = true;
+        try
+        {
+            foreach (var package in ready)
+            {
+                package.IsForSale = true;
+            }
+
+            if (!await this.SaveAsync().ConfigureAwait(true))
+            {
+                foreach (var package in ready)
+                {
+                    package.IsForSale = false;
+                }
+            }
+        }
+        finally
+        {
+            this._isSavingSale = false;
         }
     }
 

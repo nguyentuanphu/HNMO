@@ -82,6 +82,19 @@ public partial class MerchantShops : IDisposable
         }
     }
 
+    private static string L(string en, string vi)
+        => string.Equals(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase)
+            ? vi
+            : en;
+
+    private void AutoPlaceDraft(ShopDraft draft)
+    {
+        var moved = draft.AutoPlaceAll();
+        this._notice = moved > 0
+            ? L($"Auto-placed {moved} item(s) inside the 8x15 grid.", $"Đã tự động xếp {moved} vật phẩm gọn trong khung 8x15.")
+            : L("All items already fit cleanly inside the 8x15 grid.", "Mọi vật phẩm đã nằm gọn trong khung 8x15.");
+    }
+
     private static string SummaryText(ShopChangeSummary summary) => string.Format(Resources.ShopEditorSummary, summary.Added, summary.Removed, summary.Moved, summary.Updated);
 
     private static MerchantShopRow MakeRow(MonsterDefinition merchant, IEnumerable<MonsterSpawnArea> spawns)

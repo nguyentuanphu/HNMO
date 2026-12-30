@@ -187,6 +187,15 @@
                     {
                         var notOnSale = this.PackagesToPutOnSale.Count;
                         var onSale = this.PackagesToTakeOffSale.Count;
+                        var readyCount = this.ReadyToEnablePackages.Count;
+                        <button type="button"
+                                title="@L("Enable every package that is ready to sell with zero missing items", "Bật bán mọi gói đã sẵn sàng và không thiếu vật phẩm")"
+                                class="btn btn-sm btn-success"
+                                id="cashshop-enable-ready-btn"
+                                disabled="@(readyCount == 0 || this._isSavingSale)"
+                                @onclick="this.EnableAllReadyPackagesAsync">
+                            @L($"Enable All Ready Packages ({readyCount})", $"Bật tất cả gói sẵn sàng ({readyCount})")
+                        </button>
                         <button type="button"
                                 title="@L("Players can then buy every package which the search and filters find", "Người chơi sẽ mua được mọi gói mà ô tìm kiếm và bộ lọc tìm thấy")"
                                 class="btn btn-sm btn-outline-secondary"
@@ -269,6 +278,10 @@
                                             @if (isSellable && issues.Count == 0)
                                             {
                                                 <span class="small text-success fw-semibold">@L("Players can buy it", "Người chơi mua được")</span>
+                                            }
+                                            @foreach (var diag in CashShopCatalogCheck.GetDiagnosticBadges(pkg, this.IsClassicSeason))
+                                            {
+                                                <span class="badge @diag.CssClass cashshop-diag-badge" id="pkg-diag-@diag.Key-@pkg.PackageSequence">@diag.Label</span>
                                             }
                                         </div>
                                         @if (issues.Count > 0)
