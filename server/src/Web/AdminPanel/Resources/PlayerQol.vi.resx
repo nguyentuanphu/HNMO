@@ -70,7 +70,7 @@
     <value>Nhẫn (Phải)</value>
   </data>
   <data name="Events_HudButton" xml:space="preserve">
-    <value>Sự kiện (F8)</value>
+    <value>Sự kiện</value>
   </data>
   <data name="Events_TableTitle" xml:space="preserve">
     <value>Lịch Sự kiện &amp; Nhắc giờ</value>

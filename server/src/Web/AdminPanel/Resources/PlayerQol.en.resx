@@ -70,7 +70,7 @@
     <value>Ring (Right)</value>
   </data>
   <data name="Events_HudButton" xml:space="preserve">
-    <value>Events (F8)</value>
+    <value>Events</value>
   </data>
   <data name="Events_TableTitle" xml:space="preserve">
     <value>Event Timetable &amp; Reminders</value>
