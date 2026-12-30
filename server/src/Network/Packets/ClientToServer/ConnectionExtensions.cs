@@ -7446,4 +7446,5 @@ public static class ConnectionExtensions
         }
 
         await connection.SendAsync(WritePacket).ConfigureAwait(false);
-    }}
+    }
+}

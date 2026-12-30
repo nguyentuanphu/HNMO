@@ -64,6 +64,10 @@
       "kind": "desktop",
       "desktopRml": "in_game_shop.rml"
     },
+    "cashShopBuyRequest.ts": {
+      "kind": "helper",
+      "note": "Pure CashShopItemBuyRequest builder and server PurchaseAsync parity validator."
+    },
     "cashShopReceiptFormatter.ts": {
       "kind": "helper",
       "note": "Cash shop purchase receipt formatting helper."
@@ -139,6 +143,10 @@
     "currencyInputGuard.ts": {
       "kind": "helper",
       "note": "Safe numeric currency input clamping and formatting guard."
+    },
+    "customTitlesAndShaderTint.ts": {
+      "kind": "helper",
+      "note": "Overhead title, guild crest glow, and <5KB shader-tint reskin validator."
     },
     "duelAndGens.ts": {
       "kind": "helper",
@@ -374,6 +382,14 @@
     "mapNameBanner.ts": {
       "kind": "desktop",
       "desktopRml": "map_name.rml"
+    },
+    "mapOverrideRenderer.ts": {
+      "kind": "helper",
+      "note": "Lightweight fail-closed map-override.json renderer (zero editor code)."
+    },
+    "mapWeatherFestival.ts": {
+      "kind": "helper",
+      "note": "Lightweight per-map weather and festival lighting/particle model."
     },
     "marketWidget.ts": {
       "kind": "planned",
