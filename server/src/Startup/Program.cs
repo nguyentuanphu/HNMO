@@ -2688,6 +2688,17 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                         ? WorldDatabaseSeedStatus.Empty
                         : WorldDatabaseSeedStatus.DatabaseMissing;
             var gateAction = EvaluateRealmStartGate(seedStatus, explicitInit, HostMode);
+            if (gateAction == RealmStartGateAction.Refuse && seedStatus == WorldDatabaseSeedStatus.Empty)
+            {
+                using var probeContext = contextProvider.CreateNewContext();
+                var recovery = await DataUpdateService.CheckEmptySchemaRecoveryAsync(probeContext).ConfigureAwait(false);
+                if (recovery.ShouldResumeInitialSeeding)
+                {
+                    this._logger.Warning("{Reason}", recovery.ReasonEn);
+                    gateAction = RealmStartGateAction.Initialize;
+                }
+            }
+
             if (gateAction == RealmStartGateAction.Refuse)
             {
                 throw new StartupCancelledException(
@@ -2832,6 +2843,18 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         // The changes are not published: nothing listens to them yet, and the change listener
         // would require the context provider which is created right now.
         var updateContextProvider = new PersistenceContextProvider(loggerFactory, null);
+        using (var probeContext = updateContextProvider.CreateNewContext())
+        {
+            var recovery = await DataUpdateService.CheckEmptySchemaRecoveryAsync(probeContext).ConfigureAwait(false);
+            if (recovery.ShouldResumeInitialSeeding)
+            {
+                this._logger.Warning(
+                    "Empty-Schema Auto-Recovery triggered before updates: {Reason} Skipping mandatory updates on unseeded schema instead of failing with 'No data installed'.",
+                    recovery.ReasonEn);
+                return;
+            }
+        }
+
         var plugInManager = await CreateUpdatePlugInManagerAsync(updateContextProvider, loggerFactory).ConfigureAwait(false);
         var updateService = new DataUpdateService(updateContextProvider, plugInManager);
         var updates = await updateService.DetermineMandatoryUpdatesAsync().ConfigureAwait(false);
