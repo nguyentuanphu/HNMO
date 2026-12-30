@@ -27,6 +27,10 @@ public class SaveErrorTests
         [
             new ObjectDisposedException("name"), CreateError("23505"), new PersistenceConflictException("text", CreateError("23505")), new PersistenceConflictException("text"),
             new DbUpdateException("text", CreateError("23505")), new ArgumentException("text"), new OperationCanceledException(), new NpgsqlException("text"),
+            new InvalidOperationException("text", new NpgsqlException("text")),
+            new InvalidOperationException("text", new TimeoutException("text")),
+            new PersistenceConflictException("text", new InvalidOperationException("text", new NpgsqlException("text"))),
+            new PersistenceConflictException("text", new InvalidOperationException("text", new TimeoutException("text"))),
         ];
         Assert.That(transient.Where(x => !SaveErrors.IsTransient(x)), Is.Empty);
         Assert.That(others.Where(SaveErrors.IsTransient), Is.Empty);
