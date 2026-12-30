@@ -166,5 +166,4 @@
 #btn_save_label, #btn_init_label { --fit-w: 50px; white-space: nowrap; font-size: 0.88em; }
 #btn_save, #btn_save_label { left: 118px; top: 388px; width: 52px; height: 24px; }
 #btn_init, #btn_init_label { left: 62px; top: 388px; width: 52px; height: 24px; }
-#btn_save_label { width: 52px; height: 24px; line-height: 24px; }
-#btn_init_label { width: 52px; height: 24px; line-height: 24px; }
+#panel #btn_save_label .text-fit, #panel #btn_init_label .text-fit { display: inline-block; width: 100%; text-align: center; line-height: 24px; }
