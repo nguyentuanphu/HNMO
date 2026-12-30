@@ -1,5 +1,39 @@
-/* Modern theme for the MU Helper mini control bar + hero position readout -- flat programmatic
-   chrome, no legacy sprite art. Same layout as themes/legacy/mu_helper_bar.rcss. */
+/* Modern theme for the MU Helper mini control bar + hero position readout -- uses 100% authentic
+   Data/Interface/ sprite art (same textures as legacy/classic), zero CSS rounded pills or flat dots. */
+
+@spritesheet muhelper-seg-a-sheet
+{
+	src: "../../../Minimap_positionA.tga";
+	muhelper-seg-a-image: 0px 0px 22px 25px;
+}
+@spritesheet muhelper-seg-b-sheet
+{
+	src: "../../../Minimap_positionB.tga";
+	muhelper-seg-b-image: 3px 0px 19px 25px;
+}
+@spritesheet muhelper-seg-c-sheet
+{
+	src: "../../../MacroUI/Minimap_positionC.tga";
+	muhelper-seg-c-image: 0px 0px 73px 20px;
+}
+@spritesheet muhelper-config-sheet
+{
+	src: "../../../MacroUI/MacroUI_Setup.tga";
+	muhelper-config-image: 0px 0px 18px 13px;
+	muhelper-config-hover: 0px 13px 18px 13px;
+}
+@spritesheet muhelper-start-sheet
+{
+	src: "../../../MacroUI/MacroUI_Start.tga";
+	muhelper-start-image: 0px 0px 18px 13px;
+	muhelper-start-hover: 0px 13px 18px 13px;
+}
+@spritesheet muhelper-stop-sheet
+{
+	src: "../../../MacroUI/MacroUI_Stop.tga";
+	muhelper-stop-image: 0px 0px 18px 13px;
+	muhelper-stop-hover: 0px 13px 18px 13px;
+}
 
 #panel.workspace-placed { transform-origin: left top; }
 #panel {
@@ -7,16 +41,38 @@
 	width: 207dp;
 	height: 25dp;
 	font-family: "token(font-body)";
-	font-size: 11dp;
-	background-color: rgba(15, 16, 13, 190);
-	border: 1dp token(border-frame);
-	border-radius: token(radius-sm)dp;
+	font-size: 1rem;
+	background-color: transparent;
+	border-width: 0;
+	border-radius: 0;
 }
 
-/* No legacy seam art -- the three segments collapse into #panel's own flat fill; elements stay in
-   the document (data bindings target them by id) but render nothing of their own. */
-#seg_a, #seg_b, #seg_c {
-	display: none;
+#seg_a {
+	position: absolute;
+	left: 0dp;
+	top: 0dp;
+	width: 22dp;
+	height: 25dp;
+	decorator: image(muhelper-seg-a-image);
+	pointer-events: none;
+}
+#seg_b {
+	position: absolute;
+	left: 22dp;
+	top: 0dp;
+	width: 112dp;
+	height: 25dp;
+	decorator: image(muhelper-seg-b-image);
+	pointer-events: none;
+}
+#seg_c {
+	position: absolute;
+	left: 134dp;
+	top: 0dp;
+	width: 73dp;
+	height: 20dp;
+	decorator: image(muhelper-seg-c-image);
+	pointer-events: none;
 }
 
 #text {
@@ -34,34 +90,22 @@
 
 .mu-btn {
 	position: absolute;
-	top: 2dp;
+	top: 0dp;
 	width: 18dp;
 	height: 13dp;
 	cursor: pointer;
 	pointer-events: auto;
-	background-color: token(surface-control);
-	border: 1dp token(border-frame);
-	border-radius: 2dp;
+	background-color: transparent;
+	border-width: 0;
+	border-radius: 0;
 }
-.mu-btn:hover {
-	background-color: token(accent-steel);
-	border: 1dp token(accent-steel);
-}
-#btn_config { left: 153dp; }
-#btn_start  { left: 171dp; }
-#btn_stop   { left: 171dp; }
+#btn_config { left: 153dp; decorator: image(muhelper-config-image); }
+#btn_start  { left: 171dp; decorator: image(muhelper-start-image); }
+#btn_stop   { left: 171dp; decorator: image(muhelper-stop-image); }
+#btn_config:hover { decorator: image(muhelper-config-hover); }
+#btn_start:hover  { decorator: image(muhelper-start-hover); }
+#btn_stop:hover   { decorator: image(muhelper-stop-hover); }
 
-/* Plain colored dot per button (no icon art) -- config: neutral, start: success, stop: danger. */
 .dot {
-	position: absolute;
-	left: 50%;
-	top: 50%;
-	width: 6dp;
-	height: 6dp;
-	transform: translate(-50%, -50%);
-	border-radius: 3dp;
-	pointer-events: none;
+	display: none;
 }
-#btn_config .dot { background-color: token(semantic-neutral); }
-#btn_start .dot  { background-color: token(semantic-success); }
-#btn_stop .dot   { background-color: token(semantic-danger); }

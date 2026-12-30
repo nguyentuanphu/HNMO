@@ -151,14 +151,17 @@ function skillDecorator(skill: number): string {
 const textPx = (_scale: number) => nativeTextPx();
 
 interface ConfigLabels {
-  title: string; tab_hunting: string; tab_obtaining: string; tab_other: string; tab_extras: string; tab_ultimate: string;
+  title: string; tab_hunting: string; tab_recovery: string; tab_obtain: string; tab_obtaining: string; tab_other: string; tab_extras: string; tab_ultimate: string; tab_presets: string;
+  sec_combat: string; sec_recovery: string; sec_buffs: string; sec_loot: string; sec_patrol: string; sec_hud: string;
   range: string; distance: string; basic_skill: string; activation_skill1: string; activation_skill2: string; seconds: string;
   extension_used: string; extension_none: string;
-  potion: string; long_distance: string; orig_position: string; delay: string; condition: string; combo: string;
+  potion: string; potion_pct: string; heal_pct: string; party_heal: string; party_heal_pct: string; party_buff_all: string; buff_interval: string;
+  long_distance: string; orig_position: string; delay: string; condition: string; combo: string;
+  cond_near: string; cond_atk: string; cond_2: string; cond_3: string; cond_4: string; cond_5: string;
   fallback: string; buff_duration: string; use_pet: string; party: string; auto_heal: string; drain_life: string;
   raven_cease: string; raven_auto: string; raven_together: string;
   repair: string; pick_all: string; pick_selected: string; pick_jewel: string; pick_ancient: string; pick_zen: string;
-  pick_excellent: string; pick_extra: string; auto_friend: string; auto_guild: string; auto_defend: string;
+  pick_excellent: string; pick_extra: string; extra_filter_count: string; auto_friend: string; auto_guild: string; auto_defend: string;
   setting: string; add: string; remove: string; save: string; init: string; close_tip: string;
 }
 
@@ -247,17 +250,23 @@ interface PickerModel extends RmlModel {
 
 // The windows' texts (the desktop's English strings).
 const CONFIG_LABELS: ConfigLabels = {
-  title: 'Auto Play', tab_hunting: 'Hunting', tab_obtaining: 'Obtaining', tab_other: 'Other Settings',
-  tab_extras: 'Extras', tab_ultimate: 'Ultimate',
+  title: 'Auto Play', tab_hunting: 'Hunting', tab_recovery: 'Recovery', tab_obtain: 'Obtain',
+  tab_obtaining: 'Obtaining', tab_other: 'Other Settings', tab_extras: 'Extras', tab_ultimate: 'Ultimate', tab_presets: 'Presets',
+  sec_combat: 'Combat & Skills', sec_recovery: 'Recovery', sec_buffs: 'Buffs & Party', sec_loot: 'Loot & Repair', sec_patrol: 'Patrol & Off-Level', sec_hud: 'Session Stats',
   range: 'Range', distance: 'Distance', basic_skill: 'Basic Skill', activation_skill1: 'Activation Skill 1',
   activation_skill2: 'Activation Skill 2', seconds: 's',
   extension_used: 'Used Extension function', extension_none: 'No Extension Function Being Used',
-  potion: 'Potion', long_distance: 'Long-Distance Counter Attack', orig_position: 'Original Position', delay: 'Delay',
-  condition: 'Con', combo: 'Combo', fallback: 'Basic Attack Fallback', buff_duration: 'Buff Duration',
+  potion: 'Potion', potion_pct: 'HP %', heal_pct: 'Heal %', party_heal: 'Party Heal', party_heal_pct: 'Party HP %',
+  party_buff_all: 'Buff All Party', buff_interval: 'Interval (s)',
+  long_distance: 'Long-Distance Counter Attack', orig_position: 'Original Position', delay: 'Delay',
+  condition: 'Con', combo: 'Combo',
+  cond_near: 'Near', cond_atk: 'Attacking', cond_2: '2+', cond_3: '3+', cond_4: '4+', cond_5: '5+',
+  fallback: 'Basic Attack Fallback', buff_duration: 'Buff Duration',
   use_pet: 'Use Dark Spirits', party: 'Party', auto_heal: 'Auto Heal', drain_life: 'Drain Life',
   raven_cease: 'Cease Attack', raven_auto: 'Auto Attack', raven_together: 'Attack Together',
   repair: 'Repair Item', pick_all: 'Pick All Near Items', pick_selected: 'Pick Selected Items', pick_jewel: 'Jewel/Gem',
   pick_ancient: 'Set Item', pick_zen: 'Zen', pick_excellent: 'Excellent Item', pick_extra: 'Add Extra Item',
+  extra_filter_count: '',
   auto_friend: 'Auto accept - Friend', auto_guild: 'Auto accept - Guild Member', auto_defend: 'PVP Counterattack',
   setting: 'Setting', add: 'Add', remove: 'Delete', save: 'Save Setting', init: 'Initialization', close_tip: 'Close',
 };
