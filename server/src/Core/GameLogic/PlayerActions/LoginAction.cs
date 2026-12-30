@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.PlayerActions;
 
 using System.Threading;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Seasons;
 using HNMO.GameLogic.Views.Login;
 using HNMO.Persistence;
 using Microsoft.Extensions.Logging;
@@ -79,6 +80,24 @@ public class LoginAction
             return refusal;
         }
 
+        SharedAccount? mirrored = null;
+        if (SharedAccountStore.Current is { } sharedStore)
+        {
+            var (shared, failed) = await SeasonSharedAccounts.MirrorAccountOnLoginAsync(player, sharedStore, loginName).ConfigureAwait(false);
+            if (failed)
+            {
+                return LoginResult.ConnectionError;
+            }
+
+            if (shared is null)
+            {
+                rules.RecordAttempt(player, loginName, false);
+                return LoginResult.InvalidPassword;
+            }
+
+            mirrored = shared;
+        }
+
         var account = await findAccount().ConfigureAwait(false);
         rules.RecordAttempt(player, loginName, account is not null);
         if (account is null)
@@ -98,9 +117,10 @@ public class LoginAction
             await player.GameContext.OfflinePlayerManager.StopAsync(account.LoginName).ConfigureAwait(false);
         }
 
+        var mirroredCoins = mirrored?.Coins;
         if (player.GameContext is not IGameServerContext context)
         {
-            return await EstablishAsync(player, account, wasOffline).ConfigureAwait(false);
+            return await EstablishAsync(player, account, wasOffline, mirroredCoins).ConfigureAwait(false);
         }
 
         if (!context.TryReserveLoginPlace())
@@ -110,7 +130,7 @@ public class LoginAction
 
         try
         {
-            return await EstablishAsync(player, account, wasOffline).ConfigureAwait(false);
+            return await EstablishAsync(player, account, wasOffline, mirroredCoins).ConfigureAwait(false);
         }
         finally
         {
@@ -122,17 +142,18 @@ public class LoginAction
     /// <param name="player">The player.</param>
     /// <param name="account">The account, as it was loaded for the checks.</param>
     /// <param name="isOutdated">Whether somebody else has saved the account since then.</param>
-    private static async ValueTask<LoginResult> EstablishAsync(Player player, Account account, bool isOutdated)
+    /// <param name="mirroredCoins">Authoritative coin balances mirrored from the shared account store, if enabled.</param>
+    private static async ValueTask<LoginResult> EstablishAsync(Player player, Account account, bool isOutdated, CoinBalances? mirroredCoins)
     {
         if (account.IsTemplate)
         {
             return JoinRequirementCheck.Refuse(player, account) is { } reason ? reason
-                : await CompleteAsync(player, MakeCopy(player, account)).ConfigureAwait(false) ? LoginResult.Ok : LoginResult.ConnectionError;
+                : await CompleteAsync(player, MakeCopy(player, account), mirroredCoins: null).ConfigureAwait(false) ? LoginResult.Ok : LoginResult.ConnectionError;
         }
 
         if (player.GameContext is not IGameServerContext { LoginServer: { } logins } server)
         {
-            return await CompleteAsync(player, isOutdated ? await ReloadAsync(player, account).ConfigureAwait(false) : account).ConfigureAwait(false) ? LoginResult.Ok : LoginResult.ConnectionError;
+            return await CompleteAsync(player, isOutdated ? await ReloadAsync(player, account).ConfigureAwait(false) : account, mirroredCoins: mirroredCoins).ConfigureAwait(false) ? LoginResult.Ok : LoginResult.ConnectionError;
         }
 
         if (await TryEstablishSessionAsync(player, account, server).ConfigureAwait(false) is null)
@@ -181,6 +202,11 @@ public class LoginAction
                 return reason;
             }
 
+            if (mirroredCoins is { } coins)
+            {
+                SharedCoinCoordinator.SetBaseline(account, coins);
+            }
+
             player.Account = account;
             if (!places.TryAcquire(player, maxLicensedPlaces: null))
             {
@@ -190,7 +216,7 @@ public class LoginAction
                 return LoginResult.ServerIsFull;
             }
 
-            if (await CompleteAsync(player, account, clearAccountOnFailure: false).ConfigureAwait(false))
+            if (await CompleteAsync(player, account, clearAccountOnFailure: false, mirroredCoins: mirroredCoins).ConfigureAwait(false))
             {
                 return LoginResult.Ok;
             }
@@ -277,8 +303,13 @@ public class LoginAction
         return result;
     }
 
-    private static async ValueTask<bool> CompleteAsync(Player player, Account account, bool clearAccountOnFailure = true)
+    private static async ValueTask<bool> CompleteAsync(Player player, Account account, bool clearAccountOnFailure = true, CoinBalances? mirroredCoins = null)
     {
+        if (mirroredCoins is { } coins)
+        {
+            SharedCoinCoordinator.SetBaseline(account, coins);
+        }
+
         player.Account = account;
         if (await player.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false))
         {

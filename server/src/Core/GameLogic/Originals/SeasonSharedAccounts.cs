@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.Seasons;
 using System.Threading;
 using HNMO.DataModel.Entities;
 using HNMO.Persistence;
+using Microsoft.Extensions.Logging;
 
 /// <summary>Synchronizes shared account balances and pending grants between a realm and its configured <see cref="ISharedAccountStore"/>.</summary>
 public static class SeasonSharedAccounts
@@ -130,6 +131,119 @@ public static class SeasonSharedAccounts
         return applied.AppliedCount;
     }
 
+    /// <summary>
+    /// Mirrors an account from the shared account store into the realm's local database before login.
+    /// Returns <c>(null, false)</c> when the account does not exist in the shared store,
+    /// <c>(null, true)</c> when the shared store or local save fails, or <c>(snapshot, false)</c> on success.
+    /// </summary>
+    /// <param name="player">The connecting player.</param>
+    /// <param name="store">The shared account store.</param>
+    /// <param name="loginName">The login name being authenticated.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The mirrored snapshot and whether an error occurred.</returns>
+    public static async ValueTask<(SharedAccount? Account, bool Failed)> MirrorAccountOnLoginAsync(
+        Player player,
+        ISharedAccountStore store,
+        string loginName,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        ArgumentNullException.ThrowIfNull(store);
+
+        if (string.IsNullOrWhiteSpace(loginName))
+        {
+            return (null, false);
+        }
+
+        SharedAccount? shared;
+        try
+        {
+            shared = await store.FindAsync(loginName, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+#pragma warning disable CA1031 // Fail closed when the shared account store is unreachable or throws.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            player.Logger.LogError(ex, "Shared account lookup failed during login for {LoginName}.", loginName);
+            return (null, true);
+        }
+
+        if (shared is null)
+        {
+            return (null, false);
+        }
+
+        try
+        {
+            var local = await player.PersistenceContext.GetAccountByLoginNameAsync(shared.LoginName, cancellationToken).ConfigureAwait(false);
+            var isNew = local is null;
+            if (local is null)
+            {
+                local = player.PersistenceContext.CreateNew<Account>();
+                local.LoginName = shared.LoginName;
+                local.RegistrationDate = player.GameContext.Clock.UtcNow;
+            }
+
+            var changed = isNew;
+            changed |= SetIfChanged(local.PasswordHash, shared.PasswordHash ?? string.Empty, value => local.PasswordHash = value);
+            changed |= SetIfChanged(local.SecurityCode, shared.SecurityCode ?? string.Empty, value => local.SecurityCode = value);
+            changed |= SetIfChanged(local.EMail, shared.EMail ?? string.Empty, value => local.EMail = value);
+            if (local.State != shared.State)
+            {
+                local.State = shared.State;
+                changed = true;
+            }
+
+            var language = string.IsNullOrWhiteSpace(shared.LanguageIsoCode)
+                ? (string.IsNullOrWhiteSpace(local.LanguageIsoCode) ? "en" : local.LanguageIsoCode)
+                : shared.LanguageIsoCode;
+            changed |= SetIfChanged(local.LanguageIsoCode, language, value => local.LanguageIsoCode = value);
+            if (local.ChatBanUntil != shared.ChatBanUntil)
+            {
+                local.ChatBanUntil = shared.ChatBanUntil;
+                changed = true;
+            }
+
+            if (CoinBalances.Of(local) != shared.Coins)
+            {
+                shared.Coins.ApplyTo(local);
+                changed = true;
+            }
+
+            if (changed)
+            {
+                if (!await player.PersistenceContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    player.Logger.LogError("Failed to persist mirrored shared account {LoginName}.", shared.LoginName);
+                    return (null, true);
+                }
+
+                player.RenewPersistenceContext();
+            }
+            else
+            {
+                SharedCoinCoordinator.SetBaseline(local, shared.Coins);
+            }
+
+            return (shared, false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+#pragma warning disable CA1031 // Fail closed when the realm mirror write fails.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            player.Logger.LogError(ex, "Failed to mirror shared account {LoginName} into the realm database.", shared.LoginName);
+            return (null, true);
+        }
+    }
+
     /// <summary>Saves a player together with the change of its shared coins.</summary>
     /// <param name="store">The store.</param>
     /// <param name="player">The player.</param>
@@ -137,4 +251,15 @@ public static class SeasonSharedAccounts
     /// <returns><c>false</c> if nothing was saved, or if nobody knows it. Then the saves of the player are blocked.</returns>
     internal static async ValueTask<bool> SaveWithCoordinatedCoinsAsync(ICoordinatedSharedCoinStore store, Player player, CancellationToken cancellationToken = default)
         => (await SharedCoinCoordinator.SaveWithCoordinatedCoinsAsync(store, player, cancellationToken).ConfigureAwait(false)).IsSaved;
+
+    private static bool SetIfChanged(string current, string next, Action<string> assign)
+    {
+        if (string.Equals(current, next, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        assign(next);
+        return true;
+    }
 }
