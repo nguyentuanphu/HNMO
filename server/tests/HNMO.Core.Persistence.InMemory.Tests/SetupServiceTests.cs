@@ -217,7 +217,7 @@ internal class SetupServiceTests
         Assert.That(() => this._service.IsInstalled, Throws.TypeOf<NotSupportedException>());
     }
 
-    /// <summary>The state says whether there is a configuration, and never throws.</summary>
+    /// <summary>The state is only Initialized once ConfigurationUpdateState exists, and never throws.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task StateIsKnownAsync()
@@ -227,6 +227,14 @@ internal class SetupServiceTests
         using (var context = this._provider.CreateNewContext())
         {
             context.CreateNew<GameConfiguration>();
+        }
+
+        Assert.That(await this._service.GetDataInitializationStateAsync().ConfigureAwait(false), Is.EqualTo(DataInitializationState.NotInitialized));
+        Assert.That(await this._service.IsDataInitializedAsync().ConfigureAwait(false), Is.False);
+
+        using (var context = this._provider.CreateNewContext())
+        {
+            context.CreateNew<ConfigurationUpdateState>().InitializationKey = "season6";
         }
 
         Assert.That(await this._service.GetDataInitializationStateAsync().ConfigureAwait(false), Is.EqualTo(DataInitializationState.Initialized));

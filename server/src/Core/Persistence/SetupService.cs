@@ -5,6 +5,7 @@
 namespace HNMO.Persistence;
 
 using System.Threading;
+using HNMO.DataModel.Configuration;
 
 /// <summary>Creates, restores and updates the database, and tells the others about it (section 4.4).</summary>
 /// <param name="contextProvider">The provider of the contexts, which also knows the database.</param>
@@ -111,15 +112,19 @@ public class SetupService(IMigratableDatabaseContextProvider contextProvider)
     /// <summary>Gets the state of the first data. It never throws.</summary>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The state.</returns>
-    /// <remarks>Unconfirmed: that a configuration of the game is what counts.</remarks>
     public async Task<DataInitializationState> GetDataInitializationStateAsync(CancellationToken cancellationToken = default)
     {
         try
         {
             using var context = contextProvider.CreateNewConfigurationContext();
-            return await context.GetDefaultGameConfigurationIdAsync(cancellationToken).ConfigureAwait(false) is null
-                ? DataInitializationState.NotInitialized
-                : DataInitializationState.Initialized;
+            if (await context.GetDefaultGameConfigurationIdAsync(cancellationToken).ConfigureAwait(false) is null)
+            {
+                return DataInitializationState.NotInitialized;
+            }
+
+            return (await context.GetAsync<ConfigurationUpdateState>(cancellationToken).ConfigureAwait(false)).Any()
+                ? DataInitializationState.Initialized
+                : DataInitializationState.NotInitialized;
         }
         catch (Exception)
         {

@@ -301,7 +301,7 @@ public class PersistenceContextProvider(ILoggerFactory loggerFactory, IConfigura
             return;
         }
 
-        if ((schemas.Exists(x => x != AdminPanelContext.SchemaName) && !await IsKnownAsync(game).ConfigureAwait(false))
+        if ((schemas.Exists(x => x != AdminPanelContext.SchemaName) && !await IsKnownOrLegacy109GameAsync(game).ConfigureAwait(false))
             || (schemas.Contains(AdminPanelContext.SchemaName) && !await IsKnownAsync(administration).ConfigureAwait(false)))
         {
             throw new UnknownDatabaseException(new NpgsqlConnectionStringBuilder(connectionString).Database ?? string.Empty);
@@ -309,6 +309,13 @@ public class PersistenceContextProvider(ILoggerFactory loggerFactory, IConfigura
 
         async Task<bool> IsKnownAsync(DbContext context)
             => (await context.Database.GetAppliedMigrationsAsync(cancellationToken).ConfigureAwait(false)).Intersect(context.Database.GetMigrations()).Any();
+
+        async Task<bool> IsKnownOrLegacy109GameAsync(DbContext context)
+        {
+            var applied = await context.Database.GetAppliedMigrationsAsync(cancellationToken).ConfigureAwait(false);
+            var kind = LegacyDatabaseUpgrade.Classify(applied);
+            return kind is MigrationHistoryKind.Baseline or MigrationHistoryKind.Legacy109;
+        }
     }
 
     private static NpgsqlException? FindError(Exception? exception)
@@ -348,6 +355,11 @@ public class PersistenceContextProvider(ILoggerFactory loggerFactory, IConfigura
             }
 
             await PostgresBootstrap.CreateDatabaseAsync(connectionString, cancellationToken).ConfigureAwait(false);
+            if (!isNew)
+            {
+                await LegacyDatabaseUpgrade.TryUpgradeFromLegacy109Async(connectionString, this._logger, cancellationToken).ConfigureAwait(false);
+            }
+
             await CleanUpCopiesAsync().ConfigureAwait(false);
             await using (var context = CreateOwnerContext())
             {

@@ -6,6 +6,7 @@ namespace HNMO.Startup;
 
 using System.Threading;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Entities;
 using HNMO.Persistence;
 using HNMO.Persistence.Initialization;
 using HNMO.Persistence.Initialization.Updates;
@@ -66,12 +67,13 @@ public sealed class DatabasePreparation(
         var decision = DatabaseInitializationDecision.Decide(exists, recreate, isInstalled);
         if (decision.ShouldInitializeData)
         {
+            var recreateSchema = decision.RecreateSchema;
             if (exists && !recreate)
             {
-                await this.EnsureThereIsNothingAsync(cancellationToken).ConfigureAwait(false);
+                recreateSchema = await this.EnsureCanInitializeAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            await this.InitializeAsync(decision.RecreateSchema, realm.PortOffset + offset).ConfigureAwait(false);
+            await this.InitializeAsync(recreateSchema, realm.PortOffset + offset).ConfigureAwait(false);
             if (sharedRealmSchema is not null)
             {
                 await sharedRealmSchema.EnsureSchemaAsync(realm.Season, cancellationToken).ConfigureAwait(false);
@@ -143,9 +145,9 @@ public sealed class DatabasePreparation(
             catch (UnknownDatabaseException ex)
             {
                 throw new StartupCancelledException(
-                    ex.Message + " Choose another database, or start with an empty one."
+                    ex.Message + " Only empty databases, Core baseline databases, and supported 1.0.9 databases can be opened. Choose another database, or start with an empty one."
                     + Environment.NewLine
-                    + $"Cơ sở dữ liệu \"{ex.DatabaseName}\" đã có bảng, nhưng không phải do chương trình này tạo ra. Chưa có gì thay đổi. Hãy chọn cơ sở dữ liệu khác, hoặc bắt đầu với một cơ sở dữ liệu trống.");
+                    + $"Cơ sở dữ liệu \"{ex.DatabaseName}\" đã có bảng, nhưng không phải do chương trình này tạo ra hoặc thuộc phiên bản cũ không được hỗ trợ. Chưa có gì thay đổi. Hãy chọn cơ sở dữ liệu khác, hoặc bắt đầu với một cơ sở dữ liệu trống.");
             }
         }
         else if (!await contextProvider.IsDatabaseUpToDateAsync(cancellationToken).ConfigureAwait(false))
@@ -165,18 +167,38 @@ public sealed class DatabasePreparation(
             _ => throw new StartupCancelledException("It couldn't be found out whether the database has data. Nothing was changed."),
         };
 
-    /// <summary>Without its configuration, a game which is there can't run. New data beside the old rows would mix both.</summary>
-    private async Task EnsureThereIsNothingAsync(CancellationToken cancellationToken)
+    /// <summary>Distinguishes an empty database, an interrupted first start with zero accounts (safe to rebuild), and populated/corrupt databases that must not be overwritten.</summary>
+    private async Task<bool> EnsureCanInitializeAsync(CancellationToken cancellationToken)
     {
-        using var context = contextProvider.CreateNewConfigurationContext();
-        if ((await context.GetAsync<GameServerConfiguration>(cancellationToken).ConfigureAwait(false)).Any()
-            || (await context.GetAsync<GameClientDefinition>(cancellationToken).ConfigureAwait(false)).Any())
+        using var configContext = contextProvider.CreateNewConfigurationContext();
+        var hasGameConfiguration = await configContext.GetDefaultGameConfigurationIdAsync(cancellationToken).ConfigureAwait(false) is not null;
+        var hasPartialRows = (await configContext.GetAsync<GameServerConfiguration>(cancellationToken).ConfigureAwait(false)).Any()
+            || (await configContext.GetAsync<GameClientDefinition>(cancellationToken).ConfigureAwait(false)).Any();
+
+        if (!hasGameConfiguration)
+        {
+            if (hasPartialRows)
+            {
+                throw new StartupCancelledException(
+                    "The database has rows of a game, but its table GameConfiguration is empty. Nothing was changed. Restore a backup, or choose an empty database."
+                    + Environment.NewLine
+                    + "Cơ sở dữ liệu có dữ liệu của trò chơi, nhưng bảng GameConfiguration trống. Chưa có gì thay đổi. Hãy khôi phục một bản sao lưu, hoặc chọn một cơ sở dữ liệu trống.");
+            }
+
+            return false;
+        }
+
+        using var ownerContext = contextProvider.CreateNewContext();
+        if ((await ownerContext.GetAsync<Account>(cancellationToken).ConfigureAwait(false)).Any())
         {
             throw new StartupCancelledException(
-                "The database has rows of a game, but its table GameConfiguration is empty. Nothing was changed. Restore a backup, or choose an empty database."
+                "The database is missing ConfigurationUpdateState, but player accounts already exist. Nothing was changed. Restore a backup or repair ConfigurationUpdateState before starting again."
                 + Environment.NewLine
-                + "Cơ sở dữ liệu có dữ liệu của trò chơi, nhưng bảng GameConfiguration trống. Chưa có gì thay đổi. Hãy khôi phục một bản sao lưu, hoặc chọn một cơ sở dữ liệu trống.");
+                + "Cơ sở dữ liệu thiếu trạng thái khởi tạo ConfigurationUpdateState, nhưng đã có tài khoản người chơi. Chưa có gì thay đổi. Hãy khôi phục bản sao lưu hoặc sửa bảng ConfigurationUpdateState trước khi khởi động lại.");
         }
+
+        logger.LogWarning("Incomplete initial data detected (missing ConfigurationUpdateState, 0 accounts). Rebuilding initial world data.");
+        return true;
     }
 
     private async Task InitializeAsync(bool recreate, int offset)
