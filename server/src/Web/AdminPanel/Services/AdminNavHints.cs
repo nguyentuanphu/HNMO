@@ -87,6 +87,7 @@ public static class AdminNavHints
         ["news"] = ("News for players", "Tin tức cho người chơi"),
         ["rate-tuning"] = ("Jewel rates, class damage", "Tỉ lệ ngọc, sát thương phái"),
         ["gameplay-rules"] = ("Map rules, happy hours, AI", "Luật map, giờ vàng, AI quái"),
+        ["config-helper"] = ("Safe skill & drop presets", "Gói kỹ năng & tỉ lệ rơi"),
         ["anti-cheat"] = ("Speed and packet checks", "Kiểm tra tốc độ, gói tin"),
         ["login-limits"] = ("Windows per IP and PC", "Cửa sổ mỗi IP và máy"),
         ["test-tools"] = ("Bulk test accounts and bots", "Tài khoản thử và bot"),

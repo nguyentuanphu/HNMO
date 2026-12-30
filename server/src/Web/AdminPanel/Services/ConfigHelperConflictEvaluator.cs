@@ -364,7 +364,7 @@ public static class ConfigHelperConflictEvaluator
             90,
             "%",
             "Global PvP damage reduction percentage will be overwritten.",
-            "Tỉ lệ giảm sát thương PvP toàn máy chủ sẽ bị ghi đè.");
+            "Tỉ lệ giảm sát thương PvP toàn thế giới sẽ bị ghi đè.");
         CheckInt(
             items,
             "pvp-class-dmg",
@@ -480,7 +480,7 @@ public static class ConfigHelperConflictEvaluator
             1000,
             "%",
             "Server-wide Zen drop rate will be overwritten.",
-            "Tỉ lệ rơi Zen toàn máy chủ sẽ bị ghi đè.");
+            "Tỉ lệ rơi Zen toàn thế giới sẽ bị ghi đè.");
         CheckDouble(
             items,
             "eco-auc-fee",
@@ -536,7 +536,7 @@ public static class ConfigHelperConflictEvaluator
             1000.0,
             "x",
             "Server base Experience rate will be overwritten.",
-            "Hệ số EXP gốc của máy chủ sẽ bị ghi đè.");
+            "Hệ số EXP gốc của thế giới sẽ bị ghi đè.");
         CheckDouble(
             items,
             "prog-mexp",

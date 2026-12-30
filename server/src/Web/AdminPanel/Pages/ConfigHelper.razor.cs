@@ -2800,14 +2800,14 @@ public partial class ConfigHelper : ComponentBase, IAsyncDisposable
             this._presetJsonText = await reader.ReadToEndAsync().ConfigureAwait(true);
             this.PreviewImportJson();
         }
-        catch (Exception ex)
+        catch (Exception)
         {
             this._pendingImportDocument = null;
             this._pendingImportDiffRows = [];
             this._hasPreviewedImport = false;
             this._presetIoError = L(
-                $"Failed to read uploaded JSON file: {ex.Message}",
-                $"Không thể đọc tệp JSON đã tải lên: {ex.Message}");
+                "Failed to read the uploaded JSON file. Please check that the file is valid UTF-8 text and under 1 MB.",
+                "Không thể đọc tệp JSON đã tải lên. Vui lòng kiểm tra tệp là văn bản UTF-8 hợp lệ và nhỏ hơn 1 MB.");
         }
     }
 

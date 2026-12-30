@@ -251,18 +251,18 @@ else
     <div class="card-header bg-info bg-opacity-10 d-flex flex-wrap align-items-center justify-content-between gap-2">
         <div>
             <h2 class="h6 mb-0">@L("Season Applicability Guard (Classic / S2 / S6.3 / S9 / Arena)", "Bảo vệ Tương thích Mùa (Classic / S2 / S6.3 / S9 / Arena)")</h2>
-            <small class="text-muted">@L("Non-applicable controls for the selected realm are grayed out & disabled with EN/VI explanations.", "Các mục không áp dụng cho máy chủ đang chọn sẽ bị làm mờ & vô hiệu hóa kèm giải thích.")</small>
+            <small class="text-muted">@L("Non-applicable controls for the selected season are grayed out & disabled with EN/VI explanations.", "Các mục không áp dụng cho season đang chọn sẽ bị làm mờ & vô hiệu hóa kèm giải thích.")</small>
         </div>
         <span class="badge bg-info text-dark" id="ch-season-active-badge">
-            @L("Realm:", "Máy chủ:") @ConfigHelperSeasonApplicabilityMatrix.DescribeSeason(this.ActiveSeasonForMatrix).LocalizedDisplayName(IsVi)
+            @L("Active Season:", "Season hiện tại:") @ConfigHelperSeasonApplicabilityMatrix.DescribeSeason(this.ActiveSeasonForMatrix).LocalizedDisplayName(IsVi)
         </span>
     </div>
     <div class="card-body py-2">
         <div class="row g-2 align-items-end mb-2">
             <div class="col-md-4">
-                <label for="ch-season-guard-select" class="form-label small mb-1">@L("Preview / Guard Realm", "Xem trước / Bảo vệ theo Máy chủ")</label>
+                <label for="ch-season-guard-select" class="form-label small mb-1">@L("Preview / Guard Season", "Xem trước / Bảo vệ theo Season")</label>
                 <select id="ch-season-guard-select" class="form-select form-select-sm" value="@(this._seasonGuardOverride ?? string.Empty)" @onchange="this.OnSeasonGuardChanged">
-                    <option value="">@L($"Current Realm ({ConfigHelperSeasonApplicabilityMatrix.DescribeSeason(this.ActiveCatalogSeasonKey).ShortLabel})", $"Máy chủ hiện tại ({ConfigHelperSeasonApplicabilityMatrix.DescribeSeason(this.ActiveCatalogSeasonKey).ShortLabel})")</option>
+                    <option value="">@L($"Current Season ({ConfigHelperSeasonApplicabilityMatrix.DescribeSeason(this.ActiveCatalogSeasonKey).ShortLabel})", $"Season hiện tại ({ConfigHelperSeasonApplicabilityMatrix.DescribeSeason(this.ActiveCatalogSeasonKey).ShortLabel})")</option>
                     @foreach (var season in ConfigHelperSeasonApplicabilityMatrix.AllSeasons)
                     {
                         <option value="@season.Key">@season.LocalizedDisplayName(IsVi)</option>
@@ -278,8 +278,8 @@ else
                 </div>
             </div>
             <div class="col-md-3 text-md-end">
-                <button type="button" id="ch-season-guard-reset" class="btn btn-sm btn-outline-secondary" title="@L("Reset season applicability guard to current realm", "Đặt lại bộ bảo vệ mùa về máy chủ hiện tại")" @onclick="this.ResetSeasonGuard">
-                    @L("Reset Realm Guard", "Đặt lại Bảo vệ Mùa")
+                <button type="button" id="ch-season-guard-reset" class="btn btn-sm btn-outline-secondary" title="@L("Reset season applicability guard to current season", "Đặt lại bộ bảo vệ mùa về season hiện tại")" @onclick="this.ResetSeasonGuard">
+                    @L("Reset Season Guard", "Đặt lại Bảo vệ Mùa")
                 </button>
             </div>
         </div>
@@ -326,7 +326,7 @@ else
                     <option value="@ConfigHelperSeasonApplicabilityMatrix.SeasonTwo">S2</option>
                     <option value="@HNMO.Interfaces.HnmoSeasonInstance.SeasonSix">S6.3</option>
                     <option value="@HNMO.Interfaces.HnmoSeasonInstance.SeasonNine">S9</option>
-                    <option value="@HNMO.Interfaces.HnmoSeasonInstance.Arena">Arena</option>
+                    <option value="@HNMO.Interfaces.HnmoSeasonInstance.Arena">@L("Arena", "Đấu trường (Arena)")</option>
                     <option value="@HNMO.Interfaces.HnmoSeasonInstance.Classic">@L("Classic (0.97d)", "Classic (0.97d)")</option>
                 </select>
             </div>
@@ -1718,7 +1718,7 @@ else
                     {
                         <div class="col-md-4" id="ch-prog-master-exp-wrap">
                             <label for="ch-prog-master-exp" class="form-label">
-                                @L("Master EXP (0.1–10,000x)", "Master EXP (0.1–10,000x)")
+                                @L("Master EXP (0.1–10,000x)", "EXP Master (0,1–10.000x)")
                                 <span class="badge @this.SeasonBadgeClass(ConfigHelperSeasonApplicabilityMatrix.ControlMasterSkill) ms-1" id="ch-control-master-badge" title="@this.SeasonTooltip(ConfigHelperSeasonApplicabilityMatrix.ControlMasterSkill)">
                                     @this.SeasonBadgeText(ConfigHelperSeasonApplicabilityMatrix.ControlMasterSkill)
                                 </span>
@@ -2654,7 +2654,7 @@ else
                             <input id="ch-s9-disabled-muun-evo" type="number" class="form-control form-control-sm" value="@this._s9MuunEvoPointMultiplier" disabled />
                         </div>
                         <div class="col-md-4">
-                            <button type="button" id="ch-s9-disabled-apply" class="btn btn-sm btn-secondary" title="@L("Season 9 settings are disabled for the selected realm", "Cấu hình Season 9 bị vô hiệu hóa cho máy chủ đang chọn")" disabled>
+                            <button type="button" id="ch-s9-disabled-apply" class="btn btn-sm btn-secondary" title="@L("Season 9 settings are disabled for the selected season", "Cấu hình Season 9 bị vô hiệu hóa cho season đang chọn")" disabled>
                                 @L("Apply Season 9 Settings", "Áp dụng Cấu hình Season 9")
                             </button>
                         </div>
