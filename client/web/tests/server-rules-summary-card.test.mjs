@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildServerRulesSummaryCard } from '../src/ui/serverRulesSummaryCard.ts';
+import { buildServerRulesSummaryCard } from '../public/js/ui/serverRulesSummaryCard.js';
 
 test('builds read-only EN and VI Server Rules Summary Card with Difficulty, Exp/Drop/Reset, AutoPlay, and Community Links', () => {
   const en = buildServerRulesSummaryCard(

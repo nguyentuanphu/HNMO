@@ -8,7 +8,7 @@ import {
   evaluateCrossHostVenueGate,
   evaluateHdVisualsContract,
   resolveAutoPlayHostPolicy,
-} from '../src/ui/wave2SchemaContracts.ts';
+} from '../public/js/ui/wave2SchemaContracts.js';
 
 test('HD visuals contract enforces statBonus=0, UI 1.0x, 6.5/12.5ms auto-fallback, and respectUserLock', () => {
   assert.equal(GPU_P90_BUDGET_MS, 6.5);

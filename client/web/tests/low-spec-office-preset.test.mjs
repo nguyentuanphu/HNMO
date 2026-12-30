@@ -3,7 +3,7 @@ import test from 'node:test';
 import {
   buildOfficeCompatibilityProfile,
   isLikelyLowSpecIntegratedGpu,
-} from '../src/ui/lowSpecOfficePreset.ts';
+} from '../public/js/ui/lowSpecOfficePreset.js';
 
 test('detects older Intel HD / SwiftShader / low-RAM / 2-core office machines safely', () => {
   assert.equal(

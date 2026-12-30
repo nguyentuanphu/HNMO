@@ -9,7 +9,7 @@ import {
   parseLootFilter,
   serializeLootFilter,
   shouldPickupLoot,
-} from '../src/ui/autoPlayPresetsAndLoot.ts';
+} from '../public/js/ui/autoPlayPresetsAndLoot.js';
 
 test('provides valid 1-click AutoPlay presets for all 7 MU classes', () => {
   assert.deepEqual(ALL_CLASS_CODES, ['DK', 'DW', 'ELF', 'MG', 'DL', 'SUM', 'RF']);

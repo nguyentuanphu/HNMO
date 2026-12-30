@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildLiveEventBossHud } from '../src/ui/liveEventBossHud.ts';
-import { evaluateCrossHostVenueGate } from '../src/ui/wave2SchemaContracts.ts';
+import { buildLiveEventBossHud } from '../public/js/ui/liveEventBossHud.js';
+import { evaluateCrossHostVenueGate } from '../public/js/ui/wave2SchemaContracts.js';
 
 const SAMPLE_EVENTS = [
   { id: 'worldBoss', remainingMs: 2 * 3600_000 + 15 * 60_000, bossName: 'Kundun' },

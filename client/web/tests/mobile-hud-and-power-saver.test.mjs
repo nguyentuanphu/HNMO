@@ -8,7 +8,7 @@ import {
   buildThumbSkillWheel,
   evaluateLandscapeOrientation,
   normalizeVirtualJoystick,
-} from '../src/ui/mobileHudAndPowerSaver.ts';
+} from '../public/js/ui/mobileHudAndPowerSaver.js';
 
 test('normalizes virtual joystick vector with deadzone and clamps magnitude to 1', () => {
   const inside = normalizeVirtualJoystick({ deltaX: 2, deltaY: 2, maxRadiusPx: 50, deadzoneRatio: 0.12 });

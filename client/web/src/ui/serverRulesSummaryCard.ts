@@ -7,7 +7,7 @@ import {
   formatCommunityLinksBanner,
   type CommunityLinksConfig,
   type FormattedCommunityBanner,
-} from './communityLinksBanner.ts';
+} from './communityLinksBanner.js';
 
 export type ServerCardLocale = 'en' | 'vi';
 

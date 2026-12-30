@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildGoogleSignInCookieHint } from '../src/ui/googleSignInCookieHint.ts';
+import { buildGoogleSignInCookieHint } from '../public/js/ui/googleSignInCookieHint.js';
 
 test('shows concise EN and VI cookie-blocked helper hint when cookies are blocked or embedded', () => {
   const hidden = buildGoogleSignInCookieHint({ cookiesBlocked: false }, 'en');

@@ -4,15 +4,15 @@ import {
   ALL_CLASS_CODES,
   getAutoPlayClassPreset,
   getLootFilterToggles,
-} from '../src/ui/autoPlayPresetsAndLoot.ts';
-import { formatCommunityLinksBanner } from '../src/ui/communityLinksBanner.ts';
+} from '../public/js/ui/autoPlayPresetsAndLoot.js';
+import { formatCommunityLinksBanner } from '../public/js/ui/communityLinksBanner.js';
 import {
   buildDisclaimerModalModel,
   canEnterCrossHostArena,
-} from '../src/ui/crossHostDisclaimerModal.ts';
-import { getHdVisualsTierOptions } from '../src/ui/hdVisualsProfile.ts';
-import { getHdEffectsOptions } from '../src/ui/itemUpgradeVisualProfile.ts';
-import { evaluateCrossHostVenueGate } from '../src/ui/wave2SchemaContracts.ts';
+} from '../public/js/ui/crossHostDisclaimerModal.js';
+import { getHdVisualsTierOptions } from '../public/js/ui/hdVisualsProfile.js';
+import { getHdEffectsOptions } from '../public/js/ui/itemUpgradeVisualProfile.js';
+import { evaluateCrossHostVenueGate } from '../public/js/ui/wave2SchemaContracts.js';
 
 const MOBILE_MAX_BUTTON_CHARS = 32; // fits cleanly inside 390px modal/row with padding
 const MOBILE_MAX_HEADING_CHARS = 48;

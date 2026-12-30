@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildXShopStatusBanner } from '../src/ui/xShopStatusBanner.ts';
+import { buildXShopStatusBanner } from '../public/js/ui/xShopStatusBanner.js';
 
 test('explains plugin-disabled, outside-safezone, and insufficient funds clearly in EN and VI', () => {
   const disabledEn = buildXShopStatusBanner(

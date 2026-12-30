@@ -3,7 +3,7 @@ import test from 'node:test';
 import {
   formatCommunityLinksBanner,
   validateCommunityUrl,
-} from '../src/ui/communityLinksBanner.ts';
+} from '../public/js/ui/communityLinksBanner.js';
 
 test('validates only strict https Discord and Zalo prefixes and rejects unsafe URLs', () => {
   assert.equal(

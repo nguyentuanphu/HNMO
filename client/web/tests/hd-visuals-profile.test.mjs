@@ -7,7 +7,7 @@ import {
   parseHdVisualsTier,
   resolveHdVisualsSettings,
   serializeHdVisualsTier,
-} from '../src/ui/hdVisualsProfile.ts';
+} from '../public/js/ui/hdVisualsProfile.js';
 
 test('persists and parses HD visuals tier safely with classic fallback on bad data', () => {
   assert.equal(HD_VISUALS_STORAGE_KEY, 'hnmo.graphics.hdVisualsTier');

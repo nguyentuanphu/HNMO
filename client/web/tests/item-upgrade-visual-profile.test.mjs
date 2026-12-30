@@ -5,7 +5,7 @@ import {
   clampItemLevel,
   getHdEffectsOptions,
   resolveItemUpgradeVisualProfile,
-} from '../src/ui/itemUpgradeVisualProfile.ts';
+} from '../public/js/ui/itemUpgradeVisualProfile.js';
 
 test('clamps out-of-range item levels strictly to 0..15 and maps glow bands', () => {
   assert.equal(clampItemLevel(-5), 0);

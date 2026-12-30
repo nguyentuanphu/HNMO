@@ -9,8 +9,8 @@ import {
   hasValidCurrentConsent,
   parseConsentRecord,
   serializeConsentRecord,
-} from '../src/ui/crossHostDisclaimerModal.ts';
-import { evaluateCrossHostVenueGate } from '../src/ui/wave2SchemaContracts.ts';
+} from '../public/js/ui/crossHostDisclaimerModal.js';
+import { evaluateCrossHostVenueGate } from '../public/js/ui/wave2SchemaContracts.js';
 
 const GATE_OFF = evaluateCrossHostVenueGate({
   hubMasterGateState: 'off',

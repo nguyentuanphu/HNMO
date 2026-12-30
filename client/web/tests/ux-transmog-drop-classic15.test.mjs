@@ -8,7 +8,7 @@ import {
   resolveClassicPlus15Effect,
   resolveRenderedItemId,
   setTransmogSlot,
-} from '../src/ui/uxTransmogDropAndClassic15.ts';
+} from '../public/js/ui/uxTransmogDropAndClassic15.js';
 
 test('Smart +/- Gear Comparison handles single-slot and 2H swap in EN and VI', () => {
   const single = compareGearStats(
