@@ -8066,8 +8066,29 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 ?? throw new InvalidOperationException($"Invalid database directory '{this.DatabaseDirectory}'.");
             Directory.CreateDirectory(databaseParent);
             FolderRights.EnsureForCurrentUser(databaseParent, logger);
-            var stagingDir = Path.Combine(databaseParent, $"database.init-{Guid.NewGuid():N}");
-            Directory.CreateDirectory(stagingDir);
+
+            var templateDir = Path.Combine(AppContext.BaseDirectory, "pgdata-template");
+            if (Directory.Exists(templateDir))
+            {
+                var freeBytes = new DriveInfo(Path.GetPathRoot(databaseParent) ?? databaseParent).AvailableFreeSpace;
+                var unpackResult = await PgDataTemplateUnpacker.TryUnpackAsync(
+                    templateDir,
+                    this.DatabaseDirectory,
+                    this.Full(options.SavePath),
+                    "16",
+                    freeBytes,
+                    cancellationToken,
+                    this.CurrentDatabasePassword()).ConfigureAwait(false);
+                if (unpackResult.UsedTemplate)
+                {
+                    logger.LogInformation("Database created from pre-seeded template ({Message}).", unpackResult.MessageEn);
+                }
+            }
+
+            if (!File.Exists(Path.Combine(this.DatabaseDirectory, "PG_VERSION")))
+            {
+                var stagingDir = Path.Combine(databaseParent, $"database.init-{Guid.NewGuid():N}");
+                Directory.CreateDirectory(stagingDir);
 
             this._progress?.SetPhase(LaunchPhase.CreatingDatabase, "Creating the save game database");
             logger.LogInformation("Creating the save game database in {Directory} (staging: {StagingDirectory})...", this.DatabaseDirectory, stagingDir);
@@ -8106,6 +8127,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 {
                     logger.LogWarning(cleanupEx, "Could not clean temporary database password file.");
                 }
+            }
             }
         }
 
@@ -8688,7 +8710,23 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 database,
                 ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", "SELECT EXISTS (SELECT 1 FROM config.\"GameConfiguration\")::text;"],
                 cancellationToken).ConfigureAwait(false);
-            return string.Equals(hasRows.Trim(), "true", StringComparison.OrdinalIgnoreCase);
+            var seeded = string.Equals(hasRows.Trim(), "true", StringComparison.OrdinalIgnoreCase);
+            if (!seeded)
+            {
+                var decision = EmptySchemaRecoveryGuard.Evaluate(
+                    accountCount: 0,
+                    characterCount: 0,
+                    catalogSeedRowCount: 0,
+                    startupHitNoDataInstalledError: true,
+                    stateDir: this.Full(options.SavePath));
+                if (decision.Action != EmptySchemaRecoveryAction.AutoReseed)
+                {
+                    logger.LogWarning("Empty schema recovery guard: {Reason}", decision.MessageEn);
+                    return true;
+                }
+            }
+
+            return seeded;
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
         {

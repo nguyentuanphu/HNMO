@@ -97,20 +97,20 @@ public static class LauncherFailureMessages
                     if (status == 404)
                     {
                         return isVi
-                            ? "Server này không có tệp đó (HTTP 404). Hãy báo cho chủ server."
-                            : "This server does not have that file (HTTP 404). Ask the server host.";
+                            ? "Hiện không tìm thấy tệp game đó. Bạn hãy thử Sửa lỗi tệp game hoặc báo cho chủ máy."
+                            : "That game file couldn't be found right now. Please try Repair files or contact the game host.";
                     }
 
                     if (status >= 500)
                     {
                         return isVi
-                            ? $"Server đang gặp sự cố (HTTP {status}). Hãy thử lại sau."
-                            : $"The server has a problem (HTTP {status}). Try again later.";
+                            ? "Dịch vụ game đang gặp sự cố tạm thời. Bạn hãy thử lại sau ít phút."
+                            : "The game service is having trouble right now. Please try again in a moment.";
                     }
 
                     return isVi
-                        ? $"Server đã từ chối yêu cầu (HTTP {status}). Hãy kiểm tra đăng nhập hoặc báo cho chủ server."
-                        : $"The server refused the request (HTTP {status}). Check your sign-in or ask the server host.";
+                        ? "Yêu cầu hoặc đăng nhập chưa được chấp nhận. Bạn hãy đăng nhập lại hoặc báo cho chủ máy."
+                        : "Your sign-in or request wasn't accepted. Please sign in again or contact the game host.";
                 }
 
                 if (httpEx.HttpRequestError == HttpRequestError.NameResolutionError)
@@ -147,8 +147,8 @@ public static class LauncherFailureMessages
                 }
 
                 return isVi
-                    ? "Không kết nối được tới server. Hãy kiểm tra kết nối mạng hoặc địa chỉ server rồi thử lại."
-                    : "Cannot reach the server. Check your internet connection or server address and try again.";
+                    ? "Không kết nối được tới máy chủ game. Hãy kiểm tra kết nối mạng hoặc địa chỉ rồi thử lại."
+                    : "Cannot reach the game host. Check your internet connection or address and try again.";
             }
 
             if (cur is AuthenticationException)
@@ -174,8 +174,8 @@ public static class LauncherFailureMessages
                 }
 
                 return isVi
-                    ? "Không kết nối được tới server. Hãy kiểm tra kết nối mạng hoặc địa chỉ server rồi thử lại."
-                    : "Cannot reach the server. Check your internet connection or server address and try again.";
+                    ? "Không kết nối được tới máy chủ game. Hãy kiểm tra kết nối mạng hoặc địa chỉ rồi thử lại."
+                    : "Cannot reach the game host. Check your internet connection or address and try again.";
             }
 
             if (cur is TaskCanceledException || cur is TimeoutException)
@@ -205,8 +205,8 @@ public static class LauncherFailureMessages
         }
 
         return isVi
-            ? $"Thao tác không thành công ({msg}). Hãy thử Sửa lỗi tệp game hoặc kiểm tra lại kết nối."
-            : $"Operation failed ({msg}). Try Repair files or check your connection.";
+            ? "Có lỗi xảy ra khi chuẩn bị game. Hãy thử Sửa lỗi tệp game hoặc kiểm tra lại kết nối mạng."
+            : "Something went wrong while preparing the game. Please try Repair files or check your internet connection.";
     }
 
     /// <summary>Gets the localized message when website desktop sign-in is refused or expired.</summary>
@@ -242,23 +242,23 @@ public static class LauncherFailureMessages
 
     private static string FormatDnsFailure(bool isVi) =>
         isVi
-            ? "Không tìm thấy địa chỉ server (DNS). Hãy kiểm tra chính tả địa chỉ server và kết nối mạng rồi thử lại."
-            : "Server address could not be found (DNS). Check the server address spelling and your internet connection, then try again.";
+            ? "Không tìm thấy địa chỉ máy chủ game. Hãy kiểm tra lại địa chỉ và kết nối mạng rồi thử lại."
+            : "Could not find that game host address. Check the spelling and your internet connection, then try again.";
 
     private static string FormatConnectionRefused(bool isVi) =>
         isVi
-            ? "Server đã từ chối kết nối (có thể đang tắt hoặc khởi động lại). Hãy kiểm tra lại kết nối sau hoặc hỏi chủ server."
-            : "The server refused the connection (it may be switched off or restarting). Check connection again later or ask the server host.";
+            ? "Máy chủ game chưa mở hoặc đang khởi động lại. Hãy thử lại sau ít phút hoặc hỏi chủ máy."
+            : "The game host isn't accepting connections right now (it may be offline or restarting). Try again later or ask the host.";
 
     private static string FormatTimeout(bool isVi) =>
         isVi
-            ? "Hết thời gian chờ kết nối (server không phản hồi hoặc quá chậm). Hãy kiểm tra kết nối mạng rồi thử lại."
-            : "Connection timed out (the server did not respond or is too slow). Check your internet connection and try again.";
+            ? "Hết thời gian chờ phản hồi. Hãy kiểm tra kết nối mạng rồi thử lại."
+            : "Connection timed out because the game host took too long to respond. Check your internet connection and try again.";
 
     private static string FormatTlsFailure(bool isVi) =>
         isVi
-            ? "Không thể thiết lập kết nối bảo mật (lỗi TLS/chứng chỉ). Hãy kiểm tra ngày giờ hệ thống hoặc báo chủ server kiểm tra chứng chỉ."
-            : "Could not establish a secure connection (TLS/certificate error). Check your system clock or ask the server host to check the certificate.";
+            ? "Không thể mở kết nối bảo mật. Hãy kiểm tra ngày giờ hệ thống hoặc báo cho chủ máy."
+            : "Could not open a secure connection. Check your system clock or contact the game host.";
 
     private static bool IsDnsSocketError(SocketError code) =>
         code is SocketError.HostNotFound or SocketError.TryAgain or SocketError.NoData or SocketError.NoRecovery;
