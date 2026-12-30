@@ -15,7 +15,7 @@ using HNMO.GameLogic.Views.NPC;
 
 /// <summary>What the two recipes for a better Fenrir have in common.</summary>
 /// <remarks>
-/// A Fenrir which already has such an option can get another one, as on the old server (BUG-ACTIONS-08, to be decided later).
+/// A Fenrir may only carry one color option (Black, Blue, or Gold); upgrading a horn that already has one is refused.
 /// Unconfirmed: that a Talisman of Luck doesn't help here, and that shields count as armor.
 /// </remarks>
 internal static class FenrirUpgrade
@@ -51,6 +51,11 @@ internal static class FenrirUpgrade
         if (horns.Count > 1 || chaos.Count > 1)
         {
             return CraftingResult.TooManyItems;
+        }
+
+        if (HasColorOption(horns[0]))
+        {
+            return CraftingResult.IncorrectMixItems;
         }
 
         var price = 0L;
@@ -91,4 +96,9 @@ internal static class FenrirUpgrade
     /// <param name="links">The items.</param>
     /// <returns>The weapons or armor.</returns>
     public static IEnumerable<Item> GetMaterial(IList<CraftingRequiredItemLink> links) => links[^1].Items;
+
+    private static bool HasColorOption(Item horn)
+        => horn.ItemOptions.Any(x => x.ItemOption?.OptionType == ItemOptionTypes.BlackFenrir
+            || x.ItemOption?.OptionType == ItemOptionTypes.BlueFenrir
+            || x.ItemOption?.OptionType == ItemOptionTypes.GoldFenrir);
 }
