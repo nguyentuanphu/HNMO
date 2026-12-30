@@ -59,6 +59,24 @@
                 </div>
             </div>
 
+            <div id="haServerNameSection" class="mb-3">
+                <label class="form-label fw-semibold" for="haServerName" data-copy="haServerName">@(IsVi ? "Tên máy chủ" : "Server name")</label>
+                <input id="haServerName"
+                       class="form-control"
+                       type="text"
+                       value=""
+                       minlength="3"
+                       maxlength="40"
+                       required
+                       autocomplete="organization"
+                       placeholder="@(IsVi ? "Ví dụ: Saigon MU / My Classic MU" : "e.g. Saigon MU / My Classic MU")" />
+                <div id="haServerNameHint" class="form-text" data-copy="haServerNameHint">
+                    @(IsVi
+                        ? "Tên hiển thị của máy chủ (3–40 ký tự, không dùng tên mặc định 'HenryN Mu Online')."
+                        : "Your server's display name (3–40 characters, cannot use the default 'HenryN Mu Online').")
+                </div>
+            </div>
+
             <div id="haGoogleSection" class="mt-2">
                 <div id="haDisclaimerBox" class="alert alert-info small mb-3">
                     <HostAgreementTextView Text="@this._agreement" />
