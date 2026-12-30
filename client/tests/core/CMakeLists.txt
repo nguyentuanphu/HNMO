@@ -336,7 +336,9 @@ mu_add_test(
     SOURCES
         test_event_and_siege_hud_formatter.cpp
         ${CMAKE_SOURCE_DIR}/src/source/GameLogic/Events/EventAndSiegeHudFormatter.cpp
+)
 
+mu_add_test(
     NAME startup_error_dialogs_tests
     SOURCES
         test_startup_error_dialogs.cpp
@@ -347,4 +349,11 @@ mu_add_test(
     NAME npc_selection_tests
     SOURCES
         test_npc_selection.cpp
+)
+
+mu_add_test(
+    NAME startup_crash_guard_tests
+    SOURCES
+        test_startup_crash_guard.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/App/StartupCrashGuard.cpp
 )

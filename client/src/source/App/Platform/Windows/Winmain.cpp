@@ -11,6 +11,7 @@
 #include "App/Control/ControlServer.h"
 #include "App/Platform/ClientMain.h"
 #include "App/Control/DrawPurityCheck.h"
+#include "App/StartupCrashGuard.h"
 #include "App/StartupErrorText.h"
 #include "App/StartupDiagnostics.h"
 #include "Core/Utilities/DrawSpawnCheck.h"
@@ -1011,34 +1012,53 @@ void RecordCpuUsage()
 
     while (!Destroy.load(std::memory_order_relaxed))
     {
-        double currentUsage = CpuUsage::Instance()->GetUsage() * 100.0;
-
-        currentUsage = std::clamp(currentUsage, 0.0, 100.0);
-
-        // Subtract the old value to maintain the sum
-        sum -= CPU_Recordings[count];
-
-        sum += currentUsage;
-
-        CPU_Recordings[count] = currentUsage;
-
-        // Update the count (wrap around when full - FIFO behavior)
-        count = (count + 1) % max_recordings;
-
-        if (numFilled < max_recordings)
+        try
         {
-            numFilled++;
+            double currentUsage = CpuUsage::Instance()->GetUsage() * 100.0;
+
+            currentUsage = std::clamp(currentUsage, 0.0, 100.0);
+
+            // Subtract the old value to maintain the sum
+            sum -= CPU_Recordings[count];
+
+            sum += currentUsage;
+
+            CPU_Recordings[count] = currentUsage;
+
+            // Update the count (wrap around when full - FIFO behavior)
+            count = (count + 1) % max_recordings;
+
+            if (numFilled < max_recordings)
+            {
+                numFilled++;
+            }
+
+            // Calculate the current average
+            currentAvg = sum / numFilled;
+
+            // Update the CPU_AVG every 250 ms
+            auto currentTime = std::chrono::steady_clock::now();
+            if (std::chrono::duration_cast<std::chrono::milliseconds>(currentTime - lastUpdateTime).count() >= 250)
+            {
+                CPU_AVG.store(currentAvg, std::memory_order_relaxed);
+                lastUpdateTime = currentTime;
+            }
         }
-
-        // Calculate the current average
-        currentAvg = sum / numFilled;
-
-        // Update the CPU_AVG every 250 ms
-        auto currentTime = std::chrono::steady_clock::now();
-        if (std::chrono::duration_cast<std::chrono::milliseconds>(currentTime - lastUpdateTime).count() >= 250)
+        catch (const std::exception& ex)
         {
-            CPU_AVG.store(currentAvg, std::memory_order_relaxed);
-            lastUpdateTime = currentTime;
+            if (const auto logger = mu::log::Get("core"))
+            {
+                MU_LOG_ERROR(logger, "RecordCpuUsage exception: {}", ex.what() ? ex.what() : "std::exception");
+            }
+            break;
+        }
+        catch (...)
+        {
+            if (const auto logger = mu::log::Get("core"))
+            {
+                MU_LOG_ERROR(logger, "RecordCpuUsage unknown exception");
+            }
+            break;
         }
 
         // Sleep to match a 60Hz frame rate as the basis
@@ -2067,6 +2087,7 @@ static void SelectConnectServer(wchar_t* commandLine)
 
 static WorkingDirectoryResult InitializeWorkingDirectoryAndLog()
 {
+    App::SetActiveStartupPhase("InitializeWorkingDirectoryAndLog");
     const WorkingDirectoryResult result = SetWorkingDirectoryToBasePath();
     mu::log::Init(result.resolvedDir, mu::log::DefaultFallbackLogDirectory());
     if (!result.ok)
@@ -2074,7 +2095,7 @@ static WorkingDirectoryResult InitializeWorkingDirectoryAndLog()
         if (const auto logger = mu::log::Get("core"))
         {
             MU_LOG_ERROR(logger, "Failed to switch working directory '{}': {} ({})",
-                         result.resolvedDir.string(), result.error.message(), result.error.value());
+                         App::SafePathToUtf8(result.resolvedDir), result.error.message(), result.error.value());
         }
     }
     return result;
@@ -2083,7 +2104,46 @@ static WorkingDirectoryResult InitializeWorkingDirectoryAndLog()
 // The player's language before the game reads its settings: the first call of GetInstance loads config.ini.
 std::string StartupLocale()
 {
-    return GameConfigValidation::NormalizeDesktopUiLocale(GameConfig::GetInstance().GetUILocale()) == L"vi" ? "vi" : "en";
+    try
+    {
+        return GameConfigValidation::NormalizeDesktopUiLocale(GameConfig::GetInstance().GetUILocale()) == L"vi"
+                   ? "vi"
+                   : "en";
+    }
+    catch (...)
+    {
+#ifdef _WIN32
+        return (PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_VIETNAMESE) ? "vi" : "en";
+#else
+        return "en";
+#endif
+    }
+}
+
+void ReportClientStartupFailure(std::string_view phase, std::string_view detail) noexcept
+{
+    static std::atomic<bool> failureReported{false};
+    try
+    {
+        const std::string phaseCopy(phase.empty() ? std::string_view("startup") : phase);
+        const std::string detailCopy(detail.empty() ? std::string_view("unknown error") : detail);
+        g_ErrorReport.Write(L"> Startup/runtime fault [%hs]: %hs\r\n", phaseCopy.c_str(), detailCopy.c_str());
+        if (const auto logger = mu::log::Get("core"))
+        {
+            MU_LOG_ERROR(logger, "Startup/runtime fault [{}]: {}", phaseCopy, detailCopy);
+        }
+
+        if (!failureReported.exchange(true, std::memory_order_acq_rel))
+        {
+            const std::string locale = StartupLocale();
+            const std::string title = App::FormatStartupFailureTitle(locale);
+            const std::string message = App::FormatStartupFailureMessage(locale, phaseCopy, detailCopy);
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title.c_str(), message.c_str(), g_sdlWindow);
+        }
+    }
+    catch (...)
+    {
+    }
 }
 
 // Everything up to the first frame, as SDL_AppInit calls it; false when the client can't start. Each step that
@@ -2092,6 +2152,24 @@ bool StartClient(char* szCmdLine)
 {
     const WorkingDirectoryResult cwdResult = InitializeWorkingDirectoryAndLog();
     g_teardown.Push([] { mu::log::Shutdown(); });
+
+    App::InstallStartupCrashHandlers(
+        [](std::string_view kind, std::string_view phase, std::string_view detail)
+        {
+            const std::string combined = std::string(kind) + ": " + std::string(detail);
+            if (kind == "crt_invalid_parameter")
+            {
+                g_ErrorReport.Write(L"> %hs in [%hs]\r\n", combined.c_str(), std::string(phase).c_str());
+                if (const auto logger = mu::log::Get("core"))
+                {
+                    MU_LOG_ERROR(logger, "{} in [{}]", combined, phase);
+                }
+                return;
+            }
+            ReportClientStartupFailure(phase, combined);
+        });
+    g_teardown.Push([] { App::UninstallStartupCrashHandlers(); });
+
     // Installed before SDL starts so init failures are captured; SDL_Quit may still log, so it outlives SDL.
     static std::optional<Core::Log::Sdl::ScopedLogOutput> sdlLogOutput;
     sdlLogOutput.emplace();
@@ -2101,8 +2179,8 @@ bool StartClient(char* szCmdLine)
     {
         const std::string detail =
             "Could not open client folder" +
-            (cwdResult.resolvedDir.empty() ? std::string{} : " '" + cwdResult.resolvedDir.string() + "'") + ": " +
-            cwdResult.error.message() + " (" + std::to_string(cwdResult.error.value()) +
+            (cwdResult.resolvedDir.empty() ? std::string{} : " '" + App::SafePathToUtf8(cwdResult.resolvedDir) + "'") +
+            ": " + cwdResult.error.message() + " (" + std::to_string(cwdResult.error.value()) +
             "). Please run Repair files or reinstall HNMO.";
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "HNMO",
                                  App::ClientFolderFailedText(StartupLocale(), detail).c_str(), nullptr);
@@ -2504,6 +2582,7 @@ bool StartClient(char* szCmdLine)
 
     // Make the bundled ./fonts faces resolvable by GDI before the first CreateFont,
     // so a chosen curated font works even without a system-wide install.
+    App::SetActiveStartupPhase("BundledFonts");
     const bool fontsRegistered = RegisterBundledFonts();
     g_teardown.Push([] { UnregisterBundledFonts(); });
     const bool fontsCreated = CreateNewFonts(CalculateFontSizes());
@@ -2511,6 +2590,7 @@ bool StartClient(char* szCmdLine)
     {
 #ifdef NDEBUG
         mu::log::Get("render")->error("Bundled font roles unavailable; aborting Release startup");
+        ReportClientStartupFailure("BundledFonts", "Bundled ./fonts faces unavailable or GDI font creation failed");
         return false;
 #else
         mu::log::Get("render")->warn("NON-PARITY developer font fallback -- bundled GDI roles unavailable");
