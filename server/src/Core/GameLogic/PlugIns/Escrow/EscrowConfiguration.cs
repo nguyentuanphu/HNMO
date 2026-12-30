@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlugIns.Escrow;
 
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 using HNMO.GameLogic.Properties;
 
 /// <summary>Who pays the escrow contract fee.</summary>
@@ -33,6 +34,7 @@ public sealed class EscrowConfiguration
     public long MaxFee { get; set; }
     public EscrowFeePayer FeePayer { get; set; } = EscrowFeePayer.Seller;
 
+    [JsonConverter(typeof(EscrowCurrencyListJsonConverter))]
     public List<string> AllowedCurrencies { get; set; } =
         ["Zen", "WCoinC", "WCoinP", "GoblinPoints", "JewelBless", "JewelSoul", "JewelChaos", "JewelCreation", "JewelLife"];
 

@@ -12,6 +12,7 @@ using HNMO.GameLogic.PlayerActions.ItemConsumeActions;
 using HNMO.GameLogic.PlayerShopCurrencies;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameServer.MessageHandler;
+using HNMO.Interfaces;
 using HNMO.Persistence.Initialization.Updates;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -28,6 +29,7 @@ public class PlugInSettings(IContext context, GameConfiguration configuration, I
     /// <returns>The updates of the data which were found.</returns>
     public IReadOnlyCollection<IConfigurationUpdatePlugIn> Create(Action<Entry> change)
     {
+        JsonConverterRegistry.RegisterConverterIfMissing(() => new LocalizedStringJsonConverter());
         using var services = new ServiceCollection().AddSingleton(loggerFactory).AddSingleton(typeof(ILogger<>), typeof(Logger<>)).BuildServiceProvider();
         var manager = plugInManager ?? DiscoverPlugIns(services, loggerFactory);
 

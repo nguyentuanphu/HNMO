@@ -9,6 +9,7 @@ using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
 using HNMO.GameServer;
+using HNMO.Interfaces;
 using HNMO.Network.PlugIns;
 using HNMO.Persistence;
 using HNMO.Persistence.Initialization;
@@ -29,6 +30,7 @@ public sealed class PlugInLoader(PlugInManager plugInManager, IDataSource<GameCo
     /// <returns>The manager.</returns>
     public static PlugInManager CreateManager(IServiceProvider services, IDataSource<GameConfiguration> dataSource, ILoggerFactory loggerFactory, HostExtensions extensions)
     {
+        JsonConverterRegistry.RegisterConverterIfMissing(() => new LocalizedStringJsonConverter());
         var result = new PlugInManager(null, loggerFactory, services, new ByDataSourceReferenceHandler(dataSource));
 
         // An assembly which wasn't used yet isn't loaded, so its plug-ins wouldn't be found.
@@ -46,6 +48,7 @@ public sealed class PlugInLoader(PlugInManager plugInManager, IDataSource<GameCo
     /// <returns>The task.</returns>
     public async Task LoadAsync(CancellationToken cancellationToken = default)
     {
+        JsonConverterRegistry.RegisterConverterIfMissing(() => new LocalizedStringJsonConverter());
         await dataSource.ForceDiscardChangesAsync(cancellationToken).ConfigureAwait(false);
         var configuration = await dataSource.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
         var known = plugInManager.KnownPlugInTypes.Select(x => x.GUID).ToHashSet();

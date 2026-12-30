@@ -47,6 +47,32 @@ namespace HNMO.Core.PlugIns
         }
 
         /// <summary>
+        /// Registers a converter of type <typeparamref name="TConverter"/> if none of that type is already registered.
+        /// </summary>
+        /// <typeparam name="TConverter">The converter type to register.</typeparam>
+        /// <param name="factory">Creates the converter instance when not yet registered.</param>
+        public static void RegisterConverterIfMissing<TConverter>(Func<TConverter> factory)
+            where TConverter : JsonConverter
+        {
+            ArgumentNullException.ThrowIfNull(factory);
+
+            lock (Gate)
+            {
+                for (var i = 0; i < Registered.Count; i++)
+                {
+                    if (Registered[i] is TConverter)
+                    {
+                        return;
+                    }
+                }
+
+                Registered.Add(factory());
+                Volatile.Write(ref _snapshot, Registered.ToArray());
+                Volatile.Write(ref _version, _version + 1);
+            }
+        }
+
+        /// <summary>
         /// Removes all registered converters.
         /// </summary>
         public static void ClearConverters()
