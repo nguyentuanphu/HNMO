@@ -126,6 +126,9 @@ export class DockedWindow<M extends RmlModel> {
   private openEpoch = 0;
   private wanted = false;
   private reportedOpen = false;
+  private readonly onResize: () => void;
+  private readonly onKeyDown: (event: KeyboardEvent) => void;
+  private refreshTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(private readonly name: string, readonly model: M, private readonly options: {
     sync: () => void;
@@ -136,12 +139,14 @@ export class DockedWindow<M extends RmlModel> {
     click: () => void;
   }) {
     prepareDocument(name).catch((error: unknown) => console.warn('Interface', error));
-    window.addEventListener('resize', () => this.refresh());
-    window.addEventListener('keydown', (event) => {
+    this.onResize = () => this.refresh();
+    this.onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && this.isOpen) { this.close(); this.options.click(); }
-    });
+    };
+    window.addEventListener('resize', this.onResize);
+    window.addEventListener('keydown', this.onKeyDown);
     // The desktop syncs its windows every frame: the server's answers show without a click.
-    setInterval(() => { if (this.doc) this.refresh(); }, REFRESH_MS);
+    this.refreshTimer = setInterval(() => { if (this.doc) this.refresh(); }, REFRESH_MS);
   }
 
   get isOpen(): boolean { return this.wanted; }
@@ -189,6 +194,17 @@ export class DockedWindow<M extends RmlModel> {
     this.doc = null;
     if (wasReported) this.options.onToggle?.(false, 0);
     if (was && notify) this.options.onClose?.();
+  }
+
+  /** Removes global window listeners, clears the refresh interval, and closes the document. */
+  dispose(): void {
+    window.removeEventListener('resize', this.onResize);
+    window.removeEventListener('keydown', this.onKeyDown);
+    if (this.refreshTimer !== null) {
+      clearInterval(this.refreshTimer);
+      this.refreshTimer = null;
+    }
+    this.close(false);
   }
 }
 

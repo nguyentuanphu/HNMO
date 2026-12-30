@@ -1,126 +1,654 @@
 {
   "windows": {
-    "addStatsWindow.ts": { "kind": "desktop", "desktopRml": "add_stats_window.rml" },
-    "arenaWindow.ts": { "kind": "planned", "group": 5, "targetRml": "arena_window.rml" },
-    "autoPlayBar.ts": { "kind": "desktop", "desktopRml": "mu_helper_bar.rml" },
-    "autoPlayExtrasPanel.ts": { "kind": "planned", "group": 1, "targetRml": "mu_helper_detail.rml" },
-    "autoPlayHnmoTabs.ts": { "kind": "planned", "group": 1, "targetRml": "mu_helper_detail.rml" },
-    "autoPlayWindows.ts": { "kind": "desktop", "desktopRml": "mu_helper_config.rml" },
-    "buffStrip.ts": { "kind": "desktop", "desktopRml": "buff_strip.rml" },
-    "bugReportWindow.ts": { "kind": "planned", "group": 7, "targetRml": "bug_report_window.rml" },
-    "cashShop.ts": { "kind": "desktop", "desktopRml": "in_game_shop.rml" },
-    "castleSiegeWindows.ts": { "kind": "desktop", "desktopRml": "siege_warfare.rml" },
-    "catchupBanner.ts": { "kind": "planned", "group": 2, "targetRml": "onboarding_window.rml" },
-    "characterWindow.ts": { "kind": "desktop", "desktopRml": "character_info.rml" },
-    "chatCommandWindow.ts": { "kind": "desktop", "desktopRml": "chat_command.rml" },
-    "coinRewards.ts": { "kind": "planned", "group": 4, "targetRml": "gift_box_window.rml" },
-    "combatOverlay.ts": { "kind": "planned", "group": 1, "targetRml": "hud_status.rml" },
-    "commandWindow.ts": { "kind": "desktop", "desktopRml": "command_window.rml" },
-    "communityWindow.ts": { "kind": "planned", "group": 5, "targetRml": "community_window.rml" },
-    "characterLabel.ts": { "kind": "helper", "note": "Level and class of a character as text nodes of their own, so that both follow the language" },
-    "confirmDialog.ts": { "kind": "desktop", "desktopRml": "generic_confirm_dialog.rml" },
-    "duelAndGens.ts": { "kind": "helper", "note": "Shared duel/gens helper" },
-    "duelWindows.ts": { "kind": "desktop", "desktopRml": "duel_window.rml" },
-    "escapeHtml.ts": { "kind": "helper", "note": "HTML escaping utility" },
-    "escrowWindow.ts": { "kind": "planned", "group": 4, "targetRml": "escrow_window.rml" },
-    "eventAlertsWidget.ts": { "kind": "planned", "group": 3, "targetRml": "timetable_window.rml" },
-    "eventWindows.ts": { "kind": "helper", "note": "Shared event dialog helper" },
-    "fieldEventDocs.ts": { "kind": "helper", "note": "Shared field event text helper" },
-    "fieldEventWindows.ts": { "kind": "desktop", "desktopRml": "crywolf.rml" },
-    "friendWindows.ts": { "kind": "desktop", "desktopRml": "friend_shell.rml" },
-    "gameDialogs.ts": { "kind": "desktop", "desktopRml": "message_box_view.rml" },
-    "gensWindow.ts": { "kind": "desktop", "desktopRml": "gens_ranking.rml" },
-    "fullscreen.ts": { "kind": "helper", "note": "Standard and webkit-prefixed fullscreen helper for browser and Safari" },
-    "gameArt.ts": { "kind": "helper", "note": "The game's frames, buttons and tabs for the windows without an RML document" },
-    "giftBoxWindow.ts": { "kind": "planned", "group": 4, "targetRml": "gift_box_window.rml" },
-    "giftCodesWindow.ts": { "kind": "planned", "group": 4, "targetRml": "gift_codes_window.rml" },
-    "guide.ts": { "kind": "planned", "group": 2, "targetRml": "guide_window.rml" },
-    "guildLevelsWindow.ts": { "kind": "planned", "group": 5, "targetRml": "guild_levels_window.rml" },
-    "guildWindows.ts": { "kind": "desktop", "desktopRml": "guild_info.rml" },
-    "hnmoPanel.ts": { "kind": "helper", "note": "Shared HNMO panel shell" },
-    "hud.ts": { "kind": "desktop", "desktopRml": "hud_status.rml" },
-    "instanceEventWindows.ts": { "kind": "desktop", "desktopRml": "blood_castle_enter.rml" },
-    "itemIcons.ts": { "kind": "helper", "note": "Item icon sprite helper" },
-    "itemStacks.ts": { "kind": "helper", "note": "Item stack count helper" },
-    "itemTooltipView.ts": { "kind": "desktop", "desktopRml": "tooltip.rml" },
-    "itemWindows.ts": { "kind": "helper", "note": "Shared inventory/vault item grid helper" },
-    "jewelBankWidget.ts": { "kind": "planned", "group": 4, "targetRml": "jewel_bank_window.rml" },
-    "jewelBankWindow.ts": { "kind": "planned", "group": 4, "targetRml": "jewel_bank_window.rml" },
-    "kanturuWindow.ts": { "kind": "desktop", "desktopRml": "kanturu_enter.rml" },
-    "layoutCache.ts": { "kind": "helper", "note": "RML layout cache utility" },
-    "leftoversWindow.ts": { "kind": "planned", "group": 4, "targetRml": "leftovers_window.rml" },
-    "liveWatch.ts": { "kind": "helper", "note": "Frame of the account page's live view (live-watch.html); no game window" },
-    "liveCharacterView.ts": { "kind": "web-only", "reason": "Player page of the website: shows a character while its player is away; the desktop client shows the character itself" },
-    "liveItemArt.ts": { "kind": "web-only", "reason": "Item pictures of the player page of the website" },
-    "liveMap.ts": { "kind": "web-only", "reason": "Map of the player page of the website; the desktop client has its own mini map" },
-    "livePushAlerts.ts": { "kind": "web-only", "reason": "Browser push alerts of the player page of the website" },
-    "liveTabs.ts": { "kind": "web-only", "reason": "Tabs of the player page of the website" },
-    "loadingProgress.ts": { "kind": "helper", "note": "Loading progress state helper" },
-    "loadingScreen.ts": { "kind": "desktop", "desktopRml": "loading.rml" },
-    "luckyNumberWidget.ts": { "kind": "planned", "group": 3, "targetRml": "lucky_number_window.rml" },
-    "luckyNumberWindow.ts": { "kind": "planned", "group": 3, "targetRml": "lucky_number_window.rml" },
-    "mapNameBanner.ts": { "kind": "desktop", "desktopRml": "map_name.rml" },
-    "marketWidget.ts": { "kind": "planned", "group": 4, "targetRml": "market_window.rml" },
-    "marketWindow.ts": { "kind": "planned", "group": 4, "targetRml": "market_window.rml" },
-    "marriageWindow.ts": { "kind": "planned", "group": 5, "targetRml": "marriage_window.rml" },
-    "masterLevelWindow.ts": { "kind": "desktop", "desktopRml": "master_level.rml" },
-    "menuWindows.ts": { "kind": "desktop", "desktopRml": "sys_menu.rml" },
-    "miniMap.ts": { "kind": "desktop", "desktopRml": "mini_map.rml" },
-    "missionsWindow.ts": { "kind": "planned", "group": 2, "targetRml": "missions_window.rml" },
-    "luckyItemWindow.ts": { "kind": "desktop", "desktopRml": "npc_dialogue.rml" },
-    "mixWindow.ts": { "kind": "desktop", "desktopRml": "npc_dialogue.rml" },
-    "mobileHud.ts": { "kind": "web-only", "reason": "Mobile browser viewport HUD; desktop uses keyboard/mouse hud_status.rml" },
-    "mountChainWindow.ts": { "kind": "planned", "group": 6, "targetRml": "mount_chain_window.rml" },
-    "mountWidget.ts": { "kind": "planned", "group": 6, "targetRml": "mount_chain_window.rml" },
-    "moveWindow.ts": { "kind": "desktop", "desktopRml": "move_command.rml" },
-    "muunWindow.ts": { "kind": "desktop", "desktopRml": "muun_window.rml" },
-    "nativeText.ts": { "kind": "helper", "note": "BMD/native text lookup helper" },
-    "newsPanel.ts": { "kind": "planned", "group": 7, "targetRml": "news_window.rml" },
-    "newsWindow.ts": { "kind": "desktop", "desktopRml": "news_window.rml" },
-    "npcWindows.ts": { "kind": "desktop", "desktopRml": "npc_dialogue.rml" },
-    "onboardingWindow.ts": { "kind": "planned", "group": 2, "targetRml": "onboarding_window.rml" },
-    "partyList.ts": { "kind": "desktop", "desktopRml": "party_list.rml" },
-    "partyOptionsWindow.ts": { "kind": "planned", "group": 5, "targetRml": "party_options_window.rml" },
-    "partyWindow.ts": { "kind": "desktop", "desktopRml": "party_info.rml" },
-    "pentagramMixWindow.ts": { "kind": "desktop", "desktopRml": "npc_dialogue.rml" },
-    "pentagramWindow.ts": { "kind": "desktop", "desktopRml": "pentagram_window.rml" },
-    "perfReportWindow.ts": { "kind": "web-only", "reason": "Browser WebGL perf report overlay; desktop uses native diagnostics.rml" },
-    "personalShop.ts": { "kind": "desktop", "desktopRml": "store_search.rml" },
-    "petInfoWindow.ts": { "kind": "desktop", "desktopRml": "pet_info.rml" },
-    "pwaInstall.ts": { "kind": "web-only", "reason": "Browser PWA install prompt; desktop client is already an installed app" },
-    "questWindows.ts": { "kind": "desktop", "desktopRml": "my_quest_info.rml" },
-    "rankingWindow.ts": { "kind": "desktop", "desktopRml": "ranking_window.rml" },
-    "rcssUnits.ts": { "kind": "helper", "note": "RCSS unit conversion helper" },
-    "realmStatusBar.ts": { "kind": "planned", "group": 7, "targetRml": "server_select.rml" },
-    "reconnectDialog.ts": { "kind": "desktop", "desktopRml": "reconnect_dialog.rml" },
-    "rightDockCoordinator.ts": { "kind": "helper", "note": "Coordinates docked-right windows, mutual close, and right-edge clearance matching workspace.rml" },
-    "rml.ts": { "kind": "helper", "note": "Web RML renderer helper" },
-    "pictureRetry.ts": { "kind": "helper", "note": "Asks again for an interface picture that failed to load" },
-    "rmlScheduler.ts": { "kind": "helper", "note": "Web RML render scheduler" },
-    "s9ExtraWindows.ts": { "kind": "desktop", "desktopRml": "event_inventory.rml" },
-    "screenshot.ts": { "kind": "web-only", "reason": "Browser WebGL canvas screenshot helper; desktop uses OS capture" },
-    "serverAnswer.ts": { "kind": "helper", "note": "Tells when a window's system isn't available (the Arena, a switched-off feature); no window of its own" },
-    "seasonColumns.ts": { "kind": "helper", "note": "Season feature column helper" },
-    "seasonNineFrame.ts": { "kind": "helper", "note": "Reads the frames of the Season 9 interface; no window of its own" },
-    "seasonNineLayout.ts": { "kind": "helper", "note": "Lays the interface documents out on their Season 9 frames" },
-    "seasonNineLook.ts": { "kind": "helper", "note": "Season 9 pictures for the windows only that season has" },
-    "seasonNinePictures.ts": { "kind": "helper", "note": "Reads the pictures of the Season 9 interface; no window of its own" },
-    "seasonPlanWindow.ts": { "kind": "planned", "group": 6, "targetRml": "season_plan_window.rml" },
-    "serverSelectWindow.ts": { "kind": "desktop", "desktopRml": "server_select.rml" },
-    "settingsWindow.ts": { "kind": "planned", "group": 7, "targetRml": "settings_window.rml" },
-    "socialDialogs.ts": { "kind": "helper", "note": "Shared social dialog helper" },
-    "teleportNpcWindow.ts": { "kind": "planned", "group": 7, "targetRml": "gateman.rml" },
-    "timetableWindow.ts": { "kind": "planned", "group": 3, "targetRml": "timetable_window.rml" },
-    "topRacesWindow.ts": { "kind": "planned", "group": 3, "targetRml": "top_races_window.rml" },
-    "topUpMilestonesWidget.ts": { "kind": "planned", "group": 6, "targetRml": "topup_milestones_window.rml" },
-    "topUpMilestonesWindow.ts": { "kind": "desktop", "desktopRml": "topup_milestones_window.rml" },
-    "touchControls.ts": { "kind": "web-only", "reason": "Browser touch/mobile controls; desktop uses keyboard & mouse" },
-    "tradeWindow.ts": { "kind": "desktop", "desktopRml": "generic_confirm_dialog.rml" },
-    "ultimateAutoPlayWindow.ts": { "kind": "planned", "group": 1, "targetRml": "ultimate_autoplay_window.rml" },
-    "vaultPages.ts": { "kind": "helper", "note": "Shared vault pagination helper" },
-    "touchArt.ts": { "kind": "helper", "note": "The pictures of mobileHud.ts and touchControls.ts" },
-    "vipWindow.ts": { "kind": "planned", "group": 6, "targetRml": "vip_window.rml" },
-    "windowFold.ts": { "kind": "helper", "note": "Puts the open windows of the touch HUD away and brings them back" },
-    "worldBossWindow.ts": { "kind": "planned", "group": 3, "targetRml": "world_boss_window.rml" }
+    "a11yModal.ts": {
+      "kind": "helper",
+      "note": "Shared modal focus-trap, Escape handling, and ARIA dialog helper."
+    },
+    "addStatsWindow.ts": {
+      "kind": "desktop",
+      "desktopRml": "add_stats_window.rml"
+    },
+    "arenaQueueHudFormatter.ts": {
+      "kind": "helper",
+      "note": "Arena queue HUD state and timer formatting helper."
+    },
+    "arenaWindow.ts": {
+      "kind": "planned",
+      "group": 5,
+      "targetRml": "arena_window.rml"
+    },
+    "autoPlayBar.ts": {
+      "kind": "desktop",
+      "desktopRml": "mu_helper_bar.rml"
+    },
+    "autoPlayExtrasPanel.ts": {
+      "kind": "planned",
+      "group": 1,
+      "targetRml": "mu_helper_detail.rml"
+    },
+    "autoPlayHnmoTabs.ts": {
+      "kind": "planned",
+      "group": 1,
+      "targetRml": "mu_helper_detail.rml"
+    },
+    "autoPlayPolicyMapper.ts": {
+      "kind": "helper",
+      "note": "AutoPlay policy normalization and tier mapping helper."
+    },
+    "autoPlayWindows.ts": {
+      "kind": "desktop",
+      "desktopRml": "mu_helper_config.rml"
+    },
+    "buffStrip.ts": {
+      "kind": "desktop",
+      "desktopRml": "buff_strip.rml"
+    },
+    "bugReportDiagnostics.ts": {
+      "kind": "helper",
+      "note": "Client-side bug report diagnostics payload builder."
+    },
+    "bugReportWindow.ts": {
+      "kind": "planned",
+      "group": 7,
+      "targetRml": "bug_report_window.rml"
+    },
+    "cameraLockControl.ts": {
+      "kind": "helper",
+      "note": "Camera lock and zoom clamp control helper."
+    },
+    "cashShop.ts": {
+      "kind": "desktop",
+      "desktopRml": "in_game_shop.rml"
+    },
+    "cashShopReceiptFormatter.ts": {
+      "kind": "helper",
+      "note": "Cash shop purchase receipt formatting helper."
+    },
+    "castleSiegeWindows.ts": {
+      "kind": "desktop",
+      "desktopRml": "siege_warfare.rml"
+    },
+    "catchupBanner.ts": {
+      "kind": "planned",
+      "group": 2,
+      "targetRml": "onboarding_window.rml"
+    },
+    "chaosMixPreviewHelper.ts": {
+      "kind": "helper",
+      "note": "Chaos Mix preview rate and material summary helper."
+    },
+    "characterLabel.ts": {
+      "kind": "helper",
+      "note": "Level and class of a character as text nodes of their own, so that both follow the language"
+    },
+    "characterWindow.ts": {
+      "kind": "desktop",
+      "desktopRml": "character_info.rml"
+    },
+    "chatCommandHelper.ts": {
+      "kind": "helper",
+      "note": "Chat slash-command parsing and validation helper."
+    },
+    "chatCommandWindow.ts": {
+      "kind": "desktop",
+      "desktopRml": "chat_command.rml"
+    },
+    "chatSanitizer.ts": {
+      "kind": "helper",
+      "note": "Chat message sanitization and control-character strip helper."
+    },
+    "coinRewards.ts": {
+      "kind": "planned",
+      "group": 4,
+      "targetRml": "gift_box_window.rml"
+    },
+    "combatOverlay.ts": {
+      "kind": "planned",
+      "group": 1,
+      "targetRml": "hud_status.rml"
+    },
+    "commandWindow.ts": {
+      "kind": "desktop",
+      "desktopRml": "command_window.rml"
+    },
+    "communityWindow.ts": {
+      "kind": "planned",
+      "group": 5,
+      "targetRml": "community_window.rml"
+    },
+    "confirmDialog.ts": {
+      "kind": "desktop",
+      "desktopRml": "generic_confirm_dialog.rml"
+    },
+    "contrastPresetHelper.ts": {
+      "kind": "helper",
+      "note": "UI contrast preset selection and CSS token helper."
+    },
+    "currencyInputGuard.ts": {
+      "kind": "helper",
+      "note": "Safe numeric currency input clamping and formatting guard."
+    },
+    "duelAndGens.ts": {
+      "kind": "helper",
+      "note": "Shared duel/gens helper"
+    },
+    "duelWindows.ts": {
+      "kind": "desktop",
+      "desktopRml": "duel_window.rml"
+    },
+    "endgameAndArmoryGate.ts": {
+      "kind": "helper",
+      "note": "Fail-closed endgame and armory feature visibility gate helper."
+    },
+    "escapeHtml.ts": {
+      "kind": "helper",
+      "note": "HTML escaping utility"
+    },
+    "escrowWindow.ts": {
+      "kind": "planned",
+      "group": 4,
+      "targetRml": "escrow_window.rml"
+    },
+    "eventAlertsWidget.ts": {
+      "kind": "planned",
+      "group": 3,
+      "targetRml": "timetable_window.rml"
+    },
+    "eventCountdownHelper.ts": {
+      "kind": "helper",
+      "note": "Event countdown duration and status formatting helper."
+    },
+    "eventCountdownQueue.ts": {
+      "kind": "helper",
+      "note": "Sorted event countdown queue state helper."
+    },
+    "eventWindows.ts": {
+      "kind": "helper",
+      "note": "Shared event dialog helper"
+    },
+    "fieldEventDocs.ts": {
+      "kind": "helper",
+      "note": "Shared field event text helper"
+    },
+    "fieldEventWindows.ts": {
+      "kind": "desktop",
+      "desktopRml": "crywolf.rml"
+    },
+    "friendWindows.ts": {
+      "kind": "desktop",
+      "desktopRml": "friend_shell.rml"
+    },
+    "fullscreen.ts": {
+      "kind": "helper",
+      "note": "Standard and webkit-prefixed fullscreen helper for browser and Safari"
+    },
+    "gameArt.ts": {
+      "kind": "helper",
+      "note": "The game's frames, buttons and tabs for the windows without an RML document"
+    },
+    "gameDialogs.ts": {
+      "kind": "desktop",
+      "desktopRml": "message_box_view.rml"
+    },
+    "gensWindow.ts": {
+      "kind": "desktop",
+      "desktopRml": "gens_ranking.rml"
+    },
+    "giftBoxWindow.ts": {
+      "kind": "planned",
+      "group": 4,
+      "targetRml": "gift_box_window.rml"
+    },
+    "giftCodesWindow.ts": {
+      "kind": "planned",
+      "group": 4,
+      "targetRml": "gift_codes_window.rml"
+    },
+    "guide.ts": {
+      "kind": "planned",
+      "group": 2,
+      "targetRml": "guide_window.rml"
+    },
+    "guildLevelsWindow.ts": {
+      "kind": "planned",
+      "group": 5,
+      "targetRml": "guild_levels_window.rml"
+    },
+    "guildSiegeHudFormatter.ts": {
+      "kind": "helper",
+      "note": "Guild siege HUD score and timer formatting helper."
+    },
+    "guildWindows.ts": {
+      "kind": "desktop",
+      "desktopRml": "guild_info.rml"
+    },
+    "hnmoPanel.ts": {
+      "kind": "helper",
+      "note": "Shared HNMO panel shell"
+    },
+    "hud.ts": {
+      "kind": "desktop",
+      "desktopRml": "hud_status.rml"
+    },
+    "inputThrottleGuard.ts": {
+      "kind": "helper",
+      "note": "UI button and action input throttle guard helper."
+    },
+    "instanceEventWindows.ts": {
+      "kind": "desktop",
+      "desktopRml": "blood_castle_enter.rml"
+    },
+    "itemGridBoundsGuard.ts": {
+      "kind": "helper",
+      "note": "Inventory and vault grid bounds validation guard."
+    },
+    "itemIcons.ts": {
+      "kind": "helper",
+      "note": "Item icon sprite helper"
+    },
+    "itemStacks.ts": {
+      "kind": "helper",
+      "note": "Item stack count helper"
+    },
+    "itemTooltipFormatter.ts": {
+      "kind": "helper",
+      "note": "Item tooltip line formatting and option summary helper."
+    },
+    "itemTooltipView.ts": {
+      "kind": "desktop",
+      "desktopRml": "tooltip.rml"
+    },
+    "itemWindows.ts": {
+      "kind": "helper",
+      "note": "Shared inventory/vault item grid helper"
+    },
+    "jewelBankWidget.ts": {
+      "kind": "planned",
+      "group": 4,
+      "targetRml": "jewel_bank_window.rml"
+    },
+    "jewelBankWindow.ts": {
+      "kind": "planned",
+      "group": 4,
+      "targetRml": "jewel_bank_window.rml"
+    },
+    "kanturuWindow.ts": {
+      "kind": "desktop",
+      "desktopRml": "kanturu_enter.rml"
+    },
+    "keybindingGuard.ts": {
+      "kind": "helper",
+      "note": "Keybinding conflict and reserved-key validation guard."
+    },
+    "layoutCache.ts": {
+      "kind": "helper",
+      "note": "RML layout cache utility"
+    },
+    "leftoversWindow.ts": {
+      "kind": "planned",
+      "group": 4,
+      "targetRml": "leftovers_window.rml"
+    },
+    "liveCharacterView.ts": {
+      "kind": "web-only",
+      "reason": "Player page of the website: shows a character while its player is away; the desktop client shows the character itself"
+    },
+    "liveEventsAuthGate.ts": {
+      "kind": "helper",
+      "note": "Fail-closed live events authenticated access gate helper."
+    },
+    "liveItemArt.ts": {
+      "kind": "web-only",
+      "reason": "Item pictures of the player page of the website"
+    },
+    "liveMap.ts": {
+      "kind": "web-only",
+      "reason": "Map of the player page of the website; the desktop client has its own mini map"
+    },
+    "livePushAlerts.ts": {
+      "kind": "web-only",
+      "reason": "Browser push alerts of the player page of the website"
+    },
+    "liveTabs.ts": {
+      "kind": "web-only",
+      "reason": "Tabs of the player page of the website"
+    },
+    "liveWatch.ts": {
+      "kind": "helper",
+      "note": "Frame of the account page's live view (live-watch.html); no game window"
+    },
+    "loadingProgress.ts": {
+      "kind": "helper",
+      "note": "Loading progress state helper"
+    },
+    "loadingScreen.ts": {
+      "kind": "desktop",
+      "desktopRml": "loading.rml"
+    },
+    "luckyItemWindow.ts": {
+      "kind": "desktop",
+      "desktopRml": "npc_dialogue.rml"
+    },
+    "luckyNumberWidget.ts": {
+      "kind": "planned",
+      "group": 3,
+      "targetRml": "lucky_number_window.rml"
+    },
+    "luckyNumberWindow.ts": {
+      "kind": "planned",
+      "group": 3,
+      "targetRml": "lucky_number_window.rml"
+    },
+    "mapNameBanner.ts": {
+      "kind": "desktop",
+      "desktopRml": "map_name.rml"
+    },
+    "marketWidget.ts": {
+      "kind": "planned",
+      "group": 4,
+      "targetRml": "market_window.rml"
+    },
+    "marketWindow.ts": {
+      "kind": "planned",
+      "group": 4,
+      "targetRml": "market_window.rml"
+    },
+    "marriageWindow.ts": {
+      "kind": "planned",
+      "group": 5,
+      "targetRml": "marriage_window.rml"
+    },
+    "masterLevelWindow.ts": {
+      "kind": "desktop",
+      "desktopRml": "master_level.rml"
+    },
+    "masterSkillTreeValidator.ts": {
+      "kind": "helper",
+      "note": "Master skill tree prerequisite and point-cap validator."
+    },
+    "menuWindows.ts": {
+      "kind": "desktop",
+      "desktopRml": "sys_menu.rml"
+    },
+    "miniMap.ts": {
+      "kind": "desktop",
+      "desktopRml": "mini_map.rml"
+    },
+    "minimapMarkerHelper.ts": {
+      "kind": "helper",
+      "note": "Minimap marker projection and visibility helper."
+    },
+    "missionsWindow.ts": {
+      "kind": "planned",
+      "group": 2,
+      "targetRml": "missions_window.rml"
+    },
+    "mixWindow.ts": {
+      "kind": "desktop",
+      "desktopRml": "npc_dialogue.rml"
+    },
+    "mobileHud.ts": {
+      "kind": "web-only",
+      "reason": "Mobile browser viewport HUD; desktop uses keyboard/mouse hud_status.rml"
+    },
+    "mountChainWindow.ts": {
+      "kind": "planned",
+      "group": 6,
+      "targetRml": "mount_chain_window.rml"
+    },
+    "mountWidget.ts": {
+      "kind": "planned",
+      "group": 6,
+      "targetRml": "mount_chain_window.rml"
+    },
+    "moveWindow.ts": {
+      "kind": "desktop",
+      "desktopRml": "move_command.rml"
+    },
+    "muunPentagramFormatter.ts": {
+      "kind": "helper",
+      "note": "Muun and Pentagram stats formatting helper."
+    },
+    "muunWindow.ts": {
+      "kind": "desktop",
+      "desktopRml": "muun_window.rml"
+    },
+    "nativeText.ts": {
+      "kind": "helper",
+      "note": "BMD/native text lookup helper"
+    },
+    "networkQualityIndicator.ts": {
+      "kind": "helper",
+      "note": "Network RTT and connection quality indicator helper."
+    },
+    "newsPanel.ts": {
+      "kind": "planned",
+      "group": 7,
+      "targetRml": "news_window.rml"
+    },
+    "newsWindow.ts": {
+      "kind": "desktop",
+      "desktopRml": "news_window.rml"
+    },
+    "npcWindows.ts": {
+      "kind": "desktop",
+      "desktopRml": "npc_dialogue.rml"
+    },
+    "onboardingWindow.ts": {
+      "kind": "planned",
+      "group": 2,
+      "targetRml": "onboarding_window.rml"
+    },
+    "partyList.ts": {
+      "kind": "desktop",
+      "desktopRml": "party_list.rml"
+    },
+    "partyOptionsWindow.ts": {
+      "kind": "planned",
+      "group": 5,
+      "targetRml": "party_options_window.rml"
+    },
+    "partyWindow.ts": {
+      "kind": "desktop",
+      "desktopRml": "party_info.rml"
+    },
+    "pentagramMixWindow.ts": {
+      "kind": "desktop",
+      "desktopRml": "npc_dialogue.rml"
+    },
+    "pentagramWindow.ts": {
+      "kind": "desktop",
+      "desktopRml": "pentagram_window.rml"
+    },
+    "perfReportWindow.ts": {
+      "kind": "web-only",
+      "reason": "Browser WebGL perf report overlay; desktop uses native diagnostics.rml"
+    },
+    "personalShop.ts": {
+      "kind": "desktop",
+      "desktopRml": "store_search.rml"
+    },
+    "petInfoWindow.ts": {
+      "kind": "desktop",
+      "desktopRml": "pet_info.rml"
+    },
+    "pictureRetry.ts": {
+      "kind": "helper",
+      "note": "Asks again for an interface picture that failed to load"
+    },
+    "pwaInstall.ts": {
+      "kind": "web-only",
+      "reason": "Browser PWA install prompt; desktop client is already an installed app"
+    },
+    "questWindows.ts": {
+      "kind": "desktop",
+      "desktopRml": "my_quest_info.rml"
+    },
+    "rankingWindow.ts": {
+      "kind": "desktop",
+      "desktopRml": "ranking_window.rml"
+    },
+    "rcssUnits.ts": {
+      "kind": "helper",
+      "note": "RCSS unit conversion helper"
+    },
+    "realmStatusBar.ts": {
+      "kind": "planned",
+      "group": 7,
+      "targetRml": "server_select.rml"
+    },
+    "realmSwitcherAndSpectator.ts": {
+      "kind": "helper",
+      "note": "Realm switcher and spectator link state helper."
+    },
+    "reconnectDialog.ts": {
+      "kind": "desktop",
+      "desktopRml": "reconnect_dialog.rml"
+    },
+    "resourceDisposal.ts": {
+      "kind": "helper",
+      "note": "Disposable listener/timer cleanup helper for UI windows."
+    },
+    "rightDockCoordinator.ts": {
+      "kind": "helper",
+      "note": "Coordinates docked-right windows, mutual close, and right-edge clearance matching workspace.rml"
+    },
+    "rml.ts": {
+      "kind": "helper",
+      "note": "Web RML renderer helper"
+    },
+    "rmlScheduler.ts": {
+      "kind": "helper",
+      "note": "Web RML render scheduler"
+    },
+    "s9ExtraWindows.ts": {
+      "kind": "desktop",
+      "desktopRml": "event_inventory.rml"
+    },
+    "screenshot.ts": {
+      "kind": "web-only",
+      "reason": "Browser WebGL canvas screenshot helper; desktop uses OS capture"
+    },
+    "screenshotHelper.ts": {
+      "kind": "helper",
+      "note": "Canvas screenshot capture and filename sanitizer helper."
+    },
+    "seasonColumns.ts": {
+      "kind": "helper",
+      "note": "Season feature column helper"
+    },
+    "seasonNineFrame.ts": {
+      "kind": "helper",
+      "note": "Reads the frames of the Season 9 interface; no window of its own"
+    },
+    "seasonNineLayout.ts": {
+      "kind": "helper",
+      "note": "Lays the interface documents out on their Season 9 frames"
+    },
+    "seasonNineLook.ts": {
+      "kind": "helper",
+      "note": "Season 9 pictures for the windows only that season has"
+    },
+    "seasonNinePictures.ts": {
+      "kind": "helper",
+      "note": "Reads the pictures of the Season 9 interface; no window of its own"
+    },
+    "seasonPlanWindow.ts": {
+      "kind": "planned",
+      "group": 6,
+      "targetRml": "season_plan_window.rml"
+    },
+    "seasonUiCapabilities.ts": {
+      "kind": "helper",
+      "note": "Season-specific UI capability flags helper."
+    },
+    "serverAnswer.ts": {
+      "kind": "helper",
+      "note": "Tells when a window's system isn't available (the Arena, a switched-off feature); no window of its own"
+    },
+    "serverSelectWindow.ts": {
+      "kind": "desktop",
+      "desktopRml": "server_select.rml"
+    },
+    "settingsWindow.ts": {
+      "kind": "planned",
+      "group": 7,
+      "targetRml": "settings_window.rml"
+    },
+    "socialDialogs.ts": {
+      "kind": "helper",
+      "note": "Shared social dialog helper"
+    },
+    "socialRosterFormatter.ts": {
+      "kind": "helper",
+      "note": "Party/guild/friend roster formatting helper."
+    },
+    "teleportNpcWindow.ts": {
+      "kind": "planned",
+      "group": 7,
+      "targetRml": "gateman.rml"
+    },
+    "timetableWindow.ts": {
+      "kind": "planned",
+      "group": 3,
+      "targetRml": "timetable_window.rml"
+    },
+    "topRacesWindow.ts": {
+      "kind": "planned",
+      "group": 3,
+      "targetRml": "top_races_window.rml"
+    },
+    "topUpMilestonesWidget.ts": {
+      "kind": "planned",
+      "group": 6,
+      "targetRml": "topup_milestones_window.rml"
+    },
+    "topUpMilestonesWindow.ts": {
+      "kind": "desktop",
+      "desktopRml": "topup_milestones_window.rml"
+    },
+    "touchArt.ts": {
+      "kind": "helper",
+      "note": "The pictures of mobileHud.ts and touchControls.ts"
+    },
+    "touchControls.ts": {
+      "kind": "web-only",
+      "reason": "Browser touch/mobile controls; desktop uses keyboard & mouse"
+    },
+    "tradeWindow.ts": {
+      "kind": "desktop",
+      "desktopRml": "generic_confirm_dialog.rml"
+    },
+    "ultimateAutoPlayWindow.ts": {
+      "kind": "planned",
+      "group": 1,
+      "targetRml": "ultimate_autoplay_window.rml"
+    },
+    "vaultMarketRichFormatter.ts": {
+      "kind": "helper",
+      "note": "Vault and market rich listing formatting helper."
+    },
+    "vaultPages.ts": {
+      "kind": "helper",
+      "note": "Shared vault pagination helper"
+    },
+    "viewportClampHelper.ts": {
+      "kind": "helper",
+      "note": "Floating window viewport clamping helper."
+    },
+    "vipWindow.ts": {
+      "kind": "planned",
+      "group": 6,
+      "targetRml": "vip_window.rml"
+    },
+    "windowFold.ts": {
+      "kind": "helper",
+      "note": "Puts the open windows of the touch HUD away and brings them back"
+    },
+    "worldBossWindow.ts": {
+      "kind": "planned",
+      "group": 3,
+      "targetRml": "world_boss_window.rml"
+    }
   }
 }
