@@ -60,7 +60,7 @@ public sealed class SkillEffects(IAttributeSystem attributes, IClock clock, IRan
     /// <param name="attacker">The attacker.</param>
     /// <param name="target">The target.</param>
     /// <param name="hit">The hit information.</param>
-    /// <param name="isSkillHit"><c>true</c> for skill attacks (enables <c>MasteryStunChance</c>); <c>false</c> for normal hits (mace stun only).</param>
+    /// <param name="isSkillHit"><c>true</c> for skill attacks (<c>MasteryStunChance</c> only); <c>false</c> for normal hits (<c>MaceMasteryStunChance</c> when a mace is equipped only).</param>
     /// <returns>The task.</returns>
     internal async ValueTask TryApplyAttributeProcsAsync(ICombatant attacker, IAttackable target, HitInfo hit, bool isSkillHit = false)
     {
@@ -69,11 +69,11 @@ public sealed class SkillEffects(IAttributeSystem attributes, IClock clock, IRan
             return;
         }
 
-        var stunChance = isSkillHit ? Math.Max(0f, attackerAttributes[Stats.MasteryStunChance]) : 0f;
-        if (attackerAttributes[Stats.IsMaceEquipped] > 0)
-        {
-            stunChance += Math.Max(0f, attackerAttributes[Stats.MaceMasteryStunChance]);
-        }
+        var stunChance = isSkillHit
+            ? Math.Max(0f, attackerAttributes[Stats.MasteryStunChance])
+            : attackerAttributes[Stats.IsMaceEquipped] > 0
+                ? Math.Max(0f, attackerAttributes[Stats.MaceMasteryStunChance])
+                : 0f;
 
         if (stunChance > 0
             && !target.HasEffect(MasterSkillProcs.StunEffectNumber)

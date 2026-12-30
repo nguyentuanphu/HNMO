@@ -95,7 +95,39 @@ public abstract class MapDrop : ObservableObject, ILocateable, ISupportIdUpdate
 
     /// <summary>Begins its time. It's called without a lock after <see cref="OnAdded"/>.</summary>
     /// <remarks>Unconfirmed: whether the time begins before or after the drop is shown.</remarks>
-    internal void StartTime() => _ = BackgroundWork.StartAsync(this.WaitForEndAsync);
+    internal void StartTime()
+    {
+        Task delay;
+        try
+        {
+            // Schedule the timer synchronously without capturing caller execution context so drop expiry is immediate on fake clocks and isolated from ambient contexts.
+            if (ExecutionContext.IsFlowSuppressed())
+            {
+                delay = this._clock.Delay(this._duration, this._removed.Token);
+            }
+            else
+            {
+                using (ExecutionContext.SuppressFlow())
+                {
+                    delay = this._clock.Delay(this._duration, this._removed.Token);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Somebody has taken it.
+            return;
+        }
+        catch (Exception exception)
+        {
+            this.CurrentMap.Logger.LogError(exception, "The time of a drop can't be measured, so it doesn't disappear.");
+            return;
+        }
+
+#pragma warning disable VSTHRD003 // The lambda only awaits the clock delay started above.
+        _ = BackgroundWork.StartAsync(() => this.WaitForEndAsync(delay));
+#pragma warning restore VSTHRD003
+    }
 
     /// <summary>Is called when it's removed from the map, or when the game ends.</summary>
     internal void OnRemoved()
@@ -108,11 +140,13 @@ public abstract class MapDrop : ObservableObject, ILocateable, ISupportIdUpdate
         this._removed.Cancel();
     }
 
-    private async Task WaitForEndAsync()
+    private async Task WaitForEndAsync(Task delay)
     {
         try
         {
-            await this._clock.Delay(this._duration, this._removed.Token).ConfigureAwait(false);
+#pragma warning disable VSTHRD003 // It only waits for the clock.
+            await delay.ConfigureAwait(false);
+#pragma warning restore VSTHRD003
         }
         catch (OperationCanceledException)
         {
