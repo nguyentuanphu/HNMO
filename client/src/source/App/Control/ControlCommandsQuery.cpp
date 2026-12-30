@@ -9,6 +9,7 @@
 #include "Render/Drawing/DeferredDraws.h"
 #include "Render/Drawing/DrawCallLog.h"
 #include "Core/Utilities/DrawSpawnCheck.h"
+#include "Core/Utilities/SafeFilenameGuard.h"
 #include "Data/GameData/EffectData/EffectTypeSymbols.h"
 #include "Render/Effects/ZzzEffect.h"
 #include "Core/Utilities/Benchmark/BenchRecorder.h"
@@ -246,10 +247,14 @@ std::string& MutableBuildIdentifier()
 // command that writes a file (`screenshot`, `tooltip-snapshot`, `item-name-snapshot`).
 std::filesystem::path ResolveScreenshotPath(const std::string& requested)
 {
+    const std::string safeRequested =
+        (requested.find("..") != std::string::npos)
+            ? Core::Utilities::SanitizeSafeFilename(requested, "screenshot.png")
+            : requested;
     // Through the wide form: a std::string given to std::filesystem::path is
     // decoded with the process code page on Windows, which is not UTF-8 for
     // this client, and a path with non-ASCII characters would come out wrong.
-    const std::filesystem::path given(Core::Text::FromUtf8(requested));
+    const std::filesystem::path given(Core::Text::FromUtf8(safeRequested));
     std::error_code failure;
     const std::filesystem::path absolute = std::filesystem::absolute(given, failure);
     return failure ? given : absolute;

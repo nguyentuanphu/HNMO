@@ -353,13 +353,13 @@ typedef struct
     DWORD SkillManaMax;
     int AttackRatingPK;
     int SuccessfulBlockingPK;
-    WORD AddStrength;
-    WORD AddDexterity;
-    WORD AddVitality;
-    WORD AddEnergy;
+    DWORD AddStrength;
+    DWORD AddDexterity;
+    DWORD AddVitality;
+    DWORD AddEnergy;
     WORD AddLifeMax;
     WORD AddManaMax;
-    WORD AddCharisma;
+    DWORD AddCharisma;
     BYTE Ability;
     float AbilityTime[3]; // Number of reference frames
 

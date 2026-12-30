@@ -1506,7 +1506,8 @@ bool AreItemOptionsActive(ITEM* Item)
     return Item->Type != -1 && Item->Durability != 0 && IsRequireEquipItem(Item);
 }
 
-void PlusSpecial(WORD* Value, int Special, ITEM* Item)
+template <typename TValue>
+void PlusSpecialImpl(TValue* Value, int Special, ITEM* Item)
 {
     if (!AreItemOptionsActive(Item))
     {
@@ -1516,22 +1517,18 @@ void PlusSpecial(WORD* Value, int Special, ITEM* Item)
     for (int i = 0; i < Item->SpecialNum; i++)
     {
         if (Item->Special[i] == Special)
-            *Value += static_cast<WORD>(GameLogic::Items::GetCurrentSlotValue(*Item, i));
+            *Value += static_cast<TValue>(GameLogic::Items::GetCurrentSlotValue(*Item, i));
     }
+}
+
+void PlusSpecial(WORD* Value, int Special, ITEM* Item)
+{
+    PlusSpecialImpl(Value, Special, Item);
 }
 
 void PlusSpecial(DWORD* Value, int Special, ITEM* Item)
 {
-    if (!AreItemOptionsActive(Item))
-    {
-        return;
-    }
-
-    for (int i = 0; i < Item->SpecialNum; i++)
-    {
-        if (Item->Special[i] == Special)
-            *Value += static_cast<DWORD>(GameLogic::Items::GetCurrentSlotValue(*Item, i));
-    }
+    PlusSpecialImpl(Value, Special, Item);
 }
 
 void PlusSpecialPercentOfSlot(WORD* Value, int Special, ITEM* Item)
@@ -2447,11 +2444,15 @@ void CHARACTER_MACHINE::CalculateDefense()
         Character.Defense += _Temp;
     }
 
-    g_csItemOption.PlusSpecial(&Character.Defense, AT_SET_OPTION_IMPROVE_DEFENCE);
-
-    if (GameLogic::Items::IsShieldType(Equipment[EQUIPMENT_WEAPON_LEFT].Type))
     {
-        g_csItemOption.PlusSpecialPercent(&Character.Defense, AT_SET_OPTION_IMPROVE_SHIELD_DEFENCE);
+        std::uint32_t defense = Character.Defense;
+        g_csItemOption.PlusSpecial(&defense, AT_SET_OPTION_IMPROVE_DEFENCE);
+
+        if (GameLogic::Items::IsShieldType(Equipment[EQUIPMENT_WEAPON_LEFT].Type))
+        {
+            g_csItemOption.PlusSpecialPercent(&defense, AT_SET_OPTION_IMPROVE_SHIELD_DEFENCE);
+        }
+        Character.Defense = defense;
     }
 
     PlusSpecial(&Character.Defense, AT_SET_OPTION_IMPROVE_DEFENCE, &Equipment[EQUIPMENT_HELPER]);

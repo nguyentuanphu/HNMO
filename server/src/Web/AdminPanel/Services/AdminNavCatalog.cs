@@ -217,6 +217,7 @@ public static class AdminNavCatalog
                 new("online-guide", "help", "oi-globe", "Go Online Guide (LAN / Tunnel / VPS)", "Hướng dẫn mở Online (LAN / Tunnel / VPS)", "Step-by-step guide for LAN/Tailscale, Cloudflare Tunnel, and VPS ports.", "Hướng dẫn từng bước mở Online qua LAN/Tailscale, Cloudflare Tunnel và cổng VPS.", "", "servers", "domain-https"),
                 new("upgrade-readiness", "help", "oi-task", "1.0.9 -> 1.1.0 Upgrade Readiness", "Kiểm tra nâng cấp 1.0.9 -> 1.1.0", "Pre-flight checklist for PostgreSQL 16, backups, disk headroom, and safe rollback.", "Bảng kiểm tra trước khi nâng cấp: PostgreSQL 16, sao lưu, dung lượng đĩa và hoàn tác an toàn.", "", "updates", "db-log-retention"),
                 new("help-hub", "help", "oi-compass", "Host Help & Guide Hub", "Trung tâm Trợ giúp Host", "Unified searchable hub linking every AdminPanel guide, checklist, safety card, and FAQ.", "Trung tâm tra cứu hợp nhất toàn bộ hướng dẫn, lộ trình, thẻ bảo mật và hỏi đáp.", "", "online-guide", "upgrade-readiness"),
+                new("video-guides", "help", "oi-video", "Video Guides (30 Clips)", "Video Hướng dẫn (30 Clip)", "Short 30-60s video walkthroughs with offline EN/VI step-by-step fallback cards.", "30 video hướng dẫn ngắn 30-60s kèm thẻ hướng dẫn chữ EN/VI ngoại tuyến.", "admin-guide", "setup", "merchants"),
             ]),
     ];
 

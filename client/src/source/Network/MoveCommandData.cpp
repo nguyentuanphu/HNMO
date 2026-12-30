@@ -46,11 +46,19 @@ bool CMoveCommandData::Create(const std::wstring& filename)
         return false;
     }
 
+    constexpr int kMaxMoveMapCount = 4096;
+    if (count < 0 || count > kMaxMoveMapCount)
+    {
+        Release();
+        return false;
+    }
+
     for (int i = 0; i < count; i++)
     {
         MOVEREQINFO_FILE moveReqInfo{};
         if (!DataFileIO::ReadExact(fp.get(), &moveReqInfo, sizeof moveReqInfo))
         {
+            Release();
             return false;
         }
         // Value-initialised: the flags stay false until the move window sets them.

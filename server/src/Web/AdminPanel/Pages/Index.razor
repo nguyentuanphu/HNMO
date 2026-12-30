@@ -92,6 +92,7 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
     <HostQuickStatusStrip />
     <HostOnboardingChecklist />
     <HostSupportSummary />
+    <HostReferralInviteCard />
     @{
         var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
         var readySteps = this._checklist.CompletedCount;

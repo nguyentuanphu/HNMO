@@ -1,6 +1,7 @@
 #include "Render/Renderer/GLCompatShim.h"
 
 #include "Render/Renderer/MuRenderer.h"
+#include "Render/Renderer/RenderFallbackGuard.h"
 
 #include <algorithm>
 #include <array>
@@ -310,7 +311,7 @@ void mu_glGetIntegerv(MUCompatGLenum, MUCompatGLint* data)
 }
 void mu_glViewport(MUCompatGLint x, MUCompatGLint y, MUCompatGLsizei width, MUCompatGLsizei height) { mu::GetRenderer().SetViewport(x, y, width, height); }
 void mu_glLineWidth(MUCompatGLfloat) {}
-void mu_glBindTexture(MUCompatGLenum, MUCompatGLuint texture) { s_boundTexture = texture; mu::GetRenderer().BindTexture(static_cast<int>(texture)); }
+void mu_glBindTexture(MUCompatGLenum, MUCompatGLuint texture) { s_boundTexture = texture; mu::GetRenderer().BindTexture(static_cast<int>(Render::Renderer::SanitizeTextureBindId(static_cast<int>(texture)))); }
 void mu_glGenTextures(MUCompatGLsizei n, MUCompatGLuint* textures)
 {
     if (n <= 0 || textures == nullptr)
@@ -342,6 +343,10 @@ void mu_glDeleteTextures(MUCompatGLsizei n, const MUCompatGLuint* textures)
 }
 void mu_glTexImage2D(MUCompatGLenum, MUCompatGLint, MUCompatGLint, MUCompatGLsizei width, MUCompatGLsizei height, MUCompatGLint, MUCompatGLenum format, MUCompatGLenum type, const void* pixels)
 {
+    if (!Render::Renderer::ValidateTextureUploadDimensions(static_cast<int>(width), static_cast<int>(height)))
+    {
+        return;
+    }
     mu::GetRenderer().EnsureTexture(s_boundTexture, static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(height));
     std::vector<std::uint8_t> rgbaScratch;
     const void* uploadPixels = PrepareTextureUpload(format, type, pixels, width, height, rgbaScratch);
