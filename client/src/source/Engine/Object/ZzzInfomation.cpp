@@ -1506,7 +1506,8 @@ bool AreItemOptionsActive(ITEM* Item)
     return Item->Type != -1 && Item->Durability != 0 && IsRequireEquipItem(Item);
 }
 
-void PlusSpecial(WORD* Value, int Special, ITEM* Item)
+template <typename TValue>
+void PlusSpecialImpl(TValue* Value, int Special, ITEM* Item)
 {
     if (!AreItemOptionsActive(Item))
     {
@@ -1516,8 +1517,18 @@ void PlusSpecial(WORD* Value, int Special, ITEM* Item)
     for (int i = 0; i < Item->SpecialNum; i++)
     {
         if (Item->Special[i] == Special)
-            *Value += static_cast<WORD>(GameLogic::Items::GetCurrentSlotValue(*Item, i));
+            *Value += static_cast<TValue>(GameLogic::Items::GetCurrentSlotValue(*Item, i));
     }
+}
+
+void PlusSpecial(WORD* Value, int Special, ITEM* Item)
+{
+    PlusSpecialImpl(Value, Special, Item);
+}
+
+void PlusSpecial(DWORD* Value, int Special, ITEM* Item)
+{
+    PlusSpecialImpl(Value, Special, Item);
 }
 
 void PlusSpecialPercentOfSlot(WORD* Value, int Special, ITEM* Item)

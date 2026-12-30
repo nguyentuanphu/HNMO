@@ -775,6 +775,54 @@ void CSItemOption::getAllAddOptionStatesbyCompare(std::uint16_t* Strength, std::
     AddStatsBySetOptions(Strength, Dexterity, Energy, Vitality, Charisma);
 }
 
+void CSItemOption::getAllAddOptionStatesbyCompare(std::uint32_t* Strength, std::uint32_t* Dexterity, std::uint32_t* Energy, std::uint32_t* Vitality, std::uint32_t* Charisma, std::uint32_t iCompareStrength, std::uint32_t iCompareDexterity, std::uint32_t iCompareEnergy, std::uint32_t iCompareVitality, std::uint32_t iCompareCharisma)
+{
+    for (int i = EQUIPMENT_WEAPON_RIGHT; i < MAX_EQUIPMENT; ++i)
+    {
+        ITEM* item = &CharacterMachine->Equipment[i];
+
+        if (item->RequireStrength > iCompareStrength ||
+            item->RequireDexterity > iCompareDexterity ||
+            item->RequireEnergy > iCompareEnergy)
+        {
+            continue;
+        }
+
+        if (item->Durability <= 0)
+        {
+            continue;
+        }
+
+        std::uint16_t Result = 0;
+        switch (GetDefaultOptionValue(item, &Result))
+        {
+        case SET_OPTION_STRENGTH:
+            *Strength += static_cast<std::uint32_t>(Result) * 5u;
+            break;
+
+        case SET_OPTION_DEXTERITY:
+            *Dexterity += static_cast<std::uint32_t>(Result) * 5u;
+            break;
+
+        case SET_OPTION_ENERGY:
+            *Energy += static_cast<std::uint32_t>(Result) * 5u;
+            break;
+
+        case SET_OPTION_VITALITY:
+            *Vitality += static_cast<std::uint32_t>(Result) * 5u;
+            break;
+        }
+    }
+
+    std::uint16_t setStr = 0, setDex = 0, setEne = 0, setVit = 0, setCha = 0;
+    AddStatsBySetOptions(&setStr, &setDex, &setEne, &setVit, &setCha);
+    *Strength += setStr;
+    *Dexterity += setDex;
+    *Energy += setEne;
+    *Vitality += setVit;
+    *Charisma += setCha;
+}
+
 void CSItemOption::CheckItemSetOptions()
 {
     SET_SEARCH_RESULT byOptionList[MAX_EQUIPPED_SET_ITEMS] = { };
