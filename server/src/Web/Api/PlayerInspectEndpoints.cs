@@ -78,7 +78,7 @@ public static class PlayerInspectEndpoints
     {
         httpContext.Response.Headers.CacheControl = "no-store";
 
-        if (!TryGetAuthenticatedPlayer(httpContext.User, out var accountKey, out var requesterCharacterName))
+        if (!TryGetAuthenticatedPlayer(httpContext, out var accountKey, out var requesterCharacterName))
         {
             return Results.Json(new InspectErrorDto { Error = "unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
         }
@@ -109,7 +109,7 @@ public static class PlayerInspectEndpoints
     {
         httpContext.Response.Headers.CacheControl = "no-store";
 
-        if (!TryGetAuthenticatedPlayer(httpContext.User, out var accountKey, out var claimCharacter))
+        if (!TryGetAuthenticatedPlayer(httpContext, out var accountKey, out var claimCharacter))
         {
             return Task.FromResult(Results.Json(new InspectErrorDto { Error = "unauthorized" }, statusCode: StatusCodes.Status401Unauthorized));
         }
@@ -132,7 +132,7 @@ public static class PlayerInspectEndpoints
     {
         httpContext.Response.Headers.CacheControl = "no-store";
 
-        if (!TryGetAuthenticatedPlayer(httpContext.User, out var accountKey, out var claimCharacter))
+        if (!TryGetAuthenticatedPlayer(httpContext, out var accountKey, out var claimCharacter))
         {
             return Task.FromResult(Results.Json(new InspectErrorDto { Error = "unauthorized" }, statusCode: StatusCodes.Status401Unauthorized));
         }
@@ -151,24 +151,47 @@ public static class PlayerInspectEndpoints
         return Task.FromResult(Results.Json(outcome.ErrorPayload ?? new InspectErrorDto { Error = "invalid_request" }, statusCode: outcome.StatusCode));
     }
 
-    private static bool TryGetAuthenticatedPlayer(ClaimsPrincipal? user, out string accountKey, out string? characterName)
+    private static bool TryGetAuthenticatedPlayer(HttpContext httpContext, out string accountKey, out string? characterName)
     {
         accountKey = string.Empty;
         characterName = null;
 
+        var user = httpContext.User;
         if (user?.Identity?.IsAuthenticated != true)
         {
             return false;
         }
 
+        // Requests forwarded from the Web Bridge authenticate via X-Api-Key ("HNMO.ApiKey")
+        // and stamp the verified player session login in X-HNMO-Player-Login.
+        var isApiKeyClient = user.HasClaim(c => c.Type == "hnmo:api-client-id")
+            || string.Equals(user.Identity.AuthenticationType, "HNMO.ApiKey", StringComparison.OrdinalIgnoreCase);
+        if (isApiKeyClient)
+        {
+            var bridgeLogin = httpContext.Request.Headers["X-HNMO-Player-Login"].FirstOrDefault()?.Trim();
+            if (string.IsNullOrWhiteSpace(bridgeLogin))
+            {
+                return false;
+            }
+
+            accountKey = bridgeLogin;
+            characterName = httpContext.Request.Headers["X-HNMO-Player-Character"].FirstOrDefault()?.Trim();
+            return true;
+        }
+
         accountKey = user.FindFirstValue("account")
+            ?? user.FindFirstValue("AccountId")
+            ?? user.FindFirstValue("account_id")
+            ?? user.FindFirstValue("PlayerSession")
             ?? user.FindFirstValue(ClaimTypes.NameIdentifier)
             ?? user.FindFirstValue(ClaimTypes.Name)
             ?? user.Identity.Name
             ?? string.Empty;
 
         characterName = user.FindFirstValue("character")
-            ?? user.FindFirstValue("characterName");
+            ?? user.FindFirstValue("characterName")
+            ?? user.FindFirstValue("CharacterName")
+            ?? user.FindFirstValue("character_name");
 
         return !string.IsNullOrWhiteSpace(accountKey);
     }

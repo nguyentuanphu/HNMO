@@ -730,7 +730,8 @@ public sealed class FunLuckyModeService
 
     private static Item CloneWithFreshSerial(Item source)
     {
-        var clone = new Item
+        // A temporary item becomes a saved one when a player picks it up.
+        var clone = new TemporaryItem
         {
             Serial = Guid.NewGuid(),
             Definition = source.Definition,
@@ -745,7 +746,7 @@ public sealed class FunLuckyModeService
         {
             foreach (var opt in source.ItemOptions)
             {
-                clone.ItemOptions?.Add(opt);
+                clone.ItemOptions.Add(new ItemOptionLink { ItemOption = opt.ItemOption, Level = opt.Level, Index = opt.Index });
             }
         }
 
@@ -753,7 +754,7 @@ public sealed class FunLuckyModeService
         {
             foreach (var setGroup in source.ItemSetGroups)
             {
-                clone.ItemSetGroups?.Add(setGroup);
+                clone.ItemSetGroups.Add(setGroup);
             }
         }
 

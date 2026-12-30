@@ -209,5 +209,32 @@ public sealed class Live110DiAndEndpointIntegrationTests
         var eventsResult = await controller.GetEventsTimetableAsync(realm: "s6");
         await eventsResult.ExecuteAsync(eventsContext);
         Assert.That(eventsContext.Response.StatusCode, Is.EqualTo(StatusCodes.Status403Forbidden));
+
+        // Bridge-authenticated API key without X-HNMO-Player-Login must fail closed with 401.
+        var bridgeNoPlayerContext = new DefaultHttpContext
+        {
+            RequestServices = sp,
+            User = new ClaimsPrincipal(new ClaimsIdentity(
+            [
+                new Claim("hnmo:api-client-id", Guid.NewGuid().ToString()),
+                new Claim(ClaimTypes.Name, "Website"),
+            ], "HNMO.ApiKey")),
+        };
+        controller.ControllerContext = new ControllerContext { HttpContext = bridgeNoPlayerContext };
+        var unauthInspect = await controller.InspectPlayerAsync(realm: "s6", target: "OtherPlayer");
+        await unauthInspect.ExecuteAsync(bridgeNoPlayerContext);
+        Assert.That(bridgeNoPlayerContext.Response.StatusCode, Is.EqualTo(StatusCodes.Status401Unauthorized));
+
+        // Bridge-authenticated API key with X-HNMO-Player-Login passes auth (reaches Hub gate -> 403 when Hub off).
+        var bridgeWithPlayerContext = new DefaultHttpContext
+        {
+            RequestServices = sp,
+            User = bridgeNoPlayerContext.User,
+        };
+        bridgeWithPlayerContext.Request.Headers["X-HNMO-Player-Login"] = "player1";
+        controller.ControllerContext = new ControllerContext { HttpContext = bridgeWithPlayerContext };
+        var authInspect = await controller.InspectPlayerAsync(realm: "s6", target: "OtherPlayer");
+        await authInspect.ExecuteAsync(bridgeWithPlayerContext);
+        Assert.That(bridgeWithPlayerContext.Response.StatusCode, Is.EqualTo(StatusCodes.Status403Forbidden));
     }
 }

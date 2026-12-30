@@ -30,6 +30,7 @@ using HNMO.GameServer;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.Worlds;
+using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -548,6 +549,7 @@ public sealed class WebsiteController(
 
     /// <summary>Forwards <c>GET /api/website/events/timetable</c> to <see cref="HNMO.Web.Api.EventsTimetableEndpoints"/>.</summary>
     [HttpGet("events/timetable")]
+    [Authorize(AuthenticationSchemes = ApiKeyAuthenticationDefaults.ApiSchemes, Policy = AdminPolicies.AuthenticatedOperator)]
     public Task<IResult> GetEventsTimetableAsync([FromQuery] string? realm = null)
     {
         var scheduleProvider = this.HttpContext.RequestServices.GetRequiredService<HNMO.Web.Api.IPortalEventsScheduleProvider>();
@@ -556,6 +558,7 @@ public sealed class WebsiteController(
 
     /// <summary>Forwards <c>GET /api/website/inspect</c> to <see cref="HNMO.Web.Api.PlayerInspectEndpoints"/>.</summary>
     [HttpGet("inspect")]
+    [Authorize(AuthenticationSchemes = ApiKeyAuthenticationDefaults.ApiSchemes, Policy = AdminPolicies.AuthenticatedOperator)]
     public Task<IResult> InspectPlayerAsync(
         [FromQuery] string? realm = null,
         [FromQuery] string? target = null,
@@ -567,6 +570,7 @@ public sealed class WebsiteController(
 
     /// <summary>Forwards <c>GET /api/website/account/inspect-privacy</c> to <see cref="HNMO.Web.Api.PlayerInspectEndpoints"/>.</summary>
     [HttpGet("account/inspect-privacy")]
+    [Authorize(AuthenticationSchemes = ApiKeyAuthenticationDefaults.ApiSchemes, Policy = AdminPolicies.AuthenticatedOperator)]
     public Task<IResult> GetInspectPrivacyAsync(
         [FromQuery] string? realm = null,
         [FromQuery] string? characterName = null)
@@ -577,6 +581,7 @@ public sealed class WebsiteController(
 
     /// <summary>Forwards <c>PUT /api/website/account/inspect-privacy</c> to <see cref="HNMO.Web.Api.PlayerInspectEndpoints"/>.</summary>
     [HttpPut("account/inspect-privacy")]
+    [Authorize(AuthenticationSchemes = ApiKeyAuthenticationDefaults.ApiSchemes, Policy = AdminPolicies.AuthenticatedOperator)]
     public Task<IResult> PutInspectPrivacyAsync([FromBody] HNMO.GameLogic.Inspect.InspectPrivacyDto? request)
     {
         var inspectService = this.HttpContext.RequestServices.GetRequiredService<HNMO.GameLogic.Inspect.PlayerInspectService>();
