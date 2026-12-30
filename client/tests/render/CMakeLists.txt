@@ -503,3 +503,12 @@ mu_add_test(
         test_render_fallback_guard.cpp
         ${CMAKE_SOURCE_DIR}/src/source/Render/Renderer/RenderFallbackGuard.cpp
 )
+
+mu_add_test(
+    NAME hd_visuals_profile_tests
+    SOURCES
+        test_hd_visuals_profile.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Render/Look/HdVisualsProfile.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Data/GameConfig/GameConfigValidation.cpp
+)
+target_include_directories(hd_visuals_profile_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)

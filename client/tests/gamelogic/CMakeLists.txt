@@ -346,3 +346,11 @@ if(TARGET ClientLibraryCodegen)
         VERBATIM
     )
 endif()
+
+mu_add_test(
+    NAME cross_host_arena_gate_tests
+    SOURCES
+        test_cross_host_arena_gate.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameLogic/CrossHost/CrossHostArenaGate.cpp
+)
+target_include_directories(cross_host_arena_gate_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)
