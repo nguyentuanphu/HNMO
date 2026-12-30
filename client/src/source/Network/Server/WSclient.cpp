@@ -87,6 +87,7 @@
 #include "GameLogic/Events/SenatusInfo.h"
 #include "GameLogic/Events/SiegeRegistration.h"
 #include "UI/Dialogs/ConfirmRequest.h"
+#include "Network/Server/PacketParserBounds.h"
 #include "UI/Inventory/TradeUpdates.h"
 #include "UI/Inventory/StorageUpdates.h"
 #include "UI/Inventory/MixUpdates.h"
@@ -2170,26 +2171,42 @@ void ReceiveTradeInventoryExtended(std::span<const BYTE> ReceiveBuffer)
 
     std::vector<UI::Storage::ContainerItem> listed;
 
-    for (int i = 0; i < Data->Value; i++)
+    const int itemCount = Network::PacketBounds::ClampItemListCount(
+        static_cast<int>(Data->Value),
+        Network::PacketBounds::kMaxShopOrVaultSlots);
+    for (int i = 0; i < itemCount; i++)
     {
-        auto itemStartData = safe_cast<PRECEIVE_INVENTORY_EXTENDED>(ReceiveBuffer.subspan(Offset));
+        const auto sub = Network::PacketBounds::TrySliceSubspan(ReceiveBuffer, static_cast<std::size_t>(Offset));
+        if (!sub)
+        {
+            break;
+        }
+        auto itemStartData = safe_cast<PRECEIVE_INVENTORY_EXTENDED>(*sub);
         if (itemStartData == nullptr)
         {
-            assert(false);
-            return;
+            break;
         }
 
         int itemindex = itemStartData->Index;
         Offset++;
 
-        auto itemData = ReceiveBuffer.subspan(Offset);
-        int length = CalcItemLength(itemData);
-        itemData = itemData.subspan(0, length);
+        const auto rem = Network::PacketBounds::TrySliceSubspan(ReceiveBuffer, static_cast<std::size_t>(Offset));
+        if (!rem)
+        {
+            break;
+        }
+        const int length = CalcItemLength(*rem);
+        const auto itemData = Network::PacketBounds::TrySliceBoundedItem(
+            ReceiveBuffer, static_cast<std::size_t>(Offset), length);
+        if (!itemData)
+        {
+            break;
+        }
 
         if (isMixResult)
-            UI::Mix::InsertItem(itemindex, itemData);
+            UI::Mix::InsertItem(itemindex, *itemData);
         else
-            listed.push_back({ itemindex, itemData });
+            listed.push_back({ itemindex, *itemData });
 
         Offset += length;
     }
@@ -6536,12 +6553,18 @@ void ReceiveBuyExtended(const std::span<const BYTE> ReceiveBuffer)
     constexpr BYTE BUY_FAILED = 0xFE;
     constexpr BYTE BUY_FAILED_SILENT = 0xFF;
 
-    auto Offset = sizeof(PHEADER_DEFAULT_ITEM_EXTENDED_HEAD);
-    auto itemData = ReceiveBuffer.subspan(Offset);
-    if (!itemData.empty())
+    const auto Offset = sizeof(PHEADER_DEFAULT_ITEM_EXTENDED_HEAD);
+    std::span<const BYTE> itemData{};
+    if (const auto rem = Network::PacketBounds::TrySliceSubspan(ReceiveBuffer, Offset))
     {
-        int length = CalcItemLength(itemData);
-        itemData = itemData.subspan(0, length);
+        if (!rem->empty())
+        {
+            const int length = CalcItemLength(*rem);
+            if (const auto bounded = Network::PacketBounds::TrySliceBoundedItem(ReceiveBuffer, Offset, length))
+            {
+                itemData = *bounded;
+            }
+        }
     }
 
     if (Data->Index == BUY_FAILED)
@@ -6575,12 +6598,20 @@ void ReceiveTradeYourInventoryExtended(std::span<const BYTE> ReceiveBuffer)
         return;
     }
 
-    auto Offset = sizeof(PBMSG_HEADER) + 1;
-    auto itemData = ReceiveBuffer.subspan(Offset);
-    int length = CalcItemLength(itemData);
-    itemData = itemData.subspan(0, length);
+    const auto Offset = sizeof(PBMSG_HEADER) + 1;
+    const auto rem = Network::PacketBounds::TrySliceSubspan(ReceiveBuffer, Offset);
+    if (!rem || rem->empty())
+    {
+        return;
+    }
+    const int length = CalcItemLength(*rem);
+    const auto itemData = Network::PacketBounds::TrySliceBoundedItem(ReceiveBuffer, Offset, length);
+    if (!itemData || !Network::PacketBounds::IsValidSlotIndex(Data->Index, Network::PacketBounds::kMaxTradeSlots))
+    {
+        return;
+    }
 
-    UI::Trade::PartnerItemAdded(Data->Index, itemData);
+    UI::Trade::PartnerItemAdded(Data->Index, *itemData);
 }
 
 namespace
@@ -6650,10 +6681,16 @@ void ReceiveMixExtended(std::span<const BYTE> ReceiveBuffer)
         return;
     }
 
-    auto Offset = sizeof(PBMSG_HEADER) + 1;
-    auto itemData = ReceiveBuffer.subspan(Offset);
-    int length = CalcItemLength(itemData);
-    itemData = itemData.subspan(0, length);
+    const auto Offset = sizeof(PBMSG_HEADER) + 1;
+    std::span<const BYTE> itemData{};
+    if (const auto rem = Network::PacketBounds::TrySliceSubspan(ReceiveBuffer, Offset); rem && !rem->empty())
+    {
+        const int length = CalcItemLength(*rem);
+        if (const auto bounded = Network::PacketBounds::TrySliceBoundedItem(ReceiveBuffer, Offset, length))
+        {
+            itemData = *bounded;
+        }
+    }
 
     switch (Data->Index)
     {
@@ -10611,7 +10648,7 @@ namespace
 // The stat a fruit changes and the text which names it.
 struct FruitStat
 {
-    WORD* Value;
+    DWORD* Value;
     const wchar_t* const* Name;
 };
 

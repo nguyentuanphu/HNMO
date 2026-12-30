@@ -378,14 +378,28 @@ bool MiniAudioBackend::Initialize()
     {
         return true;
     }
+    if (m_audioDisabled)
+    {
+        return false;
+    }
 
     ma_engine_config config = ma_engine_config_init();
     config.pResourceManagerVFS = &GetPakAudioVfs();
     ma_result result = ma_engine_init(&config, &m_engine);
     if (result != MA_SUCCESS)
     {
-        mu::log::Get("audio")->error("AUDIO: MiniAudioBackend::Initialize -- ma_engine_init failed ({})",
-                                     static_cast<int>(result));
+        std::memset(&m_engine, 0, sizeof(m_engine));
+        m_initialized = false;
+        m_audioDisabled = true;
+        if (!m_initFailureLogged)
+        {
+            m_initFailureLogged = true;
+            if (auto logger = mu::log::Get("audio"))
+            {
+                logger->warn("AUDIO: MiniAudioBackend::Initialize -- audio device unavailable ({}); running silently",
+                             static_cast<int>(result));
+            }
+        }
         return false;
     }
 
@@ -422,6 +436,7 @@ void MiniAudioBackend::Shutdown()
     m_failedMusicNames.clear();
 
     ma_engine_uninit(&m_engine);
+    std::memset(&m_engine, 0, sizeof(m_engine));
     m_initialized = false;
 }
 
@@ -1114,7 +1129,7 @@ float MiniAudioBackend::GetSoundLength(ESound buffer) const
 // ---------------------------------------------------------------------------
 std::vector<std::string> GetAudioDeviceNames()
 {
-    ma_context ctx;
+    ma_context ctx{};
     if (ma_context_init(nullptr, 0, nullptr, &ctx) != MA_SUCCESS)
     {
         return {};
@@ -1122,13 +1137,14 @@ std::vector<std::string> GetAudioDeviceNames()
 
     ma_device_info* pPlayback = nullptr;
     ma_uint32 playbackCount = 0;
-    if (ma_context_get_devices(&ctx, &pPlayback, &playbackCount, nullptr, nullptr) != MA_SUCCESS)
+    if (ma_context_get_devices(&ctx, &pPlayback, &playbackCount, nullptr, nullptr) != MA_SUCCESS || pPlayback == nullptr)
     {
         ma_context_uninit(&ctx);
         return {};
     }
 
     std::vector<std::string> names;
+    names.reserve(playbackCount);
     for (ma_uint32 i = 0; i < playbackCount; ++i)
     {
         names.emplace_back(pPlayback[i].name);

@@ -206,3 +206,134 @@ mu_add_test(
         test_number_parse.cpp
         ${CMAKE_SOURCE_DIR}/src/source/Core/Text/NumberParse.cpp
 )
+
+mu_add_test(
+    NAME brand_shortcut_helper_tests
+    SOURCES
+        test_brand_shortcut_helper.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Core/Platform/BrandShortcutHelper.cpp
+)
+if(WIN32)
+    target_link_libraries(brand_shortcut_helper_tests PRIVATE ole32 shell32 uuid)
+endif()
+
+mu_add_test(
+    NAME packet_parser_bounds_tests
+    SOURCES
+        test_packet_parser_bounds.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Network/Server/PacketParserBounds.cpp
+)
+
+mu_add_test(
+    NAME utf8_glyph_metrics_tests
+    SOURCES
+        test_utf8_glyph_metrics.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Core/Text/Utf8GlyphMetrics.cpp
+)
+
+mu_add_test(
+    NAME game_config_bounds_tests
+    SOURCES
+        test_game_config_bounds.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Data/GameConfig/GameConfigValidation.cpp
+)
+
+mu_add_test(
+    NAME utf8_buffer_guard_tests
+    SOURCES
+        test_utf8_buffer_guard.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Core/Text/Utf8BufferGuard.cpp
+)
+
+mu_add_test(
+    NAME asset_loader_guard_tests
+    SOURCES
+        test_asset_loader_guard.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Core/Utilities/AssetLoaderGuard.cpp
+)
+
+mu_add_test(
+    NAME viewport_and_clipboard_guard_tests
+    SOURCES
+        test_viewport_and_clipboard_guard.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Core/Utilities/ViewportAndClipboardGuard.cpp
+)
+
+mu_add_test(
+    NAME bug_report_context_collector_tests
+    SOURCES
+        test_bug_report_context_collector.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Core/Utilities/BugReportContextCollector.cpp
+)
+
+mu_add_test(
+    NAME font_glyph_fallback_guard_tests
+    SOURCES
+        test_font_glyph_fallback_guard.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Core/Text/FontGlyphFallbackGuard.cpp
+)
+
+mu_add_test(
+    NAME safe_filename_guard_tests
+    SOURCES
+        test_safe_filename_guard.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Core/Utilities/SafeFilenameGuard.cpp
+)
+
+mu_add_test(
+    NAME character_stat_format_tests
+    SOURCES
+        test_character_stat_format.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameLogic/Character/CharacterStatFormat.cpp
+)
+
+mu_add_test(
+    NAME numeric_width_guard_tests
+    SOURCES
+        test_numeric_width_guard.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Core/Utilities/NumericWidthGuard.cpp
+)
+
+mu_add_test(
+    NAME vi_label_wrap_guard_tests
+    SOURCES
+        test_vi_label_wrap_guard.cpp
+)
+target_compile_definitions(vi_label_wrap_guard_tests PRIVATE
+    HNMO_TEST_RMLUI_DIR="${CMAKE_SOURCE_DIR}/src/bin/Data/Interface/RmlUi"
+)
+
+mu_add_test(
+    NAME host_brand_config_validator_tests
+    SOURCES
+        test_host_brand_config_validator.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Core/Utilities/HostBrandConfigValidator.cpp
+)
+
+mu_add_test(
+    NAME auto_play_policy_mapper_tests
+    SOURCES
+        test_auto_play_policy_mapper.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameLogic/MuHelper/AutoPlayPolicyMapper.cpp
+)
+
+mu_add_test(
+    NAME pack_asset_preflight_validator_tests
+    SOURCES
+        test_pack_asset_preflight_validator.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Core/Utilities/PackAssetPreflightValidator.cpp
+)
+
+mu_add_test(
+    NAME vault_page_and_market_formatter_tests
+    SOURCES
+        test_vault_page_and_market_formatter.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameLogic/Items/VaultPageAndMarketFormatter.cpp
+)
+
+mu_add_test(
+    NAME event_and_siege_hud_formatter_tests
+    SOURCES
+        test_event_and_siege_hud_formatter.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameLogic/Events/EventAndSiegeHudFormatter.cpp
+)

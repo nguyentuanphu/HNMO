@@ -2,6 +2,7 @@
 #include "RmlUiSystemInterface.h"
 
 #include "Core/Utilities/Log/MuLogger.h"
+#include "Core/Utilities/ViewportAndClipboardGuard.h"
 #include <SDL3/SDL.h>
 #include <chrono>
 
@@ -45,7 +46,7 @@ void RmlUiSystemInterface::SetClipboardText(const Rml::String& text)
 void RmlUiSystemInterface::GetClipboardText(Rml::String& text)
 {
     char* clipboard = SDL_GetClipboardText();
-    text = clipboard ? clipboard : "";
+    text = clipboard ? Core::Utilities::SanitizeClipboardText(clipboard) : "";
     if (clipboard) SDL_free(clipboard);
 }
 
