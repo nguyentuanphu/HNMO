@@ -237,6 +237,7 @@
                 var (noticeEn, noticeVi) = DatabaseConnectionLimits.PreparedTransactionsAreOffNotice;
                 <div id="db-prepared-transactions-off" class="col-12"><div class="alert alert-warning mb-0" role="alert">@L(noticeEn, noticeVi)</div></div>
             }
+            <Pg16PoolBudgetBanner Settings="this._settings" />
             <div class="col-md-4">
                 <label class="form-label" title="@Resources.HostSettingsDatabaseHostHint">@Resources.HostSettingsDatabaseHost</label>
                 <input id="db-host" type="text" class="form-control" @bind="this._settings.DatabaseHost" />

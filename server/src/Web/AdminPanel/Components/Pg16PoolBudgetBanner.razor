@@ -1,0 +1,32 @@
+@using System.Globalization
+@using HNMO.Interfaces
+
+@if (this.Telemetry is { IsOverBudget: true } t)
+{
+    <div id="pg16-pool-budget-warning" class="col-12">
+        <div class="alert alert-warning mb-0" role="alert">
+            @(IsVietnamese ? t.WarningVi : t.WarningEn)
+        </div>
+    </div>
+}
+
+@code {
+    /// <summary>Gets or sets the host settings used to compute pool-budget telemetry.</summary>
+    [Parameter]
+    public HostSettings? Settings { get; set; }
+
+    /// <summary>Gets or sets an optional <c>max_connections</c> override (primarily for tests).</summary>
+    [Parameter]
+    public int? MaxConnectionsOverride { get; set; }
+
+    /// <summary>Gets or sets an optional pre-computed telemetry DTO.</summary>
+    [Parameter]
+    public Pg16PoolBudgetTelemetryDto? TelemetryOverride { get; set; }
+
+    private Pg16PoolBudgetTelemetryDto? Telemetry =>
+        this.TelemetryOverride
+        ?? (this.Settings is not null ? Pg16PoolBudgetTelemetryDto.FromHostSettings(this.Settings, this.MaxConnectionsOverride) : null);
+
+    private static bool IsVietnamese =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+}
