@@ -454,6 +454,15 @@ public sealed class S6EventsPlugIn :
             return;
         }
 
+        if (!player.IsAlive || player.BackupInventory is not null || player.DuelRoom is not null || player.CurrentMiniGame is not null)
+        {
+            await this.SendLocalizedBlueAsync(
+                player,
+                "Cannot enter Last Man Standing while dead, trading/mixing, in a duel, or in a mini-game.",
+                "Không thể vào Chiến Trường Sinh Tử khi đang chết, giao dịch/ép đồ, đấu tay đôi hoặc trong sự kiện khác.").ConfigureAwait(false);
+            return;
+        }
+
         var level = Math.Max(
             (int)(player.Attributes?[Attributes.Stats.TotalLevel] ?? 0),
             (int)(player.Attributes?[Attributes.Stats.Level] ?? 0));
