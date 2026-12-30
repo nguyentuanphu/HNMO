@@ -163,6 +163,37 @@ public sealed class Wave3AdminPagesTests
             Assert.That(cut.FindAll("#custom-branding-locked-preview"), Is.Empty);
             Assert.That(cut.Find("#custom-brand-save-btn").HasAttribute("disabled"), Is.False);
             Assert.That(cut.Find("#custom-brand-game-name").GetAttribute("value"), Is.EqualTo("Saigon MU"));
+
+            // Dirty-form guard & Discard/Restore reset
+            cut.Find("#custom-brand-game-name").Change("Temp Unsaved MU");
+            Assert.That(cut.Find("#custom-brand-dirty-badge"), Is.Not.Null);
+            cut.Find("#custom-brand-discard-btn").Click();
+            Assert.That(cut.FindAll("#custom-brand-dirty-badge"), Is.Empty);
+            Assert.That(cut.Find("#custom-brand-game-name").GetAttribute("value"), Is.EqualTo("Saigon MU"));
         }
+
+        // Rejects XSS/HTML chars in GameName
+        Assert.That(unlockedService.TrySave(new CustomServerBrandingService.CustomServerBrandingSettings
+        {
+            GameName = "<script>alert(1)</script>",
+        }, out _), Is.False);
+    }
+
+    /// <summary>Verifies dirty-form tracking and Discard/Restore on CrossHostArenaOptIn.</summary>
+    [Test]
+    public void CrossHostArenaDirtyFormGuardAndDiscardRestoreWork()
+    {
+        var service = new CrossHostArenaOptInService(this._crossHostPath, () => true, () => true);
+        using var ctx = new BunitContext();
+        ctx.Services.AddSingleton(service);
+
+        var cut = ctx.Render<CrossHostArenaOptIn>();
+        Assert.That(cut.FindAll("#cross-host-dirty-badge"), Is.Empty);
+
+        cut.Find("#cross-host-disclaimer-check").Change(true);
+        Assert.That(cut.Find("#cross-host-dirty-badge"), Is.Not.Null);
+
+        cut.Find("#cross-host-discard-btn").Click();
+        Assert.That(cut.FindAll("#cross-host-dirty-badge"), Is.Empty);
     }
 }

@@ -75,6 +75,16 @@
                         </p>
                     }
 
+                    @if (this.IsDirty)
+                    {
+                        <div class="alert alert-warning d-flex align-items-center justify-content-between py-2 mb-3" id="cross-host-dirty-badge" role="status">
+                            <span>@L("Unsaved changes", "Có thay đổi chưa lưu")</span>
+                            <button type="button" class="btn btn-outline-secondary btn-sm" id="cross-host-discard-btn" @onclick="this.Discard">
+                                @L("Discard changes", "Hoàn tác thay đổi")
+                            </button>
+                        </div>
+                    }
+
                     <button type="button" class="btn btn-primary btn-sm" id="cross-host-save-btn" @onclick="this.Save">
                         @L("Save Cross-Host Opt-In", "Lưu lựa chọn Liên Server")
                     </button>
@@ -89,8 +99,13 @@
     private CrossHostArenaOptInService.CrossHostArenaViewModel? _vm;
     private bool _optedIn;
     private bool _disclaimerAccepted;
+    private bool _baselineOptedIn;
+    private bool _baselineDisclaimerAccepted;
     private bool _saved;
     private string? _error;
+
+    private bool IsDirty => this._vm is { CanConfigure: true }
+        && (this._optedIn != this._baselineOptedIn || this._disclaimerAccepted != this._baselineDisclaimerAccepted);
 
     /// <inheritdoc />
     protected override void OnInitialized()
@@ -102,7 +117,17 @@
         {
             this._optedIn = this._vm.State.OptedIn;
             this._disclaimerAccepted = this._vm.State.DisclaimerAccepted;
+            this._baselineOptedIn = this._optedIn;
+            this._baselineDisclaimerAccepted = this._disclaimerAccepted;
         }
+    }
+
+    private void Discard()
+    {
+        this._optedIn = this._baselineOptedIn;
+        this._disclaimerAccepted = this._baselineDisclaimerAccepted;
+        this._error = null;
+        this._saved = false;
     }
 
     private void Save()
@@ -118,6 +143,8 @@
             this._error = null;
             this._saved = true;
             this._vm = this._service.LoadViewModel();
+            this._baselineOptedIn = this._vm.State.OptedIn;
+            this._baselineDisclaimerAccepted = this._vm.State.DisclaimerAccepted;
         }
         else
         {

@@ -31,6 +31,10 @@ const COPY = {
         'Server name must be 3 to 40 characters.',
         'Tên máy chủ phải từ 3 đến 40 ký tự.',
     ],
+    haServerNameChars: [
+        'Server name cannot contain <, >, or control characters.',
+        'Tên máy chủ không được chứa ký tự <, > hoặc ký tự điều khiển.',
+    ],
     haPassword: ['Password (12 or more characters)', 'Mật khẩu (tối thiểu 12 ký tự)'],
     haConfirm: ['Password again', 'Nhập lại mật khẩu'],
     haSubmit: ['Accept and create account', 'Đồng ý và tạo tài khoản'],
@@ -462,6 +466,11 @@ function readValidatedServerName() {
     }
     if (normalized.length < 3 || normalized.length > 40) {
         showMsg(text('haServerNameLength'), true, 'haServerNameLength');
+        input?.focus();
+        return null;
+    }
+    if (/[<>]/.test(normalized)) {
+        showMsg(text('haServerNameChars'), true, 'haServerNameChars');
         input?.focus();
         return null;
     }

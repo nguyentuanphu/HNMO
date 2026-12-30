@@ -1028,6 +1028,16 @@ public static class HostSetupEndpoints
             return false;
         }
 
+        if (normalizedServerName.IndexOfAny(['<', '>']) >= 0 || (rawServerName ?? string.Empty).Any(char.IsControl))
+        {
+            errorStatus = "InvalidServerName";
+            errorCode = "invalid-server-name-chars";
+            errorMessage = isVi
+                ? "Tên máy chủ không được chứa ký tự <, > hoặc ký tự điều khiển."
+                : "Server name cannot contain <, >, or control characters.";
+            return false;
+        }
+
         return true;
     }
 

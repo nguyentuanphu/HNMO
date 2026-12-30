@@ -70,9 +70,9 @@ public sealed class MandatoryServerNameSetupTests
         });
     }
 
-    /// <summary>Rejects server names shorter than 3 or longer than 40 characters.</summary>
+    /// <summary>Rejects server names shorter than 3, longer than 40, or containing XSS/HTML/control characters.</summary>
     [Test]
-    public void ValidateMandatoryServerNameRejectsOutOfRangeLengths()
+    public void ValidateMandatoryServerNameRejectsOutOfRangeAndXssChars()
     {
         Assert.Multiple(() =>
         {
@@ -80,6 +80,19 @@ public sealed class MandatoryServerNameSetupTests
             Assert.That(shortCode, Is.EqualTo("invalid-server-name-length"));
             Assert.That(HostSetupEndpoints.ValidateMandatoryServerName(new string('A', 41), isVi: false, out _, out var longCode, out _, out _), Is.False);
             Assert.That(longCode, Is.EqualTo("invalid-server-name-length"));
+
+            Assert.That(HostSetupEndpoints.ValidateMandatoryServerName("<script>alert(1)</script>", isVi: false, out _, out var xssCode, out _, out _), Is.False);
+            Assert.That(xssCode, Is.EqualTo("invalid-server-name-chars"));
+            Assert.That(HostSetupEndpoints.ValidateMandatoryServerName("<b>Saigon</b>", isVi: true, out _, out var htmlCode, out var htmlMsgVi, out _), Is.False);
+            Assert.That(htmlCode, Is.EqualTo("invalid-server-name-chars"));
+            Assert.That(htmlMsgVi, Does.Contain("ký tự"));
+            Assert.That(HostSetupEndpoints.ValidateMandatoryServerName("Bad\nName", isVi: false, out _, out var ctrlCode, out _, out _), Is.False);
+            Assert.That(ctrlCode, Is.EqualTo("invalid-server-name-chars"));
+
+            Assert.That(HostSetupEndpoints.ValidateMandatoryServerName("ABC", isVi: false, out _, out _, out _, out var minNorm), Is.True);
+            Assert.That(minNorm, Is.EqualTo("ABC"));
+            Assert.That(HostSetupEndpoints.ValidateMandatoryServerName(new string('M', 40), isVi: false, out _, out _, out _, out var maxNorm), Is.True);
+            Assert.That(maxNorm, Has.Length.EqualTo(40));
         });
     }
 

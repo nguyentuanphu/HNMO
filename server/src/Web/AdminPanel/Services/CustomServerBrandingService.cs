@@ -138,11 +138,11 @@ public sealed class CustomServerBrandingService
         }
 
         var gameName = (settings.GameName ?? string.Empty).Trim();
-        if (gameName.Length is < 3 or > 40)
+        if (gameName.Length is < 3 or > 40 || gameName.IndexOfAny(['<', '>']) >= 0 || gameName.Any(char.IsControl))
         {
             errorMessage = isVi
-                ? "Tên máy chủ phải từ 3 đến 40 ký tự."
-                : "Game name must be 3 to 40 characters.";
+                ? "Tên máy chủ phải từ 3 đến 40 ký tự và không chứa ký tự HTML/điều khiển."
+                : "Game name must be 3 to 40 characters without HTML or control characters.";
             return false;
         }
 

@@ -25,6 +25,15 @@
             </div>
         }
 
+        @if (this.IsDirty)
+        {
+            <div class="alert alert-warning d-flex align-items-center justify-content-between py-2" id="custom-brand-dirty-badge" role="status">
+                <span>@L("Unsaved changes", "Có thay đổi chưa lưu")</span>
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="custom-brand-discard-btn" @onclick="this.Discard">
+                    @L("Discard changes", "Hoàn tác thay đổi")
+                </button>
+            </div>
+        }
         @if (!string.IsNullOrWhiteSpace(this._error))
         {
             <div class="alert alert-danger" id="custom-brand-error" role="alert">@this._error</div>
@@ -73,8 +82,15 @@
 @code {
     private CustomServerBrandingService? _service;
     private CustomServerBrandingService.CustomBrandingViewModel? _vm;
+    private CustomServerBrandingService.CustomServerBrandingSettings _baseline = new();
     private bool _saved;
     private string? _error;
+
+    private bool IsDirty => this._vm is { IsUnlocked: true } vm && (
+        !string.Equals(vm.Settings.GameName, this._baseline.GameName, StringComparison.Ordinal)
+        || !string.Equals(vm.Settings.LogoUrl, this._baseline.LogoUrl, StringComparison.Ordinal)
+        || !string.Equals(vm.Settings.IconUrl, this._baseline.IconUrl, StringComparison.Ordinal)
+        || !string.Equals(vm.Settings.BackgroundUrl, this._baseline.BackgroundUrl, StringComparison.Ordinal));
 
     /// <inheritdoc />
     protected override void OnInitialized()
@@ -82,6 +98,36 @@
         base.OnInitialized();
         this._service = this.ServiceProvider.GetService<CustomServerBrandingService>();
         this._vm = this._service?.LoadViewModel();
+        this.CaptureBaseline();
+    }
+
+    private void CaptureBaseline()
+    {
+        var s = this._vm?.Settings;
+        this._baseline = s is null
+            ? new CustomServerBrandingService.CustomServerBrandingSettings()
+            : new CustomServerBrandingService.CustomServerBrandingSettings
+            {
+                GameName = s.GameName,
+                LogoUrl = s.LogoUrl,
+                IconUrl = s.IconUrl,
+                BackgroundUrl = s.BackgroundUrl,
+            };
+    }
+
+    private void Discard()
+    {
+        if (this._vm is null)
+        {
+            return;
+        }
+
+        this._vm.Settings.GameName = this._baseline.GameName;
+        this._vm.Settings.LogoUrl = this._baseline.LogoUrl;
+        this._vm.Settings.IconUrl = this._baseline.IconUrl;
+        this._vm.Settings.BackgroundUrl = this._baseline.BackgroundUrl;
+        this._error = null;
+        this._saved = false;
     }
 
     private void Save()
@@ -97,6 +143,7 @@
             this._error = null;
             this._saved = true;
             this._vm = this._service.LoadViewModel();
+            this.CaptureBaseline();
         }
         else
         {
