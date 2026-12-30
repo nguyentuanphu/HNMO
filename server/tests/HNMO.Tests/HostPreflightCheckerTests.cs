@@ -45,5 +45,16 @@ public sealed class HostPreflightCheckerTests
         Assert.That(issues.BlockersVi.Count, Is.EqualTo(5));
         Assert.That(issues.WarningsEn, Has.Some.Contains("2.00 GB"));
         Assert.That(issues.NoticesEn, Has.Some.Contains("Empty-Schema Auto-Recovery"));
+
+        // 3. UNC / network-share path (e.g. Parallels \\Mac\Home\Downloads\...) is blocked with EN/VI guidance
+        var unc = HostPreflightChecker.Evaluate(new HostPreflightInput(
+            OccupiedTcpPorts: new HashSet<int>(),
+            FreeDiskBytes: 10L * 1024 * 1024 * 1024,
+            PostgresDataDirExists: true,
+            PostgresDataDirWritable: true,
+            InstallFolder: @"\\Mac\Home\Downloads\HNMO"));
+        Assert.That(unc.CanStart, Is.False);
+        Assert.That(unc.BlockersEn, Has.Some.Contains("local drive"));
+        Assert.That(unc.BlockersVi, Has.Some.Contains("ổ đĩa cục bộ"));
     }
 }

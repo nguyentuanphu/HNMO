@@ -102,6 +102,13 @@ internal static class HostPreflightChecker
             blockersVi.Add($"HNMO Server và HNMO Client đang giải nén chung một thư mục ({loc}); hãy giải nén HNMO Client sang thư mục riêng.");
         }
 
+        if (IsUncOrNetworkPath(input.InstallFolder))
+        {
+            string loc = input.InstallFolder!.Trim();
+            blockersEn.Add($"HNMO Server cannot run from a network share or UNC path ({loc}). Copy the folder to a local drive (e.g. C:\\HNMO) — or use the native macOS build if on a Mac.");
+            blockersVi.Add($"HNMO Server không thể chạy từ đường dẫn mạng hoặc thư mục chia sẻ ({loc}). Hãy chép thư mục sang ổ đĩa cục bộ (ví dụ C:\\HNMO) — hoặc dùng bản macOS gốc nếu bạn đang dùng Mac.");
+        }
+
         return new HostPreflightResult(
             CanStart: blockersEn.Count == 0,
             BlockersEn: blockersEn,
@@ -110,6 +117,23 @@ internal static class HostPreflightChecker
             WarningsVi: warningsVi,
             NoticesEn: noticesEn,
             NoticesVi: noticesVi);
+    }
+
+    /// <summary>Returns <c>true</c> if <paramref name="path"/> is a UNC or network-share path.</summary>
+    public static bool IsUncOrNetworkPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
+
+        string trimmed = path.Trim();
+        if (trimmed.StartsWith(@"\\", StringComparison.Ordinal) || trimmed.StartsWith("//", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        return Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) && uri.IsUnc;
     }
 
     /// <summary>Probes live local TCP listeners and disk free space non-destructively.</summary>
