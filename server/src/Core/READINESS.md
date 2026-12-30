@@ -191,7 +191,7 @@ Items kept cleanly outside Core without speculative stubs:
 - Activity-log archiver
 - Storage overflow recovery, quarantine, and expiry
 
-## 7. Final Verified Parity Status (Batches #23–#52)
+## 7. Final Verified Parity Status (Batches #23–#53)
 
 - **Live PostgreSQL 16.16 verified green through Batch #35 (`57d4c6d5`):** `0` blockers, `0` heavy faults, zero EF migrations (`20261225024943_GameBaseline` single baseline migration intact).
   - MultiVault active-page identity, `1.0.9` `hnmo.player_feature_state` startup loading (`HnmoFeatureStateCache`), `buy` preserving previously bought pages, and `pendingPurchases` receipt verification (`hnmo-extra-vault:{login}:{operation}`).
@@ -238,8 +238,10 @@ Items kept cleanly outside Core without speculative stubs:
   - Multi-season shared-account login mirror & offline self-defense legality (`2a7b8548`, `ca8abb21`): `SeasonSharedAccounts.MirrorAccountOnLoginAsync` called from `LoginAction.TryLogInAsync` before `findAccount` (password & ticket) creates/refreshes local `Account` fields (`PasswordHash`, `SecurityCode`, `EMail`, `State`, `LanguageIsoCode`, `ChatBanUntil`, coins) and sets `SharedCoinCoordinator.SetBaseline` (missing -> reject; unreachable/error -> fail-closed `ConnectionError`); `OfflinePlayer.OnHitBy(attacker, hit)` ignores `TotalDamage == 0` misses and `DamageAttributes.Reflected` hits, and `GetRecentPlayerAttacker()` enforces `2 * HuntingRange` and `BotPvpRules.IsLegalPvpTarget`.
 - **Batch #51 verified cleanly (`47402115`, zero new EF migrations; full 12-suite green `13,404/0/268`, 0w/0e/0h):**
   - Login-mirror ordering, coin baseline accuracy, `-demo` compatibility & all-off Cash Shop preservation (`142ef710`, `67c3dc7a`): `LoginAction.TryLogInWithSharedStoreAsync` authenticates/bans-checks/stops offline session/establishes session before re-reading shared coins & mirroring local `Account` (zero mutation on failed or occupied logins); `SharedCoinCoordinator` sets post-commit baseline from `CoinBalances.Of(account)`; `ISharedAccountStore.IsAuthoritativeForLogin` set `false` for `-demo`/non-PG fallback; `LegacyDatabaseUpgrade.SelectPackagesToEnable` returns `[]` and logs when all Cash Shop packages have `IsForSale == false`.
-- **Batch #52 landed (zero new EF migrations; pending full 12-suite & Acting Main verification):**
+- **Batch #52 verified cleanly (`acf6d859`, zero new EF migrations; full 12-suite green `13,418/0/268`, 0w/0e/0h):**
   - Character Equipment Inspect & Live Events Timetable (`8f4959d9`, `93161184`): `EquipmentInspectService` (`0..11`, server-enforced `hideEquipment` -> `hidden_by_player` with `Target = null` and `Slots = []`, optional `IHnmoStateStore`, same-realm/same-map `<= 16` tiles, `1 / 2s` rate limit, Classic `0.97d` stripping via `SeasonRegistry`); `EventTimetableQuery` + `TimetableEngine` (UTC ascending, `IsActive` -> `SecondsUntilStart = 0`, wired into existing `F5:32` handler, strict Classic `0.97d` filtering keeping `BloodCastle`, `DevilSquare`, `GoldenInvasion`, `RedDragonInvasion`).
+- **Batch #53 landed (zero new EF migrations; pending full 12-suite & Acting Main verification):**
+  - `TalkNpcAction` stale-dialog auto-close (`aafd8fbc`): inside the exclusive section after validating distance/realm/window/outlaw checks (and keeping active Trade strictly refused), auto-closes stale `OpenedNpc` via `CloseNpcDialogAction.CloseAsync(player)` (returning any Chaos Machine / crafting items once and flushing deferred saves) before `TryAdvanceFromAsync`.
 - **Still intentionally deferred / outside Core:**
   - `GuildMember.LastSeenUtc` (requires an EF schema migration; held under zero-migration rule).
   - Arena SSO ticket issuer service (Action `1` returns `ticket: ""` with localized message until host issuer is wired).
