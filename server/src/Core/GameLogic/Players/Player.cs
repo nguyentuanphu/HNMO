@@ -96,7 +96,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         this._movement = new(this, this._lock, gameContext.Clock);
         this.MuHelper = new(this);
         this.PlayerState.StateChanging += (_, e) => this.AskBeforeStateChange(e);
-        this.PlayerState.StateChanged += (_, e) => _ = this.RunLoggedAsync(
+        this.PlayerState.StateChangedAfterRelease += (_, e) => _ = this.RunLoggedAsync(
             () => gameContext.PlugInManager.GetPlugInPoint<IPlayerStateChangedPlugIn>()?.PlayerStateChangedAsync(this, e.Previous, e.Current) ?? default);
     }
 

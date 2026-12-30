@@ -29,6 +29,9 @@ public sealed class StateMachine
     /// <summary>Occurs after a transition.</summary>
     public event EventHandler<StateChangedEventArgs>? StateChanged;
 
+    /// <summary>Occurs after a transition once the state-machine lock has been released and the transition context has ended.</summary>
+    internal event EventHandler<StateChangedEventArgs>? StateChangedAfterRelease;
+
     /// <summary>Gets the current state.</summary>
     public State CurrentState { get; private set; }
 
@@ -46,18 +49,19 @@ public sealed class StateMachine
     /// <returns><c>true</c> if the transition happened.</returns>
     internal async ValueTask<bool> TryAdvanceFromAsync(State[]? expected, State nextState)
     {
-        if (this._surroundingTransition.Value is { IsRunning: true })
+        if (this._surroundingTransition.Value is { IsRunning: true } surrounding)
         {
             // A handler of the running transition calls. Waiting for that transition would never end.
-            return this.TryAdvance(expected, nextState);
+            return this.TryAdvance(expected, nextState, surrounding);
         }
 
         await this._turn.WaitAsync().ConfigureAwait(false);
         var transition = new Transition();
         this._surroundingTransition.Value = transition;
+        bool result;
         try
         {
-            return this.TryAdvance(expected, nextState);
+            result = this.TryAdvance(expected, nextState, transition);
         }
         finally
         {
@@ -65,9 +69,19 @@ public sealed class StateMachine
             this._surroundingTransition.Value = null;
             this._turn.Release();
         }
+
+        if (this.StateChangedAfterRelease is { } afterRelease && transition.AfterRelease is { } events)
+        {
+            foreach (var item in events)
+            {
+                afterRelease.Invoke(this, item);
+            }
+        }
+
+        return result;
     }
 
-    private bool TryAdvance(State[]? expected, State nextState)
+    private bool TryAdvance(State[]? expected, State nextState, Transition transition)
     {
         var previousState = this.CurrentState;
         if (!previousState.PossibleTransitions.Contains(nextState) || expected?.Contains(previousState) is false)
@@ -83,7 +97,9 @@ public sealed class StateMachine
         }
 
         this.CurrentState = nextState;
-        this.StateChanged?.Invoke(this, new StateChangedEventArgs(previousState, nextState));
+        var changed = new StateChangedEventArgs(previousState, nextState);
+        transition.AddAfterRelease(changed);
+        this.StateChanged?.Invoke(this, changed);
         return true;
     }
 
@@ -95,6 +111,14 @@ public sealed class StateMachine
         private volatile bool _hasEnded;
 
         public bool IsRunning => !this._hasEnded;
+
+        public List<StateChangedEventArgs>? AfterRelease { get; private set; }
+
+        public void AddAfterRelease(StateChangedEventArgs args)
+        {
+            this.AfterRelease ??= [];
+            this.AfterRelease.Add(args);
+        }
 
         public void End() => this._hasEnded = true;
     }
