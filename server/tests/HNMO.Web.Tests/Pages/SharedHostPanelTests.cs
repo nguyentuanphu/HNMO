@@ -59,7 +59,7 @@ public sealed class SharedHostPanelTests
         "community", "config-updates", "crash-watch", "create-host-account", "db-log-retention", "discord", "domain-https",
         "email-settings", "error", "event-alerts", "finish-setup", "gift-codes", "help-hub", "hnmo-update", "host", "host-profile",
         "host-settings", "licence", "logfiles", "logging-configuration", "login", "management-devices", "news", "not-found", "online-guide", "payments", "remote-support", "seasons",
-        "server-control", "server-log", "server-logs", "server-plan", "setup", "team",
+        "server-control", "server-log", "server-logs", "server-plan", "setup", "smart-diagnostics", "team",
         "topup-milestones", "updates", "upgrade-readiness", "users", "video-guides", "vip", "website-appearance",
     ];
 
