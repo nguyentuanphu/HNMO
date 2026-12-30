@@ -21,6 +21,12 @@ public class AddMasterPointAction
     public async ValueTask AddMasterPointAsync(Player player, ushort skillId)
     {
         using var loggerScope = player.Logger.BeginScope(this.GetType());
+        if (PlugIns.Arena.ArenaRules.Active)
+        {
+            player.Logger.LogWarning("Master points cannot be allocated in Arena, player {0}", player);
+            return;
+        }
+
         if (player.SelectedCharacter is null)
         {
             player.Logger.LogWarning("No character selected, player {0}", player);

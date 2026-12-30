@@ -48,7 +48,8 @@ public class DragonRoarSkillPlugIn : IAreaSkillPlugIn
 
             return attackable is Player targetPlayer
                    && attacker is Player attackingPlayer
-                   && (attackingPlayer.IsDuelOpponent(targetPlayer) || attackingPlayer.IsGuildWarOpponent(targetPlayer));
+                   && targetPlayer != attackingPlayer
+                   && targetPlayer.CanBeHitByAreaSkill(attackingPlayer);
         }
 
         var extraTargets = target.CurrentMap?.GetAttackablesInRange(target.Position, this.Range).Where(FilterTarget).Take(7);

@@ -18,6 +18,9 @@ public static class AdminNavHints
     private static readonly IReadOnlyDictionary<string, (string En, string Vi)> Hints = new Dictionary<string, (string En, string Vi)>(StringComparer.OrdinalIgnoreCase)
     {
         [""] = ("Players online, health", "Người online, tình trạng"),
+        ["custom-branding"] = ("Name, logo, icon & background", "Tên, logo, biểu tượng & nền"),
+        ["cross-host-arena"] = ("Cross-host PvP arena opt-in", "Tham gia Đấu trường Liên Sv"),
+        ["engagement-settings"] = ("Daily quests, store, rankings", "Nhiệm vụ ngày, off-store, BXH"),
         ["servers"] = ("Start, stop, EXP/drop rates", "Bật/tắt, tỉ lệ EXP/rớt đồ"),
         ["worlds"] = ("Worlds, seasons, opening", "Thế giới, season, ngày mở"),
         ["logged-in"] = ("Who is online, kick", "Ai đang online, ngắt"),

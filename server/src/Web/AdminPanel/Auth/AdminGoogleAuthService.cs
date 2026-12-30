@@ -471,10 +471,23 @@ public sealed class AdminGoogleAuthService
             return refusal;
         }
 
+        if (!HostSetupEndpoints.ValidateMandatoryServerName(
+                request?.ServerName ?? request?.BrandName,
+                isVi,
+                out var serverNameStatus,
+                out var serverNameCode,
+                out var serverNameMessage,
+                out var normalizedServerName))
+        {
+            return Results.Json(
+                new { status = serverNameStatus, error = serverNameCode, message = serverNameMessage },
+                statusCode: StatusCodes.Status400BadRequest);
+        }
+
         if (!HostSetupEndpoints.ValidateOptionalSetupFields(
                 request?.GameAddress,
                 request?.GameAddressRefreshSeconds,
-                request?.BrandName,
+                normalizedServerName,
                 request?.BrandDescription,
                 request?.BrandAccent,
                 isVi,
@@ -538,7 +551,7 @@ public sealed class AdminGoogleAuthService
             DeveloperHub.NormalizeHeardFrom(request.HeardFrom),
             request.GameAddress?.Trim() ?? string.Empty,
             request.GameAddressRefreshSeconds,
-            request.BrandName?.Trim() ?? string.Empty,
+            request.BrandName?.Trim() is { Length: > 0 } ? request.BrandName.Trim() : normalizedServerName,
             request.BrandDescription?.Trim() ?? string.Empty,
             request.BrandAccent?.Trim() ?? string.Empty,
             isVi,
@@ -3021,7 +3034,8 @@ public sealed class AdminGoogleAuthService
         string? BrandDescription = null,
         string? BrandAccent = null,
         string? Language = null,
-        bool Opened = false);
+        bool Opened = false,
+        string? ServerName = null);
 
     private sealed record HostMachineFolderContext(
         string MachineId,

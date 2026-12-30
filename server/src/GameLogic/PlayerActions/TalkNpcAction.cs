@@ -189,7 +189,7 @@ public class TalkNpcAction
             return;
         }
 
-        if (quests.All(quest => quest.MinimumCharacterLevel > player.Level))
+        if (quests.All(quest => quest.MinimumCharacterLevel > player.Level || !QuestStartAction.HasCompletedGroupZeroPrerequisites(player, quest)))
         {
             await player.InvokeViewPlugInAsync<IShowMessageOfObjectPlugIn>(p => p.ShowMessageOfObjectAsync(
                 player.GetLocalizedMessage(nameof(PlayerMessage.NpcQuestsNeedHigherLevel)),

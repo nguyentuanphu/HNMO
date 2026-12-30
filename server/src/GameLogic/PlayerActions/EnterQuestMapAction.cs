@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlayerActions;
 
 using HNMO.GameLogic.PlayerActions.Quests;
+using HNMO.GameLogic.Views.Inventory;
 
 /// <summary>
 /// Abstract base class for actions to enter maps which are only available when
@@ -92,7 +93,18 @@ public abstract class EnterQuestMapAction
             return;
         }
 
-        var partyPlayers = player.Party?.PartyList.OfType<Player>().Where(p => p.CurrentMap == player.CurrentMap && p.IsInRange(player.Position, 10)).ToList();
+        if (this._price > 0)
+        {
+            await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
+        }
+
+        var partyPlayers = player.Party?.PartyList.OfType<Player>()
+            .Where(p => p.CurrentMap == player.CurrentMap
+                        && p.IsInRange(player.Position, 10)
+                        && p.IsAlive
+                        && p.BackupInventory is null
+                        && p.DuelRoom is null)
+            .ToList();
         if (partyPlayers is null)
         {
             await player.WarpToAsync(targetGate).ConfigureAwait(false);

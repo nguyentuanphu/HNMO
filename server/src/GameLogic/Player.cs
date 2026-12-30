@@ -976,7 +976,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             throw new InvalidOperationException("AttributeSystem not set.");
         }
 
-        if (!this.MayBeHitBy(attacker))
+        if (!this.IsAlive || !this.MayBeHitBy(attacker))
         {
             return null;
         }
@@ -1025,7 +1025,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         if (hitInfo.ManaToll > 0 || manaFullyRecovered)
         {
             var manaToll = hitInfo.ManaToll;
-            this.Attributes.Update(Stats.CurrentMana, mana => (manaFullyRecovered ? this.Attributes[Stats.MaximumMana] : mana) - manaToll);
+            this.Attributes.Update(Stats.CurrentMana, mana => Math.Max(0, (manaFullyRecovered ? this.Attributes[Stats.MaximumMana] : mana) - manaToll));
         }
 
         if (Rand.NextRandomBool(this.Attributes[Stats.FullyRecoverShieldAfterHitChance]))
@@ -3237,7 +3237,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// <returns><c>true</c> when a hit may land.</returns>
     internal bool MayBeHitBy(IAttacker attacker)
     {
-        if (this.IsAttackBlockedBySafezone(attacker) || this.IsAttackPreventedByPlugIns(attacker))
+        if (!this.IsAlive || this.IsAttackBlockedBySafezone(attacker) || this.IsAttackPreventedByPlugIns(attacker))
         {
             return false;
         }

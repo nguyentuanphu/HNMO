@@ -44,7 +44,7 @@ public class PartyHealingSkillPlugIn : CooldownSkillPlugInBase
         if (target.Party is { } party)
         {
             result.AddRange(party.PartyList.OfType<Player>()
-                .Where(p => p != target && p.IsActive() && p.CurrentMap == target.CurrentMap && p.IsInRange(target.Position, Range))
+                .Where(p => p != target && p.IsActive() && !p.IsAtSafezone() && p.CurrentMap == target.CurrentMap && p.IsInRange(target.Position, Range))
                 .OrderBy(p => p.GetDistanceTo(target))
                 .Take(ExtraTargets));
         }
@@ -73,9 +73,12 @@ public class PartyHealingSkillPlugIn : CooldownSkillPlugInBase
     protected override async ValueTask PerformCooledSkillAsync(Player player, IAttackable target, ushort skillId)
     {
         if (target is not Player patient
+            || player.IsAtSafezone()
+            || patient.IsAtSafezone()
             || AttackActionValidator.IsIncapacitated(player)
             || player.SkillList?.GetSkill(skillId) is not { Skill: { } skill } skillEntry
             || !patient.IsActive()
+            || !patient.CheckSkillTargetRestrictions(player, skill)
             || !player.IsInRange(patient.Position, skill.Range + 2)
             || !await player.TryConsumeForSkillAsync(skillEntry).ConfigureAwait(false))
         {

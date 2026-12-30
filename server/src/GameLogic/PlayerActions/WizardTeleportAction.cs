@@ -5,6 +5,8 @@
 namespace HNMO.GameLogic.PlayerActions;
 
 using System.ComponentModel;
+using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlayerActions.Skills;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Views.World;
 using HNMO.Pathfinding;
@@ -19,9 +21,12 @@ public class WizardTeleportAction
 
     private static readonly short[] PreventingMagicEffects =
     {
+        0x38, // Ice / Freeze
         0x39, // Stone
         0x3D, // Stun
+        0x41, // Sleep / Immobilize
         0x48, // Sleep
+        0x56, // Freeze / Bind
         0x92, // Freeze2
         0x93, // Earth Binds
     };
@@ -70,7 +75,9 @@ public class WizardTeleportAction
             && await player.GetObservingPlayerWithIdAsync(targetId).ConfigureAwait(false) is { } targetPlayer
             && targetPlayer.Party == player.Party
             && targetPlayer.IsActive()
+            && CanPlayerBeTeleported(player)
             && CanPlayerBeTeleported(targetPlayer)
+            && player.IsInRange(targetPlayer, skill.Range)
             && targetPlayer.IsInRange(target, skill.Range + 1)
             && !IsTeleportPreventedByPlugIns(targetPlayer, target)
             && await player.TryConsumeForSkillAsync(skillEntry).ConfigureAwait(false))
@@ -81,7 +88,9 @@ public class WizardTeleportAction
 
     private static bool CanPlayerBeTeleported(Player player)
     {
-        return !player.MagicEffectList.ContainsAnyEffect(PreventingMagicEffects);
+        return !AttackActionValidator.IsIncapacitated(player)
+               && (player.Attributes?[Stats.IsFrozen] ?? 0) <= 0
+               && !player.MagicEffectList.ContainsAnyEffect(PreventingMagicEffects);
     }
 
     private static bool IsTeleportPreventedByPlugIns(Player player, Point target)

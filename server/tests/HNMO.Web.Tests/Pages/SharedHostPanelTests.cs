@@ -56,7 +56,7 @@ public sealed class SharedHostPanelTests
     [
         string.Empty, "access-denied", "account-safety", "account/security", "accounts", "accounts/{LoginName}/cash-shop",
         "activity-log", "admin-guide", "api-keys", "audit", "bank-topups", "bans", "brand",
-        "community", "config-updates", "crash-watch", "create-host-account", "db-log-retention", "discord", "domain-https",
+        "community", "config-updates", "crash-watch", "create-host-account", "custom-branding", "db-log-retention", "discord", "domain-https",
         "email-settings", "error", "event-alerts", "finish-setup", "gift-codes", "help-hub", "hnmo-update", "host", "host-profile",
         "host-settings", "licence", "logfiles", "logging-configuration", "login", "management-devices", "news", "not-found", "online-guide", "payments", "remote-support", "seasons",
         "server-control", "server-log", "server-logs", "server-plan", "setup", "smart-diagnostics", "team",

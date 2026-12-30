@@ -87,6 +87,11 @@ public static class WebApplicationExtensions
         services.AddScoped<CreationPanelService>();
         services.AddScoped<AdminNavigationPreferences>();
         services.TryAddSingleton(_ => AdminUserUiPreferencesService.CreateDefault());
+        services.TryAddSingleton(_ => HubCommunityLinksService.CreateDefault());
+        services.TryAddSingleton(_ => EngagementAdminSettingsService.CreateDefault());
+        services.TryAddSingleton(_ => CrossHostArenaOptInService.CreateDefault());
+        services.TryAddSingleton(_ => CustomServerBrandingService.CreateDefault());
+        services.TryAddSingleton<IPendingRestartCoordinator>(_ => new PendingRestartCoordinator());
 
         services.AddAdminPanelAuth(builder.Configuration);
 
