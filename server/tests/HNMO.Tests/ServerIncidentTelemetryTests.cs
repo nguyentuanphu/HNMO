@@ -261,6 +261,33 @@ public sealed class ServerIncidentTelemetryTests
     }
 
     /// <summary>
+    /// A crash report arrives before the flush ends, names the place and not the message (it can hold names of players),
+    /// fits the limit of the hub, and two faults of tasks aren't taken for the same one.
+    /// </summary>
+    [Test]
+    public async Task CrashReports_ArriveWithoutTheMessage_AndTellFaultsApartAsync()
+    {
+        var bodies = new ConcurrentQueue<string>();
+        using var handler = new SlowHttpMessageHandler(TimeSpan.FromMilliseconds(150), bodies);
+        using var client = new HttpClient(handler);
+        using var reporter = new ServerIncidentTelemetry(httpClient: client, hubUrlProvider: () => "https://hub.invalid");
+
+        reporter.ReportCrash(new AggregateException(Catch<InvalidOperationException>(() => throw new InvalidOperationException("Account 'sampleplayer' " + new string('x', 700)))), "UNOBSERVED_TASK_EXCEPTION");
+        reporter.ReportCrash(new AggregateException(Catch<FormatException>(() => int.Parse("abc", System.Globalization.CultureInfo.InvariantCulture))), "UNOBSERVED_TASK_EXCEPTION");
+        reporter.ReportGameplayBug("LONG", new string('y', 700));
+        await reporter.FlushAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+
+        var summaries = bodies.Select(b => JsonDocument.Parse(b).RootElement.GetProperty("summaryRedacted").GetString()!).ToList();
+        Assert.Multiple(() =>
+        {
+            Assert.That(summaries, Has.Count.EqualTo(3));
+            Assert.That(summaries, Has.All.Length.LessThanOrEqualTo(512));
+            Assert.That(summaries, Has.None.Contains("sampleplayer"));
+            Assert.That(summaries, Has.Some.StartsWith(nameof(InvalidOperationException)).And.Some.StartsWith(nameof(FormatException)));
+        });
+    }
+
+    /// <summary>
     /// Verifies <see cref="ServerIncidentPayload"/> has a parameterless constructor and
     /// explicit <see cref="JsonPropertyNameAttribute"/> on every public property for Obfuscar safety.
     /// </summary>
@@ -274,6 +301,20 @@ public sealed class ServerIncidentTelemetryTests
         {
             var attr = prop.GetCustomAttribute<JsonPropertyNameAttribute>();
             Assert.That(attr, Is.Not.Null, $"Property {prop.Name} must have [JsonPropertyName] for Obfuscar compatibility.");
+        }
+    }
+
+    private static Exception Catch<T>(Action action)
+        where T : Exception
+        => Assert.Throws<T>(() => action())!;
+
+    private sealed class SlowHttpMessageHandler(TimeSpan delay, ConcurrentQueue<string> bodies) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
+            bodies.Enqueue(await request.Content!.ReadAsStringAsync(cancellationToken).ConfigureAwait(false));
+            return new HttpResponseMessage(HttpStatusCode.Accepted);
         }
     }
 

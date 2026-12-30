@@ -7,6 +7,7 @@ namespace HNMO.Interfaces;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net.Http;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -115,6 +116,9 @@ public sealed partial class ServerIncidentTelemetry : IHostedService, IDisposabl
     public static readonly TimeSpan DefaultHttpTimeout = TimeSpan.FromMilliseconds(4_000);
 
     private const int QueueCapacity = 64;
+
+    // The hub refuses a longer summary.
+    private const int MaxSummaryLength = 512;
     private const int DefaultMaxPerMinute = 10;
     private const int DefaultMaxPerHour = 100;
     private static readonly TimeSpan DefaultFingerprintCooldown = TimeSpan.FromSeconds(60);
@@ -153,6 +157,7 @@ public sealed partial class ServerIncidentTelemetry : IHostedService, IDisposabl
     private CancellationTokenSource? _workerCts;
     private Task? _workerTask;
     private int _disposed;
+    private int _pending;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ServerIncidentTelemetry"/> class.
@@ -183,7 +188,7 @@ public sealed partial class ServerIncidentTelemetry : IHostedService, IDisposabl
         this._maxPerHour = Math.Max(this._maxPerMinute, maxPerHour);
         this._queue = Channel.CreateBounded<ServerIncidentPayload>(new BoundedChannelOptions(QueueCapacity)
         {
-            FullMode = BoundedChannelFullMode.DropWrite,
+            FullMode = BoundedChannelFullMode.Wait, // TryWrite then says when a report didn't fit
             SingleReader = true,
             SingleWriter = false,
         });
@@ -347,11 +352,15 @@ public sealed partial class ServerIncidentTelemetry : IHostedService, IDisposabl
     /// <returns><c>true</c> if queued; <c>false</c> if disabled, rate-limited, or queue full.</returns>
     public bool ReportCrash(Exception? exception, string code = "UNHANDLED_EXCEPTION", bool isTerminating = false)
     {
+        // The wrapper of a task is the same for every fault; what happened is inside.
+        exception = exception is AggregateException wrapper ? wrapper.Flatten().InnerExceptions.FirstOrDefault() ?? exception : exception;
         var exType = exception?.GetType().Name ?? "UnknownException";
+        var topFrame = ExtractTopFrame(exception) ?? exType;
+
+        // The message isn't sent: it can hold names of accounts, characters and files.
         var rawSummary = exception is null
             ? $"Unhandled exception ({code})."
-            : $"{exType}: {exception.Message}";
-        var topFrame = ExtractTopFrame(exception) ?? exType;
+            : $"{exType} {topFrame}";
         var context = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["exceptionType"] = exType,
@@ -432,12 +441,19 @@ public sealed partial class ServerIncidentTelemetry : IHostedService, IDisposabl
             Code = normalizedCode,
             ErrorFingerprint = fingerprint,
             OccurredAtUtc = now.ToString("O"),
-            SummaryRedacted = RedactSensitiveText(summary),
+            SummaryRedacted = Shorten(RedactSensitiveText(summary)),
             ContextRedacted = SanitizeContext(context),
         };
 
         this.EnsureWorkerStarted();
-        return this._queue.Writer.TryWrite(payload);
+        Interlocked.Increment(ref this._pending);
+        if (this._queue.Writer.TryWrite(payload))
+        {
+            return true;
+        }
+
+        Interlocked.Decrement(ref this._pending);
+        return false;
     }
 
     /// <summary>
@@ -453,15 +469,9 @@ public sealed partial class ServerIncidentTelemetry : IHostedService, IDisposabl
         }
 
         var deadline = DateTimeOffset.UtcNow + timeout;
-        while (this._queue.Reader.Count > 0 && DateTimeOffset.UtcNow < deadline)
+        while (Volatile.Read(ref this._pending) > 0 && DateTimeOffset.UtcNow < deadline)
         {
             await Task.Delay(15).ConfigureAwait(false);
-        }
-
-        // Allow one extra brief yield for the in-flight HTTP POST to complete.
-        if (DateTimeOffset.UtcNow < deadline)
-        {
-            await Task.Delay(25).ConfigureAwait(false);
         }
     }
 
@@ -584,8 +594,11 @@ public sealed partial class ServerIncidentTelemetry : IHostedService, IDisposabl
 
         var newline = stack.IndexOfAny(['\r', '\n']);
         var firstLine = newline >= 0 ? stack[..newline] : stack;
-        return RedactSensitiveText(firstLine.Trim());
+        var file = firstLine.LastIndexOf(" in ", StringComparison.Ordinal);
+        return RedactSensitiveText((file > 0 ? firstLine[..file] : firstLine).Trim());
     }
+
+    private static string Shorten(string text) => text.Length <= MaxSummaryLength ? text : text[..MaxSummaryLength];
 
     private static string CreateAnonymousInstallId()
     {
@@ -725,7 +738,14 @@ public sealed partial class ServerIncidentTelemetry : IHostedService, IDisposabl
         {
             await foreach (var payload in this._queue.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
             {
-                await this.SendSingleAsync(payload, cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    await this.SendSingleAsync(payload, cancellationToken).ConfigureAwait(false);
+                }
+                finally
+                {
+                    Interlocked.Decrement(ref this._pending);
+                }
             }
         }
         catch (OperationCanceledException)
@@ -768,7 +788,7 @@ public sealed partial class ServerIncidentTelemetry : IHostedService, IDisposabl
     [GeneratedRegex(@"\\\\[^\s""'<>|]+", RegexOptions.CultureInvariant)]
     private static partial Regex UncPathRegex();
 
-    [GeneratedRegex(@"/(?:Users|home)/[^\s""'<>|]+", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"/(?:Users|home|var|etc|opt|srv|root|tmp)/[^\s""'<>|]+", RegexOptions.CultureInvariant)]
     private static partial Regex UnixHomePathRegex();
 
     [GeneratedRegex(@"(?i)\b(id|pw|password|pwd|ticket|cookie|session|token|secret|api[_-]?key|giftcode|referral|cashshop|revenue)\s*[:=]\s*[^\s;,&""']+", RegexOptions.CultureInvariant)]

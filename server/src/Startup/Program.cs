@@ -980,6 +980,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             ServerIncidentTelemetry.Default.ReportSecurityAnomaly(
                 "INTEGRITY_TAMPER_DETECTED",
                 "Startup integrity gate refused execution.");
+            ServerIncidentTelemetry.Default.FlushAsync(TimeSpan.FromSeconds(2)).GetAwaiter().GetResult();
             this._logger.Error("{Message}", decision.RefusalReason);
             var reason = collision.HasCollision
                 ? $"{collision.MessageEn} {collision.MessageVi} ({decision.RefusalReason ?? cachedResult.Message})"
@@ -1177,6 +1178,9 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         if (e.IsTerminating)
         {
             this._logger.Fatal(e.ExceptionObject as Exception, "Unhandled exception leading to terminating application: {0}", e.ExceptionObject);
+
+            // The process ends when this handler returns: without the wait, the report is never sent.
+            ServerIncidentTelemetry.Default.FlushAsync(TimeSpan.FromSeconds(2)).GetAwaiter().GetResult();
         }
         else
         {
