@@ -15,8 +15,10 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.PlugIns.AccountSafety;
 using HNMO.GameLogic.Properties;
+using HNMO.GameLogic.Seasons;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Inventory;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 
 /// <summary>Player-to-player Item Market with fee rules, expiry, and pending deliveries.</summary>
@@ -40,6 +42,38 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
 
     /// <summary>Gets or sets an optional hook used to persist player state before writing the market file.</summary>
     public Func<Player, bool>? SavePlayer { get; set; }
+
+    /// <summary>Gets or sets an optional opt-in price-band evaluator.</summary>
+    public IPriceBandEvaluator? PriceBandEvaluator { get; set; }
+
+    /// <summary>Gets or sets optional opt-in price-band options (default-OFF, Classic-off).</summary>
+    public PriceBandOptions? PriceBandOptions { get; set; }
+
+    /// <summary>Gets or sets an optional chronological recent-price provider used when <see cref="PriceBandOptions"/> is enabled.</summary>
+    public Func<MarketListing, IReadOnlyList<long>>? RecentPricesProvider { get; set; }
+
+    /// <summary>Computes the seller net payout, applying <see cref="PriceBandEvaluator"/> only when enabled for the realm and configured with price history.</summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <param name="cfg">The market configuration.</param>
+    /// <param name="listing">The listing being purchased.</param>
+    /// <returns>The net payout owed to the seller.</returns>
+    public long ComputeNetPayout(IGameContext gameContext, MarketConfiguration cfg, MarketListing listing)
+    {
+        ArgumentNullException.ThrowIfNull(gameContext);
+        ArgumentNullException.ThrowIfNull(cfg);
+        ArgumentNullException.ThrowIfNull(listing);
+
+        if (this.PriceBandEvaluator is { } evaluator
+            && this.PriceBandOptions is { } options
+            && options.IsEnabledForSeason(SeasonRegistry.ToFeatureSeasonKey(gameContext.Realm))
+            && this.RecentPricesProvider is { } provider)
+        {
+            var history = provider(listing) ?? [];
+            return Math.Max(0, evaluator.Evaluate(listing.Price, history, options).NetAmount);
+        }
+
+        return Math.Max(0, listing.Price - (long)Math.Round(listing.Price * (Math.Clamp(cfg.FeePercent, 0, 100) / 100.0), MidpointRounding.AwayFromZero));
+    }
 
     /// <inheritdoc />
     public object CreateDefaultConfig() => new MarketConfiguration();
@@ -320,7 +354,7 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
         }
 
         MarketListing? removed = null;
-        var netPayout = Math.Max(0, target.Price - (long)Math.Round(target.Price * (Math.Clamp(cfg.FeePercent, 0, 100) / 100.0), MidpointRounding.AwayFromZero));
+        var netPayout = this.ComputeNetPayout(buyer.GameContext, cfg, target);
         this.StateStore.Update<MarketState>(
             cfg.FileName,
             SectionKey,

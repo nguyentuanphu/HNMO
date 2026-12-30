@@ -7,10 +7,10 @@ namespace HNMO.Interfaces;
 /// <summary>Classifies a proposed listing price relative to the rolling median price.</summary>
 public enum PriceBand
 {
-    /// <summary>Proposed price is below the normal lower band (&lt; 98% of median by default).</summary>
+    /// <summary>Proposed price is below the normal lower band (&lt; 85% of median by default).</summary>
     BelowBand = 0,
 
-    /// <summary>Proposed price is within the normal band (98%..125% of median by default).</summary>
+    /// <summary>Proposed price is within the normal band (85%..125% of median by default).</summary>
     Normal = 1,
 
     /// <summary>Proposed price is elevated above the normal band (&gt; 125%..200% of median by default).</summary>

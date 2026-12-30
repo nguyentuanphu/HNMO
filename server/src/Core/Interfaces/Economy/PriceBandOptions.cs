@@ -6,13 +6,13 @@ namespace HNMO.Interfaces;
 
 /// <summary>Configures rolling median price-band thresholds, fee rates, and opt-in activation.</summary>
 /// <remarks>
-/// With defaults (<see cref="BelowBandPercent"/> = 98, <see cref="BelowBandFeeRate"/> = 0.05, <see cref="NormalFeeRate"/> = 0.02),
-/// a price 3% below median (97% of median) is classified as <see cref="PriceBand.BelowBand"/> and incurs the 5% fee rather than the 2% normal fee.
+/// With defaults (<see cref="BelowBandPercent"/> = 85, <see cref="BelowBandFeeRate"/> = 0.05, <see cref="NormalFeeRate"/> = 0.02),
+/// prices in 85%..125% (including 85%..99%) remain in <see cref="PriceBand.Normal"/> with the 2% fee, while prices below 85% trigger the 5% <see cref="PriceBand.BelowBand"/> fee.
 /// </remarks>
 /// <param name="Enabled">Whether price-band guardrails are enabled (defaults to <c>false</c>).</param>
 /// <param name="MinimumSamples">Minimum positive price samples required before classifying bands.</param>
 /// <param name="WindowSize">Maximum number of most recent positive price samples considered.</param>
-/// <param name="BelowBandPercent">Exclusive upper percentage for <see cref="PriceBand.BelowBand"/> (defaults to 98).</param>
+/// <param name="BelowBandPercent">Exclusive upper percentage for <see cref="PriceBand.BelowBand"/> (defaults to 85).</param>
 /// <param name="ElevatedMaxPercent">Inclusive upper percentage for <see cref="PriceBand.Normal"/> (defaults to 125).</param>
 /// <param name="SpikeThresholdPercent">Inclusive upper percentage for <see cref="PriceBand.Elevated"/> (defaults to 200).</param>
 /// <param name="BelowBandFeeRate">Fee fraction applied to <see cref="PriceBand.BelowBand"/> trades.</param>
@@ -23,7 +23,7 @@ public sealed record PriceBandOptions(
     bool Enabled = false,
     int MinimumSamples = 5,
     int WindowSize = 50,
-    decimal BelowBandPercent = 98m,
+    decimal BelowBandPercent = 85m,
     decimal ElevatedMaxPercent = 125m,
     decimal SpikeThresholdPercent = 200m,
     decimal BelowBandFeeRate = 0.05m,

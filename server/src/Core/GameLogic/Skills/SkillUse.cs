@@ -14,9 +14,11 @@ using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.Combat;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.SpeedChecks;
+using HNMO.GameLogic.Seasons;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.World;
 using HNMO.Pathfinding;
+using HNMO.Persistence;
 
 /// <summary>What all attacks and skills of players have in common.</summary>
 internal static class SkillUse
@@ -72,8 +74,35 @@ internal static class SkillUse
     public static bool TryBegin(Player player, SkillEntry skill)
         => skill.Skill is { } definition
             && CanUse(player, definition)
+            && CheckSkillCooldown(player, definition.Number)
             && player.GameContext.SkillRules.TryStartDelay(player, definition.Number)
             && player.TryPay(GetCosts(player, definition));
+
+    /// <summary>Checks the optional opt-in <see cref="IGameContext.SkillCooldownGuard"/> (passthrough when null, disabled, or Classic).</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="skillNumber">The skill number.</param>
+    /// <returns><c>true</c> if allowed or disabled; otherwise, <c>false</c>.</returns>
+    public static bool CheckSkillCooldown(Player player, short skillNumber)
+    {
+        if (player.GameContext.SkillCooldownGuard is not { } guard)
+        {
+            return true;
+        }
+
+        if (!guard.IsEnabledForSeason(SeasonRegistry.ToFeatureSeasonKey(player.GameContext.Realm)))
+        {
+            return true;
+        }
+
+        var isLearned = player.SkillList?.GetSkill((ushort)skillNumber) is not null;
+        var attackSpeed = (int)(player.Attributes?[Stats.AttackSpeed] ?? 0);
+        return guard.EvaluateAndRecord(
+            player.SelectedCharacter?.GetId() ?? Guid.Empty,
+            skillNumber,
+            attackSpeed,
+            guard.DefaultPolicy,
+            isLearned).IsAllowed;
+    }
 
     /// <summary>Determines whether a player has everything which a skill needs.</summary>
     /// <param name="player">The player.</param>

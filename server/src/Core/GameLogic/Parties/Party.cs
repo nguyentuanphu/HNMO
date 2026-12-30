@@ -34,6 +34,9 @@ public sealed class Party
         this._configuration = configuration;
     }
 
+    /// <summary>Gets the stable identifier of this party instance.</summary>
+    public Guid PartyId { get; } = Guid.NewGuid();
+
     /// <summary>Gets the members of this moment. The list never changes, there is a new one instead.</summary>
     public IReadOnlyList<IPartyMember> PartyList => this._members;
 

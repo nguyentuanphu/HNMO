@@ -17,6 +17,7 @@ using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.CharacterCreated;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 using Microsoft.Extensions.Logging;
 
@@ -240,6 +241,15 @@ public class GameContext : IGameContext, IAsyncDisposable
 
     /// <inheritdoc />
     public IBossRules BossRules { get; init; } = GameLogic.BossRules.Instance;
+
+    /// <inheritdoc />
+    public IBossContributionTracker? BossContributionTracker { get; init; }
+
+    /// <inheritdoc />
+    public ISkillCooldownGuard? SkillCooldownGuard { get; init; }
+
+    /// <inheritdoc />
+    public ICapabilityLeaseVerifier? CapabilityLeaseVerifier { get; init; }
 
     /// <inheritdoc />
     public IResetRules ResetRules { get; init; } = GameLogic.ResetRules.Instance;

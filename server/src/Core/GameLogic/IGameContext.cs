@@ -10,6 +10,7 @@ using HNMO.GameLogic.Bridge;
 using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.Offline;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 using Microsoft.Extensions.Logging;
 
@@ -100,6 +101,15 @@ public interface IGameContext
 
     /// <summary>Gets what knows the bosses of HNMO itself.</summary>
     IBossRules BossRules => GameLogic.BossRules.Instance;
+
+    /// <summary>Gets the optional opt-in world boss contribution tracker (null when disabled).</summary>
+    IBossContributionTracker? BossContributionTracker => null;
+
+    /// <summary>Gets the optional opt-in per-skill cooldown guard (null when disabled).</summary>
+    ISkillCooldownGuard? SkillCooldownGuard => null;
+
+    /// <summary>Gets the optional opt-in capability lease verifier (null when disabled / passthrough).</summary>
+    ICapabilityLeaseVerifier? CapabilityLeaseVerifier => null;
 
     /// <summary>Gets the resets of HNMO itself.</summary>
     IResetRules ResetRules => GameLogic.ResetRules.Instance;

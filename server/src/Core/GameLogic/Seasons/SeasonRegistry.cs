@@ -69,6 +69,18 @@ public static class SeasonRegistry
             ? capabilities
             : throw new ArgumentOutOfRangeException(nameof(realm), realm, "No season capabilities registered for this realm.");
 
+    /// <summary>Maps <paramref name="realm"/> to the canonical <see cref="HNMO.Interfaces.HnmoSeasonInstance"/> key (<c>s6</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>).</summary>
+    /// <param name="realm">The realm kind.</param>
+    /// <returns>The normalized season key accepted by <see cref="HNMO.Interfaces.HnmoSeasonInstance.Normalize"/>.</returns>
+    public static string ToFeatureSeasonKey(RealmKind realm) => realm switch
+    {
+        RealmKind.SeasonSix => "s6",
+        RealmKind.SeasonNine => "s9",
+        RealmKind.Arena => "arena",
+        RealmKind.Classic => "classic",
+        _ => "s6",
+    };
+
     /// <summary>Tries to resolve a season descriptor by canonical key or known alias (case-insensitive).</summary>
     /// <param name="key">The season key or alias.</param>
     /// <param name="capabilities">The resolved descriptor, if found.</param>
