@@ -19,6 +19,9 @@ public sealed class InMemorySharedAccountStore : ICoordinatedSharedCoinStore
     private readonly HashSet<string> _recoveryLocks = new(StringComparer.Ordinal);
     private readonly HashSet<long> _operationLocks = [];
 
+    /// <summary>Gets or sets a value indicating whether logins must authenticate against and mirror from this store.</summary>
+    public bool IsAuthoritativeForLogin { get; init; } = true;
+
     /// <summary>Inserts or replaces a shared account entry.</summary>
     /// <param name="account">The shared account record.</param>
     public void UpsertAccount(SharedAccount account)

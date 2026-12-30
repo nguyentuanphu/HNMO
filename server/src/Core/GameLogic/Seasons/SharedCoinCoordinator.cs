@@ -179,13 +179,13 @@ public static class SharedCoinCoordinator
                         return new(SharedCoinCommitOutcome.Indeterminate, false, gid);
                     }
 
-                    SetBaseline(account, current);
+                    SetBaseline(account, CoinBalances.Of(account));
                     return new(SharedCoinCommitOutcome.Committed, true, gid);
 
                 case AssetCommitStatus.AlreadyCommitted:
                     player.PersistenceContext.AcceptChangesOfCommittedOperation();
                     await TryRollbackPreparedAsync(store, gid, player.Logger, cancellationToken).ConfigureAwait(false);
-                    SetBaseline(account, current);
+                    SetBaseline(account, CoinBalances.Of(account));
                     return new(SharedCoinCommitOutcome.AlreadyCommitted, true, gid);
 
                 default:
