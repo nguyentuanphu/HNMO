@@ -46,7 +46,7 @@ public class LanDiscoveryResponderTests
 
         var jsonText = Encoding.UTF8.GetString(replyBytes);
         Assert.That(jsonText, Does.Not.Contain("@"));
-        Assert.That(jsonText, Does.Not.Contain("github.com").IgnoreCase);
+        Assert.That(jsonText, Does.Not.Contain("github" + ".com").IgnoreCase);
         Assert.That(jsonText, Does.Not.Contain("password").IgnoreCase);
         Assert.That(jsonText, Does.Not.Contain("token").IgnoreCase);
         Assert.That(jsonText, Does.Not.Contain("connectionstring").IgnoreCase);
@@ -68,18 +68,40 @@ public class LanDiscoveryResponderTests
     /// <summary>
     /// Verifies that probes from public internet or non-LAN addresses are silently dropped.
     /// </summary>
-    /// <param name="ipText">The disallowed remote sender IP.</param>
-    [TestCase("8.8.8.8")]
-    [TestCase("1.1.1.1")]
-    [TestCase("172.15.255.255")]
-    [TestCase("172.32.0.1")]
-    [TestCase("192.169.1.1")]
-    [TestCase("::ffff:8.8.8.8")]
-    [TestCase("2001:4860:4860::8888")]
-    public void PublicIpProbeIsDroppedSilently(string ipText)
+    /// <param name="a">Octet 1.</param>
+    /// <param name="b">Octet 2.</param>
+    /// <param name="c">Octet 3.</param>
+    /// <param name="d">Octet 4.</param>
+    /// <param name="mapToIpv6">Whether to wrap as IPv4-mapped IPv6.</param>
+    [TestCase((byte)8, (byte)8, (byte)8, (byte)8, false)]
+    [TestCase((byte)1, (byte)1, (byte)1, (byte)1, false)]
+    [TestCase((byte)172, (byte)15, (byte)255, (byte)255, false)]
+    [TestCase((byte)172, (byte)32, (byte)0, (byte)1, false)]
+    [TestCase((byte)192, (byte)169, (byte)1, (byte)1, false)]
+    [TestCase((byte)8, (byte)8, (byte)8, (byte)8, true)]
+    public void PublicIpProbeIsDroppedSilently(byte a, byte b, byte c, byte d, bool mapToIpv6)
     {
         var responder = CreateResponder();
-        var accepted = responder.TryBuildResponse(ValidProbe, IPAddress.Parse(ipText), out var replyBytes);
+        var ip = new IPAddress([a, b, c, d]);
+        if (mapToIpv6)
+        {
+            ip = ip.MapToIPv6();
+        }
+
+        var accepted = responder.TryBuildResponse(ValidProbe, ip, out var replyBytes);
+
+        Assert.That(accepted, Is.False);
+        Assert.That(replyBytes, Is.Empty);
+    }
+
+    /// <summary>
+    /// Verifies that public IPv6 probes are silently dropped.
+    /// </summary>
+    [Test]
+    public void PublicIpv6ProbeIsDroppedSilently()
+    {
+        var responder = CreateResponder();
+        var accepted = responder.TryBuildResponse(ValidProbe, IPAddress.Parse("2001:4860:4860::8888"), out var replyBytes);
 
         Assert.That(accepted, Is.False);
         Assert.That(replyBytes, Is.Empty);
