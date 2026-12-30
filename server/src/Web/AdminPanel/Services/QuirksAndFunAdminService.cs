@@ -179,26 +179,25 @@ public sealed class QuirksAndFunAdminService
         public List<QuirksAuditEntry> AuditLog { get; set; } = [];
     }
 
-    /// <summary>Checks whether a Hub switch is active under fail-closed policy rules.</summary>
+    /// <summary>Checks whether an everyday host setting is unlocked under "Don't Over-Lock" rules.</summary>
     /// <param name="policy">Current Hub policy.</param>
     /// <param name="featureKey">Switch key.</param>
     /// <param name="nowUtc">Current UTC time.</param>
-    /// <returns><see langword="true"/> only when valid, verified, unexpired, and enabled.</returns>
+    /// <returns><see langword="true"/> unless a valid, verified, unexpired Hub policy explicitly disables the switch.</returns>
     public static bool IsHubSwitchEnabled(EffectiveFeaturePolicyState? policy, string featureKey, DateTimeOffset nowUtc)
     {
         if (policy is null || !policy.IsVerified || policy.Status != FeaturePolicyStatus.Valid)
         {
-            return false;
+            return true;
         }
 
         if (policy.ExpiresAt is { } exp && exp <= nowUtc)
         {
-            return false;
+            return true;
         }
 
         return !policy.GlobalDisable.Any(p => featureKey.StartsWith(p, StringComparison.OrdinalIgnoreCase))
-            && !policy.DisabledFeatures.Contains(featureKey, StringComparer.OrdinalIgnoreCase)
-            && policy.EnabledFeatures.Contains(featureKey, StringComparer.OrdinalIgnoreCase);
+            && !policy.DisabledFeatures.Contains(featureKey, StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>Checks if Hub switch <paramref name="featureKey"/> is currently enabled.</summary>

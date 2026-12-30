@@ -45,19 +45,56 @@ public sealed class QuirksAndFunAdminTests
         }
     }
 
-    /// <summary>All 3 pages stay fail-closed OFF by default when Hub switches are absent or disabled.</summary>
+    /// <summary>Everyday host settings stay unlocked when Hub is offline, and only hide when Hub explicitly disables them.</summary>
     [Test]
     public void AllThreePages_StayHiddenWhenHubSwitchesOff()
     {
-        var service = new QuirksAndFunAdminService(this._settingsPath, () => null);
-        using var ctx = new BunitContext();
-        ctx.Services.AddSingleton<NavigationHistory>();
-        ctx.Services.AddSingleton(service);
+        var offlineService = new QuirksAndFunAdminService(this._settingsPath, () => null);
+        using var offlineCtx = new BunitContext();
+        offlineCtx.Services.AddSingleton<NavigationHistory>();
+        offlineCtx.Services.AddSingleton(offlineService);
 
-        var c97 = ctx.Render<Classic097dQuirks>();
-        var s69 = ctx.Render<SeasonQuirksAndRules>();
-        var fld = ctx.Render<FunLuckyMode>();
-        var sit = ctx.Render<PublicItemTrail>();
+        var c97Open = offlineCtx.Render<Classic097dQuirks>(p => p.Add(x => x.IsClassicRealm, true));
+        var s69Open = offlineCtx.Render<SeasonQuirksAndRules>(p => p.Add(x => x.SeasonCode, "s6"));
+        var fldOpen = offlineCtx.Render<FunLuckyMode>(p => p.Add(x => x.SeasonCode, "s6"));
+        var sitOpen = offlineCtx.Render<PublicItemTrail>();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(c97Open.FindAll("#classic-quirks-page"), Is.Not.Empty);
+            Assert.That(s69Open.FindAll("#s69-quirks-page"), Is.Not.Empty);
+            Assert.That(fldOpen.FindAll("#fun-lucky-page"), Is.Not.Empty);
+            Assert.That(sitOpen.FindAll("#public-item-trail-page"), Is.Not.Empty);
+            Assert.That(new HNMO.Interfaces.HostSettings().RemoteAdminEnabled, Is.False);
+        });
+
+        var now = new DateTimeOffset(2026, 12, 30, 11, 30, 0, TimeSpan.Zero);
+        var disabledPolicy = new EffectiveFeaturePolicyState(
+            FeaturePolicyStatus.Valid,
+            IsVerified: true,
+            EnforceFeatureGates: false,
+            GlobalDisable: [],
+            EnabledFeatures: [],
+            DisabledFeatures:
+            [
+                QuirksAndFunAdminService.ClassicQuirksHubKey,
+                QuirksAndFunAdminService.S6S9QuirksHubKey,
+                QuirksAndFunAdminService.FunLuckyHubKey,
+                QuirksAndFunAdminService.PublicItemTrailHubKey,
+            ],
+            Revision: 30,
+            IssuedAt: now.AddHours(-1),
+            ExpiresAt: now.AddDays(7),
+            Message: "disabled");
+        var disabledService = new QuirksAndFunAdminService(this._settingsPath, () => disabledPolicy, () => now);
+        using var disabledCtx = new BunitContext();
+        disabledCtx.Services.AddSingleton<NavigationHistory>();
+        disabledCtx.Services.AddSingleton(disabledService);
+
+        var c97 = disabledCtx.Render<Classic097dQuirks>(p => p.Add(x => x.IsClassicRealm, true));
+        var s69 = disabledCtx.Render<SeasonQuirksAndRules>(p => p.Add(x => x.SeasonCode, "s6"));
+        var fld = disabledCtx.Render<FunLuckyMode>(p => p.Add(x => x.SeasonCode, "s6"));
+        var sit = disabledCtx.Render<PublicItemTrail>();
 
         Assert.Multiple(() =>
         {
