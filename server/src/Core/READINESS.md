@@ -191,7 +191,7 @@ Items kept cleanly outside Core without speculative stubs:
 - Activity-log archiver
 - Storage overflow recovery, quarantine, and expiry
 
-## 7. Final Verified Parity Status (Batches #23–#43)
+## 7. Final Verified Parity Status (Batches #23–#44)
 
 - **Live PostgreSQL 16.16 verified green through Batch #35 (`57d4c6d5`):** `0` blockers, `0` heavy faults, zero EF migrations (`20261225024943_GameBaseline` single baseline migration intact).
   - MultiVault active-page identity, `1.0.9` `hnmo.player_feature_state` startup loading (`HnmoFeatureStateCache`), `buy` preserving previously bought pages, and `pendingPurchases` receipt verification (`hnmo-extra-vault:{login}:{operation}`).
@@ -220,8 +220,10 @@ Items kept cleanly outside Core without speculative stubs:
 - **Batch #42 verified locally (`c7932e2e`, zero new EF migrations; full 12-suite green `13,274/0/268`, 0w/0e/0h; pending live PG16 check):**
   - `GiftMessage` upgrade safety & rollback preservation (`7c350373`): `LegacyDatabaseUpgrade` requires exact `Kind == "cash-shop-bought-product-v1"` AND `StorageItemId == rowId` before parsing, and preserves original `"GiftMessage"` text intact for `1.0.9` rollback.
   - `ReferenceHandler.Preserve` wrappers & legacy alias (`c83a2389`): `EscrowCurrencyListJsonConverter` and `PreservedCollectionJsonConverter` (all 9 array/list properties on `S6EventsConfiguration` + nested `S6ExchangeTier.RewardItems`) accept `{"$id":"...","$values":[...]}` alongside plain arrays/`null`; `WorldBossRankByJsonConverter` maps `"Player"` (case-insensitive) to `WorldBossRankBy.Character`.
-- **Batch #43 landed (zero new EF migrations; pending Acting Main verification):**
+- **Batch #43 verified locally (`e2f68503`, zero new EF migrations; full 12-suite green `13,276/0/268`, 0w/0e/0h; pending live PG16 check):**
   - Bound gifts preservation (`724861ea`): `GiftItemRegistry.MarkBoundRange` + read-only `LegacyDatabaseUpgrade.LoadBoundGiftSerialsAsync` (`data."GiftItemTag"` where `"IsBound" = true`, defensive `information_schema.columns` check, table untouched for `1.0.9` rollback) hydrated in `RealmHost.RunHostAsync` before `StartServersAsync`.
+- **Batch #44 landed (zero new EF migrations; pending Acting Main verification):**
+  - Security & combat hardening (`b8900bad`): `CashShopBoughtProduct.TryReadLegacyGiftMessage` / `SanitizeGiftMessage` enforce exact ordinal `Kind == "cash-shop-bought-product-v1"` AND matching `StorageItemId == item.Id` (leaving unverified/forged JSON untouched as plain text); `BasicMonsterIntelligence` enforces a 10-second no-player-hit cooldown before restoring health on leash (`ResetLastPlayerHit()` on `Monster.OnRevived()`).
 - **Still intentionally deferred / outside Core:**
   - `GuildMember.LastSeenUtc` (requires an EF schema migration; held under zero-migration rule).
   - Arena SSO ticket issuer service (Action `1` returns `ticket: ""` with localized message until host issuer is wired).
