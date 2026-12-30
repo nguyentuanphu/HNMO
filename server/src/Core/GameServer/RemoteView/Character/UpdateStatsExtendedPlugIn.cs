@@ -22,7 +22,7 @@ public class UpdateStatsExtendedPlugIn(RemotePlayer player) : UpdateStatsBasePlu
 {
     /// <inheritdoc />
     protected override ValueTask UpdateCurrentStatsAsync(IAttributeSystem attributes) => this.Player.Connection.SendCurrentStatsExtendedAsync(
-        attributes.GetInteger(Stats.CurrentHealth),
+        attributes.GetDisplayHealthInteger(Stats.CurrentHealth),
         attributes.GetInteger(Stats.CurrentShield),
         attributes.GetInteger(Stats.CurrentMana),
         attributes.GetInteger(Stats.CurrentAbility),

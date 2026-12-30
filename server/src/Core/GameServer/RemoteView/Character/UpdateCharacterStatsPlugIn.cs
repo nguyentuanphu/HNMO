@@ -42,7 +42,7 @@ public class UpdateCharacterStatsPlugIn(RemotePlayer player) : IUpdateCharacterS
             attributes.GetShort(Stats.BaseAgility),
             attributes.GetShort(Stats.BaseVitality),
             attributes.GetShort(Stats.BaseEnergy),
-            attributes.GetShort(Stats.CurrentHealth),
+            attributes.GetDisplayHealthShort(Stats.CurrentHealth),
             attributes.GetShort(Stats.MaximumHealth),
             attributes.GetShort(Stats.CurrentMana),
             attributes.GetShort(Stats.MaximumMana),

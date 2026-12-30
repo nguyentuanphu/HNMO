@@ -23,6 +23,6 @@ public class RequestedItemConsumptionFailedExtendedPlugIn(RemotePlayer player) :
 {
     /// <inheritdoc />
     public ValueTask RequestedItemConsumptionFailedAsync() => player.Attributes is { } attributes
-        ? player.Connection.SendItemConsumptionFailedExtendedAsync(attributes.GetInteger(Stats.CurrentHealth), attributes.GetInteger(Stats.CurrentShield))
+        ? player.Connection.SendItemConsumptionFailedExtendedAsync(attributes.GetDisplayHealthInteger(Stats.CurrentHealth), attributes.GetInteger(Stats.CurrentShield))
         : default;
 }

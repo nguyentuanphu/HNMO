@@ -21,6 +21,6 @@ public class RequestedItemConsumptionFailedPlugIn(RemotePlayer player) : IReques
 {
     /// <inheritdoc />
     public ValueTask RequestedItemConsumptionFailedAsync() => player.Attributes is { } attributes
-        ? player.Connection.SendItemConsumptionFailedAsync(attributes.GetShort(Stats.CurrentHealth), attributes.GetShort(Stats.CurrentShield))
+        ? player.Connection.SendItemConsumptionFailedAsync(attributes.GetDisplayHealthShort(Stats.CurrentHealth), attributes.GetShort(Stats.CurrentShield))
         : default;
 }

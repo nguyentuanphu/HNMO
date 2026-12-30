@@ -81,8 +81,9 @@ internal sealed class PlayerFight : IDisposable
             attributes.GetOrCreateAttribute(attribute).ValueChanged += (_, _) => this.ShowLimit(attribute);
         }
 
-        // Unconfirmed: a character which was stored without health lives again.
-        if (attributes[Stats.CurrentHealth] < 1)
+        // Unconfirmed: a character which was stored without health (or non-finite health) lives again.
+        var initialHealth = attributes[Stats.CurrentHealth];
+        if (!float.IsFinite(initialHealth) || initialHealth < 1f)
         {
             this.Revive();
         }
@@ -98,7 +99,7 @@ internal sealed class PlayerFight : IDisposable
     public DeathInformation? LastDeath => this._lastDeath;
 
     /// <summary>Gets a value indicating whether the character lives.</summary>
-    public bool IsAlive => this._lastDeath is null && this._attributes[Stats.CurrentHealth] >= 1;
+    public bool IsAlive => this._lastDeath is null && float.IsFinite(this._attributes[Stats.CurrentHealth]) && this._attributes[Stats.CurrentHealth] >= 1f;
 
     /// <summary>Does something which the dead can't do. No death comes in between.</summary>
     /// <param name="action">What has to be done. It must not use the map or the walker.</param>
@@ -157,7 +158,8 @@ internal sealed class PlayerFight : IDisposable
                 else
                 {
                     result = this.Apply(hit.Hit);
-                    if (this._attributes[Stats.CurrentHealth] < 1)
+                    var remainingHealth = this._attributes[Stats.CurrentHealth];
+                    if (!float.IsFinite(remainingHealth) || remainingHealth < 1f)
                     {
                         this._attributes[Stats.CurrentHealth] = 0;
                         death = new(responsible, hit.Hit, [], this._player.Position) { Striker = attacker.Kind };
@@ -436,7 +438,15 @@ internal sealed class PlayerFight : IDisposable
         {
             foreach (var recovery in Recoveries)
             {
-                this._attributes[recovery.Current] = this._attributes[recovery.Maximum];
+                var max = this._attributes[recovery.Maximum];
+                if (float.IsFinite(max) && max > 0f)
+                {
+                    this._attributes[recovery.Current] = max;
+                }
+                else
+                {
+                    this._attributes[recovery.Current] = recovery.Current == Stats.CurrentHealth ? 1f : 0f;
+                }
             }
 
             this._lastDeath = null;
@@ -529,7 +539,8 @@ internal sealed class PlayerFight : IDisposable
     {
         var realm = this._player.GameContext.Realm;
         var result = PlayerHit.Apply(realm, hit, PlayerVitals.From(this.CombatAttributes), new(this.MagicEffects.HasEffect(SpellOfProtection), null), this._player.CurrentMiniGame is MiniGames.ChaosCastleGame);
-        this._attributes[Stats.CurrentHealth] = Math.Max(0, this._attributes[Stats.CurrentHealth] - result.HealthLoss);
+        var nextHealth = this._attributes[Stats.CurrentHealth] - result.HealthLoss;
+        this._attributes[Stats.CurrentHealth] = float.IsFinite(nextHealth) ? Math.Max(0, nextHealth) : 0;
         if (realm != RealmKind.Classic)
         {
             this._attributes[Stats.CurrentShield] = result.Shield;

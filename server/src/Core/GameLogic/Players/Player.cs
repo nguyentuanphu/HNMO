@@ -1342,7 +1342,21 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         }
     }
 
-    private uint GetWhole(AttributeSystem.AttributeDefinition attribute) => (uint)Math.Max(0, this.Attributes?[attribute] ?? 0);
+    private uint GetWhole(AttributeSystem.AttributeDefinition attribute)
+    {
+        var value = this.Attributes?[attribute] ?? 0f;
+        if (float.IsNaN(value) || value <= 0f)
+        {
+            return 0u;
+        }
+
+        if (float.IsPositiveInfinity(value))
+        {
+            return uint.MaxValue;
+        }
+
+        return attribute == Stats.CurrentHealth && value < 1f ? 1u : (uint)Math.Clamp((double)value, uint.MinValue, uint.MaxValue);
+    }
 
     private Loaded Load(Character character)
     {
@@ -1789,10 +1803,10 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         };
     }
 
-    /// <summary>Unconfirmed: whoever is brought away while dead lives again.</summary>
+    /// <summary>Unconfirmed: whoever is brought away while dead (or with non-positive / non-finite health) lives again.</summary>
     private void ReviveIfDead()
     {
-        if (this._loaded?.Fight is { LastDeath: not null } fight)
+        if (this._loaded?.Fight is { IsAlive: false } fight)
         {
             fight.Revive();
         }

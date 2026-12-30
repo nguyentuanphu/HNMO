@@ -46,7 +46,9 @@ public class PartyHealthViewPlugIn(RemotePlayer player) : IPartyHealthViewPlugIn
     }
 
     private static byte GetTenths(IPartyMember member)
-        => member.MaximumHealth == 0 ? (byte)0 : (byte)Math.Min(10, (double)member.CurrentHealth / member.MaximumHealth * 10);
+        => member.MaximumHealth == 0 || member.CurrentHealth == 0
+            ? (byte)0
+            : (byte)Math.Clamp((double)member.CurrentHealth / member.MaximumHealth * 10, 1, 10);
 
     private byte[] GetHealth() => player.Party?.PartyList.Select(GetTenths).ToArray() ?? [];
 }
