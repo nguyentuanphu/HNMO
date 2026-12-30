@@ -834,6 +834,35 @@ void CSItemOption::getAllAddOptionStatesbyCompare(std::uint32_t* Strength, std::
     *Charisma += setCha;
 }
 
+#ifdef _WIN32
+void CSItemOption::getAllAddStateOnlyAddValue(unsigned long* AddStrength, unsigned long* AddDexterity, unsigned long* AddEnergy, unsigned long* AddVitality, unsigned long* AddCharisma) const
+{
+    std::uint32_t s = 0, d = 0, e = 0, v = 0, c = 0;
+    getAllAddStateOnlyAddValue(&s, &d, &e, &v, &c);
+    *AddStrength = s;
+    *AddDexterity = d;
+    *AddEnergy = e;
+    *AddVitality = v;
+    *AddCharisma = c;
+}
+
+void CSItemOption::getAllAddOptionStatesbyCompare(unsigned long* Strength, unsigned long* Dexterity, unsigned long* Energy, unsigned long* Vitality, unsigned long* Charisma, unsigned long iCompareStrength, unsigned long iCompareDexterity, unsigned long iCompareEnergy, unsigned long iCompareVitality, unsigned long iCompareCharisma)
+{
+    std::uint32_t s = *Strength, d = *Dexterity, e = *Energy, v = *Vitality, c = *Charisma;
+    getAllAddOptionStatesbyCompare(&s, &d, &e, &v, &c,
+        static_cast<std::uint32_t>(iCompareStrength),
+        static_cast<std::uint32_t>(iCompareDexterity),
+        static_cast<std::uint32_t>(iCompareEnergy),
+        static_cast<std::uint32_t>(iCompareVitality),
+        static_cast<std::uint32_t>(iCompareCharisma));
+    *Strength = s;
+    *Dexterity = d;
+    *Energy = e;
+    *Vitality = v;
+    *Charisma = c;
+}
+#endif
+
 void CSItemOption::CheckItemSetOptions()
 {
     SET_SEARCH_RESULT byOptionList[MAX_EQUIPPED_SET_ITEMS] = { };
