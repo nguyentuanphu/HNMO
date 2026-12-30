@@ -306,7 +306,7 @@ void AuditDiskIoInDirectories(
 
 TEST_CASE("UI and Render contain no un-vetted disk-only file or directory reads [ui][rml-theme]")
 {
-    static constexpr std::array<AllowedDiskIo, 31> kAllowlist{{
+    static constexpr std::array<AllowedDiskIo, 30> kAllowlist{{
         {"UI/RmlBridge/RmlTheme.cpp", "std::ifstream file(*base, std::ios::binary);", "pak-guarded above via PakContains"},
         {"UI/RmlBridge/RmlTheme.cpp", "std::filesystem::directory_iterator(themesDir, ec)", "pak-guarded below via ListPakSubdirectories"},
         {"UI/RmlBridge/RmlTheme.cpp", "!entry.is_directory()", "inside DiscoverAvailableThemes loop with pak fallback"},
