@@ -41,6 +41,28 @@ public:
     // The unit the script writes behind the prices of a coin; null for an unknown one.
     [[nodiscard]] static const wchar_t* UnitOf(std::int32_t cashType);
 
+    struct BuyPacketFields
+    {
+        std::uint32_t packageMainIndex = 0;
+        std::uint32_t category = 0;
+        std::uint32_t productMainIndex = 0;
+        std::uint16_t itemIndex = 0;
+        std::uint32_t coinIndex = 0;
+        std::uint8_t mileageFlag = 0;
+    };
+
+    /// Resolves wire buy-packet fields aligned with server CashShopItemBuyRequestHandlerPlugIn / PurchaseAsync
+    /// across single-option (`priceSeq = 0`), multi-option (`selectedPriceSeq > 0`), and bundle (`packageItemCode = 0/65535`) flows.
+    [[nodiscard]] BuyPacketFields ResolveBuyPacketFields(std::int32_t packageSeq,
+                                                         std::int32_t displayCategorySeq,
+                                                         std::int32_t priceCount,
+                                                         std::int32_t selectedPriceSeq,
+                                                         std::uint16_t packageItemCode,
+                                                         std::uint16_t optionItemCode,
+                                                         std::int32_t fallbackScriptCashType,
+                                                         std::int32_t fallbackScriptPrice,
+                                                         std::int32_t* outEffectivePrice = nullptr) const;
+
 private:
     using OptionPrices = std::map<std::int32_t, ServerPrice>;
 
