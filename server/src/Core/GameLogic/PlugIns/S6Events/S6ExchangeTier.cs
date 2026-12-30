@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlugIns.S6Events;
 
+using System.Text.Json.Serialization;
 using HNMO.DataModel.Configuration;
 
 /// <summary>Exchange tier for Cherry Blossom or Lucky Coin.</summary>
@@ -22,5 +23,6 @@ public sealed class S6ExchangeTier
     public CashShopCoinType CoinType { get; set; } = CashShopCoinType.WCoinC;
 
     /// <summary>Gets or sets the item reward options (<c>group:number</c>).</summary>
+    [JsonConverter(typeof(PreservedCollectionJsonConverter))]
     public List<string> RewardItems { get; set; } = [];
 }

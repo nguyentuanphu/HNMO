@@ -37,11 +37,74 @@ public sealed class EscrowCurrencyListJsonConverter : JsonConverter<List<string>
             return [];
         }
 
-        if (reader.TokenType != JsonTokenType.StartArray)
+        if (reader.TokenType == JsonTokenType.StartArray)
         {
-            throw new JsonException($"Unexpected token parsing AllowedCurrencies. Expected StartArray, got {reader.TokenType}.");
+            return ReadCurrencyArray(ref reader);
         }
 
+        if (reader.TokenType == JsonTokenType.StartObject)
+        {
+            List<string>? values = null;
+            while (reader.Read())
+            {
+                if (reader.TokenType == JsonTokenType.EndObject)
+                {
+                    return values ?? throw new JsonException("Expected '$values' array when parsing AllowedCurrencies object.");
+                }
+
+                if (reader.TokenType != JsonTokenType.PropertyName)
+                {
+                    throw new JsonException($"Unexpected token parsing AllowedCurrencies object. Got {reader.TokenType}.");
+                }
+
+                var propName = reader.GetString();
+                if (!reader.Read())
+                {
+                    throw new JsonException("Unexpected end of AllowedCurrencies JSON object.");
+                }
+
+                if (string.Equals(propName, "$id", StringComparison.Ordinal))
+                {
+                    reader.Skip();
+                }
+                else if (string.Equals(propName, "$values", StringComparison.Ordinal))
+                {
+                    if (reader.TokenType != JsonTokenType.StartArray)
+                    {
+                        throw new JsonException($"Expected '$values' to be StartArray when parsing AllowedCurrencies. Got {reader.TokenType}.");
+                    }
+
+                    values = ReadCurrencyArray(ref reader);
+                }
+                else
+                {
+                    throw new JsonException($"Unexpected property '{propName}' when parsing AllowedCurrencies object.");
+                }
+            }
+
+            throw new JsonException("Unterminated AllowedCurrencies JSON object.");
+        }
+
+        throw new JsonException($"Unexpected token parsing AllowedCurrencies. Expected StartArray or StartObject, got {reader.TokenType}.");
+    }
+
+    /// <inheritdoc />
+    public override void Write(Utf8JsonWriter writer, List<string> value, JsonSerializerOptions options)
+    {
+        writer.WriteStartArray();
+        if (value is not null)
+        {
+            for (var i = 0; i < value.Count; i++)
+            {
+                writer.WriteStringValue(value[i]);
+            }
+        }
+
+        writer.WriteEndArray();
+    }
+
+    private static List<string> ReadCurrencyArray(ref Utf8JsonReader reader)
+    {
         var result = new List<string>();
         while (reader.Read())
         {
@@ -73,20 +136,5 @@ public sealed class EscrowCurrencyListJsonConverter : JsonConverter<List<string>
         }
 
         throw new JsonException("Unterminated AllowedCurrencies JSON array.");
-    }
-
-    /// <inheritdoc />
-    public override void Write(Utf8JsonWriter writer, List<string> value, JsonSerializerOptions options)
-    {
-        writer.WriteStartArray();
-        if (value is not null)
-        {
-            for (var i = 0; i < value.Count; i++)
-            {
-                writer.WriteStringValue(value[i]);
-            }
-        }
-
-        writer.WriteEndArray();
     }
 }
