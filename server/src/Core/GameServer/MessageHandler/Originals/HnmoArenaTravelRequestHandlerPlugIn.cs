@@ -198,7 +198,7 @@ public class HnmoArenaTravelRequestHandlerPlugIn : ISubPacketHandlerPlugIn
 
             team = BuildTeamState(sender, battleService, queuedMode, queueCounts, activeMatch);
             royale = BuildRoyaleState(sender, queuedMode, queueCounts, activeMatch);
-            guildWar = BuildGuildWarState(sender, battleService, queuedMode, queueCounts, activeMatch);
+            guildWar = await BuildGuildWarStateAsync(sender, battleService, queuedMode, queueCounts, activeMatch).ConfigureAwait(false);
         }
         else
         {
@@ -244,7 +244,7 @@ public class HnmoArenaTravelRequestHandlerPlugIn : ISubPacketHandlerPlugIn
             !string.IsNullOrWhiteSpace(item.Category) ? item.Category : "general",
             !string.IsNullOrWhiteSpace(item.NameEn) ? item.NameEn : defaultName,
             !string.IsNullOrWhiteSpace(item.NameVi) ? item.NameVi : defaultName,
-            item.PricePoints);
+            item.EffectivePrice);
     }
 
     private static List<ArenaRankRowDto> BuildRankRows(IReadOnlyList<ArenaRankingEntry>? entries)
@@ -268,12 +268,12 @@ public class HnmoArenaTravelRequestHandlerPlugIn : ISubPacketHandlerPlugIn
             killsToWin = isTeamMatch ? activeMatch!.KillTarget : 15,
             minutes = 10,
             running = isTeamMatch && activeMatch!.State == ArenaMatchState.Active,
-            side = me?.Team.ToString() ?? string.Empty,
+            side = ToTeamSide(me?.Team),
             scoreA = isTeamMatch ? activeMatch!.TeamAScore : 0,
             scoreB = isTeamMatch ? activeMatch!.TeamBScore : 0,
             secondsLeft = 0,
             ended = isTeamMatch && activeMatch!.State == ArenaMatchState.Finished,
-            winner = isTeamMatch && activeMatch!.State == ArenaMatchState.Finished ? activeMatch.WinningTeam.ToString() : string.Empty,
+            winner = isTeamMatch && activeMatch!.State == ArenaMatchState.Finished ? ToTeamWinner(activeMatch.WinningTeam) : 0,
             teamA = isTeamMatch
                 ? activeMatch!.Participants.Where(p => p.Team == ArenaTeam.TeamA).Select(p => new { name = p.CharacterName, kills = p.Kills }).ToList()
                 : null,
@@ -295,7 +295,7 @@ public class HnmoArenaTravelRequestHandlerPlugIn : ISubPacketHandlerPlugIn
         var total = isRoyale ? activeMatch!.Participants.Count : 0;
         return new
         {
-            times = Array.Empty<string>(),
+            times = string.Empty,
             next = string.Empty,
             nextSydney = string.Empty,
             secondsToStart = 0,
@@ -317,11 +317,11 @@ public class HnmoArenaTravelRequestHandlerPlugIn : ISubPacketHandlerPlugIn
             finalY = 0,
             ended = isRoyale && activeMatch!.State == ArenaMatchState.Finished,
             place = 0,
-            winner = isRoyale ? (activeMatch!.WinnerLogin ?? string.Empty) : string.Empty,
+            winner = isRoyale ? (activeMatch!.WinnerCharacterName ?? string.Empty) : string.Empty,
         };
     }
 
-    private static object BuildGuildWarState(
+    private static async ValueTask<object> BuildGuildWarStateAsync(
         Player sender,
         ArenaBattleService? battleService,
         ArenaMode queuedMode,
@@ -330,34 +330,68 @@ public class HnmoArenaTravelRequestHandlerPlugIn : ISubPacketHandlerPlugIn
     {
         var isWar = activeMatch?.Mode == ArenaMode.GuildWar;
         var me = isWar ? activeMatch!.FindParticipant(sender) : null;
-        var guilds = battleService?.RankingStore.GetTopGuilds(20)
-            .Select(g => new { name = g.GuildId.ToString(), count = g.Wins })
-            .ToList() ?? [];
+        var signups = battleService?.GetGuildWarSignups() ?? [];
+        var guilds = new List<object>(signups.Count);
+        foreach (var (guildId, count) in signups)
+        {
+            var guildName = await ResolveGuildNameAsync(sender, guildId).ConfigureAwait(false);
+            guilds.Add(new { name = guildName, count });
+        }
+
+        var myGuild = await ResolveGuildNameAsync(sender, sender.GuildStatus?.GuildId ?? 0).ConfigureAwait(false);
+        var guildA = isWar ? await ResolveGuildNameAsync(sender, activeMatch!.TeamAGuildId).ConfigureAwait(false) : string.Empty;
+        var guildB = isWar ? await ResolveGuildNameAsync(sender, activeMatch!.TeamBGuildId).ConfigureAwait(false) : string.Empty;
+
         return new
         {
-            days = Array.Empty<string>(),
-            times = Array.Empty<string>(),
+            days = string.Empty,
+            times = string.Empty,
             nextSydney = string.Empty,
             secondsToStart = 0,
             signupOpen = true,
             signedUp = queuedMode == ArenaMode.GuildWar,
-            myGuild = sender.GuildStatus?.GuildId.ToString() ?? string.Empty,
+            myGuild,
             minMembers = battleService?.GuildWarMinPerGuild ?? 1,
             guilds,
             running = isWar && activeMatch!.State == ArenaMatchState.Active,
             waiting = queueCounts is not null && queueCounts.TryGetValue(nameof(ArenaMode.GuildWar), out var c) ? c : 0,
-            side = me?.Team.ToString() ?? string.Empty,
-            guildA = isWar ? activeMatch!.TeamAGuildId.ToString() : string.Empty,
-            guildB = isWar ? activeMatch!.TeamBGuildId.ToString() : string.Empty,
+            side = ToTeamSide(me?.Team),
+            guildA,
+            guildB,
             scoreA = isWar ? activeMatch!.TeamAScore : 0,
             scoreB = isWar ? activeMatch!.TeamBScore : 0,
             secondsLeft = 0,
             flags = (object?)null,
             captureSeconds = 0,
             ended = isWar && activeMatch!.State == ArenaMatchState.Finished,
-            winner = isWar && activeMatch!.State == ArenaMatchState.Finished ? activeMatch.WinningTeam.ToString() : string.Empty,
+            winner = isWar && activeMatch!.State == ArenaMatchState.Finished ? ToTeamWinner(activeMatch.WinningTeam) : 0,
             champion = string.Empty,
         };
+    }
+
+    private static int ToTeamSide(ArenaTeam? team) => team switch
+    {
+        ArenaTeam.TeamA => 1,
+        ArenaTeam.TeamB => 2,
+        _ => 0,
+    };
+
+    private static int ToTeamWinner(ArenaTeam team) => team switch
+    {
+        ArenaTeam.TeamA => 1,
+        ArenaTeam.TeamB => -1,
+        _ => 0,
+    };
+
+    private static async ValueTask<string> ResolveGuildNameAsync(Player sender, uint guildId)
+    {
+        if (guildId == 0 || sender.GameContext is not IGameServerContext serverContext)
+        {
+            return string.Empty;
+        }
+
+        var guild = await serverContext.GuildServer.GetGuildAsync(guildId).ConfigureAwait(false);
+        return guild?.Name ?? string.Empty;
     }
 
     private static string HandleJoin(Player sender, ArenaBattleService? battleService, ArenaMode mode)
@@ -415,7 +449,7 @@ public class HnmoArenaTravelRequestHandlerPlugIn : ISubPacketHandlerPlugIn
             return sender.GetText("Invalid Arena shop item.", "Vật phẩm cửa hàng Arena không hợp lệ.");
         }
 
-        var (ok, error) = await shopPlugIn.BuyWithStoreAsync(sender, shopCfg.Items[index].Key, battleService.RankingStore).ConfigureAwait(false);
+        var (ok, error) = await shopPlugIn.BuyByIndexWithStoreAsync(sender, index, battleService.RankingStore).ConfigureAwait(false);
         return ok
             ? sender.GetText("Arena shop purchase complete.", "Đã mua vật phẩm cửa hàng Arena.")
             : error switch

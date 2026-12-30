@@ -16,6 +16,7 @@ using HNMO.GameLogic.PlugIns.Arena;
 using HNMO.GameServer.MessageHandler.Originals;
 using HNMO.GameServer.RemoteView;
 using HNMO.GameServer.Tests.RemoteView;
+using HNMO.Interfaces;
 using Model = HNMO.Persistence.BasicModel;
 
 /// <summary>Tests F5:52 action codes 0..10, exact F5:53 inner JSON shapes/null rules, and atomic Action 4 shop buy with item-appear packet.</summary>
@@ -76,6 +77,17 @@ internal sealed class Batch21ArenaTravelHandlerTests : HandlerTestBase
                 AssertKeys(root.GetProperty("guildWar"), ExpectedGuildWarKeys);
                 Assert.That(root.GetProperty("team").GetProperty("teamA").ValueKind, Is.EqualTo(JsonValueKind.Null));
                 Assert.That(root.GetProperty("team").GetProperty("teamB").ValueKind, Is.EqualTo(JsonValueKind.Null));
+                Assert.That(root.GetProperty("team").GetProperty("side").ValueKind, Is.EqualTo(JsonValueKind.Number));
+                Assert.That(root.GetProperty("team").GetProperty("side").GetInt32(), Is.Zero);
+                Assert.That(root.GetProperty("team").GetProperty("winner").ValueKind, Is.EqualTo(JsonValueKind.Number));
+                Assert.That(root.GetProperty("team").GetProperty("winner").GetInt32(), Is.Zero);
+                Assert.That(root.GetProperty("royale").GetProperty("times").ValueKind, Is.EqualTo(JsonValueKind.String));
+                Assert.That(root.GetProperty("guildWar").GetProperty("days").ValueKind, Is.EqualTo(JsonValueKind.String));
+                Assert.That(root.GetProperty("guildWar").GetProperty("times").ValueKind, Is.EqualTo(JsonValueKind.String));
+                Assert.That(root.GetProperty("guildWar").GetProperty("side").ValueKind, Is.EqualTo(JsonValueKind.Number));
+                Assert.That(root.GetProperty("guildWar").GetProperty("side").GetInt32(), Is.Zero);
+                Assert.That(root.GetProperty("guildWar").GetProperty("winner").ValueKind, Is.EqualTo(JsonValueKind.Number));
+                Assert.That(root.GetProperty("guildWar").GetProperty("winner").GetInt32(), Is.Zero);
                 Assert.That(root.GetProperty("guildWar").GetProperty("flags").ValueKind, Is.EqualTo(JsonValueKind.Null));
             });
         }
@@ -246,6 +258,180 @@ internal sealed class Batch21ArenaTravelHandlerTests : HandlerTestBase
             Assert.That(doc.RootElement.GetProperty("ranked").ValueKind, Is.EqualTo(JsonValueKind.Null));
             Assert.That(doc.RootElement.GetProperty("message").GetString(), Does.Contain("Arena realm"));
         }
+    }
+
+    /// <summary>Verifies Batch #38 F5:53 string/int types, Royale winner privacy, Guild War names/signup counts, and legacy shop buy by index.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task Batch38ArenaPolishContractAndLegacyShopBuyAsync()
+    {
+        this.World.Realm = RealmKind.Arena;
+        await this.EnterAsync(Extended).ConfigureAwait(false);
+        this.Player.Account!.LoginName = "secret_login_a";
+        this.Player.SelectedCharacter!.Name = "CharWinner";
+        this.Player.GuildStatus = new GuildMemberStatus(101, GuildPosition.GuildMaster);
+
+        var guilds = new Dictionary<uint, Guild>
+        {
+            [101] = new() { Name = "Alpha" },
+            [202] = new() { Name = "Bravo" },
+        };
+        this.World.Servers.Answers[nameof(IGuildServer.GetGuildAsync)] = args => guilds.GetValueOrDefault((uint)args[0]!);
+
+        var store = new MemoryStateStore();
+        var service = new ArenaBattleService(store, "b38-arena.json")
+        {
+            GuildWarMinPerGuild = 2,
+            BattleRoyaleMinPlayers = 2,
+        };
+        this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IPlayerAttackRestrictionPlugIn>(new ArenaTeamRulesPlugIn(service));
+        this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IFeaturePlugIn>(new ArenaShopPlugIn());
+
+        var (ally, _) = await this.AddSecondPlayerAsync("secret_ally", "AllyChar", 101).ConfigureAwait(false);
+        var (foeA, foeAConn) = await this.AddSecondPlayerAsync("secret_foe_a", "FoeCharA", 202).ConfigureAwait(false);
+        var (foeB, _) = await this.AddSecondPlayerAsync("secret_foe_b", "FoeCharB", 202).ConfigureAwait(false);
+        Assert.That(service.JoinQueue(this.Player, ArenaMode.GuildWar, out _, out _), Is.True);
+        Assert.That(service.JoinQueue(ally, ArenaMode.GuildWar, out _, out _), Is.True);
+
+        var handler = new HnmoArenaTravelRequestHandlerPlugIn();
+
+        // Queued Guild War: myGuild is guild name and guilds[].count is signup count (2), not wins (0).
+        using (var doc = await this.SendArenaAsync(handler, this.Player, HnmoArenaTravelRequestHandlerPlugIn.ActionQuery, 0).ConfigureAwait(false))
+        {
+            var gw = doc.RootElement.GetProperty("guildWar");
+            Assert.Multiple(() =>
+            {
+                Assert.That(gw.GetProperty("days").ValueKind, Is.EqualTo(JsonValueKind.String));
+                Assert.That(gw.GetProperty("times").ValueKind, Is.EqualTo(JsonValueKind.String));
+                Assert.That(gw.GetProperty("myGuild").GetString(), Is.EqualTo("Alpha"));
+                Assert.That(gw.GetProperty("guilds").GetArrayLength(), Is.EqualTo(1));
+                Assert.That(gw.GetProperty("guilds")[0].GetProperty("name").GetString(), Is.EqualTo("Alpha"));
+                Assert.That(gw.GetProperty("guilds")[0].GetProperty("count").GetInt32(), Is.EqualTo(2));
+                Assert.That(gw.GetProperty("side").GetInt32(), Is.Zero);
+                Assert.That(gw.GetProperty("winner").GetInt32(), Is.Zero);
+            });
+        }
+
+        // Start Guild War match: guildA/guildB are names, side is 1 (TeamA) / 2 (TeamB).
+        Assert.That(service.JoinQueue(foeA, ArenaMode.GuildWar, out _, out _), Is.True);
+        Assert.That(service.JoinQueue(foeB, ArenaMode.GuildWar, out _, out var gwMatch), Is.True);
+        Assert.That(gwMatch, Is.Not.Null);
+        using (var docA = await this.SendArenaAsync(handler, this.Player, HnmoArenaTravelRequestHandlerPlugIn.ActionQuery, 0).ConfigureAwait(false))
+        {
+            var gw = docA.RootElement.GetProperty("guildWar");
+            Assert.Multiple(() =>
+            {
+                Assert.That(gw.GetProperty("guildA").GetString(), Is.EqualTo("Alpha"));
+                Assert.That(gw.GetProperty("guildB").GetString(), Is.EqualTo("Bravo"));
+                Assert.That(gw.GetProperty("side").GetInt32(), Is.EqualTo(1));
+                Assert.That(gw.GetProperty("winner").GetInt32(), Is.Zero);
+            });
+        }
+
+        using (var docB = await SendArenaOnConnectionAsync(handler, foeA, foeAConn, HnmoArenaTravelRequestHandlerPlugIn.ActionQuery, 0).ConfigureAwait(false))
+        {
+            Assert.That(docB.RootElement.GetProperty("guildWar").GetProperty("side").GetInt32(), Is.EqualTo(2));
+        }
+
+        // Finish Guild War match in-place via reflection check of winner int using TeamB winner directly on ArenaMatch.
+        var warEndField = typeof(ArenaBattleService).GetField("_matchByPlayer", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var map = (Dictionary<Player, ArenaMatch>)warEndField.GetValue(service)!;
+        gwMatch!.FinishByTime(this.World.Clock.UtcNow);
+        using (var docEnd = await this.SendArenaAsync(handler, this.Player, HnmoArenaTravelRequestHandlerPlugIn.ActionQuery, 0).ConfigureAwait(false))
+        {
+            var gw = docEnd.RootElement.GetProperty("guildWar");
+            Assert.That(gw.GetProperty("ended").GetBoolean(), Is.True);
+            Assert.That(gw.GetProperty("winner").GetInt32(), Is.EqualTo(1));
+        }
+
+        // Battle Royale finished match: royale.winner outputs character name ("CharWinner"), never login ("secret_login_a").
+        var royaleMatch = new ArenaMatch(
+            ArenaMode.BattleRoyale,
+            [new ArenaParticipant(this.Player, ArenaTeam.None), new ArenaParticipant(foeA, ArenaTeam.None)],
+            this.World.Clock.UtcNow);
+        Assert.That(royaleMatch.RegisterKill(foeA, this.Player, this.World.Clock.UtcNow), Is.True);
+        map[this.Player] = royaleMatch;
+        using (var docRoy = await this.SendArenaAsync(handler, this.Player, HnmoArenaTravelRequestHandlerPlugIn.ActionQuery, 0).ConfigureAwait(false))
+        {
+            var roy = docRoy.RootElement.GetProperty("royale");
+            Assert.Multiple(() =>
+            {
+                Assert.That(roy.GetProperty("times").ValueKind, Is.EqualTo(JsonValueKind.String));
+                Assert.That(roy.GetProperty("ended").GetBoolean(), Is.True);
+                Assert.That(roy.GetProperty("winner").GetString(), Is.EqualTo("CharWinner"));
+                Assert.That(roy.GetProperty("winner").GetString(), Is.Not.EqualTo("secret_login_a"));
+            });
+        }
+
+        // Team5v5 finished match with TeamB winner outputs winner == -1 and side == 2 for TeamB.
+        var teamMatch = new ArenaMatch(
+            ArenaMode.Team5v5,
+            [new ArenaParticipant(this.Player, ArenaTeam.TeamA), new ArenaParticipant(foeA, ArenaTeam.TeamB)],
+            this.World.Clock.UtcNow,
+            killTarget: 1);
+        Assert.That(teamMatch.RegisterKill(this.Player, foeA, this.World.Clock.UtcNow), Is.True);
+        map[foeA] = teamMatch;
+        using (var docTeam = await SendArenaOnConnectionAsync(handler, foeA, foeAConn, HnmoArenaTravelRequestHandlerPlugIn.ActionQuery, 0).ConfigureAwait(false))
+        {
+            var tm = docTeam.RootElement.GetProperty("team");
+            Assert.Multiple(() =>
+            {
+                Assert.That(tm.GetProperty("side").GetInt32(), Is.EqualTo(2));
+                Assert.That(tm.GetProperty("ended").GetBoolean(), Is.True);
+                Assert.That(tm.GetProperty("winner").GetInt32(), Is.EqualTo(-1));
+            });
+        }
+
+        // Home realm legacy shop JSON without Key, with Price & Level: Action 4 buys by index and applies Level.
+        this.World.Realm = RealmKind.SeasonSix;
+        var swordDef = new Model.ItemDefinition { Id = Guid.NewGuid(), Group = 0, Number = 1, Name = "Short Sword", Width = 1, Height = 3, Durability = 20, IsActive = true };
+        this.World.Configuration.Items.Add(swordDef);
+        var legacyShop = this.World.PlugInManager.GetActivePlugInsOf<IFeaturePlugIn>().OfType<ArenaShopPlugIn>().Single();
+        legacyShop.Configuration = JsonSerializer.Deserialize<ArenaShopConfiguration>("""{"Items":[{"Group":0,"Number":1,"Price":75,"Level":9}]}""")!;
+        service.RankingStore.AddPoints("secret_login_a", "CharWinner", 100, "seed", ArenaMode.Duel1v1, "m0", this.World.Clock.UtcNow);
+
+        this.Connection.TakePackets();
+        await handler.HandlePacketAsync(this.Player, new byte[] { 0xC1, 0x06, 0xF5, 0x52, HnmoArenaTravelRequestHandlerPlugIn.ActionShopBuy, 0 }).ConfigureAwait(false);
+        var packets = this.Connection.TakePackets();
+        var frame = packets.First(f => f[3] == 0xF5 && f[4] == 0x53);
+        using (var docShop = JsonDocument.Parse(Encoding.UTF8.GetString(frame[5..]).TrimEnd('\0')))
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(docShop.RootElement.GetProperty("shop").GetProperty("points").GetInt32(), Is.EqualTo(25));
+                Assert.That(docShop.RootElement.GetProperty("shop").GetProperty("items")[0].GetProperty("Price").GetInt32(), Is.EqualTo(75));
+                Assert.That(this.Player.Inventory!.Items.Single(i => i.Definition == swordDef).Level, Is.EqualTo(9));
+                Assert.That(packets.Any(f => f.Length >= 4 && f[2] == 0x22), Is.True);
+            });
+        }
+    }
+
+    private static async Task<JsonDocument> SendArenaOnConnectionAsync(HnmoArenaTravelRequestHandlerPlugIn handler, RemotePlayer player, TestConnection connection, byte action, byte index)
+    {
+        connection.TakePackets();
+        await handler.HandlePacketAsync(player, new byte[] { 0xC1, 0x06, 0xF5, 0x52, action, index }).ConfigureAwait(false);
+        var frame = connection.TakePackets().First(f => f[3] == 0xF5 && f[4] == 0x53);
+        var json = Encoding.UTF8.GetString(frame[5..]).TrimEnd('\0');
+        return JsonDocument.Parse(json);
+    }
+
+    private async Task<(RemotePlayer Player, TestConnection Connection)> AddSecondPlayerAsync(string login, string charName, uint guildId)
+    {
+        var ch = this.World.Character(101, 111);
+        ch.Name = charName;
+        ch.Attributes.Add(new Model.StatAttribute(HNMO.GameLogic.Attributes.Stats.Level, 1));
+        var acc = new Model.Account { Id = Guid.NewGuid(), LoginName = login };
+        acc.Characters.Add(ch);
+        var conn = new TestConnection();
+        var p = new RemotePlayer(this.World, conn, Extended, this.World.Random) { Account = acc };
+        foreach (var state in new[] { PlayerState.LoginScreen, PlayerState.Authenticated, PlayerState.CharacterSelection })
+        {
+            await p.PlayerState.TryAdvanceToAsync(state).ConfigureAwait(false);
+        }
+
+        Assert.That(await p.EnterWorldAsync(ch).ConfigureAwait(false), Is.True);
+        p.GuildStatus = new GuildMemberStatus(guildId, GuildPosition.NormalMember);
+        return (p, conn);
     }
 
     private static void AssertKeys(JsonElement obj, string[] expectedKeys)
