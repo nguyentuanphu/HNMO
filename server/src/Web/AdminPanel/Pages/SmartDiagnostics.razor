@@ -23,15 +23,17 @@
         <button type="button"
                 id="quick-diagnose-btn"
                 class="btn btn-primary btn-sm"
+                title="@L("Run on-demand redacted diagnostic check (< 10 KB)", "Chạy kiểm tra chẩn đoán ẩn thông tin nhạy cảm (< 10 KB)")"
                 @onclick="this.RunQuickDiagnose">
             @L("Quick Diagnose", "Chẩn đoán nhanh")
         </button>
         <a class="btn btn-outline-secondary btn-sm"
            id="cloud-brand-studio-link"
+           title="@L("Open Cloud Brand Studio on hnmo.au", "Mở Studio Thương hiệu Đám mây trên hnmo.au")"
            href="https://hnmo.au/studio/brand"
            target="_blank"
            rel="noopener noreferrer">
-            @L("Cloud Brand Studio", "Cloud Brand Studio")
+            @L("Cloud Brand Studio", "Studio Thương hiệu Đám mây")
         </a>
     </div>
 </div>
@@ -72,6 +74,7 @@
             </p>
             <a class="btn btn-sm btn-outline-primary"
                id="contextual-video-guide-link"
+               title="@L("Open recommended troubleshooting guide", "Mở hướng dẫn khắc phục sự cố gợi ý")"
                href="/admin-guide?guide=g30-top-5-quick-fixes">
                 @L("Open Recommended Guide (g30: Top 5 Quick Fixes)", "Mở Hướng dẫn Gợi ý (g30: 5 Lỗi Nhanh)")
             </a>
