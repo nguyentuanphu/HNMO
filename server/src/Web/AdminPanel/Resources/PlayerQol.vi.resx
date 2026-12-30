@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Inspect_ActionLabel" xml:space="preserve">
+    <value>Xem trang bị</value>
+  </data>
+  <data name="Inspect_ModalTitle" xml:space="preserve">
+    <value>Xem Trang bị Nhân vật</value>
+  </data>
+  <data name="Inspect_HideEquipmentToggle" xml:space="preserve">
+    <value>Ẩn trang bị của tôi với người chơi khác</value>
+  </data>
+  <data name="Inspect_HiddenByPlayer" xml:space="preserve">
+    <value>Người chơi này đã ẩn trang bị.</value>
+  </data>
+  <data name="Inspect_FeatureDisabled" xml:space="preserve">
+    <value>Tính năng Xem trang bị hiện đang tắt trên server này.</value>
+  </data>
+  <data name="Inspect_NotFoundOrOutOfRange" xml:space="preserve">
+    <value>Người chơi đang ngoại tuyến, khác bản đồ hoặc ngoài tầm nhìn (tối đa 16 ô).</value>
+  </data>
+  <data name="Inspect_RateLimited" xml:space="preserve">
+    <value>Vui lòng chờ một chút trước khi xem tiếp (tối đa 1 lần mỗi 2 giây).</value>
+  </data>
+  <data name="Inspect_Slot_0" xml:space="preserve">
+    <value>Vũ khí (Trái)</value>
+  </data>
+  <data name="Inspect_Slot_1" xml:space="preserve">
+    <value>Vũ khí (Phải)</value>
+  </data>
+  <data name="Inspect_Slot_2" xml:space="preserve">
+    <value>Mũ</value>
+  </data>
+  <data name="Inspect_Slot_3" xml:space="preserve">
+    <value>Áo</value>
+  </data>
+  <data name="Inspect_Slot_4" xml:space="preserve">
+    <value>Quần</value>
+  </data>
+  <data name="Inspect_Slot_5" xml:space="preserve">
+    <value>Găng</value>
+  </data>
+  <data name="Inspect_Slot_6" xml:space="preserve">
+    <value>Giày</value>
+  </data>
+  <data name="Inspect_Slot_7" xml:space="preserve">
+    <value>Cánh</value>
+  </data>
+  <data name="Inspect_Slot_8" xml:space="preserve">
+    <value>Thú cưỡi &amp; Trợ thủ</value>
+  </data>
+  <data name="Inspect_Slot_9" xml:space="preserve">
+    <value>Dây chuyền</value>
+  </data>
+  <data name="Inspect_Slot_10" xml:space="preserve">
+    <value>Nhẫn (Trái)</value>
+  </data>
+  <data name="Inspect_Slot_11" xml:space="preserve">
+    <value>Nhẫn (Phải)</value>
+  </data>
+  <data name="Events_HudButton" xml:space="preserve">
+    <value>Sự kiện (F8)</value>
+  </data>
+  <data name="Events_TableTitle" xml:space="preserve">
+    <value>Lịch Sự kiện &amp; Nhắc giờ</value>
+  </data>
+  <data name="Events_Status_OpenNow" xml:space="preserve">
+    <value>Đang mở</value>
+  </data>
+  <data name="Events_Status_StartingSoon" xml:space="preserve">
+    <value>Sắp mở</value>
+  </data>
+  <data name="Events_Status_Upcoming" xml:space="preserve">
+    <value>Sắp tới</value>
+  </data>
+  <data name="Events_Remind_5m" xml:space="preserve">
+    <value>Trước 5 phút</value>
+  </data>
+  <data name="Events_Remind_10m" xml:space="preserve">
+    <value>Trước 10 phút</value>
+  </data>
+  <data name="Events_Remind_15m" xml:space="preserve">
+    <value>Trước 15 phút</value>
+  </data>
+  <data name="Events_Remind_30m" xml:space="preserve">
+    <value>Trước 30 phút</value>
+  </data>
+  <data name="Events_Remind_Recurring" xml:space="preserve">
+    <value>Lặp lại mỗi chu kỳ</value>
+  </data>
+  <data name="Events_Remind_Clear" xml:space="preserve">
+    <value>Xóa nhắc giờ</value>
+  </data>
+</root>

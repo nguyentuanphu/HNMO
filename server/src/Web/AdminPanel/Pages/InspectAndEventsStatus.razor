@@ -1,0 +1,99 @@
+@page "/inspect-events-status"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+
+@using System.Globalization
+@using HNMO.Web.AdminPanel.Auth
+@using HNMO.Web.AdminPanel.Components
+@using Microsoft.AspNetCore.Authorization
+
+<AdminPageTitle>@L("Player QoL: Equipment Inspect & Events Reminders", "Tiện ích Người chơi: Xem trang bị & Nhắc lịch Sự kiện")</AdminPageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@L("Inspect & Events Status", "Trạng thái Xem trang bị & Sự kiện")" />
+
+<div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+    <h1 class="mb-0 d-flex align-items-center gap-2">
+        @L("Equipment Inspect & Events Table Reminders", "Xem Trang bị & Bảng Nhắc Lịch Sự kiện")
+        <InfoTip WhatItChangesEn="Shows read-only Hub policy status for inspect_equipment and events_table_reminders plus host-facing privacy and Classic 0.97d notes."
+                 WhatItChangesVi="Hiển thị trạng thái công tắc Hub (chỉ đọc) cho inspect_equipment và events_table_reminders cùng ghi chú quyền riêng tư và Classic 0.97d."
+                 ImpactEn="Both features are 100% host-local during play and fail closed OFF when Hub policy is disabled or absent."
+                 ImpactVi="Cả hai tính năng chạy 100% cục bộ trên server khi chơi và tự khóa tắt an toàn nếu chính sách Hub chưa bật."
+                 RequiresRestart="false" />
+    </h1>
+    <VideoGuideButton Route="/qol-settings" />
+</div>
+
+<p class="text-muted mb-3">
+    @L("Additive HTTP/JSON player QoL endpoints leave ProtocolVersion and 1.0.9 game packets 100% untouched.",
+       "Các endpoint HTTP/JSON bổ sung giữ nguyên ProtocolVersion và gói tin game 1.0.9.")
+</p>
+
+<PageHelp Summary="@L("Read-only Hub switch status for Equipment Inspect (12 slots) and In-Game Events Table Reminders (F8).", "Trạng thái chỉ đọc của công tắc Hub cho Xem trang bị (12 ô) và Bảng Sự kiện trong game (F8).")">
+    <strong>@L("Player Privacy & Classic 0.97d Guarantees:", "Cam kết Riêng tư & Classic 0.97d:")</strong>
+    <ul class="mb-0 mt-1">
+        <li>@L("Players can toggle hideEquipment at any time; the server returns zero item, reset, or guild data when hidden.", "Người chơi có thể bật/tắt hideEquipment bất cứ lúc nào; server không trả bất kỳ dữ liệu đồ, reset hay guild nào khi đang ẩn.")</li>
+        <li>@L("Inspect enforces same-map <= 16 tiles range and 1 request per 2s rate limit; Classic 0.97d blanks post-0.97d options.", "Xem trang bị kiểm tra cùng bản đồ <= 16 ô và giới hạn 1 lần/2 giây; Classic 0.97d ẩn các dòng sau 0.97d.")</li>
+    </ul>
+</PageHelp>
+
+<div class="row g-3 mb-3">
+    <div class="col-md-6">
+        <div class="card h-100" id="qol-inspect-status-card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <strong>@L("Equipment Inspect (inspect_equipment)", "Xem Trang bị (inspect_equipment)")</strong>
+                <span class="badge @(this.InspectEnabled ? "text-bg-success" : "text-bg-secondary")" id="inspect-switch-badge">
+                    @(this.InspectEnabled ? L("ON", "BẬT") : L("OFF (Fail-Closed)", "TẮT (Mặc định an toàn)"))
+                </span>
+            </div>
+            <div class="card-body">
+                <p class="small text-muted mb-2">
+                    @L("Supports right-click \"Inspect Gear\" or /inspect <Name> across 12 equipped slots (same map, <= 16 tiles, 1 req / 2s).",
+                       "Hỗ trợ nhấp chuột phải \"Xem trang bị\" hoặc lệnh /inspect <Tên> cho 12 ô trang bị (cùng map, <= 16 ô, 1 lần/2 giây).")
+                </p>
+                <div class="form-check form-switch">
+                    <input class="form-check-input"
+                           type="checkbox"
+                           id="player-hide-equipment-preview"
+                           checked="@this._hideEquipmentPreview"
+                           @onchange="e => this._hideEquipmentPreview = e.Value is bool b && b" />
+                    <label class="form-check-label small" for="player-hide-equipment-preview">
+                        @L("Preview player privacy toggle (hideEquipment): when ON, server returns hidden_by_player with empty slots.",
+                           "Xem trước nút riêng tư người chơi (hideEquipment): khi BẬT, server trả về hidden_by_player với danh sách ô rỗng.")
+                    </label>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-6">
+        <div class="card h-100" id="qol-events-status-card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <strong>@L("Events Table & Reminders (events_table_reminders)", "Bảng Sự kiện & Nhắc giờ (events_table_reminders)")</strong>
+                <span class="badge @(this.EventsRemindersEnabled ? "text-bg-success" : "text-bg-secondary")" id="events-switch-badge">
+                    @(this.EventsRemindersEnabled ? L("ON", "BẬT") : L("OFF (Fail-Closed)", "TẮT (Mặc định an toàn)"))
+                </span>
+            </div>
+            <div class="card-body">
+                <p class="small text-muted mb-0">
+                    @L("Opens via Events HUD button or F8 using live Timetable / EventWeekCalendar (ETag/304, clock-skew safe, 5/10/15/30m presets).",
+                       "Mở bằng nút Sự kiện hoặc phím F8 từ Timetable / EventWeekCalendar (ETag/304, chống lệch giờ máy, mốc 5/10/15/30 phút).")
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private bool _hideEquipmentPreview;
+
+    /// <summary>Gets or sets whether <c>inspect_equipment</c> Hub switch is enabled (default <c>false</c>).</summary>
+    [Parameter]
+    public bool InspectEnabled { get; set; }
+
+    /// <summary>Gets or sets whether <c>events_table_reminders</c> Hub switch is enabled (default <c>false</c>).</summary>
+    [Parameter]
+    public bool EventsRemindersEnabled { get; set; }
+
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+            ? vi
+            : en;
+}
