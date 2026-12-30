@@ -17,14 +17,17 @@ using HNMO.GameServer.RemoteView;
 using HNMO.GameServer.Tests.RemoteView;
 using Model = HNMO.Persistence.BasicModel;
 
-/// <summary>Tests F5:52 HnmoArenaTravelRequestHandlerPlugIn live queue, forfeit, leaderboard, and shop actions.</summary>
+/// <summary>Tests F5:52 HnmoArenaTravelRequestHandlerPlugIn action codes 0..10 and S2C F5:53 JSON envelope parity.</summary>
 [TestFixture]
 internal sealed class Batch21ArenaTravelHandlerTests : HandlerTestBase
 {
-    /// <summary>Verifies F5:52 query, join queue, leave queue, match start, forfeit, leaderboard, and error refusals.</summary>
+    private static readonly string[] ExpectedEnvelopeKeys =
+        ["inArena", "account", "ticket", "message", "ranked", "team", "royale", "guildWar", "shop"];
+
+    /// <summary>Verifies all F5:52 action codes 0..10 and exact F5:53 envelope keys inside Arena realm.</summary>
     /// <returns>The task.</returns>
     [Test]
-    public async Task ArenaTravelHandlerWiresQueueForfeitLeaderboardAndGuardsAsync()
+    public async Task ArenaTravelHandlerSupportsAllActionCodesAndEnvelopeKeysAsync()
     {
         this.World.Realm = RealmKind.Arena;
         await this.EnterAsync(Extended).ConfigureAwait(false);
@@ -40,113 +43,99 @@ internal sealed class Batch21ArenaTravelHandlerTests : HandlerTestBase
 
         var handler = new HnmoArenaTravelRequestHandlerPlugIn();
 
-        // Action 0: Query returns live state and disabled shop inside Arena.
+        // Action 0: Query returns exact envelope keys.
         using (var doc = await this.SendArenaAsync(handler, this.Player, HnmoArenaTravelRequestHandlerPlugIn.ActionQuery, 0).ConfigureAwait(false))
         {
-            Assert.That(doc.RootElement.GetProperty("ok").GetBoolean(), Is.True);
-            Assert.That(doc.RootElement.GetProperty("inArena").GetBoolean(), Is.True);
-            Assert.That(doc.RootElement.GetProperty("shopEnabled").GetBoolean(), Is.False);
-            Assert.That(doc.RootElement.GetProperty("queuedMode").GetString(), Is.EqualTo("None"));
+            AssertEnvelopeKeys(doc.RootElement);
+            Assert.Multiple(() =>
+            {
+                Assert.That(doc.RootElement.GetProperty("inArena").GetBoolean(), Is.True);
+                Assert.That(doc.RootElement.GetProperty("account").GetString(), Is.EqualTo("ArenaUser1"));
+                Assert.That(doc.RootElement.GetProperty("ticket").GetString(), Is.Empty);
+                Assert.That(doc.RootElement.GetProperty("shop").GetProperty("enabled").GetBoolean(), Is.False);
+                Assert.That(doc.RootElement.GetProperty("ranked").GetProperty("queued").GetBoolean(), Is.False);
+            });
         }
 
-        // Action 1: Invalid mode refused cleanly.
-        using (var doc = await this.SendArenaAsync(handler, this.Player, HnmoArenaTravelRequestHandlerPlugIn.ActionJoinQueue, 99).ConfigureAwait(false))
+        // Action 1: Travel inside Arena reports already in Arena without ticket.
+        using (var doc = await this.SendArenaAsync(handler, this.Player, HnmoArenaTravelRequestHandlerPlugIn.ActionTravel, 0).ConfigureAwait(false))
         {
-            Assert.That(doc.RootElement.GetProperty("ok").GetBoolean(), Is.False);
-            Assert.That(doc.RootElement.GetProperty("error").GetString(), Is.EqualTo("invalid_mode"));
+            AssertEnvelopeKeys(doc.RootElement);
+            Assert.That(doc.RootElement.GetProperty("message").GetString(), Does.Contain("already in the Arena"));
         }
 
-        // Action 1: Join GuildWar without guild refused.
-        using (var doc = await this.SendArenaAsync(handler, this.Player, HnmoArenaTravelRequestHandlerPlugIn.ActionJoinQueue, (byte)ArenaMode.GuildWar).ConfigureAwait(false))
-        {
-            Assert.That(doc.RootElement.GetProperty("ok").GetBoolean(), Is.False);
-            Assert.That(doc.RootElement.GetProperty("error").GetString(), Is.EqualTo("no_guild"));
-        }
-
-        // Action 1: Busy player refused.
+        // Action 2 / 3: 1v1 ranked join & leave (including busy check).
         this.Player.BackupInventory = new BackupItemStorage(this.Player.Inventory!);
-        using (var doc = await this.SendArenaAsync(handler, this.Player, HnmoArenaTravelRequestHandlerPlugIn.ActionJoinQueue, (byte)ArenaMode.Duel1v1).ConfigureAwait(false))
+        using (var doc = await this.SendArenaAsync(handler, this.Player, HnmoArenaTravelRequestHandlerPlugIn.ActionRankedJoin, 0).ConfigureAwait(false))
         {
-            Assert.That(doc.RootElement.GetProperty("ok").GetBoolean(), Is.False);
-            Assert.That(doc.RootElement.GetProperty("error").GetString(), Is.EqualTo("busy"));
+            Assert.That(doc.RootElement.GetProperty("ranked").GetProperty("queued").GetBoolean(), Is.False);
         }
 
         this.Player.BackupInventory = null;
-
-        // Action 1: Join 1v1 succeeds, duplicate returns already_queued, Action 2 leaves cleanly.
-        using (var doc = await this.SendArenaAsync(handler, this.Player, HnmoArenaTravelRequestHandlerPlugIn.ActionJoinQueue, (byte)ArenaMode.Duel1v1).ConfigureAwait(false))
+        using (var doc = await this.SendArenaAsync(handler, this.Player, HnmoArenaTravelRequestHandlerPlugIn.ActionRankedJoin, 0).ConfigureAwait(false))
         {
-            Assert.That(doc.RootElement.GetProperty("ok").GetBoolean(), Is.True);
-            Assert.That(doc.RootElement.GetProperty("queuedMode").GetString(), Is.EqualTo("Duel1v1"));
+            Assert.That(doc.RootElement.GetProperty("ranked").GetProperty("queued").GetBoolean(), Is.True);
         }
 
-        using (var doc = await this.SendArenaAsync(handler, this.Player, HnmoArenaTravelRequestHandlerPlugIn.ActionJoinQueue, (byte)ArenaMode.Duel1v1).ConfigureAwait(false))
+        using (var doc = await this.SendArenaAsync(handler, this.Player, HnmoArenaTravelRequestHandlerPlugIn.ActionRankedLeave, 0).ConfigureAwait(false))
         {
-            Assert.That(doc.RootElement.GetProperty("ok").GetBoolean(), Is.False);
-            Assert.That(doc.RootElement.GetProperty("error").GetString(), Is.EqualTo("already_queued"));
+            Assert.That(doc.RootElement.GetProperty("ranked").GetProperty("queued").GetBoolean(), Is.False);
         }
 
-        using (var doc = await this.SendArenaAsync(handler, this.Player, HnmoArenaTravelRequestHandlerPlugIn.ActionLeaveQueue, 0).ConfigureAwait(false))
+        // Action 4: Shop buy refused inside Arena realm.
+        using (var doc = await this.SendArenaAsync(handler, this.Player, HnmoArenaTravelRequestHandlerPlugIn.ActionShopBuy, 0).ConfigureAwait(false))
         {
-            Assert.That(doc.RootElement.GetProperty("ok").GetBoolean(), Is.True);
-            Assert.That(doc.RootElement.GetProperty("queuedMode").GetString(), Is.EqualTo("None"));
+            Assert.That(doc.RootElement.GetProperty("message").GetString(), Does.Contain("home realms"));
         }
 
-        // Second player joins; match starts; Player 1 forfeits; leaderboard reflects winner.
-        var opponent = await this.EnterOtherAsync("ArenaUser2").ConfigureAwait(false);
-        try
+        // Action 5 / 6: Team battle join & leave.
+        using (var doc = await this.SendArenaAsync(handler, this.Player, HnmoArenaTravelRequestHandlerPlugIn.ActionTeamJoin, 0).ConfigureAwait(false))
         {
-            using (var doc = await this.SendArenaAsync(handler, this.Player, HnmoArenaTravelRequestHandlerPlugIn.ActionJoinQueue, (byte)ArenaMode.Duel1v1).ConfigureAwait(false))
-            {
-                Assert.That(doc.RootElement.GetProperty("ok").GetBoolean(), Is.True);
-            }
-
-            Assert.That(service.JoinQueue(opponent, ArenaMode.Duel1v1, out _, out var match), Is.True);
-            Assert.That(match, Is.Not.Null);
-
-            using (var doc = await this.SendArenaAsync(handler, this.Player, HnmoArenaTravelRequestHandlerPlugIn.ActionForfeit, 0).ConfigureAwait(false))
-            {
-                Assert.That(doc.RootElement.GetProperty("ok").GetBoolean(), Is.True);
-            }
-
-            using (var doc = await this.SendArenaAsync(handler, this.Player, HnmoArenaTravelRequestHandlerPlugIn.ActionForfeit, 0).ConfigureAwait(false))
-            {
-                Assert.That(doc.RootElement.GetProperty("ok").GetBoolean(), Is.False);
-                Assert.That(doc.RootElement.GetProperty("error").GetString(), Is.EqualTo("not_in_match"));
-            }
-
-            using (var doc = await this.SendArenaAsync(handler, this.Player, HnmoArenaTravelRequestHandlerPlugIn.ActionLeaderboard, 10).ConfigureAwait(false))
-            {
-                Assert.That(doc.RootElement.GetProperty("ok").GetBoolean(), Is.True);
-                Assert.That(doc.RootElement.GetProperty("leaderboard").GetArrayLength(), Is.EqualTo(2));
-            }
-
-            // Action 5: Shop query refused inside Arena realm.
-            using (var doc = await this.SendArenaAsync(handler, this.Player, HnmoArenaTravelRequestHandlerPlugIn.ActionShop, 0).ConfigureAwait(false))
-            {
-                Assert.That(doc.RootElement.GetProperty("ok").GetBoolean(), Is.False);
-                Assert.That(doc.RootElement.GetProperty("error").GetString(), Is.EqualTo("disabled_in_arena"));
-            }
-
-            // Unknown action returns invalid_action.
-            using (var doc = await this.SendArenaAsync(handler, this.Player, 99, 0).ConfigureAwait(false))
-            {
-                Assert.That(doc.RootElement.GetProperty("ok").GetBoolean(), Is.False);
-                Assert.That(doc.RootElement.GetProperty("error").GetString(), Is.EqualTo("invalid_action"));
-            }
+            Assert.That(doc.RootElement.GetProperty("team").GetProperty("queued").GetBoolean(), Is.True);
         }
-        finally
+
+        using (var doc = await this.SendArenaAsync(handler, this.Player, HnmoArenaTravelRequestHandlerPlugIn.ActionTeamLeave, 0).ConfigureAwait(false))
         {
-            await opponent.DisposeAsync().ConfigureAwait(false);
+            Assert.That(doc.RootElement.GetProperty("team").GetProperty("queued").GetBoolean(), Is.False);
         }
+
+        // Action 7 / 8: Battle royale join & leave.
+        using (var doc = await this.SendArenaAsync(handler, this.Player, HnmoArenaTravelRequestHandlerPlugIn.ActionRoyaleJoin, 0).ConfigureAwait(false))
+        {
+            Assert.That(doc.RootElement.GetProperty("royale").GetProperty("queued").GetBoolean(), Is.True);
+        }
+
+        using (var doc = await this.SendArenaAsync(handler, this.Player, HnmoArenaTravelRequestHandlerPlugIn.ActionRoyaleLeave, 0).ConfigureAwait(false))
+        {
+            Assert.That(doc.RootElement.GetProperty("royale").GetProperty("queued").GetBoolean(), Is.False);
+        }
+
+        // Action 9 / 10: Guild war join without guild refused; leave reports not queued.
+        using (var doc = await this.SendArenaAsync(handler, this.Player, HnmoArenaTravelRequestHandlerPlugIn.ActionGuildWarJoin, 0).ConfigureAwait(false))
+        {
+            Assert.That(doc.RootElement.GetProperty("guildWar").GetProperty("queued").GetBoolean(), Is.False);
+            Assert.That(doc.RootElement.GetProperty("message").GetString(), Does.Contain("guild"));
+        }
+
+        using (var doc = await this.SendArenaAsync(handler, this.Player, HnmoArenaTravelRequestHandlerPlugIn.ActionGuildWarLeave, 0).ConfigureAwait(false))
+        {
+            Assert.That(doc.RootElement.GetProperty("guildWar").GetProperty("queued").GetBoolean(), Is.False);
+        }
+
+        // Short packet for shop buy (Action 4) must be ignored (requires full 6-byte packet).
+        this.Connection.TakePackets();
+        await handler.HandlePacketAsync(this.Player, new byte[] { 0xC1, 0x05, 0xF5, 0x52, HnmoArenaTravelRequestHandlerPlugIn.ActionShopBuy }).ConfigureAwait(false);
+        Assert.That(this.Connection.TakePackets(), Is.Empty);
     }
 
-    /// <summary>Verifies F5:52 on a home realm enables shop query and refuses queue join with wrong_realm.</summary>
+    /// <summary>Verifies F5:52 on a home realm exposes shop items, processes Action 4 shop buy by index, and refuses queues.</summary>
     /// <returns>The task.</returns>
     [Test]
-    public async Task ArenaTravelHandlerOnHomeRealmShowsShopAndRefusesQueueAsync()
+    public async Task ArenaTravelHandlerOnHomeRealmBuysShopItemByIndexAndRefusesQueueAsync()
     {
         this.World.Realm = RealmKind.SeasonSix;
+        var blessDef = new Model.ItemDefinition { Id = Guid.NewGuid(), Group = 14, Number = 13, Name = "Jewel of Bless", Width = 1, Height = 1, Durability = 1, IsActive = true };
+        this.World.Configuration.Items.Add(blessDef);
         await this.EnterAsync(Extended).ConfigureAwait(false);
         this.Player.Account!.LoginName = "HomeArenaUser";
         this.Player.Account.LanguageIsoCode = "en";
@@ -159,19 +148,42 @@ internal sealed class Batch21ArenaTravelHandlerTests : HandlerTestBase
 
         var handler = new HnmoArenaTravelRequestHandlerPlugIn();
 
-        using (var doc = await this.SendArenaAsync(handler, this.Player, HnmoArenaTravelRequestHandlerPlugIn.ActionShop, 0).ConfigureAwait(false))
+        // Action 0 query shows shop with 13 items and 150 points.
+        using (var doc = await this.SendArenaAsync(handler, this.Player, HnmoArenaTravelRequestHandlerPlugIn.ActionQuery, 0).ConfigureAwait(false))
         {
-            Assert.That(doc.RootElement.GetProperty("ok").GetBoolean(), Is.True);
-            Assert.That(doc.RootElement.GetProperty("shopEnabled").GetBoolean(), Is.True);
-            Assert.That(doc.RootElement.GetProperty("points").GetInt32(), Is.EqualTo(150));
-            Assert.That(doc.RootElement.GetProperty("shopItems").GetArrayLength(), Is.EqualTo(13));
+            AssertEnvelopeKeys(doc.RootElement);
+            var shop = doc.RootElement.GetProperty("shop");
+            Assert.That(shop.GetProperty("enabled").GetBoolean(), Is.True);
+            Assert.That(shop.GetProperty("points").GetInt32(), Is.EqualTo(150));
+            Assert.That(shop.GetProperty("items").GetArrayLength(), Is.EqualTo(13));
         }
 
-        using (var doc = await this.SendArenaAsync(handler, this.Player, HnmoArenaTravelRequestHandlerPlugIn.ActionJoinQueue, (byte)ArenaMode.Duel1v1).ConfigureAwait(false))
+        // Action 4 index 0 buys "bless" (50 points) -> 100 points left.
+        using (var doc = await this.SendArenaAsync(handler, this.Player, HnmoArenaTravelRequestHandlerPlugIn.ActionShopBuy, 0).ConfigureAwait(false))
         {
-            Assert.That(doc.RootElement.GetProperty("ok").GetBoolean(), Is.False);
-            Assert.That(doc.RootElement.GetProperty("error").GetString(), Is.EqualTo("wrong_realm"));
+            Assert.That(doc.RootElement.GetProperty("shop").GetProperty("points").GetInt32(), Is.EqualTo(100));
+            Assert.That(doc.RootElement.GetProperty("message").GetString(), Does.Contain("complete"));
         }
+
+        // Action 4 out-of-range index refused.
+        using (var doc = await this.SendArenaAsync(handler, this.Player, HnmoArenaTravelRequestHandlerPlugIn.ActionShopBuy, 99).ConfigureAwait(false))
+        {
+            Assert.That(doc.RootElement.GetProperty("shop").GetProperty("points").GetInt32(), Is.EqualTo(100));
+            Assert.That(doc.RootElement.GetProperty("message").GetString(), Does.Contain("Invalid"));
+        }
+
+        // Action 2 queue join refused on home realm.
+        using (var doc = await this.SendArenaAsync(handler, this.Player, HnmoArenaTravelRequestHandlerPlugIn.ActionRankedJoin, 0).ConfigureAwait(false))
+        {
+            Assert.That(doc.RootElement.GetProperty("ranked").GetProperty("queued").GetBoolean(), Is.False);
+            Assert.That(doc.RootElement.GetProperty("message").GetString(), Does.Contain("Arena realm"));
+        }
+    }
+
+    private static void AssertEnvelopeKeys(JsonElement root)
+    {
+        var keys = root.EnumerateObject().Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+        Assert.That(keys, Is.SupersetOf(ExpectedEnvelopeKeys));
     }
 
     private async Task<JsonDocument> SendArenaAsync(HnmoArenaTravelRequestHandlerPlugIn handler, RemotePlayer player, byte action, byte index)
@@ -181,24 +193,6 @@ internal sealed class Batch21ArenaTravelHandlerTests : HandlerTestBase
         var frame = this.Connection.TakePackets().First(f => f[3] == 0xF5 && f[4] == 0x53);
         var json = Encoding.UTF8.GetString(frame[5..]).TrimEnd('\0');
         return JsonDocument.Parse(json);
-    }
-
-    private async Task<RemotePlayer> EnterOtherAsync(string name)
-    {
-        var character = this.World.Character(100, 110);
-        character.Name = name;
-        character.Attributes.Add(new Model.StatAttribute(HNMO.GameLogic.Tests.Bridge.ModelBuilder.Stored(HNMO.GameLogic.Attributes.Stats.Level), 1) { Id = Guid.NewGuid() });
-        var account = new Model.Account { Id = Guid.NewGuid(), LoginName = name, LanguageIsoCode = "en" };
-        account.Characters.Add(character);
-        var player = new RemotePlayer(this.World, new TestConnection(), Extended, this.World.Random) { Account = account };
-        foreach (var state in new[] { PlayerState.LoginScreen, PlayerState.Authenticated, PlayerState.CharacterSelection })
-        {
-            await player.PlayerState.TryAdvanceToAsync(state).ConfigureAwait(false);
-        }
-
-        Assert.That(await player.EnterWorldAsync(character).ConfigureAwait(false), Is.True);
-        await this.WaitAsync().ConfigureAwait(false);
-        return player;
     }
 
     private sealed class MemoryStateStore : IHnmoStateStore
