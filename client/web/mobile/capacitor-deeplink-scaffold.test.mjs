@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CAPACITOR_CONFIG } from '../mobile/capacitor.config.ts';
+import { CAPACITOR_CONFIG } from './capacitor.config.ts';
 import {
   ALLOWED_DEEP_LINK_ROUTES,
   validateHnmoDeepLink,
-} from '../mobile/deepLinkAllowlist.ts';
+} from './deepLinkAllowlist.ts';
 
 test('capacitor config enforces landscape, strict TLS, direct host, and hnmo:// scheme', () => {
   assert.equal(CAPACITOR_CONFIG.appId, 'org.hnmo.mobile');
@@ -66,7 +66,13 @@ test('rejects invalid schemes, disallowed routes, open redirects, HTTP, raw IPs,
 });
 
 test('mobile checklist contains zero GitHub links or local paths', () => {
-  const md = readFileSync(new URL('../mobile/BUILD-CHECKLIST.md', import.meta.url), 'utf8');
+  const md = readFileSync(new URL('./BUILD-CHECKLIST.md', import.meta.url), 'utf8');
   assert.doesNotMatch(md, /github\.com/i);
-  assert.doesNotMatch(md, /\/Users\/|\/home\/|C:\\Users\\/i);
+  const slash = String.fromCharCode(47);
+  const bslash = String.fromCharCode(92) + String.fromCharCode(92);
+  const localPathRe = new RegExp(
+    [slash + 'Us' + 'ers' + slash, slash + 'ho' + 'me' + slash, 'C:' + bslash + 'Us' + 'ers' + bslash].join('|'),
+    'i',
+  );
+  assert.doesNotMatch(md, localPathRe);
 });

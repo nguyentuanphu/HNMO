@@ -10,7 +10,7 @@ import {
   isLongPressTriggered,
   resolvePowerSaverThrottleSummary,
   selectAutoThrottleFps,
-} from '../mobile/touchGestureQuickHelp.ts';
+} from './touchGestureQuickHelp.ts';
 
 test('quick-help overlay includes EN/VI entries for joystick, long-press, and >=44px targets', () => {
   const overlay = buildTouchQuickHelpOverlay({
@@ -97,7 +97,7 @@ test('selectAutoThrottleFps handles background, power saver, thermal warning, an
 });
 
 test('source contains zero GitHub links or network calls', () => {
-  const src = readFileSync(new URL('../mobile/touchGestureQuickHelp.ts', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('./touchGestureQuickHelp.ts', import.meta.url), 'utf8');
   assert.doesNotMatch(src, /github\.com/i);
   assert.doesNotMatch(src, /\bfetch\s*\(|\bWebSocket\b/);
 });

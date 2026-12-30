@@ -20,7 +20,7 @@ import {
   saveLocalPreset,
   deleteLocalPreset,
   sanitizePresetName,
-} from '../src/ui/offlineBuildPlanner.ts';
+} from '../public/js/ui/offlineBuildPlanner.js';
 
 function createMemoryStorage() {
   const map = new Map();
