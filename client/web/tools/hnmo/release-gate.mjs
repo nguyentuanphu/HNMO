@@ -132,6 +132,7 @@ export const ADMIN_NAV_ROUTES = Object.freeze([
   'stat-reset',
   'party-options',
   'qol-settings',
+  'inspect-events-status',
   'autoplay',
   'rankings-settings',
   'custom-ranks',
