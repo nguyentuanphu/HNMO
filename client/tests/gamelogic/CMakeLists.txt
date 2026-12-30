@@ -369,3 +369,12 @@ mu_add_test(
         test_gear_comparison_and_transmog.cpp
         ${CMAKE_SOURCE_DIR}/src/source/GameLogic/Items/GearComparisonAndTransmog.cpp
 )
+
+mu_add_test(
+    NAME drop_guide_query_model_tests
+    SOURCES
+        test_drop_guide_query_model.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameLogic/Items/DropGuideQueryModel.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameLogic/Items/GearComparisonAndTransmog.cpp
+)
+target_include_directories(drop_guide_query_model_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)

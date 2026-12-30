@@ -153,6 +153,7 @@ struct HdVisualsProfile
     TextureQualityTier textureQuality = TextureQualityTier::Medium;
     HdVisualPackManifestRef packAssetManifestRef{};
     AutoFallbackConfig autoFallback{};
+    bool officePcCompatMode = false;
 };
 
 struct VisualProfileValidationResult
@@ -239,6 +240,14 @@ inline constexpr float kEnhancedRenderScaleMin = 0.67f;
 [[nodiscard]] VisualTexts GetFallbackStepDownNotice();
 [[nodiscard]] VisualTexts GetFallbackLockedHint();
 [[nodiscard]] VisualTexts GetPackVerifyFailedNotice();
+
+/// Office PC / Integrated GPU Compatibility preset (AN-110-W3-OFFICE-PC-COMPAT-PROFILE).
+[[nodiscard]] HdVisualsProfile OfficePcCompatibilityProfile(ConsumerSurfaceId surface = ConsumerSurfaceId::DesktopAb);
+[[nodiscard]] HdVisualsProfile ApplyOfficePcCompatibilityPreset(const HdVisualsProfile& base);
+[[nodiscard]] bool IsHeavyPostFxDisabledForOfficePc(const HdVisualsProfile& profile);
+[[nodiscard]] bool DetectIntegratedOrOfficeGpu(std::string_view rendererOrAdapterName, int reportedVramMb);
+[[nodiscard]] VisualTexts GetOfficePcCompatLabel();
+[[nodiscard]] VisualTexts GetOfficePcCompatDescription();
 
 /// Weak-GPU auto-fallback state machine aligned to C1-C5 6.5 ms GPU / 12.5 ms wall budgets.
 class VisualAutoFallbackStateMachine

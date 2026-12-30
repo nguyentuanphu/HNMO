@@ -212,3 +212,37 @@ TEST_CASE("HDV-07 Signed hd-visual-pack verification fails closed to Classic [re
     CHECK(packNotice.labelEn.find("Classic") != std::string::npos);
     CHECK(packNotice.labelVi.find("C\xE1\xBB\x95 \xC4\x91i\xE1\xBB\x83n") != std::string::npos);
 }
+
+TEST_CASE("HDV-08 Office PC / Integrated GPU Compatibility preset disables heavy FX with EN/VI copy [render][hd-visuals]")
+{
+    const auto office = Render::Look::OfficePcCompatibilityProfile();
+    CHECK(office.officePcCompatMode);
+    CHECK(office.profileId == Render::Look::VisualProfileId::Classic);
+    CHECK(office.anisotropyLevel == 1);
+    CHECK(office.renderScale == doctest::Approx(0.75f));
+    CHECK(office.uiNativeScaleLocked == doctest::Approx(1.0f));
+    CHECK(office.textureQuality == Render::Look::TextureQualityTier::Low);
+    CHECK(Render::Look::IsHeavyPostFxDisabledForOfficePc(office));
+    CHECK(Render::Look::ValidateVisualProfile(office, true).ok);
+    CHECK(Render::Look::ValidateVisualProfile(office, false).ok);
+
+    // Every item upgrade glow tier keeps particle cap at 0 and statBonus == 0.
+    const auto glow15 = Render::Look::ComputeItemUpgradeGlowVisual(office, 15, 0.5f, 1.0f);
+    CHECK(glow15.active);
+    CHECK(glow15.particleCountCap == 0);
+    CHECK(glow15.statBonus == 0);
+
+    // EN/VI Office PC preset copy clean & non-empty.
+    const auto lbl = Render::Look::GetOfficePcCompatLabel();
+    const auto desc = Render::Look::GetOfficePcCompatDescription();
+    CHECK(lbl.labelEn.find("Office PC") != std::string::npos);
+    CHECK_FALSE(lbl.labelVi.empty());
+    CHECK_FALSE(desc.labelEn.empty());
+    CHECK_FALSE(desc.labelVi.empty());
+
+    // GPU heuristic flags onboard Intel HD/UHD, software WARP/llvmpipe, or <=1GB VRAM; allows discrete GPU.
+    CHECK(Render::Look::DetectIntegratedOrOfficeGpu("Intel(R) UHD Graphics 620", 128));
+    CHECK(Render::Look::DetectIntegratedOrOfficeGpu("Microsoft Basic Render Driver", 2048));
+    CHECK(Render::Look::DetectIntegratedOrOfficeGpu("Some Generic Adapter", 512));
+    CHECK_FALSE(Render::Look::DetectIntegratedOrOfficeGpu("Discrete Shader Adapter 8GB", 8192));
+}

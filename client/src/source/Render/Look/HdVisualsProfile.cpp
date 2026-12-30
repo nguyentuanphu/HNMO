@@ -7,6 +7,7 @@
 #include "json.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 
 namespace Render::Look
@@ -715,6 +716,108 @@ VisualTexts GetPackVerifyFailedNotice()
 {
     return {"Visual pack signature check failed. Using Classic built-in assets.",
             "Kiểm tra chữ ký gói đồ họa thất bại. Đang dùng tài nguyên Cổ điển có sẵn."};
+}
+
+VisualTexts GetOfficePcCompatLabel()
+{
+    return {"Office PC / Integrated GPU Compatibility",
+            "Chế độ Máy Văn Phòng / Card Tích Hợp"};
+}
+
+VisualTexts GetOfficePcCompatDescription()
+{
+    return {"Disables heavy bloom, anisotropy, dynamic lights, and post-FX for smooth play on older onboard GPUs.",
+            "Tắt hiệu ứng sáng nặng, lọc bất đẳng hướng và hậu kỳ để chạy mượt trên máy văn phòng hoặc GPU tích hợp cũ."};
+}
+
+HdVisualsProfile ApplyOfficePcCompatibilityPreset(const HdVisualsProfile& base)
+{
+    HdVisualsProfile compat = DefaultHdVisualsProfile(VisualProfileId::Classic, base.consumerSurface);
+    compat.revision = std::max(1, base.revision);
+    compat.updatedAtUtc = base.updatedAtUtc.empty() ? "2026-12-30T00:00:00Z" : base.updatedAtUtc;
+    compat.packAssetManifestRef = base.packAssetManifestRef;
+    compat.officePcCompatMode = true;
+
+    compat.anisotropyLevel = 1;
+    compat.renderScale = 0.75f;
+    compat.uiNativeScaleLocked = kUiNativeScaleLocked;
+    compat.textureQuality = TextureQualityTier::Low;
+
+    compat.specularAndShading.specularStrength = 0.0f;
+    compat.specularAndShading.normalMapEnabled = false;
+    compat.specularAndShading.ormMapEnabled = false;
+    compat.specularAndShading.dynamicLightsMode = DynamicLightsMode::Off;
+    compat.specularAndShading.lightGridEnabled = false;
+    compat.specularAndShading.reflectionProbeEnabled = false;
+    compat.specularAndShading.ssaoEnabled = false;
+    compat.specularAndShading.bloomEnabled = false;
+    compat.specularAndShading.weatherSurfaceWetnessEnabled = false;
+    compat.specularAndShading.selectionOutlineEnabled = false;
+
+    compat.wingsAndAura.wingsGlowScale = 0.35f;
+    compat.wingsAndAura.auraParticleBudget = 0;
+    compat.wingsAndAura.wingShadowEnabled = false;
+    compat.wingsAndAura.classicWingPurityGuard = true;
+
+    compat.itemUpgradeGlow.globalIntensityScale = 0.65f;
+    compat.itemUpgradeGlow.pureVisualOnly = true;
+    for (UpgradeGlowTier& tier : compat.itemUpgradeGlow.tiers)
+    {
+        tier.particleCountCap = 0;
+        tier.statBonus = 0;
+    }
+
+    compat.autoFallback.enabled = true;
+    compat.autoFallback.disableHalfTextureRegression = true;
+    return compat;
+}
+
+HdVisualsProfile OfficePcCompatibilityProfile(ConsumerSurfaceId surface)
+{
+    HdVisualsProfile base = DefaultHdVisualsProfile(VisualProfileId::Classic, surface);
+    return ApplyOfficePcCompatibilityPreset(base);
+}
+
+bool IsHeavyPostFxDisabledForOfficePc(const HdVisualsProfile& profile)
+{
+    const auto& s = profile.specularAndShading;
+    return profile.anisotropyLevel <= 1 && !s.bloomEnabled && !s.ssaoEnabled && !s.normalMapEnabled &&
+           !s.ormMapEnabled && !s.reflectionProbeEnabled && !s.lightGridEnabled &&
+           !s.weatherSurfaceWetnessEnabled && s.dynamicLightsMode == DynamicLightsMode::Off &&
+           s.specularStrength == 0.0f && profile.wingsAndAura.auraParticleBudget == 0;
+}
+
+bool DetectIntegratedOrOfficeGpu(std::string_view rendererOrAdapterName, int reportedVramMb)
+{
+    if (reportedVramMb > 0 && reportedVramMb <= 1024)
+        return true;
+
+    std::string lower(rendererOrAdapterName);
+    for (char& ch : lower)
+        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+
+    static constexpr std::string_view kOfficeTokens[] = {
+        "intel(r) hd graphics",
+        "intel(r) uhd graphics",
+        "intel hd graphics",
+        "intel uhd graphics",
+        "intel(r) iris",
+        "microsoft basic render",
+        "warp",
+        "swiftshader",
+        "llvmpipe",
+        "gdi generic",
+        "radeon(tm) graphics",
+        "vega 3",
+        "vega 6",
+        "vega 8",
+    };
+    for (std::string_view token : kOfficeTokens)
+    {
+        if (lower.find(token) != std::string::npos)
+            return true;
+    }
+    return false;
 }
 
 VisualAutoFallbackStateMachine::VisualAutoFallbackStateMachine(VisualProfileId requestedProfile,
