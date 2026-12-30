@@ -84,10 +84,27 @@ public static class ServerCatalog
         UserFile.WriteJson(path, servers, JsonOptions);
     }
 
-    private static bool IsSameServer(SavedServerEntry a, SavedServerEntry b) =>
-        !string.IsNullOrWhiteSpace(a.ServerId) && !string.IsNullOrWhiteSpace(b.ServerId)
-            ? string.Equals(a.ServerId.Trim(), b.ServerId.Trim(), StringComparison.OrdinalIgnoreCase)
-            : string.Equals(a.Host, b.Host, StringComparison.OrdinalIgnoreCase) && a.Port == b.Port;
+    private static bool IsSameServer(SavedServerEntry a, SavedServerEntry b)
+    {
+        if (!string.Equals(a.Host, b.Host, StringComparison.OrdinalIgnoreCase) || a.Port != b.Port)
+        {
+            return false;
+        }
+
+        var originA = NormalizeWebsiteOrigin(a.WebsiteUrl);
+        var originB = NormalizeWebsiteOrigin(b.WebsiteUrl);
+        if (originA is not null && originB is not null && !string.Equals(originA, originB, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(a.ServerId) && !string.IsNullOrWhiteSpace(b.ServerId))
+        {
+            return string.Equals(a.ServerId.Trim(), b.ServerId.Trim(), StringComparison.OrdinalIgnoreCase);
+        }
+
+        return true;
+    }
 
     // The realm stays the one on the screen. A pinned update key which was saved counts more than a new one.
     private static void TakeOver(SavedServerEntry current, SavedServerEntry saved)
@@ -282,9 +299,21 @@ public static class ServerCatalog
         }
 
         var existing = servers.FirstOrDefault(s =>
-            (string.Equals(s.Host, validHost, StringComparison.OrdinalIgnoreCase) &&
-             (!string.IsNullOrWhiteSpace(serverId) && string.Equals(s.ServerId, serverId, StringComparison.OrdinalIgnoreCase))) ||
-            (string.Equals(s.Host, validHost, StringComparison.OrdinalIgnoreCase) && s.Port == port));
+        {
+            if (!string.Equals(s.Host, validHost, StringComparison.OrdinalIgnoreCase) || s.Port != port)
+            {
+                return false;
+            }
+
+            var existingOrigin = NormalizeWebsiteOrigin(s.WebsiteUrl);
+            if (existingOrigin is not null && normalizedWebsite is not null &&
+                !string.Equals(existingOrigin, normalizedWebsite, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            return true;
+        });
 
         if (existing is not null)
         {
@@ -293,8 +322,7 @@ public static class ServerCatalog
                 existing.Name = name.Trim();
             }
 
-            if (normalizedWebsite is not null &&
-                string.Equals(existing.Host, validHost, StringComparison.OrdinalIgnoreCase))
+            if (normalizedWebsite is not null)
             {
                 existing.WebsiteUrl = normalizedWebsite;
             }
