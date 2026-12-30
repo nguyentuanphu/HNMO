@@ -182,6 +182,7 @@ public class MagicEffectsList : AsyncDisposable
 
         if (added)
         {
+            (this._owner as Player)?.Inventory?.AsInventoryStorage?.ActivateEquippedPowerUps();
             if (effect.Id < InvisibleEffectStartIndex && this._owner is IWorldObserver observer)
             {
                 await observer.InvokeViewPlugInAsync<IActivateMagicEffectPlugIn>(p => p.ActivateMagicEffectAsync(effect, this._owner)).ConfigureAwait(false);
