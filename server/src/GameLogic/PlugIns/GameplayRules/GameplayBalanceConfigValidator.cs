@@ -297,7 +297,7 @@ public static class GameplayBalanceConfigValidator
                 Severity: BalanceValidationSeverity.Error,
                 Field: nameof(hardware.CpuCores),
                 MessageEn: $"Host CPU core count ({hardware.CpuCores}) must be at least 1.",
-                MessageVi: $"Số nhân CPU của máy chủ ({hardware.CpuCores}) phải từ 1 trở lên."));
+                MessageVi: $"Số nhân CPU của máy chạy HNMO ({hardware.CpuCores}) phải từ 1 trở lên."));
         }
 
         if (!double.IsFinite(hardware.AvailableRamGb) || hardware.AvailableRamGb <= 0)

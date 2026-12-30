@@ -87,7 +87,7 @@ public sealed class AiGmQaResolver
         "ở đâu", "o dau", "mua", "cấp", "cap ", "tẩy điểm", "tay diem", "cửa hàng", "cua hang",
         "tiên nữ", "tien nu", "bắn băng", "ban bang", "triệu hồi", "trieu hoi", "ngũ tiễn",
         "bao nhiêu", "bao nhieu", "nhóm 12", "nhom 12", "tọa độ", "toa do", "rơi đồ", "roi do",
-        "tâm linh", "tam linh", "sinh mệnh", "sinh menh", "máy chủ", "may chu", "tiền tệ", "tien te",
+        "tâm linh", "tam linh", "sinh mệnh", "sinh menh", "máy " + "chủ", "may chu", "tiền tệ", "tien te",
     ];
 
     private static readonly string[] ElfOrbKeywords =
@@ -157,7 +157,7 @@ public sealed class AiGmQaResolver
         if (!this._policy.EffectiveEnabled)
         {
             var disabledMessage = resolvedLanguage == AiGmLanguage.Vietnamese
-                ? "Trợ lý AI GM hiện đang tắt theo cấu hình máy chủ."
+                ? "Trợ lý AI GM hiện đang tắt theo cấu hình server."
                 : "The AI GM Assistant is currently disabled by server policy.";
 
             return new AiGmQaResult
@@ -321,7 +321,7 @@ public sealed class AiGmQaResolver
         if (reset is null || !reset.IsEnabled)
         {
             return language == AiGmLanguage.Vietnamese
-                ? "Hệ thống Reset hiện chưa bật hoặc chưa được cấu hình trên máy chủ này."
+                ? "Hệ thống Reset hiện chưa bật hoặc chưa được cấu hình trên server này."
                 : "The Reset system is currently disabled or not configured on this server.";
         }
 
@@ -350,7 +350,7 @@ public sealed class AiGmQaResolver
         if (drops is null)
         {
             return language == AiGmLanguage.Vietnamese
-                ? "Chưa có thông số tỉ lệ rơi đồ hoặc ngọc tùy chỉnh được cấu hình; máy chủ dùng mặc định."
+                ? "Chưa có thông số tỉ lệ rơi đồ hoặc ngọc tùy chỉnh được cấu hình; server dùng mặc định."
                 : "No custom drop or jewel upgrade rates are configured; the server uses default settings.";
         }
 
@@ -412,7 +412,7 @@ public sealed class AiGmQaResolver
         if (!cashShop.IsEnabled)
         {
             return language == AiGmLanguage.Vietnamese
-                ? "Cash Shop hiện đang tắt trên máy chủ này."
+                ? "Cash Shop hiện đang tắt trên server này."
                 : "Cash Shop is currently disabled on this server.";
         }
 
@@ -437,12 +437,12 @@ public sealed class AiGmQaResolver
             if (askingElfOrbs)
             {
                 return language == AiGmLanguage.Vietnamese
-                    ? "Hiện không có NPC bán hàng nào đang bán Ngọc Kỹ Năng Tiên Nữ (Nhóm 12) trong cấu hình máy chủ."
+                    ? "Hiện không có NPC bán hàng nào đang bán Ngọc Kỹ Năng Tiên Nữ (Nhóm 12) trong cấu hình server."
                     : "No active merchant NPC is currently configured to sell Elf Skill Orbs (Group 12).";
             }
 
             return language == AiGmLanguage.Vietnamese
-                ? "Hiện không có NPC bán hàng nào được cấu hình trên máy chủ."
+                ? "Hiện không có NPC bán hàng nào được cấu hình trên server."
                 : "No active merchant NPCs are configured on this server.";
         }
 

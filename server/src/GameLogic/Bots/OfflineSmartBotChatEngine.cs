@@ -602,7 +602,7 @@ public sealed class OfflineSmartBotChatEngine
             [(Persona.Grumpy, Trigger.ItemPlus15, Language.Vi)] =
             [
                 "Hừ, {PlayerName} đập {ItemName} lên +15 phát ăn ngay à? Tôi xịt ba lần rồi đấy.",
-                "Lại thêm một cây {ItemName} +15 nữa từ {PlayerName}... sao máy chủ ưu ái thế nhỉ?",
+                "Lại thêm một cây {ItemName} +15 nữa từ {PlayerName}... sao server ưu ái thế nhỉ?",
                 "Chúc mừng {PlayerName} nhé, dù nhìn {ItemName} +15 cũng hơi ghen tị đấy.",
             ],
             [(Persona.Grumpy, Trigger.BossKill, Language.Vi)] =
