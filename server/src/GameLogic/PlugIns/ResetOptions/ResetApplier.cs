@@ -157,6 +157,8 @@ public static class ResetApplier
                 invested.Add((stat, Math.Max(0, (int)get(stat.Attribute!) - (int)stat.BaseValue)));
                 set(stat.Attribute!, stat.BaseValue);
             }
+
+            character.UsedFruitPoints = 0;
         }
 
         switch (plan.PointsMode)
@@ -211,6 +213,8 @@ public static class ResetApplier
             set(stat.Attribute!, stat.BaseValue);
         }
 
+        back = Math.Max(0L, back - Math.Max(0, character.UsedFruitPoints));
+        character.UsedFruitPoints = 0;
         character.LevelUpPoints = (int)Math.Min(character.LevelUpPoints + back, int.MaxValue);
         return (int)Math.Min(back, int.MaxValue);
     }

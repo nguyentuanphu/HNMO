@@ -200,6 +200,7 @@ public class ResetCharacterAction
             this._player.SelectedCharacter!.CharacterClass!.StatAttributes
                 .Where(s => s.IncreasableByPlayer)
                 .ForEach(s => this._player.Attributes![s.Attribute] = s.BaseValue);
+            this._player.SelectedCharacter.UsedFruitPoints = 0;
         }
 
         if (configuration.ReplacePointsPerReset)

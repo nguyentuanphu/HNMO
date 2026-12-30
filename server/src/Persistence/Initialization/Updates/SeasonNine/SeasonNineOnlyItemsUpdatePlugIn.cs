@@ -516,7 +516,7 @@ public class SeasonNineOnlyItemsUpdatePlugIn : SeasonNineUpdatePlugInBase
         wing.ItemSlot = config.ItemSlotTypes.First(st => st.ItemSlots.Contains(InventoryConstants.WingsSlot));
         AddRequirementIfNeeded(context, config, wing, Stats.Level, spec.LevelRequirement);
 
-        var isThirdTier = spec.LevelRequirement >= 350;
+        var isThirdTier = spec.WingTier >= 3;
         if (spec.Defense > 0)
         {
             var defenseTable = FindBonusTable(config, isThirdTier ? nameof(LevelBonusNames.DefenseBonus3rdWings) : nameof(LevelBonusNames.DefenseBonus1stAnd2ndWings));

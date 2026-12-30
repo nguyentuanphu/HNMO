@@ -10718,6 +10718,11 @@ void ReceiveUseStateItem(const BYTE* ReceiveBuffer)
         break;
     }
 
+    if (result == 0x00 || result == 0x03 || result == 0x06)
+    {
+        CharacterMachine->CalculateAll();
+    }
+
     EnableUse = 0;
 }
 
