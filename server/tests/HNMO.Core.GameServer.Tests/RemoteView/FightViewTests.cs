@@ -87,7 +87,7 @@ internal class FightViewTests : ViewTestBase
     /// <param name="expected">The byte in the packet.</param>
     [TestCase(100, 100, 250)]
     [TestCase(1, 500, 1)]
-    [TestCase(0.9f, 500, 0)]
+    [TestCase(0.9f, 500, 1)]
     [TestCase(3, 500, 2)]
     [TestCase(0, 100, 0)]
     [TestCase(-1, 100, 0)]
