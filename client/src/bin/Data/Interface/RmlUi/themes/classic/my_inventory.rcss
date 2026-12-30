@@ -16,8 +16,8 @@
 }
 
 .bg-fill, .bg-top, .bg-left, .bg-right, .bg-bottom { position: absolute; pointer-events: none; }
-.bg-top  { left: 0; top: 0;     width: 190px; height: 256px; decorator: image(classic-inv-back1); }
-.bg-fill { left: 0; top: 256px; width: 190px; height: 177px; decorator: image(classic-inv-back2); }
+.bg-top  { left: 0; top: 0;     width: 190px; height: 256px; decorator: image(classic-inv-back1); filter: contrast(1.07) brightness(1.03); }
+.bg-fill { left: 0; top: 256px; width: 190px; height: 177px; decorator: image(classic-inv-back2); filter: contrast(1.07) brightness(1.03); }
 .bg-left, .bg-right { display: none; }
 
 .native-text { white-space: nowrap; pointer-events: none; }
@@ -26,7 +26,7 @@
 #title {
 	position: absolute;
 	left: 0;
-	top: 12px;
+	top: 11px;
 	width: 190px;
 	height: 15px;
 	cursor: move;
@@ -36,8 +36,9 @@
 	width: 190px;
 	text-align: center;
 	transform-origin: center top;
-	color: #ffffff;
+	color: #ffe6a3;
 	font-weight: bold;
+	font-effect: shadow(1px 1px #000000);
 }
 
 /* 0.97 has no set / socket options. */
@@ -48,14 +49,15 @@
    pale yellow, green from 100 000, orange from 1 000 000, red from 10 000 000. */
 @spritesheet classic-inv-money-sheet { src: ../../../Classic/Item_money.jpg; classic-inv-money: 0px 0px 113px 18px; }
 .bg-bottom {
-	left: 20px;
-	top: 370px;
-	width: 22px;
-	height: 13px;
-	background-color: #282828;
+	left: 18px;
+	top: 369px;
+	width: 26px;
+	height: 16px;
+	background-color: rgba(14, 11, 8, 220);
+	box-shadow: 0 0 0 1px rgba(175, 138, 66, 130);
 	font-size: 11px;
 	font-weight: bold;
-	decorator: text("Zen" #ffdc96 center center);
+	decorator: text("Zen" #ffe394 center center);
 }
 #gold_bg {
 	position: absolute;
@@ -64,6 +66,9 @@
 	width: 113px;
 	height: 18px;
 	decorator: image(classic-inv-money);
+	image-color: #fff0cc;
+	filter: contrast(1.12);
+	box-shadow: inset 0 1px 2px rgba(0, 0, 0, 185), 0 0 0 1px rgba(175, 138, 66, 130);
 	pointer-events: none;
 }
 #gold_text {
@@ -72,6 +77,7 @@
 	top: 371px;
 	transform-origin: left top;
 	font-weight: bold;
+	font-effect: shadow(1px 1px #000000);
 	color: #ffdc96;
 }
 #gold_text.gold-hundred-thousand { color: #00c918; }
@@ -91,7 +97,9 @@
 	height: 24px;
 	cursor: pointer;
 	pointer-events: auto;
+	box-shadow: 0 1px 4px rgba(0, 0, 0, 210), 0 0 0 1px rgba(175, 138, 66, 120);
 }
+.inv-btn:hover { image-color: #ffe8b8; filter: brightness(1.24) contrast(1.06); }
 .inv-btn.hidden { display: none; }
 .inv-btn-exit   { left: 20px; decorator: image(classic-inv-exit); }
 .inv-btn-exit:active { decorator: image(classic-inv-exit-pressed); }

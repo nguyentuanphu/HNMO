@@ -11,20 +11,20 @@
 body { --item-cell: 20px; }
 
 .item-grid, .item-grid-counts { position: absolute; pointer-events: none; }
-.item-grid-cells, .item-grid-counts { display: flex; flex-wrap: wrap; }
-.item-grid-cells { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.item-grid-cells { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: flex; flex-wrap: wrap; box-shadow: 0 0 0 1px rgba(185, 148, 72, 130), 0 2px 6px rgba(0, 0, 0, 200); }
+.item-grid-counts { display: flex; flex-wrap: wrap; }
 
 .item-cell, .item-count { position: relative; flex: 0 0 var(--item-cell); width: var(--item-cell); height: var(--item-cell); }
-.item-cell-art { position: absolute; left: 0; top: 0; width: var(--item-cell); height: var(--item-cell); decorator: image(classic-item-cell); }
+.item-cell-art { position: absolute; left: 0; top: 0; width: var(--item-cell); height: var(--item-cell); decorator: image(classic-item-cell); filter: contrast(1.15) brightness(0.88); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 170); }
 
-/* Under an item: the darker square, white, or the 0.97 wear colours (0.8 0.7 0, 0.8 0.5 0,
-   0.8 0.3 0.3, then red); an untradeable item takes 0.97's red-orange. */
+/* Under an item: richer carved stone with a warm antique-gold rim highlight, keeping 0.97 wear colours. */
 .item-cell.tint-normal .item-cell-art,
 .item-cell.tint-durability-50 .item-cell-art,
 .item-cell.tint-durability-70 .item-cell-art,
 .item-cell.tint-durability-80 .item-cell-art,
 .item-cell.tint-durability-100 .item-cell-art,
-.item-cell.tint-untradeable .item-cell-art { decorator: image(classic-item-cell-used); }
+.item-cell.tint-untradeable .item-cell-art { decorator: image(classic-item-cell-used); filter: contrast(1.14) brightness(1.08); }
+.item-cell.tint-normal .item-cell-art { image-color: #ffeec4; box-shadow: inset 0 0 0 1px rgba(212, 175, 55, 125); }
 .item-cell.tint-durability-50 .item-cell-art { image-color: #ccb300; }
 .item-cell.tint-durability-70 .item-cell-art { image-color: #cc8000; }
 .item-cell.tint-durability-80 .item-cell-art { image-color: #cc4d4d; }

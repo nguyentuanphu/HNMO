@@ -30,11 +30,12 @@
 #title {
 	position: absolute;
 	left: 0;
-	top: 13px;
+	top: 12px;
 	width: calc(100% * var(--root-scale));
 	text-align: center;
-	color: token(text-primary);
+	color: #ffe6a3;
 	font-weight: bold;
+	font-effect: shadow(1px 1px #000000);
 	font-size: 1em;
 	pointer-events: none;
 }
@@ -279,7 +280,8 @@
 	height: 291px;
 	box-sizing: border-box;
 	border-width: 1px;
-	border-color: rgb(230, 230, 153);
+	border-color: rgb(225, 195, 118);
+	box-shadow: inset 0 1px 6px rgba(0, 0, 0, 140);
 }
 
 /* No S6 group boxes. */
@@ -305,23 +307,28 @@
 	height: 21px;
 	background-color: transparent;
 	decorator: image(petinfo-classic-level);
+	image-color: #fff2cf;
+	box-shadow: 0 1px 4px rgba(0, 0, 0, 195);
 }
 .gbox-title-text.gbox-dh-title-text,
 .gbox-title-text.gbox-ds1-title-text {
 	left: 14px;
 	top: 99px;
 	width: calc(70px * var(--root-scale));
-	color: rgb(223, 191, 103);
+	color: #f4d57b;
+	font-effect: shadow(1px 1px #000000);
 }
 
 .pet-stat-text.pet-dh-life-text, .pet-stat-text.pet-dh-exp-text, .pet-stat-text.pet-dh-dmg-text,
 .pet-stat-text.pet-dh-atkspeed-text,
 .pet-stat-text.pet-ds-life-text, .pet-stat-text.pet-ds-exp-text, .pet-stat-text.pet-ds-dmg-text,
 .pet-stat-text.pet-ds-atkspeed-text, .pet-stat-text.pet-ds-charisma-text {
-	left: 24px;
-	width: calc(145px * var(--root-scale));
-	color: rgb(230, 230, 230);
-	background-color: rgba(0, 0, 0, 128);
+	left: 22px;
+	width: calc(149px * var(--root-scale));
+	padding: 0 4px;
+	color: #f2ead8;
+	background-color: rgba(12, 10, 8, 185);
+	font-effect: shadow(1px 1px #000000);
 }
 .pet-dh-life-text, .pet-ds-life-text { top: 119px; }
 .pet-dh-exp-text, .pet-ds-exp-text { top: 149px; }

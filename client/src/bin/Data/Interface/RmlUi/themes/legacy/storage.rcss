@@ -18,12 +18,13 @@
 	top: 11px;
 	width: calc(100% * var(--root-scale));
 	text-align: center;
-	color: rgb(216, 216, 216);
+	color: #ffe6a3;
 	font-weight: bold;
+	font-effect: shadow(1px 1px #000000);
 	font-size: 1em;
 }
 /* Matches CStorageInventory::RenderText()'s former red title when locked (m_bLock). */
-#title.locked { color: rgb(240, 32, 32); }
+#title.locked { color: rgb(255, 76, 76); }
 
 @spritesheet stor-money-sheet { src: "../../../newui_item_money3.tga"; stor-money: 0px 0px 170px 46px; }
 #money_bg {
@@ -40,6 +41,7 @@
 	right: 22px;
 	top: 350px;
 	font-weight: bold;
+	font-effect: shadow(1px 1px #000000);
 	font-size: 1em;
 	white-space: nowrap;
 	pointer-events: none;
@@ -60,7 +62,7 @@
 	cursor: pointer;
 	pointer-events: auto;
 }
-.stor-btn:hover { filter: brightness(1.25); }
+.stor-btn:hover { image-color: #ffe8b8; filter: brightness(1.26) contrast(1.06); }
 .stor-btn.hidden { display: none; }
 
 .stor-btn-insert { left: 13px;  decorator: image(stor-btn-insert); }

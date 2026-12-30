@@ -17,8 +17,9 @@
 	top: 11px; /* native y+12 (glyph top) */
 	width: calc(100% * var(--root-scale));
 	text-align: center;
-	color: token(text-label);
+	color: #ffe6a3;
 	font-weight: bold;
+	font-effect: shadow(1px 1px #000000);
 	font-size: 1em;
 }
 #tax_rate {
@@ -45,7 +46,7 @@
 	pointer-events: auto;
 	decorator: image(shop-btn-repair);
 }
-.shop-btn:hover { filter: brightness(1.25); }
+.shop-btn:hover { image-color: #ffe8b8; filter: brightness(1.26) contrast(1.06); }
 .shop-btn.hidden { display: none; }
 
 .shop-btn-repair     { left: 54px; }
@@ -71,8 +72,8 @@
 	white-space: nowrap;
 	pointer-events: none;
 }
-.repair-money-label { left: 20px; color: token(text-label); }
-.repair-money-value { left: 100px; }
+.repair-money-label { left: 20px; color: #ffe394; font-effect: shadow(1px 1px #000000); }
+.repair-money-value { left: 100px; font-effect: shadow(1px 1px #000000); }
 .repair-money-label.hidden, .repair-money-value.hidden { display: none; }
 
 /* Native item grid: the first cell's top-left, in #panel's units. */

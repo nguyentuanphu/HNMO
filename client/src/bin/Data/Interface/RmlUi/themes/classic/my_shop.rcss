@@ -117,17 +117,18 @@
 @spritesheet classic-shop-open-sheet  { src: ../../../Classic/s1/btn_pshop.jpg;  classic-shop-open: 0px 0px 24px 24px; }
 @spritesheet classic-shop-close-sheet { src: ../../../Classic/s1/btn_pshop2.jpg; classic-shop-close: 0px 0px 24px 24px; }
 
-.bg-fill   { top: 256px; height: 177px; decorator: image(classic-shop-back2); }
-.bg-top    { height: 256px; decorator: image(classic-shop-back1); }
+.bg-fill   { top: 256px; height: 177px; decorator: image(classic-shop-back2); filter: contrast(1.07) brightness(1.03); }
+.bg-top    { height: 256px; decorator: image(classic-shop-back1); filter: contrast(1.07) brightness(1.03); }
 .bg-left, .bg-right, .bg-bottom { display: none; }
 #panel { height: 433px; }
 
-#title { left: 0; top: 12px; width: calc(190px * var(--root-scale)); color: #dcdcdc; font-weight: bold; }
+#title { left: 0; top: 11px; width: calc(190px * var(--root-scale)); color: #ffe6a3; font-weight: bold; font-effect: shadow(1px 1px #000000); }
 
-.my-shop-title-field { left: 20px; top: 50px; width: 150px; height: 24px; padding: 5px 6px 0 6px; decorator: image(classic-shop-money fill); }
+.my-shop-title-field { left: 20px; top: 50px; width: 150px; height: 24px; padding: 5px 6px 0 6px; decorator: image(classic-shop-money fill); image-color: #fff0cc; filter: contrast(1.1); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 185), 0 0 0 1px rgba(175, 138, 66, 130); }
 #shop_title { width: calc(150px * var(--root-scale)); height: calc(24px * var(--root-scale)); padding: calc(5px * var(--root-scale)) calc(6px * var(--root-scale)) 0 calc(6px * var(--root-scale)); }
 
-.shop-btn { top: 395px; width: 24px; height: 24px; }
+.shop-btn { top: 395px; width: 24px; height: 24px; box-shadow: 0 1px 4px rgba(0, 0, 0, 210), 0 0 0 1px rgba(175, 138, 66, 120); }
+.shop-btn:hover { image-color: #ffe8b8; filter: brightness(1.24) contrast(1.06); }
 .shop-btn-exit  { left: 20px; decorator: image(classic-shop-exit); }
 .shop-btn-exit:active { decorator: image(classic-shop-exit-pressed); }
 .shop-btn-open  { left: 48px; decorator: image(classic-shop-open); }

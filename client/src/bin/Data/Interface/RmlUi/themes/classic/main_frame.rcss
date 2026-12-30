@@ -57,7 +57,7 @@
    here is one screen px). Its width is 108dp, minus that overlap magnified a thousand times,
    clamped to 0..108dp, i.e. all or nothing. The windows that open near the left dragon (the move
    list) and over the right one (the friend list) stand above them (workspace.rcss). */
-#hud_strip { left: 0dp; top: 0dp; width: 640dp; height: 48dp; pointer-events: auto; }
+#hud_strip { left: 0dp; top: 0dp; width: 640dp; height: 48dp; pointer-events: auto; filter: contrast(1.07) brightness(1.04); image-color: #fff5dc; }
 .frame-art { position: absolute; top: 0dp; height: 48dp; pointer-events: none; }
 #frame_left   { left: 0dp;   width: 256dp; decorator: image(classic-hud-bar-left); }
 #frame_middle { left: 256dp; width: 128dp; decorator: image(classic-hud-bar-middle); }

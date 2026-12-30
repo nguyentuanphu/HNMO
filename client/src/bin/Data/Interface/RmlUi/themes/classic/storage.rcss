@@ -16,33 +16,35 @@
 }
 
 .bg-fill, .bg-top, .bg-left, .bg-right, .bg-bottom { position: absolute; pointer-events: none; }
-.bg-top  { left: 0; top: 0;     width: 190px; height: 256px; decorator: image(stor-classic-back1); }
-.bg-fill { left: 0; top: 256px; width: 190px; height: 177px; decorator: image(stor-classic-back2); }
+.bg-top  { left: 0; top: 0;     width: 190px; height: 256px; decorator: image(stor-classic-back1); filter: contrast(1.07) brightness(1.03); }
+.bg-fill { left: 0; top: 256px; width: 190px; height: 177px; decorator: image(stor-classic-back2); filter: contrast(1.07) brightness(1.03); }
 .bg-right, .bg-bottom { display: none; }
-/* "Zen" left of the bar, on its dark box (the frame piece 0.97 does not need). */
+/* "Zen" left of the bar, on a carved bronze-obsidian plaque matching my_inventory. */
 .bg-left {
-	left: 20px;
-	top: 355px;
-	width: 22px;
-	height: 13px;
-	background-color: #282828;
+	left: 18px;
+	top: 354px;
+	width: 26px;
+	height: 16px;
+	background-color: rgba(14, 11, 8, 220);
+	box-shadow: 0 0 0 1px rgba(175, 138, 66, 130);
 	font-size: 11px;
 	font-weight: bold;
-	decorator: text("Zen" #ffdc96 center center);
+	decorator: text("Zen" #ffe394 center center);
 }
 
 #title {
 	position: absolute;
 	/* 0.97: a 120-wide box at x 35, centred. */
 	left: 35px;
-	top: 12px;
+	top: 11px;
 	width: calc(120px * var(--root-scale));
 	text-align: center;
-	color: #dcdcdc;
+	color: #ffe6a3;
 	font-weight: bold;
+	font-effect: shadow(1px 1px #000000);
 	font-size: 1em;
 }
-#title.locked { color: rgb(240, 32, 32); }
+#title.locked { color: rgb(255, 76, 76); }
 
 @spritesheet stor-classic-money-sheet { src: ../../../Classic/Item_money.jpg; stor-classic-money: 0px 0px 113px 18px; }
 #money_bg {
@@ -52,6 +54,9 @@
 	width: 113px;
 	height: 18px;
 	decorator: image(stor-classic-money);
+	image-color: #fff0cc;
+	filter: contrast(1.12);
+	box-shadow: inset 0 1px 2px rgba(0, 0, 0, 185), 0 0 0 1px rgba(175, 138, 66, 130);
 	pointer-events: none;
 }
 #zen_text {
@@ -60,6 +65,7 @@
 	top: 356px;
 	color: #ffdc96;
 	font-weight: bold;
+	font-effect: shadow(1px 1px #000000);
 	font-size: 1em;
 	white-space: nowrap;
 	pointer-events: none;
@@ -81,7 +87,9 @@
 	height: 24px;
 	cursor: pointer;
 	pointer-events: auto;
+	box-shadow: 0 1px 4px rgba(0, 0, 0, 210), 0 0 0 1px rgba(175, 138, 66, 120);
 }
+.stor-btn:hover { image-color: #ffe8b8; filter: brightness(1.24) contrast(1.06); }
 .stor-btn.hidden { display: none; }
 .stor-btn-insert { left: 26px;  decorator: image(stor-classic-money-btn); }
 .stor-btn-take   { left: 76px;  decorator: image(stor-classic-money-btn); }
@@ -101,31 +109,34 @@
 #panel.slot-placed { pointer-events: none; }
 #panel { font-size: calc(var(--text-px, 12px) / var(--root-scale)); }
 
-/* The unlock menu's button, the game's small empty button, on the money box's second row (the storage fee's, which
-   this server doesn't have). */
-@spritesheet stor-stacks-sheet
+/* The unlock menu's button styled with Classic Season 1 carved plate art (text_button.jpg). */
+@spritesheet stor-stacks-classic-sheet
 {
-	src: "../../../newui_btn_empty_very_small.tga";
-	stor-stacks-up: 0px 0px 53px 23px;
-	stor-stacks-over: 0px 23px 53px 23px;
-	stor-stacks-down: 0px 46px 53px 23px;
+	src: ../../../Classic/s1/text_button.jpg;
+	stor-stacks-classic: 0px 0px 56px 24px;
+	stor-stacks-classic-inner: 4px 4px 48px 16px;
 }
 #btn_stacks {
 	position: absolute;
-	left: 68px;
+	left: 66px;
 	top: 371px;
-	width: 53px;
-	height: 19px;
+	width: 58px;
+	height: 18px;
 	cursor: pointer;
 	pointer-events: auto;
-	decorator: image(stor-stacks-up);
+	decorator: ninepatch(stor-stacks-classic, stor-stacks-classic-inner);
+	image-color: #fff2cf;
+	filter: contrast(1.1);
+	box-shadow: 0 1px 4px rgba(0, 0, 0, 210), 0 0 0 1px rgba(175, 138, 66, 125);
 }
-#btn_stacks:hover { decorator: image(stor-stacks-over); }
-#btn_stacks:active { decorator: image(stor-stacks-down); }
+#btn_stacks:hover { image-color: #ffe8b8; filter: brightness(1.26) contrast(1.06); }
+#btn_stacks:active { margin-top: 1px; filter: brightness(0.92); }
 #btn_stacks.hidden { display: none; }
 .stor-stacks-label {
 	position: absolute;
 	white-space: nowrap;
-	color: rgb(216, 216, 216);
+	color: #ffe6a3;
+	font-weight: bold;
+	font-effect: shadow(1px 1px #000000);
 	pointer-events: none;
 }

@@ -49,8 +49,9 @@
 	width: 190px;
 	text-align: center;
 	transform-origin: center top;
-	color: token(text-primary);
+	color: #ffe6a3;
 	font-weight: bold;
+	font-effect: shadow(1px 1px #000000);
 }
 
 @spritesheet inv-money-sheet { src: "../../../newui_item_money.tga"; inv-money: 0px 0px 170px 26px; }
@@ -69,6 +70,7 @@
 	top: 371px;
 	transform-origin: left top;
 	font-weight: bold;
+	font-effect: shadow(1px 1px #000000);
 }
 
 /* Buttons: same 36x29 reference-pixel boxes SetButtonInfo() used to place them at. */
@@ -86,7 +88,7 @@
 	cursor: pointer;
 	pointer-events: auto;
 }
-.inv-btn:hover { filter: brightness(1.25); }
+.inv-btn:hover { image-color: #ffe8b8; filter: brightness(1.26) contrast(1.06); }
 .inv-btn.hidden { display: none; }
 .inv-btn.locked { pointer-events: none; filter: brightness(0.6); }
 
