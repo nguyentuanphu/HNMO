@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Window_Title" xml:space="preserve">
+    <value>AutoPlay &amp; MU Helper</value>
+  </data>
+  <data name="Tab_1_Hunting" xml:space="preserve">
+    <value>Hunting</value>
+  </data>
+  <data name="Tab_2_RecoveryBuffs" xml:space="preserve">
+    <value>Recovery &amp; Buffs</value>
+  </data>
+  <data name="Tab_3_Obtain" xml:space="preserve">
+    <value>Obtain</value>
+  </data>
+  <data name="Tab_4_UltimateOffLevel" xml:space="preserve">
+    <value>Ultimate &amp; Off-Level</value>
+  </data>
+  <data name="Tab_5_PartyPresets" xml:space="preserve">
+    <value>Party &amp; Presets</value>
+  </data>
+  <data name="Preset_TrainSolo" xml:space="preserve">
+    <value>Train Solo</value>
+  </data>
+  <data name="Preset_PartyBuff" xml:space="preserve">
+    <value>Party Buff</value>
+  </data>
+  <data name="Preset_BossHunt" xml:space="preserve">
+    <value>Boss Hunt</value>
+  </data>
+  <data name="Preset_AfkFarm" xml:space="preserve">
+    <value>AFK Farm</value>
+  </data>
+  <data name="Policy_LockedClassic" xml:space="preserve">
+    <value>AutoPlay is locked OFF on Classic 0.97d unless enabled by the host.</value>
+  </data>
+  <data name="Policy_LockedUltimate" xml:space="preserve">
+    <value>Ultimate &amp; Offline AutoPlay are disabled by host policy (C2-F5-57).</value>
+  </data>
+  <data name="OffLevel_DisconnectSafeNotice" xml:space="preserve">
+    <value>Offline Leveling runs safely on the server after you disconnect.</value>
+  </data>
+  <data name="Footer_Save" xml:space="preserve">
+    <value>Save</value>
+  </data>
+  <data name="Footer_Reset" xml:space="preserve">
+    <value>Reset</value>
+  </data>
+  <data name="Footer_Start" xml:space="preserve">
+    <value>Start</value>
+  </data>
+  <data name="Footer_Stop" xml:space="preserve">
+    <value>Stop</value>
+  </data>
+</root>

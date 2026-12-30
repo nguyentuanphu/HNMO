@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Window_Title" xml:space="preserve">
+    <value>AutoPlay &amp; MU Helper</value>
+  </data>
+  <data name="Tab_1_Hunting" xml:space="preserve">
+    <value>Chiến đấu</value>
+  </data>
+  <data name="Tab_2_RecoveryBuffs" xml:space="preserve">
+    <value>Hồi phục &amp; Buff</value>
+  </data>
+  <data name="Tab_3_Obtain" xml:space="preserve">
+    <value>Nhặt đồ</value>
+  </data>
+  <data name="Tab_4_UltimateOffLevel" xml:space="preserve">
+    <value>Ultimate &amp; Ủy thác</value>
+  </data>
+  <data name="Tab_5_PartyPresets" xml:space="preserve">
+    <value>Tổ đội &amp; Cài đặt nhanh</value>
+  </data>
+  <data name="Preset_TrainSolo" xml:space="preserve">
+    <value>Train Đơn</value>
+  </data>
+  <data name="Preset_PartyBuff" xml:space="preserve">
+    <value>Buff Tổ đội</value>
+  </data>
+  <data name="Preset_BossHunt" xml:space="preserve">
+    <value>Săn Boss</value>
+  </data>
+  <data name="Preset_AfkFarm" xml:space="preserve">
+    <value>Treo máy Farm</value>
+  </data>
+  <data name="Policy_LockedClassic" xml:space="preserve">
+    <value>AutoPlay mặc định khóa TẮT ở Classic 0.97d trừ khi host mở cho phép.</value>
+  </data>
+  <data name="Policy_LockedUltimate" xml:space="preserve">
+    <value>Ultimate &amp; Ủy thác Offline đang bị khóa theo chính sách host (C2-F5-57).</value>
+  </data>
+  <data name="OffLevel_DisconnectSafeNotice" xml:space="preserve">
+    <value>Ủy thác Offline tiếp tục chạy an toàn trên server sau khi bạn thoát game.</value>
+  </data>
+  <data name="Footer_Save" xml:space="preserve">
+    <value>Lưu</value>
+  </data>
+  <data name="Footer_Reset" xml:space="preserve">
+    <value>Đặt lại</value>
+  </data>
+  <data name="Footer_Start" xml:space="preserve">
+    <value>Bắt đầu</value>
+  </data>
+  <data name="Footer_Stop" xml:space="preserve">
+    <value>Dừng</value>
+  </data>
+</root>

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Page_Title" xml:space="preserve">
+    <value>Soi Server / Nhật ký Vật phẩm Công khai</value>
+  </data>
+  <data name="Category_Pickup" xml:space="preserve">
+    <value>Nhặt</value>
+  </data>
+  <data name="Category_Drop" xml:space="preserve">
+    <value>Rơi</value>
+  </data>
+  <data name="Category_Box" xml:space="preserve">
+    <value>Mở hộp</value>
+  </data>
+  <data name="Category_Craft" xml:space="preserve">
+    <value>Ép đồ / Chaos Mix</value>
+  </data>
+  <data name="Category_Upgrade" xml:space="preserve">
+    <value>Tiến cấp / Đập ngọc</value>
+  </data>
+  <data name="Category_Resonance" xml:space="preserve">
+    <value>Cộng hưởng / Socket-Harmony</value>
+  </data>
+  <data name="Category_Boss" xml:space="preserve">
+    <value>Hạ Boss</value>
+  </data>
+  <data name="Category_Pk" xml:space="preserve">
+    <value>PK</value>
+  </data>
+  <data name="Masking_Notice" xml:space="preserve">
+    <value>Tên nhân vật đang được ẩn theo cài đặt riêng tư của host; tìm kiếm theo tên nhân vật đã tắt.</value>
+  </data>
+  <data name="Empty_State" xml:space="preserve">
+    <value>Chưa có sự kiện vật phẩm giá trị cao nào khớp với bộ lọc này.</value>
+  </data>
+  <data name="Disabled_Notice" xml:space="preserve">
+    <value>Tính năng Soi Server hiện đang tắt trên server này.</value>
+  </data>
+</root>
