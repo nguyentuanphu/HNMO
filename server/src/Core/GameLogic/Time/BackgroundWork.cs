@@ -21,12 +21,12 @@ internal static class BackgroundWork
     {
         if (ExecutionContext.IsFlowSuppressed())
         {
-            return work();
+            return Task.Run(work);
         }
 
         using (ExecutionContext.SuppressFlow())
         {
-            return work();
+            return Task.Run(work);
         }
     }
 }
