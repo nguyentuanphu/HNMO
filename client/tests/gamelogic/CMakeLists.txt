@@ -354,3 +354,11 @@ mu_add_test(
         ${CMAKE_SOURCE_DIR}/src/source/GameLogic/CrossHost/CrossHostArenaGate.cpp
 )
 target_include_directories(cross_host_arena_gate_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)
+
+mu_add_test(
+    NAME autoplay_host_policy_tests
+    SOURCES
+        test_autoplay_host_policy.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameLogic/Automation/AutoPlayHostPolicy.cpp
+)
+target_include_directories(autoplay_host_policy_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)
