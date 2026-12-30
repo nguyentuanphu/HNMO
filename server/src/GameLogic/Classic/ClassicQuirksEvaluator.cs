@@ -187,7 +187,7 @@ public static class ClassicQuirksEvaluator
     public static bool IsCurrentToggleActive(Func<ClassicQuirksConfig, bool> selector, string? seasonKey = null)
     {
         var policy = (PolicyProviderOverride ?? (() => DeveloperHub.EvaluateFeaturePolicy()))();
-        var config = HostConfigOverride ?? ClassicQuirksConfig.CreateDefault();
+        var config = HostConfigOverride ?? LiveReload.QuirksAndFunSettingsStore.Load().ClassicQuirks;
         return IsToggleActive(seasonKey, policy, config, selector);
     }
 

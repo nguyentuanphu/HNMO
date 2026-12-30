@@ -121,6 +121,7 @@ public class Startup
         services.TryAddSingleton(_ => WebsiteThemePictures.Resolve());
         HNMO.Web.Api.PlayerInspectEndpoints.AddPortalQolServices(services);
         HNMO.Web.Api.PublicItemTrailEndpoints.AddPublicItemTrailServices(services);
+        services.AddAdminPanel110Services();
     }
 
     /// <summary>
@@ -172,6 +173,7 @@ public class Startup
             HNMO.Web.Api.PlayerInspectEndpoints.MapPlayerInspectEndpoints(endpoints);
             HNMO.Web.Api.EventsTimetableEndpoints.MapEventsTimetableEndpoints(endpoints);
             HNMO.Web.Api.PublicItemTrailEndpoints.MapPublicItemTrailEndpoints(endpoints);
+            HNMO.Web.Api.DevQaBotStudioEndpoints.MapDevQaBotStudioEndpoints(endpoints);
         });
     }
 }

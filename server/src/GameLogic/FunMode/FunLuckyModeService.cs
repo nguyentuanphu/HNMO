@@ -294,6 +294,9 @@ public sealed class FunLuckyModeService
     private readonly ConcurrentDictionary<string, PendingRitualState> _pendingRituals = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentQueue<FunModeAuditEntry> _auditLog = new();
 
+    /// <summary>Gets the process-wide default <see cref="FunLuckyModeService"/> instance.</summary>
+    public static FunLuckyModeService Default { get; } = new();
+
     /// <summary>
     /// Initializes a new instance of the <see cref="FunLuckyModeService"/> class.
     /// </summary>

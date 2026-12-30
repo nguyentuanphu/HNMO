@@ -202,10 +202,11 @@ public sealed class GameServerInspectWorldProvider(IDictionary<int, IGameServer>
             var match = players.FirstOrDefault(p =>
                 p.IsConnected
                 && p.SelectedCharacter is { } ch
+                && ch.CharacterStatus != HNMO.DataModel.Entities.CharacterStatus.GameMaster
                 && string.Equals(ch.Name, characterName, StringComparison.OrdinalIgnoreCase));
             if (match is not null)
             {
-                return await ToSnapshotAsync(gs, match, realmKey).ConfigureAwait(false);
+                return await ToSnapshotAsync(gs, match).ConfigureAwait(false);
             }
         }
 
@@ -220,25 +221,29 @@ public sealed class GameServerInspectWorldProvider(IDictionary<int, IGameServer>
             var players = await gs.Context.GetPlayersAsync().ConfigureAwait(false);
             var match = players.FirstOrDefault(p =>
                 p.IsConnected
-                && p.SelectedCharacter is not null
+                && p.SelectedCharacter is { } ch
+                && ch.CharacterStatus != HNMO.DataModel.Entities.CharacterStatus.GameMaster
                 && p.Account is { } acc
                 && string.Equals(acc.LoginName, accountKey, StringComparison.OrdinalIgnoreCase));
             if (match is not null)
             {
-                return await ToSnapshotAsync(gs, match, realmKey).ConfigureAwait(false);
+                return await ToSnapshotAsync(gs, match).ConfigureAwait(false);
             }
         }
 
         return null;
     }
 
-    private static async ValueTask<InspectPlayerSnapshot> ToSnapshotAsync(GameServer gs, Player player, string realmKey)
+    private static async ValueTask<InspectPlayerSnapshot> ToSnapshotAsync(GameServer gs, Player player)
     {
         var ch = player.SelectedCharacter!;
         var mapId = player.CurrentMap?.MapId ?? (int)(ch.CurrentMap?.Number ?? 0);
         var pos = player.Position;
         var level = (int)(player.Attributes?[Stats.Level] ?? 1);
         var resets = (int)(player.Attributes?[Stats.Resets] ?? 0);
+        var serverRealm = string.IsNullOrWhiteSpace(HnmoSeasonInstance.Current)
+            ? "s6"
+            : HnmoSeasonInstance.Current.Trim().ToLowerInvariant();
 
         string? guildName = null;
         if (player.GuildStatus is { } guildStatus)
@@ -263,7 +268,7 @@ public sealed class GameServerInspectWorldProvider(IDictionary<int, IGameServer>
 
         return new InspectPlayerSnapshot
         {
-            RealmKey = realmKey,
+            RealmKey = serverRealm,
             AccountKey = player.Account?.LoginName ?? ch.Name,
             CharacterName = ch.Name,
             ClassNumber = ch.CharacterClass?.Number ?? 0,
@@ -274,6 +279,7 @@ public sealed class GameServerInspectWorldProvider(IDictionary<int, IGameServer>
             MapId = mapId,
             PositionX = pos.X,
             PositionY = pos.Y,
+            IsGameMaster = ch.CharacterStatus == HNMO.DataModel.Entities.CharacterStatus.GameMaster,
             EquippedSlots = slots,
         };
     }

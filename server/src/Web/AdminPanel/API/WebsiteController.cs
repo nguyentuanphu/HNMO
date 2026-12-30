@@ -32,7 +32,9 @@ using HNMO.Persistence;
 using HNMO.Persistence.Worlds;
 using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
 
 /// <summary>Publishes an allowlisted snapshot of player-facing game configuration.</summary>
 /// <param name="servers">The running game servers.</param>
@@ -514,6 +516,71 @@ public sealed class WebsiteController(
         }
 
         return null;
+    }
+
+    /// <summary>Forwards <c>GET /api/website/public/item-trail</c> to <see cref="HNMO.Web.Api.PublicItemTrailEndpoints"/>.</summary>
+    [HttpGet("public/item-trail")]
+    public Task<IResult> GetPublicItemTrailAsync(
+        [FromQuery] string? realm = null,
+        [FromQuery] string? fromDate = null,
+        [FromQuery] string? toDate = null,
+        [FromQuery] string? character = null,
+        [FromQuery] string? itemQuery = null,
+        [FromQuery] string? eventType = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int limit = 25)
+    {
+        var writer = this.HttpContext.RequestServices.GetRequiredService<HNMO.GameLogic.ItemTrail.PublicItemTrailWriter>();
+        var rateLimiter = this.HttpContext.RequestServices.GetRequiredService<HNMO.Web.Api.PublicItemTrailRateLimiter>();
+        return HNMO.Web.Api.PublicItemTrailEndpoints.HandleGetAsync(
+            this.HttpContext,
+            writer,
+            rateLimiter,
+            realm,
+            fromDate,
+            toDate,
+            character,
+            itemQuery,
+            eventType,
+            page,
+            limit);
+    }
+
+    /// <summary>Forwards <c>GET /api/website/events/timetable</c> to <see cref="HNMO.Web.Api.EventsTimetableEndpoints"/>.</summary>
+    [HttpGet("events/timetable")]
+    public Task<IResult> GetEventsTimetableAsync([FromQuery] string? realm = null)
+    {
+        var scheduleProvider = this.HttpContext.RequestServices.GetRequiredService<HNMO.Web.Api.IPortalEventsScheduleProvider>();
+        return HNMO.Web.Api.EventsTimetableEndpoints.HandleGetAsync(this.HttpContext, scheduleProvider, realm);
+    }
+
+    /// <summary>Forwards <c>GET /api/website/inspect</c> to <see cref="HNMO.Web.Api.PlayerInspectEndpoints"/>.</summary>
+    [HttpGet("inspect")]
+    public Task<IResult> InspectPlayerAsync(
+        [FromQuery] string? realm = null,
+        [FromQuery] string? target = null,
+        [FromQuery] string? lang = null)
+    {
+        var inspectService = this.HttpContext.RequestServices.GetRequiredService<HNMO.GameLogic.Inspect.PlayerInspectService>();
+        return HNMO.Web.Api.PlayerInspectEndpoints.HandleInspectAsync(this.HttpContext, inspectService, realm, target, lang);
+    }
+
+    /// <summary>Forwards <c>GET /api/website/account/inspect-privacy</c> to <see cref="HNMO.Web.Api.PlayerInspectEndpoints"/>.</summary>
+    [HttpGet("account/inspect-privacy")]
+    public Task<IResult> GetInspectPrivacyAsync(
+        [FromQuery] string? realm = null,
+        [FromQuery] string? characterName = null)
+    {
+        var inspectService = this.HttpContext.RequestServices.GetRequiredService<HNMO.GameLogic.Inspect.PlayerInspectService>();
+        return HNMO.Web.Api.PlayerInspectEndpoints.HandleGetPrivacyAsync(this.HttpContext, inspectService, realm, characterName);
+    }
+
+    /// <summary>Forwards <c>PUT /api/website/account/inspect-privacy</c> to <see cref="HNMO.Web.Api.PlayerInspectEndpoints"/>.</summary>
+    [HttpPut("account/inspect-privacy")]
+    public Task<IResult> PutInspectPrivacyAsync([FromBody] HNMO.GameLogic.Inspect.InspectPrivacyDto? request)
+    {
+        var inspectService = this.HttpContext.RequestServices.GetRequiredService<HNMO.GameLogic.Inspect.PlayerInspectService>();
+        return HNMO.Web.Api.PlayerInspectEndpoints.HandlePutPrivacyAsync(this.HttpContext, inspectService, request);
     }
 
     /// <summary>Reads current rates, maps, classes and event rules without account data.</summary>

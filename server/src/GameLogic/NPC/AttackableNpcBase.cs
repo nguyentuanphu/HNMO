@@ -593,6 +593,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
             var droppedItem = new DroppedItem(item, dropCoordinates, map, null, owners) { IsMonsterDrop = true };
             await map.AddAsync(droppedItem).ConfigureAwait(false);
             activity?.RecordLoot(killer, item, $"Monster={this.Definition.Designation.ValueInNeutralLanguage}");
+            ItemTrail.PublicItemTrailWriter.RecordEvent(killer, item, "boss", $"Monster={this.Definition.Designation.ValueInNeutralLanguage}");
             await killer.GameContext.PlugInManager.NotifyPlugInsAsync<IMonsterItemDroppedPlugIn>(
                 p => p.MonsterItemDroppedAsync(this, killer, droppedItem),
                 killer.Logger).ConfigureAwait(false);

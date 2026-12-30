@@ -129,31 +129,35 @@ public sealed class PlayerInspectService
             return InspectServiceOutcome.Forbidden(FeatureSwitchKey);
         }
 
-        var normalizedRealm = NormalizeRealm(realmKey);
+        var hintRealm = NormalizeRealm(realmKey);
         var sanitizedTarget = SanitizeCharacterName(targetCharacterName);
         if (string.IsNullOrEmpty(sanitizedTarget) || string.IsNullOrWhiteSpace(requesterAccountKey))
         {
             return InspectServiceOutcome.NotFoundOrOutOfRange();
         }
 
-        var now = this._utcNow();
-        var rateKey = $"{normalizedRealm}:{requesterAccountKey.Trim().ToUpperInvariant()}";
-        if (!this.TryAcquireRateSlot(rateKey, now, out var retryAfterMs))
-        {
-            return InspectServiceOutcome.RateLimited(retryAfterMs);
-        }
-
         var requester = !string.IsNullOrWhiteSpace(requesterCharacterName)
-            ? await this._worldProvider.FindOnlinePlayerAsync(normalizedRealm, requesterCharacterName.Trim(), cancellationToken).ConfigureAwait(false)
-            : await this._worldProvider.FindOnlinePlayerByAccountAsync(normalizedRealm, requesterAccountKey.Trim(), cancellationToken).ConfigureAwait(false);
+            ? await this._worldProvider.FindOnlinePlayerAsync(hintRealm, requesterCharacterName.Trim(), cancellationToken).ConfigureAwait(false)
+            : await this._worldProvider.FindOnlinePlayerByAccountAsync(hintRealm, requesterAccountKey.Trim(), cancellationToken).ConfigureAwait(false);
 
         if (requester is null)
         {
             return InspectServiceOutcome.NotFoundOrOutOfRange();
         }
 
-        var target = await this._worldProvider.FindOnlinePlayerAsync(normalizedRealm, sanitizedTarget, cancellationToken).ConfigureAwait(false);
+        // P2 fix: derive realm server-side from the authenticated requester's live session/world
+        // instead of trusting caller-supplied ?realm= (prevents privacy, rate-limit, and Classic filter bypass).
+        var serverRealm = NormalizeRealm(requester.RealmKey);
+        var now = this._utcNow();
+        var rateKey = $"{serverRealm}:{requesterAccountKey.Trim().ToUpperInvariant()}";
+        if (!this.TryAcquireRateSlot(rateKey, now, out var retryAfterMs))
+        {
+            return InspectServiceOutcome.RateLimited(retryAfterMs);
+        }
+
+        var target = await this._worldProvider.FindOnlinePlayerAsync(serverRealm, sanitizedTarget, cancellationToken).ConfigureAwait(false);
         if (target is null
+            || target.IsGameMaster
             || !string.Equals(requester.RealmKey, target.RealmKey, StringComparison.OrdinalIgnoreCase)
             || requester.MapId != target.MapId)
         {
@@ -167,7 +171,7 @@ public sealed class PlayerInspectService
             return InspectServiceOutcome.NotFoundOrOutOfRange();
         }
 
-        var isHidden = this._privacyStore.GetHideEquipment(normalizedRealm, target.AccountKey, target.CharacterName);
+        var isHidden = this._privacyStore.GetHideEquipment(serverRealm, target.AccountKey, target.CharacterName);
         if (isHidden)
         {
             var isVi = string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase);
@@ -183,7 +187,7 @@ public sealed class PlayerInspectService
             });
         }
 
-        var isClassic = LiveConfigReloadService.IsClassicTarget(normalizedRealm);
+        var isClassic = LiveConfigReloadService.IsClassicTarget(serverRealm);
         var slots = BuildEquippedSlots(target.EquippedSlots, isClassic);
 
         return InspectServiceOutcome.Ok(new PlayerInspectResponseDto
@@ -714,6 +718,9 @@ public sealed class InspectPlayerSnapshot
 
     /// <summary>Gets or sets the Y tile coordinate (internal range check only, never serialized).</summary>
     public int PositionY { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the character is a Game Master (excluded from inspect).</summary>
+    public bool IsGameMaster { get; set; }
 
     /// <summary>Gets or sets the equipped items keyed by slot index <c>0..11</c>.</summary>
     public IReadOnlyDictionary<int, InspectEquippedItem> EquippedSlots { get; set; } = new Dictionary<int, InspectEquippedItem>();

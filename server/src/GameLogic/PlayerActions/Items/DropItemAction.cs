@@ -153,6 +153,7 @@ public class DropItemAction
         await player.CurrentMap!.AddAsync(droppedItem).ConfigureAwait(false);
         ItemTraceHelper.RecordMove(item, HNMO.Interfaces.ItemMoveKinds.Drop, player, details: player.CurrentMap.Definition?.Name.ValueInNeutralLanguage ?? string.Empty);
         activity?.RecordDrop(player, item, player.CurrentMap.Definition?.Name.ValueInNeutralLanguage ?? string.Empty);
+        ItemTrail.PublicItemTrailWriter.RecordEvent(player, item, "drop", player.CurrentMap.Definition?.Name.ValueInNeutralLanguage ?? string.Empty);
         player.Logger.LogInformation("Item dropped: {Player} dropped '{DroppedItem}' from slot {Slot} (persisted: {Persisted}).", player, droppedItem, originalSlot, wasItemPersisted);
     }
 
