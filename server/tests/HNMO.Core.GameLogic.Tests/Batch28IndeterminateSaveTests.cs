@@ -9,7 +9,7 @@ using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Tests.Players;
 using HNMO.Persistence;
 
-/// <summary>Regression tests verifying indeterminate save blocking applies only to coin/gift commits while non-coin/pre-commit errors keep the player online.</summary>
+/// <summary>Regression tests verifying any indeterminate commit disables saves and disconnects, while confirmed pre-commit failures keep the player online.</summary>
 [TestFixture]
 internal sealed class Batch28IndeterminateSaveTests
 {
@@ -96,10 +96,10 @@ internal sealed class Batch28IndeterminateSaveTests
         }
     }
 
-    /// <summary>A non-coin mid-commit exception (neither pre-commit nor indeterminate coin commit) returns null while keeping SavesDisabled false.</summary>
+    /// <summary>A non-coin mid-commit exception (neither pre-commit refusal nor confirmed rollback) returns null, disables saves, and disconnects.</summary>
     /// <returns>The task.</returns>
     [Test]
-    public async Task NonCoinMidCommitExceptionReturnsNullWithoutDisablingSavesAsync()
+    public async Task NonCoinMidCommitExceptionDisablesSavesAndDisconnectsAsync()
     {
         var world = new PlayerWorld();
         var (player, _) = await world.EnterAsync().ConfigureAwait(false);
@@ -115,9 +115,9 @@ internal sealed class Batch28IndeterminateSaveTests
             var result = await InvokeTrySaveAsync(persistence).ConfigureAwait(false);
             Assert.Multiple(() =>
             {
-                Assert.That(result, Is.Null, "Non-coin mid-commit failure must still return null (indeterminate).");
-                Assert.That(player.SavesDisabled, Is.False, "Saves must remain enabled when no coin/gift commit was indeterminate.");
-                Assert.That(disconnectCalls, Is.Zero, "Disconnect must not fire for non-coin indeterminate outcome.");
+                Assert.That(result, Is.Null, "Non-coin mid-commit failure must return null (indeterminate).");
+                Assert.That(player.SavesDisabled, Is.True, "Saves must be disabled for any indeterminate commit.");
+                Assert.That(disconnectCalls, Is.EqualTo(1), "Disconnect must fire for any indeterminate commit.");
             });
         }
         finally
