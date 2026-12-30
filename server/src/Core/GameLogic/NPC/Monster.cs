@@ -212,6 +212,7 @@ public class Monster : AttackableNpcBase, IAttacker, ISupportWalk, IMovable, IWa
     {
         this._walker.Stop();
         this._intelligence.Forget();
+        (this._intelligence as BasicMonsterIntelligence)?.ResetLastPlayerHit();
         this.Origin = this.Position;
     }
 
