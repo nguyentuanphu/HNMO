@@ -19,6 +19,10 @@ public abstract class NpcTalkPlugInBase : IPlayerTalkToNpcPlugIn, ISupportCustom
     /// <inheritdoc />
     public object CreateDefaultConfig() => new NpcTalkPlugInConfiguration();
 
+    /// <summary>Gets the plug-in's default NPC number, if any.</summary>
+    /// <returns>The default NPC definition number, or <c>null</c>.</returns>
+    public short? GetDefaultNpcNumber() => this.DefaultNpcNumber;
+
     /// <inheritdoc />
     public async ValueTask PlayerTalksToNpcAsync(Player player, NonPlayerCharacter npc, NpcTalkEventArgs eventArgs)
     {
