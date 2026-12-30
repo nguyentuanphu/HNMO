@@ -18,7 +18,7 @@ import { BaseClass } from '../game/characterCalc.js';
 import { cloneAutoPlayConfig, initialAutoPlayConfig, normalizeExtraItems, PetAttackMode, SkillActivation } from '../game/autoPlayConfig.js';
 import type { AutoPlayConfig } from '../game/autoPlayConfig.js';
 import { defaultExtrasSettings, type AutoPlayExtras } from '../game/autoPlayExtras.js';
-import { onLanguageChange } from '../i18n.js';
+import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { AutoPlayHnmoTabs } from './autoPlayHnmoTabs.js';
 import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
 import { nativeTextPx, uiScale, hudScale, dockTop } from './nativeText.js';
@@ -1105,8 +1105,13 @@ export class AutoPlaySettingsWindow {
     m.active_tab = this.activeTab;
     const isActive = Boolean(this.options.isActive?.());
     m.helper_active = isActive;
-    m.status_text = isActive ? 'Auto Play: ON' : 'Auto Play: OFF';
-    m.toggle_helper_label = isActive ? 'Stop' : 'Start';
+    const isVi = currentLanguage() === 'vi';
+    m.status_text = isActive
+      ? (isVi ? 'Đang chạy' : 'Auto Play: ON')
+      : (isVi ? 'Đã tắt' : 'Auto Play: OFF');
+    m.toggle_helper_label = isActive
+      ? (isVi ? 'Dừng' : 'Stop')
+      : (isVi ? 'Chạy' : 'Start');
     m.hunt_range = c.huntingRange;
     m.pick_range = c.obtainingRange;
     m.raven_mode = c.darkRavenMode;

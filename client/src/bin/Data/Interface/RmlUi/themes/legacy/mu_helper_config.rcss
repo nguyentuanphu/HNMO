@@ -59,7 +59,7 @@
 .hnmo-preset-off { margin-top: 3px; image-color: #f0b8b0; }
 .hnmo-preset-off .mh-text { color: #ff9b7a; }
 
-#mhc_body { position: relative; flex: 1 1 0; min-height: 0; border-width: 0; background-color: transparent; padding: 5px 5px 16px 5px; box-sizing: border-box; overflow-y: auto; pointer-events: auto; decorator: tiled-box(mhc-tl, mhc-t, mhc-tr, mhc-l, mhc-back, mhc-r, mhc-bl, mhc-b, mhc-br); }
+#mhc_body { position: relative; flex: 1 1 0; min-height: 0; border-width: 0; background-color: transparent; padding: 4px 5px 22px 5px; box-sizing: border-box; overflow-y: auto; overflow-x: hidden; pointer-events: auto; decorator: tiled-box(mhc-tl, mhc-t, mhc-tr, mhc-l, mhc-back, mhc-r, mhc-bl, mhc-b, mhc-br); }
 #mhc_body scrollbarvertical, #extra_list scrollbarvertical { width: 8px; margin: 0; }
 #mhc_body scrollbarvertical sliderbar, #extra_list scrollbarvertical sliderbar { height: 24px; }
 #mhc_body scrollbarvertical sliderarrowdec,
@@ -76,8 +76,8 @@
 .mhc-sec-head:hover { decorator: ninepatch(mhc-sec-on, mhc-sec-on-inner); }
 .mhc-sec-head .mh-text { color: #fde68a; font-size: 8.5px; white-space: nowrap; }
 .mhc-sec-body { display: flex; flex-direction: column; }
-.mhc-content { position: relative; padding: 3px 4px; display: flex; flex-direction: column; }
-.mhc-content > * + * { margin-top: 3px; }
+.mhc-content { position: relative; padding: 2px 4px; display: flex; flex-direction: column; }
+.mhc-content > * + * { margin-top: 2px; }
 
 #mhc_body .mh-text { position: relative; left: auto; top: auto; white-space: normal; word-break: break-word; font-size: 9px; color: #ece4d0; }
 #mhc_body .mh-check { position: relative; left: auto; top: auto; width: auto; height: auto; min-height: 16px; padding: 1px 0; display: flex; flex-direction: row; align-items: center; }
@@ -95,7 +95,7 @@
 
 .mhc-range-row { display: flex; flex-direction: row; align-items: center; justify-content: space-between; }
 .mhc-range-label { flex: 1 1 auto; }
-#mhc_body .mh-range-digit { position: relative; left: auto; top: auto; min-width: 20px; padding: 1px 5px; text-align: center; font-weight: bold; color: #fde68a; margin: 0 5px; decorator: ninepatch(mhc-edit, mhc-edit-inner); }
+#mhc_body .mh-range-digit { position: relative; left: auto; top: auto; min-width: 22px; height: 18px; line-height: 16px; padding: 0 5px; display: inline-flex; align-items: center; justify-content: center; text-align: center; font-weight: bold; color: #fde68a; margin: 0 5px; box-sizing: border-box; decorator: ninepatch(mhc-edit, mhc-edit-inner); }
 .mhc-steps-row { display: flex; flex-direction: row; align-items: center; }
 #mhc_body .mhc-steps-row > * { position: relative; left: auto; top: auto; }
 .mhc-steps-row > * + * { margin-left: 3px; }
@@ -134,8 +134,9 @@
 #panel #btn_save:active, #panel #btn_init:active { decorator: ninepatch(mhc-btns-active, mhc-btns-active-inner); }
 #panel #btn_save_label, #panel #btn_init_label {
 	color: #fde68a; pointer-events: none;
-	text-align: center; line-height: 24px;
+	text-align: center; line-height: 24px; margin: 0; padding: 0;
 	display: flex; align-items: center; justify-content: center;
+	box-sizing: border-box;
 }
 
 .hnmo-row { display: flex; flex-direction: row; align-items: center; justify-content: space-between; width: 100%; pointer-events: auto; }
@@ -163,7 +164,7 @@
 .mhc-btn-row > .hnmo-btn + .hnmo-btn { margin-left: 3px; }
 
 #btn_save_label, #btn_init_label { --fit-w: 50px; white-space: nowrap; font-size: 0.88em; }
-#btn_save, #btn_save_label { left: 120px; top: 388px; }
-#btn_init, #btn_init_label { left: 65px; top: 388px; }
-#btn_save_label { width: calc(54px * var(--root-scale)); height: calc(26px * var(--root-scale)); line-height: calc(26px * var(--root-scale)); }
-#btn_init_label { width: calc(54px * var(--root-scale)); height: calc(26px * var(--root-scale)); line-height: calc(26px * var(--root-scale)); }
+#btn_save, #btn_save_label { left: 118px; top: 388px; width: 52px; height: 24px; }
+#btn_init, #btn_init_label { left: 62px; top: 388px; width: 52px; height: 24px; }
+#btn_save_label { width: 52px; height: 24px; line-height: 24px; }
+#btn_init_label { width: 52px; height: 24px; line-height: 24px; }
