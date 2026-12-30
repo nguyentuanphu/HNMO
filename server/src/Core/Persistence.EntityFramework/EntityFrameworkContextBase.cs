@@ -604,6 +604,19 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
         entry.State = entry.State is EntityState.Added ? EntityState.Detached : state;
     }
 
+    private static bool IsConnectionRefused(Exception exception)
+    {
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is System.Net.Sockets.SocketException { SocketErrorCode: System.Net.Sockets.SocketError.ConnectionRefused })
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Stores the origins of new items.</summary>
     /// <param name="origins">The origins.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
@@ -819,19 +832,6 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
                 await localTransaction.DisposeAsync().ConfigureAwait(false);
             }
         }
-    }
-
-    private static bool IsConnectionRefused(Exception exception)
-    {
-        for (var current = exception; current is not null; current = current.InnerException)
-        {
-            if (current is System.Net.Sockets.SocketException { SocketErrorCode: System.Net.Sockets.SocketError.ConnectionRefused })
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private List<ConfigurationChange> CollectChanges()
