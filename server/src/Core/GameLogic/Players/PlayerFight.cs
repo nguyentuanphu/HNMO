@@ -192,7 +192,7 @@ internal sealed class PlayerFight : IDisposable
             return;
         }
 
-        this._player.OnHitBy(attacker);
+        this._player.OnHitBy(attacker, hit.Hit);
         if (hit.Hit.TotalDamage > 0)
         {
             this._player.Disturb();

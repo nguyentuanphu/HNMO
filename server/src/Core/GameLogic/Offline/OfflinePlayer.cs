@@ -236,6 +236,21 @@ public class OfflinePlayer : Player
         }
     }
 
+    /// <inheritdoc />
+    internal override void OnHitBy(ICombatant attacker, HitInfo hit)
+    {
+        if (attacker is Monster)
+        {
+            this.OnHitBy(attacker);
+            return;
+        }
+
+        if (attacker is Player && hit.TotalDamage > 0 && (hit.Attributes & DamageAttributes.Reflected) == 0)
+        {
+            this.OnHitBy(attacker);
+        }
+    }
+
     /// <summary>Determines whether a monster has hit it in the last seconds.</summary>
     /// <param name="monster">The monster.</param>
     /// <returns><c>true</c>, if it has.</returns>
@@ -264,7 +279,13 @@ public class OfflinePlayer : Player
             return null;
         }
 
-        return hit.Attacker is { IsAlive: true } attacker && attacker.CurrentMap == this.CurrentMap ? attacker : null;
+        var maxDistance = 2 * CombatHandler.CalculateHuntingRange(this.MuHelperSettings);
+        return hit.Attacker is { IsAlive: true, CurrentMap: { } map } attacker
+            && map == this.CurrentMap
+            && MovementHandler.GetDistance(this.Position, attacker.Position) <= maxDistance
+            && Bots.BotPvpRules.IsLegalPvpTarget(this, attacker)
+            ? attacker
+            : null;
     }
 
     private async ValueTask MonitorOffTradeAsync()
