@@ -66,6 +66,16 @@ public class PostChatCommandPlugIn : IChatCommandPlugIn, ISupportCustomConfigura
 
         var configuration = this.Configuration ?? new PostChatCommandConfiguration();
         var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+        if (configuration.MinimumLevel > 0
+            && player.SelectedCharacter?.CharacterStatus != CharacterStatus.GameMaster
+            && (int)(player.Attributes?[Attributes.Stats.Level] ?? 0) < configuration.MinimumLevel)
+        {
+            await player.ShowBlueMessageAsync(isVi
+                ? $"/post yêu cầu tối thiểu cấp {configuration.MinimumLevel}."
+                : $"/post requires level {configuration.MinimumLevel}.").ConfigureAwait(false);
+            return;
+        }
+
         var nowUtc = DateTime.UtcNow;
         if (configuration.CooldownSeconds > 0
             && this._lastPosts.TryGetValue(player, out var lastPost)
