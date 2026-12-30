@@ -191,7 +191,7 @@ Items kept cleanly outside Core without speculative stubs:
 - Activity-log archiver
 - Storage overflow recovery, quarantine, and expiry
 
-## 7. Final Verified Parity Status (Batches #23–#40)
+## 7. Final Verified Parity Status (Batches #23–#41)
 
 - **Live PostgreSQL 16.16 verified green through Batch #35 (`57d4c6d5`):** `0` blockers, `0` heavy faults, zero EF migrations (`20261225024943_GameBaseline` single baseline migration intact).
   - MultiVault active-page identity, `1.0.9` `hnmo.player_feature_state` startup loading (`HnmoFeatureStateCache`), `buy` preserving previously bought pages, and `pendingPurchases` receipt verification (`hnmo-extra-vault:{login}:{operation}`).
@@ -212,8 +212,11 @@ Items kept cleanly outside Core without speculative stubs:
   - Final Arena polish (`67d76306`): `F5:53` `guildWar.days`/`guildWar.times`/`royale.times` serialized as strings, `team.side`/`guildWar.side` (`0`/`1`/`2`) and `team.winner`/`guildWar.winner` (`1`/`-1`/`0`) as integers, `royale.winner` emits character name (never `WinnerLogin`), legacy shop `Price`/`Level` + Action `4` index lookup compatibility, and Guild War display names (`IGuildServer.GetGuildAsync`) + signed-up member counts (`GetGuildWarSignups`).
 - **Batch #39 verified GREEN (`f5e69eae`, zero EF migrations; `1.0.9 -> 1.1.0` upgrade verified):**
   - `ArenaShopItem.Price` round-trip fix (`fead3bbd`): legacy `"Price": 500` populates `PricePoints` across deserialize/re-save regardless of JSON property order (explicit `PricePoints > 0` wins).
-- **Batch #40 landed (zero EF migrations; pending Acting Main verification):**
+- **Batch #40 verified (`09f57803`, zero EF migrations; full 11-suite green `13,204/0/268`, 0w/0e/0h):**
   - `1.1.0 -> 1.0.9` rollback safety (`39cf8752`): `ArenaShopItem.Price` emits `PricePoints` alongside `PricePoints` on serialize (while keeping `PricePoints` preferred on deserialize and tolerating `"Price": null`).
+- **Batch #41 landed (zero new EF migrations; pending live PG16 `1.0.9 -> Core` upgrade verification):**
+  - `1.0.9` DB upgrade bridge & empty-world recovery (`dd945fcb`): `LegacyDatabaseUpgrade` detects `20261225070000` / `20261225070000_*` (refusing unknown/older schemas with EN/VI message), atomically adds the 5 nullable `data."CashShopStorageItem"` columns, ensures `config."ConfigurationUpdate"."Key"` (`uuid NOT NULL`), migrates JSON `GiftMessage` snapshots defensively (`information_schema.columns` check), and records `20261225024943_GameBaseline` alongside `1.0.9` rows for audit provenance. `SetupService` requires `ConfigurationUpdateState` to report `Initialized`, and `DatabasePreparation` rebuilds only when `Account` count is `0` (refusing destructively when accounts exist).
+  - `1.0.9` plug-in JSON compatibility (`eb610cc7`): `LocalizedStringJsonConverter` registered via `JsonConverterRegistry.RegisterConverterIfMissing` in `PlugInLoader` & `PlugInSettings` (kept strict per `BUG-INT-02`), `EscrowCurrencyListJsonConverter` (numeric `0..8` + string + mixed + `null`), `StringOrRawJsonConverter` (`LmsExtraPrize` & `LorenDeepExtraPrize`), and `JsonStringEnumConverter<WorldBossRankBy>` on `WorldBossDefinition.RankBy`.
 - **Still intentionally deferred / outside Core:**
   - `GuildMember.LastSeenUtc` (requires an EF schema migration; held under zero-migration rule).
   - Arena SSO ticket issuer service (Action `1` returns `ticket: ""` with localized message until host issuer is wired).
