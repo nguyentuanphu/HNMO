@@ -640,6 +640,9 @@ internal sealed class BotNavigator : AsyncDisposable
                 leaderMap.Definition.Name);
             await this._player.WarpToAsync(leaderGate).ConfigureAwait(false);
             await this.TryPersistCurrentMapAsync(leaderMap.Definition).ConfigureAwait(false);
+            this._player.HuntingOrigin = ReferenceEquals(this._player.CurrentMap, leader.CurrentMap)
+                ? leader.Position
+                : this._player.Position;
         }
 
         return true;
@@ -701,6 +704,9 @@ internal sealed class BotNavigator : AsyncDisposable
             leaderWarp.Name);
         await this._player.WarpToAsync(leaderGate).ConfigureAwait(false);
         await this.TryPersistCurrentMapAsync(map.Definition).ConfigureAwait(false);
+        this._player.HuntingOrigin = ReferenceEquals(this._player.CurrentMap, leader.CurrentMap)
+            ? leader.Position
+            : this._player.Position;
         return true;
     }
 
@@ -977,13 +983,14 @@ internal sealed class BotNavigator : AsyncDisposable
             return;
         }
 
+        var assistingHumanParty = leader is not OfflinePlayer && leader.IsAlive;
         var judge = new SafeTargetJudge(this._player);
         var monsterNearLeader = map.GetAttackablesInRange(leader.Position, HuntingRange)
             .OfType<Monster>()
             .Any(m => m.IsAlive
                       && !m.IsAtSafezone()
                       && m.SummonedBy is null
-                      && judge.IsSafe(m.Definition)
+                      && (assistingHumanParty || judge.IsSafe(m.Definition))
                       && BotFairnessRules.IsTargetAllowedForBot(this._player, m.Definition, m));
         if (monsterNearLeader && distanceToLeader <= FollowerLeashDistance)
         {
