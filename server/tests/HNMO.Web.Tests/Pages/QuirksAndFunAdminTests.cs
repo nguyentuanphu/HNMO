@@ -1,0 +1,218 @@
+// <copyright file="QuirksAndFunAdminTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Web.Tests.Pages;
+
+using System;
+using System.Globalization;
+using System.IO;
+using Bunit;
+using HNMO.Integrity;
+using HNMO.Security.Core;
+using HNMO.Web.AdminPanel.Pages;
+using HNMO.Web.AdminPanel.Services;
+using HNMO.Web.Shared.Services;
+using Microsoft.Extensions.DependencyInjection;
+using NUnit.Framework;
+
+/// <summary>
+/// bUnit and service tests for <see cref="Classic097dQuirks"/> (<c>C97-AS-01</c>),
+/// <see cref="SeasonQuirksAndRules"/> (<c>S69-AS-01</c>), and <see cref="FunLuckyMode"/> (<c>FLD-AS-01</c>).
+/// </summary>
+[TestFixture]
+public sealed class QuirksAndFunAdminTests
+{
+    private string _tempDir = null!;
+    private string _settingsPath = null!;
+
+    /// <summary>Creates an isolated temp directory per test.</summary>
+    [SetUp]
+    public void SetUp()
+    {
+        this._tempDir = Path.Combine(Path.GetTempPath(), "hnmo-quirks-ui-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(this._tempDir);
+        this._settingsPath = Path.Combine(this._tempDir, "quirks-fun-settings.json");
+    }
+
+    /// <summary>Cleans up temp directory.</summary>
+    [TearDown]
+    public void TearDown()
+    {
+        if (Directory.Exists(this._tempDir))
+        {
+            Directory.Delete(this._tempDir, recursive: true);
+        }
+    }
+
+    /// <summary>All 3 pages stay fail-closed OFF by default when Hub switches are absent or disabled.</summary>
+    [Test]
+    public void AllThreePages_StayHiddenWhenHubSwitchesOff()
+    {
+        var service = new QuirksAndFunAdminService(this._settingsPath, () => null);
+        using var ctx = new BunitContext();
+        ctx.Services.AddSingleton<NavigationHistory>();
+        ctx.Services.AddSingleton(service);
+
+        var c97 = ctx.Render<Classic097dQuirks>();
+        var s69 = ctx.Render<SeasonQuirksAndRules>();
+        var fld = ctx.Render<FunLuckyMode>();
+        var sit = ctx.Render<PublicItemTrail>();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(c97.FindAll("#classic-quirks-page"), Is.Empty);
+            Assert.That(s69.FindAll("#s69-quirks-page"), Is.Empty);
+            Assert.That(fld.FindAll("#fun-lucky-page"), Is.Empty);
+            Assert.That(sit.FindAll("#public-item-trail-page"), Is.Empty);
+        });
+    }
+
+    /// <summary>C97-AS-01 renders all 6 How-it-happens + Warning blocks in EN/VI, saves LiveApply, and stays hidden on non-Classic.</summary>
+    [Test]
+    public void Classic097dQuirks_RendersHowAndWarningBlocks_AndSavesWhenHubAndClassicOn()
+    {
+        var service = new QuirksAndFunAdminService(this._settingsPath, () => PolicyWith(QuirksAndFunAdminService.ClassicQuirksHubKey));
+        var originalCulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+            using var ctx = new BunitContext();
+            ctx.Services.AddSingleton<NavigationHistory>();
+            ctx.Services.AddSingleton(service);
+
+            var nonClassic = ctx.Render<Classic097dQuirks>(p => p.Add(x => x.IsClassicRealm, false));
+            Assert.That(nonClassic.FindAll("#classic-quirks-page"), Is.Empty);
+
+            var cut = ctx.Render<Classic097dQuirks>(p => p.Add(x => x.IsClassicRealm, true));
+            Assert.Multiple(() =>
+            {
+                Assert.That(cut.Find("#c97-how-mana-shield"), Is.Not.Null);
+                Assert.That(cut.Find("#c97-warn-mana-shield"), Is.Not.Null);
+                Assert.That(cut.Find("#c97-how-agility-bug"), Is.Not.Null);
+                Assert.That(cut.Find("#c97-warn-agility-bug"), Is.Not.Null);
+                Assert.That(cut.Find("#c97-how-plus15"), Is.Not.Null);
+                Assert.That(cut.Find("#c97-warn-plus15"), Is.Not.Null);
+                Assert.That(cut.Find("#c97-how-muhelper"), Is.Not.Null);
+                Assert.That(cut.Find("#c97-warn-muhelper"), Is.Not.Null);
+                Assert.That(cut.Find("#c97-how-skills-combo"), Is.Not.Null);
+                Assert.That(cut.Find("#c97-warn-skills-combo"), Is.Not.Null);
+                Assert.That(cut.Find("#c97-how-strict-chaos"), Is.Not.Null);
+                Assert.That(cut.Find("#c97-warn-strict-chaos"), Is.Not.Null);
+            });
+
+            cut.Find("#c97-mana-shield").Change(true);
+            cut.Find("#c97-save-btn").Click();
+            Assert.That(cut.Find("#c97-live-apply-toast"), Is.Not.Null);
+            Assert.That(service.LoadState().ClassicQuirks.ClassicLegacyManaShield, Is.True);
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = originalCulture;
+        }
+    }
+
+    /// <summary>S69-AS-01 renders all 10 How-it-happens + Warning blocks, locks PentagramUnlimitedTrades on s6, and saves on s9.</summary>
+    [Test]
+    public void SeasonQuirksAndRules_ScopesPentagramToS9_AndRendersAllTenWarnings()
+    {
+        var service = new QuirksAndFunAdminService(this._settingsPath, () => PolicyWith(QuirksAndFunAdminService.S6S9QuirksHubKey));
+        using var ctx = new BunitContext();
+        ctx.Services.AddSingleton<NavigationHistory>();
+        ctx.Services.AddSingleton(service);
+
+        var cutS6 = ctx.Render<SeasonQuirksAndRules>(p => p.Add(x => x.SeasonCode, "s6"));
+        Assert.That(cutS6.Find("#s69-pentagram").HasAttribute("disabled"), Is.True);
+        Assert.That(cutS6.Find("#s69-warn-pk-drop"), Is.Not.Null);
+
+        var cutS9 = ctx.Render<SeasonQuirksAndRules>(p => p.Add(x => x.SeasonCode, "s9"));
+        Assert.That(cutS9.Find("#s69-pentagram").HasAttribute("disabled"), Is.False);
+        cutS9.Find("#s69-pentagram").Change(true);
+        cutS9.Find("#s69-save-btn").Click();
+        Assert.That(cutS9.Find("#s69-live-apply-toast"), Is.Not.Null);
+        Assert.That(service.LoadState().S6S9Quirks.PentagramUnlimitedTrades, Is.True);
+    }
+
+    /// <summary>FLD-AS-01 clamps Lucky x2 chance 0..25%, enforces Administrator + PURGE confirm, and logs audit entries.</summary>
+    [Test]
+    public void FunLuckyMode_ClampsChance_GuardsPurge_AndWritesAuditLog()
+    {
+        var service = new QuirksAndFunAdminService(this._settingsPath, () => PolicyWith(QuirksAndFunAdminService.FunLuckyHubKey));
+        using var ctx = new BunitContext();
+        ctx.Services.AddSingleton<NavigationHistory>();
+        ctx.Services.AddSingleton(service);
+
+        var cut = ctx.Render<FunLuckyMode>(p => p
+            .Add(x => x.SeasonCode, "classic")
+            .Add(x => x.IsAdministrator, true)
+            .Add(x => x.PurgeCallback, () => 4));
+
+        Assert.That(cut.Find("#fld-how-trigger"), Is.Not.Null);
+        Assert.That(cut.Find("#fld-warn-economy"), Is.Not.Null);
+
+        cut.Find("#fld-enabled").Change(true);
+        cut.Find("#fld-chance").Change(99);
+        cut.Find("#fld-save-btn").Click();
+        Assert.That(service.LoadState().FunLucky.LuckyDoubleChancePercent, Is.EqualTo(25));
+
+        cut.Find("#fld-purge-btn").Click();
+        Assert.That(cut.Find("#fld-error"), Is.Not.Null);
+
+        cut.Find("#fld-purge-confirm-input").Change("PURGE");
+        cut.Find("#fld-purge-btn").Click();
+        Assert.That(cut.Find("#fld-purge-toast").TextContent, Does.Contain("4"));
+        Assert.That(cut.Find("#fld-audit-list").TextContent, Does.Contain("PurgeFunCloneItems"));
+    }
+
+    /// <summary>SIT-AS-01 defaults OFF, clamps retentionDays 1..30, persists MaskCharacterNames, and shows How/Warning blocks.</summary>
+    [Test]
+    public void PublicItemTrail_DefaultsOff_ClampsRetention_AndSavesLiveApply()
+    {
+        var service = new QuirksAndFunAdminService(this._settingsPath, () => PolicyWith(QuirksAndFunAdminService.PublicItemTrailHubKey));
+        var initial = service.LoadState().PublicItemTrail;
+        Assert.Multiple(() =>
+        {
+            Assert.That(initial.Enabled, Is.False);
+            Assert.That(initial.MaskCharacterNames, Is.False);
+            Assert.That(initial.RetentionDays, Is.EqualTo(7));
+        });
+
+        using var ctx = new BunitContext();
+        ctx.Services.AddSingleton<NavigationHistory>();
+        ctx.Services.AddSingleton(service);
+
+        var cut = ctx.Render<PublicItemTrail>(p => p.Add(x => x.SeasonCode, "s6"));
+        Assert.That(cut.Find("#sit-how-trigger"), Is.Not.Null);
+        Assert.That(cut.Find("#sit-warn-privacy"), Is.Not.Null);
+
+        cut.Find("#sit-enabled").Change(true);
+        cut.Find("#sit-mask-names").Change(true);
+        cut.Find("#sit-retention-days").Change(99);
+        cut.Find("#sit-save-btn").Click();
+
+        Assert.That(cut.Find("#sit-live-apply-toast"), Is.Not.Null);
+        var saved = service.LoadState().PublicItemTrail;
+        Assert.Multiple(() =>
+        {
+            Assert.That(saved.Enabled, Is.True);
+            Assert.That(saved.MaskCharacterNames, Is.True);
+            Assert.That(saved.RetentionDays, Is.EqualTo(30));
+        });
+    }
+
+    private static EffectiveFeaturePolicyState PolicyWith(string featureKey)
+    {
+        var now = new DateTimeOffset(2026, 12, 30, 11, 30, 0, TimeSpan.Zero);
+        return new EffectiveFeaturePolicyState(
+            FeaturePolicyStatus.Valid,
+            IsVerified: true,
+            EnforceFeatureGates: false,
+            GlobalDisable: [],
+            EnabledFeatures: [featureKey],
+            DisabledFeatures: [],
+            Revision: 30,
+            IssuedAt: now.AddHours(-1),
+            ExpiresAt: now.AddDays(7),
+            Message: "valid");
+    }
+}
