@@ -12,6 +12,9 @@ using HNMO.DataModel.Entities;
 /// <remarks>HNMO has its own file for this. It stands in for it, so that the project can be built and tested alone.</remarks>
 public interface ISharedAccountStore
 {
+    /// <summary>Gets a value indicating whether logins must authenticate against and mirror from this store.</summary>
+    bool IsAuthoritativeForLogin => true;
+
     /// <summary>Finds an account.</summary>
     /// <param name="loginName">The login name.</param>
     /// <param name="cancellationToken">The cancellation token.</param>

@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.PlayerActions;
 
 using System.Threading;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.Seasons;
 using HNMO.GameLogic.Views.Login;
 using HNMO.Persistence;
@@ -30,7 +31,11 @@ public class LoginAction
     /// <param name="password">The password.</param>
     /// <returns>The task.</returns>
     public ValueTask LoginAsync(Player player, string username, string password)
-        => LogInAsync(player, username, () => player.PersistenceContext.GetAccountByLoginNameAsync(username, password));
+        => LogInAsync(
+            player,
+            username,
+            () => player.PersistenceContext.GetAccountByLoginNameAsync(username, password),
+            shared => ValueTask.FromResult(VerifyPassword(password, shared.PasswordHash)));
 
     /// <summary>Logs a player in with a ticket of the website or the launcher.</summary>
     /// <param name="player">The player.</param>
@@ -39,12 +44,20 @@ public class LoginAction
     /// <param name="ticketStore">Where the tickets are, if it's not the store of this process.</param>
     /// <returns>The task.</returns>
     public ValueTask LoginWithTicketAsync(Player player, string username, string ticket, WebLoginTicketStore? ticketStore = null)
-        => LogInAsync(player, username, async () => (ticketStore ?? WebLoginTicketStore.Shared).TryRedeem(username, ticket)
-            ? await player.PersistenceContext.GetAccountByLoginNameAsync(username).ConfigureAwait(false)
-            : null);
+        => LogInAsync(
+            player,
+            username,
+            async () => (ticketStore ?? WebLoginTicketStore.Shared).TryRedeem(username, ticket)
+                ? await player.PersistenceContext.GetAccountByLoginNameAsync(username).ConfigureAwait(false)
+                : null,
+            _ => ValueTask.FromResult((ticketStore ?? WebLoginTicketStore.Shared).TryRedeem(username, ticket)));
 
     /// <remarks>Unconfirmed: a player who isn't at the login screen gets no answer, and an error of the database counts as a problem of the connection.</remarks>
-    private static async ValueTask LogInAsync(Player player, string loginName, Func<ValueTask<Account?>> findAccount)
+    private static async ValueTask LogInAsync(
+        Player player,
+        string loginName,
+        Func<ValueTask<Account?>> findAccount,
+        Func<SharedAccount, ValueTask<bool>> verifyShared)
     {
         if (player.PlayerState.CurrentState != PlayerState.LoginScreen)
         {
@@ -54,7 +67,7 @@ public class LoginAction
         LoginResult result;
         try
         {
-            result = await player.RunPersistenceExclusiveAsync(() => TryLogInAsync(player, loginName, findAccount)).ConfigureAwait(false);
+            result = await player.RunPersistenceExclusiveAsync(() => TryLogInAsync(player, loginName, findAccount, verifyShared)).ConfigureAwait(false);
         }
 #pragma warning disable CA1031 // The client waits for an answer.
         catch (Exception ex)
@@ -67,7 +80,11 @@ public class LoginAction
         await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(x => x.ShowLoginResultAsync(result)).ConfigureAwait(false);
     }
 
-    private static async ValueTask<LoginResult> TryLogInAsync(Player player, string loginName, Func<ValueTask<Account?>> findAccount)
+    private static async ValueTask<LoginResult> TryLogInAsync(
+        Player player,
+        string loginName,
+        Func<ValueTask<Account?>> findAccount,
+        Func<SharedAccount, ValueTask<bool>> verifyShared)
     {
         var rules = player.GameContext.LoginRules;
         if (rules.IsLocked(player, loginName))
@@ -80,22 +97,9 @@ public class LoginAction
             return refusal;
         }
 
-        SharedAccount? mirrored = null;
-        if (SharedAccountStore.Current is { } sharedStore)
+        if (SharedAccountStore.Current is { IsAuthoritativeForLogin: true } sharedStore)
         {
-            var (shared, failed) = await SeasonSharedAccounts.MirrorAccountOnLoginAsync(player, sharedStore, loginName).ConfigureAwait(false);
-            if (failed)
-            {
-                return LoginResult.ConnectionError;
-            }
-
-            if (shared is null)
-            {
-                rules.RecordAttempt(player, loginName, false);
-                return LoginResult.InvalidPassword;
-            }
-
-            mirrored = shared;
+            return await TryLogInWithSharedStoreAsync(player, sharedStore, loginName, rules, verifyShared).ConfigureAwait(false);
         }
 
         var account = await findAccount().ConfigureAwait(false);
@@ -117,10 +121,9 @@ public class LoginAction
             await player.GameContext.OfflinePlayerManager.StopAsync(account.LoginName).ConfigureAwait(false);
         }
 
-        var mirroredCoins = mirrored?.Coins;
         if (player.GameContext is not IGameServerContext context)
         {
-            return await EstablishAsync(player, account, wasOffline, mirroredCoins).ConfigureAwait(false);
+            return await EstablishAsync(player, account, wasOffline, sharedStore: null).ConfigureAwait(false);
         }
 
         if (!context.TryReserveLoginPlace())
@@ -130,7 +133,97 @@ public class LoginAction
 
         try
         {
-            return await EstablishAsync(player, account, wasOffline, mirroredCoins).ConfigureAwait(false);
+            return await EstablishAsync(player, account, wasOffline, sharedStore: null).ConfigureAwait(false);
+        }
+        finally
+        {
+            context.ReleaseLoginPlace();
+        }
+    }
+
+    private static async ValueTask<LoginResult> TryLogInWithSharedStoreAsync(
+        Player player,
+        ISharedAccountStore sharedStore,
+        string loginName,
+        ILoginRules rules,
+        Func<SharedAccount, ValueTask<bool>> verifyShared)
+    {
+        if (string.IsNullOrWhiteSpace(loginName))
+        {
+            rules.RecordAttempt(player, loginName, false);
+            return LoginResult.InvalidPassword;
+        }
+
+        SharedAccount? shared;
+        try
+        {
+            shared = await sharedStore.FindAsync(loginName).ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // Fail closed when the shared account store is unreachable or throws.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            player.Logger.LogError(ex, "Shared account lookup failed during login for {LoginName}.", loginName);
+            return LoginResult.ConnectionError;
+        }
+
+        if (shared is null)
+        {
+            rules.RecordAttempt(player, loginName, false);
+            return LoginResult.InvalidPassword;
+        }
+
+        // Authenticate against the shared account before mutating any local row or baseline.
+        var isVerified = await verifyShared(shared).ConfigureAwait(false);
+        rules.RecordAttempt(player, loginName, isVerified);
+        if (!isVerified)
+        {
+            return LoginResult.InvalidPassword;
+        }
+
+        var probe = new Persistence.BasicModel.Account { LoginName = shared.LoginName, State = shared.State };
+        if (await BlockChecks.RefuseLoginAsync(player, probe).ConfigureAwait(false) is { } blocked)
+        {
+            return blocked;
+        }
+
+        var wasOffline = player.GameContext.OfflinePlayerManager.IsActive(shared.LoginName);
+        if (wasOffline)
+        {
+            await player.GameContext.OfflinePlayerManager.StopAsync(shared.LoginName).ConfigureAwait(false);
+        }
+
+        if (player.GameContext is not IGameServerContext context)
+        {
+            var (mirrored, failed) = await SeasonSharedAccounts.MirrorAccountOnLoginAsync(player, sharedStore, shared.LoginName).ConfigureAwait(false);
+            if (failed)
+            {
+                return LoginResult.ConnectionError;
+            }
+
+            if (mirrored is null)
+            {
+                return LoginResult.InvalidPassword;
+            }
+
+            var account = await player.PersistenceContext.GetAccountByLoginNameAsync(mirrored.LoginName).ConfigureAwait(false)
+                ?? throw new InvalidOperationException("The account isn't stored any more.");
+            if (await BlockChecks.RefuseLoginAsync(player, account).ConfigureAwait(false) is { } localBlocked)
+            {
+                return localBlocked;
+            }
+
+            return await CompleteAsync(player, account, mirroredCoins: mirrored.Coins).ConfigureAwait(false) ? LoginResult.Ok : LoginResult.ConnectionError;
+        }
+
+        if (!context.TryReserveLoginPlace())
+        {
+            return LoginResult.ServerIsFull;
+        }
+
+        try
+        {
+            return await EstablishAsync(player, probe, wasOffline, sharedStore).ConfigureAwait(false);
         }
         finally
         {
@@ -142,8 +235,8 @@ public class LoginAction
     /// <param name="player">The player.</param>
     /// <param name="account">The account, as it was loaded for the checks.</param>
     /// <param name="isOutdated">Whether somebody else has saved the account since then.</param>
-    /// <param name="mirroredCoins">Authoritative coin balances mirrored from the shared account store, if enabled.</param>
-    private static async ValueTask<LoginResult> EstablishAsync(Player player, Account account, bool isOutdated, CoinBalances? mirroredCoins)
+    /// <param name="sharedStore">Authoritative shared account store to mirror from after session establishment, if enabled.</param>
+    private static async ValueTask<LoginResult> EstablishAsync(Player player, Account account, bool isOutdated, ISharedAccountStore? sharedStore)
     {
         if (account.IsTemplate)
         {
@@ -153,7 +246,7 @@ public class LoginAction
 
         if (player.GameContext is not IGameServerContext { LoginServer: { } logins } server)
         {
-            return await CompleteAsync(player, isOutdated ? await ReloadAsync(player, account).ConfigureAwait(false) : account, mirroredCoins: mirroredCoins).ConfigureAwait(false) ? LoginResult.Ok : LoginResult.ConnectionError;
+            return await CompleteAsync(player, isOutdated ? await ReloadAsync(player, account).ConfigureAwait(false) : account, mirroredCoins: null).ConfigureAwait(false) ? LoginResult.Ok : LoginResult.ConnectionError;
         }
 
         if (await TryEstablishSessionAsync(player, account, server).ConfigureAwait(false) is null)
@@ -187,6 +280,28 @@ public class LoginAction
 
                 return LogOffAsync();
             };
+            CoinBalances? mirroredCoins = null;
+            if (sharedStore is not null)
+            {
+                // Re-read and mirror after session establishment and any offline-session stop/flush so post-stop balances win.
+                var (freshShared, failed) = await SeasonSharedAccounts.MirrorAccountOnLoginAsync(player, sharedStore, loginName).ConfigureAwait(false);
+                if (failed)
+                {
+                    ReleaseLicense();
+                    await LogOffAsync().ConfigureAwait(false);
+                    return LoginResult.ConnectionError;
+                }
+
+                if (freshShared is null)
+                {
+                    ReleaseLicense();
+                    await LogOffAsync().ConfigureAwait(false);
+                    return LoginResult.InvalidPassword;
+                }
+
+                mirroredCoins = freshShared.Coins;
+            }
+
             account = await ReloadAsync(player, account).ConfigureAwait(false);
             if (await BlockChecks.RefuseLoginAsync(player, account).ConfigureAwait(false) is { } blocked)
             {
@@ -301,6 +416,23 @@ public class LoginAction
 
         player.IsTemplatePlayer = true;
         return result;
+    }
+
+    private static bool VerifyPassword(string password, string? passwordHash)
+    {
+        if (string.IsNullOrEmpty(passwordHash))
+        {
+            return false;
+        }
+
+        try
+        {
+            return BCrypt.Net.BCrypt.Verify(password, passwordHash);
+        }
+        catch (BCrypt.Net.SaltParseException)
+        {
+            return false;
+        }
     }
 
     private static async ValueTask<bool> CompleteAsync(Player player, Account account, bool clearAccountOnFailure = true, CoinBalances? mirroredCoins = null)

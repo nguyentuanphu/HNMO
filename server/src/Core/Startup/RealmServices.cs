@@ -156,7 +156,7 @@ public static class RealmServices
 
         if (options.IsDemo)
         {
-            return new InMemorySharedAccountStore();
+            return new InMemorySharedAccountStore { IsAuthoritativeForLogin = false };
         }
 
         if (realm.Kind == RealmKind.SeasonSix)
@@ -171,7 +171,7 @@ public static class RealmServices
                 : null;
         }
 
-        return new InMemorySharedAccountStore();
+        return new InMemorySharedAccountStore { IsAuthoritativeForLogin = false };
     }
 
     private static string? TryGetRealmConnectionString()
