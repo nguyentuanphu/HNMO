@@ -505,9 +505,23 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     /// <returns>The task.</returns>
     public async ValueTask ClientReadyAfterMapChangeAsync()
     {
-        // The client can't be ready before it was told. A plug-in could still be at the leaving, and wait for the end of this packet.
-        if (this._destination is not { IsAnnounced: true } destination)
+        Destination? destination;
+        bool isStaleChangingMap;
+        lock (this._lock)
         {
+            destination = this._destination;
+            isStaleChangingMap = destination is null;
+        }
+
+        // The client can't be ready before it was told. A plug-in could still be at the leaving, and wait for the end of this packet.
+        // A repeated client-ready with no active destination clears a leftover ChangingMap state back to EnteredWorld.
+        if (destination is not { IsAnnounced: true })
+        {
+            if (isStaleChangingMap && this.PlayerState.CurrentState == GameLogic.PlayerState.ChangingMap)
+            {
+                await this.PlayerState.TryAdvanceFromAsync([GameLogic.PlayerState.ChangingMap], GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
+            }
+
             return;
         }
 
@@ -1367,8 +1381,15 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         while (true)
         {
             var state = this.PlayerState.CurrentState;
-            var isDead = this._loaded is { IsLeaving: false } loaded && loaded.Fight.LastDeath is not null;
-            if (isDead == (state == GameLogic.PlayerState.Dead) || state == GameLogic.PlayerState.ChangingMap || state == GameLogic.PlayerState.CharacterSelection)
+            bool isDead;
+            bool isChangingMapInFlight;
+            lock (this._lock)
+            {
+                isDead = this._loaded is { IsLeaving: false } loaded && loaded.Fight.LastDeath is not null;
+                isChangingMapInFlight = state == GameLogic.PlayerState.ChangingMap && (!isDead || this._destination is not null);
+            }
+
+            if (isDead == (state == GameLogic.PlayerState.Dead) || isChangingMapInFlight || state == GameLogic.PlayerState.CharacterSelection)
             {
                 return;
             }
@@ -1531,21 +1552,38 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
 
         var selected = own ?? await this.SelectReturnPlaceAsync(this.CurrentMap!, this.Position).ConfigureAwait(false);
 
+        // Transition to ChangingMap before leaving the map so observers and concurrent ticks see it before removal.
+        var hasChanged = false;
+        await this.RunLoggedAsync(async () => hasChanged = await this.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.ChangingMap).ConfigureAwait(false)).ConfigureAwait(false);
+        if (!hasChanged && this.PlayerState.CurrentState != GameLogic.PlayerState.ChangingMap)
+        {
+            return;
+        }
+
         var destination = new Destination(selected.Map);
-        Func<ValueTask> leaving;
+        Func<ValueTask>? leaving = null;
         lock (this._lock)
         {
             // The player can have left meanwhile, or something else has brought it back.
-            if (this._loaded != loaded || loaded.IsLeaving || loaded.Fight.LastDeath != death)
+            if (this._loaded == loaded && !loaded.IsLeaving && loaded.Fight.LastDeath == death)
             {
-                return;
+                leaving = this.LeaveMap();
+                this.GoTo(destination, duelRoom?.IsOn(selected.Map) is true ? duelRoom : null);
+                this._place = selected.Map.Definition;
+                this.Position = selected.Position;
+                loaded.Fight.Revive();
+            }
+        }
+
+        if (leaving is null)
+        {
+            if (hasChanged)
+            {
+                await this.TryAdvanceAsync(GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
+                await this.UpdateStateOfLifeAsync().ConfigureAwait(false);
             }
 
-            leaving = this.LeaveMap();
-            this.GoTo(destination, duelRoom?.IsOn(selected.Map) is true ? duelRoom : null);
-            this._place = selected.Map.Definition;
-            this.Position = selected.Position;
-            loaded.Fight.Revive();
+            return;
         }
 
         await this.RunLoggedAsync(leaving).ConfigureAwait(false);
