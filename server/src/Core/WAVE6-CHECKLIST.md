@@ -34,8 +34,8 @@ Concise tracking checklist for Wave 6 parity, live verification, and owner decis
 - [ ] Decide merge/disposition of remaining parked **`befdfb13` items (`OQ-5`, `OQ-6`, `OQ-7`)** after live PostgreSQL verification.
 - [ ] `D3` `1.0.9 -> 1.1` migration (held until post-`1.0.9` spec).
 - [ ] Host-layer boundary items kept outside Core (see `READINESS.md` Chunk 5 Host-Layer Boundary Notes).
-- [ ] Decide timing/specs for paused seams reverted from `core/integration-check`:
-  - Price-band evaluator & capability-lease verifier (`core/economy-lease-seams-197`, `fc6403c3`, reverted by `96979cd8`)
-  - Bounded boss contribution tracker & skill cooldown guard (`core/seams-boss-cooldown-195`, `c72980d5`, reverted by `5de92935`)
+- [x] Restored and refined all 4 previously paused seams (Batch #31–#32, PG16-verified clean on `fd5e9225`; opt-in `Enabled = false` and unwired pending live thresholds/wiring):
+  - Price-band evaluator & capability-lease verifier (`IPriceBandEvaluator`, `ICapabilityLeaseVerifier`, `3f3c0749`; `BelowBandPercent = 98m` awaiting decision)
+  - Bounded boss contribution tracker & skill cooldown guard (`IBossContributionTracker`, `ISkillCooldownGuard`, `3f3c0749`)
 - [ ] Non-Core Wave 6 handoffs (owned outside Core): **`W6-D3`**, **`W6-D4`**, **`W6-D6`**, and `client/web/tools/generate-packets.mjs`.
 - [ ] Remaining minor note: `CacheAwareRepositoryProvider.cs:36` inline `EnsureCachesAsync().AsTask().GetAwaiter().GetResult()` (awaits already use `ConfigureAwait(false)`).

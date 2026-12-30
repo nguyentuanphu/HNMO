@@ -135,9 +135,9 @@ Expect **0 failed** and **0 environment-gated skips** (only the realm-specific s
   - the one season that already had characters (`soleRealmWithCharacters`).
 - **4 `ItemExtensions` stack overloads approved (`3a30485c`) and item end time implemented (`7cefab2f`):** 3 stack rules implemented (`14/29`, `14/101`, `14/110`, `>= definition.Durability`, `Durability > 1` keeps limit); nullable `Item.ExpiresAtUtc` and `CharacterTimedEffect.IsPurchased` landed across all 4 layers; all 8 subsystems of the `22 Dec` Core parity spec are complete across Chunks 1–5 (`ac4303fb`).
 - **`CashShopCatalogCheck.cs:19` `TODO` retired (`3a30485c`):** replaced with `AdminPanelRealmContext(SeasonKey)`.
-- **Paused awaiting specs (reverted from `core/integration-check`):**
-  - Price-band evaluator & capability-lease verifier seams (`core/economy-lease-seams-197`, `fc6403c3`, reverted by `96979cd8`).
-  - Bounded boss contribution tracker & skill cooldown guard seams (`core/seams-boss-cooldown-195`, `c72980d5`, reverted by `5de92935`).
+- **Unlocked, restored, and refined seams (Batch #31–#32, PG16-verified clean on `fd5e9225`; opt-in `Enabled = false` and unwired pending live threshold/wiring confirmation):**
+  - Price-band evaluator & capability-lease verifier seams (`IPriceBandEvaluator`, `ICapabilityLeaseVerifier`, restored from `fc6403c3` and refined in `3f3c0749`; `PriceBandOptions.BelowBandPercent = 98m` documented awaiting decision).
+  - Bounded boss contribution tracker & skill cooldown guard seams (`IBossContributionTracker`, `ISkillCooldownGuard`, restored from `c72980d5` and refined in `3f3c0749`).
 - **Non-Core Wave 6 handoffs:**
   - `W6-D3`, `W6-D4`, `W6-D6`, and `client/web/tools/generate-packets.mjs` consumer regeneration/verification are owned outside Core.
 - **Environment status:** PostgreSQL and Docker are unavailable in the verification environment (`170` PG tests pending a throwaway PostgreSQL instance; `94` game-data tests pending exported data bundles).
