@@ -251,7 +251,6 @@ public static class AdminNavCatalog
         ["vip"] = AdminNavScope.ThisSeason,
         ["bug-reports"] = AdminNavScope.ThisSeason,
         ["coins-currencies"] = AdminNavScope.ThisSeason,
-        ["custom-branding"] = AdminNavScope.ThisSeason,
     };
 
     /// <summary>
