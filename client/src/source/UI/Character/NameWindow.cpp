@@ -20,6 +20,9 @@
 #include "World/GameMaps/GMHellas.h"
 #include "World/GameMaps/GM_Kanturu_3rd.h"
 #include "Render/Text/CUIRenderText.h"
+#include "GameLogic/DevQa/DevQaBotStudio.h"
+#include "Core/Text/Utf8.h"
+#include <ctime>
 
 // DevEditor forward declarations (must be at global scope)
 #ifdef _EDITOR
@@ -256,6 +259,26 @@ void mu::ui::window::CNameWindow::RenderLabels()
     UI::Chat::RenderBooleans();
     RenderMonsterHealthBars();
     DrawPersonalShopTitleImp();
+    if (GameLogic::DevQa::GlobalDevQaBotDriver().ShouldRenderOverlay())
+    {
+        const auto vm = GameLogic::DevQa::GlobalDevQaBotDriver().BuildOverlayViewModel(
+            "en", static_cast<std::int64_t>(std::time(nullptr)));
+        if (vm.visible)
+        {
+            char line[256]{};
+            std::snprintf(line, sizeof(line), "%s | %s | %dx | Bots:%d | %s (%d/%d) | P:%d F:%d P0:%d | %llds",
+                          vm.titleLabel.c_str(), vm.statusLabel.c_str(), vm.pacingMultiplier, vm.botCount,
+                          vm.currentScenarioId.empty() ? "idle" : vm.currentScenarioId.c_str(),
+                          vm.stepIndex, vm.totalSteps, vm.counters.passed, vm.counters.failed, vm.counters.p0,
+                          static_cast<long long>(vm.remainingLeaseSeconds));
+            g_pRenderText->SetFont(g_hFontBold);
+            g_pRenderText->SetTextColor(180, 255, 200, 255);
+            g_pRenderText->SetBgColor(16, 24, 32, 210);
+            const std::wstring wline = Core::Text::FromUtf8(line);
+            g_pRenderText->RenderText(320, 26, wline.c_str(), 0, 0, RT3_WRITE_CENTER);
+            g_pRenderText->SetFont(g_hFont);
+        }
+    }
     DisableAlphaBlend();
 }
 
