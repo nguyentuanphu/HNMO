@@ -9,22 +9,32 @@
 .mhc-status-bar { display: flex; flex-direction: row; align-items: center; justify-content: space-between; }
 #mhc_sticky_top .mh-text { position: relative; left: auto; top: auto; white-space: normal; word-break: break-word; font-size: 10px; }
 .mhc-status-bar .mh-text { white-space: nowrap; }
-.mhc-chip { flex: 1 1 auto; min-width: 0; margin-right: 4px; padding: 2px 6px; border: 1px solid #475569; background-color: #161b26; color: #94a3b8; border-radius: 3px; text-align: center; }
-.mhc-chip.active { border-color: #22c55e; background-color: rgba(22, 163, 74, 60); color: #bbf7d0; }
-.mhc-chip-btn { flex: 0 0 auto; min-width: 54px; padding: 3px 8px; border: 1px solid #64748b; background-color: #334155; cursor: pointer; pointer-events: auto; border-radius: 3px; text-align: center; }
-.mhc-chip-btn.active { border-color: #ef4444; background-color: rgba(185, 28, 28, 80); }
+.mhc-chip { flex: 1 1 auto; min-width: 0; margin-right: 4px; padding: 2px 6px; border: 1px solid #3c3322; background-color: #0d0f14; color: #94a3b8; border-radius: 3px; text-align: center; }
+.mhc-chip.active { border-color: #22c55e; background-color: rgba(22, 163, 74, 70); color: #bbf7d0; }
+.mhc-chip-btn { flex: 0 0 auto; min-width: 54px; padding: 3px 8px; border: 1px solid #c89b3c; background-color: #161922; cursor: pointer; pointer-events: auto; border-radius: 3px; text-align: center; }
+.mhc-chip-btn.active { border-color: #ef4444; background-color: rgba(185, 28, 28, 85); }
+.mhc-tab-bar { display: flex; flex-direction: row; flex-wrap: wrap; }
+.mhc-tab { flex: 1 1 30%; min-width: 0; min-height: 19px; margin: 1px; padding: 2px 4px; border: 1px solid #4d3f26; background-color: #11141c; border-radius: 2px; text-align: center; cursor: pointer; pointer-events: auto; display: flex; align-items: center; justify-content: center; box-sizing: border-box; }
+.mhc-tab:hover { border-color: #c89b3c; background-color: #1b202d; }
+.mhc-tab.active { border-color: #d4af37; background-color: #2b2314; }
+.mhc-tab .mh-text { color: #cbd5e1; font-size: 9px; white-space: nowrap; }
+.mhc-tab.active .mh-text { color: #f4d06f; font-weight: bold; }
 .mhc-preset-strip { display: flex; flex-direction: row; flex-wrap: wrap; }
 .mhc-preset-strip .hnmo-preset { flex: 1 1 45%; min-width: 0; min-height: 20px; margin: 1px; padding: 3px 5px; display: flex; align-items: center; justify-content: center; text-align: center; box-sizing: border-box; }
-.mhc-preset-strip .hnmo-preset-off { border-color: #7f1d1d; background-color: #2a1215; }
+.hnmo-preset-off { margin-top: 3px; border-color: #991b1b; background-color: #2a1215; }
 
 #mhc_body { position: relative; flex: 1 1 0; min-height: 0; margin: 0 1px 0 1px; }
 #mhc_body scrollbarvertical, #extra_list scrollbarvertical { width: 6px; margin: 0; }
 #panel #mhc_main .hidden, #panel .hidden, #panel .collapsed { display: none; }
 #mhc_body > * + * { margin-top: 4px; }
 
-.mhc-sec { display: flex; flex-direction: column; border: 1px solid #5a4b32; background-color: rgba(0, 0, 0, 92); }
-.mhc-sec-head { padding: 3px 6px; background-color: #261f16; border-bottom: 1px solid #5a4b32; cursor: pointer; pointer-events: auto; }
-.mhc-sec-head .mh-text { color: #fde68a; font-size: 9.5px; white-space: nowrap; }
+.mhc-tab-panel { display: flex; flex-direction: column; }
+.mhc-tab-panel > * + * { margin-top: 4px; }
+.mhc-sec { display: flex; flex-direction: column; border: 1px solid #c89b3c; background-color: rgba(13, 15, 20, 225); border-radius: 2px; }
+.mhc-sec-head { padding: 3px 6px; background-color: #1a1712; border-bottom: 1px solid #5a4b32; }
+.mhc-sec-head .mh-text { color: #f4d06f; font-size: 9.5px; white-space: nowrap; }
+.mhc-hp-group { border-left: 2px solid #dc2626; }
+.mhc-heal-group { border-left: 2px solid #10b981; }
 .mhc-sec-body { display: flex; flex-direction: column; }
 .mhc-sec-body > * + * { margin-top: 2px; }
 
@@ -139,15 +149,19 @@
 .hnmo-row.disabled { opacity: 0.72; cursor: not-allowed; }
 .hnmo-label { flex: 1 1 auto; min-width: 0; color: #ece4d0; }
 .hnmo-row .checkbox-box { width: 14px; height: 14px; flex: 0 0 auto; cursor: pointer; pointer-events: auto; }
-.hnmo-num { width: 40px; flex: 0 0 auto; background-color: #0f172a; color: #f8fafc; border: 1px solid #5a4b32; padding: 1px 3px; font-size: 10px; text-align: right; }
+.hnmo-num { width: 40px; flex: 0 0 auto; background-color: #0d0f14; color: #f8fafc; border: 1px solid #c89b3c; padding: 1px 3px; font-size: 10px; text-align: right; }
 .hnmo-hint { color: #a89f8c; font-size: 9px; }
-.hnmo-tier { color: #f4d06f; font-weight: bold; }
-.hnmo-preset { border: 1px solid #475569; background-color: #161b26; cursor: pointer; pointer-events: auto; }
-.hnmo-preset.active { border-color: #f4d06f; background-color: #3a2e16; }
+.hnmo-tier { color: #d4af37; font-weight: bold; }
+.hnmo-preset { border: 1px solid #5a4b32; background-color: #161922; cursor: pointer; pointer-events: auto; }
+.hnmo-preset.active { border-color: #d4af37; background-color: #3a2e16; }
 .hnmo-preset.disabled { opacity: 0.55; cursor: not-allowed; }
-.hnmo-btn { padding: 3px 6px; border: 1px solid #64748b; background-color: #334155; text-align: center; cursor: pointer; pointer-events: auto; }
+.hnmo-btn { padding: 3px 6px; border: 1px solid #c89b3c; background-color: #1e222d; text-align: center; cursor: pointer; pointer-events: auto; }
 .hnmo-btn.disabled { opacity: 0.55; cursor: not-allowed; }
-.hnmo-stat-row { display: flex; flex-direction: row; justify-content: space-between; padding: 2px 4px; background-color: #161b26; color: #cbd5e1; }
+.hnmo-stat-row { display: flex; flex-direction: row; justify-content: space-between; padding: 2px 4px; background-color: #161922; color: #cbd5e1; }
+.hnmo-divider { height: 1px; background-color: #5a4b32; margin: 2px 0; }
+.mhc-btn-row { display: flex; flex-direction: row; }
+.mhc-btn-row > .hnmo-btn { flex: 1 1 0; min-width: 0; }
+.mhc-btn-row > .hnmo-btn + .hnmo-btn { margin-left: 3px; }
 .hnmo-divider { height: 1px; background-color: rgba(255, 255, 255, 36); margin: 3px 0; }
 .mhc-btn-row { display: flex; flex-direction: row; }
 .mhc-btn-row > .hnmo-btn { flex: 1 1 0; min-width: 0; }

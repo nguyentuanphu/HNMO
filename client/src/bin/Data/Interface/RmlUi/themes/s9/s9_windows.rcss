@@ -1085,6 +1085,15 @@
 .s9w-mu_helper_config .mhc-chip { flex: 1 1 0; margin-right: 6px; height: 21px; padding: 3px 8px; box-sizing: border-box; background-color: transparent; border-width: 0px; border-radius: 0px; decorator: tiled-horizontal(s9tex://textfield01.png, s9tex://textfield02.png, s9tex://textfield03.png); }
 .s9w-mu_helper_config #mhc_sticky_top .mhc-chip.active { background-color: transparent; border-width: 0px; color: #80e060; }
 .s9w-mu_helper_config #mhc_sticky_top #mhc_tier { color: #ffe0a0; }
+.s9w-mu_helper_config .mhc-tab-bar { display: flex; flex-direction: row; flex-wrap: wrap; margin-top: 2px; }
+.s9w-mu_helper_config .mhc-tab { flex: 1 1 30%; min-width: 0; min-height: 24px; margin: 1px; padding: 3px 4px; box-sizing: border-box; background-color: transparent; border-width: 0px; text-align: center; cursor: pointer; pointer-events: auto; decorator: image(s9tex://btn_s01.png fill); }
+.s9w-mu_helper_config .mhc-tab:hover { decorator: image(s9tex://btn_s02.png fill); }
+.s9w-mu_helper_config .mhc-tab:active { decorator: image(s9tex://btn_s03.png fill); }
+.s9w-mu_helper_config .mhc-tab.active { decorator: image(s9tex://btn_select_1.png fill); }
+.s9w-mu_helper_config .mhc-tab .mh-text { color: #d8c8a0; white-space: nowrap; }
+.s9w-mu_helper_config .mhc-tab.active .mh-text { color: #ffffff; font-weight: bold; }
+.s9w-mu_helper_config .mhc-tab-panel { display: flex; flex-direction: column; }
+.s9w-mu_helper_config .mhc-tab-panel > * + * { margin-top: 4px; }
 .s9w-mu_helper_config .mhc-preset-strip .hnmo-preset { flex: 0 0 138px; width: 138px; margin: 0px 1px 2px 1px; }
 .s9w-mu_helper_config .mhc-chip-btn,
 .s9w-mu_helper_config .mhc-preset-strip .hnmo-preset,
