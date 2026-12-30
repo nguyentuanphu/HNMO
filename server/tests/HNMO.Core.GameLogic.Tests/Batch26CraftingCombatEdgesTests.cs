@@ -376,20 +376,9 @@ internal sealed class Batch26CraftingCombatEdgesTests
 
             Assert.Multiple(() =>
             {
-                Assert.That(target.HasEffect(MasterSkillProcs.StunEffectNumber), Is.False, "Skill hit should not trigger MaceMasteryStunChance.");
+                Assert.That(target.HasEffect(MasterSkillProcs.StunEffectNumber), Is.True, "Mace stun should apply on both skill and normal hits when a mace is equipped.");
                 Assert.That(target.HasEffect(MasterSkillProcs.SlowEffectNumber), Is.True, "Crystal Sword ice should apply.");
             });
-
-            attacker.Attributes.AddElement(new SimpleElement(1000f, AggregateType.AddRaw), Stats.AttackRatePvp);
-            attacker.Attributes.AddElement(new SimpleElement(100f, AggregateType.AddRaw), Stats.MinimumPhysBaseDmg);
-            attacker.Attributes.AddElement(new SimpleElement(100f, AggregateType.AddRaw), Stats.MaximumPhysBaseDmg);
-            attacker.Attributes.AddElement(new SimpleElement(1f, AggregateType.AddRaw), Stats.AttackDamageIncrease);
-            target.Attributes!.AddElement(new SimpleElement(10000f, AggregateType.AddRaw), Stats.MaximumHealth);
-            target.Attributes[Stats.CurrentHealth] = 10000f;
-            target.Attributes.AddElement(new SimpleElement(0.5f, AggregateType.AddRaw), Stats.DamageReceiveDecrement);
-            var normalHit = await attacker.AttackAsync(target, null).ConfigureAwait(false);
-            Assert.That(normalHit?.Hit.TotalDamage, Is.GreaterThan(0));
-            Assert.That(target.HasEffect(MasterSkillProcs.StunEffectNumber), Is.True, "Normal mace hit should apply MaceMasteryStunChance.");
 
             // Sleep base chance 0.1 + bonus 0.25 = 0.35 > roll 0.2 -> applies.
             var sleepDef = new Model.MagicEffectDefinition

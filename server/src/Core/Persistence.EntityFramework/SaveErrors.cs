@@ -5,6 +5,7 @@
 namespace HNMO.Persistence.EntityFramework;
 
 using System.Collections.Generic;
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -16,6 +17,7 @@ public static class SaveErrors
     /// <returns><c>true</c>, if it may be tried again.</returns>
     public static bool IsTransient(Exception exception) => (exception is PersistenceConflictException { InnerException: { } cause } ? cause : exception) switch
     {
+        InvalidOperationException { InnerException: DbException or TimeoutException } => false,
         ObjectDisposedException => false,
         DbUpdateConcurrencyException or InvalidOperationException or ArgumentNullException => true,
         NullReferenceException or IndexOutOfRangeException or KeyNotFoundException => true,

@@ -11,40 +11,27 @@ using System.Threading;
 /// </summary>
 internal static class BackgroundWork
 {
+    private static readonly ExecutionContext Clean = CaptureClean();
+
     /// <summary>
-    /// Starts the work. It doesn't belong to what its caller is just doing, so that for example a monster isn't taken for a part of the
-    /// work of the player who was the first one on its map.
+    /// Starts the work synchronously up to its first await on a clean execution context so it doesn't belong to what its caller is just doing,
+    /// while still registering timers and fast in-memory state transitions before returning.
     /// </summary>
     /// <param name="work">The work.</param>
     /// <returns>The task of the work.</returns>
     public static Task StartAsync(Func<Task> work)
     {
-        if (ExecutionContext.IsFlowSuppressed())
-        {
-            return Task.Run(work);
-        }
+        Task? task = null;
+        ExecutionContext.Run(Clean, _ => task = work(), null);
+        return task!;
+    }
 
-        // Run the delegate on a clean ExecutionContext (zero inherited AsyncLocal / ContextStack)
-        // while waiting only for its synchronous prefix up to the first await so timers and
-        // fast in-memory state transitions are registered before StartAsync returns.
-        using var started = new ManualResetEventSlim();
-        Task task;
-        using (ExecutionContext.SuppressFlow())
-        {
-            task = Task.Run(() =>
-            {
-                try
-                {
-                    return work();
-                }
-                finally
-                {
-                    started.Set();
-                }
-            });
-        }
-
-        started.Wait();
-        return task;
+    private static ExecutionContext CaptureClean()
+    {
+        ExecutionContext? clean = null;
+        var thread = new Thread(() => clean = ExecutionContext.Capture());
+        thread.UnsafeStart();
+        thread.Join();
+        return clean!;
     }
 }

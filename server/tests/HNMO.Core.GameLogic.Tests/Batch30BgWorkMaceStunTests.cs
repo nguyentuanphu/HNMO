@@ -46,7 +46,7 @@ internal sealed class Batch30BgWorkMaceStunTests : ActionTestBase
         });
     }
 
-    /// <summary>Skill hits ignore passive MaceMasteryStunChance while applying MasteryStunChance, and normal mace hits apply only MaceMasteryStunChance.</summary>
+    /// <summary>SkillEffects applies MaceMasteryStunChance on both skill and normal hits when a mace is equipped, leaving MasteryStunChance solely for explicit skills.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task SkillEffectsKeepsMaceStunAndMasteryStunStrictlySeparateAsync()
@@ -54,23 +54,26 @@ internal sealed class Batch30BgWorkMaceStunTests : ActionTestBase
         this.World.HasStoredStates = false;
         this.World.Random = new AlwaysLowRandom();
         var (attacker, _) = await this.EnterAsync("Attacker30").ConfigureAwait(false);
+        var (noMaceAttacker, _) = await this.EnterAsync("NoMace30").ConfigureAwait(false);
         var (targetA, _) = await this.EnterAsync("Target30A").ConfigureAwait(false);
         var (targetB, _) = await this.EnterAsync("Target30B").ConfigureAwait(false);
         var (targetC, _) = await this.EnterAsync("Target30C").ConfigureAwait(false);
         await using var da = attacker.ConfigureAwait(false);
+        await using var dn = noMaceAttacker.ConfigureAwait(false);
         await using var dtA = targetA.ConfigureAwait(false);
         await using var dtB = targetB.ConfigureAwait(false);
         await using var dtC = targetC.ConfigureAwait(false);
 
         var effects = new SkillEffects(attacker.Attributes!, this.World.Clock, new AlwaysLowRandom());
+        var noMaceEffects = new SkillEffects(noMaceAttacker.Attributes!, this.World.Clock, new AlwaysLowRandom());
         var hit = new HitInfo(50, 0, default);
         var plainSkill = new AttackSkill(DamageType.Physical, 10);
 
-        // 1. Skill hit with IsMaceEquipped + MaceMasteryStunChance (no MasteryStunChance) must NOT stun.
+        // 1. Skill hit with IsMaceEquipped + MaceMasteryStunChance DOES stun.
         attacker.Attributes!.AddElement(new SimpleElement(1f, AggregateType.AddRaw), Stats.IsMaceEquipped);
         attacker.Attributes.AddElement(new SimpleElement(1f, AggregateType.AddRaw), Stats.MaceMasteryStunChance);
         await effects.ApplyAsync(plainSkill, attacker, targetA, hit).ConfigureAwait(false);
-        Assert.That(targetA.HasEffect(MasterSkillProcs.StunEffectNumber), Is.False);
+        Assert.That(targetA.HasEffect(MasterSkillProcs.StunEffectNumber), Is.True);
 
         // 2. Normal mace hit DOES stun with MaceMasteryStunChance.
         attacker.Attributes.AddElement(new SimpleElement(1000f, AggregateType.AddRaw), Stats.AttackRatePvp);
@@ -84,10 +87,10 @@ internal sealed class Batch30BgWorkMaceStunTests : ActionTestBase
         Assert.That(normalHit?.Hit.TotalDamage, Is.GreaterThan(0));
         Assert.That(targetB.HasEffect(MasterSkillProcs.StunEffectNumber), Is.True);
 
-        // 3. Skill hit WITH MasteryStunChance DOES stun.
-        attacker.Attributes.AddElement(new SimpleElement(1f, AggregateType.AddRaw), Stats.MasteryStunChance);
-        await effects.ApplyAsync(plainSkill, attacker, targetC, hit).ConfigureAwait(false);
-        Assert.That(targetC.HasEffect(MasterSkillProcs.StunEffectNumber), Is.True);
+        // 3. MasteryStunChance alone (no mace stun) does NOT stun via generic TryApplyAttributeProcsAsync on a plain skill hit.
+        noMaceAttacker.Attributes!.AddElement(new SimpleElement(1f, AggregateType.AddRaw), Stats.MasteryStunChance);
+        await noMaceEffects.ApplyAsync(plainSkill, noMaceAttacker, targetC, hit).ConfigureAwait(false);
+        Assert.That(targetC.HasEffect(MasterSkillProcs.StunEffectNumber), Is.False);
     }
 
     private sealed class AlwaysLowRandom : RandomSourceBase

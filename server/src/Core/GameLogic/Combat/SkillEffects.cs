@@ -51,29 +51,26 @@ public sealed class SkillEffects(IAttributeSystem attributes, IClock clock, IRan
         }
 
         await MasterSkillProcs.TryApplyAsync(skill, attacker, target, hit, this._lateDamage, random).ConfigureAwait(false);
-        await this.TryApplyAttributeProcsAsync(attacker, target, hit, isSkillHit: true).ConfigureAwait(false);
+        await this.TryApplyAttributeProcsAsync(attacker, target, hit).ConfigureAwait(false);
 
         return true;
     }
 
-    /// <summary>Applies weapon/mastery chance-based effects (mace/mastery stun, Crystal Sword ice) after a damaging hit.</summary>
+    /// <summary>Applies weapon/mastery chance-based effects (mace stun, Crystal Sword ice) after a damaging hit.</summary>
     /// <param name="attacker">The attacker.</param>
     /// <param name="target">The target.</param>
     /// <param name="hit">The hit information.</param>
-    /// <param name="isSkillHit"><c>true</c> for skill attacks (<c>MasteryStunChance</c> only); <c>false</c> for normal hits (<c>MaceMasteryStunChance</c> when a mace is equipped only).</param>
     /// <returns>The task.</returns>
-    internal async ValueTask TryApplyAttributeProcsAsync(ICombatant attacker, IAttackable target, HitInfo hit, bool isSkillHit = false)
+    internal async ValueTask TryApplyAttributeProcsAsync(ICombatant attacker, IAttackable target, HitInfo hit)
     {
         if (!target.IsAlive || hit.TotalDamage < 1 || attacker is not Player { Attributes: { } attackerAttributes })
         {
             return;
         }
 
-        var stunChance = isSkillHit
-            ? Math.Max(0f, attackerAttributes[Stats.MasteryStunChance])
-            : attackerAttributes[Stats.IsMaceEquipped] > 0
-                ? Math.Max(0f, attackerAttributes[Stats.MaceMasteryStunChance])
-                : 0f;
+        var stunChance = attackerAttributes[Stats.IsMaceEquipped] > 0
+            ? Math.Max(0f, attackerAttributes[Stats.MaceMasteryStunChance])
+            : 0f;
 
         if (stunChance > 0
             && !target.HasEffect(MasterSkillProcs.StunEffectNumber)
