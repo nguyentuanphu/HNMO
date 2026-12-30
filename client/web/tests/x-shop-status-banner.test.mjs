@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildXShopStatusBanner } from '../public/js/ui/xShopStatusBanner.js';
+import {
+  buildXShopStatusBanner,
+  filterVisibleCashShopPackages,
+  isCashShopPackageAvailable,
+} from '../public/js/ui/xShopStatusBanner.js';
 
 test('explains plugin-disabled, outside-safezone, and insufficient funds clearly in EN and VI', () => {
   const disabledEn = buildXShopStatusBanner(
@@ -46,4 +50,26 @@ test('hides banner and permits purchase when plugin is enabled, in safezone, and
   assert.equal(ok.visible, false);
   assert.equal(ok.canPurchase, true);
   assert.equal(ok.reason, undefined);
+});
+
+test('hides host-hidden, inactive, and server-omitted Cash Shop packages so no dead Buy button appears', () => {
+  const catalog = [
+    { id: 101, hidden: false, visible: true, isActive: true },
+    { id: 102, hidden: true, visible: true, isActive: true },
+    { id: 103, hidden: false, visible: false, isActive: true },
+    { id: 104, hidden: false, visible: true, isActive: false },
+    { id: 105 }, // omitted by server active catalog below
+  ];
+  const serverActiveIds = new Set([101, 102, 103, 104]);
+
+  const visible = filterVisibleCashShopPackages(catalog, serverActiveIds);
+  assert.deepEqual(visible.map((p) => p.id), [101]);
+
+  assert.equal(isCashShopPackageAvailable(catalog[0], serverActiveIds), true);
+  assert.equal(isCashShopPackageAvailable(catalog[1], serverActiveIds), false);
+  assert.equal(isCashShopPackageAvailable(catalog[2], serverActiveIds), false);
+  assert.equal(isCashShopPackageAvailable(catalog[3], serverActiveIds), false);
+  assert.equal(isCashShopPackageAvailable(catalog[4], serverActiveIds), false);
+  assert.equal(isCashShopPackageAvailable(null, serverActiveIds), false);
+  assert.deepEqual(filterVisibleCashShopPackages(null, serverActiveIds), []);
 });

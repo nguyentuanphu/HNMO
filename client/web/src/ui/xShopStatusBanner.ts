@@ -109,3 +109,43 @@ export function buildXShopStatusBanner(
     message: '',
   };
 }
+
+export interface CashShopCatalogPackage {
+  id: number | string;
+  hidden?: boolean;
+  visible?: boolean;
+  isActive?: boolean;
+}
+
+/**
+ * Returns true only when a Cash Shop package is explicitly active and not hidden
+ * by the host, and (when an active catalog ID allowlist is provided by the server)
+ * is present in that active catalog. Fail-closed so the X-Shop never renders a
+ * dead "Buy" button for hidden or omitted packages.
+ */
+export function isCashShopPackageAvailable(
+  pkg: CashShopCatalogPackage | null | undefined,
+  activeCatalogIds?: ReadonlySet<number | string> | readonly (number | string)[] | null,
+): boolean {
+  if (!pkg) return false;
+  if (pkg.hidden === true) return false;
+  if (pkg.visible === false) return false;
+  if (pkg.isActive === false) return false;
+
+  if (activeCatalogIds !== undefined && activeCatalogIds !== null) {
+    if (activeCatalogIds instanceof Set) {
+      return activeCatalogIds.has(pkg.id);
+    }
+    return (activeCatalogIds as readonly (number | string)[]).includes(pkg.id);
+  }
+
+  return true;
+}
+
+export function filterVisibleCashShopPackages<T extends CashShopCatalogPackage>(
+  packages: readonly T[] | null | undefined,
+  activeCatalogIds?: ReadonlySet<number | string> | readonly (number | string)[] | null,
+): T[] {
+  if (!packages || packages.length === 0) return [];
+  return packages.filter((pkg) => isCashShopPackageAvailable(pkg, activeCatalogIds));
+}
