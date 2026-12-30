@@ -35,6 +35,10 @@
       "kind": "helper",
       "note": "AutoPlay policy normalization and tier mapping helper."
     },
+    "autoPlayPresetsAndLoot.ts": {
+      "kind": "helper",
+      "note": "AutoPlay 7-class presets and Smart Loot Filter persistence helper."
+    },
     "autoPlayWindows.ts": {
       "kind": "desktop",
       "desktopRml": "mu_helper_config.rml"
@@ -111,6 +115,10 @@
       "kind": "desktop",
       "desktopRml": "command_window.rml"
     },
+    "communityLinksBanner.ts": {
+      "kind": "helper",
+      "note": "Strict HTTPS Discord/Zalo community links banner formatter."
+    },
     "communityWindow.ts": {
       "kind": "planned",
       "group": 5,
@@ -123,6 +131,10 @@
     "contrastPresetHelper.ts": {
       "kind": "helper",
       "note": "UI contrast preset selection and CSS token helper."
+    },
+    "crossHostDisclaimerModal.ts": {
+      "kind": "helper",
+      "note": "Mandatory EN/VI Cross-Host Arena disclaimer modal state and consent guard."
     },
     "currencyInputGuard.ts": {
       "kind": "helper",
@@ -204,6 +216,10 @@
       "group": 4,
       "targetRml": "gift_codes_window.rml"
     },
+    "googleSignInCookieHint.ts": {
+      "kind": "helper",
+      "note": "EN/VI Google Sign-In cookie-blocked helper hint model."
+    },
     "guide.ts": {
       "kind": "planned",
       "group": 2,
@@ -221,6 +237,10 @@
     "guildWindows.ts": {
       "kind": "desktop",
       "desktopRml": "guild_info.rml"
+    },
+    "hdVisualsProfile.ts": {
+      "kind": "helper",
+      "note": "HD character, wing, and skill visuals tier profile and fallback helper."
     },
     "hnmoPanel.ts": {
       "kind": "helper",
@@ -258,6 +278,10 @@
       "kind": "desktop",
       "desktopRml": "tooltip.rml"
     },
+    "itemUpgradeVisualProfile.ts": {
+      "kind": "helper",
+      "note": "Item upgrade glow (+0..+15) and HD Effects visual profile helper."
+    },
     "itemWindows.ts": {
       "kind": "helper",
       "note": "Shared inventory/vault item grid helper"
@@ -293,6 +317,10 @@
       "kind": "web-only",
       "reason": "Player page of the website: shows a character while its player is away; the desktop client shows the character itself"
     },
+    "liveEventBossHud.ts": {
+      "kind": "helper",
+      "note": "Compact toggleable EN/VI Live Event and Boss Tracker HUD model."
+    },
     "liveEventsAuthGate.ts": {
       "kind": "helper",
       "note": "Fail-closed live events authenticated access gate helper."
@@ -324,6 +352,10 @@
     "loadingScreen.ts": {
       "kind": "desktop",
       "desktopRml": "loading.rml"
+    },
+    "lowSpecOfficePreset.ts": {
+      "kind": "helper",
+      "note": "Office PC / Low-Spec compatibility graphics preset and detector."
     },
     "luckyItemWindow.ts": {
       "kind": "desktop",
@@ -390,6 +422,10 @@
     "mobileHud.ts": {
       "kind": "web-only",
       "reason": "Mobile browser viewport HUD; desktop uses keyboard/mouse hud_status.rml"
+    },
+    "mobileHudAndPowerSaver.ts": {
+      "kind": "helper",
+      "note": "Mobile touch HUD (virtual joystick, skill wheel) and 15fps Power Saver helper."
     },
     "mountChainWindow.ts": {
       "kind": "planned",
@@ -566,6 +602,10 @@
       "kind": "helper",
       "note": "Tells when a window's system isn't available (the Arena, a switched-off feature); no window of its own"
     },
+    "serverRulesSummaryCard.ts": {
+      "kind": "helper",
+      "note": "Read-only EN/VI Server Info and Rules Summary Card model."
+    },
     "serverSelectWindow.ts": {
       "kind": "desktop",
       "desktopRml": "server_select.rml"
@@ -624,6 +664,10 @@
       "group": 1,
       "targetRml": "ultimate_autoplay_window.rml"
     },
+    "uxTransmogDropAndClassic15.ts": {
+      "kind": "helper",
+      "note": "Smart +/- gear compare, live drop guide, transmog wardrobe, and Classic +15 alpha helper."
+    },
     "vaultMarketRichFormatter.ts": {
       "kind": "helper",
       "note": "Vault and market rich listing formatting helper."
@@ -641,6 +685,10 @@
       "group": 6,
       "targetRml": "vip_window.rml"
     },
+    "wave2SchemaContracts.ts": {
+      "kind": "helper",
+      "note": "Client-side v1 schema contract validators for HD visuals, AutoPlay/Loot, and Cross-Host gate."
+    },
     "windowFold.ts": {
       "kind": "helper",
       "note": "Puts the open windows of the touch HUD away and brings them back"
@@ -649,6 +697,10 @@
       "kind": "planned",
       "group": 3,
       "targetRml": "world_boss_window.rml"
+    },
+    "xShopStatusBanner.ts": {
+      "kind": "helper",
+      "note": "Actionable EN/VI X-Shop status banner and hidden/omitted package filter guard."
     }
   }
 }
