@@ -191,7 +191,7 @@ Items kept cleanly outside Core without speculative stubs:
 - Activity-log archiver
 - Storage overflow recovery, quarantine, and expiry
 
-## 7. Final Verified Parity Status (Batches #23–#46)
+## 7. Final Verified Parity Status (Batches #23–#47)
 
 - **Live PostgreSQL 16.16 verified green through Batch #35 (`57d4c6d5`):** `0` blockers, `0` heavy faults, zero EF migrations (`20261225024943_GameBaseline` single baseline migration intact).
   - MultiVault active-page identity, `1.0.9` `hnmo.player_feature_state` startup loading (`HnmoFeatureStateCache`), `buy` preserving previously bought pages, and `pendingPurchases` receipt verification (`hnmo-extra-vault:{login}:{operation}`).
@@ -226,8 +226,10 @@ Items kept cleanly outside Core without speculative stubs:
   - Security & combat hardening (`b8900bad`): `CashShopBoughtProduct.TryReadLegacyGiftMessage` / `SanitizeGiftMessage` enforce exact ordinal `Kind == "cash-shop-bought-product-v1"` AND matching `StorageItemId == item.Id` (leaving unverified/forged JSON untouched as plain text); `BasicMonsterIntelligence` enforces a 10-second no-player-hit cooldown before restoring health on leash (`ResetLastPlayerHit()` on `Monster.OnRevived()`).
 - **Batch #45 verified cleanly (`02571ad9`, zero new EF migrations; full 12-suite green `13,309/0/268`, 0w/0e/0h):**
   - Gameplay & durability fixes (`47b6f5b7`, `a5fb6cd7`): `SkillCosts.GetHealthAfterElectricSpike` preserves `>= 1f` HP on party members (preventing `0 < hp < 1` limbo); `FenrirUpgrade.HasColorOption` enforces single color (`Black`/`Blue`/`Gold`, `BUG-ACTIONS-08`); `SimpleItemCraftingHandler.RequiredItemMatches` restricts `+10..+15` upgrades to upgradeable equipment slots (`<= WingsSlot`, rejecting Box of Kundun, rings, seeds, orbs across S6.3/S9/Classic); `ItemExtensions.CanLevelBeUpgraded` rejects Dark Raven for Jewels of Bless/Soul.
-- **Batch #46 landed (zero new EF migrations; pending full 12-suite & Acting Main verification):**
+- **Batch #46 verified cleanly (`9fa62783`, zero new EF migrations; full 12-suite green `13,336/0/268`, 0w/0e/0h):**
   - Player death & state-machine durability (`9f776c48`, `a957358d`): `Player.ReturnAsync` sets `ChangingMap` before `LeaveMap()`; repeated `ClientReadyAfterMapChangeAsync` clears stale `ChangingMap` (when `_destination is null`); `UpdateStateOfLifeAsync` kills cleanly under leftover `NpcDialogOpened` or stale `ChangingMap`; `PlayerFight` and `Player.ReviveIfDead` reject/recover `<= 0` and non-finite/`NaN` HP on entry, disconnect, and map-move; `AttributeValueExtensions` / `ClientValueExtensions` / `Player.GetWhole` display fractional `0 < HP < 1` as `1` (never `0`) across all 16 audited stats/health wire packets.
+- **Batch #47 landed (zero new EF migrations; pending full 12-suite & Acting Main verification):**
+  - Trade-exit deadlock & Vault/Chaos disconnect durability (`156190f5`, `80c34e67`): `StateMachine.StateChangedAfterRelease` fires `IPlayerStateChangedPlugIn` strictly after releasing `_turn` and `_surroundingTransition` (eliminating `StateMachine._turn` -> `PlayerPersistence._turn` AB-BA deadlock on trade exit and respawn while keeping `MaximumConnectionsPerIpPlugIn` ordering intact); `Player.TrySyncMixBackup(npc)` clears stale pre-mix `BackupInventory` when `OpenedNpc` changed mid-mix; `IsLeaving` guards added to `MoveItemAction`, `ItemCraftAction`, `TryDepositVaultMoney`, and `TryTakeVaultMoney`; post-`await` window/item/state re-validation added in `MoveItemAction` and `ItemCraftAction`.
 - **Still intentionally deferred / outside Core:**
   - `GuildMember.LastSeenUtc` (requires an EF schema migration; held under zero-migration rule).
   - Arena SSO ticket issuer service (Action `1` returns `ticket: ""` with localized message until host issuer is wired).
