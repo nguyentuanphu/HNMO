@@ -333,6 +333,7 @@ interface ISkillCooldownGuard
   Boolean IsEnabledForSeason(String season)
   Int32 ComputeRequiredIntervalMs(Int32 attackSpeed, SkillCooldownPolicy policy)
   SkillCooldownCheckResult EvaluateAndRecord(Guid playerId, Int16 skillNumber, Int32 attackSpeed, SkillCooldownPolicy policy)
+  SkillCooldownCheckResult EvaluateAndRecord(Guid playerId, Int16 skillNumber, Int32 attackSpeed, SkillCooldownPolicy policy, Boolean isLearned)
   Void RemovePlayer(Guid playerId)
   Int32 CleanupStaleEntries(TimeSpan maxIdle)
 

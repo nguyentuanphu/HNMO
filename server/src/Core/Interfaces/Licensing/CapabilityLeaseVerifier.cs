@@ -4,6 +4,7 @@
 
 namespace HNMO.Interfaces;
 
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading;
 
@@ -19,7 +20,7 @@ public sealed class CapabilityLeaseVerifier : ICapabilityLeaseVerifier
     private readonly TimeProvider _timeProvider;
     private readonly int _maximumTrackedNonces;
     private readonly Lock _syncRoot = new();
-    private readonly Dictionary<string, DateTimeOffset> _usedNonces = new(StringComparer.Ordinal);
+    private readonly Dictionary<NonceKey, TrackedLease> _usedNonces = [];
 
     /// <summary>Initializes a new instance of the <see cref="CapabilityLeaseVerifier"/> class.</summary>
     /// <param name="signatureVerifier">Delegate verifying <c>(payload, signature)</c> bytes (for example Ed25519).</param>
@@ -86,12 +87,20 @@ public sealed class CapabilityLeaseVerifier : ICapabilityLeaseVerifier
             return new CapabilityLeaseVerificationResult(CapabilityLeaseVerificationStatus.RealmNotAllowed, claims, "Requested realm is not permitted by this lease.");
         }
 
+        var nonceKey = new NonceKey(
+            claims.HostId.ToUpperInvariant(),
+            requestedRealm.ToUpperInvariant(),
+            claims.Nonce.ToUpperInvariant());
+        var leaseDigest = ComputeLeaseDigest(payload, signature);
+
         lock (this._syncRoot)
         {
             this.PruneExpiredLocked(nowUtc);
-            if (this._usedNonces.ContainsKey(claims.Nonce))
+            if (this._usedNonces.TryGetValue(nonceKey, out var existing))
             {
-                return new CapabilityLeaseVerificationResult(CapabilityLeaseVerificationStatus.ReplayedNonce, claims, "Lease nonce has already been used.");
+                return existing.Digest.AsSpan().SequenceEqual(leaseDigest)
+                    ? new CapabilityLeaseVerificationResult(CapabilityLeaseVerificationStatus.Valid, claims, "Lease is valid.")
+                    : new CapabilityLeaseVerificationResult(CapabilityLeaseVerificationStatus.ReplayedNonce, claims, "Lease nonce has already been used for a different lease.");
             }
 
             if (this._usedNonces.Count >= this._maximumTrackedNonces)
@@ -99,10 +108,23 @@ public sealed class CapabilityLeaseVerifier : ICapabilityLeaseVerifier
                 return new CapabilityLeaseVerificationResult(CapabilityLeaseVerificationStatus.ReplayedNonce, claims, "Replay nonce tracker capacity reached.");
             }
 
-            this._usedNonces[claims.Nonce] = claims.ExpUtc;
+            this._usedNonces[nonceKey] = new TrackedLease(claims.ExpUtc, leaseDigest);
         }
 
         return new CapabilityLeaseVerificationResult(CapabilityLeaseVerificationStatus.Valid, claims, "Lease is valid.");
+    }
+
+    private static byte[] ComputeLeaseDigest(ReadOnlySpan<byte> payload, ReadOnlySpan<byte> signature)
+    {
+        using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        Span<byte> len = stackalloc byte[4];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(len, payload.Length);
+        sha.AppendData(len);
+        sha.AppendData(payload);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(len, signature.Length);
+        sha.AppendData(len);
+        sha.AppendData(signature);
+        return sha.GetHashAndReset();
     }
 
     private void PruneExpiredLocked(DateTimeOffset nowUtc)
@@ -112,12 +134,12 @@ public sealed class CapabilityLeaseVerifier : ICapabilityLeaseVerifier
             return;
         }
 
-        List<string>? expired = null;
-        foreach (var (nonce, expUtc) in this._usedNonces)
+        List<NonceKey>? expired = null;
+        foreach (var (nonceKey, tracked) in this._usedNonces)
         {
-            if (expUtc <= nowUtc)
+            if (tracked.ExpUtc <= nowUtc)
             {
-                (expired ??= []).Add(nonce);
+                (expired ??= []).Add(nonceKey);
             }
         }
 
@@ -126,9 +148,13 @@ public sealed class CapabilityLeaseVerifier : ICapabilityLeaseVerifier
             return;
         }
 
-        foreach (var nonce in expired)
+        foreach (var nonceKey in expired)
         {
-            this._usedNonces.Remove(nonce);
+            this._usedNonces.Remove(nonceKey);
         }
     }
+
+    private readonly record struct NonceKey(string HostId, string Realm, string Nonce);
+
+    private readonly record struct TrackedLease(DateTimeOffset ExpUtc, byte[] Digest);
 }

@@ -90,6 +90,43 @@ internal sealed class BossContributionAndCooldownTests
         Assert.That(tracker.GetSnapshot(bossId).Entries, Is.Empty);
     }
 
+    /// <summary>A 41st attacker dealing many moderate hits totaling #1 damage is never evicted mid-fight and ranks #1 in the final top-40 snapshot.</summary>
+    [Test]
+    public void BossLedgerAccumulatesAllAttackersAndRanksTopFortyAtSnapshot()
+    {
+        var tracker = new BoundedBossContributionTracker(new BossContributionOptions(MaximumAttackers: 40, Enabled: true));
+        var bossId = Guid.NewGuid();
+        var now = DateTime.UtcNow;
+        tracker.BeginEncounter(bossId, bossMaxHealth: 100_000);
+
+        for (var i = 1; i <= 40; i++)
+        {
+            tracker.RecordDamage(bossId, Guid.NewGuid(), Guid.Empty, damage: 1_000 + i, mapNumber: 0, x: 100, y: 100, hitUtc: now.AddSeconds(i));
+        }
+
+        // Attacker #41 deals 50 moderate hits of 100 damage each = 5,000 total (#1 overall).
+        var leaderId = Guid.NewGuid();
+        for (var hit = 0; hit < 50; hit++)
+        {
+            tracker.RecordDamage(bossId, leaderId, Guid.Empty, damage: 100, mapNumber: 0, x: 100, y: 100, hitUtc: now.AddSeconds(100 + hit));
+        }
+
+        // Remaining attackers 42..50 deal small hits.
+        for (var i = 42; i <= 50; i++)
+        {
+            tracker.RecordDamage(bossId, Guid.NewGuid(), Guid.Empty, damage: 50, mapNumber: 0, x: 100, y: 100, hitUtc: now.AddSeconds(200 + i));
+        }
+
+        var snapshot = tracker.GetSnapshot(bossId);
+        Assert.Multiple(() =>
+        {
+            Assert.That(snapshot.Entries, Has.Count.EqualTo(40));
+            Assert.That(snapshot.EvictedCount, Is.EqualTo(10));
+            Assert.That(snapshot.Entries[0].CharacterId, Is.EqualTo(leaderId));
+            Assert.That(snapshot.Entries[0].TotalDamage, Is.EqualTo(5_000));
+        });
+    }
+
     /// <summary>Eligibility requires 0.5% damage share (or qualifying party sum) and party proximity to the boss.</summary>
     [Test]
     public void BossLedgerEnforcesDamageShareThresholdAndPartyProximity()
@@ -201,6 +238,41 @@ internal sealed class BossContributionAndCooldownTests
         Assert.That(guard.CleanupStaleEntries(TimeSpan.FromMinutes(5)), Is.EqualTo(1));
         Assert.That(guard.CleanupStaleEntries(TimeSpan.FromMinutes(5)), Is.EqualTo(0));
         guard.RemovePlayer(playerId);
+    }
+
+    /// <summary>Unlearned skill IDs are denied without entering the 32-slot tracker or evicting active learned skills.</summary>
+    [Test]
+    public void UnlearnedSkillsDoNotEvictLearnedSkillCooldowns()
+    {
+        var clock = new TestMonotonicTimeProvider();
+        var policy = new SkillCooldownPolicy(
+            BaseCooldownMs: 600,
+            AgilitySpeedFactor: 0.0,
+            MinimumAnimationFloorMs: 600,
+            ToleranceMs: 0,
+            MaximumTrackedSkillsPerPlayer: 32,
+            StaleEntryMinutes: 5,
+            Enabled: true);
+        var guard = new SkillCooldownGuard(policy, clock);
+        var playerId = Guid.NewGuid();
+
+        Assert.That(guard.EvaluateAndRecord(playerId, skillNumber: 1, attackSpeed: 0, policy, isLearned: true).IsAllowed, Is.True);
+
+        // Send 40 unlearned skill IDs (more than the 32-slot cap).
+        for (short unlearned = 100; unlearned < 140; unlearned++)
+        {
+            var res = guard.EvaluateAndRecord(playerId, unlearned, attackSpeed: 0, policy, isLearned: false);
+            Assert.That(res.IsAllowed, Is.False);
+        }
+
+        // Learned skill #1 must still be on cooldown (not evicted).
+        clock.Advance(TimeSpan.FromMilliseconds(200));
+        var check = guard.EvaluateAndRecord(playerId, skillNumber: 1, attackSpeed: 0, policy, isLearned: true);
+        Assert.Multiple(() =>
+        {
+            Assert.That(check.IsAllowed, Is.False);
+            Assert.That(check.RemainingMs, Is.EqualTo(400));
+        });
     }
 
     private sealed class TestMonotonicTimeProvider : TimeProvider

@@ -29,6 +29,18 @@ public interface ISkillCooldownGuard
     /// <returns>The cooldown check outcome.</returns>
     SkillCooldownCheckResult EvaluateAndRecord(Guid playerId, short skillNumber, int attackSpeed, SkillCooldownPolicy policy);
 
+    /// <summary>Evaluates whether <paramref name="playerId"/> may use <paramref name="skillNumber"/> and records the tick only when <paramref name="isLearned"/> is <c>true</c>.</summary>
+    /// <param name="playerId">The player or character identifier.</param>
+    /// <param name="skillNumber">The skill number.</param>
+    /// <param name="attackSpeed">Effective character attack speed.</param>
+    /// <param name="policy">Policy parameters to apply.</param>
+    /// <param name="isLearned">Whether the character has actually learned the skill.</param>
+    /// <returns>The cooldown check outcome; unlearned skills are denied without modifying tracked state.</returns>
+    SkillCooldownCheckResult EvaluateAndRecord(Guid playerId, short skillNumber, int attackSpeed, SkillCooldownPolicy policy, bool isLearned)
+        => isLearned
+            ? this.EvaluateAndRecord(playerId, skillNumber, attackSpeed, policy)
+            : new SkillCooldownCheckResult(false, this.ComputeRequiredIntervalMs(attackSpeed, policy), 0, 0);
+
     /// <summary>Removes all tracked skill timestamps for <paramref name="playerId"/>.</summary>
     /// <param name="playerId">The player identifier.</param>
     void RemovePlayer(Guid playerId);
