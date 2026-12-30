@@ -112,12 +112,16 @@ public static class ClassicRules
         !Active || AllowedMaps.Contains((mapNumber, discriminator));
 
     /// <summary>Gets a value indicating whether the skill combo of the Blade Knight may be used; it came with 0.97p.</summary>
-    public static bool IsSkillComboAllowed => !Active;
+    public static bool IsSkillComboAllowed =>
+        !Active || Classic.ClassicQuirksEvaluator.IsCurrentToggleActive(static c => c.ClassicAllowPost097dSkillsAndCombo);
 
     /// <summary>Gets whether players may learn and use skill <paramref name="skillNumber"/> in Classic 0.97d (or outside Classic).</summary>
     /// <param name="skillNumber">The skill number.</param>
     /// <returns><c>true</c> if allowed.</returns>
-    public static bool IsSkillAllowed(short skillNumber) => !Active || AllowedSkillNumbers.Contains(skillNumber);
+    public static bool IsSkillAllowed(short skillNumber) =>
+        !Active || Classic.ClassicQuirksEvaluator.IsClassicSkillAllowed(
+            skillNumber,
+            Classic.ClassicQuirksEvaluator.IsCurrentToggleActive(static c => c.ClassicAllowPost097dSkillsAndCombo));
 
     /// <summary>Gets whether quest (<paramref name="group"/>, <paramref name="number"/>) is allowed in Classic 0.97d (or outside Classic).</summary>
     /// <param name="group">The quest group.</param>
