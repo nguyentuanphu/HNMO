@@ -733,6 +733,17 @@ void CSItemOption::getAllAddStateOnlyAddValue(std::uint16_t* AddStrength, std::u
     getAllAddState(AddStrength, AddDexterity, AddEnergy, AddVitality, AddCharisma);
 }
 
+void CSItemOption::getAllAddStateOnlyAddValue(std::uint32_t* AddStrength, std::uint32_t* AddDexterity, std::uint32_t* AddEnergy, std::uint32_t* AddVitality, std::uint32_t* AddCharisma) const
+{
+    std::uint16_t s = 0, d = 0, e = 0, v = 0, c = 0;
+    getAllAddStateOnlyAddValue(&s, &d, &e, &v, &c);
+    *AddStrength = s;
+    *AddDexterity = d;
+    *AddEnergy = e;
+    *AddVitality = v;
+    *AddCharisma = c;
+}
+
 void CSItemOption::getAllAddOptionStatesbyCompare(std::uint16_t* Strength, std::uint16_t* Dexterity, std::uint16_t* Energy, std::uint16_t* Vitality, std::uint16_t* Charisma, std::uint16_t iCompareStrength, std::uint16_t iCompareDexterity, std::uint16_t iCompareEnergy, std::uint16_t iCompareVitality, std::uint16_t iCompareCharisma)
 {
     for (int i = EQUIPMENT_WEAPON_RIGHT; i < MAX_EQUIPMENT; ++i)

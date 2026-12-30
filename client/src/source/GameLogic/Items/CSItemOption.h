@@ -212,6 +212,7 @@ public:
     void	getAllAddOptionStatesbyCompare(std::uint32_t* Strength, std::uint32_t* Dexterity, std::uint32_t* Energy, std::uint32_t* Vitality, std::uint32_t* Charisma, std::uint32_t iCompareStrength, std::uint32_t iCompareDexterity, std::uint32_t iCompareEnergy, std::uint32_t iCompareVitality, std::uint32_t iC);
 
     void	getAllAddStateOnlyAddValue(std::uint16_t* AddStrength, std::uint16_t* AddDexterity, std::uint16_t* AddEnergy, std::uint16_t* AddVitality, std::uint16_t* AddCharisma) const; // Gets only the added stats of the active ancient set options plus bonus options
+    void	getAllAddStateOnlyAddValue(std::uint32_t* AddStrength, std::uint32_t* AddDexterity, std::uint32_t* AddEnergy, std::uint32_t* AddVitality, std::uint32_t* AddCharisma) const;
 };
 
 #define g_csItemOption CSItemOption::GetSingleton ()
