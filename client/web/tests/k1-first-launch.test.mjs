@@ -219,6 +219,7 @@ test('L3 UX: one tick for both ways waits until the agreement was opened, button
     els.haDisclaimerCheck.checked = true;
     els.haDisclaimerCheck.dispatch('change');
     assert.equal(els.haStatusMsg.classList.contains('d-none'), true);
+    els.haServerName = Object.assign(makeEl('haServerName'), { value: 'Saigon MU' });
     els.haName = Object.assign(makeEl('haName'), { value: 'admin' });
     els.haPassword = Object.assign(makeEl('haPassword'), { value: 'twelve-letters' });
     els.haConfirm = Object.assign(makeEl('haConfirm'), { value: 'twelve-letters' });
