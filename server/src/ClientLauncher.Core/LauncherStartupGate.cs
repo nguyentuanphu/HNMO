@@ -68,6 +68,25 @@ public static class LauncherStartupGate
     }
 
     /// <summary>
+    /// Evaluates <see cref="PreReleaseStartupGate"/> using default launcher and user-data directories.
+    /// </summary>
+    /// <param name="launcherDirectory">Optional launcher directory override (defaults to <see cref="AppContext.BaseDirectory"/>).</param>
+    /// <param name="userDataDirectory">Optional user-data directory override (defaults to <see cref="ServerCatalog.GetUserDataDirectory"/>).</param>
+    /// <returns>Gate decision (<see cref="PreReleaseGateResult"/>).</returns>
+    public static PreReleaseGateResult EvaluateDefaultLauncherFolder(
+        string? launcherDirectory = null,
+        string? userDataDirectory = null)
+    {
+        var appDir = string.IsNullOrWhiteSpace(launcherDirectory) ? AppContext.BaseDirectory : launcherDirectory;
+        var dataDir = string.IsNullOrWhiteSpace(userDataDirectory)
+            ? (Path.GetDirectoryName(ServerCatalog.GetCatalogFilePath())
+               ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HNMO"))
+            : userDataDirectory;
+        Directory.CreateDirectory(dataDir);
+        return EvaluateLauncherFolder(appDir, dataDir);
+    }
+
+    /// <summary>
     /// Extracts the canonical copyright banner and computes <c>copyrightBannerSha256</c> and
     /// <c>releaseMetadataSha256</c> for manifest binding and tamper detection.
     /// </summary>

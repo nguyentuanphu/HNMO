@@ -6,9 +6,11 @@ namespace HNMO.ClientLauncher;
 
 using System.IO;
 using System.IO.Pipes;
+using System.Net.Http;
 using System.Runtime.Versioning;
 using System.Text;
 using System.Windows.Forms;
+using HNMO.ClientLauncher.Core;
 
 /// <summary>
 /// The static main program.
@@ -95,6 +97,26 @@ internal static class Program
                 TryForwardJoinUriToPrimary(args[0]);
             }
 
+            return;
+        }
+
+        using var incidentHttp = new HttpClient { Timeout = AutoIncidentReporter.DefaultTimeout };
+        var reporter = AutoIncidentReporter.CreateDefault(incidentHttp);
+        reporter.RegisterUnhandledExceptionHooks();
+        Application.ThreadException += (_, e) =>
+            reporter.TryEnqueue(IncidentCategory.Crash, "P0", "desktop-launcher", e.Exception.GetType().Name, e.Exception.Message);
+
+        var gateResult = LauncherStartupGate.EvaluateDefaultLauncherFolder();
+        if (!gateResult.Allowed)
+        {
+            MessageBox.Show(gateResult.Message, "HNMO", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        var (sealOk, sealMessage) = LauncherStartupGate.VerifyCopyrightMetadataSeal(typeof(Program).Assembly, null, null, reporter);
+        if (!sealOk)
+        {
+            MessageBox.Show(sealMessage, "HNMO", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return;
         }
 

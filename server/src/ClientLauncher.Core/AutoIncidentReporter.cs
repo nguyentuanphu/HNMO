@@ -98,6 +98,55 @@ public sealed class AutoIncidentReporter
     public bool IsEnabled => this._enabled;
 
     /// <summary>
+    /// Creates a default <see cref="AutoIncidentReporter"/> using the current assembly version
+    /// and a deterministic anonymous 16-hex <c>installId</c>.
+    /// </summary>
+    public static AutoIncidentReporter CreateDefault(
+        HttpClient? httpClient = null,
+        string? version = null,
+        bool? explicitSetting = null)
+    {
+        var resolvedVersion = string.IsNullOrWhiteSpace(version)
+            ? ServerCatalog.GetAssemblyVersion(typeof(AutoIncidentReporter).Assembly)
+            : version.Trim();
+        var rawInstallSeed = $"{Environment.MachineName}|{Environment.UserName}|hnmo-install";
+        var installId = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(rawInstallSeed)))[..16];
+        return new AutoIncidentReporter(
+            httpClient ?? new HttpClient { Timeout = DefaultTimeout },
+            installId,
+            resolvedVersion,
+            explicitSetting);
+    }
+
+    /// <summary>
+    /// Registers <see cref="AppDomain.UnhandledException"/> and <see cref="TaskScheduler.UnobservedTaskException"/>
+    /// hooks to enqueue redacted crash telemetry without blocking shutdown.
+    /// </summary>
+    public void RegisterUnhandledExceptionHooks()
+    {
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+        {
+            var ex = args.ExceptionObject as Exception;
+            this.TryEnqueue(
+                IncidentCategory.Crash,
+                "P0",
+                "desktop-launcher",
+                ex?.GetType().Name ?? "UNHANDLED_EXCEPTION",
+                ex?.Message ?? "Unhandled domain exception.");
+        };
+
+        TaskScheduler.UnobservedTaskException += (_, args) =>
+        {
+            this.TryEnqueue(
+                IncidentCategory.Crash,
+                "P1",
+                "desktop-launcher",
+                args.Exception.GetType().Name,
+                args.Exception.Message);
+        };
+    }
+
+    /// <summary>
     /// Evaluates whether <c>Telemetry:AutoIncidentReport</c> is enabled, honoring
     /// <c>HNMO_DEVELOPER_HUB=off</c> and <c>HNMO_TELEMETRY_AUTO_REPORT=0</c>.
     /// </summary>
