@@ -12,6 +12,7 @@ using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Views;
 using HNMO.GameServer.Properties;
+using HNMO.GameServer.RemoteView;
 using HNMO.Interfaces;
 
 /// <summary>Handles <c>C1 F5:6F</c> requests returning a read-only live character attribute values snapshot.</summary>
@@ -52,7 +53,7 @@ public sealed class HnmoCharacterValuesRequestHandlerPlugIn : ISubPacketHandlerP
             vitality = (int)attributes[Stats.TotalVitality],
             energy = (int)attributes[Stats.TotalEnergy],
             leadership = (int)attributes[Stats.TotalLeadership],
-            health = (int)attributes[Stats.CurrentHealth],
+            health = (int)Math.Min(int.MaxValue, attributes.GetDisplayHealthInteger(Stats.CurrentHealth)),
             maxHealth = (int)attributes[Stats.MaximumHealth],
             mana = (int)attributes[Stats.CurrentMana],
             maxMana = (int)attributes[Stats.MaximumMana],

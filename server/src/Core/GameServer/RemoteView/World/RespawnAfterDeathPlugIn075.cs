@@ -28,7 +28,7 @@ public class RespawnAfterDeathPlugIn075(RemotePlayer player) : IRespawnAfterDeat
             player.Position.Y,
             (byte)player.GetMapNumber(),
             player.Rotation.ToPacketByte(),
-            attributes.GetShort(Stats.CurrentHealth),
+            attributes.GetDisplayHealthShort(Stats.CurrentHealth),
             attributes.GetShort(Stats.CurrentMana),
             (uint)character.Experience,
             (uint)player.Money)

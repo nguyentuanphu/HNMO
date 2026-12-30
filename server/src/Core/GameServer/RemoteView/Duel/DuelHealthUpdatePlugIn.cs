@@ -35,5 +35,20 @@ public class DuelHealthUpdatePlugIn(RemotePlayer player) : IDuelHealthUpdatePlug
         GetPercentage(duelRoom.Opponent, Stats.CurrentShield, Stats.MaximumShield));
 
     private static byte GetPercentage(Player fighter, AttributeDefinition current, AttributeDefinition maximum)
-        => fighter.Attributes is { } attributes && attributes[maximum] > 0 ? (byte)Math.Clamp(attributes[current] / attributes[maximum] * 100, 0, 100) : (byte)0;
+    {
+        if (fighter.Attributes is not { } attributes)
+        {
+            return 0;
+        }
+
+        var max = attributes[maximum];
+        var value = attributes[current];
+        if (!float.IsFinite(max) || max <= 0f || float.IsNaN(value) || value <= 0f)
+        {
+            return 0;
+        }
+
+        var min = current == Stats.CurrentHealth ? 1 : 0;
+        return (byte)Math.Clamp((double)value / max * 100.0, min, 100);
+    }
 }

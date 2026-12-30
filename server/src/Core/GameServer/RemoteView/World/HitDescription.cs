@@ -50,9 +50,10 @@ internal static class HitDescription
     /// <returns>A number up to 250; 255 if there is no highest value.</returns>
     /// <remarks>Unconfirmed: more than the highest value counts as all of it.</remarks>
     public static byte GetStatus(float current, float maximum)
-        => maximum == 0 || float.IsNaN(maximum) ? UnknownStatus
-            : current > 0 ? (byte)Math.Clamp(Math.Round((double)current / maximum * FullStatus, MidpointRounding.AwayFromZero), 0, FullStatus)
-            : (byte)0;
+        => !float.IsFinite(maximum) || maximum <= 0 ? UnknownStatus
+            : !float.IsNaN(current) && current > 0
+                ? (byte)Math.Clamp(Math.Round((double)current / maximum * FullStatus, MidpointRounding.AwayFromZero), 1, FullStatus)
+                : (byte)0;
 
     /// <summary>Gets the kind of damage, which gives the number its color.</summary>
     /// <param name="attributes">Describes the hit.</param>
