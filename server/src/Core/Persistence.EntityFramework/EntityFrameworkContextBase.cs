@@ -709,6 +709,24 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
 
         if (pendingCoinDeltas.Count == 0 && pendingGrantMarks.Count == 0)
         {
+            var isOpened = false;
+            if (isRelational
+                && this.Context.Database.CurrentTransaction is null
+                && this.Context.ChangeTracker.HasChanges()
+                && this.Context.Database.GetDbConnection().State != ConnectionState.Open)
+            {
+                try
+                {
+                    await this.Context.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+                    isOpened = true;
+                }
+                catch
+                {
+                    this._lastSaveFailedBeforeCommit = true;
+                    throw;
+                }
+            }
+
             try
             {
                 await this.Context.SaveChangesAsync(isStoredAtOnce, cancellationToken).ConfigureAwait(false);
@@ -724,6 +742,13 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
             {
                 this._lastSaveFailedBeforeCommit = true;
                 throw;
+            }
+            finally
+            {
+                if (isOpened)
+                {
+                    await this.Context.Database.CloseConnectionAsync().ConfigureAwait(false);
+                }
             }
         }
 
