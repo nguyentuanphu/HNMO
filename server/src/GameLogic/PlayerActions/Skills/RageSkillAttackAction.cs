@@ -51,14 +51,14 @@ public class RageSkillAttackAction
     public static List<IAttackable> SelectTargets(IAttackable player, IAttackable? explicitTarget, Point searchCenter, IEnumerable<IAttackable> candidates)
     {
         var targets = new List<IAttackable>(MaximumTargetsPerAttack);
-        if (explicitTarget is not null)
+        if (explicitTarget is not null && explicitTarget != player && explicitTarget.IsAlive && !explicitTarget.IsAtSafezone())
         {
             targets.Add(explicitTarget);
         }
 
         targets.AddRange(
             candidates
-                .Where(t => t != explicitTarget && t != player)
+                .Where(t => t != explicitTarget && t != player && t.IsAlive && !t.IsAtSafezone())
                 .Where(t => t is not Player)
                 .OrderBy(t => t.GetDistanceTo(searchCenter))
                 .Take(MaximumTargetsPerAttack - targets.Count));
@@ -140,6 +140,11 @@ public class RageSkillAttackAction
                 await Task.Delay(200).ConfigureAwait(false);
                 foreach (var target in targets)
                 {
+                    if (!player.IsAlive || player.IsAtSafezone() || !target.IsAlive || target.IsAtSafezone())
+                    {
+                        continue;
+                    }
+
                     var hitInfo = await target.AttackByAsync(player, skill, isCombo).ConfigureAwait(false);
                     if (hitInfo is not null)
                     {

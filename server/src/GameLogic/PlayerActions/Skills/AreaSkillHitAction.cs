@@ -20,7 +20,7 @@ public class AreaSkillHitAction
     {
         if (skill.Skill is not { } usedSkill
             || usedSkill.SkillType != SkillType.AreaSkillExplicitHits
-            || player.IsAtSafezone()
+            || !await AttackActionValidator.CanAttackAsync(player, usedSkill).ConfigureAwait(false)
             || !target.IsAlive
             || target.IsAtSafezone()
             || !target.CanBeHitByAreaSkill(player))

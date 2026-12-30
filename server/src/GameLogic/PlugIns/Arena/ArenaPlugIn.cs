@@ -249,6 +249,13 @@ public sealed class ArenaPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, IPe
         var gameConfiguration = player.GameContext.Configuration;
         this.ApplyLevelAndStats(character, gameConfiguration.MaximumLevel, player.GameContext.ExperienceTable);
 
+        // Strip learned master skills in Arena so master passives/actives cannot leak into Arena matches.
+        foreach (var masterSkill in character.LearnedSkills.Where(ls => ls.Skill?.MasterDefinition is not null).ToList())
+        {
+            character.LearnedSkills.Remove(masterSkill);
+            await player.PersistenceContext.DeleteAsync(masterSkill).ConfigureAwait(false);
+        }
+
         LearnSkills(player, character, characterClass, gameConfiguration);
 
         // Murderers from before the Arena knew no exemption couldn't play ranked duels.
@@ -322,7 +329,9 @@ public sealed class ArenaPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn, IPe
         SetStat(character, Stats.BaseVitality, template.Vitality);
         SetStat(character, Stats.BaseEnergy, template.Energy);
         SetStat(character, Stats.BaseLeadership, template.Leadership);
+        SetStat(character, Stats.MasterLevel, 0);
         character.LevelUpPoints = 0;
+        character.MasterLevelUpPoints = 0;
         character.Experience = level < experienceTable.Length ? experienceTable[level] : character.Experience;
         return true;
     }

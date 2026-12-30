@@ -49,9 +49,10 @@ internal class AreaSkillAttackHandlerPlugIn : IPacketHandlerPlugIn
 
         if (player.SkillList.GetSkill(message.SkillId) is { Skill.SkillType: SkillType.AreaSkillExplicitHits })
         {
-            // we don't need to return if it fails - it doesn't cause any damage, and the player
-            // still "pays" the mana and ag.
-            player.SkillHitValidator.TryRegisterAnimation(message.SkillId, message.AnimationCounter);
+            if (!player.SkillHitValidator.TryRegisterAnimation(message.SkillId, message.AnimationCounter))
+            {
+                return;
+            }
         }
 
         await this._attackAction.AttackAsync(player, message.ExtraTargetId, message.SkillId, new Point(message.TargetX, message.TargetY), message.Rotation).ConfigureAwait(false);
