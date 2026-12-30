@@ -232,7 +232,8 @@
                         <ScopeBadge Badge="@AdminNavScopeBadge.For(scopedEntry)" Id="page-scope-badge" />
                     }
                 </div>
-                <div class="d-flex align-items-center gap-2">
+                <div class="d-flex align-items-center flex-wrap gap-2">
+                    <AdminCommunityLinks />
                     <button type="button"
                             id="toggle-favourite-page"
                             class="btn btn-sm @(this.Preferences.IsFavourite(this.CurrentRouteKey) ? "btn-warning" : "btn-outline-secondary")"
@@ -254,6 +255,7 @@
         <article class="content px-4 py-3">
             <HostSettingsUnreadableBanner Page="@this.NavigationManager.Uri" />
             <HostUpdateBanner />
+            <PendingRestartBanner />
             <GoogleNoticeBanner />
             @if (this._isAdministrator && this.ServiceProvider.GetService<HNMO.Web.AdminPanel.Auth.HostAgreementService>() is { IsUnsaved: true })
             {

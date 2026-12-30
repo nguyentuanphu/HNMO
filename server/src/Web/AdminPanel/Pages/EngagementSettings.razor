@@ -1,0 +1,251 @@
+@page "/engagement-settings"
+@using System.Globalization
+@using HNMO.Web.AdminPanel.Services
+@using Microsoft.Extensions.DependencyInjection
+@inject IServiceProvider ServiceProvider
+
+<AdminPageTitle>@L("Engagement Settings", "Cài đặt Tương tác")</AdminPageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@L("Engagement Settings", "Cài đặt Tương tác")" />
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="h4 mb-0">@L("Engagement Settings", "Cài đặt Tương tác")</h1>
+    <InfoTip WhatItChangesEn="Configures Hub-gated Daily Quests & Free Pass, Off-Store, Weekly Rankings, and Guild Quest settings for this season."
+             WhatItChangesVi="Cấu hình Nhiệm vụ ngày & Thẻ miễn phí, Cửa hàng ngoại tuyến, Bảng xếp hạng tuần và Nhiệm vụ Bang hội cho season này."
+             ImpactEn="Takes effect for players immediately after saving without restarting the server."
+             ImpactVi="Áp dụng cho người chơi ngay sau khi lưu mà không cần khởi động lại server."
+             RequiresRestart="false" />
+</div>
+<PageHelp Text="@L("Configure Hub-gated engagement features (Daily Quests & Free Pass, Offline Personal Store, Weekly Rankings, and Guild Quest) for this season. All engagement features remain off by default until enabled.", "Cấu hình các tính năng tương tác qua Hub (Nhiệm vụ ngày & Thẻ miễn phí, Cửa hàng ngoại tuyến, Bảng xếp hạng tuần và Nhiệm vụ Bang hội) cho season này. Mọi tính năng đều mặc định tắt cho đến khi bạn bật.")" />
+
+@if (this._vm is { AnyHubEnabled: true } vm)
+{
+    <div class="container-fluid px-0" id="engagement-settings-page">
+        <div class="d-flex align-items-center justify-content-end mb-3">
+            @if (this._savedNotice)
+            {
+                <span class="badge text-bg-success" id="engagement-saved-badge">@L("Saved", "Đã lưu")</span>
+            }
+        </div>
+
+        @if (this._isDirty)
+        {
+            <div class="alert alert-warning d-flex align-items-center justify-content-between py-2" id="engagement-dirty-badge" role="status">
+                <span>@L("Unsaved changes", "Có thay đổi chưa lưu")</span>
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="engagement-discard-btn" @onclick="this.Discard">
+                    @L("Discard changes", "Hoàn tác thay đổi")
+                </button>
+            </div>
+        }
+        @if (vm.IsClassicRealm)
+        {
+            <div class="alert alert-info" id="engagement-classic-note" role="status">
+                @L("Off by default on Classic 0.97d servers", "Mặc định tắt trên server Classic 0.97d")
+            </div>
+        }
+
+        @if (vm.DailyQuestsHubEnabled)
+        {
+            <section class="card mb-3" id="engagement-daily-quests-card">
+                <div class="card-header d-flex align-items-center justify-content-between">
+                    <strong>@L("Daily Quests & Free Pass", "Nhiệm vụ ngày & Thẻ miễn phí")</strong>
+                    <span class="badge text-bg-secondary" id="daily-free-only-badge">@L("Free Track Only", "Chỉ nhánh miễn phí")</span>
+                </div>
+                <div class="card-body">
+                    <p class="small text-body-secondary mb-3">
+                        @L("Resets daily at 00:00 (Australia/Sydney)", "Làm mới mỗi ngày lúc 00:00 (Australia/Sydney)")
+                    </p>
+                    <div class="form-check form-switch mb-3">
+                        <input class="form-check-input" type="checkbox" id="daily-host-enabled"
+                               checked="@vm.Settings.DailyQuests.HostEnabled"
+                               @onchange="e => { vm.Settings.DailyQuests.HostEnabled = e.Value is true; this._isDirty = true; }" />
+                        <label class="form-check-label" for="daily-host-enabled">
+                            @L("Enable Daily Quests & Free Pass", "Bật Nhiệm vụ ngày & Thẻ miễn phí")
+                        </label>
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label" for="daily-season-key">@L("Season key", "Mã mùa")</label>
+                            <input class="form-control form-control-sm" id="daily-season-key" maxlength="32"
+                                   @bind="vm.Settings.DailyQuests.SeasonKey" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label" for="daily-duration-days">@L("Duration (days, 7–180)", "Thời lượng (ngày, 7–180)")</label>
+                            <input class="form-control form-control-sm" id="daily-duration-days" type="number" min="7" max="180"
+                                   @bind="vm.Settings.DailyQuests.DurationDays" />
+                        </div>
+                    </div>
+                </div>
+            </section>
+        }
+
+        @if (vm.OffStoreHubEnabled)
+        {
+            <section class="card mb-3" id="engagement-off-store-card">
+                <div class="card-header">
+                    <strong>@L("Offline Personal Store", "Cửa hàng ngoại tuyến (Off-Store)")</strong>
+                </div>
+                <div class="card-body">
+                    <p class="small text-body-secondary mb-3">
+                        @L("Off-Store can only be opened inside allowed safezones.", "Chỉ được mở Off-Store trong khu an toàn cho phép.")
+                    </p>
+                    <div class="form-check form-switch mb-3">
+                        <input class="form-check-input" type="checkbox" id="offstore-host-enabled"
+                               @bind="vm.Settings.OffStore.HostEnabled" />
+                        <label class="form-check-label" for="offstore-host-enabled">
+                            @L("Enable Off-Store", "Bật Off-Store")
+                        </label>
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-md-3">
+                            <label class="form-label" for="offstore-tax-percent">@L("Market tax (%, 0–15)", "Thuế giao dịch (%, 0–15)")</label>
+                            <input class="form-control form-control-sm" id="offstore-tax-percent" type="number" min="0" max="15"
+                                   @bind="vm.Settings.OffStore.MarketTaxPercent" />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label" for="offstore-tax-currency">@L("Tax currency", "Loại tiền thuế")</label>
+                            <select class="form-select form-select-sm" id="offstore-tax-currency"
+                                    @bind="vm.Settings.OffStore.TaxCurrency">
+                                <option value="zen">Zen</option>
+                                <option value="wcoin_c">WCoinC</option>
+                                <option value="wcoin_p">WCoinP</option>
+                                <option value="goblin_points">@("GoblinPoints")</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label" for="offstore-max-hours">@L("Max duration (hours, 1–168)", "Thời gian tối đa (giờ, 1–168)")</label>
+                            <input class="form-control form-control-sm" id="offstore-max-hours" type="number" min="1" max="168"
+                                   @bind="vm.Settings.OffStore.MaxDurationHours" />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label" for="offstore-max-stores">@L("Max stores per account (1–5)", "Số cửa hàng tối đa/tài khoản (1–5)")</label>
+                            <input class="form-control form-control-sm" id="offstore-max-stores" type="number" min="1" max="5"
+                                   @bind="vm.Settings.OffStore.MaxStoresPerAccount" />
+                        </div>
+                    </div>
+                </div>
+            </section>
+        }
+
+        @if (vm.WeeklyRankingsHubEnabled)
+        {
+            <section class="card mb-3" id="engagement-weekly-rankings-card">
+                <div class="card-header">
+                    <strong>@L("Weekly Rankings", "Bảng xếp hạng tuần")</strong>
+                </div>
+                <div class="card-body">
+                    <p class="small text-body-secondary mb-3">
+                        @L("Snapshots Sunday 23:59 (Australia/Sydney) -> Gift Box (Alt+G)", "Chốt hạng Chủ Nhật 23:59 (Australia/Sydney) -> Hộp quà (Alt+G)")
+                    </p>
+                    <div class="form-check form-switch mb-3">
+                        <input class="form-check-input" type="checkbox" id="weekly-host-enabled"
+                               @bind="vm.Settings.WeeklyRankings.HostEnabled" />
+                        <label class="form-check-label" for="weekly-host-enabled">
+                            @L("Enable Weekly Rankings", "Bật Bảng xếp hạng tuần")
+                        </label>
+                    </div>
+
+                    @if (vm.HasLegacyBossRankingConflict)
+                    {
+                        <div class="alert alert-warning" id="engagement-legacy-boss-warning" role="alert">
+                            @L(
+                                "Both legacy World Boss Ranking and the new Weekly Rankings are enabled. Players may receive duplicate weekly boss rewards unless one is turned off.",
+                                "Cả Bảng xếp hạng Boss Thế giới cũ và Bảng xếp hạng tuần mới đều đang bật. Người chơi có thể nhận thưởng boss tuần trùng lặp nếu không tắt một trong hai.")
+                        </div>
+                    }
+
+                    <div class="d-flex flex-wrap gap-3 mb-3">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="weekly-cat-reset" @bind="vm.Settings.WeeklyRankings.TopResetEnabled" />
+                            <label class="form-check-label" for="weekly-cat-reset">@L("Top Reset", "Đua Top Reset")</label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="weekly-cat-pk" @bind="vm.Settings.WeeklyRankings.TopPkEnabled" />
+                            <label class="form-check-label" for="weekly-cat-pk">@L("Top PK", "Đua Top PK")</label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="weekly-cat-boss" @bind="vm.Settings.WeeklyRankings.TopBossEnabled" />
+                            <label class="form-check-label" for="weekly-cat-boss">@L("Top Boss", "Đua Top Boss")</label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="weekly-cat-guild" @bind="vm.Settings.WeeklyRankings.TopGuildEnabled" />
+                            <label class="form-check-label" for="weekly-cat-guild">@L("Top Guild", "Top Bang hội")</label>
+                        </div>
+                    </div>
+
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label" for="weekly-optout-mode">@L("Privacy opt-out mode", "Chế độ ẩn tên công khai")</label>
+                            <select class="form-select form-select-sm" id="weekly-optout-mode" @bind="vm.Settings.WeeklyRankings.OptOutMode">
+                                <option value="hide_public_name_keep_eligibility">@L("Hide public name, keep eligibility", "Ẩn tên công khai, giữ quyền nhận thưởng")</option>
+                                <option value="exclude_from_public_and_ranking">@L("Exclude from public board and ranking", "Loại khỏi bảng công khai và xếp hạng")</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="weekly-guild-policy">@L("Guild reward recipient", "Người nhận thưởng bang hội")</label>
+                            <select class="form-select form-select-sm" id="weekly-guild-policy" @bind="vm.Settings.WeeklyRankings.GuildRewardRecipientPolicy">
+                                <option value="guild_master_gift_box">@L("Guild Master Gift Box (Alt+G)", "Hộp quà (Alt+G) Chủ bang")</option>
+                                <option value="split_active_members_gift_box">@L("Split among active members (Alt+G)", "Chia đều thành viên hoạt động (Alt+G)")</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        }
+
+        <button type="button" class="btn btn-primary btn-sm" id="engagement-save-button" @onclick="this.Save">
+            @L("Save settings", "Lưu cài đặt")
+        </button>
+    </div>
+}
+
+@code {
+    private EngagementAdminSettingsService? _service;
+    private EngagementAdminSettingsService.EngagementAdminViewModel? _vm;
+    private bool _savedNotice;
+    private bool _isDirty;
+
+    /// <summary>Gets or sets whether the active realm is Classic <c>0.97d</c>.</summary>
+    [Parameter]
+    public bool IsClassicRealm { get; set; }
+
+    /// <summary>Gets or sets whether legacy World Boss Ranking is enabled.</summary>
+    [Parameter]
+    public bool LegacyBossRankingEnabled { get; set; }
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        base.OnParametersSet();
+        this._service = this.ServiceProvider.GetService<EngagementAdminSettingsService>();
+        this._vm = this._service?.LoadViewModel(this.IsClassicRealm, this.LegacyBossRankingEnabled);
+        this._isDirty = false;
+    }
+
+    private void Discard()
+    {
+        if (this._service is null)
+        {
+            return;
+        }
+
+        this._vm = this._service.LoadViewModel(this.IsClassicRealm, this.LegacyBossRankingEnabled);
+        this._isDirty = false;
+        this._savedNotice = false;
+    }
+
+    private void Save()
+    {
+        if (this._service is null || this._vm is null)
+        {
+            return;
+        }
+
+        this._vm.Settings = this._service.SaveSettings(this._vm.Settings);
+        this._isDirty = false;
+        this._savedNotice = true;
+    }
+
+    private static string L(string en, string vi)
+        => string.Equals(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase)
+            ? vi
+            : en;
+}

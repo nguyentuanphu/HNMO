@@ -45,6 +45,12 @@ public partial class FinishSetup : ComponentBase, IDisposable
     private SetupWizardAddressCheckResult? _addressCheckResult;
     private SetupWizardSmtpTestResult? _smtpTestResult;
     private SetupWizardPlayerGoogleTestResult? _playerGoogleTestResult;
+
+    private string _difficultyPreset = "medium";
+
+    private string _shopPreset = "balanced_plus3_5";
+
+    private string _defaultSeason = "s6";
     private string? _playerGoogleCopyMessage;
     private bool _disposed;
 
@@ -286,6 +292,14 @@ public partial class FinishSetup : ComponentBase, IDisposable
         this._statusMessage = null;
         try
         {
+            if (IsDefaultServerName(this._snapshot.Brand.Name))
+            {
+                this._errors.Add(L(
+                    "Choose a unique name for your server.",
+                    "Hãy đặt tên riêng cho server của bạn."));
+                return;
+            }
+
             var brandErrors = await this.WizardService.SaveStep1BrandAsync(this._snapshot.Brand, IsVi).ConfigureAwait(true);
             if (brandErrors.Count > 0)
             {
@@ -396,6 +410,13 @@ public partial class FinishSetup : ComponentBase, IDisposable
         {
             this._busy = false;
         }
+    }
+
+    private static bool IsDefaultServerName(string? name)
+    {
+        var normalized = string.Join(' ', (name ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return string.Equals(normalized, "HenryN Mu Online", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, "HNMO", StringComparison.OrdinalIgnoreCase);
     }
 
     private async Task RefreshHubLinkAsync()

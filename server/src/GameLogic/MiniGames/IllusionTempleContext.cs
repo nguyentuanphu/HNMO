@@ -580,8 +580,9 @@ public sealed class IllusionTempleContext : MiniGameContext
             await party.AddAsync(player).ConfigureAwait(false);
         }
 
+        var reconnectStatus = this._isMatchStarted ? IllusionTempleEventStatus.BattleStarted : IllusionTempleEventStatus.Preparation;
         await player.InvokeViewPlugInAsync<IIllusionTempleEventStateViewPlugIn>(
-            p => p.ChangeEventStateAsync((byte)this.Definition.GameLevel, IllusionTempleEventStatus.BattleStarted)).ConfigureAwait(false);
+            p => p.ChangeEventStateAsync((byte)this.Definition.GameLevel, reconnectStatus)).ConfigureAwait(false);
         await player.InvokeViewPlugInAsync<IIllusionTempleSkillPointUpdateViewPlugin>(
             p => p.UpdateSkillPointsAsync(this._skillPoints.GetValueOrDefault(player, InitialSkillPoints))).ConfigureAwait(false);
     }
@@ -796,6 +797,19 @@ public sealed class IllusionTempleContext : MiniGameContext
 
         if (args.Object is Player && this._isMatchStarted && this.PlayerCount < this.MinimumPlayerCount)
         {
+            var remainingTeams = this._teams.Values.Distinct().ToList();
+            if (remainingTeams.Count == 1)
+            {
+                var remainingTeam = remainingTeams[0];
+                var otherTeam = remainingTeam == IllusionTempleTeam.AlliedForces
+                    ? IllusionTempleTeam.IllusionForces
+                    : IllusionTempleTeam.AlliedForces;
+                while (this.Score.GetScore(remainingTeam) <= this.Score.GetScore(otherTeam))
+                {
+                    this.Score.IncreaseScore(remainingTeam);
+                }
+            }
+
             this.FinishEvent();
         }
     }

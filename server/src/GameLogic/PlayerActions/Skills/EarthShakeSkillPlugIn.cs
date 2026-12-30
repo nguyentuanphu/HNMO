@@ -24,7 +24,7 @@ public class EarthShakeSkillPlugIn : IAreaSkillPlugIn
     /// <inheritdoc />
     public async ValueTask AfterTargetGotAttackedAsync(IAttacker attacker, IAttackable target, SkillEntry skillEntry, Point targetAreaCenter, HitInfo? hitInfo)
     {
-        if (!target.IsAlive || target is not IMovable movableTarget || target.CurrentMap is not { } currentMap)
+        if (hitInfo is null || !target.IsAlive || target is not IMovable movableTarget || target.CurrentMap is not { } currentMap)
         {
             return;
         }
@@ -43,9 +43,9 @@ public class EarthShakeSkillPlugIn : IAreaSkillPlugIn
         {
             var nextTarget = currentTarget.CalculateTargetPoint(direction);
             if (!currentMap.Terrain.WalkMap[nextTarget.X, nextTarget.Y]
-                || (target is NonPlayerCharacter && target.CurrentMap.Terrain.SafezoneMap[nextTarget.X, nextTarget.Y]))
+                || currentMap.Terrain.SafezoneMap[nextTarget.X, nextTarget.Y])
             {
-                // we don't want to push the target into a non-reachable area, through walls or monsters into the safe zone.
+                // Never push any target (player or monster) into a non-walkable tile or safe zone.
                 break;
             }
 

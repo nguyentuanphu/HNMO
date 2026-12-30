@@ -116,6 +116,13 @@ public class QuestCompletionAction
             return;
         }
 
+        var itemRewardCount = activeQuest.Rewards.Count(r => r.RewardType == QuestRewardType.Item && r.ItemReward is not null);
+        if (itemRewardCount > 0 && (player.Inventory is null || player.Inventory.FreeSlots.Count() < itemRewardCount))
+        {
+            player.Logger.LogDebug("Refused, insufficient inventory space for {0} quest item reward(s).", itemRewardCount);
+            return;
+        }
+
         questState!.SetFinished(activeQuest);
         await ItemCosts.TakeAsync(player, requiredPieces).ConfigureAwait(false);
 

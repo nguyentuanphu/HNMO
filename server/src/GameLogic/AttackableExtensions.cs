@@ -693,7 +693,11 @@ public static class AttackableExtensions
         return target is not Player targetPlayer
                || attacker.GameContext.Configuration.AreaSkillHitsPlayer
                || attacker.IsDuelOpponent(targetPlayer)
-               || attacker.IsGuildWarOpponent(targetPlayer);
+               || attacker.IsGuildWarOpponent(targetPlayer)
+               || PlugIns.Arena.ArenaRules.Active
+               || targetPlayer.CurrentMap?.Definition.BattleZone is not null
+               || (targetPlayer.CurrentMiniGame is { AllowPlayerKilling: true } miniGame && attacker.CurrentMiniGame == miniGame)
+               || CastleSiege.CastleSiegeContextResolver.GetContext(targetPlayer)?.AreOnOpposingSides(targetPlayer, attacker) is true;
     }
 
     /// <summary>
@@ -778,7 +782,7 @@ public static class AttackableExtensions
             }
         }
 
-        return (int)((attributeRequirement.MinimumValue + extraCost) * modifier);
+        return Math.Max(0, (int)((attributeRequirement.MinimumValue + extraCost) * modifier));
     }
 
     /// <summary>

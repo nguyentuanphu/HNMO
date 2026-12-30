@@ -1,0 +1,86 @@
+@using System.Globalization
+@using HNMO.Web.AdminPanel.Services
+@using Microsoft.Extensions.DependencyInjection
+@implements IDisposable
+@inject IServiceProvider ServiceProvider
+
+@if (this._links.Count > 0)
+{
+    <div class="hn-community-links d-flex align-items-center flex-wrap gap-1"
+         id="admin-community-links"
+         role="group"
+         aria-label="@L("Community links", "Liên kết cộng đồng")">
+        @foreach (var link in this._links)
+        {
+            var label = HubCommunityLinksService.GetLocalizedLabel(link);
+            <a id="community-link-@link.Id"
+               class="btn btn-sm btn-outline-secondary hn-community-link hn-community-link--@link.Kind"
+               href="@link.Url"
+               target="_blank"
+               rel="noopener noreferrer"
+               title="@label">
+                <span class="oi @IconForKind(link.Kind)" aria-hidden="true"></span>
+                <span class="hn-community-link__label">@label</span>
+            </a>
+        }
+    </div>
+}
+
+@code {
+    private HubCommunityLinksService? _service;
+    private IReadOnlyList<HubCommunityLinksService.CommunityLinkEntry> _links = [];
+    private bool _disposed;
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        this._disposed = true;
+        if (this._service is not null)
+        {
+            this._service.Changed -= this.OnLinksChanged;
+        }
+    }
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        this._service = this.ServiceProvider.GetService<HubCommunityLinksService>();
+        if (this._service is not null)
+        {
+            this._service.Changed += this.OnLinksChanged;
+            this._links = this._service.GetAdminPanelLinks();
+        }
+    }
+
+    private void OnLinksChanged(object? sender, EventArgs e)
+    {
+        if (this._disposed || this._service is null)
+        {
+            return;
+        }
+
+        this._links = this._service.GetAdminPanelLinks();
+        try
+        {
+            _ = this.InvokeAsync(this.StateHasChanged);
+        }
+        catch (ObjectDisposedException)
+        {
+            // Circuit closed before callback ran.
+        }
+    }
+
+    private static string IconForKind(string kind) => kind switch
+    {
+        "discord" => "oi-chat",
+        "zalo" => "oi-comment-square",
+        "support" => "oi-question-mark",
+        _ => "oi-globe",
+    };
+
+    private static string L(string en, string vi)
+        => string.Equals(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase)
+            ? vi
+            : en;
+}
