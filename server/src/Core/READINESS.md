@@ -158,7 +158,7 @@ Scanned **4,168** `.cs`/`.razor` files and **50** configuration/project files un
   - **Resolved (`d04dd036`):** Discord webhook segment validation, Discord embed total-length clamping, and `RealmTelemetrySnapshotBuilder._previous` `OrdinalIgnoreCase` realm-key comparison.
   - **Resolved (`3a30485c`):** 4 `ItemExtensions` stack overloads approved and 3 rules implemented; `CashShopCatalogCheck.cs:19` `TODO` retired via `AdminPanelRealmContext(SeasonKey)`.
   - **Open note:** `CacheAwareRepositoryProvider.cs:36` inline `EnsureCachesAsync().AsTask().GetAwaiter().GetResult()` (awaits already use `ConfigureAwait(false)`).
-  - **Open config data note:** Brown Panda and transformation/decoration ring combo XP bonus percentages are not yet present in Core item/configuration definitions; no placeholder percentages are hardcoded until supplied by configuration or spec.
+  - **Brown Panda Ring (`13:77`):** Implemented in Batch #36 (`6d3e229a`) with all 6 power-ups from the `1.0.9` spec (`TransformationSkin = 646`, `MoneyAmountRate = 1.5f`, `BaseDamageBonus = 30f`, `CurseBaseDmg = 30f`, `BonusExperienceRate = 0.30f`, `IsBrownPandaRingEquipped = 1f`). Transformation/decoration ring combo XP bonus percentages remain outside this spec.
 
 ### Chunk 3 Deferred / Minimal-Scope Notes
 
@@ -190,3 +190,22 @@ Items kept cleanly outside Core without speculative stubs:
 - `HostAgreement`
 - Activity-log archiver
 - Storage overflow recovery, quarantine, and expiry
+
+## 7. Final Verified Parity Status (Batches #23–#36)
+
+- **Live PostgreSQL 16.16 verified green through Batch #35 (`57d4c6d5`):** `0` blockers, `0` heavy faults, zero EF migrations (`20261225024943_GameBaseline` single baseline migration intact).
+  - MultiVault active-page identity, `1.0.9` `hnmo.player_feature_state` startup loading (`HnmoFeatureStateCache`), `buy` preserving previously bought pages, and `pendingPurchases` receipt verification (`hnmo-extra-vault:{login}:{operation}`).
+  - Atomic single-DB & multi-DB coin/gift persistence (`AccountCoinDeltaHelper`, `CashShopCoinGrantGuardHelper` with `AND "AppliedAt" IS NULL`, caller-owned transaction deferral, inverted `LastSaveFailedBeforeCommit` pre-commit guard, explicit `OpenConnectionAsync` pre-commit guard, `SaveErrors.IsTransient` wrapped exception safety).
+  - Lock-free `ExecutionContext.Run(Clean, ...)` in `BackgroundWork.StartAsync`, `/banacc` persist-before-disconnect, `LoginAction.TryLogInAsync` unconditional reload, Chaos Talisman `Reference = 0` protection & stack capping, Lucky/Jewel/Pentagram rules, `RequiemSkillPlugIn` (`MasteryStunChance` only, `3 s`, stop-walk), per-`GameContext` `GameServerRateStore`, `BonusItemDropRate`, `ExperienceFormula`/`MasterExperienceFormula`, and `FinalizeBossContribution` cleanup on non-player kills.
+- **All 4 previously paused seams restored, refined, and switch-gated live (default-OFF, Classic-off):**
+  - `IPriceBandEvaluator` (`BelowBandPercent = 85m` default; `MarketPlugIn.ComputeNetPayout` / `TryBuyListing`).
+  - `ICapabilityLeaseVerifier` (`(host, realm, nonce)` scoping, cross-season active re-verify; `HostCapabilityLeaseGate` + `SeasonRegistry.ToFeatureSeasonKey`).
+  - `IBossContributionTracker` (full fight accumulation, top-N at snapshot; `AttackableNpcBase` + `Party.PartyId`).
+  - `ISkillCooldownGuard` (learned-skills-only slot tracking; `SkillUse.TryBegin`).
+- **Batch #36 landed (zero EF migrations):**
+  - Brown Panda Ring (`13:77`, `6d3e229a`): `CharacterTransformationSkin.BrownPanda = 646`, `Stats.IsBrownPandaRingEquipped`, and all 6 power-ups (`attributes.csv` / `StatsTests` `323 -> 324`).
+  - Wire format parity (`fa40fcaf`): exact `F5:52` action codes `0..10` & `F5:53` JSON envelope (`{ inArena, account, ticket, message, ranked, team, royale, guildWar, shop }`), and exact `F5:56`/`F5:57` `v: 2` policy format (disabled payload, 13 integer-`mode` `features` entries, 23 clamped `defaults` keys).
+- **Still intentionally deferred / outside Core:**
+  - `GuildMember.LastSeenUtc` (requires an EF schema migration; held under zero-migration rule).
+  - Arena SSO ticket issuer service (Action `1` returns `ticket: ""` with localized message until host issuer is wired).
+  - `268` environment-gated skips (`172` EF PG, `32` Initialization data, `64` Startup PG/data) require live PostgreSQL / exported game-data bundles.
