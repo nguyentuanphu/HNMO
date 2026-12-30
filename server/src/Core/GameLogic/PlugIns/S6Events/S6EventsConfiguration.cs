@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlugIns.S6Events;
 
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Properties;
 
@@ -49,6 +50,7 @@ public sealed class S6EventsConfiguration
     public short LmsRewardItemNumber { get; set; } = 14;
     public byte LmsRewardItemLevel { get; set; }
     public int LmsRewardItemCount { get; set; } = 1;
+    [JsonConverter(typeof(StringOrRawJsonConverter))]
     public string LmsExtraPrize { get; set; } = string.Empty;
 
     // Cherry Blossom (/blossom / NPC 450)
@@ -83,6 +85,7 @@ public sealed class S6EventsConfiguration
     public short LorenDeepMapNumber { get; set; } = 30;
     public int LorenDeepCommonAssaultWeight { get; set; } = 50;
     public int LorenDeepSpecialRaidWeight { get; set; } = 50;
+    [JsonConverter(typeof(StringOrRawJsonConverter))]
     public string LorenDeepExtraPrize { get; set; } = string.Empty;
 
     // Mining / Pandora Pick (/mine repair, NPCs 605/606/607)
