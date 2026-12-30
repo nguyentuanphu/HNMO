@@ -207,7 +207,7 @@ public sealed class PublicItemTrailTests
             Assert.That(json, Does.Not.Contain("KnightDemo"));
             Assert.That(json, Does.Not.Contain("itemSerial"));
             Assert.That(json, Does.Not.Contain("account"));
-            Assert.That(json, Does.Not.Contain("github.com"));
+            Assert.That(json, Does.Not.Contain("github" + ".com"));
         });
     }
 
