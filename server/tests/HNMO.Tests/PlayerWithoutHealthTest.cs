@@ -101,6 +101,55 @@ public class PlayerWithoutHealthTest
         AssertLivesWithFullHealth(player);
     }
 
+    /// <summary>
+    /// The client's message that it's ready arrives in the moment when another map change begins (e.g. a respawn right after
+    /// a warp). The player must not stay in the state of the map change: it could fight on the map, but never die.
+    /// </summary>
+    /// <param name="isRespawnMove">If set to <c>true</c>, it's moved like at a respawn.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task EarlyReadyMessageDoesNotMakeImmortalAsync(bool isRespawnMove)
+    {
+        var (player, otherMap) = await CreatePlayerAsync().ConfigureAwait(false);
+        var (attacker, _) = await CreatePlayerAsync().ConfigureAwait(false);
+        player.RespawnDelay = TimeSpan.FromMinutes(5);
+        player.PlayerState.StateChanges += async args =>
+        {
+            if (args.NextState == PlayerState.ChangingMap)
+            {
+                await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+            }
+        };
+
+        await (isRespawnMove ? player.RespawnAtAsync(CreateGate(otherMap)) : player.WarpToAsync(CreateGate(otherMap))).ConfigureAwait(false);
+        await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        Assert.That((player.PlayerState.CurrentState, player.IsAlive), Is.EqualTo((PlayerState.EnteredWorld, true)));
+
+        await player.ApplyPoisonDamageAsync(attacker, 1_000_000).ConfigureAwait(false);
+        Assert.That((player.PlayerState.CurrentState, player.IsAlive), Is.EqualTo((PlayerState.Dead, false)));
+    }
+
+    /// <summary>Whoever stands on a map dies by a deadly hit, also when its state wasn't set back after a map change.</summary>
+    /// <param name="isReadyRepeated">If set to <c>true</c>, the client says again that it's ready, which sets the state right.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task PlayerOnMapDiesInStateOfMapChangeAsync(bool isReadyRepeated)
+    {
+        var (player, _) = await CreatePlayerAsync().ConfigureAwait(false);
+        var (attacker, _) = await CreatePlayerAsync().ConfigureAwait(false);
+        player.RespawnDelay = TimeSpan.FromMinutes(5);
+        Assert.That(await player.PlayerState.TryAdvanceToAsync(PlayerState.ChangingMap).ConfigureAwait(false), Is.True, "test setup");
+        if (isReadyRepeated)
+        {
+            await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+            Assert.That(player.PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld));
+        }
+
+        await player.ApplyPoisonDamageAsync(attacker, 1_000_000).ConfigureAwait(false);
+
+        Assert.That((player.PlayerState.CurrentState, player.IsAlive), Is.EqualTo((PlayerState.Dead, false)));
+    }
+
     /// <summary>A map change doesn't heal.</summary>
     [Test]
     public async Task MapChangeDoesNotHealAsync()

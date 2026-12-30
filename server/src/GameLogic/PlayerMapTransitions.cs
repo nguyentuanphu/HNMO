@@ -178,11 +178,20 @@ internal sealed class PlayerMapTransitions
         }
 
         await this.PlaceAtGateAsync(gate).ConfigureAwait(false);
-        player.CurrentMap = null; // Will be set again, when the client acknowledged the map change by F3 12 packet.
 
-        if (!player.PlayerState.CurrentState.IsDisconnectedOrFinished())
+        // The state changes before the map is left. Otherwise, a ready message of the client which arrives in between (e.g. of
+        // the previous map change) lets the player enter the map first, and the state of the map change would stay afterwards:
+        // the player could fight there, but never die.
+        var isInGame = !player.PlayerState.CurrentState.IsDisconnectedOrFinished();
+        if (isInGame)
         {
             await player.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.ChangingMap).ConfigureAwait(false);
+        }
+
+        player.CurrentMap = null; // Will be set again, when the client acknowledged the map change by F3 12 packet.
+
+        if (isInGame)
+        {
             player.ForgetDialogOfPreviousMap();
             await player.InvokeViewPlugInAsync<IMapChangePlugIn>(p => p.MapChangeAsync()).ConfigureAwait(false);
         }
@@ -237,8 +246,8 @@ internal sealed class PlayerMapTransitions
         }
         else
         {
+            await player.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.ChangingMap).ConfigureAwait(false); // Before the map is left, see WarpToAsync.
             player.CurrentMap = null; // Will be set again, when the client acknowledged the map change by F3 12 packet.
-            await player.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.ChangingMap).ConfigureAwait(false);
             player.ForgetDialogOfPreviousMap();
             await player.InvokeViewPlugInAsync<IMapChangePlugIn>(p => p.MapChangeAsync()).ConfigureAwait(false);
 
@@ -268,6 +277,7 @@ internal sealed class PlayerMapTransitions
             // Without this guard, a duplicate packet adds the player (and its summon) to
             // the area of interest a second time, which the bucket does not deduplicate.
             player.Logger.LogWarning("Ignoring client-ready packet: player {0} is already on map {1}.", player, player.CurrentMap);
+            await player.EndStateOfMapChangeAsync().ConfigureAwait(false);
             return;
         }
 

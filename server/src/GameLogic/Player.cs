@@ -2651,6 +2651,25 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     }
 
     /// <summary>
+    /// Gets a value indicating whether the player stands on a map, but still has the state of the map change. It couldn't
+    /// die in this state.
+    /// </summary>
+    private bool IsOnMapInStateOfMapChange
+        => this.IsAlive && this.CurrentMap is not null && this.PlayerState.CurrentState == GameLogic.PlayerState.ChangingMap;
+
+    /// <summary>
+    /// Ends the state of the map change, if the player stands on a map already.
+    /// </summary>
+    internal async ValueTask EndStateOfMapChangeAsync()
+    {
+        if (this.IsOnMapInStateOfMapChange)
+        {
+            this.Logger.LogWarning("Player {Player} is on map {Map} in the state of a map change; continuing.", this, this.CurrentMap);
+            await this.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
     /// Ends the open NPC dialog, party request or trade of the player.
     /// </summary>
     internal async ValueTask EndInteractionsAsync()
@@ -2727,7 +2746,8 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
                                 || this.PlayerState.CurrentState == GameLogic.PlayerState.PartyRequest
                                 || this.PlayerState.CurrentState == GameLogic.PlayerState.TradeRequested
                                 || this.PlayerState.CurrentState == GameLogic.PlayerState.TradeOpened
-                                || this.PlayerState.CurrentState == GameLogic.PlayerState.TradeButtonPressed;
+                                || this.PlayerState.CurrentState == GameLogic.PlayerState.TradeButtonPressed
+                                || this.IsOnMapInStateOfMapChange;
             if (!isInteracting || retries == 0)
             {
                 break;
@@ -2735,6 +2755,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
 
             // Another one was opened in the moment between.
             await this.EndInteractionsAsync().ConfigureAwait(false);
+            await this.EndStateOfMapChangeAsync().ConfigureAwait(false);
         }
 
         Interlocked.CompareExchange(ref this._fatalHit, null, fatalHit);
