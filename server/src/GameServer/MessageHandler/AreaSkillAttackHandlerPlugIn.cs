@@ -71,7 +71,7 @@ internal class AreaSkillAttackHandlerPlugIn : IPacketHandlerPlugIn
                         for (int i = 1; i <= 5; i++)
                         {
                             await Task.Delay(1000).ConfigureAwait(false);
-                            await this._attackAction.AttackAsync(player, extraTargetId, PollutionSkillId, point, rotation).ConfigureAwait(false);
+                            await this._attackAction.AttackFollowUpTickAsync(player, extraTargetId, PollutionSkillId, point, rotation).ConfigureAwait(false);
                         }
                     }
                     catch (Exception ex)

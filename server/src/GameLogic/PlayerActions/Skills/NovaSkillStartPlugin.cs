@@ -192,9 +192,7 @@ public class NovaSkillStartPlugin : TargetedSkillPluginBase
                 return true;
             }
 
-            // todo: during castle siege, nova attacks everyone
-            // todo: during duel, it always attacks the opponent
-            return false;
+            return attackable.CanBeHitByAreaSkill(player);
         }
 
         bool FilterMonster(Monster monster)

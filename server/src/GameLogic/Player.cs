@@ -1025,7 +1025,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         if (hitInfo.ManaToll > 0 || manaFullyRecovered)
         {
             var manaToll = hitInfo.ManaToll;
-            this.Attributes.Update(Stats.CurrentMana, mana => (manaFullyRecovered ? this.Attributes[Stats.MaximumMana] : mana) - manaToll);
+            this.Attributes.Update(Stats.CurrentMana, mana => Math.Max(0, (manaFullyRecovered ? this.Attributes[Stats.MaximumMana] : mana) - manaToll));
         }
 
         if (Rand.NextRandomBool(this.Attributes[Stats.FullyRecoverShieldAfterHitChance]))
