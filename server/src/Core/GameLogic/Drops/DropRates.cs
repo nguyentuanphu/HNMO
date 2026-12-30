@@ -36,12 +36,15 @@ public sealed record DropRates
     /// <summary>Gets the item multiplier of the server.</summary>
     public double ServerItems { get; init; } = 1;
 
+    /// <summary>Gets the additive bonus added to the effective item drop rate (defaults to 0).</summary>
+    public double BonusItemDropRate { get; init; }
+
     /// <summary>Gets the number which the happy hour adds to the chance of the general excellent groups.</summary>
     public double ExcellentBonus { get; init; }
 
     /// <summary>Gets the multiplier of dropped money.</summary>
     internal double TotalZen => this.MapZen * this.BonusZen * this.RateZen * this.ServerZen;
 
-    /// <summary>Gets the multiplier of dropped items.</summary>
-    internal double TotalItems => this.MapItems * Math.Max(this.BonusItems, this.HappyHourItems) * this.ServerItems;
+    /// <summary>Gets the effective multiplier of dropped items including <see cref="BonusItemDropRate"/>.</summary>
+    internal double TotalItems => (this.MapItems * Math.Max(this.BonusItems, this.HappyHourItems) * this.ServerItems) + Math.Max(0.0, this.BonusItemDropRate);
 }
