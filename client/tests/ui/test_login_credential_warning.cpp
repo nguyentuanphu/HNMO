@@ -16,8 +16,11 @@
 #include "UI/RmlBridge/ThemeFonts.h"
 #include "UI/Core/SceneUICoordinator.h"
 #include "UI/Scaling/UITransform.h"
+#include "UI/Windows/CreditWin.h"
 #include "UI/Windows/LoginInputFilter.h"
 #include "UI/Windows/LoginWin.h"
+#include "UI/Windows/MsgWin.h"
+#include "UI/Windows/SysMenuWin.h"
 
 #include <RmlUi/Core.h>
 #include <RmlUi/Core/ComputedValues.h>
@@ -166,6 +169,9 @@ struct LoginTestFixture
         LogIn = 0;
         ReconnectManager::Instance().ClearSession();
         LoginSceneReconnect::Instance().Reset();
+        g_CreditWin.Show(false);
+        g_MsgWin.Show(false);
+        g_SysMenuWin.Show(false);
         GameConfig::GetInstance().SetRememberMe(false);
         GameConfig::GetInstance().SetSavePassword(false);
         GameConfig::GetInstance().ClearCredentials();
@@ -206,6 +212,9 @@ struct LoginTestFixture
     {
         ReconnectManager::Instance().ClearSession();
         LoginSceneReconnect::Instance().Reset();
+        g_CreditWin.Show(false);
+        g_MsgWin.Show(false);
+        g_SysMenuWin.Show(false);
         GameLogic::SeasonNine::RealmSessionCache::Instance().ClearAll();
         GameConfig::GetInstance().SetUIScalePercent(previousPercent);
         UI::Scaling::SetWindowContentScale(previousContentScale);
@@ -628,6 +637,7 @@ TEST_CASE("CLoginWin refuses oversized UTF-8 credentials before REQUEST_LOG_IN a
 
         login->RmlClickOk();
         CHECK_FALSE(login->IsVisible());
+        g_MsgWin.Show(false);
         LoginSceneReconnect::Instance().Reset();
         login->Show(true);
     }
