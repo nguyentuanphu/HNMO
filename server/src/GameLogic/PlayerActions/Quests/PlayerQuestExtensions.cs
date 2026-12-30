@@ -69,7 +69,9 @@ public static class PlayerQuestExtensions
     /// <param name="player">The player.</param>
     /// <returns>The available quests of the currently opened NPC depending on the players character class.</returns>
     public static IEnumerable<QuestDefinition> GetAvailableQuestsOfOpenedNpc(this Player player)
-        => player.GetQuestsOfOpenedNpcForClass().Where(q => !player.IsSwitchedOff(q));
+        => player.GetQuestsOfOpenedNpcForClass()
+            .Where(q => !player.IsSwitchedOff(q))
+            .Where(q => q.IsInProgressFor(player) || QuestStartAction.HasCompletedGroupZeroPrerequisites(player, q));
 
     /// <summary>
     /// Determines whether the host switched a quest off, so that the player can't start it. A started quest can be finished.
@@ -92,7 +94,6 @@ public static class PlayerQuestExtensions
                    .Where(q => q.IsInLevelRangeOf(player) || q.IsInProgressFor(player))
                    .Where(q => !player.GetQuestState(q.Group).HasFinishedForGood(q))
                    .Where(q => player.IsQuestOfClass(q) || q.IsInProgressFor(player))
-                   .Where(q => q.IsInProgressFor(player) || QuestStartAction.HasCompletedGroupZeroPrerequisites(player, q))
                ?? Enumerable.Empty<QuestDefinition>();
     }
 

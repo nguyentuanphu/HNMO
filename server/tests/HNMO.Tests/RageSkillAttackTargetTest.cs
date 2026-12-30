@@ -54,6 +54,7 @@ internal class RageSkillAttackTargetTest
     {
         var mock = new Mock<IAttackable>();
         mock.Setup(a => a.Position).Returns(new Point(x, y));
+        mock.Setup(a => a.IsAlive).Returns(true);
         return mock.Object;
     }
 }

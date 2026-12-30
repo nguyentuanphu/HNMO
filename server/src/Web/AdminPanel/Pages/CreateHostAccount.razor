@@ -60,7 +60,7 @@
             </div>
 
             <div id="haServerNameSection" class="mb-3">
-                <label class="form-label fw-semibold" for="haServerName" data-copy="haServerName">@(IsVi ? "Tên máy chủ" : "Server name")</label>
+                <label class="form-label fw-semibold" for="haServerName" data-copy="haServerName">@(IsVi ? "Tên server" : "Server name")</label>
                 <input id="haServerName"
                        class="form-control"
                        type="text"
@@ -72,7 +72,7 @@
                        placeholder="@(IsVi ? "Ví dụ: Saigon MU / My Classic MU" : "e.g. Saigon MU / My Classic MU")" />
                 <div id="haServerNameHint" class="form-text" data-copy="haServerNameHint">
                     @(IsVi
-                        ? "Tên hiển thị của máy chủ (3–40 ký tự, không dùng tên mặc định 'HenryN Mu Online')."
+                        ? "Tên hiển thị của server (3–40 ký tự, không dùng tên mặc định 'HenryN Mu Online')."
                         : "Your server's display name (3–40 characters, cannot use the default 'HenryN Mu Online').")
                 </div>
             </div>

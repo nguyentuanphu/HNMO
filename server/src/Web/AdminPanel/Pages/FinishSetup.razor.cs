@@ -296,7 +296,7 @@ public partial class FinishSetup : ComponentBase, IDisposable
             {
                 this._errors.Add(L(
                     "Choose a unique name for your server.",
-                    "Hãy đặt tên riêng cho máy chủ của bạn."));
+                    "Hãy đặt tên riêng cho server của bạn."));
                 return;
             }
 

@@ -51,19 +51,22 @@ public class RageSkillAttackAction
     public static List<IAttackable> SelectTargets(IAttackable player, IAttackable? explicitTarget, Point searchCenter, IEnumerable<IAttackable> candidates)
     {
         var targets = new List<IAttackable>(MaximumTargetsPerAttack);
-        if (explicitTarget is not null && explicitTarget != player)
+        if (explicitTarget is not null && explicitTarget != player && IsSelectableTarget(explicitTarget))
         {
             targets.Add(explicitTarget);
         }
 
         targets.AddRange(
             candidates
-                .Where(t => t != explicitTarget && t != player)
+                .Where(t => t != explicitTarget && t != player && IsSelectableTarget(t))
                 .Where(t => t is not Player)
                 .OrderBy(t => t.GetDistanceTo(searchCenter))
                 .Take(MaximumTargetsPerAttack - targets.Count));
         return targets;
     }
+
+    private static bool IsSelectableTarget(IAttackable target) =>
+        target.IsAlive && (target.CurrentMap is null || !target.IsAtSafezone());
 
     /// <summary>
     /// Attacks the target with a rage skill.

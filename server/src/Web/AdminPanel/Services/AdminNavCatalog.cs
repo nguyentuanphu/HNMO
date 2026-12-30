@@ -32,7 +32,7 @@ public static class AdminNavCatalog
             "Hồ sơ Host & Kinh doanh",
             [
                 new("brand", "profile", "oi-badge", "Brand & Identity", "Thương hiệu & Nhận diện", "One unified server name, short description, uploaded logo, colors, community links, and multi-surface preview.", "Một tên server thống nhất, mô tả ngắn, tải logo, màu sắc, liên kết cộng đồng và xem trước trên mọi giao diện.", "host-profile", "website-appearance", "seasons") { SectionEn = "Identity & Mail", SectionVi = "Nhận diện & Email" },
-                new("custom-branding", "profile", "oi-brush", "Custom Server Branding", "Thương hiệu Máy chủ Tùy chỉnh", "Customize game name, logo, icon, and background once unlocked via Hub Referral Milestone 1.", "Tùy chỉnh tên game, logo, biểu tượng và hình nền khi mở khóa Mốc Giới thiệu 1.", "brand", "website-appearance", "host-profile"),
+                new("custom-branding", "profile", "oi-brush", "Custom Server Branding", "Thương hiệu Server Tùy chỉnh", "Customize game name, logo, icon, and background once unlocked via Hub Referral Milestone 1.", "Tùy chỉnh tên game, logo, biểu tượng và hình nền khi mở khóa Mốc Giới thiệu 1.", "brand", "website-appearance", "host-profile"),
                 new("host-profile", "profile", "oi-person", "Host profile", "Hồ sơ server", "Private account e-mail, public address, phone QR code, and link to unified brand settings.", "E-mail riêng của tài khoản, địa chỉ công khai, mã QR điện thoại và liên kết tới cài đặt thương hiệu.", "brand", "website-appearance", "host-settings"),
                 new("website-appearance", "profile", "oi-brush", "Website appearance", "Giao diện website", "Pick the theme of the public website from previews of the six themes.", "Chọn giao diện của website công khai từ bản xem của sáu giao diện.", "host-profile", "news", "plugins"),
                 new("email-settings", "profile", "oi-envelope-closed", "Website Email (SMTP)", "Email Website (SMTP)", "Configure encrypted SMTP mail credentials for website verification.", "Cấu hình server gửi email SMTP mã hóa cho website.", "host-profile", "account/security", "users"),
@@ -251,6 +251,7 @@ public static class AdminNavCatalog
         ["vip"] = AdminNavScope.ThisSeason,
         ["bug-reports"] = AdminNavScope.ThisSeason,
         ["coins-currencies"] = AdminNavScope.ThisSeason,
+        ["custom-branding"] = AdminNavScope.ThisSeason,
     };
 
     /// <summary>

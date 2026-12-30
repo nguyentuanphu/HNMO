@@ -6,7 +6,14 @@
 
 <AdminPageTitle>@L("Cross-Host Giao Luu Arena", "Đấu trường Giao lưu Liên Server")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Cross-Host Giao Luu Arena", "Đấu trường Giao lưu Liên Server")" />
-<h1 class="h4 mb-2">@L("Cross-Host Giao Luu Arena", "Đấu trường Giao lưu Liên Server")</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="h4 mb-0">@L("Cross-Host Giao Luu Arena", "Đấu trường Giao lưu Liên Server")</h1>
+    <InfoTip WhatItChangesEn="Opts this season into the experimental Cross-Host Giao Luu Arena with verified Google Hub link and 3-point disclaimer."
+             WhatItChangesVi="Đăng ký season này tham gia Đấu trường Giao lưu Liên Server thử nghiệm với tài khoản Google Hub đã xác minh."
+             ImpactEn="Read-only snapshot only; never writes back to your origin database."
+             ImpactVi="Chỉ dùng bản sao chỉ đọc; không bao giờ ghi ngược về cơ sở dữ liệu gốc."
+             RequiresRestart="false" />
+</div>
 <PageHelp Text="@L("Opt in to the experimental Cross-Host Giao Luu Arena. Requires a verified Google account linked on Host profile and acceptance of the 3-point Host Disclaimer.", "Tham gia Đấu trường Giao lưu Liên Server thử nghiệm. Yêu cầu liên kết tài khoản Google đã xác minh ở Hồ sơ server và đồng ý 3 điều khoản miễn trừ trách nhiệm.")" />
 
 @if (this._vm is { HubEnabled: true } vm)
@@ -46,10 +53,10 @@
                             "Tính năng cộng đồng/thử nghiệm (\"as-is\"), mặc định tắt, có thể tạm dừng, bảo trì, thay đổi hoặc kết thúc bất cứ lúc nào mà không bồi thường.")</li>
                         <li>@L(
                             "Strictly 1-way read-only snapshot (zero write-back to origin DB); HNMO never modifies origin DB and bears no responsibility for origin server data, items, or local rewards.",
-                            "Bản sao 1 chiều chỉ đọc (không ghi ngược về DB gốc); HNMO không chỉnh sửa DB gốc và không chịu trách nhiệm về dữ liệu, vật phẩm hoặc phần thưởng nội bộ của máy chủ gốc.")</li>
+                            "Bản sao 1 chiều chỉ đọc (không ghi ngược về DB gốc); HNMO không chỉnh sửa DB gốc và không chịu trách nhiệm về dữ liệu, vật phẩm hoặc phần thưởng nội bộ của server gốc.")</li>
                         <li>@L(
                             "Anti-cheat & right to suspend: Host is responsible for fair participation; HNMO may revoke Cross-Host access for tampering, Passport forgery, or abuse.",
-                            "Chống gian lận & quyền thu hồi: Chủ máy chủ chịu trách nhiệm tham gia công bằng; HNMO có quyền thu hồi quyền Liên Server nếu phát hiện can thiệp, giả mạo Passport hoặc lạm dụng.")</li>
+                            "Chống gian lận & quyền thu hồi: Chủ server chịu trách nhiệm tham gia công bằng; HNMO có quyền thu hồi quyền Liên Server nếu phát hiện can thiệp, giả mạo Passport hoặc lạm dụng.")</li>
                     </ol>
 
                     <div class="form-check mb-3">

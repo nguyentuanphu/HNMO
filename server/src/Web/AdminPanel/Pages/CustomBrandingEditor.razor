@@ -4,9 +4,16 @@
 @using Microsoft.Extensions.DependencyInjection
 @inject IServiceProvider ServiceProvider
 
-<AdminPageTitle>@L("Custom Server Branding", "Tùy chỉnh Thương hiệu Máy chủ")</AdminPageTitle>
-<Breadcrumb IsFirstFromRoot="true" Caption="@L("Custom Server Branding", "Tùy chỉnh Thương hiệu Máy chủ")" />
-<h1 class="h4 mb-2">@L("Custom Server Branding", "Tùy chỉnh Thương hiệu Máy chủ")</h1>
+<AdminPageTitle>@L("Custom Server Branding", "Tùy chỉnh Thương hiệu Server")</AdminPageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@L("Custom Server Branding", "Tùy chỉnh Thương hiệu Server")" />
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="h4 mb-0">@L("Custom Server Branding", "Tùy chỉnh Thương hiệu Server")</h1>
+    <InfoTip WhatItChangesEn="Customizes your server's Game Name, Logo, Icon, and Background once unlocked via Hub Referral Milestone 1."
+             WhatItChangesVi="Tùy chỉnh Tên game, Logo, Biểu tượng và Hình nền riêng khi đạt Mốc Giới thiệu 1 trên Hub."
+             ImpactEn="Updates branding shown on the launcher and website after saving."
+             ImpactVi="Cập nhật thương hiệu hiển thị trên launcher và website sau khi lưu."
+             RequiresRestart="false" />
+</div>
 <PageHelp Text="@L("Customize your server's Game Name, Logo, Icon, and Background. Unlocks automatically once your host reaches Hub Referral Milestone 1.", "Tùy chỉnh Tên game, Logo, Biểu tượng và Hình nền riêng cho máy chủ. Tự động mở khóa khi đạt Mốc Giới thiệu 1 trên HNMO Hub.")" />
 
 @if (this._vm is { } vm)
@@ -25,7 +32,7 @@
             <div class="alert alert-info" id="custom-branding-locked-preview" role="status">
                 @L(
                     "Reach Hub Referral Milestone 1 to unlock custom Game Name, Logo, Icon, and Background editing for your server.",
-                    "Đạt Mốc Giới thiệu 1 trên HNMO Hub để mở khóa chỉnh sửa Tên game, Logo, Biểu tượng và Hình nền riêng cho máy chủ.")
+                    "Đạt Mốc Giới thiệu 1 trên HNMO Hub để mở khóa chỉnh sửa Tên game, Logo, Biểu tượng và Hình nền riêng cho server.")
             </div>
         }
 

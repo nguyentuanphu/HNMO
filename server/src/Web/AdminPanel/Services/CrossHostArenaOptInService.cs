@@ -90,7 +90,7 @@ public sealed class CrossHostArenaOptInService
         if (!this._hubEnabledProvider() || !this._googleLinkedProvider())
         {
             errorMessage = isVi
-                ? "Cross-Host Arena hiện chưa được mở cho máy chủ này."
+                ? "Cross-Host Arena hiện chưa được mở cho server này."
                 : "Cross-Host Arena is currently unavailable for this server.";
             return false;
         }
