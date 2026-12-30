@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="SetupWizard_CustomNameRequired" xml:space="preserve">
+    <value>Choose a unique name for your server.</value>
+  </data>
+  <data name="SetupWizard_CustomNameTooltip" xml:space="preserve">
+    <value>Shown in the Launcher, Admin Panel, and web portal. The default placeholder name cannot be kept.</value>
+  </data>
+  <data name="SetupWizard_DifficultyPresetTooltip" xml:space="preserve">
+    <value>Easy, Medium (recommended default), or Hard adjusts EXP, drops, reset thresholds, and Chaos rates. You can fine-tune every setting later in Admin Panel.</value>
+  </data>
+  <data name="SetupWizard_ShopPresetTooltip" xml:space="preserve">
+    <value>Choose Original +0 for classic starter NPC shops, Balanced +3..+5, or Fun +7 independently of your difficulty preset.</value>
+  </data>
+  <data name="SetupWizard_DefaultSeasonTooltip" xml:space="preserve">
+    <value>Pick Season 6.3, Season 9, or Classic 0.97d. Classic 0.97d keeps AutoPlay locked off for authentic gameplay.</value>
+  </data>
+  <data name="SetupWizard_CookieBlockedNotice" xml:space="preserve">
+    <value>Your browser blocked sign-in cookies. Create a local admin account right here to continue.</value>
+  </data>
+  <data name="SetupWizard_LocalAdminTooltip" xml:space="preserve">
+    <value>Create an offline-ready admin account (minimum 10 characters). Credentials are hashed locally and never stored in plain text.</value>
+  </data>
+  <data name="SetupWizard_PlayNowWebTitle" xml:space="preserve">
+    <value>Play Now on Web</value>
+  </data>
+  <data name="SetupWizard_PlayNowWebHint" xml:space="preserve">
+    <value>Opens your live Web Client once the realm passes its readiness check.</value>
+  </data>
+  <data name="SetupWizard_CloudflareTunnelTitle" xml:space="preserve">
+    <value>Share Online (1-Click Cloudflare Tunnel)</value>
+  </data>
+  <data name="SetupWizard_CloudflareTunnelGuide" xml:space="preserve">
+    <value>Starts a free HTTPS tunnel with zero router port forwarding and gives you a copyable invite link for friends.</value>
+  </data>
+  <data name="SetupWizard_DesktopClientTitle" xml:space="preserve">
+    <value>Get Desktop Client</value>
+  </data>
+  <data name="SetupWizard_SeparateFolderWarning" xml:space="preserve">
+    <value>Install the Desktop Client in a separate folder (for example HNMO-Client). Never extract it into your HNMO-Server folder.</value>
+  </data>
+  <data name="LauncherQuickHelp_Title" xml:space="preserve">
+    <value>Quick Help</value>
+  </data>
+  <data name="LauncherQuickHelp_StartGuide" xml:space="preserve">
+    <value>Launch HNMO Server.exe to open the embedded Setup Wizard directly inside the Launcher window without switching browser tabs.</value>
+  </data>
+  <data name="LauncherQuickHelp_ShareOnline" xml:space="preserve">
+    <value>Use Share Online (1-Click Cloudflare Tunnel) to invite players over HTTPS without opening router ports.</value>
+  </data>
+  <data name="LauncherQuickHelp_SeparateFolders" xml:space="preserve">
+    <value>Always keep Server and Desktop Client files in separate folders so neither overwrites the other.</value>
+  </data>
+  <data name="LauncherQuickHelp_SupportFaq" xml:space="preserve">
+    <value>Open Admin Guide inside Admin Panel for step-by-step recipes, troubleshooting FAQs, and 1-Click Preset explanations.</value>
+  </data>
+  <data name="LauncherUpdate_VerifiedReady" xml:space="preserve">
+    <value>Verified update is ready. A database backup snapshot is taken before swapping application files.</value>
+  </data>
+  <data name="LauncherUpdate_AutoRollbackNotice" xml:space="preserve">
+    <value>If startup fails after an update, HNMO automatically rolls back to the previous version and keeps your save data intact.</value>
+  </data>
+</root>
