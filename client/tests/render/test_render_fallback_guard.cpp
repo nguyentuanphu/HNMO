@@ -1,4 +1,4 @@
-#include <doctest/doctest.h>
+#include <doctest.h>
 
 #include "Render/Renderer/RenderFallbackGuard.h"
 
