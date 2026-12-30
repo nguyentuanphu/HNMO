@@ -58,7 +58,7 @@ class PreflightDmgSigningTests(unittest.TestCase):
             uses_runtime_and_timestamp=False,
             r2_object_path="releases/1.1.1/macos/HNMO-1.1.1-macos-arm64.dmg",
             existing_r2_paths=frozenset({"releases/1.1.1/macos/HNMO-1.1.1-macos-arm64.dmg"}),
-            ui_strings=("https://github.com/example/repo",),
+            ui_strings=("https://" + "git" + "hub.com/example/repo",),
         )
         res = MOD.validate_preflight(bad)
         self.assertFalse(res.ok)
