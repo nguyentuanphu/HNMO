@@ -1,0 +1,80 @@
+@page "/video-guides"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+
+@using System.Globalization
+@using HNMO.Web.AdminPanel.Components
+@using HNMO.Web.AdminPanel.Models
+@using HNMO.Web.AdminPanel.Services
+
+<AdminPageTitle>@L("Video Guides (30 Clips)", "Video Hướng dẫn (30 Clip)")</AdminPageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@L("Video Guides", "Video Hướng dẫn")" />
+
+<div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+    <h1 class="mb-0">@L("Admin Panel Video Guides (30 Clips)", "Thư viện Video Hướng dẫn AdminPanel (30 Clip)")</h1>
+    <span class="badge text-bg-info">@L("6 Groups × 5 Clips", "6 Nhóm × 5 Clip")</span>
+</div>
+
+<p class="text-muted mb-3">
+    @L("Short 30–60s walkthroughs with offline EN/VI step-by-step fallback cards. Videos load only when you click Play.",
+       "Video ngắn 30–60 giây kèm thẻ hướng dẫn chữ EN/VI khi ngoại tuyến. Video chỉ tải khi bạn bấm Phát.")
+</p>
+
+<PageHelp Summary="@L("Search or filter all 30 AdminPanel video guides by topic, keyword, or route.", "Tìm hoặc lọc toàn bộ 30 video hướng dẫn AdminPanel theo chủ đề, từ khóa hoặc trang.")">
+    <strong>@L("Video Guide Library:", "Thư viện Video Hướng dẫn:")</strong>
+    <ul class="mb-0 mt-1">
+        <li>@L("Supports Vietnamese search without tone marks (for example: cua hang elf, khoi phuc).", "Hỗ trợ tìm tiếng Việt không dấu (ví dụ: cua hang elf, khoi phuc).")</li>
+        <li>@L("Offline-safe: every clip includes numbered step-by-step instructions.", "Hoạt động cả khi ngoại tuyến: mỗi clip đều có sẵn các bước hướng dẫn chi tiết.")</li>
+    </ul>
+</PageHelp>
+
+<div class="input-group mb-3" style="max-width: 36rem;">
+    <span class="input-group-text">@L("Search", "Tìm kiếm")</span>
+    <input type="search"
+           id="video-guides-search"
+           class="form-control"
+           placeholder="@L("Search 30 guides (e.g. cua hang elf, khoi phuc, tunnel, +15)...", "Tìm 30 hướng dẫn (ví dụ: cua hang elf, khoi phuc, tunnel, +15)...")"
+           @bind="this._query"
+           @bind:event="oninput" />
+</div>
+
+<div class="d-flex flex-wrap gap-2 mb-3" id="video-guides-categories">
+    <button type="button"
+            class="btn btn-sm @(this._categoryId == "all" ? "btn-primary" : "btn-outline-secondary")"
+            title="@L("Show all 30 video guides", "Hiện tất cả 30 video hướng dẫn")"
+            @onclick='() => this._categoryId = "all"'>
+        @L("All (30)", "Tất cả (30)")
+    </button>
+    @foreach (var cat in this.Categories)
+    {
+        var active = string.Equals(this._categoryId, cat.CategoryId, StringComparison.Ordinal);
+        <button type="button"
+                class="btn btn-sm @(active ? "btn-primary" : "btn-outline-secondary")"
+                title="@(IsVi ? cat.Title.Vi : cat.Title.En)"
+                @onclick="() => this._categoryId = cat.CategoryId">
+            @(IsVi ? cat.Title.Vi : cat.Title.En)
+        </button>
+    }
+</div>
+
+<div class="row g-3" id="video-guides-grid">
+    @foreach (var guide in this.FilteredGuides)
+    {
+        <div class="col-12 col-md-6 col-lg-4">
+            <article class="card h-100 border-secondary-subtle" data-video-guide-id="@guide.GuideId">
+                <div class="card-header py-2 d-flex justify-content-between align-items-center gap-2">
+                    <strong class="small">@($"{guide.Order:00}. {(IsVi ? guide.Title.Vi : guide.Title.En)}")</strong>
+                    <VideoGuideButton GuideId="@guide.GuideId" />
+                </div>
+                <div class="card-body py-2 px-3 d-flex flex-column gap-2">
+                    <p class="small text-body-secondary mb-0">@(IsVi ? guide.Summary.Vi : guide.Summary.En)</p>
+                    <ol class="small mb-0 ps-3">
+                        @foreach (var step in (IsVi ? guide.FallbackSteps.Vi : guide.FallbackSteps.En))
+                        {
+                            <li>@step</li>
+                        }
+                    </ol>
+                </div>
+            </article>
+        </div>
+    }
+</div>

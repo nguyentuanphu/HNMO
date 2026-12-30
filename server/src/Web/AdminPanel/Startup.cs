@@ -96,6 +96,7 @@ public class Startup
         services.TryAddSingleton<IHostSettingsService, HostSettingsService>();
         services.TryAddSingleton<IHostHubLinkService, HostHubLinkService>();
         services.TryAddSingleton<IHostReferralService>(sp => new HostReferralService(sp.GetService<IHostSettingsService>()));
+        services.TryAddSingleton<IVideoGuideCatalogClient, VideoGuideCatalogClient>();
         services.TryAddSingleton<IInternetCheckService, InternetCheckService>();
         services.TryAddSingleton<IControlBridgeClient, ControlBridgeClient>();
         services.TryAddSingleton<IUpnpPortForwardingService, UpnpPortForwardingService>();

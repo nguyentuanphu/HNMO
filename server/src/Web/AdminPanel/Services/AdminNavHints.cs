@@ -138,6 +138,7 @@ public static class AdminNavHints
         ["upgrade-readiness"] = ("1.0.9 -> 1.1.0 upgrade check", "Kiểm tra nâng cấp 1.1.0"),
         ["help-hub"] = ("All guides & FAQ hub", "Trung tâm hướng dẫn & FAQ"),
         ["remote-support"] = ("Time-bounded Hub consent", "Chấp thuận hỗ trợ từ xa"),
+        ["video-guides"] = ("30 short how-to video clips", "30 video hướng dẫn nhanh"),
     };
 
     /// <summary>Gets all hints, for tests.</summary>
