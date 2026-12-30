@@ -68,6 +68,21 @@ public sealed class CrossHostVenueBootstrapValidatorTests
             "capped_open",
             CappedOpenMaxTotalStats: 12000));
         Assert.That(capped.CanStartVenue, Is.True);
+        Assert.That(capped.EffectiveMaxConcurrentVenuePlayers, Is.EqualTo(CrossHostVenueBootstrapValidator.DefaultMaxConcurrentVenuePlayers));
+
+        // 5. Anti-spam maxConcurrentVenuePlayers capacity cap (2..500)
+        var invalidCap = CrossHostVenueBootstrapValidator.Validate(new CrossHostVenueBootstrapConfig(
+            openGate,
+            ValidPubKeyBase64,
+            IsIsolatedArenaDb: true,
+            "equalized",
+            null,
+            MaxConcurrentVenuePlayers: 0));
+        Assert.That(invalidCap.CanStartVenue, Is.False);
+        Assert.That(invalidCap.ErrorsEn, Has.Some.Contains("maxConcurrentVenuePlayers"));
+
+        Assert.That(CrossHostVenueBootstrapValidator.IsVenueAtCapacity(49, 50), Is.False);
+        Assert.That(CrossHostVenueBootstrapValidator.IsVenueAtCapacity(50, 50), Is.True);
         Assert.That(capped.EffectiveMaxTotalStats, Is.EqualTo(12000));
         Assert.That(CrossHostVenueBootstrapValidator.NormalizeStatsForVenue(50000, "capped_open", 12000), Is.EqualTo(12000));
         Assert.That(CrossHostVenueBootstrapValidator.NormalizeStatsForVenue(5000, "capped_open", 12000), Is.EqualTo(5000));

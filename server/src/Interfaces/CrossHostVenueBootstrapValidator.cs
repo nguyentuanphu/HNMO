@@ -16,7 +16,8 @@ public sealed record CrossHostVenueBootstrapConfig(
     string? HubEd25519PublicKey,
     bool IsIsolatedArenaDb,
     string RulesMode,
-    int? CappedOpenMaxTotalStats);
+    int? CappedOpenMaxTotalStats,
+    int? MaxConcurrentVenuePlayers = null);
 
 /// <summary>Result of validating <c>--venue</c> startup configuration.</summary>
 public sealed record VenueBootstrapValidationResult(
@@ -24,12 +25,14 @@ public sealed record VenueBootstrapValidationResult(
     string EffectiveRulesMode,
     int EffectiveMaxTotalStats,
     IReadOnlyList<string> ErrorsEn,
-    IReadOnlyList<string> ErrorsVi);
+    IReadOnlyList<string> ErrorsVi,
+    int EffectiveMaxConcurrentVenuePlayers = 100);
 
 /// <summary>
 /// Lightweight Cross-Host Venue (<c>--venue</c>) bootstrap validator (<c>HVR-110-VENUE-MODE-BOOTSTRAP</c>):
 /// enforces <c>enabled: false</c> DEFAULT OFF, loads Hub Ed25519 Public Key ONLY (explicitly rejecting private keys),
-/// verifies isolated Arena DB flag, and validates <c>equalized</c> stat normalization &amp; <c>capped_open</c> stat cap clamping.
+/// verifies isolated Arena DB flag, enforces <c>maxConcurrentVenuePlayers</c> capacity cap (<c>2..500</c>),
+/// and validates <c>equalized</c> stat normalization &amp; <c>capped_open</c> stat cap clamping.
 /// </summary>
 public static partial class CrossHostVenueBootstrapValidator
 {
@@ -41,6 +44,15 @@ public static partial class CrossHostVenueBootstrapValidator
 
     /// <summary>Maximum allowed <c>capped_open</c> total stat cap.</summary>
     public const int MaxCappedOpenTotalStats = 327675;
+
+    /// <summary>Minimum allowed concurrent players in a Cross-Host Venue.</summary>
+    public const int MinConcurrentVenuePlayers = 2;
+
+    /// <summary>Default concurrent player capacity cap for a Cross-Host Venue.</summary>
+    public const int DefaultMaxConcurrentVenuePlayers = 100;
+
+    /// <summary>Maximum allowed concurrent players in a Cross-Host Venue.</summary>
+    public const int MaxConcurrentVenuePlayersLimit = 500;
 
     [GeneratedRegex(@"^[A-Za-z0-9+/=_-]{43,44}$", RegexOptions.Compiled)]
     private static partial Regex Ed25519PublicKeyBase64Regex();
@@ -103,7 +115,31 @@ public static partial class CrossHostVenueBootstrapValidator
             mode = "equalized";
         }
 
-        return new VenueBootstrapValidationResult(errorsEn.Count == 0, mode, effectiveStats, errorsEn, errorsVi);
+        int effectiveMaxPlayers = DefaultMaxConcurrentVenuePlayers;
+        if (config.MaxConcurrentVenuePlayers is int requestedCap)
+        {
+            if (requestedCap < MinConcurrentVenuePlayers || requestedCap > MaxConcurrentVenuePlayersLimit)
+            {
+                errorsEn.Add($"maxConcurrentVenuePlayers ({requestedCap}) must be between {MinConcurrentVenuePlayers} and {MaxConcurrentVenuePlayersLimit}.");
+                errorsVi.Add($"maxConcurrentVenuePlayers ({requestedCap}) phải nằm trong khoảng {MinConcurrentVenuePlayers} đến {MaxConcurrentVenuePlayersLimit}.");
+            }
+            else
+            {
+                effectiveMaxPlayers = requestedCap;
+            }
+        }
+
+        return new VenueBootstrapValidationResult(errorsEn.Count == 0, mode, effectiveStats, errorsEn, errorsVi, effectiveMaxPlayers);
+    }
+
+    /// <summary>Returns <see langword="true"/> when the Venue has reached or exceeded its <c>maxConcurrentVenuePlayers</c> capacity cap.</summary>
+    /// <param name="currentVenuePlayers">Current active player count in the Venue.</param>
+    /// <param name="maxConcurrentVenuePlayers">Configured Venue player cap.</param>
+    /// <returns><see langword="true"/> if new Cross-Host joins must be rejected due to capacity.</returns>
+    public static bool IsVenueAtCapacity(int currentVenuePlayers, int maxConcurrentVenuePlayers)
+    {
+        int clampedCap = Math.Clamp(maxConcurrentVenuePlayers, MinConcurrentVenuePlayers, MaxConcurrentVenuePlayersLimit);
+        return currentVenuePlayers >= clampedCap;
     }
 
     /// <summary>Clamps or normalizes a character's total stats for the validated Venue mode.</summary>

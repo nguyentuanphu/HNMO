@@ -117,6 +117,9 @@ public static partial class CrossHostCharacterPassportExporter
     /// <summary>Dedicated Hub passport signing domain.</summary>
     public const string SigningDomain = "HNMO-CROSS-HOST-PASSPORT-V1\n";
 
+    /// <summary>Anti-spam invariant: Host MUST have a verified/linked Google account to export Cross-Host Passports.</summary>
+    public const bool RequireVerifiedGoogleLogin = true;
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = false,
@@ -132,15 +135,24 @@ public static partial class CrossHostCharacterPassportExporter
     [GeneratedRegex(@"^[a-z0-9][a-z0-9_-]{2,47}$", RegexOptions.Compiled)]
     private static partial Regex TargetVenueRegex();
 
-    /// <summary>Exports a read-only one-way character passport JSON if the 4-layer gate is open and all schema invariants pass.</summary>
+    /// <summary>Exports a read-only one-way character passport JSON if the 4-layer gate is open, Google login is verified, and all schema invariants pass.</summary>
     /// <param name="gate">4-layer venue gate (must be explicitly enabled).</param>
     /// <param name="input">Read-only character snapshot.</param>
+    /// <param name="hostHasVerifiedGoogleLogin">Whether the exporting Host has a linked &amp; verified Google account (<see cref="RequireVerifiedGoogleLogin"/>).</param>
     /// <returns>Deterministic <see cref="CrossHostPassportExportResult"/>.</returns>
     public static CrossHostPassportExportResult Export(
         CrossHostVenueGateConfig? gate,
-        CrossHostPassportExportInput input)
+        CrossHostPassportExportInput input,
+        bool hostHasVerifiedGoogleLogin = true)
     {
         ArgumentNullException.ThrowIfNull(input);
+
+        if (RequireVerifiedGoogleLogin && !hostHasVerifiedGoogleLogin)
+        {
+            return Fail(
+                "Cross-Host Passport export requires a verified Google account linked on the Host (requireVerifiedGoogleLogin=true).",
+                "Xuất Hộ chiếu Liên Máy chủ yêu cầu Host phải liên kết và xác minh tài khoản Google (requireVerifiedGoogleLogin=true).");
+        }
 
         if (gate is null || !gate.IsExportAllowed)
         {

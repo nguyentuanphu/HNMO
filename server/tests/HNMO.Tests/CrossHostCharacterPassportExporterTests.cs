@@ -40,9 +40,15 @@ public sealed class CrossHostCharacterPassportExporterTests
         Assert.That(blocked.Exported, Is.False);
         Assert.That(blocked.PassportJson, Is.Null);
 
-        // 2. Enabled 4-layer gate exports <= 5,120 B JSON with read_only_one_way=true & writeBackToOriginDb=false
+        // 2. Unverified Google account on Host refuses export (requireVerifiedGoogleLogin=true)
         var openGate = new CrossHostVenueGateConfig(true, "pilot", true, true, true);
-        var ok = CrossHostCharacterPassportExporter.Export(openGate, input);
+        var noGoogle = CrossHostCharacterPassportExporter.Export(openGate, input, hostHasVerifiedGoogleLogin: false);
+        Assert.That(CrossHostCharacterPassportExporter.RequireVerifiedGoogleLogin, Is.True);
+        Assert.That(noGoogle.Exported, Is.False);
+        Assert.That(noGoogle.ErrorEn, Does.Contain("Google"));
+
+        // 3. Enabled 4-layer gate + verified Google account exports <= 5,120 B JSON with read_only_one_way=true & writeBackToOriginDb=false
+        var ok = CrossHostCharacterPassportExporter.Export(openGate, input, hostHasVerifiedGoogleLogin: true);
         Assert.That(ok.Exported, Is.True);
         Assert.That(ok.PayloadByteCount, Is.LessThanOrEqualTo(CrossHostCharacterPassportExporter.MaxPayloadBytes));
         Assert.That(ok.PassportJson, Does.Contain("\"read_only_one_way\":true"));
