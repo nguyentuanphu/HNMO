@@ -282,7 +282,8 @@ public static class ServerCatalog
         }
 
         var existing = servers.FirstOrDefault(s =>
-            (!string.IsNullOrWhiteSpace(serverId) && string.Equals(s.ServerId, serverId, StringComparison.OrdinalIgnoreCase)) ||
+            (string.Equals(s.Host, validHost, StringComparison.OrdinalIgnoreCase) &&
+             (!string.IsNullOrWhiteSpace(serverId) && string.Equals(s.ServerId, serverId, StringComparison.OrdinalIgnoreCase))) ||
             (string.Equals(s.Host, validHost, StringComparison.OrdinalIgnoreCase) && s.Port == port));
 
         if (existing is not null)
@@ -292,7 +293,8 @@ public static class ServerCatalog
                 existing.Name = name.Trim();
             }
 
-            if (normalizedWebsite is not null)
+            if (normalizedWebsite is not null &&
+                string.Equals(existing.Host, validHost, StringComparison.OrdinalIgnoreCase))
             {
                 existing.WebsiteUrl = normalizedWebsite;
             }
