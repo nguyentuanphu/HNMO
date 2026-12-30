@@ -11,4 +11,7 @@ public sealed class ArenaShopItem
     public byte Group { get; set; }
     public short Number { get; set; }
     public int PricePoints { get; set; }
+    public string Category { get; set; } = string.Empty;
+    public string NameEn { get; set; } = string.Empty;
+    public string NameVi { get; set; } = string.Empty;
 }

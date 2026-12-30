@@ -7,6 +7,7 @@ namespace HNMO.GameServer.MessageHandler.Originals;
 using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Arena;
@@ -59,7 +60,7 @@ public class HnmoArenaTravelRequestHandlerPlugIn : ISubPacketHandlerPlugIn
     public const byte ActionGuildWarLeave = 10;
 
     private const int FullPacketLength = 6;
-    private const string UnavailableJson = "{\"enabled\":false,\"inArena\":false,\"account\":\"\",\"ticket\":\"\",\"message\":\"unavailable\",\"ranked\":{},\"team\":{},\"royale\":{},\"guildWar\":{},\"shop\":{\"enabled\":false,\"points\":0,\"items\":[]}}";
+    private const string UnavailableJson = "{\"enabled\":false,\"inArena\":false,\"account\":\"\",\"ticket\":\"\",\"message\":\"unavailable\",\"ranked\":null,\"team\":null,\"royale\":null,\"guildWar\":null,\"shop\":null}";
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -166,21 +167,50 @@ public class HnmoArenaTravelRequestHandlerPlugIn : ISubPacketHandlerPlugIn
 
         var account = sender.Account?.LoginName ?? string.Empty;
         var rankingEntry = battleService?.RankingStore.GetEntry(account);
-        var queuedMode = battleService?.GetQueuedMode(sender) ?? ArenaMode.None;
-        var queueCounts = battleService?.GetQueueCounts();
-        var activeMatch = battleService?.GetActiveMatch(sender);
         var points = rankingEntry?.Points ?? 0;
 
-        var shopItems = (shopCfg?.Items ?? [])
-            .Select((item, itemIndex) => new
+        object? ranked = null;
+        object? team = null;
+        object? royale = null;
+        object? guildWar = null;
+        object? shop = null;
+
+        if (inArena)
+        {
+            var queuedMode = battleService?.GetQueuedMode(sender) ?? ArenaMode.None;
+            var queueCounts = battleService?.GetQueueCounts();
+            var activeMatch = battleService?.GetActiveMatch(sender);
+            var topRows = BuildRankRows(battleService?.RankingStore.GetTopPlayers(20));
+
+            ranked = new
             {
-                index = itemIndex,
-                key = item.Key,
-                group = item.Group,
-                number = item.Number,
-                pricePoints = item.PricePoints,
-            })
-            .ToList();
+                rating = rankingEntry?.Rating ?? ArenaRankingEntry.DefaultRating,
+                wins = rankingEntry?.Wins ?? 0,
+                losses = rankingEntry?.Losses ?? 0,
+                weekWins = 0,
+                weekLosses = 0,
+                queued = queuedMode == ArenaMode.Duel1v1,
+                inDuel = activeMatch?.Mode == ArenaMode.Duel1v1,
+                waiting = queueCounts is not null && queueCounts.TryGetValue(nameof(ArenaMode.Duel1v1), out var rc) ? rc : 0,
+                top = topRows,
+                week = topRows,
+            };
+
+            team = BuildTeamState(sender, battleService, queuedMode, queueCounts, activeMatch);
+            royale = BuildRoyaleState(sender, queuedMode, queueCounts, activeMatch);
+            guildWar = BuildGuildWarState(sender, battleService, queuedMode, queueCounts, activeMatch);
+        }
+        else
+        {
+            var shopItems = (shopCfg?.Items ?? [])
+                .Select((item, itemIndex) => BuildShopItem(sender, item, itemIndex))
+                .ToList();
+            shop = new
+            {
+                points,
+                items = shopItems,
+            };
+        }
 
         var json = JsonSerializer.Serialize(
             new
@@ -189,52 +219,145 @@ public class HnmoArenaTravelRequestHandlerPlugIn : ISubPacketHandlerPlugIn
                 account,
                 ticket,
                 message,
-                ranked = new
-                {
-                    queued = queuedMode == ArenaMode.Duel1v1,
-                    inMatch = activeMatch?.Mode == ArenaMode.Duel1v1,
-                    queueCount = queueCounts is not null && queueCounts.TryGetValue(nameof(ArenaMode.Duel1v1), out var rc) ? rc : 0,
-                    points,
-                    rating = rankingEntry?.Rating ?? ArenaRankingEntry.DefaultRating,
-                    wins = rankingEntry?.Wins ?? 0,
-                    losses = rankingEntry?.Losses ?? 0,
-                    leaderboard = battleService?.RankingStore.GetTopPlayers(20).Select(e => new
-                    {
-                        name = e.CharacterName,
-                        rating = e.Rating,
-                        points = e.Points,
-                        wins = e.Wins,
-                        losses = e.Losses,
-                        kills = e.Kills,
-                        deaths = e.Deaths,
-                    }).ToList() ?? [],
-                },
-                team = BuildModeState(ArenaMode.Team5v5, queuedMode, queueCounts, activeMatch),
-                royale = BuildModeState(ArenaMode.BattleRoyale, queuedMode, queueCounts, activeMatch),
-                guildWar = new
-                {
-                    queued = queuedMode == ArenaMode.GuildWar,
-                    inMatch = activeMatch?.Mode == ArenaMode.GuildWar,
-                    queueCount = queueCounts is not null && queueCounts.TryGetValue(nameof(ArenaMode.GuildWar), out var gc) ? gc : 0,
-                    match = activeMatch?.Mode == ArenaMode.GuildWar ? BuildMatchPayload(activeMatch) : null,
-                    guildLeaderboard = battleService?.RankingStore.GetTopGuilds(20).Select(g => new
-                    {
-                        guildId = g.GuildId,
-                        rating = g.Rating,
-                        wins = g.Wins,
-                        losses = g.Losses,
-                    }).ToList() ?? [],
-                },
-                shop = new
-                {
-                    enabled = shopCfg is not null,
-                    points,
-                    items = shopItems,
-                },
+                ranked,
+                team,
+                royale,
+                guildWar,
+                shop,
             },
             JsonOptions);
 
         await sender.InvokeViewPlugInAsync<IHnmoArenaTravelViewPlugIn>(v => v.ShowArenaTravelAsync(json)).ConfigureAwait(false);
+    }
+
+    private static ShopItemDto BuildShopItem(Player sender, ArenaShopItem item, int index)
+    {
+        var def = sender.GameContext.Configuration.Items.FirstOrDefault(d => d.Group == item.Group && d.Number == item.Number);
+        var defaultName = def?.Name.ToString();
+        if (string.IsNullOrWhiteSpace(defaultName))
+        {
+            defaultName = item.Key;
+        }
+
+        return new ShopItemDto(
+            index,
+            !string.IsNullOrWhiteSpace(item.Category) ? item.Category : "general",
+            !string.IsNullOrWhiteSpace(item.NameEn) ? item.NameEn : defaultName,
+            !string.IsNullOrWhiteSpace(item.NameVi) ? item.NameVi : defaultName,
+            item.PricePoints);
+    }
+
+    private static List<ArenaRankRowDto> BuildRankRows(IReadOnlyList<ArenaRankingEntry>? entries)
+        => entries?.Select(e => new ArenaRankRowDto(e.CharacterName, string.Empty, e.Rating, e.Wins, e.Losses, 0, 0)).ToList() ?? [];
+
+    private static object BuildTeamState(
+        Player sender,
+        ArenaBattleService? battleService,
+        ArenaMode queuedMode,
+        IReadOnlyDictionary<string, int>? queueCounts,
+        ArenaMatch? activeMatch)
+    {
+        var isTeamMatch = activeMatch?.Mode == ArenaMode.Team5v5;
+        var me = isTeamMatch ? activeMatch!.FindParticipant(sender) : null;
+        return new
+        {
+            queued = queuedMode == ArenaMode.Team5v5,
+            waiting = queueCounts is not null && queueCounts.TryGetValue(nameof(ArenaMode.Team5v5), out var c) ? c : 0,
+            size = battleService?.Team5v5SideSize ?? 5,
+            minSize = 1,
+            killsToWin = isTeamMatch ? activeMatch!.KillTarget : 15,
+            minutes = 10,
+            running = isTeamMatch && activeMatch!.State == ArenaMatchState.Active,
+            side = me?.Team.ToString() ?? string.Empty,
+            scoreA = isTeamMatch ? activeMatch!.TeamAScore : 0,
+            scoreB = isTeamMatch ? activeMatch!.TeamBScore : 0,
+            secondsLeft = 0,
+            ended = isTeamMatch && activeMatch!.State == ArenaMatchState.Finished,
+            winner = isTeamMatch && activeMatch!.State == ArenaMatchState.Finished ? activeMatch.WinningTeam.ToString() : string.Empty,
+            teamA = isTeamMatch
+                ? activeMatch!.Participants.Where(p => p.Team == ArenaTeam.TeamA).Select(p => new { name = p.CharacterName, kills = p.Kills }).ToList()
+                : null,
+            teamB = isTeamMatch
+                ? activeMatch!.Participants.Where(p => p.Team == ArenaTeam.TeamB).Select(p => new { name = p.CharacterName, kills = p.Kills }).ToList()
+                : null,
+        };
+    }
+
+    private static object BuildRoyaleState(
+        Player sender,
+        ArenaMode queuedMode,
+        IReadOnlyDictionary<string, int>? queueCounts,
+        ArenaMatch? activeMatch)
+    {
+        var isRoyale = activeMatch?.Mode == ArenaMode.BattleRoyale;
+        var me = isRoyale ? activeMatch!.FindParticipant(sender) : null;
+        var alive = isRoyale ? activeMatch!.Participants.Count(p => p.IsActive) : 0;
+        var total = isRoyale ? activeMatch!.Participants.Count : 0;
+        return new
+        {
+            times = Array.Empty<string>(),
+            next = string.Empty,
+            nextSydney = string.Empty,
+            secondsToStart = 0,
+            signupOpen = true,
+            signedUp = queuedMode == ArenaMode.BattleRoyale,
+            signups = queueCounts is not null && queueCounts.TryGetValue(nameof(ArenaMode.BattleRoyale), out var c) ? c : 0,
+            minPlayers = 3,
+            running = isRoyale && activeMatch!.State == ArenaMatchState.Active,
+            fighter = isRoyale && me is not null,
+            alive = me?.IsActive ?? false,
+            kills = me?.Kills ?? 0,
+            left = alive,
+            total,
+            secondsLeft = 0,
+            zoneX = 0,
+            zoneY = 0,
+            zoneRadius = 0,
+            finalX = 0,
+            finalY = 0,
+            ended = isRoyale && activeMatch!.State == ArenaMatchState.Finished,
+            place = 0,
+            winner = isRoyale ? (activeMatch!.WinnerLogin ?? string.Empty) : string.Empty,
+        };
+    }
+
+    private static object BuildGuildWarState(
+        Player sender,
+        ArenaBattleService? battleService,
+        ArenaMode queuedMode,
+        IReadOnlyDictionary<string, int>? queueCounts,
+        ArenaMatch? activeMatch)
+    {
+        var isWar = activeMatch?.Mode == ArenaMode.GuildWar;
+        var me = isWar ? activeMatch!.FindParticipant(sender) : null;
+        var guilds = battleService?.RankingStore.GetTopGuilds(20)
+            .Select(g => new { name = g.GuildId.ToString(), count = g.Wins })
+            .ToList() ?? [];
+        return new
+        {
+            days = Array.Empty<string>(),
+            times = Array.Empty<string>(),
+            nextSydney = string.Empty,
+            secondsToStart = 0,
+            signupOpen = true,
+            signedUp = queuedMode == ArenaMode.GuildWar,
+            myGuild = sender.GuildStatus?.GuildId.ToString() ?? string.Empty,
+            minMembers = battleService?.GuildWarMinPerGuild ?? 1,
+            guilds,
+            running = isWar && activeMatch!.State == ArenaMatchState.Active,
+            waiting = queueCounts is not null && queueCounts.TryGetValue(nameof(ArenaMode.GuildWar), out var c) ? c : 0,
+            side = me?.Team.ToString() ?? string.Empty,
+            guildA = isWar ? activeMatch!.TeamAGuildId.ToString() : string.Empty,
+            guildB = isWar ? activeMatch!.TeamBGuildId.ToString() : string.Empty,
+            scoreA = isWar ? activeMatch!.TeamAScore : 0,
+            scoreB = isWar ? activeMatch!.TeamBScore : 0,
+            secondsLeft = 0,
+            flags = (object?)null,
+            captureSeconds = 0,
+            ended = isWar && activeMatch!.State == ArenaMatchState.Finished,
+            winner = isWar && activeMatch!.State == ArenaMatchState.Finished ? activeMatch.WinningTeam.ToString() : string.Empty,
+            champion = string.Empty,
+        };
     }
 
     private static string HandleJoin(Player sender, ArenaBattleService? battleService, ArenaMode mode)
@@ -299,41 +422,10 @@ public class HnmoArenaTravelRequestHandlerPlugIn : ISubPacketHandlerPlugIn
             {
                 "notEnoughPoints" => sender.GetText("Not enough Arena points.", "Không đủ điểm Arena."),
                 "noSpace" => sender.GetText("Not enough inventory space.", "Không đủ chỗ trống trong hành trang."),
+                "saveFailed" => sender.GetText("Could not save purchase; points refunded.", "Không thể lưu giao dịch; đã hoàn điểm."),
                 _ => sender.GetText("Arena shop purchase failed.", "Mua vật phẩm cửa hàng Arena thất bại."),
             };
     }
-
-    private static object BuildModeState(
-        ArenaMode mode,
-        ArenaMode queuedMode,
-        IReadOnlyDictionary<string, int>? queueCounts,
-        ArenaMatch? activeMatch)
-        => new
-        {
-            queued = queuedMode == mode,
-            inMatch = activeMatch?.Mode == mode,
-            queueCount = queueCounts is not null && queueCounts.TryGetValue(mode.ToString(), out var c) ? c : 0,
-            match = activeMatch?.Mode == mode ? BuildMatchPayload(activeMatch) : null,
-        };
-
-    private static object BuildMatchPayload(ArenaMatch activeMatch)
-        => new
-        {
-            matchId = activeMatch.MatchId,
-            mode = activeMatch.Mode.ToString(),
-            state = activeMatch.State.ToString(),
-            teamAScore = activeMatch.TeamAScore,
-            teamBScore = activeMatch.TeamBScore,
-            killTarget = activeMatch.KillTarget,
-            participants = activeMatch.Participants.Select(p => new
-            {
-                name = p.CharacterName,
-                team = p.Team.ToString(),
-                kills = p.Kills,
-                deaths = p.Deaths,
-                active = p.IsActive,
-            }),
-        };
 
     private static string LocalizeQueueError(Player sender, string error) => error switch
     {
@@ -346,4 +438,20 @@ public class HnmoArenaTravelRequestHandlerPlugIn : ISubPacketHandlerPlugIn
         "in_match" => sender.GetText("You are already in an active Arena match.", "Bạn đang ở trong trận Arena."),
         _ => sender.GetText("Could not join Arena queue.", "Không thể vào hàng chờ Arena."),
     };
+
+    private sealed record ShopItemDto(
+        [property: JsonPropertyName("index")] int Index,
+        [property: JsonPropertyName("Category")] string Category,
+        [property: JsonPropertyName("NameEn")] string NameEn,
+        [property: JsonPropertyName("NameVi")] string NameVi,
+        [property: JsonPropertyName("Price")] int Price);
+
+    private sealed record ArenaRankRowDto(
+        string Name,
+        string ClassName,
+        int Rating,
+        int Wins,
+        int Losses,
+        int WeekWins,
+        int WeekLosses);
 }
