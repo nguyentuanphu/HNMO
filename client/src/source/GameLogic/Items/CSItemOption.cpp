@@ -498,11 +498,27 @@ void CSItemOption::PlusSpecial(std::uint16_t* Value, int Special) const
     }
 }
 
+void CSItemOption::PlusSpecial(std::uint32_t* Value, int Special) const
+{
+    if (const int optionValue = GetSetOptionValue(Special))
+    {
+        *Value += static_cast<std::uint32_t>(optionValue);
+    }
+}
+
 void CSItemOption::PlusSpecialPercent(std::uint16_t* Value, int Special) const
 {
     if (const int optionValue = GetSetOptionValue(Special))
     {
         *Value += ((*Value) * optionValue) / 100;
+    }
+}
+
+void CSItemOption::PlusSpecialPercent(std::uint32_t* Value, int Special) const
+{
+    if (const int optionValue = GetSetOptionValue(Special))
+    {
+        *Value += static_cast<std::uint32_t>((static_cast<long long>(*Value) * optionValue) / 100);
     }
 }
 

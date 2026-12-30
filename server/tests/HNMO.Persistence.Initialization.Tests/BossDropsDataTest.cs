@@ -39,8 +39,8 @@ internal class BossDropsDataTest
         {
             foreach (var (number, chance, rolls) in new[]
                      {
-                         (275, seasonNine ? 0.1 : 0.8, 5), (295, 0.1, 1), (340, 0.1, 1), (349, 0.1, 1),
-                         (361, 1, 5), (362, 1, 3), (363, 1, 3), (459, 1, 1), (561, 0.1, 3),
+                         (275, 1.0, 5), (295, 1.0, 1), (340, 0.1, 1), (349, 0.1, 1),
+                         (361, 1.0, 5), (362, 1.0, 3), (363, 1.0, 3), (459, 1.0, 1), (561, 1088000.0 / 1079000.0, 3),
                      })
             {
                 var boss = Monster(configuration, number);
@@ -85,7 +85,7 @@ internal class BossDropsDataTest
             .Where(m => m.DropItemGroups.Where(g => g.Chance is > 0 and < 1 && g.ItemType != SpecialItemType.Ancient).Sum(g => g.Chance) >= 0.9999)
             .Select(m => (int)m.Number);
 
-        Assert.That(full, Is.EquivalentTo(classic ? [542] : new[] { 361, 362, 363, 459, 542 }));
+        Assert.That(full, Is.EquivalentTo(classic ? [542] : new[] { 275, 295, 361, 362, 363, 459, 542, 561 }));
     }
 
     /// <summary>
@@ -167,7 +167,7 @@ internal class BossDropsDataTest
         Assert.Multiple(() =>
         {
             Assert.That(kundun.DropItemGroups.Where(g => g.ItemType == SpecialItemType.Ancient).Select(g => g.Chance), Is.EqualTo(new[] { 0.6 }));
-            Assert.That(kundun.DropItemGroups.Where(g => g.ItemType != SpecialItemType.Ancient).Sum(g => g.Chance), Is.EqualTo(0.8).Within(0.000001));
+            Assert.That(kundun.DropItemGroups.Where(g => g.ItemType != SpecialItemType.Ancient).Sum(g => g.Chance), Is.EqualTo(1).Within(0.000001));
             Assert.That(kundun.DropItemGroups, Is.SubsetOf(configuration.DropItemGroups));
         });
     }

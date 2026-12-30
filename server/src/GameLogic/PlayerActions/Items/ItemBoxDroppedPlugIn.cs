@@ -54,8 +54,14 @@ public sealed class ItemBoxDroppedPlugIn : IItemDropPlugIn
                 item.EnsureSerial();
             }
 
+            var bound = BoundItemInheritance.FindBound([sourceItem]);
+            BoundItemInheritance.BindResults(bound, [item], "ItemBox");
+
             // The opener and the party have the pickup priority, as for the drops of a monster.
-            IEnumerable<object> owners = player.Party?.PartyList.ToList<object>() ?? [player];
+            // K3: a bound box's reward is bound too, so only the opener may pick it up.
+            IEnumerable<object> owners = bound is not null
+                ? [player]
+                : player.Party?.PartyList.ToArray<object>() ?? [player];
             var droppedItem = new DroppedItem(item, player.Position, player.CurrentMap!, player, owners);
             await player.CurrentMap!.AddAsync(droppedItem).ConfigureAwait(false);
             activity?.RecordLoot(player, item, $"Box={sourceItem.Definition.Name.ValueInNeutralLanguage}");

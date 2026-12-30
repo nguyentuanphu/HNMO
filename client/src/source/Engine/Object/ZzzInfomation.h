@@ -48,6 +48,7 @@ void PlusSpecial(WORD* Value, int Special, ITEM* Item);
 void PlusSpecial(DWORD* Value, int Special, ITEM* Item);
 // Adds the per cent of `Value` the item's option slots of effect `Special` hold to `Value` when its options count.
 void PlusSpecialPercentOfSlot(WORD* Value, int Special, ITEM* Item);
+void PlusSpecialPercentOfSlot(DWORD* Value, int Special, ITEM* Item);
 
 class CHARACTER_MACHINE
 {

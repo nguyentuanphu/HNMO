@@ -49,6 +49,11 @@ export class CharacterStats implements StatValues {
 
   constructor(connection: Connection, level: number, info: PacketValues, private readonly selfId?: () => number | null) {
     this.level = level;
+    this.applyInformation(info);
+    this.stop = connection.onPacket((bytes) => this.handle(bytes));
+  }
+
+  private applyInformation(info: PacketValues): void {
     this.experience = num(info, 'CurrentExperience');
     this.nextExperience = num(info, 'ExperienceForNextLevel');
     this.levelUpPoints = num(info, 'LevelUpPoints');
@@ -66,7 +71,6 @@ export class CharacterStats implements StatValues {
     this.maxNegativeFruitPoints = num(info, 'MaxNegativeFruitPoints');
     this.inventoryExtensions = num(info, 'InventoryExtensions');
     this.heroState = typeof info.HeroState === 'number' ? info.HeroState : 3;
-    this.stop = connection.onPacket((bytes) => this.handle(bytes));
   }
 
   onChange(listener: (change: StatsChange, detail?: PacketValues) => void): () => void {
@@ -148,6 +152,32 @@ export class CharacterStats implements StatValues {
       const id = this.selfId?.() ?? null;
       if (id !== null && (num(p, 'PlayerId') & 0x7fff) === (id & 0x7fff)) {
         this.heroState = num(p, 'NewState');
+        this.changed('stats', p);
+      }
+    } else if (bytes[0] === 0xc3 && bytes[2] === 0xf3 && bytes[3] === 0x03) {
+      const p = read('ServerToClient', 'CharacterInformationExtended', bytes);
+      this.applyInformation(p);
+      this.changed('stats', p);
+    } else if (bytes[0] === 0xc1 && bytes[2] === 0x2c) {
+      const p = read('ServerToClient', 'FruitConsumptionResponse', bytes);
+      const result = num(p, 'Result');
+      const points = num(p, 'StatPoints');
+      const statType = num(p, 'StatType');
+      if (points > 0 && (result === 0x00 || result === 0x03 || result === 0x06)) {
+        const delta = result === 0x00 ? points : -points;
+        switch (statType) {
+          case 0: this.energy = Math.max(0, this.energy + delta); break;
+          case 1: this.vitality = Math.max(0, this.vitality + delta); break;
+          case 2: this.agility = Math.max(0, this.agility + delta); break;
+          case 3: this.strength = Math.max(0, this.strength + delta); break;
+          case 4: this.leadership = Math.max(0, this.leadership + delta); break;
+        }
+        if (result === 0x00) {
+          this.usedFruitPoints += points;
+        } else {
+          this.levelUpPoints += points;
+          if (result === 0x03) this.usedNegativeFruitPoints += points;
+        }
         this.changed('stats', p);
       }
     } else if (bytes[0] === 0xc1 && bytes[2] === 0xf3 && bytes[3] === 0x32) {

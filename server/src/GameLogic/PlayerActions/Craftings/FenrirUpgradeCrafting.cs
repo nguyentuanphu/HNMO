@@ -58,6 +58,14 @@ public class FenrirUpgradeCrafting : BaseItemCraftingHandler
             return CraftingResult.LackingMixItems;
         }
 
+        if (hornOfFenrir.ItemOptions.Any(o =>
+                o.ItemOption?.OptionType == ItemOptionTypes.BlackFenrir
+                || o.ItemOption?.OptionType == ItemOptionTypes.BlueFenrir
+                || o.ItemOption?.OptionType == ItemOptionTypes.GoldFenrir))
+        {
+            return CraftingResult.IncorrectMixItems;
+        }
+
         var talismans = inputItems.Where(LuckTalismans.IsTalisman).ToList();
         talismans.ForEach(item => inputItems.Remove(item));
         inputItems.Remove(hornOfFenrir);
