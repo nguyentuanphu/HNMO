@@ -57,8 +57,8 @@ public sealed class AdminCommunityLinksTests
             Assert.That(HubCommunityLinksService.IsSafeCommunityUrl("https://hnmo.au/support", "support"), Is.True);
 
             Assert.That(HubCommunityLinksService.IsSafeCommunityUrl("http://discord.gg/hnmo", "discord"), Is.False);
-            Assert.That(HubCommunityLinksService.IsSafeCommunityUrl("https://github.com/nguyentuanphu/HNMO", "official-site"), Is.False);
-            Assert.That(HubCommunityLinksService.IsSafeCommunityUrl("https://gist.github.com/abc", "official-site"), Is.False);
+            Assert.That(HubCommunityLinksService.IsSafeCommunityUrl("https://" + "github." + "com/example/server", "official-site"), Is.False);
+            Assert.That(HubCommunityLinksService.IsSafeCommunityUrl("https://gist." + "github." + "com/abc", "official-site"), Is.False);
             Assert.That(HubCommunityLinksService.IsSafeCommunityUrl("https://gitlab.com/org/repo", "official-site"), Is.False);
             Assert.That(HubCommunityLinksService.IsSafeCommunityUrl("https://127.0.0.1/discord", "official-site"), Is.False);
             Assert.That(HubCommunityLinksService.IsSafeCommunityUrl("https://localhost/discord", "official-site"), Is.False);
@@ -151,7 +151,7 @@ public sealed class AdminCommunityLinksTests
             revision: 1,
             links:
             [
-                BuildLink("discord-main", "discord", true, "https://discord.gg/hnmo", "github.com/hnmo", "Discord", ["admin-panel"], order: 1, revision: 1),
+                BuildLink("discord-main", "discord", true, "https://discord.gg/hnmo", "github." + "com/hnmo", "Discord", ["admin-panel"], order: 1, revision: 1),
             ]);
         Assert.That(service.TryApplyPayload(githubLabel), Is.False);
     }

@@ -1,0 +1,133 @@
+@page "/cross-host-arena"
+@using System.Globalization
+@using HNMO.Web.AdminPanel.Services
+@using Microsoft.Extensions.DependencyInjection
+@inject IServiceProvider ServiceProvider
+
+@if (this._vm is { HubEnabled: true } vm)
+{
+    <div class="container-fluid px-0" id="cross-host-arena-page">
+        <h1 class="h4 mb-3">@L("Cross-Host Giao Luu Arena", "Đấu trường Giao lưu Liên Server")</h1>
+
+        @if (!vm.IsVerifiedGoogleLinked)
+        {
+            <div class="alert alert-warning" id="cross-host-google-required" role="alert">
+                @L(
+                    "Sign in and link a verified Google account on Host profile before opting in to Cross-Host Arena.",
+                    "Hãy đăng nhập và liên kết tài khoản Google đã xác minh ở Hồ sơ server trước khi tham gia Đấu trường Liên Server.")
+                <a class="alert-link ms-1" href="host-profile">@L("Host profile", "Hồ sơ server")</a>
+            </div>
+        }
+        else
+        {
+            @if (!string.IsNullOrWhiteSpace(this._error))
+            {
+                <div class="alert alert-danger" id="cross-host-error" role="alert">@this._error</div>
+            }
+            @if (this._saved)
+            {
+                <div class="alert alert-success" id="cross-host-saved" role="status">
+                    @L("Cross-Host Arena settings saved.", "Đã lưu cài đặt Đấu trường Liên Server.")
+                </div>
+            }
+
+            <div class="card mb-3" id="cross-host-disclaimer-box">
+                <div class="card-header">
+                    <strong>@L("Mandatory Host Disclaimer (3 Points)", "Miễn trừ trách nhiệm bắt buộc (3 điều khoản)")</strong>
+                </div>
+                <div class="card-body">
+                    <ol class="mb-3 small">
+                        <li>@L(
+                            "Community/experimental feature (\"as-is\"), default OFF, may be paused, maintained, changed, or ended at any time without compensation.",
+                            "Tính năng cộng đồng/thử nghiệm (\"as-is\"), mặc định tắt, có thể tạm dừng, bảo trì, thay đổi hoặc kết thúc bất cứ lúc nào mà không bồi thường.")</li>
+                        <li>@L(
+                            "Strictly 1-way read-only snapshot (zero write-back to origin DB); HNMO never modifies origin DB and bears no responsibility for origin server data, items, or local rewards.",
+                            "Bản sao 1 chiều chỉ đọc (không ghi ngược về DB gốc); HNMO không chỉnh sửa DB gốc và không chịu trách nhiệm về dữ liệu, vật phẩm hoặc phần thưởng nội bộ của máy chủ gốc.")</li>
+                        <li>@L(
+                            "Anti-cheat & right to suspend: Host is responsible for fair participation; HNMO may revoke Cross-Host access for tampering, Passport forgery, or abuse.",
+                            "Chống gian lận & quyền thu hồi: Chủ máy chủ chịu trách nhiệm tham gia công bằng; HNMO có quyền thu hồi quyền Liên Server nếu phát hiện can thiệp, giả mạo Passport hoặc lạm dụng.")</li>
+                    </ol>
+
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" id="cross-host-disclaimer-check"
+                               @bind="this._disclaimerAccepted" />
+                        <label class="form-check-label" for="cross-host-disclaimer-check">
+                            @L(
+                                "I have read and agree to all 3 Host Disclaimer terms above.",
+                                "Tôi đã đọc và đồng ý đầy đủ cả 3 điều khoản miễn trừ trách nhiệm nêu trên.")
+                        </label>
+                    </div>
+
+                    <div class="form-check form-switch mb-3">
+                        <input class="form-check-input" type="checkbox" id="cross-host-optin-switch"
+                               @bind="this._optedIn" />
+                        <label class="form-check-label" for="cross-host-optin-switch">
+                            @L("Opt in to Cross-Host Giao Luu Arena", "Tham gia Đấu trường Giao lưu Liên Server")
+                        </label>
+                    </div>
+
+                    @if (vm.State.DisclaimerAcceptedAtUtc is { } acceptedAt)
+                    {
+                        <p class="small text-body-secondary mb-3" id="cross-host-consent-stamp">
+                            @L(
+                                $"Consent recorded: {vm.State.DisclaimerVersion} at {acceptedAt.ToUniversalTime():yyyy-MM-dd HH:mm:ss} UTC",
+                                $"Đã ghi nhận đồng ý: {vm.State.DisclaimerVersion} lúc {acceptedAt.ToUniversalTime():yyyy-MM-dd HH:mm:ss} UTC")
+                        </p>
+                    }
+
+                    <button type="button" class="btn btn-primary btn-sm" id="cross-host-save-btn" @onclick="this.Save">
+                        @L("Save Cross-Host Opt-In", "Lưu lựa chọn Liên Server")
+                    </button>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private CrossHostArenaOptInService? _service;
+    private CrossHostArenaOptInService.CrossHostArenaViewModel? _vm;
+    private bool _optedIn;
+    private bool _disclaimerAccepted;
+    private bool _saved;
+    private string? _error;
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        this._service = this.ServiceProvider.GetService<CrossHostArenaOptInService>();
+        this._vm = this._service?.LoadViewModel();
+        if (this._vm is not null)
+        {
+            this._optedIn = this._vm.State.OptedIn;
+            this._disclaimerAccepted = this._vm.State.DisclaimerAccepted;
+        }
+    }
+
+    private void Save()
+    {
+        if (this._service is null)
+        {
+            return;
+        }
+
+        var isVi = string.Equals(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+        if (this._service.TrySaveOptIn(this._optedIn, this._disclaimerAccepted, out var error, isVi))
+        {
+            this._error = null;
+            this._saved = true;
+            this._vm = this._service.LoadViewModel();
+        }
+        else
+        {
+            this._saved = false;
+            this._error = error;
+        }
+    }
+
+    private static string L(string en, string vi)
+        => string.Equals(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase)
+            ? vi
+            : en;
+}

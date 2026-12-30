@@ -1,0 +1,112 @@
+@page "/custom-branding"
+@using System.Globalization
+@using HNMO.Web.AdminPanel.Services
+@using Microsoft.Extensions.DependencyInjection
+@inject IServiceProvider ServiceProvider
+
+@if (this._vm is { } vm)
+{
+    <div class="container-fluid px-0" id="custom-branding-page">
+        <div class="d-flex align-items-center justify-content-between mb-3">
+            <h1 class="h4 mb-0">@L("Custom Server Branding", "Tùy chỉnh Thương hiệu Máy chủ")</h1>
+            <span class="badge @(vm.IsUnlocked ? "text-bg-success" : "text-bg-secondary")" id="custom-brand-status-badge">
+                @(vm.IsUnlocked
+                    ? L("Unlocked (Referral Milestone 1)", "Đã mở khóa (Mốc Giới thiệu 1)")
+                    : L("Locked preview — Referral Milestone 1 required", "Xem trước bị khóa — Cần Mốc Giới thiệu 1"))
+            </span>
+        </div>
+
+        @if (!vm.IsUnlocked)
+        {
+            <div class="alert alert-info" id="custom-branding-locked-preview" role="status">
+                @L(
+                    "Reach Hub Referral Milestone 1 to unlock custom Game Name, Logo, Icon, and Background editing for your server.",
+                    "Đạt Mốc Giới thiệu 1 trên HNMO Hub để mở khóa chỉnh sửa Tên game, Logo, Biểu tượng và Hình nền riêng cho máy chủ.")
+            </div>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(this._error))
+        {
+            <div class="alert alert-danger" id="custom-brand-error" role="alert">@this._error</div>
+        }
+        @if (this._saved)
+        {
+            <div class="alert alert-success" id="custom-brand-saved" role="status">
+                @L("Custom branding saved.", "Đã lưu thương hiệu tùy chỉnh.")
+            </div>
+        }
+
+        <div class="card" id="custom-branding-editor">
+            <div class="card-body">
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label" for="custom-brand-game-name">@L("Game name", "Tên game")</label>
+                        <input class="form-control form-control-sm" id="custom-brand-game-name" maxlength="40"
+                               disabled="@(!vm.IsUnlocked)" @bind="vm.Settings.GameName" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="custom-brand-logo-url">@L("Logo URL or file path", "URL hoặc đường dẫn Logo")</label>
+                        <input class="form-control form-control-sm" id="custom-brand-logo-url" maxlength="512"
+                               disabled="@(!vm.IsUnlocked)" @bind="vm.Settings.LogoUrl" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="custom-brand-icon-url">@L("Icon URL or file path", "URL hoặc đường dẫn Biểu tượng")</label>
+                        <input class="form-control form-control-sm" id="custom-brand-icon-url" maxlength="512"
+                               disabled="@(!vm.IsUnlocked)" @bind="vm.Settings.IconUrl" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="custom-brand-bg-url">@L("Background URL or file path", "URL hoặc đường dẫn Hình nền")</label>
+                        <input class="form-control form-control-sm" id="custom-brand-bg-url" maxlength="512"
+                               disabled="@(!vm.IsUnlocked)" @bind="vm.Settings.BackgroundUrl" />
+                    </div>
+                </div>
+
+                <button type="button" class="btn btn-primary btn-sm" id="custom-brand-save-btn"
+                        disabled="@(!vm.IsUnlocked)" @onclick="this.Save">
+                    @L("Save branding", "Lưu thương hiệu")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private CustomServerBrandingService? _service;
+    private CustomServerBrandingService.CustomBrandingViewModel? _vm;
+    private bool _saved;
+    private string? _error;
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        this._service = this.ServiceProvider.GetService<CustomServerBrandingService>();
+        this._vm = this._service?.LoadViewModel();
+    }
+
+    private void Save()
+    {
+        if (this._service is null || this._vm is null)
+        {
+            return;
+        }
+
+        var isVi = string.Equals(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+        if (this._service.TrySave(this._vm.Settings, out var error, isVi))
+        {
+            this._error = null;
+            this._saved = true;
+            this._vm = this._service.LoadViewModel();
+        }
+        else
+        {
+            this._saved = false;
+            this._error = error;
+        }
+    }
+
+    private static string L(string en, string vi)
+        => string.Equals(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase)
+            ? vi
+            : en;
+}
