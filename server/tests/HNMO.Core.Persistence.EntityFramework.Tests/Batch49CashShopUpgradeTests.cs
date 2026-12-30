@@ -10,32 +10,29 @@ using HNMO.Persistence.EntityFramework;
 [TestFixture]
 internal sealed class Batch49CashShopUpgradeTests
 {
-    /// <summary>When all packages start off-sale, valid unique packages are enabled while invalid and explicitly disabled ones stay off-sale.</summary>
+    /// <summary>When all packages are disabled (IsForSale = false), none are auto-enabled so an intentional all-off Cash Shop is preserved.</summary>
     [Test]
-    public void SelectPackagesToEnable_UnsetUpgrade_EnablesValidAndPreservesInvalidOrExplicitlyDisabled()
+    public void SelectPackagesToEnable_AllOffCatalog_ReturnsEmptyAndPreservesAllPackagesOff()
     {
         var validSingle = Row(1, isForSale: false, isBundle: false, price: 0, productCount: 1, allValid: true, hasValidSingle: true);
         var validBundle = Row(2, isForSale: false, isBundle: true, price: 250, productCount: 2, allValid: true, hasValidSingle: true);
         var hostDisabled = Row(3, isForSale: false, isBundle: false, price: 0, productCount: 1, allValid: true, hasValidSingle: true);
         var emptyPkg = Row(4, isForSale: false, isBundle: false, price: 0, productCount: 0, allValid: false, hasValidSingle: false);
-        var invalidBundle = Row(5, isForSale: false, isBundle: true, price: 100, productCount: 2, allValid: false, hasValidSingle: true);
-        var negativeBundle = Row(6, isForSale: false, isBundle: true, price: -1, productCount: 1, allValid: true, hasValidSingle: true);
-        var dupA = Row(7, isForSale: false, isBundle: false, price: 0, productCount: 1, allValid: true, hasValidSingle: true);
-        var dupB = Row(7, isForSale: false, isBundle: false, price: 0, productCount: 1, allValid: true, hasValidSingle: true);
-        var invalidSingle = Row(8, isForSale: false, isBundle: false, price: 0, productCount: 1, allValid: false, hasValidSingle: false);
 
-        var allRows = new[] { validSingle, validBundle, hostDisabled, emptyPkg, invalidBundle, negativeBundle, dupA, dupB, invalidSingle };
-        var explicitlyDisabled = new HashSet<int> { 3 };
+        var allRows = new[] { validSingle, validBundle, hostDisabled, emptyPkg };
 
-        var firstRun = LegacyDatabaseUpgrade.SelectPackagesToEnable(allRows, explicitlyDisabled);
-        Assert.That(firstRun, Is.EqualTo(new[] { validSingle.Id, validBundle.Id }));
-
-        // Re-running after applying the first pass is idempotent and does not re-enable hostDisabled.
-        var enabledSet = firstRun.ToHashSet();
-        var afterFirstRun = allRows.Select(r => enabledSet.Contains(r.Id) ? r with { IsForSale = true } : r).ToList();
-        var secondRun = LegacyDatabaseUpgrade.SelectPackagesToEnable(afterFirstRun, explicitlyDisabled);
-        Assert.That(secondRun, Is.Empty);
+        Assert.Multiple(() =>
+        {
+            Assert.That(LegacyDatabaseUpgrade.SelectPackagesToEnable(allRows), Is.Empty);
+            Assert.That(LegacyDatabaseUpgrade.SelectPackagesToEnable(allRows, new HashSet<int> { 3 }), Is.Empty);
+            Assert.That(allRows.All(r => !r.IsForSale), Is.True);
+        });
     }
+
+    /// <summary>An empty package list returns no packages to enable.</summary>
+    [Test]
+    public void SelectPackagesToEnable_EmptyCatalog_ReturnsEmpty()
+        => Assert.That(LegacyDatabaseUpgrade.SelectPackagesToEnable([]), Is.Empty);
 
     /// <summary>When at least one package is already enabled, disabled packages are treated as host-curated and left untouched.</summary>
     [Test]
