@@ -95,6 +95,7 @@ public static class AdminNavHints
         ["login-limits"] = ("Windows per IP and PC", "Cửa sổ mỗi IP và máy"),
         ["test-tools"] = ("Bulk test accounts and bots", "Tài khoản thử và bot"),
         ["qol-settings"] = ("/requests, /srvinfo, /qolmine", "/requests, /srvinfo, /qolmine"),
+        ["inspect-events-status"] = ("Equipment inspect & events", "Xem trang bị & lịch sự kiện"),
         ["buffer-npc"] = ("Free starter buffs", "Buff miễn phí tân thủ"),
         ["teleport-npc"] = ("Warp gates and costs", "Cổng dịch chuyển, phí"),
         ["rankings-settings"] = ("Rankings, quick stats", "Bảng xếp hạng, cộng điểm"),
