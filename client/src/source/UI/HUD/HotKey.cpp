@@ -27,6 +27,7 @@
 #endif // KJH_ADD_INGAMESHOP_UI_SYSTEM
 
 #include "MUHelper/MuHelper.h"
+#include "GameLogic/DevQa/DevQaBotStudio.h"
 #include "Render/RmlUi/RmlUiRuntime.h"
 
 using namespace SEASON3B;
@@ -145,6 +146,12 @@ bool mu::ui::window::CHotKey::UpdateMouseEvent()
 
 bool mu::ui::window::CHotKey::UpdateKeyEvent()
 {
+    if (mu::ui::window::IsPress(VK_F9) && GameLogic::DevQa::GlobalDevQaBotDriver().HandleToggleHotkeyF9())
+    {
+        PlayBuffer(SOUND_CLICK01);
+        return false;
+    }
+
     if (mu::ui::window::IsPress(VK_ESCAPE) == true)
     {
         if (mu::ui::hnmo::CloseHnmoWindows())

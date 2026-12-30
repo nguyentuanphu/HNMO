@@ -378,3 +378,14 @@ mu_add_test(
         ${CMAKE_SOURCE_DIR}/src/source/GameLogic/Items/GearComparisonAndTransmog.cpp
 )
 target_include_directories(drop_guide_query_model_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)
+
+mu_add_test(
+    NAME dev_qa_bot_studio_tests
+    SOURCES
+        test_dev_qa_bot_studio.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameLogic/DevQa/DevQaBotStudio.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameLogic/DevQa/DevQaScenarios.cpp
+    LINK_LIBS
+        OpenSSL::Crypto
+)
+target_include_directories(dev_qa_bot_studio_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)
