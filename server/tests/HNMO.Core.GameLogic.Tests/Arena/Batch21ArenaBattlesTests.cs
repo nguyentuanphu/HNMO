@@ -349,13 +349,15 @@ internal sealed class Batch21ArenaBattlesTests : GameContextTestBase
         Assert.That(cfg.Items[1].EffectivePrice, Is.EqualTo(60));
 
         // Explicit PricePoints wins over legacy Price regardless of JSON property order,
-        // and legacy Price populates PricePoints so serialize -> deserialize round-trips cleanly.
+        // and both PricePoints and Price are emitted on serialize for 1.0.9 rollback compatibility.
         var priceOnly = JsonSerializer.Deserialize<ArenaShopItem>("""{"Price":500}""")!;
         var legacyFirstZero = JsonSerializer.Deserialize<ArenaShopItem>("""{"Price":500,"PricePoints":0}""")!;
         var zeroFirstLegacy = JsonSerializer.Deserialize<ArenaShopItem>("""{"PricePoints":0,"Price":500}""")!;
         var pointsFirstWin = JsonSerializer.Deserialize<ArenaShopItem>("""{"PricePoints":300,"Price":500}""")!;
         var legacyFirstWin = JsonSerializer.Deserialize<ArenaShopItem>("""{"Price":500,"PricePoints":300}""")!;
+        var nullPrice = JsonSerializer.Deserialize<ArenaShopItem>("""{"PricePoints":250,"Price":null}""")!;
         var savedJson = JsonSerializer.Serialize(priceOnly);
+        var pointsOnlyJson = JsonSerializer.Serialize(new ArenaShopItem { Key = "bless", Group = 14, Number = 13, PricePoints = 400 });
         var reloaded = JsonSerializer.Deserialize<ArenaShopItem>(savedJson)!;
 
         Assert.Multiple(() =>
@@ -365,8 +367,11 @@ internal sealed class Batch21ArenaBattlesTests : GameContextTestBase
             Assert.That(zeroFirstLegacy.PricePoints, Is.EqualTo(500));
             Assert.That(pointsFirstWin.PricePoints, Is.EqualTo(300));
             Assert.That(legacyFirstWin.PricePoints, Is.EqualTo(300));
+            Assert.That(nullPrice.PricePoints, Is.EqualTo(250));
             Assert.That(savedJson, Does.Contain("\"PricePoints\":500"));
-            Assert.That(savedJson, Does.Not.Contain("\"Price\":"));
+            Assert.That(savedJson, Does.Contain("\"Price\":500"));
+            Assert.That(pointsOnlyJson, Does.Contain("\"PricePoints\":400"));
+            Assert.That(pointsOnlyJson, Does.Contain("\"Price\":400"));
             Assert.That(reloaded.PricePoints, Is.EqualTo(500));
             Assert.That(reloaded.EffectivePrice, Is.EqualTo(500));
         });

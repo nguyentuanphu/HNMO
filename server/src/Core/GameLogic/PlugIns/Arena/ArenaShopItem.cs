@@ -30,11 +30,10 @@ public sealed class ArenaShopItem
         }
     }
 
-    /// <summary>Gets or sets the legacy price field used in older saved configs when <see cref="PricePoints"/> is 0.</summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    /// <summary>Gets or sets the legacy price field used in older saved configs when <see cref="PricePoints"/> is 0; also emitted on serialize for 1.0.9 rollback compatibility.</summary>
     public int? Price
     {
-        get => null;
+        get => this.PricePoints;
         set => this._legacyPrice = value;
     }
 
