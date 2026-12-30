@@ -367,8 +367,8 @@ internal sealed class LanDiscoveryResponder : BackgroundService
             ? baseConnectPort + portOffset
             : baseConnectPort;
 
-        var (scheme, webPort) = ResolveWebSchemeAndPort(hostSettings, portOffset, getEnvironmentVariable);
-        var websiteUrl = $"{scheme}://{host}:{webPort}";
+        var webPort = ResolveWebPort(hostSettings, portOffset, getEnvironmentVariable);
+        var websiteUrl = $"http://{host}:{webPort}";
         var season = hostSettings?.GetPrimarySeason() ?? HnmoSeasonInstance.Current;
 
         return new LanDiscoveryResponse
@@ -378,39 +378,29 @@ internal sealed class LanDiscoveryResponder : BackgroundService
             Name = name,
             Host = host,
             Port = connectPort,
+            WebPort = webPort,
             WebsiteUrl = websiteUrl,
             Season = season,
         };
     }
 
-    private static (string Scheme, int Port) ResolveWebSchemeAndPort(
-        HostSettings? hostSettings,
-        int portOffset,
-        Func<string, string?> getEnvironmentVariable)
+    /// <summary>
+    /// The port of the player website. <c>ASPNETCORE_URLS</c> of this process is the address of the admin panel, so it is never announced.
+    /// </summary>
+    private static int ResolveWebPort(HostSettings? hostSettings, int portOffset, Func<string, string?> getEnvironmentVariable)
     {
-        var urls = getEnvironmentVariable("ASPNETCORE_URLS");
-        if (!string.IsNullOrWhiteSpace(urls))
+        if (int.TryParse(getEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName), out var launcherPort)
+            && launcherPort is >= 1 and <= 65535)
         {
-            var firstUrl = urls.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)[0];
-            var normalized = firstUrl
-                .Replace("://*:", "://localhost:", StringComparison.Ordinal)
-                .Replace("://+:", "://localhost:", StringComparison.Ordinal)
-                .Replace("://0.0.0.0:", "://localhost:", StringComparison.Ordinal)
-                .Replace("://[::]:", "://localhost:", StringComparison.Ordinal);
-            if (Uri.TryCreate(normalized, UriKind.Absolute, out var uri) && uri.Port is >= 1 and <= 65535)
-            {
-                var scheme = string.Equals(uri.Scheme, "https", StringComparison.OrdinalIgnoreCase) ? "https" : "http";
-                return (scheme, uri.Port);
-            }
+            return launcherPort;
         }
 
         var baseWebPort = hostSettings?.WebPort is int configuredWebPort and >= 1 and <= 65535
             ? configuredWebPort
             : 8080;
-        var effectiveWebPort = baseWebPort + portOffset is >= 1 and <= 65535
+        return baseWebPort + portOffset is >= 1 and <= 65535
             ? baseWebPort + portOffset
             : baseWebPort;
-        return ("http", effectiveWebPort);
     }
 
     private static byte[] SerializeBounded(LanDiscoveryResponse response)
@@ -428,6 +418,7 @@ internal sealed class LanDiscoveryResponder : BackgroundService
             Name = Truncate(response.Name, 48),
             Host = Truncate(response.Host, 64),
             Port = response.Port,
+            WebPort = response.WebPort,
             WebsiteUrl = Truncate(response.WebsiteUrl, 96),
             Season = Truncate(response.Season, 16),
         };
@@ -531,6 +522,14 @@ internal sealed class LanDiscoveryResponder : BackgroundService
         /// <summary>Gets or sets the ConnectServer TCP port.</summary>
         [JsonPropertyName("port")]
         public int Port { get; set; } = 44406;
+
+        /// <summary>Gets the ConnectServer TCP port under the name which the Windows launcher reads.</summary>
+        [JsonPropertyName("connectPort")]
+        public int ConnectPort => this.Port;
+
+        /// <summary>Gets or sets the port of the player website.</summary>
+        [JsonPropertyName("webPort")]
+        public int WebPort { get; set; } = 8080;
 
         /// <summary>Gets or sets the server website base URL.</summary>
         [JsonPropertyName("websiteUrl")]

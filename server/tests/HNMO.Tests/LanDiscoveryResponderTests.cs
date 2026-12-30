@@ -259,6 +259,29 @@ public class LanDiscoveryResponderTests
         Assert.DoesNotThrow(() => JsonDocument.Parse(bytes).Dispose());
     }
 
+    /// <summary>The website which is announced is the one of the players, never the address of the admin panel.</summary>
+    [Test]
+    public void AnnouncesTheWebsiteOfThePlayersWithThePortsOfBothLaunchers()
+    {
+        var responder = CreateResponder(getEnv: name => name switch
+        {
+            "ASPNETCORE_URLS" => "http://127.0.0.1:8095",
+            HNMO.Interfaces.HostSettingsStore.LauncherWebPortVariableName => "8123",
+            _ => null,
+        });
+
+        Assert.That(responder.TryBuildResponse(ValidProbe, IPAddress.Loopback, out var bytes), Is.True);
+
+        using var doc = JsonDocument.Parse(bytes);
+        var root = doc.RootElement;
+        Assert.That(new Uri(root.GetProperty("websiteUrl").GetString()!).Port, Is.EqualTo(8123));
+        Assert.Multiple(() =>
+        {
+            Assert.That(root.GetProperty("webPort").GetInt32(), Is.EqualTo(8123), "the Windows launcher reads the port by this name");
+            Assert.That(root.GetProperty("connectPort").GetInt32(), Is.EqualTo(root.GetProperty("port").GetInt32()));
+        });
+    }
+
     private static LanDiscoveryResponder CreateResponder(
         IConfiguration? configuration = null,
         Func<DateTimeOffset>? utcNow = null,
