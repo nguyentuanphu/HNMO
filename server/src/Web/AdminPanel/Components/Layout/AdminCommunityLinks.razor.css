@@ -1,0 +1,10 @@
+.hn-community-links {
+    flex-shrink: 0;
+}
+
+.hn-community-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    white-space: nowrap;
+}

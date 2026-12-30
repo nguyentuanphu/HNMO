@@ -86,6 +86,7 @@ public class Startup
         services.AddScoped<IDataService<ChatCommandViewItem>>(serviceProvider => serviceProvider.GetService<ChatCommandController>()!);
         services.AddScoped<CreationPanelService>();
         services.TryAddSingleton(_ => AdminUserUiPreferencesService.CreateDefault());
+        services.TryAddSingleton(_ => HubCommunityLinksService.CreateDefault());
 
         services.AddScoped<IChangeNotificationService, ChangeNotificationService>();
         services.AddScoped<AdminUserManagementService>();

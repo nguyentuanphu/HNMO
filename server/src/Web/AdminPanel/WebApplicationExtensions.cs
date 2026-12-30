@@ -87,6 +87,7 @@ public static class WebApplicationExtensions
         services.AddScoped<CreationPanelService>();
         services.AddScoped<AdminNavigationPreferences>();
         services.TryAddSingleton(_ => AdminUserUiPreferencesService.CreateDefault());
+        services.TryAddSingleton(_ => HubCommunityLinksService.CreateDefault());
 
         services.AddAdminPanelAuth(builder.Configuration);
 
