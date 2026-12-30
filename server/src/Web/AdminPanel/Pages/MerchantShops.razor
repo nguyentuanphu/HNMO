@@ -81,6 +81,30 @@ else if (this._draft is { } draft && this._context is { } context)
         <div><h2 class="h4 mb-0">@this._selected.Name</h2><small>@this._selected.Locations</small></div>
         <button type="button" class="btn btn-outline-secondary ms-auto shop-reload" disabled="@this._busy" @onclick="this.ReloadAsync" title="@Resources.ShopEditorReload">@Resources.ShopEditorReload</button>
     </div>
+    var slotIssues = draft.InspectSlotIssues();
+    @if (slotIssues.OutOfBounds.Count > 0 || slotIssues.Overlapping.Count > 0)
+    {
+        <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3" id="merchant-slot-warning" role="alert">
+            <div>
+                <strong>@L("8x15 slot layout warning:", "Cảnh báo bố cục ô 8x15:")</strong>
+                @if (slotIssues.OutOfBounds.Count > 0)
+                {
+                    <span class="ms-1" id="merchant-bounds-warning">
+                        @L($"Out of 8x15 bounds ({slotIssues.OutOfBounds.Count}): {string.Join(", ", slotIssues.OutOfBounds)}.", $"Vượt khung 8x15 ({slotIssues.OutOfBounds.Count}): {string.Join(", ", slotIssues.OutOfBounds)}.")
+                    </span>
+                }
+                @if (slotIssues.Overlapping.Count > 0)
+                {
+                    <span class="ms-1" id="merchant-overlap-warning">
+                        @L($"Overlapping slots ({slotIssues.Overlapping.Count}): {string.Join(", ", slotIssues.Overlapping)}.", $"Chồng ô ({slotIssues.Overlapping.Count}): {string.Join(", ", slotIssues.Overlapping)}.")
+                    </span>
+                }
+            </div>
+            <button type="button" class="btn btn-sm btn-warning" id="merchant-auto-place-btn" disabled="@this._busy" @onclick="() => this.AutoPlaceDraft(draft)">
+                @L("Auto-place items (8x15)", "Tự động xếp ô (8x15)")
+            </button>
+        </div>
+    }
     <ShopWorkspace @key="draft" Draft="draft" Definitions="this._definitions" Classes="this._classes" LookupContext="context" MaximumInventoryMoney="this._maximumInventoryMoney" Busy="this._busy" Changed="this.StateHasChanged" />
     <div class="shop-save-bar mt-3 p-3 border rounded">
         <strong class="shop-summary" aria-live="polite">@SummaryText(draft.Summary)</strong>
