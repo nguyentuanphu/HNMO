@@ -22,6 +22,9 @@ public static class LegacyDatabaseUpgrade
     /// <summary>The final migration identifier prefix produced by 1.0.9 databases.</summary>
     public const string LegacyFinalMigrationPrefix = "20261225070000";
 
+    /// <summary>The required <c>Kind</c> discriminator on legacy bought-product JSON payloads stored in <c>GiftMessage</c>.</summary>
+    public const string LegacyGiftSnapshotKind = "cash-shop-bought-product-v1";
+
     private const string EmptyUuid = "00000000-0000-0000-0000-000000000000";
 
     /// <summary>Classifies the applied EF migration identifiers of a database.</summary>
@@ -80,14 +83,28 @@ public static class LegacyDatabaseUpgrade
                 ADD COLUMN IF NOT EXISTS "Duration" interval NULL;
             """;
 
-    /// <summary>Parses a legacy 1.0.9 JSON snapshot stored in <c>CashShopStorageItem.GiftMessage</c>.</summary>
+    /// <summary>Builds the parameterized UPDATE statement populating snapshot columns while preserving <c>"GiftMessage"</c> intact for 1.0.9 rollback.</summary>
+    /// <returns>The PostgreSQL UPDATE command text.</returns>
+    public static string BuildGiftSnapshotUpdateSql()
+        => """
+            UPDATE data."CashShopStorageItem"
+            SET "ItemGroup" = @group,
+                "ItemNumber" = @number,
+                "ItemLevel" = @level,
+                "Quantity" = @quantity,
+                "Duration" = @duration
+            WHERE "Id" = @id;
+            """;
+
+    /// <summary>Parses a verified legacy 1.0.9 bought-product JSON snapshot stored in <c>CashShopStorageItem.GiftMessage</c>.</summary>
+    /// <param name="rowId">The owning <c>CashShopStorageItem.Id</c>; must match the payload's <c>StorageItemId</c>.</param>
     /// <param name="giftMessage">The stored gift message value.</param>
     /// <param name="snapshot">The extracted snapshot when valid.</param>
-    /// <returns><c>true</c> when <paramref name="giftMessage"/> contains a valid legacy snapshot object; otherwise <c>false</c>.</returns>
-    public static bool TryParseLegacyGiftSnapshot(string? giftMessage, out LegacyCashShopSnapshot snapshot)
+    /// <returns><c>true</c> when <paramref name="giftMessage"/> has <c>Kind == "cash-shop-bought-product-v1"</c>, matching <c>StorageItemId</c>, and valid item fields; otherwise <c>false</c>.</returns>
+    public static bool TryParseLegacyGiftSnapshot(Guid rowId, string? giftMessage, out LegacyCashShopSnapshot snapshot)
     {
         snapshot = null!;
-        if (string.IsNullOrWhiteSpace(giftMessage))
+        if (rowId == Guid.Empty || string.IsNullOrWhiteSpace(giftMessage))
         {
             return false;
         }
@@ -107,6 +124,21 @@ public static class LegacyDatabaseUpgrade
             }
 
             var obj = doc.RootElement;
+            if (!TryGetPropertyIgnoreCase(obj, "kind", out var kindProp)
+                || kindProp.ValueKind != JsonValueKind.String
+                || !string.Equals(kindProp.GetString(), LegacyGiftSnapshotKind, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            if (!TryGetPropertyIgnoreCase(obj, "storageItemId", out var idProp)
+                || idProp.ValueKind != JsonValueKind.String
+                || !Guid.TryParse(idProp.GetString(), out var payloadStorageItemId)
+                || payloadStorageItemId != rowId)
+            {
+                return false;
+            }
+
             var hasGroup = TryReadByte(obj, out var group, "itemGroup", "group");
             var hasNumber = TryReadInt16(obj, out var number, "itemNumber", "number");
             if (!hasGroup || !hasNumber)
@@ -117,17 +149,8 @@ public static class LegacyDatabaseUpgrade
             var level = TryReadByte(obj, out var parsedLevel, "itemLevel", "level") ? parsedLevel : (byte)0;
             var quantity = TryReadInt32(obj, out var parsedQuantity, "quantity", "count") && parsedQuantity > 0 ? parsedQuantity : 1;
             var duration = TryReadDuration(obj);
-            string? sanitized = null;
-            if (TryGetPropertyIgnoreCase(obj, "message", out var msg) && msg.ValueKind == JsonValueKind.String)
-            {
-                sanitized = msg.GetString();
-            }
-            else if (TryGetPropertyIgnoreCase(obj, "giftMessage", out var nested) && nested.ValueKind == JsonValueKind.String)
-            {
-                sanitized = nested.GetString();
-            }
 
-            snapshot = new LegacyCashShopSnapshot(group, number, level, quantity, duration, string.IsNullOrEmpty(sanitized) ? null : sanitized);
+            snapshot = new LegacyCashShopSnapshot(group, number, level, quantity, duration);
             return true;
         }
         catch (JsonException)
@@ -296,34 +319,22 @@ public static class LegacyDatabaseUpgrade
             {
                 var id = reader.GetGuid(0);
                 var message = reader.GetString(1);
-                if (TryParseLegacyGiftSnapshot(message, out var snapshot))
+                if (TryParseLegacyGiftSnapshot(id, message, out var snapshot))
                 {
                     pending.Add((id, snapshot));
                 }
             }
         }
 
+        var updateSql = BuildGiftSnapshotUpdateSql();
         foreach (var (id, snap) in pending)
         {
-            await using var update = new NpgsqlCommand(
-                """
-                UPDATE data."CashShopStorageItem"
-                SET "ItemGroup" = @group,
-                    "ItemNumber" = @number,
-                    "ItemLevel" = @level,
-                    "Quantity" = @quantity,
-                    "Duration" = @duration,
-                    "GiftMessage" = @message
-                WHERE "Id" = @id;
-                """,
-                connection,
-                transaction);
+            await using var update = new NpgsqlCommand(updateSql, connection, transaction);
             update.Parameters.AddWithValue("group", (object?)snap.ItemGroup ?? DBNull.Value);
             update.Parameters.AddWithValue("number", (object?)snap.ItemNumber ?? DBNull.Value);
             update.Parameters.AddWithValue("level", (object?)snap.ItemLevel ?? DBNull.Value);
             update.Parameters.AddWithValue("quantity", (object?)snap.Quantity ?? DBNull.Value);
             update.Parameters.AddWithValue("duration", (object?)snap.Duration ?? DBNull.Value);
-            update.Parameters.AddWithValue("message", (object?)snap.SanitizedMessage ?? DBNull.Value);
             update.Parameters.AddWithValue("id", id);
             await update.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
