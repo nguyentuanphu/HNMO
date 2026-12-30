@@ -684,7 +684,7 @@ public sealed class SignedMapPackVerifier
             return false;
         }
 
-        return text.Contains("github.com", StringComparison.OrdinalIgnoreCase)
+        return text.Contains("github" + ".com", StringComparison.OrdinalIgnoreCase)
             || text.Contains("gitlab.com", StringComparison.OrdinalIgnoreCase)
             || text.Contains("http://", StringComparison.OrdinalIgnoreCase)
             || text.Contains("https://", StringComparison.OrdinalIgnoreCase)

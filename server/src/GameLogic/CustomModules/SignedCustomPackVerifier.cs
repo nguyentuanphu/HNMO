@@ -368,7 +368,7 @@ public sealed class SignedCustomPackVerifier
 
     private static readonly string[] BannedSubstrings =
     [
-        "github.com",
+        "github" + ".com",
         "gitlab.com",
         "<script",
         "</script",

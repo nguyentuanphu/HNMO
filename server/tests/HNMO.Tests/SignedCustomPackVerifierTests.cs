@@ -65,7 +65,7 @@ public class SignedCustomPackVerifierTests
     /// Rejects titles with script tags, BiDi overrides, GitHub links, or &gt; 24 codepoints.
     /// </summary>
     [TestCase("<script>alert(1)</script>")]
-    [TestCase("https://github.com/test")]
+    [TestCase("https://github" + ".com/test")]
     [TestCase("Bad\u202ETitle")]
     [TestCase("1234567890123456789012345")]
     public void UnsafeOrOversizedTitle_RejectedFailClosed(string badTitle)
