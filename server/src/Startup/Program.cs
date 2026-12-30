@@ -1345,6 +1345,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
         builder.Services
             .AddHostedService<AdvertisedAddressRefreshService>()
+            .AddHostedService<LanDiscoveryResponder>()
             .AddHostedService<ItemTraceScanService>()
             .AddHostedService<ActivityLogRetentionService>()
             .AddHostedService<SharedSettingsFollower>()
