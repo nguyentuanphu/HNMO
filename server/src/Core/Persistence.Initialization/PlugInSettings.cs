@@ -71,16 +71,40 @@ public class PlugInSettings(IContext context, GameConfiguration configuration, I
 
         if (type == typeof(DoppelgangerFeaturePlugIn))
         {
-            return DoppelgangerDefaults.Create(configuration.Monsters);
+            return configuration.Monsters.Count == 0 ? null : DoppelgangerDefaults.Create(configuration.Monsters);
         }
 
-        var result = ((ISupportDefaultCustomConfiguration)ActivatorUtilities.CreateInstance(services, type)).CreateDefaultConfig();
+        var instance = (ISupportDefaultCustomConfiguration)ActivatorUtilities.CreateInstance(services, type);
+        if (instance is NpcTalkPlugInBase talkPlugIn && talkPlugIn.GetDefaultNpcNumber() is { } defaultNpcNumber)
+        {
+            if (configuration.Monsters.Count == 0)
+            {
+                return null;
+            }
+
+            return new NpcTalkPlugInConfiguration
+            {
+                Npc = configuration.Monsters.FirstOrDefault(x => x.Number == defaultNpcNumber),
+            };
+        }
+
+        var result = instance.CreateDefaultConfig();
         switch (result)
         {
             case BlessJewelConsumeHandlerPlugInConfiguration bless:
+                if (configuration.Items.Count == 0)
+                {
+                    return null;
+                }
+
                 bless.RepairTargetItems = this.FindItems((ItemGroups.Misc1, 37));
                 break;
             case PlayerShopCurrenciesConfiguration currencies:
+                if (configuration.Items.Count == 0)
+                {
+                    return null;
+                }
+
                 currencies.PriceItems = this.FindItems((ItemGroups.Misc2, 13), (ItemGroups.Misc2, 14), (ItemGroups.Orbs, 15), (ItemGroups.Misc2, 22), (ItemGroups.Misc2, 16));
                 break;
             default:

@@ -51,6 +51,7 @@ public sealed class PlugInLoader(PlugInManager plugInManager, IDataSource<GameCo
         JsonConverterRegistry.RegisterConverterIfMissing(() => new LocalizedStringJsonConverter());
         await dataSource.ForceDiscardChangesAsync(cancellationToken).ConfigureAwait(false);
         var configuration = await dataSource.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+        await PlugInSettingsRepair.RepairAsync(configuration, dataSource, plugInManager, logger, cancellationToken).ConfigureAwait(false);
         var known = plugInManager.KnownPlugInTypes.Select(x => x.GUID).ToHashSet();
 
         // The manager would warn for each unknown one. It has to see those with code of their own, because it tells that such code isn't used.
