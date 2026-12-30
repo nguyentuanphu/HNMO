@@ -191,7 +191,7 @@ Items kept cleanly outside Core without speculative stubs:
 - Activity-log archiver
 - Storage overflow recovery, quarantine, and expiry
 
-## 7. Final Verified Parity Status (Batches #23–#37)
+## 7. Final Verified Parity Status (Batches #23–#38)
 
 - **Live PostgreSQL 16.16 verified green through Batch #35 (`57d4c6d5`):** `0` blockers, `0` heavy faults, zero EF migrations (`20261225024943_GameBaseline` single baseline migration intact).
   - MultiVault active-page identity, `1.0.9` `hnmo.player_feature_state` startup loading (`HnmoFeatureStateCache`), `buy` preserving previously bought pages, and `pendingPurchases` receipt verification (`hnmo-extra-vault:{login}:{operation}`).
@@ -205,9 +205,11 @@ Items kept cleanly outside Core without speculative stubs:
 - **Batch #36 landed (zero EF migrations):**
   - Brown Panda Ring (`13:77`, `6d3e229a`): `CharacterTransformationSkin.BrownPanda = 646`, `Stats.IsBrownPandaRingEquipped`, and all 6 power-ups (`attributes.csv` / `StatsTests` `323 -> 324`).
   - `F5:52`/`F5:53` & `F5:56`/`F5:57` wire updates (`fa40fcaf`): `F5:52` action codes `0..10` & `F5:53` JSON envelope (`{ inArena, account, ticket, message, ranked, team, royale, guildWar, shop }`), and `F5:56`/`F5:57` `v: 2` policy format (disabled payload, 13 integer-`mode` `features` entries, 23 clamped `defaults` keys).
-- **Batch #37 landed (zero EF migrations; pending Acting Main verification):**
+- **Batch #37 landed (`e1edbd9e`, zero EF migrations; core verified cleanly by Acting Main pending final Batch #38 verification):**
   - `F5:53`/`F5:57` inner shapes & atomic Arena shop buy (`af2fc08d`): home/Arena `null` rules and inner fields on `F5:53` (incl. PascalCase `shop.items` metadata), wire-side `0=Off, 1=Free, 2=VipOnly, 3=HigherVip` mode mapping + default VIP gates + string `defaults.preset` / `defaults.targetPriority` on `F5:57`, and immediate save + rollback/refund without `0x22` on Action `4` save failure (using existing `IItemAppearPlugIn`).
   - Brown Panda Ring GUID & pair rule (`ca01764c`): `Stats.IsBrownPandaRingEquipped` GUID aligned to `2C4E8A19-7F3B-4D15-8A61-9E2C4B7D1032`, and `-0.15f` `AddRaw` pair adjustment when worn with Panda pet (`13:80`) for `+65%` total bonus EXP.
+- **Batch #38 landed (zero EF migrations; pending Acting Main verification):**
+  - Final Arena polish (`67d76306`): `F5:53` `guildWar.days`/`guildWar.times`/`royale.times` serialized as strings, `team.side`/`guildWar.side` (`0`/`1`/`2`) and `team.winner`/`guildWar.winner` (`1`/`-1`/`0`) as integers, `royale.winner` emits character name (never `WinnerLogin`), legacy shop `Price`/`Level` + Action `4` index lookup compatibility, and Guild War display names (`IGuildServer.GetGuildAsync`) + signed-up member counts (`GetGuildWarSignups`).
 - **Still intentionally deferred / outside Core:**
   - `GuildMember.LastSeenUtc` (requires an EF schema migration; held under zero-migration rule).
   - Arena SSO ticket issuer service (Action `1` returns `ticket: ""` with localized message until host issuer is wired).
