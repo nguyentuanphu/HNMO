@@ -196,6 +196,7 @@ internal sealed class SharedAccountLoginAuthorityPostgresTests
 
         SharedAccountHealth.RecordSuccess();
         SeasonSharedAccounts.Reset();
+        LicensedPlayerLimit.Reset(); // the players of the tests keep their places otherwise
         SecondaryPostgresStartupTests.ResetStaticPersistenceRegistries();
     }
 
@@ -275,6 +276,94 @@ internal sealed class SharedAccountLoginAuthorityPostgresTests
 
         var s9BannedTicket = await LoginWithTicketAsync(s9Server, login, s9Ticket, ticketStore).ConfigureAwait(false);
         this.AssertLoginOutcome(s9BannedTicket, LoginResult.AccountBlocked, expectAuthenticated: false);
+    }
+
+    /// <summary>
+    /// A refused login attempt leaves the coins of the session which holds the account alone: its next save sends what it
+    /// earned itself, and takes over what changed elsewhere.
+    /// </summary>
+    /// <param name="changedElsewhere">The change of the shared balance while the player is online.</param>
+    /// <param name="rightPassword">If set to <c>true</c>, the attempt has the right password and is refused as already connected.</param>
+    /// <param name="earned">What the player earns after the attempt.</param>
+    /// <returns>The test task.</returns>
+    [TestCase(500, false, 100)]
+    [TestCase(500, true, 100)]
+    [TestCase(-400, false, 100)]
+    [TestCase(-400, true, 0)]
+    [TestCase(-1000, false, 0)]
+    public async Task ARefusedLoginLeavesTheCoinsOfTheRunningSessionAloneAsync(int changedElsewhere, bool rightPassword, int earned)
+    {
+        const string password = "secret-1";
+        var (sharedDb, s9Db, _) = await this.ProvisionSeparateDatabasesAsync("la_coins").ConfigureAwait(false);
+        var sharedStore = new PostgresSharedAccountStore(sharedDb.ConnectionString, NullLoggerFactory.Instance);
+        SharedAccountStore.Current = sharedStore;
+        var login = "coin" + Guid.NewGuid().ToString("N")[..6];
+        await SeedCanonicalAccountAsync(sharedDb.ConnectionString, login, password, AccountState.Normal).ConfigureAwait(false);
+        await sharedStore.AddCoinsAsync(login, new CoinBalances(1000, 0, 0)).ConfigureAwait(false);
+        await using var server = this.CreateGameServerContext(s9Db.ConnectionString, s9Db.Config);
+        var online = await LoginWithPasswordAsync(server, login, password).ConfigureAwait(false);
+        this.AssertLoginOutcome(online, LoginResult.Ok, expectAuthenticated: true);
+        Assert.That(online.Account!.WCoinC, Is.EqualTo(1000), "the login takes the shared balance");
+
+        await sharedStore.AddCoinsAsync(login, new CoinBalances(changedElsewhere, 0, 0)).ConfigureAwait(false);
+        var refused = await LoginWithPasswordAsync(server, login, rightPassword ? password : "wrong").ConfigureAwait(false);
+        this.AssertLoginOutcome(refused, rightPassword ? LoginResult.AccountAlreadyConnected : LoginResult.InvalidPassword, expectAuthenticated: false);
+        online.Account.WCoinC += earned;
+        Assert.That(await online.SaveProgressAsync().ConfigureAwait(false), Is.True);
+
+        var expected = 1000 + changedElsewhere + earned;
+        Assert.That((await sharedStore.FindAsync(login).ConfigureAwait(false))!.Coins.WCoinC, Is.EqualTo(expected), "shared balance");
+        if (earned != 0)
+        {
+            Assert.That(online.Account.WCoinC, Is.EqualTo(expected), "balance of the player");
+        }
+
+        await LogOffPlayerAsync(server, online, login).ConfigureAwait(false);
+        await sharedStore.AddCoinsAsync(login, new CoinBalances(7, 0, 0)).ConfigureAwait(false);
+        var again = await LoginWithPasswordAsync(server, login, password).ConfigureAwait(false);
+        this.AssertLoginOutcome(again, LoginResult.Ok, expectAuthenticated: true);
+        Assert.That(again.Account!.WCoinC, Is.EqualTo(expected + 7), "the next login takes the shared balance");
+        await LogOffPlayerAsync(server, again, login).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The owner of a running offline session logs in: what the session earned since its last save is counted once.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task CoinsOfAnOfflineSessionAreCountedOnceAtTheNextLoginAsync()
+    {
+        const string password = "secret-1";
+        var (sharedDb, s9Db, _) = await this.ProvisionSeparateDatabasesAsync("la_offline").ConfigureAwait(false);
+        var sharedStore = new PostgresSharedAccountStore(sharedDb.ConnectionString, NullLoggerFactory.Instance);
+        SharedAccountStore.Current = sharedStore;
+        var login = "offl" + Guid.NewGuid().ToString("N")[..6];
+        await SeedCanonicalAccountAsync(sharedDb.ConnectionString, login, password, AccountState.Normal).ConfigureAwait(false);
+        await sharedStore.AddCoinsAsync(login, new CoinBalances(1000, 0, 0)).ConfigureAwait(false);
+        await using var server = this.CreateGameServerContext(s9Db.ConnectionString, s9Db.Config);
+        var online = await LoginWithPasswordAsync(server, login, password).ConfigureAwait(false);
+        this.AssertLoginOutcome(online, LoginResult.Ok, expectAuthenticated: true);
+
+        // The offline player goes on with the session, like OfflinePlayerManager hands it over.
+        var offline = new SavingOfflinePlayer(server);
+        offline.Account = await offline.PersistenceContext.GetAccountByLoginNameAsync(login).ConfigureAwait(false);
+        LicensedPlayerLimit.TransferToOffline(online, offline, login);
+        offline.SetLoginServerRegistration(online.ReleaseLoginServerRegistration()!);
+        if (online.ReleaseSharedSeasonClaim() is { } claim)
+        {
+            offline.SetSharedSeasonClaim(claim);
+        }
+
+        Assert.That(server.OfflinePlayerManager.TryAdd(login, offline), Is.True);
+        offline.Account!.WCoinC += 100;
+
+        var owner = await LoginWithPasswordAsync(server, login, password).ConfigureAwait(false);
+        this.AssertLoginOutcome(owner, LoginResult.Ok, expectAuthenticated: true);
+        Assert.That(owner.Account!.WCoinC, Is.EqualTo(1100), "balance after the login");
+        owner.Account.WCoinC += 10;
+        Assert.That(await owner.SaveProgressAsync().ConfigureAwait(false), Is.True);
+        Assert.That((await sharedStore.FindAsync(login).ConfigureAwait(false))!.Coins.WCoinC, Is.EqualTo(1110), "shared balance");
+        await LogOffPlayerAsync(server, owner, login).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -906,6 +995,18 @@ internal sealed class SharedAccountLoginAuthorityPostgresTests
                     sink.Add($"[{logLevel}] {category}: {formatter(state, exception)}{(exception is null ? string.Empty : " | " + exception)}");
                 }
             }
+        }
+    }
+
+    /// <summary>An offline player without a character in the world: it still saves and then logs off when it's stopped.</summary>
+    private sealed class SavingOfflinePlayer(IGameServerContext server) : GameLogic.Offline.OfflinePlayer(server)
+    {
+        /// <inheritdoc />
+        public override async ValueTask StopAsync()
+        {
+            Assert.That(await this.SaveProgressAsync().ConfigureAwait(false), Is.True);
+            await server.LoginServer.LogOffAsync(this.ReleaseLoginServerRegistration()!, server.Id).ConfigureAwait(false);
+            SeasonLoginTracker.Current.Release(this.ReleaseSharedSeasonClaim(), this.Logger);
         }
     }
 }

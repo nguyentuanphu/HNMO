@@ -273,7 +273,8 @@ public class LoginAction
             var status = await Seasons.SeasonSharedAccounts.MirrorDetailedAsync(
                 store,
                 () => player.GameContext.PersistenceContextProvider.CreateNewPlayerContext(player.GameContext.Configuration),
-                username).ConfigureAwait(false);
+                username,
+                takeCoins: false).ConfigureAwait(false);
             switch (status)
             {
                 case Seasons.SharedAccountMirrorStatus.NotApplicable:
@@ -594,6 +595,12 @@ public class LoginAction
 
             try
             {
+                if (HNMO.Persistence.SharedAccountStore.Current is { } store && !account.IsTemplate && !account.IsBot)
+                {
+                    // Not earlier: a refused login must not touch the coins of the session which holds the account.
+                    await Seasons.SeasonSharedAccounts.TakeSharedCoinsAsync(store, account).ConfigureAwait(false);
+                }
+
                 await this.FinishLoginAsync(player, username, account).ConfigureAwait(false);
                 RecordLastLogin(player, account.LoginName);
             }
