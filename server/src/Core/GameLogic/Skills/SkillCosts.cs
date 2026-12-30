@@ -7,10 +7,10 @@ namespace HNMO.GameLogic.Skills;
 /// <summary>What some skills take from players.</summary>
 public static class SkillCosts
 {
-    /// <summary>Gets the health of a party member after an Electric Spike nearby.</summary>
+    /// <summary>Gets the health of a party member after an Electric Spike nearby, preserving at least 1 HP so alive members never enter a sub-1 limbo.</summary>
     /// <param name="health">The health before.</param>
     /// <returns>The health after it.</returns>
-    public static float GetHealthAfterElectricSpike(float health) => health * 0.8f;
+    public static float GetHealthAfterElectricSpike(float health) => health <= 1f ? health : Math.Max(1f, health * 0.8f);
 
     /// <summary>Gets the mana of a party member after an Electric Spike nearby.</summary>
     /// <param name="mana">The mana before.</param>

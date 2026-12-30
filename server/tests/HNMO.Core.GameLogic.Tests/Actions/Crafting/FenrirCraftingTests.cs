@@ -62,14 +62,23 @@ internal sealed class FenrirCraftingTests : CraftingTestBase
         Assert.That(await this.PreviewAsync().ConfigureAwait(false), Is.EqualTo($"preview 3 {price / 10_000}% 10000000"));
     }
 
-    /// <summary>BUG-ACTIONS-08: a horn which has such an option can get another one.</summary>
-    [Test]
-    public async Task SecondOptionAsync()
+    /// <summary>BUG-ACTIONS-08: a horn which already has a color option cannot gain a second color option.</summary>
+    /// <param name="isGold">Whether it's the recipe for the gold one.</param>
+    /// <param name="existingColor">The color already on the horn.</param>
+    [TestCase(false, "black")]
+    [TestCase(false, "blue")]
+    [TestCase(false, "gold")]
+    [TestCase(true, "black")]
+    [TestCase(true, "blue")]
+    [TestCase(true, "gold")]
+    public async Task SecondOptionRefusedAsync(bool isGold, string existingColor)
     {
-        var horn = await this.PutAllAsync(false, [0], [this.Kind(0, 1, 0)]).ConfigureAwait(false);
-        horn.ItemOptions.Add(new Model.ItemOptionLink { Id = Guid.NewGuid(), ItemOption = Blue });
-        await this.MixAsync().ConfigureAwait(false);
-        Assert.That(horn.ItemOptions.Select(x => x.ItemOption), Is.EqualTo(new[] { Blue, Black }));
+        var horn = await this.PutAllAsync(isGold, [0], [this.Kind(0, 1, 0)]).ConfigureAwait(false);
+        var existing = existingColor switch { "black" => Black, "blue" => Blue, _ => Gold };
+        horn.ItemOptions.Add(new Model.ItemOptionLink { Id = Guid.NewGuid(), ItemOption = existing });
+        Assert.That(await this.MixAsync().ConfigureAwait(false), Is.EqualTo(new[] { "mix IncorrectMixItems" }));
+        Assert.That(horn.ItemOptions.Select(x => x.ItemOption), Is.EqualTo(new[] { existing }));
+        Assert.That(this.Player.Money, Is.EqualTo(10_000_000));
     }
 
     /// <summary>What isn't good enough.</summary>
