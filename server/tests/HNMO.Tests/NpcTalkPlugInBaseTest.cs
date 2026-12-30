@@ -135,7 +135,7 @@ public class NpcTalkPlugInBaseTest
         var npc = new NonPlayerCharacter(new MonsterSpawnArea(), werewolfDef, player.CurrentMap!);
         await new TalkNpcAction().TalkToNpcAsync(player, npc).ConfigureAwait(false);
 
-        Assert.That(messages, Is.Empty, "Werewolf Quarrel must not emit 'Talking to this NPC (407, ...) is not implemented yet.'");
+        Assert.That(messages, Is.Empty, "Werewolf Quarrel must not emit the fallback NPC resting message.");
         Assert.That(player.OpenedNpc, Is.SameAs(npc));
         Assert.That(player.PlayerState.CurrentState, Is.EqualTo(PlayerState.NpcDialogOpened));
 

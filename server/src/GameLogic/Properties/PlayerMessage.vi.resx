@@ -418,7 +418,7 @@
     <value>Đã giết {0} quái.</value>
   </data>
   <data name="TalkingNotImplementedFormat" xml:space="preserve">
-    <value>Chưa hỗ trợ nói chuyện với NPC này ({0}, {1}).</value>
+    <value>Nhân vật này hiện đang nghỉ ngơi, hẹn gặp bạn vào dịp sự kiện sắp tới.</value>
   </data>
   <data name="IllusionTempleRelicPickedUpFormat" xml:space="preserve">
     <value>{0} đã lấy thánh vật!</value>

@@ -523,7 +523,7 @@
     <value>Killed {0} monster(s).</value>
   </data>
   <data name="TalkingNotImplementedFormat" xml:space="preserve">
-    <value>Talking to this NPC ({0}, {1}) is not implemented yet.</value>
+    <value>This character is resting right now. Check back during the next event.</value>
   </data>
   <data name="IllusionTempleRelicPickedUpFormat" xml:space="preserve">
     <value>{0} has taken the holy relic!</value>

@@ -2984,7 +2984,7 @@ namespace HNMO.GameLogic.Properties {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Talking to this NPC ({0}, {1}) is not implemented yet..
+        ///   Looks up a localized string similar to This character is resting right now. Check back during the next event..
         /// </summary>
         public static string TalkingNotImplementedFormat {
             get {
