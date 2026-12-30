@@ -1152,5 +1152,6 @@ export function setTheme(name: string): void {
   const resolved = name === 'modern' ? 'legacy' : name;
   theme = THEMES[resolved] !== undefined ? resolved : 'legacy';
   tokenCache.clear();
+  textCache.clear();
   scheduler.clearCache();
 }

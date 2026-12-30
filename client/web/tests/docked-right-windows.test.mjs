@@ -1191,7 +1191,7 @@ test('all 7 non-castle_window right-docked groups shift ItemWindows and BuffStri
     assert.equal(itemWindows.columnsWidth, 0);
 
     // Async open race 1: start opening DuelWatch while RML fetch is paused, then open Party -> DuelWatch aborts cleanly!
-    setTheme('modern');
+    setTheme('classic');
     let releaseFetch = null;
     try {
       let paused = false;
@@ -1483,7 +1483,7 @@ test('QuestWindows preserves newly opened quest windows when RightDockCoordinato
     quests.closeAll();
 
     // 6. Mid-fetch Group A preemption: if Party opens while quest_progress_etc is loading, closeKind cancels it cleanly.
-    setTheme('modern');
+    setTheme('classic');
     let releaseEtc = null;
     try {
       let paused = false;
