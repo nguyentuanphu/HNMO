@@ -635,7 +635,7 @@ void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()
 {
     auto& model = m_RmlView.GetModel();
 
-    WORD wStrength;
+    DWORD wStrength;
 
     wStrength = CharacterAttribute->Strength + CharacterAttribute->AddStrength;
 
@@ -643,7 +643,7 @@ void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()
                                                  CharacterAttribute->AddStrength != 0);
 
     wchar_t strStrength[32];
-    mu_swprintf(strStrength, L"%d", wStrength);
+    mu_swprintf(strStrength, L"%u", wStrength);
     SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::strValueText, "str_value_text",
               StringUtils::WideToNarrow(strStrength));
     SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::strValueSource, "str_value_source", Rml::String(strengthSource));
@@ -681,7 +681,7 @@ void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()
 
     if (g_isCharacterBuff((&Hero->Object), eBuff_AddAG))
     {
-        WORD wDexterity = CharacterAttribute->Dexterity + CharacterAttribute->AddDexterity;
+        DWORD wDexterity = CharacterAttribute->Dexterity + CharacterAttribute->AddDexterity;
         iAttackRating += wDexterity;
         iAttackRatingPK += wDexterity;
         if (PartyNumber >= 3)
@@ -976,8 +976,8 @@ void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()
                                                   CharacterAttribute->AddDexterity != 0);
 
     wchar_t strDexterity[32];
-    WORD wDexterity = CharacterAttribute->Dexterity + CharacterAttribute->AddDexterity;
-    mu_swprintf(strDexterity, L"%d", wDexterity);
+    DWORD wDexterity = CharacterAttribute->Dexterity + CharacterAttribute->AddDexterity;
+    mu_swprintf(strDexterity, L"%u", wDexterity);
     SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::agiValueText, "agi_value_text",
               StringUtils::WideToNarrow(strDexterity));
     SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::agiValueSource, "agi_value_source", Rml::String(dexteritySource));
@@ -1237,7 +1237,7 @@ void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()
     model.agiLines.push_back({ StringUtils::WideToNarrow(strBlocking), "base" });
     m_RmlView.MarkDirty("agi_lines");
 
-    WORD wVitality = CharacterAttribute->Vitality + CharacterAttribute->AddVitality;
+    DWORD wVitality = CharacterAttribute->Vitality + CharacterAttribute->AddVitality;
 
     // The Our-Forces HP buff counts as boosted like an item bonus does, but it also has to
     // recompute the total first, so this one keeps its branches rather than folding into
@@ -1259,7 +1259,7 @@ void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()
     }
 
     wchar_t strVitality[256];
-    mu_swprintf(strVitality, L"%d", wVitality);
+    mu_swprintf(strVitality, L"%u", wVitality);
     SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::vitValueText, "vit_value_text",
               StringUtils::WideToNarrow(strVitality));
     SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::vitValueSource, "vit_value_source", Rml::String(vitalitySource));
@@ -1307,13 +1307,13 @@ void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()
     }
     m_RmlView.MarkDirty("vit_lines");
 
-    WORD wEnergy = CharacterAttribute->Energy + CharacterAttribute->AddEnergy;
+    DWORD wEnergy = CharacterAttribute->Energy + CharacterAttribute->AddEnergy;
 
     const char* energySource = AttributeSource(g_isCharacterBuff((&Hero->Object), eBuff_SecretPotion4),
                                                CharacterAttribute->AddEnergy != 0);
 
     wchar_t strEnergy[256];
-    mu_swprintf(strEnergy, L"%d", wEnergy);
+    mu_swprintf(strEnergy, L"%u", wEnergy);
     SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::eneValueText, "ene_value_text",
               StringUtils::WideToNarrow(strEnergy));
     SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::eneValueSource, "ene_value_source", Rml::String(energySource));
@@ -1623,7 +1623,7 @@ void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()
 
     if (iBaseClass == CLASS_DARK_LORD)
     {
-        WORD wCharisma;
+        DWORD wCharisma;
 
         wCharisma = CharacterAttribute->Charisma + CharacterAttribute->AddCharisma;
 
@@ -1631,7 +1631,7 @@ void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()
                                                      CharacterAttribute->AddCharisma != 0);
 
         wchar_t strCharisma[256];
-        mu_swprintf(strCharisma, L"%d", wCharisma);
+        mu_swprintf(strCharisma, L"%u", wCharisma);
         SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::cmdValueText, "cmd_value_text",
                   StringUtils::WideToNarrow(strCharisma));
         SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::cmdValueSource, "cmd_value_source", Rml::String(charismaSource));

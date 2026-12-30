@@ -338,11 +338,11 @@ typedef struct
     WORD Level;
     DWORD Resets;
 
-    WORD Strength;
-    WORD Dexterity;
-    WORD Vitality;
-    WORD Energy;
-    WORD Charisma;
+    DWORD Strength;
+    DWORD Dexterity;
+    DWORD Vitality;
+    DWORD Energy;
+    DWORD Charisma;
     DWORD Life;
     DWORD Mana;
     DWORD LifeMax;
@@ -370,20 +370,20 @@ typedef struct
     WORD AttackSpeed;
     WORD MaxAttackSpeed; // Maximum attack speed which can be reached on the server.
     int AttackRating;
-    WORD AttackDamageMinRight;
-    WORD AttackDamageMaxRight;
-    WORD AttackDamageMinLeft;
-    WORD AttackDamageMaxLeft;
+    DWORD AttackDamageMinRight;
+    DWORD AttackDamageMaxRight;
+    DWORD AttackDamageMinLeft;
+    DWORD AttackDamageMaxLeft;
     WORD MagicSpeed;
-    WORD MagicDamageMin;
-    WORD MagicDamageMax;
-    WORD CurseDamageMin;
-    WORD CurseDamageMax;
-    WORD SuccessfulBlocking;
-    WORD Defense;
+    DWORD MagicDamageMin;
+    DWORD MagicDamageMax;
+    DWORD CurseDamageMin;
+    DWORD CurseDamageMax;
+    DWORD SuccessfulBlocking;
+    DWORD Defense;
     WORD MagicDefense;
     WORD WalkSpeed;
-    WORD LevelUpPoint;
+    DWORD LevelUpPoint;
     BYTE SkillNumber;
     BYTE SkillMasterNumber;
 

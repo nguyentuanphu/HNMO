@@ -498,11 +498,27 @@ void CSItemOption::PlusSpecial(std::uint16_t* Value, int Special) const
     }
 }
 
+void CSItemOption::PlusSpecial(std::uint32_t* Value, int Special) const
+{
+    if (const int optionValue = GetSetOptionValue(Special))
+    {
+        *Value += static_cast<std::uint32_t>(optionValue);
+    }
+}
+
 void CSItemOption::PlusSpecialPercent(std::uint16_t* Value, int Special) const
 {
     if (const int optionValue = GetSetOptionValue(Special))
     {
         *Value += ((*Value) * optionValue) / 100;
+    }
+}
+
+void CSItemOption::PlusSpecialPercent(std::uint32_t* Value, int Special) const
+{
+    if (const int optionValue = GetSetOptionValue(Special))
+    {
+        *Value += static_cast<std::uint32_t>((static_cast<long long>(*Value) * optionValue) / 100);
     }
 }
 
@@ -733,7 +749,7 @@ void CSItemOption::getAllAddStateOnlyAddValue(std::uint16_t* AddStrength, std::u
     getAllAddState(AddStrength, AddDexterity, AddEnergy, AddVitality, AddCharisma);
 }
 
-void CSItemOption::getAllAddOptionStatesbyCompare(std::uint16_t* Strength, std::uint16_t* Dexterity, std::uint16_t* Energy, std::uint16_t* Vitality, std::uint16_t* Charisma, std::uint16_t iCompareStrength, std::uint16_t iCompareDexterity, std::uint16_t iCompareEnergy, std::uint16_t iCompareVitality, std::uint16_t iCompareCharisma)
+void CSItemOption::getAllAddOptionStatesbyCompare(std::uint16_t* Strength, std::uint16_t* Dexterity, std::uint16_t* Energy, std::uint16_t* Vitality, std::uint16_t* Charisma, std::uint32_t iCompareStrength, std::uint32_t iCompareDexterity, std::uint32_t iCompareEnergy, std::uint32_t iCompareVitality, std::uint32_t iCompareCharisma)
 {
     for (int i = EQUIPMENT_WEAPON_RIGHT; i < MAX_EQUIPMENT; ++i)
     {
