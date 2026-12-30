@@ -375,6 +375,10 @@
       "kind": "desktop",
       "desktopRml": "map_name.rml"
     },
+    "mapOverrideRenderer.ts": {
+      "kind": "helper",
+      "note": "Lightweight fail-closed map-override.json renderer (zero editor code)."
+    },
     "marketWidget.ts": {
       "kind": "planned",
       "group": 4,
