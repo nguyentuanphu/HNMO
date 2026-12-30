@@ -98,7 +98,7 @@ export function buildEventsTableView(input: {
     visible: true,
     buttonRendered: true,
     hotkeyActive: true,
-    title: isVi ? 'Lịch sự kiện (F8)' : 'Events (F8)',
+    title: isVi ? 'Lịch sự kiện' : 'Events',
     rows,
   };
 }
