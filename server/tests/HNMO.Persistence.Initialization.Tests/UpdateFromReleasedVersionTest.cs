@@ -104,6 +104,7 @@ internal class UpdateFromReleasedVersionTest
         [typeof(MasterSkillDisplayValuesUpdatePlugIn)] = "Classic has no master skills",
         [typeof(RemoveGoldChannelPackagesUpdatePlugIn)] = "Classic has its own packages, which are off sale until the host changes it",
         [typeof(SealItemDropRateUpdatePlugIn)] = "the seals are switched off in Classic",
+        [typeof(SellTimeLimitedPackagesUpdatePlugIn)] = "Classic has its own packages, which are off sale until the host changes it",
         [typeof(SocketItemDropsUpdatePlugIn)] = "Classic has no socket items",
         [typeof(StarterKitWeaponsDefaultsUpdatePlugIn)] = "a Classic database of 1.0.8 has today's kit already",
         [typeof(SwapMonsterIceAndPoisonResistancesUpdatePlugIn)] = "restores what MonsterResistancesFromSuitesUpdatePlugIn swapped, and that never ran on Classic",

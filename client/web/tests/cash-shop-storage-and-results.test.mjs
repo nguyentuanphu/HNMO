@@ -174,3 +174,36 @@ test('buyResult, giftResult, and useResult handle success packets and all failur
   }
   await settle();
 });
+
+test('the shop shows only the packages and options the server sells, and follows a new list', async () => {
+  const { shop, sent, feed, feedBytes, open } = makeShop();
+  await open();
+  const everything = shop.categoryPackages;
+  assert.ok(everything.length > 9, 'the first category has more than one page');
+  const several = [...shop.script.packages.values()].find((pack) => pack.priceCount > 1);
+  const list = (number, prices) => {
+    const bytes = new Uint8Array(15 + prices.length * 16);
+    const view = new DataView(bytes.buffer);
+    bytes.set([0xc2, bytes.length >> 8, bytes.length & 0xff, 0xd2, 0x16]);
+    view.setUint32(5, number, true);
+    view.setUint16(9, prices.length, true);
+    view.setUint16(13, prices.length, true);
+    prices.flatMap(([packageSeq, priceSeq]) => [packageSeq, priceSeq, 5, 508]).forEach((value, i) => view.setUint32(15 + i * 4, value, true));
+    feedBytes(bytes);
+  };
+
+  shop.page = shop.totalPages;
+  list(1, [[everything[1].seq, 0], [several.seq, several.priceSeqs[1]]]);
+  const sold = new Set([everything[1].seq, several.seq]);
+  assert.deepEqual(shop.categoryPackages, everything.filter((pack) => sold.has(pack.seq)));
+  assert.equal(shop.page, 1, 'the page which is gone is left');
+  assert.deepEqual(shop.buyOptions(several).map((option) => option.priceSeq), [several.priceSeqs[1]]);
+  assert.match(shop.priceOf(several).price, /^5 /, 'the price of an option which is sold');
+  assert.equal(sent.at(-1).name, 'CashShopPricesShownExtended');
+
+  list(2, []);
+  assert.deepEqual(shop.categoryPackages, [], 'nothing is for sale');
+
+  feed('CashShopScriptVersion', { SaleZone: 512, Year: 2012, YearId: 84 });
+  assert.deepEqual(shop.categoryPackages, everything, 'a server which tells no prices: the whole script');
+});

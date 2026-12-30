@@ -22,6 +22,8 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 public class TalkNpcAction
 {
+    private readonly CloseNpcDialogAction _closeDialogAction = new();
+
     /// <summary>
     /// Talks to the specified Monster.
     /// </summary>
@@ -47,6 +49,13 @@ public class TalkNpcAction
         {
             // Outlaws from PK level 2 up can't open a merchant.
             return;
+        }
+
+        if (player.PlayerState.CurrentState == PlayerState.NpcDialogOpened)
+        {
+            // The game can close or replace a window without telling it. Refusing here would leave the player without
+            // any NPC until the next login or map change.
+            await this._closeDialogAction.CloseNpcDialogAsync(player).ConfigureAwait(false);
         }
 
         if (await player.TryOpenDialogAsync(npc, this.AdvancePlayerState(npc)).ConfigureAwait(false) is not { } dialog)

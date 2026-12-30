@@ -165,6 +165,8 @@ const PRICE_UNITS: Record<number, string> = { 508: 'W Coin(C)', 509: 'W Coin(P)'
 export class ServerShopPrices {
   private shown = new Map<number, Map<number, ServerPrice>>();
   private coming = new Map<number, Map<number, ServerPrice>>();
+  /** Whether a whole list came: from then on, a package or an option missing in it isn't for sale. */
+  private told = false;
   private listNumber = -1;
   private received = 0;
 
@@ -180,6 +182,7 @@ export class ServerShopPrices {
     this.received += part.Prices.length;
     if (this.received !== part.TotalCount) return false;
     this.shown = this.coming;
+    this.told = true;
     this.coming = new Map();
     this.received = 0;
     return true;
@@ -187,9 +190,17 @@ export class ServerShopPrices {
 
   clear(): void {
     this.shown = new Map();
+    this.told = false;
     this.coming = new Map();
     this.received = 0;
     this.listNumber = -1;
+  }
+
+  /** Whether the server sells the package, and the price option if one is given. True until the server told its list. */
+  sells(pack: ShopPackage, priceSeq = 0): boolean {
+    if (!this.told) return true;
+    if (priceSeq === 0) return this.shown.has(pack.seq);
+    return this.of(pack, priceSeq) !== null;
   }
 
   /** What the server charges for a package and the price option sent with it (0: the package has one price); null: not told. */
@@ -202,7 +213,7 @@ export class ServerShopPrices {
 
 /** The price of a package (the one of its first option, when it has several) or of one option, as the shop shows it. */
 export function shownPrice(script: CashShopScript, server: ServerShopPrices, pack: ShopPackage, priceSeq = 0): ServerPrice & { unit: string } {
-  const option = priceSeq === 0 && pack.priceCount > 1 ? pack.priceSeqs[0] ?? 0 : priceSeq;
+  const option = priceSeq === 0 && pack.priceCount > 1 ? pack.priceSeqs.find((seq) => server.sells(pack, seq)) ?? pack.priceSeqs[0] ?? 0 : priceSeq;
   const told = server.of(pack, option);
   if (told) return { ...told, unit: told.cashType === pack.cashType ? pack.priceUnit : PRICE_UNITS[told.cashType] ?? pack.priceUnit };
   const price = priceSeq === 0 ? pack.price : script.infoByPrice(pack.productSeqs[0] ?? 0, priceSeq, 'price')?.value ?? pack.price;

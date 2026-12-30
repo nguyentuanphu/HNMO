@@ -218,7 +218,7 @@ public class CashShopShownPricesTests
         var configuration = CreateConfiguration(250);
         configuration.Packages.First().CoinType = CashShopCoinType.WCoinP;
 
-        await new ShowCashShopPricesExtendedPlugIn(player).ShowPricesAsync(7, CashShopPrice.GetAll(configuration)).ConfigureAwait(false);
+        await new ShowCashShopPricesExtendedPlugIn(player).ShowPricesAsync(7, CashShopPrice.GetOffered(configuration)).ConfigureAwait(false);
 
         var messages = Split(output.ToArray());
         Assert.That(messages, Has.Count.EqualTo(1));

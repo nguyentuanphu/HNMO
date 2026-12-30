@@ -8,6 +8,7 @@ using System.Threading;
 using Microsoft.Extensions.Logging.Abstractions;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.CastleSiege;
+using HNMO.GameLogic.PlugIns;
 using HNMO.Persistence;
 using HNMO.Persistence.Initialization;
 using HNMO.Persistence.Initialization.Updates.SeasonNine;
@@ -61,6 +62,33 @@ public class MissingPlugInSettingsTests
     {
         var provider = new Mock<IPersistenceContextProvider>(MockBehavior.Strict);
         MissingPlugInSettings.Fill([new PlugInConfiguration { TypeId = Guid.NewGuid() }], new Dictionary<Guid, Type>(), new Mock<IContext>(MockBehavior.Strict).Object, provider.Object, (_, _, _) => Assert.Fail("No defaults are needed."));
+    }
+
+    /// <summary>
+    /// An NPC which gets its settings at the start of the server, before anything loaded the data source, answers: its settings name the NPC.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AnNpcGetsItsSettingsBeforeTheDataSourceIsLoadedAsync()
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        await new HNMO.Persistence.Initialization.VersionSeasonSix.DataInitialization(provider, new NullLoggerFactory()).CreateInitialDataAsync(0, false).ConfigureAwait(false);
+        using var context = provider.CreateNewContext();
+        var game = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+        var npcPlugIns = typeof(NpcTalkPlugInBase).Assembly.GetTypes().Where(t => !t.IsAbstract && t.IsAssignableTo(typeof(NpcTalkPlugInBase))).ToList();
+
+        Assert.That(npcPlugIns, Is.Not.Empty);
+        foreach (var type in npcPlugIns)
+        {
+            var dataSource = new GameConfigurationDataSource(new NullLogger<GameConfigurationDataSource>(), provider);
+            var referenceHandler = new ByDataSourceReferenceHandler(dataSource);
+            var row = new PlugInConfiguration { TypeId = type.GUID };
+
+            MissingPlugInSettings.SetDefault(type, row, game, referenceHandler);
+
+            var expected = ((NpcTalkPlugInBase)Activator.CreateInstance(type)!).DefaultNpcNumber;
+            Assert.That(row.GetConfiguration<NpcTalkPlugInConfiguration>(referenceHandler)?.Npc?.Number, Is.EqualTo(expected), type.Name);
+        }
     }
 
     /// <summary>

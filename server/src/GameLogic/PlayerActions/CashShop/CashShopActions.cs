@@ -557,7 +557,7 @@ public class CashShopActions
             return false;
         }
 
-        var prices = CashShopPrice.GetAll(configuration);
+        var prices = CashShopPrice.GetOffered(configuration, product => CashShopProductDelivery.CanDeliver(player.GameContext, product));
         await player.InvokeViewPlugInAsync<IShowCashShopPricesPlugIn>(p => p.ShowPricesAsync(listNumber, prices)).ConfigureAwait(false);
         return true;
     }

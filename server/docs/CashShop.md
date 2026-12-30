@@ -241,6 +241,9 @@ Summoner card only makes sense when that plugin is deactivated.
   then on, purchases are compared with the confirmed list. After a refused
   purchase of a changed package the new prices are sent at once, so the next try
   works without opening the shop again.
+* **Only what can be bought is shown:** the list leaves out packages which are off
+  sale and products which can't be delivered, and the web game shows only the
+  packages and options of the list. Taking a package off sale counts as a change.
 * **A client which doesn't show the server's prices** (an older one, or one which
   didn't confirm them) shows the ones of its script. A purchase is refused with a
   notice, if the host's price is higher than the script's (`CashShopScriptPrices`);
@@ -286,6 +289,12 @@ Summoner card only makes sense when that plugin is deactivated.
   (`CashShopCatalogCheck`). It saves through the configuration data source.
 
 ### Catalog initialization
+
+An older server got its time-limited packages (seals, scrolls, pets, rings …)
+switched off by *Time-limited cash shop products stay off*. The update
+*Time-limited cash shop products on sale* turns them on, unless the host already
+put one of them on sale. `CashShopCompletePostgreSqlTests` buys and uses every
+package and option with the messages of the web game.
 
 New Season 6 databases get the catalog of the script `512.2012.084`; existing
 ones get it with the optional update *Add cash shop*. The initializer does

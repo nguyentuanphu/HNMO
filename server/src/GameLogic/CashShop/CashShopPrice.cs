@@ -14,25 +14,31 @@ namespace HNMO.GameLogic.CashShop;
 public sealed record CashShopPrice(int PackageSequence, int PriceSequence, int Price, CashShopCoinType CoinType)
 {
     /// <summary>
-    /// Gets all prices of the catalog which a purchase can cost.
+    /// Gets the prices of everything which can be bought now. The web game shows only these packages and options.
     /// </summary>
     /// <remarks>
-    /// Numbers which belong to several packages, or to several options of a package, are left out: they can't be bought.
+    /// Left out is what can't be bought: packages which are off sale, products which can't be delivered, and numbers
+    /// which belong to several packages or to several options of a package.
     /// </remarks>
     /// <param name="configuration">The catalog.</param>
+    /// <param name="canDeliver">Tells whether a product can be delivered; <c>null</c>, if all can.</param>
     /// <returns>The prices.</returns>
-    public static IReadOnlyList<CashShopPrice> GetAll(CashShopConfiguration configuration)
+    public static IReadOnlyList<CashShopPrice> GetOffered(CashShopConfiguration configuration, Func<CashShopProduct, bool>? canDeliver = null)
     {
         var prices = new List<CashShopPrice>();
-        foreach (var package in configuration.Packages.Where(p => p.IsForSale).GroupBy(p => p.PackageSequence).Where(g => g.Count() == 1).Select(g => g.Single()).OrderBy(p => p.PackageSequence))
+        foreach (var package in configuration.Packages.GroupBy(p => p.PackageSequence).Where(g => g.Count() == 1).Select(g => g.Single()).Where(p => p.IsForSale).OrderBy(p => p.PackageSequence))
         {
             if (package.IsBundle)
             {
-                Add(0, package.Price);
+                if (package.Products.Count > 0 && package.Products.All(CanDeliver))
+                {
+                    Add(0, package.Price);
+                }
+
                 continue;
             }
 
-            foreach (var option in package.Products.GroupBy(p => p.PriceSequence).Where(g => g.Count() == 1).Select(g => g.Single()))
+            foreach (var option in package.Products.GroupBy(p => p.PriceSequence).Where(g => g.Count() == 1).Select(g => g.Single()).Where(CanDeliver))
             {
                 Add(option.PriceSequence, option.Price);
             }
@@ -47,5 +53,7 @@ public sealed record CashShopPrice(int PackageSequence, int PriceSequence, int P
         }
 
         return prices;
+
+        bool CanDeliver(CashShopProduct product) => canDeliver?.Invoke(product) ?? true;
     }
 }
