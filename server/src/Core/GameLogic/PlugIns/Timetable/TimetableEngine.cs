@@ -30,11 +30,17 @@ public static class TimetableEngine
 
         var entries = new List<TimetableCustomEntry>();
         var container = new FeaturePlugInContainer(context.PlugInManager);
+        var isClassic = Seasons.SeasonRegistry.Get(context.Realm).IsClassic;
 
         if (config.ShowMiniGames)
         {
             foreach (var mg in context.Configuration.MiniGameDefinitions)
             {
+                if (isClassic && (!mg.IsActive || !EventTimetableQuery.IsMiniGameAllowedInClassic097d(mg.Type)))
+                {
+                    continue;
+                }
+
                 entries.Add(new TimetableCustomEntry
                 {
                     Id = $"minigame:{mg.Type}:{mg.GameLevel}",
@@ -52,6 +58,11 @@ public static class TimetableEngine
             var idx = 0;
             foreach (var invasion in context.PlugInManager.GetActivePlugInsOf<IInvasionScheduleSpawns>())
             {
+                if (isClassic && !EventTimetableQuery.IsAllowedInClassic097d(invasion))
+                {
+                    continue;
+                }
+
                 idx++;
                 var sp = invasion.ScheduleSpawns;
                 var times = sp.Timetable.Count > 0
@@ -69,39 +80,42 @@ public static class TimetableEngine
             }
         }
 
-        var bonus = container.GetPlugIn<BonusEventsPlugIn>();
-        if (bonus?.Configuration is { Enabled: true } bonusCfg)
+        if (!isClassic)
         {
-            foreach (var ev in bonusCfg.Events.Where(e => e.Enabled))
+            var bonus = container.GetPlugIn<BonusEventsPlugIn>();
+            if (bonus?.Configuration is { Enabled: true } bonusCfg)
             {
+                foreach (var ev in bonusCfg.Events.Where(e => e.Enabled))
+                {
+                    entries.Add(new TimetableCustomEntry
+                    {
+                        Id = $"bonus:{ev.Id}",
+                        Category = "event",
+                        NameEn = ev.NameEn,
+                        NameVi = ev.NameVi,
+                        MapsEn = ev.MapNumber.HasValue ? $"Map {ev.MapNumber.Value}" : "All maps",
+                        MapsVi = ev.MapNumber.HasValue ? $"Bản đồ {ev.MapNumber.Value}" : "Mọi bản đồ",
+                        ScheduleTimes = ev.StartTimeSydney,
+                        DurationMinutes = Math.Clamp(ev.DurationMinutes, 1, 720),
+                    });
+                }
+            }
+
+            foreach (var arena in ArenaScheduleNoticesPlugIn.Schedules(context.Clock.UtcNow))
+            {
+                var isGw = arena.Kind.Equals("guildwar", StringComparison.OrdinalIgnoreCase);
                 entries.Add(new TimetableCustomEntry
                 {
-                    Id = $"bonus:{ev.Id}",
+                    Id = $"arena:{arena.Kind}:{arena.StartUtc:HHmm}",
                     Category = "event",
-                    NameEn = ev.NameEn,
-                    NameVi = ev.NameVi,
-                    MapsEn = ev.MapNumber.HasValue ? $"Map {ev.MapNumber.Value}" : "All maps",
-                    MapsVi = ev.MapNumber.HasValue ? $"Bản đồ {ev.MapNumber.Value}" : "Mọi bản đồ",
-                    ScheduleTimes = ev.StartTimeSydney,
-                    DurationMinutes = Math.Clamp(ev.DurationMinutes, 1, 720),
+                    NameEn = isGw ? "Arena Guild War" : "Arena Royale",
+                    NameVi = isGw ? "Đại Chiến Bang Hội Arena" : "Sinh Tử Arena",
+                    MapsEn = "Arena",
+                    MapsVi = "Arena",
+                    ScheduleTimes = arena.StartUtc.ToString("HH:mm", CultureInfo.InvariantCulture),
+                    DurationMinutes = Math.Clamp(arena.DurationMinutes, 1, 720),
                 });
             }
-        }
-
-        foreach (var arena in ArenaScheduleNoticesPlugIn.Schedules(context.Clock.UtcNow))
-        {
-            var isGw = arena.Kind.Equals("guildwar", StringComparison.OrdinalIgnoreCase);
-            entries.Add(new TimetableCustomEntry
-            {
-                Id = $"arena:{arena.Kind}:{arena.StartUtc:HHmm}",
-                Category = "event",
-                NameEn = isGw ? "Arena Guild War" : "Arena Royale",
-                NameVi = isGw ? "Đại Chiến Bang Hội Arena" : "Sinh Tử Arena",
-                MapsEn = "Arena",
-                MapsVi = "Arena",
-                ScheduleTimes = arena.StartUtc.ToString("HH:mm", CultureInfo.InvariantCulture),
-                DurationMinutes = Math.Clamp(arena.DurationMinutes, 1, 720),
-            });
         }
 
         return entries;
