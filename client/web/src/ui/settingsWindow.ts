@@ -349,7 +349,7 @@ export class SettingsWindow {
     const doc = await openDocument('option_window', this.model);
     doc.host.setAttribute('role', 'dialog');
     doc.host.setAttribute('aria-modal', 'true');
-    doc.host.setAttribute('aria-label', say('Settings'));
+    doc.host.setAttribute('aria-label', currentLanguage() === 'vi' ? 'Cài đặt' : 'Settings');
     Object.assign(doc.host.style, { position: 'fixed', left: '0', top: '0', width: '100%', height: '100%', pointerEvents: 'none', zIndex: '60' });
     const style = document.createElement('style');
     style.textContent = EXTRA_CSS;
