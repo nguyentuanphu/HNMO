@@ -8,7 +8,14 @@
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Gremory Case", "Kho Thưởng Gremory")" />
 
 <div class="gremory-case-admin">
-    <h1>@L("Gremory Case", "Kho Thưởng Gremory")</h1>
+    <div class="d-flex align-items-center gap-2 mb-2">
+        <h1 class="mb-0">@L("Gremory Case", "Kho Thưởng Gremory")</h1>
+        <InfoTip WhatItChangesEn="Inspects pending Season 9 Gremory Case rewards and grants audited items to an account."
+                 WhatItChangesVi="Xem phần thưởng đang chờ trong Kho Gremory Season 9 và gửi tặng vật phẩm có ghi nhật ký."
+                 ImpactEn="Delivered items appear in the player's Gremory Case immediately and write an audit log."
+                 ImpactVi="Vật phẩm gửi tặng xuất hiện ngay trong Kho Gremory của người chơi và ghi nhật ký kiểm toán."
+                 RequiresRestart="false" />
+    </div>
     <PageHelp Text="@L("Season 9: the Gremory Case keeps event rewards that didn't fit the bag, and gifts, until the player takes them in the game. Here you see what waits and can give an item. A gift needs a reason and is written into the log.", "Season 9: Kho Thưởng Gremory giữ thưởng sự kiện không vừa túi đồ và quà tặng cho đến khi người chơi nhận trong game. Tại đây bạn xem những gì đang chờ và tặng vật phẩm. Quà cần có lý do và được ghi vào nhật ký.")" />
 
     @if (!string.IsNullOrWhiteSpace(this._statusMessage))

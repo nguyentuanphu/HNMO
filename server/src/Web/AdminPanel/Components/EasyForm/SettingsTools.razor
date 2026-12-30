@@ -9,7 +9,7 @@
 
 @* Undo the last save of a page, go back to the settings of a new installation, and take over the settings of another
    season. All three show first what will change, and write through the same checks and the same log as a normal save. *@
-@if (this._history is not null && (this._last is not null || this._offered is not null || this.DefaultsOf.Count > 0))
+@if (this._history is not null && (this._last is not null || this._offered is not null || this.DefaultsOf.Count > 0 || this._corruptSnapshotWarning is not null))
 {
     <div class="settings-tools mb-3" id="settings-tools">
         @if (this._last is { } last)
@@ -47,6 +47,11 @@
                     <a class="btn btn-sm btn-primary me-1" id="settings-copy-@target.Season" href="@(target.Url + PageOf(this.Navigation))" target="_top" title="@EventText.L("Opens this page of the other season", "Mở trang này của season kia")">@SeasonName(target.Season)</a>
                 }
             </div>
+        }
+
+        @if (this._corruptSnapshotWarning is { } corruptWarning)
+        {
+            <div class="alert alert-warning mt-2 mb-0" role="status" id="settings-tools-corrupt-warning">@corruptWarning</div>
         }
 
         @if (this._message is { } message)
@@ -103,6 +108,7 @@
     private bool _isBusy;
     private bool _isError;
     private string? _message;
+    private string? _corruptSnapshotWarning;
 
     private enum Step
     {
@@ -163,7 +169,16 @@
 
         if (this.DefaultsOf.Count > 0 && (this._copies = this.Services.GetService<SettingsCopyFile>()) is { } copies)
         {
-            this._offered = copies.Read(PageOf(this.Navigation), AdminPanelSeason.Of(this.Services));
+            if (copies.TryRead(PageOf(this.Navigation), AdminPanelSeason.Of(this.Services), out var offered, out var isCorrupt))
+            {
+                this._offered = offered;
+            }
+            else if (isCorrupt)
+            {
+                this._corruptSnapshotWarning = EventText.L(
+                    "The saved settings snapshot file was truncated or corrupt and was ignored. Your current settings are unchanged.",
+                    "Tệp ảnh chụp cài đặt đã lưu bị cắt cụt hoặc hỏng nên đã bỏ qua. Cài đặt hiện tại vẫn giữ nguyên.");
+            }
         }
     }
 

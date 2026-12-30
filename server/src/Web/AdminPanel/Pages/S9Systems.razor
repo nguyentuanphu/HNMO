@@ -10,7 +10,14 @@
 
 <AdminPageTitle>@HNMO.Web.AdminPanel.Properties.Resources.S9SystemsTitle</AdminPageTitle>
 
-<h1 class="h3">@HNMO.Web.AdminPanel.Properties.Resources.S9SystemsTitle</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="h3 mb-0">@HNMO.Web.AdminPanel.Properties.Resources.S9SystemsTitle</h1>
+    <InfoTip WhatItChangesEn="Configures Season 9 Master Tree (330 cap), Pentagram/Errtel rates, Muun, and Mu Rummy."
+             WhatItChangesVi="Cấu hình bảng Master Season 9 (giới hạn 330), tỷ lệ Pentagram/Errtel, Muun và Mu Rummy."
+             ImpactEn="Applies exclusively to Season 9 gameplay systems immediately on Save."
+             ImpactVi="Chỉ áp dụng cho các hệ thống của Season 9 ngay sau khi Lưu."
+             RequiresRestart="false" />
+</div>
 <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextS9Systems" />
 
 @if (!string.IsNullOrWhiteSpace(this._statusMessage))

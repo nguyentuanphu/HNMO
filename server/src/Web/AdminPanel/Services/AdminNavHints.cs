@@ -87,6 +87,7 @@ public static class AdminNavHints
         ["news"] = ("News for players", "Tin tức cho người chơi"),
         ["rate-tuning"] = ("Jewel rates, class damage", "Tỉ lệ ngọc, sát thương phái"),
         ["gameplay-rules"] = ("Map rules, happy hours, AI", "Luật map, giờ vàng, AI quái"),
+        ["config-helper"] = ("Safe skill & drop presets", "Gói kỹ năng & tỉ lệ rơi"),
         ["anti-cheat"] = ("Speed and packet checks", "Kiểm tra tốc độ, gói tin"),
         ["login-limits"] = ("Windows per IP and PC", "Cửa sổ mỗi IP và máy"),
         ["test-tools"] = ("Bulk test accounts and bots", "Tài khoản thử và bot"),
@@ -133,6 +134,10 @@ public static class AdminNavHints
         ["create-connect-server"] = ("Add a connect server", "Thêm server kết nối"),
         ["email-settings"] = ("Sign-up email (SMTP)", "Email đăng ký (SMTP)"),
         ["finish-setup"] = ("Step-by-step host setup", "Thiết lập từng bước"),
+        ["online-guide"] = ("LAN, Tunnel & VPS guide", "Hướng dẫn LAN, Tunnel, VPS"),
+        ["upgrade-readiness"] = ("1.0.9 -> 1.1.0 upgrade check", "Kiểm tra nâng cấp 1.1.0"),
+        ["help-hub"] = ("All guides & FAQ hub", "Trung tâm hướng dẫn & FAQ"),
+        ["remote-support"] = ("Time-bounded Hub consent", "Chấp thuận hỗ trợ từ xa"),
     };
 
     /// <summary>Gets all hints, for tests.</summary>

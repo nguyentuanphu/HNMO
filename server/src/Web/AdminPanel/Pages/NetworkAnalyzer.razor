@@ -11,7 +11,14 @@
 
 <AdminPageTitle>@Resources.NetworkAnalyzer</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.NetworkAnalyzer"/>
-<h1>@Resources.NetworkAnalyzer</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@Resources.NetworkAnalyzer</h1>
+    <InfoTip WhatItChangesEn="Captures and decodes live client-server packets for network debugging and protocol inspection."
+             WhatItChangesVi="Ghi và giải mã gói tin client-server trực tiếp để gỡ lỗi mạng và kiểm tra giao thức."
+             ImpactEn="Read-only packet capture; only available to Administrators."
+             ImpactVi="Công cụ bắt gói tin chỉ đọc; chỉ dành cho Quản trị viên."
+             RequiresRestart="false" />
+</div>
 <PageHelp Text="@HelpResources.PageHelpTextNetworkAnalyzer" />
 
 

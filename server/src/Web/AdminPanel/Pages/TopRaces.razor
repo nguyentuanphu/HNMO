@@ -11,7 +11,14 @@
 
 <AdminPageTitle>@Resources.TopRacesPage</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.TopRacesPage" />
-<h1>@Resources.TopRacesPage</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@Resources.TopRacesPage</h1>
+    <InfoTip WhatItChangesEn="Configures seasonal Top Level / Top Reset race milestones, deadlines, and winner rewards."
+             WhatItChangesVi="Cấu hình các cuộc đua Top Cấp / Top Reset theo season, hạn kết thúc và phần thưởng người thắng."
+             ImpactEn="Updates race rules and live leaderboard standings immediately on Save."
+             ImpactVi="Cập nhật ngay quy tắc đua top và bảng xếp hạng trực tiếp sau khi Lưu."
+             RequiresRestart="false" />
+</div>
 <PageHelp Text="@HelpResources.PageHelpTextTopRaces" />
 
 @if (this._isLoading)

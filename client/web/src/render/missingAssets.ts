@@ -12,6 +12,10 @@ const entries: MissingAssetEntry[] = [];
 let currentMap: number | null = null;
 
 export function setCurrentMapForDiagnostics(mapNumber: number | null): void {
+  if (currentMap !== mapNumber) {
+    seenKeys.clear();
+    entries.length = 0;
+  }
   currentMap = mapNumber;
 }
 

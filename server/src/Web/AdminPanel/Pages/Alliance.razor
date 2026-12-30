@@ -25,6 +25,11 @@ else if (this._alliance is { } alliance)
         <NavLink title="@HelpResources.PageHelpHintNavigate" href="guilds" class="btn btn-secondary">&lt; @Resources.Back</NavLink>
         <GuildLogo Logo="@alliance.Master.Logo" Size="32" class="border rounded-1" />
         <h1 class="mb-0">@Resources.Alliance: @alliance.Master.Name</h1>
+        <InfoTip WhatItChangesEn="Displays member guilds inside the alliance and lets administrators inspect alliance composition."
+                 WhatItChangesVi="Hiển thị các bang hội thành viên trong liên minh để quản trị viên kiểm tra."
+                 ImpactEn="Read-only alliance overview; guild changes are handled on individual guild pages."
+                 ImpactVi="Trang xem tổng quan liên minh chỉ đọc; chỉnh sửa thành viên thực hiện ở trang từng Guild."
+                 RequiresRestart="false" />
 <PageHelp Text="@HelpResources.PageHelpTextAlliance" />
 
     </div>

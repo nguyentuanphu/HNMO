@@ -7,7 +7,14 @@
 
 <AdminPageTitle>@Title</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Title" />
-<h1>@Title</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@Title</h1>
+    <InfoTip WhatItChangesEn="Configures welcome coins for new accounts, Goblin Points per play interval, and personal store currencies."
+             WhatItChangesVi="Cấu hình coin chào mừng cho tài khoản mới, điểm Goblin theo thời gian chơi và tiền tệ cửa hàng cá nhân."
+             ImpactEn="Immediately updates coin rewards and permitted personal-store pricing currencies."
+             ImpactVi="Cập nhật ngay phần thưởng coin và loại tiền tệ được phép bày bán trong cửa hàng cá nhân."
+             RequiresRestart="false" />
+</div>
 <PageHelp Text="@HelpText" />
 <p class="small" id="coins-currencies-links">@L("Coins and items for new characters:", "Coin và vật phẩm cho nhân vật mới:") <a href="onboarding-starter-kit">@L("Onboarding & Starter Kit", "Tân thủ & Quà khởi đầu")</a> · @L("Coins for money:", "Coin bằng tiền:") <a href="bank-topups">@L("Bank Top-ups", "Nạp qua ngân hàng")</a> · @L("Coin prices of the cash shop:", "Giá coin của cash shop:") <a href="cash-shop-catalog">@L("Cash Shop Catalog", "Danh mục Cash Shop")</a></p>
 

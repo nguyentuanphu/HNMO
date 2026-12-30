@@ -258,7 +258,7 @@ const character = (page: Page, classIndex: number) => page.evaluate(async (class
   const stats = { level: 400, resets: 100, levelUpPoints: 12345, experience: 3822160000, nextExperience: 3892250000, strength: 32000, agility: 32000, vitality: 32000,
     energy: 32000, leadership: 32000, life: 65535, maxLife: 65535, mana: 65535, maxMana: 65535, attackSpeed: 288, magicSpeed: 288, usedFruitPoints: 120,
     maxFruitPoints: 127, usedNegativeFruitPoints: 10, maxNegativeFruitPoints: 127, onChange: () => () => undefined };
-  const connection = { send: (_: string, __: string, values: { StatType: number }) => { sent.push(values.StatType); } };
+  const connection = { send: (_: string, name: string, values: { StatType: number }) => { if (name === 'IncreaseCharacterStatPoint') sent.push(values.StatType); } };
   const shown = new (await load('ui/characterWindow')).CharacterWindow({ connection, stats, inventory, classIndex, classLevel: 3, name: 'WWWWWWWWWW', serverName: 'Server 1',
     parent: document.body, onQuest: () => { pressed.push('quest'); }, onPet: () => { pressed.push('pet'); } });
   await shown.open();

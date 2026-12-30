@@ -74,6 +74,7 @@ export const ADMIN_NAV_ROUTES = Object.freeze([
   'account/security',
   'api-keys',
   'management-devices',
+  'remote-support',
   'audit',
   'bug-reports',
   'accounts',
@@ -162,6 +163,9 @@ export const ADMIN_NAV_ROUTES = Object.freeze([
   'create-game-server',
   'create-connect-server',
   'admin-guide',
+  'online-guide',
+  'upgrade-readiness',
+  'help-hub',
 ]);
 
 export class CliUsageError extends Error {

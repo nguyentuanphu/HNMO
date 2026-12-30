@@ -1,0 +1,179 @@
+﻿@page "/help-hub"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+
+@using System.Globalization
+@using HNMO.Web.AdminPanel.Components.Dashboard
+@using HNMO.Web.AdminPanel.Services
+
+<AdminPageTitle>@L("Host Help & Guide Hub", "Trung tâm Trợ giúp & Hướng dẫn Host")</AdminPageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@L("Help Hub", "Trung tâm Trợ giúp")" />
+
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@L("Host Help & Guide Hub", "Trung tâm Trợ giúp & Hướng dẫn Host")</h1>
+    <InfoTip WhatItChangesEn="Unified searchable knowledge center connecting every AdminPanel host guide, checklist, and troubleshooting wizard."
+             WhatItChangesVi="Trung tâm tra cứu hợp nhất kết nối toàn bộ hướng dẫn, danh sách kiểm tra và trình xử lý sự cố trong AdminPanel."
+             ImpactEn="Read-only hub page; press Ctrl+K anywhere in AdminPanel to search pages and FAQs."
+             ImpactVi="Trang hướng dẫn chỉ đọc; nhấn Ctrl+K ở bất kỳ đâu để tìm nhanh trang và câu hỏi thường gặp."
+             RequiresRestart="false" />
+</div>
+
+<p class="text-muted mb-3">
+    @L("Browse or filter every HNMO 1.1.0 host guide, safety card, and interactive troubleshooting tool from one place — or press Ctrl+K anywhere.",
+       "Tra cứu nhanh toàn bộ hướng dẫn, thẻ bảo mật và công cụ xử lý sự cố HNMO 1.1.0 tại một nơi — hoặc nhấn Ctrl+K bất kỳ lúc nào.")
+</p>
+<PageHelp Text='@L("Unified searchable hub connecting all AdminPanel host guides, checklists, and FAQs. Press Ctrl+K from any page.", "Trung tâm tra cứu hợp nhất kết nối mọi hướng dẫn, danh sách kiểm tra và hỏi đáp AdminPanel. Nhấn Ctrl+K từ bất kỳ trang nào.")' />
+
+<div class="input-group mb-3" style="max-width: 34rem;">
+    <span class="input-group-text">@L("Filter", "Lọc")</span>
+    <input type="search"
+           class="form-control"
+           id="help-hub-search"
+           placeholder="@L("Search guides, FAQ, DPAPI, ports, Stripe, HVR...", "Tìm hướng dẫn, FAQ, DPAPI, cổng, Stripe, HVR...")"
+           @bind="this._query"
+           @bind:event="oninput" />
+</div>
+
+<div class="row g-3 mb-4" id="help-hub-modules">
+    @foreach (var mod in SearchModules(this._query))
+    {
+        <div class="col-md-6 col-lg-4">
+            <div class="card h-100 border-secondary-subtle">
+                <div class="card-body d-flex flex-column">
+                    <h2 class="h6 card-title mb-1">@(IsVi ? mod.TitleVi : mod.TitleEn)</h2>
+                    <p class="card-text small text-body-secondary flex-grow-1">@(IsVi ? mod.DescriptionVi : mod.DescriptionEn)</p>
+                    <a class="btn btn-sm btn-outline-primary align-self-start" href="@mod.TargetRoute">
+                        @(IsVi ? "Mở hướng dẫn" : "Open guide")
+                    </a>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+<OpenOnlineDecisionCard />
+
+<TroubleshootingWizard />
+
+<div class="card border-secondary-subtle mb-3" id="help-hub-faq-list">
+    <div class="card-header py-2 d-flex justify-content-between align-items-center">
+        <strong class="small">@L("Matching Host FAQ Answers", "Câu hỏi thường gặp (FAQ) phù hợp")</strong>
+        <span class="badge text-bg-secondary">@L("Shortcut: Ctrl+K", "Phím tắt: Ctrl+K")</span>
+    </div>
+    <ul class="list-group list-group-flush small">
+        @foreach (var faq in HostFaqCatalog.Search(this._query, 6))
+        {
+            <li class="list-group-item py-2 px-3">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <strong>@(IsVi ? faq.QuestionVi : faq.QuestionEn)</strong>
+                    <a href="@faq.TargetRoute">@L("Open page", "Mở trang")</a>
+                </div>
+                <div class="text-body-secondary mt-1">@(IsVi ? faq.AnswerVi : faq.AnswerEn)</div>
+            </li>
+        }
+    </ul>
+</div>
+
+@code {
+    /// <summary>
+    /// Represents one bilingual guide module linked from the /help-hub landing page.
+    /// </summary>
+    public sealed record HelpModuleCard(
+        string Id,
+        string TitleEn,
+        string TitleVi,
+        string DescriptionEn,
+        string DescriptionVi,
+        string TargetRoute,
+        string Keywords);
+
+    /// <summary>
+    /// All core UX-GUIDE modules linked from /help-hub.
+    /// </summary>
+    public static IReadOnlyList<HelpModuleCard> Modules { get; } =
+    [
+        new(
+            "online-guide",
+            "Go Online Guide (/online-guide)",
+            "Hướng dẫn mở Online (/online-guide)",
+            "LAN/Tailscale, Cloudflare Tunnel, VPS firewall commands, and the 6-scenario Troubleshooting Wizard.",
+            "Lệnh cấu hình LAN/Tailscale, Cloudflare Tunnel, tường lửa VPS và Trình xử lý sự cố 6 tình huống.",
+            "online-guide",
+            "online lan tailscale cloudflare tunnel vps firewall ports"),
+        new(
+            "upgrade-readiness",
+            "1.0.9 -> 1.1.0 Upgrade Readiness",
+            "Kiểm tra nâng cấp 1.0.9 -> 1.1.0",
+            "Pre-flight checks for PostgreSQL 16, max_prepared_transactions >= 64, backups, disk headroom, and rollback.",
+            "Kiểm tra PostgreSQL 16, max_prepared_transactions >= 64, sao lưu, dung lượng đĩa và hoàn tác.",
+            "upgrade-readiness",
+            "upgrade 1.0.9 1.1.0 pg16 prepared transactions rollback"),
+        new(
+            "season-matrix",
+            "Season Comparison Matrix",
+            "Bảng so sánh các Season",
+            "Compare classes, wings, events, Master Skill Tree, Muun, Pentagram, and endgame toggles across all 4 Seasons.",
+            "So sánh lớp nhân vật, cánh, sự kiện, bảng Master, Muun, Ngũ hành trên cả 4 phiên bản.",
+            "seasons",
+            "classic 0.97d s6.3 s9 arena seasons classes wings muun pentagram"),
+        new(
+            "backup-restore-guide",
+            "Backup & Restore Safety Guide",
+            "Hướng dẫn Sao lưu & Khôi phục",
+            "Pre-upgrade GFS snapshots, Windows DPAPI credential re-entry when moving PCs, and restore verification.",
+            "Bản chụp GFS trước nâng cấp, nhập lại khóa Windows DPAPI khi chuyển máy và kiểm tra khôi phục.",
+            "db-log-retention",
+            "backup restore dpapi gfs snapshot retention"),
+        new(
+            "stripe-safety-guide",
+            "Stripe Toggle & Webhook Safety",
+            "An toàn Thanh toán Stripe & Webhook",
+            "Default-off payment toggle (false), feature-gate checks off by default, webhook verification, and secret rotation.",
+            "Công tắc mặc định tắt (false), không tự bật cổng khi chưa cấu hình, xác minh webhook và xoay vòng khóa.",
+            "stripe",
+            "stripe payment webhook rotation"),
+        new(
+            "remote-admin-safety",
+            "HVR (dktx) & Hub Remote Admin (i514)",
+            "Bảo mật HVR (dktx) & Quản trị từ xa (i514)",
+            "Read-only HVR vs. locked-OFF Hub Remote Admin, single-use stepUpToken, and instant local kill-switch.",
+            "Phân biệt HVR chỉ đọc và Quản trị từ xa mặc định TẮT, stepUpToken dùng một lần và kill-switch.",
+            "management-devices",
+            "hvr dktx i514 remote admin stepUpToken kill-switch"),
+        new(
+            "dashboard-onboarding",
+            "Onboarding, Quick-Health & Support Summary",
+            "Lộ trình Host, Trạng thái nhanh & Tóm tắt Hỗ trợ",
+            "5-step first-run checklist, PG16/backup readiness badges, and print-safe redacted Host Support Summary.",
+            "Lộ trình 5 bước khởi đầu, badge trạng thái PG16/sao lưu và Tóm tắt Hỗ trợ an toàn khi in.",
+            "",
+            "dashboard onboarding checklist support summary redacted print"),
+    ];
+
+    private string _query = string.Empty;
+
+    private static bool IsVi =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
+    private static string L(string en, string vi) => IsVi ? vi : en;
+
+    /// <summary>
+    /// Filters Help Hub module cards by EN/VI title, description, or keywords.
+    /// </summary>
+    public static IReadOnlyList<HelpModuleCard> SearchModules(string? query)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            return Modules;
+        }
+
+        var trimmed = query.Trim();
+        return Modules
+            .Where(m =>
+                m.TitleEn.Contains(trimmed, StringComparison.OrdinalIgnoreCase)
+                || m.TitleVi.Contains(trimmed, StringComparison.OrdinalIgnoreCase)
+                || m.DescriptionEn.Contains(trimmed, StringComparison.OrdinalIgnoreCase)
+                || m.DescriptionVi.Contains(trimmed, StringComparison.OrdinalIgnoreCase)
+                || m.Keywords.Contains(trimmed, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+    }
+}

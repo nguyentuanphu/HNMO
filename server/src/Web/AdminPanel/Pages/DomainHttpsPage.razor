@@ -10,6 +10,11 @@
 <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
     <h1 class="mb-0">@L("Domain & connection", "Tên miền & kết nối")</h1>
     <ScopeBadge Badge="@AdminNavScopeBadge.Shared" Id="domain-https-scope" />
+    <InfoTip WhatItChangesEn="Binds your custom domain, HTTPS/Cloudflare Tunnel, Cloudflare R2 download mirror, and UPnP port forwarding."
+             WhatItChangesVi="Gắn tên miền riêng, HTTPS/Cloudflare Tunnel, kho tải Cloudflare R2 và mở cổng UPnP."
+             ImpactEn="Controls public web URLs and external reachability; tunnel/port changes may require restarting the host."
+             ImpactVi="Điều khiển địa chỉ web công khai và kết nối từ ngoài; đổi tunnel/cổng có thể cần khởi động lại host."
+             RequiresRestart="true" />
 </div>
 <p class="text-muted mb-3">
     @L("Set a web address of your server (domain) with a secure connection (HTTPS), test your server from the Internet, or open ports automatically (UPnP) or by hand on the router.", "Đặt địa chỉ web của server (tên miền) có kết nối bảo mật (HTTPS), kiểm tra server từ Internet, hoặc mở cổng tự động (UPnP) hay bằng tay trên router.")

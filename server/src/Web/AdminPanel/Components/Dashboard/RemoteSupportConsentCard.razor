@@ -1,0 +1,190 @@
+﻿@using System.Globalization
+
+<div class="card border-danger-subtle mb-3" id="remote-support-consent-card">
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2 py-2">
+        <div class="d-flex align-items-center gap-2">
+            <strong class="small">
+                @(IsVi ? "Chấp thuận Hỗ trợ Từ xa Hub (i514)" : "Hub Remote-Support Consent (i514)")
+            </strong>
+            <InfoTip WhatItChangesEn="Controls whether Hub remote-admin support sessions are permitted on this host, for how long, and with immediate revocation."
+                     WhatItChangesVi="Kiểm soát việc cho phép phiên hỗ trợ quản trị từ xa của Hub trên server này, thời hạn hiệu lực và thu hồi tức thì."
+                     ImpactEn="Off by default; revoking immediately ends remote-support consent without restarting game servers."
+                     ImpactVi="Mặc định Tắt; nhấn thu hồi ngay lập tức sẽ chấm dứt quyền từ xa mà không cần khởi động lại game."
+                     RequiresRestart="false" />
+        </div>
+        <span class="badge @(this._state.IsEnabled ? "text-bg-warning" : "text-bg-secondary")" id="remote-support-status-badge">
+            @(this._state.IsEnabled
+                ? (IsVi ? "Đang bật (Có thời hạn)" : "Enabled (Time-Bounded)")
+                : (IsVi ? "Mặc định TẮT" : "Off by Default"))
+        </span>
+    </div>
+    <div class="card-body py-3 small">
+        <p class="text-body-secondary mb-3">
+            @(IsVi
+                ? "Quyền quản trị từ xa của Hub luôn ở trạng thái TẮT mặc định. Bạn chỉ bật khi cần hỗ trợ trực tiếp, chọn thời hạn tự động hết hạn, và có thể thu hồi ngay lập tức bất kỳ lúc nào."
+                : "Hub Remote-Admin / Support consent stays OFF by default. Enable it only when requesting live support, pick an automatic expiry window, or revoke immediately at any time.")
+        </p>
+
+        <div class="mb-3">
+            <div class="fw-semibold mb-1">@(IsVi ? "Phạm vi thao tác được phép khi bật:" : "Allowed action scopes when enabled:")</div>
+            <ul class="mb-0">
+                @foreach (var scope in AllowedScopes)
+                {
+                    <li>
+                        <strong>@(IsVi ? scope.TitleVi : scope.TitleEn):</strong>
+                        <span class="text-body-secondary ms-1">@(IsVi ? scope.DescriptionVi : scope.DescriptionEn)</span>
+                    </li>
+                }
+            </ul>
+        </div>
+
+        @if (this._state.IsEnabled && this._state.ExpiresAtUtc is { } expiresUtc)
+        {
+            <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 mb-3" role="status" id="remote-support-active-banner">
+                <div>
+                    <strong>@(IsVi ? "Thời gian còn lại:" : "Active expiry countdown:")</strong>
+                    <span class="ms-1" id="remote-support-countdown">@FormatRemaining(expiresUtc, DateTimeOffset.UtcNow, IsVi)</span>
+                </div>
+                <button type="button"
+                        class="btn btn-sm btn-danger"
+                        id="remote-support-revoke-btn"
+                        title="@(IsVi ? "Thu hồi ngay quyền hỗ trợ từ xa" : "Revoke remote-support consent immediately")"
+                        @onclick="this.RevokeImmediately">
+                    @(IsVi ? "Thu hồi ngay lập tức" : "Revoke Immediately")
+                </button>
+            </div>
+        }
+        else
+        {
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <label class="form-label mb-0 fw-semibold" for="remote-support-duration">
+                    @(IsVi ? "Thời hạn cho phép:" : "Consent duration:")
+                </label>
+                <select id="remote-support-duration" class="form-select form-select-sm" style="width: auto;" @bind="this._selectedMinutes">
+                    <option value="15">@(IsVi ? "15 phút" : "15 minutes")</option>
+                    <option value="60">@(IsVi ? "1 giờ" : "1 hour")</option>
+                    <option value="240">@(IsVi ? "4 giờ" : "4 hours")</option>
+                </select>
+                <button type="button"
+                        class="btn btn-sm btn-outline-warning"
+                        id="remote-support-enable-btn"
+                        title="@(IsVi ? "Bật hỗ trợ từ xa có thời hạn" : "Enable time-bounded remote support")"
+                        @onclick="this.EnableConsent">
+                    @(IsVi ? "Bật hỗ trợ có thời hạn" : "Enable Time-Bounded Consent")
+                </button>
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(this._validationError))
+        {
+            <div class="text-danger mt-2" id="remote-support-error">@this._validationError</div>
+        }
+    </div>
+</div>
+
+@code {
+    /// <summary>
+    /// Immutable consent state for Hub Remote-Admin / Support (off by default).
+    /// </summary>
+    public sealed record ConsentState(
+        bool IsEnabled,
+        DateTimeOffset? ExpiresAtUtc,
+        int DurationMinutes)
+    {
+        /// <summary>Default safe state: remote support is disabled.</summary>
+        public static ConsentState DefaultOff { get; } = new(false, null, 0);
+    }
+
+    /// <summary>
+    /// Describes one allowed remote-support scope shown to the host before opting in.
+    /// </summary>
+    public sealed record ConsentScopeItem(
+        string Id,
+        string TitleEn,
+        string TitleVi,
+        string DescriptionEn,
+        string DescriptionVi);
+
+    /// <summary>
+    /// Explicit list of actions permitted only while time-bounded consent is active.
+    /// </summary>
+    public static IReadOnlyList<ConsentScopeItem> AllowedScopes { get; } =
+    [
+        new(
+            "read-diagnostics",
+            "Read-only diagnostics",
+            "Chẩn đoán chỉ đọc",
+            "Inspect server status, redacted logs, and port/database health without touching player passwords or secrets.",
+            "Xem trạng thái server, nhật ký đã ẩn bí mật và sức khỏe cổng/CSDL mà không truy cập mật khẩu hay khóa bí mật."),
+        new(
+            "service-restart",
+            "Restart game services",
+            "Khởi động lại dịch vụ game",
+            "Start or restart ConnectServer / GameServer instances when troubleshooting with single-use stepUpToken.",
+            "Bật hoặc khởi động lại ConnectServer / GameServer khi xử lý sự cố với stepUpToken dùng một lần."),
+        new(
+            "config-review",
+            "Guided config review",
+            "Rà soát cấu hình có hướng dẫn",
+            "Suggest or apply audited AdminPanel settings recorded in Admin Audit.",
+            "Đề xuất hoặc áp dụng cài đặt AdminPanel được ghi đầy đủ vào Nhật ký quản trị."),
+    ];
+
+    private ConsentState _state = ConsentState.DefaultOff;
+    private int _selectedMinutes = 60;
+    private string? _validationError;
+
+    private static bool IsVi =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Validates and enables time-bounded remote-support consent (1..240 minutes).
+    /// </summary>
+    public static (bool Ok, ConsentState State, string? Error) TryEnable(int durationMinutes, DateTimeOffset nowUtc, bool isVi)
+    {
+        if (durationMinutes < 1 || durationMinutes > 240)
+        {
+            return (
+                false,
+                ConsentState.DefaultOff,
+                isVi
+                    ? "Thời hạn hỗ trợ phải nằm trong khoảng 1 đến 240 phút."
+                    : "Consent duration must be between 1 and 240 minutes.");
+        }
+
+        return (true, new ConsentState(true, nowUtc.AddMinutes(durationMinutes), durationMinutes), null);
+    }
+
+    /// <summary>
+    /// Immediately revokes remote-support consent back to the default-off state.
+    /// </summary>
+    public static ConsentState Revoke() => ConsentState.DefaultOff;
+
+    /// <summary>
+    /// Formats remaining time until expiry in EN or VI.
+    /// </summary>
+    public static string FormatRemaining(DateTimeOffset expiresAtUtc, DateTimeOffset nowUtc, bool isVi)
+    {
+        var remaining = expiresAtUtc - nowUtc;
+        if (remaining <= TimeSpan.Zero)
+        {
+            return isVi ? "Đã hết hạn" : "Expired";
+        }
+
+        var totalMinutes = (int)Math.Ceiling(remaining.TotalMinutes);
+        return isVi ? $"còn {totalMinutes} phút" : $"{totalMinutes} min remaining";
+    }
+
+    private void EnableConsent()
+    {
+        var result = TryEnable(this._selectedMinutes, DateTimeOffset.UtcNow, IsVi);
+        this._state = result.State;
+        this._validationError = result.Error;
+    }
+
+    private void RevokeImmediately()
+    {
+        this._state = Revoke();
+        this._validationError = null;
+    }
+}

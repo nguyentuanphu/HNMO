@@ -16,7 +16,14 @@
 
 <div class="cashshop-header mb-3">
     <div>
-        <h1 class="mb-1">@Resources.CashShopCatalog</h1>
+        <div class="d-flex align-items-center gap-2 mb-1">
+            <h1 class="mb-0">@Resources.CashShopCatalog</h1>
+            <InfoTip WhatItChangesEn="Configures in-game Cash Shop (X shop) packages, prices, coin types, and active catalog items."
+                     WhatItChangesVi="Cấu hình các gói trong Cash Shop (cửa hàng X), giá bán, loại coin và vật phẩm đang mở bán."
+                     ImpactEn="Players see updated prices and packages the next time they open the in-game Cash Shop; Classic 0.97d restricts items to 0.97d."
+                     ImpactVi="Người chơi thấy giá và gói mới ở lần mở cửa hàng X tiếp theo; Classic 0.97d chỉ cho phép vật phẩm 0.97d."
+                     RequiresRestart="false" />
+        </div>
         <PageHelp Text="@HelpResources.PageHelpTextCashShopCatalog" />
     </div>
     @if (this.IsClassicSeason)

@@ -707,7 +707,7 @@ public sealed class ClassicOnlyLifecycleTests
 
                 Assert.Multiple(() =>
                 {
-                    Assert.That(launcher.Stage, Is.EqualTo(StartupStage.Ready), $"Classic-only launcher did not reach Ready (error: {launcher.LastError})\nLogs:\n{logDump}");
+                    Assert.That(launcher.Stage, Is.EqualTo(global::StartupStage.Ready), $"Classic-only launcher did not reach Ready (error: {launcher.LastError})\nLogs:\n{logDump}");
                     Assert.That(File.Exists(Path.Combine(serverDir, "s6.events.log")), Is.False, "Season 6.3 must NEVER be started in Classic-only mode.");
                     Assert.That(File.Exists(Path.Combine(serverDir, "classic.events.log")), Is.True, $"Classic must start in Classic-only mode.\nLogs:\n{logDump}");
                     Assert.That(readiness.Get(HnmoSeasonInstance.SeasonSix).WebReady, Is.False);

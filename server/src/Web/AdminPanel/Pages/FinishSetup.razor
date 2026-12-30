@@ -7,7 +7,14 @@
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Finish setup", "Hoàn tất thiết lập")" />
 
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-    <h1 class="mb-0">@L("Finish setup", "Hoàn tất thiết lập")</h1>
+    <div class="d-flex align-items-center gap-2">
+        <h1 class="mb-0">@L("Finish setup", "Hoàn tất thiết lập")</h1>
+        <InfoTip WhatItChangesEn="Walks through the 5-step host setup wizard (seasons, server name, rates, online access, security)."
+                 WhatItChangesVi="Hướng dẫn 5 bước thiết lập ban đầu (season, tên server, tỷ lệ, mở online, bảo mật)."
+                 ImpactEn="Applies each step safely and can be skipped or resumed anytime without losing progress."
+                 ImpactVi="Áp dụng từng bước an toàn và có thể bỏ qua hoặc tiếp tục bất cứ lúc nào mà không mất dữ liệu."
+                 RequiresRestart="false" />
+    </div>
     <button type="button"
             class="btn btn-sm btn-outline-secondary"
             id="wizard-skip-btn"

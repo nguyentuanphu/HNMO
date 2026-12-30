@@ -9,7 +9,14 @@
 }
 <AdminPageTitle>@title</AdminPageTitle>
 <Breadcrumb Caption="@title" />
-<h1>@title</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@title</h1>
+    <InfoTip WhatItChangesEn="Inspects and revokes external sign-in links (such as Google) bound to a player account."
+             WhatItChangesVi="Kiểm tra và gỡ các liên kết đăng nhập ngoài (như Google) gắn với tài khoản người chơi."
+             ImpactEn="Unlinking an external provider takes effect immediately for future website/game sign-ins."
+             ImpactVi="Gỡ liên kết nhà cung cấp ngoài có hiệu lực ngay cho các lần đăng nhập tiếp theo."
+             RequiresRestart="false" />
+</div>
 <PageHelp Text="@HelpResources.PageHelpTextAccountLinks" />
 
 

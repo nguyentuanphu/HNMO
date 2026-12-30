@@ -90,7 +90,8 @@ export const HIDDEN_OBJECTS: Record<number, number[]> = hiddenObjects([
   [[66], [...range(0, 6), 47, 48]],
   [[67], [22, 47, 48]],
   [[68], [37, 47, 48, 59, 60, 61, 62, 81, 82, 83, 97, 107, 108]],
-  [[...range(69, 74)], [79, 80, 82, 83, 84, 85, 86, 129, 130, 131, 132]], // Imperial Guardian, the new scenes
+  [[...range(69, 72)], [79, 80, 82, 83, 84, 85, 86, 129, 130, 131, 132]], // Imperial Guardian (maps 69-72)
+  [[73, 74], [79, 80, 82, 83, 84, 85, 86, 129, 130, 131]], // Character/Login scenes (maps 73-74): keep type 132 (Object133.bmd)
   [[79], [54, 55, 56, 57, 58, 67]],          // Loren Market
   [[80, 81], [113, 114, 115, 116, 118]],     // Karutan
   // The Season 9 maps (Data_S9; the desktop source here has no case for them): the same kind of markers, each a bare

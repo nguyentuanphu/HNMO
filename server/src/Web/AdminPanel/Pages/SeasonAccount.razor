@@ -15,7 +15,14 @@
 }
 <AdminPageTitle>@title</AdminPageTitle>
 <Breadcrumb Caption="@title" />
-<h1>@title</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@title</h1>
+    <InfoTip WhatItChangesEn="Inspects a shared account's season-specific characters, vault, and per-season state."
+             WhatItChangesVi="Xem danh sách nhân vật, rương đồ và trạng thái riêng của tài khoản trong season hiện tại."
+             ImpactEn="Edits to shared coins/bans sync across seasons; character edits apply to this season."
+             ImpactVi="Thay đổi coin/khóa tài khoản đồng bộ đa season; sửa nhân vật áp dụng cho season này."
+             RequiresRestart="false" />
+</div>
 <PageHelp Text="@Resources.PageHelpTextSeasonAccount" />
 
 @if (this._loading)

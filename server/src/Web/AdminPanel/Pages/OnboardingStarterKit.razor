@@ -12,7 +12,14 @@
 
 <AdminPageTitle>@Resources.OnboardingAndStarterKit</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.OnboardingAndStarterKit" />
-<h1>@Resources.OnboardingAndStarterKit</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@Resources.OnboardingAndStarterKit</h1>
+    <InfoTip WhatItChangesEn="Configures starter items, initial Zen/coins, and early-level onboarding buffs for new characters."
+             WhatItChangesVi="Cấu hình trang bị tân thủ, Zen/coin khởi đầu và hỗ trợ cấp đầu cho nhân vật mới tạo."
+             ImpactEn="Applies immediately to newly created characters in this season."
+             ImpactVi="Áp dụng ngay cho các nhân vật mới tạo trong season này."
+             RequiresRestart="false" />
+</div>
 <PageHelp Text="@HelpResources.PageHelpTextOnboardingStarterKit" />
 
 @if (this._isLoading)

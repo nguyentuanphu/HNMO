@@ -8,7 +8,14 @@
 
 <AdminPageTitle>@Title</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Title" />
-<h1>@Title</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@Title</h1>
+    <InfoTip WhatItChangesEn="Sets per-IP concurrent client connection limits and idle pre-login disconnect timeout."
+             WhatItChangesVi="Đặt giới hạn số client kết nối đồng thời mỗi IP và thời gian tự ngắt nếu chưa đăng nhập."
+             ImpactEn="Applies immediately to incoming connections for this season."
+             ImpactVi="Áp dụng ngay cho các kết nối mới vào season này."
+             RequiresRestart="false" />
+</div>
 <PageHelp Text="@HelpText" />
 <p class="small text-muted mb-3" id="connection-limits-unified">
     @L("For unified IP + PC window caps, host exemption, and IP exceptions across the server (saving automatically activates Anti-Cheat enforcement), use", "Để đặt giới hạn cửa sổ theo IP + máy, miễn trừ server và ngoại lệ IP cho toàn server (lưu sẽ tự bật kiểm soát Anti-Cheat), hãy dùng")

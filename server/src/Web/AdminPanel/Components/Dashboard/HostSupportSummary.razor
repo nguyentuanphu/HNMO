@@ -1,0 +1,166 @@
+@using System.Globalization
+@using System.Text.RegularExpressions
+@using Microsoft.JSInterop
+@inject IJSRuntime JSRuntime
+
+<details class="card mb-3 d-print-block" id="host-support-summary">
+    <summary class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2 py-2">
+        <span class="fw-semibold small">
+            @(IsVi ? "Tóm tắt hỗ trợ chỉ đọc (An toàn khi in / gửi hỗ trợ)" : "Read-Only Host Support Summary (Print-Safe)")
+        </span>
+        <span class="badge text-bg-secondary">
+            @(IsVi ? "Đã ẩn mật khẩu, token & email" : "Passwords, tokens & emails redacted")
+        </span>
+    </summary>
+    <div class="card-body py-2 px-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 d-print-none">
+            <span class="small text-body-secondary">
+                @(IsVi
+                    ? "Sao chép khối văn bản dưới đây để gửi hỗ trợ hoặc lưu bản in không chứa thông tin nhạy cảm."
+                    : "Copy the plain-text snapshot below for support or print without exposing sensitive credentials.")
+            </span>
+            <button type="button"
+                    class="btn btn-sm btn-outline-primary"
+                    id="host-support-summary-copy-btn"
+                    title="@(IsVi ? "Sao chép tóm tắt hỗ trợ đã ẩn thông tin nhạy cảm" : "Copy redacted plain-text host support summary")"
+                    @onclick="this.CopySummaryAsync">
+                @(this._copied
+                    ? (IsVi ? "Đã sao chép" : "Copied")
+                    : (IsVi ? "Sao chép tóm tắt" : "Copy summary"))
+            </button>
+        </div>
+        <pre class="p-2 rounded border bg-body-tertiary small mb-0 text-break"
+             id="host-support-summary-text"
+             style="white-space: pre-wrap;">@this.GetSummaryText()</pre>
+    </div>
+</details>
+
+@code {
+    private static readonly Regex EmailRegex = new(
+        @"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    private static readonly Regex KeyValueSecretRegex = new(
+        @"(?i)\b(password|pwd|token|secret|api_key|apikey)\s*([:=])\s*[^\s;,""'`]+",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    private static readonly Regex BearerRegex = new(
+        @"(?i)\bBearer\s+[A-Za-z0-9._\-~+/]+=*",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    private bool _copied;
+
+    /// <summary>
+    /// Optional enabled seasons text shown in the summary.
+    /// </summary>
+    [Parameter]
+    public string? EnabledSeasons { get; set; }
+
+    /// <summary>
+    /// Optional port map summary shown in the summary.
+    /// </summary>
+    [Parameter]
+    public string? PortMap { get; set; }
+
+    /// <summary>
+    /// Optional PostgreSQL 16 pool status text.
+    /// </summary>
+    [Parameter]
+    public string? PgPoolStatus { get; set; }
+
+    /// <summary>
+    /// Optional online connectivity mode text.
+    /// </summary>
+    [Parameter]
+    public string? OnlineMode { get; set; }
+
+    private static bool IsVi =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Redacts passwords, tokens, secrets, Bearer headers, and email addresses from arbitrary text.
+    /// </summary>
+    public static string RedactSensitiveText(string? input)
+    {
+        if (string.IsNullOrWhiteSpace(input))
+        {
+            return string.Empty;
+        }
+
+        var redacted = KeyValueSecretRegex.Replace(input, "$1$2[redacted]");
+        redacted = BearerRegex.Replace(redacted, "Bearer [redacted]");
+        redacted = EmailRegex.Replace(redacted, "[redacted-email]");
+        return redacted.Trim();
+    }
+
+    /// <summary>
+    /// Builds a print-safe, bilingual plain-text host support snapshot with all sensitive values redacted.
+    /// </summary>
+    public static string BuildPlainTextSummary(
+        bool isVi,
+        string? enabledSeasons = null,
+        string? portMap = null,
+        string? pgPoolStatus = null,
+        string? onlineMode = null)
+    {
+        var seasonsValue = RedactSensitiveText(enabledSeasons);
+        if (string.IsNullOrEmpty(seasonsValue))
+        {
+            seasonsValue = "Season 6.3, Season 9, Arena, Classic 0.97d";
+        }
+
+        var portsValue = RedactSensitiveText(portMap);
+        if (string.IsNullOrEmpty(portsValue))
+        {
+            portsValue = isVi
+                ? "ConnectServer 44405 | GameServer 55901+ | Web Admin/API"
+                : "ConnectServer 44405 | GameServer 55901+ | Web Admin/API";
+        }
+
+        var pgValue = RedactSensitiveText(pgPoolStatus);
+        if (string.IsNullOrEmpty(pgValue))
+        {
+            pgValue = isVi ? "PostgreSQL 16 Pool: Sẵn sàng" : "PostgreSQL 16 Pool: Ready";
+        }
+
+        var onlineValue = RedactSensitiveText(onlineMode);
+        if (string.IsNullOrEmpty(onlineValue))
+        {
+            onlineValue = isVi ? "LAN / Cloudflare Tunnel / VPS" : "LAN / Cloudflare Tunnel / VPS";
+        }
+
+        return isVi
+            ? string.Join(
+                Environment.NewLine,
+                "HNMO 1.1.0 — Tóm tắt hỗ trợ chỉ đọc",
+                $"Season đang bật : {seasonsValue}",
+                $"Bảng cổng       : {portsValue}",
+                $"Cơ sở dữ liệu   : {pgValue}",
+                $"Chế độ Online   : {onlineValue}",
+                "Bảo mật         : Đã ẩn mật khẩu, token & email")
+            : string.Join(
+                Environment.NewLine,
+                "HNMO 1.1.0 — Read-Only Host Support Summary",
+                $"Enabled Seasons : {seasonsValue}",
+                $"Port Map        : {portsValue}",
+                $"Database Pool   : {pgValue}",
+                $"Online Mode     : {onlineValue}",
+                "Redaction       : Passwords, tokens & emails stripped");
+    }
+
+    private string GetSummaryText() =>
+        BuildPlainTextSummary(IsVi, this.EnabledSeasons, this.PortMap, this.PgPoolStatus, this.OnlineMode);
+
+    private async Task CopySummaryAsync()
+    {
+        try
+        {
+            await this.JSRuntime.InvokeVoidAsync("navigator.clipboard.writeText", this.GetSummaryText());
+            this._copied = true;
+        }
+        catch
+        {
+            this._copied = false;
+        }
+    }
+}

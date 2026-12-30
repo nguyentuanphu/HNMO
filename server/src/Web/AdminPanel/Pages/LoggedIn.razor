@@ -17,7 +17,14 @@
 
 <AdminPageTitle>@Resources.OnlineAccounts</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.OnlineAccounts"/>
-<h1>@Resources.OnlineAccounts</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@Resources.OnlineAccounts</h1>
+    <InfoTip WhatItChangesEn="Lists online players, offline helpers, and active AI bots with disconnect/inspect actions."
+             WhatItChangesVi="Hiển thị người chơi đang online, nhân vật treo offline và bot AI kèm thao tác ngắt kết nối."
+             ImpactEn="Disconnecting a session returns the client safely to server selection immediately."
+             ImpactVi="Ngắt kết nối sẽ đưa client về màn hình chọn server một cách an toàn ngay lập tức."
+             RequiresRestart="false" />
+</div>
 <PageHelp Text="@HelpResources.PageHelpTextLoggedIn" />
 
 

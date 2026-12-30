@@ -10,7 +10,14 @@
 }
 <AdminPageTitle>@title</AdminPageTitle>
 <Breadcrumb Caption="@title" />
-<h1>@title</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@title</h1>
+    <InfoTip WhatItChangesEn="Grants or removes character skills for characters on a specific player account."
+             WhatItChangesVi="Thêm hoặc xóa kỹ năng cho các nhân vật thuộc một tài khoản người chơi."
+             ImpactEn="Updates character skill lists immediately (visible on next login/refresh)."
+             ImpactVi="Cập nhật danh sách kỹ năng của nhân vật ngay (hiển thị khi vào lại game)."
+             RequiresRestart="false" />
+</div>
 <PageHelp Text="@HelpResources.PageHelpTextHnmoSkills" />
 
 

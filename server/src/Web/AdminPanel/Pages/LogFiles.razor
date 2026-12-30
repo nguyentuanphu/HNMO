@@ -20,7 +20,14 @@
         <div class="card shadow-sm border-0 mb-4">
             <div class="card-header py-2 px-3">
                 <div class="d-flex justify-content-between align-items-center">
-                    <strong class="m-0">@Resources.LogFiles</strong>
+                    <div class="d-flex align-items-center gap-2">
+                        <strong class="m-0">@Resources.LogFiles</strong>
+                        <InfoTip WhatItChangesEn="Lists server log files for live filtering and download."
+                                 WhatItChangesVi="Liệt kê các tệp nhật ký server để lọc xem trực tiếp và tải về."
+                                 ImpactEn="Read-only log browser; never modifies log files or server state."
+                                 ImpactVi="Trình duyệt nhật ký chỉ đọc; không làm thay đổi tệp log hay trạng thái server."
+                                 RequiresRestart="false" />
+                    </div>
                     <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" @onclick="this.RefreshFileList" title="@Resources.ReloadFileList">
                         <span class="oi oi-reload" style="font-size: 11px;"></span>
                     </button>

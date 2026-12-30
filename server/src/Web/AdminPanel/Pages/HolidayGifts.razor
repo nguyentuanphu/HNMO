@@ -10,7 +10,14 @@
 <AdminPageTitle>@L("Holiday gifts", "Quà lễ hội")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Holiday gifts", "Quà lễ hội")" />
 
-<h1>@L("Holiday gifts", "Quà lễ hội")</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@L("Holiday gifts", "Quà lễ hội")</h1>
+    <InfoTip WhatItChangesEn="Configures holiday gift box drop rates, active date windows, map filters, and box contents."
+             WhatItChangesVi="Cấu hình tỷ lệ rớt hộp quà lễ hội, khung ngày áp dụng, bản đồ rơi và vật phẩm bên trong."
+             ImpactEn="Applies immediately to monster gift drops and manual gift/fireworks triggers."
+             ImpactVi="Áp dụng ngay cho tỷ lệ rớt quà từ quái và thao tác tặng quà/bắn pháo hoa trực tiếp."
+             RequiresRestart="false" />
+</div>
 <PageHelp Text="@L("Turn holiday box drops on or off per gift, set drop rates, maps and dates, edit box contents, or give gifts and launch fireworks now.", "Bật/tắt rớt hộp quà theo từng loại, chỉnh tỉ lệ, bản đồ và ngày áp dụng, sửa vật phẩm trong hộp hoặc tặng quà và bắn pháo hoa ngay.")" />
 
 @if (!string.IsNullOrEmpty(this._statusMessage))
