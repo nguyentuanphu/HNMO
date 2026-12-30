@@ -60,7 +60,7 @@ public sealed class SharedHostPanelTests
         "email-settings", "error", "event-alerts", "finish-setup", "gift-codes", "help-hub", "hnmo-update", "host", "host-profile",
         "host-settings", "licence", "logfiles", "logging-configuration", "login", "management-devices", "news", "not-found", "online-guide", "payments", "remote-support", "seasons",
         "server-control", "server-log", "server-logs", "server-plan", "setup", "team",
-        "topup-milestones", "updates", "upgrade-readiness", "users", "vip", "website-appearance",
+        "topup-milestones", "updates", "upgrade-readiness", "users", "video-guides", "vip", "website-appearance",
     ];
 
     private static readonly string[] Seasons =

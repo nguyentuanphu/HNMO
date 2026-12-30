@@ -1,0 +1,215 @@
+@using System.Globalization
+@using HNMO.Web.AdminPanel.Models
+@using HNMO.Web.AdminPanel.Services
+@using Microsoft.AspNetCore.Components.Web
+@inject IServiceProvider ServiceProvider
+@inject NavigationManager NavigationManager
+
+@{
+    var clips = this.ResolveClips();
+    var active = this.ResolveActiveClip(clips);
+}
+
+@if (clips.Count > 0 && active is not null)
+{
+    var aria = IsVi ? $"Mở video hướng dẫn: {active.Title.Vi}" : $"Open video guide: {active.Title.En}";
+    <div class="d-inline-block position-relative hn-video-guide-wrap">
+        <button type="button"
+                class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center justify-content-center hn-video-guide-btn"
+                style="min-width: 36px; min-height: 36px;"
+                title="@aria"
+                aria-label="@aria"
+                aria-expanded="@this._isOpen"
+                @onclick="this.ToggleOpenAsync">
+            <span aria-hidden="true">🎬</span>
+            @if (!string.IsNullOrEmpty(this.ButtonLabel))
+            {
+                <span class="ms-1 small">@this.ButtonLabel</span>
+            }
+        </button>
+
+        @if (this._isOpen)
+        {
+            <div class="card shadow-sm mt-2 hn-video-guide-drawer"
+                 role="dialog"
+                 aria-modal="false"
+                 aria-label="@(IsVi ? active.Title.Vi : active.Title.En)"
+                 tabindex="-1"
+                 @onkeydown="this.OnKeyDown">
+                <div class="card-header py-2 d-flex justify-content-between align-items-center gap-2">
+                    <strong class="small">@(IsVi ? active.Title.Vi : active.Title.En)</strong>
+                    <button type="button"
+                            class="btn btn-sm btn-outline-secondary py-0 px-2"
+                            title="@(IsVi ? "Đóng hướng dẫn" : "Close guide")"
+                            aria-label="@(IsVi ? "Đóng" : "Close")"
+                            @onclick="this.Close">
+                        ×
+                    </button>
+                </div>
+                <div class="card-body py-2 px-3">
+                    @if (clips.Count > 1)
+                    {
+                        <div class="d-flex flex-wrap gap-1 mb-2" role="tablist">
+                            @foreach (var clip in clips)
+                            {
+                                var isSelected = string.Equals(clip.GuideId, active.GuideId, StringComparison.Ordinal);
+                                <button type="button"
+                                        class="btn btn-sm @(isSelected ? "btn-primary" : "btn-outline-secondary")"
+                                        title="@(IsVi ? clip.Title.Vi : clip.Title.En)"
+                                        @onclick="() => this.SelectClip(clip.GuideId)">
+                                    @(IsVi ? clip.Title.Vi : clip.Title.En)
+                                </button>
+                            }
+                        </div>
+                    }
+
+                    <p class="small text-body-secondary mb-2">@(IsVi ? active.Summary.Vi : active.Summary.En)</p>
+
+                    @{
+                        var source = IsVi ? active.VideoSources?.Vi : active.VideoSources?.En;
+                        var sourceAllowed = VideoGuideOriginValidator.IsAllowedSource(source);
+                    }
+
+                    @if (sourceAllowed && source is not null)
+                    {
+                        if (!this._playRequested)
+                        {
+                            <button type="button"
+                                    class="btn btn-sm btn-primary mb-2 hn-video-play-btn"
+                                    title="@(IsVi ? "Phát video hướng dẫn" : "Play video guide")"
+                                    @onclick="() => this._playRequested = true">
+                                @(IsVi ? $"Phát video ({active.DurationSeconds}s)" : $"Play video ({active.DurationSeconds}s)")
+                            </button>
+                        }
+                        else if (string.Equals(source.Kind, "youtube-unlisted", StringComparison.Ordinal))
+                        {
+                            <div class="ratio ratio-16x9 mb-2">
+                                <iframe src="@source.Url"
+                                        title="@(IsVi ? active.Title.Vi : active.Title.En)"
+                                        loading="lazy"
+                                        allow="accelerometer; encrypted-media; gyroscope; picture-in-picture"
+                                        allowfullscreen></iframe>
+                            </div>
+                        }
+                        else
+                        {
+                            <video class="w-100 rounded mb-2" controls preload="none" poster="@source.PosterUrl">
+                                <source src="@source.Url" type="video/mp4" />
+                                @if (!string.IsNullOrWhiteSpace(source.WebmFallbackUrl))
+                                {
+                                    <source src="@source.WebmFallbackUrl" type="video/webm" />
+                                }
+                            </video>
+                        }
+                    }
+
+                    <div class="border rounded p-2 bg-body-tertiary hn-video-offline-fallback">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="badge text-bg-secondary">
+                                @(IsVi ? "Hướng dẫn chữ (ngoại tuyến)" : "Offline text guide")
+                            </span>
+                            <span class="small text-body-secondary">@($"{active.DurationSeconds}s")</span>
+                        </div>
+                        <ol class="small mb-0 ps-3">
+                            @foreach (var step in (IsVi ? active.FallbackSteps.Vi : active.FallbackSteps.En))
+                            {
+                                <li>@step</li>
+                            }
+                        </ol>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private bool _isOpen;
+    private bool _playRequested;
+    private string? _selectedGuideId;
+
+    /// <summary>Optional explicit guide ID (e.g. <c>g17-merchant-shops-hot-reload</c>).</summary>
+    [Parameter]
+    public string? GuideId { get; set; }
+
+    /// <summary>Optional route override (defaults to current <see cref="NavigationManager"/> route).</summary>
+    [Parameter]
+    public string? Route { get; set; }
+
+    /// <summary>Optional text label shown beside the icon.</summary>
+    [Parameter]
+    public string? ButtonLabel { get; set; }
+
+    private static bool IsVi =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
+    private IVideoGuideCatalogClient Client =>
+        (this.ServiceProvider.GetService(typeof(IVideoGuideCatalogClient)) as IVideoGuideCatalogClient)
+        ?? new VideoGuideCatalogClient();
+
+    private IReadOnlyList<VideoGuideEntry> ResolveClips()
+    {
+        if (!string.IsNullOrWhiteSpace(this.GuideId))
+        {
+            var found = this.Client.FindById(this.GuideId);
+            return found is null ? [] : [found];
+        }
+
+        var targetRoute = this.Route;
+        if (string.IsNullOrWhiteSpace(targetRoute))
+        {
+            targetRoute = "/" + this.NavigationManager.ToBaseRelativePath(this.NavigationManager.Uri);
+        }
+
+        return this.Client.ResolveForRoute(targetRoute);
+    }
+
+    private VideoGuideEntry? ResolveActiveClip(IReadOnlyList<VideoGuideEntry> clips)
+    {
+        if (clips.Count == 0)
+        {
+            return null;
+        }
+
+        if (!string.IsNullOrWhiteSpace(this._selectedGuideId))
+        {
+            var match = clips.FirstOrDefault(c => string.Equals(c.GuideId, this._selectedGuideId, StringComparison.Ordinal));
+            if (match is not null)
+            {
+                return match;
+            }
+        }
+
+        return clips[0];
+    }
+
+    private async Task ToggleOpenAsync()
+    {
+        this._isOpen = !this._isOpen;
+        this._playRequested = false;
+        if (this._isOpen)
+        {
+            await this.Client.RefreshOnUserInteractionAsync();
+        }
+    }
+
+    private void SelectClip(string guideId)
+    {
+        this._selectedGuideId = guideId;
+        this._playRequested = false;
+    }
+
+    private void Close()
+    {
+        this._isOpen = false;
+        this._playRequested = false;
+    }
+
+    private void OnKeyDown(KeyboardEventArgs e)
+    {
+        if (string.Equals(e.Key, "Escape", StringComparison.Ordinal))
+        {
+            this.Close();
+        }
+    }
+}

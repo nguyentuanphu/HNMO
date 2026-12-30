@@ -167,6 +167,7 @@ export const ADMIN_NAV_ROUTES = Object.freeze([
   'online-guide',
   'upgrade-readiness',
   'help-hub',
+  'video-guides',
 ]);
 
 export class CliUsageError extends Error {
