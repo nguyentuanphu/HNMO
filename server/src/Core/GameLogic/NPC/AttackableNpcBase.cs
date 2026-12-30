@@ -8,8 +8,11 @@ using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.MiniGames;
+using HNMO.GameLogic.Seasons;
 using HNMO.GameLogic.Views.World;
+using HNMO.Interfaces;
 using HNMO.Pathfinding;
+using HNMO.Persistence;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
@@ -43,6 +46,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
     private readonly MonsterCombatAttributes _combatAttributes;
     private DeathInformation? _lastDeath;
     private int _health;
+    private Guid _bossEncounterId;
 
     /// <summary>Initializes a new instance of the <see cref="AttackableNpcBase"/> class. It isn't on the map before <see cref="SpawnAsync"/>.</summary>
     /// <param name="spawnArea">The area where it appears.</param>
@@ -111,6 +115,9 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
             }
         }
     }
+
+    /// <summary>Gets the final boss contribution snapshot captured on death when an opt-in <see cref="IBossContributionTracker"/> is active.</summary>
+    public BossContributionSnapshot? LastBossContributionSnapshot { get; private set; }
 
     /// <summary>Gets the damage of each player in this life, in the order of their first hits, without those who aren't in memory anymore.</summary>
     public IReadOnlyList<DamageDealt<ICombatant>> Damages
@@ -235,6 +242,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
                 var damage = (int)Math.Min(this._health, hit.Hit.HealthDamage);
                 this._health -= damage;
                 this.CountDamage(responsible, damage);
+                this.RecordBossContributionLocked(responsible, damage);
                 if (this._health == 0)
                 {
                     death = new(responsible, hit.Hit, this.GetDamages(), this.Position) { Striker = attacker.Kind };
@@ -424,6 +432,8 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
 
     private async ValueTask DieAsync(DeathInformation death)
     {
+        this.FinalizeBossContribution(death.Killer);
+
         // Both times count from the death, no matter how long the plug-ins take.
         var dropTime = this._clock.Delay(DropDelay, this._disposed.Token);
         _ = this.TryStartReturnTime(out var returnTime);
@@ -449,6 +459,63 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
         SpawnTrigger.AutomaticDuringWave => this.Event?.IsSpawnWaveActive(this.SpawnArea.WaveNumber) is true,
         _ => false,
     };
+
+    private void RecordBossContributionLocked(ICombatant responsible, int damage)
+    {
+        if (damage <= 0
+            || this is not Monster monster
+            || responsible is not Player attackerPlayer
+            || attackerPlayer.SelectedCharacter is not { } character)
+        {
+            return;
+        }
+
+        var tracker = attackerPlayer.GameContext.BossContributionTracker;
+        if (tracker is null
+            || !tracker.IsEnabledForSeason(SeasonRegistry.ToFeatureSeasonKey(attackerPlayer.GameContext.Realm))
+            || !attackerPlayer.GameContext.BossRules.IsBoss(monster.Definition, monster))
+        {
+            return;
+        }
+
+        if (this._bossEncounterId == Guid.Empty)
+        {
+            this._bossEncounterId = Guid.NewGuid();
+            this.LastBossContributionSnapshot = null;
+            tracker.BeginEncounter(this._bossEncounterId, this.MaximumHealth);
+        }
+
+        var partyId = attackerPlayer.Party?.PartyId ?? Guid.Empty;
+        tracker.RecordDamage(
+            this._bossEncounterId,
+            character.GetId(),
+            partyId,
+            damage,
+            (short)(this.CurrentMap?.Definition.Number ?? 0),
+            this.Position.X,
+            this.Position.Y,
+            this._clock.UtcNow);
+    }
+
+    private void FinalizeBossContribution(ICombatant killer)
+    {
+        Guid encounterId;
+        lock (this._lock)
+        {
+            encounterId = this._bossEncounterId;
+            this._bossEncounterId = Guid.Empty;
+        }
+
+        if (encounterId == Guid.Empty
+            || killer is not Player killerPlayer
+            || killerPlayer.GameContext.BossContributionTracker is not { } tracker)
+        {
+            return;
+        }
+
+        this.LastBossContributionSnapshot = tracker.GetSnapshot(encounterId);
+        tracker.EndEncounter(encounterId);
+    }
 
     private bool TryStartReturnTime(out Task? time)
     {

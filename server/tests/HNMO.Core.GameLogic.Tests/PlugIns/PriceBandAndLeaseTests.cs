@@ -34,13 +34,14 @@ internal sealed class PriceBandAndLeaseTests
         });
     }
 
-    /// <summary>Verifies exact band boundaries (&lt;98%, 98%, 125%, 126%, 200%, 201%), fee math, and anomalous flags.</summary>
+    /// <summary>Verifies exact band boundaries (&lt;85%, 85%, 97%, 125%, 126%, 200%, 201%), fee math, and anomalous flags.</summary>
     /// <param name="proposedPrice">Proposed price relative to median 100.</param>
     /// <param name="expectedBand">Expected band.</param>
     /// <param name="expectedFeeRate">Expected fee fraction.</param>
     /// <param name="expectedAnomalous">Expected anomaly flag.</param>
-    [TestCase(97, PriceBand.BelowBand, 0.05, true)]
-    [TestCase(98, PriceBand.Normal, 0.02, false)]
+    [TestCase(84, PriceBand.BelowBand, 0.05, true)]
+    [TestCase(85, PriceBand.Normal, 0.02, false)]
+    [TestCase(97, PriceBand.Normal, 0.02, false)]
     [TestCase(125, PriceBand.Normal, 0.02, false)]
     [TestCase(126, PriceBand.Elevated, 0.08, true)]
     [TestCase(200, PriceBand.Elevated, 0.08, true)]

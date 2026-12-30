@@ -150,6 +150,12 @@ internal sealed class PlayerWorld : IGameServerContext, IServiceProvider, ILogge
     /// <inheritdoc />
     public IBossRules BossRules { get; set; } = GameLogic.BossRules.Instance;
 
+    public IBossContributionTracker? BossContributionTracker { get; set; }
+
+    public ISkillCooldownGuard? SkillCooldownGuard { get; set; }
+
+    public ICapabilityLeaseVerifier? CapabilityLeaseVerifier { get; set; }
+
     /// <inheritdoc />
     public IResetRules ResetRules { get; set; } = GameLogic.ResetRules.Instance;
 
