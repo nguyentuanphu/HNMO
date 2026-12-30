@@ -99,6 +99,7 @@ public class ResetCharacterAction
         this._player.Attributes[Stats.Level] = configuration.LevelAfterReset;
         this._player.SelectedCharacter.Experience = ResetApplier.ExperienceOfLevel(this._player.GameContext.ExperienceTable, configuration.LevelAfterReset);
         this.UpdateStats(configuration, resetProgression);
+        this._player.Inventory?.AsInventoryStorage?.RefreshEquippedPowerUps();
         var homeGate = configuration.MoveHome ? await this.GetHomeGateAsync().ConfigureAwait(false) : null;
         if (configuration.LogOut)
         {
@@ -240,5 +241,6 @@ public class ResetCharacterAction
         }
 
         await this._player.InvokeViewPlugInAsync<IUpdateLevelPlugIn>(p => p.UpdateLevelAsync()).ConfigureAwait(false);
+        await this._player.InvokeViewPlugInAsync<IUpdateCharacterStatsPlugIn>(p => p.UpdateCharacterStatsAsync()).ConfigureAwait(false);
     }
 }

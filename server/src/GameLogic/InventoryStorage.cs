@@ -246,6 +246,31 @@ public class InventoryStorage : Storage, IInventoryStorage
         }
     }
 
+    /// <summary>
+    /// Re-evaluates all equipped item and set power-ups against the player's current requirements.
+    /// </summary>
+    internal void RefreshEquippedPowerUps()
+    {
+        lock (this._powerUpLock)
+        {
+            if (this._player.Attributes is not { } attributes || this._gameContext?.ItemPowerUpFactory is not { } factory)
+            {
+                return;
+            }
+
+            foreach (var item in this.EquippedItems)
+            {
+                RemoveItemPowerUps(attributes, item);
+                if (this._player.CompliesRequirements(item))
+                {
+                    attributes.ItemPowerUps[item] = factory.GetPowerUps(item, attributes).ToList();
+                }
+            }
+
+            this.UpdateSetPowerUps();
+        }
+    }
+
     private static void RemoveItemPowerUps(ItemAwareAttributeSystem attributes, Item item)
     {
         if (!attributes.ItemPowerUps.Remove(item, out var powerUps))
@@ -276,7 +301,10 @@ public class InventoryStorage : Storage, IInventoryStorage
         {
             foreach (var item in this.EquippedItems)
             {
-                this._player.Attributes.ItemPowerUps.Add(item, factory.GetPowerUps(item, this._player.Attributes).ToList());
+                if (this._player.CompliesRequirements(item))
+                {
+                    this._player.Attributes.ItemPowerUps.Add(item, factory.GetPowerUps(item, this._player.Attributes).ToList());
+                }
             }
 
             this.UpdateSetPowerUps();
@@ -339,6 +367,9 @@ public class InventoryStorage : Storage, IInventoryStorage
         }
 
         var factory = this._gameContext.ItemPowerUpFactory;
-        this._player.Attributes.ItemSetPowerUps = factory.GetSetPowerUps(this.EquippedItems, this._player.Attributes, this._player.GameContext.Configuration).ToList();
+        this._player.Attributes.ItemSetPowerUps = factory.GetSetPowerUps(
+            this.EquippedItems.Where(this._player.CompliesRequirements),
+            this._player.Attributes,
+            this._player.GameContext.Configuration).ToList();
     }
 }

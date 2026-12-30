@@ -87,7 +87,7 @@ public class UpdateCharacterStatsExtendedPlugIn : IUpdateCharacterStatsPlugIn
                 MagicSpeed = (ushort)attributes[Stats.MagicSpeed],
                 MaximumAttackSpeed = (ushort)maxAttackSpeed,
                 InventoryExtensions = (byte)character.InventoryExtensions,
-                Resets = (ushort)attributes[Stats.Resets],
+                Resets = attributes[Stats.Resets].ToUInt16Clamped(),
                 MapDiscriminator = map.GetDiscriminatorForClient(),
             };
 
