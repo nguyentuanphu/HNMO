@@ -24,9 +24,27 @@ internal static class BackgroundWork
             return Task.Run(work);
         }
 
+        // Run the delegate on a clean ExecutionContext (zero inherited AsyncLocal / ContextStack)
+        // while waiting only for its synchronous prefix up to the first await so timers and
+        // fast in-memory state transitions are registered before StartAsync returns.
+        using var started = new ManualResetEventSlim();
+        Task task;
         using (ExecutionContext.SuppressFlow())
         {
-            return Task.Run(work);
+            task = Task.Run(() =>
+            {
+                try
+                {
+                    return work();
+                }
+                finally
+                {
+                    started.Set();
+                }
+            });
         }
+
+        started.Wait();
+        return task;
     }
 }
