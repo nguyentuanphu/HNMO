@@ -307,6 +307,38 @@ public sealed class MacPlayerLauncherHardeningTests
     }
 
     [Test]
+    public void UpsertServer_SameServerIdDifferentHost_DoesNotHijackExistingEntry()
+    {
+        var servers = new List<SavedServerEntry>();
+        var official = ServerCatalog.UpsertServer(
+            servers,
+            host: "play.hnmo.example",
+            port: 44406,
+            name: "Official",
+            season: "s6",
+            websiteUrl: "https://hnmo.example",
+            serverId: "srv-1");
+
+        var spoofed = ServerCatalog.UpsertServer(
+            servers,
+            host: "evil.example",
+            port: 44406,
+            name: "Hijacked",
+            season: "s6",
+            websiteUrl: "https://evil.example",
+            serverId: "srv-1");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(servers.Count, Is.EqualTo(2));
+            Assert.That(spoofed, Is.Not.SameAs(official));
+            Assert.That(official.Name, Is.EqualTo("Official"));
+            Assert.That(official.Host, Is.EqualTo("play.hnmo.example"));
+            Assert.That(official.WebsiteUrl, Is.EqualTo("https://hnmo.example"));
+        });
+    }
+
+    [Test]
     public void SingleInstanceJoinIpc_PrivateDirectoryAndSocketUseOwnerOnlyPermissions()
     {
         if (OperatingSystem.IsWindows())
