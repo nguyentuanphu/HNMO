@@ -123,6 +123,32 @@ internal sealed class PlayerPersistence
     public ValueTask<bool> SaveProgressAsync(CancellationToken cancellationToken = default)
         => this.RunExclusiveAsync(() => this.SaveAndRunActionsAsync(cancellationToken), cancellationToken);
 
+    /// <summary>Gets a value indicating whether the caller runs inside of <see cref="RunExclusiveAsync(Func{ValueTask}, CancellationToken)"/>.</summary>
+    public bool IsHeldByThisFlow => this._lockHeld.Value;
+
+    /// <summary>
+    /// Waits until the operation of another flow which runs right now is done, e.g. a request of the player who leaves.
+    /// </summary>
+    /// <param name="timeout">The longest time to wait; the player must be able to leave when the operation hangs.</param>
+    /// <returns>A task.</returns>
+    public async ValueTask WaitForRunningOperationAsync(TimeSpan timeout)
+    {
+        if (this._lockHeld.Value)
+        {
+            return;
+        }
+
+        using var cancellation = new CancellationTokenSource(timeout);
+        try
+        {
+            using var l = await this._lock.LockAsync(cancellation.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            this._player.Logger.LogWarning("{Player} leaves while one of its requests is still handled after {Timeout}.", this._player.Name, timeout);
+        }
+    }
+
     private async ValueTask<bool> SaveAndRunActionsAsync(CancellationToken cancellationToken)
     {
         // Only what was there before the save began is certainly in it.

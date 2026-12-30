@@ -58,6 +58,9 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// </summary>
     private static readonly TimeSpan HeroStateDuration = TimeSpan.FromHours(1);
 
+    /// <summary>How long a leaving player waits for its request which is handled right now.</summary>
+    private static readonly TimeSpan RunningRequestTimeout = TimeSpan.FromSeconds(10);
+
     private readonly MoveItemAction _moveAction = new();
 
     private readonly PlayerExperience _experience;
@@ -177,7 +180,21 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         {
             // The game context counts its players first, so that the plugins already see the new numbers.
             this.GameContext.OnPlayerStateChanged(this, args.PreviousState, args.CurrentStateState);
-            await (this.GameContext.PlugInManager.GetPlugInPoint<IPlayerStateChangedPlugIn>()?.PlayerStateChangedAsync(this, args.PreviousState, args.CurrentStateState) ?? ValueTask.CompletedTask).ConfigureAwait(false);
+            if (args.CurrentStateState == GameLogic.PlayerState.EnteredWorld
+                && (args.PreviousState == GameLogic.PlayerState.TradeRequested
+                    || args.PreviousState == GameLogic.PlayerState.TradeOpened
+                    || args.PreviousState == GameLogic.PlayerState.TradeButtonPressed
+                    || args.PreviousState == GameLogic.PlayerState.Dead)
+                && !this._persistence.IsHeldByThisFlow)
+            {
+                // Somebody else ended the trade of this player, or it respawns by the timer. The state is
+                // still locked here, and the plugins may wait for the persistence lock. A request of this player which is
+                // handled right now has that one and may wait for the state, so the plugins are called afterwards.
+                this.OfferedItems.RunOnceClosed("state", () => this.CallStateChangedPlugInsAsync(args));
+                return;
+            }
+
+            await this.CallStateChangedPlugInsAsync(args).ConfigureAwait(false);
         };
         this.PlayerState.StateChanges += async args => await (this.GameContext.PlugInManager.GetPlugInPoint<IPlayerStateChangingPlugIn>()?.PlayerStateChangingAsync(this, args) ?? ValueTask.CompletedTask).ConfigureAwait(false);
         this._observerToWorldViewAdapter = new ObserverToWorldViewAdapter(this, this.InfoRange);
@@ -1329,6 +1346,9 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         {
             try
             {
+                // A request which is handled right now may hold an item or Zen which already left its old place. The
+                // following ones aren't handled anymore (IsDroppingPackets).
+                await this._persistence.WaitForRunningOperationAsync(RunningRequestTimeout).ConfigureAwait(false);
                 try
                 {
                     await this.InternalDisconnectAsync().ConfigureAwait(false);
@@ -1788,9 +1808,12 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// <summary>
     /// Gets a value indicating whether the packets of this player are dropped (K3 round 10, SF-1): set at once, before any
     /// await, when a commit lost its answer (<see cref="DisconnectWithoutSave"/>), so no packet queued behind the running
-    /// action is handled with the suspect context.
+    /// action is handled with the suspect context. Also when the player left, because its things are saved then.
     /// </summary>
-    public bool IsDroppingPackets => this._persistence.SavesDisabled;
+    public bool IsDroppingPackets
+        => this._persistence.SavesDisabled
+           || this.PlayerState.CurrentState == GameLogic.PlayerState.Disconnected
+           || this.PlayerState.CurrentState == GameLogic.PlayerState.Finished;
 
     /// <summary>
     /// Saves this player's own <see cref="PersistenceContext"/> directly (K3 round 10, MF-1): the one gate for a direct save of
@@ -3677,6 +3700,9 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             }
         }
     }
+
+    private ValueTask CallStateChangedPlugInsAsync(StateMachine.StateChangedEventArgs args)
+        => this.GameContext.PlugInManager.GetPlugInPoint<IPlayerStateChangedPlugIn>()?.PlayerStateChangedAsync(this, args.PreviousState, args.CurrentStateState) ?? ValueTask.CompletedTask;
 
     private sealed record MonsterHit(Monster Monster, DateTime AtUtc);
 

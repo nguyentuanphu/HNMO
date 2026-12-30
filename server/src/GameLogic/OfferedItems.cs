@@ -41,14 +41,23 @@ internal sealed class OfferedItems(Player player)
             return false;
         }
 
+        this.RunOnceClosed(key, action);
+        return true;
+    }
+
+    /// <summary>
+    /// Runs the action in the background: at once, or when the open window is closed.
+    /// </summary>
+    /// <param name="key">The kind of the action; it runs once, however often it's asked for.</param>
+    /// <param name="action">The action.</param>
+    public void RunOnceClosed(string key, Func<ValueTask> action)
+    {
         this._waiting[key] = action;
         if (Interlocked.Exchange(ref this._isRunning, 1) == 0)
         {
             // Without the flow of the caller, which may hold the player's persistence lock: this one has to wait for it.
             ThreadPool.UnsafeQueueUserWorkItem(_ => _ = this.RunWhenClosedAsync(), null);
         }
-
-        return true;
     }
 
     /// <summary>Gets a value indicating whether the player has a trade window open.</summary>
