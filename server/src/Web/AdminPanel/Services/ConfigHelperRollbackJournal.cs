@@ -314,7 +314,11 @@ public sealed class ConfigHelperRollbackJournal
             Directory.CreateDirectory(dir);
         }
 
-        var payload = new JournalFileDocument(JournalSchemaVersion, this._entries.ToArray());
+        var payload = new JournalFileDocument
+        {
+            SchemaVersion = JournalSchemaVersion,
+            Entries = this._entries.ToArray(),
+        };
         var json = JsonSerializer.Serialize(payload, JournalJsonOptions);
         var tempPath = $"{this._filePath}.{Guid.NewGuid():N}.tmp";
 
@@ -339,9 +343,14 @@ public sealed class ConfigHelperRollbackJournal
         }
     }
 
-    private sealed record JournalFileDocument(
-        int SchemaVersion,
-        IReadOnlyList<JournalEntry> Entries);
+    private sealed class JournalFileDocument
+    {
+        [System.Text.Json.Serialization.JsonPropertyName("schemaVersion")]
+        public int SchemaVersion { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("entries")]
+        public IReadOnlyList<JournalEntry> Entries { get; set; } = Array.Empty<JournalEntry>();
+    }
 
     /// <summary>Single pre-apply snapshot entry in the rollback journal.</summary>
     public sealed record JournalEntry(
