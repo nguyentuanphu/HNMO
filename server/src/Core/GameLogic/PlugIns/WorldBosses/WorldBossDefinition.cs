@@ -96,7 +96,7 @@ public sealed class WorldBossDefinition
     public byte AreaY2 { get; set; } = 150;
 
     /// <summary>Gets or sets the ranking mode.</summary>
-    [JsonConverter(typeof(JsonStringEnumConverter<WorldBossRankBy>))]
+    [JsonConverter(typeof(WorldBossRankByJsonConverter))]
     public WorldBossRankBy RankBy { get; set; } = WorldBossRankBy.Character;
 
     /// <summary>Gets or sets the hunt points awarded on kill.</summary>

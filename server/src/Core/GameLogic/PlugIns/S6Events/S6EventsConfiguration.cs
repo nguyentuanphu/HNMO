@@ -31,6 +31,7 @@ public sealed class S6EventsConfiguration
 
     // Last Man Standing
     public bool LmsEnabled { get; set; } = true;
+    [JsonConverter(typeof(PreservedCollectionJsonConverter))]
     public List<string> LmsDailyTimes { get; set; } = ["20:30"];
     public int LmsRegistrationMinutes { get; set; } = 3;
     public int LmsDurationMinutes { get; set; } = 10;
@@ -58,6 +59,7 @@ public sealed class S6EventsConfiguration
     public short CherryBlossomNpcNumber { get; set; } = 450;
     public byte CherryBlossomItemGroup { get; set; } = 14;
     public short CherryBlossomItemNumber { get; set; } = 90;
+    [JsonConverter(typeof(PreservedCollectionJsonConverter))]
     public List<S6ExchangeTier> CherryBlossomTiers { get; set; } =
     [
         new() { RequiredCount = 10, Zen = 500_000, RewardItems = ["14:85", "14:86"] },
@@ -71,6 +73,7 @@ public sealed class S6EventsConfiguration
     public byte LuckyCoinItemGroup { get; set; } = 14;
     public short LuckyCoinItemNumber { get; set; } = 100;
     public int LuckyCoinDropRatePer10k { get; set; } = 1000;
+    [JsonConverter(typeof(PreservedCollectionJsonConverter))]
     public List<S6ExchangeTier> LuckyCoinTiers { get; set; } =
     [
         new() { RequiredCount = 10, Zen = 1_000_000, Coins = 10 },
@@ -80,6 +83,7 @@ public sealed class S6EventsConfiguration
 
     // Loren Deep (/loren)
     public bool LorenDeepEnabled { get; set; } = true;
+    [JsonConverter(typeof(PreservedCollectionJsonConverter))]
     public List<string> LorenDeepDailyTimes { get; set; } = ["20:00"];
     public int LorenDeepDurationMinutes { get; set; } = 30;
     public short LorenDeepMapNumber { get; set; } = 30;
@@ -91,9 +95,13 @@ public sealed class S6EventsConfiguration
     // Mining / Pandora Pick (/mine repair, NPCs 605/606/607)
     public bool MiningEnabled { get; set; } = true;
     public int MiningChanceDenominator { get; set; } = 1_000_000;
+    [JsonConverter(typeof(PreservedCollectionJsonConverter))]
     public int[] MiningSmallRates { get; set; } = [475000, 491667, 496429, 467188, 475126];
+    [JsonConverter(typeof(PreservedCollectionJsonConverter))]
     public int[] MiningMediumRates { get; set; } = [475000, 491667, 463333, 469118, 476632];
+    [JsonConverter(typeof(PreservedCollectionJsonConverter))]
     public int[] MiningLargeRates { get; set; } = [475000, 491667, 479310, 475385, 475311];
+    [JsonConverter(typeof(PreservedCollectionJsonConverter))]
     public int[] MiningPandoraRates { get; set; } = [25000, 19000, 18000];
     public int MiningRepairMaxDurability { get; set; } = 255;
 
