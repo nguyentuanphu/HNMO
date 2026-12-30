@@ -362,3 +362,10 @@ mu_add_test(
         ${CMAKE_SOURCE_DIR}/src/source/GameLogic/Automation/AutoPlayHostPolicy.cpp
 )
 target_include_directories(autoplay_host_policy_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)
+
+mu_add_test(
+    NAME gear_comparison_and_transmog_tests
+    SOURCES
+        test_gear_comparison_and_transmog.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameLogic/Items/GearComparisonAndTransmog.cpp
+)

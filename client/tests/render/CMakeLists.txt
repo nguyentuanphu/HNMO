@@ -512,3 +512,10 @@ mu_add_test(
         ${CMAKE_SOURCE_DIR}/src/source/Data/GameConfig/GameConfigValidation.cpp
 )
 target_include_directories(hd_visuals_profile_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)
+
+mu_add_test(
+    NAME classic_plus15_effect_tests
+    SOURCES
+        test_classic_plus15_effect.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Render/Effects/ClassicPlus15Effect.cpp
+)
