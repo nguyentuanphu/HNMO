@@ -1000,6 +1000,9 @@ Mở rộng hành trang: {18}</value>
   <data name="CashShopVaultExtended" xml:space="preserve">
     <value>Kho đồ của bạn đã được mở rộng.</value>
   </data>
+  <data name="CharacterCannotEnterWorld" xml:space="preserve">
+    <value>Nhân vật này không vào game được vì dữ liệu đã lưu bị lỗi. Vui lòng báo cho chủ máy chủ.</value>
+  </data>
   <data name="DatabaseInterruptedLogInAgain" xml:space="preserve">
     <value>Kết nối tới cơ sở dữ liệu bị gián đoạn; vui lòng đăng nhập lại.</value>
   </data>
