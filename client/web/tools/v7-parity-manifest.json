@@ -470,6 +470,10 @@
       "kind": "desktop",
       "desktopRml": "npc_dialogue.rml"
     },
+    "offlineBuildPlanner.ts": {
+      "kind": "helper",
+      "note": "Offline read-only character build and stat planner with hnmo-b1 share codes."
+    },
     "onboardingWindow.ts": {
       "kind": "planned",
       "group": 2,
