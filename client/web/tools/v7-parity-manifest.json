@@ -140,6 +140,10 @@
       "kind": "helper",
       "note": "Safe numeric currency input clamping and formatting guard."
     },
+    "customTitlesAndShaderTint.ts": {
+      "kind": "helper",
+      "note": "Overhead title, guild crest glow, and <5KB shader-tint reskin validator."
+    },
     "duelAndGens.ts": {
       "kind": "helper",
       "note": "Shared duel/gens helper"
@@ -374,6 +378,10 @@
     "mapNameBanner.ts": {
       "kind": "desktop",
       "desktopRml": "map_name.rml"
+    },
+    "mapWeatherFestival.ts": {
+      "kind": "helper",
+      "note": "Lightweight per-map weather and festival lighting/particle model."
     },
     "marketWidget.ts": {
       "kind": "planned",
