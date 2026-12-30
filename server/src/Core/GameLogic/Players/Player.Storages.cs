@@ -68,7 +68,8 @@ public partial class Player
     /// <returns><c>false</c> if the player doesn't have it, if it's too much for the vault, or if the vault isn't open; then nothing changes.</returns>
     /// <remarks>It has to be called by whoever has the turn to change stored data. Unconfirmed: a locked vault takes money too.</remarks>
     public bool TryDepositVaultMoney(int amount)
-        => this.GetStorage(GameLogic.Storages.Vault) is { } vault
+        => !this.IsLeaving
+            && this.GetStorage(GameLogic.Storages.Vault) is { } vault
             && this._loaded is { } loaded
             && Storage.TryMoveMoney(loaded.Inventory.ItemStorage, vault.ItemStorage, amount, this.GameContext.Configuration.MaximumVaultMoney is > 0 and var maximum ? maximum : int.MaxValue);
 
@@ -77,7 +78,8 @@ public partial class Player
     /// <returns><c>false</c> if it isn't there, if it's too much for the bag, or if the vault is locked or isn't open; then nothing changes.</returns>
     /// <remarks>It has to be called by whoever has the turn to change stored data.</remarks>
     public bool TryTakeVaultMoney(int amount)
-        => !this.IsVaultLocked
+        => !this.IsLeaving
+            && !this.IsVaultLocked
             && this.GetStorage(GameLogic.Storages.Vault) is { } vault
             && this._loaded is { } loaded
             && Storage.TryMoveMoney(vault.ItemStorage, loaded.Inventory.ItemStorage, amount, this.MaximumMoney);
@@ -157,6 +159,28 @@ public partial class Player
         {
             if (this._loaded is not { } loaded || this.OpenedNpc != npc)
             {
+                return false;
+            }
+
+            this.BackupInventory = new(loaded.Inventory, loaded.Temporary);
+            return true;
+        }
+    }
+
+    /// <summary>Updates the crafting backup after a mix, or clears a stale non-trade backup if the dialog closed mid-mix.</summary>
+    /// <param name="npc">The crafting NPC.</param>
+    /// <returns><c>true</c> if the backup was refreshed for the still-open dialog; <c>false</c> if the dialog had closed.</returns>
+    internal bool TrySyncMixBackup(NonPlayerCharacter npc)
+    {
+        lock (this._lock)
+        {
+            if (this._loaded is not { } loaded || this.OpenedNpc != npc)
+            {
+                if (this.TradeSession is null)
+                {
+                    this.BackupInventory = null;
+                }
+
                 return false;
             }
 

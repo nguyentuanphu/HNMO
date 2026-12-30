@@ -67,9 +67,14 @@ public class ItemCraftAction
     public ValueTask MixItemsAsync(Player player, byte mixTypeId, byte socketSlot) => player.RunPersistenceExclusiveAsync(async () =>
     {
         var restrictions = player.GameContext.Restrictions;
-        if (!player.IsAlive || player.GetStorage(Storages.ChaosMachine) is not { } window || player.OpenedNpc is not { } npc
+        if (player.IsLeaving || !player.IsAlive || player.GetStorage(Storages.ChaosMachine) is not { } window || player.OpenedNpc is not { } npc
             || await restrictions.RefuseInRealmAsync(player, RestrictedAction.Craft).ConfigureAwait(false)
             || await restrictions.RefuseLockedAsync(player, RestrictedAction.Craft, null).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        if (player.IsLeaving || !player.IsAlive || player.GetStorage(Storages.ChaosMachine) != window || player.OpenedNpc != npc)
         {
             return;
         }
@@ -89,7 +94,7 @@ public class ItemCraftAction
         finally
         {
             // Otherwise whoever leaves now would get back what was used up.
-            player.TryBackUp(npc);
+            player.TrySyncMixBackup(npc);
         }
 
         player.Show<IShowItemCraftingResultPlugIn>(x => x.ShowResultAsync(result, item));

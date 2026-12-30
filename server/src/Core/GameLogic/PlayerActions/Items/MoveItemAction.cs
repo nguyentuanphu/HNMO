@@ -53,6 +53,12 @@ public class MoveItemAction
             return;
         }
 
+        if (IsImpossible(move) || player.GetStorage(move.FromStorage) != move.Source || move.Source.GetItem(move.FromSlot) != move.Item)
+        {
+            move.ShowFailure();
+            return;
+        }
+
         if (player.GetText(() => GetRefusal(move)) is { } text)
         {
             Refuse(player, item, text);
@@ -92,7 +98,8 @@ public class MoveItemAction
     {
         var player = move.Player;
         var state = player.PlayerState.CurrentState;
-        if (!player.IsAlive
+        if (player.IsLeaving
+            || !player.IsAlive
             || (state != PlayerState.EnteredWorld && state != PlayerState.NpcDialogOpened && state != PlayerState.TradeOpened && state != PlayerState.TradeButtonPressed))
         {
             return true;
@@ -200,7 +207,11 @@ public class MoveItemAction
             await moving.ItemMovingAsync(player, item, move.ToStorage, move.ToSlot, args).ConfigureAwait(false);
         }
 
-        if (args.Cancel || !move.Source.TryMove(item, target, move.ToSlot))
+        if (args.Cancel
+            || IsImpossible(move)
+            || player.GetStorage(move.FromStorage) != move.Source
+            || player.GetStorage(move.ToStorage) != target
+            || !move.Source.TryMove(item, target, move.ToSlot))
         {
             Refuse(player, item, null);
             return;
