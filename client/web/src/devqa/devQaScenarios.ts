@@ -163,11 +163,11 @@ const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 const IPV4_RE = /\b(?:\d{1,3}\.){3}\d{1,3}\b/g;
 
 export function scrubFindingText(input: string): string {
-  const ghHost = ['git', 'hub.com'].join('');
+  const ghHostRe = new RegExp(['git', 'hub\\.com'].join(''), 'gi');
   return input
     .replace(EMAIL_RE, '<redacted-email>')
     .replace(IPV4_RE, '<redacted-ip>')
-    .replaceAll(ghHost, '<redacted-link>');
+    .replace(ghHostRe, '<redacted-link>');
 }
 
 export function validateCanvasScreenshot(
