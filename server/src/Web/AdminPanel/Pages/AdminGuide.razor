@@ -99,6 +99,28 @@
     }
 </div>
 
+<section class="card mt-4" id="admin-guide-preset-infotips">
+    <div class="card-header py-2 d-flex justify-content-between align-items-center">
+        <strong>@L("1-Click Server Presets — Quick Explanations", "Cấu hình nhanh 1-Click — Giải thích nhanh")</strong>
+        <span class="badge text-bg-info">@L("Hover or click (i)", "Di chuột hoặc bấm (i)")</span>
+    </div>
+    <ul class="list-group list-group-flush">
+        @foreach (var preset in AdminPresetHelpCatalog.All)
+        {
+            <li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2 py-2" data-preset-help-id="@preset.Id">
+                <div class="d-flex align-items-center gap-2">
+                    <strong>@(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? preset.NameVi : preset.NameEn)</strong>
+                    <PresetInfoTip TextEn="@preset.InfoTipEn" TextVi="@preset.InfoTipVi" />
+                </div>
+                @if (AdminNavAccess.ExistsHere(preset.TargetRoute, this.Services.GetService(typeof(IPacketCaptureService)) is not null))
+                {
+                    <a class="btn btn-sm btn-outline-secondary" href="@preset.TargetRoute">@L("Open", "Mở")</a>
+                }
+            </li>
+        }
+    </ul>
+</section>
+
 @code {
     [SupplyParameterFromQuery(Name = "q")]
     private string? InitialQuery { get; set; }
