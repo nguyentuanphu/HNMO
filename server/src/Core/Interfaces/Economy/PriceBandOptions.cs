@@ -5,6 +5,10 @@
 namespace HNMO.Interfaces;
 
 /// <summary>Configures rolling median price-band thresholds, fee rates, and opt-in activation.</summary>
+/// <remarks>
+/// With defaults (<see cref="BelowBandPercent"/> = 98, <see cref="BelowBandFeeRate"/> = 0.05, <see cref="NormalFeeRate"/> = 0.02),
+/// a price 3% below median (97% of median) is classified as <see cref="PriceBand.BelowBand"/> and incurs the 5% fee rather than the 2% normal fee.
+/// </remarks>
 /// <param name="Enabled">Whether price-band guardrails are enabled (defaults to <c>false</c>).</param>
 /// <param name="MinimumSamples">Minimum positive price samples required before classifying bands.</param>
 /// <param name="WindowSize">Maximum number of most recent positive price samples considered.</param>

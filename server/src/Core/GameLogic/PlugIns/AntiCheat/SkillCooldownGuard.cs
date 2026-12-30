@@ -85,6 +85,18 @@ public sealed class SkillCooldownGuard(SkillCooldownPolicy? defaultPolicy = null
     }
 
     /// <inheritdoc />
+    public SkillCooldownCheckResult EvaluateAndRecord(Guid playerId, short skillNumber, int attackSpeed, SkillCooldownPolicy policy, bool isLearned)
+    {
+        ArgumentNullException.ThrowIfNull(policy);
+        if (!isLearned)
+        {
+            return new SkillCooldownCheckResult(false, this.ComputeRequiredIntervalMs(attackSpeed, policy), 0, 0);
+        }
+
+        return this.EvaluateAndRecord(playerId, skillNumber, attackSpeed, policy);
+    }
+
+    /// <inheritdoc />
     public void RemovePlayer(Guid playerId) => this._players.TryRemove(playerId, out _);
 
     /// <inheritdoc />

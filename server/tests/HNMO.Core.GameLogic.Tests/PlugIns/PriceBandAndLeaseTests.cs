@@ -114,10 +114,10 @@ internal sealed class PriceBandAndLeaseTests
         var verifier = new CapabilityLeaseVerifier(
             (payload, sig) => sig.Span.SequenceEqual(validSig),
             clock,
-            maximumTrackedNonces: 2);
+            maximumTrackedNonces: 3);
 
-        byte[] BuildPayload(string hostId, string[] realms, DateTimeOffset exp, string nonce)
-            => JsonSerializer.SerializeToUtf8Bytes(new { hostId, allowedRealms = realms, planTier = "pro", expUtc = exp, nonce });
+        byte[] BuildPayload(string hostId, string[] realms, DateTimeOffset exp, string nonce, string planTier = "pro")
+            => JsonSerializer.SerializeToUtf8Bytes(new { hostId, allowedRealms = realms, planTier, expUtc = exp, nonce });
 
         var goodPayload = BuildPayload("host-a", ["s6", "s9"], now.AddMinutes(5), "nonce-1");
 
@@ -138,7 +138,7 @@ internal sealed class PriceBandAndLeaseTests
         // Disallowed realm.
         Assert.That(verifier.Verify(goodPayload, validSig, "host-a", "classic").Status, Is.EqualTo(CapabilityLeaseVerificationStatus.RealmNotAllowed));
 
-        // Valid lease (case-insensitive realm match).
+        // Valid lease (case-insensitive realm match) on S9.
         var ok = verifier.Verify(goodPayload, validSig, "host-a", "S9");
         Assert.Multiple(() =>
         {
@@ -146,10 +146,17 @@ internal sealed class PriceBandAndLeaseTests
             Assert.That(ok.Claims?.PlanTier, Is.EqualTo("pro"));
         });
 
-        // Replayed nonce.
-        Assert.That(verifier.Verify(goodPayload, validSig, "host-a", "s6").Status, Is.EqualTo(CapabilityLeaseVerificationStatus.ReplayedNonce));
+        // Re-verifying the same active lease across seasons (S6 after S9) is accepted.
+        Assert.That(verifier.Verify(goodPayload, validSig, "host-a", "s6").Status, Is.EqualTo(CapabilityLeaseVerificationStatus.Valid));
 
-        // Second valid nonce fills cap of 2; third is rejected fail-closed until expiry prunes them.
+        // Re-verifying the exact same active lease on the same realm (case-insensitive) is accepted.
+        Assert.That(verifier.Verify(goodPayload, validSig, "host-a", "s9").Status, Is.EqualTo(CapabilityLeaseVerificationStatus.Valid));
+
+        // Different lease reusing the same (host, realm, nonce) is rejected as ReplayedNonce.
+        var differentLeaseSameNonce = BuildPayload("host-a", ["s6", "s9"], now.AddMinutes(5), "nonce-1", planTier: "enterprise");
+        Assert.That(verifier.Verify(differentLeaseSameNonce, validSig, "host-a", "s9").Status, Is.EqualTo(CapabilityLeaseVerificationStatus.ReplayedNonce));
+
+        // Fill remaining slot (cap 3: (host-a,S9,nonce-1), (host-a,s6,nonce-1), (host-a,s6,nonce-2)); 4th entry rejected fail-closed until expiry prunes them.
         var payload2 = BuildPayload("host-a", ["s6"], now.AddMinutes(5), "nonce-2");
         var payload3 = BuildPayload("host-a", ["s6"], now.AddMinutes(10), "nonce-3");
         Assert.That(verifier.Verify(payload2, validSig, "host-a", "s6").Status, Is.EqualTo(CapabilityLeaseVerificationStatus.Valid));

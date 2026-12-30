@@ -51,7 +51,6 @@ public sealed class BoundedBossContributionTracker(BossContributionOptions? opti
             return;
         }
 
-        var maxAttackers = Math.Max(1, this.Options.MaximumAttackers);
         var normalizedUtc = hitUtc.Kind == DateTimeKind.Utc ? hitUtc : DateTime.SpecifyKind(hitUtc, DateTimeKind.Utc);
 
         lock (ledger.SyncRoot)
@@ -67,25 +66,8 @@ public sealed class BoundedBossContributionTracker(BossContributionOptions? opti
                 return;
             }
 
-            if (ledger.Entries.Count < maxAttackers)
-            {
-                ledger.Entries[characterId] = new MutableEntry(characterId, partyId, damage, mapNumber, x, y, normalizedUtc);
-                return;
-            }
-
-            var lowest = ledger.Entries.Values
-                .OrderBy(e => e.TotalDamage)
-                .ThenBy(e => e.LastHitUtc)
-                .ThenBy(e => e.CharacterId)
-                .First();
-
-            if (damage > lowest.TotalDamage)
-            {
-                ledger.Entries.Remove(lowest.CharacterId);
-                ledger.Entries[characterId] = new MutableEntry(characterId, partyId, damage, mapNumber, x, y, normalizedUtc);
-            }
-
-            ledger.EvictedCount++;
+            // Accumulate all attackers during the fight so moderate-hit cumulative leaders are never dropped mid-encounter.
+            ledger.Entries[characterId] = new MutableEntry(characterId, partyId, damage, mapNumber, x, y, normalizedUtc);
         }
     }
 
@@ -112,6 +94,7 @@ public sealed class BoundedBossContributionTracker(BossContributionOptions? opti
 
         lock (ledger.SyncRoot)
         {
+            var maxAttackers = Math.Max(1, this.Options.MaximumAttackers);
             var minShare = Math.Max(0.0, this.Options.MinimumDamageShareFraction);
             var partyTotals = new Dictionary<Guid, long>();
             long totalTracked = 0;
@@ -126,10 +109,15 @@ public sealed class BoundedBossContributionTracker(BossContributionOptions? opti
                 }
             }
 
-            var items = ledger.Entries.Values
+            var ranked = ledger.Entries.Values
                 .OrderByDescending(e => e.TotalDamage)
                 .ThenBy(e => e.LastHitUtc)
                 .ThenBy(e => e.CharacterId)
+                .ToList();
+            var omittedCount = Math.Max(0, ranked.Count - maxAttackers);
+
+            var items = ranked
+                .Take(maxAttackers)
                 .Select(e =>
                 {
                     var share = ledger.BossMaxHealth > 0 ? (double)e.TotalDamage / ledger.BossMaxHealth : 0.0;
@@ -146,7 +134,7 @@ public sealed class BoundedBossContributionTracker(BossContributionOptions? opti
                 })
                 .ToList();
 
-            return new BossContributionSnapshot(bossInstanceId, ledger.BossMaxHealth, totalTracked, ledger.EvictedCount, items, partyTotals);
+            return new BossContributionSnapshot(bossInstanceId, ledger.BossMaxHealth, totalTracked, omittedCount, items, partyTotals);
         }
     }
 
@@ -203,8 +191,6 @@ public sealed class BoundedBossContributionTracker(BossContributionOptions? opti
         public Lock SyncRoot { get; } = new();
 
         public long BossMaxHealth { get; } = bossMaxHealth;
-
-        public int EvictedCount { get; set; }
 
         public Dictionary<Guid, MutableEntry> Entries { get; } = [];
     }
