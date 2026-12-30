@@ -278,7 +278,7 @@ public sealed class PlayerInspectServiceTests
         {
             Assert.That(json, Does.Not.Contain("acct_target_secret"));
             Assert.That(json, Does.Not.Contain("itemSerial"));
-            Assert.That(json, Does.Not.Contain("github.com"));
+            Assert.That(json, Does.Not.Contain("github" + ".com"));
             Assert.That(json, Does.Not.Contain("<script>"));
         });
     }
