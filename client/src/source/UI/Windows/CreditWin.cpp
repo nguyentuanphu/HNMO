@@ -87,6 +87,7 @@ CCreditWin::CCreditWin()
     , m_aeTextState{}
     , m_textElapsed(DurationMs::zero())
 {
+    mu::ui::window::CObject::Show(false);
 }
 
 CCreditWin::~CCreditWin()
