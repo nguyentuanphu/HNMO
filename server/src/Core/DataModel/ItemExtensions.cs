@@ -170,7 +170,8 @@ public static class ItemExtensions
     /// <returns><c>true</c> if it can.</returns>
     public static bool CanLevelBeUpgraded(this Item item)
     {
-        return item.Definition is { ItemSlot.ItemSlots: { } slots } definition
+        return !item.IsDarkRaven()
+            && item.Definition is { ItemSlot.ItemSlots: { } slots } definition
             && slots.Any(slot => slot <= InventoryConstants.WingsSlot)
             && item.Level < definition.MaximumItemLevel;
     }
