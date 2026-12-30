@@ -6,13 +6,13 @@ namespace HNMO.GameLogic.PlugIns;
 
 using System.Threading;
 
-/// <summary>Thread-safe runtime store for configurable server experience, Zen, item drop, and bonus item drop rates.</summary>
+/// <summary>Thread-safe runtime store for configurable server experience, Zen, item drop, and bonus item drop rates. Scoped per <see cref="GameContext"/> sub-server via <see cref="GameContext.RateStore"/>.</summary>
 public sealed class GameServerRateStore
 {
     private readonly Lock _sync = new();
     private GameServerRates _current = GameServerRates.Default;
 
-    /// <summary>Gets the process-wide default runtime rate store (defaults to neutral 1.0 / 0.0).</summary>
+    /// <summary>Gets a standalone default runtime rate store (defaults to neutral 1.0 / 0.0). Prefer <see cref="GameContext.RateStore"/> for sub-server scoping.</summary>
     public static GameServerRateStore Instance { get; } = new();
 
     /// <summary>Gets the current immutable snapshot of rates.</summary>

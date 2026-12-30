@@ -245,6 +245,9 @@ public class GameContext : IGameContext, IAsyncDisposable
     /// <inheritdoc />
     public IBossContributionTracker? BossContributionTracker { get; init; }
 
+    /// <summary>Gets the runtime rate store scoped to this game context / sub-server.</summary>
+    public GameServerRateStore RateStore { get; } = new();
+
     /// <inheritdoc />
     public ISkillCooldownGuard? SkillCooldownGuard { get; init; }
 
@@ -741,7 +744,7 @@ public class GameContext : IGameContext, IAsyncDisposable
             var rates = happyHour == HappyHourRates.None
                 ? GameLogic.DropRates.Default
                 : new() { HappyHourItems = happyHour.Items, ExcellentBonus = happyHour.ExcellentBonus };
-            var serverRates = GameServerRateStore.Instance.Current;
+            var serverRates = context.RateStore.Current;
             rates = rates with
             {
                 RateZen = RateBalanceTuningPlugIn.GetZenMultiplier(context),
