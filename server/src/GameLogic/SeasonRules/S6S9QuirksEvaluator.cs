@@ -174,6 +174,8 @@ public static class S6S9QuirksEvaluator
     /// <summary>
     /// T02: Evaluates classic S6/S9 agility-breakpoint cadence for DW Evil Spirit (9), DL Fire Scream (78),
     /// Elf Triple Shot (24), and MG Power Slash (56). Bounded &gt;= 1 to guarantee zero infinite loops.
+    /// Wearing a Dinorant or Uniria mount (<paramref name="isMountedOnDinorantOrUniria"/>) bypasses the classic
+    /// agility animation stall.
     /// </summary>
     /// <param name="seasonKey">Target season key.</param>
     /// <param name="policy">Evaluated Hub policy.</param>
@@ -181,6 +183,7 @@ public static class S6S9QuirksEvaluator
     /// <param name="agility">Character agility stat.</param>
     /// <param name="skillNumber">Skill number.</param>
     /// <param name="standardCadenceTicks">Standard baseline cadence in ticks/ms.</param>
+    /// <param name="isMountedOnDinorantOrUniria">Whether the character is wearing Dinorant or Uniria to bypass animation stall.</param>
     /// <returns>Safe bounded cadence in ticks/ms.</returns>
     public static int EvaluateAgilityBreakpointCadence(
         string? seasonKey,
@@ -188,7 +191,8 @@ public static class S6S9QuirksEvaluator
         S6S9QuirksConfig? config,
         int agility,
         short skillNumber,
-        int standardCadenceTicks)
+        int standardCadenceTicks,
+        bool isMountedOnDinorantOrUniria = false)
     {
         var safeStandard = Math.Clamp(standardCadenceTicks, MinSafeCadenceTicks, MaxSafeCadenceTicks);
         if (agility < 0 || !IsToggleActive(seasonKey, policy, config, static c => c.LegacyAgilityBreakpoints))
@@ -198,12 +202,27 @@ public static class S6S9QuirksEvaluator
 
         var delta = skillNumber switch
         {
-            9 => agility >= 8000 ? -2 : 0,  // DW Evil Spirit
-            78 => agility >= 7500 ? -2 : 0, // DL Fire Scream
+            9 => agility switch
+            {
+                >= 5500 and <= 6499 => 3, // Classic S6/S9 Evil Spirit stall band
+                >= 8000 => -2,
+                _ => 0,
+            },
+            78 => agility switch
+            {
+                >= 5000 and <= 5999 => 2, // Classic DL Fire Scream stall band
+                >= 7500 => -2,
+                _ => 0,
+            },
             24 => agility >= 7000 ? -1 : 0, // Elf Triple Shot
             56 => agility >= 6500 ? -1 : 0, // MG Power Slash
             _ => 0,
         };
+
+        if (isMountedOnDinorantOrUniria && delta > 0)
+        {
+            delta = 0;
+        }
 
         return Math.Clamp(safeStandard + delta, MinSafeCadenceTicks, MaxSafeCadenceTicks);
     }

@@ -60,6 +60,10 @@ public sealed class S6S9QuirksTests
         Assert.Multiple(() =>
         {
             Assert.That(S6S9QuirksEvaluator.EvaluateAgilityBreakpointCadence("s6", hubOn, S6S9QuirksConfig.CreateDefault(), 8000, 9, 10), Is.EqualTo(10));
+            Assert.That(S6S9QuirksEvaluator.EvaluateAgilityBreakpointCadence("s6", hubOn, hostOn, 5800, 9, 10), Is.EqualTo(13));
+            Assert.That(S6S9QuirksEvaluator.EvaluateAgilityBreakpointCadence("s6", hubOn, hostOn, 5800, 9, 10, isMountedOnDinorantOrUniria: true), Is.EqualTo(10));
+            Assert.That(S6S9QuirksEvaluator.EvaluateAgilityBreakpointCadence("s9", hubOn, hostOn, 5500, 78, 10), Is.EqualTo(12));
+            Assert.That(S6S9QuirksEvaluator.EvaluateAgilityBreakpointCadence("s9", hubOn, hostOn, 5500, 78, 10, isMountedOnDinorantOrUniria: true), Is.EqualTo(10));
             Assert.That(S6S9QuirksEvaluator.EvaluateAgilityBreakpointCadence("s6", hubOn, hostOn, 8000, 9, 10), Is.EqualTo(8));
             Assert.That(S6S9QuirksEvaluator.EvaluateAgilityBreakpointCadence("s9", hubOn, hostOn, 7500, 78, 10), Is.EqualTo(8));
             Assert.That(S6S9QuirksEvaluator.EvaluateAgilityBreakpointCadence("s6", hubOn, hostOn, 7000, 24, 1), Is.GreaterThanOrEqualTo(1));

@@ -39,6 +39,8 @@ public sealed class FunLuckyModeTests
             Assert.That(defaultCfg.GmCloneCommandEnabled, Is.False);
             Assert.That(defaultCfg.MaxDailyGmClones, Is.EqualTo(10));
             Assert.That(defaultCfg.BindFunClonesToAccount, Is.True);
+            Assert.That(defaultCfg.NostalgicVaultChaosRitualEnabled, Is.False);
+            Assert.That(defaultCfg.MaxDailyRitualClonesPerPlayer, Is.EqualTo(3));
         });
 
         var hubOff = MakePolicy([]);
@@ -218,6 +220,87 @@ public sealed class FunLuckyModeTests
             Assert.That(res.Succeeded, Is.True);
             Assert.That(hook.GetActiveOrDefault("classic").Config.LuckyDoubleChancePercent, Is.EqualTo(25));
         });
+    }
+
+    /// <summary>FLD-T07: Nostalgic Vault/Chaos &lt;= 2s dupe ritual grants FunCloneTag duplicate within 2s, rejects &gt; 2s, enforces daily cap, binds to account, and purges cleanly.</summary>
+    [Test]
+    public void FLD_T07_NostalgicVaultChaosRitual_Respects2SecondWindowCapBindAndPurge()
+    {
+        var hubOn = MakePolicy([FunLuckyModeService.HubSwitchKey]);
+        var hubOff = MakePolicy([]);
+        var hostOn = new FunLuckyModeConfig
+        {
+            Enabled = true,
+            NostalgicVaultChaosRitualEnabled = true,
+            MaxDailyRitualClonesPerPlayer = 2,
+            BindFunClonesToAccount = true,
+        };
+
+        var now = new DateTimeOffset(2026, 12, 30, 12, 0, 0, TimeSpan.Zero);
+        var svc = new FunLuckyModeService(() => now);
+        var purgeSvc = new FunClonePurgeService(() => now);
+        var sword = MakeClassicSword();
+
+        // Fail-closed when Hub switch is OFF or NostalgicVaultChaosRitualEnabled is OFF.
+        svc.BeginVaultChaosRitual("PlayerA", VaultOrChaosRitualSource.Vault, sword);
+        now = now.AddSeconds(1);
+        Assert.That(svc.CloseOrCancelVaultChaosRitual("PlayerA"), Is.True);
+        var hubOffRes = svc.CompleteVaultChaosRitual("classic", hubOff, hostOn, "PlayerA", VaultOrChaosRitualSource.Vault);
+        Assert.That(hubOffRes.Triggered, Is.False);
+
+        // <= 2s Vault ritual succeeds with fresh unique serial + FunCloneTag + BindFunClonesToAccount.
+        svc.BeginVaultChaosRitual("PlayerA", VaultOrChaosRitualSource.Vault, sword);
+        now = now.AddMilliseconds(1500);
+        Assert.That(svc.CloseOrCancelVaultChaosRitual("PlayerA"), Is.True);
+        now = now.AddMilliseconds(200);
+        var vaultSuccess = svc.CompleteVaultChaosRitual("classic", hubOn, hostOn, "PlayerA", VaultOrChaosRitualSource.Vault);
+        Assert.Multiple(() =>
+        {
+            Assert.That(vaultSuccess.Triggered, Is.True);
+            Assert.That(vaultSuccess.ClonedItem, Is.Not.Null);
+            Assert.That(vaultSuccess.ClonedItem!.Serial, Is.Not.EqualTo(sword.Serial));
+            Assert.That(FunCloneTag.IsFunClone(vaultSuccess.ClonedItem), Is.True);
+            Assert.That(vaultSuccess.ClonedItem.IsBoundToOwner(), Is.True);
+        });
+
+        // > 2s Chaos Machine close/cancel fails closed (0 duplicate).
+        svc.BeginVaultChaosRitual("PlayerA", VaultOrChaosRitualSource.ChaosMachine, sword);
+        now = now.AddMilliseconds(2100);
+        Assert.That(svc.CloseOrCancelVaultChaosRitual("PlayerA"), Is.False);
+        var expiredRes = svc.CompleteVaultChaosRitual("classic", hubOn, hostOn, "PlayerA", VaultOrChaosRitualSource.ChaosMachine);
+        Assert.That(expiredRes.Triggered, Is.False);
+
+        // 2nd ritual within daily cap (2) succeeds; 3rd ritual exceeds daily cap.
+        svc.BeginVaultChaosRitual("PlayerA", VaultOrChaosRitualSource.ChaosMachine, sword);
+        now = now.AddMilliseconds(1000);
+        Assert.That(svc.CloseOrCancelVaultChaosRitual("PlayerA"), Is.True);
+        var chaosSuccess = svc.CompleteVaultChaosRitual("classic", hubOn, hostOn, "PlayerA", VaultOrChaosRitualSource.ChaosMachine);
+        Assert.That(chaosSuccess.Triggered, Is.True);
+
+        svc.BeginVaultChaosRitual("PlayerA", VaultOrChaosRitualSource.Vault, sword);
+        now = now.AddMilliseconds(500);
+        Assert.That(svc.CloseOrCancelVaultChaosRitual("PlayerA"), Is.True);
+        var capExceeded = svc.CompleteVaultChaosRitual("classic", hubOn, hostOn, "PlayerA", VaultOrChaosRitualSource.Vault);
+        Assert.Multiple(() =>
+        {
+            Assert.That(capExceeded.Triggered, Is.False);
+            Assert.That(capExceeded.ReasonCode, Is.EqualTo("daily_cap_exceeded"));
+        });
+
+        // 1-click Purge removes both ritual clones and leaves original sword untouched.
+        var bag = new List<Item> { sword, vaultSuccess.ClonedItem!, chaosSuccess.ClonedItem! };
+        var purgeResult = purgeSvc.PurgeAllFunClones("classic", true, true, "PURGE", "admin", [bag], svc);
+        Assert.Multiple(() =>
+        {
+            Assert.That(purgeResult.Succeeded, Is.True);
+            Assert.That(purgeResult.PurgedCount, Is.EqualTo(2));
+            Assert.That(bag, Is.EqualTo(new[] { sword }));
+        });
+
+        // JSON round-trip preserves new properties.
+        var json = JsonSerializer.Serialize(new FunLuckyModeSettingsDocument { FunLuckyModeConfig = hostOn });
+        Assert.That(json, Does.Contain("\"nostalgicVaultChaosRitualEnabled\":true"));
+        Assert.That(json, Does.Contain("\"maxDailyRitualClonesPerPlayer\":2"));
     }
 
     private static Item MakeClassicSword()

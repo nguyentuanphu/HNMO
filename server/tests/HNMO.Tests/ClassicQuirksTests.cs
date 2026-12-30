@@ -98,8 +98,11 @@ public sealed class ClassicQuirksTests
         Assert.Multiple(() =>
         {
             Assert.That(ClassicQuirksEvaluator.EvaluateAgilityBreakpointCadence(5800, 9, 10, isAgilityBugActive: false), Is.EqualTo(10));
-            Assert.That(ClassicQuirksEvaluator.EvaluateAgilityBreakpointCadence(5800, 9, 10, active), Is.EqualTo(13)); // Evil Spirit band
-            Assert.That(ClassicQuirksEvaluator.EvaluateAgilityBreakpointCadence(3500, 41, 10, active), Is.EqualTo(9)); // Twisting Slash band
+            Assert.That(ClassicQuirksEvaluator.EvaluateAgilityBreakpointCadence(5800, 9, 10, active), Is.EqualTo(13)); // Evil Spirit stall band
+            Assert.That(ClassicQuirksEvaluator.EvaluateAgilityBreakpointCadence(5800, 9, 10, active, isMountedOnDinorantOrUniria: true), Is.EqualTo(10)); // Dinorant/Uniria bypasses stall
+            Assert.That(ClassicQuirksEvaluator.EvaluateAgilityBreakpointCadence(4200, 41, 10, active), Is.EqualTo(12)); // Twisting Slash stall band
+            Assert.That(ClassicQuirksEvaluator.EvaluateAgilityBreakpointCadence(4200, 41, 10, active, isMountedOnDinorantOrUniria: true), Is.EqualTo(10)); // Dinorant/Uniria bypasses stall
+            Assert.That(ClassicQuirksEvaluator.EvaluateAgilityBreakpointCadence(3500, 41, 10, active), Is.EqualTo(9)); // Twisting Slash fast band
             Assert.That(ClassicQuirksEvaluator.EvaluateAgilityBreakpointCadence(4000, 0, 1, active), Is.GreaterThanOrEqualTo(ClassicQuirksEvaluator.MinSafeCadenceTicks));
         });
     }

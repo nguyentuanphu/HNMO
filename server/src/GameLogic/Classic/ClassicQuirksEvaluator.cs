@@ -232,17 +232,21 @@ public static class ClassicQuirksEvaluator
     /// <summary>
     /// Evaluates Classic 0.97d agility-breakpoint cadence for attack speed, Evil Spirit (9), and Twisting Slash (41).
     /// Never returns &lt;= 0 so tick schedulers cannot loop infinitely or crash.
+    /// Wearing a Dinorant or Uniria mount (<paramref name="isMountedOnDinorantOrUniria"/>) bypasses the classic
+    /// agility animation stall.
     /// </summary>
     /// <param name="agility">Character agility stat.</param>
     /// <param name="skillNumber">Skill number (e.g. 9 for Evil Spirit, 41 for Twisting Slash, 0 for basic attack).</param>
     /// <param name="standardCadenceTicks">Standard baseline cadence in ticks/ms.</param>
     /// <param name="isAgilityBugActive">Whether <c>ClassicAgilityBugSimulation</c> passed the 2-layer gate.</param>
+    /// <param name="isMountedOnDinorantOrUniria">Whether the character is wearing Dinorant or Uniria to bypass animation stall.</param>
     /// <returns>Safe bounded cadence in ticks/ms.</returns>
     public static int EvaluateAgilityBreakpointCadence(
         int agility,
         short skillNumber,
         int standardCadenceTicks,
-        bool isAgilityBugActive)
+        bool isAgilityBugActive,
+        bool isMountedOnDinorantOrUniria = false)
     {
         var safeStandard = Math.Clamp(standardCadenceTicks, MinSafeCadenceTicks, MaxSafeCadenceTicks);
         if (!isAgilityBugActive || agility < 0)
@@ -275,6 +279,12 @@ public static class ClassicQuirksEvaluator
                 _ => 0,
             },
         };
+
+        if (isMountedOnDinorantOrUniria && bandDelta > 0)
+        {
+            // Classic Dinorant/Uniria mount workaround bypasses the agility animation stall.
+            bandDelta = 0;
+        }
 
         return Math.Clamp(safeStandard + bandDelta, MinSafeCadenceTicks, MaxSafeCadenceTicks);
     }

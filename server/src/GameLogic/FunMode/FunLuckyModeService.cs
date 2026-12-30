@@ -54,6 +54,18 @@ public sealed class FunLuckyModeConfig
     [JsonPropertyName("bindFunClonesToAccount")]
     public bool BindFunClonesToAccount { get; set; } = true;
 
+    /// <summary>
+    /// Gets or sets a value indicating whether the nostalgic Vault / Chaos Machine &lt;= 2s dupe ritual is enabled.
+    /// </summary>
+    [JsonPropertyName("nostalgicVaultChaosRitualEnabled")]
+    public bool NostalgicVaultChaosRitualEnabled { get; set; }
+
+    /// <summary>
+    /// Gets or sets the per-player daily cap for nostalgic Vault / Chaos Machine dupe rituals (clamped 1..20, default 3).
+    /// </summary>
+    [JsonPropertyName("maxDailyRitualClonesPerPlayer")]
+    public int MaxDailyRitualClonesPerPlayer { get; set; } = 3;
+
     /// <summary>Creates a fresh default-OFF <see cref="FunLuckyModeConfig"/> instance.</summary>
     /// <returns>A new default-OFF <see cref="FunLuckyModeConfig"/>.</returns>
     public static FunLuckyModeConfig CreateDefault() => new();
@@ -68,6 +80,8 @@ public sealed class FunLuckyModeConfig
         GmCloneCommandEnabled = this.GmCloneCommandEnabled,
         MaxDailyGmClones = Math.Clamp(this.MaxDailyGmClones, 1, FunLuckyModeService.MaxDailyGmClonesCap),
         BindFunClonesToAccount = this.BindFunClonesToAccount,
+        NostalgicVaultChaosRitualEnabled = this.NostalgicVaultChaosRitualEnabled,
+        MaxDailyRitualClonesPerPlayer = Math.Clamp(this.MaxDailyRitualClonesPerPlayer, 1, FunLuckyModeService.MaxDailyRitualClonesCap),
     };
 }
 
@@ -99,6 +113,18 @@ public enum LuckyDoubleTrigger : byte
 
     /// <summary>Jewel drop event.</summary>
     JewelDrop = 3,
+}
+
+/// <summary>
+/// Storage/window types eligible for the nostalgic &lt;= 2s dupe ritual.
+/// </summary>
+public enum VaultOrChaosRitualSource : byte
+{
+    /// <summary>Player Vault storage.</summary>
+    Vault = 1,
+
+    /// <summary>Chaos Machine storage.</summary>
+    ChaosMachine = 2,
 }
 
 /// <summary>
@@ -256,8 +282,16 @@ public sealed class FunLuckyModeService
     /// <summary>Hard upper bound for per-GM daily <c>/dup</c> cap (100).</summary>
     public const int MaxDailyGmClonesCap = 100;
 
+    /// <summary>Hard upper bound for per-player daily nostalgic Vault/Chaos ritual cap (20).</summary>
+    public const int MaxDailyRitualClonesCap = 20;
+
+    /// <summary>Maximum close/cancel window for the nostalgic Vault/Chaos dupe ritual (2 seconds).</summary>
+    public static readonly TimeSpan NostalgicRitualWindow = TimeSpan.FromSeconds(2);
+
     private readonly Func<DateTimeOffset> _utcNow;
     private readonly ConcurrentDictionary<(string Actor, DateOnly SydneyDate), int> _dailyGmCounts = new();
+    private readonly ConcurrentDictionary<(string PlayerKey, DateOnly SydneyDate), int> _dailyRitualCounts = new();
+    private readonly ConcurrentDictionary<string, PendingRitualState> _pendingRituals = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentQueue<FunModeAuditEntry> _auditLog = new();
 
     /// <summary>
@@ -532,6 +566,153 @@ public sealed class FunLuckyModeService
         return new GmDupResult(true, clones, remainingAfter, "granted");
     }
 
+    /// <summary>
+    /// Step 1 of the nostalgic Vault/Chaos Machine dupe ritual: records when a player places an eligible item
+    /// into Vault or Chaos Machine.
+    /// </summary>
+    /// <param name="playerKey">Unique player identifier/name.</param>
+    /// <param name="source">Vault or Chaos Machine.</param>
+    /// <param name="sourceItem">The item placed.</param>
+    public void BeginVaultChaosRitual(string playerKey, VaultOrChaosRitualSource source, Item? sourceItem)
+    {
+        if (string.IsNullOrWhiteSpace(playerKey) || sourceItem is null)
+        {
+            return;
+        }
+
+        var normalized = playerKey.Trim();
+        this._pendingRituals[normalized] = new PendingRitualState(source, sourceItem, this._utcNow(), false, null);
+    }
+
+    /// <summary>
+    /// Step 2 of the nostalgic Vault/Chaos Machine dupe ritual: records the close/cancel action.
+    /// If closed within <c>&lt;= 2 seconds</c>, marks the ritual ready for immediate re-open/move completion;
+    /// if <c>&gt; 2 seconds</c>, clears the ritual fail-closed.
+    /// </summary>
+    /// <param name="playerKey">Unique player identifier/name.</param>
+    /// <returns><see langword="true"/> if closed within the 2-second window; otherwise <see langword="false"/>.</returns>
+    public bool CloseOrCancelVaultChaosRitual(string playerKey)
+    {
+        if (string.IsNullOrWhiteSpace(playerKey))
+        {
+            return false;
+        }
+
+        var normalized = playerKey.Trim();
+        if (!this._pendingRituals.TryGetValue(normalized, out var state))
+        {
+            return false;
+        }
+
+        var now = this._utcNow();
+        if (now - state.StartedAtUtc > NostalgicRitualWindow)
+        {
+            this._pendingRituals.TryRemove(normalized, out _);
+            return false;
+        }
+
+        this._pendingRituals[normalized] = state with { ClosedWithinWindow = true, ClosedAtUtc = now };
+        return true;
+    }
+
+    /// <summary>
+    /// Step 3 of the nostalgic Vault/Chaos Machine dupe ritual: completes on immediate re-open or move.
+    /// Grants a clean duplicate with a fresh unique <see cref="Guid"/> serial and <c>FunCloneTag</c>
+    /// only when Hub &amp; Host switches are ON, close occurred within &lt;= 2s, Classic 0.97d bounds hold,
+    /// and the per-player daily cap (1..20, default 3) is not exceeded.
+    /// </summary>
+    /// <param name="seasonKey">Target season key.</param>
+    /// <param name="policy">Evaluated Hub policy.</param>
+    /// <param name="config">Host Fun / Lucky x2 configuration.</param>
+    /// <param name="playerKey">Unique player identifier/name.</param>
+    /// <param name="source">Vault or Chaos Machine.</param>
+    /// <returns>A <see cref="LuckyDoubleResult"/> describing whether a duplicate was granted.</returns>
+    public LuckyDoubleResult CompleteVaultChaosRitual(
+        string? seasonKey,
+        EffectiveFeaturePolicyState policy,
+        FunLuckyModeConfig? config,
+        string playerKey,
+        VaultOrChaosRitualSource source)
+    {
+        if (string.IsNullOrWhiteSpace(playerKey))
+        {
+            return new LuckyDoubleResult(false, null, "invalid_player");
+        }
+
+        var normalized = playerKey.Trim();
+        if (!this._pendingRituals.TryRemove(normalized, out var state))
+        {
+            return new LuckyDoubleResult(false, null, "ritual_not_started");
+        }
+
+        if (!IsEnabled(seasonKey, policy, config) || !config!.NostalgicVaultChaosRitualEnabled)
+        {
+            return new LuckyDoubleResult(false, null, "disabled");
+        }
+
+        if (state.Source != source || !state.ClosedWithinWindow || state.ClosedAtUtc is null)
+        {
+            return new LuckyDoubleResult(false, null, "ritual_incomplete");
+        }
+
+        var now = this._utcNow();
+        if (state.ClosedAtUtc.Value - state.StartedAtUtc > NostalgicRitualWindow
+            || now - state.ClosedAtUtc.Value > NostalgicRitualWindow)
+        {
+            return new LuckyDoubleResult(false, null, "ritual_window_expired");
+        }
+
+        if (FunCloneTag.IsFunClone(state.SourceItem))
+        {
+            return new LuckyDoubleResult(false, null, "no_stacking");
+        }
+
+        if (!IsItemAllowedForSeason(state.SourceItem, seasonKey))
+        {
+            return new LuckyDoubleResult(false, null, "classic_purity_blocked");
+        }
+
+        var dailyCap = Math.Clamp(config.MaxDailyRitualClonesPerPlayer, 1, MaxDailyRitualClonesCap);
+        var sydneyDate = GetSydneyDate(now);
+        var capKey = (normalized.ToUpperInvariant(), sydneyDate);
+        var used = this._dailyRitualCounts.GetOrAdd(capKey, 0);
+        if (used >= dailyCap)
+        {
+            this.RecordAudit(new FunModeAuditEntry(
+                "VaultChaosRitualRejected",
+                seasonKey!.Trim(),
+                normalized,
+                DescribeItem(state.SourceItem),
+                1,
+                0,
+                now));
+            return new LuckyDoubleResult(false, null, "daily_cap_exceeded");
+        }
+
+        var newUsed = this._dailyRitualCounts.AddOrUpdate(capKey, 1, (_, existing) => existing + 1);
+        var remaining = Math.Max(0, dailyCap - newUsed);
+
+        var cloned = CloneWithFreshSerial(state.SourceItem);
+        FunCloneTag.Register(
+            cloned.Serial!.Value,
+            config.BindFunClonesToAccount,
+            $"Ritual:{source}",
+            normalized,
+            $"Nostalgic {source} <= 2s ritual",
+            now);
+
+        this.RecordAudit(new FunModeAuditEntry(
+            "VaultChaosRitual",
+            seasonKey!.Trim(),
+            normalized,
+            DescribeItem(cloned),
+            1,
+            remaining,
+            now));
+
+        return new LuckyDoubleResult(true, cloned, "granted");
+    }
+
     /// <summary>Records a structured audit entry.</summary>
     /// <param name="entry">The audit entry to record.</param>
     public void RecordAudit(FunModeAuditEntry entry)
@@ -580,6 +761,13 @@ public sealed class FunLuckyModeService
         => item.Definition is not null
             ? $"{item.Definition.Group}:{item.Definition.Number} +{item.Level}"
             : $"Item +{item.Level}";
+
+    private sealed record PendingRitualState(
+        VaultOrChaosRitualSource Source,
+        Item SourceItem,
+        DateTimeOffset StartedAtUtc,
+        bool ClosedWithinWindow,
+        DateTimeOffset? ClosedAtUtc);
 }
 
 /// <summary>
