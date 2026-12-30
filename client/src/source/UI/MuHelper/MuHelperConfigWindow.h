@@ -48,16 +48,12 @@ namespace mu::ui::window
         bool operator==(const MuHelperCheckFields&) const = default;
     };
 
-    struct MuHelperSectionState
+    struct MuHelperPolicyFlags
     {
-        bool combat = true;
-        bool buffs = true;
-        bool recovery = true;
-        bool loot = true;
-        bool patrol = true;
-        bool hud = true;
+        bool comboAllowed = true;
+        bool offlevelAllowed = true;
 
-        bool operator==(const MuHelperSectionState&) const = default;
+        bool operator==(const MuHelperPolicyFlags&) const = default;
     };
 
     // The six skill slots' icon decorators ("image(skill-icon-...)" or "none").
@@ -79,8 +75,11 @@ namespace mu::ui::window
     struct MuHelperConfigLabels
     {
         Rml::String title;
+        Rml::String tabHunting, tabRecovery, tabObtain, tabUltimate, tabPresets;
         Rml::String secCombat, secBuffs, secRecovery, secLoot, secPatrol, secHud;
-        Rml::String presetBalanced, presetAfk, presetBoss, presetResetOff;
+        Rml::String presetBalanced, presetAfk, presetBoss, presetTrainSolo, presetPartyBuff, presetResetOff;
+        Rml::String extraFilterCount;
+        Rml::String policyDisabledNotice, offlevelButton, offlevelHint, offlevelStatus;
         Rml::String range, distance, basicSkill, activationSkill1, activationSkill2, seconds;
         Rml::String potion, potionPct, healPct, longDistance, origPosition, delay, condition;
         Rml::String condNear, condAtk, cond2, cond3, cond4, cond5;
@@ -145,8 +144,10 @@ namespace mu::ui::window
         float textPx = 0.f; // native text size in physical px (RmlNativeTextSize.h)
 
         bool helperActive = false;
+        int activeTab = 0;
         Rml::String statusText;
         Rml::String toggleHelperLabel;
+        MuHelperPolicyFlags policyFlags;
 
         int huntRange = 0;
         int pickRange = 0;
@@ -154,7 +155,6 @@ namespace mu::ui::window
         int skill2SubCon = 0;
         int skill3SubCon = 0;
 
-        MuHelperSectionState sec;
         MuHelperConfigFeatures features;
         MuHelperCheckFields checks;
         MuHelperSlotIcons slots;
@@ -173,14 +173,18 @@ namespace mu::ui::window
         MuHelperConfigLabels labels;
     };
 
-    // The MU Helper's unified 1-page configuration window (6 scrollable sections over one staged
-    // copy of settings pushed to the bot and server by Save).
+    // The MU Helper's unified 5-tab configuration window (Combat, Recovery & Buffs, Obtain,
+    // Ultimate & Off-Level, Party & Presets) over one staged copy of settings pushed by Save.
     class CMuHelperConfigWindow : public CObject
     {
     public:
         static constexpr int WindowWidth = 190;
         static constexpr int WindowHeight = 429;
         static constexpr int SkillSlotCount = 6;
+        static constexpr int TabCount = 5;
+        static constexpr std::size_t MaxExtraItemTags = 12;
+
+        static std::string SanitizeExtraItemTag(std::string_view raw, std::size_t maxLen = 64);
 
         CMuHelperConfigWindow();
         ~CMuHelperConfigWindow() override;
@@ -206,6 +210,9 @@ namespace mu::ui::window
         // The settings the server sent, or the defaults (MainScene, on entering the game).
         void LoadSavedConfig(const MUHelper::ConfigData& config);
         void Reset();
+        void SelectTab(int tabIndex);
+        int ActiveTab() const { return m_activeTab; }
+        void ApplyQuickPreset(int presetIndex);
 
         // The skill picker's choice for the slot that opened it.
         void AssignSkill(int iSkill);
@@ -215,13 +222,13 @@ namespace mu::ui::window
         void ResetConfig(bool allOff);
         void InitConfig();
         void SaveConfig();
+        void TriggerOfflineLeveling();
 
         void OnToggle(const Rml::String& key);
         void OnSkillSubCon(int skillIndex, int subIdx);
         void OnButton(const Rml::String& key);
         void OnHnmoToggle(const Rml::String& key);
         void OnHnmoAction(const Rml::String& key);
-        void OnSectionToggle(const Rml::String& key);
         void OnSlotClick(int slot);
         void OnSlotClear(int slot);
         void AddExtraItem();
@@ -239,7 +246,8 @@ namespace mu::ui::window
 
         CManager* m_pNewUIMng = nullptr;
 
-        MuHelperSectionState m_Sections{};
+        int m_activeTab = 0;
+        Rml::String m_offlevelStatus;
         int m_iSelectedSkillSlot = 0;
         std::array<int, SkillSlotCount> m_aiSelectedSkills{};
         Rml::String m_selectedExtraItem;
