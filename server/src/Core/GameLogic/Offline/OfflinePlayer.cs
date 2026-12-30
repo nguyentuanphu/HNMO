@@ -19,6 +19,7 @@ public class OfflinePlayer : Player
     private static readonly TimeSpan HitMemory = TimeSpan.FromSeconds(5);
 
     private readonly ConcurrentDictionary<Monster, DateTime> _hits = new();
+    private PlayerHit? _lastPlayerAttacker;
     private OfflinePlayerMuHelper? _helper;
     private PeriodicWork? _offTradeMonitor;
     private int _offTradePendingSave;
@@ -59,7 +60,7 @@ public class OfflinePlayer : Player
     public DateTime? OffTradeExpiresAtUtc { get; private set; }
 
     /// <summary>Gets the player whom it attacks before any monster, as long as that's allowed.</summary>
-    internal virtual Player? Opponent => null;
+    internal virtual Player? Opponent => this.GetRecentPlayerAttacker();
 
     /// <summary>Gets what it attacks before all monsters, if there is something.</summary>
     internal virtual IAttackable? Objective => null;
@@ -229,6 +230,10 @@ public class OfflinePlayer : Player
 
             this._hits[monster] = this.GameContext.Clock.UtcNow;
         }
+        else if (attacker is Player player && player != this)
+        {
+            Volatile.Write(ref this._lastPlayerAttacker, new PlayerHit(player, this.GameContext.Clock.UtcNow));
+        }
     }
 
     /// <summary>Determines whether a monster has hit it in the last seconds.</summary>
@@ -251,6 +256,17 @@ public class OfflinePlayer : Player
     /// <inheritdoc />
     protected override ICustomPlugInContainer<IViewPlugIn> CreateViewPlugInContainer() => NoViews.Instance;
 
+    private Player? GetRecentPlayerAttacker()
+    {
+        var hit = Volatile.Read(ref this._lastPlayerAttacker);
+        if (hit is null || this.GameContext.Clock.UtcNow - hit.Time > HitMemory)
+        {
+            return null;
+        }
+
+        return hit.Attacker is { IsAlive: true } attacker && attacker.CurrentMap == this.CurrentMap ? attacker : null;
+    }
+
     private async ValueTask MonitorOffTradeAsync()
     {
         if (Interlocked.Exchange(ref this._offTradePendingSave, 0) != 0)
@@ -269,4 +285,6 @@ public class OfflinePlayer : Player
             this.RunInBackground(this.StopAsync);
         }
     }
+
+    private sealed record PlayerHit(Player Attacker, DateTime Time);
 }

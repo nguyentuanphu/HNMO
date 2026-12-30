@@ -34,6 +34,10 @@ public sealed class CombatHandler
     private const short DrainLife = 214;
 
     private const int MaximumFailedApproaches = 3;
+    private const int MeleeThreatRange = 2;
+    private const int FarTargetDistance = 5;
+    private const int MeleeMonsterAttackRange = 2;
+    private const double FinishTargetHealthPercent = 30.0;
 
     private static readonly TimeSpan AvoidTime = TimeSpan.FromSeconds(10);
 
@@ -170,10 +174,24 @@ public sealed class CombatHandler
         }
     }
 
+    private static bool IsAboveHealthPercent(Monster monster, double percent)
+    {
+        var maximumHealth = monster.Attributes[Stats.MaximumHealth];
+        return maximumHealth > 0f && (double)monster.CurrentHealth * 100.0 > (double)maximumHealth * percent;
+    }
+
     private Monster? FindTarget(IMuHelperSettings config)
     {
         if (this._target is { } known && this.CanBeTarget(known, config))
         {
+            if (MovementHandler.GetDistance(this._player.Position, known.Position) >= FarTargetDistance
+                && IsAboveHealthPercent(known, FinishTargetHealthPercent)
+                && this.FindNearbyMeleeThreat(config, known) is { } threat)
+            {
+                this._target = threat;
+                return threat;
+            }
+
             return known;
         }
 
@@ -183,6 +201,15 @@ public sealed class CombatHandler
             .MinBy(x => MovementHandler.GetDistance(this._player.Position, x.Position));
         return this._target;
     }
+
+    private Monster? FindNearbyMeleeThreat(IMuHelperSettings config, Monster currentTarget)
+        => this._player.CurrentMap?.GetAttackablesInRange(this._player.Position, MeleeThreatRange + 1)
+            .OfType<Monster>()
+            .Where(x => x != currentTarget
+                && x.Definition.AttackRange <= MeleeMonsterAttackRange
+                && MovementHandler.GetDistance(this._player.Position, x.Position) <= MeleeThreatRange
+                && this.CanBeTarget(x, config))
+            .MinBy(x => MovementHandler.GetDistance(this._player.Position, x.Position));
 
     private bool CanBeTarget(Monster monster, IMuHelperSettings config)
         => this.IsMonster(monster)
