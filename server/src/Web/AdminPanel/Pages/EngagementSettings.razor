@@ -4,11 +4,15 @@
 @using Microsoft.Extensions.DependencyInjection
 @inject IServiceProvider ServiceProvider
 
+<AdminPageTitle>@L("Engagement Settings", "Cài đặt Tương tác")</AdminPageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@L("Engagement Settings", "Cài đặt Tương tác")" />
+<h1 class="h4 mb-2">@L("Engagement Settings", "Cài đặt Tương tác")</h1>
+<PageHelp Text="@L("Configure Hub-gated engagement features (Daily Quests & Free Pass, Offline Personal Store, Weekly Rankings, and Guild Quest) for this season. All engagement features remain off by default until enabled.", "Cấu hình các tính năng tương tác qua Hub (Nhiệm vụ ngày & Thẻ miễn phí, Cửa hàng ngoại tuyến, Bảng xếp hạng tuần và Nhiệm vụ Bang hội) cho season này. Mọi tính năng đều mặc định tắt cho đến khi bạn bật.")" />
+
 @if (this._vm is { AnyHubEnabled: true } vm)
 {
     <div class="container-fluid px-0" id="engagement-settings-page">
-        <div class="d-flex align-items-center justify-content-between mb-3">
-            <h1 class="h4 mb-0">@L("Engagement Settings", "Cài đặt Tương tác")</h1>
+        <div class="d-flex align-items-center justify-content-end mb-3">
             @if (this._savedNotice)
             {
                 <span class="badge text-bg-success" id="engagement-saved-badge">@L("Saved", "Đã lưu")</span>
@@ -96,7 +100,7 @@
                                 <option value="zen">Zen</option>
                                 <option value="wcoin_c">WCoinC</option>
                                 <option value="wcoin_p">WCoinP</option>
-                                <option value="goblin_points">GoblinPoints</option>
+                                <option value="goblin_points">@("GoblinPoints")</option>
                             </select>
                         </div>
                         <div class="col-md-3">
@@ -144,15 +148,15 @@
                     <div class="d-flex flex-wrap gap-3 mb-3">
                         <div class="form-check">
                             <input class="form-check-input" type="checkbox" id="weekly-cat-reset" @bind="vm.Settings.WeeklyRankings.TopResetEnabled" />
-                            <label class="form-check-label" for="weekly-cat-reset">@L("Top Reset", "Top Reset")</label>
+                            <label class="form-check-label" for="weekly-cat-reset">@L("Top Reset", "Đua Top Reset")</label>
                         </div>
                         <div class="form-check">
                             <input class="form-check-input" type="checkbox" id="weekly-cat-pk" @bind="vm.Settings.WeeklyRankings.TopPkEnabled" />
-                            <label class="form-check-label" for="weekly-cat-pk">@L("Top PK", "Top PK")</label>
+                            <label class="form-check-label" for="weekly-cat-pk">@L("Top PK", "Đua Top PK")</label>
                         </div>
                         <div class="form-check">
                             <input class="form-check-input" type="checkbox" id="weekly-cat-boss" @bind="vm.Settings.WeeklyRankings.TopBossEnabled" />
-                            <label class="form-check-label" for="weekly-cat-boss">@L("Top Boss", "Top Boss")</label>
+                            <label class="form-check-label" for="weekly-cat-boss">@L("Top Boss", "Đua Top Boss")</label>
                         </div>
                         <div class="form-check">
                             <input class="form-check-input" type="checkbox" id="weekly-cat-guild" @bind="vm.Settings.WeeklyRankings.TopGuildEnabled" />

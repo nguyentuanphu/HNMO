@@ -92,6 +92,7 @@ public static class PlayerQuestExtensions
                    .Where(q => q.IsInLevelRangeOf(player) || q.IsInProgressFor(player))
                    .Where(q => !player.GetQuestState(q.Group).HasFinishedForGood(q))
                    .Where(q => player.IsQuestOfClass(q) || q.IsInProgressFor(player))
+                   .Where(q => q.IsInProgressFor(player) || QuestStartAction.HasCompletedGroupZeroPrerequisites(player, q))
                ?? Enumerable.Empty<QuestDefinition>();
     }
 

@@ -51,14 +51,14 @@ public class RageSkillAttackAction
     public static List<IAttackable> SelectTargets(IAttackable player, IAttackable? explicitTarget, Point searchCenter, IEnumerable<IAttackable> candidates)
     {
         var targets = new List<IAttackable>(MaximumTargetsPerAttack);
-        if (explicitTarget is not null && explicitTarget != player && explicitTarget.IsAlive && !explicitTarget.IsAtSafezone())
+        if (explicitTarget is not null && explicitTarget != player)
         {
             targets.Add(explicitTarget);
         }
 
         targets.AddRange(
             candidates
-                .Where(t => t != explicitTarget && t != player && t.IsAlive && !t.IsAtSafezone())
+                .Where(t => t != explicitTarget && t != player)
                 .Where(t => t is not Player)
                 .OrderBy(t => t.GetDistanceTo(searchCenter))
                 .Take(MaximumTargetsPerAttack - targets.Count));
@@ -80,6 +80,11 @@ public class RageSkillAttackAction
         }
 
         var explicitTarget = player.GetObject(explicitTargetId) as IAttackable;
+        if (explicitTarget is not null && (!explicitTarget.IsAlive || explicitTarget.IsAtSafezone()))
+        {
+            explicitTarget = null;
+        }
+
         if (player.SkillList is null || player.SkillList.GetSkill(skillId) is not { Skill: { } usedSkill } skill
                                      || (explicitTarget is not null && !IsTargetInReach(player.Position, explicitTarget.Position, usedSkill.Range)))
         {
@@ -93,7 +98,7 @@ public class RageSkillAttackAction
             player,
             explicitTarget,
             searchCenter,
-            map.GetAttackablesInRange(searchCenter, usedSkill.Range));
+            map.GetAttackablesInRange(searchCenter, usedSkill.Range).Where(t => t.IsAlive && !t.IsAtSafezone()));
 
         await player.InvokeViewPlugInAsync<IShowRageAttackRangePlugIn>(p => p.ShowRageAttackRangeAsync(skillId, targets)).ConfigureAwait(false);
 

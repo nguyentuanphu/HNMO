@@ -4,11 +4,15 @@
 @using Microsoft.Extensions.DependencyInjection
 @inject IServiceProvider ServiceProvider
 
+<AdminPageTitle>@L("Custom Server Branding", "Tùy chỉnh Thương hiệu Máy chủ")</AdminPageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@L("Custom Server Branding", "Tùy chỉnh Thương hiệu Máy chủ")" />
+<h1 class="h4 mb-2">@L("Custom Server Branding", "Tùy chỉnh Thương hiệu Máy chủ")</h1>
+<PageHelp Text="@L("Customize your server's Game Name, Logo, Icon, and Background. Unlocks automatically once your host reaches Hub Referral Milestone 1.", "Tùy chỉnh Tên game, Logo, Biểu tượng và Hình nền riêng cho máy chủ. Tự động mở khóa khi đạt Mốc Giới thiệu 1 trên HNMO Hub.")" />
+
 @if (this._vm is { } vm)
 {
     <div class="container-fluid px-0" id="custom-branding-page">
-        <div class="d-flex align-items-center justify-content-between mb-3">
-            <h1 class="h4 mb-0">@L("Custom Server Branding", "Tùy chỉnh Thương hiệu Máy chủ")</h1>
+        <div class="d-flex align-items-center justify-content-end mb-3">
             <span class="badge @(vm.IsUnlocked ? "text-bg-success" : "text-bg-secondary")" id="custom-brand-status-badge">
                 @(vm.IsUnlocked
                     ? L("Unlocked (Referral Milestone 1)", "Đã mở khóa (Mốc Giới thiệu 1)")

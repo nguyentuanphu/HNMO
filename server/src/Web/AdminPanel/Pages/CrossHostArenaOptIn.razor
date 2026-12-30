@@ -4,10 +4,14 @@
 @using Microsoft.Extensions.DependencyInjection
 @inject IServiceProvider ServiceProvider
 
+<AdminPageTitle>@L("Cross-Host Giao Luu Arena", "Đấu trường Giao lưu Liên Server")</AdminPageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@L("Cross-Host Giao Luu Arena", "Đấu trường Giao lưu Liên Server")" />
+<h1 class="h4 mb-2">@L("Cross-Host Giao Luu Arena", "Đấu trường Giao lưu Liên Server")</h1>
+<PageHelp Text="@L("Opt in to the experimental Cross-Host Giao Luu Arena. Requires a verified Google account linked on Host profile and acceptance of the 3-point Host Disclaimer.", "Tham gia Đấu trường Giao lưu Liên Server thử nghiệm. Yêu cầu liên kết tài khoản Google đã xác minh ở Hồ sơ server và đồng ý 3 điều khoản miễn trừ trách nhiệm.")" />
+
 @if (this._vm is { HubEnabled: true } vm)
 {
     <div class="container-fluid px-0" id="cross-host-arena-page">
-        <h1 class="h4 mb-3">@L("Cross-Host Giao Luu Arena", "Đấu trường Giao lưu Liên Server")</h1>
 
         @if (!vm.IsVerifiedGoogleLinked)
         {

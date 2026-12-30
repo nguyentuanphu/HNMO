@@ -12,6 +12,7 @@ using HNMO.Integrity;
 using HNMO.Security.Core;
 using HNMO.Web.AdminPanel.Pages;
 using HNMO.Web.AdminPanel.Services;
+using HNMO.Web.Shared.Services;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
 
@@ -164,10 +165,11 @@ public sealed class EngagementSettingsTests
 
         var service = new EngagementAdminSettingsService(this._settingsPath, () => missingPolicy);
         using var ctx = new BunitContext();
+        ctx.Services.AddSingleton<NavigationHistory>();
         ctx.Services.AddSingleton(service);
 
         var cut = ctx.Render<EngagementSettings>();
-        Assert.That(cut.Markup.Trim(), Is.Empty);
+        Assert.That(cut.FindAll("#engagement-settings-page"), Is.Empty);
     }
 
     /// <summary>Verifies selective Hub enablement, EN/VI legacy boss ranking conflict warning, and zero GitHub links.</summary>
@@ -198,6 +200,7 @@ public sealed class EngagementSettingsTests
         {
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
             using var ctx = new BunitContext();
+            ctx.Services.AddSingleton<NavigationHistory>();
             ctx.Services.AddSingleton(service);
 
             var cut = ctx.Render<EngagementSettings>(p => p

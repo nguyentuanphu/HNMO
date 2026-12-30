@@ -12,6 +12,7 @@ using HNMO.Integrity;
 using HNMO.Security.Core;
 using HNMO.Web.AdminPanel.Pages;
 using HNMO.Web.AdminPanel.Services;
+using HNMO.Web.Shared.Services;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
 
@@ -55,9 +56,10 @@ public sealed class Wave3AdminPagesTests
 
         using (var ctx = new BunitContext())
         {
+            ctx.Services.AddSingleton<NavigationHistory>();
             ctx.Services.AddSingleton(hubOff);
             var cut = ctx.Render<CrossHostArenaOptIn>();
-            Assert.That(cut.Markup.Trim(), Is.Empty);
+            Assert.That(cut.FindAll("#cross-host-arena-page"), Is.Empty);
         }
 
         var unlinked = new CrossHostArenaOptInService(this._crossHostPath, () => true, () => false);
@@ -65,6 +67,7 @@ public sealed class Wave3AdminPagesTests
 
         using (var ctx = new BunitContext())
         {
+            ctx.Services.AddSingleton<NavigationHistory>();
             ctx.Services.AddSingleton(unlinked);
             var cut = ctx.Render<CrossHostArenaOptIn>();
             Assert.That(cut.Find("#cross-host-google-required"), Is.Not.Null);
@@ -100,6 +103,7 @@ public sealed class Wave3AdminPagesTests
         {
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
             using var ctx = new BunitContext();
+            ctx.Services.AddSingleton<NavigationHistory>();
             ctx.Services.AddSingleton(reloaded);
             var cut = ctx.Render<CrossHostArenaOptIn>();
             Assert.That(cut.Find("#cross-host-consent-stamp").TextContent, Does.Contain(CrossHostArenaOptInService.HostDisclaimerVersion));
@@ -119,6 +123,7 @@ public sealed class Wave3AdminPagesTests
 
         using (var ctx = new BunitContext())
         {
+            ctx.Services.AddSingleton<NavigationHistory>();
             ctx.Services.AddSingleton(lockedService);
             var cut = ctx.Render<CustomBrandingEditor>();
             Assert.That(cut.Find("#custom-branding-locked-preview"), Is.Not.Null);
@@ -158,6 +163,7 @@ public sealed class Wave3AdminPagesTests
 
         using (var ctx = new BunitContext())
         {
+            ctx.Services.AddSingleton<NavigationHistory>();
             ctx.Services.AddSingleton(unlockedService);
             var cut = ctx.Render<CustomBrandingEditor>();
             Assert.That(cut.FindAll("#custom-branding-locked-preview"), Is.Empty);
@@ -185,6 +191,7 @@ public sealed class Wave3AdminPagesTests
     {
         var service = new CrossHostArenaOptInService(this._crossHostPath, () => true, () => true);
         using var ctx = new BunitContext();
+        ctx.Services.AddSingleton<NavigationHistory>();
         ctx.Services.AddSingleton(service);
 
         var cut = ctx.Render<CrossHostArenaOptIn>();
