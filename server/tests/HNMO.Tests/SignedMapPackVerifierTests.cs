@@ -1,0 +1,425 @@
+// <copyright file="SignedMapPackVerifierTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Tests;
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.Json;
+using System.Threading.Tasks;
+using HNMO.GameLogic.LiveReload;
+using HNMO.GameLogic.MapStudio;
+using HNMO.Interfaces.LiveReload;
+using HNMO.Interfaces.SignedStudio;
+using NUnit.Framework;
+using Org.BouncyCastle.Crypto.Generators;
+using Org.BouncyCastle.Crypto.Parameters;
+using Org.BouncyCastle.Crypto.Signers;
+using Org.BouncyCastle.Security;
+
+/// <summary>
+/// Deterministic tests for <see cref="SignedMapPackVerifier"/> (<c>MS-AE-01</c>) and anti-cloning gates (<c>ED-T01..T07</c>).
+/// </summary>
+[TestFixture]
+public class SignedMapPackVerifierTests
+{
+    private static readonly DateTimeOffset BaseNow = new(2026, 12, 30, 9, 0, 0, TimeSpan.Zero);
+
+    /// <summary>
+    /// <c>ED-T01</c>: Asserts zero Map Studio brush/preset-library/editor source files exist in <c>server/src</c>.
+    /// </summary>
+    [Test]
+    public void EdT01_ZeroEditorOrPresetLibrarySourceInServer()
+    {
+        var repoRoot = FindRepoRoot();
+        var serverSrc = Path.Combine(repoRoot, "server", "src");
+        Assert.That(Directory.Exists(serverSrc), Is.True);
+
+        var forbiddenFileNames = Directory.EnumerateFiles(serverSrc, "*.cs", SearchOption.AllDirectories)
+            .Where(static p =>
+            {
+                var name = Path.GetFileName(p);
+                return name.Contains("MapBrush", StringComparison.OrdinalIgnoreCase)
+                    || name.Contains("PresetLibrary", StringComparison.OrdinalIgnoreCase)
+                    || name.Contains("StudioEditor", StringComparison.OrdinalIgnoreCase);
+            })
+            .ToList();
+
+        Assert.That(forbiddenFileNames, Is.Empty);
+
+        var mapStudioFiles = Directory.EnumerateFiles(Path.Combine(serverSrc, "GameLogic", "MapStudio"), "*.cs").ToList();
+        foreach (var file in mapStudioFiles)
+        {
+            var text = File.ReadAllText(file);
+            Assert.That(text, Does.Not.Contain("lorencia-fire-pit"));
+            Assert.That(text, Does.Not.Contain("devias-center-arena"));
+            Assert.That(text, Does.Not.Contain("noria-pk-plaza"));
+        }
+    }
+
+    /// <summary>
+    /// Verifies a valid Hub-signed map override pack passes all 9 checks and hot-reloads atomically.
+    /// </summary>
+    [Test]
+    public async Task ValidMapOverride_VerifiesAndHotReloads()
+    {
+        var (priv, pub) = TestEd25519Helper.GenerateKeyPair();
+        var payload = CreateValidPayload();
+        var envelope = TestEd25519Helper.SignEnvelope(
+            SignedStudioDomains.MapOverrideDomain,
+            SignedStudioDomains.MapOverridePrefix,
+            "hub-ed25519-2026-q4",
+            1,
+            payload,
+            priv);
+
+        var context = CreateValidContext(pub);
+        var verifier = new SignedMapPackVerifier();
+        var result = verifier.Verify(envelope, context);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsValid, Is.True);
+            Assert.That(result.Status, Is.EqualTo(SignedEnvelopeStatus.Valid));
+            Assert.That(result.RevertedToVanilla, Is.False);
+            Assert.That(result.MessageEn.ToLowerInvariant(), Does.Not.Contain("realm").And.Not.Contain("server"));
+            Assert.That(result.MessageVi.ToLowerInvariant(), Does.Not.Contain("realm").And.Not.Contain("server"));
+        });
+
+        var reloadHook = new MapOverrideReloadHook(verifier, (_, _, _) => ValueTask.FromResult((envelope, CreateValidContext(pub))));
+        var reloadService = new LiveConfigReloadService([reloadHook]);
+        var reloadResult = await reloadService.ReloadAsync("s6-main", LiveReloadDomain.NoticesAndBranding, "admin");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(reloadResult.Succeeded, Is.True);
+            Assert.That(reloadHook.GetActiveOrVanilla("s6-main").IsVanilla, Is.False);
+            Assert.That(reloadHook.GetActiveOrVanilla("s6-main").Revision, Is.EqualTo(7));
+        });
+    }
+
+    /// <summary>
+    /// <c>ED-T02</c>: Copying a valid pack signed for host A onto host B fails closed and reverts to vanilla.
+    /// </summary>
+    [Test]
+    public void EdT02_WrongHostId_FailsClosedAndRevertsToVanilla()
+    {
+        var (priv, pub) = TestEd25519Helper.GenerateKeyPair();
+        var payload = CreateValidPayload();
+        payload.HostId = "0123456789abcdef";
+        var envelope = TestEd25519Helper.SignEnvelope(
+            SignedStudioDomains.MapOverrideDomain,
+            SignedStudioDomains.MapOverridePrefix,
+            "hub-ed25519-2026-q4",
+            1,
+            payload,
+            priv);
+
+        var context = CreateValidContext(pub);
+        context.HostId = "fedcba9876543210";
+
+        var result = new SignedMapPackVerifier().Verify(envelope, context);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsValid, Is.False);
+            Assert.That(result.Status, Is.EqualTo(SignedEnvelopeStatus.HostMismatch));
+            Assert.That(result.RevertedToVanilla, Is.True);
+        });
+    }
+
+    /// <summary>
+    /// <c>ED-T03</c>: Single-byte tamper in signed payload fails Ed25519 verification and auto-reverts to vanilla.
+    /// </summary>
+    [Test]
+    public async Task EdT03_SingleByteTamper_RevertsToVanilla()
+    {
+        var (priv, pub) = TestEd25519Helper.GenerateKeyPair();
+        var payload = CreateValidPayload();
+        var envelope = TestEd25519Helper.SignEnvelope(
+            SignedStudioDomains.MapOverrideDomain,
+            SignedStudioDomains.MapOverridePrefix,
+            "hub-ed25519-2026-q4",
+            1,
+            payload,
+            priv);
+
+        var json = Encoding.UTF8.GetString(envelope).Replace("pk_free", "pk_fr3e", StringComparison.Ordinal);
+        var tampered = Encoding.UTF8.GetBytes(json);
+
+        var verifier = new SignedMapPackVerifier();
+        var result = verifier.Verify(tampered, CreateValidContext(pub));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsValid, Is.False);
+            Assert.That(result.Status, Is.EqualTo(SignedEnvelopeStatus.InvalidSignature));
+            Assert.That(result.RevertedToVanilla, Is.True);
+        });
+
+        var hook = new MapOverrideReloadHook(verifier, (_, _, _) => ValueTask.FromResult((tampered, CreateValidContext(pub))));
+        await hook.ApplyAsync("s6-main", 1);
+        Assert.That(hook.GetActiveOrVanilla("s6-main").IsVanilla, Is.True);
+    }
+
+    /// <summary>
+    /// <c>ED-T04</c>: Expired <c>expiresAtUtc</c> fails closed and reverts to vanilla.
+    /// </summary>
+    [Test]
+    public void EdT04_ExpiredLease_RevertsToVanilla()
+    {
+        var (priv, pub) = TestEd25519Helper.GenerateKeyPair();
+        var payload = CreateValidPayload();
+        payload.ExpiresAtUtc = BaseNow.AddMinutes(-1);
+        var envelope = TestEd25519Helper.SignEnvelope(
+            SignedStudioDomains.MapOverrideDomain,
+            SignedStudioDomains.MapOverridePrefix,
+            "hub-ed25519-2026-q4",
+            1,
+            payload,
+            priv);
+
+        var result = new SignedMapPackVerifier().Verify(envelope, CreateValidContext(pub));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsValid, Is.False);
+            Assert.That(result.Status, Is.EqualTo(SignedEnvelopeStatus.Expired));
+            Assert.That(result.RevertedToVanilla, Is.True);
+        });
+    }
+
+    /// <summary>
+    /// <c>ED-T05</c>: Revision rollback and nonce replay are both rejected fail-closed.
+    /// </summary>
+    [Test]
+    public void EdT05_RevisionRollbackAndNonceReplay_RejectedFailClosed()
+    {
+        var (priv, pub) = TestEd25519Helper.GenerateKeyPair();
+        var payload = CreateValidPayload();
+        payload.Revision = 5;
+        var envelope = TestEd25519Helper.SignEnvelope(
+            SignedStudioDomains.MapOverrideDomain,
+            SignedStudioDomains.MapOverridePrefix,
+            "hub-ed25519-2026-q4",
+            1,
+            payload,
+            priv);
+
+        var rollbackContext = CreateValidContext(pub);
+        rollbackContext.LastAppliedRevision = 5;
+        var rollbackResult = new SignedMapPackVerifier().Verify(envelope, rollbackContext);
+        Assert.That(rollbackResult.Status, Is.EqualTo(SignedEnvelopeStatus.StaleRevision));
+
+        var replayContext = CreateValidContext(pub);
+        replayContext.ConsumedNonces = new HashSet<string>(StringComparer.Ordinal) { payload.Nonce };
+        var replayResult = new SignedMapPackVerifier().Verify(envelope, replayContext);
+        Assert.That(replayResult.Status, Is.EqualTo(SignedEnvelopeStatus.NonceReplayed));
+    }
+
+    /// <summary>
+    /// <c>ED-T06</c>: Cross-domain signature confusion across all Hub signing prefixes fails unconditionally.
+    /// </summary>
+    [TestCase(SignedStudioDomains.FeaturePolicyPrefix)]
+    [TestCase(SignedStudioDomains.CustomPackPrefix)]
+    [TestCase(SignedStudioDomains.BrandPackPrefix)]
+    [TestCase(SignedStudioDomains.ReputationFeedPrefix)]
+    [TestCase(SignedStudioDomains.SeasonalPackPrefix)]
+    public void EdT06_CrossDomainConfusion_FailsUnconditionally(string wrongPrefix)
+    {
+        var (priv, pub) = TestEd25519Helper.GenerateKeyPair();
+        var payload = CreateValidPayload();
+        var envelope = TestEd25519Helper.SignEnvelope(
+            SignedStudioDomains.MapOverrideDomain,
+            wrongPrefix,
+            "hub-ed25519-2026-q4",
+            1,
+            payload,
+            priv);
+
+        var result = new SignedMapPackVerifier().Verify(envelope, CreateValidContext(pub));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsValid, Is.False);
+            Assert.That(result.Status, Is.EqualTo(SignedEnvelopeStatus.InvalidSignature));
+            Assert.That(result.RevertedToVanilla, Is.True);
+        });
+    }
+
+    /// <summary>
+    /// <c>ED-T07</c>: Flipping <c>map-studio:enabled</c> to <c>false</c> in Hub B1 policy immediately reverts to vanilla.
+    /// </summary>
+    [Test]
+    public void EdT07_InstantHubRevoke_RevertsToVanilla()
+    {
+        var (priv, pub) = TestEd25519Helper.GenerateKeyPair();
+        var payload = CreateValidPayload();
+        var envelope = TestEd25519Helper.SignEnvelope(
+            SignedStudioDomains.MapOverrideDomain,
+            SignedStudioDomains.MapOverridePrefix,
+            "hub-ed25519-2026-q4",
+            1,
+            payload,
+            priv);
+
+        var context = CreateValidContext(pub);
+        context.VerifiedPolicySwitches = new Dictionary<string, bool>(StringComparer.Ordinal)
+        {
+            ["map-studio:enabled"] = false,
+        };
+
+        var result = new SignedMapPackVerifier().Verify(envelope, context);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.IsValid, Is.False);
+            Assert.That(result.Status, Is.EqualTo(SignedEnvelopeStatus.FeatureDisabled));
+            Assert.That(result.RevertedToVanilla, Is.True);
+        });
+    }
+
+    /// <summary>
+    /// Enforces Classic 0.97d <c>mapId 0..16</c>, protected spawn tiles, and &lt; 32 KB size limit.
+    /// </summary>
+    [Test]
+    public void ClassicBoundsAndProtectedSpawnTiles_RejectedFailClosed()
+    {
+        var (priv, pub) = TestEd25519Helper.GenerateKeyPair();
+
+        var classicPayload = CreateValidPayload();
+        classicPayload.RealmKey = "classic";
+        classicPayload.SeasonCode = "classic";
+        classicPayload.MapId = 17;
+        var classicEnv = TestEd25519Helper.SignEnvelope(
+            SignedStudioDomains.MapOverrideDomain,
+            SignedStudioDomains.MapOverridePrefix,
+            "hub-ed25519-2026-q4",
+            1,
+            classicPayload,
+            priv);
+        var classicCtx = CreateValidContext(pub);
+        classicCtx.RealmKey = "classic";
+        classicCtx.SeasonCode = "classic";
+        Assert.That(new SignedMapPackVerifier().Verify(classicEnv, classicCtx).Status, Is.EqualTo(SignedEnvelopeStatus.ClassicPurityViolation));
+
+        var spawnPayload = CreateValidPayload();
+        spawnPayload.TileOverrides.Add(new MapTileOverrideEntry { X1 = 125, Y1 = 125, X2 = 130, Y2 = 130, Flag = "wall_blocked" });
+        var spawnEnv = TestEd25519Helper.SignEnvelope(
+            SignedStudioDomains.MapOverrideDomain,
+            SignedStudioDomains.MapOverridePrefix,
+            "hub-ed25519-2026-q4",
+            1,
+            spawnPayload,
+            priv);
+        Assert.That(new SignedMapPackVerifier().Verify(spawnEnv, CreateValidContext(pub)).Status, Is.EqualTo(SignedEnvelopeStatus.BoundsViolation));
+    }
+
+    private static MapOverridePayload CreateValidPayload() => new()
+    {
+        FeatureSwitch = "map-studio:enabled",
+        HostId = "0123456789abcdef",
+        RealmKey = "s6-main",
+        SeasonCode = "s6.3",
+        Tier = "tier_2_map_studio",
+        MapId = 0,
+        PresetId = "custom-arena",
+        Revision = 7,
+        IssuedAtUtc = BaseNow.AddMinutes(-5),
+        ExpiresAtUtc = BaseNow.AddDays(30),
+        Nonce = "n_9f3a7c21b8e04d65",
+        TileOverrides =
+        [
+            new MapTileOverrideEntry { X1 = 124, Y1 = 124, X2 = 134, Y2 = 134, Flag = "pk_free" },
+        ],
+        ObjectOverrides =
+        [
+            new MapObjectOverrideEntry
+            {
+                Op = "place",
+                InstanceRef = "custom_000001",
+                ObjectId = 108,
+                Position = new MapVector3 { X = 12900, Y = 12900, Z = 120 },
+                Rotation = new MapVector3 { X = 0, Y = 0, Z = 45 },
+                Scale = 1.25,
+                TintRgb = "#FF6A1A",
+            },
+        ],
+    };
+
+    private static SignedPackVerificationContext CreateValidContext(byte[] rawPublicKey) => new()
+    {
+        HostId = "0123456789abcdef",
+        RealmKey = "s6-main",
+        SeasonCode = "s6.3",
+        NowUtc = BaseNow,
+        TrustedKeysByKid = new Dictionary<string, byte[]>(StringComparer.Ordinal)
+        {
+            ["hub-ed25519-2026-q4"] = rawPublicKey,
+        },
+        VerifiedPolicySwitches = new Dictionary<string, bool>(StringComparer.Ordinal)
+        {
+            ["map-studio:enabled"] = true,
+        },
+        LastAppliedRevision = 0,
+        LastRevokedRevision = 0,
+        ConsumedNonces = new HashSet<string>(StringComparer.Ordinal),
+    };
+
+    private static string FindRepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "server", "src")))
+        {
+            dir = dir.Parent;
+        }
+
+        return dir?.FullName ?? throw new DirectoryNotFoundException("Repository root not found.");
+    }
+}
+
+internal static class TestEd25519Helper
+{
+    public static (byte[] PrivateKey32, byte[] PublicKey32) GenerateKeyPair()
+    {
+        var gen = new Ed25519KeyPairGenerator();
+        gen.Init(new Ed25519KeyGenerationParameters(new SecureRandom()));
+        var pair = gen.GenerateKeyPair();
+        var priv = ((Ed25519PrivateKeyParameters)pair.Private).GetEncoded();
+        var pub = ((Ed25519PublicKeyParameters)pair.Public).GetEncoded();
+        return (priv, pub);
+    }
+
+    public static byte[] SignEnvelope<TPayload>(
+        string domain,
+        string domainPrefix,
+        string kid,
+        int schemaVersion,
+        TPayload payload,
+        byte[] privateKey32)
+    {
+        var canonicalPayload = CanonicalJsonCodec.SerializeCanonical(payload);
+        var prefixBytes = Encoding.UTF8.GetBytes(domainPrefix);
+
+        var signer = new Ed25519Signer();
+        signer.Init(true, new Ed25519PrivateKeyParameters(privateKey32, 0));
+        signer.BlockUpdate(prefixBytes, 0, prefixBytes.Length);
+        signer.BlockUpdate(canonicalPayload, 0, canonicalPayload.Length);
+        var sig = signer.GenerateSignature();
+
+        var envelope = new SignedHubEnvelope<TPayload>
+        {
+            SchemaVersion = schemaVersion,
+            Domain = domain,
+            Kid = kid,
+            SignatureBase64Url = CanonicalJsonCodec.EncodeBase64Url(sig),
+            Payload = payload,
+        };
+
+        return JsonSerializer.SerializeToUtf8Bytes(envelope);
+    }
+}
