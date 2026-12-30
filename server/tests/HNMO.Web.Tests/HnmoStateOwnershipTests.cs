@@ -29,7 +29,7 @@ public sealed class HnmoStateOwnershipTests
         "customRanks", "duplicateItems", "economy.dailySnapshot", "escrow", "eventAlerts", "giftBox.activity", "giftBox.coinsHeld", "giftBox.letter",
         "giftBox.send", "giftCodes", "gm.permissions", "gmManager", "guilds", "hostWindow", "itemMarket", "itemStacks.account",
         "jewelBank", "liveViewAlerts", "liveViewConfig", "liveViewHistory", "luckyNumber", "marriage", "missions", "moneyGates", "mountChain", "multiVault.account", "multiVault.storage",
-        "news", "offlineWhispers", "onboarding", "partyOptions", "playerRanking", "playerStore.pendingLock", "playerStore.pendingSale", "qol", "resets",
+        "news", "offlineWhispers", "onboarding", "partyOptions", "playerInspect.hideEquipment.account", "playerInspect.hideEquipment.char", "playerRanking", "playerStore.pendingLock", "playerStore.pendingSale", "qol", "resets",
         "s6Events", "s9.muun", "s9Events", "seasonPlan", "serverRates", "stateRetention", "storage.overflow.corrupt",
         "storage.overflow.items", "storage.overflow.notices", "talismans", "timetable", "topRaces", "topUpMilestones", "unpaidCoinGrants",
         "websiteStripeTestCheckout", "websiteTestTopUp", "websiteTestTopUpOrders", "websiteHallOfFame.month", "websiteTracker.optOut", "worldBosses",
