@@ -401,14 +401,14 @@ public class CashShopActions
 
     private static IReadOnlyList<CashShopStorageItem> SanitizeForDisplay(IReadOnlyList<CashShopStorageItem> items)
     {
-        if (!items.Any(x => CashShopBoughtProduct.IsLegacySnapshotPayload(x.GiftMessage)))
+        if (!items.Any(x => CashShopBoughtProduct.IsLegacySnapshotPayload(x.GiftMessage, x.Id)))
         {
             return items;
         }
 
         return
         [
-            .. items.Select(item => CashShopBoughtProduct.IsLegacySnapshotPayload(item.GiftMessage)
+            .. items.Select(item => CashShopBoughtProduct.IsLegacySnapshotPayload(item.GiftMessage, item.Id)
                 ? new CashShopStorageItem
                 {
                     Id = item.Id,
@@ -417,7 +417,7 @@ public class CashShopActions
                     PriceSequence = item.PriceSequence,
                     IsGift = item.IsGift,
                     GiftSenderName = item.GiftSenderName,
-                    GiftMessage = CashShopBoughtProduct.SanitizeGiftMessage(item.GiftMessage),
+                    GiftMessage = CashShopBoughtProduct.SanitizeGiftMessage(item.GiftMessage, item.Id),
                     AddedAt = item.AddedAt,
                     ItemGroup = item.ItemGroup,
                     ItemNumber = item.ItemNumber,

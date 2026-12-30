@@ -178,7 +178,7 @@ internal sealed class Group1PlugInsTests : GameContextTestBase
         monsterDef.MoveDelay = TimeSpan.FromMilliseconds(10);
         monsterDef.AttackDelay = TimeSpan.FromMilliseconds(10);
 
-        var monster = new Monster(spawnArea, monsterDef, map, RealmKind.SeasonSix);
+        var monster = new Monster(spawnArea, monsterDef, map, RealmKind.SeasonSix, clock: this.World.Clock);
         var ai = new BasicMonsterIntelligence(monster);
         monster.Position = new Point(10, 10);
         await monster.SpawnAsync().ConfigureAwait(false);
@@ -193,7 +193,7 @@ internal sealed class Group1PlugInsTests : GameContextTestBase
         ai.RegisterHit(farPlayer);
         Assert.That(ai.Target, Is.SameAs(farPlayer));
 
-        // Pull monster beyond MoveRange(4) + LeashExtraRange(2) = 6 tiles and hurt it -> leashes and heals to full.
+        // Pull monster beyond MoveRange(4) + LeashExtraRange(2) = 6 tiles and hurt it -> leashes immediately without healing before 10s cooldown.
         var maxHp = monster.CurrentHealth;
         var hit = new HitResult(new HitInfo(200, 0, DamageAttributes.Undefined));
         await monster.TakeHitAsync(hit, farPlayer).ConfigureAwait(false);
@@ -201,6 +201,11 @@ internal sealed class Group1PlugInsTests : GameContextTestBase
         monster.Position = new Point(25, 25);
         await ai.ActAsync().ConfigureAwait(false);
         Assert.That(ai.Target, Is.Null);
+        Assert.That(monster.CurrentHealth, Is.EqualTo(maxHp - 200));
+
+        // After 10 seconds without a player hit, leashing restores health to full.
+        this.World.Clock.Advance(TimeSpan.FromSeconds(10).TotalMilliseconds);
+        await ai.ActAsync().ConfigureAwait(false);
         Assert.That(monster.CurrentHealth, Is.EqualTo(maxHp));
 
         await map.RemoveAsync(monster).ConfigureAwait(false);

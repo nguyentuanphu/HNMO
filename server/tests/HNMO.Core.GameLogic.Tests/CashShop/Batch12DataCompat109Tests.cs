@@ -34,20 +34,23 @@ internal sealed class Batch12DataCompat109Tests : CashShopTestBase
         legacy.PriceSequence = product.PriceSequence;
         legacy.IsGift = true;
         legacy.GiftSenderName = "OldPal";
-        legacy.GiftMessage = """{"itemGroup":14,"itemNumber":21,"itemLevel":6,"quantity":1,"duration":"02:00:00","message":"Enjoy!"}""";
+        legacy.GiftMessage = $$$"""{"Kind":"cash-shop-bought-product-v1","StorageItemId":"{{{legacy.Id}}}","itemGroup":14,"itemNumber":21,"itemLevel":6,"quantity":1,"duration":"02:00:00","message":"Enjoy!"}""";
         legacy.AddedAt = this.World.Clock.UtcNow;
 
         var expectedExpiry = this.World.Clock.UtcNow + TimeSpan.FromHours(2);
         this.Views.TakeLog();
         await this.Actions.ShowStorageAsync(this.Player, 1, isGiftStorage: true).ConfigureAwait(false);
         var storageLog = string.Join(" | ", this.Views.TakeLog());
+        var verifiedNoMessage = $$$"""{"Kind":"cash-shop-bought-product-v1","StorageItemId":"{{{legacy.Id}}}","group":14,"number":21,"duration":60}""";
+        const string forgedJson = """{"group":14,"number":21,"duration":60}""";
         Assert.Multiple(() =>
         {
             Assert.That(storageLog, Does.Not.Contain("itemGroup"));
             Assert.That(storageLog, Does.Not.Contain("itemNumber"));
-            Assert.That(CashShopBoughtProduct.SanitizeGiftMessage(legacy.GiftMessage), Is.EqualTo("Enjoy!"));
-            Assert.That(CashShopBoughtProduct.SanitizeGiftMessage("""{"group":14,"number":21,"duration":60}"""), Is.Empty);
-            Assert.That(CashShopBoughtProduct.SanitizeGiftMessage("Happy birthday!"), Is.EqualTo("Happy birthday!"));
+            Assert.That(CashShopBoughtProduct.SanitizeGiftMessage(legacy.GiftMessage, legacy.Id), Is.EqualTo("Enjoy!"));
+            Assert.That(CashShopBoughtProduct.SanitizeGiftMessage(verifiedNoMessage, legacy.Id), Is.Empty);
+            Assert.That(CashShopBoughtProduct.SanitizeGiftMessage(forgedJson, legacy.Id), Is.EqualTo(forgedJson));
+            Assert.That(CashShopBoughtProduct.SanitizeGiftMessage("Happy birthday!", legacy.Id), Is.EqualTo("Happy birthday!"));
         });
 
         // Catalog removed after purchase; legacy GiftMessage snapshot still delivers originalDef + level 6 + 2h duration.
@@ -98,7 +101,7 @@ internal sealed class Batch12DataCompat109Tests : CashShopTestBase
         missing.AccountId = ((Model.Account)this.Player.Account!).Id;
         missing.ProductSequence = product.ProductSequence;
         missing.PriceSequence = product.PriceSequence;
-        missing.GiftMessage = """{"group":14,"number":999,"level":0,"quantity":1}""";
+        missing.GiftMessage = $$$"""{"Kind":"cash-shop-bought-product-v1","StorageItemId":"{{{missing.Id}}}","group":14,"number":999,"level":0,"quantity":1}""";
         missing.AddedAt = this.World.Clock.UtcNow.AddSeconds(1);
 
         this.Views.TakeLog();

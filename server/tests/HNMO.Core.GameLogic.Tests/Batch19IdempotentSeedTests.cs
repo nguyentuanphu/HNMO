@@ -207,11 +207,13 @@ internal sealed class Batch19IdempotentSeedTests
             GiftMessage = """{"itemGroup":14,"itemNumber":21,"itemLevel":1,"quantity":1,"message":"Hi!"}""",
         };
 
+        var legacyId = Guid.NewGuid();
         var legacyRow = new Model.CashShopStorageItem
         {
+            Id = legacyId,
             ProductSequence = 11,
             PriceSequence = 2,
-            GiftMessage = """{"itemGroup":14,"itemNumber":21,"itemLevel":6,"quantity":2,"duration":"02:00:00","message":"Enjoy!"}""",
+            GiftMessage = $$$"""{"Kind":"cash-shop-bought-product-v1","StorageItemId":"{{{legacyId}}}","itemGroup":14,"itemNumber":21,"itemLevel":6,"quantity":2,"duration":"02:00:00","message":"Enjoy!"}""",
         };
 
         var dbOk1 = CashShopBoughtProduct.TryReadFrom(dbRow, config, out var dbSnap1);
@@ -221,8 +223,8 @@ internal sealed class Batch19IdempotentSeedTests
         var legOk1 = CashShopBoughtProduct.TryReadLegacyGiftMessage(legacyRow, config, out var legSnap1, out var hasLegacy1);
         var legOk2 = CashShopBoughtProduct.TryReadLegacyGiftMessage(legacyRow, config, out var legSnap2, out var hasLegacy2);
 
-        var sanitized1 = CashShopBoughtProduct.SanitizeGiftMessage(legacyRow.GiftMessage);
-        var sanitized2 = CashShopBoughtProduct.SanitizeGiftMessage(legacyRow.GiftMessage);
+        var sanitized1 = CashShopBoughtProduct.SanitizeGiftMessage(legacyRow.GiftMessage, legacyRow.Id);
+        var sanitized2 = CashShopBoughtProduct.SanitizeGiftMessage(legacyRow.GiftMessage, legacyRow.Id);
 
         Assert.Multiple(() =>
         {

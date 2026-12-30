@@ -150,6 +150,9 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
     /// <summary>Gets or sets a value indicating whether it can neither be poisoned nor bleed.</summary>
     internal bool IsLifeless { get; set; }
 
+    /// <summary>Gets the clock used by this NPC for combat timers, delays, and respawns.</summary>
+    internal IClock Clock => this._clock;
+
     /// <summary>Gets the random source.</summary>
     protected IRandomizer Randomizer { get; }
 

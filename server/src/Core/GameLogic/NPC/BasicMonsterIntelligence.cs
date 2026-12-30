@@ -23,10 +23,14 @@ using HNMO.Pathfinding;
 /// <param name="monster">The monster.</param>
 public class BasicMonsterIntelligence(Monster monster) : INpcIntelligence
 {
+    /// <summary>Minimum elapsed time without a player hit before a leashing monster restores health to full.</summary>
+    public static readonly TimeSpan LeashHealCooldown = TimeSpan.FromSeconds(10);
+
     /// <summary>How much further than it sees a monster follows its target.</summary>
     private const int FollowMargin = 2;
 
     private Goal? _goal;
+    private long _lastPlayerHitUtcTicks = -1;
 
     /// <summary>Gets the target at the moment.</summary>
     public IAttackable? Target => this._goal?.Target;
@@ -74,6 +78,11 @@ public class BasicMonsterIntelligence(Monster monster) : INpcIntelligence
     /// <inheritdoc />
     public virtual void RegisterHit(ICombatant attacker)
     {
+        if (attacker.Kind == CombatantKind.Player || attacker.Owner?.Kind == CombatantKind.Player)
+        {
+            Interlocked.Exchange(ref this._lastPlayerHitUtcTicks, monster.Clock.UtcNow.ToUniversalTime().Ticks);
+        }
+
         if (attacker is IAttackable target && attacker != monster.SummonedBy)
         {
             if (MonsterAiRulesPlugIn.GetSettings(monster.CurrentMap.GameContext) is { ChaseAttacker: false }
@@ -88,6 +97,9 @@ public class BasicMonsterIntelligence(Monster monster) : INpcIntelligence
 
     /// <inheritdoc />
     public virtual void Forget() => this._goal = null;
+
+    /// <summary>Clears the recorded last player hit timestamp on spawn or respawn.</summary>
+    internal void ResetLastPlayerHit() => Interlocked.Exchange(ref this._lastPlayerHitUtcTicks, -1);
 
     /// <summary>Determines whether it attacks somebody who can be attacked and is in its view.</summary>
     /// <param name="target">The other one.</param>
@@ -242,7 +254,10 @@ public class BasicMonsterIntelligence(Monster monster) : INpcIntelligence
             return false;
         }
 
-        healOnLeash = rules.HealToFullOnLeash;
+        var lastHitTicks = Interlocked.Read(ref this._lastPlayerHitUtcTicks);
+        var healCooldownElapsed = lastHitTicks < 0
+            || monster.Clock.UtcNow.ToUniversalTime() - new DateTime(lastHitTicks, DateTimeKind.Utc) >= LeashHealCooldown;
+        healOnLeash = rules.HealToFullOnLeash && healCooldownElapsed;
         return true;
     }
 

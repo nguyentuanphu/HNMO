@@ -26,6 +26,9 @@ public sealed record CashShopBoughtProduct(
     int Quantity,
     TimeSpan Duration)
 {
+    /// <summary>Required exact ordinal <c>Kind</c> marker for verified legacy 1.0.9 bought-product snapshots.</summary>
+    public const string LegacyGiftSnapshotKind = "cash-shop-bought-product-v1";
+
     private static readonly ConcurrentDictionary<Guid, CashShopBoughtProduct> Snapshots = new();
 
     /// <summary>Determines whether <paramref name="storageItem"/> has persisted snapshot columns populated.</summary>
@@ -114,7 +117,7 @@ public sealed record CashShopBoughtProduct(
         ArgumentNullException.ThrowIfNull(storageItem);
         snapshot = null;
         hasLegacySnapshot = false;
-        if (!TryParseLegacySnapshotObject(storageItem.GiftMessage, out var root))
+        if (!TryParseLegacySnapshotObject(storageItem.GiftMessage, storageItem.Id, out var root))
         {
             return false;
         }
@@ -150,17 +153,18 @@ public sealed record CashShopBoughtProduct(
         }
     }
 
-    /// <summary>Returns user-facing gift text, stripping legacy 1.0.9 JSON snapshot payloads so raw JSON is never sent to clients.</summary>
+    /// <summary>Returns user-facing gift text, stripping verified legacy 1.0.9 JSON snapshot payloads so raw JSON is never sent to clients.</summary>
     /// <param name="giftMessage">The stored gift message.</param>
-    /// <returns>The sanitized plain-text gift message, or empty string when a machine JSON payload has no user message.</returns>
-    public static string SanitizeGiftMessage(string? giftMessage)
+    /// <param name="storageItemId">The owning <see cref="CashShopStorageItem.Id"/> used to verify the snapshot marker.</param>
+    /// <returns>The sanitized plain-text gift message, or empty string when a verified snapshot payload has no user message.</returns>
+    public static string SanitizeGiftMessage(string? giftMessage, Guid storageItemId)
     {
         if (string.IsNullOrEmpty(giftMessage))
         {
             return string.Empty;
         }
 
-        if (!TryParseLegacySnapshotObject(giftMessage, out var root))
+        if (!TryParseLegacySnapshotObject(giftMessage, storageItemId, out var root))
         {
             return giftMessage;
         }
@@ -182,12 +186,13 @@ public sealed record CashShopBoughtProduct(
         }
     }
 
-    /// <summary>Determines whether <paramref name="giftMessage"/> contains a machine JSON snapshot payload.</summary>
+    /// <summary>Determines whether <paramref name="giftMessage"/> contains a verified legacy bought-product JSON snapshot payload for <paramref name="storageItemId"/>.</summary>
     /// <param name="giftMessage">The stored gift message.</param>
-    /// <returns><c>true</c> if it parses as a legacy snapshot JSON object; otherwise, <c>false</c>.</returns>
-    public static bool IsLegacySnapshotPayload(string? giftMessage)
+    /// <param name="storageItemId">The owning <see cref="CashShopStorageItem.Id"/>.</param>
+    /// <returns><c>true</c> if it parses as a verified legacy snapshot JSON object; otherwise, <c>false</c>.</returns>
+    public static bool IsLegacySnapshotPayload(string? giftMessage, Guid storageItemId)
     {
-        if (!TryParseLegacySnapshotObject(giftMessage, out var doc))
+        if (!TryParseLegacySnapshotObject(giftMessage, storageItemId, out var doc))
         {
             return false;
         }
@@ -240,10 +245,10 @@ public sealed record CashShopBoughtProduct(
         Duration = this.Duration,
     };
 
-    private static bool TryParseLegacySnapshotObject(string? raw, out JsonDocument document)
+    private static bool TryParseLegacySnapshotObject(string? raw, Guid storageItemId, out JsonDocument document)
     {
         document = null!;
-        if (string.IsNullOrWhiteSpace(raw))
+        if (storageItemId == Guid.Empty || string.IsNullOrWhiteSpace(raw))
         {
             return false;
         }
@@ -264,6 +269,23 @@ public sealed record CashShopBoughtProduct(
             }
 
             var obj = parsed.RootElement;
+            if (!TryGetPropertyIgnoreCase(obj, "kind", out var kindProp)
+                || kindProp.ValueKind != JsonValueKind.String
+                || !string.Equals(kindProp.GetString(), LegacyGiftSnapshotKind, StringComparison.Ordinal))
+            {
+                parsed.Dispose();
+                return false;
+            }
+
+            if (!TryGetPropertyIgnoreCase(obj, "storageItemId", out var idProp)
+                || idProp.ValueKind != JsonValueKind.String
+                || !Guid.TryParse(idProp.GetString(), out var payloadStorageItemId)
+                || payloadStorageItemId != storageItemId)
+            {
+                parsed.Dispose();
+                return false;
+            }
+
             var looksLikeSnapshot =
                 HasProperty(obj, "itemGroup")
                 || HasProperty(obj, "itemNumber")
