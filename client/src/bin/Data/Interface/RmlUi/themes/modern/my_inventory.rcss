@@ -23,6 +23,9 @@
 	top: 7px;
 	height: 36px;
 }
+.inv-header-rail .modern-header-text-px {
+	top: 13px;
+}
 
 /* Drag handle -- pointer-events/drag are force-set in C++ by UI::RmlBridge::MakeDraggable();
    cursor here is purely cosmetic. Color/font come from .modern-header-title-px (shared with
@@ -46,18 +49,19 @@
    (active vs. inactive), not part of modern's chrome palette. */
 .option-label {
 	position: absolute;
-	top: 32px;
+	top: 29px;
+	height: 13px;
+	line-height: 13px;
 	width: 95px;
-	height: 12px;
 	text-align: center;
 	font-family: "token(font-body)";
 	font-weight: normal;
-	font-size: 10px;
-	color: #666666;
+	font-size: 9px;
+	color: token(text-muted);
 	pointer-events: auto;
 	cursor: default;
 }
-.option-label.active { color: #ffcc1a; }
+.option-label.active { color: token(accent-gold-hover); font-weight: bold; }
 .option-label-set { left: 0; }
 .option-label-socket { left: 95px; }
 

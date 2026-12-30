@@ -6,7 +6,7 @@
 #title {
 	position: absolute;
 	left: 0;
-	top: 13px;
+	top: 10px;
 	width: 100%;
 	text-align: center;
 	color: token(text-warm);
@@ -21,28 +21,42 @@
 	position: absolute;
 	left: 12px;
 	top: 48px;
-	width: 112px;
+	width: 166px;
 	height: 22px;
-	background-color: token(surface-panel);
-	border-radius: token(radius-sm)dp;
+	background-color: #0b0d0a;
+	border: 1px token(border-inner);
+	border-radius: token(radius-sm)px;
+	box-sizing: border-box;
+	box-shadow: inset 0 1px 3px rgba(0, 0, 0, 180);
 }
 .tab-btn {
 	position: absolute;
 	top: 0;
-	width: 56px;
-	height: 22px;
+	width: 82px;
+	height: 20px;
+	box-sizing: border-box;
 	text-align: center;
-	line-height: 22px;
-	font-size: 12px;
+	line-height: 20px;
+	font-size: 10.5px;
+	font-family: "token(font-body)";
 	color: token(text-secondary);
 	cursor: pointer;
 	pointer-events: auto;
 	white-space: nowrap;
 	overflow: hidden;
 }
-.tab-btn.active { color: token(text-warm); background-color: token(accent-steel); border-radius: token(radius-sm)dp; }
+.tab-btn:hover { color: token(text-primary); }
+.tab-btn.active {
+	color: token(text-warm);
+	font-weight: bold;
+	background-color: #1f1b12;
+	decorator: linear-gradient(to bottom, #2d2617, #15140e);
+	border: 1px token(border-hover);
+	border-bottom-color: #8f6922;
+	border-radius: token(radius-sm)px;
+}
 .tab-btn-darkhorse { left: 0; }
-.tab-btn-darkspirit { left: 56px; }
+.tab-btn-darkspirit { left: 82px; }
 
 .pet-tab { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
 
@@ -63,19 +77,21 @@
 	display: block;
 	position: absolute;
 	left: 0;
-	top: 25px;
+	top: 27px;
 	width: 100%;
 	text-align: center;
-	font-size: 12px;
+	font-size: 10px;
 	font-family: "token(font-body)";
-	color: token(text-primary);
+	color: token(text-secondary);
 	pointer-events: none;
 }
 
 .gbox-content-fill {
 	position: absolute;
-	background-color: token(surface-panel);
-	border-radius: token(radius-sm)dp;
+	background-color: token(surface-recessed);
+	border: 1px token(border-inner);
+	border-radius: token(radius-sm)px;
+	box-shadow: inset 0 1px 6px rgba(0, 0, 0, 175);
 	pointer-events: none;
 }
 .gbox-title-text {

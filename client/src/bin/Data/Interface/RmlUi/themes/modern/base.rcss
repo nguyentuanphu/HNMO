@@ -1063,13 +1063,13 @@ input, select, textarea, .btn, [data-event-click] { drag: block; }
 	pointer-events: none;
 	background-color: token(metal-dark);
 	decorator:
-		linear-gradient(to bottom, rgba(205, 184, 129, 9), transparent 34%),
-		linear-gradient(to bottom, #15160f, #090a08);
+		linear-gradient(to bottom, rgba(0, 0, 0, 120), rgba(0, 0, 0, 25)),
+		linear-gradient(to bottom, #0d0f0b, #141610);
 	border: 1px token(border-rail);
 	border-radius: token(radius-sm)px;
 	box-shadow:
-		inset 0 1px 0 rgba(235, 218, 169, 12),
-		inset 0 -1px 0 #000000;
+		inset 0 1px 3px rgba(0, 0, 0, 200),
+		inset 0 -1px 0 rgba(235, 218, 169, 10);
 }
 .modern-wallet-coin-px {
 	position: absolute;
@@ -1081,17 +1081,17 @@ input, select, textarea, .btn, [data-event-click] { drag: block; }
 	border: 1px #8f6922;
 	border-radius: 4px;
 	background-color: #8f6922;
-	decorator: linear-gradient(to bottom, #d3aa4e, #8f6922);
+	decorator: linear-gradient(to bottom, #e5be5f, #8f6922);
 }
 .modern-wallet-label-px {
 	position: absolute;
 	left: 26px;
 	top: 50%;
-	margin-top: -4px;
-	font-size: 7px;
+	margin-top: -5px;
+	font-size: 8px;
 	letter-spacing: 0.06em;
 	text-transform: uppercase;
-	color: #77766f;
+	color: token(text-secondary);
 	font-family: "token(font-body)";
 }
 /* Sibling of .modern-wallet-px, not nested in it -- same reasoning as my_inventory.rcss's
@@ -1172,11 +1172,19 @@ input, select, textarea, .btn, [data-event-click] { drag: block; }
    bar that is also a drag handle). Each window's markup adds it with its own close event. */
 #frame_corner_close {
 	position: absolute;
-	top: 1px;
-	right: 3px;
-	width: 24px;
-	height: 22px;
+	top: 3px;
+	right: 5px;
+	width: 20px;
+	height: 20px;
 	cursor: pointer;
 	pointer-events: auto;
-	z-index: 1;
+	z-index: 2;
+	font-family: "DejaVu Sans";
+	font-size: 11px;
+	border-radius: 2px;
+	decorator: text("×" #8f8a7d center center);
+}
+#frame_corner_close:hover {
+	decorator: text("×" #e2c16d center center);
+	background-color: rgba(125, 25, 15, 95);
 }

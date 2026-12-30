@@ -21,6 +21,7 @@
 	display: none;
 }
 /* The close button of a window whose only one is the corner's (the chaos machine). */
+.s9-frame #frame_corner_close:hover { background-color: transparent; }
 .s9-frame #frame_corner_close.s9-button { display: block; pointer-events: auto; }
 .s9-frame .modern-header-rail-px, .s9-frame .docked-header-rail-fill, .s9-frame .inv-header-rail {
 	background-color: transparent;
@@ -51,7 +52,7 @@ body { --item-cell: 26px; }
 .s9-frame .frame-btn { position: absolute; pointer-events: auto; }
 /* The orbs and bars are the S9 art; the modern fills would cover them. Their readouts stay. */
 .s9-frame .gauge-fill { display: none; }
-.s9-frame #exp_track { background-color: transparent; border-width: 0px; }
+.s9-frame #exp_track { background-color: transparent; border-width: 0px; box-shadow: none; }
 .s9-frame #exp_fill { opacity: 0.6; }
 .s9-frame .slot-frame, .s9-frame .slot-fill {
 	background-color: transparent;

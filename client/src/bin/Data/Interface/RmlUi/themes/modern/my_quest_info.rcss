@@ -18,18 +18,21 @@
 	height: 22px;
 	display: flex;
 	flex-direction: row;
-	background-color: token(surface-panel);
-	border-radius: token(radius-sm)dp;
+	background-color: #0b0d0a;
+	border: 1px token(border-inner);
+	border-radius: token(radius-sm)px;
+	box-sizing: border-box;
+	box-shadow: inset 0 1px 3px rgba(0, 0, 0, 180);
 }
 .tab-btn {
 	position: relative;
 	flex: 1 1 auto;
 	min-width: 0;
-	height: 22px;
+	height: 20px;
 	padding: 0 2px;
 	box-sizing: border-box;
 	text-align: center;
-	line-height: 22px;
+	line-height: 20px;
 	font-size: 9.5px;
 	color: token(text-secondary);
 	cursor: pointer;
@@ -37,8 +40,17 @@
 	white-space: nowrap;
 	overflow: hidden;
 }
+.tab-btn:hover { color: token(text-primary); }
 .tab-label { display: block; box-sizing: border-box; width: 100%; padding: 0 2px; white-space: nowrap; }
-.tab-btn.active { color: token(text-warm); background-color: token(accent-steel); border-radius: token(radius-sm)dp; }
+.tab-btn.active {
+	color: token(text-warm);
+	font-weight: bold;
+	background-color: #1f1b12;
+	decorator: linear-gradient(to bottom, #2d2617, #15140e);
+	border: 1px token(border-hover);
+	border-bottom-color: #8f6922;
+	border-radius: token(radius-sm)px;
+}
 
 .quest-tab, .jobchange-tab, .castletemple-tab {
 	position: absolute;

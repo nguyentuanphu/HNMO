@@ -29,18 +29,20 @@
 	left: 0;
 	width: 190px;
 	text-align: center;
-	margin-top: -13px;
+	margin-top: -14px;
 }
 .shop-tax-rate-px {
 	display: block;
-	margin-top: 2px;
+	margin-top: 3px;
+	font-size: 8.5px;
+	color: token(text-secondary);
 }
 
 /* Repair/Repair-All buttons: same 37x26 chrome as every other CInventoryCtrl-owning window's
-   corner buttons (base.rcss's .modern-icon-btn-px). Both use the same repair glyph -- the native
-   buttons shared one identical sprite (newui_repair_00.tga) too, differing only by tooltip. */
+   corner buttons (base.rcss's .modern-icon-btn-px). */
 .shop-btn-repair     { left: 54px; }
 .shop-btn-repair-all { left: 98px; }
+.shop-repair-all-glyph { font-size: 10px; letter-spacing: -0.5px; }
 
 /* Repair-money strip: this window's own 10/355/170/24 native geometry (RenderRepairMoney()), not
    MyInventory's 15/366/160 gold-strip column -- overridden per .modern-wallet-px's own base.rcss
