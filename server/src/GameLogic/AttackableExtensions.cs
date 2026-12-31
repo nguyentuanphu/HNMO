@@ -329,9 +329,12 @@ public static class AttackableExtensions
             else
             {
                 var seasonKey = HNMO.Interfaces.HnmoSeasonInstance.Current;
-                var policy = DeveloperHub.EvaluateFeaturePolicy();
-                var s6S9Cfg = LiveReload.QuirksAndFunSettingsStore.Load().S6S9Quirks;
-                if (SeasonRules.S6S9QuirksEvaluator.IsToggleActive(seasonKey, policy, s6S9Cfg, static c => c.LegacyManaShieldAndSwellLifeUncapped))
+                var s6S9Cfg = LiveReload.QuirksAndFunSettingsStore.LoadRecent().S6S9Quirks;
+
+                // The hub's policy is read from its file every time: at a hit only when the host's switch is on.
+                if (s6S9Cfg is { LegacyManaShieldAndSwellLifeUncapped: true }
+                    && DeveloperHub.EvaluateFeaturePolicy() is var policy
+                    && SeasonRules.S6S9QuirksEvaluator.IsToggleActive(seasonKey, policy, s6S9Cfg, static c => c.LegacyManaShieldAndSwellLifeUncapped))
                 {
                     soulBarrierReduction = SeasonRules.S6S9QuirksEvaluator.EvaluateManaShieldReduction(seasonKey, policy, s6S9Cfg, soulBarrierReduction);
                 }

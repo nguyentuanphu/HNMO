@@ -38,6 +38,8 @@ public static class QuirksAndFunSettingsStore
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
     };
 
+    private const long RecentMilliseconds = 1000;
+
     private static readonly Lock CacheLock = new();
     private static readonly Lock FileLock = new();
     private static string? _settingsPathOverrideForTests;
@@ -46,6 +48,7 @@ public static class QuirksAndFunSettingsStore
     private static long _cachedWriteTicks;
     private static long _cachedLength;
     private static QuirksAndFunPersistedDocument _cachedDocument = new();
+    private static RecentDocument? _recent;
 
     /// <summary>Gets or sets an optional path override for deterministic unit tests.</summary>
     internal static string? SettingsPathOverrideForTests
@@ -83,6 +86,26 @@ public static class QuirksAndFunSettingsStore
             _cachedLength = 0;
             _cachedDocument = new QuirksAndFunPersistedDocument();
         }
+
+        Volatile.Write(ref _recent, null);
+    }
+
+    /// <summary>
+    /// Loads the persisted document for code which runs at every hit: the file is looked at once a second at most.
+    /// A change saved in this process counts at once, one of another process after a second.
+    /// </summary>
+    /// <returns>The loaded document.</returns>
+    public static QuirksAndFunPersistedDocument LoadRecent()
+    {
+        var now = Environment.TickCount64;
+        if (Volatile.Read(ref _recent) is { } recent && now - recent.LoadedAt < RecentMilliseconds)
+        {
+            return recent.Document;
+        }
+
+        var document = Load();
+        Volatile.Write(ref _recent, new RecentDocument(document, now));
+        return document;
     }
 
     /// <summary>Loads the persisted document (all toggles default OFF when missing or unreadable).</summary>
@@ -149,7 +172,7 @@ public static class QuirksAndFunSettingsStore
             return new PublicItemTrailSeasonConfig();
         }
 
-        var doc = Load(filePath);
+        var doc = string.IsNullOrWhiteSpace(filePath) ? LoadRecent() : Load(filePath);
         if (doc.PublicItemTrailByRealm is { Count: > 0 } byRealm
             && byRealm.TryGetValue(normalized, out var realmCfg)
             && realmCfg is not null)
@@ -231,6 +254,8 @@ public static class QuirksAndFunSettingsStore
 
         InvalidateCache();
     }
+
+    private sealed record RecentDocument(QuirksAndFunPersistedDocument Document, long LoadedAt);
 
     private static (bool Exists, long WriteTicks, long Length) ProbeFile(string path)
     {

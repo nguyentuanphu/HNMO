@@ -219,12 +219,8 @@ public sealed class PublicItemTrailWriter : IAsyncDisposable, IDisposable
             return false;
         }
 
-        if (!this._isHubEnabled())
-        {
-            return false;
-        }
-
-        return this._configStore.GetSeasonConfig(normalizedRealm).Enabled;
+        // The host's switch first: the hub's policy is read from its file every time, and this is asked for every dropped item.
+        return this._configStore.GetSeasonConfig(normalizedRealm).Enabled && this._isHubEnabled();
     }
 
     /// <summary>

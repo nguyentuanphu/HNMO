@@ -8,6 +8,7 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using HNMO.GameLogic.Inspect;
 using HNMO.GameLogic.ItemTrail;
+using HNMO.Web.AdminPanel.API;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -232,7 +233,7 @@ public static class PublicItemTrailEndpoints
     }
 
     private static string ResolveClientIpKey(HttpContext httpContext)
-        => httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        => WebsiteGiftCodeAddress.Read(httpContext) ?? "unknown";
 
     private sealed record CachedResponseEntry(PublicItemTrailResponseDto Response, DateTimeOffset ExpiresAtUtc);
 }

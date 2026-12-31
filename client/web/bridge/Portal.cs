@@ -3043,6 +3043,9 @@ internal sealed class Portal(
         try
         {
             using var outbound = this.ApiRequest(HttpMethod.Get, upstreamPath, apiKey: effectiveApiKey, baseUrl: targetBaseUrl);
+
+            // The game server limits each visitor; without the address, all visitors of the website would share one limit.
+            outbound.Headers.TryAddWithoutValidation("X-HNMO-Client-Address", context.Connection.RemoteIpAddress?.ToString());
             if (session is not null)
             {
                 outbound.Headers.TryAddWithoutValidation("X-HNMO-Player-Login", session.LoginName);
