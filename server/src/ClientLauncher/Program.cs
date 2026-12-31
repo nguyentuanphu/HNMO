@@ -103,43 +103,50 @@ internal static class Program
         using var incidentHttp = new HttpClient { Timeout = AutoIncidentReporter.DefaultTimeout };
         var reporter = AutoIncidentReporter.CreateDefault(incidentHttp);
         reporter.RegisterUnhandledExceptionHooks();
-        _ = reporter.FlushHandoffSpoolAsync();
-        Application.ThreadException += (_, e) =>
-        {
-            _ = reporter.ReportCrashAsync(e.Exception, "P0");
-
-            // Windows Forms shows its own message only as long as nobody listens; without one the fault goes unnoticed.
-            using var dialog = new ThreadExceptionDialog(e.Exception);
-            if (dialog.ShowDialog() == DialogResult.Abort)
-            {
-                Application.Exit();
-            }
-        };
-
-        var gateResult = LauncherStartupGate.EvaluateDefaultLauncherFolder();
-        if (!gateResult.Allowed)
-        {
-            MessageBox.Show(gateResult.Message, "HNMO", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            return;
-        }
-
-        var (sealOk, sealMessage) = LauncherStartupGate.VerifyCopyrightMetadataSeal(typeof(Program).Assembly, null, null, reporter);
-        if (!sealOk)
-        {
-            MessageBox.Show(sealMessage, "HNMO", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            return;
-        }
-
-        using var form = new MainForm(joinRequest, null, null, relaunchServerKey, relaunchSeason);
-        using var pipeCts = new System.Threading.CancellationTokenSource();
-        _ = RunJoinPipeServerAsync(form, pipeCts.Token);
+        var handoffFlushTask = reporter.StartHandoffSpoolFlush();
         try
         {
-            Application.Run(form);
+            Application.ThreadException += (_, e) =>
+            {
+                _ = reporter.ReportCrashAsync(e.Exception, "P0");
+
+                // Windows Forms shows its own message only as long as nobody listens; without one the fault goes unnoticed.
+                using var dialog = new ThreadExceptionDialog(e.Exception);
+                if (dialog.ShowDialog() == DialogResult.Abort)
+                {
+                    Application.Exit();
+                }
+            };
+
+            var gateResult = LauncherStartupGate.EvaluateDefaultLauncherFolder();
+            if (!gateResult.Allowed)
+            {
+                MessageBox.Show(gateResult.Message, "HNMO", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            var (sealOk, sealMessage) = LauncherStartupGate.VerifyCopyrightMetadataSeal(typeof(Program).Assembly, null, null, reporter);
+            if (!sealOk)
+            {
+                MessageBox.Show(sealMessage, "HNMO", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            using var form = new MainForm(joinRequest, null, null, relaunchServerKey, relaunchSeason);
+            using var pipeCts = new System.Threading.CancellationTokenSource();
+            _ = RunJoinPipeServerAsync(form, pipeCts.Token);
+            try
+            {
+                Application.Run(form);
+            }
+            finally
+            {
+                pipeCts.Cancel();
+            }
         }
         finally
         {
-            pipeCts.Cancel();
+            AutoIncidentReporter.WaitForHandoffFlushBestEffort(handoffFlushTask);
         }
     }
 

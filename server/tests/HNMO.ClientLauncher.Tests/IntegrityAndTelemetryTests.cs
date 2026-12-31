@@ -289,6 +289,28 @@ public sealed class IntegrityAndTelemetryTests
             Assert.That(sentBodies[0], Does.Contain("\"season\":\"s9\""));
             Assert.That(sentBodies[0], Does.Not.Contain("secret123"));
             Assert.That(sentBodies[0], Does.Not.Contain("drop-me"));
+
+            // Exception inside FlushHandoffSpoolAsync (or cancellation / disposed HTTP client) is swallowed cleanly.
+            using var throwingHandler = new CaptureHandler(_ => throw new ObjectDisposedException("HttpClient"));
+            using var throwingHttp = new HttpClient(throwingHandler);
+            var throwingReporter = new AutoIncidentReporter(
+                throwingHttp,
+                "a1b2c3d4e5f60718",
+                "1.1.0-canary.1",
+                explicitSetting: true,
+                endpointUrl: "https://hub.example/api/telemetry/incident",
+                getEnvironmentVariable: _ => null);
+            await File.WriteAllTextAsync(validPath, validJson);
+            using var cancelledCts = new CancellationTokenSource();
+            Assert.That(await throwingReporter.FlushHandoffSpoolAsync(tempLogs), Is.EqualTo(0));
+            cancelledCts.Cancel();
+            Assert.That(await throwingReporter.FlushHandoffSpoolAsync(tempLogs, cancelledCts.Token), Is.EqualTo(0));
+
+            // WaitForHandoffFlushBestEffort handles null, faulted tasks, and bounded waits without throwing.
+            AutoIncidentReporter.WaitForHandoffFlushBestEffort(null);
+            AutoIncidentReporter.WaitForHandoffFlushBestEffort(Task.FromException(new InvalidOperationException("boom")));
+            var neverEnding = new TaskCompletionSource();
+            AutoIncidentReporter.WaitForHandoffFlushBestEffort(neverEnding.Task, TimeSpan.FromMilliseconds(25));
         }
         finally
         {

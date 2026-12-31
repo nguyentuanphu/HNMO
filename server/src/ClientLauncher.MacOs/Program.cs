@@ -105,24 +105,30 @@ public static class Program
         using var incidentHttp = new HttpClient { Timeout = AutoIncidentReporter.DefaultTimeout };
         var reporter = AutoIncidentReporter.CreateDefault(incidentHttp);
         reporter.RegisterUnhandledExceptionHooks();
-        _ = reporter.FlushHandoffSpoolAsync();
-
-        var gateResult = LauncherStartupGate.EvaluateDefaultLauncherFolder();
-        if (!gateResult.Allowed)
+        var handoffFlushTask = reporter.StartHandoffSpoolFlush();
+        try
         {
-            Console.Error.WriteLine(gateResult.Message);
-            return 1;
-        }
+            var gateResult = LauncherStartupGate.EvaluateDefaultLauncherFolder();
+            if (!gateResult.Allowed)
+            {
+                Console.Error.WriteLine(gateResult.Message);
+                return 1;
+            }
 
-        var (sealOk, sealMessage) = LauncherStartupGate.VerifyCopyrightMetadataSeal(typeof(Program).Assembly, null, null, reporter);
-        if (!sealOk)
+            var (sealOk, sealMessage) = LauncherStartupGate.VerifyCopyrightMetadataSeal(typeof(Program).Assembly, null, null, reporter);
+            if (!sealOk)
+            {
+                Console.Error.WriteLine(sealMessage);
+                return 1;
+            }
+
+            BuildAvaloniaApp(joinUri, ipc).StartWithClassicDesktopLifetime(args);
+            return 0;
+        }
+        finally
         {
-            Console.Error.WriteLine(sealMessage);
-            return 1;
+            AutoIncidentReporter.WaitForHandoffFlushBestEffort(handoffFlushTask);
         }
-
-        BuildAvaloniaApp(joinUri, ipc).StartWithClassicDesktopLifetime(args);
-        return 0;
     }
 
     private static bool HasFlag(string[] args, string flag)
