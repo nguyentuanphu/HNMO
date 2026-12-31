@@ -52,7 +52,7 @@ public sealed class NpcBuyBackService
     {
         if (gameContext?.FeaturePlugIns.GetPlugIn<NpcBuyBackFeaturePlugIn>() is { } plugIn)
         {
-            return plugIn.Configuration ?? DisabledConfig;
+            return plugIn.Configuration?.ToConfig() ?? DisabledConfig;
         }
 
         return this._isShared ? DisabledConfig : this.Config;

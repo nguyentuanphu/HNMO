@@ -7671,5 +7671,41 @@ namespace HNMO.GameLogic.Properties {
         ///   Looks up a localized string similar to There is no Zen-per-map table editor in this panel yet; this switch only uses a table imported from server files..
         /// </summary>
         public static string RateTuning_ZenTableEnabled_Description => ResourceManager.GetString("RateTuning_ZenTableEnabled_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized NpcBuyBackFeaturePlugIn_Name text.</summary>
+        public static string NpcBuyBackFeaturePlugIn_Name => ResourceManager.GetString("NpcBuyBackFeaturePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized NpcBuyBackFeaturePlugIn_Description text.</summary>
+        public static string NpcBuyBackFeaturePlugIn_Description => ResourceManager.GetString("NpcBuyBackFeaturePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized NpcBuyBackConfig_Enabled_Name text.</summary>
+        public static string NpcBuyBackConfig_Enabled_Name => ResourceManager.GetString("NpcBuyBackConfig_Enabled_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized NpcBuyBackConfig_Enabled_Description text.</summary>
+        public static string NpcBuyBackConfig_Enabled_Description => ResourceManager.GetString("NpcBuyBackConfig_Enabled_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized NpcBuyBackConfig_ClassicOptIn_Name text.</summary>
+        public static string NpcBuyBackConfig_ClassicOptIn_Name => ResourceManager.GetString("NpcBuyBackConfig_ClassicOptIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized NpcBuyBackConfig_ClassicOptIn_Description text.</summary>
+        public static string NpcBuyBackConfig_ClassicOptIn_Description => ResourceManager.GetString("NpcBuyBackConfig_ClassicOptIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized NpcBuyBackConfig_MaxRetainedEntries_Name text.</summary>
+        public static string NpcBuyBackConfig_MaxRetainedEntries_Name => ResourceManager.GetString("NpcBuyBackConfig_MaxRetainedEntries_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized NpcBuyBackConfig_MaxRetainedEntries_Description text.</summary>
+        public static string NpcBuyBackConfig_MaxRetainedEntries_Description => ResourceManager.GetString("NpcBuyBackConfig_MaxRetainedEntries_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized NpcBuyBackConfig_RetentionSeconds_Name text.</summary>
+        public static string NpcBuyBackConfig_RetentionSeconds_Name => ResourceManager.GetString("NpcBuyBackConfig_RetentionSeconds_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized NpcBuyBackConfig_RetentionSeconds_Description text.</summary>
+        public static string NpcBuyBackConfig_RetentionSeconds_Description => ResourceManager.GetString("NpcBuyBackConfig_RetentionSeconds_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized NpcBuyBackConfig_PriceMultiplier_Name text.</summary>
+        public static string NpcBuyBackConfig_PriceMultiplier_Name => ResourceManager.GetString("NpcBuyBackConfig_PriceMultiplier_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized NpcBuyBackConfig_PriceMultiplier_Description text.</summary>
+        public static string NpcBuyBackConfig_PriceMultiplier_Description => ResourceManager.GetString("NpcBuyBackConfig_PriceMultiplier_Description", resourceCulture)!;
     }
 }
