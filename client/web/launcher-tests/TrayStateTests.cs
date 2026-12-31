@@ -342,15 +342,18 @@ public class TrayStateTests
             Assert.That(TrayState.ReadStartError(dir, started, vi), Does.Contain("Administrator hoặc SYSTEM"));
             File.Delete(pgLog);
 
-            // 2. Stale postmaster.pid in database.log
+            // 2. Stale postmaster.pid in database.log (must name save/database)
             var dbLog = Path.Combine(logs, "database.log");
             File.WriteAllText(dbLog, "FATAL:  lock file \"postmaster.pid\" already exists\n");
-            Assert.That(TrayState.ReadStartError(dir, started, en), Does.Contain("postmaster.pid"));
-            Assert.That(TrayState.ReadStartError(dir, started, vi), Does.Contain("postmaster.pid"));
+            Assert.That(TrayState.ReadStartError(dir, started, en), Does.Contain("postmaster.pid").And.Contain("save/database"));
+            Assert.That(TrayState.ReadStartError(dir, started, vi), Does.Contain("postmaster.pid").And.Contain("save/database"));
             File.Delete(dbLog);
 
-            // 3. Port 55432 / 10061 refused in launcher.log
+            // 3. Port 55432 refused in launcher.log; unrelated 10061 must NOT be misattributed to 55432
             var launcherLog = Path.Combine(logs, "launcher.log");
+            File.WriteAllText(launcherLog, "System.Net.Sockets.SocketException (10061): Connection refused 127.0.0.1:8080\n");
+            Assert.That(TrayState.ReadStartError(dir, started, en), Is.Null);
+
             File.WriteAllText(launcherLog, "System.Net.Sockets.SocketException (10061): No connection could be made because the target machine actively refused it 127.0.0.1:55432\n");
             Assert.That(TrayState.ReadStartError(dir, started, en), Does.Contain("55432"));
             Assert.That(TrayState.ReadStartError(dir, started, vi), Does.Contain("55432"));

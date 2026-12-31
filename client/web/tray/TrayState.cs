@@ -602,20 +602,18 @@ public static class TrayState
                 || joined.Contains("another postmaster", StringComparison.OrdinalIgnoreCase)))
         {
             return L(
-                "PostgreSQL 16 could not start because a leftover lock file (postmaster.pid) was found in save/db. Close any old postgres.exe, remove stale postmaster.pid if no PostgreSQL process is alive, and start HNMO again.",
-                "PostgreSQL 16 không thể khởi động vì vẫn còn tệp khóa (postmaster.pid) trong save/db. Hãy tắt postgres.exe cũ nếu có, xóa postmaster.pid cũ khi không còn tiến trình PostgreSQL nào chạy, rồi mở lại HNMO.",
+                "PostgreSQL 16 could not start because a leftover lock file (postmaster.pid) was found in save/database. Close any old postgres.exe, remove stale postmaster.pid if no PostgreSQL process is alive, and start HNMO again.",
+                "PostgreSQL 16 không thể khởi động vì vẫn còn tệp khóa (postmaster.pid) trong save/database. Hãy tắt postgres.exe cũ nếu có, xóa postmaster.pid cũ khi không còn tiến trình PostgreSQL nào chạy, rồi mở lại HNMO.",
                 culture);
         }
 
         if (joined.Contains("127.0.0.1:55432", StringComparison.OrdinalIgnoreCase)
-            || joined.Contains("SocketException (10061)", StringComparison.OrdinalIgnoreCase)
-            || joined.Contains("10061", StringComparison.OrdinalIgnoreCase)
             || joined.Contains("could not bind IPv4 address", StringComparison.OrdinalIgnoreCase)
             || joined.Contains("Only one usage of each socket address", StringComparison.OrdinalIgnoreCase))
         {
             return L(
-                "PostgreSQL 16 failed to start or bind port 55432 (127.0.0.1:55432 refused / already in use). Close any leftover postgres.exe or change DatabasePort in save/hnmo-settings.json, then start HNMO again.",
-                "PostgreSQL 16 không khởi động được hoặc không mở được cổng 55432 (127.0.0.1:55432 bị từ chối / đang bị chiếm). Hãy tắt tiến trình postgres.exe còn sót hoặc đổi DatabasePort trong save/hnmo-settings.json rồi mở lại HNMO.",
+                "PostgreSQL 16 could not be reached or could not bind 127.0.0.1:55432. Check save/logs/database.log and save/logs/launcher.log, close any leftover postgres.exe, or change DatabasePort in save/hnmo-settings.json.",
+                "Không kết nối được hoặc không mở được PostgreSQL 16 trên 127.0.0.1:55432. Hãy kiểm tra save/logs/database.log và save/logs/launcher.log, tắt postgres.exe còn sót hoặc đổi DatabasePort trong save/hnmo-settings.json.",
                 culture);
         }
 

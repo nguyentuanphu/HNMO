@@ -98,8 +98,8 @@ internal static class StartFailure
 
             if (IsPostgresPortBindFailure(ex))
             {
-                return ("PostgreSQL 16 failed to start or bind port 55432 (127.0.0.1:55432 refused / already in use). Close any leftover postgres.exe or change DatabasePort in save/hnmo-settings.json, then start HNMO again.",
-                    "PostgreSQL 16 không khởi động được hoặc không mở được cổng 55432 (127.0.0.1:55432 bị từ chối / đang bị chiếm). Hãy tắt tiến trình postgres.exe còn sót hoặc đổi DatabasePort trong save/hnmo-settings.json rồi mở lại HNMO.");
+                return ("PostgreSQL 16 could not be reached or could not bind 127.0.0.1:55432. Check save/logs/database.log and save/logs/launcher.log, close any leftover postgres.exe, or change DatabasePort in save/hnmo-settings.json.",
+                    "Không kết nối được hoặc không mở được PostgreSQL 16 trên 127.0.0.1:55432. Hãy kiểm tra save/logs/database.log và save/logs/launcher.log, tắt postgres.exe còn sót hoặc đổi DatabasePort trong save/hnmo-settings.json.");
             }
 
             if (IsAccessDenied(ex))
@@ -134,7 +134,6 @@ internal static class StartFailure
 
     private static bool IsPostgresPortBindFailure(Exception ex) =>
         ex.Message.Contains("127.0.0.1:55432", StringComparison.OrdinalIgnoreCase)
-        || ex.Message.Contains("SocketException (10061)", StringComparison.OrdinalIgnoreCase)
         || ex.Message.Contains("could not bind IPv4 address", StringComparison.OrdinalIgnoreCase)
         || ex.Message.Contains("Only one usage of each socket address", StringComparison.OrdinalIgnoreCase);
 

@@ -12,7 +12,6 @@ using System.IO.Compression;
 using System.Net.Http;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
-using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using HNMO.Integrity;
@@ -7438,24 +7437,6 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         }
     }
 
-    internal static bool IsRunningAsWindowsAdminOrSystem()
-    {
-        if (!OperatingSystem.IsWindows())
-        {
-            return false;
-        }
-
-        try
-        {
-            using var identity = WindowsIdentity.GetCurrent();
-            return identity.IsSystem || new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
     // A game server of this folder that's still running from an earlier start (its window was closed
     // hard, or the computer slept): stopped, so this start can go on.
     private async Task StopLeftoverServerAsync(CancellationToken cancellationToken)
@@ -8167,15 +8148,6 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             await this.EnsureDatabaseExistsAsync(this.SharedDatabaseName(), cancellationToken).ConfigureAwait(false);
             await this.SettleOpenCoinChangesBeforeLaunchAsync(cancellationToken).ConfigureAwait(false);
             return;
-        }
-
-        if (IsRunningAsWindowsAdminOrSystem())
-        {
-            const string adminError =
-                "HNMO was started as Windows Administrator or SYSTEM, which PostgreSQL 16 refuses for security. Close HNMO and open it normally as a standard Windows user (without 'Run as administrator'). / "
-                + "HNMO đang chạy bằng quyền Administrator hoặc SYSTEM của Windows, nên PostgreSQL 16 từ chối khởi động để bảo mật. Hãy đóng HNMO và mở lại bằng tài khoản Windows thông thường (không chọn 'Run as administrator').";
-            logger.LogError("{Message}", adminError);
-            throw new InvalidOperationException(adminError);
         }
 
         var portConflict = await CheckDatabasePortBeforeStartAsync(
