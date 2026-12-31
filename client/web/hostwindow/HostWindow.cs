@@ -26,6 +26,7 @@ internal sealed partial class HostWindow : Window
     private readonly DispatcherTimer _diagnosticsTimer;
     private readonly Dictionary<string, TextBlock> _diagnosticsTexts = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Button> _diagnosticsButtons = new(StringComparer.OrdinalIgnoreCase);
+    private SetupWebViewDialog? _setupDialog;
     private readonly WrapPanel _communityButtons = Ui.Flow();
     private readonly Dictionary<Control, (string En, string Vi)> _texts = [];
     private readonly Button[] _menu = new Button[6];

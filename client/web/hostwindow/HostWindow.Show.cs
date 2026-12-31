@@ -692,6 +692,12 @@ internal sealed partial class HostWindow
 
     private void OpenSetupDialog()
     {
+        if (this._setupDialog is { IsVisible: true } existing)
+        {
+            existing.Activate();
+            return;
+        }
+
         bool hasAdmin = this._data?.HostAccountReady == true;
         string path = hasAdmin ? HostSetupFlow.FinishSetupPath : HostSetupFlow.CreateAccountPath;
         int port = TrayState.ReadPorts(this._session.Root).WebPort;
@@ -701,6 +707,14 @@ internal sealed partial class HostWindow
         }
 
         var dialog = new SetupWebViewDialog(uri, port, () => this.Language);
+        dialog.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(this._setupDialog, dialog))
+            {
+                this._setupDialog = null;
+            }
+        };
+        this._setupDialog = dialog;
         dialog.Show(this);
     }
 

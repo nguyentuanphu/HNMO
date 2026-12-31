@@ -46,8 +46,8 @@ internal sealed class SetupWebViewDialog : Window
         var openBrowserBtn = Ui.Button(HostSetupFlow.Text.OpenInBrowserButton(vi));
         openBrowserBtn.Click += async (_, _) => await HostSystem.OpenAsync(this._initialUri.ToString()).ConfigureAwait(true);
 
-        var closeBtn = Ui.Button(vi ? "Đóng" : "Close");
-        closeBtn.Click += (_, _) => this.Close();
+        var laterBtn = Ui.Button(vi ? "Để sau" : "Later");
+        laterBtn.Click += (_, _) => this.Close();
 
         var topBar = new Border
         {
@@ -55,7 +55,7 @@ internal sealed class SetupWebViewDialog : Window
             Background = Ui.Card,
             BorderBrush = Ui.Line,
             BorderThickness = new Thickness(0, 0, 0, 1),
-            Child = DockRow(this._statusText, Ui.Flow(openBrowserBtn, closeBtn)),
+            Child = DockRow(this._statusText, Ui.Flow(openBrowserBtn, laterBtn)),
         };
 
         var root = new DockPanel();
@@ -138,7 +138,9 @@ internal sealed class SetupWebViewDialog : Window
             {
                 this.ShowFallback(
                     HostSetupFlow.Text.WaitingGoogleTitle(vi),
-                    HostSetupFlow.Text.WaitingGoogleBody(vi),
+                    vi
+                        ? "Trình duyệt đã được mở để đăng nhập Google an toàn. Quá trình đăng nhập sẽ hoàn tất trong trình duyệt (chưa tự chuyển bước trong cửa sổ này). Bạn có thể bấm Để sau hoặc dùng mật khẩu tại đây."
+                        : "Your browser was opened for secure Google sign-in. Sign-in finishes in your browser (automatic return inside this window is coming next). Click Later to close or use a password here instead.",
                     null,
                     showUsePassword: true);
             }
@@ -158,6 +160,10 @@ internal sealed class SetupWebViewDialog : Window
             retryBtn.Click += (_, _) => this.TryMountWebView();
             actions.Children.Add(retryBtn);
         }
+
+        var laterBtn = Ui.Button(vi ? "Để sau" : "Later");
+        laterBtn.Click += (_, _) => this.Close();
+        actions.Children.Add(laterBtn);
 
         var items = new List<Control>
         {
