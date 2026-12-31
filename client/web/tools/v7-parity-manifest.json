@@ -733,6 +733,10 @@
     "xShopStatusBanner.ts": {
       "kind": "helper",
       "note": "Actionable EN/VI X-Shop status banner and hidden/omitted package filter guard."
+    },
+    "afkCompanionModel.ts": {
+      "kind": "helper",
+      "note": "Pure EN/VI view-model for lightweight zero-3D Mobile AFK Companion (MAFK-AM-01)."
     }
   }
 }

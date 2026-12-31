@@ -15,6 +15,15 @@ import {
 const STORAGE_ALERTS_KEY = 'hnmo.afk.alerts.v1';
 const STORAGE_LOCALE_KEY = 'hnmo.afk.locale.v1';
 
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
 function loadLocale(): AfkLocale {
   try {
     return localStorage.getItem(STORAGE_LOCALE_KEY) === 'vi' ? 'vi' : 'en';
@@ -69,8 +78,8 @@ function render(): void {
   root.innerHTML = `
     <header>
       <div>
-        <div class="h-title">${L.title} · ${s.characterName}</div>
-        <div class="h-sub">${s.mapName} (${s.x}, ${s.y}) · ${L.subtitle}</div>
+        <div class="h-title">${escapeHtml(L.title)} · ${escapeHtml(s.characterName)}</div>
+        <div class="h-sub">${escapeHtml(s.mapName)} (${s.x}, ${s.y}) · ${escapeHtml(L.subtitle)}</div>
       </div>
       <button id="btn-lang" class="lang-btn" type="button">${state.locale === 'vi' ? 'EN' : 'VI'}</button>
     </header>
@@ -106,10 +115,10 @@ function render(): void {
         : filtered.map((e) => {
           const cls = e.category === 'excellent' ? 'loot-exc' : e.category === 'ancient' ? 'loot-anc' : '';
           const nm = state.locale === 'vi' ? e.item.nameVi : e.item.nameEn;
-          return `<div class="loot-item" data-loot-id="${e.id}">
+          return `<div class="loot-item" data-loot-id="${escapeHtml(e.id)}">
             <div>
-              <div class="loot-name ${cls}">${nm}${e.item.upgradeLevel > 0 ? ` +${e.item.upgradeLevel}` : ''}</div>
-              <div class="loot-src">${e.sourceLabel}</div>
+              <div class="loot-name ${cls}">${escapeHtml(nm)}${e.item.upgradeLevel > 0 ? ` +${e.item.upgradeLevel}` : ''}</div>
+              <div class="loot-src">${escapeHtml(e.sourceLabel)}</div>
             </div>
             <span class="loot-src">›</span>
           </div>`;
@@ -136,13 +145,13 @@ function render(): void {
     const tt = formatItemTooltipLines(state.selectedLoot.item, state.locale);
     sheet.hidden = false;
     sheet.innerHTML = `
-      <div class="tt-title">${tt.title}</div>
-      ${tt.meta ? `<div class="tt-meta">${tt.meta}</div>` : ''}
-      ${tt.ancient ? `<div class="tt-anc">Set: ${tt.ancient}</div>` : ''}
-      ${tt.excellent.map((line) => `<div class="tt-exc">${line}</div>`).join('')}
-      ${tt.harmony ? `<div class="tt-har">Harmony: ${tt.harmony}</div>` : ''}
-      <div class="h-sub" style="margin:6px 0 10px;">${tt.classes}</div>
-      <button id="btn-close-tt" class="action-btn" style="width:100%;" type="button">${L.tooltipClose}</button>
+      <div class="tt-title">${escapeHtml(tt.title)}</div>
+      ${tt.meta ? `<div class="tt-meta">${escapeHtml(tt.meta)}</div>` : ''}
+      ${tt.ancient ? `<div class="tt-anc">Set: ${escapeHtml(tt.ancient)}</div>` : ''}
+      ${tt.excellent.map((line) => `<div class="tt-exc">${escapeHtml(line)}</div>`).join('')}
+      ${tt.harmony ? `<div class="tt-har">Harmony: ${escapeHtml(tt.harmony)}</div>` : ''}
+      <div class="h-sub" style="margin:6px 0 10px;">${escapeHtml(tt.classes)}</div>
+      <button id="btn-close-tt" class="action-btn" style="width:100%;" type="button">${escapeHtml(L.tooltipClose)}</button>
     `;
     sheet.querySelector('#btn-close-tt')?.addEventListener('click', () => { state.selectedLoot = null; render(); });
   } else {
