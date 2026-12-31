@@ -28,7 +28,7 @@ import { Chat } from './game/chat.js';
 import { eventOfMap } from './game/events.js';
 import { glowMaterialCount, loadGlowColors, prewarmItemGlow } from './game/itemGlow.js';
 import { drawItem } from './ui/itemIcons.js';
-import { BAG, Inventory } from './game/inventory.js';
+import { BAG, Inventory, Storage } from './game/inventory.js';
 import { ItemWindows } from './ui/itemWindows.js';
 import { ItemTooltipView } from './ui/itemTooltipView.js';
 import { CharacterStats, isOutlawHeroState } from './game/stats.js';
@@ -43,7 +43,7 @@ import { MovementRecorder } from './game/movementRecorder.js';
 import { PerfReportWindow } from './ui/perfReportWindow.js';
 import { applyPixelRatio, frameDue, isBatterySaver, performanceFlags, type HudMode } from './render/quality.js';
 import { Talismans } from './game/talismans.js';
-import { findItemReverse, HOTKEY_LETTERS, isHighValue, jewelApplies, isSellingBan, ItemHotkeys, ItemUser, itemTypesInUseOrder, rightClickBagItem } from './game/itemUse.js';
+import { collectSellJunkSlots, findItemReverse, HOTKEY_LETTERS, isHighValue, jewelApplies, isSellingBan, ItemHotkeys, ItemUser, itemTypesInUseOrder, rightClickBagItem, runSellJunkQueue } from './game/itemUse.js';
 import { loadSkillData, masterSkillToBaseSkill, forgetServerSkillRequirements, parseServerCooldownsPacket, readServerSkillRequirements, skillCooldowns, skillEffectOf, SkillList, skillInfo, skillRequirementsMet, skillUsableWithEquipment } from './game/skills.js';
 import { skillTooltipLines } from './game/skillTooltip.js';
 import { isRepairedWithAll, loadItemValueData, repairAllCost } from './game/itemValue.js';
@@ -4379,30 +4379,21 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
         return;
       }
       // Regular inventory slots only (12..75), excluding personal store slots (>= 76).
-      const junkSlots: number[] = [];
-      for (const [slot, item] of inventory.items) {
-        if (slot >= 12 && slot < 76 && item.group <= 11 && !isHighValue(item) && !isSellingBan(item)) {
-          junkSlots.push(slot);
-        }
-      }
+      const junkSlots = collectSellJunkSlots(inventory.items, {
+        isBound: (slot) => Boolean(state.accountSafety?.giftAt(Storage.INVENTORY, slot)?.bound),
+        isLocked: (slot) => Boolean(state.accountSafety?.lockAt(Storage.INVENTORY, slot)),
+      });
       if (junkSlots.length === 0) {
         chat.add('No junk items to sell.', 'system');
         return;
       }
       chat.add(`Selling ${junkSlots.length} junk item(s)...`, 'system');
-      let index = 0;
-      const sellNext = () => {
-        if (!itemWindows.shop.isOpen || index >= junkSlots.length) return;
-        const slot = junkSlots[index];
-        if (!inventory.items.has(slot)) { index++; sellNext(); return; }
-        if (inventory.sell(slot)) {
-          index++;
-          window.setTimeout(sellNext, 180);
-        } else {
-          window.setTimeout(sellNext, 180);
-        }
-      };
-      sellNext();
+      runSellJunkQueue(junkSlots, {
+        isShopOpen: () => itemWindows.shop.isOpen,
+        hasItem: (slot) => inventory.items.has(slot),
+        sell: (slot) => inventory.sell(slot),
+        schedule: (fn, delayMs) => window.setTimeout(fn, delayMs),
+      });
     },
     repairAll: () => {
       if (itemWindows.shop.isOpen) {

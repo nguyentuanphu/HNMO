@@ -491,3 +491,50 @@ export function jewelApplies(jewel: Item, target: Item): boolean | 'confirm' {
   }
   return ok;
 }
+
+export interface SellJunkFilterOptions {
+  isBound?: (slot: number, item: Item) => boolean;
+  isLocked?: (slot: number, item: Item) => boolean;
+}
+
+/** Whether a bag item is safe to sell via "Sell Junk": plain non-ammo gear in regular bag slots 12..75 without value/ban/bound/lock/socket/harmony. */
+export function isSellableJunk(slot: number, item: Item, options?: SellJunkFilterOptions): boolean {
+  if (slot < 12 || slot >= 76) return false;
+  if (item.group > 11) return false;
+  if (isHighValue(item) || isSellingBan(item)) return false;
+  if (hasTag(typeOf(item), 'ammunition')) return false;
+  if (item.sockets.length > 0 || item.harmony !== 0) return false;
+  if (options?.isBound?.(slot, item) || options?.isLocked?.(slot, item)) return false;
+  return true;
+}
+
+export function collectSellJunkSlots(items: ReadonlyMap<number, Item>, options?: SellJunkFilterOptions): number[] {
+  const junkSlots: number[] = [];
+  for (const [slot, item] of items) {
+    if (isSellableJunk(slot, item, options)) junkSlots.push(slot);
+  }
+  return junkSlots;
+}
+
+/** Walks `junkSlots` once in order, advancing to the next item even when a sale is refused. */
+export function runSellJunkQueue(
+  junkSlots: readonly number[],
+  hooks: {
+    isShopOpen: () => boolean;
+    hasItem: (slot: number) => boolean;
+    sell: (slot: number) => boolean;
+    schedule: (fn: () => void, delayMs: number) => void;
+    delayMs?: number;
+  },
+): void {
+  const delay = hooks.delayMs ?? 180;
+  let index = 0;
+  const sellNext = () => {
+    if (!hooks.isShopOpen() || index >= junkSlots.length) return;
+    const slot = junkSlots[index++];
+    if (!hooks.hasItem(slot)) { sellNext(); return; }
+    hooks.sell(slot);
+    hooks.schedule(sellNext, delay);
+  };
+  sellNext();
+}
