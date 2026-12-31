@@ -2,7 +2,8 @@
 // CMyInventory and CStorageInventory: the equipment slots and the 8 x 8 bag, the vault's 8 x 15
 // grid, the money, and moving items by clicking an item to pick it up and clicking where it goes.
 
-import { translate } from '../i18n.js';
+import { currentLanguage, translate } from '../i18n.js';
+import { buildItemComparisonTooltipLines, dropHintTooltipLine } from './itemCompareTooltip.js';
 import { addWebStyle, openDocument, prepareDocument, syncDockedRightClearance } from './rml.js';
 import type { RmlDocument, RmlModel } from './rml.js';
 import { dismissConfirm, showConfirm } from './gameDialogs.js';
@@ -193,6 +194,7 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
   onItemClick?: (slot: number, item: Item) => boolean;
   /** A Shift + click on an item (HNMO: split a stack); returns whether it was taken. */
   onShiftClick?: (slot: number, item: Item) => boolean;
+  onAltClick?: (slot: number, item: Item) => boolean;
   /** A right click on an item of the window (CInventoryActionController::HandleRightClick). */
   onRightClick?: (slot: number, item: Item) => void;
   /** A right click on an item, before onRightClick: true when handled (the open trade takes bag items). */
@@ -422,6 +424,7 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
     const slot = equipment !== null && this.items.has(equipment) ? equipment : this.itemAtGridSlot(this.gridSlotAt(point));
     if (slot === null || !this.items.has(slot) || this.inventory.pendingMove) return;
     if (event.shiftKey && this.onShiftClick?.(slot, this.items.get(slot)!)) return;
+    if (event.altKey && this.onAltClick?.(slot, this.items.get(slot)!)) return;
     if (this.onItemClick?.(slot, this.items.get(slot)!)) return;
     this.picked.pick({ storage: this.storageKind, slot }, this.items.get(slot)!, this.size.cell * this.size.unit);
     this.picked.follow(event);
@@ -1053,6 +1056,10 @@ export class ItemWindows {
   message: (text: string) => void = () => undefined;
   /** HNMO's extra tooltip lines of an item at a storage's slot (the account safety's lock). */
   extraTooltipLines: (storage: number, slot: number) => TooltipLine[] = () => [];
+  /** Called when Alt+Clicking an item to open the live Drop Guide; returns true if handled. */
+  onInspectDrops: ((item: Item) => boolean) | null = null;
+  /** Returns true when the host has enabled the live Drop Guide. */
+  dropGuideEnabled: () => boolean = () => false;
   /** The vault window was shown or hidden (HNMO's vault pages follow it). */
   onVaultShown: (shown: boolean) => void = () => undefined;
   /** The bag opened or closed. */
@@ -1061,6 +1068,7 @@ export class ItemWindows {
   onWillOpen: (kind: 'bag' | 'extension' | 'secondary') => void = () => undefined;
   private lastBagOpen = false;
   private _closeGeneration = 0;
+  private readonly characterSnapshot: () => TooltipCharacter | null;
   /** Monotonic count of closeAll calls, so pending async opens can abort if closed mid-flight. */
   get closeGeneration(): number { return this._closeGeneration; }
   /** Notifies the dock coordinator before opening a secondary panel (mix / myShop / purchaseShop). */
@@ -1078,6 +1086,7 @@ export class ItemWindows {
     this.parent = parent;
     this.picked = new PickedItem(parent);
     this.tooltip = new ItemTooltipView(parent, character);
+    this.characterSnapshot = character;
     // Get the windows ready in the background, so they open at once.
     prepareDocument('my_inventory').then(() => prepareDocument('inventory_extension')).then(() => prepareDocument('storage')).then(() => prepareDocument('trade')).catch((error) => console.warn('Interface', error));
     this.bag = new InventoryWindow({
@@ -1157,11 +1166,21 @@ export class ItemWindows {
 
   private hook(itemWindow: ItemWindow<ItemWindowModel>): void {
     itemWindow.onPickedChanged = () => { this.tooltip.hide(); this.refresh(); };
+    itemWindow.onAltClick = (_slot, item) => Boolean(this.onInspectDrops?.(item));
     // The hovered item's tooltip, unless an item is on the cursor (CInventoryCtrl only shows it then).
     itemWindow.onHover = (item) => {
       const box = item && !this.picked.source && itemWindow.hoverSlot !== null ? itemWindow.screenBoxOf(itemWindow.hoverSlot) : null;
-      if (item && box) void this.tooltip.show(item, box, this.extraTooltipLines(itemWindow.storageKind, itemWindow.hoverSlot ?? -1));
-      else this.tooltip.hide();
+      if (item && box) {
+        const hoverSlot = itemWindow.hoverSlot ?? -1;
+        const locale = currentLanguage().toLowerCase().startsWith('vi') ? 'vi' : 'en';
+        const compareLines = buildItemComparisonTooltipLines(
+          item, itemWindow.storageKind, hoverSlot, this.inventory, this.characterSnapshot(), locale,
+        );
+        const dropHint: TooltipLine[] = this.dropGuideEnabled() ? [dropHintTooltipLine(locale)] : [];
+        void this.tooltip.show(item, box, [...this.extraTooltipLines(itemWindow.storageKind, hoverSlot), ...compareLines, ...dropHint]);
+      } else {
+        this.tooltip.hide();
+      }
     };
   }
 

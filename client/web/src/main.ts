@@ -87,6 +87,7 @@ import { GiftCodesWindow } from './ui/giftCodesWindow.js';
 import { CatchupBanner } from './ui/catchupBanner.js';
 import { handleSeasonNineClientState, onRealmFeaturesChange, realmFeatures, realmHasWindow, requestSeasonNineClientState, resetRealmFeatures } from './game/seasonNineClient.js';
 import { SeasonPlanWindow } from './ui/seasonPlanWindow.js';
+import { DropGuideWindow } from './ui/dropGuideWindow.js';
 import { LeftoversWindow } from './ui/leftoversWindow.js';
 import { MountChainWindow } from './ui/mountChainWindow.js';
 import { RankingWindow } from './ui/rankingWindow.js';
@@ -2438,6 +2439,20 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       vitality: stats.vitality, energy: stats.energy, leadership: stats.leadership, maxLife: stats.maxLife, maxMana: stats.maxMana,
     }),
   });
+  const dropGuide = new DropGuideWindow({
+    parent: document.body,
+    realmLabel: () => {
+      const label = playedServer && 'name' in playedServer ? playedServer.name : playedServer?.column;
+      return typeof label === 'string' ? label : null;
+    },
+  });
+  void dropGuide.checkEnabled();
+  state.itemWindows.dropGuideEnabled = () => dropGuide.isEnabled;
+  state.itemWindows.onInspectDrops = (item) => {
+    if (!dropGuide.isEnabled) return false;
+    void dropGuide.openForItem(item.group, item.number);
+    return true;
+  };
   inventory.onChange((what) => { if (what === 'inventory') wearInventory(character); });
   wearInventory(character); // what the hero wears now, from the inventory the server sent with the character
   ui.login.hidden = true;
