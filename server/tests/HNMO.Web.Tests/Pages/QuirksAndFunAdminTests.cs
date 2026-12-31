@@ -7,6 +7,7 @@ namespace HNMO.Web.Tests.Pages;
 using System;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using Bunit;
 using HNMO.GameLogic.FunMode;
 using HNMO.GameLogic.ItemTrail;
@@ -131,6 +132,42 @@ public sealed class QuirksAndFunAdminTests
             Assert.That(service.TrySaveFunLucky(new(), "s9", false, out _), Is.EqualTo(!isBlocked));
             Assert.That(service.TrySavePublicItemTrail(new(), "s6", false, out _), Is.EqualTo(!isBlocked));
         });
+    }
+
+    /// <summary>Every visible switch has its help text beside it, in the language of the panel.</summary>
+    /// <param name="language">The language of the panel.</param>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void EverySwitch_ShowsItsHelpText(string language)
+    {
+        var previous = CultureInfo.CurrentUICulture;
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+        try
+        {
+            var enabledKey = string.Empty;
+            var service = new QuirksAndFunAdminService(this._settingsPath, () => PolicyWith(enabledKey));
+            using var ctx = new BunitContext();
+            ctx.Services.AddSingleton<NavigationHistory>();
+            ctx.Services.AddSingleton(service);
+            string Text(string en, string vi) => language == "vi" ? vi : en;
+
+            enabledKey = QuirksAndFunAdminService.ClassicQuirksHubKey;
+            var classic = ctx.Render<Classic097dQuirks>(p => p.Add(x => x.IsClassicRealm, true)).Find("#classic-quirks-page").TextContent;
+            var visibleClassicKeys = new[] { "ClassicLegacyManaShield", "ClassicAllowMuHelperAutoPlay", "ClassicAllowPost097dSkillsAndCombo" };
+            Assert.That(ClassicQuirksHelpEntries.All.Where(e => visibleClassicKeys.Contains(e.Key)).Select(e => Text(e.WhatItChangesEn, e.WhatItChangesVi)), Is.All.Matches<string>(classic.Contains));
+
+            enabledKey = QuirksAndFunAdminService.S6S9QuirksHubKey;
+            var season = ctx.Render<SeasonQuirksAndRules>(p => p.Add(x => x.SeasonCode, "s9")).Find("#s69-quirks-page").TextContent;
+            Assert.That(S6S9QuirksHelpEntries.All.Where(e => e.Key == "LegacyManaShieldAndSwellLifeUncapped").Select(e => Text(e.WhatItChangesEn, e.WhatItChangesVi)), Is.All.Matches<string>(season.Contains));
+
+            enabledKey = QuirksAndFunAdminService.FunLuckyHubKey;
+            var fun = ctx.Render<FunLuckyMode>(p => p.Add(x => x.SeasonCode, "s6")).Find("#fun-lucky-page").TextContent;
+            Assert.That(FunLuckyModeHelpEntries.All.Select(e => Text(e.WhatItChangesEn, e.WhatItChangesVi)), Is.All.Matches<string>(fun.Contains));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+        }
     }
 
     /// <summary>C97-AS-01 renders all 6 How-it-happens + Warning blocks in EN/VI, saves LiveApply, and stays hidden on non-Classic.</summary>

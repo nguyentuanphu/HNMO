@@ -3,6 +3,7 @@
 @using System.Globalization
 @using HNMO.Interfaces
 @using HNMO.Web.AdminPanel.Auth
+@using HNMO.Web.AdminPanel.Components.Shared
 @using HNMO.Web.AdminPanel.Services
 @using Microsoft.AspNetCore.Authorization
 @using Microsoft.Extensions.DependencyInjection
@@ -40,6 +41,7 @@
                     <div class="form-check form-switch mb-2">
                         <input class="form-check-input" type="checkbox" id="c97-mana-shield" @bind="cfg.ClassicLegacyManaShield" />
                         <label class="form-check-label fw-semibold" for="c97-mana-shield">@L("1. Classic Legacy Mana Shield", "1. Mana Shield cổ điển không trần 50%")</label>
+                        @Help("ClassicLegacyManaShield")
                     </div>
                     <p class="small mb-2" id="c97-how-mana-shield">
                         <strong>@L("How it happens:", "Cách kích hoạt:")</strong>
@@ -55,6 +57,7 @@
                     <div class="form-check form-switch mb-2">
                         <input class="form-check-input" type="checkbox" id="c97-muhelper" @bind="cfg.ClassicAllowMuHelperAutoPlay" />
                         <label class="form-check-label fw-semibold" for="c97-muhelper">@L("4. Classic Allow MuHelper / AutoPlay", "4. Cho phép MuHelper / Tự đánh ở Classic")</label>
+                        @Help("ClassicAllowMuHelperAutoPlay")
                     </div>
                     <p class="small mb-2" id="c97-how-muhelper">
                         <strong>@L("How it happens:", "Cách kích hoạt:")</strong>
@@ -70,6 +73,7 @@
                     <div class="form-check form-switch mb-2">
                         <input class="form-check-input" type="checkbox" id="c97-skills-combo" @bind="cfg.ClassicAllowPost097dSkillsAndCombo" />
                         <label class="form-check-label fw-semibold" for="c97-skills-combo">@L("5. Classic Allow 0.97p+ Skills & DK Combo", "5. Mở kỹ năng 0.97p+ & Combo DK")</label>
+                        @Help("ClassicAllowPost097dSkillsAndCombo")
                     </div>
                     <p class="small mb-2" id="c97-how-skills-combo">
                         <strong>@L("How it happens:", "Cách kích hoạt:")</strong>
@@ -128,6 +132,18 @@
         var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
         this._saved = this._service.TrySaveClassicQuirks(this._config, this._isClassicRealm, isVi, out this._error);
     }
+
+    private static RenderFragment Help(string key) => builder =>
+    {
+        var tip = ClassicQuirksHelpEntries.All.First(entry => string.Equals(entry.Key, key, StringComparison.Ordinal));
+        builder.OpenComponent<InfoTip>(0);
+        builder.AddComponentParameter(1, nameof(InfoTip.WhatItChangesEn), tip.WhatItChangesEn);
+        builder.AddComponentParameter(2, nameof(InfoTip.WhatItChangesVi), tip.WhatItChangesVi);
+        builder.AddComponentParameter(3, nameof(InfoTip.ImpactEn), tip.ImpactEn);
+        builder.AddComponentParameter(4, nameof(InfoTip.ImpactVi), tip.ImpactVi);
+        builder.AddComponentParameter(5, nameof(InfoTip.RequiresRestart), tip.RequiresRestart);
+        builder.CloseComponent();
+    };
 
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;

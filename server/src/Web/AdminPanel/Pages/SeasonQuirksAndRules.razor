@@ -2,6 +2,7 @@
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 @using System.Globalization
 @using HNMO.Web.AdminPanel.Auth
+@using HNMO.Web.AdminPanel.Components.Shared
 @using HNMO.Web.AdminPanel.Services
 @using Microsoft.AspNetCore.Authorization
 @using Microsoft.Extensions.DependencyInjection
@@ -40,6 +41,7 @@
                     <div class="form-check form-switch mb-1">
                         <input class="form-check-input" type="checkbox" id="s69-manashield-swell" @bind="cfg.LegacyManaShieldAndSwellLifeUncapped" />
                         <label class="form-check-label fw-semibold" for="s69-manashield-swell">@L("1. Uncapped Mana Shield & Swell Life", "1. Mana Shield & Swell Life không trần")</label>
+                        @Help("LegacyManaShieldAndSwellLifeUncapped")
                     </div>
                     <p class="small mb-1" id="s69-how-manashield-swell"><strong>@L("How it happens:", "Cách kích hoạt:")</strong> @L("DW casts Mana Shield or DK casts Swell Life at high Energy/Vitality, scaling past modern caps.", "DW dùng Mana Shield hoặc DK gồng máu Swell Life với Energy/Vitality cao vượt trần hiện đại.")</p>
                     <div class="alert alert-warning py-1 mb-0 small" id="s69-warn-manashield-swell" role="note"><strong>@L("Warning:", "Cảnh báo hậu quả:")</strong> @L("High-stat DW/DK become extremely tanky in PvP and Castle Siege.", "DW/DK chỉ số cao sẽ rất khó bị hạ trong PvP và Công Thành Chiến.")</div>
@@ -94,6 +96,18 @@
         var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
         this._saved = this._service.TrySaveS6S9Quirks(this._config, this._effectiveSeason, isVi, out this._error);
     }
+
+    private static RenderFragment Help(string key) => builder =>
+    {
+        var tip = S6S9QuirksHelpEntries.All.First(entry => string.Equals(entry.Key, key, StringComparison.Ordinal));
+        builder.OpenComponent<InfoTip>(0);
+        builder.AddComponentParameter(1, nameof(InfoTip.WhatItChangesEn), tip.WhatItChangesEn);
+        builder.AddComponentParameter(2, nameof(InfoTip.WhatItChangesVi), tip.WhatItChangesVi);
+        builder.AddComponentParameter(3, nameof(InfoTip.ImpactEn), tip.ImpactEn);
+        builder.AddComponentParameter(4, nameof(InfoTip.ImpactVi), tip.ImpactVi);
+        builder.AddComponentParameter(5, nameof(InfoTip.RequiresRestart), tip.RequiresRestart);
+        builder.CloseComponent();
+    };
 
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;

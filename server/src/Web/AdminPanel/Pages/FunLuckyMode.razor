@@ -2,6 +2,7 @@
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 @using System.Globalization
 @using HNMO.Web.AdminPanel.Auth
+@using HNMO.Web.AdminPanel.Components.Shared
 @using HNMO.Web.AdminPanel.Services
 @using Microsoft.AspNetCore.Authorization
 @using Microsoft.AspNetCore.Components.Authorization
@@ -43,6 +44,7 @@
                 <div class="form-check form-switch mb-2">
                     <input class="form-check-input" type="checkbox" id="fld-enabled" @bind="cfg.Enabled" />
                     <label class="form-check-label fw-semibold" for="fld-enabled">@L("Enable Fun / Lucky x2 Mode", "Bật Chế độ Vui / Nhân đôi May mắn (x2)")</label>
+                    @Help("enabled")
                 </div>
                 <p class="small mb-2" id="fld-how-trigger">
                     <strong>@L("How it happens:", "Cách kích hoạt:")</strong>
@@ -56,6 +58,7 @@
                 <div class="row g-3 mb-3">
                     <div class="col-md-4">
                         <label class="form-label" for="fld-chance">@L("Lucky x2 Chance (0–25%)", "Tỉ lệ Nhân đôi May mắn (0–25%)")</label>
+                        @Help("luckyDoubleChancePercent")
                         <input class="form-control form-control-sm" id="fld-chance" type="number" min="0" max="25" @bind="cfg.LuckyDoubleChancePercent" />
                     </div>
                     <div class="col-md-4">
@@ -66,10 +69,12 @@
                         <div class="form-check form-switch">
                             <input class="form-check-input" type="checkbox" id="fld-gm-dup" @bind="cfg.GmCloneCommandEnabled" />
                             <label class="form-check-label" for="fld-gm-dup">@L("Allow GM /dup command", "Cho phép lệnh GM /dup")</label>
+                            @Help("gmCloneCommandEnabled")
                         </div>
                         <div class="form-check form-switch">
                             <input class="form-check-input" type="checkbox" id="fld-bind-account" @bind="cfg.BindFunClonesToAccount" />
                             <label class="form-check-label" for="fld-bind-account">@L("Bind [Fun/Clone] items to account", "Khóa vật phẩm [Vui/Bản sao] theo tài khoản")</label>
+                            @Help("bindFunClonesToAccount")
                         </div>
                     </div>
                     <div class="col-md-6">
@@ -255,6 +260,18 @@
             funAudit);
         return result.PurgedCount;
     }
+
+    private static RenderFragment Help(string key) => builder =>
+    {
+        var tip = FunLuckyModeHelpEntries.All.First(entry => string.Equals(entry.Key, key, StringComparison.Ordinal));
+        builder.OpenComponent<InfoTip>(0);
+        builder.AddComponentParameter(1, nameof(InfoTip.WhatItChangesEn), tip.WhatItChangesEn);
+        builder.AddComponentParameter(2, nameof(InfoTip.WhatItChangesVi), tip.WhatItChangesVi);
+        builder.AddComponentParameter(3, nameof(InfoTip.ImpactEn), tip.ImpactEn);
+        builder.AddComponentParameter(4, nameof(InfoTip.ImpactVi), tip.ImpactVi);
+        builder.AddComponentParameter(5, nameof(InfoTip.RequiresRestart), tip.RequiresRestart);
+        builder.CloseComponent();
+    };
 
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
