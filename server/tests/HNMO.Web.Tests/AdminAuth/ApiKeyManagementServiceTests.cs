@@ -121,6 +121,46 @@ public sealed class ApiKeyManagementServiceTests
     }
 
     /// <summary>
+    /// Verifies that "Change end" opens with the key's present lifetime and saving without changing it keeps the expiry date intact.
+    /// </summary>
+    [Test]
+    public async Task EditExpiry_OpensWithPresentLifetimeAndSaveWithoutChangePreservesDateAsync()
+    {
+        var originalExpiresAt = DateTime.UtcNow.AddDays(30);
+        var key = new HNMO.Persistence.AdminAuth.ApiKey
+        {
+            Id = Guid.NewGuid(),
+            Name = "ExpiringKey",
+            KeyHash = "hash",
+            KeyPrefix = "pref",
+            Roles = nameof(ApiKeyRole.Viewer),
+            ExpiresAt = originalExpiresAt,
+        };
+        var keys = new InMemoryApiKeyRepository();
+        await keys.AddAsync(key).ConfigureAwait(false);
+        var users = new InMemoryAdminUserRepository();
+        var dialog = new PendingDialog();
+        var toasts = new Mock<IToastService>();
+        var service = new ApiKeyManagementService(
+            keys,
+            dialog,
+            toasts.Object,
+            AdminPanelSetupModeTests.CreateSetupMode(users, keys));
+
+        var editTask = service.EditExpiryAsync(key);
+        Assert.That(dialog.Shown, Has.Count.EqualTo(1));
+        var item = dialog.Shown[0].Parameters!.FirstOrDefault(p => p.Key == "Item").Value!;
+        var lifetime = (ApiKeyLifetime)item.GetType().GetProperty("Lifetime")!.GetValue(item)!;
+        Assert.That(lifetime, Is.EqualTo(ApiKeyLifetime.Days30));
+
+        dialog.Confirm();
+        var saved = await editTask.ConfigureAwait(false);
+
+        Assert.That(saved, Is.False);
+        Assert.That(key.ExpiresAt, Is.EqualTo(originalExpiresAt));
+    }
+
+    /// <summary>
     /// A dialog which stays open until the test confirms it.
     /// </summary>
     private sealed class PendingDialog : IModalService

@@ -159,12 +159,19 @@ public class ApiKeyManagementService
     /// <returns><see langword="true"/>, if it was saved.</returns>
     public async Task<bool> EditExpiryAsync(ApiKey apiKey)
     {
-        var input = new ApiKeyExpiryParameters();
+        var now = DateTime.UtcNow;
+        var initialLifetime = ApiKeyExpiry.GetInitialLifetime(apiKey.ExpiresAt, now);
+        var input = new ApiKeyExpiryParameters { Lifetime = initialLifetime };
         var parameters = new ModalParameters();
         parameters.Add(nameof(ModalCreateNew<ApiKeyExpiryParameters>.Item), input);
         var modal = this._modalService.Show<ModalCreateNew<ApiKeyExpiryParameters>>(Resources.ApiKeyChangeEnd, parameters, new ModalOptions { DisableBackgroundCancel = true });
         var result = await modal.Result.ConfigureAwait(false);
-        return !result.Cancelled && await this.SetLifetimeAsync(apiKey, input.Lifetime).ConfigureAwait(false);
+        if (result.Cancelled || (input.Lifetime == initialLifetime && (initialLifetime == ApiKeyLifetime.NoEnd || apiKey.ExpiresAt > now + ApiKeyExpiry.WarningTime)))
+        {
+            return false;
+        }
+
+        return await this.SetLifetimeAsync(apiKey, input.Lifetime).ConfigureAwait(false);
     }
 
     /// <summary>Sets how long a key can be used from now on.</summary>

@@ -30,4 +30,24 @@ public static class ApiKeyExpiry
     /// <returns><see langword="true"/>, if the host should be warned.</returns>
     public static bool EndsSoon(ApiKey key, DateTime utcNow)
         => !key.IsDisabled && !key.IsExpired(utcNow) && key.ExpiresAt - utcNow <= WarningTime;
+
+    /// <summary>Maps an existing key expiry timestamp to the closest <see cref="ApiKeyLifetime"/> preset.</summary>
+    /// <param name="expiresAt">The current expiry timestamp, or <see langword="null"/> for no end.</param>
+    /// <param name="utcNow">The current time.</param>
+    /// <returns>The closest <see cref="ApiKeyLifetime"/> option.</returns>
+    public static ApiKeyLifetime GetInitialLifetime(DateTime? expiresAt, DateTime utcNow)
+    {
+        if (expiresAt is not { } end)
+        {
+            return ApiKeyLifetime.NoEnd;
+        }
+
+        var remainingDays = (end - utcNow).TotalDays;
+        return remainingDays switch
+        {
+            <= 45 => ApiKeyLifetime.Days30,
+            <= 180 => ApiKeyLifetime.Days90,
+            _ => ApiKeyLifetime.Days365,
+        };
+    }
 }
