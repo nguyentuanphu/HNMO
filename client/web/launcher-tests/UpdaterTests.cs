@@ -736,6 +736,8 @@ public class UpdaterTests
             Assert.That(HnmoUpdater.SafePath(root, "data/updates/u.json"), Is.Null);
             Assert.That(HnmoUpdater.SafePath(root, "data/logs/app.log"), Is.Null);
             Assert.That(HnmoUpdater.SafePath(root, "data/config/c.json"), Is.Null);
+            Assert.That(HnmoUpdater.SafePath(root, "data/hnmo-settings.json"), Is.Null);
+            Assert.That(HnmoUpdater.SafePath(root, "data/host-setup-secret"), Is.Null);
             Assert.That(HnmoUpdater.SafePath(root, "data/packs/season6.hpk"), Is.Not.Null);
 
             List<UpdateFile> copies =

@@ -466,7 +466,14 @@ internal sealed class HnmoUpdater
 
         var rest = fullPath[dataPrefix.Length..].TrimEnd(Path.DirectorySeparatorChar);
         var sepIndex = rest.IndexOf(Path.DirectorySeparatorChar);
-        var firstSegment = sepIndex >= 0 ? rest[..sepIndex] : rest;
+        if (sepIndex < 0)
+        {
+            // Protect files lying directly in data/ (e.g. hnmo-settings.json, host-setup-secret),
+            // while allowing the data/packs directory itself.
+            return !string.Equals(rest, "packs", StringComparison.OrdinalIgnoreCase);
+        }
+
+        var firstSegment = rest[..sepIndex];
         return string.Equals(firstSegment, "pgdata", StringComparison.OrdinalIgnoreCase)
             || string.Equals(firstSegment, "backups", StringComparison.OrdinalIgnoreCase)
             || string.Equals(firstSegment, "updates", StringComparison.OrdinalIgnoreCase)
