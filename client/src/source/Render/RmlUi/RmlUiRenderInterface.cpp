@@ -5,6 +5,8 @@
 #include "Render/Sprites/GlobalBitmap.h"
 #include "Core/Globals/_TextureIndex.h"
 #include "Core/Utilities/StringUtils.h"
+#include <RmlUi/Core/Core.h>
+#include <RmlUi/Core/FileInterface.h>
 #include <SDL3_image/SDL_image.h>
 #include <algorithm>
 #include <memory>
@@ -21,6 +23,28 @@ std::wstring BitmapPath(std::string path)
 RmlUiRenderInterface::RmlUiRenderInterface(SDL_GPUDevice* device, SDL_Window* window)
     : RenderInterface_SDL_GPU(device, window)
 {
+}
+
+bool RmlUiRenderInterface::ShouldUseSdlPngLoader(const Rml::String& source, const Rml::String& normalized,
+                                                 Rml::FileInterface* fileInterface)
+{
+    if (source.rfind("s9tex://", 0) == 0)
+        return true;
+    const bool endsWithPng = normalized.size() >= 4 && normalized[normalized.size() - 4] == '.' &&
+                             (normalized[normalized.size() - 3] == 'p' || normalized[normalized.size() - 3] == 'P') &&
+                             (normalized[normalized.size() - 2] == 'n' || normalized[normalized.size() - 2] == 'N') &&
+                             (normalized[normalized.size() - 1] == 'g' || normalized[normalized.size() - 1] == 'G');
+    if (!endsWithPng)
+        return false;
+    Rml::FileInterface* files = fileInterface ? fileInterface : Rml::GetFileInterface();
+    if (!files)
+        return false;
+    if (const Rml::FileHandle handle = files->Open(normalized))
+    {
+        files->Close(handle);
+        return true;
+    }
+    return false;
 }
 
 Rml::TextureHandle RmlUiRenderInterface::LoadTexture(Rml::Vector2i& texture_dimensions, const Rml::String& source)
@@ -56,16 +80,10 @@ Rml::TextureHandle RmlUiRenderInterface::LoadTexture(Rml::Vector2i& texture_dime
     std::string normalized = m_ResolveTextureFile ? m_ResolveTextureFile(source) : source;
     if (normalized.empty())
         return 0;
-    // Imported S9 art (s9tex://) and theme 2x PNG assets are plain PNGs, which CGlobalBitmap's
-    // legacy OZT/OZJ/OZP loader cannot decode: let RmlUi's SDL_image loader decode and
-    // premultiply them (ThemeFileInterface serves both disk and PAK, ReleaseTexture frees them).
-    const auto endsWithPng = [](const std::string& p) {
-        return p.size() >= 4 && p[p.size() - 4] == '.' &&
-               (p[p.size() - 3] == 'p' || p[p.size() - 3] == 'P') &&
-               (p[p.size() - 2] == 'n' || p[p.size() - 2] == 'N') &&
-               (p[p.size() - 1] == 'g' || p[p.size() - 1] == 'G');
-    };
-    if (source.rfind("s9tex://", 0) == 0 || endsWithPng(normalized))
+    // Imported S9 art (s9tex://) and existing PNG assets (disk or PAK) decode cleanly through RmlUi's
+    // SDL_image loader; virtual `.png` paths whose real container on disk/PAK is `.OZP` (such as
+    // MiniMap's NavimapNN.png -> NavimapNN.OZP) must keep falling through to CGlobalBitmap.
+    if (ShouldUseSdlPngLoader(source, normalized))
         return RenderInterface_SDL_GPU::LoadTexture(texture_dimensions, normalized);
     const std::wstring wpath = BitmapPath(std::move(normalized)); // Rml::String is std::string (RmlUi/Config/Config.h)
     // LoadImageExclusive, NOT LoadImage: this handle is cached indefinitely (by RmlUi's compiled
