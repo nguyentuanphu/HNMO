@@ -184,7 +184,9 @@ public static class LicensedPlayerLimit
             return false;
         }
 
-        var effectiveMaximum = ReevaluateAndEnforceCore(DateTime.UtcNow, out var query);
+        var nowUtc = DateTime.UtcNow;
+        var isDeveloperExempt = DeveloperHub.IsDeveloperMachineExempt(nowUtc);
+        var effectiveMaximum = ReevaluateAndEnforceCore(nowUtc, out var query);
         var elsewhere = Elsewhere();
         lock (Sync)
         {
@@ -192,14 +194,14 @@ public static class LicensedPlayerLimit
             var inGame = Admitted.Keys.Union(elsewhere, StringComparer.OrdinalIgnoreCase).Count();
             var alreadyIn = Admitted.ContainsKey(loginName) || elsewhere.Contains(loginName, StringComparer.OrdinalIgnoreCase);
 
-            // Enforce player capacity immediately with no over-limit grace period.
-            if (!alreadyIn && inGame >= effectiveMaximum)
+            // Enforce player capacity immediately with no over-limit grace period (unless Hub-signed developer machine).
+            if (!isDeveloperExempt && !alreadyIn && inGame >= effectiveMaximum)
             {
                 return false;
             }
 
-            // The security library decides for itself; both have to agree.
-            if (!alreadyIn && query is not null && !EntitlementAuthority.Admits(query, inGame))
+            // The security library decides for itself; both have to agree (unless Hub-signed developer machine).
+            if (!isDeveloperExempt && !alreadyIn && query is not null && !EntitlementAuthority.Admits(query, inGame))
             {
                 return false;
             }
@@ -451,6 +453,11 @@ public static class LicensedPlayerLimit
 
     private static int ResolveEffectiveMaximum(DateTime nowUtc)
     {
+        if (!FolderSeat.IsBlocked && DeveloperHub.IsDeveloperMachineExempt(nowUtc))
+        {
+            return int.MaxValue;
+        }
+
         var limits = EvaluateSource(nowUtc);
         lock (LimitSync)
         {
