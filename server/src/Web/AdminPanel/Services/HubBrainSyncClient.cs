@@ -11,6 +11,8 @@ using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using HNMO.GameLogic.HubBrain;
+using HNMO.Interfaces.SignedStudio;
 
 /// <summary>Supported Hub Brain sync pack kinds (all <c>DEFAULT OFF</c>).</summary>
 public enum HubBrainPackKind
@@ -56,6 +58,15 @@ public sealed partial class HubBrainSyncClient
         [HubBrainPackKind.HolidayPack] = false,
     };
 
+    /// <summary>Initializes a new instance of the <see cref="HubBrainSyncClient"/> class.</summary>
+    public HubBrainSyncClient(HolidayOptInApplier? holidayOptInApplier = null)
+    {
+        this.HolidayApplier = holidayOptInApplier ?? new HolidayOptInApplier();
+    }
+
+    /// <summary>Gets the holiday opt-in applier wired to this sync client.</summary>
+    public HolidayOptInApplier HolidayApplier { get; }
+
     /// <summary>Gets whether a Hub Brain pack kind is enabled (always defaults to <c>false</c>).</summary>
     public bool IsEnabled(HubBrainPackKind kind)
         => this._enabledSwitches.TryGetValue(kind, out bool enabled) && enabled;
@@ -77,6 +88,58 @@ public sealed partial class HubBrainSyncClient
 
         return await fetchAndApplyAsync(cancellationToken).ConfigureAwait(false);
     }
+
+    /// <summary>Verifies a signed Hub Brain preset manifest fail-closed when <see cref="HubBrainPackKind.PresetPack"/> is enabled.</summary>
+    public SignedPackVerificationResult<BrainPresetManifestPayload> VerifyPresetManifest(
+        byte[] envelopeUtf8,
+        SignedPackVerificationContext context)
+        => this.IsEnabled(HubBrainPackKind.PresetPack)
+            ? BrandAndFeedVerifiers.VerifyBrainManifest(envelopeUtf8, context)
+            : SignedPackVerificationResult<BrainPresetManifestPayload>.Fail(
+                SignedEnvelopeStatus.FeatureDisabled,
+                "preset_pack_disabled",
+                "Hub Brain preset-pack sync is disabled.",
+                "Đồng bộ gói preset Hub Brain đang tắt.");
+
+    /// <summary>Verifies a signed Cloud Brand Studio pack fail-closed when <see cref="HubBrainPackKind.BrandPack"/> is enabled.</summary>
+    public SignedPackVerificationResult<BrandPackPayload> VerifyBrandPack(
+        byte[] envelopeUtf8,
+        SignedPackVerificationContext context)
+        => this.IsEnabled(HubBrainPackKind.BrandPack)
+            ? BrandAndFeedVerifiers.VerifyBrandPack(envelopeUtf8, context)
+            : SignedPackVerificationResult<BrandPackPayload>.Fail(
+                SignedEnvelopeStatus.FeatureDisabled,
+                "brand_pack_disabled",
+                "Cloud Brand Studio sync is disabled.",
+                "Đồng bộ Cloud Brand Studio đang tắt.");
+
+    /// <summary>Verifies a signed Global Anti-Cheat Reputation Feed fail-closed when <see cref="HubBrainPackKind.ReputationFeed"/> is enabled.</summary>
+    public SignedPackVerificationResult<ReputationFeedPayload> VerifyReputationFeed(
+        byte[] envelopeUtf8,
+        SignedPackVerificationContext context)
+        => this.IsEnabled(HubBrainPackKind.ReputationFeed)
+            ? BrandAndFeedVerifiers.VerifyReputationFeed(envelopeUtf8, context)
+            : SignedPackVerificationResult<ReputationFeedPayload>.Fail(
+                SignedEnvelopeStatus.FeatureDisabled,
+                "reputation_feed_disabled",
+                "Reputation feed sync is disabled.",
+                "Đồng bộ danh sách cảnh báo đang tắt.");
+
+    /// <summary>Verifies a signed seasonal/holiday pack fail-closed when <see cref="HubBrainPackKind.HolidayPack"/> is enabled.</summary>
+    public SignedPackVerificationResult<SeasonalPackPayload> VerifyHolidayPack(
+        byte[] envelopeUtf8,
+        SignedPackVerificationContext context)
+        => this.IsEnabled(HubBrainPackKind.HolidayPack)
+            ? HolidayOptInApplier.Verify(envelopeUtf8, context)
+            : SignedPackVerificationResult<SeasonalPackPayload>.Fail(
+                SignedEnvelopeStatus.FeatureDisabled,
+                "holiday_pack_disabled",
+                "Holiday pack sync is disabled.",
+                "Đồng bộ gói sự kiện lễ hội đang tắt.");
+
+    /// <summary>Gets the active holiday pack snapshot or vanilla fallback for <paramref name="realmKey"/>.</summary>
+    public HolidayPackSnapshot GetActiveHolidayOrVanilla(string realmKey, DateTimeOffset nowUtc)
+        => this.HolidayApplier.GetActiveOrVanilla(realmKey, nowUtc);
 
     /// <summary>
     /// Validates and executes a Mobile Host Remote Dashboard outbound relay command, enforcing

@@ -1,10 +1,12 @@
 @page "/custom-modules-status"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
+@using HNMO.GameLogic.CustomModules
 @using HNMO.Web.AdminPanel.Auth
 @using HNMO.Web.AdminPanel.Components
 @using HNMO.Web.AdminPanel.Services
 @using Microsoft.AspNetCore.Authorization
+@inject IServiceProvider Services
 
 <AdminPageTitle>@L("Custom Modules Studio Status", "Trạng thái Studio Module Tùy chỉnh")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Custom Modules Status", "Trạng thái Module Tùy chỉnh")" />
@@ -80,14 +82,30 @@
 
     private sealed record ModuleCard(string Route, string TitleEn, string TitleVi, string SummaryEn, string SummaryVi, string State);
 
-    private IReadOnlyList<ModuleCard> Modules =>
-    [
-        new("/custom-ranks", "Custom Ranks & Titles", "Danh hiệu tùy chỉnh", "EN/VI nameplate titles and PvM bonuses.", "Danh hiệu hiển thị và chỉ số PvM.", this.HubEnabled ? "active" : "locked"),
-        new("/talismans", "Talismans & Figurines", "Bùa & Tượng cộng chỉ số", "Passive inventory talismans and stat caps.", "Bùa thụ động trong hành trang và giới hạn.", this.HubEnabled ? "active" : "locked"),
-        new("/mounts", "Mount Chain (Shift+U)", "Chuỗi thú cưỡi (Shift+U)", "Golden Boss shards and Shift+U crafting.", "Mảnh Boss Hoàng Kim và ghép Shift+U.", this.HubEnabled ? "active" : "locked"),
-        new("/marriage", "Marriage System (/marry)", "Hệ thống Kết hôn (/marry)", "Devias ceremony, couple buffs, and warp.", "Nghi lễ Devias, buff cặp đôi và dịch chuyển.", this.HubEnabled ? "active" : "expired"),
-        new("/leftovers", "Combining Leftovers (Shift+O)", "Đổi đồ dư & Nâng hộp (Shift+O)", "Surplus item recycling into reward boxes.", "Ghép đồ dư thành hộp phần thưởng.", this.HubEnabled ? "active" : "locked"),
-    ];
+    private CustomModulesSnapshot? ActiveSnapshot =>
+        (this.Services.GetService(typeof(CustomModulesReloadHook)) as CustomModulesReloadHook)?.GetActiveOrDefault("s6");
+
+    private IReadOnlyList<ModuleCard> Modules
+    {
+        get
+        {
+            var cfg = this.ActiveSnapshot?.Config;
+            bool rankActive = this.HubEnabled || (cfg?.RankBadgeAndTransform.Enabled ?? false);
+            bool talismanActive = this.HubEnabled || (cfg?.CustomTitles.Enabled ?? false);
+            bool mountActive = this.HubEnabled || (cfg?.ShaderTintReskin.Enabled ?? false);
+            bool marriageActive = this.HubEnabled || (cfg?.MapWeatherFestival.Enabled ?? false);
+            bool leftoverActive = this.HubEnabled || (cfg?.CustomMonsterInvasion.Enabled ?? false);
+
+            return
+            [
+                new("/custom-ranks", "Custom Ranks & Titles", "Danh hiệu tùy chỉnh", "EN/VI nameplate titles and PvM bonuses.", "Danh hiệu hiển thị và chỉ số PvM.", rankActive ? "active" : "locked"),
+                new("/talismans", "Talismans & Figurines", "Bùa & Tượng cộng chỉ số", "Passive inventory talismans and stat caps.", "Bùa thụ động trong hành trang và giới hạn.", talismanActive ? "active" : "locked"),
+                new("/mounts", "Mount Chain (Shift+U)", "Chuỗi thú cưỡi (Shift+U)", "Golden Boss shards and Shift+U crafting.", "Mảnh Boss Hoàng Kim và ghép Shift+U.", mountActive ? "active" : "locked"),
+                new("/marriage", "Marriage System (/marry)", "Hệ thống Kết hôn (/marry)", "Devias ceremony, couple buffs, and warp.", "Nghi lễ Devias, buff cặp đôi và dịch chuyển.", marriageActive ? "active" : "expired"),
+                new("/leftovers", "Combining Leftovers (Shift+O)", "Đổi đồ dư & Nâng hộp (Shift+O)", "Surplus item recycling into reward boxes.", "Ghép đồ dư thành hộp phần thưởng.", leftoverActive ? "active" : "locked"),
+            ];
+        }
+    }
 
     private static string GetBadgeClass(string state) => state switch
     {

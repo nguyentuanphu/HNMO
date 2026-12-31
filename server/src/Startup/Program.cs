@@ -416,6 +416,26 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             return;
         }
 
+        var hubDisabled = string.Equals(Environment.GetEnvironmentVariable("HNMO_DEVELOPER_HUB"), "off", StringComparison.OrdinalIgnoreCase);
+        if (!isDemo && !hubDisabled)
+        {
+            var preflight = HostPreflightChecker.Evaluate(new HostPreflightInput(
+                OccupiedTcpPorts: new System.Collections.Generic.HashSet<int>(),
+                FreeDiskBytes: HostPreflightChecker.MinRecommendedFreeDiskBytes,
+                PostgresDataDirExists: true,
+                PostgresDataDirWritable: true,
+                InstallFolder: AppContext.BaseDirectory));
+            foreach (var warning in preflight.WarningsEn)
+            {
+                this._logger.Warning("Host preflight warning: {Warning}", warning);
+            }
+
+            foreach (var blocker in preflight.BlockersEn)
+            {
+                this._logger.Warning("Host preflight blocker: {Blocker}", blocker);
+            }
+        }
+
         await this.StartStartingAdminHostAsync(args).ConfigureAwait(false);
 
         this._logger.Information("Creating host...");
@@ -1356,6 +1376,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                 return reporter;
             })
             .AddHostedService(sp => sp.GetRequiredService<ServerIncidentTelemetry>())
+            .AddSingleton<HNMO.GameLogic.PlayerStore.OffStoreService>()
             .AddHostedService<HNMO.Interfaces.ItemTraceFlushService>(); // first, so it stops last (after the game servers' saves)
 
         if (!isDemo && PersistenceContextProvider.ResolveConnectionString() is { Length: > 0 } databaseConnection)

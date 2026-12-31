@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.PlayerActions.PlayerStore;
 
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.PlayerShopCurrencies;
+using HNMO.GameLogic.PlayerStore;
 using HNMO.GameLogic.Views.PlayerShop;
 
 /// <summary>
@@ -13,6 +14,16 @@ using HNMO.GameLogic.Views.PlayerShop;
 /// </summary>
 public class OpenStoreAction
 {
+    private readonly OffStoreService? _offStoreService;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="OpenStoreAction"/> class.
+    /// </summary>
+    /// <param name="offStoreService">Optional off-store coordinator for reconciling offline listings.</param>
+    public OpenStoreAction(OffStoreService? offStoreService = null)
+    {
+        this._offStoreService = offStoreService;
+    }
     /// <summary>
     /// The level a character needs to open a personal store, the same as to set the prices (<see cref="SetItemPriceAction"/>).
     /// </summary>
@@ -94,6 +105,7 @@ public class OpenStoreAction
     /// </remarks>
     public async ValueTask RestoreAfterEnterWorldAsync(Player player, bool isStoreOpeningAfterEnterSupported)
     {
+        this._offStoreService?.Reconcile();
         if (player.SelectedCharacter is not { } character)
         {
             return;

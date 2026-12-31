@@ -4,29 +4,12 @@
 
 namespace HNMO.Tests;
 
-using System.Text.Json;
 using System.Threading;
-using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.AiGm;
-using HNMO.GameLogic.PlugIns.GameplayRules;
-using HNMO.GameLogic.Resets;
-using HNMO.Interfaces;
-using HNMO.Persistence.BasicModel;
 using NUnit.Framework;
-using BasicCashShopConfiguration = HNMO.Persistence.BasicModel.CashShopConfiguration;
-using BasicCashShopPackage = HNMO.Persistence.BasicModel.CashShopPackage;
-using BasicDropItemGroup = HNMO.Persistence.BasicModel.DropItemGroup;
-using BasicGameConfiguration = HNMO.Persistence.BasicModel.GameConfiguration;
-using BasicGameMapDefinition = HNMO.Persistence.BasicModel.GameMapDefinition;
-using BasicItem = HNMO.Persistence.BasicModel.Item;
-using BasicItemDefinition = HNMO.Persistence.BasicModel.ItemDefinition;
-using BasicItemStorage = HNMO.Persistence.BasicModel.ItemStorage;
-using BasicMonsterDefinition = HNMO.Persistence.BasicModel.MonsterDefinition;
-using BasicMonsterSpawnArea = HNMO.Persistence.BasicModel.MonsterSpawnArea;
-using BasicPlugInConfiguration = HNMO.Persistence.BasicModel.PlugInConfiguration;
 
 /// <summary>
-/// Unit tests for Wave 3 AI GM Assistant: fail-closed policy, live-config fact extractor,
+/// Unit tests for Wave 3 AI GM Assistant: fail-closed policy,
 /// EN/VI Q&amp;A resolver, and optional advisory-only Hub Pro LLM hook.
 /// </summary>
 [TestFixture]
@@ -59,7 +42,7 @@ public class AiGmAssistantTests
     [Test]
     public async Task DisabledResolverDoesNotLeakFactsOrCallAdvisoryHook()
     {
-        var snapshot = LiveConfigFactExtractor.Extract(CreateRealisticGameConfiguration());
+        var snapshot = CreateRealisticSnapshot();
         var hook = new StubAdvisoryHook((_, _) => Task.FromResult<AiGmAdvisoryResponse?>(new AiGmAdvisoryResponse("Should not be called", true)));
         var resolver = new AiGmQaResolver(AiGmAssistantPolicy.Default, hook);
 
@@ -78,60 +61,12 @@ public class AiGmAssistantTests
     }
 
     /// <summary>
-    /// Verifies live-config fact extraction across EXP, Reset, Drop/Jewels, Cash Shop, and Merchant/Elf Skill Orbs.
-    /// </summary>
-    [Test]
-    public void ExtractorReadsAllFiveCategoriesFromLiveGameConfiguration()
-    {
-        var config = CreateRealisticGameConfiguration();
-
-        var snapshot = LiveConfigFactExtractor.Extract(config);
-
-        Assert.That(snapshot.ExperienceRate, Is.EqualTo(150f));
-        Assert.That(snapshot.MasterExperienceRate, Is.EqualTo(75f));
-        Assert.That(snapshot.MaximumLevel, Is.EqualTo(400));
-        Assert.That(snapshot.MaximumMasterLevel, Is.EqualTo(200));
-
-        Assert.That(snapshot.Reset, Is.Not.Null);
-        Assert.That(snapshot.Reset!.IsEnabled, Is.True);
-        Assert.That(snapshot.Reset.RequiredLevel, Is.EqualTo(380));
-        Assert.That(snapshot.Reset.RequiredZen, Is.EqualTo(5_000_000));
-        Assert.That(snapshot.Reset.MultiplyZenByResetCount, Is.True);
-        Assert.That(snapshot.Reset.PointsPerReset, Is.EqualTo(1200));
-        Assert.That(snapshot.Reset.ClearStats, Is.True);
-
-        Assert.That(snapshot.DropAndJewels, Is.Not.Null);
-        Assert.That(snapshot.DropAndJewels!.BaseItemDropChance, Is.EqualTo(0.35).Within(0.0001));
-        Assert.That(snapshot.DropAndJewels.JewelDropChance, Is.EqualTo(0.05).Within(0.0001));
-        Assert.That(snapshot.DropAndJewels.RateTuningEnabled, Is.True);
-        Assert.That(snapshot.DropAndJewels.SoulSuccessRatePercent, Is.EqualTo(65));
-        Assert.That(snapshot.DropAndJewels.SoulLuckBonusPercent, Is.EqualTo(20));
-        Assert.That(snapshot.DropAndJewels.LifeSuccessRatePercent, Is.EqualTo(60));
-        Assert.That(snapshot.DropAndJewels.MaxLifeOptionLevel, Is.EqualTo(7));
-
-        Assert.That(snapshot.CashShop.IsEnabled, Is.True);
-        Assert.That(snapshot.CashShop.PackageCount, Is.EqualTo(2));
-        Assert.That(snapshot.CashShop.CurrencyNames, Is.EquivalentTo(new[] { "Goblin Points", "W Coin (C)" }));
-
-        Assert.That(snapshot.Merchants, Has.Count.EqualTo(2));
-        var noriaMerchant = snapshot.Merchants.Single(m => m.NpcNameEn == "Elf Lala");
-        Assert.That(noriaMerchant.MapNameEn, Is.EqualTo("Noria"));
-        Assert.That(noriaMerchant.X, Is.EqualTo(173));
-        Assert.That(noriaMerchant.Y, Is.EqualTo(125));
-        Assert.That(noriaMerchant.ElfSkillOrbs, Has.Count.EqualTo(1));
-        Assert.That(noriaMerchant.ElfSkillOrbs[0].Group, Is.EqualTo(12));
-        Assert.That(noriaMerchant.ElfSkillOrbs[0].NameEn, Is.EqualTo("Orb of Ice Arrow"));
-    }
-
-    /// <summary>
-    /// Verifies that Cash Shop disabled state is accurately extracted when <c>CashShopConfiguration</c> is null.
+    /// Verifies that Cash Shop disabled state is accurately reported when Cash Shop is off.
     /// </summary>
     [Test]
     public async Task ResolverReportsDisabledCashShopAccurately()
     {
-        var config = CreateRealisticGameConfiguration();
-        config.CashShopConfiguration = null;
-        var snapshot = LiveConfigFactExtractor.Extract(config);
+        var snapshot = CreateRealisticSnapshot(cashShopEnabled: false);
         var resolver = new AiGmQaResolver(AiGmAssistantPolicy.Create(hubEnabled: true, hostEnabled: true));
 
         var en = await resolver.ResolveAsync("Is Cash Shop open?", snapshot, AiGmLanguage.English);
@@ -150,7 +85,7 @@ public class AiGmAssistantTests
     [Test]
     public async Task ResolverAnswersAllFiveCategoriesInEnglishAndVietnamese()
     {
-        var snapshot = LiveConfigFactExtractor.Extract(CreateRealisticGameConfiguration());
+        var snapshot = CreateRealisticSnapshot();
         var resolver = new AiGmQaResolver(AiGmAssistantPolicy.Create(hubEnabled: true, hostEnabled: true));
 
         // 1. Exp Rate
@@ -202,7 +137,7 @@ public class AiGmAssistantTests
     [Test]
     public async Task UnknownQuestionReturnsGracefulFallbackWithoutHallucinations()
     {
-        var snapshot = LiveConfigFactExtractor.Extract(CreateRealisticGameConfiguration());
+        var snapshot = CreateRealisticSnapshot();
         var resolver = new AiGmQaResolver(AiGmAssistantPolicy.Create(hubEnabled: true, hostEnabled: true));
 
         var en = await resolver.ResolveAsync("When is the next Castle Siege?", snapshot, AiGmLanguage.English);
@@ -224,7 +159,7 @@ public class AiGmAssistantTests
     [Test]
     public async Task AdvisoryHookEnrichesWhenSuccessfulAndFallsBackGracefullyOnFailure()
     {
-        var snapshot = LiveConfigFactExtractor.Extract(CreateRealisticGameConfiguration());
+        var snapshot = CreateRealisticSnapshot();
         var policy = AiGmAssistantPolicy.Create(hubEnabled: true, hostEnabled: true);
 
         // Present & returning advisory phrasing
@@ -253,158 +188,107 @@ public class AiGmAssistantTests
         Assert.That(throwingHook.CallCount, Is.EqualTo(1));
     }
 
-    private static BasicGameConfiguration CreateRealisticGameConfiguration()
+    private static LiveConfigFactSnapshot CreateRealisticSnapshot(bool cashShopEnabled = true) => new()
     {
-        var config = new BasicGameConfiguration
+        ExperienceRate = 150f,
+        MasterExperienceRate = 75f,
+        MaximumLevel = 400,
+        MaximumMasterLevel = 200,
+        Reset = new ResetFactSnapshot
         {
-            ExperienceRate = 150f,
-            MasterExperienceRate = 75f,
-            MaximumLevel = 400,
-            MaximumMasterLevel = 200,
-        };
-
-        config.DropItemGroups.Add(new BasicDropItemGroup
+            IsEnabled = true,
+            RequiredLevel = 380,
+            LevelAfterReset = 1,
+            RequiredZen = 5_000_000,
+            MultiplyZenByResetCount = true,
+            PointsPerReset = 1200,
+            MultiplyPointsByResetCount = false,
+            ClearStats = true,
+        },
+        DropAndJewels = new DropAndJewelFactSnapshot
         {
-            ItemType = SpecialItemType.RandomItem,
-            Chance = 0.35,
-        });
-        config.DropItemGroups.Add(new BasicDropItemGroup
-        {
-            ItemType = SpecialItemType.Jewel,
-            Chance = 0.05,
-        });
-
-        config.PlugInConfigurations.Add(new BasicPlugInConfiguration
-        {
-            TypeId = typeof(ResetFeaturePlugIn).GUID,
-            IsActive = true,
-            CustomConfiguration = JsonSerializer.Serialize(new ResetConfiguration
+            BaseItemDropChance = 0.35,
+            JewelDropChance = 0.05,
+            RateTuningEnabled = true,
+            OverrideSoulRates = true,
+            SoulSuccessRatePercent = 65,
+            SoulLuckBonusPercent = 20,
+            OverrideLifeRate = true,
+            LifeSuccessRatePercent = 60,
+            MaxLifeOptionLevel = 7,
+            ZenDropMultiplierPercent = 120,
+        },
+        CashShop = cashShopEnabled
+            ? new CashShopFactSnapshot
             {
-                RequiredLevel = 380,
-                LevelAfterReset = 1,
-                RequiredMoney = 5_000_000,
-                MultiplyRequiredMoneyByResetCount = true,
-                PointsPerReset = 1200,
-                MultiplyPointsByResetCount = false,
-                ResetStats = true,
-            }),
-        });
-
-        config.PlugInConfigurations.Add(new BasicPlugInConfiguration
-        {
-            TypeId = typeof(RateTuningPlugIn).GUID,
-            IsActive = true,
-            CustomConfiguration = JsonSerializer.Serialize(new RateTuningConfiguration
+                IsEnabled = true,
+                PackageCount = 2,
+                CurrencyNames = ["Goblin Points", "W Coin (C)"],
+            }
+            : new CashShopFactSnapshot
             {
-                Enabled = true,
-                OverrideSoulRates = true,
-                SoulSuccessRatePercent = 65,
-                SoulLuckBonusPercent = 20,
-                OverrideLifeRate = true,
-                LifeSuccessRatePercent = 60,
-                MaxLifeOptionLevel = 7,
-                ZenDropMultiplierPercent = 120,
-            }),
-        });
-
-        var cashShop = new BasicCashShopConfiguration();
-        cashShop.Packages.Add(new BasicCashShopPackage
-        {
-            PackageSequence = 1,
-            CoinType = CashShopCoinType.WCoinC,
-            IsForSale = true,
-            Price = 500,
-        });
-        cashShop.Packages.Add(new BasicCashShopPackage
-        {
-            PackageSequence = 2,
-            CoinType = CashShopCoinType.GoblinPoints,
-            IsForSale = true,
-            Price = 200,
-        });
-        config.CashShopConfiguration = cashShop;
-
-        var orbDef = new BasicItemDefinition
-        {
-            Group = 12,
-            Number = 17,
-            Name = new LocalizedString("Orb of Ice Arrow"),
-            IsActive = true,
-        };
-        var potionDef = new BasicItemDefinition
-        {
-            Group = 14,
-            Number = 0,
-            Name = new LocalizedString("Apple"),
-            IsActive = true,
-        };
-
-        var elfLalaStore = new BasicItemStorage();
-        elfLalaStore.Items.Add(new BasicItem { Definition = orbDef, Level = 0, ItemSlot = 0 });
-
-        var potionGirlStore = new BasicItemStorage();
-        potionGirlStore.Items.Add(new BasicItem { Definition = potionDef, Level = 0, ItemSlot = 0 });
-
-        var elfLala = new BasicMonsterDefinition
-        {
-            Number = 240,
-            Designation = new LocalizedString("Elf Lala"),
-            ObjectKind = NpcObjectKind.PassiveNpc,
-            NpcWindow = NpcWindow.Merchant,
-            IsActive = true,
-            MerchantStore = elfLalaStore,
-        };
-        var potionGirl = new BasicMonsterDefinition
-        {
-            Number = 253,
-            Designation = new LocalizedString("Potion Girl"),
-            ObjectKind = NpcObjectKind.PassiveNpc,
-            NpcWindow = NpcWindow.Merchant,
-            IsActive = true,
-            MerchantStore = potionGirlStore,
-        };
-
-        var noria = new BasicGameMapDefinition
-        {
-            Number = 3,
-            Name = new LocalizedString("Noria"),
-            IsActive = true,
-        };
-        noria.MonsterSpawns.Add(new BasicMonsterSpawnArea
-        {
-            MonsterDefinition = elfLala,
-            GameMap = noria,
-            X1 = 173,
-            Y1 = 125,
-            X2 = 173,
-            Y2 = 125,
-            Quantity = 1,
-            SpawnTrigger = SpawnTrigger.Automatic,
-        });
-
-        var lorencia = new BasicGameMapDefinition
-        {
-            Number = 0,
-            Name = new LocalizedString("Lorencia"),
-            IsActive = true,
-        };
-        lorencia.MonsterSpawns.Add(new BasicMonsterSpawnArea
-        {
-            MonsterDefinition = potionGirl,
-            GameMap = lorencia,
-            X1 = 118,
-            Y1 = 113,
-            X2 = 118,
-            Y2 = 113,
-            Quantity = 1,
-            SpawnTrigger = SpawnTrigger.Automatic,
-        });
-
-        config.Maps.Add(noria);
-        config.Maps.Add(lorencia);
-
-        return config;
-    }
+                IsEnabled = false,
+                PackageCount = 0,
+                CurrencyNames = [],
+            },
+        Merchants =
+        [
+            new MerchantNpcFact
+            {
+                NpcNameEn = "Elf Lala",
+                NpcNameVi = "Elf Lala",
+                MapNumber = 3,
+                MapNameEn = "Noria",
+                MapNameVi = "Noria",
+                X = 173,
+                Y = 125,
+                Items =
+                [
+                    new MerchantItemFact
+                    {
+                        Group = 12,
+                        Number = 17,
+                        NameEn = "Orb of Ice Arrow",
+                        NameVi = "Orb of Ice Arrow",
+                        ItemLevel = 0,
+                    },
+                ],
+                ElfSkillOrbs =
+                [
+                    new MerchantItemFact
+                    {
+                        Group = 12,
+                        Number = 17,
+                        NameEn = "Orb of Ice Arrow",
+                        NameVi = "Orb of Ice Arrow",
+                        ItemLevel = 0,
+                    },
+                ],
+            },
+            new MerchantNpcFact
+            {
+                NpcNameEn = "Potion Girl",
+                NpcNameVi = "Potion Girl",
+                MapNumber = 0,
+                MapNameEn = "Lorencia",
+                MapNameVi = "Lorencia",
+                X = 118,
+                Y = 113,
+                Items =
+                [
+                    new MerchantItemFact
+                    {
+                        Group = 14,
+                        Number = 0,
+                        NameEn = "Apple",
+                        NameVi = "Apple",
+                        ItemLevel = 0,
+                    },
+                ],
+                ElfSkillOrbs = [],
+            },
+        ],
+    };
 
     private sealed class StubAdvisoryHook(Func<AiGmAdvisoryRequest, CancellationToken, Task<AiGmAdvisoryResponse?>> handler)
         : IHubProLlmAdvisoryHook

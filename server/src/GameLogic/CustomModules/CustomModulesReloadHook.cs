@@ -27,6 +27,9 @@ public sealed record CustomModulesSnapshot(
 /// </summary>
 public sealed class CustomModulesReloadHook : ILiveConfigDomainHook
 {
+    /// <summary>Gets the process-wide shared <see cref="CustomModulesReloadHook"/> instance.</summary>
+    public static CustomModulesReloadHook Shared { get; } = new();
+
     private readonly Func<string, long, CancellationToken, ValueTask<CustomModulesBundleConfig>> _loader;
 
     /// <summary>
