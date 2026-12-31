@@ -134,8 +134,7 @@ internal static class StartFailure
 
     private static bool IsPostgresPortBindFailure(Exception ex) =>
         ex.Message.Contains("127.0.0.1:55432", StringComparison.OrdinalIgnoreCase)
-        || ex.Message.Contains("could not bind IPv4 address", StringComparison.OrdinalIgnoreCase)
-        || ex.Message.Contains("Only one usage of each socket address", StringComparison.OrdinalIgnoreCase);
+        || ex.Message.Contains("could not bind IPv4 address", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsAccessDenied(Exception ex) => ex is UnauthorizedAccessException
         || ex is Win32Exception { NativeErrorCode: 5 or 13 }

@@ -110,6 +110,11 @@ public class StartFailureTests
         var portRefused = StartFailure.Explain(new InvalidOperationException("Failed to connect to 127.0.0.1:55432 (SocketException (10061))"), "X");
         Assert.That(portRefused?.En, Does.Contain("55432"));
         Assert.That(portRefused?.Vi, Does.Contain("55432"));
+
+        // Taken web port must NOT be misattributed to PostgreSQL on 55432.
+        Assert.That(
+            StartFailure.Explain(new InvalidOperationException("Only one usage of each socket address (protocol/network address/port) is normally permitted. (127.0.0.1:8080)"), "X"),
+            Is.Null);
     }
 
     /// <summary>Both programs use the same file.</summary>

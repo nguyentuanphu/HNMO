@@ -608,8 +608,7 @@ public static class TrayState
         }
 
         if (joined.Contains("127.0.0.1:55432", StringComparison.OrdinalIgnoreCase)
-            || joined.Contains("could not bind IPv4 address", StringComparison.OrdinalIgnoreCase)
-            || joined.Contains("Only one usage of each socket address", StringComparison.OrdinalIgnoreCase))
+            || joined.Contains("could not bind IPv4 address", StringComparison.OrdinalIgnoreCase))
         {
             return L(
                 "PostgreSQL 16 could not be reached or could not bind 127.0.0.1:55432. Check save/logs/database.log and save/logs/launcher.log, close any leftover postgres.exe, or change DatabasePort in save/hnmo-settings.json.",
