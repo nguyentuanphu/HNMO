@@ -24,7 +24,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 
 /// <summary>
-/// Verifies that FinishSetup Step 2 exposes and connects difficulty, shop/VIP, and default season choices.
+/// Verifies that FinishSetup Step 2 exposes and connects difficulty, shop/VIP, and default season choices,
+/// defaulting to "Keep as it is" so existing host rates are never overwritten.
 /// </summary>
 [TestFixture]
 public sealed class FinishSetupInitialChoicesTests
@@ -47,9 +48,9 @@ public sealed class FinishSetupInitialChoicesTests
         }
     }
 
-    /// <summary>Verifies FinishSetup Step 2 renders the three preset dropdowns.</summary>
+    /// <summary>Verifies FinishSetup Step 2 renders "Keep as it is" first and all preset dropdowns.</summary>
     [Test]
-    public void FinishSetupStep2_RendersDifficultyShopAndDefaultSeasonChoices()
+    public void FinishSetupStep2_RendersKeepAsItIsDefault_AndDifficultyShopDefaultSeasonChoices()
     {
         using var ctx = new BunitContext();
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
@@ -64,24 +65,24 @@ public sealed class FinishSetupInitialChoicesTests
         Assert.Multiple(() =>
         {
             Assert.That(cut.Find("#wizard-step-a-presets"), Is.Not.Null);
-            Assert.That(cut.Find("#wizard-difficulty-preset").InnerHtml, Does.Contain("classic-hard").And.Contain("fast-reset"));
-            Assert.That(cut.Find("#wizard-shop-preset").InnerHtml, Does.Contain("standard-retail").And.Contain("launch-promo-15"));
-            Assert.That(cut.Find("#wizard-default-season").InnerHtml, Does.Contain("s6").And.Contain("s9").And.Contain("classic"));
+            Assert.That(cut.Find("#wizard-difficulty-preset").InnerHtml, Does.Contain("Keep as it is").And.Contain("classic-hard").And.Contain("fast-reset"));
+            Assert.That(cut.Find("#wizard-shop-preset").InnerHtml, Does.Contain("Keep as it is").And.Contain("standard-retail").And.Contain("launch-promo-15"));
+            Assert.That(cut.Find("#wizard-default-season").InnerHtml, Does.Contain("Keep as it is").And.Contain("s6").And.Contain("s9").And.Contain("classic"));
         });
     }
 
     /// <summary>
-    /// Verifies <see cref="SetupWizardService.ApplyInitialChoicesAsync"/> persists ConfigHelperPresetService
-    /// difficulty and shop/VIP presets and updates the default world's season in <see cref="WorldRegistryService"/>.
+    /// Verifies that a host with existing 50x experience saving Step 2 with "Keep as it is" keeps 50x rates,
+    /// while explicitly choosing presets applies them and updates <see cref="WorldRegistryService"/>.
     /// </summary>
     [Test]
-    public async Task ApplyInitialChoicesAsync_AppliesConfigHelperPresets_AndSavesDefaultWorldSeasonAsync()
+    public async Task ApplyInitialChoicesAsync_KeepAsItIsPreserves50xRates_AndExplicitPresetAppliesAsync()
     {
         var persistence = new InMemoryPersistenceContextProvider();
         using (var seedCtx = persistence.CreateNewContext())
         {
             var gameConfig = seedCtx.CreateNew<GameConfiguration>();
-            gameConfig.ExperienceRate = 1.0f;
+            gameConfig.ExperienceRate = 50.0f;
             gameConfig.CashShopConfiguration = seedCtx.CreateNew<CashShopConfiguration>();
             await seedCtx.SaveChangesAsync().ConfigureAwait(false);
         }
@@ -99,17 +100,31 @@ public sealed class FinishSetupInitialChoicesTests
 
         var wizard = new SetupWizardService(services, sharedChecklistPath: checklistPath);
 
-        var errors = await wizard.ApplyInitialChoicesAsync(
-            "fast-reset",
+        // 1. Existing host with 50x experience saves name with default "Keep as it is" (""): rates stay 50.0f.
+        var (initDiff, initShop, initSeason) = wizard.LoadInitialChoices();
+        Assert.That((initDiff, initShop, initSeason), Is.EqualTo((string.Empty, string.Empty, string.Empty)));
+
+        var keepErrors = await wizard.ApplyInitialChoicesAsync(initDiff, initShop, initSeason, isVi: false).ConfigureAwait(false);
+        Assert.That(keepErrors, Is.Empty);
+
+        using (var verifyKeepCtx = persistence.CreateNewContext())
+        {
+            var gc = (await verifyKeepCtx.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+            Assert.That(gc.ExperienceRate, Is.EqualTo(50.0f).Within(0.01f));
+        }
+
+        // 2. Host explicitly picks a difficulty preset, shop preset, and default season.
+        var applyErrors = await wizard.ApplyInitialChoicesAsync(
+            "classic-hard",
             "launch-promo-15",
             "s9",
             isVi: false).ConfigureAwait(false);
-        Assert.That(errors, Is.Empty);
+        Assert.That(applyErrors, Is.Empty);
 
-        using (var verifyCtx = persistence.CreateNewContext())
+        using (var verifyApplyCtx = persistence.CreateNewContext())
         {
-            var gc = (await verifyCtx.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
-            Assert.That(gc.ExperienceRate, Is.EqualTo(50.0f).Within(0.01f));
+            var gc = (await verifyApplyCtx.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+            Assert.That(gc.ExperienceRate, Is.EqualTo(1.0f).Within(0.01f));
         }
 
         var (_, _, vipSaved) = await PlugInSettings.ReadStoredAsync<VipConfiguration>(
@@ -120,6 +135,5 @@ public sealed class FinishSetupInitialChoicesTests
 
         var defaultWorld = worldRegistry.GetWorlds().Single(w => w.IsDefault);
         Assert.That(defaultWorld.Season, Is.EqualTo(WorldSeason.Season9));
-        Assert.That(wizard.LoadInitialChoices().DefaultSeason, Is.EqualTo(HnmoSeasonInstance.SeasonNine));
     }
 }

@@ -592,16 +592,18 @@ else
                         <div class="col-md-4">
                             <label class="form-label fw-semibold" for="wizard-difficulty-preset">@L("Difficulty preset", "Gói độ khó")</label>
                             <select id="wizard-difficulty-preset" class="form-select form-select-sm" @bind="this._difficultyPreset">
+                                <option value="">@L("Keep as it is", "Giữ nguyên hiện tại")</option>
                                 @foreach (var preset in ConfigHelperPresetService.ProgressionPresets)
                                 {
                                     <option value="@preset.Id">@(IsVi ? preset.NameVi : preset.NameEn)</option>
                                 }
                             </select>
-                            <div class="form-text">@L("Applied from ConfigHelperPresetService; can be adjusted later in Config Helper.", "Áp dụng từ ConfigHelperPresetService; có thể chỉnh lại sau trong Trợ lý cấu hình.")</div>
+                            <div class="form-text">@L("You can change it later under Config Helper.", "Bạn có thể đổi lại sau trong mục Trợ lý cấu hình.")</div>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-semibold" for="wizard-shop-preset">@L("Shop & VIP preset", "Gói Cửa hàng & VIP")</label>
                             <select id="wizard-shop-preset" class="form-select form-select-sm" @bind="this._shopPreset">
+                                <option value="">@L("Keep as it is", "Giữ nguyên hiện tại")</option>
                                 @foreach (var preset in ConfigHelperPresetService.ShopVipPresets)
                                 {
                                     <option value="@preset.Id">@(IsVi ? preset.NameVi : preset.NameEn)</option>
@@ -611,6 +613,7 @@ else
                         <div class="col-md-4">
                             <label class="form-label fw-semibold" for="wizard-default-season">@L("Default season", "Season mặc định")</label>
                             <select id="wizard-default-season" class="form-select form-select-sm" @bind="this._defaultSeason">
+                                <option value="">@L("Keep as it is", "Giữ nguyên hiện tại")</option>
                                 <option value="s6">Season 6.3</option>
                                 <option value="s9">Season 9</option>
                                 <option value="classic">Classic 0.97d</option>

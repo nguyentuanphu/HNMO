@@ -134,8 +134,11 @@ public sealed class QuirksAndFunAdminService
         /// <summary>Gets or sets Harmony options on Ancient items.</summary>
         public bool AllowHarmonyOnAncient { get; set; }
 
-        /// <summary>Gets or sets unlimited Pentagram trades (S9 only).</summary>
-        public bool PentagramUnlimitedTrades { get; set; }
+        /// <summary>Gets or sets unlimited Pentagram trades (S9 only; default true).</summary>
+        public bool PentagramUnlimitedTrades { get; set; } = true;
+
+        /// <summary>Gets or sets whether the host explicitly configured Pentagram trade limits.</summary>
+        public bool PentagramTradeLimitConfigured { get; set; }
 
         /// <summary>Gets or sets classic PK Red item drop on death.</summary>
         public bool PkRedDropItemsOnDeath { get; set; }
@@ -311,6 +314,11 @@ public sealed class QuirksAndFunAdminService
         if (!string.Equals(seasonCode, "s9", StringComparison.OrdinalIgnoreCase))
         {
             config.PentagramUnlimitedTrades = false;
+            config.PentagramTradeLimitConfigured = false;
+        }
+        else
+        {
+            config.PentagramTradeLimitConfigured = true;
         }
 
         config.PkRedDropChancePercent = Math.Clamp(config.PkRedDropChancePercent, 0, 100);

@@ -12,10 +12,11 @@ using HNMO.GameLogic.PlugIns.SeasonNineSystems;
 using HNMO.GameLogic.SeasonRules;
 using HNMO.GameLogic.Views.Trade;
 using HNMO.Integrity;
+using HNMO.Persistence;
 using Moq;
 
 /// <summary>
-/// Verifies Season 9 Pentagram trade counter enforcement and <see cref="S6S9QuirksConfig.PentagramUnlimitedTrades"/>.
+/// Verifies Season 9 Pentagram trade counter enforcement, default-unlimited compatibility, and rollback on failed trades.
 /// </summary>
 [TestFixture]
 [NonParallelizable]
@@ -29,50 +30,23 @@ public sealed class PentagramTradeLimitTests
 
     /// <summary>
     /// Verifies that each completed trade increments the pentagram's trade count, blocks the 6th trade when
-    /// <see cref="S6S9QuirksConfig.PentagramUnlimitedTrades"/> is OFF, and allows it when ON.
+    /// explicitly configured OFF, and allows unlimited trades by default (even when legacy saved config says false).
     /// </summary>
     [Test]
-    public async Task PentagramTrade_EnforcesLimitWhenOff_AndAllowsUnlimitedWhenOnAsync()
+    public async Task PentagramTrade_EnforcesLimitWhenConfiguredOff_AndDefaultsToUnlimitedAsync()
     {
-        var hubOn = new EffectiveFeaturePolicyState(
-            FeaturePolicyStatus.Valid,
-            false,
-            false,
-            [S6S9QuirksEvaluator.HubSwitchKey],
-            [],
-            [],
-            0,
-            string.Empty,
-            string.Empty,
-            string.Empty,
-            DateTimeOffset.UtcNow);
-
-        var hostOff = S6S9QuirksConfig.CreateDefault();
-        var hostOn = new S6S9QuirksConfig { PentagramUnlimitedTrades = true };
+        var hubOn = MakeHubPolicy();
+        var hostLimitOn = new S6S9QuirksConfig { PentagramUnlimitedTrades = false, PentagramTradeLimitConfigured = true };
+        var legacyFalse = new S6S9QuirksConfig { PentagramUnlimitedTrades = false, PentagramTradeLimitConfigured = false };
+        var hostUnlimited = new S6S9QuirksConfig { PentagramUnlimitedTrades = true, PentagramTradeLimitConfigured = true };
 
         var playerA = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
         var playerB = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
-
-        var pentagramDef = new ItemDefinition
-        {
-            Group = 12,
-            Number = 200,
-            Name = "Muren's Book of Magic",
-            Width = 1,
-            Height = 1,
-            Durability = 1,
-            IsTradable = true,
-        };
-        var pentagram = new Item
-        {
-            Definition = pentagramDef,
-            Durability = 1,
-            PentagramElement = (byte)PentagramElement.Fire,
-        };
+        var pentagram = CreatePentagram();
         await playerA.Inventory!.AddItemAsync(12, pentagram).ConfigureAwait(false);
 
-        // Switch OFF: trades 1..5 succeed and increment the counter; trade 6 is blocked.
-        TradeButtonAction.PentagramRulesOverrideForTests = () => ("s9", hubOn, hostOff);
+        // Host explicitly sets limit: trades 1..5 succeed; trade 6 is blocked.
+        TradeButtonAction.PentagramRulesOverrideForTests = () => ("s9", hubOn, hostLimitOn);
 
         var currentOwner = playerA;
         var currentReceiver = playerB;
@@ -92,13 +66,93 @@ public sealed class PentagramTradeLimitTests
         Assert.That(blockedResult, Is.EqualTo(TradeResult.Cancelled));
         Assert.That(Pentagram.ReadTradeCount(pentagram), Is.EqualTo(S6S9QuirksEvaluator.StandardPentagramMaxTrades));
 
-        // Switch ON: trade 6 succeeds and increments the counter.
-        TradeButtonAction.PentagramRulesOverrideForTests = () => ("s9", hubOn, hostOn);
+        // Legacy unconfigured false keeps unlimited trades by default.
+        TradeButtonAction.PentagramRulesOverrideForTests = () => ("s9", hubOn, legacyFalse);
+        var legacyResult = await ExecuteTradeAsync(currentOwner, currentReceiver, pentagram).ConfigureAwait(false);
+        Assert.That(legacyResult, Is.EqualTo(TradeResult.Success));
+        Assert.That(Pentagram.ReadTradeCount(pentagram), Is.EqualTo(S6S9QuirksEvaluator.StandardPentagramMaxTrades + 1));
+        (currentOwner, currentReceiver) = (currentReceiver, currentOwner);
 
+        // Explicit unlimited ON also allows beyond limit.
+        TradeButtonAction.PentagramRulesOverrideForTests = () => ("s9", hubOn, hostUnlimited);
         var unlimitedResult = await ExecuteTradeAsync(currentOwner, currentReceiver, pentagram).ConfigureAwait(false);
         Assert.That(unlimitedResult, Is.EqualTo(TradeResult.Success));
-        Assert.That(Pentagram.ReadTradeCount(pentagram), Is.EqualTo(S6S9QuirksEvaluator.StandardPentagramMaxTrades + 1));
+        Assert.That(Pentagram.ReadTradeCount(pentagram), Is.EqualTo(S6S9QuirksEvaluator.StandardPentagramMaxTrades + 2));
     }
+
+    /// <summary>
+    /// Verifies that when a trade fails due to full inventory or failed persistence write,
+    /// the pentagram's trade counter remains unchanged in memory.
+    /// </summary>
+    [Test]
+    public async Task PentagramTrade_FailedByFullInventoryOrFailedWrite_LeavesCounterUnchangedInMemoryAsync()
+    {
+        TradeButtonAction.PentagramRulesOverrideForTests = () => ("s9", MakeHubPolicy(), S6S9QuirksConfig.CreateDefault());
+
+        // 1. Full inventory failure
+        var sender = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var fullReceiver = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var pentagram = CreatePentagram();
+        Pentagram.WriteTradeCount(pentagram, 2);
+        await sender.Inventory!.AddItemAsync(12, pentagram).ConfigureAwait(false);
+
+        // Fill every bag slot of fullReceiver (slots 12..75).
+        var fillerDef = new ItemDefinition { Group = 14, Number = 0, Name = "Apple", Width = 1, Height = 1, Durability = 1 };
+        for (byte slot = 12; slot < 76; slot++)
+        {
+            await fullReceiver.Inventory!.AddItemAsync(slot, new Item { Definition = fillerDef, Durability = 1 }).ConfigureAwait(false);
+        }
+
+        var fullResult = await ExecuteTradeAsync(sender, fullReceiver, pentagram).ConfigureAwait(false);
+        Assert.That(fullResult, Is.EqualTo(TradeResult.FailedByFullInventory));
+        Assert.That(Pentagram.ReadTradeCount(pentagram), Is.EqualTo(2));
+
+        // 2. Failed SaveChangesAsync write failure
+        var writerFailSender = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var writerFailReceiver = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var pentagram2 = CreatePentagram();
+        Pentagram.WriteTradeCount(pentagram2, 3);
+        await writerFailSender.Inventory!.AddItemAsync(12, pentagram2).ConfigureAwait(false);
+
+        var failingContext = new Mock<IContext>();
+        failingContext.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(false);
+        var failingProvider = new Mock<IPersistenceContextProvider>();
+        failingProvider.Setup(p => p.CreateNewTradeContext()).Returns(failingContext.Object);
+        Mock.Get(writerFailSender.GameContext).Setup(c => c.PersistenceContextProvider).Returns(failingProvider.Object);
+
+        var writeFailResult = await ExecuteTradeAsync(writerFailSender, writerFailReceiver, pentagram2).ConfigureAwait(false);
+        Assert.That(writeFailResult, Is.EqualTo(TradeResult.Cancelled));
+        Assert.That(Pentagram.ReadTradeCount(pentagram2), Is.EqualTo(3));
+    }
+
+    private static EffectiveFeaturePolicyState MakeHubPolicy() => new(
+        FeaturePolicyStatus.Valid,
+        false,
+        false,
+        [S6S9QuirksEvaluator.HubSwitchKey],
+        [],
+        [],
+        0,
+        string.Empty,
+        string.Empty,
+        string.Empty,
+        DateTimeOffset.UtcNow);
+
+    private static Item CreatePentagram() => new()
+    {
+        Definition = new ItemDefinition
+        {
+            Group = 12,
+            Number = 200,
+            Name = "Muren's Book of Magic",
+            Width = 1,
+            Height = 1,
+            Durability = 1,
+            IsTradable = true,
+        },
+        Durability = 1,
+        PentagramElement = (byte)PentagramElement.Fire,
+    };
 
     private static async Task<TradeResult> ExecuteTradeAsync(Player sender, Player receiver, Item item)
     {

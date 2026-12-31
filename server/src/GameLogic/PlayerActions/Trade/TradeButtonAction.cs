@@ -263,6 +263,7 @@ public class TradeButtonAction : BaseTradeAction
 
         var itemsCommitted = false;
         var (traderInventory, partnerInventory) = (ActualStorageOf(trader.Inventory?.ItemStorage), ActualStorageOf(tradingPartner.Inventory?.ItemStorage));
+        List<(Item Item, string? PentagramErrtels)>? pentagramSnapshots = null;
         try
         {
             // The items keep their state: a new item is inserted, and changes which their owner didn't save yet are written.
@@ -276,6 +277,7 @@ public class TradeButtonAction : BaseTradeAction
                 return TradeResult.FailedByFullInventory;
             }
 
+            pentagramSnapshots = SnapshotPentagrams(traderItems, tradePartnerItems);
             IncrementPentagramTradeCounts(traderItems);
             IncrementPentagramTradeCounts(tradePartnerItems);
 
@@ -383,6 +385,14 @@ public class TradeButtonAction : BaseTradeAction
         {
             if (!itemsCommitted)
             {
+                if (pentagramSnapshots is not null)
+                {
+                    foreach (var (item, errtels) in pentagramSnapshots)
+                    {
+                        item.PentagramErrtels = errtels;
+                    }
+                }
+
                 await GiveBackItemsAsync(traderOffer, trader, tradingPartner, itemContext).ConfigureAwait(false);
                 await GiveBackItemsAsync(partnerOffer, tradingPartner, trader, itemContext).ConfigureAwait(false);
             }
@@ -468,6 +478,20 @@ public class TradeButtonAction : BaseTradeAction
         var (seasonKey, policy, s6S9Cfg) = PentagramRulesOverrideForTests?.Invoke()
             ?? (HNMO.Interfaces.HnmoSeasonInstance.Current, DeveloperHub.EvaluateFeaturePolicy(), LiveReload.QuirksAndFunSettingsStore.Load().S6S9Quirks);
         return S6S9QuirksEvaluator.CanTradePentagram(seasonKey, policy, s6S9Cfg, Pentagram.ReadTradeCount(item));
+    }
+
+    private static List<(Item Item, string? PentagramErrtels)> SnapshotPentagrams(IEnumerable<Item> first, IEnumerable<Item> second)
+    {
+        var list = new List<(Item, string?)>();
+        foreach (var item in first.Concat(second))
+        {
+            if (Pentagram.IsPentagram(item.Definition))
+            {
+                list.Add((item, item.PentagramErrtels));
+            }
+        }
+
+        return list;
     }
 
     private static void IncrementPentagramTradeCounts(IEnumerable<Item> items)

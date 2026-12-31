@@ -403,8 +403,20 @@ public static class S6S9QuirksEvaluator
         string? seasonKey,
         EffectiveFeaturePolicyState policy,
         S6S9QuirksConfig? config)
-        => IsSeasonNine(seasonKey)
-           && IsToggleActive(seasonKey, policy, config, static c => c.PentagramUnlimitedTrades);
+    {
+        if (!IsSeasonNine(seasonKey))
+        {
+            return false;
+        }
+
+        // Unlimited is the default on Season 9, including older saved files that had false before the counter existed.
+        if (config is null || !config.PentagramTradeLimitConfigured)
+        {
+            return true;
+        }
+
+        return IsToggleActive(seasonKey, policy, config, static c => c.PentagramUnlimitedTrades);
+    }
 
     /// <summary>
     /// T09: Returns whether a Pentagram with <paramref name="currentTradeCount"/> prior trades may be traded.
