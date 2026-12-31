@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- One season as a process of its own, for the PostgreSQL tests of several seasons at once (RealmsAtOncePostgresTests). Not shipped. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <IsPackable>false</IsPackable>
+    <OutputPath>bin\$(Configuration)\</OutputPath>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\src\SharedAssemblyInfo.cs" Link="Properties\SharedAssemblyInfo.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Moq" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\GameLogic\HNMO.GameLogic.csproj" />
+    <ProjectReference Include="..\..\src\GuildServer\HNMO.GuildServer.csproj" />
+    <ProjectReference Include="..\..\src\Interfaces\HNMO.Interfaces.csproj" />
+    <ProjectReference Include="..\..\src\Persistence\EntityFramework\HNMO.Persistence.EntityFramework.csproj" />
+  </ItemGroup>
+</Project>

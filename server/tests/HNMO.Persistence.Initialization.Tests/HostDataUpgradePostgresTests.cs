@@ -31,7 +31,7 @@ using Npgsql;
 internal class HostDataUpgradePostgresTests
 {
     /// <summary>The last schema migration of the "old" version; four more follow.</summary>
-    private const string OldSchema = "20261212024336_AddCharacterTimedEffects";
+    internal const string OldSchema = "20261212024336_AddCharacterTimedEffects";
 
     private const string ChangesSource = "changes the source";
     private const string LosesRow = "loses a row";
@@ -247,7 +247,9 @@ internal class HostDataUpgradePostgresTests
         }
     }
 
-    private static string? FindPrograms()
+    /// <summary>Finds the programs for the backups.</summary>
+    /// <returns>The folder with <c>pg_dump</c> and <c>pg_restore</c>; <see langword="null"/> if they are missing.</returns>
+    internal static string? FindPrograms()
     {
         var folders = new List<string>();
         if (Environment.GetEnvironmentVariable("HNMO_TEST_POSTGRES_BIN") is { Length: > 0 } configured)
@@ -263,7 +265,12 @@ internal class HostDataUpgradePostgresTests
         return folders.Find(folder => Directory.Exists(folder) && Directory.EnumerateFiles(folder, "pg_restore*").Any());
     }
 
-    private static async Task MigrateAsync(string connection, string? migration, CancellationToken cancellationToken)
+    /// <summary>Runs the schema migrations.</summary>
+    /// <param name="connection">The connection string of the database.</param>
+    /// <param name="migration">The last one to run, also backwards; <see langword="null"/> for all.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A task.</returns>
+    internal static async Task MigrateAsync(string connection, string? migration, CancellationToken cancellationToken)
     {
         await using var context = new EntityDataContext { ConnectionStringOverride = connection };
         await context.GetService<IMigrator>().MigrateAsync(migration, cancellationToken).ConfigureAwait(false);
@@ -277,7 +284,7 @@ internal class HostDataUpgradePostgresTests
     }
 
     /// <summary>The schema migrations which the server runs at its start, in the database of the host itself.</summary>
-    private sealed class SchemaMigration(HostDataMigrationCheck check) : IHostDataMigration
+    internal sealed class SchemaMigration(HostDataMigrationCheck check) : IHostDataMigration
     {
         private const string Between = "between two migrations";
         private const string Within = "within a migration";
@@ -334,7 +341,7 @@ internal class HostDataUpgradePostgresTests
     }
 
     /// <summary>The move of the Season 6.3 world into a database of its own, as the update runs it.</summary>
-    private sealed class SeasonSixMove(HostDataMigrationCheck check) : IHostDataMigration
+    internal sealed class SeasonSixMove(HostDataMigrationCheck check) : IHostDataMigration
     {
         private const string WhileCopying = "while copying";
         private const string WhileComparing = "while comparing";
@@ -425,7 +432,8 @@ internal class HostDataUpgradePostgresTests
         }
     }
 
-    private sealed class OneDatabaseSettingProvider(string connectionString) : IDatabaseConnectionSettingProvider
+    /// <summary>Lets every context connect to one database.</summary>
+    internal sealed class OneDatabaseSettingProvider(string connectionString) : IDatabaseConnectionSettingProvider
     {
         public Task? Initialization => null;
 

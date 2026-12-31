@@ -283,6 +283,45 @@ public class CashShopCatalogChangeTests
     }
 
     /// <summary>
+    /// A saved content which was damaged isn't shown as a message, also after a server start put it into a new content.
+    /// </summary>
+    [Test]
+    public async Task ClientNeverGetsADamagedContentAsync()
+    {
+        var (player, output) = CastleSiegeRemoteViewTestHelper.CreatePlayer();
+        var gift = new CashShopStorageItem { Id = Guid.NewGuid(), ProductSequence = 1, PriceSequence = JewelPrice, IsGift = true, GiftSenderName = "Sender", GiftMessage = "Hello" };
+        var product = CreateProduct(1, JewelPrice, 50, CreateItem(14, 13));
+        CashShopBoughtProduct.Attach(gift, product);
+        gift.GiftMessage = gift.GiftMessage![..^10];
+
+        await new CashShopViewPlugIn(player).ShowStorageAsync([gift], 1, true).ConfigureAwait(false);
+
+        Assert.That(output.ToArray().AsSpan().IndexOf("cash-shop-bought"u8), Is.EqualTo(-1));
+        Assert.That(output.ToArray()[12 + 44], Is.Zero);
+
+        CashShopBoughtProduct.Attach(gift, product);
+        Assert.That(CashShopBoughtProduct.Read(gift), Is.Not.Null);
+        Assert.That(CashShopBoughtProduct.GetGiftMessage(gift), Is.Empty);
+    }
+
+    /// <summary>
+    /// A message which a player typed is shown as typed, also when it starts like a saved content and isn't valid.
+    /// </summary>
+    /// <param name="typed">The message.</param>
+    [TestCase("{\"Kind\":\"cash-shop-bought-product-v1\", hello")]
+    [TestCase("{\"Kind\":\"cash-shop-bought-product-v1\",\"StorageItemId\":\"0a000000-0000-4000-8000-000000000000\",\"Item")]
+    [TestCase("{\"Kind\":\"a text\"}")]
+    [TestCase("{ :-) }")]
+    public void MessageLikeAContentIsKept(string typed)
+    {
+        var old = new CashShopStorageItem { Id = Guid.NewGuid(), IsGift = true, GiftMessage = typed };
+        Assert.That(CashShopBoughtProduct.GetGiftMessage(old), Is.EqualTo(typed));
+
+        CashShopBoughtProduct.Attach(old, CreateProduct(1, JewelPrice, 50, CreateItem(14, 13)));
+        Assert.That(CashShopBoughtProduct.GetGiftMessage(old), Is.EqualTo(typed));
+    }
+
+    /// <summary>
     /// Purchases from before contents were saved get their content once, and then keep it. An item whose product
     /// doesn't exist stays in the storage.
     /// </summary>

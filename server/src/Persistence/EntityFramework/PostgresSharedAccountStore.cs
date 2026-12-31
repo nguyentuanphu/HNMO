@@ -562,9 +562,9 @@ public sealed class PostgresSharedAccountStore(
                 {
                     await prepare.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
                 }
-                catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ObjectNotInPrerequisiteState)
+                catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.ObjectNotInPrerequisiteState or PostgresErrorCodes.OutOfMemory)
                 {
-                    // max_prepared_transactions = 0: PostgreSQL has rolled the change back, so it's certain that nothing was taken.
+                    // max_prepared_transactions is 0, or that many are open already: PostgreSQL has rolled the change back, so it's certain that nothing was taken.
                     throw new PersistenceConflictException(ex);
                 }
             }
