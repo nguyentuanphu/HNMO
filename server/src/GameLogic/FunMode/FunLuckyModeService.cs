@@ -12,7 +12,6 @@ using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using HNMO.DataModel.Entities;
-using HNMO.GameLogic.Inspect;
 using HNMO.GameLogic.LiveReload;
 using HNMO.Integrity;
 using HNMO.Interfaces;
@@ -322,11 +321,11 @@ public sealed class FunLuckyModeService
             || string.Equals(trimmed, "s9", StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>Evaluates Layer 1 (Hub switch <c>fun_lucky_dupe_mode</c>) strictly fail-closed.</summary>
+    /// <summary>Determines whether the hub leaves the fun mode to the host (see <see cref="HostChoiceFeatures"/>).</summary>
     /// <param name="policy">Evaluated Hub policy.</param>
-    /// <returns><see langword="true"/> only when verified, valid, not disabled, and enabled.</returns>
+    /// <returns><see langword="true"/>, unless the hub closed the switch or blocked this host.</returns>
     public static bool IsHubSwitchEnabled(EffectiveFeaturePolicyState policy)
-        => PlayerInspectService.IsHubSwitchEnabled(HubSwitchKey, policy);
+        => HostChoiceFeatures.IsOpen(HubSwitchKey, policy);
 
     /// <summary>Evaluates the 2-layer fail-closed gate (<c>SupportedSeason &amp;&amp; Hub ON &amp;&amp; Host ON</c>).</summary>
     /// <param name="seasonKey">Target season key.</param>

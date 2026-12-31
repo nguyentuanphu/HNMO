@@ -95,7 +95,7 @@ public sealed class PublicItemTrailWriter : IAsyncDisposable, IDisposable
     /// </summary>
     /// <param name="baseDirectory">Root directory for rotating JSONL storage (e.g. <c>save/item-trail</c>).</param>
     /// <param name="configStore">Per-season host configuration store (default OFF).</param>
-    /// <param name="isHubEnabled">Optional Hub switch evaluator (defaults to strict fail-closed <c>public_item_trail</c>).</param>
+    /// <param name="isHubEnabled">Optional Hub switch evaluator (defaults to <see cref="HostChoiceFeatures"/>: open unless the hub closed <c>public_item_trail</c>).</param>
     /// <param name="utcNow">Optional UTC clock for deterministic testing.</param>
     public PublicItemTrailWriter(
         string? baseDirectory = null,
@@ -107,7 +107,7 @@ public sealed class PublicItemTrailWriter : IAsyncDisposable, IDisposable
             ? Path.Combine(Directory.GetCurrentDirectory(), "save", "item-trail")
             : Path.GetFullPath(baseDirectory);
         this._configStore = configStore ?? new InMemoryPublicItemTrailConfigStore();
-        this._isHubEnabled = isHubEnabled ?? (() => PlayerInspectService.IsHubSwitchEnabled(FeatureSwitchKey, DeveloperHub.EvaluateFeaturePolicy()));
+        this._isHubEnabled = isHubEnabled ?? (() => HostChoiceFeatures.IsOpen(FeatureSwitchKey, DeveloperHub.EvaluateFeaturePolicy()));
         this._utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
 
         this._writeChannel = Channel.CreateBounded<QueuedTrailWrite>(new BoundedChannelOptions(MaxQueuedWrites)

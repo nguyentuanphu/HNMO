@@ -54,6 +54,8 @@ TEST_CASE("CL121c ClampItemListCount and IsValidSlotIndex enforce Trade, Vault, 
     CHECK(ClampItemListCount(-10, kMaxShopOrVaultSlots) == 0);
     CHECK(ClampItemListCount(0, kMaxShopOrVaultSlots) == 0);
     CHECK(ClampItemListCount(50, kMaxShopOrVaultSlots) == 50);
+    // An extended vault holds 240 single-slot items; each of them has to be listed.
+    CHECK(ClampItemListCount(240, kMaxShopOrVaultSlots) == 240);
     CHECK(ClampItemListCount(65535, kMaxShopOrVaultSlots) == kMaxShopOrVaultSlots);
 
     CHECK(IsValidSlotIndex(0, kMaxCharacterListSlots));

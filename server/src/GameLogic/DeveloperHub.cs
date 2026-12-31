@@ -593,7 +593,10 @@ public static partial class DeveloperHub
             mergedGlobal,
             mergedDisabled,
             isCorrupt,
-            mergedSeasonSwitches);
+            mergedSeasonSwitches) with
+        {
+            IsLicenceWithdrawn = IsWithdrawn(LicenceFile),
+        };
 
         if (!isCorrupt && (effective.IsVerified || effective.Status == HNMO.Security.Core.FeaturePolicyStatus.Expired))
         {
