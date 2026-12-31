@@ -26,6 +26,11 @@
 #include "Scenes/SceneCore.h"
 
 #include "MuHelper.h"
+#include "MuHelperHnmoState.h"
+#include "Data/GameConfig/GameConfig.h"
+#include "Data/GameData/ItemData/ItemDatabase.h"
+#include "Data/GameData/ItemData/ItemTagSet.h"
+#include "UI/Chat/MessageType.h"
 
 constexpr int MAX_ACTIONABLE_DISTANCE = 10;
 constexpr int DEFAULT_DURABILITY_THRESHOLD = 50;
@@ -109,7 +114,10 @@ namespace MUHelper
 
     void CMuHelper::TriggerStop()
     {
-        SocketClient->ToGameServer()->SendMuHelperStatusChangeRequest(1);
+        if (SocketClient != nullptr && SocketClient->ToGameServer() != nullptr)
+        {
+            SocketClient->ToGameServer()->SendMuHelperStatusChangeRequest(1);
+        }
     }
 
     void CMuHelper::Start()
@@ -141,6 +149,11 @@ namespace MUHelper
 
         m_bTimerActivatedBuffOngoing = false;
         m_bPetActivated = false;
+        m_nextManaPotionAt = {};
+        m_nextSdPotionAt = {};
+        m_bWasDead = (Hero != nullptr && Hero->Dead != 0);
+        m_bBagFullAlerted = false;
+        m_bSdUnsupportedAlerted = false;
 
         m_bActive = true;
 
@@ -186,6 +199,20 @@ namespace MUHelper
 
         m_now = now;
 
+        const bool bIsDead = (Hero->Dead != 0);
+        if (bIsDead && !m_bWasDead)
+        {
+            m_bWasDead = true;
+            if (HnmoState().Settings().alertOnDeath)
+            {
+                EmitAlert(L"Auto play: your character died.", L"Tự động: nhân vật của bạn đã tử vong.");
+            }
+        }
+        else if (!bIsDead)
+        {
+            m_bWasDead = false;
+        }
+
         if (Hero->SafeZone)
         {
             g_ConsoleDebug->Write(MCD_NORMAL, L"[MU Helper] Entered safezone. Stopping.");
@@ -202,6 +229,17 @@ namespace MUHelper
             m_nextSecondAt += std::chrono::seconds(1);
         }
 
+        const int iStopMinutes = HnmoState().Settings().stopAfterMinutes;
+        if (iStopMinutes > 0 && m_iSecondsElapsed >= iStopMinutes * 60)
+        {
+            EmitAlert(
+                L"Auto play stopped after " + std::to_wstring(iStopMinutes) + L" minutes.",
+                L"Tự động chơi đã dừng sau " + std::to_wstring(iStopMinutes) + L" phút.");
+            TriggerStop();
+            Stop();
+            return;
+        }
+
         Work();
     }
 
@@ -216,6 +254,13 @@ namespace MUHelper
 
             // Emergency potions never wait behind actions that can.
             ConsumePotion();
+
+            if (CheckLowHpRetreat())
+            {
+                return;
+            }
+
+            CheckBagFullAlert();
 
             if (!Buff())
             {
@@ -631,6 +676,138 @@ namespace MUHelper
     }
 
 
+    int CMuHelper::FindHealingPotionSlot() const
+    {
+        if (m_testHooks.findHealingPotionSlot)
+        {
+            return m_testHooks.findHealingPotionSlot();
+        }
+
+        return g_pMyInventory != nullptr ? g_pMyInventory->FindHealingItemIndex() : -1;
+    }
+
+    int CMuHelper::FindManaPotionSlot() const
+    {
+        if (m_testHooks.findManaPotionSlot)
+        {
+            return m_testHooks.findManaPotionSlot();
+        }
+
+        return g_pMyInventory != nullptr ? g_pMyInventory->FindManaItemIndex() : -1;
+    }
+
+    int CMuHelper::FindSdPotionSlot() const
+    {
+        if (m_testHooks.findSdPotionSlot)
+        {
+            return m_testHooks.findSdPotionSlot();
+        }
+
+        if (g_pMyInventory == nullptr)
+        {
+            return -1;
+        }
+
+        for (const int itemType : g_ItemDatabase.GetItemTypesWithTagInUseOrder(Data::Items::ItemTag::ShieldPotion))
+        {
+            const int iIndex = g_pMyInventory->FindItemReverseIndex(itemType);
+            if (iIndex != -1)
+            {
+                return iIndex;
+            }
+        }
+
+        return -1;
+    }
+
+    bool CMuHelper::IsBagFull() const
+    {
+        if (m_testHooks.isBagFull)
+        {
+            return m_testHooks.isBagFull();
+        }
+
+        return g_pMyInventory != nullptr && g_pMyInventory->FindEmptySlotIncludingExtensions(1, 1) == -1;
+    }
+
+    void CMuHelper::UsePotionSlot(int iSlot)
+    {
+        if (m_testHooks.usePotionSlot)
+        {
+            m_testHooks.usePotionSlot(iSlot);
+            return;
+        }
+
+        SendRequestUse(iSlot, 0);
+    }
+
+    void CMuHelper::EmitAlert(const std::wstring& en, const std::wstring& vi)
+    {
+        const bool isVi = GameConfig::GetInstance().GetLanguageSelection() == L"Vietnamese";
+        const std::wstring& msg = isVi ? vi : en;
+        if (m_testHooks.onAlert)
+        {
+            m_testHooks.onAlert(msg);
+            return;
+        }
+
+        g_ConsoleDebug->Write(MCD_NORMAL, L"[MU Helper] %ls", msg.c_str());
+        if (g_pSystemLogBox != nullptr)
+        {
+            g_pSystemLogBox->AddText(msg, mu::ui::window::TYPE_SYSTEM_MESSAGE);
+        }
+    }
+
+    bool CMuHelper::CheckLowHpRetreat()
+    {
+        const auto& state = HnmoState();
+        const auto& pol = state.Policy();
+        const auto& hs = state.Settings();
+        if (!pol.enabled || !pol.survival.allowed || hs.retreatHpPercent <= 0)
+        {
+            return false;
+        }
+
+        if (FindHealingPotionSlot() != -1)
+        {
+            return false;
+        }
+
+        const int64_t iLife = CharacterAttribute->Life;
+        const int64_t iLifeMax = CharacterAttribute->LifeMax;
+        if (iLifeMax <= 0 || iLife <= 0)
+        {
+            return false;
+        }
+
+        const int64_t iRemaining = (iLife * 100 + iLifeMax - 1) / iLifeMax;
+        if (iRemaining > hs.retreatHpPercent)
+        {
+            return false;
+        }
+
+        EmitAlert(
+            L"Emergency retreat at <= " + std::to_wstring(hs.retreatHpPercent) + L"% HP (out of healing potions).",
+            L"Rút lui khẩn cấp khi HP <= " + std::to_wstring(hs.retreatHpPercent) + L"% (hết bình máu).");
+        TriggerStop();
+        Stop();
+        return true;
+    }
+
+    void CMuHelper::CheckBagFullAlert()
+    {
+        const bool bFull = IsBagFull();
+        if (bFull && !m_bBagFullAlerted && HnmoState().Settings().alertOnBagFull)
+        {
+            m_bBagFullAlerted = true;
+            EmitAlert(L"Auto play: your bag is full.", L"Tự động: túi đồ của bạn đã đầy.");
+        }
+        else if (!bFull)
+        {
+            m_bBagFullAlerted = false;
+        }
+    }
+
     int CMuHelper::ConsumePotion()
     {
         int64_t iLife = CharacterAttribute->Life;
@@ -641,10 +818,59 @@ namespace MUHelper
             int64_t iRemaining = (iLife * 100 + iLifeMax - 1) / iLifeMax;
             if (iRemaining <= m_config.iPotionThreshold)
             {
-                int iPotionIndex = g_pMyInventory->FindHealingItemIndex();
+                int iPotionIndex = FindHealingPotionSlot();
                 if (iPotionIndex != -1)
                 {
-                    SendRequestUse(iPotionIndex, 0);
+                    UsePotionSlot(iPotionIndex);
+                }
+            }
+        }
+
+        auto& state = HnmoState();
+        const auto& pol = state.Policy();
+        const auto& hs = state.Settings();
+        if (pol.enabled && pol.manaSdPotions.allowed)
+        {
+            constexpr auto POTION_COOLDOWN = std::chrono::milliseconds(600);
+
+            const int64_t iMana = CharacterAttribute->Mana;
+            const int64_t iManaMax = CharacterAttribute->ManaMax;
+            if (hs.useManaPotion && iManaMax > 0 && m_now >= m_nextManaPotionAt)
+            {
+                const int64_t iManaPct = (iMana * 100 + iManaMax - 1) / iManaMax;
+                if (iManaPct <= hs.manaThreshold)
+                {
+                    const int iManaIndex = FindManaPotionSlot();
+                    if (iManaIndex != -1)
+                    {
+                        UsePotionSlot(iManaIndex);
+                        m_nextManaPotionAt = m_now + POTION_COOLDOWN;
+                        state.Stats().potionsDrunk++;
+                    }
+                }
+            }
+
+            const int64_t iShield = CharacterAttribute->Shield;
+            const int64_t iShieldMax = CharacterAttribute->ShieldMax;
+            if (hs.useSdPotion && iShieldMax == 0 && !m_bSdUnsupportedAlerted)
+            {
+                m_bSdUnsupportedAlerted = true;
+                EmitAlert(
+                    L"SD potions are not available in Classic 0.97d.",
+                    L"Bình SD không khả dụng ở bản Classic 0.97d.");
+            }
+            else if (hs.useSdPotion && iShieldMax > 0 && m_now >= m_nextSdPotionAt)
+            {
+                const int64_t iShieldPct = (iShield * 100 + iShieldMax - 1) / iShieldMax;
+                if (iShieldPct <= hs.sdThreshold)
+                {
+                    const int iSdIndex = FindSdPotionSlot();
+                    if (iSdIndex != -1)
+                    {
+                        UsePotionSlot(iSdIndex);
+                        m_nextSdPotionAt = m_now + POTION_COOLDOWN;
+                        state.Stats().potionsDrunk++;
+                    }
                 }
             }
         }
