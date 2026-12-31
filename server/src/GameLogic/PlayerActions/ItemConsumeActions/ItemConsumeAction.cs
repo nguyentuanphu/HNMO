@@ -107,6 +107,11 @@ public class ItemConsumeAction
             await recoverHandler.RecoverAsync(player, item).ConfigureAwait(false);
             await player.RunPersistenceExclusiveAsync(async () =>
             {
+                if (!ReferenceEquals(player.Inventory?.GetItem(inventorySlot), item) || item.Durability == 0)
+                {
+                    return;
+                }
+
                 await recoverHandler.ConsumeSourceOnlyAsync(player, item).ConfigureAwait(false);
                 await FinalizeConsumedItemAsync(player, item, inventoryTargetSlot, itemBefore, recoverTargetItem, null, activity).ConfigureAwait(false);
             }).ConfigureAwait(false);

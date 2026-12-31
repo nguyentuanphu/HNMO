@@ -364,6 +364,68 @@ public class CombatAndCraftingFaultsTests
     }
 
     /// <summary>
+    /// Ensures that if a potion is sold/removed from its slot while waiting on a slow save, the persistence turn does not mutate it or log a use.
+    /// </summary>
+    [TestCaseSource(nameof(Realms))]
+    public async ValueTask HealingPotion_SoldDuringSlowSave_DoesNotConsumeMovedOrSoldItemAsync(string realm)
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        ConfigureRealm(player.GameContext, realm);
+
+        player.GameContext.PlugInManager.RegisterPlugIn<IItemConsumeHandlerPlugIn, SmallHealthPotionConsumeHandlerPlugIn>();
+        var recoverPlugIn = player.GameContext.PlugInManager.GetStrategy<ItemIdentifier, IItemConsumeHandlerPlugIn>(ItemConstants.SmallHealingPotion) as SmallHealthPotionConsumeHandlerPlugIn;
+        if (recoverPlugIn is not null)
+        {
+            var cfg = (RecoverConsumeHandlerConfiguration)recoverPlugIn.CreateDefaultConfig();
+            cfg.RecoverSteps.Clear();
+            recoverPlugIn.Configuration = cfg;
+        }
+
+        var consumedCount = 0;
+        var counterPlugIn = new CountingItemConsumedPlugIn(() => System.Threading.Interlocked.Increment(ref consumedCount));
+        player.GameContext.PlugInManager.RegisterPlugInAtPlugInPoint<HNMO.GameLogic.PlugIns.IItemConsumedPlugIn>(counterPlugIn);
+
+        var potionDef = player.PersistenceContext.CreateNew<ItemDefinition>();
+        potionDef.Group = 14;
+        potionDef.Number = 1;
+        potionDef.Name = "Small Healing Potion";
+        potionDef.Width = 1;
+        potionDef.Height = 1;
+        potionDef.Durability = 3;
+
+        var potion = player.PersistenceContext.CreateNew<Item>();
+        potion.Definition = potionDef;
+        potion.Durability = 3;
+        var slot = (byte)(InventoryConstants.FirstEquippableItemSlotIndex + 12);
+        potion.ItemSlot = slot;
+        await player.Inventory!.AddItemAsync(slot, potion).ConfigureAwait(false);
+        player.Attributes![Stats.CurrentHealth] = 10;
+
+        var saveStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var slowSaveTask = player.RunPersistenceExclusiveAsync(async () =>
+        {
+            saveStarted.TrySetResult();
+            await Task.Delay(150).ConfigureAwait(false);
+            // Simulate the potion being sold/removed from the slot before the consume's persistence turn runs.
+            await player.Inventory.RemoveItemAsync(potion).ConfigureAwait(false);
+        }).AsTask();
+
+        await saveStarted.Task.ConfigureAwait(false);
+
+        var action = new ItemConsumeAction();
+        await Task.WhenAll(
+            slowSaveTask,
+            action.HandleConsumeRequestAsync(player, slot, byte.MaxValue, FruitUsage.Undefined).AsTask()).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(player.Attributes[Stats.CurrentHealth], Is.GreaterThan(10), $"[{realm}] Potion effect should still have healed.");
+            Assert.That(potion.Durability, Is.EqualTo(3), $"[{realm}] Sold/removed potion must not lose durability.");
+            Assert.That(consumedCount, Is.EqualTo(0), $"[{realm}] Sold/removed potion must not be logged as consumed.");
+        });
+    }
+
+    /// <summary>
     /// Ensures a Town Portal scroll, a jewel, a save, and an Auto Play potion run concurrently without deadlocking.
     /// </summary>
     [TestCaseSource(nameof(Realms))]
