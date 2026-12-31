@@ -9,9 +9,11 @@ using System.Globalization;
 using System.Reflection;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.PlugIns.ExtraEventPrizes;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.Properties;
 using HNMO.Interfaces;
+using HNMO.Persistence;
 
 /// <summary>Base class for invasions: monsters which come to some maps for a while, and don't come back after their death.</summary>
 /// <typeparam name="TConfiguration">The type of the settings.</typeparam>
@@ -53,15 +55,27 @@ public abstract class BaseInvasionPlugIn<TConfiguration> : PeriodicTaskBasePlugI
     public async ValueTask AttackableGotKilledAsync(IAttackable killed, ICombatant killer)
     {
         if (killed is not NonPlayerCharacter monster
-            || (killer as Player ?? killer.Owner as Player) is not { } player
-            || !this.GetState(player.GameContext).Monsters.TryRemove(monster, out var mob)
-            || !mob.AnnounceDeath)
+            || (killer as Player ?? killer.Owner as Player) is not { } player)
+        {
+            return;
+        }
+
+        var state = this.GetState(player.GameContext);
+        if (!state.Monsters.TryRemove(monster, out var mob) || !mob.AnnounceDeath)
         {
             return;
         }
 
         var players = await player.GameContext.GetPlayersAsync().ConfigureAwait(false);
         players.ShowMessage(() => string.Format(CultureInfo.InvariantCulture, PlayerMessage.InvasionMonsterDefeated, player.Name, monster.CurrentMap.Definition.Name, monster.Definition.Designation));
+
+        if (player.SelectedCharacter is { } character)
+        {
+            await ExtraEventPrizesPlugIn.TryAwardAsync(
+                player,
+                ExtraEventPrizeKind.Invasion,
+                $"extraprize:invasion:{state.RunId:N}:{monster.Id}:{character.Id:N}").ConfigureAwait(false);
+        }
     }
 
     /// <inheritdoc />
@@ -71,6 +85,7 @@ public abstract class BaseInvasionPlugIn<TConfiguration> : PeriodicTaskBasePlugI
     /// <remarks>What this realm doesn't have is left out.</remarks>
     protected override ValueTask OnPrepareAsync(InvasionGameServerState state)
     {
+        state.RunId = GuidV7.NewGuid();
         var configuration = state.Context.Configuration;
         var maps = configuration.Maps.Where(x => x.IsActive).Select(x => (ushort)x.Number).ToHashSet();
         List<(InvasionSpawnConfiguration Mob, IReadOnlyList<ushort> MapIds)> mobs =

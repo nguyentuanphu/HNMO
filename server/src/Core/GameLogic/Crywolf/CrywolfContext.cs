@@ -9,12 +9,16 @@ using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.PlugIns.ExtraEventPrizes;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
+using HNMO.GameLogic.Views.Inventory;
 using HNMO.GameLogic.Views.World;
+using HNMO.Persistence;
 using Microsoft.Extensions.Logging;
 
 /// <summary>The fight for Crywolf. It takes place on one server; the others only follow how it ends.</summary>
@@ -25,7 +29,6 @@ using Microsoft.Extensions.Logging;
 public sealed class CrywolfContext : IEventStateProvider, IDeathObserver
 {
     private const byte MountGroup = 13;
-    private const int DropDistance = 2;
     private const string RankNames = "DCBAS";
     private static readonly short[] MountNumbers = [2, 3, 37];
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(5);
@@ -445,12 +448,13 @@ public sealed class CrywolfContext : IEventStateProvider, IDeathObserver
         this._data = await this._storage.ChangeAsync(x => (x.IsWarRunning, x.IsOccupied, x.LastBattleEnd) = (false, !isDefended, now)).ConfigureAwait(false);
         this.ShowState();
         await this.TellEverybodyAsync(() => isDefended ? PlayerMessage.CrywolfDefenseSucceeded : PlayerMessage.CrywolfDefenseFailed).ConfigureAwait(false);
-        foreach (var player in this._altars.Where(x => x.State == CrywolfAltarState.Contracted).Select(x => x.Contractor!))
+        var contractors = this._altars.Where(x => x.State == CrywolfAltarState.Contracted).Select(x => x.Contractor!).ToList();
+        foreach (var player in contractors)
         {
             this.AddScore(player, this._settings.ContractorScore);
             if (isDefended)
             {
-                await player.RunLoggedAsync(() => this.DropRewardAsync(player)).ConfigureAwait(false);
+                await player.RunLoggedAsync(() => this.GiveRewardAsync(player)).ConfigureAwait(false);
             }
         }
 
@@ -470,6 +474,31 @@ public sealed class CrywolfContext : IEventStateProvider, IDeathObserver
         this._heroes.AddRange(players.Where(x => this._scores.GetValueOrDefault(x) > 0).OrderByDescending(x => this._scores[x]).Take(this._settings.HeroCount));
         List<CrywolfHero> heroes = [.. this._heroes.Select(x => new CrywolfHero(x.Name, this._scores[x], x.SelectedCharacter?.CharacterClass?.Number ?? 0))];
         this.ShowToMap<ICrywolfEventViewPlugIn>(x => x.ShowHeroListAsync(heroes));
+        if (isDefended)
+        {
+            // Store hero prizes at the end of the battle instead of during clean-up. Whoever also protected an altar gets a second item.
+            foreach (var hero in this._heroes)
+            {
+                await hero.RunLoggedAsync(() => this.GiveRewardAsync(hero)).ConfigureAwait(false);
+            }
+
+            var battleRef = (this._data?.WarStart ?? now).ToUniversalTime().ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);
+            foreach (var participant in contractors.Concat(this._heroes).Distinct())
+            {
+                if (participant.SelectedCharacter is not { } character)
+                {
+                    continue;
+                }
+
+                await participant.RunLoggedAsync(async () =>
+                {
+                    await ExtraEventPrizesPlugIn.TryAwardAsync(
+                        participant,
+                        ExtraEventPrizeKind.Crywolf,
+                        $"extraprize:Crywolf:{battleRef}:{character.Id:N}").ConfigureAwait(false);
+                }).ConfigureAwait(false);
+            }
+        }
     }
 
     private async ValueTask CleanUpAsync(DateTime now)
@@ -483,27 +512,75 @@ public sealed class CrywolfContext : IEventStateProvider, IDeathObserver
 
         this._fortress = this.Occupation;
         await this.RefreshFortressAsync().ConfigureAwait(false);
-        if (this.Occupation == CrywolfOccupationState.Peace)
-        {
-            // Wherever they are now. Whoever also has protected an altar gets a second item.
-            foreach (var hero in this._heroes)
-            {
-                await hero.RunLoggedAsync(() => this.DropRewardAsync(hero)).ConfigureAwait(false);
-            }
-        }
-
         this._altars = [];
     }
 
-    private async ValueTask DropRewardAsync(Player player)
+    private async ValueTask GiveRewardAsync(Player player)
     {
-        if (player.CurrentMap is { } map
-            && this._gameContext.Configuration.Items.FirstOrDefault(x => x.Group == this._settings.RewardItemGroup && x.Number == this._settings.RewardItemNumber) is { } kind)
+        if (this._gameContext.Configuration.Items.FirstOrDefault(x => x.Group == this._settings.RewardItemGroup && x.Number == this._settings.RewardItemNumber) is not { } kind)
         {
-            var item = new TemporaryItem { Definition = kind, Durability = 1 };
-            var place = map.Terrain.GetRandomCoordinate(player.Position, DropDistance);
-            await map.TryAddDropAsync(new DroppedItem(item, place, map, this._gameContext.Configuration.ItemDropDuration, [player], this._gameContext.Clock)).ConfigureAwait(false);
+            return;
         }
+
+        var item = new TemporaryItem { Definition = kind, Durability = 1 };
+        await player.RunPersistenceExclusiveAsync(async () =>
+        {
+            var isHereAndAlive = player.IsAlive && player.CurrentMap == this._map;
+            if (isHereAndAlive && player.Inventory is { } inventory && inventory.CheckInvSpace(item) is not null)
+            {
+                var created = player.CreateStoredItem(item);
+                if (await inventory.AddItemAsync(created).ConfigureAwait(false))
+                {
+                    player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(created));
+                    ItemExpirySender.QueueItemExpiry(player, created);
+                    return;
+                }
+
+                await player.PersistenceContext.DeleteAsync(created).ConfigureAwait(false);
+            }
+
+            var result = await this._gameContext.MiniGameRules.KeepRewardAsync(player, item, MiniGameType.Undefined, MiniGameRewards.DaysInCase).ConfigureAwait(false);
+            if (result == RewardCaseResult.Uncertain)
+            {
+                // It may already be stored. Never drop a duplicate on the ground.
+                this._logger.LogError("It's not certain whether the reward box of the player {Player} has the Crywolf item {Item}.", player, item);
+                return;
+            }
+
+            if (result == RewardCaseResult.Added)
+            {
+                player.ShowMessage(() => player.GetText(
+                    "Your Crywolf reward has been sent to your reward box.",
+                    "Phần thưởng Crywolf của bạn đã được chuyển vào hộp phần thưởng."));
+                return;
+            }
+
+            if (player.SelectedCharacter is { } character)
+            {
+                MiniGameRefundStore.ForContext(this._gameContext).RecordEntry(
+                    GuidV7.NewGuid(),
+                    character.Id,
+                    player.Account?.LoginName ?? string.Empty,
+                    MiniGameType.Undefined,
+                    0,
+                    0,
+                    item,
+                    null,
+                    false,
+                    1,
+                    false,
+                    this._gameContext.Clock.UtcNow,
+                    readyForRefund: true,
+                    isReward: true);
+                player.ShowMessage(() => player.GetText(
+                    "Your Crywolf reward is waiting because it could not be delivered right now.",
+                    "Phần thưởng Crywolf của bạn đang được giữ lại do chưa thể trao ngay."));
+            }
+            else
+            {
+                this._logger.LogWarning("Could not store Crywolf reward {Item} for {Player}.", item, player);
+            }
+        }).ConfigureAwait(false);
     }
 
     private void UpdateAltars(DateTime now)
