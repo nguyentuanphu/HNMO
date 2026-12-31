@@ -52,6 +52,8 @@ internal sealed class PlayerExperience
             return 0;
         }
 
+        experience = await GameplayQoL.KillStreakExpTracker.Shared.RecordKillAndApplyBonusAsync(this._player, killedObject, experience).ConfigureAwait(false);
+
         if (isMasterExperience)
         {
             await this.AddMasterExperienceAsync(experience, killedObject).ConfigureAwait(false);

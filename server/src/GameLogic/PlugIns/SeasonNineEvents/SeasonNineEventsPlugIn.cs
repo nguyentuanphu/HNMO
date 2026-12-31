@@ -560,9 +560,27 @@ public sealed class SeasonNineEventsPlugIn :
             {
                 if (this.IsEventLive("arca"))
                 {
+                    var arcaCount = 0;
+                    if (player.Account is { IsBot: false } arcaAccount)
+                    {
+                        if (!MiniGames.EventEntryAndRankingService.Shared.TryConsumeDailyEntry(arcaAccount.GetId(), MiniGames.EventEntryAndRankingService.ArcaBattleEventKey, out arcaCount, out var arcaUsed))
+                        {
+                            await this.SendLocalizedBlueAsync(
+                                player,
+                                $"Daily Arca Battle entry limit reached ({arcaUsed}/{MiniGames.EventEntryAndRankingService.MaxDailyEntries}). Try again tomorrow.",
+                                $"Đã đạt giới hạn tham gia Chiến Trường Arca hôm nay ({arcaUsed}/{MiniGames.EventEntryAndRankingService.MaxDailyEntries}). Hãy quay lại vào ngày mai.").ConfigureAwait(false);
+                            break;
+                        }
+                    }
+
                     if (this._activeMatches.TryGetValue("arca", out var arcaMatch)
                         && !arcaMatch.TryAdmitArcaParticipant(player, cfg.ArcaBattleMaxGuilds, cfg.ArcaBattleMaxGuildMembers, out var refusal))
                     {
+                        if (player.Account is { IsBot: false } releaseArcaAccount)
+                        {
+                            MiniGames.EventEntryAndRankingService.Shared.ReleaseDailyEntry(releaseArcaAccount.GetId(), MiniGames.EventEntryAndRankingService.ArcaBattleEventKey);
+                        }
+
                         if (refusal == "no_guild")
                         {
                             await this.SendLocalizedBlueAsync(
@@ -586,6 +604,14 @@ public sealed class SeasonNineEventsPlugIn :
                         }
 
                         break;
+                    }
+
+                    if (arcaCount > 0)
+                    {
+                        await this.SendLocalizedBlueAsync(
+                            player,
+                            $"Arca Battle entry {arcaCount}/{MiniGames.EventEntryAndRankingService.MaxDailyEntries} today.",
+                            $"Lượt Chiến Trường Arca hôm nay: {arcaCount}/{MiniGames.EventEntryAndRankingService.MaxDailyEntries}.").ConfigureAwait(false);
                     }
 
                     await this.WarpPlayerToMapAsync(player, 92, 115, 155).ConfigureAwait(false);
@@ -1222,6 +1248,20 @@ public sealed class SeasonNineEventsPlugIn :
 
         var label = winners.Count > 0 ? $"{winners[0].SelectedCharacter?.Name ?? winners[0].Name}" : "No winner";
         var arcaFinishers = winners.Union(match.GetParticipantPlayers()).Distinct().ToList();
+        var winnerIds = winners.Where(w => w.SelectedCharacter is not null).Select(w => w.SelectedCharacter!.Id).ToHashSet();
+        foreach (var finisher in arcaFinishers)
+        {
+            if (finisher.SelectedCharacter is { } ch)
+            {
+                var isWinner = winnerIds.Contains(ch.Id);
+                MiniGames.EventEntryAndRankingService.Shared.RecordRankingResult(
+                    MiniGames.EventEntryAndRankingService.ArcaBattleEventKey,
+                    ch.Id,
+                    ch.Name,
+                    won: isWinner,
+                    scoreDelta: isWinner ? 100 : 25);
+            }
+        }
         await EventExtraPrizeService.GrantForEventAsync(
             match.GameContext,
             cfg.ArcaBattleExtraPrize,

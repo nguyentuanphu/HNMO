@@ -255,6 +255,20 @@ public sealed class ChaosCastleContext : MiniGameContext
             reasonVi: $"Hỗn Nguyên Lâu {this.Definition.GameLevel}").ConfigureAwait(false);
 
         await this.SaveRankingAsync(sortedFinishers.Select(state => (state.Rank, state.Player.SelectedCharacter!, state.Score))).ConfigureAwait(false);
+        foreach (var state in sortedFinishers)
+        {
+            if (state.Player.SelectedCharacter is { } ch)
+            {
+                EventEntryAndRankingService.Shared.RecordRankingResult(
+                    EventEntryAndRankingService.ChaosCastleEventKey,
+                    ch.Id,
+                    ch.Name,
+                    won: state.Player == this._winner,
+                    scoreDelta: state.Score,
+                    killsDelta: state.PlayerKillCount + state.MonsterKillCount);
+            }
+        }
+
         await base.GameEndedAsync(finishers).ConfigureAwait(false);
     }
 

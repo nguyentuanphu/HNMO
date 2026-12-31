@@ -101,6 +101,11 @@ public class SetItemPriceAction
         }
 
         item.SetStorePrice(price);
+        if (GameplayQoL.OddMarketPriceDetector.TryGetOddPriceWarning(item, price, out var warnEn, out var warnVi))
+        {
+            await player.ShowLocalizedBlueMessageAsync(warnEn, warnVi).ConfigureAwait(false);
+        }
+
         return ItemPriceResult.Success;
     }
 }

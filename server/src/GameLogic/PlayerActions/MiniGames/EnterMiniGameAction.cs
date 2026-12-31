@@ -12,6 +12,7 @@ using HNMO.GameLogic.PlayerActions.PlayerStore;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.GameLogic.Views.NPC;
+using HNMO.Persistence;
 
 /// <summary>
 /// Player action which implements entering a mini game.
@@ -130,12 +131,37 @@ public class EnterMiniGameAction
             }
         }
 
+        var consumedDailyEntry = false;
+        var consumedAccountId = Guid.Empty;
+        var consumedEntryCount = 0;
+        if (miniGameType == MiniGameType.ChaosCastle
+            && player.Account is { IsBot: false } ccAccount)
+        {
+            consumedAccountId = ccAccount.GetId();
+            if (!EventEntryAndRankingService.Shared.TryConsumeDailyEntry(consumedAccountId, EventEntryAndRankingService.ChaosCastleEventKey, out consumedEntryCount, out var usedToday))
+            {
+                await player.ShowLocalizedBlueMessageAsync(
+                    $"Daily Chaos Castle entry limit reached ({usedToday}/{EventEntryAndRankingService.MaxDailyEntries}). Try again tomorrow.",
+                    $"Đã đạt giới hạn tham gia Hỗn Nguyên Lâu hôm nay ({usedToday}/{EventEntryAndRankingService.MaxDailyEntries}). Hãy quay lại vào ngày mai.").ConfigureAwait(false);
+                await player.InvokeViewPlugInAsync<IShowMiniGameEnterResultPlugIn>(p => p.ShowResultAsync(miniGameType, EnterResult.Failed)).ConfigureAwait(false);
+                return;
+            }
+
+            consumedDailyEntry = true;
+        }
+
         var entrance = miniGameDefinition.Entrance ?? throw new InvalidOperationException("mini game entrance not defined");
         var miniGame = await player.GameContext.MiniGames.GetOrCreateAsync(miniGameDefinition, player).ConfigureAwait(false);
 
         var enterResult = await miniGame.TryEnterAsync(player).ConfigureAwait(false);
         if (enterResult == EnterResult.Success)
         {
+            if (consumedDailyEntry)
+            {
+                await player.ShowLocalizedBlueMessageAsync(
+                    $"Chaos Castle entry {consumedEntryCount}/{EventEntryAndRankingService.MaxDailyEntries} today.",
+                    $"Lượt Hỗn Nguyên Lâu hôm nay: {consumedEntryCount}/{EventEntryAndRankingService.MaxDailyEntries}.").ConfigureAwait(false);
+            }
             if (entranceFee > 0)
             {
                 player.TryRemoveMoney(entranceFee);
@@ -165,6 +191,11 @@ public class EnterMiniGameAction
         }
         else
         {
+            if (consumedDailyEntry)
+            {
+                EventEntryAndRankingService.Shared.ReleaseDailyEntry(consumedAccountId, EventEntryAndRankingService.ChaosCastleEventKey);
+            }
+
             await player.InvokeViewPlugInAsync<IShowMiniGameEnterResultPlugIn>(p => p.ShowResultAsync(miniGameType, enterResult)).ConfigureAwait(false);
         }
     }
