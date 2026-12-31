@@ -113,7 +113,6 @@ export const ADMIN_NAV_ROUTES = Object.freeze([
   'world-bosses-rankings',
   'top-races',
   'missions-rewards',
-  'engagement-settings',
   'onboarding-starter-kit',
   'live-view',
   'public-item-trail',
