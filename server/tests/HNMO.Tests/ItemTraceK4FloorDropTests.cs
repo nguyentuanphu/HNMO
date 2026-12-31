@@ -35,7 +35,7 @@ public class ItemTraceK4FloorDropTests
     [TearDown]
     public void TearDown() => ItemTraceRegistry.ResetForTests();
 
-    /// <summary>The Crywolf reward on the ground gets an Event origin when it is picked up.</summary>
+    /// <summary>The Crywolf reward goes straight into the player's bag with an Event origin.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task TheCrywolfRewardGetsAnOriginAtPickupAsync()
@@ -48,10 +48,59 @@ public class ItemTraceK4FloorDropTests
 
         await InvokeAsync(crywolf, "DropRewardAsync", player).ConfigureAwait(false);
 
-        var origin = await PickUpAsync(player).ConfigureAwait(false);
+        Assert.That(player.CurrentMap!.GetDropsInRange(player.Position, 3).OfType<DroppedItem>(), Is.Empty, "reward must go into the bag, not on the ground");
+        var reward = player.Inventory!.Items.Single(i => i.Definition is { Group: 14, Number: 200 });
+        var origin = await K4Trace.OriginAsync(reward).ConfigureAwait(false);
         Assert.That(origin?.SourceKind, Is.EqualTo(ItemOriginKinds.Event));
         Assert.That(origin!.SourceDetail, Is.EqualTo("Crywolf reward"));
         Assert.That((origin.OwnerAccount, origin.OwnerCharacter), Is.EqualTo((player.Account!.LoginName, player.SelectedCharacter!.Name)));
+    }
+
+    /// <summary>When the player's bag is full, the Crywolf reward goes to Gremory Case (once) and not onto the ground.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TheCrywolfRewardWithFullBagGoesToGremoryCaseAsync()
+    {
+        var gameContext = (GameContext)GameContextTestHelper.CreateGameContext();
+        var boxDef = new BasicModel.ItemDefinition { Group = 14, Number = 200, Name = "Crywolf Box", Width = 1, Height = 1, Durability = 1, IsActive = true };
+        var fillerDef = new BasicModel.ItemDefinition { Group = 14, Number = 201, Name = "Filler", Width = 1, Height = 1, Durability = 1, IsActive = true };
+        gameContext.Configuration.Items.Add(boxDef);
+        gameContext.Configuration.Items.Add(fillerDef);
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var account = player.PersistenceContext.CreateNew<HNMO.DataModel.Entities.Account>();
+        account.LoginName = "cw-full";
+        player.Account = account;
+        var accountId = ((HNMO.Persistence.IIdentifiable)account).Id;
+        if (player.SelectedCharacter!.Id == Guid.Empty)
+        {
+            player.SelectedCharacter.Id = Guid.NewGuid();
+        }
+
+        // Fill every main inventory slot (12..75).
+        for (byte slot = 12; slot < 76; slot++)
+        {
+            var filler = player.PersistenceContext.CreateNew<Item>();
+            filler.Definition = fillerDef;
+            filler.Durability = 1;
+            await player.Inventory!.AddItemAsync(slot, filler).ConfigureAwait(false);
+        }
+
+        var definition = new CrywolfEventDefinition { MapNumber = 0, RewardItemGroup = 14, RewardItemNumber = 200 };
+        using var crywolf = (CrywolfContext)Activator.CreateInstance(typeof(CrywolfContext), BindingFlags.Instance | BindingFlags.NonPublic, null, [gameContext, definition, null], null)!;
+
+        await InvokeAsync(crywolf, "DropRewardAsync", player).ConfigureAwait(false);
+
+        Assert.That(player.CurrentMap!.GetDropsInRange(player.Position, 3).OfType<DroppedItem>(), Is.Empty, "reward must not fall on the ground when bag is full");
+        Assert.That(player.Inventory!.Items.Where(i => i.Definition is { Group: 14, Number: 200 }), Is.Empty);
+        var entries = await HNMO.GameLogic.PlugIns.GremoryCase.GremoryCaseStore.ListAsync(
+            gameContext.PersistenceContextProvider,
+            gameContext.Configuration,
+            accountId,
+            player.SelectedCharacter!.Id,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance).ConfigureAwait(false);
+        Assert.That(entries, Has.Count.EqualTo(1));
+        Assert.That(entries[0].Reward.Item.Group, Is.EqualTo(14));
+        Assert.That(entries[0].Reward.Item.Number, Is.EqualTo(200));
     }
 
     /// <summary>A MuRummy card piece dropped by a monster gets an Event origin naming the monster when it is picked up.</summary>
