@@ -54,9 +54,111 @@ public class NpcBuyBackTests
         Assert.That(restored.HasSkill, Is.True);
         Assert.That(restored.SocketCount, Is.EqualTo(2));
         Assert.That(restored.ItemOptions, Has.Count.EqualTo(1));
+        Assert.That(restored.Serial, Is.EqualTo(soldItem.Serial));
+        Assert.That(restored.PetExperience, Is.EqualTo(soldItem.PetExperience));
+        Assert.That(restored.PentagramElement, Is.EqualTo(soldItem.PentagramElement));
+        Assert.That(restored.PentagramErrtels, Is.EqualTo(soldItem.PentagramErrtels));
+        Assert.That(restored.ExpiresAtUtc, Is.EqualTo(soldItem.ExpiresAtUtc));
 
         var secondAttempt = await service.BuyBackAsync(player, entries[0].EntryId).ConfigureAwait(false);
         Assert.That(secondAttempt.Status, Is.EqualTo(NpcBuyBackStatus.NotFoundOrExpired));
+    }
+
+    /// <summary>
+    /// Verifies that every writable property on <see cref="Item"/> is either preserved by buy-back
+    /// or explicitly excluded (slot and personal-store pricing).
+    /// </summary>
+    [Test]
+    public async ValueTask AllWritableItemPropertiesArePreservedOrExplicitlyExcludedAsync()
+    {
+        var excluded = new HashSet<string>(StringComparer.Ordinal)
+        {
+            nameof(Item.ItemSlot),
+            nameof(Item.StorePrice),
+            nameof(Item.StorePriceItemDefinition),
+            nameof(Item.StorePriceCoinType),
+            nameof(Item.ItemOptions),
+            nameof(Item.ItemSetGroups),
+        };
+
+        var now = new DateTimeOffset(2026, 12, 31, 10, 0, 0, TimeSpan.Zero);
+        var expires = new DateTime(2027, 1, 7, 10, 0, 0, DateTimeKind.Utc);
+        var serial = Guid.NewGuid();
+        var def = CreateSwordDefinition();
+
+        var sold = CreateDetailedItem(def, level: 11, durability: 22.5, hasSkill: true, socketCount: 3);
+        sold.PetExperience = 4321;
+        sold.Serial = serial;
+        sold.PentagramElement = 4;
+        sold.PentagramErrtels = "1:2|3:4|||";
+        sold.ExpiresAtUtc = expires;
+
+        var service = new NpcBuyBackService(new NpcBuyBackConfig(), () => now);
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        player.Money = 100_000;
+        player.OpenedNpc = CreateMerchant(251);
+
+        service.RecordSale(player, sold, sellingPrice: 2_500);
+        var entryId = service.ListActive(player).Single().EntryId;
+        var res = await service.BuyBackAsync(player, entryId).ConfigureAwait(false);
+        Assert.That(res.Status, Is.EqualTo(NpcBuyBackStatus.Restored));
+
+        var restored = player.Inventory!.Items.Single(i => i.Definition == def);
+        var props = typeof(Item)
+            .GetProperties(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public)
+            .Where(p => p.CanRead && p.CanWrite && !excluded.Contains(p.Name));
+
+        foreach (var prop in props)
+        {
+            Assert.That(
+                prop.GetValue(restored),
+                Is.EqualTo(prop.GetValue(sold)),
+                $"Property '{prop.Name}' on Item was not preserved by NPC Buy-Back.");
+        }
+    }
+
+    /// <summary>
+    /// Verifies that a bound gift keeps its exact serial and stays bound to the account after buy-back.
+    /// </summary>
+    [Test]
+    public async ValueTask BoundGiftStaysBoundAndKeepsSerialAfterBuyBackAsync()
+    {
+        var serial = Guid.NewGuid();
+        GiftItemRegistry.ResetForTests();
+        GiftItemRegistry.Register(new GiftItemTag(
+            Serial: serial,
+            IsGift: true,
+            IsBound: true,
+            GiftId: Guid.NewGuid(),
+            Source: "TestGift",
+            GrantedBy: "admin",
+            Reason: "test",
+            CreatedAtUtc: DateTimeOffset.UtcNow));
+        try
+        {
+            var service = new NpcBuyBackService(new NpcBuyBackConfig());
+            var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+            player.Money = 50_000;
+            player.OpenedNpc = CreateMerchant(251);
+
+            var def = CreateSwordDefinition();
+            var gift = CreateDetailedItem(def, level: 0, durability: 20, hasSkill: false, socketCount: 0);
+            gift.Serial = serial;
+
+            service.RecordSale(player, gift, sellingPrice: 500);
+            var entryId = service.ListActive(player).Single().EntryId;
+            var res = await service.BuyBackAsync(player, entryId).ConfigureAwait(false);
+            Assert.That(res.Status, Is.EqualTo(NpcBuyBackStatus.Restored));
+
+            var restored = player.Inventory!.Items.Single(i => i.Definition == def);
+            Assert.That(restored.Serial, Is.EqualTo(serial));
+            Assert.That(GiftItemRegistry.IsBound(restored.Serial), Is.True);
+            Assert.That(restored.IsBoundToOwner(), Is.True);
+        }
+        finally
+        {
+            GiftItemRegistry.ResetForTests();
+        }
     }
 
     /// <summary>

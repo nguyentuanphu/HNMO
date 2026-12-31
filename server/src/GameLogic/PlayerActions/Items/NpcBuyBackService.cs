@@ -33,8 +33,14 @@ public sealed class NpcBuyBackService
         this._utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
     }
 
-    /// <summary>Gets or sets the active <see cref="NpcBuyBackConfig"/>.</summary>
+    /// <summary>Gets or sets the active fallback <see cref="NpcBuyBackConfig"/> when the feature plugin is not registered.</summary>
     public NpcBuyBackConfig Config { get; set; }
+
+    /// <summary>Gets the live effective configuration (plugin configuration when registered, otherwise <see cref="Config"/>).</summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <returns>The active <see cref="NpcBuyBackConfig"/>.</returns>
+    public NpcBuyBackConfig GetEffectiveConfig(IGameContext? gameContext)
+        => gameContext?.FeaturePlugIns.GetPlugIn<NpcBuyBackFeaturePlugIn>()?.Configuration ?? this.Config;
 
     /// <summary>Optional hook invoked when a character's buy-back list changes.</summary>
     public event Func<Player, ValueTask>? BuyBackListChanged;
@@ -45,7 +51,8 @@ public sealed class NpcBuyBackService
         ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(item);
 
-        if (!this.Config.IsActiveForRealm(ClassicRules.Active)
+        var cfg = this.GetEffectiveConfig(player.GameContext);
+        if (!cfg.IsActiveForRealm(ClassicRules.Active)
             || player.SelectedCharacter is not { } character
             || item.Definition is not { IsActive: true } def
             || player.OpenedNpc?.Definition is not { } npcDef)
@@ -53,9 +60,15 @@ public sealed class NpcBuyBackService
             return;
         }
 
+        var serial = item.EnsureSerial();
+        if (GiftItemRegistry.IsBound(item.Serial) && serial == Guid.Empty)
+        {
+            return;
+        }
+
         var now = this._utcNow();
         var zenCost = (uint)Math.Clamp(
-            Math.Ceiling(Math.Max(0, sellingPrice) * this.Config.PriceMultiplier),
+            Math.Ceiling(Math.Max(0, sellingPrice) * cfg.PriceMultiplier),
             1,
             int.MaxValue);
 
@@ -77,18 +90,23 @@ public sealed class NpcBuyBackService
             Durability: item.Durability,
             HasSkill: item.HasSkill,
             SocketCount: item.SocketCount,
+            PetExperience: item.PetExperience,
+            Serial: serial,
+            PentagramElement: item.PentagramElement,
+            PentagramErrtels: item.PentagramErrtels,
+            ExpiresAtUtc: item.ExpiresAtUtc,
             Options: options,
             SetGroups: setGroups,
             BuyBackZenCost: zenCost,
             SoldUtc: now,
-            ExpiresUtc: now.AddSeconds(this.Config.RetentionSeconds));
+            ExpiresUtc: now.AddSeconds(cfg.RetentionSeconds));
 
         var list = this._entriesByCharacter.GetOrAdd(character.Id, static _ => []);
         lock (list)
         {
             PruneExpiredLocked(list, now);
             list.Insert(0, record);
-            while (list.Count > this.Config.MaxRetainedEntries)
+            while (list.Count > cfg.MaxRetainedEntries)
             {
                 list.RemoveAt(list.Count - 1);
             }
@@ -104,7 +122,8 @@ public sealed class NpcBuyBackService
     {
         ArgumentNullException.ThrowIfNull(player);
 
-        if (!this.Config.IsActiveForRealm(ClassicRules.Active)
+        var cfg = this.GetEffectiveConfig(player.GameContext);
+        if (!cfg.IsActiveForRealm(ClassicRules.Active)
             || player.SelectedCharacter is not { } character
             || !this._entriesByCharacter.TryGetValue(character.Id, out var list))
         {
@@ -124,7 +143,8 @@ public sealed class NpcBuyBackService
     {
         ArgumentNullException.ThrowIfNull(player);
 
-        if (!this.Config.IsActiveForRealm(ClassicRules.Active))
+        var cfg = this.GetEffectiveConfig(player.GameContext);
+        if (!cfg.IsActiveForRealm(ClassicRules.Active))
         {
             return new NpcBuyBackResult(NpcBuyBackStatus.Disabled, null);
         }
@@ -181,6 +201,11 @@ public sealed class NpcBuyBackService
         restored.Durability = record.Durability;
         restored.HasSkill = record.HasSkill;
         restored.SocketCount = record.SocketCount;
+        restored.PetExperience = record.PetExperience;
+        restored.Serial = record.Serial;
+        restored.PentagramElement = record.PentagramElement;
+        restored.PentagramErrtels = record.PentagramErrtels;
+        restored.ExpiresAtUtc = record.ExpiresAtUtc;
 
         foreach (var opt in record.Options)
         {
@@ -249,6 +274,11 @@ public sealed class NpcBuyBackService
         double Durability,
         bool HasSkill,
         int SocketCount,
+        int PetExperience,
+        Guid Serial,
+        byte PentagramElement,
+        string? PentagramErrtels,
+        DateTime? ExpiresAtUtc,
         IReadOnlyList<ClonedOption> Options,
         IReadOnlyList<ItemSetGroup> SetGroups,
         uint BuyBackZenCost,
