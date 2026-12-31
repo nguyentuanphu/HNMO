@@ -191,6 +191,8 @@ public:
     bool SdShieldEnabled() const;
     bool GensEnabled() const;
     bool SocketsEnabled() const;
+    bool EventsTableRemindersEnabled() const;
+    bool InspectEquipmentEnabled() const;
     /// Whether the server says that this HNMO window's feature is switched off (its "windowsOff" list).
     bool HnmoWindowOff(std::string_view name) const;
     bool IsSeasonNineRealm() const { return m_isSeasonNineRealm; }
@@ -221,6 +223,8 @@ private:
     bool m_sdShieldEnabled = true;
     bool m_gensEnabled = true;
     bool m_socketsEnabled = true;
+    bool m_eventsTableRemindersEnabled = false;
+    bool m_inspectEquipmentEnabled = false;
     std::vector<std::string> m_windowsOff;
     MuunStateData m_muun;
     PentagramStateData m_pentagram;
