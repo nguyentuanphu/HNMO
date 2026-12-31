@@ -855,6 +855,7 @@ body.hnmo-no-sd-shield .mh-bar.sd { display: none !important; }
   width: min(600px, 100vw);
   box-sizing: border-box;
   max-height: min(calc(100vh - 20px), 520px);
+  max-height: min(calc(100dvh - 20px), 520px);
   overflow-y: auto;
   background: rgba(12, 11, 9, 0.96);
   border-bottom: 0;
@@ -886,6 +887,19 @@ body.hnmo-no-sd-shield .mh-bar.sd { display: none !important; }
 .mh-menu-links { grid-column: 1 / -1; display: flex; justify-content: center; align-items: center; gap: 8px; padding-top: 6px; border-top: 1px solid rgba(201, 162, 74, 0.2); font-size: 12px; }
 .mh-menu-links a { color: #d4af37; text-decoration: none; }
 .mh-menu-links a:hover, .mh-menu-links a:focus-visible { text-decoration: underline; }
+@media (max-height: 450px) {
+  #mobileHudSheet {
+    max-height: calc(100vh - 8px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    max-height: calc(100dvh - 8px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    padding: 6px 10px 8px;
+    gap: 4px;
+  }
+  .mh-sheet-head { padding-bottom: 4px; }
+  .mh-menu { padding-top: 6px; gap: 6px; }
+  .mh-menu-side { gap: 2px; }
+  .mh-menu-group { min-height: 30px; padding: 5px 8px; font-size: 11px; }
+  .mh-menu-links { padding-top: 4px; font-size: 11px; }
+}
 .mh-menu-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; align-content: start; }
 .mh-menu-item {
   all: unset;
@@ -2121,8 +2135,6 @@ export class MobileHud {
         lootBtn.textContent = `${l.lootFilter}: ${l.lootNames[next]}`;
       }, 'mobileQolLootFilter');
     }
-    addAction(l.groups.settings, () => { this.closeSheet(); pressKey('o'); }, 'mobileQolSettings');
-
     this.sheet.append(head, grid, this.buildGroupedMenu());
     this.sheet.classList.add('mh-menu-sheet');
   }
