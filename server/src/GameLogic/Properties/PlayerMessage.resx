@@ -1105,6 +1105,9 @@ Inventory Extensions: {18}</value>
   <data name="CashShopVaultExtended" xml:space="preserve">
     <value>Your vault has been extended.</value>
   </data>
+  <data name="CharacterCannotEnterWorld" xml:space="preserve">
+    <value>This character can't enter the game because its saved data has a fault. Please tell the host of the server.</value>
+  </data>
   <data name="DatabaseInterruptedLogInAgain" xml:space="preserve">
     <value>The connection to the database was interrupted; please log in again.</value>
   </data>

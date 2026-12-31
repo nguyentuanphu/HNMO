@@ -294,6 +294,9 @@ public sealed class FunLuckyModeService
     private readonly ConcurrentDictionary<string, PendingRitualState> _pendingRituals = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentQueue<FunModeAuditEntry> _auditLog = new();
 
+    /// <summary>Gets the process-wide default <see cref="FunLuckyModeService"/> instance.</summary>
+    public static FunLuckyModeService Default { get; } = new();
+
     /// <summary>
     /// Initializes a new instance of the <see cref="FunLuckyModeService"/> class.
     /// </summary>
@@ -727,7 +730,8 @@ public sealed class FunLuckyModeService
 
     private static Item CloneWithFreshSerial(Item source)
     {
-        var clone = new Item
+        // A temporary item becomes a saved one when a player picks it up.
+        var clone = new TemporaryItem
         {
             Serial = Guid.NewGuid(),
             Definition = source.Definition,
@@ -742,7 +746,7 @@ public sealed class FunLuckyModeService
         {
             foreach (var opt in source.ItemOptions)
             {
-                clone.ItemOptions?.Add(opt);
+                clone.ItemOptions.Add(new ItemOptionLink { ItemOption = opt.ItemOption, Level = opt.Level, Index = opt.Index });
             }
         }
 
@@ -750,7 +754,7 @@ public sealed class FunLuckyModeService
         {
             foreach (var setGroup in source.ItemSetGroups)
             {
-                clone.ItemSetGroups?.Add(setGroup);
+                clone.ItemSetGroups.Add(setGroup);
             }
         }
 

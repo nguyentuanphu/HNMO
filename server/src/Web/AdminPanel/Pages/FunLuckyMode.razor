@@ -172,12 +172,52 @@
         }
 
         var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
-        if (this._service.TryPurgeFunClones(this.IsAdministrator, this._purgeConfirmText, this.SeasonCode, this.PurgeCallback, isVi, out var count, out this._error))
+        var effectivePurge = this.PurgeCallback ?? this.ExecuteLivePurge;
+        if (this._service.TryPurgeFunClones(this.IsAdministrator, this._purgeConfirmText, this.SeasonCode, effectivePurge, isVi, out var count, out this._error))
         {
             this._purgedMessage = isVi ? $"Đã xóa {count} vật phẩm [Vui/Bản sao]." : $"Purged {count} [Fun/Clone] items.";
             this._purgeConfirmText = string.Empty;
             this._auditLog = this._service.LoadState().AuditLog;
         }
+    }
+
+    private int ExecuteLivePurge()
+    {
+        var purgeService = this.ServiceProvider.GetService<HNMO.GameLogic.FunMode.FunClonePurgeService>();
+        var servers = this.ServiceProvider.GetService<IDictionary<int, HNMO.Interfaces.IGameServer>>();
+        if (purgeService is null || servers is null)
+        {
+            return 0;
+        }
+
+        var containers = new List<IList<HNMO.DataModel.Entities.Item>>();
+        foreach (var gs in servers.Values.OfType<HNMO.GameServer.GameServer>())
+        {
+            var players = gs.Context.GetPlayersAsync().AsTask().GetAwaiter().GetResult();
+            foreach (var p in players)
+            {
+                if (p.Inventory?.ItemStorage?.Items is IList<HNMO.DataModel.Entities.Item> invItems)
+                {
+                    containers.Add(invItems);
+                }
+
+                if (p.Vault?.ItemStorage?.Items is IList<HNMO.DataModel.Entities.Item> vaultItems)
+                {
+                    containers.Add(vaultItems);
+                }
+            }
+        }
+
+        var funAudit = this.ServiceProvider.GetService<HNMO.GameLogic.FunMode.FunLuckyModeService>();
+        var result = purgeService.PurgeAllFunClones(
+            this.SeasonCode,
+            this.IsAdministrator,
+            confirmed: true,
+            this._purgeConfirmText,
+            "admin",
+            containers,
+            funAudit);
+        return result.PurgedCount;
     }
 
     private static string L(string en, string vi) =>

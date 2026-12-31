@@ -25,7 +25,7 @@ internal static class CharacterStatusExtensions
             DataModel.Entities.CharacterStatus.Normal => CharacterStatus.Normal,
             DataModel.Entities.CharacterStatus.Banned => CharacterStatus.Banned,
             DataModel.Entities.CharacterStatus.GameMaster => CharacterStatus.GameMaster,
-            _ => throw new ArgumentException($"Unknown character status {status}"),
+            _ => CharacterStatus.Normal, // See the hero state below.
         };
     }
 
@@ -45,7 +45,8 @@ internal static class CharacterStatusExtensions
             HeroState.PlayerKillWarning => CharacterHeroState.PlayerKillWarning,
             HeroState.PlayerKiller1stStage => CharacterHeroState.PlayerKiller1stStage,
             HeroState.PlayerKiller2ndStage => CharacterHeroState.PlayerKiller2ndStage,
-            _ => throw new ArgumentException($"Unhandled case of {heroState}."),
+            // An exception would keep the whole character information from the client, so that it can't enter the world.
+            _ => CharacterHeroState.Normal,
         };
     }
 }

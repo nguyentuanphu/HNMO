@@ -998,6 +998,13 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             return null;
         }
 
+        if (!this.Attributes[Stats.CurrentHealth].IsHealthLeft())
+        {
+            HNMO.Interfaces.ServerIncidentTelemetry.Default.ReportGameplayBug(
+                "ALIVE_HP_LE_ZERO",
+                "Alive player invariant violated: CurrentHealth <= 0 during AttackByAsync.");
+        }
+
         if (Rand.NextRandomBool(attacker.Attributes[Stats.CrystalSwordIceChance])
             && this.GameContext.Configuration.Skills.FirstOrDefault(s => s.Number == IceSkillNumber) is { } ice)
         {
@@ -1702,7 +1709,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         // to the character selection) wouldn't show the player to itself as a new player in scope.
         await this._observerToWorldViewAdapter.ClearObservingObjectsListAsync().ConfigureAwait(false);
 
-        await this._storages.RestoreTemporaryStorageItemsAsync().ConfigureAwait(false);
+        await this._persistence.RunExclusiveAsync(() => this._storages.RestoreTemporaryStorageItemsAsync()).ConfigureAwait(false);
 
         this.OpenedNpc = null;
 
@@ -2841,7 +2848,8 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
                 {
                     // Not directly at the death, because a running crafting could still use them.
                     // Until the respawn, no other dialog or trade can use the storage.
-                    await this.ReturnItemsOfCraftingAsync().ConfigureAwait(false);
+                    // A save or the end of the connection must not see an item which is just being moved.
+                    await this._persistence.RunExclusiveAsync(async () => { await this.ReturnItemsOfCraftingAsync().ConfigureAwait(false); }).ConfigureAwait(false);
                 }
 
                 await this.RespawnAtAsync(await this._mapTransitions.GetSpawnGateOfCurrentMapAsync().ConfigureAwait(false)).ConfigureAwait(false);
@@ -2857,7 +2865,10 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             }
         }
 
-        _ = RespawnAsync(this._respawnAfterDeathCts.Token);
+        // Detached: a player who dies inside of its own request (e.g. by reflected damage) would otherwise go on as if the
+        // respawn still held the lock of that request.
+        var respawnToken = this._respawnAfterDeathCts.Token;
+        _ = DetachedTask.Run(() => RespawnAsync(respawnToken));
 
         if (this.GameContext.PlugInManager.GetPlugInPoint<IAttackableGotKilledPlugIn>() is { } plugInPoint)
         {
