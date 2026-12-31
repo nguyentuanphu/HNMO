@@ -4,6 +4,10 @@ import { getHostTimeZone, setHostTimeZone } from "./hostTimeZone.js";
 import { websiteEventTime } from "./websiteEventTime.js";
 import { loadWebsiteSettings } from "./websiteTheme.js";
 void loadWebsiteSettings();
+import { applyBrandPackToDocument, loadVerifiedBrandPack } from "./ui/hostMediaLoader.js";
+if (typeof document !== "undefined") {
+  void loadVerifiedBrandPack().then((pack) => applyBrandPackToDocument(pack));
+}
 import { mountBonusText, mountTierName, mountTooltip } from "./mountChainText.js";
 import { loadGameName, showCommunityLinks } from "./gameName.js";
 import { appendSeasonToUrl, parseLaunchSeason } from "./launchSeason.js";

@@ -178,6 +178,7 @@ internal static class Website
         MapBrandLogo(app, options, clients);
         MapGamePictures(app, options, clients, resolveBySeason, readPolicy);
         CashShopBannerRoutes.Map(app, options, clients, readPolicy);
+        HostMediaRoutes.Map(app, options, readPolicy);
     }
 
     private static void MapBrandLogo(WebApplication app, PortalOptions options, IHttpClientFactory clients)

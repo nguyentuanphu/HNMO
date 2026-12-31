@@ -5,6 +5,7 @@ import { getMissingAssetCount, getMissingAssets, type MissingAssetEntry } from '
 import { setHostTimeZone } from './hostTimeZone.js';
 import { currentLanguage, hasSavedLanguage, initLanguage, localText, onLanguageChange, savedLanguage, setLanguage, translate, welcomeMapMessage, type Language } from './i18n.js';
 import { loadGameName } from './gameName.js';
+import { applyBrandPackToDocument, loadVerifiedBrandPack } from './ui/hostMediaLoader.js';
 import { CREDENTIAL_ASCII_MESSAGE, guardCredentialInput, hasRejectedCredentialInput } from './credentialInput.js';
 import { appendSeasonToUrl, parseLaunchSeason, readLaunchParamsFromUrl, type LaunchSeasonKey } from './launchSeason.js';
 import { installMobileBridge } from './mobileBridge.js';
@@ -656,6 +657,10 @@ let mapsLoading = 0;
 
 /** The loading bar's meter while the game world loads after the character choice (ui/loadingProgress.ts). */
 let worldMeter: LoadMeter | null = null;
+
+if (typeof document !== 'undefined') {
+  void loadVerifiedBrandPack().then((pack) => applyBrandPackToDocument(pack));
+}
 
 async function loadMapNow(mapNumber: number): Promise<void> {
   if (state.online || ui.login.hidden) void mapBanner.show(mapNumber, mapName(mapNumber));
