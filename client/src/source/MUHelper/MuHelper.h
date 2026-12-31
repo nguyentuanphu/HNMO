@@ -123,6 +123,7 @@ private:
     int m_iTotalCost;
 
     GameLogic::Automation::AttackSkillRotation m_attackSkills;
+    bool IsLowHealthForLooting() const;
     bool SelectAttackTarget();
     GameLogic::Automation::SkillResult CastSkill(ActionSkillType skill, bool targetRequired, int target);
 

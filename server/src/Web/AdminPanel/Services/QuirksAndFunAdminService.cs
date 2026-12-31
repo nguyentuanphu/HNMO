@@ -175,6 +175,9 @@ public sealed class QuirksAndFunAdminService
         /// <summary>Gets or sets Soi Server / Public Item Trail config.</summary>
         public PublicItemTrailConfig PublicItemTrail { get; set; } = new();
 
+        /// <summary>Gets or sets per-season Soi Server / Public Item Trail configs.</summary>
+        public Dictionary<string, PublicItemTrailConfig>? PublicItemTrailByRealm { get; set; }
+
         /// <summary>Gets or sets recent audit entries (capped at 50).</summary>
         public List<QuirksAuditEntry> AuditLog { get; set; } = [];
     }
@@ -342,6 +345,9 @@ public sealed class QuirksAndFunAdminService
 
         var state = this.LoadState();
         state.PublicItemTrail = config;
+        var normalizedSeason = string.IsNullOrWhiteSpace(seasonCode) ? "s6" : seasonCode.Trim().ToLowerInvariant();
+        state.PublicItemTrailByRealm ??= new Dictionary<string, PublicItemTrailConfig>(StringComparer.OrdinalIgnoreCase);
+        state.PublicItemTrailByRealm[normalizedSeason] = config;
         this.AppendAudit(state, "SavePublicItemTrail", seasonCode, $"Enabled={config.Enabled}, Mask={config.MaskCharacterNames}, RetentionDays={config.RetentionDays}");
         this.SaveState(state);
         error = null;
@@ -417,6 +423,7 @@ public sealed class QuirksAndFunAdminService
             }
 
             File.WriteAllText(this._settingsFilePath, JsonSerializer.Serialize(state, JsonOptions));
+            HNMO.GameLogic.LiveReload.QuirksAndFunSettingsStore.InvalidateCache();
         }
     }
 }

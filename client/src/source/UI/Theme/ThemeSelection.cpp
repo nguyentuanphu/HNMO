@@ -11,14 +11,15 @@ namespace UI::Theme
 {
 bool Select(const std::string& name, Persistence persistence)
 {
-    if (!UI::RmlBridge::ThemeExists(name))
+    const std::string target = UI::RmlBridge::ResolvePlayerThemeName(name);
+    if (!UI::RmlBridge::ThemeExists(target))
         return false;
 
     auto& config = GameConfig::GetInstance();
-    config.SetRmlTheme(StringUtils::NarrowToWide(name));
+    config.SetRmlTheme(StringUtils::NarrowToWide(target));
     if (persistence == Persistence::Saved)
         config.Save();
-    UI::RmlBridge::SetActiveThemeName(name);
+    UI::RmlBridge::SetActiveThemeName(target);
     if (RmlUiRuntime::Instance().IsCreated())
         UI::RmlBridge::BeginAsyncThemeReload();
     else

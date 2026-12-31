@@ -265,6 +265,7 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
             if (await this.DoTheMixAsync(items, player, socketSlot, successRate).ConfigureAwait(false) is { } item)
             {
                 player.Logger.LogInformation("Crafted item: {item}", item);
+                ItemTrail.PublicItemTrailWriter.RecordEvent(player, item, "craft", this.GetType().Name);
 
                 return (CraftingResult.Success, item);
             }

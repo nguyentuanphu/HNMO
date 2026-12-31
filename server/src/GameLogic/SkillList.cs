@@ -46,7 +46,13 @@ public sealed class SkillList : ISkillList, IDisposable
 
         this._player = player;
         this._learnedSkills = this._player.SelectedCharacter.LearnedSkills ?? new List<SkillEntry>();
-        this._learnedSkills.Where(entry => entry.Skill is null).ForEach(entry => throw Error.NotInitializedProperty(entry, nameof(entry.Skill)));
+        if (this._learnedSkills.Count(entry => entry.Skill is null) is > 0 and var unknownSkills)
+        {
+            // The skill was deleted, or a running server doesn't know it yet after a data update. The entry stays saved,
+            // and the character can play without it.
+            player.Logger.LogWarning("{Count} learned skill(s) of character '{Character}' are not defined; they're ignored.", unknownSkills, player.SelectedCharacter.Name);
+        }
+
 
         this._availableSkills = this.CreateAvailableSkills();
         this._itemSkills = new List<SkillEntry>();
@@ -150,7 +156,7 @@ public sealed class SkillList : ISkillList, IDisposable
     /// <inheritdoc/>
     public async ValueTask<bool> RemoveLearnedSkillAsync(ushort skillId)
     {
-        var learnedEntries = this._learnedSkills.Where(s => s.Skill!.Number.ToUnsigned() == skillId).ToList();
+        var learnedEntries = this._learnedSkills.Where(s => s.Skill?.Number.ToUnsigned() == skillId).ToList();
         if (learnedEntries.Count == 0)
         {
             return false;
@@ -285,7 +291,7 @@ public sealed class SkillList : ISkillList, IDisposable
         return this._availableSkills.ContainsKey(skillId);
     }
 
-    private static bool IsAllowed(SkillEntry skillEntry) => ClassicRules.IsSkillAllowed(skillEntry.Skill!.Number);
+    private static bool IsAllowed(SkillEntry skillEntry) => skillEntry.Skill is { } skill && ClassicRules.IsSkillAllowed(skill.Number);
 
     /// <summary>
     /// Releases what the skill entry derived from the attribute system of the character: its attributes and

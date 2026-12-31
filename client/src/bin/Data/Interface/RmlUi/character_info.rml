@@ -28,7 +28,7 @@
 		<!-- Class name and server name crossfade in place (legacy's sine-wave alpha blend
 		     between the two, RenderSubjectTexts()) -- two stacked spans, opacity-driven. -->
 		<span class="counter-scaled" id="classname" data-style-opacity="classname_opacity" data-style-font-size="text_px + 'px'">{{classname_text}}</span>
-		<span class="counter-scaled" id="servername" data-style-opacity="servername_opacity" data-style-font-size="text_px + 'px'">{{servername_text}}</span>
+		<span class="counter-scaled" id="servername" data-style-opacity="servername_opacity" data-style-font-size="text_px + 'px'"><span class="text-fit">{{servername_text}}</span></span>
 
 		<!-- Summary backdrop: the original's 8-piece frame (RenderFrame()) -- translucent fill, 4
 		     corner sprites, 1px-wide edge sprites stretched across each edge, and the separator
@@ -48,7 +48,7 @@
 		<span class="levelup-point-text counter-scaled" data-class-hidden="!can_level_up" data-style-font-size="text_px + 'px'">{{levelup_point_text}}</span>
 		<span class="exp-text counter-scaled" data-style-font-size="text_px + 'px'">{{exp_text}}</span>
 		<span class="point-probability-text counter-scaled" data-style-font-size="text_px + 'px'">{{point_probability_text}}</span>
-		<span class="point-text counter-scaled" data-style-font-size="text_px + 'px'">{{point_text}}</span>
+		<span class="point-text counter-scaled" data-style-font-size="text_px + 'px'"><span class="text-fit">{{point_text}}</span></span>
 
 		<!-- STR row -->
 		<div class="attr-textbox attr-textbox-str"></div>

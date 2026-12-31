@@ -129,6 +129,9 @@ internal sealed class HostWindowForm : Form
     private readonly Label _boostPill;
     private readonly List<(string Season, Label Pill, Label Sub)> _realmStateLabels = [];
     private readonly Dictionary<string, string> _shownRows = new(StringComparer.Ordinal);
+    private readonly SeasonDiagnosticsPoller _diagnosticsPoller;
+    private readonly Dictionary<string, Label> _realmDiagnosticsLabels = new(StringComparer.OrdinalIgnoreCase);
+    private readonly System.Windows.Forms.Timer _diagnosticsTimer;
 
     // Connection
     private readonly Label _lanAddressLabel;
@@ -230,6 +233,31 @@ internal sealed class HostWindowForm : Form
     public HostWindowForm(TrayAppContext tray)
     {
         this._tray = tray;
+        this._diagnosticsPoller = new SeasonDiagnosticsPoller(async (realm, _) =>
+        {
+            var doc = await this._tray.GetJsonAsync($"/api/admin/season-diagnostics?realm={Uri.EscapeDataString(realm)}").ConfigureAwait(false);
+            if (doc is null)
+            {
+                return new SeasonDiagnosticsFetchResult(false, null, null);
+            }
+
+            var snap = SeasonDiagnosticsPoller.ParseSnapshot(doc.Value);
+            return new SeasonDiagnosticsFetchResult(snap is not null, snap is not null ? 200 : null, snap);
+        });
+        this._diagnosticsTimer = new System.Windows.Forms.Timer { Interval = SeasonDiagnosticsPoller.DefaultPollIntervalMs };
+        this._diagnosticsTimer.Tick += async (_, _) => await this.PollDiagnosticsOnceAsync().ConfigureAwait(true);
+        this.VisibleChanged += (_, _) =>
+        {
+            if (!this.Visible)
+            {
+                this._diagnosticsTimer.Stop();
+            }
+            else if (this._diagnosticsPoller.HasExpandedRealms)
+            {
+                this._diagnosticsTimer.Start();
+            }
+        };
+        this.FormClosed += (_, _) => this._diagnosticsTimer.Dispose();
         this.SuspendLayout();
         this.Text = "HNMO";
         this.Icon = HnmoLogo.WindowIcon;
@@ -2087,7 +2115,13 @@ internal sealed class HostWindowForm : Form
         restartBtn.Click += async (_, _) => await this.RealmActionAsync(season, display, "restart").ConfigureAwait(true);
         var stopBtn = this.ActionButton($"realm-stop:{season}", "■ Stop", "■ Dừng", ButtonKind.Danger, localize: false);
         stopBtn.Click += async (_, _) => await this.RealmActionAsync(season, display, "stop").ConfigureAwait(true);
-        buttons.Controls.AddRange([startBtn, restartBtn, stopBtn]);
+        var diagBtn = this.ActionButton(
+            $"realm-diag:{season}",
+            this._diagnosticsPoller.IsExpanded(season) ? "▾ Diagnostics" : "▸ Diagnostics",
+            this._diagnosticsPoller.IsExpanded(season) ? "▾ Chẩn đoán" : "▸ Chẩn đoán",
+            ButtonKind.Normal,
+            localize: false);
+        buttons.Controls.AddRange([startBtn, restartBtn, stopBtn, diagBtn]);
 
         HostRealmSwitchRow? sw = this._switches.FirstOrDefault(s => string.Equals(s.Season, season, StringComparison.OrdinalIgnoreCase));
         if (includeSwitch && sw is not null)
@@ -2143,7 +2177,52 @@ internal sealed class HostWindowForm : Form
             }
         }
 
+        var diagLabel = NewText(
+            this._diagnosticsPoller.GetDisplayText(season) ?? this.T("Loading diagnostics...", "Đang tải chẩn đoán..."),
+            8.5f,
+            ToColor(this._theme.TextMuted));
+        diagLabel.MaximumSize = new Size(740, 0);
+        diagLabel.Visible = this._diagnosticsPoller.IsExpanded(season);
+        this._realmDiagnosticsLabels[season] = diagLabel;
+        row.AddRow(diagLabel);
+        diagBtn.Click += async (_, _) =>
+        {
+            bool nextExpanded = !this._diagnosticsPoller.IsExpanded(season);
+            this._diagnosticsPoller.SetExpanded(season, nextExpanded);
+            diagBtn.Text = nextExpanded
+                ? this.T("▾ Diagnostics", "▾ Chẩn đoán")
+                : this.T("▸ Diagnostics", "▸ Chẩn đoán");
+            diagLabel.Visible = nextExpanded;
+            if (this._diagnosticsPoller.HasExpandedRealms)
+            {
+                this._diagnosticsTimer.Start();
+                await this.PollDiagnosticsOnceAsync().ConfigureAwait(true);
+            }
+            else
+            {
+                this._diagnosticsTimer.Stop();
+            }
+        };
+
         return row;
+    }
+
+    private async Task PollDiagnosticsOnceAsync()
+    {
+        if (!this._diagnosticsPoller.HasExpandedRealms)
+        {
+            this._diagnosticsTimer.Stop();
+            return;
+        }
+
+        var updates = await this._diagnosticsPoller.PollExpandedOnceAsync(this.CurrentLanguage).ConfigureAwait(true);
+        foreach (var (season, text) in updates)
+        {
+            if (this._realmDiagnosticsLabels.TryGetValue(season, out var lbl) && !lbl.IsDisposed)
+            {
+                lbl.Text = text;
+            }
+        }
     }
 
     private void RenderPlayers()

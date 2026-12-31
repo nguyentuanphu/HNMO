@@ -3,6 +3,7 @@
 
 #include "Core/Globals/_enum.h"
 #include "Engine/Object/ZzzInfomation.h"
+#include "GameLogic/Skills/SkillManager.h"
 #include "Render/RmlUi/RmlUiRuntime.h"
 #include "UI/Core/WindowManager.h"
 #include "UI/Core/WindowSystem.h"
@@ -203,69 +204,53 @@ bool CMuHelperSkillPicker::IsAttackSkill(int iSkillType)
 
 bool CMuHelperSkillPicker::IsBuffSkill(int iSkillType)
 {
-    switch (iSkillType)
+    const ActionSkillType baseSkill =
+        gSkillManager.MasterSkillToBaseSkillIndex(static_cast<ActionSkillType>(iSkillType));
+    switch (baseSkill)
     {
-    // BK
     case AT_SKILL_SWELL_LIFE:
-    case AT_SKILL_SWELL_LIFE_STR:
-    case AT_SKILL_SWELL_LIFE_PROFICIENCY:
-    // Elf
     case AT_SKILL_INFINITY_ARROW:
-    case AT_SKILL_INFINITY_ARROW_STR:
     case AT_SKILL_DEFENSE:
-    case AT_SKILL_DEFENSE_STR:
-    case AT_SKILL_DEFENSE_MASTERY:
     case AT_SKILL_ATTACK:
-    case AT_SKILL_ATTACK_STR:
-    case AT_SKILL_ATTACK_MASTERY:
-    // DW
     case AT_SKILL_SOUL_BARRIER:
-    case AT_SKILL_SOUL_BARRIER_STR:
-    case AT_SKILL_SOUL_BARRIER_PROFICIENCY:
     case AT_SKILL_EXPANSION_OF_WIZARDRY:
-    case AT_SKILL_EXPANSION_OF_WIZARDRY_STR:
-    case AT_SKILL_EXPANSION_OF_WIZARDRY_MASTERY:
-    // DL
     case AT_SKILL_ADD_CRITICAL:
-    case AT_SKILL_ADD_CRITICAL_STR1:
-    case AT_SKILL_ADD_CRITICAL_STR2:
-    case AT_SKILL_ADD_CRITICAL_STR3:
-    // Summoner
     case AT_SKILL_ALICE_BERSERKER:
-    case AT_SKILL_ALICE_BERSERKER_STR:
     case AT_SKILL_ALICE_THORNS:
-    // RF
     case AT_SKILL_ATT_UP_OURFORCES:
     case AT_SKILL_HP_UP_OURFORCES:
     case AT_SKILL_DEF_UP_OURFORCES:
-    case AT_SKILL_HP_UP_OURFORCES_STR:
-    case AT_SKILL_DEF_UP_OURFORCES_MASTERY:
-    case AT_SKILL_DEF_UP_OURFORCES_STR:
+    case AT_SKILL_BLESS:
         return true;
+    default:
+        return false;
     }
-    return false;
 }
 
 bool CMuHelperSkillPicker::IsHealingSkill(int iSkillType)
 {
-    switch (iSkillType)
+    const ActionSkillType baseSkill =
+        gSkillManager.MasterSkillToBaseSkillIndex(static_cast<ActionSkillType>(iSkillType));
+    switch (baseSkill)
     {
     case AT_SKILL_HEALING:
-    case AT_SKILL_HEALING_STR:
     case AT_SKILL_ALICE_DRAINLIFE:
-    case AT_SKILL_ALICE_DRAINLIFE_STR:
+    case AT_SKILL_PARTY_HEALING:
         return true;
+    default:
+        return false;
     }
-    return false;
 }
 
 bool CMuHelperSkillPicker::IsDefenseSkill(int iSkillType)
 {
-    switch (iSkillType)
+    const ActionSkillType baseSkill =
+        gSkillManager.MasterSkillToBaseSkillIndex(static_cast<ActionSkillType>(iSkillType));
+    switch (baseSkill)
     {
     case AT_SKILL_DEFENSE:
-    case AT_SKILL_DEFENSE_STR:
         return true;
+    default:
+        return false;
     }
-    return false;
 }

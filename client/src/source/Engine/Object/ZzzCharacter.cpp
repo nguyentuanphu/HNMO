@@ -2579,7 +2579,9 @@ bool AttackStage(CHARACTER* c, OBJECT* o)
     // 무기 위치 얻기
     int Hand = GetHandOfWeapon(o);
 
-    int iSkill = (c->Skill);
+    const int rawSkill = c->Skill;
+    const ActionSkillType baseSkill = gSkillManager.MasterSkillToBaseSkillIndex(static_cast<ActionSkillType>(rawSkill));
+    const int iSkill = static_cast<int>(baseSkill);
 
     g_iLimitAttackTime = 15;
     switch (iSkill)
@@ -2766,13 +2768,13 @@ bool AttackStage(CHARACTER* c, OBJECT* o)
 
                 PlayBuffer(SOUND_SKILL_SWORD3);
 
-                if (iSkill == AT_SKILL_FIRE_SLASH_STR)
+                if (rawSkill != AT_SKILL_FIRE_SLASH)
                 {
-                    CreateEffect(BITMAP_SWORD_FORCE, o->Position, o->Angle, o->Light, 1, o, o->PKKey, FindHotKey(iSkill));
+                    CreateEffect(BITMAP_SWORD_FORCE, o->Position, o->Angle, o->Light, 1, o, o->PKKey, FindHotKey(rawSkill));
                 }
                 else
                 {
-                    CreateEffect(BITMAP_SWORD_FORCE, o->Position, o->Angle, o->Light, 0, o, o->PKKey, FindHotKey(iSkill));
+                    CreateEffect(BITMAP_SWORD_FORCE, o->Position, o->Angle, o->Light, 0, o, o->PKKey, FindHotKey(rawSkill));
                 }
 
                 float AttackSpeed1 = CharacterAttribute->AttackSpeed * 0.004f;//
@@ -3013,8 +3015,7 @@ bool AttackStage(CHARACTER* c, OBJECT* o)
     break;
     default:
         if (o->AnimationFrame >= 1.f && o->Type == MODEL_PLAYER &&
-            (o->CurrentAction == PLAYER_ATTACK_SKILL_FURY_STRIKE || c->Skill == AT_SKILL_RAGEFUL_BLOW ||
-             c->Skill == AT_SKILL_RAGEFUL_BLOW_STR || c->Skill == AT_SKILL_RAGEFUL_BLOW_MASTERY))
+            (o->CurrentAction == PLAYER_ATTACK_SKILL_FURY_STRIKE || baseSkill == AT_SKILL_RAGEFUL_BLOW))
         {
             c->AttackTime = 15;
         }
@@ -4133,7 +4134,9 @@ void MoveCharacter(CHARACTER* c, OBJECT* o)
         c->LastAttackEffectTime = -1;
         o->PKKey = getTargetCharacterKey(c, SelectedCharacter);
 
-        switch ((c->Skill))
+        const int rawSkill = c->Skill;
+        const ActionSkillType baseSkill = gSkillManager.MasterSkillToBaseSkillIndex(static_cast<ActionSkillType>(rawSkill));
+        switch (baseSkill)
         {
         case AT_SKILL_SUMMON:
         case AT_SKILL_SUMMON + 1:
@@ -4793,15 +4796,13 @@ void MoveCharacter(CHARACTER* c, OBJECT* o)
         if (c->TargetCharacter == -1)
         {
             BYTE Skill = 0;
-            if (c->Skill == AT_SKILL_TRIPLE_SHOT
-                || c->Skill == AT_SKILL_TRIPLE_SHOT_STR
-                || c->Skill == AT_SKILL_TRIPLE_SHOT_MASTERY)
+            if (baseSkill == AT_SKILL_TRIPLE_SHOT)
                 Skill = 1;
             if ((o->Type == MODEL_PLAYER && Engine::Object::IsBowAttackAction(o->CurrentAction)) ||
                 (o->Type != MODEL_PLAYER && o->Kind == KIND_PLAYER))
             {
-                if (AT_SKILL_MULTI_SHOT != (c->Skill))
-                    CreateArrows(c, o, NULL, FindHotKey((c->Skill)), Skill, (c->Skill));
+                if (AT_SKILL_MULTI_SHOT != baseSkill)
+                    CreateArrows(c, o, NULL, FindHotKey(rawSkill), Skill, rawSkill);
             }
 
             if (o->Type == MODEL_HUNTER || o->Type == MODEL_VALKYRIE || o->Type == MODEL_SOLDIER
@@ -4864,23 +4865,19 @@ void MoveCharacter(CHARACTER* c, OBJECT* o)
             vec3_t Angle;
             VectorCopy(o->Angle, Angle);
             Angle[2] = CreateAngle2D(o->Position, to->Position);
-            switch ((c->Skill))
+            switch (baseSkill)
             {
             case AT_SKILL_TRIPLE_SHOT:
-            case AT_SKILL_TRIPLE_SHOT_STR:
-            case AT_SKILL_TRIPLE_SHOT_MASTERY:
-                CreateArrows(c, o, NULL, FindHotKey((c->Skill)), 1);
+                CreateArrows(c, o, NULL, FindHotKey(rawSkill), 1);
                 break;
             case AT_SKILL_PENETRATION:
-            case AT_SKILL_PENETRATION_STR:
-                CreateArrows(c, o, NULL, FindHotKey((c->Skill)), 0, (c->Skill));
+                CreateArrows(c, o, NULL, FindHotKey(rawSkill), 0, rawSkill);
                 break;
             case AT_SKILL_ICE_ARROW:
-            case AT_SKILL_ICE_ARROW_STR:
-                CreateArrows(c, o, NULL, FindHotKey((c->Skill)), 0, (c->Skill));
+                CreateArrows(c, o, NULL, FindHotKey(rawSkill), 0, rawSkill);
                 break;
             case AT_SKILL_DEEPIMPACT:
-                CreateArrows(c, o, to, FindHotKey((c->Skill)), 0, (c->Skill));
+                CreateArrows(c, o, to, FindHotKey(rawSkill), 0, rawSkill);
                 PlayBuffer(SOUND_BCS_DEEP_IMPACT);
                 break;
             case AT_SKILL_HEALING:
@@ -5223,10 +5220,9 @@ void MoveCharacter(CHARACTER* c, OBJECT* o)
                 break;
             }
 
-            switch ((c->Skill))
+            switch (baseSkill)
             {
             case AT_SKILL_HEALING:
-            case AT_SKILL_HEALING_STR:
             case AT_SKILL_ATTACK:
             case AT_SKILL_ATTACK_STR:
             case AT_SKILL_ATTACK_MASTERY:

@@ -102,6 +102,24 @@ public static class Program
             Console.Error.WriteLine("Could not acquire or reach the single-instance IPC socket; starting launcher window directly.");
         }
 
+        using var incidentHttp = new HttpClient { Timeout = AutoIncidentReporter.DefaultTimeout };
+        var reporter = AutoIncidentReporter.CreateDefault(incidentHttp);
+        reporter.RegisterUnhandledExceptionHooks();
+
+        var gateResult = LauncherStartupGate.EvaluateDefaultLauncherFolder();
+        if (!gateResult.Allowed)
+        {
+            Console.Error.WriteLine(gateResult.Message);
+            return 1;
+        }
+
+        var (sealOk, sealMessage) = LauncherStartupGate.VerifyCopyrightMetadataSeal(typeof(Program).Assembly, null, null, reporter);
+        if (!sealOk)
+        {
+            Console.Error.WriteLine(sealMessage);
+            return 1;
+        }
+
         BuildAvaloniaApp(joinUri, ipc).StartWithClassicDesktopLifetime(args);
         return 0;
     }

@@ -394,6 +394,63 @@ public sealed class PublicItemTrailTests
         }
     }
 
+    /// <summary>Verifies identical queries within the 15s TTL window hit the in-memory response cache.</summary>
+    [Test]
+    public async Task IdenticalQueriesWithinTtlWindowUseInMemoryCache()
+    {
+        var now = new DateTimeOffset(2026, 12, 30, 12, 0, 0, TimeSpan.Zero);
+        await using var writer = new PublicItemTrailWriter(
+            this._tempDir,
+            isHubEnabled: () => true,
+            utcNow: () => now);
+        writer.SetSeasonConfig("s6", new PublicItemTrailSeasonConfig { Enabled = true });
+        var limiter = new PublicItemTrailRateLimiter(() => now);
+
+        writer.TryEnqueue(new PublicItemTrailRecordInput
+        {
+            RealmKey = "s6",
+            EventType = "drop",
+            CharacterName = "CacheHero",
+            ItemNameEn = "Jewel of Bless",
+            ItemGroup = 14,
+            ItemNumber = 13,
+            TimestampUtc = now,
+        });
+        await writer.FlushAsync();
+
+        var ctx1 = CreateHttpContext();
+        await (await PublicItemTrailEndpoints.HandleGetAsync(ctx1, writer, limiter, realm: "s6", itemQuery: "Bless")).ExecuteAsync(ctx1);
+        ctx1.Response.Body.Position = 0;
+        var dto1 = await JsonSerializer.DeserializeAsync<PublicItemTrailResponseDto>(ctx1.Response.Body);
+        Assert.That(dto1?.Total, Is.EqualTo(1));
+
+        // Add a second matching entry; same query within 15s should return the cached total=1.
+        writer.TryEnqueue(new PublicItemTrailRecordInput
+        {
+            RealmKey = "s6",
+            EventType = "drop",
+            CharacterName = "CacheHero2",
+            ItemNameEn = "Jewel of Bless",
+            ItemGroup = 14,
+            ItemNumber = 13,
+            TimestampUtc = now.AddSeconds(1),
+        });
+        await writer.FlushAsync();
+
+        var ctx2 = CreateHttpContext();
+        await (await PublicItemTrailEndpoints.HandleGetAsync(ctx2, writer, limiter, realm: "s6", itemQuery: "Bless")).ExecuteAsync(ctx2);
+        ctx2.Response.Body.Position = 0;
+        var dto2 = await JsonSerializer.DeserializeAsync<PublicItemTrailResponseDto>(ctx2.Response.Body);
+        Assert.That(dto2?.Total, Is.EqualTo(1));
+
+        // A distinct query misses the cache and sees the new entry.
+        var ctx3 = CreateHttpContext();
+        await (await PublicItemTrailEndpoints.HandleGetAsync(ctx3, writer, limiter, realm: "s6", itemQuery: "Jewel")).ExecuteAsync(ctx3);
+        ctx3.Response.Body.Position = 0;
+        var dto3 = await JsonSerializer.DeserializeAsync<PublicItemTrailResponseDto>(ctx3.Response.Body);
+        Assert.That(dto3?.Total, Is.EqualTo(2));
+    }
+
     private static DefaultHttpContext CreateHttpContext()
     {
         var services = new ServiceCollection();
