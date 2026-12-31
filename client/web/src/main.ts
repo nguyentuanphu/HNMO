@@ -61,6 +61,7 @@ import { MissionsWindow } from './ui/missionsWindow.js';
 import { WorldBossWindow } from './ui/worldBossWindow.js';
 import { TimetableWindow } from './ui/timetableWindow.js';
 import { fetchAndApplyMapOverride } from './ui/mapOverrideRenderer.js';
+import { EquipmentInspectWindow } from './ui/equipmentInspectWindow.js';
 import { EventAlertsWindow } from './ui/eventAlertsWidget.js';
 import { LuckyNumberWindow } from './ui/luckyNumberWindow.js';
 import { MarriageWindow } from './ui/marriageWindow.js';
@@ -3349,6 +3350,17 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   connection.onPacket((bytes) => { timetable.handle(bytes); });
   timetable.start();
   window.addEventListener('hnmo-timetable-open', () => timetable.open());
+  // HNMO's read-only Equipment Inspect (/inspect <Name>): gated by inspect_equipment from F5 59.
+  const equipmentInspect = new EquipmentInspectWindow({
+    realmKey: () => realmFeatures().season,
+    message: (text) => chat.add(text, 'system'),
+  });
+  window.addEventListener('hnmo-inspect-open', (ev) => {
+    const target = (ev as CustomEvent<{ target?: string }>).detail?.target;
+    if (typeof target === 'string' && target.trim().length > 0) {
+      void equipmentInspect.openForTarget(target.trim());
+    }
+  });
   // HNMO's daily lucky number (L): pick a number, view draw odds/prizes and claim waiting jewels.
   const luckyNumber = new LuckyNumberWindow({
     send: (name, fields) => connection.send('ClientToServer', name, fields),
@@ -4013,6 +4025,10 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   chat.enable((text) => {
     const command = text.trim().toLowerCase();
     if (state.giftCodes?.command(text)) return;
+    if (command.startsWith('/inspect ') || command === '/inspect') {
+      void equipmentInspect.handleChatLine(text);
+      return;
+    }
     if (command === '/party' || command === '/pt') { party.command(online.hero, online.characters.values(), character.name); return; }
     if (state.personalShop?.command(text, () => facingPlayer(online.hero, online.characters.values()))) return;
     if (command === '/trade') {

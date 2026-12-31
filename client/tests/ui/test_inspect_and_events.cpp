@@ -339,3 +339,52 @@ TEST_CASE("EV-T04 Tray toast runs only when minimized, degrades gracefully when 
     // Null HWND Windows tray notification is a safe no-op returning false.
     CHECK_FALSE(EventsTimetableWindow::TryShowWindowsTrayNotification(nullptr, "HNMO Events", "Blood Castle starts in 5m"));
 }
+
+TEST_CASE("R21-T05 RequestInspect and RequestTimetableRefresh enforce ON/OFF gates and cache revision")
+{
+    EquipmentInspectWindow inspect;
+    int inspectCalls = 0;
+    inspect.SetInspectFetcher([&](std::string_view, std::string_view, std::string_view) {
+        ++inspectCalls;
+        return MakeFullInspectOkJson(true);
+    });
+    const TargetProximityContext nearPlayer{"s6.3", "s6.3", 0, 0, 4, true};
+
+    // OFF (default fail-closed): must NOT call fetcher or open modal.
+    const auto offResult = inspect.RequestInspect("KnightDemo", "s6.3", "s6.3", "vi", nearPlayer, 5000);
+    CHECK_FALSE(offResult.accepted);
+    CHECK(offResult.errorCode == "feature_disabled");
+    CHECK(inspectCalls == 0);
+    CHECK_FALSE(inspect.IsOpen());
+
+    // ON: fetches once, parses 12 slots, opens modal.
+    inspect.SetFeatureEnabled(true);
+    const auto onResult = inspect.RequestInspect("KnightDemo", "s6.3", "s6.3", "vi", nearPlayer, 5000);
+    CHECK(onResult.accepted);
+    CHECK(inspectCalls == 1);
+    CHECK(inspect.IsOpen());
+    const auto vm = inspect.BuildViewModel("vi", 1280, 720);
+    CHECK(vm.slots.size() == kInspectSlotCount);
+    CHECK(vm.titleText == "Xem trang bị");
+
+    // Events timetable fetcher: OFF skips fetch; ON fetches once and skips identical revision/ETag.
+    EventsTimetableWindow events;
+    int eventsCalls = 0;
+    events.SetTimetableFetcher([&](std::string_view, std::string_view) {
+        ++eventsCalls;
+        return MakeSampleTimetableJson();
+    });
+    const auto nowSec = *EventsTimetableWindow::ParseIsoUtcUnixSeconds("2026-12-30T11:20:00Z");
+
+    CHECK_FALSE(events.RequestTimetableRefresh("s6", "s6", nowSec, 5, "\"rev5\""));
+    CHECK(eventsCalls == 0);
+
+    events.SetFeatureEnabled(true);
+    CHECK(events.RequestTimetableRefresh("s6", "s6", nowSec, 5, "\"rev5\""));
+    CHECK(eventsCalls == 1);
+    CHECK_FALSE(events.ActiveEvents().empty());
+
+    // Same revision & ETag -> cached, must NOT re-fetch.
+    CHECK_FALSE(events.RequestTimetableRefresh("s6", "s6", nowSec + 10, 5, "\"rev5\""));
+    CHECK(eventsCalls == 1);
+}

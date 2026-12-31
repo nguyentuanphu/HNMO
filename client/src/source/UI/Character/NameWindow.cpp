@@ -293,6 +293,7 @@ void mu::ui::window::CNameWindow::RenderLabels()
         if (inspectWin.IsOpen())
         {
             const auto vm = inspectWin.BuildViewModel(activeLocale, static_cast<int>(WindowWidth), static_cast<int>(WindowHeight));
+            const bool vi = activeLocale == "vi";
             char headerBuf[160]{};
             if (vm.hiddenByTarget)
             {
@@ -300,9 +301,9 @@ void mu::ui::window::CNameWindow::RenderLabels()
             }
             else if (vm.character.has_value())
             {
-                std::snprintf(headerBuf, sizeof(headerBuf), "%s: %s (Lv.%d R.%d) [%zu slots]",
+                std::snprintf(headerBuf, sizeof(headerBuf), "%s: %s (Lv.%d R.%d) [Esc]",
                               vm.titleText.c_str(), vm.character->characterName.c_str(),
-                              vm.character->level, vm.character->resetCount, vm.slots.size());
+                              vm.character->level, vm.character->resetCount);
             }
             if (headerBuf[0] != '\0')
             {
@@ -311,6 +312,40 @@ void mu::ui::window::CNameWindow::RenderLabels()
                 g_pRenderText->SetBgColor(16, 20, 30, 220);
                 const std::wstring wHeader = Core::Text::FromUtf8(headerBuf);
                 g_pRenderText->RenderText(320, 44, wHeader.c_str(), 0, 0, RT3_WRITE_CENTER);
+
+                if (!vm.hiddenByTarget && !vm.slots.empty())
+                {
+                    g_pRenderText->SetFont(g_hFont);
+                    g_pRenderText->SetTextColor(235, 235, 235, 255);
+                    g_pRenderText->SetBgColor(16, 20, 30, 200);
+                    const auto& slotLabels = UI::QoL::EquipmentInspectWindow::CanonicalSlotLabels();
+                    int rowY = 58;
+                    for (std::size_t idx = 0; idx < slotLabels.size(); ++idx)
+                    {
+                        const auto& meta = slotLabels[idx];
+                        const char* slotName = vi ? meta.labelVi.data() : meta.labelEn.data();
+                        char slotBuf[192]{};
+                        bool found = false;
+                        for (const auto& item : vm.slots)
+                        {
+                            if (item.slotIndex == meta.slotIndex)
+                            {
+                                const std::string& itemName = (vi && !item.itemNameVi.empty()) ? item.itemNameVi : item.itemNameEn;
+                                if (item.upgradeLevel > 0)
+                                    std::snprintf(slotBuf, sizeof(slotBuf), "%s: %s +%d", slotName, itemName.c_str(), item.upgradeLevel);
+                                else
+                                    std::snprintf(slotBuf, sizeof(slotBuf), "%s: %s", slotName, itemName.c_str());
+                                found = true;
+                                break;
+                            }
+                        }
+                        if (!found)
+                            std::snprintf(slotBuf, sizeof(slotBuf), "%s: %s", slotName, vi ? "Trống" : "Empty");
+                        const std::wstring wSlot = Core::Text::FromUtf8(slotBuf);
+                        g_pRenderText->RenderText(320, rowY, wSlot.c_str(), 0, 0, RT3_WRITE_CENTER);
+                        rowY += 12;
+                    }
+                }
                 g_pRenderText->SetFont(g_hFont);
             }
         }
@@ -341,14 +376,43 @@ void mu::ui::window::CNameWindow::RenderLabels()
             if (eventsWin.IsOpen())
             {
                 const auto vm = eventsWin.BuildViewModel(activeLocale, clientNow, static_cast<int>(WindowWidth));
+                const bool vi = activeLocale == "vi";
                 char evBuf[160]{};
-                std::snprintf(evBuf, sizeof(evBuf), "%s | Events: %zu | Rev: %lld",
-                              vm.titleText.c_str(), vm.rows.size(), static_cast<long long>(vm.scheduleRevision));
+                std::snprintf(evBuf, sizeof(evBuf), "%s | %s: %zu | Rev: %lld [Esc]",
+                              vm.titleText.c_str(), vi ? "Sự kiện" : "Events", vm.rows.size(),
+                              static_cast<long long>(vm.scheduleRevision));
                 g_pRenderText->SetFont(g_hFontBold);
                 g_pRenderText->SetTextColor(180, 235, 255, 255);
                 g_pRenderText->SetBgColor(16, 20, 30, 220);
                 const std::wstring wEv = Core::Text::FromUtf8(evBuf);
                 g_pRenderText->RenderText(320, 62, wEv.c_str(), 0, 0, RT3_WRITE_CENTER);
+
+                g_pRenderText->SetFont(g_hFont);
+                g_pRenderText->SetTextColor(235, 240, 250, 255);
+                g_pRenderText->SetBgColor(16, 20, 30, 200);
+                int rowY = 76;
+                const std::size_t maxRows = std::min<std::size_t>(vm.rows.size(), 8);
+                for (std::size_t i = 0; i < maxRows; ++i)
+                {
+                    const auto& row = vm.rows[i];
+                    char lineBuf[192]{};
+                    if (row.status == UI::QoL::EventLiveStatus::OpenNow)
+                    {
+                        std::snprintf(lineBuf, sizeof(lineBuf), "%s — %s%s",
+                                      row.title.c_str(), vi ? "Đang mở" : "Open now",
+                                      row.hasReminder ? " [*]" : "");
+                    }
+                    else
+                    {
+                        const long long mins = static_cast<long long>(row.countdownSeconds / 60);
+                        const long long secs = static_cast<long long>(row.countdownSeconds % 60);
+                        std::snprintf(lineBuf, sizeof(lineBuf), "%s — %lld:%02lld%s",
+                                      row.title.c_str(), mins, secs, row.hasReminder ? " [*]" : "");
+                    }
+                    const std::wstring wRow = Core::Text::FromUtf8(lineBuf);
+                    g_pRenderText->RenderText(320, rowY, wRow.c_str(), 0, 0, RT3_WRITE_CENTER);
+                    rowY += 12;
+                }
                 g_pRenderText->SetFont(g_hFont);
             }
         }

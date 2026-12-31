@@ -168,6 +168,38 @@ void EquipmentInspectWindow::MarkRequestFinished() noexcept
     m_requestInFlight = false;
 }
 
+InspectResponseResult EquipmentInspectWindow::RequestInspect(
+    std::string_view targetName,
+    std::string_view realmKey,
+    std::string_view seasonCode,
+    std::string_view locale,
+    const TargetProximityContext& proximity,
+    std::int64_t nowMs)
+{
+    const InspectResponseResult preflight = ValidateRequestPreflight(proximity, nowMs);
+    if (!preflight.accepted)
+    {
+        return preflight;
+    }
+    if (!m_fetcher)
+    {
+        return {false, false, false, "unavailable",
+                "Equipment inspect service is not connected.",
+                "Dịch vụ xem trang bị chưa sẵn sàng."};
+    }
+
+    MarkRequestStarted(nowMs);
+    const std::string body = m_fetcher(targetName, realmKey, locale);
+    if (body.empty())
+    {
+        MarkRequestFinished();
+        return {false, false, false, "network_error",
+                "Unable to inspect equipment right now.",
+                "Không thể xem trang bị lúc này."};
+    }
+    return LoadInspectResponseJson(body, seasonCode);
+}
+
 InspectResponseResult EquipmentInspectWindow::LoadInspectResponseJson(
     std::string_view jsonText,
     std::string_view seasonCode)

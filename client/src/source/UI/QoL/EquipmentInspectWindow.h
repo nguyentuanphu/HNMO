@@ -6,6 +6,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -122,6 +123,22 @@ public:
         std::string_view jsonText,
         std::string_view seasonCode);
 
+    /// Injectable HTTP fetcher returning raw GET /portal/inspect JSON body (empty on transport error).
+    using InspectFetchFn = std::function<std::string(
+        std::string_view targetName,
+        std::string_view realmKey,
+        std::string_view locale)>;
+    void SetInspectFetcher(InspectFetchFn fetcher) { m_fetcher = std::move(fetcher); }
+
+    /// Preflights, fetches GET /portal/inspect via registered fetcher, and updates modal state.
+    InspectResponseResult RequestInspect(
+        std::string_view targetName,
+        std::string_view realmKey,
+        std::string_view seasonCode,
+        std::string_view locale,
+        const TargetProximityContext& proximity,
+        std::int64_t nowMs);
+
     void SetHideMyEquipment(bool hide) noexcept { m_hideMyEquipment = hide; }
     [[nodiscard]] bool HideMyEquipment() const noexcept { return m_hideMyEquipment; }
     [[nodiscard]] std::string BuildPrivacyUpdateJson(
@@ -158,6 +175,7 @@ private:
     std::string m_statusMessageVi;
     std::optional<InspectedCharacterHeader> m_character;
     std::vector<InspectedItemSlot> m_slots;
+    InspectFetchFn m_fetcher;
 };
 
 [[nodiscard]] EquipmentInspectWindow& GlobalEquipmentInspectWindow();
