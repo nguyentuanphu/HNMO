@@ -38,8 +38,12 @@
 .s9-frame .stat-btn { color: transparent; }
 .s9-frame .item-grid-cells { background-color: transparent; }
 .s9-frame .item-cell-art { border-width: 0px; }
-/* A cell that holds an item is as dark as in the older bag, where the cell's own picture lay over its tint. */
-.s9-frame .item-cell.tint-normal { background-color: rgba(34, 112, 184, 162); }
+/* A cell that holds an item uses a dark translucent navy recess with a subtle steel-blue rim so items stand out sharply against the S9 grid art. */
+.s9-frame .item-cell.tint-normal {
+	background-color: rgba(12, 28, 52, 68);
+	box-sizing: border-box;
+	border: 1px rgba(72, 128, 192, 95);
+}
 
 /* The S9 bag's squares are 26 px (isSlot0..isSlot63); CInventoryCtrl reads the pitch back. */
 body { --item-cell: 26px; }
