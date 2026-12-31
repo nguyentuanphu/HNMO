@@ -147,6 +147,7 @@ export function getAutoPlayV2Labels(locale: AutoPlayV2Locale) {
         obtainingRange: 'Phạm vi nhặt đồ',
         tilesUnit: 'ô',
         pickAll: 'Nhặt tất cả vật phẩm',
+        pickAllNote: 'Đang bật nhặt tất cả — các bộ lọc riêng bên dưới tạm tắt.',
         pickSelect: 'Chỉ nhặt nhóm đã chọn',
         pickJewel: 'Nhặt ngọc',
         pickZen: 'Nhặt Zen',
@@ -242,6 +243,7 @@ export function getAutoPlayV2Labels(locale: AutoPlayV2Locale) {
       obtainingRange: 'Pick up range',
       tilesUnit: 'tiles',
       pickAll: 'Pick all items',
+      pickAllNote: 'Pick all is on — single filters below are inactive.',
       pickSelect: 'Only selected groups',
       pickJewel: 'Pick jewels',
       pickZen: 'Pick Zen',
@@ -664,23 +666,26 @@ export class AutoPlayWindowV2 {
     `;
 
     const extraItems = Array.isArray(cfg.extraItems) ? cfg.extraItems : [];
+    const pickAllActive = Boolean(cfg.pickAllItems);
     const pickupBody = `
       <h2>${esc(L.pickup.heading)}</h2>
       ${stRow('ap2-pick-range', L.pickup.obtainingRange, `${Math.max(1, Math.min(8, cfg.obtainingRange || 8))} ${L.pickup.tilesUnit}`)}
-      ${swRow('ap2-sw-pickall', L.pickup.pickAll, cfg.pickAllItems)}
-      ${swRow('ap2-sw-pickselect', L.pickup.pickSelect, cfg.pickSelectItems)}
-      ${swRow('ap2-sw-pickjewel', L.pickup.pickJewel, cfg.pickJewel)}
-      ${swRow('ap2-sw-pickzen', L.pickup.pickZen, cfg.pickZen)}
-      ${swRow('ap2-sw-pickanc', L.pickup.pickAncient, cfg.pickAncient)}
-      ${swRow('ap2-sw-pickexc', L.pickup.pickExcellent, cfg.pickExcellent)}
-      ${swRow('ap2-sw-pickextra', L.pickup.pickExtra, cfg.pickExtraItems)}
-      <div style="display:flex;gap:6px;margin:6px 0;align-items:center;">
-        <input id="ap2-extra-input" type="text" maxlength="16" placeholder="${esc(L.pickup.extraPlaceholder)}" style="flex:1;min-width:0;height:34px;padding:0 10px;border:1px solid var(--line);background:rgba(0,0,0,0.45);color:#fff;font-size:14.5px;border-radius:4px;">
-        <button type="button" class="ap2-btn" id="ap2-extra-add" style="height:34px;padding:0 12px;">${esc(L.pickup.extraAdd)}</button>
+      ${swRow('ap2-sw-pickall', L.pickup.pickAll, cfg.pickAllItems, pickAllActive ? L.pickup.pickAllNote : undefined)}
+      <div style="${pickAllActive ? 'opacity:0.45;pointer-events:none;' : ''}" aria-disabled="${pickAllActive ? 'true' : 'false'}">
+        ${swRow('ap2-sw-pickselect', L.pickup.pickSelect, cfg.pickSelectItems)}
+        ${swRow('ap2-sw-pickjewel', L.pickup.pickJewel, cfg.pickJewel)}
+        ${swRow('ap2-sw-pickzen', L.pickup.pickZen, cfg.pickZen)}
+        ${swRow('ap2-sw-pickanc', L.pickup.pickAncient, cfg.pickAncient)}
+        ${swRow('ap2-sw-pickexc', L.pickup.pickExcellent, cfg.pickExcellent)}
+        ${swRow('ap2-sw-pickextra', L.pickup.pickExtra, cfg.pickExtraItems)}
+        <div style="display:flex;gap:6px;margin:6px 0;align-items:center;">
+          <input id="ap2-extra-input" type="text" maxlength="16" placeholder="${esc(L.pickup.extraPlaceholder)}" style="flex:1;min-width:0;height:34px;padding:0 10px;border:1px solid var(--line);background:rgba(0,0,0,0.45);color:#fff;font-size:14.5px;border-radius:4px;">
+          <button type="button" class="ap2-btn" id="ap2-extra-add" style="height:34px;padding:0 12px;">${esc(L.pickup.extraAdd)}</button>
+        </div>
+        ${extraItems.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px;">
+          ${extraItems.map((item, idx) => `<button type="button" class="ap2-btn" data-extra-del="${idx}" style="height:28px;padding:0 8px;font-size:13px;">${esc(item)} ×</button>`).join('')}
+        </div>` : ''}
       </div>
-      ${extraItems.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px;">
-        ${extraItems.map((item, idx) => `<button type="button" class="ap2-btn" data-extra-del="${idx}" style="height:28px;padding:0 8px;font-size:13px;">${esc(item)} ×</button>`).join('')}
-      </div>` : ''}
       ${feat.targetPriority?.allowed ? swRow('ap2-sw-rare', L.pickup.prioritizeRare, Boolean(ext.prioritizeRareDrops)) : ''}
     `;
 
@@ -719,9 +724,9 @@ export class AutoPlayWindowV2 {
       <h2>${esc(L.presets.heading)}</h2>
       <div style="display:grid;gap:8px;">
         ${presetList.map((p) => `
-          <button type="button" class="ap2-btn ${ext.preset === p.id ? 'primary' : ''}" data-preset="${p.id}" style="height:auto;padding:10px 14px;display:grid;justify-items:start;text-align:left;gap:2px;">
-            <span>${esc(p.label)}</span>
-            <small style="font-size:14.5px;font-weight:500;color:#e2e5e7;">${esc(p.sub)}</small>
+          <button type="button" class="ap2-btn ${ext.preset === p.id ? 'primary' : ''}" data-preset="${p.id}" style="width:100%;height:auto;padding:10px 14px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;text-align:left;gap:2px;">
+            <span style="width:100%;text-align:left;">${esc(p.label)}</span>
+            <small style="width:100%;text-align:left;font-size:14.5px;font-weight:500;color:#e2e5e7;">${esc(p.sub)}</small>
           </button>
         `).join('')}
       </div>
