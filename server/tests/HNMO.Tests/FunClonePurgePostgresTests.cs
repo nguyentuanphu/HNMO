@@ -85,7 +85,7 @@ internal sealed class FunClonePurgePostgresTests
             var def = gameConfig.Items.First();
 
             var accWithClone = ctx.CreateNew<Account>();
-            accWithClone.LoginName = "clone_owner";
+            accWithClone.LoginName = "clone1";
             accWithClone.PasswordHash = "hash";
             var ch = ctx.CreateNew<Character>();
             ch.Name = "CloneHero";
@@ -97,7 +97,7 @@ internal sealed class FunClonePurgePostgresTests
             accWithClone.Characters.Add(ch);
 
             var cleanAcc = ctx.CreateNew<Account>();
-            cleanAcc.LoginName = "clean_owner";
+            cleanAcc.LoginName = "clean1";
             cleanAcc.PasswordHash = "hash";
             cleanAcc.Vault = ctx.CreateNew<ItemStorage>();
             var normalItem = ctx.CreateNew<Item>();
