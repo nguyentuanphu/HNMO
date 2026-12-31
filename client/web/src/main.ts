@@ -132,6 +132,7 @@ import { inChaosCastle, PlayerActions } from './game/combatLook.js';
 import { installTouchControls, LOBBY_STATE_EVENT } from './ui/touchControls.js';
 import { installWindowFold } from './ui/windowFold.js';
 import { loadAutoLootFilter, MobileHud } from './ui/mobileHud.js';
+import { countJewels, PowerSaverOverlay, type PowerSaverSnapshot } from './ui/powerSaverOverlay.js';
 import { GateWatcher } from './game/gates.js';
 import { Trade } from './ui/tradeWindow.js';
 import { ChaosMachine } from './ui/mixWindow.js';
@@ -204,6 +205,16 @@ const showLanguage = (language: Language) => {
   if (web) { const label = vi ? 'Trang web HNMO' : 'HNMO website'; web.title = label; web.setAttribute('aria-label', label); }
   const fb = document.getElementById('hnmoStageFacebook');
   if (fb) { const label = vi ? 'HNMO trên Facebook' : 'HNMO on Facebook'; fb.title = label; fb.setAttribute('aria-label', label); }
+  const setLabel = (selector: string, en: string, vn: string) => {
+    const el = document.querySelector<HTMLElement>(selector);
+    if (el) el.textContent = vi ? vn : en;
+  };
+  setLabel('#websiteLoginButton', 'Log in on the website', 'Đăng nhập trên website');
+  setLabel('#loginForm label[for="username"]', 'Account', 'Tài khoản');
+  setLabel('#loginForm label[for="password"]', 'Password', 'Mật khẩu');
+  setLabel('#loginForm label[for="host"]', 'Connect server', 'Server kết nối');
+  setLabel('#loginForm label[for="port"]', 'Port', 'Cổng');
+  setLabel('#loginForm button.primary[type="submit"]', 'Connect', 'Kết nối');
 };
 let activeLanguageConnection: Connection | null = null;
 const sendAccountLanguage = (connection: Connection | null | undefined, language: Language) => {
@@ -370,6 +381,7 @@ export interface GameState {
   windowMenu?: WindowMenu;
   sysMenu?: SysMenu;
   mobileHud?: MobileHud;
+  powerSaver?: PowerSaverOverlay;
   pingMs?: number | null;
   connection?: Connection;
   cooldowns?: typeof skillCooldowns;
@@ -1156,13 +1168,30 @@ function frame(now: number): void {
   if (fpsTime >= 1) { currentFps = Math.round(frames / fpsTime); ui.fps.textContent = `${currentFps} fps`; frames = 0; fpsTime = 0; }
   // The performance report measures the frame's parts while it records (game/perfRecorder.ts).
   const rec = perfRecorder.recording ? perfRecorder : null;
-  step(dt, rec, rawDt);
+  step(dt, rec, rawDt, now);
   if (rec) rec.endFrame(now);
   requestAnimationFrame(frame);
 }
 
+function powerSaverSnapshot(): PowerSaverSnapshot {
+  const s = state.stats;
+  const nextExp = Math.max(1, s?.nextExperience ?? 1);
+  const expPercent = s ? Math.max(0, Math.min(100, (s.experience / nextExp) * 100)) : 0;
+  return {
+    realmKey: currentSeason(),
+    locale: currentLanguage() === 'vi' ? 'vi' : 'en',
+    autoPlayActive: state.autoPlay?.active ?? false,
+    heroDead: state.hero?.dead ?? false,
+    level: s?.level ?? 1,
+    expPercent,
+    zen: state.inventory?.money ?? 0,
+    jewels: state.inventory ? countJewels(state.inventory.items.values()) : 0,
+    freeBagCells: state.inventory ? state.inventory.countFreeBagCells() : 1,
+  };
+}
+
 /** One frame's work: the world moves on by `dt` seconds and is drawn. The interface keeps the real time (`uiDt`) while a test speed runs. */
-function step(dt: number, rec: PerfRecorder | null, uiDt = dt): void {
+function step(dt: number, rec: PerfRecorder | null, uiDt = dt, now = performance.now()): void {
   rec?.beginFrame();
   if (state.hero) {
     state.hero.update(dt, state.world!);
@@ -1287,6 +1316,7 @@ function step(dt: number, rec: PerfRecorder | null, uiDt = dt): void {
         potionCounts,
         potionItems,
       });
+      state.powerSaver?.update(powerSaverSnapshot());
     }
     const position = `${state.hero.cell.x}, ${state.hero.cell.y}`;
     if (position !== shownPosition) { ui.position.textContent = position; shownPosition = position; }
@@ -1297,8 +1327,10 @@ function step(dt: number, rec: PerfRecorder | null, uiDt = dt): void {
   } else {
     characterStage?.update(uiDt);
   }
-  renderer.render(scene, camera);
-  rec?.lap('render');
+  if (!state.powerSaver || state.powerSaver.shouldRender(now)) {
+    renderer.render(scene, camera);
+    rec?.lap('render');
+  }
 }
 let shownPosition = '';
 /** The character named in screenshots' captions. */
@@ -2648,7 +2680,10 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     },
     onKilled: (dead) => {
       deaths.died(dead, dead.kind === 'player' && !dead.transformed ? null : dead.monsterNumber);
-      if (dead === online.hero) talismans.heroDied();
+      if (dead === online.hero) {
+        talismans.heroDied();
+        state.powerSaver?.exit('dead');
+      }
       if (dead.kind === 'player' || dead === online.hero) sounds.playerHurt(dead === online.hero ? character.classIndex : dead.classIndex ?? 0, true);
       else {
         // SetPlayerDie: a skeleton (and the Death Cow) bursts into bones; another player-shaped one screams.
@@ -3360,6 +3395,11 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   window.addEventListener('hnmo-escrow-open', () => {
     if (!escrowEnabled || realmFeatures().isClassic || !realmHasWindow('escrow')) return;
     escrow.open();
+  });
+  state.powerSaver?.dispose();
+  state.powerSaver = new PowerSaverOverlay();
+  window.addEventListener('hnmo-power-saver-toggle', () => {
+    state.powerSaver?.toggle(powerSaverSnapshot());
   });
   // HNMO Arena (Alt+A, 🏟 in the phone menu): travel to the Arena and back with a one-time ticket (ui/arenaWindow.ts).
   const arena = new ArenaWindow({

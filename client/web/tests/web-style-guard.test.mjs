@@ -47,6 +47,7 @@ const ALLOWED_UI_FLAT_STYLE_FILES = new Map([
   ['mobileHud.ts', 'pre-texture initial paint overridden by touchArt.ts LOOK + toast/hint text readability + life/cooldown fills'],
   ['touchControls.ts', 'pre-texture initial paint overridden by touchArt.ts LOOK'],
   ['combatOverlay.ts', 'native RGB monster health bars and overhead name label'],
+  ['powerSaverOverlay.ts', 'screen dimming overlay for phone AutoPlay power saver (rule 3) with bag-full warning banner'],
   ['fieldEventWindows.ts', 'overhead Kalima gate text label and .hnmo-build-bar native progress indicator'],
   ['itemTooltipView.ts', 'native RenderTipTextList black tooltip box and item highlight line bands'],
   ['instanceEventWindows.ts', 'plain text hover tooltip (.hnmo-temple-tooltip) in Illusion Temple'],
