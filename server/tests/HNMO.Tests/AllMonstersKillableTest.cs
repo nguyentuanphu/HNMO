@@ -284,8 +284,7 @@ public class AllMonstersKillableTest
                     continue;
                 }
 
-                var spots = Tiles(monster.Position.X - range, monster.Position.Y - range, monster.Position.X + range, monster.Position.Y + range)
-                    .Where(p => (int)p.EuclideanDistanceTo(monster.Position) == range && map.Terrain.AIgrid[p.X, p.Y] == 1 && map.Terrain.HasLineOfSight(p, monster.Position)).ToList();
+                var spots = SpotsAround(monster);
                 if (spots.Count == 0)
                 {
                     continue;
@@ -307,6 +306,14 @@ public class AllMonstersKillableTest
         var faults = results.OfType<string>().ToList();
         TestContext.Out.WriteLine($"{world}/{HnmoSeasonInstance.Current}: {fights.Count} fights, {faults.Count} without an end");
         Assert.That(faults, Is.Empty, string.Join('\n', faults));
+
+        static List<Point> SpotsAround(Monster monster)
+        {
+            var center = monster.Position;
+            var terrain = monster.CurrentMap.Terrain;
+            return Tiles(center.X - range, center.Y - range, center.X + range, center.Y + range)
+                .Where(p => (int)p.EuclideanDistanceTo(center) == range && terrain.AIgrid[p.X, p.Y] == 1 && terrain.HasLineOfSight(p, center)).ToList();
+        }
 
         static async Task<string?> ShootAsync(string name, Monster monster, Player player)
         {
@@ -330,6 +337,11 @@ public class AllMonstersKillableTest
                     {
                         return null;
                     }
+                }
+                else if (SpotsAround(monster) is { Count: > 0 } spots)
+                {
+                    // The monster walked away, or it can't get to the player: the player goes after it.
+                    await player.MoveAsync(spots[Rand.NextInt(0, spots.Count)]).ConfigureAwait(false);
                 }
 
                 last = monster.Health;

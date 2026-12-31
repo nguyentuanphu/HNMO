@@ -6,6 +6,7 @@ namespace HNMO.Web.Api;
 
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.Threading;
 using HNMO.GameLogic.Inspect;
 using HNMO.GameLogic.ItemTrail;
 using Microsoft.AspNetCore.Builder;
@@ -24,6 +25,9 @@ public static class PublicItemTrailEndpoints
 {
     /// <summary>Maximum requests per client IP per minute.</summary>
     public const int MaxRequestsPerMinute = 30;
+
+    private static readonly TimeSpan MaxSearchWait = TimeSpan.FromSeconds(5);
+    private static readonly SemaphoreSlim SearchGate = new(1, 1);
 
     /// <summary>Sliding rate-limit window duration (1 minute).</summary>
     public static readonly TimeSpan RateWindow = TimeSpan.FromMinutes(1);
@@ -69,7 +73,7 @@ public static class PublicItemTrailEndpoints
     /// <summary>
     /// Handles <c>GET /portal/public/item-trail</c>.
     /// </summary>
-    public static Task<IResult> HandleGetAsync(
+    public static async Task<IResult> HandleGetAsync(
         HttpContext httpContext,
         PublicItemTrailWriter writer,
         PublicItemTrailRateLimiter rateLimiter,
@@ -81,6 +85,40 @@ public static class PublicItemTrailEndpoints
         string? eventType = null,
         int page = 1,
         int limit = 25)
+    {
+        ArgumentNullException.ThrowIfNull(httpContext);
+
+        // Anyone may search, and a search through full files takes seconds: never more than one at a time.
+        if (!await SearchGate.WaitAsync(MaxSearchWait, httpContext.RequestAborted).ConfigureAwait(false))
+        {
+            httpContext.Response.Headers.CacheControl = "no-store";
+            return Results.Json(
+                new InspectErrorDto { Error = "rate_limited", RetryAfterMs = (int)MaxSearchWait.TotalMilliseconds },
+                statusCode: StatusCodes.Status429TooManyRequests);
+        }
+
+        try
+        {
+            return await SearchAsync(httpContext, writer, rateLimiter, realm, fromDate, toDate, character, itemQuery, eventType, page, limit).ConfigureAwait(false);
+        }
+        finally
+        {
+            SearchGate.Release();
+        }
+    }
+
+    private static Task<IResult> SearchAsync(
+        HttpContext httpContext,
+        PublicItemTrailWriter writer,
+        PublicItemTrailRateLimiter rateLimiter,
+        string? realm,
+        string? fromDate,
+        string? toDate,
+        string? character,
+        string? itemQuery,
+        string? eventType,
+        int page,
+        int limit)
     {
         ArgumentNullException.ThrowIfNull(httpContext);
         ArgumentNullException.ThrowIfNull(writer);
@@ -238,6 +276,9 @@ public static class PublicItemTrailEndpoints
 /// </summary>
 public sealed class PublicItemTrailRateLimiter
 {
+    /// <summary>With more clients than this, those which sent nothing in the last minute are forgotten.</summary>
+    private const int MaxClients = 10_000;
+
     private readonly Func<DateTimeOffset> _utcNow;
     private readonly ConcurrentDictionary<string, BucketState> _buckets = new(StringComparer.OrdinalIgnoreCase);
 
@@ -259,6 +300,20 @@ public sealed class PublicItemTrailRateLimiter
     public bool TryAcquire(string clientKey, out int retryAfterMs)
     {
         var now = this._utcNow();
+        if (this._buckets.Count > MaxClients)
+        {
+            foreach (var (key, old) in this._buckets)
+            {
+                lock (old.SyncRoot)
+                {
+                    if (!old.Timestamps.Any(t => t > now - PublicItemTrailEndpoints.RateWindow))
+                    {
+                        this._buckets.TryRemove(key, out _);
+                    }
+                }
+            }
+        }
+
         var bucket = this._buckets.GetOrAdd(clientKey, static _ => new BucketState());
         lock (bucket.SyncRoot)
         {
