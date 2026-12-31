@@ -12,6 +12,7 @@ using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.BufferNpc;
 using HNMO.GameLogic.PlugIns.Community;
 using HNMO.GameLogic.PlugIns.CustomRanks;
+using HNMO.GameLogic.PlugIns.Difficulty;
 using HNMO.GameLogic.PlugIns.EventAlerts;
 using HNMO.GameLogic.PlugIns.GiftCodes;
 using HNMO.GameLogic.PlugIns.Guilds;
@@ -661,8 +662,8 @@ public sealed class WebsiteController(
                     capacity = context.ServerConfiguration.MaximumPlayers,
                     context.ExperienceRate,
                     context.MasterExperienceRate,
-                    dropRate,
-                    zenRate,
+                    dropRate = Math.Round(dropRate * DifficultyPlugIn.GetItemDropFactor(context), 2),
+                    zenRate = Math.Round(zenRate * DifficultyPlugIn.GetZenDropFactor(context), 2),
                     config.MaximumLevel,
                     config.MaximumMasterLevel,
                     config.MaximumPartySize,

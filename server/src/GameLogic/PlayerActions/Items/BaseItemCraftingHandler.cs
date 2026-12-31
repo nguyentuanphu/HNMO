@@ -104,6 +104,9 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
         // The price is based on the success rate of the items, so a bonus doesn't make the crafting more expensive.
         var price = this.GetPrice(successRate, items);
         var rate = ApplyCraftingBonus(successRate, player.Attributes?[Stats.CraftingBonusPercentage] ?? 0);
+
+        // Before the rates of the host, so that a rate which the host has set for a recipe stays exactly that.
+        rate = PlugIns.Difficulty.DifficultyPlugIn.GetUpgradeRate(player.GameContext, this.CraftingNumber, rate);
         return (null, items, PlugIns.GameplayRules.ChaosRatesPlugIn.AdjustSuccessRate(player, this.CraftingNumber, rate), price);
     }
 
