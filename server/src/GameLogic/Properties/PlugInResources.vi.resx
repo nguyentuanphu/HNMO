@@ -3382,6 +3382,6 @@
     <value>Chỉ Season 9</value>
   </data>
   <data name="EventInventorySettings_SeasonNineOnly_Description" xml:space="preserve">
-    <value>Khi bật, Túi đồ sự kiện chỉ hoạt động trên máy chủ Season 9.</value>
+    <value>Khi bật, Túi đồ sự kiện chỉ hoạt động trên server Season 9.</value>
   </data>
 </root>

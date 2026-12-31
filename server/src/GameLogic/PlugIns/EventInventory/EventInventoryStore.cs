@@ -295,6 +295,10 @@ public static class EventInventoryStore
 
                 if (confirmed is null)
                 {
+                    // Nobody knows whether the commit landed: use the standard disconnect-without-save guard
+                    // so no further save or queued packet can overwrite the database with a bag missing the item.
+                    // The next login loads the database's exact truth (either in the bag or in Event Inventory).
+                    player.DisconnectWithoutSave(accountId, entryId);
                     result = new(false, entryId, null, "uncertain");
                     return;
                 }
@@ -421,6 +425,10 @@ public static class EventInventoryStore
 
                 if (confirmed is null)
                 {
+                    // Nobody knows whether the commit landed: use the standard disconnect-without-save guard
+                    // so no further save or queued packet can overwrite the database with a bag missing the item.
+                    // The next login loads the database's exact truth (either in the bag or in Event Inventory).
+                    player.DisconnectWithoutSave(accountId, entryId);
                     result = new(false, entryId, null, "uncertain");
                     return;
                 }

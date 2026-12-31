@@ -378,6 +378,54 @@ public class EventInventoryTests
         Assert.That(kept!.Serial, Is.EqualTo(serial));
     }
 
+    [Test]
+    public async ValueTask UncertainCommitDisablesSavesSoNextNormalSaveCannotLoseItemAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        EnablePlugin(player);
+        EnsurePersistentAccountId(player);
+        var def = RegisterSword(player);
+        var item = CreateItem(def, level: 2);
+        item.Serial = Guid.NewGuid();
+        await player.Inventory!.AddItemAsync(12, item).ConfigureAwait(false);
+
+        // Subsequent calls (CheckReceiptAsync after the lost commit answer) throw so outcome is uncertain.
+        var receiptFailingProvider = new Mock<IPersistenceContextProvider>();
+        receiptFailingProvider
+            .Setup(p => p.CreateNewPlayerContext(It.IsAny<HNMO.DataModel.Configuration.GameConfiguration>()))
+            .Throws(new System.IO.IOException("receipt read failed"));
+        receiptFailingProvider
+            .Setup(p => p.CreateNewContext(It.IsAny<HNMO.DataModel.Configuration.GameConfiguration>()))
+            .Throws(new System.IO.IOException("receipt read failed"));
+        typeof(GameContext).GetField("<PersistenceContextProvider>k__BackingField", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(player.GameContext, receiptFailingProvider.Object);
+
+        // Wrap player's PersistenceContext so SaveChangesWithAssetOperationAsync throws (lost commit answer).
+        var realPersistence = player.PersistenceContext;
+        var failingPersistence = new Mock<IPlayerContext>();
+        failingPersistence
+            .Setup(p => p.GetPendingAssetOperationsAsync(It.IsAny<Guid>(), It.IsAny<System.Threading.CancellationToken>()))
+            .ReturnsAsync(Array.Empty<AssetOperation>());
+        failingPersistence
+            .Setup(p => p.SaveChangesWithAssetOperationAsync(It.IsAny<AssetOperationRequest>(), It.IsAny<System.Threading.CancellationToken>()))
+            .ThrowsAsync(new System.IO.IOException("commit answer lost"));
+        failingPersistence
+            .Setup(p => p.SaveChangesAsync(It.IsAny<System.Threading.CancellationToken>()))
+            .Returns(() => realPersistence.SaveChangesAsync());
+        typeof(Player).GetField("<PersistenceContext>k__BackingField", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(player, failingPersistence.Object);
+
+        var res = await EventInventoryStore.MoveFromMainBagAsync(player, mainBagSlot: 12).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(res.Succeeded, Is.False);
+            Assert.That(res.Error, Is.EqualTo("uncertain"));
+        });
+        Assert.That(await player.SaveProgressAsync().ConfigureAwait(false), Is.False, "Saves must be disabled after an uncertain commit so the DB is not overwritten.");
+        if (player.DisconnectWithoutSaveTask is { } task)
+        {
+            await task.ConfigureAwait(false);
+        }
+    }
+
     private static Guid EnsurePersistentAccountId(Player player)
     {
         var account = player.PersistenceContext.CreateNew<Account>();
