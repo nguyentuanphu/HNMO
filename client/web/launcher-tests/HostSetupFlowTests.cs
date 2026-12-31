@@ -107,14 +107,26 @@ public sealed class HostSetupFlowTests
         Directory.CreateDirectory(tempDir);
         try
         {
-            // Fresh install without checklist file opens setup; existing 1.0.9 host with account does not.
-            Assert.That(HostSetupFlow.IsChecklistCompletedOrSkipped(tempDir, hasAdminAccount: false), Is.False);
+            // (c) 1.0.9 host with account, no checklist file -> stays closed.
             Assert.That(HostSetupFlow.IsChecklistCompletedOrSkipped(tempDir, hasAdminAccount: true), Is.True);
+            Assert.That(HostSetupFlow.IsChecklistCompletedOrSkipped(tempDir, hasAdminAccount: false), Is.False);
+
+            // (a) New account created, no file yet -> MarkChecklistPending keeps setup open across 5+ polls/refreshes.
+            HostSetupFlow.MarkChecklistPending(tempDir);
+            for (var i = 0; i < 5; i++)
+            {
+                Assert.That(HostSetupFlow.IsChecklistCompletedOrSkipped(tempDir, hasAdminAccount: true), Is.False);
+                Assert.That(HostSetupFlow.ShouldShowSetupByItself(hasAdminAccount: true, setupCompleted: false), Is.True);
+            }
+
+            // (b) Launcher restarted in the middle (pending checklist file on disk) -> opens again.
+            Assert.That(HostSetupFlow.IsChecklistCompletedOrSkipped(tempDir, hasAdminAccount: true), Is.False);
 
             var checklistPath = Path.Combine(tempDir, "host-setup-checklist.json");
             File.WriteAllText(checklistPath, """{"CurrentStep":2,"WizardCompleted":false,"WizardDismissed":false}""");
             Assert.That(HostSetupFlow.IsChecklistCompletedOrSkipped(tempDir, hasAdminAccount: true), Is.False);
 
+            // (d) Later -> stays closed and preserves existing fields atomically.
             HostSetupFlow.MarkChecklistDismissed(tempDir);
             Assert.That(HostSetupFlow.IsChecklistCompletedOrSkipped(tempDir, hasAdminAccount: true), Is.True);
             Assert.That(File.ReadAllText(checklistPath), Does.Contain("\"CurrentStep\":2"));

@@ -101,6 +101,7 @@ internal sealed class HostWindowForm : Form
     private readonly HostSetupPanel _setupPanel;
     private bool _setupOpenedFromSettings;
     private bool _setupCompleted;
+    private bool _sawNoHostAccount;
     private Icon? _customWindowIcon;
     private int _selectedSection;
 
@@ -913,6 +914,7 @@ internal sealed class HostWindowForm : Form
         };
         this._setupPanel.HostAccountDetected += (_, _) =>
         {
+            HostSetupFlow.MarkChecklistPending(Path.Combine(this._tray.RootDir, "save"));
             this._setupCompleted = false;
             this.RefreshSetupPanelVisibility(forceShowForNewAccount: true);
         };
@@ -1632,9 +1634,19 @@ internal sealed class HostWindowForm : Form
         }
 
         this._noAccountCard.Visible = locked;
-        this._setupCompleted = HostSetupFlow.IsChecklistCompletedOrSkipped(
-            Path.Combine(this._tray.RootDir, "save"),
-            !this.NoHostAccount);
+        var saveDir = Path.Combine(this._tray.RootDir, "save");
+        if (this.NoHostAccount)
+        {
+            this._sawNoHostAccount = true;
+        }
+        else if (this._sawNoHostAccount)
+        {
+            // Account just appeared during this launcher run: record pending checklist so it stays open across polls/restarts.
+            HostSetupFlow.MarkChecklistPending(saveDir);
+            this._sawNoHostAccount = false;
+        }
+
+        this._setupCompleted = HostSetupFlow.IsChecklistCompletedOrSkipped(saveDir, !this.NoHostAccount);
         this.RefreshSetupPanelVisibility();
     }
 
