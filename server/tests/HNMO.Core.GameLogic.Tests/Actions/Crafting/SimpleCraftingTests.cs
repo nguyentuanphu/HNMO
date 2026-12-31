@@ -27,7 +27,7 @@ internal sealed class SimpleCraftingTests : CraftingTestBase
         this.World.CastleSiegeTaxes = new CastleSiegeTaxProvider(_ => new CastleSiegeTaxes(0, 3, x => tribute += x));
         var (gear, chaos, bless, soul, talisman) = await this.PrepareUpgradeAsync(9, 10, 90, 2_000_000).ConfigureAwait(false);
         (this.Settings.SuccessPercent, this.Settings.SuccessPercentageAdditionForLuck) = (60, 25);
-        await this.OpenAsync(90).ConfigureAwait(false);
+        await this.OpenAsync(89).ConfigureAwait(false);
         this.Money = 3_000_000;
         var item = await this.PutAsync(0, gear, 9, 20, (Luck, 0)).ConfigureAwait(false);
         this.Restrictions.Bound.Add(item);
@@ -75,8 +75,8 @@ internal sealed class SimpleCraftingTests : CraftingTestBase
     /// <param name="isSuccess">Whether it succeeds.</param>
     [TestCase(0, null, false)]
     [TestCase(100, null, true)]
-    [TestCase(60, 60, true)]
-    [TestCase(60, 61, false)]
+    [TestCase(60, 59, true)]
+    [TestCase(60, 60, false)]
     public async Task DrawAsync(byte percent, int? draw, bool isSuccess)
     {
         this.Settings.SuccessPercent = percent;
@@ -234,7 +234,7 @@ internal sealed class SimpleCraftingTests : CraftingTestBase
         this.Give(bow, x => (x.RandomMinimumLevel, x.RandomMaximumLevel) = (2, 4));
         (this.Settings.ResultItemLuckOptionChance, this.Settings.ResultItemSkillChance) = (30, 40);
         (this.Settings.ResultItemExcellentOptionChance, this.Settings.ResultItemMaxExcOptionCount) = (20, 2);
-        await this.OpenAsync(1, 3, 30, 40, 20, 1, 20, 1).ConfigureAwait(false);
+        await this.OpenAsync(1, 3, 29, 39, 19, 1, 19, 1).ConfigureAwait(false);
         await this.PutAsync(5, jewel).ConfigureAwait(false);
         Assert.That(await this.MixAsync().ConfigureAwait(false), Is.EqualTo(new[] { "money 500", "mix Success 0 +3", "money 500" }));
         var item = this.Left.Single();
@@ -415,7 +415,7 @@ internal sealed class SimpleCraftingTests : CraftingTestBase
         (this.Settings.SuccessPercent, this.Settings.MoneyPerFinalSuccessPercentage) = (20, 1);
         this.Require(jewel);
         this.Give(sword, x => (x.RandomMinimumLevel, x.RandomMaximumLevel) = (11, 11));
-        await this.OpenAsync(23, 0).ConfigureAwait(false);
+        await this.OpenAsync(22, 0).ConfigureAwait(false);
         await this.PutAsync(0, jewel).ConfigureAwait(false);
         Assert.That(await this.MixAsync().ConfigureAwait(false), Is.EqualTo(new[] { "money 480", "mix Success 0 +11", "money 480" }));
         Assert.That(tuning.Created, Is.EqualTo(new[] { this.Left.Single() }));

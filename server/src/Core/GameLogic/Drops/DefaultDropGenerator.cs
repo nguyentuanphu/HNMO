@@ -51,11 +51,13 @@ public sealed class DefaultDropGenerator
     /// <returns>The items and the money. The money doesn't include the rate which is applied on pickup.</returns>
     public DropResult GenerateItemDrops(MonsterKill kill)
     {
-        var groups = CollectGroups(kill);
-        var guaranteed = new List<DropGroupRule>(GetGuaranteedOwnGroups(kill.Monster));
+        var (groups, questStartIndex, questGroups) = CollectGroups(kill);
+        var guaranteedOwn = GetGuaranteedOwnGroups(kill.Monster);
+        var guaranteed = new List<DropGroupRule>(guaranteedOwn);
         var ownAncient = new List<DropGroupRule>(GetOwnAncientGroups(kill.Monster).Where(g => g.Chance < 1.0));
         var ownAncientSet = new HashSet<DropGroupRule>(ownAncient);
         var byChance = new List<DropGroupRule>(groups.Count);
+        var repeatByChance = new List<DropGroupRule>(groups.Count);
         for (var i = 0; i < groups.Count; i++)
         {
             var group = groups[i];
@@ -72,11 +74,16 @@ public sealed class DefaultDropGenerator
             else
             {
                 byChance.Add(group);
+                if (i < questStartIndex)
+                {
+                    repeatByChance.Add(group);
+                }
             }
         }
 
         var items = new List<GeneratedItem>();
-        var money = this.GenerateDrops(kill, guaranteed, byChance, items);
+        var protectedItems = new HashSet<GeneratedItem>(ReferenceEqualityComparer.Instance);
+        var money = this.GenerateDrops(kill, guaranteed, byChance, items, protectedItems, questGroups);
         this.RollOwnAncientGroups(kill.Monster, ownAncient, items);
 
         if (money > 0 && kill.ZenTable is { } table)
@@ -95,14 +102,15 @@ public sealed class DefaultDropGenerator
         {
             var whole = Math.Floor(itemRate - 1.0);
             var repetitions = whole + (this.Randomizer.NextRandomBool(itemRate - 1.0 - whole) ? 1 : 0);
+            var repeatGuaranteed = guaranteedOwn as List<DropGroupRule> ?? [.. guaranteedOwn];
             for (var i = 0; i < repetitions; i++)
             {
-                this.GenerateDrops(kill, guaranteed, byChance, items);
+                this.GenerateDrops(kill, repeatGuaranteed, repeatByChance, items, protectedItems: null, questGroups: null);
             }
         }
         else if (itemRate < 1.0 - RateTolerance)
         {
-            items.RemoveAll(_ => !this.Randomizer.NextRandomBool(itemRate));
+            items.RemoveAll(item => !protectedItems.Contains(item) && !this.Randomizer.NextRandomBool(itemRate));
         }
         else
         {
@@ -141,24 +149,27 @@ public sealed class DefaultDropGenerator
     public GeneratedItem? GenerateItem(DropGroupRule group)
         => this.CreateItem(group, group.ItemType == SpecialItemType.Ancient ? [] : group.PossibleItems, null);
 
-    private static List<DropGroupRule> CollectGroups(MonsterKill kill)
+    private static (List<DropGroupRule> Groups, int QuestStartIndex, HashSet<DropGroupRule> QuestGroups) CollectGroups(MonsterKill kill)
     {
         var groups = new List<DropGroupRule>(kill.Monster.DropItemGroups.Count);
+        var questGroups = new HashSet<DropGroupRule>(ReferenceEqualityComparer.Instance);
         foreach (var group in kill.Monster.DropItemGroups)
         {
             groups.Add(group);
         }
 
+        var questStartIndex = int.MaxValue;
         if (!kill.Monster.IsDestructible)
         {
             AddRelevant(kill.CharacterGroups, kill.Monster, groups);
             AddRelevant(kill.MapGroups, kill.Monster, groups);
-            AddRelevant(kill.QuestGroups, kill.Monster, groups);
+            questStartIndex = groups.Count;
+            AddRelevant(kill.QuestGroups, kill.Monster, groups, questGroups);
         }
 
-        return groups;
+        return (groups, questStartIndex, questGroups);
 
-        static void AddRelevant(IReadOnlyList<DropGroupRule> source, DropMonster monster, List<DropGroupRule> target)
+        static void AddRelevant(IReadOnlyList<DropGroupRule> source, DropMonster monster, List<DropGroupRule> target, HashSet<DropGroupRule>? tracked = null)
         {
             for (var i = 0; i < source.Count; i++)
             {
@@ -166,12 +177,19 @@ public sealed class DefaultDropGenerator
                 if (group.IsRelevantFor(monster))
                 {
                     target.Add(group);
+                    tracked?.Add(group);
                 }
             }
         }
     }
 
-    private uint GenerateDrops(MonsterKill kill, List<DropGroupRule> guaranteed, List<DropGroupRule> byChance, List<GeneratedItem> items)
+    private uint GenerateDrops(
+        MonsterKill kill,
+        List<DropGroupRule> guaranteed,
+        List<DropGroupRule> byChance,
+        List<GeneratedItem> items,
+        HashSet<GeneratedItem>? protectedItems,
+        HashSet<DropGroupRule>? questGroups)
     {
         var excellentBonus = kill.Rates.ExcellentBonus;
         var money = 0u;
@@ -184,7 +202,8 @@ public sealed class DefaultDropGenerator
         for (var i = 0; i < kill.Monster.MaximumItemDrops; i++)
         {
             DropGroupRule? group;
-            if (i < guaranteed.Count)
+            var isGuaranteed = i < guaranteed.Count;
+            if (isGuaranteed)
             {
                 group = guaranteed[i];
             }
@@ -204,11 +223,19 @@ public sealed class DefaultDropGenerator
 
             if (group.ItemType == SpecialItemType.Money && group.PossibleItems.Count == 0)
             {
-                money += (uint)(kill.GainedExperience + 7);
+                var dropMoney = kill.GainedExperience >= 0 ? kill.GainedExperience + 7 : 0;
+                if (dropMoney > 0 && double.IsFinite(dropMoney))
+                {
+                    money += dropMoney >= uint.MaxValue ? uint.MaxValue : (uint)dropMoney;
+                }
             }
             else if (this.GenerateItem(kill.Monster, group) is { } item)
             {
                 items.Add(item);
+                if (protectedItems is not null && (isGuaranteed || (questGroups?.Contains(group) ?? false)))
+                {
+                    protectedItems.Add(item);
+                }
             }
             else
             {

@@ -46,7 +46,7 @@ internal sealed class SocketCraftingTests : CraftingTestBase
             this.Known(12, known);
         }
 
-        await this.OpenAsync(85).ConfigureAwait(false);
+        await this.OpenAsync(84).ConfigureAwait(false);
         await this.PutAsync(0, sphereKind).ConfigureAwait(false);
         await this.PutAsync(1, seedKind, 3).ConfigureAwait(false);
         Assert.That(await this.MixAsync().ConfigureAwait(false), Is.EqualTo(number is null ? new[] { "mix IncorrectMixItems" } : ["money 500", "mix Success 0 +3", "money 500"]));
@@ -63,13 +63,13 @@ internal sealed class SocketCraftingTests : CraftingTestBase
     /// <param name="third">The element for the third socket.</param>
     /// <param name="draw">The draw; <c>null</c> if there is none.</param>
     /// <param name="bonus">The number of the bonus; 0 for none.</param>
-    [TestCase(0, Fire, Lightning, Ice, 30, 2)]
-    [TestCase(0, Fire, Lightning, Ice, 31, 0)]
-    [TestCase(0, Lightning, Ice, Fire, 30, 5)]
+    [TestCase(0, Fire, Lightning, Ice, 29, 2)]
+    [TestCase(0, Fire, Lightning, Ice, 30, 0)]
+    [TestCase(0, Lightning, Ice, Fire, 29, 5)]
     [TestCase(0, Fire, Ice, Lightning, null, 0)]
     [TestCase(0, Water, Earth, Wind, null, 0)]
-    [TestCase(8, Water, Earth, Wind, 30, 2)]
-    [TestCase(6, Earth, Wind, Water, 30, 5)]
+    [TestCase(8, Water, Earth, Wind, 29, 2)]
+    [TestCase(6, Earth, Wind, Water, 29, 5)]
     [TestCase(8, Fire, Lightning, Ice, null, 0)]
     public async Task MountAsync(byte group, int first, int second, int third, int? draw, int bonus)
     {
@@ -86,7 +86,7 @@ internal sealed class SocketCraftingTests : CraftingTestBase
     [Test]
     public async Task NewBonusAsync()
     {
-        var item = await this.PrepareMountAsync(0, [30], (0, Fire), (1, Lightning)).ConfigureAwait(false);
+        var item = await this.PrepareMountAsync(0, [29], (0, Fire), (1, Lightning)).ConfigureAwait(false);
         item.ItemOptions.Add(new Model.ItemOptionLink { Id = Guid.NewGuid(), ItemOption = this._bonuses[0] });
         await this.PutAsync(1, this.Kind(12, 100 + (6 * 2) + Ice), 1).ConfigureAwait(false);
         await this.MixAsync(socket: 2).ConfigureAwait(false);

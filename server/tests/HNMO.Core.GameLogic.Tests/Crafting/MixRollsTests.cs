@@ -41,11 +41,11 @@ internal class MixRollsTests
         Assert.That(third.Draws, Is.EqualTo(new[] { "int 2..4", "int 2..4" }));
     }
 
-    /// <summary>With 59 percent, luck has 15 and the skill 17 percent. The limit itself still wins.</summary>
+    /// <summary>With 59 percent, luck has 15 and the skill 17 percent. Rolls are strictly below the percentage.</summary>
     [Test]
     public void LuckAndSkillOfAChaosWeapon()
     {
-        var random = new ScriptedRandomSource(15, 16, 17, 18);
+        var random = new ScriptedRandomSource(14, 15, 16, 17);
         Assert.That(ChaosWeaponRolls.RollLuck(59, random), Is.True);
         Assert.That(ChaosWeaponRolls.RollLuck(59, random), Is.False);
         Assert.That(ChaosWeaponRolls.RollSkill(59, random), Is.True);
@@ -57,12 +57,12 @@ internal class MixRollsTests
     /// <param name="draw">The first draw.</param>
     /// <param name="roll">The second draw.</param>
     /// <param name="expected">The expected level.</param>
-    [TestCase(0, 14, 3)]
-    [TestCase(0, 15, 0)]
-    [TestCase(1, 18, 2)]
-    [TestCase(1, 19, 0)]
-    [TestCase(2, 22, 1)]
-    [TestCase(2, 23, 0)]
+    [TestCase(0, 13, 3)]
+    [TestCase(0, 14, 0)]
+    [TestCase(1, 17, 2)]
+    [TestCase(1, 18, 0)]
+    [TestCase(2, 21, 1)]
+    [TestCase(2, 22, 0)]
     public void OptionOfAChaosWeapon(int draw, int roll, int expected)
     {
         var random = new ScriptedRandomSource(draw, roll);
@@ -74,12 +74,12 @@ internal class MixRollsTests
     /// <param name="draw">The first draw.</param>
     /// <param name="roll">The second draw.</param>
     /// <param name="expected">The expected level.</param>
-    [TestCase(0, 20, 1)]
-    [TestCase(0, 21, 0)]
-    [TestCase(1, 10, 2)]
-    [TestCase(1, 11, 0)]
-    [TestCase(2, 4, 3)]
-    [TestCase(2, 5, 0)]
+    [TestCase(0, 19, 1)]
+    [TestCase(0, 20, 0)]
+    [TestCase(1, 9, 2)]
+    [TestCase(1, 10, 0)]
+    [TestCase(2, 3, 3)]
+    [TestCase(2, 4, 0)]
     public void OptionOfSecondWings(int draw, int roll, int expected)
     {
         var random = new ScriptedRandomSource(draw, roll, 1);
@@ -121,10 +121,10 @@ internal class MixRollsTests
     /// <param name="additional">The last draw.</param>
     /// <param name="expected">The expected level.</param>
     /// <param name="isAdditional">The expected kind.</param>
-    [TestCase(1, 12, 1, 40, 1, true)]
-    [TestCase(1, 12, 1, 41, 1, false)]
-    [TestCase(2, 6, 0, 30, 2, true)]
-    [TestCase(3, 3, 0, 31, 3, false)]
+    [TestCase(1, 11, 1, 39, 1, true)]
+    [TestCase(1, 11, 1, 40, 1, false)]
+    [TestCase(2, 5, 0, 29, 2, true)]
+    [TestCase(3, 2, 0, 30, 3, false)]
     public void OptionOfThirdWings(int draw, int roll, int type, int additional, int expected, bool isAdditional)
     {
         var random = new ScriptedRandomSource(draw, roll, type, additional);
@@ -132,22 +132,22 @@ internal class MixRollsTests
         Assert.That(random.Draws, Is.EqualTo(new[] { "int 0..4", "int 0..100", "int 0..2", "int 0..100" }));
     }
 
-    /// <summary>Above the chance, third wings get no option.</summary>
+    /// <summary>At or above the chance, third wings get no option.</summary>
     /// <param name="draw">The first draw.</param>
     /// <param name="roll">The second draw.</param>
-    [TestCase(1, 13)]
-    [TestCase(2, 7)]
-    [TestCase(3, 4)]
+    [TestCase(1, 12)]
+    [TestCase(2, 6)]
+    [TestCase(3, 3)]
     public void ThirdWingsMissTheOption(int draw, int roll) => Assert.That(WingRolls.RollThirdWingOption(new ScriptedRandomSource(draw, roll)), Is.Null);
 
     /// <summary>The special option has 4, 2, 7 or 7 percent (CRAFT-WINGS3-001).</summary>
     /// <param name="draw">The first draw.</param>
     /// <param name="roll">The highest second draw which wins.</param>
     /// <param name="expected">The expected option.</param>
-    [TestCase(0, 4, ThirdWingOption.IgnoreDefense)]
-    [TestCase(1, 2, ThirdWingOption.ReflectDamage)]
-    [TestCase(2, 7, ThirdWingOption.RestoreHealth)]
-    [TestCase(3, 7, ThirdWingOption.RestoreMana)]
+    [TestCase(0, 3, ThirdWingOption.IgnoreDefense)]
+    [TestCase(1, 1, ThirdWingOption.ReflectDamage)]
+    [TestCase(2, 6, ThirdWingOption.RestoreHealth)]
+    [TestCase(3, 6, ThirdWingOption.RestoreMana)]
     public void SpecialOptionOfThirdWings(int draw, int roll, ThirdWingOption expected)
     {
         var random = new ScriptedRandomSource(draw, roll);
@@ -159,10 +159,10 @@ internal class MixRollsTests
     /// <summary>A Dinorant gets one option with 30 percent and then another one with 20.</summary>
     /// <param name="script">The draws.</param>
     /// <param name="expected">The expected options.</param>
-    [TestCase(new[] { 31.0 }, new string[0])]
-    [TestCase(new[] { 30.0, 2, 21 }, new[] { "c" })]
-    [TestCase(new[] { 30.0, 2, 20, 0 }, new[] { "c", "a" })]
-    [TestCase(new[] { 30.0, 2, 20, 2 }, new[] { "c" })]
+    [TestCase(new[] { 30.0 }, new string[0])]
+    [TestCase(new[] { 29.0, 2, 20 }, new[] { "c" })]
+    [TestCase(new[] { 29.0, 2, 19, 0 }, new[] { "c", "a" })]
+    [TestCase(new[] { 29.0, 2, 19, 2 }, new[] { "c" })]
     public void Dinorant(double[] script, string[] expected)
     {
         var random = new ScriptedRandomSource(script);
@@ -183,7 +183,7 @@ internal class MixRollsTests
     [Test]
     public void RefineStones()
     {
-        var random = new ScriptedRandomSource(50, 51, 0, 20, 21);
+        var random = new ScriptedRandomSource(49, 50, 0, 19, 20);
         Assert.That(HarmonyStones.RollHigherStones(3, random), Is.EqualTo(2));
         Assert.That(HarmonyStones.RollLowerStones(2, random), Is.EqualTo(1));
         Assert.That(random.Draws, Has.Count.EqualTo(5).And.All.EqualTo("int 0..100"));
@@ -234,7 +234,7 @@ internal class MixRollsTests
     [Test]
     public void BonusRoll()
     {
-        var random = new ScriptedRandomSource(30, 31);
+        var random = new ScriptedRandomSource(29, 30);
         SocketElement[] complete = [Fire, Lightning, Ice, None, None];
         Assert.That(SocketRules.RollBonus(true, complete, 2, random), Is.True);
         Assert.That(SocketRules.RollBonus(true, complete, 0, random), Is.False);

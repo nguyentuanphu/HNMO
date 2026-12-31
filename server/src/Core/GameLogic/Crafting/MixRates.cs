@@ -27,8 +27,22 @@ public static class MixRates
     /// <param name="maximum">The highest chance, in percent.</param>
     /// <param name="prices">The sums of prices, each with the price for one percent.</param>
     /// <returns>The chance in percent.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">A price per percent is zero or negative.</exception>
     public static int GetPercentageByPrice(int basePercentage, int maximum, params IEnumerable<(long Price, long PricePerPercent)> prices)
-        => (int)prices.Aggregate((long)basePercentage, (sum, item) => Math.Min(maximum, sum + Math.Min(maximum, item.Price / item.PricePerPercent)));
+    {
+        var sum = (long)basePercentage;
+        foreach (var (price, pricePerPercent) in prices)
+        {
+            if (pricePerPercent <= 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(prices), pricePerPercent, "The price per percent must be greater than zero.");
+            }
+
+            sum = Math.Min(maximum, sum + Math.Min(maximum, price / pricePerPercent));
+        }
+
+        return (int)sum;
+    }
 
     /// <summary>Gets the chance and the price for a chaos weapon or the first wings.</summary>
     /// <param name="totalPrice">The sum of the old buying prices of all items.</param>

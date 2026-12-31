@@ -106,7 +106,7 @@ internal class DropItemTests
         var item = Generate(random, SpecialItemType.RandomItem, 6, Kris)!;
 
         Assert.That(item.Options, Is.EqualTo(new GeneratedOption[] { new(Luck, 0), new(Option, 3) }));
-        Assert.That(item.HasSkill, Is.True);
+        Assert.That(item.HasSkill, Is.False);
     }
 
     [TestCase(new[] { 2, 3, 4 }, 3, new[] { 2, 3, 1 })]
@@ -134,9 +134,9 @@ internal class DropItemTests
         }
     }
 
-    [TestCase(50, true)]
-    [TestCase(51, false)]
-    public void TheSkillRollIncludesFifty(int roll, bool expected)
+    [TestCase(49, true)]
+    [TestCase(50, false)]
+    public void TheSkillRollIsStrictPercent(int roll, bool expected)
     {
         var random = new ScriptedRandomSource(0, roll);
 
@@ -224,15 +224,16 @@ internal class DropItemTests
         Assert.That(random.Draws, Is.EqualTo(new[] { "int 0..1", "int 0..2" }));
     }
 
-    /// <summary>GL-DROP-027: the level of a group is limited and doesn't raise the durability.</summary>
+    /// <summary>GL-DROP-027: the level of a group is limited and sets durability for its final level.</summary>
     /// <param name="minimum">The lowest level of the group.</param>
     /// <param name="maximum">The highest level of the group.</param>
     /// <param name="roll">The answer of the level draw.</param>
     /// <param name="expected">The expected level.</param>
-    [TestCase(13, 13, 13, 11)]
-    [TestCase(2, 9, 9, 9)]
-    [TestCase(2, 9, 2, 2)]
-    public void ABoxGroupDrawsALevel(int minimum, int maximum, int roll, int expected)
+    /// <param name="expectedDurability">The expected durability.</param>
+    [TestCase(13, 13, 13, 11, 61)]
+    [TestCase(2, 9, 9, 9, 54)]
+    [TestCase(2, 9, 2, 2, 42)]
+    public void ABoxGroupDrawsALevel(int minimum, int maximum, int roll, int expected, int expectedDurability)
     {
         var definition = new DropItemDefinition { Durability = 40, MaximumItemLevel = 11 };
         var group = new BoxDropItemGroup { Chance = 1, ItemType = SpecialItemType.RandomItem, PossibleItems = [definition], MinimumLevel = minimum, MaximumLevel = maximum };
@@ -242,8 +243,8 @@ internal class DropItemTests
         var item = Generate(random, new DropConfiguration(), group, 100)!;
         var boxItem = new DefaultDropGenerator(new DropConfiguration(), boxRandom).GenerateItemDrop([group]).Items.Single();
 
-        Assert.That((item.Level, item.Durability), Is.EqualTo((expected, 40)));
-        Assert.That((boxItem.Level, boxItem.Durability), Is.EqualTo((expected, 40)));
+        Assert.That((item.Level, item.Durability), Is.EqualTo((expected, expectedDurability)));
+        Assert.That((boxItem.Level, boxItem.Durability), Is.EqualTo((expected, expectedDurability)));
         Assert.That(random.Draws, Is.EqualTo(new[] { "int 0..1", $"int {minimum}..{maximum + 1}" }));
         Assert.That(boxRandom.Draws, Is.EqualTo(random.Draws.Prepend("double")));
     }
@@ -256,21 +257,21 @@ internal class DropItemTests
 
         var item = Generate(random, new DropConfiguration(), group, 6)!;
 
-        Assert.That((item.Level, item.Durability), Is.EqualTo((6, 35)));
+        Assert.That((item.Level, item.Durability), Is.EqualTo((6, 43)));
         Assert.That(random.Draws[^1], Is.EqualTo("int 5..8"));
     }
 
-    [TestCase(null, 0)]
-    [TestCase(7, 7)]
-    [TestCase(12, 11)]
-    public void AGroupCanSetTheLevelOfItsOwnItems(int? level, int expected)
+    [TestCase(null, 0, 40)]
+    [TestCase(7, 7, 50)]
+    [TestCase(12, 11, 61)]
+    public void AGroupCanSetTheLevelOfItsOwnItems(int? level, int expected, int expectedDurability)
     {
         var definition = new DropItemDefinition { Durability = 40, MaximumItemLevel = 11 };
         var random = new ScriptedRandomSource(0);
 
         var item = Generate(random, new DropConfiguration(), new DropGroupRule { Chance = 1, PossibleItems = [definition], ItemLevel = level }, 100)!;
 
-        Assert.That((item.Level, item.Durability, random.Draws.Count), Is.EqualTo((expected, 40, 1)));
+        Assert.That((item.Level, item.Durability, random.Draws.Count), Is.EqualTo((expected, expectedDurability, 1)));
     }
 
     [Test]
@@ -423,7 +424,7 @@ internal class DropItemTests
 
         var item = new DefaultDropGenerator(new DropConfiguration { Items = [definition] }, random, random).GenerateItemDrop([group]).Items.Single();
 
-        Assert.That((item.Level, item.Durability, item.IsAncient), Is.EqualTo((6, 60, true)));
+        Assert.That((item.Level, item.Durability, item.IsAncient), Is.EqualTo((6, 68, true)));
         Assert.That(random.Draws, Is.EqualTo(new[] { "double", "int 0..1", "int 0..1", "int 0..2", "int 5..8" }));
     }
 
@@ -518,7 +519,7 @@ internal class DropItemTests
             Assert.That(item.Options.Select(link => link.Option), Is.Unique);
             Assert.That(random.Draws.Count(draw => draw.Range == "int 0..100"), Is.EqualTo(definition.CanHaveSkill ? 1 : 0));
             var skillRoll = random.Draws.Find(draw => draw.Range == "int 0..100").Value;
-            Assert.That(item.HasSkill, Is.EqualTo(definition.CanHaveSkill && (!isGeneral || skillRoll <= 50)));
+            Assert.That(item.HasSkill, Is.EqualTo(definition.CanHaveSkill && (!isGeneral || skillRoll < 50)));
         }
 
         Assert.That(generated, Is.GreaterThan(10_000));

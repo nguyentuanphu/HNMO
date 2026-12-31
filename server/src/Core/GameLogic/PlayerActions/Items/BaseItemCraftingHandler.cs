@@ -11,6 +11,7 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Bridge;
 using HNMO.GameLogic.Crafting;
 using HNMO.GameLogic.PlayerActions.Craftings;
+using HNMO.GameLogic.Views.Inventory;
 using HNMO.GameLogic.Views.NPC;
 using Microsoft.Extensions.Logging;
 
@@ -139,10 +140,35 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
         var results = isSuccess ? await this.CreateOrModifyResultItemsAsync(items, player, socketSlot, successRate).ConfigureAwait(false) : [];
         foreach (var item in results.Except(window.Items).ToList())
         {
-            if (!await window.AddItemAsync(item).ConfigureAwait(false))
+            if (await window.AddItemAsync(item).ConfigureAwait(false))
             {
-                player.Logger.LogError("There is no place for the new item {Item}.", item);
+                continue;
             }
+
+            if (player.Inventory is { } inventory && await inventory.AddItemAsync(item).ConfigureAwait(false))
+            {
+                player.Logger.LogWarning("There was no place in the crafting window for the new item {Item}; placed it in the inventory.", item);
+                player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(item));
+                ItemExpirySender.QueueItemExpiry(player, item);
+                continue;
+            }
+
+            if (player.Inventory is Storage pendingBag)
+            {
+                lock (pendingBag.ItemStorage)
+                {
+                    item.ItemSlot = StorageLayout.NoSlot;
+                    if (!pendingBag.ItemStorage.Items.Contains(item))
+                    {
+                        pendingBag.ItemStorage.Items.Add(item);
+                    }
+                }
+
+                player.Logger.LogWarning("There was no place in the crafting window or inventory for the new item {Item}; queued it as pending.", item);
+                continue;
+            }
+
+            player.Logger.LogError("There is no place for the new item {Item}.", item);
         }
 
         foreach (var item in usedUp)
