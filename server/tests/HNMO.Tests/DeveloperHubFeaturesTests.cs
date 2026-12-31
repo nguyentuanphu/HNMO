@@ -126,6 +126,7 @@ public sealed class DeveloperHubFeaturesTests
                 keys,
                 EnabledSwitches,
                 BaseNow,
+                logger: null,
                 CancellationToken.None);
 
             Assert.That(res.Ok, Is.True);
@@ -146,6 +147,7 @@ public sealed class DeveloperHubFeaturesTests
                 keys,
                 EnabledSwitches,
                 BaseNow,
+                logger: null,
                 CancellationToken.None);
             Assert.That(res2.Ok, Is.True);
             Assert.That(File.Exists(Path.Combine(tempDir, "studio-packs", "s9-main", "map-2.json")), Is.True);
@@ -178,7 +180,7 @@ public sealed class DeveloperHubFeaturesTests
                 Responder = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(rev5Bytes) },
             };
             using var client = new HttpClient(handler);
-            var seedRes = await DeveloperHub.DownloadStudioSignedPackAsync(HostId, "map", tempDir, "https://hub.example", client, keys, EnabledSwitches, BaseNow, CancellationToken.None);
+            var seedRes = await DeveloperHub.DownloadStudioSignedPackAsync(HostId, "map", tempDir, "https://hub.example", client, keys, EnabledSwitches, BaseNow, logger: null, CancellationToken.None);
             Assert.That(seedRes.Ok, Is.True);
 
             // 1. Tampered by one byte in payload.
@@ -186,45 +188,45 @@ public sealed class DeveloperHubFeaturesTests
             var idx = Encoding.UTF8.GetString(tampered).IndexOf("pk_free", StringComparison.Ordinal);
             tampered[idx] = (byte)'X';
             handler.Responder = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(tampered) };
-            var rTampered = await DeveloperHub.DownloadStudioSignedPackAsync(HostId, "map", tempDir, "https://hub.example", client, keys, EnabledSwitches, BaseNow, CancellationToken.None);
+            var rTampered = await DeveloperHub.DownloadStudioSignedPackAsync(HostId, "map", tempDir, "https://hub.example", client, keys, EnabledSwitches, BaseNow, logger: null, CancellationToken.None);
             Assert.That(rTampered.Ok, Is.False);
 
             // 2. Non-text signature.
             var nonTextSig = Encoding.UTF8.GetBytes("{\"schemaVersion\":1,\"domain\":\"HNMO-MAP-OVERRIDE-V1\",\"kid\":\"hub-ed25519-2026-q4\",\"signatureBase64Url\":12345,\"payload\":{\"realmKey\":\"s6-main\",\"seasonCode\":\"s6.3\",\"revision\":6}}");
             handler.Responder = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(nonTextSig) };
-            var rNonText = await DeveloperHub.DownloadStudioSignedPackAsync(HostId, "map", tempDir, "https://hub.example", client, keys, EnabledSwitches, BaseNow, CancellationToken.None);
+            var rNonText = await DeveloperHub.DownloadStudioSignedPackAsync(HostId, "map", tempDir, "https://hub.example", client, keys, EnabledSwitches, BaseNow, logger: null, CancellationToken.None);
             Assert.That(rNonText.Ok, Is.False);
 
             // 3. Old (lower) revision 4 must never replace revision 5.
             var rev4Bytes = CreateSignedMapEnvelope(priv, revision: 4);
             handler.Responder = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(rev4Bytes) };
-            var rStale = await DeveloperHub.DownloadStudioSignedPackAsync(HostId, "map", tempDir, "https://hub.example", client, keys, EnabledSwitches, BaseNow, CancellationToken.None);
+            var rStale = await DeveloperHub.DownloadStudioSignedPackAsync(HostId, "map", tempDir, "https://hub.example", client, keys, EnabledSwitches, BaseNow, logger: null, CancellationToken.None);
             Assert.That(rStale.Ok, Is.False);
 
             // 4. Wrong host.
             var wrongHostBytes = CreateSignedMapEnvelope(priv, hostId: "fedcba9876543210", revision: 6);
             handler.Responder = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(wrongHostBytes) };
-            var rHost = await DeveloperHub.DownloadStudioSignedPackAsync(HostId, "map", tempDir, "https://hub.example", client, keys, EnabledSwitches, BaseNow, CancellationToken.None);
+            var rHost = await DeveloperHub.DownloadStudioSignedPackAsync(HostId, "map", tempDir, "https://hub.example", client, keys, EnabledSwitches, BaseNow, logger: null, CancellationToken.None);
             Assert.That(rHost.Ok, Is.False);
 
             // 5. Expired pack.
             var expiredBytes = CreateSignedMapEnvelope(priv, revision: 6, expiresAtUtc: BaseNow.AddMinutes(-1));
             handler.Responder = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(expiredBytes) };
-            var rExpired = await DeveloperHub.DownloadStudioSignedPackAsync(HostId, "map", tempDir, "https://hub.example", client, keys, EnabledSwitches, BaseNow, CancellationToken.None);
+            var rExpired = await DeveloperHub.DownloadStudioSignedPackAsync(HostId, "map", tempDir, "https://hub.example", client, keys, EnabledSwitches, BaseNow, logger: null, CancellationToken.None);
             Assert.That(rExpired.Ok, Is.False);
 
             // Disk still holds untouched revision 5.
             var diskPath = Path.Combine(tempDir, "studio-packs", "s6-main", "map-0.json");
             Assert.That(File.ReadAllBytes(diskPath), Is.EqualTo(rev5Bytes));
 
-            // 6. Unreadable/corrupt existing file must refuse instead of resetting to revision 0.
+            // 6. Damaged existing file is moved aside (.corrupt-*.bak) and replaced by the new valid pack.
             await File.WriteAllTextAsync(diskPath, "{corrupt json");
             var rev1Bytes = CreateSignedMapEnvelope(priv, revision: 1);
             handler.Responder = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(rev1Bytes) };
-            var rCorrupt = await DeveloperHub.DownloadStudioSignedPackAsync(HostId, "map", tempDir, "https://hub.example", client, keys, EnabledSwitches, BaseNow, CancellationToken.None);
-            Assert.That(rCorrupt.Ok, Is.False);
-            Assert.That(rCorrupt.Error, Is.EqualTo("existing_pack_unreadable"));
-            Assert.That(await File.ReadAllTextAsync(diskPath), Is.EqualTo("{corrupt json"));
+            var rCorrupt = await DeveloperHub.DownloadStudioSignedPackAsync(HostId, "map", tempDir, "https://hub.example", client, keys, EnabledSwitches, BaseNow, logger: null, CancellationToken.None);
+            Assert.That(rCorrupt.Ok, Is.True);
+            Assert.That(File.ReadAllBytes(diskPath), Is.EqualTo(rev1Bytes));
+            Assert.That(Directory.GetFiles(Path.GetDirectoryName(diskPath)!, "*.corrupt-*.bak"), Has.Length.EqualTo(1));
         }
         finally
         {
@@ -265,16 +267,21 @@ public sealed class DeveloperHubFeaturesTests
         Assert.That(noAuth.Ok, Is.False);
         Assert.That(noAuth.Error, Is.EqualTo("host_sign_in_required"));
 
-        // 3. Authenticated writes attach Bearer token; community links/presets/contests are cached.
+        // 3. Authenticated writes attach Bearer token; 404 returns quietly; cancellation propagates.
         var links = await DeveloperHub.FetchCommunityLinksAsync("https://hub.example", client);
-        var presets = await DeveloperHub.FetchPresetsAsync("https://hub.example", client);
-        var contests = await DeveloperHub.FetchContestsAsync("https://hub.example", client);
         var authed = await DeveloperHub.SyncEncyclopediaAsync("valiant", new JsonObject { ["season"] = "s6" }, "https://hub.example", client, CancellationToken.None, "host-jwt-1");
-
-        Assert.That(links.Ok && presets.Ok && contests.Ok && authed.Ok, Is.True);
-        Assert.That(DeveloperHub.LatestCommunityLinks, Is.Not.Null);
-        Assert.That(DeveloperHub.LatestPresets, Is.Not.Null);
-        Assert.That(DeveloperHub.LatestContests, Is.Not.Null);
+        Assert.That(links.Ok && authed.Ok, Is.True);
         Assert.That(handler.AuthHeaders[^1], Is.EqualTo("Bearer host-jwt-1"));
+
+        handler.Responder = _ => new HttpResponseMessage(HttpStatusCode.NotFound);
+        var notFound = await DeveloperHub.FetchCommunityLinksAsync("https://hub.example", client);
+        Assert.That(notFound.Ok, Is.False);
+        Assert.That(notFound.StatusCode, Is.EqualTo(404));
+        Assert.That(notFound.Error, Is.EqualTo("not_found"));
+
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        Assert.ThrowsAsync<TaskCanceledException>(async () =>
+            await DeveloperHub.FetchCommunityLinksAsync("https://hub.example", client, cts.Token));
     }
 }
