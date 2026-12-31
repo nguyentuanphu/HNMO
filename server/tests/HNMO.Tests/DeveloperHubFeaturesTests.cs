@@ -22,14 +22,18 @@ public sealed class DeveloperHubFeaturesTests
     {
         public List<string> Requests { get; } = [];
 
+        public HttpStatusCode StatusCode { get; set; } = HttpStatusCode.OK;
+
+        public string? OverrideJson { get; set; }
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var path = request.RequestUri?.PathAndQuery ?? string.Empty;
             this.Requests.Add($"{request.Method} {path}");
-            var json = path.StartsWith("/api/studio-signed-pack", StringComparison.Ordinal)
+            var json = this.OverrideJson ?? (path.StartsWith("/api/studio-signed-pack", StringComparison.Ordinal)
                 ? "{\"domain\":\"HNMO-MAP-OVERRIDE-V1\",\"signatureBase64Url\":\"sig123456\"}"
-                : "{\"ok\":true}";
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                : "{\"ok\":true}");
+            return Task.FromResult(new HttpResponseMessage(this.StatusCode)
             {
                 Content = new StringContent(json, Encoding.UTF8, "application/json"),
             });
@@ -70,5 +74,31 @@ public sealed class DeveloperHubFeaturesTests
                 Directory.Delete(tempDir, recursive: true);
             }
         }
+    }
+
+    /// <summary>Verifies invalid server codes, missing pack signatures, and non-2xx Hub responses fail closed.</summary>
+    [Test]
+    public async Task HubFeaturesValidationAndErrorPathsFailClosed()
+    {
+        var handler = new StubHandler { OverrideJson = "{\"domain\":\"HNMO-MAP-OVERRIDE-V1\"}" };
+        using var client = new HttpClient(handler);
+
+        var badRating = await DeveloperHub.FetchServerRatingsAsync("   ", "https://hub.example", client);
+        Assert.That(badRating.Ok, Is.False);
+        Assert.That(badRating.Error, Is.EqualTo("invalid_server_code"));
+
+        var badWiki = await DeveloperHub.SyncEncyclopediaAsync(string.Empty, new JsonObject(), "https://hub.example", client);
+        Assert.That(badWiki.Ok, Is.False);
+        Assert.That(badWiki.Error, Is.EqualTo("invalid_server_code"));
+
+        var missingSig = await DeveloperHub.DownloadStudioSignedPackAsync("host-1", "map", null, "https://hub.example", client);
+        Assert.That(missingSig.Ok, Is.False);
+        Assert.That(missingSig.Error, Is.EqualTo("missing_signature"));
+
+        handler.StatusCode = HttpStatusCode.ServiceUnavailable;
+        handler.OverrideJson = "{\"error\":\"busy\"}";
+        var failed = await DeveloperHub.FetchCommunityLinksAsync("https://hub.example", client);
+        Assert.That(failed.Ok, Is.False);
+        Assert.That(failed.StatusCode, Is.EqualTo(503));
     }
 }
