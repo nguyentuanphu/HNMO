@@ -952,6 +952,21 @@ public sealed class CrywolfContext : IEventStateProvider, IDisposable
                 return;
             }
 
+            if (string.Equals(addResult.Error, HNMO.GameLogic.PlugIns.GremoryCase.GremoryCaseStore.UncertainError, StringComparison.OrdinalIgnoreCase))
+            {
+                this._logger.LogError(
+                    "Crywolf reward for {Player} ({Group}:{Number}) returned uncertain from Gremory Case (reward {RewardId}); not dropping on the ground to avoid duplication. Host should verify.",
+                    player.Name,
+                    definition.Group,
+                    definition.Number,
+                    addResult.Id);
+                await player.ShowBlueMessageAsync(
+                    player.Culture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+                        ? "Phần thưởng Crywolf đang chờ kiểm tra, host sẽ xác nhận."
+                        : "Your Crywolf reward is pending verification; the host will check it.").ConfigureAwait(false);
+                return;
+            }
+
             this._logger.LogError(
                 "Crywolf reward for {Player} could not be stored in Gremory Case ({Error}); dropping it on the ground.",
                 player.Name,
