@@ -214,6 +214,7 @@ public static class WebApplicationExtensions
         app.UseWebsitePrefix();
 
         app.UseAdminPanelForwardedHeaders();
+        app.UseHnmoAntiScrapeHeaders();
 
         app.UseResponseCompression();
         app.UseStaticFiles(new StaticFileOptions
@@ -262,6 +263,7 @@ public static class WebApplicationExtensions
 
         app.MapControllers().RequireAuthorization();
         app.MapAdminPanelAuthEndpoints();
+        app.MapHnmoRobotsTxt();
         app.MapItemIconEndpoints();
         HNMO.Web.Api.PlayerInspectEndpoints.MapPlayerInspectEndpoints(app);
         HNMO.Web.Api.EventsTimetableEndpoints.MapEventsTimetableEndpoints(app);

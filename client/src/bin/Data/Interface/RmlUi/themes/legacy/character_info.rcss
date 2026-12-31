@@ -47,7 +47,8 @@
 	pointer-events: none;
 }
 #classname { top: 22px; color: #ece6da; }
-#servername { top: 34px; color: #7ac4e8; }
+#servername { left: 13px; top: 34px; width: calc(164px * var(--root-scale)); margin-left: 0; overflow: hidden; transform-origin: left top; text-align: center; color: #7ac4e8; }
+#servername .text-fit { display: block; width: 100%; white-space: nowrap; text-align: center; }
 
 @spritesheet chainfo-table-top-sheet    { src: "../../../newui_item_table03(Up).tga"; chainfo-table-top:    0px 0px 1px 14px; }
 @spritesheet chainfo-table-bottom-sheet { src: "../../../newui_item_table03(Dw).tga"; chainfo-table-bottom: 0px 0px 1px 14px; }
@@ -108,7 +109,8 @@
 }
 .exp-text { top: 75px; color: #eae5da; }
 .point-probability-text { top: 88px; color: #7ac4e8; }
-.point-text { top: 101px; color: #7ac4e8; }
+.point-text { left: 18px; top: 101px; width: calc(158px * var(--root-scale)); overflow: hidden; text-align: left; color: #7ac4e8; }
+.point-text .text-fit { display: block; width: 100%; white-space: nowrap; text-align: left; }
 
 /* Attribute rows: textbox background (170x21) + centered label/value halves + a variable-length
    block of extra derived-stat lines below. HEIGHT_STRENGTH/DEXTERITY/VITALITY/ENERGY/CHARISMA
@@ -237,7 +239,6 @@
 /* Lengths inside counter-scaled layers: reference px times the panel's --root-scale. */
 #name { width: calc(100% * var(--root-scale)); margin-left: calc(50% - 50% * var(--root-scale)); }
 #classname { width: calc(100% * var(--root-scale)); margin-left: calc(50% - 50% * var(--root-scale)); }
-#servername { width: calc(100% * var(--root-scale)); margin-left: calc(50% - 50% * var(--root-scale)); }
 .attr-lines.attr-lines-str span { height: calc(13px * var(--root-scale)); }
 .attr-lines.attr-lines-agi span { height: calc(13px * var(--root-scale)); }
 .attr-lines.attr-lines-vit span { height: calc(13px * var(--root-scale)); }

@@ -59,6 +59,7 @@ public class IncreaseStatsAction
 
             player.Attributes![attributeDef.Attribute] += amount;
             selectedCharacter.LevelUpPoints -= Math.Min(selectedCharacter.LevelUpPoints, amount);
+            player.Inventory?.AsInventoryStorage?.ActivateEquippedPowerUps();
 
             await player.InvokeViewPlugInAsync<IStatIncreaseResultPlugIn>(p => p.StatIncreaseResultAsync(targetAttribute, amount)).ConfigureAwait(false);
         }

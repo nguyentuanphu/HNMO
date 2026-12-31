@@ -53,6 +53,16 @@ internal sealed class HnmoPacketRateLimiter
             bucket.LastMilliseconds = now;
             if (bucket.Tokens < 1)
             {
+                bucket.Drops++;
+                if (bucket.Drops == 10 || (bucket.Drops > 10 && bucket.Drops % 50 == 0))
+                {
+                    HNMO.Interfaces.ServerIncidentTelemetry.Default.ReportSecurityAnomaly(
+                        "PACKET_FLOOD_BURST",
+                        "Packet rate-limit flood burst detected.",
+                        new Dictionary<string, string> { ["drops"] = bucket.Drops.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+                        severity: "P1");
+                }
+
                 return false;
             }
 
@@ -66,5 +76,7 @@ internal sealed class HnmoPacketRateLimiter
         public double Tokens { get; set; } = burst;
 
         public long LastMilliseconds { get; set; } = now;
+
+        public int Drops { get; set; }
     }
 }

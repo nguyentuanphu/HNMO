@@ -7,7 +7,7 @@
    strips. The frame and Close button come from docked_panel_frame.rcss. Text leaves
    are counter-scaled (base.rcss): a width inside one is the reference width times --root-scale. */
 
-@spritesheet chainfo-classic-box-sheet  { src: ../../../Classic/Level_box.jpg; chainfo-classic-box: 0px 0px 75px 21px; }
+@spritesheet chainfo-classic-box-sheet  { src: ../../../Classic/Level_box.jpg; chainfo-classic-box: 0px 0px 75px 21px; chainfo-classic-box-inner: 5px 4px 65px 13px; }
 @spritesheet chainfo-classic-level-sheet { src: ../../../Classic/Level_box_large.jpg; chainfo-classic-level-box: 0px 0px 145px 21px; }
 @spritesheet chainfo-classic-plus-sheet { src: ../../../Classic/Level_01.jpg;  chainfo-classic-plus: 0px 0px 24px 24px; }
 @spritesheet chainfo-classic-plus2-sheet { src: ../../../Classic/Level_02.jpg; chainfo-classic-plus-pressed: 0px 0px 24px 24px; }
@@ -26,9 +26,10 @@
 	color: #dfd0a8;
 	pointer-events: none;
 }
-#name { top: 7px; }
-#classname { top: 18px; color: #ece6da; }
-#servername { top: 29px; color: #7ac4e8; }
+#name { left: 13px; top: 7px; width: calc(164px * var(--root-scale)); }
+#classname { left: 13px; top: 18px; width: calc(164px * var(--root-scale)); color: #ece6da; }
+#servername { left: 13px; top: 29px; width: calc(164px * var(--root-scale)); color: #7ac4e8; overflow: hidden; text-align: center; }
+#servername .text-fit { display: block; width: 100%; white-space: nowrap; text-align: center; }
 #name.pk-0 { color: rgb(150, 255, 240); }
 #name.pk-1 { color: rgb(100, 120, 255); }
 #name.pk-2 { color: rgb(140, 180, 255); }
@@ -73,27 +74,28 @@
 	background-color: rgba(8, 10, 14, 195);
 }
 .levelup-point-text.hidden { display: none; }
-/* Experience ivory from (24, 78), then MuMain's fruit chance and fruit points azure, 12 apart, on
+/* Experience ivory from (16, 78), then MuMain's fruit chance and fruit points azure, 12 apart, on
    deep obsidian strips (0.97: the experience at 80 and the spare points at 95). */
-.exp-text { left: 17px; top: 78px; color: #f6f2e8; background-color: rgba(6, 8, 12, 165); }
-.point-probability-text { left: 17px; top: 90px; color: #74ccff; background-color: rgba(6, 8, 12, 165); }
-.point-text { left: 17px; top: 102px; color: #74ccff; background-color: rgba(6, 8, 12, 165); }
+.exp-text { left: 16px; top: 78px; color: #f6f2e8; background-color: rgba(6, 8, 12, 165); }
+.point-probability-text { left: 16px; top: 90px; color: #74ccff; background-color: rgba(6, 8, 12, 165); }
+.point-text { left: 16px; top: 102px; width: calc(158px * var(--root-scale)); overflow: hidden; text-align: left; color: #74ccff; background-color: rgba(6, 8, 12, 165); }
+.point-text .text-fit { display: block; width: 100%; white-space: nowrap; text-align: left; }
 
-/* Stats: Strength 116, Agility 176, Vitality 236, Energy 296 (boxes); widened to 108px so
-   VI stat labels and values never collide before the "+" button at x 125. */
+/* Stats: Strength 116, Agility 178 (+2px room for 3 derived lines incl. Critical damage rate),
+   Vitality 238, Energy 298; Command (Dark Lord) at 356. */
 .attr-textbox {
 	position: absolute;
 	left: 13px;
-	width: 108px;
+	width: 106px;
 	height: 21px;
-	decorator: image(chainfo-classic-box);
+	decorator: ninepatch(chainfo-classic-box, chainfo-classic-box-inner);
 	image-color: #c8c0b4;
 	pointer-events: none;
 }
 .attr-textbox-str { top: 116px; }
-.attr-textbox-agi { top: 176px; }
-.attr-textbox-vit { top: 236px; }
-.attr-textbox-ene { top: 296px; }
+.attr-textbox-agi { top: 178px; }
+.attr-textbox-vit { top: 238px; }
+.attr-textbox-ene { top: 298px; }
 /* Command, the Dark Lord's fifth stat (shown only while the C++ says so, show_charisma): 0.97 has
    no Dark Lord; the Season 1 client (005c3a40) draws one more box for class 4, 60 below Energy,
    at y 356, its text and + button in step with the others. */
@@ -109,13 +111,14 @@
 	font-effect: outline(1px #000000);
 	pointer-events: none;
 }
-.attr-label { left: 17px; color: #d4be84; }
-/* Right-aligned cleanly inside the 108px sculpted box, clear of the longest VI stat label. */
-.attr-value { left: 13px; width: calc(101px * var(--root-scale)); text-align: right; color: #eee8da; }
+.attr-label { left: 18px; color: #d4be84; }
+/* The value ends 6 inside the widened 106px box's right end, clear of both the art edge
+   and longer EN/VI stat names (e.g. "Strength" / "Nhanh nhẹn" beside 4-5 digit values). */
+.attr-value { left: 13px; width: calc(100px * var(--root-scale)); text-align: right; color: #eee8da; }
 .attr-label-str, .attr-value-str { top: 120px; }
-.attr-label-agi, .attr-value-agi { top: 180px; }
-.attr-label-vit, .attr-value-vit { top: 240px; }
-.attr-label-ene, .attr-value-ene { top: 300px; }
+.attr-label-agi, .attr-value-agi { top: 182px; }
+.attr-label-vit, .attr-value-vit { top: 242px; }
+.attr-label-ene, .attr-value-ene { top: 302px; }
 .attr-label-cmd, .attr-value-cmd { top: 360px; }
 .attr-value.attr-boosted, .attr-label.attr-boosted { color: rgb(100, 150, 255); }
 .attr-value.attr-potion,  .attr-label.attr-potion  { color: rgb(255, 120, 0); }
@@ -127,20 +130,20 @@
    so the rows are 12: three of them end on that box at any panel scale. The rows follow the panel
    while the text keeps its native size, so a taller row ran the third line onto the box where the
    panel is smaller than the text (75% at 800x600). */
-.attr-lines { position: absolute; left: 24px; transform-origin: left top; pointer-events: none; }
+.attr-lines { position: absolute; left: 16px; transform-origin: left top; pointer-events: none; }
 .attr-lines span { display: block; white-space: nowrap; color: #f0eadc; background-color: rgba(6, 8, 12, 160); font-effect: outline(1px #000000); }
 .attr-lines span.boosted { color: #7ec6ff; }
 .attr-lines span.buffed { color: #ff70f0; }
 /* A line with a hint (the damage, the critical damage rate) shows it while the pointer is over it. */
 .attr-lines span.hinted { pointer-events: auto; }
-.attr-lines-str { top: 140px; }
-.attr-lines-agi { top: 200px; }
-.attr-lines-vit { top: 260px; }
-.attr-lines-ene { top: 320px; }
-.attr-lines.attr-lines-str span { height: calc(12px * var(--root-scale)); }
-.attr-lines.attr-lines-agi span { height: calc(12px * var(--root-scale)); }
-.attr-lines.attr-lines-vit span { height: calc(12px * var(--root-scale)); }
-.attr-lines.attr-lines-ene span { height: calc(12px * var(--root-scale)); }
+.attr-lines-str { top: 138px; }
+.attr-lines-agi { top: 201px; }
+.attr-lines-vit { top: 261px; }
+.attr-lines-ene { top: 321px; }
+.attr-lines.attr-lines-str span { height: calc(11px * var(--root-scale)); }
+.attr-lines.attr-lines-agi span { height: calc(11px * var(--root-scale)); }
+.attr-lines.attr-lines-vit span { height: calc(11px * var(--root-scale)); }
+.attr-lines.attr-lines-ene span { height: calc(11px * var(--root-scale)); }
 
 /* "+" (24x24 at x 125, beside each box), the second image while pressed. */
 .stat-btn {
@@ -154,9 +157,9 @@
 }
 .stat-btn:active { decorator: image(chainfo-classic-plus-pressed); }
 .stat-btn-str { top: 115px; }
-.stat-btn-agi { top: 175px; }
-.stat-btn-vit { top: 235px; }
-.stat-btn-ene { top: 295px; }
+.stat-btn-agi { top: 177px; }
+.stat-btn-vit { top: 237px; }
+.stat-btn-ene { top: 297px; }
 .stat-btn-cmd { top: 355px; }
 
 /* The classic clients have no Master Level shortcut (Close shares .info-btn and stays). */

@@ -998,6 +998,13 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             return null;
         }
 
+        if (!this.Attributes[Stats.CurrentHealth].IsHealthLeft())
+        {
+            HNMO.Interfaces.ServerIncidentTelemetry.Default.ReportGameplayBug(
+                "ALIVE_HP_LE_ZERO",
+                "Alive player invariant violated: CurrentHealth <= 0 during AttackByAsync.");
+        }
+
         if (Rand.NextRandomBool(attacker.Attributes[Stats.CrystalSwordIceChance])
             && this.GameContext.Configuration.Skills.FirstOrDefault(s => s.Number == IceSkillNumber) is { } ice)
         {

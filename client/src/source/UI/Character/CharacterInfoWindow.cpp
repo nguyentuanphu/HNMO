@@ -551,10 +551,12 @@ void mu::ui::window::CCharacterInfoWindow::BuildSubjectTexts()
         SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::serverNameText, "servername_text", serverTitle);
     }
 
-    const float fAlpha = sinf(WorldTime * 0.001f) + 1.f;
-    SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::classNameOpacity, "classname_opacity",
-              (127 * (2.f - fAlpha)) / 255.f);
-    SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::serverNameOpacity, "servername_opacity", (127 * fAlpha) / 255.f);
+    // Crossfade with a clean dead-zone so class name and realm title never overlap mid-fade.
+    const float wave = sinf(WorldTime * 0.001f);
+    const float classAlpha = std::clamp(-wave * 3.f, 0.f, 1.f);
+    const float serverAlpha = std::clamp(wave * 3.f, 0.f, 1.f);
+    SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::classNameOpacity, "classname_opacity", classAlpha);
+    SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::serverNameOpacity, "servername_opacity", serverAlpha);
 }
 
 void mu::ui::window::CCharacterInfoWindow::BuildTableTexts()

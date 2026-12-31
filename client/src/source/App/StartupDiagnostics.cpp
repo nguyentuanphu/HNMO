@@ -40,11 +40,11 @@ std::string SameFolderCollisionText(std::string_view locale, const SameFolderCol
     const std::string markers = DescribeMarkers(collision.hasStartupDll, collision.hasAppSettingsJson);
     if (locale == "vi")
     {
-        return "Không thể khởi động HNMO Client bên trong thư mục Server (phát hiện: " + markers +
-               ").\n\nVui lòng giải nén HNMO Client sang một thư mục riêng biệt (ví dụ: HNMO-Client) rồi mở lại.";
+        return "Không thể khởi động game vì thư mục cài đặt đang trộn lẫn tệp hệ thống (phát hiện: " + markers +
+               ").\n\nVui lòng giải nén trò chơi sang một thư mục riêng biệt (ví dụ: HNMO-Client) rồi mở lại.";
     }
 
-    return "HNMO Client cannot start inside the Server folder (detected: " + markers +
+    return "Cannot start the game inside the host package folder (detected: " + markers +
            ").\n\nPlease unpack HNMO Client into a separate folder (for example, HNMO-Client) and try again.";
 }
 

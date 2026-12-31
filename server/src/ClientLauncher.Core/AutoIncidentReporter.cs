@@ -1,0 +1,361 @@
+// <copyright file="AutoIncidentReporter.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.ClientLauncher.Core;
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+
+/// <summary>
+/// Supported automatic incident telemetry categories.
+/// </summary>
+public enum IncidentCategory
+{
+    /// <summary>Unhandled crashes and exit codes.</summary>
+    Crash,
+
+    /// <summary>Network or protocol framing failures.</summary>
+    NetworkProtocol,
+
+    /// <summary>Runtime gameplay invariant violations.</summary>
+    GameplayBug,
+
+    /// <summary>Integrity, copyright seal, or security anomalies.</summary>
+    SecurityAnomaly,
+}
+
+/// <summary>
+/// Non-blocking automatic incident reporter (<c>POST /api/telemetry/incident</c>) with strict
+/// PII/secret redaction, <c>&lt;= 64 KB</c> payload cap, <c>&lt;= 4,000 ms</c> timeout, and opt-out controls.
+/// </summary>
+public sealed class AutoIncidentReporter
+{
+    /// <summary>Default Hub incident telemetry endpoint.</summary>
+    public const string DefaultEndpointUrl = "https://hnmo.au/api/telemetry/incident";
+
+    /// <summary>Maximum serialized UTF-8 payload size (64 KB).</summary>
+    public const int MaxPayloadBytes = 65_536;
+
+    /// <summary>Hard HTTP timeout for non-blocking fire-and-forget reporting.</summary>
+    public static readonly TimeSpan DefaultTimeout = TimeSpan.FromMilliseconds(4000);
+
+    private static readonly string[] ForbiddenContextKeys =
+    [
+        "password",
+        "token",
+        "ticket",
+        "cookie",
+        "email",
+        "giftcode",
+        "referral",
+        "cashshop",
+        "revenue",
+        "connectionstring",
+    ];
+
+    // The hub refuses a longer summary.
+    private const int MaxSummaryLength = 512;
+
+    private readonly HttpClient _httpClient;
+    private readonly string _endpointUrl;
+    private readonly string _installId;
+    private readonly string _version;
+    private readonly bool _enabled;
+    private readonly TimeSpan _timeout;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="AutoIncidentReporter"/> class.
+    /// </summary>
+    /// <param name="httpClient">HTTP client used for reporting.</param>
+    /// <param name="installId">Anonymous 16..32-hex install identifier.</param>
+    /// <param name="version">Launcher version string.</param>
+    /// <param name="explicitSetting">Optional <c>Telemetry:AutoIncidentReport</c> setting.</param>
+    /// <param name="endpointUrl">Optional endpoint override.</param>
+    /// <param name="timeout">Optional timeout (clamped to <c>&lt;= 4000ms</c>).</param>
+    /// <param name="getEnvironmentVariable">Optional env lookup for tests.</param>
+    public AutoIncidentReporter(
+        HttpClient httpClient,
+        string installId,
+        string version,
+        bool? explicitSetting = null,
+        string? endpointUrl = null,
+        TimeSpan? timeout = null,
+        Func<string, string?>? getEnvironmentVariable = null)
+    {
+        this._httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
+        this._installId = string.IsNullOrWhiteSpace(installId) ? "0000000000000000" : installId.Trim();
+        this._version = string.IsNullOrWhiteSpace(version) ? "unknown" : version.Trim();
+        this._enabled = IsAutoReportEnabled(this._version, explicitSetting, getEnvironmentVariable);
+        this._endpointUrl = string.IsNullOrWhiteSpace(endpointUrl) ? DefaultEndpointUrl : endpointUrl.Trim();
+        this._timeout = timeout is { } t && t > TimeSpan.Zero && t <= DefaultTimeout ? t : DefaultTimeout;
+    }
+
+    /// <summary>Gets a value indicating whether automatic incident reporting is enabled.</summary>
+    public bool IsEnabled => this._enabled;
+
+    /// <summary>
+    /// Creates a default <see cref="AutoIncidentReporter"/> using the current assembly version
+    /// and a deterministic anonymous 16-hex <c>installId</c>.
+    /// </summary>
+    public static AutoIncidentReporter CreateDefault(
+        HttpClient? httpClient = null,
+        string? version = null,
+        bool? explicitSetting = null)
+    {
+        var resolvedVersion = string.IsNullOrWhiteSpace(version)
+            ? ServerCatalog.GetAssemblyVersion(typeof(AutoIncidentReporter).Assembly)
+            : version.Trim();
+        var rawInstallSeed = $"{Environment.MachineName}|{Environment.UserName}|hnmo-install";
+        var installId = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(rawInstallSeed)))[..16];
+        return new AutoIncidentReporter(
+            httpClient ?? new HttpClient { Timeout = DefaultTimeout },
+            installId,
+            resolvedVersion,
+            explicitSetting);
+    }
+
+    /// <summary>
+    /// Registers <see cref="AppDomain.UnhandledException"/> and <see cref="TaskScheduler.UnobservedTaskException"/>
+    /// hooks to enqueue redacted crash telemetry without blocking shutdown.
+    /// </summary>
+    public void RegisterUnhandledExceptionHooks()
+    {
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+        {
+            // The process ends right after this handler, and the report with it, if it isn't waited for.
+            this.ReportCrashAsync(args.ExceptionObject as Exception, "P0").Wait(DefaultTimeout);
+        };
+
+        TaskScheduler.UnobservedTaskException += (_, args) => _ = this.ReportCrashAsync(args.Exception, "P1");
+    }
+
+    /// <summary>
+    /// Reports a fault with its type and place. The message isn't sent: it can hold names of accounts, computers and files.
+    /// </summary>
+    /// <param name="exception">The fault.</param>
+    /// <param name="severity">Severity (<c>P0</c> or <c>P1</c>).</param>
+    /// <returns><see langword="true"/> when the hub took it.</returns>
+    public Task<bool> ReportCrashAsync(Exception? exception, string severity)
+    {
+        // The wrapper of a task is the same for every fault; what happened is inside.
+        var fault = exception is AggregateException wrapper ? wrapper.Flatten().InnerExceptions.FirstOrDefault() ?? exception : exception;
+        var type = fault?.GetType().Name ?? "UNHANDLED_EXCEPTION";
+        var method = fault is null ? null : new System.Diagnostics.StackTrace(fault, false).GetFrame(0)?.GetMethod();
+        var place = method is null ? string.Empty : $" {method.DeclaringType?.FullName}.{method.Name}";
+        return Task.Run(() => this.ReportAsync(IncidentCategory.Crash, severity, "desktop-launcher", type, type + place));
+    }
+
+    /// <summary>
+    /// Evaluates whether <c>Telemetry:AutoIncidentReport</c> is enabled, honoring
+    /// <c>HNMO_DEVELOPER_HUB=off</c> and <c>HNMO_TELEMETRY_AUTO_REPORT=0</c>.
+    /// </summary>
+    public static bool IsAutoReportEnabled(
+        string? version,
+        bool? explicitSetting = null,
+        Func<string, string?>? getEnvironmentVariable = null)
+    {
+        var env = getEnvironmentVariable ?? Environment.GetEnvironmentVariable;
+        var hubMode = env("HNMO_DEVELOPER_HUB");
+        if (string.Equals(hubMode?.Trim(), "off", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(hubMode?.Trim(), "0", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var envTelemetry = env("HNMO_TELEMETRY_AUTO_REPORT");
+        if (!string.IsNullOrWhiteSpace(envTelemetry))
+        {
+            var trimmed = envTelemetry.Trim();
+            if (trimmed is "0" ||
+                string.Equals(trimmed, "false", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(trimmed, "off", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            if (trimmed is "1" ||
+                string.Equals(trimmed, "true", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(trimmed, "on", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        if (explicitSetting.HasValue)
+        {
+            return explicitSetting.Value;
+        }
+
+        // Default ON for pre-release channels (-rc/-beta/-canary), opt-in on stable GA unless configured.
+        return IsPreReleaseChannel(version);
+    }
+
+    /// <summary>Computes the deterministic lowercase 64-hex SHA-256 deduplication fingerprint.</summary>
+    public static string ComputeErrorFingerprint(
+        IncidentCategory category,
+        string component,
+        string code,
+        string? topFrameOrRule = null)
+    {
+        var raw = $"{ToWireCategory(category)}|{component.Trim().ToLowerInvariant()}|{code.Trim().ToUpperInvariant()}|{topFrameOrRule?.Trim() ?? string.Empty}";
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(raw)));
+    }
+
+    /// <summary>Maps <see cref="IncidentCategory"/> to the Hub API enum string.</summary>
+    public static string ToWireCategory(IncidentCategory category) => category switch
+    {
+        IncidentCategory.Crash => "crash",
+        IncidentCategory.NetworkProtocol => "network_protocol",
+        IncidentCategory.GameplayBug => "gameplay_bug",
+        IncidentCategory.SecurityAnomaly => "security_anomaly",
+        _ => "crash",
+    };
+
+    /// <summary>
+    /// Builds a redacted JSON payload (&lt;= 64 KB) stripping secrets, PII, local paths,
+    /// giftcode/referral data, and cash shop/revenue data.
+    /// </summary>
+    public static byte[] BuildRedactedPayloadJson(
+        string installId,
+        IncidentCategory category,
+        string severity,
+        string component,
+        string version,
+        string code,
+        string summary,
+        IReadOnlyDictionary<string, object?>? context = null,
+        DateTimeOffset? occurredAtUtc = null)
+    {
+        var sanitizedSummary = ProblemReporter.RedactSensitiveText(summary);
+        if (sanitizedSummary.Length > MaxSummaryLength)
+        {
+            sanitizedSummary = sanitizedSummary[..MaxSummaryLength];
+        }
+
+        var sanitizedContext = new Dictionary<string, object?>(StringComparer.Ordinal);
+        if (context is not null)
+        {
+            foreach (var kv in context)
+            {
+                if (IsForbiddenKey(kv.Key))
+                {
+                    continue;
+                }
+
+                sanitizedContext[kv.Key] = kv.Value is string s
+                    ? ProblemReporter.RedactSensitiveText(s)
+                    : kv.Value;
+            }
+        }
+
+        var wireCategory = ToWireCategory(category);
+        var channel = IsPreReleaseChannel(version) ? "canary" : "stable";
+        var payload = new
+        {
+            schemaVersion = 1,
+            installId,
+            category = wireCategory,
+            severity = string.IsNullOrWhiteSpace(severity) ? "P1" : severity.Trim(),
+            component = string.IsNullOrWhiteSpace(component) ? "desktop-launcher" : component.Trim(),
+            version,
+            channel,
+            code,
+            errorFingerprint = ComputeErrorFingerprint(category, component, code, sanitizedSummary),
+            occurredAtUtc = (occurredAtUtc ?? DateTimeOffset.UtcNow).ToString("O"),
+            summaryRedacted = sanitizedSummary,
+            contextRedacted = sanitizedContext,
+        };
+
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(payload);
+        if (bytes.Length > MaxPayloadBytes)
+        {
+            throw new InvalidOperationException("Incident payload exceeds 64 KB limit.");
+        }
+
+        return bytes;
+    }
+
+    /// <summary>Fires a non-blocking incident report without throwing.</summary>
+    public void TryEnqueue(
+        IncidentCategory category,
+        string severity,
+        string component,
+        string code,
+        string summary,
+        IReadOnlyDictionary<string, object?>? context = null)
+    {
+        if (!this._enabled)
+        {
+            return;
+        }
+
+        _ = this.ReportAsync(category, severity, component, code, summary, context);
+    }
+
+    /// <summary>Sends a redacted incident report if enabled, swallowing network failures silently.</summary>
+    public async Task<bool> ReportAsync(
+        IncidentCategory category,
+        string severity,
+        string component,
+        string code,
+        string summary,
+        IReadOnlyDictionary<string, object?>? context = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (!this._enabled)
+        {
+            return false;
+        }
+
+        try
+        {
+            var bodyBytes = BuildRedactedPayloadJson(
+                this._installId,
+                category,
+                severity,
+                component,
+                this._version,
+                code,
+                summary,
+                context);
+
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            cts.CancelAfter(this._timeout);
+            using var content = new ByteArrayContent(bodyBytes);
+            content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+            using var response = await this._httpClient.PostAsync(this._endpointUrl, content, cts.Token).ConfigureAwait(false);
+            return response.IsSuccessStatusCode;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    private static bool IsPreReleaseChannel(string? version) =>
+        !string.IsNullOrWhiteSpace(version) &&
+        (version.Contains("-rc", StringComparison.OrdinalIgnoreCase) ||
+         version.Contains("-beta", StringComparison.OrdinalIgnoreCase) ||
+         version.Contains("-canary", StringComparison.OrdinalIgnoreCase));
+
+    private static bool IsForbiddenKey(string key)
+    {
+        foreach (var forbidden in ForbiddenContextKeys)
+        {
+            if (key.Contains(forbidden, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}
