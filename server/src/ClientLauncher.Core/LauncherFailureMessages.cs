@@ -147,7 +147,7 @@ public static class LauncherFailureMessages
                 }
 
                 return isVi
-                    ? "Không kết nối được tới máy chủ game. Hãy kiểm tra kết nối mạng hoặc địa chỉ rồi thử lại."
+                    ? "Không kết nối được tới server game. Hãy kiểm tra kết nối mạng hoặc địa chỉ rồi thử lại."
                     : "Cannot reach the game host. Check your internet connection or address and try again.";
             }
 
@@ -174,7 +174,7 @@ public static class LauncherFailureMessages
                 }
 
                 return isVi
-                    ? "Không kết nối được tới máy chủ game. Hãy kiểm tra kết nối mạng hoặc địa chỉ rồi thử lại."
+                    ? "Không kết nối được tới server game. Hãy kiểm tra kết nối mạng hoặc địa chỉ rồi thử lại."
                     : "Cannot reach the game host. Check your internet connection or address and try again.";
             }
 
@@ -242,12 +242,12 @@ public static class LauncherFailureMessages
 
     private static string FormatDnsFailure(bool isVi) =>
         isVi
-            ? "Không tìm thấy địa chỉ máy chủ game. Hãy kiểm tra lại địa chỉ và kết nối mạng rồi thử lại."
+            ? "Không tìm thấy địa chỉ server game. Hãy kiểm tra lại địa chỉ và kết nối mạng rồi thử lại."
             : "Could not find that game host address. Check the spelling and your internet connection, then try again.";
 
     private static string FormatConnectionRefused(bool isVi) =>
         isVi
-            ? "Máy chủ game chưa mở hoặc đang khởi động lại. Hãy thử lại sau ít phút hoặc hỏi chủ máy."
+            ? "Server game chưa mở hoặc đang khởi động lại. Hãy thử lại sau ít phút hoặc hỏi chủ server."
             : "The game host isn't accepting connections right now (it may be offline or restarting). Try again later or ask the host.";
 
     private static string FormatTimeout(bool isVi) =>
@@ -257,7 +257,7 @@ public static class LauncherFailureMessages
 
     private static string FormatTlsFailure(bool isVi) =>
         isVi
-            ? "Không thể mở kết nối bảo mật. Hãy kiểm tra ngày giờ hệ thống hoặc báo cho chủ máy."
+            ? "Không thể mở kết nối bảo mật. Hãy kiểm tra ngày giờ hệ thống hoặc báo cho chủ server."
             : "Could not open a secure connection. Check your system clock or contact the game host.";
 
     private static bool IsDnsSocketError(SocketError code) =>
