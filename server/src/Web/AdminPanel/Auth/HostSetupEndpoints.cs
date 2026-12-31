@@ -58,6 +58,14 @@ public static class HostSetupEndpoints
     /// <summary>The path which opens the web game as the host, from the test tools page (i230).</summary>
     public const string PlayAsHostPath = "/api/test-tools/play";
 
+    /// <summary>Loopback launcher endpoint issuing a one-time short-lived sign-in code for the embedded setup view.</summary>
+    public const string EmbeddedCodeIssuePath = "/api/host-setup/embedded-code";
+
+    /// <summary>Loopback embedded setup endpoint redeeming a one-time short-lived sign-in code.</summary>
+    public const string EmbeddedCodeRedeemPath = "/api/host-setup/embedded-redeem";
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTimeOffset> EmbeddedSignInCodes = new(StringComparer.Ordinal);
+
     private const int MaxBrowserBodyBytes = 8 * 1024;
 
     /// <summary>
@@ -68,6 +76,94 @@ public static class HostSetupEndpoints
     public static IEndpointRouteBuilder MapHostSetupEndpoints(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapGet(PlayAsHostPath, PlayAsHost).RequireAuthorization(AdminPolicies.Administrator);
+        endpoints.MapPost(
+                EmbeddedCodeIssuePath,
+                async (HttpContext context, FirstHostAccountService service, IAdminUserRepository users) =>
+                {
+                    context.Response.Headers.CacheControl = "no-store";
+                    if (!IsAllowedCaller(context, tokenRequired: true))
+                    {
+                        return Results.StatusCode(StatusCodes.Status403Forbidden);
+                    }
+
+                    var state = await service.GetStateAsync(context.RequestAborted).ConfigureAwait(false);
+                    if (!state.DatabaseReady || state.NeedsFirstAccount)
+                    {
+                        return Results.StatusCode(StatusCodes.Status409Conflict);
+                    }
+
+                    var hostAdmin = await ResolvePinnedHostAdminAsync(users, context.RequestAborted).ConfigureAwait(false);
+                    if (hostAdmin is null)
+                    {
+                        return Results.StatusCode(StatusCodes.Status403Forbidden);
+                    }
+
+                    if (hostAdmin.IsTwoFactorEnabled)
+                    {
+                        return Results.Json(new { requiresTwoFactor = true }, statusCode: StatusCodes.Status409Conflict);
+                    }
+
+                    var now = DateTimeOffset.UtcNow;
+                    foreach (var kv in EmbeddedSignInCodes)
+                    {
+                        if (kv.Value <= now)
+                        {
+                            EmbeddedSignInCodes.TryRemove(kv.Key, out _);
+                        }
+                    }
+
+                    if (EmbeddedSignInCodes.Count >= 32)
+                    {
+                        return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+                    }
+
+                    var rawBytes = RandomNumberGenerator.GetBytes(32);
+                    var code = Convert.ToBase64String(rawBytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+                    var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(code)));
+                    EmbeddedSignInCodes[hash] = now.AddSeconds(60);
+                    return Results.Json(new { code });
+                })
+            .AllowAnonymous()
+            .DisableAntiforgery();
+
+        endpoints.MapGet(
+                EmbeddedCodeRedeemPath,
+                async (HttpContext context, IAdminUserRepository users, string? code = null, string? next = null) =>
+                {
+                    context.Response.Headers.CacheControl = "no-store";
+                    if (!HostComputerRequest.IsFromHostComputer(context)
+                        || WebsitePrefixMiddleware.IsThroughWebsite(context.Request)
+                        || string.IsNullOrWhiteSpace(code))
+                    {
+                        return Results.StatusCode(StatusCodes.Status403Forbidden);
+                    }
+
+                    var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(code.Trim())));
+                    if (!EmbeddedSignInCodes.TryRemove(hash, out var expiresAt) || DateTimeOffset.UtcNow > expiresAt)
+                    {
+                        return Results.StatusCode(StatusCodes.Status403Forbidden);
+                    }
+
+                    var admin = await ResolvePinnedHostAdminAsync(users, context.RequestAborted).ConfigureAwait(false);
+                    if (admin is null || admin.IsTwoFactorEnabled)
+                    {
+                        return Results.StatusCode(StatusCodes.Status403Forbidden);
+                    }
+
+                    await context.SignInAsync(
+                        CookieAuthenticationDefaults.AuthenticationScheme,
+                        CreateAutoSignInPrincipal(admin),
+                        new AuthenticationProperties { IsPersistent = false }).ConfigureAwait(false);
+
+                    var target = !string.IsNullOrWhiteSpace(next)
+                        && next.StartsWith('/')
+                        && !next.StartsWith("//", StringComparison.Ordinal)
+                        && !next.StartsWith("/\\", StringComparison.Ordinal)
+                        ? next
+                        : "/finish-setup";
+                    return Results.Redirect(target);
+                })
+            .AllowAnonymous();
         endpoints.MapPost(
                 BrowserClaimPath,
                 (HttpContext context) =>
@@ -1386,6 +1482,26 @@ public static class HostSetupEndpoints
     /// <summary>Host window boolean toggle request.</summary>
     /// <param name="Enabled">Desired toggle state.</param>
     public sealed record HostWindowToggleRequest(bool Enabled);
+
+    internal static Func<string?>? SettingsPathOverrideForTests { get; set; }
+
+    internal static async Task<AdminUser?> ResolvePinnedHostAdminAsync(
+        IAdminUserRepository users,
+        System.Threading.CancellationToken cancellationToken,
+        string? settingsPathOverride = null)
+    {
+        var settingsPath = settingsPathOverride
+            ?? SettingsPathOverrideForTests?.Invoke()
+            ?? HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+        var settings = HNMO.Interfaces.HostSettingsStore.TryLoad(settingsPath);
+        if (settings is null || !Guid.TryParse(settings.HostAdminUserId, out var hostAdminId) || hostAdminId == Guid.Empty)
+        {
+            return null;
+        }
+
+        var user = await users.GetByIdAsync(hostAdminId, cancellationToken).ConfigureAwait(false);
+        return user is { IsDisabled: false } ? user : null;
+    }
 
     private static readonly Regex LeadingUtcOffsetRegex = new(@"^\(UTC(?:[+-]\d{2}:\d{2})?\)", RegexOptions.Compiled);
 

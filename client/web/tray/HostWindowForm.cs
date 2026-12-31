@@ -98,6 +98,10 @@ internal sealed class HostWindowForm : Form
     private readonly Button[] _navButtons = new Button[6];
     private readonly Panel[] _sections = new Panel[6];
     private readonly Panel _bodyScrollPanel;
+    private readonly HostSetupPanel _setupPanel;
+    private bool _setupOpenedFromSettings;
+    private bool _setupCompleted;
+    private Icon? _customWindowIcon;
     private int _selectedSection;
 
     // Overview
@@ -791,6 +795,14 @@ internal sealed class HostWindowForm : Form
         this._alertBackupCheck = this.SettingCheck(winCard, "Windows alert: backup failed", "Thông báo Windows: sao lưu thất bại", this._tray.Settings.AlertBackupFailed, v => this._tray.Settings.AlertBackupFailed = v);
         this._alertDiskCheck = this.SettingCheck(winCard, "Windows alert: disk low", "Thông báo Windows: ổ đĩa sắp đầy", this._tray.Settings.AlertDiskLow, v => this._tray.Settings.AlertDiskLow = v);
         this._alertUpdateCheck = this.SettingCheck(winCard, "Windows alert: update ready", "Thông báo Windows: có bản cập nhật", this._tray.Settings.AlertUpdateReady, v => this._tray.Settings.AlertUpdateReady = v);
+        var openSetupBtn = CreateButton(HostSetupFlow.Text.SettingsSetupButton(this._tray.Settings.Language == "vi"), BgButton, TextLight, ButtonBorder);
+        this.Loc(openSetupBtn, HostSetupFlow.Text.SettingsSetupButton(false), HostSetupFlow.Text.SettingsSetupButton(true));
+        openSetupBtn.Click += (_, _) =>
+        {
+            this._setupOpenedFromSettings = true;
+            this.RefreshSetupPanelVisibility();
+        };
+        winCard.AddRow(openSetupBtn);
         AddRow(settings, winCard);
 
         var langCard = new CardPanel();
@@ -890,10 +902,26 @@ internal sealed class HostWindowForm : Form
         };
         this._creditFooterPanel.Controls.Add(this._creditFooterLabel, 0, 0);
 
+        this._setupPanel = new HostSetupPanel();
+        this._setupPanel.SetupCompletedOrClosed += (_, _) =>
+        {
+            this._setupOpenedFromSettings = false;
+            this._setupCompleted = HostSetupFlow.IsChecklistCompletedOrSkipped(
+                Path.Combine(this._tray.RootDir, "save"),
+                !this.NoHostAccount);
+            this.RefreshSetupPanelVisibility();
+        };
+        this._setupPanel.HostAccountDetected += (_, _) =>
+        {
+            this._setupCompleted = false;
+            this.RefreshSetupPanelVisibility(forceShowForNewAccount: true);
+        };
+
         this.Controls.Add(body);
         this.Controls.Add(this._creditFooterPanel);
         this.Controls.Add(this._bannersContainer);
         this.Controls.Add(this._headerPanel);
+        this.Controls.Add(this._setupPanel);
 
         this._clockTimer = new System.Windows.Forms.Timer { Interval = 1000 };
         this._clockTimer.Tick += (_, _) => this.OnClockTick();
@@ -1604,6 +1632,36 @@ internal sealed class HostWindowForm : Form
         }
 
         this._noAccountCard.Visible = locked;
+        this._setupCompleted = HostSetupFlow.IsChecklistCompletedOrSkipped(
+            Path.Combine(this._tray.RootDir, "save"),
+            !this.NoHostAccount);
+        this.RefreshSetupPanelVisibility();
+    }
+
+    private void RefreshSetupPanelVisibility(bool forceShowForNewAccount = false)
+    {
+        var showSetup = forceShowForNewAccount
+            || HostSetupFlow.ShouldShowSetupByItself(!this.NoHostAccount, this._setupCompleted)
+            || this._setupOpenedFromSettings;
+        this._setupPanel.Visible = showSetup;
+        if (!showSetup)
+        {
+            return;
+        }
+
+        this._setupPanel.BringToFront();
+        var adminPort = TrayState.ReadPorts(this._tray.RootDir).AdminPort;
+        var adminBaseUrl = TrayState.AdminUrl(adminPort).TrimEnd('/');
+        var saveDir = Path.Combine(this._tray.RootDir, "save");
+        var hostToken = TrayState.ReadHostToken(this._tray.RootDir);
+        this._setupPanel.UpdateState(
+            adminBaseUrl,
+            saveDir,
+            hostToken,
+            hasAdminAccount: !this.NoHostAccount || forceShowForNewAccount,
+            setupCompleted: this._setupCompleted,
+            isVietnamese: string.Equals(this._tray.Settings.Language, "vi", StringComparison.OrdinalIgnoreCase),
+            openedFromSettings: this._setupOpenedFromSettings);
     }
 
     private void ApplyStateTexts()
@@ -4803,7 +4861,40 @@ internal sealed class HostWindowForm : Form
         this._customLogoImage = custom;
         this._logoBox.Image = custom ?? HnmoLogo.Picture;
         old?.Dispose();
+
+        var oldIcon = this._customWindowIcon;
+        if (custom is not null)
+        {
+            using var bmp = new Bitmap(32, 32);
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.DrawImage(custom, new Rectangle(0, 0, 32, 32));
+            }
+
+            var hIcon = bmp.GetHicon();
+            try
+            {
+                using var temp = Icon.FromHandle(hIcon);
+                this._customWindowIcon = (Icon)temp.Clone();
+                this.Icon = this._customWindowIcon;
+            }
+            finally
+            {
+                DestroyIcon(hIcon);
+            }
+        }
+        else
+        {
+            this._customWindowIcon = null;
+            this.Icon = HnmoLogo.WindowIcon;
+        }
+
+        oldIcon?.Dispose();
+        this._tray.SetCustomBrandIcon(custom);
     }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+    private static extern bool DestroyIcon(IntPtr hIcon);
 
     private static void StyleButton(Button btn, ButtonKind kind, HostWindowTheme? theme = null)
     {

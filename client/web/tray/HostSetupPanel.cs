@@ -1,0 +1,566 @@
+// <copyright file="HostSetupPanel.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+#nullable enable
+
+namespace HNMO.Tray;
+
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Net.Http;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+/// <summary>
+/// Embedded Setup section inside <see cref="HostWindowForm"/> hosting the real AdminPanel onboarding pages
+/// (<c>/create-host-account</c> then <c>/finish-setup</c>) inside WebView2, with loopback-only origin guard,
+/// external browser handoff for Google Sign-In + one-time sign-in code, WebView2 missing/broken fallback,
+/// Discord/Zalo links from <c>save/hub-community-links.json</c>, and EN/VI Quick Help.
+/// </summary>
+internal sealed class HostSetupPanel : Panel
+{
+    private static readonly Color BgDark = Color.FromArgb(17, 22, 19);
+    private static readonly Color BgCard = Color.FromArgb(25, 31, 27);
+    private static readonly Color BgButton = Color.FromArgb(55, 72, 60);
+    private static readonly Color BorderLine = Color.FromArgb(48, 59, 50);
+    private static readonly Color ButtonBorder = Color.FromArgb(133, 163, 141);
+    private static readonly Color TextLight = Color.FromArgb(237, 241, 233);
+    private static readonly Color TextMuted = Color.FromArgb(163, 177, 166);
+    private static readonly Color AmberAccent = Color.FromArgb(241, 198, 126);
+
+    private readonly Label _titleLabel;
+    private readonly Button _discordBtn;
+    private readonly Button _zaloBtn;
+    private readonly Button _helpBtn;
+    private readonly Button _closeSetupBtn;
+    private readonly Panel _helpCard;
+    private readonly Label _helpHeadingLabel;
+    private readonly Label _helpBodyLabel;
+    private readonly Panel _contentHost;
+    private readonly Panel _overlayCard;
+    private readonly Label _overlayTitle;
+    private readonly Label _overlayBody;
+    private readonly Button _overlayOpenBrowserBtn;
+    private readonly Button _overlayUsePasswordBtn;
+    private readonly System.Windows.Forms.Timer _googlePollTimer;
+    private readonly System.Windows.Forms.Timer _checklistPollTimer;
+
+    private WebView2? _webView;
+    private bool _webViewInitStarted;
+    private bool _webViewAvailable = true;
+    private bool _waitingForGoogle;
+    private bool _hasAdminAccount;
+    private bool _setupCompleted;
+    private bool _openedFromSettings;
+    private bool _isVietnamese;
+    private string _adminBaseUrl = "http://127.0.0.1:8095";
+    private string? _hostSetupToken;
+    private string? _saveDirectory;
+    private LauncherCommunityLinks _links = new(null, null);
+    private SetupWizardStep _currentStep = SetupWizardStep.CreateAccount;
+    private Uri? _pendingExternalUri;
+    private string? _lastNavigatedUrl;
+
+    /// <summary>Raised when the user completes setup or closes an optional Settings-opened setup pass.</summary>
+    public event EventHandler? SetupCompletedOrClosed;
+
+    /// <summary>Raised when Google sign-in completes in the browser and the host account now exists.</summary>
+    public event EventHandler? HostAccountDetected;
+
+    public HostSetupPanel()
+    {
+        this.Dock = DockStyle.Fill;
+        this.BackColor = BgDark;
+        this.Visible = false;
+
+        var topBar = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            Height = 46,
+            Padding = new Padding(12, 8, 12, 6),
+            BackColor = BgCard,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+        };
+
+        this._titleLabel = new Label
+        {
+            AutoSize = true,
+            ForeColor = TextLight,
+            Font = new Font("Segoe UI", 11f, FontStyle.Bold),
+            Margin = new Padding(0, 4, 14, 0),
+        };
+
+        this._discordBtn = MakeToolbarButton("Discord");
+        this._discordBtn.Visible = false;
+        this._discordBtn.Click += (_, _) => OpenExternal(this._links.DiscordUrl);
+
+        this._zaloBtn = MakeToolbarButton("Zalo");
+        this._zaloBtn.Visible = false;
+        this._zaloBtn.Click += (_, _) => OpenExternal(this._links.ZaloUrl);
+
+        this._helpBtn = MakeToolbarButton("Quick help");
+        this._helpBtn.Click += (_, _) => this._helpCard!.Visible = !this._helpCard.Visible;
+
+        this._closeSetupBtn = MakeToolbarButton("Later");
+        this._closeSetupBtn.Visible = false;
+        this._closeSetupBtn.Click += (_, _) =>
+        {
+            if (!this._setupCompleted && !this._openedFromSettings)
+            {
+                HostSetupFlow.MarkChecklistDismissed(this._saveDirectory);
+            }
+
+            this.SetupCompletedOrClosed?.Invoke(this, EventArgs.Empty);
+        };
+
+        topBar.Controls.AddRange([this._titleLabel, this._discordBtn, this._zaloBtn, this._helpBtn, this._closeSetupBtn]);
+
+        this._helpCard = new Panel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            Padding = new Padding(14, 10, 14, 10),
+            BackColor = BgCard,
+            Visible = false,
+        };
+        this._helpHeadingLabel = new Label
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            ForeColor = AmberAccent,
+            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+        };
+        this._helpBodyLabel = new Label
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            ForeColor = TextLight,
+            Font = new Font("Segoe UI", 9f),
+            Padding = new Padding(0, 4, 0, 0),
+        };
+        this._helpCard.Controls.Add(this._helpBodyLabel);
+        this._helpCard.Controls.Add(this._helpHeadingLabel);
+
+        this._contentHost = new Panel
+        {
+            Dock = DockStyle.Fill,
+            BackColor = BgDark,
+        };
+
+        this._overlayCard = new Panel
+        {
+            Dock = DockStyle.Fill,
+            Padding = new Padding(28),
+            BackColor = BgDark,
+            Visible = false,
+        };
+        var overlayInner = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            FlowDirection = FlowDirection.TopDown,
+            WrapContents = false,
+            BackColor = BgCard,
+            Padding = new Padding(20),
+        };
+        this._overlayTitle = new Label
+        {
+            AutoSize = true,
+            MaximumSize = new Size(560, 0),
+            ForeColor = TextLight,
+            Font = new Font("Segoe UI", 12f, FontStyle.Bold),
+            Margin = new Padding(0, 0, 0, 8),
+        };
+        this._overlayBody = new Label
+        {
+            AutoSize = true,
+            MaximumSize = new Size(560, 0),
+            ForeColor = TextMuted,
+            Font = new Font("Segoe UI", 9.5f),
+            Margin = new Padding(0, 0, 0, 14),
+        };
+        var btnRow = new FlowLayoutPanel { AutoSize = true, WrapContents = true };
+        this._overlayOpenBrowserBtn = MakeToolbarButton("Open in browser");
+        this._overlayOpenBrowserBtn.Click += (_, _) =>
+        {
+            var url = this._pendingExternalUri?.ToString()
+                ?? HostSetupFlow.BuildLocalAdminUri(this._adminBaseUrl, this._currentStep).ToString();
+            OpenExternal(url);
+        };
+        this._overlayUsePasswordBtn = MakeToolbarButton("Use password here instead");
+        this._overlayUsePasswordBtn.Click += (_, _) =>
+        {
+            this._waitingForGoogle = false;
+            this._googlePollTimer!.Stop();
+            this.NavigateToStep(SetupWizardStep.CreateAccount, forceReload: true);
+        };
+        btnRow.Controls.AddRange([this._overlayOpenBrowserBtn, this._overlayUsePasswordBtn]);
+        overlayInner.Controls.AddRange([this._overlayTitle, this._overlayBody, btnRow]);
+        this._overlayCard.Controls.Add(overlayInner);
+
+        this._contentHost.Controls.Add(this._overlayCard);
+
+        this.Controls.Add(this._contentHost);
+        this.Controls.Add(this._helpCard);
+        this.Controls.Add(topBar);
+
+        this._googlePollTimer = new System.Windows.Forms.Timer { Interval = 1500 };
+        this._googlePollTimer.Tick += async (_, _) => await this.PollGoogleAccountReadyAsync().ConfigureAwait(true);
+
+        this._checklistPollTimer = new System.Windows.Forms.Timer { Interval = 1500 };
+        this._checklistPollTimer.Tick += (_, _) => this.PollChecklistCompletion();
+        this._checklistPollTimer.Start();
+    }
+
+    private void PollChecklistCompletion()
+    {
+        if (!this.Visible || this._openedFromSettings || !this._hasAdminAccount || this._setupCompleted)
+        {
+            return;
+        }
+
+        if (HostSetupFlow.IsChecklistCompletedOrSkipped(this._saveDirectory, hasAdminAccount: true))
+        {
+            this._setupCompleted = true;
+            this.SetupCompletedOrClosed?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    public void UpdateState(
+        string adminBaseUrl,
+        string? saveDirectory,
+        string? hostSetupToken,
+        bool hasAdminAccount,
+        bool setupCompleted,
+        bool isVietnamese,
+        bool openedFromSettings)
+    {
+        this._adminBaseUrl = string.IsNullOrWhiteSpace(adminBaseUrl) ? "http://127.0.0.1:8095" : adminBaseUrl.TrimEnd('/');
+        this._saveDirectory = saveDirectory;
+        this._hostSetupToken = hostSetupToken;
+        this._hasAdminAccount = hasAdminAccount;
+        this._setupCompleted = setupCompleted;
+        this._openedFromSettings = openedFromSettings;
+        this._isVietnamese = isVietnamese;
+        this._links = HostSetupFlow.ReadCommunityLinks(saveDirectory);
+
+        this._discordBtn.Visible = this._links.DiscordUrl is not null;
+        this._zaloBtn.Visible = this._links.ZaloUrl is not null;
+        this._closeSetupBtn.Visible = hasAdminAccount || openedFromSettings;
+        this.ApplyTexts();
+
+        if (hasAdminAccount && this._waitingForGoogle)
+        {
+            this._waitingForGoogle = false;
+            this._googlePollTimer!.Stop();
+            _ = this.RedeemOneTimeCodeAndOpenFinishSetupAsync();
+            return;
+        }
+
+        var step = HostSetupFlow.ResolveStep(hasAdminAccount, setupCompleted, this._waitingForGoogle, this._webViewAvailable);
+        if (step == SetupWizardStep.None && openedFromSettings)
+        {
+            step = SetupWizardStep.FinishSetup;
+        }
+
+        this.NavigateToStep(step, forceReload: false);
+    }
+
+    private void ApplyTexts()
+    {
+        var vi = this._isVietnamese;
+        this._titleLabel.Text = HostSetupFlow.Text.SetupTitle(vi);
+        this._discordBtn.Text = HostSetupFlow.Text.DiscordButton(vi);
+        this._zaloBtn.Text = HostSetupFlow.Text.ZaloButton(vi);
+        this._helpBtn.Text = HostSetupFlow.Text.QuickHelpHeading(vi);
+        this._closeSetupBtn.Text = (this._openedFromSettings || this._setupCompleted)
+            ? HostSetupFlow.Text.BackToLauncherButton(vi)
+            : HostSetupFlow.Text.LaterButton(vi);
+        this._helpHeadingLabel.Text = HostSetupFlow.Text.QuickHelpHeading(vi);
+        this._helpBodyLabel.Text = HostSetupFlow.Text.QuickHelpBody(vi);
+        this._overlayOpenBrowserBtn.Text = HostSetupFlow.Text.OpenInBrowserButton(vi);
+        this._overlayUsePasswordBtn.Text = HostSetupFlow.Text.CancelWaitButton(vi);
+    }
+
+    private void NavigateToStep(SetupWizardStep step, bool forceReload)
+    {
+        this._currentStep = step;
+        var vi = this._isVietnamese;
+
+        if (step == SetupWizardStep.FallbackBrowser || !this._webViewAvailable)
+        {
+            this._overlayTitle.Text = HostSetupFlow.Text.WebViewMissingTitle(vi);
+            this._overlayBody.Text = HostSetupFlow.Text.WebViewMissingBody(vi);
+            this._overlayUsePasswordBtn.Visible = false;
+            this._overlayCard.Visible = true;
+            if (this._webView is not null)
+            {
+                this._webView.Visible = false;
+            }
+
+            return;
+        }
+
+        if (step == SetupWizardStep.WaitingGoogleBrowser)
+        {
+            this._overlayTitle.Text = HostSetupFlow.Text.WaitingGoogleTitle(vi);
+            this._overlayBody.Text = HostSetupFlow.Text.WaitingGoogleBody(vi);
+            this._overlayUsePasswordBtn.Visible = true;
+            this._overlayCard.Visible = true;
+            if (this._webView is not null)
+            {
+                this._webView.Visible = false;
+            }
+
+            return;
+        }
+
+        this._overlayCard.Visible = false;
+        this.EnsureWebViewInitialized();
+        if (this._webView is null)
+        {
+            return;
+        }
+
+        this._webView.Visible = true;
+        var target = HostSetupFlow.BuildLocalAdminUri(this._adminBaseUrl, step).ToString();
+        if (forceReload || !string.Equals(this._lastNavigatedUrl, target, StringComparison.OrdinalIgnoreCase))
+        {
+            this._lastNavigatedUrl = target;
+            if (this._webView.CoreWebView2 is not null)
+            {
+                this._webView.CoreWebView2.Navigate(target);
+            }
+        }
+    }
+
+    private void EnsureWebViewInitialized()
+    {
+        if (this._webViewInitStarted)
+        {
+            return;
+        }
+
+        this._webViewInitStarted = true;
+        try
+        {
+            this._webView = new WebView2 { Dock = DockStyle.Fill };
+            this._contentHost.Controls.Add(this._webView);
+            this._webView.BringToFront();
+            _ = this.InitializeCoreWebView2Async();
+        }
+        catch (Exception)
+        {
+            this.SwitchToWebViewFallback();
+        }
+    }
+
+    private async Task InitializeCoreWebView2Async()
+    {
+        if (this._webView is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var userDataFolder = !string.IsNullOrWhiteSpace(localAppData)
+                ? Path.Combine(localAppData, "HNMO", "webview2-setup")
+                : Path.Combine(Path.GetTempPath(), "hnmo-webview2-setup");
+            var env = await CoreWebView2Environment.CreateAsync(userDataFolder: userDataFolder).ConfigureAwait(true);
+            await this._webView.EnsureCoreWebView2Async(env).ConfigureAwait(true);
+            if (this._webView.CoreWebView2 is null)
+            {
+                this.SwitchToWebViewFallback();
+                return;
+            }
+
+            var settings = this._webView.CoreWebView2.Settings;
+            settings.AreHostObjectsAllowed = false;
+            settings.AreDefaultContextMenusEnabled = false;
+            settings.AreDevToolsEnabled = false;
+
+            this._webView.CoreWebView2.NavigationStarting += this.OnCoreNavigationStarting;
+            this._webView.CoreWebView2.NewWindowRequested += (_, args) =>
+            {
+                args.Handled = true;
+                OpenExternal(args.Uri);
+            };
+
+            if (!string.IsNullOrWhiteSpace(this._lastNavigatedUrl))
+            {
+                this._webView.CoreWebView2.Navigate(this._lastNavigatedUrl);
+            }
+        }
+        catch (Exception)
+        {
+            this.SwitchToWebViewFallback();
+        }
+    }
+
+    private void SwitchToWebViewFallback()
+    {
+        this._webViewAvailable = false;
+        this.NavigateToStep(SetupWizardStep.FallbackBrowser, forceReload: false);
+    }
+
+    private void OnCoreNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
+    {
+        if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri))
+        {
+            e.Cancel = true;
+            return;
+        }
+
+        var adminPort = Uri.TryCreate(this._adminBaseUrl, UriKind.Absolute, out var adminUri) ? adminUri.Port : 8095;
+        var target = HostSetupFlow.ClassifyNavigation(uri, adminPort);
+        if (target == SetupNavigationTarget.AllowedEmbedded)
+        {
+            return;
+        }
+
+        e.Cancel = true;
+        OpenExternal(uri.ToString());
+        if (target == SetupNavigationTarget.GoogleOAuthExternal)
+        {
+            this._pendingExternalUri = uri;
+            this._waitingForGoogle = true;
+            this._googlePollTimer.Start();
+            this.NavigateToStep(SetupWizardStep.WaitingGoogleBrowser, forceReload: false);
+        }
+    }
+
+    private async Task PollGoogleAccountReadyAsync()
+    {
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"{this._adminBaseUrl}/api/host-setup/browser-status");
+            if (!string.IsNullOrWhiteSpace(this._hostSetupToken))
+            {
+                req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", this._hostSetupToken);
+            }
+
+            using var resp = await http.SendAsync(req).ConfigureAwait(true);
+            if (!resp.IsSuccessStatusCode)
+            {
+                return;
+            }
+
+            using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync().ConfigureAwait(true));
+            if (doc.RootElement.TryGetProperty("hostAccountReady", out var ready) && ready.ValueKind == JsonValueKind.True)
+            {
+                this._googlePollTimer!.Stop();
+                this._waitingForGoogle = false;
+                this.HostAccountDetected?.Invoke(this, EventArgs.Empty);
+                await this.RedeemOneTimeCodeAndOpenFinishSetupAsync().ConfigureAwait(true);
+            }
+        }
+        catch (Exception)
+        {
+        }
+    }
+
+    private async Task RedeemOneTimeCodeAndOpenFinishSetupAsync()
+    {
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"{this._adminBaseUrl}{HostSetupFlow.EmbeddedCodeIssuePath}");
+            if (!string.IsNullOrWhiteSpace(this._hostSetupToken))
+            {
+                req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", this._hostSetupToken);
+            }
+
+            using var resp = await http.SendAsync(req).ConfigureAwait(true);
+            if (!resp.IsSuccessStatusCode)
+            {
+                var body = await resp.Content.ReadAsStringAsync().ConfigureAwait(true);
+                if (body.Contains("requiresTwoFactor", StringComparison.OrdinalIgnoreCase) && this._webView?.CoreWebView2 is not null)
+                {
+                    this._overlayCard.Visible = false;
+                    this._webView.Visible = true;
+                    this._webView.CoreWebView2.Navigate($"{this._adminBaseUrl}/login?next={Uri.EscapeDataString(HostSetupFlow.FinishSetupPath)}");
+                    return;
+                }
+
+                this.NavigateToStep(SetupWizardStep.FinishSetup, forceReload: true);
+                return;
+            }
+
+            using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync().ConfigureAwait(true));
+            var code = doc.RootElement.TryGetProperty("code", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() : null;
+            if (string.IsNullOrWhiteSpace(code) || this._webView?.CoreWebView2 is null)
+            {
+                this.NavigateToStep(SetupWizardStep.FinishSetup, forceReload: true);
+                return;
+            }
+
+            var redeemUrl = $"{this._adminBaseUrl}{HostSetupFlow.EmbeddedCodeRedeemPath}?code={Uri.EscapeDataString(code)}&next={Uri.EscapeDataString(HostSetupFlow.FinishSetupPath)}";
+            this._overlayCard.Visible = false;
+            this._webView.Visible = true;
+            this._webView.CoreWebView2.Navigate(redeemUrl);
+        }
+        catch (Exception)
+        {
+            this.NavigateToStep(SetupWizardStep.FinishSetup, forceReload: true);
+        }
+    }
+
+    private static Button MakeToolbarButton(string text)
+    {
+        var btn = new Button
+        {
+            Text = text,
+            AutoSize = true,
+            FlatStyle = FlatStyle.Flat,
+            BackColor = BgButton,
+            ForeColor = TextLight,
+            Font = new Font("Segoe UI", 9f),
+            Padding = new Padding(8, 2, 8, 2),
+            Margin = new Padding(0, 0, 8, 0),
+        };
+        btn.FlatAppearance.BorderColor = ButtonBorder;
+        btn.FlatAppearance.BorderSize = 1;
+        return btn;
+    }
+
+    private static void OpenExternal(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch (Exception)
+        {
+        }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            this._googlePollTimer!.Stop();
+            this._googlePollTimer.Dispose();
+            this._checklistPollTimer!.Stop();
+            this._checklistPollTimer.Dispose();
+            this._webView?.Dispose();
+        }
+
+        base.Dispose(disposing);
+    }
+}

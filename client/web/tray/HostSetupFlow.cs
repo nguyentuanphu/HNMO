@@ -10,6 +10,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 /// <summary>Current setup step shown inside the launcher window (shared by Windows and Linux/macOS).</summary>
 public enum SetupWizardStep
@@ -164,6 +165,102 @@ public static class HostSetupFlow
         return SetupNavigationTarget.AllowedEmbedded;
     }
 
+    /// <summary>
+    /// Reads <c>save/host-setup-checklist.json</c> and returns whether setup is finished or skipped.
+    /// Recognizes <see cref="SetupWizardService"/> fields (<c>WizardCompleted</c>, <c>CompletedAtUtc</c>,
+    /// <c>WizardDismissed</c>) and treats a missing checklist file on an existing host with an admin account
+    /// (e.g. upgraded from 1.0.9) as already configured so setup does not auto-open unprompted.
+    /// </summary>
+    /// <param name="saveDirectory">Path to the host <c>save</c> directory.</param>
+    /// <param name="hasAdminAccount">Whether at least one host admin account already exists.</param>
+    /// <returns><see langword="true"/> when setup is finished, skipped, or pre-existing.</returns>
+    public static bool IsChecklistCompletedOrSkipped(string? saveDirectory, bool hasAdminAccount)
+    {
+        if (string.IsNullOrWhiteSpace(saveDirectory))
+        {
+            return false;
+        }
+
+        var path = Path.Combine(saveDirectory, "host-setup-checklist.json");
+        if (!File.Exists(path))
+        {
+            return hasAdminAccount;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllBytes(path));
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return false;
+            }
+
+            if (HasTrueBool(root, "WizardCompleted")
+                || HasTrueBool(root, "wizardCompleted")
+                || HasTrueBool(root, "completed")
+                || HasTrueBool(root, "WizardDismissed")
+                || HasTrueBool(root, "wizardDismissed"))
+            {
+                return true;
+            }
+
+            if (HasNonEmptyString(root, "CompletedAtUtc") || HasNonEmptyString(root, "completedAtUtc"))
+            {
+                return true;
+            }
+
+            return false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Persists <c>WizardDismissed = true</c> into <c>save/host-setup-checklist.json</c> (preserving existing fields)
+    /// so clicking Later/Skip is remembered across launcher restarts.
+    /// </summary>
+    /// <param name="saveDirectory">Path to the host <c>save</c> directory.</param>
+    public static void MarkChecklistDismissed(string? saveDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(saveDirectory))
+        {
+            return;
+        }
+
+        try
+        {
+            Directory.CreateDirectory(saveDirectory);
+            var path = Path.Combine(saveDirectory, "host-setup-checklist.json");
+            JsonObject obj;
+            if (File.Exists(path))
+            {
+                obj = JsonNode.Parse(File.ReadAllText(path)) as JsonObject ?? new JsonObject();
+            }
+            else
+            {
+                obj = new JsonObject();
+            }
+
+            obj["WizardDismissed"] = true;
+            obj["DismissedAtUtc"] = DateTime.UtcNow.ToString("O");
+            File.WriteAllText(path, obj.ToJsonString());
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+        }
+    }
+
+    private static bool HasTrueBool(JsonElement root, string name)
+        => root.TryGetProperty(name, out var prop) && prop.ValueKind == JsonValueKind.True;
+
+    private static bool HasNonEmptyString(JsonElement root, string name)
+        => root.TryGetProperty(name, out var prop)
+            && prop.ValueKind == JsonValueKind.String
+            && !string.IsNullOrWhiteSpace(prop.GetString());
+
     /// <summary>Reads Discord and Zalo links from <c>save/hub-community-links.json</c> (disabled/missing/invalid = <see langword="null"/>).</summary>
     /// <param name="saveDirectory">Path to the host <c>save</c> directory.</param>
     /// <returns>Validated <see cref="LauncherCommunityLinks"/>.</returns>
@@ -188,7 +285,7 @@ public static class HostSetupFlow
                 ? cfgProp
                 : root;
 
-            if (config.TryGetProperty("enabled", out var enabledProp) && enabledProp.ValueKind == JsonValueKind.False)
+            if (config.TryGetProperty("masterEnabled", out var masterProp) && masterProp.ValueKind == JsonValueKind.False)
             {
                 return new LauncherCommunityLinks(null, null);
             }
@@ -241,7 +338,11 @@ public static class HostSetupFlow
     /// <summary>Localized EN/VI labels for the embedded Setup view, Google wait state, fallback, and Quick Help.</summary>
     public static class Text
     {
-        public static string SetupTitle(bool vi) => vi ? "Thiết lập máy chủ" : "Server Setup";
+        public static string SetupTitle(bool vi) => vi ? "Thiết lập server" : "Server Setup";
+
+        public static string LaterButton(bool vi) => vi ? "Để sau" : "Later";
+
+        public static string BackToLauncherButton(bool vi) => vi ? "Quay lại cửa sổ chính" : "Back to launcher";
 
         public static string SettingsSetupButton(bool vi) => vi ? "Thiết lập..." : "Setup...";
 
