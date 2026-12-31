@@ -16,6 +16,7 @@ using HNMO.Integrity;
 using HNMO.Interfaces;
 using HNMO.Interfaces.SignedStudio;
 using HNMO.Security.Core;
+using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -40,12 +41,27 @@ public static class MapStudioEndpoints
     public static IServiceCollection AddMapStudioServices(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
-        services.TryAddSingleton(_ =>
-        {
-            var packsDir = Path.Combine(AppContext.BaseDirectory, "save", "studio-packs");
-            return new MapOverridePackStore(packsDir);
-        });
+        services.TryAddSingleton(sp => new MapOverridePackStore(ResolveStudioPacksDirectory(sp)));
         return services;
+    }
+
+    internal static string ResolveStudioPacksDirectory(IServiceProvider sp)
+    {
+        var settings = sp.GetService<IHostSettingsService>();
+        var saveDir = (settings is not null && !string.IsNullOrWhiteSpace(settings.SettingsFilePath))
+            ? (Path.GetDirectoryName(Path.GetFullPath(settings.SettingsFilePath))
+                ?? Path.Combine(AppContext.BaseDirectory, "save"))
+            : (Path.GetDirectoryName(Path.GetFullPath(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory)))
+                ?? Path.Combine(AppContext.BaseDirectory, "save"));
+        return Path.Combine(saveDir, "studio-packs");
+    }
+
+    internal static Dictionary<string, byte[]> BuildTrustedKeys()
+    {
+        var trustedKeys = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        AddTrustedKey(trustedKeys, IntegrityVerifier.LoadEmbeddedLicenceKeyPem());
+        AddTrustedKey(trustedKeys, IntegrityVerifier.LoadEmbeddedPublicKeyPem());
+        return trustedKeys;
     }
 
     /// <summary>
@@ -94,9 +110,7 @@ public static class MapStudioEndpoints
             }, JsonOptions);
         }
 
-        var trustedKeys = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-        AddTrustedKey(trustedKeys, IntegrityVerifier.LoadEmbeddedLicenceKeyPem());
-        AddTrustedKey(trustedKeys, IntegrityVerifier.LoadEmbeddedPublicKeyPem());
+        var trustedKeys = BuildTrustedKeys();
 
         var verifiedSwitches = new Dictionary<string, bool>(StringComparer.Ordinal)
         {
