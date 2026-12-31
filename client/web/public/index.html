@@ -198,6 +198,11 @@
     .hud-status #heroName { font-weight: 600; color: var(--text); max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .hud-status #fps { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
     .hud-sep { width: 1px; height: 14px; background: var(--line); margin: 0 3px; }
+    @media (max-width: 600px) {
+      .hud-status { padding: 0 8px; gap: 5px; font-size: 11.5px; }
+      .hud-status #heroName { max-width: 96px; }
+      .hud-status #fps { font-size: 11px; }
+    }
     /* The new-player guide waiting as a button while its panel is closed (ui/onboardingWindow.ts). */
     .hnmo-guide-button { position: fixed; z-index: 24; left: max(12px, env(safe-area-inset-left, 0px)); top: calc(max(calc(5.5vh + 6px), env(safe-area-inset-top, 0px)) + 42px); height: 28px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--gold); background: var(--panel); color: #ffe9a8; font: 600 12px system-ui, sans-serif; cursor: pointer; }
     .hnmo-guide-button:hover { background: #2a2414; }

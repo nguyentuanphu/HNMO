@@ -713,7 +713,7 @@ export class SettingsWindow {
         this.extras.switchCharRow = row;
       }
       if (this.actions.switchServer) {
-        const row = this.actionRow('hnmo_switch_server', vi ? 'Đổi máy chủ' : 'Switch server', vi ? 'Đổi' : 'Switch', () => {
+        const row = this.actionRow('hnmo_switch_server', vi ? 'Đổi server' : 'Switch server', vi ? 'Đổi' : 'Switch', () => {
           this.close();
           this.actions.switchServer?.();
         });
