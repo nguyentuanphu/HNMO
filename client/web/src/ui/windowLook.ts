@@ -5,7 +5,7 @@
 // - s9 (Season 9): bronze & red
 // - arena: follows the active client season
 
-import { addWebStyle, compileArtSheet, type RmlDocument } from './rml.js';
+import { addWebStyle, type RmlDocument } from './rml.js';
 
 export type WindowLookSeason = 's6' | 'classic' | 's9';
 export type WindowLookKind =
@@ -143,34 +143,33 @@ function buildSharedCss(p: WindowLookPalette): string {
 #panel .modern-icon-btn-px, #panel .inv-btn, #panel .info-btn {
   z-index: 5 !important;
 }
-#panel .modern-icon-btn-px, #panel .inv-btn, #panel .info-btn {
-  top: 394px !important;
-  width: 31px !important;
-  height: 23px !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
+#panel .modern-icon-btn-px {
   border: 1px solid var(--m3) !important;
-  background-color: var(--a2) !important;
-  background-position: center !important;
-  background-repeat: no-repeat !important;
-  background-size: contain !important;
+  background: linear-gradient(180deg, var(--a1), var(--a2) 48%, var(--a3) 52%, var(--a2)) !important;
   box-shadow: 0 0 0 1px #000, inset 0 1px 0 rgba(255,255,255,.25) !important;
   color: #ffffff !important;
+  font-weight: 800 !important;
   text-shadow: 0 1px 2px #000 !important;
 }
 #panel .inv-btn.hidden, #panel .info-btn.hidden { display: none !important; }
-#panel .inv-btn-exit, #panel .chainfo-btn-exit, #panel .info-btn-exit { left: 22px !important; }
-#panel .inv-btn-repair, #panel .chainfo-btn-quest, #panel .info-btn-quest { left: 57px !important; }
-#panel .inv-btn-myshop, #panel .chainfo-btn-pet, #panel .info-btn-pet { left: 92px !important; }
-#panel .inv-btn-expand, #panel .chainfo-btn-masterlevel, #panel .info-btn-masterlevel { left: 127px !important; }
 #panel .modern-icon-btn-glyph-px, #panel .btn-exit-label {
-  display: none !important;
+  color: #ffffff !important;
+  text-shadow: 0 1px 2px #000 !important;
 }
 `;
 }
 
+const DOCKED_BOTTOM_BUTTONS_CSS = `
+#panel .modern-icon-btn-px { top: 394px !important; width: 31px !important; height: 23px !important; }
+#panel .inv-btn, #panel .info-btn { top: 392px !important; }
+#panel .inv-btn-exit, #panel .chainfo-btn-exit, #panel .info-btn-exit { left: 22px !important; }
+#panel .inv-btn-repair, #panel .chainfo-btn-quest, #panel .info-btn-quest { left: 57px !important; }
+#panel .inv-btn-myshop, #panel .chainfo-btn-pet, #panel .info-btn-pet { left: 92px !important; }
+#panel .inv-btn-expand, #panel .chainfo-btn-masterlevel, #panel .info-btn-masterlevel { left: 127px !important; }
+`;
+
 const INVENTORY_CSS = `
+${DOCKED_BOTTOM_BUTTONS_CSS}
 #panel .inv-header-rail {
   position: absolute !important; left: 24px !important; right: 24px !important; top: 7px !important; width: 142px !important; height: 22px !important;
   background: none !important; border: 0 !important; box-shadow: none !important; z-index: 4 !important;
@@ -210,7 +209,6 @@ const INVENTORY_CSS = `
 }
 #panel .equip-slot:not(.no-art) {
   background-color: #0c0d0e !important;
-  background-image: none !important;
   border: 1.5px solid var(--m3) !important;
   box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #000, inset 0 3px 6px rgba(0,0,0,.78) !important;
   z-index: 0;
@@ -237,7 +235,7 @@ const INVENTORY_CSS = `
   z-index: 2;
   display: flex !important; align-items: center !important;
 }
-#panel #gold_bg::before {
+#panel #gold_bg::before, #panel #their_gold_bg::before, #panel #mix_zen_bg::before {
   content: "Zen";
   position: relative; left: 10px;
   padding-left: 17px;
@@ -269,6 +267,7 @@ const INVENTORY_CSS = `
 `;
 
 const CHARACTER_CSS = `
+${DOCKED_BOTTOM_BUTTONS_CSS}
 #panel #name {
   top: 7px !important; left: 24px !important; width: 142px !important; height: 22px !important; line-height: 22px !important;
   padding: 0 4px !important; margin: 0 !important; text-align: center !important;
@@ -464,7 +463,7 @@ const DOCKED_ITEM_CSS = `
   box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #000 !important;
   z-index: 2;
 }
-#panel #gold_bg::before {
+#panel #gold_bg::before, #panel #their_gold_bg::before, #panel #mix_zen_bg::before {
   content: "Zen";
   position: relative; left: 8px; padding-left: 17px;
   background: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='7' fill='%23f6c445' stroke='%234a2b00' stroke-width='1.2'/%3E%3Ccircle cx='8' cy='8' r='4.6' fill='%23ffd966' stroke='%23b57612' stroke-width='0.9'/%3E%3Ctext x='8' y='10.8' text-anchor='middle' font-family='sans-serif' font-size='7.5' font-weight='900' fill='%23784604'%3EZ%3C/text%3E%3C/svg%3E") left center / 13px 13px no-repeat;
@@ -551,28 +550,6 @@ function cssForKind(kind: WindowLookKind): string {
   }
 }
 
-const BUTTON_ICON_SHEETS = `
-@spritesheet hnmo-btn-exit-sheet { src: "../../../newui_exit_00.tga"; hnmo-btn-exit: 0px 0px 36px 29px; }
-@spritesheet hnmo-btn-repair-sheet { src: "../../../newui_repair_00.tga"; hnmo-btn-repair: 0px 0px 36px 29px; }
-@spritesheet hnmo-btn-expand-sheet { src: "../../../newui_expansion_btn.tga"; hnmo-btn-expand: 0px 0px 36px 29px; }
-@spritesheet hnmo-btn-myshop-open-sheet { src: "../../../newui_Bt_openshop.tga"; hnmo-btn-myshop-open: 0px 0px 36px 29px; }
-@spritesheet hnmo-btn-myshop-close-sheet { src: "../../../newui_Bt_closeshop.tga"; hnmo-btn-myshop-close: 0px 0px 36px 29px; }
-@spritesheet hnmo-btn-quest-sheet { src: "../../../newui_chainfo_btn_quest.tga"; hnmo-btn-quest: 0px 0px 36px 29px; }
-@spritesheet hnmo-btn-pet-sheet { src: "../../../newui_chainfo_btn_pet.tga"; hnmo-btn-pet: 0px 0px 36px 29px; }
-@spritesheet hnmo-btn-master-sheet { src: "../../../newui_chainfo_btn_master.tga"; hnmo-btn-master: 0px 0px 36px 29px; }
-`;
-
-const BUTTON_ICON_RULES = `
-#panel .inv-btn-exit, #panel .chainfo-btn-exit, #panel .info-btn-exit { decorator: image(hnmo-btn-exit); }
-#panel .inv-btn-repair { decorator: image(hnmo-btn-repair); }
-#panel .inv-btn-myshop { decorator: image(hnmo-btn-myshop-open); }
-#panel .inv-btn-myshop.close-mode { decorator: image(hnmo-btn-myshop-close); }
-#panel .inv-btn-expand { decorator: image(hnmo-btn-expand); }
-#panel .chainfo-btn-quest, #panel .info-btn-quest { decorator: image(hnmo-btn-quest); }
-#panel .chainfo-btn-pet, #panel .info-btn-pet { decorator: image(hnmo-btn-pet); }
-#panel .chainfo-btn-masterlevel, #panel .info-btn-masterlevel { decorator: image(hnmo-btn-master); }
-`;
-
 export function applyApprovedWindowLook(
   doc: RmlDocument,
   kind: WindowLookKind,
@@ -586,15 +563,6 @@ export function applyApprovedWindowLook(
   }
   const palette = WINDOW_LOOK_PALETTES[resolveWindowLookSeason(season)];
   addWebStyle(doc, `${buildSharedCss(palette)}\n${cssForKind(kind)}`);
-  if (typeof fetch === 'function') {
-    void compileArtSheet(
-      kind === 'inventory' || kind === 'docked-item' ? 'my_inventory.rcss' : 'character_info.rcss',
-      BUTTON_ICON_SHEETS,
-      BUTTON_ICON_RULES,
-    ).then(({ css }) => {
-      if (css) addWebStyle(doc, css);
-    }).catch(() => {});
-  }
   if (typeof panel.insertAdjacentHTML === 'function' && typeof panel.querySelector === 'function' && !panel.querySelector('.hnmo-approved-frame')) {
     const showHeader = kind !== 'menu' || Boolean(doc.$('#title, .title, .sys-title'));
     panel.insertAdjacentHTML('afterbegin', `${buildApprovedFrameSvg(palette)}${showHeader ? buildApprovedHeadSvg(palette) : ''}`);

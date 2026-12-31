@@ -60,6 +60,28 @@ test('applyApprovedWindowLook styles inventory, character, docked-item, party, g
       assert.ok(classes.has('hnmo-approved-panel'), `${season}/${kind} missing class`);
       assert.ok(insertedHtml.includes('hnmo-approved-frame'), `${season}/${kind} missing SVG frame`);
       assert.ok(styles.length === 1 && styles[0].includes('--m3:'), `${season}/${kind} missing palette CSS`);
+      if (kind !== 'inventory' && kind !== 'character') {
+        assert.ok(!styles[0].includes('top: 394px'), `${season}/${kind} must not force Bag/Character button top:394px`);
+      }
+      if (kind === 'docked-item') {
+        assert.ok(styles[0].includes('#their_gold_bg::before') && styles[0].includes('#mix_zen_bg::before'), 'Zen label must cover their_gold_bg and mix_zen_bg');
+      }
     }
   }
+
+  // Season 9 with a native Season 9 RML frame must be left untouched.
+  const s9Classes = new Set();
+  let s9Inserted = '';
+  const s9Panel = {
+    classList: { add: (c) => s9Classes.add(c) },
+    querySelector: () => null,
+    insertAdjacentHTML: (_pos, html) => { s9Inserted = html; },
+  };
+  applyApprovedWindowLook(
+    { seasonNine: { width: 190, height: 429, top: 0 }, host: { shadowRoot: { append: () => {} } }, $: () => s9Panel },
+    'inventory',
+    's9',
+  );
+  assert.equal(s9Classes.size, 0);
+  assert.equal(s9Inserted, '');
 });
