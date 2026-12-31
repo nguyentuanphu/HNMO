@@ -223,6 +223,33 @@ public sealed class HostBlockCoordinator
                         }
                     }
                 }
+                else if (this._state == HostBlockState.NoticeCountdown
+                    && persistedStartedUtc is { } prior
+                    && prior <= evalNow
+                    && Math.Abs(((prior + this._gracePeriod) - (this._shutdownAtUtc ?? DateTimeOffset.MinValue)).TotalSeconds) > 1.0)
+                {
+                    var remaining = (prior + this._gracePeriod) - evalNow;
+                    if (remaining <= TimeSpan.Zero)
+                    {
+                        this._countdownCts?.Cancel();
+                        this._countdownCts?.Dispose();
+                        this._countdownCts = null;
+                        this._countdownTask = null;
+                        this._state = HostBlockState.StoppedBlocked;
+                        this._shutdownAtUtc = null;
+                        newState = this._state;
+                        this.ScheduleUntilExpiryLocked(representative!);
+                    }
+                    else
+                    {
+                        this._shutdownAtUtc = prior + this._gracePeriod;
+                        this._countdownCts?.Cancel();
+                        this._countdownCts?.Dispose();
+                        var cts = new CancellationTokenSource();
+                        this._countdownCts = cts;
+                        this._countdownTask = taskToStart = this.RunCountdownAsync(cts, representative!, remaining);
+                    }
+                }
                 else if (this._state == HostBlockState.StoppedBlocked)
                 {
                     this.ScheduleUntilExpiryLocked(representative!);

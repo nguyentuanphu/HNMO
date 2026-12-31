@@ -62,7 +62,9 @@ internal sealed class HostBlockHostedService(IServiceProvider services, ILogger<
             {
                 while (await timer.WaitForNextTickAsync(token).ConfigureAwait(false))
                 {
-                    HostBlockCoordinator.Shared.EvaluatePolicy(DeveloperHub.EvaluateFeaturePolicy());
+                    HostBlockCoordinator.Shared.EvaluatePolicy(
+                        DeveloperHub.EvaluateFeaturePolicy(),
+                        persistedStartedUtc: TryReadPersistedStartedUtc());
                 }
             }
             catch (OperationCanceledException)
