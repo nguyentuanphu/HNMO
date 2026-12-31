@@ -440,38 +440,43 @@ export class CharacterWindow {
     panel.classList.toggle('has-levelup-points', hasLevelUpPoints);
     panel.classList.toggle('has-fruit-points', hasFruitActivity);
 
+    const setPair = (parent: HTMLElement, raw: string, sep: string, kClass: string, vClass: string): void => {
+      const idx = raw.indexOf(sep);
+      if (idx <= 0) return;
+      const left = raw.slice(0, idx).trim();
+      const right = raw.slice(idx + 1).trim();
+      let k = parent.querySelector<HTMLElement>(`:scope > .${kClass}`);
+      let v = parent.querySelector<HTMLElement>(`:scope > .${vClass}`);
+      if (!k || !v) {
+        parent.textContent = '';
+        k = document.createElement('span');
+        k.className = kClass;
+        v = document.createElement('span');
+        v.className = vClass;
+        parent.append(k, v);
+      }
+      if (k.textContent !== left) k.textContent = left;
+      if (v.textContent !== right) v.textContent = right;
+    };
+
     const levelEl = panel.querySelector<HTMLElement>('.level-text');
     if (levelEl) {
-      const raw = levelEl.textContent ?? '';
-      const bar = raw.indexOf('|');
-      if (bar > 0) {
-        const left = raw.slice(0, bar).trim();
-        const right = raw.slice(bar + 1).trim();
-        levelEl.textContent = '';
-        const k = document.createElement('span');
-        k.className = 'level-k';
-        k.textContent = left;
-        const v = document.createElement('span');
-        v.className = 'level-v';
-        v.textContent = right;
-        levelEl.append(k, v);
-      }
+      setPair(levelEl, this.model.level_text || (levelEl.textContent ?? ''), '|', 'level-k', 'level-v');
     }
 
-    for (const span of panel.querySelectorAll<HTMLElement>('.attr-lines > span')) {
-      const raw = span.textContent ?? '';
-      const colon = raw.indexOf(':');
-      if (colon <= 0) continue;
-      const left = raw.slice(0, colon).trim();
-      const right = raw.slice(colon + 1).trim();
-      span.textContent = '';
-      const k = document.createElement('span');
-      k.className = 'line-k';
-      k.textContent = left;
-      const v = document.createElement('span');
-      v.className = 'line-v';
-      v.textContent = right;
-      span.append(k, v);
+    const lineGroups: [string, StatLine[]][] = [
+      ['.attr-lines-str > span', this.model.str_lines],
+      ['.attr-lines-agi > span', this.model.agi_lines],
+      ['.attr-lines-vit > span', this.model.vit_lines],
+      ['.attr-lines-ene > span', this.model.ene_lines],
+      ['.attr-lines-cmd > span', (this.model.cmd_lines as StatLine[] | undefined) ?? []],
+    ];
+    for (const [selector, lines] of lineGroups) {
+      const spans = panel.querySelectorAll<HTMLElement>(selector);
+      spans.forEach((span, index) => {
+        const raw = lines[index]?.text ?? span.textContent ?? '';
+        setPair(span, raw, ':', 'line-k', 'line-v');
+      });
     }
   }
 
