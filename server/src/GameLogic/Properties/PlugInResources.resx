@@ -3137,4 +3137,22 @@
   <data name="RateTuning_ZenTableEnabled_Description" xml:space="preserve">
     <value>There is no Zen-per-map table editor in this panel yet; this switch only uses a table imported from server files.</value>
   </data>
+  <data name="EventInventoryFeaturePlugIn_Name" xml:space="preserve">
+    <value>Event Inventory (32 slots)</value>
+  </data>
+  <data name="EventInventoryFeaturePlugIn_Description" xml:space="preserve">
+    <value>Dedicated 32-slot Season 9 event bag backed by AssetOperation rows (off by default).</value>
+  </data>
+  <data name="EventInventorySettings_Enabled_Name" xml:space="preserve">
+    <value>Enabled</value>
+  </data>
+  <data name="EventInventorySettings_Enabled_Description" xml:space="preserve">
+    <value>Turns the 32-slot Event Inventory on or off. Off by default.</value>
+  </data>
+  <data name="EventInventorySettings_SeasonNineOnly_Name" xml:space="preserve">
+    <value>Season 9 only</value>
+  </data>
+  <data name="EventInventorySettings_SeasonNineOnly_Description" xml:space="preserve">
+    <value>When enabled, the Event Inventory is active only on the Season 9 realm.</value>
+  </data>
 </root>

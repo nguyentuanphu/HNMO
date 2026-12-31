@@ -7671,5 +7671,23 @@ namespace HNMO.GameLogic.Properties {
         ///   Looks up a localized string similar to There is no Zen-per-map table editor in this panel yet; this switch only uses a table imported from server files..
         /// </summary>
         public static string RateTuning_ZenTableEnabled_Description => ResourceManager.GetString("RateTuning_ZenTableEnabled_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized EventInventoryFeaturePlugIn_Name text.</summary>
+        public static string EventInventoryFeaturePlugIn_Name => ResourceManager.GetString("EventInventoryFeaturePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized EventInventoryFeaturePlugIn_Description text.</summary>
+        public static string EventInventoryFeaturePlugIn_Description => ResourceManager.GetString("EventInventoryFeaturePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized EventInventorySettings_Enabled_Name text.</summary>
+        public static string EventInventorySettings_Enabled_Name => ResourceManager.GetString("EventInventorySettings_Enabled_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized EventInventorySettings_Enabled_Description text.</summary>
+        public static string EventInventorySettings_Enabled_Description => ResourceManager.GetString("EventInventorySettings_Enabled_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized EventInventorySettings_SeasonNineOnly_Name text.</summary>
+        public static string EventInventorySettings_SeasonNineOnly_Name => ResourceManager.GetString("EventInventorySettings_SeasonNineOnly_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized EventInventorySettings_SeasonNineOnly_Description text.</summary>
+        public static string EventInventorySettings_SeasonNineOnly_Description => ResourceManager.GetString("EventInventorySettings_SeasonNineOnly_Description", resourceCulture)!;
     }
 }
