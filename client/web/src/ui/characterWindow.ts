@@ -9,16 +9,18 @@ import { addWebStyle, openDocument, prepareDocument } from './rml.js';
 import type { RmlDocument, RmlModel } from './rml.js';
 import { ItemTooltipView } from './itemTooltipView.js';
 import type { Connection } from '../net/connection.js';
+import { read, type PacketValues } from '../net/packets.js';
 import { currentSeason } from '../dataRoot.js';
 import type { CharacterStats } from '../game/stats.js';
 import { EQUIPMENT_SLOTS, type Inventory } from '../game/inventory.js';
 import { itemCombatValues, loadTooltipData, type TooltipLine } from '../game/itemTooltip.js';
 import { loadSkillData, skillInfo } from '../game/skills.js';
-import { BaseClass, characterSheet, type CharacterSheet, type HeroStats, type LineSource, type WornItem } from '../game/characterCalc.js';
+import { BaseClass, characterSheet, withServerValues, type CharacterSheet, type HeroStats, type LineSource, type ServerCharacterValues, type WornItem } from '../game/characterCalc.js';
 import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
 import { currentLanguage, localText, onLanguageChange } from '../i18n.js';
 import { measureText, panelTextPx, textScale, uiScale, fittedPanelScale, fittedDockTop, framedTop } from './nativeText.js';
 import { dockedPanelWidth, SEASON_NINE_UNIT } from './seasonNineLayout.js';
+import { refusedInArena } from './serverAnswer.js';
 
 const PANEL_WIDTH = 190; // CHAINFO_WINDOW_WIDTH
 const PANEL_HEIGHT = 429;
@@ -31,6 +33,7 @@ const WEB_CSS = `
 .level-text.counter-scaled { top: 56px; }
 `;
 const PVP_NEUTRAL = 3;   // CHARACTER::PK of a player who killed no one
+const VALUES_REQUEST_MS = 1000; // items, effects and skills change the server's values while the window is open
 const REFRESH_MS = 100;  // the desktop syncs every frame; the class/server crossfade needs a steady tick
 
 // GetCharacterClassText, by base class and class step (1 to 3).
@@ -47,10 +50,10 @@ const CLASS_NAMES: string[][] = [
 // The desktop's texts (Localization/Game.en.resx), by their accessor names.
 const T = {
   STR: 'STR', AGI: 'AGI', STA: 'STA', ENG: 'ENG', Command: 'Command',
-  LevelUResetsU: 'Level: %d | Resets: %d', EXPI64dI64d: 'EXP:%d / %d', PointD: 'Point: %d', FruitChance: 'Fruit chance: +%d%% | -%d%%',
+  LevelUResetsU: 'Level: %d | Resets: %d', EXPI64dI64d: 'EXP: %d / %d', PointD: 'Point: %d', FruitChance: 'Fruit chance: +%d%% | -%d%%',
   StatPointsDDDD: 'Added %d/%d | Removed %d/%d',
-  DmgRateDDD: 'Dmg(rate): %d~%d (%d)', DmgDD: 'Dmg: %d~%d', AttackRateDD: 'Attack rate: %d (+%d)', AttackRateD: 'Attack rate: %d',
-  DefenseRateDDD: 'Defense (rate):%d (%d +%d)', DefenseRateDD: 'Defense (rate):%d (%d)', DefenseDD: 'Defense: %d (+%d)',
+  DmgRateDDD: 'Dmg (rate): %d~%d (%d)', DmgDD: 'Dmg: %d~%d', AttackRateDD: 'Attack rate: %d (+%d)', AttackRateD: 'Attack rate: %d',
+  DefenseRateDDD: 'Defense (rate): %d (%d +%d)', DefenseRateDD: 'Defense (rate): %d (%d)', DefenseDD: 'Defense: %d (+%d)',
   DefenseD: 'Defense: %d', AttackSpeedD: 'Attack speed: %d', DefenseRateDD2110: 'Defense rate: %d (+%d)',
   DefenseRateD: 'Defense rate: %d', HPDD: 'HP: %d / %d', MeleeDamageD: 'Melee Damage: %d%%', ManaDD: 'Mana: %d / %d',
   WizardryDmgDDD: 'Wizardry Dmg: %d~%d (+%d)', WizardryDmgDD216: 'Wizardry Dmg: %d~%d',
@@ -177,10 +180,13 @@ export class CharacterWindow {
   private timer: number | null = null;
   private stops: (() => unknown)[] = [];
   private sheet: CharacterSheet | null = null;
+  /** What the server fights with; null as long as it sent nothing since the window opened. */
+  private serverValues: ServerCharacterValues | null = null;
   private hovered = NO_HINT;
   private hoverTarget: Element | null = null;
   private masterLevelEnabled: () => boolean = () => false;
-  private masterLevel: () => number = () => 0;
+  /** The master level of the own character, 0 without one. */
+  masterLevel: () => number = () => 0;
 
   constructor(options: CharacterWindowOptions) {
     this.options = options;
@@ -212,6 +218,7 @@ export class CharacterWindow {
     };
     this.syncLabels();
     // Get the document and data ready in the background, so it opens at once.
+    (options.connection as { onPacket?: (cb: (bytes: Uint8Array) => void) => void } | undefined)?.onPacket?.((bytes) => this.receiveValues(bytes));
     prepareDocument('character_info').catch((error: unknown) => console.warn('Interface', error));
     window.addEventListener('keydown', (event) => {
       if (event.key === 'Escape' && this.isOpen) this.close();
@@ -302,6 +309,11 @@ export class CharacterWindow {
         this.refresh();
       }),
     ];
+    if (!refusedInArena(true)) {
+      this.requestValues();
+      const valuesTimer = window.setInterval(() => this.requestValues(), VALUES_REQUEST_MS);
+      this.stops.push(() => window.clearInterval(valuesTimer));
+    }
     this.syncRealmFeatures();
     this.timer = window.setInterval(() => this.refresh(), REFRESH_MS);
     this.place();
@@ -324,6 +336,7 @@ export class CharacterWindow {
     this.timer = null;
     for (const stop of this.stops) stop();
     this.stops = [];
+    this.serverValues = null;
     this.doc.close();
     this.doc = null;
     this.panel = null;
@@ -408,6 +421,26 @@ export class CharacterWindow {
     };
   }
 
+  private requestValues(): void {
+    if (refusedInArena(true)) return;
+    this.options.connection.send('ClientToServer', 'HnmoCharacterValuesRequest', {});
+  }
+
+  /** HnmoCharacterValues (F5 79), the answer to requestValues. */
+  private receiveValues(bytes: Uint8Array): void {
+    if (!this.doc || bytes.length < 5 || bytes[0] !== 0xc1 || bytes[2] !== 0xf5 || bytes[3] !== 0x79) return;
+    const packet: PacketValues = read('ServerToClient', 'HnmoCharacterValues', bytes);
+    const value = (name: string) => Number(packet[name] ?? 0);
+    this.serverValues = {
+      minimumPhysicalDamage: value('MinimumPhysicalDamage'), maximumPhysicalDamage: value('MaximumPhysicalDamage'),
+      minimumWizardryDamage: value('MinimumWizardryDamage'), maximumWizardryDamage: value('MaximumWizardryDamage'),
+      minimumCurseDamage: value('MinimumCurseDamage'), maximumCurseDamage: value('MaximumCurseDamage'),
+      attackRate: value('AttackRate'), attackRatePvp: value('AttackRatePvp'),
+      defense: value('Defense'), defenseRate: value('DefenseRate'), defenseRatePvp: value('DefenseRatePvp'),
+    };
+    this.refresh();
+  }
+
   private equipment(level: number): (WornItem | null)[] {
     const worn: (WornItem | null)[] = [];
     for (let slot = 0; slot < EQUIPMENT_SLOTS; slot++) {
@@ -432,7 +465,9 @@ export class CharacterWindow {
     const hero = this.hero();
     const skillNumber = this.options.currentSkill?.() ?? 0;
     const skill = skillNumber > 0 ? { number: skillNumber, damage: skillInfo(skillNumber)?.damage ?? 0 } : null;
-    const sheet = characterSheet(hero, this.equipment(hero.level), skill);
+    const equipment = this.equipment(hero.level);
+    const own = characterSheet(hero, equipment, skill);
+    const sheet = this.serverValues ? withServerValues(own, this.serverValues, equipment, skill) : own;
     this.sheet = sheet;
 
     model.can_level_up = stats.levelUpPoints > 0;

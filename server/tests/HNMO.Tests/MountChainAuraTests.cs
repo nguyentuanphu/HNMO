@@ -10,6 +10,8 @@ using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.GameLogic.PlugIns.MountChain;
 using HNMO.GameLogic.Views;
 using HNMO.GameServer.MessageHandler;
@@ -441,6 +443,14 @@ public class MountChainAuraTests
     {
         var (plugIn, player, _, login) = await this.CreateWithMountAsync(craft).ConfigureAwait(false);
         var shards = ShardsOf(plugIn, login);
+        var log = Path.Combine(this._tempDir, "activity.json");
+        if (ActivityLogPlugIn.Get(player.GameContext) is not { } activity)
+        {
+            activity = new ActivityLogPlugIn();
+            player.GameContext.PlugInManager.RegisterPlugInAtPlugInPoint<IPeriodicTaskPlugIn>(activity);
+        }
+
+        activity.Configuration = new ActivityLogConfiguration { Enabled = true, FileName = log };
         plugIn.CommitHook = async (p, request) =>
         {
             if (written)
@@ -465,6 +475,10 @@ public class MountChainAuraTests
             Assert.That(plugIn.GetEngine().GetPendingOperation(login), Is.Null);
             Assert.That(ShardsOf(plugIn, login), Is.EqualTo(shards + (written ? change : 0)));
             Assert.That(player.Inventory!.Items.Count(i => i.Definition is { Group: 13, Number: 3 }), Is.EqualTo(craft && written ? 1 : 0));
+            Assert.That(
+                ActivityLogStore.Open(log).Query().Where(row => row.Kind == ActivityKind.MountShards).Select(row => row.ItemSummary),
+                Is.EqualTo(written ? new[] { $"{change:+0;-0} Mount Shards" } : Array.Empty<string>()),
+                "the activity log has the change once, and only when it was made");
         });
     }
 

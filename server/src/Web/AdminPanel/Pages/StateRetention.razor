@@ -8,6 +8,11 @@
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Player state & archival", "Lưu trữ & Dọn dữ liệu")" />
 <div class="d-flex align-items-center gap-2 mb-2">
     <h1 class="mb-0">@L("Player state & archival", "Lưu trữ & Dọn dữ liệu")</h1>
+    <InfoTip WhatItChangesEn="Sets retention days before finished seasons, races, and expired gift-code claims move to archival storage."
+             WhatItChangesVi="Đặt số ngày giữ dữ liệu season/đua top đã kết thúc và giftcode hết hạn trước khi chuyển sang bảng lưu trữ."
+             ImpactEn="Keeps active PostgreSQL feature tables fast while preserving historical records."
+             ImpactVi="Giữ các bảng dữ liệu chính trên PostgreSQL gọn nhẹ mà vẫn bảo toàn lịch sử."
+             RequiresRestart="false" />
 </div>
 <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextStateRetention">
     <ul class="mb-0 mt-1">

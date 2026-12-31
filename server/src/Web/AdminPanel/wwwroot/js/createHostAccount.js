@@ -18,6 +18,23 @@ const COPY = {
         'Cơ sở dữ liệu đang khởi động. Lần đầu sẽ mất vài phút; biểu mẫu sẽ hiện ra khi sẵn sàng.',
     ],
     haName: ['Name', 'Tên đăng nhập'],
+    haServerName: ['Server name', 'Tên máy chủ'],
+    haServerNameHint: [
+        "Your server's display name (3–40 characters, cannot use the default 'HenryN Mu Online').",
+        "Tên hiển thị của máy chủ (3–40 ký tự, không dùng tên mặc định 'HenryN Mu Online').",
+    ],
+    haServerNameRequired: [
+        "Please choose your own server name (cannot use the default 'HenryN Mu Online').",
+        "Vui lòng đặt tên riêng cho máy chủ của bạn (không dùng tên mặc định 'HenryN Mu Online').",
+    ],
+    haServerNameLength: [
+        'Server name must be 3 to 40 characters.',
+        'Tên máy chủ phải từ 3 đến 40 ký tự.',
+    ],
+    haServerNameChars: [
+        'Server name cannot contain <, >, or control characters.',
+        'Tên máy chủ không được chứa ký tự <, > hoặc ký tự điều khiển.',
+    ],
     haPassword: ['Password (12 or more characters)', 'Mật khẩu (tối thiểu 12 ký tự)'],
     haConfirm: ['Password again', 'Nhập lại mật khẩu'],
     haSubmit: ['Accept and create account', 'Đồng ý và tạo tài khoản'],
@@ -438,6 +455,27 @@ function isAutoOfflineError(rawCode) {
         || normalized === 'google-verify-failed'
         || normalized === 'google-exchange-failed';
 }
+function readValidatedServerName() {
+    const input = byId('haServerName');
+    const normalized = (input?.value ?? '').trim().replace(/\s+/g, ' ');
+    const lower = normalized.toLowerCase();
+    if (!normalized || lower === 'henryn mu online' || lower === 'hnmo') {
+        showMsg(text('haServerNameRequired'), true, 'haServerNameRequired');
+        input?.focus();
+        return null;
+    }
+    if (normalized.length < 3 || normalized.length > 40) {
+        showMsg(text('haServerNameLength'), true, 'haServerNameLength');
+        input?.focus();
+        return null;
+    }
+    if (/[<>]/.test(normalized)) {
+        showMsg(text('haServerNameChars'), true, 'haServerNameChars');
+        input?.focus();
+        return null;
+    }
+    return normalized;
+}
 async function handleGoogleStart(event) {
     event.preventDefault();
     if (busy)
@@ -446,6 +484,9 @@ async function handleGoogleStart(event) {
         promptAcceptDisclaimer();
         return;
     }
+    const serverName = readValidatedServerName();
+    if (!serverName)
+        return;
     busy = true;
     const googleBtn = byId('haGoogleBtn');
     if (googleBtn)
@@ -461,6 +502,7 @@ async function handleGoogleStart(event) {
                 'X-HNMO-Host-Request': '1',
             },
             body: JSON.stringify({
+                serverName,
                 disclaimerAccepted: true,
                 ...readAgreement(),
             }),
@@ -521,6 +563,9 @@ async function handleSubmit(event) {
         promptAcceptDisclaimer();
         return;
     }
+    const serverName = readValidatedServerName();
+    if (!serverName)
+        return;
     const name = byId('haName')?.value.trim() ?? '';
     const passwordEl = byId('haPassword');
     const confirmEl = byId('haConfirm');
@@ -547,6 +592,7 @@ async function handleSubmit(event) {
             },
             body: JSON.stringify({
                 name,
+                serverName,
                 password,
                 confirmation,
                 disclaimerAccepted: true,

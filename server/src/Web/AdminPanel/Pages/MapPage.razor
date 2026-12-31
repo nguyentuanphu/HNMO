@@ -19,7 +19,14 @@
 <AdminPageTitle>@Resources.LiveMap</AdminPageTitle>
 <PageHelp Text="@HelpResources.PageHelpTextMapPage" />
 
-<Breadcrumb Caption="@Resources.LiveMap" />
+<div class="d-flex align-items-center gap-2 mb-2">
+    <Breadcrumb Caption="@Resources.LiveMap" />
+    <InfoTip WhatItChangesEn="Shows live player/monster positions on the selected map and lets operators inspect or move spawns."
+             WhatItChangesVi="Hiển thị vị trí người chơi và quái trực tiếp trên bản đồ để kiểm tra hoặc điều chỉnh."
+             ImpactEn="Live map inspection is read-only; spawn or teleport actions apply immediately."
+             ImpactVi="Xem bản đồ trực tiếp là chỉ đọc; thao tác điều chỉnh quái/dịch chuyển có hiệu lực ngay."
+             RequiresRestart="false" />
+</div>
 
 @if (this._initError is not null)
 {

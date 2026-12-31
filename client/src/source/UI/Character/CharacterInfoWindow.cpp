@@ -2,6 +2,8 @@
 #include "stdafx.h"
 #include "UI/Chat/Chat.h"
 #include "UI/Character/CharacterInfoWindow.h"
+#include "GameLogic/Character/CharacterStatFormat.h"
+#include "Core/Utilities/NumericWidthGuard.h"
 #include "GameLogic/SeasonNine/S9FrameLayout.h"
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "UI/Core/WindowSystem.h"
@@ -28,6 +30,7 @@
 #include "UI/RmlBridge/RmlNativeTextSize.h"
 #include "UI/RmlBridge/RmlTheme.h"
 #include "UI/Character/CriticalDamageRateLine.h"
+#include "GameLogic/Character/ServerCharacterValues.h"
 #include "GameLogic/Combat/CriticalDamageBonus.h"
 #include "GameLogic/Combat/CriticalDamageRate.h"
 #include "GameLogic/Items/FruitChance.h"
@@ -41,6 +44,9 @@ using namespace mu::ui::window;
 
 namespace
 {
+    // Items, effects and skills change the values while the window is open.
+    constexpr std::chrono::milliseconds ValuesRequestInterval{1000};
+
     float GetMasterSkillValue(ActionSkillType skill)
     {
         return CharacterAttribute->MasterSkillInfo[skill].GetSkillValue();
@@ -261,6 +267,9 @@ void mu::ui::window::CCharacterInfoWindow::Release()
 void mu::ui::window::CCharacterInfoWindow::Show(bool bShow)
 {
     mu::ui::window::CObject::Show(bShow);
+    // The values belong to the moment, and to the character which asked for them.
+    GameLogic::Character::ServerValues().Reset();
+    m_NextValuesRequest = {};
     if (m_RmlView.Document())
     {
         // A hidden window skips its sync, so it catches up before its document shows.
@@ -301,6 +310,13 @@ bool mu::ui::window::CCharacterInfoWindow::UpdateKeyEvent()
 
 bool mu::ui::window::CCharacterInfoWindow::Update()
 {
+    const auto now = std::chrono::steady_clock::now();
+    if (IsVisible() && SocketClient != nullptr && now >= m_NextValuesRequest)
+    {
+        m_NextValuesRequest = now + ValuesRequestInterval;
+        SocketClient->ToGameServer()->SendHnmoCharacterValuesRequest();
+    }
+
     SyncRmlModel();
     return true;
 }
@@ -535,10 +551,12 @@ void mu::ui::window::CCharacterInfoWindow::BuildSubjectTexts()
         SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::serverNameText, "servername_text", serverTitle);
     }
 
-    const float fAlpha = sinf(WorldTime * 0.001f) + 1.f;
-    SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::classNameOpacity, "classname_opacity",
-              (127 * (2.f - fAlpha)) / 255.f);
-    SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::serverNameOpacity, "servername_opacity", (127 * fAlpha) / 255.f);
+    // Crossfade with a clean dead-zone so class name and realm title never overlap mid-fade.
+    const float wave = sinf(WorldTime * 0.001f);
+    const float classAlpha = std::clamp(-wave * 3.f, 0.f, 1.f);
+    const float serverAlpha = std::clamp(wave * 3.f, 0.f, 1.f);
+    SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::classNameOpacity, "classname_opacity", classAlpha);
+    SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::serverNameOpacity, "servername_opacity", serverAlpha);
 }
 
 void mu::ui::window::CCharacterInfoWindow::BuildTableTexts()
@@ -621,17 +639,14 @@ void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()
 {
     auto& model = m_RmlView.GetModel();
 
-    WORD wStrength;
-
-    wStrength = CharacterAttribute->Strength + CharacterAttribute->AddStrength;
+    const std::uint32_t totalStrength =
+        GameLogic::Character::ComputeTotalStat(CharacterAttribute->Strength, CharacterAttribute->AddStrength);
 
     const char* strengthSource = AttributeSource(g_isCharacterBuff((&Hero->Object), eBuff_SecretPotion1),
                                                  CharacterAttribute->AddStrength != 0);
 
-    wchar_t strStrength[32];
-    mu_swprintf(strStrength, L"%d", wStrength);
     SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::strValueText, "str_value_text",
-              StringUtils::WideToNarrow(strStrength));
+              Rml::String(GameLogic::Character::FormatStatDisplay(totalStrength)));
     SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::strValueSource, "str_value_source", Rml::String(strengthSource));
 
     wchar_t strAttakMamage[256];
@@ -667,12 +682,13 @@ void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()
 
     if (g_isCharacterBuff((&Hero->Object), eBuff_AddAG))
     {
-        WORD wDexterity = CharacterAttribute->Dexterity + CharacterAttribute->AddDexterity;
-        iAttackRating += wDexterity;
-        iAttackRatingPK += wDexterity;
+        const std::uint32_t totalDexterity =
+            GameLogic::Character::ComputeTotalStat(CharacterAttribute->Dexterity, CharacterAttribute->AddDexterity);
+        iAttackRating += static_cast<int>(totalDexterity);
+        iAttackRatingPK += static_cast<int>(totalDexterity);
         if (PartyNumber >= 3)
         {
-            int iPlusRating = (wDexterity * ((PartyNumber - 2) * 0.01f));
+            int iPlusRating = static_cast<int>(totalDexterity * ((PartyNumber - 2) * 0.01f));
             iAttackRating += iPlusRating;
             iAttackRatingPK = iPlusRating;
         }
@@ -860,9 +876,9 @@ void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()
     {
         if (pItemHelper->Type == ITEM_HORN_OF_FENRIR && pItemHelper->ExcellentFlags == 0x04)
         {
-            WORD wLevel = CharacterAttribute->Level;
-            iAttackDamageMin += (wLevel / 12);
-            iAttackDamageMax += (wLevel / 12);
+            const std::uint32_t wLevel = CharacterAttribute->Level;
+            iAttackDamageMin += static_cast<int>(wLevel / 12u);
+            iAttackDamageMax += static_cast<int>(wLevel / 12u);
         }
         if (pItemHelper->Type == ITEM_DEMON)
         {
@@ -885,6 +901,18 @@ void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()
             iAttackDamageMin += int(float(iAttackDamageMin) * 0.3f);
             iAttackDamageMax += int(float(iAttackDamageMax) * 0.3f);
         }
+    }
+
+    const GameLogic::Character::CharacterValues* serverValues = GameLogic::Character::ServerValues().Current();
+    const bool hasImp = pItemHelper && pItemHelper->Type == ITEM_IMP;
+    if (serverValues)
+    {
+        iMinIndex = iMaxIndex = 0;
+        iAttackDamageMin = GameLogic::Character::WithImp(serverValues->minimumPhysicalDamage, hasImp);
+        iAttackDamageMax = GameLogic::Character::WithImp(serverValues->maximumPhysicalDamage, hasImp);
+        iAttackRating = serverValues->attackRate;
+        // The options' part is shown behind it.
+        iAttackRatingPK = std::max(0, serverValues->attackRatePvp - itemoption380Attack - iAttackPowerRate);
     }
 
     if (iAttackRating > 0)
@@ -949,11 +977,10 @@ void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()
     const char* dexteritySource = AttributeSource(g_isCharacterBuff((&Hero->Object), eBuff_SecretPotion2),
                                                   CharacterAttribute->AddDexterity != 0);
 
-    wchar_t strDexterity[32];
-    WORD wDexterity = CharacterAttribute->Dexterity + CharacterAttribute->AddDexterity;
-    mu_swprintf(strDexterity, L"%d", wDexterity);
+    const std::uint32_t wDexterity =
+        GameLogic::Character::ComputeTotalStat(CharacterAttribute->Dexterity, CharacterAttribute->AddDexterity);
     SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::agiValueText, "agi_value_text",
-              StringUtils::WideToNarrow(strDexterity));
+              Rml::String(GameLogic::Character::FormatStatDisplay(wDexterity)));
     SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::agiValueSource, "agi_value_source", Rml::String(dexteritySource));
 
     bool bDexSuccess = true;
@@ -1090,7 +1117,7 @@ void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()
     wchar_t strBlocking[256];
 
     const float defenseSuccessRateMultiplier = ClampDefenseSuccessRateMultiplier(add_defense_success_rate_pvm);
-    const int defenseSuccessRate = static_cast<int>(CharacterAttribute->SuccessfulBlocking * defenseSuccessRateMultiplier);
+    int defenseSuccessRate = static_cast<int>(CharacterAttribute->SuccessfulBlocking * defenseSuccessRateMultiplier);
 
     int nAdd_FulBlocking = 0;
     if (g_isCharacterBuff((&Hero->Object), eBuff_Def_up_Ourforces))
@@ -1101,6 +1128,17 @@ void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()
 
         _AddStat = defenseSuccessRate * _AddStat / 100;
         nAdd_FulBlocking += _AddStat;
+    }
+
+    int defenseSuccessRatePK = CharacterAttribute->SuccessfulBlockingPK + add_defense_success_rate_pvp;
+    if (serverValues)
+    {
+        t_adjdef = serverValues->defense;
+        maxdefense = iChangeRingAddDefense = 0;
+        defenseSuccessRate = bDexSuccess ? GameLogic::Character::RateWithoutSetBonus(serverValues->defenseRate)
+                                         : serverValues->defenseRate;
+        nAdd_FulBlocking = 0;
+        defenseSuccessRatePK = std::max(0, serverValues->defenseRatePvp - itemoption380Defense - iDefenseRate);
     }
 
     if (bDexSuccess)
@@ -1191,16 +1229,17 @@ void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()
 
     if (itemoption380Defense != 0 || iDefenseRate != 0)
     {
-        mu_swprintf(strBlocking, I18N::Game::DefenseRateDD2110, CharacterAttribute->SuccessfulBlockingPK + add_defense_success_rate_pvp, itemoption380Defense + iDefenseRate);
+        mu_swprintf(strBlocking, I18N::Game::DefenseRateDD2110, defenseSuccessRatePK, itemoption380Defense + iDefenseRate);
     }
     else
     {
-        mu_swprintf(strBlocking, I18N::Game::DefenseRateD, CharacterAttribute->SuccessfulBlockingPK + add_defense_success_rate_pvp);
+        mu_swprintf(strBlocking, I18N::Game::DefenseRateD, defenseSuccessRatePK);
     }
     model.agiLines.push_back({ StringUtils::WideToNarrow(strBlocking), "base" });
     m_RmlView.MarkDirty("agi_lines");
 
-    WORD wVitality = CharacterAttribute->Vitality + CharacterAttribute->AddVitality;
+    std::uint32_t wVitality =
+        GameLogic::Character::ComputeTotalStat(CharacterAttribute->Vitality, CharacterAttribute->AddVitality);
 
     // The Our-Forces HP buff counts as boosted like an item bonus does, but it also has to
     // recompute the total first, so this one keeps its branches rather than folding into
@@ -1213,7 +1252,8 @@ void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()
     else if (g_isCharacterBuff((&Hero->Object), eBuff_Hp_up_Ourforces))
     {
         CharacterMachine->CalculateAll();
-        wVitality = CharacterAttribute->Vitality + CharacterAttribute->AddVitality;
+        wVitality =
+            GameLogic::Character::ComputeTotalStat(CharacterAttribute->Vitality, CharacterAttribute->AddVitality);
         vitalitySource = "boosted";
     }
     else if (CharacterAttribute->AddVitality)
@@ -1222,14 +1262,15 @@ void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()
     }
 
     wchar_t strVitality[256];
-    mu_swprintf(strVitality, L"%d", wVitality);
     SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::vitValueText, "vit_value_text",
-              StringUtils::WideToNarrow(strVitality));
+              Rml::String(GameLogic::Character::FormatStatDisplay(wVitality)));
     SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::vitValueSource, "vit_value_source", Rml::String(vitalitySource));
 
     if (gCharacterManager.IsMasterLevel(Hero->Class) == true)
     {
-        mu_swprintf(strVitality, I18N::Game::HPDD, CharacterAttribute->Life, Master_Level_Data.wMaxLife);
+        mu_swprintf(strVitality, I18N::Game::HPDD,
+                    Core::Utilities::ClampToNonNegativeInt32(CharacterAttribute->Life),
+                    Core::Utilities::ClampToNonNegativeInt32(Master_Level_Data.wMaxLife));
     }
     else
     {
@@ -1270,22 +1311,24 @@ void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()
     }
     m_RmlView.MarkDirty("vit_lines");
 
-    WORD wEnergy = CharacterAttribute->Energy + CharacterAttribute->AddEnergy;
+    const std::uint32_t wEnergy =
+        GameLogic::Character::ComputeTotalStat(CharacterAttribute->Energy, CharacterAttribute->AddEnergy);
 
     const char* energySource = AttributeSource(g_isCharacterBuff((&Hero->Object), eBuff_SecretPotion4),
                                                CharacterAttribute->AddEnergy != 0);
 
     wchar_t strEnergy[256];
-    mu_swprintf(strEnergy, L"%d", wEnergy);
     SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::eneValueText, "ene_value_text",
-              StringUtils::WideToNarrow(strEnergy));
+              Rml::String(GameLogic::Character::FormatStatDisplay(wEnergy)));
     SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::eneValueSource, "ene_value_source", Rml::String(energySource));
 
     model.eneLines.clear();
 
     if (gCharacterManager.IsMasterLevel(Hero->Class) == true)
     {
-        mu_swprintf(strEnergy, I18N::Game::ManaDD, CharacterAttribute->Mana, Master_Level_Data.wMaxMana);
+        mu_swprintf(strEnergy, I18N::Game::ManaDD,
+                    Core::Utilities::ClampToNonNegativeInt32(CharacterAttribute->Mana),
+                    Core::Utilities::ClampToNonNegativeInt32(Master_Level_Data.wMaxMana));
     }
     else
         mu_swprintf(strEnergy, I18N::Game::ManaDD, CharacterAttribute->Mana, CharacterAttribute->ManaMax);
@@ -1384,9 +1427,9 @@ void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()
         {
             if (pItemHelper->Type == ITEM_HORN_OF_FENRIR && pItemHelper->ExcellentFlags == 0x04)
             {
-                WORD wLevel = CharacterAttribute->Level;
-                iMagicDamageMin += (wLevel / 25);
-                iMagicDamageMax += (wLevel / 25);
+                const std::uint32_t wLevel = CharacterAttribute->Level;
+                iMagicDamageMin += static_cast<int>(wLevel / 25u);
+                iMagicDamageMax += static_cast<int>(wLevel / 25u);
             }
 
             if (pItemHelper->Type == ITEM_DEMON)
@@ -1418,6 +1461,17 @@ void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()
             float fTemp = int(CharacterAttribute->Energy / 30) / 100.f;
             iMagicDamageMin += nTemp / 9 * fTemp;
             iMagicDamageMax += nTemp / 4 * fTemp;
+        }
+
+        if (serverValues)
+        {
+            // The server's values are without the skill, which the window counts.
+            maxMg = 0;
+            iMagicDamageMin = serverValues->minimumWizardryDamage + iMagicDamageMinInitial - CharacterAttribute->MagicDamageMin;
+            iMagicDamageMax = serverValues->maximumWizardryDamage + iMagicDamageMaxInitial - CharacterAttribute->MagicDamageMax;
+            iMagicDamageMaxInitial = iMagicDamageMax;
+            iMagicDamageMin = GameLogic::Character::WithImp(iMagicDamageMin, hasImp);
+            iMagicDamageMax = GameLogic::Character::WithImp(iMagicDamageMax, hasImp);
         }
 
         if (GameLogic::Items::IsStaffOrBookType(pWeaponRight->Type) ||
@@ -1458,6 +1512,8 @@ void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()
         int iCurseDamageMax = 0;
 
         gCharacterManager.GetCurseSkillDamage(CharacterAttribute->Skill[Hero->CurrentSkill], &iCurseDamageMin, &iCurseDamageMax);
+        const int curseSkillDamageMin = iCurseDamageMin - CharacterAttribute->CurseDamageMin;
+        const int curseSkillDamageMax = iCurseDamageMax - CharacterAttribute->CurseDamageMax;
 
         if (g_isCharacterBuff((&Hero->Object), eBuff_Berserker))
         {
@@ -1517,6 +1573,12 @@ void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()
             }
         }
 
+        if (serverValues)
+        {
+            iCurseDamageMin = serverValues->minimumCurseDamage + curseSkillDamageMin;
+            iCurseDamageMax = serverValues->maximumCurseDamage + curseSkillDamageMax;
+        }
+
         if (GameLogic::Items::IsSummonerBook(pWeaponLeft))
         {
             float fCursePercent = (float)(pWeaponLeft->MagicPower) / 100;
@@ -1567,17 +1629,14 @@ void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()
 
     if (iBaseClass == CLASS_DARK_LORD)
     {
-        WORD wCharisma;
-
-        wCharisma = CharacterAttribute->Charisma + CharacterAttribute->AddCharisma;
+        const std::uint32_t wCharisma =
+            GameLogic::Character::ComputeTotalStat(CharacterAttribute->Charisma, CharacterAttribute->AddCharisma);
 
         const char* charismaSource = AttributeSource(g_isCharacterBuff((&Hero->Object), eBuff_SecretPotion5),
                                                      CharacterAttribute->AddCharisma != 0);
 
-        wchar_t strCharisma[256];
-        mu_swprintf(strCharisma, L"%d", wCharisma);
         SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::cmdValueText, "cmd_value_text",
-                  StringUtils::WideToNarrow(strCharisma));
+                  Rml::String(GameLogic::Character::FormatStatDisplay(wCharisma)));
         SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::cmdValueSource, "cmd_value_source", Rml::String(charismaSource));
     }
 }

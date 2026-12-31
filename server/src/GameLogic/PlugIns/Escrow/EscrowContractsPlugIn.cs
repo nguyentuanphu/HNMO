@@ -264,6 +264,12 @@ public sealed class EscrowContractsPlugIn :
     /// </summary>
     internal Func<Player, AssetOperationRequest, ValueTask<AssetCommitStatus?>>? CommitForTests { get; set; }
 
+    /// <summary>
+    /// Gets or sets how long a payment without a receipt waits before it is forgotten: a commit which lost its connection
+    /// could still be written in this moment.
+    /// </summary>
+    internal static TimeSpan UnsavedPaymentWait { get; set; } = TimeSpan.FromMinutes(1);
+
     /// <summary>Gets or sets a test hook which gives the coins of a claim in place of <see cref="MissionCoinGranter.GrantOnceAsync"/> (SF-3 tests).</summary>
     internal Func<CoinGrant, ValueTask<CoinGrantResult>>? CoinGrantForTests { get; set; }
 
@@ -998,7 +1004,10 @@ public sealed class EscrowContractsPlugIn :
     private ValueTask CreateHostVndFromPlayerAsync(Player player, JsonElement? root) =>
         this.CreateContractCoreAsync(player, root, EscrowHostVndEngine.ModeName);
 
-    private async ValueTask CreateContractCoreAsync(Player player, JsonElement? root, string mode)
+    private ValueTask CreateContractCoreAsync(Player player, JsonElement? root, string mode) =>
+        player.RunPersistenceExclusiveAsync(() => this.CreateContractLockedAsync(player, root, mode));
+
+    private async ValueTask CreateContractLockedAsync(Player player, JsonElement? root, string mode)
     {
         var directVnd = string.Equals(mode, EscrowDirectVndEngine.ModeName, StringComparison.Ordinal);
         var hostVnd = string.Equals(mode, EscrowHostVndEngine.ModeName, StringComparison.Ordinal);
@@ -1899,6 +1908,12 @@ public sealed class EscrowContractsPlugIn :
         // that attempt accepted the contract without taking the payment.
         var attemptScope = AcceptAttemptScope(contractId, login, trimmedRequestId);
 
+        // A payment whose outcome wasn't known when it was taken decides first, so nothing is paid twice.
+        await this.SettlePaymentsAsync(player).ConfigureAwait(false);
+
+        var payments = new EscrowPayments(engine.Store);
+        var isRefunded = false;
+        var attemptId = PayoutClaims.Begin();
         var gate = AcceptGates.GetOrAdd(contractId, static _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync().ConfigureAwait(false);
         try
@@ -1955,19 +1970,26 @@ public sealed class EscrowContractsPlugIn :
                 await this.SendStateAsync(player, true, "An item of this contract is bound now and can't be sold; the contract was cancelled.", "Vật phẩm trong hợp đồng này đã bị khóa nên không bán được; hợp đồng đã bị hủy.", true).ConfigureAwait(false);
                 return;
             }
-            else if (targetContract.PriceCurrency == EscrowCurrency.Zen)
+            else if (targetContract.PriceCurrency is EscrowCurrency.Zen or EscrowCurrency.WCoinC or EscrowCurrency.WCoinP or EscrowCurrency.GoblinPoints)
             {
-                (err, completed) = engine.AcceptContractAtomic(
-                    login,
-                    charName,
-                    contractId,
-                    confirmHighValue,
-                    now,
-                    c => player.Money >= c.BuyerTotalDebit && player.TryRemoveMoney((int)Math.Min(int.MaxValue, c.BuyerTotalDebit)),
-                    attemptScope);
-                if (err == "Ok")
+                // The rules are checked first, so that usually nothing is taken for a contract which can't be completed.
+                (err, completed) = engine.AcceptContractAtomic(login, charName, contractId, confirmHighValue, now, _ => false, attemptScope);
+                if (err == "PaymentFailed" && payments.TryBegin(CreatePendingPayment(targetContract, login, charName, attemptScope, attemptId, now)))
                 {
-                    await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
+                    // The contract is completed after the payment is saved in the database, and not before.
+                    switch (await this.TakePaymentAsync(player, targetContract, attemptScope).ConfigureAwait(false))
+                    {
+                        case EscrowPaymentResult.Paid:
+                            (err, completed) = engine.AcceptContractAtomic(login, charName, contractId, confirmHighValue, now, _ => true, attemptScope);
+                            isRefunded = err != "Ok" && payments.Refund(attemptScope, now);
+                            break;
+                        case EscrowPaymentResult.NotPaid:
+                            payments.Drop(attemptScope);
+                            break;
+                        default:
+                            err = "PaymentUnknown";
+                            break;
+                    }
                 }
             }
             else if (targetContract.PriceCurrency is >= EscrowCurrency.JewelBless and <= EscrowCurrency.JewelLife)
@@ -1976,16 +1998,22 @@ public sealed class EscrowContractsPlugIn :
                 var jk = targetContract.PriceCurrency.ToString();
                 var bankKey = EscrowJewelKeys.ToBankKey(targetContract.PriceCurrency, BankConfiguration(player)) ?? targetContract.PriceCurrency.ToString();
                 var debitAmount = (int)Math.Min(int.MaxValue, targetContract.BuyerTotalDebit);
-                var acceptStatus = await TryAdjustJewelBankAsync(
-                    player,
-                    DeterministicOperationId($"escrow:accept:{attemptScope}"),
-                    "escrow-accept",
-                    $"accept:{contractId}:{jk}:{debitAmount}",
-                    [new JewelBankDelta(bankKey, -debitAmount, int.MaxValue)]).ConfigureAwait(false);
+                var acceptStatus = payments.TryBegin(CreatePendingPayment(targetContract, login, charName, attemptScope, attemptId, now))
+                    ? await TryAdjustJewelBankAsync(
+                        player,
+                        PaymentOperationId(attemptScope),
+                        "escrow-accept",
+                        $"accept:{contractId}:{jk}:{debitAmount}",
+                        [new JewelBankDelta(bankKey, -debitAmount, int.MaxValue)]).ConfigureAwait(false)
+                    : AssetCommitStatus.Refused;
                 var rollbackId = DeterministicOperationId($"escrow:accept-rollback:{attemptScope}");
                 if (acceptStatus is not (AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted))
                 {
-                    if (acceptStatus != AssetCommitStatus.Refused)
+                    if (acceptStatus == AssetCommitStatus.Refused)
+                    {
+                        payments.Drop(attemptScope);
+                    }
+                    else
                     {
                         player.Logger.LogError("Escrow accept Jewel Bank debit returned {Status} for {ContractId} ({Login}).", acceptStatus, contractId, login);
                     }
@@ -1996,6 +2024,7 @@ public sealed class EscrowContractsPlugIn :
                 else if (acceptStatus == AssetCommitStatus.AlreadyCommitted
                     && await player.PersistenceContext.GetAssetOperationAsync(rollbackId).ConfigureAwait(false) is not null)
                 {
+                    payments.Drop(attemptScope);
                     err = "PaymentFailed";
                     completed = null;
                 }
@@ -2021,7 +2050,11 @@ public sealed class EscrowContractsPlugIn :
                             "escrow-accept-rollback",
                             $"rollback:{contractId}:{jk}:{debitAmount}",
                             [new JewelBankDelta(bankKey, debitAmount, int.MaxValue)]).ConfigureAwait(false);
-                        if (rollbackStatus is not (AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted))
+                        if (rollbackStatus is AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted)
+                        {
+                            payments.Drop(attemptScope);
+                        }
+                        else
                         {
                             player.Logger.LogError("Escrow accept rollback failed ({Status}) for {ContractId} ({Login}).", rollbackStatus, contractId, login);
                         }
@@ -2038,24 +2071,16 @@ public sealed class EscrowContractsPlugIn :
                     now,
                     attemptScope);
             }
-            else
-            {
-                // Coin payment (WCoinC / WCoinP / GoblinPoints)
-                var coinType = MapCoinType(targetContract.PriceCurrency);
-                (err, completed) = engine.AcceptContractAtomic(
-                    login,
-                    charName,
-                    contractId,
-                    confirmHighValue,
-                    now,
-                    c => c.BuyerTotalDebit is >= 0 and <= int.MaxValue
-                        && TryDebitAccountCoins(player, coinType, (int)c.BuyerTotalDebit, out _, c.SellerCharacter),
-                    attemptScope);
-            }
         }
         finally
         {
+            PayoutClaims.End(attemptId);
             gate.Release();
+        }
+
+        if (isRefunded)
+        {
+            await this.ClaimOwedAsync(player, silentWhenEmpty: true).ConfigureAwait(false);
         }
 
         if (err == "ReplayCompleted" && completed is not null)
@@ -2088,6 +2113,7 @@ public sealed class EscrowContractsPlugIn :
             var (en, vi) = err switch
             {
                 "PaymentFailed" => ("Insufficient balance to accept this contract.", "Không đủ số dư để nhận hợp đồng này."),
+                "PaymentUnknown" => ("Unable to verify the payment; it is settled at your next login.", "Không thể xác minh thanh toán; hệ thống sẽ tự xử lý khi bạn đăng nhập lại."),
                 "TransactionUnknown" => ("Unable to verify Jewel Bank transaction; please retry or contact an administrator.", "Không thể xác minh giao dịch Ngân Hàng Ngọc; vui lòng thử lại hoặc liên hệ quản trị viên."),
                 _ => TranslateError(err, cfg),
             };
@@ -2095,35 +2121,27 @@ public sealed class EscrowContractsPlugIn :
             return;
         }
 
-        // The contract is completed, so the seller's coins are owed from here on: written down before anything can stop.
-        var sellerPayout = completed.PriceCurrency is EscrowCurrency.WCoinC or EscrowCurrency.WCoinP or EscrowCurrency.GoblinPoints
-                           && completed.NetSellerProceeds > 0
-            ? new CoinGrant(completed.SellerLogin, MapCoinType(completed.PriceCurrency), (int)Math.Min(int.MaxValue, completed.NetSellerProceeds), $"Escrow {completed.ContractId} payout", $"escrow:{completed.ContractId}")
-            : null;
-        if (sellerPayout is not null)
-        {
-            MissionCoinGranter.Owe(sellerPayout, GrantedBy, player.Logger);
-        }
+        await this.PaySellerCoinsAsync(player.GameContext, player.Logger, completed).ConfigureAwait(false);
+        RecordCompleted(completed, login, charName, now);
 
-        if (completed.PriceCurrency is EscrowCurrency.WCoinC or EscrowCurrency.WCoinP or EscrowCurrency.GoblinPoints
-            && completed.BuyerTotalDebit > 0)
-        {
-            try
-            {
-                await player.SaveProgressAsync().ConfigureAwait(false);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                player.Logger.LogWarning(ex, "Escrow: immediate save after buyer coin debit failed for {ContractId} ({Login}).", completed.ContractId, login);
-            }
-        }
+        await this.ClaimOwedAsync(player, silentWhenEmpty: true).ConfigureAwait(false);
+        await this.SendStateAsync(player, true, $"Contract {completed.ContractId} completed!", $"Đã hoàn tất hợp đồng {completed.ContractId}!").ConfigureAwait(false);
+    }
 
-        // Payout seller coins immediately via MissionCoinGranter (works online/offline idempotently).
-        if (sellerPayout is not null)
-        {
-            await MissionCoinGranter.GrantAsync(player.GameContext, sellerPayout, GrantedBy).ConfigureAwait(false);
-        }
+    private static EscrowPendingPayment CreatePendingPayment(EscrowContract contract, string login, string charName, string scope, string attemptId, DateTime now) => new()
+    {
+        Scope = scope,
+        ContractId = contract.ContractId,
+        BuyerLogin = login,
+        BuyerCharacter = charName,
+        Currency = contract.PriceCurrency,
+        Amount = contract.BuyerTotalDebit,
+        CreatedAtUtc = now,
+        AttemptId = attemptId,
+    };
 
+    private static void RecordCompleted(EscrowContract completed, string login, string charName, DateTime now)
+    {
         ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
         {
             Id = $"esc-ok-{Guid.NewGuid():N}",
@@ -2136,10 +2154,313 @@ public sealed class EscrowContractsPlugIn :
             ItemSummary = string.Join(", ", completed.Items.Select(x => x.NameEn)),
             Details = $"Completed escrow {completed.ContractId}: paid {completed.BuyerTotalDebit} {completed.PriceCurrency} (fee {completed.FeeAmount})",
         });
-
-        await this.ClaimOwedAsync(player, silentWhenEmpty: true).ConfigureAwait(false);
-        await this.SendStateAsync(player, true, $"Contract {completed.ContractId} completed!", $"Đã hoàn tất hợp đồng {completed.ContractId}!").ConfigureAwait(false);
     }
+
+    private static Guid PaymentOperationId(string scope) => DeterministicOperationId($"escrow:accept:{scope}");
+
+    private static string CoinPaymentReference(string scope) => $"escrow-pay:{PaymentOperationId(scope):N}";
+
+    /// <summary>Reads with a context of its own whether a payment is saved in the database.</summary>
+    /// <param name="player">The buyer.</param>
+    /// <param name="currency">The currency.</param>
+    /// <param name="scope">The scope of the attempt.</param>
+    /// <returns>Whether it is; <c>null</c>, if the database couldn't tell.</returns>
+    private static async ValueTask<bool?> IsPaymentSavedAsync(Player player, EscrowCurrency currency, string scope)
+    {
+        if (currency is EscrowCurrency.WCoinC or EscrowCurrency.WCoinP or EscrowCurrency.GoblinPoints)
+        {
+            try
+            {
+                using var check = player.GameContext.PersistenceContextProvider.CreateNewPlayerContext(player.GameContext.Configuration);
+                return await check.GetCashShopCoinGrantByReferenceAsync(CoinPaymentReference(scope)).ConfigureAwait(false) is not null;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                player.Logger.LogWarning(ex, "Escrow: the receipt of a payment of {Player} couldn't be read.", player.Name);
+                return null;
+            }
+        }
+
+        var (isRead, receipt) = await AssetOperationCommitter.TryReadReceiptAsync(player, PaymentOperationId(scope)).ConfigureAwait(false);
+        if (!isRead || receipt is null)
+        {
+            return isRead ? false : null;
+        }
+
+        // Jewels which went back at once have a receipt for that, too.
+        (isRead, receipt) = await AssetOperationCommitter.TryReadReceiptAsync(player, DeterministicOperationId($"escrow:accept-rollback:{scope}")).ConfigureAwait(false);
+        return isRead ? receipt is null : null;
+    }
+
+    /// <summary>
+    /// Takes the Zen or coins for a contract and saves them with a receipt in the same transaction. The receipt follows
+    /// from the attempt, so a repeated request doesn't pay again.
+    /// </summary>
+    /// <param name="player">The buyer.</param>
+    /// <param name="contract">The contract.</param>
+    /// <param name="scope">The scope of the attempt.</param>
+    /// <returns>What became of the payment.</returns>
+    private ValueTask<EscrowPaymentResult> TakePaymentAsync(Player player, EscrowContract contract, string scope)
+        => player.RunPersistenceExclusiveAsync(async () =>
+        {
+            if (contract.BuyerTotalDebit is < 0 or > int.MaxValue || player.Account is not { } account)
+            {
+                return EscrowPaymentResult.NotPaid;
+            }
+
+            if (contract.BuyerTotalDebit == 0)
+            {
+                return EscrowPaymentResult.Paid;
+            }
+
+            switch (await IsPaymentSavedAsync(player, contract.PriceCurrency, scope).ConfigureAwait(false))
+            {
+                case null:
+                    return EscrowPaymentResult.Unknown;
+                case true:
+                    return EscrowPaymentResult.Paid;
+                default:
+                    break;
+            }
+
+            var amount = (int)contract.BuyerTotalDebit;
+            var accountId = account.GetId();
+            if (player.SavesDisabled || AssetOperationCommitter.IsUncertain(accountId, player.Logger))
+            {
+                return EscrowPaymentResult.NotPaid;
+            }
+
+            var isZen = contract.PriceCurrency == EscrowCurrency.Zen;
+            var payload = $"accept:{contract.ContractId}:{contract.PriceCurrency}:{amount}";
+            var request = new AssetOperationRequest(
+                PaymentOperationId(scope),
+                accountId,
+                isZen ? "escrow-accept-zen" : "escrow-accept-coins",
+                AssetOperationCommitter.PayloadHash(payload),
+                "escrow",
+                payload,
+                []);
+            return isZen
+                ? await this.TakeZenAsync(player, amount, request).ConfigureAwait(false)
+                : await TakeCoinsAsync(player, contract, amount, scope, request).ConfigureAwait(false);
+        });
+
+    private async ValueTask<EscrowPaymentResult> TakeZenAsync(Player player, int amount, AssetOperationRequest request)
+    {
+        if (!player.TryRemoveMoney(amount))
+        {
+            return EscrowPaymentResult.NotPaid;
+        }
+
+        var status = this.CommitForTests is { } commit
+            ? await commit(player, request).ConfigureAwait(false)
+            : await AssetOperationCommitter.CommitAsync(player, request).ConfigureAwait(false);
+        if (status is null && this.CommitForTests is not null)
+        {
+            AssetOperationCommitter.MarkOutcomeLost(player, request);
+        }
+
+        if (status is not (null or AssetCommitStatus.Committed))
+        {
+            // Not saved now: refused, or saved before by the same attempt.
+            player.TryAddMoney(amount);
+        }
+
+        await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
+        return status switch
+        {
+            AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted => EscrowPaymentResult.Paid,
+            null => EscrowPaymentResult.Unknown,
+            _ => EscrowPaymentResult.NotPaid,
+        };
+    }
+
+    private static async ValueTask<EscrowPaymentResult> TakeCoinsAsync(Player player, EscrowContract contract, int amount, string scope, AssetOperationRequest request)
+    {
+        var coinType = MapCoinType(contract.PriceCurrency);
+        if (!TryDebitAccountCoins(player, coinType, amount, out var receipt, contract.SellerCharacter))
+        {
+            return EscrowPaymentResult.NotPaid;
+        }
+
+        if (receipt is not null)
+        {
+            receipt.Reference = CoinPaymentReference(scope);
+        }
+
+        var isSaved = false;
+        try
+        {
+            isSaved = await player.SaveProgressAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            player.Logger.LogWarning(ex, "Escrow: the save of the payment for {ContractId} of {Player} failed; reading its receipt.", contract.ContractId, player.Name);
+        }
+
+        if (isSaved)
+        {
+            return EscrowPaymentResult.Paid;
+        }
+
+        if (player.SavesDisabled)
+        {
+            return EscrowPaymentResult.Unknown;
+        }
+
+        switch (await IsPaymentSavedAsync(player, contract.PriceCurrency, scope).ConfigureAwait(false))
+        {
+            case true:
+                // Only the answer was lost. The next login loads what was saved.
+                player.DisconnectWithoutSave(request.AccountId, request.OperationId);
+                return EscrowPaymentResult.Paid;
+            case null:
+                AssetOperationCommitter.MarkOutcomeLost(player, request);
+                return EscrowPaymentResult.Unknown;
+            default:
+                await RefundAccountCoinsAsync(player, coinType, amount, receipt, contract.SellerCharacter).ConfigureAwait(false);
+                return EscrowPaymentResult.NotPaid;
+        }
+    }
+
+    /// <summary>
+    /// Settles the payments of a buyer whose attempt stopped before the contract was completed: a saved one completes the
+    /// contract, or goes back to the buyer when that isn't possible anymore; one which isn't saved is forgotten.
+    /// </summary>
+    /// <param name="player">The buyer.</param>
+    private async ValueTask SettlePaymentsAsync(Player player)
+    {
+        if (player.Account?.LoginName is not { Length: > 0 } login || player.SavesDisabled)
+        {
+            return;
+        }
+
+        var engine = this.GetEngine();
+        var payments = new EscrowPayments(engine.Store);
+        foreach (var payment in payments.PeekUnsettled(login))
+        {
+            EscrowContract? completed = null;
+            var now = DateTime.UtcNow;
+            var gate = AcceptGates.GetOrAdd(payment.ContractId, static _ => new SemaphoreSlim(1, 1));
+            await gate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (payments.PeekUnsettled(login).All(p => p.Scope != payment.Scope))
+                {
+                    continue;
+                }
+
+                var isSaved = await IsPaymentSavedAsync(player, payment.Currency, payment.Scope).ConfigureAwait(false);
+                if (isSaved is null || (isSaved == false && now - payment.CreatedAtUtc < UnsavedPaymentWait))
+                {
+                    // Unreadable, or the database could still be writing it.
+                    continue;
+                }
+
+                if (isSaved == false)
+                {
+                    payments.Drop(payment.Scope);
+                    continue;
+                }
+
+                (var error, completed) = engine.AcceptContractAtomic(login, payment.BuyerCharacter, payment.ContractId, true, now, _ => true, payment.Scope);
+                if (error == "ReplayCompleted")
+                {
+                    payments.Drop(payment.Scope);
+                    completed = null;
+                }
+                else if (error != "Ok")
+                {
+                    payments.Refund(payment.Scope, now);
+                    player.Logger.LogWarning("Escrow: the payment of {Amount} {Currency} of {Login} for {ContractId} goes back, because the contract can't be completed ({Error}).", payment.Amount, payment.Currency, login, payment.ContractId, error);
+                }
+            }
+            finally
+            {
+                gate.Release();
+            }
+
+            if (completed is not null)
+            {
+                player.Logger.LogWarning("Escrow: contract {ContractId} is completed with the payment which {Login} made before.", completed.ContractId, login);
+                await this.PaySellerCoinsAsync(player.GameContext, player.Logger, completed).ConfigureAwait(false);
+                RecordCompleted(completed, login, payment.BuyerCharacter, now);
+            }
+        }
+    }
+
+    /// <summary>Gives the seller the coins of a completed contract. When that fails, they keep waiting for the seller.</summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <param name="logger">The logger.</param>
+    /// <param name="contract">The completed contract.</param>
+    private async ValueTask PaySellerCoinsAsync(IGameContext gameContext, ILogger logger, EscrowContract contract)
+    {
+        var engine = this.GetEngine();
+        var reference = EscrowEngine.SellerCoinReference(contract.ContractId);
+        if (engine.PeekOwedDeliveries(contract.SellerLogin).FirstOrDefault(d => d.CoinReference == reference) is not { } delivery)
+        {
+            return;
+        }
+
+        var claimId = PayoutClaims.Begin();
+        try
+        {
+            if (!engine.BeginClaim(delivery.DeliveryId, claimId))
+            {
+                return;
+            }
+
+            var grant = DeliveryCoinGrant(contract.SellerLogin, delivery);
+            MissionCoinGranter.Owe(grant, GrantedBy, logger);
+
+            var outcome = GiveOutcome.NotGiven;
+            try
+            {
+                var result = await this.GrantCoinsOfDeliveryAsync(gameContext, grant).ConfigureAwait(false);
+                if (result is CoinGrantResult.Granted or CoinGrantResult.AlreadyGranted)
+                {
+                    UnpaidCoinGrantStore.Current.Remove(grant.Reference);
+                    outcome = GiveOutcome.Given;
+                }
+                else
+                {
+                    if (result == CoinGrantResult.NoAccount)
+                    {
+                        UnpaidCoinGrantStore.Current.KeepWithoutAccount(grant.Reference, DateTime.UtcNow);
+                    }
+
+                    logger.LogError("Escrow: the payout of {ContractId} to {Seller} wasn't written ({Result}); it keeps waiting.", contract.ContractId, contract.SellerLogin, result);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError(ex, "Escrow: the payout of {ContractId} to {Seller} failed; it keeps waiting.", contract.ContractId, contract.SellerLogin);
+            }
+            finally
+            {
+                // Its reference makes the coins count once, so another try is always safe.
+                engine.EndClaim(delivery.DeliveryId, claimId, outcome);
+            }
+        }
+        finally
+        {
+            PayoutClaims.End(claimId);
+        }
+    }
+
+    private static CoinGrant DeliveryCoinGrant(string login, EscrowOwedDelivery delivery)
+    {
+        var reference = delivery.CoinReference.Length > 0 ? delivery.CoinReference : $"escrow-owed:{delivery.DeliveryId}";
+        return new CoinGrant(login, MapCoinType(delivery.CoinCurrency), (int)Math.Min(int.MaxValue, delivery.Coins), delivery.ReasonEn, reference);
+    }
+
+    private ValueTask<CoinGrantResult> GrantCoinsOfDeliveryAsync(IGameContext gameContext, string login, EscrowOwedDelivery delivery)
+        => this.GrantCoinsOfDeliveryAsync(gameContext, DeliveryCoinGrant(login, delivery));
+
+    private ValueTask<CoinGrantResult> GrantCoinsOfDeliveryAsync(IGameContext gameContext, CoinGrant grant)
+        => this.CoinGrantForTests is { } grantHook
+            ? grantHook(grant)
+            : MissionCoinGranter.GrantOnceAsync(gameContext, grant, GrantedBy);
 
     private async ValueTask CancelContractFromPlayerAsync(Player player, JsonElement? root)
     {
@@ -2180,7 +2501,7 @@ public sealed class EscrowContractsPlugIn :
         && player.IsAlive
         && player.DuelRoom is null;
 
-    private async ValueTask ClaimOwedAsync(Player player, bool silentWhenEmpty)
+    internal async ValueTask ClaimOwedAsync(Player player, bool silentWhenEmpty)
     {
         if (player.Account?.LoginName is not { Length: > 0 } login)
         {
@@ -2202,6 +2523,7 @@ public sealed class EscrowContractsPlugIn :
             return;
         }
 
+        await this.SettlePaymentsAsync(player).ConfigureAwait(false);
         var engine = this.GetEngine();
         var deliveries = engine.PeekOwedDeliveries(login);
         if (deliveries.Count == 0)
@@ -2453,10 +2775,7 @@ public sealed class EscrowContractsPlugIn :
                     if (delivery.Coins > 0)
                     {
                         // SF-3: given now or before (by the reference) goes on; anything else keeps the coins waiting.
-                        var grant = new CoinGrant(login, MapCoinType(delivery.CoinCurrency), (int)Math.Min(int.MaxValue, delivery.Coins), delivery.ReasonEn, $"escrow-owed:{delivery.DeliveryId}");
-                        var coins = this.CoinGrantForTests is { } grantHook
-                            ? await grantHook(grant).ConfigureAwait(false)
-                            : await MissionCoinGranter.GrantOnceAsync(player.GameContext, grant, GrantedBy).ConfigureAwait(false);
+                        var coins = await this.GrantCoinsOfDeliveryAsync(player.GameContext, login, delivery).ConfigureAwait(false);
                         if (coins is not (CoinGrantResult.Granted or CoinGrantResult.AlreadyGranted))
                         {
                             player.Logger.LogError("Escrow: the {Coins} coins of delivery {DeliveryId} weren't given ({Result}); the delivery keeps waiting.", delivery.Coins, delivery.DeliveryId, coins);

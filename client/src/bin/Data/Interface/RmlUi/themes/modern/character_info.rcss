@@ -13,15 +13,20 @@
 	left: 0;
 	top: 12px;
 	width: 100%;
+	padding: 0 6px;
+	box-sizing: border-box;
 	text-align: center;
 	font-weight: bold;
 	font-size: 12px;
 	font-family: "token(font-body)";
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
 	pointer-events: none;
 	font-effect: shadow(0px 1px #000000);
 }
 #name { color: token(text-warm); }
-#classname, #servername { top: 27px; color: token(text-secondary); font-weight: normal; font-size: 11px; }
+#classname, #servername { top: 27px; color: token(text-secondary); font-weight: normal; font-size: 10px; }
 
 .summary-fill {
 	position: absolute;

@@ -8,7 +8,14 @@
 
 <AdminPageTitle>@Resources.ChatLog</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.ChatLog" />
-<h1>@Resources.ChatLog</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@Resources.ChatLog</h1>
+    <InfoTip WhatItChangesEn="Inspects live and recent in-game chat messages with search and auto-refresh."
+             WhatItChangesVi="Xem tin nhắn chat trực tiếp và gần đây trong game kèm tìm kiếm và tự làm mới."
+             ImpactEn="Read-only moderation view; never interrupts live player chat."
+             ImpactVi="Giao diện xem kiểm duyệt chỉ đọc; không ảnh hưởng luồng chat đang chạy."
+             RequiresRestart="false" />
+</div>
 <PageHelp Text="@HelpResources.PageHelpTextChatLog" />
 
 

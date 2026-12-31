@@ -6,7 +6,14 @@
 
 <AdminPageTitle>@Resources.Plugins</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.Plugins"/>
-<h1>@Resources.Plugins</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@Resources.Plugins</h1>
+    <InfoTip WhatItChangesEn="Enables, disables, and configures individual GameServer plug-ins for the selected season."
+             WhatItChangesVi="Bật, tắt và cấu hình từng plug-in của GameServer cho season đang chọn."
+             ImpactEn="Plug-in state changes take effect immediately or on reload depending on the plug-in."
+             ImpactVi="Thay đổi trạng thái plug-in có hiệu lực ngay hoặc sau khi tải lại tùy từng plug-in."
+             RequiresRestart="false" />
+</div>
 <PageHelp Text="@HelpResources.PageHelpTextPlugins" />
 
 @if (this._loadError is not null)

@@ -7421,4 +7421,30 @@ public static class ConnectionExtensions
         }
 
         await connection.SendAsync(WritePacket).ConfigureAwait(false);
-    }}
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoCharacterValuesRequest" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <remarks>
+    /// Is sent by the client when: The character window is open: when it opens and then once a second.
+    /// Causes reaction on server side: The server answers with HnmoCharacterValues (F5 79).
+    /// </remarks>
+    public static async ValueTask SendHnmoCharacterValuesRequestAsync(this IConnection? connection)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoCharacterValuesRequestRef.Length;
+            var packet = new HnmoCharacterValuesRequestRef(connection.Output.GetSpan(length)[..length]);
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+}

@@ -981,7 +981,7 @@ internal static class ClientDownloadPage
     <div class="box">
       <h2 data-i18n="guideTitle">How to play</h2>
       <ol>
-        <li data-i18n="step1">Download and extract HNMO-client.zip to a writable folder (e.g. Documents\HNMO-client).</li>
+        <li data-i18n="step1">Download and extract HNMO-client.zip to its own separate writable folder (for example &lt;system-drive&gt;\HNMO-Client) — never inside your HNMO-Server folder.</li>
         <li data-i18n="step2">Open HNMO.exe and add this server: use the join link on its website, or type its address in the server list. (hnmo-server.json next to the launcher still works.)</li>
         <li data-i18n="step3">Pick your season in the launcher and press Play.</li>
       </ol>
@@ -1137,7 +1137,7 @@ internal static class ClientDownloadPage
       btnDownloadMacosClient: 'Download HNMO-client-macos.zip',
       btnDownloadProfile: 'Download hnmo-server.json',
       guideTitle: 'How to play',
-      step1: 'Download and extract HNMO-client.zip to a writable folder (e.g. Documents\\HNMO-client).',
+      step1: 'Download and extract HNMO-client.zip to its own separate writable folder (e.g. HNMO-Client) — never inside your HNMO-Server folder.',
       step2: 'Open HNMO.exe and add this server: use the join link on its website, or type its address in the server list. (hnmo-server.json next to the launcher still works.)',
       step3: 'Pick your season in the launcher and press Play.',
       macGuideTitle: 'On a Mac',
@@ -1161,7 +1161,7 @@ internal static class ClientDownloadPage
       btnDownloadMacosClient: 'Tải HNMO-client-macos.zip',
       btnDownloadProfile: 'Tải hnmo-server.json',
       guideTitle: 'Hướng dẫn cài đặt',
-      step1: 'Tải và giải nén HNMO-client.zip vào thư mục có quyền ghi (ví dụ Documents\\HNMO-client).',
+      step1: 'Tải và giải nén HNMO-client.zip vào một thư mục riêng có quyền ghi (ví dụ HNMO-Client) — tuyệt đối không giải nén chung vào thư mục HNMO-Server.',
       step2: 'Mở HNMO.exe và thêm server này: dùng liên kết tham gia trên trang web của server, hoặc nhập địa chỉ vào danh sách server. (Vẫn có thể đặt tệp hnmo-server.json cạnh launcher.)',
       step3: 'Chọn season trong launcher và bấm Play.',
       macGuideTitle: 'Trên máy Mac',

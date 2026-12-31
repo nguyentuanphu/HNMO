@@ -1,0 +1,183 @@
+@using System.Globalization
+@using Microsoft.JSInterop
+@inject IJSRuntime JSRuntime
+
+<div class="card border-primary-subtle mb-3" id="open-online-decision-card">
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2 py-2">
+        <strong class="small">
+            @(IsVi ? "Trình chọn cách Mở Online (LAN / Cloudflare Tunnel / VPS)" : "How to Open Online — Interactive Decision Card (LAN / Cloudflare Tunnel / VPS)")
+        </strong>
+        <span class="badge text-bg-primary">
+            @(IsVi ? "Cổng & Quy tắc WSS" : "Ports & WSS Rules")
+        </span>
+    </div>
+    <div class="card-body py-3">
+        <div class="btn-group flex-wrap mb-3" role="group" aria-label="@(IsVi ? "Chọn mô hình mạng" : "Choose network topology")">
+            @foreach (var opt in Options)
+            {
+                var active = this._selectedId == opt.Id;
+                <button type="button"
+                        id="@($"open-online-opt-{opt.Id}")"
+                        title="@(IsVi ? opt.TitleVi : opt.TitleEn)"
+                        class="btn btn-sm @(active ? "btn-primary" : "btn-outline-primary")"
+                        @onclick="() => this._selectedId = opt.Id">
+                    @(IsVi ? opt.TitleVi : opt.TitleEn)
+                </button>
+            }
+        </div>
+
+        @if (this.SelectedOption is { } current)
+        {
+            <div class="p-3 rounded border bg-body-tertiary small mb-3" id="open-online-decision-detail">
+                <div class="fw-semibold mb-1">@(IsVi ? current.BestForVi : current.BestForEn)</div>
+                <div class="mb-1">
+                    <strong>@(IsVi ? "Mở cổng Router (Port-Forward):" : "Router Port-Forwarding:")</strong>
+                    <span class="ms-1">@(IsVi ? current.PortForwardRuleVi : current.PortForwardRuleEn)</span>
+                </div>
+                <div class="mb-2">
+                    <strong>@(IsVi ? "Quy tắc cổng & WSS:" : "Ports & WSS Rules:")</strong>
+                    <span class="ms-1">@(IsVi ? current.PortsAndWssVi : current.PortsAndWssEn)</span>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    <a class="btn btn-sm btn-primary" href="@current.PrimaryRoute">@(IsVi ? current.PrimaryLabelVi : current.PrimaryLabelEn)</a>
+                    <a class="btn btn-sm btn-outline-secondary" href="@current.SecondaryRoute">@(IsVi ? current.SecondaryLabelVi : current.SecondaryLabelEn)</a>
+                </div>
+            </div>
+        }
+
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <strong class="small">@(IsVi ? "Danh sách kiểm tra Port-Forward & WSS (Sao chép nhanh)" : "Port-Forward & WSS Troubleshooting Checklist (Copy-Paste)")</strong>
+            <button type="button"
+                    class="btn btn-sm btn-outline-secondary"
+                    id="open-online-copy-checklist-btn"
+                    title="@(IsVi ? "Sao chép danh sách kiểm tra mở Online" : "Copy go-online troubleshooting checklist")"
+                    @onclick="this.CopyChecklistAsync">
+                @(this._copied
+                    ? (IsVi ? "Đã sao chép" : "Copied")
+                    : (IsVi ? "Sao chép checklist" : "Copy checklist"))
+            </button>
+        </div>
+        <pre class="p-2 rounded border bg-body-tertiary small mb-0 text-break"
+             id="open-online-checklist-text"
+             style="white-space: pre-wrap;">@BuildChecklistText(IsVi)</pre>
+    </div>
+</div>
+
+@code {
+    /// <summary>
+    /// Represents one bilingual online hosting topology choice with port and WSS guidance.
+    /// </summary>
+    public sealed record OnlineTopologyOption(
+        string Id,
+        string TitleEn,
+        string TitleVi,
+        string BestForEn,
+        string BestForVi,
+        string PortForwardRuleEn,
+        string PortForwardRuleVi,
+        string PortsAndWssEn,
+        string PortsAndWssVi,
+        string PrimaryRoute,
+        string PrimaryLabelEn,
+        string PrimaryLabelVi,
+        string SecondaryRoute,
+        string SecondaryLabelEn,
+        string SecondaryLabelVi);
+
+    /// <summary>
+    /// Three supported HNMO online topologies: LAN only, Cloudflare Tunnel, and VPS / Public IP.
+    /// </summary>
+    public static IReadOnlyList<OnlineTopologyOption> Options { get; } =
+    [
+        new(
+            "lan",
+            "LAN Only / Tailscale",
+            "Chỉ mạng LAN / Tailscale",
+            "Best for playing with friends on the same Wi-Fi/LAN or a private Tailscale mesh.",
+            "Phù hợp khi chơi cùng bạn bè trong mạng LAN/Wi-Fi hoặc mạng riêng Tailscale.",
+            "None required on your home router.",
+            "Không cần mở cổng (port-forward) trên router nhà.",
+            "Local TCP 11080 (Web), 44405-44706 (ConnectServer), 55901-55920 (GameServer). Plain HTTP/WS is allowed on private LAN/Tailscale.",
+            "Mở cục bộ TCP 11080 (Web), 44405-44706 (ConnectServer), 55901-55920 (GameServer). Mạng LAN/Tailscale cho phép HTTP/WS nội bộ.",
+            "online-guide",
+            "Open Go Online Guide",
+            "Mở Hướng dẫn Online",
+            "host-settings",
+            "Check Host Settings",
+            "Kiểm tra Cài đặt Host"),
+        new(
+            "cloudflare-tunnel",
+            "Cloudflare Tunnel (Zero Port-Forward)",
+            "Cloudflare Tunnel (Không cần mở cổng)",
+            "Best for home PCs behind CGNAT or locked routers: zero router port-forwarding needed.",
+            "Tốt nhất cho máy tính tại nhà sau CGNAT hoặc router không mở được cổng: hoàn toàn không cần port-forward.",
+            "Zero router port-forwarding required; outbound cloudflared tunnel connects to Cloudflare edge.",
+            "Không cần mở cổng router; cloudflared tự kết nối ra ngoài tới Cloudflare.",
+            "Public traffic enters over HTTPS/WSS port 443 and forwards to local 11080 / WebSocket bridge automatically.",
+            "Lưu lượng công khai đi qua HTTPS/WSS cổng 443 và tự chuyển tiếp vào cổng 11080 / WebSocket cục bộ.",
+            "domain-https",
+            "Configure Domain & Tunnel",
+            "Cấu hình Tên miền & Tunnel",
+            "online-guide",
+            "Open Go Online Guide",
+            "Mở Hướng dẫn Online"),
+        new(
+            "vps",
+            "VPS / Public IP",
+            "VPS / IP Công khai",
+            "Best for dedicated cloud servers or home connections with a real public IPv4 address.",
+            "Phù hợp cho server VPS hoặc mạng nhà có IPv4 công khai riêng.",
+            "Open TCP 11080 (or 443 with TLS), 44405-44706, and 55901-55920 in VPS firewall and router.",
+            "Mở TCP 11080 (hoặc 443 nếu dùng TLS), 44405-44706 và 55901-55920 trên tường lửa VPS và router.",
+            "Browsers on HTTPS require WSS (TLS) for WebSocket game connections; set your public domain/IP in Host Settings.",
+            "Trình duyệt chạy HTTPS bắt buộc dùng WSS (TLS) cho kết nối WebSocket game; hãy đặt tên miền/IP công khai trong Cài đặt Host.",
+            "host-settings",
+            "Set Public Address & Ports",
+            "Đặt Địa chỉ & Cổng",
+            "domain-https",
+            "Configure HTTPS / WSS",
+            "Cấu hình HTTPS / WSS"),
+    ];
+
+    private string _selectedId = Options[0].Id;
+    private bool _copied;
+
+    private OnlineTopologyOption? SelectedOption =>
+        Options.FirstOrDefault(o => o.Id == this._selectedId) ?? Options[0];
+
+    private static bool IsVi =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Builds the bilingual copy-paste troubleshooting checklist for opening HNMO online.
+    /// </summary>
+    public static string BuildChecklistText(bool isVi) =>
+        isVi
+            ? string.Join(
+                Environment.NewLine,
+                "[Checklist Mở Online HNMO]",
+                "1. Xác định mô hình: LAN/Tailscale (không port-forward) | Cloudflare Tunnel (không port-forward, WSS 443) | VPS/Public IP (mở TCP 44405-44706, 55901-55920, 11080/443).",
+                "2. Kiểm tra địa chỉ công khai trong Cài đặt Host (/host-settings) không trỏ về 127.0.0.1 khi mở cho bạn bè từ xa.",
+                "3. Nếu dùng HTTPS trên website công khai, bật WSS qua Cloudflare Tunnel hoặc chứng chỉ TLS tại /domain-https.",
+                "4. Thử đăng nhập từ thiết bị khác và kiểm tra trang /online-guide nếu bị chặn kết nối.")
+            : string.Join(
+                Environment.NewLine,
+                "[HNMO Go-Online Troubleshooting Checklist]",
+                "1. Pick topology: LAN/Tailscale (no router forward) | Cloudflare Tunnel (zero port-forward, WSS over 443) | VPS/Public IP (open TCP 44405-44706, 55901-55920, 11080/443).",
+                "2. Confirm Public/Advertised Address in /host-settings is not 127.0.0.1 when remote friends connect.",
+                "3. When serving the website over HTTPS, ensure WebSocket uses WSS via Cloudflare Tunnel or TLS in /domain-https.",
+                "4. Test one external login and follow /online-guide if connections time out.");
+
+    private async Task CopyChecklistAsync()
+    {
+        try
+        {
+            await this.JSRuntime.InvokeVoidAsync("navigator.clipboard.writeText", BuildChecklistText(IsVi));
+            this._copied = true;
+        }
+        catch
+        {
+            this._copied = false;
+        }
+    }
+}

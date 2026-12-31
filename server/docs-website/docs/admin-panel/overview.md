@@ -32,8 +32,7 @@ the roles.
 Whoever reaches the admin panel controls your server and can read and modify all
 account data. Before your server is reachable from the internet:
 
-* create your first user on the [Users page](users.md), so the panel leaves
-  its initial setup mode in which it is reachable without a login,
+* create your [first user](authentication.md#the-first-user) with a strong password,
 * set up HTTPS, so the session is not sent in plain text
   ([all-in-one](../deployment/all-in-one.md#option-b--with-https),
   [Traefik](../deployment/all-in-one-traefik.md#option-b--with-https)).

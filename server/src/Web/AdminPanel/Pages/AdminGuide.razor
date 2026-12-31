@@ -13,6 +13,11 @@
 <div class="mb-2">
     <div class="d-flex align-items-center gap-2 mb-2">
         <h1 class="mb-0">@L("Admin guide & operational recipes", "Cẩm nang quản trị & hướng dẫn nhanh")</h1>
+        <InfoTip WhatItChangesEn="Provides searchable host documentation, step-by-step operational recipes, and direct page links."
+                 WhatItChangesVi="Cung cấp tài liệu hướng dẫn có tìm kiếm, công thức thao tác từng bước và liên kết trực tiếp."
+                 ImpactEn="Read-only guide and recipes; never alters server configuration by itself."
+                 ImpactVi="Cẩm nang chỉ đọc; không tự thay đổi cấu hình server."
+                 RequiresRestart="false" />
     </div>
     <p class="text-muted">@L("Searchable host manual, step-by-step configuration recipes, and links to every management page.", "Tài liệu dành riêng cho quản trị viên kèm tìm kiếm, công thức thao tác nhanh và liên kết trực tiếp.")</p>
 
@@ -93,6 +98,51 @@
         </div>
     }
 </div>
+
+<section class="card mt-4" id="admin-guide-w2w4-infotips">
+    <div class="card-header py-2 d-flex justify-content-between align-items-center">
+        <strong>@L("Wave 2–4 Features — Search & Quick InfoTips", "Tính năng Wave 2–4 — Tra cứu & Giải thích nhanh")</strong>
+        <span class="badge text-bg-secondary">@L("EN / VI Parity", "Song ngữ EN / VI")</span>
+    </div>
+    <ul class="list-group list-group-flush">
+        @foreach (var topic in Wave2To4HelpIndex.All)
+        {
+            <li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2 py-2" data-w2w4-topic="@topic.TopicId">
+                <div class="d-flex align-items-center gap-2">
+                    <strong>@(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? topic.TitleVi : topic.TitleEn)</strong>
+                    <PresetInfoTip TextEn="@($"{topic.WhatItChangesEn} {topic.ImpactEn}")"
+                                   TextVi="@($"{topic.WhatItChangesVi} {topic.ImpactVi}")" />
+                </div>
+                @if (AdminNavAccess.ExistsHere(topic.Route, this.Services.GetService(typeof(IPacketCaptureService)) is not null))
+                {
+                    <a class="btn btn-sm btn-outline-primary" href="@topic.Route">@L("Open", "Mở")</a>
+                }
+            </li>
+        }
+    </ul>
+</section>
+
+<section class="card mt-4" id="admin-guide-preset-infotips">
+    <div class="card-header py-2 d-flex justify-content-between align-items-center">
+        <strong>@L("1-Click Server Presets — Quick Explanations", "Cấu hình nhanh 1-Click — Giải thích nhanh")</strong>
+        <span class="badge text-bg-info">@L("Hover or click (i)", "Di chuột hoặc bấm (i)")</span>
+    </div>
+    <ul class="list-group list-group-flush">
+        @foreach (var preset in AdminPresetHelpCatalog.All)
+        {
+            <li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2 py-2" data-preset-help-id="@preset.Id">
+                <div class="d-flex align-items-center gap-2">
+                    <strong>@(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? preset.NameVi : preset.NameEn)</strong>
+                    <PresetInfoTip TextEn="@preset.InfoTipEn" TextVi="@preset.InfoTipVi" />
+                </div>
+                @if (AdminNavAccess.ExistsHere(preset.TargetRoute, this.Services.GetService(typeof(IPacketCaptureService)) is not null))
+                {
+                    <a class="btn btn-sm btn-outline-secondary" href="@preset.TargetRoute">@L("Open", "Mở")</a>
+                }
+            </li>
+        }
+    </ul>
+</section>
 
 @code {
     [SupplyParameterFromQuery(Name = "q")]

@@ -53,8 +53,7 @@ centralServer:
 adminPanel:
   image: hnmo-admin
   resources: {}
-  # Optional bootstrap user. Without it, the admin panel is reachable without a login until the
-  # first user has been created within the panel itself.
+  # The first user. The admin panel lets nobody in without a login, so set both before the first start.
   bootstrapUser:
     name: ""
     password: ""

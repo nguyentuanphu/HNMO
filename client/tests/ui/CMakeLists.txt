@@ -544,3 +544,20 @@ target_compile_definitions(items_money_ui_round2_tests PRIVATE
     MU_RMLUI_DIR="${CMAKE_SOURCE_DIR}/src/bin/Data/Interface/RmlUi"
     MU_BIN_DIR="${CMAKE_SOURCE_DIR}/src/bin"
 )
+
+mu_add_test(
+    NAME trade_wait_tests
+    SOURCES
+        test_trade_wait.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
+    LINK_LIBS MuClient
+)
+
+mu_add_test(
+    NAME inspect_and_events_tests
+    SOURCES
+        test_inspect_and_events.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/UI/QoL/EquipmentInspectWindow.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/UI/QoL/EventsTimetableWindow.cpp
+)
+target_include_directories(inspect_and_events_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)

@@ -2930,6 +2930,15 @@
   <data name="ActivityLogKindPvpKill" xml:space="preserve">
     <value>PvP 击败</value>
   </data>
+  <data name="ActivityLogKindVaultZen" xml:space="preserve">
+    <value>仓库金币</value>
+  </data>
+  <data name="ActivityLogKindMountShards" xml:space="preserve">
+    <value>坐骑碎片</value>
+  </data>
+  <data name="ActivityLogKindSaveFailure" xml:space="preserve">
+    <value>保存失败</value>
+  </data>
   <data name="ActivityLogSerials" xml:space="preserve">
     <value>物品序列号</value>
   </data>

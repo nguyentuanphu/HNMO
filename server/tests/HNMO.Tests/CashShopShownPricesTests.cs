@@ -218,7 +218,7 @@ public class CashShopShownPricesTests
         var configuration = CreateConfiguration(250);
         configuration.Packages.First().CoinType = CashShopCoinType.WCoinP;
 
-        await new ShowCashShopPricesExtendedPlugIn(player).ShowPricesAsync(7, CashShopPrice.GetAll(configuration)).ConfigureAwait(false);
+        await new ShowCashShopPricesExtendedPlugIn(player).ShowPricesAsync(7, CashShopPrice.GetOffered(configuration)).ConfigureAwait(false);
 
         var messages = Split(output.ToArray());
         Assert.That(messages, Has.Count.EqualTo(1));
@@ -259,6 +259,24 @@ public class CashShopShownPricesTests
 
         VerifyResult(player, CashShopBuyResult.Success);
         Assert.That(player.Account!.WCoinC, Is.EqualTo(750));
+    }
+
+    /// <summary>
+    /// A package marked not for sale is omitted from the active prices catalog sent to the game.
+    /// </summary>
+    [Test]
+    public async Task HiddenPackageIsOmittedFromShownPricesAsync()
+    {
+        var (player, lists) = await this.CreatePlayerAsync().ConfigureAwait(false);
+        GetPackage(player, BundlePackage).IsForSale = false;
+        lists.Clear();
+        this._actions.Close(player);
+
+        await this._actions.OpenAsync(player).ConfigureAwait(false);
+
+        Assert.That(lists, Has.Count.EqualTo(1));
+        Assert.That(lists[0].Prices.Select(p => p.PackageSequence), Does.Not.Contain(BundlePackage));
+        Assert.That(lists[0].Prices.Select(p => p.PackageSequence), Does.Contain(OptionsPackage));
     }
 
     private static List<byte[]> Split(byte[] data)

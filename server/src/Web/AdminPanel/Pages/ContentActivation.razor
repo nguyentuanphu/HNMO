@@ -8,7 +8,14 @@
 <AdminPageTitle>@this.PageTitleText</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@this.PageTitleText" />
 
-<h1>@this.PageTitleText</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@this.PageTitleText</h1>
+    <InfoTip WhatItChangesEn="Toggles which items, monsters, skills, and maps are active for the current season."
+             WhatItChangesVi="Bật/tắt các vật phẩm, quái vật, kỹ năng và bản đồ được phép dùng trong season hiện tại."
+             ImpactEn="Restricts or enables content immediately or on next GameServer reload."
+             ImpactVi="Giới hạn hoặc mở khóa nội dung ngay hoặc ở lần tải lại GameServer tiếp theo."
+             RequiresRestart="false" />
+</div>
 <PageHelp Text="@HelpResources.PageHelpTextContentActivation" />
 
 <p class="text-muted">@this.PageDescriptionText</p>

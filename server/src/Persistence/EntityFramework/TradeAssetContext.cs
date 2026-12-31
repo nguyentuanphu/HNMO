@@ -55,7 +55,7 @@ internal sealed class TradeAssetContext : CachingEntityFrameworkContext, IAtomic
 
             var conn = context.Database.GetDbConnection();
             var tx = context.Database.CurrentTransaction?.GetDbTransaction();
-            foreach (var change in moneyChanges.Where(c => c.Delta != 0).OrderBy(c => c.StorageId))
+            foreach (var change in moneyChanges.Where(c => c.Delta != 0 || c.Before is not null).OrderBy(c => c.StorageId))
             {
                 await using var cmd = conn.CreateCommand();
                 cmd.Transaction = tx;
@@ -64,6 +64,15 @@ internal sealed class TradeAssetContext : CachingEntityFrameworkContext, IAtomic
                     SET "Money" = "Money" + @delta
                     WHERE "Id" = @id AND "Money" + @delta >= 0
                     """;
+                if (change.Before is { } before)
+                {
+                    cmd.CommandText += " AND \"Money\" = @before";
+                    var pBefore = cmd.CreateParameter();
+                    pBefore.ParameterName = "@before";
+                    pBefore.Value = before;
+                    cmd.Parameters.Add(pBefore);
+                }
+
                 var pDelta = cmd.CreateParameter();
                 pDelta.ParameterName = "@delta";
                 pDelta.Value = change.Delta;

@@ -16,7 +16,14 @@
 <AdminPageTitle>@Resources.CastleSiege</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.CastleSiege" />
 <div class="d-flex justify-content-between align-items-center mb-3">
-    <h1 class="mb-0">@Resources.CastleSiege</h1>
+    <div class="d-flex align-items-center gap-2">
+        <h1 class="mb-0">@Resources.CastleSiege</h1>
+        <InfoTip WhatItChangesEn="Manages Castle Siege schedule, guild registration, Lord's Mix limits, NPC upgrades, and siege rewards."
+                 WhatItChangesVi="Quản lý lịch Công Thành Chiến, đăng ký bang hội, giới hạn Lord's Mix, nâng cấp NPC và thưởng công thành."
+                 ImpactEn="Controls weekly siege state, tax rates, and Lord's Mix eligibility for this season."
+                 ImpactVi="Điều khiển trạng thái Công Thành hằng tuần, thuế và lượt ép Lord's Mix của season này."
+                 RequiresRestart="false" />
+    </div>
 <PageHelp Text="@HelpResources.PageHelpTextCastleSiegeManagement" />
 
     <button title="@HelpResources.PageHelpHintRefresh" type="button" class="btn btn-outline-secondary" @onclick="this.RefreshAsync" disabled="@this._isWorking">

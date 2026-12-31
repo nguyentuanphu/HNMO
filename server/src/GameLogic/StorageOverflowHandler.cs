@@ -95,10 +95,13 @@ internal static class StorageOverflowHandler
         if (account is not null && player.PersistenceContext is not null)
         {
             account.Vault ??= player.PersistenceContext.CreateNew<ItemStorage>();
-            var warehouseSize = account.IsVaultExtended
-                ? InventoryConstants.WarehouseSize * 2
-                : InventoryConstants.WarehouseSize;
-            vaultStorage = new Storage(warehouseSize, account.Vault, throwOnOverflow: false);
+            if (account.Vault is { } vault)
+            {
+                var warehouseSize = account.IsVaultExtended
+                    ? InventoryConstants.WarehouseSize * 2
+                    : InventoryConstants.WarehouseSize;
+                vaultStorage = new Storage(warehouseSize, vault, throwOnOverflow: false);
+            }
         }
 
         foreach (var entry in overflowEntries)

@@ -1,0 +1,105 @@
+@page "/public-item-trail"
+@using System.Globalization
+@using HNMO.Web.AdminPanel.Services
+@using Microsoft.Extensions.DependencyInjection
+@inject IServiceProvider ServiceProvider
+
+<AdminPageTitle>@L("Soi Server (Public Item Trail)", "Soi Server (Nhật ký Vật phẩm Công khai)")</AdminPageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@L("Soi Server (Public Item Trail)", "Soi Server (Nhật ký Vật phẩm Công khai)")" />
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="h4 mb-0">@L("Soi Server — Public Item Trail", "Soi Server — Nhật ký Vật phẩm Công khai")</h1>
+    <InfoTip WhatItChangesEn="Enables or disables the public high-value item trail on the website, character name masking, and daily JSONL retention (1–30 days)."
+             WhatItChangesVi="Bật hoặc tắt trang Soi Server công khai trên website, ẩn tên nhân vật và số ngày lưu trữ nhật ký (1–30 ngày)."
+             ImpactEn="Applies immediately via LiveApply; zero database migration and zero serial/PII exposure."
+             ImpactVi="Áp dụng ngay qua LiveApply; không đổi cấu trúc CSDL và không lộ serial hay thông tin cá nhân."
+             RequiresRestart="false" />
+</div>
+<PageHelp Text="@L("Two-layer fail-closed settings for Soi Server / Public Item Trail (off by default). Records high-value drops, Chaos mixes, box openings, boss kills, and PK drops locally.", "Cài đặt 2 lớp mặc định tắt cho Soi Server / Nhật ký Vật phẩm Công khai. Ghi nhận đồ giá trị cao, quay Chaos, mở hộp, hạ Boss và rớt đồ PK cục bộ.")" />
+
+@if (this._isVisible && this._config is { } cfg)
+{
+    <div class="container-fluid px-0" id="public-item-trail-page">
+        @if (!string.IsNullOrWhiteSpace(this._error))
+        {
+            <div class="alert alert-danger py-2" id="sit-error" role="alert">@this._error</div>
+        }
+        @if (this._saved)
+        {
+            <div class="alert alert-success py-2" id="sit-live-apply-toast" role="status">
+                @L("Saved and LiveApplied Soi Server settings.", "Đã lưu và áp dụng ngay (LiveApply) cài đặt Soi Server.")
+            </div>
+        }
+
+        <div class="card mb-3">
+            <div class="card-body">
+                <div class="form-check form-switch mb-2">
+                    <input class="form-check-input" type="checkbox" id="sit-enabled" @bind="cfg.Enabled" />
+                    <label class="form-check-label fw-semibold" for="sit-enabled">@L("Enable Public Item Trail (Soi Server)", "Bật Soi Server (Nhật ký Vật phẩm Công khai)")</label>
+                </div>
+                <p class="small mb-2" id="sit-how-trigger">
+                    <strong>@L("How it happens:", "Cách kích hoạt:")</strong>
+                    @L("Players open the Soi Server tab on the website to search high-value drops, Chaos mixes, Box openings, Boss kills, and PK drops without seeing item serials or account IDs.", "Người chơi mở mục Soi Server trên website để tra cứu đồ giá trị cao rơi ra, quay Chaos, mở hộp, hạ Boss và rớt đồ PK mà không lộ serial hay tài khoản.")
+                </p>
+                <div class="alert alert-warning py-2 mb-3 small" id="sit-warn-privacy" role="note">
+                    <strong>@L("Warning:", "Cảnh báo hậu quả:")</strong>
+                    @L("All players can inspect recent high-value item events for this season; turn on Mask Character Names if players prefer privacy.", "Mọi người chơi đều xem được lịch sử vật phẩm giá trị của season này; hãy bật Ẩn tên nhân vật nếu muốn giữ riêng tư.")
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <div class="form-check form-switch mt-2">
+                            <input class="form-check-input" type="checkbox" id="sit-mask-names" @bind="cfg.MaskCharacterNames" />
+                            <label class="form-check-label" for="sit-mask-names">@L("Mask character names (e.g. K***o)", "Ẩn tên nhân vật (vd. K***o)")</label>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="sit-retention-days">@L("Retention days (1–30)", "Số ngày lưu nhật ký (1–30)")</label>
+                        <input class="form-control form-control-sm" id="sit-retention-days" type="number" min="1" max="30" @bind="cfg.RetentionDays" />
+                    </div>
+                </div>
+
+                <button type="button" class="btn btn-primary btn-sm" id="sit-save-btn" @onclick="this.Save">
+                    @L("Save & LiveApply", "Lưu & Áp dụng ngay")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private QuirksAndFunAdminService? _service;
+    private QuirksAndFunAdminService.PublicItemTrailConfig? _config;
+    private bool _isVisible;
+    private bool _saved;
+    private string? _error;
+
+    /// <summary>Season code (<c>s6</c>, <c>s9</c>, <c>classic</c>, or <c>arena</c>).</summary>
+    [Parameter]
+    public string SeasonCode { get; set; } = "s6";
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        this._service = this.ServiceProvider.GetService<QuirksAndFunAdminService>();
+        if (this._service is not null && this._service.IsHubEnabled(QuirksAndFunAdminService.PublicItemTrailHubKey))
+        {
+            this._isVisible = true;
+            this._config = this._service.LoadState().PublicItemTrail;
+        }
+    }
+
+    private void Save()
+    {
+        if (this._service is null || this._config is null)
+        {
+            return;
+        }
+
+        var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+        this._saved = this._service.TrySavePublicItemTrail(this._config, this.SeasonCode, isVi, out this._error);
+    }
+
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+}

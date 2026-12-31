@@ -56,8 +56,12 @@ public class CastleSiegeEconomyTests
         Assert.Multiple(() =>
         {
             Assert.That(fixture.Visitor.Money, Is.EqualTo(460));
-            Assert.That(fixture.Context.SiegeData.TributeMoney, Is.EqualTo(40));
+            Assert.That(fixture.Context.Tribute, Is.Zero, "the payer isn't saved yet");
+            Assert.That(fixture.Context.IsEconomyPersistencePending, Is.False);
         });
+        Assert.That(await fixture.Visitor.SaveProgressAsync().ConfigureAwait(false), Is.True);
+        Assert.That(await fixture.Visitor.SaveProgressAsync().ConfigureAwait(false), Is.True);
+        Assert.That(fixture.Context.Tribute, Is.EqualTo(40), "counted once");
 
         fixture.Owner.Money = 1_000;
         Assert.That(
@@ -66,7 +70,7 @@ public class CastleSiegeEconomyTests
         Assert.Multiple(() =>
         {
             Assert.That(fixture.Owner.Money, Is.EqualTo(900));
-            Assert.That(fixture.Context.SiegeData.TributeMoney, Is.EqualTo(40));
+            Assert.That(fixture.Context.Tribute, Is.EqualTo(40));
         });
 
         var allianceMember = await PlayerTestHelper.CreatePlayerAsync(fixture.GameServerContext).ConfigureAwait(false);
@@ -79,7 +83,7 @@ public class CastleSiegeEconomyTests
         Assert.Multiple(() =>
         {
             Assert.That(allianceMember.Money, Is.EqualTo(900));
-            Assert.That(fixture.Context.SiegeData.TributeMoney, Is.EqualTo(40));
+            Assert.That(fixture.Context.Tribute, Is.EqualTo(40));
         });
 
         fixture.Visitor.Money = 1_000;
@@ -90,7 +94,7 @@ public class CastleSiegeEconomyTests
         Assert.Multiple(() =>
         {
             Assert.That(fixture.Visitor.Money, Is.EqualTo(900));
-            Assert.That(fixture.Context.SiegeData.TributeMoney, Is.EqualTo(40));
+            Assert.That(fixture.Context.Tribute, Is.EqualTo(40));
         });
 
         fixture.Visitor.Money = 10;
@@ -101,7 +105,7 @@ public class CastleSiegeEconomyTests
         Assert.Multiple(() =>
         {
             Assert.That(fixture.Visitor.Money, Is.EqualTo(10));
-            Assert.That(fixture.Context.SiegeData.TributeMoney, Is.EqualTo(40));
+            Assert.That(fixture.Context.Tribute, Is.EqualTo(40));
         });
 
         Assert.That(fixture.Context.IsEconomyPersistencePending, Is.True);
@@ -147,7 +151,9 @@ public class CastleSiegeEconomyTests
 
             Assert.That(await new CastleSiegeTaxProvider().TryPayStoreCostAsync(fixture.Visitor, 500, fixture.Context).ConfigureAwait(false), Is.True);
             Assert.That(fixture.Visitor.Money, Is.EqualTo(1_490));
-            Assert.That(fixture.Context.SiegeData.TributeMoney, Is.EqualTo(tribute));
+            Assert.That(fixture.Context.Tribute, Is.Zero, "tribute waits until the payer is saved");
+            Assert.That(await fixture.Visitor.SaveProgressAsync().ConfigureAwait(false), Is.True);
+            Assert.That(fixture.Context.Tribute, Is.EqualTo(tribute));
         }
         finally
         {
@@ -345,10 +351,11 @@ public class CastleSiegeEconomyTests
         Assert.That(
             await provider.TryPayHuntEntryFeeAsync(fixture.Visitor, fixture.Context).ConfigureAwait(false),
             Is.True);
+        Assert.That(await fixture.Visitor.SaveProgressAsync().ConfigureAwait(false), Is.True);
         Assert.Multiple(() =>
         {
             Assert.That(fixture.Visitor.Money, Is.EqualTo(100_000));
-            Assert.That(fixture.Context.SiegeData.TributeMoney, Is.EqualTo(300_000));
+            Assert.That(fixture.Context.Tribute, Is.EqualTo(300_000));
         });
 
         fixture.Context.SiegeData.TaxHunt = -1;
@@ -359,7 +366,7 @@ public class CastleSiegeEconomyTests
         Assert.Multiple(() =>
         {
             Assert.That(fixture.Visitor.Money, Is.EqualTo(100));
-            Assert.That(fixture.Context.SiegeData.TributeMoney, Is.EqualTo(300_000));
+            Assert.That(fixture.Context.Tribute, Is.EqualTo(300_000));
         });
     }
 

@@ -11,7 +11,14 @@
 <details class="card p-3 mb-3 hn-test-tools" id="test-tools">
     <summary class="fw-semibold">@Text("Test tools (test mode only)", "Công cụ thử nghiệm (chỉ ở chế độ thử)")</summary>
 <section class="mt-3" id="test-topup-settings">
-    <h2 class="h5">@Text("Test coin packages", "Gói coin thử nghiệm")</h2>
+    <div class="d-flex align-items-center gap-2">
+        <h2 class="h5 mb-0">@Text("Test coin packages", "Gói coin thử nghiệm")</h2>
+        <InfoTip WhatItChangesEn="Configures simulated demo coin packages when running in Test mode."
+                 WhatItChangesVi="Cấu hình các gói coin mô phỏng khi chạy ở chế độ thử nghiệm."
+                 ImpactEn="Demo-only simulator; live payments stay locked."
+                 ImpactVi="Chỉ dùng để mô phỏng thử nghiệm; thanh toán thật luôn bị khóa."
+                 RequiresRestart="false" />
+    </div>
     <div class="alert alert-warning">
         @Text("Live payments are locked. This bank simulator can issue demo coins only on a demo server.",
             "Thanh toán thật đang khóa. Mô phỏng ngân hàng chỉ cấp coin thử trên server demo.")

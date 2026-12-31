@@ -147,8 +147,13 @@ internal static class TemporaryStorageReturner
         try
         {
             account.Vault ??= player.PersistenceContext.CreateNew<ItemStorage>();
+            if (account.Vault is not { } vault)
+            {
+                return null;
+            }
+
             var size = account.IsVaultExtended ? InventoryConstants.WarehouseSize * 2 : InventoryConstants.WarehouseSize;
-            return new Storage(size, account.Vault);
+            return new Storage(size, vault);
         }
         catch (ArgumentException ex)
         {

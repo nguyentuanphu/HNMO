@@ -96,7 +96,8 @@ public class MonsterChaseLeashHealTest
     }
 
     /// <summary>
-    /// A monster pulled beyond its spawn area + MoveRange + LeashExtraRange drops its target, heads back toward spawn, and heals to full.
+    /// A monster pulled beyond its spawn area + MoveRange + LeashExtraRange drops its target, heads back toward spawn, and heals
+    /// to full when nobody has hit it for ten seconds. While it's still being hit it doesn't heal: it could never be killed from afar.
     /// </summary>
     [Test]
     public async Task MonsterLeashesHomeAndHealsWhenPulledOutOfAreaAsync()
@@ -111,6 +112,11 @@ public class MonsterChaseLeashHealTest
         await InvokeTickAsync(ai).ConfigureAwait(false);
 
         Assert.That(ai.IsTargetingPlayer(player), Is.False, "Leashed monster must drop its target.");
+        Assert.That(monster.Health, Is.EqualTo(300), "A monster which was just hit doesn't heal.");
+
+        typeof(BasicMonsterIntelligence).GetField("_lastHitAt", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(ai, DateTime.UtcNow.AddSeconds(-11));
+        await InvokeTickAsync(ai).ConfigureAwait(false);
+
         // Full = the monster's maximum health now (other game rules, e.g. a health multiplier, may raise the definition's 1000).
         Assert.That(monster.Health, Is.EqualTo((int)monster.Attributes[Stats.MaximumHealth]).And.GreaterThanOrEqualTo(1000), "Leashed monster must heal to full.");
         Assert.That(monster.IsWalking || monster.Position.X < 192, Is.True, "Leashed monster must walk back toward spawn area.");

@@ -525,7 +525,10 @@ export class CashShop {
 
   get zones(): ShopCategory[] { return this.script?.zones() ?? []; }
   get categories(): ShopCategory[] { return this.script?.categoriesOf(this.zones[this.zoneIndex] ?? null) ?? []; }
-  get categoryPackages(): ShopPackage[] { return this.script?.packagesOf(this.categories[this.categoryIndex] ?? null) ?? []; }
+  /** The packages of the category which the server sells: the script also lists the ones the host took off sale. */
+  get categoryPackages(): ShopPackage[] {
+    return (this.script?.packagesOf(this.categories[this.categoryIndex] ?? null) ?? []).filter((pack) => this.serverPrices.sells(pack));
+  }
   /** GetTotalPages: the desktop counts one page more when the list fills its pages exactly. */
   get totalPages(): number { return Math.floor(this.categoryPackages.length / PACKAGES_PER_PAGE) + 1; }
   get displayPackages(): ShopPackage[] {
@@ -689,7 +692,7 @@ export class CashShop {
   private buyOptions(pack: ShopPackage): BuyOption[] {
     const script = this.script!;
     const productSeq = pack.productSeqs[0] ?? 0;
-    return pack.priceSeqs.map((priceSeq) => {
+    return pack.priceSeqs.filter((priceSeq) => this.serverPrices.sells(pack, priceSeq)).map((priceSeq) => {
       const info = script.infoByPrice(productSeq, priceSeq, 'period');
       const period = info && info.value > 0 ? `${info.value} ${local(info.text)}` : '-';
       const quantity = script.infoByPrice(productSeq, priceSeq, 'count')?.value ?? 0;
@@ -1070,6 +1073,7 @@ export class CashShop {
   private takeServerPrices(part: ServerPriceList): void {
     if (!this.serverPrices.add(part)) return;
     this.cancelChoice();
+    this.page = Math.min(this.page, this.totalPages); // fewer packages may be for sale now
     this.sync();
     this.send('CashShopPricesShownExtended', { ListNumber: part.ListNumber });
   }

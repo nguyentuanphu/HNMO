@@ -22,6 +22,21 @@ git clone <HNMO repository URL> HNMO
 cd HNMO/deploy/all-in-one
 ```
 
+## Set your passwords
+
+Copy `.env.example` to `.env` and set your own values before the first start:
+
+* `HNMO_ADMIN_USER` and `HNMO_ADMIN_PASSWORD`: the first user of the admin panel,
+* `DB_ADMIN_PW`: the password of the database. The default one is publicly known.
+
+The ports of the database are only open on the computer itself. Don't open them to
+the network or the internet.
+
+:::warning[An existing installation]
+A changed `DB_ADMIN_PW` doesn't change the password of a database which exists
+already. Change it in the database first, otherwise the server can't connect.
+:::
+
 ## Start it
 
 To use the official docker image, run:
@@ -36,11 +51,8 @@ That's it — the server is available on your local machine through a loopback I
 
 Go to [http://localhost/](http://localhost/).
 
-* On a fresh installation there is no user yet, so the panel lets you in
-  without a login and says so.
-* **Create your first user** right after the installation, or configure a
-  bootstrap user before the first start — see
-  [Signing in](../admin-panel/authentication.md).
+* Sign in with the user which you set in the `.env` file before the first start
+  — see [Signing in](../admin-panel/authentication.md).
 
 The server is automatically initialized for Season 6, so you can start playing
 right away. If you want another game version, another number of game servers, or

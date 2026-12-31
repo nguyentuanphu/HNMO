@@ -213,8 +213,6 @@ public class InventoryStorage : Storage, IInventoryStorage
             }
 
             RemoveItemPowerUps(attributes, item);
-            this.UpdateSetPowerUps();
-
             if (this.EquippedItems.Contains(item))
             {
                 attributes.ItemPowerUps[item] = this._gameContext.ItemPowerUpFactory.GetPowerUps(item, attributes).ToList();
@@ -225,6 +223,9 @@ public class InventoryStorage : Storage, IInventoryStorage
                     attributes[Stats.AmmunitionAmount] = (float)ammoItem.Durability;
                 }
             }
+
+            this.UpdateSetPowerUps();
+            this.ActivateEquippedPowerUps();
         }
     }
 
@@ -243,6 +244,54 @@ public class InventoryStorage : Storage, IInventoryStorage
 
             RemoveItemPowerUps(attributes, item);
             attributes.ItemPowerUps[item] = this._gameContext.ItemPowerUpFactory.GetPowerUps(item, attributes).ToList();
+        }
+    }
+
+    /// <summary>
+    /// Re-evaluates all equipped item and set power-ups against the player's current requirements.
+    /// </summary>
+    internal void RefreshEquippedPowerUps()
+    {
+        lock (this._powerUpLock)
+        {
+            if (this._player.Attributes is not { } attributes || this._gameContext?.ItemPowerUpFactory is null)
+            {
+                return;
+            }
+
+            foreach (var item in this.EquippedItems)
+            {
+                RemoveItemPowerUps(attributes, item);
+            }
+
+            this.UpdateSetPowerUps();
+            this.ActivateEquippedPowerUps();
+        }
+    }
+
+    /// <summary>
+    /// Gives the worn items which had no power their power-ups, as soon as the player fulfills their requirements. Has to be
+    /// called when something raised a stat or the level.
+    /// </summary>
+    internal void ActivateEquippedPowerUps()
+    {
+        lock (this._powerUpLock)
+        {
+            if (this._player.Attributes is not { } attributes || this._gameContext?.ItemPowerUpFactory is not { } factory)
+            {
+                return;
+            }
+
+            // The power-ups of an item or a set can give the strength which another item needs.
+            while (this.EquippedItems.Where(item => !attributes.ItemPowerUps.ContainsKey(item) && this._player.CompliesRequirements(item)).ToList() is { Count: > 0 } items)
+            {
+                foreach (var item in items)
+                {
+                    attributes.ItemPowerUps[item] = factory.GetPowerUps(item, attributes).ToList();
+                }
+
+                this.UpdateSetPowerUps();
+            }
         }
     }
 
@@ -271,15 +320,11 @@ public class InventoryStorage : Storage, IInventoryStorage
             powerUp.Dispose();
         }
 
-        var factory = this._gameContext?.ItemPowerUpFactory;
-        if (factory != null)
+        this._player.Attributes.ItemPowerUps.Clear();
+        if (this._gameContext?.ItemPowerUpFactory is not null)
         {
-            foreach (var item in this.EquippedItems)
-            {
-                this._player.Attributes.ItemPowerUps.Add(item, factory.GetPowerUps(item, this._player.Attributes).ToList());
-            }
-
             this.UpdateSetPowerUps();
+            this.ActivateEquippedPowerUps();
             this.UpdateBagCharmPowerUps();
         }
         else
@@ -339,6 +384,9 @@ public class InventoryStorage : Storage, IInventoryStorage
         }
 
         var factory = this._gameContext.ItemPowerUpFactory;
-        this._player.Attributes.ItemSetPowerUps = factory.GetSetPowerUps(this.EquippedItems, this._player.Attributes, this._player.GameContext.Configuration).ToList();
+        this._player.Attributes.ItemSetPowerUps = factory.GetSetPowerUps(
+            this.EquippedItems.Where(this._player.Attributes.ItemPowerUps.ContainsKey),
+            this._player.Attributes,
+            this._player.GameContext.Configuration).ToList();
     }
 }

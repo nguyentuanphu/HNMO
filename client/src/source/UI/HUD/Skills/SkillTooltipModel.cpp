@@ -8,6 +8,7 @@
 #include "Engine/Object/ZzzCharacter.h"
 #include "Engine/Object/ZzzInfomation.h"
 #include "Engine/Object/ZzzInventory.h"   // PartyNumber, STRP_*
+#include "GameLogic/Skills/ServerSkillRequirements.h"
 #include "GameLogic/Skills/SkillManager.h"
 #include "UI/Inventory/UIJewelHarmony.h"     // StrengthenCapability
 #include "UI/Core/UIManager.h"          // g_pUIJewelHarmonyinfo
@@ -465,11 +466,13 @@ void EmitRequirements(Model& m, const BuildOptions& options, int skillType)
         curCha = CharacterAttribute->Charisma + CharacterAttribute->AddCharisma;
     }
 
-    AddRequirementLine(m, SkillAttribute[skillType].Level, curLevel, I18N::Game::MinimumLevelRequirementD);
-    AddRequirementLine(m, SkillAttribute[skillType].Strength, curStr, I18N::Game::StrengthRequirementD);
-    AddRequirementLine(m, SkillAttribute[skillType].Dexterity, curDex, I18N::Game::AgilityRequirementD);
+    const SKILL_ATTRIBUTE& own = SkillAttribute[skillType];
+    const auto* server = options.includeCharacterSpecific ? GameLogic::Skills::ServerRequirements().Find(skillType) : nullptr;
+    AddRequirementLine(m, server ? server->level : own.Level, curLevel, I18N::Game::MinimumLevelRequirementD);
+    AddRequirementLine(m, server ? server->strength : own.Strength, curStr, I18N::Game::StrengthRequirementD);
+    AddRequirementLine(m, server ? server->agility : own.Dexterity, curDex, I18N::Game::AgilityRequirementD);
     AddRequirementLine(m, reqEnergy, curEnergy, I18N::Game::EnergyRequirementD);
-    AddRequirementLine(m, SkillAttribute[skillType].Charisma, curCha, I18N::Game::CharismaRequirementD);
+    AddRequirementLine(m, server ? server->leadership : own.Charisma, curCha, I18N::Game::CharismaRequirementD);
     EndSection(m, before);
 }
 

@@ -306,11 +306,10 @@ void AuditDiskIoInDirectories(
 
 TEST_CASE("UI and Render contain no un-vetted disk-only file or directory reads [ui][rml-theme]")
 {
-    static constexpr std::array<AllowedDiskIo, 31> kAllowlist{{
+    static constexpr std::array<AllowedDiskIo, 30> kAllowlist{{
         {"UI/RmlBridge/RmlTheme.cpp", "std::ifstream file(*base, std::ios::binary);", "pak-guarded above via PakContains"},
         {"UI/RmlBridge/RmlTheme.cpp", "std::filesystem::directory_iterator(themesDir, ec)", "pak-guarded below via ListPakSubdirectories"},
         {"UI/RmlBridge/RmlTheme.cpp", "!entry.is_directory()", "inside DiscoverAvailableThemes loop with pak fallback"},
-        {"UI/RmlBridge/S9ThemeLayout.cpp", "std::ifstream file(path, std::ios::binary);", "reads extracted AppData S9 bundle cache"},
         {"UI/RmlBridge/ThemeFonts.cpp", "std::filesystem::is_regular_file(path, error)", "pak-guarded via PakContains"},
         {"UI/RmlBridge/ThemeInheritance.cpp", "MuResolvePath(path.string().c_str())", "dev fallback path only; ReadPakOrDiskBytes primary"},
         {"UI/RmlBridge/ThemeInheritance.cpp", "std::filesystem::is_regular_file(path, error)", "system font check and pak-fallback path"},
@@ -319,7 +318,8 @@ TEST_CASE("UI and Render contain no un-vetted disk-only file or directory reads 
         {"Render/Look/LookFileSystem.cpp", "std::ofstream file(path, std::ios::binary | std::ios::trunc);", "write-only export path"},
         {"Render/Models/SMD.cpp", "_wfopen(FileName, L\"rb\")", "legacy dev SMD importer"},
         {"Render/Models/ZzzBMD.cpp", "_wfopen(ModelName, L\"wb\")", "write-only BMD save"},
-        {"Render/Renderer/MuRendererSDLGpu.cpp", "std::filesystem::exists(cmakePath)", "developer CMake shader build fallback"},
+        {"Render/Renderer/MuRendererSDLGpu.cpp", "std::filesystem::exists(cmakePath, cmakeExistsError)",
+         "developer CMake shader build fallback"},
         {"Render/Sprites/GlobalBitmap.cpp", "std::ifstream input(srcPath, std::ios::binary);", "screenshot/user conversion helper"},
         {"Render/Sprites/GlobalBitmap.cpp", "std::ofstream output(destPath, std::ios::binary);", "screenshot/user conversion helper"},
         {"Render/Sprites/GlobalBitmapLoad.cpp", "ReadTextureFile(std::ifstream input", "TexturePack loose-file helper; originals use ReadPakOrDiskBytes"},

@@ -348,14 +348,15 @@ test('AddStatsWindow resolves #panel inside .rml-character_info shadowRoot and a
     assert.ok(leftPx >= 961, `dockBtn left (${leftPx}) must stay clear of Inventory [642..961]`);
     assert.ok(topPx >= 80, `dockBtn top (${topPx}) must stay below Character header [0..79] when rect.top === 0`);
 
-    // S9 framed Character (rect.top = 42 at 1280x720) places dockBtn cleanly above Character without touching Inventory.
+    // S9 framed Character (rect.top = 42 at 1280x720) docks AddStats attached inside Character instead of floating above top header border.
     const s9Pos = computeAddStatsDockPosition({
       panelRect: { left: 950, top: 42, right: 1280, bottom: 682, width: 330, height: 640 },
       viewport: { width: 1280, height: 720 },
       buttonSize: { width: 120, height: 28 },
       neighborRects: [{ left: 620, top: 42, right: 950, bottom: 682, width: 330, height: 640 }],
     });
-    assert.ok(s9Pos.top + 28 <= 42, 'S9 Character with framed top must dock AddStats cleanly above Character');
+    assert.ok(s9Pos.insidePanel, 'S9 Character with Inventory neighbor must dock AddStats inside Character instead of floating above header');
+    assert.ok(s9Pos.top >= 42);
     assert.ok(s9Pos.left >= 950);
 
     // Character alone at 1280x720 places dockBtn to the left beside LevelUp points row, below top HUD.

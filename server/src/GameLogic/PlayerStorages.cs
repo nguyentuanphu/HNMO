@@ -82,6 +82,7 @@ internal sealed class PlayerStorages
             if (this.TemporaryStorage is not { ItemStorage.Items.Count: > 0 } temporaryStorage)
             {
                 // Nothing to give back.
+                this.TemporaryStorage = null;
                 return;
             }
 

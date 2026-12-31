@@ -123,14 +123,19 @@ public class DropItemAction
 
         // We have to save here already. Otherwise, if the item got modified since last
         // save point by the dropper, changes would not be saved by the picking up player!
+        var isSaved = false;
         try
         {
-            await player.SaveProgressAsync().ConfigureAwait(false);
+            isSaved = await player.SaveProgressAsync().ConfigureAwait(false);
         }
         catch (Exception ex)
         {
-            // Without this, the item was gone from the inventory and never reached the floor.
             player.Logger.LogError(ex, "Couldn't save before dropping {Item} of {Player}; the drop is cancelled.", item, player);
+        }
+
+        if (!isSaved)
+        {
+            // Without this, the item was gone from the inventory and never reached the floor.
             if (!await player.Inventory!.AddItemAsync(originalSlot, item).ConfigureAwait(false))
             {
                 await player.Inventory.AddItemAsync(item).ConfigureAwait(false);
@@ -148,6 +153,7 @@ public class DropItemAction
         await player.CurrentMap!.AddAsync(droppedItem).ConfigureAwait(false);
         ItemTraceHelper.RecordMove(item, HNMO.Interfaces.ItemMoveKinds.Drop, player, details: player.CurrentMap.Definition?.Name.ValueInNeutralLanguage ?? string.Empty);
         activity?.RecordDrop(player, item, player.CurrentMap.Definition?.Name.ValueInNeutralLanguage ?? string.Empty);
+        ItemTrail.PublicItemTrailWriter.RecordEvent(player, item, "drop", player.CurrentMap.Definition?.Name.ValueInNeutralLanguage ?? string.Empty);
         player.Logger.LogInformation("Item dropped: {Player} dropped '{DroppedItem}' from slot {Slot} (persisted: {Persisted}).", player, droppedItem, originalSlot, wasItemPersisted);
     }
 

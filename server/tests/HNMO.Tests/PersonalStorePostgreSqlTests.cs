@@ -5,6 +5,8 @@
 namespace HNMO.Tests;
 
 using System.IO;
+using System.Reflection;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -169,15 +171,72 @@ internal class PersonalStorePostgreSqlTests
     }
 
     /// <summary>
-    /// The database refuses the sale (the buyer's Zen there doesn't cover the price): nothing of it is written, and the
+    /// Both players are saved all the time while the seller sells: the Zen in the database is the Zen in the game afterwards.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task SavesDuringSalesKeepTheMoneyOfBothPlayersAsync()
+    {
+        const int sales = 25;
+        const int buyerMoney = 2 * sales * Price;
+        var (seller, buyer, item) = await this.PrepareAsync("test4", "test5", buyerMoney).ConfigureAwait(false);
+        using var stop = new CancellationTokenSource();
+        var saves = new[] { seller, buyer }.Select(player => Task.Run(async () =>
+        {
+            var count = 0;
+            while (!stop.IsCancellationRequested)
+            {
+                await player.SaveProgressAsync().ConfigureAwait(false);
+                count++;
+            }
+
+            return count;
+        })).ToArray();
+
+        for (var i = 0; i < sales; i++)
+        {
+            if (i > 0)
+            {
+                await seller.RunPersistenceExclusiveAsync(async () =>
+                {
+                    item = seller.PersistenceContext.CreateNew<Item>();
+                    item.Definition = this._configuration.Items.First(d => d.Group == JewelGroup && d.Number == JewelOfBless);
+                    item.Durability = 1;
+                    item.SetStorePrice(new ShopPrice(Price));
+                    Assert.That(await seller.ShopStorage!.AddItemAsync(StoreSlot, item).ConfigureAwait(false), Is.True);
+                    seller.ShopStorage.StoreOpen = true;
+                }).ConfigureAwait(false);
+            }
+
+            await new BuyRequestAction().BuyItemAsync(buyer, seller, StoreSlot).ConfigureAwait(false);
+            Assert.That(buyer.Inventory!.Items, Does.Contain(item), $"sale {i}");
+        }
+
+        await stop.CancelAsync().ConfigureAwait(false);
+        Assert.That(await Task.WhenAll(saves).ConfigureAwait(false), Has.All.GreaterThan(sales), "the saves ran between the sales");
+        Assert.Multiple(() =>
+        {
+            Assert.That(seller.Money, Is.EqualTo(sales * Price));
+            Assert.That(buyer.Money, Is.EqualTo(buyerMoney - (sales * Price)));
+        });
+        Assert.That(await this.MoneyAsync("test4").ConfigureAwait(false), Is.EqualTo(seller.Money), "the seller's Zen in the database");
+        Assert.That(await this.MoneyAsync("test5").ConfigureAwait(false), Is.EqualTo(buyer.Money), "the buyer's Zen in the database");
+        Assert.That(await this.ReceiptsAsync("test5").ConfigureAwait(false), Is.EqualTo(sales));
+    }
+
+    /// <summary>
+    /// The database refuses the sale (the buyer's Zen there doesn't cover the price any more): nothing of it is written, and the
     /// item goes back into its store slot with its price, and the Zen back to the buyer.
     /// </summary>
     /// <returns>A task.</returns>
     [Test]
     public async Task ARefusedZenSaleIsTakenBackCompletelyAsync()
     {
-        var (seller, buyer, item) = await this.PrepareAsync("test8", "test9", buyerMoneyInDatabase: 0).ConfigureAwait(false);
-        buyer.Money = 200_000; // only in memory: the database still says 0
+        var (seller, buyer, item) = await this.PrepareAsync("test8", "test9", buyerMoneyInDatabase: 200_000).ConfigureAwait(false);
+
+        // Both are saved before the sale. Right after that another program takes the buyer's Zen in the database.
+        var buyerContext = buyer.PersistenceContext;
+        CoinConcurrencyD5BatchATests.SaveOutcomeProxy.Install(buyer, onSave: () => SaveAndLoseMoneyAsync());
 
         await new BuyRequestAction().BuyItemAsync(buyer, seller, StoreSlot).ConfigureAwait(false);
 
@@ -190,6 +249,15 @@ internal class PersonalStorePostgreSqlTests
         Assert.That(await this.OwnerOfAsync(item.GetId()).ConfigureAwait(false), Is.EqualTo("test8"), "the item still belongs to the seller");
         Assert.That(await this.MoneyAsync("test8").ConfigureAwait(false), Is.Zero);
         Assert.That(await this.ReceiptsAsync("test9").ConfigureAwait(false), Is.Zero, "no receipt");
+
+        async ValueTask<bool> SaveAndLoseMoneyAsync()
+        {
+            var isSaved = await buyerContext.SaveChangesAsync().ConfigureAwait(false);
+            using var other = this._contextProvider.CreateNewPlayerContext(this._configuration);
+            (await other.GetAccountByLoginNameAsync("test9").ConfigureAwait(false))!.Characters.First().Inventory!.Money = 0;
+            await other.SaveChangesAsync().ConfigureAwait(false);
+            return isSaved;
+        }
     }
 
     /// <summary>
@@ -294,6 +362,208 @@ internal class PersonalStorePostgreSqlTests
         }
     }
 
+    /// <summary>
+    /// Verifies with PostgreSQL read-back that when <see cref="BuyRequestAction"/> exercises the atomic trade path
+    /// (<see cref="IAtomicTradeContext"/>) and encounters a save failure (throws before commit, throws after commit, or
+    /// refuses), the sold item and payment (Zen or Jewel) each exist exactly once in PostgreSQL and receipts match the
+    /// committed state.
+    /// </summary>
+    /// <param name="failureMode">The simulated atomic commit failure mode.</param>
+    /// <param name="jewelPrice">Whether the item price is in Jewel of Bless instead of Zen.</param>
+    /// <returns>A task.</returns>
+    [TestCase(SaveFailureMode.ThrowBeforeCommit, false)]
+    [TestCase(SaveFailureMode.ThrowAfterCommit, false)]
+    [TestCase(SaveFailureMode.ReturnFalse, false)]
+    [TestCase(SaveFailureMode.ThrowBeforeCommit, true)]
+    [TestCase(SaveFailureMode.ThrowAfterCommit, true)]
+    [TestCase(SaveFailureMode.ReturnFalse, true)]
+    public async Task SaveFailure_ReadBackFromPostgreSql_PreservesItemAndPaymentExactlyOnceAsync(
+        SaveFailureMode failureMode,
+        bool jewelPrice)
+    {
+        const int initialBuyerMoney = 200_000;
+        var (failingProvider, providerProxy) = WrapTradeSaveFailure(this._contextProvider, failureMode);
+        var (seller, buyer, soldItem, paymentJewel) = await this.SetupStoreFailureScenarioAsync(failingProvider, initialBuyerMoney, jewelPrice).ConfigureAwait(false);
+
+        await new BuyRequestAction().BuyItemAsync(buyer, seller, StoreSlot).ConfigureAwait(false);
+        Assert.That(providerProxy.CommitCalls, Is.GreaterThanOrEqualTo(1), "buy request must reach the trade context commit path");
+
+        // Even if sessions attempt a trailing save, stale in-memory state must not overwrite PostgreSQL.
+        await seller.SaveProgressAsync().ConfigureAwait(false);
+        await buyer.SaveProgressAsync().ConfigureAwait(false);
+
+        var soldOwnerCount = await this.CountItemOwnersAsync(soldItem.GetId(), "test8", "test9").ConfigureAwait(false);
+        Assert.That(soldOwnerCount, Is.EqualTo(1), "sold item must exist exactly once in PostgreSQL");
+
+        var expectedSoldOwner = failureMode == SaveFailureMode.ThrowAfterCommit ? "test9" : "test8";
+        Assert.That(await this.OwnerOfAsync(soldItem.GetId()).ConfigureAwait(false), Is.EqualTo(expectedSoldOwner));
+
+        var totalZen = await this.MoneyAsync("test8").ConfigureAwait(false) + await this.MoneyAsync("test9").ConfigureAwait(false);
+        Assert.That(totalZen, Is.EqualTo(initialBuyerMoney), "total Zen must be conserved");
+
+        var expectedReceipts = failureMode == SaveFailureMode.ThrowAfterCommit ? 1 : 0;
+        Assert.That(await this.ReceiptsAsync("test9").ConfigureAwait(false), Is.EqualTo(expectedReceipts));
+
+        if (jewelPrice)
+        {
+            var jewelOwnerCount = await this.CountItemOwnersAsync(paymentJewel!.GetId(), "test8", "test9").ConfigureAwait(false);
+            Assert.That(jewelOwnerCount, Is.EqualTo(1), "payment jewel must exist exactly once in PostgreSQL");
+            var expectedJewelOwner = failureMode == SaveFailureMode.ThrowAfterCommit ? "test8" : "test9";
+            Assert.That(await this.OwnerOfAsync(paymentJewel!.GetId()).ConfigureAwait(false), Is.EqualTo(expectedJewelOwner));
+        }
+        else if (failureMode == SaveFailureMode.ThrowAfterCommit)
+        {
+            Assert.That(await this.MoneyAsync("test8").ConfigureAwait(false), Is.EqualTo(Price));
+            Assert.That(await this.MoneyAsync("test9").ConfigureAwait(false), Is.EqualTo(initialBuyerMoney - Price));
+        }
+        else
+        {
+            Assert.That(await this.MoneyAsync("test8").ConfigureAwait(false), Is.EqualTo(0));
+            Assert.That(await this.MoneyAsync("test9").ConfigureAwait(false), Is.EqualTo(initialBuyerMoney));
+        }
+    }
+
+    /// <summary>
+    /// Verifies that when an atomic personal-store commit's receipt lookup cannot read the outcome, no undo is saved,
+    /// both players are disconnected without saving, and a fresh login sees exactly one item and conserved total Zen.
+    /// </summary>
+    /// <param name="failureMode">Whether the simulated error occurs after or before PostgreSQL commits.</param>
+    /// <returns>A task.</returns>
+    [TestCase(SaveFailureMode.ThrowAfterCommit)]
+    [TestCase(SaveFailureMode.ThrowBeforeCommit)]
+    public async Task OutcomeUnreadable_NoUndoSavedBothDisconnectedAndNewLoginPreservesOneItemAndZenAsync(SaveFailureMode failureMode)
+    {
+        const int initialBuyerMoney = 200_000;
+        var (failingProvider, providerProxy) = WrapTradeSaveFailure(this._contextProvider, failureMode);
+        var (seller, buyer, soldItem, _) = await this.SetupStoreFailureScenarioAsync(failingProvider, initialBuyerMoney, jewelPrice: false).ConfigureAwait(false);
+        var sellerAccountId = seller.Account!.GetId();
+        var buyerAccountId = buyer.Account!.GetId();
+
+        AssetOperationCommitter.OutcomeReadDelay = TimeSpan.FromMilliseconds(1);
+        providerProxy.FailReceiptLookup = true;
+        try
+        {
+            await new BuyRequestAction().BuyItemAsync(buyer, seller, StoreSlot).ConfigureAwait(false);
+            Assert.That(providerProxy.CommitCalls, Is.EqualTo(1), "buy request must invoke atomic trade commit once before unreadable receipt failure");
+        }
+        finally
+        {
+            providerProxy.FailReceiptLookup = false;
+            AssetOperationCommitter.OutcomeReadDelay = TimeSpan.FromSeconds(2);
+        }
+
+        try
+        {
+            Assert.That(buyer.SavesDisabled, Is.True, "buyer saves must be disabled when outcome is lost");
+            Assert.That(seller.SavesDisabled, Is.True, "seller saves must be disabled when outcome is lost");
+            Assert.That(seller.ShopStorage!.StoreOpen, Is.False, "seller store must be closed without running in-memory undo");
+            Assert.That(buyer.DisconnectWithoutSaveTask, Is.Not.Null, "buyer disconnect task must start");
+            Assert.That(seller.DisconnectWithoutSaveTask, Is.Not.Null, "seller disconnect task must start");
+
+            await Task.WhenAll(buyer.DisconnectWithoutSaveTask!, seller.DisconnectWithoutSaveTask!).ConfigureAwait(false);
+            Assert.That(await seller.SaveProgressAsync().ConfigureAwait(false), Is.False, "disconnected seller must not write undo");
+            Assert.That(await buyer.SaveProgressAsync().ConfigureAwait(false), Is.False, "disconnected buyer must not write undo");
+
+            var reloggedSeller = await this.LoadAsync("test8").ConfigureAwait(false);
+            var reloggedBuyer = await this.LoadAsync("test9").ConfigureAwait(false);
+
+            var soldId = soldItem.GetId();
+            var sellerItemCount = reloggedSeller.ShopStorage!.Items.Count(i => i.GetId() == soldId)
+                                  + reloggedSeller.Inventory!.Items.Count(i => i.GetId() == soldId);
+            var buyerItemCount = reloggedBuyer.Inventory!.Items.Count(i => i.GetId() == soldId)
+                                 + reloggedBuyer.ShopStorage!.Items.Count(i => i.GetId() == soldId);
+            Assert.That(sellerItemCount + buyerItemCount, Is.EqualTo(1), "new login must show exactly one item");
+            Assert.That(await this.CountItemOwnersAsync(soldId, "test8", "test9").ConfigureAwait(false), Is.EqualTo(1));
+
+            var expectedOwner = failureMode == SaveFailureMode.ThrowAfterCommit ? "test9" : "test8";
+            Assert.That(await this.OwnerOfAsync(soldId).ConfigureAwait(false), Is.EqualTo(expectedOwner));
+            Assert.That(reloggedSeller.Money + reloggedBuyer.Money, Is.EqualTo(initialBuyerMoney), "total Zen must be conserved on new login");
+            Assert.That(await this.MoneyAsync("test8").ConfigureAwait(false) + await this.MoneyAsync("test9").ConfigureAwait(false), Is.EqualTo(initialBuyerMoney));
+
+            if (failureMode == SaveFailureMode.ThrowAfterCommit)
+            {
+                Assert.That(buyerItemCount, Is.EqualTo(1), "committed item must remain with buyer after new login");
+                Assert.That(reloggedSeller.Money, Is.EqualTo(Price));
+                Assert.That(reloggedBuyer.Money, Is.EqualTo(initialBuyerMoney - Price));
+                Assert.That(await this.ReceiptsAsync("test9").ConfigureAwait(false), Is.EqualTo(1));
+            }
+            else
+            {
+                Assert.That(sellerItemCount, Is.EqualTo(1), "uncommitted item must stay with seller after new login");
+                Assert.That(reloggedSeller.Money, Is.EqualTo(0));
+                Assert.That(reloggedBuyer.Money, Is.EqualTo(initialBuyerMoney));
+                Assert.That(await this.ReceiptsAsync("test9").ConfigureAwait(false), Is.Zero);
+            }
+        }
+        finally
+        {
+            AssetOperationCommitter.ClearUncertainAtLogin(sellerAccountId, NullLogger.Instance);
+            AssetOperationCommitter.ClearUncertainAtLogin(buyerAccountId, NullLogger.Instance);
+        }
+    }
+
+    /// <summary>
+    /// Verifies the non-atomic trade context fallback path (<see cref="IContext"/> without <see cref="IAtomicTradeContext"/>):
+    /// both throwing during <see cref="IContext.SaveChangesAsync"/> and returning <c>false</c> disconnect both sides
+    /// without saving anything to PostgreSQL.
+    /// </summary>
+    /// <param name="failureMode">The fallback save failure mode.</param>
+    /// <returns>A task.</returns>
+    [TestCase(SaveFailureMode.ThrowBeforeCommit)]
+    [TestCase(SaveFailureMode.ReturnFalse)]
+    public async Task FallbackTradeContext_SaveFailure_DisconnectsBothSidesWithoutSavingAsync(SaveFailureMode failureMode)
+    {
+        const int initialBuyerMoney = 200_000;
+        var (failingProvider, providerProxy) = WrapTradeSaveFailure(this._contextProvider, failureMode, wrapAsAtomic: false);
+        using (var probe = failingProvider.CreateNewTradeContext())
+        {
+            Assert.That(probe, Is.Not.InstanceOf<IAtomicTradeContext>(), "fallback test context must not implement IAtomicTradeContext");
+        }
+
+        var (seller, buyer, soldItem, _) = await this.SetupStoreFailureScenarioAsync(failingProvider, initialBuyerMoney, jewelPrice: false).ConfigureAwait(false);
+        var sellerAccountId = seller.Account!.GetId();
+        var buyerAccountId = buyer.Account!.GetId();
+        try
+        {
+            await new BuyRequestAction().BuyItemAsync(buyer, seller, StoreSlot).ConfigureAwait(false);
+            Assert.That(providerProxy.CommitCalls, Is.EqualTo(1), "buy request must invoke fallback SaveChangesAsync once");
+
+            Assert.That(buyer.SavesDisabled, Is.True, "buyer saves must be disabled on fallback failure");
+            Assert.That(seller.SavesDisabled, Is.True, "seller saves must be disabled on fallback failure");
+            Assert.That(seller.ShopStorage!.StoreOpen, Is.False, "seller store must be closed on fallback failure");
+            Assert.That(buyer.DisconnectWithoutSaveTask, Is.Not.Null);
+            Assert.That(seller.DisconnectWithoutSaveTask, Is.Not.Null);
+
+            await Task.WhenAll(buyer.DisconnectWithoutSaveTask!, seller.DisconnectWithoutSaveTask!).ConfigureAwait(false);
+            Assert.That(await seller.SaveProgressAsync().ConfigureAwait(false), Is.False);
+            Assert.That(await buyer.SaveProgressAsync().ConfigureAwait(false), Is.False);
+
+            Assert.That(await this.CountItemOwnersAsync(soldItem.GetId(), "test8", "test9").ConfigureAwait(false), Is.EqualTo(1));
+            Assert.That(await this.OwnerOfAsync(soldItem.GetId()).ConfigureAwait(false), Is.EqualTo("test8"), "nothing saved: sold item stays at seller");
+            Assert.That(await this.MoneyAsync("test8").ConfigureAwait(false), Is.EqualTo(0));
+            Assert.That(await this.MoneyAsync("test9").ConfigureAwait(false), Is.EqualTo(initialBuyerMoney));
+            Assert.That(await this.ReceiptsAsync("test9").ConfigureAwait(false), Is.Zero);
+        }
+        finally
+        {
+            AssetOperationCommitter.ClearUncertainAtLogin(sellerAccountId, NullLogger.Instance);
+            AssetOperationCommitter.ClearUncertainAtLogin(buyerAccountId, NullLogger.Instance);
+        }
+    }
+
+    private async Task<int> CountItemOwnersAsync(Guid itemId, params string[] logins)
+    {
+        var count = 0;
+        foreach (var login in logins)
+        {
+            using var context = this._contextProvider.CreateNewPlayerContext(this._configuration);
+            var character = (await context.GetAccountByLoginNameAsync(login).ConfigureAwait(false))!.Characters.First();
+            count += character.Inventory!.Items.Count(i => i.GetId() == itemId);
+        }
+
+        return count;
+    }
+
     private async Task<long> MoneyAsync(string login)
     {
         using var context = this._contextProvider.CreateNewPlayerContext(this._configuration);
@@ -322,11 +592,105 @@ internal class PersonalStorePostgreSqlTests
         return (await context.GetAsync<AssetOperation>().ConfigureAwait(false)).Count(r => r.AccountId == accountId && r.Kind == "personal-store");
     }
 
+    private async Task<(Player Seller, Player Buyer, Item SoldItem, Item? PaymentJewel)> SetupStoreFailureScenarioAsync(
+        IPersistenceContextProvider provider,
+        int initialBuyerMoney,
+        bool jewelPrice)
+    {
+        var seller = await this.LoadAsync("test8", provider: provider).ConfigureAwait(false);
+        var buyer = await this.LoadAsync("test9", provider: provider).ConfigureAwait(false);
+        await this.ClearStoragesAndReceiptsAsync(seller).ConfigureAwait(false);
+        await this.ClearStoragesAndReceiptsAsync(buyer).ConfigureAwait(false);
+        seller.Money = 0;
+        buyer.Money = initialBuyerMoney;
+
+        var soldDef = this._configuration.Items.First(d => d.Group == 0 && d.Number == 1);
+        var jewelDef = this._configuration.Items.First(d => d.Group == JewelGroup && d.Number == JewelOfBless);
+        Assume.That(soldDef.IsPersonalStoreSellable && soldDef.IsTradable);
+
+        if (jewelPrice)
+        {
+            foreach (var player in new[] { seller, buyer })
+            {
+                var currenciesConfig = new PlayerShopCurrenciesConfiguration();
+                currenciesConfig.PriceItems.Add(jewelDef);
+                if (player.GameContext.FeaturePlugIns.GetPlugIn<PlayerShopCurrenciesFeaturePlugIn>() is { } plugIn)
+                {
+                    plugIn.Configuration = currenciesConfig;
+                }
+                else
+                {
+                    player.GameContext.FeaturePlugIns.AddPlugIn(new PlayerShopCurrenciesFeaturePlugIn { Configuration = currenciesConfig }, true);
+                }
+            }
+        }
+
+        var soldItem = seller.PersistenceContext.CreateNew<Item>();
+        soldItem.Definition = soldDef;
+        soldItem.Durability = 1;
+        var price = jewelPrice ? new ShopPrice(1, jewelDef) : new ShopPrice(Price);
+        soldItem.SetStorePrice(price);
+        Assert.That(ShopPrices.IsAllowed(buyer.GameContext, price), Is.True);
+        Assert.That(await seller.ShopStorage!.AddItemAsync(StoreSlot, soldItem).ConfigureAwait(false), Is.True);
+
+        Item? paymentJewel = null;
+        if (jewelPrice)
+        {
+            paymentJewel = buyer.PersistenceContext.CreateNew<Item>();
+            paymentJewel.Definition = jewelDef;
+            paymentJewel.Durability = 1;
+            Assert.That(await buyer.Inventory!.AddItemAsync(InventoryConstants.EquippableSlotsCount, paymentJewel).ConfigureAwait(false), Is.True);
+        }
+
+        Assert.That(await seller.SaveProgressAsync().ConfigureAwait(false), Is.True);
+        Assert.That(await buyer.SaveProgressAsync().ConfigureAwait(false), Is.True);
+        seller.ShopStorage.StoreOpen = true;
+        await seller.AddObserverAsync(buyer).ConfigureAwait(false);
+        await buyer.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+        await seller.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+        return (seller, buyer, soldItem, paymentJewel);
+    }
+
+    private async Task ClearStoragesAndReceiptsAsync(Player player)
+    {
+        if (player.ShopStorage is { } shop)
+        {
+            shop.StoreOpen = false;
+            foreach (var existing in shop.Items.ToList())
+            {
+                await shop.RemoveItemAsync(existing).ConfigureAwait(false);
+                await player.PersistenceContext.DeleteAsync(existing).ConfigureAwait(false);
+            }
+        }
+
+        if (player.Inventory is { } inventory)
+        {
+            foreach (var existing in inventory.Items.ToList())
+            {
+                await inventory.RemoveItemAsync(existing).ConfigureAwait(false);
+                await player.PersistenceContext.DeleteAsync(existing).ConfigureAwait(false);
+            }
+        }
+
+        if (player.Account?.GetId() is { } accountId && accountId != Guid.Empty)
+        {
+            var operations = (await player.PersistenceContext.GetAsync<AssetOperation>().ConfigureAwait(false))
+                .Where(op => op.AccountId == accountId && op.Kind == "personal-store")
+                .ToList();
+            foreach (var op in operations)
+            {
+                await player.PersistenceContext.DeleteAsync(op).ConfigureAwait(false);
+            }
+        }
+    }
+
     // The seller (no Zen) has an open store with a Jewel of Bless for the price; the buyer sees the store.
     private async Task<(Player Seller, Player Buyer, Item Item)> PrepareAsync(string sellerLogin, string buyerLogin, int buyerMoneyInDatabase, PlugInConfiguration? plugIn = null, bool isSimpleGear = false)
     {
         var seller = await this.LoadAsync(sellerLogin, plugIn).ConfigureAwait(false);
         var buyer = await this.LoadAsync(buyerLogin).ConfigureAwait(false);
+        await this.ClearStoragesAndReceiptsAsync(seller).ConfigureAwait(false);
+        await this.ClearStoragesAndReceiptsAsync(buyer).ConfigureAwait(false);
         seller.Money = 0;
         buyer.Money = buyerMoneyInDatabase;
 
@@ -347,11 +711,12 @@ internal class PersonalStorePostgreSqlTests
     }
 
     // A fresh game context and player context, with the character selected.
-    private async Task<Player> LoadAsync(string login, PlugInConfiguration? plugIn = null)
+    private async Task<Player> LoadAsync(string login, PlugInConfiguration? plugIn = null, IPersistenceContextProvider? provider = null)
     {
+        var effectiveProvider = provider ?? this._contextProvider;
         var mapInitializer = new MapInitializer(this._configuration, new NullLogger<MapInitializer>(), NullDropGenerator.Instance, null);
         var plugInManager = new PlugInManager(plugIn is null ? [] : [plugIn], new NullLoggerFactory(), null, null);
-        var gameContext = new GameContext(this._configuration, this._contextProvider, mapInitializer, new NullLoggerFactory(), plugInManager, NullDropGenerator.Instance, new ConfigurationChangeMediator());
+        var gameContext = new GameContext(this._configuration, effectiveProvider, mapInitializer, new NullLoggerFactory(), plugInManager, NullDropGenerator.Instance, new ConfigurationChangeMediator());
         mapInitializer.PlugInManager = gameContext.PlugInManager;
         mapInitializer.PathFinderPool = gameContext.PathFinderPool;
 
@@ -394,5 +759,205 @@ internal class PersonalStorePostgreSqlTests
 
         public ConnectionSetting GetConnectionSetting(Type contextType)
             => new() { ContextTypeName = contextType.FullName, ConnectionString = this._connectionString, DatabaseEngine = DatabaseEngine.Npgsql };
+    }
+
+    /// <summary>Failure mode for simulated trade save failures.</summary>
+    public enum SaveFailureMode
+    {
+        /// <summary>Throws before committing to PostgreSQL.</summary>
+        ThrowBeforeCommit,
+
+        /// <summary>Commits to PostgreSQL, then throws.</summary>
+        ThrowAfterCommit,
+
+        /// <summary>Returns <c>false</c> without committing.</summary>
+        ReturnFalse,
+    }
+
+    private static (IPersistenceContextProvider Provider, TradeSaveProviderProxy Proxy) WrapTradeSaveFailure(
+        IPersistenceContextProvider inner,
+        SaveFailureMode mode,
+        bool wrapAsAtomic = true)
+    {
+        var proxy = DispatchProxy.Create<IPersistenceContextProvider, TradeSaveProviderProxy>();
+        var typed = (TradeSaveProviderProxy)(object)proxy;
+        typed.Inner = inner;
+        typed.Mode = mode;
+        typed.WrapAsAtomic = wrapAsAtomic;
+        return (proxy, typed);
+    }
+
+    /// <summary>Composite interface so <see cref="FailingPlayerReceiptContextProxy"/> preserves save-blocking and saved-money behavior.</summary>
+    public interface ITestPlayerPersistenceContext : IPlayerContext, ISaveBlockingContext, ISavedMoneyContext
+    {
+    }
+
+    /// <summary>Proxy for <see cref="IPersistenceContextProvider"/> that wraps trade contexts and optionally receipt-lookup contexts.</summary>
+    public class TradeSaveProviderProxy : DispatchProxy
+    {
+        private int _commitCalls;
+
+        /// <summary>Gets or sets the inner provider.</summary>
+        public IPersistenceContextProvider Inner { get; set; } = null!;
+
+        /// <summary>Gets or sets the failure mode.</summary>
+        public SaveFailureMode Mode { get; set; }
+
+        /// <summary>Gets or sets a value indicating whether created trade contexts preserve <see cref="IAtomicTradeContext"/>.</summary>
+        public bool WrapAsAtomic { get; set; } = true;
+
+        /// <summary>Gets or sets a value indicating whether <see cref="IPlayerContext.GetAssetOperationAsync"/> throws on created player contexts.</summary>
+        public bool FailReceiptLookup { get; set; }
+
+        /// <summary>Gets the number of simulated commit calls executed by wrapped trade contexts.</summary>
+        public int CommitCalls => Volatile.Read(ref this._commitCalls);
+
+        /// <inheritdoc />
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            object? result;
+            try
+            {
+                result = targetMethod!.Invoke(this.Inner, args);
+            }
+            catch (TargetInvocationException ex) when (ex.InnerException is not null)
+            {
+                ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
+                throw;
+            }
+
+            if (targetMethod.Name == nameof(IPersistenceContextProvider.CreateNewTradeContext) && result is IContext tradeCtx)
+            {
+                var ctxProxy = this.WrapAsAtomic && tradeCtx is IAtomicTradeContext
+                    ? (object)DispatchProxy.Create<IAtomicTradeContext, FailingTradeContextProxy>()
+                    : DispatchProxy.Create<IContext, FailingTradeContextProxy>();
+                var typed = (FailingTradeContextProxy)ctxProxy;
+                typed.Inner = tradeCtx;
+                typed.Mode = this.Mode;
+                typed.OnCommit = () => Interlocked.Increment(ref this._commitCalls);
+                return ctxProxy;
+            }
+
+            if (this.FailReceiptLookup
+                && targetMethod.Name == nameof(IPersistenceContextProvider.CreateNewPlayerContext)
+                && result is IPlayerContext playerCtx)
+            {
+                var playerProxy = DispatchProxy.Create<ITestPlayerPersistenceContext, FailingPlayerReceiptContextProxy>();
+                var typed = (FailingPlayerReceiptContextProxy)(object)playerProxy;
+                typed.Inner = playerCtx;
+                return playerProxy;
+            }
+
+            return result;
+        }
+    }
+
+    /// <summary>Proxy for <see cref="IPlayerContext"/> that fails <see cref="IPlayerContext.GetAssetOperationAsync"/> to simulate unreadable receipts.</summary>
+    public class FailingPlayerReceiptContextProxy : DispatchProxy
+    {
+        /// <summary>Gets or sets the inner player context.</summary>
+        public IPlayerContext Inner { get; set; } = null!;
+
+        /// <inheritdoc />
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            if (targetMethod?.Name == nameof(IPlayerContext.GetAssetOperationAsync))
+            {
+                return ValueTask.FromException<AssetOperation?>(new IOException("Simulated broken connection reading receipt"));
+            }
+
+            try
+            {
+                return targetMethod!.Invoke(this.Inner, args);
+            }
+            catch (TargetInvocationException ex) when (ex.InnerException is not null)
+            {
+                ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
+                throw;
+            }
+        }
+    }
+
+    /// <summary>Proxy for <see cref="IContext"/> / <see cref="IAtomicTradeContext"/> that injects save failures.</summary>
+    public class FailingTradeContextProxy : DispatchProxy
+    {
+        /// <summary>Gets or sets the inner context.</summary>
+        public IContext Inner { get; set; } = null!;
+
+        /// <summary>Gets or sets the failure mode.</summary>
+        public SaveFailureMode Mode { get; set; }
+
+        /// <summary>Gets or sets an optional callback invoked once per trade commit attempt.</summary>
+        public Action? OnCommit { get; set; }
+
+        /// <inheritdoc />
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            if (targetMethod?.Name == nameof(IContext.SaveChangesAsync))
+            {
+                return this.HandleSaveAsync();
+            }
+
+            if (targetMethod?.Name == nameof(IAtomicTradeContext.SaveTradeWithAssetOperationAsync))
+            {
+                return this.HandleAtomicSaveAsync(
+                    (AssetOperationRequest)args![0]!,
+                    (IReadOnlyList<TradeMoneyDelta>)args[1]!,
+                    (CancellationToken)args[2]!);
+            }
+
+            try
+            {
+                return targetMethod!.Invoke(this.Inner, args);
+            }
+            catch (TargetInvocationException ex) when (ex.InnerException is not null)
+            {
+                ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
+                throw;
+            }
+        }
+
+        private async ValueTask<bool> HandleSaveAsync()
+        {
+            this.OnCommit?.Invoke();
+            switch (this.Mode)
+            {
+                case SaveFailureMode.ThrowBeforeCommit:
+                    throw new IOException("Simulated broken connection before commit");
+                case SaveFailureMode.ThrowAfterCommit:
+                    await this.Inner.SaveChangesAsync().ConfigureAwait(false);
+                    throw new IOException("Simulated broken connection after commit");
+                case SaveFailureMode.ReturnFalse:
+                    return false;
+                default:
+                    return await this.Inner.SaveChangesAsync().ConfigureAwait(false);
+            }
+        }
+
+        private async ValueTask<AssetCommitStatus> HandleAtomicSaveAsync(
+            AssetOperationRequest request,
+            IReadOnlyList<TradeMoneyDelta> moneyChanges,
+            CancellationToken cancellationToken)
+        {
+            this.OnCommit?.Invoke();
+            var atomic = (IAtomicTradeContext)this.Inner;
+            switch (this.Mode)
+            {
+                case SaveFailureMode.ThrowBeforeCommit:
+                    throw new IOException("Simulated broken connection before commit");
+                case SaveFailureMode.ThrowAfterCommit:
+                    var status = await atomic.SaveTradeWithAssetOperationAsync(request, moneyChanges, cancellationToken).ConfigureAwait(false);
+                    if (status != AssetCommitStatus.Committed)
+                    {
+                        throw new InvalidOperationException($"Expected atomic trade commit to succeed before simulated throw, got {status}.");
+                    }
+
+                    throw new IOException("Simulated broken connection after commit");
+                case SaveFailureMode.ReturnFalse:
+                    return AssetCommitStatus.Refused;
+                default:
+                    return await atomic.SaveTradeWithAssetOperationAsync(request, moneyChanges, cancellationToken).ConfigureAwait(false);
+            }
+        }
     }
 }

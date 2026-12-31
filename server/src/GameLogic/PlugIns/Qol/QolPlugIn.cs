@@ -238,7 +238,15 @@ public sealed class QolPlugIn :
             }
         }
 
-        var reward = PickMiningReward(cfg.MiningRewards, Rand.NextDouble());
+        var rewards = cfg.MiningRewards
+            .Where(r => r.ItemGroup < 0 || player.GameContext.Configuration.Items.Any(d => d.IsActive && d.Group == r.ItemGroup && d.Number == r.ItemNumber))
+            .ToList();
+        if (rewards.Count < cfg.MiningRewards.Count)
+        {
+            player.Logger.LogWarning("Mining: {Count} rewards have an item which is unavailable in this realm; they're left out.", cfg.MiningRewards.Count - rewards.Count);
+        }
+
+        var reward = PickMiningReward(rewards, Rand.NextDouble());
         if (reward is null)
         {
             await SendLocalizedAsync(player, "Nothing mined (no reward table entries configured).", "Chưa cấu hình phần thưởng đào khoáng.").ConfigureAwait(false);

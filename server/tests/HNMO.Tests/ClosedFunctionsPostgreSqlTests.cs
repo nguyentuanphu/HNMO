@@ -97,7 +97,7 @@ internal class ClosedFunctionsPostgreSqlTests : PlayerPostgreSqlTestBase
         var store = new PostgresItemAuctionStore(this.DatabaseConnection);
         await store.EnsureSchemaAsync().ConfigureAwait(false);
         await ExecuteAsync(this.DatabaseConnection, "TRUNCATE TABLE hnmo.item_auction_bids, hnmo.item_auction_deliveries, hnmo.item_auction_payouts, hnmo.item_auctions").ConfigureAwait(false);
-        var plugIn = new ItemAuctionPlugIn { StoreOverride = store, Configuration = new AuctionConfiguration { SafeZoneOnly = false, ListingZenFee = 0, FeePercent = 10, GremoryExpiryDays = 7 } };
+        var plugIn = new ItemAuctionPlugIn { StoreOverride = store, Configuration = new AuctionConfiguration { SafeZoneOnly = false, ListingZenFee = 0, FeePercent = 10 } };
         var seller = await this.LoadAsync("test1").ConfigureAwait(false);
         var buyer = await this.LoadAsync("test2").ConfigureAwait(false);
         var late = await this.LoadAsync("test0").ConfigureAwait(false);

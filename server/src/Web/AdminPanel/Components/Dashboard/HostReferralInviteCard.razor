@@ -1,0 +1,100 @@
+@using System.Globalization
+@using HNMO.Web.AdminPanel.Services
+@using Microsoft.JSInterop
+@inject IServiceProvider ServiceProvider
+@inject IJSRuntime JSRuntime
+
+@{
+    var state = this.ResolveValidState();
+    var inviteUrl = state is null ? null : HostReferralValidator.BuildInviteUrl(state.ReferralCode);
+}
+
+@if (state is not null && inviteUrl is not null)
+{
+    var progress = HostReferralValidator.ComputeProgressPercent(state.QualifiedHostsCount);
+    <div class="card border-primary-subtle mb-3" id="host-referral-invite-card">
+        <div class="card-header py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div class="d-flex align-items-center gap-2">
+                <strong class="small">@(IsVi ? "Chương trình Giới thiệu Host HNMO" : "HNMO Host Referral Program")</strong>
+                <PresetInfoTip TextEn="Invite new hosts with your hnmo.au/?ref= link. Both sides unlock exclusive cosmetic/convenience perks (14-day welcome trial + 1/3/5/10 milestones; zero cash payouts)."
+                               TextVi="Mời host mới qua liên kết hnmo.au/?ref=. Cả hai bên nhận mở khóa tiện ích/trang trí độc quyền (dùng thử 14 ngày + mốc 1/3/5/10; không quy đổi tiền mặt)." />
+            </div>
+            <span class="badge text-bg-primary" id="host-referral-qualified-badge">
+                @(IsVi ? $"{state.QualifiedHostsCount} / 10 host đạt chuẩn" : $"{state.QualifiedHostsCount} / 10 qualified")
+            </span>
+        </div>
+        <div class="card-body py-2 px-3">
+            <div class="input-group input-group-sm mb-2">
+                <span class="input-group-text">@(IsVi ? "Liên kết mời" : "Invite link")</span>
+                <input type="text"
+                       class="form-control font-monospace"
+                       id="host-referral-invite-url"
+                       readonly
+                       value="@inviteUrl"
+                       aria-label="@(IsVi ? "Liên kết giới thiệu host" : "Host referral invite link")" />
+                <button type="button"
+                        class="btn btn-outline-primary"
+                        id="host-referral-copy-btn"
+                        title="@(IsVi ? "Sao chép liên kết giới thiệu" : "Copy referral invite link")"
+                        @onclick="() => this.CopyInviteLinkAsync(inviteUrl)">
+                    @(this._copied ? (IsVi ? "Đã sao chép" : "Copied") : (IsVi ? "Sao chép" : "Copy"))
+                </button>
+            </div>
+
+            <div class="progress mb-2" style="height: 10px;" role="progressbar"
+                 aria-valuenow="@progress" aria-valuemin="0" aria-valuemax="100"
+                 aria-label="@(IsVi ? "Tiến độ mốc giới thiệu" : "Referral milestone progress")">
+                <div class="progress-bar" style="width: @progress%"></div>
+            </div>
+
+            <div class="d-flex flex-wrap gap-2 small" id="host-referral-milestones">
+                @foreach (var tier in state.Milestones)
+                {
+                    var unlocked = state.QualifiedHostsCount >= tier.RequiredQualifiedHosts;
+                    <span class="badge @(unlocked ? "text-bg-success" : "text-bg-secondary")"
+                          data-milestone-tier="@tier.RequiredQualifiedHosts"
+                          title="@(IsVi ? tier.Title.Vi : tier.Title.En)">
+                        @tier.RequiredQualifiedHosts: @(IsVi ? tier.Title.Vi : tier.Title.En)
+                    </span>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private bool _copied;
+
+    /// <summary>
+    /// Optional explicit referral state override (used by unit tests or callers).
+    /// </summary>
+    [Parameter]
+    public HostReferralCardState? StateOverride { get; set; }
+
+    private static bool IsVi =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
+    private HostReferralCardState? ResolveValidState()
+    {
+        var candidate = this.StateOverride
+            ?? (this.ServiceProvider.GetService(typeof(IHostReferralService)) as IHostReferralService)?.GetCardState();
+        return HostReferralValidator.IsEnabledAndValid(candidate) ? candidate : null;
+    }
+
+    private async Task CopyInviteLinkAsync(string url)
+    {
+        try
+        {
+            await this.JSRuntime.InvokeVoidAsync("navigator.clipboard.writeText", url);
+            this._copied = true;
+        }
+        catch (JSException)
+        {
+            this._copied = false;
+        }
+        catch (InvalidOperationException)
+        {
+            this._copied = false;
+        }
+    }
+}

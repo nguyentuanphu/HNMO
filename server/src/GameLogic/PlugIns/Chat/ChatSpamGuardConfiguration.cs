@@ -40,6 +40,12 @@ public class ChatSpamGuardConfiguration
     public int LineSeconds { get; set; } = (int)ChatSpamLimits.Default.LineWindow.TotalSeconds;
 
     /// <summary>
+    /// Gets or sets the minimum character level required to send whispers (0: any level).
+    /// </summary>
+    [Range(0, 400)]
+    public int WhisperMinimumLevel { get; set; }
+
+    /// <summary>
     /// Gets the limits.
     /// </summary>
     /// <returns>The limits.</returns>

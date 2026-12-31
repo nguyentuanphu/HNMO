@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <vector>
 
 #include "UI/Core/WindowObject.h"
@@ -187,6 +188,8 @@ namespace mu::ui::window
         UI::RmlBridge::ElementTooltip m_LineHint;
         // The damage the damage line shows, for its hint.
         UI::Character::DamageRange m_DamageRange;
+        // When the window asks the server for its values again.
+        std::chrono::steady_clock::time_point m_NextValuesRequest;
 
         // The critical damage rate line and the hints, formatted again only when what they show changes.
         UI::Character::CriticalHitTexts m_CriticalHitTexts;

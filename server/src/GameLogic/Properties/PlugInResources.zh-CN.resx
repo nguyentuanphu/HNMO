@@ -2325,7 +2325,7 @@
     <value>HNMO 物品拍卖</value>
   </data>
   <data name="ItemAuctionPlugIn_Description" xml:space="preserve">
-    <value>按赛季进行的物品拍卖，支持托管、最后时刻延时与格雷莫里箱发放（默认关闭）。</value>
+    <value>按赛季进行的物品拍卖，支持托管、最后时刻延时，背包已满时物品会继续保留（默认关闭）。</value>
   </data>
   <data name="MarketPlugIn_Name" xml:space="preserve">
     <value>HNMO 物品市场</value>
@@ -2547,5 +2547,23 @@
   </data>
   <data name="EventExtraPrizePlugIn_Description" xml:space="preserve">
     <value>在角色进入游戏世界时发放待领取的活动额外奖励。</value>
+  </data>
+  <data name="ExtensionJewelConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>延长宝石使用处理</value>
+  </data>
+  <data name="ExtensionJewelConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>恢复尚未完全损坏的幸运装备的耐久度。</value>
+  </data>
+  <data name="ExtensionJewelConsumeHandlerPlugInConfiguration_RestoredDurability_Name" xml:space="preserve">
+    <value>恢复的耐久度</value>
+  </data>
+  <data name="ExtensionJewelConsumeHandlerPlugInConfiguration_RestoredDurability_Description" xml:space="preserve">
+    <value>每颗宝石恢复的耐久度，最多恢复到物品的满耐久度 (255)。</value>
+  </data>
+  <data name="ElevationJewelConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>提升宝石使用处理</value>
+  </data>
+  <data name="ElevationJewelConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>为没有再生属性的幸运装备添加一条随机再生属性。</value>
   </data>
 </root>

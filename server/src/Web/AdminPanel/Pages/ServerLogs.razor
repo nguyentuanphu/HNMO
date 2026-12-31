@@ -13,7 +13,14 @@
 
 <AdminPageTitle>@L("Logs", "Nhật ký")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Logs", "Nhật ký")" />
-<h1>@L("Logs", "Nhật ký")</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@L("Logs", "Nhật ký")</h1>
+    <InfoTip WhatItChangesEn="Streams live launcher/server/database logs and lets administrators filter or download log files."
+             WhatItChangesVi="Xem log trực tiếp của launcher/server/CSDL và lọc hoặc tải về các tệp nhật ký."
+             ImpactEn="Read-only log viewer; does not alter server state or player sessions."
+             ImpactVi="Trình xem nhật ký chỉ đọc; không làm thay đổi trạng thái server hay người chơi."
+             RequiresRestart="false" />
+</div>
 <PageHelp Text="@this.HelpText" />
 
 <ul class="nav nav-tabs mb-3" role="tablist" id="logs-tabs">

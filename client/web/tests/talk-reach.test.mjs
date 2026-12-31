@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const js = (file) => import(pathToFileURL(path.resolve(__dirname, '../public/js', file)).href);
-const { decideTalk, gatewayInRange, gatewayStandCell, KANTURU_GATEWAY_NPC, GATEWAY_TALK_RANGE_SQUARED } = await js('game/talkReach.js');
+const { decideTalk, talkStandCell, gatewayInRange, gatewayStandCell, KANTURU_GATEWAY_NPC, GATEWAY_TALK_RANGE_SQUARED } = await js('game/talkReach.js');
 const { parseTerrainAttributes } = await js('formats.js');
 const { findPath } = await js('game/pathfinding.js');
 
@@ -67,4 +67,16 @@ test('map 38: standing in range already needs no walk; a hero cut off from every
   for (let y = 177; y <= 186; y++) for (let x = 138; x <= 144; x++) if (!(x === 141 && y === 177)) block(x, y);
   assert.equal(gatewayStandCell(walled, { x: 141, y: 177 }, GATEWAY), null, 'no path to any cell in range');
   assert.equal(decideTalk(367, 0, 14, gatewayStandCell(walled, { x: 141, y: 177 }, GATEWAY) !== null), 'unreachable');
+});
+
+test('map 0: the barmaid Lumen behind her counter is talked to from the near side of it', () => {
+  const lorencia = parseTerrainAttributes(new Uint8Array(readFileSync(path.resolve(__dirname, '../../src/bin/Data/World1/EncTerrain1.att'))));
+  const lumen = { x: 123, y: 135 }, hero = { x: 135, y: 125 };
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    if (dx || dy) assert.deepEqual(findPath(lorencia, hero, { x: lumen.x + dx, y: lumen.y + dy }), [], 'no way next to her');
+  }
+  const stand = talkStandCell(lorencia, hero, lumen);
+  assert.ok(stand, 'a place to talk from');
+  assert.equal(decideTalk(255, lumen.x - stand.x, lumen.y - stand.y, true), 'talk');
+  assert.ok(findPath(lorencia, hero, stand).length > 0);
 });

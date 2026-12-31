@@ -41,7 +41,7 @@ public sealed class LuckyNumberConfiguration
     [Range(1, 20)]
     public int MaxPicksPerAccountPerDay { get; set; } = 1;
 
-    /// <summary>Gets or sets optional zen cost per pick in-game (0 for free).</summary>
+    /// <summary>Gets or sets the optional Zen price of a pick, in the game and on the website (0 for free).</summary>
     [Range(0, 2000000000)]
     public int EntryCostZen { get; set; }
 

@@ -22,7 +22,14 @@ else if (this._gameServer is not null)
     <AdminPageTitle>@Resources.GameServer @this._gameServer.Id</AdminPageTitle>
 <PageHelp Text="@HelpResources.PageHelpTextGameServer" />
 
-    <Breadcrumb Caption=@($"{Resources.GameServer} {this._gameServer.Id}") />
+    <div class="d-flex align-items-center gap-2 mb-2">
+        <Breadcrumb Caption=@($"{Resources.GameServer} {this._gameServer.Id}") />
+        <InfoTip WhatItChangesEn="Shows live map cards, online players, and active spawns for the selected GameServer."
+                 WhatItChangesVi="Hiển thị các bản đồ đang chạy, người chơi online và quái đang hoạt động của GameServer."
+                 ImpactEn="Live monitoring view; map actions update the running GameServer immediately."
+                 ImpactVi="Trang giám sát trực tiếp; thao tác trên bản đồ áp dụng ngay vào GameServer đang chạy."
+                 RequiresRestart="false" />
+    </div>
     <CascadingValue Value="@_liveMapRoute" Name="LiveMapRoute">
     <CascadingValue Value="@_gameServer">
         <MapCards GameServer="@_gameServer"></MapCards>

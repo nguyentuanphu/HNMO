@@ -25,7 +25,8 @@ public sealed class ZenShopCurrencyExchange : IShopCurrencyExchange
             return ValueTask.FromResult(ShopPaymentResult.LackOfCurrency);
         }
 
-        if (!purchase.Seller.TryAddMoney(purchase.Price.Amount))
+        // A seller who is just leaving has no character anymore which could take the Zen.
+        if (purchase.Seller.SelectedCharacter is null || !purchase.Seller.TryAddMoney(purchase.Price.Amount))
         {
             purchase.Buyer.TryAddMoney(purchase.Price.Amount);
             return ValueTask.FromResult(ShopPaymentResult.SellerOverflow);

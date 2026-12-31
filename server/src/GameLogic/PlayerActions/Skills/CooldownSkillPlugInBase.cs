@@ -53,11 +53,16 @@ public abstract class CooldownSkillPlugInBase : TargetedSkillPluginBase
 
         var manaBefore = player.Attributes?[Stats.CurrentMana] ?? 0;
         var abilityBefore = player.Attributes?[Stats.CurrentAbility] ?? 0;
+        var skillNumber = unchecked((short)skillId);
+        var lastUseBefore = player.SkillLastUses.TryGetValue(skillNumber, out var prevTs) ? prevTs : DateTime.MinValue;
         DateTime? cooldownUntil = null;
         try
         {
             await this.PerformCooledSkillAsync(player, target, skillId).ConfigureAwait(false);
-            if ((player.Attributes?[Stats.CurrentMana] ?? 0) < manaBefore || (player.Attributes?[Stats.CurrentAbility] ?? 0) < abilityBefore)
+            var castRecorded = player.SkillLastUses.TryGetValue(skillNumber, out var afterTs) && afterTs > lastUseBefore;
+            if (castRecorded
+                || (player.Attributes?[Stats.CurrentMana] ?? 0) < manaBefore
+                || (player.Attributes?[Stats.CurrentAbility] ?? 0) < abilityBefore)
             {
                 cooldownUntil = UtcNow() + this.Cooldown;
             }

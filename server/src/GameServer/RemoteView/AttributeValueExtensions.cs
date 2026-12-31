@@ -32,4 +32,14 @@ public static class AttributeValueExtensions
     {
         return (ushort)Math.Clamp(value, ushort.MinValue, ushort.MaxValue);
     }
+
+    /// <summary>
+    /// Converts the value (e.g. the shown health) to an <see cref="ushort"/>, clamped to its range.
+    /// </summary>
+    /// <param name="value">The value.</param>
+    /// <returns>The clamped value.</returns>
+    public static ushort ToUInt16Clamped(this uint value)
+    {
+        return (ushort)Math.Min(value, ushort.MaxValue);
+    }
 }

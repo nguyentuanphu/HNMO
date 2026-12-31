@@ -42,6 +42,10 @@ public sealed class SeasonLoginTrackingTests
     public void SetUp()
     {
         LoginAttemptGuard.Reset();
+        FolderSeat.Reset();
+        LicensedPlayerLimit.Reset();
+        LicensedPlayerLimit.ResetVerification();
+        HostFeatureSource.Use(null);
         this._previousArenaShared = ArenaShared.Current;
         this._previousTracker = SeasonLoginTracker.Current;
         this._previousMaximum = LicensedPlayerLimit.Maximum;
@@ -53,6 +57,10 @@ public sealed class SeasonLoginTrackingTests
     {
         ArenaShared.Current = this._previousArenaShared;
         SeasonLoginTracker.Current = this._previousTracker;
+        LicensedPlayerLimit.Reset();
+        LicensedPlayerLimit.ResetVerification();
+        FolderSeat.Reset();
+        HostFeatureSource.Use(null);
         LicensedPlayerLimit.Maximum = this._previousMaximum;
         LoginAttemptGuard.Reset();
     }

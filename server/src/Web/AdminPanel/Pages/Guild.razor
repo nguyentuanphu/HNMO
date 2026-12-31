@@ -26,6 +26,11 @@ else if (this._guild is { } guild)
         <NavLink title="@HelpResources.PageHelpHintNavigate" href="guilds" class="btn btn-secondary">&lt; @Resources.Back</NavLink>
         <GuildLogo Logo="@guild.Logo" Size="32" class="border rounded-1" />
         <h1 class="mb-0">@guild.Name</h1>
+        <InfoTip WhatItChangesEn="Inspects guild members, roles, alliance status, and guild score/hostility."
+                 WhatItChangesVi="Xem danh sách thành viên Guild, chức vụ, liên minh và điểm/đối địch của Guild."
+                 ImpactEn="Updates guild member roles or kicks immediately."
+                 ImpactVi="Cập nhật chức vụ hoặc trục xuất thành viên Guild ngay lập tức."
+                 RequiresRestart="false" />
 <PageHelp Text="@HelpResources.PageHelpTextGuild" />
 
         @if (this._showAdvancedTools)

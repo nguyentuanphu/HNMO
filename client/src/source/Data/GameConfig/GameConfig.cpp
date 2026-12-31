@@ -78,12 +78,16 @@ void GameConfig::Load()
     using namespace CfgKeys;
     using namespace CfgDefaults;
 
-    m_windowWidth  = ReadInt(CfgSectionWindow, CfgKeyWidth, CfgDefaultWindowWidth);
-    m_windowHeight = ReadInt(CfgSectionWindow, CfgKeyHeight, CfgDefaultWindowHeight);
+    m_windowWidth = GameConfigValidation::ValidateWindowWidth(
+        ReadInt(CfgSectionWindow, CfgKeyWidth, CfgDefaultWindowWidth), CfgDefaultWindowWidth);
+    m_windowHeight = GameConfigValidation::ValidateWindowHeight(
+        ReadInt(CfgSectionWindow, CfgKeyHeight, CfgDefaultWindowHeight), CfgDefaultWindowHeight);
     m_windowMode   = ReadBool(CfgSectionWindow, CfgKeyWindowed, CfgDefaultWindowed);
 
-    m_soundVolume  = ReadInt(CfgSectionAudio, CfgKeySoundVolume, CfgDefaultSoundVolume);
-    m_musicVolume  = ReadInt(CfgSectionAudio, CfgKeyMusicVolume, CfgDefaultMusicVolume);
+    m_soundVolume = GameConfigValidation::ValidateAudioVolume(
+        ReadInt(CfgSectionAudio, CfgKeySoundVolume, CfgDefaultSoundVolume), CfgDefaultSoundVolume);
+    m_musicVolume = GameConfigValidation::ValidateAudioVolume(
+        ReadInt(CfgSectionAudio, CfgKeyMusicVolume, CfgDefaultMusicVolume), CfgDefaultMusicVolume);
 
     m_rememberMe        = ReadBool(CfgSectionLogin, CfgKeyRememberMe, CfgDefaultRememberMe);
     m_savePassword      = ReadBool(CfgSectionLogin, CfgKeySavePassword, CfgDefaultSavePassword);
@@ -156,7 +160,7 @@ void GameConfig::Load()
     m_disableBoids = ReadBool(CfgSectionRender, CfgKeyDisableBoids, CfgDefaultDisableBoids);
     m_disableWingShadow = ReadBool(CfgSectionRender, CfgKeyDisableWingShadow, CfgDefaultDisableWingShadow);
     m_disableBodyShadows = ReadBool(CfgSectionRender, CfgKeyDisableBodyShadows, CfgDefaultDisableBodyShadows);
-    m_fpsCap = ReadInt(CfgSectionRender, CfgKeyFpsCap, CfgDefaultFpsCap);
+    m_fpsCap = GameConfigValidation::ValidateFpsCap(ReadInt(CfgSectionRender, CfgKeyFpsCap, CfgDefaultFpsCap));
     m_texturePack = ReadString(CfgSectionRender, CfgKeyTexturePack, CfgDefaultTexturePack);
     m_useS6PlayerModels = ReadBool(CfgSectionRender, CfgKeyUseS6PlayerModels, CfgDefaultUseS6PlayerModels);
 

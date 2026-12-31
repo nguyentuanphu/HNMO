@@ -20,6 +20,7 @@ using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlugIns.LiveView;
 using HNMO.GameLogic.PlugIns.Moderation;
 using HNMO.GameLogic.Properties;
+using HNMO.GameLogic.Seasons;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Guild;
 using HNMO.GameLogic.Views.Login;
@@ -481,6 +482,12 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
         var player = this._gameContext.GetPlayerByCharacterName(playerName);
         if (player?.Account is not null)
         {
+            if (!await SeasonSharedAccounts.TryChangeSharedAccountAsync(player, static account => account.State = AccountState.TemporarilyBanned).ConfigureAwait(false))
+            {
+                // The next login would undo it, so it isn't reported as done.
+                return false;
+            }
+
             player.Account.State = AccountState.TemporarilyBanned;
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.TemporaryBanByGameMaster)).ConfigureAwait(false);
             await player.DisconnectAsync().ConfigureAwait(false);
@@ -559,7 +566,7 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
         {
             try
             {
-                if (await player.SaveProgressAsync().ConfigureAwait(false))
+                if (await player.SaveProgressBeforeRestartAsync().ConfigureAwait(false))
                 {
                     Interlocked.Increment(ref saved);
                 }

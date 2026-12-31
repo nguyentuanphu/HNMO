@@ -4,7 +4,7 @@
 // the character's damage (the character window step).
 
 import type { TooltipLine } from './itemTooltip.js';
-import { requiredEnergy, skillInfo, SkillNumber, SkillUseType, type SkillStats } from './skills.js';
+import { skillInfo, skillRequirement, SkillNumber, SkillUseType, type SkillStats } from './skills.js';
 
 const line = (text: string, color = 'white', bold = false): TooltipLine =>
   color === 'darkRed' ? { text, color: 'white', bold, background: 'darkRed', spacer: false } : { text, color, bold, background: null, spacer: false };
@@ -38,11 +38,13 @@ export function skillTooltipLines(skill: number, stats: SkillStats, classIndex: 
       lines.push(line(text.replace('%d', String(required)), met ? 'white' : 'red'));
       if (!met) lines.push(line(`(lacking ${required - current})`, 'red'));
     };
-    requirement(data.level, stats.level, 'Minimum Level Requirement: %d');
-    requirement(data.strength, stats.strength, 'Strength Requirement: %d');
-    requirement(data.dexterity, stats.agility, 'Agility Requirement: %d');
-    requirement(requiredEnergy(skill, classIndex), stats.energy, 'Energy Requirement: %d');
-    requirement(data.leadership, stats.leadership, 'Charisma Requirement: %d');
+    const needed = skillRequirement(skill, classIndex);
+    if (!needed) return;
+    requirement(needed.level, stats.level, 'Minimum Level Requirement: %d');
+    requirement(needed.strength, stats.strength, 'Strength Requirement: %d');
+    requirement(needed.agility, stats.agility, 'Agility Requirement: %d');
+    requirement(needed.energy, stats.energy, 'Energy Requirement: %d');
+    requirement(needed.leadership, stats.leadership, 'Charisma Requirement: %d');
   });
   // EmitBottomBanners
   section(() => {

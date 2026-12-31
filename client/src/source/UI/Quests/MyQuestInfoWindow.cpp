@@ -484,6 +484,23 @@ void mu::ui::window::CMyQuestInfoWindow::SyncRmlModel()
 
     UI::RmlBridge::SyncNativeTextSize(m_RmlView.Binder());
 
+    const Rml::String expectedQuestLabel = StringUtils::WideToNarrow(I18N::Game::Quest);
+    if (model.tabQuestLabel != expectedQuestLabel)
+    {
+        model.tabQuestLabel = expectedQuestLabel;
+        model.tabJobChangeLabel = StringUtils::WideToNarrow(I18N::Game::ChangeClass);
+        model.tabCastleTempleLabel = StringUtils::WideToNarrow(I18N::Game::CastleTemple);
+        model.openTooltip = StringUtils::WideToNarrow(I18N::Game::StartQuest);
+        model.giveupTooltip = StringUtils::WideToNarrow(I18N::Game::GiveUpQuest);
+        model.exitTooltip = StringUtils::WideToNarrow(I18N::Game::Exit);
+        m_RmlView.MarkDirty("tab_quest_label");
+        m_RmlView.MarkDirty("tab_jobchange_label");
+        m_RmlView.MarkDirty("tab_castletemple_label");
+        m_RmlView.MarkDirty("open_tooltip");
+        m_RmlView.MarkDirty("giveup_tooltip");
+        m_RmlView.MarkDirty("exit_tooltip");
+    }
+
     const bool bEmpty = m_QuestIndices.empty();
     if (model.questListEmpty != bEmpty)
     {

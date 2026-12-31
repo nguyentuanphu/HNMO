@@ -1,0 +1,143 @@
+@using System.Globalization
+
+<div class="card border-info-subtle mb-3" id="troubleshooting-wizard">
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2 py-2">
+        <strong class="small">
+            @(IsVi ? "Trình hướng dẫn xử lý sự cố nhanh (6 tình huống phổ biến)" : "Interactive Host Troubleshooting Wizard (Top 6 Scenarios)")
+        </strong>
+        <span class="badge text-bg-info">
+            @(IsVi ? "Chọn triệu chứng" : "Pick a symptom")
+        </span>
+    </div>
+    <div class="card-body py-3">
+        <div class="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="@(IsVi ? "Chọn triệu chứng" : "Select a symptom")">
+            @foreach (var scenario in Scenarios)
+            {
+                var isSelected = this._selectedId == scenario.Id;
+                <button type="button"
+                        id="@($"troubleshoot-btn-{scenario.Id}")"
+                        title="@(IsVi ? scenario.SymptomVi : scenario.SymptomEn)"
+                        class="btn btn-sm @(isSelected ? "btn-primary" : "btn-outline-secondary")"
+                        @onclick="() => this._selectedId = scenario.Id">
+                    @(IsVi ? scenario.SymptomVi : scenario.SymptomEn)
+                </button>
+            }
+        </div>
+
+        @if (this.SelectedScenario is { } current)
+        {
+            <div class="p-3 rounded border bg-body-tertiary small" id="troubleshooting-wizard-detail">
+                <div class="fw-semibold mb-1">@(IsVi ? current.SymptomVi : current.SymptomEn)</div>
+                <div class="mb-2">
+                    <span class="fw-semibold">@(IsVi ? "Nguyên nhân gốc:" : "Likely Cause:")</span>
+                    <span class="ms-1">@(IsVi ? current.CauseVi : current.CauseEn)</span>
+                </div>
+                <div class="mb-3">
+                    <span class="fw-semibold">@(IsVi ? "Bước xử lý:" : "Fix Steps:")</span>
+                    <span class="ms-1">@(IsVi ? current.StepsVi : current.StepsEn)</span>
+                </div>
+                <a class="btn btn-sm btn-primary" href="@current.TargetRoute" id="troubleshooting-wizard-jump">
+                    @(IsVi ? $"Mở trang: {current.ActionLabelVi}" : $"Open Page: {current.ActionLabelEn}")
+                </a>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    /// <summary>
+    /// Represents one bilingual troubleshooting decision-tree node with cause, fix steps, and direct AdminPanel route.
+    /// </summary>
+    public sealed record TroubleshootingScenario(
+        string Id,
+        string SymptomEn,
+        string SymptomVi,
+        string CauseEn,
+        string CauseVi,
+        string StepsEn,
+        string StepsVi,
+        string TargetRoute,
+        string ActionLabelEn,
+        string ActionLabelVi);
+
+    /// <summary>
+    /// Top 6 real host support scenarios with EN/VI guidance and direct AdminPanel links.
+    /// </summary>
+    public static IReadOnlyList<TroubleshootingScenario> Scenarios { get; } =
+    [
+        new(
+            "google-login-expired",
+            "Google login \"expired\"",
+            "Đăng nhập Google báo \"expired\"",
+            "The OAuth session or clock/hub link token expired or needs re-linking.",
+            "Phiên OAuth hoặc liên kết Hub đã hết hạn hoặc đồng hồ hệ thống bị lệch.",
+            "Sync system clock, then re-link your HNMO Hub Google account from Host Profile.",
+            "Đồng bộ giờ hệ thống, sau đó liên kết lại tài khoản Google HNMO Hub tại Hồ sơ server.",
+            "host-profile",
+            "Host Profile",
+            "Hồ sơ server"),
+        new(
+            "port-in-use",
+            "Port already in use",
+            "Cổng mạng đã bị chiếm (Port in use)",
+            "Another process or an earlier GameServer/ConnectServer instance is bound to 44405 or 55901+.",
+            "Một tiến trình khác hoặc phiên bản GameServer/ConnectServer cũ đang giữ cổng 44405 hoặc 55901+.",
+            "Stop duplicate server processes in Server Control or assign a free port range in Host & Server Settings.",
+            "Dừng tiến trình trùng lặp hoặc đổi dải cổng trống trong Cài đặt Host & Server.",
+            "host-settings",
+            "Host & Server Settings",
+            "Cài đặt Host & Server"),
+        new(
+            "friends-cant-connect",
+            "Friends can't connect online",
+            "Bạn bè không kết nối được từ xa",
+            "Public/advertised IP points to localhost or router/VPS firewall blocks TCP 44405 and 55901+.",
+            "Địa chỉ công khai vẫn trỏ về localhost hoặc tường lửa/router chặn cổng TCP 44405 và 55901+.",
+            "Follow the LAN/Tailscale, Cloudflare Tunnel, or VPS port checklist and verify your public address.",
+            "Làm theo hướng dẫn mở Online qua LAN/Tailscale, Cloudflare Tunnel hoặc mở cổng VPS.",
+            "online-guide",
+            "Go Online Guide",
+            "Hướng dẫn mở Online"),
+        new(
+            "pg16-pool-full",
+            "PG16 connection pool full",
+            "Đầy pool kết nối PostgreSQL 16",
+            "Too many concurrent season/bridge connections or a hung database query exhausted the pool.",
+            "Quá nhiều kết nối đồng thời từ các season/bridge hoặc truy vấn bị treo làm cạn pool.",
+            "Inspect PostgreSQL pool settings and database host limits in Host & Server Settings, then restart idle bridges.",
+            "Kiểm tra cấu hình pool PostgreSQL trong Cài đặt Host & Server và khởi động lại dịch vụ bridge bị treo.",
+            "host-settings",
+            "Host & Server Settings",
+            "Cài đặt Host & Server"),
+        new(
+            "reset-shop-plus-zero",
+            "Reset shop items to +0 plain",
+            "Đặt lại vật phẩm shop về +0 trắng",
+            "Cash Shop or NPC merchant entries contain upgraded levels/options from an imported preset.",
+            "Danh mục Cash Shop hoặc cửa hàng NPC đang dùng mẫu có sẵn cấp độ/tùy chọn cao.",
+            "Open Cash Shop Catalog to reset item level/options back to +0 plain defaults and save.",
+            "Mở Danh mục Cash Shop để đặt lại cấp độ/tùy chọn vật phẩm về +0 mặc định rồi lưu.",
+            "cash-shop-catalog",
+            "Cash Shop Catalog",
+            "Danh mục Cash Shop"),
+        new(
+            "undo-bad-config",
+            "Undo a bad config save",
+            "Hoàn tác cấu hình vừa lưu nhầm",
+            "A recent panel edit changed rates, permissions, or limits unexpectedly.",
+            "Thao tác lưu gần đây đã thay đổi nhầm tỉ lệ, phân quyền hoặc giới hạn.",
+            "Review exact before/after changes in Admin Audit to revert the setting or restore your latest GFS backup.",
+            "Xem chi tiết thay đổi trước/sau trong Nhật ký quản trị để khôi phục giá trị cũ hoặc dùng bản sao lưu GFS.",
+            "audit",
+            "Admin Audit",
+            "Nhật ký quản trị"),
+    ];
+
+    private string _selectedId = Scenarios[0].Id;
+
+    private TroubleshootingScenario? SelectedScenario =>
+        Scenarios.FirstOrDefault(s => s.Id == this._selectedId) ?? Scenarios[0];
+
+    private static bool IsVi =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+}

@@ -272,7 +272,10 @@ internal static class HolidayBoxContentsSeeder
         AddMoney(context, box, 15, 0.825, 250_000, LocalizedString.FromResource(() => ItemDropDescriptions.GiftBoxMoney));
     }
 
-    private static void SeedSeasonNineBoxes(IContext context, GameConfiguration config)
+    /// <summary>Fills the boxes which only Season 9 has. A box which has contents, or which does not exist yet, is left alone.</summary>
+    /// <param name="context">The context.</param>
+    /// <param name="config">The game configuration.</param>
+    internal static void SeedSeasonNineBoxes(IContext context, GameConfiguration config)
     {
         // 14,254, 14,256, 14,257, 14,258: Jewel of Soul; Scroll of Inferno; Scroll of Decay
         foreach (var num in new short[] { 254, 256, 257, 258 })

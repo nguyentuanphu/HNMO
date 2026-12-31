@@ -53,9 +53,43 @@ public sealed class ArenaShopTest
         Assert.That(shared.GetPoints("buyer"), Is.EqualTo(30));
         Assert.That(player.Inventory.Items.Single().Definition!.Number, Is.EqualTo(13));
 
+        // The answer below has the whole shop, so this server gets the other items too.
+        foreach (var other in bless.Where(i => i is not { Group: 14, Number: 13 }).DistinctBy(i => (i.Group, i.Number)))
+        {
+            context.Configuration.Items.Add(new HNMO.Persistence.BasicModel.ItemDefinition { Group = (byte)other.Group, Number = (short)other.Number, Name = other.NameEn, Width = 1, Height = 1, Durability = 1 });
+        }
+
         Assert.That(shop.StateOf(player), Is.Not.Null);
         DesktopAnswerFiles.Check("arena-home", HNMO.GameServer.MessageHandler.HnmoArenaTravelRequestHandlerPlugIn.WriteState(false, "buyer", string.Empty, null, null, null, null, null, shop.StateOf(player)));
         Assert.That((await shop.BuyAsync(player, 999).ConfigureAwait(false)).En, Does.Contain("isn't in the shop"));
+    }
+
+    /// <summary>An item which is switched off in this realm isn't shown and isn't sold; the points stay.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ASwitchedOffItemIsNotSoldAsync()
+    {
+        var shared = new FakeShared();
+        ArenaShared.Current = shared;
+        var context = GameContextTestHelper.CreateGameContext([]);
+        context.Configuration.Items.Add(new HNMO.Persistence.BasicModel.ItemDefinition { Group = 14, Number = 13, Name = "Jewel of Bless", Width = 1, Height = 1, Durability = 1, IsActive = false });
+        context.Configuration.Items.Add(new HNMO.Persistence.BasicModel.ItemDefinition { Group = 14, Number = 14, Name = "Jewel of Soul", Width = 1, Height = 1, Durability = 1, IsActive = true });
+        var player = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+        player.Account = new HNMO.Persistence.BasicModel.Account { LoginName = "buyer" };
+        shared.AddPoints("buyer", 80, 0, "2026-12-29");
+        var shop = new ArenaShopPlugIn();
+        var items = ArenaShopConfiguration.DefaultItems();
+
+        var (refused, _) = await shop.BuyAsync(player, items.FindIndex(i => i is { Group: 14, Number: 13 })).ConfigureAwait(false);
+
+        Assert.That(refused, Does.Contain("isn't in this server's game data"));
+        Assert.That(player.Inventory!.Items, Is.Empty);
+        Assert.That(shared.GetPoints("buyer"), Is.EqualTo(80));
+
+        using var state = System.Text.Json.JsonSerializer.SerializeToDocument(shop.StateOf(player));
+        var shown = state.RootElement.GetProperty("items").EnumerateArray().Single();
+        Assert.That(shown.GetProperty("NameEn").GetString(), Is.EqualTo("Jewel of Soul"));
+        Assert.That(shown.GetProperty("index").GetInt32(), Is.EqualTo(items.FindIndex(i => i is { Group: 14, Number: 14 })), "the place in the full list, which a purchase names");
     }
 
     /// <summary>K4: an item bought in the Arena shop gets an ArenaShop origin.</summary>

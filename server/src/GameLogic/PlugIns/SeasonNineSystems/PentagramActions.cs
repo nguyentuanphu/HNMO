@@ -42,6 +42,11 @@ public static partial class PentagramActions
                 return PentagramActionResult.Occupied;
             }
 
+            if (!player.CompliesRequirements(item))
+            {
+                return PentagramActionResult.InvalidItem;
+            }
+
             await player.Inventory.RemoveItemAsync(item).ConfigureAwait(false);
             item.ItemSlot = InventoryConstants.PentagramSlot;
             player.SelectedCharacter!.Inventory!.Items.Add(item);

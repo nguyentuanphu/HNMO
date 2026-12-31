@@ -305,8 +305,8 @@ public sealed class AdminGoogleAuthTests
         Assert.That(directHarness.Logs.Any(l => l.Contains("direct_claim_iss_invalid", StringComparison.Ordinal)), Is.True);
         directHarness.MockUpstream.OverrideIssuer = null;
 
-        // expired exp
-        directHarness.MockUpstream.ExpiredSeconds = 180;
+        // expired exp (beyond 300s clock-skew tolerance)
+        directHarness.MockUpstream.ExpiredSeconds = 420;
         AssertRedirectError((await directHarness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false)).Response, "google-exchange-failed");
         Assert.That(directHarness.Logs.Any(l => l.Contains("direct_claim_expired", StringComparison.Ordinal)), Is.True);
         directHarness.MockUpstream.ExpiredSeconds = 0;

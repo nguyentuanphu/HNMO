@@ -419,6 +419,7 @@ public class Stats
     /// <summary>
     /// Gets the attack speed attribute definition.
     /// </summary>
+    /// <remarks>Capped at 200 for parity with the classic/Season 6 client attack-speed cap.</remarks>
     public static AttributeDefinition AttackSpeed { get; } = new(new Guid("BACC1115-1E8B-4E62-B952-8F8DDB58A949"), "Attack Speed", string.Empty)
     {
         MaximumValue = 200,

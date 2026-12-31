@@ -35,6 +35,7 @@ internal class DoppelgangerEnterRequestHandlerPlugIn : ISubPacketHandlerPlugIn
     {
         if (packet.Length < DoppelgangerEnterRequest.Length
             || player.SelectedCharacter?.CharacterClass is null
+            || player.CurrentMiniGame is not null
             || player.OpenedNpc?.Definition.NpcWindow != NpcWindow.LugardDoppelgangerEntry)
         {
             return;

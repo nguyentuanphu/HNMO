@@ -1,4 +1,5 @@
 ﻿#include "stdafx.h"
+#include "App/StartupCrashGuard.h"
 #include "Render/Models/ZzzBMD.h"
 #include "Core/Utilities/Random.h"
 #include "Engine/Object/ZzzInfomation.h"
@@ -1511,7 +1512,15 @@ bool OpenFont()
 
 void SaveMacro(const wchar_t* FileName)
 {
+    if (!FileName || FileName[0] == L'\0')
+    {
+        return;
+    }
     FILE* fp = _wfopen(FileName, L"wt");
+    if (fp == NULL)
+    {
+        return;
+    }
     for (int i = 0; i < 10; i++)
     {
         fwprintf(fp, L"%ls\n", MacroText[i]);
@@ -1521,13 +1530,24 @@ void SaveMacro(const wchar_t* FileName)
 
 void OpenMacro(const wchar_t* FileName)
 {
-    FILE* fp = _wfopen(FileName, L"rt");
-    if (fp == NULL) return;
-    for (int i = 0; i < 10; i++)
+    if (!FileName || FileName[0] == L'\0')
     {
-        fwscanf(fp, L"%ls", MacroText[i]);
+        return;
+    }
+    FILE* fp = _wfopen(FileName, L"rt");
+    if (fp == NULL)
+    {
+        return;
+    }
+    std::wstring content;
+    wchar_t chunk[512] = {};
+    constexpr std::size_t kMaxMacroFileWchars = 65536;
+    while (content.size() < kMaxMacroFileWchars && fgetws(chunk, static_cast<int>(std::size(chunk)), fp) != nullptr)
+    {
+        content.append(chunk);
     }
     fclose(fp);
+    App::ParseMacroLines(content, MacroText, std::size(MacroText));
 }
 
 extern BOOL g_bGameServerConnected;

@@ -48,6 +48,7 @@
 		<div class="option-tab-btn" data-class-active-tab="active_tab == 2" data-event-click="option_select_tab(2)">{{tab_audio_label}}</div>
 		<div class="option-tab-btn" data-class-active-tab="active_tab == 3" data-event-click="option_select_tab(3)">{{tab_gameplay_label}}</div>
 		<div class="option-tab-btn" data-class-active-tab="active_tab == 4" data-event-click="option_select_tab(4)">{{tab_interface_label}}</div>
+		<div id="btn_report_bug" class="option-tab-btn" data-class-hidden="!can_report_bug" data-event-click="option_click_report_bug">{{report_bug_label}}</div>
 	</div>
 
 	<div class="option-close-btn" data-event-click="option_click_close"></div>

@@ -58,6 +58,11 @@ public class FenrirUpgradeCrafting : BaseItemCraftingHandler
             return CraftingResult.LackingMixItems;
         }
 
+        if (HasColor(hornOfFenrir))
+        {
+            return CraftingResult.IncorrectMixItems;
+        }
+
         var talismans = inputItems.Where(LuckTalismans.IsTalisman).ToList();
         talismans.ForEach(item => inputItems.Remove(item));
         inputItems.Remove(hornOfFenrir);
@@ -88,6 +93,15 @@ public class FenrirUpgradeCrafting : BaseItemCraftingHandler
         successRateByItems = LuckTalismans.Add(items, talismans, successRateByItems, 100);
         return null;
     }
+
+    /// <summary>
+    /// Determines whether the horn has been upgraded already. Such a horn can't be upgraded again, one more color would add up to the first one.
+    /// </summary>
+    /// <param name="horn">The horn.</param>
+    /// <returns><c>true</c>, if it's a black, blue or golden Fenrir.</returns>
+    internal static bool HasColor(Item horn) =>
+        horn.ItemOptions.Any(link => link.ItemOption?.OptionType is { } type
+            && (type == ItemOptionTypes.BlackFenrir || type == ItemOptionTypes.BlueFenrir || type == ItemOptionTypes.GoldFenrir));
 
     /// <inheritdoc />
     protected override int GetPrice(byte successRate, IList<CraftingRequiredItemLink> requiredItems)

@@ -1191,7 +1191,7 @@ test('all 7 non-castle_window right-docked groups shift ItemWindows and BuffStri
     assert.equal(itemWindows.columnsWidth, 0);
 
     // Async open race 1: start opening DuelWatch while RML fetch is paused, then open Party -> DuelWatch aborts cleanly!
-    setTheme('modern');
+    setTheme('classic');
     let releaseFetch = null;
     try {
       let paused = false;
@@ -1358,7 +1358,8 @@ test('QuestWindows preserves newly opened quest windows when RightDockCoordinato
     const { QuestWindows } = await import(jsUrl('ui/questWindows.js'));
     const { QuestLog } = await import(jsUrl('game/quests.js'));
 
-    const conn = makeConnection();
+    const sent = [];
+    const conn = { ...makeConnection(), send: (_direction, name) => { sent.push(name); } };
     const stats = makeStats();
     const inventory = new Inventory(conn);
     const itemWindows = new ItemWindows({ inventory, parent: env.document.body });
@@ -1404,7 +1405,7 @@ test('QuestWindows preserves newly opened quest windows when RightDockCoordinato
         slotOrder: k === 'my_quest' || k === 'quest_progress_etc' ? 10 : 1,
         isOpen: () => quests.isKindOpen(k),
         dockedWidth: () => quests.dockedWidthOf(k),
-        close: () => quests.closeKind(k),
+        close: (fromPlayer = false) => quests.closeKind(k, fromPlayer),
         place: () => quests.place(),
       });
     }
@@ -1465,8 +1466,24 @@ test('QuestWindows preserves newly opened quest windows when RightDockCoordinato
     quests.closeAll();
     assert.equal(itemWindows.dockedRight, 0);
 
+    // 5b. The player opens another window over the NPC's dialogue: the server's dialog ends too, or no NPC answers any more.
+    // A window the server opened leaves it alone: the dialog goes on in there.
+    const closed = () => sent.filter((name) => name === 'CloseNpcRequest').length;
+    quests.openDialogue(0);
+    await waitUntil(() => quests.isDialogueOpen, 'npc_dialogue opens');
+    const before = closed();
+    await partyWindow.open();
+    assert.equal(quests.isDialogueOpen, false);
+    assert.equal(closed(), before + 1, 'the server is told');
+    partyWindow.close();
+    quests.openDialogue(0);
+    await waitUntil(() => quests.isDialogueOpen, 'npc_dialogue opens again');
+    await quests.showProgress(1, false, false);
+    assert.equal(closed(), before + 1, 'the dialog goes on');
+    quests.closeAll();
+
     // 6. Mid-fetch Group A preemption: if Party opens while quest_progress_etc is loading, closeKind cancels it cleanly.
-    setTheme('modern');
+    setTheme('classic');
     let releaseEtc = null;
     try {
       let paused = false;
@@ -1536,6 +1553,7 @@ test('main.ts wires all 7 non-castle_window docked groups into RightDockCoordina
     assert.match(mainSrc, new RegExp(`'${qid}'`), `main.ts should include quest window ${qid} in coordinator registration`);
   }
   assert.match(mainSrc, /coordinator\.register\(kind,/);
+  assert.match(mainSrc, /new LuckyItemMachine\(\{[\s\S]*beforeOpen:\s*\(\)\s*=>\s*dockCoordinator\?\.willOpen\('inventory_secondary',\s*false\)/, 'main.ts must wire LuckyItemMachine beforeOpen into RightDockCoordinator');
   assert.doesNotMatch(mainSrc, /register\(['"]castle['"]/, 'main.ts must not register castle_window (AD boundary)');
   assert.doesNotMatch(mainSrc, /if\s*\(\s*itemWindows\.bag\.isOpen\s*\)\s*petInfoWindow\.close\(/, 'inventory must keep pet open per workspace.rml:76-77');
 });

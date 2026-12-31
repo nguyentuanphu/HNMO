@@ -103,6 +103,34 @@ public class QolTests
         Assert.That(messages[0], Does.Contain("120 WCC"));
     }
 
+    /// <summary>A mined item which is switched off is left out, so the other rewards are found instead.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async ValueTask MiningLeavesOutInactiveItemsAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        player.GameContext.Configuration.MaximumInventoryMoney = int.MaxValue;
+        var jewel = new ItemDefinition { Group = 14, Number = 16, Durability = 1, Width = 1, Height = 1, IsActive = false };
+        player.GameContext.Configuration.Items.Add(jewel);
+        var configuration = new QolConfiguration
+        {
+            Enabled = true,
+            FileName = this._statePath,
+            MiningEnabled = true,
+            MiningAllowedMapNumbers = [0],
+            MiningRewards = [new MiningRewardEntry { Weight = 100, NameEn = "Jewel", NameVi = "Jewel", ItemGroup = 14, ItemNumber = 16 }],
+        };
+        var qol = new QolPlugIn(new ManualClock(new DateTimeOffset(2026, 11, 18, 12, 0, 0, TimeSpan.Zero))) { Configuration = configuration };
+
+        Assert.That(await qol.HandleMineCommandAsync(player).ConfigureAwait(false), Is.False);
+        Assert.That(player.Inventory!.Items, Is.Empty);
+
+        configuration.MiningRewards.Add(new MiningRewardEntry { Weight = 1, NameEn = "Copper", NameVi = "Copper", Zen = 25_000 });
+        Assert.That(await qol.HandleMineCommandAsync(player).ConfigureAwait(false), Is.True);
+        Assert.That(player.Money, Is.EqualTo(25_000));
+        Assert.That(player.Inventory.Items, Is.Empty);
+    }
+
     /// <summary>Verifies /mine enforces cooldown, allowed map, pick requirement, and records yields in QolStore.</summary>
     [Test]
     public async ValueTask MiningEnforcesCooldownPickAndRecordsStoreAsync()

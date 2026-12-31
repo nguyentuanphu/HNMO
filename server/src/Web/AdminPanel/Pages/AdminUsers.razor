@@ -10,7 +10,14 @@
 }
 <AdminPageTitle>@title</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@title" />
-<h1>@title</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@title</h1>
+    <InfoTip WhatItChangesEn="Creates, edits, or removes Admin Panel operator and administrator accounts."
+             WhatItChangesVi="Tạo, chỉnh sửa hoặc xóa tài khoản Operator và Administrator của Admin Panel."
+             ImpactEn="Takes effect immediately for Admin Panel sign-in and role enforcement."
+             ImpactVi="Áp dụng ngay cho việc đăng nhập Admin Panel và kiểm tra phân quyền."
+             RequiresRestart="false" />
+</div>
 <div class="alert alert-info py-2">@Resources.AdminUsersManageInTeam <a href="team">@Resources.TeamPermissionsLink</a>.</div>
 <PageHelp Text="@HelpResources.PageHelpTextAdminUsers" />
 

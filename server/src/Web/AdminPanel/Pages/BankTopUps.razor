@@ -7,7 +7,14 @@
 <AdminPageTitle>@L("Bank top-ups", "Nạp qua ngân hàng")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Bank top-ups", "Nạp qua ngân hàng")" />
 
-<h1>@L("Bank top-ups", "Nạp qua ngân hàng")</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@L("Bank top-ups", "Nạp qua ngân hàng")</h1>
+    <InfoTip WhatItChangesEn="Configures VietQR bank transfer top-ups, Casso/SePay auto-confirmations, and manual Received approval."
+             WhatItChangesVi="Cấu hình nạp qua chuyển khoản VietQR, tự động duyệt Casso/SePay và nút xác nhận Đã nhận thủ công."
+             ImpactEn="Grants shared coins atomically to the player account immediately upon confirmation."
+             ImpactVi="Cộng coin dùng chung nguyên tử vào tài khoản người chơi ngay khi xác nhận chuyển khoản."
+             RequiresRestart="false" />
+</div>
 <PaymentsBetaNotice />
 <PageHelp Text="@HelpText" />
 <OwedCoins />

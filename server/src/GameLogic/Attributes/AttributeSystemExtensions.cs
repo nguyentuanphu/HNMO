@@ -56,6 +56,22 @@ public static class AttributeSystemExtensions
     }
 
     /// <summary>
+    /// Determines whether a character with this health lives. Less than one point is the death, and also a value which
+    /// isn't a number (NaN): it compares as neither less nor greater, so the character would be immortal.
+    /// </summary>
+    /// <param name="health">The current health.</param>
+    /// <returns><c>true</c>, if at least one point is left.</returns>
+    public static bool IsHealthLeft(this float health) => health >= 1;
+
+    /// <summary>
+    /// Converts the current health to the number which the player sees. Like the maximum, it's shown without its fraction,
+    /// but a last fraction of a point is shown as 1. So 0 is only shown when nothing is left.
+    /// </summary>
+    /// <param name="health">The current health.</param>
+    /// <returns>The health to show; 0 for a negative or invalid value.</returns>
+    public static uint ToShownHealth(this float health) => health > 0 ? (uint)Math.Max(health, 1) : 0;
+
+    /// <summary>
     /// Creates a new element on this attribute system with the specified power up value.
     /// </summary>
     /// <param name="attributeSystem">The attribute system.</param>

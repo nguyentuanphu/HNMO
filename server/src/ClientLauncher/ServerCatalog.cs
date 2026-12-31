@@ -197,14 +197,31 @@ public sealed class SavedServerEntry
     /// <summary>Gets or sets a value indicating whether this entry was discovered on LAN.</summary>
     public bool IsLanDiscovered { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether this entry came from the Hub public directory.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsPublicDirectory { get; set; }
+
     /// <summary>Gets or sets values of a newer launcher, which are kept as they are.</summary>
     [System.Text.Json.Serialization.JsonExtensionData]
     public Dictionary<string, JsonElement>? MoreValues { get; set; }
 
-    /// <summary>Gets the stable key used for credential storage and deduplication.</summary>
+    /// <summary>Gets the stable key used for deduplication.</summary>
     public string Key => !string.IsNullOrWhiteSpace(this.ServerId)
-        ? this.ServerId
-        : $"{this.Host.ToLowerInvariant()}:{this.Port}";
+        ? $"{this.ServerId}@{this.GetCredentialKey()}"
+        : this.GetCredentialKey();
+
+    /// <summary>
+    /// Gets the origin-scoped credential key so saved credentials are bound to the exact
+    /// normalized website origin (or <c>host:port</c> when no website is configured) and never
+    /// shared across different hosts that happen to have the same <see cref="ServerId"/>.
+    /// </summary>
+    public string GetCredentialKey()
+    {
+        var origin = HNMO.ClientLauncher.Core.ServerCatalog.NormalizeWebsiteOrigin(this.WebsiteUrl);
+        return origin is not null
+            ? origin.ToLowerInvariant()
+            : $"{this.Host.Trim().ToLowerInvariant()}:{this.Port}";
+    }
 
     /// <summary>
     /// Returns structured notices, falling back to synthesized items from <see cref="News"/> when cached offline.
@@ -290,11 +307,32 @@ public static class ServerCatalog
         entries?.Where(e => !string.IsNullOrWhiteSpace(e?.Host)).ToList() ?? new List<SavedServerEntry>();
 
     // The port follows the chosen realm, so a server without an id is also known by the ports of its realms.
-    private static bool IsSameServer(SavedServerEntry a, SavedServerEntry b) =>
-        !string.IsNullOrWhiteSpace(a.ServerId) && !string.IsNullOrWhiteSpace(b.ServerId)
-            ? string.Equals(a.ServerId, b.ServerId, StringComparison.OrdinalIgnoreCase)
-            : string.Equals(a.Host, b.Host, StringComparison.OrdinalIgnoreCase)
-                && (a.Port == b.Port || HasRealmPort(a, b.Port) || HasRealmPort(b, a.Port));
+    private static bool IsSameServer(SavedServerEntry a, SavedServerEntry b)
+    {
+        if (!string.Equals(a.Host, b.Host, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (a.Port != b.Port && !HasRealmPort(a, b.Port) && !HasRealmPort(b, a.Port))
+        {
+            return false;
+        }
+
+        var originA = HNMO.ClientLauncher.Core.ServerCatalog.NormalizeWebsiteOrigin(a.WebsiteUrl);
+        var originB = HNMO.ClientLauncher.Core.ServerCatalog.NormalizeWebsiteOrigin(b.WebsiteUrl);
+        if (originA is not null && originB is not null && !string.Equals(originA, originB, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(a.ServerId) && !string.IsNullOrWhiteSpace(b.ServerId))
+        {
+            return string.Equals(a.ServerId, b.ServerId, StringComparison.OrdinalIgnoreCase);
+        }
+
+        return true;
+    }
 
     private static bool HasRealmPort(SavedServerEntry entry, int port) => entry.Seasons?.Any(s => s?.Port == port) is true;
 
@@ -310,12 +348,26 @@ public static class ServerCatalog
         current.MoreValues ??= saved.MoreValues;
     }
 
-    /// <summary>Inserts or updates a server from an <c>hnmo://join?...</c> link.</summary>
+    /// <summary>Inserts or updates a server from an <c>hnmo://join?...</c> link without ever overwriting a different host or website.</summary>
     public static SavedServerEntry UpsertFromJoin(IList<SavedServerEntry> list, JoinRequest join)
     {
+        var joinOrigin = HNMO.ClientLauncher.Core.ServerCatalog.NormalizeWebsiteOrigin(join.WebsiteUrl);
         var existing = list.FirstOrDefault(s =>
-            (!string.IsNullOrWhiteSpace(join.ServerId) && string.Equals(s.ServerId, join.ServerId, StringComparison.OrdinalIgnoreCase))
-            || (string.Equals(s.Host, join.Host, StringComparison.OrdinalIgnoreCase) && s.Port == join.Port));
+        {
+            if (!string.Equals(s.Host, join.Host, StringComparison.OrdinalIgnoreCase) || s.Port != join.Port)
+            {
+                return false;
+            }
+
+            var existingOrigin = HNMO.ClientLauncher.Core.ServerCatalog.NormalizeWebsiteOrigin(s.WebsiteUrl);
+            if (existingOrigin is not null && joinOrigin is not null &&
+                !string.Equals(existingOrigin, joinOrigin, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            return existingOrigin is not null || HNMO.ClientLauncher.Core.ServerCatalog.IsWebsiteOfHost(joinOrigin, s.Host);
+        });
 
         if (existing is null)
         {
@@ -325,7 +377,7 @@ public static class ServerCatalog
                 Name = join.Name,
                 Host = join.Host,
                 Port = join.Port,
-                WebsiteUrl = join.WebsiteUrl,
+                WebsiteUrl = joinOrigin ?? join.WebsiteUrl,
                 SelectedSeason = join.Season,
             };
             list.Add(existing);
@@ -333,12 +385,10 @@ public static class ServerCatalog
         else
         {
             existing.Name = string.IsNullOrWhiteSpace(join.Name) ? existing.Name : join.Name;
-            existing.Host = join.Host;
-            existing.Port = join.Port;
             existing.SelectedSeason = join.Season;
-            if (!string.IsNullOrWhiteSpace(join.WebsiteUrl))
+            if (!string.IsNullOrWhiteSpace(joinOrigin ?? join.WebsiteUrl) && string.IsNullOrWhiteSpace(existing.WebsiteUrl))
             {
-                existing.WebsiteUrl = join.WebsiteUrl;
+                existing.WebsiteUrl = joinOrigin ?? join.WebsiteUrl;
             }
         }
 

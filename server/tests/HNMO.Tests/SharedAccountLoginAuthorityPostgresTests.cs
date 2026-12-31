@@ -15,7 +15,10 @@ using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.Chat;
+using HNMO.GameLogic.PlugIns.ChatCommands;
+using HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
 using HNMO.GameLogic.Seasons;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Login;
@@ -193,6 +196,7 @@ internal sealed class SharedAccountLoginAuthorityPostgresTests
 
         SharedAccountHealth.RecordSuccess();
         SeasonSharedAccounts.Reset();
+        LicensedPlayerLimit.Reset(); // the players of the tests keep their places otherwise
         SecondaryPostgresStartupTests.ResetStaticPersistenceRegistries();
     }
 
@@ -275,6 +279,94 @@ internal sealed class SharedAccountLoginAuthorityPostgresTests
     }
 
     /// <summary>
+    /// A refused login attempt leaves the coins of the session which holds the account alone: its next save sends what it
+    /// earned itself, and takes over what changed elsewhere.
+    /// </summary>
+    /// <param name="changedElsewhere">The change of the shared balance while the player is online.</param>
+    /// <param name="rightPassword">If set to <c>true</c>, the attempt has the right password and is refused as already connected.</param>
+    /// <param name="earned">What the player earns after the attempt.</param>
+    /// <returns>The test task.</returns>
+    [TestCase(500, false, 100)]
+    [TestCase(500, true, 100)]
+    [TestCase(-400, false, 100)]
+    [TestCase(-400, true, 0)]
+    [TestCase(-1000, false, 0)]
+    public async Task ARefusedLoginLeavesTheCoinsOfTheRunningSessionAloneAsync(int changedElsewhere, bool rightPassword, int earned)
+    {
+        const string password = "secret-1";
+        var (sharedDb, s9Db, _) = await this.ProvisionSeparateDatabasesAsync("la_coins").ConfigureAwait(false);
+        var sharedStore = new PostgresSharedAccountStore(sharedDb.ConnectionString, NullLoggerFactory.Instance);
+        SharedAccountStore.Current = sharedStore;
+        var login = "coin" + Guid.NewGuid().ToString("N")[..6];
+        await SeedCanonicalAccountAsync(sharedDb.ConnectionString, login, password, AccountState.Normal).ConfigureAwait(false);
+        await sharedStore.AddCoinsAsync(login, new CoinBalances(1000, 0, 0)).ConfigureAwait(false);
+        await using var server = this.CreateGameServerContext(s9Db.ConnectionString, s9Db.Config);
+        var online = await LoginWithPasswordAsync(server, login, password).ConfigureAwait(false);
+        this.AssertLoginOutcome(online, LoginResult.Ok, expectAuthenticated: true);
+        Assert.That(online.Account!.WCoinC, Is.EqualTo(1000), "the login takes the shared balance");
+
+        await sharedStore.AddCoinsAsync(login, new CoinBalances(changedElsewhere, 0, 0)).ConfigureAwait(false);
+        var refused = await LoginWithPasswordAsync(server, login, rightPassword ? password : "wrong").ConfigureAwait(false);
+        this.AssertLoginOutcome(refused, rightPassword ? LoginResult.AccountAlreadyConnected : LoginResult.InvalidPassword, expectAuthenticated: false);
+        online.Account.WCoinC += earned;
+        Assert.That(await online.SaveProgressAsync().ConfigureAwait(false), Is.True);
+
+        var expected = 1000 + changedElsewhere + earned;
+        Assert.That((await sharedStore.FindAsync(login).ConfigureAwait(false))!.Coins.WCoinC, Is.EqualTo(expected), "shared balance");
+        if (earned != 0)
+        {
+            Assert.That(online.Account.WCoinC, Is.EqualTo(expected), "balance of the player");
+        }
+
+        await LogOffPlayerAsync(server, online, login).ConfigureAwait(false);
+        await sharedStore.AddCoinsAsync(login, new CoinBalances(7, 0, 0)).ConfigureAwait(false);
+        var again = await LoginWithPasswordAsync(server, login, password).ConfigureAwait(false);
+        this.AssertLoginOutcome(again, LoginResult.Ok, expectAuthenticated: true);
+        Assert.That(again.Account!.WCoinC, Is.EqualTo(expected + 7), "the next login takes the shared balance");
+        await LogOffPlayerAsync(server, again, login).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The owner of a running offline session logs in: what the session earned since its last save is counted once.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task CoinsOfAnOfflineSessionAreCountedOnceAtTheNextLoginAsync()
+    {
+        const string password = "secret-1";
+        var (sharedDb, s9Db, _) = await this.ProvisionSeparateDatabasesAsync("la_offline").ConfigureAwait(false);
+        var sharedStore = new PostgresSharedAccountStore(sharedDb.ConnectionString, NullLoggerFactory.Instance);
+        SharedAccountStore.Current = sharedStore;
+        var login = "offl" + Guid.NewGuid().ToString("N")[..6];
+        await SeedCanonicalAccountAsync(sharedDb.ConnectionString, login, password, AccountState.Normal).ConfigureAwait(false);
+        await sharedStore.AddCoinsAsync(login, new CoinBalances(1000, 0, 0)).ConfigureAwait(false);
+        await using var server = this.CreateGameServerContext(s9Db.ConnectionString, s9Db.Config);
+        var online = await LoginWithPasswordAsync(server, login, password).ConfigureAwait(false);
+        this.AssertLoginOutcome(online, LoginResult.Ok, expectAuthenticated: true);
+
+        // The offline player goes on with the session, like OfflinePlayerManager hands it over.
+        var offline = new SavingOfflinePlayer(server);
+        offline.Account = await offline.PersistenceContext.GetAccountByLoginNameAsync(login).ConfigureAwait(false);
+        LicensedPlayerLimit.TransferToOffline(online, offline, login);
+        offline.SetLoginServerRegistration(online.ReleaseLoginServerRegistration()!);
+        if (online.ReleaseSharedSeasonClaim() is { } claim)
+        {
+            offline.SetSharedSeasonClaim(claim);
+        }
+
+        Assert.That(server.OfflinePlayerManager.TryAdd(login, offline), Is.True);
+        offline.Account!.WCoinC += 100;
+
+        var owner = await LoginWithPasswordAsync(server, login, password).ConfigureAwait(false);
+        this.AssertLoginOutcome(owner, LoginResult.Ok, expectAuthenticated: true);
+        Assert.That(owner.Account!.WCoinC, Is.EqualTo(1100), "balance after the login");
+        owner.Account.WCoinC += 10;
+        Assert.That(await owner.SaveProgressAsync().ConfigureAwait(false), Is.True);
+        Assert.That((await sharedStore.FindAsync(login).ConfigureAwait(false))!.Coins.WCoinC, Is.EqualTo(1110), "shared balance");
+        await LogOffPlayerAsync(server, owner, login).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// The test accounts of a new season are made in its own database. Added to the shared accounts, they can log in;
     /// an account which is there already keeps its password, and nobody else's account is added.
     /// </summary>
@@ -329,6 +421,130 @@ internal sealed class SharedAccountLoginAuthorityPostgresTests
         this.AssertLoginOutcome(player, LoginResult.Ok, expectAuthenticated: true);
         Assert.That(player.Account!.ChatBanUntil, Is.EqualTo(until).Within(TimeSpan.FromSeconds(1)));
         await LogOffPlayerAsync(server, player, login).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// What happens to an account in one season stays after its next login, although the login takes the state and the chat
+    /// ban from the shared account list.
+    /// </summary>
+    /// <param name="season">The season.</param>
+    /// <param name="change">What happens to the account.</param>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task BansAndMutesOfASeasonStayAfterTheNextLoginAsync(
+        [Values(HnmoSeasonInstance.SeasonNine, HnmoSeasonInstance.Arena, HnmoSeasonInstance.Classic)] string season,
+        [Values("mute, not in the game", "mute, in the game", "mute by command", "end of a mute by command", "ban in the game", "automatic ban")] string change)
+    {
+        const string hero = "ModHero";
+        var baseName = $"hnmo_la_mod_{Guid.NewGuid().ToString("N")[..10]}";
+        var realmName = HnmoSeasonInstance.DatabaseNameFor(season, baseName);
+        this._createdDatabases.Add(baseName);
+        this._createdDatabases.Add(realmName);
+        var (sharedConn, _) = await this.CreateMigratedDatabaseAsync(baseName).ConfigureAwait(false);
+        var (realmConn, config) = await this.CreateMigratedDatabaseAsync(realmName).ConfigureAwait(false);
+        SharedAccountStore.Current = new PostgresSharedAccountStore(sharedConn, NullLoggerFactory.Instance);
+        var realmStore = new PostgresSharedAccountStore(realmConn, NullLoggerFactory.Instance);
+        var persistence = new Mock<IPersistenceContextProvider>();
+        persistence.Setup(p => p.CreateNewPlayerContext(It.IsAny<GameConfiguration>())).Returns((GameConfiguration cfg) => realmStore.CreateNewPlayerContext(cfg));
+        using var gameServer = new GameServer(
+            new Persistence.BasicModel.GameServerDefinition { ServerID = 1, GameConfiguration = config, ServerConfiguration = new GameServerConfiguration { MaximumPlayers = 10 } },
+            new Mock<IGuildServer>().Object,
+            new Mock<IEventPublisher>().Object,
+            new LoginServer.LoginServer(),
+            persistence.Object,
+            new Mock<IFriendServer>().Object,
+            NullLoggerFactory.Instance,
+            new PlugInManager([], NullLoggerFactory.Instance, null, null),
+            new ConfigurationChangeMediator());
+        var server = (GameServerContext)gameServer.Context;
+
+        var login = "mod" + Guid.NewGuid().ToString("N")[..6];
+        await SeedCanonicalAccountAsync(sharedConn, login, "secret-1", AccountState.Normal).ConfigureAwait(false);
+        await WhilePlayingAsync(_ => ValueTask.CompletedTask).ConfigureAwait(false);
+        await SeedCharacterAndVaultItemAsync(realmConn, login, hero).ConfigureAwait(false);
+
+        DateTime? mutedUntil = null;
+        LoginResult? refused = null;
+        switch (change)
+        {
+            case "mute, not in the game":
+                mutedUntil = await ChatMute.MuteAsync(persistence.Object, config, hero, TimeSpan.FromHours(2)).ConfigureAwait(false);
+                Assert.That(mutedUntil, Is.Not.Null, "test setup");
+                break;
+            case "mute, in the game":
+                await WhilePlayingAsync(async player =>
+                {
+                    OnlineCharacters.Add(hero, player);
+                    try
+                    {
+                        mutedUntil = await ChatMute.MuteAsync(persistence.Object, config, hero, TimeSpan.FromHours(2)).ConfigureAwait(false);
+                        Assert.That(player.Account!.ChatBanUntil, Is.EqualTo(mutedUntil), "test setup");
+                    }
+                    finally
+                    {
+                        OnlineCharacters.Remove(hero, player);
+                    }
+                }).ConfigureAwait(false);
+                break;
+            case "mute by command":
+                mutedUntil = DateTime.UtcNow.AddHours(3);
+                await WhilePlayingAsync(player => new TestChatBanCommand().ChangeAsync(player, mutedUntil)).ConfigureAwait(false);
+                break;
+            case "end of a mute by command":
+                await UpdateCanonicalAccountAsync(sharedConn, login, account => account.ChatBanUntil = DateTime.UtcNow.AddHours(3)).ConfigureAwait(false);
+                await WhilePlayingAsync(player =>
+                {
+                    Assert.That(player.Account!.ChatBanUntil, Is.Not.Null, "test setup");
+                    return new TestChatBanCommand().ChangeAsync(player, null);
+                }).ConfigureAwait(false);
+                break;
+            case "ban in the game":
+                await WhilePlayingAsync(async _ => Assert.That(await gameServer.BanPlayerAsync(hero).ConfigureAwait(false), Is.True)).ConfigureAwait(false);
+                refused = LoginResult.TemporaryBlocked;
+                break;
+            default:
+                await WhilePlayingAsync(player => new SpeedHackViolationRecorder(TimeProvider.System).RecordAsync(
+                    player,
+                    new SpeedHackState(5),
+                    new SpeedHackDetectConfiguration { MaxWarnings = 0, AutoBan = true },
+                    SpeedHackViolationSeverity.Reject)).ConfigureAwait(false);
+                refused = LoginResult.AccountBlocked;
+                break;
+        }
+
+        if (refused is { } result)
+        {
+            SeasonSharedAccounts.Reset();
+            var refusedPlayer = await LoginWithPasswordAsync(server, login, "secret-1").ConfigureAwait(false);
+            LicensedPlayerLimit.ReleaseSlot(refusedPlayer, login);
+            this.AssertLoginOutcome(refusedPlayer, result, expectAuthenticated: false);
+            return;
+        }
+
+        await WhilePlayingAsync(player =>
+        {
+            Assert.That(player.Account!.ChatBanUntil, mutedUntil is { } expected ? Is.EqualTo(expected).Within(TimeSpan.FromSeconds(1)) : Is.Null);
+            return ValueTask.CompletedTask;
+        }).ConfigureAwait(false);
+
+        async Task WhilePlayingAsync(Func<Player, ValueTask> action)
+        {
+            SeasonSharedAccounts.Reset();
+            var player = await LoginWithPasswordAsync(server, login, "secret-1").ConfigureAwait(false);
+            this.AssertLoginOutcome(player, LoginResult.Ok, expectAuthenticated: true);
+            server.PlayersByCharacterName[hero] = player;
+            try
+            {
+                await action(player).ConfigureAwait(false);
+                await player.SaveProgressAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                server.PlayersByCharacterName.TryRemove(hero, out var _);
+                LicensedPlayerLimit.ReleaseSlot(player, login);
+                await LogOffPlayerAsync(server, player, login).ConfigureAwait(false);
+            }
+        }
     }
 
     /// <summary>
@@ -712,6 +928,18 @@ internal sealed class SharedAccountLoginAuthorityPostgresTests
 
     private sealed record RealmDb(string ConnectionString, GameConfiguration Config);
 
+    private sealed class TestChatBanCommand : ChatCommandPlugInBase<ChatBanCharChatCommandArgs>
+    {
+        public override string Key => "/test";
+
+        public override CharacterStatus MinCharacterStatusRequirement => CharacterStatus.GameMaster;
+
+        public async ValueTask ChangeAsync(Player player, DateTime? until)
+            => Assert.That(await this.ChangeAccountChatBanUntilAsync(player, until).ConfigureAwait(false), Is.True);
+
+        protected override ValueTask DoHandleCommandAsync(Player gameMaster, ChatBanCharChatCommandArgs arguments) => ValueTask.CompletedTask;
+    }
+
     private sealed class TestLoginPlayer(IGameContext gameContext) : Player(gameContext)
     {
         protected override ICustomPlugInContainer<IViewPlugIn> CreateViewPlugInContainer() => new MockViewPlugInContainer();
@@ -767,6 +995,18 @@ internal sealed class SharedAccountLoginAuthorityPostgresTests
                     sink.Add($"[{logLevel}] {category}: {formatter(state, exception)}{(exception is null ? string.Empty : " | " + exception)}");
                 }
             }
+        }
+    }
+
+    /// <summary>An offline player without a character in the world: it still saves and then logs off when it's stopped.</summary>
+    private sealed class SavingOfflinePlayer(IGameServerContext server) : GameLogic.Offline.OfflinePlayer(server)
+    {
+        /// <inheritdoc />
+        public override async ValueTask StopAsync()
+        {
+            Assert.That(await this.SaveProgressAsync().ConfigureAwait(false), Is.True);
+            await server.LoginServer.LogOffAsync(this.ReleaseLoginServerRegistration()!, server.Id).ConfigureAwait(false);
+            SeasonLoginTracker.Current.Release(this.ReleaseSharedSeasonClaim(), this.Logger);
         }
     }
 }

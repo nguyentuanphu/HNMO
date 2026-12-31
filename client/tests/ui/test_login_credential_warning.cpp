@@ -16,8 +16,12 @@
 #include "UI/RmlBridge/ThemeFonts.h"
 #include "UI/Core/SceneUICoordinator.h"
 #include "UI/Scaling/UITransform.h"
+#include "UI/Windows/CreditWin.h"
 #include "UI/Windows/LoginInputFilter.h"
 #include "UI/Windows/LoginWin.h"
+#include "UI/Windows/MsgWin.h"
+#include "UI/Windows/RememberPasswordPrompt.h"
+#include "UI/Windows/SysMenuWin.h"
 
 #include <RmlUi/Core.h>
 #include <RmlUi/Core/ComputedValues.h>
@@ -155,6 +159,9 @@ struct LoginTestFixture
     float previousContentScale = UI::Scaling::GetWindowContentScale();
     unsigned int previousWidth = WindowWidth;
     unsigned int previousHeight = WindowHeight;
+    bool previousCreditVisible = g_CreditWin.IsVisible();
+    bool previousMsgVisible = g_MsgWin.IsVisible();
+    bool previousSysMenuVisible = g_SysMenuWin.IsVisible();
     UI::RmlBridge::ThemeFileInterface files;
     NullRenderer renderer;
     Rml::Context* context = nullptr;
@@ -166,6 +173,10 @@ struct LoginTestFixture
         LogIn = 0;
         ReconnectManager::Instance().ClearSession();
         LoginSceneReconnect::Instance().Reset();
+        g_CreditWin.Show(false);
+        g_MsgWin.Show(false);
+        g_SysMenuWin.Show(false);
+        UI::Login::ClearRememberPasswordChoice();
         GameConfig::GetInstance().SetRememberMe(false);
         GameConfig::GetInstance().SetSavePassword(false);
         GameConfig::GetInstance().ClearCredentials();
@@ -206,6 +217,10 @@ struct LoginTestFixture
     {
         ReconnectManager::Instance().ClearSession();
         LoginSceneReconnect::Instance().Reset();
+        g_CreditWin.Show(previousCreditVisible);
+        g_MsgWin.Show(previousMsgVisible);
+        g_SysMenuWin.Show(previousSysMenuVisible);
+        UI::Login::ClearRememberPasswordChoice();
         GameLogic::SeasonNine::RealmSessionCache::Instance().ClearAll();
         GameConfig::GetInstance().SetUIScalePercent(previousPercent);
         UI::Scaling::SetWindowContentScale(previousContentScale);
@@ -418,14 +433,14 @@ TEST_CASE("CLoginWin shows, updates locale, preserves typed text, clears on back
                     CHECK_FALSE(BoxesOverlap(warnBox, panelRect));
                     CHECK_FALSE(BoxesOverlap(warnBox, trustRect));
                     CHECK(warnBox.top >= trustRect.bottom - 0.5f);
-                    if (theme != "s9")
+                    if (UI::RmlBridge::GetActiveThemeName() == "s9")
                     {
-                        CHECK(creditBox.top >= warnBox.bottom - 0.5f);
-                        CHECK(creditBox.bottom <= static_cast<float>(viewport.y) + 1.f);
+                        CHECK(creditBox.bottom <= panelRect.top + 0.5f);
                     }
                     else
                     {
-                        CHECK(creditBox.bottom <= panelRect.top + 0.5f);
+                        CHECK(creditBox.top >= warnBox.bottom - 0.5f);
+                        CHECK(creditBox.bottom <= static_cast<float>(viewport.y) + 1.f);
                     }
                 }
             }
@@ -636,6 +651,7 @@ TEST_CASE("CLoginWin refuses oversized UTF-8 credentials before REQUEST_LOG_IN a
         login->RmlClickOk();
         CHECK_FALSE(login->IsVisible());
         LoginSceneReconnect::Instance().Reset();
+        g_MsgWin.Show(false);
         login->Show(true);
     }
 }

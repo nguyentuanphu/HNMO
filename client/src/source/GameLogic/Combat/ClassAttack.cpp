@@ -73,6 +73,7 @@ void AttackElf(CHARACTER* c, int Skill, float Distance)
 {
     OBJECT* o = &c->Object;
     int ClassIndex = gCharacterManager.GetBaseClass(c->Class);
+    const ActionSkillType baseSkill = gSkillManager.MasterSkillToBaseSkillIndex(static_cast<ActionSkillType>(Skill));
 
     int iMana, iSkillMana;
     gSkillManager.GetSkillInformation(Skill, 1, NULL, &iMana, NULL, &iSkillMana);
@@ -107,7 +108,15 @@ void AttackElf(CHARACTER* c, int Skill, float Distance)
 
     bool Success = CheckTarget(c);
 
-    switch (Skill)
+    if (SelectedCharacter != -1)
+    {
+        ZeroMemory(&g_MovementSkill, sizeof(g_MovementSkill));
+        g_MovementSkill.m_bMagic = TRUE;
+        g_MovementSkill.m_iSkill = Hero->CurrentSkill;
+        g_MovementSkill.m_iTarget = CheckAttack() ? SelectedCharacter : -1;
+    }
+
+    switch (baseSkill)
     {
     case AT_SKILL_SUMMON:
     case AT_SKILL_SUMMON + 1:
@@ -199,31 +208,18 @@ void AttackElf(CHARACTER* c, int Skill, float Distance)
         SetPlayerMagic(c);
         return;
     }
-    if (SelectedCharacter != -1)
-    {
-        ZeroMemory(&g_MovementSkill, sizeof(g_MovementSkill));
-        g_MovementSkill.m_bMagic = TRUE;
-        g_MovementSkill.m_iSkill = Hero->CurrentSkill;
-        g_MovementSkill.m_iTarget = CheckAttack() ? SelectedCharacter : -1;
-    }
     if (!CheckTile(c, o, Distance))
     {
         if (SelectedCharacter >= 0 && SelectedCharacter < MAX_CHARACTERS_CLIENT && (
-            Skill == AT_SKILL_HEALING
-            || Skill == AT_SKILL_HEALING_STR
-            || Skill == AT_SKILL_ATTACK
-            || Skill == AT_SKILL_ATTACK_STR
-            || Skill == AT_SKILL_ATTACK_MASTERY
-            || Skill == AT_SKILL_DEFENSE
-            || Skill == AT_SKILL_DEFENSE_STR
-            || Skill == AT_SKILL_DEFENSE_MASTERY
+            baseSkill == AT_SKILL_HEALING
+            || baseSkill == AT_SKILL_ATTACK
+            || baseSkill == AT_SKILL_DEFENSE
             || CheckAttack()
-            || Skill == AT_SKILL_FIRE_SCREAM
-            || Skill == AT_SKILL_FIRE_SCREAM_STR
+            || baseSkill == AT_SKILL_FIRE_SCREAM
             )
             )
         {
-            if (CharactersClient[SelectedCharacter].Object.Kind == KIND_PLAYER)
+            if (CheckAttack() || CharactersClient[SelectedCharacter].Object.Kind == KIND_PLAYER)
             {
                 if (PathFinding2(c->PositionX, c->PositionY, TargetX, TargetY, &c->Path, Distance))
                 {
@@ -234,8 +230,8 @@ void AttackElf(CHARACTER* c, int Skill, float Distance)
             }
         }
 
-        if (Skill != AT_SKILL_STUN && Skill != AT_SKILL_REMOVAL_STUN && Skill != AT_SKILL_MANA && Skill != AT_SKILL_INVISIBLE && Skill != AT_SKILL_REMOVAL_INVISIBLE
-            && Skill != AT_SKILL_PLASMA_STORM_FENRIR
+        if (baseSkill != AT_SKILL_STUN && baseSkill != AT_SKILL_REMOVAL_STUN && baseSkill != AT_SKILL_MANA && baseSkill != AT_SKILL_INVISIBLE && baseSkill != AT_SKILL_REMOVAL_INVISIBLE
+            && baseSkill != AT_SKILL_PLASMA_STORM_FENRIR
             )
             return;
     }
@@ -246,23 +242,18 @@ void AttackElf(CHARACTER* c, int Skill, float Distance)
         {
             if (CharactersClient[SelectedCharacter].Object.Kind == KIND_PLAYER)
             {
-                switch (Skill)
+                switch (baseSkill)
                 {
                 case AT_SKILL_HEALING:
-                case AT_SKILL_HEALING_STR:
                 case AT_SKILL_ATTACK:
-                case AT_SKILL_ATTACK_STR:
-                case AT_SKILL_ATTACK_MASTERY:
                 case AT_SKILL_DEFENSE:
-                case AT_SKILL_DEFENSE_STR:
-                case AT_SKILL_DEFENSE_MASTERY:
                     UseSkillElf(c, o);
                     return;
                 }
             }
             if (CheckAttack())
             {
-                if (((Skill == AT_SKILL_ICE_ARROW) || (Skill == AT_SKILL_ICE_ARROW_STR) || (Skill == AT_SKILL_DEEPIMPACT)) && ((o->Type == MODEL_PLAYER) && (gCharacterManager.GetEquipedBowType(Hero) != BOWTYPE_NONE)))
+                if (((baseSkill == AT_SKILL_ICE_ARROW) || (baseSkill == AT_SKILL_DEEPIMPACT)) && ((o->Type == MODEL_PLAYER) && (gCharacterManager.GetEquipedBowType(Hero) != BOWTYPE_NONE)))
                 {
                     UseSkillElf(c, o);
                 }
@@ -270,7 +261,7 @@ void AttackElf(CHARACTER* c, int Skill, float Distance)
         }
     }
 
-    switch (Skill)
+    switch (baseSkill)
     {
     case AT_SKILL_INFINITY_ARROW:
     case AT_SKILL_INFINITY_ARROW_STR:
@@ -518,6 +509,7 @@ void AttackKnight(CHARACTER* c, ActionSkillType Skill, float Distance)
     c->SkillSuccess = false;
     OBJECT* o = &c->Object;
     int ClassIndex = gCharacterManager.GetBaseClass(c->Class);
+    const ActionSkillType baseSkill = gSkillManager.MasterSkillToBaseSkillIndex(Skill);
 
     int iMana, iSkillMana;
     gSkillManager.GetSkillInformation(Skill, 1, NULL, &iMana,
@@ -528,11 +520,11 @@ void AttackKnight(CHARACTER* c, ActionSkillType Skill, float Distance)
 
     const bool hasMeleeWeapon =
         iTypeR != -1 && !GameLogic::Items::IsStaffOrBookType(iTypeR) && !GameLogic::Items::IsStaffOrBookType(iTypeL);
-    if (hasMeleeWeapon || NeedsNoMeleeWeapon(Skill))
+    if (hasMeleeWeapon || NeedsNoMeleeWeapon(baseSkill))
     {
         bool Success = true;
 
-        if (Skill == AT_SKILL_PARTY_TELEPORT && PartyNumber <= 0)
+        if (baseSkill == AT_SKILL_PARTY_TELEPORT && PartyNumber <= 0)
         {
             Success = false;
         }
@@ -542,17 +534,17 @@ void AttackKnight(CHARACTER* c, ActionSkillType Skill, float Distance)
             Success = false;
         }
 
-        if (Skill == AT_SKILL_PARTY_TELEPORT && g_DuelMgr.IsDuelEnabled())
+        if (baseSkill == AT_SKILL_PARTY_TELEPORT && g_DuelMgr.IsDuelEnabled())
         {
             Success = false;
         }
 
-        if (Skill == AT_SKILL_PARTY_TELEPORT && (IsDoppelGanger1() || IsDoppelGanger2() || IsDoppelGanger3() || IsDoppelGanger4()))
+        if (baseSkill == AT_SKILL_PARTY_TELEPORT && (IsDoppelGanger1() || IsDoppelGanger2() || IsDoppelGanger3() || IsDoppelGanger4()))
         {
             Success = false;
         }
 
-        if (Skill == AT_SKILL_EARTHSHAKE || Skill == AT_SKILL_EARTHSHAKE_STR || Skill == AT_SKILL_EARTHSHAKE_MASTERY)
+        if (baseSkill == AT_SKILL_EARTHSHAKE)
         {
             BYTE t_DarkLife = 0;
             t_DarkLife = CharacterMachine->Equipment[EQUIPMENT_HELPER].Durability;
@@ -561,12 +553,10 @@ void AttackKnight(CHARACTER* c, ActionSkillType Skill, float Distance)
 
         if (gMapManager.InChaosCastle())
         {
-            if (Skill == AT_SKILL_EARTHSHAKE
-                || Skill == AT_SKILL_EARTHSHAKE_STR
-                || Skill == AT_SKILL_EARTHSHAKE_MASTERY
-                || Skill == AT_SKILL_RIDER
+            if (baseSkill == AT_SKILL_EARTHSHAKE
+                || baseSkill == AT_SKILL_RIDER
                 || (static_cast<int>(Skill) >= static_cast<int>(AT_PET_COMMAND_DEFAULT) && static_cast<int>(Skill) <= static_cast<int>(AT_PET_COMMAND_TARGET))
-                || Skill == AT_SKILL_PLASMA_STORM_FENRIR
+                || baseSkill == AT_SKILL_PLASMA_STORM_FENRIR
                 )
             {
                 Success = false;
@@ -574,7 +564,7 @@ void AttackKnight(CHARACTER* c, ActionSkillType Skill, float Distance)
         }
         else
         {
-            if (Skill == AT_SKILL_EARTHSHAKE || Skill == AT_SKILL_EARTHSHAKE_STR || Skill == AT_SKILL_EARTHSHAKE_MASTERY)
+            if (baseSkill == AT_SKILL_EARTHSHAKE)
             {
                 BYTE t_DarkLife = 0;
                 t_DarkLife = CharacterMachine->Equipment[EQUIPMENT_HELPER].Durability;
@@ -618,7 +608,7 @@ void AttackKnight(CHARACTER* c, ActionSkillType Skill, float Distance)
 
         if (Success)
         {
-            switch (Skill)
+            switch (baseSkill)
             {
             case AT_SKILL_TWISTING_SLASH:
             case AT_SKILL_TWISTING_SLASH_STR:
@@ -685,6 +675,12 @@ void AttackKnight(CHARACTER* c, ActionSkillType Skill, float Distance)
                         SetRiderAwareAction(c, PLAYER_ATTACK_SKILL_WHEEL);
                         CompleteKnightCast(c);
                     }
+                    else if (CheckAttack() && PathFinding2(c->PositionX, c->PositionY, TargetX, TargetY, &c->Path, Distance))
+                    {
+                        c->Movement = true;
+                        c->MovementType = MOVEMENT_SKILL;
+                        SendMove(c, o);
+                    }
                 }
                 break;
             case AT_SKILL_POWER_SLASH:
@@ -715,6 +711,12 @@ void AttackKnight(CHARACTER* c, ActionSkillType Skill, float Distance)
                         SetAttackSpeed();
                         SetRiderAwareAction(c, PLAYER_ATTACK_TWO_HAND_SWORD_TWO);
                         CompleteKnightCast(c);
+                    }
+                    else if (CheckAttack() && PathFinding2(c->PositionX, c->PositionY, TargetX, TargetY, &c->Path, Distance))
+                    {
+                        c->Movement = true;
+                        c->MovementType = MOVEMENT_SKILL;
+                        SendMove(c, o);
                     }
                 }
                 break;
@@ -788,11 +790,13 @@ void AttackKnight(CHARACTER* c, ActionSkillType Skill, float Distance)
                     }
                     PlayBuffer(SOUND_SKILL_CAOTIC);
                 }
-                else
+                else if (CheckAttack())
                 {
                     if (PathFinding2(c->PositionX, c->PositionY, TargetX, TargetY, &c->Path, Distance))
                     {
                         c->Movement = true;
+                        c->MovementType = MOVEMENT_SKILL;
+                        SendMove(c, o);
                     }
                 }
             }
@@ -825,6 +829,15 @@ void AttackKnight(CHARACTER* c, ActionSkillType Skill, float Distance)
                     CompleteKnightCast(c);
                     //c->AttackTime = 15;
                 }
+                else if (CheckAttack())
+                {
+                    if (PathFinding2(c->PositionX, c->PositionY, TargetX, TargetY, &c->Path, Distance))
+                    {
+                        c->Movement = true;
+                        c->MovementType = MOVEMENT_SKILL;
+                        SendMove(c, o);
+                    }
+                }
             }
             break;
             case AT_SKILL_GIGANTIC_STORM:
@@ -853,6 +866,15 @@ void AttackKnight(CHARACTER* c, ActionSkillType Skill, float Distance)
                     SetAttackSpeed();
                     SetRiderAwareAction(c, PLAYER_SKILL_GIGANTICSTORM);
                     CompleteKnightCast(c);
+                }
+                else if (CheckAttack())
+                {
+                    if (PathFinding2(c->PositionX, c->PositionY, TargetX, TargetY, &c->Path, Distance))
+                    {
+                        c->Movement = true;
+                        c->MovementType = MOVEMENT_SKILL;
+                        SendMove(c, o);
+                    }
                 }
             }
             break;
@@ -902,6 +924,12 @@ void AttackKnight(CHARACTER* c, ActionSkillType Skill, float Distance)
                                         PLAYER_ATTACK_RIDE_STRIKE);
                     CompleteKnightCast(c);
                 }
+                else if (CheckAttack() && PathFinding2(c->PositionX, c->PositionY, TargetX, TargetY, &c->Path, Distance))
+                {
+                    c->Movement = true;
+                    c->MovementType = MOVEMENT_SKILL;
+                    SendMove(c, o);
+                }
                 else
                 {
                     Attacking = -1;
@@ -933,18 +961,24 @@ void AttackKnight(CHARACTER* c, ActionSkillType Skill, float Distance)
                         (c->PositionY), (BYTE)(o->Angle[2] / 360.f * 256.f), byValue, pos, TKey, 0);
                     SetAttackSpeed();
 
-                    if (Skill == AT_SKILL_THUNDER_STRIKE)
+                    if (baseSkill == AT_SKILL_THUNDER_STRIKE)
                     {
                         SetRiderAwareAction(c, PLAYER_SKILL_FLASH, PLAYER_FENRIR_ATTACK_DARKLORD_FLASH,
                                             PLAYER_SKILL_RIDER, PLAYER_SKILL_RIDER_FLY,
                                             PLAYER_ATTACK_RIDE_ATTACK_FLASH);
                     }
-                    else if (Skill == AT_SKILL_EARTHSHAKE || Skill == AT_SKILL_EARTHSHAKE_STR || Skill == AT_SKILL_EARTHSHAKE_MASTERY)
+                    else if (baseSkill == AT_SKILL_EARTHSHAKE)
                     {
                         SetAction(o, PLAYER_ATTACK_DARKHORSE);
                         PlayBuffer(SOUND_EARTH_QUAKE);
                     }
                     CompleteKnightCast(c);
+                }
+                else if (CheckAttack() && PathFinding2(c->PositionX, c->PositionY, TargetX, TargetY, &c->Path, Distance))
+                {
+                    c->Movement = true;
+                    c->MovementType = MOVEMENT_SKILL;
+                    SendMove(c, o);
                 }
                 else
                 {
@@ -980,6 +1014,12 @@ void AttackKnight(CHARACTER* c, ActionSkillType Skill, float Distance)
                     SetRiderAwareAction(c, PLAYER_ATTACK_SKILL_FURY_STRIKE);
                     CompleteKnightCast(c);
                 }
+                else if (CheckAttack() && PathFinding2(c->PositionX, c->PositionY, TargetX, TargetY, &c->Path, Distance))
+                {
+                    c->Movement = true;
+                    c->MovementType = MOVEMENT_SKILL;
+                    SendMove(c, o);
+                }
                 else
                 {
                     Attacking = -1;
@@ -1004,6 +1044,12 @@ void AttackKnight(CHARACTER* c, ActionSkillType Skill, float Distance)
                     SendRequestMagicContinue(Skill, TargetX, TargetY, (BYTE)(o->Angle[2] / 360.f * 256.f), 0, pos, TKey, 0);
                     SetRiderAwareAction(c, PLAYER_SKILL_BLOW_OF_DESTRUCTION);
                     CompleteKnightCast(c);
+                }
+                else if (CheckAttack() && PathFinding2(c->PositionX, c->PositionY, TargetX, TargetY, &c->Path, Distance))
+                {
+                    c->Movement = true;
+                    c->MovementType = MOVEMENT_SKILL;
+                    SendMove(c, o);
                 }
                 else
                 {
@@ -1068,9 +1114,10 @@ void AttackWizard(CHARACTER* c, int Skill, float Distance)
 {
     OBJECT* o = &c->Object;
     int ClassIndex = gCharacterManager.GetBaseClass(c->Class);
+    const ActionSkillType baseSkill = gSkillManager.MasterSkillToBaseSkillIndex(static_cast<ActionSkillType>(Skill));
 
     int iMana, iSkillMana;
-    if (Skill == AT_SKILL_NOVA_BEGIN || Skill == AT_SKILL_NOVA)
+    if (baseSkill == AT_SKILL_NOVA_BEGIN || baseSkill == AT_SKILL_NOVA)
     {
         gSkillManager.GetSkillInformation(AT_SKILL_NOVA, 1, NULL, &iMana, NULL, &iSkillMana);
 
@@ -1120,7 +1167,7 @@ void AttackWizard(CHARACTER* c, int Skill, float Distance)
     }
     bool Success = CheckTarget(c);
 
-    switch (Skill)
+    switch (baseSkill)
     {
     case AT_SKILL_NOVA_BEGIN:
     {
@@ -1324,12 +1371,11 @@ void AttackWizard(CHARACTER* c, int Skill, float Distance)
             }
         }
 
-        if (Skill != AT_SKILL_STUN && Skill != AT_SKILL_REMOVAL_STUN
-            && Skill != AT_SKILL_MANA && Skill != AT_SKILL_INVISIBLE
-            && Skill != AT_SKILL_REMOVAL_INVISIBLE && Skill != AT_SKILL_PLASMA_STORM_FENRIR
-            && Skill != AT_SKILL_ALICE_BERSERKER
-            && Skill != AT_SKILL_ALICE_BERSERKER_STR
-            && Skill != AT_SKILL_ALICE_WEAKNESS && Skill != AT_SKILL_ALICE_ENERVATION
+        if (baseSkill != AT_SKILL_STUN && baseSkill != AT_SKILL_REMOVAL_STUN
+            && baseSkill != AT_SKILL_MANA && baseSkill != AT_SKILL_INVISIBLE
+            && baseSkill != AT_SKILL_REMOVAL_INVISIBLE && baseSkill != AT_SKILL_PLASMA_STORM_FENRIR
+            && baseSkill != AT_SKILL_ALICE_BERSERKER
+            && baseSkill != AT_SKILL_ALICE_WEAKNESS && baseSkill != AT_SKILL_ALICE_ENERVATION
             )
             return;
     }
@@ -1347,7 +1393,7 @@ void AttackWizard(CHARACTER* c, int Skill, float Distance)
         if (Success)
         {
             o->Angle[2] = CreateAngle2D(o->Position, c->TargetPosition);
-            switch (Skill)
+            switch (baseSkill)
             {
             case AT_SKILL_STORM:
             case AT_SKILL_EVIL_SPIRIT:
@@ -1566,7 +1612,7 @@ void AttackWizard(CHARACTER* c, int Skill, float Distance)
         g_MovementSkill.m_iSkill = Hero->CurrentSkill;
         g_MovementSkill.m_iTarget = CheckAttack() ? SelectedCharacter : -1;
 
-        switch (Skill)
+        switch (baseSkill)
         {
         case AT_SKILL_ALICE_THORNS:
         {
@@ -1597,31 +1643,48 @@ void AttackWizard(CHARACTER* c, int Skill, float Distance)
                     if (PathFinding2(c->PositionX, c->PositionY, TargetX, TargetY, &c->Path, Distance))
                     {
                         c->Movement = true;
+                        c->MovementType = MOVEMENT_SKILL;
+                        SendMove(c, o);
                     }
                 }
             }
         }
         break;
         case AT_SKILL_ALICE_BERSERKER:
-        case AT_SKILL_ALICE_BERSERKER_STR:
-        case AT_SKILL_ALICE_WEAKNESS:
-        case AT_SKILL_ALICE_ENERVATION:
             UseSkillSummon(c, o);
             break;
+        case AT_SKILL_ALICE_WEAKNESS:
+        case AT_SKILL_ALICE_ENERVATION:
+            if (CheckTile(c, o, Distance) && !c->SafeZone)
+            {
+                UseSkillSummon(c, o);
+            }
+            else if (SelectedCharacter >= 0 && SelectedCharacter < MAX_CHARACTERS_CLIENT &&
+                     CharactersClient[SelectedCharacter].Dead == 0 && CheckAttack())
+            {
+                if (PathFinding2(c->PositionX, c->PositionY, TargetX, TargetY, &c->Path, Distance))
+                {
+                    c->Movement = true;
+                    c->MovementType = MOVEMENT_SKILL;
+                    SendMove(c, o);
+                }
+            }
+            break;
         case AT_SKILL_LIGHTNING_SHOCK:
-        case AT_SKILL_LIGHTNING_SHOCK_STR:
         {
             o->Angle[2] = CreateAngle2D(o->Position, c->TargetPosition);
 
             if (CheckTile(c, o, Distance))
             {
+                const int targetTileX = static_cast<int>(c->TargetPosition[0] / TERRAIN_SCALE);
+                const int targetTileY = static_cast<int>(c->TargetPosition[1] / TERRAIN_SCALE);
                 BYTE PathX[1];
                 BYTE PathY[1];
                 PathX[0] = (c->PositionX);
                 PathY[0] = (c->PositionY);
-                SendCharacterMove(c->Key, o->Angle[2], 1, &PathX[0], &PathY[0], TargetX, TargetY);
+                SendCharacterMove(c->Key, o->Angle[2], 1, &PathX[0], &PathY[0], targetTileX, targetTileY);
 
-                BYTE byValue = GetDestValue((c->PositionX), (c->PositionY), TargetX, TargetY);
+                BYTE byValue = GetDestValue((c->PositionX), (c->PositionY), targetTileX, targetTileY);
 
                 BYTE angle = (BYTE)((((o->Angle[2] + 180.f) / 360.f) * 255.f));
                 WORD TKey = 0xffff;
@@ -1629,23 +1692,31 @@ void AttackWizard(CHARACTER* c, int Skill, float Distance)
                 {
                     TKey = getTargetCharacterKey(c, g_MovementSkill.m_iTarget);
                 }
-                SendRequestMagicContinue(Skill, (c->PositionX),
-                    (c->PositionY), ((o->Angle[2] / 360.f) * 255), byValue, angle, TKey, 0);
+                SendRequestMagicContinue(Skill, static_cast<BYTE>(targetTileX), static_cast<BYTE>(targetTileY),
+                                         ((o->Angle[2] / 360.f) * 255), byValue, angle, TKey, 0);
                 SetAttackSpeed();
                 SetRiderAwareAction(c, PLAYER_SKILL_LIGHTNING_SHOCK);
                 c->Movement = 0;
+            }
+            else if (SelectedCharacter >= 0 && SelectedCharacter < MAX_CHARACTERS_CLIENT &&
+                     CharactersClient[SelectedCharacter].Dead == 0 && CheckAttack())
+            {
+                if (PathFinding2(c->PositionX, c->PositionY, TargetX, TargetY, &c->Path, Distance))
+                {
+                    c->Movement = true;
+                    c->MovementType = MOVEMENT_SKILL;
+                    SendMove(c, o);
+                }
             }
         }
         break;
         }
 
-        switch (Skill)
+        switch (baseSkill)
         {
         case AT_SKILL_ALICE_DRAINLIFE:
-        case AT_SKILL_ALICE_DRAINLIFE_STR:
         case AT_SKILL_ALICE_LIGHTNINGORB:
         case AT_SKILL_ALICE_CHAINLIGHTNING:
-        case AT_SKILL_ALICE_CHAINLIGHTNING_STR:
         {
             c->TargetCharacter = SelectedCharacter;
             if (SelectedCharacter >= 0 && SelectedCharacter < MAX_CHARACTERS_CLIENT && CharactersClient[SelectedCharacter].Dead == 0)
@@ -1668,6 +1739,8 @@ void AttackWizard(CHARACTER* c, int Skill, float Distance)
                         if (PathFinding2(c->PositionX, c->PositionY, TargetX, TargetY, &c->Path, Distance))
                         {
                             c->Movement = true;
+                            c->MovementType = MOVEMENT_SKILL;
+                            SendMove(c, o);
                         }
                     }
                 }
@@ -1675,7 +1748,6 @@ void AttackWizard(CHARACTER* c, int Skill, float Distance)
         }
         break;
         case AT_SKILL_ALICE_SLEEP:
-        case AT_SKILL_ALICE_SLEEP_STR:
         case AT_SKILL_ALICE_BLIND:
         {
             if (SelectedCharacter >= 0 && SelectedCharacter < MAX_CHARACTERS_CLIENT && CharactersClient[SelectedCharacter].Object.Kind == KIND_PLAYER)
@@ -1712,6 +1784,8 @@ void AttackWizard(CHARACTER* c, int Skill, float Distance)
                         if (PathFinding2(c->PositionX, c->PositionY, TargetX, TargetY, &c->Path, Distance))
                         {
                             c->Movement = true;
+                            c->MovementType = MOVEMENT_SKILL;
+                            SendMove(c, o);
                         }
                     }
                 }
@@ -1727,6 +1801,7 @@ void AttackWizard(CHARACTER* c, int Skill, float Distance)
 void AttackCommon(CHARACTER* c, int Skill, float Distance)
 {
     OBJECT* o = &c->Object;
+    const ActionSkillType baseSkill = gSkillManager.MasterSkillToBaseSkillIndex(static_cast<ActionSkillType>(Skill));
 
     int ClassIndex = gCharacterManager.GetBaseClass(c->Class);
 
@@ -1762,9 +1837,9 @@ void AttackCommon(CHARACTER* c, int Skill, float Distance)
             Success = false;
         }
 
-        switch (Skill)
+        switch (baseSkill)
         {
-        case    AT_SKILL_STUN:
+        case AT_SKILL_STUN:
         {
             //	                        if ( CheckTile( c, o, Distance ) )
             {
@@ -1862,6 +1937,56 @@ void AttackCommon(CHARACTER* c, int Skill, float Distance)
 
             SetRiderAwareAction(c, PLAYER_SKILL_VITALITY);
             c->Movement = 0;
+            break;
+
+        case AT_SKILL_CURSED_TEMPLE_SUBLIMATION:
+            if (SelectedCharacter == -1)
+            {
+                SendRequestMagic(Skill, HeroKey);
+            }
+            else if (CharactersClient[SelectedCharacter].Object.Kind == KIND_PLAYER)
+            {
+                SendRequestMagic(Skill, CharactersClient[SelectedCharacter].Key);
+            }
+            SetRiderAwareAction(c, PLAYER_SKILL_VITALITY);
+            c->Movement = 0;
+            break;
+
+        case AT_SKILL_SPELL_OF_PROTECTION:
+            if (SelectedCharacter == -1)
+            {
+                SendRequestMagic(Skill, HeroKey);
+            }
+            else
+            {
+                SendRequestMagic(Skill, CharactersClient[SelectedCharacter].Key);
+            }
+            SetPlayerMagic(c);
+            c->Movement = 0;
+            break;
+
+        case AT_SKILL_SPELL_OF_RESTRICTION:
+        case AT_SKILL_SPELL_OF_PURSUIT:
+        case AT_SKILL_SHIELD_BURN_S9:
+            if (SelectedCharacter >= 0 && SelectedCharacter < MAX_CHARACTERS_CLIENT &&
+                CharactersClient[SelectedCharacter].Dead == 0)
+            {
+                TargetX = static_cast<int>(CharactersClient[SelectedCharacter].Object.Position[0] / TERRAIN_SCALE);
+                TargetY = static_cast<int>(CharactersClient[SelectedCharacter].Object.Position[1] / TERRAIN_SCALE);
+                o->Angle[2] = CreateAngle2D(o->Position, CharactersClient[SelectedCharacter].Object.Position);
+                if (CheckTile(c, o, Distance))
+                {
+                    SendRequestMagic(Skill, CharactersClient[SelectedCharacter].Key);
+                    SetPlayerMagic(c);
+                    c->Movement = 0;
+                }
+                else if (PathFinding2(c->PositionX, c->PositionY, TargetX, TargetY, &c->Path, Distance))
+                {
+                    c->Movement = true;
+                    c->MovementType = MOVEMENT_SKILL;
+                    SendMove(c, o);
+                }
+            }
             break;
         }
     }

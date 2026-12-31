@@ -1,6 +1,7 @@
 @page "/seasons"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 @using HNMO.Interfaces
+@using HNMO.Web.AdminPanel.Components.Dashboard
 @using HNMO.Web.AdminPanel.Services
 @using Resources = HNMO.Web.AdminPanel.Properties.Resources
 
@@ -8,11 +9,19 @@
 <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.SeasonsPageTitle" />
 
 <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
-    <h1 class="mb-0">@Resources.SeasonsPageTitle</h1>
+    <div class="d-flex align-items-center gap-2">
+        <h1 class="mb-0">@Resources.SeasonsPageTitle</h1>
+        <InfoTip WhatItChangesEn="Enables/disables playable seasons (Season 6.3, Season 9, Arena, Classic 0.97d) and website visibility."
+                 WhatItChangesVi="Bật/tắt các season được phép chơi (Season 6.3, Season 9, Arena, Classic 0.97d) và hiển thị trên website."
+                 ImpactEn="Controls which seasons appear on the portal/launcher; adding or removing a season server requires a host restart."
+                 ImpactVi="Quyết định server nào hiện trên web/launcher; bật hoặc tắt tiến trình server của season cần khởi động lại host."
+                 RequiresRestart="true" />
+    </div>
 </div>
 <PageHelp Text="@Resources.SeasonsPageHelp" />
 
 <p class="text-muted">@Resources.SeasonsPageIntro</p>
+<SeasonFeatureMatrixCard />
 
 <div id="seasons-hub-link" class="alert @(this._hubLinkStatus.IsLinked ? "alert-success" : "alert-info") d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 py-2 small" role="status">
     <div>
@@ -209,7 +218,6 @@ else if (!this._moveDoneDismissed && this._worldDataMove is { IsDone: true })
                 </div>
                 <div class="card-body d-flex flex-column gap-2">
                     <p class="mb-1">@Resources.SeasonNineButtonHint</p>
-                    <p class="small text-muted mb-1">@Resources.SeasonNineButtonHint</p>
                     <p class="small font-monospace mb-2">@this.FormatPorts(settings.ConnectServerPort + 100, settings.AdminPort + 1)</p>
                     @if (this._realmStatuses.TryGetValue(HnmoSeasonInstance.SeasonNine, out var s9ErrLive) && !string.IsNullOrWhiteSpace(s9ErrLive.LastError))
                     {

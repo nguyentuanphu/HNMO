@@ -39,7 +39,7 @@ public static class ConfigNavMenu
     /// Gets the editors of the Skills &amp; classes menu group (skills, master skills, magic effects, classes).
     /// They have no own page yet, so the menu links the generic grid editors (#506 Phase 2 menu order).
     /// </summary>
-    internal static IReadOnlyList<NavEntry> SkillAndClassEntries { get; } =
+    internal static IReadOnlyList<NavEntry> SkillAndClassEntries =>
     [
         new(Resources.Skills, Grid<Skill>(), "oi-bolt"),
         GridEntry<MasterSkillRoot>("oi-fork"),
@@ -50,7 +50,7 @@ public static class ConfigNavMenu
     /// <summary>
     /// Gets the editors of the stored player data which has no own page (characters use Character Tools / Account editor).
     /// </summary>
-    internal static IReadOnlyList<NavEntry> PlayerDataEntries { get; } =
+    internal static IReadOnlyList<NavEntry> PlayerDataEntries =>
     [
         GridEntry<LetterBody>("oi-envelope-closed"),
         GridEntry<GensMember>("oi-badge"),

@@ -101,7 +101,7 @@ public sealed class GiftBoxAdminOperations(IPersistenceContextProvider persisten
                     AdminOperationErrorKind.InvalidInput);
             }
 
-            var totalItems = draft.Reward.Items.Sum(i => i.Count) * recipients.Count;
+            var totalItems = draft.Reward.Items.Sum(i => (long)i.Count) * recipients.Count;
             var totalCoins = (long)draft.Reward.Coins * recipients.Count;
             var totalZen = (long)draft.Reward.Zen * recipients.Count;
 

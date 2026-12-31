@@ -93,6 +93,9 @@ public class S6EventsTests
 
         Assert.That(S6EventsEngine.CountStackedItems(player.Inventory, 14, 90), Is.EqualTo(13));
 
+        var rewardItems = new[] { 85, 86 }.Select(number => new ItemDefinition { Group = 14, Number = (short)number, Durability = 1, Width = 1, Height = 1, IsActive = false }).ToList();
+        rewardItems.ForEach(player.GameContext.Configuration.Items.Add);
+
         var cfg = new S6EventsConfiguration
         {
             Enabled = true,
@@ -104,10 +107,40 @@ public class S6EventsTests
         var plugin = S6EventsPlugIn.Get(player.GameContext)!;
         plugin.Configuration = cfg;
 
+        // The items of all rewards are switched off: refused before the branches are taken.
+        Assert.That(await plugin.HandleExchangeCommandAsync(player, isCherryBlossom: true, requestedCount: 10).ConfigureAwait(false), Is.False);
+        Assert.That(S6EventsEngine.CountStackedItems(player.Inventory, 14, 90), Is.EqualTo(13));
+
+        // With one of them, only that one is given.
+        rewardItems[1].IsActive = true;
         var exchanged = await plugin.HandleExchangeCommandAsync(player, isCherryBlossom: true, requestedCount: 10).ConfigureAwait(false);
         Assert.That(exchanged, Is.True);
         Assert.That(S6EventsEngine.CountStackedItems(player.Inventory, 14, 90), Is.EqualTo(3));
         Assert.That(player.Money, Is.EqualTo(500_000));
+        Assert.That(player.Inventory.Items.Count(i => i.Definition == rewardItems[1]), Is.EqualTo(1));
+    }
+
+    /// <summary>An event reward leaves out an item which is switched off; its zen is still given.</summary>
+    /// <param name="isSeasonNine">Whether it's a reward of the Season 9 events.</param>
+    /// <param name="isActive">Whether the item is switched on.</param>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task EventRewardLeavesOutInactiveItemAsync([Values] bool isSeasonNine, [Values] bool isActive)
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        player.GameContext.Configuration.MaximumInventoryMoney = int.MaxValue;
+        player.GameContext.Configuration.Items.Add(new ItemDefinition { Group = 14, Number = 254, Durability = 1, Width = 1, Height = 1, IsActive = isActive });
+
+        var delivered = isSeasonNine
+            ? await HNMO.GameLogic.PlugIns.SeasonNineEvents.SeasonNineEventsEngine.TryDeliverGoodsAsync(player, new() { Zen = 100, ItemGroup = 14, ItemNumber = 254, ItemCount = 1 }).ConfigureAwait(false)
+            : await S6EventsEngine.TryDeliverGoodsAsync(player, new S6EventsOwedReward { Zen = 100, ItemGroup = 14, ItemNumber = 254, ItemCount = 1 }).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(delivered, Is.True);
+            Assert.That(player.Money, Is.EqualTo(100));
+            Assert.That(player.Inventory!.Items.Count(), Is.EqualTo(isActive ? 1 : 0));
+        });
     }
 
     /// <summary>Verifies LMS registration via /lms, elimination tracking, and Timetable integration.</summary>

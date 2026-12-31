@@ -1068,6 +1068,8 @@
   <data name="SeasonNineAncientSetsUpdatePlugIn_Description" xml:space="preserve"><value>Fügt die 14 Ancient-Sets von Season 9 hinzu und beendet den Drop zweier unbenutzter Gegenstände (Gem of Secret und Blind Parchment).</value></data>
   <data name="SeasonNineKeptItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Eier und Belohnungskisten bleiben in der Tasche</value></data>
   <data name="SeasonNineKeptItemsUpdatePlugIn_Description" xml:space="preserve"><value>Die Eier, Reward Jars und Evomon-Kisten sind nicht handelbar und lassen sich deshalb auch nicht auf den Boden legen.</value></data>
+  <data name="SeasonNineGiftBoxContentsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Inhalt der Geschenkkisten</value></data>
+  <data name="SeasonNineGiftBoxContentsUpdatePlugIn_Description" xml:space="preserve"><value>Füllt die acht Geschenkkisten von Season 9 (Gift of Henchmen, Gifts of Knights, Devil's Boxes und Guardsman's Boxes), die noch leer sind. Kisten mit Inhalt bleiben, wie sie sind.</value></data>
   <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: Gegenstände noch ohne Funktion</value></data>
   <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Description" xml:space="preserve"><value>Schaltet 12 unfertige Gegenstände von Season 9 ab: das Bloody-Dragon-Set und sieben Gegenstände ohne Funktion, zum Beispiel die Magic Backpacks. Monster lassen sie nicht mehr fallen. Was Spieler schon haben, bleibt. In der Gegenstandsliste kannst du jeden davon wieder einschalten.</value></data>
   <data name="SeasonNineCompleteSetsUpdatePlugIn_Name" xml:space="preserve"><value>Vollständige Sets der Season 9</value></data>
@@ -1111,4 +1113,10 @@
   <data name="HolidayBoxContentsUpdatePlugInClassic_Description" xml:space="preserve"><value>Fügt Standardinhalte für leere klassische Feiertagsboxen (Knaller und Olivenzweig) hinzu.</value></data>
   <data name="PandoraPickRepairMaxDurabilityUpdatePlugIn_Name" xml:space="preserve"><value>Maximale Reparaturhaltbarkeit der Pandora-Spitzhacke (255)</value></data>
   <data name="PandoraPickRepairMaxDurabilityUpdatePlugIn_Description" xml:space="preserve"><value>Erhöht das Reparaturlimit der Pandora-Spitzhacke in den Season-6-Event-Einstellungen von 120 auf 255, passend zur Haltbarkeit einer neuen Spitzhacke, und behält alle vom Betreiber gewählten Werte bei.</value></data>
+  <data name="AddLuckyItemRefiningUpdatePlugIn_Name" xml:space="preserve">
+    <value>Veredelung von Glücksgegenständen bei David</value>
+  </data>
+  <data name="AddLuckyItemRefiningUpdatePlugIn_Description" xml:space="preserve">
+    <value>David in Elveland veredelt eine Glücksrüstung zu einem Juwel der Erweiterung oder der Erhebung: 60 % Erfolg bei voller Haltbarkeit, 10 % bei einer abgenutzten.</value>
+  </data>
 </root>

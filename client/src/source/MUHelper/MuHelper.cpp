@@ -33,6 +33,10 @@ constexpr auto PICKUP_RETRY_DELAY = std::chrono::seconds(1);
 constexpr auto PICKUP_REQUEST_RETRY_DELAY = std::chrono::seconds(3);
 constexpr int MAX_PICKUP_REQUESTS = 3;
 constexpr auto TARGET_RETRY_DELAY = std::chrono::seconds(2);
+constexpr int LOOTING_HEALTH_PERCENT = 35;
+constexpr int FAR_TARGET_DISTANCE = 5;
+constexpr int MELEE_THREAT_DISTANCE = 2;
+constexpr float FINISH_TARGET_HEALTH = 0.3f;
 
 SpinLock _targetsLock;
 SpinLock _itemsLock;
@@ -223,9 +227,12 @@ namespace MUHelper
                 return;
             }
 
+            // Surviving comes before loot, as in the web game and in the offline sessions of the server.
+            const bool bTooWeakForLoot = IsLowHealthForLooting();
+
             // A drop already walked to is picked up before regrouping; otherwise a short return delay turns
             // every loot walk into a round trip. Regrouping still comes before choosing more loot.
-            if (m_iCurrentItem != MAX_ITEMS && !ObtainItem())
+            if (!bTooWeakForLoot && m_iCurrentItem != MAX_ITEMS && !ObtainItem())
             {
                 return;
             }
@@ -235,7 +242,7 @@ namespace MUHelper
                 return;
             }
 
-            if (!ObtainItem())
+            if (!bTooWeakForLoot && !ObtainItem())
             {
                 return;
             }
@@ -573,29 +580,23 @@ namespace MUHelper
             return 1;
         };
 
-        switch (iBuffSkill)
+        const ActionSkillType baseBuffSkill =
+            gSkillManager.MasterSkillToBaseSkillIndex(static_cast<ActionSkillType>(iBuffSkill));
+        switch (baseBuffSkill)
         {
         case AT_SKILL_ATTACK:
-        case AT_SKILL_ATTACK_STR:
             return CastIfMissing(g_isCharacterBuff(obj, eBuff_Attack), true, true);
 
         case AT_SKILL_DEFENSE:
-        case AT_SKILL_DEFENSE_STR:
-        case AT_SKILL_DEFENSE_MASTERY:
             return CastIfMissing(g_isCharacterBuff(obj, eBuff_Defense), true, true);
 
         case AT_SKILL_INFINITY_ARROW:
-        case AT_SKILL_INFINITY_ARROW_STR:
             return CastIfMissing(g_isCharacterBuff(obj, eBuff_InfinityArrow), false, false);
 
         case AT_SKILL_SOUL_BARRIER:
-        case AT_SKILL_SOUL_BARRIER_STR:
-        case AT_SKILL_SOUL_BARRIER_PROFICIENCY:
             return CastIfMissing(g_isCharacterBuff(obj, eBuff_WizDefense), true, true);
 
         case AT_SKILL_SWELL_LIFE:
-        case AT_SKILL_SWELL_LIFE_STR:
-        case AT_SKILL_SWELL_LIFE_PROFICIENCY:
             if (m_iComboState == 2)
             {
                 return 1;
@@ -603,18 +604,12 @@ namespace MUHelper
             return CastIfMissing(g_isCharacterBuff(obj, eBuff_Life), true, false);
 
         case AT_SKILL_EXPANSION_OF_WIZARDRY:
-        case AT_SKILL_EXPANSION_OF_WIZARDRY_STR:
-        case AT_SKILL_EXPANSION_OF_WIZARDRY_MASTERY:
             return CastIfMissing(g_isCharacterBuff(obj, eBuff_SwellOfMagicPower), false, false);
 
         case AT_SKILL_ADD_CRITICAL:
-        case AT_SKILL_ADD_CRITICAL_STR1:
-        case AT_SKILL_ADD_CRITICAL_STR2:
-        case AT_SKILL_ADD_CRITICAL_STR3:
             return CastIfMissing(g_isCharacterBuff(obj, eBuff_AddCriticalDamage), false, false);
 
         case AT_SKILL_ALICE_BERSERKER:
-        case AT_SKILL_ALICE_BERSERKER_STR:
             return CastIfMissing(g_isCharacterBuff(obj, eBuff_Berserker), false, false);
 
         case AT_SKILL_ALICE_THORNS:
@@ -625,12 +620,9 @@ namespace MUHelper
             return CastIfMissing(g_isCharacterBuff(obj, eBuff_Att_up_Ourforces), true, false);
 
         case AT_SKILL_HP_UP_OURFORCES:
-        case AT_SKILL_HP_UP_OURFORCES_STR:
             return CastIfMissing(g_isCharacterBuff(obj, eBuff_Hp_up_Ourforces), true, false);
 
         case AT_SKILL_DEF_UP_OURFORCES:
-        case AT_SKILL_DEF_UP_OURFORCES_STR:
-        case AT_SKILL_DEF_UP_OURFORCES_MASTERY:
             return CastIfMissing(g_isCharacterBuff(obj, eBuff_Def_up_Ourforces), true, false);
 
         default:
@@ -815,6 +807,13 @@ namespace MUHelper
         return 1;
     }
 
+    bool CMuHelper::IsLowHealthForLooting() const
+    {
+        const int64_t iLife = CharacterAttribute->Life;
+        const int64_t iLifeMax = CharacterAttribute->LifeMax;
+        return iLifeMax > 0 && iLife * 100 < iLifeMax * LOOTING_HEALTH_PERCENT;
+    }
+
     bool CMuHelper::SelectAttackTarget()
     {
         // Condition counts read these sets, so they are refreshed even while the current target lives.
@@ -825,7 +824,17 @@ namespace MUHelper
             if (target == nullptr || !target->Object.Live || target->Dead > 0)
                 DeleteTarget(m_iCurrentTarget);
             else if (IsWithinHuntingRange(m_iCurrentTarget))
+            {
+                // A target which is still far and healthy gives way to a monster right next to the hero.
+                if (ComputeDistanceFromTarget(FindCharacterByKey(m_iCurrentTarget)) >= FAR_TARGET_DISTANCE
+                    && (target->HealthStatus < 0.f || target->HealthStatus > FINISH_TARGET_HEALTH))
+                {
+                    const int iNearest = GetNearestTarget();
+                    if (iNearest != -1 && ComputeDistanceFromTarget(FindCharacterByKey(iNearest)) <= MELEE_THREAT_DISTANCE)
+                        m_iCurrentTarget = iNearest;
+                }
                 return true;
+            }
             else
                 m_iCurrentTarget = -1; // Still tracked, but no longer chased out of hunting range.
         }

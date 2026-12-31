@@ -106,6 +106,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     public Program()
     {
         AppDomain.CurrentDomain.UnhandledException += this.OnUnhandledException;
+        TaskScheduler.UnobservedTaskException += this.OnUnobservedTaskException;
         SelfLog.Enable(Console.Error);
         var builder = new ConfigurationBuilder()
             .SetBasePath(Directory.GetCurrentDirectory())
@@ -793,6 +794,50 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         FolderSeat.Start();
     }
 
+    private void VerifyPreReleaseLeaseGate()
+    {
+        var serverDir = AppContext.BaseDirectory;
+        var contentRoot = Path.GetFullPath(Path.Combine(serverDir, ".."));
+        string? version = null;
+        foreach (var candidate in new[]
+                 {
+                     Path.Combine(serverDir, "VERSION"),
+                     Path.Combine(contentRoot, "VERSION"),
+                     Path.Combine(Directory.GetCurrentDirectory(), "VERSION"),
+                 })
+        {
+            if (File.Exists(candidate))
+            {
+                version = File.ReadAllText(candidate).Trim();
+                break;
+            }
+        }
+
+        if (!PreReleaseStartupGate.IsPreReleaseVersion(version))
+        {
+            return;
+        }
+
+        var saveDir = this._configuration["SaveDirectory"] ?? Path.Combine(contentRoot, "save");
+        var leasePath = this._configuration["Canary:LeasePath"]
+            ?? Environment.GetEnvironmentVariable("HNMO_CANARY_LEASE_PATH")
+            ?? Path.Combine(saveDir, "canary-lease.json");
+        var clockHighWaterPath = Path.Combine(saveDir, "canary-clock-hw.json");
+
+        var result = PreReleaseStartupGate.EvaluateFile(
+            version,
+            leasePath,
+            clockHighWaterPath,
+            HostMachineIdentity.MachineId,
+            HNMO.Security.Core.SecurityKeys.Documents, // the hub signs the lease with the key of its documents, not with the one of the packages
+            DateTimeOffset.UtcNow);
+
+        if (!result.Allowed)
+        {
+            throw new StartupCancelledException(result.Message);
+        }
+    }
+
     /// <summary>
     /// Checks the signed list of this build's files. A build which was changed starts all the same, as the free server with
     /// <see cref="PlayerLicense.DefaultMaximumPlayers"/> players and a warning for the host (<see cref="LicensedPlayerLimit"/>); only
@@ -817,6 +862,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         var buildStampValid = HnmoBuildStamp.IsValid();
 
         var publicKeyPem = IntegrityVerifier.LoadEmbeddedPublicKeyPem();
+        this.VerifyPreReleaseLeaseGate();
         if (publicKeyPem is null)
         {
             DeveloperHub.Integrity = buildStampValid ? "unsigned" : "modified";
@@ -886,6 +932,9 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                 if (refresh.ShouldScheduleCleanShutdown
                     && Interlocked.Exchange(ref runtimeCreditShutdownScheduled, 1) == 0)
                 {
+                    ServerIncidentTelemetry.Default.ReportSecurityAnomaly(
+                        "INTEGRITY_TAMPER_DETECTED",
+                        "Runtime credit or theme integrity tamper detected.");
                     _ = this.ScheduleCleanSaveAndShutdownForCreditTamperAsync(refresh.CreditTamperFiles);
                 }
 
@@ -919,10 +968,23 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             ? string.Join(", ", cachedResult.MismatchedCreditFiles ?? cachedResult.MismatchedFiles)
             : string.Empty;
 
+        var collision = ServerClientCollisionDetector.DetectInDirectory(serverDir);
+        if (collision.HasCollision)
+        {
+            this._logger.Error("{MessageEn} {MessageVi}", collision.MessageEn, collision.MessageVi);
+        }
+
         if (!decision.Allowed)
         {
+            ServerIncidentTelemetry.Default.ReportSecurityAnomaly(
+                "INTEGRITY_TAMPER_DETECTED",
+                "Startup integrity gate refused execution.");
+            ServerIncidentTelemetry.Default.FlushAsync(TimeSpan.FromSeconds(2)).GetAwaiter().GetResult();
             this._logger.Error("{Message}", decision.RefusalReason);
-            throw new StartupCancelledException(decision.RefusalReason ?? cachedResult.Message);
+            var reason = collision.HasCollision
+                ? $"{collision.MessageEn} {collision.MessageVi} ({decision.RefusalReason ?? cachedResult.Message})"
+                : (decision.RefusalReason ?? cachedResult.Message);
+            throw new StartupCancelledException(reason);
         }
 
         if (initialStatus == IntegrityStatus.Ok)
@@ -1108,14 +1170,27 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
     private void OnUnhandledException(object sender, UnhandledExceptionEventArgs e)
     {
+        ServerIncidentTelemetry.Default.ReportCrash(
+            e.ExceptionObject as Exception,
+            e.IsTerminating ? "UNHANDLED_FATAL_EXCEPTION" : "UNHANDLED_EXCEPTION",
+            e.IsTerminating);
         if (e.IsTerminating)
         {
             this._logger.Fatal(e.ExceptionObject as Exception, "Unhandled exception leading to terminating application: {0}", e.ExceptionObject);
+
+            // The process ends when this handler returns: without the wait, the report is never sent.
+            ServerIncidentTelemetry.Default.FlushAsync(TimeSpan.FromSeconds(2)).GetAwaiter().GetResult();
         }
         else
         {
             this._logger.Error(e.ExceptionObject as Exception, "Unhandled exception: {0}", e.ExceptionObject);
         }
+    }
+
+    private void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e)
+    {
+        ServerIncidentTelemetry.Default.ReportCrash(e.Exception, "UNOBSERVED_TASK_EXCEPTION");
+        this._logger.Error(e.Exception, "Unobserved task exception.");
     }
 
     /// <summary>
@@ -1274,6 +1349,13 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             .AddSingleton<IServerProvider, LocalServerProvider>()
             .AddSingleton<IServerRestartService>(s => new ServerRestartService(s.GetRequiredService<IHostApplicationLifetime>(), this._servers, this._logger))
             .AddSingleton<IHostLicenseProvider, HostLicenseProvider>()
+            .AddSingleton<ServerIncidentTelemetry>(sp =>
+            {
+                var reporter = new ServerIncidentTelemetry(sp.GetService<IConfiguration>());
+                ServerIncidentTelemetry.ConfigureDefault(reporter);
+                return reporter;
+            })
+            .AddHostedService(sp => sp.GetRequiredService<ServerIncidentTelemetry>())
             .AddHostedService<HNMO.Interfaces.ItemTraceFlushService>(); // first, so it stops last (after the game servers' saves)
 
         if (!isDemo && PersistenceContextProvider.ResolveConnectionString() is { Length: > 0 } databaseConnection)
@@ -1290,6 +1372,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
         builder.Services
             .AddHostedService<AdvertisedAddressRefreshService>()
+            .AddHostedService<LanDiscoveryResponder>()
             .AddHostedService<ItemTraceScanService>()
             .AddHostedService<ActivityLogRetentionService>()
             .AddHostedService<SharedSettingsFollower>()
@@ -2688,6 +2771,17 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                         ? WorldDatabaseSeedStatus.Empty
                         : WorldDatabaseSeedStatus.DatabaseMissing;
             var gateAction = EvaluateRealmStartGate(seedStatus, explicitInit, HostMode);
+            if (gateAction == RealmStartGateAction.Refuse && seedStatus == WorldDatabaseSeedStatus.Empty)
+            {
+                using var probeContext = contextProvider.CreateNewContext();
+                var recovery = await DataUpdateService.CheckEmptySchemaRecoveryAsync(probeContext).ConfigureAwait(false);
+                if (recovery.ShouldResumeInitialSeeding)
+                {
+                    this._logger.Warning("{Reason}", recovery.ReasonEn);
+                    gateAction = RealmStartGateAction.Initialize;
+                }
+            }
+
             if (gateAction == RealmStartGateAction.Refuse)
             {
                 throw new StartupCancelledException(
@@ -2832,6 +2926,18 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         // The changes are not published: nothing listens to them yet, and the change listener
         // would require the context provider which is created right now.
         var updateContextProvider = new PersistenceContextProvider(loggerFactory, null);
+        using (var probeContext = updateContextProvider.CreateNewContext())
+        {
+            var recovery = await DataUpdateService.CheckEmptySchemaRecoveryAsync(probeContext).ConfigureAwait(false);
+            if (recovery.ShouldResumeInitialSeeding)
+            {
+                this._logger.Warning(
+                    "Empty-Schema Auto-Recovery triggered before updates: {Reason} Skipping mandatory updates on unseeded schema instead of failing with 'No data installed'.",
+                    recovery.ReasonEn);
+                return;
+            }
+        }
+
         var plugInManager = await CreateUpdatePlugInManagerAsync(updateContextProvider, loggerFactory).ConfigureAwait(false);
         var updateService = new DataUpdateService(updateContextProvider, plugInManager);
         var updates = await updateService.DetermineMandatoryUpdatesAsync().ConfigureAwait(false);

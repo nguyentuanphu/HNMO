@@ -11,7 +11,7 @@ using System.Runtime.InteropServices;
 [assembly: AssemblyConfiguration("")]
 [assembly: AssemblyCompany("HNMO")]
 [assembly: AssemblyProduct("HNMO")]
-[assembly: AssemblyCopyright("Copyright © HNMO 2025")]
+[assembly: AssemblyCopyright("Copyright © HNMO 2025-2026. Proprietary and confidential. All rights reserved.")]
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]
 
@@ -21,6 +21,7 @@ using System.Runtime.InteropServices;
 // suspect build.
 [assembly: AssemblyMetadata("HNMO.ProjectId", "1abdb72e-f72e-457c-93d5-3141ad991109")]
 [assembly: AssemblyMetadata("HNMO.BuildStamp", "HNMO-1abdb72e-f72e-457c-93d5-3141ad991109-20261114")]
+[assembly: AssemblyMetadata("HNMO-Rights", "Proprietary and confidential. All rights reserved. Unauthorized copying, modification, scraping, or distribution is prohibited.")]
 
 // Setting ComVisible to false makes the types in this assembly not visible
 // to COM components.  If you need to access a type in this assembly from

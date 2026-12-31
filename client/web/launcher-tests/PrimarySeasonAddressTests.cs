@@ -151,6 +151,36 @@ public sealed class PrimarySeasonAddressTests
         Assert.That(IsSeasonSixListed(), Is.True, "unlinked while it runs");
     }
 
+    /// <summary>
+    /// The web readiness waits only for seasons which may run: one the start left off (no Hub link) counts as off, as in the
+    /// web game's list. Once it runs it counts again. The Arena needs another season, linked or not.
+    /// </summary>
+    [Test]
+    public void TheWebReadinessLeavesOutASeasonTheStartLeftOff()
+    {
+        var options = this.CreateOptions("s6", "s6,s9,arena,classic", true);
+        var linked = false;
+        var launcher = new GameLauncher(options, this._folder, new StubLifetime(), NullLogger<GameLauncher>.Instance)
+        {
+            OverrideHubLinkReaderForTest = () => new HostHubLinkStatus(linked, null, null, [], null, "test"),
+        };
+        var settings = HostSettingsStore.TryLoad(options.SettingsFilePath!)!;
+        string Counted(HostSettings live) => string.Join(',', Program.BuildRealmSources(live, options, (_, _) => "http://127.0.0.1", launcher).Where(s => s.Enabled).Select(s => s.Realm));
+
+        Assert.That(Counted(settings), Is.EqualTo("s6,s9,arena,classic"), "before the start decided");
+        launcher.ApplyUnpermittedBootDownReasons(launcher.EvaluateBootAdmission(settings));
+        launcher.MarkRealmRunningForTest("s6", true);
+        Assert.That(Counted(settings), Is.EqualTo("s6"));
+
+        linked = true;
+        launcher.MarkRealmRunningForTest("s9", true);
+        Assert.That(Counted(settings), Is.EqualTo("s6,s9"), "linked, Season 9 started");
+
+        launcher.MarkRealmRunningForTest("s6", false);
+        Assert.That(Counted(settings), Does.StartWith("s6"), "a season which may run but is down still counts");
+        Assert.That(Counted(new HostSettings { SeasonSixEnabled = false, ArenaEnabled = true }), Is.Empty, "the Arena alone");
+    }
+
     /// <summary>A server program follows the launcher's file; the launcher keeps it up to date and takes it away.</summary>
     [Test]
     public async Task AServerProgramFollowsTheLaunchersFileAsync()

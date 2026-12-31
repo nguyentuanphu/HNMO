@@ -11,7 +11,8 @@
 	position: absolute;
 	transform-origin: left top;
 	width: 230px;
-	height: 431px;
+	height: 407px;
+	margin-top: 24px;
 	/* RenderFrame()'s window fill, 0xCC000000. */
 	background-color: rgba(0, 0, 0, 204);
 	font-family: "token(font-body)";

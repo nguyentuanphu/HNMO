@@ -9,7 +9,14 @@
 <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.GmManager" />
 
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-    <h1 class="mb-0">@this.L("GM Manager & Command Permissions", "Quản lý GM & Phân quyền Lệnh")</h1>
+    <div class="d-flex align-items-center gap-2">
+        <h1 class="mb-0">@this.L("GM Manager & Command Permissions", "Quản lý GM & Phân quyền Lệnh")</h1>
+        <InfoTip WhatItChangesEn="Assigns in-game GameMaster accounts and controls which GM slash commands each can run."
+                 WhatItChangesVi="Chỉ định tài khoản GameMaster trong game và phân quyền từng lệnh GM được phép chạy."
+                 ImpactEn="Updates GM command permissions immediately and logs GM actions."
+                 ImpactVi="Cập nhật quyền lệnh GM ngay lập tức và ghi nhật ký thao tác của GM."
+                 RequiresRestart="false" />
+    </div>
 </div>
 
 <div class="mb-3">

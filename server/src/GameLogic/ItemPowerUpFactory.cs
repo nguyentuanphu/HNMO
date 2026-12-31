@@ -105,7 +105,7 @@ public class ItemPowerUpFactory : IItemPowerUpFactory
             yield return petLevel;
         }
 
-        if (item.Definition is { Group: 12, Number: 36 or 37 or 38 or 39 or 40 or 43 or 50 })
+        if (item.Definition is { Group: 12, Number: 36 or 37 or 38 or 39 or 40 or 43 or 50 or 266 or 267 or 268 })
         {
             // Only wire master wing passives when the bonus attribute is non-zero; GetComposableAttribute creates
             // an empty attribute on demand, which would otherwise attach zero-value wrappers to every 3rd wing.
@@ -120,13 +120,13 @@ public class ItemPowerUpFactory : IItemPowerUpFactory
             {
                 yield return new PowerUpWrapper(wingAtkBonus, Stats.MinimumPhysBaseDmg, attributeHolder, AggregateType.AddRaw);
                 yield return new PowerUpWrapper(wingAtkBonus, Stats.MaximumPhysBaseDmg, attributeHolder, AggregateType.AddRaw);
-                if (item.Definition.Number is 37 or 39 or 43)
+                if (item.Definition.Number is 37 or 39 or 43 or 266 or 267 or 268)
                 {
                     yield return new PowerUpWrapper(wingAtkBonus, Stats.MinimumWizBaseDmg, attributeHolder, AggregateType.AddRaw);
                     yield return new PowerUpWrapper(wingAtkBonus, Stats.MaximumWizBaseDmg, attributeHolder, AggregateType.AddRaw);
                 }
 
-                if (item.Definition.Number == 43)
+                if (item.Definition.Number is 43 or 266 or 267 or 268)
                 {
                     yield return new PowerUpWrapper(wingAtkBonus, Stats.MinimumCurseBaseDmg, attributeHolder, AggregateType.AddRaw);
                     yield return new PowerUpWrapper(wingAtkBonus, Stats.MaximumCurseBaseDmg, attributeHolder, AggregateType.AddRaw);

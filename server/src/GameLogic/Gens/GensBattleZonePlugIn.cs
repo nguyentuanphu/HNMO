@@ -152,7 +152,7 @@ public class GensBattleZonePlugIn : IPlayerKillPenaltyExemptionPlugIn, IWarpGate
             var previousContribution = member.Contribution;
             member.Contribution = Math.Max(member.Contribution + change, 0);
             member.Rank = configuration.GetRank(member.Contribution, member.RankingPosition);
-            await player.SaveProgressAsync().ConfigureAwait(false);
+            await player.SaveProgressOnceNothingIsOfferedAsync().ConfigureAwait(false);
             return member.Contribution - previousContribution;
         }).ConfigureAwait(false);
 

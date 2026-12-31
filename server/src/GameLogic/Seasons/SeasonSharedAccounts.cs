@@ -66,13 +66,18 @@ public static class SeasonSharedAccounts
     /// <param name="store">The shared store, or <c>null</c> (Season 6.3).</param>
     /// <param name="createContext">Makes a player context of this season's database.</param>
     /// <param name="loginName">The login name.</param>
+    /// <param name="takeCoins">
+    /// <c>false</c> before the password is checked: the coins and their baseline of an account which is there already stay
+    /// as they are, because a session of this account may be running; see <see cref="TakeSharedCoinsAsync"/>.
+    /// </param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The verification and mirror status.</returns>
     public static async ValueTask<SharedAccountMirrorStatus> MirrorDetailedAsync(
         ISharedAccountStore? store,
         Func<IPlayerContext> createContext,
         string loginName,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool takeCoins = true)
     {
         if (store is null)
         {
@@ -135,6 +140,7 @@ public static class SeasonSharedAccounts
                 account.LoginName = shared.LoginName;
                 account.Vault = context.CreateNew<ItemStorage>(); // each season has its own vault (owner's decision)
                 account.RegistrationDate = DateTime.UtcNow;
+                takeCoins = true;
             }
 
             account.PasswordHash = shared.PasswordHash;
@@ -143,14 +149,22 @@ public static class SeasonSharedAccounts
             account.State = shared.State;
             account.LanguageIsoCode = shared.LanguageIsoCode ?? account.LanguageIsoCode;
             account.ChatBanUntil = shared.ChatBanUntil;
-            shared.Coins.ApplyTo(account);
+            if (takeCoins)
+            {
+                shared.Coins.ApplyTo(account);
+            }
+
             if (!await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
             {
                 SharedAccountHealth.RecordOutage(new InvalidOperationException("Failed to save mirrored shared account into realm database."));
                 return SharedAccountMirrorStatus.SaveFailed;
             }
 
-            Baselines[shared.LoginName] = shared.Coins;
+            if (takeCoins)
+            {
+                Baselines[shared.LoginName] = shared.Coins;
+            }
+
             return SharedAccountMirrorStatus.Mirrored;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -165,6 +179,34 @@ public static class SeasonSharedAccounts
     }
 
     /// <summary>
+    /// Takes the shared coin balances over into the account of a player who just logged in. Only the session which holds
+    /// the account may do that: the balances and their baseline belong together, and an older session (also an offline
+    /// one) has saved its own changes by then.
+    /// </summary>
+    /// <param name="store">The shared store.</param>
+    /// <param name="account">The loaded account of the player.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A task.</returns>
+    public static async ValueTask TakeSharedCoinsAsync(ISharedAccountStore store, Account account, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(account);
+        var syncLock = SyncLocks.GetOrAdd(account.LoginName, static _ => new SemaphoreSlim(1, 1));
+        await syncLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var shared = await store.FindAsync(account.LoginName, cancellationToken).ConfigureAwait(false)
+                ?? throw new InvalidOperationException("The shared account isn't there anymore.");
+            shared.Coins.ApplyTo(account);
+            Baselines[account.LoginName] = shared.Coins;
+        }
+        finally
+        {
+            syncLock.Release();
+        }
+    }
+
+    /// <summary>
     /// Writes a change of the fields which the shared database owns (state, chat ban, password …) there as well. The next
     /// login copies them back into this season's database.
     /// </summary>
@@ -172,7 +214,7 @@ public static class SeasonSharedAccounts
     /// <param name="configuration">The game configuration.</param>
     /// <param name="change">The change.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns><c>false</c> if the shared database doesn't have the account or didn't save it; <c>true</c> also without another database.</returns>
+    /// <returns><c>false</c> if the shared database doesn't have the account or didn't save it; <c>true</c> also without another database (Season 6.3).</returns>
     public static async ValueTask<bool> ChangeSharedAccountAsync(string loginName, GameConfiguration? configuration, Action<Account> change, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(change);
@@ -189,6 +231,41 @@ public static class SeasonSharedAccounts
 
         change(account);
         return !context.HasChanges || await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Like <see cref="ChangeSharedAccountAsync"/> for the account of a player in the game. A failure is logged.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <param name="change">The change.</param>
+    /// <returns><c>true</c>, if the next login keeps the change.</returns>
+    public static async ValueTask<bool> TryChangeSharedAccountAsync(Player player, Action<Account> change)
+    {
+        if (SharedAccountStore.Current is not ISharedPersistenceContextProvider { IsSeparateDatabase: true })
+        {
+            return true;
+        }
+
+        if (player.Account?.LoginName is not { } loginName)
+        {
+            return false;
+        }
+
+        try
+        {
+            if (await ChangeSharedAccountAsync(loginName, player.GameContext.Configuration, change).ConfigureAwait(false))
+            {
+                return true;
+            }
+
+            player.Logger.LogError("The change of account {Account} could not be saved in the shared account list.", loginName);
+        }
+        catch (Exception ex)
+        {
+            player.Logger.LogError(ex, "The change of account {Account} could not be saved in the shared account list.", loginName);
+        }
+
+        return false;
     }
 
     /// <summary>

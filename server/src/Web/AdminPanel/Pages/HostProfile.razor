@@ -5,7 +5,14 @@
 
 <AdminPageTitle>@L("Host profile", "Hồ sơ server")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Host profile", "Hồ sơ server")" />
-<h1>@L("Host profile", "Hồ sơ server")</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@L("Host profile", "Hồ sơ server")</h1>
+    <InfoTip WhatItChangesEn="Edits public server identity (name, description, website, Discord, logo) and private host contact info."
+             WhatItChangesVi="Chỉnh thông tin nhận diện công khai của server (tên, mô tả, website, Discord, logo) và thông tin liên hệ riêng."
+             ImpactEn="Public brand details update the website immediately; private details never leave this host."
+             ImpactVi="Thông tin công khai cập nhật website ngay; thông tin riêng không bao giờ gửi ra ngoài."
+             RequiresRestart="false" />
+</div>
 @if (HNMO.GameLogic.HostFeatureSource.IsAllowed(HNMO.Integrity.HostFeatureKeys.AdminTeam))
 {
     <p><a class="btn btn-sm btn-outline-primary" href="/team">@L("Team & permissions", "Nhóm & phân quyền")</a></p>

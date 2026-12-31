@@ -59,9 +59,8 @@ internal static class BridgeRateLimiter
                 return LoopbackSafetyPartition("auth-strict");
             }
 
-            return shieldActive()
-                ? AuthStrictPartition(context)
-                : RateLimitPartition.GetNoLimiter("shield-disabled");
+            // Sign-ins are limited on every server; it doesn't depend on an add-on.
+            return AuthStrictPartition(context);
         });
     }
 

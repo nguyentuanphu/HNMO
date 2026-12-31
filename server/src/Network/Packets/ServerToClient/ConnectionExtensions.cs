@@ -11771,4 +11771,52 @@ public static class ConnectionExtensions
         }
 
         await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoCharacterValues" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="minimumPhysicalDamage">The lowest physical damage before the enemy's defense.</param>
+    /// <param name="maximumPhysicalDamage">The highest physical damage before the enemy's defense.</param>
+    /// <param name="minimumWizardryDamage">The lowest wizardry damage without a skill and without the rise of the staff.</param>
+    /// <param name="maximumWizardryDamage">The highest wizardry damage without a skill and without the rise of the staff.</param>
+    /// <param name="minimumCurseDamage">The lowest curse damage without a skill and without the rise of the book.</param>
+    /// <param name="maximumCurseDamage">The highest curse damage without a skill and without the rise of the book.</param>
+    /// <param name="attackRate">The attack rate against monsters.</param>
+    /// <param name="attackRatePvp">The attack rate against players.</param>
+    /// <param name="defense">The defense on the scale of the character window, which is twice the defense which counts in a hit.</param>
+    /// <param name="defenseRate">The defense rate against monsters.</param>
+    /// <param name="defenseRatePvp">The defense rate against players.</param>
+    /// <remarks>
+    /// Is sent by the server when: After HnmoCharacterValuesRequest (F5 78).
+    /// Causes reaction on client side: The character window shows the values the server fights with instead of its own calculation.
+    /// </remarks>
+    public static async ValueTask SendHnmoCharacterValuesAsync(this IConnection? connection, uint @minimumPhysicalDamage, uint @maximumPhysicalDamage, uint @minimumWizardryDamage, uint @maximumWizardryDamage, uint @minimumCurseDamage, uint @maximumCurseDamage, uint @attackRate, uint @attackRatePvp, uint @defense, uint @defenseRate, uint @defenseRatePvp)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoCharacterValuesRef.Length;
+            var packet = new HnmoCharacterValuesRef(connection.Output.GetSpan(length)[..length]);
+            packet.MinimumPhysicalDamage = @minimumPhysicalDamage;
+            packet.MaximumPhysicalDamage = @maximumPhysicalDamage;
+            packet.MinimumWizardryDamage = @minimumWizardryDamage;
+            packet.MaximumWizardryDamage = @maximumWizardryDamage;
+            packet.MinimumCurseDamage = @minimumCurseDamage;
+            packet.MaximumCurseDamage = @maximumCurseDamage;
+            packet.AttackRate = @attackRate;
+            packet.AttackRatePvp = @attackRatePvp;
+            packet.Defense = @defense;
+            packet.DefenseRate = @defenseRate;
+            packet.DefenseRatePvp = @defenseRatePvp;
+
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
     }}

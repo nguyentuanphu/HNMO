@@ -18,6 +18,11 @@ public static class AssetOperationCommitter
 {
     private const int OutcomeReadAttempts = 6;
 
+    /// <summary>How often the Zen of a handover is compared exactly with the database, and the pause between.</summary>
+    private const int MoneyReadAttempts = 4;
+
+    private static readonly TimeSpan MoneyReadDelay = TimeSpan.FromMilliseconds(50);
+
     /// <summary>The accounts with an operation whose outcome couldn't be read (the database was unreachable), and since when.</summary>
     private static readonly ConcurrentDictionary<Guid, UncertainEntry> UncertainOperations = new();
 
@@ -269,14 +274,38 @@ public static class AssetOperationCommitter
     /// <param name="partner">The other player.</param>
     /// <param name="context">The context which tracks the items.</param>
     /// <param name="request">The operation.</param>
-    /// <param name="moneyChanges">The Zen changes.</param>
+    /// <param name="money">The Zen changes of both.</param>
     /// <returns><c>true</c>, if it's committed; otherwise, the caller takes it back in memory.</returns>
-    internal static async ValueTask<bool> CommitHandoverAsync(Player player, Player? partner, IAtomicTradeContext context, AssetOperationRequest request, IReadOnlyList<TradeMoneyDelta> moneyChanges)
+    internal static async ValueTask<bool> CommitHandoverAsync(Player player, Player? partner, IAtomicTradeContext context, AssetOperationRequest request, IReadOnlyList<MoneyHandover> money)
     {
         try
         {
-            var status = await context.SaveTradeWithAssetOperationAsync(request, moneyChanges).ConfigureAwait(false);
-            if (status is AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted)
+            // The Zen in the database must be the one which the players' contexts know. A save of one of them may be on its
+            // way, then it's read again. When it still differs, somebody else changed the database; then the difference counts.
+            var status = AssetCommitStatus.Refused;
+            for (var attempt = money.Count > 0 ? 0 : MoneyReadAttempts; attempt <= MoneyReadAttempts && status == AssetCommitStatus.Refused; attempt++)
+            {
+                if (attempt is > 0 and < MoneyReadAttempts)
+                {
+                    await Task.Delay(MoneyReadDelay).ConfigureAwait(false);
+                }
+
+                var changes = new List<TradeMoneyDelta>(money.Count);
+                foreach (var handover in money)
+                {
+                    changes.Add(await handover.ReadChangeAsync(isExact: attempt < MoneyReadAttempts).ConfigureAwait(false));
+                }
+
+                status = await context.SaveTradeWithAssetOperationAsync(request, changes).ConfigureAwait(false);
+            }
+
+            if (status == AssetCommitStatus.Committed)
+            {
+                await ConfirmMoneyAsync(player, request, money).ConfigureAwait(false);
+                return true;
+            }
+
+            if (status == AssetCommitStatus.AlreadyCommitted)
             {
                 return true;
             }
@@ -299,7 +328,13 @@ public static class AssetOperationCommitter
             var (isRead, receipt) = await TryReadReceiptAsync(player, request.OperationId).ConfigureAwait(false);
             if (isRead)
             {
-                return receipt?.PayloadHash == request.PayloadHash;
+                if (receipt?.PayloadHash != request.PayloadHash)
+                {
+                    return false;
+                }
+
+                await ConfirmMoneyAsync(player, request, money).ConfigureAwait(false);
+                return true;
             }
 
             await Task.Delay(OutcomeReadDelay * (attempt + 1)).ConfigureAwait(false);
@@ -313,6 +348,22 @@ public static class AssetOperationCommitter
         }
 
         return false;
+    }
+
+    private static async ValueTask ConfirmMoneyAsync(Player player, AssetOperationRequest request, IReadOnlyList<MoneyHandover> money)
+    {
+        foreach (var handover in money)
+        {
+            try
+            {
+                await handover.ConfirmAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                // It is committed: a failure here must not take it back in the game.
+                player.Logger.LogError(ex, "The {Kind} {Operation} is written, but the context of a player doesn't know its Zen.", request.Kind, request.OperationId);
+            }
+        }
     }
 
     private readonly record struct UncertainEntry(Guid OperationId, DateTime SinceUtc, long Generation);

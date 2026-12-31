@@ -4,6 +4,8 @@
 
 #include "stdafx.h"
 #include "App/Control/DrawPurityCheck.h"
+#include "App/Platform/ClientMain.h"
+#include "App/StartupCrashGuard.h"
 #include "Core/Utilities/DrawSpawnCheck.h"
 #include "Audio/SoundSource.h"
 #include "Core/Input/KeyState.h"
@@ -1313,33 +1315,56 @@ void MainScene(HDC hDC)
 
 void PrepareSceneBeforeFrame()
 {
-    PumpWebzenScene();
-    // Deleting textures inside a frame drops that frame's game draws, so the title goes before it begins.
-    if (SceneFlag != WEBZEN_SCENE)
+    App::SetActiveStartupPhase("PrepareSceneBeforeFrame");
+    try
     {
-        EndWebzenScene();
+        PumpWebzenScene();
+        // Deleting textures inside a frame drops that frame's game draws, so the title goes before it begins.
+        if (SceneFlag != WEBZEN_SCENE)
+        {
+            EndWebzenScene();
+        }
+        if (UI::RmlBridge::HasPendingVisibleThemeReload())
+        {
+            App::SetActiveStartupPhase("StepPendingVisibleThemeReload");
+            UI::RmlBridge::StepPendingThemeReload(10.0);
+        }
+        else if (SceneFlag == LOG_IN_SCENE && InitLogIn && IsLoginSceneRealmReloadPending())
+        {
+            App::SetActiveStartupPhase("StepLoginSceneRealmReload");
+            StepLoginSceneRealmReload(10.0);
+        }
+        else
+        {
+            App::SetActiveStartupPhase("StepPendingThemeReload");
+            UI::RmlBridge::StepPendingThemeReload(10.0);
+        }
+        if (SceneFlag == LOG_IN_SCENE && !InitLogIn)
+        {
+            App::SetActiveStartupPhase("CreateLogInScene");
+            InitLogIn = true;
+            CreateLogInScene();
+        }
+        else if (SceneFlag == CHARACTER_SCENE && !InitCharacterScene &&
+                 CurrentProtocolState >= RECEIVE_CHARACTERS_LIST)
+        {
+            App::SetActiveStartupPhase("CreateCharacterScene");
+            InitCharacterScene = true;
+            CreateCharacterScene();
+        }
+        App::SetActiveStartupPhase("frame");
     }
-    if (UI::RmlBridge::HasPendingVisibleThemeReload())
+    catch (const std::exception& e)
     {
-        UI::RmlBridge::StepPendingThemeReload(10.0);
+        const std::string phase = App::GetActiveStartupPhase();
+        const std::string msg = e.what() ? e.what() : "std::exception";
+        ReportClientStartupFailure(phase, msg);
+        Destroy.store(true, std::memory_order_relaxed);
     }
-    else if (SceneFlag == LOG_IN_SCENE && InitLogIn && IsLoginSceneRealmReloadPending())
+    catch (...)
     {
-        StepLoginSceneRealmReload(10.0);
-    }
-    else
-    {
-        UI::RmlBridge::StepPendingThemeReload(10.0);
-    }
-    if (SceneFlag == LOG_IN_SCENE && !InitLogIn)
-    {
-        InitLogIn = true;
-        CreateLogInScene();
-    }
-    else if (SceneFlag == CHARACTER_SCENE && !InitCharacterScene && CurrentProtocolState >= RECEIVE_CHARACTERS_LIST)
-    {
-        InitCharacterScene = true;
-        CreateCharacterScene();
+        ReportClientStartupFailure(App::GetActiveStartupPhase(), "unknown exception");
+        Destroy.store(true, std::memory_order_relaxed);
     }
 }
 

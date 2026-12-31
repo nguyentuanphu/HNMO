@@ -26,17 +26,18 @@
 	flex: 1 1 auto;
 	min-width: 0;
 	height: 22px;
-	padding: 0 3px;
+	padding: 0 2px;
+	box-sizing: border-box;
 	text-align: center;
 	line-height: 22px;
-	font-size: 11px;
+	font-size: 9.5px;
 	color: token(text-secondary);
 	cursor: pointer;
 	pointer-events: auto;
 	white-space: nowrap;
 	overflow: hidden;
 }
-.tab-label { display: block; box-sizing: border-box; width: 100%; padding: 0 5px; white-space: nowrap; }
+.tab-label { display: block; box-sizing: border-box; width: 100%; padding: 0 2px; white-space: nowrap; }
 .tab-btn.active { color: token(text-warm); background-color: token(accent-steel); border-radius: token(radius-sm)dp; }
 
 .quest-tab, .jobchange-tab, .castletemple-tab {

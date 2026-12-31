@@ -30,7 +30,7 @@ public static class ChatMute
         {
             // The game saves the account of a player in the game; a change in the database would be overwritten.
             account.ChatBanUntil = until;
-            await SeasonSharedAccounts.ChangeSharedAccountAsync(account.LoginName, configuration, shared => shared.ChatBanUntil = until).ConfigureAwait(false);
+            await SeasonSharedAccounts.TryChangeSharedAccountAsync(player, shared => shared.ChatBanUntil = until).ConfigureAwait(false);
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.YouAreChatBanned), minutes).ConfigureAwait(false);
             return until;
         }

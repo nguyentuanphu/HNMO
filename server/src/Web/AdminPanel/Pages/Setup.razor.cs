@@ -44,6 +44,21 @@ public partial class Setup
 
     private string? _updateErrorMessage;
 
+    private bool _cookiePreflightOk = true;
+
+    private static string L(string en, string vi)
+        => string.Equals(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase)
+            ? vi
+            : en;
+
+    /// <summary>Updates the local cookie preflight state (used by embedded/browser preflight probe).</summary>
+    /// <param name="cookiesOk">Whether same-origin cookies are working.</param>
+    internal void ApplyCookiePreflightResult(bool cookiesOk)
+    {
+        this._cookiePreflightOk = cookiesOk;
+        this.StateHasChanged();
+    }
+
     /// <summary>
     /// Gets or sets a value indicating whether to show the <see cref="Install"/> component.
     /// </summary>

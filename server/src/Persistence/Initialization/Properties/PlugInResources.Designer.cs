@@ -1211,6 +1211,12 @@ namespace HNMO.Persistence.Initialization.Properties {
         /// <summary>Gets the localized SeasonNineKeptItemsUpdatePlugIn_Description text.</summary>
         public static string SeasonNineKeptItemsUpdatePlugIn_Description => ResourceManager.GetString("SeasonNineKeptItemsUpdatePlugIn_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized SeasonNineGiftBoxContentsUpdatePlugIn_Name text.</summary>
+        public static string SeasonNineGiftBoxContentsUpdatePlugIn_Name => ResourceManager.GetString("SeasonNineGiftBoxContentsUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized SeasonNineGiftBoxContentsUpdatePlugIn_Description text.</summary>
+        public static string SeasonNineGiftBoxContentsUpdatePlugIn_Description => ResourceManager.GetString("SeasonNineGiftBoxContentsUpdatePlugIn_Description", resourceCulture)!;
+
         /// <summary>Gets the localized SeasonNineUnfinishedItemsUpdatePlugIn_Name text.</summary>
         public static string SeasonNineUnfinishedItemsUpdatePlugIn_Name => ResourceManager.GetString("SeasonNineUnfinishedItemsUpdatePlugIn_Name", resourceCulture)!;
 
@@ -1616,6 +1622,12 @@ namespace HNMO.Persistence.Initialization.Properties {
 
         /// <summary>Gets the localized AttackRhythmWindowUpdatePlugIn_Description text.</summary>
         public static string AttackRhythmWindowUpdatePlugIn_Description => ResourceManager.GetString("AttackRhythmWindowUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized AddLuckyItemRefiningUpdatePlugIn_Name text.</summary>
+        public static string AddLuckyItemRefiningUpdatePlugIn_Name => ResourceManager.GetString("AddLuckyItemRefiningUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized AddLuckyItemRefiningUpdatePlugIn_Description text.</summary>
+        public static string AddLuckyItemRefiningUpdatePlugIn_Description => ResourceManager.GetString("AddLuckyItemRefiningUpdatePlugIn_Description", resourceCulture)!;
 
         /// <summary>Gets the localized FixClassicChatServerClientUpdatePlugIn_Name text.</summary>
         public static string FixClassicChatServerClientUpdatePlugIn_Name => ResourceManager.GetString("FixClassicChatServerClientUpdatePlugIn_Name", resourceCulture)!;

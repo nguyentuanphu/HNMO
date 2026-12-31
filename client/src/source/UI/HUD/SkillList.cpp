@@ -423,6 +423,7 @@ bool IsHudSkillUsable(ActionSkillType bySkillType)
 {
     bool bCantSkill = false;
 
+    const ActionSkillType baseSkill = gSkillManager.MasterSkillToBaseSkillIndex(bySkillType);
     const BYTE bySkillUseType = SkillAttribute[bySkillType].SkillUseType;
 
     if (!gSkillManager.AreSkillAttributeRequirementsMet(bySkillType))
@@ -439,12 +440,12 @@ bool IsHudSkillUsable(ActionSkillType bySkillType)
         bCantSkill = true;
     }
     auto isSittingOnPet = GameLogic::Items::IsHornMountModel(Hero->Helper.Type);
-    if (bySkillType == AT_SKILL_IMPALE && !isSittingOnPet)
+    if (baseSkill == AT_SKILL_IMPALE && !isSittingOnPet)
     {
         bCantSkill = true;
     }
 
-    if (bySkillType == AT_SKILL_IMPALE && isSittingOnPet)
+    if (baseSkill == AT_SKILL_IMPALE && isSittingOnPet)
     {
         int iTypeL = CharacterMachine->Equipment[EQUIPMENT_WEAPON_LEFT].Type;
         int iTypeR = CharacterMachine->Equipment[EQUIPMENT_WEAPON_RIGHT].Type;
@@ -454,15 +455,12 @@ bool IsHudSkillUsable(ActionSkillType bySkillType)
         }
     }
 
-    if (isSittingOnPet && ((bySkillType >= AT_SKILL_BLOCKING && bySkillType <= AT_SKILL_SLASH) ||
-                           bySkillType == AT_SKILL_FALLING_SLASH_STR || bySkillType == AT_SKILL_LUNGE_STR ||
-                           bySkillType == AT_SKILL_CYCLONE_STR || bySkillType == AT_SKILL_CYCLONE_STR_MG ||
-                           bySkillType == AT_SKILL_SLASH_STR))
+    if (isSittingOnPet && (baseSkill >= AT_SKILL_BLOCKING && baseSkill <= AT_SKILL_SLASH))
     {
         bCantSkill = true;
     }
 
-    if ((bySkillType == AT_SKILL_POWER_SLASH || bySkillType == AT_SKILL_POWER_SLASH_STR) && isSittingOnPet)
+    if (baseSkill == AT_SKILL_POWER_SLASH && isSittingOnPet)
     {
         bCantSkill = true;
     }
@@ -502,9 +500,7 @@ bool IsHudSkillUsable(ActionSkillType bySkillType)
         }
     }
 #endif // PJH_FIX_SPRIT
-    if ((bySkillType == AT_SKILL_INFINITY_ARROW) || (bySkillType == AT_SKILL_INFINITY_ARROW_STR) ||
-        (bySkillType == AT_SKILL_EXPANSION_OF_WIZARDRY) || (bySkillType == AT_SKILL_EXPANSION_OF_WIZARDRY_STR) ||
-        (bySkillType == AT_SKILL_EXPANSION_OF_WIZARDRY_MASTERY))
+    if ((baseSkill == AT_SKILL_INFINITY_ARROW) || (baseSkill == AT_SKILL_EXPANSION_OF_WIZARDRY))
     {
         if ((g_isCharacterBuff((&Hero->Object), eBuff_InfinityArrow)) ||
             (g_isCharacterBuff((&Hero->Object), eBuff_SwellOfMagicPower)))
@@ -513,10 +509,10 @@ bool IsHudSkillUsable(ActionSkillType bySkillType)
         }
     }
 
-    if (bySkillType == AT_SKILL_FIRE_SLASH || bySkillType == AT_SKILL_FIRE_SLASH_STR)
+    if (baseSkill == AT_SKILL_FIRE_SLASH)
     {
-        WORD Strength;
-        const WORD wRequireStrength = 596;
+        DWORD Strength;
+        const DWORD wRequireStrength = 596;
         Strength = CharacterAttribute->Strength + CharacterAttribute->AddStrength;
         if (Strength < wRequireStrength)
         {
@@ -528,14 +524,13 @@ bool IsHudSkillUsable(ActionSkillType bySkillType)
         }
     }
 
-    switch (bySkillType)
+    switch (baseSkill)
     {
         // case AT_SKILL_PIERCING:
     case AT_SKILL_ICE_ARROW:
-    case AT_SKILL_ICE_ARROW_STR:
     {
-        WORD Dexterity;
-        const WORD wRequireDexterity = 646;
+        DWORD Dexterity;
+        const DWORD wRequireDexterity = 646;
         Dexterity = CharacterAttribute->Dexterity + CharacterAttribute->AddDexterity;
         if (Dexterity < wRequireDexterity)
         {
@@ -547,11 +542,8 @@ bool IsHudSkillUsable(ActionSkillType bySkillType)
         break;
     }
 
-    if (bySkillType == AT_SKILL_TWISTING_SLASH || bySkillType == AT_SKILL_TWISTING_SLASH_STR ||
-        bySkillType == AT_SKILL_TWISTING_SLASH_STR_MG || bySkillType == AT_SKILL_TWISTING_SLASH_MASTERY ||
-        bySkillType == AT_SKILL_RAGEFUL_BLOW || bySkillType == AT_SKILL_RAGEFUL_BLOW_STR ||
-        bySkillType == AT_SKILL_RAGEFUL_BLOW_MASTERY || bySkillType == AT_SKILL_DEATHSTAB ||
-        bySkillType == AT_SKILL_DEATHSTAB_STR)
+    if (baseSkill == AT_SKILL_TWISTING_SLASH || baseSkill == AT_SKILL_RAGEFUL_BLOW || baseSkill == AT_SKILL_DEATHSTAB ||
+        baseSkill == AT_SKILL_STRIKE_OF_DESTRUCTION || baseSkill == AT_SKILL_POWER_SLASH)
     {
         if (!HasOneHandedOrMeleeWeapon())
         {
@@ -561,8 +553,7 @@ bool IsHudSkillUsable(ActionSkillType bySkillType)
 
     if (gMapManager.InChaosCastle() == true)
     {
-        if (bySkillType == AT_SKILL_EARTHSHAKE || bySkillType == AT_SKILL_EARTHSHAKE_STR ||
-            bySkillType == AT_SKILL_EARTHSHAKE_MASTERY || bySkillType == AT_SKILL_RIDER ||
+        if (baseSkill == AT_SKILL_EARTHSHAKE || baseSkill == AT_SKILL_RIDER ||
             (static_cast<int>(bySkillType) >= static_cast<int>(AT_PET_COMMAND_DEFAULT) &&
              static_cast<int>(bySkillType) <= static_cast<int>(AT_PET_COMMAND_TARGET)))
         {
@@ -571,8 +562,7 @@ bool IsHudSkillUsable(ActionSkillType bySkillType)
     }
     else
     {
-        if (bySkillType == AT_SKILL_EARTHSHAKE || bySkillType == AT_SKILL_EARTHSHAKE_STR ||
-            bySkillType == AT_SKILL_EARTHSHAKE_MASTERY)
+        if (baseSkill == AT_SKILL_EARTHSHAKE)
         {
             BYTE byDarkHorseLife = 0;
             byDarkHorseLife = CharacterMachine->Equipment[EQUIPMENT_HELPER].Durability;
@@ -606,12 +596,15 @@ bool IsHudSkillUsable(ActionSkillType bySkillType)
         bCantSkill = true;
     }
 
-    if (bySkillType == AT_SKILL_MULTI_SHOT && gCharacterManager.GetEquipedBowType_Skill() == BOWTYPE_NONE)
+    if ((baseSkill == AT_SKILL_MULTI_SHOT || baseSkill == AT_SKILL_TRIPLE_SHOT || baseSkill == AT_SKILL_DEEPIMPACT ||
+         baseSkill == AT_SKILL_ICE_ARROW || baseSkill == AT_SKILL_PENETRATION ||
+         baseSkill == AT_SKILL_BLAST_CROSSBOW4 || baseSkill == AT_SKILL_POISON_ARROW) &&
+        gCharacterManager.GetEquipedBowType_Skill() == BOWTYPE_NONE)
     {
         bCantSkill = true;
     }
 
-    if (bySkillType == AT_SKILL_FLAME_STRIKE && !HasOneHandedOrMeleeWeapon())
+    if (baseSkill == AT_SKILL_FLAME_STRIKE && !HasOneHandedOrMeleeWeapon())
     {
         bCantSkill = true;
     }

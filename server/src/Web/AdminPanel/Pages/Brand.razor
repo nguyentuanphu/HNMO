@@ -1,10 +1,19 @@
-@page "/brand"
+﻿@page "/brand"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 @using HNMO.Interfaces
 
 <AdminPageTitle>@L("Brand & Identity", "Thương hiệu & Nhận diện")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Brand & Identity", "Thương hiệu & Nhận diện")" />
-<h1>@L("Brand & Identity", "Thương hiệu & Nhận diện")</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@L("Brand & Identity", "Thương hiệu & Nhận diện")</h1>
+    <HNMO.Web.AdminPanel.Components.Shared.InfoTip
+        WhatItChangesEn="Server name, logo, accent colors, and public community links."
+        WhatItChangesVi="Tên server, logo, màu nhấn và liên kết cộng đồng."
+        ImpactEn="Updates website, launcher, host window, and AdminPanel branding."
+        ImpactVi="Cập nhật đồng bộ trên website, launcher, cửa sổ host và AdminPanel."
+        RequiresRestart="false" />
+    <VideoGuideButton Route="/brand" />
+</div>
 <PageHelp Text="@L("Here you give your server its name, its logo, its colors and the links to your pages. They are the same for all seasons and are shown in the admin panel, on the website, in the web game, in the launcher and in the host window. Season 6.3, Season 9, Arena, and 0.97d keep their own season names. The logo must be a PNG, JPEG, or WebP picture which doesn't move; every picture is checked before it is used. Your logo and settings are saved and included in backups automatically.", "Tại đây bạn đặt tên, logo, màu sắc và các liên kết cho server của mình. Chúng dùng chung cho mọi season và hiển thị ở trang quản trị, website, game trên web, launcher và cửa sổ server. Season 6.3, Season 9, Arena và 0.97d vẫn giữ tên season riêng. Logo phải là ảnh tĩnh PNG, JPEG hoặc WebP; mọi ảnh đều được kiểm tra trước khi dùng. Logo và cài đặt của bạn đã lưu và được gộp vào bản sao lưu.")" />
 
 @if (this._isLoading)
@@ -187,7 +196,7 @@ else
                         <article class="hn-surface-card" id="preview-admin">
                             <header class="hn-surface-head">
                                 <strong>@L("Admin", "Quản trị")</strong>
-                                <span class="hn-pill-realms">@L("Season 6.3 · Season 9 · Arena · Classic 0.97d", "Season 6.3 · Season 9 · Đấu trường · Classic 0.97d")</span>
+                                <span class="hn-pill-Seasons">@L("Season 6.3 · Season 9 · Arena · Classic 0.97d", "Season 6.3 · Season 9 · Đấu trường · Classic 0.97d")</span>
                             </header>
                             <div class="hn-mini-row">
                                 <span class="hn-mini-mark">
@@ -244,7 +253,7 @@ else
                                 <div class="fw-bold min-w-0 text-break">@this.PreviewDisplayName</div>
                                 <span class="hn-mini-cta ms-auto">@L("PLAY", "CHƠI")</span>
                             </div>
-                            <div class="hn-realm-chips">
+                            <div class="hn-Season-chips">
                                 <span>@("Season 6.3")</span>
                                 <span>@("Season 9")</span>
                                 <span>@L("Arena", "Đấu trường")</span>

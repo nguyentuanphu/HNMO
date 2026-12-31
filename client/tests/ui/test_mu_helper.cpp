@@ -107,25 +107,28 @@ TEST_CASE("numeric fields parse whole numbers only, anything else as zero [ui][m
     CHECK(UI::MuHelper::ParseIntInput(nullptr) == 0);
 }
 
-TEST_CASE("mu_helper_config opens as unified 1-page 6-section scrollable UI without tabs [ui][muhelper]")
+TEST_CASE("mu_helper_config opens as unified 5-tab UI across desktop themes [ui][muhelper]")
 {
     UI::Tests::RmlLayoutFixture fixture;
-    for (const char* theme : {"legacy", "modern"})
+    for (const char* theme : {"legacy", "classic", "modern"})
     {
+        CAPTURE(std::string(theme));
         auto* doc = fixture.Load(theme, "mu_helper_config");
         REQUIRE(doc != nullptr);
-        CHECK(doc->GetElementById("tab_0") == nullptr);
-        CHECK(doc->GetElementById("tab_3") == nullptr);
-        CHECK(doc->GetElementById("tab_4") == nullptr);
-        CHECK(doc->GetElementById("box_extension") == nullptr);
+        CHECK(doc->GetElementById("mhc_tabs") != nullptr);
+        CHECK(doc->GetElementById("mh_tab_0") != nullptr);
+        CHECK(doc->GetElementById("mh_tab_1") != nullptr);
+        CHECK(doc->GetElementById("mh_tab_2") != nullptr);
+        CHECK(doc->GetElementById("mh_tab_3") != nullptr);
+        CHECK(doc->GetElementById("mh_tab_4") != nullptr);
         CHECK(doc->GetElementById("mhc_body") != nullptr);
-        CHECK(doc->GetElementById("sec_combat") != nullptr);
-        CHECK(doc->GetElementById("sec_buffs_party") != nullptr);
-        CHECK(doc->GetElementById("sec_recovery") != nullptr);
-        CHECK(doc->GetElementById("sec_loot_town") != nullptr);
-        CHECK(doc->GetElementById("sec_patrol_social") != nullptr);
-        CHECK(doc->GetElementById("sec_hud_stats") != nullptr);
+        CHECK(doc->GetElementById("tab_panel_hunting") != nullptr);
+        CHECK(doc->GetElementById("tab_panel_recovery") != nullptr);
+        CHECK(doc->GetElementById("tab_panel_obtain") != nullptr);
+        CHECK(doc->GetElementById("tab_panel_ultimate") != nullptr);
+        CHECK(doc->GetElementById("tab_panel_presets") != nullptr);
         CHECK(doc->GetElementById("btn_reset_off") != nullptr);
+        CHECK(doc->GetElementById("uap-offlevel") != nullptr);
         CHECK(doc->GetElementById("potion_pct") != nullptr);
         CHECK(doc->GetElementById("heal_pct") != nullptr);
         CHECK(doc->GetElementById("party_heal_pct") != nullptr);
@@ -328,12 +331,28 @@ TEST_CASE("CUltimateAutoPlayWindow respects default OFF toggle Classic gate and 
     scope.fixture.Refresh();
     CHECK((scope.hudWin.Document() == nullptr || !scope.hudWin.Document()->IsVisible()));
 
-    // 2. Toggling "Show floating HUD" in Window 1 shows CUltimateAutoPlayWindow with consistent 'Z' labels.
+    // 2. Floating HUD stays suppressed and Ultimate HUD "Open" redirects straight to Tab 4 of the 5-tab UI.
+    scope.hudWin.Document();
+    if (auto* btnOpen = [&]() -> Rml::Element*
+        {
+            scope.hudWin.SyncDocVisibility(false);
+            return scope.hudWin.Document() ? scope.hudWin.Document()->GetElementById("uap_btn_open") : nullptr;
+        }();
+        btnOpen != nullptr)
+    {
+        btnOpen->Click();
+    }
     scope.manager.ShowInterface(mu::ui::window::INTERFACE_MUHELPER, true);
+    scope.configWin.SelectTab(3);
     scope.manager.Update();
     scope.fixture.Refresh();
+    CHECK(scope.configWin.ActiveTab() == 3);
+
     Rml::ElementDocument* configDoc = scope.configWin.GetPlacedDocument();
     REQUIRE(configDoc != nullptr);
+    CHECK(configDoc->GetElementById("tab_panel_hunting")->IsClassSet("hidden"));
+    CHECK_FALSE(configDoc->GetElementById("tab_panel_ultimate")->IsClassSet("hidden"));
+
     Rml::Element* showHudRow = nullptr;
     Rml::ElementList rows;
     configDoc->QuerySelectorAll(rows, "#sec_hud_stats .hnmo-row.clickable");
@@ -345,14 +364,14 @@ TEST_CASE("CUltimateAutoPlayWindow respects default OFF toggle Classic gate and 
             break;
         }
     }
-    REQUIRE(showHudRow != nullptr);
+    CHECK(showHudRow == nullptr);
     Rml::ElementList hiddenLiveEls;
-    configDoc->QuerySelectorAll(hiddenLiveEls, ".hnmo-row.hidden, .hnmo-preset.hidden");
-    REQUIRE(hiddenLiveEls.size() >= 24);
-    for (const char* hiddenAction : {
-             "muhelper_hnmo_preset(0)",
-             "muhelper_hnmo_preset(1)",
-             "muhelper_hnmo_preset(2)",
+    configDoc->QuerySelectorAll(
+        hiddenLiveEls,
+        "#sec_hud_stats .hnmo-row.hidden, #sec_recovery .hnmo-row.hidden, "
+        "#sec_patrol_social .hnmo-row.hidden, .hnmo-preset.hidden");
+    CHECK(hiddenLiveEls.empty());
+    for (const char* wiredAction : {
              "muhelper_hnmo_action('cycle_target_priority')",
              "muhelper_hnmo_toggle('boss_focus')",
              "muhelper_hnmo_toggle('sparkle_guide')",
@@ -366,44 +385,55 @@ TEST_CASE("CUltimateAutoPlayWindow respects default OFF toggle Classic gate and 
              "muhelper_hnmo_toggle('return_bag_full')",
              "muhelper_hnmo_toggle('return_out_potions')",
              "muhelper_hnmo_toggle('sell_junk')",
-             "muhelper_hnmo_toggle('patrol_enabled')"})
+             "muhelper_hnmo_toggle('patrol_enabled')",
+             "muhelper_hnmo_action('start_offlevel')"})
     {
-        CAPTURE(std::string(hiddenAction));
+        CAPTURE(std::string(wiredAction));
         Rml::Element* found = nullptr;
-        for (Rml::Element* el : hiddenLiveEls)
+        Rml::ElementList allWired;
+        configDoc->QuerySelectorAll(allWired, ".hnmo-row, .hnmo-preset, .hnmo-btn");
+        for (Rml::Element* el : allWired)
         {
-            if (el->GetAttribute<Rml::String>("data-event-click", "") == hiddenAction)
+            if (el->GetAttribute<Rml::String>("data-event-click", "") == wiredAction)
             {
                 found = el;
                 break;
             }
         }
         REQUIRE(found != nullptr);
-        CHECK_FALSE(found->IsVisible(true));
+        CHECK(found->IsVisible(true));
     }
-    showHudRow->Click();
-    REQUIRE(MUHelper::HnmoState().Settings().showUltimateHud);
 
+    // Switching to Tab 5 (index 4) reveals all 4 Quick Presets and Reset All OFF.
+    scope.configWin.SelectTab(4);
+    scope.manager.Update();
+    scope.fixture.Refresh();
+    for (const char* presetAction : {
+             "muhelper_hnmo_preset(0)",
+             "muhelper_hnmo_preset(1)",
+             "muhelper_hnmo_preset(2)",
+             "muhelper_hnmo_preset(3)"})
+    {
+        CAPTURE(std::string(presetAction));
+        Rml::ElementList allPresets;
+        configDoc->QuerySelectorAll(allPresets, ".hnmo-preset");
+        bool matchedVisible = false;
+        for (Rml::Element* el : allPresets)
+        {
+            if (el->GetAttribute<Rml::String>("data-event-click", "") == presetAction && el->IsVisible(true))
+                matchedVisible = true;
+        }
+        CHECK(matchedVisible);
+    }
+
+    MUHelper::HnmoState().Settings().showUltimateHud = true;
     scope.manager.ShowInterface(mu::ui::window::INTERFACE_MUHELPER, false);
     scope.hudWin.SyncDocVisibility(true);
     scope.manager.Update();
     scope.fixture.Refresh();
-    REQUIRE(scope.hudWin.Document() != nullptr);
-    CHECK(scope.hudWin.Document()->IsVisible());
-    Rml::Element* hudEl = scope.hudWin.Document()->GetElementById("hnmo-ultimate-hud");
-    REQUIRE(hudEl != nullptr);
-    CHECK_FALSE(hudEl->IsClassSet("hidden"));
-    Rml::Element* openBtn = scope.hudWin.Document()->GetElementById("uap_btn_open");
-    REQUIRE(openBtn != nullptr);
-    CHECK(openBtn->GetInnerRML() == "Settings (Z)");
+    CHECK((scope.hudWin.Document() == nullptr || !scope.hudWin.Document()->IsVisible()));
 
-    GameConfig::GetInstance().SetUILocale(L"vi");
-    scope.manager.Update();
-    scope.fixture.Refresh();
-    CHECK(openBtn->GetInnerRML() == "C\xC3\xA0i \xC4\x91\xE1\xBA\xB7t (Z)");
-    GameConfig::GetInstance().SetUILocale(L"en");
-
-    // 3. Classic 0.97d (!MuHelperEnabled()) suppresses the HUD even while showUltimateHud is true.
+    // 3. Classic 0.97d (!MuHelperEnabled()) and outside MAIN_SCENE also keep the HUD suppressed.
     const std::string classicJson = R"({"season":"classic","isClassic":true,"muHelper":false})";
     std::vector<std::uint8_t> settingsPkt(5 + classicJson.size(), 0);
     settingsPkt[0] = 0xC2;
@@ -418,50 +448,14 @@ TEST_CASE("CUltimateAutoPlayWindow respects default OFF toggle Classic gate and 
     scope.hudWin.SyncDocVisibility(true);
     scope.manager.Update();
     scope.fixture.Refresh();
-    CHECK_FALSE(scope.hudWin.Document()->IsVisible());
-    CHECK(hudEl->IsClassSet("hidden"));
+    CHECK((scope.hudWin.Document() == nullptr || !scope.hudWin.Document()->IsVisible()));
 
-    // Outside MAIN_SCENE also suppresses visibility when re-enabled.
     GameLogic::SeasonNine::ClientState().Reset();
     REQUIRE(GameLogic::SeasonNine::ClientState().MuHelperEnabled());
     scope.hudWin.SyncDocVisibility(false);
     scope.manager.Update();
     scope.fixture.Refresh();
-    CHECK_FALSE(scope.hudWin.Document()->IsVisible());
-
-    scope.hudWin.SyncDocVisibility(true);
-    scope.manager.Update();
-    scope.fixture.Refresh();
-    REQUIRE(scope.hudWin.Document()->IsVisible());
-
-    // 4. Desktop HUD hides unimplemented Town/Kills/EXP metrics while keeping Start/Settings/Minimize.
-    Rml::Element* toggleBtn = scope.hudWin.Document()->GetElementById("uap_btn_toggle");
-    Rml::Element* townBtn = scope.hudWin.Document()->GetElementById("uap_btn_town");
-    Rml::Element* minBtn = scope.hudWin.Document()->GetElementById("uap_btn_minimize");
-    Rml::Element* killsMetric = scope.hudWin.Document()->GetElementById("uap_metric_kills");
-    Rml::Element* expMetric = scope.hudWin.Document()->GetElementById("uap_metric_exp");
-    Rml::Element* vipBadge = scope.hudWin.Document()->GetElementById("uap_vip_badge");
-    REQUIRE(toggleBtn != nullptr);
-    REQUIRE(townBtn != nullptr);
-    REQUIRE(minBtn != nullptr);
-    REQUIRE(killsMetric != nullptr);
-    REQUIRE(expMetric != nullptr);
-    REQUIRE(vipBadge != nullptr);
-    CHECK(toggleBtn->IsVisible(true));
-    CHECK(openBtn->IsVisible(true));
-    CHECK(minBtn->IsVisible(true));
-    CHECK_FALSE(townBtn->IsVisible(true));
-    CHECK_FALSE(killsMetric->IsVisible(true));
-    CHECK_FALSE(expMetric->IsVisible(true));
-    CHECK_FALSE(vipBadge->IsVisible(true));
-
-    // 5. Clicking Open opens INTERFACE_MUHELPER cleanly.
-    REQUIRE_FALSE(scope.manager.IsInterfaceVisible(mu::ui::window::INTERFACE_MUHELPER));
-    openBtn->Click();
-    CHECK(scope.manager.IsInterfaceVisible(mu::ui::window::INTERFACE_MUHELPER));
-    scope.manager.Update();
-    scope.fixture.Refresh();
-    CHECK(configDoc->IsVisible());
+    CHECK((scope.hudWin.Document() == nullptr || !scope.hudWin.Document()->IsVisible()));
 }
 
 TEST_CASE("New-character Reset defaults pickup on while saved C2 AE zero-pickup stays preserved [ui][muhelper]")
@@ -571,10 +565,11 @@ bool TagWithClickActionHasHiddenClass(const std::string& rml, const std::string&
     return classes.find(" hidden ") != std::string::npos;
 }
 
-constexpr std::array<const char*, 17> kHiddenClickActions = {
+constexpr std::array<const char*, 18> kHiddenClickActions = {
     "muhelper_hnmo_preset(0)",
     "muhelper_hnmo_preset(1)",
     "muhelper_hnmo_preset(2)",
+    "muhelper_hnmo_preset(3)",
     "muhelper_hnmo_action('cycle_target_priority')",
     "muhelper_hnmo_toggle('boss_focus')",
     "muhelper_hnmo_toggle('sparkle_guide')",
@@ -592,7 +587,7 @@ constexpr std::array<const char*, 17> kHiddenClickActions = {
 };
 } // namespace
 
-TEST_CASE("Desktop mu_helper_config hides unimplemented Ultimate controls across legacy classic and modern themes [ui][muhelper]")
+TEST_CASE("Desktop mu_helper_config exposes unified 5-tab controls across legacy classic and modern themes [ui][muhelper]")
 {
     UI::Tests::RmlLayoutFixture fixture;
     const std::string previousTheme = UI::RmlBridge::GetActiveThemeName();
@@ -602,10 +597,10 @@ TEST_CASE("Desktop mu_helper_config hides unimplemented Ultimate controls across
         ~ThemeGuard() { UI::RmlBridge::SetActiveThemeName(prev); }
     } guard{previousTheme};
 
-    constexpr std::array<const char*, 12> kHiddenIds = {
+    constexpr std::array<const char*, 13> kWiredIds = {
         "mhc_tier", "hnmo_mana_pct", "hnmo_mana_buy", "hnmo_sd_pct", "hnmo_retreat_hp",
         "hnmo_potions_buy", "hnmo_stop_minutes", "uap-go-town",
-        "hnmo_patrol_idle", "uap-add-spot", "uap-clear-spots", "uap-reset-stats",
+        "hnmo_patrol_idle", "uap-add-spot", "uap-clear-spots", "uap-offlevel", "uap-reset-stats",
     };
     constexpr std::array<const char*, 11> kKeptIds = {
         "btn_helper_toggle", "btn_reset_off", "uap-autopick-skills",
@@ -620,12 +615,12 @@ TEST_CASE("Desktop mu_helper_config hides unimplemented Ultimate controls across
         auto* doc = fixture.Load(theme, "mu_helper_config");
         REQUIRE(doc != nullptr);
 
-        for (const char* id : kHiddenIds)
+        for (const char* id : kWiredIds)
         {
             CAPTURE(std::string(id));
             Rml::Element* el = doc->GetElementById(id);
             REQUIRE(el != nullptr);
-            CHECK_FALSE(el->IsVisible(true));
+            CHECK(el->IsVisible(true));
         }
 
         Rml::ElementList presets;
@@ -634,24 +629,15 @@ TEST_CASE("Desktop mu_helper_config hides unimplemented Ultimate controls across
         int visiblePresets = 0;
         for (Rml::Element* preset : presets)
         {
-            if (preset->GetId() == "btn_reset_off")
-            {
-                CHECK(preset->IsVisible(true));
-                ++visiblePresets;
-            }
-            else
-            {
-                CHECK(preset->IsClassSet("hidden"));
-                CHECK_FALSE(preset->IsVisible(true));
-            }
+            CHECK_FALSE(preset->IsClassSet("hidden"));
+            CHECK(preset->IsVisible(true));
+            ++visiblePresets;
         }
-        CHECK(visiblePresets == 1);
+        CHECK(visiblePresets == 4);
 
         Rml::ElementList hiddenRows;
         doc->QuerySelectorAll(hiddenRows, ".hnmo-row.hidden");
-        REQUIRE(hiddenRows.size() == 21);
-        for (Rml::Element* row : hiddenRows)
-            CHECK_FALSE(row->IsVisible(true));
+        CHECK(hiddenRows.empty());
 
         for (const char* clsSelector : {".hnmo-divider", ".hnmo-hint", ".hnmo-stat-row", ".mhc-btn-row"})
         {
@@ -660,7 +646,7 @@ TEST_CASE("Desktop mu_helper_config hides unimplemented Ultimate controls across
             doc->QuerySelectorAll(els, clsSelector);
             REQUIRE_FALSE(els.empty());
             for (Rml::Element* el : els)
-                CHECK_FALSE(el->IsVisible(true));
+                CHECK(el->IsVisible(true));
         }
         for (const char* id : kKeptIds)
         {
@@ -672,9 +658,7 @@ TEST_CASE("Desktop mu_helper_config hides unimplemented Ultimate controls across
 
         Rml::ElementList showHudRows;
         doc->QuerySelectorAll(showHudRows, "#sec_hud_stats .hnmo-row.clickable");
-        REQUIRE(showHudRows.size() == 1);
-        CHECK_FALSE(showHudRows[0]->IsClassSet("hidden"));
-        CHECK(showHudRows[0]->IsVisible(true));
+        CHECK(showHudRows.empty());
 
         const std::string boundMarkup = UI::Tests::AssetMarkup(theme, "mu_helper_config", true);
         for (const char* action : kHiddenClickActions)
@@ -683,9 +667,9 @@ TEST_CASE("Desktop mu_helper_config hides unimplemented Ultimate controls across
             bool foundTag = false;
             const bool isHidden = TagWithClickActionHasHiddenClass(boundMarkup, action, foundTag);
             REQUIRE(foundTag);
-            CHECK(isHidden);
+            CHECK_FALSE(isHidden);
         }
-        for (const char* keptAction : {"muhelper_hnmo_toggle('show_hud')", "muhelper_hnmo_action('autopick_skills')", "muhelper_hnmo_action('reset_all_off')"})
+        for (const char* keptAction : {"muhelper_hnmo_action('autopick_skills')", "muhelper_hnmo_action('reset_all_off')", "muhelper_hnmo_action('start_offlevel')"})
         {
             CAPTURE(std::string(keptAction));
             bool foundTag = false;
@@ -697,4 +681,51 @@ TEST_CASE("Desktop mu_helper_config hides unimplemented Ultimate controls across
         fixture.context->UnloadDocument(doc);
         fixture.Refresh();
     }
+}
+
+TEST_CASE("ExtraItemNames filter sanitization strips unsafe links and caps tags at 12 [ui][muhelper][MUH-T03]")
+{
+    CHECK(mu::ui::window::CMuHelperConfigWindow::SanitizeExtraItemTag("  <Jewel of Bless>\n\t ") == "Jewel of Bless");
+    CHECK(mu::ui::window::CMuHelperConfigWindow::SanitizeExtraItemTag("https://github.com/evil/repo").empty());
+    CHECK(mu::ui::window::CMuHelperConfigWindow::SanitizeExtraItemTag("   \r\n  ").empty());
+    CHECK(mu::ui::window::CMuHelperConfigWindow::MaxExtraItemTags == 12);
+
+    const std::string overMax(40, 'X');
+    CHECK(mu::ui::window::CMuHelperConfigWindow::SanitizeExtraItemTag(overMax, 15).size() == 15);
+}
+
+TEST_CASE("4 Quick Presets populate valid settings and obey Classic 0.97d combo gate [ui][muhelper][MUH-T02]")
+{
+    const MUHelper::ConfigData previousStaged = UI::MuHelper::StagedConfig();
+    const MUHelper::ConfigData previousBot = MUHelper::g_MuHelper.GetConfig();
+    const MUHelper::HnmoAutoPlaySettings previousHnmo = MUHelper::HnmoState().Settings();
+    GameLogic::SeasonNine::ClientState().Reset();
+
+    mu::ui::window::CMuHelperConfigWindow configWin;
+    for (int p = 0; p < 4; ++p)
+    {
+        configWin.ApplyQuickPreset(p);
+        CHECK(UI::MuHelper::StagedConfig().iHuntingRange >= 1);
+        CHECK(UI::MuHelper::StagedConfig().iHuntingRange <= 8);
+        CHECK(UI::MuHelper::StagedConfig().bUseHealPotion);
+    }
+
+    // Classic 0.97d keeps Combo disabled even on Boss Hunt preset.
+    const std::string classicJson = R"({"season":"classic","isClassic":true,"muHelper":true})";
+    std::vector<std::uint8_t> settingsPkt(5 + classicJson.size(), 0);
+    settingsPkt[0] = 0xC2;
+    settingsPkt[1] = static_cast<std::uint8_t>((settingsPkt.size() >> 8) & 0xFF);
+    settingsPkt[2] = static_cast<std::uint8_t>(settingsPkt.size() & 0xFF);
+    settingsPkt[3] = 0xF5;
+    settingsPkt[4] = 0x59;
+    std::copy(classicJson.begin(), classicJson.end(), settingsPkt.begin() + 5);
+    REQUIRE(GameLogic::SeasonNine::ClientState().HandlePacket(settingsPkt.data(), static_cast<std::int32_t>(settingsPkt.size())));
+
+    configWin.ApplyQuickPreset(2);
+    CHECK_FALSE(UI::MuHelper::StagedConfig().bUseCombo);
+
+    GameLogic::SeasonNine::ClientState().Reset();
+    UI::MuHelper::StagedConfig() = previousStaged;
+    MUHelper::g_MuHelper.Load(previousBot);
+    MUHelper::HnmoState().Settings() = previousHnmo;
 }

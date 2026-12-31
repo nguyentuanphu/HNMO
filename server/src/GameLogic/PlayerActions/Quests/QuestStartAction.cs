@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlayerActions.Quests;
 
+using HNMO.DataModel.Configuration.Quests;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.GameLogic.Views.Quest;
 
@@ -12,6 +13,7 @@ using HNMO.GameLogic.Views.Quest;
 /// </summary>
 public class QuestStartAction
 {
+    private const short LegacyQuestGroup = 0;
     /// <summary>
     /// Tries to start the quest of the given group and number for the specified player.
     /// </summary>
@@ -61,6 +63,13 @@ public class QuestStartAction
             return;
         }
 
+        if (!HasCompletedGroupZeroPrerequisites(player, quest))
+        {
+            player.Logger.LogDebug("Failed, prior Group 0 class quest prerequisite is not completed for quest {0}.", quest.Number);
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.NpcQuestsNeedHigherLevel)).ConfigureAwait(false);
+            return;
+        }
+
         if (quest.RequiredStartMoney > 0)
         {
             if (player.TryRemoveMoney(quest.RequiredStartMoney))
@@ -77,5 +86,40 @@ public class QuestStartAction
         await questState.ClearAsync(player.PersistenceContext).ConfigureAwait(false);
         questState.ActiveQuest = quest;
         await player.InvokeViewPlugInAsync<IQuestStartedPlugIn>(p => p.QuestStartedAsync(quest)).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Ensures that any lower-numbered Group 0 class quests available to the player's class
+    /// have been completed before starting a later Group 0 quest (preventing Marlon/Combo lockout).
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <param name="quest">The target quest.</param>
+    /// <returns><c>true</c> if prerequisites are satisfied; otherwise <c>false</c>.</returns>
+    internal static bool HasCompletedGroupZeroPrerequisites(Player player, QuestDefinition quest)
+    {
+        if (quest.Group != LegacyQuestGroup || quest.Number <= 0 || player.SelectedCharacter is null)
+        {
+            return true;
+        }
+
+        var characterClass = player.SelectedCharacter.CharacterClass;
+        var priorNumbers = player.GameContext.Configuration.Monsters
+            .SelectMany(m => m.Quests)
+            .Where(q => q.Group == LegacyQuestGroup
+                        && q.Number < quest.Number
+                        && q.IsAvailableInRealm()
+                        && (q.QualifiedCharacter is null || Equals(q.QualifiedCharacter, characterClass))
+                        && !q.LeadsToEvolutionOfLastClass(player))
+            .Select(q => q.Number)
+            .ToList();
+
+        if (priorNumbers.Count == 0)
+        {
+            return true;
+        }
+
+        var requiredPreviousNumber = priorNumbers.Max();
+        var lastFinishedNumber = player.GetQuestState(LegacyQuestGroup)?.LastFinishedQuest?.Number;
+        return lastFinishedNumber is not null && lastFinishedNumber >= requiredPreviousNumber;
     }
 }

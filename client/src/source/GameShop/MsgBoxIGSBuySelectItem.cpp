@@ -231,7 +231,10 @@ CALLBACK_RESULT CMsgBoxIGSBuySelectItem::BuyBtnDown(class CMessageBoxBase* pOwne
     if (pItem == nullptr)
         return CALLBACK_BREAK; // no option offered or none picked: nothing to buy
 
-    ShowIGSBuyConfirmDialog(pOwnMsgBox->m_iPackageSeq, pOwnMsgBox->m_iDisplaySeq, pItem->m_iPriceSeq, pOwnMsgBox->m_wItemCode, pItem->m_iCashType, pItem->m_szItemName, pItem->m_szItemPrice, pItem->m_szItemPeriod);
+    const WORD shownItemCode = (pItem->m_wItemCode != 0 && pItem->m_wItemCode != 65535)
+                                   ? pItem->m_wItemCode
+                                   : pOwnMsgBox->m_wItemCode;
+    ShowIGSBuyConfirmDialog(pOwnMsgBox->m_iPackageSeq, pOwnMsgBox->m_iDisplaySeq, pItem->m_iPriceSeq, shownItemCode, pItem->m_iCashType, pItem->m_szItemName, pItem->m_szItemPrice, pItem->m_szItemPeriod);
 
     PlayBuffer(SOUND_CLICK01);
     g_MessageBox->SendEvent(pOwner, MSGBOX_EVENT_DESTROY);

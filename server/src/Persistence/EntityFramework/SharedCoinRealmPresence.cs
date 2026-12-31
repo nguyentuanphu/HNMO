@@ -68,6 +68,19 @@ public sealed class SharedCoinRealmPresence(string sharedConnectionString, strin
         if (this._connection is { } connection)
         {
             this._connection = null;
+            try
+            {
+                if (connection.State == System.Data.ConnectionState.Open)
+                {
+                    await using var unlock = new NpgsqlCommand("SELECT pg_advisory_unlock_all()", connection) { CommandTimeout = 3 };
+                    await unlock.ExecuteNonQueryAsync().ConfigureAwait(false);
+                }
+            }
+            catch
+            {
+                // Best-effort explicit unlock before closing; PostgreSQL also releases the lock on socket close.
+            }
+
             await connection.DisposeAsync().ConfigureAwait(false);
         }
     }

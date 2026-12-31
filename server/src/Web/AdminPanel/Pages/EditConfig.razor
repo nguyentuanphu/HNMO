@@ -10,6 +10,13 @@
 }
 
 <RawEditorBanner ModelType="@this.Type" EntityId="@this.Id" ShowWarning="true" />
+<div class="mb-2">
+    <InfoTip WhatItChangesEn="Edits raw GameConfiguration record fields for advanced administrators."
+             WhatItChangesVi="Chỉnh sửa trực tiếp bản ghi cấu hình GameConfiguration dành cho quản trị viên nâng cao."
+             ImpactEn="Raw configuration edits may require reloading or restarting the GameServer to take effect."
+             ImpactVi="Chỉnh sửa cấu hình gốc có thể cần tải lại hoặc khởi động lại GameServer để áp dụng."
+             RequiresRestart="true" />
+</div>
 <CascadingValue TValue="bool" Name="ShowRawEditorLinks" Value="true" IsFixed="true">
     <EditShell Model="@this.Model" ModelType="@this.Type" PersistenceContext="@this.PersistenceContext" IsOwningContext="@this.IsOwningContext" IsReadOnly="@(!this.CanWrite)" SaveContextAsync="@(this.CanWrite ? this.SaveFromChildAsync : null)" DownloadMarkup="@this.DownloadMarkup" EditorsMarkup="@this.GetEditorsMarkup()">
         @if (this.AutoFormType is not null)

@@ -63,6 +63,7 @@ CMsgWin g_MsgWin;
 
 CMsgWin::CMsgWin()
 {
+    mu::ui::window::CObject::Show(false);
 }
 
 CMsgWin::~CMsgWin()

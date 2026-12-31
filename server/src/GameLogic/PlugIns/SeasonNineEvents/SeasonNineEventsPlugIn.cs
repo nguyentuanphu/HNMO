@@ -528,6 +528,15 @@ public sealed class SeasonNineEventsPlugIn :
             return;
         }
 
+        if (!player.IsAlive || player.BackupInventory is not null || player.DuelRoom is not null || player.CurrentMiniGame is not null)
+        {
+            await this.SendLocalizedBlueAsync(
+                player,
+                "Cannot enter this event while dead, trading/mixing, in a duel, or in a mini-game.",
+                "Không thể vào sự kiện khi đang chết, giao dịch/ép đồ, đấu tay đôi hoặc trong sự kiện khác.").ConfigureAwait(false);
+            return;
+        }
+
         switch (eventKey)
         {
             case "acheron":
@@ -554,7 +563,14 @@ public sealed class SeasonNineEventsPlugIn :
                     if (this._activeMatches.TryGetValue("arca", out var arcaMatch)
                         && !arcaMatch.TryAdmitArcaParticipant(player, cfg.ArcaBattleMaxGuilds, cfg.ArcaBattleMaxGuildMembers, out var refusal))
                     {
-                        if (refusal == "max_guilds")
+                        if (refusal == "no_guild")
+                        {
+                            await this.SendLocalizedBlueAsync(
+                                player,
+                                "You must belong to a guild to enter Arca Battle.",
+                                "Bạn phải thuộc một bang hội để vào Chiến Trường Arca.").ConfigureAwait(false);
+                        }
+                        else if (refusal == "max_guilds")
                         {
                             await this.SendLocalizedBlueAsync(
                                 player,
@@ -1578,12 +1594,17 @@ public sealed class SeasonNineEventsPlugIn :
         public bool TryAdmitArcaParticipant(Player player, int maxGuilds, int maxMembersPerGuild, out string? refusalReason)
         {
             refusalReason = null;
-            if (Bots.BotFairnessRules.IsBot(player)
-                || player.Account?.LoginName is not { Length: > 0 } login
+            if (Bots.BotFairnessRules.IsBot(player))
+            {
+                return true;
+            }
+
+            if (player.Account?.LoginName is not { Length: > 0 } login
                 || player.GuildStatus?.GuildId is not { } guildId
                 || guildId == 0)
             {
-                return true;
+                refusalReason = "no_guild";
+                return false;
             }
 
             lock (this._sync)

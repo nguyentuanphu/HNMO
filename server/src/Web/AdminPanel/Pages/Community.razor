@@ -9,7 +9,14 @@
 
 <AdminPageTitle>@Resources.CommunityPage</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.CommunityPage" />
-<h1>@Resources.CommunityPage</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@Resources.CommunityPage</h1>
+    <InfoTip WhatItChangesEn="Configures Discord/Zalo join coin rewards, community code-word events, and auto-posted news."
+             WhatItChangesVi="Cấu hình thưởng coin khi vào nhóm Discord/Zalo, sự kiện mã cộng đồng và tin tự động."
+             ImpactEn="Takes effect immediately for player community claims and announcements."
+             ImpactVi="Áp dụng ngay cho phần thưởng cộng đồng và tin đăng tự động."
+             RequiresRestart="false" />
+</div>
 <PageHelp Text="@HelpResources.PageHelpTextCommunity" />
 
 <p class="text-muted">@L("Coins for players who join your Discord or Zalo group, events with a code word or chosen winners, and news which the server posts by itself.", "Tặng coin cho người chơi vào Discord hoặc nhóm Zalo, sự kiện nhập mã hoặc chọn người thắng, và tin do server tự đăng.")</p>

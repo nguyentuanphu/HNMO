@@ -3025,20 +3025,21 @@ internal static class ControlEndpoints
     /// <param name="ex">The failure.</param>
     /// <param name="logger">The log.</param>
     /// <returns>The answer.</returns>
-    /// <summary>Builds the <c>/data/seasons.json</c> payload from live settings and readiness without exposing disabled S6.3 gameplay.</summary>
-    internal static object BuildSeasonsPayload(
+    /// <summary>
+    /// The seasons which are on and may run: not the ones the start left off because the host has no Hub link. The web
+    /// game's season list and the web readiness follow the same answer.
+    /// </summary>
+    /// <param name="options">The launcher options, used without saved settings.</param>
+    /// <param name="live">The saved host settings, if there are any.</param>
+    /// <param name="launcher">The launcher, if there is one.</param>
+    /// <param name="seasonNineDataAvailable">Whether Season 9's game data is there.</param>
+    /// <returns>For each season, whether it should run.</returns>
+    internal static (bool SeasonSix, bool SeasonNine, bool Arena, bool Classic) SeasonsWhichShouldRun(
         LauncherOptions options,
+        HostSettings? live,
         GameLauncher? launcher,
-        RealmReadiness? readiness,
-        bool seasonNineDataAvailable = true)
+        bool seasonNineDataAvailable)
     {
-        // Players see only that the games open later, no host details.
-        var closedForMove = launcher?.DescribeWorldDataMove() is { State: "moving", AllGamesClosed: true } move ? move.Percent : (int?)null;
-        var settingsPath = options.SettingsFilePath;
-        var live = !string.IsNullOrWhiteSpace(settingsPath) && File.Exists(settingsPath)
-            ? HostSettingsStore.TryLoad(settingsPath)
-            : null;
-
         var s6Enabled = live?.SeasonSixEnabled ?? options.SeasonSixEnabled;
         var s9Enabled = live?.SeasonNineEnabled ?? options.SeasonNineEnabled;
         var s9Effective = s9Enabled && seasonNineDataAvailable;
@@ -3060,6 +3061,24 @@ internal static class ControlEndpoints
         s9Effective = s9Effective && !KeptOff(HnmoSeasonInstance.SeasonNine);
         classicEnabled = classicEnabled && !KeptOff(HnmoSeasonInstance.Classic);
         arenaEnabled = arenaEnabled && !KeptOff(HnmoSeasonInstance.Arena);
+        return (s6Enabled, s9Effective, arenaEnabled, classicEnabled);
+    }
+
+    /// <summary>Builds the <c>/data/seasons.json</c> payload from live settings and readiness without exposing disabled S6.3 gameplay.</summary>
+    internal static object BuildSeasonsPayload(
+        LauncherOptions options,
+        GameLauncher? launcher,
+        RealmReadiness? readiness,
+        bool seasonNineDataAvailable = true)
+    {
+        // Players see only that the games open later, no host details.
+        var closedForMove = launcher?.DescribeWorldDataMove() is { State: "moving", AllGamesClosed: true } move ? move.Percent : (int?)null;
+        var settingsPath = options.SettingsFilePath;
+        var live = !string.IsNullOrWhiteSpace(settingsPath) && File.Exists(settingsPath)
+            ? HostSettingsStore.TryLoad(settingsPath)
+            : null;
+
+        var (s6Enabled, s9Effective, arenaEnabled, classicEnabled) = SeasonsWhichShouldRun(options, live, launcher, seasonNineDataAvailable);
 
         var connectBase = live?.ConnectServerPort ?? options.ConnectServerPort;
         var s9Port = connectBase + HnmoSeasonInstance.SeasonNinePortOffset;

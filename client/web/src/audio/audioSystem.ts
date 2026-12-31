@@ -783,3 +783,12 @@ export function canPlayOpus(): boolean {
   if (typeof Audio === 'undefined') return false;
   try { return new Audio().canPlayType('audio/ogg; codecs="opus"') !== ''; } catch { return false; }
 }
+
+export {
+  AUDIO_NORM_TARGET_LUFS,
+  dbToLinearGain,
+  parseAudioNormManifest,
+  resolveAudioNorm,
+  type AudioNormEntry,
+  type AudioNormManifest,
+} from './audioNorm.js';

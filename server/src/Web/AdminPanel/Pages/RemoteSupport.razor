@@ -1,0 +1,34 @@
+﻿@page "/remote-support"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+
+@using System.Globalization
+@using HNMO.Web.AdminPanel.Components.Dashboard
+
+<AdminPageTitle>@L("Remote Support & Hub Consent", "Hỗ trợ Từ xa & Chấp thuận Hub")</AdminPageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@L("Remote Support", "Hỗ trợ Từ xa")" />
+
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@L("Remote Support & Hub Consent", "Hỗ trợ Từ xa & Chấp thuận Hub")</h1>
+    <InfoTip WhatItChangesEn="Displays Hub Remote-Admin (i514) opt-in consent, allowed scopes, expiry countdown, and 1-click immediate revocation."
+             WhatItChangesVi="Hiển thị trạng thái chấp thuận Quản trị từ xa Hub (i514), phạm vi cho phép, đếm ngược hết hạn và nút thu hồi ngay."
+             ImpactEn="Remote support is off by default and can be revoked immediately without affecting running players."
+             ImpactVi="Hỗ trợ từ xa mặc định tắt và có thể thu hồi tức thì mà không ảnh hưởng người chơi đang online."
+             RequiresRestart="false" />
+</div>
+
+<p class="text-muted mb-3">
+    @L("Review and control whether temporary Hub remote-support access is enabled on this host.",
+       "Kiểm tra và điều khiển quyền truy cập hỗ trợ từ xa tạm thời của Hub trên server này.")
+</p>
+<PageHelp Text='@L("Hub remote-support consent stays off by default; enable with a time limit or revoke immediately at any time.", "Quyền hỗ trợ từ xa của Hub mặc định tắt; chỉ bật có thời hạn khi cần và thu hồi ngay bất kỳ lúc nào.")' />
+
+<RemoteSupportConsentCard />
+<HubConnectionGraceCard />
+<RemoteAdminSafetyCard />
+
+@code {
+    private static bool IsVi =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
+    private static string L(string en, string vi) => IsVi ? vi : en;
+}

@@ -85,7 +85,7 @@ const STYLE = `
 export interface FieldEventsOptions {
   connection: Connection;
   online: OnlineWorld;
-  hero: () => { level: number; classIndex: number };
+  hero: () => { level: number; masterLevel?: number; classIndex: number };
   inventory: Inventory;
   mapNumber: () => number | null;
   world: () => { mapNumber: number; worldNumber: number; flags: Uint16Array; terrain: TerrainMesh } | null;

@@ -87,7 +87,7 @@ public sealed class BackupRestoreMultiDbPostgresTests
                 -- HNMO_DB_BEGIN hnmo_classic
                 CREATE TABLE classic_state (id INT PRIMARY KEY, hero TEXT, resets INT);
                 INSERT INTO classic_state VALUES (1, 'OVERWRITTEN_CLASSIC', 99);
-                SELECT * FROM nonexistent_table_force_second_db_failure;
+                INSERT INTO nonexistent_table_force_second_db_failure VALUES (1);
                 -- HNMO_DB_END hnmo_classic
                 """).ConfigureAwait(false);
 
@@ -138,7 +138,7 @@ public sealed class BackupRestoreMultiDbPostgresTests
                 -- HNMO_DB_BEGIN hnmo_classic
                 CREATE TABLE classic_state (id INT PRIMARY KEY, label TEXT);
                 INSERT INTO classic_state VALUES (1, 'CORRUPT_CLASSIC_B');
-                SELECT * FROM missing_classic_table_failure;
+                INSERT INTO missing_classic_table_failure VALUES (1);
                 -- HNMO_DB_END hnmo_classic
                 """).ConfigureAwait(false);
 
@@ -221,8 +221,7 @@ public sealed class BackupRestoreMultiDbPostgresTests
                 -- HNMO_DB_BEGIN hnmo
                 CREATE TABLE s6_state (id INT PRIMARY KEY, label TEXT);
                 INSERT INTO s6_state VALUES (1, 'FROM_BACKUP');
-                {(rollbackFails ? BlockRollbackSql : string.Empty)}
-                {(recordingFails ? string.Empty : "SELECT * FROM missing_table;")}
+                {(recordingFails ? string.Empty : "INSERT INTO missing_table VALUES (1);")}
                 -- HNMO_DB_END hnmo
 
                 """).ConfigureAwait(false);
@@ -253,7 +252,13 @@ public sealed class BackupRestoreMultiDbPostgresTests
 
                         // The first one says that the restore is in progress, the second one that it's completed.
                         runDir = Path.GetDirectoryName(path);
-                        if (++manifestWrites == 2 && recordingFails)
+                        manifestWrites++;
+                        if (rollbackFails && manifestWrites == (recordingFails ? 2 : 1))
+                        {
+                            this.ExecSqlAsync("postgres", BlockRollbackSql).GetAwaiter().GetResult();
+                        }
+
+                        if (manifestWrites == 2 && recordingFails)
                         {
                             throw new IOException("No space left on device");
                         }
@@ -274,7 +279,7 @@ public sealed class BackupRestoreMultiDbPostgresTests
 
             if (rollbackFails)
             {
-                Assert.That(await this.QueryScalarAsync("hnmo", LabelSql).ConfigureAwait(false), Is.EqualTo("FROM_BACKUP"));
+                Assert.That(await this.QueryScalarAsync("hnmo", LabelSql).ConfigureAwait(false), Is.EqualTo(recordingFails ? "FROM_BACKUP" : "LIVE"));
                 await this.ExecSqlAsync("postgres", UnblockSql).ConfigureAwait(false);
                 await DatabaseRestoreCoordinator.RestoreSingleDatabaseFromCompressedFileAsync(
                     this._psql,

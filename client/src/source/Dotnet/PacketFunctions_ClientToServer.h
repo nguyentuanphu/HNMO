@@ -2759,4 +2759,13 @@ public:
     /// Causes reaction on server side: The server remembers which browser or desktop client the connection belongs to, for the window limit per computer. It sends no answer.
     /// </remarks>
     void SendHnmoClientDevice(const char16_t* deviceId);
+
+    /// <summary>
+    /// Sends a HnmoCharacterValuesRequest to this connection.
+    /// </summary>
+    /// <remarks>
+    /// Is sent by the client when: The character window is open: when it opens and then once a second.
+    /// Causes reaction on server side: The server answers with HnmoCharacterValues (F5 79).
+    /// </remarks>
+    void SendHnmoCharacterValuesRequest();
 };

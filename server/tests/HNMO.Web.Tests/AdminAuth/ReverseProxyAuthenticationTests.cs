@@ -59,15 +59,19 @@ public class ReverseProxyAuthenticationTests
     }
 
     /// <summary>
-    /// Tests that everybody gets access in the initial setup mode, because the admin panel itself
-    /// is reachable without a login until the first user exists.
+    /// Tests that nobody gets access before the first user exists, except in the open demo.
     /// </summary>
-    [Test]
-    public async Task SetupModeGrantsAccessAsync()
+    /// <param name="isDemo">Whether it's the demo.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task WithoutAUserOnlyTheDemoIsOpenAsync(bool isDemo)
     {
-        var result = await this._service.AuthenticateAsync(new ClaimsPrincipal(new ClaimsIdentity())).ConfigureAwait(false);
+        var service = ActivatorUtilities.CreateInstance<ReverseProxyAuthenticationService>(this._serviceProvider, new HNMO.Web.AdminPanel.Operations.AdminAuditSettings { IsDemo = isDemo });
+        var result = await service.AuthenticateAsync(new ClaimsPrincipal(new ClaimsIdentity())).ConfigureAwait(false);
 
-        Assert.That(result, Is.EqualTo(new ReverseProxyAuthenticationResult(StatusCodes.Status204NoContent, ReverseProxyAuthenticationService.SetupUserName, AdminRoles.Administrator)));
+        Assert.That(result, Is.EqualTo(isDemo
+            ? new ReverseProxyAuthenticationResult(StatusCodes.Status204NoContent, ReverseProxyAuthenticationService.SetupUserName, AdminRoles.Administrator)
+            : new ReverseProxyAuthenticationResult(StatusCodes.Status401Unauthorized)));
     }
 
     /// <summary>

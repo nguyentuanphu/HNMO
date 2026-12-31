@@ -454,6 +454,15 @@ public sealed class S6EventsPlugIn :
             return;
         }
 
+        if (!player.IsAlive || player.BackupInventory is not null || player.DuelRoom is not null || player.CurrentMiniGame is not null)
+        {
+            await this.SendLocalizedBlueAsync(
+                player,
+                "Cannot enter Last Man Standing while dead, trading/mixing, in a duel, or in a mini-game.",
+                "Không thể vào Chiến Trường Sinh Tử khi đang chết, giao dịch/ép đồ, đấu tay đôi hoặc trong sự kiện khác.").ConfigureAwait(false);
+            return;
+        }
+
         var level = Math.Max(
             (int)(player.Attributes?[Attributes.Stats.TotalLevel] ?? 0),
             (int)(player.Attributes?[Attributes.Stats.Level] ?? 0));
@@ -769,6 +778,19 @@ public sealed class S6EventsPlugIn :
                         "insufficient_pieces",
                         $"Need {cfg.MuRummyRequiredPieces} Card Pieces (have {pieces}).",
                         $"Cần {cfg.MuRummyRequiredPieces} Mảnh bài (hiện có {pieces}).",
+                        null,
+                        false);
+                }
+
+                if (!S6EventsEngine.IsItemAvailable(player.GameContext, 14, 216, 1))
+                {
+                    player.Logger.LogWarning("S6 events: the card deck is unavailable in this realm; the pieces aren't taken.");
+                    return (
+                        false,
+                        false,
+                        "consume_failed",
+                        "The card deck is not available on this server.",
+                        "Bộ bài hiện không có trên server này.",
                         null,
                         false);
                 }
@@ -1284,7 +1306,14 @@ public sealed class S6EventsPlugIn :
             return false;
         }
 
-        var reward = S6EventsEngine.PickWeightedReward(tier.Rewards, Rand.NextDouble());
+        // Rewards with an item which is switched off are left out before the tokens are taken.
+        var rewards = tier.Rewards.Where(r => S6EventsEngine.IsItemAvailable(player.GameContext, r.ItemGroup, r.ItemNumber, r.ItemCount)).ToList();
+        if (rewards.Count < tier.Rewards.Count)
+        {
+            player.Logger.LogWarning("S6 events: {Count} exchange rewards for {Tokens} tokens have an item which is unavailable in this realm; they're left out.", tier.Rewards.Count - rewards.Count, tier.RequiredCount);
+        }
+
+        var reward = S6EventsEngine.PickWeightedReward(rewards, Rand.NextDouble());
         if (reward is null)
         {
             await this.SendLocalizedBlueAsync(player, "No rewards are configured for that tier.", "Chưa cấu hình phần thưởng cho mốc này.").ConfigureAwait(false);

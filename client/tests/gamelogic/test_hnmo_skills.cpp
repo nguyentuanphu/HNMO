@@ -53,6 +53,49 @@ TEST_CASE("HNMO skills 700-727 are within MAX_SKILLS and populate SkillAttribute
     CHECK(table[727].Delay == 8000);
 }
 
+TEST_CASE("Season 9 skills 618-621 are Season 9-only and localized EN/VI [gamelogic][skills][i536]")
+{
+    using namespace GameLogic::Skills::Hnmo;
+
+    std::vector<SKILL_ATTRIBUTE> table(MAX_SKILLS);
+    SKILL_ATTRIBUTE* prev = SkillAttribute;
+    SkillAttribute = table.data();
+
+    // Non-Season 9 realms (Season 6.3, Arena, Classic) must leave 618-621 blank.
+    PopulateGlobalSkillAttributes(false, false);
+    for (int id = 618; id <= 621; ++id)
+    {
+        CHECK(table[id].Name[0] == L'\0');
+    }
+
+    // Season 9 (English) populates 618-621 names (fixing Data_S9's "Shied-Burn" typo at 621) and delays.
+    table[619].Magic_Icon = 123;
+    std::wcsncpy(table[621].Name, L"Shied-Burn", 31);
+    PopulateGlobalSkillAttributes(true, false);
+    CHECK(std::wcscmp(table[618].Name, L"Spell of Protection") == 0);
+    CHECK(std::wcscmp(table[619].Name, L"Spell of Restriction") == 0);
+    CHECK(std::wcscmp(table[620].Name, L"Spell of Pursuit") == 0);
+    CHECK(std::wcscmp(table[621].Name, L"Shield-Burn") == 0);
+    CHECK(table[619].Magic_Icon == 123);
+    CHECK(table[619].Mana == 30);
+    CHECK(table[619].Distance == 3);
+    CHECK(table[618].Delay == 60000);
+    CHECK(table[619].Delay == 60000);
+    CHECK(table[620].Delay == 120000);
+    CHECK(table[621].Delay == 60000);
+    CHECK(table[619].RequireClass[1] == 1);
+    CHECK(table[619].RequireClass[6] == 0);
+
+    // Season 9 (Vietnamese) populates localized Vietnamese names for 618-621.
+    PopulateGlobalSkillAttributes(true, true);
+    CHECK(std::wcscmp(table[618].Name, L"Ph\u00e9p thu\u1eadt b\u1ea3o v\u1ec7") == 0);
+    CHECK(std::wcscmp(table[619].Name, L"Ph\u00e9p thu\u1eadt h\u1ea1n ch\u1ebf") == 0);
+    CHECK(std::wcscmp(table[620].Name, L"Ph\u00e9p thu\u1eadt truy \u0111u\u1ed5i") == 0);
+    CHECK(std::wcscmp(table[621].Name, L"Thi\u00eau Khi\u00ean") == 0);
+
+    SkillAttribute = prev;
+}
+
 TEST_CASE("HNMO skills 700-727 resolve non-Master icons in SkillIconAtlas [gamelogic][skills]")
 {
     using UI::Skills::Icon::Atlas;

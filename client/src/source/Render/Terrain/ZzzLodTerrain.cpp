@@ -23,6 +23,7 @@
 #include "Engine/Pathing/ZzzPath.h"
 #include "Render/Textures/ZzzTexture.h"
 #include "Engine/Object/ZzzInfomation.h"
+#include "World/MapInfra/MapOverrideClient.h"
 #include "Engine/Object/ZzzObject.h"
 #include "Engine/Object/ZzzCharacter.h"
 #include "Engine/Object/ZzzInterface.h"
@@ -278,6 +279,9 @@ int OpenTerrainAttribute(wchar_t* FileName)
         ExitProgram();
         return (-1);
     }
+
+    World::MapInfra::GlobalMapOverrideClient().SnapshotVanillaAndApplyTerrain(
+        iMap, std::span<std::uint16_t>(TerrainWall, TERRAIN_SIZE * TERRAIN_SIZE));
 
     return iMap;
 }

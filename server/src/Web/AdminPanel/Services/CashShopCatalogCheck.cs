@@ -210,6 +210,43 @@ public static class CashShopCatalogCheck
         return issues;
     }
 
+    /// <summary>Gets diagnostic badge descriptors for a package (missing ItemDefinition, inactive delivery, host-hidden, or ready).</summary>
+    /// <param name="package">The cash shop package.</param>
+    /// <param name="classicOnly">Whether Classic 0.97d catalog rules apply.</param>
+    /// <returns>Ordered list of diagnostic badges.</returns>
+    public static IReadOnlyList<(string Key, string CssClass, string Label)> GetDiagnosticBadges(
+        CashShopPackage package,
+        bool classicOnly)
+    {
+        var badges = new List<(string Key, string CssClass, string Label)>();
+        var hasMissingItem = package.Products.Any(p => p.ItemDefinition is null);
+        var hasInactiveDelivery = package.Products.Any(p =>
+            p.ItemDefinition is { IsActive: false }
+            || (p.ItemDefinition is not null && !p.CanBeDelivered()));
+
+        if (hasMissingItem)
+        {
+            badges.Add(("missing-item", "text-bg-danger", L("Missing ItemDefinition", "Thiếu ItemDefinition")));
+        }
+
+        if (hasInactiveDelivery)
+        {
+            badges.Add(("inactive-delivery", "text-bg-warning", L("Inactive delivery", "Giao vật phẩm chưa bật")));
+        }
+
+        if (!package.IsForSale)
+        {
+            badges.Add(("host-hidden", "text-bg-secondary", L("Host-hidden", "Chủ máy đang ẩn")));
+        }
+
+        if (badges.Count == 0 && IsSellable(package, classicOnly))
+        {
+            badges.Add(("ready", "text-bg-success", L("Ready", "Sẵn sàng")));
+        }
+
+        return badges;
+    }
+
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 }

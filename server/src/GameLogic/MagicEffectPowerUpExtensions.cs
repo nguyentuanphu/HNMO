@@ -52,6 +52,7 @@ public static class MagicEffectPowerUpExtensions
         var durationElementPvp = skill.MagicEffectDef.DurationPvp is { } durationPvp ? player.Attributes!.CreateDurationElement(durationPvp) : durationElement;
         var chanceElement = skill.MagicEffectDef.Chance is { } chance ? player.Attributes!.CreateChanceElement(chance) : new ConstantElement(1.0f);
         var chanceElementPvp = skill.MagicEffectDef.ChancePvp is { } chancePvp ? player.Attributes!.CreateChanceElement(chancePvp) : chanceElement;
+        var durationExtended = false;
         AddSkillPowersToResult(skill.MagicEffectDef.PowerUpDefinitions, ref result);
         AddSkillPowersToResult(skill.MagicEffectDef.PowerUpDefinitionsPvp, ref resultPvp);
         if (skillEntry.Level > 0)
@@ -91,7 +92,6 @@ public static class MagicEffectPowerUpExtensions
             }
 
             int i = 0;
-            var durationExtended = false;
             foreach (var powerUpDef in powerUps)
             {
                 IElement powerUp = player.Attributes!.CreateElement(powerUpDef);

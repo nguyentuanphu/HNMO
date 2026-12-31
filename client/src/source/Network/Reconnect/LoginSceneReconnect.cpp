@@ -240,6 +240,8 @@ void LoginSceneReconnect::Retry()
 
 void LoginSceneReconnect::Reset()
 {
+    m_link.HideFailure();
+
     if (m_phase == Phase::Idle && !m_resume && !m_lossLogged)
     {
         return;

@@ -413,50 +413,26 @@ public sealed class FeatureGateWebSwitchesTests
     }
 
     /// <summary>
-    /// Verifies <see cref="AccountGuessGuard.InvokeWithBodyLimitAsync"/> enforces <c>enterprise-security:shield</c>
-    /// lockouts ONLY when enabled while always keeping the HTTP <c>413</c> max-body-size safety floor active.
+    /// Verifies <see cref="AccountGuessGuard.InvokeWithBodyLimitAsync"/> always locks an account after
+    /// too many wrong passwords and always keeps the HTTP <c>413</c> max-body-size safety floor active.
     /// </summary>
     /// <returns>Async task.</returns>
     [Test]
-    public async Task AccountGuessGuard_RespectsShieldSwitch_WhileAlwaysEnforcingBodySizeFloorAsync()
+    public async Task AccountGuessGuard_AlwaysLocksAndAlwaysEnforcesBodySizeFloorAsync()
     {
         var guard = new AccountGuessGuard(TimeProvider.System);
-        var shieldEnabled = false;
-
-        // 1. Even with Shield OFF, oversized >64 KB portal body is ALWAYS refused with 413 PayloadTooLarge (safety floor).
+        // 1. An oversized >64 KB portal body is ALWAYS refused with 413 PayloadTooLarge (safety floor).
         var oversized = new DefaultHttpContext();
         oversized.Request.Method = HttpMethods.Post;
         oversized.Request.Path = "/portal/account/overview";
         oversized.Request.ContentType = "application/json";
         oversized.Request.ContentLength = 70_000;
         oversized.Request.Body = new MemoryStream(new byte[70_000]);
-        await AccountGuessGuard.InvokeWithBodyLimitAsync(oversized, () => Task.CompletedTask, guard: guard, isShieldEnabled: () => shieldEnabled).ConfigureAwait(false);
+        await AccountGuessGuard.InvokeWithBodyLimitAsync(oversized, () => Task.CompletedTask, guard: guard).ConfigureAwait(false);
         Assert.That(oversized.Response.StatusCode, Is.EqualTo(StatusCodes.Status413PayloadTooLarge));
 
-        // 2. With Shield OFF, wrong password attempts pass cleanly to downstream endpoint without adding lockouts.
+        // 2. Ten wrong passwords lock the account; it doesn't depend on an add-on.
         var payload = Encoding.UTF8.GetBytes("{\"loginName\":\"alice\",\"password\":\"bad\"}");
-        for (var i = 0; i < 12; i++)
-        {
-            var ctx = new DefaultHttpContext();
-            ctx.Request.Method = HttpMethods.Post;
-            ctx.Request.Path = "/portal/account/overview";
-            ctx.Request.ContentType = "application/json";
-            ctx.Request.ContentLength = payload.Length;
-            ctx.Request.Body = new MemoryStream(payload);
-            await AccountGuessGuard.InvokeWithBodyLimitAsync(
-                ctx,
-                () =>
-                {
-                    ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
-                    return Task.CompletedTask;
-                },
-                guard: guard,
-                isShieldEnabled: () => shieldEnabled).ConfigureAwait(false);
-            Assert.That(ctx.Response.StatusCode, Is.EqualTo(StatusCodes.Status401Unauthorized));
-        }
-
-        // 3. Turn Shield ON -> 10 failures lock out the 11th request with 429!
-        shieldEnabled = true;
         for (var i = 0; i < AccountGuessGuard.MaximumFailures; i++)
         {
             var ctx = new DefaultHttpContext();
@@ -472,8 +448,7 @@ public sealed class FeatureGateWebSwitchesTests
                     ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
                     return Task.CompletedTask;
                 },
-                guard: guard,
-                isShieldEnabled: () => shieldEnabled).ConfigureAwait(false);
+                guard: guard).ConfigureAwait(false);
         }
 
         var blockedCtx = new DefaultHttpContext();
@@ -483,7 +458,7 @@ public sealed class FeatureGateWebSwitchesTests
         blockedCtx.Request.ContentLength = payload.Length;
         blockedCtx.Request.Body = new MemoryStream(payload);
         blockedCtx.Response.Body = new MemoryStream();
-        await AccountGuessGuard.InvokeWithBodyLimitAsync(blockedCtx, () => Task.CompletedTask, guard: guard, isShieldEnabled: () => shieldEnabled).ConfigureAwait(false);
+        await AccountGuessGuard.InvokeWithBodyLimitAsync(blockedCtx, () => Task.CompletedTask, guard: guard).ConfigureAwait(false);
         Assert.That(blockedCtx.Response.StatusCode, Is.EqualTo(StatusCodes.Status429TooManyRequests));
     }
 

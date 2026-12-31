@@ -38,6 +38,10 @@
                         @onmousedown:preventDefault="true">
                     <span class="configuration-search__result-caption">@result.Caption</span>
                     <span class="configuration-search__result-path">@result.Path</span>
+                    @if (!string.IsNullOrWhiteSpace(result.Url))
+                    {
+                        <span class="configuration-search__result-route small text-muted ms-2">/@result.Url</span>
+                    }
                 </button>
             }
         </div>

@@ -14,13 +14,13 @@ using System.Threading;
 using HNMO.Security.Core;
 
 /// <summary>
-/// Manages per-origin TOFU (Trust On First Use) Ed25519 SPKI public key pins in <c>trusted-host-keys.json</c>
+/// Manages per-origin Ed25519 SPKI public key pins in <c>trusted-host-keys.json</c>
 /// alongside optional distribution-bundled <c>Data/trusted-host-keys/*.pem</c> pins so silent key rotation
 /// or MITM key substitution fails closed across both Windows and macOS launchers.
 /// </summary>
 public static class ClientUpdateKeyPinStore
 {
-    /// <summary>User TOFU pin store file name written next to <c>servers.json</c>.</summary>
+    /// <summary>User pin store file name written next to <c>servers.json</c>.</summary>
     public const string PinFileName = "trusted-host-keys.json";
 
     /// <summary>Optional distribution pin subdirectory under <c>Data/</c>.</summary>
@@ -230,7 +230,7 @@ public static class ClientUpdateKeyPinStore
     }
 
     /// <summary>
-    /// Loads the stored TOFU Ed25519 pin for <paramref name="manifestUri"/> from <c>trusted-host-keys.json</c>.
+    /// Loads the stored Ed25519 pin for <paramref name="manifestUri"/> from <c>trusted-host-keys.json</c>.
     /// Fails closed if the store is malformed, symlinked, or holds an invalid PEM entry.
     /// </summary>
     /// <param name="manifestUri">Absolute manifest URI.</param>
@@ -246,7 +246,7 @@ public static class ClientUpdateKeyPinStore
         lock (SyncRoot)
         {
             var doc = ReadStoreFailClosed(path);
-            if (!doc.Hosts.TryGetValue(originKey, out var entry))
+            if (!doc.Hosts.TryGetValue(originKey, out var entry) || IsOfferedByTheServerOnly(entry))
             {
                 return null;
             }
@@ -270,12 +270,12 @@ public static class ClientUpdateKeyPinStore
     /// </summary>
     /// <param name="manifestUri">Absolute manifest URI.</param>
     /// <param name="publicKeyPem">Verified Ed25519 SPKI PEM key.</param>
-    /// <param name="source">Origin metadata label (<c>tofu</c> or <c>server-profile</c>).</param>
+    /// <param name="source">Origin metadata label (e.g. <c>server-profile</c>).</param>
     /// <param name="pinDirectory">Optional override user-data directory.</param>
     public static void SavePinIfAbsent(
         Uri manifestUri,
         byte[] publicKeyPem,
-        string source = "tofu",
+        string source = "server-profile",
         string? pinDirectory = null)
     {
         var originKey = NormalizeOriginKey(manifestUri);
@@ -291,7 +291,7 @@ public static class ClientUpdateKeyPinStore
         lock (SyncRoot)
         {
             var doc = ReadStoreFailClosed(path);
-            if (doc.Hosts.TryGetValue(originKey, out var existing))
+            if (doc.Hosts.TryGetValue(originKey, out var existing) && !IsOfferedByTheServerOnly(existing))
             {
                 var existingBytes = Encoding.UTF8.GetBytes(existing.PublicKeyPem ?? string.Empty);
                 if (!PublicKeysEqual(existingBytes, normalizedBytes))
@@ -311,7 +311,7 @@ public static class ClientUpdateKeyPinStore
                 PublicKeyPem = normalizedPem,
                 FirstSeenUtc = now,
                 LastVerifiedUtc = now,
-                Source = string.IsNullOrWhiteSpace(source) ? "tofu" : source.Trim(),
+                Source = string.IsNullOrWhiteSpace(source) ? "server-profile" : source.Trim(),
             };
 
             WriteStoreAtomic(path, doc);
@@ -340,6 +340,9 @@ public static class ClientUpdateKeyPinStore
             WriteStoreAtomic(path, doc);
         }
     }
+
+    // Earlier versions stored the key which a server offered at the first visit; it proves nothing.
+    private static bool IsOfferedByTheServerOnly(HostPinEntry entry) => string.Equals(entry.Source, "tofu", StringComparison.OrdinalIgnoreCase);
 
     private static void WriteStoreAtomic(string path, PinStoreDocument doc)
     {

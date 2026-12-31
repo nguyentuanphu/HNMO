@@ -85,6 +85,7 @@ public class ResetStatsAction
         }
 
         this.ResetAttributes();
+        this._player.Inventory?.AsInventoryStorage?.RefreshEquippedPowerUps();
 
         if (this._npc is not null && ReferenceEquals(this._player.OpenedNpc, this._npc))
         {
@@ -129,6 +130,8 @@ public class ResetStatsAction
             this._player.Attributes[attribute] = baseValue;
         }
 
+        investedPoints = Math.Max(0, investedPoints - Math.Max(0, selectedCharacter.UsedFruitPoints));
+        selectedCharacter.UsedFruitPoints = 0;
         selectedCharacter.LevelUpPoints += investedPoints;
     }
 

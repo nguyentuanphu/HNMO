@@ -9164,5 +9164,23 @@ namespace HNMO.GameServer.Properties {
         ///   Looks up a localized string similar to Sends the vault pages (page in use, unlocked pages, price) to web clients..
         /// </summary>
         public static string HnmoVaultPageViewPlugIn_Description => ResourceManager.GetString("HnmoVaultPageViewPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HnmoCharacterValuesRequestHandlerPlugIn_Name text.</summary>
+        public static string HnmoCharacterValuesRequestHandlerPlugIn_Name => ResourceManager.GetString("HnmoCharacterValuesRequestHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HnmoCharacterValuesRequestHandlerPlugIn_Description text.</summary>
+        public static string HnmoCharacterValuesRequestHandlerPlugIn_Description => ResourceManager.GetString("HnmoCharacterValuesRequestHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HnmoCharacterValuesViewPlugIn_Name text.</summary>
+        public static string HnmoCharacterValuesViewPlugIn_Name => ResourceManager.GetString("HnmoCharacterValuesViewPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HnmoCharacterValuesViewPlugIn_Description text.</summary>
+        public static string HnmoCharacterValuesViewPlugIn_Description => ResourceManager.GetString("HnmoCharacterValuesViewPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HnmoSkillRequirementsViewPlugIn_Name text.</summary>
+        public static string HnmoSkillRequirementsViewPlugIn_Name => ResourceManager.GetString("HnmoSkillRequirementsViewPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HnmoSkillRequirementsViewPlugIn_Description text.</summary>
+        public static string HnmoSkillRequirementsViewPlugIn_Description => ResourceManager.GetString("HnmoSkillRequirementsViewPlugIn_Description", resourceCulture)!;
     }
 }

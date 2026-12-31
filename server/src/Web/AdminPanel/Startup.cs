@@ -86,6 +86,11 @@ public class Startup
         services.AddScoped<IDataService<ChatCommandViewItem>>(serviceProvider => serviceProvider.GetService<ChatCommandController>()!);
         services.AddScoped<CreationPanelService>();
         services.TryAddSingleton(_ => AdminUserUiPreferencesService.CreateDefault());
+        services.TryAddSingleton(_ => HubCommunityLinksService.CreateDefault());
+        services.TryAddSingleton(_ => EngagementAdminSettingsService.CreateDefault());
+        services.TryAddSingleton(_ => CrossHostArenaOptInService.CreateDefault());
+        services.TryAddSingleton(_ => CustomServerBrandingService.CreateDefault());
+        services.TryAddSingleton<IPendingRestartCoordinator>(_ => new PendingRestartCoordinator());
 
         services.AddScoped<IChangeNotificationService, ChangeNotificationService>();
         services.AddScoped<AdminUserManagementService>();
@@ -95,6 +100,8 @@ public class Startup
         services.AddScoped<CastleSiegeManagementService>();
         services.TryAddSingleton<IHostSettingsService, HostSettingsService>();
         services.TryAddSingleton<IHostHubLinkService, HostHubLinkService>();
+        services.TryAddSingleton<IHostReferralService>(sp => new HostReferralService(sp.GetService<IHostSettingsService>()));
+        services.TryAddSingleton<IVideoGuideCatalogClient, VideoGuideCatalogClient>();
         services.TryAddSingleton<IInternetCheckService, InternetCheckService>();
         services.TryAddSingleton<IControlBridgeClient, ControlBridgeClient>();
         services.TryAddSingleton<IUpnpPortForwardingService, UpnpPortForwardingService>();
@@ -112,6 +119,9 @@ public class Startup
         services.TryAddSingleton<HostBrandState>();
         services.TryAddScoped<ISetupWizardBrandAdapter, BrandSetupWizardAdapter>();
         services.TryAddSingleton(_ => WebsiteThemePictures.Resolve());
+        HNMO.Web.Api.PlayerInspectEndpoints.AddPortalQolServices(services);
+        HNMO.Web.Api.PublicItemTrailEndpoints.AddPublicItemTrailServices(services);
+        services.AddAdminPanel110Services();
     }
 
     /// <summary>
@@ -135,6 +145,7 @@ public class Startup
         }
 
         app.UseAdminPanelForwardedHeaders();
+        app.UseHnmoAntiScrapeHeaders();
         app.UseHttpsRedirection();
         app.UseStaticFiles();
         app.UseWebsiteThemePictures();
@@ -160,6 +171,11 @@ public class Startup
                 .AddInteractiveServerRenderMode();
             endpoints.MapControllers().RequireAuthorization();
             endpoints.MapAdminPanelAuthEndpoints();
+            endpoints.MapHnmoRobotsTxt();
+            HNMO.Web.Api.PlayerInspectEndpoints.MapPlayerInspectEndpoints(endpoints);
+            HNMO.Web.Api.EventsTimetableEndpoints.MapEventsTimetableEndpoints(endpoints);
+            HNMO.Web.Api.PublicItemTrailEndpoints.MapPublicItemTrailEndpoints(endpoints);
+            HNMO.Web.Api.DevQaBotStudioEndpoints.MapDevQaBotStudioEndpoints(endpoints);
         });
     }
 }

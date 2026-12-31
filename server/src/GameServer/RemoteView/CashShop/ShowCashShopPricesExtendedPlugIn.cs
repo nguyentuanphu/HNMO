@@ -44,7 +44,8 @@ public class ShowCashShopPricesExtendedPlugIn : IShowCashShopPricesPlugIn
             return;
         }
 
-        for (var first = 0; first < prices.Count; first += PricesPerMessage)
+        // An empty list is sent too: it tells the game that nothing is for sale.
+        for (var first = 0; first == 0 || first < prices.Count; first += PricesPerMessage)
         {
             var firstIndex = first;
             var count = Math.Min(PricesPerMessage, prices.Count - firstIndex);

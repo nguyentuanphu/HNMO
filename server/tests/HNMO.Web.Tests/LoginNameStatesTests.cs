@@ -78,7 +78,7 @@ public sealed partial class LoginNameStatesTests
     private static readonly string[] WithoutDataClass =
     [
         "accountSafety.login", "accounts.lastLogin", "accounts.purgedTombstones", "giftCodes.claims", "giftCodes.wrongTries", "itemStacks.account",
-        "multiVault.account", "multiVault.storage", "onboarding.account", "onboarding.claim", "storage.overflow.corrupt", "storage.overflow.items",
+        "multiVault.account", "multiVault.storage", "onboarding.account", "onboarding.claim", "playerInspect.hideEquipment.account", "playerInspect.hideEquipment.char", "storage.overflow.corrupt", "storage.overflow.items",
         "websiteTracker.optOut",
     ];
 

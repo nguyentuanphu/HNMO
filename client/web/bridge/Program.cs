@@ -585,7 +585,7 @@ builder.Services.AddHostedService(services => new UpnpPortForwardingHostedServic
     services.GetRequiredService<UpnpPortForwardingEngine>(),
     services.GetRequiredService<ILogger<UpnpPortForwardingHostedService>>()));
 
-IReadOnlyList<RealmSource> RealmSources() => BuildRealmSources(LoadLiveSettings(), launcherOptions, AdminAt);
+IReadOnlyList<RealmSource> RealmSources() => BuildRealmSources(LoadLiveSettings(), launcherOptions, AdminAt, launcherOfAddresses);
 
 RealmSource? SharedHostSource() => BuildSharedHostSource(LoadLiveSettings(), launcherOptions, AdminAt);
 
@@ -1743,15 +1743,13 @@ internal partial class Program
     /// <param name="live">The saved host settings, if there are any.</param>
     /// <param name="launcherOptions">The launcher options, used without saved settings.</param>
     /// <param name="adminAt">Builds an admin panel address from its port offset and the saved admin port.</param>
-    /// <returns>All Realms, with the disabled ones marked.</returns>
-    internal static IReadOnlyList<RealmSource> BuildRealmSources(HostSettings? live, LauncherOptions launcherOptions, Func<int, int?, string> adminAt)
+    /// <param name="launcher">The launcher, which knows the seasons its start left off (no Hub link).</param>
+    /// <returns>All Realms, with the ones marked which are off or were left off.</returns>
+    internal static IReadOnlyList<RealmSource> BuildRealmSources(HostSettings? live, LauncherOptions launcherOptions, Func<int, int?, string> adminAt, GameLauncher? launcher = null)
     {
         var standalone = live?.StandaloneSharedHostMode ?? launcherOptions.StandaloneSharedHostMode;
         var connectPort = live?.ConnectServerPort ?? launcherOptions.ConnectServerPort;
-        var s6 = live?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
-        var s9 = (live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled) && launcherOptions.SeasonNineDataAvailable;
-        var classic = live?.ClassicEnabled ?? launcherOptions.ClassicEnabled;
-        var arena = (live?.ArenaEnabled ?? launcherOptions.ArenaEnabled) && HnmoSeasonInstance.HasArenaDependencies(s6, s9, classic);
+        var (s6, s9, arena, classic) = ControlEndpoints.SeasonsWhichShouldRun(launcherOptions, live, launcher, launcherOptions.SeasonNineDataAvailable);
         RealmSource Source(string season, bool enabled) => new(
             season,
             adminAt(HnmoSeasonInstance.AdminPortOffsetFor(season, standalone), live?.AdminPort),

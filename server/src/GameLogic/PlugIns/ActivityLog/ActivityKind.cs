@@ -50,4 +50,13 @@ public enum ActivityKind
 
     /// <summary>Player defeated by another player or their summon.</summary>
     PvpKill = 13,
+
+    /// <summary>Zen moved between the inventory and the vault.</summary>
+    VaultZen = 14,
+
+    /// <summary>Mount Shards gained or spent.</summary>
+    MountShards = 15,
+
+    /// <summary>The progress of a player couldn't be saved.</summary>
+    SaveFailure = 16,
 }

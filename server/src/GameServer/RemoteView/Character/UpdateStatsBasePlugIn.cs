@@ -99,11 +99,14 @@ public abstract class UpdateStatsBasePlugIn : Disposable, IUpdateStatsPlugIn
         try
         {
             await Task.Delay(SendDelayMs).ConfigureAwait(false);
-            await action(this._player).ConfigureAwait(false);
         }
         finally
         {
+            // Before the values are read: a change while they are sent needs another update. Otherwise, the player would
+            // keep seeing the older value, e.g. a health of 0.
             autoResetEvent.Set();
         }
+
+        await action(this._player).ConfigureAwait(false);
     }
 }

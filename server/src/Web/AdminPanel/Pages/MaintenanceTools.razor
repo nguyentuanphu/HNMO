@@ -8,6 +8,11 @@
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Maintenance tools", "Công cụ bảo trì")" />
 <div class="d-flex align-items-center gap-2 mb-2">
     <h1 class="mb-0">@L("Maintenance tools", "Công cụ bảo trì")</h1>
+    <InfoTip WhatItChangesEn="Previews and cleans up inactive/empty accounts, duplicate serials, and XP anomalies with audit logging."
+             WhatItChangesVi="Xem trước và dọn dẹp tài khoản trống/không hoạt động, trùng serial và lỗi kinh nghiệm có ghi kiểm toán."
+             ImpactEn="Preview is read-only; Apply mutates database rows permanently (create a backup first)."
+             ImpactVi="Xem trước chỉ đọc; Áp dụng sẽ sửa/xóa dữ liệu vĩnh viễn (nên sao lưu trước)."
+             RequiresRestart="false" />
 </div>
 <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextMaintenanceTools">
     <ul class="mb-0 mt-1">

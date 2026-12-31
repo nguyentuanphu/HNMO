@@ -11,7 +11,14 @@
 
 <AdminPageTitle>@Resources.WorldBossesAndRankings</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.WorldBossesAndRankings" />
-<h1>@Resources.WorldBossesAndRankings</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@Resources.WorldBossesAndRankings</h1>
+    <InfoTip WhatItChangesEn="Sets World Boss spawn intervals, HP/damage scaling, top-damage reward tiers, and season rankings."
+             WhatItChangesVi="Chỉnh chu kỳ xuất hiện Boss thế giới, hệ số HP/sát thương, mốc thưởng top sát thương và bảng xếp hạng."
+             ImpactEn="Adjusts upcoming boss spawns and ranking reward payouts for the active season."
+             ImpactVi="Áp dụng cho các lượt Boss sắp tới và phần thưởng xếp hạng của season đang chạy."
+             RequiresRestart="false" />
+</div>
 <PageHelp Text="@HelpResources.PageHelpTextWorldBossesRankings" />
 
 @if (this._isLoading)

@@ -296,16 +296,7 @@ public static class Pentagram
             }
         }
 
-        if (defenseSet.Contains(PentagramSetOptions.ResistAll))
-        {
-            multiplier *= 0.95;
-        }
-
-        if (defenseSet.Contains(PentagramSetOptions.ResistStronger) && SeasonNineSystemsEngine.IsStrongAgainst(attackerElement, defenderElement))
-        {
-            multiplier *= 0.95;
-        }
-
+        multiplier *= ResistanceOf(defenseSet, attackerElement, defenderElement);
         if (attackSet.Contains(PentagramSetOptions.Critical) && Rand.NextRandomBool(10))
         {
             multiplier *= 1 + (Math.Max(0, configuration.PentagramCriticalBonusPct) / 100.0);
@@ -353,6 +344,8 @@ public static class Pentagram
             ? entry.DamageMin
             : Rand.NextInt(entry.DamageMin, entry.DamageMax + 1);
         var defense = defenderPentagram is null ? 0 : Sum(configuration, defenderPentagram, false, 50, 70, 170);
+        var defenseSet = PentagramSetOptions.Active(configuration, defenderPentagram);
+        defense = WithSetOptions(defense, defenseSet, PentagramSetOptions.Defense, PentagramSetOptions.DefenseToElemental, 5, defender.Attributes?[Stats.DefensePvm] ?? 0);
         var damage = Math.Max(0, attack - defense);
         if (damage == 0)
         {
@@ -370,7 +363,17 @@ public static class Pentagram
             multiplier *= Math.Max(0, 1 - ((SumPercent(configuration, defenderPentagram, 60 + from) + SumPercent(configuration, defenderPentagram, 160 + from)) / 100.0));
         }
 
+        multiplier *= ResistanceOf(defenseSet, attackerElement, defenderElement);
         return Math.Max(0, (int)Math.Round(damage * multiplier));
+    }
+
+    // The set options which let less elemental damage through.
+    private static double ResistanceOf(HashSet<int> active, PentagramElement attackerElement, PentagramElement defenderElement)
+    {
+        var multiplier = active.Contains(PentagramSetOptions.ResistAll) ? 0.95 : 1;
+        return active.Contains(PentagramSetOptions.ResistStronger) && SeasonNineSystemsEngine.IsStrongAgainst(attackerElement, defenderElement)
+            ? multiplier * 0.95
+            : multiplier;
     }
 
     // One set option adds 10 % to the value, another one adds a part (percent) of a value of the character.

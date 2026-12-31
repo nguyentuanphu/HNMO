@@ -45,9 +45,11 @@
 	position: absolute;
 	top: 0;
 	height: 22px;
+	padding: 0 2px;
+	box-sizing: border-box;
 	text-align: center;
 	line-height: 22px;
-	font-size: 1em;
+	font-size: 0.8em;
 	color: token(text-muted);
 	cursor: pointer;
 	pointer-events: auto;
@@ -55,9 +57,9 @@
 	overflow: hidden;
 }
 .tab-btn.active { color: token(text-primary); }
-.tab-btn-quest { left: 0; width: 48px; --fit-w: 44px; }
-.tab-btn-jobchange { left: 48px; width: 48px; --fit-w: 44px; }
-.tab-btn-castletemple { left: 96px; width: 72px; --fit-w: 68px; }
+.tab-btn-quest { left: 0; width: 44px; --fit-w: 40px; }
+.tab-btn-jobchange { left: 44px; width: 52px; --fit-w: 48px; }
+.tab-btn-castletemple { left: 96px; width: 70px; --fit-w: 64px; }
 /* A label broken into two lines stands on the tab's middle, as one line does by its line-height. */
 .tab-btn .fit-wrap { padding-top: 0.45em; }
 .tab-btn-quest.active { decorator: image(myquest-tab-small); }
