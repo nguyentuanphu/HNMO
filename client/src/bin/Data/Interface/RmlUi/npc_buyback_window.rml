@@ -5,6 +5,7 @@
 </head>
 <body template="hnmo_window" data-model="npc_buyback_window">
 	<div class="hnmo-close" data-event-click="bb_close"></div>
+	<div class="hnmo-note hnmo-muted">{{note_label}}</div>
 	<div class="hnmo-note" data-if="status_text != ''">{{status_text}}</div>
 	<div class="hnmo-scroll scroll-pane">
 		<div class="hnmo-note" data-if="is_empty">{{empty_label}}</div>

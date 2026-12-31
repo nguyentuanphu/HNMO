@@ -21,6 +21,7 @@ struct NpcBuyBackRmlModel
 {
     bool isEmpty = true;
     Rml::String title;
+    Rml::String noteLabel;
     Rml::String statusText;
     Rml::String emptyLabel;
     Rml::String buyLabel;

@@ -139,6 +139,18 @@ export class NpcBuyBackPanel {
 
     if (!this.expanded) return;
 
+    const leaveNote = document.createElement('div');
+    Object.assign(leaveNote.style, {
+      color: '#a99f89',
+      fontSize: '10px',
+      marginBottom: '6px',
+    });
+    leaveNote.textContent = tx(
+      'The list is emptied when you leave the game.',
+      'Danh sách sẽ được xóa khi bạn rời khỏi game.',
+    );
+    this.root.append(leaveNote);
+
     for (const entry of entries) {
       const row = document.createElement('div');
       Object.assign(row.style, {

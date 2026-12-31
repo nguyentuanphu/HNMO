@@ -71,6 +71,7 @@ void CHnmoNpcBuyBackWindow::BindModel(Rml::DataModelConstructor& c, NpcBuyBackRm
 
     c.Bind("is_empty", &model.isEmpty);
     c.Bind("title", &model.title);
+    c.Bind("note_label", &model.noteLabel);
     c.Bind("status_text", &model.statusText);
     c.Bind("empty_label", &model.emptyLabel);
     c.Bind("buy_label", &model.buyLabel);
@@ -101,6 +102,7 @@ void CHnmoNpcBuyBackWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
     SyncField(b, &NpcBuyBackRmlModel::title, "title", Tx("NPC Buy-Back", "Mua lại NPC"));
+    SyncField(b, &NpcBuyBackRmlModel::noteLabel, "note_label", Tx("The list is emptied when you leave the game.", "Danh sách sẽ được xóa khi bạn rời khỏi game."));
     SyncField(b, &NpcBuyBackRmlModel::emptyLabel, "empty_label", Tx("No recently sold items.", "Chưa có vật phẩm vừa bán."));
     SyncField(b, &NpcBuyBackRmlModel::buyLabel, "buy_label", Tx("Buy Back", "Mua lại"));
     SyncField(b, &NpcBuyBackRmlModel::refreshLabel, "refresh_label", Tx("Refresh", "Làm mới"));
