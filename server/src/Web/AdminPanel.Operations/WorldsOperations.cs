@@ -41,6 +41,11 @@ public sealed class WorldsOperations(
         var liveServers = serverProvider.Servers.OfType<IGameServer>().ToArray();
         var worlds = worldRegistry.GetWorlds();
         var liveLookup = liveServers.ToLookup(s => s.Id);
+        using var context = persistenceProvider.CreateNewContext();
+        var definitions = (await context.GetAsync<GameServerDefinition>(cancellationToken).ConfigureAwait(false))
+            .ToDictionary(d => (int)d.ServerID);
+        var rateStore = GameServerRateStore.OpenDefault();
+
         foreach (var world in worlds)
         {
             var matched = world.ServerIds
@@ -52,6 +57,8 @@ public sealed class WorldsOperations(
                     ? provider.Context.LoadIndicatorPlayerCount
                     : s.CurrentConnections);
             }
+
+            PopulateLiveRates(world, definitions, liveLookup, rateStore);
         }
 
         return worlds;
@@ -84,12 +91,50 @@ public sealed class WorldsOperations(
     [NotExposedToAgents("Transfer audit history is inspected directly on the Admin Panel /worlds page.")]
     public IReadOnlyList<WorldTransferRecord> GetTransfers() => worldRegistry.GetTransfers();
 
-    /// <summary>Creates or updates a world's database/rates/opening settings and applies rates to live matching servers.</summary>
+    /// <summary>Creates or updates a world's database/rates/opening settings and applies changed rates to live matching servers.</summary>
     /// <param name="world">World definition.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Audited operation result.</returns>
     [NotExposedToAgents("Modifying world database endpoints and opening dates requires interactive Admin Panel review.")]
-    public ValueTask<JsonObject> SaveWorldAsync(WorldDefinition world, CancellationToken cancellationToken = default)
+    public async ValueTask<JsonObject> SaveWorldAsync(WorldDefinition world, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        var existing = worldRegistry.GetWorlds()
+            .FirstOrDefault(w => string.Equals(w.WorldId, world.WorldId?.Trim(), StringComparison.OrdinalIgnoreCase));
+        var applyExp = true;
+        var applyDrop = true;
+        var applyZen = true;
+        if (existing is not null)
+        {
+            using var context = persistenceProvider.CreateNewContext();
+            var definitions = (await context.GetAsync<GameServerDefinition>(cancellationToken).ConfigureAwait(false))
+                .ToDictionary(d => (int)d.ServerID);
+            var liveLookup = serverProvider.Servers.OfType<IGameServer>().ToLookup(s => s.Id);
+            if (TryGetLiveRates(existing.ServerIds, definitions, liveLookup, GameServerRateStore.OpenDefault(), out var live))
+            {
+                applyExp = Math.Abs(world.ExperienceMultiplier - live.ExpMin) > 0.0001;
+                applyDrop = Math.Abs(world.DropMultiplier - live.DropMin) > 0.0001;
+                applyZen = Math.Abs(world.ZenMultiplier - live.ZenMin) > 0.0001;
+            }
+        }
+
+        return await this.SaveWorldAsync(world, applyExp, applyDrop, applyZen, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Creates or updates a world's database/rates/opening settings and applies only the specified rates to live matching servers.</summary>
+    /// <param name="world">World definition.</param>
+    /// <param name="applyExperience">Whether to write <see cref="WorldDefinition.ExperienceMultiplier"/> to the world's servers.</param>
+    /// <param name="applyDrop">Whether to write <see cref="WorldDefinition.DropMultiplier"/> to the world's servers.</param>
+    /// <param name="applyZen">Whether to write <see cref="WorldDefinition.ZenMultiplier"/> to the world's servers.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Audited operation result.</returns>
+    [NotExposedToAgents("Modifying world database endpoints and opening dates requires interactive Admin Panel review.")]
+    public ValueTask<JsonObject> SaveWorldAsync(
+        WorldDefinition world,
+        bool applyExperience,
+        bool applyDrop,
+        bool applyZen,
+        CancellationToken cancellationToken = default)
         => executor.ExecuteAsync(
             AdminRoles.Administrator,
             "world_upsert",
@@ -97,7 +142,7 @@ public sealed class WorldsOperations(
             async _ =>
             {
                 var saved = worldRegistry.UpsertWorld(world);
-                await this.ApplyLiveRatesIfHostedAsync(saved, cancellationToken).ConfigureAwait(false);
+                await this.ApplyLiveRatesIfHostedAsync(saved, applyExperience, applyDrop, applyZen, cancellationToken).ConfigureAwait(false);
                 return AdminReadResult.From(new { saved.WorldId, saved.DatabaseName, saved.IsRunning, summary = $"Saved world '{saved.WorldId}'." });
             },
             cancellationToken);
@@ -147,7 +192,7 @@ public sealed class WorldsOperations(
                 }
 
                 var created = await worldRegistry.CreateWorldFromTemplateAsync(request).ConfigureAwait(false);
-                await this.ApplyLiveRatesIfHostedAsync(created, cancellationToken).ConfigureAwait(false);
+                await this.ApplyLiveRatesIfHostedAsync(created, true, true, true, cancellationToken).ConfigureAwait(false);
                 return AdminReadResult.From(new { created.WorldId, created.DatabaseName, created.TemplateMode, openingSydney = created.FormatOpeningSydney() });
             },
             cancellationToken);
@@ -216,14 +261,77 @@ public sealed class WorldsOperations(
             },
             cancellationToken);
 
+    private static void PopulateLiveRates(
+        WorldDefinition world,
+        IReadOnlyDictionary<int, GameServerDefinition> definitions,
+        ILookup<int, IGameServer> liveLookup,
+        GameServerRateStore rateStore)
+    {
+        if (!TryGetLiveRates(world.ServerIds, definitions, liveLookup, rateStore, out var live))
+        {
+            return;
+        }
+
+        world.ExperienceMultiplier = live.ExpMin;
+        world.LiveExperienceMax = Math.Abs(live.ExpMax - live.ExpMin) > 0.0001 ? live.ExpMax : null;
+        world.DropMultiplier = live.DropMin;
+        world.LiveDropMax = Math.Abs(live.DropMax - live.DropMin) > 0.0001 ? live.DropMax : null;
+        world.ZenMultiplier = live.ZenMin;
+        world.LiveZenMax = Math.Abs(live.ZenMax - live.ZenMin) > 0.0001 ? live.ZenMax : null;
+    }
+
+    private static bool TryGetLiveRates(
+        IEnumerable<int> serverIds,
+        IReadOnlyDictionary<int, GameServerDefinition> definitions,
+        ILookup<int, IGameServer> liveLookup,
+        GameServerRateStore rateStore,
+        out (double ExpMin, double ExpMax, double DropMin, double DropMax, double ZenMin, double ZenMax) result)
+    {
+        var rates = new List<(double Exp, double Drop, double Zen)>();
+        foreach (var sid in serverIds.Distinct())
+        {
+            if (definitions.TryGetValue(sid, out var def))
+            {
+                var exp = def.ExperienceRate > 0 ? def.ExperienceRate : 1.0f;
+                var (drop, zen) = rateStore.GetRates(def.ServerID);
+                rates.Add((exp, drop, zen));
+            }
+            else if (liveLookup[sid].OfType<IGameServerContextProvider>().FirstOrDefault() is { } provider)
+            {
+                var (drop, zen) = rateStore.GetRates(provider.Context.Id);
+                rates.Add((provider.Context.ExperienceRate, drop, zen));
+            }
+        }
+
+        if (rates.Count == 0)
+        {
+            result = default;
+            return false;
+        }
+
+        result = (
+            rates.Min(r => r.Exp),
+            rates.Max(r => r.Exp),
+            rates.Min(r => r.Drop),
+            rates.Max(r => r.Drop),
+            rates.Min(r => r.Zen),
+            rates.Max(r => r.Zen));
+        return true;
+    }
+
     /// <summary>
     /// A world's rates are the rates of its own game servers (the same values the Servers &amp; Rates page edits):
     /// each server multiplies the game's base experience rate, and has its own drop and Zen rate. The game's base
     /// rates aren't touched, so saving one world never changes another world's rates.
     /// </summary>
-    private async ValueTask ApplyLiveRatesIfHostedAsync(WorldDefinition world, CancellationToken cancellationToken)
+    private async ValueTask ApplyLiveRatesIfHostedAsync(
+        WorldDefinition world,
+        bool applyExperience,
+        bool applyDrop,
+        bool applyZen,
+        CancellationToken cancellationToken)
     {
-        if (world.ServerIds.Count == 0)
+        if ((!applyExperience && !applyDrop && !applyZen) || world.ServerIds.Count == 0)
         {
             return;
         }
@@ -236,19 +344,27 @@ public sealed class WorldsOperations(
             return;
         }
 
-        var experience = double.IsFinite(world.ExperienceMultiplier) ? (float)Math.Max(0.1, world.ExperienceMultiplier) : 1.0f;
-        var drop = double.IsFinite(world.DropMultiplier) ? (float)Math.Max(0.1, world.DropMultiplier) : 1.0f;
-        var zen = double.IsFinite(world.ZenMultiplier) ? (float)Math.Max(0.1, world.ZenMultiplier) : 1.0f;
-        foreach (var definition in own)
+        if (applyExperience)
         {
-            definition.ExperienceRate = experience;
+            var experience = double.IsFinite(world.ExperienceMultiplier) ? (float)Math.Max(0.1, world.ExperienceMultiplier) : 1.0f;
+            foreach (var definition in own)
+            {
+                definition.ExperienceRate = experience;
+            }
+
+            await AdminChangeExecution.SaveAsync(context, cancellationToken).ConfigureAwait(false);
         }
 
-        await AdminChangeExecution.SaveAsync(context, cancellationToken).ConfigureAwait(false);
-        var rates = GameServerRateStore.OpenDefault();
-        foreach (var definition in own)
+        if (applyDrop || applyZen)
         {
-            rates.SetRates(definition.ServerID, drop, zen);
+            var drop = double.IsFinite(world.DropMultiplier) ? (float)Math.Max(0.1, world.DropMultiplier) : 1.0f;
+            var zen = double.IsFinite(world.ZenMultiplier) ? (float)Math.Max(0.1, world.ZenMultiplier) : 1.0f;
+            var rates = GameServerRateStore.OpenDefault();
+            foreach (var definition in own)
+            {
+                var (curDrop, curZen) = rates.GetRates(definition.ServerID);
+                rates.SetRates(definition.ServerID, applyDrop ? drop : curDrop, applyZen ? zen : curZen);
+            }
         }
     }
 }
