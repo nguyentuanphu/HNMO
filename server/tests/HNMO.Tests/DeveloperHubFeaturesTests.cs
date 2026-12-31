@@ -7,65 +7,193 @@ namespace HNMO.Tests;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using HNMO.GameLogic;
+using HNMO.GameLogic.MapStudio;
+using HNMO.Interfaces.SignedStudio;
 using NUnit.Framework;
 
 /// <summary>Tests for server-side Hub synchronization (<see cref="DeveloperHub"/>).</summary>
 [TestFixture]
 public sealed class DeveloperHubFeaturesTests
 {
+    private const string HostId = "0123456789abcdef";
+    private const string Kid = "hub-ed25519-2026-q4";
+    private static readonly DateTimeOffset BaseNow = new(2026, 12, 31, 10, 0, 0, TimeSpan.Zero);
+
+    private static readonly IReadOnlyDictionary<string, bool> EnabledSwitches = new Dictionary<string, bool>(StringComparer.Ordinal)
+    {
+        ["map-studio:enabled"] = true,
+    };
+
     private sealed class StubHandler : HttpMessageHandler
     {
         public List<string> Requests { get; } = [];
 
-        public HttpStatusCode StatusCode { get; set; } = HttpStatusCode.OK;
+        public List<string?> AuthHeaders { get; } = [];
 
-        public string? OverrideJson { get; set; }
+        public Func<HttpRequestMessage, HttpResponseMessage>? Responder { get; set; }
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var path = request.RequestUri?.PathAndQuery ?? string.Empty;
             this.Requests.Add($"{request.Method} {path}");
-            var json = this.OverrideJson ?? (path.StartsWith("/api/studio-signed-pack", StringComparison.Ordinal)
-                ? "{\"domain\":\"HNMO-MAP-OVERRIDE-V1\",\"signatureBase64Url\":\"sig123456\"}"
-                : "{\"ok\":true}");
-            return Task.FromResult(new HttpResponseMessage(this.StatusCode)
+            this.AuthHeaders.Add(request.Headers.Authorization?.ToString());
+            if (this.Responder is not null)
             {
-                Content = new StringContent(json, Encoding.UTF8, "application/json"),
+                return Task.FromResult(this.Responder(request));
+            }
+
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("{\"ok\":true,\"items\":[1]}", Encoding.UTF8, "application/json"),
             });
         }
     }
 
-    /// <summary>Verifies community links, ratings, contests, presets, studio packs, and encyclopedia sync.</summary>
-    [Test]
-    public async Task HubFeaturesSyncRoundTripWorks()
+    private static byte[] CreateSignedMapEnvelope(
+        byte[] privateKey32,
+        string hostId = HostId,
+        long revision = 2,
+        DateTimeOffset? expiresAtUtc = null)
     {
-        var handler = new StubHandler();
+        var core = new MapOverridePayload
+        {
+            HostId = hostId,
+            RealmKey = "s6-main",
+            SeasonCode = "s6.3",
+            Tier = "tier_2_map_studio",
+            MapId = 0,
+            PresetId = "custom-arena",
+            Revision = revision,
+            IssuedAtUtc = BaseNow.AddMinutes(-10),
+            ExpiresAtUtc = expiresAtUtc ?? BaseNow.AddHours(6),
+            Nonce = $"m_{revision}_{Guid.NewGuid():N}"[..18],
+            TileOverrides =
+            [
+                new MapTileOverrideEntry { X1 = 124, Y1 = 124, X2 = 134, Y2 = 134, Flag = "pk_free" },
+            ],
+        };
+        var sha = Convert.ToHexString(SHA256.HashData(CanonicalJsonCodec.SerializeCanonical(core))).ToLowerInvariant();
+        core.Sha256 = sha;
+
+        return TestEd25519Helper.SignEnvelope(
+            SignedStudioDomains.MapOverrideDomain,
+            SignedStudioDomains.MapOverridePrefix,
+            Kid,
+            1,
+            core,
+            privateKey32);
+    }
+
+    /// <summary>Verifies real Ed25519 signature verification and saves verified map pack to the StateFile save folder.</summary>
+    [Test]
+    public async Task SignedMapPack_RealKeyPair_VerifiesAndWritesToStateFolder()
+    {
+        var (priv, pub) = TestEd25519Helper.GenerateKeyPair();
+        var keys = new Dictionary<string, byte[]>(StringComparer.Ordinal) { [Kid] = pub };
+        var envelopeBytes = CreateSignedMapEnvelope(priv, revision: 2);
+
+        var handler = new StubHandler
+        {
+            Responder = _ => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(envelopeBytes),
+            },
+        };
         using var client = new HttpClient(handler);
         var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-hub-sync-{Guid.NewGuid():N}");
+        var prevStateFile = DeveloperHub.StateFile;
         try
         {
-            await DeveloperHub.SyncHubFeaturesOnceAsync("0123456789abcdef", tempDir, "https://hub.example", client);
-            await DeveloperHub.SubmitServerVoteAsync("valiant", 5, "Great realm", "tok", "sess-1", "https://hub.example", client);
-            await DeveloperHub.SubmitContestStandingAsync("c-1", "valiant", "Valiant S6", "s6", 1200, "Guild Score", "https://hub.example", client);
-            await DeveloperHub.PublishPresetAsync("p-1", "Balanced S6", "s6", new JsonObject { ["expRate"] = 10 }, "https://hub.example", client);
-            await DeveloperHub.SyncEncyclopediaAsync("valiant", new JsonObject { ["season"] = "s6" }, "https://hub.example", client);
+            Directory.CreateDirectory(tempDir);
+            DeveloperHub.StateFile = Path.Combine(tempDir, "developer-hub.json");
 
-            Assert.That(handler.Requests, Does.Contain("GET /api/community-links"));
-            Assert.That(handler.Requests, Does.Contain("GET /api/presets"));
-            Assert.That(handler.Requests, Does.Contain("GET /api/contests"));
-            Assert.That(handler.Requests, Does.Contain("GET /api/studio-signed-pack?hostId=0123456789abcdef&kind=map"));
-            Assert.That(handler.Requests, Does.Contain("GET /api/studio-signed-pack?hostId=0123456789abcdef&kind=custom"));
-            Assert.That(handler.Requests, Does.Contain("POST /api/votes"));
-            Assert.That(handler.Requests, Does.Contain("POST /api/contests"));
-            Assert.That(handler.Requests, Does.Contain("POST /api/presets"));
-            Assert.That(handler.Requests, Does.Contain("POST /api/encyclopedia/valiant"));
-            Assert.That(File.Exists(Path.Combine(tempDir, "studio-pack-map.json")), Is.True);
-            Assert.That(File.Exists(Path.Combine(tempDir, "studio-pack-custom.json")), Is.True);
+            var res = await DeveloperHub.DownloadStudioSignedPackAsync(
+                HostId,
+                "map",
+                saveFolder: null,
+                "https://hub.example",
+                client,
+                keys,
+                EnabledSwitches,
+                BaseNow,
+                CancellationToken.None);
+
+            Assert.That(res.Ok, Is.True);
+            var savedPath = Path.Combine(tempDir, "studio-pack-map.json");
+            Assert.That(File.Exists(savedPath), Is.True);
+            Assert.That(File.ReadAllBytes(savedPath), Is.EqualTo(envelopeBytes));
+        }
+        finally
+        {
+            DeveloperHub.StateFile = prevStateFile;
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>Verifies 1-byte tampered, missing/non-text signature, stale revision, wrong host, and expired packs are rejected without writing.</summary>
+    [Test]
+    public async Task SignedMapPack_RejectsTamperedStaleWrongHostExpiredAndNonTextSignature()
+    {
+        var (priv, pub) = TestEd25519Helper.GenerateKeyPair();
+        var keys = new Dictionary<string, byte[]>(StringComparer.Ordinal) { [Kid] = pub };
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-hub-reject-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            // Seed valid revision 5 on disk.
+            var rev5Bytes = CreateSignedMapEnvelope(priv, revision: 5);
+            var handler = new StubHandler
+            {
+                Responder = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(rev5Bytes) },
+            };
+            using var client = new HttpClient(handler);
+            var seedRes = await DeveloperHub.DownloadStudioSignedPackAsync(HostId, "map", tempDir, "https://hub.example", client, keys, EnabledSwitches, BaseNow, CancellationToken.None);
+            Assert.That(seedRes.Ok, Is.True);
+
+            // 1. Tampered by one byte in payload.
+            var tampered = (byte[])rev5Bytes.Clone();
+            var idx = Encoding.UTF8.GetString(tampered).IndexOf("pk_free", StringComparison.Ordinal);
+            tampered[idx] = (byte)'X';
+            handler.Responder = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(tampered) };
+            var rTampered = await DeveloperHub.DownloadStudioSignedPackAsync(HostId, "map", tempDir, "https://hub.example", client, keys, EnabledSwitches, BaseNow, CancellationToken.None);
+            Assert.That(rTampered.Ok, Is.False);
+
+            // 2. Non-text signature.
+            var nonTextSig = Encoding.UTF8.GetBytes("{\"schemaVersion\":1,\"domain\":\"HNMO-MAP-OVERRIDE-V1\",\"kid\":\"hub-ed25519-2026-q4\",\"signatureBase64Url\":12345,\"payload\":{\"realmKey\":\"s6-main\",\"seasonCode\":\"s6.3\",\"revision\":6}}");
+            handler.Responder = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(nonTextSig) };
+            var rNonText = await DeveloperHub.DownloadStudioSignedPackAsync(HostId, "map", tempDir, "https://hub.example", client, keys, EnabledSwitches, BaseNow, CancellationToken.None);
+            Assert.That(rNonText.Ok, Is.False);
+
+            // 3. Old (lower) revision 4 must never replace revision 5.
+            var rev4Bytes = CreateSignedMapEnvelope(priv, revision: 4);
+            handler.Responder = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(rev4Bytes) };
+            var rStale = await DeveloperHub.DownloadStudioSignedPackAsync(HostId, "map", tempDir, "https://hub.example", client, keys, EnabledSwitches, BaseNow, CancellationToken.None);
+            Assert.That(rStale.Ok, Is.False);
+
+            // 4. Wrong host.
+            var wrongHostBytes = CreateSignedMapEnvelope(priv, hostId: "fedcba9876543210", revision: 6);
+            handler.Responder = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(wrongHostBytes) };
+            var rHost = await DeveloperHub.DownloadStudioSignedPackAsync(HostId, "map", tempDir, "https://hub.example", client, keys, EnabledSwitches, BaseNow, CancellationToken.None);
+            Assert.That(rHost.Ok, Is.False);
+
+            // 5. Expired pack.
+            var expiredBytes = CreateSignedMapEnvelope(priv, revision: 6, expiresAtUtc: BaseNow.AddMinutes(-1));
+            handler.Responder = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(expiredBytes) };
+            var rExpired = await DeveloperHub.DownloadStudioSignedPackAsync(HostId, "map", tempDir, "https://hub.example", client, keys, EnabledSwitches, BaseNow, CancellationToken.None);
+            Assert.That(rExpired.Ok, Is.False);
+
+            // Disk still holds untouched revision 5.
+            Assert.That(File.ReadAllBytes(Path.Combine(tempDir, "studio-pack-map.json")), Is.EqualTo(rev5Bytes));
         }
         finally
         {
@@ -76,29 +204,46 @@ public sealed class DeveloperHubFeaturesTests
         }
     }
 
-    /// <summary>Verifies invalid server codes, missing pack signatures, and non-2xx Hub responses fail closed.</summary>
+    /// <summary>Verifies HNMO_DEVELOPER_HUB=off stops all calls, write calls require sign-in, and snapshots are retained.</summary>
     [Test]
-    public async Task HubFeaturesValidationAndErrorPathsFailClosed()
+    public async Task HubFeatures_RespectsOffFlag_RequiresSignInForWrites_AndCachesSnapshots()
     {
-        var handler = new StubHandler { OverrideJson = "{\"domain\":\"HNMO-MAP-OVERRIDE-V1\"}" };
+        var handler = new StubHandler();
         using var client = new HttpClient(handler);
 
-        var badRating = await DeveloperHub.FetchServerRatingsAsync("   ", "https://hub.example", client);
-        Assert.That(badRating.Ok, Is.False);
-        Assert.That(badRating.Error, Is.EqualTo("invalid_server_code"));
+        // 1. HNMO_DEVELOPER_HUB=off must stop even when hubBaseUrl is given.
+        var prevEnv = Environment.GetEnvironmentVariable("HNMO_DEVELOPER_HUB");
+        try
+        {
+            Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "off");
+            var offGet = await DeveloperHub.FetchCommunityLinksAsync("https://hub.example", client);
+            var offPost = await DeveloperHub.SyncEncyclopediaAsync("valiant", new JsonObject(), "https://hub.example", client, CancellationToken.None, "tok-1");
+            Assert.That(offGet.Ok, Is.False);
+            Assert.That(offGet.Error, Is.EqualTo("hub_unconfigured"));
+            Assert.That(offPost.Ok, Is.False);
+            Assert.That(offPost.Error, Is.EqualTo("hub_unconfigured"));
+            Assert.That(handler.Requests, Is.Empty);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", prevEnv);
+        }
 
-        var badWiki = await DeveloperHub.SyncEncyclopediaAsync(string.Empty, new JsonObject(), "https://hub.example", client);
-        Assert.That(badWiki.Ok, Is.False);
-        Assert.That(badWiki.Error, Is.EqualTo("invalid_server_code"));
+        // 2. Write calls without sign-in fail closed.
+        var noAuth = await DeveloperHub.SubmitServerVoteAsync("valiant", 5, "Great", "c", null, "https://hub.example", client);
+        Assert.That(noAuth.Ok, Is.False);
+        Assert.That(noAuth.Error, Is.EqualTo("host_sign_in_required"));
 
-        var missingSig = await DeveloperHub.DownloadStudioSignedPackAsync("host-1", "map", null, "https://hub.example", client);
-        Assert.That(missingSig.Ok, Is.False);
-        Assert.That(missingSig.Error, Is.EqualTo("missing_signature"));
+        // 3. Authenticated writes attach Bearer token; community links/presets/contests are cached.
+        var links = await DeveloperHub.FetchCommunityLinksAsync("https://hub.example", client);
+        var presets = await DeveloperHub.FetchPresetsAsync("https://hub.example", client);
+        var contests = await DeveloperHub.FetchContestsAsync("https://hub.example", client);
+        var authed = await DeveloperHub.SyncEncyclopediaAsync("valiant", new JsonObject { ["season"] = "s6" }, "https://hub.example", client, CancellationToken.None, "host-jwt-1");
 
-        handler.StatusCode = HttpStatusCode.ServiceUnavailable;
-        handler.OverrideJson = "{\"error\":\"busy\"}";
-        var failed = await DeveloperHub.FetchCommunityLinksAsync("https://hub.example", client);
-        Assert.That(failed.Ok, Is.False);
-        Assert.That(failed.StatusCode, Is.EqualTo(503));
+        Assert.That(links.Ok && presets.Ok && contests.Ok && authed.Ok, Is.True);
+        Assert.That(DeveloperHub.LatestCommunityLinks, Is.Not.Null);
+        Assert.That(DeveloperHub.LatestPresets, Is.Not.Null);
+        Assert.That(DeveloperHub.LatestContests, Is.Not.Null);
+        Assert.That(handler.AuthHeaders[^1], Is.EqualTo("Bearer host-jwt-1"));
     }
 }

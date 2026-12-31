@@ -6,10 +6,15 @@ namespace HNMO.GameLogic;
 
 using System.IO;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
+using HNMO.GameLogic.CustomModules;
+using HNMO.GameLogic.MapStudio;
+using HNMO.Interfaces.SignedStudio;
+using HNMO.Security.Core;
 
 /// <summary>
 /// Server-side Hub synchronization for community links, player ratings, contests, settings presets,
@@ -17,6 +22,11 @@ using System.Threading;
 /// </summary>
 public static partial class DeveloperHub
 {
+    private static readonly Lock HubFeaturesLock = new();
+    private static JsonNode? _latestCommunityLinks;
+    private static JsonNode? _latestPresets;
+    private static JsonNode? _latestContests;
+
     /// <summary>Result of a Hub feature fetch or submission.</summary>
     /// <param name="Ok">Whether the Hub accepted or returned the payload.</param>
     /// <param name="StatusCode">HTTP status code (0 on network failure or unconfigured Hub).</param>
@@ -24,12 +34,60 @@ public static partial class DeveloperHub
     /// <param name="Error">Short error text on failure.</param>
     public sealed record HubSyncCallResult(bool Ok, int StatusCode, JsonNode? Payload, string Error = "");
 
-    /// <summary>Fetches Discord/Zalo community links from <c>GET /api/community-links</c>.</summary>
-    public static Task<HubSyncCallResult> FetchCommunityLinksAsync(
+    /// <summary>Summary of a periodic Hub feature synchronization cycle.</summary>
+    /// <param name="CommunityLinks">Community links fetch result.</param>
+    /// <param name="Presets">Public presets fetch result.</param>
+    /// <param name="Contests">Active contests fetch result.</param>
+    /// <param name="MapPack">Signed Map Studio pack fetch/verification result.</param>
+    /// <param name="CustomPack">Signed Custom Modules pack fetch/verification result.</param>
+    public sealed record HubSyncSnapshot(
+        HubSyncCallResult CommunityLinks,
+        HubSyncCallResult Presets,
+        HubSyncCallResult Contests,
+        HubSyncCallResult? MapPack,
+        HubSyncCallResult? CustomPack);
+
+    /// <summary>Gets the most recently fetched community links snapshot, if any.</summary>
+    public static JsonNode? LatestCommunityLinks
+    {
+        get { lock (HubFeaturesLock) { return _latestCommunityLinks?.DeepClone(); } }
+    }
+
+    /// <summary>Gets the most recently fetched public presets snapshot, if any.</summary>
+    public static JsonNode? LatestPresets
+    {
+        get { lock (HubFeaturesLock) { return _latestPresets?.DeepClone(); } }
+    }
+
+    /// <summary>Gets the most recently fetched contests snapshot, if any.</summary>
+    public static JsonNode? LatestContests
+    {
+        get { lock (HubFeaturesLock) { return _latestContests?.DeepClone(); } }
+    }
+
+    /// <summary>Returns the save folder derived from <see cref="StateFile"/>, or <see langword="null"/> if unset.</summary>
+    public static string? SaveFolderFromStateFile()
+        => StateFile is { } file && !string.IsNullOrWhiteSpace(file)
+            ? Path.GetDirectoryName(Path.GetFullPath(file))
+            : null;
+
+    /// <summary>Fetches Discord/Zalo community links from <c>GET /api/community-links</c> and caches the snapshot.</summary>
+    public static async Task<HubSyncCallResult> FetchCommunityLinksAsync(
         string? hubBaseUrl = null,
         HttpClient? client = null,
         CancellationToken cancellationToken = default)
-        => SendHubGetAsync(hubBaseUrl, "/api/community-links", client, cancellationToken);
+    {
+        var res = await SendHubGetAsync(hubBaseUrl, "/api/community-links", client, cancellationToken).ConfigureAwait(false);
+        if (res.Ok && res.Payload is not null)
+        {
+            lock (HubFeaturesLock)
+            {
+                _latestCommunityLinks = res.Payload.DeepClone();
+            }
+        }
+
+        return res;
+    }
 
     /// <summary>Fetches rating summary for a server from <c>GET /api/votes/{code}</c>.</summary>
     public static Task<HubSyncCallResult> FetchServerRatingsAsync(
@@ -44,7 +102,7 @@ public static partial class DeveloperHub
             : SendHubGetAsync(hubBaseUrl, $"/api/votes/{clean}", client, cancellationToken);
     }
 
-    /// <summary>Submits a player rating to <c>POST /api/votes</c>.</summary>
+    /// <summary>Submits a player rating to <c>POST /api/votes</c> (requires host sign-in).</summary>
     public static Task<HubSyncCallResult> SubmitServerVoteAsync(
         string serverCode,
         int stars,
@@ -53,7 +111,8 @@ public static partial class DeveloperHub
         string? voterSessionId = null,
         string? hubBaseUrl = null,
         HttpClient? client = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? accountToken = null)
     {
         var body = new JsonObject
         {
@@ -67,17 +126,28 @@ public static partial class DeveloperHub
             body["voterSessionId"] = voterSessionId.Trim();
         }
 
-        return SendHubPostAsync(hubBaseUrl, "/api/votes", body, client, cancellationToken);
+        return SendHubPostAsync(hubBaseUrl, "/api/votes", body, client, accountToken, cancellationToken);
     }
 
-    /// <summary>Fetches active cross-server contests from <c>GET /api/contests</c>.</summary>
-    public static Task<HubSyncCallResult> FetchContestsAsync(
+    /// <summary>Fetches active cross-server contests from <c>GET /api/contests</c> and caches the snapshot.</summary>
+    public static async Task<HubSyncCallResult> FetchContestsAsync(
         string? hubBaseUrl = null,
         HttpClient? client = null,
         CancellationToken cancellationToken = default)
-        => SendHubGetAsync(hubBaseUrl, "/api/contests", client, cancellationToken);
+    {
+        var res = await SendHubGetAsync(hubBaseUrl, "/api/contests", client, cancellationToken).ConfigureAwait(false);
+        if (res.Ok && res.Payload is not null)
+        {
+            lock (HubFeaturesLock)
+            {
+                _latestContests = res.Payload.DeepClone();
+            }
+        }
 
-    /// <summary>Submits a host-attested contest standing to <c>POST /api/contests</c>.</summary>
+        return res;
+    }
+
+    /// <summary>Submits a host-attested contest standing to <c>POST /api/contests</c> (requires host sign-in).</summary>
     public static Task<HubSyncCallResult> SubmitContestStandingAsync(
         string contestId,
         string serverCode,
@@ -87,7 +157,8 @@ public static partial class DeveloperHub
         string label,
         string? hubBaseUrl = null,
         HttpClient? client = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? accountToken = null)
     {
         var body = new JsonObject
         {
@@ -98,17 +169,28 @@ public static partial class DeveloperHub
             ["score"] = Math.Max(0, score),
             ["label"] = (label ?? string.Empty).Trim(),
         };
-        return SendHubPostAsync(hubBaseUrl, "/api/contests", body, client, cancellationToken);
+        return SendHubPostAsync(hubBaseUrl, "/api/contests", body, client, accountToken, cancellationToken);
     }
 
-    /// <summary>Fetches public presets from <c>GET /api/presets</c>.</summary>
-    public static Task<HubSyncCallResult> FetchPresetsAsync(
+    /// <summary>Fetches public presets from <c>GET /api/presets</c> and caches the snapshot.</summary>
+    public static async Task<HubSyncCallResult> FetchPresetsAsync(
         string? hubBaseUrl = null,
         HttpClient? client = null,
         CancellationToken cancellationToken = default)
-        => SendHubGetAsync(hubBaseUrl, "/api/presets", client, cancellationToken);
+    {
+        var res = await SendHubGetAsync(hubBaseUrl, "/api/presets", client, cancellationToken).ConfigureAwait(false);
+        if (res.Ok && res.Payload is not null)
+        {
+            lock (HubFeaturesLock)
+            {
+                _latestPresets = res.Payload.DeepClone();
+            }
+        }
 
-    /// <summary>Publishes a settings preset to <c>POST /api/presets</c>.</summary>
+        return res;
+    }
+
+    /// <summary>Publishes a settings preset to <c>POST /api/presets</c> (requires host sign-in).</summary>
     public static Task<HubSyncCallResult> PublishPresetAsync(
         string presetId,
         string title,
@@ -116,7 +198,8 @@ public static partial class DeveloperHub
         JsonObject settings,
         string? hubBaseUrl = null,
         HttpClient? client = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? accountToken = null)
     {
         var body = new JsonObject
         {
@@ -125,81 +208,271 @@ public static partial class DeveloperHub
             ["season"] = (season ?? string.Empty).Trim().ToLowerInvariant(),
             ["settings"] = settings?.DeepClone() ?? new JsonObject(),
         };
-        return SendHubPostAsync(hubBaseUrl, "/api/presets", body, client, cancellationToken);
+        return SendHubPostAsync(hubBaseUrl, "/api/presets", body, client, accountToken, cancellationToken);
     }
 
     /// <summary>
-    /// Downloads a signed seasonal Map Studio or Custom Module pack from <c>GET /api/studio-signed-pack</c>
-    /// and caches it locally when <paramref name="saveFolder"/> is provided.
+    /// Downloads a signed seasonal Map Studio or Custom Module pack from <c>GET /api/studio-signed-pack</c>,
+    /// verifies its Ed25519 signature, host binding, expiry, and monotonic revision using the existing
+    /// <see cref="SignedMapPackVerifier"/> / <see cref="SignedCustomPackVerifier"/>, and caches it locally
+    /// only when all checks pass.
     /// </summary>
-    public static async Task<HubSyncCallResult> DownloadStudioSignedPackAsync(
+    public static Task<HubSyncCallResult> DownloadStudioSignedPackAsync(
         string hostId,
         string kind = "map",
         string? saveFolder = null,
         string? hubBaseUrl = null,
         HttpClient? client = null,
         CancellationToken cancellationToken = default)
+        => DownloadStudioSignedPackAsync(hostId, kind, saveFolder, hubBaseUrl, client, trustedKeysByKid: null, policySwitches: null, nowUtc: null, cancellationToken);
+
+    internal static async Task<HubSyncCallResult> DownloadStudioSignedPackAsync(
+        string hostId,
+        string kind,
+        string? saveFolder,
+        string? hubBaseUrl,
+        HttpClient? client,
+        IReadOnlyDictionary<string, byte[]>? trustedKeysByKid,
+        IReadOnlyDictionary<string, bool>? policySwitches,
+        DateTimeOffset? nowUtc,
+        CancellationToken cancellationToken)
     {
+        if (string.IsNullOrWhiteSpace(Url))
+        {
+            return new HubSyncCallResult(false, 0, null, "hub_unconfigured");
+        }
+
+        var baseUrl = string.IsNullOrWhiteSpace(hubBaseUrl) ? Url : hubBaseUrl.TrimEnd('/');
         var cleanHost = (hostId ?? string.Empty).Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(cleanHost))
+        {
+            return new HubSyncCallResult(false, 0, null, "invalid_host_id");
+        }
+
         var cleanKind = string.Equals(kind, "custom", StringComparison.OrdinalIgnoreCase) ? "custom" : "map";
-        var res = await SendHubGetAsync(
-            hubBaseUrl,
-            $"/api/studio-signed-pack?hostId={Uri.EscapeDataString(cleanHost)}&kind={cleanKind}",
-            client,
-            cancellationToken).ConfigureAwait(false);
-        if (!res.Ok || res.Payload is not JsonObject obj)
+        byte[] rawBytes;
+        int statusCode;
+        try
         {
-            return res;
+            using var response = await (client ?? DefaultClient)
+                .GetAsync($"{baseUrl}/api/studio-signed-pack?hostId={Uri.EscapeDataString(cleanHost)}&kind={cleanKind}", cancellationToken)
+                .ConfigureAwait(false);
+            statusCode = (int)response.StatusCode;
+            rawBytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                return new HubSyncCallResult(false, statusCode, TryParse(rawBytes), System.Text.Encoding.UTF8.GetString(rawBytes));
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            return new HubSyncCallResult(false, 0, null, ex.Message);
         }
 
-        var sig = obj["signatureBase64Url"]?.GetValue<string>();
-        if (string.IsNullOrWhiteSpace(sig))
+        if (!TryReadEnvelopeMetadata(rawBytes, out var realmKey, out var seasonCode, out var newRevision))
         {
-            return new HubSyncCallResult(false, res.StatusCode, obj, "missing_signature");
+            return new HubSyncCallResult(false, statusCode, null, "invalid_pack_envelope");
         }
 
-        if (!string.IsNullOrWhiteSpace(saveFolder))
+        var targetFolder = !string.IsNullOrWhiteSpace(saveFolder) ? saveFolder : SaveFolderFromStateFile();
+        var existingRevision = ReadExistingPackRevision(targetFolder, cleanKind);
+        var keys = trustedKeysByKid ?? BuildTrustedDocumentKeys();
+        var switches = policySwitches ?? BuildVerifiedPolicySwitches();
+        var context = new SignedPackVerificationContext
         {
-            Directory.CreateDirectory(saveFolder);
-            var outPath = Path.Combine(saveFolder, $"studio-pack-{cleanKind}.json");
-            await File.WriteAllTextAsync(outPath, obj.ToJsonString(), cancellationToken).ConfigureAwait(false);
+            HostId = cleanHost,
+            RealmKey = realmKey,
+            SeasonCode = seasonCode,
+            NowUtc = nowUtc ?? DateTimeOffset.UtcNow,
+            TrustedKeysByKid = keys,
+            VerifiedPolicySwitches = switches,
+            LastAppliedRevision = existingRevision,
+            AllowEqualRevisionOnReload = true,
+        };
+
+        var verified = cleanKind == "custom"
+            ? VerifyCustomPack(rawBytes, context)
+            : VerifyMapPack(rawBytes, context);
+        if (!verified.Ok)
+        {
+            return new HubSyncCallResult(false, statusCode, null, verified.Error);
         }
 
-        return res;
+        if (existingRevision > 0 && newRevision < existingRevision)
+        {
+            return new HubSyncCallResult(false, statusCode, null, "stale_revision");
+        }
+
+        if (!string.IsNullOrWhiteSpace(targetFolder) && newRevision > existingRevision)
+        {
+            Directory.CreateDirectory(targetFolder);
+            var outPath = Path.Combine(targetFolder, $"studio-pack-{cleanKind}.json");
+            await File.WriteAllBytesAsync(outPath, rawBytes, cancellationToken).ConfigureAwait(false);
+        }
+
+        return new HubSyncCallResult(true, statusCode, TryParse(rawBytes));
     }
 
-    /// <summary>Uploads a server encyclopedia snapshot (items, monsters, maps) to <c>POST /api/encyclopedia/{code}</c>.</summary>
+    /// <summary>Uploads a server encyclopedia snapshot (items, monsters, maps) to <c>POST /api/encyclopedia/{code}</c> (requires host sign-in).</summary>
     public static Task<HubSyncCallResult> SyncEncyclopediaAsync(
         string serverCode,
         JsonObject payload,
         string? hubBaseUrl = null,
         HttpClient? client = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? accountToken = null)
     {
         var clean = Uri.EscapeDataString((serverCode ?? string.Empty).Trim().ToLowerInvariant());
         return string.IsNullOrEmpty(clean)
             ? Task.FromResult(new HubSyncCallResult(false, 0, null, "invalid_server_code"))
-            : SendHubPostAsync(hubBaseUrl, $"/api/encyclopedia/{clean}", payload ?? new JsonObject(), client, cancellationToken);
+            : SendHubPostAsync(hubBaseUrl, $"/api/encyclopedia/{clean}", payload ?? new JsonObject(), client, accountToken, cancellationToken);
     }
 
     /// <summary>
     /// Periodic Hub sync called by <see cref="HNMO.Startup.DeveloperHubWeeklyService"/> to refresh
     /// community links, presets, contests, and signed seasonal packs.
     /// </summary>
-    public static async Task SyncHubFeaturesOnceAsync(
+    public static async Task<HubSyncSnapshot> SyncHubFeaturesOnceAsync(
         string hostId,
         string? saveFolder = null,
         string? hubBaseUrl = null,
         HttpClient? client = null,
         CancellationToken cancellationToken = default)
     {
-        await FetchCommunityLinksAsync(hubBaseUrl, client, cancellationToken).ConfigureAwait(false);
-        await FetchPresetsAsync(hubBaseUrl, client, cancellationToken).ConfigureAwait(false);
-        await FetchContestsAsync(hubBaseUrl, client, cancellationToken).ConfigureAwait(false);
+        var targetFolder = !string.IsNullOrWhiteSpace(saveFolder) ? saveFolder : SaveFolderFromStateFile();
+        var links = await FetchCommunityLinksAsync(hubBaseUrl, client, cancellationToken).ConfigureAwait(false);
+        var presets = await FetchPresetsAsync(hubBaseUrl, client, cancellationToken).ConfigureAwait(false);
+        var contests = await FetchContestsAsync(hubBaseUrl, client, cancellationToken).ConfigureAwait(false);
+        HubSyncCallResult? mapPack = null;
+        HubSyncCallResult? customPack = null;
         if (!string.IsNullOrWhiteSpace(hostId))
         {
-            await DownloadStudioSignedPackAsync(hostId, "map", saveFolder, hubBaseUrl, client, cancellationToken).ConfigureAwait(false);
-            await DownloadStudioSignedPackAsync(hostId, "custom", saveFolder, hubBaseUrl, client, cancellationToken).ConfigureAwait(false);
+            mapPack = await DownloadStudioSignedPackAsync(hostId, "map", targetFolder, hubBaseUrl, client, cancellationToken).ConfigureAwait(false);
+            customPack = await DownloadStudioSignedPackAsync(hostId, "custom", targetFolder, hubBaseUrl, client, cancellationToken).ConfigureAwait(false);
+        }
+
+        return new HubSyncSnapshot(links, presets, contests, mapPack, customPack);
+    }
+
+    private static (bool Ok, string Error) VerifyMapPack(byte[] rawBytes, SignedPackVerificationContext context)
+    {
+        var res = new SignedMapPackVerifier().Verify(rawBytes, context);
+        return res.IsValid ? (true, string.Empty) : (false, res.MessageEn);
+    }
+
+    private static (bool Ok, string Error) VerifyCustomPack(byte[] rawBytes, SignedPackVerificationContext context)
+    {
+        var res = new SignedCustomPackVerifier().Verify(rawBytes, context);
+        return res.IsValid ? (true, string.Empty) : (false, res.MessageEn);
+    }
+
+    private static Dictionary<string, byte[]> BuildTrustedDocumentKeys()
+    {
+        var map = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        foreach (var pem in SecurityKeys.Documents)
+        {
+            var raw = new byte[Ed25519Verifier.PublicKeySize];
+            if (Ed25519Verifier.TryParsePemPublicKey(pem, raw, out var kid) && !string.IsNullOrEmpty(kid))
+            {
+                map[kid] = raw;
+            }
+        }
+
+        return map;
+    }
+
+    private static Dictionary<string, bool> BuildVerifiedPolicySwitches()
+    {
+        var policy = EvaluateFeaturePolicy();
+        var map = new Dictionary<string, bool>(StringComparer.Ordinal)
+        {
+            ["map-studio:enabled"] = policy.IsFeatureAllowed("map-studio:enabled"),
+            ["custom:titles-and-crest-glow"] = policy.IsFeatureAllowed("custom:titles-and-crest-glow"),
+            ["custom:shader-tint-reskin"] = policy.IsFeatureAllowed("custom:shader-tint-reskin"),
+            ["custom:monster-invasion-builder"] = policy.IsFeatureAllowed("custom:monster-invasion-builder"),
+            ["custom:map-weather-festival"] = policy.IsFeatureAllowed("custom:map-weather-festival"),
+            ["custom:rank-badge-and-rings"] = policy.IsFeatureAllowed("custom:rank-badge-and-rings"),
+        };
+        return map;
+    }
+
+    private static bool TryReadEnvelopeMetadata(ReadOnlySpan<byte> rawBytes, out string realmKey, out string seasonCode, out long revision)
+    {
+        realmKey = string.Empty;
+        seasonCode = string.Empty;
+        revision = 0;
+        try
+        {
+            using var doc = JsonDocument.Parse(rawBytes.ToArray());
+            if (doc.RootElement.ValueKind != JsonValueKind.Object
+                || !doc.RootElement.TryGetProperty("signatureBase64Url", out var sigEl) || sigEl.ValueKind != JsonValueKind.String
+                || string.IsNullOrWhiteSpace(sigEl.GetString())
+                || !doc.RootElement.TryGetProperty("payload", out var payloadEl) || payloadEl.ValueKind != JsonValueKind.Object)
+            {
+                return false;
+            }
+
+            if (payloadEl.TryGetProperty("realmKey", out var rk) && rk.ValueKind == JsonValueKind.String)
+            {
+                realmKey = rk.GetString() ?? string.Empty;
+            }
+
+            if (payloadEl.TryGetProperty("seasonCode", out var sc) && sc.ValueKind == JsonValueKind.String)
+            {
+                seasonCode = sc.GetString() ?? string.Empty;
+            }
+
+            if (payloadEl.TryGetProperty("revision", out var rev) && rev.ValueKind == JsonValueKind.Number && rev.TryGetInt64(out var r))
+            {
+                revision = r;
+            }
+
+            return !string.IsNullOrWhiteSpace(realmKey) && !string.IsNullOrWhiteSpace(seasonCode) && revision > 0;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static long ReadExistingPackRevision(string? saveFolder, string cleanKind)
+    {
+        if (string.IsNullOrWhiteSpace(saveFolder))
+        {
+            return 0;
+        }
+
+        var path = Path.Combine(saveFolder, $"studio-pack-{cleanKind}.json");
+        if (!File.Exists(path))
+        {
+            return 0;
+        }
+
+        try
+        {
+            var bytes = File.ReadAllBytes(path);
+            return TryReadEnvelopeMetadata(bytes, out _, out _, out var rev) ? rev : 0;
+        }
+        catch (IOException)
+        {
+            return 0;
+        }
+    }
+
+    private static JsonNode? TryParse(byte[] bytes)
+    {
+        if (bytes.Length == 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonNode.Parse(bytes);
+        }
+        catch (JsonException)
+        {
+            return null;
         }
     }
 
@@ -209,17 +482,18 @@ public static partial class DeveloperHub
         HttpClient? client,
         CancellationToken cancellationToken)
     {
-        var baseUrl = string.IsNullOrWhiteSpace(hubBaseUrl) ? Url : hubBaseUrl.TrimEnd('/');
-        if (string.IsNullOrWhiteSpace(baseUrl))
+        if (string.IsNullOrWhiteSpace(Url))
         {
             return new HubSyncCallResult(false, 0, null, "hub_unconfigured");
         }
 
+        var baseUrl = string.IsNullOrWhiteSpace(hubBaseUrl) ? Url : hubBaseUrl.TrimEnd('/');
         try
         {
             using var response = await (client ?? DefaultClient).GetAsync($"{baseUrl}{path}", cancellationToken).ConfigureAwait(false);
-            var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-            return new HubSyncCallResult(response.IsSuccessStatusCode, (int)response.StatusCode, TryParse(text), response.IsSuccessStatusCode ? string.Empty : text);
+            var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+            var text = System.Text.Encoding.UTF8.GetString(bytes);
+            return new HubSyncCallResult(response.IsSuccessStatusCode, (int)response.StatusCode, TryParse(bytes), response.IsSuccessStatusCode ? string.Empty : text);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
@@ -232,20 +506,30 @@ public static partial class DeveloperHub
         string path,
         JsonObject payload,
         HttpClient? client,
+        string? accountToken,
         CancellationToken cancellationToken)
     {
-        var baseUrl = string.IsNullOrWhiteSpace(hubBaseUrl) ? Url : hubBaseUrl.TrimEnd('/');
-        if (string.IsNullOrWhiteSpace(baseUrl))
+        if (string.IsNullOrWhiteSpace(Url))
         {
             return new HubSyncCallResult(false, 0, null, "hub_unconfigured");
         }
 
+        var token = !string.IsNullOrWhiteSpace(accountToken) ? accountToken.Trim() : ReadState().HostAccountToken;
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return new HubSyncCallResult(false, 0, null, "host_sign_in_required");
+        }
+
+        var baseUrl = string.IsNullOrWhiteSpace(hubBaseUrl) ? Url : hubBaseUrl.TrimEnd('/');
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}{path}") { Content = JsonContent.Create(payload) };
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            request.Headers.Add("X-HNMO-Account", "1");
             using var response = await (client ?? DefaultClient).SendAsync(request, cancellationToken).ConfigureAwait(false);
-            var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-            return new HubSyncCallResult(response.IsSuccessStatusCode, (int)response.StatusCode, TryParse(text), response.IsSuccessStatusCode ? string.Empty : text);
+            var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+            var text = System.Text.Encoding.UTF8.GetString(bytes);
+            return new HubSyncCallResult(response.IsSuccessStatusCode, (int)response.StatusCode, TryParse(bytes), response.IsSuccessStatusCode ? string.Empty : text);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
