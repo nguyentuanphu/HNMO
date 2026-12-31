@@ -573,29 +573,23 @@ namespace MUHelper
             return 1;
         };
 
-        switch (iBuffSkill)
+        const ActionSkillType baseBuffSkill =
+            gSkillManager.MasterSkillToBaseSkillIndex(static_cast<ActionSkillType>(iBuffSkill));
+        switch (baseBuffSkill)
         {
         case AT_SKILL_ATTACK:
-        case AT_SKILL_ATTACK_STR:
             return CastIfMissing(g_isCharacterBuff(obj, eBuff_Attack), true, true);
 
         case AT_SKILL_DEFENSE:
-        case AT_SKILL_DEFENSE_STR:
-        case AT_SKILL_DEFENSE_MASTERY:
             return CastIfMissing(g_isCharacterBuff(obj, eBuff_Defense), true, true);
 
         case AT_SKILL_INFINITY_ARROW:
-        case AT_SKILL_INFINITY_ARROW_STR:
             return CastIfMissing(g_isCharacterBuff(obj, eBuff_InfinityArrow), false, false);
 
         case AT_SKILL_SOUL_BARRIER:
-        case AT_SKILL_SOUL_BARRIER_STR:
-        case AT_SKILL_SOUL_BARRIER_PROFICIENCY:
             return CastIfMissing(g_isCharacterBuff(obj, eBuff_WizDefense), true, true);
 
         case AT_SKILL_SWELL_LIFE:
-        case AT_SKILL_SWELL_LIFE_STR:
-        case AT_SKILL_SWELL_LIFE_PROFICIENCY:
             if (m_iComboState == 2)
             {
                 return 1;
@@ -603,18 +597,12 @@ namespace MUHelper
             return CastIfMissing(g_isCharacterBuff(obj, eBuff_Life), true, false);
 
         case AT_SKILL_EXPANSION_OF_WIZARDRY:
-        case AT_SKILL_EXPANSION_OF_WIZARDRY_STR:
-        case AT_SKILL_EXPANSION_OF_WIZARDRY_MASTERY:
             return CastIfMissing(g_isCharacterBuff(obj, eBuff_SwellOfMagicPower), false, false);
 
         case AT_SKILL_ADD_CRITICAL:
-        case AT_SKILL_ADD_CRITICAL_STR1:
-        case AT_SKILL_ADD_CRITICAL_STR2:
-        case AT_SKILL_ADD_CRITICAL_STR3:
             return CastIfMissing(g_isCharacterBuff(obj, eBuff_AddCriticalDamage), false, false);
 
         case AT_SKILL_ALICE_BERSERKER:
-        case AT_SKILL_ALICE_BERSERKER_STR:
             return CastIfMissing(g_isCharacterBuff(obj, eBuff_Berserker), false, false);
 
         case AT_SKILL_ALICE_THORNS:
@@ -625,12 +613,9 @@ namespace MUHelper
             return CastIfMissing(g_isCharacterBuff(obj, eBuff_Att_up_Ourforces), true, false);
 
         case AT_SKILL_HP_UP_OURFORCES:
-        case AT_SKILL_HP_UP_OURFORCES_STR:
             return CastIfMissing(g_isCharacterBuff(obj, eBuff_Hp_up_Ourforces), true, false);
 
         case AT_SKILL_DEF_UP_OURFORCES:
-        case AT_SKILL_DEF_UP_OURFORCES_STR:
-        case AT_SKILL_DEF_UP_OURFORCES_MASTERY:
             return CastIfMissing(g_isCharacterBuff(obj, eBuff_Def_up_Ourforces), true, false);
 
         default:

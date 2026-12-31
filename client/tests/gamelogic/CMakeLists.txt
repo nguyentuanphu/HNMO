@@ -315,6 +315,16 @@ mu_add_test(
 )
 
 mu_add_test(
+    NAME test_flame_strike_and_skill_parity
+    SOURCES
+        test_flame_strike_and_skill_parity.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
+    LINK_LIBS
+        MuClient
+)
+target_compile_definitions(test_flame_strike_and_skill_parity PRIVATE MU_BIN_DIR="${CMAKE_SOURCE_DIR}/src/bin")
+
+mu_add_test(
     NAME test_items_money_logic_round2
     SOURCES
         test_items_money_logic_round2.cpp
