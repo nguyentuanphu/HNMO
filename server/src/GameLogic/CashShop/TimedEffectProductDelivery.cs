@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.CashShop;
 
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlayerActions.ItemConsumeActions;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Views.CashShop;
 
@@ -38,6 +39,11 @@ internal sealed class TimedEffectProductDelivery : ICashShopProductDeliveryPlugI
             .Select(def => new MagicEffect.ElementWithTarget(attributes.CreateElement(def), def.TargetAttribute!))
             .ToArray();
         if (boosts.Length == 0)
+        {
+            return CashShopUseResult.CannotUse;
+        }
+
+        if (await ExperienceBoostCheck.RefusesAsync(player, definition).ConfigureAwait(false))
         {
             return CashShopUseResult.CannotUse;
         }

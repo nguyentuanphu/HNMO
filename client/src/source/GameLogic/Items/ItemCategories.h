@@ -59,6 +59,9 @@ namespace GameLogic::Items
     bool IsElixirType(int itemType);
     bool IsBuffScroll(const ITEM* pItem);
     bool IsBattleOrStrengthScroll(const ITEM* pItem);
+    // Seals, auras and the other items whose effect starts by using them, and the charms, which work in the
+    // inventory (the server says so). Some have a ring slot in the item data, but nobody can wear them.
+    bool IsSealOrCharmType(int itemType);
     bool IsAmmunition(const ITEM* pItem);
     bool IsAmmunitionType(int itemType);
     bool IsAmmunitionModel(int modelType);
