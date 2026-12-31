@@ -82,11 +82,45 @@ public class EnterImperialGuardianAction
             return;
         }
 
-        await this._enterAction.TryEnterMiniGameAsync(player, MiniGameType.ImperialGuardian, day, UndefinedTicketSlot).ConfigureAwait(false);
-        if (player.CurrentMiniGame is ImperialGuardianContext)
+        await player.RunPersistenceExclusiveAsync(async () =>
         {
-            await MiniGameTickets.UseAsync(player, ticket).ConfigureAwait(false);
-        }
+            if (FindTicket(player, day) is not { } currentTicket)
+            {
+                await ShowResultAsync(player, ImperialGuardianEnterResult.MissingTicket, day).ConfigureAwait(false);
+                return;
+            }
+
+            if (definition.TicketItem is not null)
+            {
+                await this._enterAction.TryEnterMiniGameAsync(player, MiniGameType.ImperialGuardian, day, currentTicket.ItemSlot).ConfigureAwait(false);
+                return;
+            }
+
+            var previousDurability = currentTicket.Durability;
+            var previousSlot = currentTicket.ItemSlot;
+            await MiniGameTickets.UseAsync(player, currentTicket).ConfigureAwait(false);
+            if (currentTicket.Durability >= previousDurability)
+            {
+                await ShowResultAsync(player, ImperialGuardianEnterResult.MissingTicket, day).ConfigureAwait(false);
+                return;
+            }
+
+            await this._enterAction.TryEnterMiniGameAsync(player, MiniGameType.ImperialGuardian, day, UndefinedTicketSlot).ConfigureAwait(false);
+            if (player.CurrentMiniGame is not ImperialGuardianContext)
+            {
+                // Entry failed after consuming the fallback ticket: restore it so nobody loses a ticket without entering.
+                currentTicket.Durability = previousDurability;
+                if (player.Inventory is { } inventory && !inventory.Items.Contains(currentTicket))
+                {
+                    await inventory.AddItemAsync(previousSlot, currentTicket).ConfigureAwait(false);
+                }
+                else
+                {
+                    await player.InvokeViewPlugInAsync<HNMO.GameLogic.Views.Inventory.IItemDurabilityChangedPlugIn>(
+                        p => p.ItemDurabilityChangedAsync(currentTicket, false)).ConfigureAwait(false);
+                }
+            }
+        }).ConfigureAwait(false);
     }
 
     /// <summary>

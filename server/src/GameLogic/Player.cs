@@ -1384,7 +1384,10 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
                     // rolled back to its last periodic save.
                     try
                     {
-                        await this.SaveProgressAsync().ConfigureAwait(false);
+                        if (!await this.SaveProgressAsync().ConfigureAwait(false))
+                        {
+                            this.Logger.LogError("The final save after a failed teardown was refused for player {Player}.", this);
+                        }
                     }
                     catch (Exception saveException)
                     {
@@ -1730,7 +1733,10 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
 
         try
         {
-            await this.SaveProgressAsync().ConfigureAwait(false);
+            if (!await this.SaveProgressAsync().ConfigureAwait(false))
+            {
+                this.Logger.LogError("The final save when leaving the game was refused. Player: {player}", this);
+            }
         }
         catch (Exception ex)
         {

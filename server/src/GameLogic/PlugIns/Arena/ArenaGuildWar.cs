@@ -582,17 +582,17 @@ public sealed class ArenaGuildWar
         var cfg = this._configuration;
         var playersA = pending.PlayersA.Where(p => IsAvailableForMatch(p, teams, royale)).ToList();
         var playersB = pending.PlayersB.Where(p => IsAvailableForMatch(p, teams, royale)).ToList();
-        if (playersA.Count == 0 || playersB.Count == 0)
+        if (playersA.Count < cfg.GuildWarMinMembers || playersB.Count < cfg.GuildWarMinMembers)
         {
             foreach (var p in playersA.Concat(playersB))
             {
                 await TellAsync(
                     p,
-                    "The guild war match was cancelled because one guild had no available fighters.",
-                    "Trận bang chiến bị huỷ vì một bang không còn thành viên sẵn sàng.").ConfigureAwait(false);
+                    $"The guild war match was cancelled because one guild dropped below the minimum of {cfg.GuildWarMinMembers} available fighters.",
+                    $"Trận bang chiến bị huỷ vì một bang không còn đủ tối thiểu {cfg.GuildWarMinMembers} thành viên sẵn sàng.").ConfigureAwait(false);
             }
 
-            logger.LogInformation("Arena: guild war {A} against {B} cancelled before start (available {CountA}:{CountB}).", pending.GuildA, pending.GuildB, playersA.Count, playersB.Count);
+            logger.LogInformation("Arena: guild war {A} against {B} cancelled before start (available {CountA}:{CountB}, min {Min}).", pending.GuildA, pending.GuildB, playersA.Count, playersB.Count, cfg.GuildWarMinMembers);
             return;
         }
 

@@ -421,6 +421,51 @@ public class CastleSiegeContext : IEventStateProvider
     /// <summary>
     /// Saves the persistent Castle Siege owner and economy state.
     /// </summary>
+    /// <summary>
+    /// Saves the castle owner's tribute deduction together with <paramref name="player"/>'s Zen in the same persistence
+    /// context so a crash between the two writes can never drop withdrawn Zen.
+    /// </summary>
+    /// <param name="player">The withdrawing guild master.</param>
+    /// <param name="amount">The tribute amount being withdrawn.</param>
+    /// <returns><see langword="true"/> when both were saved together; <see langword="false"/> if the save was refused.</returns>
+    internal async ValueTask<bool> TryWithdrawTributeAtomicallyAsync(Player player, long amount)
+    {
+        if (this.SiegeData is null)
+        {
+            return false;
+        }
+
+        if (!player.TryAddMoney((int)amount))
+        {
+            return false;
+        }
+
+        this.SiegeData.TributeMoney -= amount;
+        this.IsEconomyPersistencePending = false;
+        try
+        {
+            var persistentData = await player.PersistenceContext.GetByIdAsync<CastleSiegeData>(this.SiegeData.Id).ConfigureAwait(false)
+                ?? throw new InvalidOperationException("The persistent Castle Siege state no longer exists.");
+            CopyScalarState(this.SiegeData, persistentData);
+            if (!await player.SaveProgressAsync().ConfigureAwait(false))
+            {
+                this.SiegeData.TributeMoney += amount;
+                player.TryRemoveMoney((int)amount);
+                this.IsEconomyPersistencePending = true;
+                return false;
+            }
+
+            return true;
+        }
+        catch
+        {
+            this.SiegeData.TributeMoney += amount;
+            player.TryRemoveMoney((int)amount);
+            this.IsEconomyPersistencePending = true;
+            throw;
+        }
+    }
+
     public async ValueTask SaveOwnerAsync()
     {
         if (this.SiegeData is null)
