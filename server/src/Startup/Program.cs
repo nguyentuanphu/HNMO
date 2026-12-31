@@ -2621,39 +2621,10 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             this._logger.Information("Standalone shared host mode: applying schema migrations without world seeding.");
             if (resolvedConnectionString is { Length: > 0 } sharedConn)
             {
-                // Before the migrations, which would create a missing database.
-                await RecoverInterruptedRestoreAsync(sharedConn, loggerFactory).ConfigureAwait(false);
-                await using (var dataContext = new EntityDataContext())
-                {
-                    if ((await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.GetPendingMigrationsAsync(dataContext.Database).ConfigureAwait(false)).Any())
-                    {
-                        if (SeasonDatabaseLogins.HasActiveProcessLoginOverride())
-                        {
-                            throw new StartupCancelledException(
-                                "The database schema must be updated by the owner login before starting with a scoped season database login. Start via the launcher or run '--prepare-db' first.");
-                        }
-
-                        await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.MigrateAsync(dataContext.Database).ConfigureAwait(false);
-                    }
-                }
-
-                await using (var adminContext = new HNMO.Persistence.EntityFramework.AdminAuth.AdminPanelContext())
-                {
-                    if ((await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.GetPendingMigrationsAsync(adminContext.Database).ConfigureAwait(false)).Any())
-                    {
-                        if (SeasonDatabaseLogins.HasActiveProcessLoginOverride())
-                        {
-                            throw new StartupCancelledException(
-                                "The admin database schema must be updated by the owner login before starting with a scoped season database login. Start via the launcher or run '--prepare-db' first.");
-                        }
-
-                        await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.MigrateAsync(adminContext.Database).ConfigureAwait(false);
-                    }
-
-                    await HNMO.Persistence.EntityFramework.AdminAuth.AdminRbacMigration.EnsureReadyAndMigratedAsync(adminContext).ConfigureAwait(false);
-                }
-
-                await PostgresBootstrap.EnsureSharedSchemaAsync(sharedConn, loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
+                await MigrateSharedHostDatabaseAsync(
+                    sharedConn,
+                    SeasonDatabaseLogins.HasActiveProcessLoginOverride(),
+                    loggerFactory).ConfigureAwait(false);
                 var primary = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory))?.GetPrimarySeason() ?? HnmoSeasonInstance.SeasonSix;
                 if (await SharedSettingsTransfer.TakeOverFromPrimarySeasonAsync(sharedConn, primary).ConfigureAwait(false) is > 0 and var taken)
                 {
@@ -3280,6 +3251,69 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                 await sharedCoinUpkeep.DisposeAsync().ConfigureAwait(false);
             }
         }
+    }
+
+    internal static async Task MigrateSharedHostDatabaseAsync(
+        string sharedConn,
+        bool hasProcessLoginOverride,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken = default)
+    {
+        var bootstrapLogger = loggerFactory.CreateLogger(typeof(PostgresBootstrap));
+        if (hasProcessLoginOverride)
+        {
+            await RecoverInterruptedRestoreAsync(sharedConn, loggerFactory).ConfigureAwait(false);
+            await using (var dataContext = new EntityDataContext())
+            {
+                if ((await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.GetPendingMigrationsAsync(dataContext.Database, cancellationToken).ConfigureAwait(false)).Any())
+                {
+                    throw new StartupCancelledException(
+                        "The database schema must be updated by the owner login before starting with a scoped season database login. Start via the launcher or run '--prepare-db' first.");
+                }
+            }
+
+            await using (var adminContext = new HNMO.Persistence.EntityFramework.AdminAuth.AdminPanelContext())
+            {
+                if ((await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.GetPendingMigrationsAsync(adminContext.Database, cancellationToken).ConfigureAwait(false)).Any())
+                {
+                    throw new StartupCancelledException(
+                        "The admin database schema must be updated by the owner login before starting with a scoped season database login. Start via the launcher or run '--prepare-db' first.");
+                }
+
+                await HNMO.Persistence.EntityFramework.AdminAuth.AdminRbacMigration.EnsureReadyAndMigratedAsync(adminContext, cancellationToken).ConfigureAwait(false);
+            }
+
+            await PostgresBootstrap.EnsureSharedSchemaAsync(sharedConn, bootstrapLogger, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        // Hold the migration advisory lock across EF Core migrations, RBAC setup, and shared schema bootstrap
+        // so Shared Host never races with PostgresSharedAccountStore.EnsureSharedSchemaMigratedAsync (pg_namespace 23505).
+        await PostgresBootstrap.WithDatabaseBootstrapLockAsync(
+            sharedConn,
+            async conn =>
+            {
+                await using (var dataContext = new EntityDataContext())
+                {
+                    if ((await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.GetPendingMigrationsAsync(dataContext.Database, cancellationToken).ConfigureAwait(false)).Any())
+                    {
+                        await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.MigrateAsync(dataContext.Database, cancellationToken).ConfigureAwait(false);
+                    }
+                }
+
+                await using (var adminContext = new HNMO.Persistence.EntityFramework.AdminAuth.AdminPanelContext())
+                {
+                    if ((await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.GetPendingMigrationsAsync(adminContext.Database, cancellationToken).ConfigureAwait(false)).Any())
+                    {
+                        await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.MigrateAsync(adminContext.Database, cancellationToken).ConfigureAwait(false);
+                    }
+
+                    await HNMO.Persistence.EntityFramework.AdminAuth.AdminRbacMigration.EnsureReadyAndMigratedAsync(adminContext, cancellationToken).ConfigureAwait(false);
+                }
+
+                await PostgresBootstrap.EnsureSharedSchemaUnlockedAsync(conn, sharedConn, bootstrapLogger, cancellationToken).ConfigureAwait(false);
+            },
+            cancellationToken).ConfigureAwait(false);
     }
 
     private sealed class PrepareNoOpChangeListener : HNMO.Persistence.EntityFramework.IConfigurationChangeListener

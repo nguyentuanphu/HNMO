@@ -226,7 +226,8 @@ public static class DatabaseMigrationLockKey
         await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using (var lockCmd = conn.CreateCommand())
         {
-            lockCmd.CommandText = "SELECT pg_advisory_lock(@key);";
+            lockCmd.CommandTimeout = 120;
+            lockCmd.CommandText = "SET lock_timeout = '120s'; SELECT pg_advisory_lock(@key);";
             lockCmd.Parameters.AddWithValue("key", key);
             await lockCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
