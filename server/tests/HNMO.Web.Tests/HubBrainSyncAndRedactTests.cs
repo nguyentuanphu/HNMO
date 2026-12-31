@@ -14,13 +14,16 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Bunit;
+using HNMO.DataModel.Configuration;
 using HNMO.Integrity;
+using HNMO.Persistence;
 using HNMO.Security.Core;
 using HNMO.Web.AdminPanel;
 using HNMO.Web.AdminPanel.Pages;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Services;
 using Microsoft.Extensions.DependencyInjection;
+using Moq;
 using NUnit.Framework;
 
 [TestFixture]
@@ -212,6 +215,101 @@ public sealed class HubBrainSyncAndRedactTests
             Assert.That(cut.Find("#smart-diagnostics-hub-timeout").TextContent, Does.Contain("The Hub did not answer.")));
     }
 
+    [Test]
+    public async Task FetchPresets_FailClosedWhenOff_AndHandlesSlowHubTimeout()
+    {
+        EffectiveFeaturePolicyState? policy = null;
+        var handler = new RecordingPresetsHandler();
+        var offClient = new HubBrainSyncClient(() => policy, () => "https://hnmo.au", handler);
+        Assert.That(await offClient.FetchPresetsAsync(), Is.Null);
+        Assert.That(handler.Requests, Is.Empty);
+
+        var now = DateTimeOffset.UtcNow;
+        policy = new EffectiveFeaturePolicyState(
+            FeaturePolicyStatus.Valid,
+            IsVerified: true,
+            EnforceFeatureGates: false,
+            GlobalDisable: [],
+            EnabledFeatures: [HubBrainSyncClient.PresetLibraryFeatureId],
+            DisabledFeatures: [],
+            Revision: 1,
+            IssuedAt: now.AddMinutes(-5),
+            ExpiresAt: now.AddDays(1),
+            Message: "ok");
+
+        var slowClient = new HubBrainSyncClient(() => policy, () => "https://hnmo.au", new NeverAnsweringHandler(), TimeSpan.FromMilliseconds(50));
+        Assert.That(await slowClient.FetchPresetsAsync(), Is.Null);
+    }
+
+    [Test]
+    public async Task HubBrainStatus_ListsPresetsWithSeason_AppliesAndRollsBackOldValues()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var policy = new EffectiveFeaturePolicyState(
+            FeaturePolicyStatus.Valid,
+            IsVerified: true,
+            EnforceFeatureGates: false,
+            GlobalDisable: [],
+            EnabledFeatures: [HubBrainSyncClient.PresetLibraryFeatureId],
+            DisabledFeatures: [],
+            Revision: 1,
+            IssuedAt: now.AddMinutes(-5),
+            ExpiresAt: now.AddDays(1),
+            Message: "ok");
+
+        var config = new GameConfiguration
+        {
+            ExperienceRate = 1.0f,
+            MaximumLevel = 400,
+            ShouldDropMoney = true,
+        };
+        int saveCount = 0;
+        var contextMock = new Mock<IContext>();
+        contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                saveCount++;
+                return ValueTask.FromResult(true);
+            });
+        var dataSourceMock = new Mock<IDataSource<GameConfiguration>>();
+        dataSourceMock.Setup(d => d.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .Returns(() => ValueTask.FromResult(config));
+        dataSourceMock.Setup(d => d.GetContextAsync(It.IsAny<CancellationToken>()))
+            .Returns(() => ValueTask.FromResult(contextMock.Object));
+
+        var tempFile = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hb-presets-{Guid.NewGuid():N}.json");
+        try
+        {
+            var client = new HubBrainSyncClient(() => policy, () => "https://hnmo.au", new RecordingPresetsHandler());
+            using var ctx = new Bunit.BunitContext();
+            ctx.Services.AddSingleton<NavigationHistory>();
+            ctx.Services.AddSingleton(new HubBrainLaunchpadService(tempFile));
+            ctx.Services.AddSingleton(client);
+            ctx.Services.AddSingleton(dataSourceMock.Object);
+
+            var cut = ctx.Render<HubBrainStatus>();
+            Assert.That(cut.Find("#hub-brain-presets-list").TextContent, Does.Contain("Weekend x5"));
+            Assert.That(cut.Find("#hub-brain-presets-list").TextContent, Does.Contain("s6.3"));
+
+            await cut.Find("#hub-brain-preset-apply-weekend-x5").ClickAsync();
+            Assert.That(config.ExperienceRate, Is.EqualTo(5.0f));
+            Assert.That(config.MaximumLevel, Is.EqualTo(350));
+            Assert.That(saveCount, Is.EqualTo(1));
+
+            await cut.Find("#hub-brain-preset-rollback-btn").ClickAsync();
+            Assert.That(config.ExperienceRate, Is.EqualTo(1.0f));
+            Assert.That(config.MaximumLevel, Is.EqualTo(400));
+            Assert.That(saveCount, Is.EqualTo(2));
+        }
+        finally
+        {
+            if (System.IO.File.Exists(tempFile))
+            {
+                System.IO.File.Delete(tempFile);
+            }
+        }
+    }
+
     private sealed class NeverAnsweringHandler : HttpMessageHandler
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -257,6 +355,39 @@ public sealed class HubBrainSyncAndRedactTests
             }
 
             return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }
+    }
+
+    private sealed class RecordingPresetsHandler : HttpMessageHandler
+    {
+        public List<Uri> Requests { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            this.Requests.Add(request.RequestUri!);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    """
+                    {
+                      "presets": [
+                        {
+                          "presetId": "p1",
+                          "slug": "weekend-x5",
+                          "title": { "en": "Weekend x5", "vi": "Cuối tuần x5" },
+                          "description": { "en": "5x EXP", "vi": "EXP x5" },
+                          "realm": "s6.3",
+                          "settingsPatch": {
+                            "rates.exp_multiplier": 5,
+                            "rates.maximum_level": 350
+                          }
+                        }
+                      ]
+                    }
+                    """,
+                    Encoding.UTF8,
+                    "application/json"),
+            });
         }
     }
 }
