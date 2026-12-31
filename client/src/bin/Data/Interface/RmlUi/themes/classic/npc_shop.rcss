@@ -53,9 +53,9 @@
 @spritesheet shop-classic-money-sheet { src: ../../../Classic/Item_money.jpg; shop-classic-money: 0px 0px 113px 18px; }
 .repair-money {
 	position: absolute;
-	left: 55px;
+	left: 72px;
 	top: 395px;
-	width: 113px;
+	width: 100px;
 	height: 18px;
 	pointer-events: none;
 	decorator: image(shop-classic-money);
@@ -69,8 +69,8 @@
 	white-space: nowrap;
 	pointer-events: none;
 }
-.repair-money-label { left: 20px; color: #ffdc96; background-color: #282828; }
-.repair-money-value { left: 65px; color: #ffdc96; }
+.repair-money-label { left: 14px; color: #ffdc96; background-color: #282828; }
+.repair-money-value { right: 24px; color: #ffdc96; transform-origin: right top; }
 .repair-money-value.gold-hundred-thousand { color: #00c918; }
 .repair-money-value.gold-million { color: #ff9600; }
 .repair-money-value.gold-ten-million { color: #ff0000; }

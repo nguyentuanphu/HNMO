@@ -4190,7 +4190,7 @@ void ReceiveMagicFinish(const BYTE* ReceiveBuffer)
     int Key = ((int)(Data->KeyH) << 8) + Data->KeyL;
     OBJECT* o = &CharactersClient[FindCharacterIndex(Key)].Object;
 
-    switch ((ActionSkillType)Data->Value) // todo: is this correct? Data->Value is a byte, but ActionSkillType is an int
+    switch (gSkillManager.MasterSkillToBaseSkillIndex(static_cast<ActionSkillType>(Data->Value))) // todo: is this correct? Data->Value is a byte, but ActionSkillType is an int
     {
     case AT_SKILL_POISON:
     case AT_SKILL_POISON_STR:
@@ -4456,8 +4456,20 @@ BOOL ReceiveMagic(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
         return (TRUE);
     }
 
-    switch (MagicNumber)
+    const ActionSkillType baseMagicNumber = gSkillManager.MasterSkillToBaseSkillIndex(static_cast<ActionSkillType>(MagicNumber));
+    switch (baseMagicNumber)
     {
+    case AT_SKILL_SPELL_OF_PROTECTION:
+    case AT_SKILL_SPELL_OF_RESTRICTION:
+    case AT_SKILL_SPELL_OF_PURSUIT:
+    case AT_SKILL_SHIELD_BURN_S9:
+        if (sc != Hero)
+        {
+            SetPlayerMagic(sc);
+            so->AnimationFrame = 0;
+        }
+        sc->AttackTime = 1;
+        break;
     case AT_SKILL_MONSTER_SUMMON:
         SetPlayerAttack(sc);
         break;
@@ -5149,13 +5161,12 @@ BOOL ReceiveMagic(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
             g_CMonkSystem.RageCreateEffect(_pObj, MagicNumber);
         }
 
-        if (MagicNumber == AT_SKILL_HP_UP_OURFORCES || MagicNumber == AT_SKILL_HP_UP_OURFORCES_STR)
+        if (baseMagicNumber == AT_SKILL_HP_UP_OURFORCES)
         {
             DeleteEffect(BITMAP_LIGHT_RED, _pObj, 0);
             CreateEffect(BITMAP_LIGHT_RED, _pObj->Position, _pObj->Angle, _pObj->Light, 0, _pObj, -1, 0, 0, 0, 1.5f);
         }
-        else if (MagicNumber == AT_SKILL_DEF_UP_OURFORCES || MagicNumber == AT_SKILL_DEF_UP_OURFORCES_STR ||
-                 MagicNumber == AT_SKILL_DEF_UP_OURFORCES_MASTERY)
+        else if (baseMagicNumber == AT_SKILL_DEF_UP_OURFORCES)
         {
             DeleteEffect(BITMAP_LIGHT_RED, _pObj, 2);
             CreateEffect(BITMAP_LIGHT_RED, _pObj->Position, _pObj->Angle, _pObj->Light, 2, _pObj, -1, 0, 0, 0, 1.5f);
@@ -5165,24 +5176,21 @@ BOOL ReceiveMagic(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
             DeleteEffect(MODEL_WINDFOCE, _pObj, 1);
             CreateEffect(MODEL_WINDFOCE, _pObj->Position, _pObj->Angle, vLight, 1, _pObj, -1, 0, 0, 0, 1.0f);
         }
-        else if (MagicNumber == AT_SKILL_ATT_UP_OURFORCES)
+        else if (baseMagicNumber == AT_SKILL_ATT_UP_OURFORCES)
         {
             DeleteEffect(BITMAP_LIGHT_RED, _pObj, 1);
             CreateEffect(BITMAP_LIGHT_RED, _pObj->Position, _pObj->Angle, _pObj->Light, 1, _pObj, -1, 0, 0, 0, 1.5f);
         }
 
-        switch (MagicNumber)
+        switch (baseMagicNumber)
         {
         case AT_SKILL_ATT_UP_OURFORCES:
             g_CharacterRegisterBuff(_pObj, eBuff_Att_up_Ourforces);
             break;
         case AT_SKILL_HP_UP_OURFORCES:
-        case AT_SKILL_HP_UP_OURFORCES_STR:
             g_CharacterRegisterBuff(_pObj, eBuff_Hp_up_Ourforces);
             break;
         case AT_SKILL_DEF_UP_OURFORCES:
-        case AT_SKILL_DEF_UP_OURFORCES_STR:
-        case AT_SKILL_DEF_UP_OURFORCES_MASTERY:
             g_CharacterRegisterBuff(_pObj, eBuff_Def_up_Ourforces);
             break;
         }
@@ -5274,9 +5282,21 @@ BOOL ReceiveMagicContinue(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
     }
     else if (so->Type == MODEL_PLAYER)
     {
-        if (sc != Hero)
+        const ActionSkillType baseMagicNumber =
+            gSkillManager.MasterSkillToBaseSkillIndex(static_cast<ActionSkillType>(MagicNumber));
+        if (sc == Hero)
         {
-            switch (MagicNumber)
+            // Keep Hero in PLAYER_SKILL_FLAMESTRIKE if 0x1E arrives after the brief cast animation already cleared.
+            if (baseMagicNumber == AT_SKILL_FLAME_STRIKE &&
+                Engine::Object::EffectiveSkillAction(so) != PLAYER_SKILL_FLAMESTRIKE)
+            {
+                GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_SKILL_FLAMESTRIKE);
+                so->AnimationFrame = 0;
+            }
+        }
+        else
+        {
+            switch (baseMagicNumber)
             {
             case AT_SKILL_TRIPLE_SHOT:
             case AT_SKILL_TRIPLE_SHOT_STR:
@@ -5581,6 +5601,7 @@ BOOL ReceiveMagicContinue(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
                 break;
             case AT_SKILL_DRAGON_ROAR:
             case AT_SKILL_DRAGON_ROAR_STR:
+            case AT_SKILL_PHOENIX_SHOT:
             {
                 if (sc != Hero)
                     g_CMonkSystem.RageCreateEffect(so, MagicNumber);

@@ -323,6 +323,14 @@ public sealed class Walker : IDisposable
 
             var sw = Stopwatch.StartNew();
             var step = await this.WalkStepAsync(ownCts, cancellationToken).ConfigureAwait(false);
+            var walkStepElapsed = sw.Elapsed;
+            if (walkStepElapsed.TotalMilliseconds > 2000.0)
+            {
+                HNMO.Interfaces.ServerIncidentTelemetry.Default.ReportGameplayBug(
+                    "TICK_STALL_GT_2S",
+                    "Walker step execution stalled > 2s.",
+                    new Dictionary<string, string> { ["elapsedMs"] = walkStepElapsed.TotalMilliseconds.ToString("F0", System.Globalization.CultureInfo.InvariantCulture) });
+            }
             if (step is null)
             {
                 if (!cancellationToken.IsCancellationRequested)

@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlayerActions.Character;
 
 using HNMO.GameLogic.PlugIns.Moderation;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Login;
 
@@ -80,6 +81,17 @@ public class SelectCharacterAction
             await arena.ApplyTemplateAsync(player, candidate).ConfigureAwait(false);
         }
 
-        await player.SetSelectedCharacterAsync(candidate).ConfigureAwait(false);
+        try
+        {
+            await player.SetSelectedCharacterAsync(candidate).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (player.PlayerState.CurrentState == PlayerState.CharacterSelection)
+        {
+            // Without an answer, the client would wait until it gives up. And because the character counts as selected
+            // already, every further try on this connection would have no answer either.
+            player.Logger.LogError(ex, "Character {Character} of account {Account} can't enter the world.", candidate.Name, player.Account?.LoginName);
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.CharacterCannotEnterWorld)).ConfigureAwait(false);
+            await player.DisconnectAsync().ConfigureAwait(false);
+        }
     }
 }

@@ -201,6 +201,43 @@ TEST_CASE("Blocked loot and return paths still submit successful cast actions [h
     CHECK(pickupAttempts == std::vector<int>{DropSlot, DropSlot});
 }
 
+TEST_CASE("A weak hero fights on and leaves the loot [helper_actions]")
+{
+    HelperActionFixture fixture;
+    fixture.machine.Character.LifeMax = 100;
+    fixture.machine.Character.Life = 34;
+    fixture.Tick();
+    CHECK(pickupAttempts.empty());
+    CHECK(submittedCasts.size() == 1);
+    fixture.machine.Character.Life = 35;
+    fixture.Tick();
+    CHECK(pickupAttempts == std::vector<int>{DropSlot});
+}
+
+TEST_CASE("Only a far and healthy target gives way to a monster next to the hero [helper_actions]")
+{
+    HelperActionFixture fixture;
+    auto& farTarget = fixture.characters[0];
+    farTarget.PositionX = farTarget.TargetX = HeroTile + 5;
+    farTarget.HealthStatus = 0.3f;
+    fixture.Tick();
+    REQUIRE(submittedCasts.back().second == farTarget.Key);
+
+    auto& nearTarget = fixture.characters[1];
+    nearTarget.Key = 124;
+    nearTarget.Object.Live = true;
+    nearTarget.Object.Kind = KIND_MONSTER;
+    nearTarget.PositionX = nearTarget.TargetX = HeroTile + 1;
+    nearTarget.PositionY = nearTarget.TargetY = HeroRow;
+    MUHelper::g_MuHelper.AddTarget(nearTarget.Key, false);
+    fixture.Tick();
+    CHECK(submittedCasts.back().second == farTarget.Key);
+
+    farTarget.HealthStatus = 0.8f;
+    fixture.Tick();
+    CHECK(submittedCasts.back().second == nearTarget.Key);
+}
+
 TEST_CASE("Blocked drops retry after cooldown while other loot and casts continue [helper_actions]")
 {
     HelperActionFixture fixture;
@@ -363,4 +400,41 @@ TEST_CASE("A drop already walked to is picked up before the return home [helper_
     pickupResult = GameLogic::Automation::PickupResult::Requested;
     fixture.Tick(std::chrono::seconds(1));
     CHECK(pickupAttempts == std::vector<int>{DropSlot, DropSlot});
+}
+
+TEST_CASE("A weak hero fights on and leaves the loot [helper_actions]")
+{
+    HelperActionFixture fixture;
+    fixture.machine.Character.LifeMax = 100;
+    fixture.machine.Character.Life = 34;
+    fixture.Tick();
+    CHECK(pickupAttempts.empty());
+    CHECK(submittedCasts.size() == 1);
+    fixture.machine.Character.Life = 35;
+    fixture.Tick();
+    CHECK(pickupAttempts == std::vector<int>{DropSlot});
+}
+
+TEST_CASE("Only a far and healthy target gives way to a monster next to the hero [helper_actions]")
+{
+    HelperActionFixture fixture;
+    auto& farTarget = fixture.characters[0];
+    farTarget.PositionX = farTarget.TargetX = HeroTile + 5;
+    farTarget.HealthStatus = 0.3f;
+    fixture.Tick();
+    REQUIRE(submittedCasts.back().second == farTarget.Key);
+
+    auto& nearTarget = fixture.characters[1];
+    nearTarget.Key = 124;
+    nearTarget.Object.Live = true;
+    nearTarget.Object.Kind = KIND_MONSTER;
+    nearTarget.PositionX = nearTarget.TargetX = HeroTile + 1;
+    nearTarget.PositionY = nearTarget.TargetY = HeroRow;
+    MUHelper::g_MuHelper.AddTarget(nearTarget.Key, false);
+    fixture.Tick();
+    CHECK(submittedCasts.back().second == farTarget.Key);
+
+    farTarget.HealthStatus = 0.8f;
+    fixture.Tick();
+    CHECK(submittedCasts.back().second == nearTarget.Key);
 }

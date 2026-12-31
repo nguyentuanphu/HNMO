@@ -147,6 +147,22 @@ public static class LauncherLocalization
             ["PakErrorInvalidSignature"] = ("Game data signature verification failed. Run Repair files.", "Chữ ký dữ liệu game không hợp lệ. Hãy chạy Sửa lỗi tệp game."),
             ["PakErrorInvalidManifest"] = ("Game data manifest is invalid. Run Repair files.", "Tệp kê khai dữ liệu game không hợp lệ. Hãy chạy Sửa lỗi tệp game."),
             ["PakErrorMismatch"] = ("Game data does not match its manifest. Run Repair files.", "Dữ liệu game không khớp với tệp kê khai. Hãy chạy Sửa lỗi tệp game."),
+            ["ServerTabSaved"] = ("Saved Servers", "Server đã lưu"),
+            ["ServerTabLocalLan"] = ("Local & LAN", "Nội bộ & LAN"),
+            ["ServerTabCommunity"] = ("Community / Public Servers", "Server cộng đồng / công khai"),
+            ["ServerBadgeLocal"] = ("Local Server", "Server trên máy này"),
+            ["ServerBadgeLan"] = ("LAN Server", "Server mạng LAN"),
+            ["ServerBadgePublic"] = ("Public Directory", "Danh bạ công khai"),
+            ["RefreshingServers"] = ("Refreshing servers...", "Đang làm mới danh sách server..."),
+            ["DirectoryOfflineEmpty"] = ("Could not reach the public server directory. Showing saved and local/LAN servers.", "Không thể kết nối danh bạ server công khai. Đang hiển thị server đã lưu và nội bộ/LAN."),
+            ["AuthModeDirect"] = ("Direct Login", "Đăng nhập trực tiếp"),
+            ["AuthModeWeb"] = ("Web Login", "Đăng nhập web"),
+            ["AuthModeBothHint"] = ("Supports both Web SSO and direct in-game account login.", "Hỗ trợ cả đăng nhập SSO trên web và đăng nhập trực tiếp trong game."),
+            ["JoinUntrustedHostTitle"] = ("Confirm new server", "Xác nhận server mới"),
+            ["JoinUntrustedHostPrompt"] = ("Add and connect to \"{0}\" ({1}:{2})? Only proceed if you trust this server.", "Thêm và kết nối tới \"{0}\" ({1}:{2})? Chỉ tiếp tục nếu bạn tin tưởng server này."),
+            ["JoinUntrustedHostWarning"] = ("Untrusted join link blocked or cancelled. Your saved servers were not changed.", "Liên kết vào game chưa tin cậy đã bị chặn hoặc hủy. Danh sách server đã lưu vẫn được giữ nguyên."),
+            ["JoinUnsafeUrlBlocked"] = ("This server link uses an unsafe or unsupported address and was blocked for your protection.", "Liên kết server này dùng địa chỉ không an toàn hoặc không được hỗ trợ và đã bị chặn để bảo vệ bạn."),
+            ["TakeoverProtectionHint"] = ("Your saved servers and login credentials stay protected against unexpected host changes.", "Danh sách server đã lưu và thông tin đăng nhập của bạn được bảo vệ trước các thay đổi server ngoài ý muốn."),
         };
 
     /// <summary>

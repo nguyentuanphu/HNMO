@@ -328,9 +328,19 @@ public static class AttackableExtensions
             }
             else
             {
-                soulBarrierReduction = float.IsFinite(soulBarrierReduction)
-                    ? Math.Clamp(soulBarrierReduction, 0f, 0.9f)
-                    : 0f;
+                var seasonKey = HNMO.Interfaces.HnmoSeasonInstance.Current;
+                var policy = DeveloperHub.EvaluateFeaturePolicy();
+                var s6S9Cfg = LiveReload.QuirksAndFunSettingsStore.Load().S6S9Quirks;
+                if (SeasonRules.S6S9QuirksEvaluator.IsToggleActive(seasonKey, policy, s6S9Cfg, static c => c.LegacyManaShieldAndSwellLifeUncapped))
+                {
+                    soulBarrierReduction = SeasonRules.S6S9QuirksEvaluator.EvaluateManaShieldReduction(seasonKey, policy, s6S9Cfg, soulBarrierReduction);
+                }
+                else
+                {
+                    soulBarrierReduction = float.IsFinite(soulBarrierReduction)
+                        ? Math.Clamp(soulBarrierReduction, 0f, 0.9f)
+                        : 0f;
+                }
             }
 
             dmg = Math.Max(0, dmg - (int)(dmg * soulBarrierReduction));

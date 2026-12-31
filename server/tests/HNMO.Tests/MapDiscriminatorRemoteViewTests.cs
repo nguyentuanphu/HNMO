@@ -160,6 +160,32 @@ public class MapDiscriminatorRemoteViewTests
     /// </summary>
     internal static async ValueTask<(RemotePlayer Player, MemoryStream Output, GameMapDefinition Stage)> CreatePlayerInWorldAsync(ClientVersion clientVersion, int discriminator, bool enterOnStage, Action<Character>? prepareCharacter = null)
     {
+        var (player, output, _, character, stage) = Create(clientVersion, discriminator, enterOnStage, prepareCharacter);
+        await PlayerTestHelper.EnterWorldAsync(player, character).ConfigureAwait(false);
+        return (player, output, stage);
+    }
+
+    /// <summary>
+    /// Creates a remote player whose only character isn't selected yet.
+    /// </summary>
+    internal static async ValueTask<(RemotePlayer Player, MemoryStream Output, Mock<IConnection> Connection)> CreatePlayerInSelectionAsync(ClientVersion clientVersion, Action<Character> prepareCharacter)
+    {
+        var (player, output, connection, character, _) = Create(clientVersion, 0, false, prepareCharacter);
+        character.Name = "Saved";
+        var account = new Mock<Account> { CallBase = true };
+        account.Setup(a => a.Attributes).Returns(new List<StatAttribute>());
+        account.Setup(a => a.UnlockedCharacterClasses).Returns(new List<CharacterClass>());
+        account.Setup(a => a.Characters).Returns(new List<Character> { character });
+        account.Object.LoginName = "saved";
+        player.Account = account.Object;
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
+        return (player, output, connection);
+    }
+
+    private static (RemotePlayer Player, MemoryStream Output, Mock<IConnection> Connection, Character Character, GameMapDefinition Stage) Create(ClientVersion clientVersion, int discriminator, bool enterOnStage, Action<Character>? prepareCharacter)
+    {
         var configuration = PlayerTestHelper.CreateGameConfiguration();
 
         // The character information carries the experience of the next level and the maximum attack speed.
@@ -214,8 +240,7 @@ public class MapDiscriminatorRemoteViewTests
         connection.SetupGet(c => c.Output).Returns(new PrefilledPipeWriter(output));
         connection.SetupGet(c => c.OutputLock).Returns(new AsyncLock());
         var player = new RemotePlayer(gameServerContext, connection.Object, clientVersion);
-        await PlayerTestHelper.EnterWorldAsync(player, character).ConfigureAwait(false);
-        return (player, output, stage);
+        return (player, output, connection, character, stage);
     }
 
     /// <summary>
