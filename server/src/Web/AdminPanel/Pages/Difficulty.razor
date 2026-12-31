@@ -80,13 +80,19 @@ else if (this._current is { } current)
                 <table class="table table-sm mb-2">
                     <thead><tr><th>@L("Setting", "Mục")</th><th>@L("Now", "Hiện tại")</th><th>@L("Afterwards", "Sau đó")</th></tr></thead>
                     <tbody>
-                        @foreach (var (caption, before, after) in Lines(preview))
+                        @foreach (var (caption, before, after) in this.Lines(preview))
                         {
                             <tr><td>@caption</td><td>@before</td><td><strong>@after</strong></td></tr>
                         }
                     </tbody>
                 </table>
             </div>
+            @if (this.PreviewFinalExperienceRate(preview) is > 5000 and var finalExp && this._game is not null)
+            {
+                <div class="alert alert-danger py-2 mb-2" id="difficulty-high-exp-warning" role="alert">
+                    @string.Format(L("Warning: the final EXP rate will be ×{0} (above ×5,000), because the difficulty factor multiplies your server's own rate (×{1}).", "Cảnh báo: tỉ lệ EXP cuối cùng sẽ là ×{0} (trên ×5.000), vì hệ số độ khó nhân thêm vào tỉ lệ riêng của server bạn (×{1})."), Number(finalExp), Number(this._game.ExperienceRate))
+                </div>
+            }
             @if (preview.AreResetsOff)
             {
                 <p class="mb-2" id="difficulty-resets-off">@L("The reset tiers are switched off (page “Resets & Relife”), so their level and Zen have no effect until you switch them on.", "Các mức reset đang tắt (trang “Reset và relife”), nên cấp và Zen của chúng chưa có tác dụng cho tới khi bạn bật.")</p>

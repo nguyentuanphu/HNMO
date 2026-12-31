@@ -174,6 +174,22 @@ public class DifficultyPageTests
         Assert.That(page.ResetOptions.Tiers.Select(tier => tier.RequiredLevel), Is.EqualTo(new[] { 280, 320, 350 }));
     }
 
+    /// <summary>Preview shows final EXP rate before/after and warns when it exceeds 5,000x.</summary>
+    [Test]
+    public void PreviewShowsFinalExpRateAndWarnsAboveFiveThousand()
+    {
+        using var page = new World();
+        page.Harness.Game.ExperienceRate = 900;
+        var cut = page.Render();
+        cut.Find("#difficulty-choose-easy").Click();
+        cut.WaitForElement("#difficulty-preview", Timeout);
+
+        var previewText = cut.Find("#difficulty-preview").TextContent;
+        Assert.That(previewText, Does.Contain("900"));
+        Assert.That(previewText, Does.Contain("18,000"));
+        Assert.That(cut.Find("#difficulty-high-exp-warning").TextContent, Does.Contain("18,000"));
+    }
+
     private static void Choose(IRenderedComponent<Difficulty> cut, string button)
     {
         cut.Find(button).Click();

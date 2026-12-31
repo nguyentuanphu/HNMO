@@ -70,7 +70,12 @@ public partial class Difficulty : ComponentBase
         _ => L("Your own rates without a bonus, risky upgrades, expensive resets.", "Đúng tỉ lệ của bạn, không cộng thêm; ép đồ rủi ro, reset đắt."),
     };
 
-    private static IEnumerable<(string Caption, string Before, string After)> Lines(DifficultyPreview preview)
+    private double? PreviewFinalExperienceRate(DifficultyPreview preview) =>
+        this._game is { } game
+            ? game.ExperienceRate * (preview.IsActiveAfter ? preview.After.ExperiencePercent : 100) / 100.0
+            : null;
+
+    private IEnumerable<(string Caption, string Before, string After)> Lines(DifficultyPreview preview)
     {
         // Switched off is the same as 100 % everywhere.
         var standard = new DifficultyConfiguration();
@@ -94,6 +99,14 @@ public partial class Difficulty : ComponentBase
 
         foreach (var (caption, old, next) in lines.Where(line => line.Before != line.After))
         {
+            if (caption == L("Experience", "Kinh nghiệm") && this._game is { } game)
+            {
+                yield return (
+                    L("Final EXP rate (your rate × difficulty)", "Tỉ lệ EXP cuối cùng (tỉ lệ của bạn × độ khó)"),
+                    $"×{Number(game.ExperienceRate * old / 100.0)}",
+                    $"×{Number(game.ExperienceRate * next / 100.0)}");
+            }
+
             yield return (caption, Percent(old), Percent(next));
         }
 
