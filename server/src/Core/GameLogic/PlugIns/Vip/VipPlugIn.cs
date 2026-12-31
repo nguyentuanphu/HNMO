@@ -442,31 +442,7 @@ public class VipPlugIn : IFeaturePlugIn, IExperienceCalculationPlugIn, ISupportC
         }
 
         using var reader = player.GameContext.PersistenceContextProvider.CreateNewPlayerContext(player.GameContext.Configuration);
-        var pending = await reader.GetPendingCashShopCoinGrantsAsync(accountId).ConfigureAwait(false);
-        if (pending.Any(g => string.Equals(g.Reference, grantRef, StringComparison.Ordinal)))
-        {
-            return true;
-        }
-
-        const int pageSize = 100;
-        var offset = 0;
-        while (true)
-        {
-            var page = await reader.GetCashShopCoinHistoryAsync(accountId, offset, pageSize).ConfigureAwait(false);
-            if (page.Any(g => string.Equals(g.Reference, grantRef, StringComparison.Ordinal)))
-            {
-                return true;
-            }
-
-            if (page.Count < pageSize)
-            {
-                break;
-            }
-
-            offset += page.Count;
-        }
-
-        return false;
+        return await reader.HasCashShopCoinGrantAsync(accountId, grantRef).ConfigureAwait(false);
     }
 
     private static bool SupportsCashShop(Player player)

@@ -872,31 +872,8 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
     }
 
     private static async ValueTask<bool> HasDurableCoinGrantAsync(IPlayerContext context, Guid accountId, string referenceId)
-    {
-        var pending = await context.GetPendingCashShopCoinGrantsAsync(accountId).ConfigureAwait(false);
-        if (pending.Any(g => string.Equals(g.Reference, referenceId, StringComparison.Ordinal)))
-        {
-            return true;
-        }
-
-        const int pageSize = 100;
-        var offset = 0;
-        while (true)
-        {
-            var page = await context.GetCashShopCoinHistoryAsync(accountId, offset, pageSize).ConfigureAwait(false);
-            if (page.Any(g => string.Equals(g.Reference, referenceId, StringComparison.Ordinal)))
-            {
-                return true;
-            }
-
-            if (page.Count < pageSize)
-            {
-                return false;
-            }
-
-            offset += page.Count;
-        }
-    }
+        => !string.IsNullOrWhiteSpace(referenceId)
+            && await context.HasCashShopCoinGrantAsync(accountId, referenceId).ConfigureAwait(false);
 
     private static async ValueTask<MarketSaveOutcome> GrantDurableCoinsAsync(
         IPersistenceContextProvider persistenceContextProvider,

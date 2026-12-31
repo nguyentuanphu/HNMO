@@ -145,6 +145,12 @@ public class PlayerInMemoryContext(InMemoryRepositoryProvider provider, Action<F
     }
 
     /// <inheritdoc />
+    public async ValueTask<bool> HasCashShopCoinGrantAsync(Guid accountId, string reference, CancellationToken cancellationToken = default)
+        => !string.IsNullOrWhiteSpace(reference)
+            && (await this.GetAsync<CashShopCoinGrant>(cancellationToken).ConfigureAwait(false))
+                .Any(x => x.AccountId == accountId && string.Equals(x.Reference, reference, StringComparison.Ordinal));
+
+    /// <inheritdoc />
     /// <remarks>Unconfirmed: two keys which differ only in upper and lower case are an error here.</remarks>
     public async ValueTask<IReadOnlyDictionary<string, int>> GetJewelBankBalancesAsync(Guid accountId, CancellationToken cancellationToken = default)
         => (await this.GetAsync<JewelBankBalance>(cancellationToken).ConfigureAwait(false)).Where(x => x.AccountId == accountId && x.Count > 0).ToDictionary(x => x.JewelKey, x => x.Count, StringComparer.OrdinalIgnoreCase);

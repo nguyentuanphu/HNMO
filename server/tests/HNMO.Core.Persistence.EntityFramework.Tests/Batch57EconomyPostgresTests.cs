@@ -154,10 +154,22 @@ internal sealed class Batch57EconomyPostgresTests
             await tx.CommitAsync().ConfigureAwait(false);
         }
 
-        // 2. After commit, fresh context sees the receipt, and inserting the same Reference again fails with unique violation (23505).
+        // 2. After commit, fresh context sees the receipt via indexed HasCashShopCoinGrantAsync, and duplicate Reference fails with 23505.
         using (var freshRead = new EntityDataContext(db.Options))
         {
             Assert.That(await freshRead.Set<Stored.CashShopCoinGrant>().AsNoTracking().AnyAsync(x => x.Reference == buyRef).ConfigureAwait(false), Is.True);
+            using var readerAccount = new AccountContext(db.Options);
+            var readerProvider = new CacheAwareRepositoryProvider(() => readerAccount, () => new EntityDataContext(db.Options));
+            using var readerCtx = new PlayerContext(readerAccount, readerProvider, NullLogger<PlayerContext>.Instance);
+            var foundOwn = await readerCtx.HasCashShopCoinGrantAsync(accountId, buyRef).ConfigureAwait(false);
+            var foundOtherAccount = await readerCtx.HasCashShopCoinGrantAsync(Guid.NewGuid(), buyRef).ConfigureAwait(false);
+            var foundMissing = await readerCtx.HasCashShopCoinGrantAsync(accountId, "vip:buy:b57mv:missing").ConfigureAwait(false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(foundOwn, Is.True);
+                Assert.That(foundOtherAccount, Is.False);
+                Assert.That(foundMissing, Is.False);
+            });
             freshRead.Add(NewGrant(accountId, -100, buyRef, "vip_buy_replay"));
             var ex = Assert.ThrowsAsync<DbUpdateException>(async () => await freshRead.SaveChangesAsync().ConfigureAwait(false));
             Assert.That((ex?.InnerException as PostgresException)?.SqlState, Is.EqualTo("23505"));

@@ -132,6 +132,13 @@ public interface IPlayerContext : IContext
     /// <returns>The coins.</returns>
     ValueTask<IReadOnlyList<CashShopCoinGrant>> GetCashShopCoinHistoryAsync(Guid accountId, int offset, int maximumCount, CancellationToken cancellationToken = default);
 
+    /// <summary>Checks whether a pending or historical coin grant with the exact <paramref name="reference"/> exists for <paramref name="accountId"/> using an indexed lookup.</summary>
+    /// <param name="accountId">The identifier of the account.</param>
+    /// <param name="reference">The unique grant reference.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns><c>true</c> if a matching pending or historical grant exists; otherwise <c>false</c>.</returns>
+    ValueTask<bool> HasCashShopCoinGrantAsync(Guid accountId, string reference, CancellationToken cancellationToken = default);
+
     /// <summary>Gets the jewels of an account.</summary>
     /// <param name="accountId">The identifier of the account.</param>
     /// <param name="cancellationToken">The cancellation token.</param>

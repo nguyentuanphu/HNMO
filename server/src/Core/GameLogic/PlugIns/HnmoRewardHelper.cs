@@ -89,44 +89,14 @@ internal static class HnmoRewardHelper
     public static DateOnly GetLocalDate(DateTime utcNow, string? timeZoneId)
         => DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utcNow, DateTimeKind.Utc), ResolveTimeZone(timeZoneId)));
 
-    /// <summary>Checks all pending grants and full grant history pages for <paramref name="grantRef"/>.</summary>
+    /// <summary>Checks for <paramref name="grantRef"/> using an indexed lookup across pending and historical grants.</summary>
     /// <param name="player">The player.</param>
     /// <param name="accountId">The account id.</param>
     /// <param name="grantRef">The grant reference string.</param>
     /// <returns><c>true</c> if any matching pending or historical grant exists.</returns>
     public static async ValueTask<bool> HasCoinGrantReferenceAsync(Player player, Guid accountId, string grantRef)
-    {
-        if (string.IsNullOrWhiteSpace(grantRef))
-        {
-            return false;
-        }
-
-        var pending = await player.PersistenceContext.GetPendingCashShopCoinGrantsAsync(accountId).ConfigureAwait(false);
-        if (pending.Any(g => string.Equals(g.Reference, grantRef, StringComparison.Ordinal)))
-        {
-            return true;
-        }
-
-        const int pageSize = 100;
-        var offset = 0;
-        while (true)
-        {
-            var page = await player.PersistenceContext.GetCashShopCoinHistoryAsync(accountId, offset, pageSize).ConfigureAwait(false);
-            if (page.Any(g => string.Equals(g.Reference, grantRef, StringComparison.Ordinal)))
-            {
-                return true;
-            }
-
-            if (page.Count < pageSize)
-            {
-                break;
-            }
-
-            offset += page.Count;
-        }
-
-        return false;
-    }
+        => !string.IsNullOrWhiteSpace(grantRef)
+            && await player.PersistenceContext.HasCashShopCoinGrantAsync(accountId, grantRef).ConfigureAwait(false);
 
     /// <summary>Writes a unique-reference <see cref="CashShopCoinGrant"/> and applies it via normal coin save, distinguishing duplicate references from failures.</summary>
     /// <param name="player">The player.</param>

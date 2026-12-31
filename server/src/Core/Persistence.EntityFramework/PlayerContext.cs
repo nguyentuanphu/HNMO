@@ -171,6 +171,13 @@ public class PlayerContext(AccountContext context, CacheAwareRepositoryProvider 
     }
 
     /// <inheritdoc />
+    public async ValueTask<bool> HasCashShopCoinGrantAsync(Guid accountId, string reference, CancellationToken cancellationToken = default)
+        => !string.IsNullOrWhiteSpace(reference)
+            && await this.Context.Set<Stored.CashShopCoinGrant>().AsNoTracking()
+                .AnyAsync(x => x.Reference == reference && x.AccountId == accountId, cancellationToken)
+                .ConfigureAwait(false);
+
+    /// <inheritdoc />
     /// <remarks>Keys which only differ in upper and lower case are stored apart, but the result has their sum.</remarks>
     public async ValueTask<IReadOnlyDictionary<string, int>> GetJewelBankBalancesAsync(Guid accountId, CancellationToken cancellationToken = default)
         => (await this.Context.Set<Stored.JewelBankBalance>().AsNoTracking().Where(x => x.AccountId == accountId && x.Count > 0)
