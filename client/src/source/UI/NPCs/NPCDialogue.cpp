@@ -5,6 +5,7 @@
 #include "stdafx.h"
 #include "UI/NPCs/NPCDialogue.h"
 #include "Diagnostics/CrashTelemetryHandoff.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "I18N/All.h"
 
 #include "Core/Platform/CrtDbg.h"
@@ -185,7 +186,9 @@ bool CNPCDialogue::UpdateKeyEvent()
 
 bool CNPCDialogue::Update()
 {
-    Diagnostics::GlobalIncidentWatchdog().PollTimeouts(Diagnostics::MonotonicNowMs());
+    Diagnostics::GlobalIncidentWatchdog().PollTimeouts(
+        Diagnostics::MonotonicNowMs(),
+        GameLogic::SeasonNine::SeasonKeyForRealm(GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm()));
     SyncRmlModel();
     return true;
 }

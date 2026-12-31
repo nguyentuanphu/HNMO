@@ -23,6 +23,7 @@
 #include "Core/Platform/OneTimeLoginTicket.h"
 #include "Core/Utilities/VersionFiles.h"
 #include "Data/SeasonData/SeasonDataRoot.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
 
 #define WIN32_LEAN_AND_MEAN
 #define WIN32_EXTRA_LEAN
@@ -2158,7 +2159,9 @@ bool StartClient(char* szCmdLine)
         [](std::string_view kind, std::string_view phase, std::string_view detail)
         {
             const std::string combined = std::string(kind) + ": " + std::string(detail);
-            Diagnostics::GlobalCrashTelemetryHandoff().RecordCrashHandoff(0xC0000409u, phase, combined);
+            const std::string_view activeSeason =
+                GameLogic::SeasonNine::SeasonKeyForRealm(GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm());
+            Diagnostics::GlobalCrashTelemetryHandoff().RecordCrashHandoff(0xC0000409u, phase, combined, activeSeason);
             const std::string redacted = Diagnostics::RedactSensitiveText(combined);
             if (kind == "crt_invalid_parameter")
             {
@@ -2224,7 +2227,8 @@ bool StartClient(char* szCmdLine)
             telemetryDir,
             Core::Text::ToUtf8(Core::Build::ResolveDisplayVersion(lpszExeVersion)));
         const auto seal = Diagnostics::VerifyRunningExecutableCopyrightSeal(
-            &Diagnostics::GlobalCrashTelemetryHandoff());
+            &Diagnostics::GlobalCrashTelemetryHandoff(),
+            GameLogic::SeasonNine::SeasonKeyForRealm(GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm()));
         if (!seal.ok)
         {
             g_ErrorReport.Write(L"> Copyright seal verification failed: %hs\r\n", seal.code.c_str());
