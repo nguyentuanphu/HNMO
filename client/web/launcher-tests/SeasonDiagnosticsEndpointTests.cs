@@ -160,7 +160,8 @@ public sealed class SeasonDiagnosticsEndpointTests
         Assert.That(blocked.BlockersEn, Has.Some.Contains("local drive"));
         Assert.That(blocked.BlockersVi, Has.Some.Contains("ổ đĩa cục bộ"));
 
-        var local = GameLauncher.EvaluateStartPreflight(@"C:\HNMO\save");
+        var localPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "HNMO", "save");
+        var local = GameLauncher.EvaluateStartPreflight(localPath);
         Assert.That(local.CanStart, Is.True);
         Assert.That(local.BlockersEn, Is.Empty);
     }
