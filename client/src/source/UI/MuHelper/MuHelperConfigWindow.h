@@ -94,6 +94,8 @@ namespace mu::ui::window
         Rml::String uapSparkle, uapBossFocus, uapTargetPriority, uapRareDrops, uapDepositJewels;
         Rml::String uapPatrol, uapPatrolIdle, uapAddSpot, uapClearSpots;
         Rml::String statTime, statKills, statExp, statZen, statTrips, uapResetStats, uapAutopick;
+        Rml::String appliesChar, secSkills, secRange, skillMain, skill1, skill2, skillSupport;
+        Rml::String attackRange, rangeUnit, origPosDesc, counterRanged, usePetDesc;
     };
 
     struct MuHelperHnmoModel

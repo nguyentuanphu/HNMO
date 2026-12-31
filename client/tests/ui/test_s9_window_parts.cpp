@@ -66,8 +66,8 @@ const std::vector<S9Window>& Windows()
         {"store_search", {"#btn_exit", ".s9-btn"}},
         {"option_window", {".opt-close", ".opt-nav-item", ".opt-toggle", ".opt-slider", ".opt-slider-thumb",
                            ".option-dropdown-value", ".option-dropdown-list", ".opt-tuning-reset"}},
-        {"mu_helper_config", {"#btn_exit", "#btn_helper_toggle", ".hnmo-preset", ".mhc-sec-head", ".checkbox-box", ".mh-slot",
-                              ".mhc-mini-chip", ".hnmo-num", ".hnmo-btn", ".mh-btn-plus", ".mh-btn-minus", "#btn_save", "#btn_init"}},
+        {"mu_helper_config", {"#btn_exit", "#btn_helper_toggle", ".hnmo-preset", ".ap-h2", ".ap-switch", ".mh-slot",
+                              ".hnmo-num", ".ap-btn", ".ap-step-btn", "#btn_save", "#btn_init"}},
         {"friend_shell", {"#btn_close", "#btn_minimize", "#tabs .btn", "#reject .check", ".headers", ".row .check",
                           ".row .read_state", ".actions .btn"}},
         {"storage_ext", {"#btn_exit", "#frame_corner_close"}},
@@ -1033,7 +1033,7 @@ TEST_CASE("Season 9 mu_helper_config exposes unified Ultimate AutoPlay controls 
         "#sec_patrol_social .hnmo-row.hidden");
     CHECK(hiddenRows.empty());
 
-    for (const char* clsSelector : {".hnmo-divider", ".hnmo-hint"})
+    for (const char* clsSelector : {".ap-hr", ".ap-sub"})
     {
         CAPTURE(std::string(clsSelector));
         Rml::ElementList els;

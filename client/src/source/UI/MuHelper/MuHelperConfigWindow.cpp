@@ -117,10 +117,10 @@ namespace
         l.potion = Narrow(I18N::Game::Potion);
         l.potionPct = Tx("Potion HP <= (%)", "Bình Máu HP <= (%)");
         l.healPct = Tx("Heal/Drain HP <= (%)", "Hồi máu HP <= (%)");
-        l.longDistance = Narrow(I18N::Game::LongDistanceCounterAttack);
-        l.origPosition = Narrow(I18N::Game::OriginalPosition);
+        l.origPosition = Tx("Return to start", "Về lại chỗ cũ");
+        l.longDistance = Tx("Counter ranged", "Đánh trả quái tầm xa");
         l.delay = Narrow(I18N::Game::Delay);
-        l.condition = Narrow(I18N::Game::Con);
+        l.condition = Tx("Condition", "Điều kiện");
         l.condNear = Tx("Nearby", "Quái gần");
         l.condAtk = Tx("Attacking", "Bị đánh");
         l.cond2 = "2+";
@@ -190,8 +190,20 @@ namespace
         l.statTrips = Tx("Town trips", "Số lần về thành");
         l.uapResetStats = Tx("Reset Stats", "Đặt lại thống kê");
         l.uapAutopick = Tx("Auto-pick best skills", "Tự chọn kỹ năng tốt nhất");
-        l.policyDisabledNotice = Tx("Ultimate & Off-Level features follow host server policy.",
-                                    "Tính năng Ultimate & Off-Level tuân theo cấu hình máy chủ.");
+        l.appliesChar = Tx("Applies to this character", "Áp dụng cho nhân vật này");
+        l.secSkills = Tx("Skills", "Kỹ năng");
+        l.secRange = Tx("Range", "Phạm vi");
+        l.skillMain = Tx("Main attack", "Đánh chính");
+        l.skill1 = Tx("Skill 1", "Kỹ năng 1");
+        l.skill2 = Tx("Skill 2", "Kỹ năng 2");
+        l.skillSupport = Tx("Support", "Hỗ trợ");
+        l.attackRange = Tx("Attack range", "Đánh trong tầm");
+        l.rangeUnit = Tx("tiles", "ô");
+        l.origPosDesc = Tx("Return after moving more than 8 tiles", "Quay về sau khi đi xa hơn 8 ô");
+        l.counterRanged = Tx("Counter ranged", "Đánh trả quái tầm xa");
+        l.usePetDesc = Tx("Attack together with owner", "Tự đánh cùng chủ");
+        l.policyDisabledNotice = Tx("Advanced features follow host server policy.",
+                                    "Tính năng nâng cao tuân theo cấu hình máy chủ.");
         l.offlevelButton = Tx("Start Offline Leveling (/offlevel)", "Bật Cày Offline (/offlevel)");
         l.offlevelHint = Tx("Disconnects safely while keeping AutoPlay running offline.",
                             "Ngắt kết nối an toàn và tiếp tục tự cày trên máy chủ.");
@@ -976,9 +988,6 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
 
     c.Bind("hunt_range", &model.huntRange);
     c.Bind("pick_range", &model.pickRange);
-    c.Bind("raven_mode", &model.ravenMode);
-    c.Bind("skill2_sub_con", &model.skill2SubCon);
-    c.Bind("skill3_sub_con", &model.skill3SubCon);
 
     auto features = c.RegisterStruct<MuHelperConfigFeatures>();
     features.RegisterMember("skill3", &MuHelperConfigFeatures::skill3);
@@ -1033,9 +1042,6 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     slots.RegisterMember("s5", &MuHelperSlotIcons::s5);
     c.Bind("slots", &model.slots);
 
-    c.Bind("distance_time", &model.distanceTime);
-    c.Bind("skill2_delay", &model.skill2Delay);
-    c.Bind("skill3_delay", &model.skill3Delay);
     c.Bind("potion_pct", &model.potionPct);
     c.Bind("heal_pct", &model.healPct);
     c.Bind("party_heal_pct", &model.partyHealPct);
@@ -1193,6 +1199,18 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     labels.RegisterMember("uap_clear_spots", &MuHelperConfigLabels::uapClearSpots);
     labels.RegisterMember("stat_time", &MuHelperConfigLabels::statTime);
     labels.RegisterMember("stat_kills", &MuHelperConfigLabels::statKills);
+    labels.RegisterMember("applies_char", &MuHelperConfigLabels::appliesChar);
+    labels.RegisterMember("sec_skills", &MuHelperConfigLabels::secSkills);
+    labels.RegisterMember("sec_range", &MuHelperConfigLabels::secRange);
+    labels.RegisterMember("skill_main", &MuHelperConfigLabels::skillMain);
+    labels.RegisterMember("skill_1", &MuHelperConfigLabels::skill1);
+    labels.RegisterMember("skill_2", &MuHelperConfigLabels::skill2);
+    labels.RegisterMember("skill_support", &MuHelperConfigLabels::skillSupport);
+    labels.RegisterMember("attack_range", &MuHelperConfigLabels::attackRange);
+    labels.RegisterMember("range_unit", &MuHelperConfigLabels::rangeUnit);
+    labels.RegisterMember("orig_pos_desc", &MuHelperConfigLabels::origPosDesc);
+    labels.RegisterMember("counter_ranged", &MuHelperConfigLabels::counterRanged);
+    labels.RegisterMember("use_pet_desc", &MuHelperConfigLabels::usePetDesc);
     labels.RegisterMember("stat_exp", &MuHelperConfigLabels::statExp);
     labels.RegisterMember("stat_zen", &MuHelperConfigLabels::statZen);
     labels.RegisterMember("stat_trips", &MuHelperConfigLabels::statTrips);
@@ -1227,18 +1245,6 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
         {
             if (args.size() == 1)
                 OnToggle(args[0].Get<Rml::String>());
-        });
-    c.BindEventCallback("muhelper_skill_sub",
-        [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
-        {
-            if (args.size() == 2)
-                OnSkillSubCon(args[0].Get<int>(-1), args[1].Get<int>(-1));
-        });
-    c.BindEventCallback("muhelper_raven_mode",
-        [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
-        {
-            if (args.size() == 1)
-                UI::MuHelper::StagedConfig().iDarkRavenMode = args[0].Get<int>(PET_ATTACK_CEASE);
         });
     c.BindEventCallback("muhelper_button",
         [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)

@@ -1791,21 +1791,17 @@ TEST_CASE("EN+VI desktop QC fixes prevent overflow, clipping, tofu glyphs, and o
     const std::string classicThemeIni = UI::Tests::ReadFile(root / "themes" / "classic" / "theme.ini");
     CHECK(classicThemeIni.find("in_game_shop.rml=10.62") != std::string::npos);
 
-    // AutoPlay 5-Tab: spacious 360px single-row 5-tab bar across Legacy, Classic, and S9; razor-sharp ninepatch + dark recessed MU checkboxes.
+    // AutoPlay 5-Tab: 280dp (560px at 1920x1080) single-row 5-tab bar across Legacy, Classic, and Modern/S9.
     const std::string legacyMhcRcss = UI::Tests::ReadFile(root / "themes" / "legacy" / "mu_helper_config.rcss");
-    CHECK(legacyMhcRcss.find("#panel { width: 360px; height: 429px;") != std::string::npos);
-    CHECK(legacyMhcRcss.find(".mhc-tab-bar { display: flex; flex-direction: row; flex-wrap: nowrap;") != std::string::npos);
-    CHECK(legacyMhcRcss.find(".mhc-tab.active { decorator: image(mhc-sec-on fill); }") != std::string::npos);
-    CHECK(legacyMhcRcss.find("decorator: image(mh-check-off);") != std::string::npos);
-    CHECK(legacyMhcRcss.find("ninepatch(mhc-bigbtn, mhc-bigbtn-inner)") != std::string::npos);
-    CHECK(legacyMhcRcss.find("color: #ffe0a0; font-weight: bold;") != std::string::npos);
+    CHECK(legacyMhcRcss.find("width: 280px;") != std::string::npos);
+    CHECK(legacyMhcRcss.find(".ap-tabs.mhc-tab-bar {") != std::string::npos);
+    CHECK(legacyMhcRcss.find("flex-wrap: nowrap;") != std::string::npos);
     const std::string classicMhcRcss = UI::Tests::ReadFile(root / "themes" / "classic" / "mu_helper_config.rcss");
-    CHECK(classicMhcRcss.find("#panel { width: 360px; height: 433px; }") != std::string::npos);
-    CHECK(classicMhcRcss.find(".mhc-tab-bar { display: flex; flex-direction: row; flex-wrap: nowrap;") != std::string::npos);
-    CHECK(classicMhcRcss.find("decorator: image(mhc-classic-plate fill); image-color: #706658;") != std::string::npos);
-    CHECK(classicMhcRcss.find("#panel .mh-btn-igs#btn_save { left: 218px;") != std::string::npos);
-    const std::string s9WindowsRcss = UI::Tests::ReadFile(root / "themes" / "s9" / "s9_windows.rcss");
-    CHECK(s9WindowsRcss.find(".s9w-mu_helper_config .mhc-tab-bar { display: flex; flex-direction: row; flex-wrap: nowrap;") != std::string::npos);
+    CHECK(classicMhcRcss.find("width: 280px;") != std::string::npos);
+    CHECK(classicMhcRcss.find("flex-wrap: nowrap;") != std::string::npos);
+    const std::string modernMhcRcss = UI::Tests::ReadFile(root / "themes" / "modern" / "mu_helper_config.rcss");
+    CHECK(modernMhcRcss.find("width: 280px;") != std::string::npos);
+    CHECK(modernMhcRcss.find("flex-wrap: nowrap;") != std::string::npos);
     const std::string themeSelectionCpp = UI::Tests::ReadFile(clientSrc / "UI" / "Theme" / "ThemeSelection.cpp");
     CHECK(themeSelectionCpp.find("ResolvePlayerThemeName(name)") != std::string::npos);
 

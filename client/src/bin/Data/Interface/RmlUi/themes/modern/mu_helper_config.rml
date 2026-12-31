@@ -1,32 +1,23 @@
 ﻿<rml>
 <head>
-	<title>MU Helper</title>
+	<title>Auto Play</title>
 	<link type="text/rcss" href="base.rcss"/>
-	<link type="text/rcss" href="docked_panel_frame.rcss"/>
 	<link type="text/rcss" href="skill_icons.rcss"/>
 	<link type="text/rcss" href="master_skill_icons.rcss"/>
 	<link type="text/rcss" href="mu_helper_common.rcss"/>
 	<link type="text/rcss" href="mu_helper_config.rcss"/>
 </head>
 <body>
-	<div id="panel" data-model="mu_helper_config">
-		<div class="modern-shell-edge"></div>
-		<div class="modern-groove"></div>
-		<div class="modern-header-rail-px docked-header-rail-fill">
-			<div class="modern-joint-px"></div>
-			<div class="docked-rail-accent"></div>
-		</div>
-
-		<span id="title" class="mh-text mh-center mh-bold mh-title">{{labels.title}}</span>
-
-		<div id="mhc_main">
+	<div id="panel" class="ap-win ap-s6" data-model="mu_helper_config">
+		<div id="mhc_main" class="ap-inner">
 			<div id="mhc_sticky_top">
-				<div class="mhc-status-bar">
-					<span id="mhc_status_chip" class="mh-text mhc-chip" data-class-active="helper_active">{{status_text}}</span>
-					<div id="btn_helper_toggle" class="mhc-chip-btn" data-class-active="helper_active" data-event-click="muhelper_button('toggle_helper')"><span class="mh-text">{{toggle_helper_label}}</span></div>
+				<div id="mhc_header" class="ap-hd">
+					<span id="title" class="ap-title" data-style-font-size="text_px + 'px'">{{labels.title}}</span>
+					<span id="mhc_status_chip" class="ap-run" data-class-active="helper_active">{{status_text}}</span>
+					<div id="btn_helper_toggle" class="ap-btn ap-btn-primary" data-class-active="helper_active" data-event-click="muhelper_button('toggle_helper')"><span class="mh-text">{{toggle_helper_label}}</span></div>
+					<div id="btn_exit" class="ap-close" data-event-click="muhelper_button('close')" data-attr-data-hint="labels.close_tip"><span class="mh-text">×</span></div>
 				</div>
-				<div id="mhc_tier" class="mh-text hnmo-tier">{{hnmo.tier_label}}</div>
-				<div id="mhc_tabs" class="mhc-tab-bar">
+				<div id="mhc_tabs" class="ap-tabs mhc-tab-bar">
 					<div id="mh_tab_0" class="mhc-tab" data-class-active="active_tab == 0" data-event-click="muhelper_tab(0)"><span class="mh-text">{{labels.tab_hunting}}</span></div>
 					<div id="mh_tab_1" class="mhc-tab" data-class-active="active_tab == 1" data-event-click="muhelper_tab(1)"><span class="mh-text">{{labels.tab_recovery}}</span></div>
 					<div id="mh_tab_2" class="mhc-tab" data-class-active="active_tab == 2" data-event-click="muhelper_tab(2)"><span class="mh-text">{{labels.tab_obtain}}</span></div>
@@ -35,203 +26,202 @@
 				</div>
 			</div>
 
-			<div id="mhc_body" class="scroll-pane">
-				<!-- Tab 1: Hunting / Combat & Skills -->
+			<div id="mhc_body" class="ap-pg scroll-pane">
+				<!-- Tab 1: Combat -->
 				<div id="tab_panel_hunting" class="mhc-tab-panel" data-class-hidden="active_tab != 0">
-					<div id="sec_combat" class="mhc-sec">
-						<div class="mhc-sec-head"><span class="mh-text mh-bold">{{labels.sec_combat}}</span></div>
-						<div class="mhc-sec-body">
-							<div id="box_h_range" class="mh-box mhc-group mhc-range"><div class="b b-fill"></div>
-								<div class="mhc-content mhc-range-row">
-									<span id="h_range_label" class="mh-text mhc-range-label">{{labels.range}}</span>
-									<span id="h_range_digit" class="mh-text mh-range-digit">{{hunt_range}}</span>
-									<div class="mhc-steps-row">
-										<div id="btn_hunt_minus" class="mh-btn-minus modern-btn-px" data-event-click="muhelper_button('hunt_minus')"><span class="mh-glyph">&#8722;</span></div>
-										<div id="btn_hunt_add" class="mh-btn-plus modern-btn-px" data-event-click="muhelper_button('hunt_add')"><span class="mh-glyph">+</span></div>
-									</div>
-								</div>
+					<div id="sec_combat" class="ap-sec">
+						<div class="ap-h2"><span class="mh-text">{{labels.sec_skills}}</span></div>
+						<div class="ap-sk-row">
+							<div class="ap-sk-col">
+								<div id="slot_0" class="mh-slot ap-sk-box" data-event-click="muhelper_slot(0)" data-event-mouseup="muhelper_slot_clear(0)"><div class="mh-slot-icon" data-style-decorator="slots.s0"></div><span class="ap-sk-plus" data-class-hidden="slots.s0 != 'none'">+</span></div>
+								<span id="basic_skill_label" class="ap-sk-name">{{labels.skill_main}}</span>
 							</div>
-							<div id="box_h_movement" class="mh-box mhc-group mhc-movement"><div class="b b-fill"></div>
-								<div class="mhc-content">
-									<div id="cb_long_distance" class="mh-check"><div class="checkbox-box modern-checkbox-px" data-class-checked="checks.long_distance" data-event-click="muhelper_toggle('long_distance')"></div><span class="mh-text checkbox-label">{{labels.long_distance}}</span></div>
-									<div class="mhc-wrap"><div id="cb_orig_position" class="mh-check"><div class="checkbox-box modern-checkbox-px" data-class-checked="checks.orig_position" data-event-click="muhelper_toggle('orig_position')"></div><span class="mh-text checkbox-label">{{labels.orig_position}}</span></div><div class="mhc-inline"><span id="distance_label" class="mh-text">{{labels.distance}}</span><div class="mhc-number"><div id="distance_plate" class="mh-number-plate"></div><input id="distance_time" type="text" class="text-field text-field--numeric mh-field" data-value="distance_time"/></div><span id="distance_unit" class="mh-text">{{labels.seconds}}</span></div></div>
-								</div>
+							<div class="ap-sk-col">
+								<div id="slot_1" class="mh-slot ap-sk-box" data-event-click="muhelper_slot(1)" data-event-mouseup="muhelper_slot_clear(1)"><div class="mh-slot-icon" data-style-decorator="slots.s1"></div><span class="ap-sk-plus" data-class-hidden="slots.s1 != 'none'">+</span></div>
+								<span id="activation1_label" class="ap-sk-name">{{labels.skill_1}}</span>
 							</div>
-							<div id="box_h_skills" class="mh-box mhc-group mhc-skills"><div class="b b-fill"></div>
-								<div class="mhc-content">
-									<div class="mhc-skill-row">
-										<div class="mhc-slot-col"><span id="basic_skill_label" class="mh-text">{{labels.basic_skill}}</span><div id="slot_0" class="mh-slot slot slot--filled" data-event-click="muhelper_slot(0)" data-event-mouseup="muhelper_slot_clear(0)"><div class="mh-slot-icon" data-style-decorator="slots.s0"></div></div></div>
-										<div class="mhc-slot-col"><span id="activation1_label" class="mh-text">{{labels.activation_skill1}}</span><div id="slot_1" class="mh-slot slot slot--filled" data-event-click="muhelper_slot(1)" data-event-mouseup="muhelper_slot_clear(1)"><div class="mh-slot-icon" data-style-decorator="slots.s1"></div></div></div>
-									</div>
-									<div class="mhc-opts-block">
-										<div class="mhc-wrap"><div id="cb_skill2_delay" class="mh-check"><div class="checkbox-box modern-checkbox-px" data-class-checked="checks.skill2_delay" data-event-click="muhelper_toggle('skill2_delay')"></div><span class="mh-text checkbox-label">{{labels.delay}}</span></div><div class="mhc-inline"><div class="mhc-number"><div id="skill2_plate" class="mh-number-plate"></div><input id="skill2_delay" type="text" class="text-field text-field--numeric mh-field" data-value="skill2_delay"/></div><span id="skill2_unit" class="mh-text">{{labels.seconds}}</span></div></div>
-										<div class="mhc-wrap"><div id="cb_skill2_condition" class="mh-check"><div class="checkbox-box modern-checkbox-px" data-class-checked="checks.skill2_condition" data-event-click="muhelper_toggle('skill2_condition')"></div><span class="mh-text checkbox-label">{{labels.condition}}</span></div></div>
-										<div class="mhc-cond-bar" data-class-collapsed="!checks.skill2_condition">
-											<div class="mhc-mini-chip" data-class-active="checks.skill2_pre_near" data-event-click="muhelper_toggle('skill2_pre_near')"><span class="mh-text">{{labels.cond_near}}</span></div>
-											<div class="mhc-mini-chip" data-class-active="checks.skill2_pre_atk" data-event-click="muhelper_toggle('skill2_pre_atk')"><span class="mh-text">{{labels.cond_atk}}</span></div>
-											<div class="mhc-mini-chip" data-class-active="skill2_sub_con == 0" data-event-click="muhelper_skill_sub(1, 0)"><span class="mh-text">{{labels.cond_2}}</span></div>
-											<div class="mhc-mini-chip" data-class-active="skill2_sub_con == 1" data-event-click="muhelper_skill_sub(1, 1)"><span class="mh-text">{{labels.cond_3}}</span></div>
-											<div class="mhc-mini-chip" data-class-active="skill2_sub_con == 2" data-event-click="muhelper_skill_sub(1, 2)"><span class="mh-text">{{labels.cond_4}}</span></div>
-											<div class="mhc-mini-chip" data-class-active="skill2_sub_con == 3" data-event-click="muhelper_skill_sub(1, 3)"><span class="mh-text">{{labels.cond_5}}</span></div>
-										</div>
-									</div>
-									<div class="mhc-skill-row" data-class-hidden="!features.skill3">
-										<div class="mhc-slot-col" data-class-hidden="!features.skill3"><span id="activation2_label" class="mh-text" data-class-hidden="!features.skill3">{{labels.activation_skill2}}</span><div id="slot_2" class="mh-slot slot slot--filled" data-class-hidden="!features.skill3" data-event-click="muhelper_slot(2)" data-event-mouseup="muhelper_slot_clear(2)"><div class="mh-slot-icon" data-style-decorator="slots.s2"></div></div></div>
-										<div class="mhc-opts" data-class-hidden="!features.skill3">
-											<div class="mhc-wrap"><div id="cb_skill3_delay" class="mh-check" data-class-hidden="!features.skill3"><div class="checkbox-box modern-checkbox-px" data-class-checked="checks.skill3_delay" data-event-click="muhelper_toggle('skill3_delay')"></div><span class="mh-text checkbox-label">{{labels.delay}}</span></div><div class="mhc-inline"><div class="mhc-number" data-class-hidden="!features.skill3"><div id="skill3_plate" class="mh-number-plate"></div><input id="skill3_delay" type="text" class="text-field text-field--numeric mh-field" data-value="skill3_delay"/></div><span id="skill3_unit" class="mh-text" data-class-hidden="!features.skill3">{{labels.seconds}}</span></div></div>
-											<div class="mhc-wrap"><div id="cb_skill3_condition" class="mh-check" data-class-hidden="!features.skill3"><div class="checkbox-box modern-checkbox-px" data-class-checked="checks.skill3_condition" data-event-click="muhelper_toggle('skill3_condition')"></div><span class="mh-text checkbox-label">{{labels.condition}}</span></div></div>
-										</div>
-									</div>
-									<div class="mhc-cond-bar" data-class-hidden="!features.skill3" data-class-collapsed="!checks.skill3_condition">
-										<div class="mhc-mini-chip" data-class-active="checks.skill3_pre_near" data-event-click="muhelper_toggle('skill3_pre_near')"><span class="mh-text">{{labels.cond_near}}</span></div>
-										<div class="mhc-mini-chip" data-class-active="checks.skill3_pre_atk" data-event-click="muhelper_toggle('skill3_pre_atk')"><span class="mh-text">{{labels.cond_atk}}</span></div>
-										<div class="mhc-mini-chip" data-class-active="skill3_sub_con == 0" data-event-click="muhelper_skill_sub(2, 0)"><span class="mh-text">{{labels.cond_2}}</span></div>
-										<div class="mhc-mini-chip" data-class-active="skill3_sub_con == 1" data-event-click="muhelper_skill_sub(2, 1)"><span class="mh-text">{{labels.cond_3}}</span></div>
-										<div class="mhc-mini-chip" data-class-active="skill3_sub_con == 2" data-event-click="muhelper_skill_sub(2, 2)"><span class="mh-text">{{labels.cond_4}}</span></div>
-										<div class="mhc-mini-chip" data-class-active="skill3_sub_con == 3" data-event-click="muhelper_skill_sub(2, 3)"><span class="mh-text">{{labels.cond_5}}</span></div>
-									</div>
-									<div id="cb_combo" class="mh-check" data-class-hidden="!features.combo" data-class-disabled="!policy_flags.combo_allowed"><div class="checkbox-box modern-checkbox-px" data-class-checked="checks.combo" data-event-click="muhelper_toggle('combo')"></div><span class="mh-text checkbox-label">{{labels.combo}}</span></div>
-									<div id="cb_use_pet" class="mh-check" data-class-hidden="!features.pet"><div class="checkbox-box modern-checkbox-px" data-class-checked="checks.use_pet" data-event-click="muhelper_toggle('use_pet')"></div><span class="mh-text checkbox-label">{{labels.use_pet}}</span></div>
-									<div class="mhc-radios" data-class-hidden="!features.pet"><div id="rb_raven_cease" class="mh-check mh-radio" data-class-hidden="!features.pet"><div class="checkbox-box modern-checkbox-px" data-class-checked="raven_mode == 0" data-event-click="muhelper_raven_mode(0)"></div><span class="mh-text checkbox-label">{{labels.raven_cease}}</span></div><div id="rb_raven_auto" class="mh-check mh-radio" data-class-hidden="!features.pet"><div class="checkbox-box modern-checkbox-px" data-class-checked="raven_mode == 1" data-event-click="muhelper_raven_mode(1)"></div><span class="mh-text checkbox-label">{{labels.raven_auto}}</span></div><div id="rb_raven_together" class="mh-check mh-radio" data-class-hidden="!features.pet"><div class="checkbox-box modern-checkbox-px" data-class-checked="raven_mode == 2" data-event-click="muhelper_raven_mode(2)"></div><span class="mh-text checkbox-label">{{labels.raven_together}}</span></div></div>
-									<div id="cb_fallback" class="mh-check"><div class="checkbox-box modern-checkbox-px" data-class-checked="checks.fallback" data-event-click="muhelper_toggle('fallback')"></div><span class="mh-text checkbox-label">{{labels.fallback}}</span></div>
-									<div id="cb_auto_defend" class="mh-check"><div class="checkbox-box modern-checkbox-px" data-class-checked="checks.auto_defend" data-event-click="muhelper_toggle('auto_defend')"></div><span class="mh-text checkbox-label">{{labels.auto_defend}}</span></div>
-									<div id="uap-autopick-skills" class="hnmo-btn" data-event-click="muhelper_hnmo_action('autopick_skills')"><span class="mh-text">{{labels.uap_autopick}}</span></div>
-								</div>
+							<div class="ap-sk-col" data-class-hidden="!features.skill3">
+								<div id="slot_2" class="mh-slot ap-sk-box" data-event-click="muhelper_slot(2)" data-event-mouseup="muhelper_slot_clear(2)"><div class="mh-slot-icon" data-style-decorator="slots.s2"></div><span class="ap-sk-plus" data-class-hidden="slots.s2 != 'none'">+</span></div>
+								<span id="activation2_label" class="ap-sk-name">{{labels.skill_2}}</span>
 							</div>
+							<div class="ap-sk-col">
+								<div id="slot_3" class="mh-slot ap-sk-box" data-event-click="muhelper_slot(3)" data-event-mouseup="muhelper_slot_clear(3)"><div class="mh-slot-icon" data-style-decorator="slots.s3"></div><span class="ap-sk-plus" data-class-hidden="slots.s3 != 'none'">+</span></div>
+								<span id="support_skill_label" class="ap-sk-name">{{labels.skill_support}}</span>
+							</div>
+						</div>
+						<div id="uap-autopick-skills" class="ap-btn ap-btn-autopick" data-event-click="muhelper_hnmo_action('autopick_skills')"><span class="mh-text">{{labels.uap_autopick}}</span></div>
+						<div class="ap-hr"></div>
+						<div class="ap-h2"><span class="mh-text">{{labels.sec_range}}</span></div>
+						<div class="ap-row">
+							<div class="ap-row-l"><span id="h_range_label" class="ap-label">{{labels.attack_range}}</span></div>
+							<div class="ap-stepper">
+								<div id="btn_hunt_minus" class="ap-step-btn" data-event-click="muhelper_button('hunt_minus')"><span>-</span></div>
+								<span id="h_range_digit" class="ap-step-val">{{hunt_range}} {{labels.range_unit}}</span>
+								<div id="btn_hunt_add" class="ap-step-btn" data-event-click="muhelper_button('hunt_add')"><span>+</span></div>
+							</div>
+						</div>
+						<div id="cb_orig_position" class="ap-row clickable" data-event-click="muhelper_toggle('orig_position')">
+							<div class="ap-row-l"><span class="ap-label">{{labels.orig_position}}</span><span class="ap-sub">{{labels.orig_pos_desc}}</span></div>
+							<div class="ap-switch" data-class-checked="checks.orig_position"><div class="ap-switch-knob"></div></div>
+						</div>
+						<div id="cb_long_distance" class="ap-row clickable" data-event-click="muhelper_toggle('long_distance')">
+							<div class="ap-row-l"><span class="ap-label">{{labels.counter_ranged}}</span></div>
+							<div class="ap-switch" data-class-checked="checks.long_distance"><div class="ap-switch-knob"></div></div>
+						</div>
+						<div class="ap-hr"></div>
+						<div id="cb_use_pet" class="ap-row clickable" data-class-hidden="!features.pet" data-event-click="muhelper_toggle('use_pet')">
+							<div class="ap-row-l"><span class="ap-label">{{labels.use_pet}}</span><span class="ap-sub">{{labels.use_pet_desc}}</span></div>
+							<div class="ap-switch" data-class-checked="checks.use_pet"><div class="ap-switch-knob"></div></div>
+						</div>
+						<div id="cb_auto_defend" class="ap-row clickable" data-event-click="muhelper_toggle('auto_defend')">
+							<div class="ap-row-l"><span class="ap-label">{{labels.auto_defend}}</span></div>
+							<div class="ap-switch" data-class-checked="checks.auto_defend"><div class="ap-switch-knob"></div></div>
+						</div>
+						<div id="cb_combo" class="ap-row clickable" data-class-hidden="!features.combo" data-class-disabled="!policy_flags.combo_allowed" data-event-click="muhelper_toggle('combo')">
+							<div class="ap-row-l"><span class="ap-label">{{labels.combo}}</span></div>
+							<div class="ap-switch" data-class-checked="checks.combo"><div class="ap-switch-knob"></div></div>
+						</div>
+						<div id="cb_fallback" class="ap-row clickable" data-event-click="muhelper_toggle('fallback')">
+							<div class="ap-row-l"><span class="ap-label">{{labels.fallback}}</span></div>
+							<div class="ap-switch" data-class-checked="checks.fallback"><div class="ap-switch-knob"></div></div>
 						</div>
 					</div>
 				</div>
 
 				<!-- Tab 2: Recovery & Buffs -->
 				<div id="tab_panel_recovery" class="mhc-tab-panel" data-class-hidden="active_tab != 1">
-					<div id="sec_recovery" class="mhc-sec">
-						<div class="mhc-sec-head"><span class="mh-text mh-bold">{{labels.sec_recovery}}</span></div>
-						<div class="mhc-sec-body">
-							<div id="box_h_recovery" class="mh-box mhc-group mhc-recovery mhc-hp-group"><div class="b b-fill"></div>
-								<div class="mhc-content">
-									<div id="cb_potion" class="mh-check"><div class="checkbox-box modern-checkbox-px" data-class-checked="checks.potion" data-event-click="muhelper_toggle('potion')"></div><span class="mh-text checkbox-label">{{labels.potion}}</span></div>
-									<div class="hnmo-row"><span class="mh-text hnmo-label">{{labels.potion_pct}}</span><input id="potion_pct" type="text" class="hnmo-num" data-value="potion_pct"/></div>
-								</div>
+					<div id="sec_recovery" class="ap-sec">
+						<div class="ap-h2"><span class="mh-text">{{labels.sec_recovery}}</span></div>
+						<div id="cb_potion" class="ap-row clickable" data-event-click="muhelper_toggle('potion')">
+							<div class="ap-row-l"><span class="ap-label">{{labels.potion}}</span></div>
+							<div class="ap-switch" data-class-checked="checks.potion"><div class="ap-switch-knob"></div></div>
+						</div>
+						<div class="ap-row"><div class="ap-row-l"><span class="ap-label">{{labels.potion_pct}}</span></div><input id="potion_pct" type="text" class="hnmo-num" data-value="potion_pct"/></div>
+						<div id="cb_auto_heal" class="ap-row clickable" data-class-hidden="!features.auto_heal" data-event-click="muhelper_toggle('auto_heal')">
+							<div class="ap-row-l"><span class="ap-label">{{labels.auto_heal}}</span></div>
+							<div class="ap-switch" data-class-checked="checks.auto_heal"><div class="ap-switch-knob"></div></div>
+						</div>
+						<div id="cb_drain_life" class="ap-row clickable" data-class-hidden="!features.drain_life" data-event-click="muhelper_toggle('drain_life')">
+							<div class="ap-row-l"><span class="ap-label">{{labels.drain_life}}</span></div>
+							<div class="ap-switch" data-class-checked="checks.drain_life"><div class="ap-switch-knob"></div></div>
+						</div>
+						<div class="ap-row" data-class-hidden="!features.auto_heal"><div class="ap-row-l"><span class="ap-label">{{labels.heal_pct}}</span></div><input id="heal_pct" type="text" class="hnmo-num" data-value="heal_pct"/></div>
+						<div class="ap-hr"></div>
+						<div id="sec_buffs_party" class="ap-h2"><span class="mh-text">{{labels.sec_buffs}}</span></div>
+						<div id="cb_buff_duration" class="ap-row clickable" data-event-click="muhelper_toggle('buff_duration')">
+							<div class="ap-row-l"><span class="ap-label">{{labels.buff_duration}}</span></div>
+							<div class="ap-switch" data-class-checked="checks.buff_duration"><div class="ap-switch-knob"></div></div>
+						</div>
+						<div class="ap-sk-row ap-sk-row-compact">
+							<div class="ap-sk-col">
+								<div id="slot_4" class="mh-slot ap-sk-box" data-event-click="muhelper_slot(4)" data-event-mouseup="muhelper_slot_clear(4)"><div class="mh-slot-icon" data-style-decorator="slots.s4"></div><span class="ap-sk-plus" data-class-hidden="slots.s4 != 'none'">+</span></div>
 							</div>
-							<div id="box_h_heal" class="mh-box mhc-group mhc-heal-group"><div class="b b-fill"></div>
-								<div class="mhc-content">
-									<div id="cb_auto_heal" class="mh-check" data-class-hidden="!features.auto_heal"><div class="checkbox-box modern-checkbox-px" data-class-checked="checks.auto_heal" data-event-click="muhelper_toggle('auto_heal')"></div><span class="mh-text checkbox-label">{{labels.auto_heal}}</span></div>
-									<div id="cb_drain_life" class="mh-check" data-class-hidden="!features.drain_life"><div class="checkbox-box modern-checkbox-px" data-class-checked="checks.drain_life" data-event-click="muhelper_toggle('drain_life')"></div><span class="mh-text checkbox-label">{{labels.drain_life}}</span></div>
-									<div class="hnmo-row"><span class="mh-text hnmo-label">{{labels.heal_pct}}</span><input id="heal_pct" type="text" class="hnmo-num" data-value="heal_pct"/></div>
-								</div>
+							<div class="ap-sk-col">
+								<div id="slot_5" class="mh-slot ap-sk-box" data-event-click="muhelper_slot(5)" data-event-mouseup="muhelper_slot_clear(5)"><div class="mh-slot-icon" data-style-decorator="slots.s5"></div><span class="ap-sk-plus" data-class-hidden="slots.s5 != 'none'">+</span></div>
 							</div>
 						</div>
-					</div>
-					<div id="sec_buffs_party" class="mhc-sec">
-						<div class="mhc-sec-head"><span class="mh-text mh-bold">{{labels.sec_buffs}}</span></div>
-						<div class="mhc-sec-body">
-							<div id="box_h_buffs" class="mh-box mhc-group mhc-buffs"><div class="b b-fill"></div>
-								<div class="mhc-content">
-									<div id="cb_buff_duration" class="mh-check"><div class="checkbox-box modern-checkbox-px" data-class-checked="checks.buff_duration" data-event-click="muhelper_toggle('buff_duration')"></div><span class="mh-text checkbox-label">{{labels.buff_duration}}</span></div>
-									<div class="mhc-slot-row"><div id="slot_3" class="mh-slot slot slot--filled" data-event-click="muhelper_slot(3)" data-event-mouseup="muhelper_slot_clear(3)"><div class="mh-slot-icon" data-style-decorator="slots.s3"></div></div><div id="slot_4" class="mh-slot slot slot--filled" data-event-click="muhelper_slot(4)" data-event-mouseup="muhelper_slot_clear(4)"><div class="mh-slot-icon" data-style-decorator="slots.s4"></div></div><div id="slot_5" class="mh-slot slot slot--filled" data-event-click="muhelper_slot(5)" data-event-mouseup="muhelper_slot_clear(5)"><div class="mh-slot-icon" data-style-decorator="slots.s5"></div></div></div>
-									<div id="cb_party" class="mh-check" data-class-hidden="!features.party"><div class="checkbox-box modern-checkbox-px" data-class-checked="checks.party" data-event-click="muhelper_toggle('party')"></div><span class="mh-text checkbox-label">{{labels.party}}</span></div>
-									<div id="cb_party_heal" class="mh-check" data-class-hidden="!features.auto_heal"><div class="checkbox-box modern-checkbox-px" data-class-checked="checks.party_heal" data-event-click="muhelper_toggle('party_heal')"></div><span class="mh-text checkbox-label">{{labels.party_heal}}</span></div>
-									<div class="hnmo-row" data-class-hidden="!features.auto_heal"><span class="mh-text hnmo-label">{{labels.party_heal_pct}}</span><input id="party_heal_pct" type="text" class="hnmo-num" data-value="party_heal_pct"/></div>
-									<div id="cb_buff_duration_party" class="mh-check" data-class-hidden="!features.party"><div class="checkbox-box modern-checkbox-px" data-class-checked="checks.buff_duration_party" data-event-click="muhelper_toggle('buff_duration_party')"></div><span class="mh-text checkbox-label">{{labels.party_buff_all}}</span></div>
-									<div class="hnmo-row" data-class-hidden="!features.party"><span class="mh-text hnmo-label">{{labels.buff_interval}}</span><input id="buff_interval" type="text" class="hnmo-num" data-value="buff_interval"/></div>
-								</div>
-							</div>
+						<div id="cb_party" class="ap-row clickable" data-class-hidden="!features.party" data-event-click="muhelper_toggle('party')">
+							<div class="ap-row-l"><span class="ap-label">{{labels.party}}</span></div>
+							<div class="ap-switch" data-class-checked="checks.party"><div class="ap-switch-knob"></div></div>
 						</div>
+						<div id="cb_party_heal" class="ap-row clickable" data-class-hidden="!features.auto_heal" data-event-click="muhelper_toggle('party_heal')">
+							<div class="ap-row-l"><span class="ap-label">{{labels.party_heal}}</span></div>
+							<div class="ap-switch" data-class-checked="checks.party_heal"><div class="ap-switch-knob"></div></div>
+						</div>
+						<div class="ap-row" data-class-hidden="!features.auto_heal"><div class="ap-row-l"><span class="ap-label">{{labels.party_heal_pct}}</span></div><input id="party_heal_pct" type="text" class="hnmo-num" data-value="party_heal_pct"/></div>
+						<div id="cb_buff_duration_party" class="ap-row clickable" data-class-hidden="!features.party" data-event-click="muhelper_toggle('buff_duration_party')">
+							<div class="ap-row-l"><span class="ap-label">{{labels.party_buff_all}}</span></div>
+							<div class="ap-switch" data-class-checked="checks.buff_duration_party"><div class="ap-switch-knob"></div></div>
+						</div>
+						<div class="ap-row" data-class-hidden="!features.party"><div class="ap-row-l"><span class="ap-label">{{labels.buff_interval}}</span></div><input id="buff_interval" type="text" class="hnmo-num" data-value="buff_interval"/></div>
 					</div>
 				</div>
 
-				<!-- Tab 3: Obtain / Loot -->
+				<!-- Tab 3: Pick up -->
 				<div id="tab_panel_obtain" class="mhc-tab-panel" data-class-hidden="active_tab != 2">
-					<div id="sec_loot_town" class="mhc-sec">
-						<div class="mhc-sec-head"><span class="mh-text mh-bold">{{labels.sec_loot}}</span></div>
-						<div class="mhc-sec-body">
-							<div id="box_o_range" class="mh-box mhc-group mhc-range"><div class="b b-fill"></div>
-								<div class="mhc-content mhc-range-row">
-									<span id="o_range_label" class="mh-text mhc-range-label">{{labels.range}}</span>
-									<span id="o_range_digit" class="mh-text mh-range-digit">{{pick_range}}</span>
-									<div class="mhc-steps-row">
-										<div id="btn_pick_minus" class="mh-btn-minus modern-btn-px" data-event-click="muhelper_button('pick_minus')"><span class="mh-glyph">&#8722;</span></div>
-										<div id="btn_pick_add" class="mh-btn-plus modern-btn-px" data-event-click="muhelper_button('pick_add')"><span class="mh-glyph">+</span></div>
-									</div>
-								</div>
-							</div>
-							<div id="box_o_mode" class="mh-box mhc-group mhc-mode"><div class="b b-fill"></div>
-								<div class="mhc-content">
-									<div id="cb_repair" class="mh-check"><div class="checkbox-box modern-checkbox-px" data-class-checked="checks.repair" data-event-click="muhelper_toggle('repair')"></div><span class="mh-text checkbox-label">{{labels.repair}}</span></div>
-									<div id="cb_pick_all" class="mh-check"><div class="checkbox-box modern-checkbox-px" data-class-checked="checks.pick_all" data-event-click="muhelper_toggle('pick_all')"></div><span class="mh-text checkbox-label">{{labels.pick_all}}</span></div>
-								</div>
-							</div>
-							<div id="box_o_items" class="mh-box mhc-group mhc-items"><div class="b b-fill"></div>
-								<div class="mhc-content">
-									<div id="cb_pick_selected" class="mh-check"><div class="checkbox-box modern-checkbox-px" data-class-checked="checks.pick_selected" data-event-click="muhelper_toggle('pick_selected')"></div><span class="mh-text checkbox-label">{{labels.pick_selected}}</span></div>
-									<div class="mhc-grid"><div id="cb_pick_jewel" class="mh-check"><div class="checkbox-box modern-checkbox-px" data-class-checked="checks.pick_jewel" data-event-click="muhelper_toggle('pick_jewel')"></div><span class="mh-text checkbox-label">{{labels.pick_jewel}}</span></div><div id="cb_pick_ancient" class="mh-check"><div class="checkbox-box modern-checkbox-px" data-class-checked="checks.pick_ancient" data-event-click="muhelper_toggle('pick_ancient')"></div><span class="mh-text checkbox-label">{{labels.pick_ancient}}</span></div><div id="cb_pick_zen" class="mh-check"><div class="checkbox-box modern-checkbox-px" data-class-checked="checks.pick_zen" data-event-click="muhelper_toggle('pick_zen')"></div><span class="mh-text checkbox-label">{{labels.pick_zen}}</span></div><div id="cb_pick_excellent" class="mh-check"><div class="checkbox-box modern-checkbox-px" data-class-checked="checks.pick_excellent" data-event-click="muhelper_toggle('pick_excellent')"></div><span class="mh-text checkbox-label">{{labels.pick_excellent}}</span></div></div>
-									<div id="cb_pick_extra" class="mh-check"><div class="checkbox-box modern-checkbox-px" data-class-checked="checks.pick_extra" data-event-click="muhelper_toggle('pick_extra')"></div><span class="mh-text checkbox-label">{{labels.pick_extra}}</span></div>
-									<div class="mhc-entry"><div class="mhc-string"><div id="item_plate" class="mh-string-plate"></div><input id="item_name" type="text" class="text-field mh-field" data-value="item_name"/></div><div class="mhc-btn mhc-btn-setting"><div id="btn_add_item" class="mh-btn-setting modern-btn-px" data-event-click="muhelper_button('add_item')"></div><span id="btn_add_item_label" class="mh-text mh-center mh-btn-label">{{labels.add}}</span></div></div>
-									<div id="extra_filter_count" class="mh-text hnmo-hint">{{labels.extra_filter_count}}</div>
-									<div id="box_o_list" class="mh-box mhc-group mhc-list"><div class="b b-fill"></div>
-										<div class="mhc-content">
-											<div id="extra_list" class="scroll-pane">
-												<div class="mh-extra-row" data-for="it : extra_items" data-class-selected="it.selected" data-event-click="muhelper_extra_select(it.index)">{{it.name}}</div>
-											</div>
-										</div>
-									</div>
-									<div class="mhc-end"><div class="mhc-btn mhc-btn-setting"><div id="btn_delete_item" class="mh-btn-setting modern-btn-px" data-event-click="muhelper_button('delete_item')"></div><span id="btn_delete_item_label" class="mh-text mh-center mh-btn-label">{{labels.remove}}</span></div></div>
-								</div>
+					<div id="sec_loot_town" class="ap-sec">
+						<div class="ap-h2"><span class="mh-text">{{labels.sec_loot}}</span></div>
+						<div class="ap-row">
+							<div class="ap-row-l"><span id="o_range_label" class="ap-label">{{labels.range}}</span></div>
+							<div class="ap-stepper">
+								<div id="btn_pick_minus" class="ap-step-btn" data-event-click="muhelper_button('pick_minus')"><span>-</span></div>
+								<span id="o_range_digit" class="ap-step-val">{{pick_range}} {{labels.range_unit}}</span>
+								<div id="btn_pick_add" class="ap-step-btn" data-event-click="muhelper_button('pick_add')"><span>+</span></div>
 							</div>
 						</div>
+						<div id="cb_repair" class="ap-row clickable" data-event-click="muhelper_toggle('repair')">
+							<div class="ap-row-l"><span class="ap-label">{{labels.repair}}</span></div>
+							<div class="ap-switch" data-class-checked="checks.repair"><div class="ap-switch-knob"></div></div>
+						</div>
+						<div id="cb_pick_all" class="ap-row clickable" data-event-click="muhelper_toggle('pick_all')">
+							<div class="ap-row-l"><span class="ap-label">{{labels.pick_all}}</span></div>
+							<div class="ap-switch" data-class-checked="checks.pick_all"><div class="ap-switch-knob"></div></div>
+						</div>
+						<div id="cb_pick_selected" class="ap-row clickable" data-event-click="muhelper_toggle('pick_selected')">
+							<div class="ap-row-l"><span class="ap-label">{{labels.pick_selected}}</span></div>
+							<div class="ap-switch" data-class-checked="checks.pick_selected"><div class="ap-switch-knob"></div></div>
+						</div>
+						<div class="mhc-grid">
+							<div id="cb_pick_jewel" class="ap-row clickable" data-event-click="muhelper_toggle('pick_jewel')"><span class="ap-label">{{labels.pick_jewel}}</span><div class="ap-switch" data-class-checked="checks.pick_jewel"><div class="ap-switch-knob"></div></div></div>
+							<div id="cb_pick_ancient" class="ap-row clickable" data-event-click="muhelper_toggle('pick_ancient')"><span class="ap-label">{{labels.pick_ancient}}</span><div class="ap-switch" data-class-checked="checks.pick_ancient"><div class="ap-switch-knob"></div></div></div>
+							<div id="cb_pick_zen" class="ap-row clickable" data-event-click="muhelper_toggle('pick_zen')"><span class="ap-label">{{labels.pick_zen}}</span><div class="ap-switch" data-class-checked="checks.pick_zen"><div class="ap-switch-knob"></div></div></div>
+							<div id="cb_pick_excellent" class="ap-row clickable" data-event-click="muhelper_toggle('pick_excellent')"><span class="ap-label">{{labels.pick_excellent}}</span><div class="ap-switch" data-class-checked="checks.pick_excellent"><div class="ap-switch-knob"></div></div></div>
+						</div>
+						<div id="cb_pick_extra" class="ap-row clickable" data-event-click="muhelper_toggle('pick_extra')">
+							<div class="ap-row-l"><span class="ap-label">{{labels.pick_extra}}</span></div>
+							<div class="ap-switch" data-class-checked="checks.pick_extra"><div class="ap-switch-knob"></div></div>
+						</div>
+						<div class="mhc-entry"><input id="item_name" type="text" class="text-field mh-field" data-value="item_name"/><div id="btn_add_item" class="ap-btn" data-event-click="muhelper_button('add_item')"><span class="mh-text">{{labels.add}}</span></div></div>
+						<div id="extra_filter_count" class="ap-sub">{{labels.extra_filter_count}}</div>
+						<div id="extra_list" class="scroll-pane">
+							<div class="mh-extra-row" data-for="it : extra_items" data-class-selected="it.selected" data-event-click="muhelper_extra_select(it.index)">{{it.name}}</div>
+						</div>
+						<div class="mhc-end"><div id="btn_delete_item" class="ap-btn" data-event-click="muhelper_button('delete_item')"><span class="mh-text">{{labels.remove}}</span></div></div>
 					</div>
 				</div>
 
 				<!-- Tab 4: Advanced / Off-Level -->
 				<div id="tab_panel_ultimate" class="mhc-tab-panel" data-class-hidden="active_tab != 3 || !hnmo.enabled">
-					<div id="sec_patrol_social" class="mhc-sec">
-						<div class="mhc-sec-head"><span class="mh-text mh-bold">{{labels.sec_patrol}}</span></div>
-						<div class="mhc-sec-body">
-							<div id="box_uap_main" class="mh-box mhc-group"><div class="b b-fill"></div>
-								<div class="mhc-content">
-									<div id="uap_policy_notice" class="mh-text hnmo-hint">{{labels.policy_disabled_notice}}</div>
-									<div id="uap-offlevel" class="hnmo-btn" data-class-disabled="!policy_flags.offlevel_allowed" data-event-click="muhelper_hnmo_action('start_offlevel')"><span class="mh-text">{{labels.offlevel_button}}</span></div>
-									<div id="uap_offlevel_hint" class="mh-text hnmo-hint">{{labels.offlevel_hint}}</div>
-									<div id="uap_offlevel_status" class="mh-text hnmo-hint">{{labels.offlevel_status}}</div>
-								</div>
-							</div>
-						</div>
+					<div id="sec_patrol_social" class="ap-sec">
+						<div class="ap-h2"><span class="mh-text">{{labels.sec_patrol}}</span></div>
+						<div id="mhc_tier" class="ap-label hnmo-tier">{{hnmo.tier_label}}</div>
+						<div id="uap_policy_notice" class="ap-sub">{{labels.policy_disabled_notice}}</div>
+						<div class="ap-hr"></div>
+						<div id="uap-offlevel" class="ap-btn ap-btn-primary" data-class-disabled="!policy_flags.offlevel_allowed" data-event-click="muhelper_hnmo_action('start_offlevel')"><span class="mh-text">{{labels.offlevel_button}}</span></div>
+						<div id="uap_offlevel_hint" class="ap-sub">{{labels.offlevel_hint}}</div>
+						<div id="uap_offlevel_status" class="ap-sub">{{labels.offlevel_status}}</div>
 					</div>
 				</div>
 
 				<!-- Tab 5: Party & Quick Presets -->
 				<div id="tab_panel_presets" class="mhc-tab-panel" data-class-hidden="active_tab != 4">
-					<div id="sec_presets_party" class="mhc-sec">
-						<div class="mhc-sec-head"><span class="mh-text mh-bold">{{labels.tab_presets}}</span></div>
-						<div class="mhc-sec-body">
-							<div id="box_x_accept" class="mh-box mhc-group mhc-accept"><div class="b b-fill"></div>
-								<div class="mhc-content">
-									<div id="cb_auto_friend" class="mh-check"><div class="checkbox-box modern-checkbox-px" data-class-checked="checks.auto_friend" data-event-click="muhelper_toggle('auto_friend')"></div><span class="mh-text checkbox-label">{{labels.auto_friend}}</span></div>
-									<div id="cb_auto_guild" class="mh-check"><div class="checkbox-box modern-checkbox-px" data-class-checked="checks.auto_guild" data-event-click="muhelper_toggle('auto_guild')"></div><span class="mh-text checkbox-label">{{labels.auto_guild}}</span></div>
-									<div class="hnmo-divider"></div>
-									<div class="mhc-preset-strip">
-										<div class="hnmo-preset" data-class-active="hnmo.preset == 0" data-event-click="muhelper_hnmo_preset(0)"><span class="mh-text">{{labels.preset_train_solo}}</span></div>
-										<div class="hnmo-preset" data-class-active="hnmo.preset == 1" data-event-click="muhelper_hnmo_preset(1)"><span class="mh-text">{{labels.preset_party_buff}}</span></div>
-										<div class="hnmo-preset" data-class-active="hnmo.preset == 2" data-event-click="muhelper_hnmo_preset(2)"><span class="mh-text">{{labels.preset_boss}}</span></div>
-										<div class="hnmo-preset" data-class-active="hnmo.preset == 3" data-event-click="muhelper_hnmo_preset(3)"><span class="mh-text">{{labels.preset_afk}}</span></div>
-									</div>
-									<div id="btn_reset_off" class="hnmo-btn hnmo-preset-off" data-event-click="muhelper_hnmo_action('reset_all_off')"><span class="mh-text">{{labels.preset_reset_off}}</span></div>
-								</div>
-							</div>
+					<div id="sec_presets_party" class="ap-sec">
+						<div class="ap-h2"><span class="mh-text">{{labels.tab_presets}}</span></div>
+						<div id="cb_auto_friend" class="ap-row clickable" data-event-click="muhelper_toggle('auto_friend')">
+							<div class="ap-row-l"><span class="ap-label">{{labels.auto_friend}}</span></div>
+							<div class="ap-switch" data-class-checked="checks.auto_friend"><div class="ap-switch-knob"></div></div>
 						</div>
+						<div id="cb_auto_guild" class="ap-row clickable" data-event-click="muhelper_toggle('auto_guild')">
+							<div class="ap-row-l"><span class="ap-label">{{labels.auto_guild}}</span></div>
+							<div class="ap-switch" data-class-checked="checks.auto_guild"><div class="ap-switch-knob"></div></div>
+						</div>
+						<div class="ap-hr"></div>
+						<div class="mhc-preset-strip">
+							<div class="hnmo-preset" data-class-active="hnmo.preset == 0" data-event-click="muhelper_hnmo_preset(0)"><span class="mh-text">{{labels.preset_train_solo}}</span></div>
+							<div class="hnmo-preset" data-class-active="hnmo.preset == 1" data-event-click="muhelper_hnmo_preset(1)"><span class="mh-text">{{labels.preset_party_buff}}</span></div>
+							<div class="hnmo-preset" data-class-active="hnmo.preset == 2" data-event-click="muhelper_hnmo_preset(2)"><span class="mh-text">{{labels.preset_boss}}</span></div>
+							<div class="hnmo-preset" data-class-active="hnmo.preset == 3" data-event-click="muhelper_hnmo_preset(3)"><span class="mh-text">{{labels.preset_afk}}</span></div>
+						</div>
+						<div id="btn_reset_off" class="ap-btn hnmo-preset-off" data-event-click="muhelper_hnmo_action('reset_all_off')"><span class="mh-text">{{labels.preset_reset_off}}</span></div>
 					</div>
 				</div>
 			</div>
 
-			<div id="mhc_footer">
-				<div class="mhc-btn mhc-btn-igs"><div id="btn_init" class="mh-btn-igs modern-btn-px" data-event-click="muhelper_button('init')"></div><span id="btn_init_label" class="mh-text mh-center mh-btn-label">{{labels.init}}</span></div>
-				<div class="mhc-btn mhc-btn-igs"><div id="btn_save" class="mh-btn-igs modern-btn-px" data-event-click="muhelper_button('save')"></div><span id="btn_save_label" class="mh-text mh-center mh-btn-label">{{labels.save}}</span></div>
+			<div id="mhc_footer" class="ap-ft">
+				<span class="ap-foot-note">{{labels.applies_char}}</span>
+				<div id="btn_init" class="ap-btn" data-event-click="muhelper_button('init')"><span class="mh-text">{{labels.init}}</span></div>
+				<div id="btn_save" class="ap-btn ap-btn-primary" data-event-click="muhelper_button('save')"><span class="mh-text">{{labels.save}}</span></div>
 			</div>
-		</div>
-
-		<div id="frame_corner_close" data-event-click="muhelper_button('close')"></div>
-		<div id="btn_exit" class="modern-icon-btn-px" data-event-click="muhelper_button('close')" data-attr-data-hint="labels.close_tip">
-			<span class="modern-icon-btn-glyph-px">&#215;</span>
 		</div>
 	</div>
 </body>

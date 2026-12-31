@@ -339,11 +339,8 @@ TEST_CASE("MuHelperConfigWindow gates Advanced tab on policy, hides dead control
     // 4. R20: Clicking a quick preset preserves unrelated settings and stores matching UltimatePreset enum.
     Rml::Element* autoFriend = configDoc->GetElementById("cb_auto_friend");
     REQUIRE(autoFriend != nullptr);
-    Rml::ElementList cbBoxes;
-    autoFriend->QuerySelectorAll(cbBoxes, ".checkbox-box");
-    REQUIRE(cbBoxes.size() == 1);
     const bool prevAutoFriend = UI::MuHelper::StagedConfig().bAutoAcceptFriend;
-    cbBoxes[0]->Click();
+    autoFriend->Click();
     scope.manager.Update();
     scope.fixture.Refresh();
     REQUIRE(UI::MuHelper::StagedConfig().bAutoAcceptFriend == !prevAutoFriend);
@@ -548,7 +545,7 @@ TEST_CASE("Desktop mu_helper_config exposes unified 5-tab controls across legacy
         doc->QuerySelectorAll(hiddenRows, ".hnmo-row.hidden");
         CHECK(hiddenRows.empty());
 
-        for (const char* clsSelector : {".hnmo-divider", ".hnmo-hint"})
+        for (const char* clsSelector : {".ap-hr", ".ap-sub"})
         {
             CAPTURE(std::string(clsSelector));
             Rml::ElementList els;
