@@ -39,6 +39,30 @@ export interface ItemWindowModel extends RmlModel {
   window_close: () => void;
 }
 
+import { imageColorCss } from './rcssUnits.js';
+
+const ITEM_STATE_TINT: Record<string, string> = {
+  'durability-50': '#ccb300',
+  'durability-30': '#cc8000',
+  'durability-20': '#cc4d4d',
+  broken: '#ff0000',
+  unequipable: '#ff331a',
+};
+
+function itemTintFilter(item: Item, stateClass = ''): string {
+  const hex = ITEM_STATE_TINT[stateClass]
+    ?? (item.durability === 0 ? ITEM_STATE_TINT.broken : '');
+  if (!hex) return '';
+  const decl = imageColorCss(hex);
+  const m = /^filter:\s*([^;]+);$/.exec(decl);
+  return m ? m[1]! : '';
+}
+
+function itemSlotState(item: Item): string {
+  if (item.durability === 0) return 'broken';
+  return '';
+}
+
 // my_inventory.rml's data model.
 export interface InventoryModel extends ItemWindowModel {
   gold_text: string;
@@ -525,6 +549,10 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
       Object.assign(canvas.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` });
       canvas.style.visibility = this.picked.source?.storage === this.storageKind && this.picked.source.slot === slot ? 'hidden' : 'visible';
       canvas.title = itemName(item.group, item.number);
+      const stateClass = itemSlotState(item);
+      canvas.style.filter = itemTintFilter(item, stateClass);
+      if (stateClass) canvas.classList.add(stateClass);
+      else canvas.classList.remove('durability-50', 'durability-30', 'durability-20', 'broken', 'unequipable');
       if (entry.signature !== signature) {
         entry.signature = signature;
         canvas.width = Math.round(box.w * scale);
@@ -615,7 +643,10 @@ export class InventoryWindow extends ItemWindow<InventoryModel> {
   override updateModel(): void {
     this.model.gold_text = formatGold(this.inventory.money);
     this.model.gold_tier = goldTier(this.inventory.money);
-    this.model.slot_states = Array.from({ length: 12 }, (_, slot) => (this.items.has(slot) ? '' : ''));
+    this.model.slot_states = Array.from({ length: 12 }, (_, slot) => {
+      const item = this.items.get(slot);
+      return item ? itemSlotState(item) : '';
+    });
     this.syncSocketLabel();
   }
 }
@@ -1018,6 +1049,10 @@ export class TradeWindow extends ItemWindow<TradeModel> {
       const { canvas } = entry;
       Object.assign(canvas.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` });
       canvas.title = itemName(item.group, item.number);
+      const stateClass = itemSlotState(item);
+      canvas.style.filter = itemTintFilter(item, stateClass);
+      if (stateClass) canvas.classList.add(stateClass);
+      else canvas.classList.remove('durability-50', 'durability-30', 'durability-20', 'broken', 'unequipable');
       const signature = `${item.group}:${item.number}:${item.level}:${item.excellent}:${item.ancientSet}:${box.w}x${box.h}:${scale}`;
       if (entry.signature !== signature) {
         entry.signature = signature;
