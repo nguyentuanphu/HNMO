@@ -2839,8 +2839,11 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             await killerAfterKilled.AfterKilledPlayerAsync(this).ConfigureAwait(false);
         }
 
-        // PK Red (Murderer) item drop on death when PkRedDropItemsOnDeath is active.
+        // PK Red (Murderer) bag-item drop on death when PkRedDropItemsOnDeath is active.
+        // Never drop while a trade or crafting/mixing window is open (BackupInventory is active).
         if (this.SelectedCharacter?.State == HeroState.PlayerKiller2ndStage
+            && this.BackupInventory is null
+            && this.PlayerState.CurrentState == GameLogic.PlayerState.EnteredWorld
             && this.CurrentMap is { } deathMap
             && this.Inventory is { } inv)
         {
@@ -2849,7 +2852,10 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             if (SeasonRules.S6S9QuirksEvaluator.IsToggleActive(SeasonRules.S6S9QuirksEvaluator.CurrentSeasonKey, policy, s6S9Cfg, static c => c.PkRedDropItemsOnDeath))
             {
                 var candidates = inv.ItemStorage.Items
-                    .Where(i => i is not null && !i.IsBoundToOwner() && !FunMode.FunCloneTag.IsFunClone(i))
+                    .Where(i => i is not null
+                        && i.ItemSlot >= InventoryConstants.EquippableSlotsCount
+                        && !i.IsBoundToOwner()
+                        && !FunMode.FunCloneTag.IsFunClone(i))
                     .ToList();
                 foreach (var candidate in candidates)
                 {

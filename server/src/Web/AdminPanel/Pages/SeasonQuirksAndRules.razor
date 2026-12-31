@@ -110,22 +110,15 @@
                     <div class="alert alert-warning py-1 mb-0 small" id="s69-warn-harmony-anc" role="note"><strong>@L("Warning:", "Cảnh báo hậu quả:")</strong> @L("Adds SD Bypass / Damage Decrease onto Ancient sets, raising PvP survivability.", "Cộng thêm Xuyên SD / Giảm sát thương vào set Thần, làm thay đổi độ trâu PvP.")</div>
                 </div>
 
-                <div class="border rounded p-3">
-                    <div class="form-check form-switch mb-1">
-                        <input class="form-check-input" type="checkbox" id="s69-pentagram" disabled="@(!this.IsSeasonNine)" @bind="cfg.PentagramUnlimitedTrades" />
-                        <label class="form-check-label fw-semibold" for="s69-pentagram">@L("9. Pentagram Unlimited Trades (S9 only)", "9. Giao dịch Sách Thuộc Tính không giới hạn (chỉ S9)")</label>
-                    </div>
-                    <p class="small mb-1" id="s69-how-pentagram"><strong>@L("How it happens:", "Cách kích hoạt:")</strong> @L("On Season 9, players trade Pentagrams between characters without hitting the 5-trade lock.", "Trên Season 9, người chơi giao dịch Sách Thuộc Tính tự do không bị khóa sau 5 lần.")</p>
-                    <div class="alert alert-warning py-1 mb-0 small" id="s69-warn-pentagram" role="note"><strong>@L("Warning:", "Cảnh báo hậu quả:")</strong> @L("Allows guilds/parties to share top Pentagrams freely across accounts.", "Cho phép bang hội/nhóm luân chuyển Sách Thuộc Tính mạnh giữa nhiều tài khoản.")</div>
-                </div>
+                @* Hidden until server tracks Pentagram trade count (PentagramUnlimitedTrades). *@
 
                 <div class="border rounded p-3">
                     <div class="form-check form-switch mb-1">
                         <input class="form-check-input" type="checkbox" id="s69-pk-drop" @bind="cfg.PkRedDropItemsOnDeath" />
                         <label class="form-check-label fw-semibold" for="s69-pk-drop">@L("10. PK Red Drop Items on Death", "10. Quỷ đỏ PK rớt đồ khi chết")</label>
                     </div>
-                    <p class="small mb-1" id="s69-how-pk-drop"><strong>@L("How it happens:", "Cách kích hoạt:")</strong> @L("When a Red PK (Murderer) player dies to players or monsters, non-bound items have a chance to drop.", "Khi nhân vật Quỷ Đỏ (Murderer) bị hạ bởi người chơi hoặc quái, đồ không khóa có tỉ lệ rớt ra đất.")</p>
-                    <div class="alert alert-danger py-1 mb-0 small" id="s69-warn-pk-drop" role="note"><strong>@L("Warning:", "Cảnh báo hậu quả:")</strong> @L("Red PK players can permanently lose equipped gear on death.", "Người chơi Quỷ Đỏ có thể mất vĩnh viễn trang bị đang mặc khi bị giết.")</div>
+                    <p class="small mb-1" id="s69-how-pk-drop"><strong>@L("How it happens:", "Cách kích hoạt:")</strong> @L("When a Red PK (Murderer) player dies to players or monsters (outside trade/mixing), non-bound bag items (not equipped gear) have a chance to drop.", "Khi nhân vật Quỷ Đỏ (Murderer) bị hạ bởi người chơi hoặc quái (không mở giao dịch/ép đồ), đồ không khóa trong hành trang (không rớt đồ đang mặc) có tỉ lệ rớt ra đất.")</p>
+                    <div class="alert alert-danger py-1 mb-0 small" id="s69-warn-pk-drop" role="note"><strong>@L("Warning:", "Cảnh báo hậu quả:")</strong> @L("Red PK players can permanently lose non-bound bag items on death.", "Người chơi Quỷ Đỏ có thể mất vĩnh viễn đồ không khóa trong hành trang khi bị giết.")</div>
                 </div>
             </div>
         </div>

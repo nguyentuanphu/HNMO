@@ -205,12 +205,7 @@ public class MoveItemAction
 
         return toStorage switch
         {
-            Storages.Trade when !definition.IsTradable || item.IsBoundToOwner()
-                || (PlugIns.SeasonNineSystems.Pentagram.IsPentagram(definition) && !SeasonRules.S6S9QuirksEvaluator.CanTradePentagram(
-                    SeasonRules.S6S9QuirksEvaluator.CurrentSeasonKey,
-                    DeveloperHub.EvaluateFeaturePolicy(),
-                    LiveReload.QuirksAndFunSettingsStore.Load().S6S9Quirks,
-                    item.Durability <= 0 ? SeasonRules.S6S9QuirksEvaluator.StandardPentagramMaxTrades : 0)) => nameof(PlayerMessage.ItemCannotBeTraded),
+            Storages.Trade when !definition.IsTradable || item.IsBoundToOwner() => nameof(PlayerMessage.ItemCannotBeTraded),
             Storages.Vault when !definition.IsStorable => nameof(PlayerMessage.ItemCannotBeStored),
             Storages.PersonalStore when !definition.IsPersonalStoreSellable || item.IsBoundToOwner() => nameof(PlayerMessage.ItemCannotBeSoldInPersonalStore),
             _ => null,

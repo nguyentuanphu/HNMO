@@ -29,9 +29,6 @@ public class WizardTeleportAction
         0x93, // Earth Binds
     };
 
-    /// <summary>Cooldown between DW Teleport casts when LegacyDwTeleportNoCooldown is OFF.</summary>
-    private static readonly TimeSpan DefaultTeleportCooldown = TimeSpan.FromSeconds(1);
-
     /// <summary>
     /// Tries to teleport to the specified target with the teleport skill.
     /// </summary>
@@ -39,19 +36,7 @@ public class WizardTeleportAction
     /// <param name="target">The target.</param>
     public async ValueTask TryTeleportWithSkillAsync(Player player, Point target)
     {
-        var nowUtc = DateTime.UtcNow;
-        var bypassCooldown = SeasonRules.S6S9QuirksEvaluator.CanBypassDwTeleportCooldown(
-            SeasonRules.S6S9QuirksEvaluator.CurrentSeasonKey,
-            DeveloperHub.EvaluateFeaturePolicy(),
-            LiveReload.QuirksAndFunSettingsStore.Load().S6S9Quirks,
-            hasRequiredMana: true,
-            isDestinationValid: true);
-        var isCoolingDown = !bypassCooldown
-            && player.SkillLastUses.TryGetValue((short)TeleportSkillId, out var lastUse)
-            && nowUtc - lastUse < DefaultTeleportCooldown;
-
-        if (!isCoolingDown
-            && !player.IsAtSafezone()
+        if (!player.IsAtSafezone()
             && player.IsActive()
             && player.SkillList?.GetSkill(TeleportSkillId) is { } skillEntry
             && skillEntry.Skill is { } skill
@@ -62,7 +47,6 @@ public class WizardTeleportAction
             && !IsTeleportPreventedByPlugIns(player, target)
             && await player.TryConsumeForSkillAsync(skillEntry).ConfigureAwait(false))
         {
-            player.SkillLastUses[(short)TeleportSkillId] = nowUtc;
             _ = DetachedTask.Run(() => player.TeleportAsync(target, skill));
         }
         else

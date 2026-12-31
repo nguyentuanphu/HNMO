@@ -109,19 +109,32 @@ public sealed class R14QuirksWiringTests
         var method = typeof(HarmonyJewelConsumeHandlerPlugIn).GetMethod("ItemCanHaveOption", BindingFlags.Instance | BindingFlags.NonPublic)!;
 
         var ancientSet = new ItemSetGroup();
-        var optionLink = new HNMO.Persistence.BasicModel.ItemOptionLink
-        {
-            ItemOption = new IncreasableItemOption { OptionType = ItemOptionTypes.HarmonyOption },
-        };
+        var harmonyOptDef = new HNMO.Persistence.BasicModel.ItemOptionDefinition();
+        var harmonyOpt = new HNMO.Persistence.BasicModel.IncreasableItemOption { OptionType = ItemOptionTypes.HarmonyOption };
+        harmonyOpt.LevelDependentOptions.Add(new HNMO.Persistence.BasicModel.ItemOptionOfLevel { Level = 1 });
+        harmonyOptDef.PossibleOptions.Add(harmonyOpt);
+        var itemDef = new HNMO.Persistence.BasicModel.ItemDefinition { Width = 2, Height = 3, MaximumItemLevel = 15 };
+        itemDef.PossibleItemOptions.Add(harmonyOptDef);
         var item = new HNMO.Persistence.BasicModel.Item
         {
-            Definition = new HNMO.Persistence.BasicModel.ItemDefinition { Width = 2, Height = 3, MaximumItemLevel = 15 },
+            Definition = itemDef,
         };
-        item.ItemSetGroups.Add(new HNMO.Persistence.BasicModel.ItemOfItemSet { ItemSetGroup = ancientSet });
-        item.ItemOptions.Add(optionLink);
+        item.ItemSetGroups.Add(new HNMO.Persistence.BasicModel.ItemOfItemSet { ItemSetGroup = ancientSet, AncientSetDiscriminator = 1 });
 
         var defaultAllowed = (bool)method.Invoke(handler, [item])!;
         Assert.That(defaultAllowed, Is.False);
+
+        var doc = new QuirksAndFunPersistedDocument();
+        doc.S6S9Quirks.AllowHarmonyOnAncient = true;
+        File.WriteAllText(this._settingsPath, System.Text.Json.JsonSerializer.Serialize(doc));
+        QuirksAndFunSettingsStore.InvalidateCache();
+        var whenOn = (bool)method.Invoke(handler, [item])!;
+        Assert.That(whenOn, Is.EqualTo(S6S9QuirksEvaluator.IsCurrentToggleActive(static c => c.AllowHarmonyOnAncient)));
+
+        doc.S6S9Quirks.AllowHarmonyOnAncient = false;
+        File.WriteAllText(this._settingsPath, System.Text.Json.JsonSerializer.Serialize(doc));
+        QuirksAndFunSettingsStore.InvalidateCache();
+        Assert.That((bool)method.Invoke(handler, [item])!, Is.False);
     }
 
     /// <summary>ClassicRules +15 gate blocks +12..+15 recipes when ClassicAllowPlus15Items is OFF.</summary>

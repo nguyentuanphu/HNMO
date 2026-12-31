@@ -182,15 +182,15 @@ public sealed class QuirksAndFunAdminTests
         ctx.Services.AddSingleton(service);
 
         var cutS6 = ctx.Render<SeasonQuirksAndRules>(p => p.Add(x => x.SeasonCode, "s6"));
-        Assert.That(cutS6.Find("#s69-pentagram").HasAttribute("disabled"), Is.True);
+        Assert.That(cutS6.FindAll("#s69-pentagram"), Is.Empty);
         Assert.That(cutS6.Find("#s69-warn-pk-drop"), Is.Not.Null);
 
         var cutS9 = ctx.Render<SeasonQuirksAndRules>(p => p.Add(x => x.SeasonCode, "s9"));
-        Assert.That(cutS9.Find("#s69-pentagram").HasAttribute("disabled"), Is.False);
-        cutS9.Find("#s69-pentagram").Change(true);
+        Assert.That(cutS9.FindAll("#s69-pentagram"), Is.Empty);
+        cutS9.Find("#s69-pk-drop").Change(true);
         cutS9.Find("#s69-save-btn").Click();
         Assert.That(cutS9.Find("#s69-live-apply-toast"), Is.Not.Null);
-        Assert.That(service.LoadState().S6S9Quirks.PentagramUnlimitedTrades, Is.True);
+        Assert.That(service.LoadState().S6S9Quirks.PkRedDropItemsOnDeath, Is.True);
     }
 
     /// <summary>FLD-AS-01 clamps Lucky x2 chance 0..25%, enforces Administrator + PURGE confirm, and logs audit entries.</summary>
