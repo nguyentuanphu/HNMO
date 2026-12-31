@@ -816,6 +816,14 @@ printf '%s\n' "$STAMP" > "$OUT/web/wwwroot/.hnmo-build"
 #    (an HTML comment is not rendered, so it stays out of sight but travels with the build).
 printf '\n<!-- %s -->\n' "$STAMP" >> "$OUT/web/wwwroot/index.html"
 
+# HNMO_WEB_PAK=1: the web game's own files in one file, web/web.pak, in place of web/wwwroot. Off by default: the update
+# manifest then has one entry for all of them, so each update downloads the whole file again.
+if [ "${HNMO_WEB_PAK:-0}" = 1 ]; then
+  dotnet run --project "$WEB/bridge/HNMO.Web.csproj" -c Release -p:HnmoServerSource="$SERVER_SOURCE" -- \
+    --pack-web "$OUT/web/wwwroot" "$OUT/web/web.pak"
+  rm -rf "$OUT/web/wwwroot"
+fi
+
 # The build metadata, made once after the last step that builds from the checkout (the tree is checked again: a build
 # that changed its own sources counts as a changed checkout), and version.json with it, before the signing below lists
 # version.json. write-update-manifest.py writes the same bytes again at the end.

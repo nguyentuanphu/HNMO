@@ -325,7 +325,23 @@ internal sealed class GameFiles : IDisposable
             return;
         }
 
-        context.Response.Headers.CacheControl = "public, no-cache, must-revalidate";
+        await ServePackEntryAsync(context, packs, entry, entry.ContentType).ConfigureAwait(false);
+    }
+
+    /// <summary>Answers with a file of a pack: ETag, 304, byte ranges, HEAD, and Zstd for a browser which takes it.</summary>
+    /// <param name="context">The request.</param>
+    /// <param name="packs">The archive.</param>
+    /// <param name="entry">The file.</param>
+    /// <param name="contentType">Its content type.</param>
+    /// <param name="cacheControl">The Cache-Control header. The browser asks again each time by default, so an update is seen at once.</param>
+    internal static async Task ServePackEntryAsync(
+        HttpContext context,
+        DataPackArchive packs,
+        PackEntry entry,
+        string contentType,
+        string? cacheControl = "public, no-cache, must-revalidate")
+    {
+        context.Response.Headers.CacheControl = cacheControl;
         if (entry.Compression == HpkCompression.Zstd)
         {
             context.Response.Headers.Append("Vary", "Accept-Encoding");
@@ -357,7 +373,7 @@ internal sealed class GameFiles : IDisposable
         if (serveCompressed)
         {
             var compressedLength = entry.EffectiveCompressedLength;
-            context.Response.ContentType = entry.ContentType;
+            context.Response.ContentType = contentType;
             context.Response.Headers.ContentEncoding = "zstd";
             context.Response.ContentLength = compressedLength;
 
@@ -381,7 +397,7 @@ internal sealed class GameFiles : IDisposable
 
         var isPartial = rangeStatus == ByteRangeStatus.Partial;
 
-        context.Response.ContentType = entry.ContentType;
+        context.Response.ContentType = contentType;
         context.Response.ContentLength = rangeLength;
         if (isPartial)
         {

@@ -350,7 +350,8 @@ internal static class ControlEndpoints
         PortalOptions? portalOptions = null,
         RealmReadiness? readiness = null,
         HubLinkService? hubLinkService = null,
-        UpnpPortForwardingEngine? upnpService = null)
+        UpnpPortForwardingEngine? upnpService = null,
+        WebPak? webPak = null)
     {
         var saveDir = Path.GetFullPath(Path.Combine(contentRoot, options.SavePath));
         var setupMarker = Path.Combine(saveDir, "setup-complete.json");
@@ -2780,8 +2781,8 @@ internal static class ControlEndpoints
                 }
 
                 var json = await response.Content.ReadAsStringAsync(ctx.RequestAborted).ConfigureAwait(false);
-                var stampFile = Path.Combine(webRoot, ".hnmo-build");
-                var localStamp = File.Exists(stampFile) ? File.ReadAllText(stampFile).Trim() : null;
+                var stampFile = Path.Combine(webRoot, WebPak.BuildStampName);
+                var localStamp = (webPak?.ReadText(WebPak.BuildStampName) ?? (File.Exists(stampFile) ? File.ReadAllText(stampFile) : null))?.Trim();
                 return Results.Ok(ControlOperations.ParseRelease(json, localStamp));
             }
             catch (Exception ex)
