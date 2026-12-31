@@ -49,9 +49,10 @@ internal class ReleasedHostDataPostgresTests
             Assert.Ignore("Set HNMO_TEST_POSTGRES to run the PostgreSQL tests of the data of a released version.");
         }
 
-        if (HostDataUpgradePostgresTests.FindPrograms() is not { } programs)
+        var (programs, skipReason) = await HostDataUpgradePostgresTests.FindProgramsAsync(server).ConfigureAwait(false);
+        if (programs is null)
         {
-            Assert.Ignore("pg_dump and pg_restore are missing; set HNMO_TEST_POSTGRES_BIN to their folder.");
+            Assert.Ignore(skipReason);
             return;
         }
 
