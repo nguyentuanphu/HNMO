@@ -170,7 +170,7 @@ public class HostBlockCoordinatorTests
         Assert.That(s6Messages.Count, Is.EqualTo(6));
         Assert.That(classicMessages.Count, Is.EqualTo(6));
         Assert.That(s6Messages.Any(m => m.Contains("shut down in", StringComparison.Ordinal)), Is.True);
-        Assert.That(s6Messages.Any(m => m.Contains("Máy chủ sẽ dừng sau", StringComparison.Ordinal)), Is.True);
+        Assert.That(s6Messages.Any(m => m.Contains("Server sẽ dừng sau", StringComparison.Ordinal)), Is.True);
 
         Assert.That(File.Exists(sentinelFile), Is.True);
         Assert.That(await File.ReadAllTextAsync(sentinelFile).ConfigureAwait(false), Is.EqualTo("keep-me"));
