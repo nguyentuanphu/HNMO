@@ -1,69 +1,107 @@
-// Pure view-model for MAFK-AM-01 Mobile AFK Companion (390x844, zero 3D canvas, EN/VI).
+// Pure view-model and AE #1509 API contract types for MAFK-AM-01 Mobile AFK Companion (zero 3D canvas, EN/VI).
 
 export type AfkLocale = 'en' | 'vi';
-export type LootFilterMode = 'all' | 'jewels' | 'excellent' | 'ancient';
+export type AfkActionName = 'ToggleAutoPlay' | 'SafeTown' | 'ToggleOffLevel' | 'SwitchLootFilter';
 
-export const LOOT_FILTER_ORDER: readonly LootFilterMode[] = ['all', 'jewels', 'excellent', 'ancient'];
-
-export interface AfkCompanionItemTooltip {
-  nameEn: string;
-  nameVi: string;
-  upgradeLevel: number;
-  hasSkill: boolean;
-  hasLuck: boolean;
-  additionalOptionLevel: number;
-  excellentOptions: readonly string[];
-  ancientSetName?: string | null;
-  harmonyOption?: string | null;
-  classes: readonly string[];
+/** Matches AE #1509 MobileAfkCompanionEndpoints.cs AfkLootFeedItemDto. */
+export interface AfkLootFeedItemDto {
+  itemName: string;
+  tooltipSummary: string;
+  level: number;
+  isExcellent: boolean;
+  isAncient: boolean;
+  isRare: boolean;
+  droppedAtUtc: string;
 }
 
-export interface AfkLootEntry {
-  id: string;
-  timestampIso: string;
-  sourceLabel: string;
-  category: 'jewel' | 'excellent' | 'ancient' | 'normal';
-  item: AfkCompanionItemTooltip;
+/** Matches AE #1509 MobileAfkCompanionEndpoints.cs AfkAlertDto. */
+export interface AfkAlertDto {
+  type: 'death' | 'bag_full' | 'low_potions' | 'rare_drop' | 'upcoming_event' | string;
+  message: string;
+  createdAtUtc: string;
 }
 
-export interface AfkAlertPreferences {
-  death: boolean;
-  bagFull: boolean;
-  lowPotions: boolean;
-  rareDrop: boolean;
+/** Matches AE #1509 MobileAfkCompanionEndpoints.cs AfkCompanionSummaryDto. */
+export interface AfkCompanionSummaryDto {
+  durationSeconds: number;
+  levelsGained: number;
+  resetsGained: number;
+  rareDrops: string[];
+  deaths: number;
+  zenDelta: number;
 }
 
-export interface AfkCompanionSnapshot {
+/** Matches AE #1509 MobileAfkCompanionEndpoints.cs AfkCompanionStatusDto. */
+export interface AfkCompanionStatusDto {
+  schemaVersion: number;
+  realmKey: string;
   characterName: string;
-  mapName: string;
-  x: number;
-  y: number;
+  level: number;
+  reset: number;
+  expPerHour: number;
   hp: number;
   maxHp: number;
   mp: number;
   maxMp: number;
   sd: number;
   maxSd: number;
-  expPerHour: number;
-  potionsCount: number;
-  bagUsed: number;
-  bagTotal: number;
-  autoPlayActive: boolean;
-  offLevelActive: boolean;
-  lootFilter: LootFilterMode;
-  lootFeed: readonly AfkLootEntry[];
-  alerts: AfkAlertPreferences;
+  mapId: number;
+  mapName: string;
+  x: number;
+  y: number;
+  potionsLeft: number;
+  freeBagSlots: number;
+  autoPlayEnabled: boolean;
+  offLevelEnabled: boolean;
+  activeLootFilter: string;
+  savedLootFilters: string[];
+  summary: AfkCompanionSummaryDto;
+  lootFeed: AfkLootFeedItemDto[];
+  alerts: AfkAlertDto[];
 }
+
+/** Matches AE #1509 MobileAfkCompanionEndpoints.cs AfkQuickActionRequestDto. */
+export interface AfkQuickActionRequestDto {
+  realm: string;
+  characterName?: string;
+  action: AfkActionName;
+  lootFilterPreset?: string;
+}
+
+/** Matches AE #1509 MobileAfkCompanionEndpoints.cs AfkQuickActionResultDto. */
+export interface AfkQuickActionResultDto {
+  success: boolean;
+  action: string;
+  appliedState: boolean;
+  message: string;
+}
+
+/** Matches AE #1509 MobileAfkCompanionEndpoints.cs AfkCompanionErrorDto. */
+export interface AfkCompanionErrorDto {
+  error: string;
+  feature?: string | null;
+}
+
+export type AfkLootFilterKey = 'all' | 'jewels' | 'excellent' | 'ancient' | 'rare';
 
 export interface AfkCompanionLabels {
   title: string;
   subtitle: string;
+  loading: string;
+  refresh: string;
+  signInTitle: string;
+  signInBody: string;
+  signInButton: string;
+  unavailableTitle: string;
+  noAnswer: string;
+  retry: string;
   hp: string;
   mp: string;
   sd: string;
   expHr: string;
   potions: string;
-  bag: string;
+  bagFree: string;
+  levelLabel: string;
   autoPlayOn: string;
   autoPlayOff: string;
   offLevelOn: string;
@@ -72,28 +110,38 @@ export interface AfkCompanionLabels {
   btnSafeTown: string;
   btnToggleOffLevel: string;
   btnLootFilter: string;
+  actionSending: string;
+  actionOk: string;
+  actionFailed: string;
   lootFeedTitle: string;
   emptyLoot: string;
   alertsTitle: string;
-  alertDeath: string;
-  alertBagFull: string;
-  alertLowPotions: string;
-  alertRareDrop: string;
+  alertsEmpty: string;
+  alertsPageOpenNote: string;
   tooltipClose: string;
-  filterNames: Record<LootFilterMode, string>;
+  errorMessages: Record<string, string>;
 }
 
 export function getAfkCompanionLabels(locale: AfkLocale): AfkCompanionLabels {
   if (locale === 'vi') {
     return {
       title: 'Theo dõi Treo Máy',
-      subtitle: 'Nhẹ · Không 3D · Tiết kiệm pin',
+      subtitle: 'Nhẹ · Không 3D · Dữ liệu trực tiếp',
+      loading: 'Đang tải trạng thái nhân vật từ máy chủ…',
+      refresh: 'Làm mới',
+      signInTitle: 'Chưa đăng nhập',
+      signInBody: 'Vui lòng đăng nhập trên website để xem nhân vật đang online và điều khiển treo máy.',
+      signInButton: 'Đăng nhập trên website',
+      unavailableTitle: 'Không thể lấy dữ liệu',
+      noAnswer: 'Không nhận được phản hồi từ máy chủ. Không hiển thị số liệu cũ hoặc giả định.',
+      retry: 'Thử lại',
       hp: 'HP',
       mp: 'MP',
       sd: 'SD',
       expHr: 'EXP/giờ',
       potions: 'Bình máu',
-      bag: 'Túi đồ',
+      bagFree: 'Ô trống',
+      levelLabel: 'Cấp',
       autoPlayOn: 'Tự đánh: BẬT',
       autoPlayOff: 'Tự đánh: TẮT',
       offLevelOn: 'Treo offline: BẬT',
@@ -102,31 +150,48 @@ export function getAfkCompanionLabels(locale: AfkLocale): AfkCompanionLabels {
       btnSafeTown: 'Về thành an toàn',
       btnToggleOffLevel: 'Bật/Tắt Treo offline',
       btnLootFilter: 'Lọc nhặt đồ',
+      actionSending: 'Đang gửi lệnh tới máy chủ…',
+      actionOk: 'Máy chủ đã xác nhận:',
+      actionFailed: 'Máy chủ từ chối lệnh:',
       lootFeedTitle: 'Vật phẩm vừa nhặt',
-      emptyLoot: 'Chưa có vật phẩm phù hợp bộ lọc.',
-      alertsTitle: 'Cảnh báo tức thì (tùy chọn)',
-      alertDeath: 'Nhân vật tử vong',
-      alertBagFull: 'Túi đồ đầy',
-      alertLowPotions: 'Sắp hết bình máu',
-      alertRareDrop: 'Nhặt đồ hiếm',
+      emptyLoot: 'Chưa có vật phẩm nào được máy chủ gửi về.',
+      alertsTitle: 'Cảnh báo từ máy chủ',
+      alertsEmpty: 'Chưa có cảnh báo nào.',
+      alertsPageOpenNote: 'Lưu ý: cảnh báo chỉ hiện khi trang này đang mở (chưa hỗ trợ thông báo đẩy khi đóng trang).',
       tooltipClose: 'Đóng',
-      filterNames: {
-        all: 'Tất cả',
-        jewels: 'Ngọc',
-        excellent: 'Hoàn hảo',
-        ancient: 'Đồ thần',
+      errorMessages: {
+        unauthorized: 'Phiên đăng nhập đã hết hạn hoặc chưa đăng nhập.',
+        feature_disabled: 'Tính năng Theo dõi Treo Máy đang tắt trên máy chủ này.',
+        rate_limited: 'Bạn thao tác quá nhanh. Vui lòng đợi một lát rồi thử lại.',
+        character_not_found: 'Không tìm thấy nhân vật đang online trên cõi này.',
+        character_offline: 'Nhân vật hiện không online.',
+        forbidden_other_character: 'Bạn chỉ có thể điều khiển nhân vật của chính mình.',
+        offlevel_blocked_by_host_policy: 'Chủ máy chủ đã tắt treo offline ở cõi này.',
+        invalid_loot_filter_preset: 'Bộ lọc nhặt đồ không hợp lệ.',
+        invalid_action: 'Lệnh không được hỗ trợ.',
+        unsupported_action: 'Lệnh không được hỗ trợ.',
+        unavailable: 'Dịch vụ tạm thời không khả dụng.',
       },
     };
   }
   return {
     title: 'AFK Companion',
-    subtitle: 'Lightweight · Zero 3D · Battery-safe',
+    subtitle: 'Lightweight · Zero 3D · Live data',
+    loading: 'Loading character status from the server…',
+    refresh: 'Refresh',
+    signInTitle: 'Not signed in',
+    signInBody: 'Please sign in on the website to view your online character and control AFK play.',
+    signInButton: 'Sign in on website',
+    unavailableTitle: 'Status unavailable',
+    noAnswer: 'No answer from the server. Old or invented figures are never shown.',
+    retry: 'Retry',
     hp: 'HP',
     mp: 'MP',
     sd: 'SD',
     expHr: 'EXP/hr',
     potions: 'Potions',
-    bag: 'Bag',
+    bagFree: 'Free slots',
+    levelLabel: 'Lv',
     autoPlayOn: 'AutoPlay: ON',
     autoPlayOff: 'AutoPlay: OFF',
     offLevelOn: 'Off-Level: ON',
@@ -135,26 +200,35 @@ export function getAfkCompanionLabels(locale: AfkLocale): AfkCompanionLabels {
     btnSafeTown: 'Safe Town',
     btnToggleOffLevel: 'Toggle Off-Level',
     btnLootFilter: 'Loot Filter',
+    actionSending: 'Waiting for server answer…',
+    actionOk: 'Server confirmed:',
+    actionFailed: 'Server rejected action:',
     lootFeedTitle: 'Live Loot Feed',
-    emptyLoot: 'No items match the current filter.',
-    alertsTitle: 'Instant Alerts (opt-in)',
-    alertDeath: 'Character death',
-    alertBagFull: 'Bag full',
-    alertLowPotions: 'Low potions',
-    alertRareDrop: 'Rare drop',
+    emptyLoot: 'No items reported by the server yet.',
+    alertsTitle: 'Server Alerts',
+    alertsEmpty: 'No alerts yet.',
+    alertsPageOpenNote: 'Note: alerts only appear while this page is open (background push when closed is not supported).',
     tooltipClose: 'Close',
-    filterNames: {
-      all: 'All',
-      jewels: 'Jewels',
-      excellent: 'Excellent',
-      ancient: 'Ancient',
+    errorMessages: {
+      unauthorized: 'Your session expired or you are not signed in.',
+      feature_disabled: 'Mobile AFK Companion is turned off on this server.',
+      rate_limited: 'Too many requests. Please wait a moment and try again.',
+      character_not_found: 'No online character was found on this realm.',
+      character_offline: 'Your character is currently offline.',
+      forbidden_other_character: 'You can only control your own character.',
+      offlevel_blocked_by_host_policy: 'Off-Level is disabled by the host policy for this realm.',
+      invalid_loot_filter_preset: 'That loot filter preset is not valid.',
+      invalid_action: 'That action is not supported.',
+      unsupported_action: 'That action is not supported.',
+      unavailable: 'The service is temporarily unavailable.',
     },
   };
 }
 
-export function defaultAfkAlerts(): AfkAlertPreferences {
-  // Opt-in strictly OFF by default.
-  return { death: false, bagFull: false, lowPotions: false, rareDrop: false };
+export function describeAfkError(errorCode: string | null | undefined, locale: AfkLocale): string {
+  const L = getAfkCompanionLabels(locale);
+  if (!errorCode) return L.noAnswer;
+  return L.errorMessages[errorCode] ?? errorCode;
 }
 
 export function percent(value: number, max: number): number {
@@ -162,19 +236,11 @@ export function percent(value: number, max: number): number {
   return Math.max(0, Math.min(100, Math.round((value / max) * 100)));
 }
 
-export function nextLootFilter(current: LootFilterMode): LootFilterMode {
-  const idx = LOOT_FILTER_ORDER.indexOf(current);
-  return LOOT_FILTER_ORDER[(idx + 1) % LOOT_FILTER_ORDER.length];
-}
-
-export function filterLootFeed(
-  entries: readonly AfkLootEntry[],
-  mode: LootFilterMode,
-): AfkLootEntry[] {
-  if (mode === 'all') return [...entries];
-  if (mode === 'jewels') return entries.filter((e) => e.category === 'jewel');
-  if (mode === 'excellent') return entries.filter((e) => e.category === 'excellent');
-  return entries.filter((e) => e.category === 'ancient');
+export function nextLootPreset(current: string, savedPresets: readonly string[]): string | null {
+  const list = savedPresets.filter((p) => p && p.trim().length > 0);
+  if (list.length === 0) return null;
+  const idx = list.findIndex((p) => p.toLowerCase() === current.toLowerCase());
+  return list[(idx + 1) % list.length];
 }
 
 export function formatExpPerHour(value: number): string {
@@ -184,97 +250,10 @@ export function formatExpPerHour(value: number): string {
   return String(Math.round(value));
 }
 
-export function formatItemTooltipLines(
-  item: AfkCompanionItemTooltip,
-  locale: AfkLocale,
-): { title: string; meta: string; excellent: string[]; harmony: string | null; ancient: string | null; classes: string } {
-  const baseName = locale === 'vi' ? item.nameVi : item.nameEn;
-  const title = item.upgradeLevel > 0 ? `${baseName} +${item.upgradeLevel}` : baseName;
-  const flags: string[] = [];
-  if (item.hasSkill) flags.push('Skill');
-  if (item.hasLuck) flags.push('Luck');
-  if (item.additionalOptionLevel > 0) flags.push(`+${item.additionalOptionLevel * 4}`);
-  return {
-    title,
-    meta: flags.join(' · '),
-    excellent: [...item.excellentOptions],
-    harmony: item.harmonyOption ?? null,
-    ancient: item.ancientSetName ?? null,
-    classes: item.classes.join(', '),
-  };
-}
-
-export function createSampleAfkSnapshot(): AfkCompanionSnapshot {
-  return {
-    characterName: 'KnightDemo',
-    mapName: 'Lorencia',
-    x: 142,
-    y: 128,
-    hp: 1480,
-    maxHp: 1850,
-    mp: 410,
-    maxMp: 600,
-    sd: 920,
-    maxSd: 1200,
-    expPerHour: 12_480_000,
-    potionsCount: 42,
-    bagUsed: 28,
-    bagTotal: 64,
-    autoPlayActive: true,
-    offLevelActive: false,
-    lootFilter: 'all',
-    alerts: defaultAfkAlerts(),
-    lootFeed: [
-      {
-        id: 'loot-1',
-        timestampIso: '2026-12-31T01:20:00Z',
-        sourceLabel: 'Box of Kundun +5',
-        category: 'excellent',
-        item: {
-          nameEn: 'Sword of Destruction',
-          nameVi: 'Kiếm Hủy Diệt',
-          upgradeLevel: 13,
-          hasSkill: true,
-          hasLuck: true,
-          additionalOptionLevel: 4,
-          excellentOptions: ['Excellent Damage Rate +10%', 'Increase Damage +2%'],
-          harmonyOption: 'Min Attack Power +12',
-          classes: ['BK', 'MG'],
-        },
-      },
-      {
-        id: 'loot-2',
-        timestampIso: '2026-12-31T01:17:00Z',
-        sourceLabel: 'Golden Budge Dragon',
-        category: 'jewel',
-        item: {
-          nameEn: 'Jewel of Bless',
-          nameVi: 'Ngọc Ước Nguyện',
-          upgradeLevel: 0,
-          hasSkill: false,
-          hasLuck: false,
-          additionalOptionLevel: 0,
-          excellentOptions: [],
-          classes: ['ALL'],
-        },
-      },
-      {
-        id: 'loot-3',
-        timestampIso: '2026-12-31T01:12:00Z',
-        sourceLabel: 'Kundun',
-        category: 'ancient',
-        item: {
-          nameEn: 'Hyon Dragon Helm',
-          nameVi: 'Mũ Rồng Hyon',
-          upgradeLevel: 9,
-          hasSkill: false,
-          hasLuck: true,
-          additionalOptionLevel: 2,
-          excellentOptions: [],
-          ancientSetName: 'Hyon',
-          classes: ['BK'],
-        },
-      },
-    ],
-  };
+export function buildStatusUrl(realm: string, character?: string | null): string {
+  const params = new URLSearchParams();
+  if (realm.trim()) params.set('realm', realm.trim().toLowerCase());
+  if (character && character.trim()) params.set('character', character.trim());
+  const q = params.toString();
+  return q ? `/portal/afk-companion/status?${q}` : '/portal/afk-companion/status';
 }
