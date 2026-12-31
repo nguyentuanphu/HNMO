@@ -954,10 +954,27 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
         BotConfiguration configuration)
     {
         var onlineBots = state.Manager.Bots
-            .Where(b => b.CurrentMap is not null)
+            .Where(b => IsInSafeZoneOrMarket(b))
             .ToList();
         var bot = onlineBots.Count > 0 ? onlineBots[Rand.NextInt(0, onlineBots.Count)] : null;
         return TryEmitSmartAmbientChatForEngineAsync(state.SmartChatEngine, configuration, bot);
+    }
+
+    private static bool IsInSafeZoneOrMarket(Player bot)
+        => bot.CurrentMap is { } map && (bot.IsAtSafezone() || map.Definition.Number == 79);
+
+    private static OfflineSmartBotChatEngine.Language ResolveServerLanguage(Player bot)
+    {
+        var culture = bot.Culture;
+        if (string.IsNullOrEmpty(culture.TwoLetterISOLanguageName)
+            || string.Equals(culture.TwoLetterISOLanguageName, "iv", StringComparison.OrdinalIgnoreCase))
+        {
+            culture = System.Globalization.CultureInfo.CurrentUICulture;
+        }
+
+        return string.Equals(culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase)
+            ? OfflineSmartBotChatEngine.Language.Vi
+            : OfflineSmartBotChatEngine.Language.En;
     }
 
     /// <summary>
@@ -973,7 +990,7 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
     {
         engine.IsEnabled = configuration.SmartAmbientChat;
 
-        if (bot is null)
+        if (bot is null || !IsInSafeZoneOrMarket(bot))
         {
             return OfflineSmartBotChatEngine.ChatResult.Suppressed(
                 OfflineSmartBotChatEngine.Persona.Friendly,
@@ -996,7 +1013,7 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
             botName,
             persona,
             trigger,
-            OfflineSmartBotChatEngine.Language.En,
+            ResolveServerLanguage(bot),
             chatContext);
 
         if (result.Emitted && bot.CurrentMap is not null)

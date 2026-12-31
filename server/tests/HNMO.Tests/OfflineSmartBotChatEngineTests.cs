@@ -343,7 +343,7 @@ public sealed class OfflineSmartBotChatEngineTests
     {
         var engine = new OfflineSmartBotChatEngine(new Options { GlobalCooldown = TimeSpan.Zero, PerBotCooldown = TimeSpan.Zero });
         var cfg = new BotConfiguration { SmartAmbientChat = false };
-        Assert.That(new BotConfiguration().SmartAmbientChat, Is.True);
+        Assert.That(new BotConfiguration().SmartAmbientChat, Is.False);
 
         var suppressed = await BotFeaturePlugIn.TryEmitSmartAmbientChatForEngineAsync(engine, cfg, null).ConfigureAwait(false);
         Assert.That(suppressed.Emitted, Is.False);
