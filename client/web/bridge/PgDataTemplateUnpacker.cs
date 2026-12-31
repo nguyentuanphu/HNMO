@@ -106,8 +106,7 @@ internal static class PgDataTemplateUnpacker
         string configDir,
         string expectedPostgresVersion,
         long availableFreeBytes,
-        CancellationToken cancellationToken = default,
-        string? postgresPassword = null)
+        CancellationToken cancellationToken = default)
     {
         if (File.Exists(Path.Combine(pgDataDir, "PG_VERSION")))
         {
@@ -193,9 +192,7 @@ internal static class PgDataTemplateUnpacker
         try
         {
             await ExtractTarZstAsync(archivePath, stagingDir, meta.UncompressedBytes, cancellationToken).ConfigureAwait(false);
-            string freshPassword = string.IsNullOrWhiteSpace(postgresPassword)
-                ? GenerateFreshPassword()
-                : postgresPassword;
+            string freshPassword = GenerateFreshPassword();
             string installId = Guid.NewGuid().ToString("N");
             await WriteHardenedConfigAsync(stagingDir, configDir, freshPassword, installId, cancellationToken).ConfigureAwait(false);
 

@@ -1580,18 +1580,14 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     private DetailedLifecycleOutcome BuildPortInUseOutcome(int connectPort)
     {
         var owner = PortOwner.Describe(connectPort);
-        var ownerPid = PortOwner.ListeningPid(connectPort);
-        var stalePlan = StalePortAndSaveWriteRecovery.EvaluateStalePort(connectPort, portOccupied: true, ownerPid, owner);
-        var portMsgEn = stalePlan.StaleServerDetected
-            ? stalePlan.MessageEn
-            : $"Another program uses port {connectPort}"
-              + (owner is null ? " (another HNMO folder, or a game server started by hand)" : $": {owner}")
-              + ". Close it (Task Manager: \".NET Host\" / \"dotnet\" / \"HNMO\"), or restart the computer, then start HNMO again.";
-        var portMsgVi = stalePlan.StaleServerDetected
-            ? stalePlan.MessageVi
-            : $"Một chương trình khác đang dùng cổng {connectPort}"
-              + (owner is null ? string.Empty : $": {owner}")
-              + ". Hãy tắt nó (Task Manager) hoặc khởi động lại máy, rồi bật lại HNMO.";
+        var portMsgEn =
+            $"Another program uses port {connectPort}"
+            + (owner is null ? " (another HNMO folder, or a game server started by hand)" : $": {owner}")
+            + ". Close it (Task Manager: \".NET Host\" / \"dotnet\" / \"HNMO\"), or restart the computer, then start HNMO again.";
+        var portMsgVi =
+            $"Một chương trình khác đang dùng cổng {connectPort}"
+            + (owner is null ? string.Empty : $": {owner}")
+            + ". Hãy tắt nó (Task Manager) hoặc khởi động lại máy, rồi bật lại HNMO.";
         var portMsg = $"{portMsgEn} / {portMsgVi}";
         this.LastError = portMsg;
         this._lastPrimaryError = portMsg;
@@ -8070,29 +8066,8 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 ?? throw new InvalidOperationException($"Invalid database directory '{this.DatabaseDirectory}'.");
             Directory.CreateDirectory(databaseParent);
             FolderRights.EnsureForCurrentUser(databaseParent, logger);
-
-            var templateDir = Path.Combine(AppContext.BaseDirectory, "pgdata-template");
-            if (Directory.Exists(templateDir))
-            {
-                var freeBytes = new DriveInfo(Path.GetPathRoot(databaseParent) ?? databaseParent).AvailableFreeSpace;
-                var unpackResult = await PgDataTemplateUnpacker.TryUnpackAsync(
-                    templateDir,
-                    this.DatabaseDirectory,
-                    this.Full(options.SavePath),
-                    "16",
-                    freeBytes,
-                    cancellationToken,
-                    this.CurrentDatabasePassword()).ConfigureAwait(false);
-                if (unpackResult.UsedTemplate)
-                {
-                    logger.LogInformation("Database created from pre-seeded template ({Message}).", unpackResult.MessageEn);
-                }
-            }
-
-            if (!File.Exists(Path.Combine(this.DatabaseDirectory, "PG_VERSION")))
-            {
-                var stagingDir = Path.Combine(databaseParent, $"database.init-{Guid.NewGuid():N}");
-                Directory.CreateDirectory(stagingDir);
+            var stagingDir = Path.Combine(databaseParent, $"database.init-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(stagingDir);
 
             this._progress?.SetPhase(LaunchPhase.CreatingDatabase, "Creating the save game database");
             logger.LogInformation("Creating the save game database in {Directory} (staging: {StagingDirectory})...", this.DatabaseDirectory, stagingDir);
@@ -8131,7 +8106,6 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 {
                     logger.LogWarning(cleanupEx, "Could not clean temporary database password file.");
                 }
-            }
             }
         }
 
@@ -8714,23 +8688,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 database,
                 ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", "SELECT EXISTS (SELECT 1 FROM config.\"GameConfiguration\")::text;"],
                 cancellationToken).ConfigureAwait(false);
-            var seeded = string.Equals(hasRows.Trim(), "true", StringComparison.OrdinalIgnoreCase);
-            if (!seeded)
-            {
-                var decision = EmptySchemaRecoveryGuard.Evaluate(
-                    accountCount: 0,
-                    characterCount: 0,
-                    catalogSeedRowCount: 0,
-                    startupHitNoDataInstalledError: true,
-                    stateDir: this.Full(options.SavePath));
-                if (decision.Action != EmptySchemaRecoveryAction.AutoReseed)
-                {
-                    logger.LogWarning("Empty schema recovery guard: {Reason}", decision.MessageEn);
-                    return true;
-                }
-            }
-
-            return seeded;
+            return string.Equals(hasRows.Trim(), "true", StringComparison.OrdinalIgnoreCase);
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
         {
