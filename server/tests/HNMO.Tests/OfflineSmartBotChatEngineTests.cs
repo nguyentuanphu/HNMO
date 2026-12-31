@@ -335,6 +335,25 @@ public sealed class OfflineSmartBotChatEngineTests
         Assert.That(results.Count(r => !r.Emitted && r.SuppressionReason == SuppressionReason.GlobalWindowLimit), Is.EqualTo(27));
     }
 
+    /// <summary>
+    /// Verifies that <see cref="BotFeaturePlugIn.TryEmitSmartAmbientChatForEngineAsync"/> enforces <see cref="BotConfiguration.SmartAmbientChat"/>.
+    /// </summary>
+    [Test]
+    public async Task TryEmitSmartAmbientChatForEngineAsync_RespectsHostSwitchAsync()
+    {
+        var engine = new OfflineSmartBotChatEngine(new Options { GlobalCooldown = TimeSpan.Zero, PerBotCooldown = TimeSpan.Zero });
+        var cfg = new BotConfiguration { SmartAmbientChat = false };
+        Assert.That(new BotConfiguration().SmartAmbientChat, Is.False);
+
+        var suppressed = await BotFeaturePlugIn.TryEmitSmartAmbientChatForEngineAsync(engine, cfg, null).ConfigureAwait(false);
+        Assert.That(suppressed.Emitted, Is.False);
+        Assert.That(engine.IsEnabled, Is.False);
+
+        cfg.SmartAmbientChat = true;
+        await BotFeaturePlugIn.TryEmitSmartAmbientChatForEngineAsync(engine, cfg, null).ConfigureAwait(false);
+        Assert.That(engine.IsEnabled, Is.True);
+    }
+
     private sealed class ManualTimeProvider(DateTimeOffset initialUtc) : TimeProvider
     {
         private DateTimeOffset _utcNow = initialUtc;

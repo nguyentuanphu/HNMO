@@ -7725,5 +7725,11 @@ namespace HNMO.GameLogic.Properties {
 
         /// <summary>Gets the localized EngagementPlugIn_Description text.</summary>
         public static string EngagementPlugIn_Description => ResourceManager.GetString("EngagementPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_SmartAmbientChat_Name text.</summary>
+        public static string BotConfiguration_SmartAmbientChat_Name => ResourceManager.GetString("BotConfiguration_SmartAmbientChat_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_SmartAmbientChat_Description text.</summary>
+        public static string BotConfiguration_SmartAmbientChat_Description => ResourceManager.GetString("BotConfiguration_SmartAmbientChat_Description", resourceCulture)!;
     }
 }

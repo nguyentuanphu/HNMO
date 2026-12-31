@@ -650,6 +650,8 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
                 var population = configuration.NumberOfAccounts * configuration.GetEffectiveCharactersPerAccount(gameContext.Configuration.MaximumCharactersPerAccount);
                 await BotGuildHandler.LetOneBotAsync(gameServerContext, state.Manager.Bots.ToList<Player>(), population).ConfigureAwait(false);
             }
+
+            await TryEmitSmartAmbientChatAsync(state, configuration).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -945,6 +947,86 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
     }
 
     /// <summary>
+    /// Attempts to emit an offline smart ambient chat line from an active bot using <see cref="OfflineSmartBotChatEngine"/>.
+    /// </summary>
+    private static ValueTask<OfflineSmartBotChatEngine.ChatResult> TryEmitSmartAmbientChatAsync(
+        ServerState state,
+        BotConfiguration configuration)
+    {
+        var onlineBots = state.Manager.Bots
+            .Where(b => IsInSafeZoneOrMarket(b))
+            .ToList();
+        var bot = onlineBots.Count > 0 ? onlineBots[Rand.NextInt(0, onlineBots.Count)] : null;
+        return TryEmitSmartAmbientChatForEngineAsync(state.SmartChatEngine, configuration, bot);
+    }
+
+    private static bool IsInSafeZoneOrMarket(Player bot)
+        => bot.CurrentMap is { } map && (bot.IsAtSafezone() || map.Definition.Number == 79);
+
+    private static OfflineSmartBotChatEngine.Language ResolveServerLanguage(Player bot)
+    {
+        var culture = bot.Culture;
+        if (string.IsNullOrEmpty(culture.TwoLetterISOLanguageName)
+            || string.Equals(culture.TwoLetterISOLanguageName, "iv", StringComparison.OrdinalIgnoreCase))
+        {
+            culture = System.Globalization.CultureInfo.CurrentUICulture;
+        }
+
+        return string.Equals(culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase)
+            ? OfflineSmartBotChatEngine.Language.Vi
+            : OfflineSmartBotChatEngine.Language.En;
+    }
+
+    /// <summary>
+    /// Evaluates <see cref="OfflineSmartBotChatEngine"/> against <paramref name="configuration"/> and broadcasts
+    /// any emitted ambient line to nearby observers.
+    /// </summary>
+    internal static async ValueTask<OfflineSmartBotChatEngine.ChatResult> TryEmitSmartAmbientChatForEngineAsync(
+        OfflineSmartBotChatEngine engine,
+        BotConfiguration configuration,
+        Player? bot,
+        OfflineSmartBotChatEngine.Trigger trigger = OfflineSmartBotChatEngine.Trigger.MarketChatter,
+        OfflineSmartBotChatEngine.ChatContext? chatContext = null)
+    {
+        engine.IsEnabled = configuration.SmartAmbientChat;
+
+        if (bot is null || !IsInSafeZoneOrMarket(bot))
+        {
+            return OfflineSmartBotChatEngine.ChatResult.Suppressed(
+                OfflineSmartBotChatEngine.Persona.Friendly,
+                trigger,
+                OfflineSmartBotChatEngine.Language.En,
+                OfflineSmartBotChatEngine.SuppressionReason.InvalidBotId);
+        }
+
+        var botName = bot.SelectedCharacter?.Name ?? bot.ToString() ?? "bot";
+        var talkativeness = BotNature.Of(bot)?.Talkativeness ?? 1.0;
+        var persona = talkativeness switch
+        {
+            >= 1.2 => OfflineSmartBotChatEngine.Persona.Friendly,
+            >= 0.9 => OfflineSmartBotChatEngine.Persona.Merchant,
+            >= 0.6 => OfflineSmartBotChatEngine.Persona.Veteran,
+            _ => OfflineSmartBotChatEngine.Persona.Grumpy,
+        };
+
+        var result = engine.TryGenerateChat(
+            botName,
+            persona,
+            trigger,
+            ResolveServerLanguage(bot),
+            chatContext);
+
+        if (result.Emitted && bot.CurrentMap is not null)
+        {
+            await bot.ForEachWorldObserverAsync<Views.IChatViewPlugIn>(
+                p => p.ChatMessageAsync(result.Message, botName, Views.ChatMessageType.Normal),
+                false).ConfigureAwait(false);
+        }
+
+        return result;
+    }
+
+    /// <summary>
     /// The bot feature's state of ONE game server: its own share of the population, its own bots, and
     /// its own startup and maintenance schedule (see <see cref="_states"/>).
     /// </summary>
@@ -967,6 +1049,11 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
         /// parallel. Interlocked-updated, hence a field.
         /// </summary>
         private int _maintenanceRunning;
+
+        /// <summary>
+        /// Gets the offline smart bot chat engine for this server.
+        /// </summary>
+        public OfflineSmartBotChatEngine SmartChatEngine { get; } = new();
 
         /// <summary>
         /// Gets the bots this server animates.

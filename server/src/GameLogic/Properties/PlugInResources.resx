@@ -3191,4 +3191,10 @@
   <data name="EngagementPlugIn_Description" xml:space="preserve">
     <value>Hub-gated Daily Quests, Free Pass, and Weekly Rankings.</value>
   </data>
+  <data name="BotConfiguration_SmartAmbientChat_Name" xml:space="preserve">
+    <value>Smart ambient bot chat</value>
+  </data>
+  <data name="BotConfiguration_SmartAmbientChat_Description" xml:space="preserve">
+    <value>Bots occasionally post persona-based ambient chat in safe zones and markets.</value>
+  </data>
 </root>
