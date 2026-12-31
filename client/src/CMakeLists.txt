@@ -506,6 +506,7 @@ target_link_libraries(Main PRIVATE MuClient::MuClient)
 
 add_executable(hnmo_s9_import
   "${CMAKE_CURRENT_SOURCE_DIR}/tools/S9ImportCliMain.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/source/Core/Platform/PathResolve.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/source/Data/SeasonData/HnmoPak.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/source/Data/SeasonData/SeasonDataRoot.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/source/GameLogic/SeasonNine/S9InterfaceImporter.cpp"
