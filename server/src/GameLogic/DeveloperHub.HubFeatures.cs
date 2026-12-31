@@ -269,13 +269,17 @@ public static partial class DeveloperHub
             return new HubSyncCallResult(false, 0, null, ex.Message);
         }
 
-        if (!TryReadEnvelopeMetadata(rawBytes, out var realmKey, out var seasonCode, out var newRevision))
+        if (!TryReadEnvelopeMetadata(rawBytes, out var realmKey, out var seasonCode, out var mapId, out var newRevision))
         {
             return new HubSyncCallResult(false, statusCode, null, "invalid_pack_envelope");
         }
 
         var targetFolder = !string.IsNullOrWhiteSpace(saveFolder) ? saveFolder : SaveFolderFromStateFile();
-        var existingRevision = ReadExistingPackRevision(targetFolder, cleanKind);
+        var outPath = ResolveStudioPackPath(targetFolder, cleanKind, realmKey, mapId);
+        if (!TryReadExistingPackRevision(outPath, out var existingRevision))
+        {
+            return new HubSyncCallResult(false, statusCode, null, "existing_pack_unreadable");
+        }
         var keys = trustedKeysByKid ?? BuildTrustedDocumentKeys();
         var switches = policySwitches ?? BuildVerifiedPolicySwitches();
         var context = new SignedPackVerificationContext
@@ -303,11 +307,23 @@ public static partial class DeveloperHub
             return new HubSyncCallResult(false, statusCode, null, "stale_revision");
         }
 
-        if (!string.IsNullOrWhiteSpace(targetFolder) && newRevision > existingRevision)
+        if (outPath is not null && newRevision > existingRevision)
         {
-            Directory.CreateDirectory(targetFolder);
-            var outPath = Path.Combine(targetFolder, $"studio-pack-{cleanKind}.json");
-            await File.WriteAllBytesAsync(outPath, rawBytes, cancellationToken).ConfigureAwait(false);
+            var dir = Path.GetDirectoryName(outPath)!;
+            Directory.CreateDirectory(dir);
+            var tempPath = Path.Combine(dir, $"{Path.GetFileName(outPath)}.{Guid.NewGuid():N}.tmp");
+            try
+            {
+                await File.WriteAllBytesAsync(tempPath, rawBytes, cancellationToken).ConfigureAwait(false);
+                File.Move(tempPath, outPath, overwrite: true);
+            }
+            finally
+            {
+                if (File.Exists(tempPath))
+                {
+                    try { File.Delete(tempPath); } catch (IOException) { }
+                }
+            }
         }
 
         return new HubSyncCallResult(true, statusCode, TryParse(rawBytes));
@@ -396,10 +412,43 @@ public static partial class DeveloperHub
         return map;
     }
 
-    private static bool TryReadEnvelopeMetadata(ReadOnlySpan<byte> rawBytes, out string realmKey, out string seasonCode, out long revision)
+    private static string NormalizeRealmSegment(string? realmKey)
+    {
+        if (string.IsNullOrWhiteSpace(realmKey))
+        {
+            return "default";
+        }
+
+        var trimmed = realmKey.Trim().ToLowerInvariant();
+        foreach (var ch in trimmed)
+        {
+            if (!((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '-' || ch == '_'))
+            {
+                return "default";
+            }
+        }
+
+        return trimmed;
+    }
+
+    private static string? ResolveStudioPackPath(string? saveFolder, string cleanKind, string realmKey, int mapId)
+    {
+        if (string.IsNullOrWhiteSpace(saveFolder))
+        {
+            return null;
+        }
+
+        var realmDir = Path.Combine(saveFolder, "studio-packs", NormalizeRealmSegment(realmKey));
+        return cleanKind == "custom"
+            ? Path.Combine(realmDir, "custom.json")
+            : Path.Combine(realmDir, $"map-{Math.Max(0, mapId)}.json");
+    }
+
+    private static bool TryReadEnvelopeMetadata(ReadOnlySpan<byte> rawBytes, out string realmKey, out string seasonCode, out int mapId, out long revision)
     {
         realmKey = string.Empty;
         seasonCode = string.Empty;
+        mapId = 0;
         revision = 0;
         try
         {
@@ -422,6 +471,11 @@ public static partial class DeveloperHub
                 seasonCode = sc.GetString() ?? string.Empty;
             }
 
+            if (payloadEl.TryGetProperty("mapId", out var mId) && mId.ValueKind == JsonValueKind.Number && mId.TryGetInt32(out var parsedMapId))
+            {
+                mapId = parsedMapId;
+            }
+
             if (payloadEl.TryGetProperty("revision", out var rev) && rev.ValueKind == JsonValueKind.Number && rev.TryGetInt64(out var r))
             {
                 revision = r;
@@ -435,27 +489,22 @@ public static partial class DeveloperHub
         }
     }
 
-    private static long ReadExistingPackRevision(string? saveFolder, string cleanKind)
+    private static bool TryReadExistingPackRevision(string? outPath, out long revision)
     {
-        if (string.IsNullOrWhiteSpace(saveFolder))
+        revision = 0;
+        if (string.IsNullOrWhiteSpace(outPath) || !File.Exists(outPath))
         {
-            return 0;
-        }
-
-        var path = Path.Combine(saveFolder, $"studio-pack-{cleanKind}.json");
-        if (!File.Exists(path))
-        {
-            return 0;
+            return true;
         }
 
         try
         {
-            var bytes = File.ReadAllBytes(path);
-            return TryReadEnvelopeMetadata(bytes, out _, out _, out var rev) ? rev : 0;
+            var bytes = File.ReadAllBytes(outPath);
+            return TryReadEnvelopeMetadata(bytes, out _, out _, out _, out revision);
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return 0;
+            return false;
         }
     }
 

@@ -60,15 +60,18 @@ public sealed class DeveloperHubFeaturesTests
         byte[] privateKey32,
         string hostId = HostId,
         long revision = 2,
-        DateTimeOffset? expiresAtUtc = null)
+        DateTimeOffset? expiresAtUtc = null,
+        string realmKey = "s6-main",
+        string seasonCode = "s6.3",
+        int mapId = 0)
     {
         var core = new MapOverridePayload
         {
             HostId = hostId,
-            RealmKey = "s6-main",
-            SeasonCode = "s6.3",
+            RealmKey = realmKey,
+            SeasonCode = seasonCode,
             Tier = "tier_2_map_studio",
-            MapId = 0,
+            MapId = mapId,
             PresetId = "custom-arena",
             Revision = revision,
             IssuedAtUtc = BaseNow.AddMinutes(-10),
@@ -126,9 +129,27 @@ public sealed class DeveloperHubFeaturesTests
                 CancellationToken.None);
 
             Assert.That(res.Ok, Is.True);
-            var savedPath = Path.Combine(tempDir, "studio-pack-map.json");
+            var savedPath = Path.Combine(tempDir, "studio-packs", "s6-main", "map-0.json");
             Assert.That(File.Exists(savedPath), Is.True);
             Assert.That(File.ReadAllBytes(savedPath), Is.EqualTo(envelopeBytes));
+            Assert.That(Directory.GetFiles(Path.GetDirectoryName(savedPath)!, "*.tmp"), Is.Empty);
+
+            // Second map/season saves alongside without overwriting or blocking map-0.
+            var s9Map2 = CreateSignedMapEnvelope(priv, revision: 1, realmKey: "s9-main", seasonCode: "s9", mapId: 2);
+            handler.Responder = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(s9Map2) };
+            var res2 = await DeveloperHub.DownloadStudioSignedPackAsync(
+                HostId,
+                "map",
+                saveFolder: null,
+                "https://hub.example",
+                client,
+                keys,
+                EnabledSwitches,
+                BaseNow,
+                CancellationToken.None);
+            Assert.That(res2.Ok, Is.True);
+            Assert.That(File.Exists(Path.Combine(tempDir, "studio-packs", "s9-main", "map-2.json")), Is.True);
+            Assert.That(File.Exists(savedPath), Is.True);
         }
         finally
         {
@@ -193,7 +214,17 @@ public sealed class DeveloperHubFeaturesTests
             Assert.That(rExpired.Ok, Is.False);
 
             // Disk still holds untouched revision 5.
-            Assert.That(File.ReadAllBytes(Path.Combine(tempDir, "studio-pack-map.json")), Is.EqualTo(rev5Bytes));
+            var diskPath = Path.Combine(tempDir, "studio-packs", "s6-main", "map-0.json");
+            Assert.That(File.ReadAllBytes(diskPath), Is.EqualTo(rev5Bytes));
+
+            // 6. Unreadable/corrupt existing file must refuse instead of resetting to revision 0.
+            await File.WriteAllTextAsync(diskPath, "{corrupt json");
+            var rev1Bytes = CreateSignedMapEnvelope(priv, revision: 1);
+            handler.Responder = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(rev1Bytes) };
+            var rCorrupt = await DeveloperHub.DownloadStudioSignedPackAsync(HostId, "map", tempDir, "https://hub.example", client, keys, EnabledSwitches, BaseNow, CancellationToken.None);
+            Assert.That(rCorrupt.Ok, Is.False);
+            Assert.That(rCorrupt.Error, Is.EqualTo("existing_pack_unreadable"));
+            Assert.That(await File.ReadAllTextAsync(diskPath), Is.EqualTo("{corrupt json"));
         }
         finally
         {
