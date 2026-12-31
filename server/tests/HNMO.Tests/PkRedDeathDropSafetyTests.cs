@@ -148,6 +148,30 @@ public sealed class PkRedDeathDropSafetyTests
         Assert.That(player.Inventory.GetItem(15), Is.SameAs(nonDroppable));
     }
 
+    /// <summary>F1: Uncertain save failure calls DisconnectWithoutSave and does not restore the item in memory.</summary>
+    [Test]
+    public async Task F1_PkRedDrop_WhenSaveThrowsUncertainException_DisconnectsWithoutSaveAndDoesNotRestoreInMemoryAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var item = new BasicModel.Item
+        {
+            Definition = new BasicModel.ItemDefinition { Group = 0, Number = 4, Width = 1, Height = 1, IsDroppable = true },
+            ItemSlot = 16,
+        };
+        await player.Inventory!.AddItemAsync(16, item).ConfigureAwait(false);
+
+        await InvokeTryDropPkRedItemAsync(
+            player,
+            player.Inventory,
+            player.CurrentMap!,
+            item,
+            saveOverride: () => throw new TimeoutException("lost commit ack")).ConfigureAwait(false);
+
+        Assert.That(player.SavesDisabled, Is.True);
+        Assert.That(player.DisconnectWithoutSaveTask, Is.Not.Null);
+        Assert.That(player.Inventory.GetItem(16), Is.Null);
+    }
+
     private static async ValueTask InvokeTryDropPkRedItemAsync(
         Player player,
         IStorage inv,

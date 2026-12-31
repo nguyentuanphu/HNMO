@@ -3030,22 +3030,45 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         Func<DroppedItem, ValueTask>? addToMapOverride = null)
     {
         var removedSlot = candidate.ItemSlot;
+        var activity = PlugIns.ActivityLog.ActivityLogPlugIn.Get(this.GameContext);
+        if (activity?.ShouldRecordFloorItem(candidate) == true)
+        {
+            candidate.EnsureSerial();
+        }
+
+        if (ItemTraceHelper.IsValuable(candidate))
+        {
+            candidate.EnsureSerial();
+        }
+
         await inv.RemoveItemAsync(candidate).ConfigureAwait(false);
 
         var isSaved = false;
+        var uncertain = false;
         try
         {
             isSaved = saveOverride is not null
                 ? await saveOverride().ConfigureAwait(false)
                 : await this.SaveOwnContextAsync().ConfigureAwait(false);
         }
-        catch (Exception ex)
+        catch (PersistenceConflictException ex)
         {
-            this.Logger.LogError(ex, "Couldn't save before PK-red death drop of {Item} for {Player}; drop cancelled.", candidate, this);
+            this.Logger.LogWarning(ex, "Persistence conflict saving before PK-red death drop of {Item} for {Player}; drop cancelled.", candidate, this);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            this.Logger.LogError(ex, "Uncertain failure saving before PK-red death drop of {Item} for {Player}; disconnecting without save.", candidate, this);
+            uncertain = true;
+            this.DisconnectWithoutSave(this.Account?.GetId() ?? Guid.Empty, Guid.NewGuid());
         }
 
         if (!isSaved)
         {
+            if (uncertain || this.SavesDisabled)
+            {
+                return;
+            }
+
             if (!await inv.AddItemAsync(removedSlot, candidate).ConfigureAwait(false))
             {
                 await inv.AddItemAsync(candidate).ConfigureAwait(false);
@@ -3058,9 +3081,10 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         await this.InvokeViewPlugInAsync<Views.Inventory.IItemRemovedPlugIn>(p => p.RemoveItemAsync(removedSlot)).ConfigureAwait(false);
         var wasItemPersisted = this.PersistenceContext.Detach(candidate);
         var dropPoint = deathMap.Terrain.GetRandomCoordinate(this.Position, 1);
+        DroppedItem? dropped = null;
         try
         {
-            var dropped = new DroppedItem(candidate, dropPoint, deathMap, this, Enumerable.Empty<Player>(), wasItemPersisted);
+            dropped = new DroppedItem(candidate, dropPoint, deathMap, this, Enumerable.Empty<Player>(), wasItemPersisted);
             if (addToMapOverride is not null)
             {
                 await addToMapOverride(dropped).ConfigureAwait(false);
@@ -3069,10 +3093,20 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             {
                 await deathMap.AddAsync(dropped).ConfigureAwait(false);
             }
+
+            var mapName = deathMap.Definition?.Name.ValueInNeutralLanguage ?? string.Empty;
+            ItemTraceHelper.RecordMove(candidate, ItemMoveKinds.Drop, this, details: mapName);
+            activity?.RecordDrop(this, candidate, mapName);
+            ItemTrail.PublicItemTrailWriter.RecordEvent(this, candidate, "drop", mapName);
         }
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Adding PK-red dropped {Item} to map failed for {Player}; restoring to bag.", candidate, this);
+            if (dropped is not null)
+            {
+                await dropped.DisposeAsync().ConfigureAwait(false);
+            }
+
             if (wasItemPersisted)
             {
                 this.PersistenceContext.Attach(candidate);
@@ -3089,7 +3123,9 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             }
             catch (Exception saveEx)
             {
-                this.Logger.LogError(saveEx, "Restoring {Item} to bag after failed map add failed to save for {Player}.", candidate, this);
+                this.Logger.LogError(saveEx, "Restoring {Item} to bag after failed map add failed to save for {Player}; disconnecting without save.", candidate, this);
+                this.DisconnectWithoutSave(this.Account?.GetId() ?? Guid.Empty, Guid.NewGuid());
+                return;
             }
 
             await this.InvokeViewPlugInAsync<Views.Inventory.IUpdateInventoryListPlugIn>(p => p.UpdateInventoryListAsync()).ConfigureAwait(false);

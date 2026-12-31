@@ -63,10 +63,23 @@ internal sealed class PkRedDeathDropPostgreSqlTests : PlayerPostgreSqlTestBase
         }
 
         var itemId = bagItem.GetId();
-        var method = typeof(Player).GetMethod("TryDropPkRedItemOnDeathAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        await ((ValueTask)method.Invoke(
-            player,
-            [inv, player.CurrentMap!, bagItem, null, new Func<DroppedItem, ValueTask>(_ => throw new System.InvalidOperationException("map add failed"))])!).ConfigureAwait(false);
+        var durationField = typeof(GameMap).GetField("<ItemDropDuration>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var previousDuration = (System.TimeSpan)durationField.GetValue(player.CurrentMap!)!;
+        durationField.SetValue(player.CurrentMap!, System.TimeSpan.FromMilliseconds(50));
+        try
+        {
+            var method = typeof(Player).GetMethod("TryDropPkRedItemOnDeathAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            await ((ValueTask)method.Invoke(
+                player,
+                [inv, player.CurrentMap!, bagItem, null, new Func<DroppedItem, ValueTask>(_ => throw new System.InvalidOperationException("map add failed"))])!).ConfigureAwait(false);
+
+            // Wait past the ground removal timer to prove DroppedItem.DisposeAsync() stopped it before DeleteItemAsync could run.
+            await Task.Delay(300).ConfigureAwait(false);
+        }
+        finally
+        {
+            durationField.SetValue(player.CurrentMap!, previousDuration);
+        }
 
         using var verifyCtx = this.ContextProvider.CreateNewTypedContext(typeof(Character), false, this.Configuration);
         var reloaded = await verifyCtx.GetByIdAsync<Character>(player.SelectedCharacter!.Id).ConfigureAwait(false);
