@@ -9,6 +9,9 @@ using HNMO.GameLogic.Views.Login;
 /// <summary>Rules for logins, which come from HNMO itself.</summary>
 public interface ILoginRules
 {
+    /// <summary>Gets a value indicating whether the same account may be logged in across different seasons simultaneously. Defaults to <c>true</c>.</summary>
+    bool AllowSameAccountAcrossSeasons => true;
+
     /// <summary>Determines whether there were too many wrong passwords.</summary>
     /// <param name="player">The player, who isn't logged in yet.</param>
     /// <param name="loginName">The login name.</param>

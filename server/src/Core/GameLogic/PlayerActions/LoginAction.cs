@@ -4,11 +4,15 @@
 
 namespace HNMO.GameLogic.PlayerActions;
 
+using System.Globalization;
 using System.Threading;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Limits;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Seasons;
+using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Login;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 using Microsoft.Extensions.Logging;
 
@@ -114,6 +118,11 @@ public class LoginAction
             return blocked;
         }
 
+        if (await CheckPendingSaveSettlementAsync(player, account.LoginName, account.LanguageIsoCode).ConfigureAwait(false) is { } pending)
+        {
+            return pending;
+        }
+
         // It comes before the check for a free place, because the offline player has one. The requirements are only checked afterwards.
         var wasOffline = !account.IsTemplate && player.GameContext.OfflinePlayerManager.IsActive(account.LoginName);
         if (wasOffline)
@@ -181,10 +190,20 @@ public class LoginAction
             return LoginResult.InvalidPassword;
         }
 
-        var probe = new Persistence.BasicModel.Account { LoginName = shared.LoginName, State = shared.State };
+        var probe = new Persistence.BasicModel.Account
+        {
+            LoginName = shared.LoginName,
+            State = shared.State,
+            LanguageIsoCode = string.IsNullOrWhiteSpace(shared.LanguageIsoCode) ? "en" : shared.LanguageIsoCode,
+        };
         if (await BlockChecks.RefuseLoginAsync(player, probe).ConfigureAwait(false) is { } blocked)
         {
             return blocked;
+        }
+
+        if (await CheckPendingSaveSettlementAsync(player, shared.LoginName, shared.LanguageIsoCode).ConfigureAwait(false) is { } pending)
+        {
+            return pending;
         }
 
         var wasOffline = player.GameContext.OfflinePlayerManager.IsActive(shared.LoginName);
@@ -254,13 +273,56 @@ public class LoginAction
             return LoginResult.AccountAlreadyConnected;
         }
 
+        var crossSeasonRealm = sharedStore is not null && !player.GameContext.LoginRules.AllowSameAccountAcrossSeasons
+            ? SharedCoinRealm.Resolve()
+            : null;
+        if (crossSeasonRealm is not null)
+        {
+            var crossResult = await sharedStore!.TryAcquireCrossSeasonSessionAsync(
+                account.LoginName,
+                crossSeasonRealm,
+                server.Id,
+                player.GameContext.Clock.UtcNow).ConfigureAwait(false);
+            if (!crossResult.Acquired)
+            {
+                await logins.LogOffAsync(account.LoginName, server.Id).ConfigureAwait(false);
+                var otherSeason = crossResult.ExistingSession?.Season ?? "?";
+                var text = FormatLoginMessage(nameof(PlayerMessage.AccountActiveInOtherSeason), account.LanguageIsoCode, otherSeason);
+                await player.InvokeViewPlugInAsync<IShowMessagePlugIn>(x => x.ShowMessageAsync(text, MessageType.BlueNormal)).ConfigureAwait(false);
+                return LoginResult.AccountAlreadyConnected;
+            }
+        }
+
         // The account is free again after the last save. The player can also have gone before it was logged in.
         // It's told only once, because the account can belong to the next player by then.
         var isLoggedOff = 0;
         var isLicenseReleased = 0;
         var loginName = account.LoginName;
         var places = player.GameContext.LicensedPlaces;
-        ValueTask LogOffAsync() => Interlocked.Exchange(ref isLoggedOff, 1) == 0 ? logins.LogOffAsync(loginName, server.Id) : default;
+        async ValueTask LogOffAsync()
+        {
+            if (Interlocked.Exchange(ref isLoggedOff, 1) != 0)
+            {
+                return;
+            }
+
+            if (crossSeasonRealm is not null)
+            {
+                try
+                {
+                    await sharedStore!.ReleaseCrossSeasonSessionAsync(loginName, crossSeasonRealm, server.Id).ConfigureAwait(false);
+                }
+#pragma warning disable CA1031 // Best-effort release must not block local session cleanup.
+                catch (Exception ex)
+#pragma warning restore CA1031
+                {
+                    player.Logger.LogWarning(ex, "Could not release cross-season session for {LoginName} in {Realm}.", loginName, crossSeasonRealm);
+                }
+            }
+
+            await logins.LogOffAsync(loginName, server.Id).ConfigureAwait(false);
+        }
+
         void ReleaseLicense()
         {
             if (Interlocked.Exchange(ref isLicenseReleased, 1) == 0)
@@ -433,6 +495,30 @@ public class LoginAction
         {
             return false;
         }
+    }
+
+    private static async ValueTask<LoginResult?> CheckPendingSaveSettlementAsync(Player player, string loginName, string? languageIsoCode)
+    {
+        if (!PendingCoinSaveGuard.TryGetRemainingWait(loginName, player.GameContext.Clock.UtcNow, out var remaining))
+        {
+            return null;
+        }
+
+        var seconds = Math.Max(1, (int)Math.Ceiling(remaining.TotalSeconds));
+        var text = FormatLoginMessage(nameof(PlayerMessage.AccountPendingSaveSettlement), languageIsoCode, seconds);
+        await player.InvokeViewPlugInAsync<IShowMessagePlugIn>(x => x.ShowMessageAsync(text, MessageType.BlueNormal)).ConfigureAwait(false);
+        return LoginResult.TemporaryBlocked;
+    }
+
+    private static string FormatLoginMessage(string key, string? languageIsoCode, params object[] args)
+    {
+        var culture = !string.IsNullOrWhiteSpace(languageIsoCode) && languageIsoCode.StartsWith("vi", StringComparison.OrdinalIgnoreCase)
+            ? CultureInfo.GetCultureInfo("vi")
+            : CultureInfo.InvariantCulture;
+        var template = PlayerMessage.ResourceManager.GetString(key, culture)
+            ?? PlayerMessage.ResourceManager.GetString(key, CultureInfo.InvariantCulture)
+            ?? key;
+        return args.Length > 0 ? string.Format(culture, template, args) : template;
     }
 
     private static async ValueTask<bool> CompleteAsync(Player player, Account account, bool clearAccountOnFailure = true, CoinBalances? mirroredCoins = null)

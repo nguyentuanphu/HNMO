@@ -71,6 +71,9 @@ public sealed class LoginRules : ILoginRules
     /// <summary>Gets the shared default instance.</summary>
     public static LoginRules Instance { get; } = new();
 
+    /// <summary>Gets or sets a value indicating whether the same account may be logged in across different seasons simultaneously. Defaults to <c>true</c>.</summary>
+    public bool AllowSameAccountAcrossSeasons { get; set; } = true;
+
     /// <summary>Creates a persistent <see cref="LoginRules"/> instance backed by <see cref="HnmoStateStore"/>.</summary>
     /// <param name="fileName">The state file name or path.</param>
     /// <param name="maxFailures">Consecutive failures before account lockout.</param>

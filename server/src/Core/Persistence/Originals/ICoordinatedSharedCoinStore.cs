@@ -37,6 +37,13 @@ public interface ICoordinatedSharedCoinStore : ISharedAccountStore
     /// <returns>Their names.</returns>
     ValueTask<IReadOnlyList<string>> ListPreparedTransactionsAsync(string realmId, CancellationToken cancellationToken = default);
 
+    /// <summary>Gets open prepared transaction names belonging to other realms without modifying them.</summary>
+    /// <param name="realmId">The current realm identifier to exclude.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>Their names.</returns>
+    ValueTask<IReadOnlyList<string>> ListOtherRealmPreparedTransactionsAsync(string realmId, CancellationToken cancellationToken = default)
+        => new([]);
+
     /// <summary>Tries to become the only one who repairs open changes of a realm. It doesn't wait.</summary>
     /// <param name="realmId">The realm.</param>
     /// <param name="cancellationToken">The cancellation token.</param>

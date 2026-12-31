@@ -71,4 +71,35 @@ public interface ISharedAccountStore
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The result; <c>null</c> if that's not possible.</returns>
     ValueTask<SharedDailyOutboxResult?> EnqueueAndApplyKeyedDailyGrantAsync(string loginName, string hostDay, CashShopCoinType coinType, int amount, DateTime nowUtc, string? grantedBy, string? reason, string? realm = null, CancellationToken cancellationToken = default) => new((SharedDailyOutboxResult?)null);
+
+    /// <summary>Gives coins which are given once per account across all seasons for the specified key.</summary>
+    /// <param name="loginName">The login name.</param>
+    /// <param name="hostKey">The account-wide idempotency key (for example, a date or event key).</param>
+    /// <param name="coinType">The type of the coins.</param>
+    /// <param name="amount">The number.</param>
+    /// <param name="nowUtc">The time.</param>
+    /// <param name="grantedBy">Who gives them.</param>
+    /// <param name="reason">The reason.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The result; <c>null</c> if that's not possible.</returns>
+    ValueTask<SharedDailyOutboxResult?> EnqueueAndApplyAccountGrantAsync(string loginName, string hostKey, CashShopCoinType coinType, int amount, DateTime nowUtc, string? grantedBy, string? reason, CancellationToken cancellationToken = default) => new((SharedDailyOutboxResult?)null);
+
+    /// <summary>Attempts to register an exclusive cross-season session for an account.</summary>
+    /// <param name="loginName">The login name.</param>
+    /// <param name="season">The season/realm identifier.</param>
+    /// <param name="serverId">The game server identifier.</param>
+    /// <param name="nowUtc">The current UTC time.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The acquisition outcome, including any existing session blocking login.</returns>
+    ValueTask<CrossSeasonSessionResult> TryAcquireCrossSeasonSessionAsync(string loginName, string season, int serverId, DateTime nowUtc, CancellationToken cancellationToken = default)
+        => new(new CrossSeasonSessionResult(true, null));
+
+    /// <summary>Releases a previously acquired cross-season session if owned by the specified season and server.</summary>
+    /// <param name="loginName">The login name.</param>
+    /// <param name="season">The season/realm identifier.</param>
+    /// <param name="serverId">The game server identifier.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The task.</returns>
+    ValueTask ReleaseCrossSeasonSessionAsync(string loginName, string season, int serverId, CancellationToken cancellationToken = default)
+        => default;
 }

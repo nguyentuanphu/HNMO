@@ -37,6 +37,9 @@ public class LoginServer : ILoginServer
         this._clock = timeProvider;
     }
 
+    /// <summary>Gets or sets a value indicating whether the same account may be logged in across different seasons simultaneously. Defaults to <c>true</c>.</summary>
+    public bool AllowSameAccountAcrossSeasons { get; set; } = true;
+
     /// <inheritdoc />
     public ValueTask<bool> TryReserveAccountAsync(string accountName, int reservationId)
     {

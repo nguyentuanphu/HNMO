@@ -1386,6 +1386,14 @@
   <data name="PurchasedBoostIsActive" xml:space="preserve">
     <value>Your purchased boost is active.</value>
   </data>
+  <data name="AccountActiveInOtherSeason" xml:space="preserve">
+    <value>This account is currently logged in on another season ({0}). Please wait until it finishes saving and log in again.</value>
+    <comment>{0} = the season identifier holding the active session</comment>
+  </data>
+  <data name="AccountPendingSaveSettlement" xml:space="preserve">
+    <value>Your previous save is still being checked. Please try logging in again in {0} seconds.</value>
+    <comment>{0} = remaining seconds to wait</comment>
+  </data>
   <data name="TimeLimitedItemEnded" xml:space="preserve">
     <value>Your time-limited item has expired: {0}.</value>
     <comment>{0} = name of the expired item</comment>

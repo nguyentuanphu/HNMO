@@ -16,6 +16,7 @@ public sealed class InMemorySharedAccountStore : ICoordinatedSharedCoinStore
     private readonly List<GrantRecord> _grants = [];
     private readonly HashSet<string> _references = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, PreparedRecord> _prepared = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ActiveCrossSeasonSession> _onlineSessions = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _recoveryLocks = new(StringComparer.Ordinal);
     private readonly HashSet<long> _operationLocks = [];
 
@@ -185,34 +186,93 @@ public sealed class InMemorySharedAccountStore : ICoordinatedSharedCoinStore
         string? reason,
         string? realm = null,
         CancellationToken cancellationToken = default)
+        => this.EnqueueAndApplyByReferenceAsync(
+            loginName,
+            hostDay,
+            key => SharedCoinBalanceMath.BuildDailyGrantReference(realm, hostDay, key, coinType),
+            coinType,
+            amount,
+            nowUtc,
+            grantedBy,
+            reason,
+            cancellationToken);
+
+    /// <inheritdoc />
+    public ValueTask<SharedDailyOutboxResult?> EnqueueAndApplyAccountGrantAsync(
+        string loginName,
+        string hostKey,
+        CashShopCoinType coinType,
+        int amount,
+        DateTime nowUtc,
+        string? grantedBy,
+        string? reason,
+        CancellationToken cancellationToken = default)
+        => this.EnqueueAndApplyByReferenceAsync(
+            loginName,
+            hostKey,
+            key => SharedCoinBalanceMath.BuildAccountGrantReference(hostKey, key, coinType),
+            coinType,
+            amount,
+            nowUtc,
+            grantedBy,
+            reason,
+            cancellationToken);
+
+    /// <inheritdoc />
+    public ValueTask<CrossSeasonSessionResult> TryAcquireCrossSeasonSessionAsync(
+        string loginName,
+        string season,
+        int serverId,
+        DateTime nowUtc,
+        CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (string.IsNullOrWhiteSpace(loginName) || string.IsNullOrWhiteSpace(hostDay) || amount < 0)
+        if (string.IsNullOrWhiteSpace(loginName) || string.IsNullOrWhiteSpace(season))
         {
-            return new((SharedDailyOutboxResult?)null);
+            return new(new CrossSeasonSessionResult(false, null));
         }
 
+        var trimmedLogin = loginName.Trim();
+        var trimmedSeason = season.Trim();
         lock (this._gate)
         {
-            var key = loginName.Trim();
-            if (!this._accounts.TryGetValue(key, out var account))
+            if (this._onlineSessions.TryGetValue(trimmedLogin, out var existing)
+                && (!string.Equals(existing.Season, trimmedSeason, StringComparison.OrdinalIgnoreCase) || existing.ServerId != serverId))
             {
-                return new((SharedDailyOutboxResult?)null);
+                return new(new CrossSeasonSessionResult(false, existing));
             }
 
-            var reference = SharedCoinBalanceMath.BuildDailyGrantReference(realm, hostDay, key, coinType);
-            var wasInserted = this._references.Add(reference);
-            if (wasInserted)
-            {
-                this._grants.Add(new GrantRecord(key, coinType, amount, nowUtc, reference, grantedBy, reason));
-            }
-
-            var applied = this.ApplyPendingLocked(key, account, nowUtc, out var fullRefs);
-            var grant = this._grants.FirstOrDefault(g => string.Equals(g.Reference, reference, StringComparison.OrdinalIgnoreCase));
-            var isRefApplied = grant?.AppliedAtUtc is not null;
-            var wasFull = fullRefs.Contains(reference);
-            return new((SharedDailyOutboxResult?)new SharedDailyOutboxResult(applied.Balances, applied.AppliedCount, wasInserted, isRefApplied, wasFull));
+            this._onlineSessions[trimmedLogin] = new ActiveCrossSeasonSession(trimmedLogin, trimmedSeason, serverId, nowUtc.ToUniversalTime());
+            return new(new CrossSeasonSessionResult(true, null));
         }
+    }
+
+    /// <inheritdoc />
+    public ValueTask ReleaseCrossSeasonSessionAsync(
+        string loginName,
+        string season,
+        int serverId,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (string.IsNullOrWhiteSpace(loginName) || string.IsNullOrWhiteSpace(season))
+        {
+            return default;
+        }
+
+        var trimmedLogin = loginName.Trim();
+        var trimmedSeason = season.Trim();
+        lock (this._gate)
+        {
+            if (this._onlineSessions.TryGetValue(trimmedLogin, out var existing)
+                && string.Equals(existing.Season, trimmedSeason, StringComparison.OrdinalIgnoreCase)
+                && existing.ServerId == serverId)
+            {
+                this._onlineSessions.Remove(trimmedLogin);
+            }
+        }
+
+        return default;
     }
 
     /// <inheritdoc />
@@ -321,6 +381,21 @@ public sealed class InMemorySharedAccountStore : ICoordinatedSharedCoinStore
     }
 
     /// <inheritdoc />
+    public ValueTask<IReadOnlyList<string>> ListOtherRealmPreparedTransactionsAsync(string realmId, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var prefix = $"hnmo:{SharedCoinRealm.Resolve(realmId)}:";
+        lock (this._gate)
+        {
+            IReadOnlyList<string> others = this._prepared.Keys
+                .Where(k => k.StartsWith("hnmo:", StringComparison.Ordinal) && !k.StartsWith(prefix, StringComparison.Ordinal))
+                .OrderBy(k => k, StringComparer.Ordinal)
+                .ToList();
+            return new(others);
+        }
+    }
+
+    /// <inheritdoc />
     public ValueTask<IAsyncDisposable?> TryAcquireRecoveryLockAsync(string realmId, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -360,6 +435,46 @@ public sealed class InMemorySharedAccountStore : ICoordinatedSharedCoinStore
                     this._operationLocks.Remove(operationLockKey);
                 }
             }));
+        }
+    }
+
+    private ValueTask<SharedDailyOutboxResult?> EnqueueAndApplyByReferenceAsync(
+        string loginName,
+        string hostKey,
+        Func<string, string> buildReference,
+        CashShopCoinType coinType,
+        int amount,
+        DateTime nowUtc,
+        string? grantedBy,
+        string? reason,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (string.IsNullOrWhiteSpace(loginName) || string.IsNullOrWhiteSpace(hostKey) || amount < 0)
+        {
+            return new((SharedDailyOutboxResult?)null);
+        }
+
+        lock (this._gate)
+        {
+            var key = loginName.Trim();
+            if (!this._accounts.TryGetValue(key, out var account))
+            {
+                return new((SharedDailyOutboxResult?)null);
+            }
+
+            var reference = buildReference(key);
+            var wasInserted = this._references.Add(reference);
+            if (wasInserted)
+            {
+                this._grants.Add(new GrantRecord(key, coinType, amount, nowUtc, reference, grantedBy, reason));
+            }
+
+            var applied = this.ApplyPendingLocked(key, account, nowUtc, out var fullRefs);
+            var grant = this._grants.FirstOrDefault(g => string.Equals(g.Reference, reference, StringComparison.OrdinalIgnoreCase));
+            var isRefApplied = grant?.AppliedAtUtc is not null;
+            var wasFull = fullRefs.Contains(reference);
+            return new((SharedDailyOutboxResult?)new SharedDailyOutboxResult(applied.Balances, applied.AppliedCount, wasInserted, isRefApplied, wasFull));
         }
     }
 

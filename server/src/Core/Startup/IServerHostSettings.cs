@@ -33,4 +33,7 @@ public interface IServerHostSettings
 
     /// <summary>Gets the limits for clients before their login; the environment can change each of them.</summary>
     PreAuthGateOptions PreAuthGate => new();
+
+    /// <summary>Gets a value indicating whether the same account may be logged in across different seasons simultaneously. Defaults to <c>true</c>.</summary>
+    bool AllowSameAccountAcrossSeasons => true;
 }

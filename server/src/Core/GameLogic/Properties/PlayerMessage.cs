@@ -25,6 +25,9 @@ public class PlayerMessage
     [EditorBrowsable(EditorBrowsableState.Advanced)]
     public static CultureInfo? Culture { get; set; }
 
+    /// <summary>Gets the text <c>AccountActiveInOtherSeason</c>.</summary>
+    public static string AccountActiveInOtherSeason => GetText(nameof(AccountActiveInOtherSeason));
+
     /// <summary>Gets the text <c>AccountChatBannedResult</c>.</summary>
     public static string AccountChatBannedResult => GetText(nameof(AccountChatBannedResult));
 
@@ -36,6 +39,9 @@ public class PlayerMessage
 
     /// <summary>Gets the text <c>AccountOfHasBeenBanned</c>.</summary>
     public static string AccountOfHasBeenBanned => GetText(nameof(AccountOfHasBeenBanned));
+
+    /// <summary>Gets the text <c>AccountPendingSaveSettlement</c>.</summary>
+    public static string AccountPendingSaveSettlement => GetText(nameof(AccountPendingSaveSettlement));
 
     /// <summary>Gets the text <c>AccountPropertyNotFound</c>.</summary>
     public static string AccountPropertyNotFound => GetText(nameof(AccountPropertyNotFound));

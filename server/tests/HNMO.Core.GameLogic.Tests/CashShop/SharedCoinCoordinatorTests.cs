@@ -24,11 +24,18 @@ internal sealed class SharedCoinCoordinatorTests : CashShopTestBase
         var account = this.Player.Account!;
         account.LoginName = "alice";
         SharedCoinCoordinator.SetBaseline(account, CoinBalances.Of(account));
+        SharedCoinCoordinator.IndeterminateRecoveryTrigger = (_, _, _, _) => Task.CompletedTask;
+        PendingCoinSaveGuard.ClearAll();
     }
 
     /// <summary>Clears any shared store after each test.</summary>
     [TearDown]
-    public void ResetSharedStore() => SharedAccountStore.Current = null;
+    public void ResetSharedStore()
+    {
+        SharedAccountStore.Current = null;
+        SharedCoinCoordinator.IndeterminateRecoveryTrigger = null;
+        PendingCoinSaveGuard.ClearAll();
+    }
 
     /// <summary>Commits valid changes, skips unchanged coin balances, and tracks subsequent deltas.</summary>
     /// <returns>The task.</returns>
