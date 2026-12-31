@@ -8,7 +8,7 @@ using System.Text;
 using System.Text.Json;
 using HNMO.Interfaces;
 
-internal sealed record HostAccountCliArguments(bool Create, bool Reset, string Name, string? Email, string? SaveDir, bool AcceptDisclaimer = false, string? Language = null)
+internal sealed record HostAccountCliArguments(bool Create, bool Reset, string Name, string? Email, string? SaveDir, bool AcceptDisclaimer = false, string? Language = null, string? ServerName = null)
 {
     public static HostAccountCliArguments? Parse(string[] args)
     {
@@ -26,7 +26,7 @@ internal sealed record HostAccountCliArguments(bool Create, bool Reset, string N
         }
 
         var acceptDisclaimer = args.Contains("--accept-disclaimer", StringComparer.OrdinalIgnoreCase);
-        return new HostAccountCliArguments(create, reset, Value("--name") ?? (create ? "admin" : string.Empty), Value("--email"), Value("--save"), acceptDisclaimer, Value("--language"));
+        return new HostAccountCliArguments(create, reset, Value("--name") ?? (create ? "admin" : string.Empty), Value("--email"), Value("--save"), acceptDisclaimer, Value("--language"), Value("--server-name"));
     }
 
     public static bool IsHostAccountCommand(string[] args)
@@ -129,6 +129,12 @@ internal static class HostAccountCli
             await output.WriteLineAsync().ConfigureAwait(false);
         }
 
+        var resolvedServerName = !string.IsNullOrWhiteSpace(parsed.ServerName)
+            ? parsed.ServerName.Trim()
+            : (Environment.GetEnvironmentVariable("HNMO_SERVER_NAME")?.Trim() is { Length: > 0 } envServerName
+                ? envServerName
+                : "HNMO");
+
         using var request = new HttpRequestMessage(
             HttpMethod.Post,
             baseUrl + (parsed.Reset ? "/api/control/host-account/reset" : "/api/control/host-account"))
@@ -138,6 +144,7 @@ internal static class HostAccountCli
                 {
                     name = parsed.Name,
                     email = parsed.Email,
+                    serverName = resolvedServerName,
                     password,
                     confirmation,
                     disclaimerAccepted = parsed.Create,

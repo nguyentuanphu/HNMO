@@ -166,12 +166,49 @@ public sealed class HubBrainLaunchpadService
     /// <returns>The normalized diagnostic result.</returns>
     public QuickDiagnoseResult RunQuickDiagnose(Func<QuickDiagnoseResult>? diagnoseCallback = null)
     {
-        var raw = diagnoseCallback?.Invoke() ?? new QuickDiagnoseResult
+        QuickDiagnoseResult raw;
+        if (diagnoseCallback is not null)
         {
-            HealthScore = 100,
-            CheckedAtUtc = this._clock(),
-            Findings = [],
-        };
+            raw = diagnoseCallback();
+        }
+        else
+        {
+            var findings = new List<DiagnosticFinding>();
+            var score = 100;
+            if (!File.Exists(this._settingsFilePath))
+            {
+                score -= 25;
+                findings.Add(new DiagnosticFinding
+                {
+                    FindingCode = "HUB_BRAIN_SETTINGS_NOT_SAVED",
+                    SummaryEn = "Hub Brain preferences have not been saved yet.",
+                    SummaryVi = "Tùy chọn Hub Brain chưa được lưu.",
+                    Severity = "warning",
+                    VideoGuideId = "g30",
+                });
+            }
+
+            var settings = this.LoadSettings();
+            if (!settings.DirectoryOptIn)
+            {
+                score -= 15;
+                findings.Add(new DiagnosticFinding
+                {
+                    FindingCode = "DIRECTORY_OPT_IN_OFF",
+                    SummaryEn = "Public server directory opt-in is currently OFF.",
+                    SummaryVi = "Tùy chọn hiển thị trên danh bạ công khai đang TẮT.",
+                    Severity = "info",
+                    VideoGuideId = "g30",
+                });
+            }
+
+            raw = new QuickDiagnoseResult
+            {
+                HealthScore = score,
+                CheckedAtUtc = this._clock(),
+                Findings = findings,
+            };
+        }
 
         raw.HealthScore = Math.Clamp(raw.HealthScore, 0, 100);
         if (raw.CheckedAtUtc == default)

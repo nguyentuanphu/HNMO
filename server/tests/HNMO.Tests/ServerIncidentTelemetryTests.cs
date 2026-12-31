@@ -109,9 +109,12 @@ public sealed class ServerIncidentTelemetryTests
             captured.Enqueue((req.RequestUri?.ToString() ?? string.Empty, body));
             return new HttpResponseMessage(HttpStatusCode.OK);
         });
+        var enabledConfig = new ConfigurationBuilder()
+            .AddInMemoryCollection([new KeyValuePair<string, string?>("Telemetry:AutoIncidentReport", "true")])
+            .Build();
         using var httpClient = new HttpClient(handler) { Timeout = ServerIncidentTelemetry.DefaultHttpTimeout };
         using var reporter = new ServerIncidentTelemetry(
-            configuration: null,
+            configuration: enabledConfig,
             httpClient: httpClient,
             hubUrlProvider: () => "https://hub.example.invalid",
             fingerprintCooldown: TimeSpan.Zero,
@@ -193,6 +196,11 @@ public sealed class ServerIncidentTelemetryTests
             httpClient: httpClient,
             hubUrlProvider: () => "https://hub.example.invalid");
 
+        using var defaultConfigReporter = new ServerIncidentTelemetry(
+            configuration: null,
+            httpClient: httpClient,
+            hubUrlProvider: () => "https://hub.example.invalid");
+
         using var hubOffReporter = new ServerIncidentTelemetry(
             configuration: null,
             httpClient: httpClient,
@@ -209,6 +217,7 @@ public sealed class ServerIncidentTelemetryTests
 
             Assert.Multiple(() =>
             {
+                Assert.That(defaultConfigReporter.IsEnabled, Is.False);
                 Assert.That(configDisabledReporter.IsEnabled, Is.False);
                 Assert.That(configDisabledReporter.ReportCrash(new Exception("x")), Is.False);
                 Assert.That(hubOffReporter.IsEnabled, Is.False);
@@ -235,8 +244,11 @@ public sealed class ServerIncidentTelemetryTests
         using var httpClient = new HttpClient(failingHandler) { Timeout = ServerIncidentTelemetry.DefaultHttpTimeout };
         Assert.That(ServerIncidentTelemetry.DefaultHttpTimeout, Is.LessThanOrEqualTo(TimeSpan.FromSeconds(4)));
 
+        var enabledConfig = new ConfigurationBuilder()
+            .AddInMemoryCollection([new KeyValuePair<string, string?>("Telemetry:AutoIncidentReport", "true")])
+            .Build();
         using var reporter = new ServerIncidentTelemetry(
-            configuration: null,
+            configuration: enabledConfig,
             httpClient: httpClient,
             hubUrlProvider: () => "https://127.0.0.1:1",
             fingerprintCooldown: TimeSpan.FromSeconds(60),
@@ -270,7 +282,10 @@ public sealed class ServerIncidentTelemetryTests
         var bodies = new ConcurrentQueue<string>();
         using var handler = new SlowHttpMessageHandler(TimeSpan.FromMilliseconds(150), bodies);
         using var client = new HttpClient(handler);
-        using var reporter = new ServerIncidentTelemetry(httpClient: client, hubUrlProvider: () => "https://hub.invalid");
+        var enabledConfig = new ConfigurationBuilder()
+            .AddInMemoryCollection([new KeyValuePair<string, string?>("Telemetry:AutoIncidentReport", "true")])
+            .Build();
+        using var reporter = new ServerIncidentTelemetry(configuration: enabledConfig, httpClient: client, hubUrlProvider: () => "https://hub.invalid");
 
         reporter.ReportCrash(new AggregateException(Catch<InvalidOperationException>(() => throw new InvalidOperationException("Account 'sampleplayer' " + new string('x', 700)))), "UNOBSERVED_TASK_EXCEPTION");
         reporter.ReportCrash(new AggregateException(Catch<FormatException>(() => int.Parse("abc", System.Globalization.CultureInfo.InvariantCulture))), "UNOBSERVED_TASK_EXCEPTION");

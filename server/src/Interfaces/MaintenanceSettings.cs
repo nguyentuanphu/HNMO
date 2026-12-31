@@ -59,6 +59,9 @@ public sealed class MaintenanceSettings
     /// <summary>Gets or sets the base backoff delay (seconds) before restarting after an unexpected crash.</summary>
     public int CrashRestartDelaySeconds { get; set; } = 3;
 
+    /// <summary>Gets or sets a value indicating whether automatic incident reports to the Hub are enabled (off by default).</summary>
+    public bool AutoIncidentReportEnabled { get; set; }
+
     /// <summary>Loads maintenance settings from <c>&lt;saveDir&gt;/host-settings.json</c> (preserving any existing keys).</summary>
     /// <param name="saveDirectory">Save folder path.</param>
     /// <returns>Normalized settings.</returns>

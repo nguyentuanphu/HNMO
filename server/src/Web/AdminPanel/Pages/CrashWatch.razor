@@ -45,6 +45,12 @@
                            title="@L("Automatically restart the game server after an unexpected crash.", "Tự động khởi động lại server game khi gặp sự cố đột ngột.")" />
                     <label class="form-check-label" for="cwAutoRestart">@L("Auto-Restart on Crash", "Tự Khởi Động Lại")</label>
                 </div>
+                <div class="form-check form-switch mt-2">
+                    <input class="form-check-input" type="checkbox" id="cwAutoIncidentReport"
+                           @bind="this._settings.AutoIncidentReportEnabled"
+                           title="@L("Send redacted crash summaries automatically to the Hub (off by default).", "Tự động gửi tóm tắt sự cố đã ẩn thông tin nhạy cảm lên Hub (mặc định tắt).")"/>
+                    <label class="form-check-label" for="cwAutoIncidentReport">@L("Automatic Incident Reports", "Báo Cáo Sự Cố Tự Động")</label>
+                </div>
             </div>
             <div class="col-md-3">
                 <label class="form-label mb-1" for="cwMaxHour">@L("Max Restarts / Hour", "Tối Đa / Giờ")</label>

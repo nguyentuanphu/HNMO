@@ -224,28 +224,35 @@ public sealed partial class ServerIncidentTelemetry : IHostedService, IDisposabl
                 return false;
             }
 
-            var envOptOut = Environment.GetEnvironmentVariable("HNMO_TELEMETRY_AUTO_REPORT");
-            if (!string.IsNullOrWhiteSpace(envOptOut))
+            var envOpt = Environment.GetEnvironmentVariable("HNMO_TELEMETRY_AUTO_REPORT");
+            if (!string.IsNullOrWhiteSpace(envOpt))
             {
-                var trimmed = envOptOut.Trim();
+                var trimmed = envOpt.Trim();
                 if (trimmed.Equals("0", StringComparison.OrdinalIgnoreCase)
                     || trimmed.Equals("false", StringComparison.OrdinalIgnoreCase)
                     || trimmed.Equals("off", StringComparison.OrdinalIgnoreCase))
                 {
                     return false;
                 }
+
+                if (trimmed.Equals("1", StringComparison.OrdinalIgnoreCase)
+                    || trimmed.Equals("true", StringComparison.OrdinalIgnoreCase)
+                    || trimmed.Equals("on", StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
             }
 
             if (this._configuration is not null)
             {
                 var raw = this._configuration["Telemetry:AutoIncidentReport"];
-                if (!string.IsNullOrWhiteSpace(raw) && bool.TryParse(raw.Trim(), out var configured) && !configured)
+                if (!string.IsNullOrWhiteSpace(raw) && bool.TryParse(raw.Trim(), out var configured))
                 {
-                    return false;
+                    return configured;
                 }
             }
 
-            return true;
+            return false;
         }
     }
 

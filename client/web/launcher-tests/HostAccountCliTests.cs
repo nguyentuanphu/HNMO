@@ -82,13 +82,14 @@ public sealed class HostAccountCliTests
         Environment.SetEnvironmentVariable("HNMO_ADMIN_PASSWORD", "a long enough host password");
         var output = new StringWriter();
 
-        var code = await HostAccountCli.RunAsync(["--create-admin", "--accept-disclaimer", "--email", "me@example.com", "--save", this._save], TextReader.Null, output);
+        var code = await HostAccountCli.RunAsync(["--create-admin", "--accept-disclaimer", "--email", "me@example.com", "--server-name", "My Headless Realm", "--save", this._save], TextReader.Null, output);
 
         Assert.That(code, Is.Zero);
         Assert.That(output.ToString(), Does.Contain("was created").And.Not.Contain("a long enough host password"));
         using var body = JsonDocument.Parse(server.LastBody!);
         Assert.That(body.RootElement.GetProperty("name").GetString(), Is.EqualTo("admin"));
         Assert.That(body.RootElement.GetProperty("email").GetString(), Is.EqualTo("me@example.com"));
+        Assert.That(body.RootElement.GetProperty("serverName").GetString(), Is.EqualTo("My Headless Realm"));
         Assert.That(body.RootElement.GetProperty("confirmation").GetString(), Is.EqualTo("a long enough host password"));
         Assert.That(body.RootElement.GetProperty("disclaimerAccepted").GetBoolean(), Is.True);
         Assert.That(server.LastPath, Is.EqualTo("/api/control/host-account"));

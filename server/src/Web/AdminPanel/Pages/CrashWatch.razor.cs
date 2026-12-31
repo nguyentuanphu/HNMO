@@ -81,6 +81,7 @@ public partial class CrashWatch : ComponentBase
             AutoRestartOnCrash = loaded.AutoRestartOnCrash,
             MaxCrashRestartsPerHour = loaded.MaxCrashRestartsPerHour,
             CrashRestartDelaySeconds = loaded.CrashRestartDelaySeconds,
+            AutoIncidentReportEnabled = loaded.AutoIncidentReportEnabled,
         };
         this._incidents = CrashWatchStore.ListIncidents(this.SaveDir);
         this._unacknowledgedCount = this._incidents.Count(i => !i.Acknowledged);

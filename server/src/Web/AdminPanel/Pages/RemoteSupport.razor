@@ -22,7 +22,10 @@
 </p>
 <PageHelp Text='@L("Hub remote-support consent stays off by default; enable with a time limit or revoke immediately at any time.", "Quyền hỗ trợ từ xa của Hub mặc định tắt; chỉ bật có thời hạn khi cần và thu hồi ngay bất kỳ lúc nào.")' />
 
-<RemoteSupportConsentCard />
+<div class="alert alert-info mb-3" id="remote-support-unavailable-notice" role="status">
+    @L("Temporary Hub remote-support access is not enabled in this version.",
+       "Quyền hỗ trợ từ xa tạm thời qua Hub chưa được bật trong phiên bản này.")
+</div>
 <HubConnectionGraceCard />
 <RemoteAdminSafetyCard />
 

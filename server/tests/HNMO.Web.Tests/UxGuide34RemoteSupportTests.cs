@@ -49,7 +49,7 @@ public class UxGuide34RemoteSupportTests
     [Test]
     public void ScopesNavAndHygiene_AreBilingualValidAndClean()
     {
-        Assert.That(AdminNavCatalog.FindByRoute("remote-support"), Is.Not.Null);
+        Assert.That(AdminNavCatalog.FindByRoute("remote-support"), Is.Null);
 
         var scopes = RemoteSupportConsentCard.AllowedScopes;
         Assert.That(scopes, Has.Count.EqualTo(3));
