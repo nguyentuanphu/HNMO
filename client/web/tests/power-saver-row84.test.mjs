@@ -99,3 +99,50 @@ test('row 84: jewel counting, loot delta, and EN/VI bag-full alert', () => {
   assert.match(bagFullAlertText('en'), /Bag is full/i);
   assert.match(bagFullAlertText('vi'), /Túi đồ đã đầy/i);
 });
+
+test('row 84: PowerSaverOverlay starts with display:none and toggles display with hidden', async () => {
+  const { PowerSaverOverlay } = await import('../public/js/ui/powerSaverOverlay.js');
+  const makeEl = () => ({
+    id: '',
+    hidden: false,
+    textContent: '',
+    style: { cssText: '', display: '', background: '', whiteSpace: '' },
+    children: [],
+    setAttribute() {},
+    addEventListener() {},
+    append(...nodes) { this.children.push(...nodes); },
+    appendChild(node) { this.children.push(node); },
+    remove() {},
+  });
+  const parent = makeEl();
+  const prevDoc = globalThis.document;
+  globalThis.document = { createElement: () => makeEl(), body: parent };
+  try {
+    const overlay = new PowerSaverOverlay({ parent });
+    const root = parent.children[0];
+    assert.equal(root.hidden, true);
+    assert.match(root.style.cssText, /display:\s*none\b/);
+    assert.doesNotMatch(root.style.cssText, /display:\s*flex\b/);
+
+    const entered = overlay.enter({
+      realmKey: 's6',
+      locale: 'en',
+      autoPlayActive: true,
+      heroDead: false,
+      level: 10,
+      expPercent: 50,
+      zen: 0,
+      jewels: 0,
+      freeBagCells: 5,
+    }, 0);
+    assert.equal(entered, true);
+    assert.equal(root.hidden, false);
+    assert.equal(root.style.display, 'flex');
+
+    overlay.exit('manual');
+    assert.equal(root.hidden, true);
+    assert.equal(root.style.display, 'none');
+  } finally {
+    globalThis.document = prevDoc;
+  }
+});

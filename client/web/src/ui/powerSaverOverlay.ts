@@ -149,7 +149,7 @@ export class PowerSaverOverlay {
     this.root.setAttribute('role', 'dialog');
     this.root.setAttribute('aria-modal', 'true');
     this.root.style.cssText =
-      'position:fixed;inset:0;z-index:9500;display:flex;align-items:center;justify-content:center;' +
+      'position:fixed;inset:0;z-index:9500;display:none;align-items:center;justify-content:center;' +
       'padding:24px;box-sizing:border-box;background:rgba(0,0,0,0.82);color:#e6eef8;' +
       'font-family:system-ui,-apple-system,sans-serif;text-align:center;touch-action:manipulation;user-select:none;';
 
@@ -202,6 +202,7 @@ export class PowerSaverOverlay {
     this.jewelsBaseline = snapshot.jewels;
     this.taps.reset();
     this.root.hidden = false;
+    this.root.style.display = 'flex';
     this.renderSnapshot(snapshot, nowMs);
     return true;
   }
@@ -218,6 +219,7 @@ export class PowerSaverOverlay {
     if (!this.active) return;
     this.active = false;
     this.root.hidden = true;
+    this.root.style.display = 'none';
     this.taps.reset();
     this.onExit?.(reason);
   }
