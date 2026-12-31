@@ -745,7 +745,7 @@ public sealed class HumanLoopAutoPlayService
 
     private static async ValueTask<int> BuyPotionsAsync(
         Player player,
-        DataModel.Configuration.Items.ItemStorage store,
+        ItemStorage store,
         BuyNpcItemAction buyAction,
         ItemPriceCalculator priceCalc,
         bool isHp,
