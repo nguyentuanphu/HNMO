@@ -258,13 +258,21 @@ public class NpcBuyBackTests
             savedChar.Id = Guid.NewGuid();
         }
 
+        // Without an active NpcBuyBackFeaturePlugIn, Shared must fail closed (off).
         NpcBuyBackService.Shared.ClearCharacter(savedChar.Id);
         player.OpenedNpc = CreateMerchant(251);
         NpcBuyBackService.Shared.RecordSale(
             player,
             CreateDetailedItem(CreateSwordDefinition(), 0, 1, false, 0),
             sellingPrice: 1_000);
-        Assert.That(NpcBuyBackService.Shared.ListActive(player), Has.Count.EqualTo(1));
+        Assert.That(NpcBuyBackService.Shared.ListActive(player), Is.Empty);
+        var disabledRes = await NpcBuyBackService.Shared.BuyBackAsync(player, Guid.NewGuid()).ConfigureAwait(false);
+        Assert.That(disabledRes.Status, Is.EqualTo(NpcBuyBackStatus.Disabled));
+
+        // When an isolated service instance records a sale, sign-out clears the character list.
+        service.Config = new NpcBuyBackConfig { Enabled = true };
+        service.RecordSale(player, CreateDetailedItem(CreateSwordDefinition(), 0, 1, false, 0), sellingPrice: 1_000);
+        Assert.That(service.ListActive(player), Has.Count.EqualTo(1));
         await player.SetSelectedCharacterAsync(null).ConfigureAwait(false);
         await player.SetSelectedCharacterAsync(savedChar).ConfigureAwait(false);
         Assert.That(NpcBuyBackService.Shared.ListActive(player), Is.Empty);

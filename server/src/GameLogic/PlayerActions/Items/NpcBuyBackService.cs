@@ -18,29 +18,45 @@ using HNMO.Interfaces;
 /// </summary>
 public sealed class NpcBuyBackService
 {
+    private static readonly NpcBuyBackConfig DisabledConfig = new() { Enabled = false, ClassicOptIn = false };
+
     /// <summary>Gets the shared server-wide <see cref="NpcBuyBackService"/> instance.</summary>
-    public static NpcBuyBackService Shared { get; } = new();
+    public static NpcBuyBackService Shared { get; } = new(isShared: true);
 
     private readonly ConcurrentDictionary<Guid, List<BuyBackRecord>> _entriesByCharacter = new();
     private readonly Func<DateTimeOffset> _utcNow;
+    private readonly bool _isShared;
 
     /// <summary>Initializes a new instance of the <see cref="NpcBuyBackService"/> class.</summary>
     /// <param name="config">Optional configuration override for testing.</param>
     /// <param name="utcNow">Optional clock delegate for testing.</param>
     public NpcBuyBackService(NpcBuyBackConfig? config = null, Func<DateTimeOffset>? utcNow = null)
+        : this(config, utcNow, isShared: false)
+    {
+    }
+
+    private NpcBuyBackService(NpcBuyBackConfig? config = null, Func<DateTimeOffset>? utcNow = null, bool isShared = false)
     {
         this.Config = config ?? new NpcBuyBackConfig();
         this._utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
+        this._isShared = isShared;
     }
 
-    /// <summary>Gets or sets the active fallback <see cref="NpcBuyBackConfig"/> when the feature plugin is not registered.</summary>
+    /// <summary>Gets or sets the active fallback <see cref="NpcBuyBackConfig"/> used only by isolated test instances.</summary>
     public NpcBuyBackConfig Config { get; set; }
 
-    /// <summary>Gets the live effective configuration (plugin configuration when registered, otherwise <see cref="Config"/>).</summary>
+    /// <summary>Gets the live effective configuration. On <see cref="Shared"/>, an inactive or missing <see cref="NpcBuyBackFeaturePlugIn"/> fails closed (off).</summary>
     /// <param name="gameContext">The game context.</param>
     /// <returns>The active <see cref="NpcBuyBackConfig"/>.</returns>
     public NpcBuyBackConfig GetEffectiveConfig(IGameContext? gameContext)
-        => gameContext?.FeaturePlugIns.GetPlugIn<NpcBuyBackFeaturePlugIn>()?.Configuration ?? this.Config;
+    {
+        if (gameContext?.FeaturePlugIns.GetPlugIn<NpcBuyBackFeaturePlugIn>() is { } plugIn)
+        {
+            return plugIn.Configuration ?? DisabledConfig;
+        }
+
+        return this._isShared ? DisabledConfig : this.Config;
+    }
 
     /// <summary>Optional hook invoked when a character's buy-back list changes.</summary>
     public event Func<Player, ValueTask>? BuyBackListChanged;
