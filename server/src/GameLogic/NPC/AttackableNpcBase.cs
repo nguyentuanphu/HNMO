@@ -600,6 +600,29 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
 
             var droppedItem = new DroppedItem(item, dropCoordinates, map, null, owners) { IsMonsterDrop = true };
             await map.AddAsync(droppedItem).ConfigureAwait(false);
+
+            if (IsJewelDrop(item))
+            {
+                var seasonKey = HNMO.Interfaces.HnmoSeasonInstance.Current;
+                var funCfg = LiveReload.QuirksAndFunSettingsStore.Load().FunLucky;
+                var policy = DeveloperHub.EvaluateFeaturePolicy();
+                if (FunMode.FunLuckyModeService.IsEnabled(seasonKey, policy, funCfg))
+                {
+                    var luckyResult = FunMode.FunLuckyModeService.Default.TryRollLuckyDouble(
+                        seasonKey,
+                        policy,
+                        funCfg,
+                        FunMode.LuckyDoubleTrigger.JewelDrop,
+                        item,
+                        Rand.NextInt(0, 100),
+                        killer.SelectedCharacter?.Name ?? "system");
+                    if (luckyResult.Triggered && luckyResult.ClonedItem is { } bonusItem)
+                    {
+                        var bonusDrop = new DroppedItem(bonusItem, dropCoordinates, map, null, owners) { IsMonsterDrop = true };
+                        await map.AddAsync(bonusDrop).ConfigureAwait(false);
+                    }
+                }
+            }
             activity?.RecordLoot(killer, item, $"Monster={this.Definition.Designation.ValueInNeutralLanguage}");
             var trailEventType = this is Monster monster && Bots.BotFairnessRules.IsForbiddenBossOrGoldenMonster(killer.GameContext, this.Definition, monster)
                 ? "boss"
@@ -610,6 +633,11 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
                 killer.Logger).ConfigureAwait(false);
         }
     }
+
+    private static bool IsJewelDrop(Item item) =>
+        item.Definition is { } def
+        && ((def.Group == 14 && def.Number is 13 or 14 or 16 or 22 or 31 or 41 or 42 or 43 or 44)
+            || (def.Group == 12 && def.Number == 15));
 
     private async ValueTask DropItemDelayedAsync(Player player, IReadOnlyList<ExperienceShare> experienceShares, GameMap map)
     {

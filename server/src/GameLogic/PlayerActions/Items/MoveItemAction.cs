@@ -152,6 +152,24 @@ public class MoveItemAction
         }
 
         if (movement is not Movement.None
+            && fromStorage != toStorage
+            && toStorage is Storages.Vault or Storages.ChaosMachine)
+        {
+            var seasonKey = HNMO.Interfaces.HnmoSeasonInstance.Current;
+            var funCfg = LiveReload.QuirksAndFunSettingsStore.Load().FunLucky;
+            var policy = DeveloperHub.EvaluateFeaturePolicy();
+            if (FunMode.FunLuckyModeService.IsEnabled(seasonKey, policy, funCfg)
+                && funCfg.NostalgicVaultChaosRitualEnabled)
+            {
+                var playerKey = player.SelectedCharacter?.Name ?? player.Account?.LoginName ?? string.Empty;
+                var source = toStorage == Storages.Vault
+                    ? FunMode.VaultOrChaosRitualSource.Vault
+                    : FunMode.VaultOrChaosRitualSource.ChaosMachine;
+                FunMode.FunLuckyModeService.Default.BeginVaultChaosRitual(playerKey, source, item);
+            }
+        }
+
+        if (movement is not Movement.None
             && player.PlayerState.CurrentState == PlayerState.NpcDialogOpened
             && player.TemporaryStorage is { } craftingStorage
             && (fromItemStorage == craftingStorage || toItemStorage == craftingStorage))

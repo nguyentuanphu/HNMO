@@ -27,6 +27,12 @@ public class CloseNpcDialogAction
             && await player.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false))
         {
             player.Logger.LogDebug($"Player {player.SelectedCharacter?.Name} closes NPC {player.OpenedNpc}");
+            if (npc.Definition.NpcWindow is NpcWindow.VaultStorage or NpcWindow.ChaosMachine)
+            {
+                var playerKey = player.SelectedCharacter?.Name ?? player.Account?.LoginName ?? string.Empty;
+                FunMode.FunLuckyModeService.Default.CloseOrCancelVaultChaosRitual(playerKey);
+            }
+
             player.OpenedNpc = null;
             player.Vault = null;
             if (saveAfterCrafting)

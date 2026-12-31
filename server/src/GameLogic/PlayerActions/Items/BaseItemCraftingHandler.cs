@@ -267,6 +267,25 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
                 player.Logger.LogInformation("Crafted item: {item}", item);
                 ItemTrail.PublicItemTrailWriter.RecordEvent(player, item, "craft", this.GetType().Name);
 
+                var seasonKey = HNMO.Interfaces.HnmoSeasonInstance.Current;
+                var funCfg = LiveReload.QuirksAndFunSettingsStore.Load().FunLucky;
+                var policy = DeveloperHub.EvaluateFeaturePolicy();
+                if (FunMode.FunLuckyModeService.IsEnabled(seasonKey, policy, funCfg))
+                {
+                    var luckyResult = FunMode.FunLuckyModeService.Default.TryRollLuckyDouble(
+                        seasonKey,
+                        policy,
+                        funCfg,
+                        FunMode.LuckyDoubleTrigger.ChaosMixSuccess,
+                        item,
+                        Rand.NextInt(0, 100),
+                        player.SelectedCharacter?.Name ?? "system");
+                    if (luckyResult.Triggered && luckyResult.ClonedItem is { } bonusItem)
+                    {
+                        await FunMode.FunLuckyModeService.TryAddFunCloneToInventoryAndSaveAsync(player, bonusItem).ConfigureAwait(false);
+                    }
+                }
+
                 return (CraftingResult.Success, item);
             }
 
