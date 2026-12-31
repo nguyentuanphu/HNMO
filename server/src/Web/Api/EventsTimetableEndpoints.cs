@@ -88,7 +88,7 @@ public static class EventsTimetableEndpoints
                 statusCode: StatusCodes.Status403Forbidden);
         }
 
-        if (httpContext.User?.Identity?.IsAuthenticated != true)
+        if (!HasAuthenticatedPlayer(httpContext))
         {
             httpContext.Response.Headers.CacheControl = "no-store";
             return Results.Json(
@@ -96,7 +96,16 @@ public static class EventsTimetableEndpoints
                 statusCode: StatusCodes.Status401Unauthorized);
         }
 
-        var normalizedRealm = string.IsNullOrWhiteSpace(realm) ? "default" : realm.Trim().ToLowerInvariant();
+        // The realm is a part of the ETag header, where other than ASCII characters raise an exception.
+        var normalizedRealm = "default";
+        if (!string.IsNullOrWhiteSpace(realm)
+            && !string.Equals(realm.Trim(), normalizedRealm, StringComparison.OrdinalIgnoreCase)
+            && !HnmoSeasonInstance.TryParse(realm, out normalizedRealm))
+        {
+            httpContext.Response.Headers.CacheControl = "no-store";
+            return Results.Json(new InspectErrorDto { Error = "invalid_realm" }, statusCode: StatusCodes.Status400BadRequest);
+        }
+
         var data = await scheduleProvider.GetScheduleAsync(normalizedRealm, httpContext.RequestAborted).ConfigureAwait(false);
         var isClassic = LiveConfigReloadService.IsClassicTarget(normalizedRealm);
         var utcNow = DateTime.SpecifyKind(data.Snapshot.NowUtc, DateTimeKind.Utc);
@@ -124,6 +133,24 @@ public static class EventsTimetableEndpoints
         };
 
         return Results.Json(response, statusCode: StatusCodes.Status200OK);
+    }
+
+    private static bool HasAuthenticatedPlayer(HttpContext httpContext)
+    {
+        var user = httpContext.User;
+        if (user?.Identity?.IsAuthenticated != true)
+        {
+            return false;
+        }
+
+        var isApiKeyClient = user.HasClaim(c => c.Type == "hnmo:api-client-id")
+            || string.Equals(user.Identity.AuthenticationType, "HNMO.ApiKey", StringComparison.OrdinalIgnoreCase);
+        if (isApiKeyClient)
+        {
+            return !string.IsNullOrWhiteSpace(httpContext.Request.Headers["X-HNMO-Player-Login"].FirstOrDefault());
+        }
+
+        return true;
     }
 
     private static List<PortalEventEntryDto> BuildEvents(TimetableSnapshot snapshot, DateTime utcNow, bool isClassic)

@@ -8,7 +8,6 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using HNMO.GameLogic.Inspect;
 using HNMO.GameLogic.LiveReload;
 using HNMO.GameLogic.PlugIns;
 using HNMO.Integrity;
@@ -148,12 +147,12 @@ public static class ClassicQuirksEvaluator
     }
 
     /// <summary>
-    /// Evaluates Layer 1 (Hub owner master switch <c>classic_097d_quirks</c>) strictly fail-closed.
+    /// Determines whether the hub leaves the Classic 0.97d quirks to the host (see <see cref="HostChoiceFeatures"/>).
     /// </summary>
     /// <param name="policy">The evaluated Hub feature policy state.</param>
-    /// <returns><see langword="true"/> only when the policy is verified, valid, not disabled, and enables <see cref="HubSwitchKey"/>.</returns>
+    /// <returns><see langword="true"/>, unless the hub closed <see cref="HubSwitchKey"/> or blocked this host.</returns>
     public static bool IsHubSwitchEnabled(EffectiveFeaturePolicyState policy)
-        => PlayerInspectService.IsHubSwitchEnabled(HubSwitchKey, policy);
+        => HostChoiceFeatures.IsOpen(HubSwitchKey, policy);
 
     /// <summary>
     /// Evaluates whether a specific Classic 0.97d quirk toggle is active using the 2-layer fail-closed gate:
@@ -187,7 +186,7 @@ public static class ClassicQuirksEvaluator
     public static bool IsCurrentToggleActive(Func<ClassicQuirksConfig, bool> selector, string? seasonKey = null)
     {
         var policy = (PolicyProviderOverride ?? (() => DeveloperHub.EvaluateFeaturePolicy()))();
-        var config = HostConfigOverride ?? ClassicQuirksConfig.CreateDefault();
+        var config = HostConfigOverride ?? LiveReload.QuirksAndFunSettingsStore.Load().ClassicQuirks;
         return IsToggleActive(seasonKey, policy, config, selector);
     }
 

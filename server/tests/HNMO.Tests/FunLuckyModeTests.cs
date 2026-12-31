@@ -43,7 +43,7 @@ public sealed class FunLuckyModeTests
             Assert.That(defaultCfg.MaxDailyRitualClonesPerPlayer, Is.EqualTo(3));
         });
 
-        var hubOff = MakePolicy([]);
+        var hubOff = MakePolicy([]) with { DisabledFeatures = [FunLuckyModeService.HubSwitchKey] };
         var hubOn = MakePolicy([FunLuckyModeService.HubSwitchKey]);
         var hostOn = new FunLuckyModeConfig { Enabled = true, LuckyDoubleChancePercent = 20, GmCloneCommandEnabled = true };
         var svc = new FunLuckyModeService();
@@ -227,7 +227,7 @@ public sealed class FunLuckyModeTests
     public void FLD_T07_NostalgicVaultChaosRitual_Respects2SecondWindowCapBindAndPurge()
     {
         var hubOn = MakePolicy([FunLuckyModeService.HubSwitchKey]);
-        var hubOff = MakePolicy([]);
+        var hubOff = MakePolicy([]) with { DisabledFeatures = [FunLuckyModeService.HubSwitchKey] };
         var hostOn = new FunLuckyModeConfig
         {
             Enabled = true,
@@ -301,6 +301,30 @@ public sealed class FunLuckyModeTests
         var json = JsonSerializer.Serialize(new FunLuckyModeSettingsDocument { FunLuckyModeConfig = hostOn });
         Assert.That(json, Does.Contain("\"nostalgicVaultChaosRitualEnabled\":true"));
         Assert.That(json, Does.Contain("\"maxDailyRitualClonesPerPlayer\":2"));
+    }
+
+    /// <summary>The bonus item can be picked up: it's a temporary item, which becomes a saved one, and it keeps its options.</summary>
+    [Test]
+    public void LuckyDouble_BonusItemCanBeSavedAndKeepsItsOptions()
+    {
+        var source = new TemporaryItem { Definition = new ItemDefinition { Group = 0, Number = 0 }, Durability = 20, Level = 7 };
+        source.ItemOptions.Add(new ItemOptionLink { ItemOption = new IncreasableItemOption(), Level = 3 });
+
+        var bonus = new FunLuckyModeService().TryRollLuckyDouble(
+            "s6",
+            MakePolicy(["fun_lucky_dupe_mode"]),
+            new FunLuckyModeConfig { Enabled = true, LuckyDoubleChancePercent = 25 },
+            LuckyDoubleTrigger.JewelDrop,
+            source,
+            0).ClonedItem;
+
+        Assert.That(bonus, Is.InstanceOf<TemporaryItem>());
+        Assert.Multiple(() =>
+        {
+            Assert.That(bonus!.ItemOptions, Has.Count.EqualTo(1));
+            Assert.That(bonus.ItemOptions.First().Level, Is.EqualTo(3));
+            Assert.That(bonus.ItemOptions.First(), Is.Not.SameAs(source.ItemOptions.First()), "each item has its own option links");
+        });
     }
 
     private static Item MakeClassicSword()

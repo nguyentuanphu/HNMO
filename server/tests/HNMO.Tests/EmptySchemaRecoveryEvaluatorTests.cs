@@ -6,7 +6,11 @@
 
 namespace HNMO.Tests;
 
+using System.Threading;
+using HNMO.DataModel.Configuration;
+using HNMO.Persistence;
 using HNMO.Persistence.Initialization.Updates;
+using Moq;
 using NUnit.Framework;
 
 /// <summary>
@@ -54,5 +58,30 @@ public sealed class EmptySchemaRecoveryEvaluatorTests
         var negative = EmptySchemaRecoveryEvaluator.Evaluate(new EmptySchemaRowCounts(-1, 0, 0, 0, 0));
         Assert.That(negative.ShouldResumeInitialSeeding, Is.False);
         Assert.That(negative.IsPopulatedDatabase, Is.True);
+    }
+
+    /// <summary>
+    /// The check runs at every start. On the database of a host it must not read the players: that loads all their items,
+    /// and the server stopped there when two storages held the same kind of item.
+    /// </summary>
+    /// <param name="clientDefinitions">The number of client definitions.</param>
+    /// <param name="updateStates">The number of update states.</param>
+    /// <returns>A task.</returns>
+    [TestCase(1, 1)]
+    [TestCase(1, 0)]
+    [TestCase(0, 1)]
+    public async Task AHostWithDataStartsWithoutReadingThePlayersAsync(int clientDefinitions, int updateStates)
+    {
+        // Strict: any other read fails the test.
+        var context = new Mock<IContext>(MockBehavior.Strict);
+        context.Setup(c => c.GetAsync<GameClientDefinition>(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Enumerable.Range(0, clientDefinitions).Select(_ => new GameClientDefinition()).ToList());
+        context.Setup(c => c.GetAsync<ConfigurationUpdateState>(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Enumerable.Range(0, updateStates).Select(_ => new ConfigurationUpdateState()).ToList());
+
+        var decision = await EmptySchemaRecoveryEvaluator.ProbeAsync(context.Object).ConfigureAwait(false);
+
+        Assert.That(decision.IsPopulatedDatabase, Is.True);
+        Assert.That(decision.ShouldResumeInitialSeeding, Is.False);
     }
 }

@@ -122,6 +122,19 @@ public interface IHubFeatureGate
 /// </summary>
 public sealed class HubFeatureGate : IHubFeatureGate
 {
+    /// <summary>
+    /// All 1.1.0 default-OFF Hub feature switches that remain <see langword="false"/> when Hub is off,
+    /// unreachable, unverified, expired, or does not explicitly enable the key. The settings a host decides about
+    /// are in <see cref="HostChoiceFeatures.Ids"/>.
+    /// </summary>
+    public static IReadOnlySet<string> DefaultOffFeatureIds { get; } = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "inspect_equipment",
+        "events_table_reminders",
+        "dev-qa:bot-studio",
+        "map-studio:enabled",
+    };
+
     /// <summary>Section name in <c>hnmo-state.json</c> holding disable-only host and per-realm feature pauses.</summary>
     public const string HostPauseSection = "hostFeaturePauses";
 
@@ -318,7 +331,22 @@ public sealed class HubFeatureGate : IHubFeatureGate
             return false;
         }
 
-        if (!this._policyEvaluator(nowUtc).IsFeatureAllowed(canonical))
+        var policy = this._policyEvaluator(nowUtc);
+        if (HostChoiceFeatures.Ids.Contains(canonical))
+        {
+            if (!HostChoiceFeatures.IsOpen(canonical, policy))
+            {
+                return false;
+            }
+        }
+        else if (DefaultOffFeatureIds.Contains(canonical))
+        {
+            if (!IsStrictDefaultOffPolicySwitchEnabled(policy, canonical, nowUtc))
+            {
+                return false;
+            }
+        }
+        else if (!policy.IsFeatureAllowed(canonical))
         {
             return false;
         }
@@ -697,6 +725,38 @@ public sealed class HubFeatureGate : IHubFeatureGate
         }
 
         return ResolveDefaultPauseStatePath();
+    }
+
+    private static bool IsStrictDefaultOffPolicySwitchEnabled(EffectiveFeaturePolicyState policy, string canonical, DateTime? nowUtc)
+    {
+        if (!policy.IsVerified || policy.Status != FeaturePolicyStatus.Valid)
+        {
+            return false;
+        }
+
+        var utcNow = new DateTimeOffset(DateTime.SpecifyKind(nowUtc ?? DateTime.UtcNow, DateTimeKind.Utc), TimeSpan.Zero);
+        if (policy.ExpiresAt is { } expiresAt && expiresAt <= utcNow)
+        {
+            return false;
+        }
+
+        if (ContainsWithParentPrefix(policy.GlobalDisable, canonical) || ContainsWithParentPrefix(policy.DisabledFeatures, canonical))
+        {
+            return false;
+        }
+
+        return ContainsNormalized(policy.EnabledFeatures, canonical);
+    }
+
+    private static bool ContainsWithParentPrefix(IReadOnlyList<string> items, string canonical)
+    {
+        if (ContainsNormalized(items, canonical))
+        {
+            return true;
+        }
+
+        var sep = canonical.IndexOf(':');
+        return sep > 0 && ContainsNormalized(items, canonical[..sep]);
     }
 
     private static bool ContainsNormalized(IReadOnlyList<string> items, string canonical)

@@ -356,6 +356,14 @@ bool CInventoryActionController::HandleInventoryRightClickActions(CInventoryCtrl
         }
     }
 
+    // Can't be worn or put on the ground: the server uses it, or tells what it's for.
+    if (iIndex >= 0 && ItemAttribute[pItem->Type].m_byItemSlot >= MAX_EQUIPMENT_INDEX &&
+        GameLogic::Items::IsDropBan(pItem))
+    {
+        SendRequestUse(iIndex, 0);
+        return true;
+    }
+
     if (TryDropItem(targetControl, pItem))
     {
         return true;
@@ -664,7 +672,7 @@ bool CInventoryActionController::TryConsumeItem(CInventoryCtrl* targetControl, I
         return false;
     }
 
-    if (pItem->Type == ITEM_TOWN_PORTAL_SCROLL || pItem->Type == ITEM_MAGIC_BACKPACK ||
+    if (GameLogic::Items::IsSealOrCharmType(pItem->Type) || pItem->Type == ITEM_TOWN_PORTAL_SCROLL || pItem->Type == ITEM_MAGIC_BACKPACK ||
         pItem->Type == ITEM_VAULT_EXPANSION_CERTIFICATE)
     {
         SendRequestUse(iIndex, 0);
@@ -884,38 +892,8 @@ bool CInventoryActionController::TryConsumeItem(CInventoryCtrl* targetControl, I
         (pItem->Type == ITEM_CRYSTAL_OF_MULTI_SHOT) || (pItem->Type == ITEM_SCROLL_OF_CHAOTIC_DISEIER) ||
         (pItem->Type == ITEM_SCROLL_OF_GIGANTIC_STORM) || (pItem->Type == ITEM_SCROLL_OF_WIZARDRY_ENHANCE))
     {
-        bool bReadBookGem = true;
-
-        if (pItem->Type == ITEM_SCROLL_OF_NOVA || pItem->Type == ITEM_SCROLL_OF_WIZARDRY_ENHANCE ||
-            pItem->Type == ITEM_CRYSTAL_OF_MULTI_SHOT || pItem->Type == ITEM_CRYSTAL_OF_RECOVERY ||
-            pItem->Type == ITEM_CRYSTAL_OF_DESTRUCTION)
-        {
-            if (g_csQuest.getQuestState2(QUEST_CHANGE_UP_3) != QUEST_END)
-            {
-                bReadBookGem = false;
-            }
-        }
-
-        if (pItem->Type == ITEM_SCROLL_OF_CHAOTIC_DISEIER)
-        {
-            if (CharacterAttribute->Level < 220)
-            {
-                bReadBookGem = false;
-            }
-        }
-
-        if (bReadBookGem)
-        {
-            const WORD wStrength = CharacterAttribute->Strength + CharacterAttribute->AddStrength;
-            const WORD wEnergy = CharacterAttribute->Energy + CharacterAttribute->AddEnergy;
-
-            if (CharacterAttribute->Level >= ItemAttribute[pItem->Type].RequireLevel &&
-                wEnergy >= pItem->RequireEnergy && wStrength >= pItem->RequireStrength)
-            {
-                SendRequestUse(iIndex, 0);
-            }
-        }
-
+        // The server learns the skill, or tells what is missing.
+        SendRequestUse(iIndex, 0);
         return true;
     }
 
@@ -1009,23 +987,8 @@ bool CInventoryActionController::TryConsumeItem(CInventoryCtrl* targetControl, I
 
     if (pItem->Type == ITEM_LIFE_STONE_ITEM)
     {
-        bool bUse = false;
-        switch (pItem->Level)
-        {
-        case 0:
-            bUse = true;
-            break;
-        case 1:
-            if (Hero->GuildStatus != G_MASTER)
-                bUse = true;
-            break;
-        }
-
-        if (bUse)
-        {
-            SendRequestUse(iIndex, 0);
-        }
-
+        // The server places it, or tells when that works.
+        SendRequestUse(iIndex, 0);
         return true;
     }
 
@@ -1050,6 +1013,11 @@ bool CInventoryActionController::TryConsumeItem(CInventoryCtrl* targetControl, I
             {
                 CreateOkMessageBox(I18N::Game::YouCannotUseTheItemAtCertainApplicableLocations);
             }
+        }
+        else
+        {
+            // The server tells that no place of death is known.
+            SendRequestUse(iIndex, 0);
         }
 
         return true;

@@ -65,6 +65,28 @@ public sealed class ItemBoxDroppedPlugIn : IItemDropPlugIn
             var droppedItem = new DroppedItem(item, player.Position, player.CurrentMap!, player, owners);
             await player.CurrentMap!.AddAsync(droppedItem).ConfigureAwait(false);
             activity?.RecordLoot(player, item, $"Box={sourceItem.Definition.Name.ValueInNeutralLanguage}");
+            ItemTrail.PublicItemTrailWriter.RecordEvent(player, item, "box", $"Box={sourceItem.Definition.Name.ValueInNeutralLanguage}");
+
+            var seasonKey = HNMO.Interfaces.HnmoSeasonInstance.Current;
+            var funCfg = LiveReload.QuirksAndFunSettingsStore.Load().FunLucky;
+            var policy = DeveloperHub.EvaluateFeaturePolicy();
+            if (FunMode.FunLuckyModeService.IsEnabled(seasonKey, policy, funCfg))
+            {
+                var roll = Rand.NextInt(0, 100);
+                var luckyResult = FunMode.FunLuckyModeService.Default.TryRollLuckyDouble(
+                    seasonKey,
+                    policy,
+                    funCfg,
+                    FunMode.LuckyDoubleTrigger.JewelDrop,
+                    item,
+                    roll,
+                    player.SelectedCharacter?.Name ?? "system");
+                if (luckyResult.Triggered && luckyResult.ClonedItem is { } bonusItem)
+                {
+                    var bonusDrop = new DroppedItem(bonusItem, player.Position, player.CurrentMap!, player, owners);
+                    await player.CurrentMap!.AddAsync(bonusDrop).ConfigureAwait(false);
+                }
+            }
         }
 
         if (dropEffect is not ItemDropEffect.Undefined)

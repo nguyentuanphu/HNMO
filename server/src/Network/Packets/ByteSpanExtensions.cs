@@ -133,7 +133,20 @@ public static class ByteSpanExtensions
     public static void WriteString(this Span<byte> target, string text, Encoding encoding)
     {
         target.Clear();
-        encoding.GetBytes(text, target);
+
+        // What doesn't fit is cut between two characters. A text which came from a client can grow on the way back: each
+        // byte which it can't be read from becomes a replacement character, which takes three bytes in UTF-8.
+        var characters = text.AsSpan();
+        if (encoding.GetByteCount(characters) > target.Length)
+        {
+            characters = characters[..Math.Min(characters.Length, target.Length)];
+            while (characters.Length > 0 && (char.IsHighSurrogate(characters[^1]) || encoding.GetByteCount(characters) > target.Length))
+            {
+                characters = characters[..^1];
+            }
+        }
+
+        encoding.GetBytes(characters, target);
     }
 
     /// <summary>

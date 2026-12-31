@@ -1326,35 +1326,27 @@ void Action(CHARACTER* c, OBJECT* o, bool Now)
     break;
     case MOVEMENT_SKILL:
     {
-        auto iSkill = static_cast<ActionSkillType>((g_MovementSkill.m_bMagic) ? (CharacterAttribute->Skill[g_MovementSkill.m_iSkill]) : g_MovementSkill.m_iSkill);
+        const auto iSkill = static_cast<ActionSkillType>((g_MovementSkill.m_bMagic) ? (CharacterAttribute->Skill[g_MovementSkill.m_iSkill]) : g_MovementSkill.m_iSkill);
+        const auto baseSkill = gSkillManager.MasterSkillToBaseSkillIndex(iSkill);
 
         float Distance = gSkillManager.GetSkillDistance(iSkill, c);
-        switch (iSkill)
+        switch (baseSkill)
         {
         case AT_SKILL_IMPALE:
-            if (Hero->Helper.Type != MODEL_HORN_OF_UNIRIA)
+            if (!GameLogic::Items::IsRideableMountModel(Hero->Helper.Type))
             {
                 break;
             }
         case AT_SKILL_DEATHSTAB:
-        case AT_SKILL_DEATHSTAB_STR:
         case AT_SKILL_RIDER:
         case AT_SKILL_FALLING_SLASH:
-        case AT_SKILL_FALLING_SLASH_STR:
         case AT_SKILL_LUNGE:
-        case AT_SKILL_LUNGE_STR:
         case AT_SKILL_UPPERCUT:
         case AT_SKILL_CYCLONE:
-        case AT_SKILL_CYCLONE_STR:
-        case AT_SKILL_CYCLONE_STR_MG:
         case AT_SKILL_SLASH:
-        case AT_SKILL_SLASH_STR:
         case AT_SKILL_FORCE:
         case AT_SKILL_FORCE_WAVE:
-        case AT_SKILL_FORCE_WAVE_STR:
         case AT_SKILL_FIREBURST:
-        case AT_SKILL_FIREBURST_STR:
-        case AT_SKILL_FIREBURST_MASTERY:
         case AT_SKILL_RUSH:
         case AT_SKILL_SPACE_SPLIT:
         case AT_SKILL_SPIRAL_SLASH:
@@ -1376,16 +1368,11 @@ void Action(CHARACTER* c, OBJECT* o, bool Now)
             }
             break;
         case AT_SKILL_POISON:
-        case AT_SKILL_POISON_STR:
         case AT_SKILL_METEO:
         case AT_SKILL_LIGHTNING:
-        case AT_SKILL_LIGHTNING_STR:
-        case AT_SKILL_LIGHTNING_STR_MG:
         case AT_SKILL_ENERGYBALL:
         case AT_SKILL_POWERWAVE:
         case AT_SKILL_ICE:
-        case AT_SKILL_ICE_STR:
-        case AT_SKILL_ICE_STR_MG:
         case AT_SKILL_FIREBALL:
         case AT_SKILL_JAVELIN:
         case AT_SKILL_DEATH_CANNON:
@@ -1411,9 +1398,43 @@ void Action(CHARACTER* c, OBJECT* o, bool Now)
                 }
             }
             break;
+        case AT_SKILL_BLAST:
+        case AT_SKILL_STORM:
+        case AT_SKILL_EVIL_SPIRIT:
+        case AT_SKILL_HELL_FIRE:
+        case AT_SKILL_INFERNO:
+        case AT_SKILL_FLAME:
+        case AT_SKILL_FLASH:
+        case AT_SKILL_DECAY:
+        case AT_SKILL_ICE_STORM:
+        case AT_SKILL_ALICE_DRAINLIFE:
+        case AT_SKILL_ALICE_LIGHTNINGORB:
+        case AT_SKILL_ALICE_CHAINLIGHTNING:
+        case AT_SKILL_ALICE_SLEEP:
+        case AT_SKILL_ALICE_BLIND:
+        case AT_SKILL_ALICE_THORNS:
+        case AT_SKILL_ALICE_WEAKNESS:
+        case AT_SKILL_ALICE_ENERVATION:
+        case AT_SKILL_LIGHTNING_SHOCK:
+        case AT_SKILL_SUMMON_EXPLOSION:
+        case AT_SKILL_SUMMON_REQUIEM:
+        case AT_SKILL_SUMMON_POLLUTION:
+            if (g_MovementSkill.m_iTarget >= 0 && g_MovementSkill.m_iTarget < MAX_CHARACTERS_CLIENT && CharactersClient[g_MovementSkill.m_iTarget].Dead == 0)
+            {
+                TargetX = (int)(CharactersClient[g_MovementSkill.m_iTarget].Object.Position[0] / TERRAIN_SCALE);
+                TargetY = (int)(CharactersClient[g_MovementSkill.m_iTarget].Object.Position[1] / TERRAIN_SCALE);
+                if (CheckTile(c, o, Distance) && !c->SafeZone)
+                {
+                    GameLogic::Combat::AttackWizard(c, iSkill, Distance);
+                }
+                else if (PathFinding2(c->PositionX, c->PositionY, TargetX, TargetY, &c->Path, Distance))
+                {
+                    c->Movement = true;
+                }
+            }
+            break;
         case AT_SKILL_DEEPIMPACT:
         case AT_SKILL_ICE_ARROW:
-        case AT_SKILL_ICE_ARROW_STR:
             if (g_MovementSkill.m_iTarget >= 0 && g_MovementSkill.m_iTarget < MAX_CHARACTERS_CLIENT && CharactersClient[g_MovementSkill.m_iTarget].Dead == 0)
             {
                 TargetX = (int)(CharactersClient[g_MovementSkill.m_iTarget].Object.Position[0] / TERRAIN_SCALE);
@@ -1437,13 +1458,8 @@ void Action(CHARACTER* c, OBJECT* o, bool Now)
             }
             break;
         case AT_SKILL_HEALING:
-        case AT_SKILL_HEALING_STR:
         case AT_SKILL_ATTACK:
-        case AT_SKILL_ATTACK_STR:
-        case AT_SKILL_ATTACK_MASTERY:
         case AT_SKILL_DEFENSE:
-        case AT_SKILL_DEFENSE_STR:
-        case AT_SKILL_DEFENSE_MASTERY:
             if (g_MovementSkill.m_iTarget >= 0 && g_MovementSkill.m_iTarget < MAX_CHARACTERS_CLIENT && CharactersClient[g_MovementSkill.m_iTarget].Dead == 0)
             {
                 TargetX = (int)(CharactersClient[g_MovementSkill.m_iTarget].Object.Position[0] / TERRAIN_SCALE);
@@ -1466,27 +1482,55 @@ void Action(CHARACTER* c, OBJECT* o, bool Now)
                 }
             }
             break;
+        case AT_SKILL_PENETRATION:
+        case AT_SKILL_MULTI_SHOT:
+        case AT_SKILL_TRIPLE_SHOT:
+        case AT_SKILL_BLAST_CROSSBOW4:
+            if (g_MovementSkill.m_iTarget >= 0 && g_MovementSkill.m_iTarget < MAX_CHARACTERS_CLIENT && CharactersClient[g_MovementSkill.m_iTarget].Dead == 0)
+            {
+                TargetX = (int)(CharactersClient[g_MovementSkill.m_iTarget].Object.Position[0] / TERRAIN_SCALE);
+                TargetY = (int)(CharactersClient[g_MovementSkill.m_iTarget].Object.Position[1] / TERRAIN_SCALE);
+                if (CheckTile(c, o, Distance) && !c->SafeZone)
+                {
+                    GameLogic::Combat::AttackElf(c, iSkill, Distance);
+                }
+                else if (PathFinding2(c->PositionX, c->PositionY, TargetX, TargetY, &c->Path, Distance))
+                {
+                    c->Movement = true;
+                }
+            }
+            break;
         case AT_SKILL_TWISTING_SLASH:
-        case AT_SKILL_TWISTING_SLASH_STR:
-        case AT_SKILL_TWISTING_SLASH_STR_MG:
-        case AT_SKILL_TWISTING_SLASH_MASTERY:
         case AT_SKILL_FIRE_SLASH:
-        case AT_SKILL_FIRE_SLASH_STR:
-        {
-            GameLogic::Combat::AttackKnight(c, iSkill, Distance);
-        }
-        break;
+        case AT_SKILL_POWER_SLASH:
+        case AT_SKILL_FLAME_STRIKE:
+        case AT_SKILL_GIGANTIC_STORM:
+        case AT_SKILL_RAGEFUL_BLOW:
+        case AT_SKILL_STRIKE_OF_DESTRUCTION:
+        case AT_SKILL_THUNDER_STRIKE:
+        case AT_SKILL_CHAOTIC_DISEIER:
+        case AT_SKILL_FIRE_SCREAM:
+        case AT_SKILL_EARTHSHAKE:
+            if (g_MovementSkill.m_iTarget >= 0 && g_MovementSkill.m_iTarget < MAX_CHARACTERS_CLIENT && CharactersClient[g_MovementSkill.m_iTarget].Dead == 0)
+            {
+                TargetX = (int)(CharactersClient[g_MovementSkill.m_iTarget].Object.Position[0] / TERRAIN_SCALE);
+                TargetY = (int)(CharactersClient[g_MovementSkill.m_iTarget].Object.Position[1] / TERRAIN_SCALE);
+                if (CheckTile(c, o, Distance) && !c->SafeZone)
+                {
+                    GameLogic::Combat::AttackKnight(c, iSkill, Distance);
+                }
+                else if (PathFinding2(c->PositionX, c->PositionY, TargetX, TargetY, &c->Path, Distance))
+                {
+                    c->Movement = true;
+                }
+            }
+            break;
         case AT_SKILL_KILLING_BLOW:
-        case AT_SKILL_KILLING_BLOW_STR:
-        case AT_SKILL_KILLING_BLOW_MASTERY:
         case AT_SKILL_BEAST_UPPERCUT:
-        case AT_SKILL_BEAST_UPPERCUT_STR:
-        case AT_SKILL_BEAST_UPPERCUT_MASTERY:
         case AT_SKILL_CHAIN_DRIVE:
-        case AT_SKILL_CHAIN_DRIVE_STR:
+        case AT_SKILL_DARKSIDE:
         case AT_SKILL_DRAGON_KICK:
         case AT_SKILL_DRAGON_ROAR:
-        case AT_SKILL_DRAGON_ROAR_STR:
         case AT_SKILL_OCCUPY:
         case AT_SKILL_PHOENIX_SHOT:
         {
@@ -1508,6 +1552,23 @@ void Action(CHARACTER* c, OBJECT* o, bool Now)
             }
         }
         break;
+        case AT_SKILL_SPELL_OF_RESTRICTION:
+        case AT_SKILL_SPELL_OF_PURSUIT:
+        case AT_SKILL_SHIELD_BURN_S9:
+            if (g_MovementSkill.m_iTarget >= 0 && g_MovementSkill.m_iTarget < MAX_CHARACTERS_CLIENT && CharactersClient[g_MovementSkill.m_iTarget].Dead == 0)
+            {
+                TargetX = (int)(CharactersClient[g_MovementSkill.m_iTarget].Object.Position[0] / TERRAIN_SCALE);
+                TargetY = (int)(CharactersClient[g_MovementSkill.m_iTarget].Object.Position[1] / TERRAIN_SCALE);
+                if (CheckTile(c, o, Distance))
+                {
+                    GameLogic::Combat::AttackCommon(c, iSkill, Distance);
+                }
+                else if (PathFinding2(c->PositionX, c->PositionY, TargetX, TargetY, &c->Path, Distance))
+                {
+                    c->Movement = true;
+                }
+            }
+            break;
         default:
             // The rank 6-9 active master skills cast where the walk toward their aim ends.
             if (GameLogic::Skills::MasterActives::IsMasterActive(iSkill))

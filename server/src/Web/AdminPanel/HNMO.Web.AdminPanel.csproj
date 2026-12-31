@@ -3,7 +3,7 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
-    <WarningsAsErrors>nullable;CS4014;VSTHRD110;VSTHRD100</WarningsAsErrors>
+    <WarningsAsErrors>nullable;RZ10012;CS4014;VSTHRD110;VSTHRD100</WarningsAsErrors>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <!-- Set base path for static web assets to avoid conflicts when referenced by other web apps.
@@ -58,6 +58,7 @@
     <Compile Include="..\Api\PlayerInspectEndpoints.cs" Link="API\PlayerInspectEndpoints.cs" />
     <Compile Include="..\Api\EventsTimetableEndpoints.cs" Link="API\EventsTimetableEndpoints.cs" />
     <Compile Include="..\Api\PublicItemTrailEndpoints.cs" Link="API\PublicItemTrailEndpoints.cs" />
+    <Compile Include="..\Api\DevQaBotStudioEndpoints.cs" Link="API\DevQaBotStudioEndpoints.cs" />
     <Compile Update="Properties\Resources.Designer.cs">
       <DesignTime>True</DesignTime>
       <AutoGen>True</AutoGen>

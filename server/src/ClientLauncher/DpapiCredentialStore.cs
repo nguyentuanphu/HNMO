@@ -102,6 +102,33 @@ public sealed class DpapiCredentialStore
         this.Change(map => map.Remove(serverKey));
     }
 
+    /// <summary>Moves logins which an older launcher saved to the keys of today. What can't be moved now stays as it is.</summary>
+    /// <param name="keys">The old and the new keys.</param>
+    internal void MoveKeys(IEnumerable<(string OldKey, string NewKey)> keys)
+    {
+        try
+        {
+            this.Change(map =>
+            {
+                var isChanged = false;
+                foreach (var (oldKey, newKey) in keys)
+                {
+                    if (!map.ContainsKey(newKey) && map.Remove(oldKey, out var login))
+                    {
+                        map[newKey] = login;
+                        isChanged = true;
+                    }
+                }
+
+                return isChanged;
+            });
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // The next start tries again. Until then the player types the password.
+        }
+    }
+
     private static byte[] Protect(byte[] plain)
     {
         var inBlob = default(DataBlob);

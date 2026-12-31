@@ -33,11 +33,6 @@ public sealed class MapEntry
     internal object Owner { get; }
 
     /// <summary>
-    /// Gets the lock which must be held to change the zones of the object together with this entry.
-    /// </summary>
-    internal object SyncRoot { get; } = new();
-
-    /// <summary>
     /// Ends the stay.
     /// </summary>
     internal void End() => this._isEnded = true;

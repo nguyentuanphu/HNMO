@@ -930,10 +930,9 @@ bool AttackEffect_HellasMonster(CHARACTER* c, CHARACTER* tc, OBJECT* o, OBJECT* 
     case MONSTER_DEATH_CENTURION_4:
     case MONSTER_DEATH_CENTURION_5:
     case MONSTER_DEATH_CENTURION_6:
-        switch ((c->Skill))
+        switch (gSkillManager.MasterSkillToBaseSkillIndex(static_cast<ActionSkillType>(c->Skill)))
         {
         case AT_SKILL_FIRE_SLASH:
-        case AT_SKILL_FIRE_SLASH_STR:
             CreateMonsterSkill_ReduceDef(o, c->AttackTime, 13, 200.f);
             break;
 

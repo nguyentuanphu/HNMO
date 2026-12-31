@@ -175,36 +175,17 @@ public sealed class QuirksAndFunAdminService
         /// <summary>Gets or sets Soi Server / Public Item Trail config.</summary>
         public PublicItemTrailConfig PublicItemTrail { get; set; } = new();
 
+        /// <summary>Gets or sets per-season Soi Server / Public Item Trail configs.</summary>
+        public Dictionary<string, PublicItemTrailConfig>? PublicItemTrailByRealm { get; set; }
+
         /// <summary>Gets or sets recent audit entries (capped at 50).</summary>
         public List<QuirksAuditEntry> AuditLog { get; set; } = [];
-    }
-
-    /// <summary>Checks whether a Hub switch is active under fail-closed policy rules.</summary>
-    /// <param name="policy">Current Hub policy.</param>
-    /// <param name="featureKey">Switch key.</param>
-    /// <param name="nowUtc">Current UTC time.</param>
-    /// <returns><see langword="true"/> only when valid, verified, unexpired, and enabled.</returns>
-    public static bool IsHubSwitchEnabled(EffectiveFeaturePolicyState? policy, string featureKey, DateTimeOffset nowUtc)
-    {
-        if (policy is null || !policy.IsVerified || policy.Status != FeaturePolicyStatus.Valid)
-        {
-            return false;
-        }
-
-        if (policy.ExpiresAt is { } exp && exp <= nowUtc)
-        {
-            return false;
-        }
-
-        return !policy.GlobalDisable.Any(p => featureKey.StartsWith(p, StringComparison.OrdinalIgnoreCase))
-            && !policy.DisabledFeatures.Contains(featureKey, StringComparer.OrdinalIgnoreCase)
-            && policy.EnabledFeatures.Contains(featureKey, StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>Checks if Hub switch <paramref name="featureKey"/> is currently enabled.</summary>
     /// <param name="featureKey">Switch key.</param>
     /// <returns><see langword="true"/> if enabled.</returns>
-    public bool IsHubEnabled(string featureKey) => IsHubSwitchEnabled(this._policyProvider(), featureKey, this._clock());
+    public bool IsHubEnabled(string featureKey) => HostChoiceFeatures.IsOpen(featureKey, this._policyProvider());
 
     /// <summary>Loads the persisted per-season state (all toggles default OFF).</summary>
     /// <returns>The state.</returns>
@@ -238,11 +219,19 @@ public sealed class QuirksAndFunAdminService
     public bool TrySaveClassicQuirks(ClassicQuirksConfig config, bool isClassicRealm, bool isVi, out string? error)
     {
         ArgumentNullException.ThrowIfNull(config);
-        if (!isClassicRealm || !this.IsHubEnabled(ClassicQuirksHubKey))
+        if (!isClassicRealm)
         {
             error = isVi
-                ? "Tùy chọn Classic 0.97d đang bị khóa bởi Hub hoặc không thuộc season Classic."
-                : "Classic 0.97d Quirks is locked by Hub or unavailable for this season.";
+                ? "Tùy chọn Classic 0.97d chỉ áp dụng cho season Classic 0.97d."
+                : "Classic 0.97d Quirks is only available in the Classic 0.97d season.";
+            return false;
+        }
+
+        if (!this.IsHubEnabled(ClassicQuirksHubKey))
+        {
+            error = isVi
+                ? "Tùy chọn Classic 0.97d đang bị khóa bởi Hub."
+                : "Classic 0.97d Quirks is locked by Hub.";
             return false;
         }
 
@@ -265,11 +254,19 @@ public sealed class QuirksAndFunAdminService
         ArgumentNullException.ThrowIfNull(config);
         var isS6OrS9 = string.Equals(seasonCode, "s6", StringComparison.OrdinalIgnoreCase)
             || string.Equals(seasonCode, "s9", StringComparison.OrdinalIgnoreCase);
-        if (!isS6OrS9 || !this.IsHubEnabled(S6S9QuirksHubKey))
+        if (!isS6OrS9)
         {
             error = isVi
-                ? "Quy tắc S6.3/S9 đang bị khóa bởi Hub hoặc không áp dụng cho season này."
-                : "S6.3/S9 Quirks & Rules is locked by Hub or unavailable for this season.";
+                ? "Quy tắc S6.3/S9 chỉ áp dụng cho Season 6.3 hoặc Season 9."
+                : "S6.3/S9 Quirks & Rules is only available in Season 6.3 or Season 9.";
+            return false;
+        }
+
+        if (!this.IsHubEnabled(S6S9QuirksHubKey))
+        {
+            error = isVi
+                ? "Quy tắc S6.3/S9 đang bị khóa bởi Hub."
+                : "S6.3/S9 Quirks & Rules is locked by Hub.";
             return false;
         }
 
@@ -298,11 +295,19 @@ public sealed class QuirksAndFunAdminService
         var isSupported = string.Equals(seasonCode, "classic", StringComparison.OrdinalIgnoreCase)
             || string.Equals(seasonCode, "s6", StringComparison.OrdinalIgnoreCase)
             || string.Equals(seasonCode, "s9", StringComparison.OrdinalIgnoreCase);
-        if (!isSupported || !this.IsHubEnabled(FunLuckyHubKey))
+        if (!isSupported)
         {
             error = isVi
-                ? "Chế độ Fun / Lucky x2 đang bị khóa bởi Hub hoặc không áp dụng cho season này."
-                : "Fun / Lucky x2 Mode is locked by Hub or unavailable for this season.";
+                ? "Chế độ Fun / Lucky x2 chỉ áp dụng cho Classic 0.97d, Season 6.3 hoặc Season 9."
+                : "Fun / Lucky x2 Mode is only available in Classic 0.97d, Season 6.3, or Season 9.";
+            return false;
+        }
+
+        if (!this.IsHubEnabled(FunLuckyHubKey))
+        {
+            error = isVi
+                ? "Chế độ Fun / Lucky x2 đang bị khóa bởi Hub."
+                : "Fun / Lucky x2 Mode is locked by Hub.";
             return false;
         }
 
@@ -338,6 +343,9 @@ public sealed class QuirksAndFunAdminService
 
         var state = this.LoadState();
         state.PublicItemTrail = config;
+        var normalizedSeason = string.IsNullOrWhiteSpace(seasonCode) ? "s6" : seasonCode.Trim().ToLowerInvariant();
+        state.PublicItemTrailByRealm ??= new Dictionary<string, PublicItemTrailConfig>(StringComparer.OrdinalIgnoreCase);
+        state.PublicItemTrailByRealm[normalizedSeason] = config;
         this.AppendAudit(state, "SavePublicItemTrail", seasonCode, $"Enabled={config.Enabled}, Mask={config.MaskCharacterNames}, RetentionDays={config.RetentionDays}");
         this.SaveState(state);
         error = null;
@@ -413,6 +421,7 @@ public sealed class QuirksAndFunAdminService
             }
 
             File.WriteAllText(this._settingsFilePath, JsonSerializer.Serialize(state, JsonOptions));
+            HNMO.GameLogic.LiveReload.QuirksAndFunSettingsStore.InvalidateCache();
         }
     }
 }

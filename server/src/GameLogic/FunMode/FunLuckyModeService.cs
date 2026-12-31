@@ -12,7 +12,6 @@ using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using HNMO.DataModel.Entities;
-using HNMO.GameLogic.Inspect;
 using HNMO.GameLogic.LiveReload;
 using HNMO.Integrity;
 using HNMO.Interfaces;
@@ -294,6 +293,9 @@ public sealed class FunLuckyModeService
     private readonly ConcurrentDictionary<string, PendingRitualState> _pendingRituals = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentQueue<FunModeAuditEntry> _auditLog = new();
 
+    /// <summary>Gets the process-wide default <see cref="FunLuckyModeService"/> instance.</summary>
+    public static FunLuckyModeService Default { get; } = new();
+
     /// <summary>
     /// Initializes a new instance of the <see cref="FunLuckyModeService"/> class.
     /// </summary>
@@ -319,11 +321,11 @@ public sealed class FunLuckyModeService
             || string.Equals(trimmed, "s9", StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>Evaluates Layer 1 (Hub switch <c>fun_lucky_dupe_mode</c>) strictly fail-closed.</summary>
+    /// <summary>Determines whether the hub leaves the fun mode to the host (see <see cref="HostChoiceFeatures"/>).</summary>
     /// <param name="policy">Evaluated Hub policy.</param>
-    /// <returns><see langword="true"/> only when verified, valid, not disabled, and enabled.</returns>
+    /// <returns><see langword="true"/>, unless the hub closed the switch or blocked this host.</returns>
     public static bool IsHubSwitchEnabled(EffectiveFeaturePolicyState policy)
-        => PlayerInspectService.IsHubSwitchEnabled(HubSwitchKey, policy);
+        => HostChoiceFeatures.IsOpen(HubSwitchKey, policy);
 
     /// <summary>Evaluates the 2-layer fail-closed gate (<c>SupportedSeason &amp;&amp; Hub ON &amp;&amp; Host ON</c>).</summary>
     /// <param name="seasonKey">Target season key.</param>
@@ -727,7 +729,8 @@ public sealed class FunLuckyModeService
 
     private static Item CloneWithFreshSerial(Item source)
     {
-        var clone = new Item
+        // A temporary item becomes a saved one when a player picks it up.
+        var clone = new TemporaryItem
         {
             Serial = Guid.NewGuid(),
             Definition = source.Definition,
@@ -742,7 +745,7 @@ public sealed class FunLuckyModeService
         {
             foreach (var opt in source.ItemOptions)
             {
-                clone.ItemOptions?.Add(opt);
+                clone.ItemOptions.Add(new ItemOptionLink { ItemOption = opt.ItemOption, Level = opt.Level, Index = opt.Index });
             }
         }
 
@@ -750,7 +753,7 @@ public sealed class FunLuckyModeService
         {
             foreach (var setGroup in source.ItemSetGroups)
             {
-                clone.ItemSetGroups?.Add(setGroup);
+                clone.ItemSetGroups.Add(setGroup);
             }
         }
 

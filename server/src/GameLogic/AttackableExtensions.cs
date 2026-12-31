@@ -324,13 +324,25 @@ public static class AttackableExtensions
             if (PlugIns.ClassicRules.Active)
             {
                 var legacyManaShield = Classic.ClassicQuirksEvaluator.IsCurrentToggleActive(static c => c.ClassicLegacyManaShield);
-                soulBarrierReduction = Classic.ClassicQuirksEvaluator.EvaluateManaShieldReduction(soulBarrierReduction, legacyManaShield);
+                soulBarrierReduction = legacyManaShield
+                    ? Classic.ClassicQuirksEvaluator.EvaluateManaShieldReduction(soulBarrierReduction, true)
+                    : (float.IsFinite(soulBarrierReduction) ? Math.Clamp(soulBarrierReduction, 0f, 0.9f) : 0f);
             }
             else
             {
-                soulBarrierReduction = float.IsFinite(soulBarrierReduction)
-                    ? Math.Clamp(soulBarrierReduction, 0f, 0.9f)
-                    : 0f;
+                var seasonKey = HNMO.Interfaces.HnmoSeasonInstance.Current;
+                var policy = DeveloperHub.EvaluateFeaturePolicy();
+                var s6S9Cfg = LiveReload.QuirksAndFunSettingsStore.Load().S6S9Quirks;
+                if (SeasonRules.S6S9QuirksEvaluator.IsToggleActive(seasonKey, policy, s6S9Cfg, static c => c.LegacyManaShieldAndSwellLifeUncapped))
+                {
+                    soulBarrierReduction = SeasonRules.S6S9QuirksEvaluator.EvaluateManaShieldReduction(seasonKey, policy, s6S9Cfg, soulBarrierReduction);
+                }
+                else
+                {
+                    soulBarrierReduction = float.IsFinite(soulBarrierReduction)
+                        ? Math.Clamp(soulBarrierReduction, 0f, 0.9f)
+                        : 0f;
+                }
             }
 
             dmg = Math.Max(0, dmg - (int)(dmg * soulBarrierReduction));
@@ -701,11 +713,26 @@ public static class AttackableExtensions
     /// </remarks>
     public static bool CanBeHitByAreaSkill(this IAttackable target, Player attacker)
     {
-        return target is not Player targetPlayer
-               || attacker.GameContext.Configuration.AreaSkillHitsPlayer
-               || attacker.IsDuelOpponent(targetPlayer)
-               || attacker.IsGuildWarOpponent(targetPlayer)
-               || PlugIns.Arena.ArenaRules.Active
+        if (target is not Player targetPlayer)
+        {
+            return true;
+        }
+
+        if (attacker.GameContext.Configuration.AreaSkillHitsPlayer
+            || attacker.IsDuelOpponent(targetPlayer)
+            || attacker.IsGuildWarOpponent(targetPlayer))
+        {
+            return true;
+        }
+
+        var isFreeForAll = PlugIns.Arena.ArenaRules.Active
+                           || (targetPlayer.CurrentMiniGame is MiniGames.ChaosCastleContext cc && attacker.CurrentMiniGame == cc);
+        if (!isFreeForAll && attacker.Party is not null && Equals(attacker.Party, targetPlayer.Party))
+        {
+            return false;
+        }
+
+        return PlugIns.Arena.ArenaRules.Active
                || targetPlayer.CurrentMap?.Definition.BattleZone is not null
                || (targetPlayer.CurrentMiniGame is { AllowPlayerKilling: true } miniGame && attacker.CurrentMiniGame == miniGame)
                || CastleSiege.CastleSiegeContextResolver.GetContext(targetPlayer)?.AreOnOpposingSides(targetPlayer, attacker) is true;
