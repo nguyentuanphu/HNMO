@@ -441,9 +441,10 @@ public sealed partial class CastleSiegeBattle
         await this.DestroyLifeStonesAsync().ConfigureAwait(false);
         await this.RemoveMachinesAsync().ConfigureAwait(false);
         await this.StoreHealthAsync().ConfigureAwait(false);
+        var rewarded = await this.StoreRewardsAsync().ConfigureAwait(false);
         await this.IncreaseScoresAsync().ConfigureAwait(false);
         await this.ShowOwnerAsync(this.GetPlayers()).ConfigureAwait(false);
-        return await this.StoreRewardsAsync().ConfigureAwait(false);
+        return rewarded;
     }
 
     private IReadOnlyCollection<Player> GetPlayers() => [.. this._map?.GetObjects().OfType<Player>() ?? []];

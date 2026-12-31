@@ -96,6 +96,9 @@
   <data name="CashShopVaultExtended" xml:space="preserve">
     <value>Kho đồ của bạn đã được mở rộng.</value>
   </data>
+  <data name="CastleSiegeAtomicSaveRequired" xml:space="preserve">
+    <value>Thao tác Công Thành này yêu cầu lưu dữ liệu nguyên tử và không thể hoàn tất.</value>
+  </data>
   <data name="CastleSiegeBeginsAt" xml:space="preserve">
     <value>Công Thành bắt đầu vào {0:dddd} lúc {0:HH:mm}.</value>
     <comment>{0} = the time of the battle</comment>
@@ -113,6 +116,13 @@
   </data>
   <data name="CastleSiegeMarkRegistrationOpen" xml:space="preserve">
     <value>Các hội đã đăng ký có thể nộp Dấu Ấn Lãnh Chúa ngay bây giờ.</value>
+  </data>
+  <data name="CastleSiegeTalkToGuardsman" xml:space="preserve">
+    <value>Hãy nói chuyện với Lính Gác Công Thành để thực hiện thao tác này.</value>
+  </data>
+  <data name="CastleSiegeUnregisterLosesMarks" xml:space="preserve">
+    <value>Hủy đăng ký sẽ làm mất {0} Dấu Ấn Lãnh Chúa đã nộp.</value>
+    <comment>{0} = number of registered marks that will be lost</comment>
   </data>
   <data name="CharacterClassNeedsLevel" xml:space="preserve">
     <value>Bạn cần có một nhân vật cấp cao hơn để tạo nhân vật lớp này.</value>

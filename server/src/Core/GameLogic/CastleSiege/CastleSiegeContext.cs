@@ -32,6 +32,7 @@ public sealed partial class CastleSiegeContext : IEventStateProvider
 
     // The servers of one process change the same data, so they take turns.
     private static readonly ConditionalWeakTable<IPersistenceContextProvider, SharedState> SharedStates = [];
+    private static Func<IPersistenceContextProvider, ICastleSiegeLeaderLease?> _leaderLeaseFactory = CreateDefaultLeaderLease;
     private readonly SharedState _shared;
     private readonly IGameContext _gameContext;
     private readonly CastleSiegeStorage _storage;
@@ -50,13 +51,22 @@ public sealed partial class CastleSiegeContext : IEventStateProvider
         this._gameContext = gameContext;
         this._storage = new(gameContext);
         this.Battle = new(this, gameContext);
-        this._shared = SharedStates.GetValue(gameContext.PersistenceContextProvider, _ => new());
+        this._shared = SharedStates.GetValue(gameContext.PersistenceContextProvider, provider => new(_leaderLeaseFactory(provider)));
         if (gameContext is IGameServerContext server)
         {
             var castle = this.Configuration?.CastleSiegeMapDefinition;
             var hasCastle = castle is not null && server.ServerConfiguration.Maps.Any(x => x.Number == castle.Number && x.Discriminator == castle.Discriminator);
             this._shared.Register(server.Id, hasCastle, gameContext.Clock.UtcNow);
         }
+
+        this._shared.EnsureProcessLease();
+    }
+
+    /// <summary>Gets or sets the factory creating cross-process leader leases per persistence provider.</summary>
+    public static Func<IPersistenceContextProvider, ICastleSiegeLeaderLease?> LeaderLeaseFactory
+    {
+        get => _leaderLeaseFactory;
+        set => _leaderLeaseFactory = value ?? CreateDefaultLeaderLease;
     }
 
     /// <summary>Gets the battle.</summary>
@@ -84,7 +94,7 @@ public sealed partial class CastleSiegeContext : IEventStateProvider
     public bool IsEventRunning => this.State == CastleSiegeState.Start;
 
     /// <summary>Gets a value indicating whether this server decides about the siege and stores it.</summary>
-    public bool IsDeciding => this._gameContext is not IGameServerContext server || this._shared.IsDeciding(server.Id);
+    public bool IsDeciding => this._shared.HasProcessLease && (this._gameContext is not IGameServerContext server || this._shared.IsDeciding(server.Id));
 
     /// <summary>Gets the battle of the server which decides. Only there is something on the map.</summary>
     private CastleSiegeBattle LeadingBattle => this.IsDeciding ? this.Battle : this._shared.LeadingBattle ?? this.Battle;
@@ -100,6 +110,11 @@ public sealed partial class CastleSiegeContext : IEventStateProvider
     /// <returns>The task.</returns>
     public async ValueTask UpdateAsync()
     {
+        if (this._shared.EnsureProcessLease())
+        {
+            this._nextRefresh = default;
+        }
+
         await this.TakeTurnAsync(this.RefreshAsync).ConfigureAwait(false);
         for (var (isUpToDate, hasChanged) = (false, true); this.IsReady && hasChanged; isUpToDate = true)
         {
@@ -224,10 +239,16 @@ public sealed partial class CastleSiegeContext : IEventStateProvider
         }
     }
 
+    /// <summary>Releases this process's cross-process leader lease so another process can take over.</summary>
+    public void ReleaseProcessLease() => this._shared.ReleaseProcessLease();
+
     /// <summary>Gets the side of a member of a guild.</summary>
     /// <param name="member">The member.</param>
     /// <returns>The side.</returns>
     internal CastleSiegeJoinSide GetSide(CastleSiegeMember member) => this._data?.Guilds.FirstOrDefault(x => x.GuildId == member.GuildId)?.Side ?? CastleSiegeJoinSide.None;
+
+    private static ICastleSiegeLeaderLease? CreateDefaultLeaderLease(IPersistenceContextProvider provider)
+        => provider is IDatabaseIdentityProvider { DatabaseKey: { Length: > 0 } key } ? new CastleSiegeLeaderLease(key) : null;
 
     private static bool IsOn(Player player, GameMapDefinition? map) => map is not null && player.CurrentMap?.Definition.Number == map.Number;
 
@@ -427,20 +448,70 @@ public sealed partial class CastleSiegeContext : IEventStateProvider
     }
 
     /// <summary>What the servers of one process have in common.</summary>
-    private sealed class SharedState
+    private sealed class SharedState(ICastleSiegeLeaderLease? lease)
     {
         private readonly Lock _lock = new();
+        private readonly ICastleSiegeLeaderLease? _lease = lease;
+        private bool _hasProcessLease = lease is null;
         private int _forcedState = -1;
         private DateTime _firstRegistration;
         private (bool HasCastle, byte Id)? _deciding;
 
         public SemaphoreSlim Turn { get; } = new(1);
 
+        /// <summary>Gets a value indicating whether this process holds the cross-process leader lease.</summary>
+        public bool HasProcessLease
+        {
+            get
+            {
+                lock (this._lock)
+                {
+                    return this._hasProcessLease;
+                }
+            }
+        }
+
         /// <summary>Gets or sets the state of the server which decides, and when it was told.</summary>
         public Lead? Leading { get; set; }
 
         /// <summary>Gets or sets the battle of the server which decides.</summary>
         public CastleSiegeBattle? LeadingBattle { get; set; }
+
+        /// <summary>Attempts to acquire the cross-process leader lease if not already held.</summary>
+        /// <returns><c>true</c> if ownership transitioned from unheld to held.</returns>
+        public bool EnsureProcessLease()
+        {
+            lock (this._lock)
+            {
+                if (this._lease is null || this._hasProcessLease)
+                {
+                    return false;
+                }
+
+                if (this._lease.TryAcquire())
+                {
+                    this._hasProcessLease = true;
+                    return true;
+                }
+
+                return false;
+            }
+        }
+
+        /// <summary>Releases the cross-process leader lease so another process can take over.</summary>
+        public void ReleaseProcessLease()
+        {
+            lock (this._lock)
+            {
+                if (this._lease is null)
+                {
+                    return;
+                }
+
+                this._lease.Release();
+                this._hasProcessLease = false;
+            }
+        }
 
         /// <summary>Adds a server which runs. In the time of the start the best one is chosen, and later nobody else anymore.</summary>
         /// <param name="id">The number of the server.</param>

@@ -120,19 +120,17 @@ public class CastleSiegePendingRewardPlugIn : IPlayerStateChangedPlugIn
             // Stage pending reward deletion and commit item + deletion in one atomic transaction.
             await storage.DeleteAsync(reward).ConfigureAwait(false);
             bool? saved;
-            var usedFallback = false;
+            var atomicUnsupported = false;
             try
             {
                 saved = await player.LeaveIfUnknownAsync(await player.PersistenceContext.SavePairAtomicallyAsync(storage).ConfigureAwait(false)).ConfigureAwait(false);
             }
-            catch (NotSupportedException)
+            catch (NotSupportedException ex)
             {
-                usedFallback = true;
-                saved = await player.LeaveIfUnknownAsync(await player.TrySaveProgressAsync().ConfigureAwait(false)).ConfigureAwait(false);
-                if (saved is true && !await storage.SaveChangesAsync().ConfigureAwait(false))
-                {
-                    logger.LogError("Delivered castle siege pending reward {Id} for character {CharacterId}, but failed to delete pending record.", reward.Id, character.Id);
-                }
+                atomicUnsupported = true;
+                logger.LogWarning(ex, "Castle siege pending reward {RewardId} delivery refused because atomic paired saves are not supported.", reward.Id);
+                player.ShowMessage(() => PlayerMessage.CastleSiegeAtomicSaveRequired);
+                saved = false;
             }
             catch (PersistenceConflictException ex)
             {
@@ -158,9 +156,9 @@ public class CastleSiegePendingRewardPlugIn : IPlayerStateChangedPlugIn
                 await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
                 var restored = storage.CreateNew<CastleSiegePendingReward>();
                 (restored.CharacterId, restored.ItemDefinitionId) = (reward.CharacterId, reward.ItemDefinitionId);
-                if (usedFallback)
+                if (atomicUnsupported)
                 {
-                    await storage.SaveChangesAsync().ConfigureAwait(false);
+                    break;
                 }
             }
             else

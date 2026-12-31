@@ -55,6 +55,7 @@ public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IScheduledPlugIn, IObjectA
             if (Sieges.TryGetValue(gameContext, out var old))
             {
                 await old.Context.Battle.StopAsync().ConfigureAwait(false);
+                old.Context.ReleaseProcessLease();
             }
 
             this._schedule = [];

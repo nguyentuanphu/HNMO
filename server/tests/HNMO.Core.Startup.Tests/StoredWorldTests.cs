@@ -167,6 +167,14 @@ internal sealed class StoredWorldTests
         Assert.That((await administration.SetOwnerAsync(game, OwnerName).ConfigureAwait(false)).Error, Is.EqualTo(CastleSiegeAdministrationError.None));
         Assert.That((await administration.SetTaxesAsync(game, 2, 3, 4000).ConfigureAwait(false)).Error, Is.EqualTo(CastleSiegeAdministrationError.None));
 
+        var guardsman = new HNMO.GameLogic.NPC.NonPlayerCharacter(
+            new HNMO.Persistence.BasicModel.MonsterSpawnArea(),
+            new HNMO.Persistence.BasicModel.MonsterDefinition { Id = Guid.NewGuid(), NpcWindow = NpcWindow.CastleSiegeGuardsman, Number = 224, Designation = "Guard" },
+            master.CurrentMap!)
+        {
+            Position = master.Position,
+        };
+        await new HNMO.GameLogic.PlayerActions.TalkNpcAction().TalkToNpcAsync(master, guardsman).ConfigureAwait(false);
         await ForceAsync(CastleSiegeState.RegisterGuild).ConfigureAwait(false);
         await siege.RegisterAsync(master).ConfigureAwait(false);
         var attacker = await game.GuildServer.GetPersistentGuildIdByNameAsync(GuildName).ConfigureAwait(false);

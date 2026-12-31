@@ -425,6 +425,7 @@ internal class CastleSiegeEconomyTests : CastleSiegeTestBase
         Assert.That(master.Money, Is.EqualTo(5000));
 
         (saves.Saving, saves.IsFailing) = (null, true);
+        await TalkAsync(other, Guardsman).ConfigureAwait(false);
         Assert.ThrowsAsync<InvalidOperationException>(async () => await this.Siege.ChangeTaxAsync(master, CastleSiegeTaxType.Store, 2).ConfigureAwait(false));
         Assert.ThrowsAsync<InvalidOperationException>(async () => await this.Siege.RegisterAsync(other).ConfigureAwait(false));
     }

@@ -105,6 +105,9 @@
   <data name="CashShopVaultExtended" xml:space="preserve">
     <value>Your vault has been extended.</value>
   </data>
+  <data name="CastleSiegeAtomicSaveRequired" xml:space="preserve">
+    <value>This castle siege action requires atomic database saves and cannot be completed.</value>
+  </data>
   <data name="CastleSiegeBeginsAt" xml:space="preserve">
     <value>The castle siege begins on {0:dddd} at {0:HH:mm}.</value>
     <comment>{0} = the time of the battle</comment>
@@ -122,6 +125,13 @@
   </data>
   <data name="CastleSiegeMarkRegistrationOpen" xml:space="preserve">
     <value>Registered guilds can hand in their Signs of Lord now.</value>
+  </data>
+  <data name="CastleSiegeTalkToGuardsman" xml:space="preserve">
+    <value>Talk to the Castle Siege Guardsman to do that.</value>
+  </data>
+  <data name="CastleSiegeUnregisterLosesMarks" xml:space="preserve">
+    <value>Unregistering removes your {0} registered Sign(s) of Lord.</value>
+    <comment>{0} = number of registered marks that will be lost</comment>
   </data>
   <data name="CharacterClassNeedsLevel" xml:space="preserve">
     <value>You need a character of a higher level to create one of this class.</value>

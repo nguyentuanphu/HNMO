@@ -8,6 +8,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.CastleSiege;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.Interfaces;
@@ -25,9 +26,15 @@ public partial class CastleSiegeContext
     /// <summary>Registers the guild of a player.</summary>
     /// <param name="player">The player.</param>
     /// <returns>The task.</returns>
-    /// <remarks>As before, nobody checks whether the player talks to the guardsman.</remarks>
     public async ValueTask RegisterAsync(Player player)
     {
+        if (!IsAtGuardsman(player))
+        {
+            player.ShowMessage(() => PlayerMessage.CastleSiegeTalkToGuardsman);
+            player.Show<ICastleSiegeRegistrationResultPlugIn>(x => x.ShowRegistrationResultAsync(CastleSiegeRegistrationResult.Failed, string.Empty));
+            return;
+        }
+
         var member = await CastleSiegeMember.FindAsync(player).ConfigureAwait(false);
         var result = await this.FindRefusalAsync(player, member).ConfigureAwait(false);
         if (result == CastleSiegeRegistrationResult.Success)
@@ -59,9 +66,16 @@ public partial class CastleSiegeContext
     /// <param name="player">The player.</param>
     /// <param name="isGivingUp">What the client says about giving up.</param>
     /// <returns>The task.</returns>
-    /// <remarks>The marks are lost. What the client says about giving up is only sent back.</remarks>
+    /// <remarks>The marks are lost, and the player is told so before deletion. What the client says about giving up is only sent back.</remarks>
     public async ValueTask UnregisterAsync(Player player, bool isGivingUp)
     {
+        if (!IsAtGuardsman(player))
+        {
+            player.ShowMessage(() => PlayerMessage.CastleSiegeTalkToGuardsman);
+            player.Show<ICastleSiegeRegistrationResultPlugIn>(x => x.ShowUnregistrationResultAsync(CastleSiegeUnregistrationResult.Failed, isGivingUp, string.Empty));
+            return;
+        }
+
         var member = await CastleSiegeMember.FindAsync(player).ConfigureAwait(false);
         var result = this.State != CastleSiegeState.RegisterGuild ? CastleSiegeUnregistrationResult.WrongState
             : member is not { IsAllianceMaster: true } ? CastleSiegeUnregistrationResult.Failed
@@ -73,6 +87,12 @@ public partial class CastleSiegeContext
                 if (all.FirstOrDefault(x => x.GuildId == member!.GuildId) is not { } registration)
                 {
                     return CastleSiegeUnregistrationResult.NotRegistered;
+                }
+
+                if (registration.Marks > 0)
+                {
+                    var lostMarks = registration.Marks;
+                    player.ShowMessage(() => string.Format(PlayerMessage.Culture, PlayerMessage.CastleSiegeUnregisterLosesMarks, lostMarks));
                 }
 
                 await storage.DeleteAsync(registration).ConfigureAwait(false);
@@ -104,6 +124,13 @@ public partial class CastleSiegeContext
     /// <remarks>Only the master of the registered guild can do it. The mark is stored first, so nobody loses a piece for nothing.</remarks>
     public ValueTask RegisterMarkAsync(Player player, byte slot) => player.RunPersistenceExclusiveAsync(async () =>
     {
+        if (!IsAtGuardsman(player))
+        {
+            player.ShowMessage(() => PlayerMessage.CastleSiegeTalkToGuardsman);
+            player.Show<ICastleSiegeMarkRegistrationResultPlugIn>(x => x.ShowMarkRegistrationResultAsync(CastleSiegeMarkRegistrationResult.Failed, string.Empty, 0));
+            return;
+        }
+
         var member = await CastleSiegeMember.FindAsync(player).ConfigureAwait(false);
         var (result, marks) = (CastleSiegeMarkRegistrationResult.Failed, 0);
         var currentState = player.PlayerState.CurrentState;
@@ -141,6 +168,8 @@ public partial class CastleSiegeContext
 
         player.Show<ICastleSiegeMarkRegistrationResultPlugIn>(x => x.ShowMarkRegistrationResultAsync(result, member?.GuildName ?? string.Empty, marks));
     });
+
+    private static bool IsAtGuardsman(Player player) => player.OpenedNpc?.Definition.NpcWindow == NpcWindow.CastleSiegeGuardsman;
 
     private static async ValueTask<bool> TakePieceAsync(Player player, Item item)
     {
