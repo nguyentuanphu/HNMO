@@ -373,6 +373,29 @@ public static class HostBrandResolver
             ? (string.IsNullOrWhiteSpace(brand.LogoVersion) ? "/website/brand-logo" : $"/website/brand-logo?v={Uri.EscapeDataString(brand.LogoVersion.Trim())}")
             : (!hasHostSettings && legacy is not null ? SafeLegacyLogoUrl(legacy.LogoUrl) : string.Empty);
 
+        var customDir = hasHostSettings
+            ? System.IO.Path.GetDirectoryName(settingsPath)
+            : (!string.IsNullOrWhiteSpace(DeveloperHub.StateFile) ? System.IO.Path.GetDirectoryName(DeveloperHub.StateFile) : null);
+        if (!string.IsNullOrWhiteSpace(customDir)
+            && CustomServerBrandingService.TryLoadUnlockedForSaveDir(customDir, (featureGate ?? HubFeatureGate.Default).CurrentPolicy) is { } customBranding)
+        {
+            if (string.IsNullOrWhiteSpace(brand.Name) && !string.IsNullOrWhiteSpace(customBranding.GameName))
+            {
+                brand.Name = customBranding.GameName;
+            }
+
+            if (string.IsNullOrWhiteSpace(websiteLogo)
+                && !string.IsNullOrWhiteSpace(customBranding.LogoUrl)
+                && CustomServerBrandingService.IsSafeAssetUrl(customBranding.LogoUrl))
+            {
+                websiteLogo = customBranding.LogoUrl;
+                if (string.IsNullOrWhiteSpace(adminLogo))
+                {
+                    adminLogo = customBranding.LogoUrl;
+                }
+            }
+        }
+
         var snapshot = new HostBrandSnapshot(
             settings,
             brand,
