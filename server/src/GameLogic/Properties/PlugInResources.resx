@@ -3137,4 +3137,10 @@
   <data name="RateTuning_ZenTableEnabled_Description" xml:space="preserve">
     <value>There is no Zen-per-map table editor in this panel yet; this switch only uses a table imported from server files.</value>
   </data>
+  <data name="BotConfiguration_SmartAmbientChat_Name" xml:space="preserve">
+    <value>Smart ambient bot chat</value>
+  </data>
+  <data name="BotConfiguration_SmartAmbientChat_Description" xml:space="preserve">
+    <value>Bots occasionally post persona-based ambient chat in safe zones and markets.</value>
+  </data>
 </root>

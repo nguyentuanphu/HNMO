@@ -3366,4 +3366,10 @@
   <data name="RateTuning_ZenTableEnabled_Description" xml:space="preserve">
     <value>Trang quản trị chưa có bảng nhập Zen theo từng bản đồ; công tắc này chỉ dùng bảng được nhập từ tệp server.</value>
   </data>
+  <data name="BotConfiguration_SmartAmbientChat_Name" xml:space="preserve">
+    <value>Bot trò chuyện tự nhiên</value>
+  </data>
+  <data name="BotConfiguration_SmartAmbientChat_Description" xml:space="preserve">
+    <value>Bot thỉnh thoảng đăng câu trò chuyện tự nhiên theo tính cách tại khu an toàn và chợ.</value>
+  </data>
 </root>
