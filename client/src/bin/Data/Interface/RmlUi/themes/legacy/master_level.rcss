@@ -63,14 +63,15 @@
 	position: absolute;
 	transform-origin: left top;
 	white-space: pre;
-	background-color: #000000;
+	font-weight: bold;
+	font-effect: outline(1px #000000);
 	pointer-events: none;
 }
 
-/* The level, RenderText(CalcX + 38, CalcY + 23): white on a node that can be raised, else
-   RGBA(120, 120, 120). */
-.node-level { left: 38px; top: 23px; color: #ffffff; }
-.node.locked .node-level { color: #787878; }
+/* The level, RenderText(CalcX + 38, CalcY + 23): crisp white on a node that can be raised, else
+   muted grey. */
+.node-level { left: 38px; top: 23px; color: #f5f8fc; }
+.node.locked .node-level { color: #9098a4; }
 
 /* The close button, native CButton at (611, 9) 13x14: the pressed frame is the texture's lower
    half. */
@@ -88,14 +89,13 @@
 /* Header line: SetTextColor(255, 255, 255). */
 .head-text { top: 11px; color: #ffffff; }
 #class_name { left: 154px; }
-#master_level { left: 275px; }
-#level_point { left: 372px; }
-#experience { left: 466px; }
-#experience_area { position: absolute; left: 458px; top: 11px; width: 81px; height: 10px; }
+#master_level { left: 266px; }
+#level_point { left: 358px; }
+#experience { left: 496px; }
+#experience_area { position: absolute; left: 488px; top: 11px; width: 100px; height: 10px; }
 
-/* Column totals: SetTextColor(255, 155, 0). Native asked for RT3_SORT_CENTER without a box, which
-   the text renderer draws left-aligned at the point. */
-.column-text { top: 40px; color: #ff9b00; }
+/* Column totals: warm gold with dark outline for sharp contrast over the tree backdrop. */
+.column-text { top: 40px; color: #ffcf5c; }
 #column_0 { left: 92px; }
 #column_1 { left: 302px; }
 #column_2 { left: 513px; }

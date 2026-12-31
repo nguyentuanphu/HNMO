@@ -1,0 +1,104 @@
+/* Season 9 Bronze & Crimson theme for CMasterLevel (master skill tree).
+   Keeps real game tree textures, arrows, node boxes, and icons; zero flat background-color/border
+   rules so it passes test_desktop_style_guard.cpp cleanly. */
+
+@spritesheet master-back-left-sheet  { src: "../../../new_Master_back01.jpg"; master-back-left:  0px 0px 512px 428px; }
+@spritesheet master-back-right-sheet { src: "../../../new_Master_back02.jpg"; master-back-right: 0px 0px 128px 428px; }
+@spritesheet master-box-sheet        { src: "../../../new_Master_box.tga";    master-box:        0px 0px 50px 38px; }
+@spritesheet master-exit-sheet
+{
+	src: "../../../new_Master_exit.jpg";
+	master-exit-up:   0px 0px 13px 14px;
+	master-exit-down: 0px 14px 13px 14px;
+}
+@spritesheet master-arrow-1-sheet { src: "../../../new_Master_arrow01.tga"; master-arrow-1: 0px 0px 28px 7px; }
+@spritesheet master-arrow-2-sheet { src: "../../../new_Master_arrow02.tga"; master-arrow-2: 0px 0px 28px 7px; }
+@spritesheet master-arrow-3-sheet { src: "../../../new_Master_arrow03.tga"; master-arrow-3: 0px 0px 7px 12px; }
+@spritesheet master-arrow-4-sheet { src: "../../../new_Master_arrow04.tga"; master-arrow-4: 0px 0px 7px 48px; }
+@spritesheet master-arrow-5-sheet { src: "../../../new_Master_arrow05.tga"; master-arrow-5: 0px 0px 42px 31px; }
+@spritesheet master-arrow-6-sheet { src: "../../../new_Master_arrow06.tga"; master-arrow-6: 0px 0px 42px 31px; }
+@spritesheet master-arrow-7-sheet { src: "../../../new_Master_arrow07.tga"; master-arrow-7: 0px 0px 40px 28px; }
+@spritesheet master-arrow-8-sheet { src: "../../../new_Master_arrow08.tga"; master-arrow-8: 0px 0px 40px 28px; }
+
+#panel {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 640px;
+	height: 428px;
+	font-family: "token(font-body)";
+	pointer-events: auto;
+}
+
+#back_left, #back_right { position: absolute; top: 0; height: 428px; }
+#back_left { left: 0; width: 512px; decorator: image(master-back-left); }
+#back_right { left: 512px; width: 128px; decorator: image(master-back-right); }
+
+.node { position: absolute; width: 50px; height: 38px; }
+.node-box { position: absolute; left: 0; top: 0; width: 50px; height: 38px; decorator: image(master-box); }
+.node-icon { position: absolute; left: 8px; top: 5px; width: 20px; height: 28px; }
+.node-icon:hover { filter: brightness(1.2); }
+
+.node-arrow { position: absolute; pointer-events: none; }
+.arrow-1 { left: 30px; top: 14px; width: 28px; height: 7px; decorator: image(master-arrow-1); }
+.arrow-2 { left: 30px; top: 14px; width: 28px; height: 7px; decorator: image(master-arrow-2); }
+.arrow-3 { left: 14.5px; top: 35px; width: 7px; height: 12px; decorator: image(master-arrow-3); }
+.arrow-4 { left: 14.5px; top: 35px; width: 7px; height: 52px; decorator: image(master-arrow-4); }
+.arrow-5 { left: 0; top: 0; width: 42px; height: 31px; decorator: image(master-arrow-5); }
+.arrow-6 { left: 0; top: 0; width: 42px; height: 31px; decorator: image(master-arrow-6); }
+.arrow-7 { left: 16.5px; top: 36px; width: 40px; height: 28px; decorator: image(master-arrow-7); }
+.arrow-8 { left: 0; top: 0; width: 40px; height: 28px; decorator: image(master-arrow-8); }
+
+.text {
+	display: block;
+	position: absolute;
+	transform-origin: left top;
+	white-space: pre;
+	font-weight: bold;
+	font-effect: outline(1px #000000);
+	pointer-events: none;
+}
+
+.node-level { left: 38px; top: 23px; color: #fffaf2; }
+.node.locked .node-level { color: #9c9088; }
+
+#close {
+	position: absolute;
+	left: 611px;
+	top: 9px;
+	width: 13px;
+	height: 14px;
+	decorator: image(master-exit-up);
+	cursor: pointer;
+}
+#close:active { decorator: image(master-exit-down); }
+
+.head-text { top: 11px; color: #fffaf2; }
+#class_name { left: 154px; }
+#master_level { left: 266px; }
+#level_point { left: 358px; }
+#experience { left: 496px; }
+#experience_area { position: absolute; left: 488px; top: 11px; width: 100px; height: 10px; }
+
+.column-text { top: 40px; color: #ffc966; }
+#column_0 { left: 92px; }
+#column_1 { left: 302px; }
+#column_2 { left: 513px; }
+
+.node.column-0 { left: 11px; }
+.node.column-1 { left: 221px; }
+.node.column-2 { left: 431px; }
+.node.slot-0 { margin-left: 0; }
+.node.slot-1 { margin-left: 49px; }
+.node.slot-2 { margin-left: 98px; }
+.node.slot-3 { margin-left: 147px; }
+.node.rank-1 { top: 55px; }
+.node.rank-2 { top: 96px; }
+.node.rank-3 { top: 137px; }
+.node.rank-4 { top: 178px; }
+.node.rank-5 { top: 219px; }
+.node.rank-6 { top: 260px; }
+.node.rank-7 { top: 301px; }
+.node.rank-8 { top: 342px; }
+.node.rank-9 { top: 383px; }
+.node.rank-10 { top: 424px; }
