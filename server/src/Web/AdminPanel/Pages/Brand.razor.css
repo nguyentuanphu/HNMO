@@ -83,7 +83,7 @@
     margin-bottom: 0.55rem;
 }
 
-.hn-pill-realms {
+.hn-pill-seasons {
     font-size: 0.65rem;
     text-transform: none;
     letter-spacing: 0;
@@ -134,13 +134,13 @@
     flex-shrink: 0;
 }
 
-.hn-realm-chips {
+.hn-season-chips {
     display: flex;
     flex-wrap: wrap;
     gap: 0.35rem;
 }
 
-.hn-realm-chips span {
+.hn-season-chips span {
     font-size: 0.68rem;
     padding: 0.12rem 0.45rem;
     border-radius: 999px;

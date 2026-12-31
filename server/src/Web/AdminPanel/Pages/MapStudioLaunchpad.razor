@@ -1,6 +1,9 @@
 @page "/map-studio"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
 @using System.Globalization
+@using HNMO.Web.AdminPanel.Auth
 @using HNMO.Web.AdminPanel.Services
+@using Microsoft.AspNetCore.Authorization
 @using Microsoft.Extensions.DependencyInjection
 @inject IServiceProvider ServiceProvider
 
@@ -39,6 +42,13 @@
         {
             <div class="alert alert-info py-2" id="map-studio-notice" role="status">@this._notice</div>
         }
+
+        <ul class="small" id="map-studio-guides">
+            @foreach (var guide in Wave5MapStudioAndCustomsI18nCatalog.MapStudioEntries)
+            {
+                <li><strong>@L(guide.TitleEn, guide.TitleVi):</strong> @L(guide.SummaryEn, guide.SummaryVi)</li>
+            }
+        </ul>
 
         <div class="card" id="map-studio-pack-status">
             <div class="card-header d-flex align-items-center justify-content-between">
@@ -97,7 +107,8 @@
     {
         base.OnInitialized();
         this._service = this.ServiceProvider.GetService<MapStudioLaunchpadService>();
-        this._vm = this._service?.LoadViewModel();
+        var season = AdminPanelSeason.Of(this.ServiceProvider);
+        this._vm = this._service?.LoadViewModel(realmKey: season, seasonCode: season);
     }
 
     private void SyncNow()

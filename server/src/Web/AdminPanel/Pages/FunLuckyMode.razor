@@ -1,6 +1,11 @@
 @page "/fun-lucky-mode"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
 @using System.Globalization
+@using HNMO.Web.AdminPanel.Auth
+@using HNMO.Web.AdminPanel.Components.Shared
 @using HNMO.Web.AdminPanel.Services
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
 @using Microsoft.Extensions.DependencyInjection
 @inject IServiceProvider ServiceProvider
 
@@ -39,6 +44,7 @@
                 <div class="form-check form-switch mb-2">
                     <input class="form-check-input" type="checkbox" id="fld-enabled" @bind="cfg.Enabled" />
                     <label class="form-check-label fw-semibold" for="fld-enabled">@L("Enable Fun / Lucky x2 Mode", "Bật Chế độ Vui / Nhân đôi May mắn (x2)")</label>
+                    @Help("enabled")
                 </div>
                 <p class="small mb-2" id="fld-how-trigger">
                     <strong>@L("How it happens:", "Cách kích hoạt:")</strong>
@@ -52,6 +58,7 @@
                 <div class="row g-3 mb-3">
                     <div class="col-md-4">
                         <label class="form-label" for="fld-chance">@L("Lucky x2 Chance (0–25%)", "Tỉ lệ Nhân đôi May mắn (0–25%)")</label>
+                        @Help("luckyDoubleChancePercent")
                         <input class="form-control form-control-sm" id="fld-chance" type="number" min="0" max="25" @bind="cfg.LuckyDoubleChancePercent" />
                     </div>
                     <div class="col-md-4">
@@ -62,11 +69,24 @@
                         <div class="form-check form-switch">
                             <input class="form-check-input" type="checkbox" id="fld-gm-dup" @bind="cfg.GmCloneCommandEnabled" />
                             <label class="form-check-label" for="fld-gm-dup">@L("Allow GM /dup command", "Cho phép lệnh GM /dup")</label>
+                            @Help("gmCloneCommandEnabled")
                         </div>
                         <div class="form-check form-switch">
                             <input class="form-check-input" type="checkbox" id="fld-bind-account" @bind="cfg.BindFunClonesToAccount" />
                             <label class="form-check-label" for="fld-bind-account">@L("Bind [Fun/Clone] items to account", "Khóa vật phẩm [Vui/Bản sao] theo tài khoản")</label>
+                            @Help("bindFunClonesToAccount")
                         </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="form-check form-switch mt-2">
+                            <input class="form-check-input" type="checkbox" id="fld-vault-ritual" @bind="cfg.NostalgicVaultChaosRitualEnabled" />
+                            <label class="form-check-label" for="fld-vault-ritual">@L("Nostalgic Vault / Chaos <= 2s Ritual", "Nghi thức Rương / Chaos <= 2 giây hoài niệm")</label>
+                            @Help("nostalgicVaultChaosRitualEnabled")
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="fld-ritual-cap">@L("Max Daily Ritual Clones / Player (1–20)", "Giới hạn Nghi thức / Người chơi / Ngày (1–20)")</label>
+                        <input class="form-control form-control-sm" id="fld-ritual-cap" type="number" min="1" max="20" @bind="cfg.MaxDailyRitualClonesPerPlayer" />
                     </div>
                 </div>
 
@@ -77,7 +97,7 @@
         </div>
 
         <div class="card mb-3 border-danger" id="fld-purge-card">
-            <div class="card-header text-bg-danger"><strong>@L("Purge all Fun-Clone items (Administrator)", "Xóa toàn bộ vật phẩm Fun-Clone (Administrator)")</strong></div>
+            <div class="card-header text-bg-danger d-flex align-items-center gap-2"><strong>@L("Purge all Fun-Clone items (Administrator)", "Xóa toàn bộ vật phẩm Fun-Clone (Administrator)")</strong> @Help("purgeFunClones")</div>
             <div class="card-body">
                 <p class="small mb-2">@L("Deletes strictly [Fun/Clone] items across inventories, vaults, and active sessions. Normal player items stay 100% untouched. Type PURGE to confirm.", "Chỉ xóa đúng các vật phẩm mang nhãn [Vui/Bản sao] trong túi đồ, rương và phiên đang chơi. Đồ bình thường giữ nguyên 100%. Nhập PURGE để xác nhận.")</p>
                 <div class="d-flex gap-2 align-items-center">
@@ -123,23 +143,45 @@
     private string _purgeConfirmText = string.Empty;
     private string? _purgedMessage;
 
-    /// <summary>Season code (<c>classic</c>, <c>s6</c>, or <c>s9</c>).</summary>
-    [Parameter]
-    public string SeasonCode { get; set; } = "s6";
+    private string _effectiveSeason = "s6";
+    private bool _effectiveAdmin;
 
-    /// <summary>Whether current operator has Administrator policy.</summary>
+    /// <summary>Optional test override for season code (<c>classic</c>, <c>s6</c>, or <c>s9</c>).</summary>
     [Parameter]
-    public bool IsAdministrator { get; set; } = true;
+    public string? SeasonCode { get; set; }
+
+    /// <summary>Optional test override for Administrator policy check.</summary>
+    [Parameter]
+    public bool? IsAdministrator { get; set; }
 
     /// <summary>Optional purge callback returning number of deleted FunCloneTag items.</summary>
     [Parameter]
     public Func<int>? PurgeCallback { get; set; }
 
     /// <inheritdoc />
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
-        base.OnInitialized();
+        await base.OnInitializedAsync().ConfigureAwait(true);
         this._service = this.ServiceProvider.GetService<QuirksAndFunAdminService>();
+        this._effectiveSeason = string.IsNullOrWhiteSpace(this.SeasonCode)
+            ? AdminPanelSeason.Of(this.ServiceProvider)
+            : this.SeasonCode.Trim();
+
+        if (this.IsAdministrator is { } adminOverride)
+        {
+            this._effectiveAdmin = adminOverride;
+        }
+        else
+        {
+            var authProvider = this.ServiceProvider.GetService<AuthenticationStateProvider>();
+            if (authProvider is not null)
+            {
+                var authState = await authProvider.GetAuthenticationStateAsync().ConfigureAwait(true);
+                this._effectiveAdmin = authState.User.IsInRole(HNMO.Persistence.AdminAuth.AdminRoles.Administrator)
+                    || authState.User.HasClaim("role", HNMO.Persistence.AdminAuth.AdminRoles.Administrator);
+            }
+        }
+
         if (this._service is not null && this._service.IsHubEnabled(QuirksAndFunAdminService.FunLuckyHubKey))
         {
             this._isVisible = true;
@@ -157,7 +199,7 @@
         }
 
         var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
-        this._saved = this._service.TrySaveFunLucky(this._config, this.SeasonCode, isVi, out this._error);
+        this._saved = this._service.TrySaveFunLucky(this._config, this._effectiveSeason, isVi, out this._error);
         if (this._saved)
         {
             this._auditLog = this._service.LoadState().AuditLog;
@@ -173,7 +215,7 @@
 
         var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
         var effectivePurge = this.PurgeCallback ?? this.ExecuteLivePurge;
-        if (this._service.TryPurgeFunClones(this.IsAdministrator, this._purgeConfirmText, this.SeasonCode, effectivePurge, isVi, out var count, out this._error))
+        if (this._service.TryPurgeFunClones(this._effectiveAdmin, this._purgeConfirmText, this._effectiveSeason, effectivePurge, isVi, out var count, out this._error))
         {
             this._purgedMessage = isVi ? $"Đã xóa {count} vật phẩm [Vui/Bản sao]." : $"Purged {count} [Fun/Clone] items.";
             this._purgeConfirmText = string.Empty;
@@ -210,8 +252,8 @@
 
         var funAudit = this.ServiceProvider.GetService<HNMO.GameLogic.FunMode.FunLuckyModeService>();
         var result = purgeService.PurgeAllFunClones(
-            this.SeasonCode,
-            this.IsAdministrator,
+            this._effectiveSeason,
+            this._effectiveAdmin,
             confirmed: true,
             this._purgeConfirmText,
             "admin",
@@ -219,6 +261,18 @@
             funAudit);
         return result.PurgedCount;
     }
+
+    private static RenderFragment Help(string key) => builder =>
+    {
+        var tip = FunLuckyModeHelpEntries.All.First(entry => string.Equals(entry.Key, key, StringComparison.Ordinal));
+        builder.OpenComponent<InfoTip>(0);
+        builder.AddComponentParameter(1, nameof(InfoTip.WhatItChangesEn), tip.WhatItChangesEn);
+        builder.AddComponentParameter(2, nameof(InfoTip.WhatItChangesVi), tip.WhatItChangesVi);
+        builder.AddComponentParameter(3, nameof(InfoTip.ImpactEn), tip.ImpactEn);
+        builder.AddComponentParameter(4, nameof(InfoTip.ImpactVi), tip.ImpactVi);
+        builder.AddComponentParameter(5, nameof(InfoTip.RequiresRestart), tip.RequiresRestart);
+        builder.CloseComponent();
+    };
 
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;

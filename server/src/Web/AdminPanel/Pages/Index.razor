@@ -89,9 +89,12 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
 }
 
 <AuthorizeView Policy="@AdminPolicies.Administrator">
-    <HostQuickStatusStrip />
+    <HostQuickStatusStrip EnabledSeasonsSummary="@this._realEnabledSeasonsSummary"
+                          OnlineModeSummary="@this._realOnlineMode" />
     <HostOnboardingChecklist />
-    <HostSupportSummary />
+    <HostSupportSummary EnabledSeasons="@this._realEnabledSeasonsSummary"
+                        PortMap="@this.RealPortMapSummary"
+                        OnlineMode="@this._realOnlineMode" />
     <HostReferralInviteCard />
     @{
         var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);

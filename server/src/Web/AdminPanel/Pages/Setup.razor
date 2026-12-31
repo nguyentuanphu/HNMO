@@ -82,13 +82,15 @@ else
     <div class="card-body">
       <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
         <strong>@L("Browser Sign-In & Local Admin Fallback", "Kiểm tra Cookie Đăng nhập & Tài khoản Cục bộ")</strong>
-        <span class="badge @(this._cookiePreflightOk ? "text-bg-success" : "text-bg-warning")" id="setup-cookie-preflight-badge">
-          @(this._cookiePreflightOk
+        <span class="badge @(this._cookiePreflightOk is true ? "text-bg-success" : (this._cookiePreflightOk is false ? "text-bg-warning" : "text-bg-secondary"))" id="setup-cookie-preflight-badge">
+          @(this._cookiePreflightOk is true
               ? L("Cookies ready", "Cookie sẵn sàng")
-              : L("Local admin fallback ready", "Sẵn sàng tạo quản trị cục bộ"))
+              : (this._cookiePreflightOk is false
+                  ? L("Local admin fallback ready", "Sẵn sàng tạo quản trị cục bộ")
+                  : L("Not checked", "Chưa kiểm tra")))
         </span>
       </div>
-      @if (!this._cookiePreflightOk)
+      @if (this._cookiePreflightOk is false)
       {
         <div class="alert alert-warning small mb-2" id="setup-local-admin-fallback" role="status">
           @L(

@@ -40,13 +40,10 @@
     </ul>
 </PageHelp>
 
-<ReferralProgressCard HubEnabled="@this.HubEnabled"
-                      StageIndex="@this.ReferralStageIndex"
-                      ActiveDays="2"
-                      RequiredDays="3"
-                      UptimeHours="16"
-                      RequiredHours="24"
-                      RemainingHours="8" />
+@if (!this.HubEnabled)
+{
+    <ReferralProgressCard HubEnabled="false" />
+}
 
 <div class="row g-3 mb-3" id="custom-modules-status-grid">
     @foreach (var mod in this.Modules)
@@ -56,7 +53,10 @@
                 <div class="card-body d-flex flex-column">
                     <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
                         <strong>@L(mod.TitleEn, mod.TitleVi)</strong>
-                        <span class="badge @GetBadgeClass(mod.State)">@GetStateLabel(mod.State)</span>
+                        @if (this.HubEnabled)
+                        {
+                            <span class="badge @GetBadgeClass(mod.State)">@GetStateLabel(mod.State)</span>
+                        }
                     </div>
                     <p class="small text-muted flex-grow-1 mb-2">@L(mod.SummaryEn, mod.SummaryVi)</p>
                     <div class="d-flex gap-2 flex-wrap">

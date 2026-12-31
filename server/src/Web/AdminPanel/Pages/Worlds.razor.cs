@@ -79,6 +79,22 @@ public partial class Worlds
 
     private static TimeZoneInfo ResolveSydneyZone() => HNMO.Interfaces.HostSettings.CurrentTimeZone();
 
+    private WorldSeason ProgramSeason => HNMO.Interfaces.HnmoSeasonInstance.Current switch
+    {
+        HNMO.Interfaces.HnmoSeasonInstance.SeasonNine => WorldSeason.Season9,
+        HNMO.Interfaces.HnmoSeasonInstance.Arena => WorldSeason.Arena,
+        HNMO.Interfaces.HnmoSeasonInstance.Classic => WorldSeason.Classic,
+        _ => WorldSeason.Season6,
+    };
+
+    private string ProgramSeasonLabel => this.ProgramSeason switch
+    {
+        WorldSeason.Season9 => "Season 9",
+        WorldSeason.Arena => this.T("Arena", "Đấu trường"),
+        WorldSeason.Classic => "Classic 0.97d",
+        _ => "Season 6.3",
+    };
+
     private string T(string en, string vi) => IsVi ? vi : en;
 
     private async Task LoadDataAsync()
@@ -106,6 +122,32 @@ public partial class Worlds
                 {
                     // Who may only look at the page sees that there is no world yet.
                 }
+            }
+
+            var fixedSeasonLabels = 0;
+            foreach (var w in worlds)
+            {
+                if (w.Season != this.ProgramSeason)
+                {
+                    w.Season = this.ProgramSeason;
+                    fixedSeasonLabels++;
+                    try
+                    {
+                        await this.Operations.SaveWorldAsync(w).ConfigureAwait(true);
+                    }
+                    catch (AdminOperationException ex) when (ex.Kind == AdminOperationErrorKind.Forbidden)
+                    {
+                        // Viewers cannot persist updates; display the corrected season label.
+                    }
+                }
+            }
+
+            if (fixedSeasonLabels > 0)
+            {
+                this._statusIsError = false;
+                this._statusMessage = this.T(
+                    $"Corrected {fixedSeasonLabels} world season label(s) to {this.ProgramSeasonLabel} to match this program.",
+                    $"Đã tự sửa {fixedSeasonLabels} nhãn phiên bản thế giới về {this.ProgramSeasonLabel} cho đúng với chương trình này.");
             }
 
             this._worlds = worlds;
@@ -181,6 +223,7 @@ public partial class Worlds
 
         try
         {
+            this._editingWorld.Season = this.ProgramSeason;
             this._editingWorld.OpeningDateUtc = WorldDefinition.ParseSydneyToUtc(this._editingOpeningSydney);
             this._editingWorld.ServerIds = ParseServerIds(this._editingServerIds);
             await this.Operations.SaveWorldAsync(this._editingWorld).ConfigureAwait(false);

@@ -18,7 +18,9 @@ public class UxGuide22StatusStripTests
     [Test]
     public void StatusBadgesAndWhatsNew_HaveBilingualParity_ValidRoutes_AndZeroSecretExposure()
     {
-        var badges = HostQuickStatusStrip.BuildBadges();
+        Assert.That(HostQuickStatusStrip.BuildBadges(), Is.Empty);
+
+        var badges = HostQuickStatusStrip.BuildBadges("6.3", "Ready", "GFS 7d/4w/3m", "LAN");
         Assert.That(badges, Has.Count.EqualTo(4));
 
         foreach (var badge in badges)
