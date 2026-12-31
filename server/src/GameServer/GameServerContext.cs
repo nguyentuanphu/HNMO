@@ -26,7 +26,7 @@ public class GameServerContext : GameContext, IGameServerContext
 
     private readonly IDisposable? _definitionChangeRegistration;
 
-    private readonly IDisposable? _serverConfigChangeRegistration;
+    private readonly IDisposable? _serverSettingsChangeRegistration;
 
     private readonly ConcurrentDictionary<uint, LockableList<Player>> _playersByGuild = new();
 
@@ -99,7 +99,7 @@ public class GameServerContext : GameContext, IGameServerContext
 
         if (this.ServerConfiguration.GetId() != Guid.Empty)
         {
-            this._serverConfigChangeRegistration = changeMediator.RegisterObject(
+            this._serverSettingsChangeRegistration = changeMediator.RegisterObject(
                 this.ServerConfiguration,
                 this,
                 static (_, changed, ctx) =>
@@ -185,7 +185,7 @@ public class GameServerContext : GameContext, IGameServerContext
     protected override async ValueTask DisposeAsyncCore()
     {
         this._definitionChangeRegistration?.Dispose();
-        this._serverConfigChangeRegistration?.Dispose();
+        this._serverSettingsChangeRegistration?.Dispose();
         await base.DisposeAsyncCore().ConfigureAwait(false);
     }
 
@@ -195,7 +195,7 @@ public class GameServerContext : GameContext, IGameServerContext
         if (disposing)
         {
             this._definitionChangeRegistration?.Dispose();
-            this._serverConfigChangeRegistration?.Dispose();
+            this._serverSettingsChangeRegistration?.Dispose();
         }
 
         base.Dispose(disposing);
