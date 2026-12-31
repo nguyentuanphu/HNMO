@@ -374,6 +374,30 @@ const CHARACTER_CSS = `
 #panel .attr-label-cmd, #panel .attr-value-cmd { top: 351px !important; }
 #panel .stat-btn-cmd { top: 351px !important; }
 
+/* When no fruit lines are shown, pull stat rows up right under the summary box so there is no empty dark gap below "+ Cộng điểm". */
+#panel:not(.has-fruit-points) .attr-textbox-str { top: 99px !important; }
+#panel:not(.has-fruit-points) .attr-label-str, #panel:not(.has-fruit-points) .attr-value-str, #panel:not(.has-fruit-points) .stat-btn-str { top: 100px !important; }
+#panel:not(.has-fruit-points) .attr-lines-str { top: 121px !important; }
+
+#panel:not(.has-fruit-points) .attr-textbox-agi { top: 163px !important; }
+#panel:not(.has-fruit-points) .attr-label-agi, #panel:not(.has-fruit-points) .attr-value-agi, #panel:not(.has-fruit-points) .stat-btn-agi { top: 164px !important; }
+#panel:not(.has-fruit-points) .attr-lines-agi { top: 185px !important; }
+
+#panel:not(.has-fruit-points) .attr-textbox-vit { top: 227px !important; }
+#panel:not(.has-fruit-points) .attr-label-vit, #panel:not(.has-fruit-points) .attr-value-vit, #panel:not(.has-fruit-points) .stat-btn-vit { top: 228px !important; }
+#panel:not(.has-fruit-points) .attr-lines-vit { top: 249px !important; }
+
+#panel:not(.has-fruit-points) .attr-textbox-ene { top: 274px !important; }
+#panel:not(.has-fruit-points) .attr-label-ene, #panel:not(.has-fruit-points) .attr-value-ene, #panel:not(.has-fruit-points) .stat-btn-ene { top: 275px !important; }
+#panel:not(.has-fruit-points) .attr-lines-ene { top: 296px !important; }
+
+#panel.vitality-two-lines:not(.has-fruit-points) .attr-textbox-ene { top: 286px !important; }
+#panel.vitality-two-lines:not(.has-fruit-points) .attr-label-ene, #panel.vitality-two-lines:not(.has-fruit-points) .attr-value-ene, #panel.vitality-two-lines:not(.has-fruit-points) .stat-btn-ene { top: 287px !important; }
+#panel.vitality-two-lines:not(.has-fruit-points) .attr-lines-ene { top: 308px !important; }
+
+#panel:not(.has-fruit-points) .attr-textbox-cmd { top: 326px !important; }
+#panel:not(.has-fruit-points) .attr-label-cmd, #panel:not(.has-fruit-points) .attr-value-cmd, #panel:not(.has-fruit-points) .stat-btn-cmd { top: 327px !important; }
+
 #panel .attr-lines {
   left: 17px !important; right: 15px !important; width: auto !important;
   display: flex !important; flex-direction: column !important; gap: 2px !important;
