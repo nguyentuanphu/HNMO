@@ -1188,8 +1188,25 @@ app.Use(async (context, next) =>
     await next(context).ConfigureAwait(false);
 });
 
+// The web client (app/web.pak or embedded wwwroot) and packed game data (app/data.pak, app/data_s9.pak),
+// falling back cleanly to loose public/ and Data/ in dev checkouts.
+var s9PakEnabled = launcherOptions.SeasonNineEnabled
+    || s9Files is not null
+    || (app.Configuration.GetValue<bool?>("HNMO:S9Enabled") ?? false);
+var pakAssets = HNMO.Web.PakAssetService.Initialize(app.Configuration, contentRoot, s9PakEnabled, app.Logger);
+app.Lifetime.ApplicationStopping.Register(pakAssets.Dispose);
+if (!string.IsNullOrWhiteSpace(pakAssets.EmbeddedVersionJson))
+{
+    app.Logger.LogDebug("Loaded version metadata ({Bytes} bytes).", pakAssets.EmbeddedVersionJson.Length);
+}
+
+app.UseMiddleware<HNMO.Web.PakStaticFileMiddleware>(pakAssets);
+
 // The web client and its libraries, then the game's data files.
-app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(webRoot) });
+if (Directory.Exists(webRoot))
+{
+    app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(webRoot) });
+}
 app.Use(async (context, next) =>
 {
     if (context.Request.Path.Value is { } path
@@ -1203,7 +1220,10 @@ app.Use(async (context, next) =>
     await next();
 });
 // The page, the service worker and the module scripts are revalidated on every load (WebShellCache).
-app.UseStaticFiles(WebShellCache.Options(webRoot));
+if (Directory.Exists(webRoot))
+{
+    app.UseStaticFiles(WebShellCache.Options(webRoot));
+}
 if (Directory.Exists(Path.Combine(vendorRoot, "three")))
 {
     app.UseStaticFiles(new StaticFileOptions
