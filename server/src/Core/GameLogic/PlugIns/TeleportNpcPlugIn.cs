@@ -151,6 +151,7 @@ public class TeleportNpcPlugIn : IFeaturePlugIn, IPlayerTalkToNpcPlugIn, ISuppor
             Y2 = dest.TargetY,
         };
 
+        var openedNpcBeforeWarp = player.OpenedNpc;
         if (!await player.WarpToAsync(gate).ConfigureAwait(false))
         {
             if (cost > 0)
@@ -161,12 +162,19 @@ public class TeleportNpcPlugIn : IFeaturePlugIn, IPlayerTalkToNpcPlugIn, ISuppor
             return await FailAsync(player.GetText("Could not warp to target coordinates.", "Không thể dịch chuyển tới tọa độ đích.")).ConfigureAwait(false);
         }
 
-        if (settings.CloseAfterWarp && player.OpenedNpc is not null)
+        if (settings.CloseAfterWarp)
         {
-            var closed = await player.RunPersistenceExclusiveAsync(() => CloseNpcDialogAction.CloseAsync(player)).ConfigureAwait(false);
-            if (closed is not null)
+            if (player.OpenedNpc is not null)
             {
-                player.Show<INpcDialogClosedPlugIn>(x => x.DialogClosedAsync(closed.Definition));
+                var closed = await player.RunPersistenceExclusiveAsync(() => CloseNpcDialogAction.CloseAsync(player)).ConfigureAwait(false);
+                if (closed is not null)
+                {
+                    player.Show<INpcDialogClosedPlugIn>(x => x.DialogClosedAsync(closed.Definition));
+                }
+            }
+            else if (openedNpcBeforeWarp is not null && player.PlayerState.CurrentState == PlayerState.NpcDialogOpened)
+            {
+                await player.PlayerState.TryAdvanceFromAsync([PlayerState.NpcDialogOpened], PlayerState.EnteredWorld).ConfigureAwait(false);
             }
         }
 

@@ -408,17 +408,21 @@ public sealed class RealmHost(HostExtensions? extensions = null)
             {
                 logger.LogInformation("Skipped startup shared-coin recovery for {Realm}; another recovery already holds the lock.", realmId);
             }
-            else if (report.FoundCount > 0 || report.OtherRealmFoundCount > 0)
+            else
             {
-                logger.LogInformation(
-                    "Recovered shared coins for {Realm}: found {Found}, committed {Committed}, rolled back {RolledBack}, skipped active {Skipped}, indeterminate {Indeterminate}, other realms {OtherRealms}.",
-                    realmId,
-                    report.FoundCount,
-                    report.CommittedCount,
-                    report.RolledBackCount,
-                    report.SkippedActiveCount,
-                    report.IndeterminateCount,
-                    report.OtherRealmFoundCount);
+                SharedCoinRecoveryStatus.Record(realmId, report, DateTime.UtcNow);
+                if (report.FoundCount > 0 || report.OtherRealmFoundCount > 0)
+                {
+                    logger.LogInformation(
+                        "Recovered shared coins for {Realm}: found {Found}, committed {Committed}, rolled back {RolledBack}, skipped active {Skipped}, indeterminate {Indeterminate}, other realms {OtherRealms}.",
+                        realmId,
+                        report.FoundCount,
+                        report.CommittedCount,
+                        report.RolledBackCount,
+                        report.SkippedActiveCount,
+                        report.IndeterminateCount,
+                        report.OtherRealmFoundCount);
+                }
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

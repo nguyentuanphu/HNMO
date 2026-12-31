@@ -1,0 +1,38 @@
+@using HNMO.GameLogic.Seasons
+
+@{
+    var snapshots = SharedCoinRecoveryStatus.GetSnapshots();
+    var warning = SharedCoinRecoveryStatus.BuildOtherRealmWarning();
+}
+
+@if (warning is { } w || snapshots.Any(x => x.IndeterminateCount > 0))
+{
+    <div class="card border-warning mb-3" data-testid="shared-coin-recovery-card">
+        <div class="card-body">
+            <h5 class="card-title">Shared Coin Recovery / Khôi phục xu dùng chung</h5>
+            @if (warning is { } msg)
+            {
+                <div class="alert alert-warning mb-2">
+                    <div>@msg.TextEn</div>
+                    <div>@msg.TextVi</div>
+                </div>
+            }
+
+            @if (snapshots.Count > 0)
+            {
+                <ul class="mb-0 small">
+                    @foreach (var snapshot in snapshots)
+                    {
+                        <li>
+                            <strong>@snapshot.RealmId</strong>:
+                            Other seasons / Mùa khác: @snapshot.OtherRealmFoundCount |
+                            Found / Tìm thấy: @snapshot.FoundCount |
+                            Indeterminate / Chưa xác định: @snapshot.IndeterminateCount
+                            (@snapshot.RecordedAtUtc.ToString("u"))
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+    </div>
+}

@@ -1236,4 +1236,7 @@
   <data name="TimeLimitedItemEnded" xml:space="preserve">
     <value>Vật phẩm có thời hạn của bạn đã hết hạn: {0}.</value>
   </data>
+  <data name="SharedCoinsMustSyncBeforeTrade" xml:space="preserve">
+    <value>Vui lòng chờ xu dùng chung lưu xong trước khi giao dịch.</value>
+  </data>
 </root>

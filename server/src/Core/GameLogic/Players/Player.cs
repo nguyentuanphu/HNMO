@@ -64,6 +64,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     private volatile LastAttackTarget? _lastAttackTarget;
     private volatile string _lastName = string.Empty;
     private GameMapDefinition? _place;
+    private Account? _baselineAccount;
     private int _isDisconnected;
     private int _lastSaveFailed;
     private int _savePendingWhileOffered;
@@ -92,6 +93,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         {
             Store = () => gameContext.SharedCoins.SaveAsync(this, () => this.PersistenceContext.SaveChangesAsync()),
             HasUnsavedSharedCoins = this.HasUnsavedSharedCoinChanges,
+            PairSaveRefusedForCoins = () => this.ShowMessage(() => PlayerMessage.SharedCoinsMustSyncBeforeTrade),
             ShouldDeferSave = () => this._loaded?.Temporary.Items.Count > 0,
             SaveDeferred = () => Interlocked.Exchange(ref this._savePendingWhileOffered, 1),
             UnknownSaveOutcome = () =>
@@ -1412,13 +1414,24 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     private Task CancelTradeAsync()
         => this.TradeSession is { } session ? this.RunLoggedAsync(() => BaseTradeAction.CancelTradeAsync(this, session)) : Task.CompletedTask;
 
-    /// <summary>Determines whether this player currently has unsaved shared coin changes relative to its synced baseline.</summary>
-    /// <returns><c>true</c> if shared coins are active and the local coin balances differ from the baseline.</returns>
+    /// <summary>Determines whether this player currently has unsaved or unbaselined shared coin changes.</summary>
+    /// <returns><c>true</c> if shared coins are active and either no baseline was recorded on load or local balances differ from the baseline.</returns>
     private bool HasUnsavedSharedCoinChanges()
-        => SharedAccountStore.Current is not null
-            && this.Account is { IsBot: false, IsTemplate: false, LoginName.Length: > 0 } account
-            && !this.IsTemplatePlayer
-            && !(CoinBalances.Of(account) - SharedCoinCoordinator.EnsureBaseline(account)).IsZero;
+    {
+        if (SharedAccountStore.Current is null
+            || this.Account is not { IsBot: false, IsTemplate: false, LoginName.Length: > 0 } account
+            || this.IsTemplatePlayer)
+        {
+            return false;
+        }
+
+        if (!ReferenceEquals(this._baselineAccount, account))
+        {
+            return true;
+        }
+
+        return !(CoinBalances.Of(account) - SharedCoinCoordinator.EnsureBaseline(account)).IsZero;
+    }
 
     /// <summary>Tells that the player has left, as soon as it's saved.</summary>
     private async Task FinishAsync(Task left)
@@ -1463,6 +1476,16 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     {
         character.Inventory ??= this.PersistenceContext.CreateNew<ItemStorage>();
         var inventory = new InventoryStorage(character.Inventory, character.InventoryExtensions);
+        if (this.Account is { IsBot: false, IsTemplate: false } account && !this.IsTemplatePlayer)
+        {
+            SharedCoinCoordinator.EnsureBaseline(account);
+            this._baselineAccount = account;
+        }
+        else
+        {
+            this._baselineAccount = null;
+        }
+
         var attributes = new ItemAwareAttributeSystem(this.Account, character, this.GameContext.Configuration, inventory, this.GameContext.ItemPowerUpFactory, this.Logger);
         var fight = new PlayerFight(this, attributes, inventory, this._random);
         this._fight = fight;
@@ -1582,45 +1605,67 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         var destination = new Destination(map);
         MiniGameContext? leftGame = null;
         var origin = default(Point);
-        BackupItemStorage? backupToReturn = null;
-        var shouldReturnTemp = false;
-        lock (this._lock)
+        NPC.NonPlayerCharacter? closedNpc = null;
+
+        await this.RunPersistenceExclusiveAsync(async () =>
         {
-            if (this._loaded is not { IsLeaving: false })
+            BackupItemStorage? backupToReturn = null;
+            var shouldReturnTemp = false;
+            lock (this._lock)
             {
-                return false;
-            }
-
-            // Another warp can have been faster. The earlier one doesn't count: its arrival has already changed the state.
-            hasChanged &= this._destination is null || this._destination == before;
-            if (isWanted?.Invoke() is not false)
-            {
-                origin = this.Position;
-                leaving = this.LeaveMap();
-                leftGame = this._miniGame;
-                this.GoTo(destination, duelRoom);
-                leftGame = leftGame == this._miniGame ? null : leftGame;
-
-                // A warp closes any open NPC dialog and returns crafting temporary items in the same manner as closing the dialog.
-                this.Vault = null;
-                this.OpenedNpc = null;
-                if (this.TradeSession is null)
+                if (this._loaded is not { IsLeaving: false })
                 {
-                    // Otherwise the end of the trade still needs it. A dead player can be brought away while the exchange is saved.
-                    backupToReturn = this.BackupInventory;
-                    shouldReturnTemp = this._loaded is not null && (backupToReturn is not null || this._loaded.Temporary.Items.Count > 0);
-                    this.BackupInventory = null;
+                    return;
                 }
 
-                this._place = map.Definition;
-                this.Position = target;
-                this.ReviveIfDead();
-                if (gate.Direction != Direction.Undefined)
+                // Another warp can have been faster. The earlier one doesn't count: its arrival has already changed the state.
+                hasChanged &= this._destination is null || this._destination == before;
+                if (isWanted?.Invoke() is not false)
                 {
-                    this.Rotation = gate.Direction;
+                    origin = this.Position;
+                    leaving = this.LeaveMap();
+                    leftGame = this._miniGame;
+                    this.GoTo(destination, duelRoom);
+                    leftGame = leftGame == this._miniGame ? null : leftGame;
+
+                    // A warp closes any open NPC dialog and returns crafting temporary items within the same persistence turn.
+                    this.Vault = null;
+                    closedNpc = this.OpenedNpc;
+                    this.OpenedNpc = null;
+                    if (this.TradeSession is null)
+                    {
+                        // Otherwise the end of the trade still needs it. A dead player can be brought away while the exchange is saved.
+                        backupToReturn = this.BackupInventory;
+                        shouldReturnTemp = this._loaded is not null && (backupToReturn is not null || this._loaded.Temporary.Items.Count > 0);
+                        this.BackupInventory = null;
+                    }
+
+                    this._place = map.Definition;
+                    this.Position = target;
+                    this.ReviveIfDead();
+                    if (gate.Direction != Direction.Undefined)
+                    {
+                        this.Rotation = gate.Direction;
+                    }
                 }
             }
-        }
+
+            if (leaving is not null && shouldReturnTemp)
+            {
+                await this.RunLoggedAsync(async () =>
+                {
+                    var returned = await TemporaryStorageReturner.ReturnAsync(this, this.TemporaryStorage, backupToReturn).ConfigureAwait(false);
+                    if (returned > 0)
+                    {
+                        await this.SaveProgressOnceNothingIsOfferedAsync().ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        await this.FlushDeferredSaveIfReadyAsync().ConfigureAwait(false);
+                    }
+                }).ConfigureAwait(false);
+            }
+        }).ConfigureAwait(false);
 
         if (leaving is null)
         {
@@ -1633,20 +1678,9 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             return false;
         }
 
-        if (shouldReturnTemp)
+        if (closedNpc is not null)
         {
-            await this.RunLoggedAsync(() => this.RunPersistenceExclusiveAsync(async () =>
-            {
-                var returned = await TemporaryStorageReturner.ReturnAsync(this, this.TemporaryStorage, backupToReturn).ConfigureAwait(false);
-                if (returned > 0)
-                {
-                    await this.SaveProgressOnceNothingIsOfferedAsync().ConfigureAwait(false);
-                }
-                else
-                {
-                    await this.FlushDeferredSaveIfReadyAsync().ConfigureAwait(false);
-                }
-            })).ConfigureAwait(false);
+            this.Show<Views.NPC.INpcDialogClosedPlugIn>(x => x.DialogClosedAsync(closedNpc.Definition));
         }
 
         await this.RunLoggedAsync(leaving).ConfigureAwait(false);

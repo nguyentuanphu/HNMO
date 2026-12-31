@@ -51,6 +51,9 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
     /// <summary>Gets or sets a predicate indicating whether this player has unsaved shared coin changes.</summary>
     internal Func<bool>? HasUnsavedSharedCoins { get; set; }
 
+    /// <summary>Gets or sets an optional callback invoked when a pair save is refused due to unsaved or unbaselined shared coins.</summary>
+    internal Action? PairSaveRefusedForCoins { get; set; }
+
     /// <summary>Gets or sets an optional callback invoked inside the save lock when a save is deferred.</summary>
     internal Action? SaveDeferred { get; set; }
 
@@ -209,7 +212,9 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
 
         if (this.HasUnsavedSharedCoins?.Invoke() is true || other.HasUnsavedSharedCoins?.Invoke() is true)
         {
-            logger.LogWarning("An atomic pair save was refused because at least one player has unsaved shared coin changes.");
+            logger.LogWarning("An atomic pair save was refused because at least one player has unsaved or unbaselined shared coin changes.");
+            this.PairSaveRefusedForCoins?.Invoke();
+            other.PairSaveRefusedForCoins?.Invoke();
             return TradeSaveResult.NotSaved;
         }
 
