@@ -63,6 +63,7 @@ public:
         std::function<int()> findSdPotionSlot;
         std::function<bool()> isBagFull;
         std::function<void(int)> usePotionSlot;
+        std::function<bool()> warpToTown;
         std::function<void(const std::wstring&)> onAlert;
     };
 
@@ -85,6 +86,7 @@ private:
     int FindSdPotionSlot() const;
     bool IsBagFull() const;
     void UsePotionSlot(int iSlot);
+    bool TryWarpToTown();
     void EmitAlert(const std::wstring& en, const std::wstring& vi);
     bool CheckLowHpRetreat();
     void CheckBagFullAlert();

@@ -7,6 +7,8 @@
 #include "GameLogic/Automation/Pickup.h"
 #include "GameLogic/Automation/Skill.h"
 #include "GameLogic/Skills/SkillManager.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
+#include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "MUHelper/MuHelper.h"
 #include "MUHelper/MuHelperHnmoState.h"
 #include "Render/Terrain/ZzzLodTerrain.h"
@@ -448,9 +450,12 @@ struct HnmoPartAStateGuard
     MUHelper::UltimateAutoPlayPolicy previousPolicy = MUHelper::HnmoState().Policy();
     MUHelper::HnmoAutoPlaySettings previousSettings = MUHelper::HnmoState().Settings();
     MUHelper::HnmoSessionStats previousStats = MUHelper::HnmoState().Stats();
+    GameLogic::SeasonNine::RealmKey previousRealm = GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm();
 
     HnmoPartAStateGuard()
     {
+        GameLogic::SeasonNine::ClientState().Reset();
+        GameLogic::SeasonNine::RealmSessionCache::Instance().SwitchRealm(GameLogic::SeasonNine::RealmKey::SeasonSix, 0);
         MUHelper::HnmoState().ResetSettingsToDefaults();
         MUHelper::HnmoState().ResetStats();
         auto pol = MUHelper::HnmoState().Policy();
@@ -463,6 +468,8 @@ struct HnmoPartAStateGuard
     ~HnmoPartAStateGuard()
     {
         MUHelper::g_MuHelper.ClearTestHooksForTesting();
+        GameLogic::SeasonNine::ClientState().Reset();
+        GameLogic::SeasonNine::RealmSessionCache::Instance().SwitchRealm(previousRealm, 0);
         MUHelper::HnmoState().SetPolicyForTesting(previousPolicy);
         MUHelper::HnmoState().Settings() = previousSettings;
         MUHelper::HnmoState().Stats() = previousStats;
@@ -504,28 +511,36 @@ TEST_CASE("HnmoState mana and SD potion settings drive ConsumePotion [helper_act
     fixture.Tick();
     CHECK(usedSlots.size() == 2);
 
-    // Classic 0.97d (ShieldMax == 0): emits a one-time notice instead of silently doing nothing.
-    std::vector<std::wstring> classicAlerts;
+    // Non-Classic (Season 6.3) with ShieldMax == 0 stays silent.
+    std::vector<std::wstring> alerts;
     fixture.machine.Character.Shield = 0;
     fixture.machine.Character.ShieldMax = 0;
     MUHelper::g_MuHelper.SetTestHooksForTesting({
         .findManaPotionSlot = [] { return -1; },
         .findSdPotionSlot = [] { return 16; },
-        .onAlert = [&classicAlerts](const std::wstring& msg) { classicAlerts.push_back(msg); },
+        .onAlert = [&alerts](const std::wstring& msg) { alerts.push_back(msg); },
     });
     fixture.Tick();
+    CHECK(alerts.empty());
+
+    // Classic 0.97d edition: emits a one-time notice instead of silently doing nothing.
+    GameLogic::SeasonNine::RealmSessionCache::Instance().SwitchRealm(GameLogic::SeasonNine::RealmKey::Classic, 0);
     fixture.Tick();
-    CHECK(classicAlerts.size() == 1);
+    fixture.Tick();
+    CHECK(alerts.size() == 1);
 }
 
-TEST_CASE("HnmoState retreatHpPercent stops helper when out of healing potions [helper_actions]")
+TEST_CASE("HnmoState retreatHpPercent warps to town or stops when warp fails [helper_actions]")
 {
     HnmoPartAStateGuard stateGuard;
     HelperActionFixture fixture;
     std::vector<std::wstring> alerts;
     bool hasHealingPotion = true;
+    int warpCalls = 0;
+    bool warpOk = true;
     MUHelper::g_MuHelper.SetTestHooksForTesting({
         .findHealingPotionSlot = [&hasHealingPotion] { return hasHealingPotion ? 12 : -1; },
+        .warpToTown = [&warpCalls, &warpOk] { warpCalls++; return warpOk; },
         .onAlert = [&alerts](const std::wstring& msg) { alerts.push_back(msg); },
     });
 
@@ -536,13 +551,25 @@ TEST_CASE("HnmoState retreatHpPercent stops helper when out of healing potions [
     // Still has healing potions: keeps running.
     fixture.Tick();
     CHECK(MUHelper::g_MuHelper.IsActive());
+    CHECK(warpCalls == 0);
     CHECK(alerts.empty());
 
-    // Out of healing potions at <= 25% HP: retreats and stops.
+    // Out of healing potions at <= 25% HP: warps to town and stops.
     hasHealingPotion = false;
     fixture.Tick();
     CHECK_FALSE(MUHelper::g_MuHelper.IsActive());
-    CHECK(alerts.size() == 1);
+    CHECK(warpCalls == 1);
+    REQUIRE(alerts.size() == 1);
+    CHECK(alerts[0].find(L"to town") != std::wstring::npos);
+
+    // When warp to town is not possible, falls back to stopping and says so.
+    MUHelper::g_MuHelper.Start();
+    warpOk = false;
+    fixture.Tick();
+    CHECK_FALSE(MUHelper::g_MuHelper.IsActive());
+    CHECK(warpCalls == 2);
+    REQUIRE(alerts.size() == 2);
+    CHECK(alerts[1].find(L"cannot warp to town") != std::wstring::npos);
 }
 
 TEST_CASE("HnmoState stopAfterMinutes stops helper after elapsed minutes [helper_actions]")
@@ -596,6 +623,18 @@ TEST_CASE("HnmoState alertOnDeath and alertOnBagFull emit once per event [helper
     CHECK(alerts.size() == 2);
 
     // Repeating tick while still full/dead does not spam.
+    fixture.Tick();
+    CHECK(alerts.size() == 2);
+
+    // Policy disabled suppresses alerts.
+    bagFull = false;
+    fixture.hero.Dead = 0;
+    fixture.Tick();
+    auto pol = MUHelper::HnmoState().Policy();
+    pol.enabled = false;
+    MUHelper::HnmoState().SetPolicyForTesting(pol);
+    bagFull = true;
+    fixture.hero.Dead = 1;
     fixture.Tick();
     CHECK(alerts.size() == 2);
 }

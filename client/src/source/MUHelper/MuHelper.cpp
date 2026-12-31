@@ -30,7 +30,9 @@
 #include "Data/GameConfig/GameConfig.h"
 #include "Data/GameData/ItemData/ItemDatabase.h"
 #include "Data/GameData/ItemData/ItemTagSet.h"
+#include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "UI/Chat/MessageType.h"
+#include "UI/HUD/MoveCommandWindow.h"
 
 constexpr int MAX_ACTIONABLE_DISTANCE = 10;
 constexpr int DEFAULT_DURABILITY_THRESHOLD = 50;
@@ -203,7 +205,7 @@ namespace MUHelper
         if (bIsDead && !m_bWasDead)
         {
             m_bWasDead = true;
-            if (HnmoState().Settings().alertOnDeath)
+            if (HnmoState().Policy().enabled && HnmoState().Settings().alertOnDeath)
             {
                 EmitAlert(L"Auto play: your character died.", L"Tự động: nhân vật của bạn đã tử vong.");
             }
@@ -230,7 +232,7 @@ namespace MUHelper
         }
 
         const int iStopMinutes = HnmoState().Settings().stopAfterMinutes;
-        if (iStopMinutes > 0 && m_iSecondsElapsed >= iStopMinutes * 60)
+        if (HnmoState().Policy().enabled && iStopMinutes > 0 && m_iSecondsElapsed >= iStopMinutes * 60)
         {
             EmitAlert(
                 L"Auto play stopped after " + std::to_wstring(iStopMinutes) + L" minutes.",
@@ -741,6 +743,30 @@ namespace MUHelper
         SendRequestUse(iSlot, 0);
     }
 
+    bool CMuHelper::TryWarpToTown()
+    {
+        if (m_testHooks.warpToTown)
+        {
+            return m_testHooks.warpToTown();
+        }
+
+        if (g_pMoveCommandWindow == nullptr || SocketClient == nullptr || SocketClient->ToGameServer() == nullptr)
+        {
+            return false;
+        }
+
+        const int townIndex = g_pMoveCommandWindow->GetMapIndexFromMovereq(L"Lorencia");
+        if (townIndex < 0 || !g_pMoveCommandWindow->CanMoveToMap(L"Lorencia"))
+        {
+            return false;
+        }
+
+        SocketClient->ToGameServer()->SendWarpCommandRequest(
+            g_pMoveCommandWindow->GetMoveCommandKey(),
+            static_cast<uint16_t>(townIndex));
+        return true;
+    }
+
     void CMuHelper::EmitAlert(const std::wstring& en, const std::wstring& vi)
     {
         const bool isVi = GameConfig::GetInstance().GetLanguageSelection() == L"Vietnamese";
@@ -786,9 +812,19 @@ namespace MUHelper
             return false;
         }
 
-        EmitAlert(
-            L"Emergency retreat at <= " + std::to_wstring(hs.retreatHpPercent) + L"% HP (out of healing potions).",
-            L"Rút lui khẩn cấp khi HP <= " + std::to_wstring(hs.retreatHpPercent) + L"% (hết bình máu).");
+        if (TryWarpToTown())
+        {
+            EmitAlert(
+                L"Emergency retreat to town at <= " + std::to_wstring(hs.retreatHpPercent) + L"% HP (out of healing potions).",
+                L"Chạy về thành khẩn cấp khi HP <= " + std::to_wstring(hs.retreatHpPercent) + L"% (hết bình máu).");
+        }
+        else
+        {
+            EmitAlert(
+                L"Emergency retreat: cannot warp to town, stopping auto play.",
+                L"Rút lui khẩn cấp: không thể về thành, đã dừng tự động chơi.");
+        }
+
         TriggerStop();
         Stop();
         return true;
@@ -797,7 +833,7 @@ namespace MUHelper
     void CMuHelper::CheckBagFullAlert()
     {
         const bool bFull = IsBagFull();
-        if (bFull && !m_bBagFullAlerted && HnmoState().Settings().alertOnBagFull)
+        if (bFull && !m_bBagFullAlerted && HnmoState().Policy().enabled && HnmoState().Settings().alertOnBagFull)
         {
             m_bBagFullAlerted = true;
             EmitAlert(L"Auto play: your bag is full.", L"Tự động: túi đồ của bạn đã đầy.");
@@ -852,12 +888,15 @@ namespace MUHelper
 
             const int64_t iShield = CharacterAttribute->Shield;
             const int64_t iShieldMax = CharacterAttribute->ShieldMax;
-            if (hs.useSdPotion && iShieldMax == 0 && !m_bSdUnsupportedAlerted)
+            if (hs.useSdPotion && GameLogic::SeasonNine::ClientState().IsClassicRealm())
             {
-                m_bSdUnsupportedAlerted = true;
-                EmitAlert(
-                    L"SD potions are not available in Classic 0.97d.",
-                    L"Bình SD không khả dụng ở bản Classic 0.97d.");
+                if (!m_bSdUnsupportedAlerted)
+                {
+                    m_bSdUnsupportedAlerted = true;
+                    EmitAlert(
+                        L"SD potions are not available in Classic 0.97d.",
+                        L"Bình SD không khả dụng ở bản Classic 0.97d.");
+                }
             }
             else if (hs.useSdPotion && iShieldMax > 0 && m_now >= m_nextSdPotionAt)
             {
