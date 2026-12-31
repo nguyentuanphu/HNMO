@@ -8018,7 +8018,7 @@
 "Mana: %s/%s": "Mana: %s/%s",
 "Map %s": "Bản đồ %s",
 "Master EXP achievement %s": "Thành tích EXP bậc thầy %s",
-"No answer from the server (packet %s%s).": "Kết nối tạm thời bị gián đoạn. Vui lòng kiểm tra mạng và vào lại.",
+"No answer from the server (packet %s%s).": "Không có câu trả lời từ máy chủ (gói %s%s).",
 "Unable to enter the world right now. Please try again in a moment.": "Chưa thể vào thế giới lúc này. Vui lòng thử lại sau giây lát.",
 "Unable to load characters right now. Please try again in a few seconds.": "Chưa thể tải nhân vật lúc này. Vui lòng thử lại sau vài giây.",
 "Connection was temporarily interrupted. Please check your network and try again.": "Kết nối tạm thời bị gián đoạn. Vui lòng kiểm tra mạng và vào lại.",
