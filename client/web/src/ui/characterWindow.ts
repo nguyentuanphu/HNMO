@@ -29,8 +29,9 @@ const SUMMARY_MARGIN = 21;  // the same for the box with the level and experienc
 const LABEL_WIDTH = 66;     // the plate of a stat's name, left of its value
 /** For the web only, the desktop reads the same rcss: a stat's name on one line in the middle of its 74 units, the level clear of the line below it. */
 const WEB_CSS = `
-.attr-label.counter-scaled { width: calc(70px * var(--root-scale)); margin-left: 0; white-space: nowrap; }
-.exp-text.counter-scaled { left: 42px; width: calc(132px * var(--root-scale)); }
+.attr-label.counter-scaled { left: 15px; width: calc(68px * var(--root-scale)); margin-left: 0; white-space: nowrap; }
+.exp-text.counter-scaled { left: 42px; width: calc(128px * var(--root-scale)); }
+.point-text.counter-scaled, .point-probability-text.counter-scaled { left: 16px; width: calc(154px * var(--root-scale)); white-space: nowrap; }
 .level-text.counter-scaled { top: 56px; }
 `;
 const PVP_NEUTRAL = 3;   // CHARACTER::PK of a player who killed no one
@@ -401,17 +402,23 @@ export class CharacterWindow {
     const frame = panel.getBoundingClientRect();
     const scale = frame.width / PANEL_WIDTH;
     if (scale <= 0) return;
-    const fit = (selector: string, room: (element: HTMLElement) => number): void => {
+    const fit = (selector: string, room: (element: HTMLElement) => number, minPx = scale < 1.2 ? 8 : 7): void => {
       for (const element of panel.querySelectorAll<HTMLElement>(selector)) {
         const text = element.textContent ?? '';
         if (!text || element.getClientRects().length === 0) continue;
+        element.style.removeProperty('font-size');
+        const target = element.querySelector<HTMLElement>('.text-fit') ?? element;
+        target.style.removeProperty('transform');
         const computed = getComputedStyle(element);
         const basePx = Number.parseFloat(computed.fontSize) || this.model.text_px;
         const avail = room(element);
         const counterScaled = element.classList.contains('counter-scaled');
-        const rectW = counterScaled ? element.scrollWidth : element.scrollWidth * scale;
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const drawnW = range.getBoundingClientRect().width;
+        const rectW = Math.max(drawnW, counterScaled ? element.scrollWidth : element.scrollWidth * scale);
         if (avail > 0 && rectW > avail) {
-          const fitted = Math.max(7.2, (basePx / (counterScaled ? scale : 1)) * (avail / rectW));
+          const fitted = Math.max(minPx, (basePx / (counterScaled ? scale : 1)) * (avail / rectW) * 0.94);
           element.style.setProperty(
             'font-size',
             counterScaled ? `calc(${fitted.toFixed(2)}px * var(--root-scale))` : `${fitted.toFixed(2)}px`,
@@ -422,7 +429,8 @@ export class CharacterWindow {
     };
     const toRight = (margin: number) => (element: HTMLElement): number => frame.right - margin * scale - element.getBoundingClientRect().left;
     fit('.exp-text, .point-probability-text, .point-text', toRight(SUMMARY_MARGIN));
-    fit('#name', () => 136 * scale);
+    fit('.attr-label', () => 68 * scale);
+    fit('#name', () => 128 * scale, 7.2);
   }
 
   /** Split "Label: value" stat lines into left/right columns and "Level | Resets" into left/right on non-S9 web windows. */
@@ -432,38 +440,44 @@ export class CharacterWindow {
     panel.classList.toggle('has-levelup-points', hasLevelUpPoints);
     panel.classList.toggle('has-fruit-points', hasFruitActivity);
 
+    const setPair = (parent: HTMLElement, raw: string, sep: string, kClass: string, vClass: string): void => {
+      const idx = raw.indexOf(sep);
+      if (idx <= 0) return;
+      let left = raw.slice(0, idx).trim();
+      if (currentLanguage() === 'vi' && left === 'Sát thương (tỉ lệ)') left = 'Sát thương';
+      const right = raw.slice(idx + 1).trim();
+      let k = parent.querySelector<HTMLElement>(`:scope > .${kClass}`);
+      let v = parent.querySelector<HTMLElement>(`:scope > .${vClass}`);
+      if (!k || !v) {
+        parent.textContent = '';
+        k = document.createElement('span');
+        k.className = kClass;
+        v = document.createElement('span');
+        v.className = vClass;
+        parent.append(k, v);
+      }
+      if (k.textContent !== left) k.textContent = left;
+      if (v.textContent !== right) v.textContent = right;
+    };
+
     const levelEl = panel.querySelector<HTMLElement>('.level-text');
     if (levelEl) {
-      const raw = levelEl.textContent ?? '';
-      const bar = raw.indexOf('|');
-      if (bar > 0) {
-        const left = raw.slice(0, bar).trim();
-        const right = raw.slice(bar + 1).trim();
-        levelEl.textContent = '';
-        const k = document.createElement('span');
-        k.className = 'level-k';
-        k.textContent = left;
-        const v = document.createElement('span');
-        v.className = 'level-v';
-        v.textContent = right;
-        levelEl.append(k, v);
-      }
+      setPair(levelEl, this.model.level_text || (levelEl.textContent ?? ''), '|', 'level-k', 'level-v');
     }
 
-    for (const span of panel.querySelectorAll<HTMLElement>('.attr-lines > span')) {
-      const raw = span.textContent ?? '';
-      const colon = raw.indexOf(':');
-      if (colon <= 0) continue;
-      const left = raw.slice(0, colon).trim();
-      const right = raw.slice(colon + 1).trim();
-      span.textContent = '';
-      const k = document.createElement('span');
-      k.className = 'line-k';
-      k.textContent = left;
-      const v = document.createElement('span');
-      v.className = 'line-v';
-      v.textContent = right;
-      span.append(k, v);
+    const lineGroups: [string, StatLine[]][] = [
+      ['.attr-lines-str > span', this.model.str_lines],
+      ['.attr-lines-agi > span', this.model.agi_lines],
+      ['.attr-lines-vit > span', this.model.vit_lines],
+      ['.attr-lines-ene > span', this.model.ene_lines],
+      ['.attr-lines-cmd > span', (this.model.cmd_lines as StatLine[] | undefined) ?? []],
+    ];
+    for (const [selector, lines] of lineGroups) {
+      const spans = panel.querySelectorAll<HTMLElement>(selector);
+      spans.forEach((span, index) => {
+        const raw = lines[index]?.text ?? span.textContent ?? '';
+        setPair(span, raw, ':', 'line-k', 'line-v');
+      });
     }
   }
 
@@ -539,9 +553,16 @@ export class CharacterWindow {
     const names = CLASS_NAMES[classIndex] ?? CLASS_NAMES[0];
     const className = names[Math.min(Math.max(this.options.classLevel ?? 1, 1), 3) - 1];
     model.classname_text = `(${localText(className)})`;
-    // Keep the character's class visible on the web character window instead of crossfading to the server name.
-    model.classname_opacity = 1;
-    model.servername_opacity = 0;
+    if (this.options.serverName) {
+      model.servername_text = this.options.serverName;
+      const wave = Math.sin(performance.now() * 0.001);
+      model.classname_opacity = wave < 0 ? 1 : 0;
+      model.servername_opacity = wave < 0 ? 0 : 1;
+    } else {
+      model.servername_text = '';
+      model.classname_opacity = 1;
+      model.servername_opacity = 0;
+    }
 
     // BuildTableTexts.
     model.level_text = localText(format(T.LevelUResetsU, stats.level, stats.resets));
@@ -572,6 +593,10 @@ export class CharacterWindow {
         ? [stats.usedFruitPoints, stats.maxFruitPoints, stats.usedNegativeFruitPoints, stats.maxNegativeFruitPoints]
         : [0, 0, 0, 0];
       model.point_text = localText(format(T.StatPointsDDDD, ...fruits));
+      if (this.doc && !this.doc.seasonNine && this.panel) {
+        const sc = this.panel.getBoundingClientRect().width / PANEL_WIDTH;
+        if (sc > 0 && sc < 1.2) model.point_text = `+${fruits[0]}/${fruits[1]} | -${fruits[2]}/${fruits[3]}`;
+      }
     } else {
       model.point_probability_text = '';
       model.point_text = '';
@@ -598,7 +623,7 @@ export class CharacterWindow {
       statLine(localText(text), source, hint);
     const { damage } = sheet;
     const dmgText = damage.rating > 0
-      ? localText(format(T.DmgRateDDD, damage.min, damage.max, damage.rating))
+      ? localText(format(T.DmgRateDDD, damage.min, damage.max, damage.rating)).replace(/^Sát thương \(tỉ lệ\):/, 'Sát thương:')
       : localText(format(T.DmgDD, damage.min, damage.max));
     const strLines = [statLine(dmgText, damage.source, DAMAGE_HINT)];
     if (sheet.attackRatingPK > 0) {
