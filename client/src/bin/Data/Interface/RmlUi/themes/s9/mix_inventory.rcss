@@ -1,0 +1,91 @@
+/* Season 9 Bronze & Crimson Chaos Machine overlaid on GFx mcMixInventory. */
+
+@spritesheet mix-s9-cell-sheet { src: "art/inv_cell_s9.png"; mix-s9-cell: 0px 0px 88px 88px; }
+@spritesheet mix-s9-rim-sheet  { src: "art/slot_rim_s9.png"; resolution: 4x; mix-s9-rim: 0px 0px 128px 128px; mix-s9-rim-inner: 16px 16px 96px 96px; }
+
+#panel.s9-frame {
+	position: absolute;
+	transform-origin: left top;
+	font-family: "token(font-body)";
+	color: #ffffff;
+}
+#panel.s9-frame.slot-placed { pointer-events: none; }
+
+#panel.s9-frame .mix-tax-rate {
+	color: #ffe9c8;
+	font-weight: bold;
+	font-effect: outline(1px #000000);
+	text-align: center;
+}
+#panel.s9-frame .mix-tax-rate.hidden { display: none; }
+
+#panel.s9-frame .mix-content {
+	position: absolute;
+	overflow: hidden auto;
+}
+#panel.s9-frame .mix-content.hidden { display: none; }
+#panel.s9-frame .mix-line {
+	display: block;
+	width: 100%;
+	text-align: center;
+	margin-bottom: 2px;
+	font-weight: bold;
+	font-size: 11px;
+	line-height: 14px;
+	font-effect: outline(1px #000000);
+	color: #ffffff;
+}
+#panel.s9-frame .mix-line.hidden { display: none; }
+
+#panel.s9-frame #item_grid .item-cell-art {
+	width: var(--item-cell);
+	height: var(--item-cell);
+	decorator: image(mix-s9-cell);
+	opacity: 0.72;
+}
+#panel.s9-frame #item_grid .item-grid-frame {
+	display: block;
+	left: -2px;
+	top: -2px;
+	right: -2px;
+	bottom: -2px;
+	decorator: ninepatch(mix-s9-rim, mix-s9-rim-inner);
+	pointer-events: none;
+}
+#panel.s9-frame #item_grid .igf { display: none; }
+#panel.s9-frame #item_grid_counts .item-count-text {
+	right: 2px;
+	top: auto;
+	bottom: 1px;
+	transform-origin: right bottom;
+	font-size: calc(9.5px * var(--root-scale, 1));
+	color: #ffffff;
+	font-weight: bold;
+	font-effect: outline(1px #000000);
+}
+
+#panel.s9-frame #socket_list { position: absolute; overflow: hidden scroll; }
+#panel.s9-frame .socket-row { position: relative; display: block; pointer-events: auto; height: 15px; }
+#panel.s9-frame .socket-row-back { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+#panel.s9-frame .socket-row.selected .socket-row-back { background-color: rgba(154, 42, 42, 168); }
+#panel.s9-frame .socket-line-text { position: absolute; left: 5px; top: 1px; white-space: nowrap; font-size: 11px; color: #e8e0d0; }
+#panel.s9-frame .socket-row.selected .socket-line-text { color: #ffe696; }
+
+#panel.s9-frame .mix-btn-mix { cursor: pointer; pointer-events: auto; }
+#panel.s9-frame .mix-btn-mix.hidden { display: none; }
+#panel.s9-frame .mix-btn-mix.locked { pointer-events: none; filter: brightness(0.6); }
+
+#panel.s9-frame .mix-recipe { color: rgb(255, 92, 92); }
+#panel.s9-frame .mix-recipe.ready { color: rgb(255, 255, 92); }
+#panel.s9-frame .mix-success { color: rgb(210, 230, 255); }
+#panel.s9-frame .mix-success.boosted { color: rgb(255, 255, 92); }
+#panel.s9-frame .mix-required-zen { color: rgb(255, 92, 92); }
+#panel.s9-frame .mix-prediction { color: rgb(210, 230, 255); }
+#panel.s9-frame .mix-socket-prompt { color: #c8c0b0; }
+#panel.s9-frame .mix-kind.missing { color: rgb(255, 92, 64); }
+#panel.s9-frame .mix-kind.partial { color: rgb(210, 230, 255); }
+#panel.s9-frame .mix-kind.ready { color: rgb(255, 255, 92); }
+#panel.s9-frame .mix-kind.normal { color: #ffffff; }
+#panel.s9-frame .mix-kind.warning { color: rgb(255, 80, 60); }
+#panel.s9-frame .mix-kind.loss { color: rgb(255, 64, 64); }
+#panel.s9-frame .mix-kind.dim { color: rgb(216, 224, 232); }

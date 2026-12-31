@@ -1419,6 +1419,80 @@ internal sealed class SecondaryPostgresStartupTests
         public ValueTask ConfigurationRemovedAsync(Type type, Guid id, object? parent, Microsoft.EntityFrameworkCore.Metadata.INavigationBase? parentCollectionNavigation) => ValueTask.CompletedTask;
     }
 
+    /// <summary>
+    /// N30: Verifies that Shared Host migration (<c>--mode:shared --prepare-db</c>) and
+    /// <see cref="PostgresSharedAccountStore.EnsureSharedSchemaMigratedAsync"/> serialize on the same advisory lock
+    /// when started concurrently against an empty database, without colliding on <c>CREATE SCHEMA</c> (<c>23505</c>).
+    /// </summary>
+    [Test]
+    public async Task SharedHostAndEnsureSharedSchemaMigrated_ConcurrentExecution_DoNotCollideAsync()
+    {
+        var dbName = "hnmo_n30_" + Guid.NewGuid().ToString("N")[..10];
+        this._createdDatabases.Add(dbName);
+        await ExecuteScalarAsync(this._maintenanceConnString, $"CREATE DATABASE \"{dbName}\"; SELECT 1;").ConfigureAwait(false);
+
+        var tempDir = Directory.CreateTempSubdirectory("hnmo-n30-");
+        try
+        {
+            var settingsPath = Path.Combine(tempDir.FullName, HostSettingsStore.FileName);
+            var builder = new NpgsqlConnectionStringBuilder(this._baseConnString);
+            HostSettingsStore.Save(settingsPath, new HostSettings
+            {
+                LauncherEnabled = true,
+                DatabaseHost = builder.Host ?? "127.0.0.1",
+                DatabasePort = builder.Port,
+                DatabaseName = dbName,
+                DatabaseUser = builder.Username ?? "postgres",
+                DatabasePassword = builder.Password ?? TestPassword,
+                SeasonSixEnabled = true,
+            });
+
+            var startupDll = Path.Combine(AppContext.BaseDirectory, "HNMO.Startup.dll");
+            Assert.That(File.Exists(startupDll), $"HNMO.Startup.dll not found at {startupDll}");
+
+            var sharedConn = this.BuildDatabaseConnectionString(dbName);
+
+            var psi = new ProcessStartInfo("dotnet", [startupDll, SeasonDatabaseLogins.PrepareDatabaseArgument, "--mode:shared", "-resolveIP:loopback"])
+            {
+                WorkingDirectory = AppContext.BaseDirectory,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+            };
+            psi.Environment[HostSettingsStore.EnvironmentVariableName] = settingsPath;
+            psi.Environment[HnmoSeasonInstance.EnvironmentVariableName] = HnmoSeasonInstance.SeasonSix;
+            psi.Environment["DB_HOST"] = builder.Host ?? "127.0.0.1";
+            psi.Environment["DB_ADMIN_USER"] = builder.Username ?? "postgres";
+            psi.Environment["DB_ADMIN_PW"] = builder.Password ?? TestPassword;
+            psi.Environment["HNMO_DEVELOPER_HUB"] = "off";
+
+            var store = new PostgresSharedAccountStore(sharedConn, NullLoggerFactory.Instance, isSeparateDatabase: true);
+
+            using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start HNMO.Startup.dll --mode:shared --prepare-db");
+            var storeTask = store.EnsureSharedSchemaMigratedAsync(CancellationToken.None);
+            var stdoutTask = proc.StandardOutput.ReadToEndAsync();
+            var stderrTask = proc.StandardError.ReadToEndAsync();
+            var exitTask = Task.Run(() =>
+            {
+                if (!proc.WaitForExit(120_000))
+                {
+                    try { proc.Kill(entireProcessTree: true); } catch { }
+                    Assert.Fail("HNMO.Startup.dll --mode:shared --prepare-db timed out.");
+                }
+            });
+
+            await Task.WhenAll(storeTask, exitTask).ConfigureAwait(false);
+            var outText = await stdoutTask.ConfigureAwait(false);
+            var errText = await stderrTask.ConfigureAwait(false);
+            Assert.That(proc.ExitCode, Is.EqualTo(0), $"--mode:shared --prepare-db exited with {proc.ExitCode}.\nSTDOUT:\n{outText}\nSTDERR:\n{errText}");
+        }
+        finally
+        {
+            try { tempDir.Delete(recursive: true); } catch { }
+        }
+    }
+
     private sealed class SingleDatabaseSettingProvider(string connectionString) : IDatabaseConnectionSettingProvider
     {
         public Task? Initialization => null;

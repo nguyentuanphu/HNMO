@@ -107,6 +107,9 @@
 	font-weight: bold;
 	font-effect: outline(1px #000000);
 }
+#gold_text.gold-hundred-thousand { color: #00c918; }
+#gold_text.gold-million          { color: #ff9600; }
+#gold_text.gold-ten-million      { color: #ff0000; }
 
 /* Bottom Classic buttons centered cleanly across y=394 inside lower filigree. */
 @spritesheet classic-inv-exit-sheet    { src: ../../../Classic/Exit_01.jpg;     classic-inv-exit: 0px 0px 24px 24px; }

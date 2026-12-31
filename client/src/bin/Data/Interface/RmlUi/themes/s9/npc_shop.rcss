@@ -1,0 +1,62 @@
+/* Season 9 Bronze & Crimson NPC Shop over GFx mcNPCShop. */
+
+@spritesheet shop-s9-cell-sheet { src: "art/inv_cell_s9.png"; shop-s9-cell: 0px 0px 88px 88px; }
+@spritesheet shop-s9-rim-sheet  { src: "art/slot_rim_s9.png"; resolution: 4x; shop-s9-rim: 0px 0px 128px 128px; shop-s9-rim-inner: 16px 16px 96px 96px; }
+
+#panel.s9-frame {
+	position: absolute;
+	transform-origin: left top;
+	font-family: "token(font-body)";
+	color: #ffffff;
+}
+#panel.s9-frame.slot-placed { pointer-events: none; }
+
+#panel.s9-frame #title,
+#panel.s9-frame #tax_rate,
+#panel.s9-frame #repair_all_label,
+#panel.s9-frame #repair_gold_text {
+	color: #ffffff;
+	font-weight: bold;
+	font-effect: outline(1px #000000);
+	pointer-events: none;
+}
+
+#panel.s9-frame #tax_rate {
+	color: #ffe9c8;
+	overflow: hidden;
+}
+#panel.s9-frame #tax_rate .text-fit { display: block; width: 100%; white-space: nowrap; text-align: center; }
+
+#panel.s9-frame .repair-money { display: none; }
+#panel.s9-frame .repair-money-label { display: none; }
+#panel.s9-frame #repair_gold_text { text-align: right; white-space: nowrap; }
+#panel.s9-frame #repair_gold_text.hidden { display: none; }
+
+#panel.s9-frame #item_grid .item-cell-art {
+	width: var(--item-cell);
+	height: var(--item-cell);
+	decorator: image(shop-s9-cell);
+	opacity: 0.72;
+}
+#panel.s9-frame #item_grid .item-grid-frame {
+	display: block;
+	left: -2px;
+	top: -2px;
+	right: -2px;
+	bottom: -2px;
+	decorator: ninepatch(shop-s9-rim, shop-s9-rim-inner);
+	pointer-events: none;
+}
+#panel.s9-frame #item_grid .igf { display: none; }
+#panel.s9-frame #item_grid_counts .item-count-text {
+	right: 2px;
+	top: auto;
+	bottom: 1px;
+	transform-origin: right bottom;
+	font-size: calc(9.5px * var(--root-scale, 1));
+	color: #ffffff;
+	font-weight: bold;
+	font-effect: outline(1px #000000);
+}
+#panel.s9-frame #btn_repair.hidden,
+#panel.s9-frame #btn_repair_all.hidden { display: none; }

@@ -50,6 +50,18 @@ public sealed class WorldDefinition
     /// <summary>Gets or sets the zen drop multiplier for this world.</summary>
     public double ZenMultiplier { get; set; } = 1.0;
 
+    /// <summary>Gets or sets the highest live EXP rate among this world's servers when they differ (display only).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double? LiveExperienceMax { get; set; }
+
+    /// <summary>Gets or sets the highest live drop rate among this world's servers when they differ (display only).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double? LiveDropMax { get; set; }
+
+    /// <summary>Gets or sets the highest live zen rate among this world's servers when they differ (display only).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double? LiveZenMax { get; set; }
+
     /// <summary>Gets or sets the English active event preset summary for this world.</summary>
     public string EventPresetEn { get; set; } = "Standard schedule";
 

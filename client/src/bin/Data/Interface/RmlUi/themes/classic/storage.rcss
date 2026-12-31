@@ -1,11 +1,48 @@
-/* Classic (0.97) storage (CStorageInventory), from the 0.97 client's 004f3170: Item_Back01 over Item_Back02, the title at
-   the top, the 8x15 grid at (15, 50), the Zen bar (Item_Money) at (50, 353) with "Zen" and the
-   amount, the storage cost line at y 374, and Deposit / Withdraw / Lock (24x24, the second image
-   while pressed) at x 26, 76 and 126, y 390. No expansion (not in 0.97). #panel's left/top/scale
-   come from C++; everything below is the window's own units. */
+/* Classic (0.97) Brass & Deep Crimson Vault (themes/classic/art/ 2x assets over Classic stone). */
 
-@spritesheet stor-classic-back1-sheet { src: ../../../Classic/Item_back01.jpg; stor-classic-back1: 0px 0px 190px 256px; }
-@spritesheet stor-classic-back2-sheet { src: ../../../Classic/Item_Back02.jpg; stor-classic-back2: 0px 0px 190px 177px; }
+@spritesheet classic-stor-back1-sheet   { src: ../../../Classic/Item_back01.jpg;     classic-stor-back1: 0px 0px 190px 256px; }
+@spritesheet classic-stor-back2-sheet   { src: ../../../Classic/Item_Back02.jpg;     classic-stor-back2: 0px 0px 190px 177px; }
+@spritesheet stor-classic-frame-sheet   { src: "art/frame_brass_classic.png";       stor-classic-frame:   0px 0px 836px 1906px; }
+@spritesheet stor-classic-header-sheet  { src: "art/header_plate_classic.png";      stor-classic-header:  0px 0px 628px 100px; }
+@spritesheet stor-classic-grid-sheet    { src: "art/inv_cell_classic.png";          stor-classic-cell:    0px 0px 88px 88px; }
+@spritesheet stor-classic-rim-sheet     { src: "art/slot_rim_classic.png"; resolution: 4x; stor-classic-rim: 0px 0px 128px 128px; stor-classic-rim-inner: 16px 16px 96px 96px; }
+@spritesheet stor-coin-sheet            { src: "../../../newui_item_money.tga";     stor-coin:          5px 4px 19px 18px; }
+@spritesheet stor-classic-exit-sheet    { src: ../../../Classic/Exit_01.jpg;         stor-classic-exit:         0px 0px 24px 24px; }
+@spritesheet stor-classic-exit2-sheet   { src: ../../../Classic/Exit_02.jpg;         stor-classic-exit-pressed: 0px 0px 24px 24px; }
+@spritesheet stor-classic-money1-sheet  { src: ../../../Classic/Money_01.jpg;        stor-classic-money-btn:         0px 0px 24px 24px; }
+@spritesheet stor-classic-money2-sheet  { src: ../../../Classic/Money_02.jpg;        stor-classic-money-btn-pressed: 0px 0px 24px 24px; }
+@spritesheet stor-classic-lock1-sheet   { src: ../../../Classic/Lock_01.jpg;         stor-classic-lock:              0px 0px 24px 24px; }
+@spritesheet stor-classic-lock2-sheet   { src: ../../../Classic/Lock_02.jpg;         stor-classic-lock-pressed:      0px 0px 24px 24px; }
+@spritesheet stor-classic-lock3-sheet   { src: ../../../Classic/Lock_03.jpg;         stor-classic-locked:            0px 0px 24px 24px; }
+@spritesheet stor-classic-lock4-sheet   { src: ../../../Classic/Lock_04.jpg;         stor-classic-locked-pressed:    0px 0px 24px 24px; }
+@spritesheet stor-stacks-sheet {
+	src: "../../../newui_btn_empty_very_small.tga";
+	stor-stacks-up:   0px  0px 53px 23px;
+	stor-stacks-over: 0px 23px 53px 23px;
+	stor-stacks-down: 0px 46px 53px 23px;
+}
+
+.bg-top  { position: absolute; left: 0; top: 0;     width: 190px; height: 256px; decorator: image(classic-stor-back1); image-color: #9e9286; pointer-events: none; }
+.bg-fill { position: absolute; left: 0; top: 256px; width: 190px; height: 177px; decorator: image(classic-stor-back2); image-color: #9e9286; pointer-events: none; }
+
+.classic-frame-overlay {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 190px;
+	height: 433px;
+	decorator: image(stor-classic-frame);
+	pointer-events: none;
+}
+.classic-header-plate {
+	position: absolute;
+	left: 22px;
+	top: 7px;
+	width: 146px;
+	height: 22px;
+	decorator: image(stor-classic-header);
+	pointer-events: none;
+}
 
 #panel {
 	position: absolute;
@@ -13,75 +50,88 @@
 	width: 190px;
 	height: 433px;
 	font-family: "token(font-body)";
+	font-size: calc(var(--text-px, 12px) / var(--root-scale));
 }
+#panel.slot-placed { pointer-events: none; }
 
-.bg-fill, .bg-top, .bg-left, .bg-right, .bg-bottom { position: absolute; pointer-events: none; }
-.bg-top  { left: 0; top: 0;     width: 190px; height: 256px; decorator: image(stor-classic-back1); }
-.bg-fill { left: 0; top: 256px; width: 190px; height: 177px; decorator: image(stor-classic-back2); }
-.bg-right, .bg-bottom { display: none; }
-/* "Zen" left of the bar, on its dark box (the frame piece 0.97 does not need). */
-.bg-left {
-	left: 20px;
-	top: 355px;
-	width: 22px;
-	height: 13px;
-	background-color: #282828;
-	font-size: 11px;
-	font-weight: bold;
-	decorator: text("Zen" #ffdc96 center center);
+#frame_corner_close {
+	display: block;
+	position: absolute;
+	left: 168px;
+	top: 7px;
+	width: 15px;
+	height: 15px;
+	decorator: image(stor-classic-exit);
+	cursor: pointer;
+	pointer-events: auto;
 }
+#frame_corner_close:hover { filter: brightness(1.2); }
+#frame_corner_close:active { decorator: image(stor-classic-exit-pressed); }
 
 #title {
 	position: absolute;
-	/* 0.97: a 120-wide box at x 35, centred. */
-	left: 35px;
-	top: 12px;
-	width: calc(120px * var(--root-scale));
+	left: 22px;
+	top: 10px;
+	width: calc(146px * var(--root-scale));
+	margin-left: calc(73px - 73px * var(--root-scale));
+	overflow: hidden;
 	text-align: center;
-	color: #dcdcdc;
+	transform-origin: center top;
+	font-size: calc(13.5px * var(--root-scale));
+	color: #fbf8f1;
 	font-weight: bold;
-	font-size: 1em;
+	font-effect: outline(1px #000000);
+	pointer-events: none;
 }
-#title.locked { color: rgb(240, 32, 32); }
+#title.locked { color: #ff6b6b; }
 
-@spritesheet stor-classic-money-sheet { src: ../../../Classic/Item_money.jpg; stor-classic-money: 0px 0px 113px 18px; }
+.native-anchor { position: absolute; pointer-events: none; }
+#item_grid, #item_grid_counts { left: 15px; top: 36px; width: calc(8 * var(--item-cell)); height: calc(15 * var(--item-cell)); }
+#item_grid .item-cell-art { width: var(--item-cell); height: var(--item-cell); decorator: image(stor-classic-cell); opacity: 0.72; }
+#item_grid .item-grid-frame { left: -3px; top: -3px; right: -3px; bottom: -3px; decorator: ninepatch(stor-classic-rim, stor-classic-rim-inner); pointer-events: none; }
+#item_grid .igf { display: none; }
+#item_grid_counts .item-count-text { right: 2px; top: auto; bottom: 0; transform-origin: right bottom; font-size: calc(8.6px * var(--root-scale, 1)); }
+
 #money_bg {
 	position: absolute;
-	left: 50px;
-	top: 353px;
-	width: 113px;
-	height: 18px;
-	decorator: image(stor-classic-money);
+	left: 10px;
+	top: 344px;
+	width: 170px;
+	height: 21px;
+	decorator: ninepatch(stor-classic-rim, stor-classic-rim-inner);
+	pointer-events: none;
+}
+.stor-coin {
+	position: absolute;
+	left: 15px;
+	top: 349px;
+	width: 12px;
+	height: 11px;
+	decorator: image(stor-coin);
 	pointer-events: none;
 }
 #zen_text {
 	position: absolute;
-	right: 32px;
-	top: 356px;
-	color: #ffdc96;
+	right: 16px;
+	top: 348px;
+	text-align: right;
 	font-weight: bold;
-	font-size: 1em;
+	font-size: calc(11.4px * var(--root-scale));
+	color: #ffffff;
+	font-effect: outline(1px #000000);
 	white-space: nowrap;
 	pointer-events: none;
 }
-#zen_text.gold-hundred-thousand { color: #00c918; }
-#zen_text.gold-million { color: #ff9600; }
-#zen_text.gold-ten-million { color: #ff0000; }
-@spritesheet stor-classic-money1-sheet { src: ../../../Classic/Money_01.jpg; stor-classic-money-btn: 0px 0px 24px 24px; }
-@spritesheet stor-classic-money2-sheet { src: ../../../Classic/Money_02.jpg; stor-classic-money-btn-pressed: 0px 0px 24px 24px; }
-@spritesheet stor-classic-lock1-sheet { src: ../../../Classic/Lock_01.jpg; stor-classic-lock: 0px 0px 24px 24px; }
-@spritesheet stor-classic-lock2-sheet { src: ../../../Classic/Lock_02.jpg; stor-classic-lock-pressed: 0px 0px 24px 24px; }
-@spritesheet stor-classic-lock3-sheet { src: ../../../Classic/Lock_03.jpg; stor-classic-locked: 0px 0px 24px 24px; }
-@spritesheet stor-classic-lock4-sheet { src: ../../../Classic/Lock_04.jpg; stor-classic-locked-pressed: 0px 0px 24px 24px; }
 
 .stor-btn {
 	position: absolute;
-	top: 390px;
+	top: 396px;
 	width: 24px;
 	height: 24px;
 	cursor: pointer;
 	pointer-events: auto;
 }
+.stor-btn:hover { filter: brightness(1.2); }
 .stor-btn.hidden { display: none; }
 .stor-btn-insert { left: 26px;  decorator: image(stor-classic-money-btn); }
 .stor-btn-take   { left: 76px;  decorator: image(stor-classic-money-btn); }
@@ -92,30 +142,12 @@
 .stor-btn-lock.locked-mode:active { decorator: image(stor-classic-locked-pressed); }
 .stor-btn-expand { display: none; }
 
-.native-anchor { position: absolute; pointer-events: none; }
-#item_grid, #item_grid_counts { left: 15px; top: 50px; width: calc(8 * var(--item-cell)); height: calc(15 * var(--item-cell)); }
-#item_view { height: 473px; }
-
-/* The grid's clicks are native (CInventoryCtrl), so the placed panel takes no pointer events; its
-   controls take their own. (Legacy's rules, which this copy predated.) */
-#panel.slot-placed { pointer-events: none; }
-#panel { font-size: calc(var(--text-px, 12px) / var(--root-scale)); }
-
-/* The unlock menu's button, the game's small empty button, on the money box's second row (the storage fee's, which
-   this server doesn't have). */
-@spritesheet stor-stacks-sheet
-{
-	src: "../../../newui_btn_empty_very_small.tga";
-	stor-stacks-up: 0px 0px 53px 23px;
-	stor-stacks-over: 0px 23px 53px 23px;
-	stor-stacks-down: 0px 46px 53px 23px;
-}
 #btn_stacks {
 	position: absolute;
 	left: 68px;
-	top: 371px;
+	top: 370px;
 	width: 53px;
-	height: 19px;
+	height: 21px;
 	cursor: pointer;
 	pointer-events: auto;
 	decorator: image(stor-stacks-up);
@@ -126,6 +158,8 @@
 .stor-stacks-label {
 	position: absolute;
 	white-space: nowrap;
-	color: rgb(216, 216, 216);
+	color: #ffffff;
+	font-weight: bold;
+	font-effect: outline(1px #000000);
 	pointer-events: none;
 }

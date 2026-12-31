@@ -1775,7 +1775,7 @@ TEST_CASE("EN+VI desktop QC fixes prevent overflow, clipping, tofu glyphs, and o
     CHECK(legacyShopRml.find("<span class=\"text-fit\">{{tax_rate_text}}</span>") != std::string::npos);
     const std::string legacyShopRcss = UI::Tests::ReadFile(root / "themes" / "legacy" / "npc_shop.rcss");
     CHECK(legacyShopRcss.find("width: calc(166px * var(--root-scale));") != std::string::npos);
-    CHECK(legacyShopRcss.find("font-size: 0.56em;") != std::string::npos);
+    CHECK(legacyShopRcss.find("font-size: calc(9.5px * var(--root-scale));") != std::string::npos);
     const std::string modernInvRml = UI::Tests::ReadFile(root / "themes" / "modern" / "my_inventory.rml");
     const std::string modernShopRml = UI::Tests::ReadFile(root / "themes" / "modern" / "npc_shop.rml");
     CHECK(modernInvRml.find("&#9099;") == std::string::npos);

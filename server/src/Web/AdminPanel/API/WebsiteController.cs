@@ -181,7 +181,7 @@ public sealed class WebsiteController(
         var registered = servers.Values.OfType<IGameServer>().OrderBy(s => s.Id).ToArray();
         var hostSettings = this.LoadHostSettings();
         var ct = this.HttpContext?.RequestAborted ?? CancellationToken.None;
-        var worlds = registry.BuildGroupedSnapshot(registered, DateTimeOffset.UtcNow, GetPublicPlayerCount)
+        var worlds = registry.BuildGroupedSnapshot(registered, DateTimeOffset.UtcNow, GetPublicPlayerCount, GetLiveServerRates)
             .Where(w => HnmoSeasonInstance.TryParse(w.Season, out var canonical)
                 && HnmoSeasonInstance.IsEnabled(hostSettings, canonical))
             .ToArray();
@@ -464,6 +464,18 @@ public sealed class WebsiteController(
                 ? server.CurrentConnections
                 : 0;
 
+    private static (double ExperienceRate, double MasterExperienceRate, double DropRate, double ZenRate)? GetLiveServerRates(IGameServer server)
+    {
+        if (server is not IGameServerContextProvider provider)
+        {
+            return null;
+        }
+
+        var context = provider.Context;
+        var (dropRate, zenRate) = GameServerRateStore.OpenDefault().GetRates(context.Id);
+        return (context.ExperienceRate, context.MasterExperienceRate, dropRate, zenRate);
+    }
+
     /// <summary>Resolves the application version from <c>VERSION</c> or <c>version.json</c> above <paramref name="baseDirectory"/>.</summary>
     /// <param name="baseDirectory">Optional starting directory; defaults to the application base directory.</param>
     /// <returns>The resolved semantic version string.</returns>
@@ -618,7 +630,7 @@ public sealed class WebsiteController(
         var fallbackWorldNameEn = string.IsNullOrWhiteSpace(configuredBrandName) ? "World 1" : configuredBrandName;
         var fallbackWorldNameVi = string.IsNullOrWhiteSpace(configuredBrandName) ? "Thế giới 1" : configuredBrandName;
         var registry = worldRegistry ?? CreateDefaultWorldRegistry();
-        var worlds = registry.BuildGroupedSnapshot(running.Cast<IGameServer>(), nowUtc, GetPublicPlayerCount);
+        var worlds = registry.BuildGroupedSnapshot(running.Cast<IGameServer>(), nowUtc, GetPublicPlayerCount, GetLiveServerRates);
         ApplyHostBrandToDefaultMainWorld(worlds, configuredBrandName);
         var worldByServerId = worlds
             .SelectMany(w => w.Servers.Select(s => (ServerId: s.Id, World: w)))
