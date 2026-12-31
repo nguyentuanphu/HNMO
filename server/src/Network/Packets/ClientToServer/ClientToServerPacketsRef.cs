@@ -23366,8 +23366,9 @@ public readonly ref struct HnmoClientDeviceRef
     /// </summary>
     /// <param name="packet">The packet as struct.</param>
     /// <returns>The packet as byte span.</returns>
-    public static implicit operator Span<byte>(HnmoClientDeviceRef packet) => packet._data;
+    public static implicit operator Span<byte>(HnmoClientDeviceRef packet) => packet._data; 
 }
+
 
 /// <summary>
 /// Is sent by the client when: The character window is open: when it opens and then once a second.
@@ -23442,5 +23443,5 @@ public readonly ref struct HnmoCharacterValuesRequestRef
     /// </summary>
     /// <param name="packet">The packet as struct.</param>
     /// <returns>The packet as byte span.</returns>
-    public static implicit operator Span<byte>(HnmoCharacterValuesRequestRef packet) => packet._data;
+    public static implicit operator Span<byte>(HnmoCharacterValuesRequestRef packet) => packet._data; 
 }
