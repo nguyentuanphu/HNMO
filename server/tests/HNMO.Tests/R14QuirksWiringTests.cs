@@ -137,17 +137,64 @@ public sealed class R14QuirksWiringTests
         Assert.That((bool)method.Invoke(handler, [item])!, Is.False);
     }
 
-    /// <summary>ClassicRules +15 gate blocks +12..+15 recipes when ClassicAllowPlus15Items is OFF.</summary>
+    /// <summary>ClassicRules +15 gate keeps +15 allowed by default (1.0.9 parity) and blocks +12..+15 only when Hub is ON and host disables ClassicAllowPlus15Items.</summary>
     [Test]
-    public void ClassicPlus15Gate_DefaultsToMaxLevel11()
+    public void ClassicPlus15Gate_DefaultsToAllowedFor109Parity_AndBlocksWhenHostDisables()
     {
         ClassicRules.ActiveOverride = true;
+        Assert.That(new ClassicQuirksConfig().ClassicAllowPlus15Items, Is.True);
         Assert.That(
             ClassicQuirksEvaluator.GetClassicMaxUpgradeLevel(isAllowPlus15Active: false),
             Is.EqualTo(ClassicQuirksEvaluator.DefaultClassicMaxUpgradeLevel));
         Assert.That(
             ClassicQuirksEvaluator.GetClassicMaxUpgradeLevel(isAllowPlus15Active: true),
             Is.EqualTo(ClassicQuirksEvaluator.ExpandedClassicMaxUpgradeLevel));
+
+        var hubOn = new EffectiveFeaturePolicyState(
+            FeaturePolicyStatus.Valid,
+            IsVerified: true,
+            EnforceFeatureGates: true,
+            GlobalDisable: Array.Empty<string>(),
+            EnabledFeatures: [ClassicQuirksEvaluator.HubSwitchKey],
+            DisabledFeatures: Array.Empty<string>(),
+            Revision: 1,
+            IssuedAt: DateTimeOffset.UtcNow.AddMinutes(-1),
+            ExpiresAt: DateTimeOffset.UtcNow.AddDays(1),
+            Message: "ok");
+        try
+        {
+            ClassicQuirksEvaluator.PolicyProviderOverride = () => hubOn;
+            ClassicQuirksEvaluator.HostConfigOverride = new ClassicQuirksConfig();
+            Assert.That(ClassicQuirksEvaluator.IsCurrentPlus15Allowed("classic"), Is.True);
+
+            ClassicQuirksEvaluator.HostConfigOverride = new ClassicQuirksConfig { ClassicAllowPlus15Items = false };
+            Assert.That(ClassicQuirksEvaluator.IsCurrentPlus15Allowed("classic"), Is.False);
+        }
+        finally
+        {
+            ClassicQuirksEvaluator.ResetOverrides();
+        }
+    }
+
+    /// <summary>Measures 1,000,000 hot-path calls to DeveloperHub.EvaluateFeaturePolicy() and QuirksAndFunSettingsStore.Load().</summary>
+    [Test]
+    public void HotPathPolicyAndSettingsLoad_OneMillionCalls_Benchmark()
+    {
+        var policy = DeveloperHub.EvaluateFeaturePolicy();
+        var doc = QuirksAndFunSettingsStore.Load();
+        Assert.That(policy, Is.Not.Null);
+        Assert.That(doc, Is.Not.Null);
+
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        for (var i = 0; i < 1_000_000; i++)
+        {
+            _ = DeveloperHub.EvaluateFeaturePolicy();
+            _ = QuirksAndFunSettingsStore.Load();
+        }
+
+        sw.Stop();
+        TestContext.Progress.WriteLine($"BENCHMARK 1M EvaluateFeaturePolicy+QuirksLoad: {sw.Elapsed.TotalMilliseconds:F1} ms");
+        Assert.That(sw.Elapsed.TotalMilliseconds, Is.LessThan(2000d));
     }
 
     /// <summary>Classic agility bug simulation alters attack speed cadence when ClassicAgilityBugSimulation is ON vs OFF.</summary>

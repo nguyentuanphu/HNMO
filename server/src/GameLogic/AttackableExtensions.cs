@@ -504,7 +504,9 @@ public static class AttackableExtensions
             duration = new HNMO.AttributeSystem.ConstantElement((float)chosen.TotalSeconds, duration.AggregateType);
         }
 
-        if (skillEntry.Skill.Number == 48 && powerUps is not null)
+        if (skillEntry.Skill.Number == 48
+            && powerUps is not null
+            && SeasonRules.S6S9QuirksEvaluator.IsToggleActive(seasonKey, policy, s6S9Cfg, static c => c.LegacyManaShieldAndSwellLifeUncapped))
         {
             var baseHp = Math.Max(1, (int)target.Attributes[Stats.MaximumHealth]);
             powerUps = powerUps.Select(pu =>

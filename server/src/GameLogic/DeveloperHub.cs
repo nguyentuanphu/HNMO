@@ -495,6 +495,19 @@ public static partial class DeveloperHub
             }
             else
             {
+                if (useSharedCache
+                    && _cachedFeaturePolicy is { } fastCached
+                    && fastCached.Epoch == epochBefore
+                    && utcOffset <= fastCached.ValidUntilUtc
+                    && (Environment.TickCount64 - fastCached.CachedAtTickMs) < 1000
+                    && string.Equals(fastCached.StateFile, file, StringComparison.Ordinal)
+                    && string.Equals(fastCached.MachineId, machineId, StringComparison.Ordinal)
+                    && string.Equals(fastCached.LegacyMachineId, legacyMachineId, StringComparison.Ordinal)
+                    && ReferenceEquals(fastCached.TestKeyPem, overridePem))
+                {
+                    return fastCached.State;
+                }
+
                 try
                 {
                     fileExists = File.Exists(file);
@@ -642,6 +655,7 @@ public static partial class DeveloperHub
                         legacyMachineId,
                         overridePem,
                         validUntil,
+                        Environment.TickCount64,
                         effective);
                 }
             }
@@ -1512,6 +1526,7 @@ public static partial class DeveloperHub
         string LegacyMachineId,
         byte[]? TestKeyPem,
         DateTimeOffset ValidUntilUtc,
+        long CachedAtTickMs,
         HNMO.Integrity.EffectiveFeaturePolicyState State);
 
     private sealed record PersistedPolicySnapshot(

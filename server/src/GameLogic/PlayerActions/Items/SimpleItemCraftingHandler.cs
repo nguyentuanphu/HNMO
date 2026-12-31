@@ -312,7 +312,7 @@ public class SimpleItemCraftingHandler : BaseItemCraftingHandler
     {
         if (PlugIns.ClassicRules.Active
             && this.CraftingNumber is 22 or 23 or 49 or 50
-            && !Classic.ClassicQuirksEvaluator.IsCurrentToggleActive(static c => c.ClassicAllowPlus15Items))
+            && !Classic.ClassicQuirksEvaluator.IsCurrentPlus15Allowed())
         {
             return ValueTask.FromResult<CraftingResult?>(CraftingResult.IncorrectMixItems);
         }

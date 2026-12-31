@@ -29,7 +29,7 @@ public static class ItemExtensions
     {
         if (HNMO.GameLogic.PlugIns.ClassicRules.Active
             && !HNMO.GameLogic.Classic.ClassicQuirksEvaluator.IsClassicPlus15GlowEnabled(
-                HNMO.GameLogic.Classic.ClassicQuirksEvaluator.IsCurrentToggleActive(static c => c.ClassicAllowPlus15Items)))
+                HNMO.GameLogic.Classic.ClassicQuirksEvaluator.IsCurrentPlus15Allowed()))
         {
             itemLevel = Math.Min(itemLevel, HNMO.GameLogic.Classic.ClassicQuirksEvaluator.DefaultClassicMaxUpgradeLevel);
         }
