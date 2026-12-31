@@ -1580,14 +1580,18 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     private DetailedLifecycleOutcome BuildPortInUseOutcome(int connectPort)
     {
         var owner = PortOwner.Describe(connectPort);
-        var portMsgEn =
-            $"Another program uses port {connectPort}"
-            + (owner is null ? " (another HNMO folder, or a game server started by hand)" : $": {owner}")
-            + ". Close it (Task Manager: \".NET Host\" / \"dotnet\" / \"HNMO\"), or restart the computer, then start HNMO again.";
-        var portMsgVi =
-            $"Một chương trình khác đang dùng cổng {connectPort}"
-            + (owner is null ? string.Empty : $": {owner}")
-            + ". Hãy tắt nó (Task Manager) hoặc khởi động lại máy, rồi bật lại HNMO.";
+        var ownerPid = PortOwner.ListeningPid(connectPort);
+        var stalePlan = StalePortAndSaveWriteRecovery.EvaluateStalePort(connectPort, portOccupied: true, ownerPid, owner);
+        var portMsgEn = stalePlan.StaleServerDetected
+            ? stalePlan.MessageEn
+            : $"Another program uses port {connectPort}"
+              + (owner is null ? " (another HNMO folder, or a game server started by hand)" : $": {owner}")
+              + ". Close it (Task Manager: \".NET Host\" / \"dotnet\" / \"HNMO\"), or restart the computer, then start HNMO again.";
+        var portMsgVi = stalePlan.StaleServerDetected
+            ? stalePlan.MessageVi
+            : $"Một chương trình khác đang dùng cổng {connectPort}"
+              + (owner is null ? string.Empty : $": {owner}")
+              + ". Hãy tắt nó (Task Manager) hoặc khởi động lại máy, rồi bật lại HNMO.";
         var portMsg = $"{portMsgEn} / {portMsgVi}";
         this.LastError = portMsg;
         this._lastPrimaryError = portMsg;

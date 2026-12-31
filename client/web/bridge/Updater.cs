@@ -4286,10 +4286,9 @@ internal static class UpdaterHostToken
         // in its environment is the old one once HNMO has started again.
         try
         {
-            var text = File.ReadAllText(Path.Combine(saveDir, HostSetupSecret.FileName)).Trim();
-            if (text.Length > 0)
+            if (HNMO.Web.HostLauncherSessionRecovery.ReadLatestHostToken(saveDir) is { } token)
             {
-                return text;
+                return token;
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
