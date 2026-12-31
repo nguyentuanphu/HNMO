@@ -3221,7 +3221,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     message: (text) => chat.add(text, 'system'),
     onRequestPolicy: () => connection.send('ClientToServer', 'HnmoUltimateAutoPlayRequest', {}),
     onAutoPickSkills,
-    onOpenSettings: () => { void settingsWindow.toggleTab(4); },
+    onOpenSettings: () => { void settingsWindow.toggleTab(3); },
   });
   settingsWindow.attachExtras({
     extras: autoPlayExtras,
@@ -3634,8 +3634,8 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     if (!realmFeatures().muHelper) return;
     if (event.key === 'Home') { event.preventDefault(); autoPlay.toggle(); }
     const pressedLetter = letterOf(event);
-    if (pressedLetter === 'Z' && event.altKey && !event.ctrlKey && !event.metaKey) { event.preventDefault(); void settingsWindow.toggleTab(4); }
-    else if (pressedLetter === 'Z' && event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) { event.preventDefault(); void settingsWindow.toggleTab(3); }
+    if (pressedLetter === 'Z' && event.altKey && !event.ctrlKey && !event.metaKey) { event.preventDefault(); void settingsWindow.toggleTab(3); }
+    else if (pressedLetter === 'Z' && event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) { event.preventDefault(); void settingsWindow.toggleTab(4); }
     else if (isPlainKey(event, 'Z')) { event.preventDefault(); void settingsWindow.toggle(); }
   });
   hud.setSkills({
