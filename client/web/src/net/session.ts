@@ -173,7 +173,7 @@ export async function withProbeAbort<T>(connection: Connection, signal: AbortSig
       onAbort = () => reject(new DOMException('Aborted', 'AbortError'));
       signal.addEventListener('abort', onAbort, { once: true });
     }
-    if (timeoutMs > 0) timer = setTimeout(() => reject(new ConnectionError('No answer from the game server.')), timeoutMs);
+    if (timeoutMs > 0) timer = setTimeout(() => reject(new ConnectionError('Connection was temporarily interrupted. Please check your network and try again.')), timeoutMs);
   });
   ended.catch(() => undefined);
   const task = work(connection);
