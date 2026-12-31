@@ -3412,7 +3412,7 @@
     <value>Trợ lý AI (/ask)</value>
   </data>
   <data name="AskAiChatCommandPlugIn_Description" xml:space="preserve">
-    <value>Trả lời câu hỏi người chơi theo cấu hình server hiện tại (EN/VI).</value>
+    <value>Xử lý lệnh chat '/ask câu hỏi'. Trả lời câu hỏi người chơi theo cấu hình server hiện tại (EN/VI).</value>
   </data>
   <data name="AskAiChatCommandConfiguration_HostEnabled_Name" xml:space="preserve">
     <value>Bật trợ lý AI /ask</value>

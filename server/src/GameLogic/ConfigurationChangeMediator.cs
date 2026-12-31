@@ -24,7 +24,8 @@ public class ConfigurationChangeMediator : IConfigurationChangeMediator, IConfig
         /// <summary>
         /// Raises the <see cref="ChangeRegistration{TConfig}"/> event.
         /// </summary>
-        ValueTask RaiseOnChangeAsync();
+        /// <param name="changedConfig">Optional updated configuration instance.</param>
+        ValueTask RaiseOnChangeAsync(object? changedConfig = null);
 
         /// <summary>
         /// Raises the <see cref="ChangeRegistration{TConfig}"/> event.
@@ -49,6 +50,12 @@ public class ConfigurationChangeMediator : IConfigurationChangeMediator, IConfig
     public IDisposable RegisterObject<TConfig, T>(TConfig config, T obj, Func<Action, TConfig, T, ValueTask>? onChange = null, Func<TConfig, T, ValueTask>? onDelete = null)
         where T : class
         where TConfig : class
+        => this.RegisterObject(config, obj, onChange, onDelete, passUpdatedConfiguration: false);
+
+    /// <inheritdoc />
+    public IDisposable RegisterObject<TConfig, T>(TConfig config, T obj, Func<Action, TConfig, T, ValueTask>? onChange, Func<TConfig, T, ValueTask>? onDelete, bool passUpdatedConfiguration)
+        where T : class
+        where TConfig : class
     {
         var registration = (ChangeRegistration<TConfig>)this._registrations.AddOrUpdate(
             config.GetId(),
@@ -57,7 +64,14 @@ public class ConfigurationChangeMediator : IConfigurationChangeMediator, IConfig
 
         if (onChange is not null)
         {
-            registration.OnChange += InvokeOnChangeAsync;
+            if (passUpdatedConfiguration)
+            {
+                registration.OnUpdatedChange += InvokeOnChangeAsync;
+            }
+            else
+            {
+                registration.OnChange += InvokeOnChangeAsync;
+            }
         }
 
         if (onDelete is not null)
@@ -70,6 +84,7 @@ public class ConfigurationChangeMediator : IConfigurationChangeMediator, IConfig
             if (onChange is not null)
             {
                 registration.OnChange -= InvokeOnChangeAsync;
+                registration.OnUpdatedChange -= InvokeOnChangeAsync;
             }
 
             if (onDelete is not null)
@@ -86,6 +101,7 @@ public class ConfigurationChangeMediator : IConfigurationChangeMediator, IConfig
                 () =>
                 {
                     registration.OnChange -= InvokeOnChangeAsync;
+                    registration.OnUpdatedChange -= InvokeOnChangeAsync;
                     if (onDelete is not null)
                     {
                         registration.OnDelete -= InvokeOnDeleteAsync;
@@ -124,7 +140,7 @@ public class ConfigurationChangeMediator : IConfigurationChangeMediator, IConfig
     {
         if (this._registrations.TryGetValue(id, out var registration))
         {
-            await registration.RaiseOnChangeAsync().ConfigureAwait(false);
+            await registration.RaiseOnChangeAsync(configuration).ConfigureAwait(false);
         }
     }
 
@@ -172,9 +188,14 @@ public class ConfigurationChangeMediator : IConfigurationChangeMediator, IConfig
         }
 
         /// <summary>
-        /// Occurs when a config has been changed.
+        /// Occurs when a config has been changed (receives the originally registered instance).
         /// </summary>
         public event AsyncEventHandler<TConfig>? OnChange;
+
+        /// <summary>
+        /// Occurs when a config has been changed (receives the updated configuration instance).
+        /// </summary>
+        public event AsyncEventHandler<TConfig>? OnUpdatedChange;
 
         /// <summary>
         /// Occurs when a config has been deleted.
@@ -187,9 +208,11 @@ public class ConfigurationChangeMediator : IConfigurationChangeMediator, IConfig
         private TConfig Configuration { get; }
 
         /// <inheritdoc />
-        public async ValueTask RaiseOnChangeAsync()
+        public async ValueTask RaiseOnChangeAsync(object? changedConfig = null)
         {
             await this.OnChange.SafeInvokeAsync(this.Configuration).ConfigureAwait(false);
+            var target = changedConfig is TConfig typed ? typed : this.Configuration;
+            await this.OnUpdatedChange.SafeInvokeAsync(target).ConfigureAwait(false);
         }
 
         /// <inheritdoc />
@@ -204,6 +227,7 @@ public class ConfigurationChangeMediator : IConfigurationChangeMediator, IConfig
             base.Dispose(disposing);
             this.OnDelete = null;
             this.OnChange = null;
+            this.OnUpdatedChange = null;
         }
     }
 

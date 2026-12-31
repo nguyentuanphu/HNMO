@@ -3183,7 +3183,7 @@
     <value>AI Helper (/ask)</value>
   </data>
   <data name="AskAiChatCommandPlugIn_Description" xml:space="preserve">
-    <value>Answers player questions using live server configuration (EN/VI).</value>
+    <value>Handles the chat command '/ask question'. Answers player questions using live server configuration (EN/VI).</value>
   </data>
   <data name="AskAiChatCommandConfiguration_HostEnabled_Name" xml:space="preserve">
     <value>Enable /ask AI Helper</value>
