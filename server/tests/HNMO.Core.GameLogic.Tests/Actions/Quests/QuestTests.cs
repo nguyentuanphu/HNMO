@@ -436,15 +436,15 @@ internal class QuestTests : ActionTestBase
     /// <param name="money">The money.</param>
     /// <param name="realm">The season.</param>
     /// <param name="expected">What the client is told.</param>
-    [TestCase(41, 5, 4, 350, 3000000, RealmKind.SeasonSix, "money 0,map")]
-    [TestCase(41, 0, 5, 350, 3000001, RealmKind.SeasonNine, "money 1,map")]
-    [TestCase(41, 6, 5, 400, 3000000, RealmKind.SeasonSix, "money 0,map")]
+    [TestCase(41, 5, 4, 350, 3000000, RealmKind.SeasonSix, "money 0,closed 7,map")]
+    [TestCase(41, 0, 5, 350, 3000001, RealmKind.SeasonNine, "money 1,closed 7,map")]
+    [TestCase(41, 6, 5, 400, 3000000, RealmKind.SeasonSix, "money 0,closed 7,map")]
     [TestCase(41, 4, 3, 400, 3000000, RealmKind.SeasonSix, "")]
     [TestCase(41, 0, 0, 400, 3000000, RealmKind.SeasonSix, "")]
     [TestCase(41, 5, 4, 349, 3000000, RealmKind.SeasonSix, "BlueNormal: Your level is too low to enter this map.")]
     [TestCase(41, 5, 4, 350, 2999999, RealmKind.SeasonSix, "BlueNormal: You don't have enough Zen to enter Barracks.")]
     [TestCase(41, 5, 4, 350, 3000000, RealmKind.Classic, "BlueNormal: This map isn't available here.")]
-    [TestCase(42, 6, 5, 400, 0, RealmKind.SeasonSix, "map")]
+    [TestCase(42, 6, 5, 400, 0, RealmKind.SeasonSix, "closed 7,map")]
     [TestCase(42, 5, 4, 400, 0, RealmKind.SeasonSix, "")]
     [TestCase(42, 6, 5, 399, 0, RealmKind.SeasonSix, "BlueNormal: Your level is too low to enter this map.")]
     public async Task QuestMapAsync(int map, int active, int finished, int level, int money, RealmKind realm, string expected)

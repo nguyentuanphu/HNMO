@@ -435,7 +435,9 @@ public static class SharedCoinCoordinator
             logger?.LogWarning(exception, "Could not clean up expired cross-season session marks.");
         }
 
-        return new(true, prepared.Count, committed, rolledBack, skippedActive, indeterminate, otherRealmPrepared.Count);
+        var report = new SharedCoinRecoveryReport(true, prepared.Count, committed, rolledBack, skippedActive, indeterminate, otherRealmPrepared.Count);
+        SharedCoinRecoveryStatus.Record(resolvedRealm, report, DateTime.UtcNow);
+        return report;
     }
 
     /// <summary>Periodically runs <see cref="RecoverAsync"/> on the supplied interval until <paramref name="cancellationToken"/> is cancelled.</summary>

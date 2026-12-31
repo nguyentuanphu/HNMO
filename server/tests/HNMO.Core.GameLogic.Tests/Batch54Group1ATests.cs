@@ -35,6 +35,108 @@ internal sealed class Batch54Group1ATests
     public void TearDown() => SharedAccountStore.Current = this._previousStore;
 
     /// <summary>
+    /// Point 4 (Item 1): Two real <see cref="ItemCraftAction.MixItemsAsync"/> calls in a row without closing the window,
+    /// followed by a second real forced save (<c>ignoreDefer: true</c>), keep every crafted result and leftover item
+    /// inside the committed snapshot at <see cref="StorageLayout.NoSlot"/> without losing any item.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task Item1_TwoConsecutiveRealCraftsWithoutClosingAndSecondSavePreserveAllItemsAsync()
+    {
+        var snapshots = new List<(int Money, List<(Item Item, byte Slot)> Items)>();
+        Player? activePlayer = null;
+        var world = new PlayerWorld();
+        world.PersistenceContextProvider = HookProvider.Create(
+            onSave: () =>
+            {
+                if (activePlayer?.SelectedCharacter?.Inventory is { } inv)
+                {
+                    snapshots.Add((inv.Money, inv.Items.Select(i => (i, i.ItemSlot)).ToList()));
+                }
+
+                return true;
+            });
+
+        var inputDef = CreateDef(12, 15, "Jewel of Chaos");
+        var outputDef = CreateDef(12, 1, "Wings of Heaven");
+
+        var settings = new Model.SimpleCraftingSettings
+        {
+            Id = Guid.NewGuid(),
+            Money = 100_000,
+            SuccessPercent = 100,
+            MaximumSuccessPercent = 100,
+            ResultItemSelect = ResultItemSelection.All,
+        };
+        var reqInput = new Model.ItemCraftingRequiredItem
+        {
+            Id = Guid.NewGuid(),
+            MinimumAmount = 1,
+            MaximumAmount = 1,
+            SuccessResult = MixResult.Disappear,
+            FailResult = MixResult.Disappear,
+        };
+        reqInput.PossibleItems.Add(inputDef);
+        settings.RequiredItems.Add(reqInput);
+        settings.ResultItems.Add(new Model.ItemCraftingResultItem { Id = Guid.NewGuid(), ItemDefinition = outputDef });
+
+        var crafting = new Model.ItemCrafting
+        {
+            Id = Guid.NewGuid(),
+            Number = 89,
+            ItemCraftingHandlerClassName = typeof(SimpleItemCraftingHandler).FullName!,
+            SimpleCraftingSettings = settings,
+        };
+
+        var npcDef = new Model.MonsterDefinition { Id = Guid.NewGuid(), Number = 238, NpcWindow = NpcWindow.ChaosMachine };
+        npcDef.ItemCraftings.Add(crafting);
+
+        var (player, _) = await world.EnterAsync(CreateNamedCharacter(world, "MixTwice")).ConfigureAwait(false);
+        activePlayer = player;
+        await using var dp = player.ConfigureAwait(false);
+
+        player.Inventory!.ItemStorage.Money = 1_000_000;
+        var input1 = CreateItem(12, inputDef);
+        var input2 = CreateItem(13, inputDef);
+        Assert.That(await player.Inventory.AddItemAsync(12, input1).ConfigureAwait(false), Is.True);
+        Assert.That(await player.Inventory.AddItemAsync(13, input2).ConfigureAwait(false), Is.True);
+
+        var npc = CreateNpc(world.FirstMap, npcDef, player.Position);
+        await world.FirstMap.AddAsync(npc).ConfigureAwait(false);
+        await new TalkNpcAction().TalkToNpcAsync(player, npc).ConfigureAwait(false);
+        await new MoveItemAction().MoveItemAsync(player, 12, Storages.Inventory, 0, Storages.ChaosMachine).ConfigureAwait(false);
+
+        snapshots.Clear();
+        var craftAction = new ItemCraftAction();
+        var saveMix = typeof(Player).GetMethod("SaveProgressAfterMixAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        await craftAction.MixItemsAsync(player, 89, 0).ConfigureAwait(false);
+        var result1 = player.TemporaryStorage!.Items.Single(x => x.Definition == outputDef);
+        var result1Slot = result1.ItemSlot;
+
+        // Force a real second save while result1 is still inside the open crafting window.
+        Assert.That(await ((ValueTask<bool>)saveMix.Invoke(player, null)!).ConfigureAwait(false), Is.True);
+        Assert.That(snapshots[^1].Items, Has.Some.Matches<(Item Item, byte Slot)>(x => ReferenceEquals(x.Item, result1) && x.Slot == StorageLayout.NoSlot));
+
+        // Move result1 to bag slot 14 and run mix #2 without closing the Chaos Machine window.
+        await new MoveItemAction().MoveItemAsync(player, result1Slot, Storages.ChaosMachine, 14, Storages.Inventory).ConfigureAwait(false);
+        await new MoveItemAction().MoveItemAsync(player, 13, Storages.Inventory, 0, Storages.ChaosMachine).ConfigureAwait(false);
+        await craftAction.MixItemsAsync(player, 89, 0).ConfigureAwait(false);
+        var result2 = player.TemporaryStorage.Items.Single(x => x.Definition == outputDef);
+
+        // Force another real save while result2 is still inside the open crafting window and result1 is in bag slot 14.
+        Assert.That(await ((ValueTask<bool>)saveMix.Invoke(player, null)!).ConfigureAwait(false), Is.True);
+
+        Assert.That(snapshots, Has.Count.GreaterThanOrEqualTo(4));
+        var finalSnapshot = snapshots[^1];
+        Assert.Multiple(() =>
+        {
+            Assert.That(finalSnapshot.Money, Is.EqualTo(800_000));
+            Assert.That(finalSnapshot.Items, Has.Some.Matches<(Item Item, byte Slot)>(x => ReferenceEquals(x.Item, result1) && x.Slot == 14));
+            Assert.That(finalSnapshot.Items, Has.Some.Matches<(Item Item, byte Slot)>(x => ReferenceEquals(x.Item, result2) && x.Slot == StorageLayout.NoSlot));
+        });
+    }
+
+    /// <summary>
     /// Item 1: After a mix at any crafting NPC, <c>ItemCraftAction.MixItemsAsync</c> persists the bag (consumed items removed),
     /// deducted Zen fee, crafted result, and leftover items together in the same save using <see cref="StorageLayout.NoSlot"/>,
     /// while leaving the live temporary crafting window unchanged.

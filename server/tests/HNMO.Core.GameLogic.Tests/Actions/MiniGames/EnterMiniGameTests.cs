@@ -92,7 +92,8 @@ internal sealed class EnterMiniGameTests : MiniGameTestBase
             var isIn = result == EnterResult.Success;
             var fee = isIn ? this.Get(type, level).EntranceFee : 0;
             var ticketLog = left > 0 ? $"durability {left} by use" : "removed 12";
-            Assert.That(log, Is.EqualTo(isIn ? $"{(fee > 0 ? $"money {money - fee}, " : string.Empty)}{ticketLog}, map, {type} Success" : $"{type} {result}"), $"{id} {realm}");
+            var dialogLog = type == IT ? "closed 7, " : string.Empty;
+            Assert.That(log, Is.EqualTo(isIn ? $"{(fee > 0 ? $"money {money - fee}, " : string.Empty)}{ticketLog}, {dialogLog}map, {type} Success" : $"{type} {result}"), $"{id} {realm}");
             Assert.That((this.Player.Money, this.Player.Inventory!.GetItem(Bag)?.Durability ?? 0), Is.EqualTo((money - fee, left)));
             Assert.That(this.Player.Inventory.GetItem(Bag), left > 0 ? Is.SameAs(item) : Is.Null);
             await this.Player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
@@ -249,7 +250,7 @@ internal sealed class EnterMiniGameTests : MiniGameTestBase
         this.Get(KA, 0).Entrance!.Map!.MapRequirements.Add(ModelBuilder.Requirement(Stats.CurrentHealth, 1000));
         this.SetLevel(level);
         await this.TalkAsync(NpcWindow.DevilSquare).ConfigureAwait(false);
-        Assert.That(await this.EnterGameAsync(KA, 0).ConfigureAwait(false), Is.EqualTo(isTower ? "map, Kanturu Success" : "Kanturu Failed"));
+        Assert.That(await this.EnterGameAsync(KA, 0).ConfigureAwait(false), Is.EqualTo(isTower ? "closed 7, map, Kanturu Success" : "Kanturu Failed"));
         Assert.That(result == EnterResult.Success, Is.EqualTo(this.Player.CurrentMiniGame is not null));
     }
 
@@ -369,7 +370,7 @@ internal sealed class EnterMiniGameTests : MiniGameTestBase
 
         this.SetLevel(definition.MinimumCharacterLevel);
         await this.TalkAsync(window).ConfigureAwait(false);
-        Assert.That(await this.EnterGameAsync(type, level).ConfigureAwait(false), Is.EqualTo(isIn ? $"{(type == MiniGameType.Doppelganger ? "removed 12, " : null)}map, {type} Success" : $"{type} Failed"));
+        Assert.That(await this.EnterGameAsync(type, level).ConfigureAwait(false), Is.EqualTo(isIn ? $"{(type == MiniGameType.Doppelganger ? "removed 12, " : null)}closed 7, map, {type} Success" : $"{type} Failed"));
         Assert.That(this.Player.Money, Is.EqualTo(500));
     }
 

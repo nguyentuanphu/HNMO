@@ -48,6 +48,9 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
     /// <summary>Gets or sets a predicate checked inside the save lock to defer saves while items are detached from the stored bag.</summary>
     internal Func<bool>? ShouldDeferSave { get; set; }
 
+    /// <summary>Gets or sets a callback invoked immediately before saving changes, disposed once saving completes or throws.</summary>
+    internal Func<IDisposable?>? PrepareSave { get; set; }
+
     /// <summary>Gets or sets a predicate indicating whether this player has unsaved shared coin changes.</summary>
     internal Func<bool>? HasUnsavedSharedCoins { get; set; }
 
@@ -143,6 +146,7 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
             }
 
             var hasBegun = false;
+            using var saveScope = this.PrepareSave?.Invoke();
             try
             {
                 this.MakeChanges();

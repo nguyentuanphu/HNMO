@@ -394,6 +394,7 @@ public class LoginAction
             if (mirroredCoins is { } coins)
             {
                 SharedCoinCoordinator.SetBaseline(account, coins);
+                player.MarkCoinBaselineKnown(account);
             }
 
             player.Account = account;
@@ -602,6 +603,7 @@ public class LoginAction
         if (mirroredCoins is { } coins)
         {
             SharedCoinCoordinator.SetBaseline(account, coins);
+            player.MarkCoinBaselineKnown(account);
         }
 
         player.Account = account;

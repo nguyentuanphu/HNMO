@@ -448,7 +448,6 @@ public sealed class RealmHost(HostExtensions? extensions = null)
             }
             else
             {
-                SharedCoinRecoveryStatus.Record(realmId, report, DateTime.UtcNow);
                 if (report.FoundCount > 0 || report.OtherRealmFoundCount > 0)
                 {
                     logger.LogInformation(

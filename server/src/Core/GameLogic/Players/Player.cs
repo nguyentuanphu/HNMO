@@ -97,6 +97,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             HasUnsavedSharedCoins = this.HasUnsavedSharedCoinChanges,
             PairSaveRefusedForCoins = () => this.ShowMessage(() => PlayerMessage.SharedCoinsMustSyncBeforeTrade),
             ShouldDeferSave = () => this._loaded?.Temporary.Items.Count > 0,
+            PrepareSave = this.AttachTemporaryItemsForSave,
             SaveDeferred = () => Interlocked.Exchange(ref this._savePendingWhileOffered, 1),
             UnknownSaveOutcome = () =>
             {
@@ -1066,47 +1067,11 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     /// item currently in <see cref="TemporaryStorage"/> together inside the same save using <see cref="StorageLayout.NoSlot"/>.
     /// </summary>
     /// <returns><c>false</c> if it wasn't saved.</returns>
-    internal ValueTask<bool> SaveProgressAfterMixAsync() => this._persistence.RunExclusiveAsync(async () =>
-    {
-        var shadowAdded = new List<(Item Item, byte Slot)>();
-        var loaded = this._loaded;
-        if (loaded is not null && loaded.Temporary.Items.Count > 0)
-        {
-            var invItems = loaded.Inventory.ItemStorage.Items;
-            lock (loaded.Inventory.ItemStorage)
-            {
-                foreach (var item in loaded.Temporary.Items)
-                {
-                    if (!invItems.Contains(item))
-                    {
-                        shadowAdded.Add((item, item.ItemSlot));
-                        item.ItemSlot = StorageLayout.NoSlot;
-                        invItems.Add(item);
-                    }
-                }
-            }
-        }
+    internal ValueTask<bool> SaveProgressAfterMixAsync() => this._persistence.SaveAsync(ignoreDefer: true);
 
-        try
-        {
-            return await this._persistence.SaveAsync(ignoreDefer: true).ConfigureAwait(false);
-        }
-        finally
-        {
-            if (loaded is not null && shadowAdded.Count > 0)
-            {
-                var invItems = loaded.Inventory.ItemStorage.Items;
-                lock (loaded.Inventory.ItemStorage)
-                {
-                    foreach (var (item, slot) in shadowAdded)
-                    {
-                        invItems.Remove(item);
-                        item.ItemSlot = slot;
-                    }
-                }
-            }
-        }
-    });
+    /// <summary>Records that the coin baseline for <paramref name="account"/> was established explicitly during login or load.</summary>
+    /// <param name="account">The account whose baseline is known.</param>
+    internal void MarkCoinBaselineKnown(Account account) => this._baselineAccount = account;
 
     /// <summary>Saves the progress, and tells more about the result.</summary>
     /// <returns><c>false</c> if it wasn't saved; <c>null</c> if nobody knows it.</returns>
@@ -1652,6 +1617,23 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         var origin = default(Point);
         NPC.NonPlayerCharacter? closedNpc = null;
 
+        bool isLeaving;
+        lock (this._lock)
+        {
+            isLeaving = this._loaded is not { IsLeaving: false };
+        }
+
+        if (isLeaving)
+        {
+            if (hasChanged)
+            {
+                await this.TryAdvanceAsync(GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
+                await this.UpdateStateOfLifeAsync().ConfigureAwait(false);
+            }
+
+            return false;
+        }
+
         await this.RunPersistenceExclusiveAsync(async () =>
         {
             BackupItemStorage? backupToReturn = null;
@@ -2098,7 +2080,49 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         return true;
     }
 
+    private IDisposable? AttachTemporaryItemsForSave()
+    {
+        var loaded = this._loaded;
+        if (loaded is null || loaded.Temporary.Items.Count == 0)
+        {
+            return null;
+        }
+
+        List<(Item Item, byte Slot)>? shadowAdded = null;
+        var invItems = loaded.Inventory.ItemStorage.Items;
+        lock (loaded.Inventory.ItemStorage)
+        {
+            foreach (var item in loaded.Temporary.Items)
+            {
+                if (!invItems.Contains(item))
+                {
+                    shadowAdded ??= [];
+                    shadowAdded.Add((item, item.ItemSlot));
+                    item.ItemSlot = StorageLayout.NoSlot;
+                    invItems.Add(item);
+                }
+            }
+        }
+
+        return shadowAdded is null ? null : new ShadowItemScope(loaded.Inventory.ItemStorage, shadowAdded);
+    }
+
     private sealed record LastAttackTarget(IAttackable Target, DateTime End);
+
+    private sealed class ShadowItemScope(ItemStorage storage, List<(Item Item, byte Slot)> items) : IDisposable
+    {
+        public void Dispose()
+        {
+            lock (storage)
+            {
+                foreach (var (item, slot) in items)
+                {
+                    storage.Items.Remove(item);
+                    item.ItemSlot = slot;
+                }
+            }
+        }
+    }
 
     private sealed record Loaded(Character Character, ItemAwareAttributeSystem Attributes, InventoryStorage Inventory, ShopStorage Shop, Storage Temporary, PlayerFight Fight, PlayerAttack Attack, PlayerProgress Progress, SkillList Skills)
     {
