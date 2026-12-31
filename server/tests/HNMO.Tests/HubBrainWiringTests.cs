@@ -211,6 +211,15 @@ public sealed class HubBrainWiringTests
             var afterEnd = BaseNow.AddHours(2);
             Assert.That(HolidayRuntimeState.GetExperienceMultiplier(afterEnd), Is.EqualTo(1.0f));
             Assert.That(HolidayRuntimeState.GetDropMultipliers(afterEnd), Is.EqualTo((1.0f, 1.0f)));
+
+            // 5. Re-activate, verify host opt-in is cached in memory until Save/StopNow, then StopNow stops it.
+            coordinator.ApplyHolidayPack("s6-main", env, CreateContext(pub));
+            Assert.That(HolidayRuntimeState.GetExperienceMultiplier(BaseNow), Is.EqualTo(2.5f));
+            File.Delete(brainPath); // Cached in memory: does not re-read settings file on every EXP/drop.
+            Assert.That(HolidayRuntimeState.GetExperienceMultiplier(BaseNow), Is.EqualTo(2.5f));
+
+            HolidayRuntimeState.StopNow(statePath);
+            Assert.That(HolidayRuntimeState.GetExperienceMultiplier(BaseNow), Is.EqualTo(1.0f));
         }
         finally
         {

@@ -192,7 +192,14 @@ public sealed class HubBrainLaunchpadService
             "Holiday scheduler is disabled by Hub policy; using defaults.",
             "Lịch sự kiện mùa đang tắt theo chính sách Hub; đang dùng mặc định.");
 
-        bool synced = await syncClient.SyncPackAsync(
+        if (!syncClient.IsEnabled(HubBrainPackKind.HolidayPack) || !this.LoadSettings().HolidayOptIn)
+        {
+            HNMO.GameLogic.HubBrain.HolidayRuntimeState.ActivateFromVerifiedSnapshot(applied, holidayStateFilePath);
+            return applied;
+        }
+
+        bool fetchedAny = false;
+        await syncClient.SyncPackAsync(
             HubBrainPackKind.HolidayPack,
             async ct =>
             {
@@ -202,6 +209,7 @@ public sealed class HubBrainLaunchpadService
                     return false;
                 }
 
+                fetchedAny = true;
                 var switches = new Dictionary<string, bool>(context.VerifiedPolicySwitches, StringComparer.Ordinal)
                 {
                     ["hub-brain:holiday-scheduler"] = syncClient.IsEnabled(HubBrainPackKind.HolidayPack),
@@ -212,11 +220,32 @@ public sealed class HubBrainLaunchpadService
             },
             cancellationToken).ConfigureAwait(false);
 
-        if (!synced && !applied.IsActive)
+        if (!fetchedAny)
         {
-            HNMO.GameLogic.HubBrain.HolidayRuntimeState.ActivateFromVerifiedSnapshot(applied, holidayStateFilePath);
+            // Transient Hub failure must not stop an already-running holiday.
+            var running = HNMO.GameLogic.HubBrain.HolidayRuntimeState.GetActiveSnapshot(context.NowUtc, holidayStateFilePath, this._settingsFilePath);
+            if (running is not null)
+            {
+                return new HNMO.GameLogic.HubBrain.HolidayPackSnapshot
+                {
+                    RealmKey = running.RealmKey,
+                    IsActive = true,
+                    Revision = running.Revision,
+                    StatusEn = $"Holiday '{running.HolidayId}' continues (Hub unreachable).",
+                    StatusVi = $"Sự kiện '{running.HolidayId}' tiếp tục chạy (tạm mất kết nối Hub).",
+                };
+            }
         }
 
         return applied;
+    }
+
+    /// <summary>Stops any running holiday immediately and turns off <c>HolidayOptIn</c>.</summary>
+    public void StopActiveHoliday(string? holidayStateFilePath = null)
+    {
+        var current = this.LoadSettings();
+        current.HolidayOptIn = false;
+        this.SaveSettings(current);
+        HNMO.GameLogic.HubBrain.HolidayRuntimeState.StopNow(holidayStateFilePath);
     }
 }

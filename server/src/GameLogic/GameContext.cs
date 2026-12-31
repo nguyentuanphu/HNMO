@@ -209,14 +209,19 @@ public class GameContext : AsyncDisposable, IGameContext
     public event EventHandler? LoggedInPlayerCountChanged;
 
     /// <inheritdoc />
-    public virtual float ExperienceRate => this.Configuration.ExperienceRate
-        * PlugIns.HostWindowRuntimeState.GetExperienceMultiplier()
-        * HubBrain.HolidayRuntimeState.GetExperienceMultiplier();
+    public virtual float ExperienceRate => this.Configuration.ExperienceRate * this.GetEffectiveEventExperienceMultiplier();
 
     /// <inheritdoc />
-    public virtual float MasterExperienceRate => this.Configuration.MasterExperienceRate
-        * PlugIns.HostWindowRuntimeState.GetExperienceMultiplier()
-        * HubBrain.HolidayRuntimeState.GetExperienceMultiplier();
+    public virtual float MasterExperienceRate => this.Configuration.MasterExperienceRate * this.GetEffectiveEventExperienceMultiplier();
+
+    private float GetEffectiveEventExperienceMultiplier()
+    {
+        var hostWindowMult = PlugIns.HostWindowRuntimeState.GetExperienceMultiplier();
+        var holidayMult = HubBrain.HolidayRuntimeState.GetExperienceMultiplier();
+        var happyHourMult = PlugIns.PeriodicTasks.HappyHourPlugIn.GetExperienceMultiplier(this);
+        var effectiveHolidayMult = happyHourMult > 1.0f ? Math.Max(1.0f, holidayMult / happyHourMult) : holidayMult;
+        return Math.Max(hostWindowMult, effectiveHolidayMult);
+    }
 
     /// <inheritdoc />
     public virtual bool PvpEnabled { get; } = true;

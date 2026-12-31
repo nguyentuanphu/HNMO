@@ -107,6 +107,23 @@
                     </label>
                 </div>
 
+                @if (this._activeHoliday is { } holiday)
+                {
+                    <div class="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 mb-3" id="hub-brain-active-holiday">
+                        <div>
+                            <strong>@L($"Running holiday: {holiday.HolidayId}", $"Sự kiện đang chạy: {holiday.HolidayId}")</strong>
+                            <div class="small">
+                                @L(
+                                    $"From {holiday.StartUtc:yyyy-MM-dd HH:mm} UTC to {holiday.EndUtc:yyyy-MM-dd HH:mm} UTC | EXP x{holiday.ExperienceMultiplier:0.##}, Drops x{holiday.ItemDropMultiplier:0.##}, Zen x{holiday.ZenDropMultiplier:0.##}",
+                                    $"Từ {holiday.StartUtc:yyyy-MM-dd HH:mm} UTC đến {holiday.EndUtc:yyyy-MM-dd HH:mm} UTC | EXP x{holiday.ExperienceMultiplier:0.##}, Rơi đồ x{holiday.ItemDropMultiplier:0.##}, Zen x{holiday.ZenDropMultiplier:0.##}")
+                            </div>
+                        </div>
+                        <button type="button" class="btn btn-outline-danger btn-sm" id="hub-brain-holiday-stop-btn" @onclick="this.StopHolidayNow">
+                            @L("Stop now", "Dừng ngay")
+                        </button>
+                    </div>
+                }
+
                 <div class="mb-3" style="max-width: 280px;">
                     <label class="form-label" for="hub-brain-reputation-mode">@L("Anti-Cheat Reputation Feed Mode", "Chế độ Bảng tin Chống gian lận")</label>
                     <select class="form-select form-select-sm" id="hub-brain-reputation-mode" @bind="settings.ReputationFeedMode">
@@ -129,6 +146,7 @@
     private HubBrainLaunchpadService.HubBrainHostSettings? _settings;
     private HubBrainLaunchpadService.HubBrainHostSettings _baseline = new();
     private HubBrainLaunchpadService.QuickDiagnoseResult? _diagnoseResult;
+    private HNMO.GameLogic.HubBrain.HolidayRuntimeState.PersistedHolidayState? _activeHoliday;
     private bool _saved;
 
     /// <summary>Optional callback invoked when clicking Quick Diagnose.</summary>
@@ -149,6 +167,7 @@
         {
             this._settings = this._service.LoadSettings();
             this._baseline = Clone(this._settings);
+            this._activeHoliday = HNMO.GameLogic.HubBrain.HolidayRuntimeState.GetActiveSnapshot();
         }
     }
 
@@ -172,6 +191,21 @@
         this._service.SaveSettings(this._settings);
         this._settings = this._service.LoadSettings();
         this._baseline = Clone(this._settings);
+        this._activeHoliday = HNMO.GameLogic.HubBrain.HolidayRuntimeState.GetActiveSnapshot();
+        this._saved = true;
+    }
+
+    private void StopHolidayNow()
+    {
+        if (this._service is null)
+        {
+            return;
+        }
+
+        this._service.StopActiveHoliday();
+        this._settings = this._service.LoadSettings();
+        this._baseline = Clone(this._settings);
+        this._activeHoliday = null;
         this._saved = true;
     }
 
