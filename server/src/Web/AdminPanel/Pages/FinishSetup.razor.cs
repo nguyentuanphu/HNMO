@@ -46,11 +46,6 @@ public partial class FinishSetup : ComponentBase, IDisposable
     private SetupWizardSmtpTestResult? _smtpTestResult;
     private SetupWizardPlayerGoogleTestResult? _playerGoogleTestResult;
 
-    private string _difficultyPreset = "medium";
-
-    private string _shopPreset = "balanced_plus3_5";
-
-    private string _defaultSeason = "s6";
     private string? _playerGoogleCopyMessage;
     private bool _disposed;
 

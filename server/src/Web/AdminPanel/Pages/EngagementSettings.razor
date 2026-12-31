@@ -1,6 +1,9 @@
 @* Route disabled until engagement settings are wired: @page "/engagement-settings" *@
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
 @using System.Globalization
+@using HNMO.Web.AdminPanel.Auth
 @using HNMO.Web.AdminPanel.Services
+@using Microsoft.AspNetCore.Authorization
 @using Microsoft.Extensions.DependencyInjection
 @inject IServiceProvider ServiceProvider
 
