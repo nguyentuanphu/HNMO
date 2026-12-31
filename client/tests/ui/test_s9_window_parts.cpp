@@ -10,6 +10,7 @@
 #include "RmlLayoutFixture.h"
 #include "UI/RmlBridge/RmlElementBox.h"
 #include "UI/RmlBridge/RmlPanelGeometry.h"
+#include "UI/RmlBridge/RmlPointer.h"
 #include "UI/RmlBridge/RmlTheme.h"
 #include "UI/RmlBridge/S9ThemeLayout.h"
 #include "UI/RmlBridge/ThemeInheritance.h"
@@ -1115,6 +1116,44 @@ TEST_CASE("Gremory Case row switches to gremory_itembtn01 on hover in Season 9 [
     row->SetPseudoClass("hover", false);
     fixture.Refresh();
     CHECK(PropertyText(*row, "decorator") == idle);
+
+    document->Close();
+    fixture.Refresh();
+}
+
+TEST_CASE("Season 9 my_inventory holds pointer within its placed panel and action buttons [ui][styling][data][season]")
+{
+    UI::Tests::RmlLayoutFixture fixture;
+    fixture.Configure({1280, 720}, 100);
+    const SeasonNineTheme theme;
+
+    Rml::ElementDocument* document = LoadWindow(fixture, "my_inventory");
+    REQUIRE(document != nullptr);
+    UI::RmlBridge::SlotPlacement placement;
+    placement.Set(983.f, 20.f, 0.908f);
+    placement.Apply(document, "panel");
+    fixture.Refresh();
+
+    Rml::Element* panel = document->GetElementById("panel");
+    Rml::Element* grid = document->GetElementById("item_grid");
+    Rml::Element* repairBtn = document->GetElementById("btn_repair");
+    REQUIRE(panel != nullptr);
+    REQUIRE(grid != nullptr);
+    REQUIRE(repairBtn != nullptr);
+
+    Rml::Vector2f gridOffset, gridSize;
+    REQUIRE(Bridge::DrawnBox(*grid, Rml::BoxArea::Border, gridOffset, gridSize));
+    const Rml::Vector2f gridCenter = gridOffset + gridSize * 0.5f;
+    CHECK(Bridge::IsPointWithin(panel, gridCenter));
+
+    Rml::Vector2f btnOffset, btnSize;
+    REQUIRE(Bridge::DrawnBox(*repairBtn, Rml::BoxArea::Border, btnOffset, btnSize));
+    const Rml::Vector2f btnCenter = btnOffset + btnSize * 0.5f;
+    CHECK(Bridge::IsPointWithin(panel, btnCenter));
+
+    fixture.context->ProcessMouseMove(static_cast<int>(btnCenter.x), static_cast<int>(btnCenter.y), 0);
+    CHECK(Bridge::IsPointerOver(repairBtn));
+    CHECK_FALSE(fixture.context->ProcessMouseButtonDown(0, 0));
 
     document->Close();
     fixture.Refresh();
