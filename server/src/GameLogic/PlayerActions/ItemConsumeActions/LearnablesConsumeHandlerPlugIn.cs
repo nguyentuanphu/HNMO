@@ -23,8 +23,33 @@ public class LearnablesConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
     {
         var skill = this.GetLearnableSkill(item, player.GameContext.Configuration);
 
-        if (skill is null || !PlugIns.ClassicRules.IsSkillAllowed(skill.Number) || player.SkillList!.ContainsSkill(skill.Number.ToUnsigned()))
+        if (skill is null || !PlugIns.ClassicRules.IsSkillAllowed(skill.Number))
         {
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.SkillNotAvailableHere)).ConfigureAwait(false);
+            return false;
+        }
+
+        if (player.SkillList!.ContainsSkill(skill.Number.ToUnsigned()))
+        {
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.SkillAlreadyLearned)).ConfigureAwait(false);
+            return false;
+        }
+
+        if (player.SelectedCharacter?.CharacterClass is not { } characterClass
+            || item.Definition?.QualifiedCharacters.Contains(characterClass) is not true)
+        {
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.SkillNotForYourClass)).ConfigureAwait(false);
+            return false;
+        }
+
+        var missing = PlayerItemExtensions.UnmetRequirements(player.Attributes!, item, player.GameContext.Configuration)
+            .Select(requirement => $"{requirement.Attr.Designation} {requirement.Value}")
+            .Concat(skill.Requirements.Where(r => r.MinimumValue > player.Attributes![r.Attribute]).Select(r => $"{r.Attribute?.Designation} {r.MinimumValue}"))
+            .Distinct()
+            .ToList();
+        if (missing.Count > 0)
+        {
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.SkillRequirementsNotMet), string.Join(", ", missing)).ConfigureAwait(false);
             return false;
         }
 

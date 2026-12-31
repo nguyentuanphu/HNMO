@@ -588,6 +588,9 @@ public class CharacterMoveTest
         await player.WalkToAsync(walkTarget, new WalkingStep[] { new() { From = StartPoint, To = walkTarget, Direction = Direction.East } }).ConfigureAwait(false);
         var stopAt = new Point((byte)(StartPoint.X + 4), StartPoint.Y);
         await HandleStopPacketAsync(player, stopAt).ConfigureAwait(false);
+
+        // The walker takes the first step in the background; whether it was done before the stop is left to chance.
+        player.Position = StartPoint;
         Mock.Get(player.ViewPlugIns.GetPlugIn<IObjectMovedPlugIn>()!).Invocations.Clear();
 
         var map = player.CurrentMap!;
