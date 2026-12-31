@@ -217,7 +217,23 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
             // (loot pickup, combat ammo/pet destruction, queued equip/jewel actions) never overlap
             // this bot's periodic progress save, which runs on a separate timer. The tick has no
             // internal delays, so the lock is held only for its brief duration.
-            await this._player.RunPersistenceExclusiveAsync(() => this.TickAsync(cancellationToken)).ConfigureAwait(false);
+            var tickStart = System.Diagnostics.Stopwatch.GetTimestamp();
+            try
+            {
+                await this._player.RunPersistenceExclusiveAsync(() => this.TickAsync(cancellationToken)).ConfigureAwait(false);
+            }
+            finally
+            {
+                var elapsed = System.Diagnostics.Stopwatch.GetTimestamp() - tickStart;
+                if (this._player.Account?.IsBot == true)
+                {
+                    HNMO.Interfaces.SeasonCostMeter.RecordBotTicks(elapsed);
+                }
+                else
+                {
+                    HNMO.Interfaces.SeasonCostMeter.RecordPlayerTicks(elapsed);
+                }
+            }
             this._player.OnAiTickSucceeded();
         }
         catch (OperationCanceledException)

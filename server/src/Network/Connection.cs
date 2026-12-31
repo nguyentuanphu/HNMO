@@ -368,6 +368,7 @@ public sealed class Connection : PacketPipeReaderBase, IConnection
         Interlocked.Exchange(ref this._lastReceiveTimestamp, Stopwatch.GetTimestamp());
         Interlocked.Exchange(ref this._idleProbeSent, 0);
         IncomingBytesCounter.Add(packet.Length);
+        HNMO.Interfaces.SeasonCostMeter.RecordBytesIn(packet.Length);
 
         using var activity = ActivitySource.CreateActivity("Read Packet", ActivityKind.Server);
         activity?.SetTag("remoteEndPoint", this._remoteEndPoint)
