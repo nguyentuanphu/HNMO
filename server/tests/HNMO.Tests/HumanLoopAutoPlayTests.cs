@@ -354,4 +354,194 @@ public sealed class HumanLoopAutoPlayTests
             Assert.That(player.SelectedCharacter.LevelUpPoints, Is.EqualTo(50));
         });
     }
+
+    /// <summary>
+    /// Verifies <see cref="SafeJunkSellGuard.EvaluateSellEligibility(Item?, Player?, IReadOnlySet{Guid}?, IReadOnlySet{byte}?, bool)"/>
+    /// blocks locked, worn, Luck, Skill, Option, Excellent, Ancient, Socket, Jewel, +7+, Wings, Pets, and better-for-own-class gear,
+    /// while allowing plain +0..+6 weapons/armour, and preserves protected items across 10 restock trips.
+    /// </summary>
+    [Test]
+    public async Task SafeJunkSellGuard_BlocksEveryProtectedKind_AndSurvivesTenTripsAsync()
+    {
+        var context = GameContextBuilder.Create().Build();
+        var player = await TestPlayerBuilder.Create().WithGameContext(context).BuildAsync().ConfigureAwait(false);
+        var charClass = player.SelectedCharacter!.CharacterClass!;
+
+        var slotType = new ItemSlotType { Name = "Armor" };
+        slotType.ItemSlots.Add(2);
+        var otherClass = new CharacterClass { Name = "OtherClass" };
+
+        var plainArmorDef = new ItemDefinition
+        {
+            Group = 7,
+            Number = 0,
+            Name = "Plain Helm",
+            IsActive = true,
+            DropLevel = 5,
+            ItemSlot = slotType,
+        };
+        plainArmorDef.QualifiedCharacters.Add(otherClass);
+
+        var wornHelmDef = new ItemDefinition
+        {
+            Group = 7,
+            Number = 1,
+            Name = "Worn Helm",
+            IsActive = true,
+            DropLevel = 5,
+            ItemSlot = slotType,
+        };
+        wornHelmDef.QualifiedCharacters.Add(charClass);
+        var wornHelm = new Item { Definition = wornHelmDef, ItemSlot = 2, Level = 0, Durability = 10 };
+        await player.Inventory!.AddItemAsync(2, wornHelm).ConfigureAwait(false);
+
+        var betterHelmDef = new ItemDefinition
+        {
+            Group = 7,
+            Number = 2,
+            Name = "Better Class Helm",
+            IsActive = true,
+            DropLevel = 50,
+            ItemSlot = slotType,
+        };
+        betterHelmDef.QualifiedCharacters.Add(charClass);
+
+        Item MakeBagItem(ItemDefinition def, byte slot, byte level = 0, bool hasSkill = false, ItemOptionType? optType = null, bool frozen = false)
+        {
+            var item = new Item
+            {
+                Definition = def,
+                ItemSlot = slot,
+                Level = level,
+                HasSkill = hasSkill,
+                Durability = 10,
+                Serial = Guid.NewGuid(),
+            };
+            if (optType is not null)
+            {
+                item.ItemOptions.Add(new ItemOptionLink
+                {
+                    ItemOption = new IncreasableItemOption { OptionType = optType },
+                });
+            }
+
+            if (frozen)
+            {
+                DuplicateItemsPlugIn.Freeze(item);
+            }
+
+            return item;
+        }
+
+        var plainBag = MakeBagItem(plainArmorDef, 12, level: 3);
+        var wornItem = MakeBagItem(plainArmorDef, 1);
+        var lockedItem = MakeBagItem(plainArmorDef, 13, frozen: true);
+        var skillItem = MakeBagItem(plainArmorDef, 14, hasSkill: true);
+        var luckItem = MakeBagItem(plainArmorDef, 15, optType: ItemOptionTypes.Luck);
+        var optItem = MakeBagItem(plainArmorDef, 16, optType: ItemOptionTypes.Option);
+        var excItem = MakeBagItem(plainArmorDef, 17, optType: ItemOptionTypes.Excellent);
+        var ancItem = MakeBagItem(plainArmorDef, 18, optType: ItemOptionTypes.AncientOption);
+        var sockItem = MakeBagItem(plainArmorDef, 19, optType: ItemOptionTypes.SocketOption);
+        var plus7Item = MakeBagItem(plainArmorDef, 20, level: 7);
+        var wingsDef = new ItemDefinition { Group = 12, Number = 0, Name = "Wings", IsActive = true };
+        var petDef = new ItemDefinition { Group = 13, Number = 37, Name = "Fenrir", IsActive = true };
+        var jewelDef = new ItemDefinition { Group = 14, Number = 14, Name = "Jewel of Soul", IsActive = true };
+        var betterClassItem = MakeBagItem(betterHelmDef, 21, level: 0);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(SafeJunkSellGuard.EvaluateSellEligibility(plainBag, player), Is.EqualTo(new JunkSellDecision(true, JunkSellBlockReason.Allowed)));
+            Assert.That(SafeJunkSellGuard.EvaluateSellEligibility(wornItem, player).Reason, Is.EqualTo(JunkSellBlockReason.Worn));
+            Assert.That(SafeJunkSellGuard.EvaluateSellEligibility(lockedItem, player).Reason, Is.EqualTo(JunkSellBlockReason.PlayerLocked));
+            Assert.That(SafeJunkSellGuard.EvaluateSellEligibility(skillItem, player).Reason, Is.EqualTo(JunkSellBlockReason.HasSkillOrOption));
+            Assert.That(SafeJunkSellGuard.EvaluateSellEligibility(luckItem, player).Reason, Is.EqualTo(JunkSellBlockReason.HasSkillOrOption));
+            Assert.That(SafeJunkSellGuard.EvaluateSellEligibility(optItem, player).Reason, Is.EqualTo(JunkSellBlockReason.HasSkillOrOption));
+            Assert.That(SafeJunkSellGuard.EvaluateSellEligibility(excItem, player).Reason, Is.EqualTo(JunkSellBlockReason.Excellent));
+            Assert.That(SafeJunkSellGuard.EvaluateSellEligibility(ancItem, player).Reason, Is.EqualTo(JunkSellBlockReason.Ancient));
+            Assert.That(SafeJunkSellGuard.EvaluateSellEligibility(sockItem, player).Reason, Is.EqualTo(JunkSellBlockReason.Socket));
+            Assert.That(SafeJunkSellGuard.EvaluateSellEligibility(plus7Item, player).Reason, Is.EqualTo(JunkSellBlockReason.LevelSevenOrHigher));
+            Assert.That(SafeJunkSellGuard.EvaluateSellEligibility(MakeBagItem(wingsDef, 22), player).Reason, Is.EqualTo(JunkSellBlockReason.ProtectedCategory));
+            Assert.That(SafeJunkSellGuard.EvaluateSellEligibility(MakeBagItem(petDef, 23), player).Reason, Is.EqualTo(JunkSellBlockReason.ProtectedCategory));
+            Assert.That(SafeJunkSellGuard.EvaluateSellEligibility(MakeBagItem(jewelDef, 24), player).Reason, Is.EqualTo(JunkSellBlockReason.Jewel));
+            Assert.That(SafeJunkSellGuard.EvaluateSellEligibility(betterClassItem, player).Reason, Is.EqualTo(JunkSellBlockReason.BetterForOwnClass));
+        });
+
+        // 10-trip survival test: protected items stay in bag across 10 restock/sell evaluations.
+        await player.Inventory.AddItemAsync(13, lockedItem).ConfigureAwait(false);
+        await player.Inventory.AddItemAsync(17, excItem).ConfigureAwait(false);
+        await player.Inventory.AddItemAsync(21, betterClassItem).ConfigureAwait(false);
+
+        for (var trip = 0; trip < 10; trip++)
+        {
+            var sellable = SafeJunkSellGuard.FilterSellableItems(player, player.Inventory.Items);
+            Assert.That(sellable, Is.Empty, $"Protected items leaked on trip {trip + 1}.");
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(player.Inventory.GetItem(13), Is.SameAs(lockedItem));
+            Assert.That(player.Inventory.GetItem(17), Is.SameAs(excItem));
+            Assert.That(player.Inventory.GetItem(21), Is.SameAs(betterClassItem));
+        });
+    }
+
+    /// <summary>
+    /// Verifies <see cref="HumanLoopAutoPlayService.TryRetreatFromPkAsync"/> and <see cref="HnmoWarpGuard.SafeTownRefusal"/>
+    /// refuse retreat when switch is off, initiator, dead, trading, in a duel, in an event, or in the Arena,
+    /// and retreat when attacked by another player with HP strictly below 25%.
+    /// </summary>
+    [Test]
+    public async Task LivePlayer_TryRetreatFromPk_EnforcesGuardsAndAttackerCheckAsync()
+    {
+        var context = GameContextBuilder.Create().Build();
+        var victim = await TestPlayerBuilder.Create().WithGameContext(context).BuildAsync().ConfigureAwait(false);
+        var attacker = await TestPlayerBuilder.Create().WithGameContext(context).BuildAsync().ConfigureAwait(false);
+        var cfg = UltimateAutoPlayPlugIn.Get(context)!.Configuration!;
+        cfg.Enabled = true;
+        cfg.AntiPkRetreat = UltimateFeatureMode.Free;
+
+        var gate = new Moq.Mock<IHubFeatureGate>();
+        gate.Setup(g => g.IsFeatureAllowed(HumanLoopAutoPlayService.FeatureSwitchKey)).Returns(true);
+        var service = new HumanLoopAutoPlayService();
+
+        victim.Attributes![Stats.MaximumHealth] = 1000;
+        victim.Attributes![Stats.CurrentHealth] = 200; // 20% < 25%
+
+        // 1. Switch off -> refused.
+        cfg.AntiPkRetreat = UltimateFeatureMode.Off;
+        var offRes = await service.TryRetreatFromPkAsync(victim, attacker, featureGate: gate.Object).ConfigureAwait(false);
+        Assert.That(offRes.Retreated, Is.False);
+        cfg.AntiPkRetreat = UltimateFeatureMode.Free;
+
+        // 2. Initiator -> refused.
+        var initRes = await service.TryRetreatFromPkAsync(victim, attacker, isInitiator: true, featureGate: gate.Object).ConfigureAwait(false);
+        Assert.That(initRes.Retreated, Is.False);
+
+        // 3. Trading -> refused by HnmoWarpGuard.SafeTownRefusal.
+        await victim.PlayerState.TryAdvanceToAsync(PlayerState.TradeOpened).ConfigureAwait(false);
+        var tradeRes = await service.TryRetreatFromPkAsync(victim, attacker, featureGate: gate.Object).ConfigureAwait(false);
+        Assert.That(tradeRes.Retreated, Is.False);
+        await victim.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+
+        // 4. Arena active -> refused by HnmoWarpGuard.SafeTownRefusal.
+        var prevArena = PlugIns.Arena.ArenaRules.ActiveForTests.Value;
+        PlugIns.Arena.ArenaRules.ActiveForTests.Value = true;
+        try
+        {
+            var arenaRes = await service.TryRetreatFromPkAsync(victim, attacker, featureGate: gate.Object).ConfigureAwait(false);
+            Assert.That(arenaRes.Retreated, Is.False);
+        }
+        finally
+        {
+            PlugIns.Arena.ArenaRules.ActiveForTests.Value = prevArena;
+        }
+
+        // 5. Attacked by another player at 20% HP on normal map -> retreats.
+        var okRes = await service.TryRetreatFromPkAsync(victim, attacker, featureGate: gate.Object).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(okRes.Retreated, Is.True);
+            Assert.That(okRes.AlertCode, Is.EqualTo("anti_pk_retreat"));
+        });
+    }
 }

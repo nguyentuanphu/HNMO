@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.MuHelper;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.FunMode;
+using HNMO.GameLogic.PlayerActions.Items;
 
 /// <summary>
 /// Reason why an inventory item was blocked or allowed by <see cref="SafeJunkSellGuard"/>.
@@ -42,6 +43,15 @@ public enum JunkSellBlockReason
 
     /// <summary>Item is an event ticket, quest item, or consumable excluded from junk selling.</summary>
     ProtectedCategory = 9,
+
+    /// <summary>Item is currently worn in an equippable slot.</summary>
+    Worn = 10,
+
+    /// <summary>Item has Skill, Luck, or additional options.</summary>
+    HasSkillOrOption = 11,
+
+    /// <summary>Item is usable by the player's class and better than (or fills) worn gear.</summary>
+    BetterForOwnClass = 12,
 }
 
 /// <summary>
@@ -116,13 +126,38 @@ public static class SafeJunkSellGuard
         IReadOnlySet<Guid>? playerLockedSerials = null,
         IReadOnlySet<byte>? playerLockedSlots = null,
         bool isExplicitlyLocked = false)
+        => EvaluateSellEligibility(item, player: null, playerLockedSerials, playerLockedSlots, isExplicitlyLocked);
+
+    /// <summary>
+    /// Evaluates whether <paramref name="item"/> is strictly safe to sell as junk during an Auto-Restock trip,
+    /// including account-safety lock (<see cref="ItemCosts.IsLocked"/>), worn-slot, Skill/Luck/Option, and
+    /// better-for-own-class gear checks.
+    /// </summary>
+    /// <param name="item">The candidate item.</param>
+    /// <param name="player">Optional owning player for <see cref="ItemCosts.IsLocked"/> and class/worn comparison.</param>
+    /// <param name="playerLockedSerials">Optional set of item serials locked by the player.</param>
+    /// <param name="playerLockedSlots">Optional set of inventory slots locked by the player.</param>
+    /// <param name="isExplicitlyLocked">Explicit per-item lock flag.</param>
+    /// <returns>The <see cref="JunkSellDecision"/>.</returns>
+    public static JunkSellDecision EvaluateSellEligibility(
+        Item? item,
+        Player? player,
+        IReadOnlySet<Guid>? playerLockedSerials = null,
+        IReadOnlySet<byte>? playerLockedSlots = null,
+        bool isExplicitlyLocked = false)
     {
         if (item?.Definition is not { IsActive: true } definition)
         {
             return new(false, JunkSellBlockReason.MissingDefinition);
         }
 
+        if (item.ItemSlot <= InventoryConstants.LastEquippableItemSlotIndex)
+        {
+            return new(false, JunkSellBlockReason.Worn);
+        }
+
         if (isExplicitlyLocked
+            || (player is not null && ItemCosts.IsLocked(player, item))
             || (item.Serial is { } serial && serial != Guid.Empty && playerLockedSerials?.Contains(serial) == true)
             || (playerLockedSlots?.Contains(item.ItemSlot) == true))
         {
@@ -141,7 +176,7 @@ public static class SafeJunkSellGuard
             return new(false, JunkSellBlockReason.Excellent);
         }
 
-        if (item.IsAncient())
+        if (item.IsAncient() || item.ItemSetGroups?.Count > 0)
         {
             return new(false, JunkSellBlockReason.Ancient);
         }
@@ -151,6 +186,11 @@ public static class SafeJunkSellGuard
             || item.ItemOptions?.Any(o => o.ItemOption?.OptionType == ItemOptionTypes.SocketOption) == true)
         {
             return new(false, JunkSellBlockReason.Socket);
+        }
+
+        if (item.HasSkill || item.ItemOptions?.Count > 0)
+        {
+            return new(false, JunkSellBlockReason.HasSkillOrOption);
         }
 
         if (IsJewel(definition))
@@ -168,7 +208,35 @@ public static class SafeJunkSellGuard
             return new(false, JunkSellBlockReason.ProtectedCategory);
         }
 
+        if (player is not null && IsBetterForOwnClass(player, item, definition))
+        {
+            return new(false, JunkSellBlockReason.BetterForOwnClass);
+        }
+
         return new(true, JunkSellBlockReason.Allowed);
+    }
+
+    /// <summary>
+    /// Filters <paramref name="items"/> to only those items that pass <see cref="EvaluateSellEligibility(Item?, Player?, IReadOnlySet{Guid}?, IReadOnlySet{byte}?, bool)"/>.
+    /// </summary>
+    public static IReadOnlyList<Item> FilterSellableItems(
+        Player player,
+        IEnumerable<Item> items,
+        IReadOnlySet<Guid>? playerLockedSerials = null,
+        IReadOnlySet<byte>? playerLockedSlots = null)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        ArgumentNullException.ThrowIfNull(items);
+        var result = new List<Item>();
+        foreach (var item in items)
+        {
+            if (EvaluateSellEligibility(item, player, playerLockedSerials, playerLockedSlots).IsAllowed)
+            {
+                result.Add(item);
+            }
+        }
+
+        return result;
     }
 
     /// <summary>
@@ -215,5 +283,55 @@ public static class SafeJunkSellGuard
         // Group 12 wings/orbs, Group 13 pets/rings/pendants, Group 14 potions/misc, Group 15 scrolls are excluded
         // unless explicitly normal non-special equipment (Groups 0..11).
         return definition.Group <= 11;
+    }
+
+    private static bool IsBetterForOwnClass(Player player, Item candidate, ItemDefinition definition)
+    {
+        if (player.SelectedCharacter?.CharacterClass is not { } charClass
+            || player.Inventory is not { } inventory
+            || definition.QualifiedCharacters is null
+            || !definition.QualifiedCharacters.Contains(charClass)
+            || definition.ItemSlot?.ItemSlots is not { Count: > 0 } slots)
+        {
+            return false;
+        }
+
+        var candidateScore = ComputeGearScore(candidate, definition);
+        foreach (var slot in slots)
+        {
+            if (slot > InventoryConstants.LastEquippableItemSlotIndex)
+            {
+                continue;
+            }
+
+            if (inventory.GetItem((byte)slot) is not { } worn)
+            {
+                // Empty equippable slot that the player's class can wear -> keep!
+                return true;
+            }
+
+            var wornScore = worn.Definition is { } wornDef ? ComputeGearScore(worn, wornDef) : 0.0;
+            if (candidateScore > wornScore)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static double ComputeGearScore(Item item, ItemDefinition definition)
+    {
+        double powerSum = 0;
+        if (definition.BasePowerUpAttributes is { } baseAttrs)
+        {
+            foreach (var attr in baseAttrs)
+            {
+                var perLevel = attr.BonusPerLevel?.FirstOrDefault(b => b.Level == item.Level)?.AdditionalValue ?? 0f;
+                powerSum += attr.BaseValue + perLevel;
+            }
+        }
+
+        return (powerSum * 1000.0) + (definition.DropLevel * 10.0) + item.Level;
     }
 }

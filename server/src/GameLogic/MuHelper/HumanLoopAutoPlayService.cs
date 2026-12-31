@@ -8,7 +8,11 @@ using HNMO.AttributeSystem;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Inspect;
+using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.PlayerActions;
 using HNMO.GameLogic.PlayerActions.Character;
+using HNMO.GameLogic.PlayerActions.Items;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.UltimateAutoPlay;
 using HNMO.Integrity;
 
@@ -559,6 +563,225 @@ public sealed class HumanLoopAutoPlayService
         state.PositionX = targetX;
         state.PositionY = targetY;
         return true;
+    }
+
+    /// <summary>
+    /// Capability 4 (live): Runs a safe town restock/repair/sell trip on <paramref name="player"/> using
+    /// <see cref="TalkNpcAction"/>, <see cref="ItemRepairAction"/>, <see cref="SellItemToNpcAction"/> (strictly
+    /// filtered by <see cref="SafeJunkSellGuard"/>), <see cref="BuyNpcItemAction"/>, and <see cref="CloseNpcDialogAction"/>
+    /// inside <see cref="Player.RunPersistenceExclusiveAsync(Func{ValueTask}, CancellationToken)"/>.
+    /// </summary>
+    public async ValueTask<RestockAndSellResult> TryRestockAndSellAsync(
+        Player player,
+        NonPlayerCharacter? merchant = null,
+        int minPotionThreshold = 5,
+        int targetPotionCount = 20,
+        int minFreeBagSlots = 4,
+        long zenReserve = 10_000,
+        IHubFeatureGate? featureGate = null,
+        bool alreadyHoldingPersistenceLock = false)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+
+        if (!player.IsAlive
+            || (player.PlayerState.CurrentState != PlayerState.EnteredWorld && player.PlayerState.CurrentState != PlayerState.NpcDialogOpened)
+            || !IsHumanLoopFeatureAllowed(player, static c => c.ExtrasTown, featureGate)
+            || HnmoWarpGuard.SafeTownRefusal(player) is not null)
+        {
+            return new RestockAndSellResult(false, 0, 0, 0, 0, false);
+        }
+
+        async ValueTask<RestockAndSellResult> ExecuteAsync()
+        {
+            if (player.Inventory is not { } inventory)
+            {
+                return new RestockAndSellResult(false, 0, 0, 0, 0, false);
+            }
+
+            var backpackItems = inventory.Items
+                .Where(i => i.ItemSlot > DataModel.InventoryConstants.LastEquippableItemSlotIndex)
+                .ToList();
+            var hpCount = CountPotions(backpackItems, isHp: true);
+            var mpCount = CountPotions(backpackItems, isHp: false);
+            var needsPotions = hpCount < minPotionThreshold || mpCount < minPotionThreshold;
+            var freeSlots = Math.Max(0, DataModel.InventoryConstants.InventorySize - backpackItems.Count);
+            if (!needsPotions && freeSlots > minFreeBagSlots)
+            {
+                return new RestockAndSellResult(false, 0, 0, 0, 0, false);
+            }
+
+            var openedByUs = false;
+            if (player.OpenedNpc is null)
+            {
+                var targetNpc = merchant ?? FindNearestMerchant(player);
+                if (targetNpc is null)
+                {
+                    return new RestockAndSellResult(false, 0, 0, 0, 0, false);
+                }
+
+                await new TalkNpcAction().TalkToNpcAsync(player, targetNpc).ConfigureAwait(false);
+                openedByUs = player.OpenedNpc is not null;
+            }
+
+            if (player.OpenedNpc is null || await OutlawNpcShopRule.RefuseAsync(player).ConfigureAwait(false))
+            {
+                if (openedByUs)
+                {
+                    await new CloseNpcDialogAction().CloseNpcDialogAsync(player).ConfigureAwait(false);
+                }
+
+                return new RestockAndSellResult(false, 0, 0, 0, 0, false);
+            }
+
+            var hpBought = 0;
+            var mpBought = 0;
+            var soldCount = 0;
+            var blockedCount = 0;
+
+            try
+            {
+                var repairAction = new ItemRepairAction();
+                var priceCalc = new ItemPriceCalculator();
+                foreach (var worn in inventory.Items.Where(i => i.ItemSlot <= DataModel.InventoryConstants.LastEquippableItemSlotIndex).ToList())
+                {
+                    if (worn.Durability() < worn.GetMaximumDurabilityOfOnePiece()
+                        && player.Money - priceCalc.CalculateRepairPrice(worn) >= zenReserve)
+                    {
+                        await repairAction.RepairItemAsync(player, worn.ItemSlot).ConfigureAwait(false);
+                    }
+                }
+
+                var sellAction = new SellItemToNpcAction();
+                foreach (var item in backpackItems)
+                {
+                    if (!SafeJunkSellGuard.EvaluateSellEligibility(item, player).IsAllowed)
+                    {
+                        blockedCount++;
+                        continue;
+                    }
+
+                    if (await sellAction.SellItemAsync(player, item.ItemSlot).ConfigureAwait(false))
+                    {
+                        soldCount++;
+                    }
+                    else
+                    {
+                        blockedCount++;
+                    }
+                }
+
+                if (player.OpenedNpc.Definition.MerchantStore is { } store)
+                {
+                    var buyAction = new BuyNpcItemAction();
+                    hpBought = await BuyPotionsAsync(player, store, buyAction, priceCalc, isHp: true, hpCount, targetPotionCount, zenReserve).ConfigureAwait(false);
+                    mpBought = await BuyPotionsAsync(player, store, buyAction, priceCalc, isHp: false, mpCount, targetPotionCount, zenReserve).ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                if (openedByUs)
+                {
+                    await new CloseNpcDialogAction().CloseNpcDialogAsync(player).ConfigureAwait(false);
+                }
+            }
+
+            return new RestockAndSellResult(true, hpBought, mpBought, soldCount, blockedCount, ReturnedToFarmSpot: true);
+        }
+
+        return alreadyHoldingPersistenceLock
+            ? await ExecuteAsync().ConfigureAwait(false)
+            : await player.RunPersistenceExclusiveAsync(ExecuteAsync).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Capability 6 (live): Retreats <paramref name="player"/> to safe town via <see cref="HnmoWarpGuard.SafeTownRefusal"/>
+    /// and <see cref="Player.WarpToSafezoneAsync"/> when attacked by another player (not when initiator) and HP drops
+    /// strictly below <see cref="AntiPkHpThresholdPercent"/>.
+    /// </summary>
+    public async ValueTask<AntiPkRetreatResult> TryRetreatFromPkAsync(
+        Player player,
+        Player? attacker,
+        bool isInitiator = false,
+        IHubFeatureGate? featureGate = null)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+
+        var currentMapId = player.CurrentMap?.Definition.Number ?? 0;
+        if (attacker is null
+            || ReferenceEquals(attacker, player)
+            || isInitiator
+            || !player.IsAlive
+            || !IsHumanLoopFeatureAllowed(player, static c => c.AntiPkRetreat, featureGate)
+            || player.Attributes is not { } attrs)
+        {
+            return new AntiPkRetreatResult(false, currentMapId, null);
+        }
+
+        var maxHp = attrs[Stats.MaximumHealth];
+        var currentHp = attrs[Stats.CurrentHealth];
+        if (maxHp <= 0 || (currentHp * 100.0 / maxHp) >= AntiPkHpThresholdPercent)
+        {
+            return new AntiPkRetreatResult(false, currentMapId, null);
+        }
+
+        if (HnmoWarpGuard.SafeTownRefusal(player) is not null)
+        {
+            return new AntiPkRetreatResult(false, currentMapId, null);
+        }
+
+        var safeMapId = player.CurrentMap?.Definition.SafezoneMap?.Number ?? 0;
+        await player.WarpToSafezoneAsync().ConfigureAwait(false);
+        return new AntiPkRetreatResult(true, safeMapId, "anti_pk_retreat");
+    }
+
+    private static int CountPotions(IEnumerable<Item> items, bool isHp) =>
+        items.Where(i => i.Definition is { Group: 14 } def && (isHp ? def.Number <= 3 : def.Number is >= 4 and <= 6))
+             .Sum(i => Math.Max(1, (int)i.Durability));
+
+    private static NonPlayerCharacter? FindNearestMerchant(Player player) =>
+        player.CurrentMap?.GetObjectsInRange(player.Position, 20)
+            .OfType<NonPlayerCharacter>()
+            .FirstOrDefault(n => n.Definition.MerchantStore is not null);
+
+    private static async ValueTask<int> BuyPotionsAsync(
+        Player player,
+        DataModel.Configuration.Items.ItemStorage store,
+        BuyNpcItemAction buyAction,
+        ItemPriceCalculator priceCalc,
+        bool isHp,
+        int currentCount,
+        int targetCount,
+        long zenReserve)
+    {
+        if (currentCount >= targetCount)
+        {
+            return 0;
+        }
+
+        var offer = store.Items
+            .Where(i => i.Definition is { Group: 14 } def && (isHp ? def.Number <= 3 : def.Number is >= 4 and <= 6))
+            .OrderByDescending(i => i.Definition!.Number)
+            .FirstOrDefault();
+        if (offer is null)
+        {
+            return 0;
+        }
+
+        var bought = 0;
+        var price = priceCalc.CalculateBuyingPrice(offer);
+        while (currentCount + bought < targetCount && player.Money - price >= zenReserve)
+        {
+            var moneyBefore = player.Money;
+            await buyAction.BuyItemAsync(player, offer.ItemSlot).ConfigureAwait(false);
+            if (player.Money >= moneyBefore)
+            {
+                break;
+            }
+
+            bought++;
+        }
+
+        return bought;
     }
 
     /// <summary>
