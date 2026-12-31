@@ -35,6 +35,8 @@ public sealed class MapOverridePackStore
 
     internal int DiskReadCount => Volatile.Read(ref this._diskReadCount);
 
+    internal int SnapshotCount => this._snapshots.Count;
+
     /// <summary>
     /// Attempts to load and verify a signed <c>map-override.json</c> envelope from bytes and cache it.
     /// Any verification failure reverts the target to vanilla.
@@ -77,6 +79,11 @@ public sealed class MapOverridePackStore
         IReadOnlyList<ProtectedTileRect>? protectedTiles = null)
     {
         ArgumentNullException.ThrowIfNull(context);
+        if (mapId is < 0 or > 255)
+        {
+            return MapOverrideSnapshot.Vanilla(context.RealmKey);
+        }
+
         var key = CacheKey(context.RealmKey, mapId);
         var (diskPath, diskLength, diskLastWriteUtc) = this.ResolveDiskFile(context.RealmKey, mapId);
 
@@ -103,9 +110,7 @@ public sealed class MapOverridePackStore
 
         if (diskPath is null)
         {
-            var missing = MapOverrideSnapshot.Vanilla(context.RealmKey);
-            this._snapshots[key] = new CachedPackEntry(null, 0, DateTime.MinValue, missing);
-            return missing;
+            return MapOverrideSnapshot.Vanilla(context.RealmKey);
         }
 
         byte[] bytes;

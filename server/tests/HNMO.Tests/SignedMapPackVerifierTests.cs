@@ -622,10 +622,19 @@ public class SignedMapPackVerifierTests
             var context = CreateValidContext(pubB);
             context.RealmKey = "s6";
 
-            // 1. Missing file is remembered without reading disk
+            // 1. Missing file is not read from disk and does not retain cache entries
             Assert.That(store.GetOrLoadFromDisk(0, context).IsVanilla, Is.True);
             Assert.That(store.GetOrLoadFromDisk(0, context).IsVanilla, Is.True);
             Assert.That(store.DiskReadCount, Is.EqualTo(0));
+            Assert.That(store.SnapshotCount, Is.EqualTo(0));
+
+            // Non-existent / out-of-range map IDs never grow _snapshots
+            for (var missingMapId = 90; missingMapId < 120; missingMapId++)
+            {
+                Assert.That(store.GetOrLoadFromDisk(missingMapId, context).IsVanilla, Is.True);
+            }
+            Assert.That(store.GetOrLoadFromDisk(99999, context).IsVanilla, Is.True);
+            Assert.That(store.SnapshotCount, Is.EqualTo(0));
 
             // 2. Refused file (wrong signature) is read once and remembered until it changes
             var badPayload = CreateValidPayload();

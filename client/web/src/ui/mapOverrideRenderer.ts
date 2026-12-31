@@ -7,6 +7,7 @@ export const MAP_OVERRIDE_DOMAIN = 'HNMO-MAP-OVERRIDE-V1';
 export const MAP_OVERRIDE_MAX_BYTES = 32_768;
 export const MAP_GRID_SIZE = 256;
 export const CLASSIC_MAX_MAP_ID = 16;
+export const MAP_OVERRIDE_TIMEOUT_MS = 2000;
 export const OBJECT_SCALE_MIN = 0.25;
 export const OBJECT_SCALE_MAX = 4.0;
 
@@ -353,56 +354,52 @@ const DEFAULT_TERRAIN_BITS: TerrainFlagBits = {
   PK_FREE: 0x20,
 };
 
-/** Applies a verified Map Studio payload onto loaded WorldData in place (fail-closed copy on tiles). */
+/**
+ * Applies verified Map Studio object overrides onto loaded WorldData in place.
+ * Tile/zone flags are intentionally left untouched in 1.1.0 so client and server
+ * safezones, walls, and PK areas never diverge.
+ */
 export function applyMapOverrideToWorldData(
   data: WorldDataLike,
   payload: VerifiedMapOverridePayload,
   options: { lowSpec?: boolean } = {},
 ): boolean {
-  let changed = false;
-  if (payload.tileOverrides.length > 0 && data.flags.length >= MAP_GRID_SIZE * MAP_GRID_SIZE) {
-    const baseBytes = new Uint8Array(data.flags.length);
-    for (let i = 0; i < baseBytes.length; i++) baseBytes[i] = data.flags[i] & 0xff;
-    const nextBytes = applyTileOverrides(baseBytes, payload.tileOverrides, DEFAULT_TERRAIN_BITS);
-    for (let i = 0; i < nextBytes.length; i++) {
-      data.flags[i] = (data.flags[i] & ~0xff) | nextBytes[i];
-    }
-    changed = true;
+  if (payload.objectOverrides.length === 0) {
+    return false;
   }
 
-  if (payload.objectOverrides.length > 0) {
-    const useTuple = data.objects.length === 0 || Array.isArray(data.objects[0]?.position);
-    const baseObjects: MapObjectInstance[] = data.objects.map((o, i) => ({
-      instanceRef: `obj_${String(i).padStart(6, '0')}`,
-      objectId: o.type,
-      position: toVec3(o.position),
-      rotation: toVec3(o.angle),
-      scale: o.scale,
-    }));
-    const updated = applyObjectOverrides(baseObjects, payload.objectOverrides, options);
-    data.objects = updated.map((o) => ({
-      type: o.objectId,
-      position: fromVec3(o.position, useTuple),
-      angle: fromVec3(o.rotation, useTuple),
-      scale: o.scale,
-    }));
-    changed = true;
-  }
-
-  return changed;
+  const useTuple = data.objects.length === 0 || Array.isArray(data.objects[0]?.position);
+  const baseObjects: MapObjectInstance[] = data.objects.map((o, i) => ({
+    instanceRef: `obj_${String(i).padStart(6, '0')}`,
+    objectId: o.type,
+    position: toVec3(o.position),
+    rotation: toVec3(o.angle),
+    scale: o.scale,
+  }));
+  const updated = applyObjectOverrides(baseObjects, payload.objectOverrides, options);
+  data.objects = updated.map((o) => ({
+    type: o.objectId,
+    position: fromVec3(o.position, useTuple),
+    angle: fromVec3(o.rotation, useTuple),
+    scale: o.scale,
+  }));
+  return true;
 }
 
-/** Fetches and applies verified Map Studio overrides for a map; falls back silently to vanilla. */
+/** Fetches and applies verified Map Studio overrides for a map; falls back silently to vanilla on error or timeout. */
 export async function fetchAndApplyMapOverride(
   mapNumber: number,
   seasonCode: string,
   data: WorldDataLike,
-  options: { lowSpec?: boolean } = {},
+  options: { lowSpec?: boolean; timeoutMs?: number } = {},
 ): Promise<boolean> {
+  const controller = new AbortController();
+  const timeoutMs = options.timeoutMs ?? MAP_OVERRIDE_TIMEOUT_MS;
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(
       `/portal/maps/${Math.trunc(mapNumber)}/override.json?season=${encodeURIComponent(seasonCode)}`,
-      { cache: 'no-store', credentials: 'same-origin' },
+      { cache: 'no-store', credentials: 'same-origin', signal: controller.signal },
     );
     if (!res.ok) return false;
     const raw = await res.text();
@@ -422,5 +419,7 @@ export async function fetchAndApplyMapOverride(
     return applyMapOverrideToWorldData(data, parsed.payload, options);
   } catch {
     return false;
+  } finally {
+    clearTimeout(timer);
   }
 }
