@@ -49,9 +49,9 @@ internal sealed class Batch55DropsAndMixingTests : ActionTestBase
         Assert.That(Numbers(result), Is.EqualTo(new[] { 1, 2, 3 }));
     }
 
-    /// <summary>Item 11: above rate 1, guaranteed boss drops roll again while quest drops (guaranteed or chance) still roll only once per kill.</summary>
+    /// <summary>Item 11: above rate 1, neither guaranteed boss drops nor quest drops repeat; only normal chance drops repeat.</summary>
     [Test]
-    public void Item11_HigherRateRepeatsBossGuaranteedButNotQuestDrops()
+    public void Item11_HigherRateDoesNotRepeatBossGuaranteedOrQuestDrops()
     {
         var bossGuaranteed = GroupOf(1, 1.0);
         var questGuaranteed = GroupOf(2, 1.0);
@@ -59,11 +59,11 @@ internal sealed class Batch55DropsAndMixingTests : ActionTestBase
         var mapChance = GroupOf(4, 0.4);
 
         // First pass: slot 0 = boss(1), slot 1 = questGuaranteed(2), slot 2 = questChance(3, lot 0.1), slot 3 = mapChance(4, lot 0.6).
-        // Repeat pass (itemRate = 2.0): repeatGuaranteed = [boss(1)], repeatByChance = [mapChance(4)].
-        // Slot 0 = boss(1), slots 1..3 select mapChance(4, lot 0.1 each).
+        // Repeat pass (itemRate = 2.0): repeatGuaranteed = [], repeatByChance = [mapChance(4)].
+        // Slots 0..3 all select mapChance(4, lot 0.1 each).
         var random = new ScriptedRandomSource(
             0, 0, 0.1, 0, 0.6, 0,
-            0, 0.1, 0, 0.1, 0, 0.1, 0);
+            0.1, 0, 0.1, 0, 0.1, 0, 0.1, 0);
         var kill = new MonsterKill
         {
             Monster = new DropMonster { Level = 50, MaximumItemDrops = 4, DropItemGroups = [bossGuaranteed] },
@@ -77,10 +77,10 @@ internal sealed class Batch55DropsAndMixingTests : ActionTestBase
 
         Assert.Multiple(() =>
         {
-            Assert.That(numbers.Count(n => n == 1), Is.EqualTo(2));
+            Assert.That(numbers.Count(n => n == 1), Is.EqualTo(1));
             Assert.That(numbers.Count(n => n == 2), Is.EqualTo(1));
             Assert.That(numbers.Count(n => n == 3), Is.EqualTo(1));
-            Assert.That(numbers.Count(n => n == 4), Is.EqualTo(4));
+            Assert.That(numbers.Count(n => n == 4), Is.EqualTo(5));
         });
     }
 

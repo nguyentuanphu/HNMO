@@ -278,6 +278,9 @@ internal sealed class Batch54FollowUpBTests
         itemDef.Height = 1;
         itemDef.Durability = 1;
 
+        var gameConfig = ctx.CreateNew<Stored.GameConfiguration>();
+        gameConfig.Items.Add(itemDef);
+
         var account = ctx.CreateNew<Stored.Account>();
         account.LoginName = "mixef54";
         account.PasswordHash = "hash";

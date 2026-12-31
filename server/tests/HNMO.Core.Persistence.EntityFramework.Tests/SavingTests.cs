@@ -274,7 +274,7 @@ public class SavingTests
         }
         else
         {
-            Assert.That(async () => await context.SaveChangesAsync().ConfigureAwait(false), Throws.InstanceOf<DbUpdateConcurrencyException>());
+            Assert.That(async () => await context.SaveChangesAsync().ConfigureAwait(false), Throws.InstanceOf<PersistenceConflictException>().With.InnerException.InstanceOf<DbUpdateConcurrencyException>());
         }
 
         Assert.That(interceptor.Attempts, Is.EqualTo(expectedAttempts));

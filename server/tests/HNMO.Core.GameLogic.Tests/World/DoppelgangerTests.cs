@@ -593,8 +593,8 @@ internal class DoppelgangerTests : MiniGameRunTestBase
     /// <param name="chance">What the random source gives.</param>
     /// <param name="expected">The number of items.</param>
     [TestCase(1, 0.61, 1)]
-    [TestCase(1.15, 0.7, 2)]
-    [TestCase(1.35, 0.61, 3)]
+    [TestCase(1.15, 0.7, 1)] // Guaranteed (Chance = 1) chest drops come exactly once at every rate.
+    [TestCase(1.35, 0.61, 1)] // Guaranteed (Chance = 1) chest drops come exactly once at every rate.
     [TestCase(0.35, 0.7, 1)]
     [TestCase(0.35, 0.71, 1)] // Item 11: rate < 1 never removes guaranteed (Chance = 1) chest drops.
     public async Task RatesAsync(double rate, double chance, int expected)

@@ -77,7 +77,8 @@ internal class LateDamageTests
         Assert.That(this._clock.Delays, Is.Empty);
     }
 
-    [TestCase(0.25, true)]
+    [TestCase(0.2499, true)]
+    [TestCase(0.25, false)]
     [TestCase(0.26, false)]
     public void FullReflectionOfAMonsterUsesItsOwnDamage(double roll, bool isReflected)
     {
@@ -358,6 +359,58 @@ internal class LateDamageTests
         this._clock.Advance(1000);
 
         Assert.That(drainer.Heals, Is.Empty);
+    }
+
+    /// <summary>When bleeding lands on a target that takes zero damage (for example invulnerable), the drainer heals by zero.</summary>
+    [Test]
+    public void BleedingAgainstInvulnerableTargetHealsDrainerByZero()
+    {
+        var target = CreatePlayerWithHealth(1000);
+        target.OnHit = _ => { };
+        var drainer = CreatePlayerWithHealth(100);
+
+        _ = this.Create().BleedAsync(target, drainer, 20, TimeSpan.FromSeconds(10), drainer);
+        this._clock.Advance(1000);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(target.Hits, Has.Count.EqualTo(1));
+            Assert.That(drainer.Heals, Is.Empty);
+        });
+    }
+
+    /// <summary>Reflected damage does not land when both players move to the same new map before the delay finishes.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ReflectionDoesNotLandWhenBothPlayersMoveToSameNewMapAsync()
+    {
+        var world = new Players.PlayerWorld();
+        var (attacker, _) = await world.EnterAsync(world.Character(100, 100)).ConfigureAwait(false);
+        var (defender, _) = await world.EnterAsync(world.Character(101, 100)).ConfigureAwait(false);
+        try
+        {
+            defender.Attributes!.AddElement(new HNMO.AttributeSystem.SimpleElement(1f), Attributes.Stats.DamageReflection);
+            var healthBefore = attacker.Attributes![Attributes.Stats.CurrentHealth];
+
+            var reflection = new LateDamage(world.Clock, new RecordingRandomSource(1)).ReflectAsync(new(200, 0, default), attacker, defender);
+
+            var secondGate = new HNMO.Persistence.BasicModel.ExitGate { Id = Guid.NewGuid(), Map = world.SecondMap.Definition, X1 = 60, X2 = 60, Y1 = 60, Y2 = 60 };
+            Assert.That(await attacker.WarpToAsync(secondGate).ConfigureAwait(false), Is.True);
+            await attacker.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+            Assert.That(await defender.WarpToAsync(secondGate).ConfigureAwait(false), Is.True);
+            await defender.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+            Assert.That(attacker.CurrentMap, Is.SameAs(defender.CurrentMap).And.SameAs(world.SecondMap));
+
+            world.Clock.Advance(500);
+            await reflection.ConfigureAwait(false);
+
+            Assert.That(attacker.Attributes[Attributes.Stats.CurrentHealth], Is.EqualTo(healthBefore));
+        }
+        finally
+        {
+            await attacker.DisposeAsync().ConfigureAwait(false);
+            await defender.DisposeAsync().ConfigureAwait(false);
+        }
     }
 
     /// <summary>The ticks keep their rhythm, also when a hit takes some time.</summary>

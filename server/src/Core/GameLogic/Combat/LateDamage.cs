@@ -56,9 +56,16 @@ public sealed class LateDamage
 
         var standard = Reflection.GetStandard(hit, defender.Attributes);
         var full = Reflection.RollFull(hit, attacker, defender.Attributes, this._random);
-        return (attacker.Kind == CombatantKind.Pet && attacker.Owner is { } owner ? owner : attacker) is ICombatTarget target
-            ? Task.WhenAll(this.ReflectLaterAsync(standard, target, defender), this.ReflectLaterAsync(full, target, defender))
-            : Task.CompletedTask;
+        if ((attacker.Kind == CombatantKind.Pet && attacker.Owner is { } owner ? owner : attacker) is not ICombatTarget target)
+        {
+            return Task.CompletedTask;
+        }
+
+        var originMap = (defender as IAttackable)?.CurrentMap;
+        var originDuel = target is Player tp && defender is Player dp && tp.DuelRoom is { State: DuelState.DuelStarted } duel && dp.DuelRoom == duel ? duel : null;
+        return Task.WhenAll(
+            this.ReflectLaterAsync(standard, target, defender, originMap, originDuel),
+            this.ReflectLaterAsync(full, target, defender, originMap, originDuel));
     }
 
     /// <summary>Poisons a target. Each tick takes a part of the health which is left, and never hurts the shield.</summary>
@@ -148,11 +155,18 @@ public sealed class LateDamage
         return target.Kind != CombatantKind.Player || !target.IsInSafezone || ReferenceEquals(target, attacker);
     }
 
-    private static bool AreOnSameMap(ICombatTarget target, ICombatant defender)
+    private static bool AreOnOriginMap(ICombatTarget target, ICombatant defender, GameMap? originMap)
         => target is not IAttackable targetLoc || defender is not IAttackable defenderLoc
-            || (targetLoc.CurrentMap is { } map && map == defenderLoc.CurrentMap);
+            || (originMap is not null && targetLoc.CurrentMap == originMap && defenderLoc.CurrentMap == originMap);
 
-    private async Task ReflectLaterAsync(int damage, ICombatTarget target, ICombatant defender)
+    private static bool IsDuelStillActive(DuelRoom? originDuel, ICombatTarget target, ICombatant defender)
+        => originDuel is null
+            || (target is Player tp && defender is Player dp
+                && tp.DuelRoom == originDuel
+                && dp.DuelRoom == originDuel
+                && originDuel.State == DuelState.DuelStarted);
+
+    private async Task ReflectLaterAsync(int damage, ICombatTarget target, ICombatant defender, GameMap? originMap, DuelRoom? originDuel)
     {
         if (damage <= 0)
         {
@@ -160,7 +174,7 @@ public sealed class LateDamage
         }
 
         await this._clock.Delay(ReflectionDelay).ConfigureAwait(false);
-        if (target.IsAlive && AreOnSameMap(target, defender) && CanHurt(target, defender))
+        if (target.IsAlive && AreOnOriginMap(target, defender, originMap) && IsDuelStillActive(originDuel, target, defender) && CanHurt(target, defender))
         {
             await this.HitAsync(new DamageOutcome(damage, DamageAttributes.Reflected), target, defender).ConfigureAwait(false);
         }
