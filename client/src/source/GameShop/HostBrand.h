@@ -24,6 +24,7 @@ struct HostBrandAnswer
     std::string taglineEn;
     std::string taglineVi;
     std::string logoUrl;
+    std::string logoSha256;
     std::string logoBytes;
     std::string logoExt; // "png", "webp", or "ico"
 };
@@ -34,8 +35,9 @@ struct HostBrandAnswer
 // Whether `bytes` start with a valid PNG, WebP, or ICO header and stay within the 2 MB limit.
 [[nodiscard]] bool IsBrandImageBytes(std::string_view bytes, std::string_view ext);
 
-// Fetches `<server>/api/website/brand-pack` and downloads the logo asset unless `heldLogoUrl` matches.
+// Fetches `<server>/api/website/brand-pack` and downloads the logo asset unless `heldLogoUrl` and `heldLogoSha256` match.
 [[nodiscard]] HostBrandAnswer FetchHostBrand(const std::string& server, const std::string& heldLogoUrl,
+                                             const std::string& heldLogoSha256,
                                              const GameLogic::SeasonNine::HttpGetFn& fetch);
 
 // Holds the active host brand for one server; switching servers drops any prior brand.
@@ -50,6 +52,7 @@ public:
     [[nodiscard]] const std::string& TaglineVi() const { return m_brand.taglineVi; }
     [[nodiscard]] const std::string& PickTagline(bool isVietnamese) const;
     [[nodiscard]] const std::string& LogoUrl() const { return m_brand.logoUrl; }
+    [[nodiscard]] const std::string& LogoSha256() const { return m_brand.logoSha256; }
     [[nodiscard]] const std::string& LogoBytes() const { return m_brand.logoBytes; }
     [[nodiscard]] const std::string& LogoExt() const { return m_brand.logoExt; }
 

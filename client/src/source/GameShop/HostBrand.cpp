@@ -11,6 +11,7 @@ namespace
 {
 constexpr std::size_t kMaxBrandImageBytes = 2U * 1024U * 1024U;
 constexpr std::size_t kMaxServerNameChars = 40;
+constexpr std::size_t kMaxTaglineChars = 200;
 constexpr long kInfoTimeoutMs = 1500;
 constexpr long kImageTimeoutMs = 2500;
 constexpr std::string_view kBrandPackPath = "/api/website/brand-pack";
@@ -146,6 +147,7 @@ bool GameShop::IsBrandImageBytes(std::string_view bytes, std::string_view ext)
 }
 
 GameShop::HostBrandAnswer GameShop::FetchHostBrand(const std::string& server, const std::string& heldLogoUrl,
+                                                     const std::string& heldLogoSha256,
                                                      const GameLogic::SeasonNine::HttpGetFn& fetch)
 {
     HostBrandAnswer answer;
@@ -182,7 +184,10 @@ GameShop::HostBrandAnswer GameShop::FetchHostBrand(const std::string& server, co
     {
         answer.taglineEn = TextField(*taglineIt, "en");
         answer.taglineVi = TextField(*taglineIt, "vi");
-        if (!IsSafeBrandText(answer.taglineEn) || !IsSafeBrandText(answer.taglineVi))
+        if (Utf8CodePointCount(answer.taglineEn) > kMaxTaglineChars
+            || Utf8CodePointCount(answer.taglineVi) > kMaxTaglineChars
+            || !IsSafeBrandText(answer.taglineEn)
+            || !IsSafeBrandText(answer.taglineVi))
         {
             answer.taglineEn.clear();
             answer.taglineVi.clear();
@@ -217,8 +222,9 @@ GameShop::HostBrandAnswer GameShop::FetchHostBrand(const std::string& server, co
         }
     }
 
-    if (!answer.logoUrl.empty() && answer.logoUrl == heldLogoUrl)
+    if (!answer.logoUrl.empty() && answer.logoUrl == heldLogoUrl && EqualsIgnoreCase(expectedLogoSha256, heldLogoSha256))
     {
+        answer.logoSha256 = expectedLogoSha256;
         answer.kind = HostBrandAnswer::Kind::Unchanged;
         return answer;
     }
@@ -233,6 +239,7 @@ GameShop::HostBrandAnswer GameShop::FetchHostBrand(const std::string& server, co
         }
         else
         {
+            answer.logoSha256 = expectedLogoSha256;
             answer.logoBytes = std::move(img.body);
         }
     }

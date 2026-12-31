@@ -31,7 +31,8 @@ HostBrandRequest::~HostBrandRequest()
     job->answered.wait_for(lock, kExitWait, [&job] { return job->answer.has_value(); });
 }
 
-void HostBrandRequest::Start(std::string server, std::string heldLogoUrl, const MakeFetcher& makeFetcher)
+void HostBrandRequest::Start(std::string server, std::string heldLogoUrl, std::string heldLogoSha256,
+                             const MakeFetcher& makeFetcher)
 {
     Cancel();
     auto job = std::make_shared<Job>();
@@ -39,12 +40,13 @@ void HostBrandRequest::Start(std::string server, std::string heldLogoUrl, const 
     m_job = job;
 
     std::thread(
-        [job = std::move(job), fetch = std::move(fetch), server = std::move(server), heldLogoUrl = std::move(heldLogoUrl)]
+        [job = std::move(job), fetch = std::move(fetch), server = std::move(server), heldLogoUrl = std::move(heldLogoUrl),
+         heldLogoSha256 = std::move(heldLogoSha256)]
         {
             HostBrandAnswer answer;
             try
             {
-                answer = FetchHostBrand(server, heldLogoUrl, fetch);
+                answer = FetchHostBrand(server, heldLogoUrl, heldLogoSha256, fetch);
             }
             catch (...)
             {

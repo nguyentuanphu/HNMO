@@ -281,8 +281,8 @@ void CLoginMainWin::RequestHostBrand()
     if (server.empty())
         return;
 
-    m_HostBrandRequest.Start(server, m_HostBrand.LogoUrl(),
-                             [&endpoint](std::shared_ptr<const std::atomic<bool>> cancelled)
+    m_HostBrandRequest.Start(server, m_HostBrand.LogoUrl(), m_HostBrand.LogoSha256(),
+                             [endpoint](std::shared_ptr<const std::atomic<bool>> cancelled)
                              { return GameLogic::SeasonNine::MakeCancelableMetadataFetcher(endpoint, std::move(cancelled)); });
 }
 

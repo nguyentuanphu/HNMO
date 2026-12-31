@@ -21,7 +21,7 @@ public:
     HostBrandRequest(const HostBrandRequest&) = delete;
     HostBrandRequest& operator=(const HostBrandRequest&) = delete;
 
-    void Start(std::string server, std::string heldLogoUrl, const MakeFetcher& makeFetcher);
+    void Start(std::string server, std::string heldLogoUrl, std::string heldLogoSha256, const MakeFetcher& makeFetcher);
     [[nodiscard]] std::optional<HostBrandAnswer> Poll();
     void Cancel();
 
