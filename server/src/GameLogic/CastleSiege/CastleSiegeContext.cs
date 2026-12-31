@@ -421,6 +421,68 @@ public class CastleSiegeContext : IEventStateProvider
     /// <summary>
     /// Saves the persistent Castle Siege owner and economy state.
     /// </summary>
+    /// <summary>
+    /// Saves the castle owner's tribute deduction together with <paramref name="player"/>'s Zen in the same persistence
+    /// context so a crash between the two writes can never drop withdrawn Zen.
+    /// </summary>
+    /// <param name="player">The withdrawing guild master.</param>
+    /// <param name="amount">The tribute amount being withdrawn.</param>
+    /// <returns><see langword="true"/> when both were saved together; <see langword="false"/> if the save was refused.</returns>
+    internal async ValueTask<bool> TryWithdrawTributeAtomicallyAsync(Player player, long amount)
+    {
+        if (this.SiegeData is null)
+        {
+            return false;
+        }
+
+        if (!player.TryAddMoney((int)amount))
+        {
+            return false;
+        }
+
+        var previousTributeMoney = this.SiegeData.TributeMoney;
+        CastleSiegeData? persistentData = null;
+        this.SiegeData.TributeMoney = previousTributeMoney - amount;
+        this.IsEconomyPersistencePending = false;
+        try
+        {
+            persistentData = await player.PersistenceContext.GetByIdAsync<CastleSiegeData>(this.SiegeData.Id).ConfigureAwait(false)
+                ?? throw new InvalidOperationException("The persistent Castle Siege state no longer exists.");
+            CopyScalarState(this.SiegeData, persistentData);
+            if (!await player.SaveProgressAsync().ConfigureAwait(false))
+            {
+                this.SiegeData.TributeMoney = previousTributeMoney;
+                persistentData.TributeMoney = previousTributeMoney;
+                player.TryRemoveMoney((int)amount);
+                this.IsEconomyPersistencePending = true;
+                return false;
+            }
+
+            return true;
+        }
+        catch
+        {
+            this.SiegeData.TributeMoney = previousTributeMoney;
+            if (persistentData is not null)
+            {
+                persistentData.TributeMoney = previousTributeMoney;
+            }
+
+            player.TryRemoveMoney((int)amount);
+            this.IsEconomyPersistencePending = true;
+            throw;
+        }
+        finally
+        {
+            // Never leave CastleSiegeData attached to the player's context, otherwise later taxes saved
+            // through another context would be missed or overwritten by the player's next normal save.
+            if (persistentData is not null)
+            {
+                player.PersistenceContext.Detach(persistentData);
+            }
+        }
+    }
+
     public async ValueTask SaveOwnerAsync()
     {
         if (this.SiegeData is null)
