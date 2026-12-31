@@ -28,10 +28,13 @@ export interface StatAllocation {
 export interface DerivedStatsPreview {
   attackMin: number;
   attackMax: number;
+  bowAttackMin?: number;
+  bowAttackMax?: number;
   magicAttackMin: number;
   magicAttackMax: number;
   defense: number;
   attackSpeed: number;
+  magicSpeed: number;
   maxHp: number;
   maxMp: number;
   maxStamina: number;
@@ -122,11 +125,23 @@ interface ClassBaseProfile {
   mpPerEne: number;
   mpEneOffset?: number;
   physFormula: (s: StatAllocation) => { min: number; max: number };
+  bowFormula?: (s: StatAllocation) => { min: number; max: number };
   hasMagicAttack: boolean;
   magicDivisor: { min: number; max: number };
   defensePerAgi: number;
   speedPerAgi: number;
+  magicSpeedPerAgi: number;
   agWeights: { str: number; agi: number; vit: number; ene: number; cmd?: number };
+}
+
+export function roundHalfToEven(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  const floor = Math.floor(value);
+  const diff = value - floor;
+  if (Math.abs(diff - 0.5) < 1e-9) {
+    return floor % 2 === 0 ? floor : floor + 1;
+  }
+  return Math.round(value);
 }
 
 export const CLASS_PROFILES: Readonly<Record<CharacterClassCode, ClassBaseProfile>> = Object.freeze({
@@ -146,6 +161,7 @@ export const CLASS_PROFILES: Readonly<Record<CharacterClassCode, ClassBaseProfil
     magicDivisor: { min: 9, max: 4 },
     defensePerAgi: 4,
     speedPerAgi: 20,
+    magicSpeedPerAgi: 10,
     agWeights: { str: 0.2, agi: 0.4, vit: 0.3, ene: 0.2 },
   },
   DK: {
@@ -164,6 +180,7 @@ export const CLASS_PROFILES: Readonly<Record<CharacterClassCode, ClassBaseProfil
     magicDivisor: { min: 9, max: 4 },
     defensePerAgi: 3,
     speedPerAgi: 15,
+    magicSpeedPerAgi: 20,
     agWeights: { str: 0.15, agi: 0.2, vit: 0.3, ene: 1.0 },
   },
   ELF: {
@@ -178,10 +195,12 @@ export const CLASS_PROFILES: Readonly<Record<CharacterClassCode, ClassBaseProfil
     mpPerLevel: 1.5,
     mpPerEne: 1.5,
     physFormula: (s) => ({ min: (s.str + s.agi) / 7, max: (s.str + s.agi) / 4 }),
+    bowFormula: (s) => ({ min: s.agi / 7 + s.str / 14, max: s.agi / 4 + s.str / 8 }),
     hasMagicAttack: false,
     magicDivisor: { min: 9, max: 4 },
     defensePerAgi: 10,
     speedPerAgi: 50,
+    magicSpeedPerAgi: 50,
     agWeights: { str: 0.3, agi: 0.2, vit: 0.3, ene: 0.2 },
   },
   MG: {
@@ -192,7 +211,7 @@ export const CLASS_PROFILES: Readonly<Record<CharacterClassCode, ClassBaseProfil
     baseHp: 57,
     hpPerLevel: 1,
     hpPerVit: 2,
-    baseMp: 0,
+    baseMp: 7,
     mpPerLevel: 1,
     mpPerEne: 2,
     physFormula: (s) => ({ min: s.str / 6 + s.ene / 12, max: s.str / 4 + s.ene / 8 }),
@@ -200,6 +219,7 @@ export const CLASS_PROFILES: Readonly<Record<CharacterClassCode, ClassBaseProfil
     magicDivisor: { min: 9, max: 4 },
     defensePerAgi: 4,
     speedPerAgi: 15,
+    magicSpeedPerAgi: 20,
     agWeights: { str: 0.2, agi: 0.25, vit: 0.3, ene: 0.15 },
   },
   DL: {
@@ -219,6 +239,7 @@ export const CLASS_PROFILES: Readonly<Record<CharacterClassCode, ClassBaseProfil
     magicDivisor: { min: 9, max: 4 },
     defensePerAgi: 7,
     speedPerAgi: 10,
+    magicSpeedPerAgi: 10,
     agWeights: { str: 0.3, agi: 0.2, vit: 0.1, ene: 0.15, cmd: 0.3 },
   },
   SUM: {
@@ -237,6 +258,7 @@ export const CLASS_PROFILES: Readonly<Record<CharacterClassCode, ClassBaseProfil
     magicDivisor: { min: 9, max: 4 },
     defensePerAgi: 3,
     speedPerAgi: 20,
+    magicSpeedPerAgi: 20,
     agWeights: { str: 0.2, agi: 0.25, vit: 0.3, ene: 0.15 },
   },
   RF: {
@@ -255,6 +277,7 @@ export const CLASS_PROFILES: Readonly<Record<CharacterClassCode, ClassBaseProfil
     magicDivisor: { min: 9, max: 4 },
     defensePerAgi: 8,
     speedPerAgi: 9,
+    magicSpeedPerAgi: 9,
     agWeights: { str: 0.15, agi: 0.2, vit: 0.3, ene: 1.0 },
   },
 });
@@ -386,30 +409,36 @@ export function simulateDerivedStats(input: {
   const remainingPoints = availablePoints - totalAllocated;
 
   const phys = profile.physFormula(stats);
-  const attackMin = Math.round(phys.min);
-  const attackMax = Math.round(phys.max);
+  const attackMin = roundHalfToEven(phys.min);
+  const attackMax = roundHalfToEven(phys.max);
+  const bow = profile.bowFormula?.(stats);
+  const bowAttackMin = bow ? roundHalfToEven(bow.min) : undefined;
+  const bowAttackMax = bow ? roundHalfToEven(bow.max) : undefined;
 
-  const magicAttackMin = profile.hasMagicAttack ? Math.round(stats.ene / profile.magicDivisor.min) : 0;
-  const magicAttackMax = profile.hasMagicAttack ? Math.round(stats.ene / profile.magicDivisor.max) : 0;
+  const magicAttackMin = profile.hasMagicAttack ? roundHalfToEven(stats.ene / profile.magicDivisor.min) : 0;
+  const magicAttackMax = profile.hasMagicAttack ? roundHalfToEven(stats.ene / profile.magicDivisor.max) : 0;
 
-  const defense = Math.round(stats.agi / profile.defensePerAgi);
-  const attackSpeed = Math.round(stats.agi / profile.speedPerAgi);
+  const defense = roundHalfToEven((stats.agi / profile.defensePerAgi) * 0.5);
+  const attackSpeed = roundHalfToEven(stats.agi / profile.speedPerAgi);
+  const magicSpeed = roundHalfToEven(stats.agi / profile.magicSpeedPerAgi);
 
-  const maxHp = Math.round(profile.baseHp + level * profile.hpPerLevel + stats.vit * profile.hpPerVit);
+  const maxHp = roundHalfToEven(profile.baseHp + level * profile.hpPerLevel + stats.vit * profile.hpPerVit);
   const mpEne = stats.ene - (profile.mpEneOffset ?? 0);
-  const maxMp = Math.round(profile.baseMp + level * profile.mpPerLevel + mpEne * profile.mpPerEne);
+  const maxMp = roundHalfToEven(profile.baseMp + level * profile.mpPerLevel + mpEne * profile.mpPerEne);
   const w = profile.agWeights;
-  const maxStamina = Math.round(
+  const maxStamina = roundHalfToEven(
     stats.str * w.str + stats.agi * w.agi + stats.vit * w.vit + stats.ene * w.ene + stats.cmd * (w.cmd ?? 0),
   );
 
   return {
     attackMin,
     attackMax,
+    ...(bowAttackMin !== undefined && bowAttackMax !== undefined ? { bowAttackMin, bowAttackMax } : {}),
     magicAttackMin,
     magicAttackMax,
     defense,
     attackSpeed,
+    magicSpeed,
     maxHp,
     maxMp,
     maxStamina,

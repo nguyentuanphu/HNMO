@@ -343,15 +343,28 @@ export function mountBuildPlanner(
       : `${PLANNER_LABELS.derived.remainingPoints[locale]}: ${preview.remainingPoints.toLocaleString()}`;
     ptsRem.dataset.over = preview.isOverBudget ? '1' : '0';
 
-    const cards: Array<[string, string]> = [
-      [PLANNER_LABELS.derived.attack[locale], `${preview.attackMin.toLocaleString()} – ${preview.attackMax.toLocaleString()}`],
+    const cards: Array<[string, string]> = [];
+    if (preview.bowAttackMin !== undefined && preview.bowAttackMax !== undefined) {
+      cards.push(
+        [t('Melee Attack', 'Tấn công cận chiến'), `${preview.attackMin.toLocaleString()} – ${preview.attackMax.toLocaleString()}`],
+        [t('Bow Attack', 'Tấn công cung / nỏ'), `${preview.bowAttackMin.toLocaleString()} – ${preview.bowAttackMax.toLocaleString()}`],
+      );
+    } else {
+      cards.push([PLANNER_LABELS.derived.attack[locale], `${preview.attackMin.toLocaleString()} – ${preview.attackMax.toLocaleString()}`]);
+    }
+    cards.push(
       [PLANNER_LABELS.derived.magicAttack[locale], `${preview.magicAttackMin.toLocaleString()} – ${preview.magicAttackMax.toLocaleString()}`],
       [PLANNER_LABELS.derived.defense[locale], preview.defense.toLocaleString()],
       [PLANNER_LABELS.derived.attackSpeed[locale], preview.attackSpeed.toLocaleString()],
+    );
+    if (preview.magicSpeed !== preview.attackSpeed || classCode === 'DW' || classCode === 'DK' || classCode === 'MG') {
+      cards.push([t('Magic Speed', 'Tốc độ phép'), preview.magicSpeed.toLocaleString()]);
+    }
+    cards.push(
       [PLANNER_LABELS.derived.maxHp[locale], preview.maxHp.toLocaleString()],
       [PLANNER_LABELS.derived.maxMp[locale], preview.maxMp.toLocaleString()],
       [PLANNER_LABELS.derived.maxStamina[locale], preview.maxStamina.toLocaleString()],
-    ];
+    );
 
     resultsGrid.innerHTML = '';
     for (const [label, value] of cards) {
