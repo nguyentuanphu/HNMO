@@ -56,6 +56,8 @@ public sealed record SeasonDiagnostics(
         var cpuBefore = process.TotalProcessorTime;
         var startedAt = Stopwatch.GetTimestamp();
         var costBefore = SeasonCostMeter.Snapshot();
+        var bytesInBefore = HNMO.Network.Connection.TotalIncomingBytes;
+        var bytesOutBefore = HNMO.Network.Connection.TotalOutgoingBytes;
 
         int players = 0, offlinePlayers = 0, bots = 0;
         var maps = new HashSet<GameMap>(ReferenceEqualityComparer.Instance);
@@ -91,7 +93,12 @@ public sealed record SeasonDiagnostics(
         await Task.Delay(CpuSampleTime, cancellationToken).ConfigureAwait(false);
         process.Refresh();
         var cpuPercent = CalculateCpuPercent(process.TotalProcessorTime - cpuBefore, Stopwatch.GetElapsedTime(startedAt), Environment.ProcessorCount);
-        var rates = SeasonCostMeter.ComputeRates(costBefore, SeasonCostMeter.Snapshot());
+        var costAfter = SeasonCostMeter.Snapshot();
+        var bytesInDelta = Math.Max(0, HNMO.Network.Connection.TotalIncomingBytes - bytesInBefore);
+        var bytesOutDelta = Math.Max(0, HNMO.Network.Connection.TotalOutgoingBytes - bytesOutBefore);
+        var rates = SeasonCostMeter.ComputeRates(
+            costBefore with { BytesIn = 0, BytesOut = 0 },
+            costAfter with { BytesIn = costAfter.BytesIn - costBefore.BytesIn + bytesInDelta, BytesOut = costAfter.BytesOut - costBefore.BytesOut + bytesOutDelta });
         return new SeasonDiagnostics(
             HnmoSeasonInstance.Current,
             players,
