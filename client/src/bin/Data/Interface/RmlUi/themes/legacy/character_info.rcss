@@ -1,240 +1,285 @@
-/* Legacy theme for CCharacterInfoWindow -- a plain CManager-tier window (no C3DRenderMng, no
-   live-3D icon, no CUITextInputBox), so unlike the inventory family it needed no background-
-   context split: 100% of its chrome/text/buttons move straight to #panel's own foreground
-   document. #panel's frame (fill/top/left/right/bottom sprites, exit button) is
-   shared with my_quest_info/pet_info/party_info via docked_panel_frame.rcss (linked below) -- only
-   window-specific content lives here now. Coordinates below are plain reference px, not dp, same
-   convention as my_quest_info.rcss.
+/* Season 6.3 Steel & Blue character window (themes/legacy/art/ 2x shared assets).
+   Maps 418x952 at 1:2.2 onto #panel (190x429 ref units) with bold white outline typography,
+   right-aligned tabular numbers, and complete field parity across locales. */
 
-   The summary box reproduces RenderFrame()'s 8-piece frame: the original tiles a 1px-wide (or
-   1px-tall) edge sprite once per pixel along each edge; every tile is identical, so stretching the
-   same sprite across the edge is pixel-equivalent. It keeps its own local corner/fill classes
-   rather than docked_panel_frame.rcss's shared .gbox-* ones -- only the corner sprites themselves
-   (docked-corner-tl/tr/bl/br) come from the partial.
+@spritesheet s6-frame-sheet        { src: "art/frame_steel_s6.png";   s6-frame:        0px 0px 836px 1904px; }
+@spritesheet s6-header-sheet       { src: "art/header_plate_s6.png";  s6-header:       0px 0px 628px 100px; }
+@spritesheet s6-stat-plate-sheet   { src: "art/stat_plate_s6.png";    s6-stat-plate:   0px 0px 588px 88px; }
+@spritesheet s6-points-plate-sheet { src: "art/points_plate_s6.png";  s6-points-plate: 0px 0px 676px 84px; }
+@spritesheet s6-exp-track-sheet    { src: "art/exp_bar_track_s6.png"; s6-exp-track:    0px 0px 676px 36px; }
+@spritesheet s6-exp-fill-sheet     { src: "art/exp_bar_fill_s6.png";  s6-exp-fill:     0px 0px 676px 36px; }
 
-   Text leaves are sized at the native text renderer's physical size and counter-scaled out of
-   #panel's transform from the RML (see character_info.rml's header comment), so no rule here sets
-   a text font-size; transform-origin anchors each leaf to its text alignment.
-
-   Attribute extra-line blocks (str/agi/vit/ene) use normal block flow (each line a
-   display:block span, line-height 13px) instead of individually positioned lines: the original
-   (RenderAttribute()) stacks a variable number of lines per block depending on class/buff state
-   at a constant +13px step, which block flow reproduces for free without hand-computing each
-   line's own top offset in C++. */
-@spritesheet chainfo-textbox-sheet { src: "../../../newui_cha_textbox02.tga"; chainfo-textbox: 0px 0px 170px 21px; }
-@spritesheet chainfo-stat-btn-sheet { src: "../../../newui_chainfo_btn_level.tga"; chainfo-stat-btn: 0px 0px 16px 15px; }
-@spritesheet chainfo-btn-quest-sheet { src: "../../../newui_chainfo_btn_quest.tga"; chainfo-btn-quest: 0px 0px 36px 29px; }
-@spritesheet chainfo-btn-pet-sheet { src: "../../../newui_chainfo_btn_pet.tga"; chainfo-btn-pet: 0px 0px 36px 29px; }
+@spritesheet chainfo-stat-btn-sheet        { src: "../../../newui_chainfo_btn_level.tga"; chainfo-stat-btn:        0px 0px 16px 15px; }
+@spritesheet chainfo-btn-quest-sheet       { src: "../../../newui_chainfo_btn_quest.tga"; chainfo-btn-quest:       0px 0px 36px 29px; }
+@spritesheet chainfo-btn-pet-sheet         { src: "../../../newui_chainfo_btn_pet.tga";   chainfo-btn-pet:         0px 0px 36px 29px; }
 @spritesheet chainfo-btn-masterlevel-sheet { src: "../../../newui_chainfo_btn_master.tga"; chainfo-btn-masterlevel: 0px 0px 36px 29px; }
 
-.frame-top { decorator: image(docked-bg-top-a); }
-
-/* Right-hand pieces and the action row are pinned to #panel's edges (the original's places in a
-   190x429 panel), so they follow a wider or filled panel; the content stays at the top. */
+/* Dark stone backdrop from the game; steel frame overlay replaces the legacy brown edge strips. */
+#panel { image-color: #aeb6be; }
+.frame-top, .frame-left, .frame-right, .frame-bottom { display: none; }
+.s6-frame-overlay {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 190px;
+	height: 429px;
+	decorator: image(s6-frame);
+	pointer-events: none;
+}
+.s6-header-plate {
+	position: absolute;
+	left: 24px;
+	top: 8px;
+	width: 142px;
+	height: 23px;
+	decorator: image(s6-header);
+	pointer-events: none;
+}
 
 #name, #classname, #servername {
 	position: absolute;
-	left: 0;
-	top: 12px;
-	width: calc(184px * var(--root-scale));
-	margin-left: calc(95px - 92px * var(--root-scale));
+	left: 28px;
+	width: calc(134px * var(--root-scale));
 	text-align: center;
-	transform-origin: center top;
+	transform-origin: left top;
 	font-weight: bold;
+	font-effect: outline(1px #000000);
 	white-space: nowrap;
 	pointer-events: none;
 }
-#classname, #servername { top: 27px; color: token(text-primary); }
-#servername { left: 13px; width: calc(164px * var(--root-scale)); margin-left: 0; overflow: hidden; transform-origin: left top; text-align: center; }
+#name {
+	left: 26px;
+	top: 11px;
+	width: calc(138px * var(--root-scale));
+	overflow: hidden;
+	font-size: calc(15.5px * var(--root-scale));
+	color: #ffffff;
+}
+#name .text-fit { display: block; width: 100%; white-space: nowrap; text-align: center; }
+#classname, #servername {
+	left: 16px;
+	top: 32px;
+	width: calc(158px * var(--root-scale));
+	font-size: calc(9.1px * var(--root-scale));
+	color: #a9dcff;
+}
+#servername { overflow: hidden; }
 #servername .text-fit { display: block; width: 100%; white-space: nowrap; text-align: center; }
 
-@spritesheet chainfo-table-top-sheet    { src: "../../../newui_item_table03(Up).tga"; chainfo-table-top:    0px 0px 1px 14px; }
-@spritesheet chainfo-table-bottom-sheet { src: "../../../newui_item_table03(Dw).tga"; chainfo-table-bottom: 0px 0px 1px 14px; }
-@spritesheet chainfo-table-left-sheet   { src: "../../../newui_item_table03(L).tga";  chainfo-table-left:   0px 0px 14px 1px; }
-@spritesheet chainfo-table-right-sheet  { src: "../../../newui_item_table03(R).tga";  chainfo-table-right:  0px 0px 14px 1px; }
+.summary-fill, .summary-corner, .summary-edge { display: none; }
 
-.summary-fill {
-	position: absolute;
-	left: 12px;
-	right: 18px;
-	top: 48px;
-	height: 66px;
-	background-color: rgba(0, 0, 0, 77);
-	pointer-events: none;
-}
-.summary-corner { position: absolute; width: 14px; height: 14px; pointer-events: none; }
-.corner-tl { left: 12px;  top: 48px; decorator: image(docked-corner-tl); }
-.corner-tr { right: 13px; top: 48px; decorator: image(docked-corner-tr); }
-.corner-bl { left: 12px;  top: 105px; decorator: image(docked-corner-bl); }
-.corner-br { right: 13px; top: 105px; decorator: image(docked-corner-br); }
-
-/* Edge spans are RenderFrame()'s loop bounds: x 26..163 for top/bottom, 14..173 for the separator
-   under the level line, y 62..105 for left/right. */
-.summary-edge { position: absolute; pointer-events: none; }
-.edge-top       { left: 26px;  right: 27px; top: 48px;  height: 14px; decorator: image(chainfo-table-top); }
-.edge-bottom    { left: 26px;  right: 27px; top: 105px; height: 14px; decorator: image(chainfo-table-bottom); }
-.edge-separator { left: 14px;  right: 17px; top: 60px;  height: 14px; decorator: image(chainfo-table-bottom); }
-.edge-left      { left: 12px;  top: 62px;  width: 14px;  height: 43px; decorator: image(chainfo-table-left); }
-.edge-right     { right: 13px; top: 62px;  width: 14px;  height: 43px; decorator: image(chainfo-table-right); }
-
-.level-text, .levelup-point-text, .exp-text, .point-probability-text, .point-text {
+.level-text { display: none; }
+.level-label, .level-value, .resets-label, .resets-value {
 	display: block;
 	position: absolute;
-	left: 18px;
+	top: 47px;
 	transform-origin: left top;
+	font-weight: bold;
+	font-effect: outline(1px #000000);
+	white-space: nowrap;
+	color: #ffffff;
+	pointer-events: none;
+}
+.level-label  { left: 16px; top: 48px; font-size: calc(10.2px * var(--root-scale)); }
+.level-value  { left: 58px; top: 46px; font-size: calc(11.8px * var(--root-scale)); }
+.resets-label { left: 98px; top: 48px; width: calc(48px * var(--root-scale)); text-align: right; font-size: calc(10.2px * var(--root-scale)); }
+.resets-value { left: 146px; top: 46px; width: calc(28px * var(--root-scale)); text-align: right; font-size: calc(11.8px * var(--root-scale)); }
+
+.exp-bar-track {
+	position: absolute;
+	left: 16px;
+	top: 62px;
+	width: 158px;
+	height: 8px;
+	decorator: image(s6-exp-track);
+	pointer-events: none;
+}
+.exp-bar-fill {
+	position: absolute;
+	left: 1px;
+	top: 1px;
+	bottom: 1px;
+	width: 0%;
+	max-width: 156px;
+	decorator: image(s6-exp-fill);
+}
+
+.exp-label, .exp-text, .point-probability-text, .point-text {
+	display: block;
+	position: absolute;
+	left: 16px;
+	transform-origin: left top;
+	font-size: calc(8.2px * var(--root-scale));
+	font-weight: bold;
+	font-effect: outline(1px #000000);
 	white-space: nowrap;
 	pointer-events: none;
 }
-.level-text { top: 58px; color: #e6e600; font-weight: bold; }
-/* The points to spend sit under the summary box, right-aligned, in the gap above the STR row: the
-   original's place beside the level (x 110) collides with "Level: N | Resets: N". Every attribute
-   row sits --points-room lower than the original's to make that gap. The points' middle sits on the
-   gap's middle, between the box's bottom line (y 113) and the STR bar (y 121 + room), at any text
-   size. */
-#panel { --points-room: 8px; }
-.levelup-point-text {
-	left: auto;
-	right: 18px;
-	top: calc(117px + var(--points-room) / 2);
-	/* base.rcss's .sharp-text.sharp-middle centring around .counter-scaled's scale, written out: RmlUi
-	   has no separate translate property, and a shared class in the markup would move classic's
-	   points too. The character window test checks that it scales like the other texts. */
-	transform-origin: right center;
-	transform: translateY(-50%) scale(calc(1 / var(--root-scale, 1)));
-	color: #ff8a00;
-	font-weight: bold;
-}
-.exp-text { top: 75px; color: token(text-primary); }
-.point-probability-text { top: 88px; color: #4cc5fe; }
-.point-text { left: 18px; top: 101px; width: calc(158px * var(--root-scale)); overflow: hidden; text-align: left; color: #4cc5fe; }
+.exp-label { left: 16px; top: 71px; color: #ffffff; height: calc(9px * var(--root-scale)); }
+.exp-text  { left: 40px; top: 71px; width: calc(134px * var(--root-scale)); height: calc(9px * var(--root-scale)); overflow: hidden; text-align: right; color: #ffffff; }
+.exp-text .text-fit { display: block; width: 100%; white-space: nowrap; text-align: right; }
+.point-probability-text { top: 80px; width: calc(158px * var(--root-scale)); height: calc(9px * var(--root-scale)); color: #ffffff; }
+.point-text { left: 16px; top: 89px; width: calc(158px * var(--root-scale)); height: calc(9px * var(--root-scale)); overflow: hidden; text-align: left; color: #ffffff; }
 .point-text .text-fit { display: block; width: 100%; white-space: nowrap; text-align: left; }
 
-/* Attribute rows: textbox background (170x21) + centered label/value halves + a variable-length
-   block of extra derived-stat lines below. HEIGHT_STRENGTH/DEXTERITY/VITALITY/ENERGY/CHARISMA
-   (CharacterInfoWindow.h) are 120/175/240/295/350; every row and its lines sit --points-room lower
-   here, which makes the gap above STR tall enough for the points to spend (.levelup-point-text).
-   AGI and VIT sit one line (13px) lower still, so STR has room for its third line (the critical
-   damage rate); VIT's room below takes the line back, so ENE and CMD keep their places. */
-.attr-textbox {
+.levelup-point-plate {
 	position: absolute;
-	left: 11px;
-	right: 9px;
-	height: 21px;
-	decorator: image(chainfo-textbox);
+	left: 16px;
+	top: 101px;
+	width: 158px;
+	height: 19px;
+	decorator: image(s6-points-plate);
 	pointer-events: none;
 }
-.attr-textbox-str { top: calc(120px + var(--points-room)); }
-.attr-textbox-agi { top: calc(188px + var(--points-room)); }
-.attr-textbox-vit { top: calc(253px + var(--points-room)); }
-.attr-textbox-ene { top: calc(295px + var(--points-room)); }
-.attr-textbox-cmd { top: calc(350px + var(--points-room)); }
+.levelup-point-text, .levelup-point-value {
+	display: block;
+	position: absolute;
+	top: 104px;
+	transform-origin: left top;
+	font-weight: bold;
+	font-effect: outline(1px #000000);
+	white-space: nowrap;
+	color: #ffffff;
+	pointer-events: none;
+}
+.levelup-point-text { left: 22px; top: 105px; font-size: calc(9.8px * var(--root-scale)); }
+.levelup-point-value { left: 106px; top: 103px; width: calc(62px * var(--root-scale)); text-align: right; font-size: calc(12.3px * var(--root-scale)); }
 
-/* Label and value share the value's color, as RenderAttribute() set one color for both. */
+.levelup-point-plate.hidden, .levelup-point-text.hidden, .levelup-point-value.hidden { display: none; }
+
+/* Stat rows: left-aligned steel plate + right-aligned tabular number in its dark fade, "+" beside. */
+.attr-textbox {
+	position: absolute;
+	left: 16px;
+	width: 134px;
+	height: 20px;
+	decorator: image(s6-stat-plate);
+	pointer-events: none;
+}
+.attr-textbox-str { top: 124px; }
+.attr-textbox-agi { top: 183px; }
+.attr-textbox-vit { top: 242px; }
+.attr-textbox-ene { top: 280px; }
+.attr-textbox-cmd { top: 334px; }
+
 .attr-label, .attr-value {
 	display: block;
 	position: absolute;
-	text-align: center;
-	transform-origin: center top;
+	transform-origin: left top;
 	font-weight: bold;
+	font-effect: outline(1px #000000);
+	white-space: nowrap;
 	pointer-events: none;
 }
-.attr-label { left: 12px; width: 74px; color: rgb(230, 230, 0); }
-/* A counter-scaled box is measured in screen pixels: it needs the plate's width times the panel's scale, about the
-   plate's middle, or a long name ("Nhanh nhẹn") breaks into two lines. */
-.attr-label.counter-scaled { width: calc(74px * var(--root-scale)); margin-left: calc(37px - 37px * var(--root-scale)); white-space: nowrap; }
-.attr-value { left: 86px; right: 18px; color: rgb(230, 230, 0); }
-.attr-label-str, .attr-value-str { top: calc(126px + var(--points-room)); }
-.attr-label-agi, .attr-value-agi { top: calc(194px + var(--points-room)); }
-.attr-label-vit, .attr-value-vit { top: calc(259px + var(--points-room)); }
-.attr-label-ene, .attr-value-ene { top: calc(301px + var(--points-room)); }
-.attr-label-cmd, .attr-value-cmd { top: calc(356px + var(--points-room)); }
+.attr-label {
+	left: 20px;
+	width: calc(70px * var(--root-scale));
+	text-align: left;
+	font-size: calc(10.2px * var(--root-scale));
+	color: #ffffff;
+}
+.attr-value {
+	left: 92px;
+	width: calc(54px * var(--root-scale));
+	text-align: right;
+	font-size: calc(12.0px * var(--root-scale));
+	color: #ffffff;
+}
+.attr-label-str { top: 128px; }
+.attr-value-str { top: 127px; }
+.attr-label-agi { top: 187px; }
+.attr-value-agi { top: 186px; }
+.attr-label-vit { top: 246px; }
+.attr-value-vit { top: 245px; }
+.attr-label-ene { top: 284px; }
+.attr-value-ene { top: 283px; }
+.attr-label-cmd { top: 338px; }
+.attr-value-cmd { top: 337px; }
 
-/* Extra derived-stat lines: normal block flow, one span per line with a fixed 13 reference px row
-   height (bound in the RML, since the block is counter-scaled) -- reproduces RenderAttribute()'s
-   iY += 13 stacking without per-line C++ offsets (see header comment). A row height rather than a
-   line-height keeps each glyph at the top of its row, where the original drew it; line-height
-   would split the extra space above and below the text. Left/top per block match the original's
-   own RenderText() call sites. */
-.attr-lines { position: absolute; transform-origin: left top; pointer-events: none; }
-.attr-lines span { display: block; white-space: nowrap; }
-.attr-lines-str { left: 14px; top: calc(145px + var(--points-room)); }
-.attr-lines-agi { left: 14px; top: calc(212px + var(--points-room)); }
-.attr-lines-vit { left: 14px; top: calc(277px + var(--points-room)); }
-.attr-lines-ene { left: 14px; top: calc(319px + var(--points-room)); }
+/* Derived stat lines: left label and right-aligned value in one clean column. */
+.attr-lines {
+	position: absolute;
+	left: 20px;
+	width: calc(128px * var(--root-scale));
+	transform-origin: left top;
+	font-size: calc(8.0px * var(--root-scale));
+	pointer-events: none;
+}
+.attr-lines .attr-row,
+.attr-lines > span {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: calc(6px * var(--root-scale));
+	width: 100%;
+	height: calc(11px * var(--root-scale));
+	white-space: nowrap;
+	font-weight: bold;
+	color: #ffffff;
+	font-effect: outline(1px #000000);
+}
+.attr-lines .attr-row .attr-row-lab { flex: 1 1 auto; min-width: 0; overflow: hidden; font-weight: bold; color: #ffffff; text-align: left; }
+.attr-lines .attr-row .attr-row-val { flex: 0 0 auto; font-weight: bold; color: #ffffff; text-align: right; }
+.attr-lines .attr-row.boosted .attr-row-lab,
+.attr-lines .attr-row.boosted .attr-row-val { color: #8fd8ff; }
+.attr-lines .attr-row.buffed .attr-row-lab,
+.attr-lines .attr-row.buffed .attr-row-val { color: #f08cff; }
+.attr-lines .attr-row.hinted { pointer-events: auto; }
+
+.attr-lines-str { top: 146px; }
+.attr-lines-agi { top: 205px; }
+.attr-lines-vit { top: 264px; }
+.attr-lines-ene { top: 302px; }
 
 .stat-btn {
 	position: absolute;
-	right: 14px;
-	width: 16px;
-	height: 15px;
+	left: 154px;
+	width: 20px;
+	height: 19px;
 	decorator: image(chainfo-stat-btn);
 	cursor: pointer;
 	pointer-events: auto;
 }
 .stat-btn:hover { filter: brightness(1.25); }
-.stat-btn-str { top: calc(122px + var(--points-room)); }
-.stat-btn-agi { top: calc(190px + var(--points-room)); }
-.stat-btn-vit { top: calc(255px + var(--points-room)); }
-.stat-btn-ene { top: calc(297px + var(--points-room)); }
-.stat-btn-cmd { top: calc(352px + var(--points-room)); }
-/* The Rage Fighter's second Vitality line (melee damage) moves the Energy row down a line too; it has no
-   Command row, so Energy keeps its room below. */
-#panel.vitality-two-lines .attr-textbox-ene { top: calc(308px + var(--points-room)); }
-#panel.vitality-two-lines .attr-label-ene, #panel.vitality-two-lines .attr-value-ene { top: calc(314px + var(--points-room)); }
-#panel.vitality-two-lines .attr-lines-ene { top: calc(332px + var(--points-room)); }
-#panel.vitality-two-lines .stat-btn-ene { top: calc(310px + var(--points-room)); }
+.stat-btn.hidden, .attr-textbox-cmd.hidden, .stat-btn-cmd.hidden, .attr-label.hidden, .attr-value.hidden { display: none; }
+.stat-btn-str { top: 124px; }
+.stat-btn-agi { top: 183px; }
+.stat-btn-vit { top: 242px; }
+.stat-btn-ene { top: 280px; }
+.stat-btn-cmd { top: 334px; }
 
-/* Exit is fully shared now (docked_panel_frame.rcss's #btn_exit) -- only Quest/Pet/MasterLevel
-   (this window's own extra shortcuts, not part of the shared frame) stay local. */
+#panel.vitality-two-lines .attr-textbox-ene { top: 291px; }
+#panel.vitality-two-lines .attr-label-ene { top: 295px; }
+#panel.vitality-two-lines .attr-value-ene { top: 294px; }
+#panel.vitality-two-lines .attr-lines-ene { top: 313px; }
+#panel.vitality-two-lines .stat-btn-ene { top: 291px; }
+
+/* Bottom buttons evenly centered using game artwork. */
+#btn_exit.info-btn-exit,
 .info-btn {
 	position: absolute;
-	bottom: 8px;
-	width: 36px;
-	height: 29px;
+	bottom: 11px;
+	width: 31px;
+	height: 25px;
 	cursor: pointer;
 	pointer-events: auto;
 }
 .info-btn:hover { filter: brightness(1.25); }
 .info-btn.locked { filter: brightness(0.6); }
-.info-btn-quest { left: 50px; decorator: image(chainfo-btn-quest); }
-.info-btn-pet { left: 87px; decorator: image(chainfo-btn-pet); }
-.info-btn-masterlevel { left: 124px; decorator: image(chainfo-btn-masterlevel); }
+#btn_exit.info-btn-exit { left: 23px; }
+.info-btn-quest       { left: 61px; decorator: image(chainfo-btn-quest); }
+.info-btn-pet         { left: 99px; decorator: image(chainfo-btn-pet); }
+.info-btn-masterlevel { left: 137px; decorator: image(chainfo-btn-masterlevel); }
 
-/* Exit's sprite already has its own "X" baked in -- the shared label span is redundant here,
-   same convention as my_quest_info.rcss. */
 .btn-exit-label { display: none; }
 
-/* data-class-hidden on display:block leaves: base.rcss's .hidden has the same specificity as the
-   leaf rules above and loses to them, so it is repeated here with the leaf class. */
-.levelup-point-text.hidden, .attr-label.hidden, .attr-value.hidden { display: none; }
+#name.pk-0 { color: #ffffff; }
+#name.pk-1 { color: #b8d8ff; }
+#name.pk-2 { color: #8fd8ff; }
+#name.pk-3 { color: #d8ebff; }
+#name.pk-4 { color: #ffad66; }
+#name.pk-5 { color: #ff704d; }
+#name.pk-6 { color: #ff4444; }
 
-/* Outlaw level, from the model's pk_level -- the original's UI::Chat::SetPlayerColor() palette,
-   which used to arrive as a colour string C++ built. #name's own colour is the fallback. */
-#name.pk-0 { color: rgb(150, 255, 240); }
-#name.pk-1 { color: rgb(100, 120, 255); }
-#name.pk-2 { color: rgb(140, 180, 255); }
-#name.pk-3 { color: rgb(200, 220, 255); }
-#name.pk-4 { color: rgb(255, 150, 60); }
-#name.pk-5 { color: rgb(255, 80, 30); }
-#name.pk-6 { color: rgb(255, 0, 0); }
-
-/* Where an attribute's total comes from, from the model's *_value_source. The original coloured
-   the value for each of the three; the base colour lives on .attr-value/.attr-label above. */
-.attr-value.attr-boosted, .attr-label.attr-boosted { color: rgb(100, 150, 255); }
-.attr-value.attr-potion,  .attr-label.attr-potion  { color: rgb(255, 120, 0); }
-
-/* A derived row's own state: RenderAttribute() gave an item or set the same pale blue the primary
-   stats use, and a consumable buff its own colour. */
-.attr-lines span { color: #ffffff; }
-.attr-lines span.boosted { color: rgb(100, 150, 255); }
-.attr-lines span.buffed { color: rgb(255, 0, 240); }
-/* A line with a hint (the damage, the critical damage rate) shows it while the pointer is over it. */
-.attr-lines span.hinted { pointer-events: auto; }
-
-/* Lengths inside counter-scaled layers: reference px times the panel's --root-scale. */
-#name { width: calc(100% * var(--root-scale)); margin-left: calc(50% - 50% * var(--root-scale)); }
-#classname { width: calc(100% * var(--root-scale)); margin-left: calc(50% - 50% * var(--root-scale)); }
-.attr-lines.attr-lines-str span { height: calc(13px * var(--root-scale)); }
-.attr-lines.attr-lines-agi span { height: calc(13px * var(--root-scale)); }
-.attr-lines.attr-lines-vit span { height: calc(13px * var(--root-scale)); }
-.attr-lines.attr-lines-ene span { height: calc(13px * var(--root-scale)); }
+.attr-value.attr-boosted, .attr-label.attr-boosted { color: #8fd8ff; }
+.attr-value.attr-potion,  .attr-label.attr-potion  { color: #ffb86c; }
