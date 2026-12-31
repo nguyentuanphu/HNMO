@@ -307,6 +307,8 @@ public static class WebApplicationExtensions
             var saveDir = ResolveSaveDirectory(sp);
             return new HubBrainLaunchpadService(Path.Combine(saveDir, "hub-brain-settings.json"));
         });
+        services.TryAddSingleton<HNMO.GameLogic.HubBrain.ReputationFeedGuard>();
+        services.TryAddSingleton<HNMO.GameLogic.CustomModules.CustomModulesPackStore>();
         HNMO.Web.Api.DevQaBotStudioEndpoints.AddDevQaBotStudioServices(services);
         return services;
     }

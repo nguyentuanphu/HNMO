@@ -1,10 +1,13 @@
 @page "/custom-modules-status"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
+@using HNMO.GameLogic.CustomModules
 @using HNMO.Web.AdminPanel.Auth
 @using HNMO.Web.AdminPanel.Components
 @using HNMO.Web.AdminPanel.Services
 @using Microsoft.AspNetCore.Authorization
+@using Microsoft.Extensions.DependencyInjection
+@inject IServiceProvider ServiceProvider
 
 <AdminPageTitle>@L("Custom Modules Studio Status", "Trạng thái Studio Module Tùy chỉnh")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Custom Modules Status", "Trạng thái Module Tùy chỉnh")" />
@@ -18,10 +21,14 @@
                  ImpactVi="Không chạy trình chỉnh sửa cục bộ; gói đã ký áp dụng an toàn và tự hoàn tác nếu tắt."
                  RequiresRestart="false" />
     </h1>
-</div>
-
-<div class="alert alert-secondary py-2 mb-3" id="custom-modules-not-connected">
-    @L("Custom Modules Studio is not connected to the game server yet.", "Studio Module Tùy chỉnh chưa được kết nối với server game.")
+    <a class="btn btn-primary btn-sm"
+       id="open-custom-modules-studio-btn"
+       title="@L("Open Custom Modules Studio on hnmo.au", "Mở Studio Module Tùy chỉnh trên hnmo.au")"
+       href="https://hnmo.au/studio/customs"
+       target="_blank"
+       rel="noopener noreferrer">
+        @L("Open Custom Modules Studio (on Hub)", "Mở Studio Module Tùy chỉnh (trên Hub)")
+    </a>
 </div>
 
 <p class="text-muted mb-3">
@@ -74,15 +81,31 @@
     [Parameter]
     public int ReferralStageIndex { get; set; } = 2;
 
+    /// <summary>Gets or sets the target realm key (<c>s6</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>).</summary>
+    [Parameter]
+    public string RealmKey { get; set; } = "s6";
+
+    private CustomModulesPackStore? PackStore => this.ServiceProvider.GetService<CustomModulesPackStore>();
+
+    private string CardState(string moduleKey, string enabledDefault = "active")
+    {
+        if (this.PackStore is { } store && store.GetActivePack(this.RealmKey) is not null)
+        {
+            return store.IsModuleActive(this.RealmKey, moduleKey) ? "active" : "locked";
+        }
+
+        return this.HubEnabled ? enabledDefault : "locked";
+    }
+
     private sealed record ModuleCard(string Route, string TitleEn, string TitleVi, string SummaryEn, string SummaryVi, string State);
 
     private IReadOnlyList<ModuleCard> Modules =>
     [
-        new("/custom-ranks", "Custom Ranks & Titles", "Danh hiệu tùy chỉnh", "EN/VI nameplate titles and PvM bonuses.", "Danh hiệu hiển thị và chỉ số PvM.", this.HubEnabled ? "active" : "locked"),
-        new("/talismans", "Talismans & Figurines", "Bùa & Tượng cộng chỉ số", "Passive inventory talismans and stat caps.", "Bùa thụ động trong hành trang và giới hạn.", this.HubEnabled ? "active" : "locked"),
-        new("/mounts", "Mount Chain (Shift+U)", "Chuỗi thú cưỡi (Shift+U)", "Golden Boss shards and Shift+U crafting.", "Mảnh Boss Hoàng Kim và ghép Shift+U.", this.HubEnabled ? "active" : "locked"),
-        new("/marriage", "Marriage System (/marry)", "Hệ thống Kết hôn (/marry)", "Devias ceremony, couple buffs, and warp.", "Nghi lễ Devias, buff cặp đôi và dịch chuyển.", this.HubEnabled ? "active" : "expired"),
-        new("/leftovers", "Combining Leftovers (Shift+O)", "Đổi đồ dư & Nâng hộp (Shift+O)", "Surplus item recycling into reward boxes.", "Ghép đồ dư thành hộp phần thưởng.", this.HubEnabled ? "active" : "locked"),
+        new("/custom-ranks", "Custom Ranks & Titles", "Danh hiệu tùy chỉnh", "EN/VI nameplate titles and PvM bonuses.", "Danh hiệu hiển thị và chỉ số PvM.", this.CardState("titles")),
+        new("/talismans", "Talismans & Figurines", "Bùa & Tượng cộng chỉ số", "Passive inventory talismans and stat caps.", "Bùa thụ động trong hành trang và giới hạn.", this.CardState("tints")),
+        new("/mounts", "Mount Chain (Shift+U)", "Chuỗi thú cưỡi (Shift+U)", "Golden Boss shards and Shift+U crafting.", "Mảnh Boss Hoàng Kim và ghép Shift+U.", this.CardState("weather")),
+        new("/marriage", "Marriage System (/marry)", "Hệ thống Kết hôn (/marry)", "Devias ceremony, couple buffs, and warp.", "Nghi lễ Devias, buff cặp đôi và dịch chuyển.", this.CardState("ranks_and_rings", "expired")),
+        new("/leftovers", "Combining Leftovers (Shift+O)", "Đổi đồ dư & Nâng hộp (Shift+O)", "Surplus item recycling into reward boxes.", "Ghép đồ dư thành hộp phần thưởng.", this.CardState("invasions")),
     ];
 
     private static string GetBadgeClass(string state) => state switch

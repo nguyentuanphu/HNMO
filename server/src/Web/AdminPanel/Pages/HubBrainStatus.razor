@@ -107,6 +107,15 @@
                     </label>
                 </div>
 
+                <div class="mb-3" style="max-width: 280px;">
+                    <label class="form-label" for="hub-brain-reputation-mode">@L("Anti-Cheat Reputation Feed Mode", "Chế độ Bảng tin Chống gian lận")</label>
+                    <select class="form-select form-select-sm" id="hub-brain-reputation-mode" @bind="settings.ReputationFeedMode">
+                        <option value="off">@L("Off (Default)", "Tắt (Mặc định)")</option>
+                        <option value="warn_only">@L("Warn only", "Chỉ cảnh báo")</option>
+                        <option value="auto_block">@L("Auto block", "Tự động chặn")</option>
+                    </select>
+                </div>
+
                 <button type="button" class="btn btn-primary btn-sm" id="hub-brain-save-btn" @onclick="this.Save">
                     @L("Save Hub Brain Settings", "Lưu cài đặt Hub Brain")
                 </button>

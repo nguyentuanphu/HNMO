@@ -149,7 +149,7 @@ public sealed class HubStudioLaunchpadTests
             var guideLink = cut.Find("#hub-brain-finding-guide-g14");
             Assert.That(guideLink.GetAttribute("href"), Is.EqualTo("https://hnmo.au/guides/g14"));
 
-            Assert.That(cut.FindAll("#hub-brain-reputation-mode"), Is.Empty);
+            Assert.That(cut.Find("#hub-brain-reputation-mode"), Is.Not.Null);
             cut.Find("#hub-brain-directory-optin").Change(true);
             cut.Find("#hub-brain-holiday-optin").Change(true);
             Assert.That(cut.Find("#hub-brain-dirty-badge"), Is.Not.Null);
