@@ -516,12 +516,13 @@ export function collectSellJunkSlots(items: ReadonlyMap<number, Item>, options?:
   return junkSlots;
 }
 
-/** Walks `junkSlots` once in order, advancing to the next item even when a sale is refused. */
+/** Walks `junkSlots` once in order: waits while the previous sale is still pending, and moves on once answered, refused, or timed out. */
 export function runSellJunkQueue(
   junkSlots: readonly number[],
   hooks: {
     isShopOpen: () => boolean;
     hasItem: (slot: number) => boolean;
+    isSellingPending: () => boolean;
     sell: (slot: number) => boolean;
     schedule: (fn: () => void, delayMs: number) => void;
     delayMs?: number;
@@ -531,9 +532,14 @@ export function runSellJunkQueue(
   let index = 0;
   const sellNext = () => {
     if (!hooks.isShopOpen() || index >= junkSlots.length) return;
-    const slot = junkSlots[index++];
-    if (!hooks.hasItem(slot)) { sellNext(); return; }
+    if (hooks.isSellingPending()) {
+      hooks.schedule(sellNext, delay);
+      return;
+    }
+    const slot = junkSlots[index];
+    if (!hooks.hasItem(slot)) { index++; sellNext(); return; }
     hooks.sell(slot);
+    index++;
     hooks.schedule(sellNext, delay);
   };
   sellNext();

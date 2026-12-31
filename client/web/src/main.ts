@@ -4391,6 +4391,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       runSellJunkQueue(junkSlots, {
         isShopOpen: () => itemWindows.shop.isOpen,
         hasItem: (slot) => inventory.items.has(slot),
+        isSellingPending: () => inventory.sellingSlot !== null,
         sell: (slot) => inventory.sell(slot),
         schedule: (fn, delayMs) => window.setTimeout(fn, delayMs),
       });

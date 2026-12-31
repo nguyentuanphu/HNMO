@@ -67,23 +67,104 @@ test('collectSellJunkSlots keeps plain junk and skips ammunition, bound, locked,
   assert.deepEqual(slots, [12]);
 });
 
-test('runSellJunkQueue advances to the next item when a sale is refused instead of retrying the same slot', () => {
-  const attempted = [];
-  const queue = [];
-  runSellJunkQueue([12, 13, 14], {
+test('runSellJunkQueue waits when previous sale is still pending (400 ms answer) and sells all 5 items', () => {
+  let now = 0;
+  const tasks = [];
+  let pendingUntil = -1;
+  let sellingSlot = null;
+  const sold = [];
+  const bag = new Set([12, 13, 14, 15, 16]);
+
+  const flushTimers = () => {
+    while (tasks.length > 0) {
+      tasks.sort((a, b) => a.at - b.at);
+      const next = tasks.shift();
+      now = next.at;
+      if (sellingSlot !== null && now >= pendingUntil) {
+        bag.delete(sellingSlot);
+        sellingSlot = null;
+      }
+      next.fn();
+    }
+  };
+
+  runSellJunkQueue([12, 13, 14, 15, 16], {
     isShopOpen: () => true,
-    hasItem: () => true,
-    sell: (slot) => {
-      attempted.push(slot);
-      return slot !== 12; // slot 12 refused
+    hasItem: (slot) => bag.has(slot),
+    isSellingPending: () => {
+      if (sellingSlot !== null && now >= pendingUntil) {
+        bag.delete(sellingSlot);
+        sellingSlot = null;
+      }
+      return sellingSlot !== null;
     },
-    schedule: (fn) => queue.push(fn),
+    sell: (slot) => {
+      if (sellingSlot !== null) return false;
+      sellingSlot = slot;
+      pendingUntil = now + 400;
+      sold.push(slot);
+      return true;
+    },
+    schedule: (fn, delayMs) => tasks.push({ at: now + delayMs, fn }),
   });
 
-  while (queue.length > 0) {
-    const next = queue.shift();
-    next();
+  flushTimers();
+  now += 400;
+  if (sellingSlot !== null && now >= pendingUntil) {
+    bag.delete(sellingSlot);
+    sellingSlot = null;
   }
+  assert.deepEqual(sold, [12, 13, 14, 15, 16]);
+  assert.equal(bag.size, 0);
+});
 
-  assert.deepEqual(attempted, [12, 13, 14]);
+test('runSellJunkQueue advances past a refused item in the middle and sells the other 4 items', () => {
+  let now = 0;
+  const tasks = [];
+  let pendingUntil = -1;
+  let sellingSlot = null;
+  const attempted = [];
+  const sold = [];
+  const bag = new Set([12, 13, 14, 15, 16]);
+
+  const settle = () => {
+    if (sellingSlot !== null && now >= pendingUntil) {
+      if (sellingSlot !== 14) {
+        bag.delete(sellingSlot);
+        sold.push(sellingSlot);
+      }
+      sellingSlot = null;
+    }
+  };
+
+  runSellJunkQueue([12, 13, 14, 15, 16], {
+    isShopOpen: () => true,
+    hasItem: (slot) => bag.has(slot),
+    isSellingPending: () => {
+      settle();
+      return sellingSlot !== null;
+    },
+    sell: (slot) => {
+      if (sellingSlot !== null) return false;
+      attempted.push(slot);
+      sellingSlot = slot;
+      pendingUntil = now + 200;
+      return true;
+    },
+    schedule: (fn, delayMs) => tasks.push({ at: now + delayMs, fn }),
+  });
+
+  while (tasks.length > 0) {
+    tasks.sort((a, b) => a.at - b.at);
+    const next = tasks.shift();
+    now = next.at;
+    settle();
+    next.fn();
+  }
+  now += 200;
+  settle();
+
+  assert.deepEqual(attempted, [12, 13, 14, 15, 16]);
+  assert.deepEqual(sold, [12, 13, 15, 16]);
+  assert.deepEqual([...bag], [14]);
 });
