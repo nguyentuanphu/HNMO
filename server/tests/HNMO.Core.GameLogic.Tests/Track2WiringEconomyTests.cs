@@ -104,17 +104,24 @@ internal sealed class Track2WiringEconomyTests : CashShopTestBase
 
         Assert.That((await jb.DepositAsync(this.Player, "bless", 4, bound: false).ConfigureAwait(false)).Success, Is.False);
 
-        // 3. State store failure rolls back stack durability and Zen fee.
+        // 3. State store failure after player save freezes account (no rollback, no double credit) until reconciled.
         store.ShouldThrow = true;
-        Assert.ThrowsAsync<InvalidOperationException>(async () => await jb.DepositAsync(this.Player, "bless", 2, bound: false).ConfigureAwait(false));
+        var (throwOk, throwErr) = await jb.DepositAsync(this.Player, "bless", 2, bound: false).ConfigureAwait(false);
         Assert.Multiple(() =>
         {
-            Assert.That(goodStack.Durability, Is.EqualTo(3));
-            Assert.That(this.Player.Money, Is.EqualTo(moneyBefore));
+            Assert.That(throwOk, Is.False);
+            Assert.That(throwErr, Is.EqualTo("pendingCheck"));
+            Assert.That(jb.IsAccountFrozen("jbuser"), Is.True);
+            Assert.That(goodStack.Durability, Is.EqualTo(1));
+            Assert.That(this.Player.Money, Is.EqualTo(moneyBefore - 50));
         });
 
-        // 4. Succeeding deposit deducts 2 from goodStack and leaves 1.
+        // Reconcile from durable proof, restore stack/Zen for step 4, then deposit succeeds.
+        this.World.Logger.Errors.Clear();
         store.ShouldThrow = false;
+        jb.ReconcileFrozenAccount("jbuser");
+        goodStack.Durability = 3;
+        this.Player.TryAddMoney(50);
         Assert.That((await jb.DepositAsync(this.Player, "bless", 2, bound: false).ConfigureAwait(false)).Success, Is.True);
         Assert.Multiple(() =>
         {

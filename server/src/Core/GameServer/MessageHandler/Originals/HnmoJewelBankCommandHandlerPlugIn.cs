@@ -9,6 +9,7 @@ using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel;
 using HNMO.GameLogic;
+using HNMO.GameLogic.PlugIns.AccountSafety;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.GameLogic.PlugIns.JewelBank;
 using HNMO.GameServer.Properties;
@@ -162,6 +163,7 @@ public class HnmoJewelBankCommandHandlerPlugIn : ISubPacketHandlerPlugIn
         }
 
         var cfg = plugIn.Configuration ?? new JewelBankConfiguration();
+        var safety = AccountSafetyPlugIn.Find(player.GameContext);
         var total = 0;
         foreach (var jewelDef in cfg.Jewels.Where(j => j.Enabled))
         {
@@ -171,7 +173,8 @@ public class HnmoJewelBankCommandHandlerPlugIn : ISubPacketHandlerPlugIn
                     .Where(i => i.Definition?.Group == jewelDef.Group
                         && i.Definition?.Number == jewelDef.Number
                         && i.ExpiresAtUtc is null
-                        && player.GameContext.Restrictions.IsBound(i) == bound)
+                        && player.GameContext.Restrictions.IsBound(i) == bound
+                        && (safety is null || !safety.IsItemLocked(player, i)))
                     .Sum(i => i.IsStackable() ? Math.Max(1, (int)i.Durability()) : 1);
                 if (available > 0 && (await plugIn.DepositAsync(player, jewelDef.Key, available, bound).ConfigureAwait(false)).Success)
                 {

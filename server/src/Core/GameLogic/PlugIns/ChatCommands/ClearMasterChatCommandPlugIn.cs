@@ -10,8 +10,10 @@ using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
+using HNMO.GameLogic.PlugIns.JewelBank;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Resets;
+using HNMO.GameLogic.Seasons;
 using HNMO.GameLogic.Views.Character;
 using Microsoft.Extensions.Logging;
 
@@ -35,11 +37,27 @@ public class ClearMasterChatCommandPlugIn : ChatCommandPlugInBase<EmptyChatComma
     /// <returns>The task.</returns>
     internal static ValueTask ExecuteAsync(Player player) => player.RunPersistenceExclusiveAsync(async () =>
     {
-        if (!ResetSteps.IsFree(player))
+        if (!ResetSteps.IsFree(player) || player.DuelRoom is not null)
         {
             player.ShowMessage(() => player.GetText(
                 "Close open trade, NPC windows, and finish any duel before using /clearmaster.",
                 "Hãy đóng giao dịch, cửa sổ NPC và kết thúc đấu tay đôi trước khi dùng /clearmaster."));
+            return;
+        }
+
+        if (player.SavesDisabled)
+        {
+            player.ShowMessage(() => player.GetText(
+                "Your previous save is still being checked. Please try again after reconnecting.",
+                "Lần lưu trước đang được kiểm tra. Vui lòng đăng nhập lại trước khi thử lại."));
+            return;
+        }
+
+        if (JewelBankPlugIn.Find(player.GameContext)?.Configuration?.ClosingMode is true)
+        {
+            player.ShowMessage(() => player.GetText(
+                "Master skill reset is closed while the Jewel Bank is closing.",
+                "Chức năng tẩy điểm Master tạm ngưng khi Ngân hàng Ngọc đang đóng."));
             return;
         }
 
@@ -71,7 +89,7 @@ public class ClearMasterChatCommandPlugIn : ChatCommandPlugInBase<EmptyChatComma
             return;
         }
 
-        var coinCost = Math.Max(0, settings.ClearMasterCoins);
+        var coinCost = SeasonRegistry.Get(player.GameContext.Realm).SupportsCashShop ? Math.Max(0, settings.ClearMasterCoins) : 0;
         if (coinCost > 0 && account.GetCoins(settings.ClearMasterCoinType) < coinCost)
         {
             player.ShowMessage(() => player.GetText($"You need {coinCost} {settings.ClearMasterCoinType} to clear master skills.", $"Bạn cần {coinCost} {settings.ClearMasterCoinType} để tẩy điểm Master."));
@@ -153,8 +171,9 @@ public class ClearMasterChatCommandPlugIn : ChatCommandPlugInBase<EmptyChatComma
             return;
         }
 
-        // Unclear save outcome: leave nothing restored and disconnect without a second save.
+        // Unclear save outcome: leave nothing restored, mark saves disabled/uncertain, and disconnect without a second save.
         player.Logger.LogWarning("Save state unclear after /clearmaster for {Character}; disconnecting without second save.", character.Name);
+        await player.LeaveIfUnknownAsync(null).ConfigureAwait(false);
         await player.DisconnectAsync().ConfigureAwait(false);
     });
 
