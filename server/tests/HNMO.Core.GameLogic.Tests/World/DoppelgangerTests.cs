@@ -339,7 +339,8 @@ internal class DoppelgangerTests : MiniGameRunTestBase
     }
 
     /// <summary>Which monsters of a herd attack first.</summary>
-    [TestCase(Walker, 0.7, true)]
+    [TestCase(Walker, 0.699, true)]
+    [TestCase(Walker, 0.7, false)]
     [TestCase(Walker, 0.71, false)]
     [TestCase(Attacker, 0.99, true)]
     public async Task AttackFirstAsync(short number, double chance, bool isAngry)
@@ -471,7 +472,7 @@ internal class DoppelgangerTests : MiniGameRunTestBase
     [Test]
     public async Task LarvaeAsync()
     {
-        this._random.Chance = 0.6;
+        this._random.Chance = 0.599;
         var (game, all) = await this.LeaveChestsAsync(2).ConfigureAwait(false);
         await all[1].Player.DisconnectAsync().ConfigureAwait(false);
         var chest = Chests(game)[1];

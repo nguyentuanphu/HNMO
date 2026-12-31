@@ -78,10 +78,11 @@ internal class SkillRuleTests
     [Test]
     public void FireScreamExplodes()
     {
-        var random = new ScriptedRandomSource(0.3, 0.3001);
+        var random = new ScriptedRandomSource(0.299, 0.3, 0.3001);
         Assert.That(FireScream.RollExplosion(random), Is.True);
         Assert.That(FireScream.RollExplosion(random), Is.False);
-        Assert.That(random.Draws, Is.EqualTo(new[] { "double", "double" }));
+        Assert.That(FireScream.RollExplosion(random), Is.False);
+        Assert.That(random.Draws, Is.EqualTo(new[] { "double", "double", "double" }));
         Assert.That(FireScream.GetExplosionDamage(1239, 0), Is.EqualTo(123u));
         Assert.That(FireScream.GetExplosionDamage(9, 40), Is.EqualTo(40u));
         Assert.That(FireScream.ExplosionRadius, Is.EqualTo(2));

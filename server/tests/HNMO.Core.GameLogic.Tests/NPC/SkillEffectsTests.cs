@@ -49,7 +49,8 @@ internal class SkillEffectsTests
     /// <param name="resistance">The resistance.</param>
     /// <param name="draw">The drawn number, if one is needed.</param>
     /// <param name="isApplied">Whether the target gets the effect.</param>
-    [TestCase(3, 0.25, true)]
+    [TestCase(3, 0.249, true)]
+    [TestCase(3, 0.25, false)]
     [TestCase(3, 0.26, false)]
     [TestCase(255, null, false)]
     public async Task ResistsAsync(float resistance, double? draw, bool isApplied)
@@ -88,10 +89,14 @@ internal class SkillEffectsTests
             this._world.FirstMap.Terrain.AIgrid[100 + dx, 100 + dy] = 0;
         }
 
-        var random = new ScriptedRandomSource(1, dx, dy);
+        var random = new ScriptedRandomSource(0.999, dx, dy);
         Assert.That(await this.ApplyAsync(Skill(null, Stats.LightningResistance), target, random).ConfigureAwait(false), Is.True);
         Assert.That(target.Position, Is.EqualTo(isBlocked ? new Point(100, 100) : new Point((byte)(100 + dx), (byte)(100 + dy))));
         Assert.That(random.Draws, Is.EqualTo(new[] { "double", "int -1..2", "int -1..2" }));
+
+        var border = new ScriptedRandomSource(1.0);
+        Assert.That(await this.ApplyAsync(Skill(null, Stats.LightningResistance), target, border).ConfigureAwait(false), Is.False);
+        Assert.That(border.Draws, Is.EqualTo(new[] { "double" }));
     }
 
     /// <summary>The effect has its own chance.</summary>
@@ -189,7 +194,7 @@ internal class SkillEffectsTests
         var target = await this.SpawnAsync().ConfigureAwait(false);
         var effect = Effect(61, 0.5f, ModelBuilder.PowerUp(Stats.IsStunned, 1));
         effect.Chance = Value(0.7f);
-        var random = new ScriptedRandomSource(1, 1, 0, 0.5);
+        var random = new ScriptedRandomSource(0.999, 1, 0, 0.5);
         await this.ApplyAsync(Skill(effect, Stats.LightningResistance), target, random).ConfigureAwait(false);
         Assert.That(random.Draws, Is.EqualTo(new[] { "double", "int -1..2", "int -1..2", "double" }));
         Assert.That((target.Position, target.HasEffect(61)), Is.EqualTo((new Point(101, 100), false)));
@@ -291,9 +296,16 @@ internal class SkillEffectsTests
         (effect.Chance, effect.ChancePvp, effect.DurationPvp) = (Value(0.1f), Value(0.5f), Value(3));
         effect.PowerUpDefinitionsPvp.Add(ModelBuilder.PowerUp(Stats.IsAsleep, 1));
         this._attacker = new(attacker) { Owner = attacker == CombatantKind.Pet ? TestCombatant.Player() : null };
-        await this.ApplyAsync(Skill(effect), target, new(isPvp ? 0.5 : 0.1)).ConfigureAwait(false);
+        await this.ApplyAsync(Skill(effect), target, new(isPvp ? 0.499 : 0.099)).ConfigureAwait(false);
         var result = target.MagicEffectList.ActiveEffects.Single();
         Assert.That((result.Duration, result.PowerUps.Single().Target), Is.EqualTo((TimeSpan.FromSeconds(isPvp ? 3 : 2), isPvp ? Stats.IsAsleep : Stats.IsStunned)));
+
+        if (isPvp)
+        {
+            var borderTarget = new TestTarget(100, 100) { CurrentMap = this._world.FirstMap };
+            await this.ApplyAsync(Skill(effect), borderTarget, new(0.5)).ConfigureAwait(false);
+            Assert.That(borderTarget.MagicEffectList.ActiveEffects, Is.Empty);
+        }
     }
 
     /// <summary>Without own settings for players the normal ones count.</summary>

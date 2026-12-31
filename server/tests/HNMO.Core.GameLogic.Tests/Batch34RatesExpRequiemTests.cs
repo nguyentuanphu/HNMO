@@ -39,20 +39,20 @@ internal sealed class Batch34RatesExpRequiemTests : ActionTestBase
     public void BonusItemDropRateLeavesDefaultUnchangedAndAddsExtraDropWhenPositive()
     {
         var item = new DropItemDefinition { Number = 1, DropLevel = 1, MaximumItemLevel = 0, Durability = 1 };
-        var guaranteed = new DropGroupRule { Chance = 1.0, ItemType = SpecialItemType.RandomItem, PossibleItems = [item] };
-        var monster = new DropMonster { Level = 10, MaximumItemDrops = 1, DropItemGroups = [guaranteed] };
+        var chanceGroup = new DropGroupRule { Chance = 0.99, ItemType = SpecialItemType.RandomItem, PossibleItems = [item] };
+        var monster = new DropMonster { Level = 10, MaximumItemDrops = 1, DropItemGroups = [chanceGroup] };
 
-        var defaultGen = new DefaultDropGenerator(new DropConfiguration(), new ScriptedRandomSource(0.0));
+        var defaultGen = new DefaultDropGenerator(new DropConfiguration(), new ScriptedRandomSource(0.0, 0));
         var defaultResult = defaultGen.GenerateItemDrops(new MonsterKill { Monster = monster, Rates = DropRates.Default });
         Assert.That(defaultResult.Items, Has.Count.EqualTo(1));
 
         var bonusRates = DropRates.Default with { BonusItemDropRate = 1.0 };
-        var bonusGen = new DefaultDropGenerator(new DropConfiguration(), new ScriptedRandomSource(0.0, 0.0));
+        var bonusGen = new DefaultDropGenerator(new DropConfiguration(), new ScriptedRandomSource(0.0, 0, 0.0, 0));
         var bonusResult = bonusGen.GenerateItemDrops(new MonsterKill { Monster = monster, Rates = bonusRates });
         Assert.That(bonusResult.Items, Has.Count.EqualTo(2));
 
         var negativeBonus = DropRates.Default with { BonusItemDropRate = -0.5 };
-        var negativeGen = new DefaultDropGenerator(new DropConfiguration(), new ScriptedRandomSource(0.0));
+        var negativeGen = new DefaultDropGenerator(new DropConfiguration(), new ScriptedRandomSource(0.0, 0));
         var negativeResult = negativeGen.GenerateItemDrops(new MonsterKill { Monster = monster, Rates = negativeBonus });
         Assert.That(negativeResult.Items, Has.Count.EqualTo(1));
     }

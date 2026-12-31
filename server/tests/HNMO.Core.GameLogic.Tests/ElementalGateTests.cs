@@ -29,7 +29,8 @@ internal class ElementalGateTests
     }
 
     /// <summary>The chance is a <c>double</c>: with a resistance of 9 it is a little higher as a <c>float</c>.</summary>
-    [TestCase(3f, 0.25, ElementalGateResult.Passed, 1)]
+    [TestCase(3f, 0.2499999, ElementalGateResult.Passed, 1)]
+    [TestCase(3f, 0.25, ElementalGateResult.Resisted, 1)]
     [TestCase(3f, 0.2500001, ElementalGateResult.Resisted, 1)]
     [TestCase(9f, 0.100000001, ElementalGateResult.Resisted, 1)]
     [TestCase(0f, 0.999, ElementalGateResult.Passed, 1)]

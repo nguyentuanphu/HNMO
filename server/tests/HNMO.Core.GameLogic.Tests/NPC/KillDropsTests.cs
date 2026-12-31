@@ -130,9 +130,17 @@ internal class KillDropsTests
         this._world.ZenTable = new(50, 50);
         var player = await this.EnterAsync().ConfigureAwait(false);
         await this.KillAsync(player, this.Group(SpecialItemType.Money), this.Group(this._axe)).ConfigureAwait(false);
-        Assert.That(this.Drops, Has.Count.EqualTo(3).After(2000, 5));
+        Assert.That(this.Drops, Has.Count.EqualTo(2).After(2000, 5));
         Assert.That(this.Drops().OfType<DroppedMoney>().Single().Amount, Is.EqualTo(150));
-        Assert.That(this.Drops().OfType<DroppedItem>().Count(), Is.EqualTo(2));
+        Assert.That(this.Drops().OfType<DroppedItem>().Count(), Is.EqualTo(1), "Guaranteed drops come at most once per kill even above rate 1.0.");
+
+        var axeGroup = this.Group(this._axe);
+        axeGroup.Chance = 0.99;
+        var monster = await this.SpawnAsync(axeGroup).ConfigureAwait(false);
+        monster.Definition.NumberOfMaximumItemDrops = 1;
+        await monster.TakeHitAsync(Hit(500), player).ConfigureAwait(false);
+        this._world.Clock.Advance(1000);
+        Assert.That(() => this.Drops().OfType<DroppedItem>().Count(), Is.EqualTo(3).After(2000, 5), "Non-guaranteed drops repeat with MapItems = 2.");
     }
 
     /// <summary>The groups of the player, of the map and of active quests count too.</summary>

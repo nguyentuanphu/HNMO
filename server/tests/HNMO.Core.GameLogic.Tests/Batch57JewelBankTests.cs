@@ -317,7 +317,7 @@ internal sealed class Batch57JewelBankTests
     {
         var rules = new FixedClearMasterRules(new ClearMasterSettings { AllowClearMasterSkills = true, ClearMasterZen = 100, ClearMasterCoins = 50, ClearMasterCoinType = CashShopCoinType.WCoinC });
 
-        var noCoinRealm = Seasons.SeasonRegistry.All.FirstOrDefault(s => !s.SupportsCashShop && s.SupportsMasterSkills)?.RealmKind;
+        var noCoinRealm = HNMO.GameLogic.Seasons.SeasonRegistry.All.FirstOrDefault(s => !s.SupportsCashShop && s.SupportsMasterSkills)?.RealmKind;
         if (noCoinRealm is { } realmWithoutCoins)
         {
             var noCoinWorld = CreateWorld(realmWithoutCoins);

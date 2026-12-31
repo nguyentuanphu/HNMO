@@ -33,11 +33,13 @@ internal class JewelUseTests : ConsumptionTestBase
     /// <param name="expected">The expected level.</param>
     [TestCase(Bless, 1, 5, false, 0.999, 6)]
     [TestCase(Bless, 3, 0, false, 0.999, 1)]
-    [TestCase(Soul, 2, 6, true, 0.75, 7)]
+    [TestCase(Soul, 2, 6, true, 0.749, 7)]
+    [TestCase(Soul, 2, 6, true, 0.75, 5)]
     [TestCase(Soul, 1, 6, true, 0.76, 5)]
     [TestCase(Soul, 1, 6, false, 0.51, 5)]
     [TestCase(Soul, 1, 8, true, 0.76, 0)]
-    [TestCase(Soul, 1, 8, false, 0.5, 9)]
+    [TestCase(Soul, 1, 8, false, 0.499, 9)]
+    [TestCase(Soul, 1, 8, false, 0.5, 0)]
     public async Task LevelAsync(short jewel, int amount, byte level, bool hasLuck, double roll, int expected)
     {
         await this.EnterAsync([roll]).ConfigureAwait(false);
@@ -112,7 +114,7 @@ internal class JewelUseTests : ConsumptionTestBase
     [Test]
     public async Task SettingsAsync()
     {
-        await this.EnterAsync([0.9, 0.9]).ConfigureAwait(false);
+        await this.EnterAsync([0.899, 0.899]).ConfigureAwait(false);
         var target = await this.AddTargetAsync(1).ConfigureAwait(false);
         await this.AddAsync(Bag, this.Usable(14, Bless), 5).ConfigureAwait(false);
         var settings = new BlessJewelConsumeHandlerPlugInConfiguration { SuccessRatePercentage = 90, MinimumLevel = 1, MaximumLevel = 15, LevelAmount = 2, AllowedItems = { target.Definition! } };
@@ -149,7 +151,7 @@ internal class JewelUseTests : ConsumptionTestBase
     public async Task SoulRatesAsync()
     {
         this.World.RateTuning = new Tuning((60, 5), (0, null));
-        await this.EnterAsync([0.65]).ConfigureAwait(false);
+        await this.EnterAsync([0.649]).ConfigureAwait(false);
         var target = await this.AddTargetAsync(3).ConfigureAwait(false);
         target.ItemOptions.Add(new Model.ItemOptionLink { Id = Guid.NewGuid(), ItemOption = ModelBuilder.Option(ItemOptionTypes.Luck) });
         await this.AddAsync(Bag, this.Usable(14, Soul)).ConfigureAwait(false);
@@ -164,12 +166,15 @@ internal class JewelUseTests : ConsumptionTestBase
     /// <param name="roll">The first draw.</param>
     /// <param name="expected">The expected level.</param>
     /// <param name="draws">The number of draws.</param>
-    [TestCase(0, 4, 0.5, 1, 2)]
+    [TestCase(0, 4, 0.499, 1, 2)]
+    [TestCase(0, 4, 0.5, 0, 1)]
     [TestCase(0, 4, 0.51, 0, 1)]
     [TestCase(3, 7, 0.51, 0, 1)]
-    [TestCase(3, 7, 0.5, 4, 1)]
+    [TestCase(3, 7, 0.5, 0, 1)]
+    [TestCase(3, 7, 0.499, 4, 1)]
     [TestCase(4, 4, 0, 4, 0)]
-    [TestCase(4, 0, 0.5, 5, 1)]
+    [TestCase(4, 0, 0.499, 5, 1)]
+    [TestCase(4, 0, 0.5, 0, 1)]
     [TestCase(7, 0, 0, 7, 0)]
     public async Task LifeAsync(int level, int limit, double roll, int expected, int draws)
     {
@@ -227,7 +232,8 @@ internal class JewelUseTests : ConsumptionTestBase
     /// <param name="isAncient">Whether the item is ancient.</param>
     /// <param name="level">The expected level of the added option; 0 without one.</param>
     [TestCase(0.5, false, 9)]
-    [TestCase(0.6, false, 9)]
+    [TestCase(0.599, false, 9)]
+    [TestCase(0.6, false, 0)]
     [TestCase(0.61, false, 0)]
     [TestCase(0.5, true, 0)]
     public async Task HarmonyAsync(double roll, bool isAncient, int level)
@@ -266,8 +272,10 @@ internal class JewelUseTests : ConsumptionTestBase
     /// <param name="roll">The draw.</param>
     /// <param name="expected">The expected level.</param>
     [TestCase(HigherStone, 12, 0.81, 9)]
-    [TestCase(HigherStone, 12, 0.8, 13)]
-    [TestCase(LowerStone, 9, 0.2, 11)]
+    [TestCase(HigherStone, 12, 0.8, 9)]
+    [TestCase(HigherStone, 12, 0.799, 13)]
+    [TestCase(LowerStone, 9, 0.2, 9)]
+    [TestCase(LowerStone, 9, 0.199, 11)]
     [TestCase(LowerStone, 11, 0.21, 9)]
     [TestCase(HigherStone, 13, 0, 13)]
     public async Task RefineAsync(short stone, int level, double roll, int expected)

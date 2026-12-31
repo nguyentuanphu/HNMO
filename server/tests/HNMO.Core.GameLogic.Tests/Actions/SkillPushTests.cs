@@ -79,9 +79,10 @@ internal class SkillPushTests
         var terrain = TerrainBuilder.Filled(0).Build();
         Point Push(float chance, ScriptedRandomSource random) => SkillPush.GetPositionByChance(new(100, 100), new(101, 100), chance, terrain, random);
 
-        var draw = new ScriptedRandomSource(0.25);
+        var draw = new ScriptedRandomSource(0.249);
         Assert.That(Push(0.25f, draw), Is.EqualTo(new Point(103, 100)));
         Assert.That(draw.Draws, Is.EqualTo(new[] { "double" }));
+        Assert.That(Push(0.25f, new ScriptedRandomSource(0.25)), Is.EqualTo(new Point(101, 100)));
         Assert.That(Push(0.25f, new ScriptedRandomSource(0.26)), Is.EqualTo(new Point(101, 100)));
 
         var certain = new ScriptedRandomSource(0.99);
