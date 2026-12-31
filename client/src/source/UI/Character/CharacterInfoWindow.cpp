@@ -173,6 +173,7 @@ void mu::ui::window::CCharacterInfoWindow::BindRmlModel(Rml::DataModelConstructo
     c.Bind("pk_level", &model.pkLevel);
     c.Bind("classname_text", &model.classNameText);
     c.Bind("servername_text", &model.serverNameText);
+    // rml-contract-unused: classname_opacity, servername_opacity: legacy alternates opacity in one slot; s9 and classic show both stacked
     c.Bind("classname_opacity", &model.classNameOpacity);
     c.Bind("servername_opacity", &model.serverNameOpacity);
 

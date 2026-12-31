@@ -7,7 +7,7 @@
 </head>
 <body>
 	<!-- Season 6.3 Steel & Blue character window (shared 2x textures in themes/legacy/art/). -->
-	<div id="panel" data-model="character_info" data-class-vitality-two-lines="vit_lines.size > 1" data-style---text-px="text_px + 'px'">
+	<div id="panel" data-model="character_info" data-class-has-levelup="can_level_up" data-class-vitality-two-lines="vit_lines.size > 1" data-style---text-px="text_px + 'px'">
 		<div class="frame-piece frame-top"></div>
 		<div class="frame-piece frame-left"></div>
 		<div class="frame-piece frame-right"></div>
@@ -46,9 +46,9 @@
 		<span class="point-text counter-scaled"><span class="text-fit">{{point_text}}</span></span>
 
 		<!-- Points-to-spend banner -->
-		<div class="levelup-point-plate"></div>
-		<span class="levelup-point-text counter-scaled">{{levelup_point_label}}</span>
-		<span class="levelup-point-value counter-scaled">{{levelup_point_grouped}}</span>
+		<div class="levelup-point-plate" data-class-hidden="!can_level_up"></div>
+		<span class="levelup-point-text counter-scaled" data-class-hidden="!can_level_up">{{levelup_point_label}}</span>
+		<span class="levelup-point-value counter-scaled" data-class-hidden="!can_level_up">{{levelup_point_grouped}}</span>
 
 		<!-- STR row -->
 		<div class="attr-textbox attr-textbox-str"></div>

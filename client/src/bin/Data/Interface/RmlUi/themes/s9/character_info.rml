@@ -7,7 +7,7 @@
 </head>
 <body>
 	<!-- Season 9 Bronze & Crimson character sheet inside CharacterFrame (327x639 S9 canvas units). -->
-	<div id="panel" data-model="character_info" data-class-vitality-two-lines="vit_lines.size > 1" data-class-lang-vi="language == 'vi'">
+	<div id="panel" data-model="character_info" data-class-has-levelup="can_level_up" data-class-vitality-two-lines="vit_lines.size > 1" data-class-lang-vi="language == 'vi'">
 		<div class="modern-shell-edge"></div>
 		<div class="modern-groove"></div>
 		<div class="modern-header-rail-px docked-header-rail-fill">
@@ -38,10 +38,10 @@
 		<span class="point-probability-text">{{point_probability_text}}</span>
 		<span class="point-text">{{point_text}}</span>
 
-		<div class="levelup-point-plate"></div>
-		<span class="levelup-point-text">{{levelup_point_label}}</span>
-		<span class="levelup-point-label">{{levelup_point_label}}</span>
-		<span class="levelup-point-value">{{levelup_point_grouped}}</span>
+		<div class="levelup-point-plate" data-class-hidden="!can_level_up"></div>
+		<span class="levelup-point-text" data-class-hidden="!can_level_up">{{levelup_point_label}}</span>
+		<span class="levelup-point-label" data-class-hidden="!can_level_up">{{levelup_point_label}}</span>
+		<span class="levelup-point-value" data-class-hidden="!can_level_up">{{levelup_point_grouped}}</span>
 
 		<!-- STR row -->
 		<div class="attr-textbox attr-textbox-str"></div>

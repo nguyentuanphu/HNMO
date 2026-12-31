@@ -18,6 +18,8 @@
 @spritesheet chainfo-classic-pet2-sheet  { src: ../../../Classic/s1/pet2.jpg;   chainfo-classic-pet-pressed: 0px 0px 24px 24px; }
 
 /* Keep Classic Item_back01/02 stone texture slightly darkened so Brass filigree and white text stay crisp. */
+#panel { --points-room: 0px; }
+#panel.has-levelup { --points-room: 23px; }
 .frame-top { decorator: image(docked-bg-top-a); }
 .frame-top, .frame-left { image-color: #9e9286; }
 .classic-frame-overlay {
@@ -158,11 +160,11 @@
 	decorator: image(classic-stat-plate);
 	pointer-events: none;
 }
-.attr-textbox-str { top: 121px; }
-.attr-textbox-agi { top: 180px; }
-.attr-textbox-vit { top: 239px; }
-.attr-textbox-ene { top: 277px; }
-.attr-textbox-cmd { top: 331px; }
+.attr-textbox-str { top: calc(98px + var(--points-room)); }
+.attr-textbox-agi { top: calc(157px + var(--points-room)); }
+.attr-textbox-vit { top: calc(216px + var(--points-room)); }
+.attr-textbox-ene { top: calc(254px + var(--points-room)); }
+.attr-textbox-cmd { top: calc(308px + var(--points-room)); }
 
 .attr-label, .attr-value {
 	display: block;
@@ -187,16 +189,16 @@
 	font-size: calc(11.8px * var(--root-scale));
 	color: #ffffff;
 }
-.attr-label-str { top: 125px; }
-.attr-value-str { top: 124px; }
-.attr-label-agi { top: 184px; }
-.attr-value-agi { top: 183px; }
-.attr-label-vit { top: 243px; }
-.attr-value-vit { top: 242px; }
-.attr-label-ene { top: 281px; }
-.attr-value-ene { top: 280px; }
-.attr-label-cmd { top: 335px; }
-.attr-value-cmd { top: 334px; }
+.attr-label-str { top: calc(102px + var(--points-room)); }
+.attr-value-str { top: calc(101px + var(--points-room)); }
+.attr-label-agi { top: calc(161px + var(--points-room)); }
+.attr-value-agi { top: calc(160px + var(--points-room)); }
+.attr-label-vit { top: calc(220px + var(--points-room)); }
+.attr-value-vit { top: calc(219px + var(--points-room)); }
+.attr-label-ene { top: calc(258px + var(--points-room)); }
+.attr-value-ene { top: calc(257px + var(--points-room)); }
+.attr-label-cmd { top: calc(312px + var(--points-room)); }
+.attr-value-cmd { top: calc(311px + var(--points-room)); }
 
 .attr-lines {
 	position: absolute;
@@ -227,10 +229,10 @@
 .attr-lines .attr-row.buffed .attr-row-val { color: #f08cff; }
 .attr-lines .attr-row.hinted { pointer-events: auto; }
 
-.attr-lines-str { top: 143px; }
-.attr-lines-agi { top: 202px; }
-.attr-lines-vit { top: 261px; }
-.attr-lines-ene { top: 299px; }
+.attr-lines-str { top: calc(120px + var(--points-room)); }
+.attr-lines-agi { top: calc(179px + var(--points-room)); }
+.attr-lines-vit { top: calc(238px + var(--points-room)); }
+.attr-lines-ene { top: calc(276px + var(--points-room)); }
 
 .stat-btn {
 	position: absolute;
@@ -244,17 +246,17 @@
 .stat-btn:hover { filter: brightness(1.2); }
 .stat-btn:active { decorator: image(chainfo-classic-plus-pressed); }
 .stat-btn.hidden, .attr-textbox-cmd.hidden, .stat-btn-cmd.hidden, .attr-label.hidden, .attr-value.hidden { display: none; }
-.stat-btn-str { top: 121px; }
-.stat-btn-agi { top: 180px; }
-.stat-btn-vit { top: 239px; }
-.stat-btn-ene { top: 277px; }
-.stat-btn-cmd { top: 331px; }
+.stat-btn-str { top: calc(98px + var(--points-room)); }
+.stat-btn-agi { top: calc(157px + var(--points-room)); }
+.stat-btn-vit { top: calc(216px + var(--points-room)); }
+.stat-btn-ene { top: calc(254px + var(--points-room)); }
+.stat-btn-cmd { top: calc(308px + var(--points-room)); }
 
-#panel.vitality-two-lines .attr-textbox-ene { top: 288px; }
-#panel.vitality-two-lines .attr-label-ene { top: 292px; }
-#panel.vitality-two-lines .attr-value-ene { top: 291px; }
-#panel.vitality-two-lines .attr-lines-ene { top: 310px; }
-#panel.vitality-two-lines .stat-btn-ene { top: 288px; }
+#panel.vitality-two-lines .attr-textbox-ene { top: calc(265px + var(--points-room)); }
+#panel.vitality-two-lines .attr-label-ene { top: calc(269px + var(--points-room)); }
+#panel.vitality-two-lines .attr-value-ene { top: calc(268px + var(--points-room)); }
+#panel.vitality-two-lines .attr-lines-ene { top: calc(287px + var(--points-room)); }
+#panel.vitality-two-lines .stat-btn-ene { top: calc(265px + var(--points-room)); }
 
 /* Bottom buttons using Classic icon sprites centered inside the ornate lower corner filigree. */
 .info-btn-masterlevel { display: none; }

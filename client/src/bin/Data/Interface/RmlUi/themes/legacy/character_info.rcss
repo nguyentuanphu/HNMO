@@ -15,7 +15,8 @@
 @spritesheet chainfo-btn-masterlevel-sheet { src: "../../../newui_chainfo_btn_master.tga"; chainfo-btn-masterlevel: 0px 0px 36px 29px; }
 
 /* Dark stone backdrop from the game; steel frame overlay replaces the legacy brown edge strips. */
-#panel { image-color: #aeb6be; }
+#panel { image-color: #aeb6be; --points-room: 0px; }
+#panel.has-levelup { --points-room: 23px; }
 .frame-top, .frame-left, .frame-right, .frame-bottom { display: none; }
 .s6-frame-overlay {
 	position: absolute;
@@ -156,11 +157,11 @@
 	decorator: image(s6-stat-plate);
 	pointer-events: none;
 }
-.attr-textbox-str { top: 124px; }
-.attr-textbox-agi { top: 183px; }
-.attr-textbox-vit { top: 242px; }
-.attr-textbox-ene { top: 280px; }
-.attr-textbox-cmd { top: 334px; }
+.attr-textbox-str { top: calc(101px + var(--points-room)); }
+.attr-textbox-agi { top: calc(160px + var(--points-room)); }
+.attr-textbox-vit { top: calc(219px + var(--points-room)); }
+.attr-textbox-ene { top: calc(257px + var(--points-room)); }
+.attr-textbox-cmd { top: calc(311px + var(--points-room)); }
 
 .attr-label, .attr-value {
 	display: block;
@@ -185,16 +186,16 @@
 	font-size: calc(12.0px * var(--root-scale));
 	color: #ffffff;
 }
-.attr-label-str { top: 128px; }
-.attr-value-str { top: 127px; }
-.attr-label-agi { top: 187px; }
-.attr-value-agi { top: 186px; }
-.attr-label-vit { top: 246px; }
-.attr-value-vit { top: 245px; }
-.attr-label-ene { top: 284px; }
-.attr-value-ene { top: 283px; }
-.attr-label-cmd { top: 338px; }
-.attr-value-cmd { top: 337px; }
+.attr-label-str { top: calc(105px + var(--points-room)); }
+.attr-value-str { top: calc(104px + var(--points-room)); }
+.attr-label-agi { top: calc(164px + var(--points-room)); }
+.attr-value-agi { top: calc(163px + var(--points-room)); }
+.attr-label-vit { top: calc(223px + var(--points-room)); }
+.attr-value-vit { top: calc(222px + var(--points-room)); }
+.attr-label-ene { top: calc(261px + var(--points-room)); }
+.attr-value-ene { top: calc(260px + var(--points-room)); }
+.attr-label-cmd { top: calc(315px + var(--points-room)); }
+.attr-value-cmd { top: calc(314px + var(--points-room)); }
 
 /* Derived stat lines: left label and right-aligned value in one clean column. */
 .attr-lines {
@@ -226,10 +227,10 @@
 .attr-lines .attr-row.buffed .attr-row-val { color: #f08cff; }
 .attr-lines .attr-row.hinted { pointer-events: auto; }
 
-.attr-lines-str { top: 146px; }
-.attr-lines-agi { top: 205px; }
-.attr-lines-vit { top: 264px; }
-.attr-lines-ene { top: 302px; }
+.attr-lines-str { top: calc(123px + var(--points-room)); }
+.attr-lines-agi { top: calc(182px + var(--points-room)); }
+.attr-lines-vit { top: calc(241px + var(--points-room)); }
+.attr-lines-ene { top: calc(279px + var(--points-room)); }
 
 .stat-btn {
 	position: absolute;
@@ -242,17 +243,17 @@
 }
 .stat-btn:hover { filter: brightness(1.25); }
 .stat-btn.hidden, .attr-textbox-cmd.hidden, .stat-btn-cmd.hidden, .attr-label.hidden, .attr-value.hidden { display: none; }
-.stat-btn-str { top: 124px; }
-.stat-btn-agi { top: 183px; }
-.stat-btn-vit { top: 242px; }
-.stat-btn-ene { top: 280px; }
-.stat-btn-cmd { top: 334px; }
+.stat-btn-str { top: calc(101px + var(--points-room)); }
+.stat-btn-agi { top: calc(160px + var(--points-room)); }
+.stat-btn-vit { top: calc(219px + var(--points-room)); }
+.stat-btn-ene { top: calc(257px + var(--points-room)); }
+.stat-btn-cmd { top: calc(311px + var(--points-room)); }
 
-#panel.vitality-two-lines .attr-textbox-ene { top: 291px; }
-#panel.vitality-two-lines .attr-label-ene { top: 295px; }
-#panel.vitality-two-lines .attr-value-ene { top: 294px; }
-#panel.vitality-two-lines .attr-lines-ene { top: 313px; }
-#panel.vitality-two-lines .stat-btn-ene { top: 291px; }
+#panel.vitality-two-lines .attr-textbox-ene { top: calc(268px + var(--points-room)); }
+#panel.vitality-two-lines .attr-label-ene { top: calc(272px + var(--points-room)); }
+#panel.vitality-two-lines .attr-value-ene { top: calc(271px + var(--points-room)); }
+#panel.vitality-two-lines .attr-lines-ene { top: calc(290px + var(--points-room)); }
+#panel.vitality-two-lines .stat-btn-ene { top: calc(268px + var(--points-room)); }
 
 /* Bottom buttons evenly centered using game artwork. */
 #btn_exit.info-btn-exit,

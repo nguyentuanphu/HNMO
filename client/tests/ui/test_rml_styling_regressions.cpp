@@ -355,6 +355,8 @@ TEST_CASE("the legacy character window shows the points to spend between the sum
         UI::RmlBridge::SlotPlacement placement;
         placement.Set(0.f, 0.f, UI::Scaling::DockRightTransform(viewport.x, viewport.y).scaleX);
         placement.Apply(document, "panel");
+        auto& panelEl = Required(*document, "#panel");
+        panelEl.SetClass("has-levelup", true);
         auto& level = Required(*document, ".level-label");
         auto& pointsPlate = Required(*document, ".levelup-point-plate");
         auto& points = Required(*document, ".levelup-point-text");
@@ -362,18 +364,67 @@ TEST_CASE("the legacy character window shows the points to spend between the sum
         points.SetInnerRML("Point");
         fixture.Refresh();
 
-        const DrawnRect panel = Drawn(Required(*document, "#panel"));
+        const DrawnRect panel = Drawn(panelEl);
+        const DrawnRect levelBox = Drawn(level);
         const DrawnRect expRow = Drawn(Required(*document, ".point-text"));
         const DrawnRect pointsBox = Drawn(pointsPlate);
         const DrawnRect strength = Drawn(Required(*document, ".attr-textbox-str"));
         CHECK(pointsBox.top >= expRow.bottom - Tolerance);
         CHECK(pointsBox.bottom <= strength.top + Tolerance);
         CHECK(pointsBox.right <= panel.right + Tolerance);
+        CHECK(UI::RmlBridge::DrawnScale(points) == doctest::Approx(UI::RmlBridge::DrawnScale(level)));
+        CHECK((pointsBox.top >= levelBox.bottom || pointsBox.left >= levelBox.right));
 
         const DrawnRect command = Drawn(Required(*document, ".attr-textbox-cmd"));
         const DrawnRect actions = Drawn(Required(*document, ".info-btn-quest"));
         CHECK(command.bottom <= actions.top);
 
+        // When no points remain, the banner hides and STR collapses cleanly up without a hole.
+        panelEl.SetClass("has-levelup", false);
+        pointsPlate.SetClass("hidden", true);
+        points.SetClass("hidden", true);
+        fixture.Refresh();
+        CHECK(pointsPlate.GetComputedValues().display() == Rml::Style::Display::None);
+        CHECK(Drawn(Required(*document, ".attr-textbox-str")).top >= expRow.bottom - Tolerance);
+        CHECK(Drawn(Required(*document, ".attr-textbox-str")).top < strength.top - Tolerance);
+
+        fixture.context->UnloadDocument(document);
+        fixture.Refresh();
+    }
+}
+
+TEST_CASE("every legacy attribute row sits the points' room lower than the original [ui][styling]")
+{
+    constexpr float PointsRoom = 23.f;
+    constexpr size_t RowElements = 24; // 5 text boxes, labels, values and buttons; 4 line blocks
+    UI::Tests::RmlLayoutFixture fixture;
+    const std::pair<Rml::Vector2i, int> screens[] = {
+        {{800, 600}, 100}, {{1024, 768}, 75}, {{1024, 768}, 100}, {{1920, 1080}, 100}};
+    for (const auto& [viewport, percent] : screens)
+    {
+        CAPTURE(viewport.x);
+        CAPTURE(percent);
+        fixture.Configure(viewport, percent);
+        auto* document = fixture.Load("legacy", "character_info");
+        REQUIRE(document);
+        Required(*document, "#panel").SetClass("has-levelup", true);
+        UI::RmlBridge::SlotPlacement placement;
+        placement.Set(0.f, 0.f, UI::Scaling::DockRightTransform(viewport.x, viewport.y).scaleX);
+        placement.Apply(document, "panel");
+        fixture.Refresh();
+        Rml::ElementList rows;
+        document->QuerySelectorAll(rows, ".attr-textbox, .attr-label, .attr-value, .attr-lines, .stat-btn");
+        REQUIRE(rows.size() == RowElements);
+        std::vector<float> tops;
+        for (auto* row : rows)
+            tops.push_back(row->GetAbsoluteOffset(Rml::BoxArea::Border).y);
+        Required(*document, "#panel").SetClass("has-levelup", false);
+        fixture.Refresh();
+        for (size_t row = 0; row < rows.size(); ++row)
+        {
+            CAPTURE(rows[row]->GetClassNames());
+            CHECK(tops[row] - rows[row]->GetAbsoluteOffset(Rml::BoxArea::Border).y == doctest::Approx(PointsRoom));
+        }
         fixture.context->UnloadDocument(document);
         fixture.Refresh();
     }
@@ -407,6 +458,43 @@ TEST_CASE("a long name of an attribute stays on one line inside its steel plate 
             CHECK(labelRect.left >= plateRect.left);
             CHECK(valueRect.right <= plateRect.right);
             CHECK(labelRect.right <= valueRect.left + 1.f);
+        }
+        fixture.context->UnloadDocument(document);
+        fixture.Refresh();
+    }
+}
+
+TEST_CASE("every legacy attribute row sits the points' room lower than the original [ui][styling]")
+{
+    constexpr float PointsRoom = 23.f;
+    constexpr size_t RowElements = 24; // 5 text boxes, labels, values and buttons; 4 line blocks
+    UI::Tests::RmlLayoutFixture fixture;
+    const std::pair<Rml::Vector2i, int> screens[] = {
+        {{800, 600}, 100}, {{1024, 768}, 75}, {{1024, 768}, 100}, {{1920, 1080}, 100}};
+    for (const auto& [viewport, percent] : screens)
+    {
+        CAPTURE(viewport.x);
+        CAPTURE(percent);
+        fixture.Configure(viewport, percent);
+        auto* document = fixture.Load("legacy", "character_info");
+        REQUIRE(document);
+        Required(*document, "#panel").SetClass("has-levelup", true);
+        UI::RmlBridge::SlotPlacement placement;
+        placement.Set(0.f, 0.f, UI::Scaling::DockRightTransform(viewport.x, viewport.y).scaleX);
+        placement.Apply(document, "panel");
+        fixture.Refresh();
+        Rml::ElementList rows;
+        document->QuerySelectorAll(rows, ".attr-textbox, .attr-label, .attr-value, .attr-lines, .stat-btn");
+        REQUIRE(rows.size() == RowElements);
+        std::vector<float> tops;
+        for (auto* row : rows)
+            tops.push_back(row->GetAbsoluteOffset(Rml::BoxArea::Border).y);
+        Required(*document, "#panel").SetClass("has-levelup", false);
+        fixture.Refresh();
+        for (size_t row = 0; row < rows.size(); ++row)
+        {
+            CAPTURE(rows[row]->GetClassNames());
+            CHECK(tops[row] - rows[row]->GetAbsoluteOffset(Rml::BoxArea::Border).y == doctest::Approx(PointsRoom));
         }
         fixture.context->UnloadDocument(document);
         fixture.Refresh();
@@ -459,6 +547,43 @@ TEST_CASE("the legacy and modern character windows have room for each attribute 
         CHECK(Drawn(*vitality).bottom <= top(*document, ".attr-textbox-ene"));
         CHECK(Drawn(*energy).bottom <= top(*document, "#btn_quest"));
 
+        fixture.context->UnloadDocument(document);
+        fixture.Refresh();
+    }
+}
+
+TEST_CASE("every legacy attribute row sits the points' room lower than the original [ui][styling]")
+{
+    constexpr float PointsRoom = 23.f;
+    constexpr size_t RowElements = 24; // 5 text boxes, labels, values and buttons; 4 line blocks
+    UI::Tests::RmlLayoutFixture fixture;
+    const std::pair<Rml::Vector2i, int> screens[] = {
+        {{800, 600}, 100}, {{1024, 768}, 75}, {{1024, 768}, 100}, {{1920, 1080}, 100}};
+    for (const auto& [viewport, percent] : screens)
+    {
+        CAPTURE(viewport.x);
+        CAPTURE(percent);
+        fixture.Configure(viewport, percent);
+        auto* document = fixture.Load("legacy", "character_info");
+        REQUIRE(document);
+        Required(*document, "#panel").SetClass("has-levelup", true);
+        UI::RmlBridge::SlotPlacement placement;
+        placement.Set(0.f, 0.f, UI::Scaling::DockRightTransform(viewport.x, viewport.y).scaleX);
+        placement.Apply(document, "panel");
+        fixture.Refresh();
+        Rml::ElementList rows;
+        document->QuerySelectorAll(rows, ".attr-textbox, .attr-label, .attr-value, .attr-lines, .stat-btn");
+        REQUIRE(rows.size() == RowElements);
+        std::vector<float> tops;
+        for (auto* row : rows)
+            tops.push_back(row->GetAbsoluteOffset(Rml::BoxArea::Border).y);
+        Required(*document, "#panel").SetClass("has-levelup", false);
+        fixture.Refresh();
+        for (size_t row = 0; row < rows.size(); ++row)
+        {
+            CAPTURE(rows[row]->GetClassNames());
+            CHECK(tops[row] - rows[row]->GetAbsoluteOffset(Rml::BoxArea::Border).y == doctest::Approx(PointsRoom));
+        }
         fixture.context->UnloadDocument(document);
         fixture.Refresh();
     }
