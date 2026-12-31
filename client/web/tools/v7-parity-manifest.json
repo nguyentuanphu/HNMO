@@ -451,6 +451,10 @@
       "kind": "helper",
       "note": "Mobile touch HUD (virtual joystick, skill wheel) and 15fps Power Saver helper."
     },
+    "powerSaverOverlay.ts": {
+      "kind": "helper",
+      "note": "Thin controller and pure helpers wiring the 15fps phone AutoPlay Power Saver dimmed overlay."
+    },
     "mountChainWindow.ts": {
       "kind": "planned",
       "group": 6,

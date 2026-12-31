@@ -378,6 +378,7 @@ const MENU_GROUPS: { id: keyof Labels['groups']; entries: MenuEntry[] }[] = [
     { icon: 'BT', en: 'Button layout', vi: 'Sắp xếp nút', art: 'settings', run: (hud) => hud.cycleLayout(), state: (hud) => hud.layoutName() },
     { icon: '+', en: 'Set skills & potions', vi: 'Đặt kỹ năng & bình máu', art: 'plus', run: (hud) => hud.startAssigning() },
     { icon: 'Z', en: 'Auto play settings', vi: 'Cài đặt treo máy', key: 'z' },
+    { icon: 'PS', en: 'Power saver', vi: 'Tiết kiệm pin', event: 'hnmo-power-saver-toggle' },
   ] },
   { id: 'help', entries: [
     { icon: 'i', en: 'Guide', vi: 'Cẩm nang', art: 'guide', run: (hud) => hud.openGuideFromMenu() },
@@ -398,6 +399,7 @@ const CLASSIC_EXCLUDED_MENU_EVENTS = new Set([
   'hnmo-season-plan-open',
   'hnmo-leftovers-open',
   'hnmo-mount-chain-open',
+  'hnmo-power-saver-toggle',
 ]);
 
 /** Whether a mobile HUD menu event is disabled in Classic 0.97d mode (matches touchControls.ts). */

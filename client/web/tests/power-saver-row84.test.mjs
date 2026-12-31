@@ -1,0 +1,101 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  bagFullAlertText,
+  computeLootDelta,
+  countJewels,
+  DoubleTapTracker,
+  formatPowerSaverMetrics,
+  isPowerSaverAllowed,
+  shouldRenderPowerSaverFrame,
+} from '../public/js/ui/powerSaverOverlay.js';
+import {
+  buildAutoPlayPowerSaverOverlay,
+  POWER_SAVER_TARGET_FPS,
+} from '../public/js/ui/mobileHudAndPowerSaver.js';
+
+test('row 84: Classic 0.97d is strictly locked OFF', () => {
+  assert.equal(isPowerSaverAllowed('classic'), false);
+  assert.equal(isPowerSaverAllowed(' Classic '), false);
+  assert.equal(isPowerSaverAllowed('s6'), true);
+  assert.equal(isPowerSaverAllowed('s9'), true);
+  assert.equal(isPowerSaverAllowed('arena'), true);
+
+  const en = buildAutoPlayPowerSaverOverlay({
+    realmKey: 'classic',
+    enabled: true,
+    level: 200,
+    expPercent: 55.2,
+    zenLooted: 12000,
+    jewelsLooted: 3,
+  }, 'en');
+  assert.equal(en.enabled, false);
+  assert.equal(en.classicLockedOff, true);
+  assert.equal(en.dimOpacity, 0);
+  assert.match(en.lockReason ?? '', /Classic 0\.97d/i);
+});
+
+test('row 84: 15 FPS render gate skips 75% of draws at 60 Hz while simulation ticks stay 100%', () => {
+  const frameStepMs = 1000 / 60;
+  let lastRenderMs = -Infinity;
+  let ticks = 0;
+  let drawn = 0;
+  let skipped = 0;
+
+  for (let i = 0; i < 600; i++) {
+    const now = i * frameStepMs;
+    ticks++;
+    if (shouldRenderPowerSaverFrame(now, lastRenderMs, true, POWER_SAVER_TARGET_FPS)) {
+      lastRenderMs = now;
+      drawn++;
+    } else {
+      skipped++;
+    }
+  }
+
+  assert.equal(ticks, 600);
+  assert.ok(drawn >= 145 && drawn <= 155, `expected ~150 drawn frames, got ${drawn}`);
+  const savedPct = (skipped / ticks) * 100;
+  assert.ok(savedPct >= 74 && savedPct <= 76, `expected ~75% skipped, got ${savedPct.toFixed(1)}%`);
+
+  const summaryEn = formatPowerSaverMetrics({
+    drawn,
+    skipped,
+    elapsedMs: 10000,
+    savedPercent: savedPct,
+    effectiveDrawFps: drawn / 10,
+  }, 'en');
+  assert.match(summaryEn, /Draw:/);
+  assert.match(summaryEn, /75%/);
+});
+
+test('row 84: inactive power saver never skips frames', () => {
+  assert.equal(shouldRenderPowerSaverFrame(10, 10, false), true);
+  assert.equal(shouldRenderPowerSaverFrame(16, 15, false), true);
+});
+
+test('row 84: double-tap exits within 400ms and rejects slow taps', () => {
+  const taps = new DoubleTapTracker();
+  assert.equal(taps.registerTap(1000), false);
+  assert.equal(taps.registerTap(1250), true);
+  // Third tap immediately after exit must start a new pair
+  assert.equal(taps.registerTap(1350), false);
+  assert.equal(taps.registerTap(1900), false);
+  assert.equal(taps.registerTap(2299), true);
+});
+
+test('row 84: jewel counting, loot delta, and EN/VI bag-full alert', () => {
+  const items = [
+    { group: 14, number: 13, name: 'Jewel of Bless' },
+    { group: 12, number: 15, name: 'Jewel of Chaos' },
+    { name: 'Gemstone' },
+    { name: 'Ngọc tâm linh' },
+    { group: 0, number: 1, name: 'Short Sword' },
+  ];
+  assert.equal(countJewels(items), 4);
+  assert.equal(computeLootDelta(55000, 50000), 5000);
+  assert.equal(computeLootDelta(40000, 50000), 0);
+
+  assert.match(bagFullAlertText('en'), /Bag is full/i);
+  assert.match(bagFullAlertText('vi'), /Túi đồ đã đầy/i);
+});
