@@ -1315,7 +1315,7 @@
     <value>з</value>
   </data>
   <data name="Obtained %d Exp" xml:space="preserve">
-    <value>Отримано досвід %d</value>
+    <value>Отримано досвід %llu</value>
   </data>
   <data name="Hero" xml:space="preserve">
     <value>Герой</value>
@@ -4699,7 +4699,7 @@
     <value>Майстерне дерево навичок (A)</value>
   </data>
   <data name="Master EXP achievement %d" xml:space="preserve">
-    <value>Майстер EXP досягнення %d</value>
+    <value>Майстер EXP досягнення %llu</value>
   </data>
   <data name="Peace: %d" xml:space="preserve">
     <value>Мир: %d</value>
