@@ -537,6 +537,51 @@ public sealed partial class HubBrainSyncClient
     }
 
     /// <summary>
+    /// Merges <paramref name="next"/> into <paramref name="existing"/> when multiple presets are applied
+    /// sequentially, preserving the earliest <c>Old</c> values and updating <c>Applied</c> to the latest values.
+    /// </summary>
+    public static HubPresetRollbackSnapshot MergeRollbackSnapshots(
+        HubPresetRollbackSnapshot? existing,
+        HubPresetRollbackSnapshot next)
+    {
+        ArgumentNullException.ThrowIfNull(next);
+        if (existing is null)
+        {
+            return next;
+        }
+
+        return new HubPresetRollbackSnapshot
+        {
+            PresetSlug = next.PresetSlug,
+            Realm = next.Realm,
+            TitleEn = next.TitleEn,
+            TitleVi = next.TitleVi,
+            ExperienceRateOld = existing.ExperienceRateOld ?? next.ExperienceRateOld,
+            ExperienceRateApplied = next.ExperienceRateApplied ?? existing.ExperienceRateApplied,
+            MasterExperienceRateOld = existing.MasterExperienceRateOld ?? next.MasterExperienceRateOld,
+            MasterExperienceRateApplied = next.MasterExperienceRateApplied ?? existing.MasterExperienceRateApplied,
+            MaximumLevelOld = existing.MaximumLevelOld ?? next.MaximumLevelOld,
+            MaximumLevelApplied = next.MaximumLevelApplied ?? existing.MaximumLevelApplied,
+            MaximumMasterLevelOld = existing.MaximumMasterLevelOld ?? next.MaximumMasterLevelOld,
+            MaximumMasterLevelApplied = next.MaximumMasterLevelApplied ?? existing.MaximumMasterLevelApplied,
+            ExcellentItemDropLevelDeltaOld = existing.ExcellentItemDropLevelDeltaOld ?? next.ExcellentItemDropLevelDeltaOld,
+            ExcellentItemDropLevelDeltaApplied = next.ExcellentItemDropLevelDeltaApplied ?? existing.ExcellentItemDropLevelDeltaApplied,
+            ExcellentDropLevelBonusOld = existing.ExcellentDropLevelBonusOld ?? next.ExcellentDropLevelBonusOld,
+            ExcellentDropLevelBonusApplied = next.ExcellentDropLevelBonusApplied ?? existing.ExcellentDropLevelBonusApplied,
+            AncientDropLevelBonusOld = existing.AncientDropLevelBonusOld ?? next.AncientDropLevelBonusOld,
+            AncientDropLevelBonusApplied = next.AncientDropLevelBonusApplied ?? existing.AncientDropLevelBonusApplied,
+            ShouldDropMoneyOld = existing.ShouldDropMoneyOld ?? next.ShouldDropMoneyOld,
+            ShouldDropMoneyApplied = next.ShouldDropMoneyApplied ?? existing.ShouldDropMoneyApplied,
+            ItemDropDurationOld = existing.ItemDropDurationOld ?? next.ItemDropDurationOld,
+            ItemDropDurationApplied = next.ItemDropDurationApplied ?? existing.ItemDropDurationApplied,
+            MoneyDropDurationOld = existing.MoneyDropDurationOld ?? next.MoneyDropDurationOld,
+            MoneyDropDurationApplied = next.MoneyDropDurationApplied ?? existing.MoneyDropDurationApplied,
+            MaximumItemOptionLevelDropOld = existing.MaximumItemOptionLevelDropOld ?? next.MaximumItemOptionLevelDropOld,
+            MaximumItemOptionLevelDropApplied = next.MaximumItemOptionLevelDropApplied ?? existing.MaximumItemOptionLevelDropApplied,
+        };
+    }
+
+    /// <summary>
     /// Restores untouched fields from <paramref name="snapshot"/> without silently overwriting
     /// any setting that the host modified manually after applying the preset.
     /// </summary>
