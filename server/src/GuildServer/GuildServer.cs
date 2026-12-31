@@ -876,8 +876,21 @@ public class GuildServer : IGuildServer
         try
         {
             using var txContext = this._persistenceContextProvider.CreateNewGuildContext();
+            var clearedIds = new HashSet<Guid>();
+            var dbAllianceMembers = await txContext.GetAlliancesAsync(masterContainer.Guild.Id).ConfigureAwait(false);
+            foreach (var dbMember in dbAllianceMembers)
+            {
+                dbMember.AllianceGuild = null;
+                clearedIds.Add(dbMember.Id);
+            }
+
             foreach (var member in allianceMembers)
             {
+                if (clearedIds.Contains(member.Guild.Id))
+                {
+                    continue;
+                }
+
                 var memberInTx = await txContext.GetByIdAsync<Guild>(member.Guild.Id).ConfigureAwait(false);
                 if (memberInTx is not null)
                 {

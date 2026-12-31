@@ -114,6 +114,59 @@ public class GuildRelationshipTransactionTests
         Assert.That(await server.GetGuildRelationshipAsync(idA, idB).ConfigureAwait(false), Is.EqualTo(GuildRelationship.Rival));
     }
 
+    /// <summary>DisbandAllianceAsync clears AllianceGuild on offline/unloaded guilds persisted in the database.</summary>
+    [Test]
+    public async Task DisbandAlliance_IncludesOfflineUnloadedAllianceGuildsAsync()
+    {
+        var inner = new InMemoryPersistenceContextProvider();
+        var control = new TxControl();
+        var provider = ContextProviderProxy.Wrap(inner, control);
+        var publisher = new Mock<IGuildChangePublisher>();
+
+        var server = new GuildServer(publisher.Object, provider, NullLogger<GuildServer>.Instance);
+        var masterCharId = Guid.NewGuid();
+        await server.CreateGuildAsync("MasterG", "MasterGM", masterCharId, new byte[16], 0).ConfigureAwait(false);
+        var masterShortId = await server.GetGuildIdByNameAsync("MasterG").ConfigureAwait(false);
+        Assert.That(masterShortId, Is.Not.EqualTo(0u));
+
+        Guid masterGuid;
+        Guid offlineGuid;
+        using (var setupCtx = inner.CreateNewGuildContext())
+        {
+            var master = (await setupCtx.GetAsync<HNMO.DataModel.Entities.Guild>().ConfigureAwait(false)).First(g => g.Name == "MasterG");
+            master.AllianceGuild = master;
+
+            var offline = setupCtx.CreateNew<BasicModel.Guild>();
+            offline.Name = "OfflineG";
+            offline.AllianceGuild = master;
+            await setupCtx.SaveChangesAsync().ConfigureAwait(false);
+            masterGuid = master.Id;
+            offlineGuid = offline.Id;
+        }
+
+        Assert.That(await server.DisbandAllianceAsync(masterShortId).ConfigureAwait(false), Is.True);
+
+        using var verifyCtx = inner.CreateNewGuildContext();
+        var masterAfter = await verifyCtx.GetByIdAsync<HNMO.DataModel.Entities.Guild>(masterGuid).ConfigureAwait(false);
+        var offlineAfter = await verifyCtx.GetByIdAsync<HNMO.DataModel.Entities.Guild>(offlineGuid).ConfigureAwait(false);
+        Assert.That(masterAfter?.AllianceGuild, Is.Null);
+        Assert.That(offlineAfter?.AllianceGuild, Is.Null);
+    }
+
+    /// <summary>After CreateAllianceAsync saves via txContext, inviting a member on the guild's own DatabaseContext succeeds.</summary>
+    [Test]
+    public async Task CreateAlliance_ThenInviteMember_SavesGuildOwnContextWithoutConflictAsync()
+    {
+        var (server, _, idA, idB) = await CreateTwoGuildsAsync().ConfigureAwait(false);
+        Assert.That(await server.CreateAllianceAsync(idA, idB).ConfigureAwait(false), Is.EqualTo(AllianceCreationResult.Success));
+
+        var recruitId = Guid.NewGuid();
+        await server.CreateGuildMemberAsync(idB, recruitId, "Recruit1", GuildPosition.NormalMember, 0).ConfigureAwait(false);
+        var members = await server.GetGuildListAsync(idB).ConfigureAwait(false);
+        Assert.That(members.Any(m => m.PlayerName == "Recruit1"), Is.True);
+        Assert.That(await server.GetGuildRelationshipAsync(idA, idB).ConfigureAwait(false), Is.EqualTo(GuildRelationship.Union));
+    }
+
     private sealed class TxControl
     {
         public bool FailNextSave { get; set; }
