@@ -671,6 +671,43 @@ public class TradeTest
         }
     }
 
+    /// <summary>
+    /// When finishing a trade fails (e.g. an offered item is not tradable), cancellation runs while both
+    /// persistence locks are held and both players keep their own items and Zen.
+    /// </summary>
+    [Test]
+    public async ValueTask FailedTradeFinishKeepsEachPlayersItemsAndMoneyAsync()
+    {
+        var handler = new TradeButtonHandlerPlugIn(() => 1_000L);
+        var (trader, partner) = await OpenTradeAsync().ConfigureAwait(false);
+
+        var traderItem = new TemporaryItem { Definition = new ItemDefinition { Width = 1, Height = 1, IsTradable = true } };
+        var partnerItem = new TemporaryItem { Definition = new ItemDefinition { Width = 1, Height = 1, IsTradable = false } };
+        await trader.TemporaryStorage!.AddItemAsync(0, traderItem).ConfigureAwait(false);
+        await partner.TemporaryStorage!.AddItemAsync(0, partnerItem).ConfigureAwait(false);
+        trader.Money = 4_000;
+        trader.TradingMoney = 1_000;
+        partner.Money = 6_000;
+        partner.TradingMoney = 2_000;
+
+        var checkPacket = new byte[] { 0xC1, 4, 0x3C, 1 };
+        Assert.That(await trader.HandlePacketExclusiveAsync(() => handler.HandlePacketAsync(trader, checkPacket)).ConfigureAwait(false), Is.True);
+        Assert.That(await partner.HandlePacketExclusiveAsync(() => handler.HandlePacketAsync(partner, checkPacket)).ConfigureAwait(false), Is.True);
+
+        Assert.That(trader.PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld));
+        Assert.That(partner.PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld));
+        Assert.That(trader.Money, Is.EqualTo(5_000));
+        Assert.That(trader.TradingMoney, Is.EqualTo(0));
+        Assert.That(partner.Money, Is.EqualTo(8_000));
+        Assert.That(partner.TradingMoney, Is.EqualTo(0));
+        Assert.That(trader.Inventory!.Items, Is.EquivalentTo(new[] { traderItem }));
+        Assert.That(partner.Inventory!.Items, Is.EquivalentTo(new[] { partnerItem }));
+        Assert.That(trader.TemporaryStorage.Items, Is.Empty);
+        Assert.That(partner.TemporaryStorage.Items, Is.Empty);
+        Mock.Get(trader.ViewPlugIns.GetPlugIn<ITradeFinishedPlugIn>()!).Verify(v => v!.TradeFinishedAsync(TradeResult.Cancelled), Times.Once);
+        Mock.Get(partner.ViewPlugIns.GetPlugIn<ITradeFinishedPlugIn>()!).Verify(v => v!.TradeFinishedAsync(TradeResult.Cancelled), Times.Once);
+    }
+
     private static async ValueTask<(Player Trader, Player Partner)> OpenTradeAsync()
     {
         var context = GameContextTestHelper.CreateGameContext();

@@ -151,6 +151,15 @@ public class TradeButtonAction : BaseTradeAction
         {
             var (first, second) = InLockOrder(trader, tradingPartner);
             var finishResult = await this.InternalFinishTradeAsync(first, second, operationId).ConfigureAwait(false);
+            if (finishResult is { } resolvedResult && resolvedResult != TradeResult.Success)
+            {
+                var session = trader.TradeSession;
+                session?.TryClose();
+                await this.CancelTradeAsync(tradingPartner, false, session).ConfigureAwait(false);
+                await this.CancelTradeAsync(trader, false, session).ConfigureAwait(false);
+                (trader as Player)?.Logger.LogDebug($"Cancelled the trade because of unfinished state. trader: {trader.Name}, partner:{tradingPartner.Name}");
+            }
+
             return (finishResult is not null, finishResult.GetValueOrDefault());
         }).ConfigureAwait(false);
 
@@ -163,15 +172,6 @@ public class TradeButtonAction : BaseTradeAction
             }
 
             return;
-        }
-
-        if (result != TradeResult.Success)
-        {
-            var session = trader.TradeSession;
-            session?.TryClose();
-            await this.CancelTradeAsync(tradingPartner, false, session).ConfigureAwait(false);
-            await this.CancelTradeAsync(trader, false, session).ConfigureAwait(false);
-            (trader as Player)?.Logger.LogDebug($"Cancelled the trade because of unfinished state. trader: {trader.Name}, partner:{tradingPartner.Name}");
         }
 
         await trader.InvokeViewPlugInAsync<ITradeFinishedPlugIn>(p => p.TradeFinishedAsync(result)).ConfigureAwait(false);
