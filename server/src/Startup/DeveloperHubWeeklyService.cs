@@ -162,6 +162,8 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
             {
                 await this.SendWeeklyAsync(state.LastWeeklyUtc).ConfigureAwait(false);
             }
+
+            await DeveloperHub.SyncHubFeaturesOnceAsync(DeveloperHub.MachineId, Path.Combine(AppContext.BaseDirectory, "save")).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
