@@ -35,4 +35,80 @@ internal sealed class Batch54FollowUp2BStartupTests
             Assert.That(ItemTraceRegistry.Outbox, Is.SameAs(outbox));
         });
     }
+
+    /// <summary>Item 10: <see cref="RealmHost.ConfigureAndFlushItemOriginsAsync"/> configures any DI-registered <see cref="IItemTraceStore"/> before flushing staged batches at boot.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task Item10_RealmHostConfiguresStoreAndFlushesOutboxBeforeStartAsync()
+    {
+        ItemTraceRegistry.ResetForTests();
+        var tempPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hnmo-boot-outbox-{Guid.NewGuid():N}.json");
+        try
+        {
+            var outbox = new FilePendingItemOriginOutbox(tempPath);
+            var origin = new ItemOriginRecord(
+                Serial: Guid.NewGuid(),
+                SourceKind: "mix",
+                SourceDetail: "boot",
+                MapName: "Lorencia",
+                MonsterName: null,
+                AdminUser: null,
+                GiftId: null,
+                Reason: "craft",
+                OwnerAccount: "alice",
+                OwnerCharacter: "Hero",
+                CreatedAtUtc: DateTimeOffset.UtcNow,
+                Group: 12,
+                Number: 15,
+                Level: 0,
+                ItemName: "Jewel of Chaos");
+            await outbox.StageAsync(Guid.NewGuid(), [origin], System.Threading.CancellationToken.None).ConfigureAwait(false);
+
+            var traceStore = new RecordingTraceStore();
+            var services = new ServiceCollection()
+                .AddSingleton<IPendingItemOriginOutbox>(outbox)
+                .AddSingleton<IItemTraceStore>(traceStore)
+                .BuildServiceProvider();
+            ItemTraceRegistry.ConfigureOutbox(outbox);
+
+            var flushed = await RealmHost.ConfigureAndFlushItemOriginsAsync(services, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, System.Threading.CancellationToken.None).ConfigureAwait(false);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(ItemTraceRegistry.Store, Is.SameAs(traceStore));
+                Assert.That(flushed, Is.EqualTo(1));
+                Assert.That(traceStore.Origins, Has.Count.EqualTo(1));
+            });
+        }
+        finally
+        {
+            if (System.IO.File.Exists(tempPath))
+            {
+                System.IO.File.Delete(tempPath);
+            }
+        }
+    }
+
+    private sealed class RecordingTraceStore : IItemTraceStore
+    {
+        public List<ItemOriginRecord> Origins { get; } = [];
+
+        public Task WriteBatchAsync(IReadOnlyList<ItemOriginRecord> origins, IReadOnlyList<ItemTraceEvent> moves, System.Threading.CancellationToken cancellationToken = default)
+        {
+            this.Origins.AddRange(origins);
+            return Task.CompletedTask;
+        }
+
+        public Task<ItemOriginRecord?> TryGetOriginAsync(Guid serial, System.Threading.CancellationToken cancellationToken)
+            => Task.FromResult<ItemOriginRecord?>(null);
+
+        public Task<IReadOnlyList<ItemTraceEvent>> GetMovesAsync(Guid serial, System.Threading.CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<ItemTraceEvent>>([]);
+
+        public Task<IReadOnlyList<Guid>> SearchSerialsAsync(string query, int limit, System.Threading.CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<Guid>>([]);
+
+        public Task<IReadOnlyList<Guid>> GetAdminMadeSerialsAsync(int limit, System.Threading.CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<Guid>>([]);
+    }
 }

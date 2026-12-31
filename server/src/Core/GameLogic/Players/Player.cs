@@ -1700,6 +1700,9 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
 
         if (isTrading)
         {
+            // Leave saving to the trade's persistence turn so WarpToAsync cannot deadlock against an in-flight trade save.
+            // Position, map, and dialog fields are mutated together under this._lock, and WritePlace reads (place, PositionX, PositionY)
+            // under the same lock, so the trade save observes either the full pre-warp or full post-warp location (never a split state).
             await PerformWarpAsync().ConfigureAwait(false);
         }
         else

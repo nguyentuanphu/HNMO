@@ -72,6 +72,23 @@ internal sealed class SharedCoinRecoveryCardTests
         Assert.That(clearedCtx.Render<SharedCoinRecoveryCard>().Markup.Trim(), Is.Empty);
     }
 
+    /// <summary>Verifies that <c>max_prepared_transactions = 0</c> renders the bilingual EN + VI danger alert on the admin card.</summary>
+    [Test]
+    public void PreparedTransactionsDisabledWarningRendersInEnAndVi()
+    {
+        SharedCoinRecoveryStatus.RecordPreparedTransactionsCheck(0);
+        using var ctx = new BunitContext();
+        var cut = ctx.Render<SharedCoinRecoveryCard>();
+        var alert = cut.Find("[data-testid='prepared-tx-disabled-warning']");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(alert.TextContent, Does.Contain("max_prepared_transactions = 0"));
+            Assert.That(alert.TextContent, Does.Contain("two-phase commit is disabled"));
+            Assert.That(alert.TextContent, Does.Contain("Giao dịch hai pha của PostgreSQL đang bị tắt"));
+        });
+    }
+
     private class ThrowingPersistenceProxy : DispatchProxy
     {
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) => throw new NotSupportedException();

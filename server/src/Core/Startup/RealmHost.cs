@@ -65,6 +65,35 @@ public sealed class RealmHost(HostExtensions? extensions = null)
         }
     }
 
+    /// <summary>Configures any DI-registered item-trace store and flushes staged item-origin records before servers accept players.</summary>
+    /// <param name="services">The host service provider.</param>
+    /// <param name="logger">The logger.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The number of flushed batches.</returns>
+    public static async Task<int> ConfigureAndFlushItemOriginsAsync(
+        IServiceProvider services,
+        Microsoft.Extensions.Logging.ILogger logger,
+        CancellationToken cancellationToken)
+    {
+        if (services.GetService<IItemTraceStore>() is { } traceStore && ItemTraceRegistry.Store is null)
+        {
+            ItemTraceRegistry.Configure(traceStore);
+        }
+
+        if (services.GetService<IPendingItemOriginOutbox>() is null)
+        {
+            return 0;
+        }
+
+        var flushedOrigins = await ItemTraceRegistry.FlushPendingOriginsAsync(cancellationToken).ConfigureAwait(false);
+        if (flushedOrigins > 0)
+        {
+            logger.LogInformation("Flushed {FlushedOrigins} pending item-origin record(s) from outbox.", flushedOrigins);
+        }
+
+        return flushedOrigins;
+    }
+
     /// <summary>Runs the realm until it's told to end.</summary>
     /// <param name="args">The arguments of the program.</param>
     /// <param name="cancellationToken">Ends the realm.</param>
@@ -363,14 +392,7 @@ public sealed class RealmHost(HostExtensions? extensions = null)
 
             await this.RecoverSharedCoinsAsync(services, realm, logger, cancellationToken).ConfigureAwait(false);
             (recoveryCts, periodicRecoveryTask) = this.StartPeriodicSharedCoinRecovery(services, realm, logger, cancellationToken);
-            if (services.GetService<IPendingItemOriginOutbox>() is not null)
-            {
-                var flushedOrigins = await ItemTraceRegistry.FlushPendingOriginsAsync(cancellationToken).ConfigureAwait(false);
-                if (flushedOrigins > 0)
-                {
-                    logger.LogInformation("Flushed {FlushedOrigins} pending item-origin record(s) from outbox.", flushedOrigins);
-                }
-            }
+            await ConfigureAndFlushItemOriginsAsync(services, logger, cancellationToken).ConfigureAwait(false);
 
             changes.Connect(services.GetRequiredService<ConfigurationChangeHandler>());
             await StartServersAsync(services, logger, cancellationToken).ConfigureAwait(false);

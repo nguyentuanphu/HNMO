@@ -438,6 +438,40 @@ internal class TradeTests
         Assert.That((this[0].Money, this[0].Inventory!.Items.Single(), this[1].Money, this[0].BackupInventory is null), Is.EqualTo((500, axe, 500, true)));
     }
 
+    /// <summary>Verifies both orderings of warp and trade save: consistent location when warping during a save and after a warp completes.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task WarpOfADeadPlayerAndTradeSaveStayConsistentInBothOrdersAsync()
+    {
+        var saver = new WaitingSaver();
+        this._world.TradeSaver = saver;
+        var axe = this.AddItem(0);
+        await this.OpenAsync().ConfigureAwait(false);
+        await OfferAsync(this[0], axe).ConfigureAwait(false);
+        await PressAsync(this[0]).ConfigureAwait(false);
+
+        // Order 1: warp while the trade save holds the persistence turn.
+        var pressing = Task.Run(() => PressAsync(this[1]).AsTask());
+        await saver.Saving.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        await this[0].TakeHitAsync(new(new HitInfo(500, 0, default)), TestCombatant.Monster()).ConfigureAwait(false);
+        Assert.That(() => this[0].PlayerState.CurrentState, Is.EqualTo(PlayerState.Dead).After(2000, 5));
+        Assert.That(await this[0].WarpToAsync(PlayerWorld.Gate(this._world.SecondMap, 20, 20, 20, 20)).ConfigureAwait(false), Is.True);
+        saver.Answer.SetResult(TradeSaveResult.NotSaved);
+        await pressing.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        Assert.That(() => this[0].TradeSession, Is.Null.After(2000, 5));
+
+        // Order 2: trade save runs after warp completed -> WritePlace commits the full post-warp destination atomically.
+        await this[0].ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        Assert.That(await this[0].SaveProgressAsync().ConfigureAwait(false), Is.True);
+        var character = this[0].SelectedCharacter!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(character.CurrentMap, Is.SameAs(this._world.SecondMap.Definition));
+            Assert.That((character.PositionX, character.PositionY), Is.EqualTo((this[0].Position.X, this[0].Position.Y)));
+            Assert.That((character.PositionX, character.PositionY), Is.EqualTo((20, 20)));
+        });
+    }
+
     /// <summary>Both are saved before the trade opens, and each end is counted.</summary>
     [Test]
     public async Task SavedBeforeAndCountedAsync()

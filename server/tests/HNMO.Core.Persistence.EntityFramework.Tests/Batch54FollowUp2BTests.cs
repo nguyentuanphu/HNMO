@@ -211,6 +211,69 @@ internal sealed class Batch54FollowUp2BTests
         });
     }
 
+    /// <summary>Item 13: Real <see cref="EntityFrameworkContextBase.SavePairAtomicallyAsync"/> preserves the original rejected-save error when rollback also throws.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task Item13_RealSavePairAtomicallyAsyncPreservesOriginalErrorWhenRollbackThrowsAsync()
+    {
+        var tx = new FailingRollbackTransaction();
+        var pgRejection = new PostgresException("unique violation", "ERROR", "ERROR", "23505");
+        var options = new DbContextOptionsBuilder()
+            .UseNpgsql("Host=127.0.0.1;Port=1;Database=hnmo_offline;Username=u;Password=p;Timeout=1")
+            .ReplaceService<Microsoft.EntityFrameworkCore.Storage.IDbContextTransactionManager, StubTransactionManager>()
+            .Options;
+
+        var logger = new CapturingLogger();
+        var db1 = new FakeSaveAccountContext(options) { OnSave = () => throw pgRejection };
+        var db2 = new FakeSaveAccountContext(options);
+        StubTransactionManager.NextTransaction = tx;
+
+        var p1 = new CacheAwareRepositoryProvider(() => db1, () => new EntityDataContext(options));
+        var p2 = new CacheAwareRepositoryProvider(() => db2, () => new EntityDataContext(options));
+        using var ctx1 = new PlayerContext(db1, p1, logger);
+        using var ctx2 = new PlayerContext(db2, p2, logger);
+
+        var thrown = Assert.ThrowsAsync<PersistenceConflictException>(async () =>
+            await ctx1.SavePairAtomicallyAsync(ctx2).ConfigureAwait(false));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(thrown!.InnerException, Is.SameAs(pgRejection).Or.Matches<Exception>(e => ReferenceEquals(e.InnerException, pgRejection)));
+            Assert.That(tx.RollbackCalls, Is.EqualTo(1));
+            Assert.That(logger.Entries.Any(e => e.Level == LogLevel.Warning && e.Exception?.Message == "rollback boom"), Is.True);
+        });
+    }
+
+    private sealed class StubTransactionManager : Microsoft.EntityFrameworkCore.Storage.IDbContextTransactionManager
+    {
+        public static Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? NextTransaction { get; set; }
+
+        public Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? CurrentTransaction => NextTransaction;
+
+        public Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction BeginTransaction() => NextTransaction!;
+
+        public Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction> BeginTransactionAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(NextTransaction!);
+
+        public void CommitTransaction()
+        {
+        }
+
+        public Task CommitTransactionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public void RollbackTransaction()
+        {
+        }
+
+        public Task RollbackTransactionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public void ResetState()
+        {
+        }
+
+        public Task ResetStateAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
     private sealed class FakeSaveAccountContext(DbContextOptions options) : AccountContext(options)
     {
         public Func<int>? OnSave { get; set; }
@@ -249,7 +312,7 @@ internal sealed class Batch54FollowUp2BTests
             => Task.FromResult<IReadOnlyList<Guid>>([]);
     }
 
-    private sealed class CapturingLogger : ILogger
+    private sealed class CapturingLogger : ILogger<PlayerContext>
     {
         public List<(LogLevel Level, string Message, Exception? Exception)> Entries { get; } = [];
 
@@ -263,11 +326,15 @@ internal sealed class Batch54FollowUp2BTests
             => this.Entries.Add((logLevel, formatter(state, exception), exception));
     }
 
-    private sealed class FailingRollbackTransaction : IDbContextTransaction
+    private sealed class FailingRollbackTransaction : IDbContextTransaction, Microsoft.EntityFrameworkCore.Infrastructure.IInfrastructure<System.Data.Common.DbTransaction>
     {
+        private static readonly System.Data.Common.DbTransaction DummyDbTx = new FakeDbTransaction();
+
         public Guid TransactionId { get; } = Guid.NewGuid();
 
         public int RollbackCalls { get; private set; }
+
+        System.Data.Common.DbTransaction Microsoft.EntityFrameworkCore.Infrastructure.IInfrastructure<System.Data.Common.DbTransaction>.Instance => DummyDbTx;
 
         public void Commit()
         {
@@ -292,5 +359,20 @@ internal sealed class Batch54FollowUp2BTests
         }
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class FakeDbTransaction : System.Data.Common.DbTransaction
+    {
+        public override System.Data.IsolationLevel IsolationLevel => System.Data.IsolationLevel.ReadCommitted;
+
+        protected override System.Data.Common.DbConnection? DbConnection => null;
+
+        public override void Commit()
+        {
+        }
+
+        public override void Rollback()
+        {
+        }
     }
 }
