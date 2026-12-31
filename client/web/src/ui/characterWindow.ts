@@ -29,7 +29,8 @@ const SUMMARY_MARGIN = 21;  // the same for the box with the level and experienc
 const LABEL_WIDTH = 66;     // the plate of a stat's name, left of its value
 /** For the web only, the desktop reads the same rcss: a stat's name on one line in the middle of its 74 units, the level clear of the line below it. */
 const WEB_CSS = `
-.attr-label.counter-scaled { width: calc(74px * var(--root-scale)); margin-left: calc(37px - 37px * var(--root-scale)); white-space: nowrap; }
+.attr-label.counter-scaled { width: calc(70px * var(--root-scale)); margin-left: 0; white-space: nowrap; }
+.exp-text.counter-scaled { left: 74px; width: calc(100px * var(--root-scale)); }
 .level-text.counter-scaled { top: 56px; }
 `;
 const PVP_NEUTRAL = 3;   // CHARACTER::PK of a player who killed no one
@@ -74,11 +75,14 @@ function format(text: string, ...values: number[]): string {
 // The hint a line shows while the pointer is over it (LineHint).
 const NO_HINT = -1, DAMAGE_HINT = 0, CRITICAL_DAMAGE_RATE_HINT = 1;
 
-interface StatLine { text: string; source: LineSource; hint: number }
+interface StatLine { text: string; label: string; value: string; source: LineSource; hint: number }
 // RmlUi's arrays have a size; the RML reads vit_lines.size.
 type StatLines = StatLine[] & { size: number };
 const lines = (list: StatLine[]): StatLines => Object.assign(list, { size: list.length });
-const statLine = (text: string, source: LineSource = 'base', hint = NO_HINT): StatLine => ({ text, source, hint });
+const statLine = (text: string, source: LineSource = 'base', hint = NO_HINT): StatLine => {
+  const [label, value] = labelAndValue(text);
+  return { text, label, value, source, hint };
+};
 
 /** "Level: 400" as its label and its value (SplitLabelAndValue, GameLogic/SeasonNine/S9FrameLayout.cpp). */
 function labelAndValue(text: string): [string, string] {
@@ -478,11 +482,14 @@ export class CharacterWindow {
     const className = names[Math.min(Math.max(this.options.classLevel ?? 1, 1), 3) - 1];
     model.classname_text = `(${localText(className)})`;
     if (this.options.serverName) {
+      model.servername_text = this.options.serverName;
       // RenderSubjectTexts' sine wave of the class name and the server name, but the one goes out before the other
       // comes: blended, the two names lay on each other and neither could be read.
       const wave = Math.sin(performance.now() * 0.001);
       model.classname_opacity = Math.min(1, Math.max(0, -wave * 3));
       model.servername_opacity = Math.min(1, Math.max(0, wave * 3));
+    } else {
+      model.servername_text = '';
     }
 
     // BuildTableTexts.
@@ -490,10 +497,16 @@ export class CharacterWindow {
     model.levelup_point_text = stats.levelUpPoints > 0 ? localText(format(T.PointD, stats.levelUpPoints)) : '';
     // The Season 9 frame has a field for each part; a part alone has no translation, so the whole line is translated first.
     const [levelPart = '', resets = ''] = model.level_text.split('|');
+    const groupInt = (n: number) => Math.trunc(Number.isFinite(n) ? n : 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
     [model.level_label, model.level_value] = labelAndValue(levelPart);
     model.resets_text = resets.trim();
+    [model.resets_label, model.resets_value] = labelAndValue(model.resets_text);
     [model.levelup_point_label, model.levelup_point_value] = labelAndValue(model.levelup_point_text);
+    model.levelup_point_grouped = stats.levelUpPoints > 0 ? groupInt(stats.levelUpPoints) : '0';
     model.exp_text = localText(format(T.EXPI64dI64d, stats.experience, stats.nextExperience));
+    model.exp_label = 'EXP';
+    model.exp_value_text = `${groupInt(stats.experience)} / ${groupInt(stats.nextExperience)}`;
+    model.exp_percent = stats.nextExperience > 0 ? Math.min(100, Math.max(0, (stats.experience / stats.nextExperience) * 100)) : 0;
     const hasFruitActivity = stats.usedFruitPoints > 0 || stats.usedNegativeFruitPoints > 0;
     if (hasFruitActivity) {
       const addPct = fruitChance(stats.usedFruitPoints, stats.maxFruitPoints);
@@ -514,12 +527,24 @@ export class CharacterWindow {
     model.vit_value_text = String(stats.vitality);
     model.ene_value_text = String(stats.energy);
     model.cmd_value_text = String(sheet.charisma);
+    model.str_value_grouped = groupInt(stats.strength);
+    model.agi_value_grouped = groupInt(stats.agility);
+    model.vit_value_grouped = groupInt(stats.vitality);
+    model.ene_value_grouped = groupInt(stats.energy);
+    model.cmd_value_grouped = groupInt(sheet.charisma);
+    model.str_value_source = 'base';
+    model.agi_value_source = 'base';
+    model.vit_value_source = 'base';
+    model.ene_value_source = 'base';
     model.cmd_value_source = sheet.addCharisma !== 0 ? 'boosted' : 'base';
 
     const localLine = (text: string, source: LineSource = 'base', hint = NO_HINT): StatLine =>
       statLine(localText(text), source, hint);
     const { damage } = sheet;
-    const strLines = [localLine(damage.rating > 0 ? format(T.DmgRateDDD, damage.min, damage.max, damage.rating)
+    const dmgRateText = currentLanguage() === 'vi'
+      ? `Sát thương: ${damage.min}~${damage.max} (${damage.rating})`
+      : format(T.DmgRateDDD, damage.min, damage.max, damage.rating);
+    const strLines = [localLine(damage.rating > 0 ? dmgRateText
       : format(T.DmgDD, damage.min, damage.max), damage.source, DAMAGE_HINT)];
     if (sheet.attackRatingPK > 0) {
       strLines.push(localLine(sheet.attackRatingPKBonus !== 0 ? format(T.AttackRateDD, sheet.attackRatingPK, sheet.attackRatingPKBonus)

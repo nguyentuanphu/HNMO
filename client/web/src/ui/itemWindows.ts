@@ -10,7 +10,7 @@ import { dismissConfirm, showConfirm } from './gameDialogs.js';
 import { drawItem } from './itemIcons.js';
 import { BAG, VAULT, SHOP, SHOP_STORAGE, TRADE, Equipment, Inventory, NpcWindow, Storage } from '../game/inventory.js';
 import type { Item, ItemGrid } from '../game/inventory.js';
-import { itemName } from '../game/items.js';
+import { itemDefinition, itemName } from '../game/items.js';
 import { ItemTooltipView, type ScreenBox } from './itemTooltipView.js';
 import type { TooltipCharacter, TooltipLine } from '../game/itemTooltip.js';
 import { isHighValue, isSellingBan } from '../game/itemUse.js';
@@ -38,6 +38,37 @@ export interface ItemWindowModel extends RmlModel {
   title: string;
   grid_cells: GridCell[];
   window_close: () => void;
+}
+
+import { imageColorCss } from './rcssUnits.js';
+
+const ITEM_STATE_TINT: Record<string, string> = {
+  'durability-50': '#ccb300',
+  'durability-30': '#cc8000',
+  'durability-20': '#cc4d4d',
+  broken: '#ff0000',
+  unequipable: '#ff331a',
+};
+
+function itemTintFilter(item: Item, stateClass = ''): string {
+  const hex = ITEM_STATE_TINT[stateClass]
+    ?? (item.durability === 0 ? ITEM_STATE_TINT.broken : '');
+  if (!hex) return '';
+  const decl = imageColorCss(hex);
+  const m = /^filter:\s*([^;]+);$/.exec(decl);
+  return m ? m[1]! : '';
+}
+
+function itemSlotState(item: Item): string {
+  if (item.durability <= 0) return 'broken';
+  const maxDurability = itemDefinition(item.group, item.number)?.durability ?? 0;
+  if (maxDurability > 0) {
+    const ratio = item.durability / maxDurability;
+    if (ratio <= 0.2) return 'durability-20';
+    if (ratio <= 0.3) return 'durability-30';
+    if (ratio <= 0.5) return 'durability-50';
+  }
+  return '';
 }
 
 // my_inventory.rml's data model.
@@ -532,6 +563,13 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
       Object.assign(canvas.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` });
       canvas.style.visibility = this.picked.source?.storage === this.storageKind && this.picked.source.slot === slot ? 'hidden' : 'visible';
       canvas.title = itemName(item.group, item.number);
+      const stateClass = itemSlotState(item);
+      const explicitClass = ['durability-50', 'durability-30', 'durability-20', 'broken', 'unequipable']
+        .find((cls) => canvas.classList.contains(cls)) ?? '';
+      const activeClass = stateClass || explicitClass;
+      canvas.style.filter = itemTintFilter(item, activeClass);
+      if (stateClass) canvas.classList.add(stateClass);
+      else if (!explicitClass) canvas.classList.remove('durability-50', 'durability-30', 'durability-20', 'broken', 'unequipable');
       if (entry.signature !== signature) {
         entry.signature = signature;
         canvas.width = Math.round(box.w * scale);
@@ -582,6 +620,9 @@ export class InventoryWindow extends ItemWindow<InventoryModel> {
   }
 
   private syncSocketLabel(): void {
+    const vi = currentLanguage() === 'vi';
+    const isClassic = realmFeatures().isClassic;
+    this.model.set_option_label = isClassic ? '' : (vi ? 'Dòng bộ thần' : 'Set Option');
     const show = realmFeatures().sockets;
     const hover = this.doc?.$('#socket_option_label');
     if (hover) hover.style.display = show ? '' : 'none';
@@ -590,7 +631,9 @@ export class InventoryWindow extends ItemWindow<InventoryModel> {
         label.style.display = show ? '' : 'none';
       }
     }
-    if (!show) {
+    if (show) {
+      this.model.socket_option_label = vi ? 'Dòng Socket' : 'Socket Option';
+    } else {
       this.model.socket_option_label = '';
       this.model.socket_option_active = false;
     }
@@ -622,7 +665,10 @@ export class InventoryWindow extends ItemWindow<InventoryModel> {
   override updateModel(): void {
     this.model.gold_text = formatGold(this.inventory.money);
     this.model.gold_tier = goldTier(this.inventory.money);
-    this.model.slot_states = Array.from({ length: 12 }, (_, slot) => (this.items.has(slot) ? '' : ''));
+    this.model.slot_states = Array.from({ length: 12 }, (_, slot) => {
+      const item = this.items.get(slot);
+      return item ? itemSlotState(item) : '';
+    });
     this.syncSocketLabel();
   }
 }
@@ -1025,6 +1071,13 @@ export class TradeWindow extends ItemWindow<TradeModel> {
       const { canvas } = entry;
       Object.assign(canvas.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` });
       canvas.title = itemName(item.group, item.number);
+      const stateClass = itemSlotState(item);
+      const explicitClass = ['durability-50', 'durability-30', 'durability-20', 'broken', 'unequipable']
+        .find((cls) => canvas.classList.contains(cls)) ?? '';
+      const activeClass = stateClass || explicitClass;
+      canvas.style.filter = itemTintFilter(item, activeClass);
+      if (stateClass) canvas.classList.add(stateClass);
+      else if (!explicitClass) canvas.classList.remove('durability-50', 'durability-30', 'durability-20', 'broken', 'unequipable');
       const signature = `${item.group}:${item.number}:${item.level}:${item.excellent}:${item.ancientSet}:${box.w}x${box.h}:${scale}`;
       if (entry.signature !== signature) {
         entry.signature = signature;
