@@ -36,7 +36,7 @@
 	width: 190px;
 	text-align: center;
 	transform-origin: center top;
-	color: #ffe28a;
+	color: #dfd0a8;
 	font-effect: outline(1px #000000);
 	font-weight: bold;
 }
@@ -56,7 +56,7 @@
 	background-color: #282828;
 	font-size: 11px;
 	font-weight: bold;
-	decorator: text("Zen" #ffdc96 center center);
+	decorator: text("Zen" #d8c89e center center);
 }
 #gold_bg {
 	position: absolute;
@@ -65,7 +65,7 @@
 	width: 113px;
 	height: 18px;
 	decorator: image(classic-inv-money);
-	image-color: #f4d692;
+	image-color: #c8c0b4;
 	pointer-events: none;
 }
 #gold_text {
@@ -75,7 +75,7 @@
 	transform-origin: left top;
 	font-weight: bold;
 	font-effect: outline(1px #000000);
-	color: #ffdc96;
+	color: #d8c89e;
 }
 #gold_text.gold-hundred-thousand { color: #3de054; }
 #gold_text.gold-million { color: #ffaa2b; }
@@ -130,7 +130,7 @@
 @spritesheet classic-slot-necklace-sheet { src: ../../../Classic/Item_necklace.jpg; classic-slot-necklace: 0px 0px 20px 20px; }
 @spritesheet classic-slot-ring-sheet     { src: ../../../Classic/Item_ring.jpg;     classic-slot-ring: 0px 0px 20px 20px; }
 
-.native-anchor { position: absolute; pointer-events: none; image-color: #ebd6ae; }
+.native-anchor { position: absolute; pointer-events: none; image-color: #ccc2b2; }
 #slot_helper       { left: 15px;  top: 46px;  width: 40px; height: 40px; decorator: image(classic-slot-fairy); }
 #slot_helm         { left: 75px;  top: 46px;  width: 40px; height: 40px; decorator: image(classic-slot-cap); }
 #slot_wing         { left: 115px; top: 46px;  width: 60px; height: 40px; decorator: image(classic-slot-wing); }

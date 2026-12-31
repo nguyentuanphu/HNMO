@@ -36,13 +36,13 @@
    105px up to the cash shop button (#btn_cshop sits 1dp into #buttons; 104px left the world
    showing through that 1dp); the highlight is newui_menu02-03 over the hotkey row while it shows
    its upper set. Each sheet's lower 10px is the EXP frame (#exp). */
-.frame-art { position: absolute; top: 0dp; height: 41dp; pointer-events: none; image-color: #eed8aa; }
+.frame-art { position: absolute; top: 0dp; height: 41dp; pointer-events: none; image-color: #ccc5b8; }
 #frame_left   { left: 0dp;   width: 256dp; decorator: image(mainframe-frame-left); }
 #frame_middle { left: 256dp; width: 128dp; decorator: image(mainframe-frame-middle); }
 #frame_right  { left: 384dp; width: 105dp; decorator: image(mainframe-frame-right); }
 #frame_cshop_empty { left: 489dp; width: 30dp; decorator: image(mainframe-frame-cshop-empty); }
 @spritesheet mainframe-highlight-sheet { src: "../../../newui_menu02-03.jpg"; mainframe-skill-list-highlight: 0px 0px 160px 40px; }
-#skill_list_highlight { position: absolute; left: 0dp; top: 0dp; width: 160dp; height: 40dp; pointer-events: none; decorator: image(mainframe-skill-list-highlight); image-color: #ffe29a; }
+#skill_list_highlight { position: absolute; left: 0dp; top: 0dp; width: 160dp; height: 40dp; pointer-events: none; decorator: image(mainframe-skill-list-highlight); image-color: #cec4b0; }
 /* pointer-events:auto required -- otherwise these inherit body's none (base.rcss), and
    the gauges' hints could never show. */
 .gauge-slot {
@@ -75,7 +75,7 @@
 .gauge-fill-hp.poisoned { decorator: image(mainframe-gauge-hp-poisoned cover left bottom); }
 .gauge-fill-mp { decorator: image(mainframe-gauge-mp cover left bottom); image-color: #5caeff; }
 .gauge-fill-ag { decorator: image(mainframe-gauge-ag cover left bottom); image-color: #cf78ff; }
-.gauge-fill-sd { decorator: image(mainframe-gauge-sd cover left bottom); image-color: #ffd64a; }
+.gauge-fill-sd { decorator: image(mainframe-gauge-sd cover left bottom); image-color: #d6b24c; }
 
 .gauge-num {
 	position: absolute;
@@ -315,7 +315,7 @@
 	top: 0;
 	height: 100%;
 	decorator: image(mainframe-gauge-exp);
-	image-color: #ffe280;
+	image-color: #d6be78;
 }
 #exp_digit {
 	position: absolute;
@@ -323,7 +323,7 @@
 	top: auto;
 	bottom: 3dp;
 	line-height: 1;
-	color: #ffe89e;
+	color: #dfd0a8;
 	font-weight: bold;
 	font-effect: outline(1px #000000);
 	font-weight: bold;

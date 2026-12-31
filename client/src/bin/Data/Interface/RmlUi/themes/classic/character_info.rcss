@@ -23,11 +23,12 @@
 	transform-origin: left top;
 	font-weight: bold;
 	font-effect: outline(1px #000000);
-	color: #ffe28a;
+	color: #dfd0a8;
 	pointer-events: none;
 }
-#name { top: 12px; }
-#classname, #servername { top: 24px; color: #f4efe4; }
+#name { top: 7px; }
+#classname { top: 18px; color: #ece6da; }
+#servername { top: 29px; color: #7ac4e8; }
 #name.pk-0 { color: rgb(150, 255, 240); }
 #name.pk-1 { color: rgb(100, 120, 255); }
 #name.pk-2 { color: rgb(140, 180, 255); }
@@ -46,7 +47,7 @@
 	width: 145px;
 	height: 21px;
 	decorator: image(chainfo-classic-level-box);
-	image-color: #f4d692;
+	image-color: #c8c0b4;
 	pointer-events: none;
 }
 
@@ -61,14 +62,14 @@
 }
 /* Level at y 60, ivory-gold, centred in its box; MuMain's text is longer (it adds the
    resets), so the box is the wider Level_box_large. */
-.level-text { left: 13px; top: 60px; width: calc(145px * var(--root-scale)); text-align: center; color: #ffe89e; }
-/* Points to spend: sculpted dark obsidian plate with burnished gold digits above the level box. */
+.level-text { left: 13px; top: 60px; width: calc(145px * var(--root-scale)); text-align: center; color: #d6c082; }
+/* Points to spend: sculpted dark obsidian plate with subdued amber digits above the level box. */
 .levelup-point-text {
 	left: 95px;
-	top: 39px;
+	top: 41px;
 	width: calc(80px * var(--root-scale));
 	text-align: center;
-	color: #ffbe40;
+	color: #d69b4a;
 	background-color: rgba(8, 10, 14, 195);
 }
 .levelup-point-text.hidden { display: none; }
@@ -86,7 +87,7 @@
 	width: 108px;
 	height: 21px;
 	decorator: image(chainfo-classic-box);
-	image-color: #f4d692;
+	image-color: #c8c0b4;
 	pointer-events: none;
 }
 .attr-textbox-str { top: 116px; }
@@ -108,9 +109,9 @@
 	font-effect: outline(1px #000000);
 	pointer-events: none;
 }
-.attr-label { left: 17px; color: #ffd970; }
+.attr-label { left: 17px; color: #d4be84; }
 /* Right-aligned cleanly inside the 108px sculpted box, clear of the longest VI stat label. */
-.attr-value { left: 13px; width: calc(101px * var(--root-scale)); text-align: right; color: #fff6dc; }
+.attr-value { left: 13px; width: calc(101px * var(--root-scale)); text-align: right; color: #eee8da; }
 .attr-label-str, .attr-value-str { top: 120px; }
 .attr-label-agi, .attr-value-agi { top: 180px; }
 .attr-label-vit, .attr-value-vit { top: 240px; }

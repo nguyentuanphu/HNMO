@@ -42,12 +42,12 @@
 	transform-origin: center top;
 	font-weight: bold;
 	font-effect: outline(1px #000000);
-	color: #ffe490;
+	color: #dfd0a8;
 	white-space: nowrap;
 	pointer-events: none;
 }
-#classname { top: 22px; color: #f4efe4; }
-#servername { top: 34px; color: #78d2ff; }
+#classname { top: 22px; color: #ece6da; }
+#servername { top: 34px; color: #7ac4e8; }
 
 @spritesheet chainfo-table-top-sheet    { src: "../../../newui_item_table03(Up).tga"; chainfo-table-top:    0px 0px 1px 14px; }
 @spritesheet chainfo-table-bottom-sheet { src: "../../../newui_item_table03(Dw).tga"; chainfo-table-bottom: 0px 0px 1px 14px; }
@@ -63,7 +63,7 @@
 	background-color: rgba(6, 8, 12, 145);
 	pointer-events: none;
 }
-.summary-corner { position: absolute; width: 14px; height: 14px; pointer-events: none; image-color: #f6dc9e; }
+.summary-corner { position: absolute; width: 14px; height: 14px; pointer-events: none; image-color: #c8c0b4; }
 .corner-tl { left: 12px;  top: 48px; decorator: image(docked-corner-tl); }
 .corner-tr { right: 13px; top: 48px; decorator: image(docked-corner-tr); }
 .corner-bl { left: 12px;  top: 105px; decorator: image(docked-corner-bl); }
@@ -71,7 +71,7 @@
 
 /* Edge spans are RenderFrame()'s loop bounds: x 26..163 for top/bottom, 14..173 for the separator
    under the level line, y 62..105 for left/right. */
-.summary-edge { position: absolute; pointer-events: none; image-color: #f6dc9e; }
+.summary-edge { position: absolute; pointer-events: none; image-color: #c8c0b4; }
 .edge-top       { left: 26px;  right: 27px; top: 48px;  height: 14px; decorator: image(chainfo-table-top); }
 .edge-bottom    { left: 26px;  right: 27px; top: 105px; height: 14px; decorator: image(chainfo-table-bottom); }
 .edge-separator { left: 14px;  right: 17px; top: 60px;  height: 14px; decorator: image(chainfo-table-bottom); }
@@ -87,7 +87,7 @@
 	white-space: nowrap;
 	pointer-events: none;
 }
-.level-text { top: 58px; color: #ffe478; font-weight: bold; }
+.level-text { top: 58px; color: #d6c082; font-weight: bold; }
 /* The points to spend sit under the summary box, right-aligned, in the gap above the STR row: the
    original's place beside the level (x 110) collides with "Level: N | Resets: N". Every attribute
    row sits --points-room lower than the original's to make that gap. The points' middle sits on the
@@ -103,12 +103,12 @@
 	   points too. The character window test checks that it scales like the other texts. */
 	transform-origin: right center;
 	transform: translateY(-50%) scale(calc(1 / var(--root-scale, 1)));
-	color: #ffae34;
+	color: #d69b4a;
 	font-weight: bold;
 }
-.exp-text { top: 75px; color: #f4f1ea; }
-.point-probability-text { top: 88px; color: #6cd0ff; }
-.point-text { top: 101px; color: #6cd0ff; }
+.exp-text { top: 75px; color: #eae5da; }
+.point-probability-text { top: 88px; color: #7ac4e8; }
+.point-text { top: 101px; color: #7ac4e8; }
 
 /* Attribute rows: textbox background (170x21) + centered label/value halves + a variable-length
    block of extra derived-stat lines below. HEIGHT_STRENGTH/DEXTERITY/VITALITY/ENERGY/CHARISMA
@@ -122,7 +122,7 @@
 	right: 9px;
 	height: 21px;
 	decorator: image(chainfo-textbox);
-	image-color: #f6dc9e;
+	image-color: #c8c0b4;
 	pointer-events: none;
 }
 .attr-textbox-str { top: calc(120px + var(--points-room)); }
@@ -141,11 +141,11 @@
 	font-effect: outline(1px #000000);
 	pointer-events: none;
 }
-.attr-label { left: 12px; width: 74px; color: #ffe080; }
+.attr-label { left: 12px; width: 74px; color: #d4be84; }
 /* A counter-scaled box is measured in screen pixels: it needs the plate's width times the panel's scale, about the
    plate's middle, or a long name ("Nhanh nhẹn") breaks into two lines. */
 .attr-label.counter-scaled { width: calc(74px * var(--root-scale)); margin-left: calc(37px - 37px * var(--root-scale)); white-space: nowrap; }
-.attr-value { left: 86px; right: 18px; color: #fff6dc; }
+.attr-value { left: 86px; right: 18px; color: #eee8da; }
 .attr-label-str, .attr-value-str { top: calc(126px + var(--points-room)); }
 .attr-label-agi, .attr-value-agi { top: calc(194px + var(--points-room)); }
 .attr-label-vit, .attr-value-vit { top: calc(259px + var(--points-room)); }

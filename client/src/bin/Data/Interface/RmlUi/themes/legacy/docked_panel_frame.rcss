@@ -31,7 +31,7 @@
 	font-family: "token(font-body)";
 }
 
-.frame-piece { position: absolute; pointer-events: none; image-color: #f6dc9e; }
+.frame-piece { position: absolute; pointer-events: none; image-color: #c8c0b4; }
 /* .frame-top's own decorator is the one real per-window variation (see header comment) -- the
    window's own .rcss adds one line, ".frame-top { decorator: image(docked-bg-top-a); }" (or
    docked-bg-top-b), which merges into this rule via the normal multi-file cascade. No RML change
@@ -47,10 +47,10 @@
    retain the fill treatment established by character_info.rcss's .summary-fill/.summary-corner. Shape/color only here -- each window's own per-instance class (e.g.
    ".gbox-dh-corner-tl") supplies left/top and picks which corner sprite via
    image(docked-corner-tl/tr/bl/br). */
-.gbox-corner { position: absolute; width: 14px; height: 14px; pointer-events: none; image-color: #efd498; }
+.gbox-corner { position: absolute; width: 14px; height: 14px; pointer-events: none; image-color: #c8c0b4; }
 /* RenderGroupBox()'s edge strips (the table03 sprites stretched along each side), drawn after the
    corners; each window supplies left/top and the free length. */
-.gbox-edge { position: absolute; pointer-events: none; image-color: #efd498; }
+.gbox-edge { position: absolute; pointer-events: none; image-color: #c8c0b4; }
 .gbox-edge-top { height: 14px; decorator: image(docked-edge-top); }
 .gbox-edge-bottom { height: 14px; decorator: image(docked-edge-bottom); }
 .gbox-edge-left { width: 14px; decorator: image(docked-edge-left); }
@@ -63,7 +63,7 @@
 	text-align: center;
 	font-weight: bold;
 	font-size: 1em;
-	color: #ffe28a;
+	color: #d8c89e;
 	font-effect: outline(1px #000000);
 	pointer-events: none;
 }

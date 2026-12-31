@@ -44,7 +44,7 @@ body { --item-cell: 20px; }
 
 /* The table frame, drawn from 4 left and 3 above the first cell to 5 right and 6 below the last. */
 .item-grid-frame { position: absolute; left: -4px; top: -3px; right: -5px; bottom: -6px; }
-.igf { position: absolute; image-color: #f0d494; }
+.igf { position: absolute; image-color: #c4bcb0; }
 .igf-tl { left: 0; top: 0; width: 14px; height: 14px; decorator: image(ig-tl); }
 .igf-tr { right: 0; top: 0; width: 14px; height: 14px; decorator: image(ig-tr); }
 .igf-bl { left: 0; bottom: 0; width: 14px; height: 14px; decorator: image(ig-bl); }

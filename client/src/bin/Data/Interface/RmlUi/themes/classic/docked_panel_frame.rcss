@@ -34,8 +34,8 @@
 .frame-left   { left: 0; top: 256px; width: 190px; height: 177px; decorator: image(docked-classic-back2); image-color: #c2b6a4; }
 .frame-right, .frame-bottom { display: none; }
 
-.gbox-corner { position: absolute; width: 14px; height: 14px; pointer-events: none; image-color: #f0d494; }
-.gbox-edge { position: absolute; pointer-events: none; image-color: #f0d494; }
+.gbox-corner { position: absolute; width: 14px; height: 14px; pointer-events: none; image-color: #c4bcb0; }
+.gbox-edge { position: absolute; pointer-events: none; image-color: #c4bcb0; }
 .gbox-edge-top { height: 14px; decorator: image(docked-edge-top); }
 .gbox-edge-bottom { height: 14px; decorator: image(docked-edge-bottom); }
 .gbox-edge-left { width: 14px; decorator: image(docked-edge-left); }
@@ -48,7 +48,7 @@
 	text-align: center;
 	font-weight: bold;
 	font-size: 1em;
-	color: #ffe28a;
+	color: #d8c89e;
 	font-effect: outline(1px #000000);
 	pointer-events: none;
 }
