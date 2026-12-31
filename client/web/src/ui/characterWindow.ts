@@ -414,8 +414,49 @@ export class CharacterWindow {
     };
     const toRight = (margin: number) => (element: HTMLElement): number => frame.right - margin * scale - element.getBoundingClientRect().left;
     fit('.exp-text, .point-probability-text, .point-text', toRight(SUMMARY_MARGIN));
-    fit('.attr-lines > span', toRight(TEXT_MARGIN));
     fit('#name', () => 136 * scale);
+  }
+
+  /** Split "Label: value" stat lines into left/right columns and "Level | Resets" into left/right on non-S9 web windows. */
+  private formatApprovedLines(hasLevelUpPoints: boolean, hasFruitActivity: boolean): void {
+    const panel = this.doc?.$('#panel');
+    if (!panel || this.doc?.seasonNine) return;
+    panel.classList.toggle('has-levelup-points', hasLevelUpPoints);
+    panel.classList.toggle('has-fruit-points', hasFruitActivity);
+
+    const levelEl = panel.querySelector<HTMLElement>('.level-text');
+    if (levelEl) {
+      const raw = levelEl.textContent ?? '';
+      const bar = raw.indexOf('|');
+      if (bar > 0) {
+        const left = raw.slice(0, bar).trim();
+        const right = raw.slice(bar + 1).trim();
+        levelEl.textContent = '';
+        const k = document.createElement('span');
+        k.className = 'level-k';
+        k.textContent = left;
+        const v = document.createElement('span');
+        v.className = 'level-v';
+        v.textContent = right;
+        levelEl.append(k, v);
+      }
+    }
+
+    for (const span of panel.querySelectorAll<HTMLElement>('.attr-lines > span')) {
+      const raw = span.textContent ?? '';
+      const colon = raw.indexOf(':');
+      if (colon <= 0) continue;
+      const left = raw.slice(0, colon).trim();
+      const right = raw.slice(colon + 1).trim();
+      span.textContent = '';
+      const k = document.createElement('span');
+      k.className = 'line-k';
+      k.textContent = left;
+      const v = document.createElement('span');
+      v.className = 'line-v';
+      v.textContent = right;
+      span.append(k, v);
+    }
   }
 
   // RmlClickIncreaseStat: one point to a stat (the Dark Lord's command too), while there are points to spend.
@@ -490,13 +531,9 @@ export class CharacterWindow {
     const names = CLASS_NAMES[classIndex] ?? CLASS_NAMES[0];
     const className = names[Math.min(Math.max(this.options.classLevel ?? 1, 1), 3) - 1];
     model.classname_text = `(${localText(className)})`;
-    if (this.options.serverName) {
-      // RenderSubjectTexts' sine wave of the class name and the server name, but the one goes out before the other
-      // comes: blended, the two names lay on each other and neither could be read.
-      const wave = Math.sin(performance.now() * 0.001);
-      model.classname_opacity = Math.min(1, Math.max(0, -wave * 3));
-      model.servername_opacity = Math.min(1, Math.max(0, wave * 3));
-    }
+    // Keep the character's class visible on the web character window instead of crossfading to the server name.
+    model.classname_opacity = 1;
+    model.servername_opacity = 0;
 
     // BuildTableTexts.
     model.level_text = localText(format(T.LevelUResetsU, stats.level, stats.resets));
@@ -599,6 +636,7 @@ export class CharacterWindow {
 
     if (update && this.doc) {
       this.doc.update();
+      this.formatApprovedLines(stats.levelUpPoints > 0, hasFruitActivity);
       this.fitTexts();
       if (this.hovered !== NO_HINT) this.showHint();
     }

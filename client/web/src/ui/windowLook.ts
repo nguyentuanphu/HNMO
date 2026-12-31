@@ -220,6 +220,8 @@ const INVENTORY_CSS = `
 #panel #gold_bg::before {
   content: "Zen";
   position: relative; left: 10px;
+  padding-left: 17px;
+  background: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='7' fill='%23f6c445' stroke='%234a2b00' stroke-width='1.2'/%3E%3Ccircle cx='8' cy='8' r='4.6' fill='%23ffd966' stroke='%23b57612' stroke-width='0.9'/%3E%3Ctext x='8' y='10.8' text-anchor='middle' font-family='sans-serif' font-size='7.5' font-weight='900' fill='%23784604'%3EZ%3C/text%3E%3C/svg%3E") left center / 13px 13px no-repeat;
   color: #ffffff; font-weight: 700; font-size: 10.9px; line-height: 16px;
   letter-spacing: 0.04em;
   -webkit-text-stroke: 1.6px #000; paint-order: stroke fill;
@@ -257,30 +259,40 @@ const CHARACTER_CSS = `
   z-index: 4 !important;
 }
 #panel #classname, #panel #servername {
-  top: 31px !important; left: 16px !important; right: auto !important; width: 158px !important; height: 12px !important; line-height: 12px !important;
+  top: 30px !important; left: 14px !important; right: auto !important; width: 162px !important; height: 13px !important; line-height: 13px !important;
   display: block !important; text-align: center !important; padding: 0 !important; margin: 0 !important;
   overflow: visible !important; text-overflow: clip !important; text-indent: 0 !important;
-  color: var(--cls) !important; font-weight: 700 !important; font-size: 9.2px !important;
-  -webkit-text-stroke: 1.6px #000; paint-order: stroke fill;
+  color: var(--cls) !important; font-weight: 700 !important; font-size: 10.2px !important;
+  -webkit-text-stroke: 0.7px #000; paint-order: stroke fill;
+  text-shadow: 0 1px 2px #000, 0 0 3px #000 !important;
   z-index: 4 !important;
 }
 #panel .summary-fill {
-  left: 13px !important; right: 13px !important; top: 45px !important; height: 73px !important;
+  left: 13px !important; right: 13px !important; top: 45px !important; height: 34px !important;
   background: rgba(8, 12, 16, 0.72) !important;
   border: 1px solid var(--m3) !important;
   box-shadow: 0 0 0 1px #000, inset 0 2px 6px rgba(0,0,0,.7) !important;
   z-index: 2;
 }
+#panel.has-levelup-points .summary-fill { height: 50px !important; }
+#panel.has-fruit-points .summary-fill { height: 73px !important; }
 #panel .level-text, #panel .exp-text, #panel .point-probability-text, #panel .point-text {
   left: 17px !important; right: 17px !important; width: 156px !important; max-width: 156px !important;
   height: 12px !important; line-height: 12px !important; margin: 0 !important; padding: 0 !important;
   overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important;
   color: #ffffff !important; font-weight: 700 !important; font-size: 9.1px !important;
   font-variant-numeric: tabular-nums;
-  -webkit-text-stroke: 1.5px #070707; paint-order: stroke fill;
+  -webkit-text-stroke: 1.4px #070707; paint-order: stroke fill;
   z-index: 3 !important;
 }
-#panel .level-text { top: 48px !important; }
+#panel .level-text {
+  top: 48px !important;
+  display: flex !important; justify-content: space-between !important; align-items: center !important;
+  color: #ffd966 !important; font-weight: 800 !important;
+}
+#panel .level-text .level-k, #panel .level-text .level-v {
+  position: static !important; display: inline !important; white-space: nowrap !important;
+}
 #panel .exp-text { top: 61px !important; }
 #panel .levelup-point-text {
   left: 17px !important; right: 17px !important; width: 156px !important; max-width: 156px !important;
@@ -358,20 +370,29 @@ const CHARACTER_CSS = `
   z-index: 3 !important;
 }
 #panel .attr-lines span {
-  position: static !important; display: block !important; margin: 0 !important; padding: 0 !important;
+  position: static !important; display: flex !important; justify-content: space-between !important; align-items: baseline !important; gap: 6px !important;
+  margin: 0 !important; padding: 0 !important;
   height: auto !important; line-height: 11px !important;
   color: #ffffff !important; font-weight: 700 !important; font-size: 9.1px !important;
   font-variant-numeric: tabular-nums;
-  -webkit-text-stroke: 1.4px #070707; paint-order: stroke fill;
+  -webkit-text-stroke: 1.2px #070707; paint-order: stroke fill;
+}
+#panel .attr-lines span .line-k {
+  position: static !important; display: inline !important; min-width: 0 !important;
+  overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; text-align: left !important;
+}
+#panel .attr-lines span .line-v {
+  position: static !important; display: inline !important; flex-shrink: 0 !important;
+  white-space: nowrap !important; text-align: right !important; color: #ffe8a3;
 }
 #panel .stat-btn {
   right: 13px !important; width: 18px !important; height: 18px !important;
   display: flex !important; align-items: center !important; justify-content: center !important;
   font-size: 0 !important; line-height: 0 !important;
   padding: 0 !important; margin: 0 !important;
-  border: 1px solid var(--m3) !important;
-  background: linear-gradient(180deg, var(--a1), var(--a2) 48%, var(--a3) 52%, var(--a2)) !important;
-  box-shadow: 0 0 0 1px #000, inset 0 1px 0 rgba(255,255,255,.25) !important;
+  border: 1px solid #f5b95a !important;
+  background: linear-gradient(180deg, #f3a638, #c86a12 48%, #9a4808 52%, #b85c0e) !important;
+  box-shadow: 0 0 0 1px #000, inset 0 1px 0 rgba(255,255,255,.35) !important;
   color: #ffffff !important;
   z-index: 5 !important;
 }

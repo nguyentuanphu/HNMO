@@ -519,12 +519,16 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
     const { cell, unit } = this.size, scale = uiScale() * unit;
     const seen = new Set();
     for (const [slot, item] of this.items) {
-      const box = this.boxOf(slot, item);
-      if (!box) continue;
+      const rawBox = this.boxOf(slot, item);
+      if (!rawBox) continue;
+      const isEquipSlot = this.storageKind === Storage.INVENTORY && slot < BAG.firstSlot;
+      const box = isEquipSlot
+        ? { x: rawBox.x + 2, y: rawBox.y + 2, w: Math.max(1, rawBox.w - 4), h: Math.max(1, rawBox.h - 4) }
+        : rawBox;
       const key = `${slot}`;
       seen.add(key);
       let entry = this.canvases.get(key);
-      const signature = `${item.group}:${item.number}:${item.level}:${item.excellent}:${item.ancientSet}:${box.w}x${box.h}:${scale}`;
+      const signature = `${item.group}:${item.number}:${item.level}:${item.excellent}:${item.ancientSet}:${box.w}x${box.h}:${scale}:${isEquipSlot ? 'eq' : 'grid'}`;
       if (!entry) {
         const canvas = document.createElement('canvas');
         canvas.style.position = 'absolute';
@@ -540,7 +544,7 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
         entry.signature = signature;
         canvas.width = Math.round(box.w * scale);
         canvas.height = Math.round(box.h * scale);
-        drawItem(canvas, item, { pixelsPerReference: scale * cell / CELL });
+        drawItem(canvas, item, isEquipSlot ? {} : { pixelsPerReference: scale * cell / CELL });
       }
     }
     for (const [key, entry] of this.canvases) {
