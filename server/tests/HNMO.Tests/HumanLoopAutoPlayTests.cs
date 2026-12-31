@@ -4,6 +4,7 @@
 
 namespace HNMO.Tests;
 
+using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
@@ -61,6 +62,7 @@ public sealed class HumanLoopAutoPlayTests
         return new TestItem
         {
             Serial = serial ?? Guid.NewGuid(),
+            ItemSlot = 12,
             Level = level,
             SocketCount = socketCount,
             Definition = new ItemDefinition
@@ -363,52 +365,40 @@ public sealed class HumanLoopAutoPlayTests
     [Test]
     public async Task SafeJunkSellGuard_BlocksEveryProtectedKind_AndSurvivesTenTripsAsync()
     {
-        var context = GameContextBuilder.Create().Build();
-        var player = await TestPlayerBuilder.Create().WithGameContext(context).BuildAsync().ConfigureAwait(false);
+        var context = GameContextTestHelper.CreateGameContext();
+        var player = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
         var charClass = player.SelectedCharacter!.CharacterClass!;
 
-        var slotType = new ItemSlotType { Name = "Armor" };
-        slotType.ItemSlots.Add(2);
-        var otherClass = new CharacterClass { Name = "OtherClass" };
+        var slotType = new Mock<ItemSlotType>();
+        slotType.SetupGet(s => s.ItemSlots).Returns([2]);
+        var otherClass = new HNMO.DataModel.Configuration.CharacterClass { Name = "OtherClass" };
 
-        var plainArmorDef = new ItemDefinition
+        ItemDefinition MakeArmorDef(short number, string name, byte dropLevel, HNMO.DataModel.Configuration.CharacterClass qualifiedClass)
         {
-            Group = 7,
-            Number = 0,
-            Name = "Plain Helm",
-            IsActive = true,
-            DropLevel = 5,
-            ItemSlot = slotType,
-        };
-        plainArmorDef.QualifiedCharacters.Add(otherClass);
+            var mock = new Mock<ItemDefinition>();
+            mock.SetupAllProperties();
+            mock.Object.Group = 7;
+            mock.Object.Number = number;
+            mock.Object.Name = name;
+            mock.Object.IsActive = true;
+            mock.Object.DropLevel = dropLevel;
+            mock.Object.ItemSlot = slotType.Object;
+            mock.SetupGet(d => d.QualifiedCharacters).Returns([qualifiedClass]);
+            mock.SetupGet(d => d.BasePowerUpAttributes).Returns([]);
+            mock.SetupGet(d => d.PossibleItemOptions).Returns([]);
+            mock.SetupGet(d => d.PossibleItemSetGroups).Returns([]);
+            return mock.Object;
+        }
 
-        var wornHelmDef = new ItemDefinition
-        {
-            Group = 7,
-            Number = 1,
-            Name = "Worn Helm",
-            IsActive = true,
-            DropLevel = 5,
-            ItemSlot = slotType,
-        };
-        wornHelmDef.QualifiedCharacters.Add(charClass);
-        var wornHelm = new Item { Definition = wornHelmDef, ItemSlot = 2, Level = 0, Durability = 10 };
+        var plainArmorDef = MakeArmorDef(0, "Plain Helm", 5, otherClass);
+        var wornHelmDef = MakeArmorDef(1, "Worn Helm", 5, charClass);
+        var wornHelm = new TestItem { Definition = wornHelmDef, ItemSlot = 2, Level = 0, Durability = 10 };
         await player.Inventory!.AddItemAsync(2, wornHelm).ConfigureAwait(false);
+        var betterHelmDef = MakeArmorDef(2, "Better Class Helm", 50, charClass);
 
-        var betterHelmDef = new ItemDefinition
+        Item MakeBagItem(ItemDefinition def, byte slot, byte level = 0, bool hasSkill = false, ItemOptionType? optType = null)
         {
-            Group = 7,
-            Number = 2,
-            Name = "Better Class Helm",
-            IsActive = true,
-            DropLevel = 50,
-            ItemSlot = slotType,
-        };
-        betterHelmDef.QualifiedCharacters.Add(charClass);
-
-        Item MakeBagItem(ItemDefinition def, byte slot, byte level = 0, bool hasSkill = false, ItemOptionType? optType = null, bool frozen = false)
-        {
-            var item = new Item
+            var item = new TestItem
             {
                 Definition = def,
                 ItemSlot = slot,
@@ -425,23 +415,21 @@ public sealed class HumanLoopAutoPlayTests
                 });
             }
 
-            if (frozen)
-            {
-                DuplicateItemsPlugIn.Freeze(item);
-            }
-
             return item;
         }
 
         var plainBag = MakeBagItem(plainArmorDef, 12, level: 3);
         var wornItem = MakeBagItem(plainArmorDef, 1);
-        var lockedItem = MakeBagItem(plainArmorDef, 13, frozen: true);
+        var lockedItem = MakeBagItem(plainArmorDef, 13);
+        var lockedSerials = new HashSet<Guid> { lockedItem.Serial!.Value };
         var skillItem = MakeBagItem(plainArmorDef, 14, hasSkill: true);
         var luckItem = MakeBagItem(plainArmorDef, 15, optType: ItemOptionTypes.Luck);
         var optItem = MakeBagItem(plainArmorDef, 16, optType: ItemOptionTypes.Option);
         var excItem = MakeBagItem(plainArmorDef, 17, optType: ItemOptionTypes.Excellent);
-        var ancItem = MakeBagItem(plainArmorDef, 18, optType: ItemOptionTypes.AncientOption);
-        var sockItem = MakeBagItem(plainArmorDef, 19, optType: ItemOptionTypes.SocketOption);
+        var ancItem = MakeBagItem(plainArmorDef, 18);
+        ancItem.ItemSetGroups.Add(new ItemOfItemSet { AncientSetDiscriminator = 1 });
+        var sockItem = MakeBagItem(plainArmorDef, 19);
+        sockItem.SocketCount = 3;
         var plus7Item = MakeBagItem(plainArmorDef, 20, level: 7);
         var wingsDef = new ItemDefinition { Group = 12, Number = 0, Name = "Wings", IsActive = true };
         var petDef = new ItemDefinition { Group = 13, Number = 37, Name = "Fenrir", IsActive = true };
@@ -452,7 +440,7 @@ public sealed class HumanLoopAutoPlayTests
         {
             Assert.That(SafeJunkSellGuard.EvaluateSellEligibility(plainBag, player), Is.EqualTo(new JunkSellDecision(true, JunkSellBlockReason.Allowed)));
             Assert.That(SafeJunkSellGuard.EvaluateSellEligibility(wornItem, player).Reason, Is.EqualTo(JunkSellBlockReason.Worn));
-            Assert.That(SafeJunkSellGuard.EvaluateSellEligibility(lockedItem, player).Reason, Is.EqualTo(JunkSellBlockReason.PlayerLocked));
+            Assert.That(SafeJunkSellGuard.EvaluateSellEligibility(lockedItem, player, playerLockedSerials: lockedSerials).Reason, Is.EqualTo(JunkSellBlockReason.PlayerLocked));
             Assert.That(SafeJunkSellGuard.EvaluateSellEligibility(skillItem, player).Reason, Is.EqualTo(JunkSellBlockReason.HasSkillOrOption));
             Assert.That(SafeJunkSellGuard.EvaluateSellEligibility(luckItem, player).Reason, Is.EqualTo(JunkSellBlockReason.HasSkillOrOption));
             Assert.That(SafeJunkSellGuard.EvaluateSellEligibility(optItem, player).Reason, Is.EqualTo(JunkSellBlockReason.HasSkillOrOption));
@@ -473,7 +461,7 @@ public sealed class HumanLoopAutoPlayTests
 
         for (var trip = 0; trip < 10; trip++)
         {
-            var sellable = SafeJunkSellGuard.FilterSellableItems(player, player.Inventory.Items);
+            var sellable = SafeJunkSellGuard.FilterSellableItems(player, player.Inventory.Items, playerLockedSerials: lockedSerials);
             Assert.That(sellable, Is.Empty, $"Protected items leaked on trip {trip + 1}.");
         }
 
@@ -493,19 +481,40 @@ public sealed class HumanLoopAutoPlayTests
     [Test]
     public async Task LivePlayer_TryRetreatFromPk_EnforcesGuardsAndAttackerCheckAsync()
     {
-        var context = GameContextBuilder.Create().Build();
-        var victim = await TestPlayerBuilder.Create().WithGameContext(context).BuildAsync().ConfigureAwait(false);
-        var attacker = await TestPlayerBuilder.Create().WithGameContext(context).BuildAsync().ConfigureAwait(false);
-        var cfg = UltimateAutoPlayPlugIn.Get(context)!.Configuration!;
+        var context = GameContextTestHelper.CreateGameContext();
+        var victim = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+        var attacker = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+        var uapPlugIn = UltimateAutoPlayPlugIn.Get(context) ?? new UltimateAutoPlayPlugIn();
+        uapPlugIn.Configuration = new UltimateAutoPlayConfiguration
+        {
+            Enabled = true,
+            AntiPkRetreat = UltimateFeatureMode.Free,
+        };
+        if (UltimateAutoPlayPlugIn.Get(context) is null)
+        {
+            context.PlugInManager.RegisterPlugInAtPlugInPoint<HNMO.GameLogic.PlugIns.IPlayerStateChangedPlugIn>(uapPlugIn);
+        }
+
+        var cfg = uapPlugIn.Configuration;
         cfg.Enabled = true;
         cfg.AntiPkRetreat = UltimateFeatureMode.Free;
 
         var gate = new Moq.Mock<IHubFeatureGate>();
         gate.Setup(g => g.IsFeatureAllowed(HumanLoopAutoPlayService.FeatureSwitchKey)).Returns(true);
-        var service = new HumanLoopAutoPlayService();
+        var service = new HumanLoopAutoPlayService(EnabledPolicy);
 
-        victim.Attributes![Stats.MaximumHealth] = 1000;
-        victim.Attributes![Stats.CurrentHealth] = 200; // 20% < 25%
+        victim.IsAlive = true;
+        victim.Attributes!.AddElement(new SimpleElement(1000, AggregateType.AddRaw), Stats.MaximumHealth);
+        victim.Attributes[Stats.CurrentHealth] = 200; // 20% < 25%
+        victim.CurrentMap!.Definition.ExitGates.Add(new HNMO.Persistence.BasicModel.ExitGate
+        {
+            IsSpawnGate = true,
+            X1 = 125,
+            Y1 = 125,
+            X2 = 125,
+            Y2 = 125,
+            Map = victim.CurrentMap.Definition,
+        });
 
         // 1. Switch off -> refused.
         cfg.AntiPkRetreat = UltimateFeatureMode.Off;
@@ -518,14 +527,15 @@ public sealed class HumanLoopAutoPlayTests
         Assert.That(initRes.Retreated, Is.False);
 
         // 3. Trading -> refused by HnmoWarpGuard.SafeTownRefusal.
-        await victim.PlayerState.TryAdvanceToAsync(PlayerState.TradeOpened).ConfigureAwait(false);
+        var stateProp = typeof(StateMachine).GetProperty(nameof(StateMachine.CurrentState))!;
+        stateProp.SetValue(victim.PlayerState, PlayerState.TradeOpened);
         var tradeRes = await service.TryRetreatFromPkAsync(victim, attacker, featureGate: gate.Object).ConfigureAwait(false);
         Assert.That(tradeRes.Retreated, Is.False);
-        await victim.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+        stateProp.SetValue(victim.PlayerState, PlayerState.EnteredWorld);
 
         // 4. Arena active -> refused by HnmoWarpGuard.SafeTownRefusal.
-        var prevArena = PlugIns.Arena.ArenaRules.ActiveForTests.Value;
-        PlugIns.Arena.ArenaRules.ActiveForTests.Value = true;
+        var prevArena = HNMO.GameLogic.PlugIns.Arena.ArenaRules.ActiveForTests.Value;
+        HNMO.GameLogic.PlugIns.Arena.ArenaRules.ActiveForTests.Value = true;
         try
         {
             var arenaRes = await service.TryRetreatFromPkAsync(victim, attacker, featureGate: gate.Object).ConfigureAwait(false);
@@ -533,7 +543,7 @@ public sealed class HumanLoopAutoPlayTests
         }
         finally
         {
-            PlugIns.Arena.ArenaRules.ActiveForTests.Value = prevArena;
+            HNMO.GameLogic.PlugIns.Arena.ArenaRules.ActiveForTests.Value = prevArena;
         }
 
         // 5. Attacked by another player at 20% HP on normal map -> retreats.
