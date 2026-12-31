@@ -24,28 +24,32 @@ public class LoginAction
 
     private readonly BanManagerService? _banService;
 
+    private readonly HubBrain.ReputationFeedGuard? _reputationFeedGuard;
+
     private readonly Func<string, string, bool> _passwordVerifier;
 
     /// <summary>Initializes a new instance of the <see cref="LoginAction"/> class.</summary>
     public LoginAction()
-        : this(null, null)
+        : this(null, null, null)
     {
     }
 
     /// <summary>Initializes a new instance of the <see cref="LoginAction"/> class with an explicit moderation store.</summary>
     /// <param name="banService">Isolated moderation service for testing.</param>
     internal LoginAction(BanManagerService banService)
-        : this(banService, null)
+        : this(banService, null, null)
     {
     }
 
     /// <summary>Initializes a new instance of the <see cref="LoginAction"/> class with optional test seams.</summary>
     /// <param name="banService">Optional isolated moderation service for testing.</param>
     /// <param name="passwordVerifier">Optional BCrypt verifier delegate for testing.</param>
-    internal LoginAction(BanManagerService? banService, Func<string, string, bool>? passwordVerifier)
+    /// <param name="reputationFeedGuard">Optional isolated reputation feed guard for testing.</param>
+    internal LoginAction(BanManagerService? banService, Func<string, string, bool>? passwordVerifier, HubBrain.ReputationFeedGuard? reputationFeedGuard = null)
     {
         this._banService = banService;
         this._passwordVerifier = passwordVerifier ?? DefaultPasswordVerifier;
+        this._reputationFeedGuard = reputationFeedGuard;
     }
 
     /// <summary>
@@ -668,6 +672,31 @@ public class LoginAction
 
         if (active is null)
         {
+            var repGuard = this._reputationFeedGuard ?? HubBrain.ReputationFeedGuard.SharedDefault;
+            var repAction = repGuard.EvaluateCurrent(deviceId);
+            if (repAction == HubBrain.ReputationEnforcementAction.Warn)
+            {
+                var fpHash = HubBrain.ReputationFeedGuard.HashFingerprint(deviceId);
+                repGuard.RecordWarning(username, address, fpHash);
+                player.Logger.LogWarning("Reputation feed warning for [{Username}] (fingerprint {FingerprintPrefix}...).", username, fpHash.Length >= 8 ? fpHash[..8] : fpHash);
+            }
+            else if (repAction == HubBrain.ReputationEnforcementAction.Block)
+            {
+                var noticeJson = System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    kind = "Device",
+                    reasonEn = "Blocked by Anti-Cheat Reputation Feed.",
+                    reasonVi = "Bị chặn bởi Danh sách Chống gian lận Hub.",
+                    permanent = true,
+                    messageEn = "Login blocked by host Anti-Cheat Reputation Feed.",
+                    messageVi = "Đăng nhập bị chặn bởi Danh sách Chống gian lận trên máy chủ.",
+                });
+                player.Logger.LogWarning("Login of [{Username}] refused by Anti-Cheat Reputation Feed (auto_block).", username);
+                await player.InvokeViewPlugInAsync<IHnmoBanNoticeViewPlugIn>(v => v.SendBanNoticeAsync(noticeJson)).ConfigureAwait(false);
+                await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.AccountBlocked)).ConfigureAwait(false);
+                return true;
+            }
+
             return false;
         }
 

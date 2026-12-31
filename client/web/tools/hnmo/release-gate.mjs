@@ -137,7 +137,6 @@ export const ADMIN_NAV_ROUTES = Object.freeze([
   'autoplay',
   'rankings-settings',
   'custom-ranks',
-  'custom-modules-status',
   'chat-commands',
   'marriage',
   'mounts',

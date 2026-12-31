@@ -105,7 +105,6 @@ public static class AdminNavHints
         ["teleport-npc"] = ("Warp gates and costs", "Cổng dịch chuyển, phí"),
         ["rankings-settings"] = ("Rankings, quick stats", "Bảng xếp hạng, cộng điểm"),
         ["custom-ranks"] = ("Titles and bonuses", "Danh hiệu và chỉ số"),
-        ["custom-modules-status"] = ("Hub Studio & 5 modules", "Hub Studio & 5 module"),
         ["map-editor"] = ("Monster and NPC spots", "Vị trí quái và NPC"),
         ["terrain-editor"] = ("Safe zones, walls", "Vùng an toàn, vật cản"),
         ["world-editor"] = ("3D map objects", "Vật thể bản đồ 3D"),

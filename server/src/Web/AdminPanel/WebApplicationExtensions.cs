@@ -309,6 +309,18 @@ public static class WebApplicationExtensions
             var saveDir = ResolveSaveDirectory(sp);
             return new HubBrainLaunchpadService(Path.Combine(saveDir, "hub-brain-settings.json"));
         });
+        services.TryAddSingleton(sp =>
+        {
+            var launchpad = sp.GetRequiredService<HubBrainLaunchpadService>();
+            var guard = HNMO.GameLogic.HubBrain.ReputationFeedGuard.SharedDefault;
+            guard.ModeProvider = () => HNMO.GameLogic.HubBrain.ReputationFeedGuard.ParseMode(launchpad.LoadSettings().ReputationFeedMode);
+            return guard;
+        });
+        services.AddHostedService(sp => new HubBrainReputationSyncHostedService(
+            sp.GetRequiredService<HNMO.GameLogic.HubBrain.ReputationFeedGuard>(),
+            ResolveSaveDirectory(sp),
+            sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<HubBrainReputationSyncHostedService>>()));
+        services.TryAddSingleton<HNMO.GameLogic.CustomModules.CustomModulesPackStore>();
         HNMO.Web.Api.DevQaBotStudioEndpoints.AddDevQaBotStudioServices(services);
         return services;
     }
