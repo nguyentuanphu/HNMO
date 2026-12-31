@@ -8,6 +8,8 @@ namespace HNMO.Web.AdminPanel.Services;
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
@@ -111,25 +113,57 @@ public sealed partial class HubBrainSyncClient
         string DescriptionVi,
         string Realm,
         IReadOnlyDictionary<string, double> NumericPatch,
-        IReadOnlyDictionary<string, bool> BoolPatch);
+        IReadOnlyDictionary<string, bool> BoolPatch,
+        IReadOnlyList<string> UnknownOrInvalidKeys);
 
-    /// <summary>Snapshot of previous <see cref="GameConfiguration"/> values captured before applying a preset.</summary>
+    /// <summary>Single setting diff shown before applying a preset.</summary>
+    public sealed record HubPresetDiffRow(string Key, string OldValue, string NewValue);
+
+    /// <summary>Result of validating and applying a Hub preset.</summary>
+    public sealed record HubPresetApplyResult(
+        bool Applied,
+        string Code,
+        string MessageEn,
+        string MessageVi,
+        HubPresetRollbackSnapshot? Snapshot = null);
+
+    /// <summary>Result of rolling back a previously applied Hub preset.</summary>
+    public sealed record HubPresetRollbackResult(
+        bool RolledBack,
+        IReadOnlyList<string> RestoredKeys,
+        IReadOnlyList<string> SkippedModifiedKeys,
+        string MessageEn,
+        string MessageVi);
+
+    /// <summary>Snapshot of previous and applied <see cref="GameConfiguration"/> values persisted per realm.</summary>
     public sealed class HubPresetRollbackSnapshot
     {
         public string PresetSlug { get; init; } = string.Empty;
+        public string Realm { get; init; } = string.Empty;
         public string TitleEn { get; init; } = string.Empty;
         public string TitleVi { get; init; } = string.Empty;
-        public float? ExperienceRate { get; init; }
-        public float? MasterExperienceRate { get; init; }
-        public short? MaximumLevel { get; init; }
-        public short? MaximumMasterLevel { get; init; }
-        public byte? ExcellentItemDropLevelDelta { get; init; }
-        public byte? ExcellentDropLevelBonus { get; init; }
-        public byte? AncientDropLevelBonus { get; init; }
-        public bool? ShouldDropMoney { get; init; }
-        public TimeSpan? ItemDropDuration { get; init; }
-        public TimeSpan? MoneyDropDuration { get; init; }
-        public byte? MaximumItemOptionLevelDrop { get; init; }
+        public float? ExperienceRateOld { get; init; }
+        public float? ExperienceRateApplied { get; init; }
+        public float? MasterExperienceRateOld { get; init; }
+        public float? MasterExperienceRateApplied { get; init; }
+        public short? MaximumLevelOld { get; init; }
+        public short? MaximumLevelApplied { get; init; }
+        public short? MaximumMasterLevelOld { get; init; }
+        public short? MaximumMasterLevelApplied { get; init; }
+        public byte? ExcellentItemDropLevelDeltaOld { get; init; }
+        public byte? ExcellentItemDropLevelDeltaApplied { get; init; }
+        public byte? ExcellentDropLevelBonusOld { get; init; }
+        public byte? ExcellentDropLevelBonusApplied { get; init; }
+        public byte? AncientDropLevelBonusOld { get; init; }
+        public byte? AncientDropLevelBonusApplied { get; init; }
+        public bool? ShouldDropMoneyOld { get; init; }
+        public bool? ShouldDropMoneyApplied { get; init; }
+        public TimeSpan? ItemDropDurationOld { get; init; }
+        public TimeSpan? ItemDropDurationApplied { get; init; }
+        public TimeSpan? MoneyDropDurationOld { get; init; }
+        public TimeSpan? MoneyDropDurationApplied { get; init; }
+        public byte? MaximumItemOptionLevelDropOld { get; init; }
+        public byte? MaximumItemOptionLevelDropApplied { get; init; }
     }
 
     /// <summary>Returns the Hub API path for <paramref name="kind"/>, or <see langword="null"/> when no Hub endpoint exists.</summary>
@@ -289,106 +323,395 @@ public sealed partial class HubBrainSyncClient
         return ok ? parsed : null;
     }
 
-    /// <summary>Snapshots affected fields of <paramref name="config"/> and applies <paramref name="preset"/>.</summary>
-    public static HubPresetRollbackSnapshot ApplyPresetToConfiguration(GameConfiguration config, HubPresetEntry preset)
+    /// <summary>Normalizes a season identifier (<c>s6</c>/<c>s6.3</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>).</summary>
+    public static string NormalizeRealmKey(string? realm)
+    {
+        var trimmed = (realm ?? string.Empty).Trim().ToLowerInvariant();
+        return trimmed switch
+        {
+            "s6" or "s6.3" or "season6" or "season6.3" => "s6.3",
+            "s9" or "season9" => "s9",
+            "arena" => "arena",
+            "classic" => "classic",
+            _ => trimmed,
+        };
+    }
+
+    /// <summary>Builds a side-by-side preview of old and new values before applying <paramref name="preset"/>.</summary>
+    public static IReadOnlyList<HubPresetDiffRow> PreviewPresetDiff(GameConfiguration config, HubPresetEntry preset)
     {
         ArgumentNullException.ThrowIfNull(config);
         ArgumentNullException.ThrowIfNull(preset);
 
-        var snapshot = new HubPresetRollbackSnapshot
+        var rows = new List<HubPresetDiffRow>();
+        if (preset.NumericPatch.TryGetValue("rates.exp_multiplier", out var exp))
+            rows.Add(new("rates.exp_multiplier", config.ExperienceRate.ToString(CultureInfo.InvariantCulture), exp.ToString(CultureInfo.InvariantCulture)));
+        if (preset.NumericPatch.TryGetValue("rates.master_exp_multiplier", out var mexp))
+            rows.Add(new("rates.master_exp_multiplier", config.MasterExperienceRate.ToString(CultureInfo.InvariantCulture), mexp.ToString(CultureInfo.InvariantCulture)));
+        if (preset.NumericPatch.TryGetValue("rates.maximum_level", out var maxLvl))
+            rows.Add(new("rates.maximum_level", config.MaximumLevel.ToString(CultureInfo.InvariantCulture), maxLvl.ToString(CultureInfo.InvariantCulture)));
+        if (preset.NumericPatch.TryGetValue("rates.maximum_master_level", out var maxMaster))
+            rows.Add(new("rates.maximum_master_level", config.MaximumMasterLevel.ToString(CultureInfo.InvariantCulture), maxMaster.ToString(CultureInfo.InvariantCulture)));
+        if (preset.NumericPatch.TryGetValue("drops.excellent_item_drop_level_delta", out var excDelta))
+            rows.Add(new("drops.excellent_item_drop_level_delta", config.ExcellentItemDropLevelDelta.ToString(CultureInfo.InvariantCulture), excDelta.ToString(CultureInfo.InvariantCulture)));
+        if (preset.NumericPatch.TryGetValue("drops.excellent_drop_level_bonus", out var excBonus))
+            rows.Add(new("drops.excellent_drop_level_bonus", config.ExcellentDropLevelBonus.ToString(CultureInfo.InvariantCulture), excBonus.ToString(CultureInfo.InvariantCulture)));
+        if (preset.NumericPatch.TryGetValue("drops.ancient_drop_level_bonus", out var ancBonus))
+            rows.Add(new("drops.ancient_drop_level_bonus", config.AncientDropLevelBonus.ToString(CultureInfo.InvariantCulture), ancBonus.ToString(CultureInfo.InvariantCulture)));
+        if (preset.BoolPatch.TryGetValue("drops.should_drop_money", out var dropMoney))
+            rows.Add(new("drops.should_drop_money", config.ShouldDropMoney.ToString(), dropMoney.ToString()));
+        if (preset.NumericPatch.TryGetValue("drops.item_drop_duration_seconds", out var itemDur))
+            rows.Add(new("drops.item_drop_duration_seconds", ((int)config.ItemDropDuration.TotalSeconds).ToString(CultureInfo.InvariantCulture), itemDur.ToString(CultureInfo.InvariantCulture)));
+        if (preset.NumericPatch.TryGetValue("drops.money_drop_duration_seconds", out var moneyDur))
+            rows.Add(new("drops.money_drop_duration_seconds", ((int)config.MoneyDropDuration.TotalSeconds).ToString(CultureInfo.InvariantCulture), moneyDur.ToString(CultureInfo.InvariantCulture)));
+        if (preset.NumericPatch.TryGetValue("drops.maximum_item_option_level_drop", out var maxOpt))
+            rows.Add(new("drops.maximum_item_option_level_drop", config.MaximumItemOptionLevelDrop.ToString(CultureInfo.InvariantCulture), maxOpt.ToString(CultureInfo.InvariantCulture)));
+        return rows;
+    }
+
+    /// <summary>Validates season, keys, and strict bounds before mutating <paramref name="config"/>; refuses the whole preset on any violation.</summary>
+    public static HubPresetApplyResult ValidateAndApplyPresetToConfiguration(
+        GameConfiguration config,
+        HubPresetEntry preset,
+        string expectedRealm)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        ArgumentNullException.ThrowIfNull(preset);
+
+        var normalizedExpected = NormalizeRealmKey(expectedRealm);
+        var normalizedPresetRealm = NormalizeRealmKey(preset.Realm);
+        if (string.IsNullOrEmpty(normalizedExpected) || !string.Equals(normalizedExpected, normalizedPresetRealm, StringComparison.Ordinal))
         {
-            PresetSlug = preset.Slug,
-            TitleEn = preset.TitleEn,
-            TitleVi = preset.TitleVi,
-            ExperienceRate = preset.NumericPatch.ContainsKey("rates.exp_multiplier") ? config.ExperienceRate : null,
-            MasterExperienceRate = preset.NumericPatch.ContainsKey("rates.master_exp_multiplier") ? config.MasterExperienceRate : null,
-            MaximumLevel = preset.NumericPatch.ContainsKey("rates.maximum_level") ? config.MaximumLevel : null,
-            MaximumMasterLevel = preset.NumericPatch.ContainsKey("rates.maximum_master_level") ? config.MaximumMasterLevel : null,
-            ExcellentItemDropLevelDelta = preset.NumericPatch.ContainsKey("drops.excellent_item_drop_level_delta") ? config.ExcellentItemDropLevelDelta : null,
-            ExcellentDropLevelBonus = preset.NumericPatch.ContainsKey("drops.excellent_drop_level_bonus") ? config.ExcellentDropLevelBonus : null,
-            AncientDropLevelBonus = preset.NumericPatch.ContainsKey("drops.ancient_drop_level_bonus") ? config.AncientDropLevelBonus : null,
-            ShouldDropMoney = preset.BoolPatch.ContainsKey("drops.should_drop_money") ? config.ShouldDropMoney : null,
-            ItemDropDuration = preset.NumericPatch.ContainsKey("drops.item_drop_duration_seconds") ? config.ItemDropDuration : null,
-            MoneyDropDuration = preset.NumericPatch.ContainsKey("drops.money_drop_duration_seconds") ? config.MoneyDropDuration : null,
-            MaximumItemOptionLevelDrop = preset.NumericPatch.ContainsKey("drops.maximum_item_option_level_drop") ? config.MaximumItemOptionLevelDrop : null,
-        };
+            return new HubPresetApplyResult(
+                false,
+                "season_mismatch",
+                $"Preset '{preset.Slug}' is for season '{preset.Realm}', not this server's season '{expectedRealm}'.",
+                $"Preset '{preset.Slug}' dành cho season '{preset.Realm}', không khớp season '{expectedRealm}' của server này.");
+        }
+
+        if (preset.UnknownOrInvalidKeys.Count > 0)
+        {
+            var bad = string.Join(", ", preset.UnknownOrInvalidKeys);
+            return new HubPresetApplyResult(
+                false,
+                "unknown_or_invalid_key",
+                $"Preset '{preset.Slug}' contains unsupported or invalid setting keys: {bad}.",
+                $"Preset '{preset.Slug}' chứa khóa cài đặt không hợp lệ hoặc chưa được hỗ trợ: {bad}.");
+        }
+
+        // Validate every single key strictly against normal settings bounds before mutating anything.
+        if (!ValidatePresetBounds(preset, out var invalidKey))
+        {
+            return new HubPresetApplyResult(
+                false,
+                "out_of_range",
+                $"Preset '{preset.Slug}' has an out-of-range value for '{invalidKey}'.",
+                $"Preset '{preset.Slug}' có giá trị vượt giới hạn cho phép ở '{invalidKey}'.");
+        }
+
+        float? expOld = null, expApplied = null;
+        float? mexpOld = null, mexpApplied = null;
+        short? maxLvlOld = null, maxLvlApplied = null;
+        short? maxMasterOld = null, maxMasterApplied = null;
+        byte? excDeltaOld = null, excDeltaApplied = null;
+        byte? excBonusOld = null, excBonusApplied = null;
+        byte? ancBonusOld = null, ancBonusApplied = null;
+        bool? dropMoneyOld = null, dropMoneyApplied = null;
+        TimeSpan? itemDurOld = null, itemDurApplied = null;
+        TimeSpan? moneyDurOld = null, moneyDurApplied = null;
+        byte? maxOptOld = null, maxOptApplied = null;
 
         if (preset.NumericPatch.TryGetValue("rates.exp_multiplier", out var exp))
         {
-            config.ExperienceRate = (float)Math.Clamp(exp, 0.1, 10000.0);
+            expOld = config.ExperienceRate;
+            expApplied = (float)exp;
+            config.ExperienceRate = expApplied.Value;
         }
 
         if (preset.NumericPatch.TryGetValue("rates.master_exp_multiplier", out var mexp))
         {
-            config.MasterExperienceRate = (float)Math.Clamp(mexp, 0.1, 10000.0);
+            mexpOld = config.MasterExperienceRate;
+            mexpApplied = (float)mexp;
+            config.MasterExperienceRate = mexpApplied.Value;
         }
 
         if (preset.NumericPatch.TryGetValue("rates.maximum_level", out var maxLvl))
         {
-            config.MaximumLevel = (short)Math.Clamp(Math.Round(maxLvl), 1, 400);
+            maxLvlOld = config.MaximumLevel;
+            maxLvlApplied = (short)Math.Round(maxLvl);
+            config.MaximumLevel = maxLvlApplied.Value;
         }
 
         if (preset.NumericPatch.TryGetValue("rates.maximum_master_level", out var maxMaster))
         {
-            config.MaximumMasterLevel = (short)Math.Clamp(Math.Round(maxMaster), 0, 400);
+            maxMasterOld = config.MaximumMasterLevel;
+            maxMasterApplied = (short)Math.Round(maxMaster);
+            config.MaximumMasterLevel = maxMasterApplied.Value;
         }
 
         if (preset.NumericPatch.TryGetValue("drops.excellent_item_drop_level_delta", out var excDelta))
         {
-            config.ExcellentItemDropLevelDelta = (byte)Math.Clamp(Math.Round(excDelta), 0, 100);
+            excDeltaOld = config.ExcellentItemDropLevelDelta;
+            excDeltaApplied = (byte)Math.Round(excDelta);
+            config.ExcellentItemDropLevelDelta = excDeltaApplied.Value;
         }
 
         if (preset.NumericPatch.TryGetValue("drops.excellent_drop_level_bonus", out var excBonus))
         {
-            config.ExcellentDropLevelBonus = (byte)Math.Clamp(Math.Round(excBonus), 0, 200);
+            excBonusOld = config.ExcellentDropLevelBonus;
+            excBonusApplied = (byte)Math.Round(excBonus);
+            config.ExcellentDropLevelBonus = excBonusApplied.Value;
         }
 
         if (preset.NumericPatch.TryGetValue("drops.ancient_drop_level_bonus", out var ancBonus))
         {
-            config.AncientDropLevelBonus = (byte)Math.Clamp(Math.Round(ancBonus), 0, 200);
+            ancBonusOld = config.AncientDropLevelBonus;
+            ancBonusApplied = (byte)Math.Round(ancBonus);
+            config.AncientDropLevelBonus = ancBonusApplied.Value;
         }
 
         if (preset.BoolPatch.TryGetValue("drops.should_drop_money", out var dropMoney))
         {
-            config.ShouldDropMoney = dropMoney;
+            dropMoneyOld = config.ShouldDropMoney;
+            dropMoneyApplied = dropMoney;
+            config.ShouldDropMoney = dropMoneyApplied.Value;
         }
 
         if (preset.NumericPatch.TryGetValue("drops.item_drop_duration_seconds", out var itemDur))
         {
-            config.ItemDropDuration = TimeSpan.FromSeconds(Math.Clamp(Math.Round(itemDur), 5, 600));
+            itemDurOld = config.ItemDropDuration;
+            itemDurApplied = TimeSpan.FromSeconds(Math.Round(itemDur));
+            config.ItemDropDuration = itemDurApplied.Value;
         }
 
         if (preset.NumericPatch.TryGetValue("drops.money_drop_duration_seconds", out var moneyDur))
         {
-            config.MoneyDropDuration = TimeSpan.FromSeconds(Math.Clamp(Math.Round(moneyDur), 5, 600));
+            moneyDurOld = config.MoneyDropDuration;
+            moneyDurApplied = TimeSpan.FromSeconds(Math.Round(moneyDur));
+            config.MoneyDropDuration = moneyDurApplied.Value;
         }
 
         if (preset.NumericPatch.TryGetValue("drops.maximum_item_option_level_drop", out var maxOpt))
         {
-            config.MaximumItemOptionLevelDrop = (byte)Math.Clamp(Math.Round(maxOpt), 0, 7);
+            maxOptOld = config.MaximumItemOptionLevelDrop;
+            maxOptApplied = (byte)Math.Round(maxOpt);
+            config.MaximumItemOptionLevelDrop = maxOptApplied.Value;
         }
 
-        return snapshot;
+        var snapshot = new HubPresetRollbackSnapshot
+        {
+            PresetSlug = preset.Slug,
+            Realm = normalizedExpected,
+            TitleEn = preset.TitleEn,
+            TitleVi = preset.TitleVi,
+            ExperienceRateOld = expOld,
+            ExperienceRateApplied = expApplied,
+            MasterExperienceRateOld = mexpOld,
+            MasterExperienceRateApplied = mexpApplied,
+            MaximumLevelOld = maxLvlOld,
+            MaximumLevelApplied = maxLvlApplied,
+            MaximumMasterLevelOld = maxMasterOld,
+            MaximumMasterLevelApplied = maxMasterApplied,
+            ExcellentItemDropLevelDeltaOld = excDeltaOld,
+            ExcellentItemDropLevelDeltaApplied = excDeltaApplied,
+            ExcellentDropLevelBonusOld = excBonusOld,
+            ExcellentDropLevelBonusApplied = excBonusApplied,
+            AncientDropLevelBonusOld = ancBonusOld,
+            AncientDropLevelBonusApplied = ancBonusApplied,
+            ShouldDropMoneyOld = dropMoneyOld,
+            ShouldDropMoneyApplied = dropMoneyApplied,
+            ItemDropDurationOld = itemDurOld,
+            ItemDropDurationApplied = itemDurApplied,
+            MoneyDropDurationOld = moneyDurOld,
+            MoneyDropDurationApplied = moneyDurApplied,
+            MaximumItemOptionLevelDropOld = maxOptOld,
+            MaximumItemOptionLevelDropApplied = maxOptApplied,
+        };
+
+        return new HubPresetApplyResult(
+            true,
+            "applied",
+            $"Applied preset '{preset.TitleEn}'. You can go back to restore your previous settings.",
+            $"Đã áp dụng preset '{preset.TitleVi}'. Bạn có thể bấm Quay lại để khôi phục cài đặt cũ.",
+            snapshot);
     }
 
-    /// <summary>Restores <paramref name="config"/> back to the values captured in <paramref name="snapshot"/>.</summary>
-    public static void RollbackPresetOnConfiguration(GameConfiguration config, HubPresetRollbackSnapshot snapshot)
+    /// <summary>
+    /// Restores untouched fields from <paramref name="snapshot"/> without silently overwriting
+    /// any setting that the host modified manually after applying the preset.
+    /// </summary>
+    public static HubPresetRollbackResult RollbackPresetOnConfiguration(GameConfiguration config, HubPresetRollbackSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(config);
         ArgumentNullException.ThrowIfNull(snapshot);
 
-        if (snapshot.ExperienceRate is { } exp) config.ExperienceRate = exp;
-        if (snapshot.MasterExperienceRate is { } mexp) config.MasterExperienceRate = mexp;
-        if (snapshot.MaximumLevel is { } maxLvl) config.MaximumLevel = maxLvl;
-        if (snapshot.MaximumMasterLevel is { } maxMaster) config.MaximumMasterLevel = maxMaster;
-        if (snapshot.ExcellentItemDropLevelDelta is { } excDelta) config.ExcellentItemDropLevelDelta = excDelta;
-        if (snapshot.ExcellentDropLevelBonus is { } excBonus) config.ExcellentDropLevelBonus = excBonus;
-        if (snapshot.AncientDropLevelBonus is { } ancBonus) config.AncientDropLevelBonus = ancBonus;
-        if (snapshot.ShouldDropMoney is { } dropMoney) config.ShouldDropMoney = dropMoney;
-        if (snapshot.ItemDropDuration is { } itemDur) config.ItemDropDuration = itemDur;
-        if (snapshot.MoneyDropDuration is { } moneyDur) config.MoneyDropDuration = moneyDur;
-        if (snapshot.MaximumItemOptionLevelDrop is { } maxOpt) config.MaximumItemOptionLevelDrop = maxOpt;
+        var restored = new List<string>();
+        var skipped = new List<string>();
+
+        if (snapshot.ExperienceRateOld is { } expOld && snapshot.ExperienceRateApplied is { } expApp)
+        {
+            if (Math.Abs(config.ExperienceRate - expApp) < 0.0001f) { config.ExperienceRate = expOld; restored.Add("rates.exp_multiplier"); }
+            else { skipped.Add("rates.exp_multiplier"); }
+        }
+
+        if (snapshot.MasterExperienceRateOld is { } mexpOld && snapshot.MasterExperienceRateApplied is { } mexpApp)
+        {
+            if (Math.Abs(config.MasterExperienceRate - mexpApp) < 0.0001f) { config.MasterExperienceRate = mexpOld; restored.Add("rates.master_exp_multiplier"); }
+            else { skipped.Add("rates.master_exp_multiplier"); }
+        }
+
+        if (snapshot.MaximumLevelOld is { } maxLvlOld && snapshot.MaximumLevelApplied is { } maxLvlApp)
+        {
+            if (config.MaximumLevel == maxLvlApp) { config.MaximumLevel = maxLvlOld; restored.Add("rates.maximum_level"); }
+            else { skipped.Add("rates.maximum_level"); }
+        }
+
+        if (snapshot.MaximumMasterLevelOld is { } maxMasterOld && snapshot.MaximumMasterLevelApplied is { } maxMasterApp)
+        {
+            if (config.MaximumMasterLevel == maxMasterApp) { config.MaximumMasterLevel = maxMasterOld; restored.Add("rates.maximum_master_level"); }
+            else { skipped.Add("rates.maximum_master_level"); }
+        }
+
+        if (snapshot.ExcellentItemDropLevelDeltaOld is { } excDeltaOld && snapshot.ExcellentItemDropLevelDeltaApplied is { } excDeltaApp)
+        {
+            if (config.ExcellentItemDropLevelDelta == excDeltaApp) { config.ExcellentItemDropLevelDelta = excDeltaOld; restored.Add("drops.excellent_item_drop_level_delta"); }
+            else { skipped.Add("drops.excellent_item_drop_level_delta"); }
+        }
+
+        if (snapshot.ExcellentDropLevelBonusOld is { } excBonusOld && snapshot.ExcellentDropLevelBonusApplied is { } excBonusApp)
+        {
+            if (config.ExcellentDropLevelBonus == excBonusApp) { config.ExcellentDropLevelBonus = excBonusOld; restored.Add("drops.excellent_drop_level_bonus"); }
+            else { skipped.Add("drops.excellent_drop_level_bonus"); }
+        }
+
+        if (snapshot.AncientDropLevelBonusOld is { } ancBonusOld && snapshot.AncientDropLevelBonusApplied is { } ancBonusApp)
+        {
+            if (config.AncientDropLevelBonus == ancBonusApp) { config.AncientDropLevelBonus = ancBonusOld; restored.Add("drops.ancient_drop_level_bonus"); }
+            else { skipped.Add("drops.ancient_drop_level_bonus"); }
+        }
+
+        if (snapshot.ShouldDropMoneyOld is { } dropMoneyOld && snapshot.ShouldDropMoneyApplied is { } dropMoneyApp)
+        {
+            if (config.ShouldDropMoney == dropMoneyApp) { config.ShouldDropMoney = dropMoneyOld; restored.Add("drops.should_drop_money"); }
+            else { skipped.Add("drops.should_drop_money"); }
+        }
+
+        if (snapshot.ItemDropDurationOld is { } itemDurOld && snapshot.ItemDropDurationApplied is { } itemDurApp)
+        {
+            if (config.ItemDropDuration == itemDurApp) { config.ItemDropDuration = itemDurOld; restored.Add("drops.item_drop_duration_seconds"); }
+            else { skipped.Add("drops.item_drop_duration_seconds"); }
+        }
+
+        if (snapshot.MoneyDropDurationOld is { } moneyDurOld && snapshot.MoneyDropDurationApplied is { } moneyDurApp)
+        {
+            if (config.MoneyDropDuration == moneyDurApp) { config.MoneyDropDuration = moneyDurOld; restored.Add("drops.money_drop_duration_seconds"); }
+            else { skipped.Add("drops.money_drop_duration_seconds"); }
+        }
+
+        if (snapshot.MaximumItemOptionLevelDropOld is { } maxOptOld && snapshot.MaximumItemOptionLevelDropApplied is { } maxOptApp)
+        {
+            if (config.MaximumItemOptionLevelDrop == maxOptApp) { config.MaximumItemOptionLevelDrop = maxOptOld; restored.Add("drops.maximum_item_option_level_drop"); }
+            else { skipped.Add("drops.maximum_item_option_level_drop"); }
+        }
+
+        if (skipped.Count > 0)
+        {
+            var skippedText = string.Join(", ", skipped);
+            return new HubPresetRollbackResult(
+                restored.Count > 0,
+                restored,
+                skipped,
+                $"Kept manually edited settings ({skippedText}) without overwriting them; restored {restored.Count} unchanged setting(s).",
+                $"Đã giữ nguyên các mục bạn tự chỉnh sau khi áp dụng ({skippedText}) và khôi phục {restored.Count} mục còn lại.");
+        }
+
+        return new HubPresetRollbackResult(
+            true,
+            restored,
+            skipped,
+            "Restored previous settings.",
+            "Đã khôi phục cài đặt cũ.");
     }
+
+    public static string GetRollbackFilePath(string directoryPath, string realmKey)
+        => Path.Combine(directoryPath, $"hub-preset-rollback-{NormalizeRealmKey(realmKey)}.json");
+
+    public static void SaveRollbackSnapshot(string directoryPath, HubPresetRollbackSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        Directory.CreateDirectory(directoryPath);
+        var path = GetRollbackFilePath(directoryPath, snapshot.Realm);
+        File.WriteAllText(path, JsonSerializer.Serialize(snapshot));
+    }
+
+    public static HubPresetRollbackSnapshot? LoadRollbackSnapshot(string directoryPath, string realmKey)
+    {
+        var path = GetRollbackFilePath(directoryPath, realmKey);
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<HubPresetRollbackSnapshot>(File.ReadAllText(path));
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public static void DeleteRollbackSnapshot(string directoryPath, string realmKey)
+    {
+        var path = GetRollbackFilePath(directoryPath, realmKey);
+        if (File.Exists(path))
+        {
+            File.Delete(path);
+        }
+    }
+
+    private static bool ValidatePresetBounds(HubPresetEntry preset, out string invalidKey)
+    {
+        foreach (var (key, val) in preset.NumericPatch)
+        {
+            bool valid = key switch
+            {
+                "rates.exp_multiplier" => !double.IsNaN(val) && val >= 0.1 && val <= 10000.0,
+                "rates.master_exp_multiplier" => !double.IsNaN(val) && val >= 0.1 && val <= 10000.0,
+                "rates.maximum_level" => IsWholeNumberInRange(val, 1, 400),
+                "rates.maximum_master_level" => IsWholeNumberInRange(val, 0, 400),
+                "drops.excellent_item_drop_level_delta" => IsWholeNumberInRange(val, 0, 100),
+                "drops.excellent_drop_level_bonus" => IsWholeNumberInRange(val, 0, 200),
+                "drops.ancient_drop_level_bonus" => IsWholeNumberInRange(val, 0, 200),
+                "drops.item_drop_duration_seconds" => IsWholeNumberInRange(val, 5, 600),
+                "drops.money_drop_duration_seconds" => IsWholeNumberInRange(val, 5, 600),
+                "drops.maximum_item_option_level_drop" => IsWholeNumberInRange(val, 0, 7),
+                _ => false,
+            };
+
+            if (!valid)
+            {
+                invalidKey = key;
+                return false;
+            }
+        }
+
+        foreach (var key in preset.BoolPatch.Keys)
+        {
+            if (key != "drops.should_drop_money")
+            {
+                invalidKey = key;
+                return false;
+            }
+        }
+
+        invalidKey = string.Empty;
+        return true;
+    }
+
+    private static bool IsWholeNumberInRange(double value, int min, int max)
+        => !double.IsNaN(value) && !double.IsInfinity(value) && Math.Abs(value - Math.Round(value)) < 0.0001 && value >= min && value <= max;
 
     private static IReadOnlyList<HubPresetEntry> ParsePresetsDocument(JsonElement root)
     {
@@ -413,26 +736,57 @@ public sealed partial class HubBrainSyncClient
 
             var numericPatch = new Dictionary<string, double>(StringComparer.Ordinal);
             var boolPatch = new Dictionary<string, bool>(StringComparer.Ordinal);
+            var unknownOrInvalid = new List<string>();
             if (item.TryGetProperty("settingsPatch", out var patchEl) && patchEl.ValueKind == JsonValueKind.Object)
             {
                 foreach (var prop in patchEl.EnumerateObject())
                 {
-                    if (prop.Value.ValueKind == JsonValueKind.Number && prop.Value.TryGetDouble(out var num))
+                    if (prop.Name == "drops.should_drop_money")
                     {
-                        numericPatch[prop.Name] = num;
+                        if (prop.Value.ValueKind == JsonValueKind.True || prop.Value.ValueKind == JsonValueKind.False)
+                        {
+                            boolPatch[prop.Name] = prop.Value.GetBoolean();
+                        }
+                        else
+                        {
+                            unknownOrInvalid.Add(prop.Name);
+                        }
                     }
-                    else if (prop.Value.ValueKind == JsonValueKind.True || prop.Value.ValueKind == JsonValueKind.False)
+                    else if (IsKnownNumericPresetKey(prop.Name))
                     {
-                        boolPatch[prop.Name] = prop.Value.GetBoolean();
+                        if (prop.Value.ValueKind == JsonValueKind.Number && prop.Value.TryGetDouble(out var num))
+                        {
+                            numericPatch[prop.Name] = num;
+                        }
+                        else
+                        {
+                            unknownOrInvalid.Add(prop.Name);
+                        }
+                    }
+                    else
+                    {
+                        unknownOrInvalid.Add(prop.Name);
                     }
                 }
             }
 
-            list.Add(new HubPresetEntry(presetId, slug, titleEn, titleVi, descEn, descVi, realm, numericPatch, boolPatch));
+            list.Add(new HubPresetEntry(presetId, slug, titleEn, titleVi, descEn, descVi, realm, numericPatch, boolPatch, unknownOrInvalid));
         }
 
         return list;
     }
+
+    private static bool IsKnownNumericPresetKey(string key) => key is
+        "rates.exp_multiplier"
+        or "rates.master_exp_multiplier"
+        or "rates.maximum_level"
+        or "rates.maximum_master_level"
+        or "drops.excellent_item_drop_level_delta"
+        or "drops.excellent_drop_level_bonus"
+        or "drops.ancient_drop_level_bonus"
+        or "drops.item_drop_duration_seconds"
+        or "drops.money_drop_duration_seconds"
+        or "drops.maximum_item_option_level_drop";
 
     private static (string En, string Vi) ReadLocalized(JsonElement parent, string propertyName, string fallback)
     {

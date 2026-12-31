@@ -15,6 +15,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Bunit;
 using HNMO.DataModel.Configuration;
+using HNMO.Interfaces;
 using HNMO.Integrity;
 using HNMO.Persistence;
 using HNMO.Security.Core;
@@ -277,7 +278,12 @@ public sealed class HubBrainSyncAndRedactTests
         dataSourceMock.Setup(d => d.GetContextAsync(It.IsAny<CancellationToken>()))
             .Returns(() => ValueTask.FromResult(contextMock.Object));
 
-        var tempFile = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hb-presets-{Guid.NewGuid():N}.json");
+        var tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hb-presets-{Guid.NewGuid():N}");
+        System.IO.Directory.CreateDirectory(tempDir);
+        var tempFile = System.IO.Path.Combine(tempDir, "hub-brain-settings.json");
+        var hostSettingsPath = System.IO.Path.Combine(tempDir, "hnmo-settings.json");
+        var hostSettingsMock = new Mock<IHostSettingsService>();
+        hostSettingsMock.SetupGet(h => h.SettingsFilePath).Returns(hostSettingsPath);
         try
         {
             var client = new HubBrainSyncClient(() => policy, () => "https://hnmo.au", new RecordingPresetsHandler());
@@ -286,28 +292,79 @@ public sealed class HubBrainSyncAndRedactTests
             ctx.Services.AddSingleton(new HubBrainLaunchpadService(tempFile));
             ctx.Services.AddSingleton(client);
             ctx.Services.AddSingleton(dataSourceMock.Object);
+            ctx.Services.AddSingleton(hostSettingsMock.Object);
 
             var cut = ctx.Render<HubBrainStatus>();
+            // Only s6.3 preset is shown; s9 preset is filtered out
             Assert.That(cut.Find("#hub-brain-presets-list").TextContent, Does.Contain("Weekend x5"));
             Assert.That(cut.Find("#hub-brain-presets-list").TextContent, Does.Contain("s6.3"));
+            Assert.That(cut.Find("#hub-brain-presets-list").TextContent, Does.Not.Contain("Season 9 Only"));
 
+            // Step 1: Click Apply opens side-by-side preview without mutating config yet
             await cut.Find("#hub-brain-preset-apply-weekend-x5").ClickAsync();
+            Assert.That(cut.Find("#hub-brain-preset-preview").TextContent, Does.Contain("rates.exp_multiplier"));
+            Assert.That(config.ExperienceRate, Is.EqualTo(1.0f));
+
+            // Step 2: Confirm Apply updates config and persists rollback snapshot to disk
+            await cut.Find("#hub-brain-preset-confirm-apply-btn").ClickAsync();
             Assert.That(config.ExperienceRate, Is.EqualTo(5.0f));
             Assert.That(config.MaximumLevel, Is.EqualTo(350));
             Assert.That(saveCount, Is.EqualTo(1));
+            Assert.That(System.IO.File.Exists(HubBrainSyncClient.GetRollbackFilePath(tempDir, "s6.3")), Is.True);
 
-            await cut.Find("#hub-brain-preset-rollback-btn").ClickAsync();
-            Assert.That(config.ExperienceRate, Is.EqualTo(1.0f));
+            // Step 3: Re-opening page (simulating page close/restart) still has Go back!
+            using var ctx2 = new Bunit.BunitContext();
+            ctx2.Services.AddSingleton<NavigationHistory>();
+            ctx2.Services.AddSingleton(new HubBrainLaunchpadService(tempFile));
+            ctx2.Services.AddSingleton(client);
+            ctx2.Services.AddSingleton(dataSourceMock.Object);
+            ctx2.Services.AddSingleton(hostSettingsMock.Object);
+            var cut2 = ctx2.Render<HubBrainStatus>();
+
+            // Host manually edits ExperienceRate in between; Go back must NOT overwrite it silently!
+            config.ExperienceRate = 7.5f;
+            await cut2.Find("#hub-brain-preset-rollback-btn").ClickAsync();
+            Assert.That(config.ExperienceRate, Is.EqualTo(7.5f));
             Assert.That(config.MaximumLevel, Is.EqualTo(400));
+            Assert.That(cut2.Find("#hub-brain-preset-status").TextContent, Does.Contain("rates.exp_multiplier"));
             Assert.That(saveCount, Is.EqualTo(2));
         }
         finally
         {
-            if (System.IO.File.Exists(tempFile))
+            if (System.IO.Directory.Exists(tempDir))
             {
-                System.IO.File.Delete(tempFile);
+                System.IO.Directory.Delete(tempDir, recursive: true);
             }
         }
+    }
+
+    [Test]
+    public void ValidateAndApplyPreset_RefusesWrongSeason_UnknownKeys_AndOutOfRangeValues()
+    {
+        var config = new GameConfiguration { ExperienceRate = 1.0f, MaximumLevel = 400 };
+
+        var wrongSeason = new HubBrainSyncClient.HubPresetEntry(
+            "p2", "s9-only", "S9", "S9", "", "", "s9",
+            new Dictionary<string, double> { ["rates.exp_multiplier"] = 5 },
+            new Dictionary<string, bool>(),
+            []);
+        Assert.That(HubBrainSyncClient.ValidateAndApplyPresetToConfiguration(config, wrongSeason, "s6.3").Applied, Is.False);
+
+        var unknownKey = new HubBrainSyncClient.HubPresetEntry(
+            "p3", "bad-key", "Bad", "Bad", "", "", "s6.3",
+            new Dictionary<string, double> { ["rates.exp_multiplier"] = 5 },
+            new Dictionary<string, bool>(),
+            ["unknown.key"]);
+        Assert.That(HubBrainSyncClient.ValidateAndApplyPresetToConfiguration(config, unknownKey, "s6.3").Applied, Is.False);
+        Assert.That(config.ExperienceRate, Is.EqualTo(1.0f));
+
+        var outOfRange = new HubBrainSyncClient.HubPresetEntry(
+            "p4", "too-high", "High", "High", "", "", "s6.3",
+            new Dictionary<string, double> { ["rates.exp_multiplier"] = 5, ["rates.maximum_level"] = 9999 },
+            new Dictionary<string, bool>(),
+            []);
+        Assert.That(HubBrainSyncClient.ValidateAndApplyPresetToConfiguration(config, outOfRange, "s6.3").Applied, Is.False);
+        Assert.That(config.ExperienceRate, Is.EqualTo(1.0f));
     }
 
     private sealed class NeverAnsweringHandler : HttpMessageHandler
@@ -380,6 +437,16 @@ public sealed class HubBrainSyncAndRedactTests
                           "settingsPatch": {
                             "rates.exp_multiplier": 5,
                             "rates.maximum_level": 350
+                          }
+                        },
+                        {
+                          "presetId": "p2",
+                          "slug": "s9-only",
+                          "title": { "en": "Season 9 Only", "vi": "Chỉ Season 9" },
+                          "description": { "en": "S9", "vi": "S9" },
+                          "realm": "s9",
+                          "settingsPatch": {
+                            "rates.exp_multiplier": 10
                           }
                         }
                       ]
