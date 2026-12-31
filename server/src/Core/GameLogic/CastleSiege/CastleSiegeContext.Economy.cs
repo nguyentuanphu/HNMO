@@ -308,15 +308,11 @@ public partial class CastleSiegeContext
         {
             committed = await player.LeaveIfUnknownAsync(await player.PersistenceContext.SavePairAtomicallyAsync(tributeContext).ConfigureAwait(false)).ConfigureAwait(false);
         }
-        catch (NotSupportedException)
+        catch (NotSupportedException ex)
         {
-            committed = await tributeContext.SaveChangesAsync().ConfigureAwait(false)
-                && await player.SaveProgressAsync().ConfigureAwait(false);
-            if (committed is false)
-            {
-                data.TributeMoney = priorTribute;
-                await tributeContext.SaveChangesAsync().ConfigureAwait(false);
-            }
+            player.Logger.LogWarning(ex, "Castle siege tribute withdrawal refused because atomic paired saves are not supported.");
+            player.ShowMessage(() => PlayerMessage.CastleSiegeAtomicSaveRequired);
+            committed = false;
         }
         catch (Persistence.PersistenceConflictException ex)
         {

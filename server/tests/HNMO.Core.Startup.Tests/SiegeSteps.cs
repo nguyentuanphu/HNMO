@@ -39,6 +39,14 @@ internal sealed class SiegeSteps((TestClient Client, Player Player)[] members, s
     {
         await this.WaitAsync(() => CastleSiegePlugIn.GetContext(this.Game) is { IsReady: true }, "There is no siege.").ConfigureAwait(false);
         var settings = this.Siege.Configuration!;
+        var guardsman = new NonPlayerCharacter(
+            new HNMO.Persistence.BasicModel.MonsterSpawnArea(),
+            new HNMO.Persistence.BasicModel.MonsterDefinition { Id = Guid.NewGuid(), NpcWindow = NpcWindow.CastleSiegeGuardsman, Number = 224, Designation = "Guard" },
+            this._master.CurrentMap!)
+        {
+            Position = this._master.Position,
+        };
+        await new HNMO.GameLogic.PlayerActions.TalkNpcAction().TalkToNpcAsync(this._master, guardsman).ConfigureAwait(false);
         await this.ForceAsync(CastleSiegeState.Idle2).ConfigureAwait(false);
         Assert.That(await this.AskAsync().ConfigureAwait(false), Is.EqualTo(CastleSiegeRegistrationResult.NotRegistrationPeriod));
         await this.ForceAsync(CastleSiegeState.RegisterGuild).ConfigureAwait(false);

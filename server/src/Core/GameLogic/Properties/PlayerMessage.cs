@@ -121,6 +121,9 @@ public class PlayerMessage
     /// <summary>Gets the text <c>CashShopVaultExtended</c>.</summary>
     public static string CashShopVaultExtended => GetText(nameof(CashShopVaultExtended));
 
+    /// <summary>Gets the text <c>CastleSiegeAtomicSaveRequired</c>.</summary>
+    public static string CastleSiegeAtomicSaveRequired => GetText(nameof(CastleSiegeAtomicSaveRequired));
+
     /// <summary>Gets the text <c>CastleSiegeBeginsAt</c>.</summary>
     public static string CastleSiegeBeginsAt => GetText(nameof(CastleSiegeBeginsAt));
 
@@ -135,6 +138,12 @@ public class PlayerMessage
 
     /// <summary>Gets the text <c>CastleSiegeMarkRegistrationOpen</c>.</summary>
     public static string CastleSiegeMarkRegistrationOpen => GetText(nameof(CastleSiegeMarkRegistrationOpen));
+
+    /// <summary>Gets the text <c>CastleSiegeTalkToGuardsman</c>.</summary>
+    public static string CastleSiegeTalkToGuardsman => GetText(nameof(CastleSiegeTalkToGuardsman));
+
+    /// <summary>Gets the text <c>CastleSiegeUnregisterLosesMarks</c>.</summary>
+    public static string CastleSiegeUnregisterLosesMarks => GetText(nameof(CastleSiegeUnregisterLosesMarks));
 
     /// <summary>Gets the text <c>CharacterClassNeedsLevel</c>.</summary>
     public static string CharacterClassNeedsLevel => GetText(nameof(CharacterClassNeedsLevel));

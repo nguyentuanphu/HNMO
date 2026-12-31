@@ -41,6 +41,7 @@ internal class CastleSiegeRegistrationTests : CastleSiegeTestBase
             reason == "no guild" ? 0u : alliance is null ? 1u : 2u,
             reason == "member" ? GuildPosition.AssistantMaster : GuildPosition.GuildMaster,
             level: reason == "low level" ? 199 : 200).ConfigureAwait(false);
+        await TalkAsync(player, Guardsman).ConfigureAwait(false);
         await this.Siege.RegisterAsync(player).ConfigureAwait(false);
         Assert.That(views.TakeLog().Select(x => x.Trim()), Is.EqualTo(new[] { expected }));
         Assert.That(await this.Siege.GetRegistrationsAsync().ConfigureAwait(false), Is.Empty);
@@ -56,7 +57,10 @@ internal class CastleSiegeRegistrationTests : CastleSiegeTestBase
         await this.GoToAsync(DayOfWeek.Monday, "08:00").ConfigureAwait(false);
         var (lion, lionViews) = await this.ComeAsync("Lion", 1).ConfigureAwait(false);
         var (bear, bearViews) = await this.ComeAsync("Bear", 2).ConfigureAwait(false);
+        await TalkAsync(lion, Guardsman).ConfigureAwait(false);
+        await TalkAsync(bear, Guardsman).ConfigureAwait(false);
         lionViews.TakeLog();
+        bearViews.TakeLog();
         await this.Siege.ShowRegistrationAsync(lion).ConfigureAwait(false);
         await this.Siege.UnregisterAsync(lion, true).ConfigureAwait(false);
         await this.Siege.RegisterAsync(lion).ConfigureAwait(false);
@@ -88,6 +92,7 @@ internal class CastleSiegeRegistrationTests : CastleSiegeTestBase
         await this.AddGuildAsync("Bears").ConfigureAwait(false);
         await this.GoToAsync(DayOfWeek.Monday, "08:00").ConfigureAwait(false);
         var (master, views) = await this.ComeAsync("Lion", 1).ConfigureAwait(false);
+        await TalkAsync(master, Guardsman).ConfigureAwait(false);
         await this.Siege.RegisterAsync(master).ConfigureAwait(false);
         await AddMarkAsync(master, 12, 3, 3).ConfigureAwait(false);
         await AddMarkAsync(master, 13, 2, 1).ConfigureAwait(false);
@@ -110,6 +115,7 @@ internal class CastleSiegeRegistrationTests : CastleSiegeTestBase
         foreach (var (name, guild, position) in new[] { ("Lions", 1u, GuildPosition.AssistantMaster), ("Cubs", 2u, GuildPosition.GuildMaster), ("Bears", 3u, GuildPosition.GuildMaster) })
         {
             var (other, otherViews) = await this.ComeAsync("A" + name, guild, position).ConfigureAwait(false);
+            await TalkAsync(other, Guardsman).ConfigureAwait(false);
             await AddMarkAsync(other, 12, 3, 1).ConfigureAwait(false);
             await this.Siege.RegisterMarkAsync(other, 12).ConfigureAwait(false);
             Assert.That(otherViews.TakeLog(), Is.EqualTo(new[] { $"siege mark GuildNotRegistered {name} 0" }));
@@ -142,6 +148,7 @@ internal class CastleSiegeRegistrationTests : CastleSiegeTestBase
         await this.AddGuildAsync("Lions").ConfigureAwait(false);
         await this.GoToAsync(DayOfWeek.Monday, "08:00").ConfigureAwait(false);
         var (master, views) = await this.ComeAsync("Lion", 1).ConfigureAwait(false);
+        await TalkAsync(master, Guardsman).ConfigureAwait(false);
         await this.Siege.RegisterAsync(master).ConfigureAwait(false);
         await AddMarkAsync(master, 12, 3, 1).ConfigureAwait(false);
         await this.GoToAsync(DayOfWeek.Wednesday, "15:00").ConfigureAwait(false);

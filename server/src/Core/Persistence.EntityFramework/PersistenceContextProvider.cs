@@ -16,7 +16,7 @@ using Npgsql;
 /// <param name="loggerFactory">Creates the loggers of the contexts.</param>
 /// <param name="changePublisher">Gets the changes of the configuration after they are stored.</param>
 /// <remarks>The connections come from the <see cref="ConnectionConfigurator"/>, which is asked for each new context.</remarks>
-public class PersistenceContextProvider(ILoggerFactory loggerFactory, IConfigurationChangePublisher? changePublisher = null) : IMigratableDatabaseContextProvider, IInterruptedRestoreRecovery
+public class PersistenceContextProvider(ILoggerFactory loggerFactory, IConfigurationChangePublisher? changePublisher = null) : IMigratableDatabaseContextProvider, IInterruptedRestoreRecovery, IDatabaseIdentityProvider
 {
     private const string SchemasWithTables = """
         SELECT DISTINCT n.nspname::text AS "Value"
@@ -38,6 +38,30 @@ public class PersistenceContextProvider(ILoggerFactory loggerFactory, IConfigura
 
     /// <inheritdoc />
     public IRepositoryProvider RepositoryProvider => this._repositoryProvider;
+
+    /// <inheritdoc />
+    public string? DatabaseKey
+    {
+        get
+        {
+            try
+            {
+                var builder = new NpgsqlConnectionStringBuilder(ConnectionConfigurator.ResolveConnectionString(typeof(TypedContext)));
+                if (string.IsNullOrWhiteSpace(builder.Database))
+                {
+                    return null;
+                }
+
+                return $"{builder.Host?.Trim().ToLowerInvariant()}:{builder.Port}/{builder.Database.Trim().ToLowerInvariant()}";
+            }
+#pragma warning disable CA1031 // Missing or malformed settings simply disable cross-process keying.
+            catch (Exception)
+#pragma warning restore CA1031
+            {
+                return null;
+            }
+        }
+    }
 
     /// <inheritdoc />
     public IReadOnlyList<InterruptedRestoreNotice> Notices
