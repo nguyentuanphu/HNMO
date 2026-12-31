@@ -304,12 +304,20 @@ public partial class DefaultDropGenerator : IDropGenerator
 
         var possible = possibleItems ?? this.GetPossibleList(monsterLevel - this._excellentItemDropLevelDelta);
 
-        // Socket items can't be excellent, so they are never selected for an excellent drop.
-        var withoutSocketItems = possible?.Where(it => it.MaximumSockets == 0).ToList();
-        var item = this.GenerateRandomItem(withoutSocketItems);
+        // Socket items can't be excellent unless AllowExcellentPlusSocket is active.
+        var allowSocket = SeasonRules.S6S9QuirksEvaluator.IsCurrentToggleActive(static c => c.AllowExcellentPlusSocket);
+        var filtered = allowSocket ? possible : possible?.Where(it => it.MaximumSockets == 0).ToList();
+        var item = this.GenerateRandomItem(filtered);
         if (item is null)
         {
             return null;
+        }
+
+        if (allowSocket && item.Definition!.MaximumSockets > 0)
+        {
+            item.SocketCount = Math.Min(
+                this.SelectSocketCount(item.Definition, item.Definition.SocketCountTable),
+                SeasonRules.S6S9QuirksEvaluator.MaxSocketSlots);
         }
 
         item.HasSkill = item.CanHaveSkill(); // every excellent item got skill
@@ -334,6 +342,11 @@ public partial class DefaultDropGenerator : IDropGenerator
         item.HasSkill = item.CanHaveSkill(); // every ancient item got skill
 
         this.ApplyRandomAncientOption(item);
+        if (SeasonRules.S6S9QuirksEvaluator.IsCurrentToggleActive(static c => c.AllowAncientPlusExcellent))
+        {
+            this.AddRandomExcOptions(item, null);
+        }
+
         item.Durability = item.GetMaximumDurabilityOfOnePiece();
         return item;
     }

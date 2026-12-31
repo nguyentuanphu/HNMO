@@ -25,5 +25,15 @@ public static class ItemExtensions
     /// <returns>The glow level of the item.</returns>
     public static byte GetGlowLevel(this ItemAppearance item) => GetGlowLevel(item.Level);
 
-    private static byte GetGlowLevel(int itemLevel) => (byte)((itemLevel - 1) / 2);
+    private static byte GetGlowLevel(int itemLevel)
+    {
+        if (HNMO.GameLogic.PlugIns.ClassicRules.Active
+            && !HNMO.GameLogic.Classic.ClassicQuirksEvaluator.IsClassicPlus15GlowEnabled(
+                HNMO.GameLogic.Classic.ClassicQuirksEvaluator.IsCurrentToggleActive(static c => c.ClassicAllowPlus15Items)))
+        {
+            itemLevel = Math.Min(itemLevel, HNMO.GameLogic.Classic.ClassicQuirksEvaluator.DefaultClassicMaxUpgradeLevel);
+        }
+
+        return (byte)((itemLevel - 1) / 2);
+    }
 }

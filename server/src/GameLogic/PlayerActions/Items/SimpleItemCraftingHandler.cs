@@ -308,6 +308,18 @@ public class SimpleItemCraftingHandler : BaseItemCraftingHandler
                && (!this.RaisesLevelOf(requiredItem) || HasUpgradableLevel(item.Definition));
     }
 
+    protected override ValueTask<CraftingResult?> CheckPreconditionsAsync(Player player)
+    {
+        if (PlugIns.ClassicRules.Active
+            && this.CraftingNumber is 22 or 23 or 49 or 50
+            && !Classic.ClassicQuirksEvaluator.IsCurrentToggleActive(static c => c.ClassicAllowPlus15Items))
+        {
+            return ValueTask.FromResult<CraftingResult?>(CraftingResult.IncorrectMixItems);
+        }
+
+        return base.CheckPreconditionsAsync(player);
+    }
+
     /// <inheritdoc />
     protected override async ValueTask<List<Item>> CreateOrModifyResultItemsAsync(IList<CraftingRequiredItemLink> requiredItems, Player player, byte socketSlot, byte successRate)
     {
@@ -376,7 +388,7 @@ public class SimpleItemCraftingHandler : BaseItemCraftingHandler
     protected virtual void AddRandomExcellentOptions(Item resultItem, Player player, byte excellentOptionChance)
     {
         if (excellentOptionChance > 0
-            && !this.GetsSockets(resultItem)
+            && (!this.GetsSockets(resultItem) || SeasonRules.S6S9QuirksEvaluator.IsCurrentToggleActive(static c => c.AllowExcellentPlusSocket))
             && resultItem.Definition!.PossibleItemOptions.FirstOrDefault(o =>
                     o.PossibleOptions.Any(p => p.OptionType == ItemOptionTypes.Excellent || p.OptionType == ItemOptionTypes.Wing))
                 is { } optionDefinition)

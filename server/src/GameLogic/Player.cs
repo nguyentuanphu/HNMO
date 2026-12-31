@@ -121,6 +121,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// <see cref="Character.StateRemainingSeconds"/> yet, because it only counts in whole seconds.
     /// </summary>
     private double _heroStateSecondsRemainder;
+    private DateTimeOffset _lastReflectRecoilUtc = DateTimeOffset.MinValue;
 
     private GameMap? _currentMap;
 
@@ -2520,9 +2521,27 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
                 return;
             }
 
+            var nowUtc = DateTimeOffset.UtcNow;
+            var policy = DeveloperHub.EvaluateFeaturePolicy();
+            var s6S9Cfg = LiveReload.QuirksAndFunSettingsStore.Load().S6S9Quirks;
+            var immediateRecoil = SeasonRules.S6S9QuirksEvaluator.ShouldTriggerReflectRecoil(
+                SeasonRules.S6S9QuirksEvaluator.CurrentSeasonKey,
+                policy,
+                s6S9Cfg,
+                this._lastReflectRecoilUtc,
+                nowUtc);
+            if (immediateRecoil)
+            {
+                this._lastReflectRecoilUtc = nowUtc;
+            }
+
             _ = DetachedTask.Run(async () =>
             {
-                await Task.Delay(500).ConfigureAwait(false);
+                if (!immediateRecoil)
+                {
+                    await Task.Delay(500).ConfigureAwait(false);
+                }
+
                 if (attackable.IsAlive)
                 {
                     await attackable.ReflectDamageAsync(this, (uint)reflectedDamage).ConfigureAwait(false);
@@ -2820,7 +2839,40 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             await killerAfterKilled.AfterKilledPlayerAsync(this).ConfigureAwait(false);
         }
 
-        // TODO: Drop items
+        // PK Red (Murderer) item drop on death when PkRedDropItemsOnDeath is active.
+        if (this.SelectedCharacter?.State == HeroState.PlayerKiller2ndStage
+            && this.CurrentMap is { } deathMap
+            && this.Inventory is { } inv)
+        {
+            var policy = DeveloperHub.EvaluateFeaturePolicy();
+            var s6S9Cfg = LiveReload.QuirksAndFunSettingsStore.Load().S6S9Quirks;
+            if (SeasonRules.S6S9QuirksEvaluator.IsToggleActive(SeasonRules.S6S9QuirksEvaluator.CurrentSeasonKey, policy, s6S9Cfg, static c => c.PkRedDropItemsOnDeath))
+            {
+                var candidates = inv.ItemStorage.Items
+                    .Where(i => i is not null && !i.IsBoundToOwner() && !FunMode.FunCloneTag.IsFunClone(i))
+                    .ToList();
+                foreach (var candidate in candidates)
+                {
+                    var roll = Rand.NextInt(0, 100);
+                    if (!SeasonRules.S6S9QuirksEvaluator.ShouldPkRedDropItemOnDeath(
+                        SeasonRules.S6S9QuirksEvaluator.CurrentSeasonKey,
+                        policy,
+                        s6S9Cfg,
+                        isMurderer: true,
+                        candidate,
+                        roll))
+                    {
+                        continue;
+                    }
+
+                    await inv.RemoveItemAsync(candidate).ConfigureAwait(false);
+                    await this.InvokeViewPlugInAsync<Views.Inventory.IItemRemovedPlugIn>(p => p.RemoveItemAsync(candidate.ItemSlot)).ConfigureAwait(false);
+                    var dropPoint = deathMap.Terrain.GetRandomCoordinate(this.Position, 1);
+                    await deathMap.AddAsync(new DroppedItem(candidate, dropPoint, deathMap, this, Enumerable.Empty<Player>(), true)).ConfigureAwait(false);
+                }
+            }
+        }
+
         async Task RespawnAsync(CancellationToken cancellationToken)
         {
             try
