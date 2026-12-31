@@ -261,4 +261,69 @@ public sealed class Wave3AdminPagesTests
             }
         }
     }
+
+    private sealed class StubCrossHostHandler : System.Net.Http.HttpMessageHandler
+    {
+        public List<string> Requests { get; } = [];
+
+        public string StandingsJson { get; set; } = "{\"standings\":[{\"serverName\":\"Valiant S6\",\"serverCode\":\"valiant\",\"season\":\"s6\",\"weekKey\":\"2027-W01\",\"matches\":12,\"wins\":8,\"draws\":2,\"score\":26}]}";
+
+        protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request, System.Threading.CancellationToken cancellationToken)
+        {
+            this.Requests.Add($"{request.Method} {request.RequestUri?.PathAndQuery}");
+            if (request.Method == System.Net.Http.HttpMethod.Get)
+            {
+                return Task.FromResult(new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                {
+                    Content = new System.Net.Http.StringContent(this.StandingsJson, System.Text.Encoding.UTF8, "application/json"),
+                });
+            }
+
+            return Task.FromResult(new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new System.Net.Http.StringContent("{\"ok\":true}", System.Text.Encoding.UTF8, "application/json"),
+            });
+        }
+    }
+
+    /// <summary>Verifies Cross-Host weekly preview sanitization, first-send confirmation, and ON vs OFF HTTP gating.</summary>
+    [Test]
+    public async Task CrossHostArena_WeeklyPreview_SanitizesAccountName_And_SeparatesOnVsOff()
+    {
+        var handler = new StubCrossHostHandler();
+        using var httpClient = new System.Net.Http.HttpClient(handler);
+        var now = new DateTimeOffset(2027, 1, 1, 4, 0, 0, TimeSpan.Zero);
+
+        // 1. Account name and email are stripped from serverName.
+        var offService = new CrossHostArenaOptInService(this._crossHostPath, () => false, () => true, () => now, () => "https://hub.example", httpClient);
+        var preview = offService.BuildWeeklyPreview("valiant", "ValiantMU - host@example.com (myacct)", "s6", 10, 7, 1, 22, accountName: "myacct");
+        Assert.That(preview.ServerName, Does.Not.Contain("myacct").IgnoreCase);
+        Assert.That(preview.ServerName, Does.Not.Contain("@"));
+        Assert.That(preview.PayloadJson, Does.Contain("\"displayOnly\": true"));
+
+        // 2. OFF gate makes 0 HTTP calls on both submit and fetch.
+        var offSubmit = await offService.SubmitWeeklyResultAsync(preview, previewConfirmed: true);
+        var offTable = await offService.FetchWeeklyStandingsAsync();
+        Assert.That(offSubmit.Ok, Is.False);
+        Assert.That(offTable, Is.Empty);
+        Assert.That(handler.Requests, Is.Empty);
+
+        // 3. ON + opted-in requires first-preview confirmation before sending.
+        var onService = new CrossHostArenaOptInService(this._crossHostPath, () => true, () => true, () => now, () => "https://hub.example", httpClient);
+        Assert.That(onService.TrySaveOptIn(true, true, out _), Is.True);
+        var unconfirmed = await onService.SubmitWeeklyResultAsync(preview, previewConfirmed: false);
+        Assert.That(unconfirmed.Ok, Is.False);
+        Assert.That(unconfirmed.Code, Is.EqualTo("preview_confirmation_required"));
+        Assert.That(handler.Requests, Is.Empty);
+
+        // 4. Confirmed first send posts once and fetches standings.
+        var sent = await onService.SubmitWeeklyResultAsync(preview, previewConfirmed: true);
+        Assert.That(sent.Ok, Is.True);
+        Assert.That(handler.Requests, Has.Count.EqualTo(1));
+        Assert.That(handler.Requests[0], Is.EqualTo("POST /api/cross-host-arena/weekly"));
+
+        var standings = await onService.FetchWeeklyStandingsAsync();
+        Assert.That(standings, Has.Count.EqualTo(1));
+        Assert.That(standings[0].ServerName, Is.EqualTo("Valiant S6"));
+    }
 }

@@ -5,10 +5,17 @@
 namespace HNMO.Web.AdminPanel.Services;
 
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Net.Http;
+using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
 using HNMO.GameLogic;
 
 /// <summary>
@@ -21,6 +28,12 @@ public sealed class CrossHostArenaOptInService
     /// <summary>Current version of the 3-point Host Disclaimer.</summary>
     public const string HostDisclaimerVersion = "2026-12-30.v1";
 
+    /// <summary>Canonical Hub feature switch controlling Cross-Host Arena.</summary>
+    public const string HubFeatureId = "crossHostArena";
+
+    private static readonly TimeSpan ManualSubmitCooldown = TimeSpan.FromHours(1);
+    private static readonly Regex EmailPattern = new(@"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", RegexOptions.Compiled);
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -32,27 +45,35 @@ public sealed class CrossHostArenaOptInService
     private readonly Func<bool> _hubEnabledProvider;
     private readonly Func<bool> _googleLinkedProvider;
     private readonly Func<DateTimeOffset> _utcNow;
+    private readonly Func<string> _hubBaseUrlProvider;
+    private readonly HttpClient? _httpClient;
     private readonly object _sync = new();
 
     /// <summary>
     /// Initializes a new instance of the <see cref="CrossHostArenaOptInService"/> class.
     /// </summary>
     /// <param name="stateFilePath">Optional local state file path; defaults to <c>save/cross-host-arena-opt-in.json</c>.</param>
-    /// <param name="hubEnabledProvider">Optional Hub master switch provider (defaults to <c>false</c> fail-closed).</param>
+    /// <param name="hubEnabledProvider">Optional Hub master switch provider (defaults to <see cref="HubFeatureGate.Default"/>).</param>
     /// <param name="googleLinkedProvider">Optional verified Google link provider (defaults to <see cref="DeveloperHub.IsHostLinkedToHub"/>).</param>
     /// <param name="utcNow">Optional UTC clock override for tests.</param>
+    /// <param name="hubBaseUrlProvider">Optional Hub base URL provider (defaults to <see cref="DeveloperHub.Url"/>).</param>
+    /// <param name="httpClient">Optional HTTP client override for tests.</param>
     public CrossHostArenaOptInService(
         string? stateFilePath = null,
         Func<bool>? hubEnabledProvider = null,
         Func<bool>? googleLinkedProvider = null,
-        Func<DateTimeOffset>? utcNow = null)
+        Func<DateTimeOffset>? utcNow = null,
+        Func<string>? hubBaseUrlProvider = null,
+        HttpClient? httpClient = null)
     {
         this._stateFilePath = string.IsNullOrWhiteSpace(stateFilePath)
             ? ResolveDefaultPath()
             : stateFilePath;
-        this._hubEnabledProvider = hubEnabledProvider ?? (() => false);
+        this._hubEnabledProvider = hubEnabledProvider ?? (() => HubFeatureGate.Default.IsFeatureAllowed(HubFeatureId));
         this._googleLinkedProvider = googleLinkedProvider ?? (() => DeveloperHub.IsHostLinkedToHub().IsLinked);
         this._utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
+        this._hubBaseUrlProvider = hubBaseUrlProvider ?? (() => DeveloperHub.Url);
+        this._httpClient = httpClient;
     }
 
     /// <summary>Creates the default singleton instance.</summary>
@@ -117,19 +138,270 @@ public sealed class CrossHostArenaOptInService
                 DisclaimerAcceptedAtUtc = disclaimerAccepted
                     ? (current.DisclaimerAcceptedAtUtc ?? now)
                     : current.DisclaimerAcceptedAtUtc,
+                FirstPreviewConfirmed = current.FirstPreviewConfirmed,
+                LastSentWeekKey = current.LastSentWeekKey,
+                LastSentAtUtc = current.LastSentAtUtc,
             };
 
-            var directory = Path.GetDirectoryName(this._stateFilePath);
-            if (!string.IsNullOrWhiteSpace(directory))
-            {
-                Directory.CreateDirectory(directory);
-            }
-
-            var json = JsonSerializer.Serialize(next, JsonOptions);
-            File.WriteAllText(this._stateFilePath, json, Encoding.UTF8);
+            this.WriteStateUnsafe(next);
         }
 
         return true;
+    }
+
+    /// <summary>Sanitizes a server display name so an account name or email never appears in it.</summary>
+    /// <param name="rawServerName">The configured server name.</param>
+    /// <param name="accountName">Optional host account name to strip.</param>
+    /// <param name="fallbackCode">Fallback server code if empty.</param>
+    /// <returns>A safe public server name.</returns>
+    public static string SanitizePublicServerName(string? rawServerName, string? accountName = null, string? fallbackCode = null)
+    {
+        var text = (rawServerName ?? string.Empty).Trim();
+        if (!string.IsNullOrWhiteSpace(text))
+        {
+            text = EmailPattern.Replace(text, string.Empty).Trim();
+            if (!string.IsNullOrWhiteSpace(accountName))
+            {
+                var cleanAccount = accountName.Trim();
+                if (cleanAccount.Length >= 2)
+                {
+                    text = Regex.Replace(text, Regex.Escape(cleanAccount), string.Empty, RegexOptions.IgnoreCase).Trim();
+                }
+            }
+        }
+
+        text = Regex.Replace(text, @"\s{2,}", " ").Trim(' ', '-', '|', '/');
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            var code = (fallbackCode ?? string.Empty).Trim();
+            text = string.IsNullOrWhiteSpace(code) ? "HNMO Server" : $"Server {code}";
+        }
+
+        return text.Length > 48 ? text[..48] : text;
+    }
+
+    /// <summary>Computes the ISO week key (e.g. <c>2027-W01</c>) in UTC+11 Sydney time.</summary>
+    /// <param name="utcNow">Current UTC timestamp.</param>
+    /// <returns>The Sydney week key.</returns>
+    public static string GetSydneyWeekKey(DateTimeOffset utcNow)
+    {
+        var sydney = utcNow.ToOffset(TimeSpan.FromHours(11)).DateTime;
+        var week = System.Globalization.ISOWeek.GetWeekOfYear(sydney);
+        var year = System.Globalization.ISOWeek.GetYear(sydney);
+        return $"{year}-W{week:00}";
+    }
+
+    /// <summary>Builds the exact display-only weekly aggregate payload for host preview before sending.</summary>
+    /// <param name="serverCode">Short server code.</param>
+    /// <param name="rawServerName">Configured server name.</param>
+    /// <param name="season">Season label (e.g. <c>s6</c>).</param>
+    /// <param name="matches">Weekly matches played.</param>
+    /// <param name="wins">Weekly wins.</param>
+    /// <param name="draws">Weekly draws.</param>
+    /// <param name="score">Weekly score.</param>
+    /// <param name="accountName">Optional host account name to exclude from <see cref="CrossHostWeeklyPreview.ServerName"/>.</param>
+    /// <returns>The preview object and exact JSON string.</returns>
+    public CrossHostWeeklyPreview BuildWeeklyPreview(
+        string? serverCode,
+        string? rawServerName,
+        string? season,
+        int matches,
+        int wins,
+        int draws,
+        int score,
+        string? accountName = null)
+    {
+        var cleanCode = string.IsNullOrWhiteSpace(serverCode) ? "main" : serverCode.Trim().ToLowerInvariant();
+        if (cleanCode.Length > 24)
+        {
+            cleanCode = cleanCode[..24];
+        }
+
+        var cleanName = SanitizePublicServerName(rawServerName, accountName, cleanCode);
+        var cleanSeason = string.IsNullOrWhiteSpace(season) ? "s6" : season.Trim().ToLowerInvariant();
+        var weekKey = GetSydneyWeekKey(this._utcNow());
+        var safeMatches = Math.Max(0, matches);
+        var safeWins = Math.Clamp(wins, 0, safeMatches);
+        var safeDraws = Math.Clamp(draws, 0, safeMatches - safeWins);
+        var safeScore = Math.Max(0, score);
+
+        var obj = new JsonObject
+        {
+            ["weekKey"] = weekKey,
+            ["serverCode"] = cleanCode,
+            ["serverName"] = cleanName,
+            ["season"] = cleanSeason,
+            ["matches"] = safeMatches,
+            ["wins"] = safeWins,
+            ["draws"] = safeDraws,
+            ["score"] = safeScore,
+            ["displayOnly"] = true,
+            ["noPlayerNames"] = true,
+            ["noItemsOrCoins"] = true,
+        };
+
+        return new CrossHostWeeklyPreview(
+            weekKey,
+            cleanCode,
+            cleanName,
+            cleanSeason,
+            safeMatches,
+            safeWins,
+            safeDraws,
+            safeScore,
+            obj.ToJsonString(JsonOptions));
+    }
+
+    /// <summary>Submits the weekly display-only result to the Hub if opted in, gated, and first-preview confirmed.</summary>
+    /// <param name="preview">The exact previewed weekly payload.</param>
+    /// <param name="previewConfirmed">Whether the host confirmed the exact first payload on screen.</param>
+    /// <param name="isVi">Whether to return Vietnamese status text.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Submission result.</returns>
+    public async Task<CrossHostSubmitResult> SubmitWeeklyResultAsync(
+        CrossHostWeeklyPreview preview,
+        bool previewConfirmed,
+        bool isVi = false,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(preview);
+        if (!this._hubEnabledProvider() || !this._googleLinkedProvider())
+        {
+            return new CrossHostSubmitResult(false, "gate_off", isVi
+                ? "Cross-Host Arena đang tắt hoặc chưa liên kết Google."
+                : "Cross-Host Arena is off or Google is not linked.");
+        }
+
+        var state = this.LoadState();
+        if (!state.OptedIn || !state.DisclaimerAccepted)
+        {
+            return new CrossHostSubmitResult(false, "not_opted_in", isVi
+                ? "Hãy bật tham gia và đồng ý 3 điều khoản trước khi gửi."
+                : "Opt in and accept the 3-point disclaimer before sending.");
+        }
+
+        if (!state.FirstPreviewConfirmed && !previewConfirmed)
+        {
+            return new CrossHostSubmitResult(false, "preview_confirmation_required", isVi
+                ? "Lần đầu gửi cần xem kỹ dữ liệu bên trên và đánh dấu xác nhận."
+                : "Review the exact weekly payload above and confirm before sending the first result.");
+        }
+
+        var now = this._utcNow();
+        if (string.Equals(state.LastSentWeekKey, preview.WeekKey, StringComparison.Ordinal))
+        {
+            return new CrossHostSubmitResult(false, "already_sent_this_week", isVi
+                ? $"Đã gửi kết quả tuần {preview.WeekKey} rồi."
+                : $"Weekly result for {preview.WeekKey} was already sent.");
+        }
+
+        if (state.LastSentAtUtc is { } lastSent && (now - lastSent) < ManualSubmitCooldown)
+        {
+            return new CrossHostSubmitResult(false, "cooldown", isVi
+                ? "Vui lòng đợi đủ 1 giờ giữa các lần gửi."
+                : "Please wait 1 hour between submissions.");
+        }
+
+        var hubUrl = (this._hubBaseUrlProvider() ?? string.Empty).Trim().TrimEnd('/');
+        if (string.IsNullOrWhiteSpace(hubUrl))
+        {
+            return new CrossHostSubmitResult(false, "hub_unconfigured", isVi
+                ? "Kết nối Hub đang tắt trên máy chủ này."
+                : "Hub connection is turned off on this server.");
+        }
+
+        try
+        {
+            using var ownedClient = this._httpClient is null ? new HttpClient() : null;
+            var client = this._httpClient ?? ownedClient!;
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"{hubUrl}/api/cross-host-arena/weekly")
+            {
+                Content = new StringContent(preview.PayloadJson, Encoding.UTF8, "application/json"),
+            };
+            using var response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                return new CrossHostSubmitResult(false, $"http_{(int)response.StatusCode}", isVi
+                    ? $"Hub từ chối ({(int)response.StatusCode})."
+                    : $"Hub rejected ({(int)response.StatusCode}).");
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            return new CrossHostSubmitResult(false, "network_error", ex.Message);
+        }
+
+        lock (this._sync)
+        {
+            var latest = this.LoadStateUnsafe();
+            latest.FirstPreviewConfirmed = true;
+            latest.LastSentWeekKey = preview.WeekKey;
+            latest.LastSentAtUtc = now;
+            this.WriteStateUnsafe(latest);
+        }
+
+        return new CrossHostSubmitResult(true, "sent", isVi
+            ? $"Đã gửi kết quả tuần {preview.WeekKey} lên Hub."
+            : $"Sent weekly result for {preview.WeekKey} to Hub.");
+    }
+
+    /// <summary>Fetches the display-only weekly server table from the Hub (0 calls when gate is OFF).</summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The current weekly standings rows.</returns>
+    public async Task<IReadOnlyList<CrossHostStandingRow>> FetchWeeklyStandingsAsync(CancellationToken cancellationToken = default)
+    {
+        if (!this._hubEnabledProvider())
+        {
+            return [];
+        }
+
+        var hubUrl = (this._hubBaseUrlProvider() ?? string.Empty).Trim().TrimEnd('/');
+        if (string.IsNullOrWhiteSpace(hubUrl))
+        {
+            return [];
+        }
+
+        try
+        {
+            using var ownedClient = this._httpClient is null ? new HttpClient() : null;
+            var client = this._httpClient ?? ownedClient!;
+            using var response = await client.GetAsync($"{hubUrl}/api/cross-host-arena", cancellationToken).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                return [];
+            }
+
+            var node = await response.Content.ReadFromJsonAsync<JsonObject>(cancellationToken).ConfigureAwait(false);
+            if (node?["standings"] is not JsonArray arr)
+            {
+                return [];
+            }
+
+            var list = new List<CrossHostStandingRow>(arr.Count);
+            foreach (var item in arr)
+            {
+                if (item is not JsonObject row)
+                {
+                    continue;
+                }
+
+                list.Add(new CrossHostStandingRow(
+                    row["serverName"]?.GetValue<string>() ?? string.Empty,
+                    row["serverCode"]?.GetValue<string>() ?? string.Empty,
+                    row["season"]?.GetValue<string>() ?? string.Empty,
+                    row["weekKey"]?.GetValue<string>() ?? string.Empty,
+                    row["matches"]?.GetValue<int>() ?? 0,
+                    row["wins"]?.GetValue<int>() ?? 0,
+                    row["draws"]?.GetValue<int>() ?? 0,
+                    row["score"]?.GetValue<int>() ?? 0));
+            }
+
+            return list;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException)
+        {
+            return [];
+        }
     }
 
     /// <summary>Loads persisted opt-in state.</summary>
@@ -154,6 +426,18 @@ public sealed class CrossHostArenaOptInService
         }
 
         return Path.Combine(directory, "cross-host-arena-opt-in.json");
+    }
+
+    private void WriteStateUnsafe(CrossHostOptInState next)
+    {
+        var directory = Path.GetDirectoryName(this._stateFilePath);
+        if (!string.IsNullOrWhiteSpace(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        var json = JsonSerializer.Serialize(next, JsonOptions);
+        File.WriteAllText(this._stateFilePath, json, Encoding.UTF8);
     }
 
     private CrossHostOptInState LoadStateUnsafe()
@@ -208,5 +492,43 @@ public sealed class CrossHostArenaOptInService
         /// <summary>Gets or sets the UTC timestamp when consent was recorded.</summary>
         [JsonPropertyName("disclaimerAcceptedAtUtc")]
         public DateTimeOffset? DisclaimerAcceptedAtUtc { get; set; }
+
+        /// <summary>Gets or sets whether the host confirmed the exact first weekly payload preview.</summary>
+        [JsonPropertyName("firstPreviewConfirmed")]
+        public bool FirstPreviewConfirmed { get; set; }
+
+        /// <summary>Gets or sets the last submitted Sydney week key.</summary>
+        [JsonPropertyName("lastSentWeekKey")]
+        public string? LastSentWeekKey { get; set; }
+
+        /// <summary>Gets or sets the UTC timestamp of the last weekly submission.</summary>
+        [JsonPropertyName("lastSentAtUtc")]
+        public DateTimeOffset? LastSentAtUtc { get; set; }
     }
+
+    /// <summary>Exact weekly display-only payload previewed before sending.</summary>
+    public sealed record CrossHostWeeklyPreview(
+        string WeekKey,
+        string ServerCode,
+        string ServerName,
+        string Season,
+        int Matches,
+        int Wins,
+        int Draws,
+        int Score,
+        string PayloadJson);
+
+    /// <summary>Result of a weekly Cross-Host Arena submission.</summary>
+    public sealed record CrossHostSubmitResult(bool Ok, string Code, string Message);
+
+    /// <summary>One row in the public Hub Cross-Host Arena weekly standings table.</summary>
+    public sealed record CrossHostStandingRow(
+        string ServerName,
+        string ServerCode,
+        string Season,
+        string WeekKey,
+        int Matches,
+        int Wins,
+        int Draws,
+        int Score);
 }
