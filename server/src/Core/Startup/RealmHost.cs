@@ -304,6 +304,8 @@ public sealed class RealmHost(HostExtensions? extensions = null)
         this._extensions.ConfigureHost(host);
 
         var changes = services.GetRequiredService<ConfigurationChangeSwitch>();
+        CancellationTokenSource? recoveryCts = null;
+        Task? periodicRecoveryTask = null;
         try
         {
             await host.StartAsync(cancellationToken).ConfigureAwait(false);
@@ -338,6 +340,7 @@ public sealed class RealmHost(HostExtensions? extensions = null)
             }
 
             await this.RecoverSharedCoinsAsync(services, realm, logger, cancellationToken).ConfigureAwait(false);
+            (recoveryCts, periodicRecoveryTask) = this.StartPeriodicSharedCoinRecovery(services, realm, logger, cancellationToken);
             changes.Connect(services.GetRequiredService<ConfigurationChangeHandler>());
             await StartServersAsync(services, logger, cancellationToken).ConfigureAwait(false);
             this.Started?.Invoke(services);
@@ -345,6 +348,17 @@ public sealed class RealmHost(HostExtensions? extensions = null)
         }
         finally
         {
+            if (recoveryCts is not null)
+            {
+                await recoveryCts.CancelAsync().ConfigureAwait(false);
+                if (periodicRecoveryTask is not null)
+                {
+                    await periodicRecoveryTask.ConfigureAwait(false);
+                }
+
+                recoveryCts.Dispose();
+            }
+
             changes.Disconnect();
             logger.LogInformation("The realm {Realm} ends.", realm.Season);
             await host.StopAsync(CancellationToken.None).ConfigureAwait(false);
@@ -394,16 +408,17 @@ public sealed class RealmHost(HostExtensions? extensions = null)
             {
                 logger.LogInformation("Skipped startup shared-coin recovery for {Realm}; another recovery already holds the lock.", realmId);
             }
-            else if (report.FoundCount > 0)
+            else if (report.FoundCount > 0 || report.OtherRealmFoundCount > 0)
             {
                 logger.LogInformation(
-                    "Recovered shared coins for {Realm}: found {Found}, committed {Committed}, rolled back {RolledBack}, skipped active {Skipped}, indeterminate {Indeterminate}.",
+                    "Recovered shared coins for {Realm}: found {Found}, committed {Committed}, rolled back {RolledBack}, skipped active {Skipped}, indeterminate {Indeterminate}, other realms {OtherRealms}.",
                     realmId,
                     report.FoundCount,
                     report.CommittedCount,
                     report.RolledBackCount,
                     report.SkippedActiveCount,
-                    report.IndeterminateCount);
+                    report.IndeterminateCount,
+                    report.OtherRealmFoundCount);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -416,5 +431,36 @@ public sealed class RealmHost(HostExtensions? extensions = null)
         {
             logger.LogError(exception, "Shared-coin recovery failed for {Realm} at startup.", realmId);
         }
+    }
+
+    private (CancellationTokenSource? Cts, Task? LoopTask) StartPeriodicSharedCoinRecovery(
+        IServiceProvider services,
+        RealmProfile realm,
+        Microsoft.Extensions.Logging.ILogger logger,
+        CancellationToken cancellationToken)
+    {
+        if (SharedAccountStore.Current is not ICoordinatedSharedCoinStore store)
+        {
+            return (null, null);
+        }
+
+        var configuration = services.GetRequiredService<IConfiguration>();
+        var configuredSeconds = configuration.GetValue<int?>("SharedAccountStore:RecoveryIntervalSeconds");
+        var interval = configuredSeconds switch
+        {
+            null => SharedCoinCoordinator.DefaultRecoveryInterval,
+            <= 0 => TimeSpan.Zero,
+            var s => TimeSpan.FromSeconds(s.Value),
+        };
+        if (interval <= TimeSpan.Zero)
+        {
+            return (null, null);
+        }
+
+        var realmId = SharedCoinRealm.Resolve(null, this.GetVariable, realm.Season);
+        var provider = services.GetRequiredService<IPersistenceContextProvider>();
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var task = Task.Run(() => SharedCoinCoordinator.RunPeriodicRecoveryAsync(store, provider, realmId, interval, logger, cts.Token), CancellationToken.None);
+        return (cts, task);
     }
 }

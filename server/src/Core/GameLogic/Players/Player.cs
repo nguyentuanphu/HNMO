@@ -93,7 +93,15 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             HasUnsavedSharedCoins = this.HasUnsavedSharedCoinChanges,
             ShouldDeferSave = () => this._loaded?.Temporary.Items.Count > 0,
             SaveDeferred = () => Interlocked.Exchange(ref this._savePendingWhileOffered, 1),
-            UnknownSaveOutcome = () => _ = Task.Run(() => this.RunLoggedAsync(this.DisconnectWithoutSaveAsync)),
+            UnknownSaveOutcome = () =>
+            {
+                if (this.Account is { LoginName.Length: > 0, IsBot: false, IsTemplate: false } account)
+                {
+                    Seasons.PendingCoinSaveGuard.RecordPending(account.LoginName, realmId: null, gid: null, this.GameContext.Clock.UtcNow);
+                }
+
+                _ = Task.Run(() => this.RunLoggedAsync(this.DisconnectWithoutSaveAsync));
+            },
         };
         this.ReportAlive();
         this._persistence.Saving += this.WritePlace;

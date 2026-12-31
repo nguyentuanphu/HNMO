@@ -20,6 +20,12 @@ public static class SharedCoinCoordinator
 
     private static readonly ConditionalWeakTable<Account, BaselineHolder> Baselines = new();
 
+    /// <summary>Gets the default interval for periodic shared-coin recovery passes.</summary>
+    public static TimeSpan DefaultRecoveryInterval { get; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>Gets or sets an optional callback triggered immediately after an indeterminate outcome releases its operation lock.</summary>
+    public static Func<ICoordinatedSharedCoinStore, IPersistenceContextProvider, string, ILogger, Task>? IndeterminateRecoveryTrigger { get; set; }
+
     /// <summary>Records the initial synced coin baseline for an account if none has been recorded yet.</summary>
     /// <param name="account">The account.</param>
     /// <returns>The recorded baseline balances.</returns>
@@ -119,80 +125,124 @@ public static class SharedCoinCoordinator
             return new(SharedCoinCommitOutcome.Refused, false, gid);
         }
 
-        await using (prepared.ConfigureAwait(false))
+        var triggerRecovery = false;
+        SharedCoinCommitResult commitResult;
+        try
         {
-            var accountId = account.GetId();
-            var request = new AssetOperationRequest
+            await using (prepared.ConfigureAwait(false))
             {
-                OperationId = operationId,
-                AccountId = accountId,
-                Kind = OperationKind,
-                PayloadHash = ComputePayloadHash(gid, accountId, delta),
-                Source = resolvedRealm,
-                Detail = string.Create(CultureInfo.InvariantCulture, $"WCoinC={delta.WCoinC};WCoinP={delta.WCoinP};GoblinPoints={delta.GoblinPoints}"),
-            };
+                var accountId = account.GetId();
+                var request = new AssetOperationRequest
+                {
+                    OperationId = operationId,
+                    AccountId = accountId,
+                    Kind = OperationKind,
+                    PayloadHash = ComputePayloadHash(gid, accountId, delta),
+                    Source = resolvedRealm,
+                    Detail = string.Create(CultureInfo.InvariantCulture, $"WCoinC={delta.WCoinC};WCoinP={delta.WCoinP};GoblinPoints={delta.GoblinPoints}"),
+                };
 
-            AssetCommitStatus localStatus;
-            try
-            {
-                localStatus = await player.PersistenceContext.SaveChangesWithAssetOperationAsync(request, cancellationToken).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                // Leave prepared so recovery checks whether the local commit succeeded before cancellation.
-                player.BlockSaves();
-                throw;
-            }
-            catch (PersistenceConflictException exception)
-            {
-                player.Logger.LogError(exception, "Local save conflicted during shared coin operation {Gid}.", gid);
-                await TryRollbackPreparedAsync(store, gid, player.Logger, cancellationToken).ConfigureAwait(false);
-                return new(SharedCoinCommitOutcome.Refused, false, gid);
-            }
-#pragma warning disable CA1031 // Local outcome is unknown; recovery decides via AssetOperation receipt.
-            catch (Exception exception)
-#pragma warning restore CA1031
-            {
-                player.Logger.LogError(exception, "Local save outcome is uncertain for shared coin operation {Gid}; leaving prepared for recovery.", gid);
-                player.BlockSaves();
-                return new(SharedCoinCommitOutcome.Indeterminate, false, gid);
-            }
-
-            switch (localStatus)
-            {
-                case AssetCommitStatus.Committed:
-                    try
+                AssetCommitStatus localStatus;
+                try
+                {
+                    localStatus = await player.PersistenceContext.SaveChangesWithAssetOperationAsync(request, cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    if (player.PersistenceContext.LastSaveFailedBeforeCommit)
                     {
-                        await store.CommitPreparedAsync(gid, cancellationToken).ConfigureAwait(false);
-                    }
-                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-                    {
-                        player.BlockSaves();
+                        player.Logger.LogWarning("Local save was cancelled before commit for shared coin operation {Gid}; rolling back prepared transaction.", gid);
+                        await TryRollbackPreparedAsync(store, gid, player.Logger, CancellationToken.None).ConfigureAwait(false);
                         throw;
                     }
-#pragma warning disable CA1031 // Local AssetOperation already committed; keep prepared so recovery commits it.
-                    catch (Exception exception)
-#pragma warning restore CA1031
-                    {
-                        player.Logger.LogError(exception, "Canonical commit failed after local commit for {Gid}; blocking saves for recovery.", gid);
-                        player.BlockSaves();
-                        return new(SharedCoinCommitOutcome.Indeterminate, false, gid);
-                    }
 
-                    SetBaseline(account, CoinBalances.Of(account));
-                    return new(SharedCoinCommitOutcome.Committed, true, gid);
-
-                case AssetCommitStatus.AlreadyCommitted:
-                    player.PersistenceContext.AcceptChangesOfCommittedOperation();
-                    await TryRollbackPreparedAsync(store, gid, player.Logger, cancellationToken).ConfigureAwait(false);
-                    SetBaseline(account, CoinBalances.Of(account));
-                    return new(SharedCoinCommitOutcome.AlreadyCommitted, true, gid);
-
-                default:
+                    // Leave prepared so recovery checks whether the local commit succeeded before cancellation.
+                    PendingCoinSaveGuard.RecordPending(account.LoginName, resolvedRealm, gid, player.GameContext.Clock.UtcNow);
+                    player.BlockSaves();
+                    triggerRecovery = true;
+                    throw;
+                }
+                catch (PersistenceConflictException exception)
+                {
+                    player.Logger.LogError(exception, "Local save conflicted during shared coin operation {Gid}.", gid);
                     await TryRollbackPreparedAsync(store, gid, player.Logger, cancellationToken).ConfigureAwait(false);
                     return new(SharedCoinCommitOutcome.Refused, false, gid);
+                }
+#pragma warning disable CA1031 // Local outcome is unknown unless confirmed pre-commit; recovery decides via AssetOperation receipt.
+                catch (Exception exception)
+#pragma warning restore CA1031
+                {
+                    if (player.PersistenceContext.LastSaveFailedBeforeCommit)
+                    {
+                        player.Logger.LogWarning(exception, "Local save failed before commit for shared coin operation {Gid}; rolling back prepared transaction and keeping player online.", gid);
+                        await TryRollbackPreparedAsync(store, gid, player.Logger, cancellationToken).ConfigureAwait(false);
+                        return new(SharedCoinCommitOutcome.Refused, false, gid);
+                    }
+
+                    player.Logger.LogError(exception, "Local save outcome is uncertain for shared coin operation {Gid}; leaving prepared for recovery.", gid);
+                    PendingCoinSaveGuard.RecordPending(account.LoginName, resolvedRealm, gid, player.GameContext.Clock.UtcNow);
+                    player.BlockSaves();
+                    triggerRecovery = true;
+                    commitResult = new(SharedCoinCommitOutcome.Indeterminate, false, gid);
+                    goto ExitPrepared;
+                }
+
+                switch (localStatus)
+                {
+                    case AssetCommitStatus.Committed:
+                        try
+                        {
+                            await store.CommitPreparedAsync(gid, cancellationToken).ConfigureAwait(false);
+                        }
+                        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                        {
+                            PendingCoinSaveGuard.RecordPending(account.LoginName, resolvedRealm, gid, player.GameContext.Clock.UtcNow);
+                            player.BlockSaves();
+                            triggerRecovery = true;
+                            throw;
+                        }
+#pragma warning disable CA1031 // Local AssetOperation already committed; keep prepared so recovery commits it.
+                        catch (Exception exception)
+#pragma warning restore CA1031
+                        {
+                            player.Logger.LogError(exception, "Canonical commit failed after local commit for {Gid}; blocking saves for recovery.", gid);
+                            PendingCoinSaveGuard.RecordPending(account.LoginName, resolvedRealm, gid, player.GameContext.Clock.UtcNow);
+                            player.BlockSaves();
+                            triggerRecovery = true;
+                            commitResult = new(SharedCoinCommitOutcome.Indeterminate, false, gid);
+                            break;
+                        }
+
+                        SetBaseline(account, CoinBalances.Of(account));
+                        commitResult = new(SharedCoinCommitOutcome.Committed, true, gid);
+                        break;
+
+                    case AssetCommitStatus.AlreadyCommitted:
+                        player.PersistenceContext.AcceptChangesOfCommittedOperation();
+                        await TryRollbackPreparedAsync(store, gid, player.Logger, cancellationToken).ConfigureAwait(false);
+                        SetBaseline(account, CoinBalances.Of(account));
+                        commitResult = new(SharedCoinCommitOutcome.AlreadyCommitted, true, gid);
+                        break;
+
+                    default:
+                        await TryRollbackPreparedAsync(store, gid, player.Logger, cancellationToken).ConfigureAwait(false);
+                        commitResult = new(SharedCoinCommitOutcome.Refused, false, gid);
+                        break;
+                }
+
+            ExitPrepared:
+                ;
             }
         }
+        finally
+        {
+            if (triggerRecovery)
+            {
+                TriggerImmediateRecovery(store, player.GameContext.PersistenceContextProvider, resolvedRealm, player.Logger);
+            }
+        }
+
+        return commitResult;
     }
 
     /// <summary>Recovers dangling prepared shared-coin transactions for a realm by checking local <c>AssetOperation</c> receipts.</summary>
@@ -224,6 +274,7 @@ public static class SharedCoinCoordinator
         var rolledBack = 0;
         var skippedActive = 0;
         var indeterminate = 0;
+        var unresolved = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var gid in prepared)
         {
@@ -234,6 +285,7 @@ public static class SharedCoinCoordinator
             {
                 logger?.LogWarning("Ignoring prepared transaction {Gid} that does not match realm {Realm}.", gid, resolvedRealm);
                 skippedActive++;
+                unresolved.Add(gid);
                 continue;
             }
 
@@ -241,6 +293,7 @@ public static class SharedCoinCoordinator
             if (operationLock is null)
             {
                 skippedActive++;
+                unresolved.Add(gid);
                 continue;
             }
 
@@ -260,6 +313,7 @@ public static class SharedCoinCoordinator
             {
                 logger?.LogWarning(exception, "Could not inspect local operation {OperationId} for {Gid}; leaving prepared.", operationId, gid);
                 indeterminate++;
+                unresolved.Add(gid);
                 continue;
             }
 
@@ -275,6 +329,8 @@ public static class SharedCoinCoordinator
                     await store.RollbackPreparedAsync(gid, cancellationToken).ConfigureAwait(false);
                     rolledBack++;
                 }
+
+                PendingCoinSaveGuard.ClearByGid(gid);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -286,10 +342,132 @@ public static class SharedCoinCoordinator
             {
                 logger?.LogError(exception, "Failed to settle prepared shared-coin transaction {Gid}; leaving prepared.", gid);
                 indeterminate++;
+                unresolved.Add(gid);
             }
         }
 
-        return new(true, prepared.Count, committed, rolledBack, skippedActive, indeterminate);
+        PendingCoinSaveGuard.ClearRealmResolved(resolvedRealm, unresolved);
+
+        IReadOnlyList<string> otherRealmPrepared = [];
+        try
+        {
+            otherRealmPrepared = await store.ListOtherRealmPreparedTransactionsAsync(resolvedRealm, cancellationToken).ConfigureAwait(false);
+            if (otherRealmPrepared.Count > 0)
+            {
+                logger?.LogWarning(
+                    "Detected {Count} open prepared shared-coin transaction(s) belonging to other realm(s); leaving them untouched: {Gids}",
+                    otherRealmPrepared.Count,
+                    string.Join(", ", otherRealmPrepared));
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+#pragma warning disable CA1031 // Visibility check for other realms must not fail recovery of this realm.
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            logger?.LogWarning(exception, "Could not inspect open prepared transactions of other realms while recovering {Realm}.", resolvedRealm);
+        }
+
+        return new(true, prepared.Count, committed, rolledBack, skippedActive, indeterminate, otherRealmPrepared.Count);
+    }
+
+    /// <summary>Periodically runs <see cref="RecoverAsync"/> on the supplied interval until <paramref name="cancellationToken"/> is cancelled.</summary>
+    /// <param name="store">The coordinated shared-coin store.</param>
+    /// <param name="persistenceContextProvider">The local realm persistence context provider.</param>
+    /// <param name="realmId">The realm identifier.</param>
+    /// <param name="interval">The delay between recovery passes.</param>
+    /// <param name="logger">An optional logger for diagnostics.</param>
+    /// <param name="cancellationToken">The cancellation token stopping the loop.</param>
+    /// <returns>The task.</returns>
+    public static async Task RunPeriodicRecoveryAsync(
+        ICoordinatedSharedCoinStore store,
+        IPersistenceContextProvider persistenceContextProvider,
+        string? realmId,
+        TimeSpan interval,
+        ILogger? logger,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(persistenceContextProvider);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(interval, TimeSpan.Zero);
+
+        var resolvedRealm = SharedCoinRealm.Resolve(realmId);
+        using var timer = new PeriodicTimer(interval);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
+            {
+                try
+                {
+                    var report = await RecoverAsync(store, persistenceContextProvider, resolvedRealm, logger, cancellationToken).ConfigureAwait(false);
+                    if (report.LockAcquired && (report.FoundCount > 0 || report.OtherRealmFoundCount > 0))
+                    {
+                        logger?.LogInformation(
+                            "Periodic shared-coin recovery for {Realm}: found {Found}, committed {Committed}, rolled back {RolledBack}, skipped active {Skipped}, indeterminate {Indeterminate}, other realms {OtherRealms}.",
+                            resolvedRealm,
+                            report.FoundCount,
+                            report.CommittedCount,
+                            report.RolledBackCount,
+                            report.SkippedActiveCount,
+                            report.IndeterminateCount,
+                            report.OtherRealmFoundCount);
+                    }
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+#pragma warning disable CA1031 // Keep the periodic loop alive across transient DB failures.
+                catch (Exception exception)
+#pragma warning restore CA1031
+                {
+                    logger?.LogError(exception, "Periodic shared-coin recovery pass failed for {Realm}.", resolvedRealm);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+    }
+
+    private static void TriggerImmediateRecovery(
+        ICoordinatedSharedCoinStore store,
+        IPersistenceContextProvider persistenceContextProvider,
+        string realmId,
+        ILogger logger)
+    {
+        if (IndeterminateRecoveryTrigger is { } trigger)
+        {
+            try
+            {
+                _ = trigger(store, persistenceContextProvider, realmId, logger);
+            }
+#pragma warning disable CA1031 // Custom trigger failure must not replace the indeterminate outcome.
+            catch (Exception exception)
+#pragma warning restore CA1031
+            {
+                logger.LogWarning(exception, "Immediate shared-coin recovery trigger failed for {Realm}.", realmId);
+            }
+
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await RecoverAsync(store, persistenceContextProvider, realmId, logger, CancellationToken.None).ConfigureAwait(false);
+            }
+#pragma warning disable CA1031 // Background recovery failure is logged and retried periodically.
+            catch (Exception exception)
+#pragma warning restore CA1031
+            {
+                logger.LogWarning(exception, "Immediate shared-coin recovery failed for {Realm}; periodic recovery will retry.", realmId);
+            }
+        });
     }
 
     private static async ValueTask TryRollbackPreparedAsync(

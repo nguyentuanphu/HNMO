@@ -81,6 +81,14 @@ public static class SharedCoinBalanceMath
         return $"daily:{resolvedRealm}:{hostDay.Trim()}:{loginName.Trim().ToLowerInvariant()}:{coinType}";
     }
 
+    /// <summary>Builds the canonical idempotency reference for an account-wide grant shared across all seasons.</summary>
+    /// <param name="hostKey">The account-wide grant key (for example, a date or event key).</param>
+    /// <param name="loginName">The account login name.</param>
+    /// <param name="coinType">The coin currency type.</param>
+    /// <returns>The normalized unique grant reference string.</returns>
+    public static string BuildAccountGrantReference(string hostKey, string loginName, CashShopCoinType coinType)
+        => $"account:{hostKey.Trim()}:{loginName.Trim().ToLowerInvariant()}:{coinType}";
+
     private static int ClampAdd(int current, int delta)
     {
         var sum = (long)current + delta;

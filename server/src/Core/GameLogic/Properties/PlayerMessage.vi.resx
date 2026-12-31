@@ -1227,6 +1227,12 @@
   <data name="PurchasedBoostIsActive" xml:space="preserve">
     <value>Hiệu ứng tăng cường đã mua của bạn đang hoạt động.</value>
   </data>
+  <data name="AccountActiveInOtherSeason" xml:space="preserve">
+    <value>Tài khoản này đang đăng nhập ở máy chủ mùa khác ({0}). Vui lòng chờ lưu dữ liệu xong rồi đăng nhập lại.</value>
+  </data>
+  <data name="AccountPendingSaveSettlement" xml:space="preserve">
+    <value>Dữ liệu lần lưu trước của bạn vẫn đang được kiểm tra. Vui lòng đăng nhập lại sau {0} giây.</value>
+  </data>
   <data name="TimeLimitedItemEnded" xml:space="preserve">
     <value>Vật phẩm có thời hạn của bạn đã hết hạn: {0}.</value>
   </data>

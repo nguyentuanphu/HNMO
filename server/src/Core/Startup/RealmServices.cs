@@ -52,7 +52,7 @@ public static class RealmServices
         services.AddSingleton<IIpAddressResolver>(x => x.GetRequiredService<ConfigurableIpResolver>());
         services.AddNetworkObservation(configuration);
         AddPersistence(services, realm, args, options, configuration, extensions);
-        AddSmallServers(services);
+        AddSmallServers(services, configuration);
         AddGameServers(services, realm, options, configuration);
         services.AddDiscordIntegration(configuration, realm.Season);
         extensions.AddServicesBeforeContainers(services, configuration, realm, options);
@@ -198,9 +198,14 @@ public static class RealmServices
         }
     }
 
-    private static void AddSmallServers(IServiceCollection services)
+    private static void AddSmallServers(IServiceCollection services, IConfiguration configuration)
     {
-        services.AddSingleton<ILoginServer>(_ => new LoginServer());
+        services.AddSingleton<ILoginServer>(x =>
+        {
+            var host = x.GetRequiredService<IServerHostSettings>();
+            var allowAcrossSeasons = configuration.GetValue("SharedAccountStore:AllowSameAccountAcrossSeasons", true) && host.AllowSameAccountAcrossSeasons;
+            return new LoginServer { AllowSameAccountAcrossSeasons = allowAcrossSeasons };
+        });
         services.AddSingleton<IFriendNotifier, FriendNotifierToGameServer>();
         services.AddSingleton<IFriendServer, FriendServer>();
         services.AddSingleton<IGuildChangePublisher, GuildChangeToGameServerPublisher>();
@@ -237,9 +242,16 @@ public static class RealmServices
         services.TryAddSingleton<IHnmoStateStore>(_ => new HnmoStateStore(realm.Season));
         services.TryAddSingleton<HnmoFeatureStateCache>();
         services.TryAddSingleton(x => new ArenaBattleService(x.GetRequiredService<IHnmoStateStore>()));
-        services.TryAddSingleton<ILoginRules>(x => options.IsDemo
-            ? new LoginRules()
-            : LoginRules.CreatePersistent(HnmoSaveFolder.DefaultStateFileName, stateStore: x.GetRequiredService<IHnmoStateStore>()));
+        services.TryAddSingleton<ILoginRules>(x =>
+        {
+            var host = x.GetRequiredService<IServerHostSettings>();
+            var allowAcrossSeasons = configuration.GetValue("SharedAccountStore:AllowSameAccountAcrossSeasons", true) && host.AllowSameAccountAcrossSeasons;
+            var rules = options.IsDemo
+                ? new LoginRules()
+                : LoginRules.CreatePersistent(HnmoSaveFolder.DefaultStateFileName, stateStore: x.GetRequiredService<IHnmoStateStore>());
+            rules.AllowSameAccountAcrossSeasons = allowAcrossSeasons;
+            return rules;
+        });
         services.TryAddSingleton<IAccountBlocks>(x => options.IsDemo
             ? new AccountBlocks()
             : AccountBlocks.CreatePersistent(HnmoSaveFolder.DefaultStateFileName, stateStore: x.GetRequiredService<IHnmoStateStore>()));

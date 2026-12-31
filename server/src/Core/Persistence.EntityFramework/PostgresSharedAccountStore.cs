@@ -30,6 +30,41 @@ public sealed class PostgresSharedAccountStore : ICoordinatedSharedCoinStore
         ORDER BY gid
         """;
 
+    /// <summary>Parameterized SQL listing HNMO prepared transactions belonging to other realms.</summary>
+    internal const string ListOtherRealmPreparedTransactionsSql =
+        """
+        SELECT gid
+        FROM pg_prepared_xacts
+        WHERE database = current_database() AND gid LIKE 'hnmo:%' AND gid NOT LIKE @pattern ESCAPE '!'
+        ORDER BY gid
+        """;
+
+    /// <summary>Parameterized SQL acquiring or refreshing an exclusive cross-season session row in <c>data."HnmoOnlinePlayer"</c>.</summary>
+    internal const string UpsertCrossSeasonSessionSql =
+        """
+        INSERT INTO data."HnmoOnlinePlayer" ("Login", "Character", "Season", "ServerId", "UpdatedUtc")
+        VALUES (@login, '', @season, @serverId, @updatedUtc)
+        ON CONFLICT ("Login") DO UPDATE
+        SET "Season" = EXCLUDED."Season", "ServerId" = EXCLUDED."ServerId", "UpdatedUtc" = EXCLUDED."UpdatedUtc"
+        WHERE data."HnmoOnlinePlayer"."Season" = EXCLUDED."Season" AND data."HnmoOnlinePlayer"."ServerId" = EXCLUDED."ServerId"
+        """;
+
+    /// <summary>Parameterized SQL selecting an active cross-season session row from <c>data."HnmoOnlinePlayer"</c>.</summary>
+    internal const string SelectCrossSeasonSessionSql =
+        """
+        SELECT "Login", "Season", "ServerId", "UpdatedUtc"
+        FROM data."HnmoOnlinePlayer"
+        WHERE lower("Login") = lower(@login)
+        LIMIT 1
+        """;
+
+    /// <summary>Parameterized SQL releasing an exclusive cross-season session row owned by the specified season and server.</summary>
+    internal const string DeleteCrossSeasonSessionSql =
+        """
+        DELETE FROM data."HnmoOnlinePlayer"
+        WHERE lower("Login") = lower(@login) AND "Season" = @season AND "ServerId" = @serverId
+        """;
+
     /// <summary>Parameterized SQL attempting a non-blocking session advisory lock.</summary>
     internal const string TryAdvisoryLockSql = "SELECT pg_try_advisory_lock(@key)";
 
@@ -482,6 +517,28 @@ public sealed class PostgresSharedAccountStore : ICoordinatedSharedCoinStore
     }
 
     /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<string>> ListOtherRealmPreparedTransactionsAsync(string realmId, CancellationToken cancellationToken = default)
+    {
+        var pattern = SharedCoinGid.LikePatternForRealm(realmId);
+        return await ExecuteIdempotentWithRetryAsync<IReadOnlyList<string>>(
+            async ct =>
+            {
+                var results = new List<string>();
+                await using var connection = await this.OpenAsync(ct).ConfigureAwait(false);
+                await using var command = new NpgsqlCommand(ListOtherRealmPreparedTransactionsSql, connection);
+                command.Parameters.AddWithValue("pattern", pattern);
+                await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+                while (await reader.ReadAsync(ct).ConfigureAwait(false))
+                {
+                    results.Add(reader.GetString(0));
+                }
+
+                return results;
+            },
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
     public ValueTask<IAsyncDisposable?> TryAcquireRecoveryLockAsync(string realmId, CancellationToken cancellationToken = default)
         => this.TryAcquireAdvisoryLockAsync(SharedCoinGid.RecoveryLockKey(realmId), cancellationToken);
 
@@ -490,7 +547,7 @@ public sealed class PostgresSharedAccountStore : ICoordinatedSharedCoinStore
         => this.TryAcquireAdvisoryLockAsync(operationLockKey, cancellationToken);
 
     /// <inheritdoc />
-    public async ValueTask<SharedDailyOutboxResult?> EnqueueAndApplyKeyedDailyGrantAsync(
+    public ValueTask<SharedDailyOutboxResult?> EnqueueAndApplyKeyedDailyGrantAsync(
         string loginName,
         string hostDay,
         CashShopCoinType coinType,
@@ -500,50 +557,104 @@ public sealed class PostgresSharedAccountStore : ICoordinatedSharedCoinStore
         string? reason,
         string? realm = null,
         CancellationToken cancellationToken = default)
+        => this.EnqueueAndApplyByReferenceAsync(
+            loginName,
+            hostDay,
+            login => SharedCoinBalanceMath.BuildDailyGrantReference(realm, hostDay, login, coinType),
+            coinType,
+            amount,
+            nowUtc,
+            grantedBy,
+            reason,
+            cancellationToken);
+
+    /// <inheritdoc />
+    public ValueTask<SharedDailyOutboxResult?> EnqueueAndApplyAccountGrantAsync(
+        string loginName,
+        string hostKey,
+        CashShopCoinType coinType,
+        int amount,
+        DateTime nowUtc,
+        string? grantedBy,
+        string? reason,
+        CancellationToken cancellationToken = default)
+        => this.EnqueueAndApplyByReferenceAsync(
+            loginName,
+            hostKey,
+            login => SharedCoinBalanceMath.BuildAccountGrantReference(hostKey, login, coinType),
+            coinType,
+            amount,
+            nowUtc,
+            grantedBy,
+            reason,
+            cancellationToken);
+
+    /// <inheritdoc />
+    public async ValueTask<CrossSeasonSessionResult> TryAcquireCrossSeasonSessionAsync(
+        string loginName,
+        string season,
+        int serverId,
+        DateTime nowUtc,
+        CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(loginName) || string.IsNullOrWhiteSpace(hostDay) || amount < 0)
+        if (string.IsNullOrWhiteSpace(loginName) || string.IsNullOrWhiteSpace(season))
         {
-            return null;
+            return new CrossSeasonSessionResult(false, null);
         }
 
-        var trimmedLogin = loginName.Trim();
-        var reference = SharedCoinBalanceMath.BuildDailyGrantReference(realm, hostDay, trimmedLogin, coinType);
+        var normalizedLogin = loginName.Trim().ToLowerInvariant();
+        var trimmedSeason = season.Trim();
 
         await using var connection = await this.OpenAsync(cancellationToken).ConfigureAwait(false);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-
-        var locked = await LockAccountAsync(connection, transaction, trimmedLogin, cancellationToken).ConfigureAwait(false);
-        if (locked is not var (accountId, before))
+        await using (var upsertCmd = new NpgsqlCommand(UpsertCrossSeasonSessionSql, connection))
         {
-            return null;
+            upsertCmd.Parameters.AddWithValue("login", normalizedLogin);
+            upsertCmd.Parameters.AddWithValue("season", trimmedSeason);
+            upsertCmd.Parameters.AddWithValue("serverId", serverId);
+            upsertCmd.Parameters.AddWithValue("updatedUtc", nowUtc.ToUniversalTime());
+            if (await upsertCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0)
+            {
+                return new CrossSeasonSessionResult(true, null);
+            }
         }
 
-        bool wasInserted;
-        await using (var insertCmd = new NpgsqlCommand(InsertDailyGrantSql, connection, transaction))
+        await using var selectCmd = new NpgsqlCommand(SelectCrossSeasonSessionSql, connection);
+        selectCmd.Parameters.AddWithValue("login", normalizedLogin);
+        await using var reader = await selectCmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
-            insertCmd.Parameters.AddWithValue("id", GuidV7.NewGuid());
-            insertCmd.Parameters.AddWithValue("accountId", accountId);
-            insertCmd.Parameters.AddWithValue("amount", amount);
-            insertCmd.Parameters.AddWithValue("coinType", (int)coinType);
-            insertCmd.Parameters.AddWithValue("createdAt", nowUtc.ToUniversalTime());
-            insertCmd.Parameters.AddWithValue("grantedBy", (object?)grantedBy ?? DBNull.Value);
-            insertCmd.Parameters.AddWithValue("reason", (object?)reason ?? DBNull.Value);
-            insertCmd.Parameters.AddWithValue("reference", reference);
-            wasInserted = await insertCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0;
+            return new CrossSeasonSessionResult(false, null);
         }
 
-        var (applied, fullRefs) = await ApplyPendingGrantsInTransactionAsync(connection, transaction, accountId, before, nowUtc, cancellationToken).ConfigureAwait(false);
+        var existing = new ActiveCrossSeasonSession(
+            reader.GetString(0),
+            reader.GetString(1),
+            reader.GetInt32(2),
+            reader.GetDateTime(3));
+        return new CrossSeasonSessionResult(false, existing);
+    }
 
-        bool isReferenceApplied;
-        await using (var checkCmd = new NpgsqlCommand(SelectGrantAppliedAtSql, connection, transaction))
+    /// <inheritdoc />
+    public async ValueTask ReleaseCrossSeasonSessionAsync(
+        string loginName,
+        string season,
+        int serverId,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(loginName) || string.IsNullOrWhiteSpace(season))
         {
-            checkCmd.Parameters.AddWithValue("reference", reference);
-            var appliedAt = await checkCmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
-            isReferenceApplied = appliedAt is not null and not DBNull;
+            return;
         }
 
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return new SharedDailyOutboxResult(applied.Balances, applied.AppliedCount, wasInserted, isReferenceApplied, fullRefs.Contains(reference));
+        var normalizedLogin = loginName.Trim().ToLowerInvariant();
+        var trimmedSeason = season.Trim();
+
+        await using var connection = await this.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var deleteCmd = new NpgsqlCommand(DeleteCrossSeasonSessionSql, connection);
+        deleteCmd.Parameters.AddWithValue("login", normalizedLogin);
+        deleteCmd.Parameters.AddWithValue("season", trimmedSeason);
+        deleteCmd.Parameters.AddWithValue("serverId", serverId);
+        await deleteCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Determines whether an exception represents a transient PostgreSQL connection or serialization fault safe to retry for idempotent operations.</summary>
@@ -788,6 +899,62 @@ public sealed class PostgresSharedAccountStore : ICoordinatedSharedCoinStore
         }
 
         return (new SharedCoinGrantApplyResult(current, appliedDelta, appliedCount), fullRefs);
+    }
+
+    private async ValueTask<SharedDailyOutboxResult?> EnqueueAndApplyByReferenceAsync(
+        string loginName,
+        string hostKey,
+        Func<string, string> buildReference,
+        CashShopCoinType coinType,
+        int amount,
+        DateTime nowUtc,
+        string? grantedBy,
+        string? reason,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(loginName) || string.IsNullOrWhiteSpace(hostKey) || amount < 0)
+        {
+            return null;
+        }
+
+        var trimmedLogin = loginName.Trim();
+        var reference = buildReference(trimmedLogin);
+
+        await using var connection = await this.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+
+        var locked = await LockAccountAsync(connection, transaction, trimmedLogin, cancellationToken).ConfigureAwait(false);
+        if (locked is not var (accountId, before))
+        {
+            return null;
+        }
+
+        bool wasInserted;
+        await using (var insertCmd = new NpgsqlCommand(InsertDailyGrantSql, connection, transaction))
+        {
+            insertCmd.Parameters.AddWithValue("id", GuidV7.NewGuid());
+            insertCmd.Parameters.AddWithValue("accountId", accountId);
+            insertCmd.Parameters.AddWithValue("amount", amount);
+            insertCmd.Parameters.AddWithValue("coinType", (int)coinType);
+            insertCmd.Parameters.AddWithValue("createdAt", nowUtc.ToUniversalTime());
+            insertCmd.Parameters.AddWithValue("grantedBy", (object?)grantedBy ?? DBNull.Value);
+            insertCmd.Parameters.AddWithValue("reason", (object?)reason ?? DBNull.Value);
+            insertCmd.Parameters.AddWithValue("reference", reference);
+            wasInserted = await insertCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0;
+        }
+
+        var (applied, fullRefs) = await ApplyPendingGrantsInTransactionAsync(connection, transaction, accountId, before, nowUtc, cancellationToken).ConfigureAwait(false);
+
+        bool isReferenceApplied;
+        await using (var checkCmd = new NpgsqlCommand(SelectGrantAppliedAtSql, connection, transaction))
+        {
+            checkCmd.Parameters.AddWithValue("reference", reference);
+            var appliedAt = await checkCmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+            isReferenceApplied = appliedAt is not null and not DBNull;
+        }
+
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return new SharedDailyOutboxResult(applied.Balances, applied.AppliedCount, wasInserted, isReferenceApplied, fullRefs.Contains(reference));
     }
 
     private async ValueTask<IAsyncDisposable?> TryAcquireAdvisoryLockAsync(long key, CancellationToken cancellationToken)
