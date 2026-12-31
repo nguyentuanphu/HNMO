@@ -80,6 +80,7 @@ public class AntiOrphanWiringGuardTests
             File.ReadAllText(Path.Combine(repoRoot, "server", "src", "Web", "AdminPanel", "Startup.cs")),
             File.ReadAllText(Path.Combine(repoRoot, "server", "src", "Web", "AdminPanel", "WebApplicationExtensions.cs")),
             File.ReadAllText(Path.Combine(repoRoot, "server", "src", "Web", "AdminPanel.Operations", "AdminOperationsExtensions.cs")),
+            File.ReadAllText(Path.Combine(repoRoot, "server", "src", "Web", "Shared", "Services", "ToastServiceCollectionExtensions.cs")),
             File.ReadAllText(Path.Combine(repoRoot, "server", "src", "Web", "AdminPanel", "Auth", "AdminPanelAuthExtensions.cs")));
 
         var serviceCallRegex = new Regex(@"GetService<([A-Za-z0-9_]+)>\(\)");
