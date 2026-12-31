@@ -35,6 +35,9 @@ public class JewelBankPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Jewel
 
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _accountLocks = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, FrozenBankOperation> _frozenInMemory = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Lock _referenceCacheLock = new();
+    private readonly Queue<string> _recentReferenceOrder = new();
+    private readonly HashSet<string> _recentReferenceSet = new(StringComparer.Ordinal);
 
     /// <inheritdoc />
     public JewelBankConfiguration? Configuration { get; set; }
@@ -47,6 +50,18 @@ public class JewelBankPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Jewel
 
     /// <summary>Gets or sets an optional tri-state async hook (<c>true</c> saved, <c>false</c> definitively refused, <c>null</c> unknown outcome).</summary>
     public Func<Player, ValueTask<bool?>>? SavePlayerOutcome { get; set; }
+
+    /// <summary>Gets the number of completed operation references currently held in the bounded in-memory cache.</summary>
+    public int CachedCompletedReferenceCount
+    {
+        get
+        {
+            lock (this._referenceCacheLock)
+            {
+                return this._recentReferenceSet.Count;
+            }
+        }
+    }
 
     /// <summary>Finds the active <see cref="JewelBankPlugIn"/> on <paramref name="context"/>.</summary>
     /// <param name="context">The game context.</param>
@@ -378,6 +393,7 @@ public class JewelBankPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Jewel
 
                             return next;
                         });
+                    this.RememberCompletedReference(entry.Id, cfg.MaxCompletedReferencesInMemory);
 
                     foreach (var created in createdStacks)
                     {
@@ -545,7 +561,7 @@ public class JewelBankPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Jewel
 
         var opRef = string.IsNullOrWhiteSpace(operationReference) ? null : operationReference.Trim();
         var currentState = this.TryReadState();
-        if (opRef is not null && currentState?.CompletedReferences.Contains(opRef) is true)
+        if (opRef is not null && this.IsReferenceCompleted(opRef, currentState))
         {
             result.Error = "duplicateOperation";
             result.Success = false;
@@ -781,6 +797,11 @@ public class JewelBankPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Jewel
             player.Show<IUpdateMoneyPlugIn>(x => x.UpdateMoneyAsync());
         }
 
+        if (opRef is not null)
+        {
+            this.RememberCompletedReference(opRef, cfg.MaxCompletedReferencesInMemory);
+        }
+
         result.Success = true;
         return;
 
@@ -838,7 +859,7 @@ public class JewelBankPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Jewel
 
         var opRef = string.IsNullOrWhiteSpace(operationReference) ? null : operationReference.Trim();
         var currentState = this.TryReadState();
-        if (opRef is not null && currentState?.CompletedReferences.Contains(opRef) is true)
+        if (opRef is not null && this.IsReferenceCompleted(opRef, currentState))
         {
             result.Error = "duplicateOperation";
             result.Success = false;
@@ -1033,6 +1054,11 @@ public class JewelBankPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Jewel
             player.Show<IUpdateMoneyPlugIn>(x => x.UpdateMoneyAsync());
         }
 
+        if (opRef is not null)
+        {
+            this.RememberCompletedReference(opRef, cfg.MaxCompletedReferencesInMemory);
+        }
+
         result.Success = true;
         return;
 
@@ -1067,6 +1093,68 @@ public class JewelBankPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Jewel
 
                     return state;
                 });
+            if (opRef is not null)
+            {
+                this.ForgetCompletedReference(opRef);
+            }
+        }
+    }
+
+    private bool IsReferenceCompleted(string opRef, JewelBankState? durableState)
+    {
+        lock (this._referenceCacheLock)
+        {
+            if (this._recentReferenceSet.Contains(opRef))
+            {
+                return true;
+            }
+        }
+
+        // Durable state always decides even after eviction from the bounded in-memory cache or restart.
+        return durableState?.CompletedReferences.Contains(opRef) is true;
+    }
+
+    private void RememberCompletedReference(string opRef, int maxInMemory)
+    {
+        var cap = Math.Max(0, maxInMemory);
+        lock (this._referenceCacheLock)
+        {
+            if (cap == 0)
+            {
+                this._recentReferenceSet.Clear();
+                this._recentReferenceOrder.Clear();
+                return;
+            }
+
+            if (!this._recentReferenceSet.Add(opRef))
+            {
+                return;
+            }
+
+            this._recentReferenceOrder.Enqueue(opRef);
+            while (this._recentReferenceOrder.Count > cap)
+            {
+                var evicted = this._recentReferenceOrder.Dequeue();
+                this._recentReferenceSet.Remove(evicted);
+            }
+        }
+    }
+
+    private void ForgetCompletedReference(string opRef)
+    {
+        lock (this._referenceCacheLock)
+        {
+            if (!this._recentReferenceSet.Remove(opRef))
+            {
+                return;
+            }
+
+            var remaining = this._recentReferenceOrder.Where(x => !string.Equals(x, opRef, StringComparison.Ordinal)).ToList();
+            this._recentReferenceOrder.Clear();
+            foreach (var r in remaining)
+            {
+                this._recentReferenceOrder.Enqueue(r);
+            }
         }
     }
 

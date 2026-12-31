@@ -262,8 +262,17 @@ internal sealed class Batch57JewelBankTests
             jb.Configuration!.ClosingMode = true;
             jb.SavePlayerOutcome = _ => ValueTask.FromResult<bool?>(true);
 
-            // Deposit must be refused in closing mode, while pending withdrawal claim still succeeds.
-            await AddBlessAsync(player, 12, 1).ConfigureAwait(false);
+            // Deposit and ClearMaster must be refused in closing mode, while normal Withdraw and pending claim still succeed.
+            SeedBalance(store, "r6", "bless", 1);
+            var (wOk, wErr) = await jb.WithdrawAsync(player, "bless", 1, bound: false).ConfigureAwait(false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(wOk, Is.True);
+                Assert.That(wErr, Is.Empty);
+                Assert.That(jb.GetBalance("r6", "bless"), Is.Zero);
+                Assert.That(player.Inventory!.GetItem(12), Is.Not.Null);
+            });
+
             var (depOk, depErr) = await jb.DepositAsync(player, "bless", 1, bound: false).ConfigureAwait(false);
             Assert.Multiple(() =>
             {
@@ -433,6 +442,59 @@ internal sealed class Batch57JewelBankTests
                 Assert.That(boundObservedAtSave, Is.True, "Binding marker must be applied BEFORE commit.");
                 Assert.That(jb.GetBalance("r9", "bound:bless"), Is.Zero);
                 Assert.That(player.Inventory!.Items.Single(i => i.Definition == BlessDef).Durability, Is.EqualTo(2));
+            });
+        }
+        finally
+        {
+            await player.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Bounded in-memory reference cache evicts older keys, yet the durable reference still blocks replays after eviction and after restart.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task FollowUp_CompletedReferenceRemainsIdempotentAfterCacheEvictionAndRestartAsync()
+    {
+        var world = CreateWorld();
+        var (player, _) = await world.EnterAsync().ConfigureAwait(false);
+        try
+        {
+            player.Account!.LoginName = "r-evict";
+            await AddBlessAsync(player, 12, 3).ConfigureAwait(false);
+            var store = new InMemoryStateStore();
+            var jb = CreateBank(store);
+            jb.Configuration!.MaxCompletedReferencesInMemory = 1;
+            jb.SavePlayerOutcome = _ => ValueTask.FromResult<bool?>(true);
+
+            var (d1, _) = await jb.DepositAsync(player, "bless", 1, bound: false, operationReference: "op-evict-1").ConfigureAwait(false);
+            var (d2, _) = await jb.DepositAsync(player, "bless", 1, bound: false, operationReference: "op-evict-2").ConfigureAwait(false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(d1, Is.True);
+                Assert.That(d2, Is.True);
+                Assert.That(jb.CachedCompletedReferenceCount, Is.EqualTo(1), "In-memory cache must stay bounded at 1.");
+            });
+
+            // op-evict-1 left the in-memory cache, yet must still be rejected by durable state.
+            var (replaySame, replaySameErr) = await jb.DepositAsync(player, "bless", 1, bound: false, operationReference: "op-evict-1").ConfigureAwait(false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(replaySame, Is.False);
+                Assert.That(replaySameErr, Is.EqualTo("duplicateOperation"));
+                Assert.That(jb.GetBalance("r-evict", "bless"), Is.EqualTo(2));
+            });
+
+            // Simulate server restart: brand-new JewelBankPlugIn pointing at the same durable store.
+            var restarted = CreateBank(store);
+            restarted.Configuration!.MaxCompletedReferencesInMemory = 1;
+            restarted.SavePlayerOutcome = _ => ValueTask.FromResult<bool?>(true);
+            var (replayRestart, replayRestartErr) = await restarted.DepositAsync(player, "bless", 1, bound: false, operationReference: "op-evict-1").ConfigureAwait(false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(restarted.CachedCompletedReferenceCount, Is.Zero);
+                Assert.That(replayRestart, Is.False);
+                Assert.That(replayRestartErr, Is.EqualTo("duplicateOperation"));
+                Assert.That(restarted.GetBalance("r-evict", "bless"), Is.EqualTo(2));
             });
         }
         finally
