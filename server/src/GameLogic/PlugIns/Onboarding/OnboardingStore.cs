@@ -178,6 +178,8 @@ public sealed class OnboardingStore
         return string.Equals(existingHolder, holder, StringComparison.Ordinal) ? OnboardingClaim.HeldBySame : OnboardingClaim.HeldByOther;
     }
 
+    private IHnmoPlayerStateRowBackend AccountBackend => (SharedAccountStore.Current as ISharedPersistenceContextProvider)?.RowBackend ?? this._rowBackend;
+
     /// <summary>
     /// Saves the data when it changed. The caller holds <see cref="Lock"/>.
     /// </summary>
@@ -190,7 +192,7 @@ public sealed class OnboardingStore
         }
 
         this._charSync.SaveChanges(this._rowBackend, FeatureCharacters, this.Data.Characters, JsonOptions, useDirtySetOnly: true);
-        this._accSync.SaveChanges(this._rowBackend, FeatureAccounts, this.Data.Accounts, JsonOptions, useDirtySetOnly: true);
+        this._accSync.SaveChanges(this.AccountBackend, FeatureAccounts, this.Data.Accounts, JsonOptions, useDirtySetOnly: true);
         this._owedSync.SaveChanges(this._rowBackend, FeatureOwed, this.Data.Owed, JsonOptions, useDirtySetOnly: true);
         if (this._savedActivatedAtUtc != this.Data.ActivatedAtUtc)
         {
@@ -221,8 +223,19 @@ public sealed class OnboardingStore
         data.Accounts = new Dictionary<string, OnboardingAccountState>(data.Accounts, StringComparer.OrdinalIgnoreCase);
         data.Owed = new Dictionary<string, List<OnboardingOwedReward>>(data.Owed, StringComparer.Ordinal);
 
+        var accountBackend = this.AccountBackend;
         var m1 = this._charSync.LoadOrMigrate(this._rowBackend, FeatureCharacters, data.Characters, JsonOptions);
-        var m2 = this._accSync.LoadOrMigrate(this._rowBackend, FeatureAccounts, data.Accounts, JsonOptions);
+        var m2 = this._accSync.LoadOrMigrate(accountBackend, FeatureAccounts, data.Accounts, JsonOptions);
+        if (!ReferenceEquals(accountBackend, this._rowBackend))
+        {
+            var localAccounts = new Dictionary<string, OnboardingAccountState>(StringComparer.OrdinalIgnoreCase);
+            this._accSync.LoadOrMigrate(this._rowBackend, FeatureAccounts, localAccounts, JsonOptions);
+            foreach (var (key, value) in localAccounts)
+            {
+                data.Accounts.TryAdd(key, value);
+            }
+        }
+
         var m3 = this._owedSync.LoadOrMigrate(this._rowBackend, FeatureOwed, data.Owed, JsonOptions);
         if (m1 || m2 || m3)
         {
