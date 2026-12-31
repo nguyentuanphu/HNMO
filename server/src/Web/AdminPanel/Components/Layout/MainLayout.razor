@@ -559,7 +559,7 @@
     clearPending();
     if (savedScroll !== null) {
       const s = scroller();
-      if (s && Math.abs(s.scrollTop - savedScroll) > 4) {
+      if (s && s.scrollTop < 4 && savedScroll > 4) {
         s.scrollTop = savedScroll;
       }
       savedScroll = null;
