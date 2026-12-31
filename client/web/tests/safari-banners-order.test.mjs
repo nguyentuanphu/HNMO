@@ -359,15 +359,11 @@ test('beforeinstallprompt is captured early and #touchInstall waits until lobby,
     assert.match(hint.textContent, /Put HNMO on your home screen/);
     assert.equal(hint.classList.contains('corner'), false);
 
-    // 5. Quick Play button at bottom-center shifts #touchInstall to corner so they do not collide.
-    const qp = env.doc.createElement('button');
-    qp.id = 'quickPlay';
-    env.servers.append(qp);
+    // 5. Flat HTML #quickPlay / #servers is removed: #touchInstall stays cleanly centered in the 3D lobby.
     notify();
-    assert.equal(hint.classList.contains('corner'), true);
+    assert.equal(hint.classList.contains('corner'), false);
 
-    // 6. Character-select lobby across all 4 seasons (s6, s9, arena, classic): stays cleanly centered when #quickPlay closes.
-    qp.remove();
+    // 6. Character-select lobby across all 4 seasons (s6, s9, arena, classic): stays cleanly centered.
     env.servers.hidden = true;
     env.characters.hidden = false;
     env.body.classList.add('character-stage');

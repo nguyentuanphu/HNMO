@@ -832,7 +832,6 @@ async function compileMainModule({ overrides } = {}) {
       assert.match(src, markerRe, 'main.ts end-of-startGame marker found');
       const injected = `
 (globalThis as Record<string, unknown>).__covMainTemp = {
-  withQuickPlay,
   getQuickPlayCharacter: () => quickPlayCharacter,
   setQuickPlayCharacter: (val: string | null) => { quickPlayCharacter = val; },
   state,
@@ -1002,79 +1001,21 @@ export class AnimatedModel {
 });
 
 // ---------------------------------------------------------------------------
-// 288. client/web/src/main.ts :: withQuickPlay
+// 288. client/web/src/main.ts :: flat HTML #quickPlay / withQuickPlay removed
 // ---------------------------------------------------------------------------
-test('288. main.ts :: withQuickPlay manages #quickPlay button across seasons, EN/VI, and quickPlayCharacter handoff', async () => {
-  await withBrowserGlobals({ autoCreateIds: true, fetch: makeDataFetch() }, async (env) => {
+test('288. main.ts :: flat HTML #quickPlay / withQuickPlay and #servers are removed while quickPlayCharacter handoff remains', async () => {
+  await withBrowserGlobals({ autoCreateIds: true, fetch: makeDataFetch() }, async () => {
     const mainMod = await compileMainModule();
-    const { withQuickPlay, getQuickPlayCharacter, setQuickPlayCharacter, setLanguage } = mainMod.__cov;
-
-    const makeSource = (initialServers) => {
-      let list = [...initialServers];
-      const subs = new Set();
-      let resolvePick;
-      const choice = new Promise((res) => { resolvePick = res; });
-      return {
-        servers: () => list,
-        subscribe: (fn) => { subs.add(fn); return () => subs.delete(fn); },
-        pick: (srv) => resolvePick(srv),
-        pushServers: (next) => { list = next; for (const fn of subs) fn(); },
-        choice,
-      };
-    };
-
-    // Null quick play passes choice straight through without creating a button.
-    const container = env.doc.createElement('div');
-    const nullSrc = makeSource([]);
-    const dummySrv = { id: 0, load: 10, season: 's6', column: 's6', connect: { host: '127.0.0.1', port: 55901 }, meta: {} };
-    const nullPromise = withQuickPlay(container, nullSrc, nullSrc.choice, null);
-    assert.equal(container.querySelector('#quickPlay'), null);
-    nullSrc.pick(dummySrv);
-    assert.equal(await nullPromise, dummySrv);
-
-    // Appears when matching server arrives, updates in EN/VI, sets quickPlayCharacter when clicked.
-    for (const season of ['s6', 's9', 'arena', 'classic']) {
-      setQuickPlayCharacter(null);
-      const srv = {
-        id: 2,
-        load: 45,
-        season,
-        column: season,
-        connect: { host: '127.0.0.1', port: 55903 },
-        meta: { worldLabel: 'Atlas', vipOnly: true, pvpEnabled: false },
-      };
-      const otherSrv = { id: 3, load: 10, season, column: season, connect: { host: '127.0.0.1', port: 55904 }, meta: {} };
-      const src = makeSource([otherSrv]);
-
-      await setLanguage('en');
-      const pEn = withQuickPlay(container, src, src.choice, { username: 'u', column: season, serverId: 2, character: 'HeroQuick' });
-      assert.equal(container.querySelector('#quickPlay'), null, 'hidden before server appears');
-
-      src.pushServers([otherSrv, srv]);
-      const btn = container.querySelector('#quickPlay');
-      assert.ok(btn, `${season} quickPlay button appears`);
-      assert.match(btn.innerHTML, /Play now/);
-      assert.match(btn.innerHTML, /HeroQuick/);
-      assert.match(btn.innerHTML, /Atlas-3/);
-
-      btn.click();
-      assert.equal(await pEn, srv);
-      assert.equal(getQuickPlayCharacter(), 'HeroQuick');
-      assert.equal(container.querySelector('#quickPlay'), null, 'cleaned up after resolve');
-
-      // Vietnamese + choosing a different server does NOT set quickPlayCharacter.
-      setQuickPlayCharacter(null);
-      await setLanguage('vi');
-      const srcVi = makeSource([srv, otherSrv]);
-      const pVi = withQuickPlay(container, srcVi, srcVi.choice, { username: 'u', column: season, serverId: 2, character: 'HeroQuick' });
-      const btnVi = container.querySelector('#quickPlay');
-      assert.match(btnVi.innerHTML, /Chơi ngay/);
-      srcVi.pushServers([otherSrv]);
-      assert.equal(container.querySelector('#quickPlay'), null, 'removed when server disappears');
-      srcVi.pick(otherSrv);
-      assert.equal(await pVi, otherSrv);
-      assert.equal(getQuickPlayCharacter(), null);
-    }
+    const { getQuickPlayCharacter, setQuickPlayCharacter } = mainMod.__cov;
+    assert.equal(getQuickPlayCharacter(), null);
+    setQuickPlayCharacter('HeroQuick');
+    assert.equal(getQuickPlayCharacter(), 'HeroQuick');
+    setQuickPlayCharacter(null);
+    assert.equal(getQuickPlayCharacter(), null);
+    const mainSrc = fs.readFileSync(path.resolve(__dirname, '../src/main.ts'), 'utf8');
+    assert.doesNotMatch(mainSrc, /function withQuickPlay\b/);
+    assert.doesNotMatch(mainSrc, /mountSeasonChooser\b/);
+    assert.doesNotMatch(mainSrc, /ui\.servers\b/);
   });
 });
 
