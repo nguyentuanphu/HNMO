@@ -48,12 +48,12 @@ internal class JewelTests
     /// <param name="roll">The drawn number.</param>
     /// <param name="outcome">The expected outcome.</param>
     /// <param name="expected">The expected level.</param>
-    [TestCase(6, true, 0.75, Succeeded, 7)]
-    [TestCase(6, true, 0.7501, Failed, 5)]
-    [TestCase(6, false, 0.5, Succeeded, 7)]
-    [TestCase(6, false, 0.5001, Failed, 5)]
-    [TestCase(8, false, 0.5, Succeeded, 9)]
-    [TestCase(8, true, 0.7501, Failed, 0)]
+    [TestCase(6, true, 0.7499, Succeeded, 7)]
+    [TestCase(6, true, 0.75, Failed, 5)]
+    [TestCase(6, false, 0.4999, Succeeded, 7)]
+    [TestCase(6, false, 0.5, Failed, 5)]
+    [TestCase(8, false, 0.4999, Succeeded, 9)]
+    [TestCase(8, true, 0.75, Failed, 0)]
     [TestCase(7, false, 0.9, Failed, 0)]
     [TestCase(1, false, 0.9, Failed, 0)]
     [TestCase(0, false, 0.9, Failed, 0)]
@@ -90,7 +90,7 @@ internal class JewelTests
     [Test]
     public void LifeAddsAnOption()
     {
-        var single = new ScriptedRandomSource(0.5, 0);
+        var single = new ScriptedRandomSource(0.4999, 0);
         Assert.That(OptionUpgrade.Life.Add(["a"], single), Is.EqualTo((Succeeded, "a")));
         Assert.That(single.Draws, Is.EqualTo(new[] { "double", "int 0..1" }));
 
@@ -111,7 +111,7 @@ internal class JewelTests
     /// <param name="outcome">The expected outcome.</param>
     /// <param name="expected">The expected level.</param>
     [TestCase(3, 7, 7, 0.9, Failed, 0)]
-    [TestCase(3, 7, 7, 0.5, Succeeded, 4)]
+    [TestCase(3, 7, 7, 0.4999, Succeeded, 4)]
     [TestCase(4, 4, 7, 0, Rejected, 4)]
     [TestCase(5, 4, 7, 0, Rejected, 5)]
     [TestCase(4, 0, 7, 0.2, Succeeded, 5)]
@@ -147,7 +147,7 @@ internal class JewelTests
     public void HarmonySelectsByWeight(int roll, string expected)
     {
         HarmonyCandidate<string>[] candidates = [new("1", 30, 1), new("2", 30, 1), new("4", 20, 6, ReducedRequirement.Agility), new("6", 15, 9), new("7", 10, 10)];
-        var random = new ScriptedRandomSource(0.5, roll);
+        var random = new ScriptedRandomSource(0.4999, roll);
         var (outcome, added) = HarmonyJewel.Apply(true, 9, 120, 0, candidates, random);
         Assert.That(outcome, Is.EqualTo(Succeeded));
         Assert.That(added?.Option, Is.EqualTo(expected));
@@ -182,7 +182,7 @@ internal class JewelTests
     /// <summary>The host can change the chance.</summary>
     [Test]
     public void HarmonyWithAnotherChance()
-        => Assert.That(HarmonyJewel.Apply(true, 0, 0, 0, [new HarmonyCandidate<string>("1", 1, 0)], new ScriptedRandomSource(0.7, 0), 0.7).Outcome, Is.EqualTo(Succeeded));
+        => Assert.That(HarmonyJewel.Apply(true, 0, 0, 0, [new HarmonyCandidate<string>("1", 1, 0)], new ScriptedRandomSource(0.6999, 0), 0.7).Outcome, Is.EqualTo(Succeeded));
 
     /// <summary>A refine stone goes to the next defined level, or back to the lowest one (UPG-REFINE-001).</summary>
     /// <param name="isHigher">If set to <c>true</c>, it is the Higher Refine Stone.</param>
@@ -190,11 +190,11 @@ internal class JewelTests
     /// <param name="roll">The drawn number.</param>
     /// <param name="outcome">The expected outcome.</param>
     /// <param name="expected">The expected level.</param>
-    [TestCase(true, 12, 0.8001, Failed, 9)]
-    [TestCase(true, 12, 0.8, Succeeded, 13)]
+    [TestCase(true, 12, 0.8, Failed, 9)]
+    [TestCase(true, 12, 0.7999, Succeeded, 13)]
     [TestCase(true, 9, 0.1, Succeeded, 11)]
-    [TestCase(false, 11, 0.2, Succeeded, 12)]
-    [TestCase(false, 11, 0.2001, Failed, 9)]
+    [TestCase(false, 11, 0.1999, Succeeded, 12)]
+    [TestCase(false, 11, 0.2, Failed, 9)]
     [TestCase(true, 13, 0, Rejected, 13)]
     [TestCase(true, null, 0, Rejected, null)]
     public void RefineStones(bool isHigher, int? level, double roll, ConsumeOutcome outcome, int? expected)

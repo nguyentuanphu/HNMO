@@ -148,7 +148,7 @@ internal class DropItemTests
     {
         var options = Enumerable.Range(0, 3).Select(_ => new DropOption(ItemOptionKind.Wing)).ToArray();
         var definition = new DropItemDefinition { OptionPools = [new(options, 0.5f, 4), new([Luck], 1, 1, false)] };
-        var random = new ScriptedRandomSource(0, 0.4, 2, 0, 0.6, 0.4, 0, 0, 0.5, 0, 0);
+        var random = new ScriptedRandomSource(0, 0.4, 2, 0, 0.6, 0.4, 0, 0, 0.4999, 0, 0);
 
         var item = Generate(random, SpecialItemType.RandomItem, 0, definition)!;
 
@@ -459,7 +459,7 @@ internal class DropItemTests
     public void AUsedUpPoolStillDrawsTheChanceUntilItSucceeds()
     {
         var definition = new DropItemDefinition { OptionPools = [new([Luck], 0.5f, 6)] };
-        var random = new ScriptedRandomSource(0, 0.6, 0.5, 0, 0, 0.6, 0.5);
+        var random = new ScriptedRandomSource(0, 0.6, 0.4999, 0, 0, 0.6, 0.4999);
 
         var item = Generate(random, SpecialItemType.RandomItem, 0, definition)!;
 

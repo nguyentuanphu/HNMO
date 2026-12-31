@@ -41,7 +41,7 @@ internal class RandomSourceTests
         var random = new ScriptedRandomSource(0.999999, 0.0, 0.25);
         var results = new[] { 0.0, 1.0, -0.05, 0.25 }.Select(chance => random.NextRandomBool(chance)).ToArray();
 
-        Assert.That(results, Is.EqualTo(new[] { false, true, false, true }));
+        Assert.That(results, Is.EqualTo(new[] { false, true, false, false }));
         Assert.That(random.Draws, Is.EqualTo(new[] { "double", "double", "double" }));
     }
 

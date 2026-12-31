@@ -102,10 +102,10 @@ public sealed class DefaultDropGenerator
         {
             var whole = Math.Floor(itemRate - 1.0);
             var repetitions = whole + (this.Randomizer.NextRandomBool(itemRate - 1.0 - whole) ? 1 : 0);
-            var repeatGuaranteed = guaranteedOwn as List<DropGroupRule> ?? [.. guaranteedOwn];
             for (var i = 0; i < repetitions; i++)
             {
-                this.GenerateDrops(kill, repeatGuaranteed, repeatByChance, items, protectedItems: null, questGroups: null);
+                // Guaranteed boss drops and quest drops must come at most once per kill at every rate.
+                this.GenerateDrops(kill, [], repeatByChance, items, protectedItems: null, questGroups: null);
             }
         }
         else if (itemRate < 1.0 - RateTolerance)

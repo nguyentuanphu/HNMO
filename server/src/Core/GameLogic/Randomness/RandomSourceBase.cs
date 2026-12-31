@@ -24,7 +24,7 @@ public abstract class RandomSourceBase : IRandomSource
     public bool NextRandomBool(int chance, int basis) => this.NextInt(0, basis) < chance;
 
     /// <inheritdoc />
-    public bool NextRandomBool(double chance) => chance != 0.0 && this.NextDouble() <= chance;
+    public bool NextRandomBool(double chance) => chance != 0.0 && this.NextDouble() < chance;
 
     /// <inheritdoc />
     public abstract int NextInt(int min, int max);

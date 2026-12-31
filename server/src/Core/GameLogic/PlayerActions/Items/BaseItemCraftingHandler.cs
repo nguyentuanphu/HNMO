@@ -150,6 +150,9 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
                 player.Logger.LogWarning("There was no place in the crafting window for the new item {Item}; placed it in the inventory.", item);
                 player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(item));
                 ItemExpirySender.QueueItemExpiry(player, item);
+                player.ShowMessage(() => player.GetText(
+                    "Your crafting window was full; the mixed item was placed in your inventory.",
+                    "Cửa sổ ghép đồ đã đầy; vật phẩm ghép được chuyển vào túi đồ của bạn."));
                 continue;
             }
 
@@ -165,6 +168,9 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
                 }
 
                 player.Logger.LogWarning("There was no place in the crafting window or inventory for the new item {Item}; queued it as pending.", item);
+                player.ShowMessage(() => player.GetText(
+                    "Your inventory is full; your mixed item is saved and will arrive next time you log in with free space.",
+                    "Túi đồ đã đầy; vật phẩm ghép đã được lưu và sẽ về túi khi bạn đăng nhập lại có ô trống."));
                 continue;
             }
 

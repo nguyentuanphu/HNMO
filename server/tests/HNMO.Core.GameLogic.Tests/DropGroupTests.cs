@@ -313,7 +313,8 @@ internal class DropGroupTests
     }
 
     [TestCase(80, 0, 0, 1500)]
-    [TestCase(80, 2500, 0.25, 120_000)]
+    [TestCase(80, 2500, 0.2499, 120_000)]
+    [TestCase(80, 2500, 0.25, 1500)]
     [TestCase(80, 2500, 0.26, 1500)]
     [TestCase(0, 2500, 0.1, 1500)]
     public void TheMoneyTableSometimesCountsTheMonsterLevel(int level, int chance, double roll, int expected)
@@ -366,25 +367,30 @@ internal class DropGroupTests
         Assert.That((Numbers(result).Single(), result.Money), Is.EqualTo((1, 0u)));
     }
 
-    /// <summary>A multiplier above 1 repeats all drops: once for each whole number and by chance for the rest.</summary>
+    /// <summary>A multiplier above 1 repeats non-guaranteed drops: once for each whole number and by chance for the rest.</summary>
     /// <param name="multiplier">The multiplier.</param>
     /// <param name="roll">The answer of the draw for the rest, if there is a rest.</param>
     /// <param name="expected">The number of items.</param>
     [TestCase(1.00005, null, 1)]
     [TestCase(3, null, 3)]
-    [TestCase(2.25, 0.25, 3)]
+    [TestCase(2.25, 0.2499, 3)]
+    [TestCase(2.25, 0.25, 2)]
     [TestCase(2.25, 0.26, 2)]
-    [TestCase(1.5, 0.5, 2)]
+    [TestCase(1.5, 0.4999, 2)]
+    [TestCase(1.5, 0.5, 1)]
     public void AHigherItemRateRepeatsTheDrops(double multiplier, double? roll, int expected)
     {
         double[] rest = roll is { } value ? [value] : [];
-        var random = new ScriptedRandomSource([0, .. rest, .. new double[expected - 1]]);
+        var extraDraws = Enumerable.Repeat(new[] { 0.0, 0.0 }, expected - 1).SelectMany(x => x);
+        var random = new ScriptedRandomSource([0, 0, .. rest, .. extraDraws]);
 
         var result = Generator(random).GenerateItemDrops(
-            new MonsterKill { Monster = new DropMonster { DropItemGroups = [GroupOf(1, 1)] }, Rates = new DropRates { ServerItems = multiplier } });
+            new MonsterKill { Monster = new DropMonster { DropItemGroups = [GroupOf(1, 0.5)] }, Rates = new DropRates { ServerItems = multiplier } });
 
         Assert.That(result.Items, Has.Count.EqualTo(expected));
-        Assert.That(random.Draws, Is.EqualTo(new[] { "int 0..1" }.Concat(rest.Select(_ => "double")).Concat(Enumerable.Repeat("int 0..1", expected - 1))));
+        Assert.That(
+            random.Draws,
+            Is.EqualTo(new[] { "double", "int 0..1" }.Concat(rest.Select(_ => "double")).Concat(Enumerable.Repeat(new[] { "double", "int 0..1" }, expected - 1).SelectMany(x => x))));
     }
 
     [Test]
@@ -403,10 +409,10 @@ internal class DropGroupTests
     public void TheMoneyTableIsRolledOnceForAKill()
     {
         var money = new DropGroupRule { Chance = 1, ItemType = SpecialItemType.Money };
-        var random = new ScriptedRandomSource(0, 1500, 0.5, 0);
+        var random = new ScriptedRandomSource(0, 0, 1500, 0.4999, 0, 0, 0, 0, 0, 0);
         var kill = new MonsterKill
         {
-            Monster = new DropMonster { MaximumItemDrops = 3, DropItemGroups = [money, money, GroupOf(1, 1)] },
+            Monster = new DropMonster { MaximumItemDrops = 3, DropItemGroups = [money, money, GroupOf(1, 0.5)] },
             Rates = new DropRates { MapItems = 1.5 },
             ZenTable = new ZenTableEntry(1000, 2000),
         };
@@ -414,7 +420,7 @@ internal class DropGroupTests
         var result = Generator(random).GenerateItemDrops(kill);
 
         Assert.That(result.Money, Is.EqualTo(1500));
-        Assert.That(random.Draws, Is.EqualTo(new[] { "int 0..1", "int 1000..2001", "double", "int 0..1" }));
+        Assert.That(random.Draws, Is.EqualTo(new[] { "double", "int 0..1", "int 1000..2001", "double", "double", "int 0..1", "double", "int 0..1", "double", "int 0..1" }));
     }
 
     [Test]
@@ -447,7 +453,7 @@ internal class DropGroupTests
     [Test]
     public void ALowerItemRateDropsSomeItemsOnly()
     {
-        var random = new ScriptedRandomSource(0.1, 0, 0.4, 0, 0.6, 0, 0.26, 0.25, 0.9);
+        var random = new ScriptedRandomSource(0.1, 0, 0.4, 0, 0.6, 0, 0.25, 0.24, 0.9);
         var monster = new DropMonster { MaximumItemDrops = 3, DropItemGroups = [GroupOf(1, 0.25), GroupOf(2, 0.25), GroupOf(3, 0.25)] };
 
         var result = Generator(random).GenerateItemDrops(
@@ -474,8 +480,8 @@ internal class DropGroupTests
     {
         var rates = new DropRates { MapItems = 2, BonusItems = bonus, HappyHourItems = happyHour };
 
-        var result = Generator(new ScriptedRandomSource(new double[expected])).GenerateItemDrops(
-            new MonsterKill { Monster = new DropMonster { DropItemGroups = [GroupOf(1, 1)] }, Rates = rates });
+        var result = Generator(new ScriptedRandomSource(new double[expected * 2])).GenerateItemDrops(
+            new MonsterKill { Monster = new DropMonster { DropItemGroups = [GroupOf(1, 0.5)] }, Rates = rates });
 
         Assert.That(result.Items, Has.Count.EqualTo(expected));
     }
