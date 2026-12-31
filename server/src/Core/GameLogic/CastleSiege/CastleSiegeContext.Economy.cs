@@ -306,6 +306,7 @@ public partial class CastleSiegeContext
         bool? committed;
         try
         {
+            using var saveScope = player.PrepareSaveScope();
             committed = await player.LeaveIfUnknownAsync(await player.PersistenceContext.SavePairAtomicallyAsync(tributeContext).ConfigureAwait(false)).ConfigureAwait(false);
         }
         catch (NotSupportedException ex)

@@ -1071,6 +1071,10 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     /// <returns><c>false</c> if it wasn't saved.</returns>
     internal ValueTask<bool> SaveProgressAfterMixAsync() => this._persistence.SaveAsync(ignoreDefer: true);
 
+    /// <summary>Temporarily attaches items in <see cref="TemporaryStorage"/> to the inventory with <see cref="StorageLayout.NoSlot"/> for the duration of a direct context save.</summary>
+    /// <returns>A scope that restores the temporary items when disposed, or <c>null</c> when nothing had to be attached.</returns>
+    internal IDisposable? PrepareSaveScope() => this.AttachTemporaryItemsForSave();
+
     /// <summary>Records that the coin baseline for <paramref name="account"/> was established explicitly during login or load.</summary>
     /// <param name="account">The account whose baseline is known.</param>
     internal void MarkCoinBaselineKnown(Account account) => this._baselineAccount = account;
