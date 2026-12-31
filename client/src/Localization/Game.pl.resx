@@ -1611,7 +1611,7 @@
     <value>Z</value>
   </data>
   <data name="Obtained %d Exp" xml:space="preserve">
-    <value>Zdobyto %d EXP</value>
+    <value>Zdobyto %llu EXP</value>
   </data>
   <data name="Hero" xml:space="preserve">
     <value>Bohater</value>
@@ -4995,7 +4995,7 @@
     <value>Mistrzowskie drzewo umiejętności (A)</value>
   </data>
   <data name="Master EXP achievement %d" xml:space="preserve">
-    <value>Mistrzowskie osiągnięcie EXP %d</value>
+    <value>Mistrzowskie osiągnięcie EXP %llu</value>
   </data>
   <data name="Peace: %d" xml:space="preserve">
     <value>Pokój: %d</value>

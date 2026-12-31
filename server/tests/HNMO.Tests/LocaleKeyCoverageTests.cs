@@ -14,62 +14,27 @@ using NUnit.Framework;
 
 /// <summary>
 /// Guards against adding new English localization keys in the desktop game, launcher, or AdminPanel
-/// without adding them to the other language files (baseline-guarded for pre-existing legacy gaps).
+/// without adding them to the Vietnamese file (baseline-guarded for pre-existing legacy gaps). HNMO supports English and
+/// Vietnamese (owner, 2026-12-31).
 /// </summary>
 [TestFixture]
 public sealed class LocaleKeyCoverageTests
 {
     private static readonly IReadOnlyDictionary<string, int> DesktopMissingBaselines = new Dictionary<string, int>(StringComparer.Ordinal)
     {
-        ["Game.de.resx"] = 212,
-        ["Game.es.resx"] = 256,
-        ["Game.id.resx"] = 257,
-        ["Game.ja.resx"] = 714,
-        ["Game.pl.resx"] = 125,
-        ["Game.pt.resx"] = 256,
-        ["Game.ru.resx"] = 257,
-        ["Game.tl.resx"] = 257,
-        ["Game.uk.resx"] = 257,
         ["Game.vi.resx"] = 1142,
-        ["Game.zh-CN.resx"] = 2888,
-        ["Game.zh-TW.resx"] = 257,
-        ["Dialog.de.resx"] = 0,
-        ["Dialog.es.resx"] = 1,
-        ["Dialog.pl.resx"] = 0,
-        ["Dialog.pt.resx"] = 1,
         ["Dialog.vi.resx"] = 0,
-        ["Editor.de.resx"] = 212,
-        ["Editor.es.resx"] = 1821,
-        ["Editor.id.resx"] = 1821,
-        ["Editor.pl.resx"] = 574,
-        ["Editor.pt.resx"] = 1821,
-        ["Editor.ru.resx"] = 1821,
-        ["Editor.tl.resx"] = 1821,
-        ["Editor.uk.resx"] = 1821,
         ["Editor.vi.resx"] = 0,
-        ["Editor.zh-TW.resx"] = 1821,
-        ["Metadata.de.resx"] = 0,
-        ["Metadata.es.resx"] = 0,
-        ["Metadata.id.resx"] = 0,
-        ["Metadata.pl.resx"] = 0,
-        ["Metadata.pt.resx"] = 0,
-        ["Metadata.ru.resx"] = 0,
-        ["Metadata.tl.resx"] = 0,
-        ["Metadata.uk.resx"] = 0,
         ["Metadata.vi.resx"] = 0,
-        ["Metadata.zh-TW.resx"] = 0,
     };
 
     private static readonly IReadOnlyDictionary<string, int> AdminPanelMissingBaselines = new Dictionary<string, int>(StringComparer.Ordinal)
     {
-        ["Resources.de.resx"] = 1263,
-        ["Resources.pt-BR.resx"] = 1295,
         ["Resources.vi.resx"] = 0,
-        ["Resources.zh-CN.resx"] = 1227,
     };
 
     /// <summary>
-    /// Verifies that no new English keys in <c>client/src/Localization/*.en.resx</c> are missing from other languages.
+    /// Verifies that no new English keys in <c>client/src/Localization/*.en.resx</c> are missing in Vietnamese.
     /// </summary>
     [Test]
     public void DesktopLocalization_NoNewMissingKeysComparedToEnglish()
@@ -82,14 +47,9 @@ public sealed class LocaleKeyCoverageTests
         {
             var enPath = Path.Combine(dir, $"{group}.en.resx");
             var enKeys = ReadResxKeys(enPath);
-            foreach (var file in Directory.GetFiles(dir, $"{group}.*.resx"))
+            foreach (var file in Directory.GetFiles(dir, $"{group}.vi.resx"))
             {
                 var name = Path.GetFileName(file);
-                if (name.Equals($"{group}.en.resx", StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
                 var keys = ReadResxKeys(file);
                 var missingCount = enKeys.Count(k => !keys.Contains(k));
                 var baseline = DesktopMissingBaselines.TryGetValue(name, out var b) ? b : 0;
@@ -104,7 +64,7 @@ public sealed class LocaleKeyCoverageTests
     }
 
     /// <summary>
-    /// Verifies that no new English keys in <c>AdminPanel/Properties/Resources.resx</c> are missing from other languages.
+    /// Verifies that no new English keys in <c>AdminPanel/Properties/Resources.resx</c> are missing in Vietnamese.
     /// </summary>
     [Test]
     public void AdminPanelLocalization_NoNewMissingKeysComparedToEnglish()
@@ -114,7 +74,7 @@ public sealed class LocaleKeyCoverageTests
         var enKeys = ReadResxKeys(Path.Combine(dir, "Resources.resx"));
         var failures = new List<string>();
 
-        foreach (var file in Directory.GetFiles(dir, "Resources.*.resx"))
+        foreach (var file in Directory.GetFiles(dir, "Resources.vi.resx"))
         {
             var name = Path.GetFileName(file);
             var keys = ReadResxKeys(file);

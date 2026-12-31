@@ -601,7 +601,7 @@
     <value>Wrong Security Code.</value>
   </data>
   <data name="UsingThisItemNotImplemented" xml:space="preserve">
-    <value>Using this item is not implemented.</value>
+    <value>This item can't be used directly. It is for mixes, quests, events or NPCs.</value>
   </data>
   <data name="ItemUnknown" xml:space="preserve">
     <value>Item Unknown</value>
@@ -1400,5 +1400,44 @@ Inventory Extensions: {18}</value>
   </data>
   <data name="CharacterClassRequiresLevelFormat" xml:space="preserve">
     <value>{0}: a character of level {1} is needed first.</value>
+  </data>
+  <data name="ItemHasNoUsesLeft" xml:space="preserve">
+    <value>{0} has no uses left.</value>
+  </data>
+  <data name="BoostOnlyForMasterExperience" xml:space="preserve">
+    <value>This seal only raises master experience, which your character doesn't earn yet. Keep it for the master levels.</value>
+  </data>
+  <data name="BoostOnlyForNormalExperience" xml:space="preserve">
+    <value>Your character earns master experience now, and this seal only raises normal experience. Use a Master Seal instead.</value>
+  </data>
+  <data name="JewelNeedsAnItem" xml:space="preserve">
+    <value>Drop this jewel on an item in your inventory to use it.</value>
+  </data>
+  <data name="JewelNotOnWornItem" xml:space="preserve">
+    <value>Take the item off first, then use the jewel on it.</value>
+  </data>
+  <data name="JewelDoesNotFitItem" xml:space="preserve">
+    <value>This jewel can't be used on that item. The jewel is kept.</value>
+  </data>
+  <data name="SkillNotAvailableHere" xml:space="preserve">
+    <value>This skill isn't available in this season.</value>
+  </data>
+  <data name="SkillAlreadyLearned" xml:space="preserve">
+    <value>You already know this skill.</value>
+  </data>
+  <data name="SkillNotForYourClass" xml:space="preserve">
+    <value>Your class can't learn this skill.</value>
+  </data>
+  <data name="SkillRequirementsNotMet" xml:space="preserve">
+    <value>You can't learn this skill yet. Needed: {0}.</value>
+  </data>
+  <data name="LifeStoneNotUsableNow" xml:space="preserve">
+    <value>A Life Stone can only be placed during the Castle Siege, by a guild that takes part, and only one per guild.</value>
+  </data>
+  <data name="AlreadyOnThisMap" xml:space="preserve">
+    <value>You are already there.</value>
+  </data>
+  <data name="CharmWorksInInventory" xml:space="preserve">
+    <value>{0} works while it is in your inventory. You don't need to use it.</value>
   </data>
 </root>
