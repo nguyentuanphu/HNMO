@@ -2527,13 +2527,30 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
                 return;
             }
 
+            var initialMap = this.CurrentMap;
+            var initialDuelRoom = this.DuelRoom;
             _ = DetachedTask.Run(async () =>
             {
                 await Task.Delay(500).ConfigureAwait(false);
-                if (attackable.IsAlive)
+                if (!attackable.IsAlive)
                 {
-                    await attackable.ReflectDamageAsync(this, (uint)reflectedDamage).ConfigureAwait(false);
+                    return;
                 }
+
+                if (initialMap is null || this.CurrentMap != initialMap || attackable.CurrentMap != initialMap)
+                {
+                    return;
+                }
+
+                if (initialDuelRoom is not null
+                    && (this.DuelRoom != initialDuelRoom
+                        || initialDuelRoom.State != DuelState.DuelStarted
+                        || (attackable is Player attackerPlayer && attackerPlayer.DuelRoom != initialDuelRoom)))
+                {
+                    return;
+                }
+
+                await attackable.ReflectDamageAsync(this, (uint)reflectedDamage).ConfigureAwait(false);
             });
         }
     }

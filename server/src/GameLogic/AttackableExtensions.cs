@@ -412,7 +412,8 @@ public static class AttackableExtensions
             dmg = 0;
         }
 
-        return defender.GetHitInfo((uint)dmg, attributes, attacker, (uint)manaToll, skill, (uint)petDamage);
+        dmg = Math.Max(0, dmg);
+        return defender.GetHitInfo((uint)dmg, attributes, attacker, (uint)Math.Max(0, manaToll), skill, (uint)Math.Max(0, petDamage));
     }
 
     /// <summary>

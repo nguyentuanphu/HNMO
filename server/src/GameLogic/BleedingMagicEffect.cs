@@ -75,10 +75,13 @@ public sealed class BleedingMagicEffect : MagicEffect
                 return;
             }
 
+            var healthBefore = Math.Max(0f, this.Owner.Attributes[Stats.CurrentHealth]);
             await this.Owner.ApplyBleedingDamageAsync(this.Attacker, (uint)this._damage).ConfigureAwait(false);
-            if (this._drainer is { IsAlive: true, Attributes: { } attributes })
+            var healthAfter = Math.Max(0f, this.Owner.Attributes[Stats.CurrentHealth]);
+            var actualDamage = healthBefore > healthAfter ? (uint)(healthBefore - healthAfter) : 0u;
+            if (actualDamage > 0 && this._drainer is { IsAlive: true, Attributes: { } attributes })
             {
-                attributes.Restore(Stats.CurrentHealth, Stats.MaximumHealth, (uint)this._damage);
+                attributes.Restore(Stats.CurrentHealth, Stats.MaximumHealth, actualDamage);
             }
         }
         catch (Exception ex)

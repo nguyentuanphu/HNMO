@@ -319,11 +319,19 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
         {
             foreach (var stack in remainingStacks)
             {
-                if (!await player.TemporaryStorage!.AddItemAsync(stack.ItemSlot, stack).ConfigureAwait(false)
-                    && !await player.TemporaryStorage.AddItemAsync(stack).ConfigureAwait(false))
+                if (await player.TemporaryStorage!.AddItemAsync(stack.ItemSlot, stack).ConfigureAwait(false)
+                    || await player.TemporaryStorage.AddItemAsync(stack).ConfigureAwait(false))
                 {
-                    player.Logger.LogError("No place for the rest of the stack {0} after the mix.", stack);
+                    continue;
                 }
+
+                if (player.Inventory is not null && await player.Inventory.AddItemAsync(stack).ConfigureAwait(false))
+                {
+                    await player.InvokeViewPlugInAsync<Views.Inventory.IItemAppearPlugIn>(p => p.ItemAppearAsync(stack)).ConfigureAwait(false);
+                    continue;
+                }
+
+                player.Logger.LogError("No place for the rest of the stack {0} after the mix.", stack);
             }
         }
 
