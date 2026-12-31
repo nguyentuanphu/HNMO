@@ -4,13 +4,18 @@
 
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
+using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using HNMO.DataModel;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.PlayerActions.PlayerStore;
 using HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
+using HNMO.GameLogic.PlugIns.GameplayRules;
 using HNMO.GameLogic.Views.Inventory;
+using HNMO.Interfaces;
+using HNMO.Persistence;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -33,6 +38,11 @@ public class DismantleChatCommandArgs : ArgumentsBase
 public sealed class DismantleChatCommandPlugIn : ChatCommandPlugInBase<DismantleChatCommandArgs>
 {
     private const string Command = "/dismantle";
+    private static readonly TimeSpan ConfirmWindow = TimeSpan.FromSeconds(15);
+    private static readonly ConcurrentDictionary<(Guid CharacterId, byte Slot, Guid ItemId), DateTimeOffset> PendingConfirmations = new();
+
+    /// <summary>Gets or sets the clock delegate (tests).</summary>
+    internal static Func<DateTimeOffset> UtcNow { get; set; } = static () => DateTimeOffset.UtcNow;
 
     /// <inheritdoc />
     public override string Key => Command;
@@ -89,18 +99,47 @@ public sealed class DismantleChatCommandPlugIn : ChatCommandPlugInBase<Dismantle
                 || (item.ItemOptions?.Any(o => o.ItemOption?.OptionType == ItemOptionTypes.Excellent) ?? false);
         }
 
-        return def.Group == 12
-            && def.Name.ValueInNeutralLanguageAsSpan.Contains("Wing", StringComparison.OrdinalIgnoreCase);
+        return def.ItemSlot?.ItemSlots.Contains(InventoryConstants.WingsSlot) == true
+            && (item.Level >= 1
+                || item.SocketCount > 0
+                || (item.ItemSetGroups?.Count ?? 0) > 0
+                || (item.ItemOptions?.Any(o => o.ItemOption?.OptionType == ItemOptionTypes.Excellent) ?? false)
+                || def.Group == 12);
     }
 
     /// <inheritdoc />
-    protected override async ValueTask DoHandleCommandAsync(Player player, DismantleChatCommandArgs arguments)
+    protected override ValueTask DoHandleCommandAsync(Player player, DismantleChatCommandArgs arguments)
+        => ExecuteAsync(player, arguments.Slot);
+
+    /// <summary>Executes <c>/dismantle</c> for <paramref name="player"/> and <paramref name="rawSlot"/>.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="rawSlot">The inventory slot.</param>
+    /// <returns>The task.</returns>
+    internal static async ValueTask ExecuteAsync(Player player, int rawSlot)
     {
+        if (!PlayerRulesPlugIn.For(player.GameContext).DismantleCommandEnabled)
+        {
+            await player.ShowLocalizedBlueMessageAsync(
+                "Item dismantling is disabled on this server.",
+                "Tách vật phẩm đang tắt trên máy chủ này.").ConfigureAwait(false);
+            return;
+        }
+
         if (Arena.ArenaRules.Active)
         {
             await player.ShowLocalizedBlueMessageAsync(
                 "Item dismantling is disabled in Arena.",
                 "Tách vật phẩm bị tắt tại Arena.").ConfigureAwait(false);
+            return;
+        }
+
+        if (player.PlayerState.CurrentState != PlayerState.EnteredWorld
+            || player.BackupInventory is not null
+            || (player.TemporaryStorage?.Items.Any() ?? false))
+        {
+            await player.ShowLocalizedBlueMessageAsync(
+                "Close all trade, NPC, or crafting windows before dismantling items.",
+                "Hãy đóng mọi cửa sổ giao dịch, NPC hoặc ép đồ trước khi tách vật phẩm.").ConfigureAwait(false);
             return;
         }
 
@@ -112,7 +151,7 @@ public sealed class DismantleChatCommandPlugIn : ChatCommandPlugInBase<Dismantle
             return;
         }
 
-        if (arguments.Slot < InventoryConstants.EquippableSlotsCount || arguments.Slot > byte.MaxValue)
+        if (rawSlot < InventoryConstants.EquippableSlotsCount || rawSlot > byte.MaxValue)
         {
             await player.ShowLocalizedBlueMessageAsync(
                 "Specify an inventory slot (>= 12) to dismantle.",
@@ -120,13 +159,37 @@ public sealed class DismantleChatCommandPlugIn : ChatCommandPlugInBase<Dismantle
             return;
         }
 
-        var slot = (byte)arguments.Slot;
+        var slot = (byte)rawSlot;
         var item = player.Inventory.Items.FirstOrDefault(i => i.ItemSlot == slot);
         if (item is null)
         {
             await player.ShowLocalizedBlueMessageAsync(
                 $"No item found in slot {slot}.",
                 $"Không tìm thấy vật phẩm ở ô {slot}.").ConfigureAwait(false);
+            return;
+        }
+
+        if (item.ExpiresAtUtc is not null)
+        {
+            await player.ShowLocalizedBlueMessageAsync(
+                "Items with an expiration date cannot be dismantled.",
+                "Không thể tách vật phẩm có thời hạn.").ConfigureAwait(false);
+            return;
+        }
+
+        if (GiftItemRegistry.GetTag(item.Serial) is { IsGift: true })
+        {
+            await player.ShowLocalizedBlueMessageAsync(
+                "Host gift items cannot be dismantled.",
+                "Không thể tách vật phẩm quà tặng từ quản trị.").ConfigureAwait(false);
+            return;
+        }
+
+        if (HNMO.GameLogic.FunMode.FunCloneTag.IsFunClone(item))
+        {
+            await player.ShowLocalizedBlueMessageAsync(
+                "Fun mode clone items cannot be dismantled.",
+                "Vật phẩm nhân bản từ chế độ Vui không thể tách.").ConfigureAwait(false);
             return;
         }
 
@@ -141,14 +204,62 @@ public sealed class DismantleChatCommandPlugIn : ChatCommandPlugInBase<Dismantle
         if (!IsDismantleableEquipment(item))
         {
             await player.ShowLocalizedBlueMessageAsync(
-                "Only equipment or wings can be dismantled.",
-                "Chỉ trang bị hoặc cánh mới có thể tách.").ConfigureAwait(false);
+                "Only equipment, wings, or capes can be dismantled.",
+                "Chỉ trang bị, cánh hoặc áo choàng mới có thể tách.").ConfigureAwait(false);
             return;
         }
 
         var (zen, jewels) = CalculateYield(item);
         var config = player.GameContext.Configuration;
-        if (zen > 0 && player.Money + zen > config.MaximumInventoryMoney)
+        var itemDefs = jewels
+            .Select(j => config.Items.FirstOrDefault(d => d.Group == j.Group && d.Number == j.Number))
+            .Where(d => d is not null)
+            .Cast<ItemDefinition>()
+            .ToList();
+        if (itemDefs.Count != jewels.Count)
+        {
+            await player.ShowLocalizedBlueMessageAsync(
+                "Cannot dismantle this item because a reward jewel is not configured in this realm.",
+                "Không thể tách vật phẩm vì ngọc thưởng chưa được cấu hình ở máy chủ này.").ConfigureAwait(false);
+            return;
+        }
+
+        var now = UtcNow();
+        var charId = player.SelectedCharacter?.Id ?? Guid.Empty;
+        var confirmKey = (charId, slot, item.GetId());
+        if (!PendingConfirmations.TryGetValue(confirmKey, out var expiresAt) || now > expiresAt)
+        {
+            PendingConfirmations[confirmKey] = now + ConfirmWindow;
+            var itemName = item.Definition?.Name.ToString() ?? "Item";
+            var optParts = new List<string>();
+            if (item.ItemOptions?.Any(o => o.ItemOption?.OptionType == ItemOptionTypes.Excellent) == true)
+            {
+                optParts.Add("Exc");
+            }
+
+            if ((item.ItemSetGroups?.Count ?? 0) > 0)
+            {
+                optParts.Add("Ancient");
+            }
+
+            if (item.SocketCount > 0)
+            {
+                optParts.Add($"{item.SocketCount} Socket");
+            }
+
+            var optSuffix = optParts.Count > 0 ? $" [{string.Join(", ", optParts)}]" : string.Empty;
+            var expectedJewels = itemDefs.Count > 0
+                ? $" + {string.Join(", ", itemDefs.Select(d => d.Name.ToString()))}"
+                : string.Empty;
+            await player.ShowLocalizedBlueMessageAsync(
+                $"Confirm dismantle slot {slot}: {itemName} +{item.Level}{optSuffix} -> {zen:N0} Zen{expectedJewels}. Run /dismantle {slot} again within 15s.",
+                $"Xác nhận tách ô {slot}: {itemName} +{item.Level}{optSuffix} -> {zen:N0} Zen{expectedJewels}. Nhập lại /dismantle {slot} trong 15 giây.").ConfigureAwait(false);
+            return;
+        }
+
+        PendingConfirmations.TryRemove(confirmKey, out _);
+
+        if (zen > 0 && (long)player.Money + zen > config.MaximumInventoryMoney)
         {
             await player.ShowLocalizedBlueMessageAsync(
                 "Not enough Zen capacity in inventory to dismantle this item.",
@@ -156,11 +267,15 @@ public sealed class DismantleChatCommandPlugIn : ChatCommandPlugInBase<Dismantle
             return;
         }
 
-        var itemDefs = jewels
-            .Select(j => config.Items.FirstOrDefault(d => d.Group == j.Group && d.Number == j.Number))
-            .Where(d => d is not null)
-            .Cast<ItemDefinition>()
-            .ToList();
+        var freedCells = (item.Definition?.Width ?? 1) * (item.Definition?.Height ?? 1);
+        var freeAfterRemove = player.Inventory.FreeSlots.Count() + freedCells;
+        if (freeAfterRemove < itemDefs.Count)
+        {
+            await player.ShowLocalizedBlueMessageAsync(
+                "Not enough inventory space to hold all dismantled jewels.",
+                "Túi đồ không đủ chỗ trống để nhận ngọc tách ra.").ConfigureAwait(false);
+            return;
+        }
 
         await player.Inventory.RemoveItemAsync(item).ConfigureAwait(false);
 
@@ -200,13 +315,26 @@ public sealed class DismantleChatCommandPlugIn : ChatCommandPlugInBase<Dismantle
             return;
         }
 
+        var boundSource = BoundItemInheritance.FindBound([item]);
         await player.InvokeViewPlugInAsync<IItemRemovedPlugIn>(p => p.RemoveItemAsync(slot)).ConfigureAwait(false);
         await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
+
+        if (boundSource is not null && createdJewels.Count > 0)
+        {
+            BoundItemInheritance.BindResults(boundSource, createdJewels, "Dismantle");
+        }
+
+        foreach (var jewel in createdJewels)
+        {
+            await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(jewel)).ConfigureAwait(false);
+        }
 
         if (zen > 0)
         {
             player.TryAddMoney(zen);
         }
+
+        await player.SaveProgressAsync().ConfigureAwait(false);
 
         var summary = grantedNames.Count > 0
             ? $"{zen:N0} Zen + {string.Join(", ", grantedNames)}"

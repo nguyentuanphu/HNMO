@@ -4,15 +4,19 @@
 
 namespace HNMO.Tests;
 
+using HNMO.DataModel;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.GameplayQoL;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.PlayerShopCurrencies;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.ChatCommands;
+using HNMO.GameLogic.PlugIns.GameplayRules;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 using NUnit.Framework;
 
@@ -67,7 +71,7 @@ public sealed class GameplayQoLAndEventsTests
     {
         var armorDef = new ItemDefinition { Group = 7, Number = 1, Name = "Leather Helm" };
         var armor = new HNMO.Persistence.BasicModel.Item { Definition = armorDef, Level = 9 };
-        var wingDef = new ItemDefinition { Group = 12, Number = 2, Name = "Wing of Satan" };
+        var wingDef = new ItemDefinition { Group = 12, Number = 2, Name = "Wing of Satan", ItemSlot = new HNMO.Persistence.BasicModel.ItemSlotType { ItemSlots = { InventoryConstants.WingsSlot } } };
         var wing = new HNMO.Persistence.BasicModel.Item { Definition = wingDef, Level = 0 };
         var jewelDef = new ItemDefinition { Group = 14, Number = 13, Name = "Jewel of Bless" };
         var jewel = new HNMO.Persistence.BasicModel.Item { Definition = jewelDef, Level = 0 };
@@ -162,6 +166,112 @@ public sealed class GameplayQoLAndEventsTests
         Assert.That(top[0].Wins, Is.EqualTo(2));
         Assert.That(top[0].TotalScore, Is.EqualTo(200));
         Assert.That(top[0].TotalKills, Is.EqualTo(8));
+    }
+
+    [Test]
+    public async Task DismantleChatCommand_RefusesOpenWindow_RequiresConfirm_AndInheritsBoundTagAsync()
+    {
+        var rulesConfig = new HNMO.PlugIns.PlugInConfiguration
+        {
+            TypeId = typeof(PlayerRulesPlugIn).GUID,
+            IsActive = true,
+            CustomConfiguration = System.Text.Json.JsonSerializer.Serialize(new PlayerRulesConfiguration { DismantleCommandEnabled = true }),
+        };
+        var gameContext = GameContextTestHelper.CreateGameContext([rulesConfig]);
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        player.Account = new HNMO.Persistence.BasicModel.Account { Id = Guid.NewGuid(), LoginName = "dism1", IsBot = false };
+        var cfg = player.GameContext.Configuration;
+        cfg.MaximumInventoryMoney = 2_000_000_000;
+        var soulDef = new HNMO.Persistence.BasicModel.ItemDefinition { Group = 14, Number = 14, Name = "Jewel of Soul", Width = 1, Height = 1, Durability = 1 };
+        cfg.Items.Add(soulDef);
+        var helmDef = new HNMO.Persistence.BasicModel.ItemDefinition { Group = 7, Number = 1, Name = "Leather Helm", Width = 2, Height = 2, Durability = 30 };
+        cfg.Items.Add(helmDef);
+
+        var item = player.PersistenceContext.CreateNew<Item>();
+        item.Definition = helmDef;
+        item.Level = 9;
+        item.Durability = 30;
+        item.Serial = Guid.NewGuid();
+        Assert.That(await player.Inventory!.AddItemAsync(item).ConfigureAwait(false), Is.True);
+        var slot = item.ItemSlot;
+
+        // Bind as non-gift bound item (e.g. mixed from a bound item)
+        var baseTag = new GiftItemTag(item.Serial!.Value, IsGift: false, IsBound: true, GiftId: Guid.NewGuid(), Source: "Mix", GrantedBy: "Test", Reason: "Mix", CreatedAtUtc: DateTimeOffset.UtcNow);
+        GiftItemRegistry.Register(baseTag);
+
+        // 1. Refuse when BackupInventory is present (open trade/mix window)
+        var cmd = new DismantleChatCommandPlugIn();
+        player.BackupInventory = new BackupItemStorage(player.Inventory.ItemStorage);
+        await cmd.HandleCommandAsync(player, $"/dismantle {slot}").ConfigureAwait(false);
+        Assert.That(player.Inventory.Items.Any(i => i.ItemSlot == slot && i.Definition == helmDef), Is.True);
+
+        player.BackupInventory = null;
+
+        // 2. First command asks for 15s confirmation without destroying item
+        var now = new DateTimeOffset(2026, 12, 31, 12, 0, 0, TimeSpan.Zero);
+        DismantleChatCommandPlugIn.UtcNow = () => now;
+        try
+        {
+            await cmd.HandleCommandAsync(player, $"/dismantle {slot}").ConfigureAwait(false);
+            Assert.That(player.Inventory.Items.Any(i => i.ItemSlot == slot && i.Definition == helmDef), Is.True);
+
+            // Second command within 15s dismantles item & binds yielded Jewel of Soul
+            now = now.AddSeconds(5);
+            await cmd.HandleCommandAsync(player, $"/dismantle {slot}").ConfigureAwait(false);
+            Assert.That(player.Inventory.Items.Any(i => i.Definition == helmDef), Is.False);
+            var jewel = player.Inventory.Items.FirstOrDefault(i => i.Definition == soulDef);
+            Assert.That(jewel, Is.Not.Null);
+            Assert.That(GiftItemRegistry.IsBound(jewel!.Serial), Is.True);
+        }
+        finally
+        {
+            DismantleChatCommandPlugIn.UtcNow = static () => DateTimeOffset.UtcNow;
+        }
+    }
+
+    [Test]
+    public async Task DismantleChatCommand_RefusesExpiringItemsAndHostGiftsAsync()
+    {
+        var rulesConfig = new HNMO.PlugIns.PlugInConfiguration
+        {
+            TypeId = typeof(PlayerRulesPlugIn).GUID,
+            IsActive = true,
+            CustomConfiguration = System.Text.Json.JsonSerializer.Serialize(new PlayerRulesConfiguration { DismantleCommandEnabled = true }),
+        };
+        var gameContext = GameContextTestHelper.CreateGameContext([rulesConfig]);
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        player.Account = new HNMO.Persistence.BasicModel.Account { Id = Guid.NewGuid(), LoginName = "dism2", IsBot = false };
+        var helmDef = new HNMO.Persistence.BasicModel.ItemDefinition { Group = 7, Number = 1, Name = "Leather Helm", Width = 2, Height = 2, Durability = 30 };
+
+        var cmd = new DismantleChatCommandPlugIn();
+        var expiring = player.PersistenceContext.CreateNew<Item>();
+        expiring.Definition = helmDef;
+        expiring.Level = 9;
+        expiring.ExpiresAtUtc = DateTime.UtcNow.AddDays(1);
+        Assert.That(await player.Inventory!.AddItemAsync(expiring).ConfigureAwait(false), Is.True);
+        var expSlot = expiring.ItemSlot;
+        await cmd.HandleCommandAsync(player, $"/dismantle {expSlot}").ConfigureAwait(false);
+        Assert.That(player.Inventory.Items.Any(i => i.ItemSlot == expSlot), Is.True);
+
+        var gift = player.PersistenceContext.CreateNew<Item>();
+        gift.Definition = helmDef;
+        gift.Level = 9;
+        gift.Serial = Guid.NewGuid();
+        GiftItemRegistry.Register(new GiftItemTag(gift.Serial!.Value, IsGift: true, IsBound: true, GiftId: Guid.NewGuid(), Source: "HostGift", GrantedBy: "Host", Reason: "Gift", CreatedAtUtc: DateTimeOffset.UtcNow));
+        Assert.That(await player.Inventory.AddItemAsync(gift).ConfigureAwait(false), Is.True);
+        var giftSlot = gift.ItemSlot;
+        await cmd.HandleCommandAsync(player, $"/dismantle {giftSlot}").ConfigureAwait(false);
+        Assert.That(player.Inventory.Items.Any(i => i.ItemSlot == giftSlot), Is.True);
+
+        var funClone = player.PersistenceContext.CreateNew<Item>();
+        funClone.Definition = helmDef;
+        funClone.Level = 9;
+        funClone.Serial = Guid.NewGuid();
+        HNMO.GameLogic.FunMode.FunCloneTag.Register(funClone.Serial!.Value, bindToAccount: false, channel: "LuckyX2", actorName: "Test", reason: "Test", createdAtUtc: DateTimeOffset.UtcNow);
+        Assert.That(await player.Inventory.AddItemAsync(funClone).ConfigureAwait(false), Is.True);
+        var cloneSlot = funClone.ItemSlot;
+        await cmd.HandleCommandAsync(player, $"/dismantle {cloneSlot}").ConfigureAwait(false);
+        Assert.That(player.Inventory.Items.Any(i => i.ItemSlot == cloneSlot), Is.True);
     }
 
     private static async Task<(Player Player, Monster Monster)> CreateTestPlayerAndMonsterAsync(Guid charId, Guid? accId = null)

@@ -282,4 +282,42 @@ else
             <button type="button" class="btn btn-sm btn-primary" id="gr-player-save" disabled="@this._isSaving" @onclick="this.SavePlayerRulesAsync" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintSave">@L("Save", "Lưu")</button>
         </div>
     </section>
+
+    <section class="card mt-3" id="gr-qol-card">
+        <div class="card-body">
+            <h2 class="h5">@L("7. Quality-of-life & event entry limits", "7. Tiện ích chơi & giới hạn sự kiện")</h2>
+            <p class="form-text mb-2">@L("Every option below is OFF by default so existing hosts see no change until switched on.", "Mọi tùy chọn bên dưới đều mặc định TẮT để không tự thay đổi máy chủ cũ cho tới khi bạn bật.")</p>
+            <div class="row g-2 mb-3">
+                <div class="col-md-4">
+                    <div class="form-check">
+                        <input class="form-check-input" id="gr-qol-killstreak" type="checkbox" @bind="this._killStreakExpBonusEnabled" />
+                        <label class="form-check-label" for="gr-qol-killstreak">@L("Enable kill-streak EXP bonus", "Bật thưởng EXP chuỗi hạ quái")</label>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="form-check">
+                        <input class="form-check-input" id="gr-qol-dismantle" type="checkbox" @bind="this._dismantleCommandEnabled" />
+                        <label class="form-check-label" for="gr-qol-dismantle">@L("Enable /dismantle command", "Bật lệnh /dismantle tách đồ")</label>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="form-check">
+                        <input class="form-check-input" id="gr-qol-oddprice" type="checkbox" @bind="this._oddMarketPriceWarningEnabled" />
+                        <label class="form-check-label" for="gr-qol-oddprice">@L("Enable odd store price warning", "Bật cảnh báo giá bán bất thường")</label>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="form-check mt-2">
+                        <input class="form-check-input" id="gr-qol-eventlimit-enabled" type="checkbox" @bind="this._eventDailyLimitEnabled" />
+                        <label class="form-check-label" for="gr-qol-eventlimit-enabled">@L("Enable daily Chaos Castle / Arca limit", "Bật giới hạn lượt Hỗn Nguyên / Arca mỗi ngày")</label>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="gr-qol-eventlimit">@L("Daily entries per account (0 = none)", "Số lượt mỗi ngày / tài khoản (0 = không giới hạn)")</label>
+                    <input class="form-control form-control-sm" id="gr-qol-eventlimit" type="number" min="0" max="100" @bind="this._eventDailyLimit" />
+                </div>
+            </div>
+            <button type="button" class="btn btn-sm btn-primary" id="gr-qol-save" disabled="@this._isSaving" @onclick="this.SavePlayerRulesAsync" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintSave">@L("Save", "Lưu")</button>
+        </div>
+    </section>
 }

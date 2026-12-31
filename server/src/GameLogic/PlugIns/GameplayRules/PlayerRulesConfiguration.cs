@@ -22,6 +22,22 @@ public sealed class PlayerRulesConfiguration
     [Range(1, MaximumRespawnSeconds)]
     public int RespawnSeconds { get; set; } = DefaultRespawnSeconds;
 
+    /// <summary>Gets or sets a value indicating whether the kill-streak EXP bonus is enabled for this realm (OFF by default).</summary>
+    public bool KillStreakExpBonusEnabled { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the <c>/dismantle</c> command is enabled for this realm (OFF by default).</summary>
+    public bool DismantleCommandEnabled { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the odd market price warning is enabled for this realm (OFF by default).</summary>
+    public bool OddMarketPriceWarningEnabled { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the daily Chaos Castle / Arca Battle entry limit is enabled for this realm (OFF by default).</summary>
+    public bool EventDailyLimitEnabled { get; set; }
+
+    /// <summary>Gets or sets the daily Chaos Castle / Arca Battle entry limit per account (0 = no limit).</summary>
+    [Range(0, 100)]
+    public int EventDailyLimit { get; set; } = 6;
+
     /// <summary>
     /// Gets or sets the numbers of the skills which nobody can use. A skill of the master tree which strengthens one of
     /// them is off as well.

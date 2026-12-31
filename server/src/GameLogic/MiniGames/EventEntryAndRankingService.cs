@@ -32,6 +32,10 @@ public sealed class EventEntryAndRankingService
 
     private readonly IHnmoPlayerStateRowBackend? _backendOverride;
     private readonly Func<DateTimeOffset> _utcNow;
+    private readonly Dictionary<string, int> _dailyCountCache = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, LastingEventRankEntry> _rankingCache = new(StringComparer.Ordinal);
+    private bool _dailyLoaded;
+    private bool _rankingsLoaded;
     private readonly object _gate = new();
 
     /// <summary>Initializes a new instance of the <see cref="EventEntryAndRankingService"/> class.</summary>
@@ -58,39 +62,65 @@ public sealed class EventEntryAndRankingService
     /// <param name="accountId">Account ID.</param>
     /// <param name="eventKey">Event key (<see cref="ChaosCastleEventKey"/> or <see cref="ArcaBattleEventKey"/>).</param>
     /// <param name="usedToday">Entries already used today.</param>
-    /// <returns><see langword="true"/> if under <see cref="MaxDailyEntries"/>.</returns>
-    public bool CanEnterToday(Guid accountId, string eventKey, out int usedToday)
+    /// <param name="timeZone">Server time zone (defaults to <see cref="SydneyTz"/>).</param>
+    /// <param name="maxDailyEntries">Daily limit (defaults to <see cref="MaxDailyEntries"/>; &lt;= 0 means unlimited).</param>
+    /// <param name="realmKey">Realm/season key so two running seasons keep separate counts.</param>
+    /// <returns><see langword="true"/> if under the limit.</returns>
+    public bool CanEnterToday(
+        Guid accountId,
+        string eventKey,
+        out int usedToday,
+        TimeZoneInfo? timeZone = null,
+        int maxDailyEntries = MaxDailyEntries,
+        string realmKey = "default")
     {
-        var dayKey = GetSydneyDayKey(this._utcNow());
-        var scope = $"{eventKey}:{dayKey}:{accountId:N}";
+        if (maxDailyEntries <= 0)
+        {
+            usedToday = 0;
+            return true;
+        }
+
+        var dayKey = GetDayKey(this._utcNow(), timeZone);
+        var scope = $"{realmKey}:{eventKey}:{dayKey}:{accountId:N}";
         lock (this._gate)
         {
             usedToday = this.LoadDailyCount(scope);
-            return usedToday < MaxDailyEntries;
+            return usedToday < maxDailyEntries;
         }
     }
 
-    /// <summary>Atomically checks and consumes one daily entry if under <see cref="MaxDailyEntries"/>.</summary>
+    /// <summary>Atomically checks and consumes one daily entry if under <paramref name="maxDailyEntries"/>.</summary>
     /// <param name="accountId">Account ID.</param>
     /// <param name="eventKey">Event key.</param>
     /// <param name="newCount">Updated entry count today when admitted.</param>
     /// <param name="usedToday">Entries already used today when rejected.</param>
+    /// <param name="timeZone">Server time zone (defaults to <see cref="SydneyTz"/>).</param>
+    /// <param name="maxDailyEntries">Daily limit (defaults to <see cref="MaxDailyEntries"/>; &lt;= 0 means unlimited).</param>
+    /// <param name="realmKey">Realm/season key so two running seasons keep separate counts.</param>
     /// <returns><see langword="true"/> if admitted.</returns>
-    public bool TryConsumeDailyEntry(Guid accountId, string eventKey, out int newCount, out int usedToday)
+    public bool TryConsumeDailyEntry(
+        Guid accountId,
+        string eventKey,
+        out int newCount,
+        out int usedToday,
+        TimeZoneInfo? timeZone = null,
+        int maxDailyEntries = MaxDailyEntries,
+        string realmKey = "default")
     {
         var now = this._utcNow();
-        var dayKey = GetSydneyDayKey(now);
-        var scope = $"{eventKey}:{dayKey}:{accountId:N}";
+        var dayKey = GetDayKey(now, timeZone);
+        var scope = $"{realmKey}:{eventKey}:{dayKey}:{accountId:N}";
         lock (this._gate)
         {
             usedToday = this.LoadDailyCount(scope);
-            if (usedToday >= MaxDailyEntries)
+            if (maxDailyEntries > 0 && usedToday >= maxDailyEntries)
             {
                 newCount = usedToday;
                 return false;
             }
 
             newCount = usedToday + 1;
+            this._dailyCountCache[scope] = newCount;
             var payload = JsonSerializer.Serialize(new DailyEntryRecord(accountId, eventKey, dayKey, newCount, now), JsonOptions);
             this.Backend.UpsertBatch([new(DailyEntryFeature, scope, payload, now.UtcDateTime, now.UtcDateTime.AddDays(2))], []);
             return true;
@@ -100,11 +130,13 @@ public sealed class EventEntryAndRankingService
     /// <summary>Releases one previously consumed daily entry when event admission subsequently fails.</summary>
     /// <param name="accountId">Account ID.</param>
     /// <param name="eventKey">Event key.</param>
-    public void ReleaseDailyEntry(Guid accountId, string eventKey)
+    /// <param name="timeZone">Server time zone (defaults to <see cref="SydneyTz"/>).</param>
+    /// <param name="realmKey">Realm/season key.</param>
+    public void ReleaseDailyEntry(Guid accountId, string eventKey, TimeZoneInfo? timeZone = null, string realmKey = "default")
     {
         var now = this._utcNow();
-        var dayKey = GetSydneyDayKey(now);
-        var scope = $"{eventKey}:{dayKey}:{accountId:N}";
+        var dayKey = GetDayKey(now, timeZone);
+        var scope = $"{realmKey}:{eventKey}:{dayKey}:{accountId:N}";
         lock (this._gate)
         {
             var current = this.LoadDailyCount(scope);
@@ -114,6 +146,7 @@ public sealed class EventEntryAndRankingService
             }
 
             var next = current - 1;
+            this._dailyCountCache[scope] = next;
             var payload = JsonSerializer.Serialize(new DailyEntryRecord(accountId, eventKey, dayKey, next, now), JsonOptions);
             this.Backend.UpsertBatch([new(DailyEntryFeature, scope, payload, now.UtcDateTime, now.UtcDateTime.AddDays(2))], []);
         }
@@ -122,15 +155,18 @@ public sealed class EventEntryAndRankingService
     /// <summary>Records one event entry for <paramref name="accountId"/> today.</summary>
     /// <param name="accountId">Account ID.</param>
     /// <param name="eventKey">Event key.</param>
+    /// <param name="timeZone">Server time zone (defaults to <see cref="SydneyTz"/>).</param>
+    /// <param name="realmKey">Realm/season key.</param>
     /// <returns>Updated entry count today.</returns>
-    public int RecordEntry(Guid accountId, string eventKey)
+    public int RecordEntry(Guid accountId, string eventKey, TimeZoneInfo? timeZone = null, string realmKey = "default")
     {
         var now = this._utcNow();
-        var dayKey = GetSydneyDayKey(now);
-        var scope = $"{eventKey}:{dayKey}:{accountId:N}";
+        var dayKey = GetDayKey(now, timeZone);
+        var scope = $"{realmKey}:{eventKey}:{dayKey}:{accountId:N}";
         lock (this._gate)
         {
             var next = this.LoadDailyCount(scope) + 1;
+            this._dailyCountCache[scope] = next;
             var payload = JsonSerializer.Serialize(new DailyEntryRecord(accountId, eventKey, dayKey, next, now), JsonOptions);
             this.Backend.UpsertBatch([new(DailyEntryFeature, scope, payload, now.UtcDateTime, now.UtcDateTime.AddDays(2))], []);
             return next;
@@ -161,8 +197,8 @@ public sealed class EventEntryAndRankingService
         var scope = $"{eventKey}:{participantId:N}";
         lock (this._gate)
         {
-            var row = this.Backend.LoadAll(LastingRankingFeature).FirstOrDefault(r => string.Equals(r.ScopeId, scope, StringComparison.Ordinal));
-            var existing = row is not null ? TryDeserializeRanking(row.PayloadJson) : null;
+            this.EnsureRankingsLoaded();
+            this._rankingCache.TryGetValue(scope, out var existing);
             var updated = existing is null
                 ? new LastingEventRankEntry(eventKey, participantId, displayName, won ? 1 : 0, 1, Math.Max(0, scoreDelta), Math.Max(0, killsDelta), now)
                 : existing with
@@ -174,6 +210,7 @@ public sealed class EventEntryAndRankingService
                     TotalKills = existing.TotalKills + Math.Max(0, killsDelta),
                     LastUpdatedUtc = now,
                 };
+            this._rankingCache[scope] = updated;
             this.Backend.UpsertBatch(
                 [new(LastingRankingFeature, scope, JsonSerializer.Serialize(updated, JsonOptions), now.UtcDateTime)],
                 []);
@@ -188,10 +225,9 @@ public sealed class EventEntryAndRankingService
     {
         lock (this._gate)
         {
-            return this.Backend.LoadAll(LastingRankingFeature)
-                .Select(r => TryDeserializeRanking(r.PayloadJson))
-                .Where(e => e is not null && string.Equals(e.EventKey, eventKey, StringComparison.Ordinal))
-                .Cast<LastingEventRankEntry>()
+            this.EnsureRankingsLoaded();
+            return this._rankingCache.Values
+                .Where(e => string.Equals(e.EventKey, eventKey, StringComparison.Ordinal))
                 .OrderByDescending(e => e.Wins)
                 .ThenByDescending(e => e.TotalScore)
                 .ThenByDescending(e => e.TotalKills)
@@ -213,8 +249,8 @@ public sealed class EventEntryAndRankingService
         }
     }
 
-    private static string GetSydneyDayKey(DateTimeOffset utcNow)
-        => TimeZoneInfo.ConvertTime(utcNow, SydneyTz).ToString("yyyy-MM-dd");
+    private static string GetDayKey(DateTimeOffset utcNow, TimeZoneInfo? timeZone)
+        => TimeZoneInfo.ConvertTime(utcNow, timeZone ?? SydneyTz).ToString("yyyy-MM-dd");
 
     private static TimeZoneInfo ResolveSydneyTimeZone()
     {
@@ -232,22 +268,46 @@ public sealed class EventEntryAndRankingService
         return TimeZoneInfo.Utc;
     }
 
-    private int LoadDailyCount(string scope)
+    private void EnsureRankingsLoaded()
     {
-        var row = this.Backend.LoadAll(DailyEntryFeature).FirstOrDefault(r => string.Equals(r.ScopeId, scope, StringComparison.Ordinal));
-        if (row is null)
+        if (this._rankingsLoaded)
         {
-            return 0;
+            return;
         }
 
-        try
+        foreach (var row in this.Backend.LoadAll(LastingRankingFeature))
         {
-            return JsonSerializer.Deserialize<DailyEntryRecord>(row.PayloadJson, JsonOptions)?.Count ?? 0;
+            if (TryDeserializeRanking(row.PayloadJson) is { } entry)
+            {
+                this._rankingCache[row.ScopeId] = entry;
+            }
         }
-        catch
+
+        this._rankingsLoaded = true;
+    }
+
+    private int LoadDailyCount(string scope)
+    {
+        if (!this._dailyLoaded)
         {
-            return 0;
+            foreach (var row in this.Backend.LoadAll(DailyEntryFeature))
+            {
+                try
+                {
+                    if (JsonSerializer.Deserialize<DailyEntryRecord>(row.PayloadJson, JsonOptions) is { } rec)
+                    {
+                        this._dailyCountCache[row.ScopeId] = rec.Count;
+                    }
+                }
+                catch
+                {
+                }
+            }
+
+            this._dailyLoaded = true;
         }
+
+        return this._dailyCountCache.GetValueOrDefault(scope);
     }
 
     private sealed record DailyEntryRecord(Guid AccountId, string EventKey, string DayKey, int Count, DateTimeOffset UpdatedAtUtc);

@@ -561,14 +561,24 @@ public sealed class SeasonNineEventsPlugIn :
                 if (this.IsEventLive("arca"))
                 {
                     var arcaCount = 0;
-                    if (player.Account is { IsBot: false } arcaAccount)
+                    var arcaRules = GameplayRules.PlayerRulesPlugIn.For(player.GameContext);
+                    var arcaDailyLimit = arcaRules.EventDailyLimitEnabled ? arcaRules.EventDailyLimit : 0;
+                    var arcaRealmKey = player.GameContext.Configuration.GetId().ToString("N");
+                    if (arcaDailyLimit > 0 && player.Account is { IsBot: false } arcaAccount)
                     {
-                        if (!MiniGames.EventEntryAndRankingService.Shared.TryConsumeDailyEntry(arcaAccount.GetId(), MiniGames.EventEntryAndRankingService.ArcaBattleEventKey, out arcaCount, out var arcaUsed))
+                        if (!MiniGames.EventEntryAndRankingService.Shared.TryConsumeDailyEntry(
+                            arcaAccount.GetId(),
+                            MiniGames.EventEntryAndRankingService.ArcaBattleEventKey,
+                            out arcaCount,
+                            out var arcaUsed,
+                            player.GameContext.ServerTimeZone,
+                            arcaDailyLimit,
+                            arcaRealmKey))
                         {
                             await this.SendLocalizedBlueAsync(
                                 player,
-                                $"Daily Arca Battle entry limit reached ({arcaUsed}/{MiniGames.EventEntryAndRankingService.MaxDailyEntries}). Try again tomorrow.",
-                                $"Đã đạt giới hạn tham gia Chiến Trường Arca hôm nay ({arcaUsed}/{MiniGames.EventEntryAndRankingService.MaxDailyEntries}). Hãy quay lại vào ngày mai.").ConfigureAwait(false);
+                                $"Daily Arca Battle entry limit reached ({arcaUsed}/{arcaDailyLimit}). Try again tomorrow.",
+                                $"Đã đạt giới hạn tham gia Chiến Trường Arca hôm nay ({arcaUsed}/{arcaDailyLimit}). Hãy quay lại vào ngày mai.").ConfigureAwait(false);
                             break;
                         }
                     }
@@ -576,9 +586,9 @@ public sealed class SeasonNineEventsPlugIn :
                     if (this._activeMatches.TryGetValue("arca", out var arcaMatch)
                         && !arcaMatch.TryAdmitArcaParticipant(player, cfg.ArcaBattleMaxGuilds, cfg.ArcaBattleMaxGuildMembers, out var refusal))
                     {
-                        if (player.Account is { IsBot: false } releaseArcaAccount)
+                        if (arcaDailyLimit > 0 && player.Account is { IsBot: false } releaseArcaAccount)
                         {
-                            MiniGames.EventEntryAndRankingService.Shared.ReleaseDailyEntry(releaseArcaAccount.GetId(), MiniGames.EventEntryAndRankingService.ArcaBattleEventKey);
+                            MiniGames.EventEntryAndRankingService.Shared.ReleaseDailyEntry(releaseArcaAccount.GetId(), MiniGames.EventEntryAndRankingService.ArcaBattleEventKey, player.GameContext.ServerTimeZone, arcaRealmKey);
                         }
 
                         if (refusal == "no_guild")
@@ -610,8 +620,8 @@ public sealed class SeasonNineEventsPlugIn :
                     {
                         await this.SendLocalizedBlueAsync(
                             player,
-                            $"Arca Battle entry {arcaCount}/{MiniGames.EventEntryAndRankingService.MaxDailyEntries} today.",
-                            $"Lượt Chiến Trường Arca hôm nay: {arcaCount}/{MiniGames.EventEntryAndRankingService.MaxDailyEntries}.").ConfigureAwait(false);
+                            $"Arca Battle entry {arcaCount}/{arcaDailyLimit} today.",
+                            $"Lượt Chiến Trường Arca hôm nay: {arcaCount}/{arcaDailyLimit}.").ConfigureAwait(false);
                     }
 
                     await this.WarpPlayerToMapAsync(player, 92, 115, 155).ConfigureAwait(false);

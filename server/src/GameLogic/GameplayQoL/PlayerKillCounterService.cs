@@ -21,7 +21,9 @@ public sealed class PlayerKillCounterService
 
     private readonly IHnmoPlayerStateRowBackend? _backendOverride;
     private readonly Func<DateTimeOffset> _utcNow;
+    private readonly Dictionary<Guid, PlayerKillStats> _statsCache = new();
     private readonly Dictionary<(Guid KillerAccountId, Guid VictimCharacterId), DateTimeOffset> _recentVictimKills = new();
+    private bool _loaded;
     private readonly object _gate = new();
 
     /// <summary>Initializes a new instance of the <see cref="PlayerKillCounterService"/> class.</summary>
@@ -90,6 +92,7 @@ public sealed class PlayerKillCounterService
                 UpdatedAtUtc = now,
             };
 
+            this._statsCache[killerChar.Id] = updatedKiller;
             var victimStats = this.LoadOrNew(victimChar.Id, victimChar.Name, now);
             var rows = new List<HnmoFeatureRow>
             {
@@ -103,6 +106,7 @@ public sealed class PlayerKillCounterService
                     CurrentStreak = 0,
                     UpdatedAtUtc = now,
                 };
+                this._statsCache[victimChar.Id] = updatedVictim;
                 rows.Add(new(FeatureName, victimChar.Id.ToString("N"), JsonSerializer.Serialize(updatedVictim, JsonOptions), now.UtcDateTime));
             }
 
@@ -124,24 +128,29 @@ public sealed class PlayerKillCounterService
 
     private PlayerKillStats LoadOrNew(Guid characterId, string name, DateTimeOffset now)
     {
-        var scope = characterId.ToString("N");
-        var row = this.Backend.LoadAll(FeatureName).FirstOrDefault(r => string.Equals(r.ScopeId, scope, StringComparison.Ordinal));
-        if (row is not null)
+        if (!this._loaded)
         {
-            try
+            foreach (var row in this.Backend.LoadAll(FeatureName))
             {
-                var parsed = JsonSerializer.Deserialize<PlayerKillStats>(row.PayloadJson, JsonOptions);
-                if (parsed is not null)
+                try
                 {
-                    return parsed;
+                    var parsed = JsonSerializer.Deserialize<PlayerKillStats>(row.PayloadJson, JsonOptions);
+                    if (parsed is not null)
+                    {
+                        this._statsCache[parsed.CharacterId] = parsed;
+                    }
+                }
+                catch
+                {
                 }
             }
-            catch
-            {
-            }
+
+            this._loaded = true;
         }
 
-        return new PlayerKillStats(characterId, name, 0, 0, 0, now);
+        return this._statsCache.TryGetValue(characterId, out var cached)
+            ? cached
+            : new PlayerKillStats(characterId, name, 0, 0, 0, now);
     }
 }
 
