@@ -7,6 +7,7 @@
 #include "UI/RmlBridge/RmlElementBox.h"
 #include "UI/RmlBridge/RmlNativeTextFit.h"
 #include "UI/RmlBridge/RmlPanelGeometry.h"
+#include "UI/RmlBridge/RmlPointer.h"
 #include "UI/RmlBridge/RmlTheme.h"
 #include "UI/RmlBridge/ThemeInheritance.h"
 #include "UI/Scaling/UITransform.h"
@@ -1818,4 +1819,43 @@ TEST_CASE("EN+VI desktop QC fixes prevent overflow, clipping, tofu glyphs, and o
     // 1.1.0 overlays follow active GameConfig locale instead of hardcoding "en".
     const std::string nameWindowCpp = UI::Tests::ReadFile(clientSrc / "UI" / "Character" / "NameWindow.cpp");
     CHECK(nameWindowCpp.find("GameConfig::GetInstance().IsVietnamese() ? \"vi\" : \"en\"") != std::string::npos);
+}
+
+TEST_CASE("placed my_inventory holds pointer in legacy, classic, and modern themes [ui][styling]")
+{
+    for (const char* theme : {"legacy", "classic", "modern"})
+    {
+        CAPTURE(std::string(theme));
+        UI::Tests::RmlLayoutFixture fixture;
+        fixture.Configure({1280, 720}, 100);
+        Rml::ElementDocument* document = fixture.Load(theme, "my_inventory");
+        REQUIRE(document != nullptr);
+        UI::RmlBridge::SlotPlacement placement;
+        placement.Set(1040.f, 40.f, 1.2f);
+        placement.Apply(document, "panel");
+        fixture.Refresh();
+
+        Rml::Element* panel = document->GetElementById("panel");
+        Rml::Element* grid = document->GetElementById("item_grid");
+        Rml::Element* repairBtn = document->GetElementById("btn_repair");
+        REQUIRE(panel != nullptr);
+        REQUIRE(grid != nullptr);
+        REQUIRE(repairBtn != nullptr);
+
+        Rml::Vector2f gridOffset, gridSize;
+        REQUIRE(UI::RmlBridge::DrawnBox(*grid, Rml::BoxArea::Border, gridOffset, gridSize));
+        CHECK(UI::RmlBridge::IsPointWithin(panel, gridOffset + gridSize * 0.5f));
+
+        Rml::Vector2f btnOffset, btnSize;
+        REQUIRE(UI::RmlBridge::DrawnBox(*repairBtn, Rml::BoxArea::Border, btnOffset, btnSize));
+        const Rml::Vector2f btnCenter = btnOffset + btnSize * 0.5f;
+        CHECK(UI::RmlBridge::IsPointWithin(panel, btnCenter));
+
+        fixture.context->ProcessMouseMove(static_cast<int>(btnCenter.x), static_cast<int>(btnCenter.y), 0);
+        CHECK(UI::RmlBridge::IsPointerOver(repairBtn));
+        CHECK_FALSE(fixture.context->ProcessMouseButtonDown(0, 0));
+
+        document->Close();
+        fixture.Refresh();
+    }
 }

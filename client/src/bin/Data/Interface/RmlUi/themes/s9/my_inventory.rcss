@@ -12,7 +12,8 @@
 body #panel.s9-frame { --item-cell: 29px; }
 
 #panel.s9-frame {
-	position: relative;
+	position: absolute;
+	transform-origin: left top;
 	width: 327px;
 	height: 639px;
 	font-family: "token(font-body)";
