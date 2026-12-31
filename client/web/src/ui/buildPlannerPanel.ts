@@ -1,0 +1,450 @@
+import {
+  CLASS_PROFILES,
+  PLANNER_LABELS,
+  type CharacterClassCode,
+  type PlannerLocale,
+  type PlannerRealmKey,
+  type StatAllocation,
+  decodeShareCode,
+  deleteLocalPreset,
+  encodeShareCode,
+  getAllowedClassesForRealm,
+  getMaxLevelForRealm,
+  isClassAllowedOnRealm,
+  loadLocalPresets,
+  normalizeStatsForClass,
+  resetBuildToBase,
+  saveLocalPreset,
+  simulateDerivedStats,
+} from './offlineBuildPlanner.js';
+import { copyTextWithFallback } from '../clipboard.js';
+
+export interface BuildPlannerMountOptions {
+  initialLocale?: PlannerLocale;
+  initialRealm?: PlannerRealmKey;
+  initialCode?: string;
+  onLocaleChange?: (locale: PlannerLocale) => void;
+}
+
+export interface BuildPlannerHandle {
+  setLocale(locale: PlannerLocale): void;
+  applyShareCode(code: string): boolean;
+}
+
+interface RealmDef {
+  key: PlannerRealmKey;
+  en: string;
+  vi: string;
+}
+
+const REALMS: readonly RealmDef[] = [
+  { key: 'classic', en: 'Classic 0.97d', vi: 'Classic 0.97d' },
+  { key: 's6', en: 'Season 6.3', vi: 'Season 6.3' },
+  { key: 's9', en: 'Season 9', vi: 'Season 9' },
+  { key: 'arena', en: 'Arena', vi: 'Đấu trường' },
+];
+
+function safeStorage(): Storage | null {
+  try {
+    return typeof window !== 'undefined' ? window.localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+export function mountBuildPlanner(
+  container: HTMLElement,
+  options: BuildPlannerMountOptions = {},
+): BuildPlannerHandle {
+  let locale: PlannerLocale = options.initialLocale === 'vi' ? 'vi' : 'en';
+  let realmKey: PlannerRealmKey = REALMS.some((r) => r.key === options.initialRealm)
+    ? options.initialRealm!
+    : 's6';
+  let classCode: CharacterClassCode = isClassAllowedOnRealm('DK', realmKey) ? 'DK' : 'DW';
+  let level = Math.min(400, getMaxLevelForRealm(realmKey));
+  let resets = 0;
+  let stats: StatAllocation = resetBuildToBase(classCode);
+  let buildName = 'Build';
+  let statusText = '';
+  let statusError = false;
+
+  const root = document.createElement('div');
+  root.className = 'bp-root';
+  root.innerHTML = `
+    <div class="bp-top">
+      <div class="bp-title-wrap">
+        <h2 class="bp-title"></h2>
+        <span class="bp-badge"></span>
+      </div>
+      <div class="bp-lang">
+        <button type="button" class="bp-lang-btn" data-bp-lang="en">EN</button>
+        <button type="button" class="bp-lang-btn" data-bp-lang="vi">VI</button>
+      </div>
+    </div>
+    <p class="bp-disclaimer"></p>
+    <div class="bp-grid">
+      <section class="bp-panel">
+        <h3 class="bp-h-setup"></h3>
+        <div class="bp-realms" role="group"></div>
+        <div class="bp-fields">
+          <label><span class="bp-lbl-class"></span><select class="bp-class"></select></label>
+          <label><span class="bp-lbl-level"></span><input class="bp-level" type="number" min="1" max="400"></label>
+          <label><span class="bp-lbl-resets"></span><input class="bp-resets" type="number" min="0" max="500"></label>
+        </div>
+        <div class="bp-points-bar">
+          <span class="bp-pts-available"></span>
+          <span class="bp-pts-allocated"></span>
+          <span class="bp-pts-remaining"></span>
+        </div>
+        <div class="bp-fields bp-stats-fields">
+          <label><span class="bp-lbl-str"></span><input class="bp-stat" data-stat="str" type="number" min="0" max="32767"></label>
+          <label><span class="bp-lbl-agi"></span><input class="bp-stat" data-stat="agi" type="number" min="0" max="32767"></label>
+          <label><span class="bp-lbl-vit"></span><input class="bp-stat" data-stat="vit" type="number" min="0" max="32767"></label>
+          <label><span class="bp-lbl-ene"></span><input class="bp-stat" data-stat="ene" type="number" min="0" max="32767"></label>
+          <label class="bp-cmd-wrap"><span class="bp-lbl-cmd"></span><input class="bp-stat" data-stat="cmd" type="number" min="0" max="32767"></label>
+        </div>
+        <div class="bp-actions">
+          <button type="button" class="bp-reset"></button>
+          <input class="bp-name" type="text" maxlength="32">
+          <button type="button" class="bp-save primary"></button>
+        </div>
+        <div class="bp-share-row">
+          <input class="bp-code" type="text" readonly>
+          <button type="button" class="bp-copy-code"></button>
+          <button type="button" class="bp-import-code"></button>
+        </div>
+        <p class="bp-status" role="status" aria-live="polite"></p>
+      </section>
+      <section class="bp-panel">
+        <h3 class="bp-h-results"></h3>
+        <div class="bp-results-grid"></div>
+        <h3 class="bp-h-presets"></h3>
+        <div class="bp-presets-list"></div>
+      </section>
+    </div>
+  `;
+  container.replaceChildren(root);
+
+  const el = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+  const realmsWrap = el<HTMLDivElement>('.bp-realms');
+  const classSelect = el<HTMLSelectElement>('.bp-class');
+  const levelInput = el<HTMLInputElement>('.bp-level');
+  const resetsInput = el<HTMLInputElement>('.bp-resets');
+  const cmdWrap = el<HTMLLabelElement>('.bp-cmd-wrap');
+  const nameInput = el<HTMLInputElement>('.bp-name');
+  const codeInput = el<HTMLInputElement>('.bp-code');
+  const statusEl = el<HTMLParagraphElement>('.bp-status');
+  const resultsGrid = el<HTMLDivElement>('.bp-results-grid');
+  const presetsList = el<HTMLDivElement>('.bp-presets-list');
+  const statInputs = [...root.querySelectorAll<HTMLInputElement>('.bp-stat')];
+
+  function t(en: string, vi: string): string {
+    return locale === 'vi' ? vi : en;
+  }
+
+  function setStatus(text: string, isError = false): void {
+    statusText = text;
+    statusError = isError;
+    statusEl.textContent = text;
+    statusEl.dataset.error = isError ? '1' : '0';
+  }
+
+  function renderRealms(): void {
+    realmsWrap.innerHTML = '';
+    for (const realm of REALMS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'bp-realm-btn';
+      btn.dataset.realm = realm.key;
+      btn.setAttribute('aria-pressed', String(realm.key === realmKey));
+      btn.textContent = locale === 'vi' ? realm.vi : realm.en;
+      btn.addEventListener('click', () => {
+        if (realmKey === realm.key) return;
+        realmKey = realm.key;
+        const allowed = getAllowedClassesForRealm(realmKey);
+        if (!allowed.includes(classCode)) {
+          classCode = allowed[0];
+          stats = resetBuildToBase(classCode);
+        }
+        const maxLv = getMaxLevelForRealm(realmKey);
+        if (level > maxLv) level = maxLv;
+        setStatus('');
+        renderAll();
+      });
+      realmsWrap.appendChild(btn);
+    }
+  }
+
+  function renderClassOptions(): void {
+    const allowed = getAllowedClassesForRealm(realmKey);
+    classSelect.innerHTML = '';
+    for (const code of allowed) {
+      const opt = document.createElement('option');
+      opt.value = code;
+      const profile = CLASS_PROFILES[code];
+      opt.textContent = locale === 'vi' ? `${profile.labelVi} (${code})` : `${profile.labelEn} (${code})`;
+      classSelect.appendChild(opt);
+    }
+    classSelect.value = classCode;
+  }
+
+  function renderResults(): void {
+    const preview = simulateDerivedStats({
+      classCode,
+      realmKey,
+      level,
+      resets,
+      stats,
+    });
+
+    const ptsAvail = el<HTMLSpanElement>('.bp-pts-available');
+    const ptsAlloc = el<HTMLSpanElement>('.bp-pts-allocated');
+    const ptsRem = el<HTMLSpanElement>('.bp-pts-remaining');
+    ptsAvail.textContent = `${t('Available', 'Điểm có')}: ${preview.availablePoints.toLocaleString()}`;
+    ptsAlloc.textContent = `${t('Allocated', 'Đã cộng')}: ${preview.totalAllocated.toLocaleString()}`;
+    ptsRem.textContent = preview.isOverBudget
+      ? `${t('Over budget by', 'Vượt quá')}: ${preview.overBudgetBy.toLocaleString()}`
+      : `${PLANNER_LABELS.derived.remainingPoints[locale]}: ${preview.remainingPoints.toLocaleString()}`;
+    ptsRem.dataset.over = preview.isOverBudget ? '1' : '0';
+
+    const cards: Array<[string, string]> = [
+      [PLANNER_LABELS.derived.attack[locale], `${preview.attackMin.toLocaleString()} – ${preview.attackMax.toLocaleString()}`],
+      [PLANNER_LABELS.derived.magicAttack[locale], `${preview.magicAttackMin.toLocaleString()} – ${preview.magicAttackMax.toLocaleString()}`],
+      [PLANNER_LABELS.derived.defense[locale], preview.defense.toLocaleString()],
+      [PLANNER_LABELS.derived.attackSpeed[locale], preview.attackSpeed.toLocaleString()],
+      [PLANNER_LABELS.derived.maxHp[locale], preview.maxHp.toLocaleString()],
+      [PLANNER_LABELS.derived.maxMp[locale], preview.maxMp.toLocaleString()],
+      [PLANNER_LABELS.derived.maxStamina[locale], preview.maxStamina.toLocaleString()],
+    ];
+
+    resultsGrid.innerHTML = '';
+    for (const [label, value] of cards) {
+      const card = document.createElement('div');
+      card.className = 'bp-stat-card';
+      const lbl = document.createElement('div');
+      lbl.className = 'bp-stat-label';
+      lbl.textContent = label;
+      const val = document.createElement('div');
+      val.className = 'bp-stat-val';
+      val.textContent = value;
+      card.append(lbl, val);
+      resultsGrid.appendChild(card);
+    }
+
+    codeInput.value = encodeShareCode({
+      name: buildName,
+      classCode,
+      realmKey,
+      level,
+      resets,
+      stats,
+    });
+  }
+
+  function renderPresets(): void {
+    const storage = safeStorage();
+    const presets = loadLocalPresets(storage);
+    presetsList.innerHTML = '';
+    if (presets.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'bp-empty';
+      empty.textContent = t('No saved local builds yet.', 'Chưa có bản phối nào được lưu.');
+      presetsList.appendChild(empty);
+      return;
+    }
+    for (const preset of presets) {
+      const row = document.createElement('div');
+      row.className = 'bp-preset-row';
+      const loadBtn = document.createElement('button');
+      loadBtn.type = 'button';
+      loadBtn.className = 'bp-preset-load';
+      loadBtn.textContent = `${preset.name} · ${preset.classCode} Lv.${preset.level} (${preset.realmKey})`;
+      loadBtn.addEventListener('click', () => {
+        realmKey = REALMS.some((r) => r.key === preset.realmKey) ? preset.realmKey : 's6';
+        classCode = isClassAllowedOnRealm(preset.classCode, realmKey)
+          ? preset.classCode
+          : getAllowedClassesForRealm(realmKey)[0];
+        level = Math.min(preset.level, getMaxLevelForRealm(realmKey));
+        resets = preset.resets;
+        buildName = preset.name;
+        stats = normalizeStatsForClass(classCode, preset.stats);
+        setStatus(t('Loaded saved build.', 'Đã tải bản phối đã lưu.'));
+        renderAll();
+      });
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'bp-preset-del';
+      delBtn.textContent = t('Delete', 'Xóa');
+      delBtn.addEventListener('click', () => {
+        deleteLocalPreset(storage, preset.id);
+        renderPresets();
+      });
+      row.append(loadBtn, delBtn);
+      presetsList.appendChild(row);
+    }
+  }
+
+  function renderAll(): void {
+    el('.bp-title').textContent = PLANNER_LABELS.title[locale];
+    el('.bp-badge').textContent = PLANNER_LABELS.flightModeReady[locale];
+    el('.bp-disclaimer').textContent = PLANNER_LABELS.disclaimer[locale];
+    el('.bp-h-setup').textContent = t('Realm, Class & Points', 'Cụm, Hệ & Điểm');
+    el('.bp-h-results').textContent = t('Estimated Results', 'Chỉ số dự kiến');
+    el('.bp-h-presets').textContent = t('Saved Local Builds', 'Bản phối đã lưu');
+    el('.bp-lbl-class').textContent = t('Class', 'Nhân vật');
+    el('.bp-lbl-level').textContent = t('Level', 'Cấp độ');
+    el('.bp-lbl-resets').textContent = t('Resets', 'Reset');
+    el('.bp-lbl-str').textContent = PLANNER_LABELS.stats.str[locale];
+    el('.bp-lbl-agi').textContent = PLANNER_LABELS.stats.agi[locale];
+    el('.bp-lbl-vit').textContent = PLANNER_LABELS.stats.vit[locale];
+    el('.bp-lbl-ene').textContent = PLANNER_LABELS.stats.ene[locale];
+    el('.bp-lbl-cmd').textContent = PLANNER_LABELS.stats.cmd[locale];
+    el('.bp-reset').textContent = t('Reset Base', 'Về gốc');
+    el('.bp-save').textContent = t('Save Local', 'Lưu máy');
+    el('.bp-copy-code').textContent = t('Copy Code', 'Chép mã');
+    el('.bp-import-code').textContent = t('Import Code', 'Nhập mã');
+    nameInput.placeholder = t('Build name', 'Tên bản phối');
+    nameInput.value = buildName;
+
+    for (const btn of root.querySelectorAll<HTMLButtonElement>('.bp-lang-btn')) {
+      btn.setAttribute('aria-pressed', String(btn.dataset.bpLang === locale));
+    }
+
+    renderRealms();
+    renderClassOptions();
+
+    const maxLv = getMaxLevelForRealm(realmKey);
+    levelInput.max = String(maxLv);
+    levelInput.value = String(level);
+    resetsInput.value = String(resets);
+
+    cmdWrap.hidden = classCode !== 'DL';
+    for (const input of statInputs) {
+      const key = input.dataset.stat as keyof StatAllocation;
+      input.value = String(stats[key]);
+      input.disabled = key === 'cmd' && classCode !== 'DL';
+    }
+
+    statusEl.textContent = statusText;
+    statusEl.dataset.error = statusError ? '1' : '0';
+
+    renderResults();
+    renderPresets();
+  }
+
+  function applyShareCode(raw: string): boolean {
+    const decoded = decodeShareCode(raw.trim());
+    if (!decoded.ok || !decoded.preset) {
+      setStatus(decoded.message[locale], true);
+      return false;
+    }
+    const p = decoded.preset;
+    realmKey = REALMS.some((r) => r.key === p.realmKey) ? p.realmKey : 's6';
+    classCode = isClassAllowedOnRealm(p.classCode, realmKey)
+      ? p.classCode
+      : getAllowedClassesForRealm(realmKey)[0];
+    level = Math.min(p.level, getMaxLevelForRealm(realmKey));
+    resets = p.resets;
+    buildName = p.name;
+    stats = normalizeStatsForClass(classCode, p.stats);
+    setStatus(t('Imported build code.', 'Đã nhập mã bản phối.'));
+    renderAll();
+    return true;
+  }
+
+  root.querySelectorAll<HTMLButtonElement>('.bp-lang-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const next: PlannerLocale = btn.dataset.bpLang === 'vi' ? 'vi' : 'en';
+      if (next === locale) return;
+      locale = next;
+      options.onLocaleChange?.(locale);
+      renderAll();
+    });
+  });
+
+  classSelect.addEventListener('change', () => {
+    const next = classSelect.value as CharacterClassCode;
+    if (!isClassAllowedOnRealm(next, realmKey)) return;
+    classCode = next;
+    stats = resetBuildToBase(classCode);
+    setStatus('');
+    renderAll();
+  });
+
+  levelInput.addEventListener('input', () => {
+    const maxLv = getMaxLevelForRealm(realmKey);
+    const parsed = Number.parseInt(levelInput.value, 10);
+    level = Number.isFinite(parsed) ? Math.max(1, Math.min(maxLv, parsed)) : 1;
+    renderResults();
+  });
+
+  resetsInput.addEventListener('input', () => {
+    const parsed = Number.parseInt(resetsInput.value, 10);
+    resets = Number.isFinite(parsed) ? Math.max(0, Math.min(500, parsed)) : 0;
+    renderResults();
+  });
+
+  for (const input of statInputs) {
+    input.addEventListener('input', () => {
+      const key = input.dataset.stat as keyof StatAllocation;
+      const parsed = Number.parseInt(input.value, 10);
+      stats[key] = Number.isFinite(parsed) ? Math.max(0, Math.min(32767, parsed)) : 0;
+      renderResults();
+    });
+  }
+
+  nameInput.addEventListener('input', () => {
+    buildName = nameInput.value;
+    renderResults();
+  });
+
+  el('.bp-reset').addEventListener('click', () => {
+    stats = resetBuildToBase(classCode);
+    setStatus(t('Stats reset to class base.', 'Đã đặt lại về chỉ số gốc.'));
+    renderAll();
+  });
+
+  el('.bp-save').addEventListener('click', () => {
+    const id = `preset-${realmKey}-${classCode}-${Date.now()}`;
+    const res = saveLocalPreset(safeStorage(), {
+      id,
+      name: buildName || `${classCode} Lv.${level}`,
+      classCode,
+      realmKey,
+      level,
+      resets,
+      stats,
+    });
+    setStatus(res.message[locale], !res.ok);
+    renderPresets();
+  });
+
+  el('.bp-copy-code').addEventListener('click', async () => {
+    const copied = await copyTextWithFallback(codeInput.value);
+    setStatus(
+      copied
+        ? t('Share code copied.', 'Đã sao chép mã chia sẻ.')
+        : t('Copy failed; select the code manually.', 'Không sao chép được; hãy chọn mã thủ công.'),
+      !copied,
+    );
+  });
+
+  el('.bp-import-code').addEventListener('click', () => {
+    const entered = window.prompt(t('Paste hnmo-b1 share code:', 'Dán mã chia sẻ hnmo-b1:'), codeInput.value);
+    if (entered !== null) applyShareCode(entered);
+  });
+
+  if (options.initialCode) {
+    applyShareCode(options.initialCode);
+  } else {
+    renderAll();
+  }
+
+  return {
+    setLocale(next: PlannerLocale) {
+      locale = next === 'vi' ? 'vi' : 'en';
+      renderAll();
+    },
+    applyShareCode,
+  };
+}
