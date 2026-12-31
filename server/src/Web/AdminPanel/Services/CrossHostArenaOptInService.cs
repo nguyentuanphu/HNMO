@@ -144,6 +144,9 @@ public sealed class CrossHostArenaOptInService
                 FirstPreviewConfirmed = current.FirstPreviewConfirmed,
                 LastSentWeekKey = current.LastSentWeekKey,
                 LastSentAtUtc = current.LastSentAtUtc,
+                SentBySeason = current.SentBySeason is null
+                    ? new Dictionary<string, CrossHostSeasonSendRecord>(StringComparer.OrdinalIgnoreCase)
+                    : new Dictionary<string, CrossHostSeasonSendRecord>(current.SentBySeason, StringComparer.OrdinalIgnoreCase),
             };
 
             this.WriteStateUnsafe(next);
@@ -455,20 +458,13 @@ public sealed class CrossHostArenaOptInService
         }
 
         var now = this._utcNow();
-        var realmWeekKey = $"{preview.ServerCode}:{preview.WeekKey}";
-        if (string.Equals(state.LastSentWeekKey, realmWeekKey, StringComparison.Ordinal)
-            || string.Equals(state.LastSentWeekKey, preview.WeekKey, StringComparison.Ordinal))
-        {
-            return new CrossHostSubmitResult(false, "already_sent_this_week", isVi
-                ? $"Đã gửi kết quả tuần {preview.WeekKey} cho {preview.ServerCode} rồi."
-                : $"Weekly result for {preview.WeekKey} ({preview.ServerCode}) was already sent.");
-        }
-
-        if (state.LastSentAtUtc is { } lastSent && (now - lastSent) < ManualSubmitCooldown)
+        var seasonKey = string.IsNullOrWhiteSpace(preview.ServerCode) ? "s6" : preview.ServerCode.Trim().ToLowerInvariant();
+        var lastSentForSeason = GetLastSentAtUtcForSeason(state, seasonKey);
+        if (lastSentForSeason is { } lastSent && (now - lastSent) < ManualSubmitCooldown)
         {
             return new CrossHostSubmitResult(false, "cooldown", isVi
-                ? "Vui lòng đợi đủ 1 giờ giữa các lần gửi."
-                : "Please wait 1 hour between submissions.");
+                ? $"Vui lòng đợi đủ 1 giờ giữa các lần gửi cho {seasonKey.ToUpperInvariant()}."
+                : $"Please wait 1 hour between submissions for {seasonKey.ToUpperInvariant()}.");
         }
 
         var hubUrl = (this._hubBaseUrlProvider() ?? string.Empty).Trim().TrimEnd('/');
@@ -504,14 +500,16 @@ public sealed class CrossHostArenaOptInService
         {
             var latest = this.LoadStateUnsafe();
             latest.FirstPreviewConfirmed = true;
-            latest.LastSentWeekKey = realmWeekKey;
+            latest.SentBySeason ??= new Dictionary<string, CrossHostSeasonSendRecord>(StringComparer.OrdinalIgnoreCase);
+            latest.SentBySeason[seasonKey] = new CrossHostSeasonSendRecord(preview.WeekKey, now);
+            latest.LastSentWeekKey = $"{seasonKey}:{preview.WeekKey}";
             latest.LastSentAtUtc = now;
             this.WriteStateUnsafe(latest);
         }
 
         return new CrossHostSubmitResult(true, "sent", isVi
-            ? $"Đã gửi kết quả tuần {preview.WeekKey} lên Hub."
-            : $"Sent weekly result for {preview.WeekKey} to Hub.");
+            ? $"Đã gửi (hoặc cập nhật) kết quả tuần {preview.WeekKey} cho {seasonKey.ToUpperInvariant()} lên Hub."
+            : $"Sent (or updated) weekly result for {preview.WeekKey} ({seasonKey.ToUpperInvariant()}) on Hub.");
     }
 
     /// <summary>Fetches the display-only weekly server table from the Hub (0 calls when gate is OFF).</summary>
@@ -666,13 +664,45 @@ public sealed class CrossHostArenaOptInService
         [JsonPropertyName("firstPreviewConfirmed")]
         public bool FirstPreviewConfirmed { get; set; }
 
-        /// <summary>Gets or sets the last submitted Sydney week key.</summary>
+        /// <summary>Gets or sets the last submitted Sydney week key (legacy single-value fallback).</summary>
         [JsonPropertyName("lastSentWeekKey")]
         public string? LastSentWeekKey { get; set; }
 
-        /// <summary>Gets or sets the UTC timestamp of the last weekly submission.</summary>
+        /// <summary>Gets or sets the UTC timestamp of the last weekly submission (legacy single-value fallback).</summary>
         [JsonPropertyName("lastSentAtUtc")]
         public DateTimeOffset? LastSentAtUtc { get; set; }
+
+        /// <summary>Gets or sets per-season last submitted week key and UTC timestamp.</summary>
+        [JsonPropertyName("sentBySeason")]
+        public Dictionary<string, CrossHostSeasonSendRecord>? SentBySeason { get; set; }
+    }
+
+    /// <summary>Per-season record of the most recent weekly submission.</summary>
+    public sealed record CrossHostSeasonSendRecord(
+        [property: JsonPropertyName("weekKey")] string WeekKey,
+        [property: JsonPropertyName("sentAtUtc")] DateTimeOffset SentAtUtc);
+
+    private static DateTimeOffset? GetLastSentAtUtcForSeason(CrossHostOptInState state, string seasonKey)
+    {
+        if (state.SentBySeason is not null && state.SentBySeason.TryGetValue(seasonKey, out var record))
+        {
+            return record.SentAtUtc;
+        }
+
+        if (state.LastSentAtUtc is { } legacyAt && !string.IsNullOrWhiteSpace(state.LastSentWeekKey))
+        {
+            var colonIdx = state.LastSentWeekKey.IndexOf(':', StringComparison.Ordinal);
+            if (colonIdx > 0)
+            {
+                var legacySeason = state.LastSentWeekKey[..colonIdx];
+                if (string.Equals(legacySeason, seasonKey, StringComparison.OrdinalIgnoreCase))
+                {
+                    return legacyAt;
+                }
+            }
+        }
+
+        return null;
     }
 
     /// <summary>Exact weekly display-only payload previewed before sending.</summary>

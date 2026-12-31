@@ -390,6 +390,12 @@ public sealed class Wave3AdminPagesTests
             Assert.That(realSend.Ok, Is.True);
             Assert.That(handler.Requests, Has.Count.EqualTo(1));
 
+            // Per-season state & same-week update: immediate resend for s6 hits cooldown,
+            // while s9 is NOT blocked by s6's cooldown or week key.
+            var cooldownS6 = await service.SubmitWeeklyResultAsync(previews[0], previewConfirmed: true);
+            Assert.That(cooldownS6.Ok, Is.False);
+            Assert.That(cooldownS6.Code, Is.EqualTo("cooldown"));
+
             // Q2: shared AdminPanel with 0 IGameServer instances falls back to per-season HnmoStateStore on disk.
             var saveRoot = new HNMO.GameLogic.PlugIns.HnmoSaveFolder(Path.Combine(tempDir, "shared-save"), [tempDir], tempDir);
             var s9StatePath = HNMO.GameLogic.PlugIns.HnmoStateStore.ResolveStateFilePath(
@@ -407,6 +413,49 @@ public sealed class Wave3AdminPagesTests
             Assert.That(envPreviews, Has.Count.EqualTo(1));
             Assert.That(envPreviews[0].Season, Is.EqualTo("s9"));
             Assert.That(envPreviews[0].Matches, Is.EqualTo(1));
+
+            // s9 sends immediately even though s6 just sent at `now`.
+            var s9Send = await service.SubmitWeeklyResultAsync(envPreviews[0], previewConfirmed: true);
+            Assert.That(s9Send.Ok, Is.True);
+            Assert.That(handler.Requests, Has.Count.EqualTo(2));
+
+            // After 1 hour, re-sending s6 updates the Hub row for the same week.
+            var later = now.AddHours(1).AddMinutes(1);
+            var laterService = new CrossHostArenaOptInService(this._crossHostPath, () => true, () => true, () => later, () => "https://hub.example", httpClient);
+            var updatedS6 = await laterService.SubmitWeeklyResultAsync(previews[0], previewConfirmed: true);
+            Assert.That(updatedS6.Ok, Is.True);
+            Assert.That(handler.Requests, Has.Count.EqualTo(3));
+
+            // Legacy saved JSON file (only lastSentWeekKey / lastSentAtUtc) still loads cleanly.
+            var legacyPath = Path.Combine(tempDir, "legacy-opt-in.json");
+            File.WriteAllText(legacyPath, "{\"optedIn\":true,\"disclaimerAccepted\":true,\"firstPreviewConfirmed\":true,\"lastSentWeekKey\":\"2027-W26\",\"lastSentAtUtc\":\"2027-07-01T04:00:00+00:00\"}");
+            var legacyService = new CrossHostArenaOptInService(legacyPath, () => true, () => true, () => now, () => "https://hub.example", httpClient);
+            Assert.That(legacyService.LoadViewModel().State.OptedIn, Is.True);
+            Assert.That(legacyService.LoadViewModel().State.LastSentWeekKey, Is.EqualTo("2027-W26"));
+
+            // Q3: reading via shared AdminPanel sees new matches written by another process and never writes to the file.
+            var bytesBefore = File.ReadAllBytes(s9StatePath);
+            var mtimeBefore = File.GetLastWriteTimeUtc(s9StatePath);
+            var readOnlyPreviews1 = laterService.BuildWeeklyPreviewsFromEnvironment(servers: null, saveFolder: saveRoot, brandName: "Valiant", accountName: "myacct");
+            Assert.That(readOnlyPreviews1[0].Matches, Is.EqualTo(1));
+            Assert.That(File.ReadAllBytes(s9StatePath), Is.EqualTo(bytesBefore));
+            Assert.That(File.GetLastWriteTimeUtc(s9StatePath), Is.EqualTo(mtimeBefore));
+
+            // External writer adds a second match.
+            var externalWriter = HNMO.GameLogic.PlugIns.Arena.ArenaStore.Open(s9StatePath);
+            externalWriter.Mutate(d =>
+            {
+                HNMO.GameLogic.PlugIns.Arena.ArenaRanking.Record(d, ("acc4", "MageD", "SM"), ("acc6", "ElfF", "FE"), now.UtcDateTime);
+                return (true, 0);
+            });
+            var bytesAfterExternal = File.ReadAllBytes(s9StatePath);
+            var mtimeAfterExternal = File.GetLastWriteTimeUtc(s9StatePath);
+
+            // Refresh sees the new match and still never writes.
+            var readOnlyPreviews2 = laterService.BuildWeeklyPreviewsFromEnvironment(servers: null, saveFolder: saveRoot, brandName: "Valiant", accountName: "myacct");
+            Assert.That(readOnlyPreviews2[0].Matches, Is.EqualTo(2));
+            Assert.That(File.ReadAllBytes(s9StatePath), Is.EqualTo(bytesAfterExternal));
+            Assert.That(File.GetLastWriteTimeUtc(s9StatePath), Is.EqualTo(mtimeAfterExternal));
         }
         finally
         {
