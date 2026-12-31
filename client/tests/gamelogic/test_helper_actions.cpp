@@ -869,8 +869,8 @@ TEST_CASE("HnmoState returnWhenBagFull and sellJunk complete full town trip cycl
         .isBagFull = [&bagFull] { return bagFull; },
         .currentMap = [&currentMap] { return currentMap; },
         .walkToWithResult = [&fixture](int x, int y) {
-            fixture.machine.Character.PositionX = x;
-            fixture.machine.Character.PositionY = y;
+            fixture.hero.PositionX = x;
+            fixture.hero.PositionY = y;
             return 0;
         },
         .warpToMap = [&currentMap](int mapId) {
@@ -967,8 +967,8 @@ TEST_CASE("HnmoState returnWhenOutOfPotions buys potions without selling when se
         .isBagFull = [] { return false; },
         .currentMap = [&currentMap] { return currentMap; },
         .walkToWithResult = [&fixture](int x, int y) {
-            fixture.machine.Character.PositionX = x;
-            fixture.machine.Character.PositionY = y;
+            fixture.hero.PositionX = x;
+            fixture.hero.PositionY = y;
             return 0;
         },
         .warpToMap = [&currentMap](int mapId) {
@@ -1032,8 +1032,8 @@ TEST_CASE("HnmoState autoReturnAfterDeath waits 5s after respawn and warps back 
         .findHealingPotionSlot = [] { return 1; },
         .currentMap = [&currentMap] { return currentMap; },
         .walkToWithResult = [&fixture](int x, int y) {
-            fixture.machine.Character.PositionX = x;
-            fixture.machine.Character.PositionY = y;
+            fixture.hero.PositionX = x;
+            fixture.hero.PositionY = y;
             return 0;
         },
         .warpToMap = [&currentMap](int mapId) {
@@ -1048,17 +1048,17 @@ TEST_CASE("HnmoState autoReturnAfterDeath waits 5s after respawn and warps back 
     s.autoReturnAfterDeath = false;
 
     // OFF: death does not queue return.
-    fixture.machine.Character.Dead = 1;
+    fixture.hero.Dead = 1;
     fixture.Tick();
     CHECK(!MUHelper::HnmoState().OnTrip());
 
     // Reset alive, enable ON, then die.
-    fixture.machine.Character.Dead = 0;
+    fixture.hero.Dead = 0;
     fixture.now += std::chrono::seconds(1);
     MUHelper::g_MuHelper.Tick(fixture.now);
 
     s.autoReturnAfterDeath = true;
-    fixture.machine.Character.Dead = 1;
+    fixture.hero.Dead = 1;
     fixture.now += std::chrono::seconds(1);
     MUHelper::g_MuHelper.Tick(fixture.now);
     CHECK(stopped);
@@ -1067,7 +1067,7 @@ TEST_CASE("HnmoState autoReturnAfterDeath waits 5s after respawn and warps back 
 
     // Respawn in town (map 0): waits 5s before warping back.
     currentMap = 0;
-    fixture.machine.Character.Dead = 0;
+    fixture.hero.Dead = 0;
     fixture.now += std::chrono::seconds(1);
     MUHelper::g_MuHelper.Tick(fixture.now);
     CHECK(MUHelper::HnmoState().TripStepLabel() == "pendingDeathReturn");
