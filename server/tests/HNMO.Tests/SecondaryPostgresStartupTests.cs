@@ -1493,6 +1493,58 @@ internal sealed class SecondaryPostgresStartupTests
         }
     }
 
+    /// <summary>
+    /// Verifies that <see cref="HNMO.Startup.Program.MigrateSharedHostDatabaseAsync"/> waits and retries
+    /// on the owner path when PostgreSQL is still starting and answers only on the 3rd attempt.
+    /// </summary>
+    [Test]
+    public async Task MigrateSharedHostDatabase_OwnerPath_WaitsWhenDatabaseAnswersOnThirdTryAsync()
+    {
+        var dbName = "hnmo_n30_wait_" + Guid.NewGuid().ToString("N")[..10];
+        this._createdDatabases.Add(dbName);
+        await ExecuteScalarAsync(this._maintenanceConnString, $"CREATE DATABASE \"{dbName}\"; SELECT 1;").ConfigureAwait(false);
+
+        var sharedConn = this.BuildDatabaseConnectionString(dbName);
+        using var connScope = ConnectionConfigurator.UseTemporarily(new SingleDatabaseSettingProvider(sharedConn));
+        PostgresBootstrap.ResetCacheForTests();
+
+        var attempts = 0;
+        var delays = new List<TimeSpan>();
+        await HNMO.Startup.Program.MigrateSharedHostDatabaseAsync(
+            sharedConn,
+            hasProcessLoginOverride: false,
+            NullLoggerFactory.Instance,
+            CancellationToken.None,
+            recoverOnceAsync: async (cs, lf, ct) =>
+            {
+                attempts++;
+                if (attempts < 3)
+                {
+                    throw new HNMO.Persistence.DatabaseCheckFailedException(
+                        "PostgreSQL still starting",
+                        new NpgsqlException("Connection refused"),
+                        null);
+                }
+
+                await PostgresBootstrap.RecoverInterruptedSwapIfMissingAsync(
+                    cs,
+                    NullLogger.Instance,
+                    ct).ConfigureAwait(false);
+            },
+            delayAsync: (delay, _) =>
+            {
+                delays.Add(delay);
+                return Task.CompletedTask;
+            }).ConfigureAwait(false);
+
+        Assert.That(attempts, Is.EqualTo(3));
+        Assert.That(delays, Has.Count.EqualTo(2));
+        var tableCount = await ExecuteScalarAsync(
+            sharedConn,
+            "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'hnmo' AND table_name = 'player_feature_state';").ConfigureAwait(false);
+        Assert.That(tableCount, Is.EqualTo(1));
+    }
+
     private sealed class SingleDatabaseSettingProvider(string connectionString) : IDatabaseConnectionSettingProvider
     {
         public Task? Initialization => null;

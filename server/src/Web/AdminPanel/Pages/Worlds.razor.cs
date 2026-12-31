@@ -25,6 +25,7 @@ public partial class Worlds
     private WorldTemplateCreateRequest _newWorld = new();
     private string _newWorldServerIds = string.Empty;
     private IReadOnlyList<WorldDefinition> _worlds = [];
+    private double _baseExpRate = 1.0;
     private WorldDefinition? _editingWorld;
     private bool _expDirty;
     private bool _dropDirty;
@@ -110,6 +111,28 @@ public partial class Worlds
         return $"{min:0.##}x";
     }
 
+    private bool HasNonUnitBaseExpRate => Math.Abs(this._baseExpRate - 1.0) > 0.0001;
+
+    private string FormatEffectiveExpRate(double min, double? max)
+    {
+        var serverPart = this.FormatRateRange(min, max);
+        if (!this.HasNonUnitBaseExpRate)
+        {
+            return serverPart;
+        }
+
+        var hasRange = max is { } maxVal && Math.Abs(maxVal - min) > 0.0001;
+        var effMin = min * this._baseExpRate;
+        var effPart = hasRange
+            ? IsVi
+                ? $"×{effMin:0.##} đến ×{max!.Value * this._baseExpRate:0.##}"
+                : $"×{effMin:0.##} to ×{max!.Value * this._baseExpRate:0.##}"
+            : $"×{effMin:0.##}";
+        return IsVi
+            ? $"{serverPart} (tỷ lệ cơ bản ×{this._baseExpRate:0.##} = {effPart} trong game)"
+            : $"{serverPart} (basic rate ×{this._baseExpRate:0.##} = {effPart} in the game)";
+    }
+
     private async Task LoadDataAsync()
     {
         if (this._disposed)
@@ -123,6 +146,7 @@ public partial class Worlds
         try
         {
             var worlds = await this.Operations.GetWorldsAsync().ConfigureAwait(true);
+            this._baseExpRate = await this.Operations.GetBaseExperienceRateAsync().ConfigureAwait(true);
             if (worlds.Count == 0)
             {
                 // Otherwise the first world would only appear after somebody has opened the website.
@@ -278,6 +302,7 @@ public partial class Worlds
         {
             var serverIds = ParseServerIds(this._newWorldServerIds);
             var worlds = await this.Operations.GetWorldsAsync().ConfigureAwait(true);
+            this._baseExpRate = await this.Operations.GetBaseExperienceRateAsync().ConfigureAwait(true);
             if (worlds.FirstOrDefault(w => w.ServerIds.Intersect(serverIds).Any()) is { } other)
             {
                 // A server has one set of rates, so it can't belong to two worlds.

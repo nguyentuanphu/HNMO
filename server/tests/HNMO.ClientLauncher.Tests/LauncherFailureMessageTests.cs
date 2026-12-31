@@ -31,8 +31,30 @@ public sealed class LauncherFailureMessageTests
 
         Assert.That(en, Does.Contain("internet connection"));
         Assert.That(en, Does.Contain("try again"));
+        Assert.That(en, Does.Not.Contain("HTTP "));
         Assert.That(vi, Does.Contain("kết nối mạng"));
         Assert.That(vi, Does.Contain("thử lại"));
+        Assert.That(vi, Does.Not.Contain("HTTP "));
+    }
+
+    /// <summary>HTTP status errors show warm plain game messages without raw HTTP codes.</summary>
+    [TestCase(HttpStatusCode.NotFound)]
+    [TestCase(HttpStatusCode.InternalServerError)]
+    [TestCase(HttpStatusCode.Forbidden)]
+    public void HttpStatusFailure_ShowsFriendlyCopy_WithoutRawHttpCodes(HttpStatusCode statusCode)
+    {
+        var ex = new HttpRequestException("Upstream failure", null, statusCode);
+        var en = LauncherFailureMessages.FormatException(ex, LauncherLanguage.English);
+        var vi = LauncherFailureMessages.FormatException(ex, LauncherLanguage.Vietnamese);
+
+        Assert.That(en, Does.Not.Contain("HTTP "));
+        Assert.That(en, Does.Not.Contain("404"));
+        Assert.That(en, Does.Not.Contain("500"));
+        Assert.That(en, Does.Not.Contain("403"));
+        Assert.That(vi, Does.Not.Contain("HTTP "));
+        Assert.That(vi, Does.Not.Contain("404"));
+        Assert.That(vi, Does.Not.Contain("500"));
+        Assert.That(vi, Does.Not.Contain("403"));
     }
 
     /// <summary>Sign-in refused gives bilingual message telling the player to sign in on the website again.</summary>
@@ -120,23 +142,23 @@ public sealed class LauncherFailureMessageTests
         Assert.That(vi, Does.Contain("đang mở").And.Contain("đóng game"));
     }
 
-    /// <summary>HTTP responses with 404, 5xx, or 403 return distinct bilingual messages instead of "cannot reach the server".</summary>
+    /// <summary>HTTP responses with 404, 5xx, or 403 return distinct friendly bilingual messages without raw HTTP codes.</summary>
     [Test]
     public void HttpServerStatus_ReturnsSpecificBilingualMessage()
     {
         var log = Path.Combine(Path.GetTempPath(), "hnmo-test-err.log");
 
         var ex404 = new HttpRequestException("Not Found", null, HttpStatusCode.NotFound);
-        Assert.That(LauncherFailureMessages.FormatException(ex404, LauncherLanguage.English, log), Does.Contain("404").And.Contain("Ask the server host"));
-        Assert.That(LauncherFailureMessages.FormatException(ex404, LauncherLanguage.Vietnamese, log), Does.Contain("404").And.Contain("chủ server"));
+        Assert.That(LauncherFailureMessages.FormatException(ex404, LauncherLanguage.English, log), Does.Contain("Repair files").And.Not.Contain("404"));
+        Assert.That(LauncherFailureMessages.FormatException(ex404, LauncherLanguage.Vietnamese, log), Does.Contain("Sửa lỗi tệp game").And.Not.Contain("404"));
 
         var ex503 = new HttpRequestException("Service Unavailable", null, HttpStatusCode.ServiceUnavailable);
-        Assert.That(LauncherFailureMessages.FormatException(ex503, LauncherLanguage.English, log), Does.Contain("503").And.Contain("Try again later"));
-        Assert.That(LauncherFailureMessages.FormatException(ex503, LauncherLanguage.Vietnamese, log), Does.Contain("503").And.Contain("thử lại sau"));
+        Assert.That(LauncherFailureMessages.FormatException(ex503, LauncherLanguage.English, log), Does.Contain("try again").And.Not.Contain("503"));
+        Assert.That(LauncherFailureMessages.FormatException(ex503, LauncherLanguage.Vietnamese, log), Does.Contain("thử lại").And.Not.Contain("503"));
 
         var ex403 = new HttpRequestException("Forbidden", null, HttpStatusCode.Forbidden);
-        Assert.That(LauncherFailureMessages.FormatException(ex403, LauncherLanguage.English, log), Does.Contain("403").And.Contain("refused"));
-        Assert.That(LauncherFailureMessages.FormatException(ex403, LauncherLanguage.Vietnamese, log), Does.Contain("403").And.Contain("từ chối"));
+        Assert.That(LauncherFailureMessages.FormatException(ex403, LauncherLanguage.English, log), Does.Contain("Sign in again").IgnoreCase.And.Not.Contain("403"));
+        Assert.That(LauncherFailureMessages.FormatException(ex403, LauncherLanguage.Vietnamese, log), Does.Contain("đăng nhập lại").And.Not.Contain("403"));
     }
 
     /// <summary>Formatting an exception writes the original exception details to the launcher log file.</summary>

@@ -419,9 +419,6 @@ public class CastleSiegeContext : IEventStateProvider
     }
 
     /// <summary>
-    /// Saves the persistent Castle Siege owner and economy state.
-    /// </summary>
-    /// <summary>
     /// Saves the castle owner's tribute deduction together with <paramref name="player"/>'s Zen in the same persistence
     /// context so a crash between the two writes can never drop withdrawn Zen.
     /// </summary>
@@ -476,13 +473,18 @@ public class CastleSiegeContext : IEventStateProvider
         {
             // Never leave CastleSiegeData attached to the player's context, otherwise later taxes saved
             // through another context would be missed or overwritten by the player's next normal save.
-            if (persistentData is not null)
+            if (persistentData is not null && !player.PersistenceContext.Detach(persistentData))
             {
-                player.PersistenceContext.Detach(persistentData);
+                // Without a database, Detach removed the row from the only storage there is.
+                player.PersistenceContext.Attach(persistentData);
             }
         }
     }
 
+    /// <summary>
+    /// Saves the persistent Castle Siege owner and economy state.
+    /// </summary>
+    /// <returns>A task that represents the asynchronous save operation.</returns>
     public async ValueTask SaveOwnerAsync()
     {
         if (this.SiegeData is null)
