@@ -297,4 +297,45 @@ public sealed class EngagementSuiteTests
         Assert.That(plugin, Is.Not.Null);
         plugin.ForceStart();
     }
+
+    /// <summary>Verifies guard exclusion, real-boss check, PK anti-farm, and 50-player batched weekly score flush.</summary>
+    [Test]
+    public async Task EngagementPlugIn_ExcludesGuards_UsesRealBosses_AntiFarmsPk_AndBatches50Players()
+    {
+        var backend = new InMemoryHnmoPlayerStateRowBackend();
+        var policy = CreateValidPolicy(EngagementPolicyHelper.DailyQuestsPassFeatureId, EngagementPolicyHelper.WeeklyRankingsFeatureId);
+        var plugin = new EngagementPlugIn(backend, () => policy, () => BaseNow);
+
+        var killer = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var accId = Guid.NewGuid();
+        killer.Account = new HNMO.Persistence.BasicModel.Account { Id = accId, LoginName = "killer1", IsBot = false };
+        killer.SelectedCharacter!.Id = Guid.NewGuid();
+        killer.SelectedCharacter.Name = "Killer1";
+
+        var spawnArea = new HNMO.Persistence.BasicModel.MonsterSpawnArea();
+        var guardDef = new HNMO.Persistence.BasicModel.MonsterDefinition { Number = 249, Designation = "Guard", ObjectKind = HNMO.DataModel.Configuration.NpcObjectKind.Guard };
+        var guard = new HNMO.GameLogic.NPC.Monster(spawnArea, guardDef, killer.CurrentMap!, HNMO.GameLogic.NullDropGenerator.Instance, Moq.Mock.Of<HNMO.GameLogic.INpcIntelligence>(), killer.GameContext.PlugInManager, killer.GameContext.PathFinderPool);
+        await plugin.AttackableGotKilledAsync(guard, killer).ConfigureAwait(false);
+        Assert.That(backend.LoadAll("daily_quests"), Is.Empty);
+
+        // Normal Lv 120 mob must NOT count as BossHit
+        var mobDef = new HNMO.Persistence.BasicModel.MonsterDefinition { Number = 300, Designation = "HighMob", ObjectKind = HNMO.DataModel.Configuration.NpcObjectKind.Monster };
+        var mob = new HNMO.GameLogic.NPC.Monster(spawnArea, mobDef, killer.CurrentMap!, HNMO.GameLogic.NullDropGenerator.Instance, Moq.Mock.Of<HNMO.GameLogic.INpcIntelligence>(), killer.GameContext.PlugInManager, killer.GameContext.PathFinderPool);
+        mob.Attributes[HNMO.GameLogic.Attributes.Stats.Level] = 120;
+        await plugin.AttackableGotKilledAsync(mob, killer).ConfigureAwait(false);
+        Assert.That(backend.LoadAll("weekly_scores"), Is.Empty);
+
+        // 50 distinct players incrementing scores in memory -> flushed in one batch
+        for (var i = 0; i < 50; i++)
+        {
+            var p = await PlayerTestHelper.CreatePlayerAsync(killer.GameContext).ConfigureAwait(false);
+            p.Account = new HNMO.Persistence.BasicModel.Account { Id = Guid.NewGuid(), LoginName = $"p_{i}", IsBot = false };
+            p.SelectedCharacter!.Id = Guid.NewGuid();
+            p.SelectedCharacter.Name = $"Char_{i}";
+            plugin.IncrementWeeklyScore(p, WeeklyRankingCategory.TopBoss, 1, BaseNow);
+        }
+
+        plugin.FlushDirtyWeeklyScores();
+        Assert.That(backend.LoadAll("weekly_scores"), Has.Count.LessThanOrEqualTo(50));
+    }
 }

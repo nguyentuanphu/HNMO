@@ -202,12 +202,7 @@ public sealed class WeeklyRankingsService
                 return 0;
             }
 
-            if (snapshot.State == WeeklySnapshotState.Snapshotted)
-            {
-                snapshot.State = WeeklySnapshotState.Distributing;
-                this.SaveSnapshot(snapshot, nowUtc.UtcDateTime);
-            }
-
+            var payoutRows = new List<HnmoFeatureRow>();
             var delivered = 0;
             var allWinnersProcessed = true;
             foreach (var winner in snapshot.Winners)
@@ -254,9 +249,7 @@ public sealed class WeeklyRankingsService
                         expiresAtUtc: null,
                         isBound: true);
 
-                    this._backend.UpsertBatch(
-                        [new(PayoutFeature, distKey, JsonSerializer.Serialize(new { sendId, utc }, JsonOptions), utc)],
-                        []);
+                    payoutRows.Add(new(PayoutFeature, distKey, JsonSerializer.Serialize(new { sendId, utc }, JsonOptions), utc));
 
                     anyDeliveredForWinner = true;
                 }
@@ -270,8 +263,14 @@ public sealed class WeeklyRankingsService
             if (allWinnersProcessed)
             {
                 snapshot.State = WeeklySnapshotState.Distributed;
-                this.SaveSnapshot(snapshot, nowUtc.UtcDateTime);
             }
+            else if (snapshot.State == WeeklySnapshotState.Snapshotted)
+            {
+                snapshot.State = WeeklySnapshotState.Distributing;
+            }
+
+            payoutRows.Add(new(SnapshotFeature, snapshot.SnapshotKey, JsonSerializer.Serialize(snapshot, JsonOptions), nowUtc.UtcDateTime));
+            this._backend.UpsertBatch(payoutRows, []);
 
             return delivered;
         }

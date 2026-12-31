@@ -73,7 +73,9 @@ public sealed class EngagementPlugIn :
     }
 
     private IHnmoPlayerStateRowBackend Backend => this._injectedBackend
-        ?? HnmoPlayerStateRowStoreRegistry.GetBackend(Path.Combine(AppContext.BaseDirectory, "save", HnmoStateStore.StateFileName));
+        ?? HnmoPlayerStateRowStoreRegistry.GetBackend(Path.Combine(
+            Path.GetDirectoryName(DeveloperHub.StateFile) is { Length: > 0 } dir ? dir : Path.Combine(AppContext.BaseDirectory, "save"),
+            HnmoStateStore.StateFileName));
 
     private DailyQuestsAndPassService DailyService => this._dailyService ??= new DailyQuestsAndPassService(this.Backend);
 
@@ -99,6 +101,7 @@ public sealed class EngagementPlugIn :
             return ValueTask.CompletedTask;
         }
 
+        this.FlushDirtyWeeklyScores();
         var now = this._utcNow();
         var realm = DetectRealm();
         var policy = this.CurrentPolicy();
@@ -106,21 +109,25 @@ public sealed class EngagementPlugIn :
 
         if (killed is Monster { SummonedBy: null } monster)
         {
-            this.DailyService.RecordProgress(account.GetId(), DailyQuestObjectiveKind.MonsterKills, 1, policy, dailyCfg, now);
             if (monster.Definition.ObjectKind == NpcObjectKind.Guard)
             {
                 return ValueTask.CompletedTask;
             }
 
-            if (monster.Attributes[Attributes.Stats.Level] >= 100)
+            this.DailyService.RecordProgress(account.GetId(), DailyQuestObjectiveKind.MonsterKills, 1, policy, dailyCfg, now);
+
+            if (IsBossMonster(monster))
             {
                 this.DailyService.RecordProgress(account.GetId(), DailyQuestObjectiveKind.BossHit, 1, policy, dailyCfg, now);
                 this.IncrementWeeklyScore(killerPlayer, WeeklyRankingCategory.TopBoss, 1, now);
             }
         }
-        else if (killed is Player victim && victim != killerPlayer)
+        else if (killed is Player victim && victim != killerPlayer && victim.Account is { IsBot: false } victimAccount)
         {
-            this.IncrementWeeklyScore(killerPlayer, WeeklyRankingCategory.TopPk, 1, now);
+            if (this.TryRecordDailyPkTarget(account.GetId(), victimAccount.GetId(), now))
+            {
+                this.IncrementWeeklyScore(killerPlayer, WeeklyRankingCategory.TopPk, 1, now);
+            }
         }
 
         return ValueTask.CompletedTask;
@@ -134,6 +141,7 @@ public sealed class EngagementPlugIn :
             return ValueTask.CompletedTask;
         }
 
+        this.FlushDirtyWeeklyScores();
         var now = this._utcNow();
         var policy = this.CurrentPolicy();
         var cfg = this.LoadDailyConfig(DetectRealm());
@@ -158,6 +166,7 @@ public sealed class EngagementPlugIn :
             return ValueTask.CompletedTask;
         }
 
+        this.FlushDirtyWeeklyScores();
         var now = this._utcNow();
         this.DailyService.RecordProgress(account.GetId(), DailyQuestObjectiveKind.CraftMix, 1, this.CurrentPolicy(), this.LoadDailyConfig(DetectRealm()), now);
         return ValueTask.CompletedTask;
@@ -187,10 +196,13 @@ public sealed class EngagementPlugIn :
             return;
         }
 
+        this.FlushDirtyWeeklyScores();
         var now = this._utcNow();
         this.DailyService.RecordProgress(account.GetId(), DailyQuestObjectiveKind.ResetComplete, 1, this.CurrentPolicy(), this.LoadDailyConfig(DetectRealm()), now);
         this.IncrementWeeklyScore(player, WeeklyRankingCategory.TopReset, 1, now);
     }
+
+    private string? _checkedPrevWeekKey;
 
     /// <inheritdoc />
     public ValueTask ExecuteTaskAsync(GameContext gameContext)
@@ -200,18 +212,22 @@ public sealed class EngagementPlugIn :
             return ValueTask.CompletedTask;
         }
 
+        this.FlushDirtyWeeklyScores();
         var now = this._utcNow();
         string weekKey;
+        var isPrevWeekCheck = false;
         if (!WeeklyRankingsService.IsSundayCutoverWindow(now, out weekKey))
         {
             var (currentWeekKey, _) = EngagementPolicyHelper.GetSydneyWeekInfo(now);
             var (prevWeekKey, _) = EngagementPolicyHelper.GetSydneyWeekInfo(now.AddDays(-7));
-            if (string.Equals(prevWeekKey, currentWeekKey, StringComparison.Ordinal))
+            if (string.Equals(prevWeekKey, currentWeekKey, StringComparison.Ordinal)
+                || string.Equals(this._checkedPrevWeekKey, prevWeekKey, StringComparison.Ordinal))
             {
                 return ValueTask.CompletedTask;
             }
 
             weekKey = prevWeekKey;
+            isPrevWeekCheck = true;
         }
 
         var realm = DetectRealm();
@@ -224,7 +240,6 @@ public sealed class EngagementPlugIn :
             WeeklyRankingCategory.TopReset,
             WeeklyRankingCategory.TopPk,
             WeeklyRankingCategory.TopBoss,
-            WeeklyRankingCategory.TopGuild,
         })
         {
             var catSlug = WeeklyRankingsConfig.CategorySlug(category);
@@ -241,6 +256,11 @@ public sealed class EngagementPlugIn :
 
             var (snapshot, _) = this.WeeklyService.CreateSnapshot(category, weekKey, candidates, policy, config, now);
             this.WeeklyService.DistributeSnapshot(snapshot.SnapshotKey, policy, config, now);
+        }
+
+        if (isPrevWeekCheck)
+        {
+            this._checkedPrevWeekKey = weekKey;
         }
 
         return ValueTask.CompletedTask;
@@ -260,6 +280,7 @@ public sealed class EngagementPlugIn :
             return new FreePassClaimResult(false, "invalid_account", string.Empty, null);
         }
 
+        this.FlushDirtyWeeklyScores();
         var now = this._utcNow();
         var hash16 = ComputeAccountHash(account.GetId())[..16];
         return this.DailyService.ClaimMilestone(account.GetId(), hash16, tier, this.CurrentPolicy(), this.LoadDailyConfig(DetectRealm()), now);
@@ -275,6 +296,7 @@ public sealed class EngagementPlugIn :
             return null;
         }
 
+        this.FlushDirtyWeeklyScores();
         var now = this._utcNow();
         var policy = this.CurrentPolicy();
         var realm = DetectRealm();
@@ -407,7 +429,7 @@ public sealed class EngagementPlugIn :
             TopResetEnabled = this.ReadHostFlag("weeklyRankings", "topResetEnabled", defaultValue: true),
             TopPkEnabled = this.ReadHostFlag("weeklyRankings", "topPkEnabled", defaultValue: true),
             TopBossEnabled = this.ReadHostFlag("weeklyRankings", "topBossEnabled", defaultValue: true),
-            TopGuildEnabled = this.ReadHostFlag("weeklyRankings", "topGuildEnabled", defaultValue: true),
+            TopGuildEnabled = false,
             RewardTiers = Enumerable.Range(1, 10).ToDictionary(
                 r => r,
                 r => new PlugIns.GiftCodes.GiftCodeReward { Zen = Math.Max(100_000, (11 - r) * 100_000) }),
@@ -431,6 +453,7 @@ public sealed class EngagementPlugIn :
 
     private string? ReadSettingsJsonCached()
     {
+        this.FlushDirtyWeeklyScores();
         var now = this._utcNow();
         if (now - this._cachedSettingsCheckedUtc < TimeSpan.FromSeconds(2))
         {
@@ -504,7 +527,83 @@ public sealed class EngagementPlugIn :
         }
     }
 
-    private void IncrementWeeklyScore(Player player, WeeklyRankingCategory category, long delta, DateTimeOffset nowUtc)
+    private Dictionary<string, WeeklyScoreEntry>? _weeklyScoreCache;
+    private readonly HashSet<string> _dirtyWeeklyScoreKeys = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _dailyPkPairs = new(StringComparer.Ordinal);
+    private string? _dailyPkDayKey;
+
+    private static bool IsBossMonster(Monster monster)
+        => HNMO.GameLogic.PlugIns.WorldBosses.WorldBossesPlugIn.IsWorldBoss(monster)
+           || IsKnownRealmBossNumber(monster.Definition.Number);
+
+    private static bool IsKnownRealmBossNumber(short number) => number is
+        43 or 44 or 49 or 53 or 54 or 59 or 63 or 77 or 78 or 79 or 80 or 81 or 82 or 83
+        or 275 or 295 or 340 or 349 or 361 or 362 or 363 or 459
+        or (>= 493 and <= 502) or 561 or 673 or 716 or 746;
+
+    private bool TryRecordDailyPkTarget(Guid killerAccountId, Guid victimAccountId, DateTimeOffset nowUtc)
+    {
+        var dayKey = EngagementPolicyHelper.GetSydneyDateKey(nowUtc);
+        lock (this._scoreGate)
+        {
+            if (!string.Equals(this._dailyPkDayKey, dayKey, StringComparison.Ordinal))
+            {
+                this._dailyPkPairs.Clear();
+                this._dailyPkDayKey = dayKey;
+            }
+
+            return this._dailyPkPairs.Add($"{killerAccountId:N}:{victimAccountId:N}");
+        }
+    }
+
+    private void EnsureScoreCacheLoadedLocked()
+    {
+        if (this._weeklyScoreCache is not null)
+        {
+            return;
+        }
+
+        this._weeklyScoreCache = new Dictionary<string, WeeklyScoreEntry>(StringComparer.Ordinal);
+        foreach (var row in this.Backend.LoadAll(WeeklyScoreFeature))
+        {
+            var parsed = JsonSerializer.Deserialize<WeeklyScoreEntry>(row.PayloadJson, JsonOptions);
+            if (parsed is not null)
+            {
+                this._weeklyScoreCache[row.ScopeId] = parsed;
+            }
+        }
+    }
+
+    /// <summary>Flushes any in-memory weekly score updates to persistence in a single batch.</summary>
+    public void FlushDirtyWeeklyScores()
+    {
+        List<HnmoFeatureRow> batch;
+        lock (this._scoreGate)
+        {
+            if (this._weeklyScoreCache is null || this._dirtyWeeklyScoreKeys.Count == 0)
+            {
+                return;
+            }
+
+            batch = new List<HnmoFeatureRow>(this._dirtyWeeklyScoreKeys.Count);
+            foreach (var key in this._dirtyWeeklyScoreKeys)
+            {
+                if (this._weeklyScoreCache.TryGetValue(key, out var entry))
+                {
+                    batch.Add(new(WeeklyScoreFeature, key, JsonSerializer.Serialize(entry, JsonOptions), entry.LastUpdatedUtc.UtcDateTime));
+                }
+            }
+
+            this._dirtyWeeklyScoreKeys.Clear();
+        }
+
+        if (batch.Count > 0)
+        {
+            this.Backend.UpsertBatch(batch, []);
+        }
+    }
+
+    internal void IncrementWeeklyScore(Player player, WeeklyRankingCategory category, long delta, DateTimeOffset nowUtc)
     {
         if (player.Account is not { IsBot: false } account || player.SelectedCharacter is not { } ch)
         {
@@ -528,12 +627,10 @@ public sealed class EngagementPlugIn :
 
         lock (this._scoreGate)
         {
-            var existing = this.Backend.LoadAll(WeeklyScoreFeature).FirstOrDefault(r => string.Equals(r.ScopeId, scopeId, StringComparison.Ordinal));
-            var entry = existing is null
-                ? new WeeklyScoreEntry(realm.ToSlug(), catSlug, weekKey, accountId, ComputeAccountHash(accountId), ch.Name, 0, player.Level, nowUtc)
-                : JsonSerializer.Deserialize<WeeklyScoreEntry>(existing.PayloadJson, JsonOptions)!;
-
-            if (delta <= 0 && existing is not null)
+            this.EnsureScoreCacheLoadedLocked();
+            var hasExisting = this._weeklyScoreCache!.TryGetValue(scopeId, out var existing);
+            var entry = existing ?? new WeeklyScoreEntry(realm.ToSlug(), catSlug, weekKey, accountId, ComputeAccountHash(accountId), ch.Name, 0, player.Level, nowUtc);
+            if (delta <= 0 && hasExisting)
             {
                 return;
             }
@@ -545,19 +642,21 @@ public sealed class EngagementPlugIn :
                 Level = player.Level,
                 LastUpdatedUtc = nowUtc,
             };
-            this.Backend.UpsertBatch(
-                [new(WeeklyScoreFeature, scopeId, JsonSerializer.Serialize(updated, JsonOptions), nowUtc.UtcDateTime)],
-                []);
+            this._weeklyScoreCache[scopeId] = updated;
+            this._dirtyWeeklyScoreKeys.Add(scopeId);
         }
     }
 
     private List<WeeklyScoreEntry> LoadWeeklyScores(string realmSlug, string weekKey)
     {
-        return this.Backend.LoadAll(WeeklyScoreFeature)
-            .Select(r => JsonSerializer.Deserialize<WeeklyScoreEntry>(r.PayloadJson, JsonOptions))
-            .Where(s => s is not null && s.RealmSlug == realmSlug && s.WeekKey == weekKey)
-            .Cast<WeeklyScoreEntry>()
-            .ToList();
+        this.FlushDirtyWeeklyScores();
+        lock (this._scoreGate)
+        {
+            this.EnsureScoreCacheLoadedLocked();
+            return this._weeklyScoreCache!.Values
+                .Where(s => s.RealmSlug == realmSlug && s.WeekKey == weekKey)
+                .ToList();
+        }
     }
 
     private sealed record WeeklyScoreEntry(

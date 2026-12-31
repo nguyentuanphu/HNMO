@@ -165,11 +165,13 @@
                             <input class="form-check-input" type="checkbox" id="weekly-cat-boss" @bind="vm.Settings.WeeklyRankings.TopBossEnabled" />
                             <label class="form-check-label" for="weekly-cat-boss">@L("Top Boss", "Đua Top Boss")</label>
                         </div>
-                        <div class="form-check">
-                            <input class="form-check-input" type="checkbox" id="weekly-cat-guild" @bind="vm.Settings.WeeklyRankings.TopGuildEnabled" />
-                            <label class="form-check-label" for="weekly-cat-guild">@L("Top Guild", "Top Bang hội")</label>
-                        </div>
                     </div>
+
+                    <p class="small text-body-secondary mb-2">
+                        @L(
+                            "Active settings: HostEnabled, SeasonKey (Daily Quests), and Top Reset / Top PK / Top Boss toggles. Daily quest objectives and Free Pass / Weekly reward tiers are currently fixed in code.",
+                            "Cài đặt đang áp dụng: Bật/tắt HostEnabled, SeasonKey (Nhiệm vụ ngày) và Top Reset / Top PK / Top Boss. Mục tiêu nhiệm vụ ngày và mốc thưởng Thẻ miễn phí / Tuần hiện cố định trong mã nguồn.")
+                    </p>
 
                     <div class="row g-3">
                         <div class="col-md-6">
@@ -177,13 +179,6 @@
                             <select class="form-select form-select-sm" id="weekly-optout-mode" @bind="vm.Settings.WeeklyRankings.OptOutMode">
                                 <option value="hide_public_name_keep_eligibility">@L("Hide public name, keep eligibility", "Ẩn tên công khai, giữ quyền nhận thưởng")</option>
                                 <option value="exclude_from_public_and_ranking">@L("Exclude from public board and ranking", "Loại khỏi bảng công khai và xếp hạng")</option>
-                            </select>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label" for="weekly-guild-policy">@L("Guild reward recipient", "Người nhận thưởng bang hội")</label>
-                            <select class="form-select form-select-sm" id="weekly-guild-policy" @bind="vm.Settings.WeeklyRankings.GuildRewardRecipientPolicy">
-                                <option value="guild_master_gift_box">@L("Guild Master Gift Box (Alt+G)", "Hộp quà (Alt+G) Chủ bang")</option>
-                                <option value="split_active_members_gift_box">@L("Split among active members (Alt+G)", "Chia đều thành viên hoạt động (Alt+G)")</option>
                             </select>
                         </div>
                     </div>
