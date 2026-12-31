@@ -1618,9 +1618,11 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         NPC.NonPlayerCharacter? closedNpc = null;
 
         bool isLeaving;
+        bool isTrading;
         lock (this._lock)
         {
             isLeaving = this._loaded is not { IsLeaving: false };
+            isTrading = this.TradeSession is not null;
         }
 
         if (isLeaving)
@@ -1634,7 +1636,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             return false;
         }
 
-        await this.RunPersistenceExclusiveAsync(async () =>
+        ValueTask PerformWarpAsync()
         {
             BackupItemStorage? backupToReturn = null;
             var shouldReturnTemp = false;
@@ -1642,7 +1644,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             {
                 if (this._loaded is not { IsLeaving: false })
                 {
-                    return;
+                    return default;
                 }
 
                 // Another warp can have been faster. The earlier one doesn't count: its arrival has already changed the state.
@@ -1679,7 +1681,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
 
             if (leaving is not null && shouldReturnTemp)
             {
-                await this.RunLoggedAsync(async () =>
+                return new ValueTask(this.RunLoggedAsync(async () =>
                 {
                     var returned = await TemporaryStorageReturner.ReturnAsync(this, this.TemporaryStorage, backupToReturn).ConfigureAwait(false);
                     if (returned > 0)
@@ -1690,9 +1692,20 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
                     {
                         await this.FlushDeferredSaveIfReadyAsync().ConfigureAwait(false);
                     }
-                }).ConfigureAwait(false);
+                }));
             }
-        }).ConfigureAwait(false);
+
+            return default;
+        }
+
+        if (isTrading)
+        {
+            await PerformWarpAsync().ConfigureAwait(false);
+        }
+        else
+        {
+            await this.RunPersistenceExclusiveAsync(PerformWarpAsync).ConfigureAwait(false);
+        }
 
         if (leaving is null)
         {
