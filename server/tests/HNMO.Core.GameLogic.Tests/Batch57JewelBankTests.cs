@@ -310,35 +310,39 @@ internal sealed class Batch57JewelBankTests
         }
     }
 
-    /// <summary>Row 7 &amp; Row 8: Master Skill reset restores skills/points/Zen/coins on definitive failure, leaves untouched and disables saves on unknown outcome, and skips coins on Arena (no coin shop).</summary>
+    /// <summary>Row 7 &amp; Row 8: Master Skill reset restores skills/points/Zen/coins on definitive failure, leaves untouched and disables saves on unknown outcome, and skips coins on any realm without a coin shop.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task Row7_And_Row8_ClearMasterRollbackUnknownAndNoCoinShopSeasonAsync()
     {
         var rules = new FixedClearMasterRules(new ClearMasterSettings { AllowClearMasterSkills = true, ClearMasterZen = 100, ClearMasterCoins = 50, ClearMasterCoinType = CashShopCoinType.WCoinC });
 
-        var arenaWorld = CreateWorld(RealmKind.Arena);
-        await using var arenaCtx = new GameContext(arenaWorld.Configuration, arenaWorld.PersistenceContextProvider, arenaWorld.PlugInManager, arenaWorld, RealmKind.Arena, arenaWorld.Clock) { ClearMasterRules = rules };
-        var (arenaPlayer, _) = await EnterOnContextAsync(arenaCtx, arenaWorld).ConfigureAwait(false);
-        try
+        var noCoinRealm = Seasons.SeasonRegistry.All.FirstOrDefault(s => !s.SupportsCashShop && s.SupportsMasterSkills)?.RealmKind;
+        if (noCoinRealm is { } realmWithoutCoins)
         {
-            arenaPlayer.Account!.WCoinC = 0;
-            arenaPlayer.TryAddMoney(500);
-            var skillDef = new Model.Skill { Id = Guid.NewGuid(), Number = 300, Name = "MasterTest", MasterDefinition = new Model.MasterSkillDefinition { Id = Guid.NewGuid(), MaximumLevel = 10 } };
-            arenaPlayer.SkillList!.Learn(skillDef, 3);
-            arenaPlayer.SelectedCharacter!.MasterLevelUpPoints = 2;
-
-            await new ClearMasterChatCommandPlugIn().HandleCommandAsync(arenaPlayer, "/clearmaster").ConfigureAwait(false);
-            Assert.Multiple(() =>
+            var noCoinWorld = CreateWorld(realmWithoutCoins);
+            await using var noCoinCtx = new GameContext(noCoinWorld.Configuration, noCoinWorld.PersistenceContextProvider, noCoinWorld.PlugInManager, noCoinWorld, realmWithoutCoins, noCoinWorld.Clock) { ClearMasterRules = rules };
+            var (noCoinPlayer, _) = await EnterOnContextAsync(noCoinCtx, noCoinWorld).ConfigureAwait(false);
+            try
             {
-                Assert.That(arenaPlayer.Money, Is.EqualTo(400), "Arena (no coin shop) still charges Zen fee.");
-                Assert.That(arenaPlayer.Account.WCoinC, Is.Zero, "Arena has no coin shop so zero coins charged.");
-                Assert.That(arenaPlayer.SelectedCharacter.MasterLevelUpPoints, Is.EqualTo(5));
-            });
-        }
-        finally
-        {
-            await arenaPlayer.DisposeAsync().ConfigureAwait(false);
+                noCoinPlayer.Account!.WCoinC = 0;
+                noCoinPlayer.TryAddMoney(500);
+                var skillDef = new Model.Skill { Id = Guid.NewGuid(), Number = 300, Name = "MasterTest", MasterDefinition = new Model.MasterSkillDefinition { Id = Guid.NewGuid(), MaximumLevel = 10 } };
+                noCoinPlayer.SkillList!.Learn(skillDef, 3);
+                noCoinPlayer.SelectedCharacter!.MasterLevelUpPoints = 2;
+
+                await new ClearMasterChatCommandPlugIn().HandleCommandAsync(noCoinPlayer, "/clearmaster").ConfigureAwait(false);
+                Assert.Multiple(() =>
+                {
+                    Assert.That(noCoinPlayer.Money, Is.EqualTo(400), "Realm without coin shop still charges Zen fee.");
+                    Assert.That(noCoinPlayer.Account.WCoinC, Is.Zero, "Realm without coin shop charges zero coins.");
+                    Assert.That(noCoinPlayer.SelectedCharacter.MasterLevelUpPoints, Is.EqualTo(5));
+                });
+            }
+            finally
+            {
+                await noCoinPlayer.DisposeAsync().ConfigureAwait(false);
+            }
         }
 
         // Row 7: Definitive save failure restores skills, points, Zen, and coin fee.

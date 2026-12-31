@@ -409,7 +409,9 @@ internal sealed class Batch57MarketTests
     [Test]
     public async Task ClosingModeAndCoinFreeSeasonGuardsWorkAsync()
     {
-        var (world, store, market, def) = CreateMarket(realm: RealmKind.Arena, accessFee: 100, buyerAccessFee: 50);
+        var noCoinRealm = HNMO.GameLogic.Seasons.SeasonRegistry.All.First(s => !s.SupportsCashShop).RealmKind;
+        var coinRealm = HNMO.GameLogic.Seasons.SeasonRegistry.All.First(s => s.SupportsCashShop).RealmKind;
+        var (world, store, market, def) = CreateMarket(realm: noCoinRealm, accessFee: 100, buyerAccessFee: 50);
         market.Configuration!.IsClosing = true;
         var listing = SeedListing(store, market, world.Clock.UtcNow, "seller", def, "Zen", 500);
         SeedListing(store, market, world.Clock.UtcNow, "seller", def, "WCoinC", 250);
@@ -429,15 +431,15 @@ internal sealed class Batch57MarketTests
         // Cancel still allowed in closing mode.
         Assert.That((await market.CancelListingAsync(seller, listing.Id).ConfigureAwait(false)).Success, Is.True);
 
-        // Realms without SupportsCashShop (Arena) hide coin prices/listings and zero-out pending coins in SendStateAsync.
+        // Realms without SupportsCashShop hide coin prices/listings and zero-out pending coins in SendStateAsync.
         var capture = new MarketViewCapture(innerViews);
         await using var captured = new Player(world, capture) { Account = seller.Account };
         await market.SendStateAsync(captured).ConfigureAwait(false);
         using var doc = JsonDocument.Parse(capture.LastJson);
         Assert.Multiple(() =>
         {
-            Assert.That(HNMO.GameLogic.Seasons.SeasonRegistry.Get(RealmKind.Arena).SupportsCashShop, Is.False);
-            Assert.That(HNMO.GameLogic.Seasons.SeasonRegistry.Get(RealmKind.Classic).SupportsCashShop, Is.True);
+            Assert.That(HNMO.GameLogic.Seasons.SeasonRegistry.Get(noCoinRealm).SupportsCashShop, Is.False);
+            Assert.That(HNMO.GameLogic.Seasons.SeasonRegistry.Get(coinRealm).SupportsCashShop, Is.True);
             Assert.That(doc.RootElement.GetProperty("isClosing").GetBoolean(), Is.True);
             Assert.That(doc.RootElement.GetProperty("listings").GetArrayLength(), Is.Zero);
             Assert.That(doc.RootElement.GetProperty("rules").GetProperty("allowWCoinC").GetBoolean(), Is.False);
