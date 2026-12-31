@@ -753,6 +753,10 @@
       "kind": "helper",
       "note": "Puts the open windows of the touch HUD away and brings them back"
     },
+    "partyVoicePanel.ts": {
+      "kind": "helper",
+      "note": "Opt-in per-session WebRTC party voice controls (IP notice, HTTPS check, Backquote PTT, mute, deafen, 0-100% volume)"
+    },
     "windowLook.ts": {
       "kind": "helper",
       "note": "Approved forged-metal SVG window look and per-season palettes for web UI windows"
