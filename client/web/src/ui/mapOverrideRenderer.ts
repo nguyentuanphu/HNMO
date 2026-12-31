@@ -10,7 +10,7 @@ export const CLASSIC_MAX_MAP_ID = 16;
 export const OBJECT_SCALE_MIN = 0.25;
 export const OBJECT_SCALE_MAX = 4.0;
 
-export type MapOverrideTileFlag = 'pk_free' | 'safezone' | 'wall';
+export type MapOverrideTileFlag = 'pk_free' | 'safezone' | 'wall' | 'wall_blocked' | 'restore_vanilla';
 export type MapOverrideObjectOp = 'hide' | 'swap' | 'place';
 
 export interface Vec3 {
@@ -76,7 +76,7 @@ export interface TerrainFlagBits {
   PK_FREE: number;
 }
 
-const VALID_FLAGS: ReadonlySet<string> = new Set(['pk_free', 'safezone', 'wall']);
+const VALID_FLAGS: ReadonlySet<string> = new Set(['pk_free', 'safezone', 'wall', 'wall_blocked', 'restore_vanilla']);
 const VALID_OPS: ReadonlySet<string> = new Set(['hide', 'swap', 'place']);
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
@@ -253,9 +253,10 @@ export function applyTileOverrides(
 ): Uint8Array {
   const out = new Uint8Array(baseFlags);
   for (const ov of tileOverrides) {
+    if (ov.flag === 'restore_vanilla') continue;
     const bit = ov.flag === 'safezone'
       ? bits.SAFEZONE
-      : ov.flag === 'wall'
+      : (ov.flag === 'wall' || ov.flag === 'wall_blocked')
         ? bits.WALL
         : bits.PK_FREE;
     for (let y = ov.y1; y <= ov.y2; y++) {
@@ -324,4 +325,102 @@ export function applyObjectOverrides(
   }
 
   return result.concat(placed);
+}
+
+export type TupleOrVec3 = [number, number, number] | Vec3;
+
+function toVec3(v: TupleOrVec3): Vec3 {
+  return Array.isArray(v) ? { x: v[0], y: v[1], z: v[2] } : { ...v };
+}
+
+function fromVec3(v: Vec3, asTuple: boolean): TupleOrVec3 {
+  return asTuple ? [v.x, v.y, v.z] : { ...v };
+}
+
+export interface WorldDataLike {
+  flags: Uint16Array;
+  objects: {
+    type: number;
+    position: TupleOrVec3;
+    angle: TupleOrVec3;
+    scale: number;
+  }[];
+}
+
+const DEFAULT_TERRAIN_BITS: TerrainFlagBits = {
+  SAFEZONE: 0x01,
+  WALL: 0x04,
+  PK_FREE: 0x20,
+};
+
+/** Applies a verified Map Studio payload onto loaded WorldData in place (fail-closed copy on tiles). */
+export function applyMapOverrideToWorldData(
+  data: WorldDataLike,
+  payload: VerifiedMapOverridePayload,
+  options: { lowSpec?: boolean } = {},
+): boolean {
+  let changed = false;
+  if (payload.tileOverrides.length > 0 && data.flags.length >= MAP_GRID_SIZE * MAP_GRID_SIZE) {
+    const baseBytes = new Uint8Array(data.flags.length);
+    for (let i = 0; i < baseBytes.length; i++) baseBytes[i] = data.flags[i] & 0xff;
+    const nextBytes = applyTileOverrides(baseBytes, payload.tileOverrides, DEFAULT_TERRAIN_BITS);
+    for (let i = 0; i < nextBytes.length; i++) {
+      data.flags[i] = (data.flags[i] & ~0xff) | nextBytes[i];
+    }
+    changed = true;
+  }
+
+  if (payload.objectOverrides.length > 0) {
+    const useTuple = data.objects.length === 0 || Array.isArray(data.objects[0]?.position);
+    const baseObjects: MapObjectInstance[] = data.objects.map((o, i) => ({
+      instanceRef: `obj_${String(i).padStart(6, '0')}`,
+      objectId: o.type,
+      position: toVec3(o.position),
+      rotation: toVec3(o.angle),
+      scale: o.scale,
+    }));
+    const updated = applyObjectOverrides(baseObjects, payload.objectOverrides, options);
+    data.objects = updated.map((o) => ({
+      type: o.objectId,
+      position: fromVec3(o.position, useTuple),
+      angle: fromVec3(o.rotation, useTuple),
+      scale: o.scale,
+    }));
+    changed = true;
+  }
+
+  return changed;
+}
+
+/** Fetches and applies verified Map Studio overrides for a map; falls back silently to vanilla. */
+export async function fetchAndApplyMapOverride(
+  mapNumber: number,
+  seasonCode: string,
+  data: WorldDataLike,
+  options: { lowSpec?: boolean } = {},
+): Promise<boolean> {
+  try {
+    const res = await fetch(
+      `/portal/maps/${Math.trunc(mapNumber)}/override.json?season=${encodeURIComponent(seasonCode)}`,
+      { cache: 'no-store', credentials: 'same-origin' },
+    );
+    if (!res.ok) return false;
+    const raw = await res.text();
+    let enabled = true;
+    try {
+      const probe = JSON.parse(raw) as { enabled?: boolean; isVanilla?: boolean };
+      if (probe.enabled === false || probe.isVanilla === true) return false;
+    } catch {
+      return false;
+    }
+    const parsed = parseMapOverridePayload(raw, {
+      enabled,
+      expectedMapId: mapNumber,
+      seasonCode,
+    });
+    if (!parsed.ok) return false;
+    return applyMapOverrideToWorldData(data, parsed.payload, options);
+  } catch {
+    return false;
+  }
 }

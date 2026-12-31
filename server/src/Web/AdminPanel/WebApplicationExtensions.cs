@@ -127,6 +127,7 @@ public static class WebApplicationExtensions
         services.TryAddSingleton<BotAccountTestService>();
         HNMO.Web.Api.PlayerInspectEndpoints.AddPortalQolServices(services);
         HNMO.Web.Api.PublicItemTrailEndpoints.AddPublicItemTrailServices(services);
+        HNMO.Web.Api.MapStudioEndpoints.AddMapStudioServices(services);
         services.AddAdminPanel110Services();
         services.AddHostedService(provider => provider.GetRequiredService<BotAccountTestService>());
         services.TryAddSingleton(_ => WebsiteThemePictures.Resolve());
@@ -270,6 +271,7 @@ public static class WebApplicationExtensions
         HNMO.Web.Api.EventsTimetableEndpoints.MapEventsTimetableEndpoints(app);
         HNMO.Web.Api.PublicItemTrailEndpoints.MapPublicItemTrailEndpoints(app);
         HNMO.Web.Api.DevQaBotStudioEndpoints.MapDevQaBotStudioEndpoints(app);
+        HNMO.Web.Api.MapStudioEndpoints.MapMapStudioEndpoints(app);
 
         AdminPanelEnvironment.IsHostingEmbedded = true;
 
