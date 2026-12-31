@@ -57,16 +57,33 @@ public class BloodCastleGame(MiniGameDefinition definition, GameContext gameCont
             return Answer(TooLateDialog, false);
         }
 
-        if (!this.IsEventRunning
-            || this.FindQuestItem(player) is not { } weapon
-            || !await player.TryUseUpAsync(weapon).ConfigureAwait(false))
+        if (!this.IsEventRunning || this.FindQuestItem(player) is not { } weapon)
         {
             return Answer(RefusalDialog, false);
         }
 
+        // Claim the winner slot before consuming the weapon so concurrent hand-ins never lose their weapon.
         if (Interlocked.CompareExchange(ref this._winner, player, null) is not null)
         {
             return Answer(TooLateDialog, false);
+        }
+
+        var consumed = false;
+        try
+        {
+            consumed = await player.TryUseUpAsync(weapon).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (!consumed)
+            {
+                Interlocked.CompareExchange(ref this._winner, null, player);
+            }
+        }
+
+        if (!consumed)
+        {
+            return Answer(RefusalDialog, false);
         }
 
         this.FinishEvent();

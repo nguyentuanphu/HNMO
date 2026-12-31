@@ -13,6 +13,7 @@ using HNMO.GameLogic.PlayerActions.PlayerStore;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.GameLogic.Views.MiniGames;
+using HNMO.Persistence;
 
 /// <summary>Brings a player into a mini game.</summary>
 public class EnterMiniGameAction
@@ -186,21 +187,26 @@ public class EnterMiniGameAction
         var slot = ticket?.ItemSlot ?? 0;
         int? amount = ticket?.Durability > 1 ? 1 : null;
         TemporaryItem? ticketCopy = null;
+        Guid? originalTicketId = null;
+        var ticketWasMultiUse = amount is not null;
+        var ticketUses = 0;
         var ticketBound = false;
         if (ticket is not null)
         {
+            originalTicketId = ticket.GetId();
+            ticketUses = amount ?? (int)Math.Max(1, Math.Round(ticket.Durability));
             ticketCopy = new TemporaryItem();
             ticketCopy.AssignValues(ticket);
-            ticketCopy.Durability = 1;
+            ticketCopy.Durability = ticketUses;
             ticketBound = player.GameContext.Restrictions.IsBound(ticket);
         }
 
         try
         {
             isThere = ticket is null ? await GoAsync().ConfigureAwait(false) : await player.TryGiveAwayAsync(ticket, amount, GoAsync).ConfigureAwait(false);
-            if (isThere && ticketCopy is not null && game is HostedMiniGame hosted)
+            if (isThere && game is HostedMiniGame hosted)
             {
-                hosted.RecordEntryTicket(player, ticketCopy, ticketBound);
+                hosted.RecordEntry(player, fee, ticketCopy, originalTicketId, ticketWasMultiUse, ticketUses, ticketBound);
             }
         }
         finally
@@ -208,9 +214,25 @@ public class EnterMiniGameAction
             if (!isThere)
             {
                 player.LeaveMiniGame(game);
-                if (fee > 0)
+                if (fee > 0 && !player.TryRemoveMoney(-fee) && game is HostedMiniGame failedHosted && player.SelectedCharacter is { } ch)
                 {
-                    player.TryRemoveMoney(-fee);
+                    MiniGameRefundStore.ForContext(player.GameContext).RecordEntry(
+                        failedHosted.RefundInstanceId,
+                        ch.Id,
+                        player.Account?.LoginName ?? string.Empty,
+                        game.Definition.Type,
+                        game.Definition.GameLevel,
+                        fee,
+                        ticketCopy: null,
+                        originalTicketItemId: null,
+                        ticketWasMultiUse: false,
+                        ticketUses: 0,
+                        ticketIsBound: false,
+                        player.GameContext.Clock.UtcNow,
+                        readyForRefund: true);
+                    player.ShowMessage(() => player.GetText(
+                        $"Your event entry fee ({fee:N0} Zen) is waiting because your Zen is at the limit.",
+                        $"Phí vào sự kiện ({fee:N0} Zen) đang được giữ lại do đã đạt giới hạn Zen."));
                 }
 
                 if (isShown && player.Inventory?.GetItem(slot) is { } item)

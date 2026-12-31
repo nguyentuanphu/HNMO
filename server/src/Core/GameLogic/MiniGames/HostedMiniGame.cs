@@ -33,7 +33,8 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
     private readonly TaskCompletionSource _isOver = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Lock _changeLock = new();
     private readonly List<MiniGameTerrainChange> _shownChanges = [];
-    private readonly Dictionary<Player, (TemporaryItem Ticket, bool IsBound)> _entryTickets = [];
+    private readonly Guid _refundInstanceId = Guid.NewGuid();
+    private int _waitingRefunded;
     private TaskCompletionSource? _skip;
     private MiniGameProgress? _progress;
     private DateTime _startedAt;
@@ -77,6 +78,9 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
             return left < TimeSpan.Zero ? TimeSpan.Zero : left > this.Definition.GameDuration ? this.Definition.GameDuration : left;
         }
     }
+
+    /// <summary>Gets the unique identifier used for waiting-room refund tracking.</summary>
+    internal Guid RefundInstanceId => this._refundInstanceId;
 
     /// <summary>Gets the running game.</summary>
     protected internal GameContext GameContext => this._gameContext;
@@ -139,8 +143,14 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
             return;
         }
 
+        var wasWaiting = this.State is MiniGameState.Open or MiniGameState.Closed;
         this.State = MiniGameState.Disposed;
         await this._gameEnd.CancelAsync().ConfigureAwait(false);
+        if (wasWaiting)
+        {
+            await this.RefundWaitingAsync().ConfigureAwait(false);
+        }
+
         foreach (var player in this.Players.Union(this.Map.GetObjects().OfType<Player>()).ToList())
         {
             await this.RunLoggedAsync(() => this.SendAwayAsync(player)).ConfigureAwait(false);
@@ -154,14 +164,43 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
     }
 
     /// <inheritdoc />
-    internal override ValueTask OnLeftAsync(Player player, Point position)
+    internal override ValueTask OnLeftAsync(Player player, Point position) => this.TakeQuestItemsAsync(player, position);
+
+    /// <summary>Records the entry fee and ticket consumed for <paramref name="player"/> so they can be refunded if the waiting room is cancelled or stopped.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="fee">The Zen entry fee paid.</param>
+    /// <param name="ticketCopy">A copy of the consumed ticket, if any.</param>
+    /// <param name="originalTicketItemId">The original item identifier when a multi-use ticket was decremented.</param>
+    /// <param name="ticketWasMultiUse"><c>true</c> if one use was decremented from an existing multi-use ticket.</param>
+    /// <param name="ticketUses">The exact number of uses consumed.</param>
+    /// <param name="isBound">Whether the consumed ticket was bound.</param>
+    internal void RecordEntry(
+        Player player,
+        int fee,
+        TemporaryItem? ticketCopy,
+        Guid? originalTicketItemId,
+        bool ticketWasMultiUse,
+        int ticketUses,
+        bool isBound)
     {
-        lock (this._entryTickets)
+        if (player.SelectedCharacter is not { } character)
         {
-            this._entryTickets.Remove(player);
+            return;
         }
 
-        return this.TakeQuestItemsAsync(player, position);
+        MiniGameRefundStore.ForContext(this._gameContext).RecordEntry(
+            this._refundInstanceId,
+            character.Id,
+            player.Account?.LoginName ?? string.Empty,
+            this.Definition.Type,
+            this.Definition.GameLevel,
+            fee,
+            ticketCopy,
+            originalTicketItemId,
+            ticketWasMultiUse,
+            ticketUses,
+            isBound,
+            this._gameContext.Clock.UtcNow);
     }
 
     /// <summary>Records the entry ticket consumed for <paramref name="player"/> so it can be refunded if the game gives up.</summary>
@@ -169,12 +208,7 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
     /// <param name="ticketCopy">A single-piece copy of the consumed ticket.</param>
     /// <param name="isBound">Whether the consumed ticket was bound.</param>
     internal void RecordEntryTicket(Player player, TemporaryItem ticketCopy, bool isBound)
-    {
-        lock (this._entryTickets)
-        {
-            this._entryTickets[player] = (ticketCopy, isBound);
-        }
-    }
+        => this.RecordEntry(player, this.Definition.EntranceFee, ticketCopy, originalTicketItemId: null, ticketWasMultiUse: false, ticketUses: Math.Max(1, (int)Math.Round(ticketCopy.Durability)), isBound);
 
     /// <summary>Begins. The game doesn't belong to what its first player is just doing.</summary>
     internal void Start() => _ = BackgroundWork.StartAsync(this.RunAsync);
@@ -183,6 +217,11 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
     /// <returns>A task which ends when it's over.</returns>
     internal Task StopAsync()
     {
+        if (this.State is MiniGameState.Open or MiniGameState.Closed)
+        {
+            MiniGameRefundStore.ForContext(this._gameContext).MarkGameCancelled(this._refundInstanceId);
+        }
+
         this._isStopped.TrySetResult();
 #pragma warning disable VSTHRD003 // The game doesn't need any thread.
         return this._isOver.Task;
@@ -480,6 +519,7 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
         this.State = MiniGameState.Closed;
         if (this._isStopped.Task.IsCompleted)
         {
+            await this.RefundWaitingAsync().ConfigureAwait(false);
             return;
         }
 
@@ -497,6 +537,7 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
 
         if (this._isStopped.Task.IsCompleted)
         {
+            await this.RefundWaitingAsync().ConfigureAwait(false);
             return;
         }
 
@@ -535,53 +576,52 @@ public class HostedMiniGame : MiniGameContext, IDeathObserver
         }
     }
 
-    /// <summary>There are too few players. They get their Zen fee and entry ticket (preserving binding) back.</summary>
+    /// <summary>There are too few players. They get their Zen fee and entry ticket (preserving binding and exact uses) back, or persisted for later delivery.</summary>
     private async ValueTask GiveUpAsync()
     {
         this.ShowGoldenMessage(() => string.Format(CultureInfo.InvariantCulture, PlayerMessage.MiniGameCantStartWithLessThanPlayers, this.MinimumPlayerCount));
-        Dictionary<Player, (TemporaryItem Ticket, bool IsBound)> tickets;
-        lock (this._entryTickets)
+        await this.RefundWaitingAsync().ConfigureAwait(false);
+    }
+
+    private async ValueTask RefundWaitingAsync()
+    {
+        if (Interlocked.Exchange(ref this._waitingRefunded, 1) != 0)
         {
-            tickets = new Dictionary<Player, (TemporaryItem Ticket, bool IsBound)>(this._entryTickets);
-            this._entryTickets.Clear();
+            return;
         }
+
+        var store = MiniGameRefundStore.ForContext(this._gameContext);
+        store.MarkGameCancelled(this._refundInstanceId);
 
         foreach (var player in this.Players)
         {
-            if (this.Definition.EntranceFee > 0 && !player.TryAddMoney(this.Definition.EntranceFee))
+            if (player.SelectedCharacter is { } character
+                && this.Definition.EntranceFee > 0
+                && !store.HasEntry(this._refundInstanceId, character.Id))
             {
-                this._logger.LogWarning("The player {Player} can't get the fee of the mini game back.", player);
+                store.RecordEntry(
+                    this._refundInstanceId,
+                    character.Id,
+                    player.Account?.LoginName ?? string.Empty,
+                    this.Definition.Type,
+                    this.Definition.GameLevel,
+                    this.Definition.EntranceFee,
+                    ticketCopy: null,
+                    originalTicketItemId: null,
+                    ticketWasMultiUse: false,
+                    ticketUses: 0,
+                    ticketIsBound: false,
+                    this._gameContext.Clock.UtcNow,
+                    readyForRefund: true);
             }
 
-            if (tickets.TryGetValue(player, out var entry) && player.Inventory is { } inventory)
-            {
-                var refunded = player.PersistenceContext.CreateNew<Item>();
-                refunded.AssignValues(entry.Ticket);
-                refunded.Durability = 1;
-                if (entry.IsBound)
-                {
-                    GiftItemRegistry.Instance.Bind(refunded);
-                }
-
-                if (await inventory.AddItemAsync(refunded).ConfigureAwait(false))
-                {
-                    player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(refunded));
-                }
-                else
-                {
-                    await player.PersistenceContext.DeleteAsync(refunded).ConfigureAwait(false);
-                    this._logger.LogWarning("The player {Player} can't get the ticket of the mini game back (inventory full).", player);
-                }
-            }
+            await this.RunLoggedAsync(async () => _ = await store.DeliverForPlayerAsync(player, this._refundInstanceId, this._logger).ConfigureAwait(false)).ConfigureAwait(false);
         }
     }
 
     private async ValueTask<Task> BeginAsync()
     {
-        lock (this._entryTickets)
-        {
-            this._entryTickets.Clear();
-        }
+        MiniGameRefundStore.ForContext(this._gameContext).ClearGameEntries(this._refundInstanceId);
 
         var players = this.Players;
         this.StartPlayerCount = players.Count;
