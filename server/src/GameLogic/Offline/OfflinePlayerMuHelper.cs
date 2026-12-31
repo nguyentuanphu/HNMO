@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.Offline;
 
 using System.Threading;
+using HNMO.DataModel;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.Bots.TestRuns;
@@ -323,9 +324,11 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
         await this._combatHandler.PerformAttackAsync().ConfigureAwait(false);
     }
 
-    private async ValueTask TrySellSafeJunkInTownAsync()
+    internal async ValueTask TrySellSafeJunkInTownAsync()
     {
         if (this._player is BotPlayer
+            || !this._player.AutoSellSafeJunk
+            || this._player.BackupInventory is not null
             || this._player.Inventory is not { } inventory
             || !this._player.IsAtSafezone())
         {
@@ -338,41 +341,66 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
         }
 
         this._sellCheckTicks = 0;
-        var junkItems = inventory.Items
-            .Where(IsSafeOfflineJunk)
-            .ToList();
-        if (junkItems.Count == 0)
+        await this._player.RunPersistenceExclusiveAsync(async () =>
         {
-            return;
-        }
-
-        var calculator = new ItemPriceCalculator();
-        foreach (var item in junkItems)
-        {
-            if (ItemCosts.IsLocked(this._player, item))
+            if (!this._player.AutoSellSafeJunk
+                || this._player.BackupInventory is not null
+                || this._player.Inventory is not { } currentInventory
+                || !this._player.IsAtSafezone())
             {
-                continue;
+                return;
             }
 
-            var slot = item.ItemSlot;
-            var price = (int)Math.Clamp(calculator.CalculateSellingPrice(item), 0, int.MaxValue);
-            await inventory.RemoveItemAsync(item).ConfigureAwait(false);
-
-            if (price > 0)
+            var extensions = this._player.SelectedCharacter?.InventoryExtensions ?? 0;
+            var junkItems = currentInventory.Items
+                .Where(item => IsSafeOfflineJunk(item, extensions))
+                .ToList();
+            if (junkItems.Count == 0)
             {
-                this._player.TryAddMoney(price);
-                this._player.LiveSessionTracker.RecordZenGained(price);
+                return;
             }
 
-            await this._player.InvokeViewPlugInAsync<IItemRemovedPlugIn>(p => p.RemoveItemAsync(slot)).ConfigureAwait(false);
-            await this._player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
-            await this._player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
-        }
+            var calculator = new ItemPriceCalculator();
+            var soldAny = false;
+            foreach (var item in junkItems)
+            {
+                if (ItemCosts.IsLocked(this._player, item))
+                {
+                    continue;
+                }
+
+                var slot = item.ItemSlot;
+                var price = (int)Math.Clamp(calculator.CalculateSellingPrice(item), 0, int.MaxValue);
+                await currentInventory.RemoveItemAsync(item).ConfigureAwait(false);
+
+                if (price > 0)
+                {
+                    this._player.TryAddMoney(price);
+                    this._player.LiveSessionTracker.RecordZenGained(price);
+                }
+
+                await this._player.InvokeViewPlugInAsync<IItemRemovedPlugIn>(p => p.RemoveItemAsync(slot)).ConfigureAwait(false);
+                await this._player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
+                await this._player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
+                soldAny = true;
+            }
+
+            if (soldAny)
+            {
+                await this._player.SaveProgressAsync().ConfigureAwait(false);
+            }
+        }).ConfigureAwait(false);
     }
 
-    internal static bool IsSafeOfflineJunk(Item item)
+    internal static bool IsSafeOfflineJunk(Item item, int inventoryExtensions = 0)
     {
-        if (item.ItemSlot < 12
+        var bagEndExclusive = Math.Min(
+            InventoryConstants.GetInventorySize(inventoryExtensions),
+            InventoryConstants.FirstStoreItemSlotIndex);
+        if (item.ItemSlot < InventoryConstants.EquippableSlotsCount
+            || item.ItemSlot >= bagEndExclusive
+            || item.ItemSlot >= InventoryConstants.FirstStoreItemSlotIndex
+            || item.ItemSlot == InventoryConstants.PentagramSlot
             || item.Definition is not { Group: <= 11 }
             || item.Level > 6
             || item.HasSkill

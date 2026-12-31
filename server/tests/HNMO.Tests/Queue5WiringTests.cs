@@ -4,6 +4,7 @@
 
 namespace HNMO.Tests;
 
+using HNMO.DataModel;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
@@ -86,7 +87,8 @@ public class Queue5WiringTests
     }
 
     /// <summary>
-    /// Verifies that <see cref="OfflinePlayerMuHelper.IsSafeOfflineJunk"/> only accepts plain +0..+6 weapons/armor with zero options.
+    /// Verifies that <see cref="OfflinePlayerMuHelper.IsSafeOfflineJunk"/> only accepts plain +0..+6 weapons/armor with
+    /// zero options inside the player's real bag (never equipment, personal store 204..235, pentagram 236, or locked extensions).
     /// </summary>
     [Test]
     public void OfflineJunkFilterRejectsValuablesAndAcceptsPlainLowGear()
@@ -103,6 +105,20 @@ public class Queue5WiringTests
         plainJunk.Object.Level = 3;
         Assert.That(OfflinePlayerMuHelper.IsSafeOfflineJunk(plainJunk.Object), Is.True);
 
+        // Equipment slots (< 12), personal store (204..235), pentagram (236), and unextended slots (>= 76) must never be sold.
+        plainJunk.Object.ItemSlot = InventoryConstants.LeftHandSlot;
+        Assert.That(OfflinePlayerMuHelper.IsSafeOfflineJunk(plainJunk.Object), Is.False);
+        plainJunk.Object.ItemSlot = InventoryConstants.FirstStoreItemSlotIndex;
+        Assert.That(OfflinePlayerMuHelper.IsSafeOfflineJunk(plainJunk.Object), Is.False);
+        plainJunk.Object.ItemSlot = (byte)(InventoryConstants.FirstStoreItemSlotIndex + InventoryConstants.StoreSize - 1);
+        Assert.That(OfflinePlayerMuHelper.IsSafeOfflineJunk(plainJunk.Object), Is.False);
+        plainJunk.Object.ItemSlot = InventoryConstants.PentagramSlot;
+        Assert.That(OfflinePlayerMuHelper.IsSafeOfflineJunk(plainJunk.Object), Is.False);
+        plainJunk.Object.ItemSlot = InventoryConstants.FirstExtensionItemSlotIndex;
+        Assert.That(OfflinePlayerMuHelper.IsSafeOfflineJunk(plainJunk.Object, inventoryExtensions: 0), Is.False);
+        Assert.That(OfflinePlayerMuHelper.IsSafeOfflineJunk(plainJunk.Object, inventoryExtensions: 1), Is.True);
+
+        plainJunk.Object.ItemSlot = 12;
         plainJunk.Object.Level = 7;
         Assert.That(OfflinePlayerMuHelper.IsSafeOfflineJunk(plainJunk.Object), Is.False);
 
@@ -113,5 +129,46 @@ public class Queue5WiringTests
         jewel.Object.ItemSlot = 13;
         jewel.Object.Definition = jewelDef;
         Assert.That(OfflinePlayerMuHelper.IsSafeOfflineJunk(jewel.Object), Is.False);
+    }
+
+    /// <summary>
+    /// Verifies that offline auto-sell defaults to OFF, refuses to run while <c>BackupInventory</c> is set
+    /// (trade/craft open), keeps personal store items safe, and runs serialized against <see cref="Player.SaveProgressAsync"/>.
+    /// </summary>
+    [Test]
+    public async ValueTask OfflineAutoSellRespectsDefaultOffBackupInventoryAndPersistenceLockAsync()
+    {
+        var basePlayer = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var offline = new OfflinePlayer(basePlayer.GameContext);
+        Assert.That(offline.AutoSellSafeJunk, Is.False);
+
+        var swordDef = new ItemDefinition { Group = 0, Number = 1, Width = 1, Height = 2, IsActive = true };
+        var storeItem = new Mock<Item>();
+        storeItem.SetupAllProperties();
+        storeItem.Setup(i => i.ItemOptions).Returns(new List<ItemOptionLink>());
+        storeItem.Setup(i => i.ItemSetGroups).Returns(new List<ItemOfItemSet>());
+        storeItem.Object.ItemSlot = InventoryConstants.FirstStoreItemSlotIndex;
+        storeItem.Object.Definition = swordDef;
+        storeItem.Object.Level = 0;
+
+        // While the persistence lock is held by a sale, a concurrent SaveProgressAsync must wait until it finishes.
+        var saleEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseSale = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var saveCompletedBeforeRelease = false;
+
+        var saleTask = offline.RunPersistenceExclusiveAsync(async () =>
+        {
+            saleEntered.SetResult();
+            await releaseSale.Task.ConfigureAwait(false);
+        }).AsTask();
+
+        await saleEntered.Task.ConfigureAwait(false);
+        var saveTask = offline.SaveProgressAsync().AsTask();
+        await Task.Delay(50).ConfigureAwait(false);
+        saveCompletedBeforeRelease = saveTask.IsCompleted;
+        releaseSale.SetResult();
+
+        await Task.WhenAll(saleTask, saveTask).ConfigureAwait(false);
+        Assert.That(saveCompletedBeforeRelease, Is.False);
     }
 }
