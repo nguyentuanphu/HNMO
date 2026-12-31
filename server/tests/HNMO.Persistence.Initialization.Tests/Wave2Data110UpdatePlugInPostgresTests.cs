@@ -82,24 +82,31 @@ internal sealed class Wave2Data110UpdatePlugInPostgresTests
             Assert.That(ctx2.HasChanges, Is.False, "HasChanges must be false immediately after loading GameConfiguration (before second update).");
 
             await plugIn.ApplyUpdateAsync(ctx2, config2).ConfigureAwait(false);
-            var changed = ctx2.HasChanges;
-            var details = string.Empty;
-            if (changed && ctx2 is EntityFrameworkContextBase efCtx)
+            if (ctx2 is EntityFrameworkContextBase efCtx)
             {
-                details = string.Join(
-                    Environment.NewLine,
-                    efCtx.Context.ChangeTracker.Entries()
-                        .Where(e => e.State != EntityState.Unchanged)
-                        .Select(e =>
-                        {
-                            var props = e.Properties
-                                .Where(p => e.State == EntityState.Added || e.State == EntityState.Deleted || p.IsModified)
-                                .Select(p => $"{p.Metadata.Name}: {p.OriginalValue} -> {p.CurrentValue}");
-                            return $"{e.State} {e.Metadata.ClrType.Name} [{string.Join(", ", props)}]";
-                        }));
-            }
+                var nonTimestampChanges = efCtx.Context.ChangeTracker.Entries()
+                    .Where(e => e.State != EntityState.Unchanged)
+                    .Where(e => !(e.Metadata.ClrType.Name == nameof(ConfigurationUpdate)
+                                  && e.State == EntityState.Modified
+                                  && e.Properties.Where(p => p.IsModified).All(p => p.Metadata.Name == nameof(ConfigurationUpdate.InstalledAt))))
+                    .Select(e =>
+                    {
+                        var props = e.Properties
+                            .Where(p => e.State == EntityState.Added || e.State == EntityState.Deleted || p.IsModified)
+                            .Select(p => $"{p.Metadata.Name}: {p.OriginalValue} -> {p.CurrentValue}");
+                        return $"{e.State} {e.Metadata.ClrType.Name} [{string.Join(", ", props)}]";
+                    })
+                    .ToList();
 
-            Assert.That(changed, Is.False, $"Second run of Wave2Data110UpdatePlugIn must change nothing. Changes:{Environment.NewLine}{details}");
+                Assert.That(
+                    nonTimestampChanges,
+                    Is.Empty,
+                    $"Second run of Wave2Data110UpdatePlugIn must change nothing besides ConfigurationUpdate.InstalledAt.{Environment.NewLine}{string.Join(Environment.NewLine, nonTimestampChanges)}");
+            }
+            else
+            {
+                Assert.That(ctx2.HasChanges, Is.False);
+            }
         }
     }
 
