@@ -710,7 +710,9 @@ public sealed partial class HubBrainSyncClient
         ArgumentNullException.ThrowIfNull(snapshot);
         Directory.CreateDirectory(directoryPath);
         var path = GetRollbackFilePath(directoryPath, snapshot.Realm);
-        File.WriteAllText(path, JsonSerializer.Serialize(snapshot));
+        var tempPath = $"{path}.tmp";
+        File.WriteAllText(tempPath, JsonSerializer.Serialize(snapshot));
+        File.Move(tempPath, path, overwrite: true);
     }
 
     public static HubPresetRollbackSnapshot? LoadRollbackSnapshot(string directoryPath, string realmKey)

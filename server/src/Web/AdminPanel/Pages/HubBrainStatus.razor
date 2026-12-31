@@ -338,6 +338,17 @@
             return;
         }
 
+        if (preset.UnknownOrInvalidKeys.Count > 0)
+        {
+            var keys = string.Join(", ", preset.UnknownOrInvalidKeys);
+            this._pendingPreset = null;
+            this._pendingDiffs = [];
+            this._presetStatusMessage = L(
+                $"Preset '{preset.TitleEn}' was refused because it contains unsupported or invalid setting key(s): {keys}.",
+                $"Preset '{preset.TitleVi}' bị từ chối vì chứa khóa cài đặt không hỗ trợ hoặc không hợp lệ: {keys}.");
+            return;
+        }
+
         this._pendingPreset = preset;
         this._pendingDiffs = HubBrainSyncClient.PreviewPresetDiff(config, preset);
         this._presetStatusMessage = null;
@@ -382,7 +393,7 @@
         var dbContext = await dataSource.GetContextAsync().ConfigureAwait(false);
         await dbContext.SaveChangesAsync().ConfigureAwait(false);
 
-        this._presetRollback = HubBrainSyncClient.MergeRollbackSnapshots(this._presetRollback, result.Snapshot);
+        this._presetRollback = result.Snapshot;
         var rollbackDir = this.ResolveRollbackDirectory();
         if (rollbackDir is not null)
         {

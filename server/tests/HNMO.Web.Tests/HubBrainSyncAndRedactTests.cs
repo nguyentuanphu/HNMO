@@ -452,6 +452,196 @@ public sealed class HubBrainSyncAndRedactTests
         }
     }
 
+    [Test]
+    public async Task HubBrainStatus_F2_SequentialPresetsWithManualEdit_RollsBackTo50Not1()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var policy = new EffectiveFeaturePolicyState(
+            FeaturePolicyStatus.Valid,
+            IsVerified: true,
+            EnforceFeatureGates: false,
+            GlobalDisable: [],
+            EnabledFeatures: [HubBrainSyncClient.PresetLibraryFeatureId],
+            DisabledFeatures: [],
+            Revision: 1,
+            IssuedAt: now.AddMinutes(-5),
+            ExpiresAt: now.AddDays(1),
+            Message: "ok");
+
+        var config = new GameConfiguration { ExperienceRate = 1.0f };
+        var contextMock = new Mock<IContext>();
+        contextMock.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).Returns(() => ValueTask.FromResult(true));
+        var dataSourceMock = new Mock<IDataSource<GameConfiguration>>();
+        dataSourceMock.Setup(d => d.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).Returns(() => ValueTask.FromResult(config));
+        dataSourceMock.Setup(d => d.GetContextAsync(It.IsAny<CancellationToken>())).Returns(() => ValueTask.FromResult(contextMock.Object));
+
+        var tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hb-f2-{Guid.NewGuid():N}");
+        System.IO.Directory.CreateDirectory(tempDir);
+        var tempFile = System.IO.Path.Combine(tempDir, "hb.json");
+        try
+        {
+            var client = new HubBrainSyncClient(() => policy, () => "https://hnmo.au", new TwoSequentialPresetsHandler());
+            using var ctx = new Bunit.BunitContext();
+            ctx.Services.AddSingleton<NavigationHistory>();
+            ctx.Services.AddSingleton(new HubBrainLaunchpadService(tempFile));
+            ctx.Services.AddSingleton(client);
+            ctx.Services.AddSingleton(dataSourceMock.Object);
+
+            var cut = ctx.Render<HubBrainStatus>();
+
+            // Apply preset A (1 -> 10)
+            await cut.Find("#hub-brain-preset-apply-preset-a").ClickAsync();
+            await cut.Find("#hub-brain-preset-confirm-apply-btn").ClickAsync();
+            Assert.That(config.ExperienceRate, Is.EqualTo(10.0f));
+
+            // Host manually sets EXP rate to 50
+            config.ExperienceRate = 50.0f;
+
+            // Apply preset B (50 -> 100)
+            await cut.Find("#hub-brain-preset-apply-preset-b").ClickAsync();
+            await cut.Find("#hub-brain-preset-confirm-apply-btn").ClickAsync();
+            Assert.That(config.ExperienceRate, Is.EqualTo(100.0f));
+
+            // Go back must restore 50 (what stood before preset B), NOT 1.
+            await cut.Find("#hub-brain-preset-rollback-btn").ClickAsync();
+            Assert.That(config.ExperienceRate, Is.EqualTo(50.0f));
+        }
+        finally
+        {
+            if (System.IO.Directory.Exists(tempDir))
+            {
+                System.IO.Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    [Test]
+    public async Task HubBrainStatus_N2_UnknownKeyIsRefusedBeforePreviewOpens()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var policy = new EffectiveFeaturePolicyState(
+            FeaturePolicyStatus.Valid,
+            IsVerified: true,
+            EnforceFeatureGates: false,
+            GlobalDisable: [],
+            EnabledFeatures: [HubBrainSyncClient.PresetLibraryFeatureId],
+            DisabledFeatures: [],
+            Revision: 1,
+            IssuedAt: now.AddMinutes(-5),
+            ExpiresAt: now.AddDays(1),
+            Message: "ok");
+
+        var config = new GameConfiguration { ExperienceRate = 1.0f };
+        var dataSourceMock = new Mock<IDataSource<GameConfiguration>>();
+        dataSourceMock.Setup(d => d.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).Returns(() => ValueTask.FromResult(config));
+
+        var tempFile = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hb-n2-{Guid.NewGuid():N}.json");
+        try
+        {
+            var client = new HubBrainSyncClient(() => policy, () => "https://hnmo.au", new UnknownKeyPresetHandler());
+            using var ctx = new Bunit.BunitContext();
+            ctx.Services.AddSingleton<NavigationHistory>();
+            ctx.Services.AddSingleton(new HubBrainLaunchpadService(tempFile));
+            ctx.Services.AddSingleton(client);
+            ctx.Services.AddSingleton(dataSourceMock.Object);
+
+            var cut = ctx.Render<HubBrainStatus>();
+            await cut.Find("#hub-brain-preset-apply-bad-key").ClickAsync();
+            Assert.That(cut.FindAll("#hub-brain-preset-preview"), Is.Empty);
+            Assert.That(cut.Find("#hub-brain-preset-status").TextContent, Does.Contain("unknown.setting"));
+        }
+        finally
+        {
+            if (System.IO.File.Exists(tempFile))
+            {
+                System.IO.File.Delete(tempFile);
+            }
+        }
+    }
+
+    [Test]
+    public void HubBrainSyncClient_N1_SaveRollbackSnapshotWritesAtomically()
+    {
+        var tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hb-n1-{Guid.NewGuid():N}");
+        try
+        {
+            var snap = new HubBrainSyncClient.HubPresetRollbackSnapshot
+            {
+                PresetSlug = "preset-b",
+                Realm = "s6",
+                ExperienceRateOld = 50.0f,
+                ExperienceRateApplied = 100.0f,
+            };
+            HubBrainSyncClient.SaveRollbackSnapshot(tempDir, snap);
+            var targetPath = HubBrainSyncClient.GetRollbackFilePath(tempDir, "s6");
+            Assert.That(System.IO.File.Exists(targetPath), Is.True);
+            Assert.That(System.IO.File.Exists($"{targetPath}.tmp"), Is.False);
+            Assert.That(HubBrainSyncClient.LoadRollbackSnapshot(tempDir, "s6")?.ExperienceRateOld, Is.EqualTo(50.0f));
+        }
+        finally
+        {
+            if (System.IO.Directory.Exists(tempDir))
+            {
+                System.IO.Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    private sealed class TwoSequentialPresetsHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    """
+                    {
+                      "presets": [
+                        {
+                          "presetId": "pa",
+                          "slug": "preset-a",
+                          "title": { "en": "Preset A", "vi": "Preset A" },
+                          "realm": "s6",
+                          "settingsPatch": { "rates.exp_multiplier": 10 }
+                        },
+                        {
+                          "presetId": "pb",
+                          "slug": "preset-b",
+                          "title": { "en": "Preset B", "vi": "Preset B" },
+                          "realm": "s6",
+                          "settingsPatch": { "rates.exp_multiplier": 100 }
+                        }
+                      ]
+                    }
+                    """,
+                    Encoding.UTF8,
+                    "application/json"),
+            });
+    }
+
+    private sealed class UnknownKeyPresetHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    """
+                    {
+                      "presets": [
+                        {
+                          "presetId": "pbad",
+                          "slug": "bad-key",
+                          "title": { "en": "Bad Key", "vi": "Bad Key" },
+                          "realm": "s6",
+                          "settingsPatch": { "rates.exp_multiplier": 5, "unknown.setting": 1 }
+                        }
+                      ]
+                    }
+                    """,
+                    Encoding.UTF8,
+                    "application/json"),
+            });
+    }
+
     private sealed class NeverAnsweringHandler : HttpMessageHandler
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
