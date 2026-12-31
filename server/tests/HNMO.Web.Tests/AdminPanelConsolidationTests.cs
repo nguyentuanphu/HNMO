@@ -151,6 +151,8 @@ public sealed class AdminPanelConsolidationTests
 
         page.WaitForElement("#bots-accounts", LoadTimeout);
         Assert.That(page.FindAll("#bots-scaling"), Has.Count.EqualTo(1));
+        Assert.That(page.FindAll("#bots-capacity-advisor"), Has.Count.EqualTo(1));
+        Assert.That(page.Find("#bots-capacity-advisor").TextContent, Does.Contain("CPU"));
         Assert.That(page.FindAll("#bots-lifecycle"), Has.Count.EqualTo(1));
         Assert.That(page.FindAll("#bots-maps-poc"), Has.Count.EqualTo(1));
         Assert.That(page.FindAll("#bots-monitor"), Has.Count.EqualTo(1));

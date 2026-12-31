@@ -4,6 +4,7 @@
 @using HNMO.DataModel
 @using HNMO.DataModel.Entities
 @using HNMO.GameLogic.Bots
+@using HNMO.Interfaces
 @using HNMO.Web.AdminPanel.Properties
 @using HNMO.Web.AdminPanel.Services
 @using HNMO.Web.Shared.Models
@@ -120,6 +121,35 @@ else
                     <input id="bots-min-share" type="number" min="0" max="100" class="form-control form-control-sm" @bind="cfg.MinOnlineSharePercent" />
                     <div class="form-text">@L("100 keeps all bots online day and night.", "100 = mọi bot online cả ngày đêm.")</div>
                 </div>
+            </div>
+
+            @{
+                var advisor = this.EvaluateCapacity(cfg);
+                var totalRamMb = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / (1024L * 1024L);
+                var advisorWarnings = IsVietnamese ? advisor.WarningsVi : advisor.WarningsEn;
+            }
+            <div class="alert @(advisor.IsWithinCapacityRule && advisorWarnings.Count == 0 ? "alert-secondary" : "alert-warning") mt-3 mb-0" id="bots-capacity-advisor" role="status">
+                <div class="fw-semibold mb-1">@L("How many bots this computer can carry", "Sức chịu tải bot của máy tính này")</div>
+                <div class="small">
+                    @string.Format(
+                        L("Estimated footprint for {0:N0} bots: ~{1:0.##} CPU cores and ~{2:N0} MB RAM (this computer: {3} CPU cores, {4:N0} MB RAM).",
+                          "Ước tính cho {0:N0} bot: ~{1:0.##} nhân CPU và ~{2:N0} MB RAM (máy này: {3} nhân CPU, {4:N0} MB RAM)."),
+                        advisor.EffectiveAllowedBots,
+                        advisor.EstimatedCpuCores,
+                        advisor.EstimatedRamMb,
+                        Environment.ProcessorCount,
+                        totalRamMb)
+                </div>
+                <div class="small text-muted mt-1">@(IsVietnamese ? advisor.GuidanceVi : advisor.GuidanceEn)</div>
+                @if (advisorWarnings.Count > 0)
+                {
+                    <ul class="small mb-0 mt-1 ps-3">
+                        @foreach (var warning in advisorWarnings)
+                        {
+                            <li>@warning</li>
+                        }
+                    </ul>
+                }
             </div>
     </CollapsibleSection>
 
