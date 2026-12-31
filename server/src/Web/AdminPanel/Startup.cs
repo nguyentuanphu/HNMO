@@ -122,6 +122,7 @@ public class Startup
         HNMO.Web.Api.PlayerInspectEndpoints.AddPortalQolServices(services);
         HNMO.Web.Api.PublicItemTrailEndpoints.AddPublicItemTrailServices(services);
         services.AddAdminPanel110Services();
+        HNMO.Web.Api.MobileAfkCompanionEndpoints.AddMobileAfkCompanionServices(services);
     }
 
     /// <summary>
@@ -176,6 +177,7 @@ public class Startup
             HNMO.Web.Api.EventsTimetableEndpoints.MapEventsTimetableEndpoints(endpoints);
             HNMO.Web.Api.PublicItemTrailEndpoints.MapPublicItemTrailEndpoints(endpoints);
             HNMO.Web.Api.DevQaBotStudioEndpoints.MapDevQaBotStudioEndpoints(endpoints);
+            HNMO.Web.Api.MobileAfkCompanionEndpoints.MapMobileAfkCompanionEndpoints(endpoints);
         });
     }
 }
