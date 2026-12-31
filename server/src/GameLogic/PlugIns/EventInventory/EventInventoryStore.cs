@@ -50,7 +50,7 @@ public sealed record EventInventoryEntry(Guid Id, EventInventoryRecord Record);
 /// <param name="Succeeded">Whether the operation succeeded.</param>
 /// <param name="EntryId">The affected entry id, if any.</param>
 /// <param name="Slot">The event bag or main bag slot affected, if any.</param>
-/// <param name="Error">Failure reason (<c>disabled</c>, <c>busy</c>, <c>invalidSlot</c>, <c>notFound</c>, <c>locked</c>, <c>full</c>, <c>slotOccupied</c>, <c>bagFull</c>, <c>unknownItem</c>, <c>dbError</c>), or <c>null</c>.</param>
+/// <param name="Error">Failure reason (<c>disabled</c>, <c>busy</c>, <c>invalidSlot</c>, <c>notFound</c>, <c>locked</c>, <c>full</c>, <c>slotOccupied</c>, <c>bagFull</c>, <c>unknownItem</c>, <c>corruptEntry</c>, <c>uncertain</c>, <c>dbError</c>), or <c>null</c>.</param>
 public sealed record EventInventoryResult(bool Succeeded, Guid EntryId, int? Slot, string? Error);
 
 /// <summary>
@@ -147,8 +147,8 @@ public static class EventInventoryStore
 
         using var context = persistence.CreateNewPlayerContext(configuration);
         var rows = await context.GetPendingAssetOperationsAsync(accountId).ConfigureAwait(false);
-        var existing = FilterEntries(rows, characterId, realm);
-        var slot = PickSlot(existing, requestedSlot, out var slotError);
+        var (existing, unreadableCount) = FilterEntriesWithHealth(rows, characterId, realm, gameContext?.LoggerFactory?.CreateLogger(typeof(EventInventoryStore).FullName!));
+        var slot = PickSlot(existing, unreadableCount, requestedSlot, out var slotError);
         if (slot < 0)
         {
             return new(false, Guid.Empty, null, slotError);
@@ -239,8 +239,8 @@ public static class EventInventoryStore
 
             var realm = CurrentRealm();
             var rows = await player.PersistenceContext.GetPendingAssetOperationsAsync(accountId).ConfigureAwait(false);
-            var existing = FilterEntries(rows, character.Id, realm);
-            var slot = PickSlot(existing, targetEventSlot, out var slotError);
+            var (existing, unreadableCount) = FilterEntriesWithHealth(rows, character.Id, realm, player.Logger);
+            var slot = PickSlot(existing, unreadableCount, targetEventSlot, out var slotError);
             if (slot < 0)
             {
                 result = new(false, Guid.Empty, null, slotError);
@@ -262,6 +262,7 @@ public static class EventInventoryStore
             };
 
             await inventory.RemoveItemAsync(item).ConfigureAwait(false);
+            await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
             var detail = JsonSerializer.Serialize(record, JsonOptions);
             var hash = HashOf($"{entryId:N}|{character.Id:N}|{realm}|{slot}|{serial:N}|{snapshot.Group}:{snapshot.Number}");
             var request = new AssetOperationRequest(entryId, accountId, Kind, hash, "bag", detail, [], CharacterKey(character.Id), 1);
@@ -271,10 +272,25 @@ public static class EventInventoryStore
             {
                 status = await player.PersistenceContext.SaveChangesWithAssetOperationAsync(request).ConfigureAwait(false);
             }
-            catch
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                await inventory.AddItemAsync(mainBagSlot, item).ConfigureAwait(false);
-                throw;
+                // Commit outcome is unknown: read the receipt from a fresh context before reverting anything.
+                player.Logger.LogWarning(ex, "Event Inventory deposit {EntryId} for {Player} lost its answer; checking receipt.", entryId, player);
+                var confirmed = await CheckReceiptAsync(player.GameContext.PersistenceContextProvider, player.GameContext.Configuration, entryId, hash, player.Logger).ConfigureAwait(false);
+                if (confirmed == false)
+                {
+                    await inventory.AddItemAsync(mainBagSlot, item).ConfigureAwait(false);
+                    result = new(false, entryId, null, "dbError");
+                    return;
+                }
+
+                if (confirmed is null)
+                {
+                    result = new(false, entryId, null, "uncertain");
+                    return;
+                }
+
+                status = AssetCommitStatus.Committed;
             }
 
             if (status is not (AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted))
@@ -300,12 +316,8 @@ public static class EventInventoryStore
 
         await player.RunPersistenceExclusiveAsync(async () =>
         {
-            if (!IsActiveForPlayer(player))
-            {
-                result = new(false, entryId, null, "disabled");
-                return;
-            }
-
+            // Taking items OUT always works even when the switch is later turned OFF,
+            // so players can never lose access to items already stored in their Event Inventory.
             if (player.BackupInventory is not null)
             {
                 result = new(false, entryId, null, "busy");
@@ -329,7 +341,8 @@ public static class EventInventoryStore
 
             var realm = CurrentRealm();
             var rows = await player.PersistenceContext.GetPendingAssetOperationsAsync(accountId).ConfigureAwait(false);
-            var entry = FilterEntries(rows, character.Id, realm).FirstOrDefault(e => e.Id == entryId);
+            var (entries, _) = FilterEntriesWithHealth(rows, character.Id, realm, player.Logger);
+            var entry = entries.FirstOrDefault(e => e.Id == entryId);
             if (entry is null)
             {
                 result = new(false, entryId, null, "notFound");
@@ -381,11 +394,26 @@ public static class EventInventoryStore
             {
                 status = await player.PersistenceContext.SaveChangesWithAssetOperationAsync(request).ConfigureAwait(false);
             }
-            catch
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                await inventory.RemoveItemAsync(restored).ConfigureAwait(false);
-                await player.PersistenceContext.DeleteAsync(restored).ConfigureAwait(false);
-                throw;
+                // Commit outcome is unknown: read the receipt from a fresh context before reverting anything.
+                player.Logger.LogWarning(ex, "Event Inventory withdraw {WithdrawId} for {Player} lost its answer; checking receipt.", withdrawId, player);
+                var confirmed = await CheckReceiptAsync(player.GameContext.PersistenceContextProvider, player.GameContext.Configuration, withdrawId, hash, player.Logger).ConfigureAwait(false);
+                if (confirmed == false)
+                {
+                    await inventory.RemoveItemAsync(restored).ConfigureAwait(false);
+                    await player.PersistenceContext.DeleteAsync(restored).ConfigureAwait(false);
+                    result = new(false, entryId, null, "dbError");
+                    return;
+                }
+
+                if (confirmed is null)
+                {
+                    result = new(false, entryId, null, "uncertain");
+                    return;
+                }
+
+                status = AssetCommitStatus.Committed;
             }
 
             if (status is not (AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted))
@@ -405,13 +433,28 @@ public static class EventInventoryStore
     }
 
     private static List<EventInventoryEntry> FilterEntries(IEnumerable<AssetOperation> rows, Guid characterId, string realm)
+        => FilterEntriesWithHealth(rows, characterId, realm, null).Entries;
+
+    private static (List<EventInventoryEntry> Entries, int UnreadableCount) FilterEntriesWithHealth(
+        IEnumerable<AssetOperation> rows,
+        Guid characterId,
+        string realm,
+        ILogger? logger)
     {
         var key = CharacterKey(characterId);
         var entries = new List<EventInventoryEntry>();
+        var unreadableCount = 0;
         foreach (var row in rows)
         {
-            if (row.Kind != Kind || row.PendingCount <= 0 || row.PendingKey != key || string.IsNullOrWhiteSpace(row.Detail))
+            if (row.Kind != Kind || row.PendingCount <= 0 || row.PendingKey != key)
             {
+                continue;
+            }
+
+            if (string.IsNullOrWhiteSpace(row.Detail))
+            {
+                unreadableCount++;
+                logger?.LogWarning("Event Inventory row {RowId} for character {CharacterId} has an empty payload; reserving its slot.", row.Id, characterId);
                 continue;
             }
 
@@ -420,15 +463,23 @@ public static class EventInventoryStore
             {
                 record = JsonSerializer.Deserialize<EventInventoryRecord>(row.Detail, JsonOptions);
             }
-            catch (JsonException)
+            catch (JsonException ex)
             {
+                unreadableCount++;
+                logger?.LogWarning(ex, "Event Inventory row {RowId} for character {CharacterId} could not be parsed; reserving its slot.", row.Id, characterId);
                 continue;
             }
 
             if (record is null
                 || record.CharacterId != characterId
-                || !string.Equals(record.Realm, realm, StringComparison.OrdinalIgnoreCase)
                 || record.Slot is < 0 or >= Capacity)
+            {
+                unreadableCount++;
+                logger?.LogWarning("Event Inventory row {RowId} for character {CharacterId} has invalid metadata; reserving its slot.", row.Id, characterId);
+                continue;
+            }
+
+            if (!string.Equals(record.Realm, realm, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
@@ -437,11 +488,24 @@ public static class EventInventoryStore
         }
 
         entries.Sort(static (a, b) => a.Record.Slot.CompareTo(b.Record.Slot));
-        return entries;
+        return (entries, unreadableCount);
     }
 
-    private static int PickSlot(IReadOnlyList<EventInventoryEntry> existing, int? requestedSlot, out string? error)
+    private static int PickSlot(IReadOnlyList<EventInventoryEntry> existing, int unreadableCount, int? requestedSlot, out string? error)
     {
+        if (unreadableCount > 0)
+        {
+            // Fail closed when any row for this character is unreadable, so we never overwrite or double-allocate its slot.
+            error = "corruptEntry";
+            return -1;
+        }
+
+        if (existing.Count + unreadableCount >= Capacity)
+        {
+            error = "full";
+            return -1;
+        }
+
         var occupied = existing.Select(e => e.Record.Slot).ToHashSet();
         if (requestedSlot is { } target)
         {
@@ -472,6 +536,31 @@ public static class EventInventoryStore
 
         error = "full";
         return -1;
+    }
+
+    private static async ValueTask<bool?> CheckReceiptAsync(
+        IPersistenceContextProvider persistence,
+        GameConfiguration configuration,
+        Guid operationId,
+        string expectedHash,
+        ILogger logger)
+    {
+        try
+        {
+            using var check = persistence.CreateNewPlayerContext(configuration);
+            var receipt = await check.GetAssetOperationAsync(operationId).ConfigureAwait(false);
+            if (receipt is null)
+            {
+                return false;
+            }
+
+            return string.Equals(receipt.PayloadHash, expectedHash, StringComparison.Ordinal);
+        }
+        catch (Exception readError) when (readError is not OperationCanceledException)
+        {
+            logger.LogError(readError, "Event Inventory receipt lookup failed for operation {OperationId}; leaving state un-reverted to avoid duplication.", operationId);
+            return null;
+        }
     }
 
     private static string HashOf(string value)
