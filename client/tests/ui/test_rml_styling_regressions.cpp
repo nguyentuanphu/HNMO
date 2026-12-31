@@ -1791,7 +1791,7 @@ TEST_CASE("EN+VI desktop QC fixes prevent overflow, clipping, tofu glyphs, and o
     const std::string classicThemeIni = UI::Tests::ReadFile(root / "themes" / "classic" / "theme.ini");
     CHECK(classicThemeIni.find("in_game_shop.rml=10.62") != std::string::npos);
 
-    // AutoPlay 5-Tab: sharp native-scaled 560px@1920 (~29%) / 455px@1280 (~35.5%) 5-tab bar across Legacy, Classic, and Modern/S9.
+    // AutoPlay 5-Tab: sharp native-scaled 560px@1920 (~29.2%) / 455px@1280 (~35.5%) 5-tab bar across Legacy, Classic, and Modern/S9.
     const std::string legacyMhcRcss = UI::Tests::ReadFile(root / "themes" / "legacy" / "mu_helper_config.rcss");
     CHECK(legacyMhcRcss.find("width: calc(245px + 140px * var(--root-scale));") != std::string::npos);
     CHECK(legacyMhcRcss.find(".ap-tabs.mhc-tab-bar {") != std::string::npos);
