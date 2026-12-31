@@ -89,7 +89,15 @@ public partial class MerchantShops : IDisposable
 
     private void AutoPlaceDraft(ShopDraft draft)
     {
-        var moved = draft.AutoPlaceAll();
+        var moved = draft.AutoPlaceAll(out var unplaced);
+        if (unplaced > 0)
+        {
+            this._notice = L(
+                $"Auto-placed {moved} item(s), but {unplaced} item(s) did not fit in the 8x15 grid and were moved outside it — remove them before saving.",
+                $"Đã tự động xếp {moved} vật phẩm, nhưng {unplaced} vật phẩm không vừa khung 8x15 nên đã được dời ra ngoài khung — hãy xóa trước khi lưu.");
+            return;
+        }
+
         this._notice = moved > 0
             ? L($"Auto-placed {moved} item(s) inside the 8x15 grid.", $"Đã tự động xếp {moved} vật phẩm gọn trong khung 8x15.")
             : L("All items already fit cleanly inside the 8x15 grid.", "Mọi vật phẩm đã nằm gọn trong khung 8x15.");
