@@ -63,8 +63,11 @@ public sealed partial class HubBrainSyncClient
 
     private static readonly byte[] PresetPackDomainPrefix = Encoding.UTF8.GetBytes("HNMO-PRESET-PACK-V1\n");
 
-    /// <summary>Optional SPKI Ed25519 public key PEM used to verify <c>signedEnvelope</c> from <c>GET /api/presets</c>.</summary>
+    /// <summary>Optional SPKI Ed25519 public key PEM override for tests; production always uses pinned <see cref="SecurityKeys.Documents"/>.</summary>
     public static string? PresetPackPublicKeyPem { get; set; }
+
+    /// <summary>Optional expected <c>keyId</c> override matching <see cref="PresetPackPublicKeyPem"/> for tests.</summary>
+    public static string? PresetPackExpectedKeyId { get; set; }
 
     private static readonly JsonSerializerOptions HubJsonOptions = new()
     {
@@ -313,17 +316,15 @@ public sealed partial class HubBrainSyncClient
 
                     await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
                     using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct).ConfigureAwait(false);
-                    var keyPem = PresetPackPublicKeyPem;
-                    if (!string.IsNullOrWhiteSpace(keyPem))
+                    // Fail closed: require a valid signedEnvelope verified against pinned Hub key(s),
+                    // and parse ONLY signedEnvelope.payload (never the unsigned sibling `presets` field).
+                    if (!doc.RootElement.TryGetProperty("signedEnvelope", out var envEl)
+                        || !VerifySignedPresetEnvelope(envEl, PresetPackPublicKeyPem, DateTimeOffset.UtcNow, out var verifiedPayload, PresetPackExpectedKeyId))
                     {
-                        if (!doc.RootElement.TryGetProperty("signedEnvelope", out var envEl)
-                            || !VerifySignedPresetEnvelope(envEl, keyPem, DateTimeOffset.UtcNow))
-                        {
-                            return false;
-                        }
+                        return false;
                     }
 
-                    parsed = ParsePresetsDocument(doc.RootElement);
+                    parsed = ParsePresetsDocument(verifiedPayload);
                     return true;
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -342,11 +343,17 @@ public sealed partial class HubBrainSyncClient
 
     /// <summary>
     /// Verifies a Hub <c>HNMO-PRESET-PACK-V1</c> Ed25519 envelope, covering <c>domain</c>, <c>keyId</c>,
-    /// <c>issuedAtUtc</c>, <c>expiresAtUtc</c>, and <c>payload</c>. Fails closed on any mismatch or expiry.
+    /// <c>issuedAtUtc</c>, <c>expiresAtUtc</c>, and <c>payload</c>. Fails closed on any mismatch, unknown keyId, or expiry.
     /// </summary>
-    public static bool VerifySignedPresetEnvelope(JsonElement envelope, string publicKeyPem, DateTimeOffset nowUtc)
+    public static bool VerifySignedPresetEnvelope(
+        JsonElement envelope,
+        string? overridePublicKeyPem,
+        DateTimeOffset nowUtc,
+        out JsonElement verifiedPayload,
+        string? overrideExpectedKeyId = null)
     {
-        if (string.IsNullOrWhiteSpace(publicKeyPem) || envelope.ValueKind != JsonValueKind.Object)
+        verifiedPayload = default;
+        if (envelope.ValueKind != JsonValueKind.Object)
         {
             return false;
         }
@@ -354,7 +361,7 @@ public sealed partial class HubBrainSyncClient
         if (!envelope.TryGetProperty("domain", out var domainEl)
             || !string.Equals(domainEl.GetString(), PresetPackDomain, StringComparison.Ordinal)
             || !envelope.TryGetProperty("keyId", out var keyIdEl)
-            || string.IsNullOrWhiteSpace(keyIdEl.GetString())
+            || keyIdEl.GetString() is not { Length: > 0 } keyId
             || !envelope.TryGetProperty("issuedAtUtc", out var issuedEl)
             || !envelope.TryGetProperty("expiresAtUtc", out var expiresEl)
             || !envelope.TryGetProperty("signatureBase64Url", out var sigEl)
@@ -380,10 +387,52 @@ public sealed partial class HubBrainSyncClient
             return false;
         }
 
-        var canonical = $"{{\"domain\":\"{PresetPackDomain}\",\"keyId\":{JsonSerializer.Serialize(keyIdEl.GetString())},\"issuedAtUtc\":{JsonSerializer.Serialize(issuedStr)},\"expiresAtUtc\":{JsonSerializer.Serialize(expiresStr)},\"payload\":{payloadEl.GetRawText()}}}";
+        // Resolve the trusted Hub key matching envelope.keyId (pinned SecurityKeys.Documents in production).
+        byte[]? matchedKeyPem = null;
+        if (!string.IsNullOrWhiteSpace(overridePublicKeyPem))
+        {
+            if (!string.IsNullOrWhiteSpace(overrideExpectedKeyId)
+                && !string.Equals(keyId, overrideExpectedKeyId, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            matchedKeyPem = Encoding.UTF8.GetBytes(overridePublicKeyPem);
+        }
+        else
+        {
+            Span<byte> rawKey = stackalloc byte[Ed25519Verifier.PublicKeySize];
+            foreach (var docKey in SecurityKeys.Documents)
+            {
+                if (Ed25519Verifier.TryParsePemPublicKey(docKey, rawKey, out var kid)
+                    && string.Equals(kid, keyId, StringComparison.Ordinal))
+                {
+                    matchedKeyPem = docKey;
+                    break;
+                }
+            }
+        }
+
+        if (matchedKeyPem is null)
+        {
+            return false;
+        }
+
+        var relaxedOptions = new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+        var canonical = $"{{\"domain\":\"{PresetPackDomain}\",\"keyId\":{JsonSerializer.Serialize(keyId, relaxedOptions)},\"issuedAtUtc\":{JsonSerializer.Serialize(issuedStr, relaxedOptions)},\"expiresAtUtc\":{JsonSerializer.Serialize(expiresStr, relaxedOptions)},\"payload\":{payloadEl.GetRawText()}}}";
         var canonicalBytes = Encoding.UTF8.GetBytes(canonical);
-        return Ed25519Verifier.VerifyDomainSeparatedPem(PresetPackDomainPrefix, canonicalBytes, sigBytes, Encoding.UTF8.GetBytes(publicKeyPem));
+        if (!Ed25519Verifier.VerifyDomainSeparatedPem(PresetPackDomainPrefix, canonicalBytes, sigBytes, matchedKeyPem))
+        {
+            return false;
+        }
+
+        verifiedPayload = payloadEl;
+        return true;
     }
+
+    /// <summary>Convenience overload for verifying an envelope without reading out the payload.</summary>
+    public static bool VerifySignedPresetEnvelope(JsonElement envelope, string? overridePublicKeyPem, DateTimeOffset nowUtc)
+        => VerifySignedPresetEnvelope(envelope, overridePublicKeyPem, nowUtc, out _, overrideExpectedKeyId: null);
 
     private static bool TryDecodeBase64Url(string input, out byte[] bytes)
     {
