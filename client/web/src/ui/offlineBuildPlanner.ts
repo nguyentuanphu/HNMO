@@ -120,10 +120,13 @@ interface ClassBaseProfile {
   baseMp: number;
   mpPerLevel: number;
   mpPerEne: number;
-  attackDivisor: { min: number; max: number; stat: 'str' | 'agi' | 'ene' };
+  mpEneOffset?: number;
+  physFormula: (s: StatAllocation) => { min: number; max: number };
+  hasMagicAttack: boolean;
   magicDivisor: { min: number; max: number };
   defensePerAgi: number;
   speedPerAgi: number;
+  agWeights: { str: number; agi: number; vit: number; ene: number; cmd?: number };
 }
 
 export const CLASS_PROFILES: Readonly<Record<CharacterClassCode, ClassBaseProfile>> = Object.freeze({
@@ -132,112 +135,127 @@ export const CLASS_PROFILES: Readonly<Record<CharacterClassCode, ClassBaseProfil
     labelVi: 'Phù Thủy',
     baseStats: { str: 18, agi: 18, vit: 15, ene: 30, cmd: 0 },
     pointsPerLevel: 5,
-    baseHp: 60,
+    baseHp: 30,
     hpPerLevel: 1,
     hpPerVit: 2,
-    baseMp: 60,
+    baseMp: 0,
     mpPerLevel: 2,
     mpPerEne: 2,
-    attackDivisor: { min: 8, max: 4, stat: 'str' },
+    physFormula: (s) => ({ min: s.str / 8, max: s.str / 4 }),
+    hasMagicAttack: true,
     magicDivisor: { min: 9, max: 4 },
     defensePerAgi: 4,
-    speedPerAgi: 10,
+    speedPerAgi: 20,
+    agWeights: { str: 0.2, agi: 0.4, vit: 0.3, ene: 0.2 },
   },
   DK: {
     labelEn: 'Dark Knight',
     labelVi: 'Chiến Binh',
     baseStats: { str: 28, agi: 20, vit: 25, ene: 10, cmd: 0 },
     pointsPerLevel: 5,
-    baseHp: 110,
+    baseHp: 35,
     hpPerLevel: 2,
     hpPerVit: 3,
-    baseMp: 20,
+    baseMp: 10,
     mpPerLevel: 0.5,
     mpPerEne: 1,
-    attackDivisor: { min: 6, max: 4, stat: 'str' },
+    physFormula: (s) => ({ min: s.str / 6, max: s.str / 4 }),
+    hasMagicAttack: false,
     magicDivisor: { min: 9, max: 4 },
     defensePerAgi: 3,
     speedPerAgi: 15,
+    agWeights: { str: 0.15, agi: 0.2, vit: 0.3, ene: 1.0 },
   },
   ELF: {
     labelEn: 'Fairy Elf',
     labelVi: 'Tiên Nữ',
     baseStats: { str: 22, agi: 25, vit: 20, ene: 15, cmd: 0 },
     pointsPerLevel: 5,
-    baseHp: 80,
+    baseHp: 39,
     hpPerLevel: 1,
     hpPerVit: 2,
-    baseMp: 30,
+    baseMp: 6,
     mpPerLevel: 1.5,
     mpPerEne: 1.5,
-    attackDivisor: { min: 7, max: 4, stat: 'agi' },
+    physFormula: (s) => ({ min: (s.str + s.agi) / 7, max: (s.str + s.agi) / 4 }),
+    hasMagicAttack: false,
     magicDivisor: { min: 9, max: 4 },
     defensePerAgi: 10,
     speedPerAgi: 50,
+    agWeights: { str: 0.3, agi: 0.2, vit: 0.3, ene: 0.2 },
   },
   MG: {
     labelEn: 'Magic Gladiator',
     labelVi: 'Đấu Sĩ',
     baseStats: { str: 26, agi: 26, vit: 26, ene: 26, cmd: 0 },
     pointsPerLevel: 7,
-    baseHp: 110,
+    baseHp: 57,
     hpPerLevel: 1,
     hpPerVit: 2,
-    baseMp: 60,
+    baseMp: 0,
     mpPerLevel: 1,
     mpPerEne: 2,
-    attackDivisor: { min: 6, max: 4, stat: 'str' },
+    physFormula: (s) => ({ min: s.str / 6 + s.ene / 12, max: s.str / 4 + s.ene / 8 }),
+    hasMagicAttack: true,
     magicDivisor: { min: 9, max: 4 },
     defensePerAgi: 4,
     speedPerAgi: 15,
+    agWeights: { str: 0.2, agi: 0.25, vit: 0.3, ene: 0.15 },
   },
   DL: {
     labelEn: 'Dark Lord',
     labelVi: 'Chúa Tể',
     baseStats: { str: 26, agi: 20, vit: 20, ene: 15, cmd: 25 },
     pointsPerLevel: 7,
-    baseHp: 90,
+    baseHp: 48.5,
     hpPerLevel: 1.5,
     hpPerVit: 2,
-    baseMp: 40,
+    baseMp: 38,
     mpPerLevel: 1,
     mpPerEne: 1.5,
-    attackDivisor: { min: 7, max: 5, stat: 'str' },
+    mpEneOffset: 15,
+    physFormula: (s) => ({ min: s.str / 7 + s.ene / 14, max: s.str / 5 + s.ene / 10 }),
+    hasMagicAttack: false,
     magicDivisor: { min: 9, max: 4 },
     defensePerAgi: 7,
     speedPerAgi: 10,
+    agWeights: { str: 0.3, agi: 0.2, vit: 0.1, ene: 0.15, cmd: 0.3 },
   },
   SUM: {
     labelEn: 'Summoner',
     labelVi: 'Thuật Sĩ',
     baseStats: { str: 21, agi: 21, vit: 18, ene: 23, cmd: 0 },
     pointsPerLevel: 5,
-    baseHp: 70,
+    baseHp: 39,
     hpPerLevel: 1,
     hpPerVit: 2,
-    baseMp: 40,
+    baseMp: 6,
     mpPerLevel: 1.5,
-    mpPerEne: 1.5,
-    attackDivisor: { min: 7, max: 4, stat: 'str' },
+    mpPerEne: 1.7,
+    physFormula: (s) => ({ min: (s.str + s.agi) / 7, max: (s.str + s.agi) / 4 }),
+    hasMagicAttack: true,
     magicDivisor: { min: 9, max: 4 },
     defensePerAgi: 3,
     speedPerAgi: 20,
+    agWeights: { str: 0.2, agi: 0.25, vit: 0.3, ene: 0.15 },
   },
   RF: {
     labelEn: 'Rage Fighter',
     labelVi: 'Thiết Binh',
     baseStats: { str: 32, agi: 27, vit: 25, ene: 20, cmd: 0 },
     pointsPerLevel: 7,
-    baseHp: 100,
-    hpPerLevel: 1,
+    baseHp: 57,
+    hpPerLevel: 1.3,
     hpPerVit: 2,
-    baseMp: 40,
+    baseMp: 7,
     mpPerLevel: 1,
-    mpPerEne: 1,
-    attackDivisor: { min: 7, max: 5, stat: 'str' },
+    mpPerEne: 1.3,
+    physFormula: (s) => ({ min: s.str / 7 + s.vit / 15, max: s.str / 5 + s.vit / 12 }),
+    hasMagicAttack: false,
     magicDivisor: { min: 9, max: 4 },
     defensePerAgi: 8,
     speedPerAgi: 9,
+    agWeights: { str: 0.15, agi: 0.2, vit: 0.3, ene: 1.0 },
   },
 });
 
@@ -247,8 +265,8 @@ export const PLANNER_LABELS = Object.freeze({
     vi: 'Bảng Tính Chỉ Số Ngoại Tuyến',
   },
   disclaimer: {
-    en: 'Derived estimates are advisory only; host server formulas are authoritative. Zero changes are sent to any server.',
-    vi: 'Chỉ số tính toán chỉ mang tính tham khảo; công thức trên máy chủ là chuẩn cuối cùng. Không gửi dữ liệu lên máy chủ.',
+    en: 'Estimated stats are for reference only; in-game values may differ.',
+    vi: 'Chỉ số chỉ để tham khảo, trong game có thể khác.',
   },
   flightModeReady: {
     en: 'Works offline in Flight Mode',
@@ -268,7 +286,7 @@ export const PLANNER_LABELS = Object.freeze({
     attackSpeed: { en: 'Attack Speed', vi: 'Tốc độ đánh' },
     maxHp: { en: 'Max HP', vi: 'HP tối đa' },
     maxMp: { en: 'Max MP', vi: 'MP tối đa' },
-    maxStamina: { en: 'Stamina', vi: 'Nội lực' },
+    maxStamina: { en: 'AG', vi: 'AG' },
     remainingPoints: { en: 'Remaining Points', vi: 'Điểm còn lại' },
   },
 });
@@ -320,12 +338,16 @@ export function calculateAvailableStatPoints(
   level: number,
   resets: number,
   bonusPointsPerReset = 500,
+  pointsPerLevelOverride?: number,
+  maxLevelOverride?: number,
 ): number {
   const profile = CLASS_PROFILES[classCode];
-  const clampedLevel = clampInt(level, 1, getMaxLevelForRealm(realmKey));
+  const maxLv = clampInt(maxLevelOverride ?? getMaxLevelForRealm(realmKey), 1, 1000);
+  const clampedLevel = clampInt(level, 1, maxLv);
   const clampedResets = clampInt(resets, 0, 500);
   const safeResetBonus = clampInt(bonusPointsPerReset, 0, 5000);
-  return (clampedLevel - 1) * profile.pointsPerLevel + clampedResets * safeResetBonus;
+  const perLevel = clampInt(pointsPerLevelOverride ?? profile.pointsPerLevel, 1, 100);
+  return (clampedLevel - 1) * perLevel + clampedResets * safeResetBonus;
 }
 
 export function simulateDerivedStats(input: {
@@ -334,11 +356,14 @@ export function simulateDerivedStats(input: {
   level: number;
   resets?: number;
   bonusPointsPerReset?: number;
+  pointsPerLevelOverride?: number;
+  maxLevelOverride?: number;
   stats: Partial<StatAllocation>;
 }): DerivedStatsPreview {
   const profile = CLASS_PROFILES[input.classCode];
   const base = profile.baseStats;
-  const level = clampInt(input.level, 1, getMaxLevelForRealm(input.realmKey));
+  const maxLv = clampInt(input.maxLevelOverride ?? getMaxLevelForRealm(input.realmKey), 1, 1000);
+  const level = clampInt(input.level, 1, maxLv);
   const resets = clampInt(input.resets ?? 0, 0, 500);
   const stats = normalizeStatsForClass(input.classCode, input.stats);
 
@@ -355,23 +380,28 @@ export function simulateDerivedStats(input: {
     level,
     resets,
     input.bonusPointsPerReset,
+    input.pointsPerLevelOverride,
+    maxLv,
   );
   const remainingPoints = availablePoints - totalAllocated;
 
-  const primaryStat = stats[profile.attackDivisor.stat];
-  const secondaryAttackBonus = input.classCode === 'DL' ? Math.floor(stats.cmd / 14) : 0;
-  const attackMin = Math.floor(primaryStat / profile.attackDivisor.min) + secondaryAttackBonus;
-  const attackMax = Math.floor(primaryStat / profile.attackDivisor.max) + secondaryAttackBonus;
+  const phys = profile.physFormula(stats);
+  const attackMin = Math.round(phys.min);
+  const attackMax = Math.round(phys.max);
 
-  const magicAttackMin = Math.floor(stats.ene / profile.magicDivisor.min);
-  const magicAttackMax = Math.floor(stats.ene / profile.magicDivisor.max);
+  const magicAttackMin = profile.hasMagicAttack ? Math.round(stats.ene / profile.magicDivisor.min) : 0;
+  const magicAttackMax = profile.hasMagicAttack ? Math.round(stats.ene / profile.magicDivisor.max) : 0;
 
-  const defense = Math.floor(stats.agi / profile.defensePerAgi);
-  const attackSpeed = Math.floor(stats.agi / profile.speedPerAgi);
+  const defense = Math.round(stats.agi / profile.defensePerAgi);
+  const attackSpeed = Math.round(stats.agi / profile.speedPerAgi);
 
-  const maxHp = Math.floor(profile.baseHp + (level - 1) * profile.hpPerLevel + stats.vit * profile.hpPerVit);
-  const maxMp = Math.floor(profile.baseMp + (level - 1) * profile.mpPerLevel + stats.ene * profile.mpPerEne);
-  const maxStamina = Math.floor(stats.str * 0.2 + stats.agi * 0.3 + stats.vit * 0.3 + stats.ene * 0.2);
+  const maxHp = Math.round(profile.baseHp + level * profile.hpPerLevel + stats.vit * profile.hpPerVit);
+  const mpEne = stats.ene - (profile.mpEneOffset ?? 0);
+  const maxMp = Math.round(profile.baseMp + level * profile.mpPerLevel + mpEne * profile.mpPerEne);
+  const w = profile.agWeights;
+  const maxStamina = Math.round(
+    stats.str * w.str + stats.agi * w.agi + stats.vit * w.vit + stats.ene * w.ene + stats.cmd * (w.cmd ?? 0),
+  );
 
   return {
     attackMin,

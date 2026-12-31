@@ -1,6 +1,7 @@
 import {
   CLASS_PROFILES,
   PLANNER_LABELS,
+  PLANNER_STORAGE_PREFIX,
   type CharacterClassCode,
   type PlannerLocale,
   type PlannerRealmKey,
@@ -18,6 +19,47 @@ import {
   simulateDerivedStats,
 } from './offlineBuildPlanner.js';
 import { copyTextWithFallback } from '../clipboard.js';
+
+interface CachedRealmConfig {
+  maxLevel?: number;
+  pointsPerReset?: number;
+  pointsPerLevel?: Partial<Record<CharacterClassCode, number>>;
+}
+
+const CLASS_NUMBER_TO_CODE: Readonly<Record<number, CharacterClassCode>> = {
+  0: 'DW',
+  16: 'DK',
+  32: 'ELF',
+  48: 'MG',
+  64: 'DL',
+  80: 'SUM',
+  96: 'RF',
+};
+
+function configStorageKey(realmKey: PlannerRealmKey): string {
+  return `${PLANNER_STORAGE_PREFIX}config.${realmKey}`;
+}
+
+function loadCachedRealmConfig(storage: Storage | null, realmKey: PlannerRealmKey): CachedRealmConfig {
+  if (!storage) return {};
+  try {
+    const raw = storage.getItem(configStorageKey(realmKey));
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as CachedRealmConfig;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveCachedRealmConfig(storage: Storage | null, realmKey: PlannerRealmKey, cfg: CachedRealmConfig): void {
+  if (!storage) return;
+  try {
+    storage.setItem(configStorageKey(realmKey), JSON.stringify(cfg));
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 export interface BuildPlannerMountOptions {
   initialLocale?: PlannerLocale;
@@ -67,6 +109,95 @@ export function mountBuildPlanner(
   let buildName = 'Build';
   let statusText = '';
   let statusError = false;
+  let hostConfig: CachedRealmConfig = loadCachedRealmConfig(safeStorage(), realmKey);
+
+  function effectiveMaxLevel(): number {
+    return hostConfig.maxLevel && hostConfig.maxLevel > 0 ? hostConfig.maxLevel : getMaxLevelForRealm(realmKey);
+  }
+
+  function effectivePointsPerLevel(): number | undefined {
+    return hostConfig.pointsPerLevel?.[classCode];
+  }
+
+  function effectivePointsPerReset(): number {
+    return hostConfig.pointsPerReset ?? 500;
+  }
+
+  async function syncHostConfigForRealm(targetRealm: PlannerRealmKey): Promise<void> {
+    if (typeof fetch !== 'function' || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
+    const seasonParam = encodeURIComponent(targetRealm);
+    const merged: CachedRealmConfig = { ...loadCachedRealmConfig(safeStorage(), targetRealm) };
+    let changed = false;
+
+    const fetchJson = async (url: string): Promise<Record<string, unknown> | null> => {
+      try {
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), 2500) : null;
+        try {
+          const res = await fetch(url, { cache: 'no-store', signal: controller?.signal });
+          if (!res.ok) return null;
+          return (await res.json()) as Record<string, unknown>;
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
+      } catch {
+        return null;
+      }
+    };
+
+    const [calcMeta, guideMeta, resetsMeta] = await Promise.all([
+      fetchJson(`/website/build-calculator?season=${seasonParam}`),
+      fetchJson(`/website/server-guide?season=${seasonParam}`),
+      fetchJson(`/website/resets?season=${seasonParam}`),
+    ]);
+
+    if (calcMeta && Array.isArray(calcMeta.classes)) {
+      const perClass: Partial<Record<CharacterClassCode, number>> = { ...(merged.pointsPerLevel ?? {}) };
+      for (const cls of calcMeta.classes as Array<Record<string, unknown>>) {
+        const code = CLASS_NUMBER_TO_CODE[Number(cls.number)];
+        const defaults = cls.defaults as Record<string, unknown> | undefined;
+        if (code && defaults) {
+          const ppl = Number(defaults['Points per Level up']);
+          if (Number.isFinite(ppl) && ppl > 0) {
+            perClass[code] = ppl;
+            changed = true;
+          }
+          const ppr = Number(defaults['Points Per Reset']);
+          if (Number.isFinite(ppr) && ppr > 0 && !merged.pointsPerReset) {
+            merged.pointsPerReset = ppr;
+            changed = true;
+          }
+        }
+      }
+      merged.pointsPerLevel = perClass;
+    }
+
+    const guideServers = Array.isArray(guideMeta?.servers) ? (guideMeta.servers as Array<Record<string, unknown>>) : [];
+    const guideMax = Number(guideServers[0]?.maximumLevel ?? 0);
+    const resetsMax = Number(resetsMeta?.maximumLevel ?? 0);
+    const maxLv = Number.isFinite(resetsMax) && resetsMax > 0 ? resetsMax : Number.isFinite(guideMax) && guideMax > 0 ? guideMax : 0;
+    if (maxLv > 0) {
+      merged.maxLevel = maxLv;
+      changed = true;
+    }
+
+    const resetsPerReset = Number(
+      (resetsMeta?.config as Record<string, unknown> | undefined)?.pointsPerReset ?? resetsMeta?.pointsPerReset ?? 0,
+    );
+    if (Number.isFinite(resetsPerReset) && resetsPerReset > 0) {
+      merged.pointsPerReset = resetsPerReset;
+      changed = true;
+    }
+
+    if (changed) {
+      saveCachedRealmConfig(safeStorage(), targetRealm, merged);
+      if (targetRealm === realmKey) {
+        hostConfig = merged;
+        if (level > effectiveMaxLevel()) level = effectiveMaxLevel();
+        renderAll();
+      }
+    }
+  }
 
   const root = document.createElement('div');
   root.className = 'bp-root';
@@ -161,15 +292,17 @@ export function mountBuildPlanner(
       btn.addEventListener('click', () => {
         if (realmKey === realm.key) return;
         realmKey = realm.key;
+        hostConfig = loadCachedRealmConfig(safeStorage(), realmKey);
         const allowed = getAllowedClassesForRealm(realmKey);
         if (!allowed.includes(classCode)) {
           classCode = allowed[0];
           stats = resetBuildToBase(classCode);
         }
-        const maxLv = getMaxLevelForRealm(realmKey);
+        const maxLv = effectiveMaxLevel();
         if (level > maxLv) level = maxLv;
         setStatus('');
         renderAll();
+        void syncHostConfigForRealm(realmKey);
       });
       realmsWrap.appendChild(btn);
     }
@@ -194,6 +327,9 @@ export function mountBuildPlanner(
       realmKey,
       level,
       resets,
+      bonusPointsPerReset: effectivePointsPerReset(),
+      pointsPerLevelOverride: effectivePointsPerLevel(),
+      maxLevelOverride: effectiveMaxLevel(),
       stats,
     });
 
@@ -288,7 +424,7 @@ export function mountBuildPlanner(
     el('.bp-title').textContent = PLANNER_LABELS.title[locale];
     el('.bp-badge').textContent = PLANNER_LABELS.flightModeReady[locale];
     el('.bp-disclaimer').textContent = PLANNER_LABELS.disclaimer[locale];
-    el('.bp-h-setup').textContent = t('Realm, Class & Points', 'Cụm, Hệ & Điểm');
+    el('.bp-h-setup').textContent = t('Season, Class & Points', 'Season, nhân vật & điểm');
     el('.bp-h-results').textContent = t('Estimated Results', 'Chỉ số dự kiến');
     el('.bp-h-presets').textContent = t('Saved Local Builds', 'Bản phối đã lưu');
     el('.bp-lbl-class').textContent = t('Class', 'Nhân vật');
@@ -313,7 +449,7 @@ export function mountBuildPlanner(
     renderRealms();
     renderClassOptions();
 
-    const maxLv = getMaxLevelForRealm(realmKey);
+    const maxLv = effectiveMaxLevel();
     levelInput.max = String(maxLv);
     levelInput.value = String(level);
     resetsInput.value = String(resets);
@@ -372,7 +508,7 @@ export function mountBuildPlanner(
   });
 
   levelInput.addEventListener('input', () => {
-    const maxLv = getMaxLevelForRealm(realmKey);
+    const maxLv = effectiveMaxLevel();
     const parsed = Number.parseInt(levelInput.value, 10);
     level = Number.isFinite(parsed) ? Math.max(1, Math.min(maxLv, parsed)) : 1;
     renderResults();
@@ -439,6 +575,7 @@ export function mountBuildPlanner(
   } else {
     renderAll();
   }
+  void syncHostConfigForRealm(realmKey);
 
   return {
     setLocale(next: PlannerLocale) {

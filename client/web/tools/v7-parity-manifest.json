@@ -47,6 +47,14 @@
       "kind": "desktop",
       "desktopRml": "buff_strip.rml"
     },
+    "buildPlannerOverlay.ts": {
+      "kind": "helper",
+      "note": "Offline-safe modal overlay mounting the Build Planner on phone and login screens."
+    },
+    "buildPlannerPanel.ts": {
+      "kind": "helper",
+      "note": "Interactive EN/VI UI controller for offlineBuildPlanner across all 4 seasons."
+    },
     "bugReportDiagnostics.ts": {
       "kind": "helper",
       "note": "Client-side bug report diagnostics payload builder."
