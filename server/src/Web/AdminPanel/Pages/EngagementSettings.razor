@@ -8,13 +8,13 @@
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Engagement Settings", "Cài đặt Tương tác")" />
 <div class="d-flex align-items-center gap-2 mb-2">
     <h1 class="h4 mb-0">@L("Engagement Settings", "Cài đặt Tương tác")</h1>
-    <InfoTip WhatItChangesEn="Configures Hub-gated Daily Quests & Free Pass, Off-Store, Weekly Rankings, and Guild Quest settings for this season."
-             WhatItChangesVi="Cấu hình Nhiệm vụ ngày & Thẻ miễn phí, Cửa hàng ngoại tuyến, Bảng xếp hạng tuần và Nhiệm vụ Bang hội cho season này."
+    <InfoTip WhatItChangesEn="Configures Hub-gated Daily Quests & Free Pass and Weekly Rankings settings for this season."
+             WhatItChangesVi="Cấu hình Nhiệm vụ ngày & Thẻ miễn phí và Bảng xếp hạng tuần cho season này."
              ImpactEn="Takes effect for players immediately after saving without restarting the server."
              ImpactVi="Áp dụng cho người chơi ngay sau khi lưu mà không cần khởi động lại server."
              RequiresRestart="false" />
 </div>
-<PageHelp Text="@L("Configure Hub-gated engagement features (Daily Quests & Free Pass, Offline Personal Store, Weekly Rankings, and Guild Quest) for this season. All engagement features remain off by default until enabled.", "Cấu hình các tính năng tương tác qua Hub (Nhiệm vụ ngày & Thẻ miễn phí, Cửa hàng ngoại tuyến, Bảng xếp hạng tuần và Nhiệm vụ Bang hội) cho season này. Mọi tính năng đều mặc định tắt cho đến khi bạn bật.")" />
+<PageHelp Text="@L("Configure Hub-gated engagement features (Daily Quests & Free Pass and Weekly Rankings) for this season. All engagement features remain off by default until enabled.", "Cấu hình các tính năng tương tác qua Hub (Nhiệm vụ ngày & Thẻ miễn phí và Bảng xếp hạng tuần) cho season này. Mọi tính năng đều mặc định tắt cho đến khi bạn bật.")" />
 
 @if (this._vm is { AnyHubEnabled: true } vm)
 {
@@ -77,7 +77,7 @@
             </section>
         }
 
-        @if (vm.OffStoreHubEnabled)
+        @if (false && vm.OffStoreHubEnabled)
         {
             <section class="card mb-3" id="engagement-off-store-card">
                 <div class="card-header">
@@ -133,7 +133,7 @@
                 </div>
                 <div class="card-body">
                     <p class="small text-body-secondary mb-3">
-                        @L("Snapshots Sunday 23:59 (Australia/Sydney) -> Gift Box (Alt+G)", "Chốt hạng Chủ Nhật 23:59 (Australia/Sydney) -> Hộp quà (Alt+G)")
+                        @L("Snapshots Sunday 23:59 (Australia/Sydney) -> Gift Box (Alt+G). Top PK excludes same-PC/same-IP kills.", "Chốt hạng Chủ Nhật 23:59 (Australia/Sydney) -> Hộp quà (Alt+G). Top PK không tính hạ gục cùng máy/cùng IP.")
                     </p>
                     <div class="form-check form-switch mb-3">
                         <input class="form-check-input" type="checkbox" id="weekly-host-enabled"

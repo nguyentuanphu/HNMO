@@ -3137,4 +3137,10 @@
   <data name="RateTuning_ZenTableEnabled_Description" xml:space="preserve">
     <value>There is no Zen-per-map table editor in this panel yet; this switch only uses a table imported from server files.</value>
   </data>
+  <data name="EngagementPlugIn_Name" xml:space="preserve">
+    <value>Engagement Suite</value>
+  </data>
+  <data name="EngagementPlugIn_Description" xml:space="preserve">
+    <value>Hub-gated Daily Quests, Free Pass, and Weekly Rankings.</value>
+  </data>
 </root>

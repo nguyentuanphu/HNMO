@@ -7671,5 +7671,11 @@ namespace HNMO.GameLogic.Properties {
         ///   Looks up a localized string similar to There is no Zen-per-map table editor in this panel yet; this switch only uses a table imported from server files..
         /// </summary>
         public static string RateTuning_ZenTableEnabled_Description => ResourceManager.GetString("RateTuning_ZenTableEnabled_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized EngagementPlugIn_Name text.</summary>
+        public static string EngagementPlugIn_Name => ResourceManager.GetString("EngagementPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized EngagementPlugIn_Description text.</summary>
+        public static string EngagementPlugIn_Description => ResourceManager.GetString("EngagementPlugIn_Description", resourceCulture)!;
     }
 }

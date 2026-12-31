@@ -3366,4 +3366,10 @@
   <data name="RateTuning_ZenTableEnabled_Description" xml:space="preserve">
     <value>Trang quản trị chưa có bảng nhập Zen theo từng bản đồ; công tắc này chỉ dùng bảng được nhập từ tệp server.</value>
   </data>
+  <data name="EngagementPlugIn_Name" xml:space="preserve">
+    <value>Bộ tương tác người chơi</value>
+  </data>
+  <data name="EngagementPlugIn_Description" xml:space="preserve">
+    <value>Nhiệm vụ ngày, Thẻ miễn phí và Bảng xếp hạng tuần bật/tắt qua Hub.</value>
+  </data>
 </root>

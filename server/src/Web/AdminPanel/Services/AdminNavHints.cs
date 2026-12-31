@@ -20,7 +20,7 @@ public static class AdminNavHints
         [""] = ("Players online, health", "Người online, tình trạng"),
         ["custom-branding"] = ("Name, logo, icon & background", "Tên, logo, biểu tượng & nền"),
         ["cross-host-arena"] = ("Cross-host PvP arena opt-in", "Tham gia Đấu trường Liên Sv"),
-        ["engagement-settings"] = ("Daily quests, store, rankings", "Nhiệm vụ ngày, off-store, BXH"),
+        ["engagement-settings"] = ("Daily quests, weekly rankings", "Nhiệm vụ ngày, BXH tuần"),
         ["map-studio"] = ("Hub Map Studio & pack sync", "Mở Map Studio & đồng bộ gói"),
         ["hub-brain"] = ("Quick Diagnose & Hub opt-ins", "Chẩn đoán & tùy chọn Hub"),
         ["classic-quirks"] = ("Classic 0.97d nostalgia quirks", "Hoài niệm Classic 0.97d"),

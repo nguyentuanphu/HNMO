@@ -17,7 +17,9 @@ using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.AntiCheat;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.NPC;
 using HNMO.Integrity;
 using HNMO.Interfaces;
@@ -31,7 +33,7 @@ using HNMO.Security.Core;
 /// sign-in, weekly Sunday 23:59 Sydney timer) and the player Missions (<c>J</c>) window.
 /// </summary>
 [PlugIn]
-[Display(Name = "Engagement Suite", Description = "Hub-gated Daily Quests, Free Pass, and Weekly Rankings.")]
+[Display(Name = nameof(PlugInResources.EngagementPlugIn_Name), Description = nameof(PlugInResources.EngagementPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("8D4F3E21-9A6B-4C72-B512-3F8E9D1A4C70")]
 public sealed class EngagementPlugIn :
     IAttackableGotKilledPlugIn,
@@ -124,7 +126,8 @@ public sealed class EngagementPlugIn :
         }
         else if (killed is Player victim && victim != killerPlayer && victim.Account is { IsBot: false } victimAccount)
         {
-            if (this.TryRecordDailyPkTarget(account.GetId(), victimAccount.GetId(), now))
+            if (!IsSameMachineOrIp(killerPlayer, victim)
+                && this.TryRecordDailyPkTarget(account.GetId(), victimAccount.GetId(), now))
             {
                 this.IncrementWeeklyScore(killerPlayer, WeeklyRankingCategory.TopPk, 1, now);
             }
@@ -657,6 +660,24 @@ public sealed class EngagementPlugIn :
                 .Where(s => s.RealmSlug == realmSlug && s.WeekKey == weekKey)
                 .ToList();
         }
+    }
+
+    private static bool IsSameMachineOrIp(Player killer, Player victim)
+    {
+        var killerPc = (killer as IHasClientMachineId)?.ClientMachineId?.Trim();
+        var victimPc = (victim as IHasClientMachineId)?.ClientMachineId?.Trim();
+        if (!string.IsNullOrEmpty(killerPc)
+            && !string.IsNullOrEmpty(victimPc)
+            && string.Equals(killerPc, victimPc, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var killerIp = AntiCheatEngine.NormalizeIp((killer as IHasIpAddress)?.IpAddress);
+        var victimIp = AntiCheatEngine.NormalizeIp((victim as IHasIpAddress)?.IpAddress);
+        return !string.IsNullOrEmpty(killerIp)
+            && !string.IsNullOrEmpty(victimIp)
+            && string.Equals(killerIp, victimIp, StringComparison.OrdinalIgnoreCase);
     }
 
     private sealed record WeeklyScoreEntry(

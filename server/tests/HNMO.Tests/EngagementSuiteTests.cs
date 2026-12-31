@@ -254,6 +254,10 @@ public sealed class EngagementSuiteTests
             Assert.That(secondPass, Is.EqualTo(6));
             Assert.That(thirdPass, Is.EqualTo(0));
             Assert.That(optOutLetters, Has.Count.EqualTo(1)); // kept eligibility
+            foreach (var c in candidates)
+            {
+                Assert.That(dispatch.Read(c.AccountId), Has.Count.EqualTo(1), $"Account {c.AccountId} must be paid exactly once.");
+            }
             Assert.That(publicRows, Has.Count.EqualTo(9)); // hidden from public board
             Assert.That(publicRows.Any(r => r.AccountHash == optOutHash), Is.False);
         });
