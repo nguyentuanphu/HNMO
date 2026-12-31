@@ -146,36 +146,62 @@ public sealed class WeeklyRankingsConfig
 }
 
 /// <summary>Committed winner entry inside an immutable weekly snapshot.</summary>
-public sealed record WeeklySnapshotWinner(
-    int Rank,
-    Guid AccountId,
-    string AccountHash,
-    string DisplayName,
-    long Score,
-    IReadOnlyList<Guid> GuildActiveMemberAccountIds);
+public sealed class WeeklySnapshotWinner
+{
+    /// <summary>Gets or sets the 1-based rank.</summary>
+    [System.Text.Json.Serialization.JsonPropertyName("rank")]
+    public int Rank { get; set; }
+
+    /// <summary>Gets or sets the winner account identifier.</summary>
+    [System.Text.Json.Serialization.JsonPropertyName("accountId")]
+    public Guid AccountId { get; set; }
+
+    /// <summary>Gets or sets the lowercase hex account hash.</summary>
+    [System.Text.Json.Serialization.JsonPropertyName("accountHash")]
+    public string AccountHash { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the winner display name.</summary>
+    [System.Text.Json.Serialization.JsonPropertyName("displayName")]
+    public string DisplayName { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the recorded score.</summary>
+    [System.Text.Json.Serialization.JsonPropertyName("score")]
+    public long Score { get; set; }
+
+    /// <summary>Gets or sets the active guild member account identifiers for guild payouts.</summary>
+    [System.Text.Json.Serialization.JsonPropertyName("guildActiveMemberAccountIds")]
+    public IReadOnlyList<Guid> GuildActiveMemberAccountIds { get; set; } = [];
+}
 
 /// <summary>Immutable weekly ranking snapshot record.</summary>
 public sealed class WeeklyRankingSnapshot
 {
     /// <summary>Gets or sets the snapshot scope key (<c>realm:category:weekKey</c>).</summary>
+    [System.Text.Json.Serialization.JsonPropertyName("snapshotKey")]
     public string SnapshotKey { get; set; } = string.Empty;
 
     /// <summary>Gets or sets the realm slug.</summary>
+    [System.Text.Json.Serialization.JsonPropertyName("realmSlug")]
     public string RealmSlug { get; set; } = string.Empty;
 
     /// <summary>Gets or sets the category slug.</summary>
+    [System.Text.Json.Serialization.JsonPropertyName("categorySlug")]
     public string CategorySlug { get; set; } = string.Empty;
 
     /// <summary>Gets or sets the ISO week key (<c>YYYY-Www</c>).</summary>
+    [System.Text.Json.Serialization.JsonPropertyName("weekKey")]
     public string WeekKey { get; set; } = string.Empty;
 
     /// <summary>Gets or sets the canonical lowercase 64-hex SHA-256 hash of sorted winners.</summary>
+    [System.Text.Json.Serialization.JsonPropertyName("snapshotHashSha256")]
     public string SnapshotHashSha256 { get; set; } = string.Empty;
 
     /// <summary>Gets or sets the current snapshot lifecycle state.</summary>
+    [System.Text.Json.Serialization.JsonPropertyName("state")]
     public WeeklySnapshotState State { get; set; }
 
     /// <summary>Gets or sets the committed winners.</summary>
+    [System.Text.Json.Serialization.JsonPropertyName("winners")]
     public List<WeeklySnapshotWinner> Winners { get; set; } = [];
 }
 

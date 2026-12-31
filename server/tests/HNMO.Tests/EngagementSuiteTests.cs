@@ -409,4 +409,43 @@ public sealed class EngagementSuiteTests
         Assert.That(plugin.FormatClaimRefusal("already_claimed", false), Does.Contain("already claimed"));
         Assert.That(plugin.FormatClaimRefusal("freeze_claims_hub_off", true), Does.Contain("tạm khóa"));
     }
+
+    /// <summary>Verifies legacy camelCase JSON rows written before explicit JsonPropertyName attributes still deserialize.</summary>
+    [Test]
+    public void LegacyDailyQuestAndPassRows_DeserializeIntoNamedProperties()
+    {
+        var backend = new InMemoryHnmoPlayerStateRowBackend();
+        var accId = Guid.NewGuid();
+        var cfg = CreateDailyConfig();
+        var dateKey = EngagementPolicyHelper.GetSydneyDateKey(BaseNow);
+        var utc = BaseNow.UtcDateTime;
+
+        backend.UpsertBatch(
+            [
+                new HnmoFeatureRow(
+                    DailyQuestsAndPassService.ProgressFeature,
+                    $"{cfg.Realm.ToSlug()}:{dateKey}:{accId:N}",
+                    """{"counts":{"dq_kills":7},"completedQuestIds":["dq_other"]}""",
+                    utc),
+                new HnmoFeatureRow(
+                    DailyQuestsAndPassService.PassPointsFeature,
+                    $"{cfg.Realm.ToSlug()}:{cfg.SeasonKey}:{accId:N}",
+                    """{"points":42}""",
+                    utc),
+                new HnmoFeatureRow(
+                    DailyQuestsAndPassService.PassClaimFeature,
+                    $"eng-pass:{cfg.Realm.ToSlug()}:{cfg.SeasonKey}:{$"{accId:N}"[..16]}:tier-10",
+                    $$$"""{"accountId":"{{{accId}}}","tier":10,"giftBoxSendId":"{{{Guid.NewGuid()}}}","claimedAtUtc":"2026-12-30T00:00:00Z"}""",
+                    utc),
+            ],
+            []);
+
+        var svc = new DailyQuestsAndPassService(backend);
+        var quests = svc.GetDailyQuestProgress(accId, cfg, BaseNow);
+        Assert.That(quests.First(q => q.Quest.QuestId == "dq_kills").Current, Is.EqualTo(7));
+
+        var passState = svc.GetPassProgress(accId, $"{accId:N}"[..16], cfg);
+        Assert.That(passState.Points, Is.EqualTo(42));
+        Assert.That(passState.ClaimedTiers, Contains.Item(10));
+    }
 }
