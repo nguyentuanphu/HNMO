@@ -134,6 +134,9 @@
                         <option value="warn_only">@L("Warn only", "Chỉ cảnh báo")</option>
                         <option value="auto_block">@L("Auto block", "Tự động chặn")</option>
                     </select>
+                    <div class="form-text text-muted" id="hub-brain-reputation-waiting">
+                        @L("Waiting for the Hub (hnmo.au) to go live. Until then, no logins are blocked.", "Đang chờ Hub (hnmo.au) mở kết nối live. Trước khi mở, không tài khoản nào bị chặn.")
+                    </div>
                 </div>
 
                 <button type="button" class="btn btn-primary btn-sm" id="hub-brain-save-btn" @onclick="this.Save">

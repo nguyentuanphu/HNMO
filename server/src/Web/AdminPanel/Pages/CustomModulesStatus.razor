@@ -1,10 +1,13 @@
 @page "/custom-modules-status"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
+@using HNMO.GameLogic.CustomModules
 @using HNMO.Web.AdminPanel.Auth
 @using HNMO.Web.AdminPanel.Components
 @using HNMO.Web.AdminPanel.Services
 @using Microsoft.AspNetCore.Authorization
+@using Microsoft.Extensions.DependencyInjection
+@inject IServiceProvider ServiceProvider
 
 <AdminPageTitle>@L("Custom Modules Studio Status", "Trạng thái Studio Module Tùy chỉnh")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Custom Modules Status", "Trạng thái Module Tùy chỉnh")" />
@@ -40,10 +43,13 @@
     </ul>
 </PageHelp>
 
-@if (!this.HubEnabled)
-{
-    <ReferralProgressCard HubEnabled="false" />
-}
+<ReferralProgressCard HubEnabled="@this.HubEnabled"
+                      StageIndex="@this.ReferralStageIndex"
+                      ActiveDays="@this.ActiveDays"
+                      RequiredDays="@this.RequiredDays"
+                      UptimeHours="@this.UptimeHours"
+                      RequiredHours="@this.RequiredHours"
+                      RemainingHours="@this.RemainingHours" />
 
 <div class="row g-3 mb-3" id="custom-modules-status-grid">
     @foreach (var mod in this.Modules)
@@ -53,12 +59,10 @@
                 <div class="card-body d-flex flex-column">
                     <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
                         <strong>@L(mod.TitleEn, mod.TitleVi)</strong>
-                        @if (this.HubEnabled)
-                        {
-                            <span class="badge @GetBadgeClass(mod.State)">@GetStateLabel(mod.State)</span>
-                        }
+                        <span class="badge @GetBadgeClass(mod.State)">@GetStateLabel(mod.State)</span>
                     </div>
-                    <p class="small text-muted flex-grow-1 mb-2">@L(mod.SummaryEn, mod.SummaryVi)</p>
+                    <p class="small text-muted mb-1">@L(mod.SummaryEn, mod.SummaryVi)</p>
+                    <p class="small text-body-secondary flex-grow-1 mb-2"><strong>@L("In-game:", "Trong game:")</strong> @L(mod.GamePlaceEn, mod.GamePlaceVi)</p>
                     <div class="d-flex gap-2 flex-wrap">
                         <a class="btn btn-sm btn-outline-primary" href="@mod.Route" title="@L("Open module settings page", "Mở trang cấu hình module")">@L("Open Module", "Mở trang")</a>
                         <a class="btn btn-sm btn-outline-secondary" href="/admin-guide" title="@L("Open Admin Guide", "Mở Hướng dẫn Admin")">@L("Guide", "Hướng dẫn")</a>
@@ -68,6 +72,9 @@
         </div>
     }
 </div>
+<div class="alert alert-secondary mt-3 small" id="custom-modules-waiting-hub">
+    @L("Waiting for the Hub (hnmo.au) to go live for remote pack sync.", "Đang chờ Hub (hnmo.au) mở kết nối live để đồng bộ gói từ xa.")
+</div>
 
 @code {
     /// <summary>Gets or sets whether Hub integration is enabled.</summary>
@@ -76,17 +83,53 @@
 
     /// <summary>Gets or sets the referral stage index.</summary>
     [Parameter]
-    public int ReferralStageIndex { get; set; } = 2;
+    public int ReferralStageIndex { get; set; }
 
-    private sealed record ModuleCard(string Route, string TitleEn, string TitleVi, string SummaryEn, string SummaryVi, string State);
+    /// <summary>Gets or sets the measured active days toward the Referral Time-Gate.</summary>
+    [Parameter]
+    public int ActiveDays { get; set; }
+
+    /// <summary>Gets or sets the required active days for the Referral Time-Gate.</summary>
+    [Parameter]
+    public int RequiredDays { get; set; } = 3;
+
+    /// <summary>Gets or sets the measured uptime hours toward the Referral Time-Gate.</summary>
+    [Parameter]
+    public int UptimeHours { get; set; }
+
+    /// <summary>Gets or sets the required uptime hours for the Referral Time-Gate.</summary>
+    [Parameter]
+    public int RequiredHours { get; set; } = 24;
+
+    /// <summary>Gets or sets the remaining hours for the Referral Time-Gate.</summary>
+    [Parameter]
+    public int RemainingHours { get; set; } = 24;
+
+    /// <summary>Gets or sets the target realm key (<c>s6</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>).</summary>
+    [Parameter]
+    public string RealmKey { get; set; } = "s6";
+
+    private CustomModulesPackStore? PackStore => this.ServiceProvider.GetService<CustomModulesPackStore>();
+
+    private string CardState(string moduleKey, string enabledDefault = "active")
+    {
+        if (this.PackStore is { } store && store.GetActivePack(this.RealmKey) is not null)
+        {
+            return store.IsModuleActive(this.RealmKey, moduleKey) ? "active" : "locked";
+        }
+
+        return this.HubEnabled ? enabledDefault : "locked";
+    }
+
+    private sealed record ModuleCard(string Route, string TitleEn, string TitleVi, string SummaryEn, string SummaryVi, string GamePlaceEn, string GamePlaceVi, string State);
 
     private IReadOnlyList<ModuleCard> Modules =>
     [
-        new("/custom-ranks", "Custom Ranks & Titles", "Danh hiệu tùy chỉnh", "EN/VI nameplate titles and PvM bonuses.", "Danh hiệu hiển thị và chỉ số PvM.", this.HubEnabled ? "active" : "locked"),
-        new("/talismans", "Talismans & Figurines", "Bùa & Tượng cộng chỉ số", "Passive inventory talismans and stat caps.", "Bùa thụ động trong hành trang và giới hạn.", this.HubEnabled ? "active" : "locked"),
-        new("/mounts", "Mount Chain (Shift+U)", "Chuỗi thú cưỡi (Shift+U)", "Golden Boss shards and Shift+U crafting.", "Mảnh Boss Hoàng Kim và ghép Shift+U.", this.HubEnabled ? "active" : "locked"),
-        new("/marriage", "Marriage System (/marry)", "Hệ thống Kết hôn (/marry)", "Devias ceremony, couple buffs, and warp.", "Nghi lễ Devias, buff cặp đôi và dịch chuyển.", this.HubEnabled ? "active" : "expired"),
-        new("/leftovers", "Combining Leftovers (Shift+O)", "Đổi đồ dư & Nâng hộp (Shift+O)", "Surplus item recycling into reward boxes.", "Ghép đồ dư thành hộp phần thưởng.", this.HubEnabled ? "active" : "locked"),
+        new("/custom-ranks", "Custom Ranks & Titles", "Danh hiệu tùy chỉnh", "EN/VI nameplate titles and PvM bonuses.", "Danh hiệu hiển thị và chỉ số PvM.", "Character nameplate & Custom Ranks panel (F5 48/49)", "Bảng tên nhân vật & Giao diện Danh hiệu (F5 48/49)", this.CardState("titles")),
+        new("/talismans", "Talismans & Figurines", "Bùa & Tượng cộng chỉ số", "Passive inventory talismans and stat caps.", "Bùa thụ động trong hành trang và giới hạn.", "Inventory passive talismans & Character stats", "Bùa thụ động trong túi đồ & Chỉ số nhân vật", this.CardState("tints")),
+        new("/mounts", "Mount Chain (Shift+U)", "Chuỗi thú cưỡi (Shift+U)", "Golden Boss shards and Shift+U crafting.", "Mảnh Boss Hoàng Kim và ghép Shift+U.", "Mount Chain window (Shift+U, F5 42/43)", "Cửa sổ Chuỗi thú cưỡi (Shift+U, F5 42/43)", this.CardState("weather")),
+        new("/marriage", "Marriage System (/marry)", "Hệ thống Kết hôn (/marry)", "Devias ceremony, couple buffs, and warp.", "Nghi lễ Devias, buff cặp đôi và dịch chuyển.", "/marry command & Devias ceremony (F5 36/37)", "Lệnh /marry & Lễ cưới Devias (F5 36/37)", this.CardState("ranks_and_rings")),
+        new("/leftovers", "Combining Leftovers (Shift+O)", "Đổi đồ dư & Nâng hộp (Shift+O)", "Surplus item recycling into reward boxes.", "Ghép đồ dư thành hộp phần thưởng.", "Leftovers & Box Upgrade window (Shift+O, F5 40/41)", "Cửa sổ Đổi đồ dư & Nâng hộp (Shift+O, F5 40/41)", this.CardState("invasions")),
     ];
 
     private static string GetBadgeClass(string state) => state switch

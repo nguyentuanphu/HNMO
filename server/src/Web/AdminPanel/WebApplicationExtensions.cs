@@ -314,6 +314,19 @@ public static class WebApplicationExtensions
         services.TryAddSingleton(_ => new HubBrainSyncClient(
             policyProvider: () => HNMO.GameLogic.DeveloperHub.EvaluateFeaturePolicy(),
             hubBaseUrlProvider: () => HNMO.GameLogic.DeveloperHub.Url));
+        services.TryAddSingleton(sp =>
+        {
+            var launchpad = sp.GetRequiredService<HubBrainLaunchpadService>();
+            var guard = HNMO.GameLogic.HubBrain.ReputationFeedGuard.SharedDefault;
+            guard.ModeProvider = () => HNMO.GameLogic.HubBrain.ReputationFeedGuard.ParseMode(launchpad.LoadSettings().ReputationFeedMode);
+            return guard;
+        });
+        services.TryAddSingleton(_ => HNMO.GameLogic.CustomModules.CustomModulesPackStore.SharedDefault);
+        services.AddHostedService(sp => new HubBrainReputationSyncHostedService(
+            sp.GetRequiredService<HNMO.GameLogic.HubBrain.ReputationFeedGuard>(),
+            ResolveSaveDirectory(sp),
+            sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<HubBrainReputationSyncHostedService>>(),
+            customModulesStore: sp.GetRequiredService<HNMO.GameLogic.CustomModules.CustomModulesPackStore>()));
         HNMO.Web.Api.DevQaBotStudioEndpoints.AddDevQaBotStudioServices(services);
         return services;
     }

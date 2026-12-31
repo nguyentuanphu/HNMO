@@ -27,6 +27,7 @@ public sealed class HubBrainLaunchpadService
     private readonly string _settingsFilePath;
     private readonly Func<DateTimeOffset> _clock;
     private readonly object _gate = new();
+    private HubBrainHostSettings? _cachedSettings;
 
     /// <summary>Initializes a new instance of the <see cref="HubBrainLaunchpadService"/> class.</summary>
     /// <param name="settingsFilePath">Optional path to the local Hub Brain settings JSON file.</param>
@@ -129,16 +130,28 @@ public sealed class HubBrainLaunchpadService
     {
         lock (this._gate)
         {
-            if (!HNMO.GameLogic.HubBrain.HubBrainSettingsStore.TryLoad(this._settingsFilePath, out var loaded))
+            if (this._cachedSettings is null)
             {
-                return new HubBrainHostSettings();
+                if (!HNMO.GameLogic.HubBrain.HubBrainSettingsStore.TryLoad(this._settingsFilePath, out var loaded))
+                {
+                    this._cachedSettings = new HubBrainHostSettings();
+                }
+                else
+                {
+                    this._cachedSettings = new HubBrainHostSettings
+                    {
+                        DirectoryOptIn = loaded.DirectoryOptIn,
+                        HolidayOptIn = loaded.HolidayOptIn,
+                        ReputationFeedMode = loaded.ReputationFeedMode,
+                    };
+                }
             }
 
             return new HubBrainHostSettings
             {
-                DirectoryOptIn = loaded.DirectoryOptIn,
-                HolidayOptIn = loaded.HolidayOptIn,
-                ReputationFeedMode = loaded.ReputationFeedMode,
+                DirectoryOptIn = this._cachedSettings.DirectoryOptIn,
+                HolidayOptIn = this._cachedSettings.HolidayOptIn,
+                ReputationFeedMode = this._cachedSettings.ReputationFeedMode,
             };
         }
     }
@@ -150,14 +163,21 @@ public sealed class HubBrainLaunchpadService
         ArgumentNullException.ThrowIfNull(settings);
         lock (this._gate)
         {
+            var normalizedMode = NormalizeReputationMode(settings.ReputationFeedMode);
             HNMO.GameLogic.HubBrain.HubBrainSettingsStore.Save(
                 this._settingsFilePath,
                 new HNMO.GameLogic.HubBrain.HubBrainSettingsStore.HubBrainHostSettings
                 {
                     DirectoryOptIn = settings.DirectoryOptIn,
                     HolidayOptIn = settings.HolidayOptIn,
-                    ReputationFeedMode = settings.ReputationFeedMode,
+                    ReputationFeedMode = normalizedMode,
                 });
+            this._cachedSettings = new HubBrainHostSettings
+            {
+                DirectoryOptIn = settings.DirectoryOptIn,
+                HolidayOptIn = settings.HolidayOptIn,
+                ReputationFeedMode = normalizedMode,
+            };
         }
     }
 
