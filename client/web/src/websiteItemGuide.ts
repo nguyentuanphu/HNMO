@@ -26,11 +26,18 @@ type Guide = {
   mixPage: number; mixPages: number; mixes: RecipeChoice[]; mix: Mix | null;
 };
 type Snapshot = { enabled: false } | { enabled: true; serverId: number; servers: { id: number; name: string | null }[]; guide: Guide };
-type Selection = { serverId?: number; group?: number; page?: number; number?: number; mixPage?: number; mixIndex?: number };
+type Selection = { serverId?: number; group?: number; page?: number; number?: number; mixPage?: number; mixIndex?: number; q?: string };
+type ServerGuideSummary = {
+  id: number;
+  facts?: { partyExperience?: { size: number; percent: number }[] };
+  extras?: { loot?: { groups?: { nameEn: string; nameVi: string; chancePercent?: number }[] } };
+};
 
 const copy = {
   heading: ['Items, drops and mixes', 'Vật phẩm, nguồn rơi và ép đồ'], server: ['Server', 'Server'], group: ['Item group', 'Nhóm vật phẩm'],
   items: ['Items and boxes', 'Vật phẩm và hộp'], item: ['Item', 'Vật phẩm'], mixes: ['Mix recipes', 'Công thức ép'], mix: ['Recipe', 'Công thức'],
+  search: ['Search items or recipes', 'Tìm vật phẩm hoặc công thức'], searchEmpty: ['No matching entries on this page.', 'Không có mục nào khớp trên trang này.'],
+  rates: ['Chosen season rates & drop pools', 'Tỷ lệ & nhóm rơi của mùa đã chọn'], partyExp: ['Party EXP', 'EXP nhóm'], dropPools: ['Drop pools', 'Nhóm rơi'],
   previous: ['Previous', 'Trang trước'], next: ['Next', 'Trang sau'], page: ['Page', 'Trang'],
   loading: ['Loading item and mix configuration…', 'Đang tải cấu hình vật phẩm và ép đồ…'],
   off: ['The host has turned off the live item and mix guide.', 'Server đã tắt hướng dẫn vật phẩm và ép đồ trực tiếp.'],
@@ -172,8 +179,23 @@ function pageControls(update: (page: number) => void): { root: HTMLElement; rend
   } };
 }
 
-function mount(root: HTMLElement): void {
+function stripDiacritics(value: string): string {
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+}
+
+export function filterEncyclopediaChoices<T extends { name: Name }>(choices: readonly T[], query: string): T[] {
+  const needle = stripDiacritics(query.trim());
+  if (!needle) return [...choices];
+  return choices.filter((c) => stripDiacritics(`${c.name.en ?? ''} ${c.name.vi ?? ''}`).includes(needle));
+}
+
+export function mount(root: HTMLElement): void {
   const server = selector('itemGuideServer'); const group = selector('itemGuideGroup'); const item = selector('itemGuideItem'); const mix = selector('itemGuideMix');
+  const searchField = node('div'); searchField.className = 'item-guide-field';
+  const searchLabel = node('label'); searchLabel.htmlFor = 'itemGuideSearch';
+  const searchInput = node('input'); searchInput.id = 'itemGuideSearch'; searchInput.type = 'search'; searchInput.maxLength = 60;
+  searchField.append(searchLabel, searchInput);
+  const ratesBar = node('p'); ratesBar.id = 'itemGuideRates'; ratesBar.hidden = true;
   const status = node('p'); status.setAttribute('role', 'status');
   const retry = node('button'); retry.type = 'button';
   const itemPanel = node('section'); const itemHeading = node('h3'); const itemBody = node('div');
@@ -183,39 +205,79 @@ function mount(root: HTMLElement): void {
   itemPanel.append(itemHeading, group.field, item.field, itemPages.root, itemBody);
   mixPanel.append(mixHeading, mix.field, mixPages.root, mixBody);
   const panels = node('div'); panels.className = 'item-guide-panels'; panels.append(itemPanel, mixPanel);
-  root.replaceChildren(server.field, status, retry, panels);
+  root.replaceChildren(server.field, searchField, ratesBar, status, retry, panels);
   let data: Snapshot | undefined;
+  let serverRates: ServerGuideSummary[] = [];
   let selection: Selection = {};
   let request: AbortController | undefined;
   let failed = false;
 
+  function renderRates(serverId: number): void {
+    const srv = serverRates.find(s => s.id === serverId);
+    if (!srv) { ratesBar.hidden = true; ratesBar.textContent = ''; return; }
+    const parts: string[] = [];
+    const party = srv.facts?.partyExperience?.slice(0, 3).map(p => `${p.size}P: ${number(p.percent)}%`).join(', ');
+    if (party) parts.push(`${text('partyExp')}: ${party}`);
+    const pools = srv.extras?.loot?.groups?.slice(0, 4).map(g => `${vi() ? g.nameVi : g.nameEn}${g.chancePercent !== undefined ? ` (${number(g.chancePercent)}%)` : ''}`).join(', ');
+    if (pools) parts.push(`${text('dropPools')}: ${pools}`);
+    if (parts.length === 0) { ratesBar.hidden = true; ratesBar.textContent = ''; return; }
+    ratesBar.hidden = false;
+    ratesBar.textContent = `${text('rates')} — ${parts.join(' · ')}`;
+  }
+
   function render(): void {
     for (const title of document.querySelectorAll('[data-item-guide-title]')) title.textContent = text('heading');
-    server.label.textContent = text('server'); group.label.textContent = text('group'); item.label.textContent = text('item'); mix.label.textContent = text('mix');
+    server.label.textContent = text('server'); searchLabel.textContent = text('search'); searchInput.placeholder = text('search');
+    group.label.textContent = text('group'); item.label.textContent = text('item'); mix.label.textContent = text('mix');
     itemHeading.textContent = text('items'); mixHeading.textContent = text('mixes'); retry.textContent = text('retry');
     const active = data?.enabled === true && !failed;
-    panels.hidden = server.field.hidden = !active;
+    panels.hidden = server.field.hidden = searchField.hidden = !active;
+    if (!active) ratesBar.hidden = true;
     retry.hidden = !failed || request !== undefined;
     status.textContent = request ? text('loading') : failed ? text('unavailable') : data?.enabled === false ? text('off') : '';
     status.hidden = status.textContent === '';
     if (!data?.enabled || failed) { itemBody.replaceChildren(); mixBody.replaceChildren(); return; }
     const guide = data.guide;
+    renderRates(selection.serverId ?? data.serverId);
     server.select.replaceChildren(...data.servers.map(row => new Option(websiteServerName(row.id, row.name, vi() ? 'vi' : 'en'), String(row.id))));
     server.select.value = String(selection.serverId ?? data.serverId);
     group.select.replaceChildren(...guide.groups.map(id => new Option(`${text('group')} ${number(id)}`, String(id))));
     group.select.value = String(selection.group ?? guide.group ?? '');
-    item.select.replaceChildren(...guide.items.map(row => new Option(name(row.name) || `#${row.number}`, String(row.number))));
+    const filteredItems = filterEncyclopediaChoices(guide.items, searchInput.value);
+    const filteredMixes = filterEncyclopediaChoices(guide.mixes, searchInput.value);
+    item.select.replaceChildren(...filteredItems.map(row => new Option(name(row.name) || `#${row.number}`, String(row.number))));
     item.select.value = String(selection.number ?? guide.item?.number ?? '');
-    mix.select.replaceChildren(...guide.mixes.map(row => new Option([name(row.name) || `#${row.index}`, name(row.npc)].filter(Boolean).join(' · '), String(row.index))));
+    mix.select.replaceChildren(...filteredMixes.map(row => new Option([name(row.name) || `#${row.index}`, name(row.npc)].filter(Boolean).join(' · '), String(row.index))));
     mix.select.value = String(selection.mixIndex ?? guide.mix?.index ?? '');
     group.select.disabled = request !== undefined || guide.groups.length === 0;
-    item.select.disabled = request !== undefined || guide.items.length === 0;
-    mix.select.disabled = request !== undefined || guide.mixes.length === 0;
+    item.select.disabled = request !== undefined || filteredItems.length === 0;
+    mix.select.disabled = request !== undefined || filteredMixes.length === 0;
     itemPages.render(guide.itemPage, guide.itemPages, request !== undefined);
     mixPages.render(guide.mixPage, guide.mixPages, request !== undefined);
     if (request) { itemBody.replaceChildren(); mixBody.replaceChildren(); return; }
-    itemBody.replaceChildren(guide.item ? renderItem(guide.item) : node('p', text('noItems')));
-    mixBody.replaceChildren(guide.mix ? renderMix(guide.mix) : node('p', text('noMixes')));
+    const hasSearch = searchInput.value.trim().length > 0;
+    itemBody.replaceChildren(
+      hasSearch && filteredItems.length === 0
+        ? node('p', text('searchEmpty'))
+        : guide.item ? renderItem(guide.item) : node('p', text('noItems')),
+    );
+    mixBody.replaceChildren(
+      hasSearch && filteredMixes.length === 0
+        ? node('p', text('searchEmpty'))
+        : guide.mix ? renderMix(guide.mix) : node('p', text('noMixes')),
+    );
+  }
+
+  async function loadRates(): Promise<void> {
+    try {
+      const res = await fetch(appendRequestedSeason('/website/server-guide'), { cache: 'no-store' });
+      if (!res.ok) return;
+      const body = await res.json() as { servers?: ServerGuideSummary[] };
+      if (Array.isArray(body?.servers)) {
+        serverRates = body.servers;
+        render();
+      }
+    } catch { /* optional rates banner */ }
   }
 
   async function load(patch: Selection = {}): Promise<void> {
@@ -245,13 +307,23 @@ function mount(root: HTMLElement): void {
   }
 
   server.select.addEventListener('change', () => { void load({ serverId: Number(server.select.value), group: undefined, page: undefined, number: undefined, mixPage: undefined, mixIndex: undefined }); });
+  searchInput.addEventListener('input', () => {
+    render();
+  });
+  searchInput.addEventListener('change', () => {
+    const q = searchInput.value.trim() || undefined;
+    void load({ q, page: 1, number: undefined, mixPage: 1, mixIndex: undefined });
+  });
   group.select.addEventListener('change', () => { void load({ group: Number(group.select.value), page: undefined, number: undefined }); });
   item.select.addEventListener('change', () => { void load({ number: Number(item.select.value) }); });
   mix.select.addEventListener('change', () => { void load({ mixIndex: Number(mix.select.value) }); });
-  retry.addEventListener('click', () => { selection = {}; void load(); });
+  retry.addEventListener('click', () => { selection = {}; void load(); void loadRates(); });
   onLanguageChange(render);
   void load();
+  void loadRates();
 }
 
-const root = document.getElementById('itemGuide');
-if (root) mount(root);
+if (typeof document !== 'undefined') {
+  const root = document.getElementById('itemGuide');
+  if (root) mount(root);
+}
