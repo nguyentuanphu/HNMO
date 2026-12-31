@@ -481,23 +481,40 @@ public class VipPlugIn : IFeaturePlugIn, IExperienceCalculationPlugIn, ISupportC
     private static (string HostDayKey, string TimeZoneId) ResolveHostDay(DateTime nowUtc, VipConfiguration cfg)
     {
         var utc = nowUtc.Kind == DateTimeKind.Utc ? nowUtc : DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc);
-        TimeZoneInfo tz = TimeZoneInfo.Utc;
-        if (!string.IsNullOrWhiteSpace(cfg.HostTimeZoneId))
+        var tz = ResolveHostTimeZone(cfg.HostTimeZoneId);
+        var local = TimeZoneInfo.ConvertTimeFromUtc(utc, tz);
+        return (local.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), tz.Id);
+    }
+
+    private static TimeZoneInfo ResolveHostTimeZone(string? configuredId)
+    {
+        if (!string.IsNullOrWhiteSpace(configuredId))
         {
-            try
+            if (TryFindTimeZone(configuredId.Trim()) is { } explicitTz)
             {
-                tz = TimeZoneInfo.FindSystemTimeZoneById(cfg.HostTimeZoneId.Trim());
-            }
-            catch (TimeZoneNotFoundException)
-            {
-            }
-            catch (InvalidTimeZoneException)
-            {
+                return explicitTz;
             }
         }
 
-        var local = TimeZoneInfo.ConvertTimeFromUtc(utc, tz);
-        return (local.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), tz.Id);
+        return TryFindTimeZone("Australia/Sydney")
+            ?? TryFindTimeZone("AUS Eastern Standard Time")
+            ?? TimeZoneInfo.Utc;
+    }
+
+    private static TimeZoneInfo? TryFindTimeZone(string id)
+    {
+        try
+        {
+            return TimeZoneInfo.FindSystemTimeZoneById(id);
+        }
+        catch (TimeZoneNotFoundException)
+        {
+            return null;
+        }
+        catch (InvalidTimeZoneException)
+        {
+            return null;
+        }
     }
 
     private async ValueTask<VipOperationResult> PurchaseExclusiveAsync(
@@ -812,15 +829,27 @@ public class VipPlugIn : IFeaturePlugIn, IExperienceCalculationPlugIn, ISupportC
             return new(VipOperationStatus.DailyUnavailable, "Daily VIP reward already claimed today.", "Bạn đã nhận thưởng VIP hôm nay rồi.");
         }
 
-        if (membership is not null
-            && cfg.CrossTimezoneDailyCooldown is { } cooldown
-            && cooldown > TimeSpan.Zero
-            && !string.IsNullOrWhiteSpace(membership.LastDailyTimeZoneId)
-            && !string.Equals(membership.LastDailyTimeZoneId, tzId, StringComparison.OrdinalIgnoreCase)
-            && membership.LastDailyClaimAtUtc is { } lastClaimAt
-            && now - lastClaimAt < cooldown)
+        var minimumCooldown = TimeSpan.FromHours(24);
+        if (cfg.CrossTimezoneDailyCooldown is { } configuredCooldown && configuredCooldown > minimumCooldown)
         {
-            return new(VipOperationStatus.DailyUnavailable, "Daily VIP reward is on cooldown after timezone change.", "Thưởng VIP hằng ngày đang chờ sau khi đổi múi giờ.");
+            minimumCooldown = configuredCooldown;
+        }
+
+        var lastClaimAt = state.DailyClaims.Values
+            .Where(c => string.Equals(c.AccountLogin, login, StringComparison.OrdinalIgnoreCase))
+            .Select(c => (DateTime?)c.ClaimedAtUtc)
+            .Max();
+        if (membership?.LastDailyClaimAtUtc is { } memberLastAt && (lastClaimAt is null || memberLastAt > lastClaimAt))
+        {
+            lastClaimAt = memberLastAt;
+        }
+
+        if (lastClaimAt is { } previousClaimUtc && now - previousClaimUtc < minimumCooldown)
+        {
+            return new(
+                VipOperationStatus.DailyUnavailable,
+                "Daily VIP reward requires at least 24 hours since your last claim.",
+                "Thưởng VIP hằng ngày cần tối thiểu 24 giờ kể từ lần nhận trước.");
         }
 
         if (player.SavesDisabled)

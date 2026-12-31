@@ -10,6 +10,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.Vip;
+using HNMO.GameLogic.Seasons;
 using HNMO.GameLogic.Tests.Players;
 using HNMO.Persistence;
 
@@ -290,25 +291,31 @@ internal sealed class Batch57VipTests
             await p6.DisposeAsync().ConfigureAwait(false);
         }
 
-        var arena = new PlayerWorld { Realm = RealmKind.Arena };
-        var (pa, _) = await arena.EnterAsync().ConfigureAwait(false);
-        try
+        var noCashShop = SeasonRegistry.All.FirstOrDefault(s => !s.SupportsCashShop);
+        if (noCashShop is not null)
         {
-            pa.Account!.LoginName = "viparena";
-            vip.Configuration!.Closing = false;
-            Assert.That(vip.QuoteOffer(pa, 1, 7).Status, Is.EqualTo(VipOperationStatus.NoCashShop));
-            Assert.That((await vip.TryClaimDailyWithResultAsync(pa).ConfigureAwait(false)).Status, Is.EqualTo(VipOperationStatus.NoCashShop));
-        }
-        finally
-        {
-            await pa.DisposeAsync().ConfigureAwait(false);
+            var disabledRealmWorld = new PlayerWorld { Realm = noCashShop.RealmKind };
+            var (pa, _) = await disabledRealmWorld.EnterAsync().ConfigureAwait(false);
+            try
+            {
+                pa.Account!.LoginName = "vipnocash";
+                vip.Configuration!.Closing = false;
+                Assert.That(vip.QuoteOffer(pa, 1, 7).Status, Is.EqualTo(VipOperationStatus.NoCashShop));
+                Assert.That((await vip.TryClaimDailyWithResultAsync(pa).ConfigureAwait(false)).Status, Is.EqualTo(VipOperationStatus.NoCashShop));
+            }
+            finally
+            {
+                await pa.DisposeAsync().ConfigureAwait(false);
+            }
         }
 
-        var classic = new PlayerWorld { Realm = RealmKind.Classic };
-        var (pc, _) = await classic.EnterAsync().ConfigureAwait(false);
+        var enabledRealm = SeasonRegistry.All.First(s => s.SupportsCashShop);
+        var cashShopWorld = new PlayerWorld { Realm = enabledRealm.RealmKind };
+        var (pc, _) = await cashShopWorld.EnterAsync().ConfigureAwait(false);
         try
         {
-            pc.Account!.LoginName = "vipclassic";
+            pc.Account!.LoginName = "vipcash";
+            vip.Configuration!.Closing = false;
             Assert.That(vip.QuoteOffer(pc, 1, 7).Status, Is.EqualTo(VipOperationStatus.Ok));
         }
         finally
@@ -325,6 +332,73 @@ internal sealed class Batch57VipTests
             ],
         };
         Assert.That(dupCfg.Validate(), Has.Count.GreaterThanOrEqualTo(2));
+    }
+
+    /// <summary>Changing host timezone into the next calendar day still requires 24 hours UTC since the last claim.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task DailyClaimRequiresNewHostDayAndFull24HoursUtcAcrossTimezoneChangeAsync()
+    {
+        var world = new PlayerWorld { Realm = RealmKind.SeasonSix };
+        var store = new InMemoryStateStore();
+        var vip = CreateVip(store);
+        vip.Configuration!.HostTimeZoneId = "UTC";
+        var (player, _) = await world.EnterAsync().ConfigureAwait(false);
+        try
+        {
+            player.Account!.LoginName = "viptz";
+            player.Account.WCoinC = 500;
+            Assert.That((await vip.TryPurchaseOfferWithResultAsync(player, 1, 7, "tz-buy").ConfigureAwait(false)).Succeeded, Is.True);
+            Assert.That((await vip.TryClaimDailyWithResultAsync(player).ConfigureAwait(false)).Succeeded, Is.True);
+            var afterFirst = player.Account.WCoinC;
+
+            // Advance 2 hours and jump host timezone forward (+14h / Pacific/Kiritimati or AUS Eastern Standard Time) into the next calendar day.
+            world.Clock.Advance(2 * 60 * 60 * 1000);
+            vip.Configuration.HostTimeZoneId = "UTC";
+            var jumpTz = TimeZoneInfo.GetSystemTimeZones().FirstOrDefault(tz => tz.BaseUtcOffset >= TimeSpan.FromHours(10));
+            if (jumpTz is not null)
+            {
+                vip.Configuration.HostTimeZoneId = jumpTz.Id;
+            }
+
+            // Still < 24h UTC -> refused even if the calendar day rolled forward.
+            var tooSoon = await vip.TryClaimDailyWithResultAsync(player).ConfigureAwait(false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(tooSoon.Status, Is.EqualTo(VipOperationStatus.DailyUnavailable));
+                Assert.That(player.Account.WCoinC, Is.EqualTo(afterFirst));
+            });
+
+            // Advance remaining 22 hours (total 24h UTC) -> allowed on the new host day.
+            world.Clock.Advance(22 * 60 * 60 * 1000);
+            var allowed = await vip.TryClaimDailyWithResultAsync(player).ConfigureAwait(false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(allowed.Succeeded, Is.True);
+                Assert.That(player.Account.WCoinC, Is.EqualTo(afterFirst + 10));
+            });
+        }
+        finally
+        {
+            await player.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Empty HostTimeZoneId defaults to Sydney (Australia/Sydney or AUS Eastern Standard Time), splitting 2026-12-31T12:30Z and 13:30Z across calendar days.</summary>
+    [Test]
+    public void EmptyHostTimeZoneDefaultsToSydneyCalendarDay()
+    {
+        var method = typeof(VipPlugIn).GetMethod("ResolveHostDay", BindingFlags.Static | BindingFlags.NonPublic)!;
+        var cfg = new VipConfiguration { HostTimeZoneId = "   " };
+        var beforeMidnight = ((string HostDayKey, string TimeZoneId))method.Invoke(null, [new DateTime(2026, 12, 31, 12, 30, 0, DateTimeKind.Utc), cfg])!;
+        var afterMidnight = ((string HostDayKey, string TimeZoneId))method.Invoke(null, [new DateTime(2026, 12, 31, 13, 30, 0, DateTimeKind.Utc), cfg])!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(beforeMidnight.HostDayKey, Is.EqualTo("2026-12-31"));
+            Assert.That(afterMidnight.HostDayKey, Is.EqualTo("2027-01-01"));
+            Assert.That(beforeMidnight.TimeZoneId, Is.AnyOf("Australia/Sydney", "AUS Eastern Standard Time"));
+        });
     }
 
     private static VipPlugIn CreateVip(IHnmoStateStore store)

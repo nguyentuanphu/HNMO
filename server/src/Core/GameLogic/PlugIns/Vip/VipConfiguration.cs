@@ -20,12 +20,12 @@ public sealed class VipConfiguration
     /// <summary>Gets or sets a value indicating whether the VIP chat badge is shown.</summary>
     public bool ShowChatBadge { get; set; } = true;
 
-    /// <summary>Gets or sets an optional IANA or Windows timezone identifier defining the host calendar day for daily bonus claims (defaults to UTC when unset).</summary>
+    /// <summary>Gets or sets an optional IANA or Windows timezone identifier defining the host calendar day for daily bonus claims (defaults to Sydney when unset).</summary>
     [MaxLength(128)]
     public string? HostTimeZoneId { get; set; }
 
-    /// <summary>Gets or sets an optional cooldown applied when the host timezone changes between consecutive daily bonus claims (unset means no extra cooldown).</summary>
-    public TimeSpan? CrossTimezoneDailyCooldown { get; set; }
+    /// <summary>Gets or sets the minimum UTC cooldown required between consecutive daily bonus claims (defaults to 24 hours).</summary>
+    public TimeSpan? CrossTimezoneDailyCooldown { get; set; } = TimeSpan.FromHours(24);
 
     /// <summary>Gets or sets the JSON state file name.</summary>
     [MaxLength(260)]
