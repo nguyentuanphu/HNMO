@@ -38,6 +38,11 @@
            rel="noopener noreferrer">
             @L("Cloud Brand Studio", "Studio Thương hiệu Đám mây")
         </a>
+        <span class="small text-body-secondary align-self-center" id="smart-diagnostics-hub-notice">
+            @(this.IsHubDiagnosticsEnabled
+                ? L("Pressing Quick Diagnose sends the redacted preview text below to the Hub.", "Bấm Chẩn đoán nhanh sẽ gửi đúng nội dung xem trước đã ẩn thông tin bên dưới lên Hub.")
+                : L("Hub upload is off; nothing is sent outside this server.", "Tải lên Hub đang tắt; không có dữ liệu nào được gửi ra ngoài server."))
+        </span>
     </div>
 </div>
 
@@ -71,6 +76,32 @@
             <span class="badge text-bg-primary fs-6" id="health-score-value">@this.HealthScore / 100</span>
         </div>
         <div class="card-body">
+            @if (this._hubDidNotAnswer)
+            {
+                <div class="alert alert-warning py-2 mb-2" id="smart-diagnostics-hub-timeout" role="status">
+                    @L("The Hub did not answer.", "Hub không phản hồi.")
+                </div>
+            }
+            @if (this._hubFindings.Count > 0)
+            {
+                <ul class="list-group list-group-flush mb-2" id="smart-diagnostics-hub-findings">
+                    @foreach (var finding in this._hubFindings)
+                    {
+                        <li class="list-group-item d-flex align-items-center justify-content-between px-0">
+                            <span>
+                                <span class="badge text-bg-secondary me-2">@finding.FindingCode</span>
+                                @L(finding.SummaryEn, finding.SummaryVi)
+                            </span>
+                            <a class="btn btn-outline-secondary btn-sm"
+                               href="@($"https://hnmo.au/guides/{finding.VideoGuideId}")"
+                               target="_blank"
+                               rel="noopener noreferrer">
+                                @L($"Guide {finding.VideoGuideId}", $"Hướng dẫn {finding.VideoGuideId}")
+                            </a>
+                        </li>
+                    }
+                </ul>
+            }
             <p class="mb-2">
                 @L("Folder layout and startup checks completed. Review the recommended Video Guide if any warning appears.",
                    "Đã kiểm tra cấu trúc thư mục và khởi động. Mở Video Hướng dẫn gợi ý nếu có cảnh báo.")
@@ -87,6 +118,10 @@
 
 @code {
     private bool _hasResult;
+    private bool _hubDidNotAnswer;
+    private IReadOnlyList<HubBrainLaunchpadService.DiagnosticFinding> _hubFindings = [];
+
+    private bool IsHubDiagnosticsEnabled => this.Services.GetService<HubBrainSyncClient>()?.IsSmartDiagnosticsHubEnabled() ?? false;
 
     /// <summary>Gets or sets the simulated/returned health score (0..100).</summary>
     [Parameter]
@@ -108,6 +143,8 @@
 
     private async Task RunQuickDiagnoseAsync()
     {
+        this._hubDidNotAnswer = false;
+        this._hubFindings = [];
         var syncClient = this.Services.GetService<HubBrainSyncClient>();
         if (syncClient is not null && syncClient.IsSmartDiagnosticsHubEnabled())
         {
@@ -115,6 +152,11 @@
             if (hubResult is not null)
             {
                 this.HealthScore = hubResult.HealthScore;
+                this._hubFindings = hubResult.Findings;
+            }
+            else
+            {
+                this._hubDidNotAnswer = true;
             }
         }
 

@@ -119,6 +119,19 @@
                 <button type="button" class="btn btn-primary btn-sm" id="hub-brain-save-btn" @onclick="this.Save">
                     @L("Save Hub Brain Settings", "Lưu cài đặt Hub Brain")
                 </button>
+                @if (this._presetsAvailable is not null || this._seasonalPacksAvailable is not null)
+                {
+                    <div class="mt-3 small text-body-secondary" id="hub-brain-packs-summary">
+                        @if (this._presetsAvailable is not null)
+                        {
+                            <span class="me-3" id="hub-brain-presets-status">@L("Hub Presets: ready", "Preset từ Hub: sẵn sàng")</span>
+                        }
+                        @if (this._seasonalPacksAvailable is not null)
+                        {
+                            <span id="hub-brain-seasonal-status">@L("Hub Seasonal Packs: ready", "Gói Lễ hội từ Hub: sẵn sàng")</span>
+                        }
+                    </div>
+                }
             </div>
         </section>
     </div>
@@ -130,6 +143,8 @@
     private HubBrainLaunchpadService.HubBrainHostSettings _baseline = new();
     private HubBrainLaunchpadService.QuickDiagnoseResult? _diagnoseResult;
     private bool _saved;
+    private string? _presetsAvailable;
+    private string? _seasonalPacksAvailable;
 
     /// <summary>Optional callback invoked when clicking Quick Diagnose.</summary>
     [Parameter]
@@ -141,14 +156,29 @@
         || !string.Equals(s.ReputationFeedMode, this._baseline.ReputationFeedMode, StringComparison.Ordinal));
 
     /// <inheritdoc />
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
-        base.OnInitialized();
+        await base.OnInitializedAsync().ConfigureAwait(false);
         this._service = this.ServiceProvider.GetService<HubBrainLaunchpadService>();
         if (this._service is not null)
         {
             this._settings = this._service.LoadSettings();
             this._baseline = Clone(this._settings);
+        }
+
+        var syncClient = this.ServiceProvider.GetService<HubBrainSyncClient>();
+        if (syncClient is not null)
+        {
+            syncClient.RefreshSwitchesFromPolicy();
+            if (syncClient.IsEnabled(HubBrainPackKind.PresetPack))
+            {
+                this._presetsAvailable = await syncClient.FetchPackJsonAsync(HubBrainPackKind.PresetPack).ConfigureAwait(false);
+            }
+
+            if (syncClient.IsEnabled(HubBrainPackKind.HolidayPack))
+            {
+                this._seasonalPacksAvailable = await syncClient.FetchPackJsonAsync(HubBrainPackKind.HolidayPack).ConfigureAwait(false);
+            }
         }
     }
 

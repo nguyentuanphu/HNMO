@@ -83,13 +83,15 @@ public sealed partial class HubBrainSyncClient
     public HubBrainSyncClient(
         Func<EffectiveFeaturePolicyState?>? policyProvider,
         Func<string>? hubBaseUrlProvider,
-        HttpMessageHandler? httpMessageHandler = null)
+        HttpMessageHandler? httpMessageHandler = null,
+        TimeSpan? requestTimeout = null)
     {
         this._policyProvider = policyProvider;
         this._hubBaseUrlProvider = hubBaseUrlProvider;
+        var timeout = requestTimeout ?? TimeSpan.FromSeconds(10);
         this._httpClient = httpMessageHandler is null
-            ? new HttpClient { Timeout = TimeSpan.FromSeconds(10) }
-            : new HttpClient(httpMessageHandler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(10) };
+            ? new HttpClient { Timeout = timeout }
+            : new HttpClient(httpMessageHandler, disposeHandler: false) { Timeout = timeout };
     }
 
     /// <summary>Result returned by Hub <c>POST /api/smart-diagnostics</c>.</summary>
@@ -146,14 +148,25 @@ public sealed partial class HubBrainSyncClient
                     return false;
                 }
 
-                using var response = await this._httpClient.GetAsync(uri, ct).ConfigureAwait(false);
-                if (!response.IsSuccessStatusCode)
+                try
+                {
+                    using var response = await this._httpClient.GetAsync(uri, ct).ConfigureAwait(false);
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        return false;
+                    }
+
+                    result = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                    return !string.IsNullOrWhiteSpace(result);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch
                 {
                     return false;
                 }
-
-                result = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-                return !string.IsNullOrWhiteSpace(result);
             },
             cancellationToken).ConfigureAwait(false);
 
@@ -238,7 +251,7 @@ public sealed partial class HubBrainSyncClient
 
             return new SmartDiagnosticHubResponse(Math.Clamp(score, 0, 100), checkedAt, findings);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }

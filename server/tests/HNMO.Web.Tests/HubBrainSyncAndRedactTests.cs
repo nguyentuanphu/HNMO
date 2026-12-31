@@ -162,6 +162,7 @@ public sealed class HubBrainSyncAndRedactTests
         ctx.Services.AddSingleton(client);
 
         var cut = ctx.Render<SmartDiagnostics>();
+        Assert.That(cut.Find("#smart-diagnostics-hub-notice").TextContent, Does.Contain("redacted preview text"));
         var displayedPayload = cut.Find("#redacted-payload-preview").TextContent;
         cut.Find("#quick-diagnose-btn").Click();
 
@@ -171,6 +172,98 @@ public sealed class HubBrainSyncAndRedactTests
             handler.Requests[0].Body!.Replace("\r\n", "\n"),
             Is.EqualTo(displayedPayload.Replace("\r\n", "\n")));
         Assert.That(cut.Find("#health-score-value").TextContent, Does.Contain("84 / 100"));
+        Assert.That(cut.Find("#smart-diagnostics-hub-findings").TextContent, Does.Contain("DIAG_LOW_DISK"));
+    }
+
+    [Test]
+    public async Task SlowHub_DoesNotThrow_ReturnsNull_AndShowsDidNotAnswerOnPage()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var policy = new EffectiveFeaturePolicyState(
+            FeaturePolicyStatus.Valid,
+            IsVerified: true,
+            EnforceFeatureGates: false,
+            GlobalDisable: [],
+            EnabledFeatures: [HubBrainSyncClient.SmartDiagnosticsFeatureId],
+            DisabledFeatures: [],
+            Revision: 1,
+            IssuedAt: now.AddMinutes(-5),
+            ExpiresAt: now.AddDays(1),
+            Message: "ok");
+
+        var client = new HubBrainSyncClient(
+            () => policy,
+            () => "https://hnmo.au",
+            new NeverAnsweringHandler(),
+            TimeSpan.FromMilliseconds(50));
+
+        var direct = await client.SubmitSmartDiagnosticsAsync("""{"schemaVersion":1,"redacted":true}""");
+        Assert.That(direct, Is.Null);
+
+        using var ctx = new Bunit.BunitContext();
+        ctx.Services.AddSingleton<NavigationHistory>();
+        ctx.Services.AddSingleton(client);
+
+        var cut = ctx.Render<SmartDiagnostics>();
+        await cut.Find("#quick-diagnose-btn").ClickAsync();
+
+        cut.WaitForAssertion(() =>
+            Assert.That(cut.Find("#smart-diagnostics-hub-timeout").TextContent, Does.Contain("The Hub did not answer.")));
+    }
+
+    [Test]
+    public void HubBrainStatus_FetchesPresetsAndSeasonalPacksOnOpenWhenEnabled()
+    {
+        var handler = new RecordingHandler();
+        var now = DateTimeOffset.UtcNow;
+        var policy = new EffectiveFeaturePolicyState(
+            FeaturePolicyStatus.Valid,
+            IsVerified: true,
+            EnforceFeatureGates: false,
+            GlobalDisable: [],
+            EnabledFeatures:
+            [
+                HubBrainSyncClient.PresetLibraryFeatureId,
+                HubBrainSyncClient.HolidaySchedulerFeatureId,
+            ],
+            DisabledFeatures: [],
+            Revision: 1,
+            IssuedAt: now.AddMinutes(-5),
+            ExpiresAt: now.AddDays(1),
+            Message: "ok");
+
+        var tempFile = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hb-{Guid.NewGuid():N}.json");
+        try
+        {
+            var client = new HubBrainSyncClient(() => policy, () => "https://hnmo.au", handler);
+            using var ctx = new Bunit.BunitContext();
+            ctx.Services.AddSingleton<NavigationHistory>();
+            ctx.Services.AddSingleton(new HubBrainLaunchpadService(tempFile));
+            ctx.Services.AddSingleton(client);
+
+            var cut = ctx.Render<HubBrainStatus>();
+            Assert.That(handler.Requests.Count, Is.EqualTo(2));
+            Assert.That(handler.Requests[0].Uri.AbsolutePath, Is.EqualTo("/api/presets"));
+            Assert.That(handler.Requests[1].Uri.AbsolutePath, Is.EqualTo("/api/seasonal-packs"));
+            Assert.That(cut.Find("#hub-brain-presets-status").TextContent, Does.Contain("Hub Presets: ready"));
+            Assert.That(cut.Find("#hub-brain-seasonal-status").TextContent, Does.Contain("Hub Seasonal Packs: ready"));
+        }
+        finally
+        {
+            if (System.IO.File.Exists(tempFile))
+            {
+                System.IO.File.Delete(tempFile);
+            }
+        }
+    }
+
+    private sealed class NeverAnsweringHandler : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        }
     }
 
     private sealed class RecordingHandler : HttpMessageHandler
@@ -192,11 +285,19 @@ public sealed class HubBrainSyncAndRedactTests
                 };
             }
 
+            if (request.RequestUri!.AbsolutePath == "/api/seasonal-packs")
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""{"packs":[]}""", Encoding.UTF8, "application/json"),
+                };
+            }
+
             if (request.RequestUri!.AbsolutePath == "/api/smart-diagnostics")
             {
                 return new HttpResponseMessage(HttpStatusCode.OK)
                 {
-                    Content = new StringContent("""{"schemaVersion":1,"healthScore":84,"checkedAtUtc":"2026-12-31T12:00:00Z","findings":[]}""", Encoding.UTF8, "application/json"),
+                    Content = new StringContent("""{"schemaVersion":1,"healthScore":84,"checkedAtUtc":"2026-12-31T12:00:00Z","findings":[{"findingCode":"DIAG_LOW_DISK","severity":"warn","videoGuideId":"g30-top-5-quick-fixes","summary":{"en":"Free disk space is low.","vi":"Dung lượng đĩa trống thấp."}}]}""", Encoding.UTF8, "application/json"),
                 };
             }
 
