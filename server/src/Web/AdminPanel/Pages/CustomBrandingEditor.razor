@@ -153,6 +153,7 @@
         {
             this._error = null;
             this._saved = true;
+            this.ServiceProvider.GetService<HostBrandState>()?.Invalidate();
             this._vm = this._service.LoadViewModel();
             this.CaptureBaseline();
         }
