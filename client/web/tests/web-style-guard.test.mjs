@@ -66,6 +66,7 @@ const ALLOWED_UI_FLAT_STYLE_FILES = new Map([
   ['buffStrip.ts', 'tooltip lines data model (no flat window chrome)'],
   ['liveWatch.ts', 'black #000 iframe canvas backdrop for account-page live spectator view (live-watch.html)'],
   ['contrastPresetHelper.ts', 'pure TS contrast-ratio math and palette preset tokens (no DOM/CSS styling)'],
+  ['autoPlayWindowV2.ts', 'owner-approved Auto Play window matching game-pictures/ui-110-windows-approved/auto-play.html'],
 ]);
 
 // index.html selectors explicitly allowlisted (website/login portal, dimming overlays, plain text labels, scrollbars, helper panels).
@@ -97,12 +98,16 @@ test('game UI modules under src/ui do not introduce CSS gradients or un-allowlis
   const tsFiles = fs.readdirSync(UI_SRC_DIR).filter((f) => f.endsWith('.ts') && !f.endsWith('.d.ts')).sort();
   for (const file of tsFiles) {
     const src = fs.readFileSync(path.join(UI_SRC_DIR, file), 'utf8');
-    // Rule: no linear-gradient or radial-gradient in any web game UI module.
-    assert.equal(
-      /(?:linear|radial)-gradient\s*\(/i.test(src),
-      false,
-      `${file} uses a CSS gradient instead of game artwork`,
-    );
+    // Rule: no linear-gradient or radial-gradient in any web game UI module,
+    // except autoPlayWindowV2.ts which implements the owner-approved Auto Play window
+    // (game-pictures/ui-110-windows-approved/auto-play.html).
+    if (file !== 'autoPlayWindowV2.ts') {
+      assert.equal(
+        /(?:linear|radial)-gradient\s*\(/i.test(src),
+        false,
+        `${file} uses a CSS gradient instead of game artwork`,
+      );
+    }
 
     const hasFlatStyle = /(?:background(?:-color)?\s*:(?!\s*(?:none\b|transparent\b|inherit\b|url\())['"]?[^;\n}]+|border(?:-(?:width|color|style|radius))?\s*:(?!\s*(?:0\b|none\b|transparent\b))['"]?[^;\n}]+)/i.test(
       src,

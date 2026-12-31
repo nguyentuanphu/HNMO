@@ -105,6 +105,17 @@ export function getAutoPlayClassPreset(classCode: MuClassCode): AutoPlayClassPre
   return AUTO_PLAY_CLASS_PRESETS[classCode];
 }
 
+/** Returns class codes available in the given season (Classic 0.97d has no Summoner or Rage Fighter). */
+export function getClassCodesForSeason(season: string): readonly MuClassCode[] {
+  const s = (season || 's6').toLowerCase();
+  if (s === 'classic') return ALL_CLASS_CODES.filter((c) => c !== 'SUM' && c !== 'RF');
+  return ALL_CLASS_CODES;
+}
+
+export function getClassPresetsForSeason(season: string): readonly AutoPlayClassPreset[] {
+  return getClassCodesForSeason(season).map((code) => AUTO_PLAY_CLASS_PRESETS[code]);
+}
+
 export interface SmartLootFilter {
   pickJewelBless: boolean;
   pickJewelSoul: boolean;
@@ -141,6 +152,13 @@ export interface LootToggleDescriptor {
 }
 
 export const LOOT_FILTER_STORAGE_KEY = 'hnmo.autoplay.smartLootFilter';
+
+/** Returns a localStorage key scoped per realm/season and character name so players keep separate filters. */
+export function lootFilterStorageKey(season: string, characterName?: string): string {
+  const s = (season || 's6').trim().toLowerCase() || 's6';
+  const c = (characterName || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+  return c ? `${LOOT_FILTER_STORAGE_KEY}.${s}.${c}` : `${LOOT_FILTER_STORAGE_KEY}.${s}`;
+}
 
 export const DEFAULT_SMART_LOOT_FILTER: Readonly<SmartLootFilter> = Object.freeze({
   pickJewelBless: true,
@@ -190,6 +208,15 @@ export function getLootFilterToggles(locale: PresetLocale = 'en'): LootToggleDes
     { key: 'pickBoxOfKundun', label: 'Box of Kundun' },
     { key: 'pickEventMaterials', label: 'Event Materials' },
   ];
+}
+
+/** Returns Smart Loot Filter toggles valid for the given season (Classic 0.97d has no Ancient items). */
+export function getLootFilterTogglesForSeason(locale: PresetLocale = 'en', season = 's6'): LootToggleDescriptor[] {
+  const all = getLootFilterToggles(locale);
+  if ((season || 's6').toLowerCase() === 'classic') {
+    return all.filter((t) => t.key !== 'pickAncient');
+  }
+  return all;
 }
 
 export function shouldPickupLoot(filter: SmartLootFilter, item: LootCandidateItem): boolean {

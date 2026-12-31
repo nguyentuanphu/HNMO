@@ -43,7 +43,7 @@ import { PerfReportWindow } from './ui/perfReportWindow.js';
 import { applyPixelRatio, frameDue, isBatterySaver, performanceFlags, type HudMode } from './render/quality.js';
 import { Talismans } from './game/talismans.js';
 import { findItemReverse, HOTKEY_LETTERS, isHighValue, jewelApplies, isSellingBan, ItemHotkeys, ItemUser, itemTypesInUseOrder, rightClickBagItem } from './game/itemUse.js';
-import { loadSkillData, masterSkillToBaseSkill, forgetServerSkillRequirements, parseServerCooldownsPacket, readServerSkillRequirements, skillCooldowns, skillEffectOf, SkillList, skillInfo, skillRequirementsMet, skillUsableWithEquipment } from './game/skills.js';
+import { loadSkillData, masterSkillToBaseSkill, forgetServerSkillRequirements, parseServerCooldownsPacket, readServerSkillRequirements, skillCooldowns, skillEffectOf, skillIconSprite, SkillList, skillInfo, skillRequirementsMet, skillUsableWithEquipment } from './game/skills.js';
 import { skillTooltipLines } from './game/skillTooltip.js';
 import { isRepairedWithAll, loadItemValueData, repairAllCost } from './game/itemValue.js';
 import { CharacterWindow } from './ui/characterWindow.js';
@@ -52,10 +52,10 @@ import { setupMasterLevel } from './ui/masterLevelWindow.js';
 import { AutoPlay, helperBuffOf } from './game/autoPlay.js';
 import { AutoPlayBar } from './ui/autoPlayBar.js';
 import { TopUpMilestonesWindow } from './ui/topUpMilestonesWindow.js';
-import { AutoPlayExtras } from './game/autoPlayExtras.js';
+import { AutoPlayExtras, defaultExtrasSettings } from './game/autoPlayExtras.js';
 import { AutoPlaySparkles } from './game/autoPlaySparkles.js';
 import { resolveSparkleGoal } from './game/sparkleGoal.js';
-import { UltimateAutoPlayWindow } from './ui/ultimateAutoPlayWindow.js';
+import { AutoPlayWindowV2 } from './ui/autoPlayWindowV2.js';
 import { MissionsWindow } from './ui/missionsWindow.js';
 import { WorldBossWindow } from './ui/worldBossWindow.js';
 import { TimetableWindow } from './ui/timetableWindow.js';
@@ -320,7 +320,7 @@ export interface GameState {
   autoPlayBar?: AutoPlayBar;
   autoPlayExtras?: AutoPlayExtras;
   settingsWindow?: AutoPlaySettingsWindow;
-  ultimateAutoPlay?: UltimateAutoPlayWindow;
+  ultimateAutoPlay?: AutoPlayWindowV2;
   autoPlaySparkles?: AutoPlaySparkles;
   missions?: MissionsWindow;
   worldBosses?: WorldBossWindow;
@@ -3212,16 +3212,63 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     chat.add(currentLanguage() === 'vi' ? 'Autoplay: đã tự chọn skill và buff đã học.' : 'Autoplay: picked the learned skills and buffs.', 'system');
     return true;
   };
-  const ultimateAutoPlay = new UltimateAutoPlayWindow({
-    extras: autoPlayExtras,
-    isActive: () => autoPlay.active,
-    toggleActive: () => autoPlay.toggle(),
-    mapName,
-    currentMap: () => state.mapNumber,
-    message: (text) => chat.add(text, 'system'),
-    onRequestPolicy: () => connection.send('ClientToServer', 'HnmoUltimateAutoPlayRequest', {}),
-    onAutoPickSkills,
-    onOpenSettings: () => { void settingsWindow.toggleTab(3); },
+  const autoPlayV2 = new AutoPlayWindowV2({
+    locale: () => (currentLanguage() === 'vi' ? 'vi' : 'en'),
+    season: () => currentSeason(),
+    characterName: () => character.name,
+    policy: () => autoPlayExtras.policy,
+    running: () => autoPlay.active,
+    elapsedText: () => {
+      const total = Math.max(0, Math.floor((autoPlayExtras.stats?.elapsedMs ?? 0) / 1000));
+      const hh = String(Math.floor(total / 3600)).padStart(2, '0');
+      const mm = String(Math.floor((total % 3600) / 60)).padStart(2, '0');
+      const ss = String(total % 60).padStart(2, '0');
+      return `${hh}:${mm}:${ss}`;
+    },
+    config: () => autoPlayConfig,
+    extras: () => autoPlayExtras.settings,
+    skillSlots: () => {
+      const vi = currentLanguage() === 'vi';
+      const labels = vi ? ['Đánh chính', 'Kỹ năng 1', 'Kỹ năng 2', 'Hỗ trợ'] : ['Main', 'Skill 1', 'Skill 2', 'Buff'];
+      const ids = [autoPlayConfig.skills[0] ?? 0, autoPlayConfig.skills[1] ?? 0, autoPlayConfig.skills[2] ?? 0, autoPlayConfig.buffs[0] ?? 0];
+      return labels.map((label, slotIndex) => ({
+        slotIndex,
+        label,
+        skillId: ids[slotIndex],
+        iconUrl: null,
+        spriteName: ids[slotIndex] > 0 ? skillIconSprite(ids[slotIndex], true) : '',
+      }));
+    },
+    showPetOption: () => character.classIndex === 4,
+    showAutoHealOption: () => character.classIndex === 2,
+    canAutoPickSkills: () => true,
+    onToggleRun: () => { autoPlay.toggle(); },
+    onAutoPickBestSkills: () => { onAutoPickSkills(); },
+    onPickSkillSlot: () => { void settingsWindow.toggleTab(0); },
+    onSettingsChange: (patch) => {
+      autoPlayConfig = { ...autoPlayConfig, ...patch };
+      autoPlay.setConfig(autoPlayConfig);
+      settingsWindow.load(autoPlayConfig);
+    },
+    onExtrasChange: (patch) => {
+      autoPlayExtras.save({ ...autoPlayExtras.settings, ...patch, preset: 'custom' });
+    },
+    onApplyPreset: (preset) => {
+      if (preset === 'custom') autoPlayExtras.save({ ...autoPlayExtras.settings, preset: 'custom' });
+      else autoPlayExtras.applyPreset(preset);
+    },
+    onReset: () => {
+      const resetCfg = initialAutoPlayConfig();
+      autoPlayConfig = resetCfg;
+      autoPlay.setConfig(resetCfg);
+      settingsWindow.load(resetCfg);
+      autoPlayExtras.save(defaultExtrasSettings());
+    },
+    onSave: () => {
+      connection.send('ClientToServer', 'MuHelperSaveDataRequest', { HelperData: encodeAutoPlayConfig(autoPlayConfig) });
+      autoPlayExtras.save(autoPlayExtras.settings);
+      chat.add(currentLanguage() === 'vi' ? 'Đã lưu thiết lập Tự động chơi.' : 'Saved Auto Play settings.', 'system');
+    },
   });
   settingsWindow.attachExtras({
     extras: autoPlayExtras,
@@ -3230,15 +3277,15 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     mapName,
     onRequestPolicy: () => connection.send('ClientToServer', 'HnmoUltimateAutoPlayRequest', {}),
     onAutoPickSkills,
-    onExtrasSaved: () => { ultimateAutoPlay.refreshPolicy(); },
+    onExtrasSaved: () => { autoPlayV2.refresh(); },
   });
-  state.ultimateAutoPlay = ultimateAutoPlay;
+  state.ultimateAutoPlay = autoPlayV2;
   const applyUltimatePolicy = (bytes: Uint8Array) => {
     // Only F5 57: every packet comes here, and other JSON packets (world bosses, the timetable…) aren't the policy.
     if (bytes.length < 5 || bytes[0] !== 0xc2 || bytes[3] !== 0xf5 || bytes[4] !== 0x57) return;
     const pkt = read('ServerToClient', 'HnmoUltimateAutoPlayPolicy', bytes);
     autoPlayExtras.setPolicy(String(pkt.Json ?? ''));
-    ultimateAutoPlay.refreshPolicy();
+    autoPlayV2.refresh();
     settingsWindow.refreshPolicy();
   };
   connection.onPacket(applyUltimatePolicy);
@@ -3634,9 +3681,9 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     if (!realmFeatures().muHelper) return;
     if (event.key === 'Home') { event.preventDefault(); autoPlay.toggle(); }
     const pressedLetter = letterOf(event);
-    if (pressedLetter === 'Z' && event.altKey && !event.ctrlKey && !event.metaKey) { event.preventDefault(); void settingsWindow.toggleTab(3); }
-    else if (pressedLetter === 'Z' && event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) { event.preventDefault(); void settingsWindow.toggleTab(4); }
-    else if (isPlainKey(event, 'Z')) { event.preventDefault(); void settingsWindow.toggle(); }
+    if (pressedLetter === 'Z' && event.altKey && !event.ctrlKey && !event.metaKey) { event.preventDefault(); autoPlayV2.toggle('advanced'); }
+    else if (pressedLetter === 'Z' && event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) { event.preventDefault(); autoPlayV2.toggle('presets'); }
+    else if (isPlainKey(event, 'Z')) { event.preventDefault(); autoPlayV2.toggle(); }
   });
   hud.setSkills({
     list: skills,
