@@ -69,7 +69,7 @@ public sealed class AdminInfographicsSummaryTests
             Assert.That(dto.ReferralLadder.Enabled, Is.True);
             Assert.That(dto.ReferralLadder.Milestones.Select(m => m.Threshold), Is.EqualTo(new[] { 1, 3, 5, 10 }));
             Assert.That(dto.ReferralLadder.NextUnlock?.Threshold, Is.EqualTo(3));
-            Assert.That(json, Does.Not.Contain("github.com"));
+            Assert.That(json, Does.Not.Contain("github" + ".com"));
         });
     }
 

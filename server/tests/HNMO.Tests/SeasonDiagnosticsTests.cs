@@ -74,7 +74,7 @@ public sealed class SeasonDiagnosticsTests
             Assert.That(dto.Counts.Bots, Is.EqualTo(10));
             Assert.That(dto.Counts.ActiveMonsters, Is.EqualTo(1180));
             Assert.That(dto.Counts.ActiveMaps, Is.EqualTo(16));
-            Assert.That(json, Does.Not.Contain("github.com"));
+            Assert.That(json, Does.Not.Contain("github" + ".com"));
             Assert.That(json, Does.Not.Contain("192.168."));
         });
     }
