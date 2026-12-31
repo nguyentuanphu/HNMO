@@ -81,7 +81,7 @@ public class HnmoJewelBankCommandHandlerPlugIn : ISubPacketHandlerPlugIn
 
         if (request.Action == ActionDepositAll)
         {
-            var deposited = DepositAllEligible(sender, plugIn);
+            var deposited = await DepositAllEligibleAsync(sender, plugIn).ConfigureAwait(false);
             var depositAllOk = deposited > 0;
             await plugIn.SendStateAsync(
                 sender,
@@ -126,11 +126,11 @@ public class HnmoJewelBankCommandHandlerPlugIn : ISubPacketHandlerPlugIn
         string error;
         if (request.Action == ActionDeposit)
         {
-            ok = plugIn.TryDeposit(sender, key, (int)request.Amount, bound, out error);
+            (ok, error) = await plugIn.DepositAsync(sender, key, (int)request.Amount, bound).ConfigureAwait(false);
         }
         else
         {
-            ok = plugIn.TryWithdraw(sender, key, (int)request.Amount, bound, out error);
+            (ok, error) = await plugIn.WithdrawAsync(sender, key, (int)request.Amount, bound).ConfigureAwait(false);
         }
 
         await plugIn.SendStateAsync(
@@ -145,7 +145,7 @@ public class HnmoJewelBankCommandHandlerPlugIn : ISubPacketHandlerPlugIn
             }).ConfigureAwait(false);
     }
 
-    private static int DepositAllEligible(Player player, JewelBankPlugIn plugIn)
+    private static async ValueTask<int> DepositAllEligibleAsync(Player player, JewelBankPlugIn plugIn)
     {
         if (player.Inventory is not { } inventory)
         {
@@ -164,7 +164,7 @@ public class HnmoJewelBankCommandHandlerPlugIn : ISubPacketHandlerPlugIn
                         && i.ExpiresAtUtc is null
                         && player.GameContext.Restrictions.IsBound(i) == bound)
                     .Sum(i => i.IsStackable() ? Math.Max(1, (int)i.Durability()) : 1);
-                if (available > 0 && plugIn.TryDeposit(player, jewelDef.Key, available, bound, out _))
+                if (available > 0 && (await plugIn.DepositAsync(player, jewelDef.Key, available, bound).ConfigureAwait(false)).Success)
                 {
                     total += available;
                 }

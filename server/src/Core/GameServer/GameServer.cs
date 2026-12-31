@@ -107,6 +107,9 @@ public sealed partial class GameServer : IGameServer, IGameServerContextProvider
     /// <inheritdoc />
     public int CurrentConnections => this._context.LoadIndicatorPlayerCount;
 
+    /// <summary>Gets the character/account names of players whose last save failed during the most recent shutdown.</summary>
+    public IReadOnlyList<string> FailedShutdownSaves { get; private set; } = [];
+
     /// <inheritdoc />
     public ServerState ServerState
     {
@@ -196,24 +199,42 @@ public sealed partial class GameServer : IGameServer, IGameServerContextProvider
     /// Nothing may happen in the game any more while the players are saved, so the order matters: nobody new, no periodic tasks, the own
     /// players, and then the players of other servers who are on a map of this one.
     /// </remarks>
-    public async ValueTask ShutdownAsync()
+    public async ValueTask ShutdownAsync() => _ = await this.ShutdownWithReportAsync().ConfigureAwait(false);
+
+    /// <summary>Shuts down the server and returns the names of any players whose final save failed.</summary>
+    /// <returns>The names of players whose final disconnect save failed.</returns>
+    public async ValueTask<IReadOnlyList<string>> ShutdownWithReportAsync()
     {
         await this._turn.WaitAsync().ConfigureAwait(false);
         try
         {
             if (this.ServerState == ServerState.Stopped)
             {
-                return;
+                return this.FailedShutdownSaves;
             }
 
             this.ServerState = ServerState.Stopping;
             this.StopListeners();
             this._context.StopPeriodicTasks();
             var players = await this._context.GetPlayersAsync().ConfigureAwait(false);
-            await Task.WhenAll(players.Select(x => this.RunLoggedAsync(x.DisconnectAsync))).ConfigureAwait(false);
+            var snapshot = players
+                .Select(p => (Player: p, Name: !string.IsNullOrWhiteSpace(p.Name) ? p.Name : p.Account?.LoginName ?? "(unknown)"))
+                .ToList();
+            await Task.WhenAll(snapshot.Select(x => this.RunLoggedAsync(x.Player.DisconnectAsync))).ConfigureAwait(false);
+            var failedPlayers = snapshot.Where(x => x.Player.LastSaveFailed).Select(x => x.Name).ToList();
+            this.FailedShutdownSaves = failedPlayers;
+            if (failedPlayers.Count > 0)
+            {
+                this._logger.LogError(
+                    "Server shutdown completed with {FailedCount} player save failure(s): {PlayerNames}",
+                    failedPlayers.Count,
+                    string.Join(", ", failedPlayers));
+            }
+
             await this.MoveGuestsAwayAsync().ConfigureAwait(false);
             await this._observation.CompleteAsync().ConfigureAwait(false);
             this.ServerState = ServerState.Stopped;
+            return failedPlayers;
         }
         finally
         {

@@ -25,7 +25,7 @@ public sealed class SharedCoins : ISharedCoins
                 var isSaved = await SeasonSharedAccounts.SaveWithCoordinatedCoinsAsync(store, player).ConfigureAwait(false);
                 return !isSaved && player.SavesDisabled ? null : isSaved;
             case { } store:
-                return await SaveAfterSyncAsync(store, player, save).ConfigureAwait(false);
+                return await RefuseOrSaveWithoutCoinsAsync(store, player, save).ConfigureAwait(false);
         }
     }
 
@@ -51,39 +51,23 @@ public sealed class SharedCoins : ISharedCoins
     private static ISharedAccountStore? GetStore(Player player)
         => player.Account is { IsBot: false, IsTemplate: false, LoginName.Length: > 0 } && !player.IsTemplatePlayer ? SharedAccountStore.Current : null;
 
-    /// <summary>The way for a store which can't prepare a change: it's sent first, and taken back if the save certainly fails.</summary>
-    /// <remarks>If the change can't be sent, nothing is saved, so that the coins and the rest of the player always stay together.</remarks>
-    private static async ValueTask<bool?> SaveAfterSyncAsync(ISharedAccountStore store, Player player, Func<ValueTask<bool>> save)
+    /// <summary>
+    /// Refuses any shared-coin balance change on stores that do not support two-phase commit with a durable recovery note;
+    /// allows saving non-coin character progress when the coin delta is zero.
+    /// </summary>
+    private static async ValueTask<bool?> RefuseOrSaveWithoutCoinsAsync(ISharedAccountStore store, Player player, Func<ValueTask<bool>> save)
     {
         var account = player.Account!;
-        if (await SeasonSharedAccounts.TrySyncCoinsAsync(store, account).ConfigureAwait(false) is not { } receipt)
+        var delta = CoinBalances.Of(account) - SharedCoinCoordinator.EnsureBaseline(account);
+        if (!delta.IsZero)
         {
-            var delta = CoinBalances.Of(account) - SharedCoinCoordinator.EnsureBaseline(account);
-            if (!delta.IsZero)
-            {
-                return false;
-            }
-
-            player.Logger.LogWarning("The shared coins couldn't be reached; saving character progress without coin changes.");
-            return await save().ConfigureAwait(false);
+            player.Logger.LogError(
+                "Refusing shared coin change for {Login} because store {StoreType} does not support two-phase commit with a durable recovery note.",
+                account.LoginName,
+                store.GetType().Name);
+            return false;
         }
 
-        var isSaved = false;
-        try
-        {
-            isSaved = await save().ConfigureAwait(false);
-        }
-        catch (PersistenceConflictException)
-        {
-            await SeasonSharedAccounts.UndoCoinSyncAsync(store, account, receipt).ConfigureAwait(false);
-            throw;
-        }
-
-        if (!isSaved)
-        {
-            await SeasonSharedAccounts.UndoCoinSyncAsync(store, account, receipt).ConfigureAwait(false);
-        }
-
-        return isSaved;
+        return await save().ConfigureAwait(false);
     }
 }

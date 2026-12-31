@@ -65,6 +65,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     private volatile string _lastName = string.Empty;
     private GameMapDefinition? _place;
     private int _isDisconnected;
+    private int _lastSaveFailed;
     private int _savePendingWhileOffered;
     private long _lastSignOfLife;
     private Point _position;
@@ -288,8 +289,11 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     /// <inheritdoc />
     public IReadOnlyList<WalkingStep> WalkingSteps => this._movement.Steps;
 
-    /// <summary>Gets a value indicating whether nothing is saved any more.</summary>
+    /// <summary>Gets a value indicating whether saving failed.</summary>
     public bool SavesDisabled => this._persistence.SavesDisabled;
+
+    /// <summary>Gets a value indicating whether this player's last disconnect save failed.</summary>
+    public bool LastSaveFailed => Volatile.Read(ref this._lastSaveFailed) != 0;
 
     /// <summary>Gets a value indicating whether the player has a copy of a template account, which is never saved.</summary>
     public bool IsTemplatePlayer
@@ -1776,7 +1780,8 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         }
 
         this.Unload(loaded);
-        await this.SaveProgressAsync().ConfigureAwait(false);
+        var saved = await this.SaveProgressAsync().ConfigureAwait(false);
+        Volatile.Write(ref this._lastSaveFailed, saved ? 0 : 1);
     }
 
     /// <summary>Takes care that no item which was put aside gets lost.</summary>

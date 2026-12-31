@@ -161,17 +161,16 @@ internal class SharedCoinsTests : CashShopTestBase
         // Unchanged coins still allow saving progress.
         Assert.That(await this.Player.SaveProgressAsync().ConfigureAwait(false), Is.True);
 
-        // Changed coins sync on success.
+        // Changed coins are refused because the store does not support two-phase commit with a durable recovery note.
         account.WCoinC = 260;
-        Assert.That(await this.Player.SaveProgressAsync().ConfigureAwait(false), Is.True);
-        Assert.That((await inner.FindAsync(account.LoginName).ConfigureAwait(false))!.Coins.WCoinC, Is.EqualTo(260));
+        Assert.That(await this.Player.SaveProgressAsync().ConfigureAwait(false), Is.False);
+        Assert.That((await inner.FindAsync(account.LoginName).ConfigureAwait(false))!.Coins.WCoinC, Is.EqualTo(300));
+        Assert.That(SharedCoinCoordinator.EnsureBaseline(account).WCoinC, Is.EqualTo(300));
+        Assert.That(this.World.Logger.Errors, Is.Not.Empty);
+        this.World.Logger.Errors.Clear();
 
-        // Failed local save rolls back the synced coin delta and baseline.
-        account.WCoinC = 210;
-        var failed = await SharedCoins.Instance.SaveAsync(this.Player, () => new(false)).ConfigureAwait(false);
-        Assert.That(failed, Is.False);
-        Assert.That((await inner.FindAsync(account.LoginName).ConfigureAwait(false))!.Coins.WCoinC, Is.EqualTo(260));
-        Assert.That(SharedCoinCoordinator.EnsureBaseline(account).WCoinC, Is.EqualTo(260));
+        // Reset coins to baseline so TearDown save succeeds cleanly.
+        account.WCoinC = 300;
     }
 
     /// <summary>When a non-coordinated store is unreachable, zero-delta saves succeed while non-zero-delta saves still block.</summary>
