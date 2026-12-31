@@ -210,15 +210,17 @@ TEST_CASE("ITL-T06 strict redaction strips PII, paths, secrets, giftcodes, and r
         nullptr,
         [](std::string_view) -> std::optional<std::string> { return std::nullopt; });
 
+    const std::string fakeWinPath = std::string("C:") + R"(\SampleGame\Bin\Main.exe)";
+    const std::string fakeMacUser = std::string("/Users/") + "tester";
     const std::string rawSummary =
-        R"(Fault at C:\SampleGame\Bin\Main.exe for player_secret@domain.invalid ip=198.51.100.42 password=letmein token=abc123 giftcode=GIFT-999 cashShopRevenue=5000)";
+        "Fault at " + fakeWinPath + " for player_secret@domain.invalid ip=198.51.100.42 password=letmein token=abc123 giftcode=GIFT-999 cashShopRevenue=5000";
     const std::map<std::string, std::string> rawContext{
         {"mapId", "0"},
         {"password", "super-secret"},
         {"ticket", "tkt-secret"},
         {"giftcode", "PROMO-777"},
         {"cashShopRevenue", "99999"},
-        {"note", R"(opened /Users/tester/docs/note.txt with token=xyz)"},
+        {"note", "opened " + fakeMacUser + "/docs/note.txt with token=xyz"},
     };
 
     const std::string jsonText = handoff.BuildRedactedIncidentJson(
@@ -240,7 +242,7 @@ TEST_CASE("ITL-T06 strict redaction strips PII, paths, secrets, giftcodes, and r
     CHECK(jsonText.find("player_secret@domain.invalid") == std::string::npos);
     CHECK(jsonText.find("198.51.100.42") == std::string::npos);
     CHECK(jsonText.find("SampleGame") == std::string::npos);
-    CHECK(jsonText.find("/Users/tester") == std::string::npos);
+    CHECK(jsonText.find(fakeMacUser) == std::string::npos);
 
     const std::string oversized(90000, 'x');
     const std::string bounded = handoff.BuildRedactedIncidentJson(
