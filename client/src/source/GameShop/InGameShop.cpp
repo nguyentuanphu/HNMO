@@ -114,6 +114,8 @@ void CInGameShop::Release()
 
     m_HostBannerRequest.Cancel();
     m_HostBannerImage.Set({}, {});
+    m_HostBrandRequest.Cancel();
+    m_HostBrandImage.Set({}, {});
 
     if (m_pNewUIMng)
     {
@@ -582,6 +584,33 @@ void CInGameShop::RequestHostBanner()
     m_HostBannerRequest.Start(server, m_HostBanner.Version(),
                               [&endpoint](std::shared_ptr<const std::atomic<bool>> cancelled)
                               { return GameLogic::SeasonNine::MakeCancelableMetadataFetcher(endpoint, std::move(cancelled)); });
+    RequestHostBrand();
+}
+
+void CInGameShop::RequestHostBrand()
+{
+    const auto endpoint = ResolveHostWebsiteEndpoint();
+    const std::string server = endpoint.ok ? endpoint.BaseUrl() : std::string{};
+    if (m_HostBrand.SetServer(server))
+        ShowHostBrand();
+    if (server.empty())
+        return;
+
+    m_HostBrandRequest.Start(server, m_HostBrand.LogoUrl(),
+                             [&endpoint](std::shared_ptr<const std::atomic<bool>> cancelled)
+                             { return GameLogic::SeasonNine::MakeCancelableMetadataFetcher(endpoint, std::move(cancelled)); });
+}
+
+void CInGameShop::PollHostBrand()
+{
+    auto answer = m_HostBrandRequest.Poll();
+    if (answer && m_HostBrand.Apply(std::move(*answer)))
+        ShowHostBrand();
+}
+
+void CInGameShop::ShowHostBrand()
+{
+    m_HostBrandImage.Set(m_HostBrand.LogoBytes(), m_HostBrand.LogoExt());
 }
 
 void CInGameShop::PollHostBanner()
@@ -611,6 +640,7 @@ bool CInGameShop::Update()
     }
 
     PollHostBanner();
+    PollHostBrand();
     SyncRmlModel();
     return true;
 }

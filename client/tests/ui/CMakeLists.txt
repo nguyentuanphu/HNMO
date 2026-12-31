@@ -135,6 +135,15 @@ target_compile_definitions(host_banner_tests PRIVATE
 )
 
 mu_add_test(
+    NAME host_brand_tests
+    SOURCES
+        test_host_brand.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameShop/HostBrand.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameShop/HostBrandRequest.cpp
+)
+target_include_directories(host_brand_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)
+
+mu_add_test(
     NAME item_grid_geometry_tests
     SOURCES
         test_item_grid_geometry.cpp
