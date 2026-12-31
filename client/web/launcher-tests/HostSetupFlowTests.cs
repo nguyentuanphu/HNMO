@@ -23,9 +23,12 @@ public sealed class HostSetupFlowTests
 
         Assert.That(HostSetupFlow.ResolveStep(false, false, false, true), Is.EqualTo(SetupWizardStep.CreateAccount));
         Assert.That(HostSetupFlow.ResolveStep(false, false, true, true), Is.EqualTo(SetupWizardStep.WaitingGoogleBrowser));
+        Assert.That(HostSetupFlow.ResolveStep(true, false, false, true), Is.EqualTo(SetupWizardStep.FinishSetup));
         Assert.That(HostSetupFlow.ResolveStep(true, false, true, true), Is.EqualTo(SetupWizardStep.FinishSetup));
         Assert.That(HostSetupFlow.ResolveStep(true, true, false, true), Is.EqualTo(SetupWizardStep.None));
         Assert.That(HostSetupFlow.ResolveStep(false, false, false, false), Is.EqualTo(SetupWizardStep.FallbackBrowser));
+        Assert.That(HostSetupFlow.BuildLocalAdminUri("http://127.0.0.1:8095/", SetupWizardStep.CreateAccount).ToString(), Is.EqualTo("http://127.0.0.1:8095/create-host-account"));
+        Assert.That(HostSetupFlow.BuildLocalAdminUri("http://127.0.0.1:8095", SetupWizardStep.FinishSetup).ToString(), Is.EqualTo("http://127.0.0.1:8095/finish-setup"));
     }
 
     /// <summary>Verifies only loopback local admin URLs on the expected port stay embedded; Google and external links open outside.</summary>
@@ -56,7 +59,7 @@ public sealed class HostSetupFlowTests
                 {
                   "schemaVersion": 1,
                   "config": {
-                    "enabled": true,
+                    "masterEnabled": true,
                     "links": [
                       { "kind": "discord", "enabled": true, "url": "https://discord.gg/hnmo" },
                       { "kind": "zalo", "enabled": false, "url": "https://zalo.me/g/disabled" },
@@ -69,6 +72,55 @@ public sealed class HostSetupFlowTests
             var links = HostSetupFlow.ReadCommunityLinks(tempDir);
             Assert.That(links.DiscordUrl, Is.EqualTo("https://discord.gg/hnmo"));
             Assert.That(links.ZaloUrl, Is.Null);
+
+            File.WriteAllText(
+                Path.Combine(tempDir, "hub-community-links.json"),
+                """
+                {
+                  "schemaVersion": 1,
+                  "config": {
+                    "masterEnabled": false,
+                    "links": [
+                      { "kind": "discord", "enabled": true, "url": "https://discord.gg/hnmo" },
+                      { "kind": "zalo", "enabled": true, "url": "https://zalo.me/g/hnmo" }
+                    ]
+                  }
+                }
+                """);
+
+            Assert.That(HostSetupFlow.ReadCommunityLinks(tempDir), Is.EqualTo(new LauncherCommunityLinks(null, null)));
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    /// <summary>Verifies checklist completion/dismissal detection, 1.0.9 upgrade safety, and VI wording.</summary>
+    [Test]
+    public void ChecklistState_RecognizesCompletedAtUtc_Dismissal_AndPreExistingHost()
+    {
+        Assert.That(HostSetupFlow.Text.SetupTitle(true), Is.EqualTo("Thiết lập server"));
+        Assert.That(HostSetupFlow.Text.LaterButton(true), Is.EqualTo("Để sau"));
+
+        var tempDir = Path.Combine(Path.GetTempPath(), "hnmo-checklist-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            // Fresh install without checklist file opens setup; existing 1.0.9 host with account does not.
+            Assert.That(HostSetupFlow.IsChecklistCompletedOrSkipped(tempDir, hasAdminAccount: false), Is.False);
+            Assert.That(HostSetupFlow.IsChecklistCompletedOrSkipped(tempDir, hasAdminAccount: true), Is.True);
+
+            var checklistPath = Path.Combine(tempDir, "host-setup-checklist.json");
+            File.WriteAllText(checklistPath, """{"CurrentStep":2,"WizardCompleted":false,"WizardDismissed":false}""");
+            Assert.That(HostSetupFlow.IsChecklistCompletedOrSkipped(tempDir, hasAdminAccount: true), Is.False);
+
+            HostSetupFlow.MarkChecklistDismissed(tempDir);
+            Assert.That(HostSetupFlow.IsChecklistCompletedOrSkipped(tempDir, hasAdminAccount: true), Is.True);
+            Assert.That(File.ReadAllText(checklistPath), Does.Contain("\"CurrentStep\":2"));
+
+            File.WriteAllText(checklistPath, """{"WizardCompleted":false,"CompletedAtUtc":"2026-12-31T23:00:00Z"}""");
+            Assert.That(HostSetupFlow.IsChecklistCompletedOrSkipped(tempDir, hasAdminAccount: true), Is.True);
         }
         finally
         {

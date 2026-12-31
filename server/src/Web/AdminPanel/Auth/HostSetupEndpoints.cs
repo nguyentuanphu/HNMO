@@ -78,7 +78,7 @@ public static class HostSetupEndpoints
         endpoints.MapGet(PlayAsHostPath, PlayAsHost).RequireAuthorization(AdminPolicies.Administrator);
         endpoints.MapPost(
                 EmbeddedCodeIssuePath,
-                async (HttpContext context, FirstHostAccountService service) =>
+                async (HttpContext context, FirstHostAccountService service, IAdminUserRepository users) =>
                 {
                     context.Response.Headers.CacheControl = "no-store";
                     if (!IsAllowedCaller(context, tokenRequired: true))
@@ -90,6 +90,17 @@ public static class HostSetupEndpoints
                     if (!state.DatabaseReady || state.NeedsFirstAccount)
                     {
                         return Results.StatusCode(StatusCodes.Status409Conflict);
+                    }
+
+                    var hostAdmin = await ResolvePinnedHostAdminAsync(users, context.RequestAborted).ConfigureAwait(false);
+                    if (hostAdmin is null)
+                    {
+                        return Results.StatusCode(StatusCodes.Status403Forbidden);
+                    }
+
+                    if (hostAdmin.IsTwoFactorEnabled)
+                    {
+                        return Results.Json(new { requiresTwoFactor = true }, statusCode: StatusCodes.Status409Conflict);
                     }
 
                     var now = DateTimeOffset.UtcNow;
@@ -120,7 +131,9 @@ public static class HostSetupEndpoints
                 async (HttpContext context, IAdminUserRepository users, string? code = null, string? next = null) =>
                 {
                     context.Response.Headers.CacheControl = "no-store";
-                    if (!IsAllowedCaller(context, tokenRequired: false) || string.IsNullOrWhiteSpace(code))
+                    if (!HostComputerRequest.IsFromHostComputer(context)
+                        || WebsitePrefixMiddleware.IsThroughWebsite(context.Request)
+                        || string.IsNullOrWhiteSpace(code))
                     {
                         return Results.StatusCode(StatusCodes.Status403Forbidden);
                     }
@@ -131,10 +144,8 @@ public static class HostSetupEndpoints
                         return Results.StatusCode(StatusCodes.Status403Forbidden);
                     }
 
-                    var allUsers = await users.GetAllAsync(context.RequestAborted).ConfigureAwait(false);
-                    var admin = allUsers.FirstOrDefault(u => u.IsActive && u.Roles.Contains(AdminPolicies.Administrator, StringComparison.OrdinalIgnoreCase))
-                        ?? allUsers.FirstOrDefault(u => u.IsActive);
-                    if (admin is null)
+                    var admin = await ResolvePinnedHostAdminAsync(users, context.RequestAborted).ConfigureAwait(false);
+                    if (admin is null || admin.IsTwoFactorEnabled)
                     {
                         return Results.StatusCode(StatusCodes.Status403Forbidden);
                     }
@@ -1471,6 +1482,26 @@ public static class HostSetupEndpoints
     /// <summary>Host window boolean toggle request.</summary>
     /// <param name="Enabled">Desired toggle state.</param>
     public sealed record HostWindowToggleRequest(bool Enabled);
+
+    internal static Func<string?>? SettingsPathOverrideForTests { get; set; }
+
+    internal static async Task<AdminUser?> ResolvePinnedHostAdminAsync(
+        IAdminUserRepository users,
+        System.Threading.CancellationToken cancellationToken,
+        string? settingsPathOverride = null)
+    {
+        var settingsPath = settingsPathOverride
+            ?? SettingsPathOverrideForTests?.Invoke()
+            ?? HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+        var settings = HNMO.Interfaces.HostSettingsStore.TryLoad(settingsPath);
+        if (settings is null || !Guid.TryParse(settings.HostAdminUserId, out var hostAdminId) || hostAdminId == Guid.Empty)
+        {
+            return null;
+        }
+
+        var user = await users.GetByIdAsync(hostAdminId, cancellationToken).ConfigureAwait(false);
+        return user is { IsDisabled: false } ? user : null;
+    }
 
     private static readonly Regex LeadingUtcOffsetRegex = new(@"^\(UTC(?:[+-]\d{2}:\d{2})?\)", RegexOptions.Compiled);
 

@@ -906,12 +906,15 @@ internal sealed class HostWindowForm : Form
         this._setupPanel.SetupCompletedOrClosed += (_, _) =>
         {
             this._setupOpenedFromSettings = false;
+            this._setupCompleted = HostSetupFlow.IsChecklistCompletedOrSkipped(
+                Path.Combine(this._tray.RootDir, "save"),
+                !this.NoHostAccount);
             this.RefreshSetupPanelVisibility();
         };
         this._setupPanel.HostAccountDetected += (_, _) =>
         {
             this._setupCompleted = false;
-            this.RefreshSetupPanelVisibility();
+            this.RefreshSetupPanelVisibility(forceShowForNewAccount: true);
         };
 
         this.Controls.Add(body);
@@ -1629,13 +1632,17 @@ internal sealed class HostWindowForm : Form
         }
 
         this._noAccountCard.Visible = locked;
-        this._setupCompleted = IsSetupChecklistCompleted(Path.Combine(this._tray.RootDir, "save"));
+        this._setupCompleted = HostSetupFlow.IsChecklistCompletedOrSkipped(
+            Path.Combine(this._tray.RootDir, "save"),
+            !this.NoHostAccount);
         this.RefreshSetupPanelVisibility();
     }
 
-    private void RefreshSetupPanelVisibility()
+    private void RefreshSetupPanelVisibility(bool forceShowForNewAccount = false)
     {
-        var showSetup = HostSetupFlow.ShouldShowSetupByItself(!this.NoHostAccount, this._setupCompleted) || this._setupOpenedFromSettings;
+        var showSetup = forceShowForNewAccount
+            || HostSetupFlow.ShouldShowSetupByItself(!this.NoHostAccount, this._setupCompleted)
+            || this._setupOpenedFromSettings;
         this._setupPanel.Visible = showSetup;
         if (!showSetup)
         {
@@ -1651,29 +1658,10 @@ internal sealed class HostWindowForm : Form
             adminBaseUrl,
             saveDir,
             hostToken,
-            hasAdminAccount: !this.NoHostAccount,
+            hasAdminAccount: !this.NoHostAccount || forceShowForNewAccount,
             setupCompleted: this._setupCompleted,
             isVietnamese: string.Equals(this._tray.Settings.Language, "vi", StringComparison.OrdinalIgnoreCase),
             openedFromSettings: this._setupOpenedFromSettings);
-    }
-
-    private static bool IsSetupChecklistCompleted(string saveDirectory)
-    {
-        try
-        {
-            var path = Path.Combine(saveDirectory, "host-setup-checklist.json");
-            if (!File.Exists(path))
-            {
-                return false;
-            }
-
-            using var doc = JsonDocument.Parse(File.ReadAllBytes(path));
-            return doc.RootElement.TryGetProperty("completed", out var c) && c.ValueKind == JsonValueKind.True;
-        }
-        catch (Exception)
-        {
-            return false;
-        }
     }
 
     private void ApplyStateTexts()

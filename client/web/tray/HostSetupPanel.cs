@@ -50,11 +50,15 @@ internal sealed class HostSetupPanel : Panel
     private readonly Button _overlayOpenBrowserBtn;
     private readonly Button _overlayUsePasswordBtn;
     private readonly System.Windows.Forms.Timer _googlePollTimer;
+    private readonly System.Windows.Forms.Timer _checklistPollTimer;
 
     private WebView2? _webView;
     private bool _webViewInitStarted;
     private bool _webViewAvailable = true;
     private bool _waitingForGoogle;
+    private bool _hasAdminAccount;
+    private bool _setupCompleted;
+    private bool _openedFromSettings;
     private bool _isVietnamese;
     private string _adminBaseUrl = "http://127.0.0.1:8095";
     private string? _hostSetupToken;
@@ -105,9 +109,17 @@ internal sealed class HostSetupPanel : Panel
         this._helpBtn = MakeToolbarButton("Quick help");
         this._helpBtn.Click += (_, _) => this._helpCard!.Visible = !this._helpCard.Visible;
 
-        this._closeSetupBtn = MakeToolbarButton("Back");
+        this._closeSetupBtn = MakeToolbarButton("Later");
         this._closeSetupBtn.Visible = false;
-        this._closeSetupBtn.Click += (_, _) => this.SetupCompletedOrClosed?.Invoke(this, EventArgs.Empty);
+        this._closeSetupBtn.Click += (_, _) =>
+        {
+            if (!this._setupCompleted && !this._openedFromSettings)
+            {
+                HostSetupFlow.MarkChecklistDismissed(this._saveDirectory);
+            }
+
+            this.SetupCompletedOrClosed?.Invoke(this, EventArgs.Empty);
+        };
 
         topBar.Controls.AddRange([this._titleLabel, this._discordBtn, this._zaloBtn, this._helpBtn, this._closeSetupBtn]);
 
@@ -202,6 +214,24 @@ internal sealed class HostSetupPanel : Panel
 
         this._googlePollTimer = new System.Windows.Forms.Timer { Interval = 1500 };
         this._googlePollTimer.Tick += async (_, _) => await this.PollGoogleAccountReadyAsync().ConfigureAwait(true);
+
+        this._checklistPollTimer = new System.Windows.Forms.Timer { Interval = 1500 };
+        this._checklistPollTimer.Tick += (_, _) => this.PollChecklistCompletion();
+        this._checklistPollTimer.Start();
+    }
+
+    private void PollChecklistCompletion()
+    {
+        if (!this.Visible || this._openedFromSettings || !this._hasAdminAccount || this._setupCompleted)
+        {
+            return;
+        }
+
+        if (HostSetupFlow.IsChecklistCompletedOrSkipped(this._saveDirectory, hasAdminAccount: true))
+        {
+            this._setupCompleted = true;
+            this.SetupCompletedOrClosed?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     public void UpdateState(
@@ -216,12 +246,15 @@ internal sealed class HostSetupPanel : Panel
         this._adminBaseUrl = string.IsNullOrWhiteSpace(adminBaseUrl) ? "http://127.0.0.1:8095" : adminBaseUrl.TrimEnd('/');
         this._saveDirectory = saveDirectory;
         this._hostSetupToken = hostSetupToken;
+        this._hasAdminAccount = hasAdminAccount;
+        this._setupCompleted = setupCompleted;
+        this._openedFromSettings = openedFromSettings;
         this._isVietnamese = isVietnamese;
         this._links = HostSetupFlow.ReadCommunityLinks(saveDirectory);
 
         this._discordBtn.Visible = this._links.DiscordUrl is not null;
         this._zaloBtn.Visible = this._links.ZaloUrl is not null;
-        this._closeSetupBtn.Visible = openedFromSettings || (hasAdminAccount && setupCompleted);
+        this._closeSetupBtn.Visible = hasAdminAccount || openedFromSettings;
         this.ApplyTexts();
 
         if (hasAdminAccount && this._waitingForGoogle)
@@ -248,7 +281,9 @@ internal sealed class HostSetupPanel : Panel
         this._discordBtn.Text = HostSetupFlow.Text.DiscordButton(vi);
         this._zaloBtn.Text = HostSetupFlow.Text.ZaloButton(vi);
         this._helpBtn.Text = HostSetupFlow.Text.QuickHelpHeading(vi);
-        this._closeSetupBtn.Text = vi ? "Quay lại cửa sổ chính" : "Back to launcher";
+        this._closeSetupBtn.Text = (this._openedFromSettings || this._setupCompleted)
+            ? HostSetupFlow.Text.BackToLauncherButton(vi)
+            : HostSetupFlow.Text.LaterButton(vi);
         this._helpHeadingLabel.Text = HostSetupFlow.Text.QuickHelpHeading(vi);
         this._helpBodyLabel.Text = HostSetupFlow.Text.QuickHelpBody(vi);
         this._overlayOpenBrowserBtn.Text = HostSetupFlow.Text.OpenInBrowserButton(vi);
@@ -337,8 +372,9 @@ internal sealed class HostSetupPanel : Panel
 
         try
         {
-            var userDataFolder = !string.IsNullOrWhiteSpace(this._saveDirectory)
-                ? Path.Combine(this._saveDirectory, "webview2-setup")
+            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var userDataFolder = !string.IsNullOrWhiteSpace(localAppData)
+                ? Path.Combine(localAppData, "HNMO", "webview2-setup")
                 : Path.Combine(Path.GetTempPath(), "hnmo-webview2-setup");
             var env = await CoreWebView2Environment.CreateAsync(userDataFolder: userDataFolder).ConfigureAwait(true);
             await this._webView.EnsureCoreWebView2Async(env).ConfigureAwait(true);
@@ -448,6 +484,15 @@ internal sealed class HostSetupPanel : Panel
             using var resp = await http.SendAsync(req).ConfigureAwait(true);
             if (!resp.IsSuccessStatusCode)
             {
+                var body = await resp.Content.ReadAsStringAsync().ConfigureAwait(true);
+                if (body.Contains("requiresTwoFactor", StringComparison.OrdinalIgnoreCase) && this._webView?.CoreWebView2 is not null)
+                {
+                    this._overlayCard.Visible = false;
+                    this._webView.Visible = true;
+                    this._webView.CoreWebView2.Navigate($"{this._adminBaseUrl}/login?next={Uri.EscapeDataString(HostSetupFlow.FinishSetupPath)}");
+                    return;
+                }
+
                 this.NavigateToStep(SetupWizardStep.FinishSetup, forceReload: true);
                 return;
             }
@@ -511,6 +556,8 @@ internal sealed class HostSetupPanel : Panel
         {
             this._googlePollTimer!.Stop();
             this._googlePollTimer.Dispose();
+            this._checklistPollTimer!.Stop();
+            this._checklistPollTimer.Dispose();
             this._webView?.Dispose();
         }
 
