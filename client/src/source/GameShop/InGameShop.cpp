@@ -338,11 +338,8 @@ void CInGameShop::SyncRmlModel()
     SyncField(binder, &InGameShopRmlModel::bannerLinked, "banner_linked", hostBanner && !m_HostBanner.Link().empty());
     SyncField(binder, &InGameShopRmlModel::hostBrandSrc, "host_brand_src", Rml::String(m_HostBrandImage.Source()));
     SyncField(binder, &InGameShopRmlModel::hostBrandName, "host_brand_name", Rml::String(m_HostBrand.ServerName()));
-    const bool useVietnamese = g_pMultiLanguage != nullptr && g_pMultiLanguage->GetLanguage() == 1;
-    const std::string& brandTagline = (useVietnamese && !m_HostBrand.TaglineVi().empty())
-        ? m_HostBrand.TaglineVi()
-        : (!m_HostBrand.TaglineEn().empty() ? m_HostBrand.TaglineEn() : m_HostBrand.TaglineVi());
-    SyncField(binder, &InGameShopRmlModel::hostBrandTagline, "host_brand_tagline", Rml::String(brandTagline));
+    SyncField(binder, &InGameShopRmlModel::hostBrandTagline, "host_brand_tagline",
+              Rml::String(m_HostBrand.PickTagline(GameConfig::GetInstance().IsVietnamese())));
 
 #ifdef _DEBUG // for developers: not in a player's client
     wchar_t text[MAX_TEXT_LENGTH] = {};

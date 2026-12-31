@@ -73,8 +73,8 @@
 		<div id="igs_host_brand" data-if="host_brand_name != '' || host_brand_src != ''">
 			<img id="igs_host_brand_logo" data-if="host_brand_src != ''" data-attr-src="host_brand_src"/>
 			<div id="igs_host_brand_text">
-				<span id="igs_host_brand_name" class="sharp-text" data-if="host_brand_name != ''" data-style-font-size="text_px + 'px'">{{host_brand_name}}</span>
-				<span id="igs_host_brand_tagline" class="sharp-text" data-if="host_brand_tagline != ''" data-style-font-size="text_px + 'px'">{{host_brand_tagline}}</span>
+				<span id="igs_host_brand_name" data-if="host_brand_name != ''">{{host_brand_name}}</span>
+				<span id="igs_host_brand_tagline" data-if="host_brand_tagline != ''">{{host_brand_tagline}}</span>
 			</div>
 		</div>
 

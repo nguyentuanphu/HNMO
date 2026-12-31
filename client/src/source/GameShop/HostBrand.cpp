@@ -281,3 +281,10 @@ bool GameShop::HostBrand::Drop()
     m_brand.server = std::move(server);
     return held;
 }
+
+const std::string& GameShop::HostBrand::PickTagline(bool isVietnamese) const
+{
+    if (isVietnamese && !m_brand.taglineVi.empty())
+        return m_brand.taglineVi;
+    return !m_brand.taglineEn.empty() ? m_brand.taglineEn : m_brand.taglineVi;
+}

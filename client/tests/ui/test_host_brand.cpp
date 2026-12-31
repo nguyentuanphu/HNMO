@@ -112,6 +112,8 @@ TEST_CASE("HostBrand loads verified brand pack, counts UTF-8 chars for 40-char l
     brand.SetServer(server);
     REQUIRE(brand.Apply(loaded));
     REQUIRE(brand.ServerName() == fortyViChars);
+    REQUIRE(brand.PickTagline(false) == "Welcome");
+    REQUIRE(brand.PickTagline(true) == "Chao mung");
 
     const auto unchanged = FetchHostBrand(server, brand.LogoUrl(), MakeFetcher({
         {server + "/api/website/brand-pack",

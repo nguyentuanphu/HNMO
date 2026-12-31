@@ -48,6 +48,7 @@ public:
     [[nodiscard]] const std::string& ServerName() const { return m_brand.serverName; }
     [[nodiscard]] const std::string& TaglineEn() const { return m_brand.taglineEn; }
     [[nodiscard]] const std::string& TaglineVi() const { return m_brand.taglineVi; }
+    [[nodiscard]] const std::string& PickTagline(bool isVietnamese) const;
     [[nodiscard]] const std::string& LogoUrl() const { return m_brand.logoUrl; }
     [[nodiscard]] const std::string& LogoBytes() const { return m_brand.logoBytes; }
     [[nodiscard]] const std::string& LogoExt() const { return m_brand.logoExt; }
