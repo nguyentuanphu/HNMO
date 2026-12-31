@@ -196,17 +196,30 @@ public sealed class LuckyNumberPlugIn :
         PayAndAnnounceAsync(gameContext.PersistenceContextProvider, gameContext.Configuration, EventChannels.Running(gameContext), engine, outcome);
 
     /// <inheritdoc />
-    public async ValueTask PlayerStateChangedAsync(Player player, State previousState, State currentState)
+    public ValueTask PlayerStateChangedAsync(Player player, State previousState, State currentState)
     {
-        if (currentState == PlayerState.EnteredWorld && player.SelectedCharacter is not null)
+        if (currentState != PlayerState.EnteredWorld || previousState != PlayerState.CharacterSelection || player.SelectedCharacter is null)
         {
-            await AccountRecordCommitter.FinishOpenAsync(
-                player,
-                OperationKind,
-                async (operationId, detail) => (await this.WriteRecordAsync(player, operationId, detail).ConfigureAwait(false)).ChangedPlayer,
-                this.GetEngine().Forget).ConfigureAwait(false);
-            await this.SendStateAsync(player, requested: false).ConfigureAwait(false);
+            return ValueTask.CompletedTask;
         }
+
+        _ = DetachedTask.Run(async () =>
+        {
+            try
+            {
+                await AccountRecordCommitter.FinishOpenAsync(
+                    player,
+                    OperationKind,
+                    async (operationId, detail) => (await this.WriteRecordAsync(player, operationId, detail).ConfigureAwait(false)).ChangedPlayer,
+                    this.GetEngine().Forget).ConfigureAwait(false);
+                await this.SendStateAsync(player, requested: false).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                player.Logger.LogWarning(ex, "Lucky number: finishing open records of {Player} failed.", player);
+            }
+        });
+        return ValueTask.CompletedTask;
     }
 
     /// <summary>Sends the player's current lucky number state via <c>F5 35</c>.</summary>
