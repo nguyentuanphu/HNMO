@@ -311,6 +311,29 @@ public sealed class GameServerAfkCompanionProvider(IDictionary<int, IGameServer>
             return new AfkQuickActionExecution(false, "character_offline", false);
         }
 
+        return await ExecutePlayerActionAsync(gs.Context.OfflinePlayerManager, match, accountKey, action).ConfigureAwait(false);
+    }
+
+    internal static async ValueTask<AfkQuickActionExecution> ExecutePlayerActionAsync(
+        OfflinePlayerManager offlinePlayerManager,
+        Player match,
+        string accountKey,
+        string action)
+    {
+        // ToggleOffLevel runs OUTSIDE RunPersistenceExclusiveAsync because stopping an offline session waits
+        // for OfflinePlayerMuHelper's loop, which itself acquires RunPersistenceExclusiveAsync for each tick.
+        if (string.Equals(action, "ToggleOffLevel", StringComparison.OrdinalIgnoreCase))
+        {
+            if (match is OfflinePlayer)
+            {
+                await offlinePlayerManager.StopForOwnerAsync(accountKey).ConfigureAwait(false);
+                return new AfkQuickActionExecution(true, "stopped_offlevel", false);
+            }
+
+            var started = await offlinePlayerManager.StartAsync(match, accountKey).ConfigureAwait(false);
+            return new AfkQuickActionExecution(started, started ? "started_offlevel" : "offlevel_start_refused", started);
+        }
+
         var result = new AfkQuickActionExecution(false, "unsupported_action", false);
         await match.RunPersistenceExclusiveAsync(async () =>
         {
@@ -318,7 +341,8 @@ public sealed class GameServerAfkCompanionProvider(IDictionary<int, IGameServer>
             {
                 if (HnmoWarpGuard.SafeTownRefusal(match) is { } refusal)
                 {
-                    result = new AfkQuickActionExecution(false, refusal.En, false);
+                    var isVi = string.Equals(match.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+                    result = new AfkQuickActionExecution(false, isVi ? refusal.Vi : refusal.En, false);
                     return;
                 }
 
@@ -330,20 +354,6 @@ public sealed class GameServerAfkCompanionProvider(IDictionary<int, IGameServer>
 
                 await match.WarpToSafezoneAsync().ConfigureAwait(false);
                 result = new AfkQuickActionExecution(true, "recalled_to_safezone", true);
-                return;
-            }
-
-            if (string.Equals(action, "ToggleOffLevel", StringComparison.OrdinalIgnoreCase))
-            {
-                if (match is OfflinePlayer)
-                {
-                    await gs.Context.OfflinePlayerManager.StopForOwnerAsync(accountKey).ConfigureAwait(false);
-                    result = new AfkQuickActionExecution(true, "stopped_offlevel", false);
-                    return;
-                }
-
-                var started = await gs.Context.OfflinePlayerManager.StartAsync(match, accountKey).ConfigureAwait(false);
-                result = new AfkQuickActionExecution(started, started ? "started_offlevel" : "offlevel_start_refused", started);
                 return;
             }
 

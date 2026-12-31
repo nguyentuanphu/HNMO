@@ -210,5 +210,47 @@ public sealed class MobileAfkCompanionTests
         var duelRefusal = HNMO.GameLogic.PlugIns.HnmoWarpGuard.SafeTownRefusal(player);
         Assert.That(duelRefusal, Is.Not.Null);
         Assert.That(duelRefusal!.Value.En, Does.Contain("duel"));
+        Assert.That(duelRefusal!.Value.Vi, Does.Contain("đấu tay đôi"));
+    }
+
+    /// <summary>Verifies <c>ToggleOffLevel</c> runs outside <c>RunPersistenceExclusiveAsync</c> so stopping an offline session cannot deadlock with its helper tick.</summary>
+    [Test]
+    public async Task ToggleOffLevelDoesNotDeadlockWhenPersistenceLockIsHeldAsync()
+    {
+        var gameContext = new Moq.Mock<HNMO.GameLogic.IGameContext>();
+        gameContext.SetupGet(c => c.LoggerFactory).Returns(Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
+        var pcp = new Moq.Mock<HNMO.Persistence.IPersistenceContextProvider>();
+        pcp.Setup(p => p.CreateNewPlayerContext(Moq.It.IsAny<HNMO.DataModel.Configuration.GameConfiguration>())).Returns(new Moq.Mock<HNMO.Persistence.IPlayerContext>().Object);
+        gameContext.SetupGet(c => c.PersistenceContextProvider).Returns(pcp.Object);
+        gameContext.SetupGet(c => c.Configuration).Returns(new HNMO.DataModel.Configuration.GameConfiguration());
+        var offlinePlayer = new HNMO.GameLogic.Offline.OfflinePlayer(gameContext.Object);
+        var manager = new HNMO.GameLogic.Offline.OfflinePlayerManager();
+
+        var lockAcquired = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseLock = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var holderTask = Task.Run(async () =>
+        {
+            await offlinePlayer.RunPersistenceExclusiveAsync(async () =>
+            {
+                lockAcquired.SetResult();
+                await releaseLock.Task.ConfigureAwait(false);
+            }).ConfigureAwait(false);
+        });
+
+        await lockAcquired.Task.WaitAsync(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+        try
+        {
+            var toggleTask = GameServerAfkCompanionProvider
+                .ExecutePlayerActionAsync(manager, offlinePlayer, "acc_lock_test", "ToggleOffLevel")
+                .AsTask();
+            var outcome = await toggleTask.WaitAsync(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+            Assert.That(outcome.Success, Is.True);
+            Assert.That(outcome.Message, Is.EqualTo("stopped_offlevel"));
+        }
+        finally
+        {
+            releaseLock.SetResult();
+            await holderTask.WaitAsync(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+        }
     }
 }
