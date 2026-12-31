@@ -168,4 +168,55 @@ public sealed class HubBrainLaunchpadService
 
         return raw;
     }
+
+    /// <summary>
+    /// Syncs and applies a seasonal/holiday pack through AF's <see cref="HubBrainSyncClient"/>
+    /// (single switch source and single fetch path), persisting active EXP/drop rates to
+    /// <see cref="HNMO.GameLogic.HubBrain.HolidayRuntimeState"/>.
+    /// </summary>
+    public async System.Threading.Tasks.Task<HNMO.GameLogic.HubBrain.HolidayPackSnapshot> SyncAndApplyHolidayPackAsync(
+        HubBrainSyncClient syncClient,
+        Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<byte[]?>> fetchEnvelopeFromSyncClientAsync,
+        string realmKey,
+        HNMO.Interfaces.SignedStudio.SignedPackVerificationContext context,
+        string? holidayStateFilePath = null,
+        System.Threading.CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(syncClient);
+        ArgumentNullException.ThrowIfNull(fetchEnvelopeFromSyncClientAsync);
+        ArgumentNullException.ThrowIfNull(context);
+
+        var coordinator = new HNMO.GameLogic.HubBrain.HubBrainRuntimeCoordinator(this._settingsFilePath, holidayStateFilePath);
+        HNMO.GameLogic.HubBrain.HolidayPackSnapshot applied = HNMO.GameLogic.HubBrain.HolidayPackSnapshot.Vanilla(
+            realmKey,
+            "Holiday scheduler is disabled by Hub policy; using defaults.",
+            "Lịch sự kiện mùa đang tắt theo chính sách Hub; đang dùng mặc định.");
+
+        bool synced = await syncClient.SyncPackAsync(
+            HubBrainPackKind.HolidayPack,
+            async ct =>
+            {
+                var envelopeUtf8 = await fetchEnvelopeFromSyncClientAsync(ct).ConfigureAwait(false);
+                if (envelopeUtf8 is null || envelopeUtf8.Length == 0)
+                {
+                    return false;
+                }
+
+                var switches = new Dictionary<string, bool>(context.VerifiedPolicySwitches, StringComparer.Ordinal)
+                {
+                    ["hub-brain:holiday-scheduler"] = syncClient.IsEnabled(HubBrainPackKind.HolidayPack),
+                };
+                context.VerifiedPolicySwitches = switches;
+                applied = coordinator.ApplyHolidayPack(realmKey, envelopeUtf8, context);
+                return applied.IsActive;
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        if (!synced && !applied.IsActive)
+        {
+            HNMO.GameLogic.HubBrain.HolidayRuntimeState.ActivateFromVerifiedSnapshot(applied, holidayStateFilePath);
+        }
+
+        return applied;
+    }
 }

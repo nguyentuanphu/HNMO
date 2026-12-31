@@ -161,7 +161,8 @@ public partial class DefaultDropGenerator : IDropGenerator
         var (serverDropMult, serverZenMult) = gameContext is IGameServerContext serverCtx
             ? PlugIns.Vip.GameServerRateStore.OpenDefault().GetRates(serverCtx.Id)
             : (1.0f, 1.0f);
-        var totalZenMult = mapZenMult * bonusZenMult * rateZenMult * serverZenMult;
+        var (holidayItemMult, holidayZenMult) = HubBrain.HolidayRuntimeState.GetDropMultipliers();
+        var totalZenMult = mapZenMult * bonusZenMult * rateZenMult * serverZenMult * holidayZenMult;
         if (money > 0 && Math.Abs(totalZenMult - 1.0) > 0.0001)
         {
             money = (uint)Math.Max(1, Math.Round(money * totalZenMult));
@@ -169,7 +170,7 @@ public partial class DefaultDropGenerator : IDropGenerator
 
         // E.g. the Seal of Wealth: more items, but not more zen.
         var sealItemMult = 1.0 + Math.Max(0, killerItemBonus);
-        var totalItemMult = mapItemMult * bonusItemMult * serverDropMult * sealItemMult;
+        var totalItemMult = mapItemMult * bonusItemMult * serverDropMult * sealItemMult * holidayItemMult;
         if (totalItemMult > 1.0001)
         {
             var extraRolls = (int)Math.Floor(totalItemMult - 1.0);

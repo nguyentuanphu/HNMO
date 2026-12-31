@@ -156,4 +156,65 @@ public sealed class HubBrainWiringTests
             Directory.Delete(tempDir, recursive: true);
         }
     }
+
+    /// <summary>
+    /// Verifies that holiday EXP and drop multipliers stay at 1.0 until host opts in, activate during
+    /// [StartUtc, EndUtc), and automatically revert to 1.0 after EndUtc — including across a server restart.
+    /// </summary>
+    [Test]
+    public void HolidayRates_RequireHostOptIn_AndAutoRevertAfterEndUtcAcrossRestart()
+    {
+        var (priv, pub) = TestEd25519Helper.GenerateKeyPair();
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-hb-rates-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var statePath = Path.Combine(tempDir, "hnmo-state.json");
+            var brainPath = Path.Combine(tempDir, HubBrainSettingsStore.DefaultFileName);
+            using var _ = HolidayRuntimeState.OverrideDefaultFilesForTests(statePath, brainPath);
+
+            var payload = new SeasonalPackPayload
+            {
+                HolidayId = "tet-2x",
+                Revision = 2,
+                IssuedAtUtc = BaseNow.AddMinutes(-5),
+                ExpiresAtUtc = BaseNow.AddDays(5),
+                StartUtc = BaseNow.AddHours(-1),
+                EndUtc = BaseNow.AddHours(2),
+                Nonce = "h_rates_001",
+                ExperienceMultiplier = 2.5,
+                ItemDropMultiplier = 1.75,
+                ZenDropMultiplier = 2.0,
+            };
+            var env = TestEd25519Helper.SignEnvelope("HNMO-SEASONAL-PACK-V1", "HNMO-SEASONAL-PACK-V1\n", Kid, 1, payload, priv);
+            var coordinator = new HubBrainRuntimeCoordinator(brainPath, statePath);
+
+            // 1. Host has not opted in yet -> stays at 1.0x.
+            coordinator.ApplyHolidayPack("s6-main", env, CreateContext(pub));
+            Assert.That(HolidayRuntimeState.GetExperienceMultiplier(BaseNow), Is.EqualTo(1.0f));
+            Assert.That(HolidayRuntimeState.GetDropMultipliers(BaseNow), Is.EqualTo((1.0f, 1.0f)));
+
+            // 2. Host opts in -> multipliers become 2.5x EXP, 1.75x item drop, 2.0x Zen drop.
+            HubBrainSettingsStore.Save(brainPath, new HubBrainSettingsStore.HubBrainHostSettings { HolidayOptIn = true });
+            var active = coordinator.ApplyHolidayPack("s6-main", env, CreateContext(pub));
+            Assert.That(active.IsActive, Is.True);
+            Assert.That(HolidayRuntimeState.GetExperienceMultiplier(BaseNow), Is.EqualTo(2.5f));
+            Assert.That(HolidayRuntimeState.GetDropMultipliers(BaseNow), Is.EqualTo((1.75f, 2.0f)));
+
+            // 3. Simulated server restart while still inside window -> reloads from disk and stays active.
+            HolidayRuntimeState.ClearInMemoryCacheOnlyForTests();
+            Assert.That(HolidayRuntimeState.GetExperienceMultiplier(BaseNow.AddMinutes(30)), Is.EqualTo(2.5f));
+            Assert.That(HolidayRuntimeState.GetDropMultipliers(BaseNow.AddMinutes(30)), Is.EqualTo((1.75f, 2.0f)));
+
+            // 4. Simulated server restart after EndUtc -> old 1.0x values come back automatically.
+            HolidayRuntimeState.ClearInMemoryCacheOnlyForTests();
+            var afterEnd = BaseNow.AddHours(2);
+            Assert.That(HolidayRuntimeState.GetExperienceMultiplier(afterEnd), Is.EqualTo(1.0f));
+            Assert.That(HolidayRuntimeState.GetDropMultipliers(afterEnd), Is.EqualTo((1.0f, 1.0f)));
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
 }

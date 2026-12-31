@@ -17,6 +17,7 @@ using HNMO.Interfaces.SignedStudio;
 public sealed class HubBrainRuntimeCoordinator
 {
     private readonly string? _settingsFilePath;
+    private readonly string? _holidayStateFilePath;
     private readonly SignedCustomPackVerifier _customPackVerifier = new();
     private readonly Lock _gate = new();
     private SignedPackVerificationResult<ReputationFeedPayload>? _activeReputationFeed;
@@ -24,9 +25,11 @@ public sealed class HubBrainRuntimeCoordinator
 
     /// <summary>Initializes a new instance of the <see cref="HubBrainRuntimeCoordinator"/> class.</summary>
     /// <param name="settingsFilePath">Path to <c>save/hub-brain-settings.json</c>.</param>
-    public HubBrainRuntimeCoordinator(string? settingsFilePath = null)
+    /// <param name="holidayStateFilePath">Optional path to <c>hnmo-state.json</c> for persisted holiday multipliers.</param>
+    public HubBrainRuntimeCoordinator(string? settingsFilePath = null, string? holidayStateFilePath = null)
     {
         this._settingsFilePath = settingsFilePath;
+        this._holidayStateFilePath = holidayStateFilePath;
         this.Holidays = new HolidayOptInApplier();
         this.CustomModules = new CustomModulesReloadHook();
     }
@@ -57,6 +60,7 @@ public sealed class HubBrainRuntimeCoordinator
                 "Holiday opt-in is off; using defaults.",
                 "Tùy chọn sự kiện mùa đang tắt; đang dùng mặc định.");
             this.Holidays.Store.Swap(realmKey, off);
+            HolidayRuntimeState.ActivateFromVerifiedSnapshot(off, this._holidayStateFilePath);
             return off;
         }
 
@@ -66,6 +70,7 @@ public sealed class HubBrainRuntimeCoordinator
         {
             var fallback = HolidayPackSnapshot.Vanilla(realmKey, result.MessageEn, result.MessageVi);
             this.Holidays.Store.Swap(realmKey, fallback);
+            HolidayRuntimeState.ActivateFromVerifiedSnapshot(fallback, this._holidayStateFilePath);
             return fallback;
         }
 
@@ -79,6 +84,7 @@ public sealed class HubBrainRuntimeCoordinator
             StatusVi = result.MessageVi,
         };
         this.Holidays.Store.Swap(realmKey, active);
+        HolidayRuntimeState.ActivateFromVerifiedSnapshot(active, this._holidayStateFilePath);
         return active;
     }
 
