@@ -195,6 +195,63 @@ public sealed class WebsiteItemGuideTests
         Assert.That(firstMap["monsters"]!.AsArray(), Has.Count.EqualTo(1));
     }
 
+    /// <summary>Verifies 200 distinct search terms reuse one cached catalogue per server and enforce 30 req/min/visitor.</summary>
+    [Test]
+    public async Task SearchWith200DistinctWords_ReusesSingleCacheEntryAndRateLimitsPerVisitor()
+    {
+        WebsiteItemGuideController.ResetRateLimitsForTests();
+        var persistence = new InMemoryPersistenceContextProvider();
+        using var setup = persistence.CreateNewContext();
+        var world = setup.CreateNew<GameConfiguration>();
+        AddItem(setup, world, 0, 5, "Dragon Blade");
+        var webPlugin = setup.CreateNew<HNMO.PlugIns.PlugInConfiguration>();
+        webPlugin.TypeId = typeof(WebsitePlugIn).GUID;
+        webPlugin.IsActive = true;
+        webPlugin.CustomConfiguration = JsonSerializer.Serialize(new WebsiteConfiguration { ItemGuideEnabled = true });
+        world.PlugInConfigurations.Add(webPlugin);
+        await setup.SaveChangesAsync().ConfigureAwait(false);
+
+        var serverConfig = setup.CreateNew<GameServerConfiguration>();
+        var ctxMock = new Moq.Mock<HNMO.GameLogic.IGameServerContext>();
+        ctxMock.SetupGet(c => c.Configuration).Returns(world);
+        ctxMock.SetupGet(c => c.ServerConfiguration).Returns(serverConfig);
+        ctxMock.SetupGet(c => c.PlugInManager).Returns(new HNMO.PlugIns.PlugInManager([], Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance, null, null));
+        ctxMock.SetupGet(c => c.ExperienceRate).Returns(1.0f);
+
+        var serverMock = new Moq.Mock<HNMO.Interfaces.IGameServer>();
+        serverMock.As<HNMO.GameLogic.IGameServerContextProvider>().SetupGet(p => p.Context).Returns(ctxMock.Object);
+        serverMock.SetupGet(s => s.Id).Returns(1);
+        serverMock.SetupGet(s => s.Description).Returns("S6");
+
+        var servers = new Dictionary<int, HNMO.Interfaces.IGameServer> { [1] = serverMock.Object };
+        using var cache = new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions());
+        var controller = new WebsiteItemGuideController(servers, persistence, cache);
+        var httpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        httpContext.Connection.RemoteIpAddress = System.Net.IPAddress.Parse("203.0.113.10");
+        controller.ControllerContext = new Microsoft.AspNetCore.Mvc.ControllerContext { HttpContext = httpContext };
+
+        // 1. 200 distinct words across rotating visitor IPs -> cache stays at 1 entry total.
+        for (int i = 0; i < 200; i++)
+        {
+            httpContext.Connection.RemoteIpAddress = System.Net.IPAddress.Parse($"203.0.113.{(i / 25) + 1}");
+            var res = await controller.GetMonstersAsync(q: $"word_{i}");
+            Assert.That(res, Is.TypeOf<Microsoft.AspNetCore.Mvc.OkObjectResult>());
+        }
+        Assert.That(cache.Count, Is.EqualTo(1));
+
+        // 2. Single visitor IP exceeds 30 req/min -> 31st request returns HTTP 429.
+        WebsiteItemGuideController.ResetRateLimitsForTests();
+        httpContext.Connection.RemoteIpAddress = System.Net.IPAddress.Parse("198.51.100.7");
+        for (int i = 0; i < 30; i++)
+        {
+            var ok = await controller.GetAsync(q: $"q_{i}");
+            Assert.That(ok, Is.TypeOf<Microsoft.AspNetCore.Mvc.OkObjectResult>());
+        }
+        var throttled = await controller.GetAsync(q: "q_31");
+        Assert.That(throttled, Is.TypeOf<Microsoft.AspNetCore.Mvc.StatusCodeResult>());
+        Assert.That(((Microsoft.AspNetCore.Mvc.StatusCodeResult)throttled).StatusCode, Is.EqualTo(429));
+    }
+
     private static ItemDefinition AddItem(IContext context, GameConfiguration configuration, byte group, short number, string name)
     {
         var item = context.CreateNew<ItemDefinition>(); item.Group = group; item.Number = number; item.Name = new(name);

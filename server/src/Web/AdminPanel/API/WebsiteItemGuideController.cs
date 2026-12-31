@@ -4,11 +4,14 @@
 
 namespace HNMO.Web.AdminPanel.API;
 
+using System.Collections.Concurrent;
+using System.Threading;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.PlugIns;
 using HNMO.Interfaces;
 using HNMO.Persistence;
+using HNMO.Web.AdminPanel.Operations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Caching.Memory;
@@ -25,6 +28,18 @@ public sealed class WebsiteItemGuideController(IDictionary<int, IGameServer> ser
     private const int MaximumServers = 32;
     private const int MaximumPageSize = 24;
     private const int MaximumQueryLength = 64;
+    private const int MaxRequestsPerMinute = 30;
+    private static readonly TimeSpan GuideCacheDuration = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan RateWindow = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan MaxSearchWait = TimeSpan.FromSeconds(5);
+    private static readonly SemaphoreSlim SearchGate = new(1, 1);
+    private static readonly ConcurrentDictionary<string, Queue<DateTimeOffset>> VisitorWindows = new(StringComparer.Ordinal);
+    private static long _cacheEpoch;
+
+    static WebsiteItemGuideController()
+    {
+        PluginWriteOperations.PlugInConfigurationChanged += static _ => Interlocked.Increment(ref _cacheEpoch);
+    }
 
     /// <summary>Gets a bounded page of items and mixes, with details for one selection of each.</summary>
     /// <param name="serverId">The optional running server ID.</param>
@@ -51,7 +66,31 @@ public sealed class WebsiteItemGuideController(IDictionary<int, IGameServer> ser
             return resolution.EarlyResult;
         }
 
-        var result = resolution.Catalogue!.Read(group, page, number, mixPage, mixIndex, q, pageSize);
+        if (!TryConsumeVisitorQuota(this.ResolveClientKey(), DateTimeOffset.UtcNow, out var retryAfterSeconds))
+        {
+            this.Response.Headers.RetryAfter = retryAfterSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return this.StatusCode(429);
+        }
+
+        var hasQuery = !string.IsNullOrWhiteSpace(q);
+        if (hasQuery && !await SearchGate.WaitAsync(MaxSearchWait, this.HttpContext.RequestAborted).ConfigureAwait(false))
+        {
+            return this.StatusCode(429);
+        }
+
+        object? result;
+        try
+        {
+            result = resolution.Catalogue!.Read(group, page, number, mixPage, mixIndex, q, pageSize);
+        }
+        finally
+        {
+            if (hasQuery)
+            {
+                SearchGate.Release();
+            }
+        }
+
         if (result is null)
         {
             return this.NotFound();
@@ -82,17 +121,35 @@ public sealed class WebsiteItemGuideController(IDictionary<int, IGameServer> ser
             return resolution.EarlyResult;
         }
 
-        var cacheKey = (nameof(GetMonstersAsync), resolution.SelectedServer!.Id, page, pageSize, number, q?.Trim() ?? string.Empty);
-        var guide = cache.GetOrCreate(cacheKey, entry =>
+        if (!TryConsumeVisitorQuota(this.ResolveClientKey(), DateTimeOffset.UtcNow, out var retryAfterSeconds))
         {
-            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(15);
-            return resolution.Catalogue!.ReadMonsters(page, pageSize, number, q, resolution.GameContext);
-        })!;
+            this.Response.Headers.RetryAfter = retryAfterSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return this.StatusCode(429);
+        }
+
+        var hasQuery = !string.IsNullOrWhiteSpace(q);
+        if (hasQuery && !await SearchGate.WaitAsync(MaxSearchWait, this.HttpContext.RequestAborted).ConfigureAwait(false))
+        {
+            return this.StatusCode(429);
+        }
+
+        object guide;
+        try
+        {
+            guide = resolution.Catalogue!.ReadMonsters(page, pageSize, number, q, resolution.GameContext);
+        }
+        finally
+        {
+            if (hasQuery)
+            {
+                SearchGate.Release();
+            }
+        }
 
         return this.Ok(new
         {
             enabled = true,
-            serverId = resolution.SelectedServer.Id,
+            serverId = resolution.SelectedServer!.Id,
             servers = resolution.ServerList,
             guide,
         });
@@ -114,20 +171,68 @@ public sealed class WebsiteItemGuideController(IDictionary<int, IGameServer> ser
             return resolution.EarlyResult;
         }
 
-        var cacheKey = (nameof(GetMapsAsync), resolution.SelectedServer!.Id, page, pageSize, number, q?.Trim() ?? string.Empty);
-        var guide = cache.GetOrCreate(cacheKey, entry =>
+        if (!TryConsumeVisitorQuota(this.ResolveClientKey(), DateTimeOffset.UtcNow, out var retryAfterSeconds))
         {
-            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(15);
-            return resolution.Catalogue!.ReadMaps(page, pageSize, number, q, resolution.GameContext);
-        })!;
+            this.Response.Headers.RetryAfter = retryAfterSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return this.StatusCode(429);
+        }
+
+        var hasQuery = !string.IsNullOrWhiteSpace(q);
+        if (hasQuery && !await SearchGate.WaitAsync(MaxSearchWait, this.HttpContext.RequestAborted).ConfigureAwait(false))
+        {
+            return this.StatusCode(429);
+        }
+
+        object guide;
+        try
+        {
+            guide = resolution.Catalogue!.ReadMaps(page, pageSize, number, q, resolution.GameContext);
+        }
+        finally
+        {
+            if (hasQuery)
+            {
+                SearchGate.Release();
+            }
+        }
 
         return this.Ok(new
         {
             enabled = true,
-            serverId = resolution.SelectedServer.Id,
+            serverId = resolution.SelectedServer!.Id,
             servers = resolution.ServerList,
             guide,
         });
+    }
+
+    /// <summary>Clears per-visitor rate-limit windows for isolated tests.</summary>
+    internal static void ResetRateLimitsForTests() => VisitorWindows.Clear();
+
+    private string ResolveClientKey()
+        => this.HttpContext?.Connection?.RemoteIpAddress?.ToString() ?? "local";
+
+    private static bool TryConsumeVisitorQuota(string clientKey, DateTimeOffset nowUtc, out int retryAfterSeconds)
+    {
+        var window = VisitorWindows.GetOrAdd(clientKey, static _ => new Queue<DateTimeOffset>());
+        lock (window)
+        {
+            var cutoff = nowUtc - RateWindow;
+            while (window.Count > 0 && window.Peek() <= cutoff)
+            {
+                window.Dequeue();
+            }
+
+            if (window.Count >= MaxRequestsPerMinute)
+            {
+                var earliest = window.Peek();
+                retryAfterSeconds = Math.Max(1, (int)Math.Ceiling((earliest + RateWindow - nowUtc).TotalSeconds));
+                return false;
+            }
+
+            window.Enqueue(nowUtc);
+            retryAfterSeconds = 0;
+            return true;
+        }
     }
 
     private async ValueTask<(IActionResult? EarlyResult, IGameServer? SelectedServer, IGameContext? GameContext, object[]? ServerList, WebsiteItemGuideCatalogue? Catalogue)> ResolveCatalogueAsync(int? serverId)
@@ -151,9 +256,9 @@ public sealed class WebsiteItemGuideController(IDictionary<int, IGameServer> ser
         }
 
         var context = provider.Context;
-        var catalogue = cache.GetOrCreate((nameof(WebsiteItemGuideController), selected.Id), entry =>
+        var catalogue = cache.GetOrCreate((nameof(WebsiteItemGuideController), Volatile.Read(ref _cacheEpoch), selected.Id), entry =>
         {
-            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(15);
+            entry.AbsoluteExpirationRelativeToNow = GuideCacheDuration;
             return new WebsiteItemGuideCatalogue(
                 context.Configuration,
                 context.ServerConfiguration.Maps,
