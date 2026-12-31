@@ -1742,6 +1742,10 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         string[] RunningRealms,
         Dictionary<string, int>? Failures = null);
 
+    private sealed record PersistedHostBlockRestartState(
+        string[] RunningRealms,
+        Dictionary<string, int>? Failures = null);
+
     private readonly SemaphoreSlim _hostBlockUnblockGate = new(1, 1);
 
     internal Func<string, CancellationToken, Task<bool>>? HostBlockStartRealmOverrideForTests { get; set; }
@@ -1750,7 +1754,9 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
     private string HostBlockStateFilePath() => Path.Combine(Path.GetDirectoryName(options.SettingsFilePath) ?? AppContext.BaseDirectory, "host-block-state.json");
 
-    private void WritePersistedHostBlockState(string path, PersistedHostBlockState state)
+    private string HostBlockRestartFilePath() => Path.Combine(Path.GetDirectoryName(options.SettingsFilePath) ?? AppContext.BaseDirectory, "host-block-restart.json");
+
+    private void WriteJsonAtomic<T>(string path, T value)
     {
         var dir = Path.GetDirectoryName(path);
         if (!string.IsNullOrEmpty(dir))
@@ -1759,26 +1765,61 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         }
 
         var tempPath = path + ".tmp";
-        File.WriteAllText(tempPath, JsonSerializer.Serialize(state));
+        File.WriteAllText(tempPath, JsonSerializer.Serialize(value));
         File.Move(tempPath, path, overwrite: true);
     }
 
-    private void SavePersistedHostBlockState(PersistedHostBlockState state)
+    private void SavePersistedRestartState(PersistedHostBlockRestartState state)
     {
         if (state.RunningRealms.Length == 0)
         {
-            this.DeletePersistedHostBlockState();
+            this.DeletePersistedRestartState();
             return;
         }
 
-        var path = this.HostBlockStateFilePath();
+        var path = this.HostBlockRestartFilePath();
         try
         {
-            this.WritePersistedHostBlockState(path, state);
+            this.WriteJsonAtomic(path, state);
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "Failed to write persisted host block state to {Path}.", path);
+            logger.LogWarning(ex, "Failed to write persisted host block restart state to {Path}.", path);
+        }
+    }
+
+    private PersistedHostBlockRestartState? PeekPersistedRestartState()
+    {
+        var path = this.HostBlockRestartFilePath();
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<PersistedHostBlockRestartState>(File.ReadAllText(path));
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to read persisted host block restart state from {Path}.", path);
+            return null;
+        }
+    }
+
+    private void DeletePersistedRestartState()
+    {
+        var path = this.HostBlockRestartFilePath();
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to delete persisted host block restart state at {Path}.", path);
         }
     }
 
@@ -1804,7 +1845,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         var created = new PersistedHostBlockState(nowUtc, this.RunningRealmsSnapshot().ToArray());
         try
         {
-            this.WritePersistedHostBlockState(path, created);
+            this.WriteJsonAtomic(path, created);
         }
         catch (Exception ex)
         {
@@ -1858,27 +1899,48 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         var isFullHostBlock = SeasonSwitchEvaluator.IsAllSeasonsEmergencyStop(policy, nowUtc, machineId, legacyMachineId, out _);
         if (isFullHostBlock)
         {
-            var blockState = this.GetOrCreatePersistedHostBlockState(nowUtc);
+            PersistedHostBlockState blockState;
+            await this._hostBlockUnblockGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                this.DeletePersistedRestartState();
+                blockState = this.GetOrCreatePersistedHostBlockState(nowUtc);
+            }
+            finally
+            {
+                this._hostBlockUnblockGate.Release();
+            }
+
             if (nowUtc - blockState.StartedUtc < this.HostBlockGracePeriodForTests)
             {
                 return [];
             }
         }
         else if (policy is { Status: FeaturePolicyStatus.Valid, IsVerified: true }
-            && this.PeekPersistedHostBlockState() is not null)
+            && (this.PeekPersistedHostBlockState() is not null || this.PeekPersistedRestartState() is not null))
         {
             await this._hostBlockUnblockGate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
                 if (this.PeekPersistedHostBlockState() is { } priorBlock)
                 {
-                    var orderedRealms = priorBlock.RunningRealms
+                    if (priorBlock.RunningRealms.Length > 0)
+                    {
+                        this.SavePersistedRestartState(new PersistedHostBlockRestartState(priorBlock.RunningRealms, priorBlock.Failures));
+                    }
+
+                    this.DeletePersistedHostBlockState();
+                }
+
+                if (this.PeekPersistedRestartState() is { } restartState)
+                {
+                    var orderedRealms = restartState.RunningRealms
                         .OrderBy(r => string.Equals(r, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase) ? 1 : 0)
                         .ToList();
-                    var remaining = new List<string>(priorBlock.RunningRealms);
-                    var failures = priorBlock.Failures is null
+                    var remaining = new List<string>(restartState.RunningRealms);
+                    var failures = restartState.Failures is null
                         ? new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
-                        : new Dictionary<string, int>(priorBlock.Failures, StringComparer.OrdinalIgnoreCase);
+                        : new Dictionary<string, int>(restartState.Failures, StringComparer.OrdinalIgnoreCase);
 
                     foreach (var realm in orderedRealms)
                     {
@@ -1893,7 +1955,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                         {
                             remaining.RemoveAll(r => string.Equals(r, realm, StringComparison.OrdinalIgnoreCase));
                             failures.Remove(realm);
-                            this.SavePersistedHostBlockState(priorBlock with { RunningRealms = [.. remaining], Failures = failures });
+                            this.SavePersistedRestartState(restartState with { RunningRealms = [.. remaining], Failures = failures });
                             continue;
                         }
 
@@ -1911,7 +1973,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                         {
                             remaining.RemoveAll(r => string.Equals(r, realm, StringComparison.OrdinalIgnoreCase));
                             failures.Remove(realm);
-                            this.SavePersistedHostBlockState(priorBlock with { RunningRealms = [.. remaining], Failures = failures });
+                            this.SavePersistedRestartState(restartState with { RunningRealms = [.. remaining], Failures = failures });
                         }
                         else
                         {
@@ -1929,7 +1991,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                                 failures[realm] = count;
                             }
 
-                            this.SavePersistedHostBlockState(priorBlock with { RunningRealms = [.. remaining], Failures = failures });
+                            this.SavePersistedRestartState(restartState with { RunningRealms = [.. remaining], Failures = failures });
                         }
                     }
                 }

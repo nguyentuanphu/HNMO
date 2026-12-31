@@ -114,10 +114,13 @@ public sealed class HostBlockRemoteControlTests
                 },
             };
 
-            // Pass 1: s6 starts (removed from file), s9 fails (1/3).
+            var restartPath = Path.Combine(dir, "host-block-restart.json");
+
+            // Pass 1: s6 starts (removed from restart file), s9 fails (1/3); block state file deleted immediately.
             await launcher.ApplyActiveSeasonSwitchesAsync();
             Assert.That(startedCalls, Is.EqualTo(new[] { "s6", "s9" }));
-            Assert.That(File.Exists(statePath), Is.True);
+            Assert.That(File.Exists(statePath), Is.False);
+            Assert.That(File.Exists(restartPath), Is.True);
 
             // Host stops s6 by hand before next check; s6 must NOT be restarted.
             running.Remove("s6");
@@ -126,13 +129,13 @@ public sealed class HostBlockRemoteControlTests
             // Pass 2: only s9 retried (2/3).
             await launcher.ApplyActiveSeasonSwitchesAsync();
             Assert.That(startedCalls, Is.EqualTo(new[] { "s9" }));
-            Assert.That(File.Exists(statePath), Is.True);
+            Assert.That(File.Exists(restartPath), Is.True);
 
-            // Pass 3: s9 fails 3/3 -> removed and file deleted.
+            // Pass 3: s9 fails 3/3 -> removed and restart file deleted.
             startedCalls.Clear();
             await launcher.ApplyActiveSeasonSwitchesAsync();
             Assert.That(startedCalls, Is.EqualTo(new[] { "s9" }));
-            Assert.That(File.Exists(statePath), Is.False);
+            Assert.That(File.Exists(restartPath), Is.False);
 
             // Pass 4: nothing left to retry.
             startedCalls.Clear();
@@ -226,7 +229,110 @@ public sealed class HostBlockRemoteControlTests
             };
 
             await launcher.ApplyActiveSeasonSwitchesAsync().WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.That(File.Exists(statePath), Is.False);
+            Assert.That(File.Exists(Path.Combine(dir, "host-block-restart.json")), Is.True);
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
+    [Test]
+    public async Task BlockUnblockBlock_WhenNothingWasRunning_DeletesStateAndGivesFullNoticeOnNextBlock()
+    {
+        var dir = Directory.CreateTempSubdirectory("hnmo-hb-empty-reblock-").FullName;
+        try
+        {
+            var settingsPath = Path.Combine(dir, "settings.json");
+            File.WriteAllText(settingsPath, "{}");
+            var statePath = Path.Combine(dir, "host-block-state.json");
+            var now = new DateTimeOffset(2026, 12, 31, 0, 0, 0, TimeSpan.Zero);
+            var blocked = true;
+            var key = NewKey();
+            WritePolicy(dir, key, now, revision: 1, blocked: true);
+
+            var options = new LauncherOptions { Enabled = true, SavePath = dir, SettingsFilePath = settingsPath };
+            var launcher = new GameLauncher(options, dir, new StubLifetime(), NullLogger<GameLauncher>.Instance)
+            {
+                UtcNowForTest = () => now,
+                OverridePolicyPublicKeyPemForTest = () => Pem(key),
+                OverrideFeaturePolicyForTest = () => BridgeRuntimeFeaturePolicy.EvaluatePersistedPolicy(
+                    Path.Combine(dir, HubFolderLimits.StateFileName),
+                    now,
+                    HostMachineIdentity.MachineId,
+                    HostMachineIdentity.LegacyMachineId,
+                    Pem(key)),
+            };
+
+            // Block 1 (nothing running) -> creates host-block-state.json
+            await launcher.ApplyActiveSeasonSwitchesAsync();
             Assert.That(File.Exists(statePath), Is.True);
+
+            // Unblock -> must delete host-block-state.json even though RunningRealms was empty
+            WritePolicy(dir, key, now.AddMinutes(1), revision: 2, blocked: false);
+            now = now.AddMinutes(1);
+            await launcher.ApplyActiveSeasonSwitchesAsync();
+            Assert.That(File.Exists(statePath), Is.False);
+
+            // New block weeks later -> must start with fresh StartedUtc (full 10m notice)
+            now = now.AddDays(14);
+            WritePolicy(dir, key, now, revision: 3, blocked: true);
+            await launcher.ApplyActiveSeasonSwitchesAsync();
+            var savedJson = File.ReadAllText(statePath);
+            Assert.That(savedJson, Does.Contain("2027-01-14"));
+            _ = blocked;
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
+    [Test]
+    public async Task BlockUnblockBlock_WhenRealmFailedToRestart_GivesFullNoticeOnNextBlock()
+    {
+        var dir = Directory.CreateTempSubdirectory("hnmo-hb-fail-reblock-").FullName;
+        try
+        {
+            var settingsPath = Path.Combine(dir, "settings.json");
+            File.WriteAllText(settingsPath, "{}");
+            var statePath = Path.Combine(dir, "host-block-state.json");
+            var restartPath = Path.Combine(dir, "host-block-restart.json");
+            var now = new DateTimeOffset(2026, 12, 31, 0, 0, 0, TimeSpan.Zero);
+            var key = NewKey();
+
+            var options = new LauncherOptions { Enabled = true, SavePath = dir, SettingsFilePath = settingsPath };
+            var launcher = new GameLauncher(options, dir, new StubLifetime(), NullLogger<GameLauncher>.Instance)
+            {
+                UtcNowForTest = () => now,
+                OverridePolicyPublicKeyPemForTest = () => Pem(key),
+                OverrideFeaturePolicyForTest = () => BridgeRuntimeFeaturePolicy.EvaluatePersistedPolicy(
+                    Path.Combine(dir, HubFolderLimits.StateFileName),
+                    now,
+                    HostMachineIdentity.MachineId,
+                    HostMachineIdentity.LegacyMachineId,
+                    Pem(key)),
+                HostBlockIsRealmRunningOverrideForTests = r => false,
+                HostBlockStartRealmOverrideForTests = (_, _) => Task.FromResult(false),
+            };
+
+            // Seed a prior block with a running realm
+            File.WriteAllText(statePath, """{"StartedUtc":"2026-12-31T00:00:00Z","RunningRealms":["s9"]}""");
+
+            // Unblock -> s9 fails to start (kept in host-block-restart.json), host-block-state.json deleted
+            now = now.AddMinutes(15);
+            WritePolicy(dir, key, now, revision: 2, blocked: false);
+            await launcher.ApplyActiveSeasonSwitchesAsync();
+            Assert.That(File.Exists(statePath), Is.False);
+            Assert.That(File.Exists(restartPath), Is.True);
+
+            // New block arrives -> fresh StartedUtc at now, old restart list cleared
+            now = now.AddMinutes(5);
+            WritePolicy(dir, key, now, revision: 3, blocked: true);
+            await launcher.ApplyActiveSeasonSwitchesAsync();
+            Assert.That(File.Exists(restartPath), Is.False);
+            Assert.That(File.ReadAllText(statePath), Does.Contain(now.ToString("yyyy-MM-ddTHH:mm:ss")));
         }
         finally
         {
