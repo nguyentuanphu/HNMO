@@ -457,7 +457,7 @@ export class EventMatches {
   }
 
   // ReceiveEventZoneOpenTime: the event's opening state after using a ticket; for Chaos Castle a
-// question whose OK enters with the armour used.
+  // question whose OK enters with the armour used.
   private openingState(type: number, high: number, middle: number, low: number): void {
     if (type === 1) {
       this.actions.ok(high === 0 ? T.YouCanEnterDevilSquareNow : format(T.DevilSquareWillOpenInDMinutes, high));
