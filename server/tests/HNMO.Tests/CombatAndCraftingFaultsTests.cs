@@ -247,12 +247,21 @@ public class CombatAndCraftingFaultsTests
         player.Attributes![Stats.MaximumHealth] = 1000;
         player.Attributes[Stats.CurrentHealth] = 500;
 
+        var consumedCount = 0;
+        var counterPlugIn = new CountingItemConsumedPlugIn(() => System.Threading.Interlocked.Increment(ref consumedCount));
+        player.GameContext.PlugInManager.RegisterPlugInAtPlugInPoint<HNMO.GameLogic.PlugIns.IItemConsumedPlugIn>(counterPlugIn);
+
         var action = new ItemConsumeAction();
         await Task.WhenAll(
             action.HandleConsumeRequestAsync(player, item.ItemSlot, byte.MaxValue, FruitUsage.Undefined).AsTask(),
             action.HandleConsumeRequestAsync(player, item.ItemSlot, byte.MaxValue, FruitUsage.Undefined).AsTask()).ConfigureAwait(false);
 
-        Assert.That(player.Inventory.GetItem(item.ItemSlot), Is.Null, $"[{realm}] 1-durability item should be destroyed after single valid consumption.");
+        Assert.Multiple(() =>
+        {
+            Assert.That(consumedCount, Is.EqualTo(1), $"[{realm}] Concurrent consume should take effect exactly once.");
+            Assert.That(player.Attributes[Stats.MaximumHealth], Is.GreaterThan(0), $"[{realm}] Player attributes remain valid.");
+            Assert.That(player.Inventory.GetItem(item.ItemSlot), Is.Null, $"[{realm}] 1-durability item should be destroyed after single valid consumption.");
+        });
     }
 
     /// <summary>
@@ -291,10 +300,183 @@ public class CombatAndCraftingFaultsTests
         Assert.That(target.Inventory.GetItem(item.ItemSlot), Is.Not.Null, $"[{realm}] Bag should not be cleared while target is mixing or trading.");
     }
 
+    /// <summary>
+    /// Measures that a healing potion's recovery effect completes in under 50 ms even when a 300 ms slow save holds the persistence turn.
+    /// </summary>
+    [TestCaseSource(nameof(Realms))]
+    public async ValueTask HealingPotion_EffectDoesNotWaitForSlow300MsSaveAsync(string realm)
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        ConfigureRealm(player.GameContext, realm);
+
+        player.GameContext.PlugInManager.RegisterPlugIn<IItemConsumeHandlerPlugIn, SmallHealthPotionConsumeHandlerPlugIn>();
+        var recoverPlugIn = player.GameContext.PlugInManager.GetStrategy<ItemIdentifier, IItemConsumeHandlerPlugIn>(ItemConstants.SmallHealingPotion) as SmallHealthPotionConsumeHandlerPlugIn;
+        if (recoverPlugIn is not null)
+        {
+            var cfg = (RecoverConsumeHandlerConfiguration)recoverPlugIn.CreateDefaultConfig();
+            cfg.RecoverSteps.Clear();
+            recoverPlugIn.Configuration = cfg;
+        }
+
+        var potionDef = player.PersistenceContext.CreateNew<ItemDefinition>();
+        potionDef.Group = 14;
+        potionDef.Number = 1;
+        potionDef.Name = "Small Healing Potion";
+        potionDef.Width = 1;
+        potionDef.Height = 1;
+        potionDef.Durability = 1;
+
+        var potion = player.PersistenceContext.CreateNew<Item>();
+        potion.Definition = potionDef;
+        potion.Durability = 1;
+        potion.ItemSlot = (byte)(InventoryConstants.FirstEquippableItemSlotIndex + 12);
+        await player.Inventory!.AddItemAsync(potion.ItemSlot, potion).ConfigureAwait(false);
+
+        player.Attributes![Stats.CurrentHealth] = 10;
+
+        var saveStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var slowSaveTask = player.RunPersistenceExclusiveAsync(async () =>
+        {
+            saveStarted.TrySetResult();
+            await Task.Delay(300).ConfigureAwait(false);
+        }).AsTask();
+
+        await saveStarted.Task.ConfigureAwait(false);
+
+        var action = new ItemConsumeAction();
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var consumeTask = action.HandleConsumeRequestAsync(player, potion.ItemSlot, byte.MaxValue, FruitUsage.Undefined).AsTask();
+
+        while (player.Attributes[Stats.CurrentHealth] <= 10 && sw.ElapsedMilliseconds < 250)
+        {
+            await Task.Delay(5).ConfigureAwait(false);
+        }
+
+        var effectElapsedMs = sw.ElapsedMilliseconds;
+        await Task.WhenAll(slowSaveTask, consumeTask).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(player.Attributes[Stats.CurrentHealth], Is.GreaterThan(10), $"[{realm}] Potion should have healed the player.");
+            Assert.That(effectElapsedMs, Is.LessThan(50), $"[{realm}] Potion effect waited {effectElapsedMs} ms during 300 ms save (must be < 50 ms).");
+            Assert.That(player.Inventory.GetItem(potion.ItemSlot), Is.Null, $"[{realm}] 1-durability potion should be destroyed after save turn finishes.");
+        });
+    }
+
+    /// <summary>
+    /// Ensures a Town Portal scroll, a jewel, a save, and an Auto Play potion run concurrently without deadlocking.
+    /// </summary>
+    [TestCaseSource(nameof(Realms))]
+    public async ValueTask TownPortal_Jewel_Save_And_AutoPlayPotion_Concurrent_NoDeadlockAsync(string realm)
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        ConfigureRealm(player.GameContext, realm);
+
+        player.GameContext.PlugInManager.RegisterPlugIn<IItemConsumeHandlerPlugIn, TownPortalScrollConsumeHandlerPlugIn>();
+        player.GameContext.PlugInManager.RegisterPlugIn<IItemConsumeHandlerPlugIn, BlessJewelConsumeHandlerPlugIn>();
+        player.GameContext.PlugInManager.RegisterPlugIn<IItemConsumeHandlerPlugIn, SmallHealthPotionConsumeHandlerPlugIn>();
+        var recoverPlugIn = player.GameContext.PlugInManager.GetStrategy<ItemIdentifier, IItemConsumeHandlerPlugIn>(ItemConstants.SmallHealingPotion) as SmallHealthPotionConsumeHandlerPlugIn;
+        if (recoverPlugIn is not null)
+        {
+            var cfg = (RecoverConsumeHandlerConfiguration)recoverPlugIn.CreateDefaultConfig();
+            cfg.RecoverSteps.Clear();
+            recoverPlugIn.Configuration = cfg;
+        }
+
+        var tpDef = player.PersistenceContext.CreateNew<ItemDefinition>();
+        tpDef.Group = 14;
+        tpDef.Number = 10;
+        tpDef.Name = "Town Portal Scroll";
+        tpDef.Width = 1;
+        tpDef.Height = 1;
+        tpDef.Durability = 1;
+        var tpItem = player.PersistenceContext.CreateNew<Item>();
+        tpItem.Definition = tpDef;
+        tpItem.Durability = 1;
+        tpItem.ItemSlot = (byte)(InventoryConstants.FirstEquippableItemSlotIndex + 12);
+        await player.Inventory!.AddItemAsync(tpItem.ItemSlot, tpItem).ConfigureAwait(false);
+
+        var blessDef = player.PersistenceContext.CreateNew<ItemDefinition>();
+        blessDef.Group = 14;
+        blessDef.Number = 13;
+        blessDef.Name = "Jewel of Bless";
+        blessDef.Width = 1;
+        blessDef.Height = 1;
+        blessDef.Durability = 1;
+        var blessItem = player.PersistenceContext.CreateNew<Item>();
+        blessItem.Definition = blessDef;
+        blessItem.Durability = 1;
+        blessItem.ItemSlot = (byte)(InventoryConstants.FirstEquippableItemSlotIndex + 13);
+        await player.Inventory.AddItemAsync(blessItem.ItemSlot, blessItem).ConfigureAwait(false);
+
+        var swordDef = player.PersistenceContext.CreateNew<ItemDefinition>();
+        swordDef.Group = 0;
+        swordDef.Number = 0;
+        swordDef.Name = "Kris";
+        swordDef.Width = 1;
+        swordDef.Height = 2;
+        swordDef.Durability = 20;
+        var swordItem = player.PersistenceContext.CreateNew<Item>();
+        swordItem.Definition = swordDef;
+        swordItem.Durability = 20;
+        swordItem.Level = 0;
+        swordItem.ItemSlot = (byte)(InventoryConstants.FirstEquippableItemSlotIndex + 14);
+        await player.Inventory.AddItemAsync(swordItem.ItemSlot, swordItem).ConfigureAwait(false);
+
+        var potionDef = player.PersistenceContext.CreateNew<ItemDefinition>();
+        potionDef.Group = 14;
+        potionDef.Number = 1;
+        potionDef.Name = "Small Healing Potion";
+        potionDef.Width = 1;
+        potionDef.Height = 1;
+        potionDef.Durability = 1;
+        var potionItem = player.PersistenceContext.CreateNew<Item>();
+        potionItem.Definition = potionDef;
+        potionItem.Durability = 1;
+        potionItem.ItemSlot = (byte)(InventoryConstants.FirstEquippableItemSlotIndex + 16);
+        await player.Inventory.AddItemAsync(potionItem.ItemSlot, potionItem).ConfigureAwait(false);
+
+        player.Attributes![Stats.CurrentHealth] = 10;
+
+        var action = new ItemConsumeAction();
+        var allWork = Task.WhenAll(
+            player.RunPersistenceExclusiveAsync(() => new ValueTask(Task.Delay(50))).AsTask(),
+            action.HandleConsumeRequestAsync(player, tpItem.ItemSlot, byte.MaxValue, FruitUsage.Undefined).AsTask(),
+            action.HandleConsumeRequestAsync(player, blessItem.ItemSlot, swordItem.ItemSlot, FruitUsage.Undefined).AsTask(),
+            action.HandleConsumeRequestAsync(player, potionItem.ItemSlot, byte.MaxValue, FruitUsage.Undefined).AsTask());
+
+        var completed = await Task.WhenAny(allWork, Task.Delay(TimeSpan.FromSeconds(5))).ConfigureAwait(false);
+        Assert.That(completed, Is.SameAs(allWork), $"[{realm}] Concurrent Town Portal, Jewel, Save, and Auto Play potion deadlocked.");
+        await allWork.ConfigureAwait(false);
+    }
+
     private static void ConfigureRealm(IGameContext gameContext, string realm)
     {
-        _ = PlayerRulesPlugIn.For(gameContext);
-        _ = realm;
+        switch (realm)
+        {
+            case "Season 6.3":
+                gameContext.Configuration.MaximumLevel = 400;
+                gameContext.Configuration.ExperienceRate = 1f;
+                break;
+            case "Season 9":
+                gameContext.Configuration.MaximumLevel = 400;
+                gameContext.Configuration.ExperienceRate = 2f;
+                break;
+            case "Arena":
+                gameContext.Configuration.MaximumLevel = 400;
+                gameContext.Configuration.ExperienceRate = 50f;
+                break;
+            case "Classic 0.97d":
+                gameContext.Configuration.MaximumLevel = 350;
+                gameContext.Configuration.ExperienceRate = 1f;
+                break;
+        }
+    }
+
+    [System.Runtime.InteropServices.Guid("7B2F5A8E-1C43-4E5F-9B61-2D3A4E5F6071")]
+    private sealed class CountingItemConsumedPlugIn(Action onConsumed) : HNMO.GameLogic.PlugIns.IItemConsumedPlugIn
+    {
+        public void ItemConsumed(Player player, Item item, Item? targetItem) => onConsumed();
     }
 
     private sealed class FullTempStorageCraftingHandler(ItemDefinition ingredientDef, ItemDefinition resultDef) : BaseItemCraftingHandler
