@@ -161,3 +161,12 @@ test('every frame the Season 9 theme names is in the repository and goes into th
     assert.ok(isServedFromPackTs(`Interface/GFx/${frame}.ozg`), frame);
   }
 });
+
+test('finished package gate (package-hnmo.sh + check-s9-leak.py) requires Interface/GFx/MainFrame.ozg in Data/packs/s9', () => {
+  const webRoot = fileURLToPath(new URL('..', import.meta.url));
+  const pkgScript = fs.readFileSync(path.join(webRoot, 'tools/package-hnmo.sh'), 'utf8');
+  const guardScript = fs.readFileSync(path.join(webRoot, 'tools/hnmo/check-s9-leak.py'), 'utf8');
+  assert.match(pkgScript, /check-s9-leak\.py"?\s+--reject-editor-files\s+--require-s9-gfx\b/);
+  assert.match(guardScript, /--require-s9-gfx/);
+  assert.match(guardScript, /interface\/gfx\/mainframe\.ozg/);
+});
