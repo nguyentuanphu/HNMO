@@ -13,6 +13,15 @@ using HNMO.GameLogic.Views.World;
 /// </summary>
 public class HitAction
 {
+    /// <summary>The reach of a bow or crossbow, the same as in the clients.</summary>
+    private const int BowReach = 6;
+
+    /// <summary>The reach of all other weapons; the clients use 1.8 fields, with a spear 2.2.</summary>
+    private const int MeleeReach = 3;
+
+    /// <summary>The positions of client and server differ while somebody walks; skills have the same tolerance.</summary>
+    private const int PositionTolerance = 2;
+
     /// <summary>
     /// Hits the specified target by the specified player.
     /// </summary>
@@ -42,6 +51,17 @@ public class HitAction
             }
         }
 
+        if (!player.IsInRange(target.Position, GetReach(player) + PositionTolerance))
+        {
+            // The target's position might be out of sync, so the client gets the current one again, as for skills.
+            if (target is not ISupportWalk { IsWalking: true })
+            {
+                await player.InvokeViewPlugInAsync<IObjectMovedPlugIn>(p => p.ObjectMovedAsync(target, MoveType.Instant)).ConfigureAwait(false);
+            }
+
+            return;
+        }
+
         player.Rotation = lookingDirection;
         var hitInfo = await target.AttackByAsync(player, null, false).ConfigureAwait(false);
         if (hitInfo is not null)
@@ -64,6 +84,11 @@ public class HitAction
 
         await player.ForEachWorldObserverAsync<IShowAnimationPlugIn>(p => p.ShowAnimationAsync(player, attackAnimation, target, lookingDirection), false).ConfigureAwait(false);
     }
+
+    private static int GetReach(Player player)
+        => player.Attributes is { } attributes && (attributes[Stats.IsBowEquipped] > 0 || attributes[Stats.IsCrossBowEquipped] > 0)
+            ? BowReach
+            : MeleeReach;
 
     private async ValueTask<(Skill Skill, bool EffectApplied)?> ApplySkinnedMonstersSkillAsync(Player player, IAttackable target, short skin)
     {

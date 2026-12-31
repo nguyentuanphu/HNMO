@@ -1,0 +1,107 @@
+@page "/custom-modules-status"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+
+@using HNMO.Web.AdminPanel.Auth
+@using HNMO.Web.AdminPanel.Components
+@using HNMO.Web.AdminPanel.Services
+@using Microsoft.AspNetCore.Authorization
+
+<AdminPageTitle>@L("Custom Modules Studio Status", "Trạng thái Studio Module Tùy chỉnh")</AdminPageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@L("Custom Modules Status", "Trạng thái Module Tùy chỉnh")" />
+
+<div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+    <h1 class="mb-0 d-flex align-items-center gap-2">
+        @L("Custom Modules & Hub Studio Launchpad", "Bệ phóng Hub Studio & 5 Module Tùy chỉnh")
+        <InfoTip WhatItChangesEn="Shows read-only active, locked, or expired status for all 5 signed Custom Modules and launches Hub Studio on hnmo.au."
+                 WhatItChangesVi="Hiển thị trạng thái bật, khóa hoặc hết hạn của 5 Module Tùy chỉnh đã ký và mở Hub Studio trên hnmo.au."
+                 ImpactEn="Zero editor code runs locally; signed packs apply safely with fail-closed vanilla fallback."
+                 ImpactVi="Không chạy trình chỉnh sửa cục bộ; gói đã ký áp dụng an toàn và tự hoàn tác nếu tắt."
+                 RequiresRestart="false" />
+    </h1>
+    <a class="btn btn-primary btn-sm"
+       id="open-custom-modules-studio-btn"
+       title="@L("Open Custom Modules Studio on hnmo.au", "Mở Studio Module Tùy chỉnh trên hnmo.au")"
+       href="https://hnmo.au/studio/customs"
+       target="_blank"
+       rel="noopener noreferrer">
+        @L("Open Custom Modules Studio (on Hub)", "Mở Studio Module Tùy chỉnh (trên Hub)")
+    </a>
+</div>
+
+<p class="text-muted mb-3">
+    @L("Author and sign Custom Modules on Hub Studio. Your host server verifies Ed25519 packs fail-closed with zero local editor source.",
+       "Soạn thảo và ký Module Tùy chỉnh trên Hub Studio. Server cục bộ chỉ xác minh chữ ký Ed25519 an toàn, không chứa mã trình chỉnh sửa.")
+</p>
+
+<PageHelp Summary="@L("Inspect the 5 signed Custom Modules, Referral Time-Gate progress, and open Hub Studio on hnmo.au.", "Xem trạng thái 5 Module Tùy chỉnh đã ký, tiến độ Mốc Thời gian Giới thiệu và mở Hub Studio trên hnmo.au.")">
+    <strong>@L("Hub Studio & Custom Modules:", "Hub Studio & Module Tùy chỉnh:")</strong>
+    <ul class="mb-0 mt-1">
+        <li>@L("Zero local editor code: packs are signed on hnmo.au and verified fail-closed.", "Không có trình chỉnh sửa cục bộ: gói được ký trên hnmo.au và xác minh an toàn.")</li>
+    </ul>
+</PageHelp>
+
+<ReferralProgressCard HubEnabled="@this.HubEnabled"
+                      StageIndex="@this.ReferralStageIndex"
+                      ActiveDays="2"
+                      RequiredDays="3"
+                      UptimeHours="16"
+                      RequiredHours="24"
+                      RemainingHours="8" />
+
+<div class="row g-3 mb-3" id="custom-modules-status-grid">
+    @foreach (var mod in this.Modules)
+    {
+        <div class="col-md-6 col-xl-4" data-custom-module-route="@mod.Route">
+            <div class="card h-100">
+                <div class="card-body d-flex flex-column">
+                    <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                        <strong>@L(mod.TitleEn, mod.TitleVi)</strong>
+                        <span class="badge @GetBadgeClass(mod.State)">@GetStateLabel(mod.State)</span>
+                    </div>
+                    <p class="small text-muted flex-grow-1 mb-2">@L(mod.SummaryEn, mod.SummaryVi)</p>
+                    <div class="d-flex gap-2 flex-wrap">
+                        <a class="btn btn-sm btn-outline-primary" href="@mod.Route" title="@L("Open module settings page", "Mở trang cấu hình module")">@L("Open Module", "Mở trang")</a>
+                        <a class="btn btn-sm btn-outline-secondary" href="/admin-guide" title="@L("Open Admin Guide", "Mở Hướng dẫn Admin")">@L("Guide", "Hướng dẫn")</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>Gets or sets whether Hub integration is enabled.</summary>
+    [Parameter]
+    public bool HubEnabled { get; set; }
+
+    /// <summary>Gets or sets the referral stage index.</summary>
+    [Parameter]
+    public int ReferralStageIndex { get; set; } = 2;
+
+    private sealed record ModuleCard(string Route, string TitleEn, string TitleVi, string SummaryEn, string SummaryVi, string State);
+
+    private IReadOnlyList<ModuleCard> Modules =>
+    [
+        new("/custom-ranks", "Custom Ranks & Titles", "Danh hiệu tùy chỉnh", "EN/VI nameplate titles and PvM bonuses.", "Danh hiệu hiển thị và chỉ số PvM.", this.HubEnabled ? "active" : "locked"),
+        new("/talismans", "Talismans & Figurines", "Bùa & Tượng cộng chỉ số", "Passive inventory talismans and stat caps.", "Bùa thụ động trong hành trang và giới hạn.", this.HubEnabled ? "active" : "locked"),
+        new("/mounts", "Mount Chain (Shift+U)", "Chuỗi thú cưỡi (Shift+U)", "Golden Boss shards and Shift+U crafting.", "Mảnh Boss Hoàng Kim và ghép Shift+U.", this.HubEnabled ? "active" : "locked"),
+        new("/marriage", "Marriage System (/marry)", "Hệ thống Kết hôn (/marry)", "Devias ceremony, couple buffs, and warp.", "Nghi lễ Devias, buff cặp đôi và dịch chuyển.", this.HubEnabled ? "active" : "expired"),
+        new("/leftovers", "Combining Leftovers (Shift+O)", "Đổi đồ dư & Nâng hộp (Shift+O)", "Surplus item recycling into reward boxes.", "Ghép đồ dư thành hộp phần thưởng.", this.HubEnabled ? "active" : "locked"),
+    ];
+
+    private static string GetBadgeClass(string state) => state switch
+    {
+        "active" => "text-bg-success",
+        "expired" => "text-bg-warning",
+        _ => "text-bg-secondary",
+    };
+
+    private static string GetStateLabel(string state) => state switch
+    {
+        "active" => L("Active", "Đang bật"),
+        "expired" => L("Expired", "Hết hạn"),
+        _ => L("Locked", "Đang khóa"),
+    };
+
+    private static string L(string en, string vi) => Wave6HubBrainI18nCatalog.L(en, vi);
+}

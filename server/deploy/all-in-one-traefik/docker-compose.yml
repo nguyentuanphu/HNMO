@@ -21,8 +21,8 @@ services:
       HNMO_DB_MAX_CONNECTIONS: "300"
       # The admin panel's key ring stays on the mounted volume below.
       AdminPanel__Auth__DataProtectionKeyPath: /app/data-protection-keys
-      # Optional bootstrap admin panel user. Without it, the admin panel is reachable
-      # without a login until the first user has been created within the panel itself.
+      # The first user of the admin panel. The panel lets nobody in without a login, and the first user
+      # can only be created on the host computer itself, so set both before the first start.
       HNMO_ADMIN_USER: ${HNMO_ADMIN_USER:-}
       HNMO_ADMIN_PASSWORD: ${HNMO_ADMIN_PASSWORD:-}
       # Optional base32 TOTP secret, if the bootstrap user should require a second factor.
@@ -51,7 +51,7 @@ services:
     networks:
       - proxy
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - dbdata:/var/lib/postgresql #store data on volume
 

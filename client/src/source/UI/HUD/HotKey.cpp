@@ -27,7 +27,10 @@
 #endif // KJH_ADD_INGAMESHOP_UI_SYSTEM
 
 #include "MUHelper/MuHelper.h"
+#include "GameLogic/DevQa/DevQaBotStudio.h"
 #include "Render/RmlUi/RmlUiRuntime.h"
+#include "UI/QoL/EquipmentInspectWindow.h"
+#include "UI/QoL/EventsTimetableWindow.h"
 
 using namespace SEASON3B;
 using namespace mu::ui::window;
@@ -145,8 +148,31 @@ bool mu::ui::window::CHotKey::UpdateMouseEvent()
 
 bool mu::ui::window::CHotKey::UpdateKeyEvent()
 {
+    if (mu::ui::window::IsPress(VK_F9) && GameLogic::DevQa::GlobalDevQaBotDriver().HandleToggleHotkeyF9())
+    {
+        PlayBuffer(SOUND_CLICK01);
+        return false;
+    }
+
+    if (mu::ui::window::IsPress(VK_F8) && UI::QoL::GlobalEventsTimetableWindow().HandleToggleHotkeyF8())
+    {
+        PlayBuffer(SOUND_CLICK01);
+        return false;
+    }
+
     if (mu::ui::window::IsPress(VK_ESCAPE) == true)
     {
+        if (UI::QoL::GlobalEquipmentInspectWindow().HandleKeyEscape())
+        {
+            PlayBuffer(SOUND_CLICK01);
+            return false;
+        }
+        if (UI::QoL::GlobalEventsTimetableWindow().IsOpen())
+        {
+            UI::QoL::GlobalEventsTimetableWindow().CloseWindow();
+            PlayBuffer(SOUND_CLICK01);
+            return false;
+        }
         if (mu::ui::hnmo::CloseHnmoWindows())
         {
             PlayBuffer(SOUND_CLICK01);

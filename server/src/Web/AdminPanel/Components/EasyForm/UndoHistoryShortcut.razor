@@ -1,0 +1,31 @@
+@using HNMO.Web.AdminPanel.Operations
+@using Microsoft.AspNetCore.Components.Web
+
+<div class="hnmo-undo-shortcut-scope" @onkeydown="HandleKeyDown">
+    @ChildContent
+</div>
+
+@code {
+    /// <summary>Gets or sets the child content wrapped by the shortcut scope.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>Gets or sets the callback invoked when <c>Alt+Shift+Z</c> opens the Restore History drawer.</summary>
+    [Parameter]
+    public EventCallback OnOpenHistoryDrawer { get; set; }
+
+    private async Task HandleKeyDown(KeyboardEventArgs args)
+    {
+        var decision = UndoShortcutGuard.EvaluateShortcut(new UndoShortcutGuard.UndoKeyEvent(
+            Key: args.Key ?? string.Empty,
+            CtrlKey: args.CtrlKey,
+            MetaKey: args.MetaKey,
+            AltKey: args.AltKey,
+            ShiftKey: args.ShiftKey));
+
+        if (decision.OpenHistoryDrawer && this.OnOpenHistoryDrawer.HasDelegate)
+        {
+            await this.OnOpenHistoryDrawer.InvokeAsync();
+        }
+    }
+}

@@ -58,6 +58,127 @@ internal static class DatabaseRestoreCoordinator
                ? AllowedDatabaseNames.Contains(name)
                : BuildAllowedDatabaseNames(baseDatabaseName).Contains(name));
 
+    public sealed record BackupDatabaseNameMismatch(
+        string BackupDatabaseName,
+        string ConfiguredDatabaseName,
+        string CombinedMessage);
+
+    public static async Task<BackupDatabaseNameMismatch?> CheckBackupDatabaseNameMismatchAsync(
+        string saveDir,
+        string fileName,
+        string? configuredBaseDatabaseName,
+        CancellationToken cancellationToken)
+    {
+        var configuredBase = string.IsNullOrWhiteSpace(configuredBaseDatabaseName)
+            ? MainDatabaseName
+            : configuredBaseDatabaseName.Trim();
+        var allowed = new HashSet<string>(StringComparer.Ordinal)
+        {
+            configuredBase,
+            $"{configuredBase}_s6",
+            $"{configuredBase}_s9",
+            $"{configuredBase}_arena",
+            $"{configuredBase}_classic",
+        };
+        if (string.Equals(configuredBase, MainDatabaseName, StringComparison.Ordinal))
+        {
+            allowed.Add("classic");
+        }
+
+        var zipPath = Path.Combine(saveDir, "backups", fileName);
+        var databases = ControlOperations.ReadBackupDatabases(zipPath);
+        if ((databases is null
+                || databases.Count == 0
+                || (databases.Count == 1 && string.Equals(databases[0], MainDatabaseName, StringComparison.Ordinal)))
+            && ControlOperations.BackupArchiveContainsDatabaseSql(saveDir, fileName))
+        {
+            var found = new List<string>();
+            try
+            {
+                await ControlOperations.InspectBackupDatabaseSqlAsync(
+                    saveDir,
+                    fileName,
+                    async openStream =>
+                    {
+                        using var stream = openStream();
+                        await ScanStreamBySectionAsync(
+                            stream,
+                            db =>
+                            {
+                                found.Add(db);
+                                return ValueTask.CompletedTask;
+                            },
+                            _ => ValueTask.CompletedTask,
+                            (_, _) => ValueTask.CompletedTask,
+                            cancellationToken).ConfigureAwait(false);
+                    },
+                    encryptionKey: null,
+                    allowLegacyUnverified: true).ConfigureAwait(false);
+                databases = found;
+            }
+            catch (Exception ex) when (ex is InvalidDataException or System.Security.Cryptography.CryptographicException)
+            {
+                // Encrypted legacy archive without readable sections: let normal restore path handle key/validation.
+                return null;
+            }
+        }
+
+        if (databases is null || databases.Count == 0)
+        {
+            return null;
+        }
+
+        var looksLikeHnmoBackup = databases.Any(db =>
+            string.Equals(db, MainDatabaseName, StringComparison.Ordinal)
+            || string.Equals(db, "classic", StringComparison.Ordinal)
+            || db.EndsWith("_s6", StringComparison.Ordinal)
+            || db.EndsWith("_s9", StringComparison.Ordinal)
+            || db.EndsWith("_arena", StringComparison.Ordinal)
+            || db.EndsWith("_classic", StringComparison.Ordinal));
+        if (!looksLikeHnmoBackup)
+        {
+            return null;
+        }
+
+        var mismatched = databases.Where(db => !allowed.Contains(db)).ToList();
+        if (mismatched.Count == 0)
+        {
+            return null;
+        }
+
+        var backupBase = InferBaseDatabaseName(databases, mismatched[0]);
+        var combined =
+            $"This backup uses database name '{backupBase}', while this server is configured with DatabaseName '{configuredBase}'. " +
+            $"Set DatabaseName to '{backupBase}' or restore a backup created for '{configuredBase}'. / " +
+            $"Bản sao lưu này dùng tên cơ sở dữ liệu '{backupBase}', trong khi server đang cấu hình DatabaseName '{configuredBase}'. " +
+            $"Hãy đặt DatabaseName thành '{backupBase}' hoặc khôi phục bản sao lưu của '{configuredBase}'.";
+        return new BackupDatabaseNameMismatch(backupBase, configuredBase, combined);
+    }
+
+    private static string InferBaseDatabaseName(IReadOnlyList<string> databases, string fallbackDb)
+    {
+        foreach (var db in databases)
+        {
+            if (!db.EndsWith("_s6", StringComparison.Ordinal)
+                && !db.EndsWith("_s9", StringComparison.Ordinal)
+                && !db.EndsWith("_arena", StringComparison.Ordinal)
+                && !db.EndsWith("_classic", StringComparison.Ordinal))
+            {
+                return db;
+            }
+        }
+
+        foreach (var suffix in new[] { "_s6", "_s9", "_arena", "_classic" })
+        {
+            if (fallbackDb.EndsWith(suffix, StringComparison.Ordinal) && fallbackDb.Length > suffix.Length)
+            {
+                return fallbackDb[..^suffix.Length];
+            }
+        }
+
+        return fallbackDb;
+    }
+
     public static async Task<IReadOnlyList<string>> DiscoverHnmoDatabasesAsync(
         string psqlPath,
         int port,
@@ -197,6 +318,51 @@ internal static class DatabaseRestoreCoordinator
         return targets.Count > 0 ? targets : null;
     }
 
+    /// <summary>
+    /// Checks the whole database part of a backup with <see cref="DatabaseDumpGuard"/>.
+    /// </summary>
+    /// <param name="stream">The database part of the backup.</param>
+    /// <param name="isMultiSection">Whether it has one section for each database.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <exception cref="InvalidDataException">The backup is refused.</exception>
+    public static async Task CheckDumpAsync(Stream stream, bool isMultiSection, CancellationToken cancellationToken)
+    {
+        DatabaseDumpGuard? guard = null;
+        if (isMultiSection)
+        {
+            await ScanStreamBySectionAsync(
+                stream,
+                onBeginSection: _ =>
+                {
+                    guard = new DatabaseDumpGuard();
+                    return ValueTask.CompletedTask;
+                },
+                onEndSection: _ =>
+                {
+                    guard?.EndSection();
+                    guard = null;
+                    return ValueTask.CompletedTask;
+                },
+                onSqlSlice: (slice, _) =>
+                {
+                    guard?.Add(slice.Span);
+                    return ValueTask.CompletedTask;
+                },
+                cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        guard = new DatabaseDumpGuard();
+        var buffer = new byte[64 * 1024];
+        int read;
+        while ((read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+        {
+            guard.Add(buffer.AsSpan(0, read));
+        }
+
+        guard.EndSection();
+    }
+
     public static async Task<bool> ExecuteBackupRestoreAfterStopAsync(
         string fullSaveDir,
         string fileName,
@@ -257,6 +423,10 @@ internal static class DatabaseRestoreCoordinator
                     {
                         await using var s = open();
                         sectionDatabases = await InspectDumpSectionsAsync(s, cancellationToken, baseDatabaseName).ConfigureAwait(false);
+
+                        // Read to its end before anything is changed: only what a dump of an HNMO database consists of.
+                        await using var whole = open();
+                        await CheckDumpAsync(whole, sectionDatabases is not null, cancellationToken).ConfigureAwait(false);
                     },
                     encryptionKey: null,
                     allowLegacyUnverified: allowLegacyUnverified).ConfigureAwait(false);
@@ -528,7 +698,8 @@ internal static class DatabaseRestoreCoordinator
                 (stdin, ct) => CopyStreamStrippingBomAsync(restoreStream, stdin, ct),
                 cancellationToken,
                 host,
-                username).ConfigureAwait(false);
+                username,
+                baseDatabaseName).ConfigureAwait(false);
         }
         else
         {

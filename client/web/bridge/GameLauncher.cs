@@ -986,7 +986,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 const string NoRoleEn = "The configured PostgreSQL user cannot create roles on this server, so all seasons are starting with the host login as before.";
                 const string NoRoleVi = "Tài khoản PostgreSQL hiện tại không có quyền tạo vai trò trên server này, nên các season đang khởi động bằng tài khoản server như trước đây.";
                 SeasonDatabaseLoginStore.RecordFallbackNotice(this.SaveFullPath, fallbackScope, NoRoleEn, NoRoleVi);
-                start.Environment[SeasonDatabaseLogins.FallbackNoticeVariableName] = "1";
+                this.ApplyHostLoginFallback(start, live);
                 return;
             }
         }
@@ -995,7 +995,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             var checkEn = $"{seasonLabel}: per-season database login check fell back to the host login ({ex.GetType().Name}); check the logs.";
             var checkVi = $"{seasonLabel}: kiểm tra đăng nhập cơ sở dữ liệu riêng theo season tạm quay về tài khoản server ({ex.GetType().Name}); hãy xem nhật ký.";
             SeasonDatabaseLoginStore.RecordFallbackNotice(this.SaveFullPath, fallbackScope, checkEn, checkVi);
-            start.Environment[SeasonDatabaseLogins.FallbackNoticeVariableName] = "1";
+            this.ApplyHostLoginFallback(start, live);
             return;
         }
 
@@ -1020,9 +1020,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                     var prepEn = $"{seasonLabel}: owner database preparation did not finish cleanly; running with the host login for this start.";
                     var prepVi = $"{seasonLabel}: bước chuẩn bị cơ sở dữ liệu bằng tài khoản chủ chưa hoàn tất; tạm dùng tài khoản server ở lần khởi động này.";
                     SeasonDatabaseLoginStore.RecordFallbackNotice(this.SaveFullPath, fallbackScope, prepEn, prepVi);
-                    start.Environment[SeasonDatabaseLogins.FallbackNoticeVariableName] = "1";
-                    start.Environment.Remove(SeasonDatabaseLogins.SeasonUserVariableName);
-                    start.Environment.Remove(SeasonDatabaseLogins.SeasonPasswordVariableName);
+                    this.ApplyHostLoginFallback(start, live);
                     return;
                 }
 
@@ -1060,16 +1058,22 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             var noRoleEn = outcome.FallbackReasonEn ?? "The configured PostgreSQL user cannot create roles on this server, so all seasons are starting with the host login as before.";
             var noRoleVi = outcome.FallbackReasonVi ?? "Tài khoản PostgreSQL hiện tại không có quyền tạo vai trò trên server này, nên các season đang khởi động bằng tài khoản server như trước đây.";
             SeasonDatabaseLoginStore.RecordFallbackNotice(this.SaveFullPath, fallbackScope, noRoleEn, noRoleVi);
-            start.Environment[SeasonDatabaseLogins.FallbackNoticeVariableName] = "1";
+            this.ApplyHostLoginFallback(start, live);
             return;
         }
 
         var en = outcome.FallbackReasonEn ?? $"{seasonLabel}: per-season database login verification failed for '{targetRole}'; running with the host login for this start.";
         var vi = outcome.FallbackReasonVi ?? $"{seasonLabel}: xác minh đăng nhập cơ sở dữ liệu riêng cho '{targetRole}' thất bại; tạm dùng tài khoản server ở lần khởi động này.";
         SeasonDatabaseLoginStore.RecordFallbackNotice(this.SaveFullPath, fallbackScope, en, vi);
+        this.ApplyHostLoginFallback(start, live);
+    }
+
+    private void ApplyHostLoginFallback(ProcessStartInfo start, HostSettings live)
+    {
+        var ownerUser = string.IsNullOrWhiteSpace(live.DatabaseUser) ? "postgres" : live.DatabaseUser.Trim();
         start.Environment[SeasonDatabaseLogins.FallbackNoticeVariableName] = "1";
-        start.Environment.Remove(SeasonDatabaseLogins.SeasonUserVariableName);
-        start.Environment.Remove(SeasonDatabaseLogins.SeasonPasswordVariableName);
+        start.Environment[SeasonDatabaseLogins.SeasonUserVariableName] = ownerUser;
+        start.Environment[SeasonDatabaseLogins.SeasonPasswordVariableName] = this.CurrentDatabasePassword();
     }
 
     private static bool IsFakeServerBinary(string? serverProgram)
@@ -1115,14 +1119,16 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         }
     }
 
-    private async Task<bool> RunOwnerPrepareDatabaseStepAsync(
+    internal async Task<bool> RunOwnerPrepareDatabaseStepAsync(
         string? seasonKey,
         bool isSharedHost,
         bool passInitWorld,
         bool splitSeasonSix,
         string? gameAddress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        TimeSpan? timeoutOverride = null)
     {
+        Process? proc = null;
         try
         {
             var serverDirectory = this.Full(options.ServerPath);
@@ -1171,14 +1177,14 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 }
             }
 
-            using var proc = Process.Start(start);
+            proc = Process.Start(start);
             if (proc is null)
             {
                 return false;
             }
 
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeoutCts.CancelAfter(TimeSpan.FromMinutes(3));
+            timeoutCts.CancelAfter(timeoutOverride ?? TimeSpan.FromMinutes(3));
             var stdOutTask = proc.StandardOutput.ReadToEndAsync(timeoutCts.Token);
             var stdErrTask = proc.StandardError.ReadToEndAsync(timeoutCts.Token);
             await proc.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
@@ -1194,8 +1200,32 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         }
         catch (Exception ex) when (ex is OperationCanceledException or InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
         {
+            if (proc is not null)
+            {
+                TerminateProcessBestEffort(proc);
+            }
+
             logger.LogWarning(ex, "Owner database preparation step failed.");
             return false;
+        }
+        finally
+        {
+            proc?.Dispose();
+        }
+    }
+
+    private static void TerminateProcessBestEffort(Process proc)
+    {
+        try
+        {
+            if (!proc.HasExited)
+            {
+                proc.Kill(entireProcessTree: true);
+                proc.WaitForExit(2_000);
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or System.ComponentModel.Win32Exception)
+        {
         }
     }
 
@@ -4760,6 +4790,31 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                     Error: ex.Message);
             }
 
+            if (allowDatabaseRestore)
+            {
+                var mismatch = await DatabaseRestoreCoordinator.CheckBackupDatabaseNameMismatchAsync(
+                    fullSaveDir,
+                    fileName,
+                    this.SharedDatabaseName(),
+                    cancellationToken).ConfigureAwait(false);
+                if (mismatch is not null)
+                {
+                    logger.LogWarning(
+                        "Aborted backup restore of {File}: backup uses database name '{BackupDb}' but server DatabaseName is '{ConfiguredDb}'.",
+                        fileName,
+                        mismatch.BackupDatabaseName,
+                        mismatch.ConfiguredDatabaseName);
+                    return new RestoreExecutionOutcome(
+                        Ok: false,
+                        DbRestored: false,
+                        StatusCode: StatusCodes.Status409Conflict,
+                        ErrorKey: "restoreDatabaseNameMismatch",
+                        Error: mismatch.CombinedMessage,
+                        BackupDatabaseName: mismatch.BackupDatabaseName,
+                        ConfiguredDatabaseName: mismatch.ConfiguredDatabaseName);
+                }
+            }
+
             var stopReport = await this.StopForRestoreUnlockedAsync().ConfigureAwait(false);
             if (!stopReport.AllRealmsExited || this.AnyRealmProcessRunning())
             {
@@ -5356,7 +5411,25 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
     internal Func<string?, ILogger?, bool> OpenBrowserForTest { get; set; } = OpenBrowser;
 
+    internal Func<bool>? IsConsoleWindowForTest { get; set; }
+
     internal bool ShouldOpenBrowserOnStart => false;
+
+    internal bool IsConsoleWindow() =>
+        this.IsConsoleWindowForTest?.Invoke()
+        ?? (!options.HeadlessNoBrowser && !options.NoBrowser && InteractiveConsole && !Console.IsInputRedirected);
+
+    internal static string BuildConsoleAdminUrl(string adminUrl, bool firstRun, string? hostToken)
+    {
+        var baseUrl = adminUrl.TrimEnd('/');
+        if (!firstRun)
+        {
+            return $"{baseUrl}/server-control";
+        }
+
+        var url = $"{baseUrl}/create-host-account";
+        return string.IsNullOrWhiteSpace(hostToken) ? url : $"{url}#host={hostToken.Trim()}";
+    }
 
     internal static bool ShouldSuppressBrowserHeadless(string[] args, string? noBrowserEnv)
     {
@@ -7866,7 +7939,9 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 logger.LogWarning("{English} {EnglishNext} {Vietnamese} {VietnameseNext}", completion.En, next.En, completion.Vi, next.Vi);
             }
 
-            var primaryAdminUrl = this.PrimaryAdminUrl;
+            var primaryAdminUrl = this.IsStandaloneSharedHostMode()
+                ? options.AdminUrl.TrimEnd('/')
+                : ResolveHostAdminUrl(options, LoadLiveHostSettings(options), primarySeason);
             progress.Complete(completion.En);
             ActiveProgress = null;
             this._progress = null;
@@ -7878,9 +7953,11 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             var playUrl = options.OpenBrowserUrl ?? $"http://localhost:{options.WebPort}/";
             logger.LogInformation("{State}. Play: {Play}  Admin panel: {Admin} (this computer only)", closedSeasons.Count == 0 ? "HNMO is ready" : "HNMO is running", playUrl, adminControlUrl);
             var firstRun = !this.HasHostAccountReady();
-            const bool opened = false;
-            // The last lines of the window: the exact addresses, with no browser auto-open.
-            foreach (var line in ReadyLines(firstRun, firstRun ? adminSetupUrl : adminControlUrl, playUrl, primaryAdminUrl, opened))
+            var consoleWindow = this.IsConsoleWindow();
+            var opened = firstRun && consoleWindow
+                && this.OpenBrowserForTest(BuildConsoleAdminUrl(primaryAdminUrl, firstRun: true, options.HostSetupToken), logger);
+            // The last lines of the window: the exact addresses (never the host token).
+            foreach (var line in ReadyLines(firstRun, firstRun ? adminSetupUrl : adminControlUrl, playUrl, primaryAdminUrl, opened, consoleWindow))
             {
                 Console.WriteLine(line);
                 logger.LogInformation(LauncherConsoleLoggerProvider.ProgressEvent, "{Line}", line);
@@ -7929,12 +8006,34 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     }
 
     /// <summary>The last lines of the start window: where to go next (first run: Google-first / offline host sign-up).</summary>
-    internal static IReadOnlyList<string> ReadyLines(bool firstRun, string controlUrl, string? playUrl, string adminUrl, bool browserOpened)
+    internal static IReadOnlyList<string> ReadyLines(bool firstRun, string controlUrl, string? playUrl, string adminUrl, bool browserOpened, bool consoleShortcutAvailable = false)
     {
         var lines = new List<string>();
         if (!browserOpened)
         {
-            lines.Add("No browser opened by itself. Open the address below yourself (copy it into your browser).");
+            if (consoleShortcutAvailable)
+            {
+                lines.Add(firstRun
+                    ? "No browser could be opened automatically. Press O in this window to open the sign-up page (or open it from the HNMO icon next to the clock)."
+                    : "No browser opened by itself. Press O in this window to open the admin panel.");
+                lines.Add(firstRun
+                    ? "Không tự mở được trình duyệt. Nhấn phím O trong cửa sổ này để mở trang đăng ký (hoặc mở từ biểu tượng HNMO cạnh đồng hồ)."
+                    : "Không tự mở trình duyệt. Nhấn phím O trong cửa sổ này để mở trang quản trị.");
+            }
+            else
+            {
+                lines.Add("No browser opened by itself. Open the address below yourself (copy it into your browser).");
+            }
+        }
+        else if (firstRun)
+        {
+            lines.Add("Opened the host sign-up page in your browser (Google-first, or offline host link on the page).");
+            lines.Add("Đã mở trang đăng ký chủ server trên trình duyệt (Google trước, hoặc liên kết ngoại tuyến trên trang).");
+            if (consoleShortcutAvailable)
+            {
+                lines.Add("Press O in this window to open the admin panel again.");
+                lines.Add("Nhấn phím O trong cửa sổ này để mở lại trang quản trị.");
+            }
         }
 
         if (firstRun)
@@ -10926,7 +11025,9 @@ internal sealed record RestoreExecutionOutcome(
     bool DbRestored,
     int StatusCode,
     string? ErrorKey,
-    string? Error);
+    string? Error,
+    string? BackupDatabaseName = null,
+    string? ConfiguredDatabaseName = null);
 
 internal sealed record ControlOperationResult(
     string OperationId,

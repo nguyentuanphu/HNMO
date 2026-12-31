@@ -81,8 +81,8 @@ public class RageFighterDoubleWieldDamageTests
 
         var character = PlayerTestHelper.CreateCharacter(gameContext);
         character.CharacterClass = this._configuration.CharacterClasses.Single(c => c.Number == (byte)classNumber);
-        character.Attributes.First(a => a.Definition == Stats.BaseStrength).Value = 100;
-        character.Attributes.First(a => a.Definition == Stats.BaseAgility).Value = 100;
+        character.Attributes.First(a => a.Definition == Stats.BaseStrength).Value = 500;
+        character.Attributes.First(a => a.Definition == Stats.BaseAgility).Value = 500;
         character.Attributes.First(a => a.Definition == Stats.BaseVitality).Value = 100;
         character.Attributes.First(a => a.Definition == Stats.BaseEnergy).Value = 100;
 

@@ -796,3 +796,26 @@ TEST_CASE("Item database rule data follows editor changes [data][items]")
     database.Build(std::vector<ItemDefinition>{MakeItem(SwordGroup, 0, "Kris")});
     CHECK(valuableTypes().empty());
 }
+
+TEST_CASE("Season 9 item overrides adjust Cape of Lord level requirement and keep defense 15 [data][items]")
+{
+    ItemDefinition cape = MakeItem(13, 30, "Cape of Lord");
+    cape.level = 180;
+    cape.defense = 15;
+    cape.requirements.level = 180;
+
+    ItemDatabase database;
+    database.Build(std::vector<ItemDefinition>{cape});
+
+    ApplySeasonNineItemOverrides(database, true);
+    const ItemDefinition* s9Cape = database.Find(13, 30);
+    REQUIRE(s9Cape != nullptr);
+    CHECK(s9Cape->requirements.level == 150);
+    CHECK(s9Cape->defense == 15);
+
+    ApplySeasonNineItemOverrides(database, false);
+    const ItemDefinition* s6Cape = database.Find(13, 30);
+    REQUIRE(s6Cape != nullptr);
+    CHECK(s6Cape->requirements.level == 180);
+    CHECK(s6Cape->defense == 15);
+}

@@ -1,10 +1,17 @@
-@page "/login-limits"
+﻿@page "/login-limits"
 @using System.Globalization
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
 <AdminPageTitle>@L("Login limits", "Giới hạn đăng nhập")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Login limits", "Giới hạn đăng nhập")" />
-<h1>@L("Login limits", "Giới hạn đăng nhập")</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@L("Login limits", "Giới hạn đăng nhập")</h1>
+    <InfoTip WhatItChangesEn="Sets max game windows per IP and per PC, host loopback exemption, and IP allowlist exceptions."
+             WhatItChangesVi="Đặt giới hạn số cửa sổ game tối đa mỗi IP và mỗi máy, miễn trừ server và ngoại lệ IP."
+             ImpactEn="Automatically activates Anti-Cheat IP/PC enforcement immediately upon saving."
+             ImpactVi="Tự động kích hoạt kiểm tra giới hạn IP/PC của Anti-Cheat ngay sau khi lưu."
+             RequiresRestart="false" />
+</div>
 <PageHelp Text="@L("One place for game window limits per IP and per PC, host exemption, IP exceptions, and whether players over a limit are only marked or blocked. Computers set up from one copied disk image can share one id and then count as one computer. An exception for their address avoids that.", "Một nơi duy nhất để đặt giới hạn cửa sổ game theo IP và theo máy, miễn trừ máy chạy HNMO, ngoại lệ IP và chọn chỉ đánh dấu hay chặn người chơi vượt giới hạn. Các máy cài từ cùng một bản sao ổ đĩa có thể trùng mã máy và khi đó được tính là một máy. Thêm ngoại lệ cho địa chỉ của các máy đó để tránh việc này.")" />
 
 <div class="alert alert-info d-flex flex-wrap gap-3 align-items-center mb-2" id="login-limits-right-now" role="status">

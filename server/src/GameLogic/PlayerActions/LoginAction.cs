@@ -273,7 +273,8 @@ public class LoginAction
             var status = await Seasons.SeasonSharedAccounts.MirrorDetailedAsync(
                 store,
                 () => player.GameContext.PersistenceContextProvider.CreateNewPlayerContext(player.GameContext.Configuration),
-                username).ConfigureAwait(false);
+                username,
+                takeCoins: false).ConfigureAwait(false);
             switch (status)
             {
                 case Seasons.SharedAccountMirrorStatus.NotApplicable:
@@ -355,6 +356,9 @@ public class LoginAction
             maximumPlayers);
         return null;
     }
+
+    /// <summary>Template accounts can be logged in several times at once, so each session has its own name in the folder's list.</summary>
+    private static string TemplatePlace(string username) => $"{username}*{Guid.NewGuid():N}";
 
     private static bool TryAdmitLicensed(Player player, string username)
     {
@@ -591,6 +595,12 @@ public class LoginAction
 
             try
             {
+                if (HNMO.Persistence.SharedAccountStore.Current is { } store && !account.IsTemplate && !account.IsBot)
+                {
+                    // Not earlier: a refused login must not touch the coins of the session which holds the account.
+                    await Seasons.SeasonSharedAccounts.TakeSharedCoinsAsync(store, account).ConfigureAwait(false);
+                }
+
                 await this.FinishLoginAsync(player, username, account).ConfigureAwait(false);
                 RecordLastLogin(player, account.LoginName);
             }
@@ -795,7 +805,7 @@ public class LoginAction
                 }
 
                 // The folder's licensed player limit, before the offline session is stopped (see LicensedPlayerLimit).
-                if (!offlinePlayer.IsTemplatePlayer && offlinePlayer.Account is not { IsBot: true } && !TryAdmitLicensed(player, username))
+                if (!TryAdmitLicensed(player, isTemplateOffline ? TemplatePlace(username) : username))
                 {
                     return await RefuseBecauseFullAsync(player, context).ConfigureAwait(false);
                 }
@@ -924,8 +934,8 @@ public class LoginAction
                 return await RefuseBecauseFullAsync(player, context).ConfigureAwait(false);
             }
 
-            // The folder's licensed player limit (see LicensedPlayerLimit); bots and templates don't count.
-            if (!loadedAccount.IsBot && !loadedAccount.IsTemplate && !TryAdmitLicensed(player, username))
+            // The folder's licensed player limit (see LicensedPlayerLimit); whoever logs in from a client counts.
+            if (!TryAdmitLicensed(player, loadedAccount.IsTemplate ? TemplatePlace(username) : username))
             {
                 return await RefuseBecauseFullAsync(player, context).ConfigureAwait(false);
             }

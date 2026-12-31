@@ -86,6 +86,9 @@ public sealed class CombatHandler
     private readonly ConditionalSkillSlot[] _conditionalSkillSlots;
 
     private IAttackable? _currentTarget;
+
+    /// <summary>Gets the currently locked combat target (exposed for tests).</summary>
+    internal IAttackable? CurrentTarget => this._currentTarget;
     private int _nearbyMonsterCount;
     private int _targetsAroundCurrent = 1;
     private int _currentComboStep;
@@ -97,6 +100,7 @@ public sealed class CombatHandler
     private bool _tickBestSkillComputed;
 
     private DateTime _engageAtUtc = DateTime.MinValue;
+    private readonly TimeProvider _timeProvider;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="CombatHandler"/> class.
@@ -105,10 +109,16 @@ public sealed class CombatHandler
     /// <param name="config">The auto-play helper settings.</param>
     /// <param name="movementHandler">The movement handler.</param>
     public CombatHandler(OfflinePlayer player, IMuHelperSettings? config, MovementHandler movementHandler)
+        : this(player, config, movementHandler, TimeProvider.System)
+    {
+    }
+
+    internal CombatHandler(OfflinePlayer player, IMuHelperSettings? config, MovementHandler movementHandler, TimeProvider timeProvider)
     {
         this._player = player;
         this._config = config;
         this._movementHandler = movementHandler;
+        this._timeProvider = timeProvider;
         this._conditionalSkillSlots = config is null ? [] :
         [
             new ConditionalSkillSlot(config.ActivationSkill1Id, config.Skill1UseTimer, config.DelayMinSkill1, config.Skill1UseCondition, config.Skill1ConditionAttacking, config.Skill1SubCondition),
@@ -205,12 +215,13 @@ public sealed class CombatHandler
         // a player's own offline session must hunt exactly as fast as it always did.
         if (this.IsBot)
         {
+            var now = this._timeProvider.GetUtcNow().UtcDateTime;
             if (!ReferenceEquals(previousTarget, this._currentTarget))
             {
-                this._engageAtUtc = DateTime.UtcNow + this.ShortenForTestRun(TimeSpan.FromMilliseconds(Rand.NextInt(250, 900)));
+                this._engageAtUtc = now + this.ShortenForTestRun(TimeSpan.FromMilliseconds(Rand.NextInt(250, 900)));
             }
 
-            if (DateTime.UtcNow < this._engageAtUtc)
+            if (now < this._engageAtUtc)
             {
                 this._player.Rotation = this._player.GetDirectionTo(this._currentTarget);
                 return;
@@ -231,7 +242,7 @@ public sealed class CombatHandler
                 // across a wall or river. Blacklist it briefly and drop it, so the bot picks another
                 // target (or moves on) instead of standing in front of the obstacle forever.
                 this._unreachableTargetId = this._currentTarget.Id;
-                this._unreachableTargetUntilUtc = DateTime.UtcNow + this.ShortenForTestRun(UnreachableTargetBlacklistDuration);
+                this._unreachableTargetUntilUtc = this._timeProvider.GetUtcNow().UtcDateTime + this.ShortenForTestRun(UnreachableTargetBlacklistDuration);
                 this._currentTarget = null;
                 this._approachFailures = 0;
             }
@@ -365,9 +376,26 @@ public sealed class CombatHandler
         }
 
         var targets = this.GetAttackableTargetsInHuntingRange().ToList();
-        if (this.IsBot
+        if (this._currentTarget is Monster lockedMonster
+            && this._player.GetDistanceTo(lockedMonster) >= 5
+            && HasMoreThanThirtyPercentHealth(lockedMonster))
+        {
+            var meleeThreat = targets
+                .OfType<Monster>()
+                .Where(m => !ReferenceEquals(m, lockedMonster)
+                            && m.GetDistanceTo(this._player) <= 2
+                            && (m.Id != this._unreachableTargetId || DateTime.UtcNow >= this._unreachableTargetUntilUtc))
+                .OrderBy(m => m.GetDistanceTo(this._player))
+                .FirstOrDefault();
+            if (meleeThreat is not null)
+            {
+                this._currentTarget = meleeThreat;
+            }
+        }
+
+        if (this._currentTarget is null
+            && this.IsBot
             && Bots.BotTeamPlay.GetSharedTarget(this._player) is { } sharedTarget
-            && !ReferenceEquals(sharedTarget, this._currentTarget)
             && targets.Contains(sharedTarget)
             && (sharedTarget.Id != this._unreachableTargetId || DateTime.UtcNow >= this._unreachableTargetUntilUtc))
         {
@@ -501,6 +529,7 @@ public sealed class CombatHandler
                && !target.IsAtSafezone()
                && !target.IsTeleporting
                && (target.IsInRange(this.OriginPosition, this.HuntingRange)
+                   || (target is Monster && target.IsInRange(this._player.Position, this.HuntingRange))
                    || ReferenceEquals(target, this.GetCounterAttackTarget()));
     }
 
@@ -558,7 +587,48 @@ public sealed class CombatHandler
             return true;
         }
 
+        if (this.IsBot && this.IsAssistingHumanPartyMember())
+        {
+            // When assisting a human party member on their chosen map, relax the solo safe-level
+            // cap so the party bot fights alongside the player instead of idling and only buffing.
+            return true;
+        }
+
         return IsSafeTarget(this._player, monster.Definition);
+    }
+
+    private bool IsAssistingHumanPartyMember()
+    {
+        if (this._player.Party is not { } party || this._player.CurrentMap is not { } map)
+        {
+            return false;
+        }
+
+        const int humanPartyAssistRange = 14;
+        foreach (var member in party.PartyList)
+        {
+            if (member is Player player
+                && player is not OfflinePlayer
+                && player.IsAlive
+                && ReferenceEquals(player.CurrentMap, map)
+                && player.IsInRange(this._player.Position, humanPartyAssistRange))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool HasMoreThanThirtyPercentHealth(Monster monster)
+    {
+        if (monster.Attributes is not { } attrs)
+        {
+            return true;
+        }
+
+        var maxHp = attrs[Stats.MaximumHealth];
+        return maxHp <= 0 || (attrs[Stats.CurrentHealth] / maxHp) > 0.30;
     }
 
     private async ValueTask ExecutePhysicalAttackAsync(IAttackable target)

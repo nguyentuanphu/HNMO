@@ -119,7 +119,7 @@ internal class ItemAuctionTests
     }
 
     [Test]
-    public async Task Claim_DeliversToGremoryCaseWhenBagIsFull_AndRespectsZenLimitAsync()
+    public async Task Claim_KeepsTheItemWaitingWhenBagIsFull_AndRespectsZenLimitAsync()
     {
         var store = new InMemoryAuctionStore();
         var plugIn = new ItemAuctionPlugIn
@@ -130,7 +130,6 @@ internal class ItemAuctionTests
                 SafeZoneOnly = false,
                 ListingZenFee = 0,
                 FeePercent = 10,
-                GremoryExpiryDays = 7,
             },
         };
 
@@ -157,7 +156,7 @@ internal class ItemAuctionTests
             buyer.GameContext.Configuration.Items.Add(jewel);
         }
 
-        // Fill buyer's bag completely so ClaimAsync falls back to Gremory Case.
+        // Fill buyer's bag completely so ClaimAsync has no room for the item.
         for (byte slot = BagStart; slot < InventoryConstants.FirstStoreItemSlotIndex; slot++)
         {
             if (buyer.Inventory!.GetItem(slot) is null)
@@ -214,14 +213,21 @@ internal class ItemAuctionTests
 
         await plugIn.ClaimAsync(buyer).ConfigureAwait(false);
 
-        Assert.That(await store.PeekDeliveriesAsync(buyerLogin).ConfigureAwait(false), Is.Empty);
+        Assert.That(await store.PeekDeliveriesAsync(buyerLogin).ConfigureAwait(false), Has.Count.EqualTo(1), "it waits in the auction's own list");
+        Assert.That((await buyer.PersistenceContext.GetByIdAsync<ItemStorage>(heldId).ConfigureAwait(false))?.Items, Has.Count.EqualTo(1));
         var gremoryItems = await GremoryCaseStore.ListAsync(
             buyer.GameContext.PersistenceContextProvider,
             buyer.GameContext.Configuration,
             HNMO.Persistence.ObjectExtensions.GetId(buyer.Account!),
             HNMO.Persistence.ObjectExtensions.GetId(buyer.SelectedCharacter!),
             NullLogger.Instance).ConfigureAwait(false);
-        Assert.That(gremoryItems.Count, Is.GreaterThanOrEqualTo(1));
+        Assert.That(gremoryItems, Is.Empty);
+
+        // With room in the bag, the next claim gives it.
+        await buyer.Inventory!.RemoveItemAsync(buyer.Inventory.GetItem(BagStart)!).ConfigureAwait(false);
+        await plugIn.ClaimAsync(buyer).ConfigureAwait(false);
+        Assert.That(await store.PeekDeliveriesAsync(buyerLogin).ConfigureAwait(false), Is.Empty);
+        Assert.That(buyer.Inventory.GetItem(BagStart), Is.SameAs(wonJewel));
 
         await plugIn.ClaimAsync(seller).ConfigureAwait(false);
 
@@ -234,7 +240,7 @@ internal class ItemAuctionTests
         Assert.That(await store.HasOpenExposureForAccountAsync(buyerLogin).ConfigureAwait(false), Is.False);
     }
 
-    /// <summary>Verifies commit failures at create, bid, claim (Zen, item, Gremory Case), lost outcome, and Classic Zen-only rule.</summary>
+    /// <summary>Verifies commit failures at create, bid, claim (Zen, item, full bag), lost outcome, and Classic Zen-only rule.</summary>
     /// <returns>A task.</returns>
     [Test]
     public async Task CommitFailures_RollBackCleanly_AndClassicAllowsZenOnlyAsync()
@@ -248,7 +254,6 @@ internal class ItemAuctionTests
                 SafeZoneOnly = false,
                 ListingZenFee = 500,
                 FeePercent = 10,
-                GremoryExpiryDays = 7,
             },
             CommitForTests = (_, _) => ValueTask.FromResult<AssetCommitStatus?>(AssetCommitStatus.Refused),
         };
@@ -342,7 +347,7 @@ internal class ItemAuctionTests
         var storageAfterRefusal = await buyer.PersistenceContext.GetByIdAsync<ItemStorage>(pendingDel[0].Item.StorageId).ConfigureAwait(false);
         Assert.That(storageAfterRefusal?.Items, Has.Count.EqualTo(1));
 
-        // Fail Gremory Case claim (fill buyer's bag) -> SaveProgressAsync must NOT write Gremory reward or delete storage.
+        // No room (fill buyer's bag) -> the item stays held, and nothing goes to the Gremory Case.
         for (byte slot = BagStart; slot < InventoryConstants.FirstStoreItemSlotIndex; slot++)
         {
             if (buyer.Inventory!.GetItem(slot) is null)
@@ -430,7 +435,7 @@ internal class ItemAuctionTests
         var plugIn = new ItemAuctionPlugIn
         {
             StoreOverride = store,
-            Configuration = new AuctionConfiguration { SafeZoneOnly = false, ListingZenFee = 0, FeePercent = 10, GremoryExpiryDays = 7 },
+            Configuration = new AuctionConfiguration { SafeZoneOnly = false, ListingZenFee = 0, FeePercent = 10 },
         };
 
         var gameContext = GameContextTestHelper.CreateGameContext();
@@ -499,7 +504,7 @@ internal class ItemAuctionTests
         var plugIn = new ItemAuctionPlugIn
         {
             StoreOverride = store,
-            Configuration = new AuctionConfiguration { SafeZoneOnly = false, ListingZenFee = 0, FeePercent = 10, GremoryExpiryDays = 7 },
+            Configuration = new AuctionConfiguration { SafeZoneOnly = false, ListingZenFee = 0, FeePercent = 10 },
         };
 
         var gameContext = GameContextTestHelper.CreateGameContext();

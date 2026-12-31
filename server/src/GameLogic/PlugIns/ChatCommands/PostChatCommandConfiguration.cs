@@ -15,4 +15,7 @@ public sealed class PostChatCommandConfiguration
 
     /// <summary>Gets or sets the seconds a player has to wait between two posts (0: no wait).</summary>
     public int CooldownSeconds { get; set; } = 5;
+
+    /// <summary>Gets or sets the minimum character level required to use /post (0: any level).</summary>
+    public int MinimumLevel { get; set; }
 }

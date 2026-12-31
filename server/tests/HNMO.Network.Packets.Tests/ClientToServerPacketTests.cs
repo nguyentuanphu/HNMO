@@ -5069,12 +5069,26 @@ public class PacketStructureTests
         // Fixed-length packet validation
         const int expectedLength = 40;
         var actualLength = HnmoClientDeviceRef.Length;
-        
-        Assert.That(actualLength, Is.EqualTo(expectedLength), 
+
+        Assert.That(actualLength, Is.EqualTo(expectedLength),
             "Packet length mismatch: declared length does not match calculated size");
-        
+
         // Validate field 'DeviceId' boundary
-        Assert.That(4 + 36, Is.LessThanOrEqualTo(expectedLength), 
+        Assert.That(4 + 36, Is.LessThanOrEqualTo(expectedLength),
             "Field 'DeviceId' exceeds packet boundary");
+    }
+
+    /// <summary>
+    /// Tests the packet size calculation for HnmoCharacterValuesRequest.
+    /// </summary>
+    [Test]
+    public void HnmoCharacterValuesRequest_PacketSizeValidation()
+    {
+        // Fixed-length packet validation
+        const int expectedLength = 4;
+        var actualLength = HnmoCharacterValuesRequestRef.Length;
+
+        Assert.That(actualLength, Is.EqualTo(expectedLength),
+            "Packet length mismatch: declared length does not match calculated size");
     }
 }

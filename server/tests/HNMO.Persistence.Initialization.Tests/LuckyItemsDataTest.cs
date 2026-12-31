@@ -23,6 +23,8 @@ internal class LuckyItemsDataTest
 
     private const byte TicketExchangeNumber = 51;
 
+    private const byte RefiningNumber = 52;
+
     /// <summary>
     /// The packages of the in-game shop which contain the lucky item tickets.
     /// </summary>
@@ -98,6 +100,43 @@ internal class LuckyItemsDataTest
         var packages = gameConfiguration.CashShopConfiguration.Packages.Where(p => TicketPackages.Contains(p.PackageSequence)).ToList();
         Assert.That(packages.SelectMany(p => p.Products), Has.All.Matches<CashShopProduct>(p => p.ItemDefinition is null));
         Assert.That(packages, Has.None.Matches<CashShopPackage>(p => p.IsForSale));
+    }
+
+    /// <summary>
+    /// Tests that the update adds the refining to an existing database once, with the values of a new database, and
+    /// that it leaves a host alone who took David's window away.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async ValueTask UpdateAddsTheRefiningAsync()
+    {
+        var (context, gameConfiguration) = await CreateSeason6ConfigurationAsync().ConfigureAwait(false);
+        using var _ = context;
+        var david = gameConfiguration.Monsters.Single(m => m.Number == DavidNumber);
+        AssertRefining(gameConfiguration, david);
+        david.ItemCraftings.Remove(david.ItemCraftings.Single(c => c.Number == RefiningNumber));
+
+        david.NpcWindow = NpcWindow.Undefined;
+        await new AddLuckyItemRefiningUpdatePlugIn().ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+        Assert.That(david.ItemCraftings.Any(c => c.Number == RefiningNumber), Is.False);
+
+        david.NpcWindow = NpcWindow.CombineLuckyItem;
+        await new AddLuckyItemRefiningUpdatePlugIn().ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+        await new AddLuckyItemRefiningUpdatePlugIn().ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+        AssertRefining(gameConfiguration, david);
+    }
+
+    private static void AssertRefining(GameConfiguration gameConfiguration, MonsterDefinition david)
+    {
+        var settings = david.ItemCraftings.Single(c => c.Number == RefiningNumber).SimpleCraftingSettings!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(settings.SuccessPercent, Is.EqualTo(10));
+            Assert.That(settings.MaximumSuccessPercent, Is.EqualTo(60));
+            Assert.That(settings.Money, Is.Zero);
+            Assert.That(settings.RequiredItems.Single().PossibleItems, Is.EquivalentTo(gameConfiguration.Items.Where(LuckyItems.IsLuckyArmor)));
+            Assert.That(settings.ResultItems.Select(r => (r.ItemDefinition!.Group, r.ItemDefinition.Number)), Is.EquivalentTo(new[] { ((byte)14, (short)160), ((byte)14, (short)161) }));
+        });
     }
 
     private static void RemoveLuckyItems(GameConfiguration gameConfiguration)

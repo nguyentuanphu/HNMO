@@ -41,6 +41,7 @@ internal static class PostgresSeasonLogins
         "data.\"HnmoArenaAccount\"",
         "data.\"HnmoArenaSchedule\"",
         "data.\"HnmoArenaGuildXp\"",
+        "data.\"HnmoArenaGuildMember\"",
         "data.\"HnmoOnlinePlayer\"",
         "data.\"HnmoLicensedLogin\"",
         "data.\"HnmoSeasonLogin\"",
@@ -202,7 +203,10 @@ internal static class PostgresSeasonLogins
                         FallbackReasonVi: $"{seasonLabel}: không lưu hoặc đọc được tệp đăng nhập cơ sở dữ liệu theo season; tạm dùng tài khoản server ở lần khởi động này.");
                 }
 
-                var appliedDbs = await ApplyHostGrantsAsync(ownerConn, ownerConnectionString, ownerRole, sharedDatabase, saveDirectory, splitSeasonSix, cancellationToken).ConfigureAwait(false);
+                var appliedDbs = await ExecuteWithConcurrentCatalogRetryAsync(
+                    () => ApplyHostGrantsAsync(ownerConn, ownerConnectionString, ownerRole, sharedDatabase, saveDirectory, splitSeasonSix, cancellationToken, logger),
+                    logger,
+                    cancellationToken).ConfigureAwait(false);
 
                 var verified = await VerifySeasonLoginAsync(
                     ownerConnectionString,
@@ -222,7 +226,10 @@ internal static class PostgresSeasonLogins
                         cancellationToken).ConfigureAwait(false);
                     if (!currentDbs.IsSubsetOf(appliedDbs))
                     {
-                        await ApplyHostGrantsAsync(ownerConn, ownerConnectionString, ownerRole, sharedDatabase, saveDirectory, splitSeasonSix, cancellationToken).ConfigureAwait(false);
+                        await ExecuteWithConcurrentCatalogRetryAsync(
+                            () => ApplyHostGrantsAsync(ownerConn, ownerConnectionString, ownerRole, sharedDatabase, saveDirectory, splitSeasonSix, cancellationToken, logger),
+                            logger,
+                            cancellationToken).ConfigureAwait(false);
                         verified = await VerifySeasonLoginAsync(
                             ownerConnectionString,
                             sharedDatabase,
@@ -384,7 +391,8 @@ internal static class PostgresSeasonLogins
         string sharedDatabase,
         string saveDirectory,
         bool splitSeasonSix,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        ILogger? logger = null)
     {
         var sharedHostRole = SeasonDatabaseLogins.SharedHostRoleFor(saveDirectory);
         var folderAllRoles = SeasonDatabaseLogins.AllRolesFor(saveDirectory);
@@ -927,12 +935,69 @@ internal static class PostgresSeasonLogins
     private static async Task<bool> SequenceExistsAsync(NpgsqlConnection conn, string regclass, CancellationToken cancellationToken)
         => await TableExistsAsync(conn, regclass, cancellationToken).ConfigureAwait(false);
 
-    private static async Task ExecuteSqlAsync(NpgsqlConnection conn, string sql, CancellationToken cancellationToken)
+    /// <summary>
+    /// Retries a PostgreSQL catalog/grant operation when PostgreSQL reports a transient <c>XX000</c>
+    /// (<c>tuple concurrently updated</c>) error while multiple realms initialize or grant simultaneously.
+    /// </summary>
+    internal static async Task<T> ExecuteWithConcurrentCatalogRetryAsync<T>(
+        Func<Task<T>> operation,
+        ILogger? logger,
+        CancellationToken cancellationToken,
+        int maxAttempts = 5,
+        Func<int, TimeSpan>? delayProvider = null)
     {
-        await using var cmd = conn.CreateCommand();
-        cmd.CommandText = sql;
-        await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        ArgumentNullException.ThrowIfNull(operation);
+        if (maxAttempts < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxAttempts));
+        }
+
+        for (var attempt = 1; ; attempt++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                return await operation().ConfigureAwait(false);
+            }
+            catch (PostgresException ex) when (string.Equals(ex.SqlState, PostgresErrorCodes.InternalError, StringComparison.Ordinal) && attempt < maxAttempts)
+            {
+                var delay = delayProvider?.Invoke(attempt)
+                    ?? TimeSpan.FromMilliseconds((50 * attempt) + Random.Shared.Next(10, 40));
+                logger?.LogInformation(
+                    ex,
+                    "PostgreSQL catalog update contended (SqlState={SqlState}) during season database grants; retrying attempt {NextAttempt}/{MaxAttempts} in {DelayMs} ms.",
+                    ex.SqlState,
+                    attempt + 1,
+                    maxAttempts,
+                    (int)delay.TotalMilliseconds);
+                await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
+            }
+        }
     }
+
+    private static Task ExecuteWithConcurrentCatalogRetryAsync(
+        Func<Task> operation,
+        ILogger? logger,
+        CancellationToken cancellationToken)
+        => ExecuteWithConcurrentCatalogRetryAsync(
+            async () =>
+            {
+                await operation().ConfigureAwait(false);
+                return true;
+            },
+            logger,
+            cancellationToken);
+
+    private static Task ExecuteSqlAsync(NpgsqlConnection conn, string sql, CancellationToken cancellationToken, ILogger? logger = null)
+        => ExecuteWithConcurrentCatalogRetryAsync(
+            async () =>
+            {
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = sql;
+                await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            },
+            logger,
+            cancellationToken);
 
     private static string QuoteIdentifier(string identifier)
         => $"\"{identifier.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";

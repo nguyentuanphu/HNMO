@@ -58,7 +58,7 @@ public class UpdateStatsPlugIn : UpdateStatsBasePlugIn
     private static async ValueTask OnCurrentHealthOrShieldChangedAsync(RemotePlayer player)
     {
         await player.Connection.SendCurrentHealthAndShieldAsync(
-            player.Attributes![Stats.CurrentHealth].ToUInt16Clamped(),
+            player.Attributes![Stats.CurrentHealth].ToShownHealth().ToUInt16Clamped(),
             player.Attributes[Stats.CurrentShield].ToUInt16Clamped()).ConfigureAwait(false);
     }
 

@@ -3313,4 +3313,22 @@
   <data name="HnmoVaultPageViewPlugIn_Description" xml:space="preserve">
     <value>Sends the vault pages (page in use, unlocked pages, price) to web clients.</value>
   </data>
+  <data name="HnmoCharacterValuesRequestHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO character values handler</value>
+  </data>
+  <data name="HnmoCharacterValuesRequestHandlerPlugIn_Description" xml:space="preserve">
+    <value>Answers the values of the character window as the server fights with them.</value>
+  </data>
+  <data name="HnmoCharacterValuesViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO character values view</value>
+  </data>
+  <data name="HnmoCharacterValuesViewPlugIn_Description" xml:space="preserve">
+    <value>Sends the values of the character window as the server fights with them.</value>
+  </data>
+  <data name="HnmoSkillRequirementsViewPlugIn_Name" xml:space="preserve">
+    <value>HNMO skill requirements view</value>
+  </data>
+  <data name="HnmoSkillRequirementsViewPlugIn_Description" xml:space="preserve">
+    <value>Sends what the skills ask of the character, as the server checks it.</value>
+  </data>
 </root>

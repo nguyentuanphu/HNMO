@@ -144,7 +144,7 @@ export async function createPlayerModel(bodySet: number, equipment?: EquipmentAp
 // ---------- weapons and wings ----------
 
 // The player skeleton's bones parts hang from (ZzzCharacter.cpp: Weapon[].LinkBone, RenderCharacterBackItem).
-const Bone = { RIGHT_HAND: 33, LEFT_HAND: 42, BACK: 47 } as const;
+export const Bone = { RIGHT_HAND: 33, LEFT_HAND: 42, BACK: 47 } as const;
 const WING_KEYS_PER_SECOND = 0.25 * 25;
 
 // AngleMatrix (Core/Math) with a translation: degrees around x, y and z, applied z, y, x.
@@ -153,13 +153,33 @@ function angleMatrix([x, y, z]: Vec3, [tx, ty, tz]: Vec3 = [0, 0, 0]): THREE.Mat
   return matrix.setPosition(tx, ty, tz);
 }
 
-// How a weapon sits on the back in a safe zone (PlaceLinkedPart with Link = true).
-function backPlacement(item: AppearanceItem, rightHand: boolean): THREE.Matrix4 {
-  let translation: Vec3 = [-20, 5, 40];
+export interface BackPlacementParams {
+  rotation: Vec3;
+  translation: Vec3;
+  secondary?: { rotation: Vec3; translation: Vec3 };
+}
+
+/**
+ * Safezone back-sheath parameters on Bone.BACK (47).
+ * Desktop PlaceLinkedPart uses [-20, 5, 40] for swords, which projects above the
+ * right shoulder in the web standing pose; [-12, 2, 16] seats blades snugly against
+ * the upper back while keeping shield ([-10, 0, 0]) and bow ([-10, 5, 10]) intact.
+ */
+export function computeBackPlacementParams(item: Pick<AppearanceItem, 'group'>, rightHand: boolean): BackPlacementParams {
+  let translation: Vec3 = [-12, 2, 16];
   if (item.group === ItemGroup.SHIELD) translation = [-10, 0, 0];
   else if (item.group === ItemGroup.BOW) translation = [-10, 5, 10];
-  const matrix = angleMatrix([70, 0, 90], translation);
-  if (!rightHand && item.group !== ItemGroup.SHIELD) matrix.multiply(angleMatrix([145, 0, 275], [0, 10, -30]));
+  const secondary = !rightHand && item.group !== ItemGroup.SHIELD
+    ? { rotation: [145, 0, 275] as Vec3, translation: [0, 10, -30] as Vec3 }
+    : undefined;
+  return { rotation: [70, 0, 90], translation, secondary };
+}
+
+// How a weapon sits on the back in a safe zone (PlaceLinkedPart with Link = true).
+function backPlacement(item: AppearanceItem, rightHand: boolean): THREE.Matrix4 {
+  const params = computeBackPlacementParams(item, rightHand);
+  const matrix = angleMatrix(params.rotation, params.translation);
+  if (params.secondary) matrix.multiply(angleMatrix(params.secondary.rotation, params.secondary.translation));
   return matrix;
 }
 

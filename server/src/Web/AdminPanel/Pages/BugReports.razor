@@ -6,7 +6,14 @@
 
 <AdminPageTitle>@L("Bug reports", "Báo lỗi")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Bug reports", "Báo lỗi")" />
-<h1>@L("Bug reports", "Báo lỗi")</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@L("Bug reports", "Báo lỗi")</h1>
+    <InfoTip WhatItChangesEn="Reviews player-submitted bug reports and automatic web-client error groups."
+             WhatItChangesVi="Xem báo lỗi do người chơi gửi và các nhóm lỗi tự động từ web game."
+             ImpactEn="Read-only triage & status tracking; never disrupts active players."
+             ImpactVi="Giao diện phân loại và theo dõi trạng thái chỉ đọc; không ảnh hưởng người chơi."
+             RequiresRestart="false" />
+</div>
 <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextBugReports" />
 
 @if (this._isLoading)

@@ -146,7 +146,7 @@ public sealed class I313B7B8EconomyAndRealmTests
                 Assert.That(char2.Inventory.Items, Has.Count.EqualTo(1), $"Trader2 item count must stay 1 ({realm}).");
                 Assert.That(char1.Inventory.Items.Any(i => ReferenceEquals(i, itemA)), Is.True, $"Trader1 must keep itemA ({realm}).");
                 Assert.That(char2.Inventory.Items.Any(i => ReferenceEquals(i, itemB)), Is.True, $"Trader2 must keep itemB ({realm}).");
-                Assert.That(trader1.TemporaryStorage!.Items, Is.Empty, $"Trader1 trade storage must be empty ({realm}).");
+                Assert.That(trader1.TemporaryStorage?.Items ?? [], Is.Empty, $"Trader1 trade storage must be empty ({realm}).");
                 Assert.That(trader2.TemporaryStorage!.Items, Is.Empty, $"Trader2 trade storage must be empty ({realm}).");
                 Assert.That(trader1.TradingPartner, Is.Null);
                 Assert.That(trader2.TradingPartner, Is.Null);

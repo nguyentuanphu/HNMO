@@ -68,7 +68,7 @@ public class UpdateCharacterStatsExtendedPlugIn : IUpdateCharacterStatsPlugIn
                 Vitality = attributes[Stats.BaseVitality].ToUInt16Clamped(),
                 Energy = attributes[Stats.BaseEnergy].ToUInt16Clamped(),
                 Leadership = attributes[Stats.BaseLeadership].ToUInt16Clamped(),
-                CurrentHealth = (uint)attributes[Stats.CurrentHealth],
+                CurrentHealth = attributes[Stats.CurrentHealth].ToShownHealth(),
                 MaximumHealth = (uint)attributes[Stats.MaximumHealth],
                 CurrentMana = (uint)attributes[Stats.CurrentMana],
                 MaximumMana = (uint)attributes[Stats.MaximumMana],
@@ -87,7 +87,7 @@ public class UpdateCharacterStatsExtendedPlugIn : IUpdateCharacterStatsPlugIn
                 MagicSpeed = (ushort)attributes[Stats.MagicSpeed],
                 MaximumAttackSpeed = (ushort)maxAttackSpeed,
                 InventoryExtensions = (byte)character.InventoryExtensions,
-                Resets = (ushort)attributes[Stats.Resets],
+                Resets = attributes[Stats.Resets].ToUInt16Clamped(),
                 MapDiscriminator = map.GetDiscriminatorForClient(),
             };
 

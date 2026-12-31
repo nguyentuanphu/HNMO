@@ -38,6 +38,17 @@ async function shopButtonShown(page: Page): Promise<boolean> {
   });
 }
 
+async function emptyShopSlotCovered(page: Page): Promise<boolean> {
+  return page.evaluate(() => {
+    const root = document.querySelector('.rml-main_frame')?.shadowRoot;
+    const slot = root?.querySelector<HTMLElement>('#frame_cshop_empty');
+    if (!slot) return false;
+    const style = getComputedStyle(slot);
+    const rect = slot.getBoundingClientRect();
+    return style.display !== 'none' && style.visibility !== 'hidden' && rect.width > 0 && rect.height > 0 && style.backgroundImage !== 'none';
+  });
+}
+
 async function clickShopButton(page: Page): Promise<void> {
   await page.locator('.rml-main_frame #btn_cshop').click();
 }
@@ -59,8 +70,9 @@ test('a season whose cash shop is off hides the SHOP button completely, and X op
     await expect(page.locator('.rml-main_frame #hud_layout')).toBeVisible({ timeout: 60_000 });
     await page.waitForTimeout(3_000);
     await expect(page.locator('body.hnmo-no-cash-shop')).toHaveCount(1);
-    // When Cash Shop is OFF, the shop button must not be shown at all; neither does X open it.
+    // When Cash Shop is OFF, the shop button must not be shown at all, #frame_cshop_empty covers the slot, and X opens nothing.
     expect(await shopButtonShown(page)).toBe(false);
+    expect(await emptyShopSlotCovered(page)).toBe(true);
     await page.keyboard.press('x');
     await page.waitForTimeout(2_000);
     await expect(page.locator('.rml-in_game_shop')).toHaveCount(0);

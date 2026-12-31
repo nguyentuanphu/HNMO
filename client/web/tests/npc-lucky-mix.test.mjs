@@ -25,12 +25,7 @@ globalThis.fetch = async (url) => {
 };
 
 const { loadItemCatalog, allItemDefinitions } = await import('../public/js/game/items.js');
-const {
-  EXTRA_NPC_WINDOW,
-  LUCKY_ITEM_MIX_TYPE,
-  LUCKY_ITEM_STORAGE,
-  installExtraNpcWindows,
-} = await import('../public/js/ui/npcWindows.js');
+const { LuckyItemMachine, LuckyItemWork, LUCKY_ITEM_WINDOW, LUCKY_ITEM_WORKS } = await import('../public/js/ui/luckyItemWindow.js');
 
 await loadItemCatalog();
 
@@ -43,87 +38,95 @@ function findItemByTag(tag) {
   return null;
 }
 
-function createFakeInventory(items = new Map()) {
+async function createLuckySetup(choice) {
+  const sent = [];
+  const moves = [];
+  const messages = [];
   let listener = null;
-  return {
-    openWindow: null,
-    items,
+  const inventory = {
+    openWindow: LUCKY_ITEM_WINDOW,
+    pendingMove: null,
+    items: new Map(),
+    mix: new Map(),
+    money: 0,
     onChange(fn) { listener = fn; return () => { listener = null; }; },
-    open(kind) { this.openWindow = kind; listener?.('window'); },
+    firstEmptySlot(storageMap) { return storageMap === this.mix ? 0 : 14; },
+    move: (fromStorage, fromSlot, toStorage, toSlot) => moves.push({ FromStorage: fromStorage, FromSlot: fromSlot, ToStorage: toStorage, ToSlot: toSlot }),
   };
+  const bag = { open: async () => {}, close: () => {}, interceptRightClick: undefined };
+  const itemWindows = {
+    picked: { source: null },
+    bag,
+    parent: null,
+    closeGeneration: 0,
+    willOpenSecondary() {},
+    placeAll() {},
+    closeAll() {},
+    dock() {},
+  };
+  const machine = new LuckyItemMachine({
+    connection: { send: (_dir, name, fields) => sent.push({ name, fields }), onPacket: () => () => {} },
+    inventory,
+    itemWindows,
+    message: (text) => messages.push(text),
+    confirm: async () => true,
+    choose: async () => choice,
+    prepare: async () => {},
+  });
+  let isOpen = false;
+  Object.defineProperty(machine.window, 'isOpen', { get: () => isOpen });
+  machine.window.open = async () => { isOpen = true; };
+  machine.window.close = () => { isOpen = false; };
+  machine.window.refresh = () => {};
+
+  listener?.('window');
+  await new Promise((r) => setTimeout(r, 15));
+  return { machine, inventory, bag, sent, moves, messages };
 }
 
 test.after(() => { globalThis.fetch = originalFetch; });
 
-test('EXTRA_NPC_WINDOW.LUCKY_ITEM shows notice and closes when inventory has no lucky items or tickets', async () => {
-  const inventory = createFakeInventory();
-  const sent = [];
-  const messages = [];
-  installExtraNpcWindows({
-    inventory,
-    send: (name, fields) => sent.push({ name, fields }),
-    onPacket: () => () => {},
-    message: (text) => messages.push(text),
-    choose: async () => null,
-  });
+test('LUCKY_ITEM_WINDOW closes on cancel and reports lacking item when mixing empty grid', async () => {
+  const cancelled = await createLuckySetup(null);
+  assert.deepEqual(cancelled.sent, [{ name: 'CraftingDialogCloseRequest', fields: {} }]);
+  assert.equal(cancelled.inventory.openWindow, null);
 
-  inventory.open(EXTRA_NPC_WINDOW.LUCKY_ITEM);
-  await new Promise((r) => setTimeout(r, 10));
-
-  assert.equal(messages.length, 1);
-  assert.match(messages[0], /David — Lucky Item/);
-  assert.deepEqual(sent, [
-    { name: 'CraftingDialogCloseRequest', fields: {} },
-    { name: 'CloseNpcRequest', fields: {} },
-  ]);
+  const emptyMix = await createLuckySetup(0);
+  await emptyMix.machine.mix();
+  assert.equal(emptyMix.messages.pop(), 'Items for combination system is lacking.');
+  assert.equal(emptyMix.sent.length, 0);
+  assert.equal(emptyMix.machine.close(), true);
+  assert.deepEqual(emptyMix.sent, [{ name: 'CraftingDialogCloseRequest', fields: {} }]);
 });
 
-test('EXTRA_NPC_WINDOW.LUCKY_ITEM exchanges luckyItemTicket (MixType 51) and refines luckyItem (MixType 52)', async () => {
+test('LUCKY_ITEM_WINDOW exchanges luckyItemTicket (MixType 51) and refines luckyItem (MixType 52)', async () => {
   const ticket = findItemByTag('luckyItemTicket');
   const lucky = findItemByTag('luckyItem');
   assert.ok(ticket && lucky, 'item catalog must contain luckyItemTicket and luckyItem entries');
 
-  const items = new Map([
-    [12, { group: ticket.group, number: ticket.number, level: 0 }],
-    [13, { group: lucky.group, number: lucky.number, level: 3 }],
+  // Exchange ticket (option 0 -> storage 15, mixType 51)
+  const exchange = await createLuckySetup(0);
+  const ticketItem = { group: ticket.group, number: ticket.number, level: 0, durability: 1, width: 1, height: 1 };
+  exchange.bag.interceptRightClick(12, ticketItem);
+  assert.deepEqual(exchange.moves, [
+    { FromStorage: 0, FromSlot: 12, ToStorage: LUCKY_ITEM_WORKS[LuckyItemWork.EXCHANGE].storage, ToSlot: 0 },
   ]);
-  const inventory = createFakeInventory(items);
-  const sent = [];
-  let capturedOptions = [];
-  let pickIndex = 0;
-
-  installExtraNpcWindows({
-    inventory,
-    send: (name, fields) => sent.push({ name, fields }),
-    onPacket: () => () => {},
-    message: () => {},
-    choose: async (_title, options) => {
-      capturedOptions = options;
-      return pickIndex;
-    },
-  });
-
-  // Exchange ticket (option 0)
-  pickIndex = 0;
-  inventory.open(EXTRA_NPC_WINDOW.LUCKY_ITEM);
-  await new Promise((r) => setTimeout(r, 10));
-  assert.equal(capturedOptions.length, 2);
-  assert.deepEqual(sent, [
-    { name: 'ItemMoveRequestExtended', fields: { FromStorage: 0, FromSlot: 12, ToStorage: LUCKY_ITEM_STORAGE.TRADE, ToSlot: 0 } },
-    { name: 'ChaosMachineMixRequest', fields: { MixType: LUCKY_ITEM_MIX_TYPE.TRADE, SocketSlot: 0 } },
-    { name: 'CraftingDialogCloseRequest', fields: {} },
-    { name: 'CloseNpcRequest', fields: {} },
+  exchange.inventory.mix.set(0, ticketItem);
+  await exchange.machine.mix();
+  assert.deepEqual(exchange.sent, [
+    { name: 'ChaosMachineMixRequest', fields: { MixType: LUCKY_ITEM_WORKS[LuckyItemWork.EXCHANGE].mix, SocketSlot: 0 } },
   ]);
 
-  // Refine lucky item (option 1)
-  sent.length = 0;
-  pickIndex = 1;
-  inventory.open(EXTRA_NPC_WINDOW.LUCKY_ITEM);
-  await new Promise((r) => setTimeout(r, 10));
-  assert.deepEqual(sent, [
-    { name: 'ItemMoveRequestExtended', fields: { FromStorage: 0, FromSlot: 13, ToStorage: LUCKY_ITEM_STORAGE.REFINERY, ToSlot: 0 } },
-    { name: 'ChaosMachineMixRequest', fields: { MixType: LUCKY_ITEM_MIX_TYPE.REFINERY, SocketSlot: 0 } },
-    { name: 'CraftingDialogCloseRequest', fields: {} },
-    { name: 'CloseNpcRequest', fields: {} },
+  // Refine lucky item (option 1 -> storage 16, mixType 52)
+  const refine = await createLuckySetup(1);
+  const luckyItem = { group: lucky.group, number: lucky.number, level: 3, durability: 255, width: 2, height: 2 };
+  refine.bag.interceptRightClick(13, luckyItem);
+  assert.deepEqual(refine.moves, [
+    { FromStorage: 0, FromSlot: 13, ToStorage: LUCKY_ITEM_WORKS[LuckyItemWork.REFINE].storage, ToSlot: 0 },
+  ]);
+  refine.inventory.mix.set(0, luckyItem);
+  await refine.machine.mix();
+  assert.deepEqual(refine.sent, [
+    { name: 'ChaosMachineMixRequest', fields: { MixType: LUCKY_ITEM_WORKS[LuckyItemWork.REFINE].mix, SocketSlot: 0 } },
   ]);
 });

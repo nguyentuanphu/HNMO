@@ -19,9 +19,10 @@ Short version, for a local test:
 docker compose up -d --no-build
 ```
 
-The admin panel is then available at http://localhost/ with the user `admin` and
-the password `hnmo` — [change that](../../docs-website/docs/admin-panel/users.md)
-before the server is reachable from the internet.
+The admin panel is then available at http://localhost/ with the user
+and password which you set as `HNMO_ADMIN_USER` and `HNMO_ADMIN_PASSWORD` in the
+`.env` file before the first start. Set your own `DB_ADMIN_PW` there, too: the
+default password of the database is publicly known.
 
 To additionally export logs, metrics and traces to a bundled Grafana under
 http://localhost/grafana/, add `-f docker-compose.yml -f docker-compose.monitoring.yml`

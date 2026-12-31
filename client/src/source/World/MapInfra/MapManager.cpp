@@ -1,6 +1,7 @@
 ﻿
 #include "stdafx.h"
 #include "World/MapInfra/MapManager.h"
+#include "Data/DataHandler/SkillData/SkillDataHandler.h"
 #include "World/MapInfra/MapObjectSounds.h"
 #include "Audio/SoundLoads.h"
 #include "Camera/CameraMove.h"
@@ -8,6 +9,7 @@
 #include "Audio/DSPlaySound.h"
 #include "Render/Sprites/GlobalBitmap.h"
 #include "Data/DataHandler/LoadData.h"
+#include "Data/DataHandler/ItemData/ItemDataHandler.h"
 #include "Data/DataHandler/MonsterData/MonsterModelLoader.h"
 #include "UI/Core/WindowSystem.h"
 #include "GameLogic/Items/PersonalShopTitleImp.h"
@@ -1022,6 +1024,8 @@ bool ApplyRealmDataSeasonState(int serverMap, bool setSceneLoaded)
         return false;
     }
     Data::SeasonData::SetActiveSeason(season);
+    g_ItemDataHandler.ApplyActiveSeasonOverrides();
+    g_SkillDataHandler.ReloadForActiveSeason();
     if (seasonNine)
     {
         mu::log::Get("data")->info("Season 9 Realm: map files from Data_S9 first ({} files there, map {})",

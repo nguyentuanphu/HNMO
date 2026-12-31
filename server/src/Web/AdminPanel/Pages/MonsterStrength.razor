@@ -8,7 +8,14 @@
 
 <AdminPageTitle>@Title</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Title" />
-<h1>@Title</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@Title</h1>
+    <InfoTip WhatItChangesEn="Scales monster damage, attack/defense rates, defense, and HP globally or per map."
+             WhatItChangesVi="Điều chỉnh % sát thương, tỷ lệ đánh/né, phòng thủ và máu của quái toàn server hoặc theo từng bản đồ."
+             ImpactEn="Takes effect immediately on Save, including monsters already spawned on maps."
+             ImpactVi="Có hiệu lực ngay sau khi Lưu, áp dụng cả với quái đang có trên bản đồ."
+             RequiresRestart="false" />
+</div>
 <PageHelp Text="@HelpText" />
 <PlugInSettingsEditor PlugInType="typeof(MonsterAttributeScaler)" Id="monster-strength-settings" />
 

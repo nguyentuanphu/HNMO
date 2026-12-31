@@ -50,7 +50,7 @@ public sealed class WebsiteLoginTicketController(
         }
 
         var configuration = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
-        using var context = this.SharedPersistence.CreateNewPlayerContext(configuration);
+        using var context = this.SharedPersistence.CreateSharedPlayerContext(configuration);
         AccountState? state;
         try
         {
@@ -97,7 +97,7 @@ public sealed class WebsiteLoginTicketController(
         }
 
         var configuration = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
-        using var context = this.SharedPersistence.CreateNewPlayerContext(configuration);
+        using var context = this.SharedPersistence.CreateSharedPlayerContext(configuration);
         Account? account;
         try
         {
@@ -151,7 +151,7 @@ public sealed class WebsiteLoginTicketController(
         }
 
         var configuration = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
-        using var context = this.SharedPersistence.CreateNewPlayerContext(configuration);
+        using var context = this.SharedPersistence.CreateSharedPlayerContext(configuration);
         Account? account;
         try
         {
@@ -214,7 +214,7 @@ public sealed class WebsiteLoginTicketController(
 
         var loginName = request.LoginName!.Trim();
         var configuration = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
-        using var context = this.SharedPersistence.CreateNewPlayerContext(configuration);
+        using var context = this.SharedPersistence.CreateSharedPlayerContext(configuration);
         var account = await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false);
         if (account is null)
         {

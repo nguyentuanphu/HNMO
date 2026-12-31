@@ -61,6 +61,13 @@ public class GameEventPublisherPlugInTest
     };
 
     /// <summary>
+    /// Gets the <see cref="GameEvents"/> as test cases. Their names have no time or random id of the event, because the parts
+    /// of a test run list the tests on their own and compare the names.
+    /// </summary>
+    public static IEnumerable<TestCaseData> GameEventCases =>
+        GameEvents.Select((gameEvent, index) => new TestCaseData(gameEvent).SetArgDisplayNames($"{index + 1} {gameEvent.GetType().Name}"));
+
+    /// <summary>
     /// Sets up the event publisher mock.
     /// </summary>
     [SetUp]
@@ -87,7 +94,7 @@ public class GameEventPublisherPlugInTest
     /// Tests that a game event keeps its type and values when it's serialized as <see cref="GameEvent"/>, like it's published between processes.
     /// </summary>
     /// <param name="gameEvent">The game event.</param>
-    [TestCaseSource(nameof(GameEvents))]
+    [TestCaseSource(nameof(GameEventCases))]
     public void EventIsSerializedWithItsType(GameEvent gameEvent)
     {
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);

@@ -8,7 +8,14 @@
 }
 <AdminPageTitle>@title</AdminPageTitle>
 <Breadcrumb Caption="@title"/>
-<h1>@title</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@title</h1>
+    <InfoTip WhatItChangesEn="Creates a new GameServer channel configuration (port, server ID, max players, and maps)."
+             WhatItChangesVi="Tạo cấu hình kênh GameServer mới (cổng, mã server, giới hạn người chơi và bản đồ)."
+             ImpactEn="Adds a new GameServer instance definition; starting the new channel requires a host restart."
+             ImpactVi="Thêm cấu hình kênh GameServer mới; khởi chạy kênh mới cần khởi động lại host."
+             RequiresRestart="true" />
+</div>
 <PageHelp Text="@HelpResources.PageHelpTextCreateGameServerConfig" />
 
 

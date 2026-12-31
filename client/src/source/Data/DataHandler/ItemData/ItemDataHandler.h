@@ -54,6 +54,10 @@ public:
     // errorMessage describes the fatal problems for the player.
     bool LoadModels(std::string& errorMessage);
 
+    // Updates runtime season-specific item stats in g_ItemDatabase and ItemAttribute[]
+    // when the active season changes or after Load().
+    void ApplyActiveSeasonOverrides();
+
 #ifdef _EDITOR
     // Puts the item into the item database at its (group, number) and refills
     // its row of ItemAttribute[]: the item in the item name language, or an empty row

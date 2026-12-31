@@ -56,11 +56,11 @@ public sealed class SharedHostPanelTests
     [
         string.Empty, "access-denied", "account-safety", "account/security", "accounts", "accounts/{LoginName}/cash-shop",
         "activity-log", "admin-guide", "api-keys", "audit", "bank-topups", "bans", "brand",
-        "community", "config-updates", "crash-watch", "create-host-account", "db-log-retention", "discord", "domain-https",
-        "email-settings", "error", "event-alerts", "finish-setup", "gift-codes", "hnmo-update", "host", "host-profile",
-        "host-settings", "licence", "logfiles", "logging-configuration", "login", "management-devices", "news", "not-found", "payments", "seasons",
-        "server-control", "server-log", "server-logs", "server-plan", "setup", "team",
-        "topup-milestones", "updates", "users", "vip", "website-appearance",
+        "community", "config-updates", "crash-watch", "create-host-account", "custom-branding", "db-log-retention", "discord", "domain-https",
+        "email-settings", "error", "event-alerts", "finish-setup", "gift-codes", "help-hub", "hnmo-update", "host", "host-profile", "hub-brain",
+        "host-settings", "licence", "logfiles", "logging-configuration", "login", "management-devices", "news", "not-found", "online-guide", "payments", "remote-support", "seasons",
+        "server-control", "server-log", "server-logs", "server-plan", "setup", "smart-diagnostics", "team",
+        "topup-milestones", "updates", "upgrade-readiness", "users", "video-guides", "vip", "website-appearance",
     ];
 
     private static readonly string[] Seasons =
@@ -372,7 +372,7 @@ public sealed class SharedHostPanelTests
     public async Task CoinsCanBeGrantedAsync()
     {
         var provider = await CreateAccountAsync().ConfigureAwait(false);
-        var shared = new Mock<ISharedPersistenceContextProvider>();
+        var shared = new Mock<ISharedPersistenceContextProvider> { CallBase = true };
         shared.Setup(s => s.CreateSharedPlayerContext(null)).Returns(() => provider.CreateNewPlayerContext(null!));
         var coins = new CashShopCoinService(provider, MissingConfiguration(), shared.Object);
         var (status, _) = await coins.GrantAsync("ann", CashShopCoinType.WCoinC, 50, "Test", "test:1", "admin", default).ConfigureAwait(false);
@@ -393,7 +393,7 @@ public sealed class SharedHostPanelTests
             await players.SaveChangesAsync().ConfigureAwait(false);
         }
 
-        var shared = new Mock<ISharedPersistenceContextProvider>();
+        var shared = new Mock<ISharedPersistenceContextProvider> { CallBase = true };
         shared.Setup(s => s.CreateSharedPlayerContext(null)).Returns(() => provider.CreateNewPlayerContext(null!));
         var login = new Mock<ILoginServer>();
         login.Setup(l => l.GetSnapshotAsync()).ReturnsAsync(new Dictionary<string, byte>());

@@ -9245,4 +9245,36 @@ public unsafe partial class ConnectionManager
             ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoCharacterValuesRequest" /> to this connection.
+    /// </summary>
+    /// <param name="handle">The handle of the connection.</param>
+    /// <remarks>
+    /// Is sent by the client when: The character window is open: when it opens and then once a second.
+    /// Causes reaction on server side: The server answers with HnmoCharacterValues (F5 79).
+    /// </remarks>
+    [UnmanagedCallersOnly(EntryPoint = "SendHnmoCharacterValuesRequest")]
+    public static void SendHnmoCharacterValuesRequest(int handle)
+    {
+        if (!Connections.TryGetValue(handle, out var connection))
+        {
+            return;
+        }
+
+        try
+        {
+            connection.CreateAndSend(pipeWriter =>
+            {
+                var length = HnmoCharacterValuesRequestRef.Length;
+                var packet = new HnmoCharacterValuesRequestRef(pipeWriter.GetSpan(length)[..length]);
+                return length;
+            });
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
+        }
+    }
 }

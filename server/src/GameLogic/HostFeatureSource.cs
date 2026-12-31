@@ -37,6 +37,18 @@ public static class HostFeatureSource
         HubFeatureGate.Default.NotifyChanged();
     }
 
+    /// <summary>Clears cached rules so the next read reflects a newly linked account or updated policy without a restart.</summary>
+    public static void Invalidate()
+    {
+        lock (Sync)
+        {
+            _rules = null;
+            _signature = null;
+        }
+
+        HubFeatureGate.Default.NotifyChanged();
+    }
+
     /// <summary>Gets the rules in force.</summary>
     /// <param name="nowUtc">The time to ask for; <c>null</c>: now.</param>
     /// <returns>The rules; <c>null</c> when nothing is held back.</returns>

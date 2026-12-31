@@ -266,10 +266,7 @@ public sealed class OfflinePlayerManager
         await realPlayer.InvokeViewPlugInAsync<ILogoutPlugIn>(p => p.LogoutAsync(LogoutType.CloseGame)).ConfigureAwait(false);
 
         // Preserve the licensed player slot while the offline session remains in the world.
-        if (!realPlayer.IsTemplatePlayer && realPlayer.Account is not { IsBot: true })
-        {
-            LicensedPlayerLimit.TransferToOffline(realPlayer, sentinel, loginName);
-        }
+        LicensedPlayerLimit.TransferToOffline(realPlayer, sentinel, loginName);
 
         // The account stays logged in at the login server while the offline session runs: the registration moves to
         // the offline player, so the disconnect below doesn't log it off. The offline player logs it off when its

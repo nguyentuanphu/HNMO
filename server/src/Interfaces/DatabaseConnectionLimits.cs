@@ -118,6 +118,15 @@ public static class DatabaseConnectionLimits
     /// <summary>The connections which stay free at <see cref="ServerMaxConnections"/> when all programs use their whole pools.</summary>
     public const int MinimumHeadroom = 50;
 
+    /// <summary>Fixed PostgreSQL 16 headroom reserved for admin/superuser, shared auth, Hub/HVR, and migrations.</summary>
+    public const int Pg16FixedHeadroom = 40;
+
+    /// <summary>Minimum per-realm connection budget when a realm runs all 7 Npgsql pools (at least 1 connection per pool).</summary>
+    public const int MinConnectionsPerRealm = 7;
+
+    /// <summary>Maximum per-realm connection budget (matches <see cref="SecondaryProgramConnections"/>).</summary>
+    public const int MaxConnectionsPerRealm = MainPoolSize + AccountPoolSize + (3 * SmallPoolSize) + SharedDatabasePoolSize + AdminCrossDatabasePoolSize;
+
     /// <summary>
     /// Gets the <c>max_connections</c> values the launcher tries, from the highest. A computer whose system limits
     /// (shared memory, semaphores) don't allow one gets the next; after the last, PostgreSQL's own default.
@@ -398,6 +407,71 @@ public static class DatabaseConnectionLimits
         return builder.ConnectionString;
     }
 
+    /// <summary>
+    /// Evaluates PostgreSQL 16 connection pool budgeting across <paramref name="configuredRealms"/> with fixed
+    /// <paramref name="headroom"/> reserved for admin/superuser, shared auth, Hub/HVR, and migrations.
+    /// Emits a fail-fast EN/VI diagnostic when <c>configuredRealms * effectivePerRealmPool + sharedHost + headroom &gt; pgMaxConnections</c>.
+    /// </summary>
+    public static Pg16PoolBudgetResult EvaluatePg16PoolBudget(
+        int configuredRealms,
+        int pgMaxConnections,
+        bool includeSharedHost = true,
+        int headroom = Pg16FixedHeadroom)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(configuredRealms);
+        ArgumentOutOfRangeException.ThrowIfLessThan(pgMaxConnections, 1);
+        ArgumentOutOfRangeException.ThrowIfNegative(headroom);
+
+        var sharedHostConns = includeSharedHost ? SharedHostConnectionsFor(pgMaxConnections) : 0;
+        var remainingBudget = Math.Max(0, pgMaxConnections - headroom - sharedHostConns);
+        var perRealmBudget = configuredRealms == 0
+            ? 0
+            : Math.Clamp(remainingBudget / configuredRealms, MinConnectionsPerRealm, MaxConnectionsPerRealm);
+        var totalAllocated = sharedHostConns + (configuredRealms * perRealmBudget);
+        var exceedsCapacity = totalAllocated + headroom > pgMaxConnections;
+        var maxSafeRealms = remainingBudget / MinConnectionsPerRealm;
+        var recommendedMax = headroom + sharedHostConns + (configuredRealms * MinConnectionsPerRealm);
+
+        string? warningEn = null;
+        string? warningVi = null;
+        if (exceedsCapacity)
+        {
+            warningEn = string.Create(
+                CultureInfo.InvariantCulture,
+                $"PostgreSQL max_connections={pgMaxConnections} is too low for {configuredRealms} concurrent realms (allocated {totalAllocated} + {headroom} headroom = {totalAllocated + headroom}). Raise max_connections to at least {recommendedMax} or cap concurrent realms at {maxSafeRealms}.");
+            warningVi = string.Create(
+                CultureInfo.InvariantCulture,
+                $"PostgreSQL max_connections={pgMaxConnections} không đủ cho {configuredRealms} season chạy đồng thời (cần {totalAllocated} + {headroom} dự phòng = {totalAllocated + headroom}). Hãy tăng max_connections lên ít nhất {recommendedMax} hoặc giới hạn tối đa {maxSafeRealms} season chạy cùng lúc.");
+        }
+
+        return new Pg16PoolBudgetResult(
+            ConfiguredRealms: configuredRealms,
+            IncludeSharedHost: includeSharedHost,
+            PgMaxConnections: pgMaxConnections,
+            Headroom: headroom,
+            RemainingBudget: remainingBudget,
+            PerRealmBudget: perRealmBudget,
+            TotalAllocatedConnections: totalAllocated,
+            ExceedsCapacity: exceedsCapacity,
+            RecommendedPgMaxConnections: recommendedMax,
+            MaxSafeConcurrentRealms: maxSafeRealms,
+            WarningEn: warningEn,
+            WarningVi: warningVi);
+    }
+
+    /// <summary>
+    /// Returns an EN/VI startup/AdminPanel warning when the configured playable seasons exceed PostgreSQL <c>max_connections</c>.
+    /// </summary>
+    public static (string En, string Vi)? GetPg16PoolBudgetWarning(HostSettings settings, int? pgMaxConnections = null)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        var realms = HnmoSeasonInstance.EnabledPlayableSeasons(settings).Count;
+        var result = EvaluatePg16PoolBudget(realms, pgMaxConnections ?? ServerConnections, includeSharedHost: true);
+        return result.ExceedsCapacity && result.WarningEn is not null && result.WarningVi is not null
+            ? (result.WarningEn, result.WarningVi)
+            : null;
+    }
+
     private static bool IsPoolSizeKey(string key)
     {
         var compact = key.Replace(" ", string.Empty, StringComparison.Ordinal);
@@ -405,3 +479,18 @@ public static class DatabaseConnectionLimits
                || compact.Equals("MaxPoolSize", StringComparison.OrdinalIgnoreCase);
     }
 }
+
+/// <summary>Result of evaluating PostgreSQL 16 connection pool budgeting for multi-realm / Shared Host deployments.</summary>
+public sealed record Pg16PoolBudgetResult(
+    int ConfiguredRealms,
+    bool IncludeSharedHost,
+    int PgMaxConnections,
+    int Headroom,
+    int RemainingBudget,
+    int PerRealmBudget,
+    int TotalAllocatedConnections,
+    bool ExceedsCapacity,
+    int RecommendedPgMaxConnections,
+    int MaxSafeConcurrentRealms,
+    string? WarningEn,
+    string? WarningVi);

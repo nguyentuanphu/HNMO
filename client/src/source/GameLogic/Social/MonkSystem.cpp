@@ -473,7 +473,8 @@ namespace
 {
 int RageSkillOnFootAction(int skill)
 {
-    switch (skill)
+    const auto baseSkill = gSkillManager.MasterSkillToBaseSkillIndex(static_cast<ActionSkillType>(skill));
+    switch (baseSkill)
     {
     case AT_SKILL_KILLING_BLOW:
     case AT_SKILL_KILLING_BLOW_STR:
@@ -530,13 +531,11 @@ bool CMonkSystem::SetRageSkillAni(int _nSkill, CHARACTER* _pCha)
 
 bool CMonkSystem::IsRageHalfwaySkillAni(int _nSkill)
 {
-    switch (_nSkill)
+    const auto baseSkill = gSkillManager.MasterSkillToBaseSkillIndex(static_cast<ActionSkillType>(_nSkill));
+    switch (baseSkill)
     {
     case AT_SKILL_BEAST_UPPERCUT:
-    case AT_SKILL_BEAST_UPPERCUT_STR:
-    case AT_SKILL_BEAST_UPPERCUT_MASTERY:
     case AT_SKILL_CHAIN_DRIVE:
-    case AT_SKILL_CHAIN_DRIVE_STR:
     case AT_SKILL_DRAGON_KICK:
         return true;
     default:
@@ -579,8 +578,8 @@ bool CMonkSystem::SendAttackPacket(CHARACTER* _pCha, int _nMoveTarget, int _nSki
 
         VectorCopy(CharactersClient[_nMoveTarget].Object.Position, _pCha->TargetPosition);
         // Keep the second Chain Drive hit facing steady despite knockback; hang on the skill, not CurrentAction.
-        const bool isChainDriveSecondHit =
-            (_nSkill == AT_SKILL_CHAIN_DRIVE || _nSkill == AT_SKILL_CHAIN_DRIVE_STR) && m_btAttState == FRAME_SECONDATT;
+        const auto baseSkill = gSkillManager.MasterSkillToBaseSkillIndex(static_cast<ActionSkillType>(_nSkill));
+        const bool isChainDriveSecondHit = baseSkill == AT_SKILL_CHAIN_DRIVE && m_btAttState == FRAME_SECONDATT;
         if (!isChainDriveSecondHit)
             pObj->Angle[2] = CreateAngle2D(pObj->Position, _pCha->TargetPosition);
 
@@ -1190,17 +1189,13 @@ bool CMonkSystem::IsRideNotUseSkill(int _nSkill, short _Type)
     if (!GameLogic::Items::IsHornMountModel(_Type))
         return false;
 
+    const auto baseSkill = gSkillManager.MasterSkillToBaseSkillIndex(static_cast<ActionSkillType>(_nSkill));
     // 탈것타고 있을 경우 사용 불가능한 스킬
-    switch (_nSkill)
+    switch (baseSkill)
     {
     case AT_SKILL_KILLING_BLOW:
-    case AT_SKILL_KILLING_BLOW_STR:
-    case AT_SKILL_KILLING_BLOW_MASTERY:
     case AT_SKILL_BEAST_UPPERCUT:
-    case AT_SKILL_BEAST_UPPERCUT_STR:
-    case AT_SKILL_BEAST_UPPERCUT_MASTERY:
     case AT_SKILL_CHAIN_DRIVE:
-    case AT_SKILL_CHAIN_DRIVE_STR:
     case AT_SKILL_DRAGON_KICK:
     case AT_SKILL_OCCUPY:
         return true;
@@ -1212,11 +1207,11 @@ bool CMonkSystem::IsRideNotUseSkill(int _nSkill, short _Type)
 
 bool CMonkSystem::IsSwordformGlovesUseSkill(int _nSkill)
 {
-    switch (_nSkill)
+    const auto baseSkill = gSkillManager.MasterSkillToBaseSkillIndex(static_cast<ActionSkillType>(_nSkill));
+    switch (baseSkill)
     {
     case AT_SKILL_CHAIN_DRIVE: //여기 스킬들은 장갑형 무기를 착용시에만 사용가능
     case AT_SKILL_DRAGON_ROAR:
-    case AT_SKILL_DRAGON_ROAR_STR:
     case AT_SKILL_DRAGON_KICK:
     {
         ITEM* pOtherHand = &CharacterMachine->Equipment[EQUIPMENT_WEAPON_LEFT];
@@ -1271,7 +1266,8 @@ bool CMonkSystem::GetSkillUseState()
 
 bool CMonkSystem::RageCreateEffect(OBJECT* _pObj, int _nSkill)
 {
-    switch (_nSkill)
+    const auto baseSkill = gSkillManager.MasterSkillToBaseSkillIndex(static_cast<ActionSkillType>(_nSkill));
+    switch (baseSkill)
     {
     case AT_SKILL_KILLING_BLOW:
     case AT_SKILL_KILLING_BLOW_STR:

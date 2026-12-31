@@ -253,6 +253,10 @@ public static class S6EventsEngine
                     added.Add(persisted);
                 }
             }
+            else
+            {
+                player.Logger.LogWarning("S6 events: the reward item {Group} {Number} is unavailable in this realm; it's left out.", reward.ItemGroup, reward.ItemNumber);
+            }
         }
 
         if (reward.Zen > 0 && !player.TryAddMoney((int)Math.Min(int.MaxValue, reward.Zen)))
@@ -278,6 +282,15 @@ public static class S6EventsEngine
 
         return true;
     }
+
+    /// <summary>Tells whether the item of a reward can be given: it exists in this realm and isn't switched off.</summary>
+    /// <param name="gameContext">Game context.</param>
+    /// <param name="group">Item group; negative, when the reward has no item.</param>
+    /// <param name="number">Item number.</param>
+    /// <param name="count">Item count; 0, when the reward has no item.</param>
+    /// <returns><see langword="true"/> if the reward has no item or an available one.</returns>
+    internal static bool IsItemAvailable(IGameContext gameContext, int group, short number, int count) =>
+        group < 0 || count <= 0 || gameContext.Configuration.Items.Any(d => d.IsActive && d.Group == group && d.Number == number);
 
     /// <summary>Checks whether any configured <c>HH:mm</c> daily slot matches the current minute in <paramref name="timeZoneId"/>.</summary>
     /// <param name="dailyTimes">Configured <c>HH:mm</c> slots.</param>

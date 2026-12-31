@@ -258,7 +258,7 @@ const character = (page: Page, classIndex: number) => page.evaluate(async (class
   const stats = { level: 400, resets: 100, levelUpPoints: 12345, experience: 3822160000, nextExperience: 3892250000, strength: 32000, agility: 32000, vitality: 32000,
     energy: 32000, leadership: 32000, life: 65535, maxLife: 65535, mana: 65535, maxMana: 65535, attackSpeed: 288, magicSpeed: 288, usedFruitPoints: 120,
     maxFruitPoints: 127, usedNegativeFruitPoints: 10, maxNegativeFruitPoints: 127, onChange: () => () => undefined };
-  const connection = { send: (_: string, __: string, values: { StatType: number }) => { sent.push(values.StatType); } };
+  const connection = { send: (_: string, name: string, values: { StatType: number }) => { if (name === 'IncreaseCharacterStatPoint') sent.push(values.StatType); } };
   const shown = new (await load('ui/characterWindow')).CharacterWindow({ connection, stats, inventory, classIndex, classLevel: 3, name: 'WWWWWWWWWW', serverName: 'Server 1',
     parent: document.body, onQuest: () => { pressed.push('quest'); }, onPet: () => { pressed.push('pet'); } });
   await shown.open();
@@ -962,19 +962,21 @@ async function openExtraS9Window(
   page: Page,
   name: ExtraS9Window,
   language: string,
+  bottomOverride?: string,
 ): Promise<{ found: boolean; outOfScreen: boolean; textFaults: string[] }> {
   await page.route('**/data/s9/Interface/GFx/*', (route) => {
     const file = path.join(FILES, path.basename(new URL(route.request().url()).pathname));
     return !existsSync(file) ? route.fulfill({ status: 404 }) : route.fulfill({ body: readFileSync(file) });
   });
   await page.goto('/index.html');
-  return page.evaluate(async ({ name, language, LAYOUT_CHECK_JS }) => {
+  return page.evaluate(async ({ name, language, bottomOverride, LAYOUT_CHECK_JS }) => {
     const load = (file: string): Promise<any> => import(`/js/${file}.js` as string);
     await load('dataRoot').then((root) => root.setSeason(root.parseSeason('s9')));
     await (await load('i18n')).setLanguage(language);
     for (const element of document.querySelectorAll<HTMLElement>('body > *:not(script):not(style)')) element.style.display = 'none';
 
     let panel: HTMLElement | null = null;
+    let bottomAllowance = 0.5;
     if (name === 'main_frame') {
       const { Hud } = await load('ui/hud');
       const stats = {
@@ -985,6 +987,14 @@ async function openExtraS9Window(
       const hud = new Hud(stats, { inventory: () => undefined }, { count: () => 0, item: () => null, itemAt: () => null, use: () => undefined });
       await hud.open(document.body);
       panel = (hud as any).doc?.$('#hud_layout') as HTMLElement | null;
+      // Season 9's native MainFrame canvas extends 1.5 units past 768 (662 + 107.5 = 769.5), producing a deliberate
+      // negative CSS bottom offset (-0.9375px in 480px root space) so the HP/MP orbs sit at their exact native height.
+      // Scale the independent 1.5/768 native overhang to rendered root height instead of reading panel.style.bottom.
+      const rootEl = (hud as any).doc?.root as HTMLElement | undefined;
+      if (panel && rootEl) {
+        const expectedNativeOverhangPx = rootEl.getBoundingClientRect().height * (1.5 / 768);
+        bottomAllowance = expectedNativeOverhangPx + 0.5;
+      }
     } else if (name === 'chat_input') {
       const { Chat } = await load('game/chat');
       const chat = new Chat({ owner: () => 'Hero', heroName: () => 'Hero', heroId: () => 1, isHeroBusy: () => false, onAction: () => undefined, parent: document.body });
@@ -1037,13 +1047,14 @@ async function openExtraS9Window(
 
     await new Promise((resolve) => setTimeout(resolve, 150));
     if (!panel) return { found: false, outOfScreen: true, textFaults: ['panel-not-found'] };
+    if (bottomOverride !== undefined) panel.style.bottom = bottomOverride;
     const r = panel.getBoundingClientRect();
     return {
       found: true,
-      outOfScreen: r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5,
+      outOfScreen: r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + bottomAllowance,
       textFaults: eval(LAYOUT_CHECK_JS)(panel),
     };
-  }, { name, language, LAYOUT_CHECK_JS });
+  }, { name, language, bottomOverride, LAYOUT_CHECK_JS });
 }
 
 for (const name of [
@@ -1067,3 +1078,10 @@ for (const name of [
     }
   }
 }
+
+test('unopened S9 window main_frame rejects out-of-bounds negative bottom offset', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  const res = await openExtraS9Window(page, 'main_frame', 'en', '-10px');
+  expect(res.found).toBe(true);
+  expect(res.outOfScreen).toBe(true);
+});

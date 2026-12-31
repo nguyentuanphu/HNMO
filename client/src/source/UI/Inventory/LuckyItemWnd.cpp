@@ -37,6 +37,7 @@ CLuckyItemWnd::CLuckyItemWnd()
     memset(m_szSubject, 0, 255);
     m_eType = eLuckyItemType_None;
     m_nMixEffectTimer = 0;
+    m_nServerRate = -1;
     // Otherwise garbage until OpeningProcess()/SetFrame_Text() first run -- SyncRmlModel() now
     // reads this every Update() tick (not only while the window draws), so an
     // uninitialized value here could drive an out-of-bounds m_sText[] loop before the window is
@@ -51,12 +52,10 @@ CLuckyItemWnd::~CLuckyItemWnd()
 #endif // LEM_FIX_LUCKYITEM_UICLASS_SAFEDELETE
 }
 
-int CLuckyItemWnd::GetLuckyItemRate(int _nType)
+void CLuckyItemWnd::SetServerPreview(int mixId, int successRate)
 {
-    if (_nType == eLuckyItemType_Trade)		return 100;
-    if (_nType == eLuckyItemType_Refinery)	return 50;
-
-    return 0;
+    // The exchange always succeeds, so only the refining shows its rate.
+    m_nServerRate = mixId == LuckyItemRefiningMixId ? successRate : -1;
 }
 
 STORAGE_TYPE CLuckyItemWnd::SetMoveAction()
@@ -90,7 +89,7 @@ int CLuckyItemWnd::SetActAction()
         case eLuckyItemType_Trade:
             return 51;
         case eLuckyItemType_Refinery:
-            return 52;
+            return LuckyItemRefiningMixId;
         default:
             return -1;
     }
@@ -169,6 +168,9 @@ void CLuckyItemWnd::GetResult(BYTE _byResult, int _nIndex, std::span<const BYTE>
             else if (m_eType == eLuckyItemType_Refinery)
             {
                 bInitInven = true;
+                wchar_t text[256] = {};
+                mu_swprintf(text, I18N::Game::SHasFailed, I18N::Game::OperationRefining);
+                g_pChatListBox->AddText(L"", text, mu::ui::window::TYPE_ERROR_MESSAGE);
             }
         }
 
@@ -287,6 +289,7 @@ void CLuckyItemWnd::OpeningProcess(void)
         m_sText[i].s_nLine = false;
     }
     m_nTextMaxLine = 0;
+    m_nServerRate = -1;
     m_eEnd = eLuckyItem_None;
     switch (m_eType)
     {
@@ -645,6 +648,14 @@ void CLuckyItemWnd::SyncRmlModel()
 
         textLines.push_back({StringUtils::WideToNarrow(*m_sText[i].s_pText), StringUtils::WideToNarrow(colorBuf),
                              m_sText[i].s_nLine == RT3_SORT_LEFT ? "left" : "center"});
+    }
+
+    // The server's rate for the armor in the window takes the blank line below the first one.
+    if (m_eType == eLuckyItemType_Refinery && m_nServerRate >= 0 && m_eEnd != eLuckyItem_End && textLines.size() > 1)
+    {
+        wchar_t rate[256] = {};
+        mu_swprintf(rate, I18N::Game::SSuccessRateD, I18N::Game::OperationRefining, m_nServerRate);
+        textLines[1] = {StringUtils::WideToNarrow(rate), "rgba(255,255,255,255)", "left"};
     }
     syncLines(&LuckyItemRmlModel::textLines, "text_lines", std::move(textLines));
 }

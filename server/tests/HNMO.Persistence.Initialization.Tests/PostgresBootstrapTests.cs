@@ -346,6 +346,71 @@ internal class PostgresBootstrapTests
         Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget(legacyShortOld, "hnmo"), Is.False);
     }
 
+    /// <summary>Transient XX000 catalog update errors are retried and succeed without falling back.</summary>
+    /// <returns>Async test task.</returns>
+    [Test]
+    public async Task ApplyHostGrantsConcurrentCatalogRetry_RetriesXX000AndSucceedsAsync()
+    {
+        var attempts = 0;
+        var delays = new List<int>();
+        var result = await PostgresSeasonLogins.ExecuteWithConcurrentCatalogRetryAsync(
+            () =>
+            {
+                attempts++;
+                if (attempts < 3)
+                {
+                    throw new PostgresException("tuple concurrently updated", "ERROR", "ERROR", PostgresErrorCodes.InternalError);
+                }
+
+                return Task.FromResult("granted");
+            },
+            logger: null,
+            CancellationToken.None,
+            maxAttempts: 5,
+            delayProvider: attempt =>
+            {
+                delays.Add(attempt);
+                return TimeSpan.Zero;
+            }).ConfigureAwait(false);
+
+        Assert.That(result, Is.EqualTo("granted"));
+        Assert.That(attempts, Is.EqualTo(3));
+        Assert.That(delays, Is.EqualTo(new[] { 1, 2 }));
+    }
+
+    /// <summary>Non-XX000 errors fail immediately, and persistent XX000 stops after maxAttempts.</summary>
+    [Test]
+    public void ApplyHostGrantsConcurrentCatalogRetry_DoesNotRetryNonXX000OrExceedMaxAttempts()
+    {
+        var nonTransientAttempts = 0;
+        var nonTransientEx = Assert.ThrowsAsync<PostgresException>(() => PostgresSeasonLogins.ExecuteWithConcurrentCatalogRetryAsync<int>(
+            () =>
+            {
+                nonTransientAttempts++;
+                throw new PostgresException("permission denied", "ERROR", "ERROR", PostgresErrorCodes.InsufficientPrivilege);
+            },
+            logger: null,
+            CancellationToken.None,
+            maxAttempts: 5,
+            delayProvider: _ => TimeSpan.Zero));
+        Assert.That(nonTransientEx!.SqlState, Is.EqualTo(PostgresErrorCodes.InsufficientPrivilege));
+        Assert.That(nonTransientAttempts, Is.EqualTo(1));
+
+        var exhaustedAttempts = 0;
+        var exhaustedEx = Assert.ThrowsAsync<PostgresException>(() => PostgresSeasonLogins.ExecuteWithConcurrentCatalogRetryAsync<int>(
+            () =>
+            {
+                exhaustedAttempts++;
+                throw new PostgresException("tuple concurrently updated", "ERROR", "ERROR", PostgresErrorCodes.InternalError);
+            },
+            logger: null,
+            CancellationToken.None,
+            maxAttempts: 3,
+            delayProvider: _ => TimeSpan.Zero));
+        Assert.That(exhaustedEx!.SqlState, Is.EqualTo(PostgresErrorCodes.InternalError));
+        Assert.That(exhaustedAttempts, Is.EqualTo(3));
+    }
+
     private static PostgresException MissingDatabase()
         => new("database \"hnmo_s9\" does not exist", "FATAL", "FATAL", PostgresErrorCodes.InvalidCatalogName);
 }

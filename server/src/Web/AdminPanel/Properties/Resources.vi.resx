@@ -5332,6 +5332,15 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="ActivityLogKindPvpKill" xml:space="preserve">
     <value>Hạ gục PvP</value>
   </data>
+  <data name="ActivityLogKindVaultZen" xml:space="preserve">
+    <value>Zen kho đồ</value>
+  </data>
+  <data name="ActivityLogKindMountShards" xml:space="preserve">
+    <value>Mảnh thú cưỡi</value>
+  </data>
+  <data name="ActivityLogKindSaveFailure" xml:space="preserve">
+    <value>Không lưu được</value>
+  </data>
   <data name="ActivityLogSerials" xml:space="preserve">
     <value>Số sê-ri vật phẩm</value>
   </data>
@@ -6038,7 +6047,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Nội dung Classic</value>
   </data>
   <data name="ContentActivationClassicDescription" xml:space="preserve">
-    <value>Nội dung chưa rõ phiên bản hoặc sau 0.97d được ẩn mặc định ở Classic 0.97d. Bật lại từng mục bên dưới khi cần.</value>
+    <value>Nội dung chưa rõ phiên bản hoặc sau 0.97d mặc định tắt ở Classic 0.97d. Luật Classic 0.97d vẫn chủ động chặn lớp nhân vật, bản đồ, nhiệm vụ và sự kiện sau 0.97d dù có bật lại ở đây.</value>
   </data>
   <data name="GiftCodesErrorInactiveItem" xml:space="preserve">
     <value>Vật phẩm {0}:{1} đang bị tắt ở server này.</value>

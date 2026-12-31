@@ -6,6 +6,7 @@ namespace HNMO.Web.AdminPanel.Components.Dashboard;
 
 using System.Globalization;
 using System.Threading;
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -50,6 +51,7 @@ public partial class HostOverviewPanel : ComponentBase, IDisposable
         }
 
         this._disposed = true;
+        HubFeatureGate.Default.FeatureAvailabilityChanged -= this.OnFeatureAvailabilityChanged;
         this._firstDraw?.Dispose();
         this._closing.Cancel();
         this._closing.Dispose();
@@ -79,6 +81,7 @@ public partial class HostOverviewPanel : ComponentBase, IDisposable
         }
 
         this._service = service;
+        HubFeatureGate.Default.FeatureAvailabilityChanged += this.OnFeatureAvailabilityChanged;
         this._firstDraw = FirstDraw.Keep(this.Services, FirstDrawName, () => this._overview is { } o && this._latest is { } n ? new OverviewDraw(o, n) : null);
         if (FirstDraw.Take<OverviewDraw>(this.Services, FirstDrawName) is { } restored)
         {
@@ -114,6 +117,14 @@ public partial class HostOverviewPanel : ComponentBase, IDisposable
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
             // Component was disposed during navigation away from the Dashboard.
+        }
+    }
+
+    private void OnFeatureAvailabilityChanged(object? sender, EventArgs e)
+    {
+        if (!this._disposed)
+        {
+            _ = this.InvokeAsync(this.StateHasChanged);
         }
     }
 

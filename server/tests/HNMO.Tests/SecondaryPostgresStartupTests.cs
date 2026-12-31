@@ -20,6 +20,8 @@ using HNMO.Persistence;
 using HNMO.Persistence.EntityFramework;
 using HNMO.Persistence.EntityFramework.Model;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 
@@ -243,6 +245,94 @@ internal sealed class SecondaryPostgresStartupTests
     }
 
     /// <summary>
+    /// i524: A real Classic <c>HNMO.Startup</c> process in host-login fallback mode (<c>DB_SEASON_USER</c>/<c>DB_SEASON_PW</c>
+    /// set to owner login + <c>HNMO_DB_LOGIN_FALLBACK=1</c>) starts cleanly and stays alive even when <c>PUBLIC</c>
+    /// connect privileges are revoked on both the shared and realm databases.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task SecondaryClassic_HostLoginFallback_PublicRevoked_StartsAndOpensPortsWithout42501Async()
+    {
+        var dbBase = "hnmo_i524_fb_" + Guid.NewGuid().ToString("N")[..10];
+        var classicDb = HnmoSeasonInstance.DatabaseNameFor(HnmoSeasonInstance.Classic, dbBase);
+        this._createdDatabases.Add(dbBase);
+        this._createdDatabases.Add(classicDb);
+
+        var sharedConn = this.BuildDatabaseConnectionString(dbBase);
+        PostgresBootstrap.ResetCacheForTests();
+        var sharedStore = new PostgresSharedAccountStore(sharedConn, NullLoggerFactory.Instance);
+        using var deadlockCts = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        await sharedStore.EnsureSharedSchemaMigratedAsync(deadlockCts.Token).ConfigureAwait(false);
+
+        await this.RunSecondaryProcessSmokeAsync(
+            dbBase,
+            classicDb,
+            HnmoSeasonInstance.Classic,
+            seasonSixEnabled: false,
+            hostLoginFallback: true).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// i524 (SCAN Batch 14 follow-up): A real Classic <c>HNMO.Startup</c> process in host-login fallback mode
+    /// against a brand-new empty realm database (<c>--init-world</c>) with <c>PUBLIC</c> revoked creates the schema,
+    /// seeds data, and opens ports without stopping on <c>HasActiveProcessLoginOverride</c> or <c>42501</c>.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task SecondaryClassic_HostLoginFallback_EmptyDb_PublicRevoked_CreatesSchemaAndStartsAsync()
+    {
+        var dbBase = "hnmo_i524_empty_" + Guid.NewGuid().ToString("N")[..10];
+        var classicDb = HnmoSeasonInstance.DatabaseNameFor(HnmoSeasonInstance.Classic, dbBase);
+        this._createdDatabases.Add(dbBase);
+        this._createdDatabases.Add(classicDb);
+
+        var sharedConn = this.BuildDatabaseConnectionString(dbBase);
+        PostgresBootstrap.ResetCacheForTests();
+        var sharedStore = new PostgresSharedAccountStore(sharedConn, NullLoggerFactory.Instance);
+        using var deadlockCts = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        await sharedStore.EnsureSharedSchemaMigratedAsync(deadlockCts.Token).ConfigureAwait(false);
+
+        await ExecuteScalarAsync(this._maintenanceConnString, $"CREATE DATABASE \"{classicDb}\"; SELECT 1;").ConfigureAwait(false);
+
+        await this.RunSecondaryProcessSmokeAsync(
+            dbBase,
+            classicDb,
+            HnmoSeasonInstance.Classic,
+            seasonSixEnabled: false,
+            hostLoginFallback: true,
+            emptyRealmDatabase: true).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// i524 (SCAN Batch 14 follow-up): A real Classic <c>HNMO.Startup</c> process in host-login fallback mode
+    /// against a realm database with a pending EF migration and <c>PUBLIC</c> revoked applies the pending migration
+    /// and opens ports without stopping on <c>HasActiveProcessLoginOverride</c> or <c>42501</c>.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task SecondaryClassic_HostLoginFallback_PendingMigration_PublicRevoked_MigratesAndStartsAsync()
+    {
+        var dbBase = "hnmo_i524_mig_" + Guid.NewGuid().ToString("N")[..10];
+        var classicDb = HnmoSeasonInstance.DatabaseNameFor(HnmoSeasonInstance.Classic, dbBase);
+        this._createdDatabases.Add(dbBase);
+        this._createdDatabases.Add(classicDb);
+
+        var sharedConn = this.BuildDatabaseConnectionString(dbBase);
+        PostgresBootstrap.ResetCacheForTests();
+        var sharedStore = new PostgresSharedAccountStore(sharedConn, NullLoggerFactory.Instance);
+        using var deadlockCts = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        await sharedStore.EnsureSharedSchemaMigratedAsync(deadlockCts.Token).ConfigureAwait(false);
+
+        await this.RunSecondaryProcessSmokeAsync(
+            dbBase,
+            classicDb,
+            HnmoSeasonInstance.Classic,
+            seasonSixEnabled: false,
+            hostLoginFallback: true,
+            rollBackOneMigration: true).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// N2: When Season 6.3 turns back on after an S9-only run left <c>hnmo</c> migrated with shared accounts
     /// but zero <c>GameConfiguration</c> rows, Season 6.3 must initialize <c>GameConfiguration</c> without
     /// dropping the shared database or losing accounts created while Season 6.3 was off.
@@ -338,7 +428,14 @@ internal sealed class SecondaryPostgresStartupTests
         }
     }
 
-    private async Task RunSecondaryProcessSmokeAsync(string dbBase, string realmDb, string seasonKey, bool seasonSixEnabled)
+    private async Task RunSecondaryProcessSmokeAsync(
+        string dbBase,
+        string realmDb,
+        string seasonKey,
+        bool seasonSixEnabled,
+        bool hostLoginFallback = false,
+        bool emptyRealmDatabase = false,
+        bool rollBackOneMigration = false)
     {
         var tempDir = Directory.CreateTempSubdirectory("hnmo-sec-proc-");
         var settingsPath = Path.Combine(tempDir.FullName, HostSettingsStore.FileName);
@@ -388,62 +485,77 @@ internal sealed class SecondaryPostgresStartupTests
             ? HNMO.Persistence.Initialization.Version097d.DataInitialization.Id
             : HNMO.Persistence.Initialization.VersionSeasonSix.DataInitialization.Id;
         var realmConn = this.BuildDatabaseConnectionString(realmDb);
-        using (ConnectionConfigurator.UseTemporarily(new RoleAwareDatabaseSettingProvider(realmConn, TestPassword)))
+        string? previousLastMigration = null;
+        if (!emptyRealmDatabase)
         {
-            try
+            using (ConnectionConfigurator.UseTemporarily(new RoleAwareDatabaseSettingProvider(realmConn, TestPassword)))
             {
-                var realmCheck = new PersistenceContextProvider(NullLoggerFactory.Instance, null);
-                if (!await realmCheck.ConfigurationExistsAsync().ConfigureAwait(false))
+                try
                 {
-                    await ExecuteScalarAsync(this._maintenanceConnString, $"CREATE DATABASE \"{realmDb}\"; SELECT 1;").ConfigureAwait(false);
-                    using var startup = new HNMO.Startup.Program();
-                    var prepareMethod = typeof(HNMO.Startup.Program).GetMethod("PrepareRepositoryProviderAsync", BindingFlags.Instance | BindingFlags.NonPublic)
-                        ?? throw new MissingMethodException(nameof(HNMO.Startup.Program), "PrepareRepositoryProviderAsync");
-                    var prepareTask = (Task<HNMO.Persistence.IMigratableDatabaseContextProvider>)prepareMethod.Invoke(
-                        startup,
-                        [false, false, initVersionId, NullLoggerFactory.Instance, new NullChangeListener()])!;
-                    _ = await prepareTask.ConfigureAwait(false);
-                }
-
-                await using var remapConn = new NpgsqlConnection(realmConn);
-                await remapConn.OpenAsync().ConfigureAwait(false);
-                await using (var updateCs = remapConn.CreateCommand())
-                {
-                    updateCs.CommandText = """
-                        UPDATE config."ConnectServerDefinition" SET "ClientListenerPort" = @classic WHERE "ServerId" = 0;
-                        UPDATE config."ConnectServerDefinition" SET "ClientListenerPort" = @web WHERE "ServerId" <> 0;
-                        UPDATE config."ChatServerEndpoint" SET "NetworkPort" = @chat;
-                        """;
-                    updateCs.Parameters.AddWithValue("classic", connectPortClassic);
-                    updateCs.Parameters.AddWithValue("web", connectPortWeb);
-                    updateCs.Parameters.AddWithValue("chat", chatPort);
-                    await updateCs.ExecuteNonQueryAsync().ConfigureAwait(false);
-                }
-
-                var gsIds = new List<Guid>();
-                await using (var selectGs = remapConn.CreateCommand())
-                {
-                    selectGs.CommandText = """SELECT "Id" FROM config."GameServerEndpoint" ORDER BY "Id";""";
-                    await using var r = await selectGs.ExecuteReaderAsync().ConfigureAwait(false);
-                    while (await r.ReadAsync().ConfigureAwait(false))
+                    var realmCheck = new PersistenceContextProvider(NullLoggerFactory.Instance, null);
+                    if (!await realmCheck.ConfigurationExistsAsync().ConfigureAwait(false))
                     {
-                        gsIds.Add(r.GetGuid(0));
+                        await ExecuteScalarAsync(this._maintenanceConnString, $"CREATE DATABASE \"{realmDb}\"; SELECT 1;").ConfigureAwait(false);
+                        using var startup = new HNMO.Startup.Program();
+                        var prepareMethod = typeof(HNMO.Startup.Program).GetMethod("PrepareRepositoryProviderAsync", BindingFlags.Instance | BindingFlags.NonPublic)
+                            ?? throw new MissingMethodException(nameof(HNMO.Startup.Program), "PrepareRepositoryProviderAsync");
+                        var prepareTask = (Task<HNMO.Persistence.IMigratableDatabaseContextProvider>)prepareMethod.Invoke(
+                            startup,
+                            [false, false, initVersionId, NullLoggerFactory.Instance, new NullChangeListener()])!;
+                        _ = await prepareTask.ConfigureAwait(false);
+                    }
+
+                    if (rollBackOneMigration)
+                    {
+                        using var migrationContext = new EntityDataContext();
+                        var allMigrations = migrationContext.Database.GetMigrations().ToList();
+                        Assert.That(allMigrations.Count, Is.GreaterThanOrEqualTo(2));
+                        previousLastMigration = allMigrations[^1];
+                        await migrationContext.GetService<IMigrator>().MigrateAsync(allMigrations[^2]).ConfigureAwait(false);
+                        var appliedBefore = (await migrationContext.Database.GetAppliedMigrationsAsync().ConfigureAwait(false)).ToList();
+                        Assert.That(appliedBefore, Does.Not.Contain(previousLastMigration));
+                    }
+
+                    await using var remapConn = new NpgsqlConnection(realmConn);
+                    await remapConn.OpenAsync().ConfigureAwait(false);
+                    await using (var updateCs = remapConn.CreateCommand())
+                    {
+                        updateCs.CommandText = """
+                            UPDATE config."ConnectServerDefinition" SET "ClientListenerPort" = @classic WHERE "ServerId" = 0;
+                            UPDATE config."ConnectServerDefinition" SET "ClientListenerPort" = @web WHERE "ServerId" <> 0;
+                            UPDATE config."ChatServerEndpoint" SET "NetworkPort" = @chat;
+                            """;
+                        updateCs.Parameters.AddWithValue("classic", connectPortClassic);
+                        updateCs.Parameters.AddWithValue("web", connectPortWeb);
+                        updateCs.Parameters.AddWithValue("chat", chatPort);
+                        await updateCs.ExecuteNonQueryAsync().ConfigureAwait(false);
+                    }
+
+                    var gsIds = new List<Guid>();
+                    await using (var selectGs = remapConn.CreateCommand())
+                    {
+                        selectGs.CommandText = """SELECT "Id" FROM config."GameServerEndpoint" ORDER BY "Id";""";
+                        await using var r = await selectGs.ExecuteReaderAsync().ConfigureAwait(false);
+                        while (await r.ReadAsync().ConfigureAwait(false))
+                        {
+                            gsIds.Add(r.GetGuid(0));
+                        }
+                    }
+
+                    foreach (var gsId in gsIds)
+                    {
+                        var freeGsPort = AllocateDistinctPort(reservedPorts, bridgeOffset);
+                        await using var updateGs = remapConn.CreateCommand();
+                        updateGs.CommandText = """UPDATE config."GameServerEndpoint" SET "NetworkPort" = @port WHERE "Id" = @id;""";
+                        updateGs.Parameters.AddWithValue("port", freeGsPort);
+                        updateGs.Parameters.AddWithValue("id", gsId);
+                        await updateGs.ExecuteNonQueryAsync().ConfigureAwait(false);
                     }
                 }
-
-                foreach (var gsId in gsIds)
+                finally
                 {
-                    var freeGsPort = AllocateDistinctPort(reservedPorts, bridgeOffset);
-                    await using var updateGs = remapConn.CreateCommand();
-                    updateGs.CommandText = """UPDATE config."GameServerEndpoint" SET "NetworkPort" = @port WHERE "Id" = @id;""";
-                    updateGs.Parameters.AddWithValue("port", freeGsPort);
-                    updateGs.Parameters.AddWithValue("id", gsId);
-                    await updateGs.ExecuteNonQueryAsync().ConfigureAwait(false);
+                    ResetStaticPersistenceRegistries();
                 }
-            }
-            finally
-            {
-                ResetStaticPersistenceRegistries();
             }
         }
 
@@ -451,7 +563,10 @@ internal sealed class SecondaryPostgresStartupTests
         Assert.That(File.Exists(startupDll), $"HNMO.Startup.dll not found at {startupDll}");
 
         var shutdownToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
-        var psi = new ProcessStartInfo("dotnet", [startupDll, "-resolveIP:loopback"])
+        var startupArgs = emptyRealmDatabase
+            ? new[] { startupDll, "-resolveIP:loopback", "--init-world" }
+            : new[] { startupDll, "-resolveIP:loopback" };
+        var psi = new ProcessStartInfo("dotnet", startupArgs)
         {
             WorkingDirectory = AppContext.BaseDirectory,
             UseShellExecute = false,
@@ -466,6 +581,15 @@ internal sealed class SecondaryPostgresStartupTests
         psi.Environment["DB_HOST"] = builder.Host ?? "127.0.0.1";
         psi.Environment["DB_ADMIN_PW"] = builder.Password ?? TestPassword;
         psi.Environment["HNMO_DEVELOPER_HUB"] = "off";
+        if (hostLoginFallback)
+        {
+            await ExecuteScalarAsync(
+                this._maintenanceConnString,
+                $"REVOKE ALL ON DATABASE \"{dbBase}\" FROM PUBLIC; REVOKE ALL ON DATABASE \"{realmDb}\" FROM PUBLIC; SELECT 1;").ConfigureAwait(false);
+            psi.Environment[SeasonDatabaseLogins.SeasonUserVariableName] = builder.Username ?? "postgres";
+            psi.Environment[SeasonDatabaseLogins.SeasonPasswordVariableName] = builder.Password ?? TestPassword;
+            psi.Environment[SeasonDatabaseLogins.FallbackNoticeVariableName] = "1";
+        }
 
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start HNMO.Startup.dll");
         var stdout = proc.StandardOutput.ReadToEndAsync();
@@ -473,11 +597,11 @@ internal sealed class SecondaryPostgresStartupTests
         try
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
-            var deadline = DateTime.UtcNow.AddSeconds(90);
+            var deadline = DateTime.UtcNow.AddSeconds(emptyRealmDatabase ? 150 : 90);
             var opened = false;
             while (DateTime.UtcNow < deadline && !proc.HasExited)
             {
-                if (await IsPortOpenAsync(connectPortWeb).ConfigureAwait(false))
+                if (emptyRealmDatabase || await IsPortOpenAsync(connectPortWeb).ConfigureAwait(false))
                 {
                     try
                     {
@@ -500,6 +624,22 @@ internal sealed class SecondaryPostgresStartupTests
                 }
 
                 await Task.Delay(500).ConfigureAwait(false);
+            }
+
+            if (opened && hostLoginFallback)
+            {
+                // Verify the realm does not die ~4s after initialization with 42501 on config/account/friend/guild.
+                await Task.Delay(5_000).ConfigureAwait(false);
+                Assert.That(proc.HasExited, Is.False, $"Realm exited unexpectedly after opening ports in host-login fallback mode. Err tail: {Tail(stderr)}");
+                if (rollBackOneMigration && previousLastMigration is not null)
+                {
+                    await using var historyConnection = new NpgsqlConnection(realmConn);
+                    await historyConnection.OpenAsync().ConfigureAwait(false);
+                    await using var historyCommand = historyConnection.CreateCommand();
+                    historyCommand.CommandText = """SELECT count(*) FROM "__EFMigrationsHistory" WHERE "MigrationId" = @id;""";
+                    historyCommand.Parameters.AddWithValue("id", previousLastMigration);
+                    Assert.That(Convert.ToInt32(await historyCommand.ExecuteScalarAsync().ConfigureAwait(false)), Is.EqualTo(1), $"Expected pending migration {previousLastMigration} to be applied in fallback mode.");
+                }
             }
 
             if (!opened)

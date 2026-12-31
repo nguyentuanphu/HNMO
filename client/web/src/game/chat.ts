@@ -202,6 +202,7 @@ export class Chat {
     if (sender && !own) text = filterWords(text);
     const now = Date.now();
     if ((kind === 'system' || kind === 'error') && !sender) {
+      text = localText(text);
       // CSystemLogWindow::AddText
       const line: Message = { id: '', text, kind, time: now, count: 1 };
       this.system.push(line);

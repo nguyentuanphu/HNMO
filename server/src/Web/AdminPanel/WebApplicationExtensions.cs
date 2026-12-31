@@ -87,6 +87,11 @@ public static class WebApplicationExtensions
         services.AddScoped<CreationPanelService>();
         services.AddScoped<AdminNavigationPreferences>();
         services.TryAddSingleton(_ => AdminUserUiPreferencesService.CreateDefault());
+        services.TryAddSingleton(_ => HubCommunityLinksService.CreateDefault());
+        services.TryAddSingleton(_ => EngagementAdminSettingsService.CreateDefault());
+        services.TryAddSingleton(_ => CrossHostArenaOptInService.CreateDefault());
+        services.TryAddSingleton(_ => CustomServerBrandingService.CreateDefault());
+        services.TryAddSingleton<IPendingRestartCoordinator>(_ => new PendingRestartCoordinator());
 
         services.AddAdminPanelAuth(builder.Configuration);
 
@@ -102,6 +107,8 @@ public static class WebApplicationExtensions
         services.TryAddSingleton<HostBrandState>();
         services.TryAddScoped<ISetupWizardBrandAdapter, BrandSetupWizardAdapter>();
         services.TryAddSingleton<IHostHubLinkService, HostHubLinkService>();
+        services.TryAddSingleton<IHostReferralService>(sp => new HostReferralService(sp.GetService<IHostSettingsService>()));
+        services.TryAddSingleton<IVideoGuideCatalogClient, VideoGuideCatalogClient>();
         services.TryAddSingleton<IInternetCheckService, InternetCheckService>();
         services.TryAddSingleton<IControlBridgeClient, ControlBridgeClient>();
         services.TryAddSingleton<IUpnpPortForwardingService, UpnpPortForwardingService>();
@@ -118,6 +125,9 @@ public static class WebApplicationExtensions
         services.TryAddSingleton<HostOverviewService>();
         services.TryAddSingleton<BotTestRunService>();
         services.TryAddSingleton<BotAccountTestService>();
+        HNMO.Web.Api.PlayerInspectEndpoints.AddPortalQolServices(services);
+        HNMO.Web.Api.PublicItemTrailEndpoints.AddPublicItemTrailServices(services);
+        services.AddAdminPanel110Services();
         services.AddHostedService(provider => provider.GetRequiredService<BotAccountTestService>());
         services.TryAddSingleton(_ => WebsiteThemePictures.Resolve());
         services.AddSingleton(new LoggingConfigurationService(Path.Combine(Directory.GetCurrentDirectory(), "appsettings.json")));
@@ -205,6 +215,7 @@ public static class WebApplicationExtensions
         app.UseWebsitePrefix();
 
         app.UseAdminPanelForwardedHeaders();
+        app.UseHnmoAntiScrapeHeaders();
 
         app.UseResponseCompression();
         app.UseStaticFiles(new StaticFileOptions
@@ -220,6 +231,7 @@ public static class WebApplicationExtensions
         app.UseWebsiteThemePictures();
 
         app.UseRouting();
+        app.UseWebsiteApiErrorLogging();
         app.UseAdminPanelEdgeProtection();
         app.UseAdminPanelAuth();
 
@@ -252,12 +264,97 @@ public static class WebApplicationExtensions
 
         app.MapControllers().RequireAuthorization();
         app.MapAdminPanelAuthEndpoints();
+        app.MapHnmoRobotsTxt();
         app.MapItemIconEndpoints();
+        HNMO.Web.Api.PlayerInspectEndpoints.MapPlayerInspectEndpoints(app);
+        HNMO.Web.Api.EventsTimetableEndpoints.MapEventsTimetableEndpoints(app);
+        HNMO.Web.Api.PublicItemTrailEndpoints.MapPublicItemTrailEndpoints(app);
+        HNMO.Web.Api.DevQaBotStudioEndpoints.MapDevQaBotStudioEndpoints(app);
 
         AdminPanelEnvironment.IsHostingEmbedded = true;
 
         return app;
     }
+
+    /// <summary>
+    /// Registers all 1.1.0 AdminPanel, Quirks/Fun, Launchpad, and Dev/QA Bot Studio services in live DI.
+    /// </summary>
+    /// <param name="services">The service collection.</param>
+    /// <returns>The same service collection.</returns>
+    public static IServiceCollection AddAdminPanel110Services(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.TryAddSingleton<HNMO.GameLogic.IHubFeatureGate>(_ => HNMO.GameLogic.HubFeatureGate.Default);
+        services.TryAddSingleton(_ => HNMO.GameLogic.FunMode.FunLuckyModeService.Default);
+        services.TryAddSingleton<HNMO.GameLogic.FunMode.FunClonePurgeService>();
+        services.TryAddSingleton(sp =>
+        {
+            var saveDir = ResolveSaveDirectory(sp);
+            return new QuirksAndFunAdminService(
+                Path.Combine(saveDir, HNMO.GameLogic.LiveReload.QuirksAndFunSettingsStore.DefaultFileName),
+                () => HNMO.GameLogic.DeveloperHub.EvaluateFeaturePolicy());
+        });
+        services.TryAddSingleton(sp =>
+        {
+            var saveDir = ResolveSaveDirectory(sp);
+            return new MapStudioLaunchpadService(
+                Path.Combine(saveDir, "map-studio-status.json"),
+                () => HNMO.GameLogic.DeveloperHub.EvaluateFeaturePolicy());
+        });
+        services.TryAddSingleton(sp =>
+        {
+            var saveDir = ResolveSaveDirectory(sp);
+            return new HubBrainLaunchpadService(Path.Combine(saveDir, "hub-brain-settings.json"));
+        });
+        HNMO.Web.Api.DevQaBotStudioEndpoints.AddDevQaBotStudioServices(services);
+        return services;
+    }
+
+    private static string ResolveSaveDirectory(IServiceProvider sp)
+    {
+        var settings = sp.GetService<IHostSettingsService>();
+        if (settings is not null && !string.IsNullOrWhiteSpace(settings.SettingsFilePath))
+        {
+            return Path.GetDirectoryName(Path.GetFullPath(settings.SettingsFilePath))
+                ?? Path.Combine(AppContext.BaseDirectory, "save");
+        }
+
+        return Path.GetDirectoryName(Path.GetFullPath(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory)))
+            ?? Path.Combine(AppContext.BaseDirectory, "save");
+    }
+
+    /// <summary>
+    /// Logs unhandled exceptions in <c>/api/website/*</c> endpoints without account names or request bodies and returns JSON <c>500</c>.
+    /// </summary>
+    /// <param name="app">The application builder.</param>
+    /// <returns>The same builder for chaining.</returns>
+    internal static IApplicationBuilder UseWebsiteApiErrorLogging(this IApplicationBuilder app)
+        => app.Use(async (context, next) =>
+        {
+            if (!context.Request.Path.StartsWithSegments("/api/website", StringComparison.OrdinalIgnoreCase))
+            {
+                await next().ConfigureAwait(false);
+                return;
+            }
+
+            try
+            {
+                await next().ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                var logger = context.RequestServices.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>().CreateLogger("HNMO.Web.AdminPanel.WebsiteApi");
+                Microsoft.Extensions.Logging.LoggerExtensions.LogError(logger, ex, "Website API request {Method} {Path} failed.", context.Request.Method, context.Request.Path.Value);
+                if (!context.Response.HasStarted)
+                {
+                    context.Response.Clear();
+                    context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+                    context.Response.Headers.CacheControl = "no-store";
+                    await context.Response.WriteAsJsonAsync(new { error = "server" }).ConfigureAwait(false);
+                }
+            }
+        });
 
     /// <summary>
     /// Returns the exact allow-listed culture (<c>en</c> or <c>vi</c>) from the <c>?lang=</c> query parameter, or <see langword="null"/>.

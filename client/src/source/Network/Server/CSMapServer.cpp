@@ -132,6 +132,11 @@ void CSMServer::SendChangeMapServer(void)
         return;
     }
 
+    if (SocketClient == nullptr || SocketClient->ToGameServer() == nullptr)
+    {
+        return;
+    }
+
     // The wire fields for the login ID and character name are fixed-width narrow
     // byte arrays (MAX_USERNAME_SIZE each). The extra byte gives the conversion
     // room for a null terminator so a full MAX_USERNAME_SIZE-character name is

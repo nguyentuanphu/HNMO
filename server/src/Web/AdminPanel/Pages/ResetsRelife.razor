@@ -9,7 +9,14 @@
 
 <AdminPageTitle>@Resources.ResetsRelifePage</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.ResetsRelifePage" />
-<h1>@Resources.ResetsRelifePage</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@Resources.ResetsRelifePage</h1>
+    <InfoTip WhatItChangesEn="Configures Reset and Relife level/Zen requirements, bonus points, and stat-keep rules."
+             WhatItChangesVi="Cấu hình điều kiện cấp độ/Zen khi Reset và Relife, điểm thưởng và quy tắc giữ chỉ số."
+             ImpactEn="Immediately governs /reset and /relife commands for players in this season."
+             ImpactVi="Áp dụng ngay cho lệnh /reset và /relife của người chơi trong season này."
+             RequiresRestart="false" />
+</div>
 <PageHelp Text="@HelpResources.PageHelpTextResetsRelife" />
 
 @if (this._isLoading)

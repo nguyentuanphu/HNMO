@@ -10,7 +10,7 @@ import type { AppearanceItem, EquipmentAppearance } from './items.js';
 import { helperVariant } from './pets.js';
 import { createMonsterCharacter, createPlayerCharacter } from './characters.js';
 import { findPath, directionBetween, isWalkableCell } from './pathfinding.js';
-import { decideTalk, gatewayInRange, gatewayStandCell, KANTURU_GATEWAY_NPC } from './talkReach.js';
+import { decideTalk, gatewayInRange, gatewayStandCell, KANTURU_GATEWAY_NPC, talkStandCell } from './talkReach.js';
 import { TERRAIN_SCALE } from '../formats.js';
 import type * as THREE from 'three';
 import type { Connection } from '../net/connection.js';
@@ -580,8 +580,15 @@ export class OnlineWorld {
 
   /** Walks next to the NPC to talk to (the gateway machine: to a cell in its range); false when none can be reached. */
   private walkToTalk(npc: Character): boolean {
-    const near = this.npcTypes.get(npc.id) === KANTURU_GATEWAY_NPC ? this.gatewayStand(npc) : this.cellNextTo(npc.cell);
-    return near !== null && this.walkTo(near, { keepTalk: true });
+    if (this.npcTypes.get(npc.id) === KANTURU_GATEWAY_NPC) {
+      const stand = this.gatewayStand(npc);
+      return stand !== null && this.walkTo(stand, { keepTalk: true });
+    }
+    const near = this.cellNextTo(npc.cell);
+    if (near !== null && this.walkTo(near, { keepTalk: true })) return true;
+    // No way next to it (behind a counter): any place it can be talked to from.
+    const stand = talkStandCell(this.world.flags, this.hero.cell, npc.cell);
+    return stand !== null && this.walkTo(stand, { keepTalk: true });
   }
 
   /** In reach to talk now (the gateway machine: within 5.5 cells). */

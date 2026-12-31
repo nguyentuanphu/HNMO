@@ -61,16 +61,7 @@ export function computeAddStatsDockPosition(options: {
     return clampLeft(rightAligned);
   };
 
-  // 1. Above Character when top space exists (e.g. 1920x1080, S9 framed top, centered portrait).
-  if (panelRect.top >= bh + gap) {
-    const left = alignedInsidePanel();
-    const top = Math.max(4, Math.round(panelRect.top - bh - gap));
-    if (clearOfOthers(left, top)) {
-      return { left, top, insidePanel: false };
-    }
-  }
-
-  // 2. Below Character when bottom space is clear of bottom HUD (or immediately below an overlapping bar such as VaultPages).
+  // 1. Below Character when bottom space is clear of bottom HUD (or immediately below an overlapping bar such as VaultPages).
   if (viewport.height - panelRect.bottom >= bh + gap + 64) {
     const left = alignedInsidePanel();
     const top = Math.round(panelRect.bottom + gap);
@@ -87,7 +78,7 @@ export function computeAddStatsDockPosition(options: {
     }
   }
 
-  // 3. Immediately left of Character's points summary band when Inventory/Storage are not beside it.
+  // 2. Immediately left of Character's points summary band when Inventory/Storage are not beside it.
   const leftSide = Math.round(panelRect.left - bw - margin);
   if (leftSide >= margin) {
     const sideTop = Math.max(58, Math.round(panelRect.top + Math.min(92, panelRect.height * 0.135)));

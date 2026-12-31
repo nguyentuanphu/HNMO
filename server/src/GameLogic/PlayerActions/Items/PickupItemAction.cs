@@ -101,6 +101,7 @@ public class PickupItemAction
                         PlugIns.LiveView.LiveViewPlugIn.Get(player.GameContext)?.ItemPickedUp(player, droppedItem.Item);
                         PlugIns.ActivityLog.ActivityLogPlugIn.Get(player.GameContext)?.RecordPickup(player, droppedItem.Item, player.CurrentMap?.Definition?.Name.ValueInNeutralLanguage ?? string.Empty, stackTarget);
                         ItemTraceHelper.OnPickedUp(stackTarget is null ? droppedItem.Item : stackTarget, player, player.CurrentMap?.Definition?.Name.ValueInNeutralLanguage ?? string.Empty);
+                        ItemTrail.PublicItemTrailWriter.RecordEvent(player, stackTarget ?? droppedItem.Item, "pickup", player.CurrentMap?.Definition?.Name.ValueInNeutralLanguage ?? string.Empty);
                     }
                     else
                     {
@@ -201,7 +202,7 @@ public class PickupItemAction
         return player.IsAlive ? $"too far away (maximum {MaximumPickupDistance})" : "player is dead";
     }
 
-    internal static bool IsLimitReached(Player player, ItemDefinition? itemDefinition)
+    internal static bool IsLimitReached(Player player, ItemDefinition? itemDefinition, byte? itemLevel = null)
     {
         if (itemDefinition is null)
         {
@@ -213,7 +214,9 @@ public class PickupItemAction
             return false;
         }
 
-        return player.Inventory?.Items.Where(item => item.Definition == itemDefinition).Sum(ItemCosts.PiecesOf) >= itemDefinition.StorageLimitPerCharacter;
+        return player.Inventory?.Items
+            .Where(item => item.Definition == itemDefinition && (!itemLevel.HasValue || item.Level == itemLevel.Value))
+            .Sum(ItemCosts.PiecesOf) >= itemDefinition.StorageLimitPerCharacter;
     }
 
     private static bool PlayerHasActiveQuestForItem(Player player, Item item)
@@ -239,7 +242,7 @@ public class PickupItemAction
             return (false, null);
         }
 
-        if (IsLimitReached(player, droppedItem.Item.Definition))
+        if (IsLimitReached(player, droppedItem.Item.Definition, droppedItem.Item.Level))
         {
             var itemName = string.Empty;
             using (CultureHelper.SetTemporaryCulture(player.Culture))

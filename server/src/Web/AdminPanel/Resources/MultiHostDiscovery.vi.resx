@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="LanDiscovery_Enabled_Label" xml:space="preserve">
+    <value>Tự động dò tìm LAN (UDP 44409)</value>
+  </data>
+  <data name="LanDiscovery_Enabled_Help" xml:space="preserve">
+    <value>Điều khiển LanDiscovery:Enabled trong appsettings.json. Khi BẬT (mặc định), server phản hồi gói dò tìm nội bộ/LAN qua UDP 44409 để người chơi ở gần tự thấy server.</value>
+  </data>
+  <data name="LanDiscovery_SubnetGuard_Warning" xml:space="preserve">
+    <value>Bảo vệ mạng con &amp; giới hạn tần suất: chỉ trả lời địa chỉ nội bộ hoặc LAN riêng (RFC-1918 / link-local), bỏ qua mọi gói từ Internet công khai và không lộ dữ liệu cá nhân hay bí mật.</value>
+  </data>
+  <data name="HubDirectory_PublicListing_Label" xml:space="preserve">
+    <value>Hiển thị trên Danh bạ Cộng đồng Công khai</value>
+  </data>
+  <data name="HubDirectory_PublicListing_Help" xml:space="preserve">
+    <value>Điều khiển HubDirectory:PublicListing. Khi BẬT và server đang online, server của bạn sẽ xuất hiện trong mục Server cộng đồng / công khai trên Launcher và Mobile.</value>
+  </data>
+  <data name="HubDirectory_FailClosed_Note" xml:space="preserve">
+    <value>Riêng tư khóa an toàn mặc định: chỉ hiển thị khi bạn chủ động bật. Chỉ công bố tên miền công khai, cổng game, URL HTTPS, các season đang mở và kiểu đăng nhập.</value>
+  </data>
+  <data name="LocalAutoDetect_Title" xml:space="preserve">
+    <value>Tự phát hiện Server Nội bộ &amp; Đa Host trên Launcher</value>
+  </data>
+  <data name="LocalAutoDetect_Help" xml:space="preserve">
+    <value>Launcher tự động phát hiện Server trên máy này (Local Server), Server mạng LAN (LAN Server) và Server cộng đồng / công khai, hỗ trợ cả Đăng nhập trực tiếp và Đăng nhập web.</value>
+  </data>
+  <data name="TakeoverProtection_Title" xml:space="preserve">
+    <value>Bảo vệ Chống Chiếm quyền Launcher</value>
+  </data>
+  <data name="TakeoverProtection_Warning" xml:space="preserve">
+    <value>Liên kết mở game từ bên ngoài tới một host công khai mới luôn hỏi người chơi xác nhận trước khi thêm hoặc kết nối, chặn các URL không an toàn và không bao giờ lưu mã đăng nhập một lần xuống đĩa.</value>
+  </data>
+</root>

@@ -3,6 +3,11 @@
 @using HNMO.Web.AdminPanel.Properties
 
 <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+    <InfoTip WhatItChangesEn="Streams live tail output from launcher, game server, and database logs every 3 seconds."
+             WhatItChangesVi="Hiển thị trực tiếp các dòng log mới nhất của launcher, game server và CSDL mỗi 3 giây."
+             ImpactEn="Read-only live log tail; does not affect running processes."
+             ImpactVi="Luồng đọc log trực tiếp chỉ đọc; không ảnh hưởng các tiến trình đang chạy."
+             RequiresRestart="false" />
     @foreach (var f in this._files)
     {
         var file = f.FileName;

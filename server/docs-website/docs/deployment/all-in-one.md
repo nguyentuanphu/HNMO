@@ -143,10 +143,8 @@ Additionally, take a look at the [admin panel](../admin-panel/overview.md). If
 your containers run on docker at your local machine, you can simply go to
 [http://localhost/](http://localhost/).
 
-:::danger[Create a user before you expose the server]
-Until the first admin panel user exists, the panel is reachable without a login.
-Create one on the [Users page](../admin-panel/users.md), or configure a bootstrap
-user with `HNMO_ADMIN_USER` and `HNMO_ADMIN_PASSWORD` before the first start
+:::danger[Set your own passwords before you expose the server]
+The panel needs a login. Configure its first user with `HNMO_ADMIN_USER` and `HNMO_ADMIN_PASSWORD` before the first start
 — see [Signing in](../admin-panel/authentication.md).
 :::
 

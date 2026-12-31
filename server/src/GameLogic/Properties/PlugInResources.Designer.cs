@@ -7643,5 +7643,33 @@ namespace HNMO.GameLogic.Properties {
         ///   Looks up a localized string similar to Passes a guild to another member when its master was away for the days set on the page of gameplay rules. Off until days are set there..
         /// </summary>
         public static string AbsentGuildMasterPlugIn_Description => ResourceManager.GetString("AbsentGuildMasterPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized ExtensionJewelConsumeHandlerPlugIn_Name text.</summary>
+        public static string ExtensionJewelConsumeHandlerPlugIn_Name => ResourceManager.GetString("ExtensionJewelConsumeHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized ExtensionJewelConsumeHandlerPlugIn_Description text.</summary>
+        public static string ExtensionJewelConsumeHandlerPlugIn_Description => ResourceManager.GetString("ExtensionJewelConsumeHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized ExtensionJewelConsumeHandlerPlugInConfiguration_RestoredDurability_Name text.</summary>
+        public static string ExtensionJewelConsumeHandlerPlugInConfiguration_RestoredDurability_Name => ResourceManager.GetString("ExtensionJewelConsumeHandlerPlugInConfiguration_RestoredDurability_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized ExtensionJewelConsumeHandlerPlugInConfiguration_RestoredDurability_Description text.</summary>
+        public static string ExtensionJewelConsumeHandlerPlugInConfiguration_RestoredDurability_Description => ResourceManager.GetString("ExtensionJewelConsumeHandlerPlugInConfiguration_RestoredDurability_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized ElevationJewelConsumeHandlerPlugIn_Name text.</summary>
+        public static string ElevationJewelConsumeHandlerPlugIn_Name => ResourceManager.GetString("ElevationJewelConsumeHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized ElevationJewelConsumeHandlerPlugIn_Description text.</summary>
+        public static string ElevationJewelConsumeHandlerPlugIn_Description => ResourceManager.GetString("ElevationJewelConsumeHandlerPlugIn_Description", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to Zen per map table enabled.
+        /// </summary>
+        public static string RateTuning_ZenTableEnabled_Name => ResourceManager.GetString("RateTuning_ZenTableEnabled_Name", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to There is no Zen-per-map table editor in this panel yet; this switch only uses a table imported from server files..
+        /// </summary>
+        public static string RateTuning_ZenTableEnabled_Description => ResourceManager.GetString("RateTuning_ZenTableEnabled_Description", resourceCulture)!;
     }
 }

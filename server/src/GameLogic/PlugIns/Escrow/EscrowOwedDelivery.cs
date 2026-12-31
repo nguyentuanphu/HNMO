@@ -42,6 +42,9 @@ public sealed class EscrowOwedDelivery
     /// <summary>Gets or sets coin amount refunded via owed delivery.</summary>
     public long Coins { get; set; }
 
+    /// <summary>Gets or sets the reference of the coin grant, which makes it count once; empty for the one of the delivery.</summary>
+    public string CoinReference { get; set; } = string.Empty;
+
     /// <summary>Gets or sets UTC creation timestamp.</summary>
     public DateTime CreatedAtUtc { get; set; }
 

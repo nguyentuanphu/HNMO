@@ -63,6 +63,7 @@ CMsgWin g_MsgWin;
 
 CMsgWin::CMsgWin()
 {
+    mu::ui::window::CObject::Show(false);
 }
 
 CMsgWin::~CMsgWin()
@@ -290,7 +291,7 @@ void CMsgWin::PopUp(int nMsgCode, wchar_t* pszMsg)
     switch (m_nMsgCode)
     {
     case MESSAGE_FREE_MSG_NOT_BTN:
-        lpszMsg = pszMsg;
+        lpszMsg = pszMsg != nullptr ? pszMsg : L"";
         eType = MWT_NON;
         break;
     case MESSAGE_WAIT:
@@ -569,6 +570,10 @@ void CMsgWin::RequestDeleteCharacter()
     m_RmlView.MarkDirty("password_input");
 
     InputEnable = false;
+    if (SocketClient == nullptr || SocketClient->ToGameServer() == nullptr)
+    {
+        return;
+    }
     CurrentProtocolState = REQUEST_DELETE_CHARACTER;
     SocketClient->ToGameServer()->SendDeleteCharacter(MU_C16(CharactersClient[SelectedHero].ID), MU_C16(InputText[0]));
 }

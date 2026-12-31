@@ -27,9 +27,16 @@ public static partial class DeveloperHub
             return;
         }
 
+        DateTimeOffset started;
+        if (string.IsNullOrEmpty(FolderCode))
+        {
+            started = wasInUse ? nowUtc : nowUtc.AddDays(-HostFeatureRules.NoticeDays);
+            ChangeState(s => s.HostRulesNoticeStartedUtc ??= started.UtcDateTime);
+            return;
+        }
+
         var id = HostRulesRecordId();
         var machine = MachineId.Length > 0 ? MachineId : PlayerLicense.MachineId;
-        DateTimeOffset started;
         if (LicenceHighWaterStore.Read(id, machine) is { IsValid: true, Record: { } record })
         {
             started = record.LastHubUtc < nowUtc ? record.LastHubUtc : nowUtc;

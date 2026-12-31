@@ -8,7 +8,14 @@
 
 <AdminPageTitle>@ServerPlanText.Name(IsVi)</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@ServerPlanText.Name(IsVi)" />
-<h1>@ServerPlanText.Name(IsVi)</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@ServerPlanText.Name(IsVi)</h1>
+    <InfoTip WhatItChangesEn="Shows your active host plan (Community/Free vs Pro), player caps, and enabled feature entitlements."
+             WhatItChangesVi="Hiển thị gói server đang dùng (Cộng đồng/Miễn phí hoặc Pro), giới hạn người chơi và quyền tính năng."
+             ImpactEn="Plan upgrades or renewals apply automatically without restarting the server."
+             ImpactVi="Nâng cấp hoặc gia hạn gói tự động có hiệu lực ngay mà không cần khởi động lại server."
+             RequiresRestart="false" />
+</div>
 @if (!this.IsFree || this.Waiting)
 {
     <PaymentsBetaNotice HostPlan="true" />

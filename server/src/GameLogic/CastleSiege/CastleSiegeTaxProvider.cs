@@ -314,7 +314,7 @@ public sealed class CastleSiegeTaxProvider
             return false;
         }
 
-        if (tax > 0 && context.SiegeData.TributeMoney > long.MaxValue - tax)
+        if (tax > 0 && context.Tribute > long.MaxValue - tax)
         {
             return false;
         }
@@ -330,8 +330,7 @@ public sealed class CastleSiegeTaxProvider
             return true;
         }
 
-        context.SiegeData.TributeMoney += tax;
-        context.IsEconomyPersistencePending = true;
+        context.AddTax(player, tax);
         return true;
     }
 }

@@ -13,6 +13,7 @@ public:
 
     // Data Operations - delegates to specialized classes
     bool Load(wchar_t* fileName);
+    bool ReloadForActiveSeason();
 
 #ifdef _EDITOR
     bool Save(wchar_t* fileName, std::string* outChangeLog = nullptr);

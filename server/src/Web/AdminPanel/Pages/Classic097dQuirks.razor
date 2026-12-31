@@ -1,0 +1,171 @@
+@page "/classic-quirks"
+@using System.Globalization
+@using HNMO.Web.AdminPanel.Services
+@using Microsoft.Extensions.DependencyInjection
+@inject IServiceProvider ServiceProvider
+
+<AdminPageTitle>@L("Classic 0.97d Nostalgia / Quirks", "Hoài niệm & Quirk Classic 0.97d")</AdminPageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@L("Classic 0.97d Nostalgia / Quirks", "Hoài niệm & Quirk Classic 0.97d")" />
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="h4 mb-0">@L("Classic 0.97d Nostalgia / Quirks", "Hoài niệm & Quirk Classic 0.97d")</h1>
+    <InfoTip WhatItChangesEn="Enables or disables the 6 Classic 0.97d nostalgia quirks (all off by default and gated by Hub)."
+             WhatItChangesVi="Bật hoặc tắt 6 tùy chọn hoài niệm Classic 0.97d (mặc định tắt và được khóa bởi Hub)."
+             ImpactEn="Applies via LiveApply immediately on Classic 0.97d without affecting S6, S9, or Arena."
+             ImpactVi="Áp dụng ngay qua LiveApply trên Classic 0.97d mà không ảnh hưởng S6, S9 hay Arena."
+             RequiresRestart="false" />
+</div>
+<PageHelp Text="@L("Two-layer fail-closed toggles for Classic 0.97d nostalgia quirks. Every toggle defaults to OFF and explains how players trigger it and its gameplay impact.", "Công tắc 2 lớp mặc định tắt cho các quirk hoài niệm Classic 0.97d. Mỗi mục đều ghi rõ cách kích hoạt và cảnh báo hậu quả trước khi bật.")" />
+
+@if (this._isVisible && this._config is { } cfg)
+{
+    <div class="container-fluid px-0" id="classic-quirks-page">
+        @if (!string.IsNullOrWhiteSpace(this._error))
+        {
+            <div class="alert alert-danger py-2" id="c97-error" role="alert">@this._error</div>
+        }
+        @if (this._saved)
+        {
+            <div class="alert alert-success py-2" id="c97-live-apply-toast" role="status">
+                @L("Saved and LiveApplied Classic 0.97d quirks.", "Đã lưu và áp dụng ngay (LiveApply) các quirk Classic 0.97d.")
+            </div>
+        }
+
+        <div class="card mb-3">
+            <div class="card-body d-flex flex-column gap-3">
+                <div class="border rounded p-3">
+                    <div class="form-check form-switch mb-2">
+                        <input class="form-check-input" type="checkbox" id="c97-mana-shield" @bind="cfg.ClassicLegacyManaShield" />
+                        <label class="form-check-label fw-semibold" for="c97-mana-shield">@L("1. Classic Legacy Mana Shield", "1. Mana Shield cổ điển không trần 50%")</label>
+                    </div>
+                    <p class="small mb-2" id="c97-how-mana-shield">
+                        <strong>@L("How it happens:", "Cách kích hoạt:")</strong>
+                        @L("Dark Wizard casts Soul Barrier / Mana Shield with high Energy/Agility; reduction scales past the modern 50% cap (clamped < 100%).", "Dark Wizard dùng Soul Barrier / Mana Shield với Energy/Agility cao; giảm sát thương vượt trần 50% hiện đại (giới hạn < 100%).")
+                    </p>
+                    <div class="alert alert-warning py-2 mb-0 small" id="c97-warn-mana-shield" role="note">
+                        <strong>@L("Warning:", "Cảnh báo hậu quả:")</strong>
+                        @L("Can unbalance PvP (DW becomes extremely hard to kill at high Energy).", "Có thể làm mất cân bằng PvP (DW rất khó bị hạ khi Energy cao).")
+                    </div>
+                </div>
+
+                <div class="border rounded p-3">
+                    <div class="form-check form-switch mb-2">
+                        <input class="form-check-input" type="checkbox" id="c97-agility-bug" @bind="cfg.ClassicAgilityBugSimulation" />
+                        <label class="form-check-label fw-semibold" for="c97-agility-bug">@L("2. Classic Agility Bug Simulation", "2. Mô phỏng Agility Bug Classic 0.97d")</label>
+                    </div>
+                    <p class="small mb-2" id="c97-how-agility-bug">
+                        <strong>@L("How it happens:", "Cách kích hoạt:")</strong>
+                        @L("DW/DK reaches classic Agility breakpoint bands (e.g. ~8,500–13,000 or 23,000+ AGI) while casting Evil Spirit or Twisting Slash.", "DW/DK cộng Agility vào đúng mốc lỗi cổ điển (vd. ~8.500–13.000 hoặc 23.000+ AGI) khi dùng Evil Spirit hoặc Twisting Slash.")
+                    </p>
+                    <div class="alert alert-warning py-2 mb-0 small" id="c97-warn-agility-bug" role="note">
+                        <strong>@L("Warning:", "Cảnh báo hậu quả:")</strong>
+                        @L("Players hitting breakpoint bands may experience skill animation skips unless they adjust stats or mount a Dinorant/Uniria.", "Người chơi chạm mốc AGI có thể bị khựng chiêu nếu không chỉnh lại điểm hoặc cưỡi Dinorant/Uniria.")
+                    </div>
+                </div>
+
+                <div class="border rounded p-3">
+                    <div class="form-check form-switch mb-2">
+                        <input class="form-check-input" type="checkbox" id="c97-plus15" @bind="cfg.ClassicAllowPlus15Items" />
+                        <label class="form-check-label fw-semibold" for="c97-plus15">@L("3. Classic Allow +15 Items", "3. Cho phép nâng cấp đồ lên +15")</label>
+                    </div>
+                    <p class="small mb-2" id="c97-how-plus15">
+                        <strong>@L("How it happens:", "Cách kích hoạt:")</strong>
+                        @L("Players upgrade items at Chaos Goblin past the +11 Classic ceiling up to +15 with +15 glow.", "Người chơi ép đồ tại Chaos Goblin vượt trần +11 của Classic lên tối đa +15 kèm hiệu ứng phát sáng.")
+                    </p>
+                    <div class="alert alert-warning py-2 mb-0 small" id="c97-warn-plus15" role="note">
+                        <strong>@L("Warning:", "Cảnh báo hậu quả:")</strong>
+                        @L("Raises max defense/damage above pure 0.97d balance; turning OFF stops new +12..+15 upgrades.", "Tăng sức mạnh trang bị vượt cân bằng 0.97d gốc; tắt đi chỉ chặn ép mới, không xóa đồ cũ.")
+                    </div>
+                </div>
+
+                <div class="border rounded p-3">
+                    <div class="form-check form-switch mb-2">
+                        <input class="form-check-input" type="checkbox" id="c97-muhelper" @bind="cfg.ClassicAllowMuHelperAutoPlay" />
+                        <label class="form-check-label fw-semibold" for="c97-muhelper">@L("4. Classic Allow MuHelper / AutoPlay", "4. Cho phép MuHelper / Tự đánh ở Classic")</label>
+                    </div>
+                    <p class="small mb-2" id="c97-how-muhelper">
+                        <strong>@L("How it happens:", "Cách kích hoạt:")</strong>
+                        @L("Players press Z / Alt+Z or /offlevel in-game to run automated hunting on Classic 0.97d.", "Người chơi nhấn Z / Alt+Z hoặc /offlevel trong game để tự động đánh quái trên Classic 0.97d.")
+                    </p>
+                    <div class="alert alert-warning py-2 mb-0 small" id="c97-warn-muhelper" role="note">
+                        <strong>@L("Warning:", "Cảnh báo hậu quả:")</strong>
+                        @L("Changes Classic manual-grind feel and accelerates Zen/Jewel farming.", "Thay đổi trải nghiệm cày tay Classic và tăng tốc độ farm Zen/Ngọc.")
+                    </div>
+                </div>
+
+                <div class="border rounded p-3">
+                    <div class="form-check form-switch mb-2">
+                        <input class="form-check-input" type="checkbox" id="c97-skills-combo" @bind="cfg.ClassicAllowPost097dSkillsAndCombo" />
+                        <label class="form-check-label fw-semibold" for="c97-skills-combo">@L("5. Classic Allow 0.97p+ Skills & DK Combo", "5. Mở kỹ năng 0.97p+ & Combo DK")</label>
+                    </div>
+                    <p class="small mb-2" id="c97-how-skills-combo">
+                        <strong>@L("How it happens:", "Cách kích hoạt:")</strong>
+                        @L("Players learn Decay/Ice Storm/Nova or chain Cyclone + Twisting Slash + Death Stab for DK Combo.", "Người chơi học Decay/Ice Storm/Nova hoặc nối 3 chiêu Cyclone + Twisting Slash + Death Stab để nổ Combo DK.")
+                    </p>
+                    <div class="alert alert-warning py-2 mb-0 small" id="c97-warn-skills-combo" role="note">
+                        <strong>@L("Warning:", "Cảnh báo hậu quả:")</strong>
+                        @L("DK Combo burst damage and DW Nova strongly shift Classic PvP burst meta.", "Sát thương nổ Combo DK và Nova làm thay đổi mạnh meta PvP Classic.")
+                    </div>
+                </div>
+
+                <div class="border rounded p-3">
+                    <div class="form-check form-switch mb-2">
+                        <input class="form-check-input" type="checkbox" id="c97-strict-chaos" @bind="cfg.ClassicStrictChaosMachineRates" />
+                        <label class="form-check-label fw-semibold" for="c97-strict-chaos">@L("6. Classic Strict Chaos Machine Rates", "6. Tỉ lệ quay Chaos khắc nghiệt cổ điển")</label>
+                    </div>
+                    <p class="small mb-2" id="c97-how-strict-chaos">
+                        <strong>@L("How it happens:", "Cách kích hoạt:")</strong>
+                        @L("When crafting +10/+11 or Wings at Chaos Goblin, Luck Charm and Chaos Protection Charm bonuses are disabled.", "Khi quay đồ +10/+11 hoặc Cánh tại Chaos Goblin, bùa May Mắn và bùa Bảo Vệ bị vô hiệu hóa.")
+                    </p>
+                    <div class="alert alert-danger py-2 mb-0 small" id="c97-warn-strict-chaos" role="note">
+                        <strong>@L("Warning:", "Cảnh báo hậu quả:")</strong>
+                        @L("Failed mixes permanently destroy items without Protection Charm safety.", "Quay thất bại sẽ mất vĩnh viễn vật phẩm do không có bùa bảo vệ.")
+                    </div>
+                </div>
+
+                <div>
+                    <button type="button" class="btn btn-primary btn-sm" id="c97-save-btn" @onclick="this.Save">
+                        @L("Save & LiveApply", "Lưu & Áp dụng ngay")
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private QuirksAndFunAdminService? _service;
+    private QuirksAndFunAdminService.ClassicQuirksConfig? _config;
+    private bool _isVisible;
+    private bool _saved;
+    private string? _error;
+
+    /// <summary>True when running on Classic 0.97d season.</summary>
+    [Parameter]
+    public bool IsClassicRealm { get; set; } = true;
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        this._service = this.ServiceProvider.GetService<QuirksAndFunAdminService>();
+        if (this._service is not null && this.IsClassicRealm && this._service.IsHubEnabled(QuirksAndFunAdminService.ClassicQuirksHubKey))
+        {
+            this._isVisible = true;
+            this._config = this._service.LoadState().ClassicQuirks;
+        }
+    }
+
+    private void Save()
+    {
+        if (this._service is null || this._config is null)
+        {
+            return;
+        }
+
+        var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+        this._saved = this._service.TrySaveClassicQuirks(this._config, this.IsClassicRealm, isVi, out this._error);
+    }
+
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+}

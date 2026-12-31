@@ -20,6 +20,15 @@ internal static class TestAccounts
     /// <summary><c>trade</c> seller: level 300 Dark Lord with Jewels of Bless in the inventory.</summary>
     public static readonly TestCharacter TradeSeller = new("test300", "test300", "test300Dl");
 
+    /// <summary>Level 300 Blade Knight in Lorencia, active across all realms including Classic 0.97d.</summary>
+    public static readonly TestCharacter BladeKnight300 = new("test300", "test300", "test300Dk");
+
+    /// <summary>Level 300 Soul Master in Lorencia, active across all realms including Classic 0.97d.</summary>
+    public static readonly TestCharacter SoulMaster300 = new("test300", "test300", "test300Dw");
+
+    /// <summary>Level 400 Lord Emperor with all Dark Lord skills (absent on Classic 0.97d).</summary>
+    public static readonly TestCharacter GameMasterLord = new("testgm", "testgm", "testgmDl");
+
     /// <summary><c>trade</c> buyer: level 380 Elf.</summary>
     public static readonly TestCharacter TradeBuyer = new("socket", "socket", "socketElf");
 

@@ -1,0 +1,85 @@
+﻿@using System.Globalization
+
+<div class="card border-info-subtle mb-3" id="update-channel-guide-card">
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2 py-2">
+        <div class="d-flex align-items-center gap-2">
+            <strong class="small">
+                @(IsVi ? "Kênh phát hành (Stable / Canary) & An toàn Cập nhật" : "Release Channels (Stable vs. Canary) & Update Safety")
+            </strong>
+            <InfoTip WhatItChangesEn="Explains Stable (default) vs. Canary update channels, automatic pre-update backup, and instant rollback."
+                     WhatItChangesVi="Giải thích kênh Stable (mặc định) và Canary, tự động sao lưu trước cập nhật và hoàn tác nhanh."
+                     ImpactEn="Read-only guidance card; Stable is recommended for all live player servers."
+                     ImpactVi="Thẻ hướng dẫn chỉ đọc; kênh Stable được khuyến nghị cho mọi server đang mở cho người chơi."
+                     RequiresRestart="false" />
+        </div>
+        <span class="badge text-bg-success">
+            @(IsVi ? "Mặc định: Stable" : "Default: Stable")
+        </span>
+    </div>
+    <ul class="list-group list-group-flush small">
+        @foreach (var item in ChannelGuideItems)
+        {
+            <li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 px-3">
+                <div>
+                    <div class="fw-semibold">@(IsVi ? item.TitleVi : item.TitleEn)</div>
+                    <div class="text-body-secondary">@(IsVi ? item.DetailVi : item.DetailEn)</div>
+                </div>
+                <a class="btn btn-sm btn-outline-primary flex-shrink-0" href="@item.TargetRoute">
+                    @(IsVi ? item.ActionVi : item.ActionEn)
+                </a>
+            </li>
+        }
+    </ul>
+</div>
+
+@code {
+    /// <summary>
+    /// Represents one bilingual release-channel or update-safety guidance row.
+    /// </summary>
+    public sealed record ChannelGuideItem(
+        string Id,
+        string TitleEn,
+        string TitleVi,
+        string DetailEn,
+        string DetailVi,
+        string TargetRoute,
+        string ActionEn,
+        string ActionVi);
+
+    /// <summary>
+    /// Ordered EN/VI guidance covering Stable (default), Canary opt-in, automatic pre-update backup, and instant rollback.
+    /// </summary>
+    public static IReadOnlyList<ChannelGuideItem> ChannelGuideItems { get; } =
+    [
+        new(
+            "stable-default",
+            "Stable Channel (Default — Recommended for Live Servers)",
+            "Kênh Stable (Mặc định — Khuyên dùng cho server chính)",
+            "Stable receives only verified releases that passed full automated checks and canary soak testing. Keep live player hosts on Stable.",
+            "Kênh Stable chỉ nhận các bản phát hành đã vượt qua kiểm thử tự động và thử nghiệm Canary. Hãy giữ server có người chơi ở kênh Stable.",
+            "updates",
+            "View Updates",
+            "Xem Cập nhật"),
+        new(
+            "canary-opt-in",
+            "Canary Channel (Opt-In Early Testing Hosts)",
+            "Kênh Canary (Dành cho server thử nghiệm tự nguyện)",
+            "Canary delivers upcoming builds early for opted-in test hosts. Use Canary on staging/test hosts, never as an untested surprise on live servers.",
+            "Kênh Canary phát hành sớm các bản sắp ra mắt cho server thử nghiệm tự nguyện. Chỉ nên bật trên máy thử nghiệm, không bật bất ngờ trên server chính.",
+            "upgrade-readiness",
+            "Upgrade Readiness",
+            "Kiểm tra nâng cấp"),
+        new(
+            "pre-update-backup-rollback",
+            "Automatic Pre-Update Backup & Instant Rollback to Stable",
+            "Tự động Sao lưu trước cập nhật & Hoàn tác về Stable",
+            "Before applying an update, HNMO verifies/takes a pre-update backup snapshot so you can roll back immediately to the previous Stable build if needed.",
+            "Trước khi áp dụng bản cập nhật, HNMO tạo/kiểm tra bản sao lưu để bạn có thể hoàn tác ngay về bản Stable trước đó nếu cần.",
+            "db-log-retention",
+            "Check Backups",
+            "Kiểm tra Sao lưu"),
+    ];
+
+    private static bool IsVi =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+}

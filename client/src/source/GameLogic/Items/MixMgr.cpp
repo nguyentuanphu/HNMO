@@ -12,6 +12,8 @@
 #include "Network/Server/SocketSystem.h"
 #include "GameLogic/Skills/SkillManager.h"
 #include "GameLogic/Items/ItemCategories.h"
+#include "GameLogic/Items/MixAvailability.h"
+#include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "Data/GameData/ItemData/ItemDatabase.h"
 
 #include <algorithm>
@@ -89,12 +91,28 @@ constexpr MixRecipeText kMixRecipeTexts[] = {
     {2882, &I18N::Game::SilverBox},
     {3086, &I18N::Game::_14ItemCreation},
     {3087, &I18N::Game::_15ItemCreation},
+    {3758, &I18N::Game::SocketWeapon},
 };
 // GetMixRecipeText searches the table with std::lower_bound.
 static_assert(std::adjacent_find(std::begin(kMixRecipeTexts), std::end(kMixRecipeTexts),
                                  [](const MixRecipeText& left, const MixRecipeText& right)
                                  { return left.textId >= right.textId; }) == std::end(kMixRecipeTexts),
               "kMixRecipeTexts is sorted by number, each number once");
+
+// Not every item from level 380 on has the option which the mix would add.
+bool HasLevel380Option(const CMixItem& item)
+{
+    std::vector<std::wstring> texts;
+    g_pItemAddOptioninfo->GetItemAddOtioninfoText(texts, item.m_sType);
+    return !texts.empty();
+}
+
+bool IsOfferedHere(const MIX_RECIPE& recipe)
+{
+    return IsMixOffered(recipe.m_iMixID, GameLogic::SeasonNine::ClientState().IsClassicRealm());
+}
+
+static_assert(kEmptySocketSeed == SOCKET_EMPTY);
 } // namespace
 
 const wchar_t* SEASON3A::GetMixRecipeText(int textId)
@@ -407,6 +425,8 @@ BOOL CMixRecipes::IsMixSource(ITEM* pItem)
 
     for (std::vector<MIX_RECIPE*>::iterator iter = m_Recipes.begin(); iter != m_Recipes.end(); ++iter)
     {
+        if (!IsOfferedHere(**iter))
+            continue;
         for (int j = 0; j < (*iter)->m_iNumMixSoruces; ++j)
         {
             if (m_wTotalCharmBonus > 0 && (*iter)->m_bCharmOption != 'A')
@@ -415,10 +435,11 @@ BOOL CMixRecipes::IsMixSource(ITEM* pItem)
             }
             if (CheckItem((*iter)->m_MixSources[j], mixitem)
                 && !((*iter)->m_bMixOption == 'B' && IsChaosItem(mixitem))
-                && !((*iter)->m_bMixOption == 'C' && Is380AddedItem(mixitem))
+                && !((*iter)->m_bMixOption == 'C' && (Is380AddedItem(mixitem) || (j == 0 && !HasLevel380Option(mixitem))))
                 && !((*iter)->m_bMixOption == 'D' && IsFenrirAddedItem(mixitem))
                 && !((*iter)->m_bMixOption == 'E' && !IsUpgradableItem(mixitem))
                 && !((*iter)->m_bMixOption == 'G' && !IsSourceOfRefiningStone(mixitem))
+                && !((*iter)->m_bMixOption == 'J' && j == 0 && !HasMountedSphere(mixitem.m_bySocketSeedID, mixitem.m_bySocketCount))
                 )
             {
                 return TRUE;
@@ -459,6 +480,8 @@ int CMixRecipes::CheckRecipe(int iNumMixItems, CMixItem* pMixItems)
     std::vector<MIX_RECIPE*>::iterator iter;
     for (iter = m_Recipes.begin(); iter != m_Recipes.end(); ++iter)
     {
+        if (!IsOfferedHere(**iter))
+            continue;
         for (int i = 0; i < iNumMixItems; ++i)
         {
             pMixItems[i].m_iTestCount = pMixItems[i].m_iCount;
@@ -496,6 +519,7 @@ BOOL CMixRecipes::CheckRecipeSub(std::vector<MIX_RECIPE*>::iterator iter, int iN
                 (*iter)->m_MixSources[j].m_iCountMax >= iMixRecipeTest[j] + pMixItems[i].m_iTestCount
                 && !((*iter)->m_bMixOption == 'H' && IsSourceOfAttachSeedSphereToArmor(pMixItems[i]))
                 && !((*iter)->m_bMixOption == 'I' && IsSourceOfAttachSeedSphereToWeapon(pMixItems[i]))
+                && !((*iter)->m_bMixOption == 'J' && j == 0 && !HasMountedSphere(pMixItems[i].m_bySocketSeedID, pMixItems[i].m_bySocketCount))
                 )
             {
                 if (pMixItems[i].m_iTestCount >= (*iter)->m_MixSources[j].m_iCountMax)
@@ -555,7 +579,7 @@ BOOL CMixRecipes::CheckRecipeSub(std::vector<MIX_RECIPE*>::iterator iter, int iN
 
 int CMixRecipes::CheckRecipeSimilarity(int iNumMixItems, CMixItem* pMixItems)
 {
-    if (iNumMixItems == 0 && m_Recipes.size() == 1)
+    if (iNumMixItems == 0 && m_Recipes.size() == 1 && IsOfferedHere(**m_Recipes.begin()))
     {
         m_iMostSimilarMixIndex = 1;
         for (int i = 0; i < (*m_Recipes.begin())->m_iNumMixSoruces; ++i)
@@ -573,6 +597,8 @@ int CMixRecipes::CheckRecipeSimilarity(int iNumMixItems, CMixItem* pMixItems)
     int iSimilarityPoint;
     for (auto iter = m_Recipes.begin(); iter != m_Recipes.end(); ++iter)
     {
+        if (!IsOfferedHere(**iter))
+            continue;
         memset(m_iMixSourceTest, 0, sizeof(int) * MAX_MIX_SOURCES);
         for (int i = 0; i < (*iter)->m_iNumMixSoruces; ++i)
             m_iMixSourceTest[i] = (*iter)->m_MixSources[i].m_iCountMax;
@@ -1185,6 +1211,9 @@ BOOL CMixRecipes::IsUpgradableItem(CMixItem& rSource)
 
 BOOL CMixRecipes::IsSourceOfRefiningStone(CMixItem& rSource)
 {
+    // The server refines neither ancient items nor ones with a Jewel of Harmony's option.
+    if (rSource.m_dwSpecialItem & (RCP_SP_SETITEM | RCP_SP_HARMONY))
+        return FALSE;
     if (rSource.m_iLevel < 4)
     {
         switch (rSource.m_sType)
@@ -1277,7 +1306,7 @@ void CMixRecipeMgr::OpenRecipeFile(const wchar_t* szFileName)
     iSize = sizeof(MIX_RECIPE);
     for (j = 0; j < MAX_MIX_TYPES; ++j)
     {
-        if (feof(fp.get()) || iNumMixRecipes[j] > 1000)
+        if (feof(fp.get()) || iNumMixRecipes[j] < 0 || iNumMixRecipes[j] > 1000)
         {
             wchar_t Text[256];
             mu_swprintf(Text, L"%ls - Version not matched.", szFileName);

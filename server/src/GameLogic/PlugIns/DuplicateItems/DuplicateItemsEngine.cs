@@ -13,13 +13,14 @@ public static class DuplicateItemsEngine
 {
     /// <summary>
     /// Records the duplicates of a scan: a serial seen for the first time is a new open case; an open case gets the
-    /// items as found now; a case an administrator decided stays decided (the items stay as they were allowed), unless
-    /// only one copy was left then: another copy since is a new case.
+    /// items as found now; a case an administrator decided stays decided while the items stay as they were allowed. It opens
+    /// again when there are more copies than then, when another account or character has one, or when only one copy was left
+    /// after a cleanup and another copy appears.
     /// </summary>
     /// <param name="data">The stored data (changed).</param>
     /// <param name="rows">The duplicate items the scan found.</param>
     /// <param name="utcNow">The time of the scan.</param>
-    /// <returns>The cases which are new.</returns>
+    /// <returns>The cases which are new or open again.</returns>
     public static IReadOnlyList<DuplicateItemCase> Record(DuplicateItemsData data, IReadOnlyList<DuplicateItemRow> rows, DateTime utcNow)
     {
         ArgumentNullException.ThrowIfNull(data);
@@ -63,10 +64,32 @@ public static class DuplicateItemsEngine
             {
                 existing.Items = entries;
             }
+            else if (HasGrown(existing.Items, entries))
+            {
+                existing.Items = entries;
+                existing.FoundAtUtc = utcNow;
+                existing.Resolved = false;
+                existing.ResolvedAtUtc = null;
+                added.Add(existing);
+            }
         }
 
         data.LastScanUtc = utcNow;
         return added;
+    }
+
+    private static bool HasGrown(IReadOnlyCollection<DuplicateItemCaseEntry> allowed, IReadOnlyCollection<DuplicateItemCaseEntry> found)
+    {
+        if (found.Count > allowed.Count)
+        {
+            return true;
+        }
+
+        var owners = allowed.Select(Owner).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return found.Select(Owner).Any(owner => owner.Length > 0 && !owners.Contains(owner));
+
+        // An account's vault has no character.
+        static string Owner(DuplicateItemCaseEntry entry) => entry.AccountLogin.Length > 0 ? entry.AccountLogin : entry.CharacterName;
     }
 
     /// <summary>Gets the serials which are frozen: those of the open cases.</summary>

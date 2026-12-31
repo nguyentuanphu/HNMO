@@ -420,8 +420,8 @@ export class CastleSiege {
     this.siegeGuilds = []; this.selectedSiegeGuild = ''; this.showScore = false;
   }
 
-  /** CSiegeRegistration::IsSufficientDeclareLevel. */
-  static canDeclare(isMaster: boolean, level: number): boolean { return isMaster && level >= DECLARE_LEVEL; }
+  /** CSiegeRegistration::IsSufficientDeclareLevel; the level with the master level, as the server counts it. */
+  static canDeclare(isMaster: boolean, level: number, masterLevel = 0): boolean { return isMaster && level + masterLevel >= DECLARE_LEVEL; }
 
   private npcOf(number: number, index: number): DefenseNpc | null {
     if (number === GATE_NPC) return this.gates[index - 1] ?? null;

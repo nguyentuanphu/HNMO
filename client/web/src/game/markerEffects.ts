@@ -156,9 +156,14 @@ export const MARKER_EFFECTS: Record<number, Record<number, MarkerEffect>> = mark
   // The duel arena (GMDuelArena.cpp).
   [[64], { 34: 'emberLight', 35: 'smokeSoot', 36: 'fireBox' }],
   // Imperial Guardian and the new scenes (GMEmpireGuardian1.cpp to 4).
-  [[69, 70, 71, 72, 73, 74], {
+  [[69, 70, 71, 72], {
     79: 'fireBox', 80: 'glowNight', 82: 'fallFoamWide', 83: 'splashWide', 84: 'fallSlowRare', 86: 'mistFire', 129: 'mistIce', 130: 'mistPoison',
     131: 'smokeBoth', 132: 'smokeThick',
+  }],
+  // Character/Login scenes (maps 73-74): keep type 132 (Object133.bmd) visible instead of emitting smoke.
+  [[73, 74], {
+    79: 'fireBox', 80: 'glowNight', 82: 'fallFoamWide', 83: 'splashWide', 84: 'fallSlowRare', 86: 'mistFire', 129: 'mistIce', 130: 'mistPoison',
+    131: 'smokeBoth',
   }],
   // Loren Market (GMUnitedMarketPlace.cpp).
   [[79], { 54: 'fallFoam', 55: 'splashHigh', 56: 'fallSlowRare', 57: 'fireBox', 58: 'glowLamp' }],

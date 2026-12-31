@@ -23,6 +23,9 @@
 #include "World/MapInfra/w_MapHeaders.h"
 #include "UI/Core/WindowSystem.h"
 #include "Core/Utilities/Random.h"
+#include "Render/Look/CustomVisualsClient.h"
+#include <algorithm>
+#include <ctime>
 
 #include <cmath>
 
@@ -476,6 +479,16 @@ bool MoveLeaves()
     RainPosition += 20.f * FPS_ANIMATION_FACTOR;
     RainPosition = fmodf(RainPosition, 2000.f);
 
+    const bool officeCompat = (g_pOption != nullptr && g_pOption->GetRenderLevel() <= 1);
+    const auto customWeather = Render::Look::GlobalCustomVisualsClient().ResolveWeatherForMap(
+        gMapManager.WorldActive, static_cast<std::int64_t>(std::time(nullptr)), false, officeCompat, false);
+    if (customWeather.active)
+    {
+        iMaxLeaves = std::clamp(
+            static_cast<int>(static_cast<float>(iMaxLeaves) * customWeather.intensity * customWeather.particleScale),
+            0, MAX_LEAVES);
+    }
+
     // DevEditor weather effects toggle
 #ifdef _EDITOR
     bool renderWeather = DevEditor_ShouldRenderWeatherEffects();
@@ -492,6 +505,14 @@ bool MoveLeaves()
 
             Vector(1.f, 1.f, 1.f, o->Light);
             o->Live = true;
+
+            if (customWeather.active)
+            {
+                if (customWeather.mode == Render::Look::CustomWeatherMode::Snow && CreateDeviasSnow(o))
+                    continue;
+                if (customWeather.mode == Render::Look::CustomWeatherMode::Rain && CreateDevilSquareRain(o, i))
+                    continue;
+            }
 
             if (CreateDevilSquareRain(o, i))continue;
             if (CreateChaosCastleRain(o, i))continue;

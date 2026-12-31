@@ -55,6 +55,19 @@ public sealed class PostgresSharedAccountStore(
         return new PlayerContext(accountContext, this._sharedRepositoryProvider, this._loggerFactory.CreateLogger<PlayerContext>());
     }
 
+    /// <inheritdoc />
+    public IPlayerContext CreateSharedPlayerContext(DataModel.Configuration.GameConfiguration? gameConfiguration)
+    {
+        var accountContext = new AccountContext
+        {
+            ConnectionStringOverride = this.CurrentConnectionString,
+            CurrentGameConfiguration = isSeparateDatabase
+                ? null
+                : gameConfiguration as HNMO.Persistence.EntityFramework.Model.GameConfiguration,
+        };
+        return new PlayerContext(accountContext, this._sharedRepositoryProvider, this._loggerFactory.CreateLogger<PlayerContext>());
+    }
+
     /// <summary>
     /// Ensures the shared <c>hnmo</c> database has the EF Core <see cref="EntityDataContext"/> migrations and shared HNMO schema
     /// applied before secondary realms (e.g. Season 9 running while Season 6.3 is off) read or write shared accounts.

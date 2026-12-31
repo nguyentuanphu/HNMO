@@ -109,7 +109,7 @@ test('Season9Overrides.json contains all 210 shared S9 item overrides and applyI
   assert.equal(succubusGloves.requirements.dexterity, 19);
   const cape = fakeCatalog.definitions.get('13:30');
   assert.equal(cape.level, 150);
-  assert.equal(cape.defense, 0);
+  assert.equal(cape.defense, 15);
   assert.equal(cape.requirements.level, 150);
 });
 

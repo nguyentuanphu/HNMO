@@ -5,10 +5,17 @@
 <AdminPageTitle>@this.L("Live character view", "Xem nhân vật trực tiếp")</AdminPageTitle>
 
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-    <h1 class="mb-0">
-        @this.L("Live character view", "Xem nhân vật trực tiếp")
-        <span class="badge text-bg-warning align-middle fs-6" title="@this.L("New. Please tell us when something is wrong.", "Tính năng mới. Hãy báo lại khi thấy lỗi.")">@this.L("Beta", "Thử nghiệm")</span>
-    </h1>
+    <div class="d-flex align-items-center gap-2">
+        <h1 class="mb-0">
+            @this.L("Live character view", "Xem nhân vật trực tiếp")
+            <span class="badge text-bg-warning align-middle fs-6" title="@this.L("New. Please tell us when something is wrong.", "Tính năng mới. Hãy báo lại khi thấy lỗi.")">@this.L("Beta", "Thử nghiệm")</span>
+        </h1>
+        <InfoTip WhatItChangesEn="Toggles read-only website live character viewing for authenticated players in this season."
+                 WhatItChangesVi="Bật/tắt tính năng xem nhân vật trực tiếp (chỉ đọc) trên website cho người chơi đã đăng nhập."
+                 ImpactEn="Takes effect immediately for this season; requires a Google-linked host."
+                 ImpactVi="Có hiệu lực ngay cho season này; yêu cầu server đã liên kết tài khoản Google."
+                 RequiresRestart="false" />
+    </div>
     <PageHelp Text="@Properties.Resources.PageHelpTextLiveView">
         <ul class="mb-0 mt-1">
             <li>@this.L("Players see only their own characters after signing in to their account on the website.", "Người chơi chỉ xem được nhân vật của chính mình sau khi đăng nhập tài khoản trên website.")</li>

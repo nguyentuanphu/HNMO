@@ -310,6 +310,7 @@ public sealed partial class MainWindow : Window
 
         this._selectedServer = entry;
         this._settings.SelectedServerKey = entry.GetStableKey();
+        this.LoadSavedCredentialsForSelectedServer();
         this.PersistCatalog();
         this.RenderAllUi();
 
@@ -371,6 +372,7 @@ public sealed partial class MainWindow : Window
 
         try
         {
+            var (webHost, webScheme, webPort) = GameLauncher.ResolveWebMetadataEndpoint(this._selectedServer.WebsiteUrl);
             var startInfo = GameLauncher.CreateStartInfo(
                 gameExe,
                 host,
@@ -379,7 +381,10 @@ public sealed partial class MainWindow : Window
                 username,
                 ticket,
                 this._selectedServer.Name,
-                seasonOption.Key);
+                seasonOption.Key,
+                webHost: webHost,
+                webScheme: webScheme,
+                webPort: webPort);
             var proc = this._processStarter(startInfo);
             var started = proc is not null || this._processStarter != GameLauncher.StartGameClient;
             if (started)
@@ -1427,7 +1432,20 @@ public sealed partial class MainWindow : Window
 
     private void LoadSavedCredentialsForSelectedServer()
     {
-        if (this._selectedServer is null || this._passwordUsernameBox is null || this._passwordSecretBox is null)
+        if (this._passwordUsernameBox is null || this._passwordSecretBox is null)
+        {
+            return;
+        }
+
+        // What was typed or filled in for another server must not stay in the boxes.
+        this._passwordUsernameBox.Text = string.Empty;
+        this._passwordSecretBox.Text = string.Empty;
+        if (this._passwordRememberCheckBox is not null)
+        {
+            this._passwordRememberCheckBox.IsChecked = false;
+        }
+
+        if (this._selectedServer is null)
         {
             return;
         }
@@ -2042,6 +2060,7 @@ public sealed partial class MainWindow : Window
             added.ServerId);
         this._selectedServer = upserted;
         this._settings.SelectedServerKey = upserted.GetStableKey();
+        this.LoadSavedCredentialsForSelectedServer();
         this.PersistCatalog();
         this.RenderAllUi();
         await this.RefreshServerAsync(upserted, ct).ConfigureAwait(true);
@@ -2153,6 +2172,7 @@ public sealed partial class MainWindow : Window
         this._servers.Remove(this._selectedServer);
         this._selectedServer = this._servers.FirstOrDefault();
         this._settings.SelectedServerKey = this._selectedServer?.GetStableKey();
+        this.LoadSavedCredentialsForSelectedServer();
         this.PersistCatalog();
         this.RenderAllUi();
     }

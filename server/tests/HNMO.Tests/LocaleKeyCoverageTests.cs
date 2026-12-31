@@ -21,18 +21,18 @@ public sealed class LocaleKeyCoverageTests
 {
     private static readonly IReadOnlyDictionary<string, int> DesktopMissingBaselines = new Dictionary<string, int>(StringComparer.Ordinal)
     {
-        ["Game.de.resx"] = 211,
-        ["Game.es.resx"] = 255,
-        ["Game.id.resx"] = 256,
-        ["Game.ja.resx"] = 713,
-        ["Game.pl.resx"] = 124,
-        ["Game.pt.resx"] = 255,
-        ["Game.ru.resx"] = 256,
-        ["Game.tl.resx"] = 256,
-        ["Game.uk.resx"] = 256,
+        ["Game.de.resx"] = 212,
+        ["Game.es.resx"] = 256,
+        ["Game.id.resx"] = 257,
+        ["Game.ja.resx"] = 714,
+        ["Game.pl.resx"] = 125,
+        ["Game.pt.resx"] = 256,
+        ["Game.ru.resx"] = 257,
+        ["Game.tl.resx"] = 257,
+        ["Game.uk.resx"] = 257,
         ["Game.vi.resx"] = 1142,
         ["Game.zh-CN.resx"] = 2888,
-        ["Game.zh-TW.resx"] = 256,
+        ["Game.zh-TW.resx"] = 257,
         ["Dialog.de.resx"] = 0,
         ["Dialog.es.resx"] = 1,
         ["Dialog.pl.resx"] = 0,
@@ -63,7 +63,7 @@ public sealed class LocaleKeyCoverageTests
     private static readonly IReadOnlyDictionary<string, int> AdminPanelMissingBaselines = new Dictionary<string, int>(StringComparer.Ordinal)
     {
         ["Resources.de.resx"] = 1263,
-        ["Resources.pt-BR.resx"] = 1292,
+        ["Resources.pt-BR.resx"] = 1295,
         ["Resources.vi.resx"] = 0,
         ["Resources.zh-CN.resx"] = 1227,
     };

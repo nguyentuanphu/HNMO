@@ -29,9 +29,9 @@ export const SHOP: ItemGrid = { firstSlot: 0, columns: 8, rows: 15 };
 /** The own side of an open trade (CTrade's 8 x 4 grids; the server's trade storage). */
 export const TRADE: ItemGrid = { firstSlot: 0, columns: 8, rows: 4 };
 export type Storage = (typeof Storage)[keyof typeof Storage];
-/** The mix windows' grids (8 x 4): the chaos machine and the other mix NPCs' storages (5-14, the desktop's *_MIX). */
+/** The mix windows' grids (8 x 4): the chaos machine, the other mix NPCs' storages (5-14, the desktop's *_MIX) and David's (15, 16). */
 export const MIX: ItemGrid = { firstSlot: 0, columns: 8, rows: 4 };
-export const isMixStorage = (kind: number): boolean => kind === Storage.CHAOS_MACHINE || (kind >= 5 && kind <= 14);
+export const isMixStorage = (kind: number): boolean => kind === Storage.CHAOS_MACHINE || (kind >= 5 && kind <= 16);
 export const NpcWindow = { MERCHANT: 0, MERCHANT1: 1, VAULT: 2, CHAOS_MACHINE: 3 } as const;
 export type NpcWindow = (typeof NpcWindow)[keyof typeof NpcWindow];
 

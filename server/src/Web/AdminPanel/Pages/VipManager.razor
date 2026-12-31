@@ -8,7 +8,14 @@
 <AdminPageTitle>@Resources.VipManagerTitle</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.VipManagerTitle" />
 <div class="vip-manager">
-<h1>@Resources.VipManagerTitle</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@Resources.VipManagerTitle</h1>
+    <InfoTip WhatItChangesEn="Configures VIP tiers, coin prices, duration days, EXP/drop bonuses, and daily coin perks."
+             WhatItChangesVi="Cấu hình các hạng VIP, giá coin, số ngày hiệu lực, thưởng EXP/rơi đồ và quyền lợi coin hằng ngày."
+             ImpactEn="Immediately updates available VIP plans on the website, in-game Alt+U panel, and active grants."
+             ImpactVi="Cập nhật ngay các gói VIP trên website, bảng Alt+U trong game và quyền lợi đang hiệu lực."
+             RequiresRestart="false" />
+</div>
 <PaymentsBetaNotice />
 <PageHelp Text="@Resources.VipManagerHelp" />
 <div class="mb-3" id="vip-scope-clarity">

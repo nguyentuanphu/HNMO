@@ -52,7 +52,8 @@ public class StatAttribute : BaseStatAttribute
 
         set
         {
-            if (Math.Abs(this._statValue - value) > 0.01f)
+            // Written this way, a value which isn't a number (NaN) can be replaced.
+            if (!(Math.Abs(this._statValue - value) <= 0.01f))
             {
                 this._statValue = value;
                 this.RaiseValueChanged();

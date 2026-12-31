@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Page_Title" xml:space="preserve">
+    <value>Soi Server / Public Item Trail</value>
+  </data>
+  <data name="Category_Pickup" xml:space="preserve">
+    <value>Pickup</value>
+  </data>
+  <data name="Category_Drop" xml:space="preserve">
+    <value>Drop</value>
+  </data>
+  <data name="Category_Box" xml:space="preserve">
+    <value>Box</value>
+  </data>
+  <data name="Category_Craft" xml:space="preserve">
+    <value>Craft</value>
+  </data>
+  <data name="Category_Upgrade" xml:space="preserve">
+    <value>Upgrade</value>
+  </data>
+  <data name="Category_Resonance" xml:space="preserve">
+    <value>Resonance</value>
+  </data>
+  <data name="Category_Boss" xml:space="preserve">
+    <value>Boss Kill</value>
+  </data>
+  <data name="Category_Pk" xml:space="preserve">
+    <value>PK</value>
+  </data>
+  <data name="Masking_Notice" xml:space="preserve">
+    <value>Character names are masked by host privacy settings; character search is disabled.</value>
+  </data>
+  <data name="Empty_State" xml:space="preserve">
+    <value>No notable high-value item trail entries found for this filter.</value>
+  </data>
+  <data name="Disabled_Notice" xml:space="preserve">
+    <value>Public Item Trail is currently disabled on this server.</value>
+  </data>
+</root>

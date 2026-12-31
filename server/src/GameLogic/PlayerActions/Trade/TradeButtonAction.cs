@@ -40,7 +40,9 @@ public class TradeButtonAction : BaseTradeAction
     {
         using var loggerScope = (trader as Player)?.Logger.BeginScope(this.GetType());
         var success = (tradeButtonState == TradeButtonState.Checked && await trader.PlayerState.TryAdvanceToAsync(PlayerState.TradeButtonPressed).ConfigureAwait(false))
-                      || (tradeButtonState == TradeButtonState.Unchecked && await trader.PlayerState.TryAdvanceToAsync(PlayerState.TradeOpened).ConfigureAwait(false));
+                      || (tradeButtonState == TradeButtonState.Unchecked
+                          && trader.PlayerState.CurrentState == PlayerState.TradeButtonPressed // not from a request which isn't accepted yet
+                          && await trader.PlayerState.TryAdvanceToAsync(PlayerState.TradeOpened).ConfigureAwait(false));
         if (!success)
         {
             return;
@@ -59,6 +61,12 @@ public class TradeButtonAction : BaseTradeAction
             var (first, second) = InLockOrder(trader, tradingPartner);
             if (await this.InternalFinishTradeAsync(first, second, operationId).ConfigureAwait(false) is not { } result)
             {
+                if (trader.PlayerState.CurrentState == PlayerState.TradeButtonPressed && ReferenceEquals(trader.TradingPartner, tradingPartner))
+                {
+                    // The partner took back the confirmation meanwhile: the trade stays open, and this one still counts.
+                    await tradingPartner.InvokeViewPlugInAsync<IChangeTradeButtonStatePlugIn>(p => p.ChangeTradeButtonStateAsync(TradeButtonState.Checked)).ConfigureAwait(false);
+                }
+
                 return;
             }
 
@@ -84,6 +92,39 @@ public class TradeButtonAction : BaseTradeAction
         else
         {
             // nothing to do.
+        }
+    }
+
+    /// <summary>
+    /// Takes back the confirmations of both traders and resets the button of both, as a changed offer does.
+    /// It's used when a button change of a trader isn't applied: the client has changed its own button already.
+    /// </summary>
+    /// <param name="trader">The trader whose button change isn't applied.</param>
+    public async ValueTask WithdrawConfirmationsAsync(ITrader trader)
+    {
+        if (trader.TradingPartner is not { } tradingPartner
+            || trader.TradeSession is not { } session
+            || !ReferenceEquals(tradingPartner.TradeSession, session))
+        {
+            return;
+        }
+
+        foreach (var side in new[] { trader, tradingPartner })
+        {
+            if (side.PlayerState.CurrentState == PlayerState.TradeButtonPressed)
+            {
+                await side.PlayerState.TryAdvanceToAsync(PlayerState.TradeOpened).ConfigureAwait(false);
+            }
+        }
+
+        foreach (var side in new[] { trader, tradingPartner })
+        {
+            // The trade may have ended meanwhile, or it isn't accepted yet.
+            if (ReferenceEquals(side.TradeSession, session)
+                && (side.PlayerState.CurrentState == PlayerState.TradeOpened || side.PlayerState.CurrentState == PlayerState.TradeButtonPressed))
+            {
+                await side.InvokeViewPlugInAsync<IChangeTradeButtonStatePlugIn>(p => p.ChangeTradeButtonStateAsync(TradeButtonState.Red)).ConfigureAwait(false);
+            }
         }
     }
 
@@ -219,6 +260,7 @@ public class TradeButtonAction : BaseTradeAction
         }
 
         var itemsCommitted = false;
+        var (traderInventory, partnerInventory) = (ActualStorageOf(trader.Inventory?.ItemStorage), ActualStorageOf(tradingPartner.Inventory?.ItemStorage));
         try
         {
             // The items keep their state: a new item is inserted, and changes which their owner didn't save yet are written.
@@ -251,11 +293,15 @@ public class TradeButtonAction : BaseTradeAction
                     "game",
                     null,
                     []);
-                TradeMoneyDelta[] moneyChanges =
-                [
-                    new(traderStorage.GetId(), partnerMoney - traderMoney),
-                    new(partnerStorage.GetId(), traderMoney - partnerMoney),
-                ];
+
+                // The offered Zen already left the inventories, the other one's comes when the trade is written.
+                MoneyHandover[] moneyChanges = traderMoney == 0 && partnerMoney == 0
+                    ? []
+                    :
+                    [
+                        new(trader.PersistenceContext, traderStorage, partnerMoney - traderMoney, partnerMoney),
+                        new(tradingPartner.PersistenceContext, partnerStorage, traderMoney - partnerMoney, traderMoney),
+                    ];
                 var otherPlayer = ReferenceEquals(receiptPlayer, trader) ? tradingPartner as Player : null;
                 if (!await AssetOperationCommitter.CommitHandoverAsync(receiptPlayer, otherPlayer, atomicTradeContext, request, moneyChanges).ConfigureAwait(false))
                 {
@@ -274,8 +320,8 @@ public class TradeButtonAction : BaseTradeAction
             // The offers are empty then: a later cancellation gives back what is offered.
             trader.TradingMoney = 0;
             tradingPartner.TradingMoney = 0;
-            trader.Money += partnerMoney;
-            tradingPartner.Money += traderMoney;
+            GiveMoney(trader, traderInventory, partnerMoney);
+            GiveMoney(tradingPartner, partnerInventory, traderMoney);
 
             // Attaching a transferred item's entire graph would walk the receiving
             // inventory and can collide with items that context already tracks.
@@ -336,6 +382,18 @@ public class TradeButtonAction : BaseTradeAction
                 await GiveBackItemsAsync(partnerOffer, tradingPartner, trader, itemContext).ConfigureAwait(false);
             }
         }
+    }
+
+    // A player who is just leaving has no character anymore, and would lose the Zen: it goes into the inventory itself then.
+    private static void GiveMoney(ITrader trader, ItemStorage? inventory, int amount)
+    {
+        if (trader is Player { SelectedCharacter: null } && inventory is not null)
+        {
+            inventory.Money += amount;
+            return;
+        }
+
+        trader.Money += amount;
     }
 
     private async ValueTask<bool> CheckItemsAreTradableAsync(ITrader trader, IEnumerable<Item> items)

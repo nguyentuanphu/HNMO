@@ -24,6 +24,7 @@
 #include "Data/GameData/ItemData/ItemNames.h"
 #include "Data/DataHandler/EffectData/EffectTypeStorage.h"
 #include "Data/DataHandler/TextFile.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 #include "Data/GameData/LookData/LookStore.h"
 #include "Data/GameData/ItemData/ItemReferenceNames.h"
 #include "Data/Translation/ItemTextExpansion.h"
@@ -311,8 +312,9 @@ bool CItemDataHandler::Load(std::string& errorMessage)
     g_ItemDatabase.SetOptions(std::move(options));
     g_ItemDatabase.SetNameCases(std::move(nameCases.cases));
     g_ItemDatabase.Build(result.items);
-    FillItemAttributes();
     m_loaded = true;
+    ApplyActiveSeasonOverrides();
+    FillItemAttributes();
     RegisterLocaleObserver();
     ConnectItemTexts();
 
@@ -448,6 +450,23 @@ void CItemDataHandler::RefreshItemNames()
 {
     g_ItemDatabase.SetDisplayLocale(ItemNameLocale());
     FillItemAttributes();
+}
+
+void CItemDataHandler::ApplyActiveSeasonOverrides()
+{
+#ifndef _EDITOR
+    if (!m_loaded)
+    {
+        return;
+    }
+    const bool seasonNine = Data::SeasonData::ActiveSeason() == Data::SeasonData::Season::SeasonNine;
+    ApplySeasonNineItemOverrides(g_ItemDatabase, seasonNine);
+    const int capeType = MakeItemType(13, 30);
+    if (const ItemDefinition* capeOfLord = g_ItemDatabase.Find(capeType))
+    {
+        ToItemAttribute(*capeOfLord, ItemAttribute[capeType]);
+    }
+#endif
 }
 
 #ifdef _EDITOR

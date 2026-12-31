@@ -219,6 +219,54 @@ internal class CashShopUpdateTest
         Assert.That(configuration.Packages, Has.Count.EqualTo(PackagesForSale));
     }
 
+    /// <summary>An updated server sells the same packages as a new one; what the host took off sale stays off.</summary>
+    [Test]
+    public async Task UpdatedServerSellsTheTimeLimitedPackagesAsync()
+    {
+        const int permanentPackage = 260;
+        var (context, gameConfiguration) = await CreateSeason6ConfigurationAsync().ConfigureAwait(false);
+        using var _ = context;
+        var configuration = gameConfiguration.CashShopConfiguration!;
+        await new KeepTimeLimitedPackagesOffUpdatePlugIn().ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+        configuration.Packages.Single(p => p.PackageSequence == permanentPackage).IsForSale = false;
+
+        await new SellTimeLimitedPackagesUpdatePlugIn().ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+
+        Assert.That(configuration.Packages.Where(p => !p.IsForSale).Select(p => p.PackageSequence), Is.EqualTo(new[] { permanentPackage }));
+    }
+
+    /// <summary>A host who put a time-limited package on sale has chosen, so the update changes nothing.</summary>
+    [Test]
+    public async Task ChoiceOfTheHostStaysAsync()
+    {
+        const int chosenPackage = 122;
+        var (context, gameConfiguration) = await CreateSeason6ConfigurationAsync().ConfigureAwait(false);
+        using var _ = context;
+        var configuration = gameConfiguration.CashShopConfiguration!;
+        await new KeepTimeLimitedPackagesOffUpdatePlugIn().ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+        configuration.Packages.Single(p => p.PackageSequence == chosenPackage).IsForSale = true;
+
+        await new SellTimeLimitedPackagesUpdatePlugIn().ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+
+        Assert.That(configuration.Packages.Count(p => p.IsForSale), Is.EqualTo(PermanentPackagesForSale + 1));
+    }
+
+    /// <summary>A package without a price isn't given away.</summary>
+    [Test]
+    public async Task FreeTimeLimitedPackageStaysOffAsync()
+    {
+        const int freePackage = 122;
+        var (context, gameConfiguration) = await CreateSeason6ConfigurationAsync().ConfigureAwait(false);
+        using var _ = context;
+        var configuration = gameConfiguration.CashShopConfiguration!;
+        await new KeepTimeLimitedPackagesOffUpdatePlugIn().ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+        configuration.Packages.Single(p => p.PackageSequence == freePackage).Products.First().Price = 0;
+
+        await new SellTimeLimitedPackagesUpdatePlugIn().ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+
+        Assert.That(configuration.Packages.Where(p => !p.IsForSale).Select(p => p.PackageSequence), Is.EqualTo(new[] { freePackage }));
+    }
+
     /// <summary>
     /// A package which a host edited to have permanent and time-limited options keeps selling the permanent ones; the
     /// time-limited ones move into an own package which is off, so a bought one is still found by its price option.

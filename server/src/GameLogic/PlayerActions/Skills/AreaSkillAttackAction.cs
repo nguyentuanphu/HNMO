@@ -61,6 +61,34 @@ public class AreaSkillAttackAction
         }
     }
 
+    /// <summary>
+    /// Executes a follow-up DoT tick for an already-cast area skill (e.g., Pollution)
+    /// without re-triggering skill cooldown checks or re-deducting Mana/AG.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <param name="extraTargetId">The extra target identifier.</param>
+    /// <param name="skillId">The skill identifier.</param>
+    /// <param name="targetAreaCenter">The center of the target area.</param>
+    /// <param name="rotation">The rotation.</param>
+    public async ValueTask AttackFollowUpTickAsync(Player player, ushort extraTargetId, ushort skillId, Point targetAreaCenter, byte rotation)
+    {
+        if (player.Attributes is null || !player.IsAlive || player.IsAtSafezone())
+        {
+            return;
+        }
+
+        var skillEntry = player.SkillList?.GetSkill(skillId);
+        if (skillEntry?.Skill is not { } skill || skill.SkillType == SkillType.PassiveBoost)
+        {
+            return;
+        }
+
+        if (skill.SkillType is SkillType.AreaSkillAutomaticHits or SkillType.AreaSkillExplicitTarget or SkillType.Buff)
+        {
+            await this.PerformAutomaticHitsAsync(player, extraTargetId, targetAreaCenter, skillEntry, skill, rotation).ConfigureAwait(false);
+        }
+    }
+
     private static bool AreaSkillSettingsAreDefault([NotNullWhen(true)] AreaSkillSettings? settings)
     {
         if (settings is null)
@@ -135,7 +163,7 @@ public class AreaSkillAttackAction
     /// </summary>
     /// <param name="player">The player who performed the skill.</param>
     /// <param name="attackCount">The number of scheduled attacks.</param>
-    private static void ApplyElectricSpikePartyCost(Player player, int attackCount)
+    internal static void ApplyElectricSpikePartyCost(Player player, int attackCount)
     {
         if (attackCount == 0 || player.Attributes![Stats.NearbyPartyMemberCount] <= 0)
         {
@@ -146,7 +174,7 @@ public class AreaSkillAttackAction
         {
             if (partyMember.Attributes is { } memberAttributes)
             {
-                memberAttributes.Update(Stats.CurrentHealth, value => value * 0.8f);
+                memberAttributes.Update(Stats.CurrentHealth, value => value.IsHealthLeft() ? Math.Max(value * 0.8f, 1) : value);
                 memberAttributes.Update(Stats.CurrentMana, value => value * 0.95f);
             }
         }

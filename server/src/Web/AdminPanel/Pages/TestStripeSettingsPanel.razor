@@ -4,7 +4,14 @@
 
 @if (this._settings is not null)
 {
-    <h3 class="h6 mt-4">@Text("Stripe Checkout", "Thanh toán Stripe")</h3>
+    <div class="d-flex align-items-center gap-2 mt-4">
+        <h3 class="h6 mb-0">@Text("Stripe Checkout", "Thanh toán Stripe")</h3>
+        <InfoTip WhatItChangesEn="Configures Stripe test-mode checkout origin, API key, and webhook signature."
+                 WhatItChangesVi="Cấu hình địa chỉ Stripe test-mode, API key và chữ ký webhook."
+                 ImpactEn="Only active in Test mode; updates test checkout immediately on Save."
+                 ImpactVi="Chỉ hoạt động ở chế độ Test; cập nhật cổng thanh toán thử ngay sau khi Lưu."
+                 RequiresRestart="false" />
+    </div>
     <form @onsubmit="this.Save" @onsubmit:preventDefault>
         <div class="form-check mb-2">
             <input id="test-stripe-on" type="checkbox" class="form-check-input" title="@EnabledLabel" @bind="this._enabled" />

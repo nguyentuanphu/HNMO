@@ -128,6 +128,28 @@ public sealed class DuplicateItemsTest
         Assert.That(DuplicateItemsEngine.FrozenSerials(data), Is.EqualTo(cleaned ? new[] { serial } : []));
     }
 
+    /// <summary>A decided case opens again when there are more copies or when another account has one, not when one is gone.</summary>
+    /// <param name="owners">The accounts which have a copy at the later scan.</param>
+    /// <param name="isOpenAgain">Whether the case opens again.</param>
+    [TestCase("a,b", false)]
+    [TestCase("b,a", false)]
+    [TestCase("a,b,b", true)]
+    [TestCase("a,c", true)]
+    public void ADecidedCaseOpensAgainWhenItGrows(string owners, bool isOpenAgain)
+    {
+        var serial = Guid.NewGuid();
+        DuplicateItemRow[] Rows(string accounts) => accounts.Split(',').Select(a => new DuplicateItemRow(serial, Guid.NewGuid(), null, "vault", null, a, "Ring", 0)).ToArray();
+        var item = new HNMO.Persistence.BasicModel.Item { Serial = serial };
+        DuplicateItemsPlugIn.Scan(new FakeDatabase(Rows("a,b")), this._file, NullLogger.Instance);
+        DuplicateItemsStore.Open(this._file).Mutate(data => (true, DuplicateItemsEngine.Resolve(data, serial, "admin", "allowed", DateTime.UtcNow)));
+
+        var found = DuplicateItemsPlugIn.Scan(new FakeDatabase(Rows(owners)), this._file, NullLogger.Instance);
+
+        Assert.That(found, Has.Count.EqualTo(isOpenAgain ? 1 : 0));
+        Assert.That(DuplicateItemsPlugIn.IsFrozen(item), Is.EqualTo(isOpenAgain));
+        Assert.That(DuplicateItemsStore.Open(this._file).Read(data => data.Cases.Count), Is.EqualTo(1));
+    }
+
     /// <summary>With freezing switched off, the cases are recorded but nothing is frozen.</summary>
     [Test]
     public void FreezingCanBeSwitchedOff()

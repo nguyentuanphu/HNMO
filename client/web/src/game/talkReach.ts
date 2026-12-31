@@ -37,17 +37,26 @@ export function decideTalk(npcType: number | undefined, dx: number, dy: number, 
   return Math.max(Math.abs(dx), Math.abs(dy)) <= TALK_DISTANCE ? 'talk' : 'walk';
 }
 
+/** The walkable cell within talk distance of a normal NPC that the hero reaches: for an NPC behind a counter or a wall. */
+export function talkStandCell(flags: ArrayLike<number>, hero: Cell, npc: Cell): Cell | null {
+  return standCell(flags, hero, npc, TALK_DISTANCE, () => true);
+}
+
 /**
  * The walkable cell within the gateway machine's range that the hero reaches by a real path (the hero's own
  * cell when it is in range already), the nearest one first; null when no such cell exists.
  */
 export function gatewayStandCell(flags: ArrayLike<number>, hero: Cell, npc: Cell): Cell | null {
-  const reach = Math.floor(GATEWAY_TALK_DISTANCE);
+  return standCell(flags, hero, npc, Math.floor(GATEWAY_TALK_DISTANCE), gatewayInRange);
+}
+
+/** The nearest walkable cell in range of the NPC which the hero reaches by a real path, or null. */
+function standCell(flags: ArrayLike<number>, hero: Cell, npc: Cell, reach: number, inRange: (dx: number, dy: number) => boolean): Cell | null {
   const candidates: (Cell & { distance: number })[] = [];
   for (let dy = -reach; dy <= reach; dy++) {
     for (let dx = -reach; dx <= reach; dx++) {
       const cell = { x: npc.x + dx, y: npc.y + dy };
-      if (!gatewayInRange(dx, dy) || !isWalkableCell(flags, cell.x, cell.y)) continue;
+      if (!inRange(dx, dy) || !isWalkableCell(flags, cell.x, cell.y)) continue;
       candidates.push({ ...cell, distance: Math.hypot(cell.x - hero.x, cell.y - hero.y) });
     }
   }

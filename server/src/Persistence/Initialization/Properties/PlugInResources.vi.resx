@@ -880,6 +880,8 @@
   </data>
   <data name="SeasonNineKeptItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: trứng và hộp thưởng ở lại trong túi</value></data>
   <data name="SeasonNineKeptItemsUpdatePlugIn_Description" xml:space="preserve"><value>Trứng, Reward Jar và hộp Evomon không giao dịch được, nên cũng không vứt xuống đất được.</value></data>
+  <data name="SeasonNineGiftBoxContentsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: phần quà trong hộp</value></data>
+  <data name="SeasonNineGiftBoxContentsUpdatePlugIn_Description" xml:space="preserve"><value>Thêm quà vào tám hộp quà của Season 9 đang trống (Gift of Henchmen, Gift of Knights, các hộp Devil's Box và Guardsman's Box). Hộp đã có quà thì giữ nguyên.</value></data>
   <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Name" xml:space="preserve"><value>Season 9: vật phẩm chưa có tác dụng</value></data>
   <data name="SeasonNineUnfinishedItemsUpdatePlugIn_Description" xml:space="preserve"><value>Tắt 12 vật phẩm Season 9 chưa làm xong: bộ Bloody Dragon và bảy món chưa có tác dụng, ví dụ Magic Backpack. Quái không còn rơi ra nữa. Món người chơi đang giữ vẫn còn. Bạn có thể bật lại từng món trong danh sách vật phẩm.</value></data>
   <data name="SeasonNineCompleteSetsUpdatePlugIn_Name" xml:space="preserve"><value>Trọn bộ giáp Season 9</value></data>
@@ -1053,6 +1055,12 @@
   </data>
   <data name="AttackRhythmWindowUpdatePlugIn_Name" xml:space="preserve"><value>Kiểm tra nhịp đánh xét 60 đòn</value></data>
   <data name="AttackRhythmWindowUpdatePlugIn_Description" xml:space="preserve"><value>Nâng một lần mức mặc định cũ là 12 đòn lên 60, vì người chơi bình thường cũng bị đánh dấu. Con số khác được giữ nguyên.</value></data>
+  <data name="AddLuckyItemRefiningUpdatePlugIn_Name" xml:space="preserve">
+    <value>Tinh luyện đồ may mắn ở David</value>
+  </data>
+  <data name="AddLuckyItemRefiningUpdatePlugIn_Description" xml:space="preserve">
+    <value>David ở Elveland tinh luyện giáp may mắn thành Ngọc Mở Rộng hoặc Ngọc Nâng Cấp: thành công 60 % khi độ bền đầy, 10 % khi đã mòn.</value>
+  </data>
   <data name="FixClassicChatServerClientUpdatePlugIn_Name" xml:space="preserve"><value>Sửa mã hóa client cho máy chủ chat Classic</value></data>
   <data name="FixClassicChatServerClientUpdatePlugIn_Description" xml:space="preserve"><value>Cập nhật các điểm cuối máy chủ chat Classic 0.97d hiện có sang định nghĩa client mã nguồn mở (106.3 tiếng Anh) để giải mã gói tin bằng DefaultKeys.Xor32Key.</value></data>
   <data name="RestoreClassicConnectServerUpdatePlugIn_Name" xml:space="preserve"><value>Khôi phục máy chủ kết nối client Windows Classic (44405)</value></data>

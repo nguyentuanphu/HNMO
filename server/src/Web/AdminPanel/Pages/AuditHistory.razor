@@ -13,7 +13,14 @@
 <AdminPageTitle>@Text["AuditHistory"]</AdminPageTitle>
 <PageHelp Text="@HelpResources.PageHelpTextAuditHistory" />
 
-<h3>@Text["AuditHistory"]</h3>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h3 class="mb-0">@Text["AuditHistory"]</h3>
+    <InfoTip WhatItChangesEn="Displays the tamper-evident, append-only SHA-256 audit log of all Admin Panel actions."
+             WhatItChangesVi="Hiển thị nhật ký kiểm toán SHA-256 chỉ-thêm chống sửa đổi của mọi thao tác trên Admin Panel."
+             ImpactEn="Read-only audit view; verifies chain integrity without mutating server or player state."
+             ImpactVi="Trang xem chỉ đọc; kiểm tra tính toàn vẹn chuỗi nhật ký mà không làm thay đổi dữ liệu server."
+             RequiresRestart="false" />
+</div>
 <p>@Text["AuditPendingExplanation"]</p>
 @if (this._unavailable)
 {

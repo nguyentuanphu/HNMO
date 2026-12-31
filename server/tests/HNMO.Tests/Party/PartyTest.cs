@@ -228,7 +228,7 @@ public class PartyTest
         player.LastPartyRequester = requester;
         await player.PlayerState.TryAdvanceToAsync(PlayerState.PartyRequest).ConfigureAwait(false);
 
-        await handler.HandleResponseAsync(player, true).ConfigureAwait(false);
+        await handler.HandleResponseAsync(player, player.LastPartyRequestDetails.RequesterId, true).ConfigureAwait(false);
         Assert.That(player.Party, Is.Not.Null);
         Assert.That(player.Party!.PartyMaster, Is.SameAs(requester));
         Assert.That(player.LastPartyRequester, Is.Null);
@@ -250,12 +250,12 @@ public class PartyTest
         var player = await this.CreatePartyMemberAsync().ConfigureAwait(false);
         player.LastPartyRequester = await this.CreatePartyMemberAsync().ConfigureAwait(false);
         await player.PlayerState.TryAdvanceToAsync(PlayerState.PartyRequest).ConfigureAwait(false);
-        await handler.HandleResponseAsync(player, true).ConfigureAwait(false);
+        await handler.HandleResponseAsync(player, player.LastPartyRequestDetails.RequesterId, true).ConfigureAwait(false);
 
         // now another player will try to request party from the player, which should fail
         var requester = await this.CreatePartyMemberAsync().ConfigureAwait(false);
         player.LastPartyRequester = requester;
-        await handler.HandleResponseAsync(player, true).ConfigureAwait(false);
+        await handler.HandleResponseAsync(player, player.LastPartyRequestDetails.RequesterId, true).ConfigureAwait(false);
         Assert.That(player.Party!.PartyList, Is.Not.Contains(requester));
         Assert.That(player.LastPartyRequester, Is.Null);
         Assert.That(requester.Party, Is.Null);

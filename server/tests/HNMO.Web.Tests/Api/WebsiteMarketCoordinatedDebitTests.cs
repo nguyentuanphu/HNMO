@@ -236,6 +236,8 @@ public class WebsiteMarketCoordinatedDebitTests
             uncertainSharedProvider.SetupGet(s => s.IsSeparateDatabase).Returns(true);
             uncertainSharedProvider.Setup(s => s.CreateNewPlayerContext(It.IsAny<GameConfiguration>()))
                 .Returns((GameConfiguration cfg) => sharedPersistence.CreateNewPlayerContext(cfg));
+            uncertainSharedProvider.Setup(s => s.CreateSharedPlayerContext(It.IsAny<GameConfiguration?>()))
+                .Returns((GameConfiguration? cfg) => sharedPersistence.CreateNewPlayerContext(cfg!));
             uncertainStore
                 .Setup(s => s.FindAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync((string login, CancellationToken _) => string.Equals(login, "buyeru", StringComparison.OrdinalIgnoreCase)

@@ -54,6 +54,13 @@ internal static class MissingPlugInSettings
     public static void SetDefault(Type plugInType, PlugInConfiguration configuration, GameConfiguration? gameConfiguration, ReferenceHandler referenceHandler)
     {
         var plugIn = (ISupportDefaultCustomConfiguration)Activator.CreateInstance(plugInType)!;
+        if (plugIn is NpcTalkPlugInBase && gameConfiguration is not null && referenceHandler is ByDataSourceReferenceHandler { DataSource: { } dataSource })
+        {
+            // The settings refer to the NPC. At the start of the server nothing has loaded the data source yet, so writing the
+            // reference failed and the NPC never answered.
+            _ = dataSource.GetOwnerAsync(gameConfiguration.GetId()).AsTask().WaitAndUnwrapException();
+        }
+
         var defaults = plugIn is NpcTalkPlugInBase npcTalk && gameConfiguration is not null
             ? npcTalk.CreateDefaultConfig(gameConfiguration)
             : plugIn.CreateDefaultConfig();

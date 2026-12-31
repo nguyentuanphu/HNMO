@@ -54,7 +54,7 @@
 .nd-line {
 	display: block;
 	color: token(text-narrative);
-	white-space: nowrap;
+	white-space: normal;
 }
 
 .nd-divider {

@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="SetupWizard_CustomNameRequired" xml:space="preserve">
+    <value>Hãy đặt tên riêng cho server của bạn.</value>
+  </data>
+  <data name="SetupWizard_CustomNameTooltip" xml:space="preserve">
+    <value>Hiển thị trên Launcher, Admin Panel và cổng web. Không thể giữ tên mặc định ban đầu.</value>
+  </data>
+  <data name="SetupWizard_DifficultyPresetTooltip" xml:space="preserve">
+    <value>Easy, Medium (mặc định khuyến nghị) hoặc Hard tự động chỉnh EXP, tỷ lệ rớt đồ, mốc reset và Chaos. Bạn có thể tinh chỉnh lại trong Admin Panel bất kỳ lúc nào.</value>
+  </data>
+  <data name="SetupWizard_ShopPresetTooltip" xml:space="preserve">
+    <value>Chọn Shop Nguyên bản +0 cho cửa hàng NPC cổ điển, Balanced +3..+5 hoặc Fun +7 độc lập với độ khó.</value>
+  </data>
+  <data name="SetupWizard_DefaultSeasonTooltip" xml:space="preserve">
+    <value>Chọn Season 6.3, Season 9 hoặc Classic 0.97d. Riêng Classic 0.97d luôn khóa tắt AutoPlay để giữ đúng trải nghiệm cổ điển.</value>
+  </data>
+  <data name="SetupWizard_CookieBlockedNotice" xml:space="preserve">
+    <value>Trình duyệt đang chặn cookie đăng nhập. Hãy tạo tài khoản quản trị cục bộ ngay tại đây để tiếp tục.</value>
+  </data>
+  <data name="SetupWizard_LocalAdminTooltip" xml:space="preserve">
+    <value>Tạo tài khoản quản trị cục bộ (tối thiểu 10 ký tự), chạy được cả khi ngoại tuyến. Mật khẩu được băm an toàn trên máy.</value>
+  </data>
+  <data name="SetupWizard_PlayNowWebTitle" xml:space="preserve">
+    <value>Chơi ngay trên Web</value>
+  </data>
+  <data name="SetupWizard_PlayNowWebHint" xml:space="preserve">
+    <value>Mở Web Client ngay khi server hoàn tất kiểm tra sẵn sàng.</value>
+  </data>
+  <data name="SetupWizard_CloudflareTunnelTitle" xml:space="preserve">
+    <value>Chia sẻ Online (1 chạm Cloudflare Tunnel)</value>
+  </data>
+  <data name="SetupWizard_CloudflareTunnelGuide" xml:space="preserve">
+    <value>Bật đường hầm HTTPS miễn phí không cần mở cổng router và tạo liên kết mời sao chép nhanh cho bạn bè.</value>
+  </data>
+  <data name="SetupWizard_DesktopClientTitle" xml:space="preserve">
+    <value>Tải Desktop Client</value>
+  </data>
+  <data name="SetupWizard_SeparateFolderWarning" xml:space="preserve">
+    <value>Giải nén Desktop Client vào một thư mục riêng (ví dụ HNMO-Client). Tuyệt đối không chép vào thư mục HNMO-Server.</value>
+  </data>
+  <data name="LauncherQuickHelp_Title" xml:space="preserve">
+    <value>Trợ giúp nhanh</value>
+  </data>
+  <data name="LauncherQuickHelp_StartGuide" xml:space="preserve">
+    <value>Mở HNMO Server.exe để dùng trình Thiết lập nhúng ngay trong cửa sổ Launcher, không cần chuyển qua lại nhiều tab trình duyệt.</value>
+  </data>
+  <data name="LauncherQuickHelp_ShareOnline" xml:space="preserve">
+    <value>Dùng Chia sẻ Online (1 chạm Cloudflare Tunnel) để mời người chơi qua HTTPS mà không cần mở cổng router.</value>
+  </data>
+  <data name="LauncherQuickHelp_SeparateFolders" xml:space="preserve">
+    <value>Luôn để bộ Server và Desktop Client ở hai thư mục tách biệt để không ghi đè tệp của nhau.</value>
+  </data>
+  <data name="LauncherQuickHelp_SupportFaq" xml:space="preserve">
+    <value>Mở mục Cẩm nang quản trị trong Admin Panel để xem công thức thao tác, FAQ xử lý sự cố và giải thích cấu hình 1-Click.</value>
+  </data>
+  <data name="LauncherUpdate_VerifiedReady" xml:space="preserve">
+    <value>Bản cập nhật đã được xác minh chữ ký. Hệ thống sẽ sao lưu cơ sở dữ liệu trước khi thay tệp ứng dụng.</value>
+  </data>
+  <data name="LauncherUpdate_AutoRollbackNotice" xml:space="preserve">
+    <value>Nếu khởi động gặp lỗi sau cập nhật, HNMO tự động hoàn tác về phiên bản trước và giữ nguyên toàn bộ dữ liệu lưu.</value>
+  </data>
+</root>

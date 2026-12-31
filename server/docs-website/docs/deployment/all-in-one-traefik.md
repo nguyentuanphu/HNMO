@@ -160,10 +160,9 @@ login and the optional second factor are described under
 
 The server is automatically started and initialized for Season 6.
 
-Go to the admin panel — locally that is [http://admin.docker.localhost/](http://admin.docker.localhost/). Until
-the first admin panel user exists, it is reachable without a login; create one
-before the server is reachable from the internet, or configure a bootstrap user
-beforehand (see [Signing in](../admin-panel/authentication.md)).
+Go to the admin panel — locally that is [http://admin.docker.localhost/](http://admin.docker.localhost/). It
+needs a login: configure a bootstrap user before the first start (see
+[Signing in](../admin-panel/authentication.md)).
 
 If you want to run another game version, use the
 [Setup page](../admin-panel/setup.md).

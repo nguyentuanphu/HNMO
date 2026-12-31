@@ -230,6 +230,24 @@ mu_add_test(
 )
 
 mu_add_test(
+    NAME test_server_character_values
+    SOURCES
+        test_server_character_values.cpp
+)
+
+mu_add_test(
+    NAME test_server_skill_requirements
+    SOURCES
+        test_server_skill_requirements.cpp
+)
+
+mu_add_test(
+    NAME test_mix_offers
+    SOURCES
+        test_mix_offers.cpp
+)
+
+mu_add_test(
     NAME test_hnmo_skills
     SOURCES
         test_hnmo_skills.cpp
@@ -246,6 +264,13 @@ mu_add_test(
         ${CMAKE_SOURCE_DIR}/src/source/GameLogic/SeasonNine/S9ServerFeatures.cpp
 )
 target_include_directories(test_s9_server_features PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)
+
+mu_add_test(
+    NAME test_multi_season_class_and_slot_guard
+    SOURCES
+        test_multi_season_class_and_slot_guard.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameLogic/SeasonNine/MultiSeasonClassAndSlotGuard.cpp
+)
 
 mu_add_test(
     NAME test_hnmo_pak
@@ -290,6 +315,16 @@ mu_add_test(
 )
 
 mu_add_test(
+    NAME test_flame_strike_and_skill_parity
+    SOURCES
+        test_flame_strike_and_skill_parity.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
+    LINK_LIBS
+        MuClient
+)
+target_compile_definitions(test_flame_strike_and_skill_parity PRIVATE MU_BIN_DIR="${CMAKE_SOURCE_DIR}/src/bin")
+
+mu_add_test(
     NAME test_items_money_logic_round2
     SOURCES
         test_items_money_logic_round2.cpp
@@ -321,3 +356,46 @@ if(TARGET ClientLibraryCodegen)
         VERBATIM
     )
 endif()
+
+mu_add_test(
+    NAME cross_host_arena_gate_tests
+    SOURCES
+        test_cross_host_arena_gate.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameLogic/CrossHost/CrossHostArenaGate.cpp
+)
+target_include_directories(cross_host_arena_gate_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)
+
+mu_add_test(
+    NAME autoplay_host_policy_tests
+    SOURCES
+        test_autoplay_host_policy.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameLogic/Automation/AutoPlayHostPolicy.cpp
+)
+target_include_directories(autoplay_host_policy_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)
+
+mu_add_test(
+    NAME gear_comparison_and_transmog_tests
+    SOURCES
+        test_gear_comparison_and_transmog.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameLogic/Items/GearComparisonAndTransmog.cpp
+)
+
+mu_add_test(
+    NAME drop_guide_query_model_tests
+    SOURCES
+        test_drop_guide_query_model.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameLogic/Items/DropGuideQueryModel.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameLogic/Items/GearComparisonAndTransmog.cpp
+)
+target_include_directories(drop_guide_query_model_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)
+
+mu_add_test(
+    NAME dev_qa_bot_studio_tests
+    SOURCES
+        test_dev_qa_bot_studio.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameLogic/DevQa/DevQaBotStudio.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameLogic/DevQa/DevQaScenarios.cpp
+    LINK_LIBS
+        OpenSSL::Crypto
+)
+target_include_directories(dev_qa_bot_studio_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)

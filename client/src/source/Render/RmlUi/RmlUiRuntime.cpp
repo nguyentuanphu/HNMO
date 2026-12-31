@@ -3,6 +3,7 @@
 #include "Core/Input/SyntheticInput.h"
 #include "Core/Platform/BundledFonts.h"
 #include "RmlUiRuntime.h"
+#include "Core/Utilities/ViewportAndClipboardGuard.h"
 #include "RmlUiRenderInterface.h"
 #include "RmlUiSystemInterface.h"
 #include "Render/RmlUi/RmlAdditiveFillDecorator.h"
@@ -41,7 +42,8 @@ void RmlUiRuntime::ApplyScale(std::span<Rml::Context* const> contexts, const Rml
         if (!context)
             continue;
         const Rml::Vector2i size = context->GetDimensions();
-        context->SetDensityIndependentPixelRatio(hooks.dpRatio ? hooks.dpRatio(size.x, size.y) : 1.f);
+        const float rawRatio = hooks.dpRatio ? hooks.dpRatio(size.x, size.y) : 1.f;
+        context->SetDensityIndependentPixelRatio(Core::Utilities::ClampDpiScale(rawRatio));
         if (hooks.afterScale)
             hooks.afterScale(context);
     }
@@ -240,11 +242,12 @@ void RmlUiRuntime::Destroy()
 
 void RmlUiRuntime::OnResize(int windowWidth, int windowHeight)
 {
-    if (!m_Context) return;
+    const auto safeDims = Core::Utilities::SanitizeWindowDimensions(windowWidth, windowHeight);
+    if (!m_Context || !safeDims.valid) return;
     for (Rml::Context* context : {m_Context, m_DebugContext})
     {
         if (context)
-            context->SetDimensions(Rml::Vector2i(windowWidth, windowHeight));
+            context->SetDimensions(Rml::Vector2i(safeDims.width, safeDims.height));
     }
     RefreshScale();
 }

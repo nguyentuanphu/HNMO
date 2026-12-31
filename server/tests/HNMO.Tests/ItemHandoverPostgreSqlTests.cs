@@ -465,6 +465,7 @@ internal class ItemHandoverPostgreSqlTests : PlayerPostgreSqlTestBase
     {
         private readonly List<IDisposable> _subscriptions = [];
         private int _isDone;
+        private int _hasReceipt;
 
         public LostCommitAnswer() => this._subscriptions.Add(DiagnosticListener.AllListeners.Subscribe(this));
 
@@ -490,7 +491,13 @@ internal class ItemHandoverPostgreSqlTests : PlayerPostgreSqlTestBase
 
         public void OnNext(KeyValuePair<string, object?> value)
         {
-            if (value.Key == RelationalEventId.TransactionCommitted.Name && Interlocked.Exchange(ref this._isDone, 1) == 0)
+            // Only the commit which writes the receipt: both sides are saved before a sale, too.
+            if (value.Value is CommandEventData data && data.Command.CommandText.Contains("INSERT INTO data.\"AssetOperation\"", StringComparison.Ordinal))
+            {
+                Volatile.Write(ref this._hasReceipt, 1);
+            }
+
+            if (value.Key == RelationalEventId.TransactionCommitted.Name && Volatile.Read(ref this._hasReceipt) != 0 && Interlocked.Exchange(ref this._isDone, 1) == 0)
             {
                 throw new TimeoutException("The answer of the commit got lost.");
             }

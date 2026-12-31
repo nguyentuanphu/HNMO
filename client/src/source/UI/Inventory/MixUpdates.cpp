@@ -15,6 +15,8 @@ void SetFinished()
 
 void SetServerPreview(int mixId, int successRate, std::uint32_t price)
 {
+    if (UI::Windows::IsVisible(mu::ui::window::INTERFACE_LUCKYITEMWND))
+        g_pLuckyItemWnd->SetServerPreview(mixId, successRate);
     g_pMixInventory->SetServerPreview(mixId, successRate, price);
 }
 

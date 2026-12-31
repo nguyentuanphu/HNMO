@@ -332,7 +332,7 @@ public sealed class BrowserHostAccountSetupTests
                     request.Headers.Add("Sec-Fetch-Site", "same-origin");
                 }
 
-                request.Content = JsonContent.Create(new { name, email = "host@example.com", password = TestHostPass, confirmation = TestHostPass, disclaimerAccepted = accepted, disclaimerVersion = version, language, opened = true });
+                request.Content = JsonContent.Create(new { name, email = "host@example.com", password = TestHostPass, confirmation = TestHostPass, serverName = "Test MU Server", disclaimerAccepted = accepted, disclaimerVersion = version, language, opened = true });
                 using var response = await client.SendAsync(request);
                 var json = await response.Content.ReadFromJsonAsync<JsonElement>();
                 return (response.StatusCode, json.GetProperty("status").GetString()!, json.TryGetProperty("message", out var message) ? message.GetString() : null);
@@ -609,6 +609,7 @@ public sealed class BrowserHostAccountSetupTests
                 createReq.Content = JsonContent.Create(new
                 {
                     name = "admin",
+                    serverName = "Test MU Server",
                     password = TestHostPass,
                     confirmation = TestHostPass,
                     disclaimerAccepted = true,
@@ -729,8 +730,8 @@ public sealed class BrowserHostAccountSetupTests
             Assert.That(jsText, Does.Not.Contain(HostAgreement.Version), "The version comes from the page that shows the text.");
 
             // Main 14:06 / AN 14:15 / Main 17:42: untrusted-browser card guidance matches EN/VI wording (HNMO window + --create-admin fallback), and zero raw HTTP 4xx/5xx text leaks to users.
-            const string expectedEnRefused = "Open this page from the HNMO window (or the HNMO icon next to the clock → Open admin panel). Running without the HNMO window? Run --create-admin in your start file or console.";
-            const string expectedViRefused = "Hãy mở trang này từ cửa sổ HNMO (hoặc biểu tượng HNMO cạnh đồng hồ → Mở trang quản trị). Nếu chạy không có cửa sổ HNMO, hãy chạy --create-admin trong tệp khởi chạy hoặc console.";
+            const string expectedEnRefused = "Open this page from the HNMO window (or press O in the HNMO console window, or the HNMO icon next to the clock → Open admin panel). Running without the HNMO window? Run --create-admin in your start file or console.";
+            const string expectedViRefused = "Hãy mở trang này từ cửa sổ HNMO (hoặc nhấn phím O trong cửa sổ console HNMO, hoặc biểu tượng HNMO cạnh đồng hồ → Mở trang quản trị). Nếu chạy không có cửa sổ HNMO, hãy chạy --create-admin trong tệp khởi chạy hoặc console.";
 
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
             using (var enRefusedCtx = BuildComponentContext(new InMemoryAdminUserRepository(), settingsPath))
@@ -950,8 +951,8 @@ public sealed class BrowserHostAccountSetupTests
             // The box not ticked, or the page of an older version still open: nothing starts.
             foreach (var (body, expected) in new (object Body, string Status)[]
                      {
-                         (new { disclaimerAccepted = false, disclaimerVersion = HostAgreement.Version, language = "en" }, "DisclaimerRequired"),
-                         (new { disclaimerAccepted = true, disclaimerVersion = "2026-12-10", language = "en" }, "DisclaimerOutdated"),
+                         (new { serverName = "Test MU Server", disclaimerAccepted = false, disclaimerVersion = HostAgreement.Version, language = "en" }, "DisclaimerRequired"),
+                         (new { serverName = "Test MU Server", disclaimerAccepted = true, disclaimerVersion = "2026-12-10", language = "en" }, "DisclaimerOutdated"),
                      })
             {
                 using var refused = await StartAsync(body);
@@ -963,7 +964,7 @@ public sealed class BrowserHostAccountSetupTests
 
             // 2. account-disabled refusal from /api/admin-auth/exchange redirects with clear code and creates 0 users.
             fakeHub.ExchangeError = "account-disabled";
-            using (var startRes = await StartAsync(new { disclaimerAccepted = true, disclaimerVersion = HostAgreement.Version, language = "en" }))
+            using (var startRes = await StartAsync(new { serverName = "Test MU Server", disclaimerAccepted = true, disclaimerVersion = HostAgreement.Version, language = "en" }))
             {
                 Assert.That(startRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
                 var startDoc = await startRes.Content.ReadFromJsonAsync<JsonElement>();
@@ -980,7 +981,7 @@ public sealed class BrowserHostAccountSetupTests
 
             // 3. machine-owned refusal from /api/admin-auth/exchange redirects cleanly and creates 0 users.
             fakeHub.ExchangeError = "machine-owned";
-            using (var startRes = await StartAsync(new { disclaimerAccepted = true, disclaimerVersion = HostAgreement.Version, language = "vi" }))
+            using (var startRes = await StartAsync(new { serverName = "Test MU Server", disclaimerAccepted = true, disclaimerVersion = HostAgreement.Version, language = "vi" }))
             {
                 Assert.That(startRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
                 var startDoc = await startRes.Content.ReadFromJsonAsync<JsonElement>();
@@ -995,7 +996,7 @@ public sealed class BrowserHostAccountSetupTests
 
             // 4. Hub 503 outage redirects to google-unavailable so UI points host to offline fallback.
             fakeHub.ExchangeError = "outage";
-            using (var startRes = await StartAsync(new { disclaimerAccepted = true, disclaimerVersion = HostAgreement.Version, language = "en" }))
+            using (var startRes = await StartAsync(new { serverName = "Test MU Server", disclaimerAccepted = true, disclaimerVersion = HostAgreement.Version, language = "en" }))
             {
                 Assert.That(startRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
                 var startDoc = await startRes.Content.ReadFromJsonAsync<JsonElement>();
@@ -1011,7 +1012,7 @@ public sealed class BrowserHostAccountSetupTests
             fakeHub.ExchangeError = null;
             fakeHub.EmitLiveNonceAsHash = true;
             fakeHub.OverrideRelayNonce = "wrong-nonce";
-            using (var startRes = await StartAsync(new { disclaimerAccepted = true, disclaimerVersion = HostAgreement.Version, language = "en" }))
+            using (var startRes = await StartAsync(new { serverName = "Test MU Server", disclaimerAccepted = true, disclaimerVersion = HostAgreement.Version, language = "en" }))
             {
                 Assert.That(startRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
                 var startDoc = await startRes.Content.ReadFromJsonAsync<JsonElement>();
@@ -1026,7 +1027,7 @@ public sealed class BrowserHostAccountSetupTests
             // 4c. The acceptance can't be written (a folder is in the way): no account, and the page says why.
             fakeHub.OverrideRelayNonce = null;
             Directory.CreateDirectory(HostAgreementLog.PathIn(save));
-            using (var startRes = await StartAsync(new { disclaimerAccepted = true, disclaimerVersion = HostAgreement.Version, language = "en" }))
+            using (var startRes = await StartAsync(new { serverName = "Test MU Server", disclaimerAccepted = true, disclaimerVersion = HostAgreement.Version, language = "en" }))
             {
                 var startDoc = await startRes.Content.ReadFromJsonAsync<JsonElement>();
                 var state = ParseQueryValue(startDoc.GetProperty("redirectUrl").GetString()!, "state");
@@ -1289,14 +1290,14 @@ public sealed class BrowserHostAccountSetupTests
             }
 
             // LOW #6: reject oversized / control-character fields cleanly before hitting Hub.
-            Assert.That((await StartAsync(new { disclaimerAccepted = true, language = "en", disclaimerVersion = new string('v', 65) })).StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
-            Assert.That((await StartAsync(new { disclaimerAccepted = true, disclaimerVersion = HostAgreement.Version, language = "en", hostName = "bad\nname" })).StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
-            Assert.That((await StartAsync(new { disclaimerAccepted = true, disclaimerVersion = HostAgreement.Version, language = "en", hostContact = new string('c', 201) })).StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That((await StartAsync(new { serverName = "Test MU Server", disclaimerAccepted = true, language = "en", disclaimerVersion = new string('v', 65) })).StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That((await StartAsync(new { serverName = "Test MU Server", disclaimerAccepted = true, disclaimerVersion = HostAgreement.Version, language = "en", hostName = "bad\nname" })).StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That((await StartAsync(new { serverName = "Test MU Server", disclaimerAccepted = true, disclaimerVersion = HostAgreement.Version, language = "en", hostContact = new string('c', 201) })).StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
             Assert.That(fakeHub.StartCalls, Is.EqualTo(0));
 
             // Corrupt hnmo-settings.json: callback fails closed BEFORE creating a passwordless user.
             await File.WriteAllTextAsync(settingsPath, "{not-valid-json");
-            using (var startRes = await StartAsync(new { disclaimerAccepted = true, disclaimerVersion = HostAgreement.Version, language = "en" }))
+            using (var startRes = await StartAsync(new { serverName = "Test MU Server", disclaimerAccepted = true, disclaimerVersion = HostAgreement.Version, language = "en" }))
             {
                 Assert.That(startRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
                 var doc = await startRes.Content.ReadFromJsonAsync<JsonElement>();
@@ -1309,7 +1310,7 @@ public sealed class BrowserHostAccountSetupTests
 
             // Restore clean settings; start transaction, then write ready marker mid-flow -> callback skips Hub exchange completely!
             File.Delete(settingsPath);
-            using (var startRes = await StartAsync(new { disclaimerAccepted = true, disclaimerVersion = HostAgreement.Version, language = "en" }))
+            using (var startRes = await StartAsync(new { serverName = "Test MU Server", disclaimerAccepted = true, disclaimerVersion = HostAgreement.Version, language = "en" }))
             {
                 Assert.That(startRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
                 var doc = await startRes.Content.ReadFromJsonAsync<JsonElement>();

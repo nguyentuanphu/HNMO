@@ -88,7 +88,7 @@ RankingRowItem Row(const nlohmann::json& entry, const std::string& myName)
     RankingRowItem row;
     row.rank = std::to_string(JsonLong(entry, "rank"));
     row.name = JsonStr(entry, "name");
-    row.className = OrDash(JsonStr(entry, "className"));
+    row.className = ClassGroupName(OrDash(JsonStr(entry, "className")));
     row.isMine = !myName.empty() && row.name == myName;
     return row;
 }

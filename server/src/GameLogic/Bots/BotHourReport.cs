@@ -52,6 +52,13 @@ internal sealed class BotHourReport(TimeProvider timeProvider)
     public static BotHourReport Of(IGameContext gameContext)
         => Reports.GetValue(gameContext, context => new BotHourReport(context is BotTestWorld test ? test.Clock : TimeProvider.System));
 
+    internal static BotHourReport CreateForTest(IGameContext gameContext, TimeProvider testTimeProvider)
+    {
+        var report = new BotHourReport(testTimeProvider);
+        Reports.AddOrUpdate(gameContext, report);
+        return report;
+    }
+
     /// <summary>
     /// Counts a bot which a monster killed.
     /// </summary>

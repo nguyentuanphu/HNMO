@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.Offline;
 
 using System.Threading;
+using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.Bots.TestRuns;
 
@@ -300,7 +301,10 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
         }
 
         await this._combatHandler.PerformDrainLifeRecoveryAsync().ConfigureAwait(false);
-        await this._itemPickupHandler.PickupItemsAsync().ConfigureAwait(false);
+        if (!IsLowHealthForLooting(this._player))
+        {
+            await this._itemPickupHandler.PickupItemsAsync().ConfigureAwait(false);
+        }
 
         if (this._player.IsWalking)
         {
@@ -360,5 +364,16 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
         }
 
         return false;
+    }
+
+    internal static bool IsLowHealthForLooting(Player player)
+    {
+        if (player.Attributes is not { } attrs)
+        {
+            return false;
+        }
+
+        var maxHp = attrs[Stats.MaximumHealth];
+        return maxHp > 0 && (attrs[Stats.CurrentHealth] / maxHp) < 0.35;
     }
 }

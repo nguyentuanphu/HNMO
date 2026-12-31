@@ -1,0 +1,61 @@
+﻿@using System.Globalization
+
+<div class="card border-danger-subtle mb-3" id="remote-admin-safety-card">
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2 py-2">
+        <strong class="small">
+            @(IsVi ? "Giải thích Bảo mật: HVR (dktx) & Quản trị từ xa Hub (i514)" : "Security Explainer: HVR (dktx) & Hub Remote Admin (i514)")
+        </strong>
+        <span class="badge text-bg-secondary">
+            @(IsVi ? "Mặc định TẮT (Opt-in)" : "Locked OFF by Default")
+        </span>
+    </div>
+    <ul class="list-group list-group-flush small">
+        @foreach (var item in SafetyItems)
+        {
+            <li class="list-group-item py-2 px-3">
+                <div class="fw-semibold">@(IsVi ? item.TitleVi : item.TitleEn)</div>
+                <div class="text-body-secondary">@(IsVi ? item.DetailVi : item.DetailEn)</div>
+            </li>
+        }
+    </ul>
+</div>
+
+@code {
+    /// <summary>
+    /// Represents one bilingual security explainer item for HVR (dktx) and Hub Remote Admin (i514).
+    /// </summary>
+    public sealed record RemoteAdminSafetyItem(
+        string Id,
+        string TitleEn,
+        string TitleVi,
+        string DetailEn,
+        string DetailVi);
+
+    /// <summary>
+    /// Core bilingual security items explaining HVR vs Hub Remote Admin, stepUpToken, and instant local kill-switch.
+    /// </summary>
+    public static IReadOnlyList<RemoteAdminSafetyItem> SafetyItems { get; } =
+    [
+        new(
+            "hvr-vs-remote-admin",
+            "1. HVR (dktx) vs. Hub Remote Admin (i514, Locked OFF by Default)",
+            "1. Phân biệt HVR (dktx) và Quản trị từ xa Hub (i514, mặc định TẮT)",
+            "HVR (dktx) provides read-only host verification and telemetry checks, whereas Hub Remote Admin (i514) allows remote management actions and stays locked OFF by default until explicitly enabled by the host.",
+            "HVR (dktx) chỉ phục vụ xác minh và kiểm tra trạng thái chỉ đọc, còn Quản trị từ xa Hub (i514) cho phép thao tác quản trị từ xa và luôn ở trạng thái KHÓA TẮT mặc định trừ khi chủ máy tự bật."),
+        new(
+            "step-up-token",
+            "2. Single-Use stepUpToken Verification",
+            "2. Xác thực stepUpToken dùng một lần",
+            "Privileged remote actions require a short-lived, single-use stepUpToken bound to the verified administrator session and cannot be replayed.",
+            "Mọi thao tác quản trị từ xa có đặc quyền đều yêu cầu mã stepUpToken ngắn hạn dùng một lần gắn với phiên quản trị đã xác minh và không thể dùng lại."),
+        new(
+            "instant-kill-switch",
+            "3. Instant Local Kill-Switch",
+            "3. Công tắc ngắt khẩn cấp tại chỗ (Kill-Switch)",
+            "The host can disable remote administration or revoke paired devices locally at any moment, terminating active remote commands immediately.",
+            "Chủ máy có thể tắt quản trị từ xa hoặc thu hồi thiết bị đã ghép nối ngay tại server bất kỳ lúc nào, chấm dứt lập tức mọi phiên điều khiển từ xa."),
+    ];
+
+    private static bool IsVi =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+}

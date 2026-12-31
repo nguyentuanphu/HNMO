@@ -49,4 +49,7 @@
   <data name="LordsMix" xml:space="preserve">
     <value>Lord's Mix</value>
   </data>
+  <data name="LuckyItemRefining" xml:space="preserve">
+    <value>Tinh luyện vật phẩm may mắn</value>
+  </data>
 </root>

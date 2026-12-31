@@ -79,6 +79,43 @@ class PackClientDataTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 mod.verify_pak(pak, manifest)
 
+    def test_pack_includes_ingame_shop_scripts_and_banners(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            s6_script = root / "Data" / "InGameShopScript" / "512.2012.084"
+            s6_banner = root / "Data" / "InGameShopBanner" / "583.2011.001"
+            s9_script = root / "Data_S9" / "InGameShopScript" / "512.2014.124"
+            s6_script.mkdir(parents=True)
+            s6_banner.mkdir(parents=True)
+            s9_script.mkdir(parents=True)
+
+            for name in ("IBSCategory.txt", "IBSPackage.txt", "IBSProduct.txt"):
+                (s6_script / name).write_text(f"sample-{name}\n", encoding="utf-8")
+                (s9_script / name).write_text(f"s9-{name}\n", encoding="utf-8")
+            (s6_banner / "IBSBanner.txt").write_text("1@Banner\n", encoding="utf-8")
+
+            pak = root / "Data" / "hnmo.pak"
+            manifest = root / "Data" / "hnmo.pak.manifest.json"
+            res = mod.pack(root, pak, manifest)
+            mod.verify_pak(pak, manifest)
+
+            raw_pak = pak.read_bytes()
+            idx = raw_pak[res["indexOffset"] :]
+            pos = 0
+            entries = set()
+            for _ in range(res["entryCount"]):
+                layer, _flags, plen, _off, _cs, _rs, _sha = mod.ENTRY_STRUCT.unpack_from(idx, pos)
+                pos += mod.ENTRY_STRUCT.size
+                epath = idx[pos : pos + plen].decode("utf-8")
+                pos += plen
+                entries.add((layer, epath))
+
+            self.assertIn((0, "data/ingameshopscript/512.2012.084/ibscategory.txt"), entries)
+            self.assertIn((0, "data/ingameshopscript/512.2012.084/ibspackage.txt"), entries)
+            self.assertIn((0, "data/ingameshopscript/512.2012.084/ibsproduct.txt"), entries)
+            self.assertIn((0, "data/ingameshopbanner/583.2011.001/ibsbanner.txt"), entries)
+            self.assertIn((1, "data/ingameshopscript/512.2014.124/ibscategory.txt"), entries)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -10,7 +10,14 @@
 <AdminPageTitle>@L("Holiday gifts", "Quà lễ hội")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Holiday gifts", "Quà lễ hội")" />
 
-<h1>@L("Holiday gifts", "Quà lễ hội")</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@L("Holiday gifts", "Quà lễ hội")</h1>
+    <InfoTip WhatItChangesEn="Configures holiday gift box drop rates, active date windows, map filters, and box contents."
+             WhatItChangesVi="Cấu hình tỷ lệ rớt hộp quà lễ hội, khung ngày áp dụng, bản đồ rơi và vật phẩm bên trong."
+             ImpactEn="Applies immediately to monster gift drops and manual gift/fireworks triggers."
+             ImpactVi="Áp dụng ngay cho tỷ lệ rớt quà từ quái và thao tác tặng quà/bắn pháo hoa trực tiếp."
+             RequiresRestart="false" />
+</div>
 <PageHelp Text="@L("Turn holiday box drops on or off per gift, set drop rates, maps and dates, edit box contents, or give gifts and launch fireworks now.", "Bật/tắt rớt hộp quà theo từng loại, chỉnh tỉ lệ, bản đồ và ngày áp dụng, sửa vật phẩm trong hộp hoặc tặng quà và bắn pháo hoa ngay.")" />
 
 @if (!string.IsNullOrEmpty(this._statusMessage))
@@ -76,16 +83,16 @@ else
     <div class="card mb-4">
         <div class="card-header"><strong>@L("Holiday gifts & boxes", "Danh sách quà lễ hội")</strong></div>
         <div class="table-responsive">
-            <table class="table table-sm align-middle mb-0" id="holiday-gifts-table">
+            <table class="table table-sm align-middle mb-0" id="holiday-gifts-table" style="min-width: 860px;">
                 <thead>
                     <tr>
-                        <th>@L("Gift", "Quà")</th>
-                        <th>@L("Monster drop", "Rớt từ quái")</th>
-                        <th>@L("Rate (%)", "Tỉ lệ (%)")</th>
+                        <th style="min-width: 220px;">@L("Gift", "Quà")</th>
+                        <th class="text-nowrap">@L("Monster drop", "Rớt từ quái")</th>
+                        <th class="text-nowrap">@L("Rate (%)", "Tỉ lệ (%)")</th>
                         <th>@L("Maps", "Bản đồ")</th>
-                        <th>@L("First day", "Từ ngày")</th>
-                        <th>@L("Last day", "Đến ngày")</th>
-                        <th>@L("Actions", "Thao tác")</th>
+                        <th style="min-width: 130px;">@L("First day", "Từ ngày")</th>
+                        <th style="min-width: 130px;">@L("Last day", "Đến ngày")</th>
+                        <th class="text-nowrap">@L("Actions", "Thao tác")</th>
                     </tr>
                 </thead>
                 <tbody>

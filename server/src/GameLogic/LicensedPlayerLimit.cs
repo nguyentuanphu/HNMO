@@ -17,7 +17,8 @@ using HNMO.Security.Core;
 /// 10 without a license). One limit for every program together (owner, 2026-11-21): Season 6.3, Season 9 and the Arena
 /// share it through the shared database, where each program publishes the accounts holding a place
 /// (<see cref="IArenaShared.PublishLicensed"/>). Counted per account: a login of an account that is already in, here or
-/// in another program, takes no extra place. Bots and template accounts don't count. Part of the login itself, so it
+/// in another program, takes no extra place. Bots which the server plays itself don't count. Everybody who logs in from a
+/// client does, whatever account it is; each session of a template account takes its own place. Part of the login itself, so it
 /// can't be switched off like a plug-in.
 /// </summary>
 public static class LicensedPlayerLimit
@@ -172,7 +173,7 @@ public static class LicensedPlayerLimit
     /// <returns><c>true</c>, if the player may log in.</returns>
     public static bool TryAdmit(Player? player, string loginName)
     {
-        if (player?.Account?.IsBot == true)
+        if (player is Offline.OfflinePlayer { Account.IsBot: true })
         {
             return true;
         }
@@ -228,7 +229,7 @@ public static class LicensedPlayerLimit
     {
         ArgumentNullException.ThrowIfNull(realPlayer);
         ArgumentNullException.ThrowIfNull(offlinePlayer);
-        if (string.IsNullOrWhiteSpace(loginName) || realPlayer.Account?.IsBot == true)
+        if (string.IsNullOrWhiteSpace(loginName))
         {
             return;
         }
@@ -236,9 +237,9 @@ public static class LicensedPlayerLimit
         var transferred = false;
         lock (Sync)
         {
-            if (Admitted.TryGetValue(loginName, out var current) && ReferenceEquals(current, realPlayer))
+            if (PlaceOf(realPlayer) is { } place)
             {
-                Admitted[loginName] = offlinePlayer;
+                Admitted[place] = offlinePlayer;
                 transferred = true;
             }
         }
@@ -271,9 +272,9 @@ public static class LicensedPlayerLimit
         var removed = false;
         lock (Sync)
         {
-            if (Admitted.TryGetValue(loginName, out var current) && ReferenceEquals(current, player))
+            if (PlaceOf(player) is { } place)
             {
-                Admitted.Remove(loginName);
+                Admitted.Remove(place);
                 removed = true;
             }
         }
@@ -356,8 +357,9 @@ public static class LicensedPlayerLimit
             DeveloperHub.RememberLicence(Encoding.UTF8.GetString(inUse));
         }
 
-        NotifyMaximumChanged(FolderSeat.IsBlocked ? 0 : derived);
-        return derived;
+        var enforced = FolderSeat.IsBlocked ? 0 : BoundForHost(derived, hasEntitlement);
+        NotifyMaximumChanged(enforced);
+        return enforced;
     }
 
     /// <summary>
@@ -842,6 +844,10 @@ public static class LicensedPlayerLimit
         PublishSoon();
         return ValueTask.CompletedTask;
     }
+
+    /// <summary>The name of the place a player holds: the login name, or the own name of a template account's session.</summary>
+    private static string? PlaceOf(Player player) =>
+        Admitted.Where(entry => ReferenceEquals(entry.Value, player)).Select(entry => entry.Key).FirstOrDefault();
 
     private static void NotifyMaximumChanged(int effectiveCap)
     {

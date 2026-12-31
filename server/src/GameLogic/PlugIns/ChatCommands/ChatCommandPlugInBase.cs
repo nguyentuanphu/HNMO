@@ -249,7 +249,7 @@ public abstract class ChatCommandPlugInBase<T> : IChatCommandPlugIn, IGmPermissi
         }
 
         player.Account.ChatBanUntil = chatBanUntil;
-        await SeasonSharedAccounts.ChangeSharedAccountAsync(player.Account.LoginName, player.GameContext.Configuration, account => account.ChatBanUntil = chatBanUntil).ConfigureAwait(false);
+        await SeasonSharedAccounts.TryChangeSharedAccountAsync(player, account => account.ChatBanUntil = chatBanUntil).ConfigureAwait(false);
         return true;
     }
 

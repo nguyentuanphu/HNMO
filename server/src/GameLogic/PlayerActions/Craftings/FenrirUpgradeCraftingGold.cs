@@ -98,7 +98,7 @@ public class FenrirUpgradeCraftingGold : BaseItemCraftingHandler
             return CraftingResult.LackingMixItems;
         }
 
-        var hornOfFenrir = inputItems.FirstOrDefault(item => item.Definition?.Name.ValueInNeutralLanguage == "Horn of Fenrir");
+        var hornOfFenrir = inputItems.FirstOrDefault(item => item.Definition?.Name.ValueInNeutralLanguage == "Horn of Fenrir" && !FenrirUpgradeCrafting.HasColor(item));
         var chaos = inputItems.FirstOrDefault(item => item.Definition?.Name.ValueInNeutralLanguage == "Jewel of Chaos");
         var jewelsOfLife = TakeItemsWithPieces(inputItems.Where(item => item.Definition?.Name.ValueInNeutralLanguage == "Jewel of Life"), 5);
 

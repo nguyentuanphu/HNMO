@@ -1,12 +1,18 @@
 @page "/db-log-retention"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
+@using HNMO.Web.AdminPanel.Components.Dashboard
 @using HNMO.Web.AdminPanel.Properties
 
 <AdminPageTitle>@L("Database log retention & export", "Lưu trữ & Xuất nhật ký CSDL")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Database log retention & export", "Lưu trữ & Xuất nhật ký CSDL")" />
 <div class="d-flex align-items-center gap-2 mb-2">
     <h1 class="mb-0">@L("Database log retention & export", "Lưu trữ & Xuất nhật ký CSDL")</h1>
+    <InfoTip WhatItChangesEn="Sets PostgreSQL chat/audit retention days, rolling log file MB/day caps, and daily/weekly/monthly backup schedules."
+             WhatItChangesVi="Thiết lập số ngày giữ nhật ký chat/quản trị PostgreSQL, giới hạn MB/ngày của tệp log và lịch giữ bản sao lưu ngày/tuần/tháng."
+             ImpactEn="Exports expired rows to compressed .json.gz archives before deletion and keeps disk usage bounded; immediate VACUUM needs Launcher online."
+             ImpactVi="Xuất dữ liệu quá hạn ra tệp nén .json.gz trước khi xóa và giữ dung lượng ổ đĩa an toàn; VACUUM ngay cần Launcher đang chạy."
+             RequiresRestart="false" />
 </div>
 <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextDbLogRetention">
     <ul class="mb-0 mt-1">
@@ -15,6 +21,8 @@
     </ul>
 </PageHelp>
 <p class="text-muted">@L("Configure how many days chat logs and admin audit history stay in PostgreSQL, rolling log caps, backup retention (7 daily / 4 weekly / 3 monthly), and export-before-delete archives.", "Thiết lập số ngày giữ nhật ký chat và lịch sử thao tác quản trị trong PostgreSQL, giới hạn tệp log, lịch sử sao lưu (7 ngày / 4 tuần / 3 tháng), và tự động xuất file nén trước khi xóa.")</p>
+<BackupRestoreGuideCard />
+<HostMigrationGuideCard />
 
 <AuthorizeView Policy="@AdminPolicies.Administrator">
     <Authorized>

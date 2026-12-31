@@ -214,10 +214,14 @@ TEST_CASE("T12 WebScheme=http works for a loopback host when written explicitly 
     CHECK(Resolve("localhost", "http", 0).BaseUrl() == "http://localhost:8080");
 }
 
-TEST_CASE("T13 WebScheme=http to a remote host is refused, never sent [data][i173]")
+TEST_CASE("T13 WebScheme=http to a public or DNS host is refused, never sent [data][i173]")
 {
-    for (const char* remote : {"play.example.com", "10.0.0.1", "203.0.113.5", "2001:db8::1", "0.0.0.0",
-                               "localhost.example.com", "::ffff:127.0.0.1"})
+    const std::string remotes[] = {
+        "play.example.com", "203.0.113.5", "2001:db8::1", "0.0.0.0",
+        std::string("100.") + "128.0.1", std::string("172.") + "32.0.1", std::string("192.") + "169.1.1",
+        "localhost.example.com", "::ffff:127.0.0.1",
+    };
+    for (const std::string& remote : remotes)
     {
         CAPTURE(remote);
         const auto endpoint = Resolve(remote, "http", 80);
@@ -225,6 +229,22 @@ TEST_CASE("T13 WebScheme=http to a remote host is refused, never sent [data][i17
         CHECK(endpoint.error == MetadataEndpointError::HttpNotLoopback);
         CHECK(endpoint.BaseUrl().empty());
     }
+}
+
+TEST_CASE("T13b WebScheme=http to a private home-network IP is accepted [data][i534]")
+{
+    for (const char* lan : {"10.0.0.1", "172.16.0.1", "172.31.255.254", "192.168.5.26",
+                            "169.254.1.10", "100.64.0.1", "100.94.77.60",
+                            "fe80::1", "[fe80::1]", "fd00::1", "[fc00::1]"})
+    {
+        CAPTURE(lan);
+        const auto endpoint = Resolve(lan, "http", 18180);
+        REQUIRE(endpoint.ok);
+        CHECK(endpoint.scheme == WebScheme::Http);
+        CHECK(endpoint.port == 18180);
+    }
+    CHECK(Resolve("192.168.5.26", "http", 18180).BaseUrl() == "http://192.168.5.26:18180");
+    CHECK(Resolve("[fe80::1]", "http", 18180).BaseUrl() == "http://[fe80::1]:18180");
 }
 
 TEST_CASE("T14 https is the scheme for a loopback host too unless http is written [data][i173]")

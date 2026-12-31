@@ -261,7 +261,6 @@ public sealed class WebsiteAuctionAndCommandMoneyPathTests
                 FeePercent = 10,
                 MinBidStepAbsolute = 100,
                 MinBidStepPercent = 5,
-                GremoryExpiryDays = 7,
             });
             config.PlugInConfigurations.Add(auctionPlugInCfg);
 
@@ -277,7 +276,6 @@ public sealed class WebsiteAuctionAndCommandMoneyPathTests
                 FeePercent = 10,
                 MinBidStepAbsolute = 100,
                 MinBidStepPercent = 5,
-                GremoryExpiryDays = 7,
             },
             StoreOverride = store,
             TimeProvider = clock,

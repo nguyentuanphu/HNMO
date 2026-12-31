@@ -378,6 +378,9 @@ export function fitCentredLines(root: ParentNode): void {
   }
 }
 
+/** David's longest line ("An item usable for the player character's class") fits its window whole at this size. */
+const LUCKY_LINE_MINIMUM_PX = 9;
+
 const FITTED_ELSEWHERE = ['sharp-centre', 'sharp-flow', 'marquee', 'native-fit', 'text-fit'];
 
 /**
@@ -386,13 +389,14 @@ const FITTED_ELSEWHERE = ['sharp-centre', 'sharp-flow', 'marquee', 'native-fit',
  * spilling out of its box or being clipped mid-letter. Runs after each update (ui/rml.ts).
  */
 export function fitOverflowingLines(root: ParentNode): void {
-  for (const element of root.querySelectorAll<HTMLElement>('.sharp-text, .item-count-text')) {
+  for (const element of root.querySelectorAll<HTMLElement>('.sharp-text, .item-count-text, .lucky-line')) {
     if (element.childNodes.length !== 1 || !(element.firstChild instanceof Text)) continue;
     if (FITTED_ELSEWHERE.some((name) => element.classList.contains(name))) continue;
-    if (fittedStates.get(element)?.minimumPx !== undefined) continue; // its window fits it, down to a size of its own
+    const minimumPx = element.classList.contains('lucky-line') ? LUCKY_LINE_MINIMUM_PX : undefined;
+    if (minimumPx === undefined && fittedStates.get(element)?.minimumPx !== undefined) continue; // its window fits it, down to a size of its own
     const box = element.clientWidth;
     if (box <= 0) continue;
-    if (element.scrollWidth > box + 1 || fittedStates.has(element)) fitElementLine(element, box); // counter-scaled: its pixels are the screen's
+    if (element.scrollWidth > box + 1 || fittedStates.has(element)) fitElementLine(element, box, minimumPx); // counter-scaled: its pixels are the screen's
   }
 }
 

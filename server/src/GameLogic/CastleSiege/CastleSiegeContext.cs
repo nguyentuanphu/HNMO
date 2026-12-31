@@ -33,6 +33,7 @@ public class CastleSiegeContext : IEventStateProvider
     private readonly System.Collections.Concurrent.ConcurrentDictionary<uint, CastleSiegeLifeStone> _lifeStones = new();
     private int _requestedState = -1;
     private volatile bool _isInitialized;
+    private long _savedTaxes;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="CastleSiegeContext"/> class.
@@ -232,6 +233,28 @@ public class CastleSiegeContext : IEventStateProvider
     internal bool IsEconomyPersistencePending { get; set; }
 
     /// <summary>
+    /// Gets the tribute, with the taxes which weren't added to the <see cref="SiegeData"/> yet.
+    /// </summary>
+    internal long Tribute => Math.Max(0, this.SiegeData.TributeMoney) + Interlocked.Read(ref this._savedTaxes);
+
+    /// <summary>
+    /// Adds a tax to the tribute as soon as the player who paid it is saved.
+    /// </summary>
+    /// <param name="payer">The player who paid it already.</param>
+    /// <param name="tax">The tax.</param>
+    internal void AddTax(Player payer, long tax)
+        => payer.RunAfterSave(() =>
+        {
+            Interlocked.Add(ref this._savedTaxes, tax);
+            this.IsEconomyPersistencePending = true;
+        });
+
+    /// <summary>
+    /// Adds the taxes of the saved players to the <see cref="SiegeData"/>. Call it while holding the <see cref="ExecutionLock"/>.
+    /// </summary>
+    internal void CollectTaxes() => this.SiegeData.TributeMoney += Interlocked.Exchange(ref this._savedTaxes, 0);
+
+    /// <summary>
     /// Gets or sets the next participant tracking time.
     /// </summary>
     internal DateTime NextParticipantUpdateUtc { get; set; } = DateTime.MaxValue;
@@ -409,9 +432,19 @@ public class CastleSiegeContext : IEventStateProvider
         var persistentData = await context.GetByIdAsync<CastleSiegeData>(this.SiegeData.Id).ConfigureAwait(false)
             ?? throw new InvalidOperationException("The persistent Castle Siege state no longer exists.");
 
-        CopyScalarState(this.SiegeData, persistentData);
-        await context.SaveChangesAsync().ConfigureAwait(false);
+        // A payer who is saved meanwhile sets it again.
         this.IsEconomyPersistencePending = false;
+        try
+        {
+            this.CollectTaxes();
+            CopyScalarState(this.SiegeData, persistentData);
+            await context.SaveChangesAsync().ConfigureAwait(false);
+        }
+        catch
+        {
+            this.IsEconomyPersistencePending = true;
+            throw;
+        }
     }
 
     /// <summary>
@@ -989,26 +1022,59 @@ public class CastleSiegeContext : IEventStateProvider
     }
 
     /// <summary>
-    /// Increments and persists the submitted mark count.
+    /// Increments the submitted mark count and takes its price, saved together.
     /// </summary>
     /// <param name="registration">The registration.</param>
-    /// <returns>The updated mark count, or <see langword="null"/> if the registration no longer exists.</returns>
-    internal async ValueTask<int?> IncrementMarksAsync(CastleSiegeGuildRegistration registration)
+    /// <param name="player">The player who submits the mark; the caller holds its persistence lock.</param>
+    /// <param name="takeItem">Takes the price from the player.</param>
+    /// <returns>Whether the registration still exists, and the updated mark count; <see langword="null"/> if it wasn't changed.</returns>
+    internal async ValueTask<(bool IsRegistered, int? Marks)> IncrementMarksAsync(CastleSiegeGuildRegistration registration, Player player, Func<ValueTask> takeItem)
     {
-        using var context = this._gameContext.PersistenceContextProvider.CreateNewTypedContext(
-            typeof(CastleSiegeGuildRegistration),
-            false,
-            this._gameContext.Configuration);
+        // What the player did before is saved first. So a refused mark costs nothing but itself.
+        if (player.Account is not { } account || !await player.SaveProgressAsync().ConfigureAwait(false))
+        {
+            return (true, null);
+        }
+
+        var context = player.PersistenceContext;
         if (await context.GetByIdAsync<CastleSiegeGuildRegistration>(registration.Id).ConfigureAwait(false) is not { } persistentRegistration)
         {
             this.RegisteredGuilds.TryRemove(registration.GuildId, out _);
-            return null;
+            return (false, null);
         }
 
-        persistentRegistration.Marks++;
-        await context.SaveChangesAsync().ConfigureAwait(false);
-        registration.Marks = persistentRegistration.Marks;
-        return registration.Marks;
+        var operationId = Guid.NewGuid();
+        var isSaved = false;
+        try
+        {
+            persistentRegistration.Marks++;
+            await takeItem().ConfigureAwait(false);
+            var payload = $"siege-mark|{registration.Id:N}|{persistentRegistration.Marks}";
+            var request = new AssetOperationRequest(operationId, account.GetId(), "siege-mark", AssetOperationCommitter.PayloadHash(payload), "game", payload, []);
+            isSaved = await AssetOperationCommitter.CommitAsync(player, request).ConfigureAwait(false) == AssetCommitStatus.Committed;
+            if (!isSaved)
+            {
+                return (true, null);
+            }
+
+            registration.Marks = persistentRegistration.Marks;
+            return (true, registration.Marks);
+        }
+        finally
+        {
+            if (!isSaved)
+            {
+                // The player holds a change which isn't in the database: it is loaded again from there.
+                player.DisconnectWithoutSave(account.GetId(), operationId);
+            }
+
+            // The registration is shared by the members of the guild, so the player doesn't keep it.
+            if (!context.Detach(persistentRegistration))
+            {
+                // Without a database, that removed it from the only storage there is.
+                context.Attach(persistentRegistration);
+            }
+        }
     }
 
     /// <summary>

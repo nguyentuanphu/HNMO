@@ -317,7 +317,7 @@ internal sealed class BotNavigator : AsyncDisposable
     /// If the bot's position has not changed for this long, it is considered stuck (a wedged walk, or a
     /// monster it can't reach). The navigator then forces a fresh destination, so the bot gets going again.
     /// </summary>
-    private static readonly TimeSpan StuckTimeout = TimeSpan.FromSeconds(8);
+    private static readonly TimeSpan StuckTimeout = TimeSpan.FromSeconds(12);
 
     /// <summary>
     /// Stuck timeout when huntable monsters are nearby: much longer, because a bot standing still while
@@ -640,6 +640,9 @@ internal sealed class BotNavigator : AsyncDisposable
                 leaderMap.Definition.Name);
             await this._player.WarpToAsync(leaderGate).ConfigureAwait(false);
             await this.TryPersistCurrentMapAsync(leaderMap.Definition).ConfigureAwait(false);
+            this._player.HuntingOrigin = ReferenceEquals(this._player.CurrentMap, leader.CurrentMap)
+                ? leader.Position
+                : this._player.Position;
         }
 
         return true;
@@ -701,6 +704,9 @@ internal sealed class BotNavigator : AsyncDisposable
             leaderWarp.Name);
         await this._player.WarpToAsync(leaderGate).ConfigureAwait(false);
         await this.TryPersistCurrentMapAsync(map.Definition).ConfigureAwait(false);
+        this._player.HuntingOrigin = ReferenceEquals(this._player.CurrentMap, leader.CurrentMap)
+            ? leader.Position
+            : this._player.Position;
         return true;
     }
 
@@ -977,13 +983,14 @@ internal sealed class BotNavigator : AsyncDisposable
             return;
         }
 
+        var assistingHumanParty = leader is not OfflinePlayer && leader.IsAlive;
         var judge = new SafeTargetJudge(this._player);
         var monsterNearLeader = map.GetAttackablesInRange(leader.Position, HuntingRange)
             .OfType<Monster>()
             .Any(m => m.IsAlive
                       && !m.IsAtSafezone()
                       && m.SummonedBy is null
-                      && judge.IsSafe(m.Definition)
+                      && (assistingHumanParty || judge.IsSafe(m.Definition))
                       && BotFairnessRules.IsTargetAllowedForBot(this._player, m.Definition, m));
         if (monsterNearLeader && distanceToLeader <= FollowerLeashDistance)
         {
@@ -1442,8 +1449,19 @@ internal sealed class BotNavigator : AsyncDisposable
         // fight (a wedged walk or blocked path), and after a much longer grace when huntable monsters are
         // around - standing still next to monsters usually just means fighting, but if the position stays
         // frozen well beyond that, something is wedged (e.g. a monster in range that cannot be reached).
+        // A follower standing within PartyRegroupDistance of its leader holds position by design
+        // (see EvaluateFollowerHuntingAsync), so it is not stuck. Reset _lastMoveUtc while in
+        // formation so a later regroup gets a full StuckTimeout before firing.
+        var holdingWithLeader = leaderToFollow is not null
+            && ReferenceEquals(leaderToFollow.CurrentMap, map)
+            && this._player.GetDistanceTo(leaderToFollow.Position) <= PartyRegroupDistance;
+        if (holdingWithLeader)
+        {
+            this._lastMoveUtc = this.UtcNow;
+        }
+
         var stuckTimeout = monstersNearby > 0 ? StuckWithMonstersTimeout : StuckTimeout;
-        var stuck = this.UtcNow - this._lastMoveUtc > stuckTimeout;
+        var stuck = !holdingWithLeader && this.UtcNow - this._lastMoveUtc > stuckTimeout;
         if (stuck)
         {
             // Break free: pick a fresh hunting ground and walk to it now. Issuing the walk resets the wedged

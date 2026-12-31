@@ -11,6 +11,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
+using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.ItemStacks;
 using HNMO.Persistence;
@@ -152,6 +153,50 @@ public sealed class ItemStackRulesTest
         one.Definition!.Value = 9_000_000;
         var calculator = new ItemPriceCalculator();
         Assert.That(calculator.CalculateSellingPrice(twenty), Is.EqualTo(20 * calculator.CalculateSellingPrice(one)));
+    }
+
+    /// <summary>
+    /// A stack made earlier keeps its pieces when its kind isn't stacked any more: a cost takes only its own pieces, and
+    /// nothing joins the stack.
+    /// </summary>
+    /// <param name="change">How the kind stopped to stack.</param>
+    /// <returns>The task.</returns>
+    [TestCase("rules off")]
+    [TestCase("plug-in off")]
+    [TestCase("kind removed")]
+    public async Task AStackKeepsItsPiecesWhenItsKindStopsStackingAsync(string change)
+    {
+        var context = GameContextTestHelper.CreateGameContext([]);
+        var player = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+        var stack = NewItem(14, 13, definitionDurability: 1, durability: 50);
+        await player.Inventory!.AddItemAsync(30, stack).ConfigureAwait(false);
+        var configuration = new ItemStackConfiguration { FileName = this._file };
+        switch (change)
+        {
+            case "rules off":
+                configuration.Enabled = false;
+                ItemStackRules.Configure(configuration);
+                break;
+            case "plug-in off":
+                ItemStackRules.Configure(null);
+                break;
+            default:
+                configuration.Kinds.RemoveAll(kind => kind.Key == "jewels");
+                ItemStackRules.Configure(configuration);
+                break;
+        }
+
+        Assert.That(ItemCosts.PiecesOf(stack), Is.EqualTo(50));
+        var cost = ItemCosts.PickFromBag(player, i => i.Definition == stack.Definition, 1);
+        await ItemCosts.TakeAsync(player, cost!).ConfigureAwait(false);
+        Assert.That(player.Inventory.GetItem(30), Is.SameAs(stack));
+        Assert.That(stack.Durability, Is.EqualTo(49));
+
+        var single = NewItem(14, 13, definitionDurability: 1, durability: 1);
+        single.Definition = stack.Definition;
+        Assert.That(single.CanCompletelyStackOn(stack) || single.CanPartiallyStackOn(stack), Is.False, "nothing joins it");
+        Assert.That(stack.CanCompletelyStackOn(single) || stack.CanPartiallyStackOn(single), Is.False, "it joins nothing");
+        Assert.That(single.IsStackable(), Is.False);
     }
 
     private static Item NewItem(byte group, short number, byte definitionDurability, byte durability)

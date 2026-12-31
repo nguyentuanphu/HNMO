@@ -87,6 +87,7 @@
 #include "GameLogic/Events/SenatusInfo.h"
 #include "GameLogic/Events/SiegeRegistration.h"
 #include "UI/Dialogs/ConfirmRequest.h"
+#include "Network/Server/PacketParserBounds.h"
 #include "UI/Inventory/TradeUpdates.h"
 #include "UI/Inventory/StorageUpdates.h"
 #include "UI/Inventory/MixUpdates.h"
@@ -100,6 +101,7 @@
 #include "GameLogic/Skills/MasterActiveSkills.h"
 #include "GameLogic/Skills/HnmoSkills.h"
 #include "GameLogic/Skills/SkillDataRange.h"
+#include "GameLogic/Skills/ServerSkillRequirements.h"
 #include "GameLogic/Skills/SkillCooldownMemory.h"
 #include "GameLogic/Combat/MasterActiveSkillCast.h"
 #include "GameLogic/Combat/HnmoSkillCast.h"
@@ -156,6 +158,7 @@ using namespace mu::ui::window;
 #include "Network/Server/RemoveAllianceGuildResult.h"
 #include "Network/Server/ConnectionInfoPacket.h"
 #include "GameLogic/Items/ItemCategories.h"
+#include "GameLogic/Character/ServerCharacterValues.h"
 #include "GameLogic/Items/ItemStackLimits.h"
 #include "Data/GameData/ItemData/ItemModelSlots.h"
 #include "GameLogic/Skills/SkillHotkeyConfiguration.h"
@@ -534,7 +537,7 @@ void SyncSkillCooldownAccount(const wchar_t* account)
 
 void SyncAccountLanguageToGameServer()
 {
-    if (SocketClient == nullptr)
+    if (SocketClient == nullptr || SocketClient->ToGameServer() == nullptr)
     {
         return;
     }
@@ -1040,6 +1043,10 @@ CHARACTER_ENABLE g_CharCardEnable;
 
 void ReceiveCharacterCard_New(const BYTE* ReceiveBuffer)
 {
+    if (ReceiveBuffer == nullptr)
+    {
+        return;
+    }
     auto Data = (LPPHEADER_CHARACTERCARD)ReceiveBuffer;
     // In the order of the classes from Magic Gladiator on: Magic Gladiator, Dark Lord, Summoner, Rage Fighter.
     constexpr int kCards[CLASS_CHARACTERCARD_TOTALCNT] = {CLASS_DARK_CARD, CLASS_DARK_LORD_CARD, CLASS_SUMMONER_CARD, CLASS_RAGEFIGHTER_CARD};
@@ -1587,6 +1594,8 @@ BOOL ReceiveJoinMapServer(std::span<const BYTE> ReceiveBuffer)
     GameLogic::Commands::Catalog().Reset();
     GameLogic::Commands::Catalog().RequestOnce();
     GameLogic::Items::StackLimits().Reset();
+    GameLogic::Skills::ServerRequirements().Reset();
+    gSkillManager.InvalidateSkillAttributeRequirementsCache();
     SocketClient->ToGameServer()->SendHnmoItemStackCommand(0, 0, 0, 0, u"");
     GameLogic::SeasonNine::ClientState().Reset();
     if (GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm() == GameLogic::SeasonNine::RealmKey::SeasonNine)
@@ -2162,26 +2171,42 @@ void ReceiveTradeInventoryExtended(std::span<const BYTE> ReceiveBuffer)
 
     std::vector<UI::Storage::ContainerItem> listed;
 
-    for (int i = 0; i < Data->Value; i++)
+    const int itemCount = Network::PacketBounds::ClampItemListCount(
+        static_cast<int>(Data->Value),
+        Network::PacketBounds::kMaxShopOrVaultSlots);
+    for (int i = 0; i < itemCount; i++)
     {
-        auto itemStartData = safe_cast<PRECEIVE_INVENTORY_EXTENDED>(ReceiveBuffer.subspan(Offset));
+        const auto sub = Network::PacketBounds::TrySliceSubspan(ReceiveBuffer, static_cast<std::size_t>(Offset));
+        if (!sub)
+        {
+            break;
+        }
+        auto itemStartData = safe_cast<PRECEIVE_INVENTORY_EXTENDED>(*sub);
         if (itemStartData == nullptr)
         {
-            assert(false);
-            return;
+            break;
         }
 
         int itemindex = itemStartData->Index;
         Offset++;
 
-        auto itemData = ReceiveBuffer.subspan(Offset);
-        int length = CalcItemLength(itemData);
-        itemData = itemData.subspan(0, length);
+        const auto rem = Network::PacketBounds::TrySliceSubspan(ReceiveBuffer, static_cast<std::size_t>(Offset));
+        if (!rem)
+        {
+            break;
+        }
+        const int length = CalcItemLength(*rem);
+        const auto itemData = Network::PacketBounds::TrySliceBoundedItem(
+            ReceiveBuffer, static_cast<std::size_t>(Offset), length);
+        if (!itemData)
+        {
+            break;
+        }
 
         if (isMixResult)
-            UI::Mix::InsertItem(itemindex, itemData);
+            UI::Mix::InsertItem(itemindex, *itemData);
         else
-            listed.push_back({ itemindex, itemData });
+            listed.push_back({ itemindex, *itemData });
 
         Offset += length;
     }
@@ -4165,7 +4190,7 @@ void ReceiveMagicFinish(const BYTE* ReceiveBuffer)
     int Key = ((int)(Data->KeyH) << 8) + Data->KeyL;
     OBJECT* o = &CharactersClient[FindCharacterIndex(Key)].Object;
 
-    switch ((ActionSkillType)Data->Value) // todo: is this correct? Data->Value is a byte, but ActionSkillType is an int
+    switch (gSkillManager.MasterSkillToBaseSkillIndex(static_cast<ActionSkillType>(Data->Value))) // todo: is this correct? Data->Value is a byte, but ActionSkillType is an int
     {
     case AT_SKILL_POISON:
     case AT_SKILL_POISON_STR:
@@ -4431,8 +4456,20 @@ BOOL ReceiveMagic(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
         return (TRUE);
     }
 
-    switch (MagicNumber)
+    const ActionSkillType baseMagicNumber = gSkillManager.MasterSkillToBaseSkillIndex(static_cast<ActionSkillType>(MagicNumber));
+    switch (baseMagicNumber)
     {
+    case AT_SKILL_SPELL_OF_PROTECTION:
+    case AT_SKILL_SPELL_OF_RESTRICTION:
+    case AT_SKILL_SPELL_OF_PURSUIT:
+    case AT_SKILL_SHIELD_BURN_S9:
+        if (sc != Hero)
+        {
+            SetPlayerMagic(sc);
+            so->AnimationFrame = 0;
+        }
+        sc->AttackTime = 1;
+        break;
     case AT_SKILL_MONSTER_SUMMON:
         SetPlayerAttack(sc);
         break;
@@ -5124,13 +5161,12 @@ BOOL ReceiveMagic(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
             g_CMonkSystem.RageCreateEffect(_pObj, MagicNumber);
         }
 
-        if (MagicNumber == AT_SKILL_HP_UP_OURFORCES || MagicNumber == AT_SKILL_HP_UP_OURFORCES_STR)
+        if (baseMagicNumber == AT_SKILL_HP_UP_OURFORCES)
         {
             DeleteEffect(BITMAP_LIGHT_RED, _pObj, 0);
             CreateEffect(BITMAP_LIGHT_RED, _pObj->Position, _pObj->Angle, _pObj->Light, 0, _pObj, -1, 0, 0, 0, 1.5f);
         }
-        else if (MagicNumber == AT_SKILL_DEF_UP_OURFORCES || MagicNumber == AT_SKILL_DEF_UP_OURFORCES_STR ||
-                 MagicNumber == AT_SKILL_DEF_UP_OURFORCES_MASTERY)
+        else if (baseMagicNumber == AT_SKILL_DEF_UP_OURFORCES)
         {
             DeleteEffect(BITMAP_LIGHT_RED, _pObj, 2);
             CreateEffect(BITMAP_LIGHT_RED, _pObj->Position, _pObj->Angle, _pObj->Light, 2, _pObj, -1, 0, 0, 0, 1.5f);
@@ -5140,24 +5176,21 @@ BOOL ReceiveMagic(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
             DeleteEffect(MODEL_WINDFOCE, _pObj, 1);
             CreateEffect(MODEL_WINDFOCE, _pObj->Position, _pObj->Angle, vLight, 1, _pObj, -1, 0, 0, 0, 1.0f);
         }
-        else if (MagicNumber == AT_SKILL_ATT_UP_OURFORCES)
+        else if (baseMagicNumber == AT_SKILL_ATT_UP_OURFORCES)
         {
             DeleteEffect(BITMAP_LIGHT_RED, _pObj, 1);
             CreateEffect(BITMAP_LIGHT_RED, _pObj->Position, _pObj->Angle, _pObj->Light, 1, _pObj, -1, 0, 0, 0, 1.5f);
         }
 
-        switch (MagicNumber)
+        switch (baseMagicNumber)
         {
         case AT_SKILL_ATT_UP_OURFORCES:
             g_CharacterRegisterBuff(_pObj, eBuff_Att_up_Ourforces);
             break;
         case AT_SKILL_HP_UP_OURFORCES:
-        case AT_SKILL_HP_UP_OURFORCES_STR:
             g_CharacterRegisterBuff(_pObj, eBuff_Hp_up_Ourforces);
             break;
         case AT_SKILL_DEF_UP_OURFORCES:
-        case AT_SKILL_DEF_UP_OURFORCES_STR:
-        case AT_SKILL_DEF_UP_OURFORCES_MASTERY:
             g_CharacterRegisterBuff(_pObj, eBuff_Def_up_Ourforces);
             break;
         }
@@ -5249,9 +5282,21 @@ BOOL ReceiveMagicContinue(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
     }
     else if (so->Type == MODEL_PLAYER)
     {
-        if (sc != Hero)
+        const ActionSkillType baseMagicNumber =
+            gSkillManager.MasterSkillToBaseSkillIndex(static_cast<ActionSkillType>(MagicNumber));
+        if (sc == Hero)
         {
-            switch (MagicNumber)
+            // Keep Hero in PLAYER_SKILL_FLAMESTRIKE if 0x1E arrives after the brief cast animation already cleared.
+            if (baseMagicNumber == AT_SKILL_FLAME_STRIKE &&
+                Engine::Object::EffectiveSkillAction(so) != PLAYER_SKILL_FLAMESTRIKE)
+            {
+                GameLogic::Combat::SetRiderAwareAction(sc, PLAYER_SKILL_FLAMESTRIKE);
+                so->AnimationFrame = 0;
+            }
+        }
+        else
+        {
+            switch (baseMagicNumber)
             {
             case AT_SKILL_TRIPLE_SHOT:
             case AT_SKILL_TRIPLE_SHOT_STR:
@@ -5556,6 +5601,7 @@ BOOL ReceiveMagicContinue(const BYTE* ReceiveBuffer, int Size, BOOL bEncrypted)
                 break;
             case AT_SKILL_DRAGON_ROAR:
             case AT_SKILL_DRAGON_ROAR_STR:
+            case AT_SKILL_PHOENIX_SHOT:
             {
                 if (sc != Hero)
                     g_CMonkSystem.RageCreateEffect(so, MagicNumber);
@@ -6528,12 +6574,18 @@ void ReceiveBuyExtended(const std::span<const BYTE> ReceiveBuffer)
     constexpr BYTE BUY_FAILED = 0xFE;
     constexpr BYTE BUY_FAILED_SILENT = 0xFF;
 
-    auto Offset = sizeof(PHEADER_DEFAULT_ITEM_EXTENDED_HEAD);
-    auto itemData = ReceiveBuffer.subspan(Offset);
-    if (!itemData.empty())
+    const auto Offset = sizeof(PHEADER_DEFAULT_ITEM_EXTENDED_HEAD);
+    std::span<const BYTE> itemData{};
+    if (const auto rem = Network::PacketBounds::TrySliceSubspan(ReceiveBuffer, Offset))
     {
-        int length = CalcItemLength(itemData);
-        itemData = itemData.subspan(0, length);
+        if (!rem->empty())
+        {
+            const int length = CalcItemLength(*rem);
+            if (const auto bounded = Network::PacketBounds::TrySliceBoundedItem(ReceiveBuffer, Offset, length))
+            {
+                itemData = *bounded;
+            }
+        }
     }
 
     if (Data->Index == BUY_FAILED)
@@ -6567,12 +6619,20 @@ void ReceiveTradeYourInventoryExtended(std::span<const BYTE> ReceiveBuffer)
         return;
     }
 
-    auto Offset = sizeof(PBMSG_HEADER) + 1;
-    auto itemData = ReceiveBuffer.subspan(Offset);
-    int length = CalcItemLength(itemData);
-    itemData = itemData.subspan(0, length);
+    const auto Offset = sizeof(PBMSG_HEADER) + 1;
+    const auto rem = Network::PacketBounds::TrySliceSubspan(ReceiveBuffer, Offset);
+    if (!rem || rem->empty())
+    {
+        return;
+    }
+    const int length = CalcItemLength(*rem);
+    const auto itemData = Network::PacketBounds::TrySliceBoundedItem(ReceiveBuffer, Offset, length);
+    if (!itemData || !Network::PacketBounds::IsValidSlotIndex(Data->Index, Network::PacketBounds::kMaxTradeSlots))
+    {
+        return;
+    }
 
-    UI::Trade::PartnerItemAdded(Data->Index, itemData);
+    UI::Trade::PartnerItemAdded(Data->Index, *itemData);
 }
 
 namespace
@@ -6642,10 +6702,16 @@ void ReceiveMixExtended(std::span<const BYTE> ReceiveBuffer)
         return;
     }
 
-    auto Offset = sizeof(PBMSG_HEADER) + 1;
-    auto itemData = ReceiveBuffer.subspan(Offset);
-    int length = CalcItemLength(itemData);
-    itemData = itemData.subspan(0, length);
+    const auto Offset = sizeof(PBMSG_HEADER) + 1;
+    std::span<const BYTE> itemData{};
+    if (const auto rem = Network::PacketBounds::TrySliceSubspan(ReceiveBuffer, Offset); rem && !rem->empty())
+    {
+        const int length = CalcItemLength(*rem);
+        if (const auto bounded = Network::PacketBounds::TrySliceBoundedItem(ReceiveBuffer, Offset, length))
+        {
+            itemData = *bounded;
+        }
+    }
 
     switch (Data->Index)
     {
@@ -7127,7 +7193,8 @@ BOOL ReceiveTrade(const BYTE* ReceiveBuffer, BOOL bEncrypted)
 {
     auto Data = (LPPCHATING)ReceiveBuffer;
     wchar_t requester[MAX_USERNAME_SIZE + 1]{};
-    CMultiLanguage::ConvertFromUtf8(requester, Data->ID);
+    CMultiLanguage::ConvertFromUtf8(requester, Data->ID, MAX_USERNAME_SIZE);
+    requester[MAX_USERNAME_SIZE] = L'\0';
     const bool asked = UI::Trade::RequestReceived(requester);
     App::Control::Events::RecordTradeRequested(Data->ID, asked);
 
@@ -10602,7 +10669,7 @@ namespace
 // The stat a fruit changes and the text which names it.
 struct FruitStat
 {
-    WORD* Value;
+    DWORD* Value;
     const wchar_t* const* Name;
 };
 
@@ -10707,6 +10774,11 @@ void ReceiveUseStateItem(const BYTE* ReceiveBuffer)
     case 0x26:
         mu::ui::window::CreateOkMessageBox(I18N::Game::CannotBeDecreasedUnderTheDefaultStatValue);
         break;
+    }
+
+    if (result == 0x00 || result == 0x03 || result == 0x06)
+    {
+        CharacterMachine->CalculateAll();
     }
 
     EnableUse = 0;
@@ -13982,6 +14054,23 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         {
             GameLogic::Items::StackLimits().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
             mu::ui::window::ShowItemStackAnswer();
+        }
+        else if (!bIsC1C3 && subcode == 0x7A)
+        {
+            GameLogic::Skills::ServerRequirements().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+            gSkillManager.InvalidateSkillAttributeRequirementsCache();
+        }
+        else if (bIsC1C3 && subcode == 0x79)
+        {
+            GameLogic::Character::ServerValues().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (bIsC1C3 && subcode == 0x6E)
+        {
+            if (Size >= static_cast<int>(sizeof(PRECEIVE_HNMO_LEVEL_UP_POINTS)) && CharacterAttribute != nullptr)
+            {
+                const auto* data = reinterpret_cast<const PRECEIVE_HNMO_LEVEL_UP_POINTS*>(ReceiveBuffer);
+                CharacterAttribute->LevelUpPoint = data->LevelUpPoints;
+            }
         }
         else if (!bIsC1C3 && subcode == 0x57)
         {

@@ -128,13 +128,13 @@ body:has(#accountDashboard.authenticated) main { max-width: 1100px; }
   min-width: 0;
   min-height: 60px;
   padding: 2px;
-  font-size: .875rem;
+  font-size: clamp(.625rem, 2.75vw, .875rem);
   line-height: 1rem;
   background: transparent;
   color: var(--text);
 }
 #accountMobileNav button > span:first-child { color: var(--gold); font-size: 1.15rem; }
-#accountMobileNav button > span:last-child { text-align: center; overflow-wrap: anywhere; }
+#accountMobileNav button > span:last-child { text-align: center; overflow-wrap: normal; }
 #accountMobileNav button[aria-current="true"] { border-color: var(--gold); background: var(--bg); }
 #accountMore {
   box-sizing: border-box;

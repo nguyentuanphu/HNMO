@@ -223,6 +223,45 @@ public sealed partial class ActivityLogPlugIn :
         });
     }
 
+    /// <summary>Records Zen which a player moved between the inventory and the vault.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="zen">The change of the Zen in the inventory; negative, when it went into the vault.</param>
+    public void RecordVaultZen(Player player, long zen)
+        => this.RecordPlayerEvent(player, ActivityKind.VaultZen, zen < 0 ? "Inventory -> vault" : "Vault -> inventory", zen, $"Inventory={player.Money};Vault={player.Vault?.ItemStorage.Money}");
+
+    /// <summary>Records Mount Shards which a player gained or spent.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="shards">The change.</param>
+    /// <param name="total">The shards afterwards.</param>
+    /// <param name="reason">The reason.</param>
+    public void RecordMountShards(Player player, int shards, int total, string reason)
+        => this.RecordPlayerEvent(player, ActivityKind.MountShards, $"{shards:+0;-0;0} Mount Shards", 0, $"{reason};Total={total}");
+
+    /// <summary>Records that the progress of a player couldn't be saved.</summary>
+    /// <param name="player">The player.</param>
+    public void RecordSaveFailure(Player player)
+        => this.RecordPlayerEvent(player, ActivityKind.SaveFailure, "Progress not saved", 0, player.SavesDisabled ? "Disconnected without a save" : "The next save tries again");
+
+    private void RecordPlayerEvent(Player player, ActivityKind kind, string summary, long zen, string details)
+    {
+        if (!this.EffectiveConfig().Enabled || string.IsNullOrEmpty(player.Account?.LoginName))
+        {
+            return;
+        }
+
+        this.AppendEntry(new ActivityLogEntry
+        {
+            TimestampUtc = DateTime.UtcNow,
+            Kind = kind,
+            Account = player.Account.LoginName,
+            Character = player.SelectedCharacter?.Name ?? string.Empty,
+            ItemSummary = summary,
+            ZenDelta = zen,
+            Details = details,
+            IsBot = IsBotTrader(player),
+        });
+    }
+
     /// <summary>Records an item drop onto the floor (filtered by value when configured).</summary>
     /// <param name="player">Dropping player.</param>
     /// <param name="item">Dropped item.</param>

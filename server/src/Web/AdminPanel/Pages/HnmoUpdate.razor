@@ -4,7 +4,14 @@
 
 <div class="card mb-3" id="hnmo-update-card">
     <div class="card-body">
-        <p class="mb-1">@L("This HNMO", "HNMO đang chạy"): <strong id="hnmo-update-current">@(this._status?.Current ?? "…")</strong></p>
+        <div class="d-flex align-items-center gap-2 mb-1">
+            <p class="mb-0">@L("This HNMO", "HNMO đang chạy"): <strong id="hnmo-update-current">@(this._status?.Current ?? "…")</strong></p>
+            <InfoTip WhatItChangesEn="Checks signed HNMO release versions and triggers atomic binary updates."
+                     WhatItChangesVi="Kiểm tra phiên bản phát hành HNMO có chữ ký và thực hiện cập nhật tự động."
+                     ImpactEn="Applying an HNMO program update restarts the host processes safely."
+                     ImpactVi="Áp dụng cập nhật chương trình HNMO sẽ khởi động lại các tiến trình host an toàn."
+                     RequiresRestart="true" />
+        </div>
         @if (this._isChecking)
         {
             <p class="small text-body-secondary mb-1" role="status" id="hnmo-update-checking">

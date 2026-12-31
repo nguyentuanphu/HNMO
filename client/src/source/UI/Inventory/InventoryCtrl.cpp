@@ -1543,6 +1543,11 @@ void mu::ui::window::CInventoryCtrl::BackupPickedItem()
     {
         CInventoryCtrl* pOwner = ms_pPickedItem->GetOwnerInventory();
         ITEM* pItemObj = ms_pPickedItem->GetItem();
+        if (!pItemObj)
+        {
+            DeletePickedItem();
+            return;
+        }
         if (pOwner)
         {
             if (pOwner->AddItem(pItemObj->x, pItemObj->y, pItemObj))

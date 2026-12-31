@@ -183,7 +183,20 @@ public sealed class CustomDatabaseNameRealPostgresTests
             Assert.That(await QueryScalarAsync(bin, dbPort, $"{CustomDb}_arena", "SELECT v FROM probe_arena;").ConfigureAwait(false), Is.EqualTo("live_arena"));
             Assert.That(await QueryScalarAsync(bin, dbPort, $"{CustomDb}_classic", "SELECT v FROM probe_classic;").ConfigureAwait(false), Is.EqualTo("live_classic"));
 
-            // 6. Verify OpenCoinChanges works with custom database name.
+            // 6. Verify 1.0.8 single-database (plain SQL, no HNMO_DB_BEGIN markers) backup also restores into CustomDb without refusal.
+            var legacyDumpPath = Path.Combine(folder, "legacy-108.sql");
+            await File.WriteAllTextAsync(
+                legacyDumpPath,
+                "CREATE TABLE legacy_108_custom (v text NOT NULL);\nINSERT INTO legacy_108_custom (v) VALUES ('restored_108_custom');\n").ConfigureAwait(false);
+            var legacyBackup = ControlOperations.CreateBackupZip(saveDir, legacyDumpPath);
+            File.Delete(legacyDumpPath);
+
+            var legacyOutcome = await launcher.ExecuteBackupRestoreAsync(saveDir, legacyBackup.FileName, InstallIdChoice.KeepThisFolder, allowDatabaseRestore: true, allowMissingRealms: true).ConfigureAwait(false);
+            Assert.That(legacyOutcome.Ok, Is.True, legacyOutcome.Error);
+            Assert.That(legacyOutcome.DbRestored, Is.True);
+            Assert.That(await QueryScalarAsync(bin, dbPort, CustomDb, "SELECT v FROM legacy_108_custom;").ConfigureAwait(false), Is.EqualTo("restored_108_custom"));
+
+            // 7. Verify OpenCoinChanges works with custom database name.
             Assert.That(await OpenCoinChanges.SettleStoppedOnLaunchAsync("127.0.0.1", dbPort, "postgres", TestPassword, CustomDb, CancellationToken.None).ConfigureAwait(false), Is.EqualTo(0));
             Assert.That(await OpenCoinChanges.SettleAsync("127.0.0.1", dbPort, "postgres", TestPassword, discovered.ToArray(), CancellationToken.None, CustomDb).ConfigureAwait(false), Is.EqualTo(0));
 

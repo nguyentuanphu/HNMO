@@ -106,7 +106,18 @@ void AnimationTaskPool::WorkerLoop(size_t workerIndex)
         Task task;
         if (PopTaskLocal(workerIndex, task) || StealTask(workerIndex, task))
         {
-            task();
+            try
+            {
+                if (task)
+                {
+                    task();
+                }
+            }
+            catch (...)
+            {
+                // Keep worker alive and decrement remaining count so main thread never deadlocks
+                // and background tasks never call std::terminate() (0xc0000409).
+            }
             int remaining = m_remainingTasks.fetch_sub(1, std::memory_order_acq_rel) - 1;
             if (remaining <= 0)
             {

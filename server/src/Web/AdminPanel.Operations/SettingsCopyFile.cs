@@ -38,19 +38,59 @@ public sealed class SettingsCopyFile(string? path = null)
     /// <returns>The settings; <c>null</c> when there are none, when they are too old or this season's own.</returns>
     public SettingsCopy? Read(string page, string season)
     {
+        this.TryRead(page, season, out var copy, out _);
+        return copy;
+    }
+
+    /// <summary>Reads what another season copied for a page and reports whether the snapshot file was corrupt.</summary>
+    /// <param name="page">The route of the page.</param>
+    /// <param name="season">This season.</param>
+    /// <param name="copy">The settings when valid.</param>
+    /// <param name="isCorrupt"><c>true</c> if the file exists but is truncated or contains corrupt JSON.</param>
+    /// <returns><c>true</c> when a valid copy for this page was found.</returns>
+    public bool TryRead(string page, string season, out SettingsCopy? copy, out bool isCorrupt)
+    {
+        copy = null;
+        isCorrupt = false;
         try
         {
-            return File.Exists(this._path)
-                && JsonSerializer.Deserialize<SettingsCopy>(File.ReadAllText(this._path)) is { PlugIns: not null, Things: not null } copy
-                && string.Equals(copy.Page, page, StringComparison.OrdinalIgnoreCase)
-                && copy.Season != season
-                && DateTime.UtcNow - copy.AtUtc < Lifetime
-                ? copy
-                : null;
+            if (!File.Exists(this._path))
+            {
+                return false;
+            }
+
+            var raw = File.ReadAllText(this._path);
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                isCorrupt = true;
+                return false;
+            }
+
+            var parsed = JsonSerializer.Deserialize<SettingsCopy>(raw);
+            if (parsed is not { PlugIns: not null, Things: not null })
+            {
+                isCorrupt = true;
+                return false;
+            }
+
+            if (string.Equals(parsed.Page, page, StringComparison.OrdinalIgnoreCase)
+                && parsed.Season != season
+                && DateTime.UtcNow - parsed.AtUtc < Lifetime)
+            {
+                copy = parsed;
+                return true;
+            }
+
+            return false;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        catch (JsonException)
         {
-            return null;
+            isCorrupt = true;
+            return false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
         }
     }
 }

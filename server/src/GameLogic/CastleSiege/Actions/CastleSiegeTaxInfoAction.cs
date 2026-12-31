@@ -37,7 +37,7 @@ public sealed class CastleSiegeTaxInfoAction
                     result,
                     data?.TaxChaos ?? 0,
                     data?.TaxStore ?? 0,
-                    result == CastleSiegeRequestResult.Success ? Math.Max(0, data!.TributeMoney) : 0))
+                    result == CastleSiegeRequestResult.Success ? context!.Tribute : 0))
             .ConfigureAwait(false);
     }
 }

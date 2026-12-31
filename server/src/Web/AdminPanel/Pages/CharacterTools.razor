@@ -11,7 +11,14 @@
 <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.CharacterTools" />
 
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-    <h1 class="mb-0">@this.L("Character Tools", "Công cụ nhân vật")</h1>
+    <div class="d-flex align-items-center gap-2">
+        <h1 class="mb-0">@this.L("Character Tools", "Công cụ nhân vật")</h1>
+        <InfoTip WhatItChangesEn="Edits character stats, level/resets, Zen, items, and quest progress for the active season."
+                 WhatItChangesVi="Chỉnh chỉ số, cấp độ/reset, Zen, vật phẩm và tiến trình nhiệm vụ của nhân vật trong season hiện tại."
+                 ImpactEn="Updates character data safely under persistence locks; changes take effect immediately or on next select."
+                 ImpactVi="Cập nhật dữ liệu nhân vật an toàn theo khóa lưu trữ; có hiệu lực ngay hoặc ở lần chọn nhân vật tiếp theo."
+                 RequiresRestart="false" />
+    </div>
 </div>
 
 <div class="mb-3">

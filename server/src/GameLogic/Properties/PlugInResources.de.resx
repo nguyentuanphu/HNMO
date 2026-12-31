@@ -2531,7 +2531,7 @@
     <value>HNMO-Gegenstandsauktion</value>
   </data>
   <data name="ItemAuctionPlugIn_Description" xml:space="preserve">
-    <value>Saisonale Auktionen mit Treuhand, Last-Minute-Verlängerung und Gremory-Case-Zustellung (standardmäßig AUS).</value>
+    <value>Saisonale Auktionen mit Treuhand, Last-Minute-Verlängerung und Gegenständen, die auf Platz im Inventar warten (standardmäßig AUS).</value>
   </data>
   <data name="MarketPlugIn_Name" xml:space="preserve">
     <value>HNMO-Gegenstandsmarkt</value>
@@ -2753,5 +2753,23 @@
   </data>
   <data name="EventExtraPrizePlugIn_Description" xml:space="preserve">
     <value>Liefert zurückgestellte Event-Zusatzpreise beim Betreten der Spielwelt aus.</value>
+  </data>
+  <data name="ExtensionJewelConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Verarbeitung des Juwels der Erweiterung</value>
+  </data>
+  <data name="ExtensionJewelConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Stellt die Haltbarkeit einer Glücksrüstung wieder her, die noch nicht ganz abgenutzt ist.</value>
+  </data>
+  <data name="ExtensionJewelConsumeHandlerPlugInConfiguration_RestoredDurability_Name" xml:space="preserve">
+    <value>Wiederhergestellte Haltbarkeit</value>
+  </data>
+  <data name="ExtensionJewelConsumeHandlerPlugInConfiguration_RestoredDurability_Description" xml:space="preserve">
+    <value>Die Haltbarkeit, die ein Juwel zurückgibt, höchstens bis zur vollen Haltbarkeit des Gegenstands (255).</value>
+  </data>
+  <data name="ElevationJewelConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Verarbeitung des Juwels der Erhebung</value>
+  </data>
+  <data name="ElevationJewelConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Fügt einer Glücksrüstung ohne Harmony-Option eine zufällige hinzu.</value>
   </data>
 </root>

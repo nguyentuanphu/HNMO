@@ -277,6 +277,12 @@ interface TooltipData {
 let data: TooltipData | null = null;
 let loading: Promise<TooltipData> | null = null;
 
+/** Whether the level 380 option exists for an item type (ItemAddOption.bmd); yes while the table isn't there. */
+export function hasLevel380Option(type: number): boolean {
+  const option = data?.addOptions?.(type);
+  return !option || option.option1 > 0 || option.option2 > 0;
+}
+
 function loaded(): TooltipData {
   if (!data) throw new Error('loadTooltipData() has not finished');
   return data;

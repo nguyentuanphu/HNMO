@@ -12,14 +12,31 @@ const COPY: Record<string, [string, string]> = {
   ],
   haRefusedTitle: ['Host verification required', 'Cần xác minh từ server'],
   haRefusedBody: [
-    'Open this page from the HNMO window (or the HNMO icon next to the clock → Open admin panel). Running without the HNMO window? Run --create-admin in your start file or console.',
-    'Hãy mở trang này từ cửa sổ HNMO (hoặc biểu tượng HNMO cạnh đồng hồ → Mở trang quản trị). Nếu chạy không có cửa sổ HNMO, hãy chạy --create-admin trong tệp khởi chạy hoặc console.',
+    'Open this page from the HNMO window (or press O in the HNMO console window, or the HNMO icon next to the clock → Open admin panel). Running without the HNMO window? Run --create-admin in your start file or console.',
+    'Hãy mở trang này từ cửa sổ HNMO (hoặc nhấn phím O trong cửa sổ console HNMO, hoặc biểu tượng HNMO cạnh đồng hồ → Mở trang quản trị). Nếu chạy không có cửa sổ HNMO, hãy chạy --create-admin trong tệp khởi chạy hoặc console.',
   ],
   haWait: [
     'The database is starting. This takes a few minutes the first time; the form appears when it is ready.',
     'Cơ sở dữ liệu đang khởi động. Lần đầu sẽ mất vài phút; biểu mẫu sẽ hiện ra khi sẵn sàng.',
   ],
   haName: ['Name', 'Tên đăng nhập'],
+  haServerName: ['Server name', 'Tên máy chủ'],
+  haServerNameHint: [
+    "Your server's display name (3–40 characters, cannot use the default 'HenryN Mu Online').",
+    "Tên hiển thị của máy chủ (3–40 ký tự, không dùng tên mặc định 'HenryN Mu Online').",
+  ],
+  haServerNameRequired: [
+    "Please choose your own server name (cannot use the default 'HenryN Mu Online').",
+    "Vui lòng đặt tên riêng cho máy chủ của bạn (không dùng tên mặc định 'HenryN Mu Online').",
+  ],
+  haServerNameLength: [
+    'Server name must be 3 to 40 characters.',
+    'Tên máy chủ phải từ 3 đến 40 ký tự.',
+  ],
+  haServerNameChars: [
+    'Server name cannot contain <, >, or control characters.',
+    'Tên máy chủ không được chứa ký tự <, > hoặc ký tự điều khiển.',
+  ],
   haPassword: ['Password (12 or more characters)', 'Mật khẩu (tối thiểu 12 ký tự)'],
   haConfirm: ['Password again', 'Nhập lại mật khẩu'],
   haSubmit: ['Accept and create account', 'Đồng ý và tạo tài khoản'],
@@ -106,6 +123,10 @@ const COPY: Record<string, [string, string]> = {
     'Tạo tài khoản quản trị viên đầu tiên trên máy bằng Google hoặc tên đăng nhập và mật khẩu cục bộ khi không có mạng. Các thiết lập server khác sẽ được hỏi trong trình hướng dẫn sau bước này.',
   ],
   haExists: ['An admin account already exists. Redirecting to sign in…', 'Đã có tài khoản quản trị. Đang chuyển về trang đăng nhập…'],
+  haExistsOffline: [
+    'This server already has a host account made with a name and password (offline). Redirecting to sign in…',
+    'Server này đã có tài khoản chủ máy được tạo bằng tên đăng nhập và mật khẩu (ngoại tuyến). Đang chuyển về trang đăng nhập…',
+  ],
   haNotReady: ['The database is not ready yet. Wait a moment and try again.', 'Cơ sở dữ liệu chưa sẵn sàng. Hãy chờ một chút rồi thử lại.'],
   haRate: ['Too many attempts. Wait a minute.', 'Quá nhiều lần thử. Vui lòng đợi một phút.'],
   haWebsiteCreated: [
@@ -140,6 +161,7 @@ interface CreateAccountResponse {
   websiteConnection?: string;
   message?: string;
   redirectUrl?: string;
+  offlineAccount?: boolean;
 }
 
 let initialized = false;
@@ -466,6 +488,28 @@ function isAutoOfflineError(rawCode: string): boolean {
     || normalized === 'google-exchange-failed';
 }
 
+function readValidatedServerName(): string | null {
+  const input = byId<HTMLInputElement>('haServerName');
+  const normalized = (input?.value ?? '').trim().replace(/\s+/g, ' ');
+  const lower = normalized.toLowerCase();
+  if (!normalized || lower === 'henryn mu online' || lower === 'hnmo') {
+    showMsg(text('haServerNameRequired'), true, 'haServerNameRequired');
+    input?.focus();
+    return null;
+  }
+  if (normalized.length < 3 || normalized.length > 40) {
+    showMsg(text('haServerNameLength'), true, 'haServerNameLength');
+    input?.focus();
+    return null;
+  }
+  if (/[<>]/.test(normalized)) {
+    showMsg(text('haServerNameChars'), true, 'haServerNameChars');
+    input?.focus();
+    return null;
+  }
+  return normalized;
+}
+
 async function handleGoogleStart(event: Event): Promise<void> {
   event.preventDefault();
   if (busy) return;
@@ -474,6 +518,9 @@ async function handleGoogleStart(event: Event): Promise<void> {
     promptAcceptDisclaimer();
     return;
   }
+
+  const serverName = readValidatedServerName();
+  if (!serverName) return;
 
   busy = true;
   const googleBtn = byId<HTMLButtonElement>('haGoogleBtn');
@@ -490,6 +537,7 @@ async function handleGoogleStart(event: Event): Promise<void> {
         'X-HNMO-Host-Request': '1',
       },
       body: JSON.stringify({
+        serverName,
         disclaimerAccepted: true,
         ...readAgreement(),
       }),
@@ -507,7 +555,8 @@ async function handleGoogleStart(event: Event): Promise<void> {
     }
 
     if (res.status === 409 && !data.error) {
-      showMsg(text('haExists'), true, 'haExists');
+      const existsKey = data.offlineAccount ? 'haExistsOffline' : 'haExists';
+      showMsg(text(existsKey), true, existsKey);
       window.setTimeout(() => location.replace('/login'), 1000);
       return;
     }
@@ -517,7 +566,7 @@ async function handleGoogleStart(event: Event): Promise<void> {
       if (isAutoOfflineError(data.error) || res.status === 502 || res.status === 503 || res.status === 504) {
         setOfflineExpanded(true);
       }
-      showMsg(data.message || formatStatusText(key, null), true, key, null);
+      showMsg(data.message || formatStatusText(key, null), true, data.message ? null : key, null);
       return;
     }
 
@@ -553,6 +602,9 @@ async function handleSubmit(event: Event): Promise<void> {
     return;
   }
 
+  const serverName = readValidatedServerName();
+  if (!serverName) return;
+
   const name = byId<HTMLInputElement>('haName')?.value.trim() ?? '';
   const passwordEl = byId<HTMLInputElement>('haPassword');
   const confirmEl = byId<HTMLInputElement>('haConfirm');
@@ -582,6 +634,7 @@ async function handleSubmit(event: Event): Promise<void> {
       },
       body: JSON.stringify({
         name,
+        serverName,
         password,
         confirmation,
         disclaimerAccepted: true,
@@ -615,7 +668,8 @@ async function handleSubmit(event: Event): Promise<void> {
     }
 
     if (res.status === 409 || data.status === 'NotAllowed') {
-      showMsg(text('haExists'), true, 'haExists');
+      const existsKey = data.offlineAccount ? 'haExistsOffline' : 'haExists';
+      showMsg(text(existsKey), true, existsKey);
       window.setTimeout(() => location.replace('/login'), 1000);
       return;
     }

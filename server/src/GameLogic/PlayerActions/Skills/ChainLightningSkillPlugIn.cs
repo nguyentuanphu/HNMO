@@ -45,7 +45,8 @@ public class ChainLightningSkillPlugIn : IAreaSkillPlugIn
 
             return attackable is Player targetPlayer
                    && attacker is Player attackingPlayer
-                   && (attackingPlayer.IsDuelOpponent(targetPlayer) || attackingPlayer.IsGuildWarOpponent(targetPlayer));
+                   && targetPlayer != attackingPlayer
+                   && targetPlayer.CanBeHitByAreaSkill(attackingPlayer);
         }
 
         var secondTarget = target.CurrentMap?.GetAttackablesInRange(target.Position, 2).Where(FilterTarget).FirstOrDefault(t => t != target) ?? target;

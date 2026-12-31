@@ -188,6 +188,31 @@ public class GiftAuthorityBoundAuditK3Tests
         Assert.That(audit.Entries, Has.Count.EqualTo(1), "a refused gift reserves nothing");
     }
 
+    /// <summary>A negative amount of any kind is refused and reserves nothing.</summary>
+    /// <param name="items">The items.</param>
+    /// <param name="coins">The coins.</param>
+    /// <param name="zen">The zen.</param>
+    /// <param name="points">The points.</param>
+    [TestCase(-1, 0, 0, 0)]
+    [TestCase(0, -1, 0, 0)]
+    [TestCase(0, 0, -1, 0)]
+    [TestCase(0, 0, 0, -1)]
+    public void AuthorizeGift_ANegativeAmountIsRefused(long items, long coins, long zen, long points)
+    {
+        AdminGiftAuthorityService.SaveHostSettings(new HostSettings
+        {
+            HostLoginName = "owner",
+            GiftDelegates = [new GiftDelegateRule { LoginName = "gm1", GrantedBy = "owner", GrantedAtUtc = DateTimeOffset.UtcNow }],
+        });
+        var gm1 = new AdminActor("gm1", "gm1", "AdminPanel", [AdminRoles.Administrator]);
+        var audit = new FakeAuditRepo();
+
+        var ex = Assert.ThrowsAsync<AdminOperationException>(async () =>
+            await AdminGiftAuthorityService.AuthorizeGiftAsync(gm1, "Compensation for downtime", new GiftAmounts(items, coins, zen, points), audit, null).ConfigureAwait(false));
+        Assert.That(ex!.Message, Does.Contain("negative"));
+        Assert.That(audit.Entries, Is.Empty);
+    }
+
     /// <summary>
     /// K3 review #4(a): a delegation saved without limits (before they were required) is not unlimited; it gets the
     /// default limits.

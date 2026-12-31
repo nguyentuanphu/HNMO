@@ -89,7 +89,7 @@ public sealed class WebsiteTopUpMilestonesController(
         var outcome = engine.Claim(account.LoginName, request.StepId ?? string.Empty, DateTime.UtcNow);
         if (outcome.Result == TopUpClaimResult.Ok && outcome.CoinGrant is { } grant)
         {
-            await this.GrantCoinsAsync(configuration, grant, cancellationToken).ConfigureAwait(false);
+            await this.GrantCoinsAsync(grant).ConfigureAwait(false);
         }
 
         lock (engine.Store.Lock)
@@ -110,7 +110,7 @@ public sealed class WebsiteTopUpMilestonesController(
             "application/json");
     }
 
-    private async Task GrantCoinsAsync(GameConfiguration configuration, CoinGrant grant, CancellationToken cancellationToken)
+    private async Task GrantCoinsAsync(CoinGrant grant)
     {
         var shared = SharedPersistenceResolver.Resolve(persistence, sharedPersistence);
         if (!SharedPersistenceResolver.IsSeparateProvider(persistence, shared))
@@ -131,9 +131,10 @@ public sealed class WebsiteTopUpMilestonesController(
             // Not cancelled with the request: the step counts as claimed already.
             await coinService.GrantAsync(grant.LoginName, grant.CoinType, grant.Amount, grant.Reason, grant.Reference, TopUpMilestoneEngine.GrantedBy, CancellationToken.None).ConfigureAwait(false);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            MissionCoinGranter.Owe(grant, TopUpMilestoneEngine.GrantedBy);
+            logger.LogWarning(ex, "Top-up milestones: the coins {Reference} of {Login} weren't written; they wait.", grant.Reference, grant.LoginName);
+            MissionCoinGranter.Owe(grant, TopUpMilestoneEngine.GrantedBy, logger);
             return;
         }
 
@@ -156,7 +157,7 @@ public sealed class WebsiteTopUpMilestonesController(
             return null;
         }
 
-        using var context = SharedPersistenceResolver.Resolve(persistence, sharedPersistence).CreateNewPlayerContext(configuration);
+        using var context = SharedPersistenceResolver.Resolve(persistence, sharedPersistence).CreateSharedPlayerContext(configuration);
         var account = await context.GetAccountByLoginNameAsync(loginName.Trim(), password, cancellationToken).ConfigureAwait(false);
         return account is null || account.IsBot || account.State is AccountState.Banned or AccountState.TemporarilyBanned ? null : account;
     }

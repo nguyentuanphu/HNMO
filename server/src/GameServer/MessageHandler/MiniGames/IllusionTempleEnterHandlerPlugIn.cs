@@ -57,19 +57,22 @@ internal class IllusionTempleEnterHandlerPlugIn : ISubPacketHandlerPlugIn
         var definition = definitions.FirstOrDefault(def => def.GameLevel == request.MapNumber)
                          ?? definitions.FirstOrDefault(def => def.Entrance?.Map?.Number == request.MapNumber);
 
-        // The client sends the absolute inventory slot, while the action expects the index within the
-        // inventory itself. An equipment slot would turn into a huge index when cast to a byte, so it's
-        // refused right here instead of pointing at an unrelated slot.
-        var ticketIndex = request.ItemSlot - InventoryConstants.EquippableSlotsCount;
-        if (ticketIndex < 0)
+        byte ticketIndex = 0xFF;
+        if (request.ItemSlot != 0xFF)
         {
-            return;
+            var adjusted = request.ItemSlot - InventoryConstants.EquippableSlotsCount;
+            if (adjusted < 0)
+            {
+                return;
+            }
+
+            ticketIndex = (byte)adjusted;
         }
 
         await this._enterAction.TryEnterMiniGameAsync(
             player,
             MiniGameType.IllusionTemple,
             definition?.GameLevel ?? request.MapNumber,
-            (byte)ticketIndex).ConfigureAwait(false);
+            ticketIndex).ConfigureAwait(false);
     }
 }

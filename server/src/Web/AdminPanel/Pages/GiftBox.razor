@@ -13,7 +13,14 @@
 <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.GiftBoxPageTitle" />
 
 <div class="gift-box-admin">
-    <h1>@Resources.GiftBoxPageTitle</h1>
+    <div class="d-flex align-items-center gap-2 mb-2">
+        <h1 class="mb-0">@Resources.GiftBoxPageTitle</h1>
+        <InfoTip WhatItChangesEn="Sends direct item or coin gifts to player accounts/characters under host gift-authority rules."
+                 WhatItChangesVi="Gửi tặng trực tiếp vật phẩm hoặc coin tới tài khoản/nhân vật theo phân quyền tặng quà."
+                 ImpactEn="Writes an immutable audit entry and delivers items/coins immediately."
+                 ImpactVi="Ghi nhật ký kiểm toán bất biến và trao vật phẩm/coin ngay lập tức."
+                 RequiresRestart="false" />
+    </div>
     <PageHelp Text="@Resources.GiftBoxPageHelp" />
 
     @if (!this._canGift)
@@ -233,7 +240,7 @@
             <div class="card">
                 <div class="card-header py-2"><strong>@L("Attach Items (Item Catalogue)", "Chọn vật phẩm đính kèm")</strong></div>
                 <div class="card-body">
-                    <ItemPicker ShopMode="false" Definitions="this._itemDefinitions" Add="this.AddItemFromPicker" />
+                    <ItemPicker ShopMode="false" Definitions="this._itemDefinitions" Classes="this._characterClasses" Add="this.AddItemFromPicker" />
                 </div>
             </div>
         </div>

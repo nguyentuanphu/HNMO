@@ -6,6 +6,7 @@
 #include "MUHelper/MuHelper.h"
 #include "MUHelper/MuHelperHnmoState.h"
 #include "UI/Core/WindowSystem.h"
+#include "UI/MuHelper/MuHelperConfigWindow.h"
 #include "UI/RmlBridge/RmlDocumentVisibility.h"
 #include "UI/RmlBridge/RmlSyncField.h"
 
@@ -61,11 +62,8 @@ namespace mu::ui::window
 
     bool CUltimateAutoPlayWindow::ShouldShowHud() const
     {
-        const auto& state = MUHelper::HnmoState();
-        return IsVisible()
-            && GameLogic::SeasonNine::ClientState().MuHelperEnabled()
-            && state.Policy().enabled
-            && state.Settings().showUltimateHud;
+        // Unified into the single AutoPlay config window; never show a separate floating HUD bar.
+        return false;
     }
 
     void CUltimateAutoPlayWindow::OpenSettings() const
@@ -73,14 +71,30 @@ namespace mu::ui::window
         if (!GameLogic::SeasonNine::ClientState().MuHelperEnabled())
             return;
 
+        CMuHelperConfigWindow* configWin = nullptr;
+        if (m_pNewUIMng != nullptr)
+        {
+            configWin = dynamic_cast<CMuHelperConfigWindow*>(m_pNewUIMng->FindUIObj(INTERFACE_MUHELPER));
+        }
+
         if (g_pNewUISystem && g_pNewUISystem->GetNewUIManager() == m_pNewUIMng && m_pNewUIMng != nullptr)
         {
             g_pNewUISystem->Show(INTERFACE_MUHELPER);
+            if (configWin != nullptr)
+            {
+                configWin->SelectTab(3);
+            }
             return;
         }
 
         if (m_pNewUIMng)
+        {
             m_pNewUIMng->ShowInterface(INTERFACE_MUHELPER, true);
+            if (configWin != nullptr)
+            {
+                configWin->SelectTab(3);
+            }
+        }
     }
 
     void CUltimateAutoPlayWindow::SyncDocVisibility(bool sceneAllowsShow)

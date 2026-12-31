@@ -8,6 +8,11 @@
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Item auction", "Đấu giá vật phẩm")" />
 <div class="d-flex align-items-center gap-2 mb-2">
     <h1 class="mb-0">@L("Item auction", "Đấu giá vật phẩm")</h1>
+    <InfoTip WhatItChangesEn="Sets per-season Item Auction fees, bid increments, currencies, and last-minute anti-snipe extensions."
+             WhatItChangesVi="Chỉnh phí Đấu giá vật phẩm theo season, bước giá, loại tiền tệ và gia hạn chống cướp phút cuối."
+             ImpactEn="Applies to newly created auctions and active auction escrow rules immediately on Save."
+             ImpactVi="Áp dụng ngay cho các phiên đấu giá mới và quy tắc giữ đồ ký gửi sau khi Lưu."
+             RequiresRestart="false" />
 </div>
 <PageHelp Text="@L("Configure per-season Item Auction rules, currencies, bid steps, last-minute extension, and review recent auctions.", "Cấu hình quy tắc Đấu giá vật phẩm theo season, loại tiền, bước giá, gia hạn phút cuối và xem các phiên đấu giá gần đây.")" />
 
@@ -23,7 +28,7 @@ else
 {
     <SaveBar IsSaving="this._isSaving" OnSave="this.SaveAsync" />
 
-    <EventCard Id="auction" Title="@L("Item auction", "Đấu giá vật phẩm")" About="@L("Timed per-season item auctions with escrow and Gremory Case delivery.", "Đấu giá vật phẩm theo season với giữ đồ an toàn và giao vào Gremory Case khi túi đầy.")" @bind-IsOn="this._isActive" Summary="@Summary(c)">
+    <EventCard Id="auction" Title="@L("Item auction", "Đấu giá vật phẩm")" About="@L("Timed per-season item auctions with escrow; items wait in the auction list if your bag is full.", "Đấu giá vật phẩm theo season với giữ đồ an toàn; vật phẩm chờ trong danh sách đấu giá khi túi đầy.")" @bind-IsOn="this._isActive" Summary="@Summary(c)">
         <ChildContent>
             <div class="event-fields">
                 <h3 class="event-fields__all h6 mb-0">@L("Fees and currencies", "Phí và tiền tệ")</h3>
@@ -42,7 +47,6 @@ else
                 <AmountField Id="auction-step-pct" TValue="int" Label="@L("Minimum bid step (%)", "Bước giá tối thiểu (%)")" Unit="%" Min="1" Max="100" @bind-Value="c.MinBidStepPercent" />
                 <AmountField Id="auction-step-abs" TValue="int" Label="@L("Minimum bid step (flat)", "Bước giá tối thiểu (cố định)")" Min="1" Max="1_000_000" @bind-Value="c.MinBidStepAbsolute" />
                 <AmountField Id="auction-ext" TValue="int" Label="@L("Last-minute extension", "Gia hạn phút cuối")" Unit="@L("seconds", "giây")" Min="0" Max="600" @bind-Value="c.LastMinuteExtensionSeconds" />
-                <AmountField Id="auction-gremory" TValue="int" Label="@L("Gremory Case expiry", "Hạn Gremory Case")" Unit="@L("days", "ngày")" Min="1" Max="365" @bind-Value="c.GremoryExpiryDays" />
                 <div class="event-fields__all">
                     <label class="form-check form-switch">
                         <input class="form-check-input" type="checkbox" role="switch" id="auc-safezone" @bind="c.SafeZoneOnly" />

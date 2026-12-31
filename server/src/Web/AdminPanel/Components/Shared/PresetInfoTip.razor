@@ -1,0 +1,36 @@
+@using System.Globalization
+
+<span class="hn-preset-infotip d-inline-flex align-items-center">
+    <button type="button"
+            class="btn btn-sm btn-outline-secondary rounded-circle p-0 d-inline-flex align-items-center justify-content-center hn-preset-infotip__btn"
+            style="width: 1.25rem; height: 1.25rem; font-size: 0.72rem; line-height: 1;"
+            title="@this.TooltipText"
+            aria-label="@this.TooltipText"
+            @onclick="this.Toggle"
+            @onclick:stopPropagation="true">
+        i
+    </button>
+    @if (this._expanded)
+    {
+        <span class="small text-body-secondary ms-2 hn-preset-infotip__body" role="note">@this.TooltipText</span>
+    }
+</span>
+
+@code {
+    private bool _expanded;
+
+    /// <summary>English hover/focus explanation.</summary>
+    [Parameter, EditorRequired]
+    public string TextEn { get; set; } = string.Empty;
+
+    /// <summary>Vietnamese hover/focus explanation.</summary>
+    [Parameter, EditorRequired]
+    public string TextVi { get; set; } = string.Empty;
+
+    private string TooltipText =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+            ? this.TextVi
+            : this.TextEn;
+
+    private void Toggle() => this._expanded = !this._expanded;
+}

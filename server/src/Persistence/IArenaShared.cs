@@ -65,6 +65,20 @@ public interface IArenaShared
     /// <returns>The guild's id and name.</returns>
     (Guid Id, string Name)? GuildOf(string login) => null;
 
+    /// <summary>Publishes one Season 6.3 account's guild membership to the shared lookup table (or removes it when <paramref name="guildId"/> is <c>null</c>).</summary>
+    /// <param name="login">The login name.</param>
+    /// <param name="guildId">The guild id, or <c>null</c> if the account has no guild.</param>
+    /// <param name="guildName">The guild name.</param>
+    void PublishGuildMember(string login, Guid? guildId, string? guildName)
+    {
+    }
+
+    /// <summary>Replaces the shared guild membership snapshot published by Season 6.3.</summary>
+    /// <param name="members">The current <c>(Login, GuildId, GuildName)</c> entries.</param>
+    void ReplaceGuildMembers(IReadOnlyList<(string Login, Guid GuildId, string GuildName)> members)
+    {
+    }
+
     /// <summary>Publishes one of the Arena's scheduled battles, so that the home servers can show and announce it.</summary>
     /// <param name="kind">The battle ("royale" or "guildwar").</param>
     /// <param name="days">The days (empty: every day).</param>

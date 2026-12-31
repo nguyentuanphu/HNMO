@@ -242,19 +242,19 @@
     <value>Sai tài khoản hoặc mật khẩu.</value>
   </data>
   <data name="LoginServerBusy" xml:space="preserve">
-    <value>Máy chủ đang bận. Vui lòng thử lại sau.</value>
+    <value>Thế giới hiện đang bận. Vui lòng thử lại sau.</value>
   </data>
   <data name="Quest" xml:space="preserve">
     <value>Nhiệm vụ</value>
   </data>
   <data name="Disconnected sign in again" xml:space="preserve">
-    <value>Bạn đã mất kết nối tới máy chủ. Vui lòng đăng nhập lại.</value>
+    <value>Bạn đã mất kết nối khỏi thế giới. Vui lòng đăng nhập lại.</value>
   </data>
   <data name="Disconnected by the host" xml:space="preserve">
-    <value>Bạn đã bị chủ server ngắt kết nối.</value>
+    <value>Kết nối đã được đóng lại. Vui lòng đăng nhập lại.</value>
   </data>
   <data name="You are disconnected from the server." xml:space="preserve">
-    <value>Bạn đã mất kết nối tới máy chủ.</value>
+    <value>Bạn đã mất kết nối khỏi thế giới.</value>
   </data>
   <data name="Reconnect" xml:space="preserve">
     <value>Kết nối lại</value>
@@ -263,22 +263,22 @@
     <value>Thoát</value>
   </data>
   <data name="Reconnected after connection lost" xml:space="preserve">
-    <value>Đã kết nối lại: kết nối tới máy chủ vừa bị mất.</value>
+    <value>Đã kết nối lại thành công sau khi gián đoạn.</value>
   </data>
   <data name="Your account is already connected" xml:space="preserve">
     <value>Tài khoản này đang được đăng nhập.</value>
   </data>
   <data name="The server is full" xml:space="preserve">
-    <value>Máy chủ đã đầy.</value>
+    <value>Thế giới này đã đầy.</value>
   </data>
   <data name="Connection lost" xml:space="preserve">
     <value>Mất kết nối</value>
   </data>
   <data name="Checking server availability" xml:space="preserve">
-    <value>Đang kiểm tra máy chủ</value>
+    <value>Đang kiểm tra kết nối thế giới...</value>
   </data>
   <data name="Connecting to the server" xml:space="preserve">
-    <value>Đang kết nối tới máy chủ</value>
+    <value>Đang kết nối vào thế giới...</value>
   </data>
   <data name="Logging in" xml:space="preserve">
     <value>Đang đăng nhập</value>
@@ -3566,7 +3566,7 @@
     <value>Không thể tiếp tục cuộc trò chuyện.</value>
   </data>
   <data name="The chat server is now unavailable." xml:space="preserve">
-    <value>Máy chủ trò chuyện hiện không hoạt động.</value>
+    <value>Kênh trò chuyện hiện tạm thời không khả dụng.</value>
   </data>
   <data name="%d letters are saved in your mailbox (Max: %d)" xml:space="preserve">
     <value>Hộp thư có %d thư (tối đa: %d)</value>
@@ -6455,7 +6455,7 @@
     <value>Bảng chọn</value>
   </data>
   <data name="You have been disconnected from the server." xml:space="preserve">
-    <value>Kết nối với máy chủ đã bị ngắt</value>
+    <value>Bạn đã mất kết nối khỏi thế giới.</value>
   </data>
   <data name="Upgrade has failed. Please restart the game." xml:space="preserve">
     <value>Cập nhật trò chơi bị lỗi, bạn hãy cập nhật lại.</value>
@@ -9101,13 +9101,13 @@
     <value>Bạn không có đủ nguyên liệu để nâng cấp.</value>
   </data>
   <data name="Combination window is already open. [0x%02X]" xml:space="preserve">
-    <value>Cửa sổ kết hợp đã mở. [0x%02X]</value>
+    <value>Cửa sổ kết hợp đang mở.</value>
   </data>
   <data name="You cannot combine while personal store is open. [0x%02X]" xml:space="preserve">
-    <value>Bạn không thể kết hợp khi cửa hàng cá nhân đang mở. [0x%02X]</value>
+    <value>Bạn không thể kết hợp khi cửa hàng cá nhân đang mở.</value>
   </data>
   <data name="Combination script does not match. [0x%02X]" xml:space="preserve">
-    <value>Tập lệnh kết hợp không khớp. [0x%02X]</value>
+    <value>Công thức kết hợp không khớp.</value>
   </data>
   <data name="The item properties do not match for combination. Cannot combine items." xml:space="preserve">
     <value>Các thuộc tính mục không phù hợp để kết hợp. Không thể kết hợp các mục.</value>
@@ -9267,5 +9267,8 @@
   </data>
   <data name="ChatCommandsOwnValue" xml:space="preserve">
     <value>của tôi</value>
+  </data>
+  <data name="Socket Weapon" xml:space="preserve">
+    <value>Vũ khí Socket</value>
   </data>
 </root>

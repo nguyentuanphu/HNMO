@@ -61,6 +61,9 @@ public class GuildsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, IMi
         SendDuration = false,
     };
 
+    /// <summary>Gets or sets the Season 6.3 callback that publishes the full authoritative guild membership snapshot to the shared table.</summary>
+    public static Func<int>? SyncArenaGuildMembers { get; set; }
+
     private readonly ConcurrentDictionary<string, int> _onlineMinutes = new(StringComparer.Ordinal);
 
     /// <summary>The time of the next run, for each game server: they share this instance.</summary>
@@ -275,7 +278,9 @@ public class GuildsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, IMi
             if (serverId == Contexts.Keys.Min())
             {
                 await this.PayWeeksAsync(gameContext, now).ConfigureAwait(false);
-                this.TakeArenaGuildXp(engine, now, gameContext.LoggerFactory.CreateLogger<GuildsPlugIn>());
+                var guildsLogger = gameContext.LoggerFactory.CreateLogger<GuildsPlugIn>();
+                this.TakeArenaGuildXp(engine, now, guildsLogger);
+                this.SyncArenaGuildSnapshot(guildsLogger);
             }
 
             this.Save();
@@ -551,6 +556,25 @@ public class GuildsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, IMi
         }
 
         return null;
+    }
+
+    /// <summary>Publishes the full authoritative Season 6.3 guild membership snapshot to the shared Arena lookup table.</summary>
+    /// <param name="logger">The logger.</param>
+    internal void SyncArenaGuildSnapshot(ILogger logger)
+    {
+        if (HNMO.Interfaces.HnmoSeasonInstance.IsSecondary || SyncArenaGuildMembers is not { } sync)
+        {
+            return;
+        }
+
+        try
+        {
+            sync();
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Guilds: couldn't sync the Arena's guild membership snapshot; the next tick tries again.");
+        }
     }
 
     private async ValueTask TickPlayerAsync(Player player, GuildEngine engine, DateTime now)

@@ -778,6 +778,18 @@ public static class HostSetupEndpoints
         return Results.Redirect($"http://{context.Request.Host.Host}:{port}{HostPlayerLink.Path}?code={HostPlayerLink.CreateCode(secret, DateTimeOffset.UtcNow)}");
     }
 
+    private static async Task<bool> IsOfflineHostAccountAsync(IServiceProvider services, System.Threading.CancellationToken cancellationToken)
+    {
+        var users = services.GetService(typeof(IAdminUserRepository)) as IAdminUserRepository;
+        var externalLogins = services.GetService(typeof(IAdminUserExternalLoginRepository)) as IAdminUserExternalLoginRepository;
+        if (users is null || externalLogins is null)
+        {
+            return false;
+        }
+
+        return await AdminGoogleAuthService.IsOfflineHostAccountAsync(users, externalLogins, cancellationToken).ConfigureAwait(false);
+    }
+
     internal static async Task<IResult> HandleBrowserFirstAccountAsync(
         HttpContext context,
         FirstHostAccountService service,
@@ -804,7 +816,8 @@ public static class HostSetupEndpoints
         if (HostAccountReadyMarker.IsReady(saveDir))
         {
             // Fail closed when the ready marker already exists, even if the database is empty or swapped.
-            return Results.Json(new { status = "NotAllowed", redirectUrl = "/login" }, statusCode: StatusCodes.Status409Conflict);
+            var isOffline = await IsOfflineHostAccountAsync(context.RequestServices, context.RequestAborted).ConfigureAwait(false);
+            return Results.Json(new { status = "NotAllowed", redirectUrl = "/login", offlineAccount = isOffline }, statusCode: StatusCodes.Status409Conflict);
         }
 
         using var buffer = new MemoryStream();
@@ -846,10 +859,28 @@ public static class HostSetupEndpoints
             return refusal;
         }
 
+        if (!ValidateMandatoryServerName(
+                request.ServerName ?? request.BrandName,
+                isVi,
+                out var serverNameStatus,
+                out var serverNameCode,
+                out var serverNameMessage,
+                out var normalizedServerName))
+        {
+            return Results.Json(
+                new
+                {
+                    status = serverNameStatus,
+                    error = serverNameCode,
+                    message = serverNameMessage,
+                },
+                statusCode: StatusCodes.Status400BadRequest);
+        }
+
         if (!ValidateOptionalSetupFields(
                 request.GameAddress,
                 request.GameAddressRefreshSeconds,
-                request.BrandName,
+                normalizedServerName,
                 request.BrandDescription,
                 request.BrandAccent,
                 isVi,
@@ -876,7 +907,7 @@ public static class HostSetupEndpoints
         }
 
         var gameAddress = request.GameAddress?.Trim() ?? string.Empty;
-        var brandName = request.BrandName?.Trim() ?? string.Empty;
+        var brandName = normalizedServerName;
         var brandDesc = request.BrandDescription?.Trim() ?? string.Empty;
         var brandAccent = request.BrandAccent?.Trim() ?? string.Empty;
 
@@ -890,7 +921,8 @@ public static class HostSetupEndpoints
         if (created.Status == HostAccountStatus.NotAllowed)
         {
             HostAccountReadyMarker.EnsureWrittenIfMissing(saveDir, logger);
-            return Results.Json(new { status = "NotAllowed", redirectUrl = "/login" }, statusCode: StatusCodes.Status409Conflict);
+            var isOffline = await IsOfflineHostAccountAsync(context.RequestServices, context.RequestAborted).ConfigureAwait(false);
+            return Results.Json(new { status = "NotAllowed", redirectUrl = "/login", offlineAccount = isOffline }, statusCode: StatusCodes.Status409Conflict);
         }
 
         if (created.Status != HostAccountStatus.Done)
@@ -958,6 +990,56 @@ public static class HostSetupEndpoints
             statusCode: StatusCodes.Status400BadRequest),
         _ => Results.Json(new { status = "DisclaimerRequired" }, statusCode: StatusCodes.Status400BadRequest),
     };
+
+    internal static bool ValidateMandatoryServerName(
+        string? rawServerName,
+        bool isVi,
+        out string errorStatus,
+        out string errorCode,
+        out string errorMessage,
+        out string normalizedServerName)
+    {
+        errorStatus = string.Empty;
+        errorCode = string.Empty;
+        errorMessage = string.Empty;
+        normalizedServerName = string.Join(
+            ' ',
+            (rawServerName ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+        if (normalizedServerName.Length == 0
+            || string.Equals(normalizedServerName, "HenryN Mu Online", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalizedServerName, "HNMO", StringComparison.OrdinalIgnoreCase))
+        {
+            errorStatus = "InvalidServerName";
+            errorCode = "invalid-server-name";
+            errorMessage = isVi
+                ? "Vui lòng đặt tên riêng cho máy chủ của bạn (không dùng tên mặc định 'HenryN Mu Online')."
+                : "Please choose your own server name (cannot use the default 'HenryN Mu Online').";
+            return false;
+        }
+
+        if (normalizedServerName.Length is < 3 or > 40)
+        {
+            errorStatus = "InvalidServerName";
+            errorCode = "invalid-server-name-length";
+            errorMessage = isVi
+                ? "Tên máy chủ phải từ 3 đến 40 ký tự."
+                : "Server name must be 3 to 40 characters.";
+            return false;
+        }
+
+        if (normalizedServerName.IndexOfAny(['<', '>']) >= 0 || (rawServerName ?? string.Empty).Any(char.IsControl))
+        {
+            errorStatus = "InvalidServerName";
+            errorCode = "invalid-server-name-chars";
+            errorMessage = isVi
+                ? "Tên máy chủ không được chứa ký tự <, > hoặc ký tự điều khiển."
+                : "Server name cannot contain <, >, or control characters.";
+            return false;
+        }
+
+        return true;
+    }
 
     internal static bool ValidateOptionalSetupFields(
         string? rawGameAddress,
@@ -1095,7 +1177,7 @@ public static class HostSetupEndpoints
             }
         }
 
-        var hostName = rawHostName?.Trim() ?? string.Empty;
+        var hostName = !string.IsNullOrWhiteSpace(rawHostName) ? rawHostName.Trim() : brandName.Trim();
         var hostContact = rawHostContact?.Trim() ?? string.Empty;
         var heardFrom = HNMO.GameLogic.DeveloperHub.NormalizeHeardFrom(rawHeardFrom);
         if (hostName.Length > 0 || hostContact.Length > 0 || heardFrom is not null)
@@ -1232,6 +1314,7 @@ public static class HostSetupEndpoints
     /// <param name="BrandAccent">Optional initial server brand accent hex color.</param>
     /// <param name="Language">The language the agreement was shown in (<c>en</c> or <c>vi</c>).</param>
     /// <param name="Opened">Whether the host opened the text of the agreement before the tick.</param>
+    /// <param name="ServerName">Mandatory custom server name chosen by the host.</param>
     public sealed record BrowserFirstAccountRequest(
         string? Name,
         string? Email,
@@ -1248,7 +1331,8 @@ public static class HostSetupEndpoints
         string? BrandDescription = null,
         string? BrandAccent = null,
         string? Language = null,
-        bool Opened = false);
+        bool Opened = false,
+        string? ServerName = null);
 
     /// <summary>The body of the password reset.</summary>
     /// <param name="Name">The login name; empty for the only Administrator.</param>

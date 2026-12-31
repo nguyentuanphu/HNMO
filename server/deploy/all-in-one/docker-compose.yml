@@ -32,8 +32,8 @@ services:
       # The admin panel's key ring stays on the mounted volume below.
       AdminPanel__Auth__DataProtectionKeyPath: /app/data-protection-keys
       ASPNETCORE_URLS: http://+:8080
-      # Optional bootstrap admin panel user. Without it, the admin panel is reachable
-      # without a login until the first user has been created within the panel itself.
+      # The first user of the admin panel. The panel lets nobody in without a login, and the first user
+      # can only be created on the host computer itself, so set both before the first start.
       HNMO_ADMIN_USER: ${HNMO_ADMIN_USER:-}
       HNMO_ADMIN_PASSWORD: ${HNMO_ADMIN_PASSWORD:-}
       # Optional base32 TOTP secret, if the bootstrap user should require a second factor.
@@ -55,7 +55,7 @@ services:
       POSTGRES_DB: ${DB_NAME:-hnmo}
       POSTGRES_USER: ${DB_ADMIN_USER:-postgres}
     ports:
-      - "5432"
+      - "127.0.0.1::5432"
     volumes:
       - dbdata:/var/lib/postgresql #store data on volume
 

@@ -15,12 +15,23 @@ using HNMO.GameLogic.Views.Party;
 public class PartyRequestAction
 {
     /// <summary>
+    /// How long a player is kept free for the answer to one request. After that, the next request replaces it, so that a
+    /// player who never answers can still be asked.
+    /// </summary>
+    internal static readonly TimeSpan AnswerTimeLimit = TimeSpan.FromMinutes(1);
+
+    /// <summary>
     /// Handles the party request from the <paramref name="player"/> to <paramref name="toRequest"/>.
     /// </summary>
     /// <param name="player">The player.</param>
     /// <param name="toRequest">The player which receives the request.</param>
     public async ValueTask HandlePartyRequestAsync(Player player, Player toRequest)
     {
+        if (Equals(player, toRequest))
+        {
+            return;
+        }
+
         var isPartyMember = player.Party != null && !Equals(player.Party.PartyMaster, player);
         if (player.CurrentMiniGame?.Definition.AllowParty is false)
         {
@@ -39,6 +50,13 @@ public class PartyRequestAction
                 ? $"{toRequest.Name} đang tắt nhận lời mời (/requests off)."
                 : $"{toRequest.Name} has disabled incoming requests (/requests off).").ConfigureAwait(false);
             return;
+        }
+
+        if (toRequest.PlayerState.CurrentState == PlayerState.PartyRequest
+            && toRequest.LastPartyRequester is { } previousRequester
+            && DateTime.UtcNow - toRequest.LastPartyRequestDetails.AskedAt >= AnswerTimeLimit)
+        {
+            await toRequest.TryEndPartyRequestAsync(previousRequester).ConfigureAwait(false);
         }
 
         if (toRequest.Party != null || toRequest.LastPartyRequester != null)
@@ -77,7 +95,7 @@ public class PartyRequestAction
             return;
         }
 
-        if (await toRequest.PlayerState.TryAdvanceToAsync(PlayerState.PartyRequest).ConfigureAwait(false))
+        if (player.IsAlive && await toRequest.TryBeginPartyRequestAsync(player).ConfigureAwait(false))
         {
             await this.SendPartyRequestAsync(toRequest, player).ConfigureAwait(false);
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.RequestedPlayerForParty), toRequest.Name).ConfigureAwait(false);
@@ -102,21 +120,17 @@ public class PartyRequestAction
         return eventArgs.Cancel;
     }
 
-    private async ValueTask SendPartyRequestAsync(IPartyMember toRequest, IPartyMember requester)
+    private async ValueTask SendPartyRequestAsync(Player toRequest, Player requester)
     {
-        if (Equals(requester, toRequest))
+        if (await PartyRequestHandler.TryAutoAcceptPartyRequestAsync(toRequest, requester).ConfigureAwait(false))
         {
             return;
         }
 
-        toRequest.LastPartyRequester = requester;
-
-        if (toRequest is Player receiver && requester is Player requesterPlayer)
+        if (!ReferenceEquals(toRequest.LastPartyRequester, requester))
         {
-            if (await PartyRequestHandler.TryAutoAcceptPartyRequestAsync(receiver, requesterPlayer).ConfigureAwait(false))
-            {
-                return;
-            }
+            // The request ended in the meantime, e.g. by the death of the player.
+            return;
         }
 
         await toRequest.InvokeViewPlugInAsync<IShowPartyRequestPlugIn>(p => p.ShowPartyRequestAsync(requester)).ConfigureAwait(false);

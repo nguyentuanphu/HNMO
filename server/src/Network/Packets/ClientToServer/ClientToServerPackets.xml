@@ -5937,6 +5937,16 @@
         </Field>
       </Fields>
     </Packet>
+    <Packet>
+      <HeaderType>C1HeaderWithSubCode</HeaderType>
+      <Code>F5</Code>
+      <SubCode>78</SubCode>
+      <Name>HnmoCharacterValuesRequest</Name>
+      <Length>4</Length>
+      <Direction>ClientToServer</Direction>
+      <SentWhen>The character window is open: when it opens and then once a second.</SentWhen>
+      <CausedReaction>The server answers with HnmoCharacterValues (F5 79).</CausedReaction>
+    </Packet>
   </Packets>
   <Enums>
     <Enum>

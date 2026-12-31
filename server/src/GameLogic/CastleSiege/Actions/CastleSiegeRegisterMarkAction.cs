@@ -22,7 +22,13 @@ public class CastleSiegeRegisterMarkAction
     /// <returns>A task which represents the asynchronous operation.</returns>
     public async ValueTask RegisterMarkAsync(Player player, CastleSiegeContext? context, byte inventorySlot)
     {
-        var (result, guildName, marks) = await RegisterMarkCoreAsync(player, context, inventorySlot).ConfigureAwait(false);
+        // The lock of the player comes first, like when a tax is paid.
+        var (result, guildName, marks) = await player.RunPersistenceExclusiveAsync(() => RegisterMarkCoreAsync(player, context, inventorySlot)).ConfigureAwait(false);
+        if (player.IsDroppingPackets)
+        {
+            return;
+        }
+
         await player.InvokeViewPlugInAsync<ICastleSiegeMarkRegistrationResultPlugIn>(
             view => view.ShowMarkRegistrationResultAsync(result, guildName, marks)).ConfigureAwait(false);
     }
@@ -37,9 +43,11 @@ public class CastleSiegeRegisterMarkAction
             return (CastleSiegeMarkRegistrationResult.Failed, string.Empty, 0);
         }
 
-        // While a trade or a crafting dialog is open, the bag has a backup which can still come back, with the sign in it.
-        if (player.BackupInventory is not null)
+        if (player.BackupInventory is not null
+            || (player.PlayerState.CurrentState != PlayerState.EnteredWorld && player.PlayerState.CurrentState != PlayerState.NpcDialogOpened)
+            || player.OpenedNpc is { Definition.NpcWindow: not (NpcWindow.CastleSiegeGuardsman or NpcWindow.CastleSeniorNPC) })
         {
+            // An open trade or window gives the items back when it is cancelled.
             return (CastleSiegeMarkRegistrationResult.Failed, string.Empty, 0);
         }
 
@@ -72,16 +80,19 @@ public class CastleSiegeRegisterMarkAction
                 return (CastleSiegeMarkRegistrationResult.IncorrectItem, guild.Name, registration.Marks);
             }
 
-            // Persist first so a failed registration never consumes the player's item. If item removal fails afterward,
-            // the durable mark is preferred over losing an item without receiving credit.
-            if (await context.IncrementMarksAsync(registration).ConfigureAwait(false) is not { } marks)
+            // The mark and the item are saved together. One mark costs one piece, also of a stack.
+            var (isRegistered, marks) = await context.IncrementMarksAsync(
+                registration,
+                player,
+                () => ItemCosts.TakeAsync(player, [new ItemCostPieces(signOfLord, 1)])).ConfigureAwait(false);
+            if (!isRegistered)
             {
                 return (CastleSiegeMarkRegistrationResult.GuildNotRegistered, guild.Name, registration.Marks);
             }
 
-            // One mark costs one piece, also of a stack.
-            await ItemCosts.TakeAsync(player, [new ItemCostPieces(signOfLord, 1)]).ConfigureAwait(false);
-            return (CastleSiegeMarkRegistrationResult.Success, guild.Name, marks);
+            return marks is { } count
+                ? (CastleSiegeMarkRegistrationResult.Success, guild.Name, count)
+                : (CastleSiegeMarkRegistrationResult.Failed, guild.Name, registration.Marks);
         }
         finally
         {

@@ -58,7 +58,7 @@ public sealed class CashShopShownCatalog
     private static string Describe(CashShopPackage package)
     {
         var text = new StringBuilder();
-        text.Append(CultureInfo.InvariantCulture, $"{package.CoinType}|{package.IsBundle}|{(package.IsBundle ? package.Price : 0)}");
+        text.Append(CultureInfo.InvariantCulture, $"{package.IsForSale}|{package.CoinType}|{package.IsBundle}|{(package.IsBundle ? package.Price : 0)}");
         foreach (var product in package.Products.OrderBy(p => p.PriceSequence).ThenBy(p => p.ProductSequence))
         {
             text.Append(CultureInfo.InvariantCulture, $"|{product.PriceSequence},{product.ProductSequence},{(package.IsBundle ? 0 : product.Price)},");

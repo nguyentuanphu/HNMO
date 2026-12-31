@@ -1433,7 +1433,7 @@
     <value>最高大师等级</value>
   </data>
   <data name="GameConfiguration_MaximumMasterLevel_Description" xml:space="preserve">
-    <value></value>
+    <value>On Season 9, this value is overwritten by Season 9 Systems (/s9-systems, Highest master level).</value>
   </data>
   <data name="GameConfiguration_ExperienceRate_Caption" xml:space="preserve">
     <value>经验倍率</value>
@@ -1541,7 +1541,7 @@
     <value>队伍人数上限</value>
   </data>
   <data name="GameConfiguration_MaximumPartySize_Description" xml:space="preserve">
-    <value></value>
+    <value>Takes effect after the next server restart.</value>
   </data>
   <data name="GameConfiguration_ShouldDropMoney_Caption" xml:space="preserve">
     <value>允许掉落金币</value>
@@ -1553,13 +1553,13 @@
     <value>掉落物品保留时间</value>
   </data>
   <data name="GameConfiguration_ItemDropDuration_Description" xml:space="preserve">
-    <value></value>
+    <value>Takes effect after the next server restart.</value>
   </data>
   <data name="GameConfiguration_MaximumItemOptionLevelDrop_Caption" xml:space="preserve">
     <value>掉落物品追加属性等级上限</value>
   </data>
   <data name="GameConfiguration_MaximumItemOptionLevelDrop_Description" xml:space="preserve">
-    <value></value>
+    <value>Takes effect after the next server restart.</value>
   </data>
   <data name="GameConfiguration_DamagePerOneItemDurability_Caption" xml:space="preserve">
     <value>每消耗一点物品耐久度所需伤害</value>
@@ -5024,7 +5024,7 @@
     <value>金币</value>
   </data>
   <data name="SimpleCraftingSettings_Money_Description" xml:space="preserve">
-    <value></value>
+    <value>Blood Castle, Devil Square and Illusion Temple ticket recipes use their own fixed per-level prices, so this value has no effect on them.</value>
   </data>
   <data name="SimpleCraftingSettings_MoneyPerFinalSuccessPercentage_Caption" xml:space="preserve">
     <value>每 1% 最终成功率所需金币</value>

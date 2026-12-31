@@ -161,6 +161,32 @@ public class CharacterClassCreationLevelTest
         home.IsActive = false;
         Assert.That(CreateCharacterAction.GetCreationFlags(account, configuration), Is.Zero, "no map to start on");
     }
+
+    /// <summary>Raising a class's creation level requirement prevents UnlockCharacterAtLevelBase from unlocking at the old default level.</summary>
+    [Test]
+    public async ValueTask RaisedLevelRequirementPreventsUnlockAtDefaultLevelAsync()
+    {
+        var ctx = GameContextTestHelper.CreateGameContext([]);
+        var darkLord = new HNMO.Persistence.BasicModel.CharacterClass
+        {
+            Number = 16,
+            Name = "Dark Lord",
+            LevelRequirementByCreation = 300,
+            IsActive = true,
+        };
+        ctx.Configuration.CharacterClasses.Add(darkLord);
+
+        var player = await PlayerTestHelper.CreatePlayerAsync(ctx).ConfigureAwait(false);
+        player.Attributes![Stats.Level] = 250;
+
+        var plugIn = new HNMO.GameLogic.PlugIns.UnlockCharacterClass.UnlockDarkLordAtLevel250();
+        plugIn.CharacterLeveledUp(player);
+        Assert.That(player.Account!.UnlockedCharacterClasses, Is.Empty, "level 250 must not unlock when requirement was raised to 300");
+
+        player.Attributes![Stats.Level] = 300;
+        plugIn.CharacterLeveledUp(player);
+        Assert.That(player.Account.UnlockedCharacterClasses, Has.Count.EqualTo(1));
+    }
 }
 
 /// <summary>

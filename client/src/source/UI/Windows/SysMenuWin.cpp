@@ -33,6 +33,7 @@ CSysMenuWin g_SysMenuWin;
 
 CSysMenuWin::CSysMenuWin()
 {
+    mu::ui::window::CObject::Show(false);
 }
 
 CSysMenuWin::~CSysMenuWin()

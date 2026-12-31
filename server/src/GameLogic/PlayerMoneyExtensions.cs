@@ -34,6 +34,15 @@ public static class PlayerMoneyExtensions
     /// <returns><c>True</c>, if the player inventory had space to add money; Otherwise, <c>false</c>.</returns>
     public static bool TryAddMoney(this Player player, int value)
     {
+        if (value < 0 || value >= 1_000_000_000)
+        {
+            HNMO.Interfaces.ServerIncidentTelemetry.Default.ReportSecurityAnomaly(
+                "ECONOMY_ZEN_SPIKE",
+                "Unexpected single-call Zen spike or negative TryAddMoney.",
+                new Dictionary<string, string> { ["deltaMagnitude"] = Math.Abs((long)value).ToString(System.Globalization.CultureInfo.InvariantCulture) },
+                severity: "P1");
+        }
+
         if (!player.CanAddMoney(value))
         {
             return false;
@@ -81,7 +90,7 @@ public static class PlayerMoneyExtensions
 
         if (player.TryRemoveMoney((int)value))
         {
-            return player.Vault.TryAddMoney((int)value);
+            return player.Vault.TryAddMoney((int)value) && RecordVaultZen(player, -(long)value);
         }
 
         return false;
@@ -109,9 +118,19 @@ public static class PlayerMoneyExtensions
 
         if (player.Vault.TryRemoveMoney((int)value))
         {
-            return player.TryAddMoney((int)value);
+            return player.TryAddMoney((int)value) && RecordVaultZen(player, value);
         }
 
         return false;
+    }
+
+    private static bool RecordVaultZen(Player player, long zen)
+    {
+        if (zen != 0 && player.GameContext is { } gameContext)
+        {
+            PlugIns.ActivityLog.ActivityLogPlugIn.Get(gameContext)?.RecordVaultZen(player, zen);
+        }
+
+        return true;
     }
 }

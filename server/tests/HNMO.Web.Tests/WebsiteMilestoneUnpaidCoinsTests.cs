@@ -55,7 +55,7 @@ public sealed class WebsiteMilestoneUnpaidCoinsTests
 
             var login = new Mock<IPlayerContext>();
             login.Setup(c => c.GetAccountByLoginNameAsync("buyer", "secret", It.IsAny<CancellationToken>())).ReturnsAsync(new Account { LoginName = "buyer" });
-            var shared = new Mock<ISharedPersistenceContextProvider>();
+            var shared = new Mock<ISharedPersistenceContextProvider> { CallBase = true };
 
             // A database of its own: otherwise the coins go through a game server of this program, and one which another
             // test left behind would take them.

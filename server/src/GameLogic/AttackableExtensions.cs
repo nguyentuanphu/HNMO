@@ -321,8 +321,29 @@ public static class AttackableExtensions
         {
             manaToll = soulBarrierManaToll;
             float soulBarrierReduction = defender.Attributes[Stats.SoulBarrierReceiveDecrement];
-            soulBarrierReduction = Math.Clamp(soulBarrierReduction, 0f, 0.9f);
-            dmg -= (int)(dmg * soulBarrierReduction);
+            if (PlugIns.ClassicRules.Active)
+            {
+                var legacyManaShield = Classic.ClassicQuirksEvaluator.IsCurrentToggleActive(static c => c.ClassicLegacyManaShield);
+                soulBarrierReduction = Classic.ClassicQuirksEvaluator.EvaluateManaShieldReduction(soulBarrierReduction, legacyManaShield);
+            }
+            else
+            {
+                var seasonKey = HNMO.Interfaces.HnmoSeasonInstance.Current;
+                var policy = DeveloperHub.EvaluateFeaturePolicy();
+                var s6S9Cfg = LiveReload.QuirksAndFunSettingsStore.Load().S6S9Quirks;
+                if (SeasonRules.S6S9QuirksEvaluator.IsToggleActive(seasonKey, policy, s6S9Cfg, static c => c.LegacyManaShieldAndSwellLifeUncapped))
+                {
+                    soulBarrierReduction = SeasonRules.S6S9QuirksEvaluator.EvaluateManaShieldReduction(seasonKey, policy, s6S9Cfg, soulBarrierReduction);
+                }
+                else
+                {
+                    soulBarrierReduction = float.IsFinite(soulBarrierReduction)
+                        ? Math.Clamp(soulBarrierReduction, 0f, 0.9f)
+                        : 0f;
+                }
+            }
+
+            dmg = Math.Max(0, dmg - (int)(dmg * soulBarrierReduction));
         }
 
         dmg += (int)attacker.Attributes[Stats.FinalDamageBonus];
@@ -693,7 +714,11 @@ public static class AttackableExtensions
         return target is not Player targetPlayer
                || attacker.GameContext.Configuration.AreaSkillHitsPlayer
                || attacker.IsDuelOpponent(targetPlayer)
-               || attacker.IsGuildWarOpponent(targetPlayer);
+               || attacker.IsGuildWarOpponent(targetPlayer)
+               || PlugIns.Arena.ArenaRules.Active
+               || targetPlayer.CurrentMap?.Definition.BattleZone is not null
+               || (targetPlayer.CurrentMiniGame is { AllowPlayerKilling: true } miniGame && attacker.CurrentMiniGame == miniGame)
+               || CastleSiege.CastleSiegeContextResolver.GetContext(targetPlayer)?.AreOnOpposingSides(targetPlayer, attacker) is true;
     }
 
     /// <summary>
@@ -778,7 +803,7 @@ public static class AttackableExtensions
             }
         }
 
-        return (int)((attributeRequirement.MinimumValue + extraCost) * modifier);
+        return Math.Max(0, (int)((attributeRequirement.MinimumValue + extraCost) * modifier));
     }
 
     /// <summary>

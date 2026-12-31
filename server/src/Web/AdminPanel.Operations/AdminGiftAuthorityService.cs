@@ -381,6 +381,11 @@ public static class AdminGiftAuthorityService
 
     private static string? CheckLimits(GiftDelegateRule rule, string name, GiftAmounts used, GiftAmounts amounts)
     {
+        if (amounts.Items < 0 || amounts.Coins < 0 || amounts.Zen < 0 || amounts.Points < 0)
+        {
+            return "A gift can't have a negative amount.";
+        }
+
         var maxItems = rule.DailyItemLimit ?? GiftDelegateRule.DefaultDailyItemLimit;
         if (used.Items + amounts.Items > maxItems)
         {

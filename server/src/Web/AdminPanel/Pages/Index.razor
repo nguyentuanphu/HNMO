@@ -11,7 +11,14 @@
 
 <AdminPageTitle />
 <Breadcrumb IsFirstFromRoot="true" Caption="@Resources.Home"/>
-<h1>@Resources.Dashboard</h1>
+<div class="d-flex align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@Resources.Dashboard</h1>
+    <InfoTip WhatItChangesEn="Displays host health, active season selector, Sydney/host timezone, and quick setup alerts."
+             WhatItChangesVi="Hiển thị trạng thái server, bộ chọn season đang quản lý, múi giờ và cảnh báo thiết lập nhanh."
+             ImpactEn="Changing the active season switches AdminPanel context; changing timezone updates display times immediately."
+             ImpactVi="Đổi season sẽ chuyển ngữ cảnh quản trị; đổi múi giờ cập nhật giờ hiển thị ngay."
+             RequiresRestart="false" />
+</div>
 <PageHelp Text="@HelpResources.PageHelpTextIndex" />
 
 <AuthorizeView Policy="@AdminPolicies.Administrator">
@@ -82,6 +89,10 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
 }
 
 <AuthorizeView Policy="@AdminPolicies.Administrator">
+    <HostQuickStatusStrip />
+    <HostOnboardingChecklist />
+    <HostSupportSummary />
+    <HostReferralInviteCard />
     @{
         var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
         var readySteps = this._checklist.CompletedCount;
