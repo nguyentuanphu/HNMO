@@ -1,6 +1,8 @@
 /* Season 9 guild window inside native GuildInfoFrame (327x639 S9 canvas).
    Relies on native S9 frame art & S9Anchors page containers so nothing is doubled or offset. */
 
+@spritesheet s9-btn-plate-sheet { src: "art/btn_plate_s9.png"; s9-btn-plate: 0px 0px 180px 62px; }
+
 #panel.s9-frame {
 	position: relative;
 	width: 327px;
@@ -47,6 +49,8 @@
 	top: 94px;
 	width: 90px;
 	height: 28px;
+	decorator: image(s9-btn-plate);
+	opacity: 0.72;
 	pointer-events: auto;
 	cursor: pointer;
 }
@@ -85,7 +89,7 @@
 .gi-pane-row-back { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 .gi-member-row.selected .gi-pane-row-back,
 .gi-member-row.officer .gi-pane-row-back,
-.gi-union-row.selected .gi-pane-row-back { background-color: rgba(160, 92, 60, 170); }
+.gi-union-row.selected .gi-pane-row-back { decorator: image(s9-btn-plate); opacity: 0.55; }
 .cell-member-name { left: 6px; }
 #panel.s9-frame .cell-member-role { left: 96px; transform: none; text-align: left; }
 #panel.s9-frame .cell-member-server { right: 16px; text-align: right; color: #ffc966; }
@@ -113,6 +117,7 @@
 	position: absolute;
 	width: 90px;
 	height: 31px;
+	decorator: image(s9-btn-plate);
 	pointer-events: auto;
 	cursor: pointer;
 }
