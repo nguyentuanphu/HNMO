@@ -1356,7 +1356,8 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                 return reporter;
             })
             .AddHostedService(sp => sp.GetRequiredService<ServerIncidentTelemetry>())
-            .AddHostedService<HNMO.Interfaces.ItemTraceFlushService>(); // first, so it stops last (after the game servers' saves)
+            .AddHostedService<HNMO.Interfaces.ItemTraceFlushService>() // first, so it stops last (after the game servers' saves)
+            .AddHostedService<HostBlockHostedService>();
 
         if (!isDemo && PersistenceContextProvider.ResolveConnectionString() is { Length: > 0 } databaseConnection)
         {

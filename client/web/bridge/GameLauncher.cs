@@ -861,6 +861,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     internal static TimeSpan EmergencyStopRetryBackoff { get; set; } = TimeSpan.FromSeconds(15);
 
     private readonly object _emergencyStopGate = new();
+    private DateTimeOffset? _hostBlockStartedUtc;
     private readonly HashSet<string> _handledEmergencyStops = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _inFlightEmergencyStops = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _notifiedEmergencyStops = new(StringComparer.OrdinalIgnoreCase);
@@ -1742,6 +1743,19 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         var nowUtc = this.CurrentUtcNow();
         var machineId = this.CurrentMachineId();
         var legacyMachineId = this.CurrentLegacyMachineId();
+        if (SeasonSwitchEvaluator.IsAllSeasonsEmergencyStop(policy, nowUtc, machineId, legacyMachineId, out _))
+        {
+            this._hostBlockStartedUtc ??= nowUtc;
+            if (nowUtc - this._hostBlockStartedUtc.Value < TimeSpan.FromMinutes(10))
+            {
+                return [];
+            }
+        }
+        else
+        {
+            this._hostBlockStartedUtc = null;
+        }
+
         var activeSwitches = policy.GetEffectiveSeasonSwitches(nowUtc, machineId, legacyMachineId);
         var activeEmergencyKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var stoppedRealms = new List<string>();
