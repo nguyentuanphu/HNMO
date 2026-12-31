@@ -49,36 +49,6 @@
 
                 <div class="border rounded p-3">
                     <div class="form-check form-switch mb-2">
-                        <input class="form-check-input" type="checkbox" id="c97-agility-bug" @bind="cfg.ClassicAgilityBugSimulation" />
-                        <label class="form-check-label fw-semibold" for="c97-agility-bug">@L("2. Classic Agility Bug Simulation", "2. Mô phỏng Agility Bug Classic 0.97d")</label>
-                    </div>
-                    <p class="small mb-2" id="c97-how-agility-bug">
-                        <strong>@L("How it happens:", "Cách kích hoạt:")</strong>
-                        @L("DW/DK reaches classic Agility breakpoint bands (e.g. ~8,500–13,000 or 23,000+ AGI) while casting Evil Spirit or Twisting Slash.", "DW/DK cộng Agility vào đúng mốc lỗi cổ điển (vd. ~8.500–13.000 hoặc 23.000+ AGI) khi dùng Evil Spirit hoặc Twisting Slash.")
-                    </p>
-                    <div class="alert alert-warning py-2 mb-0 small" id="c97-warn-agility-bug" role="note">
-                        <strong>@L("Warning:", "Cảnh báo hậu quả:")</strong>
-                        @L("Players hitting breakpoint bands may experience skill animation skips unless they adjust stats or mount a Dinorant/Uniria.", "Người chơi chạm mốc AGI có thể bị khựng chiêu nếu không chỉnh lại điểm hoặc cưỡi Dinorant/Uniria.")
-                    </div>
-                </div>
-
-                <div class="border rounded p-3">
-                    <div class="form-check form-switch mb-2">
-                        <input class="form-check-input" type="checkbox" id="c97-plus15" @bind="cfg.ClassicAllowPlus15Items" />
-                        <label class="form-check-label fw-semibold" for="c97-plus15">@L("3. Classic Allow +15 Items", "3. Cho phép nâng cấp đồ lên +15")</label>
-                    </div>
-                    <p class="small mb-2" id="c97-how-plus15">
-                        <strong>@L("How it happens:", "Cách kích hoạt:")</strong>
-                        @L("Players upgrade items at Chaos Goblin past the +11 Classic ceiling up to +15 with +15 glow.", "Người chơi ép đồ tại Chaos Goblin vượt trần +11 của Classic lên tối đa +15 kèm hiệu ứng phát sáng.")
-                    </p>
-                    <div class="alert alert-warning py-2 mb-0 small" id="c97-warn-plus15" role="note">
-                        <strong>@L("Warning:", "Cảnh báo hậu quả:")</strong>
-                        @L("Raises max defense/damage above pure 0.97d balance; turning OFF stops new +12..+15 upgrades.", "Tăng sức mạnh trang bị vượt cân bằng 0.97d gốc; tắt đi chỉ chặn ép mới, không xóa đồ cũ.")
-                    </div>
-                </div>
-
-                <div class="border rounded p-3">
-                    <div class="form-check form-switch mb-2">
                         <input class="form-check-input" type="checkbox" id="c97-muhelper" @bind="cfg.ClassicAllowMuHelperAutoPlay" />
                         <label class="form-check-label fw-semibold" for="c97-muhelper">@L("4. Classic Allow MuHelper / AutoPlay", "4. Cho phép MuHelper / Tự đánh ở Classic")</label>
                     </div>
@@ -104,21 +74,6 @@
                     <div class="alert alert-warning py-2 mb-0 small" id="c97-warn-skills-combo" role="note">
                         <strong>@L("Warning:", "Cảnh báo hậu quả:")</strong>
                         @L("DK Combo burst damage and DW Nova strongly shift Classic PvP burst meta.", "Sát thương nổ Combo DK và Nova làm thay đổi mạnh meta PvP Classic.")
-                    </div>
-                </div>
-
-                <div class="border rounded p-3">
-                    <div class="form-check form-switch mb-2">
-                        <input class="form-check-input" type="checkbox" id="c97-strict-chaos" @bind="cfg.ClassicStrictChaosMachineRates" />
-                        <label class="form-check-label fw-semibold" for="c97-strict-chaos">@L("6. Classic Strict Chaos Machine Rates", "6. Tỉ lệ quay Chaos khắc nghiệt cổ điển")</label>
-                    </div>
-                    <p class="small mb-2" id="c97-how-strict-chaos">
-                        <strong>@L("How it happens:", "Cách kích hoạt:")</strong>
-                        @L("When crafting +10/+11 or Wings at Chaos Goblin, Luck Charm and Chaos Protection Charm bonuses are disabled.", "Khi quay đồ +10/+11 hoặc Cánh tại Chaos Goblin, bùa May Mắn và bùa Bảo Vệ bị vô hiệu hóa.")
-                    </p>
-                    <div class="alert alert-danger py-2 mb-0 small" id="c97-warn-strict-chaos" role="note">
-                        <strong>@L("Warning:", "Cảnh báo hậu quả:")</strong>
-                        @L("Failed mixes permanently destroy items without Protection Charm safety.", "Quay thất bại sẽ mất vĩnh viễn vật phẩm do không có bùa bảo vệ.")
                     </div>
                 </div>
 

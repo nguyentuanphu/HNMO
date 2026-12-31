@@ -72,7 +72,7 @@ else
         </section>
     }
 
-    var decided = this._data.Cases.Where(c => c.Resolved).OrderByDescending(c => c.ResolvedAtUtc).Take(50).ToList();
+    var decided = this._data.Cases.Where(c => c.Resolved).OrderByDescending(c => c.ResolvedAtUtc).ToList();
     @if (decided.Count > 0)
     {
         <h2 class="h5 mt-4">@L("Decided", "Đã quyết định")</h2>

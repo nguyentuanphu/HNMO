@@ -39,9 +39,10 @@
         <div class="card h-100" id="qol-inspect-status-card">
             <div class="card-header d-flex justify-content-between align-items-center">
                 <strong>@L("Equipment Inspect (inspect_equipment)", "Xem Trang bị (inspect_equipment)")</strong>
-                <span class="badge @(this.InspectEnabled ? "text-bg-success" : "text-bg-secondary")" id="inspect-switch-badge">
-                    @(this.InspectEnabled ? L("ON", "BẬT") : L("OFF (Fail-Closed)", "TẮT (Mặc định an toàn)"))
-                </span>
+                @if (this.InspectEnabled)
+                {
+                    <span class="badge text-bg-success" id="inspect-switch-badge">@L("ON", "BẬT")</span>
+                }
             </div>
             <div class="card-body">
                 <p class="small text-muted mb-2">
@@ -67,9 +68,10 @@
         <div class="card h-100" id="qol-events-status-card">
             <div class="card-header d-flex justify-content-between align-items-center">
                 <strong>@L("Events Table & Reminders (events_table_reminders)", "Bảng Sự kiện & Nhắc giờ (events_table_reminders)")</strong>
-                <span class="badge @(this.EventsRemindersEnabled ? "text-bg-success" : "text-bg-secondary")" id="events-switch-badge">
-                    @(this.EventsRemindersEnabled ? L("ON", "BẬT") : L("OFF (Fail-Closed)", "TẮT (Mặc định an toàn)"))
-                </span>
+                @if (this.EventsRemindersEnabled)
+                {
+                    <span class="badge text-bg-success" id="events-switch-badge">@L("ON", "BẬT")</span>
+                }
             </div>
             <div class="card-body">
                 <p class="small text-muted mb-0">

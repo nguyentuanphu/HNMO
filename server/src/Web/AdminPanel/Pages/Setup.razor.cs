@@ -100,6 +100,26 @@ public partial class Setup
     public ILogger<Setup> Logger { get; set; } = null!;
 
     /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && this.ServiceProvider.GetService(typeof(Microsoft.JSInterop.IJSRuntime)) is Microsoft.JSInterop.IJSRuntime js)
+        {
+            try
+            {
+                var cookiesEnabled = await js.InvokeAsync<bool?>("eval", "Boolean(navigator && navigator.cookieEnabled)").ConfigureAwait(true);
+                if (cookiesEnabled.HasValue)
+                {
+                    this.ApplyCookiePreflightResult(cookiesEnabled.Value);
+                }
+            }
+            catch
+            {
+                // Ignore in non-browser renderers (bUnit / prerender).
+            }
+        }
+    }
+
+    /// <inheritdoc />
     protected override Task OnInitializedAsync()
     {
         this.SnapshotService = this.ServiceProvider.GetService<IDatabaseSnapshotService>();

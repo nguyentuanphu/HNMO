@@ -89,16 +89,13 @@ public sealed class QuirksAndFunAdminTests
             {
                 Assert.That(cut.Find("#c97-how-mana-shield"), Is.Not.Null);
                 Assert.That(cut.Find("#c97-warn-mana-shield"), Is.Not.Null);
-                Assert.That(cut.Find("#c97-how-agility-bug"), Is.Not.Null);
-                Assert.That(cut.Find("#c97-warn-agility-bug"), Is.Not.Null);
-                Assert.That(cut.Find("#c97-how-plus15"), Is.Not.Null);
-                Assert.That(cut.Find("#c97-warn-plus15"), Is.Not.Null);
+                Assert.That(cut.FindAll("#c97-agility-bug"), Is.Empty);
+                Assert.That(cut.FindAll("#c97-plus15"), Is.Empty);
                 Assert.That(cut.Find("#c97-how-muhelper"), Is.Not.Null);
                 Assert.That(cut.Find("#c97-warn-muhelper"), Is.Not.Null);
                 Assert.That(cut.Find("#c97-how-skills-combo"), Is.Not.Null);
                 Assert.That(cut.Find("#c97-warn-skills-combo"), Is.Not.Null);
-                Assert.That(cut.Find("#c97-how-strict-chaos"), Is.Not.Null);
-                Assert.That(cut.Find("#c97-warn-strict-chaos"), Is.Not.Null);
+                Assert.That(cut.FindAll("#c97-strict-chaos"), Is.Empty);
             });
 
             cut.Find("#c97-mana-shield").Change(true);
@@ -112,7 +109,7 @@ public sealed class QuirksAndFunAdminTests
         }
     }
 
-    /// <summary>S69-AS-01 renders all 10 How-it-happens + Warning blocks, locks PentagramUnlimitedTrades on s6, and saves on s9.</summary>
+    /// <summary>S69-AS-01 renders live Mana Shield / Swell Life switch, hides unimplemented switches (R14), and saves on s9.</summary>
     [Test]
     public void SeasonQuirksAndRules_ScopesPentagramToS9_AndRendersAllTenWarnings()
     {
@@ -122,15 +119,15 @@ public sealed class QuirksAndFunAdminTests
         ctx.Services.AddSingleton(service);
 
         var cutS6 = ctx.Render<SeasonQuirksAndRules>(p => p.Add(x => x.SeasonCode, "s6"));
-        Assert.That(cutS6.Find("#s69-pentagram").HasAttribute("disabled"), Is.True);
-        Assert.That(cutS6.Find("#s69-warn-pk-drop"), Is.Not.Null);
+        Assert.That(cutS6.FindAll("#s69-manashield-swell"), Is.Not.Empty);
+        Assert.That(cutS6.FindAll("#s69-pentagram"), Is.Empty);
+        Assert.That(cutS6.FindAll("#s69-warn-pk-drop"), Is.Empty);
 
         var cutS9 = ctx.Render<SeasonQuirksAndRules>(p => p.Add(x => x.SeasonCode, "s9"));
-        Assert.That(cutS9.Find("#s69-pentagram").HasAttribute("disabled"), Is.False);
-        cutS9.Find("#s69-pentagram").Change(true);
+        cutS9.Find("#s69-manashield-swell").Change(true);
         cutS9.Find("#s69-save-btn").Click();
         Assert.That(cutS9.Find("#s69-live-apply-toast"), Is.Not.Null);
-        Assert.That(service.LoadState().S6S9Quirks.PentagramUnlimitedTrades, Is.True);
+        Assert.That(service.LoadState().S6S9Quirks.LegacyManaShieldAndSwellLifeUncapped, Is.True);
     }
 
     /// <summary>FLD-AS-01 clamps Lucky x2 chance 0..25%, enforces Administrator + PURGE confirm, and logs audit entries.</summary>

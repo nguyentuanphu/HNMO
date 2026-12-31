@@ -67,6 +67,14 @@ public partial class Index : IDisposable
 
     private IReadOnlyCollection<string> _testAccountReviewAccounts = [];
 
+    private string? _realEnabledSeasonsSummary;
+
+    private string? _realOnlineMode;
+
+    private string? RealPortMapSummary => this._servers.Count > 0
+        ? $"{this._servers.Count(s => s.ServerState == ServerState.Started)}/{this._servers.Count} servers started"
+        : null;
+
     private bool _showBannedWordsMigrationNotice;
 
     private IReadOnlyCollection<TimeZoneInfo> _timeZones = [];
@@ -563,6 +571,16 @@ public partial class Index : IDisposable
                 ?? HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
             this._selectedTimeZoneId = settings?.TimeZoneId ?? string.Empty;
             this._testAccountReviewAccounts = settings?.TestAccountReviewAccounts ?? [];
+            if (settings is not null)
+            {
+                var seasons = new List<string>(4);
+                if (settings.SeasonSixEnabled) { seasons.Add("6.3"); }
+                if (settings.SeasonNineEnabled) { seasons.Add("9"); }
+                if (settings.ArenaEnabled) { seasons.Add("Arena"); }
+                if (settings.ClassicEnabled) { seasons.Add("0.97d"); }
+                this._realEnabledSeasonsSummary = seasons.Count > 0 ? string.Join(" / ", seasons) : null;
+                this._realOnlineMode = settings.ShowTailscaleToPlayers ? "Tailscale / Online" : null;
+            }
         }
         catch (Exception ex)
         {

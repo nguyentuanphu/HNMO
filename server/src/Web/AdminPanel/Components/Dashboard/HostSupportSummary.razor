@@ -104,48 +104,36 @@
         string? onlineMode = null)
     {
         var seasonsValue = RedactSensitiveText(enabledSeasons);
-        if (string.IsNullOrEmpty(seasonsValue))
-        {
-            seasonsValue = "Season 6.3, Season 9, Arena, Classic 0.97d";
-        }
-
         var portsValue = RedactSensitiveText(portMap);
-        if (string.IsNullOrEmpty(portsValue))
-        {
-            portsValue = isVi
-                ? "ConnectServer 44405 | GameServer 55901+ | Web Admin/API"
-                : "ConnectServer 44405 | GameServer 55901+ | Web Admin/API";
-        }
-
         var pgValue = RedactSensitiveText(pgPoolStatus);
-        if (string.IsNullOrEmpty(pgValue))
-        {
-            pgValue = isVi ? "PostgreSQL 16 Pool: Sẵn sàng" : "PostgreSQL 16 Pool: Ready";
-        }
-
         var onlineValue = RedactSensitiveText(onlineMode);
-        if (string.IsNullOrEmpty(onlineValue))
+
+        var lines = new List<string>
         {
-            onlineValue = isVi ? "LAN / Cloudflare Tunnel / VPS" : "LAN / Cloudflare Tunnel / VPS";
+            isVi ? "HNMO 1.1.0 — Tóm tắt hỗ trợ chỉ đọc" : "HNMO 1.1.0 — Read-Only Host Support Summary",
+        };
+        if (!string.IsNullOrEmpty(seasonsValue))
+        {
+            lines.Add(isVi ? $"Season đang bật : {seasonsValue}" : $"Enabled Seasons : {seasonsValue}");
         }
 
-        return isVi
-            ? string.Join(
-                Environment.NewLine,
-                "HNMO 1.1.0 — Tóm tắt hỗ trợ chỉ đọc",
-                $"Season đang bật : {seasonsValue}",
-                $"Bảng cổng       : {portsValue}",
-                $"Cơ sở dữ liệu   : {pgValue}",
-                $"Chế độ Online   : {onlineValue}",
-                "Bảo mật         : Đã ẩn mật khẩu, token & email")
-            : string.Join(
-                Environment.NewLine,
-                "HNMO 1.1.0 — Read-Only Host Support Summary",
-                $"Enabled Seasons : {seasonsValue}",
-                $"Port Map        : {portsValue}",
-                $"Database Pool   : {pgValue}",
-                $"Online Mode     : {onlineValue}",
-                "Redaction       : Passwords, tokens & emails stripped");
+        if (!string.IsNullOrEmpty(portsValue))
+        {
+            lines.Add(isVi ? $"Server / Cổng   : {portsValue}" : $"Servers / Ports : {portsValue}");
+        }
+
+        if (!string.IsNullOrEmpty(pgValue))
+        {
+            lines.Add(isVi ? $"Cơ sở dữ liệu   : {pgValue}" : $"Database Pool   : {pgValue}");
+        }
+
+        if (!string.IsNullOrEmpty(onlineValue))
+        {
+            lines.Add(isVi ? $"Chế độ Online   : {onlineValue}" : $"Online Mode     : {onlineValue}");
+        }
+
+        lines.Add(isVi ? "Bảo mật         : Đã ẩn mật khẩu, token & email" : "Redaction       : Passwords, tokens & emails stripped");
+        return string.Join(Environment.NewLine, lines);
     }
 
     private string GetSummaryText() =>
