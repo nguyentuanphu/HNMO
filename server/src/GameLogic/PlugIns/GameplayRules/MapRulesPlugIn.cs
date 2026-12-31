@@ -77,26 +77,41 @@ public sealed class MapRulesPlugIn :
         return Math.Clamp(rule.SpeedMultiplier, 0.5, 3.0);
     }
 
-    /// <summary>Scales a delay by the per-map speed multiplier when enabled and different from 1.0.</summary>
+    /// <summary>Applies configured per-map speed multipliers to all maps currently hosted on <paramref name="gameContext"/>.</summary>
     /// <param name="gameContext">The game context.</param>
+    /// <returns>A task representing the update.</returns>
+    public static async ValueTask ApplyToMapsAsync(IGameContext? gameContext)
+    {
+        if (gameContext is null)
+        {
+            return;
+        }
+
+        foreach (var map in await gameContext.GetMapsAsync().ConfigureAwait(false))
+        {
+            map.MapSpeedMultiplier = GetSpeedMultiplierOfMap(gameContext, map.Definition.Number);
+        }
+    }
+
+    /// <summary>Scales a delay by the per-map speed multiplier stored on <paramref name="map"/> (lock-free).</summary>
     /// <param name="map">The current map.</param>
     /// <param name="normal">The unscaled delay.</param>
     /// <param name="minimum">The minimum allowed delay when speeding up.</param>
     /// <returns>The scaled delay.</returns>
-    public static TimeSpan ScaleDelay(IGameContext? gameContext, GameMap? map, TimeSpan normal, TimeSpan minimum)
+    public static TimeSpan ScaleDelay(GameMap? map, TimeSpan normal, TimeSpan minimum)
     {
-        if (map?.Definition is not { } def)
+        if (map is null)
         {
             return normal;
         }
 
-        var mult = GetSpeedMultiplierOfMap(gameContext, def.Number);
-        if (Math.Abs(mult - 1.0) < 0.001 || normal <= minimum)
+        var mult = map.MapSpeedMultiplier;
+        if (!double.IsFinite(mult) || mult <= 0 || Math.Abs(mult - 1.0) < 0.001 || normal <= minimum)
         {
             return normal;
         }
 
-        var scaled = normal / mult;
+        var scaled = normal / Math.Clamp(mult, 0.5, 3.0);
         return mult > 1.0 && scaled < minimum ? minimum : scaled;
     }
 

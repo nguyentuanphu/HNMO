@@ -59,7 +59,7 @@ public sealed class SeasonNineEventsPlugIn :
     public static TimeSpan? GetDarkElfRespawnDelay(IGameContext? gameContext)
     {
         var cfg = gameContext?.PlugInManager.GetActivePlugInsOf<IPeriodicTaskPlugIn>().OfType<SeasonNineEventsPlugIn>().FirstOrDefault()?.Configuration;
-        if (cfg is null)
+        if (cfg is null || !cfg.Enabled || (cfg.SeasonNineOnly && !HNMO.Interfaces.HnmoSeasonInstance.IsSeasonNine))
         {
             return null;
         }

@@ -367,9 +367,9 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
             var killerPlayer = this.GetHitNotificationTarget(attacker);
             var logger = killerPlayer?.Logger;
             var baseRespawnDelay = this.Definition.Number == 412
-                ? (PlugIns.SeasonNineEvents.SeasonNineEventsPlugIn.GetDarkElfRespawnDelay(killerPlayer?.GameContext) ?? TimeSpan.FromHours(3))
+                ? (PlugIns.SeasonNineEvents.SeasonNineEventsPlugIn.GetDarkElfRespawnDelay(killerPlayer?.GameContext) ?? this.Definition.RespawnDelay)
                 : this.Definition.RespawnDelay;
-            var mapScaledDelay = PlugIns.GameplayRules.MapRulesPlugIn.ScaleDelay(killerPlayer?.GameContext, this.CurrentMap, baseRespawnDelay, TestModeGameSpeed.MinimumRespawnDelay);
+            var mapScaledDelay = PlugIns.GameplayRules.MapRulesPlugIn.ScaleDelay(this.CurrentMap, baseRespawnDelay, TestModeGameSpeed.MinimumRespawnDelay);
             _ = DetachedTask.Run(async () =>
             {
                 try

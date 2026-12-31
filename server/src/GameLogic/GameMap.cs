@@ -86,6 +86,17 @@ public class GameMap
     /// </summary>
     internal int TestSpeed { get; set; } = 1;
 
+    private long _mapSpeedBits = BitConverter.DoubleToInt64Bits(1.0);
+
+    /// <summary>
+    /// Gets or sets the per-map speed multiplier configured by <see cref="PlugIns.GameplayRules.MapRulesPlugIn"/> (1.0 = normal).
+    /// </summary>
+    internal double MapSpeedMultiplier
+    {
+        get => BitConverter.Int64BitsToDouble(Volatile.Read(ref this._mapSpeedBits));
+        set => Volatile.Write(ref this._mapSpeedBits, BitConverter.DoubleToInt64Bits(value));
+    }
+
     /// <summary>
     /// Gets the map identifier.
     /// </summary>

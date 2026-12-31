@@ -432,6 +432,7 @@ public class GameContext : AsyncDisposable, IGameContext
             }
 
             this._mapList.Add(mapId, createdMap);
+            createdMap.MapSpeedMultiplier = PlugIns.GameplayRules.MapRulesPlugIn.GetSpeedMultiplierOfMap(this, createdMap.Definition.Number);
             createdMap.ObjectAdded += async args =>
             {
                 if (this.PlugInManager.GetPlugInPoint<IObjectAddedToMapPlugIn>() is { } plugInPoint)

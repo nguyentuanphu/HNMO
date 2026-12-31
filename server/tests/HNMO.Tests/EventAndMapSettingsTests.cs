@@ -85,10 +85,15 @@ public sealed class EventAndMapSettingsTests
         var contextMock = new Mock<IGameContext>();
         contextMock.Setup(c => c.PlugInManager).Returns(manager);
 
-        Assert.That(SeasonNineEventsPlugIn.GetDarkElfRespawnDelay(contextMock.Object), Is.EqualTo(TimeSpan.FromHours(3)));
+        // Disabled or SeasonNineOnly outside S9 -> null (keeps S6.3 10-second definition).
+        Assert.That(SeasonNineEventsPlugIn.GetDarkElfRespawnDelay(contextMock.Object), Is.Null);
 
         var activePlugin = manager.GetActivePlugInsOf<IPeriodicTaskPlugIn>().OfType<SeasonNineEventsPlugIn>().First();
-        activePlugin.Configuration!.DarkElfRespawnMinutes = 45;
+        activePlugin.Configuration!.Enabled = true;
+        activePlugin.Configuration.SeasonNineOnly = false;
+        Assert.That(SeasonNineEventsPlugIn.GetDarkElfRespawnDelay(contextMock.Object), Is.EqualTo(TimeSpan.FromHours(3)));
+
+        activePlugin.Configuration.DarkElfRespawnMinutes = 45;
         Assert.That(SeasonNineEventsPlugIn.GetDarkElfRespawnDelay(contextMock.Object), Is.EqualTo(TimeSpan.FromMinutes(45)));
     }
 
@@ -121,14 +126,16 @@ public sealed class EventAndMapSettingsTests
         var normal = TimeSpan.FromMilliseconds(1000);
         var min = TimeSpan.FromMilliseconds(100);
 
-        // Disabled -> 1.0 (unchanged)
+        // Disabled -> 1.0 (unchanged, and ScaleDelay reads map.MapSpeedMultiplier directly without Observers)
         Assert.That(MapRulesPlugIn.GetSpeedMultiplierOfMap(contextMock.Object, 0), Is.EqualTo(1.0));
-        Assert.That(MapRulesPlugIn.ScaleDelay(contextMock.Object, map, normal, min), Is.EqualTo(normal));
+        map.MapSpeedMultiplier = MapRulesPlugIn.GetSpeedMultiplierOfMap(contextMock.Object, 0);
+        Assert.That(MapRulesPlugIn.ScaleDelay(map, normal, min), Is.EqualTo(normal));
 
         // Enabled with 2.0x -> 500ms, clamped at minimum
         activePlugin.Configuration!.Enabled = true;
         Assert.That(MapRulesPlugIn.GetSpeedMultiplierOfMap(contextMock.Object, 0), Is.EqualTo(2.0));
-        Assert.That(MapRulesPlugIn.ScaleDelay(contextMock.Object, map, normal, min), Is.EqualTo(TimeSpan.FromMilliseconds(500)));
-        Assert.That(MapRulesPlugIn.ScaleDelay(contextMock.Object, map, TimeSpan.FromMilliseconds(120), min), Is.EqualTo(min));
+        map.MapSpeedMultiplier = MapRulesPlugIn.GetSpeedMultiplierOfMap(contextMock.Object, 0);
+        Assert.That(MapRulesPlugIn.ScaleDelay(map, normal, min), Is.EqualTo(TimeSpan.FromMilliseconds(500)));
+        Assert.That(MapRulesPlugIn.ScaleDelay(map, TimeSpan.FromMilliseconds(120), min), Is.EqualTo(min));
     }
 }
