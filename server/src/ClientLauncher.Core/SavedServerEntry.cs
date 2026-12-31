@@ -151,16 +151,16 @@ public sealed class SavedServerEntry
             : this.GetCredentialKey();
 
     /// <summary>
-    /// Computes the origin-scoped credential key so saved credentials are bound to the exact
-    /// normalized website origin (or <c>host:port</c> when no website is configured) and never
-    /// shared across different hosts that happen to have the same <see cref="ServerId"/>.
+    /// Computes the key of the saved login: the website which gets the password and the host which gets the game login.
+    /// Anybody can write a link with a website that is known and a host of their own, so both count.
     /// </summary>
     /// <returns>Origin-scoped credential key.</returns>
-    public string GetCredentialKey()
-    {
-        var origin = ServerCatalog.NormalizeWebsiteOrigin(this.WebsiteUrl);
-        return origin is not null
-            ? origin.ToLowerInvariant()
+    public string GetCredentialKey() => ServerCatalog.GetCredentialKey(this.Host, this.Port, this.WebsiteUrl);
+
+    /// <summary>Gets the key under which 1.0.9 and older launchers saved a login. It is only for finding such a login.</summary>
+    /// <returns>The old key.</returns>
+    public string GetLegacyCredentialKey() =>
+        !string.IsNullOrWhiteSpace(this.ServerId)
+            ? this.ServerId.Trim()
             : $"{this.Host.Trim().ToLowerInvariant()}:{this.Port}";
-    }
 }
