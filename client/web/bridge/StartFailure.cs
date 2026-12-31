@@ -33,7 +33,7 @@ internal static class StartFailure
         {
             if (args.ExceptionObject is Exception ex)
             {
-                Report(Path.Combine(root, "save"), FallbackPath(root), ex, DateTimeOffset.UtcNow);
+                Report(HnmoUpdater.ResolveDataDir(root), FallbackPath(root), ex, DateTimeOffset.UtcNow);
             }
         };
     }
