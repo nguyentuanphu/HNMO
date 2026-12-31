@@ -182,6 +182,7 @@ void mu::ui::window::CCharacterInfoWindow::BindRmlModel(Rml::DataModelConstructo
     c.Bind("resets_text", &model.resetsText);
     c.Bind("resets_label", &model.resetsLabel);
     c.Bind("resets_value", &model.resetsValue);
+    // rml-contract-unused: levelup_point_value: S6 and S9 bind comma-grouped levelup_point_grouped instead
     c.Bind("levelup_point_value", &model.levelUpPointValue);
     c.Bind("levelup_point_grouped", &model.levelUpPointGrouped);
     c.Bind("exp_text", &model.expText);

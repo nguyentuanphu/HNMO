@@ -1,0 +1,230 @@
+/* Season 9 Bronze & Crimson bag window inside InventoryFrame (327x639 S9 canvas).
+   Keeps S9's crown + 12 paperdoll slots anchored cleanly, adding crimson/bronze plates and 29px bag grid. */
+
+@spritesheet inv-s9-scrim-sheet   { src: "art/panel_scrim_s9.png";  inv-s9-scrim:   0px 0px 616px 1136px; }
+@spritesheet inv-s9-frame-sheet   { src: "art/frame_bronze_s9.png"; inv-s9-frame:   0px 0px 654px 1278px; }
+@spritesheet inv-s9-header-sheet  { src: "art/header_plate_s9.png"; inv-s9-header:  0px 0px 480px 64px; }
+@spritesheet inv-s9-divider-sheet { src: "art/divider_s9.png";      inv-s9-divider: 0px 0px 566px 24px; }
+@spritesheet inv-s9-cell-sheet    { src: "art/inv_cell_s9.png";     inv-s9-cell:    0px 0px 88px 88px; }
+@spritesheet inv-s9-rim-sheet     { src: "art/slot_rim_s9.png"; resolution: 4x; inv-s9-rim: 0px 0px 128px 128px; inv-s9-rim-inner: 16px 16px 96px 96px; }
+@spritesheet inv-s9-btn-sheet     { src: "art/btn_plate_s9.png";    inv-s9-btn:     0px 0px 180px 62px; }
+
+body #panel.s9-frame { --item-cell: 29px; }
+
+#panel.s9-frame {
+	position: relative;
+	width: 327px;
+	height: 639px;
+	font-family: "token(font-body)";
+	color: #ffffff;
+}
+#panel.s9-frame.slot-placed { pointer-events: none; }
+
+.s9-bag-top-scrim {
+	position: absolute;
+	left: 11px;
+	top: 63px;
+	width: 305px;
+	height: 20px;
+	decorator: image(inv-s9-scrim);
+	pointer-events: none;
+}
+.s9-bag-low-scrim {
+	position: absolute;
+	left: 11px;
+	top: 298px;
+	width: 305px;
+	height: 331px;
+	decorator: image(inv-s9-scrim);
+	pointer-events: none;
+}
+.s9-frame-overlay {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 327px;
+	height: 639px;
+	decorator: image(inv-s9-frame);
+	pointer-events: none;
+}
+.s9-header-plate {
+	position: absolute;
+	left: 34px;
+	top: 30px;
+	width: 226px;
+	height: 32px;
+	decorator: image(inv-s9-header);
+	pointer-events: none;
+}
+
+#panel.s9-frame #btn_exit {
+	filter: brightness(1.4);
+}
+
+#panel.s9-frame #title {
+	position: absolute;
+	left: 44px;
+	top: 35px;
+	width: 206px;
+	height: 24px;
+	overflow: hidden;
+	text-align: center;
+	font-size: 18px;
+	line-height: 20px;
+	font-weight: bold;
+	font-effect: outline(1px #000000);
+	color: #fffaf2;
+	white-space: nowrap;
+	pointer-events: none;
+}
+#panel.s9-frame #title .text-fit { display: block; width: 100%; white-space: nowrap; text-align: center; }
+
+#panel.s9-frame .option-label {
+	position: absolute;
+	top: 65px;
+	width: 140px;
+	height: 16px;
+	padding-top: 0;
+	font-size: 10.5px;
+	font-weight: bold;
+	color: #ffffff;
+	font-effect: outline(1px #000000);
+	text-align: center;
+	white-space: nowrap;
+	pointer-events: auto;
+	cursor: default;
+}
+#panel.s9-frame .option-label-set    { left: 22px; }
+#panel.s9-frame .option-label-socket { left: 165px; }
+#panel.s9-frame .option-label.active { color: #ffc9a6; }
+
+.equip-slot-rim {
+	position: absolute;
+	left: 0;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	decorator: ninepatch(inv-s9-rim, inv-s9-rim-inner);
+	pointer-events: none;
+}
+.equip-slot-item { position: absolute; left: 2px; top: 2px; right: 2px; bottom: 2px; }
+
+.s9-divider {
+	position: absolute;
+	left: 22px;
+	top: 298px;
+	width: 283px;
+	height: 12px;
+	decorator: image(inv-s9-divider);
+	pointer-events: none;
+}
+
+#panel.s9-frame #item_grid,
+#panel.s9-frame #item_grid_counts {
+	position: absolute;
+	left: 47px;
+	top: 314px;
+	width: 232px;
+	height: 232px;
+}
+#panel.s9-frame .item-cell,
+#panel.s9-frame .item-count {
+	position: relative;
+	flex: 0 0 29px;
+	width: 29px;
+	height: 29px;
+}
+#panel.s9-frame .item-cell-art {
+	width: 29px;
+	height: 29px;
+	decorator: image(inv-s9-cell);
+}
+#panel.s9-frame .s9-grid-rim {
+	position: absolute;
+	left: -4px;
+	top: -4px;
+	right: -4px;
+	bottom: -4px;
+	decorator: ninepatch(inv-s9-rim, inv-s9-rim-inner);
+	pointer-events: none;
+}
+#panel.s9-frame #item_grid_counts .item-count-text {
+	position: absolute;
+	right: 2px;
+	top: auto;
+	bottom: 0;
+	font-size: 12px;
+	font-weight: bold;
+	color: #ffffff;
+	font-effect: outline(1px #000000);
+	white-space: nowrap;
+}
+
+#option_tooltip_anchor { position: absolute; left: 163px; top: 84px; pointer-events: none; }
+
+.s9-wallet-plate {
+	position: absolute;
+	left: 47px;
+	top: 551px;
+	width: 232px;
+	height: 23px;
+	decorator: ninepatch(inv-s9-rim, inv-s9-rim-inner);
+	pointer-events: none;
+}
+.s9-wallet-coin {
+	position: absolute;
+	left: 55px;
+	top: 555px;
+	width: 15px;
+	height: 15px;
+	decorator: image(s9tex://coin.png fill);
+	pointer-events: none;
+}
+.s9-wallet-label {
+	position: absolute;
+	left: 74px;
+	top: 555px;
+	font-size: 12.5px;
+	font-weight: bold;
+	color: #ffffff;
+	font-effect: outline(1px #000000);
+	pointer-events: none;
+}
+.s9-wallet-value {
+	position: absolute;
+	left: 112px;
+	top: 554px;
+	width: 158px;
+	height: 18px;
+	text-align: right;
+	font-size: 14px;
+	font-weight: bold;
+	color: #ffffff;
+	font-effect: outline(1px #000000);
+	pointer-events: none;
+}
+
+#panel.s9-frame .s9-action-btn {
+	position: absolute;
+	top: 579px;
+	width: 90px;
+	height: 31px;
+	box-sizing: border-box;
+	display: block;
+	padding: 6px 4px 0px 4px;
+	text-align: center;
+	font-size: 10.5px;
+	line-height: 11px;
+	font-weight: bold;
+	color: #ffffff;
+	font-effect: outline(1px #000000);
+	decorator: image(inv-s9-btn);
+	cursor: pointer;
+	pointer-events: auto;
+}
+#panel.s9-frame .s9-action-btn:hover { filter: brightness(1.20); }
+#panel.s9-frame .s9-action-btn.hidden { display: none; }
+#panel.s9-frame .s9-action-btn.locked { pointer-events: none; filter: brightness(0.55); }
+.inv-btn-repair { left: 22px; }
+.inv-btn-myshop { left: 118px; }
+.inv-btn-expand { left: 214px; }
