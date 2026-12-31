@@ -125,7 +125,8 @@ public class TalkNpcAction
 
                 if (!eventArgs.HasBeenHandled)
                 {
-                    await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.TalkingNotImplementedFormat), npcStats.Number, npcStats.Designation).ConfigureAwait(false);
+                    player.Logger.LogDebug("Talking to NPC {NpcNumber} ({NpcName}) is not implemented yet.", npcStats.Number, npcStats.Designation);
+                    await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.TalkingNotImplementedFormat)).ConfigureAwait(false);
 
                     await player.EndDialogAsync(dialog, keepNpc: true).ConfigureAwait(false);
                 }

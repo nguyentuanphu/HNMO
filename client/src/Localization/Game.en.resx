@@ -9730,7 +9730,7 @@
     <value>The Gremory Case could not be loaded.</value>
   </data>
   <data name="S9 Gremory Claim Timeout" xml:space="preserve">
-    <value>No answer from the server. Check the list and try again.</value>
+    <value>No answer yet. Check the list and try again.</value>
   </data>
   <data name="S9 Gremory Claim Failed" xml:space="preserve">
     <value>The reward could not be claimed.</value>

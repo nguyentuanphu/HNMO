@@ -74,7 +74,7 @@
     <value>Không thể tải Kho Thưởng Gremory.</value>
   </data>
   <data name="S9 Gremory Claim Timeout" xml:space="preserve">
-    <value>Máy chủ không trả lời. Hãy xem lại danh sách và thử lại.</value>
+    <value>Chưa nhận được phản hồi. Hãy xem lại danh sách và thử lại.</value>
   </data>
   <data name="S9 Gremory Claim Failed" xml:space="preserve">
     <value>Không nhận được phần thưởng.</value>
