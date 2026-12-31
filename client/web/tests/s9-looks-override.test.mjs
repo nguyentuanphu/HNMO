@@ -13,6 +13,8 @@ const S9_THEME_INI = path.resolve(
   __dirname,
   '../../src/bin/Data/Interface/RmlUi/themes/s9/theme.ini',
 );
+const RML_TS = path.resolve(__dirname, '../src/ui/rml.ts');
+const MAIN_TS = path.resolve(__dirname, '../src/main.ts');
 
 test('themes/s9/theme.ini [Looks] overrides all 28 windows to legacy', () => {
   const text = fs.readFileSync(S9_THEME_INI, 'utf8');
@@ -33,6 +35,22 @@ test('themes/s9/theme.ini [Looks] overrides all 28 windows to legacy', () => {
       `documentLook(${docName}) must return 'legacy'`,
     );
   }
+});
+
+test('no Season 9 window can inherit or fall back to modern in rml.ts', () => {
+  const rml = fs.readFileSync(RML_TS, 'utf8');
+  const themesMatch = /const THEMES:[^=]+=\s*\{([^}]+)\}/.exec(rml);
+  assert.ok(themesMatch, 'THEMES map must exist in rml.ts');
+  assert.match(themesMatch[1], /\bs9:\s*'legacy'/, 'THEMES.s9 must inherit from legacy, never modern');
+  assert.doesNotMatch(themesMatch[1], /\bs9:\s*'modern'/, 'THEMES.s9 must never inherit from modern');
+});
+
+test('main.ts never calls setTheme(s9) and themeForSeason keeps s9 on legacy', () => {
+  const main = fs.readFileSync(MAIN_TS, 'utf8');
+  assert.doesNotMatch(main, /setTheme\(\s*['"]s9['"]\s*\)/, 'main.ts must never call setTheme(\'s9\')');
+  const fnMatch = /function themeForSeason\([\s\S]*?\n\}/.exec(main);
+  assert.ok(fnMatch, 'themeForSeason must exist in main.ts');
+  assert.doesNotMatch(fnMatch[0], /['"]s9['"]|['"]modern['"]/, 'themeForSeason must only return classic or legacy');
 });
 
 test('documentLook returns null for windows not listed in [Looks]', () => {

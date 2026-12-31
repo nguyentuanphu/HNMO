@@ -10,12 +10,12 @@ import { FONT_FAMILY, TEXT_RENDERING, fitOverflowingLines, fitTextToBoxes, loadT
 import { createDocumentScheduler } from './rmlScheduler.js';
 import { cssUrl, decoratorList, onPaintArea, remToDocumentRem, screenLessDocument, tiledHorizontalCss } from './rcssUnits.js';
 import { currentSeason } from '../dataRoot.js';
-import { applySeasonNineFrame, documentLook, fitSeasonNineTexts, hasSeasonNineFrame, parseThemeIni, rulesFor, type SeasonNineSize } from './seasonNineLayout.js';
+import { applySeasonNineFrame, fitSeasonNineTexts, hasSeasonNineFrame, parseThemeIni, rulesFor, type SeasonNineSize } from './seasonNineLayout.js';
 import { seasonNineCanvas } from './seasonNinePictures.js';
 import { completeLater, createFailureWaits, createRetryLimit, retryQuickFailures, type RetryLimit } from './pictureRetry.js';
 
 const ROOT = '/data/Interface/RmlUi';
-const THEMES: Record<string, string | null> = { classic: 'legacy', legacy: null, modern: null, s9: 'modern' }; // a theme and the one it inherits from
+const THEMES: Record<string, string | null> = { classic: 'legacy', legacy: null, modern: null, s9: 'legacy' }; // a theme and the one it inherits from
 export const REFERENCE_HEIGHT = 480; // the interface is laid out for a 640x480 screen and scaled up
 
 const PASSIVE_DOCUMENTS = new Set([
@@ -934,23 +934,15 @@ const S9_LOOK = 's9';
 
 async function compileDocument(key: string): Promise<PreparedDocument> {
   if (!key.startsWith(S9_KEY)) {
-    if (theme === S9_LOOK) {
-      const s9 = await seasonNineTheme().catch(() => null);
-      const override = s9 ? documentLook(s9, key) : null;
-      if (override && THEMES[override] !== undefined) return compileLook(key, override);
-    }
-    return compileLook(key, theme);
+    return compileLook(key, theme === S9_LOOK ? 'legacy' : theme);
   }
   const name = key.slice(S9_KEY.length);
   try {
     return await compileLook(name, S9_LOOK);
   } catch (error) {
-    // Never half of each: without its frame or one of its pictures the window falls back to its [Looks] entry or legacy, never modern.
+    // Never half of each: without its frame or one of its pictures the window falls back to legacy, never modern.
     console.warn('Interface', error);
-    const s9 = await seasonNineTheme().catch(() => null);
-    const override = s9 ? documentLook(s9, name) : null;
-    const fallback = override && THEMES[override] !== undefined ? override : 'legacy';
-    return { ...await compileLook(name, fallback), complete: false };
+    return { ...await compileLook(name, 'legacy'), complete: false };
   }
 }
 

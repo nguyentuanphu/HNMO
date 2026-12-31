@@ -2342,9 +2342,10 @@ function serverSelectGroups(source: RealmServers<SeasonServer>, vi: boolean): Se
   return groups;
 }
 
-/** Maps a realm/season key to its exact RmlUi theme name. Arena explicitly uses Season 6.3 ('legacy') base UI unless a server specifies 's9' or 'classic'. */
-function themeForSeason(season: SeasonKey | 'arena'): 's9' | 'classic' | 'legacy' {
-  if (season === 's9') return 's9';
+/** Maps a realm/season key to its RmlUi base theme. Season 9 keeps 'legacy' as its base theme
+ *  (rml.ts picks each S9 window's frame via currentSeason() === 's9' && hasSeasonNineFrame(name));
+ *  Classic 0.97d uses 'classic'; Season 6.3 and Arena explicitly use 'legacy'. */
+function themeForSeason(season: SeasonKey | 'arena'): 'classic' | 'legacy' {
   if (season === 'classic') return 'classic';
   if (season === 'arena') return 'legacy';
   return 'legacy';
