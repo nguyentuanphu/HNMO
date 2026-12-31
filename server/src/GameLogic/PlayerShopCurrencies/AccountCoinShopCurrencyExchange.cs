@@ -251,7 +251,7 @@ public sealed class AccountCoinShopCurrencyExchange : IShopCurrencyExchange
     {
         return purchase.Seller.ShowLocalizedBlueMessageAsync(
             nameof(PlayerMessage.PlayerShopCoinsReceived),
-            purchase.Price.Amount,
+            purchase.SellerProceeds,
             purchase.Seller.GetCurrencyName(purchase.Price));
     }
 

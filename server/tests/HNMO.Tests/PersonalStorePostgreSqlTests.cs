@@ -17,6 +17,7 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.PlayerStore;
 using HNMO.GameLogic.PlayerShopCurrencies;
+using HNMO.GameLogic.PlugIns.OfflineTrade;
 using HNMO.GameLogic.Views;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -490,6 +491,70 @@ internal class PersonalStorePostgreSqlTests
             }
 
             HnmoPlayerStateRowStoreRegistry.ResetForTests();
+        }
+    }
+
+    /// <summary>
+    /// Verifies in PostgreSQL that an offline-store coin sale with price 1 and 50 % fee deducts 1 coin from the buyer,
+    /// creates no payout grant for the seller (1 - ceil/round-up fee = 0), and transfers item ownership cleanly.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task OffTradeSaleFee_PriceOneFiftyPercent_PersistsZeroPayoutAndExactFeeAsync()
+    {
+        var offTradePlugInCfg = new PlugInConfiguration
+        {
+            TypeId = typeof(OfflineTradePlugIn).GUID,
+            IsActive = true,
+            CustomConfiguration = System.Text.Json.JsonSerializer.Serialize(new OfflineTradeConfiguration
+            {
+                SafeZoneOnly = false,
+                MinimumLevel = 0,
+                SaleFeePercent = 50,
+            }),
+        };
+
+        var prevOverride = OfflineTradePlugIn.IsOffStoreHubEnabledOverride;
+        OfflineTradePlugIn.IsOffStoreHubEnabledOverride = static () => true;
+        try
+        {
+            var seller = await this.LoadAsync("test6", offTradePlugInCfg).ConfigureAwait(false);
+            var buyer = await this.LoadAsync("test7", offTradePlugInCfg).ConfigureAwait(false);
+            await this.ClearStoragesAndReceiptsAsync(seller).ConfigureAwait(false);
+            await this.ClearStoragesAndReceiptsAsync(buyer).ConfigureAwait(false);
+
+            buyer.Account!.WCoinC = 10;
+            Assert.That(await buyer.SaveProgressAsync().ConfigureAwait(false), Is.True);
+
+            var jewelDef = this._configuration.Items.First(d => d.Group == JewelGroup && d.Number == JewelOfBless);
+            var item = seller.PersistenceContext.CreateNew<Item>();
+            item.Definition = jewelDef;
+            item.Durability = 1;
+            item.SetStorePrice(new ShopPrice(1, CoinType: CashShopCoinType.WCoinC));
+            Assert.That(await seller.ShopStorage!.AddItemAsync(StoreSlot, item).ConfigureAwait(false), Is.True);
+            Assert.That(await seller.SaveProgressAsync().ConfigureAwait(false), Is.True);
+
+            seller.ShopStorage.StoreOpen = true;
+            Assert.That(await OfflineTradePlugIn.TryStartAsync(seller).ConfigureAwait(false), Is.True);
+            Assert.That(seller.GameContext.OfflinePlayerManager.TryGetPlayer("test6", out var offSeller), Is.True);
+
+            await offSeller!.AddObserverAsync(buyer).ConfigureAwait(false);
+            await new BuyRequestAction().BuyItemAsync(buyer, offSeller, StoreSlot).ConfigureAwait(false);
+
+            var pendingGrants = await seller.PersistenceContext.GetPendingCashShopCoinGrantsAsync(seller.Account!.GetId()).ConfigureAwait(false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(buyer.Account.WCoinC, Is.EqualTo(9));
+                Assert.That(buyer.Inventory!.Items, Does.Contain(item));
+                Assert.That(pendingGrants.Sum(g => g.Amount), Is.EqualTo(0));
+            });
+            Assert.That(await this.OwnerOfAsync(item.GetId()).ConfigureAwait(false), Is.EqualTo("test7"));
+
+            await seller.GameContext.OfflinePlayerManager.StopAsync("test6").ConfigureAwait(false);
+        }
+        finally
+        {
+            OfflineTradePlugIn.IsOffStoreHubEnabledOverride = prevOverride;
         }
     }
 
