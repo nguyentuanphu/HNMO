@@ -9,6 +9,7 @@ namespace HNMO.Web.Tests;
 using System;
 using System.Text;
 using System.Threading.Tasks;
+using HNMO.Interfaces.SignedStudio;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Http;
@@ -61,5 +62,45 @@ public sealed class ClientCustomEndpointsTests
         // Instant revoke -> 204
         sync.Revoke("map-0");
         Assert.That(ClientCustomContentEndpoints.ServeMapOverride(sync, 0, null, now).StatusCode, Is.EqualTo(StatusCodes.Status204NoContent));
+    }
+
+    [Test]
+    public void SyncVerifiedCustomPack_FailsClosedOnInvalidOrDisabledEnvelope()
+    {
+        var sync = new HubSignedPackSyncClient();
+        var now = DateTimeOffset.Parse("2026-12-30T09:00:00Z");
+        var context = new SignedPackVerificationContext
+        {
+            HostId = "0123456789abcdef",
+            RealmKey = "s6-main",
+            SeasonCode = "s6.3",
+            TrustedKeysByKid = new System.Collections.Generic.Dictionary<string, byte[]>(StringComparer.Ordinal)
+            {
+                ["hub-ed25519-2026-q4"] = new byte[32],
+            },
+            NowUtc = now,
+        };
+
+        var invalidStatus = sync.SyncVerifiedCustomPack(
+            Encoding.UTF8.GetBytes("{\"invalid\":true}"),
+            context,
+            "s6",
+            featureEnabled: true,
+            now);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(invalidStatus.Enabled, Is.False);
+            Assert.That(sync.ActiveCustomBundle.CustomTitles.IsEffectiveEnabled(), Is.False);
+            Assert.That(ClientCustomContentEndpoints.ServeCustomModule(sync, "titles", null, now).StatusCode, Is.EqualTo(StatusCodes.Status204NoContent));
+        });
+
+        var disabledStatus = sync.SyncVerifiedCustomPack(
+            ReadOnlySpan<byte>.Empty,
+            context,
+            "s6",
+            featureEnabled: false,
+            now);
+        Assert.That(disabledStatus.Enabled, Is.False);
     }
 }

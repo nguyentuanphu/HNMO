@@ -8,7 +8,9 @@ namespace HNMO.Web.AdminPanel.API;
 
 using System;
 using HNMO.Web.AdminPanel.Services;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
 
 /// <summary>
 /// Read-only <c>ETag</c>/<c>304</c> + SHA-256 verified serving helpers for Hub-signed
@@ -17,6 +19,50 @@ using Microsoft.AspNetCore.Http;
 /// </summary>
 public static class ClientCustomContentEndpoints
 {
+    /// <summary>Maps read-only client custom content endpoints onto the application router.</summary>
+    public static void MapClientCustomContentEndpoints(IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapGet("/api/client/maps/{mapId:int}/override.json", (
+            int mapId,
+            HttpRequest request,
+            HttpResponse response,
+            HubSignedPackSyncClient syncClient) =>
+        {
+            var resp = ServeMapOverride(syncClient, mapId, request.Headers.IfNoneMatch.ToString(), DateTimeOffset.UtcNow);
+            return WritePackResult(response, resp);
+        }).AllowAnonymous();
+
+        endpoints.MapGet("/api/client/custom/{module}.json", (
+            string module,
+            HttpRequest request,
+            HttpResponse response,
+            HubSignedPackSyncClient syncClient) =>
+        {
+            var resp = ServeCustomModule(syncClient, module, request.Headers.IfNoneMatch.ToString(), DateTimeOffset.UtcNow);
+            return WritePackResult(response, resp);
+        }).AllowAnonymous();
+    }
+
+    private static IResult WritePackResult(HttpResponse response, ClientPackHttpResponse resp)
+    {
+        if (!string.IsNullOrEmpty(resp.ETag))
+        {
+            response.Headers.ETag = resp.ETag;
+        }
+
+        if (!string.IsNullOrEmpty(resp.Sha256Hex))
+        {
+            response.Headers["X-Content-SHA256"] = resp.Sha256Hex;
+        }
+
+        return resp.StatusCode switch
+        {
+            StatusCodes.Status200OK => Results.Bytes(resp.BodyBytes, "application/json; charset=utf-8"),
+            StatusCodes.Status304NotModified => Results.StatusCode(StatusCodes.Status304NotModified),
+            _ => Results.NoContent(),
+        };
+    }
+
     /// <summary>Serves a cached map override (<c>map-{mapId}</c>) with ETag/304 or 204 when inactive.</summary>
     public static ClientPackHttpResponse ServeMapOverride(
         HubSignedPackSyncClient syncClient,

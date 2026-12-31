@@ -88,6 +88,7 @@ public static class WebApplicationExtensions
         services.AddScoped<AdminNavigationPreferences>();
         services.TryAddSingleton(_ => AdminUserUiPreferencesService.CreateDefault());
         services.TryAddSingleton(_ => HubCommunityLinksService.CreateDefault());
+        services.TryAddSingleton<HubSignedPackSyncClient>();
         services.TryAddSingleton(_ => EngagementAdminSettingsService.CreateDefault());
         services.TryAddSingleton(_ => CrossHostArenaOptInService.CreateDefault());
         services.TryAddSingleton(_ => CustomServerBrandingService.CreateDefault());
@@ -268,6 +269,7 @@ public static class WebApplicationExtensions
         HNMO.Web.Api.PlayerInspectEndpoints.MapPlayerInspectEndpoints(app);
         HNMO.Web.Api.EventsTimetableEndpoints.MapEventsTimetableEndpoints(app);
         HNMO.Web.Api.PublicItemTrailEndpoints.MapPublicItemTrailEndpoints(app);
+        HNMO.Web.AdminPanel.API.ClientCustomContentEndpoints.MapClientCustomContentEndpoints(app);
 
         AdminPanelEnvironment.IsHostingEmbedded = true;
 
