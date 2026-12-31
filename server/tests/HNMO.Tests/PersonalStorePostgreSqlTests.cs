@@ -327,6 +327,33 @@ internal class PersonalStorePostgreSqlTests
     }
 
     /// <summary>
+    /// Closing the store concurrently while a buyer purchases from it must not invert StoreLock and persistence locks
+    /// or time out: either the sale completes cleanly before close or the close completes cleanly and refuses the sale.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task CloseStoreWhileBuying_NoLockInversionOrTimeoutAsync()
+    {
+        var (seller, buyer, item) = await this.PrepareAsync("test4", "test5", buyerMoneyInDatabase: 200_000).ConfigureAwait(false);
+        var buyAction = new BuyRequestAction();
+        var closeAction = new CloseStoreAction();
+
+        var both = Task.WhenAll(
+            Task.Run(() => buyAction.BuyItemAsync(buyer, seller, StoreSlot).AsTask()),
+            Task.Run(() => closeAction.CloseStoreAsync(seller).AsTask()));
+
+        var completed = await Task.WhenAny(both, Task.Delay(TimeSpan.FromSeconds(5))).ConfigureAwait(false);
+        Assert.That(completed, Is.SameAs(both), "Concurrent BuyItemAsync and CloseStoreAsync deadlocked or timed out.");
+        await both.ConfigureAwait(false);
+
+        var buyerOwns = buyer.Inventory!.Items.Contains(item);
+        Assert.That(seller.ShopStorage!.StoreOpen, Is.False, "the store must end closed");
+        Assert.That(await this.OwnerOfAsync(item.GetId()).ConfigureAwait(false), Is.EqualTo(buyerOwns ? "test5" : "test4"));
+        Assert.That(await this.MoneyAsync("test4").ConfigureAwait(false), Is.EqualTo(buyerOwns ? Price : 0));
+        Assert.That(await this.MoneyAsync("test5").ConfigureAwait(false), Is.EqualTo(buyerOwns ? 200_000 - Price : 200_000));
+    }
+
+    /// <summary>
     /// The database refuses the sale (the buyer's Zen there doesn't cover the price any more): nothing of it is written, and the
     /// item goes back into its store slot with its price, and the Zen back to the buyer.
     /// </summary>

@@ -196,7 +196,27 @@ public class TradeButtonAction : BaseTradeAction
     // The inventory's storage is an adapter around the character's stored storage; the database row is the wrapped one.
     private static ItemStorage? ActualStorageOf(ItemStorage? storage) => storage is ItemStorageAdapter adapter ? adapter.ActualStorage : storage;
 
-    private async ValueTask<TradeResult?> InternalFinishTradeAsync(ITrader trader, ITrader tradingPartner, Guid? operationId = null)
+    private ValueTask<TradeResult?> InternalFinishTradeAsync(ITrader trader, ITrader tradingPartner, Guid? operationId = null)
+    {
+        if (trader is Player p1 && tradingPartner is Player p2)
+        {
+            return p1.RunPersistenceExclusiveAsync(() => p2.RunPersistenceExclusiveAsync(() => this.InternalFinishTradeCoreAsync(trader, tradingPartner, operationId)));
+        }
+
+        if (trader is Player firstPlayer)
+        {
+            return firstPlayer.RunPersistenceExclusiveAsync(() => this.InternalFinishTradeCoreAsync(trader, tradingPartner, operationId));
+        }
+
+        if (tradingPartner is Player secondPlayer)
+        {
+            return secondPlayer.RunPersistenceExclusiveAsync(() => this.InternalFinishTradeCoreAsync(trader, tradingPartner, operationId));
+        }
+
+        return this.InternalFinishTradeCoreAsync(trader, tradingPartner, operationId);
+    }
+
+    private async ValueTask<TradeResult?> InternalFinishTradeCoreAsync(ITrader trader, ITrader tradingPartner, Guid? operationId = null)
     {
         await using var context = await trader.PlayerState.TryBeginAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
         await using var partnerContext = await tradingPartner.PlayerState.TryBeginAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
