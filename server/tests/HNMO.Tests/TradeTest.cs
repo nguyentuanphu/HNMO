@@ -635,6 +635,42 @@ public class TradeTest
         Assert.That(Mock.Get(partner.ViewPlugIns.GetPlugIn<IChangeTradeButtonStatePlugIn>()!).Invocations, Is.Empty);
     }
 
+    /// <summary>
+    /// Both traders pressing OK at the exact same time through <see cref="Player.HandlePacketExclusiveAsync"/>
+    /// must finish the trade without deadlocking on each other's persistence lock across 200 rounds.
+    /// </summary>
+    [Test]
+    public async ValueTask BothTradersPressOkSimultaneouslyThroughHandlePacketExclusiveAsync()
+    {
+        var checkPacket = new byte[] { 0xC1, 4, 0x3C, 1 };
+        for (var round = 0; round < 200; round++)
+        {
+            var handler = new TradeButtonHandlerPlugIn(() => 1_000L + round);
+            var (trader, partner) = await OpenTradeAsync().ConfigureAwait(false);
+            using var bothInsideHandle = new Barrier(2);
+
+            var firstTask = Task.Run(() => trader.HandlePacketExclusiveAsync(() =>
+            {
+                bothInsideHandle.SignalAndWait(TimeSpan.FromSeconds(5));
+                return handler.HandlePacketAsync(trader, checkPacket);
+            }).AsTask());
+
+            var secondTask = Task.Run(() => partner.HandlePacketExclusiveAsync(() =>
+            {
+                bothInsideHandle.SignalAndWait(TimeSpan.FromSeconds(5));
+                return handler.HandlePacketAsync(partner, checkPacket);
+            }).AsTask());
+
+            await Task.WhenAll(firstTask, secondTask).WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+            Assert.That(await firstTask.ConfigureAwait(false), Is.True);
+            Assert.That(await secondTask.ConfigureAwait(false), Is.True);
+            Assert.That(trader.PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld));
+            Assert.That(partner.PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld));
+            Mock.Get(trader.ViewPlugIns.GetPlugIn<ITradeFinishedPlugIn>()!).Verify(v => v!.TradeFinishedAsync(TradeResult.Success), Times.Once);
+            Mock.Get(partner.ViewPlugIns.GetPlugIn<ITradeFinishedPlugIn>()!).Verify(v => v!.TradeFinishedAsync(TradeResult.Success), Times.Once);
+        }
+    }
+
     private static async ValueTask<(Player Trader, Player Partner)> OpenTradeAsync()
     {
         var context = GameContextTestHelper.CreateGameContext();

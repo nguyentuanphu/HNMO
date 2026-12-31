@@ -71,6 +71,8 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// <see cref="RunPersistenceExclusiveAsync{T}"/>.
     /// </summary>
     private readonly PlayerPersistence _persistence;
+    private bool _inPacketExclusive;
+    private Func<ValueTask>? _afterPacketExclusive;
 
     private readonly PlayerMovement _movement;
 
@@ -1882,16 +1884,60 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             return false;
         }
 
-        return await this.RunPersistenceExclusiveAsync(async () =>
+        Func<ValueTask>? afterExclusive = null;
+        var handled = await this.RunPersistenceExclusiveAsync(async () =>
         {
             if (this.IsDroppingPackets)
             {
                 return false;
             }
 
-            await handle().ConfigureAwait(false);
+            this._inPacketExclusive = true;
+            this._afterPacketExclusive = null;
+            try
+            {
+                await handle().ConfigureAwait(false);
+                afterExclusive = this._afterPacketExclusive;
+            }
+            finally
+            {
+                this._inPacketExclusive = false;
+                this._afterPacketExclusive = null;
+            }
+
             return true;
         }).ConfigureAwait(false);
+
+        if (handled && afterExclusive is not null)
+        {
+            await afterExclusive().ConfigureAwait(false);
+        }
+
+        return handled;
+    }
+
+    /// <summary>
+    /// Schedules <paramref name="action"/> to run after <see cref="HandlePacketExclusiveAsync"/>
+    /// releases this player's persistence lock, so multi-player operations can acquire locks in deterministic order.
+    /// </summary>
+    /// <param name="action">The action to run after releasing this player's persistence lock.</param>
+    /// <returns><c>true</c> if deferred; <c>false</c> if not currently inside <see cref="HandlePacketExclusiveAsync"/>.</returns>
+    internal bool TryDeferAfterPacketExclusive(Func<ValueTask> action)
+    {
+        if (!this._inPacketExclusive)
+        {
+            return false;
+        }
+
+        var existing = this._afterPacketExclusive;
+        this._afterPacketExclusive = existing is null
+            ? action
+            : async () =>
+            {
+                await existing().ConfigureAwait(false);
+                await action().ConfigureAwait(false);
+            };
+        return true;
     }
 
     /// <summary>Turns this player's saves and packets off without disconnecting it (tests of the gates).</summary>

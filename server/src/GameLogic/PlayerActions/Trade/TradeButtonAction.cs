@@ -54,33 +54,13 @@ public class TradeButtonAction : BaseTradeAction
             && tradingPartner is not null
             && tradingPartner.PlayerState.CurrentState == PlayerState.TradeButtonPressed)
         {
-            // Both traders may press the button at the same time, on two connections: then both
-            // see the other as pressed and both get here. The two state machines are locked in the
-            // same order for both, so the second waits instead of deadlocking (each holding its own
-            // lock and waiting for the other's), and then finds the trade finished.
-            var (first, second) = InLockOrder(trader, tradingPartner);
-            if (await this.InternalFinishTradeAsync(first, second, operationId).ConfigureAwait(false) is not { } result)
+            ValueTask FinishAsync() => this.FinishTradeWithOrderedLocksAsync(trader, tradingPartner, operationId);
+            if (trader is Player player && player.TryDeferAfterPacketExclusive(FinishAsync))
             {
-                if (trader.PlayerState.CurrentState == PlayerState.TradeButtonPressed && ReferenceEquals(trader.TradingPartner, tradingPartner))
-                {
-                    // The partner took back the confirmation meanwhile: the trade stays open, and this one still counts.
-                    await tradingPartner.InvokeViewPlugInAsync<IChangeTradeButtonStatePlugIn>(p => p.ChangeTradeButtonStateAsync(TradeButtonState.Checked)).ConfigureAwait(false);
-                }
-
                 return;
             }
 
-            if (result != TradeResult.Success)
-            {
-                var session = trader.TradeSession;
-                session?.TryClose();
-                await this.CancelTradeAsync(tradingPartner, false, session).ConfigureAwait(false);
-                await this.CancelTradeAsync(trader, false, session).ConfigureAwait(false);
-                (trader as Player)?.Logger.LogDebug($"Cancelled the trade because of unfinished state. trader: {trader.Name}, partner:{tradingPartner.Name}");
-            }
-
-            await trader.InvokeViewPlugInAsync<ITradeFinishedPlugIn>(p => p.TradeFinishedAsync(result)).ConfigureAwait(false);
-            await tradingPartner.InvokeViewPlugInAsync<ITradeFinishedPlugIn>(p => p.TradeFinishedAsync(result)).ConfigureAwait(false);
+            await FinishAsync().ConfigureAwait(false);
         }
         else if (tradingPartner is not null)
         {
@@ -126,6 +106,76 @@ public class TradeButtonAction : BaseTradeAction
                 await side.InvokeViewPlugInAsync<IChangeTradeButtonStatePlugIn>(p => p.ChangeTradeButtonStateAsync(TradeButtonState.Red)).ConfigureAwait(false);
             }
         }
+    }
+
+    private static (Player First, Player Second) OrderPlayersForPersistenceLock(Player first, Player second)
+    {
+        var firstId = first.SelectedCharacter?.Id ?? Guid.Empty;
+        var secondId = second.SelectedCharacter?.Id ?? Guid.Empty;
+        var cmp = firstId.CompareTo(secondId);
+        if (cmp == 0)
+        {
+            cmp = RuntimeHelpers.GetHashCode(first).CompareTo(RuntimeHelpers.GetHashCode(second));
+        }
+
+        return cmp <= 0 ? (first, second) : (second, first);
+    }
+
+    private static ValueTask<T> RunBothPersistenceExclusiveAsync<T>(ITrader trader, ITrader partner, Func<ValueTask<T>> action)
+    {
+        if (trader is Player firstPlayer && partner is Player secondPlayer && !ReferenceEquals(firstPlayer, secondPlayer))
+        {
+            var (orderedFirst, orderedSecond) = OrderPlayersForPersistenceLock(firstPlayer, secondPlayer);
+            return orderedFirst.RunPersistenceExclusiveAsync(() => orderedSecond.RunPersistenceExclusiveAsync(action));
+        }
+
+        if (trader is Player singleTrader)
+        {
+            return singleTrader.RunPersistenceExclusiveAsync(action);
+        }
+
+        if (partner is Player singlePartner)
+        {
+            return singlePartner.RunPersistenceExclusiveAsync(action);
+        }
+
+        return action();
+    }
+
+    private async ValueTask FinishTradeWithOrderedLocksAsync(ITrader trader, ITrader tradingPartner, Guid? operationId)
+    {
+        // Both traders may press the button at the same time on two connections. Finishing runs
+        // after HandlePacketExclusiveAsync has released the caller's own persistence turn, then
+        // takes both players' persistence locks in deterministic order before locking the state machines.
+        var (finished, result) = await RunBothPersistenceExclusiveAsync(trader, tradingPartner, async () =>
+        {
+            var (first, second) = InLockOrder(trader, tradingPartner);
+            var finishResult = await this.InternalFinishTradeAsync(first, second, operationId).ConfigureAwait(false);
+            return (finishResult is not null, finishResult.GetValueOrDefault());
+        }).ConfigureAwait(false);
+
+        if (!finished)
+        {
+            if (trader.PlayerState.CurrentState == PlayerState.TradeButtonPressed && ReferenceEquals(trader.TradingPartner, tradingPartner))
+            {
+                // The partner took back the confirmation meanwhile: the trade stays open, and this one still counts.
+                await tradingPartner.InvokeViewPlugInAsync<IChangeTradeButtonStatePlugIn>(p => p.ChangeTradeButtonStateAsync(TradeButtonState.Checked)).ConfigureAwait(false);
+            }
+
+            return;
+        }
+
+        if (result != TradeResult.Success)
+        {
+            var session = trader.TradeSession;
+            session?.TryClose();
+            await this.CancelTradeAsync(tradingPartner, false, session).ConfigureAwait(false);
+            await this.CancelTradeAsync(trader, false, session).ConfigureAwait(false);
+            (trader as Player)?.Logger.LogDebug($"Cancelled the trade because of unfinished state. trader: {trader.Name}, partner:{tradingPartner.Name}");
+        }
+
+        await trader.InvokeViewPlugInAsync<ITradeFinishedPlugIn>(p => p.TradeFinishedAsync(result)).ConfigureAwait(false);
+        await tradingPartner.InvokeViewPlugInAsync<ITradeFinishedPlugIn>(p => p.TradeFinishedAsync(result)).ConfigureAwait(false);
     }
 
     private static (ITrader First, ITrader Second) InLockOrder(ITrader trader, ITrader partner)
