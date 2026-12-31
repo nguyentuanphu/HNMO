@@ -87,7 +87,11 @@
     :root body #servers .seasons-title, :root body #servers h2, :root body #servers .season-empty, :root body #servers .season-note { display: none !important; }
     body:not(.stage-world) #realmStatus, body.stage-dialog #realmStatus { display: none !important; }
     :root body #servers .choice { width: 2px; height: 2px; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; overflow: hidden; font-size: 0; opacity: 0; }
-    :root body #servers #quickPlay { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); flex: none; width: auto; display: grid; gap: 4px; text-align: center; }
+    :root body #servers #quickPlay { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); flex: none; width: auto; display: grid; gap: 2px; text-align: center; }
+    body.stage-failed #login .panel { visibility: hidden; }
+    #stageError { position: fixed; inset: 0; z-index: 40; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; color: #f2e6c4; background: rgba(10, 12, 18, 0.72); }
+    #stageError p { margin: 0; font-size: 15px; }
+    #stageError button { min-width: 120px; }
     #stageServers { z-index: 30; }
     :root body.stage-world:not(.stage-dialog) #characters .choice, :root body.stage-world:not(.stage-dialog) #characters .character-actions,
     :root body.stage-world:not(.stage-dialog) #characters .character-actions button { width: 2px; height: 2px; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; overflow: hidden; font-size: 0; opacity: 0; }

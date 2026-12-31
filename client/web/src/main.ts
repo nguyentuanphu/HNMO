@@ -1388,7 +1388,7 @@ function withQuickPlay(container: HTMLElement, source: RealmServers<SeasonServer
       pvp: server.meta?.pvpEnabled,
       load: server.load,
     }, vi);
-    const html = `▶ ${vi ? 'Chơi ngay' : 'Play now'} <small>${escapeHtml(quick.character)} · ${escapeHtml(label)}</small>`;
+    const html = `▶ ${vi ? 'Chơi ngay' : 'Play now'}<small>${escapeHtml(quick.character)} · ${escapeHtml(label)}</small>`;
     if (button.innerHTML !== html) button.innerHTML = html;
   };
   const stop = source.subscribe(sync);
@@ -1558,7 +1558,36 @@ let stageLabelsClose: (() => void) | null = null;
  * only the background and the loading bar show (body.stage-pending); the plain lists show when it can't load (no
  * WebGL) or with the plain screens option. One stage serves both choices: the world isn't loaded again between them.
  */
+/** Removes the plain 3D stage load error banner, if shown. */
+function clearStageLoadError(): void {
+  document.getElementById('stageError')?.remove();
+  document.body.classList.remove('stage-failed');
+}
+
+/** Shows a plain bilingual message + Retry button when the 3D stage fails to load (never the black #servers box). */
+function showStageLoadError(onRetry: () => void): void {
+  clearStageLoadError();
+  const vi = currentLanguage() === 'vi';
+  const box = document.createElement('div');
+  box.id = 'stageError';
+  box.setAttribute('role', 'alert');
+  const msg = document.createElement('p');
+  msg.textContent = vi ? 'Không thể tải cảnh 3D.' : 'Could not load the 3D scene.';
+  const retry = document.createElement('button');
+  retry.type = 'button';
+  retry.className = 'primary';
+  retry.textContent = vi ? 'Thử lại' : 'Retry';
+  retry.addEventListener('click', () => {
+    clearStageLoadError();
+    onRetry();
+  });
+  box.append(msg, retry);
+  document.body.append(box);
+  document.body.classList.add('stage-failed');
+}
+
 function startStage(season: SeasonKey): CharacterStage {
+  clearStageLoadError();
   const normalizedSeason: SeasonKey = season === 's9' ? 's9' : 's6';
   if (characterStage) {
     if (characterStage.season === normalizedSeason) return characterStage;
@@ -1599,6 +1628,7 @@ function startStage(season: SeasonKey): CharacterStage {
       window.setTimeout(() => bar.close(), 400);
       if (characterStage !== stage) return false;
       // The world is drawn: the login screen's art and boxes give way to it (index.html, body.stage-world).
+      clearStageLoadError();
       document.body.classList.add('stage-world');
       document.body.classList.remove('stage-pending');
       notifyLobbyState();
@@ -1608,8 +1638,11 @@ function startStage(season: SeasonKey): CharacterStage {
     .catch((error: unknown) => {
       meter.dispose();
       bar.close();
-      console.warn('The character stage could not load; the plain list stays.', error);
-      if (characterStage === stage) releaseStage({ keepChoice: true });
+      console.warn('The character stage could not load.', error);
+      if (characterStage === stage) {
+        releaseStage({ keepChoice: true });
+        showStageLoadError(() => { if (stageRetryHook) stageRetryHook(); else startStage(season); });
+      }
       return false;
     });
   return stage;
@@ -1622,8 +1655,12 @@ function startStage(season: SeasonKey): CharacterStage {
  * switched off, so a tap on a server did nothing (1.0.2 review).
  */
 function releaseStage(options: { keepChoice?: boolean } = {}): void {
-  if (!options.keepChoice) serverSelectClose?.();
-  else serverSelectStageGone?.();
+  if (!options.keepChoice) {
+    serverSelectClose?.();
+    clearStageLoadError();
+  } else {
+    serverSelectStageGone?.();
+  }
   characterStage?.dispose();
   stageClose?.();
   stageClose = null;
@@ -2156,24 +2193,28 @@ function chooseServerOnStage(source: RealmServers<SeasonServer>): Promise<Season
   const unmountBar = mountRealmBar(source, vi);
   // Always enter the real 3D Stage (World 73/94) directly; never show the flat HTML #servers box.
   setTheme(themeForSeason(currentSeason()));
-  const stage = startStage(currentSeason());
+  const openStageServerWindow = () => {
+    const stage = startStage(currentSeason());
+    void (stageLoaded ?? Promise.resolve(false)).then(async (ok) => {
+      if (!ok || done || characterStage !== stage) return;
+      const opened = await openServerSelect<SeasonServer>({
+        groups: serverSelectGroups(source, vi),
+        vi,
+        onPick: (server) => { source.pick(server); },
+        // The desktop's MESSAGE_SERVER_BUSY box (MsgWin: "The server is full"), as the game's OK box.
+        onBusy: () => { void showConfirm({ lines: [vi ? 'Máy chủ đã đầy.' : 'The server is full.'], tag: 'server-busy' }); },
+        playClick: (kind) => { const sound = interfaceClickSound(kind); if (sound) audioSystem().play(sound); },
+      });
+      if (done || characterStage !== stage) { opened.close(); return; }
+      opened.document.host.id = 'stageServers';
+      selectWindow = opened;
+      state.serverSelect = opened;
+    }).catch((error: unknown) => console.warn('The server choice window could not open.', error));
+  };
   let selectWindow: ServerSelectWindow<SeasonServer> | null = null;
   let done = false;
-  void (stageLoaded ?? Promise.resolve(false)).then(async (ok) => {
-    if (!ok || done || characterStage !== stage) return;
-    const opened = await openServerSelect<SeasonServer>({
-      groups: serverSelectGroups(source, vi),
-      vi,
-      onPick: (server) => { source.pick(server); },
-      // The desktop's MESSAGE_SERVER_BUSY box (MsgWin: "The server is full"), as the game's OK box.
-      onBusy: () => { void showConfirm({ lines: [vi ? 'Máy chủ đã đầy.' : 'The server is full.'], tag: 'server-busy' }); },
-      playClick: (kind) => { const sound = interfaceClickSound(kind); if (sound) audioSystem().play(sound); },
-    });
-    if (done || characterStage !== stage) { opened.close(); return; }
-    opened.document.host.id = 'stageServers';
-    selectWindow = opened;
-    state.serverSelect = opened;
-  }).catch((error: unknown) => console.warn('The server choice window could not open; the plain list stays.', error));
+  stageRetryHook = openStageServerWindow;
+  openStageServerWindow();
   const stopUpdates = source.subscribe(() => {
     selectWindow?.update(serverSelectGroups(source, vi));
     const list = source.servers();
@@ -2198,6 +2239,7 @@ function chooseServerOnStage(source: RealmServers<SeasonServer>): Promise<Season
     unmountList();
     unmountBar();
     stageGone();
+    if (stageRetryHook === openStageServerWindow) stageRetryHook = null;
     if (serverSelectClose === close) serverSelectClose = null;
     if (serverSelectStageGone === stageGone) serverSelectStageGone = null;
   };
@@ -2210,6 +2252,8 @@ function chooseServerOnStage(source: RealmServers<SeasonServer>): Promise<Season
 let serverSelectClose: (() => void) | null = null;
 /** Closes only the server choice's window over the stage; the plain list keeps taking clicks. */
 let serverSelectStageGone: (() => void) | null = null;
+/** Retries opening the 3D stage and its active window after a stage load failure. */
+let stageRetryHook: (() => void) | null = null;
 
 /**
  * The groups of the server choice: the worlds of the website's data, each season's (and the Arena's) in its column's
@@ -2263,22 +2307,24 @@ function serverSelectGroups(source: RealmServers<SeasonServer>, vi: boolean): Se
   return groups;
 }
 
-/** Maps a world's season key to its exact RmlUi theme name. */
-function themeForSeason(season: SeasonKey): 's9' | 'classic' | 'legacy' {
+/** Maps a realm/season key to its exact RmlUi theme name. Arena explicitly uses Season 6.3 ('legacy') base UI unless a server specifies 's9' or 'classic'. */
+function themeForSeason(season: SeasonKey | 'arena'): 's9' | 'classic' | 'legacy' {
   if (season === 's9') return 's9';
   if (season === 'classic') return 'classic';
+  if (season === 'arena') return 'legacy';
   return 'legacy';
 }
 
 /** Logs in to the picked server and plays: the character choice, then the world. */
 async function enterChosenServer(settings: LoginSettings, server: SeasonServer, ticket?: string): Promise<void> {
   const columnOf = (s: SeasonServer) => s.column ?? s.season;
-  playedServer = { column: columnOf(server), serverId: server.id };
+  const col = columnOf(server);
+  playedServer = { column: col, serverId: server.id };
   playedAccount = settings.username;
-  setHomeOnlyWindows(columnOf(server) === 'arena', (text) => { chat.add(text, 'system'); });
+  setHomeOnlyWindows(col === 'arena', (text) => { chat.add(text, 'system'); });
   // The game data and UI theme of the picked world's season, before anything of the world is loaded.
   setSeason(server.season);
-  setTheme(themeForSeason(server.season));
+  setTheme(themeForSeason(col === 'arena' && server.season === 's6' ? 'arena' : server.season));
   resetRealmFeatures(server.season);
   const address = await fetchGameServerAddress(settings.relay, server.connect, server.id);
   setStatus(currentLanguage() === 'vi'
