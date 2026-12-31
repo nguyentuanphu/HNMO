@@ -1398,6 +1398,9 @@
     <value>Your time-limited item has expired: {0}.</value>
     <comment>{0} = name of the expired item</comment>
   </data>
+  <data name="SaveConflictsDisconnected" xml:space="preserve">
+    <value>Your progress could not be saved after repeated conflicts. You are being disconnected; please log in again.</value>
+  </data>
   <data name="SharedCoinsMustSyncBeforeTrade" xml:space="preserve">
     <value>Please wait for your shared coins to finish saving before trading.</value>
   </data>

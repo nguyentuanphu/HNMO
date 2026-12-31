@@ -4,12 +4,14 @@
 
 namespace HNMO.GameServer;
 
+using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Threading;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Limits;
+using HNMO.GameLogic.Seasons;
 using HNMO.GameLogic.Views.Login;
 using HNMO.GameServer.RemoteView;
 using HNMO.Interfaces;
@@ -33,6 +35,8 @@ public sealed partial class GameServer : IGameServer, IGameServerContextProvider
     private readonly ILogger<GameServer> _logger;
     private readonly NetworkObservationHandler _observation;
     private readonly List<IGameServerListener> _listeners = [];
+    private readonly ConcurrentQueue<string> _failedDisconnectSaves = new();
+    private readonly ConcurrentBag<Task> _pendingDisconnectTasks = [];
     private readonly SemaphoreSlim _turn = new(1, 1);
     private volatile ServerState _state;
     private int _isDisposed;
@@ -218,23 +222,71 @@ public sealed partial class GameServer : IGameServer, IGameServerContextProvider
             this._context.StopPeriodicTasks();
             var players = await this._context.GetPlayersAsync().ConfigureAwait(false);
             var snapshot = players
-                .Select(p => (Player: p, Name: !string.IsNullOrWhiteSpace(p.Name) ? p.Name : p.Account?.LoginName ?? "(unknown)"))
+                .Select(p => (Player: p, Name: FormatPlayerName(p)))
                 .ToList();
-            await Task.WhenAll(snapshot.Select(x => this.RunLoggedAsync(x.Player.DisconnectAsync))).ConfigureAwait(false);
-            var failedPlayers = snapshot.Where(x => x.Player.LastSaveFailed).Select(x => x.Name).ToList();
-            this.FailedShutdownSaves = failedPlayers;
-            if (failedPlayers.Count > 0)
+            var threwDuringDisconnect = new ConcurrentDictionary<Player, byte>();
+            await Task.WhenAll(snapshot.Select(async x =>
             {
+                try
+                {
+                    await x.Player.DisconnectAsync().ConfigureAwait(false);
+                }
+#pragma warning disable CA1031 // One failing disconnect must not stop saving the remaining players.
+                catch (Exception exception)
+#pragma warning restore CA1031
+                {
+                    threwDuringDisconnect.TryAdd(x.Player, 0);
+                    this._logger.LogError(exception, "Disconnecting player {PlayerName} threw during shutdown.", x.Name);
+                }
+
+                await this.RunLoggedAsync(() => new ValueTask(x.Player.PendingConflictDisconnectTask)).ConfigureAwait(false);
+            })).ConfigureAwait(false);
+
+            var trackedTasks = this._pendingDisconnectTasks.ToArray();
+            if (trackedTasks.Length > 0)
+            {
+                await Task.WhenAll(trackedTasks.Select(t => this.RunLoggedAsync(() => new ValueTask(t)))).ConfigureAwait(false);
+            }
+
+            var failedSet = new List<string>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var entry in snapshot)
+            {
+                if ((entry.Player.LastSaveFailed
+                    || entry.Player.DisconnectedWithoutSave
+                    || threwDuringDisconnect.ContainsKey(entry.Player))
+                    && seen.Add(entry.Name))
+                {
+                    failedSet.Add(entry.Name);
+                }
+            }
+
+            while (this._failedDisconnectSaves.TryDequeue(out var earlierName))
+            {
+                if (seen.Add(earlierName))
+                {
+                    failedSet.Add(earlierName);
+                }
+            }
+
+            this.FailedShutdownSaves = failedSet;
+            SharedCoinRecoveryStatus.RecordShutdownFailures(this.Description, failedSet);
+            if (failedSet.Count > 0)
+            {
+                var namesText = string.Join(", ", failedSet);
                 this._logger.LogError(
                     "Server shutdown completed with {FailedCount} player save failure(s): {PlayerNames}",
-                    failedPlayers.Count,
-                    string.Join(", ", failedPlayers));
+                    failedSet.Count,
+                    namesText);
+                await Console.Error.WriteLineAsync(
+                    $"[SHUTDOWN ERROR / LỖI TẮT MÁY CHỦ] Server {this.Description}: {failedSet.Count} player save failure(s) / {failedSet.Count} lỗi lưu dữ liệu người chơi: {namesText}")
+                    .ConfigureAwait(false);
             }
 
             await this.MoveGuestsAwayAsync().ConfigureAwait(false);
             await this._observation.CompleteAsync().ConfigureAwait(false);
             this.ServerState = ServerState.Stopped;
-            return failedPlayers;
+            return failedSet;
         }
         finally
         {
@@ -263,6 +315,9 @@ public sealed partial class GameServer : IGameServer, IGameServerContextProvider
 
         await this._context.DisposeAsync().ConfigureAwait(false);
     }
+
+    private static string FormatPlayerName(Player player)
+        => !string.IsNullOrWhiteSpace(player.Name) ? player.Name : player.Account?.LoginName ?? "(unknown)";
 
     private bool IsConfigurationUsable()
     {
@@ -343,6 +398,15 @@ public sealed partial class GameServer : IGameServer, IGameServerContextProvider
     private ValueTask OnPlayerDisconnectedAsync(Player player)
     {
         player.PlayerDisconnected -= this.OnPlayerDisconnectedAsync;
+        if (player.DisconnectedWithoutSave || player.LastSaveFailed)
+        {
+            this._failedDisconnectSaves.Enqueue(FormatPlayerName(player));
+        }
+
+        if (player.PendingConflictDisconnectTask is { IsCompleted: false } pending)
+        {
+            this._pendingDisconnectTasks.Add(pending);
+        }
 
         // The player waits for this call, so its end can't be awaited here.
         _ = Task.Run(() => this.RunLoggedAsync(player.DisposeAsync));

@@ -43,6 +43,9 @@ public class PlayerMessage
     /// <summary>Gets the text <c>AccountPendingSaveSettlement</c>.</summary>
     public static string AccountPendingSaveSettlement => GetText(nameof(AccountPendingSaveSettlement));
 
+    /// <summary>Gets the text <c>SaveConflictsDisconnected</c>.</summary>
+    public static string SaveConflictsDisconnected => GetText(nameof(SaveConflictsDisconnected));
+
     /// <summary>Gets the text <c>SharedCoinsMustSyncBeforeTrade</c>.</summary>
     public static string SharedCoinsMustSyncBeforeTrade => GetText(nameof(SharedCoinsMustSyncBeforeTrade));
 

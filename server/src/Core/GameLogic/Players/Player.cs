@@ -65,7 +65,9 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     private volatile string _lastName = string.Empty;
     private GameMapDefinition? _place;
     private Account? _baselineAccount;
+    private Task? _conflictDisconnectTask;
     private int _isDisconnected;
+    private int _disconnectedWithoutSave;
     private int _lastSaveFailed;
     private int _savePendingWhileOffered;
     private long _lastSignOfLife;
@@ -103,9 +105,9 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
                     Seasons.PendingCoinSaveGuard.RecordPending(account.LoginName, realmId: null, gid: null, this.GameContext.Clock.UtcNow);
                 }
 
-                _ = Task.Run(() => this.RunLoggedAsync(this.DisconnectWithoutSaveAsync));
+                this.StartConflictDisconnect(showConflictMessage: false);
             },
-            RepeatedConflictOutcome = () => _ = Task.Run(() => this.RunLoggedAsync(this.DisconnectWithoutSaveAsync)),
+            RepeatedConflictOutcome = () => this.StartConflictDisconnect(showConflictMessage: true),
         };
         this.ReportAlive();
         this._persistence.Saving += this.WritePlace;
@@ -298,6 +300,12 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     /// <summary>Gets a value indicating whether this player's last disconnect save failed.</summary>
     public bool LastSaveFailed => Volatile.Read(ref this._lastSaveFailed) != 0;
 
+    /// <summary>Gets a value indicating whether this player was disconnected without saving.</summary>
+    public bool DisconnectedWithoutSave => Volatile.Read(ref this._disconnectedWithoutSave) != 0;
+
+    /// <summary>Gets the tracked in-flight disconnect/notification task started after repeated conflicts or an unknown save outcome.</summary>
+    public Task PendingConflictDisconnectTask => Volatile.Read(ref this._conflictDisconnectTask) ?? Task.CompletedTask;
+
     /// <summary>Gets a value indicating whether the player has a copy of a template account, which is never saved.</summary>
     public bool IsTemplatePlayer
     {
@@ -342,6 +350,9 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
 
     /// <summary>Gets a value indicating whether the player is currently watching a duel as a spectator.</summary>
     internal bool IsDuelSpectator => this._duelRoom is { } room && room.GetOpponent(this) is null;
+
+    /// <summary>Gets a value indicating whether the current account has a load-time coin baseline reference.</summary>
+    internal bool HasKnownCoinBaseline => this.Account is { } account && ReferenceEquals(this._baselineAccount, account);
 
     /// <summary>Gets a value indicating whether the caller is a part of something which has to end before the player can leave.</summary>
     private bool IsInsideOfOwnWork => this._persistence.IsInside || WorkQueue.IsInside || this._leavingFlow.Value is { Task.IsCompleted: false };
@@ -702,6 +713,8 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     /// <returns>The task.</returns>
     public async ValueTask DisconnectWithoutSaveAsync()
     {
+        Volatile.Write(ref this._disconnectedWithoutSave, 1);
+        Volatile.Write(ref this._lastSaveFailed, 1);
         this.BlockSaves();
         await this.DisconnectAsync().ConfigureAwait(false);
     }
@@ -1414,6 +1427,37 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     private Task CancelTradeAsync()
         => this.TradeSession is { } session ? this.RunLoggedAsync(() => BaseTradeAction.CancelTradeAsync(this, session)) : Task.CompletedTask;
 
+    private void StartConflictDisconnect(bool showConflictMessage)
+    {
+        Volatile.Write(ref this._disconnectedWithoutSave, 1);
+        Volatile.Write(ref this._lastSaveFailed, 1);
+        var task = Task.Run(() => this.RunLoggedAsync(async () =>
+        {
+            if (showConflictMessage)
+            {
+                var text = this.GetText(() => PlayerMessage.SaveConflictsDisconnected);
+                try
+                {
+                    await this.ShowAsync<IShowMessagePlugIn>(x => x.ShowMessageAsync(text, MessageType.BlueNormal))
+                        .AsTask()
+                        .WaitAsync(TimeSpan.FromSeconds(2))
+                        .ConfigureAwait(false);
+                }
+                catch (TimeoutException)
+                {
+                    this.Logger.LogWarning("Timed out sending repeated-conflict disconnect notice to player.");
+                }
+            }
+
+            await this.DisconnectWithoutSaveAsync().ConfigureAwait(false);
+        }));
+        var previous = Interlocked.Exchange(ref this._conflictDisconnectTask, task);
+        if (previous is { IsCompleted: false })
+        {
+            Volatile.Write(ref this._conflictDisconnectTask, Task.WhenAll(previous, task));
+        }
+    }
+
     /// <summary>Determines whether this player currently has unsaved or unbaselined shared coin changes.</summary>
     /// <returns><c>true</c> if shared coins are active and either no baseline was recorded on load or local balances differ from the baseline.</returns>
     private bool HasUnsavedSharedCoinChanges()
@@ -1425,12 +1469,13 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             return false;
         }
 
-        if (!ReferenceEquals(this._baselineAccount, account))
+        if (!ReferenceEquals(this._baselineAccount, account)
+            || !SharedCoinCoordinator.TryGetBaseline(account, out var baseline))
         {
             return true;
         }
 
-        return !(CoinBalances.Of(account) - SharedCoinCoordinator.EnsureBaseline(account)).IsZero;
+        return !(CoinBalances.Of(account) - baseline).IsZero;
     }
 
     /// <summary>Tells that the player has left, as soon as it's saved.</summary>

@@ -49,6 +49,22 @@ public sealed class RealmHost(HostExtensions? extensions = null)
     /// <summary>Gets a function which is called when all servers which start by themselves run.</summary>
     public Action<IServiceProvider>? Started { get; init; }
 
+    /// <summary>Verifies that a configured shared account store supports two-phase commit before accepting players.</summary>
+    /// <param name="store">The configured shared account store.</param>
+    /// <param name="realm">The realm profile.</param>
+    /// <exception cref="StartupCancelledException">Thrown when <paramref name="store"/> does not implement <see cref="ICoordinatedSharedCoinStore"/>.</exception>
+    public static void EnsureCoordinatedSharedStore(ISharedAccountStore store, RealmProfile realm)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(realm);
+        if (store is not ICoordinatedSharedCoinStore)
+        {
+            throw new StartupCancelledException(
+                $"Shared account store {store.GetType().Name} for realm {realm.Season} does not support two-phase commit (ICoordinatedSharedCoinStore). "
+                + $"Kho tài khoản dùng chung {store.GetType().Name} của mùa {realm.Season} không hỗ trợ giao dịch hai pha.");
+        }
+    }
+
     /// <summary>Runs the realm until it's told to end.</summary>
     /// <param name="args">The arguments of the program.</param>
     /// <param name="cancellationToken">Ends the realm.</param>
@@ -319,8 +335,14 @@ public sealed class RealmHost(HostExtensions? extensions = null)
                 }
                 else
                 {
+                    EnsureCoordinatedSharedStore(sharedAccounts, realm);
                     SharedAccountStore.Current ??= sharedAccounts;
                 }
+            }
+
+            if (SharedAccountStore.Current is { } activeStore)
+            {
+                EnsureCoordinatedSharedStore(activeStore, realm);
             }
 
             if (services.GetService<HNMO.GameLogic.Administration.GiftItemRegistry>() is { } giftRegistry
@@ -362,6 +384,12 @@ public sealed class RealmHost(HostExtensions? extensions = null)
             changes.Disconnect();
             logger.LogInformation("The realm {Realm} ends.", realm.Season);
             await host.StopAsync(CancellationToken.None).ConfigureAwait(false);
+            if (SharedCoinRecoveryStatus.BuildShutdownFailureWarning() is { } shutdownWarning)
+            {
+                logger.LogError("{WarningEn} {WarningVi}", shutdownWarning.TextEn, shutdownWarning.TextVi);
+                await this.Error.WriteLineAsync(shutdownWarning.TextEn).ConfigureAwait(false);
+                await this.Error.WriteLineAsync(shutdownWarning.TextVi).ConfigureAwait(false);
+            }
         }
     }
 
@@ -395,7 +423,8 @@ public sealed class RealmHost(HostExtensions? extensions = null)
         {
             if (store is PostgresSharedAccountStore postgresStore)
             {
-                await postgresStore.CheckPreparedTransactionsAsync(logger, cancellationToken).ConfigureAwait(false);
+                var maxPrepared = await postgresStore.CheckPreparedTransactionsAsync(logger, cancellationToken).ConfigureAwait(false);
+                SharedCoinRecoveryStatus.RecordPreparedTransactionsCheck(maxPrepared);
             }
 
             var report = await SharedCoinCoordinator.RecoverAsync(

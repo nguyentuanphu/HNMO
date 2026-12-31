@@ -1236,6 +1236,9 @@
   <data name="TimeLimitedItemEnded" xml:space="preserve">
     <value>Vật phẩm có thời hạn của bạn đã hết hạn: {0}.</value>
   </data>
+  <data name="SaveConflictsDisconnected" xml:space="preserve">
+    <value>Không thể lưu tiến trình do xung đột dữ liệu liên tiếp. Bạn sẽ bị ngắt kết nối; vui lòng đăng nhập lại.</value>
+  </data>
   <data name="SharedCoinsMustSyncBeforeTrade" xml:space="preserve">
     <value>Vui lòng chờ xu dùng chung lưu xong trước khi giao dịch.</value>
   </data>

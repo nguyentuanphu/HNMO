@@ -39,6 +39,26 @@ public static class SharedCoinCoordinator
         }
     }
 
+    /// <summary>Gets the recorded synced coin baseline for an account without creating one from its current balance.</summary>
+    /// <param name="account">The account.</param>
+    /// <param name="balances">The recorded baseline balances when present.</param>
+    /// <returns><c>true</c> if a baseline has already been recorded for <paramref name="account"/>; otherwise <c>false</c>.</returns>
+    public static bool TryGetBaseline(Account account, out CoinBalances balances)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        if (Baselines.TryGetValue(account, out var holder))
+        {
+            lock (holder)
+            {
+                balances = holder.Value;
+                return true;
+            }
+        }
+
+        balances = default;
+        return false;
+    }
+
     /// <summary>Sets the synced coin baseline for an account to the specified balances.</summary>
     /// <param name="account">The account.</param>
     /// <param name="balances">The known synchronized coin balances.</param>

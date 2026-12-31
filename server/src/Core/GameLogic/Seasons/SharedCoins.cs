@@ -22,6 +22,14 @@ public sealed class SharedCoins : ISharedCoins
             case null:
                 return await save().ConfigureAwait(false);
             case ICoordinatedSharedCoinStore store:
+                if (!TryGetKnownBaseline(player, out _))
+                {
+                    player.Logger.LogError(
+                        "Refusing shared coin save for {Login} because no starting coin baseline is recorded.",
+                        player.Account!.LoginName);
+                    return false;
+                }
+
                 var isSaved = await SeasonSharedAccounts.SaveWithCoordinatedCoinsAsync(store, player).ConfigureAwait(false);
                 return !isSaved && player.SavesDisabled ? null : isSaved;
             case { } store:
@@ -51,14 +59,36 @@ public sealed class SharedCoins : ISharedCoins
     private static ISharedAccountStore? GetStore(Player player)
         => player.Account is { IsBot: false, IsTemplate: false, LoginName.Length: > 0 } && !player.IsTemplatePlayer ? SharedAccountStore.Current : null;
 
+    /// <summary>Gets whether <paramref name="player"/> has a recorded starting coin baseline for its current account.</summary>
+    private static bool TryGetKnownBaseline(Player player, out CoinBalances baseline)
+    {
+        var account = player.Account!;
+        if (!player.HasKnownCoinBaseline)
+        {
+            baseline = default;
+            return false;
+        }
+
+        return SharedCoinCoordinator.TryGetBaseline(account, out baseline);
+    }
+
     /// <summary>
-    /// Refuses any shared-coin balance change on stores that do not support two-phase commit with a durable recovery note;
-    /// allows saving non-coin character progress when the coin delta is zero.
+    /// Refuses any shared-coin balance change (or any save with no recorded starting coin baseline) on stores that do not
+    /// support two-phase commit with a durable recovery note; allows saving non-coin character progress when the coin delta is zero.
     /// </summary>
     private static async ValueTask<bool?> RefuseOrSaveWithoutCoinsAsync(ISharedAccountStore store, Player player, Func<ValueTask<bool>> save)
     {
         var account = player.Account!;
-        var delta = CoinBalances.Of(account) - SharedCoinCoordinator.EnsureBaseline(account);
+        if (!TryGetKnownBaseline(player, out var baseline))
+        {
+            player.Logger.LogError(
+                "Refusing save for {Login} because no starting coin baseline is recorded (store {StoreType}).",
+                account.LoginName,
+                store.GetType().Name);
+            return false;
+        }
+
+        var delta = CoinBalances.Of(account) - baseline;
         if (!delta.IsZero)
         {
             player.Logger.LogError(
