@@ -435,8 +435,10 @@ export class AutoPlayExtras {
 
   private syncUltimateHooks(): void {
     const allowTarget = this.isFeatureAllowed('targetPriority');
+    const allowBossFocus = this.isFeatureAllowed('bossFocus');
     this.world.applyUltimateHooks?.({
       targetPriority: allowTarget ? this.settings.targetPriority : 'nearest',
+      bossFocus: allowBossFocus && this.settings.bossFocus,
       prioritizeRareDrops: allowTarget && this.settings.prioritizeRareDrops,
       onKill: () => { this.stats.kills++; },
       onRareDropPicked: () => { this.stats.rarePickups++; },
