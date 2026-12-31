@@ -122,7 +122,7 @@
         }
 
         var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
-        var (ok, err) = await this._service.TrySyncNowAsync(this.PullPackCallback, isVi).ConfigureAwait(false);
+        var (ok, err) = await this._service.TrySyncNowAsync(this.PullPackCallback, isVi);
         if (ok)
         {
             this._vm = this._service.LoadViewModel();

@@ -313,7 +313,7 @@ public sealed class MapStudioLaunchpadService
 
         if (!IsHex16(hostId))
         {
-            return new HubFetchResult(false, null, isVi ? "Mã máy chủ (hostId) không hợp lệ." : "Invalid host identifier (expected 16 hex characters).");
+            return new HubFetchResult(false, null, isVi ? "Mã server (hostId) không hợp lệ." : "Invalid host identifier (expected 16 hex characters).");
         }
 
         if (string.IsNullOrWhiteSpace(accountToken))
@@ -321,7 +321,7 @@ public sealed class MapStudioLaunchpadService
             return new HubFetchResult(
                 false,
                 null,
-                isVi ? "Cần đăng nhập tài khoản chủ máy HNMO Hub trước khi đồng bộ." : "Host sign-in is required on HNMO Hub before syncing.");
+                isVi ? "Cần đăng nhập tài khoản chủ server HNMO Hub trước khi đồng bộ." : "Host sign-in is required on HNMO Hub before syncing.");
         }
 
         if (string.IsNullOrWhiteSpace(hubBaseUrl))
@@ -357,7 +357,7 @@ public sealed class MapStudioLaunchpadService
                 return new HubFetchResult(
                     false,
                     null,
-                    isVi ? "Hub từ chối xác thực chủ máy (401). Hãy đăng nhập lại tài khoản chủ máy." : "Hub rejected host sign-in (401). Sign in as the host again.");
+                    isVi ? "Hub từ chối xác thực chủ server (401). Hãy đăng nhập lại tài khoản chủ server." : "Hub rejected host sign-in (401). Sign in as the host again.");
             }
 
             if (response.StatusCode == HttpStatusCode.Forbidden)
@@ -365,7 +365,7 @@ public sealed class MapStudioLaunchpadService
                 return new HubFetchResult(
                     false,
                     null,
-                    isVi ? "Hub từ chối quyền truy cập (403). Hãy kiểm tra quyền Map Studio của máy chủ." : "Access forbidden by Hub (403). Check Map Studio access for this host.");
+                    isVi ? "Hub từ chối quyền truy cập (403). Hãy kiểm tra quyền Map Studio của server." : "Access forbidden by Hub (403). Check Map Studio access for this host.");
             }
 
             if (response.StatusCode == HttpStatusCode.NotFound)
