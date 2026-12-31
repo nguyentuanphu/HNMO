@@ -359,7 +359,7 @@
         var dbContext = await dataSource.GetContextAsync().ConfigureAwait(false);
         await dbContext.SaveChangesAsync().ConfigureAwait(false);
 
-        this._presetRollback ??= result.Snapshot;
+        this._presetRollback = HubBrainSyncClient.MergeRollbackSnapshots(this._presetRollback, result.Snapshot);
         var rollbackDir = this.ResolveRollbackDirectory();
         if (rollbackDir is not null)
         {

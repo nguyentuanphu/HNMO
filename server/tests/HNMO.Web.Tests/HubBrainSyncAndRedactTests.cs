@@ -233,6 +233,46 @@ public sealed class HubBrainSyncAndRedactTests
         Assert.That(config.ExperienceRate, Is.EqualTo(1.0f));
     }
 
+    [Test]
+    public void SequentialPresets_MergeRollbackSnapshots_AndRestoreAllOriginalValues()
+    {
+        var config = new GameConfiguration
+        {
+            ExperienceRate = 1.0f,
+            MaximumLevel = 400,
+            ShouldDropMoney = true,
+        };
+
+        var p1 = new HubBrainSyncClient.HubPresetEntry(
+            "p1", "weekend-x5", "Weekend x5", "Cuối tuần x5", "", "", "s6.3",
+            new Dictionary<string, double> { ["rates.exp_multiplier"] = 5, ["rates.maximum_level"] = 350 },
+            new Dictionary<string, bool>(),
+            []);
+        var p2 = new HubBrainSyncClient.HubPresetEntry(
+            "p2", "event-x8", "Event x8", "Sự kiện x8", "", "", "s6.3",
+            new Dictionary<string, double> { ["rates.exp_multiplier"] = 8 },
+            new Dictionary<string, bool> { ["drops.should_drop_money"] = false },
+            []);
+
+        var r1 = HubBrainSyncClient.ValidateAndApplyPresetToConfiguration(config, p1, "s6.3");
+        Assert.That(r1.Applied, Is.True);
+        var merged = HubBrainSyncClient.MergeRollbackSnapshots(null, r1.Snapshot!);
+
+        var r2 = HubBrainSyncClient.ValidateAndApplyPresetToConfiguration(config, p2, "s6.3");
+        Assert.That(r2.Applied, Is.True);
+        merged = HubBrainSyncClient.MergeRollbackSnapshots(merged, r2.Snapshot!);
+
+        Assert.That(config.ExperienceRate, Is.EqualTo(8.0f));
+        Assert.That(config.MaximumLevel, Is.EqualTo(350));
+        Assert.That(config.ShouldDropMoney, Is.False);
+
+        var rollback = HubBrainSyncClient.RollbackPresetOnConfiguration(config, merged);
+        Assert.That(rollback.SkippedModifiedKeys, Is.Empty);
+        Assert.That(config.ExperienceRate, Is.EqualTo(1.0f));
+        Assert.That(config.MaximumLevel, Is.EqualTo(400));
+        Assert.That(config.ShouldDropMoney, Is.True);
+    }
+
     private sealed class NeverAnsweringHandler : HttpMessageHandler
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
