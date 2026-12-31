@@ -396,4 +396,171 @@ public class OfflineTradeTests
         protected override ICustomPlugInContainer<IViewPlugIn> CreateViewPlugInContainer() =>
             Mock.Of<ICustomPlugInContainer<IViewPlugIn>>();
     }
+
+    /// <summary>Verifies seller proceeds rounding for 0%, 5%, and 50% sale fees.</summary>
+    [Test]
+    public void SaleFee_RoundsDownSellerProceeds_ForZeroFiveAndFiftyPercent()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(OfflineTradePlugIn.ComputeSellerProceeds(100, 0), Is.EqualTo(100));
+            Assert.That(OfflineTradePlugIn.ComputeSellerProceeds(100, 5), Is.EqualTo(95));
+            Assert.That(OfflineTradePlugIn.ComputeSellerProceeds(19, 5), Is.EqualTo(18));
+            Assert.That(OfflineTradePlugIn.ComputeSellerProceeds(1, 5), Is.EqualTo(0));
+            Assert.That(OfflineTradePlugIn.ComputeSellerProceeds(100, 50), Is.EqualTo(50));
+            Assert.That(OfflineTradePlugIn.ComputeSellerProceeds(101, 50), Is.EqualTo(50));
+            Assert.That(OfflineTradePlugIn.ComputeSellerProceeds(100, 99), Is.EqualTo(50)); // clamped to 50%
+        });
+    }
+
+    /// <summary>Verifies 0%, 5%, and 50% sale fees apply to Zen and coin sales while the seller is offline.</summary>
+    /// <returns>Async task.</returns>
+    [TestCase(0, 1000, 1000)]
+    [TestCase(5, 1000, 950)]
+    [TestCase(50, 1000, 500)]
+    public async ValueTask OfflineSale_AppliesConfiguredFeePercent_ToZenAndCoins_WhileSellerIsOfflineAsync(
+        int feePercent,
+        int priceAmount,
+        int expectedSellerProceeds)
+    {
+        var persistence = new InMemoryPersistenceContextProvider();
+        var baseCtx = persistence.CreateNewContext();
+        var gameConfig = baseCtx.CreateNew<HNMO.Persistence.BasicModel.GameConfiguration>();
+        var mapDef = baseCtx.CreateNew<HNMO.Persistence.BasicModel.GameMapDefinition>();
+        mapDef.Number = 0;
+        mapDef.Name = "Lorencia";
+        mapDef.TerrainData = CreateSafeZoneTerrain();
+        gameConfig.Maps.Add(mapDef);
+        gameConfig.MaximumInventoryMoney = int.MaxValue;
+        gameConfig.MaximumLevel = 400;
+
+        var charClass = baseCtx.CreateNew<HNMO.Persistence.BasicModel.CharacterClass>();
+        charClass.Number = 1;
+        charClass.Name = "Dark Knight";
+        charClass.HomeMap = mapDef;
+        gameConfig.CharacterClasses.Add(charClass);
+
+        var storeDef = baseCtx.CreateNew<HNMO.Persistence.BasicModel.ItemDefinition>();
+        storeDef.Name = "Dragon Sword";
+        storeDef.Width = 1;
+        storeDef.Height = 1;
+        storeDef.Durability = 10;
+        storeDef.MaximumItemLevel = 15;
+        storeDef.IsDroppable = true;
+        storeDef.IsSellableToNpc = true;
+        storeDef.IsTradable = true;
+        storeDef.IsPersonalStoreSellable = true;
+        storeDef.IsStorable = true;
+        gameConfig.Items.Add(storeDef);
+
+        var offTradePlugInCfg = new PlugInConfiguration
+        {
+            TypeId = typeof(OfflineTradePlugIn).GUID,
+            IsActive = true,
+            CustomConfiguration = JsonSerializer.Serialize(new OfflineTradeConfiguration
+            {
+                SafeZoneOnly = false,
+                MinimumLevel = 0,
+                AllowCoinCurrencies = true,
+                SaleFeePercent = feePercent,
+            }),
+        };
+
+        var buyerAcc = baseCtx.CreateNew<HNMO.Persistence.BasicModel.Account>();
+        buyerAcc.LoginName = "buyer";
+        buyerAcc.WCoinC = 5000;
+        var buyerChar = baseCtx.CreateNew<HNMO.Persistence.BasicModel.Character>();
+        buyerChar.Name = "BuyerOne";
+        buyerChar.CharacterClass = charClass;
+        buyerChar.CurrentMap = mapDef;
+        buyerChar.Inventory = baseCtx.CreateNew<HNMO.Persistence.BasicModel.ItemStorage>();
+        buyerChar.Inventory.Money = 5000;
+        buyerAcc.Characters.Add(buyerChar);
+
+        var sellerAcc = baseCtx.CreateNew<HNMO.Persistence.BasicModel.Account>();
+        sellerAcc.LoginName = "seller";
+        sellerAcc.WCoinC = 0;
+        var sellerChar = baseCtx.CreateNew<HNMO.Persistence.BasicModel.Character>();
+        sellerChar.Name = "SellerOff";
+        sellerChar.CharacterClass = charClass;
+        sellerChar.CurrentMap = mapDef;
+        sellerChar.Inventory = baseCtx.CreateNew<HNMO.Persistence.BasicModel.ItemStorage>();
+        sellerChar.Inventory.Money = 0;
+        var shopItem = baseCtx.CreateNew<HNMO.Persistence.BasicModel.Item>();
+        shopItem.Definition = storeDef;
+        shopItem.ItemSlot = InventoryConstants.FirstStoreItemSlotIndex;
+        shopItem.Level = 3;
+        shopItem.Durability = 1;
+        shopItem.StorePrice = 100;
+        sellerChar.Inventory.Items.Add(shopItem);
+        sellerChar.Attributes.Add(new HNMO.Persistence.BasicModel.StatAttribute(Stats.Level, 10));
+        sellerAcc.Characters.Add(sellerChar);
+
+        await baseCtx.SaveChangesAsync().ConfigureAwait(false);
+
+        var mapInitializer = new MapInitializer(gameConfig, new NullLogger<MapInitializer>(), NullDropGenerator.Instance, null);
+        var plugInManager = new PlugInManager([offTradePlugInCfg], new NullLoggerFactory(), null, null);
+        var gameContext = new GameContext(
+            gameConfig,
+            persistence,
+            mapInitializer,
+            new NullLoggerFactory(),
+            plugInManager,
+            NullDropGenerator.Instance,
+            new ConfigurationChangeMediator());
+        mapInitializer.PlugInManager = gameContext.PlugInManager;
+        mapInitializer.PathFinderPool = gameContext.PathFinderPool;
+
+        var buyer = new PersistedTestPlayer(gameContext);
+        await gameContext.AddPlayerAsync(buyer).ConfigureAwait(false);
+        await buyer.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+        var loadedBuyerAccount = await buyer.PersistenceContext.GetAccountByLoginNameAsync("buyer").ConfigureAwait(false);
+        buyer.Account = loadedBuyerAccount;
+        await buyer.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
+        await buyer.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
+        await buyer.SetSelectedCharacterAsync(loadedBuyerAccount!.Characters.Single()).ConfigureAwait(false);
+        buyer.Money = 5000;
+
+        var sellerPlayer = new PersistedTestPlayer(gameContext);
+        await gameContext.AddPlayerAsync(sellerPlayer).ConfigureAwait(false);
+        await sellerPlayer.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+        var loadedSellerAccount = await sellerPlayer.PersistenceContext.GetAccountByLoginNameAsync("seller").ConfigureAwait(false);
+        sellerPlayer.Account = loadedSellerAccount;
+        await sellerPlayer.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
+        await sellerPlayer.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
+        await sellerPlayer.SetSelectedCharacterAsync(loadedSellerAccount!.Characters.Single()).ConfigureAwait(false);
+        sellerPlayer.Money = 0;
+        sellerPlayer.ShopStorage!.StoreOpen = true;
+
+        Assert.That(await OfflineTradePlugIn.TryStartAsync(sellerPlayer).ConfigureAwait(false), Is.True);
+        Assert.That(gameContext.OfflinePlayerManager.TryGetPlayer("seller", out var seller), Is.True);
+        Assert.That(seller, Is.Not.Null);
+
+        // 1. Zen sale while seller is offline
+        var zenExchange = new HNMO.GameLogic.PlayerShopCurrencies.ZenShopCurrencyExchange();
+        using var zenTradeCtx = persistence.CreateNewTradeContext();
+        var zenResult = await zenExchange.TryPayAsync(new HNMO.GameLogic.PlayerShopCurrencies.ShopPurchase(
+            buyer,
+            seller!,
+            new HNMO.GameLogic.PlayerShopCurrencies.ShopPrice(priceAmount),
+            zenTradeCtx)).ConfigureAwait(false);
+        Assert.That(zenResult, Is.EqualTo(HNMO.GameLogic.PlayerShopCurrencies.ShopPaymentResult.Success));
+        Assert.That(buyer.Money, Is.EqualTo(5000 - priceAmount));
+        Assert.That(seller!.Money, Is.EqualTo(expectedSellerProceeds));
+
+        // 2. Coin sale while seller is offline
+        var coinExchange = new HNMO.GameLogic.PlayerShopCurrencies.AccountCoinShopCurrencyExchange();
+        using var coinTradeCtx = persistence.CreateNewTradeContext();
+        var coinResult = await coinExchange.TryPayAsync(new HNMO.GameLogic.PlayerShopCurrencies.ShopPurchase(
+            buyer,
+            seller,
+            new HNMO.GameLogic.PlayerShopCurrencies.ShopPrice(priceAmount, CoinType: HNMO.DataModel.Configuration.CashShopCoinType.WCoinC),
+            coinTradeCtx)).ConfigureAwait(false);
+        Assert.That(coinResult, Is.EqualTo(HNMO.GameLogic.PlayerShopCurrencies.ShopPaymentResult.Success));
+        Assert.That(buyer.Account!.WCoinC, Is.EqualTo(5000 - priceAmount));
+        var grants = await seller.PersistenceContext.GetPendingCashShopCoinGrantsAsync(seller.Account!.GetId()).ConfigureAwait(false);
+        Assert.That(grants.Sum(g => g.Amount), Is.EqualTo(expectedSellerProceeds));
+
+        await gameContext.OfflinePlayerManager.StopAsync("seller").ConfigureAwait(false);
+    }
 }

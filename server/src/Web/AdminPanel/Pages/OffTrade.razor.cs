@@ -32,16 +32,17 @@ public partial class OffTrade : ComponentBase
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
+    private bool _offStoreHubEnabled;
     private string _allowedMapsText = string.Empty;
+
+    [Inject]
+    private IServiceProvider Services { get; set; } = null!;
 
     [Inject]
     private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;
 
     [Inject]
     private IServerProvider ServerProvider { get; set; } = null!;
-
-    [Inject]
-    private PluginWriteOperations PluginOperations { get; set; } = null!;
 
     [Inject]
     private IToastService ToastService { get; set; } = null!;
@@ -77,6 +78,8 @@ public partial class OffTrade : ComponentBase
             var cfg = saved ?? new OfflineTradeConfiguration();
             cfg = JsonSerializer.Deserialize<OfflineTradeConfiguration>(JsonSerializer.Serialize(cfg)) ?? new OfflineTradeConfiguration();
             this._configuration = cfg;
+            this._offStoreHubEnabled = (this.Services.GetService(typeof(EngagementAdminSettingsService)) as EngagementAdminSettingsService)
+                ?.LoadViewModel().OffStoreHubEnabled ?? false;
             this._allowedMapsText = cfg.AllowedMapNumbers is { Count: > 0 }
                 ? string.Join(", ", cfg.AllowedMapNumbers)
                 : string.Empty;
@@ -144,10 +147,13 @@ public partial class OffTrade : ComponentBase
         {
             cfg.MaxDurationHours = Math.Clamp(cfg.MaxDurationHours, 0, 720);
             cfg.OpenFeeZen = Math.Max(0, cfg.OpenFeeZen);
+            cfg.SaleFeePercent = this._offStoreHubEnabled ? Math.Clamp(cfg.SaleFeePercent, 0, 50) : 0;
             cfg.MinimumLevel = Math.Clamp(cfg.MinimumLevel, 1, 1000);
             cfg.AllowedMapNumbers = BufferNpcEngine.ParseShortIdList(this._allowedMapsText);
 
-            await this._edit!.SaveAsync(this.PersistenceContextProvider, this.PluginOperations, cfg, this._isActive).ConfigureAwait(true);
+            var pluginOperations = (this.Services.GetService(typeof(PluginWriteOperations)) as PluginWriteOperations)
+                ?? throw new InvalidOperationException("PluginWriteOperations service is unavailable.");
+            await this._edit!.SaveAsync(this.PersistenceContextProvider, pluginOperations, cfg, this._isActive).ConfigureAwait(true);
 
             this.ToastService.ShowSuccess(this.L("Saved Off-Trade settings.", "Đã lưu cài đặt Treo cửa hàng Offline."));
             await this.LoadAsync().ConfigureAwait(true);

@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlugIns.OfflineTrade;
 
 using System.Runtime.InteropServices;
+using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlayerShopCurrencies;
 using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.PlugIns;
@@ -31,6 +32,53 @@ public sealed class OfflineTradePlugIn :
     /// <returns>The active plug-in, or <c>null</c>.</returns>
     public static OfflineTradePlugIn? Get(IGameContext gameContext) =>
         gameContext.FeaturePlugIns.GetPlugIn<OfflineTradePlugIn>();
+
+    /// <summary>
+    /// Computes the seller's net proceeds after deducting <paramref name="feePercent"/> (0..50),
+    /// rounded down so the seller never receives more than <paramref name="priceAmount"/>.
+    /// </summary>
+    /// <param name="priceAmount">The buyer's gross payment amount.</param>
+    /// <param name="feePercent">The configured fee percentage (clamped to 0..50).</param>
+    /// <returns>The net amount credited to the seller.</returns>
+    public static int ComputeSellerProceeds(int priceAmount, int feePercent)
+    {
+        if (priceAmount <= 0)
+        {
+            return priceAmount;
+        }
+
+        var clampedFee = Math.Clamp(feePercent, 0, 50);
+        if (clampedFee == 0)
+        {
+            return priceAmount;
+        }
+
+        return (int)(((long)priceAmount * (100 - clampedFee)) / 100L);
+    }
+
+    /// <summary>
+    /// Returns the net seller proceeds for a personal store purchase, applying <see cref="OfflineTradeConfiguration.SaleFeePercent"/>
+    /// when the seller is in an active <c>/offtrade</c> session.
+    /// </summary>
+    /// <param name="seller">The seller player.</param>
+    /// <param name="priceAmount">The gross item price.</param>
+    /// <returns>The net amount to credit to <paramref name="seller"/>.</returns>
+    public static int GetSellerProceeds(Player seller, int priceAmount)
+    {
+        if (seller is not OfflinePlayer { IsOffTrade: true })
+        {
+            return priceAmount;
+        }
+
+        var plugIn = Get(seller.GameContext);
+        if (plugIn is null)
+        {
+            return priceAmount;
+        }
+
+        var feePercent = plugIn.Configuration?.SaleFeePercent ?? 0;
+        return ComputeSellerProceeds(priceAmount, feePercent);
+    }
 
     /// <summary>
     /// Attempts to validate, charge the optional Zen fee, and transition <paramref name="player"/> into an offline shop session.
@@ -85,9 +133,12 @@ public sealed class OfflineTradePlugIn :
             return false;
         }
 
+        var feePercent = Math.Clamp(cfg.SaleFeePercent, 0, 50);
+        var feeNoticeEn = feePercent > 0 ? $" Sale fee: {feePercent}% on each sale." : string.Empty;
+        var feeNoticeVi = feePercent > 0 ? $" Phí mỗi giao dịch bán: {feePercent}%." : string.Empty;
         await player.ShowBlueMessageAsync(isVi
-            ? "Đang bật treo cửa hàng offline (/offtrade). Cửa hàng sẽ tiếp tục mở sau khi bạn thoát game."
-            : "Starting offline trade (/offtrade). Your personal shop will stay open while you disconnect.").ConfigureAwait(false);
+            ? $"Đang bật treo cửa hàng offline (/offtrade).{feeNoticeVi} Cửa hàng sẽ tiếp tục mở sau khi bạn thoát game."
+            : $"Starting offline trade (/offtrade).{feeNoticeEn} Your personal shop will stay open while you disconnect.").ConfigureAwait(false);
 
         var characterName = character!.Name;
         var mapNumber = player.CurrentMap?.Definition.Number;
