@@ -448,14 +448,24 @@ public sealed partial class CastleSiegeContext : IEventStateProvider
     }
 
     /// <summary>What the servers of one process have in common.</summary>
-    private sealed class SharedState(ICastleSiegeLeaderLease? lease)
+    private sealed class SharedState
     {
         private readonly Lock _lock = new();
-        private readonly ICastleSiegeLeaderLease? _lease = lease;
-        private bool _hasProcessLease = lease is null;
+        private readonly ICastleSiegeLeaderLease? _lease;
+        private bool _hasProcessLease;
         private int _forcedState = -1;
         private DateTime _firstRegistration;
         private (bool HasCastle, byte Id)? _deciding;
+
+        public SharedState(ICastleSiegeLeaderLease? lease)
+        {
+            this._lease = lease;
+            this._hasProcessLease = lease is null;
+            if (this._lease is not null)
+            {
+                this._lease.LeaseLost += this.OnLeaseLost;
+            }
+        }
 
         public SemaphoreSlim Turn { get; } = new(1);
 
@@ -466,6 +476,11 @@ public sealed partial class CastleSiegeContext : IEventStateProvider
             {
                 lock (this._lock)
                 {
+                    if (this._hasProcessLease && this._lease is not null && !this._lease.IsHeld)
+                    {
+                        this._hasProcessLease = false;
+                    }
+
                     return this._hasProcessLease;
                 }
             }
@@ -477,23 +492,25 @@ public sealed partial class CastleSiegeContext : IEventStateProvider
         /// <summary>Gets or sets the battle of the server which decides.</summary>
         public CastleSiegeBattle? LeadingBattle { get; set; }
 
-        /// <summary>Attempts to acquire the cross-process leader lease if not already held.</summary>
+        /// <summary>Attempts to acquire or verify the cross-process leader lease.</summary>
         /// <returns><c>true</c> if ownership transitioned from unheld to held.</returns>
         public bool EnsureProcessLease()
         {
             lock (this._lock)
             {
-                if (this._lease is null || this._hasProcessLease)
+                if (this._lease is null)
                 {
                     return false;
                 }
 
+                var wasHeld = this._hasProcessLease && this._lease.IsHeld;
                 if (this._lease.TryAcquire())
                 {
                     this._hasProcessLease = true;
-                    return true;
+                    return !wasHeld;
                 }
 
+                this._hasProcessLease = false;
                 return false;
             }
         }
@@ -545,6 +562,14 @@ public sealed partial class CastleSiegeContext : IEventStateProvider
         public void Force(CastleSiegeState state) => Interlocked.Exchange(ref this._forcedState, (int)state);
 
         public CastleSiegeState? TakeForcedState() => Interlocked.Exchange(ref this._forcedState, -1) is var state && state >= 0 ? (CastleSiegeState)state : null;
+
+        private void OnLeaseLost()
+        {
+            lock (this._lock)
+            {
+                this._hasProcessLease = false;
+            }
+        }
     }
 
     private sealed record Lead(CastleSiegePeriod Period, DateTime Seen);

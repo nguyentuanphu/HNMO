@@ -30,6 +30,30 @@ public sealed class CastleSiegeLeaderLease : ICastleSiegeLeaderLease
     }
 
     /// <inheritdoc />
+    public event Action? LeaseLost
+    {
+        add
+        {
+        }
+
+        remove
+        {
+        }
+    }
+
+    /// <inheritdoc />
+    public bool IsHeld
+    {
+        get
+        {
+            lock (this._lock)
+            {
+                return this._stream is not null && !this._disposed;
+            }
+        }
+    }
+
+    /// <inheritdoc />
     public bool TryAcquire()
     {
         lock (this._lock)
