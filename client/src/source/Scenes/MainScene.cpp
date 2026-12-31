@@ -9,6 +9,7 @@
 #include "Engine/Object/EditObjects.h"
 #include "UI/Chat/Chat.h"
 #include "MainScene.h"
+#include "Diagnostics/CrashTelemetryHandoff.h"
 #include "SceneCommon.h"
 #include "Camera/CameraUtility.h"
 #include "Render/Textures/ZzzOpenglUtil.h"
@@ -160,6 +161,7 @@ static void InitializeMainScene()
     // The hero before's master level would count for the new one until the server sends its own.
     gCharacterManager.ForgetHeroMasterLevel();
     SocketClient->ToGameServer()->SendSelectCharacter(MU_C16(CharactersClient[SelectedHero].ID));
+    Diagnostics::GlobalIncidentWatchdog().BeginSelectCharacter(Diagnostics::MonotonicNowMs());
 
     // Remember which character is in play so auto-reconnect can re-select it.
     ReconnectManager::Instance().CacheCharacter(CharactersClient[SelectedHero].ID);
@@ -396,6 +398,19 @@ void MoveMainScene()
     if (CurrentProtocolState == RECEIVE_JOIN_MAP_SERVER)
     {
         EnableMainRender = true;
+        Diagnostics::GlobalIncidentWatchdog().CompleteSelectCharacter();
+    }
+
+    {
+        static std::uint64_t s_lastMainTickMs = 0;
+        const std::uint64_t nowMs = Diagnostics::MonotonicNowMs();
+        if (s_lastMainTickMs != 0 && nowMs >= s_lastMainTickMs)
+        {
+            Diagnostics::GlobalIncidentWatchdog().RecordFrameDeltaMs(
+                nowMs, nowMs - s_lastMainTickMs, EnableMainRender && LoadingWorld <= 30);
+        }
+        s_lastMainTickMs = nowMs;
+        Diagnostics::GlobalIncidentWatchdog().PollTimeouts(nowMs);
     }
 
     if (EnableMainRender == false)
