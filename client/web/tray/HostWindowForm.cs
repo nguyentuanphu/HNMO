@@ -2181,6 +2181,7 @@ internal sealed class HostWindowForm : Form
             this._diagnosticsPoller.GetDisplayText(season) ?? this.T("Loading diagnostics...", "Đang tải chẩn đoán..."),
             8.5f,
             ToColor(this._theme.TextMuted));
+        diagLabel.MaximumSize = new Size(740, 0);
         diagLabel.Visible = this._diagnosticsPoller.IsExpanded(season);
         this._realmDiagnosticsLabels[season] = diagLabel;
         row.AddRow(diagLabel);
