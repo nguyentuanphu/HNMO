@@ -89,6 +89,7 @@ internal sealed class FunClonePurgePostgresTests
             accWithClone.PasswordHash = "hash";
             var ch = ctx.CreateNew<Character>();
             ch.Name = "CloneHero";
+            ch.CharacterClass = gameConfig.CharacterClasses.First();
             ch.Inventory = ctx.CreateNew<ItemStorage>();
             var clonedItem = ctx.CreateNew<Item>();
             clonedItem.Definition = def;
