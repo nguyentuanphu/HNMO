@@ -35,20 +35,9 @@ test('all HUD, menu, and window buttons open, act, or close as on the desktop cl
   await page.waitForTimeout(3_000);
   await expect(page.locator('.rml-main_frame #hud_layout')).toBeVisible(OPEN);
 
-  // 1. Top utility buttons (inside touch-expandable #hudTools): Sound, Guide (i), Options (cog).
-  await expandHudTools(page);
-  const mutedBefore = await page.locator('#soundButton').getAttribute('aria-pressed');
-  await page.locator('#soundButton').click();
-  expect(await page.locator('#soundButton').getAttribute('aria-pressed')).not.toBe(mutedBefore);
-  await page.locator('#soundButton').click();
-
-  await page.locator('#guideButton').click();
-  await expect(page.locator('#guide')).toBeVisible(OPEN);
-  await page.locator('#guide .close').click();
-  await expect(page.locator('#guide')).toBeHidden();
-
-  await expandHudTools(page);
-  await page.locator('#settingsButton').click();
+  // 1. System menu (Esc) holds Options, Switch Character, Language (EN/VN), Report a Bug.
+  await page.keyboard.press('Escape');
+  await page.locator('.rml-sys_menu #btn_option').click();
   const optWin = page.locator('.rml-option_window');
   await expect(optWin.locator('#panel')).toBeVisible(OPEN);
   const visibleOptTabs = optWin.locator('.option-tab-btn:not(.hnmo-left-out)');
