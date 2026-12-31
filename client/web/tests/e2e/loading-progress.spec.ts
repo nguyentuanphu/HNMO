@@ -57,7 +57,7 @@ test('the loading bar follows the real loads of World 74, then of the game world
   await page.fill('#username', 'test0');
   await page.fill('#password', 'test0');
   await page.click('button.primary');
-  await page.waitForSelector('#servers .choice, #characters .choice', { state: 'attached', timeout: 60_000 });
+  await page.waitForSelector('#stageServers .server-row:not(.server-row-sizer), #characters .choice', { state: 'attached', timeout: 60_000 });
 
   // While World 74 comes, no plain list and no login form: the background and the bar only (owner 2026-11-28).
   await expect(page.locator('.loading-progress #progress_back')).toBeVisible({ timeout: 30_000 });
@@ -71,7 +71,7 @@ test('the loading bar follows the real loads of World 74, then of the game world
   await expect(page.locator('.loading-progress')).toHaveCount(0, { timeout: 10_000 });
 
   if (await page.isVisible('#stageServers .server-row:not(.server-row-sizer) >> nth=0')) await page.locator('#stageServers .server-row:not(.server-row-sizer)').first().click();
-  else if (await page.isVisible('#servers .choice >> nth=0')) await page.click('#servers .choice >> nth=0');
+  else if (await page.isVisible('#stageServers .server-row:not(.server-row-sizer) >> nth=0')) await page.click('#stageServers .server-row:not(.server-row-sizer) >> nth=0');
   await page.waitForSelector('#characters .choice', { timeout: 60_000 });
   await page.click('#characters .choice >> nth=0');
 

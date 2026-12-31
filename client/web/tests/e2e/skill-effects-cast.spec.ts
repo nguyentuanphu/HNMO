@@ -52,7 +52,7 @@ async function enter(page: Page, account: string, slot: number): Promise<void> {
   // HNMO_SEASON_COLUMN=s9 (or arena) plays on the first server of that season's column.
   const column = process.env.HNMO_SEASON_COLUMN;
   if (column) await page.click(`.season-${column} .choice >> nth=0`, { timeout: 60_000 });
-  else await page.click('.season-column .choice >> nth=0').catch(() => page.click('#servers .choice >> nth=0'));
+  else await page.click('.season-column .choice >> nth=0').catch(() => page.click('#stageServers .server-row:not(.server-row-sizer) >> nth=0'));
   await page.waitForSelector('#characters .choice', { timeout: 120_000 });
   await page.click(`#characters .choice >> nth=${slot}`);
   await page.waitForFunction(() => (window as unknown as { __viewerReady?: boolean }).__viewerReady, null, { timeout: 240_000 });

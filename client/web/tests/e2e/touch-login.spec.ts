@@ -21,8 +21,8 @@ test('the login works on a phone held sideways; touch buttons only in the world'
   await connect.scrollIntoViewIfNeeded();
   await expect(connect).toBeInViewport();
   await connect.tap();
-  await page.waitForSelector('#servers .choice, #characters .choice', { timeout: 60_000 });
-  if (await page.isVisible('#servers .choice')) await page.tap('#servers .choice >> nth=0');
+  await page.waitForSelector('#stageServers .server-row:not(.server-row-sizer), #characters .choice', { timeout: 60_000 });
+  if (await page.isVisible('#stageServers .server-row:not(.server-row-sizer)')) await page.tap('#stageServers .server-row:not(.server-row-sizer) >> nth=0');
   await page.waitForSelector('#characters .choice', { timeout: 60_000 });
   await page.tap('#characters .choice >> nth=0');
   await page.waitForFunction(() => (window as unknown as { __viewerReady?: boolean }).__viewerReady, null, { timeout: 180_000 });

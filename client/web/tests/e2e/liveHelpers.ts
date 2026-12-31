@@ -420,33 +420,24 @@ export async function enterSeasonAccount(
   await page.fill('#username', account);
   await page.fill('#password', account);
   await page.click('button.primary');
-  await page.waitForSelector('.season-column .choice, #servers .choice, #characters .choice', { timeout: 120_000 });
+  await page.waitForSelector('#stageServers .server-row:not(.server-row-sizer), #characters .choice', { timeout: 120_000 });
 
   const requested = (seasonOverride ?? process.env.HNMO_SEASON_COLUMN)?.trim().toLowerCase();
-  if (requested === 's9' || requested === 'arena' || requested === 'classic') {
-    const colBtn = page.locator(`.season-${requested} .choice`).first();
-    if (requested === 'classic') {
-      const hasClassicCol = await colBtn.isVisible({ timeout: 5_000 }).catch(() => false);
-      if (hasClassicCol) {
-        await colBtn.click();
-      } else {
-        const hasClassicSection = await page.locator('.season-classic').count();
-        expect(hasClassicSection, 'Classic column mounted without any open Classic server choice').toBe(0);
-        const s6Btn = page.locator('.season-s6 .choice').first();
-        const fallback = (await s6Btn.isVisible().catch(() => false))
-          ? s6Btn
-          : page.locator('#servers .choice').first();
-        await expect(fallback, 'Classic server choice must be visible').toBeVisible({ timeout: 90_000 });
-        await fallback.click();
-      }
-    } else {
-      await expect(colBtn, `server column .season-${requested} must have an open server`).toBeVisible({ timeout: 90_000 });
-      await colBtn.click();
+  const stageRows = page.locator('#stageServers .server-row:not(.server-row-sizer)');
+  if (await stageRows.first().isVisible().catch(() => false)) {
+    const groupText = requested === 's9'
+      ? /Season 9|\(S9\)/i
+      : requested === 'arena'
+        ? /Arena|Đấu trường/i
+        : requested === 'classic'
+          ? /Classic|0\.97/i
+          : /Season 6\.3|\(S6/i;
+    const groupBtn = page.locator('#stageServers .server-group-btn', { hasText: groupText }).first();
+    if (await groupBtn.isVisible().catch(() => false)) {
+      await groupBtn.click();
     }
-  } else if (await page.locator('.season-s6 .choice').first().isVisible().catch(() => false)) {
-    await page.locator('.season-s6 .choice').first().click();
-  } else if (await page.locator('#servers .choice').first().isVisible().catch(() => false)) {
-    await page.locator('#servers .choice').first().click();
+    await expect(stageRows.first(), `3D server window #stageServers must show an open server${requested ? ` for ${requested}` : ''}`).toBeVisible({ timeout: 90_000 });
+    await stageRows.first().click();
   }
 
   await page.waitForSelector('#characters .choice', { timeout: 120_000 });

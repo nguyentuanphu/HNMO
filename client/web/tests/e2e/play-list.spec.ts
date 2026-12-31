@@ -72,12 +72,12 @@ async function loginToRealm(page: Page, account: string, realm: SeasonColumn): P
   await page.fill('#username', account);
   await page.fill('#password', account);
   await page.click('button.primary');
-  await page.waitForSelector('.season-column .choice, #servers .choice, #characters .choice', { timeout: 120_000 });
+  await page.waitForSelector('#stageServers .server-row:not(.server-row-sizer), #characters .choice', { timeout: 120_000 });
 
   if (realm === 's6') {
     const s6 = page.locator('.season-s6 .choice').first();
     if (await s6.isVisible().catch(() => false)) await s6.click();
-    else await page.locator('#servers .choice').first().click();
+    else await page.locator('#stageServers .server-row:not(.server-row-sizer)').first().click();
   } else {
     const col = page.locator(`.season-${realm} .choice`).first();
     await expect(col, `realm column .season-${realm} must be open`).toBeVisible({ timeout: 90_000 });

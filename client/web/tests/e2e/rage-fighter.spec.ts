@@ -41,8 +41,8 @@ async function enterAsFighter(page: Page): Promise<void> {
   await page.fill('#username', 'testgm2');
   await page.fill('#password', 'testgm2');
   await page.click('button.primary');
-  await page.waitForSelector('#servers .choice, #characters .choice', { timeout: 60_000 });
-  if (await page.isVisible('#servers .choice')) await page.click('#servers .choice >> nth=0');
+  await page.waitForSelector('#stageServers .server-row:not(.server-row-sizer), #characters .choice', { timeout: 60_000 });
+  if (await page.isVisible('#stageServers .server-row:not(.server-row-sizer)')) await page.click('#stageServers .server-row:not(.server-row-sizer) >> nth=0');
   await page.waitForSelector('#characters .choice', { timeout: 60_000 });
   await page.click('#characters .choice:has-text("testgm2Rf")');
   await page.waitForFunction(() => (window as unknown as { __viewerReady?: boolean }).__viewerReady, null, { timeout: 180_000 });

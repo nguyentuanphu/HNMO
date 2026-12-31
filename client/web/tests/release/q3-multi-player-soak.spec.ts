@@ -211,9 +211,9 @@ test('Q3: 600s soak with 4+ browser sessions, bots, party EXP share, trade, chat
       await excessPage.fill('#username', excessAccount);
       await excessPage.fill('#password', excessAccount);
       await excessPage.click('button.primary');
-      await excessPage.waitForSelector('#servers .choice, #characters .choice, #loginError:not([hidden])', { timeout: 90_000 });
-      if (await excessPage.isVisible('#servers .choice >> nth=0')) {
-        await excessPage.click('#servers .choice >> nth=0');
+      await excessPage.waitForSelector('#stageServers .server-row:not(.server-row-sizer), #characters .choice, #loginError:not([hidden])', { timeout: 90_000 });
+      if (await excessPage.isVisible('#stageServers .server-row:not(.server-row-sizer) >> nth=0')) {
+        await excessPage.click('#stageServers .server-row:not(.server-row-sizer) >> nth=0');
       }
       await expect(excessPage.locator('#loginError, .login-error')).toContainText(/limit|per-IP|connection|giới hạn|No answer from the server \(packet f1 1\)/i, { timeout: 60_000 });
       await expect(excessPage.locator('#characters .choice')).toHaveCount(0);

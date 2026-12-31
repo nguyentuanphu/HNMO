@@ -72,8 +72,8 @@ async function routeRelay(page: Page): Promise<Relay> {
 /** Enters as a player does: with the website's ticket (no login form), the first server and character. */
 async function enterWithTicket(page: Page, account: string): Promise<void> {
   await page.goto(`/index.html#ticket=entry-fixture&account=${account}`);
-  await page.waitForSelector('#servers .choice, #characters .choice', { timeout: 120_000 });
-  if (await page.isVisible('#servers .choice >> nth=0')) await page.click('#servers .choice >> nth=0');
+  await page.waitForSelector('#stageServers .server-row:not(.server-row-sizer), #characters .choice', { timeout: 120_000 });
+  if (await page.isVisible('#stageServers .server-row:not(.server-row-sizer) >> nth=0')) await page.click('#stageServers .server-row:not(.server-row-sizer) >> nth=0');
   await page.waitForSelector('#characters .choice', { timeout: 120_000 });
   await page.click('#characters .choice >> nth=0');
   await page.waitForFunction(() => (window as unknown as Win).__viewerReady, null, { timeout: 180_000 });
@@ -180,7 +180,7 @@ test('the tries go on until Cancel; with a valid website session Cancel lands on
 
   await Promise.all([page.waitForEvent('load', { timeout: 30_000 }), box.locator('#cancel').click()]);
   expect(tickets).toBe(1);
-  await page.waitForSelector('#servers .choice', { state: 'attached', timeout: 60_000 });
+  await page.waitForSelector('#stageServers .server-row:not(.server-row-sizer)', { state: 'attached', timeout: 60_000 });
   await expect(page.locator('.reconnect-dialog')).toHaveCount(0);
   await expect(page.locator('#username')).toBeHidden();
   expect(await page.evaluate(() => (window as unknown as Win).__viewerReady ?? false)).toBe(false);
@@ -279,6 +279,6 @@ test('Cancel with the website unreachable says so and Retry asks again', async (
   await expect(unreachable.locator('#gcd_btn_primary')).toBeVisible({ timeout: 30_000 });
   reachable = true;
   await Promise.all([page.waitForEvent('load', { timeout: 30_000 }), unreachable.locator('#gcd_btn_primary').click()]);
-  await page.waitForSelector('#servers .choice', { state: 'attached', timeout: 60_000 });
+  await page.waitForSelector('#stageServers .server-row:not(.server-row-sizer)', { state: 'attached', timeout: 60_000 });
   expect(await page.evaluate(() => (window as unknown as Win).__viewerReady ?? false)).toBe(false);
 });

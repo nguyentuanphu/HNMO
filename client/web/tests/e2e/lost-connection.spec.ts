@@ -112,7 +112,7 @@ test('the account stays signed in elsewhere: the tries end and the question says
   await expect(question(page)).toContainText('Is the game open on another device?');
   await picture(page, 'signed-in-elsewhere', ['.connection-lost #gcd_btn_primary']);
   await question(page).locator('#gcd_btn_secondary').click();
-  await page.waitForSelector('#servers .choice', { state: 'attached', timeout: 60_000 });
+  await page.waitForSelector('#stageServers .server-row:not(.server-row-sizer)', { state: 'attached', timeout: 60_000 });
   await expect(question(page)).toHaveCount(0);
 });
 
@@ -134,7 +134,7 @@ test('the server cannot be reached on the way in: plain words, and back to the s
   await expect(page.locator('#loginError')).not.toContainText('relay');
   await picture(page, 'way-in', ['.connection-lost #gcd_btn_primary']);
   await question(page).locator('#gcd_btn_primary').click();
-  await page.waitForSelector('#servers .choice', { state: 'attached', timeout: 60_000 });
+  await page.waitForSelector('#stageServers .server-row:not(.server-row-sizer)', { state: 'attached', timeout: 60_000 });
 });
 
 for (const language of LANGUAGES) {

@@ -78,8 +78,8 @@ test('two seasons: every world button and its season label are readable, nothing
   await page.fill('#username', account);
   await page.fill('#password', account);
   await page.click('button.primary');
-  await page.waitForSelector('#servers .choice, #characters .choice', { timeout: 60_000 });
-  test.skip(!(await page.isVisible('#servers .choice >> nth=0')), 'the server lists one game server: no choice to make');
+  await page.waitForSelector('#stageServers .server-row:not(.server-row-sizer), #characters .choice', { timeout: 60_000 });
+  test.skip(!(await page.isVisible('#stageServers .server-row:not(.server-row-sizer) >> nth=0')), 'the server lists one game server: no choice to make');
   await expect(page.locator('body.stage-world')).toHaveCount(1, { timeout: 120_000 });
   const groups = page.locator('#stageServers .server-group-btn');
   await expect(groups.first()).toBeVisible({ timeout: 30_000 });

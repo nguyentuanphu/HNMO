@@ -88,7 +88,7 @@ test('server choice stays clickable when the 3D stage fails to load', async ({ p
   await page.fill('#password', 'test1');
   await page.click('button.primary');
 
-  const firstServer = page.locator('#servers .choice').first();
+  const firstServer = page.locator('#stageServers .server-row:not(.server-row-sizer)').first();
   await expect(firstServer).toBeVisible({ timeout: 60_000 });
   await firstServer.click();
 
@@ -116,7 +116,7 @@ test('website account.html sign-in -> Play -> server -> character -> world (when
   await page.click('#playNowButton');
   await page.waitForURL('**/index.html**');
 
-  const firstServer = page.locator('#servers .choice').first();
+  const firstServer = page.locator('#stageServers .server-row:not(.server-row-sizer)').first();
   await expect(firstServer).toBeVisible({ timeout: 60_000 });
   await firstServer.click();
 

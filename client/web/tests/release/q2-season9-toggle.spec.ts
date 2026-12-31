@@ -112,7 +112,7 @@ test('Q2: R1 turning Season 9 on, restarting, logging into both realms, and turn
     await page.fill('#username', account);
     await page.fill('#password', account);
     await page.click('button.primary');
-    await page.waitForSelector('#servers .choice, #characters .choice', { timeout: 60_000 });
+    await page.waitForSelector('#stageServers .server-row:not(.server-row-sizer), #characters .choice', { timeout: 60_000 });
     await expect(page.locator('#servers .season-s9 .choice')).toHaveCount(0);
     await enterWorld(page, account);
 

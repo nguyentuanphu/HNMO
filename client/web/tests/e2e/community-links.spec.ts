@@ -13,7 +13,7 @@ test('F3: stage and server choice show discreet HNMO + Facebook links, hidden in
   await page.fill('#username', 'test400');
   await page.fill('#password', 'test400');
   await page.click('button.primary');
-  await page.waitForSelector('#servers .choice, #characters .choice', { timeout: 60_000 });
+  await page.waitForSelector('#stageServers .server-row:not(.server-row-sizer), #characters .choice', { timeout: 60_000 });
 
   const webLink = page.locator('#hnmoStageWebsite');
   const fbLink = page.locator('#hnmoStageFacebook');

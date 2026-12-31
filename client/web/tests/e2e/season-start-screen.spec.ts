@@ -24,18 +24,18 @@ for (const language of ['en', 'vi'] as const) {
     await page.fill('#username', 'test8');
     await page.fill('#password', 'test8');
     await page.click('button.primary');
-    await page.waitForSelector('#servers .choice, #characters .choice', { timeout: 60_000 });
-    test.skip(!(await page.isVisible('#servers .choice')), 'The connect server lists one game server: the start screen is skipped.');
+    await page.waitForSelector('#stageServers .server-row:not(.server-row-sizer), #characters .choice', { timeout: 60_000 });
+    test.skip(!(await page.isVisible('#stageServers .server-row:not(.server-row-sizer)')), 'The connect server lists one game server: the start screen is skipped.');
 
     const s6 = page.locator('#servers .season-column.season-s6');
     const s9 = page.locator('#servers .season-column.season-s9');
     // Every server is in its world's column, and the first button is still a Season 6.3 server (in both screens: over
     // World 74 the list stays as the server choice's hooks).
-    const total = await page.locator('#servers .choice').count();
+    const total = await page.locator('#stageServers .server-row:not(.server-row-sizer)').count();
     expect(await s6.locator('.choice').count() + await s9.locator('.choice').count()).toBe(total);
     await expect(s6.locator('.choice .season-badge')).toHaveCount(0); // the column says the season
     if (await s9.locator('.choice').count() > 0) await expect(s9.locator('.choice').first()).toContainText(language === 'vi' ? 'Thế giới mới' : 'New world');
-    await expect(page.locator('#servers .choice').first()).toContainText(language === 'vi' ? 'Cổ điển' : 'Classic');
+    await expect(page.locator('#stageServers .server-row:not(.server-row-sizer)').first()).toContainText(language === 'vi' ? 'Cổ điển' : 'Classic');
 
     // Over World 74 (C step 2) the server choice window shows the two worlds as its groups; the plain list's columns,
     // headings and layout below are the screen only without the 3D stage (no WebGL).

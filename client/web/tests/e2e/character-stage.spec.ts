@@ -11,8 +11,8 @@ async function toCharacters(page: Page, account: string): Promise<void> {
   await page.fill('#username', account);
   await page.fill('#password', account);
   await page.click('button.primary');
-  await page.waitForSelector('#servers .choice, #characters .choice', { timeout: 60_000 });
-  if (await page.isVisible('#servers .choice >> nth=0')) await page.click('#servers .choice >> nth=0');
+  await page.waitForSelector('#stageServers .server-row:not(.server-row-sizer), #characters .choice', { timeout: 60_000 });
+  if (await page.isVisible('#stageServers .server-row:not(.server-row-sizer) >> nth=0')) await page.click('#stageServers .server-row:not(.server-row-sizer) >> nth=0');
   await page.waitForSelector('#characters .choice', { timeout: 60_000 });
 }
 

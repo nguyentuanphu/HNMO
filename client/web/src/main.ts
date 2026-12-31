@@ -2238,7 +2238,7 @@ function chooseServerOnStage(source: RealmServers<SeasonServer>): Promise<Season
 
 /** Closes the server choice's window (also when quick play answered the choice instead). */
 let serverSelectClose: (() => void) | null = null;
-/** Closes only the server choice's window over the stage; the plain list keeps taking clicks. */
+/** Closes only the server choice's window over the 3D stage. */
 let serverSelectStageGone: (() => void) | null = null;
 /** Retries opening the 3D stage and its active window after a stage load failure. */
 let stageRetryHook: (() => void) | null = null;
@@ -2299,9 +2299,7 @@ function serverSelectGroups(source: RealmServers<SeasonServer>, vi: boolean): Se
  *  (rml.ts picks each S9 window's frame via currentSeason() === 's9' && hasSeasonNineFrame(name));
  *  Classic 0.97d uses 'classic'; Season 6.3 and Arena explicitly use 'legacy'. */
 function themeForSeason(season: SeasonKey | 'arena'): 'classic' | 'legacy' {
-  if (season === 'classic') return 'classic';
-  if (season === 'arena') return 'legacy';
-  return 'legacy';
+  return season === 'classic' ? 'classic' : 'legacy';
 }
 
 /** Logs in to the picked server and plays: the character choice, then the world. */

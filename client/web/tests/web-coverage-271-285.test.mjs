@@ -177,7 +177,6 @@ test('280 loadSettings parses valid overrides, falls back on invalid/corrupt val
   const { storage } = installGlobals();
   const def = loadSettings();
   assert.equal(def.uiSize, 100);
-  assert.equal(def.plainScreens, false);
 
   storage.setItem('hnmo.settings', JSON.stringify({
     quality: { renderScale: 0.75, fpsCap: 30, viewDistance: 8, effects: false },
@@ -195,7 +194,7 @@ test('280 loadSettings parses valid overrides, falls back on invalid/corrupt val
   assert.equal(loaded.quality.fpsCap, 30);
   assert.equal(loaded.quality.effects, false);
   assert.equal(loaded.uiSize, 125);
-  assert.equal(loaded.plainScreens, true);
+  assert.equal('plainScreens' in loaded, false);
   assert.equal(loaded.groundNames, true);
 
   storage.setItem('hnmo.settings', '{bad-json');

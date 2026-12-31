@@ -32,9 +32,9 @@ test('320 px: the server choice, the character stage and its create and delete d
   await page.fill('#username', 'test3');
   await page.fill('#password', 'test3');
   await page.click('button.primary');
-  await page.waitForSelector('#servers .choice, #characters .choice', { timeout: 60_000 });
+  await page.waitForSelector('#stageServers .server-row:not(.server-row-sizer), #characters .choice', { timeout: 60_000 });
 
-  if (await page.isVisible('#servers .choice >> nth=0')) {
+  if (await page.isVisible('#stageServers .server-row:not(.server-row-sizer) >> nth=0')) {
     await expect(page.locator('body.stage-world')).toHaveCount(1, { timeout: 120_000 });
     const rows = page.locator('#stageServers .server-row:not(.server-row-sizer)');
     await expect(rows.first()).toBeVisible({ timeout: 30_000 });

@@ -13,8 +13,8 @@ async function logIn(page: Page, account: string): Promise<void> {
   await page.fill('#username', account);
   await page.fill('#password', account);
   await page.click('button.primary');
-  await page.waitForSelector('#servers .choice, #characters .choice', { timeout: 60_000 });
-  test.skip(!(await page.isVisible('#servers .choice >> nth=0')), 'the server lists one game server: no choice to make');
+  await page.waitForSelector('#stageServers .server-row:not(.server-row-sizer), #characters .choice', { timeout: 60_000 });
+  test.skip(!(await page.isVisible('#stageServers .server-row:not(.server-row-sizer) >> nth=0')), 'the server lists one game server: no choice to make');
 }
 
 test('the server choice shows over world 74 and leads into the character stage without loading the world again', async ({ page }) => {
@@ -38,7 +38,7 @@ test('the server choice shows over world 74 and leads into the character stage w
   await expect(groups.first()).toHaveClass(/checked/);
   await expect(page.locator('#stageServers #server_col')).toBeVisible();
   // The plain list is still there, as hooks.
-  expect((await page.locator('#servers .choice').first().boundingBox())?.width ?? 0).toBeLessThanOrEqual(2);
+  expect((await page.locator('#stageServers .server-row:not(.server-row-sizer)').first().boundingBox())?.width ?? 0).toBeLessThanOrEqual(2);
   await expect(page.locator('#servers .seasons-title')).toBeHidden();
 
   // The group's servers, each with its ten-segment load bar, and the game's own text (no host text): season and hint.

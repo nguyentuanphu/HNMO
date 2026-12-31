@@ -102,7 +102,7 @@ test('the Arena stops after the ticket but before the reload finds it: an error 
   await page.locator('#arena-go').click();
   await expect(page.locator('#loginError')).toContainText(/not available|không còn/, { timeout: 120_000 });
   expect(await page.locator('#characters .choice').count(), 'no character list of another server').toBe(0);
-  expect(await page.locator('#servers .choice').count(), 'not the server choice with the ticket').toBe(0);
+  expect(await page.locator('#stageServers .server-row:not(.server-row-sizer)').count(), 'not the server choice with the ticket').toBe(0);
   expect(await page.locator('.reconnect-dialog').count()).toBe(0);
   evidence('discovery.arena_stopped_after_ticket', { loginErrorShown: true });
 });

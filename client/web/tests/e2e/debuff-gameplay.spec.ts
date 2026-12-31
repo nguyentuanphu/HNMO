@@ -140,7 +140,7 @@ test('real server debuff skill (Ice or Poison) sends MagicEffectStatus to the cl
   await page.fill('#username', 'testgm');
   await page.fill('#password', 'testgm');
   await page.click('button.primary');
-  await page.waitForSelector('#servers .choice, #characters .choice', { timeout: 60_000 });
+  await page.waitForSelector('#stageServers .server-row:not(.server-row-sizer), #characters .choice', { timeout: 60_000 });
   const column = process.env.HNMO_SEASON_COLUMN;
   const server = column ? `#servers .season-${column} .choice >> nth=0` : '#servers .choice >> nth=0';
   if (await page.isVisible(server)) await page.click(server);

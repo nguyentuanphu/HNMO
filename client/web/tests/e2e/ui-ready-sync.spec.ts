@@ -105,8 +105,8 @@ test('essential UI is mounted in the synchronous __viewerReady snapshot when RML
   await page.fill('#username', 'test7');
   await page.fill('#password', 'test7');
   await page.click('button.primary');
-  await page.waitForSelector('#servers .choice, #characters .choice', { timeout: 60_000 });
-  if (await page.isVisible('#servers .choice >> nth=0')) await page.click('#servers .choice >> nth=0');
+  await page.waitForSelector('#stageServers .server-row:not(.server-row-sizer), #characters .choice', { timeout: 60_000 });
+  if (await page.isVisible('#stageServers .server-row:not(.server-row-sizer) >> nth=0')) await page.click('#stageServers .server-row:not(.server-row-sizer) >> nth=0');
   await page.waitForSelector('#characters .choice', { timeout: 60_000 });
   await page.click('#characters .choice >> nth=0');
 
@@ -194,8 +194,8 @@ test('transient 5xx on essential RML hides loading screen, shows error, and retr
   await page.fill('#username', 'test7');
   await page.fill('#password', 'test7');
   await page.click('button.primary');
-  await page.waitForSelector('#servers .choice, #characters .choice', { timeout: 60_000 });
-  if (await page.isVisible('#servers .choice >> nth=0')) await page.click('#servers .choice >> nth=0');
+  await page.waitForSelector('#stageServers .server-row:not(.server-row-sizer), #characters .choice', { timeout: 60_000 });
+  if (await page.isVisible('#stageServers .server-row:not(.server-row-sizer) >> nth=0')) await page.click('#stageServers .server-row:not(.server-row-sizer) >> nth=0');
   await page.waitForSelector('#characters .choice', { timeout: 60_000 });
   await page.click('#characters .choice >> nth=0');
 
@@ -208,8 +208,8 @@ test('transient 5xx on essential RML hides loading screen, shows error, and retr
   // Clear fault and retry login -> succeeds cleanly.
   failMainFrame = false;
   await page.click('button.primary');
-  await page.waitForSelector('#servers .choice, #characters .choice', { timeout: 60_000 });
-  if (await page.isVisible('#servers .choice >> nth=0')) await page.click('#servers .choice >> nth=0');
+  await page.waitForSelector('#stageServers .server-row:not(.server-row-sizer), #characters .choice', { timeout: 60_000 });
+  if (await page.isVisible('#stageServers .server-row:not(.server-row-sizer) >> nth=0')) await page.click('#stageServers .server-row:not(.server-row-sizer) >> nth=0');
   await page.waitForSelector('#characters .choice', { timeout: 60_000 });
   await page.click('#characters .choice >> nth=0');
   await page.waitForFunction(() => Boolean((window as unknown as SyncWin).__viewerReady), null, { timeout: 180_000 });
@@ -289,8 +289,8 @@ test('dropping game socket while essential RML is held on entry and resume recov
   await page.fill('#username', 'test2');
   await page.fill('#password', 'test2');
   await page.click('button.primary');
-  await page.waitForSelector('#servers .choice, #characters .choice', { timeout: 60_000 });
-  if (await page.isVisible('#servers .choice >> nth=0')) await page.click('#servers .choice >> nth=0');
+  await page.waitForSelector('#stageServers .server-row:not(.server-row-sizer), #characters .choice', { timeout: 60_000 });
+  if (await page.isVisible('#stageServers .server-row:not(.server-row-sizer) >> nth=0')) await page.click('#stageServers .server-row:not(.server-row-sizer) >> nth=0');
   await page.waitForSelector('#characters .choice', { timeout: 60_000 });
   await page.click('#characters .choice >> nth=0');
 

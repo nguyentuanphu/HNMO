@@ -21,17 +21,37 @@ export const VAULT = { firstSlot: 0, columns: 8, rows: 15 };
 const CELL = 20;
 const PANEL_WIDTH = 190;
 
-// Logs in, picks the first server and the first character, and waits until the world is drawn.
+/**
+ * Waits for either the 3D Stage server-select window (#stageServers) or the character choice (#characters).
+ * When #stageServers is open, optionally selects the matching group button (e.g. season/label) and clicks a server row.
+ */
+export async function pickServerInStage(
+  page: Page,
+  options: { groupText?: string | RegExp; serverIndex?: number; timeout?: number } = {},
+): Promise<boolean> {
+  const timeout = options.timeout ?? 60_000;
+  await page.waitForSelector('#stageServers .server-row:not(.server-row-sizer), #characters .choice', { timeout });
+  const stageRow = page.locator('#stageServers .server-row:not(.server-row-sizer)');
+  if (!(await stageRow.first().isVisible().catch(() => false))) return false;
+  if (options.groupText) {
+    const groupBtn = page.locator('#stageServers .server-group-btn', { hasText: options.groupText }).first();
+    if (await groupBtn.isVisible().catch(() => false)) {
+      await groupBtn.click();
+    }
+  }
+  await stageRow.nth(options.serverIndex ?? 0).click();
+  return true;
+}
+
+// Logs in, picks the first server in the 3D stage window (#stageServers) and the first character, and waits until the world is drawn.
 export async function enterWorld(page: Page, account: string): Promise<void> {
   await page.goto('/index.html?devlogin=1');
   await page.fill('#username', account);
   await page.fill('#password', account);
   await page.click('button.primary');
-  await page.waitForSelector('#servers .choice, #characters .choice', { timeout: 60_000 });
-  // HNMO_SEASON_COLUMN=s9 (or arena) picks the first server of that season's column on the start screen; default: the first server.
   const column = process.env.HNMO_SEASON_COLUMN;
-  const server = column ? `#servers .season-${column} .choice >> nth=0` : '#servers .choice >> nth=0';
-  if (await page.isVisible(server)) await page.click(server);
+  const groupText = column === 's9' ? /Season 9|\(S9\)/i : column === 'classic' ? /Classic|0\.97/i : column === 'arena' ? /Arena|Đấu trường/i : undefined;
+  await pickServerInStage(page, { groupText });
   await page.waitForSelector('#characters .choice', { timeout: 60_000 });
   await page.click('#characters .choice >> nth=0');
   await page.waitForFunction(() => (window as unknown as { __viewerReady?: boolean }).__viewerReady, null, { timeout: 180_000 });
