@@ -5,16 +5,14 @@
 namespace HNMO.Tests;
 
 using System.IO;
-using System.Net;
-using System.Net.Http;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Threading;
 using HNMO.Interfaces;
 using HNMO.Startup;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using NUnit.Framework;
@@ -31,6 +29,90 @@ using Org.BouncyCastle.Security;
 [TestFixture]
 public class RemoteAdminWorkerTests
 {
+    private const string Machine = "0123456789abcdef";
+
+    // Made by the hub's own code (enqueue and poll) with a throwaway key.
+    private const string HubKey = """
+        -----BEGIN PUBLIC KEY-----
+        MCowBQYDK2VwAyEA77qcCPHe59dyOUBuDnhPsICLOIgAwd0Y0/Nvo90YNxQ=
+        -----END PUBLIC KEY-----
+        """;
+
+    private const string HubAnswer = """
+        {
+         "ok": true,
+         "hostId": "0123456789abcdef",
+         "commands": [
+          {
+           "schemaVersion": 1,
+           "domain": "HNMO-REMOTE-ADMIN-CMD-V1",
+           "kid": "6312a6b01079e84f",
+           "signatureBase64Url": "MkQgxm7r6tR27p_-VJfyOiAxcl_qkFGZApOx4PJ8C4BWy0GPflx6OpqxuZ9qT6NJdpvht35gcPSf15qhCiqbCA",
+           "signedText": "{\"action\":\"global_notice\",\"commandId\":\"rha_c1feb8ce5c866132\",\"expiresAtUtc\":\"2026-12-30T12:02:00.000Z\",\"hostId\":\"0123456789abcdef\",\"issuedAtUtc\":\"2026-12-30T12:00:00.000Z\",\"nonce\":\"31fa388c769b3b8073813e6b\",\"params\":{\"message\":\"Bảo trì \\\"10 phút\\\" <b> 🎉\"},\"ttlSeconds\":120}",
+           "payload": {
+            "commandId": "rha_c1feb8ce5c866132",
+            "hostId": "0123456789abcdef",
+            "action": "global_notice",
+            "params": {
+             "message": "Bảo trì \"10 phút\" <b> 🎉"
+            },
+            "nonce": "31fa388c769b3b8073813e6b",
+            "ttlSeconds": 120,
+            "issuedAtUtc": "2026-12-30T12:00:00.000Z",
+            "expiresAtUtc": "2026-12-30T12:02:00.000Z"
+           }
+          },
+          {
+           "schemaVersion": 1,
+           "domain": "HNMO-REMOTE-ADMIN-CMD-V1",
+           "kid": "6312a6b01079e84f",
+           "signatureBase64Url": "p1Ba-IIeZAMhz-MYvGduBFOdCbdEdALEH-eKmZGfqS5X0ENWQugojm9_oWwPyOV4LY2Rj2Qrqr83XgtmWoEJDw",
+           "signedText": "{\"action\":\"player_moderation\",\"commandId\":\"rha_39869876b8bc3bf8\",\"expiresAtUtc\":\"2026-12-30T12:02:00.000Z\",\"hostId\":\"0123456789abcdef\",\"issuedAtUtc\":\"2026-12-30T12:00:00.000Z\",\"nonce\":\"8255f81447a472c5067cb3f9\",\"params\":{\"op\":\"kick\",\"reason\":\"spam\",\"target\":\"PlayerOne\"},\"ttlSeconds\":120}",
+           "payload": {
+            "commandId": "rha_39869876b8bc3bf8",
+            "hostId": "0123456789abcdef",
+            "action": "player_moderation",
+            "params": {
+             "op": "kick",
+             "target": "PlayerOne",
+             "reason": "spam"
+            },
+            "nonce": "8255f81447a472c5067cb3f9",
+            "ttlSeconds": 120,
+            "issuedAtUtc": "2026-12-30T12:00:00.000Z",
+            "expiresAtUtc": "2026-12-30T12:02:00.000Z"
+           }
+          },
+          {
+           "schemaVersion": 1,
+           "domain": "HNMO-REMOTE-ADMIN-CMD-V1",
+           "kid": "6312a6b01079e84f",
+           "signatureBase64Url": "vyx-RrzbKPJgxKIlvKBiaY7K9--UfNN5oUkDBodFCcvgFOsk8jpYz6nCByoiYw-T-n2wtFaC5DiZk0JzB1rwCg",
+           "signedText": "{\"action\":\"safe_restart\",\"commandId\":\"rha_1f314577101c7983\",\"expiresAtUtc\":\"2026-12-30T12:02:00.000Z\",\"hostId\":\"0123456789abcdef\",\"issuedAtUtc\":\"2026-12-30T12:00:00.000Z\",\"nonce\":\"b8a472c4bf603ede08023f2d\",\"params\":{\"graceSeconds\":0},\"ttlSeconds\":120}",
+           "payload": {
+            "commandId": "rha_1f314577101c7983",
+            "hostId": "0123456789abcdef",
+            "action": "safe_restart",
+            "params": {
+             "graceSeconds": 0
+            },
+            "nonce": "b8a472c4bf603ede08023f2d",
+            "ttlSeconds": 120,
+            "issuedAtUtc": "2026-12-30T12:00:00.000Z",
+            "expiresAtUtc": "2026-12-30T12:02:00.000Z"
+           }
+          }
+         ]
+        }
+        """;
+
+    private readonly List<(string Step, JsonObject Message)> _sent = [];
+    private Mock<IGameServer> _gameServer = null!;
+    private Mock<IServerRestartService> _restart = null!;
+    private bool _isEnabled;
+    private int _pollStatus;
+    private string _machine = Machine;
+    private JsonNode? _answer;
     private AsymmetricCipherKeyPair _keyPair = null!;
     private byte[] _publicKeyPem = null!;
     private StubTimeProvider _timeProvider = null!;
@@ -39,6 +121,13 @@ public class RemoteAdminWorkerTests
     [SetUp]
     public void SetUp()
     {
+        this._sent.Clear();
+        this._isEnabled = true;
+        this._pollStatus = 200;
+        this._machine = Machine;
+        this._gameServer = new Mock<IGameServer>();
+        this._restart = new Mock<IServerRestartService>();
+        this._restart.Setup(r => r.IsSupported).Returns(true);
         var generator = new Ed25519KeyPairGenerator();
         generator.Init(new Ed25519KeyGenerationParameters(new SecureRandom()));
         this._keyPair = generator.GenerateKeyPair();
@@ -48,230 +137,140 @@ public class RemoteAdminWorkerTests
         this._timeProvider = new StubTimeProvider(new DateTimeOffset(2026, 12, 30, 12, 0, 0, TimeSpan.Zero));
     }
 
-    /// <summary>Ensures default configuration and appsettings.json keep RemoteAdmin disabled fail-closed.</summary>
+    /// <summary>The host's switch decides: off, unreadable or missing settings close the remote control, and nothing is sent.</summary>
+    /// <returns>The task.</returns>
     [Test]
-    public async Task DefaultConfiguration_IsFailClosedOffAndMakesZeroNetworkCallsAsync()
+    public async Task NothingIsSentWhileTheSwitchIsOffAsync()
     {
-        var prevEnv = Environment.GetEnvironmentVariable(RemoteAdminWorker.EnabledEnvironmentVariable);
-        try
-        {
-            Environment.SetEnvironmentVariable(RemoteAdminWorker.EnabledEnvironmentVariable, null);
+        Assert.That(RemoteAdminWorker.IsEnabled(null), Is.False);
+        Assert.That(RemoteAdminWorker.IsEnabled(new HostSettings()), Is.False);
+        Assert.That(RemoteAdminWorker.IsEnabled(new HostSettings { RemoteAdminEnabled = true, IsOldCopy = true }), Is.False);
+        Assert.That(RemoteAdminWorker.IsEnabled(new HostSettings { RemoteAdminEnabled = true }), Is.True);
 
-            var emptyConfig = new ConfigurationBuilder().Build();
-            Assert.That(RemoteAdminWorker.IsEnabled(emptyConfig), Is.False);
+        this._isEnabled = false;
+        var worker = this.CreateWorker(this.Command("c", "status_telemetry"));
+        Assert.That(await worker.PollOnceAsync(CancellationToken.None).ConfigureAwait(false), Is.Zero);
+        Assert.That(this._sent, Is.Empty);
+        Assert.That(worker.CurrentDelay, Is.EqualTo(RemoteAdminWorker.SwitchedOffInterval));
 
-            var appSettingsPath = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
-            if (File.Exists(appSettingsPath))
-            {
-                var appConfig = new ConfigurationBuilder().AddJsonFile(appSettingsPath, optional: false).Build();
-                Assert.That(RemoteAdminWorker.IsEnabled(appConfig), Is.False, "appsettings.json must default RemoteAdmin:Enabled to false.");
-            }
-
-            var handler = new RecordingHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK));
-            using var httpClient = new HttpClient(handler);
-            var worker = this.CreateWorker(emptyConfig, httpClient, "https://hub.example.test");
-
-            var executed = await worker.PollOnceAsync(CancellationToken.None).ConfigureAwait(false);
-            Assert.That(executed, Is.Zero);
-            Assert.That(handler.Requests, Is.Empty);
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable(RemoteAdminWorker.EnabledEnvironmentVariable, prevEnv);
-        }
+        this._isEnabled = true;
+        await worker.PollOnceAsync(CancellationToken.None).ConfigureAwait(false);
+        Assert.That(this._sent, Has.Count.EqualTo(2), "switched on without a restart: a question and an answer");
     }
 
-    /// <summary>Ensures HNMO_DEVELOPER_HUB=off (empty URL) and non-HTTPS URLs fail silently without network calls.</summary>
-    [TestCase("")]
-    [TestCase("http://insecure.example.test")]
-    public async Task DisabledOrNonHttpsHubUrl_FailsSilentlyWithZeroRequestsAsync(string hubUrl)
+    /// <summary>Turned off between two commands, the second one isn't done.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task SwitchingOffStopsTheRestAsync()
     {
-        var handler = new RecordingHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK));
-        using var httpClient = new HttpClient(handler);
-        var worker = this.CreateWorker(EnabledConfig(), httpClient, hubUrl);
-
-        var executed = await worker.PollOnceAsync(CancellationToken.None).ConfigureAwait(false);
-        Assert.That(executed, Is.Zero);
-        Assert.That(handler.Requests, Is.Empty);
+        this._gameServer.Setup(s => s.SendGlobalMessageAsync(It.IsAny<string>(), It.IsAny<MessageType>()))
+            .Callback(() => this._isEnabled = false).Returns(ValueTask.CompletedTask);
+        var worker = this.CreateWorker(
+            this.Command("c1", "global_notice", new { message = "One" }),
+            this.Command("c2", "safe_restart", new { graceSeconds = 0 }));
+        Assert.That(await worker.PollOnceAsync(CancellationToken.None).ConfigureAwait(false), Is.EqualTo(1));
+        this._restart.Verify(r => r.RequestRestartAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    /// <summary>Ensures unreachable Hub fails silently and triggers exponential backoff.</summary>
-    [Test]
-    public async Task UnreachableHub_FailsSilentlyAndIncreasesBackoffAsync()
+    /// <summary>A hub which doesn't answer or refuses is asked less and less often.</summary>
+    /// <param name="status">The hub's status; 0: no answer.</param>
+    /// <returns>The task.</returns>
+    [TestCase(0)]
+    [TestCase(401)]
+    [TestCase(500)]
+    public async Task AFailingHubIsAskedLessOftenAsync(int status)
     {
-        var handler = new RecordingHttpHandler(_ => throw new HttpRequestException("hub unreachable"));
-        using var httpClient = new HttpClient(handler);
-        var worker = this.CreateWorker(EnabledConfig(), httpClient, "https://hub.example.test");
-
-        Assert.That(worker.CurrentDelay, Is.EqualTo(RemoteAdminWorker.ActivePollInterval));
-        var executed = await worker.PollOnceAsync(CancellationToken.None).ConfigureAwait(false);
-        Assert.That(executed, Is.Zero);
+        var worker = this.CreateWorker();
+        this._pollStatus = status;
+        await worker.PollOnceAsync(CancellationToken.None).ConfigureAwait(false);
         Assert.That(worker.CurrentDelay, Is.EqualTo(TimeSpan.FromSeconds(30)));
-
         await worker.PollOnceAsync(CancellationToken.None).ConfigureAwait(false);
         Assert.That(worker.CurrentDelay, Is.EqualTo(TimeSpan.FromSeconds(60)));
     }
 
-    /// <summary>Verifies Ed25519 signature and doc-* keyId prefix enforcement.</summary>
+    /// <summary>What the hub's own code made is understood: the signature, the names, the values, special characters.</summary>
+    /// <returns>The task.</returns>
     [Test]
-    public void Ed25519Verification_AcceptsValidDocKeyAndRejectsTamperedOrNonDocKey()
+    public async Task CommandsMadeByTheHubAreCarriedOutAsync()
     {
-        var worker = this.CreateWorker(EnabledConfig(), new HttpClient(new RecordingHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK))));
-        var payload = this.NewPayload("cmd-1", "status_telemetry", "nonce-1", 60);
-        var validEnvelope = this.SignEnvelope("doc-2026-01", payload);
+        this._publicKeyPem = Encoding.UTF8.GetBytes(HubKey);
+        this._gameServer.Setup(s => s.DisconnectPlayerAsync("PlayerOne")).ReturnsAsync(true);
+        var worker = this.CreateWorker();
+        this._answer = JsonNode.Parse(HubAnswer);
+        Assert.That(await worker.PollOnceAsync(CancellationToken.None).ConfigureAwait(false), Is.EqualTo(3));
 
-        var (parsed, reason) = worker.VerifyAndParseEnvelope(validEnvelope, this._timeProvider.GetUtcNow());
-        Assert.That(parsed, Is.Not.Null);
-        Assert.That(reason, Is.Null);
-
-        var nonDocEnvelope = this.SignEnvelope("licence-2026-01", payload);
-        var (nonDocParsed, nonDocReason) = worker.VerifyAndParseEnvelope(nonDocEnvelope, this._timeProvider.GetUtcNow());
-        Assert.That(nonDocParsed, Is.Null);
-        Assert.That(nonDocReason, Is.EqualTo("invalid_envelope"));
-
-        var tampered = new RemoteAdminSignedEnvelope
-        {
-            KeyId = validEnvelope.KeyId,
-            PayloadBase64 = validEnvelope.PayloadBase64,
-            SignatureBase64 = Convert.ToBase64String(new byte[64]),
-        };
-        var (tamperedParsed, tamperedReason) = worker.VerifyAndParseEnvelope(tampered, this._timeProvider.GetUtcNow());
-        Assert.That(tamperedParsed, Is.Null);
-        Assert.That(tamperedReason, Is.EqualTo("invalid_signature"));
+        this._gameServer.Verify(s => s.SendGlobalMessageAsync("Bảo trì \"10 phút\" <b> 🎉", MessageType.GoldenCenter), Times.Once);
+        this._gameServer.Verify(s => s.DisconnectPlayerAsync("PlayerOne"), Times.Once);
+        this._restart.Verify(r => r.RequestRestartAsync(It.IsAny<CancellationToken>()), Times.Once);
+        var acks = this.Acks();
+        Assert.That(acks.Select(a => a.Status), Is.All.EqualTo("succeeded"));
+        Assert.That(acks.Select(a => a.Nonce), Is.All.Not.Empty);
     }
 
-    /// <summary>Rejects commands with TTL > 120s or expired timestamps.</summary>
+    /// <summary>A command with another key, a changed text, for another computer, or for another purpose isn't taken.</summary>
     [Test]
-    public void TtlValidation_RejectsOver120SecondsAndExpiredCommands()
+    public void ForeignCommandsAreRefused()
     {
-        var worker = this.CreateWorker(EnabledConfig(), new HttpClient(new RecordingHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK))));
+        var worker = this.CreateWorker();
+        var now = this._timeProvider.GetUtcNow();
+        Assert.That(worker.VerifyAndParseEnvelope(this.Command("ok", "status_telemetry"), now).RejectReason, Is.Null);
 
-        var overTtl = this.SignEnvelope("doc-1", this.NewPayload("cmd-ttl", "status_telemetry", "nonce-ttl", 121));
-        var (overParsed, overReason) = worker.VerifyAndParseEnvelope(overTtl, this._timeProvider.GetUtcNow());
-        Assert.That(overParsed, Is.Not.Null);
-        Assert.That(overReason, Is.EqualTo("ttl_exceeded"));
+        var changed = this.Command("c1", "status_telemetry");
+        changed.SignedText = changed.SignedText.Replace("status_telemetry", "safe_restart", StringComparison.Ordinal);
+        Assert.That(worker.VerifyAndParseEnvelope(changed, now), Is.EqualTo(((RemoteAdminCommandPayload?)null, "invalid_signature")));
 
-        var expiredPayload = this.NewPayload("cmd-exp", "status_telemetry", "nonce-exp", 30);
-        expiredPayload.IssuedAtUtc = this._timeProvider.GetUtcNow().AddSeconds(-31);
-        var expiredEnvelope = this.SignEnvelope("doc-1", expiredPayload);
-        var (expParsed, expReason) = worker.VerifyAndParseEnvelope(expiredEnvelope, this._timeProvider.GetUtcNow());
-        Assert.That(expParsed, Is.Not.Null);
-        Assert.That(expReason, Is.EqualTo("expired"));
+        var other = this.Command("c2", "status_telemetry", hostId: "fedcba9876543210");
+        Assert.That(worker.VerifyAndParseEnvelope(other, now), Is.EqualTo(((RemoteAdminCommandPayload?)null, "other_host")));
+
+        var purpose = this.Command("c3", "status_telemetry", domain: "HNMO-FEATURE-POLICY-V1");
+        Assert.That(worker.VerifyAndParseEnvelope(purpose, now).RejectReason, Is.EqualTo("invalid_signature"));
+
+        this._machine = string.Empty;
+        Assert.That(worker.VerifyAndParseEnvelope(this.Command("c4", "status_telemetry"), now).RejectReason, Is.EqualTo("other_host"));
     }
 
-    /// <summary>Rejects replayed nonces fail-closed.</summary>
+    /// <summary>A command counts once and for a short time.</summary>
     [Test]
-    public void NonceReplay_RejectsDuplicateNonce()
+    public void OldAndRepeatedCommandsAreRefused()
     {
-        var worker = this.CreateWorker(EnabledConfig(), new HttpClient(new RecordingHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK))));
-        var envelope = this.SignEnvelope("doc-1", this.NewPayload("cmd-n1", "status_telemetry", "nonce-dup", 60));
-
-        var (_, firstReason) = worker.VerifyAndParseEnvelope(envelope, this._timeProvider.GetUtcNow());
-        Assert.That(firstReason, Is.Null);
-
-        var (secondParsed, secondReason) = worker.VerifyAndParseEnvelope(envelope, this._timeProvider.GetUtcNow());
-        Assert.That(secondParsed, Is.Not.Null);
-        Assert.That(secondReason, Is.EqualTo("nonce_replayed"));
+        var worker = this.CreateWorker();
+        var now = this._timeProvider.GetUtcNow();
+        Assert.That(worker.VerifyAndParseEnvelope(this.Command("c1", "status_telemetry", ttl: 121), now).RejectReason, Is.EqualTo("ttl_exceeded"));
+        Assert.That(worker.VerifyAndParseEnvelope(this.Command("c2", "status_telemetry", ttl: 30), now.AddSeconds(31)).RejectReason, Is.EqualTo("expired"));
+        var command = this.Command("c3", "status_telemetry");
+        Assert.That(worker.VerifyAndParseEnvelope(command, now).RejectReason, Is.Null);
+        Assert.That(worker.VerifyAndParseEnvelope(command, now).RejectReason, Is.EqualTo("nonce_replayed"));
     }
 
-    /// <summary>Rejects unknown actions and posts a rejected ack.</summary>
-    [Test]
-    public async Task UnknownAction_IsRejectedAndAckedAsync()
+    /// <summary>What wasn't done is reported as failed, with the reason.</summary>
+    /// <param name="action">The action.</param>
+    /// <param name="parameters">Its parameters.</param>
+    /// <param name="error">The expected error.</param>
+    /// <returns>The task.</returns>
+    [TestCase("drop_database", "{}", "unknown_action")]
+    [TestCase("event_toggle", "{\"eventId\":\"BloodCastle\",\"enabled\":true}", "not_supported")]
+    [TestCase("player_moderation", "{\"op\":\"unban\",\"target\":\"Somebody\"}", "not_supported")]
+    [TestCase("player_moderation", "{\"op\":\"ban\",\"target\":\"Somebody\"}", "not_online")]
+    [TestCase("player_moderation", "{\"op\":\"kick\",\"target\":\"Somebody\"}", "not_online")]
+    [TestCase("global_notice", "{\"message\":5}", "invalid_parameters")]
+    [TestCase("safe_restart", "{\"graceSeconds\":301}", "invalid_parameters")]
+    public async Task WhatWasNotDoneIsReportedAsFailedAsync(string action, string parameters, string error)
     {
-        var unknownEnvelope = this.SignEnvelope("doc-1", this.NewPayload("cmd-bad", "drop_database", "nonce-bad", 60));
-        var pollJson = JsonSerializer.Serialize(new RemoteAdminPollResponse { Commands = [unknownEnvelope] });
-
-        var handler = new RecordingHttpHandler(req =>
-        {
-            if (req.Method == HttpMethod.Get)
-            {
-                return new HttpResponseMessage(HttpStatusCode.OK)
-                {
-                    Content = new StringContent(pollJson, Encoding.UTF8, "application/json"),
-                };
-            }
-
-            return new HttpResponseMessage(HttpStatusCode.OK);
-        });
-
-        using var httpClient = new HttpClient(handler);
-        var worker = this.CreateWorker(EnabledConfig(), httpClient);
-        var executed = await worker.PollOnceAsync(CancellationToken.None).ConfigureAwait(false);
-
-        Assert.That(executed, Is.Zero);
-        var ackReq = handler.Requests.Single(r => r.Method == HttpMethod.Post);
-        Assert.That(ackReq.Uri, Is.EqualTo("https://hub.example.test/api/remote-admin/ack"));
-        var ack = JsonSerializer.Deserialize<RemoteAdminAckRequest>(ackReq.Body!)!;
-        Assert.That(ack.CommandId, Is.EqualTo("cmd-bad"));
-        Assert.That(ack.Status, Is.EqualTo("rejected"));
-        Assert.That(ack.Reason, Is.EqualTo("unknown_action"));
+        var worker = this.CreateWorker(this.Command("c", action, JsonNode.Parse(parameters)));
+        Assert.That(await worker.PollOnceAsync(CancellationToken.None).ConfigureAwait(false), Is.Zero);
+        var ack = this.Acks().Single();
+        Assert.That((ack.Status, ack.Error), Is.EqualTo(("failed", error)));
+        this._restart.Verify(r => r.RequestRestartAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    /// <summary>Executes all 5 allowlisted actions, resets active poll delay, and posts executed acks.</summary>
+    /// <summary>The name of an account works too when no character has it.</summary>
+    /// <returns>The task.</returns>
     [Test]
-    public async Task AllowlistedActions_ExecuteAndPostExecutedAcksAsync()
+    public async Task KickAlsoTakesAnAccountAsync()
     {
-        var gameServerMock = new Mock<IGameServer>();
-        gameServerMock.Setup(s => s.SendGlobalMessageAsync(It.IsAny<string>(), It.IsAny<MessageType>())).Returns(ValueTask.CompletedTask);
-        gameServerMock.Setup(s => s.DisconnectPlayerAsync("PlayerOne")).ReturnsAsync(true);
-        var serverProviderMock = new Mock<IServerProvider>();
-        serverProviderMock.Setup(p => p.Servers).Returns([gameServerMock.Object]);
-
-        var restartMock = new Mock<IServerRestartService>();
-        restartMock.Setup(r => r.IsSupported).Returns(true);
-        restartMock.Setup(r => r.RequestRestartAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
-
-        string? toggledEvent = null;
-        bool? toggledValue = null;
-
-        var commands = new List<RemoteAdminSignedEnvelope>
-        {
-            this.SignEnvelope("doc-1", this.NewPayload("c1", "status_telemetry", "n1", 60)),
-            this.SignEnvelope("doc-1", this.NewPayload("c2", "global_notice", "n2", 60, new() { ["message"] = "Event starts soon", ["messageType"] = "golden" })),
-            this.SignEnvelope("doc-1", this.NewPayload("c3", "event_toggle", "n3", 60, new() { ["event"] = "BloodCastle", ["enabled"] = "true" })),
-            this.SignEnvelope("doc-1", this.NewPayload("c4", "player_moderation", "n4", 60, new() { ["operation"] = "disconnect_player", ["target"] = "PlayerOne" })),
-            this.SignEnvelope("doc-1", this.NewPayload("c5", "safe_restart", "n5", 60)),
-        };
-
-        var pollJson = JsonSerializer.Serialize(new RemoteAdminPollResponse { Commands = commands });
-        var handler = new RecordingHttpHandler(req =>
-            req.Method == HttpMethod.Get
-                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(pollJson, Encoding.UTF8, "application/json") }
-                : new HttpResponseMessage(HttpStatusCode.OK));
-
-        using var httpClient = new HttpClient(handler);
-        var worker = new RemoteAdminWorker(
-            EnabledConfig(),
-            serverProviderMock.Object,
-            restartMock.Object,
-            NullLogger<RemoteAdminWorker>.Instance,
-            this._timeProvider,
-            httpClient,
-            () => "https://hub.example.test",
-            _ => this._publicKeyPem,
-            (ev, en, _) =>
-            {
-                toggledEvent = ev;
-                toggledValue = en;
-                return Task.FromResult(true);
-            });
-
-        var executed = await worker.PollOnceAsync(CancellationToken.None).ConfigureAwait(false);
-
-        Assert.That(executed, Is.EqualTo(5));
-        Assert.That(worker.CurrentDelay, Is.EqualTo(RemoteAdminWorker.ActivePollInterval));
-        gameServerMock.Verify(s => s.SendGlobalMessageAsync("Event starts soon", MessageType.GoldenCenter), Times.Once);
-        gameServerMock.Verify(s => s.DisconnectPlayerAsync("PlayerOne"), Times.Once);
-        restartMock.Verify(r => r.RequestRestartAsync(It.IsAny<CancellationToken>()), Times.Once);
-        Assert.That(toggledEvent, Is.EqualTo("BloodCastle"));
-        Assert.That(toggledValue, Is.True);
-
-        var acks = handler.Requests
-            .Where(r => r.Method == HttpMethod.Post)
-            .Select(r => JsonSerializer.Deserialize<RemoteAdminAckRequest>(r.Body!)!)
-            .ToList();
-        Assert.That(acks, Has.Count.EqualTo(5));
-        Assert.That(acks.All(a => a.Status == "executed"), Is.True);
+        this._gameServer.Setup(s => s.DisconnectAccountAsync("account1", "spam", 0)).ReturnsAsync(true);
+        var worker = this.CreateWorker(this.Command("c", "player_moderation", new { op = "kick", target = "account1", reason = "spam" }));
+        Assert.That(await worker.PollOnceAsync(CancellationToken.None).ConfigureAwait(false), Is.EqualTo(1));
     }
 
     /// <summary>Verifies all RemoteAdmin JSON DTOs have parameterless constructors and [JsonPropertyName] on every property.</summary>
@@ -298,75 +297,52 @@ public class RemoteAdminWorkerTests
         }
     }
 
-    private static IConfiguration EnabledConfig() =>
-        new ConfigurationBuilder()
-            .AddInMemoryCollection([new KeyValuePair<string, string?>("RemoteAdmin:Enabled", "true")])
-            .Build();
-
-    private RemoteAdminWorker CreateWorker(IConfiguration config, HttpClient httpClient, string hubUrl = "https://hub.example.test")
+    private RemoteAdminWorker CreateWorker(params RemoteAdminSignedEnvelope[] commands)
     {
+        this._answer = JsonSerializer.SerializeToNode(new RemoteAdminPollResponse { Commands = [.. commands] });
         var servers = new Mock<IServerProvider>();
-        servers.Setup(s => s.Servers).Returns([]);
-        var restart = new Mock<IServerRestartService>();
+        servers.Setup(s => s.Servers).Returns([this._gameServer.Object]);
         return new RemoteAdminWorker(
-            config,
             servers.Object,
-            restart.Object,
+            this._restart.Object,
             NullLogger<RemoteAdminWorker>.Instance,
             this._timeProvider,
-            httpClient,
-            () => hubUrl,
-            _ => this._publicKeyPem);
+            () => this._isEnabled,
+            (step, message) =>
+            {
+                this._sent.Add((step, message));
+                return Task.FromResult(step == "poll" ? (this._pollStatus, this._answer) : (200, (JsonNode?)null));
+            },
+            () => this._machine,
+            [this._publicKeyPem]);
     }
 
-    private RemoteAdminCommandPayload NewPayload(
-        string commandId,
-        string action,
-        string nonce,
-        int ttlSeconds,
-        Dictionary<string, string>? parameters = null) =>
-        new()
-        {
-            CommandId = commandId,
-            Action = action,
-            Nonce = nonce,
-            IssuedAtUtc = this._timeProvider.GetUtcNow(),
-            TtlSeconds = ttlSeconds,
-            Parameters = parameters,
-        };
+    private List<RemoteAdminAckRequest> Acks() =>
+        this._sent.Where(m => m.Step == "ack").Select(m => m.Message.Deserialize<RemoteAdminAckRequest>()!).ToList();
 
-    private RemoteAdminSignedEnvelope SignEnvelope(string keyId, RemoteAdminCommandPayload payload)
+    private RemoteAdminSignedEnvelope Command(string id, string action, object? parameters = null, int ttl = 60, string hostId = Machine, string domain = "HNMO-REMOTE-ADMIN-CMD-V1")
     {
-        var payloadBytes = JsonSerializer.SerializeToUtf8Bytes(payload);
-        var message = new byte[RemoteAdminWorker.DomainPrefixBytes.Length + payloadBytes.Length];
-        RemoteAdminWorker.DomainPrefixBytes.CopyTo(message, 0);
-        payloadBytes.CopyTo(message, RemoteAdminWorker.DomainPrefixBytes.Length);
-
+        var text = JsonSerializer.Serialize(new
+        {
+            action,
+            commandId = id,
+            hostId,
+            issuedAtUtc = this._timeProvider.GetUtcNow(),
+            nonce = "nonce-" + id,
+            @params = parameters ?? new { },
+            ttlSeconds = ttl,
+        });
+        var bytes = Encoding.UTF8.GetBytes(domain + "\n" + text);
         var signer = new Ed25519Signer();
         signer.Init(true, (Ed25519PrivateKeyParameters)this._keyPair.Private);
-        signer.BlockUpdate(message, 0, message.Length);
-        var signature = signer.GenerateSignature();
-
+        signer.BlockUpdate(bytes, 0, bytes.Length);
         return new RemoteAdminSignedEnvelope
         {
-            KeyId = keyId,
-            PayloadBase64 = Convert.ToBase64String(payloadBytes),
-            SignatureBase64 = Convert.ToBase64String(signature),
+            Domain = "HNMO-REMOTE-ADMIN-CMD-V1",
+            KeyId = "0011223344556677",
+            SignedText = text,
+            SignatureBase64Url = Convert.ToBase64String(signer.GenerateSignature()).TrimEnd('=').Replace('+', '-').Replace('/', '_'),
         };
-    }
-
-    private sealed class RecordingHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
-    {
-        public List<(HttpMethod Method, string Uri, string? Body)> Requests { get; } = [];
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            var body = request.Content is not null
-                ? await request.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false)
-                : null;
-            this.Requests.Add((request.Method, request.RequestUri?.ToString() ?? string.Empty, body));
-            return responder(request);
-        }
     }
 
     private sealed class StubTimeProvider(DateTimeOffset utcNow) : TimeProvider

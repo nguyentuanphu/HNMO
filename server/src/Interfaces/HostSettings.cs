@@ -279,6 +279,12 @@ public sealed class HostSettings
     public string[] HiddenSeasons { get; set; } = [];
 
     /// <summary>
+    /// Gets or sets a value indicating whether Hub remote game settings control is enabled.
+    /// Defaults to <see langword="false"/> (opt-in consent-once).
+    /// </summary>
+    public bool RemoteAdminEnabled { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether this install already configured multiple concurrent seasons before 1.0.8
     /// and is grandfathered to continue running and re-saving without requiring an HNMO Hub link (requires valid HMAC signature).
     /// </summary>

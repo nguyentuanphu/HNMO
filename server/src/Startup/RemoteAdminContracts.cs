@@ -4,10 +4,11 @@
 
 namespace HNMO.Startup;
 
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 /// <summary>
-/// Response payload returned by <c>GET /api/remote-admin/poll</c>.
+/// Response payload returned by <c>POST /api/remote-admin/poll</c>.
 /// </summary>
 public sealed class RemoteAdminPollResponse
 {
@@ -31,17 +32,21 @@ public sealed class RemoteAdminSignedEnvelope
     {
     }
 
-    /// <summary>Gets or sets the signing key identifier (must match <c>doc-*</c>).</summary>
-    [JsonPropertyName("keyId")]
+    /// <summary>Gets or sets the domain of the signature.</summary>
+    [JsonPropertyName("domain")]
+    public string Domain { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the id of the signing key.</summary>
+    [JsonPropertyName("kid")]
     public string KeyId { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets the Base64-encoded UTF-8 JSON <see cref="RemoteAdminCommandPayload"/>.</summary>
-    [JsonPropertyName("payload")]
-    public string PayloadBase64 { get; set; } = string.Empty;
+    /// <summary>Gets or sets exactly the text which is signed after the domain: the JSON of a <see cref="RemoteAdminCommandPayload"/>.</summary>
+    [JsonPropertyName("signedText")]
+    public string SignedText { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets the Base64-encoded 64-byte Ed25519 signature over the domain-separated payload.</summary>
-    [JsonPropertyName("signature")]
-    public string SignatureBase64 { get; set; } = string.Empty;
+    /// <summary>Gets or sets the Ed25519 signature (Base64url).</summary>
+    [JsonPropertyName("signatureBase64Url")]
+    public string SignatureBase64Url { get; set; } = string.Empty;
 }
 
 /// <summary>
@@ -57,6 +62,10 @@ public sealed class RemoteAdminCommandPayload
     /// <summary>Gets or sets the unique command identifier.</summary>
     [JsonPropertyName("commandId")]
     public string CommandId { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the id of the computer the command is for.</summary>
+    [JsonPropertyName("hostId")]
+    public string HostId { get; set; } = string.Empty;
 
     /// <summary>Gets or sets the allowlisted action name.</summary>
     [JsonPropertyName("action")]
@@ -75,8 +84,8 @@ public sealed class RemoteAdminCommandPayload
     public int TtlSeconds { get; set; }
 
     /// <summary>Gets or sets optional action parameters.</summary>
-    [JsonPropertyName("parameters")]
-    public Dictionary<string, string>? Parameters { get; set; }
+    [JsonPropertyName("params")]
+    public Dictionary<string, JsonElement>? Parameters { get; set; }
 }
 
 /// <summary>
@@ -93,19 +102,19 @@ public sealed class RemoteAdminAckRequest
     [JsonPropertyName("commandId")]
     public string CommandId { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets the execution status (<c>executed</c> or <c>rejected</c>).</summary>
+    /// <summary>Gets or sets the replay-protection nonce of the command.</summary>
+    [JsonPropertyName("nonce")]
+    public string Nonce { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the execution status (<c>succeeded</c> or <c>failed</c>).</summary>
     [JsonPropertyName("status")]
     public string Status { get; set; } = string.Empty;
 
     /// <summary>Gets or sets the rejection or failure reason, if any.</summary>
-    [JsonPropertyName("reason")]
-    public string? Reason { get; set; }
-
-    /// <summary>Gets or sets the UTC timestamp when the command was processed.</summary>
-    [JsonPropertyName("executedAtUtc")]
-    public DateTimeOffset ExecutedAtUtc { get; set; }
+    [JsonPropertyName("error")]
+    public string? Error { get; set; }
 
     /// <summary>Gets or sets optional structured result key-value pairs.</summary>
     [JsonPropertyName("result")]
-    public Dictionary<string, string>? Result { get; set; }
+    public Dictionary<string, JsonElement>? Result { get; set; }
 }

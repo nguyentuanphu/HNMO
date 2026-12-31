@@ -517,7 +517,7 @@
     <value>{0} monstro(s) eliminado(s).</value>
   </data>
   <data name="TalkingNotImplementedFormat" xml:space="preserve">
-    <value>Falar com este NPC ({0}, {1}) ainda não foi implementado.</value>
+    <value>Este personagem está descansando agora. Volte no próximo evento.</value>
   </data>
   <data name="BloodCastleCrystalStatusDestroyed" xml:space="preserve">
     <value>{0} destruiu a Crystal Statue!</value>

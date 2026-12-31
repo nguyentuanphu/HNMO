@@ -514,7 +514,7 @@
     <value>{0} Monster getötet.</value>
   </data>
   <data name="TalkingNotImplementedFormat" xml:space="preserve">
-    <value>Das Gespräch mit diesem NPC ({0}, {1}) ist noch nicht implementiert.</value>
+    <value>Dieser Charakter ruht sich gerade aus. Schau beim nächsten Event wieder vorbei.</value>
   </data>
   <data name="BloodCastleCrystalStatusDestroyed" xml:space="preserve">
     <value>{0} hat die Kristallstatue zerstört!</value>
