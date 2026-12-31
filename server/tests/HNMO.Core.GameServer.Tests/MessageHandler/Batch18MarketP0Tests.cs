@@ -203,7 +203,8 @@ internal sealed class Batch18MarketP0Tests : ViewTestBase
         Assert.That(await this.Player.Inventory.AddItemAsync(jewel).ConfigureAwait(false), Is.True);
 
         // WCoinP refused when AllowWCoinP == false.
-        Assert.That(market.TryCreateListingAtSlot(this.Player, 12, "WCoinP", 100, out var currErr), Is.False);
+        var (currOk, currErr) = await market.CreateListingAtSlotAsync(this.Player, 12, "WCoinP", 100).ConfigureAwait(false);
+        Assert.That(currOk, Is.False);
         Assert.That(currErr, Is.EqualTo("currencyDisabled"));
 
         // PayAccess succeeds once, grants both seller & buyer access, and is idempotent.
@@ -213,11 +214,11 @@ internal sealed class Batch18MarketP0Tests : ViewTestBase
         Assert.That(this.DecodeJson(0x39), Does.Contain("\"ok\":true"));
         Assert.That(this.Player.Account.WCoinC, Is.EqualTo(10));
 
-        Assert.That(market.TryPayAccess(this.Player, isBuyer: false, out _), Is.True);
+        Assert.That((await market.PayAccessAsync(this.Player, isBuyer: false).ConfigureAwait(false)).Success, Is.True);
         Assert.That(this.Player.Account.WCoinC, Is.EqualTo(10));
 
         // Seller fee already grants buyer access without charging BuyerAccessFee again.
-        Assert.That(market.TryPayAccess(this.Player, isBuyer: true, out _), Is.True);
+        Assert.That((await market.PayAccessAsync(this.Player, isBuyer: true).ConfigureAwait(false)).Success, Is.True);
         Assert.That(this.Player.Account.WCoinC, Is.EqualTo(10));
 
         // An unpaid buyer account with insufficient coins fails cleanly.
@@ -225,7 +226,8 @@ internal sealed class Batch18MarketP0Tests : ViewTestBase
         this.Player.Account.LoginName = "unpaidbuyer";
         try
         {
-            Assert.That(market.TryPayAccess(this.Player, isBuyer: true, out var feeErr), Is.False);
+            var (feeOk, feeErr) = await market.PayAccessAsync(this.Player, isBuyer: true).ConfigureAwait(false);
+            Assert.That(feeOk, Is.False);
             Assert.That(feeErr, Is.EqualTo("notEnoughCoins"));
             Assert.That(this.Player.Account.WCoinC, Is.EqualTo(10));
         }
@@ -238,11 +240,14 @@ internal sealed class Batch18MarketP0Tests : ViewTestBase
         SetSavesDisabled(this.Player, true);
         try
         {
-            Assert.That(market.TryCreateListingAtSlot(this.Player, 12, "Zen", 100, out var sd1), Is.False);
+            var (sd1Ok, sd1) = await market.CreateListingAtSlotAsync(this.Player, 12, "Zen", 100).ConfigureAwait(false);
+            Assert.That(sd1Ok, Is.False);
             Assert.That(sd1, Is.EqualTo("savesDisabled"));
-            Assert.That(bank.TryDeposit(this.Player, "bless", 1, false, out var sd2), Is.False);
+            var (sd2Ok, sd2) = await bank.DepositAsync(this.Player, "bless", 1, false).ConfigureAwait(false);
+            Assert.That(sd2Ok, Is.False);
             Assert.That(sd2, Is.EqualTo("savesDisabled"));
-            Assert.That(bank.TryWithdraw(this.Player, "bless", 1, false, out var sd3), Is.False);
+            var (sd3Ok, sd3) = await bank.WithdrawAsync(this.Player, "bless", 1, false).ConfigureAwait(false);
+            Assert.That(sd3Ok, Is.False);
             Assert.That(sd3, Is.EqualTo("savesDisabled"));
         }
         finally
@@ -252,13 +257,13 @@ internal sealed class Batch18MarketP0Tests : ViewTestBase
 
         // JewelBank deposit and withdraw emit live bag & money packets.
         _ = this.Connection.TakePackets();
-        Assert.That(bank.TryDeposit(this.Player, "bless", 1, false, out _), Is.True);
+        Assert.That((await bank.DepositAsync(this.Player, "bless", 1, false).ConfigureAwait(false)).Success, Is.True);
         var depPackets = this.Connection.TakePackets();
         Assert.That(depPackets.Any(p => CodeOf(p) == "28"), Is.True, "Expected live item-removed packet on JewelBank deposit.");
         Assert.That(depPackets.Any(p => CodeOf(p) == "22"), Is.True, "Expected live money packet on JewelBank deposit fee.");
 
         _ = this.Connection.TakePackets();
-        Assert.That(bank.TryWithdraw(this.Player, "bless", 1, false, out _), Is.True);
+        Assert.That((await bank.WithdrawAsync(this.Player, "bless", 1, false).ConfigureAwait(false)).Success, Is.True);
         var wdPackets = this.Connection.TakePackets();
         Assert.That(wdPackets.Any(p => CodeOf(p) == "22"), Is.True, "Expected live item-appear/money packets on JewelBank withdraw.");
     }

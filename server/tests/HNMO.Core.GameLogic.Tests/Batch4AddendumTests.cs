@@ -42,10 +42,11 @@ internal sealed class Batch4AddendumTests : CashShopTestBase
         this.Player.BackupInventory = new BackupItemStorage(this.Player.Inventory!);
         try
         {
+            var (backupOk, backupErr) = await jb.DepositAsync(this.Player, "bless", 2, bound: false).ConfigureAwait(false);
             Assert.Multiple(() =>
             {
-                Assert.That(jb.TryDeposit(this.Player, "bless", 2, bound: false, out var err), Is.False);
-                Assert.That(err, Is.EqualTo("tradeOrChaosOpen"));
+                Assert.That(backupOk, Is.False);
+                Assert.That(backupErr, Is.EqualTo("tradeOrChaosOpen"));
                 Assert.That(stack.Durability, Is.EqualTo(4));
                 Assert.That(this.Player.Money, Is.EqualTo(moneyBefore));
                 Assert.That(events, Is.Empty);
@@ -62,10 +63,11 @@ internal sealed class Batch4AddendumTests : CashShopTestBase
             events.Add("save:fail");
             return false;
         };
+        var (failOk, failErr) = await jb.DepositAsync(this.Player, "bless", 2, bound: false).ConfigureAwait(false);
         Assert.Multiple(() =>
         {
-            Assert.That(jb.TryDeposit(this.Player, "bless", 2, bound: false, out var err), Is.False);
-            Assert.That(err, Is.EqualTo("saveFailed"));
+            Assert.That(failOk, Is.False);
+            Assert.That(failErr, Is.EqualTo("saveFailed"));
             Assert.That(stack.Durability, Is.EqualTo(4));
             Assert.That(this.Player.Money, Is.EqualTo(moneyBefore));
             Assert.That(events, Is.EqualTo(new[] { "save:fail" }));
@@ -78,9 +80,10 @@ internal sealed class Batch4AddendumTests : CashShopTestBase
             events.Add("save:ok");
             return true;
         };
+        var (ok, _) = await jb.DepositAsync(this.Player, "bless", 2, bound: false).ConfigureAwait(false);
         Assert.Multiple(() =>
         {
-            Assert.That(jb.TryDeposit(this.Player, "bless", 2, bound: false, out _), Is.True);
+            Assert.That(ok, Is.True);
             Assert.That(events, Is.EqualTo(new[] { "save:ok", "store:update" }));
             Assert.That(stack.Durability, Is.EqualTo(2));
             Assert.That(this.Player.Money, Is.EqualTo(moneyBefore - 50));
@@ -110,10 +113,11 @@ internal sealed class Batch4AddendumTests : CashShopTestBase
         this.Player.BackupInventory = new BackupItemStorage(this.Player.Inventory!);
         try
         {
+            var (backupOk, backupErr) = await mk.CreateListingAsync(this.Player, 14, 13, 0, "WCoinC", 100).ConfigureAwait(false);
             Assert.Multiple(() =>
             {
-                Assert.That(mk.TryCreateListing(this.Player, 14, 13, 0, "WCoinC", 100, out var err), Is.False);
-                Assert.That(err, Is.EqualTo("tradeOrChaosOpen"));
+                Assert.That(backupOk, Is.False);
+                Assert.That(backupErr, Is.EqualTo("tradeOrChaosOpen"));
                 Assert.That(this.Player.Inventory!.GetItem(12), Is.SameAs(item));
                 Assert.That(this.Player.Money, Is.EqualTo(moneyBefore));
                 Assert.That(events, Is.Empty);
@@ -130,10 +134,11 @@ internal sealed class Batch4AddendumTests : CashShopTestBase
             events.Add("save:fail");
             return false;
         };
+        var (failOk, failErr) = await mk.CreateListingAsync(this.Player, 14, 13, 0, "WCoinC", 100).ConfigureAwait(false);
         Assert.Multiple(() =>
         {
-            Assert.That(mk.TryCreateListing(this.Player, 14, 13, 0, "WCoinC", 100, out var err), Is.False);
-            Assert.That(err, Is.EqualTo("saveFailed"));
+            Assert.That(failOk, Is.False);
+            Assert.That(failErr, Is.EqualTo("saveFailed"));
             Assert.That(this.Player.Inventory!.GetItem(12), Is.SameAs(item));
             Assert.That(this.Player.Money, Is.EqualTo(moneyBefore));
             Assert.That(events, Is.EqualTo(new[] { "save:fail" }));
@@ -146,9 +151,10 @@ internal sealed class Batch4AddendumTests : CashShopTestBase
             events.Add("save:ok");
             return true;
         };
+        var (ok, _) = await mk.CreateListingAsync(this.Player, 14, 13, 0, "WCoinC", 100).ConfigureAwait(false);
         Assert.Multiple(() =>
         {
-            Assert.That(mk.TryCreateListing(this.Player, 14, 13, 0, "WCoinC", 100, out _), Is.True);
+            Assert.That(ok, Is.True);
             Assert.That(events, Is.EqualTo(new[] { "save:ok", "store:update" }));
             Assert.That(this.Player.Inventory!.GetItem(12), Is.Null);
             Assert.That(this.Player.Money, Is.EqualTo(moneyBefore - 30));

@@ -87,20 +87,11 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
         return (ok, result.Error);
     }
 
-    /// <summary>Lists the exact item located at <paramref name="slot"/> in <paramref name="player"/>'s inventory (rejecting worn slots &lt; 12).</summary>
+    /// <summary>Refuses synchronous execution before mutating any state; callers must use <see cref="CreateListingAtSlotAsync"/>.</summary>
     public bool TryCreateListingAtSlot(Player player, byte slot, string currency, long price, out string error)
     {
-        var result = new MarketOpResult();
-        var task = this.CreateListingAtSlotCoreAsync(player, slot, currency, price, result, requireSync: true);
-        if (!task.IsCompletedSuccessfully)
-        {
-            ThrowIfFaulted(task);
-            error = "asyncOperationRequired";
-            return false;
-        }
-
-        error = result.Error;
-        return result.Success;
+        error = "asyncOperationRequired";
+        return false;
     }
 
     /// <summary>Lists an item summary in the market asynchronously.</summary>
@@ -112,20 +103,11 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
         return (ok, result.Error);
     }
 
-    /// <summary>Lists an item summary in the market after enforcing safe-zone, banned-item, and listing caps.</summary>
+    /// <summary>Refuses synchronous execution before mutating any state; callers must use <see cref="CreateListingAsync"/>.</summary>
     public bool TryCreateListing(Player player, byte group, short number, byte level, string currency, long price, out string error)
     {
-        var result = new MarketOpResult();
-        var task = this.CreateListingCoreAsync(player, group, number, level, currency, price, result, requireSync: true);
-        if (!task.IsCompletedSuccessfully)
-        {
-            ThrowIfFaulted(task);
-            error = "asyncOperationRequired";
-            return false;
-        }
-
-        error = result.Error;
-        return result.Success;
+        error = "asyncOperationRequired";
+        return false;
     }
 
     /// <summary>Pays the one-time seller or buyer market access fee asynchronously.</summary>
@@ -137,20 +119,11 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
         return (ok, result.Error);
     }
 
-    /// <summary>Pays the one-time seller or buyer market access fee atomically.</summary>
+    /// <summary>Refuses synchronous execution before mutating any state; callers must use <see cref="PayAccessAsync"/>.</summary>
     public bool TryPayAccess(Player player, bool isBuyer, out string error)
     {
-        var result = new MarketOpResult();
-        var task = this.PayAccessCoreAsync(player, isBuyer, result, requireSync: true);
-        if (!task.IsCompletedSuccessfully)
-        {
-            ThrowIfFaulted(task);
-            error = "asyncOperationRequired";
-            return false;
-        }
-
-        error = result.Error;
-        return result.Success;
+        error = "asyncOperationRequired";
+        return false;
     }
 
     /// <summary>Purchases an active market listing for <paramref name="buyer"/> asynchronously.</summary>
@@ -162,20 +135,11 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
         return (ok, result.Error);
     }
 
-    /// <summary>Purchases an active market listing for <paramref name="buyer"/>.</summary>
+    /// <summary>Refuses synchronous execution before mutating any state; callers must use <see cref="BuyListingAsync"/>.</summary>
     public bool TryBuyListing(Player buyer, string listingId, out string error)
     {
-        var result = new MarketOpResult();
-        var task = this.BuyListingCoreAsync(buyer, listingId, result, requireSync: true);
-        if (!task.IsCompletedSuccessfully)
-        {
-            ThrowIfFaulted(task);
-            error = "asyncOperationRequired";
-            return false;
-        }
-
-        error = result.Error;
-        return result.Success;
+        error = "asyncOperationRequired";
+        return false;
     }
 
     /// <summary>Cancels a listing owned by <paramref name="seller"/> and returns the item to inventory asynchronously.</summary>
@@ -187,20 +151,11 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
         return (ok, result.Error);
     }
 
-    /// <summary>Cancels a listing owned by <paramref name="seller"/> and returns the item to inventory.</summary>
+    /// <summary>Refuses synchronous execution before mutating any state; callers must use <see cref="CancelListingAsync"/>.</summary>
     public bool TryCancelListing(Player seller, string listingId, out string error)
     {
-        var result = new MarketOpResult();
-        var task = this.CancelListingCoreAsync(seller, listingId, result, requireSync: true);
-        if (!task.IsCompletedSuccessfully)
-        {
-            ThrowIfFaulted(task);
-            error = "asyncOperationRequired";
-            return false;
-        }
-
-        error = result.Error;
-        return result.Success;
+        error = "asyncOperationRequired";
+        return false;
     }
 
     /// <summary>Claims pending Zen and coin proceeds into <paramref name="player"/>'s balances.</summary>
@@ -216,24 +171,13 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
         return (ok, result.ClaimedZen, result.ClaimedCoins, result.Error);
     }
 
-    /// <summary>Claims pending Zen and coin proceeds into <paramref name="player"/>'s balances.</summary>
+    /// <summary>Refuses synchronous execution before mutating any state; callers must use <see cref="ClaimPendingAsync"/>.</summary>
     public bool TryClaimPending(Player player, out long claimedZen, out PendingCoinBalance claimedCoins, out string error)
     {
-        var result = new MarketOpResult();
-        var task = this.ClaimPendingCoreAsync(player, result, requireSync: true);
-        if (!task.IsCompletedSuccessfully)
-        {
-            ThrowIfFaulted(task);
-            claimedZen = 0;
-            claimedCoins = new PendingCoinBalance();
-            error = "asyncOperationRequired";
-            return false;
-        }
-
-        claimedZen = result.ClaimedZen;
-        claimedCoins = result.ClaimedCoins;
-        error = result.Error;
-        return result.Success;
+        claimedZen = 0;
+        claimedCoins = new PendingCoinBalance();
+        error = "asyncOperationRequired";
+        return false;
     }
 
     /// <summary>Sends <c>HnmoMarketState</c> camelCase JSON via <see cref="IHnmoMarketViewPlugIn"/>.</summary>

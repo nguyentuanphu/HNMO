@@ -96,8 +96,16 @@ public sealed class FilePendingItemOriginOutbox(string filePath) : IPendingItemO
         var tempPath = $"{filePath}.{Guid.NewGuid():N}.tmp";
         try
         {
-            var json = JsonSerializer.Serialize(entries);
-            await File.WriteAllTextAsync(tempPath, json, cancellationToken).ConfigureAwait(false);
+            var payload = JsonSerializer.SerializeToUtf8Bytes(entries);
+            await using (var stream = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, bufferSize: 4096, useAsync: true))
+            {
+                await stream.WriteAsync(payload, cancellationToken).ConfigureAwait(false);
+                await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+#pragma warning disable VSTHRD103 // FlushAsync does not fsync OS buffers; Flush(true) is required for crash durability before atomic rename.
+                stream.Flush(flushToDisk: true);
+#pragma warning restore VSTHRD103
+            }
+
             File.Move(tempPath, filePath, overwrite: true);
         }
         catch

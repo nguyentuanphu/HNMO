@@ -79,8 +79,8 @@ internal sealed class Group5bPlugInsTests : GameContextTestBase
 
         var jb = new JewelBankPlugIn { Configuration = new JewelBankConfiguration { FileName = "mem", SafeZoneOnly = false }, StateStore = store };
         Assert.That(typeof(JewelBankPlugIn).GUID, Is.EqualTo(Guid.Parse("B918E2F4-40A9-4D17-9F1C-8A0E5B4C2391")));
-        Assert.That(jb.TryDeposit(player, "bless", 5, bound: false, out _), Is.True);
-        Assert.That(jb.TryDeposit(player, "bless", 3, bound: true, out _), Is.True);
+        Assert.That((await jb.DepositAsync(player, "bless", 5, bound: false).ConfigureAwait(false)).Success, Is.True);
+        Assert.That((await jb.DepositAsync(player, "bless", 3, bound: true).ConfigureAwait(false)).Success, Is.True);
         Assert.That(jb.GetBalance("g5b", "bless"), Is.EqualTo(5));
         Assert.That(jb.GetBalance("g5b", "bound:bless"), Is.EqualTo(3));
         Assert.That(player.Inventory.Items, Is.Empty);
@@ -101,7 +101,7 @@ internal sealed class Group5bPlugInsTests : GameContextTestBase
 
         var mk = new MarketPlugIn { Configuration = new MarketConfiguration { FileName = "mem", SafeZoneOnly = false, AccessFee = 0 }, StateStore = store };
         Assert.That(typeof(MarketPlugIn).GUID, Is.EqualTo(Guid.Parse("A41D9B83-27F6-409C-B1E4-5C83D2F6E790")));
-        Assert.That(mk.TryCreateListing(player, 14, 13, 0, "WCoinC", 50, out _), Is.True);
+        Assert.That((await mk.CreateListingAsync(player, 14, 13, 0, "WCoinC", 50).ConfigureAwait(false)).Success, Is.True);
         Assert.That(player.Inventory.GetItem(14), Is.Null);
 
         // Escrow

@@ -70,17 +70,19 @@ internal sealed class Batch20MarketEscrowParityTests
             });
 
             // Unpaid buyer is refused.
+            var (unpaidOk, err) = await market.BuyListingAsync(buyer, "l20").ConfigureAwait(false);
             Assert.Multiple(() =>
             {
-                Assert.That(market.TryBuyListing(buyer, "l20", out var err), Is.False);
+                Assert.That(unpaidOk, Is.False);
                 Assert.That(err, Is.EqualTo("buyerAccessRequired"));
                 Assert.That(buyer.Money, Is.EqualTo(1000));
             });
 
             // Pay buyer access fee, then purchase succeeds.
-            Assert.That(market.TryPayAccess(buyer, isBuyer: true, out _), Is.True);
+            Assert.That((await market.PayAccessAsync(buyer, isBuyer: true).ConfigureAwait(false)).Success, Is.True);
             Assert.That(buyer.Account.WCoinC, Is.EqualTo(50));
-            Assert.That(market.TryBuyListing(buyer, "l20", out var buyErr), Is.True, buyErr);
+            var (buyOk, buyErr) = await market.BuyListingAsync(buyer, "l20").ConfigureAwait(false);
+            Assert.That(buyOk, Is.True, buyErr);
             Assert.That(buyer.Money, Is.EqualTo(900));
         }
         finally

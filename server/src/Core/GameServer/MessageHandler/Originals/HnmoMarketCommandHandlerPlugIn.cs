@@ -55,62 +55,71 @@ public class HnmoMarketCommandHandlerPlugIn : ISubPacketHandlerPlugIn
             return;
         }
 
-        bool ok;
-        string error;
-        long claimedZen = 0;
-        MarketPlugIn.PendingCoinBalance? claimedCoins = null;
-        switch (request.Action)
+        var action = request.Action;
+        var currencyCode = request.Currency;
+        var slot = request.Slot;
+        var price = request.Price;
+        var listingId = request.ListingId.Trim();
+
+        await sender.RunPersistenceExclusiveAsync(async () =>
         {
-            case HnmoMarketCommand.HnmoMarketActionType.List:
-                var currency = request.Currency switch
-                {
-                    0 => "Zen",
-                    1 => "WCoinC",
-                    2 => "WCoinP",
-                    3 => "GoblinPoints",
-                    _ => string.Empty,
-                };
-                if (string.IsNullOrEmpty(currency))
-                {
-                    ok = false;
-                    error = "unsupportedCurrency";
-                    break;
-                }
-
-                (ok, error) = await plugIn.CreateListingAtSlotAsync(sender, request.Slot, currency, request.Price).ConfigureAwait(false);
-                break;
-            case HnmoMarketCommand.HnmoMarketActionType.Buy:
-                (ok, error) = await plugIn.BuyListingAsync(sender, request.ListingId.Trim()).ConfigureAwait(false);
-                break;
-            case HnmoMarketCommand.HnmoMarketActionType.Cancel:
-                (ok, error) = await plugIn.CancelListingAsync(sender, request.ListingId.Trim()).ConfigureAwait(false);
-                break;
-            case HnmoMarketCommand.HnmoMarketActionType.Claim:
-                (ok, claimedZen, var coins, error) = await plugIn.ClaimPendingAsync(sender).ConfigureAwait(false);
-                claimedCoins = coins;
-                break;
-            case HnmoMarketCommand.HnmoMarketActionType.PayAccess:
-                (ok, error) = await plugIn.PayAccessAsync(sender, isBuyer: false).ConfigureAwait(false);
-                break;
-            case HnmoMarketCommand.HnmoMarketActionType.PayBuyerAccess:
-                (ok, error) = await plugIn.PayAccessAsync(sender, isBuyer: true).ConfigureAwait(false);
-                break;
-            default:
-                ok = false;
-                error = "unsupportedAction";
-                break;
-        }
-
-        await plugIn.SendStateAsync(
-            sender,
-            new
+            bool ok;
+            string error;
+            long claimedZen = 0;
+            MarketPlugIn.PendingCoinBalance? claimedCoins = null;
+            switch (action)
             {
-                ok,
-                error,
-                claimedZen,
-                claimedCoins,
-                textEn = ok ? "Market action completed." : $"Market refused: {error}.",
-                textVi = ok ? "Đã hoàn tất thao tác Chợ." : $"Từ chối thao tác Chợ: {error}.",
-            }).ConfigureAwait(false);
+                case HnmoMarketCommand.HnmoMarketActionType.List:
+                    var currency = currencyCode switch
+                    {
+                        0 => "Zen",
+                        1 => "WCoinC",
+                        2 => "WCoinP",
+                        3 => "GoblinPoints",
+                        _ => string.Empty,
+                    };
+                    if (string.IsNullOrEmpty(currency))
+                    {
+                        ok = false;
+                        error = "unsupportedCurrency";
+                        break;
+                    }
+
+                    (ok, error) = await plugIn.CreateListingAtSlotAsync(sender, slot, currency, price).ConfigureAwait(false);
+                    break;
+                case HnmoMarketCommand.HnmoMarketActionType.Buy:
+                    (ok, error) = await plugIn.BuyListingAsync(sender, listingId).ConfigureAwait(false);
+                    break;
+                case HnmoMarketCommand.HnmoMarketActionType.Cancel:
+                    (ok, error) = await plugIn.CancelListingAsync(sender, listingId).ConfigureAwait(false);
+                    break;
+                case HnmoMarketCommand.HnmoMarketActionType.Claim:
+                    (ok, claimedZen, var coins, error) = await plugIn.ClaimPendingAsync(sender).ConfigureAwait(false);
+                    claimedCoins = coins;
+                    break;
+                case HnmoMarketCommand.HnmoMarketActionType.PayAccess:
+                    (ok, error) = await plugIn.PayAccessAsync(sender, isBuyer: false).ConfigureAwait(false);
+                    break;
+                case HnmoMarketCommand.HnmoMarketActionType.PayBuyerAccess:
+                    (ok, error) = await plugIn.PayAccessAsync(sender, isBuyer: true).ConfigureAwait(false);
+                    break;
+                default:
+                    ok = false;
+                    error = "unsupportedAction";
+                    break;
+            }
+
+            await plugIn.SendStateAsync(
+                sender,
+                new
+                {
+                    ok,
+                    error,
+                    claimedZen,
+                    claimedCoins,
+                    textEn = ok ? "Market action completed." : $"Market refused: {error}.",
+                    textVi = ok ? "Đã hoàn tất thao tác Chợ." : $"Từ chối thao tác Chợ: {error}.",
+                }).ConfigureAwait(false);
+        }).ConfigureAwait(false);
     }
 }

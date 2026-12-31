@@ -177,24 +177,28 @@ internal sealed class Batch21DbMultiVaultAndFeeTests
             sellerItem.Durability = 1;
             Assert.That(await seller.Inventory!.AddItemAsync(12, sellerItem).ConfigureAwait(false), Is.True);
 
-            // Unpaid seller is refused via both TryCreateListing and TryCreateListingAtSlot.
+            // Unpaid seller is refused via both CreateListingAsync and CreateListingAtSlotAsync.
+            var (ok1, err1) = await market.CreateListingAsync(seller, 14, 13, 0, "Zen", 100).ConfigureAwait(false);
+            var (ok2, err2) = await market.CreateListingAtSlotAsync(seller, 12, "Zen", 100).ConfigureAwait(false);
             Assert.Multiple(() =>
             {
-                Assert.That(market.TryCreateListing(seller, 14, 13, 0, "Zen", 100, out var err1), Is.False);
+                Assert.That(ok1, Is.False);
                 Assert.That(err1, Is.EqualTo("sellerAccessRequired"));
-                Assert.That(market.TryCreateListingAtSlot(seller, 12, "Zen", 100, out var err2), Is.False);
+                Assert.That(ok2, Is.False);
                 Assert.That(err2, Is.EqualTo("sellerAccessRequired"));
                 Assert.That(seller.Inventory.GetItem(12), Is.SameAs(sellerItem));
             });
 
             // Pay seller fee -> grants both seller and buyer access (no extra BuyerAccessFee charged).
-            Assert.That(market.TryPayAccess(seller, isBuyer: false, out var payErr), Is.True, payErr);
+            var (payOk, payErr) = await market.PayAccessAsync(seller, isBuyer: false).ConfigureAwait(false);
+            Assert.That(payOk, Is.True, payErr);
             Assert.That(seller.Account.WCoinC, Is.EqualTo(200));
-            Assert.That(market.TryPayAccess(seller, isBuyer: true, out _), Is.True);
+            Assert.That((await market.PayAccessAsync(seller, isBuyer: true).ConfigureAwait(false)).Success, Is.True);
             Assert.That(seller.Account.WCoinC, Is.EqualTo(200));
 
             // Seller can now list item cleanly.
-            Assert.That(market.TryCreateListingAtSlot(seller, 12, "Zen", 100, out var listErr), Is.True, listErr);
+            var (listOk, listErr) = await market.CreateListingAtSlotAsync(seller, 12, "Zen", 100).ConfigureAwait(false);
+            Assert.That(listOk, Is.True, listErr);
             var listingId = store.Read<MarketPlugIn.MarketState>(market.Configuration.FileName, MarketPlugIn.SectionKey)!.Listings.Single().Id;
 
             // Seed another listing owned by someone else so seller can buy it without hitting buyerAccessRequired.
@@ -216,17 +220,20 @@ internal sealed class Batch21DbMultiVaultAndFeeTests
                 return cur;
             });
             seller.TryAddMoney(200);
-            Assert.That(market.TryBuyListing(seller, "other21", out var sellerBuyErr), Is.True, sellerBuyErr);
+            var (sellerBuyOk, sellerBuyErr) = await market.BuyListingAsync(seller, "other21").ConfigureAwait(false);
+            Assert.That(sellerBuyOk, Is.True, sellerBuyErr);
 
             // Paying ONLY buyer fee allows buying but does NOT grant unpaid seller listing.
             var buyerItem = buyer.PersistenceContext.CreateNew<Item>();
             buyerItem.Definition = itemDef;
             buyerItem.Durability = 1;
             Assert.That(await buyer.Inventory!.AddItemAsync(12, buyerItem).ConfigureAwait(false), Is.True);
-            Assert.That(market.TryPayAccess(buyer, isBuyer: true, out _), Is.True);
+            Assert.That((await market.PayAccessAsync(buyer, isBuyer: true).ConfigureAwait(false)).Success, Is.True);
             Assert.That(buyer.Account.WCoinC, Is.EqualTo(300));
-            Assert.That(market.TryBuyListing(buyer, listingId, out var buyErr), Is.True, buyErr);
-            Assert.That(market.TryCreateListingAtSlot(buyer, 12, "Zen", 100, out var buyerListErr), Is.False);
+            var (buyOk, buyErr) = await market.BuyListingAsync(buyer, listingId).ConfigureAwait(false);
+            Assert.That(buyOk, Is.True, buyErr);
+            var (buyerListOk, buyerListErr) = await market.CreateListingAtSlotAsync(buyer, 12, "Zen", 100).ConfigureAwait(false);
+            Assert.That(buyerListOk, Is.False);
             Assert.That(buyerListErr, Is.EqualTo("sellerAccessRequired"));
         }
         finally
