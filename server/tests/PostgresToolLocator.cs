@@ -2,24 +2,37 @@
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
-namespace HNMO.Persistence.EntityFramework;
+namespace HNMO.Tests;
 
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using Npgsql;
+using NUnit.Framework;
 
 /// <summary>
 /// Locates PostgreSQL CLI binaries (<c>pg_dump</c>, <c>pg_restore</c>, <c>psql</c>)
 /// matching the target PostgreSQL server's major version so <c>pg_dump</c>/<c>pg_restore</c>
 /// never fail with version-mismatch errors (such as <c>SET transaction_timeout = 0</c>).
 /// </summary>
-public static class PostgresToolLocator
+internal static class PostgresToolLocator
 {
+    /// <summary>Fails on CI (<c>CI=true</c>) or skips locally when PostgreSQL CLI tools matching the server are missing.</summary>
+    /// <param name="reason">Descriptive reason.</param>
+    public static void FailOnCiOrIgnore(string reason)
+    {
+        if (string.Equals(Environment.GetEnvironmentVariable("CI"), "true", StringComparison.OrdinalIgnoreCase))
+        {
+            Assert.Fail(reason);
+        }
+
+        Assert.Ignore(reason);
+    }
+
     /// <summary>Finds a folder containing <c>pg_dump</c> and <c>pg_restore</c> (and optionally <c>psql</c>) compatible with <paramref name="serverConnectionString"/>.</summary>
     /// <param name="serverConnectionString">Optional PostgreSQL connection string to query <c>server_version_num</c>.</param>
     /// <param name="requirePsql">When <see langword="true"/>, also requires <c>psql</c> in the folder.</param>
-    /// <returns>The matching bin folder, or <see langword="null"/> with a descriptive skip reason.</returns>
+    /// <returns>The matching bin folder, or <see langword="null"/> with a descriptive skip/failure reason.</returns>
     public static async Task<(string? Folder, string SkipReason)> FindProgramsAsync(
         string? serverConnectionString = null,
         bool requirePsql = false)
@@ -82,10 +95,7 @@ public static class PostgresToolLocator
             : (null, "pg_dump and pg_restore are missing; set HNMO_TEST_POSTGRES_BIN to their folder.");
     }
 
-    /// <summary>Queries the PostgreSQL server's major version from <c>SHOW server_version_num</c>.</summary>
-    /// <param name="connectionString">Connection string.</param>
-    /// <returns>Server major version (e.g. 16), or <see langword="null"/> if unavailable.</returns>
-    public static async Task<int?> TryGetServerMajorVersionAsync(string? connectionString)
+    private static async Task<int?> TryGetServerMajorVersionAsync(string? connectionString)
     {
         if (string.IsNullOrWhiteSpace(connectionString))
         {
@@ -109,10 +119,7 @@ public static class PostgresToolLocator
         }
     }
 
-    /// <summary>Reads the major version of <c>pg_dump</c> in <paramref name="folder"/>.</summary>
-    /// <param name="folder">Bin directory.</param>
-    /// <returns>Tool major version, or <see langword="null"/> if it could not be determined.</returns>
-    public static async Task<int?> TryGetToolMajorVersionAsync(string folder)
+    private static async Task<int?> TryGetToolMajorVersionAsync(string folder)
     {
         try
         {

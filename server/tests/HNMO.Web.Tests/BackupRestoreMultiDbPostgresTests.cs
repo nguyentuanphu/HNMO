@@ -45,13 +45,13 @@ public sealed class BackupRestoreMultiDbPostgresTests
         this._port = builder.Port > 0 ? builder.Port : 5432;
         this._username = string.IsNullOrWhiteSpace(builder.Username) ? "postgres" : builder.Username;
         this._password = builder.Password ?? string.Empty;
-        var (binFolder, skipReason) = HNMO.Persistence.EntityFramework.PostgresToolLocator
+        var (binFolder, skipReason) = HNMO.Tests.PostgresToolLocator
             .FindProgramsAsync(baseConn, requirePsql: true)
             .GetAwaiter()
             .GetResult();
         if (binFolder is null)
         {
-            Assert.Ignore(skipReason);
+            HNMO.Tests.PostgresToolLocator.FailOnCiOrIgnore(skipReason);
         }
 
         var ext = OperatingSystem.IsWindows() ? ".exe" : string.Empty;

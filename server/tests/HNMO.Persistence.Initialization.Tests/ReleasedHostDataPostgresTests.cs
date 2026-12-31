@@ -52,7 +52,7 @@ internal class ReleasedHostDataPostgresTests
         var (programs, skipReason) = await HostDataUpgradePostgresTests.FindProgramsAsync(server).ConfigureAwait(false);
         if (programs is null)
         {
-            Assert.Ignore(skipReason);
+            HNMO.Tests.PostgresToolLocator.FailOnCiOrIgnore(skipReason);
             return;
         }
 

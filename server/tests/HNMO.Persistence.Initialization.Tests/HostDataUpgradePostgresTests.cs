@@ -92,7 +92,7 @@ internal class HostDataUpgradePostgresTests
         var (programs, skipReason) = await FindProgramsAsync(server).ConfigureAwait(false);
         if (programs is null)
         {
-            Assert.Ignore(skipReason);
+            HNMO.Tests.PostgresToolLocator.FailOnCiOrIgnore(skipReason);
             return;
         }
 
@@ -252,7 +252,7 @@ internal class HostDataUpgradePostgresTests
     /// <param name="serverConnectionString">Optional PostgreSQL connection string to query <c>server_version_num</c>.</param>
     /// <returns>The folder with matching <c>pg_dump</c> and <c>pg_restore</c>, or <see langword="null"/> and a skip reason.</returns>
     internal static Task<(string? Folder, string SkipReason)> FindProgramsAsync(string? serverConnectionString = null)
-        => HNMO.Persistence.EntityFramework.PostgresToolLocator.FindProgramsAsync(serverConnectionString);
+        => HNMO.Tests.PostgresToolLocator.FindProgramsAsync(serverConnectionString);
 
     /// <summary>Finds the programs for the backups.</summary>
     /// <returns>The folder with <c>pg_dump</c> and <c>pg_restore</c>; <see langword="null"/> if they are missing.</returns>
