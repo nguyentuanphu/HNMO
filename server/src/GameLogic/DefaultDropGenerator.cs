@@ -157,8 +157,10 @@ public partial class DefaultDropGenerator : IDropGenerator
         var (mapItemMult, mapZenMult) = PlugIns.GameplayRules.MapRulesPlugIn.GetDropModifiersOfMap(gameContext, map.Number);
         var (_, bonusItemMult, bonusZenMult) = PlugIns.GameplayRules.BonusEventsPlugIn.GetDropModifiersOfMap(gameContext, map.Number, DateTime.UtcNow);
 
-        // A running happy hour adds item drops too; it doesn't stack with a bonus event: the larger bonus applies.
-        bonusItemMult = Math.Max(bonusItemMult, PlugIns.PeriodicTasks.HappyHourPlugIn.GetItemDropMultiplier(gameContext));
+        // A running happy hour or holiday pack adds item drops too; they don't stack: the larger bonus applies.
+        var (holidayItemMult, holidayZenMult) = HubBrain.HolidayRuntimeState.GetDropMultipliers();
+        bonusItemMult = Math.Max(bonusItemMult, Math.Max(PlugIns.PeriodicTasks.HappyHourPlugIn.GetItemDropMultiplier(gameContext), holidayItemMult));
+        bonusZenMult = Math.Max(bonusZenMult, holidayZenMult);
         var rateZenMult = PlugIns.GameplayRules.RateTuningPlugIn.GetZenDropMultiplierOfServer(gameContext);
         var (serverDropMult, serverZenMult) = gameContext is IGameServerContext serverCtx
             ? PlugIns.Vip.GameServerRateStore.OpenDefault().GetRates(serverCtx.Id)
