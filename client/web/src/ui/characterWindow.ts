@@ -11,6 +11,7 @@ import { ItemTooltipView } from './itemTooltipView.js';
 import type { Connection } from '../net/connection.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { currentSeason } from '../dataRoot.js';
+import { applyApprovedWindowLook } from './windowLook.js';
 import type { CharacterStats } from '../game/stats.js';
 import { EQUIPMENT_SLOTS, type Inventory } from '../game/inventory.js';
 import { itemCombatValues, loadTooltipData, type TooltipLine } from '../game/itemTooltip.js';
@@ -283,6 +284,7 @@ export class CharacterWindow {
     }
     this.doc = doc;
     if (!doc.seasonNine) addWebStyle(doc, WEB_CSS);
+    applyApprovedWindowLook(doc, 'character', currentSeason());
     doc.host.style.zIndex = '28';
     const panel = doc.$('#panel');
     this.panel = panel;

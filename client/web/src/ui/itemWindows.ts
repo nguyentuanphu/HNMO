@@ -3,6 +3,8 @@
 // grid, the money, and moving items by clicking an item to pick it up and clicking where it goes.
 
 import { translate } from '../i18n.js';
+import { currentSeason } from '../dataRoot.js';
+import { applyApprovedWindowLook } from './windowLook.js';
 import { addWebStyle, openDocument, prepareDocument, syncDockedRightClearance } from './rml.js';
 import type { RmlDocument, RmlModel } from './rml.js';
 import { dismissConfirm, showConfirm } from './gameDialogs.js';
@@ -267,6 +269,7 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
     }
     this.doc = doc;
     if (!this.doc.seasonNine) addWebStyle(this.doc, WEB_CSS); // a Season 9 frame has fields of its own
+    if (this.documentName === 'my_inventory') applyApprovedWindowLook(this.doc, 'inventory', currentSeason());
     this.doc.host.style.zIndex = '28';
     this.panel = this.doc.$('#panel')!;
     // The theme leaves pointer events to the game's own hit tests (as the desktop client does them in C++).
