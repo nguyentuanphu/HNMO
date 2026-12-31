@@ -43,6 +43,7 @@ internal class PersonalStorePostgreSqlTests
 
     private readonly string _databaseName = "hnmo_personal_store_" + Guid.NewGuid().ToString("N");
     private readonly string _stateFile = Path.Combine(Path.GetTempPath(), $"hnmo-personal-store-pg-{Guid.NewGuid():N}.json");
+    private readonly Dictionary<string, Guid> _loadedCharacterIds = new(StringComparer.Ordinal);
     private IDisposable? _connectionSettings;
     private PersistenceContextProvider _contextProvider = null!;
     private GameConfiguration _configuration = null!;
@@ -233,6 +234,7 @@ internal class PersonalStorePostgreSqlTests
     public async Task ARefusedZenSaleIsTakenBackCompletelyAsync()
     {
         var (seller, buyer, item) = await this.PrepareAsync("test8", "test9", buyerMoneyInDatabase: 200_000).ConfigureAwait(false);
+        var buyerCharacterId = buyer.SelectedCharacter!.GetId();
 
         // Both are saved before the sale. Right after that another program takes the buyer's Zen in the database.
         var buyerContext = buyer.PersistenceContext;
@@ -254,7 +256,7 @@ internal class PersonalStorePostgreSqlTests
         {
             var isSaved = await buyerContext.SaveChangesAsync().ConfigureAwait(false);
             using var other = this._contextProvider.CreateNewPlayerContext(this._configuration);
-            (await other.GetAccountByLoginNameAsync("test9").ConfigureAwait(false))!.Characters.First().Inventory!.Money = 0;
+            (await other.GetAccountByLoginNameAsync("test9").ConfigureAwait(false))!.Characters.Single(c => c.GetId() == buyerCharacterId).Inventory!.Money = 0;
             await other.SaveChangesAsync().ConfigureAwait(false);
             return isSaved;
         }
@@ -557,7 +559,7 @@ internal class PersonalStorePostgreSqlTests
         foreach (var login in logins)
         {
             using var context = this._contextProvider.CreateNewPlayerContext(this._configuration);
-            var character = (await context.GetAccountByLoginNameAsync(login).ConfigureAwait(false))!.Characters.First();
+            var character = await this.FindLoadedCharacterAsync(context, login).ConfigureAwait(false);
             count += character.Inventory!.Items.Count(i => i.GetId() == itemId);
         }
 
@@ -567,7 +569,8 @@ internal class PersonalStorePostgreSqlTests
     private async Task<long> MoneyAsync(string login)
     {
         using var context = this._contextProvider.CreateNewPlayerContext(this._configuration);
-        return (await context.GetAccountByLoginNameAsync(login).ConfigureAwait(false))!.Characters.First().Inventory!.Money;
+        var character = await this.FindLoadedCharacterAsync(context, login).ConfigureAwait(false);
+        return character.Inventory!.Money;
     }
 
     private async Task<string?> OwnerOfAsync(Guid itemId)
@@ -575,7 +578,7 @@ internal class PersonalStorePostgreSqlTests
         foreach (var login in new[] { "test1", "test2", "test3", "test6", "test7", "test8", "test9" })
         {
             using var context = this._contextProvider.CreateNewPlayerContext(this._configuration);
-            var character = (await context.GetAccountByLoginNameAsync(login).ConfigureAwait(false))!.Characters.First();
+            var character = await this.FindLoadedCharacterAsync(context, login).ConfigureAwait(false);
             if (character.Inventory!.Items.Any(i => i.GetId() == itemId))
             {
                 return login;
@@ -583,6 +586,14 @@ internal class PersonalStorePostgreSqlTests
         }
 
         return null;
+    }
+
+    private async Task<Character> FindLoadedCharacterAsync(IPlayerContext context, string login)
+    {
+        var account = (await context.GetAccountByLoginNameAsync(login).ConfigureAwait(false))!;
+        return this._loadedCharacterIds.TryGetValue(login, out var id)
+            ? account.Characters.Single(c => c.GetId() == id)
+            : account.Characters.OrderBy(c => c.Name, StringComparer.Ordinal).First();
     }
 
     private async Task<int> ReceiptsAsync(string login)
@@ -725,7 +736,9 @@ internal class PersonalStorePostgreSqlTests
         await player.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
         await player.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
         await player.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
-        await player.SetSelectedCharacterAsync(player.Account!.Characters.First()).ConfigureAwait(false);
+        var selected = player.Account!.Characters.OrderBy(c => c.Name, StringComparer.Ordinal).First();
+        this._loadedCharacterIds[login] = selected.GetId();
+        await player.SetSelectedCharacterAsync(selected).ConfigureAwait(false);
         return player;
     }
 
