@@ -793,7 +793,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         FolderSeat.Start();
     }
 
-    private void VerifyPreReleaseLeaseGate(byte[]? publicKeyPem)
+    private void VerifyPreReleaseLeaseGate()
     {
         var serverDir = AppContext.BaseDirectory;
         var contentRoot = Path.GetFullPath(Path.Combine(serverDir, ".."));
@@ -822,14 +822,13 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             ?? Environment.GetEnvironmentVariable("HNMO_CANARY_LEASE_PATH")
             ?? Path.Combine(saveDir, "canary-lease.json");
         var clockHighWaterPath = Path.Combine(saveDir, "canary-clock-hw.json");
-        var keys = publicKeyPem is not null ? new[] { publicKeyPem } : Array.Empty<byte[]>();
 
         var result = PreReleaseStartupGate.EvaluateFile(
             version,
             leasePath,
             clockHighWaterPath,
             HostMachineIdentity.MachineId,
-            keys,
+            HNMO.Security.Core.SecurityKeys.Documents, // the hub signs the lease with the key of its documents, not with the one of the packages
             DateTimeOffset.UtcNow);
 
         if (!result.Allowed)
@@ -862,7 +861,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         var buildStampValid = HnmoBuildStamp.IsValid();
 
         var publicKeyPem = IntegrityVerifier.LoadEmbeddedPublicKeyPem();
-        this.VerifyPreReleaseLeaseGate(publicKeyPem);
+        this.VerifyPreReleaseLeaseGate();
         if (publicKeyPem is null)
         {
             DeveloperHub.Integrity = buildStampValid ? "unsigned" : "modified";
