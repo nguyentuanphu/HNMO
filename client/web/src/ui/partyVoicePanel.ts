@@ -76,6 +76,7 @@ export class PartyVoicePanel {
   private readonly onKeyDown: (event: KeyboardEvent) => void;
   private readonly onKeyUp: (event: KeyboardEvent) => void;
   private readonly onBlur: () => void;
+  private readonly onVisibilityChange: () => void;
   private lastError: string | null = null;
 
   constructor(private readonly voice: PartyVoiceManager) {
@@ -100,6 +101,9 @@ export class PartyVoicePanel {
     this.onBlur = () => {
       if (this.voice.isJoined) this.voice.setPttHeld(false);
     };
+    this.onVisibilityChange = () => {
+      if (document.hidden && this.voice.isJoined) this.voice.setPttHeld(false);
+    };
   }
 
   mount(panel: HTMLElement): void {
@@ -109,6 +113,7 @@ export class PartyVoicePanel {
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.onBlur);
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
     this.render();
   }
 
@@ -116,6 +121,7 @@ export class PartyVoicePanel {
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('blur', this.onBlur);
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
     this.styleEl.remove();
     this.root.remove();
   }

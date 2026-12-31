@@ -10,11 +10,12 @@
 
 export const PARTY_VOICE_DEFAULT_PTT_CODE = 'Backquote';
 export const PARTY_VOICE_MAX_SIGNAL_BYTES = 8192;
-export const PARTY_VOICE_MAX_SIGNALS_PER_SEC = 20;
+export const PARTY_VOICE_SIGNALS_PER_SEC = 20;
+export const PARTY_VOICE_SIGNAL_BURST = 60;
 export const PARTY_VOICE_ICE_TIMEOUT_MS = 8000;
 export const PARTY_VOICE_MAX_PEERS = 4; // 5-player party mesh
 
-export type PartyVoiceSignalKind = 'join' | 'leave' | 'offer' | 'answer' | 'ice';
+export type PartyVoiceSignalKind = 'join' | 'offer-request' | 'leave' | 'offer' | 'answer' | 'ice';
 
 export interface PartyVoiceSignal {
   kind: PartyVoiceSignalKind;
@@ -46,19 +47,19 @@ export interface PartyVoicePeerStatus {
 }
 
 export const PARTY_VOICE_TEXT = Object.freeze({
-  joinLabel: { en: 'Join party voice', vi: 'Vào đàm thoại nhóm' },
-  leaveLabel: { en: 'Leave voice', vi: 'Rời đàm thoại' },
+  joinLabel: { en: 'Join party voice', vi: 'Vào voice chat party' },
+  leaveLabel: { en: 'Leave voice', vi: 'Rời voice chat' },
   ipDisclosure: {
     en: 'Direct voice shares your IP address with your party members. Audio is not recorded.',
-    vi: 'Đàm thoại trực tiếp sẽ chia sẻ địa chỉ IP của bạn với các thành viên trong nhóm. Âm thanh không được ghi lại.',
+    vi: 'Voice chat trực tiếp sẽ chia sẻ địa chỉ IP của bạn với các thành viên trong party. Âm thanh không được ghi lại.',
   },
   httpsRequired: {
     en: 'Microphone requires HTTPS. Voice chat is unavailable on plain http:// addresses.',
-    vi: 'Micrô cần kết nối HTTPS. Đàm thoại không khả dụng trên địa chỉ http:// thường.',
+    vi: 'Micrô cần kết nối HTTPS. Voice chat không khả dụng trên địa chỉ http:// thường.',
   },
   hostDisabled: {
     en: 'Party voice chat is turned off by this server host.',
-    vi: 'Đàm thoại nhóm đang được chủ máy chủ tắt.',
+    vi: 'Host đang tắt voice chat trong party.',
   },
   pttHint: {
     en: 'Hold ` (Backquote) to talk',
@@ -113,7 +114,7 @@ export function validateSignal(signal: unknown): PartyVoiceSignal | null {
   }
   if (encoded.length === 0 || encoded.length > PARTY_VOICE_MAX_SIGNAL_BYTES) return null;
   const s = signal as Partial<PartyVoiceSignal>;
-  if (s.kind !== 'join' && s.kind !== 'leave' && s.kind !== 'offer' && s.kind !== 'answer' && s.kind !== 'ice') {
+  if (s.kind !== 'join' && s.kind !== 'offer-request' && s.kind !== 'leave' && s.kind !== 'offer' && s.kind !== 'answer' && s.kind !== 'ice') {
     return null;
   }
   if (typeof s.from !== 'string' || s.from.length === 0 || s.from.length > 64) return null;
@@ -127,22 +128,26 @@ export function validateSignal(signal: unknown): PartyVoiceSignal | null {
   };
 }
 
-/** Simple sliding-window per-sender rate limiter (20 signaling messages / second). */
+/** Token-bucket per-sender rate limiter: allows a short ICE candidate burst (60) while averaging 20/s. */
 export class SignalRateLimiter {
-  private readonly buckets = new Map<string, number[]>();
+  private readonly buckets = new Map<string, { tokens: number; lastMs: number }>();
 
-  constructor(private readonly maxPerSecond = PARTY_VOICE_MAX_SIGNALS_PER_SEC) {}
+  constructor(
+    private readonly refillPerSecond = PARTY_VOICE_SIGNALS_PER_SEC,
+    private readonly burst = PARTY_VOICE_SIGNAL_BURST,
+  ) {}
 
   allow(sender: string, nowMs = Date.now()): boolean {
-    const cutoff = nowMs - 1000;
-    const prev = this.buckets.get(sender) ?? [];
-    const kept = prev.filter((t) => t > cutoff);
-    if (kept.length >= this.maxPerSecond) {
-      this.buckets.set(sender, kept);
+    const state = this.buckets.get(sender) ?? { tokens: this.burst, lastMs: nowMs };
+    const elapsedSec = Math.max(0, (nowMs - state.lastMs) / 1000);
+    state.tokens = Math.min(this.burst, state.tokens + elapsedSec * this.refillPerSecond);
+    state.lastMs = nowMs;
+    if (state.tokens < 1) {
+      this.buckets.set(sender, state);
       return false;
     }
-    kept.push(nowMs);
-    this.buckets.set(sender, kept);
+    state.tokens -= 1;
+    this.buckets.set(sender, state);
     return true;
   }
 
@@ -236,9 +241,22 @@ export class PartyVoiceManager {
     }));
   }
 
-  /** Synchronizes active party membership; drops peers that left the party immediately. */
+  /** Ends an active call immediately if the host turned voice chat off. */
+  syncHostConfig(): void {
+    if (this.joined && !this.isHostEnabled) {
+      this.leave();
+    } else {
+      this.options.onChange?.();
+    }
+  }
+
+  /** Synchronizes active party membership; drops peers that left and leaves voice if hero left the party. */
   setPartyMembers(names: readonly string[]): void {
     this.activeParty = new Set(names.filter((n) => n !== this.options.selfName));
+    if (this.joined && this.activeParty.size === 0) {
+      this.leave();
+      return;
+    }
     for (const name of [...this.peers.keys()]) {
       if (!this.activeParty.has(name)) {
         this.closePeer(name);
@@ -342,11 +360,16 @@ export class PartyVoiceManager {
   }
 
   async handleSignal(raw: unknown): Promise<void> {
-    if (!this.joined || !this.isHostEnabled) return;
+    if (!this.joined) return;
+    if (!this.isHostEnabled) {
+      this.leave();
+      return;
+    }
     const signal = validateSignal(raw);
     if (!signal || signal.from === this.options.selfName) return;
     if (signal.to && signal.to !== this.options.selfName) return;
-    if (this.activeParty.size > 0 && !this.activeParty.has(signal.from)) return;
+    // Strict allowlist: with an empty party, refuse every signal so strangers cannot trigger an answer/IP leak.
+    if (!this.activeParty.has(signal.from)) return;
     if (!this.rateLimiter.allow(signal.from)) return;
 
     if (signal.kind === 'leave') {
@@ -356,8 +379,17 @@ export class PartyVoiceManager {
       return;
     }
 
-    if (signal.kind === 'join') {
+    if (signal.kind === 'join' || signal.kind === 'offer-request') {
       if (this.peers.size >= PARTY_VOICE_MAX_PEERS && !this.peers.has(signal.from)) return;
+      // Deterministic glare tie-breaker: only the lexicographically smaller name sends the offer.
+      const shouldOffer = this.options.selfName.localeCompare(signal.from) < 0;
+      if (!shouldOffer) {
+        if (signal.kind === 'join') {
+          this.options.sendSignal({ kind: 'offer-request', from: this.options.selfName, to: signal.from });
+        }
+        return;
+      }
+      if (this.peers.has(signal.from) && signal.kind === 'offer-request') return;
       const entry = this.getOrCreatePeer(signal.from);
       const offer = await entry.pc.createOffer();
       await entry.pc.setLocalDescription(offer);

@@ -62,12 +62,13 @@ test('HTTPS check rejects plain http origins and allows https and localhost', ()
 test('signal validation enforces size limit and rate limit', () => {
   assert.equal(validateSignal({ kind: 'join', from: 'Alice' })?.kind, 'join');
   assert.equal(validateSignal({ kind: 'offer', from: 'Alice', sdp: 'x'.repeat(PARTY_VOICE_MAX_SIGNAL_BYTES + 1) }), null);
-  const limiter = new SignalRateLimiter(3);
+  const limiter = new SignalRateLimiter(20, 3);
   assert.equal(limiter.allow('Alice', 1000), true);
-  assert.equal(limiter.allow('Alice', 1100), true);
-  assert.equal(limiter.allow('Alice', 1200), true);
-  assert.equal(limiter.allow('Alice', 1300), false);
-  assert.equal(limiter.allow('Alice', 2500), true);
+  assert.equal(limiter.allow('Alice', 1000), true);
+  assert.equal(limiter.allow('Alice', 1000), true);
+  assert.equal(limiter.allow('Alice', 1000), false);
+  // After 50ms at 20/s, 1 token refills.
+  assert.equal(limiter.allow('Alice', 1050), true);
 });
 
 test('join requires host switch, HTTPS, and explicit IP disclosure consent; PTT/mute/leave work cleanly', async () => {
@@ -106,7 +107,10 @@ test('join requires host switch, HTTPS, and explicit IP disclosure consent; PTT/
   voice.setPttHeld(false);
   assert.equal(track.enabled, false);
 
-  // Pair signaling + per-member volume/mute + deafen
+  // Pair signaling: stranger is refused when activeParty is empty; Bob works once in party
+  await voice.handleSignal({ kind: 'join', from: 'Stranger' });
+  assert.equal(sent.some((s) => s.to === 'Stranger'), false);
+
   voice.setPartyMembers(['Alice', 'Bob']);
   await voice.handleSignal({ kind: 'join', from: 'Bob' });
   assert.equal(sent.some((s) => s.kind === 'offer' && s.to === 'Bob'), true);
@@ -115,12 +119,26 @@ test('join requires host switch, HTTPS, and explicit IP disclosure consent; PTT/
   voice.setMemberMuted('Bob', true);
   assert.equal(voice.getPeerStatuses()[0].muted, true);
 
-  // Leaving party drops Bob's peer immediately
+  // Leaving party leaves voice completely and stops mic track
   voice.setPartyMembers(['Alice']);
   assert.equal(voice.getPeerStatuses().length, 0);
-
-  // Leave stops mic track
-  voice.leave();
-  assert.equal(track.stopped, true);
   assert.equal(voice.isJoined, false);
+  assert.equal(track.stopped, true);
+
+  // Host disabling voice mid-call terminates active call
+  const track2 = fakeTrack();
+  const voice2 = new PartyVoiceManager({
+    selfName: 'Alice',
+    hostConfig: () => ({ enabled: hostEnabled, stunUrls: [] }),
+    sendSignal: () => {},
+    location: { protocol: 'https:', hostname: 'play.example.com' },
+    getUserMedia: async () => fakeStream(track2),
+    createPeerConnection: fakePeerConnection,
+    createAudioElement: () => audio,
+  });
+  assert.equal((await voice2.join(true)).ok, true);
+  hostEnabled = false;
+  voice2.syncHostConfig();
+  assert.equal(voice2.isJoined, false);
+  assert.equal(track2.stopped, true);
 });
