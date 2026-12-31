@@ -101,6 +101,9 @@ internal static class Website
         Forward(app, "/website/world-bosses", "api/website/world-bosses", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
         Forward(app, "/website/onboarding", "api/website/onboarding", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
         Forward(app, "/website/item-guide", "api/website/item-guide", options, clients, integerQueryKeys: ["serverId", "group", "page", "number", "mixPage", "mixIndex"], resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        Forward(app, "/website/monster-guide", "api/website/monster-guide", options, clients, integerQueryKeys: ["serverId", "page", "number"], resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        Forward(app, "/website/map-guide", "api/website/map-guide", options, clients, integerQueryKeys: ["serverId", "page", "number"], resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        Forward(app, "/website/public/item-trail", "api/website/public/item-trail", options, clients, integerQueryKeys: ["page", "limit"], resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
         Forward(app, "/website/guilds", "api/website/guilds", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
         Forward(app, "/website/community", "api/website/community", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
         Forward(app, "/website/top-races", "api/website/top-races", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
