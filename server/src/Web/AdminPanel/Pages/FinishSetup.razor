@@ -588,40 +588,6 @@ else
                         </div>
                     </div>
 
-                    <div class="row g-3 mb-3" id="wizard-step-a-presets">
-                        <div class="col-md-4">
-                            <label class="form-label fw-semibold" for="wizard-difficulty-preset">@L("Difficulty preset", "Gói độ khó")</label>
-                            <select id="wizard-difficulty-preset" class="form-select form-select-sm" @bind="this._difficultyPreset">
-                                <option value="easy">@L("Easy (Fun / Weekend)", "Dễ (Giải trí / Cuối tuần)")</option>
-                                <option value="medium">@L("Medium (Balanced — Recommended)", "Trung bình (Cân bằng — Khuyên dùng)")</option>
-                                <option value="hard">@L("Hard (Classic Grind)", "Khó (Cày cuốc cổ điển)")</option>
-                            </select>
-                            <div class="form-text">@L("Can be changed later in Admin Panel.", "Có thể đổi lại sau trong Trang quản trị.")</div>
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label fw-semibold" for="wizard-shop-preset">@L("Shop preset", "Gói Cửa hàng NPC")</label>
-                            <select id="wizard-shop-preset" class="form-select form-select-sm" @bind="this._shopPreset">
-                                <option value="original_plus0">@L("Original +0", "Nguyên bản +0")</option>
-                                <option value="balanced_plus3_5">@L("Balanced +3..+5", "Cân bằng +3..+5")</option>
-                                <option value="fun_plus7">@L("Fun +7 with Luck", "Giải trí +7 có Luck")</option>
-                            </select>
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label fw-semibold" for="wizard-default-season">@L("Default season", "Season mặc định")</label>
-                            <select id="wizard-default-season" class="form-select form-select-sm" @bind="this._defaultSeason">
-                                <option value="s6">@L("Season 6.3", "Season 6.3")</option>
-                                <option value="s9">@L("Season 9", "Season 9")</option>
-                                <option value="classic">@L("Classic 0.97d", "Classic 0.97d")</option>
-                            </select>
-                            @if (string.Equals(this._defaultSeason, "classic", StringComparison.Ordinal))
-                            {
-                                <div class="form-text text-warning" id="wizard-classic-autoplay-note">
-                                    @L("Classic 0.97d locks AutoPlay OFF.", "Classic 0.97d khóa AutoPlay ở trạng thái TẮT.")
-                                </div>
-                            }
-                        </div>
-                    </div>
-
                     @this.SavingBar(2)
                 }
                 <div class="row g-3 mb-3" id="wizard-final-launchpad">

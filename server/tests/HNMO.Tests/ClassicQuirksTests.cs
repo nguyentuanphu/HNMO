@@ -51,7 +51,7 @@ public sealed class ClassicQuirksTests
         Assert.That(offConfig.ClassicLegacyManaShield, Is.False);
 
         var hubOn = MakePolicy(enabled: [ClassicQuirksEvaluator.HubSwitchKey]);
-        var hubOff = MakePolicy(enabled: []);
+        var hubOff = MakePolicy(enabled: []) with { DisabledFeatures = [ClassicQuirksEvaluator.HubSwitchKey] };
         var hostOn = new ClassicQuirksConfig { ClassicLegacyManaShield = true };
 
         // Default OFF or Hub OFF preserves 50% cap.
@@ -136,7 +136,7 @@ public sealed class ClassicQuirksTests
     {
         ClassicRules.ActiveOverride = true;
         var hubOn = MakePolicy(enabled: [ClassicQuirksEvaluator.HubSwitchKey]);
-        var hubOff = MakePolicy(enabled: []);
+        var hubOff = MakePolicy(enabled: []) with { DisabledFeatures = [ClassicQuirksEvaluator.HubSwitchKey] };
         var hostOn = new ClassicQuirksConfig { ClassicAllowMuHelperAutoPlay = true };
 
         Assert.Multiple(() =>

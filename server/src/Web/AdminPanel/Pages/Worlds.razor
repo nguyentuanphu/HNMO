@@ -176,10 +176,7 @@ else
                 <div class="col-md-3">
                     <label class="form-label" for="editSeason" title="@this.T("Players pick a world on the website and in the game's server list; its season decides the game data and the season-only features. Season 6.3 is the default.", "Người chơi chọn thế giới trên website và trong danh sách server; phiên bản quyết định dữ liệu game và các tính năng riêng. Mặc định là Season 6.3.")">@this.T("Season", "Phiên bản")</label>
                     <select class="form-select" id="editSeason" @bind="this._editingWorld.Season">
-                        <option value="@WorldSeason.Season6">Season 6.3</option>
-                        <option value="@WorldSeason.Season9">Season 9</option>
-                        <option value="@WorldSeason.Arena">@this.T("Arena", "Đấu trường")</option>
-                        <option value="@WorldSeason.Classic">@this.T("Classic 0.97d", "Classic 0.97d")</option>
+                        <option value="@this.ProgramSeason">@this.ProgramSeasonLabel</option>
                     </select>
                 </div>
                 <div class="col-md-3">

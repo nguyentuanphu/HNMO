@@ -293,7 +293,9 @@ public static class WebApplicationExtensions
             var saveDir = ResolveSaveDirectory(sp);
             return new QuirksAndFunAdminService(
                 Path.Combine(saveDir, HNMO.GameLogic.LiveReload.QuirksAndFunSettingsStore.DefaultFileName),
-                () => HNMO.GameLogic.DeveloperHub.EvaluateFeaturePolicy());
+                () => HNMO.GameLogic.DeveloperHub.EvaluateFeaturePolicy(),
+                publicItemTrailStore: sp.GetService<HNMO.GameLogic.ItemTrail.IPublicItemTrailConfigStore>(),
+                purgeService: sp.GetService<HNMO.GameLogic.FunMode.FunClonePurgeService>());
         });
         services.TryAddSingleton(sp =>
         {

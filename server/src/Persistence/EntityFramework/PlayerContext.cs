@@ -1021,12 +1021,13 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext, IS
                 .Select(a => a.Id)
                 .ToListAsync(cancellationToken)
                 .ConfigureAwait(false);
-            var charAccounts = await this.Context.Set<Account>()
+            var charAccounts = await this.Context.Set<Character>()
                 .AsNoTracking()
-                .Where(a => a.Characters.Any(c =>
-                    EF.Property<Guid?>(c, "InventoryId") != null
-                    && storageIds.Contains(EF.Property<Guid?>(c, "InventoryId")!.Value)))
-                .Select(a => a.Id)
+                .Where(c => EF.Property<Guid?>(c, "AccountId") != null
+                    && EF.Property<Guid?>(c, "InventoryId") != null
+                    && storageIds.Contains(EF.Property<Guid?>(c, "InventoryId")!.Value))
+                .Select(c => EF.Property<Guid?>(c, "AccountId")!.Value)
+                .Distinct()
                 .ToListAsync(cancellationToken)
                 .ConfigureAwait(false);
 

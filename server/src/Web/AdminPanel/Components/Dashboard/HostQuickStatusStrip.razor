@@ -129,47 +129,37 @@
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Builds the four read-only host readiness badges without exposing any secrets, tokens, or connection strings.
+    /// Builds the read-only host readiness badges for values actually observed on this host (no fake defaults).
     /// </summary>
     public static IReadOnlyList<StatusBadge> BuildBadges(
         string? enabledSeasonsSummary = null,
         string? pgPoolStatusSummary = null,
         string? backupFreshnessSummary = null,
-        string? onlineModeSummary = null) =>
-    [
-        new(
-            "seasons",
-            "Seasons",
-            "Season",
-            string.IsNullOrWhiteSpace(enabledSeasonsSummary) ? "6.3 / 9 / Arena / 0.97d" : enabledSeasonsSummary,
-            string.IsNullOrWhiteSpace(enabledSeasonsSummary) ? "6.3 / 9 / Arena / 0.97d" : enabledSeasonsSummary,
-            "text-bg-primary",
-            "seasons"),
-        new(
-            "pg16-pool",
-            "PG16 Pool",
-            "Pool PG16",
-            string.IsNullOrWhiteSpace(pgPoolStatusSummary) ? "Ready" : pgPoolStatusSummary,
-            string.IsNullOrWhiteSpace(pgPoolStatusSummary) ? "Sẵn sàng" : pgPoolStatusSummary,
-            "text-bg-success",
-            "host-settings"),
-        new(
-            "backup",
-            "Backups",
-            "Sao lưu",
-            string.IsNullOrWhiteSpace(backupFreshnessSummary) ? "GFS 7d/4w/3m" : backupFreshnessSummary,
-            string.IsNullOrWhiteSpace(backupFreshnessSummary) ? "GFS 7n/4t/3th" : backupFreshnessSummary,
-            "text-bg-info",
-            "db-log-retention"),
-        new(
-            "online-mode",
-            "Online Mode",
-            "Chế độ Online",
-            string.IsNullOrWhiteSpace(onlineModeSummary) ? "LAN / Tunnel / VPS" : onlineModeSummary,
-            string.IsNullOrWhiteSpace(onlineModeSummary) ? "LAN / Tunnel / VPS" : onlineModeSummary,
-            "text-bg-secondary",
-            "online-guide"),
-    ];
+        string? onlineModeSummary = null)
+    {
+        var badges = new List<StatusBadge>();
+        if (!string.IsNullOrWhiteSpace(enabledSeasonsSummary))
+        {
+            badges.Add(new("seasons", "Seasons", "Season", enabledSeasonsSummary, enabledSeasonsSummary, "text-bg-primary", "seasons"));
+        }
+
+        if (!string.IsNullOrWhiteSpace(pgPoolStatusSummary))
+        {
+            badges.Add(new("pg16-pool", "PG16 Pool", "Pool PG16", pgPoolStatusSummary, pgPoolStatusSummary, "text-bg-success", "host-settings"));
+        }
+
+        if (!string.IsNullOrWhiteSpace(backupFreshnessSummary))
+        {
+            badges.Add(new("backup", "Backups", "Sao lưu", backupFreshnessSummary, backupFreshnessSummary, "text-bg-info", "db-log-retention"));
+        }
+
+        if (!string.IsNullOrWhiteSpace(onlineModeSummary))
+        {
+            badges.Add(new("online-mode", "Online Mode", "Chế độ Online", onlineModeSummary, onlineModeSummary, "text-bg-secondary", "online-guide"));
+        }
+
+        return badges;
+    }
 
     private IReadOnlyList<StatusBadge> GetBadges() =>
         BuildBadges(

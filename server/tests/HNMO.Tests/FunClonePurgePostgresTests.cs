@@ -78,9 +78,10 @@ internal sealed class FunClonePurgePostgresTests
 
         Guid clonedItemId;
         Guid normalItemId;
+        GameConfiguration gameConfig;
         using (var ctx = provider.CreateNewPlayerContext(null!))
         {
-            var gameConfig = (await ctx.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+            gameConfig = (await ctx.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
             var def = gameConfig.Items.First();
 
             var accWithClone = ctx.CreateNew<Account>();
@@ -105,8 +106,8 @@ internal sealed class FunClonePurgePostgresTests
             cleanAcc.Vault.Items.Add(normalItem);
 
             await ctx.SaveChangesAsync().ConfigureAwait(false);
-            clonedItemId = ((HNMO.Persistence.BasicModel.Item)clonedItem).Id;
-            normalItemId = ((HNMO.Persistence.BasicModel.Item)normalItem).Id;
+            clonedItemId = ((HNMO.Persistence.EntityFramework.Model.Item)clonedItem).Id;
+            normalItemId = ((HNMO.Persistence.EntityFramework.Model.Item)normalItem).Id;
         }
 
         var serials = GiftItemRegistry.GetSerialsBySourcePrefix(FunCloneTag.SourcePrefix);
@@ -120,7 +121,7 @@ internal sealed class FunClonePurgePostgresTests
 
         Assert.That(matchedAccountIds, Has.Count.EqualTo(1));
 
-        using (var accCtx = provider.CreateNewPlayerContext(null!))
+        using (var accCtx = provider.CreateNewPlayerContext(gameConfig))
         {
             var acc = await accCtx.GetByIdAsync<Account>(matchedAccountIds[0]).ConfigureAwait(false);
             Assert.That(acc, Is.Not.Null);

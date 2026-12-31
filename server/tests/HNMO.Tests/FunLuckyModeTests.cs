@@ -45,7 +45,7 @@ public sealed class FunLuckyModeTests
             Assert.That(defaultCfg.MaxDailyRitualClonesPerPlayer, Is.EqualTo(3));
         });
 
-        var hubOff = MakePolicy([]);
+        var hubOff = MakePolicy([]) with { DisabledFeatures = [FunLuckyModeService.HubSwitchKey] };
         var hubOn = MakePolicy([FunLuckyModeService.HubSwitchKey]);
         var hostOn = new FunLuckyModeConfig { Enabled = true, LuckyDoubleChancePercent = 20, GmCloneCommandEnabled = true };
         var svc = new FunLuckyModeService();
@@ -229,7 +229,7 @@ public sealed class FunLuckyModeTests
     public void FLD_T07_NostalgicVaultChaosRitual_Respects2SecondWindowCapBindAndPurge()
     {
         var hubOn = MakePolicy([FunLuckyModeService.HubSwitchKey]);
-        var hubOff = MakePolicy([]);
+        var hubOff = MakePolicy([]) with { DisabledFeatures = [FunLuckyModeService.HubSwitchKey] };
         var hostOn = new FunLuckyModeConfig
         {
             Enabled = true,

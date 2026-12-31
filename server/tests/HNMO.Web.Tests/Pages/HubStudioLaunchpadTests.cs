@@ -60,6 +60,7 @@ public sealed class HubStudioLaunchpadTests
             ctx.Services.AddSingleton<NavigationHistory>();
             ctx.Services.AddSingleton(disabledService);
             var cut = ctx.Render<MapStudioLaunchpad>();
+            Assert.That(cut.FindAll("#map-studio-guides li"), Has.Count.EqualTo(Wave5MapStudioAndCustomsI18nCatalog.MapStudioEntries.Count));
             Assert.That(cut.FindAll("#map-studio-open-hub-btn"), Is.Empty);
             Assert.That(cut.Find("#map-studio-sync-btn").HasAttribute("disabled"), Is.True);
         }
