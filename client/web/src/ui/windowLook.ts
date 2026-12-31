@@ -96,7 +96,7 @@ export function buildApprovedFrameSvg(p: WindowLookPalette, w = 418, h = 952, to
   const corner = (t: string) =>
     `<g transform="${t}"><path d="M0 0H54L44 10H10V44L0 54Z" fill="url(#gv)" stroke="#000" stroke-width="2"/><path d="${curl}" transform="translate(6 6) scale(.65)" fill="none" stroke="#000" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><path d="${curl}" transform="translate(6 6) scale(.65)" fill="none" stroke="url(#gc)" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="11" cy="11" r="7" fill="#000"/><circle cx="11" cy="11" r="5" fill="${p.p1}"/><circle cx="9.5" cy="9.5" r="2" fill="#fff" opacity=".85"/></g>`;
   const y = top;
-  return `<svg class="hnmo-approved-svg hnmo-approved-frame" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><defs>${grad('gv', 'x1="0" y1="0" x2="1" y2="1"')}<linearGradient id="gc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${p.m5}"/><stop offset=".5" stop-color="${p.m4}"/><stop offset="1" stop-color="${p.m2}"/></linearGradient></defs><rect x="-3" y="${y - 3}" width="${w + 6}" height="${h - y + 6}" fill="none" stroke="#000" stroke-width="5"/><rect x="4" y="${y + 4}" width="${w - 8}" height="${h - y - 8}" fill="none" stroke="url(#gv)" stroke-width="9"/><rect x="10.5" y="${y + 10.5}" width="${w - 21}" height="${h - y - 21}" fill="none" stroke="#000" stroke-width="4"/><rect x="14" y="${y + 14}" width="${w - 28}" height="${h - y - 28}" fill="none" stroke="${p.m3}" stroke-width="2"/><rect x="17" y="${y + 17}" width="${w - 34}" height="${h - y - 34}" fill="none" stroke="#000" stroke-width="3" opacity=".7"/>${corner(`translate(${w} ${h}) scale(-1 -1)`)}${corner(`translate(0 ${h}) scale(1 -1)`)}${corner(`translate(0 ${y})`)}${corner(`translate(${w} ${y}) scale(-1 1)`)}</svg>`;
+  return `<svg class="hnmo-approved-svg hnmo-approved-frame" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><defs>${grad('gv', 'x1="0" y1="0" x2="1" y2="1"')}<linearGradient id="gc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${p.m5}"/><stop offset=".5" stop-color="${p.m4}"/><stop offset="1" stop-color="${p.m2}"/></linearGradient></defs><rect x="2" y="${y + 2}" width="${w - 4}" height="${h - y - 4}" fill="none" stroke="#000" stroke-width="4"/><rect x="5" y="${y + 5}" width="${w - 10}" height="${h - y - 10}" fill="none" stroke="url(#gv)" stroke-width="8"/><rect x="10.5" y="${y + 10.5}" width="${w - 21}" height="${h - y - 21}" fill="none" stroke="#000" stroke-width="3.5"/><rect x="13.5" y="${y + 13.5}" width="${w - 27}" height="${h - y - 27}" fill="none" stroke="${p.m3}" stroke-width="1.8"/><rect x="16.5" y="${y + 16.5}" width="${w - 33}" height="${h - y - 33}" fill="none" stroke="#000" stroke-width="2.5" opacity=".7"/>${corner(`translate(${w} ${h}) scale(-1 -1)`)}${corner(`translate(0 ${h}) scale(1 -1)`)}${corner(`translate(0 ${y})`)}${corner(`translate(${w} ${y}) scale(-1 1)`)}</svg>`;
 }
 
 export function buildApprovedHeadSvg(p: WindowLookPalette, w = 314, h = 50): string {
@@ -124,17 +124,19 @@ function buildSharedCss(p: WindowLookPalette): string {
 }
 .hnmo-approved-frame {
   position: absolute; left: 0; top: 0; width: 100%; height: 100%;
-  pointer-events: none; z-index: 1; overflow: visible;
+  pointer-events: none; z-index: 1; overflow: hidden;
 }
 .hnmo-approved-head {
   position: absolute; left: 24px; top: 7px; width: 142px; height: 22px;
   pointer-events: none; z-index: 2; overflow: visible;
 }
+#panel .modern-icon-btn-px, #panel .inv-btn, #panel .info-btn {
+  z-index: 5 !important;
+}
 #panel .modern-icon-btn-px {
   top: 394px !important;
   width: 31px !important;
   height: 23px !important;
-  z-index: 5 !important;
   border: 1px solid var(--m3) !important;
   background: linear-gradient(180deg, var(--a1), var(--a2) 48%, var(--a3) 52%, var(--a2)) !important;
   box-shadow: 0 0 0 1px #000, inset 0 1px 0 rgba(255,255,255,.25) !important;
@@ -142,10 +144,10 @@ function buildSharedCss(p: WindowLookPalette): string {
   font-weight: 800 !important;
   text-shadow: 0 1px 2px #000 !important;
 }
-#panel .inv-btn-exit, #panel .chainfo-btn-exit { left: 24px !important; }
-#panel .inv-btn-repair, #panel .chainfo-btn-quest { left: 59px !important; }
-#panel .inv-btn-myshop, #panel .chainfo-btn-pet { left: 94px !important; }
-#panel .inv-btn-expand, #panel .chainfo-btn-masterlevel { left: 129px !important; }
+#panel .inv-btn-exit, #panel .chainfo-btn-exit, #panel .info-btn-exit { left: 22px !important; }
+#panel .inv-btn-repair, #panel .chainfo-btn-quest, #panel .info-btn-quest { left: 57px !important; }
+#panel .inv-btn-myshop, #panel .chainfo-btn-pet, #panel .info-btn-pet { left: 92px !important; }
+#panel .inv-btn-expand, #panel .chainfo-btn-masterlevel, #panel .info-btn-masterlevel { left: 127px !important; }
 #panel .modern-icon-btn-glyph-px {
   color: #ffffff !important;
   text-shadow: 0 1px 2px #000 !important;
@@ -179,16 +181,28 @@ const INVENTORY_CSS = `
 #panel .inv-header-rail #title {
   position: relative !important; left: auto !important; top: auto !important; width: 100% !important;
 }
+#panel #title .title-text {
+  position: static !important; width: auto !important; left: auto !important; top: auto !important;
+  display: inline !important; margin: 0 !important; padding: 0 !important;
+  font-size: inherit !important; line-height: inherit !important; color: inherit !important;
+  text-align: center !important;
+}
+#panel .equip-slot {
+  box-sizing: border-box !important;
+}
 #panel .equip-slot:not(.no-art) {
   background-color: #0c0d0e !important;
   border: 1.5px solid var(--m3) !important;
   box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #000, inset 0 3px 6px rgba(0,0,0,.78) !important;
-  z-index: 2;
+  z-index: 0;
 }
 #panel #item_grid {
   box-shadow: 0 0 0 1px #000, 0 0 0 2px var(--m3), 0 0 0 3px #000 !important;
   background: #070707 !important;
-  z-index: 2;
+  z-index: 0;
+}
+#panel #item_grid_counts {
+  z-index: 4;
 }
 #panel .item-count-text {
   color: #ffffff !important; font-weight: 800 !important; font-size: 8.6px !important; line-height: 9.5px !important;
@@ -243,7 +257,9 @@ const CHARACTER_CSS = `
   z-index: 4 !important;
 }
 #panel #classname, #panel #servername {
-  top: 31px !important; left: 16px !important; width: 158px !important; height: 12px !important; line-height: 12px !important;
+  top: 31px !important; left: 16px !important; right: auto !important; width: 158px !important; height: 12px !important; line-height: 12px !important;
+  display: block !important; text-align: center !important; padding: 0 !important; margin: 0 !important;
+  overflow: visible !important; text-overflow: clip !important; text-indent: 0 !important;
   color: var(--cls) !important; font-weight: 700 !important; font-size: 9.2px !important;
   -webkit-text-stroke: 1.6px #000; paint-order: stroke fill;
   z-index: 4 !important;
@@ -264,10 +280,11 @@ const CHARACTER_CSS = `
   -webkit-text-stroke: 1.5px #070707; paint-order: stroke fill;
   z-index: 3 !important;
 }
-#panel .level-text { top: 49px !important; }
+#panel .level-text { top: 48px !important; }
+#panel .exp-text { top: 61px !important; }
 #panel .levelup-point-text {
   left: 17px !important; right: 17px !important; width: 156px !important; max-width: 156px !important;
-  top: 63px !important; height: 16px !important; line-height: 14px !important; box-sizing: border-box !important;
+  top: 75px !important; height: 16px !important; line-height: 14px !important; box-sizing: border-box !important;
   text-align: right !important; cursor: pointer !important; pointer-events: auto !important;
   color: #ffffff !important; font-weight: 800 !important; font-size: 9.6px !important;
   font-variant-numeric: tabular-nums;
@@ -278,8 +295,7 @@ const CHARACTER_CSS = `
   box-shadow: 0 0 0 1px #000 !important;
   z-index: 4 !important;
 }
-#panel .exp-text { top: 82px !important; }
-#panel .point-probability-text { top: 94px !important; }
+#panel .point-probability-text { top: 93px !important; }
 #panel .point-text { top: 105px !important; }
 
 #panel .attr-textbox {

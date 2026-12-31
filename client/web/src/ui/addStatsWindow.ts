@@ -303,9 +303,8 @@ export class AddStatsWindow {
 
   private updateDockButton(): void {
     const pts = this.stats.levelUpPoints;
-    const integratedInApprovedWindow = typeof document !== 'undefined' && Boolean(
-      Array.from(document.querySelectorAll?.('*') ?? []).find((el) =>
-        (el as HTMLElement).shadowRoot?.querySelector?.('#panel.hnmo-approved-panel')),
+    const integratedInApprovedWindow = Boolean(
+      findRmlPanel('.rml-character_info')?.classList?.contains('hnmo-approved-panel'),
     );
     this.dockBtn.textContent = pts > 0
       ? tx(`+ Add Stats (${pts})`, `+ Cộng điểm (${pts})`)

@@ -395,7 +395,7 @@ export class CharacterWindow {
    */
   private fitTexts(): void {
     const panel = this.panel;
-    if (!panel || !this.doc?.seasonNine) return;
+    if (!panel || this.doc?.seasonNine) return;
     const frame = panel.getBoundingClientRect();
     const scale = frame.width / PANEL_WIDTH;
     if (scale <= 0) return;
@@ -403,17 +403,19 @@ export class CharacterWindow {
       for (const element of panel.querySelectorAll<HTMLElement>(selector)) {
         const text = element.textContent ?? '';
         if (!text || element.getClientRects().length === 0) continue;
-        const bold = Number(getComputedStyle(element).fontWeight) >= 600;
-        const size = this.model.text_px;
-        const wide = measureText(localText(text), size, bold) * textScale();
-        element.style.fontSize = `calc(${(size * Math.min(1, room(element) / wide)).toFixed(2)}px * var(--hnmo-text-scale, 1))`;
+        const computed = getComputedStyle(element);
+        const basePx = Number.parseFloat(computed.fontSize) || this.model.text_px;
+        const avail = room(element);
+        const rectW = element.scrollWidth * scale;
+        if (avail > 0 && rectW > avail) {
+          element.style.setProperty('font-size', `${Math.max(7.2, basePx * (avail / rectW)).toFixed(2)}px`, 'important');
+        }
       }
     };
     const toRight = (margin: number) => (element: HTMLElement): number => frame.right - margin * scale - element.getBoundingClientRect().left;
-    fit('.counter-scaled:is(.level-text, .exp-text, .point-probability-text, .point-text)', toRight(SUMMARY_MARGIN));
-    fit('.counter-scaled.attr-lines > span', toRight(TEXT_MARGIN));
-    fit('.levelup-point-text.counter-scaled', (element) => element.getBoundingClientRect().right - frame.left - TEXT_MARGIN * scale);
-    fit('.attr-label.counter-scaled', () => LABEL_WIDTH * scale);
+    fit('.exp-text, .point-probability-text, .point-text', toRight(SUMMARY_MARGIN));
+    fit('.attr-lines > span', toRight(TEXT_MARGIN));
+    fit('#name', () => 136 * scale);
   }
 
   // RmlClickIncreaseStat: one point to a stat (the Dark Lord's command too), while there are points to spend.
@@ -498,16 +500,19 @@ export class CharacterWindow {
 
     // BuildTableTexts.
     model.level_text = localText(format(T.LevelUResetsU, stats.level, stats.resets));
-    model.levelup_point_text = stats.levelUpPoints > 0
-      ? (currentLanguage() === 'vi'
-        ? `+ Cộng điểm (${formatNumber(stats.levelUpPoints)})`
-        : `+ Add Stats (${formatNumber(stats.levelUpPoints)})`)
-      : '';
+    const s9PointText = stats.levelUpPoints > 0 ? localText(format(T.PointD, stats.levelUpPoints)) : '';
     // The Season 9 frame has a field for each part; a part alone has no translation, so the whole line is translated first.
     const [levelPart = '', resets = ''] = model.level_text.split('|');
     [model.level_label, model.level_value] = labelAndValue(levelPart);
     model.resets_text = resets.trim();
-    [model.levelup_point_label, model.levelup_point_value] = labelAndValue(model.levelup_point_text);
+    [model.levelup_point_label, model.levelup_point_value] = labelAndValue(s9PointText);
+    model.levelup_point_text = stats.levelUpPoints > 0
+      ? (this.doc?.seasonNine
+        ? s9PointText
+        : (currentLanguage() === 'vi'
+          ? `+ Cộng điểm (${formatNumber(stats.levelUpPoints)})`
+          : `+ Add Stats (${formatNumber(stats.levelUpPoints)})`))
+      : '';
     model.exp_text = localText(format(T.EXPI64dI64d, stats.experience, stats.nextExperience));
     const hasFruitActivity = stats.usedFruitPoints > 0 || stats.usedNegativeFruitPoints > 0;
     if (hasFruitActivity) {
@@ -549,10 +554,17 @@ export class CharacterWindow {
     const { defense } = sheet;
     let defenseText: string;
     if (defense.fullSet) {
-      defenseText = defense.rate > 0 ? format(T.DefenseRateDDD, defense.value, defense.rate, defense.fullSetRate)
+      defenseText = defense.rate > 0
+        ? (currentLanguage() === 'vi'
+          ? `Phòng thủ (tỉ lệ): ${formatNumber(defense.value)} (${formatNumber(defense.rate)} +${formatNumber(defense.fullSetRate)})`
+          : format(T.DefenseRateDDD, defense.value, defense.rate, defense.fullSetRate))
         : format(T.DefenseDD, defense.value, defense.fullSetBase);
     } else {
-      defenseText = defense.rate > 0 ? format(T.DefenseRateDD, defense.value, defense.rate) : format(T.DefenseD, defense.value);
+      defenseText = defense.rate > 0
+        ? (currentLanguage() === 'vi'
+          ? `Phòng thủ (tỉ lệ): ${formatNumber(defense.value)} (${formatNumber(defense.rate)})`
+          : format(T.DefenseRateDD, defense.value, defense.rate))
+        : format(T.DefenseD, defense.value);
     }
     const wizardSpeed = classIndex === BaseClass.WIZARD || classIndex === BaseClass.SUMMONER;
     model.agi_lines = lines([

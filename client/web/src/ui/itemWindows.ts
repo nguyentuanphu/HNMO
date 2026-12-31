@@ -275,7 +275,15 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
     // The theme leaves pointer events to the game's own hit tests (as the desktop client does them in C++).
     this.panel.style.pointerEvents = 'auto';
     this.layer = document.createElement('div');
-    Object.assign(this.layer.style, { position: 'absolute', left: 0, top: 0, width: '100%', height: '100%', pointerEvents: 'none' });
+    Object.assign(this.layer.style, {
+      position: 'absolute',
+      left: 0,
+      top: 0,
+      width: '100%',
+      height: '100%',
+      pointerEvents: 'none',
+      ...(this.documentName === 'my_inventory' && !this.doc.seasonNine ? { zIndex: '3' } : {}),
+    });
     // Where the desktop client draws them: above the cells, below the stack counts.
     const view = this.doc.$('#item_view');
     if (view) view.after(this.layer);
