@@ -5796,18 +5796,19 @@ BOOL ReceiveDieExp(const BYTE* ReceiveBuffer, BOOL bEncrypted)
 
     if (Exp > 0)
     {
-        wchar_t Text[100];
+        wchar_t Text[128] = {};
+        const auto expValue = static_cast<unsigned long long>(Exp);
         if (gCharacterManager.IsMasterExperienceActive(CharacterAttribute->Class, CharacterAttribute->Level) == true)
         {
-            mu_swprintf(Text, I18N::Game::MasterEXPAchievementD, Exp);
+            mu_swprintf(Text, I18N::Game::MasterEXPAchievementD, expValue);
         }
         else
-            mu_swprintf(Text, I18N::Game::ObtainedDExp, Exp);
+            mu_swprintf(Text, I18N::Game::ObtainedDExp, expValue);
         UI::Chat::PostSystem(Text, mu::ui::window::TYPE_SYSTEM_MESSAGE);
     }
 
 #ifdef CONSOLE_DEBUG
-    g_ConsoleDebug->Write(MCD_RECEIVE, L"0x16 [ReceiveDieExp : %d]", Exp);
+    g_ConsoleDebug->Write(MCD_RECEIVE, L"0x16 [ReceiveDieExp : %u]", static_cast<unsigned int>(Exp));
 #endif // CONSOLE_DEBUG
 
     return (TRUE);
@@ -5858,10 +5859,13 @@ BOOL ReceiveDieExpLarge(const BYTE* ReceiveBuffer, BOOL bEncrypted)
         UI::Chat::PostSystem(L"You already reached maximum master Level.", mu::ui::window::TYPE_SYSTEM_MESSAGE);
         return TRUE;
     case eExperienceType_MonsterLevelTooLowForMasterExperience:
-        // TODO: You need to kill stronger monsters to gain master experience.
-        UI::Chat::PostSystem(L"You need to kill stronger monsters to gain master experience.",
-                                 mu::ui::window::TYPE_SYSTEM_MESSAGE);
+    {
+        const wchar_t* msg = GameConfig::GetInstance().IsVietnamese()
+            ? L"C\u1EA7n ti\u00EAu di\u1EC7t qu\u00E1i m\u1EA1nh h\u01A1n \u0111\u1EC3 nh\u1EADn kinh nghi\u1EC7m Master."
+            : L"You need to kill stronger monsters to gain master experience.";
+        UI::Chat::PostSystem(msg, mu::ui::window::TYPE_SYSTEM_MESSAGE);
         return TRUE;
+    }
     }
 
     if (addedExperience == 0)
@@ -5895,15 +5899,16 @@ BOOL ReceiveDieExpLarge(const BYTE* ReceiveBuffer, BOOL bEncrypted)
 
     if (addedExperience > 0)
     {
-        wchar_t Text[100];
+        wchar_t Text[128] = {};
+        const auto expValue = static_cast<unsigned long long>(addedExperience);
 
         if (experienceType == eExperienceType_Master)
         {
-            mu_swprintf(Text, I18N::Game::MasterEXPAchievementD, addedExperience);
+            mu_swprintf(Text, I18N::Game::MasterEXPAchievementD, expValue);
         }
         else
         {
-            mu_swprintf(Text, I18N::Game::ObtainedDExp, addedExperience);
+            mu_swprintf(Text, I18N::Game::ObtainedDExp, expValue);
         }
 
         UI::Chat::PostSystem(Text, mu::ui::window::TYPE_SYSTEM_MESSAGE);
@@ -8175,10 +8180,11 @@ void Receive_Master_LevelUp(const BYTE* ReceiveBuffer, int Size)
     }
 
     wchar_t szText[256] = {};
-    DWORD iExp = Master_Level_Data.lNext_MasterLevel_Experince - Master_Level_Data.lMasterLevel_Experince;
-    if (iExp > 0)
+    const __int64 remainingMasterExp =
+        Master_Level_Data.lNext_MasterLevel_Experince - Master_Level_Data.lMasterLevel_Experince;
+    if (remainingMasterExp > 0)
     {
-        mu_swprintf(szText, I18N::Game::MasterEXPAchievementD, iExp);
+        mu_swprintf(szText, I18N::Game::MasterEXPAchievementD, static_cast<unsigned long long>(remainingMasterExp));
         UI::Chat::PostSystem(szText, mu::ui::window::TYPE_SYSTEM_MESSAGE);
     }
 

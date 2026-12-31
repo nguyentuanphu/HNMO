@@ -1744,7 +1744,7 @@
     <value>Of</value>
   </data>
   <data name="Obtained %d Exp" xml:space="preserve">
-    <value>Obtained %d Exp</value>
+    <value>Obtained %llu Exp</value>
   </data>
   <data name="Hero" xml:space="preserve">
     <value>Hero</value>
@@ -5131,7 +5131,7 @@
     <value>Master skill tree (A)</value>
   </data>
   <data name="Master EXP achievement %d" xml:space="preserve">
-    <value>Master EXP achievement %d</value>
+    <value>Master EXP achievement %llu</value>
   </data>
   <data name="Peace: %d" xml:space="preserve">
     <value>Peace: %d</value>

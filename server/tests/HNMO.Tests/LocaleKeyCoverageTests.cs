@@ -14,7 +14,8 @@ using NUnit.Framework;
 
 /// <summary>
 /// Guards against adding new English localization keys in the desktop game, launcher, or AdminPanel
-/// without adding them to the other language files (baseline-guarded for pre-existing legacy gaps).
+/// without adding them to the Vietnamese file (baseline-guarded for pre-existing legacy gaps). HNMO supports English and
+/// Vietnamese (owner, 2026-12-31).
 /// </summary>
 [TestFixture]
 public sealed class LocaleKeyCoverageTests
@@ -33,7 +34,7 @@ public sealed class LocaleKeyCoverageTests
     };
 
     /// <summary>
-    /// Verifies that no new English keys in <c>client/src/Localization/*.en.resx</c> are missing from other languages.
+    /// Verifies that no new English keys in <c>client/src/Localization/*.en.resx</c> are missing in Vietnamese.
     /// </summary>
     [Test]
     public void DesktopLocalization_NoNewMissingKeysComparedToEnglish()
@@ -46,14 +47,9 @@ public sealed class LocaleKeyCoverageTests
         {
             var enPath = Path.Combine(dir, $"{group}.en.resx");
             var enKeys = ReadResxKeys(enPath);
-            foreach (var file in Directory.GetFiles(dir, $"{group}.*.resx"))
+            foreach (var file in Directory.GetFiles(dir, $"{group}.vi.resx"))
             {
                 var name = Path.GetFileName(file);
-                if (name.Equals($"{group}.en.resx", StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
                 var keys = ReadResxKeys(file);
                 var missingCount = enKeys.Count(k => !keys.Contains(k));
                 var baseline = DesktopMissingBaselines.TryGetValue(name, out var b) ? b : 0;
@@ -68,7 +64,7 @@ public sealed class LocaleKeyCoverageTests
     }
 
     /// <summary>
-    /// Verifies that no new English keys in <c>AdminPanel/Properties/Resources.resx</c> are missing from other languages.
+    /// Verifies that no new English keys in <c>AdminPanel/Properties/Resources.resx</c> are missing in Vietnamese.
     /// </summary>
     [Test]
     public void AdminPanelLocalization_NoNewMissingKeysComparedToEnglish()
@@ -78,7 +74,7 @@ public sealed class LocaleKeyCoverageTests
         var enKeys = ReadResxKeys(Path.Combine(dir, "Resources.resx"));
         var failures = new List<string>();
 
-        foreach (var file in Directory.GetFiles(dir, "Resources.*.resx"))
+        foreach (var file in Directory.GetFiles(dir, "Resources.vi.resx"))
         {
             var name = Path.GetFileName(file);
             var keys = ReadResxKeys(file);

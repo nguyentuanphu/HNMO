@@ -63,24 +63,16 @@ public abstract class ItemUpgradeConsumeHandlerPlugIn : ItemModifyConsumeHandler
     }
 
     /// <inheritdoc />
-    public override async ValueTask<bool> ConsumeItemAsync(Player player, Item item, Item? targetItem, FruitUsage fruitUsage)
+    protected override string GetRefusalMessageKey(Item item)
     {
-        if (await base.ConsumeItemAsync(player, item, targetItem, fruitUsage).ConfigureAwait(false))
-        {
-            return true;
-        }
-
-        if (targetItem is not null
-            && this._configuration.AddsOption
-            && this.ItemCanHaveOption(targetItem)
-            && !this.ItemHasOptionAlready(targetItem)
-            && this.GetAddableOptions(targetItem).Count == 0)
-        {
-            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.NoOptionAvailableForItem)).ConfigureAwait(false);
-        }
-
-        return false;
+        return this._configuration.AddsOption
+               && this.ItemCanHaveOption(item)
+               && !this.ItemHasOptionAlready(item)
+               && this.GetAddableOptions(item).Count == 0
+            ? nameof(PlayerMessage.NoOptionAvailableForItem)
+            : base.GetRefusalMessageKey(item);
     }
+
 
     /// <inheritdoc />
     public object CreateDefaultConfig() => this._defaultConfiguration.Clone();

@@ -55,7 +55,10 @@ public class TranslationCoverageTests
         }
     }
 
-    /// <summary>Checks that the player messages of a culture are complete and keep the format arguments of the neutral resources.</summary>
+    /// <summary>
+    /// Checks that the player messages of a culture are complete and keep the format arguments of the neutral resources.
+    /// HNMO supports English and Vietnamese (owner, 2026-12-31): the other languages fall back to English.
+    /// </summary>
     /// <param name="culture">The culture of the translations.</param>
     [TestCase("vi")]
     public void PlayerMessagesAreCompleteAndMatchNeutralPlaceholders(string culture)
@@ -76,12 +79,12 @@ public class TranslationCoverageTests
 
     /// <summary>Checks that the player messages are resolved in the culture of the player.</summary>
     /// <param name="culture">The culture of the player.</param>
-    [TestCase("vi")]
-    public void PlayerMessageIsResolvedInCulture(string culture)
+    /// <param name="expected">The expected message.</param>
+    [TestCase("vi", "Tự động chơi cần 1000 zen.")]
+    public void PlayerMessageIsResolvedInCulture(string culture, string expected)
     {
         var format = HNMO.GameLogic.Properties.PlayerMessage.ResourceManager.GetString(nameof(HNMO.GameLogic.Properties.PlayerMessage.MuHelperRequiresMoney), CultureInfo.GetCultureInfo(culture));
-        Assert.That(format, Is.Not.Null.And.Not.Empty);
-        Assert.That(string.Format(CultureInfo.InvariantCulture, format!, 1000), Does.Contain("1000"));
+        Assert.That(string.Format(CultureInfo.InvariantCulture, format!, 1000), Is.EqualTo(expected));
     }
 
     /// <summary>A new English-only key remains usable without requiring a Chinese translation.</summary>
