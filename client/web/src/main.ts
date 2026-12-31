@@ -3244,7 +3244,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     onToggleRun: () => { autoPlay.toggle(); },
     onAutoPickBestSkills: () => { onAutoPickSkills(); },
     onPickSkillSlot: () => { void settingsWindow.toggleTab(0); },
-    onConfigChange: (patch) => {
+    onSettingsChange: (patch) => {
       autoPlayConfig = { ...autoPlayConfig, ...patch };
       autoPlay.setConfig(autoPlayConfig);
       settingsWindow.load(autoPlayConfig);

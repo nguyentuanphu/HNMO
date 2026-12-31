@@ -691,10 +691,10 @@
       "kind": "desktop",
       "desktopRml": "generic_confirm_dialog.rml"
     },
-    "ultimateAutoPlayWindow.ts": {
+    "autoPlayWindowV2.ts": {
       "kind": "planned",
       "group": 1,
-      "targetRml": "ultimate_autoplay_window.rml"
+      "targetRml": "mu_helper_config.rml"
     },
     "uxTransmogDropAndClassic15.ts": {
       "kind": "helper",

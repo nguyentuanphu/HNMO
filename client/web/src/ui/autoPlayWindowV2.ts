@@ -334,7 +334,7 @@ export interface AutoPlayWindowV2Options {
   onReset: () => void;
   onSave: () => void;
   onClose?: () => void;
-  onConfigChange?: (patch: Partial<AutoPlayConfig>) => void;
+  onSettingsChange?: (patch: Partial<AutoPlayConfig>) => void;
   onExtrasChange?: (patch: Partial<AutoPlayExtrasSettings>) => void;
   onApplyPreset?: (preset: UltimatePreset) => void;
 }
@@ -727,32 +727,32 @@ export class AutoPlayWindowV2 {
     this.el.querySelector('#ap2-save-btn')?.addEventListener('click', () => this.opts.onSave());
     this.el.querySelector('#ap2-autopick')?.addEventListener('click', () => { this.opts.onAutoPickBestSkills?.(); this.render(); });
     this.el.querySelector('#ap2-range-dec')?.addEventListener('click', () => {
-      this.opts.onConfigChange?.({ huntingRange: Math.max(1, range - 1) });
+      this.opts.onSettingsChange?.({ huntingRange: Math.max(1, range - 1) });
       this.render();
     });
     this.el.querySelector('#ap2-range-inc')?.addEventListener('click', () => {
-      this.opts.onConfigChange?.({ huntingRange: Math.min(6, range + 1) });
+      this.opts.onSettingsChange?.({ huntingRange: Math.min(6, range + 1) });
       this.render();
     });
     this.el.querySelector('#ap2-sw-home')?.addEventListener('click', () => {
-      this.opts.onConfigChange?.({ returnToOriginalPosition: !cfg.returnToOriginalPosition });
+      this.opts.onSettingsChange?.({ returnToOriginalPosition: !cfg.returnToOriginalPosition });
       this.render();
     });
     this.el.querySelector('#ap2-sw-counter')?.addEventListener('click', () => {
-      this.opts.onConfigChange?.({ longRangeCounterAttack: !cfg.longRangeCounterAttack });
+      this.opts.onSettingsChange?.({ longRangeCounterAttack: !cfg.longRangeCounterAttack });
       this.render();
     });
     this.el.querySelector('#ap2-sw-defense')?.addEventListener('click', () => {
-      this.opts.onConfigChange?.({ useSelfDefense: !cfg.useSelfDefense });
+      this.opts.onSettingsChange?.({ useSelfDefense: !cfg.useSelfDefense });
       this.render();
     });
     this.el.querySelector('#ap2-sw-pet')?.addEventListener('click', () => {
-      this.opts.onConfigChange?.({ useDarkRaven: !cfg.useDarkRaven });
+      this.opts.onSettingsChange?.({ useDarkRaven: !cfg.useDarkRaven });
       this.render();
     });
     const bindCfgToggle = (id: string, key: keyof AutoPlayConfig) => {
       this.el?.querySelector(`#${id}`)?.addEventListener('click', () => {
-        this.opts.onConfigChange?.({ [key]: !cfg[key] } as Partial<AutoPlayConfig>);
+        this.opts.onSettingsChange?.({ [key]: !cfg[key] } as Partial<AutoPlayConfig>);
         this.render();
       });
     };
@@ -764,8 +764,8 @@ export class AutoPlayWindowV2 {
     };
     const bindCfgStep = (id: string, key: 'potionThreshold' | 'obtainingRange', step: number, min: number, max: number, fallback: number) => {
       const cur = (cfg[key] as number) || fallback;
-      this.el?.querySelector(`#${id}-dec`)?.addEventListener('click', () => { this.opts.onConfigChange?.({ [key]: Math.max(min, cur - step) }); this.render(); });
-      this.el?.querySelector(`#${id}-inc`)?.addEventListener('click', () => { this.opts.onConfigChange?.({ [key]: Math.min(max, cur + step) }); this.render(); });
+      this.el?.querySelector(`#${id}-dec`)?.addEventListener('click', () => { this.opts.onSettingsChange?.({ [key]: Math.max(min, cur - step) }); this.render(); });
+      this.el?.querySelector(`#${id}-inc`)?.addEventListener('click', () => { this.opts.onSettingsChange?.({ [key]: Math.min(max, cur + step) }); this.render(); });
     };
     const bindExtStep = (id: string, key: 'manaThreshold' | 'sdThreshold' | 'potionsToBuy' | 'retreatHpPercent' | 'stopAfterMinutes', step: number, min: number, max: number, fallback: number) => {
       const cur = (ext[key] as number) || fallback;
