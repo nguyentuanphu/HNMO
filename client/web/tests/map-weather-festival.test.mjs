@@ -69,3 +69,46 @@ test('particle stepper is deterministic, wraps bounds [0,1), and clamps huge dt 
   const exactStep = stepWeatherParticles([{ x: 0.5, y: 0.5, speedScale: 1, phase: 0, sizeScale: 1 }], profile, 0.1);
   assert.deepEqual(clampedStep, exactStep);
 });
+
+import {
+  applyWeatherFog,
+  defaultWeatherIntensityForMap,
+  defaultWeatherModeForMap,
+} from '../public/js/ui/mapWeatherRenderer.js';
+
+test('defaultWeatherModeForMap maps classic MU worlds and falls back to clear', () => {
+  assert.equal(defaultWeatherModeForMap(0), 'sunset');
+  assert.equal(defaultWeatherModeForMap(2), 'snow');
+  assert.equal(defaultWeatherModeForMap(3), 'festival-lanterns');
+  assert.equal(defaultWeatherModeForMap(7), 'rain');
+  assert.equal(defaultWeatherModeForMap(4), 'night');
+  assert.equal(defaultWeatherModeForMap(999), 'clear');
+  assert.ok(defaultWeatherIntensityForMap(2) > 0 && defaultWeatherIntensityForMap(2) <= 1);
+});
+
+test('applyWeatherFog modulates fog when enabled and restores exact base values when clear', () => {
+  const base = { r: 0.04, g: 0.05, b: 0.08 };
+  const fog = {
+    color: {
+      r: 0,
+      g: 0,
+      b: 0,
+      setRGB(r, g, b) { this.r = r; this.g = g; this.b = b; },
+    },
+    near: 0,
+    far: 0,
+  };
+  const snowProfile = resolveWeatherLightingProfile({ enabled: true, mapNumber: 2, mode: 'snow', intensity: 0.85 });
+  applyWeatherFog(fog, base, 2600, 4200, snowProfile);
+  assert.ok(fog.near < 2600);
+  assert.ok(fog.far < 4200);
+  assert.ok(fog.color.b > base.b);
+
+  const clearProfile = resolveWeatherLightingProfile({ enabled: false, mapNumber: 2, mode: 'snow' });
+  applyWeatherFog(fog, base, 2600, 4200, clearProfile);
+  assert.equal(fog.color.r, base.r);
+  assert.equal(fog.color.g, base.g);
+  assert.equal(fog.color.b, base.b);
+  assert.equal(fog.near, 2600);
+  assert.equal(fog.far, 4200);
+});

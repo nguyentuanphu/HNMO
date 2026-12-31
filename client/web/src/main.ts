@@ -35,7 +35,8 @@ import { CharacterStats, isOutlawHeroState } from './game/stats.js';
 import { Hud } from './ui/hud.js';
 import { hudScale } from './ui/nativeText.js';
 import { setUpGuide, toggleGuideOverlay } from './ui/guide.js';
-import { cameraLockedOn, loadSettings as loadGameSettings, plainScreensOn, setUpSettings, type SettingsWindow } from './ui/settingsWindow.js';
+import { cameraLockedOn, loadSettings as loadGameSettings, mapWeatherOn, plainScreensOn, setUpSettings, type SettingsWindow } from './ui/settingsWindow.js';
+import { MapWeatherRenderer } from './ui/mapWeatherRenderer.js';
 import { initPwaSupport } from './ui/pwaInstall.js';
 import { setKtx2Renderer, setDataBaseUrl, clearTextureCache, loopKeyCount } from './bmd.js';
 import { FRAME_SECTIONS, PerfRecorder } from './game/perfRecorder.js';
@@ -462,6 +463,10 @@ interface LoginSettings { relay: string; host: string; port: string; username: s
 THREE.ColorManagement.enabled = false;
 
 const FOG = { color: new THREE.Color(0x0a0d14), near: 2600, far: 4200 };
+const BASE_FOG_NEAR = 2600;
+const BASE_FOG_FAR = 4200;
+const baseSkyColor = new THREE.Color(0x0a0d14);
+const mapWeather = new MapWeatherRenderer();
 const CAMERA = { distance: 1250, minDistance: 500, maxDistance: 2600, pitch: 48 * Math.PI / 180, yaw: -45 * Math.PI / 180 };
 const LABEL_RANGE_CELLS = 18;
 const MAX_FRAME_SECONDS = 0.5; // animations and effects don't jump minutes after a hidden tab
@@ -544,6 +549,12 @@ const mobileBridge = installMobileBridge({
 // HNMO extra: the performance report (Settings, or Ctrl+Shift+P): what the frames cost on the player's computer.
 let settingsWindow: SettingsWindow | null = null;
 let gameOptionsWindow: SettingsWindow | null = null;
+function syncMapWeather(enabled = gameOptionsWindow?.current.mapWeather ?? mapWeatherOn()): void {
+  const q = gameOptionsWindow?.current.quality;
+  const lowSpec = q ? (q.reducedEffects || q.renderScale <= 0.65) : false;
+  mapWeather.setState({ enabled, mapNumber: state.mapNumber, lowSpec });
+  mapWeather.applyToFog(FOG, baseSkyColor, BASE_FOG_NEAR, BASE_FOG_FAR);
+}
 let heroClassIndex = 0;
 const perfRecorder = new PerfRecorder({
   renderer, canvas: ui.canvas,
@@ -624,6 +635,7 @@ function resize() {
   applyPixelRatio(); // the pixel budget follows the window's size (render/quality.ts)
   camera.aspect = width / height;
   camera.updateProjectionMatrix();
+  mapWeather.resize();
 }
 window.addEventListener('resize', resize);
 
@@ -672,7 +684,10 @@ async function loadMapNow(mapNumber: number): Promise<void> {
   const glowBones = await restingBones(data, glowBoneTypes(mapNumber));
   state.world = { ...data, terrain: world.terrain };
   world.terrain.visible = drawsGround(mapNumber); // a hidden ground is still clicked on
-  FOG.color.copy(skyColor(mapNumber));
+  baseSkyColor.copy(skyColor(mapNumber));
+  FOG.color.copy(baseSkyColor);
+  state.mapNumber = mapNumber;
+  syncMapWeather();
   state.autoPlaySparkles?.dispose();
   state.autoPlaySparkles = new AutoPlaySparkles({
     scene: root,
@@ -1214,6 +1229,7 @@ function step(dt: number, rec: PerfRecorder | null, uiDt = dt, now = performance
     state.deaths?.update(dt);
     state.projectiles?.update(dt);
     state.effects?.update(dt);
+    mapWeather.stepAndDraw(uiDt);
     keepSparkles?.();
     rec?.lap('effects');
     state.autoPlay?.update();
@@ -5211,6 +5227,7 @@ gameOptionsWindow = settingsWindow = setUpSettings(
     groundNamesChanged: (on) => { state.ground?.setNamesToggled(on); },
     groundNamesState: () => state.ground?.namesToggled ?? loadGameSettings().groundNames,
     cameraLockedChanged: (locked) => { cameraLocked = locked; },
+    mapWeatherChanged: (on) => { syncMapWeather(on); },
     resetCamera: () => { resetCameraView(); },
     canSwitchSession: () => Boolean(state.switchCharacter && !document.getElementById('hud')?.hidden),
     switchCharacter: () => { state.switchCharacter?.(); },
