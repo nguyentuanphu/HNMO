@@ -87,7 +87,6 @@ public class Startup
         services.AddScoped<CreationPanelService>();
         services.TryAddSingleton(_ => AdminUserUiPreferencesService.CreateDefault());
         services.TryAddSingleton(_ => HubCommunityLinksService.CreateDefault());
-        services.TryAddSingleton<HubSignedPackSyncClient>();
         services.TryAddSingleton(_ => EngagementAdminSettingsService.CreateDefault());
         services.TryAddSingleton(_ => CrossHostArenaOptInService.CreateDefault());
         services.TryAddSingleton(_ => CustomServerBrandingService.CreateDefault());
