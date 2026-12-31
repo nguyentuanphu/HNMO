@@ -16,7 +16,7 @@ internal class PlayerMessageTests
 {
     /// <summary>How many places each text has.</summary>
     private const string Places = """
-        AllianceNeedsGuildMembers:1 GuildCreationNeedsLevel:1 AccountChatBannedResult:3 AccountHasBeenBanned:2 AccountOfHasBeenBanned:2 ArgumentInvalidType:2 BloodCastleArchangelAquiredMessageFormat:2
+        AccountActiveInOtherSeason:1 AllianceNeedsGuildMembers:1 GuildCreationNeedsLevel:1 AccountChatBannedResult:3 AccountHasBeenBanned:2 AccountOfHasBeenBanned:2 AccountPendingSaveSettlement:1 ArgumentInvalidType:2 BloodCastleArchangelAquiredMessageFormat:2
         BloodCastleCrystalStatusDestroyed:1 CantEnterEventWithItem:1 CashShopBoostStarted:1 CashShopCharacterClassUnlocked:1 CastleSiegeBeginsAt:1 CastleSiegeBeginsSoon:1 CastleSiegeIsRunning:1
         CharacterHasNoStatAttribute:1
         CharacterInfoAccountNameFormat:1 CharacterInfoFormat:19 CharacterNotFound:1 ChatBanMinutesRemaining:1 ChatBanRemoved:2 ChatBanSecondsRemaining:1
@@ -61,7 +61,7 @@ internal class PlayerMessageTests
     public void BothLanguagesHaveAllTexts()
     {
         var names = typeof(PlayerMessage).GetProperties(BindingFlags.Public | BindingFlags.Static).Where(x => x.PropertyType == typeof(string)).Select(x => x.Name).ToList();
-        Assert.That(names, Has.Count.EqualTo(405));
+        Assert.That(names, Has.Count.EqualTo(407));
         Assert.That(GetTexts(CultureInfo.InvariantCulture).Keys, Is.EquivalentTo(names));
         Assert.That(GetTexts(Vietnamese).Keys, Is.EquivalentTo(names));
     }
@@ -88,7 +88,7 @@ internal class PlayerMessageTests
     public void TextsHaveTheirPlaces()
     {
         var expected = Places.Split([' ', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Select(x => x.Split(':')).ToDictionary(x => x[0], x => int.Parse(x[1], CultureInfo.InvariantCulture));
-        Assert.That(expected, Has.Count.EqualTo(182));
+        Assert.That(expected, Has.Count.EqualTo(184));
         foreach (var (name, text) in GetTexts(CultureInfo.InvariantCulture))
         {
             Assert.That(GetPlaceholders(text), Has.Count.EqualTo(expected.GetValueOrDefault(name)), name);

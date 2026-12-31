@@ -750,7 +750,8 @@ internal class PlayerTests
 
         player.BackupInventory = new(player.Inventory!);
         await player.RemoveFromGameAsync().ConfigureAwait(false);
-        Assert.That((character.Inventory.Items.Single(), item.ItemSlot), Is.EqualTo((item, (byte)12)));
+        var expectedSlot = isWarp ? (byte)20 : (byte)12;
+        Assert.That((character.Inventory.Items.Single(), item.ItemSlot), Is.EqualTo((item, expectedSlot)));
     }
 
     /// <summary>An item which somebody has brought back already isn't stored twice, and keeps its place.</summary>
