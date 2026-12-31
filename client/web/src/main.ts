@@ -158,7 +158,7 @@ import { GroundItems } from './game/groundItems.js';
 import { selectNearestDrop, shouldTriggerSpacePickup } from './game/nearestDrop.js';
 import { ARROW_RELEASE_DELAY_SECONDS, DeathEffects, ProjectileLayer, arrowKindsForMonster, arrowKindsForWeapons, loadCombatEffectsData } from './game/combatEffects.js';
 import { currentSeason, parseSeason, seasonBadge, setSeason, type SeasonKey } from './dataRoot.js';
-import { groupBySeason, mountSeasonChooser, realmNote, seasonColumnTexts, type ColumnKey } from './ui/seasonColumns.js';
+import { groupBySeason, realmNote, seasonColumnTexts, type ColumnKey } from './ui/seasonColumns.js';
 import { mountRealmBar } from './ui/realmStatusBar.js';
 import { RealmServers } from './net/realmServers.js';
 import { DEFAULT_SERVER_GROUP_NAME, DEFAULT_SERVER_GROUP_NAME_VI, formatCharacterServerTitle, formatSharedChannelLabel, openServerSelect, type ServerSelectGroup, type ServerSelectWindow } from './ui/serverSelectWindow.js';
@@ -459,7 +459,7 @@ const SETTINGS_KEY = 'hnmo-login';
 const $ = <E extends HTMLElement = HTMLElement>(id: string): E => document.getElementById(id) as E;
 const ui = {
   canvas: $<HTMLCanvasElement>('view'), status: $('status'), bar: $('bar'), position: $('position'), fps: $('fps'),
-  login: $('login'), loginForm: $<HTMLFormElement>('loginForm'), loginError: $('loginError'), servers: $('servers'), characters: $('characters'),
+  login: $('login'), loginForm: $<HTMLFormElement>('loginForm'), loginError: $('loginError'), characters: $('characters'),
   hud: $('hud'), heroName: $('heroName'), labels: $('labels'),
 };
 
@@ -1355,50 +1355,6 @@ function saveQuickPlay(quick: QuickPlay): void {
 /** The character quick play asked for, picked without showing the list (once). */
 let quickPlayCharacter: string | null = null;
 
-/**
- * A "Play now" button above the server list for the last server and character. It appears when the server is in the
- * list (a realm's server only once that realm answered) and goes when it isn't; its click is a pick like any other
- * (a realm's server is confirmed with fresh metadata first), and the character is kept only when that server is the one entered.
- */
-function withQuickPlay(container: HTMLElement, source: RealmServers<SeasonServer>, choice: Promise<SeasonServer>, quick: QuickPlay | null): Promise<SeasonServer> {
-  if (!quick) return choice;
-  const vi = currentLanguage() === 'vi';
-  let button: HTMLButtonElement | null = null;
-  let requested: SeasonServer | null = null;
-  const target = (): SeasonServer | undefined => source.servers().find((s) => columnOfServer(s) === quick.column && s.id === quick.serverId);
-  const sync = (): void => {
-    const server = target();
-    if (!server) { button?.remove(); button = null; notifyLobbyState(); return; }
-    if (!button) {
-      const created = document.createElement('button');
-      created.type = 'button';
-      created.id = 'quickPlay';
-      created.className = 'primary quick-play';
-      created.addEventListener('click', () => { const now = target(); if (now) { requested = now; source.pick(now); } });
-      container.prepend(created);
-      button = created;
-      notifyLobbyState();
-    }
-    const groupName = server.meta?.worldLabel || (vi ? DEFAULT_SERVER_GROUP_NAME_VI : DEFAULT_SERVER_GROUP_NAME);
-    const label = formatSharedChannelLabel({
-      groupName,
-      channel: (server.id % 20) + 1,
-      description: server.meta?.description,
-      vip: !!server.meta?.vipOnly,
-      pvp: server.meta?.pvpEnabled,
-      load: server.load,
-    }, vi);
-    const html = `▶ ${vi ? 'Chơi ngay' : 'Play now'}<small>${escapeHtml(quick.character)} · ${escapeHtml(label)}</small>`;
-    if (button.innerHTML !== html) button.innerHTML = html;
-  };
-  const stop = source.subscribe(sync);
-  sync();
-  return choice.then((chosen) => {
-    if (chosen === requested) quickPlayCharacter = quick.character;
-    return chosen;
-  }).finally(() => { stop(); button?.remove(); notifyLobbyState(); });
-}
-
 /** A random valid name: 4 to 10 letters and digits. */
 function randomCharacterName(): string {
   const starts = ['Kal', 'Ver', 'Mor', 'Ael', 'Dra', 'Zen', 'Lor', 'Tar', 'Ny', 'Rho', 'Sel', 'Vex', 'Ori', 'Bra', 'Fen'];
@@ -2131,7 +2087,6 @@ async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena'
       column: resume.column, serverId: resume.serverId, port: resume.connect.port, realm: resumeRealm,
     });
     quickPlayCharacter = resume.character;
-    ui.servers.hidden = true;
     await enterChosenServer(settings, back, ticket);
     return;
   }
@@ -2143,7 +2098,6 @@ async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena'
     const target = go === 'arena'
       ? await travelDestination(settings, effectiveConnect, base, serverMeta, { column: 'arena', realm: 'arena' })
       : await travelDestination(settings, effectiveConnect, base, serverMeta, { column: home!.column, serverId: home!.serverId, realm: homeReturnRealm(home!.column, s6Disabled) });
-    ui.servers.hidden = true;
     try {
       await enterChosenServer(settings, target, ticket);
     } catch (error) {
@@ -2180,14 +2134,9 @@ async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena'
   setStatus(currentLanguage() === 'vi' ? 'Chọn máy chủ.' : 'Choose a server.', 1);
   // Servers of one world stand together, in the order of the worlds list.
   base.sort((a, b) => (a.meta?.worldOrder ?? 0) - (b.meta?.worldOrder ?? 0) || a.id - b.id);
-  const quick = loadQuickPlay();
-  const quickForRealm = quick && quick.username === settings.username && (!preferredSeason || quick.column === preferredSeason)
-    ? quick
-    : null;
   const server = source.decided
     ? await source.choice
-    : await withQuickPlay(ui.servers, source, chooseServerOnStage(source), quickForRealm);
-  ui.servers.hidden = true;
+    : await chooseServerOnStage(source);
   serverSelectClose?.();
   source.dispose();
   try {
@@ -2217,10 +2166,8 @@ function whenSettled(discovery: RealmDiscovery, ms: number): Promise<void> {
  */
 function chooseServerOnStage(source: RealmServers<SeasonServer>): Promise<SeasonServer> {
   const vi = currentLanguage() === 'vi';
-  const unmountList = mountSeasonChooser(ui.servers, source, columnOfServer,
-    (s) => `${columnOfServer(s)}:${s.id}:${s.connect.port}`, (s) => describeServerChoice(s.id, s.load, s.meta, vi, true), vi);
   const unmountBar = mountRealmBar(source, vi);
-  // Always enter the real 3D Stage (World 73/94) directly; never show the flat HTML #servers box.
+  // Always enter the real 3D Stage (World 73/94) directly; no flat HTML #servers box exists.
   setTheme(themeForSeason(currentSeason()));
   const openStageServerWindow = () => {
     const stage = startStage(currentSeason());
@@ -2273,7 +2220,6 @@ function chooseServerOnStage(source: RealmServers<SeasonServer>): Promise<Season
   const close = () => {
     done = true;
     stopUpdates();
-    unmountList();
     unmountBar();
     stageGone();
     if (stageRetryHook === openStageServerWindow) stageRetryHook = null;
@@ -4901,7 +4847,7 @@ function startGame(play: () => Promise<void>): void {
     state.connection = undefined;
     console.error(error);
     ui.login.hidden = false;
-    ui.servers.hidden = ui.characters.hidden = true;
+    ui.characters.hidden = true;
     ui.loginForm.querySelector('fieldset')!.disabled = false;
     // The login screen comes back with the error: the website's login button (the ticket is spent).
     document.body.classList.remove('stage-pending', 'ticket-entry');
@@ -5221,8 +5167,6 @@ gameOptionsWindow = settingsWindow = setUpSettings(
       state.mobileHud?.setMode(mode);
       window.dispatchEvent(new CustomEvent('hnmo-hud-mode', { detail: { mode } }));
     },
-    // The plain screens switched on while world 74 is up: the plain lists at once (they stay usable without it).
-    plainScreensChanged: (on: boolean) => { if (on && characterStage) releaseStage({ keepChoice: true }); },
     groundNamesChanged: (on) => { state.ground?.setNamesToggled(on); },
     groundNamesState: () => state.ground?.namesToggled ?? loadGameSettings().groundNames,
     cameraLockedChanged: (locked) => { cameraLocked = locked; },

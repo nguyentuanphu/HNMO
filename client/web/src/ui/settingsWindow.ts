@@ -67,8 +67,6 @@ export interface GameSettings {
   textureQuality: TextureQuality;
   wakeLock: boolean;
   hudMode: HudMode;
-  /** The server and character choice as plain lists, without the 3D World 74 scene (weak devices). Off by default. */
-  plainScreens: boolean;
   /** Names of the items and the zen on the ground stay on (the Alt key toggles them too). */
   groundNames: boolean;
   /** Prevents right-drag and touch-rotate from turning the camera yaw. */
@@ -83,7 +81,6 @@ const DEFAULT_SETTINGS: GameSettings = {
   textureQuality: 'compressed',
   wakeLock: false,
   hudMode: 'auto',
-  plainScreens: false,
   groundNames: false,
   cameraLocked: false,
 };
@@ -105,7 +102,6 @@ export function loadSettings(): GameSettings {
       textureQuality?: unknown;
       wakeLock?: unknown;
       hudMode?: unknown;
-      plainScreens?: unknown;
       groundNames?: unknown;
       cameraLocked?: unknown;
     };
@@ -126,7 +122,6 @@ export function loadSettings(): GameSettings {
     if (typeof saved.wakeLock === 'boolean') settings.wakeLock = saved.wakeLock;
     else settings.wakeLock = typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches ?? false);
     settings.hudMode = pick(HUD_MODES, saved.hudMode, 'auto');
-    settings.plainScreens = saved.plainScreens === true;
     if (typeof saved.groundNames === 'boolean') settings.groundNames = saved.groundNames;
     if (typeof saved.cameraLocked === 'boolean') settings.cameraLocked = saved.cameraLocked;
   } catch {
@@ -135,9 +130,9 @@ export function loadSettings(): GameSettings {
   return settings;
 }
 
-/** Whether the server and character choice are plain lists, without the 3D scene (the saved setting). */
+/** Always false: the flat HTML plain-screens option has been removed; all players enter the real 3D Stage. */
 export function plainScreensOn(): boolean {
-  return loadSettings().plainScreens;
+  return false;
 }
 
 /** Whether camera yaw rotation (right-drag / touch rotate) is locked. */
@@ -206,8 +201,6 @@ export interface SettingsActions {
   textureQualityChanged?: (quality: TextureQuality) => void;
   /** Called when the player changes touch HUD layout mode (auto / modern / classic). */
   hudModeChanged?: (mode: HudMode) => void;
-  /** Called when the player switches the plain server and character screens on or off. */
-  plainScreensChanged?: (on: boolean) => void;
   /** Called when the player switches the names of the items and the zen on the ground on or off. */
   groundNamesChanged?: (on: boolean) => void;
   /** Whether those names are on now (the Alt key toggles them too); none: what the settings say. */
@@ -234,7 +227,7 @@ export class SettingsWindow {
   private readonly settings: GameSettings = loadSettings();
   private readonly model: OptionModel;
   private extras: {
-    lowSpec?: HTMLDivElement; batterySaver?: HTMLDivElement; wakeLock?: HTMLDivElement; plainScreens?: HTMLDivElement; perfMode?: HTMLDivElement; hidePlayers?: HTMLDivElement; hideWingsPets?: HTMLDivElement; reducedEffects?: HTMLDivElement; groundNames?: HTMLDivElement; cameraLock?: HTMLDivElement;
+    lowSpec?: HTMLDivElement; batterySaver?: HTMLDivElement; wakeLock?: HTMLDivElement; perfMode?: HTMLDivElement; hidePlayers?: HTMLDivElement; hideWingsPets?: HTMLDivElement; reducedEffects?: HTMLDivElement; groundNames?: HTMLDivElement; cameraLock?: HTMLDivElement;
     mute?: HTMLDivElement; viewValue?: HTMLDivElement; viewList?: HTMLDivElement; viewOptions: HTMLDivElement[];
     texValue?: HTMLDivElement; texList?: HTMLDivElement; texOptions: HTMLDivElement[];
     hudValue?: HTMLDivElement; hudList?: HTMLDivElement; hudOptions: HTMLDivElement[];
@@ -479,13 +472,6 @@ export class SettingsWindow {
     this.update();
   }
 
-  setPlainScreens(on: boolean): void {
-    this.settings.plainScreens = on;
-    saveSettings(this.settings);
-    this.actions.plainScreensChanged?.(on);
-    this.update();
-  }
-
   private preBatterySaverQuality: QualitySettings | null = null;
 
   setBatterySaver(enabled: boolean): void {
@@ -687,17 +673,7 @@ export class SettingsWindow {
       });
       wake.row.id = 'hnmo_wake_lock';
       hud.row.after(wake.row);
-      // The server and character choice without the 3D scene (weak devices); applies to the next choice, and at once
-      // to a scene on screen.
-      const plain = checkboxRow(vi ? 'Màn hình chọn đơn giản (không 3D)' : 'Plain server and character screens', () => {
-        this.setPlainScreens(!this.settings.plainScreens);
-      });
-      plain.row.id = 'hnmo_plain_screens';
-      plain.row.title = vi
-        ? 'Chọn máy chủ và nhân vật bằng danh sách, không tải cảnh 3D (cho máy yếu)'
-        : 'Pick the server and the character from plain lists, without loading the 3D scene (for weak devices)';
-      wake.row.after(plain.row);
-      this.extras = { ...this.extras, textValue: value, textList: list, textOptions: options, hudValue: hud.value, hudList: hud.list, hudOptions: hud.options, wakeLock: wake.box, plainScreens: plain.box };
+      this.extras = { ...this.extras, textValue: value, textList: list, textOptions: options, hudValue: hud.value, hudList: hud.list, hudOptions: hud.options, wakeLock: wake.box };
     }
     const interfaceTab = panels[4];
     if (interfaceTab) {
@@ -905,7 +881,6 @@ export class SettingsWindow {
     hudList?.classList.toggle('hidden', this.model.open_dropdown !== HUD_MODE_DROPDOWN);
     hudOptions.forEach((option, i) => option.classList.toggle('selected', i === hudIndex));
     wakeLock?.classList.toggle('checked', this.settings.wakeLock);
-    this.extras.plainScreens?.classList.toggle('checked', this.settings.plainScreens);
     const q = this.settings.quality;
     lowSpec?.classList.toggle('checked', isLowSpec(q));
     batterySaver?.classList.toggle('checked', isBatterySaver(q));
