@@ -9,7 +9,7 @@ import { dismissConfirm, showConfirm } from './gameDialogs.js';
 import { drawItem } from './itemIcons.js';
 import { BAG, VAULT, SHOP, SHOP_STORAGE, TRADE, Equipment, Inventory, NpcWindow, Storage } from '../game/inventory.js';
 import type { Item, ItemGrid } from '../game/inventory.js';
-import { itemName } from '../game/items.js';
+import { itemDefinition, itemName } from '../game/items.js';
 import { ItemTooltipView, type ScreenBox } from './itemTooltipView.js';
 import type { TooltipCharacter, TooltipLine } from '../game/itemTooltip.js';
 import { isHighValue, isSellingBan } from '../game/itemUse.js';
@@ -59,7 +59,14 @@ function itemTintFilter(item: Item, stateClass = ''): string {
 }
 
 function itemSlotState(item: Item): string {
-  if (item.durability === 0) return 'broken';
+  if (item.durability <= 0) return 'broken';
+  const maxDurability = itemDefinition(item.group, item.number)?.durability ?? 0;
+  if (maxDurability > 0) {
+    const ratio = item.durability / maxDurability;
+    if (ratio <= 0.2) return 'durability-20';
+    if (ratio <= 0.3) return 'durability-30';
+    if (ratio <= 0.5) return 'durability-50';
+  }
   return '';
 }
 
@@ -550,9 +557,12 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
       canvas.style.visibility = this.picked.source?.storage === this.storageKind && this.picked.source.slot === slot ? 'hidden' : 'visible';
       canvas.title = itemName(item.group, item.number);
       const stateClass = itemSlotState(item);
-      canvas.style.filter = itemTintFilter(item, stateClass);
+      const explicitClass = ['durability-50', 'durability-30', 'durability-20', 'broken', 'unequipable']
+        .find((cls) => canvas.classList.contains(cls)) ?? '';
+      const activeClass = stateClass || explicitClass;
+      canvas.style.filter = itemTintFilter(item, activeClass);
       if (stateClass) canvas.classList.add(stateClass);
-      else canvas.classList.remove('durability-50', 'durability-30', 'durability-20', 'broken', 'unequipable');
+      else if (!explicitClass) canvas.classList.remove('durability-50', 'durability-30', 'durability-20', 'broken', 'unequipable');
       if (entry.signature !== signature) {
         entry.signature = signature;
         canvas.width = Math.round(box.w * scale);
@@ -1050,9 +1060,12 @@ export class TradeWindow extends ItemWindow<TradeModel> {
       Object.assign(canvas.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` });
       canvas.title = itemName(item.group, item.number);
       const stateClass = itemSlotState(item);
-      canvas.style.filter = itemTintFilter(item, stateClass);
+      const explicitClass = ['durability-50', 'durability-30', 'durability-20', 'broken', 'unequipable']
+        .find((cls) => canvas.classList.contains(cls)) ?? '';
+      const activeClass = stateClass || explicitClass;
+      canvas.style.filter = itemTintFilter(item, activeClass);
       if (stateClass) canvas.classList.add(stateClass);
-      else canvas.classList.remove('durability-50', 'durability-30', 'durability-20', 'broken', 'unequipable');
+      else if (!explicitClass) canvas.classList.remove('durability-50', 'durability-30', 'durability-20', 'broken', 'unequipable');
       const signature = `${item.group}:${item.number}:${item.level}:${item.excellent}:${item.ancientSet}:${box.w}x${box.h}:${scale}`;
       if (entry.signature !== signature) {
         entry.signature = signature;

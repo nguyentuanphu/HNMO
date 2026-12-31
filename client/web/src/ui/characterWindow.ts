@@ -29,7 +29,8 @@ const SUMMARY_MARGIN = 21;  // the same for the box with the level and experienc
 const LABEL_WIDTH = 66;     // the plate of a stat's name, left of its value
 /** For the web only, the desktop reads the same rcss: a stat's name on one line in the middle of its 74 units, the level clear of the line below it. */
 const WEB_CSS = `
-.attr-label.counter-scaled { width: calc(74px * var(--root-scale)); margin-left: calc(37px - 37px * var(--root-scale)); white-space: nowrap; }
+.attr-label.counter-scaled { width: calc(70px * var(--root-scale)); margin-left: 0; white-space: nowrap; }
+.exp-text.counter-scaled { left: 74px; width: calc(100px * var(--root-scale)); }
 .level-text.counter-scaled { top: 56px; }
 `;
 const PVP_NEUTRAL = 3;   // CHARACTER::PK of a player who killed no one
@@ -540,7 +541,10 @@ export class CharacterWindow {
     const localLine = (text: string, source: LineSource = 'base', hint = NO_HINT): StatLine =>
       statLine(localText(text), source, hint);
     const { damage } = sheet;
-    const strLines = [localLine(damage.rating > 0 ? format(T.DmgRateDDD, damage.min, damage.max, damage.rating)
+    const dmgRateText = currentLanguage() === 'vi'
+      ? `Sát thương (tỉ lệ): ${damage.min}~${damage.max} (${damage.rating})`
+      : format(T.DmgRateDDD, damage.min, damage.max, damage.rating);
+    const strLines = [localLine(damage.rating > 0 ? dmgRateText
       : format(T.DmgDD, damage.min, damage.max), damage.source, DAMAGE_HINT)];
     if (sheet.attackRatingPK > 0) {
       strLines.push(localLine(sheet.attackRatingPKBonus !== 0 ? format(T.AttackRateDD, sheet.attackRatingPK, sheet.attackRatingPKBonus)

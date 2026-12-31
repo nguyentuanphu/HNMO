@@ -540,7 +540,7 @@ async function ninepatchCss(args: string, sprites: Sprites, limit?: RetryLimit):
   const [ix, iy, iw, ih] = inner.rect;
   const top = iy - oy, left = ix - ox, right = ox + ow - (ix + iw), bottom = oy + oh - (iy + ih);
   const [bt, br, bb, bl] = ninepatchBorderWidths(top, right, bottom, left, outer.resolution ?? 1);
-  return `border-style: solid; border-color: transparent; border-image: ${cssUrl(url)} ${top} ${right} ${bottom} ${left} fill stretch; border-width: ${bt}px ${br}px ${bb}px ${bl}px;`;
+  return `box-sizing: border-box; border-style: solid; border-color: transparent; border-image: ${cssUrl(url)} ${top} ${right} ${bottom} ${left} fill stretch; border-width: ${bt}px ${br}px ${bb}px ${bl}px;`;
 }
 
 // tiled-box / tiled-horizontal(left, centre, right): drawn as stacked backgrounds.
