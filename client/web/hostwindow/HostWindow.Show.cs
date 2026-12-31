@@ -706,7 +706,7 @@ internal sealed partial class HostWindow
             return;
         }
 
-        var dialog = new SetupWebViewDialog(uri, port, () => this.Language);
+        var dialog = new SetupWebViewDialog(uri, port, () => this.Language, Path.Combine(this._session.Root, "save"));
         dialog.Closed += (_, _) =>
         {
             if (ReferenceEquals(this._setupDialog, dialog))

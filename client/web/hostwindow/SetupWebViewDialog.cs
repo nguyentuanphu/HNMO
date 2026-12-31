@@ -21,16 +21,18 @@ internal sealed class SetupWebViewDialog : Window
     private readonly Uri _initialUri;
     private readonly int _expectedAdminPort;
     private readonly Func<string> _language;
+    private readonly string _saveDirectory;
     private readonly Panel _host = new();
     private readonly TextBlock _statusText;
     private NativeWebView? _webView;
     private bool _closed;
 
-    public SetupWebViewDialog(Uri initialUri, int expectedAdminPort, Func<string> language)
+    public SetupWebViewDialog(Uri initialUri, int expectedAdminPort, Func<string> language, string saveDirectory)
     {
         this._initialUri = initialUri;
         this._expectedAdminPort = expectedAdminPort;
         this._language = language;
+        this._saveDirectory = saveDirectory;
         bool vi = IsVi();
 
         this.Title = HostSetupFlow.Text.SetupTitle(vi);
@@ -47,7 +49,11 @@ internal sealed class SetupWebViewDialog : Window
         openBrowserBtn.Click += async (_, _) => await HostSystem.OpenAsync(this._initialUri.ToString()).ConfigureAwait(true);
 
         var laterBtn = Ui.Button(vi ? "Để sau" : "Later");
-        laterBtn.Click += (_, _) => this.Close();
+        laterBtn.Click += (_, _) =>
+        {
+            HostSetupFlow.MarkChecklistDismissed(this._saveDirectory);
+            this.Close();
+        };
 
         var topBar = new Border
         {
@@ -162,7 +168,11 @@ internal sealed class SetupWebViewDialog : Window
         }
 
         var laterBtn = Ui.Button(vi ? "Để sau" : "Later");
-        laterBtn.Click += (_, _) => this.Close();
+        laterBtn.Click += (_, _) =>
+        {
+            HostSetupFlow.MarkChecklistDismissed(this._saveDirectory);
+            this.Close();
+        };
         actions.Children.Add(laterBtn);
 
         var items = new List<Control>
