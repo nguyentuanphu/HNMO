@@ -36,6 +36,11 @@ internal class CharacterDeletePacketHandlerPlugIn : ISubPacketHandlerPlugIn
             return;
         }
 
+        if (!PasswordCheckLimit.TryTake(player))
+        {
+            return;
+        }
+
         DeleteCharacter message = packet;
         await this._deleteCharacterAction.DeleteCharacterAsync(player, message.Name, message.SecurityCode).ConfigureAwait(false);
     }

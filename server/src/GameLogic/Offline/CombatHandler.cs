@@ -329,6 +329,12 @@ public sealed class CombatHandler
             return;
         }
 
+        if (this._player.IsAtSafezone() && this._player.CurrentMiniGame is null)
+        {
+            // No hit counts from there; it would only stand in town and swing at the monsters outside.
+            return;
+        }
+
         this._player.Rotation = this._player.GetDirectionTo(target);
         this._player.LastAttackUtc = DateTime.UtcNow;
 
