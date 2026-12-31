@@ -4,9 +4,21 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const { groupBySeason, seasonColumnTexts } = await import(
+const { groupBySeason, normalizeBaseServerSeason, seasonColumnTexts } = await import(
   pathToFileURL(path.resolve(__dirname, '../public/js/ui/seasonColumns.js')).href
 );
+
+test('a Season 6.3 base server labelled s9 stays in Season 6.3 and never enters the s9 column', () => {
+  const mislabelled = [0, 1, 2].map((id) => {
+    const meta = normalizeBaseServerSeason({ season: 's9', worldSeason: 's9', worldLabel: 'WrongLabel' });
+    return { id, season: meta.season, meta };
+  });
+  const grouped = groupBySeason(mislabelled, (s) => s.season);
+  assert.equal(grouped.s6.length, 3);
+  assert.equal(grouped.s9.length, 0);
+  assert.equal(mislabelled[0].meta.season, 's6');
+  assert.equal(mislabelled[0].meta.worldSeason, 's6');
+});
 
 test('servers go to their world\'s season, in the order they came', () => {
   const grouped = groupBySeason(

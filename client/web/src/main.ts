@@ -158,7 +158,7 @@ import { GroundItems } from './game/groundItems.js';
 import { selectNearestDrop, shouldTriggerSpacePickup } from './game/nearestDrop.js';
 import { ARROW_RELEASE_DELAY_SECONDS, DeathEffects, ProjectileLayer, arrowKindsForMonster, arrowKindsForWeapons, loadCombatEffectsData } from './game/combatEffects.js';
 import { currentSeason, parseSeason, seasonBadge, setSeason, type SeasonKey } from './dataRoot.js';
-import { groupBySeason, realmNote, seasonColumnTexts, type ColumnKey } from './ui/seasonColumns.js';
+import { groupBySeason, normalizeBaseServerSeason, realmNote, seasonColumnTexts, type ColumnKey } from './ui/seasonColumns.js';
 import { mountRealmBar } from './ui/realmStatusBar.js';
 import { RealmServers } from './net/realmServers.js';
 import { DEFAULT_SERVER_GROUP_NAME, DEFAULT_SERVER_GROUP_NAME_VI, formatCharacterServerTitle, formatSharedChannelLabel, openServerSelect, type ServerSelectGroup, type ServerSelectWindow } from './ui/serverSelectWindow.js';
@@ -2075,7 +2075,12 @@ async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena'
       }),
       fetchServerMetadata(),
     ]);
-  const base: SeasonServer[] = seasonSixServers.map((s) => ({ ...s, connect: effectiveConnect, season: serverMeta.get(s.id)?.season ?? 's6', meta: serverMeta.get(s.id) }));
+  const base: SeasonServer[] = seasonSixServers.map((s) => ({
+    ...s,
+    connect: effectiveConnect,
+    season: 's6',
+    meta: normalizeBaseServerSeason(serverMeta.get(s.id)),
+  }));
   // A ticket aimed at somewhere: that place or an error, never another server.
   if (resume) {
     // Coming back after a lost connection: the same server (confirmed afresh when it is another realm's), then the same character.

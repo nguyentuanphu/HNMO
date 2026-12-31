@@ -26,6 +26,12 @@ export function groupBySeason<T>(servers: readonly T[], seasonOf: (server: T) =>
   return columns;
 }
 
+/** Forces Season 6.3 base-program servers to stay 's6' regardless of any Worlds-page label. */
+export function normalizeBaseServerSeason<T extends { season?: SeasonKey; worldSeason?: SeasonKey | 'arena' }>(meta: T | undefined): T | undefined {
+  if (!meta) return undefined;
+  return { ...meta, season: 's6', worldSeason: 's6' };
+}
+
 /** The texts of the realm headings, in English and Vietnamese. */
 export function seasonColumnTexts(vi: boolean): { heading: Record<ColumnKey, string>; hint: Record<ColumnKey, string>; empty: string; title: string } {
   return vi
