@@ -701,7 +701,7 @@ internal class PersonalStorePostgreSqlTests
 
     private async Task<string?> OwnerOfAsync(Guid itemId)
     {
-        foreach (var login in new[] { "test1", "test2", "test3", "test6", "test7", "test8", "test9" })
+        foreach (var login in new[] { "test1", "test2", "test3", "test4", "test5", "test6", "test7", "test8", "test9" })
         {
             using var context = this._contextProvider.CreateNewPlayerContext(this._configuration);
             var character = (await context.GetAccountByLoginNameAsync(login).ConfigureAwait(false))!.Characters.First();
