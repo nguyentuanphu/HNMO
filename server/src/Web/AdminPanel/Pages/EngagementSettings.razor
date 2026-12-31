@@ -77,7 +77,7 @@
             </section>
         }
 
-        @if (false && vm.OffStoreHubEnabled)
+        @if (vm.OffStoreHubEnabled)
         {
             <section class="card mb-3" id="engagement-off-store-card">
                 <div class="card-header">
@@ -165,12 +165,16 @@
                             <input class="form-check-input" type="checkbox" id="weekly-cat-boss" @bind="vm.Settings.WeeklyRankings.TopBossEnabled" />
                             <label class="form-check-label" for="weekly-cat-boss">@L("Top Boss", "Đua Top Boss")</label>
                         </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="weekly-cat-guild" @bind="vm.Settings.WeeklyRankings.TopGuildEnabled" />
+                            <label class="form-check-label" for="weekly-cat-guild">@L("Top Guild", "Đua Top Bang hội")</label>
+                        </div>
                     </div>
 
                     <p class="small text-body-secondary mb-2">
                         @L(
-                            "Active settings: HostEnabled, SeasonKey (Daily Quests), and Top Reset / Top PK / Top Boss toggles. Daily quest objectives and Free Pass / Weekly reward tiers are currently fixed in code.",
-                            "Cài đặt đang áp dụng: Bật/tắt HostEnabled, SeasonKey (Nhiệm vụ ngày) và Top Reset / Top PK / Top Boss. Mục tiêu nhiệm vụ ngày và mốc thưởng Thẻ miễn phí / Tuần hiện cố định trong mã nguồn.")
+                            "Active settings: HostEnabled, SeasonKey (Daily Quests), OptOutMode, and Top Reset / Top PK / Top Boss / Top Guild toggles.",
+                            "Cài đặt đang áp dụng: Bật/tắt HostEnabled, SeasonKey (Nhiệm vụ ngày), Chế độ ẩn tên và Top Reset / Top PK / Top Boss / Top Bang hội.")
                     </p>
 
                     <div class="row g-3">

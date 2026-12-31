@@ -34,6 +34,7 @@ export interface MissionBoard {
     dailyQuestsEnabled: boolean;
     weeklyRankingsEnabled: boolean;
     seasonKey: string;
+    quests?: { id: string; titleEn: string; titleVi: string; current: number; target: number; completed: boolean; pointsReward: number }[];
     milestones: { id: string; tier: number; points: number; requiredPoints: number; claimed: boolean; claimable: boolean; titleEn: string; titleVi: string }[];
   };
 }
@@ -220,8 +221,8 @@ export class MissionsWindow {
         if (event.result === 'Ok') say(tr('Reward of "%s" received.', name));
         else if (event.result === 'BagFull') say(tr('Your bag is full: make room, then claim "%s" again. It stays claimable.', name));
         else if (event.result === 'ZenFull') say(tr('You can\'t carry more zen: claim "%s" again later. It stays claimable.', name));
-        else if (event.result === 'AlreadyClaimed') say(tr('You already claimed this reward.'));
-        else if (event.result === 'NotFinished') say(tr('This mission isn\'t finished yet.'));
+        else if (event.result === 'AlreadyClaimed') say(event.text || tr('You already claimed this reward.'));
+        else if (event.result === 'NotFinished') say(event.text || tr('This mission isn\'t finished yet.'));
         break;
       }
       case 'streak':
@@ -285,6 +286,19 @@ export class MissionsWindow {
         };
       });
       if (m.tab === 'daily' && board.engagement?.dailyQuestsEnabled) {
+        for (const q of board.engagement.quests ?? []) {
+          m.rows.push({
+            id: q.id,
+            title: (currentLanguage() === 'vi' ? q.titleVi : q.titleEn) || q.titleEn,
+            reward: `+${number(q.pointsReward)} ${tr('Pass pts')}`,
+            width: `${Math.min(100, Math.round((q.current / Math.max(1, q.target)) * 100))}%`,
+            count: `${number(q.current)} / ${number(q.target)}`,
+            done: q.completed,
+            claimed: q.completed,
+            claimable: false,
+            state: q.completed ? tr('Completed') : tr('In progress'),
+          });
+        }
         for (const tier of board.engagement.milestones) {
           m.rows.push({
             id: tier.id,

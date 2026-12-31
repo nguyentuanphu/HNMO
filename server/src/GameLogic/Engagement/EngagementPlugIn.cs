@@ -43,6 +43,7 @@ public sealed class EngagementPlugIn :
     IPeriodicTaskPlugIn
 {
     private const string WeeklyScoreFeature = "engagement.weeklyScore";
+    private const string DailyPkPairsFeature = "engagement.dailyPkPairs";
     private static readonly TimeSpan TickInterval = TimeSpan.FromMinutes(1);
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
@@ -317,12 +318,23 @@ public sealed class EngagementPlugIn :
 
         var hash16 = ComputeAccountHash(account.GetId())[..16];
         var (points, claimed) = dailyEnabled ? this.DailyService.GetPassProgress(account.GetId(), hash16, dailyCfg) : (0, new HashSet<int>());
+        var questProgress = dailyEnabled ? this.DailyService.GetDailyQuestProgress(account.GetId(), dailyCfg, now) : [];
 
         return new
         {
             DailyQuestsEnabled = dailyEnabled,
             WeeklyRankingsEnabled = weeklyEnabled,
             SeasonKey = dailyCfg.SeasonKey,
+            Quests = questProgress.Select(q => new
+            {
+                Id = q.Quest.QuestId,
+                q.Quest.TitleEn,
+                q.Quest.TitleVi,
+                q.Current,
+                Target = q.Quest.TargetCount,
+                q.Completed,
+                q.Quest.PointsReward,
+            }).ToList(),
             Milestones = dailyEnabled
                 ? dailyCfg.Milestones.Select(m =>
                 {
@@ -341,6 +353,40 @@ public sealed class EngagementPlugIn :
                 }).ToList()
                 : [],
         };
+    }
+
+    /// <summary>Formats a localized EN/VI refusal reason for a pass claim status code.</summary>
+    /// <param name="statusCode">Status code returned by <see cref="DailyQuestsAndPassService.ClaimMilestone"/>.</param>
+    /// <param name="isVi">Whether to return Vietnamese text.</param>
+    /// <returns>Localized refusal message.</returns>
+    public string FormatClaimRefusal(string statusCode, bool isVi)
+    {
+        if (string.Equals(statusCode, "already_claimed", StringComparison.Ordinal))
+        {
+            return isVi ? "Bạn đã nhận phần thưởng này rồi." : "You already claimed this reward.";
+        }
+
+        if (string.Equals(statusCode, "insufficient_points", StringComparison.Ordinal))
+        {
+            return isVi ? "Chưa đủ điểm Free Pass để nhận mốc này." : "Not enough Free Pass points to claim this tier.";
+        }
+
+        if (string.Equals(statusCode, "unknown_tier", StringComparison.Ordinal))
+        {
+            return isVi ? "Mốc phần thưởng không tồn tại." : "Unknown Free Pass tier.";
+        }
+
+        if (string.Equals(statusCode, "invalid_account", StringComparison.Ordinal))
+        {
+            return isVi ? "Tài khoản không hợp lệ để nhận thưởng." : "Invalid account for reward claim.";
+        }
+
+        if (statusCode.StartsWith("freeze_claims_", StringComparison.Ordinal))
+        {
+            return isVi ? "Tính năng nhận thưởng đang tạm khóa hoặc chưa bật." : "Reward claims are currently disabled or frozen.";
+        }
+
+        return isVi ? "Chưa thể nhận phần thưởng này lúc này." : "Cannot claim this reward right now.";
     }
 
     private static EngagementRealmId DetectRealm()
@@ -396,7 +442,7 @@ public sealed class EngagementPlugIn :
     private DailyQuestsAndPassConfig LoadDailyConfig(EngagementRealmId realm)
     {
         var hostEnabled = this.ReadHostFlag("dailyQuests", "hostEnabled", defaultValue: false);
-        var seasonKey = this.ReadHostString("dailyQuests", "seasonKey") ?? "s1";
+        var seasonKey = SanitizeSeasonKey(this.ReadHostString("dailyQuests", "seasonKey"));
         var quests = new List<DailyQuestDefinition>
         {
             new("dq_kills", "Hunt 50 Monsters", "Săn 50 Quái vật", DailyQuestObjectiveKind.MonsterKills, 50, 25),
@@ -425,6 +471,11 @@ public sealed class EngagementPlugIn :
 
     private WeeklyRankingsConfig LoadWeeklyConfig(EngagementRealmId realm)
     {
+        var optOutRaw = this.ReadHostString("weeklyRankings", "optOutMode");
+        var optOutMode = string.Equals(optOutRaw, "exclude_from_public_and_ranking", StringComparison.Ordinal)
+            ? WeeklyRankingOptOutMode.ExcludeFromPublicAndRanking
+            : WeeklyRankingOptOutMode.HidePublicNameKeepEligibility;
+
         return new WeeklyRankingsConfig
         {
             HostEnabled = this.ReadHostFlag("weeklyRankings", "hostEnabled", defaultValue: false),
@@ -432,11 +483,99 @@ public sealed class EngagementPlugIn :
             TopResetEnabled = this.ReadHostFlag("weeklyRankings", "topResetEnabled", defaultValue: true),
             TopPkEnabled = this.ReadHostFlag("weeklyRankings", "topPkEnabled", defaultValue: true),
             TopBossEnabled = this.ReadHostFlag("weeklyRankings", "topBossEnabled", defaultValue: true),
-            TopGuildEnabled = false,
+            TopGuildEnabled = this.ReadHostFlag("weeklyRankings", "topGuildEnabled", defaultValue: true),
+            MinActivityThreshold = Math.Max(1, this.ReadHostLong("weeklyRankings", "minActivityThreshold", 1)),
+            TopN = Math.Clamp(this.ReadHostInt("weeklyRankings", "topN", 10), 1, 100),
+            OptOutMode = optOutMode,
+            ExcludedOptOutAccounts = this.ReadHostStringSet("weeklyRankings", "excludedOptOutAccounts"),
             RewardTiers = Enumerable.Range(1, 10).ToDictionary(
                 r => r,
                 r => new PlugIns.GiftCodes.GiftCodeReward { Zen = Math.Max(100_000, (11 - r) * 100_000) }),
         };
+    }
+
+    private static string SanitizeSeasonKey(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return "s1";
+        }
+
+        var trimmed = raw.Trim();
+        if (trimmed.Length > 32)
+        {
+            return "s1";
+        }
+
+        foreach (var ch in trimmed)
+        {
+            if (!char.IsLetterOrDigit(ch) && ch != '_' && ch != '-')
+            {
+                return "s1";
+            }
+        }
+
+        return trimmed;
+    }
+
+    private long ReadHostLong(string section, string property, long defaultValue)
+    {
+        try
+        {
+            var json = this.ReadSettingsJsonCached();
+            if (string.IsNullOrEmpty(json))
+            {
+                return defaultValue;
+            }
+
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.TryGetProperty(section, out var sec)
+                && sec.TryGetProperty(property, out var prop)
+                && prop.ValueKind == JsonValueKind.Number
+                && prop.TryGetInt64(out var val)
+                ? val
+                : defaultValue;
+        }
+        catch
+        {
+            return defaultValue;
+        }
+    }
+
+    private int ReadHostInt(string section, string property, int defaultValue)
+        => (int)Math.Clamp(this.ReadHostLong(section, property, defaultValue), int.MinValue, int.MaxValue);
+
+    private HashSet<string> ReadHostStringSet(string section, string property)
+    {
+        var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            var json = this.ReadSettingsJsonCached();
+            if (string.IsNullOrEmpty(json))
+            {
+                return result;
+            }
+
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.TryGetProperty(section, out var sec)
+                && sec.TryGetProperty(property, out var prop)
+                && prop.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in prop.EnumerateArray())
+                {
+                    if (item.ValueKind == JsonValueKind.String && item.GetString() is { } s && !string.IsNullOrWhiteSpace(s))
+                    {
+                        result.Add(s.Trim());
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Ignore malformed host settings JSON.
+        }
+
+        return result;
     }
 
     private static string ResolveSettingsPath()
@@ -547,15 +686,43 @@ public sealed class EngagementPlugIn :
     private bool TryRecordDailyPkTarget(Guid killerAccountId, Guid victimAccountId, DateTimeOffset nowUtc)
     {
         var dayKey = EngagementPolicyHelper.GetSydneyDateKey(nowUtc);
+        var scope = $"{DetectRealm().ToSlug()}:{dayKey}";
         lock (this._scoreGate)
         {
             if (!string.Equals(this._dailyPkDayKey, dayKey, StringComparison.Ordinal))
             {
                 this._dailyPkPairs.Clear();
                 this._dailyPkDayKey = dayKey;
+                var existing = this.Backend.LoadAll(DailyPkPairsFeature)
+                    .FirstOrDefault(r => string.Equals(r.ScopeId, scope, StringComparison.Ordinal));
+                if (existing is not null)
+                {
+                    try
+                    {
+                        var loaded = JsonSerializer.Deserialize<List<string>>(existing.PayloadJson, JsonOptions);
+                        if (loaded is not null)
+                        {
+                            foreach (var item in loaded)
+                            {
+                                this._dailyPkPairs.Add(item);
+                            }
+                        }
+                    }
+                    catch
+                    {
+                        // Ignore malformed persisted PK pair cache.
+                    }
+                }
             }
 
-            return this._dailyPkPairs.Add($"{killerAccountId:N}:{victimAccountId:N}");
+            if (!this._dailyPkPairs.Add($"{killerAccountId:N}:{victimAccountId:N}"))
+            {
+                return false;
+            }
+
+            var payload = JsonSerializer.Serialize(this._dailyPkPairs.ToList(), JsonOptions);
+            this.Backend.UpsertBatch([new(DailyPkPairsFeature, scope, payload, nowUtc.UtcDateTime, nowUtc.UtcDateTime.AddDays(2))], []);
+            return true;
         }
     }
 

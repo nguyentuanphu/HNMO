@@ -320,14 +320,14 @@ public sealed class EngagementSuiteTests
         var guardDef = new HNMO.Persistence.BasicModel.MonsterDefinition { Number = 249, Designation = "Guard", ObjectKind = HNMO.DataModel.Configuration.NpcObjectKind.Guard };
         var guard = new HNMO.GameLogic.NPC.Monster(spawnArea, guardDef, killer.CurrentMap!, HNMO.GameLogic.NullDropGenerator.Instance, Moq.Mock.Of<HNMO.GameLogic.INpcIntelligence>(), killer.GameContext.PlugInManager, killer.GameContext.PathFinderPool);
         await plugin.AttackableGotKilledAsync(guard, killer).ConfigureAwait(false);
-        Assert.That(backend.LoadAll("daily_quests"), Is.Empty);
+        Assert.That(backend.LoadAll(DailyQuestsAndPassService.ProgressFeature), Is.Empty);
 
         // Normal Lv 120 mob must NOT count as BossHit
         var mobDef = new HNMO.Persistence.BasicModel.MonsterDefinition { Number = 300, Designation = "HighMob", ObjectKind = HNMO.DataModel.Configuration.NpcObjectKind.Monster };
         var mob = new HNMO.GameLogic.NPC.Monster(spawnArea, mobDef, killer.CurrentMap!, HNMO.GameLogic.NullDropGenerator.Instance, Moq.Mock.Of<HNMO.GameLogic.INpcIntelligence>(), killer.GameContext.PlugInManager, killer.GameContext.PathFinderPool);
         mob.Attributes[HNMO.GameLogic.Attributes.Stats.Level] = 120;
         await plugin.AttackableGotKilledAsync(mob, killer).ConfigureAwait(false);
-        Assert.That(backend.LoadAll("weekly_scores"), Is.Empty);
+        Assert.That(backend.LoadAll("engagement.weeklyScore"), Is.Empty);
 
         // 50 distinct players incrementing scores in memory -> flushed in one batch
         for (var i = 0; i < 50; i++)
@@ -340,6 +340,73 @@ public sealed class EngagementSuiteTests
         }
 
         plugin.FlushDirtyWeeklyScores();
-        Assert.That(backend.LoadAll("weekly_scores"), Has.Count.LessThanOrEqualTo(50));
+        Assert.That(backend.LoadAll("engagement.weeklyScore"), Has.Count.LessThanOrEqualTo(50));
+    }
+
+    /// <summary>Verifies guild split payout preserves integer division remainder Coins and Zen.</summary>
+    [Test]
+    public void GuildSplitPayout_PreservesRemainderCoinsAndZen()
+    {
+        var backend = new InMemoryHnmoPlayerStateRowBackend();
+        var svc = new WeeklyRankingsService(backend);
+        var m1 = Guid.NewGuid();
+        var m2 = Guid.NewGuid();
+        var m3 = Guid.NewGuid();
+        var cfg = new WeeklyRankingsConfig
+        {
+            HostEnabled = true,
+            TopGuildEnabled = true,
+            GuildRewardRecipientPolicy = GuildRewardRecipientPolicy.SplitActiveMembersGiftBox,
+            RewardTiers = new()
+            {
+                [1] = new GiftCodeReward { Coins = 10, Zen = 100 },
+            },
+        };
+        var policy = CreateValidPolicy(EngagementPolicyHelper.WeeklyRankingsFeatureId);
+        var candidates = new[]
+        {
+            new WeeklyRankingCandidate(m1, m1.ToString("N")[..16], "GuildA", 50, BaseNow, 400, GuildActiveMemberAccountIds: [m1, m2, m3]),
+        };
+
+        var (snapshot, created) = svc.CreateSnapshot(WeeklyRankingCategory.TopGuild, "2026-W18", candidates, policy, cfg, BaseNow);
+        Assert.That(created, Is.True);
+        Assert.That(snapshot.State, Is.EqualTo(WeeklySnapshotState.Snapshotted));
+        var delivered = svc.DistributeSnapshot(snapshot.SnapshotKey, policy, cfg, BaseNow);
+        Assert.That(delivered, Is.EqualTo(1));
+
+        var dispatch = new GiftBoxDispatch(backend);
+        var totalCoins = 0;
+        var totalZen = 0L;
+        foreach (var member in new[] { m1, m2, m3 })
+        {
+            var letters = dispatch.Read(member);
+            Assert.That(letters, Has.Count.EqualTo(1));
+            totalCoins += letters[0].Reward.Coins;
+            totalZen += letters[0].Reward.Zen;
+        }
+
+        Assert.That(totalCoins, Is.EqualTo(10));
+        Assert.That(totalZen, Is.EqualTo(100));
+    }
+
+    /// <summary>Verifies claim refusal reasons and daily quest progress retrieval.</summary>
+    [Test]
+    public void DailyQuestProgressAndClaimRefusalReasons_WorkAsExpected()
+    {
+        var backend = new InMemoryHnmoPlayerStateRowBackend();
+        var svc = new DailyQuestsAndPassService(backend);
+        var cfg = CreateDailyConfig();
+        var policy = CreateValidPolicy(EngagementPolicyHelper.DailyQuestsPassFeatureId);
+        var accId = Guid.NewGuid();
+
+        svc.RecordProgress(accId, DailyQuestObjectiveKind.MonsterKills, 10, policy, cfg, BaseNow);
+        var quests = svc.GetDailyQuestProgress(accId, cfg, BaseNow);
+        Assert.That(quests.First(q => q.Quest.QuestId == "dq_kills").Current, Is.EqualTo(10));
+
+        var plugin = new EngagementPlugIn();
+        Assert.That(plugin.FormatClaimRefusal("insufficient_points", false), Does.Contain("Not enough"));
+        Assert.That(plugin.FormatClaimRefusal("insufficient_points", true), Does.Contain("Chưa đủ"));
+        Assert.That(plugin.FormatClaimRefusal("already_claimed", false), Does.Contain("already claimed"));
+        Assert.That(plugin.FormatClaimRefusal("freeze_claims_hub_off", true), Does.Contain("tạm khóa"));
     }
 }

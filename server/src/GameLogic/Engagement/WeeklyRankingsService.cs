@@ -314,16 +314,18 @@ public sealed class WeeklyRankingsService
         {
             var count = winner.GuildActiveMemberAccountIds.Count;
             var splitCoins = baseReward.Coins / count;
+            var coinRemainder = baseReward.Coins % count;
             var splitZen = baseReward.Zen / count;
+            var zenRemainder = baseReward.Zen % count;
             var list = new List<(Guid, string, GiftCodeReward)>(count);
             for (var i = 0; i < count; i++)
             {
                 var memberId = winner.GuildActiveMemberAccountIds[i];
                 var memberReward = new GiftCodeReward
                 {
-                    Coins = splitCoins,
+                    Coins = splitCoins + (i < coinRemainder ? 1 : 0),
                     CoinType = baseReward.CoinType,
-                    Zen = splitZen,
+                    Zen = splitZen + (i < zenRemainder ? 1 : 0),
                     Items = i == 0 ? baseReward.Items : [],
                 };
                 list.Add((memberId, memberId.ToString("N")[..16], memberReward));

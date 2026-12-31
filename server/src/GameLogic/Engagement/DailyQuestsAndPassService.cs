@@ -327,6 +327,31 @@ public sealed class DailyQuestsAndPassService
         }
     }
 
+    /// <summary>Reads the player's current daily quest progress for <paramref name="nowUtc"/>.</summary>
+    /// <param name="accountId">Player account ID.</param>
+    /// <param name="config">Host configuration.</param>
+    /// <param name="nowUtc">Authoritative UTC timestamp.</param>
+    /// <returns>Per-quest progress rows.</returns>
+    public IReadOnlyList<(DailyQuestDefinition Quest, int Current, bool Completed)> GetDailyQuestProgress(
+        Guid accountId,
+        DailyQuestsAndPassConfig config,
+        DateTimeOffset nowUtc)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        var dateKey = EngagementPolicyHelper.GetSydneyDateKey(nowUtc);
+        var progressScope = $"{config.Realm.ToSlug()}:{dateKey}:{accountId:N}";
+        lock (this._gate)
+        {
+            var state = this.LoadRow<DailyAccountProgress>(ProgressFeature, progressScope) ?? new DailyAccountProgress();
+            return config.Quests
+                .Select(q => (
+                    Quest: q,
+                    Current: state.Counts.TryGetValue(q.QuestId, out var c) ? Math.Min(c, q.TargetCount) : 0,
+                    Completed: state.CompletedQuestIds.Contains(q.QuestId)))
+                .ToList();
+        }
+    }
+
     private HnmoFeatureRow? FindRow(string feature, string scopeId)
         => this._backend.LoadAll(feature).FirstOrDefault(r => string.Equals(r.ScopeId, scopeId, StringComparison.Ordinal));
 

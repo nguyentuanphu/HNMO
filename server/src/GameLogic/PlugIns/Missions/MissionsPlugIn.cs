@@ -133,7 +133,9 @@ public class MissionsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, I
                 : engResult.StatusCode == "already_claimed"
                     ? MissionClaimResult.AlreadyClaimed
                     : MissionClaimResult.NotFinished;
-            await this.SendBoardAsync(player, true, new MissionBoardEvent("claim", mapped.ToString(), [missionId])).ConfigureAwait(false);
+            var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+            var reasonText = engResult.Claimed ? null : engagement.FormatClaimRefusal(engResult.StatusCode, isVi);
+            await this.SendBoardAsync(player, true, new MissionBoardEvent("claim", mapped.ToString(), [missionId], Text: reasonText)).ConfigureAwait(false);
             return mapped;
         }
 
