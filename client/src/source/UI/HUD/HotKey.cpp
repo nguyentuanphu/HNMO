@@ -156,6 +156,17 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
 
     if (mu::ui::window::IsPress(VK_F8) && UI::QoL::GlobalEventsTimetableWindow().HandleToggleHotkeyF8())
     {
+        auto& eventsWin = UI::QoL::GlobalEventsTimetableWindow();
+        if (eventsWin.IsOpen())
+        {
+            const bool isClassic = GameLogic::SeasonNine::SeasonNineClientState::Instance().IsClassicRealm();
+            const std::string_view season = isClassic ? "classic" : "s6.3";
+            eventsWin.RequestTimetableRefresh(
+                season,
+                season,
+                static_cast<std::int64_t>(std::time(nullptr)),
+                eventsWin.ScheduleRevision() + 1);
+        }
         PlayBuffer(SOUND_CLICK01);
         return false;
     }

@@ -12,8 +12,13 @@
 #include "UI/RmlBridge/RmlNativeTextSize.h"
 #include "UI/RmlBridge/RmlTheme.h"
 #include "UI/QoL/EquipmentInspectWindow.h"
+#include "Data/GameConfig/GameConfig.h"
+#include "GameLogic/SeasonNine/SeasonNineClientState.h"
+#include "World/MapInfra/MapManager.h"
 
 #include <RmlUi/Core/ElementDocument.h>
+#include <chrono>
+#include <cmath>
 
 using namespace SEASON3B;
 using namespace mu::ui::window;
@@ -110,8 +115,18 @@ void mu::ui::window::CQuickCommandWindow::RunCommand(int index)
     case 5:
         if (UI::QoL::GlobalEquipmentInspectWindow().ShouldShowContextMenuAction())
         {
-            // Bridge /portal/inspect call is dispatched cleanly without modifying ProtocolVersion.
-            UI::QoL::GlobalEquipmentInspectWindow().MarkRequestStarted(0);
+            const bool isVi = GameConfig::GetInstance().IsVietnamese();
+            const bool isClassic = GameLogic::SeasonNine::SeasonNineClientState::Instance().IsClassicRealm();
+            const std::string targetName = StringUtils::WideToNarrow(m_strID);
+            const std::int64_t nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()).count();
+            const int dx = static_cast<int>(pCha->PositionX) - static_cast<int>(Hero->PositionX);
+            const int dy = static_cast<int>(pCha->PositionY) - static_cast<int>(Hero->PositionY);
+            const int tileDist = static_cast<int>(std::sqrt(static_cast<double>(dx * dx + dy * dy)));
+            const std::string_view season = isClassic ? "classic" : "s6.3";
+            UI::QoL::TargetProximityContext prox{season, season, gMapManager.WorldActive, gMapManager.WorldActive, tileDist, true};
+            UI::QoL::GlobalEquipmentInspectWindow().RequestInspect(
+                targetName, season, season, isVi ? "vi" : "en", prox, nowMs);
         }
         break;
     default:
@@ -229,12 +244,21 @@ void mu::ui::window::CQuickCommandWindow::SyncRmlModel()
     }
 
     const bool showInspect = UI::QoL::GlobalEquipmentInspectWindow().ShouldShowContextMenuAction();
-    if (showInspect && model.rows.size() == kQuickCommandCount)
+    if (showInspect)
     {
-        model.rows.push_back({"Inspect Gear"});
-        m_RmlView.MarkDirty("rows");
+        const Rml::String inspectLabel = GameConfig::GetInstance().IsVietnamese() ? "Xem trang bị" : "Inspect Gear";
+        if (model.rows.size() == kQuickCommandCount)
+        {
+            model.rows.push_back({inspectLabel});
+            m_RmlView.MarkDirty("rows");
+        }
+        else if (model.rows.size() > kQuickCommandCount && model.rows[kQuickCommandCount].label != inspectLabel)
+        {
+            model.rows[kQuickCommandCount].label = inspectLabel;
+            m_RmlView.MarkDirty("rows");
+        }
     }
-    else if (!showInspect && model.rows.size() > kQuickCommandCount)
+    else if (model.rows.size() > kQuickCommandCount)
     {
         model.rows.resize(kQuickCommandCount);
         m_RmlView.MarkDirty("rows");

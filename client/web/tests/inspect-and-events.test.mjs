@@ -132,3 +132,16 @@ test('EV-T01..EV-T03: enforces default OFF, clock-skew countdown, Classic filter
   const pruned = parseEventReminders(serializeEventReminders([rem]), Date.parse('2026-12-30T12:00:00Z'));
   assert.equal(pruned.length, 0);
 });
+
+test('R21: seasonNineClient F5 59 parses inspectEquipment and eventsTableReminders fail-closed', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../src/game/seasonNineClient.ts', import.meta.url), 'utf8');
+  assert.match(src, /eventsTableReminders:\s*false/);
+  assert.match(src, /inspectEquipment:\s*false/);
+  assert.match(src, /typeof value\.eventsTableReminders === 'boolean'/);
+  assert.match(src, /typeof value\.inspectEquipment === 'boolean'/);
+
+  const mainSrc = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+  assert.match(mainSrc, /EquipmentInspectWindow/);
+  assert.match(mainSrc, /\/inspect /);
+});

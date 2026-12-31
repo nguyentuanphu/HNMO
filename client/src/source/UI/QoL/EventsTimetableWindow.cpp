@@ -183,6 +183,29 @@ bool EventsTimetableWindow::ShouldFetchTimetable(
     return false;
 }
 
+bool EventsTimetableWindow::RequestTimetableRefresh(
+    std::string_view realmKey,
+    std::string_view seasonCode,
+    std::int64_t clientNowUnixSeconds,
+    std::int64_t latestRevision,
+    std::string_view serverEtag)
+{
+    if (!m_featureEnabled || !m_fetcher)
+    {
+        return false;
+    }
+    if (!ShouldFetchTimetable(realmKey, latestRevision, serverEtag))
+    {
+        return false;
+    }
+    const std::string body = m_fetcher(realmKey, m_cachedEtag);
+    if (body.empty())
+    {
+        return false;
+    }
+    return LoadTimetableJson(body, clientNowUnixSeconds, seasonCode, serverEtag);
+}
+
 bool EventsTimetableWindow::LoadTimetableJson(
     std::string_view jsonText,
     std::int64_t clientNowUnixSeconds,
