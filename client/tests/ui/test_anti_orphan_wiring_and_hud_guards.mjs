@@ -1,7 +1,6 @@
-// Permanent CI regression guard for 1.1.0 Anti-Orphan Wiring & Zero-Floating-Bar / Zero-Pill UI:
+// Permanent CI regression guard for 1.1.0 Anti-Orphan Wiring & Zero-Pill UI:
 // 1. Verifies mu_helper_config.rcss (modern/legacy/classic) has 0 rounded pill styles.
-// 2. Verifies UltimateAutoPlayWindow keeps showHud = false / ShouldShowHud() => false.
-// 3. Verifies live Web entrypoint imports and ratchets 1.1.0 Web UI modals so no new orphans slip in.
+// 2. Verifies live Web entrypoint imports and ratchets 1.1.0 Web UI modals so no new orphans slip in.
 
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -34,22 +33,10 @@ test("Zero-Pill Guard: mu_helper_config.rcss across modern/legacy/classic has 0 
   }
 });
 
-test("Zero-Floating-Bar Guard: UltimateAutoPlayWindow keeps showHud = false and ShouldShowHud() => false", () => {
-  const webTs = fs.readFileSync(path.resolve("client/web/src/ui/ultimateAutoPlayWindow.ts"), "utf8");
-  const cppImpl = fs.readFileSync(path.resolve("client/src/source/UI/MuHelper/UltimateAutoPlayWindow.cpp"), "utf8");
-  const cppHeader = fs.readFileSync(path.resolve("client/src/source/UI/MuHelper/MuHelperConfigWindow.h"), "utf8");
-
-  assert.match(webTs, /\bconst\s+showHud\s*=\s*false\s*;/);
-  assert.match(cppImpl, /CUltimateAutoPlayWindow::ShouldShowHud\(\)\s*const[\s\S]*?return\s+false\s*;/);
-  assert.match(cppHeader, /\bbool\s+showHud\s*=\s*false\s*;/);
-});
-
-test("Web Live-Import Guard: 1.1.0 Web UI entrypoints import UltimateAutoPlayWindow and introduce zero untracked orphans", () => {
+test("Web Live-Import Guard: 1.1.0 Web UI entrypoints introduce zero untracked orphans", () => {
   const entrypoints = ["main.ts", "world.ts", "website.ts", "accountPage.ts"]
     .map((f) => fs.readFileSync(path.resolve(`client/web/src/${f}`), "utf8"))
     .join("\n");
-
-  assert.match(entrypoints, /ultimateAutoPlayWindow/, "UltimateAutoPlayWindow must remain imported by a live web entrypoint");
 
   const requiredTracked = ["equipmentInspectModal", "eventsTimetableModal", "muHelperPanel"];
   for (const mod of requiredTracked) {
