@@ -39,6 +39,8 @@
 #include <RmlUi/Core/ElementDocument.h>
 #include <RmlUi/Core/Event.h>
 
+#include <algorithm>
+
 using namespace SEASON3B;
 using namespace mu::ui::window;
 
@@ -97,6 +99,35 @@ namespace
     // The derived rows use the same vocabulary: "boosted" is the pale blue an item or set adds
     // (the primary stats' own .attr-boosted), "buffed" the colour a consumable buff sets, and
     // each theme's character_info.rcss decides what they look like.
+
+    template <typename LineT>
+    void PopulateStatLineSplit(LineT& line)
+    {
+        const size_t colon = line.text.find(':');
+        if (colon == std::string::npos)
+        {
+            line.label = line.text;
+            line.value.clear();
+            return;
+        }
+        std::string_view left(line.text.data(), colon);
+        std::string_view right(line.text.data() + colon + 1, line.text.size() - colon - 1);
+        while (!left.empty() && left.back() == ' ')
+            left.remove_suffix(1);
+        while (!right.empty() && right.front() == ' ')
+            right.remove_prefix(1);
+        while (!right.empty() && right.back() == ' ')
+            right.remove_suffix(1);
+        line.label.assign(left.data(), left.size());
+        line.value = GameLogic::Character::FormatNumbersWithCommas(right);
+    }
+
+    template <typename VecT>
+    void PopulateStatLineSplits(VecT& lines)
+    {
+        for (auto& line : lines)
+            PopulateStatLineSplit(line);
+    }
 }
 
 mu::ui::window::CCharacterInfoWindow::CCharacterInfoWindow()
@@ -142,6 +173,7 @@ void mu::ui::window::CCharacterInfoWindow::BindRmlModel(Rml::DataModelConstructo
     c.Bind("pk_level", &model.pkLevel);
     c.Bind("classname_text", &model.classNameText);
     c.Bind("servername_text", &model.serverNameText);
+    // rml-contract-unused: classname_opacity, servername_opacity: legacy alternates opacity in one slot; s9 and classic show both stacked
     c.Bind("classname_opacity", &model.classNameOpacity);
     c.Bind("servername_opacity", &model.serverNameOpacity);
 
@@ -151,8 +183,15 @@ void mu::ui::window::CCharacterInfoWindow::BindRmlModel(Rml::DataModelConstructo
     c.Bind("level_label", &model.levelLabel);
     c.Bind("level_value", &model.levelValue);
     c.Bind("resets_text", &model.resetsText);
+    c.Bind("resets_label", &model.resetsLabel);
+    c.Bind("resets_value", &model.resetsValue);
+    // rml-contract-unused: levelup_point_value: S6 and S9 bind comma-grouped levelup_point_grouped instead
     c.Bind("levelup_point_value", &model.levelUpPointValue);
+    c.Bind("levelup_point_grouped", &model.levelUpPointGrouped);
     c.Bind("exp_text", &model.expText);
+    c.Bind("exp_label", &model.expLabel);
+    c.Bind("exp_value_text", &model.expValueText);
+    c.Bind("exp_percent", &model.expPercent);
     c.Bind("point_probability_text", &model.pointProbabilityText);
     c.Bind("point_text", &model.pointText);
 
@@ -163,18 +202,25 @@ void mu::ui::window::CCharacterInfoWindow::BindRmlModel(Rml::DataModelConstructo
     c.Bind("ene_label", &model.eneLabel);
     c.Bind("cmd_label", &model.cmdLabel);
     c.Bind("str_value_text", &model.strValueText);
+    c.Bind("str_value_grouped", &model.strValueGrouped);
     c.Bind("str_value_source", &model.strValueSource);
     c.Bind("agi_value_text", &model.agiValueText);
+    c.Bind("agi_value_grouped", &model.agiValueGrouped);
     c.Bind("agi_value_source", &model.agiValueSource);
     c.Bind("vit_value_text", &model.vitValueText);
+    c.Bind("vit_value_grouped", &model.vitValueGrouped);
     c.Bind("vit_value_source", &model.vitValueSource);
     c.Bind("ene_value_text", &model.eneValueText);
+    c.Bind("ene_value_grouped", &model.eneValueGrouped);
     c.Bind("ene_value_source", &model.eneValueSource);
     c.Bind("cmd_value_text", &model.cmdValueText);
+    c.Bind("cmd_value_grouped", &model.cmdValueGrouped);
     c.Bind("cmd_value_source", &model.cmdValueSource);
 
     auto statLine = c.RegisterStruct<StatLine>();
     statLine.RegisterMember("text", &StatLine::text);
+    statLine.RegisterMember("label", &StatLine::label);
+    statLine.RegisterMember("value", &StatLine::value);
     statLine.RegisterMember("source", &StatLine::source);
     statLine.RegisterMember("hint", &StatLine::hint);
     c.RegisterArray<std::vector<StatLine>>();
@@ -508,6 +554,7 @@ void mu::ui::window::CCharacterInfoWindow::BuildCriticalHits()
     if (model.criticalDamageRateLine.text != line.text || model.criticalDamageRateLine.source != line.source)
     {
         model.criticalDamageRateLine = {line.text, line.source, CriticalDamageRateHint};
+        PopulateStatLineSplit(model.criticalDamageRateLine);
         m_RmlView.MarkDirty("critical_damage_rate_line");
     }
     // BuildAttributeLines writes the damage line every frame; it takes the buffs' colour here.
@@ -602,27 +649,41 @@ void mu::ui::window::CCharacterInfoWindow::BuildTableTexts()
         while (!resetsPart.empty() && resetsPart.front() == ' ')
             resetsPart.erase(resetsPart.begin());
         const auto split = GameLogic::SeasonNine::SplitLabelAndValue(levelPart);
+        const auto rsplit = GameLogic::SeasonNine::SplitLabelAndValue(resetsPart);
         SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::levelLabel, "level_label", split.label);
         SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::levelValue, "level_value", split.number);
+        SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::resetsLabel, "resets_label", rsplit.label);
+        SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::resetsValue, "resets_value",
+                  GameLogic::Character::FormatNumbersWithCommas(rsplit.number));
         SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::resetsText, "resets_text", std::move(resetsPart));
     }
     SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::levelText, "level_text", StringUtils::WideToNarrow(strLevel));
 
-    // Empty when there is nothing to spend, which is what the else branch used to clear it to.
+    wchar_t strPointPrompt[128];
+    mu_swprintf(strPointPrompt, I18N::Game::PointD, CharacterAttribute->LevelUpPoint);
+    const auto split = GameLogic::SeasonNine::SplitLabelAndNumber(StringUtils::WideToNarrow(strPointPrompt));
+    // Empty levelUpPointText when 0 matches Classic/Modern; split label + grouped count keep S6's banner populated.
     Rml::String levelUpPointText;
     if (CharacterAttribute->LevelUpPoint > 0)
     {
-        wchar_t strLevelUpPoint[128];
-        mu_swprintf(strLevelUpPoint, I18N::Game::PointD, CharacterAttribute->LevelUpPoint);
-        levelUpPointText = StringUtils::WideToNarrow(strLevelUpPoint);
+        levelUpPointText = StringUtils::WideToNarrow(strPointPrompt);
     }
-    const auto split = GameLogic::SeasonNine::SplitLabelAndNumber(levelUpPointText);
     SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::levelUpPointLabel, "levelup_point_label", split.label);
     SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::levelUpPointValue, "levelup_point_value", split.number);
+    SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::levelUpPointGrouped, "levelup_point_grouped",
+              GameLogic::Character::FormatGroupedNumber(CharacterAttribute->LevelUpPoint));
     SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::levelUpPointText, "levelup_point_text",
               std::move(levelUpPointText));
 
+    const unsigned long long expCur = static_cast<unsigned long long>(CharacterAttribute->Experience);
+    const unsigned long long expNext = static_cast<unsigned long long>(CharacterAttribute->NextExperience);
+    const float expPct = expNext > 0 ? std::clamp(static_cast<float>(expCur) * 100.f / static_cast<float>(expNext), 0.f, 100.f) : 100.f;
     SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::expText, "exp_text", StringUtils::WideToNarrow(strExp));
+    SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::expLabel, "exp_label", Rml::String("EXP"));
+    SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::expValueText, "exp_value_text",
+              GameLogic::Character::FormatGroupedNumber(expCur) + " / " +
+                  GameLogic::Character::FormatGroupedNumber(expNext));
+    SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::expPercent, "exp_percent", expPct);
 
     const int iAddPoint = GameLogic::Items::FruitChance(CharacterAttribute->AddPoint, CharacterAttribute->MaxAddPoint);
     const int iMinusPoint = GameLogic::Items::FruitChance(CharacterAttribute->wMinusPoint, CharacterAttribute->wMaxMinusPoint);
@@ -647,6 +708,8 @@ void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()
 
     SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::strValueText, "str_value_text",
               Rml::String(GameLogic::Character::FormatStatDisplay(totalStrength)));
+    SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::strValueGrouped, "str_value_grouped",
+              GameLogic::Character::FormatGroupedNumber(totalStrength));
     SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::strValueSource, "str_value_source", Rml::String(strengthSource));
 
     wchar_t strAttakMamage[256];
@@ -981,6 +1044,8 @@ void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()
         GameLogic::Character::ComputeTotalStat(CharacterAttribute->Dexterity, CharacterAttribute->AddDexterity);
     SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::agiValueText, "agi_value_text",
               Rml::String(GameLogic::Character::FormatStatDisplay(wDexterity)));
+    SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::agiValueGrouped, "agi_value_grouped",
+              GameLogic::Character::FormatGroupedNumber(wDexterity));
     SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::agiValueSource, "agi_value_source", Rml::String(dexteritySource));
 
     bool bDexSuccess = true;
@@ -1264,6 +1329,8 @@ void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()
     wchar_t strVitality[256];
     SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::vitValueText, "vit_value_text",
               Rml::String(GameLogic::Character::FormatStatDisplay(wVitality)));
+    SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::vitValueGrouped, "vit_value_grouped",
+              GameLogic::Character::FormatGroupedNumber(wVitality));
     SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::vitValueSource, "vit_value_source", Rml::String(vitalitySource));
 
     if (gCharacterManager.IsMasterLevel(Hero->Class) == true)
@@ -1320,6 +1387,8 @@ void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()
     wchar_t strEnergy[256];
     SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::eneValueText, "ene_value_text",
               Rml::String(GameLogic::Character::FormatStatDisplay(wEnergy)));
+    SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::eneValueGrouped, "ene_value_grouped",
+              GameLogic::Character::FormatGroupedNumber(wEnergy));
     SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::eneValueSource, "ene_value_source", Rml::String(energySource));
 
     model.eneLines.clear();
@@ -1637,6 +1706,13 @@ void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()
 
         SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::cmdValueText, "cmd_value_text",
                   Rml::String(GameLogic::Character::FormatStatDisplay(wCharisma)));
+        SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::cmdValueGrouped, "cmd_value_grouped",
+                  GameLogic::Character::FormatGroupedNumber(wCharisma));
         SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::cmdValueSource, "cmd_value_source", Rml::String(charismaSource));
     }
+
+    PopulateStatLineSplits(model.strLines);
+    PopulateStatLineSplits(model.agiLines);
+    PopulateStatLineSplits(model.vitLines);
+    PopulateStatLineSplits(model.eneLines);
 }
