@@ -618,6 +618,37 @@ function cssForKind(kind: WindowLookKind): string {
   }
 }
 
+const THEMED_FRAME_RE = /(?:frame_steel_s6|frame_brass_classic|frame_bronze_s9|header_plate_s6|header_plate_classic|header_plate_s9)/i;
+
+function hasThemedFrameAlready(doc: RmlDocument, panel: HTMLElement): boolean {
+  if (panel.classList?.contains?.('hnmo-themed-frame') || panel.hasAttribute?.('data-hnmo-themed-frame')) {
+    return true;
+  }
+  const styles = doc.host?.shadowRoot?.querySelectorAll?.('style');
+  if (styles) {
+    for (const styleEl of styles) {
+      if (THEMED_FRAME_RE.test(styleEl.textContent ?? '')) return true;
+    }
+  }
+  const targets: (HTMLElement | null | undefined)[] = [
+    panel,
+    doc.$('#frame'),
+    doc.$('#header'),
+    doc.$('.frame'),
+    doc.$('.header'),
+    doc.$('#back'),
+    doc.$('.back'),
+  ];
+  for (const el of targets) {
+    if (!el) continue;
+    const bg = typeof globalThis.getComputedStyle === 'function'
+      ? (globalThis.getComputedStyle(el).backgroundImage ?? '')
+      : (el.style?.backgroundImage ?? '');
+    if (THEMED_FRAME_RE.test(bg)) return true;
+  }
+  return false;
+}
+
 export function applyApprovedWindowLook(
   doc: RmlDocument,
   kind: WindowLookKind,
@@ -626,14 +657,7 @@ export function applyApprovedWindowLook(
   if (doc.seasonNine) return;
   const panel = doc.$('#panel');
   if (!panel) return;
-  const existingBg = typeof globalThis.getComputedStyle === 'function'
-    ? (globalThis.getComputedStyle(panel).backgroundImage ?? '')
-    : (panel.style?.backgroundImage ?? '');
-  if (
-    existingBg.includes('frame_steel_s6') ||
-    existingBg.includes('frame_brass_classic') ||
-    existingBg.includes('frame_bronze_s9')
-  ) {
+  if (hasThemedFrameAlready(doc, panel)) {
     return;
   }
   if (typeof panel.classList?.add === 'function') {

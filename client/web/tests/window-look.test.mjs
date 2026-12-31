@@ -70,21 +70,42 @@ test('applyApprovedWindowLook styles inventory, character, docked-item, party, g
   }
 });
 
-test('applyApprovedWindowLook skips inserting a second frame when #panel already uses a shared theme frame in RCSS', () => {
+test('applyApprovedWindowLook skips inserting a second frame when #panel or child decorator styles already use a shared theme frame', () => {
   for (const frameName of ['frame_steel_s6.png', 'frame_brass_classic.png', 'frame_bronze_s9.png']) {
     let inserted = false;
     const panel = {
       style: { backgroundImage: `url("/data/Interface/RmlUi/themes/legacy/art/${frameName}")` },
-      classList: { add: () => {} },
+      classList: { add: () => {}, contains: () => false },
+      hasAttribute: () => false,
       querySelector: () => null,
       insertAdjacentHTML: () => { inserted = true; },
     };
     const doc = {
       seasonNine: null,
-      host: { shadowRoot: { append: () => {} } },
+      host: { shadowRoot: { append: () => {}, querySelectorAll: () => [] } },
       $: (sel) => (sel === '#panel' ? panel : null),
     };
     applyApprovedWindowLook(doc, 'docked-item', 's6');
     assert.equal(inserted, false, `Expected no second frame when ${frameName} is already on #panel`);
+  }
+
+  for (const [kind, docName] of [['quest', 'my_quest_info'], ['friends', 'friend_shell']]) {
+    let inserted = false;
+    const panel = {
+      classList: { add: () => {}, contains: () => false },
+      hasAttribute: () => false,
+      querySelector: () => null,
+      insertAdjacentHTML: () => { inserted = true; },
+    };
+    const themedStyle = {
+      textContent: `/* ${docName} */ .s6-frame { background-image: url("/data/Interface/RmlUi/themes/legacy/art/frame_steel_s6.png"); }`,
+    };
+    const doc = {
+      seasonNine: null,
+      host: { shadowRoot: { append: () => {}, querySelectorAll: () => [themedStyle] } },
+      $: (sel) => (sel === '#panel' ? panel : null),
+    };
+    applyApprovedWindowLook(doc, kind, 's6');
+    assert.equal(inserted, false, `Expected exactly one frame for themed ${docName}`);
   }
 });

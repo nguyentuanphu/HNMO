@@ -30,7 +30,7 @@ const LABEL_WIDTH = 66;     // the plate of a stat's name, left of its value
 /** For the web only, the desktop reads the same rcss: a stat's name on one line in the middle of its 74 units, the level clear of the line below it. */
 const WEB_CSS = `
 .attr-label.counter-scaled { width: calc(70px * var(--root-scale)); margin-left: 0; white-space: nowrap; }
-.exp-text.counter-scaled { left: 74px; width: calc(100px * var(--root-scale)); }
+.exp-text.counter-scaled { left: 42px; width: calc(132px * var(--root-scale)); }
 .level-text.counter-scaled { top: 56px; }
 `;
 const PVP_NEUTRAL = 3;   // CHARACTER::PK of a player who killed no one
@@ -408,9 +408,15 @@ export class CharacterWindow {
         const computed = getComputedStyle(element);
         const basePx = Number.parseFloat(computed.fontSize) || this.model.text_px;
         const avail = room(element);
-        const rectW = element.scrollWidth * scale;
+        const counterScaled = element.classList.contains('counter-scaled');
+        const rectW = counterScaled ? element.scrollWidth : element.scrollWidth * scale;
         if (avail > 0 && rectW > avail) {
-          element.style.setProperty('font-size', `${Math.max(7.2, basePx * (avail / rectW)).toFixed(2)}px`, 'important');
+          const fitted = Math.max(7.2, (basePx / (counterScaled ? scale : 1)) * (avail / rectW));
+          element.style.setProperty(
+            'font-size',
+            counterScaled ? `calc(${fitted.toFixed(2)}px * var(--root-scale))` : `${fitted.toFixed(2)}px`,
+            'important',
+          );
         }
       }
     };
