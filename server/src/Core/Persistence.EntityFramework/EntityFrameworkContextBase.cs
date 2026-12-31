@@ -235,10 +235,10 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
                 }
                 catch (Exception ex) when (SaveErrors.IsRejected(ex))
                 {
-                    await ownedTransaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+                    await TryRollbackPreservingOriginalAsync(ownedTransaction, this._logger, ex, "rejected atomic trade save").ConfigureAwait(false);
                     throw new PersistenceConflictException("The database rejected the atomic trade save.", ex);
                 }
-                catch
+                catch (Exception originalEx)
                 {
                     if (!txCommitAttempted)
                     {
@@ -251,15 +251,7 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
                         otherEf._indeterminateCoinCommit = true;
                     }
 
-                    try
-                    {
-                        await ownedTransaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
-                    }
-                    catch
-                    {
-                        // Preserve original exception when rollback also fails on a dropped connection.
-                    }
-
+                    await TryRollbackPreservingOriginalAsync(ownedTransaction, this._logger, originalEx, "atomic trade save error").ConfigureAwait(false);
                     throw;
                 }
                 finally
@@ -472,6 +464,35 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
         if (!string.IsNullOrEmpty(originalConnectionString))
         {
             partnerDatabase.SetConnectionString(originalConnectionString);
+        }
+    }
+
+    /// <summary>Rolls back <paramref name="transaction"/> without masking <paramref name="originalException"/> if rollback fails.</summary>
+    /// <param name="transaction">The transaction to roll back.</param>
+    /// <param name="logger">The logger receiving any rollback failure warning.</param>
+    /// <param name="originalException">The original failure being preserved.</param>
+    /// <param name="operationDescription">A short description of the failed operation.</param>
+    /// <returns>The task.</returns>
+    internal static async Task TryRollbackPreservingOriginalAsync(
+        IDbContextTransaction transaction,
+        ILogger logger,
+        Exception originalException,
+        string operationDescription)
+    {
+        try
+        {
+            await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // Preserve the original failure when rollback also fails.
+        catch (Exception rollbackException)
+#pragma warning restore CA1031
+        {
+            logger.LogWarning(
+                rollbackException,
+                "Rollback failed after {Operation}; preserving original error ({OriginalType}: {OriginalMessage}).",
+                operationDescription,
+                originalException.GetType().Name,
+                originalException.Message);
         }
     }
 
@@ -797,18 +818,11 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
             settledOrHandedOff = true;
             return (changes, batch);
         }
-        catch (PersistenceConflictException)
+        catch (PersistenceConflictException ex)
         {
             if (localTransaction is not null)
             {
-                try
-                {
-                    await localTransaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
-                }
-                catch
-                {
-                    // Preserve the original conflict exception when rollback also fails.
-                }
+                await TryRollbackPreservingOriginalAsync(localTransaction, this._logger, ex, "conflicted save").ConfigureAwait(false);
             }
 
             throw;
@@ -817,14 +831,7 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
         {
             if (localTransaction is not null)
             {
-                try
-                {
-                    await localTransaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
-                }
-                catch
-                {
-                    // Preserve the original conflict exception when rollback also fails.
-                }
+                await TryRollbackPreservingOriginalAsync(localTransaction, this._logger, ex, "rejected save").ConfigureAwait(false);
             }
 
             var objects = string.Join(", ", (ex as DbUpdateException)?.Entries.Select(x => $"{x.Metadata.ClrType.Name} {(x.Entity as IIdentifiable)?.Id} ({x.State})") ?? []);

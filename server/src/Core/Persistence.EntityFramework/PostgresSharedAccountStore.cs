@@ -199,14 +199,31 @@ public sealed class PostgresSharedAccountStore : ICoordinatedSharedCoinStore
 
     /// <summary>Builds the startup warning message when <c>max_prepared_transactions</c> is disabled (<c>0</c>).</summary>
     /// <param name="maxPreparedTransactions">The parsed <c>max_prepared_transactions</c> value.</param>
-    /// <returns>An actionable warning message when <paramref name="maxPreparedTransactions"/> is <c>0</c>; otherwise <c>null</c>.</returns>
+    /// <returns>An actionable English warning message when <paramref name="maxPreparedTransactions"/> is <c>0</c>; otherwise <c>null</c>.</returns>
     public static string? BuildMaxPreparedTransactionsWarning(int? maxPreparedTransactions)
         => maxPreparedTransactions == 0
             ? "PostgreSQL max_prepared_transactions is 0; two-phase shared-coin commits will fail. Set 'max_prepared_transactions = 64' in postgresql.conf and restart PostgreSQL."
             : null;
 
-    /// <summary>Checks <c>SHOW max_prepared_transactions</c> and logs an actionable warning if it is <c>0</c>.</summary>
-    /// <param name="logger">The logger receiving any warning.</param>
+    /// <summary>Builds the Vietnamese startup warning message when <c>max_prepared_transactions</c> is disabled (<c>0</c>).</summary>
+    /// <param name="maxPreparedTransactions">The parsed <c>max_prepared_transactions</c> value.</param>
+    /// <returns>An actionable Vietnamese warning message when <paramref name="maxPreparedTransactions"/> is <c>0</c>; otherwise <c>null</c>.</returns>
+    public static string? BuildMaxPreparedTransactionsWarningVi(int? maxPreparedTransactions)
+        => maxPreparedTransactions == 0
+            ? "PostgreSQL max_prepared_transactions đang bằng 0; lưu xu dùng chung hai pha sẽ thất bại. Hãy đặt 'max_prepared_transactions = 64' trong postgresql.conf và khởi động lại PostgreSQL."
+            : null;
+
+    /// <summary>Builds the combined English and Vietnamese startup warning message when <c>max_prepared_transactions</c> is disabled (<c>0</c>).</summary>
+    /// <param name="maxPreparedTransactions">The parsed <c>max_prepared_transactions</c> value.</param>
+    /// <returns>A bilingual English and Vietnamese warning when <paramref name="maxPreparedTransactions"/> is <c>0</c>; otherwise <c>null</c>.</returns>
+    public static string? BuildMaxPreparedTransactionsWarningBilingual(int? maxPreparedTransactions)
+        => BuildMaxPreparedTransactionsWarning(maxPreparedTransactions) is { } en
+            && BuildMaxPreparedTransactionsWarningVi(maxPreparedTransactions) is { } vi
+            ? $"{en}{Environment.NewLine}{vi}"
+            : null;
+
+    /// <summary>Checks <c>SHOW max_prepared_transactions</c> and logs an actionable English and Vietnamese error if it is <c>0</c>.</summary>
+    /// <param name="logger">The logger receiving any warning or error.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The parsed setting value, or <c>null</c> if unavailable or unparseable.</returns>
     public async ValueTask<int?> CheckPreparedTransactionsAsync(ILogger logger, CancellationToken cancellationToken = default)
@@ -218,9 +235,9 @@ public sealed class PostgresSharedAccountStore : ICoordinatedSharedCoinStore
             await using var command = new NpgsqlCommand(ShowMaxPreparedTransactionsSql, connection);
             var raw = (await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))?.ToString();
             var parsed = ParseMaxPreparedTransactions(raw);
-            if (BuildMaxPreparedTransactionsWarning(parsed) is { } warning)
+            if (BuildMaxPreparedTransactionsWarningBilingual(parsed) is { } warning)
             {
-                logger.LogWarning("{Warning}", warning);
+                logger.LogError("{Warning}", warning);
             }
 
             return parsed;

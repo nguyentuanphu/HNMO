@@ -12,17 +12,31 @@ using Npgsql;
 /// <summary>Decides what the error of a save means (section 4.3 of the persistence-ef spec).</summary>
 public static class SaveErrors
 {
-    /// <summary>Determines whether the same save may succeed a moment later, because something else worked with the objects at the same time.</summary>
+    /// <summary>Determines whether the same save may succeed a moment later, because a database conflict or deadlock occurred.</summary>
     /// <param name="exception">The error.</param>
     /// <returns><c>true</c>, if it may be tried again.</returns>
-    public static bool IsTransient(Exception exception) => (exception is PersistenceConflictException { InnerException: { } cause } ? cause : exception) switch
+    public static bool IsTransient(Exception exception)
     {
-        InvalidOperationException { InnerException: DbException or TimeoutException } => false,
-        ObjectDisposedException => false,
-        DbUpdateConcurrencyException or InvalidOperationException or ArgumentNullException => true,
-        NullReferenceException or IndexOutOfRangeException or KeyNotFoundException => true,
-        _ => false,
-    };
+        var current = exception is PersistenceConflictException { InnerException: { } cause } ? cause : exception;
+        while (current is not null)
+        {
+            if (current is DbUpdateConcurrencyException
+                || current is PostgresException { SqlState: PostgresErrorCodes.SerializationFailure or PostgresErrorCodes.DeadlockDetected })
+            {
+                return true;
+            }
+
+            if (current is DbUpdateException { InnerException: { } inner })
+            {
+                current = inner;
+                continue;
+            }
+
+            return false;
+        }
+
+        return false;
+    }
 
     /// <summary>Determines whether the database has certainly stored nothing.</summary>
     /// <param name="exception">The error.</param>
