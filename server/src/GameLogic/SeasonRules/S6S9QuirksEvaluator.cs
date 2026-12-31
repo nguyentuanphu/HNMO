@@ -88,6 +88,24 @@ public static class S6S9QuirksEvaluator
     public static bool IsHubSwitchEnabled(EffectiveFeaturePolicyState policy)
         => HostChoiceFeatures.IsOpen(HubSwitchKey, policy);
 
+    /// <summary>Gets the normalized season key of the running server process.</summary>
+    public static string CurrentSeasonKey =>
+        HNMO.Interfaces.HnmoSeasonInstance.IsArena ? HNMO.Interfaces.HnmoSeasonInstance.Arena
+        : HNMO.Interfaces.HnmoSeasonInstance.IsClassic ? HNMO.Interfaces.HnmoSeasonInstance.Classic
+        : HNMO.Interfaces.HnmoSeasonInstance.IsSeasonNine ? HNMO.Interfaces.HnmoSeasonInstance.SeasonNine
+        : HNMO.Interfaces.HnmoSeasonInstance.SeasonSix;
+
+    /// <summary>Evaluates a toggle against the active process policy and host configuration.</summary>
+    /// <param name="selector">Toggle selector.</param>
+    /// <param name="seasonKey">Optional season key override.</param>
+    /// <returns><see langword="true"/> only when S6/S9, Hub, and Host all enable the toggle.</returns>
+    public static bool IsCurrentToggleActive(Func<S6S9QuirksConfig, bool> selector, string? seasonKey = null)
+        => IsToggleActive(
+            seasonKey ?? CurrentSeasonKey,
+            DeveloperHub.EvaluateFeaturePolicy(),
+            LiveReload.QuirksAndFunSettingsStore.Load().S6S9Quirks,
+            selector);
+
     /// <summary>
     /// Evaluates whether a scoped toggle is active:
     /// <c>(Season == "s6" || Season == "s9") &amp;&amp; Hub ON &amp;&amp; Host ON</c>.
