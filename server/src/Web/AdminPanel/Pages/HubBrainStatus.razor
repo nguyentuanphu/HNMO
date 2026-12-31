@@ -1,8 +1,11 @@
 @page "/hub-brain"
 @using System.Globalization
+@using System.IO
 @using HNMO.DataModel.Configuration
+@using HNMO.Interfaces
 @using HNMO.Persistence
 @using HNMO.Web.AdminPanel.Services
+@using Microsoft.Extensions.Configuration
 @using Microsoft.Extensions.DependencyInjection
 @inject IServiceProvider ServiceProvider
 
@@ -149,6 +152,44 @@
                             @this._presetStatusMessage
                         </div>
                     }
+                    @if (this._pendingPreset is { } pending)
+                    {
+                        <div class="card border-warning mb-3" id="hub-brain-preset-preview">
+                            <div class="card-header d-flex align-items-center justify-content-between">
+                                <strong>@L($"Confirm changes for '{pending.TitleEn}'", $"Xác nhận thay đổi cho '{pending.TitleVi}'")</strong>
+                                <span class="badge text-bg-secondary">@pending.Realm</span>
+                            </div>
+                            <div class="card-body">
+                                <table class="table table-sm mb-2">
+                                    <thead>
+                                        <tr>
+                                            <th>@L("Setting", "Cài đặt")</th>
+                                            <th>@L("Old value", "Giá trị cũ")</th>
+                                            <th>@L("New value", "Giá trị mới")</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var row in this._pendingDiffs)
+                                        {
+                                            <tr>
+                                                <td><code>@row.Key</code></td>
+                                                <td>@row.OldValue</td>
+                                                <td><strong>@row.NewValue</strong></td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                                <div class="d-flex gap-2">
+                                    <button type="button" class="btn btn-primary btn-sm" id="hub-brain-preset-confirm-apply-btn" @onclick="this.ConfirmApplyPresetAsync">
+                                        @L("Confirm Apply", "Xác nhận Áp dụng")
+                                    </button>
+                                    <button type="button" class="btn btn-outline-secondary btn-sm" id="hub-brain-preset-cancel-preview-btn" @onclick="this.CancelPreview">
+                                        @L("Cancel", "Hủy")
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    }
                     @if (this._presets.Count == 0 && !this._presetsHubTimeout)
                     {
                         <p class="small text-body-secondary mb-0" id="hub-brain-presets-empty">
@@ -194,7 +235,20 @@
     private bool _presetsHubTimeout;
     private IReadOnlyList<HubBrainSyncClient.HubPresetEntry> _presets = [];
     private HubBrainSyncClient.HubPresetRollbackSnapshot? _presetRollback;
+    private HubBrainSyncClient.HubPresetEntry? _pendingPreset;
+    private IReadOnlyList<HubBrainSyncClient.HubPresetDiffRow> _pendingDiffs = [];
     private string? _presetStatusMessage;
+
+    /// <summary>Gets or sets the active server season (defaults to config or <c>s6.3</c>).</summary>
+    [Parameter]
+    public string? CurrentRealm { get; set; }
+
+    private string CurrentRealmKey => HubBrainSyncClient.NormalizeRealmKey(
+        !string.IsNullOrWhiteSpace(this.CurrentRealm)
+            ? this.CurrentRealm
+            : this.ServiceProvider.GetService<IConfiguration>()?["HNMO:Realm"]
+              ?? this.ServiceProvider.GetService<IConfiguration>()?["Realm"]
+              ?? "s6.3");
 
     /// <summary>Optional callback invoked when clicking Quick Diagnose.</summary>
     [Parameter]
@@ -216,6 +270,12 @@
             this._baseline = Clone(this._settings);
         }
 
+        var rollbackDir = this.ResolveRollbackDirectory();
+        if (rollbackDir is not null)
+        {
+            this._presetRollback = HubBrainSyncClient.LoadRollbackSnapshot(rollbackDir, this.CurrentRealmKey);
+        }
+
         var syncClient = this.ServiceProvider.GetService<HubBrainSyncClient>();
         if (syncClient is not null)
         {
@@ -230,7 +290,10 @@
                 }
                 else
                 {
-                    this._presets = loaded;
+                    var realm = this.CurrentRealmKey;
+                    this._presets = loaded
+                        .Where(p => string.Equals(HubBrainSyncClient.NormalizeRealmKey(p.Realm), realm, StringComparison.Ordinal))
+                        .ToList();
                 }
             }
         }
@@ -252,18 +315,60 @@
             return;
         }
 
-        this._presetRollback ??= HubBrainSyncClient.ApplyPresetToConfiguration(config, preset);
-        if (this._presetRollback.PresetSlug != preset.Slug)
+        this._pendingPreset = preset;
+        this._pendingDiffs = HubBrainSyncClient.PreviewPresetDiff(config, preset);
+        this._presetStatusMessage = null;
+    }
+
+    private void CancelPreview()
+    {
+        this._pendingPreset = null;
+        this._pendingDiffs = [];
+    }
+
+    private async Task ConfirmApplyPresetAsync()
+    {
+        if (this._pendingPreset is not { } preset)
         {
-            // Keep the original pre-preset values when switching between presets so Go back restores the initial state.
-            _ = HubBrainSyncClient.ApplyPresetToConfiguration(config, preset);
+            return;
+        }
+
+        var dataSource = this.ServiceProvider.GetService<IDataSource<GameConfiguration>>();
+        if (dataSource is null)
+        {
+            this._presetStatusMessage = L("Game configuration store is unavailable.", "Không tìm thấy cấu hình game.");
+            return;
+        }
+
+        var config = await dataSource.GetOwnerAsync(Guid.Empty).ConfigureAwait(false);
+        if (config is null)
+        {
+            this._presetStatusMessage = L("Game configuration could not be loaded.", "Không thể tải cấu hình game.");
+            return;
+        }
+
+        var result = HubBrainSyncClient.ValidateAndApplyPresetToConfiguration(config, preset, this.CurrentRealmKey);
+        if (!result.Applied || result.Snapshot is null)
+        {
+            this._pendingPreset = null;
+            this._pendingDiffs = [];
+            this._presetStatusMessage = L(result.MessageEn, result.MessageVi);
+            return;
         }
 
         var dbContext = await dataSource.GetContextAsync().ConfigureAwait(false);
         await dbContext.SaveChangesAsync().ConfigureAwait(false);
-        this._presetStatusMessage = L(
-            $"Applied preset '{preset.TitleEn}'. You can go back to restore your previous settings.",
-            $"Đã áp dụng preset '{preset.TitleVi}'. Bạn có thể bấm Quay lại để khôi phục cài đặt cũ.");
+
+        this._presetRollback ??= result.Snapshot;
+        var rollbackDir = this.ResolveRollbackDirectory();
+        if (rollbackDir is not null)
+        {
+            HubBrainSyncClient.SaveRollbackSnapshot(rollbackDir, this._presetRollback);
+        }
+
+        this._pendingPreset = null;
+        this._pendingDiffs = [];
+        this._presetStatusMessage = L(result.MessageEn, result.MessageVi);
     }
 
     private async Task RollbackPresetAsync()
@@ -285,11 +390,29 @@
             return;
         }
 
-        HubBrainSyncClient.RollbackPresetOnConfiguration(config, this._presetRollback);
+        var outcome = HubBrainSyncClient.RollbackPresetOnConfiguration(config, this._presetRollback);
         var dbContext = await dataSource.GetContextAsync().ConfigureAwait(false);
         await dbContext.SaveChangesAsync().ConfigureAwait(false);
+
+        var rollbackDir = this.ResolveRollbackDirectory();
+        if (rollbackDir is not null)
+        {
+            HubBrainSyncClient.DeleteRollbackSnapshot(rollbackDir, this.CurrentRealmKey);
+        }
+
         this._presetRollback = null;
-        this._presetStatusMessage = L("Restored previous settings.", "Đã khôi phục cài đặt cũ.");
+        this._presetStatusMessage = L(outcome.MessageEn, outcome.MessageVi);
+    }
+
+    private string? ResolveRollbackDirectory()
+    {
+        var hostSettings = this.ServiceProvider.GetService<IHostSettingsService>();
+        if (hostSettings is not null && !string.IsNullOrWhiteSpace(hostSettings.SettingsFilePath))
+        {
+            return Path.GetDirectoryName(hostSettings.SettingsFilePath);
+        }
+
+        return null;
     }
 
     private void RunDiagnose()
