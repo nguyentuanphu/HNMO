@@ -31,7 +31,7 @@ const LABEL_WIDTH = 66;     // the plate of a stat's name, left of its value
 const WEB_CSS = `
 .attr-label.counter-scaled { left: 15px; width: calc(68px * var(--root-scale)); margin-left: 0; white-space: nowrap; }
 .exp-text.counter-scaled { left: 42px; width: calc(128px * var(--root-scale)); }
-.point-text.counter-scaled, .point-probability-text.counter-scaled { left: 16px; width: calc(154px * var(--root-scale)); }
+.point-text.counter-scaled, .point-probability-text.counter-scaled { left: 16px; width: calc(154px * var(--root-scale)); white-space: nowrap; }
 .level-text.counter-scaled { top: 56px; }
 `;
 const PVP_NEUTRAL = 3;   // CHARACTER::PK of a player who killed no one
@@ -402,7 +402,7 @@ export class CharacterWindow {
     const frame = panel.getBoundingClientRect();
     const scale = frame.width / PANEL_WIDTH;
     if (scale <= 0) return;
-    const fit = (selector: string, room: (element: HTMLElement) => number, minPx = 4.5): void => {
+    const fit = (selector: string, room: (element: HTMLElement) => number, minPx = scale < 1.2 ? 8 : 7): void => {
       for (const element of panel.querySelectorAll<HTMLElement>(selector)) {
         const text = element.textContent ?? '';
         if (!text || element.getClientRects().length === 0) continue;
@@ -443,7 +443,8 @@ export class CharacterWindow {
     const setPair = (parent: HTMLElement, raw: string, sep: string, kClass: string, vClass: string): void => {
       const idx = raw.indexOf(sep);
       if (idx <= 0) return;
-      const left = raw.slice(0, idx).trim();
+      let left = raw.slice(0, idx).trim();
+      if (currentLanguage() === 'vi' && left === 'Sát thương (tỉ lệ)') left = 'Sát thương';
       const right = raw.slice(idx + 1).trim();
       let k = parent.querySelector<HTMLElement>(`:scope > .${kClass}`);
       let v = parent.querySelector<HTMLElement>(`:scope > .${vClass}`);
@@ -555,8 +556,8 @@ export class CharacterWindow {
     if (this.options.serverName) {
       model.servername_text = this.options.serverName;
       const wave = Math.sin(performance.now() * 0.001);
-      model.classname_opacity = Math.min(1, Math.max(0, -wave * 3));
-      model.servername_opacity = Math.min(1, Math.max(0, wave * 3));
+      model.classname_opacity = wave < 0 ? 1 : 0;
+      model.servername_opacity = wave < 0 ? 0 : 1;
     } else {
       model.servername_text = '';
       model.classname_opacity = 1;
@@ -592,6 +593,10 @@ export class CharacterWindow {
         ? [stats.usedFruitPoints, stats.maxFruitPoints, stats.usedNegativeFruitPoints, stats.maxNegativeFruitPoints]
         : [0, 0, 0, 0];
       model.point_text = localText(format(T.StatPointsDDDD, ...fruits));
+      if (this.doc && !this.doc.seasonNine && this.panel) {
+        const sc = this.panel.getBoundingClientRect().width / PANEL_WIDTH;
+        if (sc > 0 && sc < 1.2) model.point_text = `+${fruits[0]}/${fruits[1]} | -${fruits[2]}/${fruits[3]}`;
+      }
     } else {
       model.point_probability_text = '';
       model.point_text = '';
@@ -618,7 +623,7 @@ export class CharacterWindow {
       statLine(localText(text), source, hint);
     const { damage } = sheet;
     const dmgText = damage.rating > 0
-      ? localText(format(T.DmgRateDDD, damage.min, damage.max, damage.rating))
+      ? localText(format(T.DmgRateDDD, damage.min, damage.max, damage.rating)).replace(/^Sát thương \(tỉ lệ\):/, 'Sát thương:')
       : localText(format(T.DmgDD, damage.min, damage.max));
     const strLines = [statLine(dmgText, damage.source, DAMAGE_HINT)];
     if (sheet.attackRatingPK > 0) {
