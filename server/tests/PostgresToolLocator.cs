@@ -90,9 +90,240 @@ internal static class PostgresToolLocator
             return (folder, string.Empty);
         }
 
+        if (await TryCreateDockerShimAsync(serverMajor, requirePsql).ConfigureAwait(false) is { } shimFolder)
+        {
+            return (shimFolder, string.Empty);
+        }
+
         return newerFound is { } newer && serverMajor is { } srv
             ? (null, $"pg_dump/pg_restore major version ({newer}) is newer than PostgreSQL {srv} server; set HNMO_TEST_POSTGRES_BIN to matching tools.")
             : (null, "pg_dump and pg_restore are missing; set HNMO_TEST_POSTGRES_BIN to their folder.");
+    }
+
+    private static async Task<string?> TryCreateDockerShimAsync(int? serverMajor, bool requirePsql)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return null;
+        }
+
+        try
+        {
+            using var ps = Process.Start(new ProcessStartInfo("docker", "ps --format \"{{.ID}}\\t{{.Image}}\"")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            });
+            if (ps is null)
+            {
+                return null;
+            }
+
+            var output = await ps.StandardOutput.ReadToEndAsync().ConfigureAwait(false);
+            await ps.WaitForExitAsync().ConfigureAwait(false);
+            if (ps.ExitCode != 0)
+            {
+                return null;
+            }
+
+            var containers = output
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(line => line.Split('\t', 2))
+                .Where(parts => parts.Length == 2 && parts[1].Contains("postgres", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            string? chosenId = null;
+            foreach (var parts in containers)
+            {
+                var id = parts[0].Trim();
+                var ver = await TryGetDockerToolMajorVersionAsync(id).ConfigureAwait(false);
+                if (ver is null)
+                {
+                    continue;
+                }
+
+                if (serverMajor is { } srv && ver > srv)
+                {
+                    continue;
+                }
+
+                if (serverMajor is { } exactSrv && ver == exactSrv)
+                {
+                    chosenId = id;
+                    break;
+                }
+
+                chosenId ??= id;
+            }
+
+            if (chosenId is null)
+            {
+                return null;
+            }
+
+            var shimDir = Path.Combine(Path.GetTempPath(), $"hnmo-pg-docker-shim-{chosenId}");
+            Directory.CreateDirectory(shimDir);
+
+            WriteLinuxShim(
+                Path.Combine(shimDir, "pg_dump"),
+                $$"""
+                #!/usr/bin/env bash
+                set -euo pipefail
+                out_file=""
+                args=()
+                skip_next=0
+                for arg in "$@"; do
+                  if [ "$skip_next" -eq 1 ]; then
+                    out_file="$arg"
+                    skip_next=0
+                    continue
+                  fi
+                  case "$arg" in
+                    -f|--file)
+                      skip_next=1
+                      ;;
+                    --file=*)
+                      out_file="${arg#--file=}"
+                      ;;
+                    -hlocalhost)
+                      args+=("-h127.0.0.1")
+                      ;;
+                    --host=localhost)
+                      args+=("--host=127.0.0.1")
+                      ;;
+                    *)
+                      args+=("$arg")
+                      ;;
+                  esac
+                done
+                env_args=()
+                if [ -n "${PGPASSWORD:-}" ]; then
+                  env_args+=(-e "PGPASSWORD=$PGPASSWORD")
+                fi
+                if [ -n "$out_file" ]; then
+                  docker exec "${env_args[@]}" {{chosenId}} pg_dump "${args[@]}" > "$out_file"
+                else
+                  docker exec "${env_args[@]}" {{chosenId}} pg_dump "${args[@]}"
+                fi
+                """);
+
+            WriteLinuxShim(
+                Path.Combine(shimDir, "pg_restore"),
+                $$"""
+                #!/usr/bin/env bash
+                set -euo pipefail
+                in_file=""
+                args=()
+                skip_next=0
+                for arg in "$@"; do
+                  if [ "$skip_next" -eq 1 ]; then
+                    args+=("$arg")
+                    skip_next=0
+                    continue
+                  fi
+                  case "$arg" in
+                    -d|-h|-p|-U|-F|-j|-n|-t|-l|-L|--dbname|--host|--port|--username|--format|--jobs|--schema|--table)
+                      args+=("$arg")
+                      skip_next=1
+                      ;;
+                    -hlocalhost)
+                      args+=("-h127.0.0.1")
+                      ;;
+                    --host=localhost)
+                      args+=("--host=127.0.0.1")
+                      ;;
+                    -*)
+                      args+=("$arg")
+                      ;;
+                    *)
+                      if [ -f "$arg" ] && [ -z "$in_file" ]; then
+                        in_file="$arg"
+                      else
+                        args+=("$arg")
+                      fi
+                      ;;
+                  esac
+                done
+                env_args=()
+                if [ -n "${PGPASSWORD:-}" ]; then
+                  env_args+=(-e "PGPASSWORD=$PGPASSWORD")
+                fi
+                if [ -n "$in_file" ]; then
+                  docker exec -i "${env_args[@]}" {{chosenId}} pg_restore "${args[@]}" < "$in_file"
+                else
+                  docker exec -i "${env_args[@]}" {{chosenId}} pg_restore "${args[@]}"
+                fi
+                """);
+
+            if (requirePsql)
+            {
+                WriteLinuxShim(
+                    Path.Combine(shimDir, "psql"),
+                    $$"""
+                    #!/usr/bin/env bash
+                    set -euo pipefail
+                    env_args=()
+                    if [ -n "${PGPASSWORD:-}" ]; then
+                      env_args+=(-e "PGPASSWORD=$PGPASSWORD")
+                    fi
+                    exec docker exec -i "${env_args[@]}" {{chosenId}} psql "$@"
+                    """);
+            }
+
+            return shimDir;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static void WriteLinuxShim(string path, string content)
+    {
+        File.WriteAllText(path, content.Replace("\r\n", "\n", StringComparison.Ordinal));
+        if (OperatingSystem.IsLinux())
+        {
+            File.SetUnixFileMode(
+                path,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+                | UnixFileMode.GroupRead | UnixFileMode.GroupExecute
+                | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+        }
+    }
+
+    private static async Task<int?> TryGetDockerToolMajorVersionAsync(string containerId)
+    {
+        try
+        {
+            using var process = Process.Start(new ProcessStartInfo("docker", $"exec {containerId} pg_dump --version")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            });
+            if (process is null)
+            {
+                return null;
+            }
+
+            var output = await process.StandardOutput.ReadToEndAsync().ConfigureAwait(false);
+            await process.WaitForExitAsync().ConfigureAwait(false);
+            if (process.ExitCode != 0)
+            {
+                return null;
+            }
+
+            var token = output.Split(' ', StringSplitOptions.RemoveEmptyEntries).LastOrDefault();
+            var majorPart = token?.Split('.')[0];
+            return int.TryParse(majorPart, NumberStyles.Integer, CultureInfo.InvariantCulture, out var major) ? major : null;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private static async Task<int?> TryGetServerMajorVersionAsync(string? connectionString)
