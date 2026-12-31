@@ -34,6 +34,7 @@ public class OpenWindowsAtDeathTest
     public async ValueTask NpcDialogIsClosedAsync(bool hasCrafting)
     {
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var inventoryView = Mock.Get(player.ViewPlugIns.GetPlugIn<IUpdateInventoryListPlugIn>()!);
         await new TalkNpcAction().TalkToNpcAsync(player, CreateNpc(hasCrafting, false)).ConfigureAwait(false);
         Assert.That(player.PlayerState.CurrentState, Is.EqualTo(PlayerState.NpcDialogOpened), "test setup");
 
@@ -79,6 +80,7 @@ public class OpenWindowsAtDeathTest
         foreach (var npc in npcs)
         {
             var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var inventoryView = Mock.Get(player.ViewPlugIns.GetPlugIn<IUpdateInventoryListPlugIn>()!);
             Mock.Get(player.Account!).Setup(a => a.Vault).Returns(context.CreateNew<ItemStorage>());
             await new TalkNpcAction().TalkToNpcAsync(player, new NonPlayerCharacter(null!, npc, null!)).ConfigureAwait(false);
             opened += player.PlayerState.CurrentState == PlayerState.NpcDialogOpened ? 1 : 0;
@@ -98,6 +100,7 @@ public class OpenWindowsAtDeathTest
     public async ValueTask ItemsOfCraftingDialogComeBackAsync(bool isInventoryFull)
     {
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var inventoryView = Mock.Get(player.ViewPlugIns.GetPlugIn<IUpdateInventoryListPlugIn>()!);
         var map = player.SelectedCharacter!.CurrentMap!;
         Mock.Get(map).Setup(m => m.ExitGates).Returns(new List<ExitGate> { new() { Map = map, IsSpawnGate = true, X1 = 100, X2 = 100, Y1 = 100, Y2 = 100 } });
         await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
@@ -135,6 +138,7 @@ public class OpenWindowsAtDeathTest
     public async ValueTask DisconnectDuringTemporaryStorageReturn_DoesNotLoseItemAsync()
     {
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var inventoryView = Mock.Get(player.ViewPlugIns.GetPlugIn<IUpdateInventoryListPlugIn>()!);
         var item = new Item { Definition = new ItemDefinition { Width = 1, Height = 1, IsActive = true } };
         Assert.That(await player.TemporaryStorage!.AddItemAsync(item).ConfigureAwait(false), Is.True, "test setup");
 
@@ -175,6 +179,7 @@ public class OpenWindowsAtDeathTest
     public async ValueTask ReturnAfterDeathWaitsForRunningOperationAsync(bool diesInOwnRequest)
     {
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var inventoryView = Mock.Get(player.ViewPlugIns.GetPlugIn<IUpdateInventoryListPlugIn>()!);
         var map = player.SelectedCharacter!.CurrentMap!;
         Mock.Get(map).Setup(m => m.ExitGates).Returns(new List<ExitGate> { new() { Map = map, IsSpawnGate = true, X1 = 100, X2 = 100, Y1 = 100, Y2 = 100 } });
         await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
@@ -230,6 +235,7 @@ public class OpenWindowsAtDeathTest
     public async ValueTask TradeIsCancelledAsync(string step)
     {
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var inventoryView = Mock.Get(player.ViewPlugIns.GetPlugIn<IUpdateInventoryListPlugIn>()!);
         var partner = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
         player.Money = 1_000;
         await new TradeRequestAction().RequestTradeAsync(player, partner).ConfigureAwait(false);
@@ -264,6 +270,7 @@ public class OpenWindowsAtDeathTest
     public async ValueTask MerchantWindowDoesNotOpenAfterItsDialogEndedAsync()
     {
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var inventoryView = Mock.Get(player.ViewPlugIns.GetPlugIn<IUpdateInventoryListPlugIn>()!);
         var talk = new TalkNpcAction().TalkToNpcAsync(player, CreateNpc(false, true)).AsTask();
         await new CloseNpcDialogAction().CloseNpcDialogAsync(player).ConfigureAwait(false);
         Assert.That(player.PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld), "test setup");
