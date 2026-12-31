@@ -240,8 +240,8 @@ internal sealed partial class HostWindow : Window
                 Ui.Card,
                 this.Heading("Quick help", "Trợ giúp nhanh"),
                 this.Say(
-                    "• Start, restart or stop HNMO and each season independently.\n• Open Web game or Admin panel above. Share LAN or Tailscale addresses in Connection for phones and friends.\n• Back up in Options before updating. On Linux and macOS, full setup opens in your browser (the official Avalonia WebView requires a paid Pro license).",
-                    "• Bật, khởi động lại hoặc dừng HNMO và từng season độc lập.\n• Mở Game web hoặc Trang quản trị ở trên. Xem địa chỉ LAN/Tailscale trong mục Kết nối để chơi trên điện thoại.\n• Sao lưu trong Cài đặt trước khi cập nhật. Trên Linux/macOS, thiết lập đầy đủ mở bằng trình duyệt (Avalonia WebView chính thức cần bản Pro trả phí).",
+                    "• Start, restart or stop HNMO and each season independently.\n• Open Web game or Admin panel above. Share LAN or Tailscale addresses in Connection for phones and friends.\n• Click Setup... in Options to run setup inside this window (WKWebView on macOS, WebKitGTK on Linux, browser fallback if missing).",
+                    "• Bật, khởi động lại hoặc dừng HNMO và từng season độc lập.\n• Mở Game web hoặc Trang quản trị ở trên. Xem địa chỉ LAN/Tailscale trong mục Kết nối để chơi trên điện thoại.\n• Bấm Thiết lập... trong Cài đặt để chạy thiết lập ngay trong cửa sổ (WKWebView trên macOS, WebKitGTK trên Linux, tự mở trình duyệt nếu thiếu).",
                     12,
                     Ui.Muted),
                 this._communityButtons));
@@ -359,7 +359,7 @@ internal sealed partial class HostWindow : Window
                     this.Action("open-save-folder", "Open save folder", "Mở thư mục lưu", this.OpenSaveFolder),
                     this.Action("view-logs", "≡ View logs", "≡ Xem nhật ký", this.ShowLogsAsync)),
                 this._backupRows),
-            Ui.CardOf(Ui.Card, this.Heading("HNMO Hub (Google)", "HNMO Hub (Google)"), this._hubText, Ui.Flow(this._hubLink, this._hubUnlink)));
+            Ui.CardOf(Ui.Card, this.Heading("HNMO Hub (Google)", "HNMO Hub (Google)"), this._hubText, Ui.Flow(this._hubLink, this._hubUnlink, this.Action("setup-dialog", "Setup...", "Thiết lập...", this.OpenSetupDialog))));
         this._lockedRows.Remove(language); // the language can be changed before the host account exists
         this.ApplyThemeButtons();
 
@@ -582,6 +582,14 @@ internal sealed partial class HostWindow : Window
         foreach (var (control, (en, vi)) in this._texts)
         {
             this.ApplyText(control, en, vi);
+        }
+
+        foreach (var (season, btn) in this._diagnosticsButtons)
+        {
+            bool expanded = this._diagnostics.IsExpanded(season);
+            btn.Content = expanded
+                ? this.T("▾ Hide figures", "▾ Ẩn số liệu")
+                : this.T("▸ Figures", "▸ Số liệu");
         }
 
         var selected = Math.Max(0, this._restartIn.SelectedIndex);

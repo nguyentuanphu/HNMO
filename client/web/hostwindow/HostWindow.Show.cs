@@ -690,29 +690,55 @@ internal sealed partial class HostWindow
         }
     }
 
+    private void OpenSetupDialog()
+    {
+        bool hasAdmin = this._data?.HostAccountReady == true;
+        string path = hasAdmin ? HostSetupFlow.FinishSetupPath : HostSetupFlow.CreateAccountPath;
+        int port = TrayState.ReadPorts(this._session.Root).WebPort;
+        if (!Uri.TryCreate($"http://127.0.0.1:{port}{path}", UriKind.Absolute, out var uri))
+        {
+            return;
+        }
+
+        var dialog = new SetupWebViewDialog(uri, port, () => this.Language);
+        dialog.Show(this);
+    }
+
     private void RefreshCommunityLinks()
     {
         this.Forget("community-link-");
         this._communityButtons.Children.Clear();
-        var links = CommunityLinksReader.Read(this._session.Root);
-        if (links.Count == 0)
+        var links = HostSetupFlow.ReadCommunityLinks(Path.Combine(this._session.Root, "save"));
+        bool vi = string.Equals(this.Language, "vi", StringComparison.OrdinalIgnoreCase);
+        var entries = new List<(string Kind, string Label, string Url)>();
+        if (links.DiscordUrl is { Length: > 0 } discord)
+        {
+            entries.Add(("discord", HostSetupFlow.Text.DiscordButton(vi), discord));
+        }
+
+        if (links.ZaloUrl is { Length: > 0 } zalo)
+        {
+            entries.Add(("zalo", HostSetupFlow.Text.ZaloButton(vi), zalo));
+        }
+
+        if (entries.Count == 0)
         {
             this._communityButtons.IsVisible = false;
             return;
         }
 
         this._communityButtons.IsVisible = true;
-        foreach (var link in links)
+        foreach (var (kind, label, url) in entries)
         {
-            var item = link;
+            var target = url;
             var btn = this.Action(
-                $"community-link-{item.Kind}",
-                item.LabelEn,
-                item.LabelVi,
+                $"community-link-{kind}",
+                label,
+                label,
                 () => this.RunLocalAsync(
-                    $"community-link-{item.Kind}",
-                    this.T($"Opened {item.LabelEn}.", $"Đã mở {item.LabelVi}."),
-                    () => HostSystem.OpenAsync(item.Url)),
+                    $"community-link-{kind}",
+                    this.T($"Opened {label}.", $"Đã mở {label}."),
+                    () => HostSystem.OpenAsync(target)),
                 fixedText: true);
             this._communityButtons.Children.Add(btn);
         }

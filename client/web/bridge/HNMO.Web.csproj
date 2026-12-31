@@ -8,6 +8,7 @@
     <AssemblyName>HNMO</AssemblyName>
     <InvariantGlobalization>true</InvariantGlobalization>
     <SatelliteResourceLanguages>en;vi</SatelliteResourceLanguages>
+    <ApplicationIcon>..\tray\HNMO.ico</ApplicationIcon>
   </PropertyGroup>
 
   <PropertyGroup>
