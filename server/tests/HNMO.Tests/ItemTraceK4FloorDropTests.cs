@@ -103,6 +103,95 @@ public class ItemTraceK4FloorDropTests
         Assert.That(entries[0].Reward.Item.Number, Is.EqualTo(200));
     }
 
+    /// <summary>When the bag is full and Gremory Case refuses AddAsync (e.g. empty character id), the reward drops on the ground once.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TheCrywolfRewardWhenGremoryRefusesDropsOnGroundOnceAsync()
+    {
+        var gameContext = (GameContext)GameContextTestHelper.CreateGameContext();
+        var boxDef = new BasicModel.ItemDefinition { Group = 14, Number = 200, Name = "Crywolf Box", Width = 1, Height = 1, Durability = 1, IsActive = true };
+        var fillerDef = new BasicModel.ItemDefinition { Group = 14, Number = 201, Name = "Filler", Width = 1, Height = 1, Durability = 1, IsActive = true };
+        gameContext.Configuration.Items.Add(boxDef);
+        gameContext.Configuration.Items.Add(fillerDef);
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var account = player.PersistenceContext.CreateNew<HNMO.DataModel.Entities.Account>();
+        account.LoginName = "cw-refused";
+        player.Account = account;
+        // Leave SelectedCharacter.Id == Guid.Empty so GremoryCaseStore.AddAsync returns "invalid".
+        player.SelectedCharacter!.Id = Guid.Empty;
+
+        for (byte slot = 12; slot < 76; slot++)
+        {
+            var filler = player.PersistenceContext.CreateNew<Item>();
+            filler.Definition = fillerDef;
+            filler.Durability = 1;
+            await player.Inventory!.AddItemAsync(slot, filler).ConfigureAwait(false);
+        }
+
+        var definition = new CrywolfEventDefinition { MapNumber = 0, RewardItemGroup = 14, RewardItemNumber = 200 };
+        using var crywolf = (CrywolfContext)Activator.CreateInstance(typeof(CrywolfContext), BindingFlags.Instance | BindingFlags.NonPublic, null, [gameContext, definition, null], null)!;
+
+        await InvokeAsync(crywolf, "DropRewardAsync", player).ConfigureAwait(false);
+
+        var drops = player.CurrentMap!.GetDropsInRange(player.Position, 3).OfType<DroppedItem>().ToList();
+        Assert.That(drops, Has.Count.EqualTo(1));
+        Assert.That(drops[0].Item.Definition, Is.SameAs(boxDef));
+    }
+
+    /// <summary>When Gremory Case returns <c>uncertain</c>, the reward must NOT drop on the ground (could duplicate).</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TheCrywolfRewardWhenGremoryIsUncertainDoesNotDropOnGroundAsync()
+    {
+        var gameContext = (GameContext)GameContextTestHelper.CreateGameContext();
+        var boxDef = new BasicModel.ItemDefinition { Group = 14, Number = 200, Name = "Crywolf Box", Width = 1, Height = 1, Durability = 1, IsActive = true };
+        var fillerDef = new BasicModel.ItemDefinition { Group = 14, Number = 201, Name = "Filler", Width = 1, Height = 1, Durability = 1, IsActive = true };
+        gameContext.Configuration.Items.Add(boxDef);
+        gameContext.Configuration.Items.Add(fillerDef);
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var account = player.PersistenceContext.CreateNew<HNMO.DataModel.Entities.Account>();
+        account.LoginName = "cw-uncertain";
+        player.Account = account;
+        player.SelectedCharacter!.Id = Guid.NewGuid();
+
+        for (byte slot = 12; slot < 76; slot++)
+        {
+            var filler = player.PersistenceContext.CreateNew<Item>();
+            filler.Definition = fillerDef;
+            filler.Durability = 1;
+            await player.Inventory!.AddItemAsync(slot, filler).ConfigureAwait(false);
+        }
+
+        // Force GremoryCaseStore.AddAsync to return UncertainError by making the commit throw AND the receipt check throw.
+        var failingProvider = new Mock<HNMO.Persistence.IPersistenceContextProvider>();
+        failingProvider
+            .Setup(p => p.CreateNewPlayerContext(It.IsAny<GameConfiguration>()))
+            .Throws(new IOException("receipt unavailable"));
+        failingProvider
+            .Setup(p => p.CreateNewContext(It.IsAny<GameConfiguration>()))
+            .Throws(new IOException("db unavailable"));
+        var readCalls = 0;
+        var realProvider = gameContext.PersistenceContextProvider;
+        var ctxMock = new Mock<HNMO.Persistence.IPlayerContext>();
+        ctxMock.Setup(c => c.GetPendingAssetOperationsAsync(It.IsAny<Guid>(), It.IsAny<System.Threading.CancellationToken>()))
+            .ReturnsAsync(Array.Empty<AssetOperation>());
+        ctxMock.Setup(c => c.SaveChangesWithAssetOperationAsync(It.IsAny<HNMO.Persistence.AssetOperationRequest>(), It.IsAny<System.Threading.CancellationToken>()))
+            .ThrowsAsync(new IOException("commit answer lost"));
+        failingProvider
+            .Setup(p => p.CreateNewContext(It.IsAny<GameConfiguration>()))
+            .Returns((GameConfiguration cfg) => System.Threading.Interlocked.Increment(ref readCalls) == 1
+                ? realProvider.CreateNewContext(cfg)
+                : ctxMock.Object);
+        typeof(GameContext).GetField("<PersistenceContextProvider>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(gameContext, failingProvider.Object);
+
+        var definition = new CrywolfEventDefinition { MapNumber = 0, RewardItemGroup = 14, RewardItemNumber = 200 };
+        using var crywolf = (CrywolfContext)Activator.CreateInstance(typeof(CrywolfContext), BindingFlags.Instance | BindingFlags.NonPublic, null, [gameContext, definition, null], null)!;
+
+        await InvokeAsync(crywolf, "DropRewardAsync", player).ConfigureAwait(false);
+
+        Assert.That(player.CurrentMap!.GetDropsInRange(player.Position, 3).OfType<DroppedItem>(), Is.Empty, "uncertain Gremory commit must not also drop on the ground");
+    }
+
     /// <summary>A MuRummy card piece dropped by a monster gets an Event origin naming the monster when it is picked up.</summary>
     /// <returns>The task.</returns>
     [Test]

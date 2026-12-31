@@ -11,7 +11,7 @@ import { websiteAccountFixture, signInWebsiteFixture } from './fixtures/websiteA
 // logins and trades), in English and Vietnamese.
 import { connect } from 'node:net';
 import { test, expect, type Page } from '@playwright/test';
-import { enterWorld } from './helpers.js';
+import { enterWorld, pickHudLanguage } from './helpers.js';
 
 interface Sent { name: string; fields: Record<string, unknown> }
 interface SafetyView {
@@ -186,11 +186,10 @@ test('in the game: the second password box, locked items and the vault lock as o
   await page.screenshot({ path: 'test-results/account-safety-game.png' });
 
   // Vietnamese: the lock line of the tooltip.
-  if (await page.locator('#hudToolsToggle').isVisible()) await page.locator('#hudToolsToggle').click();
-  await page.locator('.language-picker button[data-lang="vi"]:visible').first().click();
+  await pickHudLanguage(page, 'vi');
   await feed(page, STATE());
   await expect.poll(() => lines(0, 12), { timeout: 30_000 }).toEqual(['', 'Đã khóa (bảo vệ tài khoản)']);
-  await page.locator('.language-picker button[data-lang="en"]:visible').first().click();
+  await pickHudLanguage(page, 'en');
   expect(errors).toEqual([]);
   await page.goto('about:blank');
 });

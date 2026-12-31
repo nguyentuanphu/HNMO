@@ -288,7 +288,13 @@ public sealed class DailyQuestsAndPassService
                 expiresAtUtc: null,
                 isBound: true);
 
-            var claimRecord = new PassClaimRecord(accountId, tier, sendId, utc);
+            var claimRecord = new PassClaimRecord
+            {
+                AccountId = accountId,
+                Tier = tier,
+                GiftBoxSendId = sendId,
+                ClaimedAtUtc = utc,
+            };
             this._backend.UpsertBatch(
                 [new(PassClaimFeature, claimKey, JsonSerializer.Serialize(claimRecord, JsonOptions), utc)],
                 []);
@@ -364,15 +370,31 @@ public sealed class DailyQuestsAndPassService
 
     private sealed class DailyAccountProgress
     {
+        [System.Text.Json.Serialization.JsonPropertyName("counts")]
         public Dictionary<string, int> Counts { get; set; } = new(StringComparer.Ordinal);
 
+        [System.Text.Json.Serialization.JsonPropertyName("completedQuestIds")]
         public HashSet<string> CompletedQuestIds { get; set; } = new(StringComparer.Ordinal);
     }
 
     private sealed class PassPointsState
     {
+        [System.Text.Json.Serialization.JsonPropertyName("points")]
         public int Points { get; set; }
     }
 
-    private sealed record PassClaimRecord(Guid AccountId, int Tier, Guid GiftBoxSendId, DateTime ClaimedAtUtc);
+    private sealed class PassClaimRecord
+    {
+        [System.Text.Json.Serialization.JsonPropertyName("accountId")]
+        public Guid AccountId { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("tier")]
+        public int Tier { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("giftBoxSendId")]
+        public Guid GiftBoxSendId { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("claimedAtUtc")]
+        public DateTime ClaimedAtUtc { get; set; }
+    }
 }

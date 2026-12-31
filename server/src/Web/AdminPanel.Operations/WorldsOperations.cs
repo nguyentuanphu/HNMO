@@ -64,6 +64,18 @@ public sealed class WorldsOperations(
         return worlds;
     }
 
+    /// <summary>Gets the season's basic EXP rate multiplier from <see cref="GameConfiguration"/> (read-only; defaults to <c>1.0</c>).</summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The basic experience rate multiplier.</returns>
+    [NotExposedToAgents("World database topology management uses the interactive Admin Panel /worlds page.")]
+    public async ValueTask<double> GetBaseExperienceRateAsync(CancellationToken cancellationToken = default)
+    {
+        await executor.RequireAsync(AdminRoles.Viewer, cancellationToken).ConfigureAwait(false);
+        using var context = persistenceProvider.CreateNewContext();
+        var config = (await context.GetAsync<GameConfiguration>(cancellationToken).ConfigureAwait(false)).FirstOrDefault();
+        return config is { ExperienceRate: > 0 } ? config.ExperienceRate : 1.0;
+    }
+
     /// <summary>Ensures the default "main" world exists and is registered (explicit write path).</summary>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Audited operation result.</returns>
