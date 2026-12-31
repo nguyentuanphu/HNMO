@@ -477,8 +477,8 @@ internal class QuestTests : ActionTestBase
     /// <param name="target">The other map.</param>
     /// <param name="case">What is different.</param>
     /// <param name="expected">What the client is told.</param>
-    [TestCase(0, 79, "", "map")]
-    [TestCase(79, 0, "", "map")]
+    [TestCase(0, 79, "", "closed 7,map")]
+    [TestCase(79, 0, "", "closed 7,map")]
     [TestCase(1, 79, "", "")]
     [TestCase(1, 0, "", "")]
     [TestCase(0, 79, "closed", "")]
@@ -502,7 +502,7 @@ internal class QuestTests : ActionTestBase
         this.Views.TakeLog();
         await new EnterMarketPlaceAction().WarpToMarketPlaceAsync(this.Player).ConfigureAwait(false);
         Assert.That(string.Join(',', this.Views.TakeLog()), Is.EqualTo(expected));
-        if (expected == "map")
+        if (expected == "closed 7,map")
         {
             await this.Player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
             Assert.That((this.Player.CurrentMap!.Definition.Number, this.Player.Position.X), Is.EqualTo(((short)target, gate.X1)));

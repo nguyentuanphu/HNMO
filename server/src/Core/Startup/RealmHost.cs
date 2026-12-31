@@ -363,6 +363,15 @@ public sealed class RealmHost(HostExtensions? extensions = null)
 
             await this.RecoverSharedCoinsAsync(services, realm, logger, cancellationToken).ConfigureAwait(false);
             (recoveryCts, periodicRecoveryTask) = this.StartPeriodicSharedCoinRecovery(services, realm, logger, cancellationToken);
+            if (services.GetService<IPendingItemOriginOutbox>() is not null)
+            {
+                var flushedOrigins = await ItemTraceRegistry.FlushPendingOriginsAsync(cancellationToken).ConfigureAwait(false);
+                if (flushedOrigins > 0)
+                {
+                    logger.LogInformation("Flushed {FlushedOrigins} pending item-origin record(s) from outbox.", flushedOrigins);
+                }
+            }
+
             changes.Connect(services.GetRequiredService<ConfigurationChangeHandler>());
             await StartServersAsync(services, logger, cancellationToken).ConfigureAwait(false);
             this.Started?.Invoke(services);
