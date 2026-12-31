@@ -134,11 +134,15 @@ public class DropItemAction
         {
             player.Logger.LogWarning(ex, "Persistence conflict saving before dropping {Item} of {Player}; the drop is cancelled.", item, player);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex)
         {
             player.Logger.LogError(ex, "Uncertain failure saving before dropping {Item} of {Player}; disconnecting without save.", item, player);
             uncertain = true;
             player.DisconnectWithoutSave(player.Account?.GetId() ?? Guid.Empty, Guid.NewGuid());
+            if (ex is OperationCanceledException)
+            {
+                throw;
+            }
         }
 
         if (!isSaved)

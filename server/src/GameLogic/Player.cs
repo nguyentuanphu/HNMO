@@ -3055,11 +3055,15 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         {
             this.Logger.LogWarning(ex, "Persistence conflict saving before PK-red death drop of {Item} for {Player}; drop cancelled.", candidate, this);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex)
         {
             this.Logger.LogError(ex, "Uncertain failure saving before PK-red death drop of {Item} for {Player}; disconnecting without save.", candidate, this);
             uncertain = true;
             this.DisconnectWithoutSave(this.Account?.GetId() ?? Guid.Empty, Guid.NewGuid());
+            if (ex is OperationCanceledException)
+            {
+                throw;
+            }
         }
 
         if (!isSaved)

@@ -172,6 +172,31 @@ public sealed class PkRedDeathDropSafetyTests
         Assert.That(player.Inventory.GetItem(16), Is.Null);
     }
 
+    /// <summary>F1: Cancelled save calls DisconnectWithoutSave, rethrows OperationCanceledException, and does not restore the item in memory.</summary>
+    [Test]
+    public async Task F1_PkRedDrop_WhenSaveIsCanceled_DisconnectsWithoutSaveRethrowsAndDoesNotRestoreAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var item = new BasicModel.Item
+        {
+            Definition = new BasicModel.ItemDefinition { Group = 0, Number = 5, Width = 1, Height = 1, IsDroppable = true },
+            ItemSlot = 17,
+        };
+        await player.Inventory!.AddItemAsync(17, item).ConfigureAwait(false);
+
+        Assert.ThrowsAsync<OperationCanceledException>(async () =>
+            await InvokeTryDropPkRedItemAsync(
+                player,
+                player.Inventory,
+                player.CurrentMap!,
+                item,
+                saveOverride: () => throw new OperationCanceledException("save canceled")).ConfigureAwait(false));
+
+        Assert.That(player.SavesDisabled, Is.True);
+        Assert.That(player.DisconnectWithoutSaveTask, Is.Not.Null);
+        Assert.That(player.Inventory.GetItem(17), Is.Null);
+    }
+
     private static async ValueTask InvokeTryDropPkRedItemAsync(
         Player player,
         IStorage inv,
