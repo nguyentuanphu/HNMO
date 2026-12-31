@@ -5,19 +5,22 @@
 namespace HNMO.GameLogic.PlugIns.Vip;
 
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Text.Json;
+using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.Attributes;
 using HNMO.Persistence;
+using Microsoft.Extensions.Logging;
 
 /// <summary>
 /// Thread-safe persistence wrapper over <see cref="HnmoStateStore"/> and <see cref="IHnmoPlayerStateRowBackend"/>
 /// storing per-server Drop &amp; Zen rate multipliers (<c>server.rates</c>) and resolving VIP-only requirements.
 /// </summary>
-public sealed class GameServerRateStore
+public sealed class GameServerRateStore : IDisposable
 {
     /// <summary>Unified state store section key.</summary>
     public const string SectionKey = "serverRates";
@@ -25,6 +28,7 @@ public sealed class GameServerRateStore
     /// <summary>Row-store feature key.</summary>
     public const string FeatureServerRates = "server.rates";
 
+    private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(5);
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = false };
     private static readonly ConcurrentDictionary<string, GameServerRateStore> Shared = new(StringComparer.OrdinalIgnoreCase);
 
@@ -32,20 +36,44 @@ public sealed class GameServerRateStore
     private readonly HnmoStateStore? _stateStore;
     private readonly IHnmoPlayerStateRowBackend _rowBackend;
     private readonly HnmoFeatureRowSync<ServerRatesEntry> _sync = new();
+    private readonly ILogger? _logger;
+    private readonly Dictionary<string, long> _localVersions = new(StringComparer.Ordinal);
+    private readonly Timer? _refreshTimer;
     private Dictionary<string, ServerRatesEntry> _entries;
-    private long _lastReloadCheckTick;
-    private DateTime _lastLoadedWriteUtc;
+    private long _writeVersion;
+    private int _refreshInFlight;
+    private bool _lastRefreshFailed;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="GameServerRateStore"/> class.
     /// </summary>
     /// <param name="filePath">Optional state file path/key; null keeps in-memory state only.</param>
     public GameServerRateStore(string? filePath = null)
+        : this(filePath, rowBackend: null, logger: null, enableBackgroundRefresh: true)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="GameServerRateStore"/> class for isolated tests.
+    /// </summary>
+    /// <param name="filePath">Optional state file path/key.</param>
+    /// <param name="rowBackend">Optional row backend override.</param>
+    /// <param name="logger">Optional logger.</param>
+    /// <param name="enableBackgroundRefresh">Whether to start the periodic background refresh timer.</param>
+    internal GameServerRateStore(
+        string? filePath,
+        IHnmoPlayerStateRowBackend? rowBackend,
+        ILogger? logger = null,
+        bool enableBackgroundRefresh = false)
     {
         this._stateStore = HnmoStateStore.Open(filePath, SectionKey);
-        this._rowBackend = HnmoPlayerStateRowStoreRegistry.GetBackend(this._stateStore?.FilePath);
-        this._entries = this.Load();
-        this._lastLoadedWriteUtc = this.GetFileWriteUtc();
+        this._rowBackend = rowBackend ?? HnmoPlayerStateRowStoreRegistry.GetBackend(this._stateStore?.FilePath);
+        this._logger = logger;
+        this._entries = this.LoadSafe();
+        if (enableBackgroundRefresh && (!string.IsNullOrEmpty(this._stateStore?.FilePath) || rowBackend is not null))
+        {
+            this._refreshTimer = new Timer(static s => ((GameServerRateStore)s!).RefreshFromBackend(), this, RefreshInterval, RefreshInterval);
+        }
     }
 
     /// <summary>Opens the default unified-state store (<see cref="HnmoStateStore.StateFileName"/>).</summary>
@@ -82,7 +110,7 @@ public sealed class GameServerRateStore
     public static bool IsVipRequirement(AttributeRequirement? requirement) =>
         requirement is { MinimumValue: >= 1 } && requirement.Attribute?.Id == Stats.IsVip.Id;
 
-    /// <summary>Reads the configured Drop and Zen multipliers for a server (defaulting to <c>1.0</c>).</summary>
+    /// <summary>Reads the configured Drop and Zen multipliers for a server (defaulting to <c>1.0</c>) from memory without blocking on I/O.</summary>
     /// <param name="serverId">Zero-based game server identifier.</param>
     /// <returns>Tuple of <c>(DropRate, ZenRate)</c>.</returns>
     public (float DropRate, float ZenRate) GetRates(byte serverId)
@@ -90,7 +118,6 @@ public sealed class GameServerRateStore
         var key = KeyOf(serverId);
         lock (this._stateStore?.SyncRoot ?? this._gate)
         {
-            this.ReloadIfChangedLocked();
             if (this._entries.TryGetValue(key, out var entry))
             {
                 return (NormalizeRate(entry.DropRate), NormalizeRate(entry.ZenRate));
@@ -117,10 +144,11 @@ public sealed class GameServerRateStore
 
         lock (this._stateStore?.SyncRoot ?? this._gate)
         {
+            var version = ++this._writeVersion;
+            this._localVersions[key] = version;
             this._entries[key] = saved;
             this._sync.MarkDirty(key);
             this._sync.SaveChanges(this._rowBackend, FeatureServerRates, this._entries, JsonOptions);
-            this._lastLoadedWriteUtc = this.GetFileWriteUtc();
         }
 
         return new ServerRatesEntry
@@ -129,6 +157,69 @@ public sealed class GameServerRateStore
             DropRate = saved.DropRate,
             ZenRate = saved.ZenRate,
         };
+    }
+
+    /// <summary>
+    /// Refreshes rates from the backing store/PostgreSQL outside the <see cref="GetRates"/> hot path,
+    /// preserving any rates written locally after the snapshot began and keeping the last good values on failure.
+    /// </summary>
+    public void RefreshFromBackend()
+    {
+        if (Interlocked.CompareExchange(ref this._refreshInFlight, 1, 0) != 0)
+        {
+            return;
+        }
+
+        try
+        {
+            long snapshotVersion;
+            lock (this._stateStore?.SyncRoot ?? this._gate)
+            {
+                snapshotVersion = this._writeVersion;
+            }
+
+            Dictionary<string, ServerRatesEntry> loaded;
+            try
+            {
+                loaded = this.ReadFromBackend();
+                this._lastRefreshFailed = false;
+            }
+            catch (Exception ex)
+            {
+                if (!this._lastRefreshFailed)
+                {
+                    this._lastRefreshFailed = true;
+                    this._logger?.LogWarning(ex, "Failed to reload server rates from backend; keeping last good values.");
+                    Trace.TraceWarning($"GameServerRateStore: failed to reload server rates; keeping last good values ({ex.GetType().Name}: {ex.Message}).");
+                }
+
+                return;
+            }
+
+            lock (this._stateStore?.SyncRoot ?? this._gate)
+            {
+                var merged = new Dictionary<string, ServerRatesEntry>(loaded, StringComparer.Ordinal);
+                foreach (var (key, localEntry) in this._entries)
+                {
+                    if (this._localVersions.TryGetValue(key, out var localVersion) && localVersion > snapshotVersion)
+                    {
+                        merged[key] = localEntry;
+                    }
+                }
+
+                this._entries = merged;
+            }
+        }
+        finally
+        {
+            Volatile.Write(ref this._refreshInFlight, 0);
+        }
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        this._refreshTimer?.Dispose();
     }
 
     private static string KeyOf(byte serverId) => serverId.ToString(CultureInfo.InvariantCulture);
@@ -143,53 +234,49 @@ public sealed class GameServerRateStore
         return Math.Max(0.1f, value);
     }
 
-    private DateTime GetFileWriteUtc()
+    private Dictionary<string, ServerRatesEntry> LoadSafe()
     {
-        var path = this._stateStore?.FilePath;
-        if (string.IsNullOrEmpty(path) || !File.Exists(path))
+        try
         {
-            return DateTime.MinValue;
+            var dict = this._stateStore?.ReadSection<Dictionary<string, ServerRatesEntry>>(SectionKey, JsonOptions)
+                ?? new Dictionary<string, ServerRatesEntry>(StringComparer.Ordinal);
+            if (this._sync.LoadOrMigrate(this._rowBackend, FeatureServerRates, dict, JsonOptions))
+            {
+                this._stateStore?.WriteSectionAfterMove(SectionKey, dict, JsonOptions);
+            }
+
+            return dict;
         }
-
-        return File.GetLastWriteTimeUtc(path);
-    }
-
-    private void ReloadIfChangedLocked()
-    {
-        var nowTick = Environment.TickCount64;
-        if (nowTick - this._lastReloadCheckTick < 1000)
+        catch (Exception ex)
         {
-            return;
-        }
-
-        this._lastReloadCheckTick = nowTick;
-        if (HnmoPlayerStateRowStoreRegistry.HasPostgresFactory)
-        {
-            this._entries = this.Load();
-            return;
-        }
-
-        var path = this._stateStore?.FilePath;
-        if (string.IsNullOrEmpty(path))
-        {
-            return;
-        }
-
-        var currentWriteUtc = this.GetFileWriteUtc();
-        if (currentWriteUtc != this._lastLoadedWriteUtc)
-        {
-            this._entries = this.Load();
-            this._lastLoadedWriteUtc = currentWriteUtc;
+            this._lastRefreshFailed = true;
+            this._logger?.LogWarning(ex, "Failed to load initial server rates from backend; starting with defaults.");
+            Trace.TraceWarning($"GameServerRateStore: failed to load initial server rates ({ex.GetType().Name}: {ex.Message}).");
+            return new Dictionary<string, ServerRatesEntry>(StringComparer.Ordinal);
         }
     }
 
-    private Dictionary<string, ServerRatesEntry> Load()
+    private Dictionary<string, ServerRatesEntry> ReadFromBackend()
     {
         var dict = this._stateStore?.ReadSection<Dictionary<string, ServerRatesEntry>>(SectionKey, JsonOptions)
             ?? new Dictionary<string, ServerRatesEntry>(StringComparer.Ordinal);
-        if (this._sync.LoadOrMigrate(this._rowBackend, FeatureServerRates, dict, JsonOptions))
+        var rows = this._rowBackend.LoadAll(FeatureServerRates);
+        if (rows.Count > 0)
         {
-            this._stateStore?.WriteSectionAfterMove(SectionKey, dict, JsonOptions);
+            dict.Clear();
+            foreach (var row in rows)
+            {
+                if (string.IsNullOrWhiteSpace(row.PayloadJson))
+                {
+                    continue;
+                }
+
+                var item = JsonSerializer.Deserialize<ServerRatesEntry>(row.PayloadJson, JsonOptions);
+                if (item is not null)
+                {
+                    dict[row.ScopeId] = item;
+                }
+            }
         }
 
         return dict;

@@ -92,7 +92,9 @@ public class GameServerContext : GameContext, IGameServerContext
                 {
                     ctx.ApplyLiveDefinition(changed);
                     return ValueTask.CompletedTask;
-                });
+                },
+                null,
+                passUpdatedConfiguration: true);
         }
 
         if (this.ServerConfiguration.GetId() != Guid.Empty)
@@ -108,7 +110,9 @@ public class GameServerContext : GameContext, IGameServerContext
                     }
 
                     return ValueTask.CompletedTask;
-                });
+                },
+                null,
+                passUpdatedConfiguration: true);
         }
     }
 

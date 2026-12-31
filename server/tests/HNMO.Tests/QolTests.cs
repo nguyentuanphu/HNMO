@@ -175,6 +175,77 @@ public class QolTests
         }
     }
 
+    /// <summary>
+    /// Verifies raising the quantity of a <see cref="MonsterSpawnArea"/> on a running map
+    /// spawns the new monsters while keeping existing ones (mediator still passes the registered running object).
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async ValueTask MapInitializerSpawnsNewMonstersWhenSpawnAreaQuantityIncreasesAsync()
+    {
+        var contextProvider = new InMemoryPersistenceContextProvider();
+        GameConfiguration gameConfig;
+        GameMapDefinition mapDef;
+        MonsterSpawnArea spawnArea;
+        using (var seed = contextProvider.CreateNewContext())
+        {
+            gameConfig = seed.CreateNew<GameConfiguration>();
+            gameConfig.RecoveryInterval = int.MaxValue;
+            mapDef = seed.CreateNew<GameMapDefinition>();
+            mapDef.Number = 0;
+            mapDef.Name = "Lorencia";
+            mapDef.TerrainData = new byte[ushort.MaxValue + 3];
+            var monsterDef = seed.CreateNew<MonsterDefinition>();
+            monsterDef.Designation = "Spider";
+            monsterDef.Number = 3;
+            gameConfig.Monsters.Add(monsterDef);
+
+            spawnArea = seed.CreateNew<MonsterSpawnArea>();
+            spawnArea.MonsterDefinition = monsterDef;
+            spawnArea.Quantity = 2;
+            spawnArea.X1 = 100;
+            spawnArea.X2 = 100;
+            spawnArea.Y1 = 100;
+            spawnArea.Y2 = 100;
+            spawnArea.GameMap = mapDef;
+            mapDef.MonsterSpawns.Add(spawnArea);
+            gameConfig.Maps.Add(mapDef);
+            await seed.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var mediator = new ConfigurationChangeMediator();
+        var mapInitializer = new MapInitializer(gameConfig, new NullLogger<MapInitializer>(), NullDropGenerator.Instance, mediator);
+        await using var gameContext = new GameContext(
+            gameConfig,
+            contextProvider,
+            mapInitializer,
+            new NullLoggerFactory(),
+            new PlugInManager([], new NullLoggerFactory(), null, null),
+            NullDropGenerator.Instance,
+            mediator);
+        mapInitializer.PlugInManager = gameContext.PlugInManager;
+        mapInitializer.PathFinderPool = gameContext.PathFinderPool;
+
+        var map = await gameContext.GetMapAsync(0).ConfigureAwait(false);
+        Assert.That(map, Is.Not.Null);
+
+        var initialMonsters = map!.GetNpcsInRange(new HNMO.Pathfinding.Point(100, 100), 50).OfType<HNMO.GameLogic.NPC.Monster>().ToList();
+        Assert.That(initialMonsters, Has.Count.EqualTo(2));
+
+        // Simulate CacheAwareRepositoryProvider updating the cached spawnArea, and HandleConfigurationChangedAsync
+        // receiving a detached edited copy with the same Id.
+        spawnArea.Quantity = 5;
+        var detachedCopy = new MonsterSpawnArea { Quantity = 5, MonsterDefinition = spawnArea.MonsterDefinition };
+        await mediator.HandleConfigurationChangedAsync(typeof(MonsterSpawnArea), ((HNMO.Persistence.IIdentifiable)spawnArea).Id, detachedCopy).ConfigureAwait(false);
+
+        var updatedMonsters = map.GetNpcsInRange(new HNMO.Pathfinding.Point(100, 100), 50).OfType<HNMO.GameLogic.NPC.Monster>().ToList();
+        Assert.That(updatedMonsters, Has.Count.EqualTo(5));
+        foreach (var oldMonster in initialMonsters)
+        {
+            Assert.That(updatedMonsters, Does.Contain(oldMonster));
+        }
+    }
+
     /// <summary>A mined item which is switched off is left out, so the other rewards are found instead.</summary>
     /// <returns>The task.</returns>
     [Test]
