@@ -6,31 +6,31 @@
 @using HNMO.Web.AdminPanel.Models
 @using HNMO.Web.AdminPanel.Services
 
-<AdminPageTitle>@L("Video Guides (30 Clips)", "Video Hướng dẫn (30 Clip)")</AdminPageTitle>
-<Breadcrumb IsFirstFromRoot="true" Caption="@L("Video Guides", "Video Hướng dẫn")" />
+<AdminPageTitle>@L("Text Guides (30 Guides)", "Hướng dẫn chữ (30 bài)")</AdminPageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@L("Text Guides", "Hướng dẫn chữ")" />
 
 <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
     <h1 class="mb-0 d-flex align-items-center gap-2">
-        @L("Admin Panel Video Guides (30 Clips)", "Thư viện Video Hướng dẫn AdminPanel (30 Clip)")
-        <InfoTip WhatItChangesEn="Shows 30 short AdminPanel walkthrough clips and offline EN/VI step-by-step fallback cards (read-only guide library)."
-                 WhatItChangesVi="Hiển thị 30 video hướng dẫn ngắn của AdminPanel kèm thẻ các bước EN/VI khi ngoại tuyến (thư viện hướng dẫn chỉ đọc)."
-                 ImpactEn="Helps hosts configure server settings, shops, events, and backups faster; videos load only on click."
-                 ImpactVi="Giúp host cấu hình server, cửa hàng, sự kiện và sao lưu nhanh hơn; video chỉ tải khi bấm xem."
+        @L("Admin Panel Text Guides (30 Guides)", "Thư viện Hướng dẫn chữ AdminPanel (30 bài)")
+        <InfoTip WhatItChangesEn="Shows 30 short AdminPanel step-by-step EN/VI text guides (read-only guide library)."
+                 WhatItChangesVi="Hiển thị 30 bài hướng dẫn chữ từng bước EN/VI của AdminPanel (thư viện hướng dẫn chỉ đọc)."
+                 ImpactEn="Helps hosts configure server settings, shops, events, and backups faster."
+                 ImpactVi="Giúp host cấu hình server, cửa hàng, sự kiện và sao lưu nhanh hơn."
                  RequiresRestart="false" />
     </h1>
-    <span class="badge text-bg-info">@L("6 Groups × 5 Clips", "6 Nhóm × 5 Clip")</span>
+    <span class="badge text-bg-info">@L("6 Groups × 5 Guides", "6 Nhóm × 5 Bài")</span>
 </div>
 
 <p class="text-muted mb-3">
-    @L("Short 30–60s walkthroughs with offline EN/VI step-by-step fallback cards. Videos load only when you click Play.",
-       "Video ngắn 30–60 giây kèm thẻ hướng dẫn chữ EN/VI khi ngoại tuyến. Video chỉ tải khi bạn bấm Phát.")
+    @L("Offline-safe EN/VI step-by-step text guides for AdminPanel.",
+       "Hướng dẫn chữ từng bước EN/VI dùng được cả khi ngoại tuyến.")
 </p>
 
-<PageHelp Summary="@L("Search or filter all 30 AdminPanel video guides by topic, keyword, or route.", "Tìm hoặc lọc toàn bộ 30 video hướng dẫn AdminPanel theo chủ đề, từ khóa hoặc trang.")">
-    <strong>@L("Video Guide Library:", "Thư viện Video Hướng dẫn:")</strong>
+<PageHelp Summary="@L("Search or filter all 30 AdminPanel text guides by topic, keyword, or route.", "Tìm hoặc lọc toàn bộ 30 bài hướng dẫn chữ AdminPanel theo chủ đề, từ khóa hoặc trang.")">
+    <strong>@L("Text Guide Library:", "Thư viện Hướng dẫn chữ:")</strong>
     <ul class="mb-0 mt-1">
         <li>@L("Supports Vietnamese search without tone marks (for example: cua hang elf, khoi phuc).", "Hỗ trợ tìm tiếng Việt không dấu (ví dụ: cua hang elf, khoi phuc).")</li>
-        <li>@L("Offline-safe: every clip includes numbered step-by-step instructions.", "Hoạt động cả khi ngoại tuyến: mỗi clip đều có sẵn các bước hướng dẫn chi tiết.")</li>
+        <li>@L("Offline-safe: every guide includes numbered step-by-step instructions.", "Hoạt động cả khi ngoại tuyến: mỗi bài đều có sẵn các bước hướng dẫn chi tiết.")</li>
     </ul>
 </PageHelp>
 
@@ -47,7 +47,7 @@
 <div class="d-flex flex-wrap gap-2 mb-3" id="video-guides-categories">
     <button type="button"
             class="btn btn-sm @(this._categoryId == "all" ? "btn-primary" : "btn-outline-secondary")"
-            title="@L("Show all 30 video guides", "Hiện tất cả 30 video hướng dẫn")"
+            title="@L("Show all 30 text guides", "Hiện tất cả 30 bài hướng dẫn")"
             @onclick='() => this._categoryId = "all"'>
         @L("All (30)", "Tất cả (30)")
     </button>

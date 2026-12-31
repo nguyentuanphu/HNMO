@@ -253,7 +253,7 @@ public sealed class WorldsPageTests
         Assert.That(result!.StatusCode, Is.EqualTo(200));
     }
 
-    /// <summary>Each world shows its season across all 4 realms, and the season can be chosen when a world is edited.</summary>
+    /// <summary>Worlds only offers this program's season and auto-corrects mismatched world season labels with a host notice.</summary>
     [Test]
     public void ShowsEachWorldsSeasonAndOffersTheChoice()
     {
@@ -264,10 +264,11 @@ public sealed class WorldsPageTests
         var cut = this._context.Render<Worlds>();
 
         var badges = cut.FindAll(".world-season-badge").Select(b => b.TextContent.Trim()).ToList();
-        Assert.That(badges, Is.EquivalentTo(new[] { "S6.3", "S9", "Arena", "Classic 0.97d" }));
+        Assert.That(badges, Is.All.EqualTo("S6.3"));
+        Assert.That(cut.Markup, Does.Contain("Corrected 3 world season label(s)"));
         cut.Find("button[title='Load this world into rate editor']").Click();
         var options = cut.FindAll("#editSeason option").Select(o => o.TextContent.Trim()).ToList();
-        Assert.That(options, Is.EqualTo(new[] { "Season 6.3", "Season 9", "Arena", "Classic 0.97d" }));
+        Assert.That(options, Is.EqualTo(new[] { "Season 6.3" }));
     }
 
     /// <summary>
@@ -385,14 +386,14 @@ public sealed class WorldsPageTests
         Assert.That(byId["unmatched"].CachedOnlinePlayers, Is.EqualTo(7), "negative control: unmatched world keeps prior cached count");
     }
 
-    /// <summary>Verifies <see cref="Worlds"/> includes Classic 0.97d as an explicit selectable season in #editSeason.</summary>
+    /// <summary>Verifies <see cref="Worlds"/> only offers the current program's season in #editSeason.</summary>
     [Test]
     public void WorldsModal_ContainsClassicSeasonOption()
     {
         var cut = this._context.Render<Worlds>();
         cut.Find("button[title='Load this world into rate editor']").Click();
         var editOptions = cut.FindAll("#editSeason option").Select(o => o.GetAttribute("value")).ToArray();
-        Assert.That(editOptions, Does.Contain(nameof(WorldSeason.Classic)));
+        Assert.That(editOptions, Is.EqualTo(new[] { nameof(WorldSeason.Season6) }));
     }
 
     /// <summary>
