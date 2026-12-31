@@ -44,6 +44,10 @@ public static class SavedHostRules
         return SignedHostSwitches.ToRules(isLinked, noticeEnds, now, ReadSwitches(System.IO.Path.GetFullPath(saveDirectory)));
     }
 
+    /// <summary>Reads the rules for season admission without the pre-notice fallback (linked = on, not linked = off, host switch wins).</summary>
+    internal static HostFeatureRules ReadForAdmission(string saveDirectory, bool isLinked, DateTimeOffset nowUtc)
+        => SignedHostSwitches.ToRules(isLinked, noticeEndsUtc: null, nowUtc, ReadSwitches(System.IO.Path.GetFullPath(saveDirectory)));
+
     /// <summary>Determines whether the host may use a function.</summary>
     /// <param name="key">The function, one of <see cref="HostFeatureKeys"/>.</param>
     /// <param name="saveDirectory">The save folder.</param>

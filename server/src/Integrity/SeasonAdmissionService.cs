@@ -85,6 +85,8 @@ public sealed class SeasonAdmissionService : ISeasonAdmissionService
     /// <summary>Gets or sets the wait between two tries to read a held state file at a start (tests make it short).</summary>
     internal static TimeSpan StartReadWait { get; set; } = TimeSpan.FromMilliseconds(500);
 
+    public const string SeveralSeasonsDisabledErrorKey = "severalSeasonsDisabled";
+
     /// <summary>Creates a test instance verifying receipts with an ephemeral Ed25519 public key.</summary>
     /// <param name="saveDirectory">Host <c>save</c> directory.</param>
     /// <param name="overridePublicKeyPem">Test Ed25519 public key PEM.</param>
@@ -127,14 +129,16 @@ public sealed class SeasonAdmissionService : ISeasonAdmissionService
         string? targetSeason,
         IReadOnlySet<string>? runningRealms,
         HostHubLinkStatus linkStatus,
-        IReadOnlySet<string>? unknownProbeSeasons = null)
+        IReadOnlySet<string>? unknownProbeSeasons = null,
+        bool? severalSeasonsAllowed = null)
     {
         ArgumentNullException.ThrowIfNull(proposed);
         ArgumentNullException.ThrowIfNull(linkStatus);
 
         var enabled = HnmoSeasonInstance.EnabledPlayableSeasons(proposed);
         var enabledCount = enabled.Count;
-        var maxAllowed = linkStatus.IsLinked ? LinkedMaxSeasons : UnlinkedMaxSeasons;
+        var allowSeveralSeasons = severalSeasonsAllowed ?? linkStatus.IsLinked;
+        var maxAllowed = allowSeveralSeasons ? LinkedMaxSeasons : UnlinkedMaxSeasons;
 
         if (enabledCount == 0)
         {
@@ -216,13 +220,13 @@ public sealed class SeasonAdmissionService : ISeasonAdmissionService
             }
         }
 
-        if (linkStatus.IsLinked || admittedSeasons.Count <= UnlinkedMaxSeasons)
+        if (allowSeveralSeasons || admittedSeasons.Count <= UnlinkedMaxSeasons)
         {
-            var reasonEn = linkStatus.IsLinked
-                ? "All 4 seasons are unlocked by the linked HNMO Hub account."
+            var reasonEn = allowSeveralSeasons
+                ? "All 4 seasons are unlocked by the HNMO Hub."
                 : "Single-season host admitted.";
-            var reasonVi = linkStatus.IsLinked
-                ? "Tất cả 4 season đã được mở khóa qua tài khoản HNMO Hub đã liên kết."
+            var reasonVi = allowSeveralSeasons
+                ? "Tất cả 4 season đã được mở khóa qua HNMO Hub."
                 : "Máy chủ 1 season được phép chạy.";
             return new SeasonAdmissionDecision(
                 true,
@@ -232,6 +236,20 @@ public sealed class SeasonAdmissionService : ISeasonAdmissionService
                 IsGrandfathered: false,
                 EnabledCount: enabledCount,
                 MaxAllowed: maxAllowed,
+                LinkStatus: linkStatus);
+        }
+
+        // Hub switch explicitly turned off several-seasons for a linked host: do not stop running seasons, refuse new start/save.
+        if (linkStatus.IsLinked && severalSeasonsAllowed == false)
+        {
+            return new SeasonAdmissionDecision(
+                false,
+                SeveralSeasonsDisabledErrorKey,
+                "Running several seasons at once is turned off for this host by the HNMO Hub.",
+                "Tính năng chạy nhiều season cùng lúc đang bị HNMO Hub tắt cho máy chủ này.",
+                IsGrandfathered: false,
+                EnabledCount: enabledCount,
+                MaxAllowed: UnlinkedMaxSeasons,
                 LinkStatus: linkStatus);
         }
 
@@ -317,14 +335,20 @@ public sealed class SeasonAdmissionService : ISeasonAdmissionService
         HostSettings? current,
         IReadOnlySet<string>? runningRealms = null,
         HostHubLinkStatus? overrideLinkStatus = null)
-        => EvaluateAdmission(
+    {
+        var linkStatus = overrideLinkStatus ?? this.GetLinkStatus();
+        var allowSeveral = SavedHostRules.ReadForAdmission(this._saveDirectory, linkStatus.IsLinked, this._timeProvider.GetUtcNow())
+            .IsAllowed(HostFeatureKeys.SeveralSeasons);
+        return EvaluateAdmission(
             proposed,
             current,
             isStart: false,
             targetSeason: null,
             runningRealms,
-            overrideLinkStatus ?? this.GetLinkStatus(),
-            this.ResolveUnknownProbeSeasons());
+            linkStatus,
+            this.ResolveUnknownProbeSeasons(),
+            allowSeveral);
+    }
 
     /// <inheritdoc />
     public SeasonAdmissionDecision EvaluateStart(
@@ -332,20 +356,31 @@ public sealed class SeasonAdmissionService : ISeasonAdmissionService
         string? targetSeason = null,
         IReadOnlySet<string>? runningRealms = null,
         HostHubLinkStatus? overrideLinkStatus = null)
-        => EvaluateAdmission(
+    {
+        var linkStatus = overrideLinkStatus ?? this.GetLinkStatusForStart();
+        var allowSeveral = SavedHostRules.ReadForAdmission(this._saveDirectory, linkStatus.IsLinked, this._timeProvider.GetUtcNow())
+            .IsAllowed(HostFeatureKeys.SeveralSeasons);
+        return EvaluateAdmission(
             settings,
             settings,
             isStart: true,
             targetSeason,
             runningRealms,
-            overrideLinkStatus ?? this.GetLinkStatusForStart(),
-            this.ResolveUnknownProbeSeasons());
+            linkStatus,
+            this.ResolveUnknownProbeSeasons(),
+            allowSeveral);
+    }
 
     /// <inheritdoc />
     public SeasonAdmissionBootPlan EvaluateBoot(
         HostSettings settings,
         HostHubLinkStatus? overrideLinkStatus = null)
-        => EvaluateUnattendedBoot(settings, overrideLinkStatus ?? this.GetLinkStatusForStart(), this.ResolveUnknownProbeSeasons());
+    {
+        var linkStatus = overrideLinkStatus ?? this.GetLinkStatusForStart();
+        var allowSeveral = SavedHostRules.ReadForAdmission(this._saveDirectory, linkStatus.IsLinked, this._timeProvider.GetUtcNow())
+            .IsAllowed(HostFeatureKeys.SeveralSeasons);
+        return EvaluateUnattendedBoot(settings, linkStatus, this.ResolveUnknownProbeSeasons(), allowSeveral);
+    }
 
     // At a start another program can hold the state file for some seconds (a virus scanner, a backup). Without waiting, a
     // linked host would get one season only until the next start.
@@ -375,20 +410,22 @@ public sealed class SeasonAdmissionService : ISeasonAdmissionService
     public static SeasonAdmissionBootPlan EvaluateUnattendedBoot(
         HostSettings settings,
         HostHubLinkStatus linkStatus,
-        IReadOnlySet<string>? unknownProbeSeasons = null)
+        IReadOnlySet<string>? unknownProbeSeasons = null,
+        bool? severalSeasonsAllowed = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(linkStatus);
 
-        var unknown = !linkStatus.IsLinked && unknownProbeSeasons is { Count: > 0 }
+        var allowSeveral = severalSeasonsAllowed ?? linkStatus.IsLinked;
+        var unknown = !allowSeveral && unknownProbeSeasons is { Count: > 0 }
             ? new HashSet<string>(unknownProbeSeasons, StringComparer.OrdinalIgnoreCase)
             : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        var decision = EvaluateAdmission(settings, settings, isStart: true, targetSeason: null, runningRealms: null, linkStatus, unknown);
+        var decision = EvaluateAdmission(settings, settings, isStart: true, targetSeason: null, runningRealms: null, linkStatus, unknown, severalSeasonsAllowed);
         var enabledSeasons = HnmoSeasonInstance.EnabledPlayableSeasons(settings);
         if (decision.Allowed)
         {
-            var excludeUnknown = !linkStatus.IsLinked && enabledSeasons.Count > UnlinkedMaxSeasons;
+            var excludeUnknown = !allowSeveral && enabledSeasons.Count > UnlinkedMaxSeasons;
             var permitted = excludeUnknown
                 ? new HashSet<string>(enabledSeasons.Where(s => !unknown.Contains(s)), StringComparer.OrdinalIgnoreCase)
                 : new HashSet<string>(enabledSeasons, StringComparer.OrdinalIgnoreCase);
@@ -408,7 +445,8 @@ public sealed class SeasonAdmissionService : ISeasonAdmissionService
             return new SeasonAdmissionBootPlan(decision, permitted, excludeUnknown ? unknown : null);
         }
 
-        if (string.Equals(decision.ReasonKey, SeasonAdmissionRules.HubLinkRequiredErrorKey, StringComparison.Ordinal))
+        if (string.Equals(decision.ReasonKey, SeasonAdmissionRules.HubLinkRequiredErrorKey, StringComparison.Ordinal)
+            || string.Equals(decision.ReasonKey, SeveralSeasonsDisabledErrorKey, StringComparison.Ordinal))
         {
             var withoutLink = HnmoSeasonInstance.SeasonsWithoutHubLink(settings);
             var permitted = new HashSet<string>(withoutLink.Where(s => !unknown.Contains(s)), StringComparer.OrdinalIgnoreCase);

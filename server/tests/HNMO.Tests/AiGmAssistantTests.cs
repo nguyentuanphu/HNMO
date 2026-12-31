@@ -40,7 +40,7 @@ public class AiGmAssistantTests
     {
         var defaultPolicy = AiGmAssistantPolicy.Default;
 
-        Assert.That(defaultPolicy.SwitchId, Is.EqualTo("engagement:ai-gm-assistant"));
+        Assert.That(defaultPolicy.SwitchId, Is.EqualTo(HNMO.Integrity.HostFeatureKeys.Assistant));
         Assert.That(defaultPolicy.DefaultSwitchState, Is.EqualTo("off"));
         Assert.That(defaultPolicy.HubEnabled, Is.False);
         Assert.That(defaultPolicy.ClassicDefaultEnabled, Is.False);
