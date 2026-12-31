@@ -63,6 +63,8 @@ test('row 133: class presets fit season (Classic excludes RF and SUM) and smart 
     DEFAULT_SMART_LOOT_FILTER,
     getClassCodesForSeason,
     getLootFilterToggles,
+    getLootFilterTogglesForSeason,
+    lootFilterStorageKey,
     parseLootFilter,
     serializeLootFilter,
     shouldPickupLoot,
@@ -76,8 +78,19 @@ test('row 133: class presets fit season (Classic excludes RF and SUM) and smart 
   assert.equal(getClassCodesForSeason('s9').length, 7);
   assert.equal(getClassCodesForSeason('arena').length, 7);
 
+  // Per-realm and per-character storage keys must differ.
+  assert.notEqual(lootFilterStorageKey('s6', 'HeroA'), lootFilterStorageKey('s6', 'HeroB'));
+  assert.notEqual(lootFilterStorageKey('s6', 'HeroA'), lootFilterStorageKey('classic', 'HeroA'));
+  assert.equal(lootFilterStorageKey('s9', 'MyHero'), 'hnmo.autoplay.smartLootFilter.s9.myhero');
+
+  // Classic excludes Ancient items from Smart Loot Filter toggles.
   assert.equal(getLootFilterToggles('en').length, 9);
   assert.equal(getLootFilterToggles('vi').length, 9);
+  assert.equal(getLootFilterTogglesForSeason('en', 's6').length, 9);
+  assert.ok(getLootFilterTogglesForSeason('en', 's6').some((t) => t.key === 'pickAncient'));
+  assert.equal(getLootFilterTogglesForSeason('en', 'classic').length, 8);
+  assert.ok(!getLootFilterTogglesForSeason('en', 'classic').some((t) => t.key === 'pickAncient'));
+  assert.ok(!getLootFilterTogglesForSeason('vi', 'classic').some((t) => t.key === 'pickAncient'));
   const custom = { ...DEFAULT_SMART_LOOT_FILTER, pickJewelChaos: false, minExcellentOptions: 2 };
   const roundTripped = parseLootFilter(serializeLootFilter(custom));
   assert.equal(roundTripped.pickJewelChaos, false);

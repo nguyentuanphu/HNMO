@@ -3215,6 +3215,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   const autoPlayV2 = new AutoPlayWindowV2({
     locale: () => (currentLanguage() === 'vi' ? 'vi' : 'en'),
     season: () => currentSeason(),
+    characterName: () => character.name,
     policy: () => autoPlayExtras.policy,
     running: () => autoPlay.active,
     elapsedText: () => {

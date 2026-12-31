@@ -6,9 +6,9 @@ import type { AutoPlayConfig } from '../game/autoPlayConfig.js';
 import type { AutoPlayExtrasSettings, UltimateAutoPlayPolicy, UltimatePreset } from '../game/autoPlayExtras.js';
 import {
   DEFAULT_SMART_LOOT_FILTER,
-  LOOT_FILTER_STORAGE_KEY,
   getClassPresetsForSeason,
-  getLootFilterToggles,
+  getLootFilterTogglesForSeason,
+  lootFilterStorageKey,
   parseLootFilter,
   serializeLootFilter,
   type MuClassCode,
@@ -349,6 +349,7 @@ export interface AutoPlayWindowV2Options {
   parent?: HTMLElement;
   locale: () => AutoPlayV2Locale;
   season: () => SeasonKey | 'arena';
+  characterName?: () => string;
   policy: () => UltimateAutoPlayPolicy | null;
   running: () => boolean;
   elapsedText: () => string;
@@ -682,7 +683,7 @@ export class AutoPlayWindowV2 {
     const pickAllActive = Boolean(cfg.pickAllItems);
     const lootFilter = this.loadSmartLootFilter();
     const lang = locale;
-    const lootToggles = getLootFilterToggles(lang);
+    const lootToggles = getLootFilterTogglesForSeason(lang, this.opts.season());
     const smartLootHeading = lang === 'vi' ? 'Bộ lọc đồ chi tiết' : 'Smart loot filter';
     const minExcLabel = lang === 'vi' ? 'Số dòng Excellent tối thiểu' : 'Min Excellent options';
     const pickupBody = `
@@ -954,7 +955,8 @@ export class AutoPlayWindowV2 {
 
   private loadSmartLootFilter(): SmartLootFilter {
     try {
-      return parseLootFilter(localStorage.getItem(LOOT_FILTER_STORAGE_KEY));
+      const key = lootFilterStorageKey(this.opts.season(), this.opts.characterName?.());
+      return parseLootFilter(localStorage.getItem(key));
     } catch {
       return { ...DEFAULT_SMART_LOOT_FILTER };
     }
@@ -962,7 +964,8 @@ export class AutoPlayWindowV2 {
 
   private saveSmartLootFilter(filter: SmartLootFilter): void {
     try {
-      localStorage.setItem(LOOT_FILTER_STORAGE_KEY, serializeLootFilter(filter));
+      const key = lootFilterStorageKey(this.opts.season(), this.opts.characterName?.());
+      localStorage.setItem(key, serializeLootFilter(filter));
     } catch {
       // ignore storage errors
     }
