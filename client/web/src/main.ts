@@ -63,6 +63,8 @@ import { WorldBossWindow } from './ui/worldBossWindow.js';
 import { TimetableWindow } from './ui/timetableWindow.js';
 import { fetchAndApplyMapOverride } from './ui/mapOverrideRenderer.js';
 import { EventAlertsWindow } from './ui/eventAlertsWidget.js';
+import { EquipmentInspectWindow } from './ui/equipmentInspectWindow.js';
+import { parseInspectCommand } from './ui/equipmentInspectModal.js';
 import { LuckyNumberWindow } from './ui/luckyNumberWindow.js';
 import { MarriageWindow } from './ui/marriageWindow.js';
 import { MarketWindow } from './ui/marketWindow.js';
@@ -341,6 +343,7 @@ export interface GameState {
   missions?: MissionsWindow;
   worldBosses?: WorldBossWindow;
   timetable?: TimetableWindow;
+  equipmentInspect?: EquipmentInspectWindow;
   luckyNumber?: LuckyNumberWindow;
   marriage?: MarriageWindow;
   market?: MarketWindow;
@@ -948,8 +951,15 @@ window.addEventListener('pointerup', (event) => {
     const target = pickCastTarget(event);
     state.combat.cast(target, target ? { ...target.cell } : pickCell(event));
     // A right click on a player puts the name in the chat's whisper box (UpdateWhisperTargetFromRightClick; not in Chaos Castle).
+    // Alt + Right-click opens Equipment Inspect for that player.
     const player = target?.kind === 'monster' ? null : pickCharacter(event, ['player']);
-    if (player && eventOfMap(state.mapNumber ?? null) !== 'chaosCastle') chat.setWhisperTarget(player.name);
+    if (player && eventOfMap(state.mapNumber ?? null) !== 'chaosCastle') {
+      if (event.altKey) {
+        void state.equipmentInspect?.inspect(player.name);
+      } else {
+        chat.setWhisperTarget(player.name);
+      }
+    }
   }
   view.dragging = false;
 });
@@ -3365,12 +3375,39 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   const timetable = new TimetableWindow({
     send: (name, fields) => connection.send('ClientToServer', name, fields),
     onOpenAlerts: () => eventAlerts.open(),
+    isAudioMuted: () => sounds.audio.getSettings().muted,
+    onReminderAlert: (alert) => {
+      if (alert.playChime) sounds.click();
+      chat.add(`${alert.title} — ${alert.message}`, 'system');
+    },
   });
   window.addEventListener('hnmo-event-alerts-open', () => eventAlerts.open());
   state.timetable = timetable;
   connection.onPacket((bytes) => { timetable.handle(bytes); });
   timetable.start();
   window.addEventListener('hnmo-timetable-open', () => timetable.open());
+
+  // Equipment Inspect (/inspect <Name>, Alt+Right-Click on a player, or target bar Inspect button).
+  const equipmentInspect = new EquipmentInspectWindow({
+    heroName: () => character.name,
+    click: () => sounds.click(),
+    onUnavailable: () => {
+      overlay.setInspectHandler(undefined);
+    },
+  });
+  state.equipmentInspect = equipmentInspect;
+  overlay.setInspectHandler(
+    (playerName) => { void equipmentInspect.inspect(playerName); },
+    currentLanguage() === 'vi' ? 'Xem đồ' : 'Inspect',
+  );
+  onLanguageChange(() => {
+    if (state.equipmentInspect) {
+      overlay.setInspectHandler(
+        (playerName) => { void equipmentInspect.inspect(playerName); },
+        currentLanguage() === 'vi' ? 'Xem đồ' : 'Inspect',
+      );
+    }
+  });
   // HNMO's daily lucky number (L): pick a number, view draw odds/prizes and claim waiting jewels.
   const luckyNumber = new LuckyNumberWindow({
     send: (name, fields) => connection.send('ClientToServer', name, fields),
@@ -4044,6 +4081,20 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       const partner = facingPlayer(online.hero, online.characters.values());
       if (partner) state.trade?.requestTrade(partner.id);
       else chat.add('Type /trade with the mouse cursor on a player to trade with them.', 'system');
+      return;
+    }
+    if (command === '/inspect' || command.startsWith('/inspect ')) {
+      const targetName = parseInspectCommand(text) ?? (lockedTarget?.kind === 'player' ? lockedTarget.name : facingPlayer(online.hero, online.characters.values())?.name ?? null);
+      if (targetName) {
+        void equipmentInspect.inspect(targetName);
+      } else {
+        chat.add(
+          currentLanguage() === 'vi'
+            ? 'Dùng: /inspect <TênNhânVật> hoặc Alt+Chuột phải vào người chơi.'
+            : 'Usage: /inspect <CharacterName> or Alt+Right-click a player.',
+          'system',
+        );
+      }
       return;
     }
     online.say(text);

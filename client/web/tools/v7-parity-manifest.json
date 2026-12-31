@@ -168,6 +168,10 @@
       "kind": "helper",
       "note": "Read-only 12-slot Equipment Inspect modal model and HideMyEquipment toggle."
     },
+    "equipmentInspectWindow.ts": {
+      "kind": "helper",
+      "note": "In-game read-only Equipment Inspect modal using HnmoModalPanel and liveItemArt."
+    },
     "escapeHtml.ts": {
       "kind": "helper",
       "note": "HTML escaping utility"
