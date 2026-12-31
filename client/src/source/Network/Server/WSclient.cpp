@@ -14219,6 +14219,23 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
             {
                 UI::RmlBridge::SetActiveThemeName("s9");
                 UI::RmlBridge::BeginAsyncThemeReload();
+                if (UI::RmlBridge::GetActiveThemeName() != "s9")
+                {
+                    const char* locale = I18N::GetCurrentLocale();
+                    const bool vi =
+                        locale != nullptr && (locale[0] == 'v' || locale[0] == 'V') &&
+                        (locale[1] == 'i' || locale[1] == 'I');
+                    UI::Chat::PostSystem(
+                        vi ? L"Không thể tải giao diện Season 9; tạm dùng giao diện mặc định."
+                           : L"Could not load Season 9 interface pictures; using default interface.",
+                        mu::ui::window::TYPE_SYSTEM_MESSAGE);
+                }
+            }
+            else if (wasS9 && !GameLogic::SeasonNine::ClientState().IsSeasonNineRealm() &&
+                     UI::RmlBridge::GetActiveThemeName() == "s9")
+            {
+                UI::RmlBridge::SetActiveThemeName(UI::RmlBridge::ResolveSavedPlayerThemeName());
+                UI::RmlBridge::BeginAsyncThemeReload();
             }
         }
     }
