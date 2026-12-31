@@ -341,7 +341,7 @@ internal sealed class Batch21ArenaTravelHandlerTests : HandlerTestBase
         {
             var gw = docEnd.RootElement.GetProperty("guildWar");
             Assert.That(gw.GetProperty("ended").GetBoolean(), Is.True);
-            Assert.That(gw.GetProperty("winner").GetInt32(), Is.EqualTo(1));
+            Assert.That(gw.GetProperty("winner").GetInt32(), Is.Zero); // Batch #56 Point 20: 0-0 tie finishes as neutral draw.
         }
 
         // Battle Royale finished match: royale.winner outputs character name ("CharWinner"), never login ("secret_login_a").
