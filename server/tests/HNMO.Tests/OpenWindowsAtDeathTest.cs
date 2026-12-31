@@ -166,6 +166,40 @@ public class OpenWindowsAtDeathTest
         Assert.That(player.Inventory!.Items.Contains(item), Is.True, "item must be saved to inventory on disconnect");
     }
 
+    /// <summary>The return of the crafting items after a death waits for another operation of the player, however the death came.</summary>
+    /// <param name="diesInOwnRequest">If set to <c>true</c>, the player dies inside of its own request, e.g. by reflected damage.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async ValueTask ReturnAfterDeathWaitsForRunningOperationAsync(bool diesInOwnRequest)
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var map = player.SelectedCharacter!.CurrentMap!;
+        Mock.Get(map).Setup(m => m.ExitGates).Returns(new List<ExitGate> { new() { Map = map, IsSpawnGate = true, X1 = 100, X2 = 100, Y1 = 100, Y2 = 100 } });
+        await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        player.RespawnDelay = TimeSpan.FromMilliseconds(200);
+        await new TalkNpcAction().TalkToNpcAsync(player, CreateNpc(true, false)).ConfigureAwait(false);
+        var item = new Item { Definition = new ItemDefinition { Width = 1, Height = 1, IsActive = true } };
+        Assert.That(await player.TemporaryStorage!.AddItemAsync(item).ConfigureAwait(false), Is.True, "test setup");
+
+        if (diesInOwnRequest)
+        {
+            await player.RunPersistenceExclusiveAsync(() => player.KillInstantlyAsync()).ConfigureAwait(false);
+        }
+        else
+        {
+            await player.KillInstantlyAsync().ConfigureAwait(false);
+        }
+
+        await player.RunPersistenceExclusiveAsync(async () =>
+        {
+            await Task.Delay(1000).ConfigureAwait(false);
+            Assert.That(player.Inventory!.Items.Contains(item), Is.False, "moved while another operation held the lock");
+        }).ConfigureAwait(false);
+
+        await WaitUntilAsync(() => player.IsAlive && player.PlayerState.CurrentState == PlayerState.EnteredWorld).ConfigureAwait(false);
+        Assert.That(player.Inventory!.Items.Contains(item), Is.True);
+    }
+
     /// <summary>An invitation to a party ends, and a late answer has no effect.</summary>
     [Test]
     public async ValueTask PartyInvitationEndsAsync()
