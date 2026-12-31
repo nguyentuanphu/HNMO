@@ -39,19 +39,19 @@ StartupErrorDialog BuildSameFolderIntegrityDialog(bool useVietnamese)
     dialog.kind = StartupDialogKind::SameFolderServerConflict;
     if (useVietnamese)
     {
-        dialog.title = "Lỗi xác minh toàn vẹn Client";
+        dialog.title = "Lỗi xác minh toàn vẹn trò chơi";
         dialog.message =
-            "Client integrity verification failed: Phát hiện tệp Server và Client đang giải nén chung một thư mục.";
+            "Client integrity verification failed: Phát hiện tệp hệ thống và trò chơi đang giải nén chung một thư mục.";
         dialog.recoveryHint =
-            "Vui lòng giải nén gói Client vào một thư mục riêng sạch sẽ (không trộn chung với thư mục Server).";
+            "Vui lòng giải nén gói trò chơi vào một thư mục riêng sạch sẽ.";
     }
     else
     {
-        dialog.title = "Client Integrity Verification Failed";
+        dialog.title = "Game Integrity Verification Failed";
         dialog.message =
-            "Client integrity verification failed: Server and Client files were unpacked into the same folder.";
+            "Client integrity verification failed: Conflicting system and game files were unpacked into the same folder.";
         dialog.recoveryHint =
-            "Please extract the Client pack into its own separate clean folder away from the Server directory.";
+            "Please extract the game client into its own separate clean folder.";
     }
     return dialog;
 }

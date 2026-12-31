@@ -1,6 +1,7 @@
 #include "doctest.h"
 
 #include "App/StartupDiagnostics.h"
+#include "App/StartupErrorText.h"
 
 #include <chrono>
 #include <filesystem>
@@ -41,6 +42,7 @@ TEST_CASE("W4-01 Same-folder Server collision guard detects HNMO.Startup.dll / a
     CHECK(dllOnlyEn.message.find("HNMO.Startup.dll") != std::string::npos);
     CHECK(dllOnlyEn.message.find("HNMO-Client") != std::string::npos);
     CHECK(dllOnlyEn.message.find("separate folder") != std::string::npos);
+    CHECK(dllOnlyEn.message.find("Server") == std::string::npos);
 
     const auto cfgOnlyVi = App::DetectSameFolderCollisionFromMarkers("vi", false, true);
     CHECK(cfgOnlyVi.detected);
@@ -49,6 +51,18 @@ TEST_CASE("W4-01 Same-folder Server collision guard detects HNMO.Startup.dll / a
     CHECK(cfgOnlyVi.message.find("appsettings.json") != std::string::npos);
     CHECK(cfgOnlyVi.message.find("HNMO-Client") != std::string::npos);
     CHECK(cfgOnlyVi.message.find("thư mục riêng") != std::string::npos);
+    CHECK(cfgOnlyVi.message.find("Server") == std::string::npos);
+
+    // Friendly player-facing EN/VI messages omit internal detail blobs while pointing to HNMO-error.log.
+    const std::string dataEn = App::DataCheckFailedText("en", "raw 0x80070002 internal path");
+    CHECK(dataEn.find("0x80070002") == std::string::npos);
+    CHECK(dataEn.find("Repair files") != std::string::npos);
+    const std::string dataVi = App::DataCheckFailedText("vi", "raw 0x80070002 internal path");
+    CHECK(dataVi.find("0x80070002") == std::string::npos);
+    CHECK(dataVi.find("Sửa lỗi tệp game") != std::string::npos);
+    const std::string folderEn = App::ClientFolderFailedText("en", "raw errno detail");
+    CHECK(folderEn.find("raw errno detail") == std::string::npos);
+    CHECK(folderEn.find("HNMO-error.log") != std::string::npos);
 
     // Real temporary directory probe on disk verifies empty folder vs server-colliding folder cleanly.
     TempDirGuard sandbox("hnmo_startup_diag_test");
