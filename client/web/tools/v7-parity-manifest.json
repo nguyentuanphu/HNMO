@@ -411,6 +411,10 @@
       "kind": "helper",
       "note": "Lightweight per-map weather and festival lighting/particle model."
     },
+    "mapWeatherRenderer.ts": {
+      "kind": "helper",
+      "note": "Draws the per-map weather (leaves, snow, rain) in the 3D scene with the game's own textures."
+    },
     "marketWidget.ts": {
       "kind": "planned",
       "group": 4,
