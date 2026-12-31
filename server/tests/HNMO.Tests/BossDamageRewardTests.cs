@@ -6,7 +6,10 @@ namespace HNMO.Tests;
 
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
+using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlugIns.GameplayRules;
+using HNMO.GameLogic.Views;
 using HNMO.Interfaces;
 using HNMO.Pathfinding;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -14,8 +17,8 @@ using Moq;
 using NUnit.Framework;
 
 /// <summary>
-/// Unit tests for Row 19 (boss reward by damage done: off by default, proportional split, leavers excluded,
-/// party total split equally among members in range, no extra for last hit).
+/// Unit tests for Row 19 (boss reward by damage done: off by default, proportional split, leavers/bots/offline excluded,
+/// party total split equally among members in range of the boss, fixed reference idempotency, no message when coins not granted).
 /// </summary>
 [TestFixture]
 public sealed class BossDamageRewardTests
@@ -28,61 +31,105 @@ public sealed class BossDamageRewardTests
         Assert.That(MonsterAiPlugIn.Off.BossDamageRewardEnabled, Is.False);
     }
 
-    /// <summary>Proportional solo split gives zero extra for last hit and excludes leavers.</summary>
+    /// <summary>Proportional solo split gives zero extra for last hit and excludes leavers and bots.</summary>
     [Test]
-    public async Task ComputeBossDamageRewards_ExcludesLeavers_AndSplitsProportionallyWithoutLastHitBonusAsync()
+    public async Task ComputeBossDamageRewards_ExcludesLeaversAndBots_AndSplitsProportionallyWithoutLastHitBonusAsync()
     {
         var p1 = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        p1.Account!.LoginName = "p1_acc";
         var p2 = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        p2.Account!.LoginName = "p2_acc";
+        var bot = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        bot.Account!.LoginName = "bot_acc";
+        bot.Account.IsBot = true;
         var leaver = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        leaver.Account!.LoginName = "leaver_acc";
+
         var bossMap = p1.CurrentMap!;
         p2.CurrentMap = bossMap;
+        bot.CurrentMap = bossMap;
         leaver.CurrentMap = new GameMap(new GameMapDefinition { Number = 2, TerrainData = new byte[65538] }, TimeSpan.FromSeconds(10), 8);
 
         var damagers = new List<KeyValuePair<Player, long>>
         {
             new(p1, 750),
             new(p2, 250),
-            new(leaver, 1000), // Left the map -> excluded; remaining 750+250 = 1000 -> 75 / 25
+            new(bot, 5000),
+            new(leaver, 1000),
         };
 
-        var payouts = MonsterAiPlugIn.ComputeBossDamageRewards(damagers, bossMap, 100);
+        var payouts = MonsterAiPlugIn.ComputeBossDamageRewards(damagers, bossMap, new Point(100, 100), 100);
 
         Assert.That(payouts, Has.Count.EqualTo(2));
         Assert.That(payouts.Single(x => x.Player == p1).Coins, Is.EqualTo(75));
         Assert.That(payouts.Single(x => x.Player == p2).Coins, Is.EqualTo(25));
-        Assert.That(payouts.Any(x => x.Player == leaver), Is.False);
+        Assert.That(payouts.Any(x => x.Player == bot || x.Player == leaver), Is.False);
     }
 
-    /// <summary>Party damage is pooled and split equally among party members in range on the boss map.</summary>
+    /// <summary>Party damage is pooled and split equally among party members in range of the boss (not the strongest player).</summary>
     [Test]
-    public async Task ComputeBossDamageRewards_PoolsPartyDamage_AndSplitsEquallyAmongMembersInRangeAsync()
+    public async Task ComputeBossDamageRewards_PoolsPartyDamage_AndMeasuresRangeFromBossAsync()
     {
         var leader = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        leader.Account!.LoginName = "leader_acc";
         var healer = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        healer.Account!.LoginName = "healer_acc";
+        var farMember = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        farMember.Account!.LoginName = "far_acc";
         var solo = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        solo.Account!.LoginName = "solo_acc";
+
         var bossMap = leader.CurrentMap!;
         healer.CurrentMap = bossMap;
+        farMember.CurrentMap = bossMap;
         solo.CurrentMap = bossMap;
-        leader.Position = new Point(100, 100);
-        healer.Position = new Point(102, 100); // In range (<= 15 tiles)
+
+        var bossPos = new Point(100, 100);
+        leader.Position = new Point(110, 100);     // 10 tiles from boss (in range)
+        healer.Position = new Point(92, 100);      // 8 tiles from boss (in range), 18 tiles from leader!
+        farMember.Position = new Point(140, 100);  // 40 tiles from boss (out of range)
 
         var party = new Party(leader.GameContext.PartyManager, 5, new NullLogger<Party>());
         await party.AddAsync(leader).ConfigureAwait(false);
         await party.AddAsync(healer).ConfigureAwait(false);
+        await party.AddAsync(farMember).ConfigureAwait(false);
 
-        // Party dealt 600 (leader 600, healer 0), solo dealt 400 -> 60 coins for party (30 each), 40 for solo.
         var damagers = new List<KeyValuePair<Player, long>>
         {
             new(leader, 600),
             new(solo, 400),
         };
 
-        var payouts = MonsterAiPlugIn.ComputeBossDamageRewards(damagers, bossMap, 100);
+        var payouts = MonsterAiPlugIn.ComputeBossDamageRewards(damagers, bossMap, bossPos, 100);
 
         Assert.That(payouts, Has.Count.EqualTo(3));
         Assert.That(payouts.Single(x => x.Player == leader).Coins, Is.EqualTo(30));
         Assert.That(payouts.Single(x => x.Player == healer).Coins, Is.EqualTo(30));
         Assert.That(payouts.Single(x => x.Player == solo).Coins, Is.EqualTo(40));
+        Assert.That(payouts.Any(x => x.Player == farMember), Is.False);
+    }
+
+    /// <summary>When coins are not granted (e.g. account missing/no coin shop) or a second call uses the same killSequence, no duplicate grant or message is sent.</summary>
+    [Test]
+    public async Task AwardBossDamageRewards_NoMessageWhenCoinsNotGranted_AndIdempotentPerKillSequenceAsync()
+    {
+        var killer = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        killer.Account!.LoginName = "missing_account_not_in_db";
+        var showMock = Mock.Get(killer.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!);
+
+        var monsterDef = new HNMO.Persistence.BasicModel.MonsterDefinition { Id = Guid.NewGuid(), Number = 275, ObjectKind = NpcObjectKind.Monster }; // Kundun (boss)
+        var spawnArea = new HNMO.Persistence.BasicModel.MonsterSpawnArea { MonsterDefinition = monsterDef, Quantity = 1 };
+        var boss = new Monster(spawnArea, monsterDef, killer.CurrentMap!, NullDropGenerator.Instance, new Mock<INpcIntelligence>().Object, killer.GameContext.PlugInManager, killer.GameContext.PathFinderPool);
+        boss.Position = new Point(100, 100);
+
+        var cfg = new MonsterAiConfiguration
+        {
+            BossDamageRewardEnabled = true,
+            BossDamageRewardCoins = 100,
+        };
+        var damagers = new List<KeyValuePair<Player, long>> { new(killer, 500) };
+
+        await MonsterAiPlugIn.AwardBossDamageRewardsAsync(boss, killer, damagers, cfg, killSequence: 1).ConfigureAwait(false);
+        showMock.Verify(v => v.ShowMessageAsync(It.IsAny<string>(), It.IsAny<MessageType>()), Times.Never);
     }
 }

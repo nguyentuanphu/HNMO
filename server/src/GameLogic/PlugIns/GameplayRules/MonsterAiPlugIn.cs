@@ -7,11 +7,14 @@ namespace HNMO.GameLogic.PlugIns.GameplayRules;
 using System.Runtime.InteropServices;
 using HNMO.GameLogic;
 using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlugIns.EventRewards;
 using HNMO.GameLogic.PlugIns.Missions;
 using HNMO.GameLogic.Views;
 using HNMO.Interfaces;
+using HNMO.Pathfinding;
 using HNMO.PlugIns;
+using Microsoft.Extensions.Logging;
 
 /// <summary>
 /// Holds monster chase, leash, and heal-on-leash configuration for the game server and Admin Panel.
@@ -53,15 +56,18 @@ public sealed class MonsterAiPlugIn :
 
     /// <summary>
     /// Computes per-player coin shares proportionally by damage dealt; party damage is pooled and split equally among
-    /// party members on <paramref name="bossMap"/> within range, with zero extra for the last hit.
+    /// eligible non-bot, online party members on <paramref name="bossMap"/> within range of <paramref name="bossPosition"/>,
+    /// with one entry per account and zero extra for the last hit.
     /// </summary>
     /// <param name="damagers">The damage entries recorded on the boss.</param>
     /// <param name="bossMap">The map where the boss died.</param>
+    /// <param name="bossPosition">The boss death position used for party-share range checks.</param>
     /// <param name="totalCoins">The total coin pool to distribute.</param>
-    /// <returns>Ordered list of rewarded players and their coin amounts.</returns>
+    /// <returns>Ordered list of rewarded players and their coin amounts (one entry per account).</returns>
     public static IReadOnlyList<(Player Player, int Coins)> ComputeBossDamageRewards(
         IReadOnlyList<KeyValuePair<Player, long>> damagers,
         GameMap? bossMap,
+        Point bossPosition,
         int totalCoins)
     {
         if (totalCoins <= 0 || damagers.Count == 0 || bossMap is null)
@@ -70,7 +76,7 @@ public sealed class MonsterAiPlugIn :
         }
 
         var activeDamagers = damagers
-            .Where(kv => kv.Value > 0 && kv.Key.SelectedCharacter is not null && kv.Key.Account is not null && kv.Key.CurrentMap == bossMap)
+            .Where(kv => kv.Value > 0 && IsEligibleRecipient(kv.Key, bossMap))
             .ToList();
         if (activeDamagers.Count == 0)
         {
@@ -102,7 +108,7 @@ public sealed class MonsterAiPlugIn :
             groupCoins[i % groups.Count]++;
         }
 
-        var rewards = new List<(Player Player, int Coins)>();
+        var byAccount = new Dictionary<string, (Player Player, int Coins)>(StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < groups.Count; i++)
         {
             var pool = groupCoins[i];
@@ -113,18 +119,23 @@ public sealed class MonsterAiPlugIn :
 
             if (groups[i].Key is Party party)
             {
-                var rep = groups[i].Entries.OrderByDescending(e => e.Value).First().Key;
                 var members = party.PartyList
                     .OfType<Player>()
-                    .Where(m => m.SelectedCharacter is not null
-                        && m.Account is not null
-                        && m.CurrentMap == bossMap
-                        && m.IsInRange(rep.Position, PartyShareRangeTiles))
+                    .Where(m => IsEligibleRecipient(m, bossMap) && m.IsInRange(bossPosition, PartyShareRangeTiles))
                     .Distinct()
                     .ToList();
                 if (members.Count == 0)
                 {
-                    members = groups[i].Entries.Select(e => e.Key).Distinct().ToList();
+                    members = groups[i].Entries
+                        .Select(e => e.Key)
+                        .Where(m => IsEligibleRecipient(m, bossMap) && m.IsInRange(bossPosition, PartyShareRangeTiles))
+                        .Distinct()
+                        .ToList();
+                }
+
+                if (members.Count == 0)
+                {
+                    continue;
                 }
 
                 var each = pool / members.Count;
@@ -132,34 +143,40 @@ public sealed class MonsterAiPlugIn :
                 for (var m = 0; m < members.Count; m++)
                 {
                     var amt = each + (m < rem ? 1 : 0);
-                    if (amt > 0)
+                    if (amt > 0 && members[m].Account?.LoginName is { Length: > 0 } login)
                     {
-                        rewards.Add((members[m], amt));
+                        byAccount[login] = byAccount.TryGetValue(login, out var existing)
+                            ? (existing.Player, existing.Coins + amt)
+                            : (members[m], amt);
                     }
                 }
             }
-            else if (groups[i].Key is Player soloPlayer)
+            else if (groups[i].Key is Player soloPlayer && soloPlayer.Account?.LoginName is { Length: > 0 } soloLogin)
             {
-                rewards.Add((soloPlayer, pool));
+                byAccount[soloLogin] = byAccount.TryGetValue(soloLogin, out var existing)
+                    ? (existing.Player, existing.Coins + pool)
+                    : (soloPlayer, pool);
             }
         }
 
-        return rewards;
+        return byAccount.Values.ToList();
     }
 
-    /// <summary>Awards boss damage-share coin rewards when enabled for a boss/golden monster kill.</summary>
+    /// <summary>Awards boss damage-share coin rewards using a fixed kill reference, messaging only when coins are granted.</summary>
     /// <param name="boss">The killed boss.</param>
     /// <param name="killer">The killing player.</param>
     /// <param name="damagers">Recorded damagers on the boss.</param>
     /// <param name="aiConfig">Active monster AI configuration.</param>
+    /// <param name="killSequence">Monotonic kill sequence on <paramref name="boss"/> for an idempotent reference.</param>
     /// <returns>A task representing the award operation.</returns>
     public static async ValueTask AwardBossDamageRewardsAsync(
         AttackableNpcBase boss,
         Player killer,
         IReadOnlyList<KeyValuePair<Player, long>> damagers,
-        MonsterAiConfiguration aiConfig)
+        MonsterAiConfiguration aiConfig,
+        long killSequence)
     {
-        if (!aiConfig.BossDamageRewardEnabled || aiConfig.BossDamageRewardCoins <= 0)
+        if (HnmoSeasonInstance.IsClassic || !aiConfig.BossDamageRewardEnabled || aiConfig.BossDamageRewardCoins <= 0)
         {
             return;
         }
@@ -169,13 +186,12 @@ public sealed class MonsterAiPlugIn :
             return;
         }
 
-        var payouts = ComputeBossDamageRewards(damagers, boss.CurrentMap, aiConfig.BossDamageRewardCoins);
+        var payouts = ComputeBossDamageRewards(damagers, boss.CurrentMap, boss.Position, aiConfig.BossDamageRewardCoins);
         if (payouts.Count == 0)
         {
             return;
         }
 
-        var batchId = Guid.NewGuid().ToString("N")[..8];
         foreach (var (recipient, coins) in payouts)
         {
             var login = recipient.Account?.LoginName;
@@ -189,15 +205,24 @@ public sealed class MonsterAiPlugIn :
                 aiConfig.BossDamageRewardCoinType,
                 coins,
                 "Boss damage share",
-                $"boss-dmg:{boss.Definition.Number}:{batchId}:{login}");
-            await MissionCoinGranter.GrantRewardAsync(killer.GameContext, grant, nameof(MonsterAiPlugIn)).ConfigureAwait(false);
-            var isVi = recipient.Culture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
-            var msg = isVi
-                ? $"Thưởng sát thương boss: +{coins} {aiConfig.BossDamageRewardCoinType}."
-                : $"Boss damage reward: +{coins} {aiConfig.BossDamageRewardCoinType}.";
-            await recipient.InvokeViewPlugInAsync<IShowMessagePlugIn>(p => p.ShowMessageAsync(msg, MessageType.BlueNormal)).ConfigureAwait(false);
+                $"boss-dmg:{boss.Definition.Number}:{boss.Id}:{killSequence}:{login}");
+            var result = await MissionCoinGranter.GrantOnceAsync(killer.GameContext, grant, nameof(MonsterAiPlugIn)).ConfigureAwait(false);
+            if (result == CoinGrantResult.Granted)
+            {
+                var isVi = recipient.Culture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+                var msg = isVi
+                    ? $"Thưởng sát thương boss: +{coins} {aiConfig.BossDamageRewardCoinType}."
+                    : $"Boss damage reward: +{coins} {aiConfig.BossDamageRewardCoinType}.";
+                await recipient.InvokeViewPlugInAsync<IShowMessagePlugIn>(p => p.ShowMessageAsync(msg, MessageType.BlueNormal)).ConfigureAwait(false);
+            }
         }
     }
+
+    private static bool IsEligibleRecipient(Player player, GameMap bossMap) =>
+        player.SelectedCharacter is not null
+        && player.Account is { IsBot: false, LoginName.Length: > 0 }
+        && player is not OfflinePlayer
+        && player.CurrentMap == bossMap;
 
     /// <inheritdoc />
     public object CreateDefaultConfig() => new MonsterAiConfiguration();

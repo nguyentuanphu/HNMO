@@ -29,6 +29,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
     private readonly IDropGenerator _dropGenerator;
     private readonly PlugInManager _plugInManager;
     private readonly Lock _damageLock = new();
+    private long _bossRewardKillSequence;
     private readonly Dictionary<Player, long> _damageByPlayer = new();
 
     private readonly NpcHealth _health = new();
@@ -438,7 +439,21 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
                 }
 
                 _ = this.DropItemDelayedAsync(dropOwner, experienceShares, this.CurrentMap); // don't wait for completion.
-                await PlugIns.GameplayRules.MonsterAiPlugIn.AwardBossDamageRewardsAsync(this, player, damagers, aiConfig).ConfigureAwait(false);
+                if (aiConfig.BossDamageRewardEnabled && aiConfig.BossDamageRewardCoins > 0)
+                {
+                    var killSeq = System.Threading.Interlocked.Increment(ref this._bossRewardKillSequence);
+                    _ = DetachedTask.Run(async () =>
+                    {
+                        try
+                        {
+                            await PlugIns.GameplayRules.MonsterAiPlugIn.AwardBossDamageRewardsAsync(this, player, damagers, aiConfig, killSeq).ConfigureAwait(false);
+                        }
+                        catch (Exception ex)
+                        {
+                            player.Logger.LogWarning(ex, "Awarding boss damage rewards for {Npc} failed.", this);
+                        }
+                    });
+                }
             }
         }
     }
