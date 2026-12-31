@@ -1,34 +1,9 @@
 /* Legacy (Season 6.3 Steel & Blue) theme for the friends shell.
-   Uses shared 2x art in themes/legacy/art/ while keeping real win_size, win_resize, win_button,
-   win_check, and win_mail sprites and all interactive columns/controls. */
+   Uses shared 2x art in themes/legacy/art/ (same steel frame & title plate family as Quest). */
 
 @spritesheet s6-frame-sheet  { src: "art/frame_steel_s6.png";  s6-frame:  0px 0px 836px 1904px; }
 @spritesheet s6-header-sheet { src: "art/header_plate_s6.png"; s6-header: 0px 0px 628px 100px; }
 @spritesheet fs-back-sheet   { src: "../../../newui_msgbox_back.jpg"; fs-back: 0px 0px 222px 250px; fs-back-inner: 8px 8px 206px 234px; }
-
-.window-shell-sprite-back {
-	image-color: #aeb6be;
-	decorator: ninepatch(fs-back, fs-back-inner);
-	border: 1px solid #4a5a6e;
-	box-sizing: border-box;
-}
-.window-shell-sprite-top,
-.window-shell-sprite-middle,
-.window-shell-sprite-bottom { display: none; }
-.window-shell-header-rail {
-	left: 12dp;
-	right: 12dp;
-	top: 4dp;
-	height: 22dp;
-	decorator: image(s6-header);
-}
-.window-shell-header-title {
-	top: 7dp;
-	color: #ffffff;
-	font-weight: bold;
-	font-effect: outline(1px #000000);
-}
-
 @spritesheet fs-size-sheet
 {
 	src: "../../../win_size.jpg";
@@ -38,59 +13,95 @@
 	fs-close:    0px 9px 9px 9px;
 }
 @spritesheet fs-resize-sheet { src: "../../../win_resize.tga"; fs-resize-grip: 0px 0px 9px 9px; }
-@spritesheet fs-button-sheet { src: "../../../win_button.tga"; fs-button: 0px 0px 49px 16px; fs-button-inner: 6px 4px 37px 8px; }
 @spritesheet fs-check-sheet  { src: "../../../win_check.tga";  fs-check-mark: 0px 0px 5px 5px; }
 @spritesheet fs-mail-sheet   { src: "../../../win_mail.tga";   fs-mail-unread: 0px 0px 13px 9px; fs-mail-read: 0px 9px 13px 10px; }
 
-#panel { transform: none; }
+.window-shell-sprite-back {
+	decorator: image(s6-frame);
+	background-color: rgba(14, 18, 24, 242);
+}
+.window-shell-sprite-top,
+.window-shell-sprite-middle,
+.window-shell-sprite-bottom { display: none; }
+.window-shell-header-rail {
+	left: 24dp;
+	right: 24dp;
+	top: 5dp;
+	height: 21dp;
+	decorator: image(s6-header);
+}
+.window-shell-header-title {
+	position: absolute;
+	left: 24dp;
+	right: 24dp;
+	top: 8dp;
+	text-align: center;
+	color: #ffffff;
+	font-weight: bold;
+	font-effect: outline(1px #000000);
+	z-index: 5;
+}
+
 #panel {
-	width: 300dp;
-	height: 212dp;
-	min-width: 270dp;
-	min-height: 180dp;
+	transform: none;
+	width: 312dp;
+	height: 220dp;
+	min-width: 280dp;
+	min-height: 185dp;
 	max-width: 100%;
 	max-height: 100%;
 	font-family: "token(font-body)";
 	font-size: 1rem;
 	color: #f5f8fc;
-	border: 1px solid #6b7d94;
 	box-sizing: border-box;
 }
 
 .window-shell-content, .window-shell-content.has-title
 {
-	left: 10dp;
-	right: 10dp;
+	left: 12dp;
+	right: 12dp;
 	top: 0;
-	bottom: 10dp;
+	bottom: 12dp;
 	padding: 0;
 	display: block;
 	pointer-events: none;
 }
 
 div { display: block; }
-button { font-family: "token(font-body)"; font-size: 1rem; color: #f5f8fc; cursor: pointer; pointer-events: auto; }
+button { font-family: "token(font-body)"; font-size: 1rem; color: #f5f8fc; border: 0; background-color: transparent; cursor: pointer; pointer-events: auto; }
 
-#window_controls { position: absolute; right: 2dp; top: 9dp; z-index: 10; pointer-events: auto; }
-#window_controls button { display: inline-block; width: 9dp; height: 9dp; margin-left: 5dp; padding: 0; box-sizing: border-box; }
+#window_controls { position: absolute; right: 2dp; top: 10dp; z-index: 10; pointer-events: auto; }
+#window_controls button { display: inline-block; width: 9dp; height: 9dp; margin-left: 5dp; padding: 0; border: 0; box-sizing: border-box; }
 #btn_minimize { decorator: image(fs-minimize); }
 #btn_maximize { decorator: image(fs-maximize); }
 #btn_maximize.restore { decorator: image(fs-restore); }
 #btn_close { decorator: image(fs-close); }
 
-#tabs { position: absolute; left: 0; right: 0; top: 26dp; white-space: nowrap; }
+#tabs { position: absolute; left: 0; right: 0; top: 30dp; white-space: nowrap; }
 #tabs .btn {
-	width: 24%;
+	width: 22%;
 	margin-right: 1%;
 	height: 18dp;
 	line-height: 16dp;
-	color: #d8e2ee;
+	color: #dce6f2;
 	background-color: rgba(20, 28, 40, 230);
 	border: 1px solid #4a5a6e;
 	decorator: none;
 }
 #tabs .btn:hover { color: #ffffff; }
-#reject { position: absolute; right: 0; top: 26dp; height: 18dp; line-height: 18dp; padding: 0; background-color: transparent; color: #f5f8fc; }
+#reject {
+	position: absolute;
+	right: 0;
+	top: 30dp;
+	height: 18dp;
+	line-height: 16dp;
+	padding: 0 5dp;
+	background-color: rgba(16, 22, 32, 220);
+	border: 1px solid #4a5a6e;
+	color: #f5f8fc;
+	box-sizing: border-box;
+	white-space: nowrap;
+}
 
 .btn {
 	position: relative;
@@ -113,18 +124,18 @@ button { font-family: "token(font-body)"; font-size: 1rem; color: #f5f8fc; curso
 #tabs .selected { color: #ffe08a; font-weight: bold; background-color: rgba(42, 66, 94, 245); border: 1px solid #8fa8c4; }
 .headers .sorted { color: #ffe08a; font-weight: bold; }
 
-.check { display: inline-block; width: 7dp; height: 7dp; margin-right: 3dp; margin-top: 4dp; box-sizing: border-box; background-color: rgb(32, 44, 60); border: 1dp rgb(107, 125, 148); }
+.check { display: inline-block; width: 7dp; height: 7dp; margin-right: 4dp; margin-top: 4dp; box-sizing: border-box; background-color: rgb(32, 44, 60); border: 1px solid #6b7d94; }
 .checked .check { decorator: image(fs-check-mark); }
 
-.page { position: absolute; left: 0; right: 0; top: 48dp; bottom: 0; }
-.headers { position: absolute; left: 0; right: 0; top: 0; height: 15dp; line-height: 15dp; white-space: nowrap; background-color: rgba(34, 52, 74, 225); border: 1px solid #4a5a6e; box-sizing: border-box; }
-.headers button { display: inline-block; box-sizing: border-box; height: 15dp; padding: 0 2dp; line-height: 15dp; text-align: left; overflow: hidden; background-color: transparent; font-weight: bold; }
-.scroll-pane { position: absolute; left: 0; right: 0; top: 16dp; bottom: 24dp; overflow: hidden scroll; background-color: rgba(8, 12, 18, 215); border: 1px solid #4a5a6e; box-sizing: border-box; pointer-events: auto; }
+.page { position: absolute; left: 0; right: 0; top: 52dp; bottom: 0; }
+.headers { position: absolute; left: 0; right: 0; top: 0; height: 17dp; line-height: 15dp; white-space: nowrap; background-color: rgba(34, 52, 74, 225); border: 1px solid #4a5a6e; box-sizing: border-box; }
+.headers button { display: inline-block; box-sizing: border-box; height: 15dp; padding: 0 4dp; line-height: 15dp; text-align: left; overflow: hidden; border: 0; background-color: transparent; font-weight: bold; color: #f5f8fc; }
+.scroll-pane { position: absolute; left: 0; right: 0; top: 18dp; bottom: 24dp; overflow: hidden scroll; background-color: rgba(8, 12, 18, 220); border: 1px solid #4a5a6e; box-sizing: border-box; pointer-events: auto; }
 
-.row { height: 13dp; line-height: 13dp; white-space: nowrap; overflow: hidden; cursor: pointer; color: #f5f8fc; }
+.row { height: 14dp; line-height: 14dp; padding-left: 4dp; white-space: nowrap; overflow: hidden; cursor: pointer; color: #f5f8fc; }
 .row:hover { background-color: rgba(74, 104, 138, 130); }
 .row.selected { background-color: rgba(74, 104, 138, 200); color: #ffffff; font-weight: bold; }
-.row span { display: inline-block; vertical-align: top; overflow: hidden; }
+.row span { display: inline-block; vertical-align: top; overflow: hidden; box-sizing: border-box; }
 .row .check { margin-top: 3dp; }
 .unread { font-weight: bold; }
 .row .read_state { height: 9dp; margin-top: 2dp; decorator: image(fs-mail-unread); }
@@ -132,14 +143,14 @@ button { font-family: "token(font-body)"; font-size: 1rem; color: #f5f8fc; curso
 
 .friend_columns .name { width: 62%; }
 .friend_columns .server { width: 38%; }
-.mail_columns .check_column { display: inline-block; box-sizing: border-box; width: 7%; height: 13dp; padding: 0; vertical-align: top; background-color: transparent; }
-.mail_columns .sender { width: 24%; }
-.mail_columns .date { width: 24%; }
+.mail_columns .check_column { display: inline-block; box-sizing: border-box; width: 9%; height: 14dp; padding: 0; border: 0; vertical-align: top; background-color: transparent; }
+.mail_columns .sender { width: 23%; padding-left: 4dp; }
+.mail_columns .date { width: 23%; }
 .mail_columns .subject { width: 34%; }
 .mail_columns .read_state { width: 11%; }
 
 .actions { position: absolute; left: 0; right: 0; bottom: 0; height: 20dp; white-space: nowrap; }
-.actions .btn { width: 23%; margin-right: 1%; }
+.actions .btn { width: 23%; margin-right: 1.5%; }
 .actions .btn.wide { width: 47%; }
 
 #resize { display: block; position: absolute; right: -4dp; bottom: -4dp; width: 9dp; height: 9dp; z-index: 10; pointer-events: auto; decorator: image(fs-resize-grip); cursor: resize; }
