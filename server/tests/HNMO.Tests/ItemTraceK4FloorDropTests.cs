@@ -103,6 +103,41 @@ public class ItemTraceK4FloorDropTests
         Assert.That(entries[0].Reward.Item.Number, Is.EqualTo(200));
     }
 
+    /// <summary>When the bag is full and Gremory Case refuses AddAsync (e.g. empty character id), the reward drops on the ground once.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TheCrywolfRewardWhenGremoryRefusesDropsOnGroundOnceAsync()
+    {
+        var gameContext = (GameContext)GameContextTestHelper.CreateGameContext();
+        var boxDef = new BasicModel.ItemDefinition { Group = 14, Number = 200, Name = "Crywolf Box", Width = 1, Height = 1, Durability = 1, IsActive = true };
+        var fillerDef = new BasicModel.ItemDefinition { Group = 14, Number = 201, Name = "Filler", Width = 1, Height = 1, Durability = 1, IsActive = true };
+        gameContext.Configuration.Items.Add(boxDef);
+        gameContext.Configuration.Items.Add(fillerDef);
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var account = player.PersistenceContext.CreateNew<HNMO.DataModel.Entities.Account>();
+        account.LoginName = "cw-refused";
+        player.Account = account;
+        // Leave SelectedCharacter.Id == Guid.Empty so GremoryCaseStore.AddAsync returns "invalid".
+        player.SelectedCharacter!.Id = Guid.Empty;
+
+        for (byte slot = 12; slot < 76; slot++)
+        {
+            var filler = player.PersistenceContext.CreateNew<Item>();
+            filler.Definition = fillerDef;
+            filler.Durability = 1;
+            await player.Inventory!.AddItemAsync(slot, filler).ConfigureAwait(false);
+        }
+
+        var definition = new CrywolfEventDefinition { MapNumber = 0, RewardItemGroup = 14, RewardItemNumber = 200 };
+        using var crywolf = (CrywolfContext)Activator.CreateInstance(typeof(CrywolfContext), BindingFlags.Instance | BindingFlags.NonPublic, null, [gameContext, definition, null], null)!;
+
+        await InvokeAsync(crywolf, "DropRewardAsync", player).ConfigureAwait(false);
+
+        var drops = player.CurrentMap!.GetDropsInRange(player.Position, 3).OfType<DroppedItem>().ToList();
+        Assert.That(drops, Has.Count.EqualTo(1));
+        Assert.That(drops[0].Item.Definition, Is.SameAs(boxDef));
+    }
+
     /// <summary>A MuRummy card piece dropped by a monster gets an Event origin naming the monster when it is picked up.</summary>
     /// <returns>The task.</returns>
     [Test]
