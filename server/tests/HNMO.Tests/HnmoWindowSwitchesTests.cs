@@ -10,6 +10,8 @@ using HNMO.GameLogic.PlugIns.Missions;
 using HNMO.GameLogic.PlugIns.PlayerRanking;
 using HNMO.GameLogic.PlugIns.SeasonNineSystems;
 using HNMO.GameLogic.PlugIns.TopUpMilestones;
+using HNMO.Integrity;
+using HNMO.Security.Core;
 
 /// <summary>
 /// Tests the list of HNMO windows which are off, which the desktop game's window menu leaves out.
@@ -86,6 +88,39 @@ public sealed class HnmoWindowSwitchesTests
         using var state = JsonDocument.Parse(json);
         var off = state.RootElement.GetProperty("windowsOff").EnumerateArray().Select(name => name.GetString()).ToList();
         Assert.That(off, Is.Not.Empty);
+        Assert.That(state.RootElement.GetProperty("eventsTableReminders").GetBoolean(), Is.False);
+        Assert.That(state.RootElement.GetProperty("inspectEquipment").GetBoolean(), Is.False);
         DesktopAnswerFiles.Check("client-settings", json);
+    }
+
+    /// <summary>Events Timetable and Equipment Inspect switches follow Hub policy across seasons.</summary>
+    [Test]
+    public void EventsAndInspectFollowHubFeaturePolicy()
+    {
+        var prev = SeasonNineSystemsPlugIn.EvaluateFeaturePolicyOverride;
+        try
+        {
+            var policy = new EffectiveFeaturePolicyState(
+                FeaturePolicyStatus.Valid,
+                IsVerified: true,
+                EnforceFeatureGates: false,
+                GlobalDisable: [],
+                EnabledFeatures: ["events_table_reminders", "inspect_equipment"],
+                DisabledFeatures: [],
+                Revision: 1,
+                IssuedAt: null,
+                ExpiresAt: null,
+                Message: string.Empty);
+            SeasonNineSystemsPlugIn.EvaluateFeaturePolicyOverride = () => policy;
+
+            var json = SeasonNineSystemsPlugIn.BuildRealmClientStateJson(GameContextTestHelper.CreateGameContext());
+            using var state = JsonDocument.Parse(json);
+            Assert.That(state.RootElement.GetProperty("eventsTableReminders").GetBoolean(), Is.True);
+            Assert.That(state.RootElement.GetProperty("inspectEquipment").GetBoolean(), Is.True);
+        }
+        finally
+        {
+            SeasonNineSystemsPlugIn.EvaluateFeaturePolicyOverride = prev;
+        }
     }
 }
