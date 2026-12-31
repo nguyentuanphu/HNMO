@@ -13,6 +13,8 @@ using HNMO.Interfaces;
 using HNMO.Security.Core;
 using HNMO.Web;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using Org.BouncyCastle.Crypto.Generators;
 using Org.BouncyCastle.Crypto.Parameters;
@@ -63,6 +65,144 @@ public sealed class HostBlockRemoteControlTests
         {
             BridgeRuntimeFeaturePolicy.ClearCachedPoliciesForTests();
             Directory.Delete(dir, true);
+        }
+    }
+
+    [Test]
+    public async Task Unblock_RemovesStartedRealmImmediately_LeavesHostStoppedRealmAlone_AndStopsAfterThreeFailures()
+    {
+        var dir = Directory.CreateTempSubdirectory("hnmo-hb-unblock-").FullName;
+        try
+        {
+            var settingsPath = Path.Combine(dir, "settings.json");
+            File.WriteAllText(settingsPath, "{}");
+            var statePath = Path.Combine(dir, "host-block-state.json");
+            File.WriteAllText(statePath, """{"StartedUtc":"2026-12-31T00:00:00Z","RunningRealms":["s6","s9"]}""");
+
+            var startedCalls = new List<string>();
+            var running = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var options = new LauncherOptions
+            {
+                Enabled = true,
+                SavePath = dir,
+                SettingsFilePath = settingsPath,
+            };
+            var launcher = new GameLauncher(options, dir, new StubLifetime(), NullLogger<GameLauncher>.Instance)
+            {
+                OverrideFeaturePolicyForTest = () => new EffectiveFeaturePolicyState(
+                    FeaturePolicyStatus.Valid,
+                    IsVerified: true,
+                    EnforceFeatureGates: false,
+                    GlobalDisable: [],
+                    EnabledFeatures: [],
+                    DisabledFeatures: [],
+                    Revision: 2,
+                    IssuedAt: DateTimeOffset.UtcNow.AddMinutes(-1),
+                    ExpiresAt: DateTimeOffset.UtcNow.AddDays(7),
+                    Message: "ok"),
+                HostBlockIsRealmRunningOverrideForTests = r => running.Contains(r),
+                HostBlockStartRealmOverrideForTests = (r, _) =>
+                {
+                    startedCalls.Add(r);
+                    if (string.Equals(r, "s6", StringComparison.OrdinalIgnoreCase))
+                    {
+                        running.Add("s6");
+                        return Task.FromResult(true);
+                    }
+
+                    return Task.FromResult(false);
+                },
+            };
+
+            // Pass 1: s6 starts (removed from file), s9 fails (1/3).
+            await launcher.ApplyActiveSeasonSwitchesAsync();
+            Assert.That(startedCalls, Is.EqualTo(new[] { "s6", "s9" }));
+            Assert.That(File.Exists(statePath), Is.True);
+
+            // Host stops s6 by hand before next check; s6 must NOT be restarted.
+            running.Remove("s6");
+            startedCalls.Clear();
+
+            // Pass 2: only s9 retried (2/3).
+            await launcher.ApplyActiveSeasonSwitchesAsync();
+            Assert.That(startedCalls, Is.EqualTo(new[] { "s9" }));
+            Assert.That(File.Exists(statePath), Is.True);
+
+            // Pass 3: s9 fails 3/3 -> removed and file deleted.
+            startedCalls.Clear();
+            await launcher.ApplyActiveSeasonSwitchesAsync();
+            Assert.That(startedCalls, Is.EqualTo(new[] { "s9" }));
+            Assert.That(File.Exists(statePath), Is.False);
+
+            // Pass 4: nothing left to retry.
+            startedCalls.Clear();
+            await launcher.ApplyActiveSeasonSwitchesAsync();
+            Assert.That(startedCalls, Is.Empty);
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
+    [Test]
+    public async Task Unblock_DoesNotRestartWhenPolicyIsMissingOrExpired()
+    {
+        var dir = Directory.CreateTempSubdirectory("hnmo-hb-missing-").FullName;
+        try
+        {
+            var settingsPath = Path.Combine(dir, "settings.json");
+            File.WriteAllText(settingsPath, "{}");
+            var statePath = Path.Combine(dir, "host-block-state.json");
+            File.WriteAllText(statePath, """{"StartedUtc":"2026-12-31T00:00:00Z","RunningRealms":["s6"]}""");
+
+            var startedCalls = new List<string>();
+            var options = new LauncherOptions
+            {
+                Enabled = true,
+                SavePath = dir,
+                SettingsFilePath = settingsPath,
+            };
+            var launcher = new GameLauncher(options, dir, new StubLifetime(), NullLogger<GameLauncher>.Instance)
+            {
+                OverrideFeaturePolicyForTest = () => new EffectiveFeaturePolicyState(
+                    FeaturePolicyStatus.Missing,
+                    IsVerified: false,
+                    EnforceFeatureGates: false,
+                    GlobalDisable: [],
+                    EnabledFeatures: [],
+                    DisabledFeatures: [],
+                    Revision: 0,
+                    IssuedAt: null,
+                    ExpiresAt: null,
+                    Message: "missing"),
+                HostBlockStartRealmOverrideForTests = (r, _) =>
+                {
+                    startedCalls.Add(r);
+                    return Task.FromResult(true);
+                },
+            };
+
+            await launcher.ApplyActiveSeasonSwitchesAsync();
+            Assert.That(startedCalls, Is.Empty);
+            Assert.That(File.Exists(statePath), Is.True);
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
+    private sealed class StubLifetime : IHostApplicationLifetime
+    {
+        public CancellationToken ApplicationStarted => CancellationToken.None;
+
+        public CancellationToken ApplicationStopping => CancellationToken.None;
+
+        public CancellationToken ApplicationStopped => CancellationToken.None;
+
+        public void StopApplication()
+        {
         }
     }
 

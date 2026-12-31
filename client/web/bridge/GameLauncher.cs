@@ -1737,9 +1737,35 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             this.CurrentLegacyMachineId());
     }
 
-    private sealed record PersistedHostBlockState(DateTimeOffset StartedUtc, string[] RunningRealms);
+    private sealed record PersistedHostBlockState(
+        DateTimeOffset StartedUtc,
+        string[] RunningRealms,
+        Dictionary<string, int>? Failures = null);
+
+    internal Func<string, CancellationToken, Task<bool>>? HostBlockStartRealmOverrideForTests { get; set; }
+
+    internal Func<string, bool>? HostBlockIsRealmRunningOverrideForTests { get; set; }
 
     private string HostBlockStateFilePath() => Path.Combine(Path.GetDirectoryName(options.SettingsFilePath) ?? AppContext.BaseDirectory, "host-block-state.json");
+
+    private void SavePersistedHostBlockState(PersistedHostBlockState state)
+    {
+        if (state.RunningRealms.Length == 0)
+        {
+            this.DeletePersistedHostBlockState();
+            return;
+        }
+
+        var path = this.HostBlockStateFilePath();
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, JsonSerializer.Serialize(state));
+        }
+        catch
+        {
+        }
+    }
 
     private PersistedHostBlockState GetOrCreatePersistedHostBlockState(DateTimeOffset nowUtc)
     {
@@ -1826,38 +1852,66 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             var orderedRealms = priorBlock.RunningRealms
                 .OrderBy(r => string.Equals(r, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase) ? 1 : 0)
                 .ToList();
-            var allStarted = true;
+            var remaining = new List<string>(priorBlock.RunningRealms);
+            var failures = priorBlock.Failures is null
+                ? new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+                : new Dictionary<string, int>(priorBlock.Failures, StringComparer.OrdinalIgnoreCase);
+
             foreach (var realm in orderedRealms)
             {
-                if (string.Equals(realm, HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase)
-                    && !this.IsStandaloneSharedHostMode())
-                {
-                    if (this._server is not { HasExited: false })
-                    {
-                        var res = await this.UnlockAndStartGameAsync(cancellationToken).ConfigureAwait(false);
-                        if (!res.Ok)
-                        {
-                            allStarted = false;
-                        }
-                    }
+                var isPrimary = string.Equals(realm, HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase)
+                    && !this.IsStandaloneSharedHostMode();
+                var alreadyRunning = this.HostBlockIsRealmRunningOverrideForTests?.Invoke(realm)
+                    ?? (isPrimary
+                        ? this._server is { HasExited: false }
+                        : this.FindSecondary(realm)?.Process is { HasExited: false });
 
+                if (alreadyRunning)
+                {
+                    remaining.RemoveAll(r => string.Equals(r, realm, StringComparison.OrdinalIgnoreCase));
+                    failures.Remove(realm);
+                    this.SavePersistedHostBlockState(priorBlock with { RunningRealms = [.. remaining], Failures = failures });
                     continue;
                 }
 
-                var sec = this.FindSecondary(realm);
-                if (sec?.Process is not { HasExited: false })
+                bool startedOk;
+                if (this.HostBlockStartRealmOverrideForTests is { } startOverride)
                 {
-                    var res = await this.UnlockAndStartRealmAsync(realm, cancellationToken).ConfigureAwait(false);
-                    if (!res.Ok)
-                    {
-                        allStarted = false;
-                    }
+                    startedOk = await startOverride(realm, cancellationToken).ConfigureAwait(false);
                 }
-            }
+                else if (isPrimary)
+                {
+                    startedOk = (await this.UnlockAndStartGameAsync(cancellationToken).ConfigureAwait(false)).Ok;
+                }
+                else
+                {
+                    startedOk = (await this.UnlockAndStartRealmAsync(realm, cancellationToken).ConfigureAwait(false)).Ok;
+                }
 
-            if (allStarted)
-            {
-                this.DeletePersistedHostBlockState();
+                if (startedOk)
+                {
+                    remaining.RemoveAll(r => string.Equals(r, realm, StringComparison.OrdinalIgnoreCase));
+                    failures.Remove(realm);
+                    this.SavePersistedHostBlockState(priorBlock with { RunningRealms = [.. remaining], Failures = failures });
+                }
+                else
+                {
+                    failures.TryGetValue(realm, out var count);
+                    count++;
+                    if (count >= 3)
+                    {
+                        logger.LogWarning("Hub block unblock: giving up restarting {Realm} after 3 failed attempts.", realm);
+                        HostRecentEvents.Record($"Hub block: stopped retrying {realm} after 3 failed starts. / Ngừng thử khởi động lại {realm} sau 3 lần thất bại.", options.SettingsFilePath);
+                        remaining.RemoveAll(r => string.Equals(r, realm, StringComparison.OrdinalIgnoreCase));
+                        failures.Remove(realm);
+                    }
+                    else
+                    {
+                        failures[realm] = count;
+                    }
+
+                    this.SavePersistedHostBlockState(priorBlock with { RunningRealms = [.. remaining], Failures = failures });
+                }
             }
         }
 
