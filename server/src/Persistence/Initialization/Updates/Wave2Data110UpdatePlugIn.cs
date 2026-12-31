@@ -100,7 +100,7 @@ public class Wave2Data110UpdatePlugIn : UpdatePlugInBase
         }
     }
 
-    private static void RemoveHarmonyFromSocketedItems(GameConfiguration gameConfiguration)
+    internal static void RemoveHarmonyFromSocketedItems(GameConfiguration gameConfiguration)
     {
         foreach (var item in gameConfiguration.Items)
         {
