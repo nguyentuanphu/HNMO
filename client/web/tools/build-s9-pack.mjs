@@ -142,7 +142,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const dryRun = args.includes('--dry-run');
   const allowlistAt = args.indexOf('--base-allowlist');
   const allowlistPath = allowlistAt >= 0 ? args[allowlistAt + 1] : null;
-  const [season, base, out] = args.filter((arg, i) => arg !== '--dry-run' && i !== allowlistAt && i !== allowlistAt + 1);
+  const [season, base, out] = args.filter(
+    (arg, i) => arg !== '--dry-run' && (allowlistAt < 0 || (i !== allowlistAt && i !== allowlistAt + 1)),
+  );
   if (!season || !base || !out || (allowlistAt >= 0 && !allowlistPath)) {
     console.error('Usage: node build-s9-pack.mjs <extracted Season 9 Data> <base game Data> <pack folder> [--dry-run] [--base-allowlist <file>]');
     process.exit(2);

@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { buildSeasonPack, formatSummary } from '../tools/build-s9-pack.mjs';
 
 function makeTree(root, files) {
@@ -120,6 +122,17 @@ test('refuses a pack folder inside the Season 9 folder and missing input folders
     assert.throws(() => buildSeasonPack({ season, base, out: path.join(season, 'pack') }), /must not be inside/);
     assert.throws(() => buildSeasonPack({ season: path.join(root, 'nope'), base, out: path.join(root, 'x') }), /No Season 9 Data folder/);
     assert.throws(() => buildSeasonPack({ season, base: path.join(root, 'nope'), out: path.join(root, 'x') }), /No base game Data folder/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('CLI works when --base-allowlist is omitted (does not drop first positional argument)', () => {
+  const { root, season, base, out } = setUp();
+  try {
+    const cli = fileURLToPath(new URL('../tools/build-s9-pack.mjs', import.meta.url));
+    const stdout = execFileSync(process.execPath, [cli, season, base, out, '--dry-run'], { encoding: 'utf8' });
+    assert.match(stdout, /^Total\s+6\s/m);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
