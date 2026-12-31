@@ -94,6 +94,7 @@ public static class AdminNavHints
         ["holiday-gifts"] = ("Holiday drops, fireworks", "Quà lễ hội, pháo hoa, tặng"),
         ["gremory-case"] = ("A player's Gremory Case", "Kho Gremory của người chơi"),
         ["news"] = ("News for players", "Tin tức cho người chơi"),
+        ["difficulty"] = ("Easy, medium or hard", "Dễ, vừa hoặc khó"),
         ["rate-tuning"] = ("Jewel rates, class damage", "Tỉ lệ ngọc, sát thương phái"),
         ["gameplay-rules"] = ("Map rules, happy hours, AI", "Luật map, giờ vàng, AI quái"),
         ["config-helper"] = ("Safe skill & drop presets", "Gói kỹ năng & tỉ lệ rơi"),

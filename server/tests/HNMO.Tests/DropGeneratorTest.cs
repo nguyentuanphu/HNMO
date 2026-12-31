@@ -11,6 +11,7 @@ using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlugIns.Difficulty;
 using BasicModel = HNMO.Persistence.BasicModel;
 
 /// <summary>
@@ -259,6 +260,65 @@ public class DropGeneratorTest
         var (items, _) = await generator.GenerateItemDropsAsync(this.GetMonster(1, monsterLevel), 1, player).ConfigureAwait(false);
 
         Assert.That(items.FirstOrDefault()?.Definition, Is.EqualTo(drops ? jewel : null));
+    }
+
+    /// <summary>
+    /// The difficulty changes the chance of jewels of a map, and the amount of Zen; own guaranteed drops of a monster stay.
+    /// </summary>
+    /// <param name="percent">The percentage of the jewels.</param>
+    /// <param name="itemType">The item type of the group.</param>
+    /// <param name="drops">Whether the item drops.</param>
+    [TestCase(100, SpecialItemType.Jewel, false)]
+    [TestCase(300, SpecialItemType.Jewel, true)]
+    [TestCase(300, SpecialItemType.None, false)]
+    public async ValueTask DifficultyChangesTheChanceOfJewelsAsync(int percent, SpecialItemType itemType, bool drops)
+    {
+        var jewel = this.CreateItemDefinition(14, 13, 10);
+        var group = this.CreateDropItemGroup(jewel);
+        (group.ItemType, group.Chance) = (itemType, 0.1);
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        player.GameContext.FeaturePlugIns.AddPlugIn(new DifficultyPlugIn { Configuration = new DifficultyConfiguration { JewelDropPercent = percent } }, true);
+        player.CurrentMap!.Definition.DropItemGroups.Add(group);
+
+        var generator = new DefaultDropGenerator(this.GetGameConfig(), this.GetRandomizer2(0, 0.25));
+        var (items, _) = await generator.GenerateItemDropsAsync(this.GetMonster(1, 15), 1, player).ConfigureAwait(false);
+        Assert.That(items.Count(), Is.EqualTo(drops ? 1 : 0));
+
+        var guaranteed = this.CreateDropItemGroup(this.CreateItemDefinition(14, 14, 10));
+        player.CurrentMap!.Definition.DropItemGroups.Clear();
+        player.CurrentMap!.Definition.DropItemGroups.Add(guaranteed);
+        (items, _) = await generator.GenerateItemDropsAsync(this.GetMonster(1, 15), 1, player).ConfigureAwait(false);
+        Assert.That(items.Count(), Is.EqualTo(1), "a certain drop stays one drop");
+    }
+
+    /// <summary>The difficulty changes how many items and how much Zen drop.</summary>
+    /// <param name="percent">The percentage of the items and the Zen.</param>
+    /// <param name="itemCount">The expected items of a certain drop.</param>
+    [TestCase(100, 1)]
+    [TestCase(200, 2)]
+    [TestCase(300, 3)]
+    public async ValueTask DifficultyChangesItemsAndZenAsync(int percent, int itemCount)
+    {
+        async ValueTask<(int Items, uint? Money)> DropAsync(int factor)
+        {
+            var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+            player.GameContext.FeaturePlugIns.AddPlugIn(new DifficultyPlugIn { Configuration = new DifficultyConfiguration { ItemDropPercent = factor, ZenDropPercent = factor } }, true);
+            var group = this.CreateDropItemGroup(this.CreateItemDefinition(14, 13, 10));
+            group.Chance = 0.9;
+            var money = this.CreateDropItemGroup();
+            (money.ItemType, money.Chance) = (SpecialItemType.Money, 1);
+            player.CurrentMap!.Definition.DropItemGroups.Add(group);
+            player.CurrentMap!.Definition.DropItemGroups.Add(money);
+            var generator = new DefaultDropGenerator(this.GetGameConfig(), this.GetRandomizer2(0, 0.25));
+            var (items, zen) = await generator.GenerateItemDropsAsync(this.GetMonster(2, 15), 1000, player).ConfigureAwait(false);
+            return (items.Count(), zen);
+        }
+
+        var (_, usualZen) = await DropAsync(100).ConfigureAwait(false);
+        var (items, zen) = await DropAsync(percent).ConfigureAwait(false);
+        Assert.That(items, Is.EqualTo(itemCount));
+        Assert.That(usualZen, Is.GreaterThan(0));
+        Assert.That(zen, Is.EqualTo(usualZen * percent / 100));
     }
 
     /// <summary>

@@ -13,6 +13,7 @@ using HNMO.GameLogic.CastleSiege;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Offline;
+using HNMO.GameLogic.PlugIns.Difficulty;
 using HNMO.GameLogic.PlugIns.Missions;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.Views;
@@ -639,15 +640,15 @@ public class WorldBossesPlugIn : IPeriodicTaskPlugIn, IAttackableGotHitPlugIn, I
             Instances.TryRemove(monster, out _);
         }
 
+        gameContext ??= Contexts.Values.FirstOrDefault();
         var engine = this.GetEngine();
-        var outcome = engine.Kill(instanceId, lastHitCharacterId, DateTime.UtcNow);
+        var outcome = engine.Kill(instanceId, lastHitCharacterId, DateTime.UtcNow, zen => DifficultyPlugIn.GetBossZen(gameContext, zen));
         if (outcome is null)
         {
             return;
         }
 
         var record = outcome.Record;
-        gameContext ??= Contexts.Values.FirstOrDefault();
         gameContext?.LoggerFactory.CreateLogger<WorldBossesPlugIn>().LogInformation("World bosses: {Instance} was killed; {Count} players did damage.", instanceId, record.Lines.Count);
         var boss = engine.Boss(record.BossId);
         if (boss is not null && gameContext is not null)

@@ -209,10 +209,10 @@ public class GameContext : AsyncDisposable, IGameContext
     public event EventHandler? LoggedInPlayerCountChanged;
 
     /// <inheritdoc />
-    public virtual float ExperienceRate => this.Configuration.ExperienceRate * PlugIns.HostWindowRuntimeState.GetExperienceMultiplier();
+    public virtual float ExperienceRate => this.Configuration.ExperienceRate * PlugIns.HostWindowRuntimeState.GetExperienceMultiplier() * PlugIns.Difficulty.DifficultyPlugIn.GetExperienceFactor(this);
 
     /// <inheritdoc />
-    public virtual float MasterExperienceRate => this.Configuration.MasterExperienceRate * PlugIns.HostWindowRuntimeState.GetExperienceMultiplier();
+    public virtual float MasterExperienceRate => this.Configuration.MasterExperienceRate * PlugIns.HostWindowRuntimeState.GetExperienceMultiplier() * PlugIns.Difficulty.DifficultyPlugIn.GetExperienceFactor(this);
 
     /// <inheritdoc />
     public virtual bool PvpEnabled { get; } = true;

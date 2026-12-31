@@ -44,6 +44,9 @@ public partial class DefaultDropGenerator : IDropGenerator
     /// The extra chance of the common excellent drop groups for the kill which is being calculated (a running Happy Hour).
     /// </summary>
     private double _excellentChanceBonus;
+
+    /// <summary>The factor of the difficulty for the chance of jewels, for the kill which is being calculated.</summary>
+    private double _jewelFactor = 1;
     private readonly List<DropItemGroup> _guaranteedDropGroups = new(16);
 
     private readonly AsyncLock _lock = new();
@@ -132,6 +135,7 @@ public partial class DefaultDropGenerator : IDropGenerator
         this._guaranteedDropGroups.Clear();
         this._chanceDropGroups.Clear();
         this._excellentChanceBonus = PlugIns.PeriodicTasks.HappyHourPlugIn.GetExcellentDropBonus(gameContext);
+        this._jewelFactor = PlugIns.Difficulty.DifficultyPlugIn.GetJewelDropFactor(gameContext);
 
         if (monster.ObjectKind == NpcObjectKind.Destructible)
         {
@@ -161,7 +165,7 @@ public partial class DefaultDropGenerator : IDropGenerator
         var (serverDropMult, serverZenMult) = gameContext is IGameServerContext serverCtx
             ? PlugIns.Vip.GameServerRateStore.OpenDefault().GetRates(serverCtx.Id)
             : (1.0f, 1.0f);
-        var totalZenMult = mapZenMult * bonusZenMult * rateZenMult * serverZenMult;
+        var totalZenMult = mapZenMult * bonusZenMult * rateZenMult * serverZenMult * PlugIns.Difficulty.DifficultyPlugIn.GetZenDropFactor(gameContext);
         if (money > 0 && Math.Abs(totalZenMult - 1.0) > 0.0001)
         {
             money = (uint)Math.Max(1, Math.Round(money * totalZenMult));
@@ -169,7 +173,7 @@ public partial class DefaultDropGenerator : IDropGenerator
 
         // E.g. the Seal of Wealth: more items, but not more zen.
         var sealItemMult = 1.0 + Math.Max(0, killerItemBonus);
-        var totalItemMult = mapItemMult * bonusItemMult * serverDropMult * sealItemMult;
+        var totalItemMult = mapItemMult * bonusItemMult * serverDropMult * sealItemMult * PlugIns.Difficulty.DifficultyPlugIn.GetItemDropFactor(gameContext);
         if (totalItemMult > 1.0001)
         {
             var extraRolls = (int)Math.Floor(totalItemMult - 1.0);
@@ -471,14 +475,14 @@ public partial class DefaultDropGenerator : IDropGenerator
             double totalChance = 0;
             foreach (var group in chanceGroups)
             {
-                totalChance += GetChance(group, this._excellentChanceBonus);
+                totalChance += GetChance(group, this._excellentChanceBonus, this._jewelFactor);
             }
 
             for (int i = 0; i < remainingDrops; i++)
             {
                 var group = i == 0 && ownGroups.Count > 0
                     ? this.SelectOwnGroup(ownGroups, this._excellentChanceBonus)
-                    : this.SelectRandomGroup(chanceGroups, totalChance, this._excellentChanceBonus);
+                    : this.SelectRandomGroup(chanceGroups, totalChance, this._excellentChanceBonus, this._jewelFactor);
                 if (group is null)
                 {
                     continue;
@@ -782,11 +786,12 @@ public partial class DefaultDropGenerator : IDropGenerator
     /// </summary>
     /// <param name="group">The group.</param>
     /// <param name="excellentBonus">The extra chance of the common excellent groups.</param>
+    /// <param name="jewelFactor">The factor of the chance of jewels.</param>
     /// <returns>The chance.</returns>
-    internal static double GetChance(DropItemGroup group, double excellentBonus)
+    internal static double GetChance(DropItemGroup group, double excellentBonus, double jewelFactor = 1)
         => excellentBonus > 0 && group.ItemType == SpecialItemType.Excellent && group.Monster is null && group.PossibleItems.Count == 0
             ? group.Chance + excellentBonus
-            : group.Chance;
+            : group.ItemType == SpecialItemType.Jewel ? group.Chance * jewelFactor : group.Chance;
 
     /// <summary>
     /// Selects one of the own groups of a monster which cover 100 %. Above 100 %, their shares shrink in proportion.
@@ -797,7 +802,7 @@ public partial class DefaultDropGenerator : IDropGenerator
     internal DropItemGroup SelectOwnGroup(IList<DropItemGroup> groups, double excellentBonus)
         => this.SelectRandomGroup(groups, groups.Sum(group => GetChance(group, excellentBonus)), excellentBonus) ?? groups[^1];
 
-    private DropItemGroup? SelectRandomGroup(IEnumerable<DropItemGroup> groups, double totalChance, double excellentBonus = 0)
+    private DropItemGroup? SelectRandomGroup(IEnumerable<DropItemGroup> groups, double totalChance, double excellentBonus = 0, double jewelFactor = 1)
     {
         var remainingThreshold = this._randomizer.NextDouble();
         if (totalChance > 1.0)
@@ -807,9 +812,10 @@ public partial class DefaultDropGenerator : IDropGenerator
 
         foreach (var group in groups)
         {
-            if (remainingThreshold > GetChance(group, excellentBonus))
+            var chance = GetChance(group, excellentBonus, jewelFactor);
+            if (remainingThreshold > chance)
             {
-                remainingThreshold -= GetChance(group, excellentBonus);
+                remainingThreshold -= chance;
             }
             else
             {

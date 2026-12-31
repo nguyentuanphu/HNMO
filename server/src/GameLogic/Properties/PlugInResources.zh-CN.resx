@@ -2261,6 +2261,12 @@
   <data name="BonusEventsPlugIn_Description" xml:space="preserve">
     <value>按悉尼时间计划全服或单地图的经验、掉率和金币加成并发送聊天公告。</value>
   </data>
+  <data name="DifficultyPlugIn_Name" xml:space="preserve">
+    <value>服务器难度</value>
+  </data>
+  <data name="DifficultyPlugIn_Description" xml:space="preserve">
+    <value>简单、中等或困难：经验、物品、宝石和金币掉落、玛雅合成 +10 至 +15 以及活动和世界首领金币的系数。</value>
+  </data>
   <data name="ChaosRatesPlugIn_Name" xml:space="preserve">
     <value>玛雅合成率</value>
   </data>

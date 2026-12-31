@@ -10,6 +10,8 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
+using HNMO.GameLogic.PlugIns.Difficulty;
+using HNMO.GameLogic.PlugIns.ResetOptions;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
@@ -181,6 +183,29 @@ public sealed class PluginWriteOperations(IPersistenceContextProvider persistenc
         return new SettingsCopyPreview(changes, missing);
     }
 
+    /// <summary>Works out what a difficulty preset would change. Writes nothing.</summary>
+    /// <param name="preset">The preset.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The preview.</returns>
+    [NotExposedToAgents("Holds the whole settings of a plug-in for the panel only.")]
+    [AdminOperation(AdminRole.Administrator)]
+    public async ValueTask<DifficultyPreview> CompareWithDifficultyAsync(DifficultyPreset preset, CancellationToken cancellationToken)
+    {
+        var (game, difficulty, resets) = await this.ReadDifficultyAsync(cancellationToken).ConfigureAwait(false);
+        return DifficultyChanges.Apply(preset, game, difficulty, resets, plugins.CustomConfigReferenceHandler);
+    }
+
+    /// <summary>Works out what brings back the state before the last difficulty preset. Writes nothing.</summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The preview; <c>null</c>, when there is nothing to go back to.</returns>
+    [NotExposedToAgents("Holds the whole settings of a plug-in for the panel only.")]
+    [AdminOperation(AdminRole.Administrator)]
+    public async ValueTask<DifficultyPreview?> CompareWithPreviousDifficultyAsync(CancellationToken cancellationToken)
+    {
+        var (game, difficulty, resets) = await this.ReadDifficultyAsync(cancellationToken).ConfigureAwait(false);
+        return DifficultyChanges.Revert(game, difficulty, resets, plugins.CustomConfigReferenceHandler);
+    }
+
     /// <summary>
     /// Writes changes which were shown before, through the same permission checks and the same log as a normal save.
     /// All plug-ins are checked first; nothing is written when one of them isn't in the expected state any more.
@@ -280,6 +305,18 @@ public sealed class PluginWriteOperations(IPersistenceContextProvider persistenc
         }
 
         return (game, rows);
+    }
+
+    private async ValueTask<(GameConfiguration Game, PlugInConfiguration Difficulty, PlugInConfiguration? Resets)> ReadDifficultyAsync(CancellationToken cancellationToken)
+    {
+        var (game, rows) = await this.ReadSettingsAsync(cancellationToken).ConfigureAwait(false);
+        var difficulty = rows.SingleOrDefault(row => row.TypeId == typeof(DifficultyPlugIn).GUID)
+            ?? throw new AdminOperationException(
+                AdminOperationException.L(
+                    "The difficulty isn't installed on this server yet. Restart the server once.",
+                    "Máy chủ này chưa có phần độ khó. Hãy khởi động lại máy chủ một lần."),
+                AdminOperationErrorKind.InvalidInput);
+        return (game, difficulty, rows.SingleOrDefault(row => row.TypeId == typeof(ResetOptionsPlugIn).GUID));
     }
 
     private async ValueTask RequirePanelAsync(CancellationToken cancellationToken)
