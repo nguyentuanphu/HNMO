@@ -98,3 +98,9 @@ test('vi.json fixes Menu (U) and Quest (T) labels', () => {
   assert.equal(viJson.texts['Map (Tab)'], 'Bản đồ (Tab)');
   assert.equal(viJson.texts['Move (M)'], 'Di chuyển (M)');
 });
+
+test('AutoPlaySettingsWindow onResetAll resets extras without wiping base MU Helper config', () => {
+  const src = fs.readFileSync(path.join(__dirname, '../src/ui/autoPlayWindows.ts'), 'utf8');
+  assert.match(src, /onResetAll:\s*\(\)\s*=>\s*\{\s*this\.hnmoTabs\?\.resetToDefaults\(\);\s*this\.refresh\(\);\s*\}/);
+  assert.doesNotMatch(src, /onResetAll:\s*\(\)\s*=>\s*\{\s*this\.initConfig\(\)/);
+});

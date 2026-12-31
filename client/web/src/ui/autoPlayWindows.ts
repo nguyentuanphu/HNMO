@@ -451,7 +451,7 @@ export class AutoPlaySettingsWindow {
       onSelectTab: (tab) => { this.selectTab(tab); this.refresh(); },
       onOpenSkillPicker: (slot) => { this.slotClick(slot); this.refresh(); },
       onClearSkillSlot: (slot) => { this.slotClear(slot); this.refresh(); },
-      onResetAll: () => { this.initConfig(); this.refresh(); },
+      onResetAll: () => { this.hnmoTabs?.resetToDefaults(); this.refresh(); },
       onAutoPickSkills: this.options.onAutoPickSkills,
       onGoToTown: () => this.close(),
       onMessage: this.options.onMessage,
