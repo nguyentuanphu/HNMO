@@ -21,9 +21,13 @@ using System.Threading.Tasks;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.GameplayRules;
+using HNMO.GameLogic.PlugIns.ResetOptions;
+using HNMO.GameLogic.PlugIns.Vip;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
+using HNMO.Persistence.Worlds;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Operations;
@@ -2219,6 +2223,209 @@ public sealed class SetupWizardService : ISetupWizardService
         return [];
     }
 
+    /// <inheritdoc />
+    public (string DifficultyPresetId, string ShopPresetId, string DefaultSeason) LoadInitialChoices()
+    {
+        var difficultyId = ConfigHelperPresetService.ProgressionPresets[0].Id;
+        var shopId = ConfigHelperPresetService.ShopVipPresets[0].Id;
+        var defaultSeason = HnmoSeasonInstance.SeasonSix;
+
+        if (this.ResolveSharedChecklistPath() is { } path && File.Exists(path))
+        {
+            try
+            {
+                if (JsonNode.Parse(File.ReadAllText(path)) is JsonObject root)
+                {
+                    if (root["progressionPresetId"]?.GetValue<string>() is { } savedProg
+                        && ConfigHelperPresetService.ProgressionPresets.Any(p => string.Equals(p.Id, savedProg, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        difficultyId = savedProg;
+                    }
+
+                    if (root["shopVipPresetId"]?.GetValue<string>() is { } savedShop
+                        && ConfigHelperPresetService.ShopVipPresets.Any(p => string.Equals(p.Id, savedShop, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        shopId = savedShop;
+                    }
+
+                    if (root["defaultSeason"]?.GetValue<string>() is { } savedSeason
+                        && HnmoSeasonInstance.TryParse(savedSeason, out var canonicalSaved))
+                    {
+                        defaultSeason = canonicalSaved;
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+            {
+                this._logger.LogDebug(ex, "Could not read initial choices from shared checklist.");
+            }
+        }
+
+        if (this._services.GetService<WorldRegistryService>() is { } worldRegistry)
+        {
+            var worlds = worldRegistry.GetWorlds();
+            var defaultWorld = worlds.FirstOrDefault(w => w.IsDefault)
+                ?? worlds.FirstOrDefault(w => string.Equals(w.WorldId, "main", StringComparison.OrdinalIgnoreCase));
+            if (defaultWorld is not null)
+            {
+                defaultSeason = MapFromWorldSeason(defaultWorld.Season);
+            }
+        }
+
+        return (difficultyId, shopId, defaultSeason);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<string>> ApplyInitialChoicesAsync(
+        string difficultyPresetId,
+        string shopPresetId,
+        string defaultSeason,
+        bool isVi,
+        CancellationToken cancellationToken = default)
+    {
+        var errors = new List<string>();
+        var progressionPreset = ConfigHelperPresetService.ProgressionPresets
+            .FirstOrDefault(p => string.Equals(p.Id, difficultyPresetId?.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (progressionPreset is null)
+        {
+            errors.Add(L(
+                isVi,
+                "Select a valid difficulty preset from ConfigHelperPresetService.",
+                "Hãy chọn một gói độ khó hợp lệ."));
+        }
+
+        var shopPreset = ConfigHelperPresetService.ShopVipPresets
+            .FirstOrDefault(p => string.Equals(p.Id, shopPresetId?.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (shopPreset is null)
+        {
+            errors.Add(L(
+                isVi,
+                "Select a valid shop preset from ConfigHelperPresetService.",
+                "Hãy chọn một gói cửa hàng hợp lệ."));
+        }
+
+        if (!HnmoSeasonInstance.TryParse(defaultSeason, out var canonicalSeason))
+        {
+            errors.Add(L(
+                isVi,
+                "Select a valid default season (s6, s9, classic, or arena).",
+                "Hãy chọn một season mặc định hợp lệ (s6, s9, classic hoặc arena)."));
+        }
+
+        if (errors.Count > 0)
+        {
+            return errors;
+        }
+
+        var isClassic = SetupWizardSeasonsAdapter.IsClassicSeason(canonicalSeason);
+
+        if (this._services.GetService<IPersistenceContextProvider>() is { } persistence)
+        {
+            var pluginOps = this._services.GetService<PluginWriteOperations>();
+            using var context = persistence.CreateNewContext();
+            var gameConfig = (await context.GetAsync<GameConfiguration>(cancellationToken).ConfigureAwait(false)).FirstOrDefault();
+
+            var (_, rateActive, rateSaved) = await PlugInSettings.ReadStoredAsync<RateTuningConfiguration>(
+                persistence,
+                typeof(RateTuningPlugIn),
+                cancellationToken).ConfigureAwait(false);
+            var rateConfig = rateSaved ?? new RateTuningConfiguration();
+
+            var (_, resetActive, resetSaved) = await PlugInSettings.ReadStoredAsync<ResetOptionsConfiguration>(
+                persistence,
+                typeof(ResetOptionsPlugIn),
+                cancellationToken).ConfigureAwait(false);
+            var resetConfig = resetSaved ?? new ResetOptionsConfiguration();
+
+            var progState = new ConfigHelperPresetService.ProgressionState
+            {
+                GameConfiguration = gameConfig,
+                RateTuning = rateConfig,
+                ResetOptions = resetConfig,
+            };
+            var progResult = ConfigHelperPresetService.ApplyProgressionTuning(progState, progressionPreset!.Options, isClassic, isVi);
+            if (!progResult.Success)
+            {
+                errors.Add(progResult.ErrorMessage ?? L(isVi, "Failed to apply difficulty preset.", "Không áp dụng được gói độ khó."));
+                return errors;
+            }
+
+            var (_, vipActive, vipSaved) = await PlugInSettings.ReadStoredAsync<VipConfiguration>(
+                persistence,
+                typeof(VipPlugIn),
+                cancellationToken).ConfigureAwait(false);
+            var vipConfig = vipSaved ?? new VipConfiguration();
+
+            var shopState = new ConfigHelperPresetService.ShopVipState
+            {
+                CashShopConfiguration = gameConfig?.CashShopConfiguration,
+                VipConfiguration = vipConfig,
+            };
+            var shopResult = ConfigHelperPresetService.ApplyShopVipTuning(shopState, shopPreset!.Options, isVi);
+            if (!shopResult.Success)
+            {
+                errors.Add(shopResult.ErrorMessage ?? L(isVi, "Failed to apply shop preset.", "Không áp dụng được gói cửa hàng."));
+                return errors;
+            }
+
+            await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+            if (pluginOps is not null)
+            {
+                await PlugInSettingsEdit.Of(typeof(RateTuningPlugIn), rateSaved, rateActive)
+                    .SaveAsync(persistence, pluginOps, rateConfig, rateActive).ConfigureAwait(false);
+                await PlugInSettingsEdit.Of(typeof(ResetOptionsPlugIn), resetSaved, resetActive)
+                    .SaveAsync(persistence, pluginOps, resetConfig, resetActive).ConfigureAwait(false);
+                await PlugInSettingsEdit.Of(typeof(VipPlugIn), vipSaved, vipActive)
+                    .SaveAsync(persistence, pluginOps, vipConfig, vipActive).ConfigureAwait(false);
+            }
+        }
+
+        if (this._services.GetService<WorldRegistryService>() is { } worldRegistry)
+        {
+            if (worldRegistry.GetWorlds().Count == 0)
+            {
+                worldRegistry.EnsureDefaultWorld([]);
+            }
+
+            var worlds = worldRegistry.GetWorlds();
+            var defaultWorld = worlds.FirstOrDefault(w => w.IsDefault)
+                ?? worlds.FirstOrDefault(w => string.Equals(w.WorldId, "main", StringComparison.OrdinalIgnoreCase))
+                ?? worlds[0];
+            defaultWorld.Season = MapToWorldSeason(canonicalSeason);
+            worldRegistry.UpsertWorld(defaultWorld);
+        }
+
+        var checklist = this.LoadChecklist();
+        checklist.ClassicSelected = isClassic;
+        this.SaveChecklist(checklist);
+
+        if (this.ResolveSharedChecklistPath() is { } path)
+        {
+            var draft = this.LoadPresetChecklist();
+            draft.DefaultSeason = canonicalSeason;
+            this.WriteSharedPresetFields(path, checklist, draft, progressionPreset!.Id, shopPreset!.Id);
+        }
+
+        return [];
+    }
+
+    private static WorldSeason MapToWorldSeason(string canonicalSeason) => canonicalSeason switch
+    {
+        HnmoSeasonInstance.SeasonNine => WorldSeason.Season9,
+        HnmoSeasonInstance.Arena => WorldSeason.Arena,
+        HnmoSeasonInstance.Classic => WorldSeason.Classic,
+        _ => WorldSeason.Season6,
+    };
+
+    private static string MapFromWorldSeason(WorldSeason season) => season switch
+    {
+        WorldSeason.Season9 => HnmoSeasonInstance.SeasonNine,
+        WorldSeason.Arena => HnmoSeasonInstance.Arena,
+        WorldSeason.Classic => HnmoSeasonInstance.Classic,
+        _ => HnmoSeasonInstance.SeasonSix,
+    };
+
     /// <summary>
     /// Creates an isolated <see cref="SetupWizardPresetSession"/> backed by the current
     /// persisted state so preset edits, undo baseline snapshots, and Back/draft cancellation
@@ -2227,7 +2434,12 @@ public sealed class SetupWizardService : ISetupWizardService
     /// <returns>A new isolated preset session.</returns>
     public SetupWizardPresetSession CreatePresetSession() => new(this, this.LoadPresetChecklist());
 
-    private void WriteSharedPresetFields(string path, SetupWizardChecklistState checklist, SetupWizardPresetDraft draft)
+    private void WriteSharedPresetFields(
+        string path,
+        SetupWizardChecklistState checklist,
+        SetupWizardPresetDraft draft,
+        string? progressionPresetId = null,
+        string? shopVipPresetId = null)
     {
         var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
         try
@@ -2249,6 +2461,15 @@ public sealed class SetupWizardService : ISetupWizardService
             root["serverName"] = draft.ServerName;
             root["defaultSeason"] = draft.DefaultSeason;
             root["autoPlayEnabled"] = draft.AutoPlayEnabled;
+            if (!string.IsNullOrWhiteSpace(progressionPresetId))
+            {
+                root["progressionPresetId"] = progressionPresetId;
+            }
+
+            if (!string.IsNullOrWhiteSpace(shopVipPresetId))
+            {
+                root["shopVipPresetId"] = shopVipPresetId;
+            }
 
             File.WriteAllText(temporary, root.ToJsonString());
             RetryWhileHeld(() =>

@@ -46,6 +46,10 @@ public partial class FinishSetup : ComponentBase, IDisposable
     private SetupWizardSmtpTestResult? _smtpTestResult;
     private SetupWizardPlayerGoogleTestResult? _playerGoogleTestResult;
 
+    private string _difficultyPreset = ConfigHelperPresetService.ProgressionPresets[0].Id;
+    private string _shopPreset = ConfigHelperPresetService.ShopVipPresets[0].Id;
+    private string _defaultSeason = HnmoSeasonInstance.SeasonSix;
+
     private string? _playerGoogleCopyMessage;
     private bool _disposed;
 
@@ -152,6 +156,8 @@ public partial class FinishSetup : ComponentBase, IDisposable
 
             // Email starts OFF and collapsed by default unless already enabled in saved settings.
             this._emailExpanded = this._snapshot.NetworkAndMail.SmtpEnabled;
+
+            (this._difficultyPreset, this._shopPreset, this._defaultSeason) = this.WizardService.LoadInitialChoices();
 
             var initialStep = this.StepQuery is >= 1 and <= 5
                 ? this.StepQuery.Value
@@ -299,6 +305,17 @@ public partial class FinishSetup : ComponentBase, IDisposable
             if (brandErrors.Count > 0)
             {
                 this._errors.AddRange(brandErrors);
+                return;
+            }
+
+            var choiceErrors = await this.WizardService.ApplyInitialChoicesAsync(
+                this._difficultyPreset,
+                this._shopPreset,
+                this._defaultSeason,
+                IsVi).ConfigureAwait(true);
+            if (choiceErrors.Count > 0)
+            {
+                this._errors.AddRange(choiceErrors);
                 return;
             }
 

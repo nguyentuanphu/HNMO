@@ -7,6 +7,8 @@ namespace HNMO.GameLogic.PlayerActions.Trade;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.SeasonNineSystems;
+using HNMO.GameLogic.SeasonRules;
 using HNMO.GameLogic.Views.Trade;
 using HNMO.Persistence;
 
@@ -274,6 +276,9 @@ public class TradeButtonAction : BaseTradeAction
                 return TradeResult.FailedByFullInventory;
             }
 
+            IncrementPentagramTradeCounts(traderItems);
+            IncrementPentagramTradeCounts(tradePartnerItems);
+
             if (itemContext is IAtomicTradeContext atomicTradeContext
                 && ActualStorageOf(trader.Inventory?.ItemStorage) is { } traderStorage
                 && ActualStorageOf(tradingPartner.Inventory?.ItemStorage) is { } partnerStorage
@@ -437,7 +442,7 @@ public class TradeButtonAction : BaseTradeAction
             }
         }
 
-        var notTradable = items.FirstOrDefault(item => item.Definition is { IsTradable: false });
+        var notTradable = items.FirstOrDefault(item => item.Definition is { IsTradable: false } || !CanTradePentagramItem(item));
         if (notTradable is null)
         {
             return true;
@@ -449,6 +454,31 @@ public class TradeButtonAction : BaseTradeAction
             notTradable);
         await this.SendMessageAsync(trader, nameof(PlayerMessage.ItemCannotBeTraded)).ConfigureAwait(false);
         return false;
+    }
+
+    internal static Func<(string SeasonKey, HNMO.Integrity.EffectiveFeaturePolicyState Policy, SeasonRules.S6S9QuirksConfig Config)>? PentagramRulesOverrideForTests { get; set; }
+
+    private static bool CanTradePentagramItem(Item item)
+    {
+        if (!Pentagram.IsPentagram(item.Definition))
+        {
+            return true;
+        }
+
+        var (seasonKey, policy, s6S9Cfg) = PentagramRulesOverrideForTests?.Invoke()
+            ?? (HNMO.Interfaces.HnmoSeasonInstance.Current, DeveloperHub.EvaluateFeaturePolicy(), LiveReload.QuirksAndFunSettingsStore.Load().S6S9Quirks);
+        return S6S9QuirksEvaluator.CanTradePentagram(seasonKey, policy, s6S9Cfg, Pentagram.ReadTradeCount(item));
+    }
+
+    private static void IncrementPentagramTradeCounts(IEnumerable<Item> items)
+    {
+        foreach (var item in items)
+        {
+            if (Pentagram.IsPentagram(item.Definition))
+            {
+                Pentagram.IncrementTradeCount(item);
+            }
+        }
     }
 
     private void CallPlugIn(IEnumerable<Item> items, ITrader source, ITrader target)
