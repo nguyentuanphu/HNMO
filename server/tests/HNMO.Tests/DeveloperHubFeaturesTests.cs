@@ -31,6 +31,27 @@ public sealed class DeveloperHubFeaturesTests
         ["map-studio:enabled"] = true,
     };
 
+    private string? _previousHubEnv;
+    private string? _previousStateFile;
+
+    /// <summary>Sets a mock Hub URL and isolated state file for each test.</summary>
+    [SetUp]
+    public void SetUp()
+    {
+        this._previousHubEnv = Environment.GetEnvironmentVariable("HNMO_DEVELOPER_HUB");
+        this._previousStateFile = DeveloperHub.StateFile;
+        Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "https://hub.example");
+        DeveloperHub.StateFile = Path.Combine(Path.GetTempPath(), $"hnmo-hub-test-{Guid.NewGuid():N}", "hub.json");
+    }
+
+    /// <summary>Restores the previous Hub environment variable and state file.</summary>
+    [TearDown]
+    public void TearDown()
+    {
+        Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", this._previousHubEnv);
+        DeveloperHub.StateFile = this._previousStateFile;
+    }
+
     private sealed class StubHandler : HttpMessageHandler
     {
         public List<string> Requests { get; } = [];
