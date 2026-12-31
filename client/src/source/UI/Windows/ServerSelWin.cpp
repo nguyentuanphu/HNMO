@@ -1128,13 +1128,7 @@ void CServerSelWin::QueueThemeForRealm(GameLogic::SeasonNine::RealmKey realm)
     }
     else if (UI::RmlBridge::GetActiveThemeName() == "s9")
     {
-        std::string restored = UI::RmlBridge::ResolvePlayerThemeName(
-            StringUtils::WideToNarrow(GameConfig::GetInstance().GetRmlTheme().c_str()));
-        if (restored.empty() || restored == "s9")
-        {
-            restored = "legacy";
-        }
-        m_pendingThemeName = std::move(restored);
+        m_pendingThemeName = UI::RmlBridge::ResolveSavedPlayerThemeName();
         m_pendingThemeGeneration = cache.Generation();
     }
 }
@@ -1348,6 +1342,14 @@ bool CServerSelWin::Update()
                             {
                                 g_ErrorReport.Write(L"> S9 interface pack import failed: %hs\r\n",
                                                     job->s9Import.errorCode.c_str());
+                            }
+                            if (g_pSystemLogBox != nullptr)
+                            {
+                                g_pSystemLogBox->AddText(
+                                    IsVietnameseLocale()
+                                        ? L"Không thể tải giao diện Season 9; tạm dùng giao diện mặc định."
+                                        : L"Could not load Season 9 interface pictures; using default interface.",
+                                    mu::ui::window::TYPE_SYSTEM_MESSAGE);
                             }
                         }
                     }

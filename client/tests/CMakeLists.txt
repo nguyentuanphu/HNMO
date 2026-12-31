@@ -41,6 +41,7 @@ endif()
 # execution charset stays UTF-16 (Windows wchar_t).
 if(MSVC)
     target_compile_options(mu_test_main PUBLIC /utf-8)
+    target_compile_definitions(mu_test_main PUBLIC DOCTEST_CONFIG_NO_EXCEPTIONS_BUT_WITH_ALL_ASSERTS)
 endif()
 
 # Longest one TEST_CASE may run before ctest stops it and reports it as
