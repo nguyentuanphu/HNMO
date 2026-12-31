@@ -743,10 +743,6 @@ namespace MUHelper
             CHARACTER* pTarget = &CharactersClient[iIndex];
             if (pTarget->Dead > 0 || !pTarget->Object.Live)
             {
-                if (m_bActive)
-                {
-                    HnmoState().Stats().kills++;
-                }
                 DeleteTarget(iMonsterId);
             }
         }
@@ -1647,7 +1643,13 @@ namespace MUHelper
             {
                 if (WalkToCell(m_trip.returnX, m_trip.returnY) == 2)
                 {
-                    advance(TripStep::Restart, "restart");
+                    m_trip = {};
+                    HnmoState().SetOnTrip(false);
+                    EmitAlert(
+                        L"Auto play stopped: path back to the hunting spot is blocked.",
+                        L"Tự động đã dừng: đường quay lại bãi săn bị chặn.");
+                    Stop();
+                    return true;
                 }
             }
             return true;
@@ -2397,19 +2399,37 @@ namespace MUHelper
         _itemsLock.unlock();
     }
 
+    void CMuHelper::RecordOwnKill(int /*targetKey*/)
+    {
+        if (m_bActive)
+        {
+            HnmoState().Stats().kills++;
+        }
+    }
+
+    void CMuHelper::RecordBagItemReceived(const ITEM* item)
+    {
+        if (!m_bActive || item == nullptr)
+        {
+            return;
+        }
+
+        if (GameLogic::Items::IsJewelItem(item)
+            || item->AncientDiscriminator != 0
+            || (item->ExcellentFlags & 0x3F) != 0)
+        {
+            HnmoState().Stats().rarePickups++;
+        }
+    }
+
     void CMuHelper::DeleteItem(int iItemId)
     {
         _itemsLock.lock();
         m_setItems.erase(iItemId);
         m_itemRetryAt.erase(iItemId);
         m_itemPickupRequests.erase(iItemId);
-        const bool countedRare = (m_rarePickupRequested.erase(iItemId) > 0);
+        m_rarePickupRequested.erase(iItemId);
         _itemsLock.unlock();
-
-        if (countedRare && m_bActive)
-        {
-            HnmoState().Stats().rarePickups++;
-        }
 
         if (iItemId == m_iCurrentItem)
         {

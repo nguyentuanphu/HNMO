@@ -56,6 +56,12 @@ public:
     // One helper step at `now`; TimerProc passes the current time.
     void Tick(std::chrono::steady_clock::time_point now);
 
+    // Records a kill confirmed by the server as belonging to Hero while auto play is active.
+    void RecordOwnKill(int targetKey);
+
+    // Records a rare item confirmed by the server as placed into Hero's inventory while auto play is active.
+    void RecordBagItemReceived(const ITEM* item);
+
     struct HnmoTestHooks
     {
         std::function<int()> findHealingPotionSlot;

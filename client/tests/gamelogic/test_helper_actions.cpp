@@ -1155,7 +1155,8 @@ TEST_CASE("HnmoState Stats tracks elapsedMs, kills, expGained, zenGained, and ra
     fixture.machine.Gold = 5000;
     fixture.Tick();
 
-    // Advance time, kill a monster, gain exp and zen, and pick up a rare jewel drop.
+    // Advance time, another player kills the monster (must NOT count), then Hero gets an own kill,
+    // gain exp and zen, drop vanishes without entering bag (must NOT count), then rare item enters bag.
     fixture.now += std::chrono::milliseconds(1250);
     fixture.characters[0].Dead = 1;
     fixture.machine.Character.Experience = 1450;
@@ -1172,8 +1173,14 @@ TEST_CASE("HnmoState Stats tracks elapsedMs, kills, expGained, zenGained, and ra
     MUHelper::g_MuHelper.AddItem(DropSlot, {HeroTile, HeroRow});
 
     MUHelper::g_MuHelper.Tick(fixture.now);
-    // Simulate server removing the picked-up drop.
+    // Drop disappears from ground without entering Hero's bag -> rarePickups stays 0.
     MUHelper::g_MuHelper.DeleteItem(DropSlot);
+    CHECK(MUHelper::HnmoState().Stats().kills == 0);
+    CHECK(MUHelper::HnmoState().Stats().rarePickups == 0);
+
+    // Server confirms Hero's own kill and rare item placed into Hero's inventory.
+    MUHelper::g_MuHelper.RecordOwnKill(fixture.characters[0].Key);
+    MUHelper::g_MuHelper.RecordBagItemReceived(&drop.Item);
 
     const auto& stats = MUHelper::HnmoState().Stats();
     CHECK(stats.elapsedMs >= 1500);
@@ -1181,6 +1188,75 @@ TEST_CASE("HnmoState Stats tracks elapsedMs, kills, expGained, zenGained, and ra
     CHECK(stats.expGained == 450);
     CHECK(stats.zenGained == 800);
     CHECK(stats.rarePickups == 1);
+}
+
+TEST_CASE("HnmoState WalkBack stops with alert when return path is blocked [helper_actions]")
+{
+    HnmoPartAStateGuard guard;
+    auto pol = MUHelper::HnmoState().Policy();
+    pol.extrasTown.allowed = true;
+    MUHelper::HnmoState().SetPolicyForTesting(pol);
+
+    HelperActionFixture fixture;
+    int currentMap = 2;
+    bool shopOpen = false;
+    int hpPotions = 0;
+    bool restarted = false;
+    std::vector<std::wstring> alerts;
+
+    MUHelper::g_MuHelper.SetTestHooksForTesting({
+        .findHealingPotionSlot = [&hpPotions] { return hpPotions > 0 ? 1 : -1; },
+        .isBagFull = [] { return false; },
+        .currentMap = [&currentMap] { return currentMap; },
+        .walkToWithResult = [&fixture, &currentMap](int x, int y) {
+            // In town (map 0): reach seller; back on hunting map (map 2): path is blocked (returns 2).
+            if (currentMap == 0)
+            {
+                fixture.hero.PositionX = x;
+                fixture.hero.PositionY = y;
+                return 0;
+            }
+            return 2;
+        },
+        .warpToMap = [&currentMap](int mapId) {
+            currentMap = mapId;
+            return true;
+        },
+        .countHealingPotions = [&hpPotions] { return hpPotions; },
+        .isShopOpen = [&shopOpen] { return shopOpen; },
+        .talkToSeller = [&shopOpen] {
+            shopOpen = true;
+            return true;
+        },
+        .findShopHealingPotionSlot = [] { return 3; },
+        .buyItem = [&hpPotions](int) { hpPotions++; },
+        .closeShop = [&shopOpen] { shopOpen = false; },
+        .restartHelper = [&restarted] { restarted = true; },
+        .stopHelper = [] {},
+        .onAlert = [&alerts](const std::wstring& msg) { alerts.push_back(msg); },
+    });
+
+    auto& s = MUHelper::HnmoState().Settings();
+    s.returnWhenOutOfPotions = true;
+    s.sellJunk = false;
+    s.potionsToBuy = 1;
+    s.manaPotionsToBuy = 0;
+
+    fixture.now += std::chrono::milliseconds(100);
+    MUHelper::g_MuHelper.Tick(fixture.now);
+    REQUIRE(MUHelper::HnmoState().OnTrip());
+
+    for (int i = 0; i < 20 && MUHelper::HnmoState().OnTrip(); ++i)
+    {
+        fixture.now += std::chrono::milliseconds(2100);
+        MUHelper::g_MuHelper.Tick(fixture.now);
+    }
+
+    CHECK(!MUHelper::HnmoState().OnTrip());
+    CHECK(!restarted);
+    CHECK(std::any_of(alerts.begin(), alerts.end(), [](const std::wstring& a) {
+        return a.find(L"blocked") != std::wstring::npos;
+    }));
 }
 
 TEST_CASE("HnmoState Stats counts Master_Level_Data experience when normal Experience stands still [helper_actions]")
