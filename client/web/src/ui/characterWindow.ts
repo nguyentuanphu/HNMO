@@ -546,9 +546,7 @@ export class CharacterWindow {
     model.levelup_point_text = stats.levelUpPoints > 0
       ? (this.doc?.seasonNine
         ? s9PointText
-        : (currentLanguage() === 'vi'
-          ? `+ Cộng điểm (${formatNumber(stats.levelUpPoints)})`
-          : `+ Add Stats (${formatNumber(stats.levelUpPoints)})`))
+        : `${localText('+ Add Stats')} (${formatNumber(stats.levelUpPoints)})`)
       : '';
     model.exp_text = localText(format(T.EXPI64dI64d, stats.experience, stats.nextExperience));
     const hasFruitActivity = stats.usedFruitPoints > 0 || stats.usedNegativeFruitPoints > 0;
@@ -577,10 +575,8 @@ export class CharacterWindow {
       statLine(localText(text), source, hint);
     const { damage } = sheet;
     const dmgText = damage.rating > 0
-      ? (currentLanguage() === 'vi'
-        ? `Sát thương (tỉ lệ): ${formatNumber(damage.min)}~${formatNumber(damage.max)} (${formatNumber(damage.rating)})`
-        : format(T.DmgRateDDD, damage.min, damage.max, damage.rating))
-      : format(T.DmgDD, damage.min, damage.max);
+      ? localText(format(T.DmgRateDDD, damage.min, damage.max, damage.rating))
+      : localText(format(T.DmgDD, damage.min, damage.max));
     const strLines = [statLine(dmgText, damage.source, DAMAGE_HINT)];
     if (sheet.attackRatingPK > 0) {
       strLines.push(localLine(sheet.attackRatingPKBonus !== 0 ? format(T.AttackRateDD, sheet.attackRatingPK, sheet.attackRatingPKBonus)
@@ -592,16 +588,12 @@ export class CharacterWindow {
     let defenseText: string;
     if (defense.fullSet) {
       defenseText = defense.rate > 0
-        ? (currentLanguage() === 'vi'
-          ? `Phòng thủ (tỉ lệ): ${formatNumber(defense.value)} (${formatNumber(defense.rate)} +${formatNumber(defense.fullSetRate)})`
-          : format(T.DefenseRateDDD, defense.value, defense.rate, defense.fullSetRate))
-        : format(T.DefenseDD, defense.value, defense.fullSetBase);
+        ? localText(format(T.DefenseRateDDD, defense.value, defense.rate, defense.fullSetRate))
+        : localText(format(T.DefenseDD, defense.value, defense.fullSetBase));
     } else {
       defenseText = defense.rate > 0
-        ? (currentLanguage() === 'vi'
-          ? `Phòng thủ (tỉ lệ): ${formatNumber(defense.value)} (${formatNumber(defense.rate)})`
-          : format(T.DefenseRateDD, defense.value, defense.rate))
-        : format(T.DefenseD, defense.value);
+        ? localText(format(T.DefenseRateDD, defense.value, defense.rate))
+        : localText(format(T.DefenseD, defense.value));
     }
     const wizardSpeed = classIndex === BaseClass.WIZARD || classIndex === BaseClass.SUMMONER;
     model.agi_lines = lines([

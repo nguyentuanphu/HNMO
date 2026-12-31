@@ -5,7 +5,7 @@
 // - s9 (Season 9): bronze & red
 // - arena: follows the active client season
 
-import { addWebStyle, type RmlDocument } from './rml.js';
+import { addWebStyle, compileArtSheet, type RmlDocument } from './rml.js';
 
 export type WindowLookSeason = 's6' | 'classic' | 's9';
 export type WindowLookKind =
@@ -151,30 +151,21 @@ function buildSharedCss(p: WindowLookPalette): string {
   align-items: center !important;
   justify-content: center !important;
   border: 1px solid var(--m3) !important;
-  background: linear-gradient(180deg, var(--a1), var(--a2) 48%, var(--a3) 52%, var(--a2)) !important;
-  background-image: linear-gradient(180deg, var(--a1), var(--a2) 48%, var(--a3) 52%, var(--a2)) !important;
+  background-color: var(--a2) !important;
+  background-position: center !important;
+  background-repeat: no-repeat !important;
+  background-size: contain !important;
   box-shadow: 0 0 0 1px #000, inset 0 1px 0 rgba(255,255,255,.25) !important;
   color: #ffffff !important;
-  font-size: 12px !important;
-  font-weight: 800 !important;
-  line-height: 21px !important;
   text-shadow: 0 1px 2px #000 !important;
 }
 #panel .inv-btn.hidden, #panel .info-btn.hidden { display: none !important; }
-#panel .inv-btn-exit::before { content: "×"; }
-#panel .inv-btn-repair::before { content: "R"; }
-#panel .inv-btn-myshop::before { content: "S"; }
-#panel .inv-btn-expand::before { content: "+"; }
-#panel .info-btn-quest::before { content: "Q"; }
-#panel .info-btn-pet::before { content: "P"; }
-#panel .info-btn-masterlevel::before { content: "M"; }
 #panel .inv-btn-exit, #panel .chainfo-btn-exit, #panel .info-btn-exit { left: 22px !important; }
 #panel .inv-btn-repair, #panel .chainfo-btn-quest, #panel .info-btn-quest { left: 57px !important; }
 #panel .inv-btn-myshop, #panel .chainfo-btn-pet, #panel .info-btn-pet { left: 92px !important; }
 #panel .inv-btn-expand, #panel .chainfo-btn-masterlevel, #panel .info-btn-masterlevel { left: 127px !important; }
-#panel .modern-icon-btn-glyph-px {
-  color: #ffffff !important;
-  text-shadow: 0 1px 2px #000 !important;
+#panel .modern-icon-btn-glyph-px, #panel .btn-exit-label {
+  display: none !important;
 }
 `;
 }
@@ -560,6 +551,28 @@ function cssForKind(kind: WindowLookKind): string {
   }
 }
 
+const BUTTON_ICON_SHEETS = `
+@spritesheet hnmo-btn-exit-sheet { src: "../../../newui_exit_00.tga"; hnmo-btn-exit: 0px 0px 36px 29px; }
+@spritesheet hnmo-btn-repair-sheet { src: "../../../newui_repair_00.tga"; hnmo-btn-repair: 0px 0px 36px 29px; }
+@spritesheet hnmo-btn-expand-sheet { src: "../../../newui_expansion_btn.tga"; hnmo-btn-expand: 0px 0px 36px 29px; }
+@spritesheet hnmo-btn-myshop-open-sheet { src: "../../../newui_Bt_openshop.tga"; hnmo-btn-myshop-open: 0px 0px 36px 29px; }
+@spritesheet hnmo-btn-myshop-close-sheet { src: "../../../newui_Bt_closeshop.tga"; hnmo-btn-myshop-close: 0px 0px 36px 29px; }
+@spritesheet hnmo-btn-quest-sheet { src: "../../../newui_chainfo_btn_quest.tga"; hnmo-btn-quest: 0px 0px 36px 29px; }
+@spritesheet hnmo-btn-pet-sheet { src: "../../../newui_chainfo_btn_pet.tga"; hnmo-btn-pet: 0px 0px 36px 29px; }
+@spritesheet hnmo-btn-master-sheet { src: "../../../newui_chainfo_btn_master.tga"; hnmo-btn-master: 0px 0px 36px 29px; }
+`;
+
+const BUTTON_ICON_RULES = `
+#panel .inv-btn-exit, #panel .chainfo-btn-exit, #panel .info-btn-exit { decorator: image(hnmo-btn-exit); }
+#panel .inv-btn-repair { decorator: image(hnmo-btn-repair); }
+#panel .inv-btn-myshop { decorator: image(hnmo-btn-myshop-open); }
+#panel .inv-btn-myshop.close-mode { decorator: image(hnmo-btn-myshop-close); }
+#panel .inv-btn-expand { decorator: image(hnmo-btn-expand); }
+#panel .chainfo-btn-quest, #panel .info-btn-quest { decorator: image(hnmo-btn-quest); }
+#panel .chainfo-btn-pet, #panel .info-btn-pet { decorator: image(hnmo-btn-pet); }
+#panel .chainfo-btn-masterlevel, #panel .info-btn-masterlevel { decorator: image(hnmo-btn-master); }
+`;
+
 export function applyApprovedWindowLook(
   doc: RmlDocument,
   kind: WindowLookKind,
@@ -573,6 +586,15 @@ export function applyApprovedWindowLook(
   }
   const palette = WINDOW_LOOK_PALETTES[resolveWindowLookSeason(season)];
   addWebStyle(doc, `${buildSharedCss(palette)}\n${cssForKind(kind)}`);
+  if (typeof fetch === 'function') {
+    void compileArtSheet(
+      kind === 'inventory' || kind === 'docked-item' ? 'my_inventory.rcss' : 'character_info.rcss',
+      BUTTON_ICON_SHEETS,
+      BUTTON_ICON_RULES,
+    ).then(({ css }) => {
+      if (css) addWebStyle(doc, css);
+    }).catch(() => {});
+  }
   if (typeof panel.insertAdjacentHTML === 'function' && typeof panel.querySelector === 'function' && !panel.querySelector('.hnmo-approved-frame')) {
     const showHeader = kind !== 'menu' || Boolean(doc.$('#title, .title, .sys-title'));
     panel.insertAdjacentHTML('afterbegin', `${buildApprovedFrameSvg(palette)}${showHeader ? buildApprovedHeadSvg(palette) : ''}`);
