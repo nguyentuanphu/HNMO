@@ -177,7 +177,7 @@ internal class PersonalStorePostgreSqlTests
     [Test]
     public async Task SavesDuringSalesKeepTheMoneyOfBothPlayersAsync()
     {
-        const int sales = 25;
+        const int sales = 50;
         const int buyerMoney = 2 * sales * Price;
         var (seller, buyer, item) = await this.PrepareAsync("test4", "test5", buyerMoney).ConfigureAwait(false);
         using var stop = new CancellationTokenSource();
@@ -222,6 +222,108 @@ internal class PersonalStorePostgreSqlTests
         Assert.That(await this.MoneyAsync("test4").ConfigureAwait(false), Is.EqualTo(seller.Money), "the seller's Zen in the database");
         Assert.That(await this.MoneyAsync("test5").ConfigureAwait(false), Is.EqualTo(buyer.Money), "the buyer's Zen in the database");
         Assert.That(await this.ReceiptsAsync("test5").ConfigureAwait(false), Is.EqualTo(sales));
+    }
+
+    /// <summary>
+    /// Two players buy from each other's personal stores at the exact same moment: deterministic lock ordering prevents
+    /// deadlocks and both sales complete cleanly in PostgreSQL.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task TwoPlayersBuyFromEachOtherAtOnceAsync()
+    {
+        var playerA = await this.LoadAsync("test6").ConfigureAwait(false);
+        var playerB = await this.LoadAsync("test7").ConfigureAwait(false);
+        await this.ClearStoragesAndReceiptsAsync(playerA).ConfigureAwait(false);
+        await this.ClearStoragesAndReceiptsAsync(playerB).ConfigureAwait(false);
+
+        const int initialMoney = 200_000;
+        playerA.Money = initialMoney;
+        playerB.Money = initialMoney;
+
+        var jewelDef = this._configuration.Items.First(d => d.Group == JewelGroup && d.Number == JewelOfBless);
+        var itemA = playerA.PersistenceContext.CreateNew<Item>();
+        itemA.Definition = jewelDef;
+        itemA.Durability = 1;
+        itemA.SetStorePrice(new ShopPrice(Price));
+        Assert.That(await playerA.ShopStorage!.AddItemAsync(StoreSlot, itemA).ConfigureAwait(false), Is.True);
+
+        var itemB = playerB.PersistenceContext.CreateNew<Item>();
+        itemB.Definition = jewelDef;
+        itemB.Durability = 1;
+        itemB.SetStorePrice(new ShopPrice(Price));
+        Assert.That(await playerB.ShopStorage!.AddItemAsync(StoreSlot, itemB).ConfigureAwait(false), Is.True);
+
+        Assert.That(await playerA.SaveProgressAsync().ConfigureAwait(false), Is.True);
+        Assert.That(await playerB.SaveProgressAsync().ConfigureAwait(false), Is.True);
+
+        playerA.ShopStorage.StoreOpen = true;
+        playerB.ShopStorage.StoreOpen = true;
+        await playerA.AddObserverAsync(playerB).ConfigureAwait(false);
+        await playerB.AddObserverAsync(playerA).ConfigureAwait(false);
+        await playerA.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+        await playerB.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+
+        var action = new BuyRequestAction();
+        var bothBuys = Task.WhenAll(
+            Task.Run(() => action.BuyItemAsync(playerA, playerB, StoreSlot).AsTask()),
+            Task.Run(() => action.BuyItemAsync(playerB, playerA, StoreSlot).AsTask()));
+
+        var completed = await Task.WhenAny(bothBuys, Task.Delay(TimeSpan.FromSeconds(15))).ConfigureAwait(false);
+        Assert.That(completed, Is.SameAs(bothBuys), "Mutual personal-store purchases deadlocked.");
+        await bothBuys.ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(playerA.Inventory!.Items, Does.Contain(itemB));
+            Assert.That(playerB.Inventory!.Items, Does.Contain(itemA));
+            Assert.That(playerA.Money, Is.EqualTo(initialMoney));
+            Assert.That(playerB.Money, Is.EqualTo(initialMoney));
+        });
+
+        Assert.That(await this.OwnerOfAsync(itemB.GetId()).ConfigureAwait(false), Is.EqualTo("test6"));
+        Assert.That(await this.OwnerOfAsync(itemA.GetId()).ConfigureAwait(false), Is.EqualTo("test7"));
+        Assert.That(await this.MoneyAsync("test6").ConfigureAwait(false), Is.EqualTo(initialMoney));
+        Assert.That(await this.MoneyAsync("test7").ConfigureAwait(false), Is.EqualTo(initialMoney));
+    }
+
+    /// <summary>
+    /// Verifies that when a sale fails after payment while background saves are running on both players,
+    /// holding both persistence locks prevents a concurrent save from persisting mid-sale Zen without the item.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task SaveFailsAfterPayment_ConcurrentSaveCannotPersistMidSaleMoneyAsync()
+    {
+        const int initialBuyerMoney = 200_000;
+        var (failingProvider, providerProxy) = WrapTradeSaveFailure(this._contextProvider, SaveFailureMode.ThrowBeforeCommit);
+        var (seller, buyer, soldItem, _) = await this.SetupStoreFailureScenarioAsync(failingProvider, initialBuyerMoney, jewelPrice: false).ConfigureAwait(false);
+
+        using var stop = new CancellationTokenSource();
+        var backgroundSaves = new[] { seller, buyer }.Select(p => Task.Run(async () =>
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                await p.SaveProgressAsync().ConfigureAwait(false);
+                await Task.Delay(5, stop.Token).ConfigureAwait(false);
+            }
+        })).ToArray();
+
+        await new BuyRequestAction().BuyItemAsync(buyer, seller, StoreSlot).ConfigureAwait(false);
+        await stop.CancelAsync().ConfigureAwait(false);
+        try
+        {
+            await Task.WhenAll(backgroundSaves).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+
+        Assert.That(providerProxy.CommitCalls, Is.GreaterThanOrEqualTo(1));
+        Assert.That(await this.OwnerOfAsync(soldItem.GetId()).ConfigureAwait(false), Is.EqualTo("test8"));
+        Assert.That(await this.MoneyAsync("test8").ConfigureAwait(false), Is.Zero);
+        Assert.That(await this.MoneyAsync("test9").ConfigureAwait(false), Is.EqualTo(initialBuyerMoney));
+        Assert.That(await this.ReceiptsAsync("test9").ConfigureAwait(false), Is.Zero);
     }
 
     /// <summary>
