@@ -8923,5 +8923,8 @@
   "Checking world availability...": "Đang kiểm tra kết nối thế giới...",
   "Reconnected successfully after connection was lost.": "Đã kết nối lại thành công sau khi gián đoạn.",
   "You were disconnected from the world. Please sign in again.": "Bạn đã mất kết nối khỏi thế giới. Vui lòng đăng nhập lại.",
-  "Connection was closed. Please sign in again.": "Kết nối đã được đóng lại. Vui lòng đăng nhập lại."
+  "Connection was closed. Please sign in again.": "Kết nối đã được đóng lại. Vui lòng đăng nhập lại.",
+  "Type /party with the mouse cursor on the player you would like to invite.": "Chỉ chuột vào người chơi muốn mời và gõ /party.",
+  "You can share more Exp with your party members based on level.": "Bạn có thể chia sẻ thêm kinh nghiệm với thành viên nhóm tùy theo cấp độ.",
+  "Tap a nearby player to target them, or type /party <player name> in chat.": "Chạm vào người chơi ở gần để chọn, hoặc gõ /party <tên người chơi> trong khung chat."
 }
