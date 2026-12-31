@@ -188,6 +188,8 @@ public class OpenWindowsAtDeathTest
         var item = new Item { Definition = new ItemDefinition { Width = 1, Height = 1, IsActive = true } };
         Assert.That(await player.TemporaryStorage!.AddItemAsync(item).ConfigureAwait(false), Is.True, "test setup");
 
+        var inventoryView = Mock.Get(player.ViewPlugIns.GetPlugIn<IUpdateInventoryListPlugIn>()!);
+        inventoryView.Invocations.Clear();
         if (diesInOwnRequest)
         {
             await player.RunPersistenceExclusiveAsync(() => player.KillInstantlyAsync()).ConfigureAwait(false);
