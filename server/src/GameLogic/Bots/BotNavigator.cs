@@ -320,6 +320,12 @@ internal sealed class BotNavigator : AsyncDisposable
     private static readonly TimeSpan StuckTimeout = TimeSpan.FromSeconds(12);
 
     /// <summary>
+    /// How long a follower waits for its next hit while there are monsters near the leader. After that it closes in:
+    /// they stand behind a wall, or the others of the party kill them all before it gets there.
+    /// </summary>
+    private static readonly TimeSpan FollowerFightTimeout = TimeSpan.FromSeconds(5);
+
+    /// <summary>
     /// Stuck timeout when huntable monsters are nearby: much longer, because a bot standing still while
     /// monsters are around is usually just fighting them from one tile. It still eventually fires, which
     /// breaks the rare deadlock of a monster that is in range but cannot be attacked or reached.
@@ -446,6 +452,8 @@ internal sealed class BotNavigator : AsyncDisposable
     private CharacterClass? _warpFloorClass;
     private int _minWarpLevel = FallbackMinWarpLevel;
     private Guid _leaderMapId;
+    private DateTime? _followerIdleSinceUtc;
+    private DateTime _followerLastAttackUtc;
     private DateTimeOffset _leaderOnMapSinceUtc = DateTimeOffset.MinValue;
     private DateTimeOffset _nextEvaluationUtc = DateTimeOffset.MinValue;
     private bool _isHopInProgress;
@@ -954,8 +962,9 @@ internal sealed class BotNavigator : AsyncDisposable
     /// independent hunting grounds - the leader decides where the party hunts.
     /// </summary>
     /// <remarks>
-    /// Two cases close in regardless of monsters: a follower in the safezone, where it cannot fight, and
-    /// a follower further than <see cref="FollowerLeashDistance"/> from its leader.
+    /// Three cases close in regardless of monsters: a follower in the safezone, where it cannot fight,
+    /// a follower further than <see cref="FollowerLeashDistance"/> from its leader, and one which has not
+    /// landed a hit for <see cref="FollowerFightTimeout"/>.
     /// </remarks>
     /// <param name="map">The map of the bot and its leader.</param>
     /// <param name="leader">The party leader.</param>
@@ -992,7 +1001,14 @@ internal sealed class BotNavigator : AsyncDisposable
                       && m.SummonedBy is null
                       && (assistingHumanParty || judge.IsSafe(m.Definition))
                       && BotFairnessRules.IsTargetAllowedForBot(this._player, m.Definition, m));
-        if (monsterNearLeader && distanceToLeader <= FollowerLeashDistance)
+        if (this._followerIdleSinceUtc is null || this._followerLastAttackUtc != this._player.LastAttackUtc || distanceToLeader <= PartyRegroupDistance)
+        {
+            this._followerIdleSinceUtc = this.UtcNow;
+            this._followerLastAttackUtc = this._player.LastAttackUtc;
+        }
+
+        var isFighting = this.UtcNow - this._followerIdleSinceUtc < FollowerFightTimeout;
+        if (monsterNearLeader && isFighting && distanceToLeader <= FollowerLeashDistance)
         {
             // Something fightable near the leader: hold position and let the combat handler engage,
             // even when drifted out to hunting range - walking back now would interrupt the fight.

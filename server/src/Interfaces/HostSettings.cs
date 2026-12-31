@@ -283,6 +283,12 @@ public sealed class HostSettings
     public bool ClassicEnabled { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether Hub-to-Host Remote Admin Panel control (<c>RemoteAdmin:Enabled</c>, i514) is enabled.
+    /// Defaults to <see langword="false"/> (opt-in consent-once).
+    /// </summary>
+    public bool RemoteAdminEnabled { get; set; }
+
+    /// <summary>
     /// Gets or sets canonical season keys (<c>s6</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>) hidden from player-facing
     /// listings (<c>/api/website/launcher-info</c>) and marked <c>visible: false</c> in HVR status without locking host controls.
     /// </summary>
