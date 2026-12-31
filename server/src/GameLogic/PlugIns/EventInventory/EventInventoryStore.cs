@@ -4,9 +4,11 @@
 
 namespace HNMO.GameLogic.PlugIns.EventInventory;
 
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Nito.AsyncEx;
 using HNMO.DataModel;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
@@ -71,6 +73,9 @@ public static class EventInventoryStore
     public const string WithdrawKind = "event-inventory-withdraw";
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = false };
+    private static readonly ConcurrentDictionary<Guid, AsyncLock> CharacterLocks = new();
+
+    private static AsyncLock LockFor(Guid characterId) => CharacterLocks.GetOrAdd(characterId, static _ => new AsyncLock());
 
     /// <summary>Gets or sets the UTC clock delegate (tests).</summary>
     public static Func<DateTime> UtcNow { get; set; } = () => DateTime.UtcNow;
@@ -145,6 +150,7 @@ public static class EventInventoryStore
         var snapshot = GremoryCaseItem.From(item);
         var key = CharacterKey(characterId);
 
+        using var characterLock = await LockFor(characterId).LockAsync().ConfigureAwait(false);
         using var context = persistence.CreateNewPlayerContext(configuration);
         var rows = await context.GetPendingAssetOperationsAsync(accountId).ConfigureAwait(false);
         var (existing, unreadableCount) = FilterEntriesWithHealth(rows, characterId, realm, gameContext?.LoggerFactory?.CreateLogger(typeof(EventInventoryStore).FullName!));
@@ -237,6 +243,7 @@ public static class EventInventoryStore
                 return;
             }
 
+            using var characterLock = await LockFor(character.Id).LockAsync().ConfigureAwait(false);
             var realm = CurrentRealm();
             var rows = await player.PersistenceContext.GetPendingAssetOperationsAsync(accountId).ConfigureAwait(false);
             var (existing, unreadableCount) = FilterEntriesWithHealth(rows, character.Id, realm, player.Logger);
@@ -261,8 +268,10 @@ public static class EventInventoryStore
                 Item = snapshot,
             };
 
+            // Remove from bag before committing the AssetOperation row, but only mark the Item row
+            // as deleted AFTER the commit succeeds so a refused save can never delete the item on
+            // the player's next normal save.
             await inventory.RemoveItemAsync(item).ConfigureAwait(false);
-            await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
             var detail = JsonSerializer.Serialize(record, JsonOptions);
             var hash = HashOf($"{entryId:N}|{character.Id:N}|{realm}|{slot}|{serial:N}|{snapshot.Group}:{snapshot.Number}");
             var request = new AssetOperationRequest(entryId, accountId, Kind, hash, "bag", detail, [], CharacterKey(character.Id), 1);
@@ -299,6 +308,9 @@ public static class EventInventoryStore
                 result = new(false, entryId, null, "dbError");
                 return;
             }
+
+            await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
+            await player.SaveProgressAsync().ConfigureAwait(false);
 
             ItemTraceHelper.RecordMove(item, "BagToEventInventory", player, details: $"EventSlot={slot}");
             await player.InvokeViewPlugInAsync<IItemRemovedPlugIn>(p => p.RemoveItemAsync(mainBagSlot)).ConfigureAwait(false);

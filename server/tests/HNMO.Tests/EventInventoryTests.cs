@@ -289,6 +289,95 @@ public class EventInventoryTests
         });
     }
 
+    [Test]
+    public async ValueTask ConcurrentAddItemsAllocateDistinctSlotsAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        EnablePlugin(player);
+        var accountId = EnsurePersistentAccountId(player);
+        var characterId = player.SelectedCharacter!.Id;
+        var def = RegisterSword(player);
+
+        var t1 = EventInventoryStore.AddItemAsync(
+            player.GameContext.PersistenceContextProvider,
+            player.GameContext.Configuration,
+            accountId,
+            characterId,
+            CreateItem(def, level: 1),
+            source: "event",
+            gameContext: player.GameContext).AsTask();
+        var t2 = EventInventoryStore.AddItemAsync(
+            player.GameContext.PersistenceContextProvider,
+            player.GameContext.Configuration,
+            accountId,
+            characterId,
+            CreateItem(def, level: 2),
+            source: "event",
+            gameContext: player.GameContext).AsTask();
+
+        var results = await Task.WhenAll(t1, t2).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(results[0].Succeeded, Is.True);
+            Assert.That(results[1].Succeeded, Is.True);
+            Assert.That(results[0].Slot, Is.Not.EqualTo(results[1].Slot));
+        });
+    }
+
+    [Test]
+    public async ValueTask CorruptRowReservesSlotAndRefusedSaveKeepsItemInBagAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        EnablePlugin(player);
+        var accountId = EnsurePersistentAccountId(player);
+        var characterId = player.SelectedCharacter!.Id;
+        var def = RegisterSword(player);
+
+        // 1. Insert an unreadable row: AddItemAsync must fail closed with "corruptEntry" instead of reusing a slot.
+        using (var ctx = player.GameContext.PersistenceContextProvider.CreateNewPlayerContext(player.GameContext.Configuration))
+        {
+            var req = new AssetOperationRequest(
+                Guid.NewGuid(),
+                accountId,
+                EventInventoryStore.Kind,
+                "corrupt-hash",
+                "test",
+                "{not-json",
+                [],
+                EventInventoryStore.CharacterKey(characterId),
+                1);
+            await ctx.SaveChangesWithAssetOperationAsync(req).ConfigureAwait(false);
+        }
+
+        var blocked = await EventInventoryStore.AddItemAsync(
+            player.GameContext.PersistenceContextProvider,
+            player.GameContext.Configuration,
+            accountId,
+            characterId,
+            CreateItem(def, level: 1),
+            source: "event",
+            gameContext: player.GameContext).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(blocked.Succeeded, Is.False);
+            Assert.That(blocked.Error, Is.EqualTo("corruptEntry"));
+        });
+
+        // 2. When MoveFromMainBagAsync fails (e.g. corruptEntry), the item stays in slot 12 and survives a normal save.
+        var bagItem = CreateItem(def, level: 3);
+        var serial = Guid.NewGuid();
+        bagItem.Serial = serial;
+        await player.Inventory!.AddItemAsync(12, bagItem).ConfigureAwait(false);
+
+        var refused = await EventInventoryStore.MoveFromMainBagAsync(player, mainBagSlot: 12).ConfigureAwait(false);
+        Assert.That(refused.Succeeded, Is.False);
+        Assert.That(await player.SaveProgressAsync().ConfigureAwait(false), Is.True);
+
+        var kept = player.Inventory.GetItem(12);
+        Assert.That(kept, Is.Not.Null);
+        Assert.That(kept!.Serial, Is.EqualTo(serial));
+    }
+
     private static Guid EnsurePersistentAccountId(Player player)
     {
         var account = player.PersistenceContext.CreateNew<Account>();
