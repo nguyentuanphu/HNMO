@@ -47,6 +47,11 @@ public interface IGiftItemStore
     /// <param name="serial">The item serial.</param>
     /// <returns>The tag if found.</returns>
     GiftItemTag? TryGet(Guid serial);
+
+    /// <summary>Returns all registered serials whose <see cref="GiftItemTag.Source"/> starts with <paramref name="sourcePrefix"/>.</summary>
+    /// <param name="sourcePrefix">The source prefix to match.</param>
+    /// <returns>Matching item serials.</returns>
+    IReadOnlyList<Guid> GetSerialsBySourcePrefix(string sourcePrefix) => [];
 }
 
 /// <summary>
@@ -218,6 +223,12 @@ public static class GiftItemRegistry
         return updated;
     }
 
+    /// <summary>Returns all registered item serials whose <see cref="GiftItemTag.Source"/> starts with <paramref name="sourcePrefix"/>.</summary>
+    /// <param name="sourcePrefix">The source prefix.</param>
+    /// <returns>Matching item serials.</returns>
+    public static IReadOnlyList<Guid> GetSerialsBySourcePrefix(string sourcePrefix)
+        => string.IsNullOrEmpty(sourcePrefix) ? [] : _store.GetSerialsBySourcePrefix(sourcePrefix);
+
     private sealed class InMemoryGiftItemStore : IGiftItemStore
     {
         private readonly ConcurrentDictionary<Guid, GiftItemTag> _tags = new();
@@ -225,6 +236,12 @@ public static class GiftItemRegistry
         public void Upsert(GiftItemTag tag) => this._tags[tag.Serial] = tag;
 
         public GiftItemTag? TryGet(Guid serial) => this._tags.TryGetValue(serial, out var tag) ? tag : null;
+
+        public IReadOnlyList<Guid> GetSerialsBySourcePrefix(string sourcePrefix)
+            => this._tags.Values
+                .Where(t => t.Source.StartsWith(sourcePrefix, StringComparison.Ordinal))
+                .Select(t => t.Serial)
+                .ToArray();
 
         public void Clear() => this._tags.Clear();
     }
