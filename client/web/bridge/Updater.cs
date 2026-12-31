@@ -257,6 +257,24 @@ internal sealed class HnmoUpdater
             f.Path.StartsWith("app/", StringComparison.OrdinalIgnoreCase)
             || string.Equals(f.Path, "HNMO Server.exe", StringComparison.OrdinalIgnoreCase));
 
+    internal static bool IsTidyManifestFile(string? manifestPath)
+    {
+        if (string.IsNullOrWhiteSpace(manifestPath) || !File.Exists(manifestPath))
+        {
+            return false;
+        }
+
+        try
+        {
+            var parsed = JsonSerializer.Deserialize<UpdateManifest>(File.ReadAllText(manifestPath));
+            return parsed is not null && IsTidyManifest(parsed);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>
     /// Resolves the persistent data directory (<c>save/</c> or <c>data/</c>) without ever doubling or moving
     /// an existing <c>save/</c> folder during an old-to-new transition.
@@ -269,13 +287,31 @@ internal sealed class HnmoUpdater
             return save;
         }
 
-        var data = Path.Combine(root, "data");
-        if (Directory.Exists(data) || IsTidyLayout(root))
+        return IsTidyLayout(root) ? Path.Combine(root, "data") : save;
+    }
+
+    /// <summary>Resolves the default persistent data directory relative to <see cref="AppContext.BaseDirectory"/> for CLI commands.</summary>
+    internal static string DefaultDataDirFromBaseDirectory()
+    {
+        foreach (var candidate in new[]
         {
-            return data;
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..")),
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..")),
+        })
+        {
+            var save = Path.Combine(candidate, "save");
+            if (Directory.Exists(save))
+            {
+                return save;
+            }
+
+            if (IsTidyLayout(candidate))
+            {
+                return Path.Combine(candidate, "data");
+            }
         }
 
-        return save;
+        return Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "save"));
     }
 
     /// <summary>Resolves the installed <c>manifest.json</c> path (<c>app/manifest.json</c> in tidy layout, else <c>manifest.json</c>).</summary>
@@ -379,6 +415,14 @@ internal sealed class HnmoUpdater
     /// <param name="relative">The manifest's path.</param>
     /// <returns>The full path, or <c>null</c> for one that would leave the folder or touch the save game.</returns>
     public static string? SafePath(string root, string relative)
+        => SafePath(root, relative, protectTidyData: IsTidyLayout(root));
+
+    /// <summary>A path of a manifest is inside the HNMO folder and not in its protected data folders.</summary>
+    /// <param name="root">The HNMO folder.</param>
+    /// <param name="relative">The manifest's path.</param>
+    /// <param name="protectTidyData">Whether to protect tidy server subfolders under <c>data/</c> (<c>pgdata</c>, <c>backups</c>, <c>updates</c>, <c>logs</c>, <c>config</c>); <c>data/packs</c> remains updatable.</param>
+    /// <returns>The full path, or <c>null</c> for one that would leave the folder or touch protected data.</returns>
+    public static string? SafePath(string root, string relative, bool protectTidyData)
     {
         // Drive, UNC, alternate data streams, backslashes, '..', device names and the save folder (any letter case) are
         // refused by UpdatePaths before the path is ever combined with the folder.
@@ -390,16 +434,44 @@ internal sealed class HnmoUpdater
         var full = Path.GetFullPath(Path.Combine(root, relative));
         var rootFull = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         var save = rootFull + "save" + Path.DirectorySeparatorChar;
-        var data = rootFull + "data" + Path.DirectorySeparatorChar;
         var saveExact = rootFull + "save";
+        if (!full.StartsWith(rootFull, StringComparison.Ordinal)
+            || full.StartsWith(save, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(full, saveExact, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        if (protectTidyData && IsProtectedDataPath(rootFull, full))
+        {
+            return null;
+        }
+
+        return full;
+    }
+
+    internal static bool IsProtectedDataPath(string rootFull, string fullPath)
+    {
         var dataExact = rootFull + "data";
-        return full.StartsWith(rootFull, StringComparison.Ordinal)
-            && !full.StartsWith(save, StringComparison.OrdinalIgnoreCase)
-            && !full.StartsWith(data, StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(full, saveExact, StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(full, dataExact, StringComparison.OrdinalIgnoreCase)
-            ? full
-            : null;
+        if (string.Equals(fullPath, dataExact, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var dataPrefix = dataExact + Path.DirectorySeparatorChar;
+        if (!fullPath.StartsWith(dataPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var rest = fullPath[dataPrefix.Length..].TrimEnd(Path.DirectorySeparatorChar);
+        var sepIndex = rest.IndexOf(Path.DirectorySeparatorChar);
+        var firstSegment = sepIndex >= 0 ? rest[..sepIndex] : rest;
+        return string.Equals(firstSegment, "pgdata", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(firstSegment, "backups", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(firstSegment, "updates", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(firstSegment, "logs", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(firstSegment, "config", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>The state for the admin panel; asks the hub for the offered version when asked to.</summary>
@@ -986,7 +1058,7 @@ internal sealed class HnmoUpdater
             {
                 var path = item.TryGetProperty("path", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
                 var sha = item.TryGetProperty("sha256", out var s) && s.ValueKind == JsonValueKind.String ? s.GetString() : null;
-                if (string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(sha) || SafePath(this._root, path) is null)
+                if (string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(sha) || SafePath(this._root, path, protectTidyData: false) is null)
                 {
                     this.RefuseOffer($"the offer names an unsafe file path ({UpdatePaths.Problem(path) ?? "outside the folder"})");
                     return;
@@ -1001,6 +1073,14 @@ internal sealed class HnmoUpdater
             {
                 this.ClearAuthorizedOffer();
                 this.LastCheck = ("none", "the hub offers no update");
+                return;
+            }
+
+            var offerManifest = new UpdateManifest(string.Empty, null, files);
+            var protectOfferData = IsTidyLayout(this._root) || IsTidyManifest(offerManifest);
+            if (protectOfferData && files.Any(f => SafePath(this._root, f.Path, protectTidyData: true) is null))
+            {
+                this.RefuseOffer("the offer names a protected server data path");
                 return;
             }
 
@@ -1220,7 +1300,9 @@ internal sealed class HnmoUpdater
         var (next, filesUrl, bearerToken, signed, signature) = offer;
         var installed = JsonSerializer.Deserialize<UpdateManifest>(await File.ReadAllTextAsync(ResolveInstalledManifestPath(this._root), cancellationToken).ConfigureAwait(false))
             ?? throw new InvalidDataException("This folder's manifest.json can't be read.");
-        if (next.Files.Any(f => SafePath(this._root, f.Path) is null) || installed.Files.Any(f => SafePath(this._root, f.Path) is null))
+        var protectInstalled = IsTidyLayout(this._root) && IsTidyManifest(installed);
+        var protectNext = IsTidyManifest(next) || IsTidyLayout(this._root);
+        if (next.Files.Any(f => SafePath(this._root, f.Path, protectNext) is null) || installed.Files.Any(f => SafePath(this._root, f.Path, protectInstalled) is null))
         {
             throw new InvalidDataException("A manifest names a file outside the HNMO folder or in the save folder.");
         }
@@ -1256,7 +1338,7 @@ internal sealed class HnmoUpdater
                 continue; // the host's own settings (the admin panel writes them): replaced only when a release changes them
             }
 
-            var full = SafePath(this._root, file.Path)!;
+            var full = SafePath(this._root, file.Path, protectNext)!;
             var onDisk = known && File.Exists(full) && !UpdatePaths.GoesThroughLink(this._root, full)
                 && new FileInfo(full).Length == old!.Size
                 && string.Equals(await HashAsync(full).ConfigureAwait(false), old!.Sha256, StringComparison.OrdinalIgnoreCase);
@@ -3755,9 +3837,12 @@ internal static class UpdateApplier
     /// <exception cref="UpdateRefusedException">The plan must not be installed.</exception>
     internal static void Preflight(UpdatePlan plan, UpdateTrust trust)
     {
+        var isTidyNew = HnmoUpdater.IsTidyManifestFile(plan.NewManifest);
+        var protectCopy = isTidyNew || HnmoUpdater.IsTidyLayout(plan.Root);
+        var protectRemove = isTidyNew && HnmoUpdater.IsTidyLayout(plan.Root);
         foreach (var file in plan.Copies)
         {
-            var target = HnmoUpdater.SafePath(plan.Root, file.Path) ?? throw new UpdateRefusedException($"Unsafe path {file.Path}.");
+            var target = HnmoUpdater.SafePath(plan.Root, file.Path, protectCopy) ?? throw new UpdateRefusedException($"Unsafe path {file.Path}.");
             if (UpdatePaths.GoesThroughLink(plan.Root, target))
             {
                 throw new UpdateRefusedException($"{file.Path} goes through a link out of the HNMO folder.");
@@ -3772,7 +3857,7 @@ internal static class UpdateApplier
 
         foreach (var path in plan.Removes)
         {
-            var target = HnmoUpdater.SafePath(plan.Root, path) ?? throw new UpdateRefusedException($"Unsafe path {path}.");
+            var target = HnmoUpdater.SafePath(plan.Root, path, protectRemove) ?? throw new UpdateRefusedException($"Unsafe path {path}.");
             if (UpdatePaths.GoesThroughLink(plan.Root, target))
             {
                 throw new UpdateRefusedException($"{path} goes through a link out of the HNMO folder.");
@@ -3854,9 +3939,16 @@ internal static class UpdateApplier
                 }
             }
 
+            var isTidyNew = HnmoUpdater.IsTidyManifestFile(plan.NewManifest);
+            var protectCopy = isTidyNew || HnmoUpdater.IsTidyLayout(plan.Root);
+            var protectRemove = isTidyNew && HnmoUpdater.IsTidyLayout(plan.Root);
+            var copiedIgnoreCase = (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS())
+                ? plan.Copies.Select(c => c.Path).ToHashSet(StringComparer.OrdinalIgnoreCase)
+                : null;
+
             foreach (var file in plan.Copies)
             {
-                var target = HnmoUpdater.SafePath(plan.Root, file.Path)!;
+                var target = HnmoUpdater.SafePath(plan.Root, file.Path, protectCopy)!;
                 Replace(file.Path, target, Path.Combine(plan.StagingFolder, file.Sha256.ToLowerInvariant()));
                 SetExecutable(target, file.Exec);
                 if (!string.Equals(HashOf(target), file.Sha256, StringComparison.OrdinalIgnoreCase))
@@ -3867,7 +3959,12 @@ internal static class UpdateApplier
 
             foreach (var path in plan.Removes)
             {
-                var target = HnmoUpdater.SafePath(plan.Root, path);
+                if (copiedIgnoreCase is not null && copiedIgnoreCase.Contains(path))
+                {
+                    continue; // Windows/macOS case-insensitive FS: Data/packs/... and data/packs/... are the same file.
+                }
+
+                var target = HnmoUpdater.SafePath(plan.Root, path, protectRemove);
                 if (target is not null && File.Exists(target))
                 {
                     Replace(path, target, null);
@@ -3876,17 +3973,6 @@ internal static class UpdateApplier
 
             if (plan.NewManifest is { } newManifest && File.Exists(newManifest))
             {
-                bool isTidyNew = false;
-                try
-                {
-                    var parsedNew = JsonSerializer.Deserialize<UpdateManifest>(File.ReadAllText(newManifest));
-                    isTidyNew = parsedNew is not null && HnmoUpdater.IsTidyManifest(parsedNew);
-                }
-                catch (JsonException)
-                {
-                    isTidyNew = false;
-                }
-
                 if (isTidyNew)
                 {
                     Replace(Path.Combine("app", "manifest.json"), Path.Combine(plan.Root, "app", "manifest.json"), newManifest);
@@ -3904,7 +3990,6 @@ internal static class UpdateApplier
 
             if (plan.NewManifestSignature is { } newSignature)
             {
-                bool isTidyNew = plan.NewManifest is { } nm && File.Exists(nm) && JsonSerializer.Deserialize<UpdateManifest>(File.ReadAllText(nm)) is { } pm && HnmoUpdater.IsTidyManifest(pm);
                 if (isTidyNew)
                 {
                     Replace(Path.Combine("app", HnmoUpdater.SignatureFileName), Path.Combine(plan.Root, "app", HnmoUpdater.SignatureFileName), newSignature);
@@ -3993,6 +4078,7 @@ internal static class UpdateApplier
             return entries;
         }
 
+        var protectTidyData = HnmoUpdater.IsTidyLayout(root);
         var rootFull = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         var saveUpdatesFull = Path.GetFullPath(Path.Combine(HnmoUpdater.ResolveDataDir(root), "updates")).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         var dataUpdatesFull = Path.GetFullPath(Path.Combine(root, "data", "updates")).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
@@ -4004,7 +4090,7 @@ internal static class UpdateApplier
                 if (entry is not null
                     && Path.GetFullPath(entry.Target).StartsWith(rootFull, StringComparison.Ordinal)
                     && !Path.GetFullPath(entry.Target).StartsWith(rootFull + "save" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
-                    && !Path.GetFullPath(entry.Target).StartsWith(rootFull + "data" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                    && !(protectTidyData && HnmoUpdater.IsProtectedDataPath(rootFull, Path.GetFullPath(entry.Target)))
                     && (entry.Backup is null
                         || Path.GetFullPath(entry.Backup).StartsWith(saveUpdatesFull, StringComparison.Ordinal)
                         || Path.GetFullPath(entry.Backup).StartsWith(dataUpdatesFull, StringComparison.Ordinal)))
@@ -4081,15 +4167,17 @@ internal static class UpdateApplier
     {
         var rootFull = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         var save = rootFull + "save" + Path.DirectorySeparatorChar;
+        var protectTidyData = HnmoUpdater.IsTidyLayout(root);
         var folders = new HashSet<string>(StringComparer.Ordinal);
         foreach (var path in removed)
         {
-            var full = HnmoUpdater.SafePath(root, path);
+            var full = HnmoUpdater.SafePath(root, path, protectTidyData);
             for (var dir = full is null ? null : Path.GetDirectoryName(full); dir is not null; dir = Path.GetDirectoryName(dir))
             {
                 var withSeparator = dir.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
                 if (!withSeparator.StartsWith(rootFull, StringComparison.Ordinal) || withSeparator.Length <= rootFull.Length
-                    || withSeparator.StartsWith(save, StringComparison.OrdinalIgnoreCase))
+                    || withSeparator.StartsWith(save, StringComparison.OrdinalIgnoreCase)
+                    || (protectTidyData && HnmoUpdater.IsProtectedDataPath(rootFull, withSeparator)))
                 {
                     break;
                 }

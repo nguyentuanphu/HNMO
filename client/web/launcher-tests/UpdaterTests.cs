@@ -632,14 +632,16 @@ public class UpdaterTests
         var filesDir = Path.Combine(updateFolder, "files");
         var backupDir = Path.Combine(updateFolder, "backup");
         Directory.CreateDirectory(dbDir);
+        Directory.CreateDirectory(Path.Combine(root, "Data", "packs"));
         Directory.CreateDirectory(Path.Combine(filesDir, "app", "launcher"));
         Directory.CreateDirectory(Path.Combine(filesDir, "app", "server"));
         Directory.CreateDirectory(backupDir);
 
         File.WriteAllText(Path.Combine(root, "version.json"), """{"version":"1.0.9"}""");
-        File.WriteAllText(Path.Combine(root, "manifest.json"), """{"version":"1.0.9","files":["HNMO.Launcher.exe"]}""");
+        File.WriteAllText(Path.Combine(root, "manifest.json"), """{"version":"1.0.9","files":["HNMO.Launcher.exe","Data/packs/season6.hpk"]}""");
         File.WriteAllText(Path.Combine(root, "Start HNMO.bat"), "@echo off\r\n");
         File.WriteAllText(Path.Combine(root, "HNMO.Launcher.exe"), "old-launcher");
+        File.WriteAllText(Path.Combine(root, "Data", "packs", "season6.hpk"), "v109-pack");
         File.WriteAllText(Path.Combine(dbDir, "db.bin"), "precious-save-data");
 
         var newManifestPath = Path.Combine(updateFolder, "manifest.json");
@@ -655,6 +657,7 @@ public class UpdaterTests
                 StageFile(filesDir, "app/version.json", """{"version":"1.1.0"}"""),
                 StageFile(filesDir, "app/launcher/start-hidden.vbs", "WScript.Quit 0"),
                 StageFile(filesDir, "app/server/game.exe", "new-game-exe"),
+                StageFile(filesDir, "data/packs/season6.hpk", "v110-pack"),
             ];
             File.WriteAllText(newManifestPath, JsonSerializer.Serialize(new UpdateManifest("1.1.0", null, copies)));
 
@@ -665,7 +668,7 @@ public class UpdaterTests
                 filesDir,
                 backupDir,
                 copies,
-                ["Start HNMO.bat", "HNMO.Launcher.exe", "version.json"],
+                ["Start HNMO.bat", "HNMO.Launcher.exe", "version.json", "Data/packs/season6.hpk"],
                 null,
                 8080,
                 8095,
@@ -681,7 +684,7 @@ public class UpdaterTests
             Assert.That(File.Exists(Path.Combine(root, "app", "manifest.json")), Is.True);
             Assert.That(File.Exists(Path.Combine(root, "manifest.json")), Is.False);
             Assert.That(File.Exists(Path.Combine(root, "Start HNMO.bat")), Is.False);
-            Assert.That(Directory.Exists(Path.Combine(root, "data")), Is.False);
+            Assert.That(File.ReadAllText(Path.Combine(root, "data", "packs", "season6.hpk")), Is.EqualTo("v110-pack"));
             Assert.That(File.ReadAllText(Path.Combine(dbDir, "db.bin")), Is.EqualTo("precious-save-data"));
 
             var rolledBack = UpdateApplier.RollBackFiles(root, updateFolder);
@@ -692,7 +695,7 @@ public class UpdaterTests
             Assert.That(File.Exists(Path.Combine(root, "Start HNMO.bat")), Is.True);
             Assert.That(File.Exists(Path.Combine(root, "HNMO Server.exe")), Is.False);
             Assert.That(File.Exists(Path.Combine(root, "app", "manifest.json")), Is.False);
-            Assert.That(Directory.Exists(Path.Combine(root, "data")), Is.False);
+            Assert.That(File.ReadAllText(Path.Combine(root, "Data", "packs", "season6.hpk")), Is.EqualTo("v109-pack"));
             Assert.That(File.ReadAllText(Path.Combine(dbDir, "db.bin")), Is.EqualTo("precious-save-data"));
         }
         finally
@@ -729,6 +732,11 @@ public class UpdaterTests
             Assert.That(HnmoUpdater.ResolveDataDir(root), Is.EqualTo(data));
             Assert.That(HnmoUpdater.SafePath(root, "save/database/db.bin"), Is.Null);
             Assert.That(HnmoUpdater.SafePath(root, "data/pgdata/PG_VERSION"), Is.Null);
+            Assert.That(HnmoUpdater.SafePath(root, "data/backups/b.zip"), Is.Null);
+            Assert.That(HnmoUpdater.SafePath(root, "data/updates/u.json"), Is.Null);
+            Assert.That(HnmoUpdater.SafePath(root, "data/logs/app.log"), Is.Null);
+            Assert.That(HnmoUpdater.SafePath(root, "data/config/c.json"), Is.Null);
+            Assert.That(HnmoUpdater.SafePath(root, "data/packs/season6.hpk"), Is.Not.Null);
 
             List<UpdateFile> copies =
             [
@@ -844,6 +852,58 @@ public class UpdaterTests
             Assert.That(File.ReadAllText(Path.Combine(root, "app", "server", "game.exe")), Is.EqualTo("v110-game"));
             Assert.That(File.ReadAllText(Path.Combine(pgData, "PG_VERSION")), Is.EqualTo("16"));
             Assert.That(Directory.Exists(Path.Combine(root, "save")), Is.False);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Test]
+    public void FreshOldLayoutWithGameDataFolderResolvesSaveAndUpdatesPacksOldToOld()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-old-gamedata-" + Guid.NewGuid().ToString("N"));
+        var save = Path.Combine(root, "save");
+        var updateFolder = Path.Combine(save, "updates", "1.0.10");
+        var filesDir = Path.Combine(updateFolder, "files");
+        var backupDir = Path.Combine(updateFolder, "backup");
+        Directory.CreateDirectory(Path.Combine(root, "Data", "packs"));
+        Directory.CreateDirectory(Path.Combine(root, "Data", "Monsters"));
+        Directory.CreateDirectory(filesDir);
+        Directory.CreateDirectory(backupDir);
+
+        File.WriteAllText(Path.Combine(root, "version.json"), """{"version":"1.0.9"}""");
+        File.WriteAllText(Path.Combine(root, "manifest.json"), """{"version":"1.0.9","files":["Data/packs/season6.hpk","Data/Monsters/MonsterSetBase.txt"]}""");
+        File.WriteAllText(Path.Combine(root, "Start HNMO.bat"), "@echo off\r\n");
+        File.WriteAllText(Path.Combine(root, "Data", "packs", "season6.hpk"), "v109-pack");
+        File.WriteAllText(Path.Combine(root, "Data", "Monsters", "MonsterSetBase.txt"), "v109-monsters");
+
+        try
+        {
+            // Fresh 1.0.9 folder without save/ yet must still resolve save/ (never Data/).
+            Assert.That(HnmoUpdater.IsTidyLayout(root), Is.False);
+            Assert.That(HnmoUpdater.ResolveDataDir(root), Is.EqualTo(save));
+            Assert.That(HnmoUpdater.SafePath(root, "Data/packs/season6.hpk"), Is.Not.Null);
+            Assert.That(HnmoUpdater.SafePath(root, "save/database/db.bin"), Is.Null);
+
+            List<UpdateFile> copies =
+            [
+                StageFile(filesDir, "version.json", """{"version":"1.0.10"}"""),
+                StageFile(filesDir, "Data/packs/season6.hpk", "v1010-pack"),
+            ];
+            var newManifestPath = Path.Combine(updateFolder, "manifest.json");
+            File.WriteAllText(newManifestPath, JsonSerializer.Serialize(new UpdateManifest("1.0.10", null, copies)));
+
+            var plan = new UpdatePlan(root, "1.0.9", "1.0.10", filesDir, backupDir, copies, [], null, 8080, 8095, NewManifest: newManifestPath, SaveDir: save);
+            UpdateApplier.ApplyFiles(plan, UpdateTrust.Embedded, _ => { }, keepJournal: true);
+
+            Assert.That(HnmoUpdater.ReadVersion(root), Is.EqualTo("1.0.10"));
+            Assert.That(File.ReadAllText(Path.Combine(root, "Data", "packs", "season6.hpk")), Is.EqualTo("v1010-pack"));
+
+            var rolledBack = UpdateApplier.RollBackFiles(root, updateFolder);
+            Assert.That(rolledBack, Is.GreaterThan(0));
+            Assert.That(HnmoUpdater.ReadVersion(root), Is.EqualTo("1.0.9"));
+            Assert.That(File.ReadAllText(Path.Combine(root, "Data", "packs", "season6.hpk")), Is.EqualTo("v109-pack"));
         }
         finally
         {
