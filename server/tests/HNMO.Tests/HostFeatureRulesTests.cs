@@ -6,7 +6,16 @@ namespace HNMO.Tests;
 
 using System.IO;
 using System.Reflection;
+using System.Text;
+using System.Text.Json.Nodes;
 using HNMO.Integrity;
+using HNMO.Interfaces;
+using HNMO.Security.Core;
+using Org.BouncyCastle.Crypto.Generators;
+using Org.BouncyCastle.Crypto.Parameters;
+using Org.BouncyCastle.Crypto.Signers;
+using Org.BouncyCastle.Security;
+using Org.BouncyCastle.X509;
 
 /// <summary>Tests for <see cref="HostFeatureRules"/>.</summary>
 [TestFixture]
@@ -159,6 +168,111 @@ public class HostFeatureRulesTests
         // Single-season start remains allowed even when several-seasons is off.
         var single = new HNMO.Interfaces.HostSettings { SeasonSixEnabled = true, SeasonNineEnabled = false };
         Assert.That(SeasonAdmissionService.EvaluateAdmission(single, single, isStart: true, "s6", null, linked, severalSeasonsAllowed: false).Allowed, Is.True);
+    }
+
+    /// <summary>
+    /// Linked host (including grandfathered) with several-seasons switched off by the Hub:
+    /// unattended boot starts only 1 primary season and surfaces EN/VI reason; unlinked + ON allows multi-season.
+    /// </summary>
+    [Test]
+    public void SeveralSeasons_BootAndSharedRules_EnforceHostSwitchAndGrandfatheredLimit()
+    {
+        var tempDir = Directory.CreateTempSubdirectory("hnmo-several-seasons-").FullName;
+        try
+        {
+            var generator = new Ed25519KeyPairGenerator();
+            generator.Init(new Ed25519KeyGenerationParameters(new SecureRandom()));
+            var privateKey = (Ed25519PrivateKeyParameters)generator.GenerateKeyPair().Private;
+            var der = SubjectPublicKeyInfoFactory.CreateSubjectPublicKeyInfo(privateKey.GeneratePublicKey()).GetDerEncoded();
+            var pubPem = Encoding.ASCII.GetBytes($"-----BEGIN PUBLIC KEY-----\n{Convert.ToBase64String(der)}\n-----END PUBLIC KEY-----\n");
+
+            const string machineId = "0123456789ABCDEF";
+            JsonObject SignPolicy(bool severalSeasonsOn)
+            {
+                var hostRules = new JsonObject
+                {
+                    ["host"] = new JsonObject
+                    {
+                        ["features"] = new JsonObject { [HostFeatureKeys.SeveralSeasons] = severalSeasonsOn },
+                    },
+                };
+                var claims = new JsonObject
+                {
+                    ["version"] = 1,
+                    ["machine"] = machineId,
+                    ["enforceFeatureGates"] = false,
+                    ["globalDisable"] = new JsonArray(),
+                    ["enabledFeatures"] = new JsonArray(),
+                    ["disabledFeatures"] = new JsonArray(),
+                    ["revision"] = 1,
+                    ["issuedAt"] = Now.ToString("O"),
+                    ["expiresAt"] = Now.AddDays(14).ToString("O"),
+                    ["hostRules"] = hostRules,
+                };
+                var payload = Encoding.UTF8.GetBytes(claims.ToJsonString());
+                byte[] input = [.. FeaturePolicyVerifier.FeaturePolicyDomainPrefix, .. payload];
+                var signer = new Ed25519Signer();
+                signer.Init(true, privateKey);
+                signer.BlockUpdate(input, 0, input.Length);
+                claims["payload"] = Convert.ToBase64String(payload);
+                claims["signature"] = Convert.ToBase64String(signer.GenerateSignature());
+                return claims;
+            }
+
+            void WritePolicy(bool severalSeasonsOn)
+            {
+                var doc = new JsonObject { ["FeaturePolicy"] = SignPolicy(severalSeasonsOn) };
+                File.WriteAllText(Path.Combine(tempDir, "developer-hub.json"), doc.ToJsonString());
+            }
+
+            var linked = new HostHubLinkStatus(true, "h***@example.com", "acct-1", ["google"], Now, "linked");
+            var unlinked = new HostHubLinkStatus(false, null, null, [], null, "not_linked");
+            var multiSettings = new HostSettings
+            {
+                SeasonSixEnabled = true,
+                SeasonNineEnabled = true,
+                ClassicEnabled = true,
+                GrandfatheredMultiSeason = true,
+                VerifiedGrandfatheredSeasons = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "s6", "s9", "classic" },
+            };
+
+            // 1. Linked host, Hub switches several-seasons OFF -> reboot (EvaluateBoot) allows ONLY 1 primary season even if grandfathered.
+            WritePolicy(severalSeasonsOn: false);
+            var admission = SeasonAdmissionService.CreateForTests(
+                tempDir,
+                pubPem,
+                linkStatusReader: () => linked,
+                machineIdProvider: () => machineId,
+                legacyMachineIdProvider: () => string.Empty);
+
+            var bootPlan = admission.EvaluateBoot(multiSettings, linked);
+            Assert.That(bootPlan.Decision.Allowed, Is.False);
+            Assert.That(bootPlan.Decision.ReasonKey, Is.EqualTo(SeasonAdmissionRules.SeveralSeasonsDisabledErrorKey));
+            Assert.That(bootPlan.Decision.ReasonEn, Is.EqualTo(SeasonAdmissionRules.SeveralSeasonsDisabledMessageEn));
+            Assert.That(bootPlan.Decision.ReasonVi, Is.EqualTo(SeasonAdmissionRules.SeveralSeasonsDisabledMessageVi));
+            Assert.That(bootPlan.PermittedSeasons, Is.EquivalentTo(new[] { HnmoSeasonInstance.SeasonSix }));
+
+            // Shared rule respects injected machineId + publicKey and denies secondary seasons when linked + OFF (even grandfathered).
+            Assert.That(SavedHostRules.IsSeveralSeasonsAllowed(tempDir, isLinked: true, Now, machineId, string.Empty, pubPem), Is.False);
+            Assert.That(HostSettingsValidator.ValidateRealmCombination(multiSettings, isHubLinked: true, severalSeasonsAllowed: false)
+                .Select(e => e.Key), Does.Contain(SeasonAdmissionRules.SeveralSeasonsDisabledErrorKey));
+            Assert.That(SeasonAdmissionRules.IsSeasonSwitchDisabled(
+                new HostSettings { SeasonSixEnabled = true }, HnmoSeasonInstance.SeasonNine, isHubLinked: true, severalSeasonsAllowed: false), Is.True);
+
+            // 2. Unlinked host, Hub switches several-seasons ON -> boot allows all configured seasons, validator & switch allow it.
+            WritePolicy(severalSeasonsOn: true);
+            var unlinkedBoot = admission.EvaluateBoot(multiSettings, unlinked);
+            Assert.That(unlinkedBoot.Decision.Allowed, Is.True);
+            Assert.That(unlinkedBoot.PermittedSeasons, Is.EquivalentTo(new[] { "s6", "s9", "classic" }));
+            Assert.That(SavedHostRules.IsSeveralSeasonsAllowed(tempDir, isLinked: false, Now, machineId, string.Empty, pubPem), Is.True);
+            Assert.That(HostSettingsValidator.ValidateRealmCombination(multiSettings, isHubLinked: false, severalSeasonsAllowed: true), Is.Empty);
+            Assert.That(SeasonAdmissionRules.IsSeasonSwitchDisabled(
+                new HostSettings { SeasonSixEnabled = true }, HnmoSeasonInstance.SeasonNine, isHubLinked: false, severalSeasonsAllowed: true), Is.False);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
     }
 
     private static string FindRepoRoot()

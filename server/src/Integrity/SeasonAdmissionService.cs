@@ -85,7 +85,8 @@ public sealed class SeasonAdmissionService : ISeasonAdmissionService
     /// <summary>Gets or sets the wait between two tries to read a held state file at a start (tests make it short).</summary>
     internal static TimeSpan StartReadWait { get; set; } = TimeSpan.FromMilliseconds(500);
 
-    public const string SeveralSeasonsDisabledErrorKey = "severalSeasonsDisabled";
+    /// <summary>Machine-readable error key returned when the Hub turned several-seasons off for a linked host.</summary>
+    public const string SeveralSeasonsDisabledErrorKey = SeasonAdmissionRules.SeveralSeasonsDisabledErrorKey;
 
     /// <summary>Creates a test instance verifying receipts with an ephemeral Ed25519 public key.</summary>
     /// <param name="saveDirectory">Host <c>save</c> directory.</param>
@@ -245,8 +246,8 @@ public sealed class SeasonAdmissionService : ISeasonAdmissionService
             return new SeasonAdmissionDecision(
                 false,
                 SeveralSeasonsDisabledErrorKey,
-                "Running several seasons at once is turned off for this host by the HNMO Hub.",
-                "Tính năng chạy nhiều season cùng lúc đang bị HNMO Hub tắt cho máy chủ này.",
+                SeasonAdmissionRules.SeveralSeasonsDisabledMessageEn,
+                SeasonAdmissionRules.SeveralSeasonsDisabledMessageVi,
                 IsGrandfathered: false,
                 EnabledCount: enabledCount,
                 MaxAllowed: UnlinkedMaxSeasons,
@@ -337,8 +338,7 @@ public sealed class SeasonAdmissionService : ISeasonAdmissionService
         HostHubLinkStatus? overrideLinkStatus = null)
     {
         var linkStatus = overrideLinkStatus ?? this.GetLinkStatus();
-        var allowSeveral = SavedHostRules.ReadForAdmission(this._saveDirectory, linkStatus.IsLinked, this._timeProvider.GetUtcNow())
-            .IsAllowed(HostFeatureKeys.SeveralSeasons);
+        var allowSeveral = this.IsSeveralSeasonsAllowed(linkStatus.IsLinked);
         return EvaluateAdmission(
             proposed,
             current,
@@ -358,8 +358,7 @@ public sealed class SeasonAdmissionService : ISeasonAdmissionService
         HostHubLinkStatus? overrideLinkStatus = null)
     {
         var linkStatus = overrideLinkStatus ?? this.GetLinkStatusForStart();
-        var allowSeveral = SavedHostRules.ReadForAdmission(this._saveDirectory, linkStatus.IsLinked, this._timeProvider.GetUtcNow())
-            .IsAllowed(HostFeatureKeys.SeveralSeasons);
+        var allowSeveral = this.IsSeveralSeasonsAllowed(linkStatus.IsLinked);
         return EvaluateAdmission(
             settings,
             settings,
@@ -377,10 +376,18 @@ public sealed class SeasonAdmissionService : ISeasonAdmissionService
         HostHubLinkStatus? overrideLinkStatus = null)
     {
         var linkStatus = overrideLinkStatus ?? this.GetLinkStatusForStart();
-        var allowSeveral = SavedHostRules.ReadForAdmission(this._saveDirectory, linkStatus.IsLinked, this._timeProvider.GetUtcNow())
-            .IsAllowed(HostFeatureKeys.SeveralSeasons);
+        var allowSeveral = this.IsSeveralSeasonsAllowed(linkStatus.IsLinked);
         return EvaluateUnattendedBoot(settings, linkStatus, this.ResolveUnknownProbeSeasons(), allowSeveral);
     }
+
+    private bool IsSeveralSeasonsAllowed(bool isLinked)
+        => SavedHostRules.IsSeveralSeasonsAllowed(
+            this._saveDirectory,
+            isLinked,
+            this._timeProvider.GetUtcNow(),
+            this._machineIdProvider(),
+            this._legacyMachineIdProvider(),
+            this._overridePublicKeyPem);
 
     // At a start another program can hold the state file for some seconds (a virus scanner, a backup). Without waiting, a
     // linked host would get one season only until the next start.
@@ -448,7 +455,8 @@ public sealed class SeasonAdmissionService : ISeasonAdmissionService
         if (string.Equals(decision.ReasonKey, SeasonAdmissionRules.HubLinkRequiredErrorKey, StringComparison.Ordinal)
             || string.Equals(decision.ReasonKey, SeveralSeasonsDisabledErrorKey, StringComparison.Ordinal))
         {
-            var withoutLink = HnmoSeasonInstance.SeasonsWithoutHubLink(settings);
+            var allowGrandfathered = !string.Equals(decision.ReasonKey, SeveralSeasonsDisabledErrorKey, StringComparison.Ordinal);
+            var withoutLink = HnmoSeasonInstance.SeasonsWithoutHubLink(settings, allowGrandfathered);
             var permitted = new HashSet<string>(withoutLink.Where(s => !unknown.Contains(s)), StringComparer.OrdinalIgnoreCase);
             if (permitted.Count == 0
                 && !settings.GrandfatheredMultiSeason

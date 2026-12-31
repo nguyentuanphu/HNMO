@@ -149,23 +149,8 @@ internal static class HostWindowSupport
                 "Gói dữ liệu Season 9 (Data/packs/s9) chưa có trong bản cài đặt này nên không thể bật Season 9.");
         }
 
-        if (HostSettingsValidator.ValidateRealmCombination(proposed, isHubLinked).FirstOrDefault() is { } combo)
+        if (HostSettingsValidator.ValidateStructuralRealmCombination(proposed).FirstOrDefault() is { } combo)
         {
-            if (!isHubLinked
-                && combo.Key == SeasonAdmissionRules.HubLinkRequiredErrorKey
-                && unknownProbeSeasons is { Count: > 0 }
-                && HnmoSeasonInstance.EnabledPlayableSeasons(proposed).Any(s =>
-                    unknownProbeSeasons.Contains(s)
-                    && (proposed.VerifiedGrandfatheredSeasons is null || !proposed.VerifiedGrandfatheredSeasons.Contains(s))))
-            {
-                return new HostWindowRealmSwitchDecision(
-                    false,
-                    StatusCodes.Status409Conflict,
-                    SeasonAdmissionRules.GrandfatherProbeFailedErrorKey,
-                    SeasonAdmissionRules.GrandfatherProbeFailedMessageEn,
-                    SeasonAdmissionRules.GrandfatherProbeFailedMessageVi);
-            }
-
             return new HostWindowRealmSwitchDecision(false, StatusCodes.Status409Conflict, combo.Key, combo.MessageEn, combo.MessageVi);
         }
 

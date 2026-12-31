@@ -53,6 +53,7 @@ public partial class HostSettingsPage
     private HashSet<int> _initialPorts = [];
     private string _websiteAdminPath = WebsiteConfiguration.DefaultAdminPath;
     private bool _isHubLinked;
+    private bool _severalSeasonsAllowed;
     private bool _arenaAutoDisabledNotice;
     private IReadOnlyList<string> _pausedFeatures = [];
     private string _pausedFeaturesText = string.Empty;
@@ -89,6 +90,10 @@ public partial class HostSettingsPage
         this._isHubLinked = this.ServiceProvider.GetService<ISeasonAdmissionService>()?.GetLinkStatus().IsLinked
             ?? this.ServiceProvider.GetService<IHostHubLinkService>()?.GetOfflineStatus().IsLinked
             ?? this.SettingsService.IsHubAccountLinked();
+        var saveDir = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(this.SettingsService.SettingsFilePath));
+        this._severalSeasonsAllowed = !string.IsNullOrWhiteSpace(saveDir)
+            ? HNMO.Integrity.SavedHostRules.IsSeveralSeasonsAllowed(saveDir, this._isHubLinked)
+            : this._isHubLinked;
         this._timeZones = HnmoTime.GetSystemTimeZones();
         this._settings = this.SettingsService.Load();
         this._edit = new HostSettingsEdit(this._settings);
@@ -166,27 +171,12 @@ public partial class HostSettingsPage
         this.SavePausedFeatures();
     }
 
-    private bool IsSeasonSwitchDisabledByHubLimit(string season)
-    {
-        if (this._settings is null || this._isHubLinked)
-        {
-            return false;
-        }
-
-        if (this._settings.GrandfatheredMultiSeason
-            && this._settings.VerifiedGrandfatheredSeasons is { Count: > 1 } verified)
-        {
-            return !verified.Contains(season) && !HnmoSeasonInstance.IsEnabled(this._settings, season);
-        }
-
-        if (season == HnmoSeasonInstance.Arena)
-        {
-            return !this._settings.ArenaEnabled;
-        }
-
-        return !HnmoSeasonInstance.IsEnabled(this._settings, season)
-            && HnmoSeasonInstance.EnabledPlayableSeasons(this._settings).Count >= SeasonAdmissionRules.UnlinkedMaxSeasons;
-    }
+    private bool IsSeasonSwitchDisabledByHubLimit(string season) =>
+        SeasonAdmissionRules.IsSeasonSwitchDisabled(
+            this._settings,
+            season,
+            this._isHubLinked,
+            this._severalSeasonsAllowed);
 
     private string SeasonSwitchTitle(string season) =>
         season == HnmoSeasonInstance.SeasonNine && !this.SeasonNineDataAvailable
@@ -195,9 +185,11 @@ public partial class HostSettingsPage
                 "Gói dữ liệu Season 9 (Data/packs/s9) chưa có trong bản cài đặt này nên không thể bật Season 9.")
             : !this.IsSeasonSwitchDisabledByHubLimit(season)
                 ? Resources.SeasonsEnableLabel
-                : season == HnmoSeasonInstance.Arena
-                    ? Resources.SeasonsHubLimitArenaHint
-                    : Resources.SeasonsHubLimitToggleHint;
+                : this._isHubLinked && !this._severalSeasonsAllowed
+                    ? L(SeasonAdmissionRules.SeveralSeasonsDisabledMessageEn, SeasonAdmissionRules.SeveralSeasonsDisabledMessageVi)
+                    : season == HnmoSeasonInstance.Arena
+                        ? Resources.SeasonsHubLimitArenaHint
+                        : Resources.SeasonsHubLimitToggleHint;
 
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()

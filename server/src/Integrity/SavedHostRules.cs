@@ -45,8 +45,67 @@ public static class SavedHostRules
     }
 
     /// <summary>Reads the rules for season admission without the pre-notice fallback (linked = on, not linked = off, host switch wins).</summary>
-    internal static HostFeatureRules ReadForAdmission(string saveDirectory, bool isLinked, DateTimeOffset nowUtc)
-        => SignedHostSwitches.ToRules(isLinked, noticeEndsUtc: null, nowUtc, ReadSwitches(System.IO.Path.GetFullPath(saveDirectory)));
+    internal static HostFeatureRules ReadForAdmission(
+        string saveDirectory,
+        bool isLinked,
+        DateTimeOffset nowUtc,
+        string? machineId = null,
+        string? legacyMachineId = null,
+        byte[]? publicKeyPem = null)
+        => SignedHostSwitches.ToRules(
+            isLinked,
+            noticeEndsUtc: null,
+            nowUtc,
+            ReadSwitches(System.IO.Path.GetFullPath(saveDirectory), machineId, legacyMachineId, publicKeyPem));
+
+    /// <summary>
+    /// Answers whether this host may run several seasons concurrently, combining its Hub link state with the Hub's
+    /// <see cref="HostFeatureKeys.SeveralSeasons"/> switch (host switch overrides default).
+    /// </summary>
+    /// <param name="saveDirectory">The save folder.</param>
+    /// <param name="isLinked">Whether the host folder has a verified HNMO Hub link.</param>
+    /// <param name="nowUtc">Optional clock override; <c>null</c> = the clock.</param>
+    /// <param name="machineId">Optional machine ID override (for injected providers/tests).</param>
+    /// <param name="legacyMachineId">Optional legacy machine ID override (for injected providers/tests).</param>
+    /// <param name="publicKeyPem">Optional public key override (for injected providers/tests).</param>
+    /// <returns><c>true</c> when several seasons may run concurrently.</returns>
+    public static bool IsSeveralSeasonsAllowed(
+        string saveDirectory,
+        bool isLinked,
+        DateTimeOffset? nowUtc = null,
+        string? machineId = null,
+        string? legacyMachineId = null,
+        byte[]? publicKeyPem = null)
+        => ReadForAdmission(
+                saveDirectory,
+                isLinked,
+                nowUtc ?? DateTimeOffset.UtcNow,
+                machineId,
+                legacyMachineId,
+                publicKeyPem)
+            .IsAllowed(HostFeatureKeys.SeveralSeasons);
+
+    /// <summary>
+    /// Answers whether <paramref name="season"/> is playable on this host using the shared
+    /// <see cref="IsSeveralSeasonsAllowed(string, bool, DateTimeOffset?, string?, string?, byte[]?)"/> rule.
+    /// </summary>
+    /// <param name="saveDirectory">The save folder.</param>
+    /// <param name="settings">Host settings.</param>
+    /// <param name="isLinked">Whether the host folder has a verified HNMO Hub link.</param>
+    /// <param name="season">Season key (<c>null</c> defaults to <see cref="HnmoSeasonInstance.Current"/>).</param>
+    /// <param name="nowUtc">Optional clock override.</param>
+    /// <returns><c>true</c> if the season may start/run.</returns>
+    public static bool IsPlayableSeason(
+        string saveDirectory,
+        HostSettings? settings,
+        bool isLinked,
+        string? season = null,
+        DateTimeOffset? nowUtc = null)
+    {
+        var allowSeveral = IsSeveralSeasonsAllowed(saveDirectory, isLinked, nowUtc);
+        var allowGrandfathered = !(isLinked && !allowSeveral);
+        return HnmoSeasonInstance.IsPlayableSeason(settings, season, allowSeveral, allowGrandfathered);
+    }
 
     /// <summary>Determines whether the host may use a function.</summary>
     /// <param name="key">The function, one of <see cref="HostFeatureKeys"/>.</param>
@@ -62,7 +121,11 @@ public static class SavedHostRules
         LastSwitches.Clear();
     }
 
-    private static HostRuleClaims? ReadSwitches(string folder)
+    private static HostRuleClaims? ReadSwitches(
+        string folder,
+        string? machineId = null,
+        string? legacyMachineId = null,
+        byte[]? publicKeyPem = null)
     {
         var path = System.IO.Path.Combine(folder, "developer-hub.json");
         try
@@ -74,7 +137,17 @@ public static class SavedHostRules
 
             var root = JsonNode.Parse(System.IO.File.ReadAllText(path)) as JsonObject;
             var policy = (root?["FeaturePolicy"] ?? root?["featurePolicy"]) as JsonObject;
-            return LastSwitches[folder] = SignedHostSwitches.Read(policy, HostMachineIdentity.MachineId, HostMachineIdentity.LegacyMachineId, PublicKeyForTests);
+            var claims = SignedHostSwitches.Read(
+                policy,
+                machineId ?? HostMachineIdentity.MachineId,
+                legacyMachineId ?? HostMachineIdentity.LegacyMachineId,
+                publicKeyPem ?? PublicKeyForTests);
+            if (machineId is null && legacyMachineId is null && publicKeyPem is null)
+            {
+                LastSwitches[folder] = claims;
+            }
+
+            return claims;
         }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or JsonException)
         {

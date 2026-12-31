@@ -3054,9 +3054,16 @@ internal static class ControlEndpoints
 
         var arenaEnabled = (live?.ArenaEnabled ?? options.ArenaEnabled) && HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Effective, classicEnabled);
 
-        // A season which is on but which the start left off (no Hub link) doesn't run, so the list doesn't call it on. The
+        // A season which is on but which the start left off (no Hub link or Hub turned several-seasons off) doesn't run, so the list doesn't call it on. The
         // launcher's note may be older than the settings: a season which may run by now counts as on.
-        bool KeptOff(string season) => launcher?.IsLeftOffAndDown(season) == true && (live is null || !HnmoSeasonInstance.IsPlayableSeason(live, season));
+        var saveDir = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
+            ? Path.GetDirectoryName(Path.GetFullPath(options.SettingsFilePath))
+            : null;
+        var isLinked = !string.IsNullOrWhiteSpace(saveDir) && new HNMO.Integrity.SeasonAdmissionService(saveDir).GetLinkStatus().IsLinked;
+        bool KeptOff(string season) => launcher?.IsLeftOffAndDown(season) == true
+            && (live is null || !(saveDir is not null
+                ? HNMO.Integrity.SavedHostRules.IsPlayableSeason(saveDir, live, isLinked, season)
+                : HnmoSeasonInstance.IsPlayableSeason(live, season)));
         s9Effective = s9Effective && !KeptOff(HnmoSeasonInstance.SeasonNine);
         classicEnabled = classicEnabled && !KeptOff(HnmoSeasonInstance.Classic);
         arenaEnabled = arenaEnabled && !KeptOff(HnmoSeasonInstance.Arena);

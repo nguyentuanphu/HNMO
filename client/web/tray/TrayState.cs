@@ -165,6 +165,10 @@ public static class TrayState
         null or "" or "stopped" or "restarting" => null,
         "grandfather-probe-failed" => L("The database for this season could not be checked. Restart HNMO to check again.", "Không thể kiểm tra cơ sở dữ liệu của season này. Hãy khởi động lại HNMO để kiểm tra lại.", language),
         "hub-link-required" => L("Only 1 season can run without an HNMO Hub account link. Link your free HNMO Hub account to unlock all 4 seasons.", "Chưa liên kết tài khoản HNMO Hub chỉ chạy được tối đa 1 season. Hãy liên kết tài khoản HNMO Hub miễn phí để mở khóa cả 4 season.", language),
+        "several-seasons-disabled" or "severalseasonsdisabled" => L(
+            "Running several seasons at once is turned off for this host by the HNMO Hub.",
+            "Tính năng chạy nhiều season cùng lúc đang bị HNMO Hub tắt cho máy chủ này.",
+            language),
         "port-in-use" => L("Another program uses a port of this season. Close it, then start the season again.", "Một chương trình khác đang dùng cổng của season này. Hãy tắt chương trình đó rồi bật lại season.", language),
         "missing-data" => L("The game files of this season are missing in the Data folder.", "Thiếu tệp game của season này trong thư mục Data.", language),
         "missing-binary" => L("The game server program is missing. Install HNMO again; your save folder stays.", "Thiếu chương trình server game. Hãy cài lại HNMO; thư mục save vẫn được giữ.", language),

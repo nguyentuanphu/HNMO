@@ -173,6 +173,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
         var settingsPath = HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
         var live = settings ?? HNMO.Interfaces.HostSettingsStore.TryLoad(settingsPath, skipGrandfatherCheck: isDemo);
+        var saveDir = Path.GetDirectoryName(Path.GetFullPath(settingsPath)) ?? ".";
         bool linked;
         if (isHubLinked.HasValue)
         {
@@ -180,7 +181,6 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         }
         else if (settings is null)
         {
-            var saveDir = Path.GetDirectoryName(Path.GetFullPath(settingsPath)) ?? ".";
             linked = !isDemo || File.Exists(Path.Combine(saveDir, "developer-hub.json"))
                 ? new HNMO.Integrity.SeasonAdmissionService(saveDir).GetLinkStatus().IsLinked
                 : false;
@@ -190,7 +190,12 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             linked = false;
         }
 
-        return HNMO.Interfaces.HnmoSeasonInstance.IsPlayableSeason(live, season, linked);
+        if (isDemo && !File.Exists(Path.Combine(saveDir, "developer-hub.json")))
+        {
+            return HNMO.Interfaces.HnmoSeasonInstance.IsPlayableSeason(live, season, linked);
+        }
+
+        return HNMO.Integrity.SavedHostRules.IsPlayableSeason(saveDir, live, linked, season);
     }
 
     /// <summary>

@@ -36,7 +36,7 @@ public sealed class ServerWriteOperations(IServerProvider servers, AdminOperatio
                     var host = HostSettingsStore.TryLoad(settingsPath);
                     var saveDir = Path.GetDirectoryName(Path.GetFullPath(settingsPath)) ?? AppContext.BaseDirectory;
                     var isHubLinked = new HNMO.Integrity.SeasonAdmissionService(saveDir).GetLinkStatus().IsLinked;
-                    if (!HnmoSeasonInstance.IsPlayableSeason(host, isHubLinked: isHubLinked))
+                    if (!HNMO.Integrity.SavedHostRules.IsPlayableSeason(saveDir, host, isHubLinked))
                     {
                         var reason = host is not null && !HnmoSeasonInstance.IsEnabled(host, HnmoSeasonInstance.Current)
                             ? AdminOperationException.L(

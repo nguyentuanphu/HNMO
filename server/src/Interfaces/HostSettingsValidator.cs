@@ -106,12 +106,14 @@ public static class HostSettingsValidator
     /// <param name="checkPortAvailability">Whether to probe TCP port availability for changed ports.</param>
     /// <param name="currentlyBoundPorts">Ports already bound by the running instance (skipped in availability checks).</param>
     /// <param name="isHubLinked">Whether the host folder has a verified HNMO Hub account link.</param>
+    /// <param name="severalSeasonsAllowed">Optional effective <c>several-seasons</c> flag; defaults to <paramref name="isHubLinked"/>.</param>
     /// <returns>A list of validation error messages; empty when valid.</returns>
     public static IReadOnlyList<string> Validate(
         HostSettings settings,
         bool checkPortAvailability = false,
         IReadOnlySet<int>? currentlyBoundPorts = null,
-        bool isHubLinked = false)
+        bool isHubLinked = false,
+        bool? severalSeasonsAllowed = null)
     {
         var errors = new List<string>();
         ValidatePort(settings.WebPort, nameof(settings.WebPort), errors);
@@ -331,7 +333,7 @@ public static class HostSettingsValidator
             errors.AddRange(ValidateBrand(settings.Brand, requireName: false));
         }
 
-        ValidateRealmCombination(settings, errors, isHubLinked);
+        ValidateRealmCombination(settings, errors, isHubLinked, severalSeasonsAllowed);
 
         return errors;
     }
@@ -489,19 +491,33 @@ public static class HostSettingsValidator
     /// <summary>Validates active playable realm and Arena combinations including the unlinked 1-season limit.</summary>
     /// <param name="settings">Host settings to evaluate.</param>
     /// <param name="isHubLinked">Whether the host folder has a verified HNMO Hub account link.</param>
+    /// <param name="severalSeasonsAllowed">Optional effective <c>several-seasons</c> flag; defaults to <paramref name="isHubLinked"/>.</param>
     /// <returns>Validation failures, or empty when valid.</returns>
-    public static IReadOnlyList<RealmCombinationError> ValidateRealmCombination(HostSettings settings, bool isHubLinked = false)
+    public static IReadOnlyList<RealmCombinationError> ValidateRealmCombination(
+        HostSettings settings,
+        bool isHubLinked = false,
+        bool? severalSeasonsAllowed = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         var issues = ValidateRealmCombination(settings).ToList();
-        if (!isHubLinked
-            && !HostSettingsStore.IsGrandfatheredAllowedFor(settings)
+        var allowSeveral = severalSeasonsAllowed ?? isHubLinked;
+        if (!allowSeveral
             && HnmoSeasonInstance.EnabledPlayableSeasons(settings).Count > SeasonAdmissionRules.UnlinkedMaxSeasons)
         {
-            issues.Add(new RealmCombinationError(
-                SeasonAdmissionRules.HubLinkRequiredErrorKey,
-                SeasonAdmissionRules.HubLinkRequiredMessageEn,
-                SeasonAdmissionRules.HubLinkRequiredMessageVi));
+            if (isHubLinked && severalSeasonsAllowed == false)
+            {
+                issues.Add(new RealmCombinationError(
+                    SeasonAdmissionRules.SeveralSeasonsDisabledErrorKey,
+                    SeasonAdmissionRules.SeveralSeasonsDisabledMessageEn,
+                    SeasonAdmissionRules.SeveralSeasonsDisabledMessageVi));
+            }
+            else if (!HostSettingsStore.IsGrandfatheredAllowedFor(settings))
+            {
+                issues.Add(new RealmCombinationError(
+                    SeasonAdmissionRules.HubLinkRequiredErrorKey,
+                    SeasonAdmissionRules.HubLinkRequiredMessageEn,
+                    SeasonAdmissionRules.HubLinkRequiredMessageVi));
+            }
         }
 
         return issues;
@@ -511,12 +527,17 @@ public static class HostSettingsValidator
     /// <param name="settings">Host settings to check.</param>
     /// <param name="errors">Destination error list.</param>
     /// <param name="isHubLinked">Whether the host folder has a verified HNMO Hub account link.</param>
-    public static void ValidateRealmCombination(HostSettings settings, ICollection<string> errors, bool isHubLinked = false)
+    /// <param name="severalSeasonsAllowed">Optional effective <c>several-seasons</c> flag; defaults to <paramref name="isHubLinked"/>.</param>
+    public static void ValidateRealmCombination(
+        HostSettings settings,
+        ICollection<string> errors,
+        bool isHubLinked = false,
+        bool? severalSeasonsAllowed = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(errors);
 
-        foreach (var issue in ValidateRealmCombination(settings, isHubLinked))
+        foreach (var issue in ValidateRealmCombination(settings, isHubLinked, severalSeasonsAllowed))
         {
             errors.Add(T(issue.MessageEn, issue.MessageVi));
         }
