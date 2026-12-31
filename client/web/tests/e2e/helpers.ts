@@ -294,3 +294,27 @@ export async function walkableTapPoint(page: Page, { minCells = 2, maxCells = 4 
     return { x: best.x, y: best.y, cell: best.cell };
   }, { minCells, maxCells });
 }
+
+/** Opens the in-game Help / Guide overlay through the Menu (or #guideButton if present), replacing the removed #hudToolsToggle drawer. */
+export async function openGuideThroughMenu(page: Page): Promise<void> {
+  const guide = page.locator('#guide');
+  if (await guide.isVisible()) return;
+  const guideBtn = page.locator('#guideButton');
+  if (await guideBtn.isVisible().catch(() => false)) {
+    await guideBtn.click();
+    return;
+  }
+  await page.keyboard.press('u');
+  const menuHost = page.locator('.rml-window_menu');
+  if (await menuHost.waitFor({ state: 'attached', timeout: 5_000 }).then(() => true).catch(() => false)) {
+    const clicked = await page.evaluate(() => {
+      const host = document.querySelector('.rml-window_menu');
+      const rows = [...(host?.shadowRoot?.querySelectorAll('.menu-row') ?? [])];
+      const help = rows.find((r) => /Help|F1|Hướng dẫn/i.test(r.textContent ?? ''));
+      if (help instanceof HTMLElement) { help.click(); return true; }
+      return false;
+    });
+    if (clicked) return;
+  }
+  await page.keyboard.press('F1');
+}
