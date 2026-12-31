@@ -206,21 +206,34 @@ internal sealed class PlayerExperience
             return;
         }
 
-        long exp = experience;
-
-        bool lvlup = false;
-        if (expTable[(int)player.Attributes[Stats.MasterLevel] + 1] - player.SelectedCharacter!.MasterExperience < exp)
+        var remainingExperience = experience;
+        while (remainingExperience > 0)
         {
-            exp = expTable[(int)player.Attributes[Stats.MasterLevel] + 1] - player.SelectedCharacter.MasterExperience;
-            lvlup = true;
-        }
+            if (player.Attributes[Stats.MasterLevel] >= player.GameContext.Configuration.MaximumMasterLevel
+                || !expTable.HasNextLevel((int)player.Attributes[Stats.MasterLevel]))
+            {
+                await player.InvokeViewPlugInAsync<IAddExperiencePlugIn>(p => p.AddExperienceAsync(0, killedObject, ExperienceType.MaxMasterLevelReached)).ConfigureAwait(false);
+                return;
+            }
 
-        player.SelectedCharacter.MasterExperience += exp;
+            long exp = remainingExperience;
+            bool lvlup = false;
+            var expForNextLevel = expTable[(int)player.Attributes[Stats.MasterLevel] + 1];
+            if (expForNextLevel - player.SelectedCharacter!.MasterExperience < exp)
+            {
+                exp = expForNextLevel - player.SelectedCharacter.MasterExperience;
+                lvlup = true;
+            }
 
-        await player.InvokeViewPlugInAsync<IAddExperiencePlugIn>(p => p.AddExperienceAsync((int)exp, killedObject, ExperienceType.Master)).ConfigureAwait(false);
+            player.SelectedCharacter.MasterExperience += exp;
 
-        if (lvlup)
-        {
+            await player.InvokeViewPlugInAsync<IAddExperiencePlugIn>(p => p.AddExperienceAsync((int)exp, killedObject, ExperienceType.Master)).ConfigureAwait(false);
+
+            if (!lvlup)
+            {
+                return;
+            }
+
             player.Attributes[Stats.MasterLevel]++;
             player.SelectedCharacter.MasterLevelUpPoints += (int)player.Attributes[Stats.MasterPointsPerLevelUp];
             player.SetReclaimableAttributesToMaximum();
@@ -233,6 +246,14 @@ internal sealed class PlayerExperience
 
             await player.InvokeViewPlugInAsync<IUpdateLevelPlugIn>(p => p.UpdateMasterLevelAsync()).ConfigureAwait(false);
             await player.ForEachWorldObserverAsync<IShowEffectPlugIn>(p => p.ShowEffectAsync(player, IShowEffectPlugIn.EffectType.LevelUp), true).ConfigureAwait(false);
+
+            remainingExperience -= (int)exp;
+            if (remainingExperience <= 0
+                || player.Attributes[Stats.MasterLevel] >= player.GameContext.Configuration.MaximumMasterLevel
+                || player.GameContext.Configuration.PreventExperienceOverflow)
+            {
+                return;
+            }
         }
     }
 

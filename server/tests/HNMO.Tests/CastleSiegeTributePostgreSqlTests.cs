@@ -8,6 +8,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.CastleSiege;
+using Microsoft.Extensions.Logging.Abstractions;
 
 /// <summary>
 /// Real PostgreSQL tests for <see cref="CastleSiegeContext.TryWithdrawTributeAtomicallyAsync"/>.
@@ -83,9 +84,16 @@ internal class CastleSiegeTributePostgreSqlTests : PlayerPostgreSqlTestBase
         Assert.That(dbMoney, Is.EqualTo(StartMoney + 123));
     }
 
+    /// <inheritdoc />
+    protected override async Task CreateInitialDataAsync()
+    {
+        await new Persistence.Initialization.VersionSeasonSix.DataInitialization(this.ContextProvider, new NullLoggerFactory()).CreateInitialDataAsync(1, true).ConfigureAwait(false);
+    }
+
     private async Task<CastleSiegeContext> CreateInitializedSiegeContextAsync(IGameContext gameContext, long initialTribute)
     {
-        var siege = new CastleSiegeContext(gameContext, new CastleSiegeConfiguration());
+        Assert.That(this.Configuration.CastleSiegeConfiguration, Is.Not.Null);
+        var siege = new CastleSiegeContext(gameContext, this.Configuration.CastleSiegeConfiguration!);
         await siege.InitializeAsync(DateTime.UtcNow).ConfigureAwait(false);
 
         using (var setupContext = this.ContextProvider.CreateNewTypedContext(typeof(CastleSiegeData), false, this.Configuration))
@@ -102,9 +110,10 @@ internal class CastleSiegeTributePostgreSqlTests : PlayerPostgreSqlTestBase
 
     private async Task<(long TributeMoney, int PlayerMoney)> ReadTributeAndMoneyFromFreshContextAsync(Guid siegeDataId, Guid characterId)
     {
-        using var verifyContext = this.ContextProvider.CreateNewContext();
-        var siegeRow = await verifyContext.GetByIdAsync<CastleSiegeData>(siegeDataId).ConfigureAwait(false);
-        var characterRow = await verifyContext.GetByIdAsync<Character>(characterId).ConfigureAwait(false);
+        using var siegeContext = this.ContextProvider.CreateNewTypedContext(typeof(CastleSiegeData), false, this.Configuration);
+        var siegeRow = await siegeContext.GetByIdAsync<CastleSiegeData>(siegeDataId).ConfigureAwait(false);
+        using var playerContext = this.ContextProvider.CreateNewPlayerContext(this.Configuration);
+        var characterRow = await playerContext.GetByIdAsync<Character>(characterId).ConfigureAwait(false);
         Assert.That(siegeRow, Is.Not.Null);
         Assert.That(characterRow?.Inventory, Is.Not.Null);
         return (siegeRow!.TributeMoney, characterRow!.Inventory!.Money);

@@ -30,7 +30,7 @@ const LABEL_WIDTH = 66;     // the plate of a stat's name, left of its value
 /** For the web only, the desktop reads the same rcss: a stat's name on one line in the middle of its 74 units, the level clear of the line below it. */
 const WEB_CSS = `
 .attr-label.counter-scaled { width: calc(70px * var(--root-scale)); margin-left: 0; white-space: nowrap; }
-.exp-text.counter-scaled { left: 74px; width: calc(100px * var(--root-scale)); }
+.exp-text.counter-scaled { left: 42px; width: calc(132px * var(--root-scale)); }
 .level-text.counter-scaled { top: 56px; }
 `;
 const PVP_NEUTRAL = 3;   // CHARACTER::PK of a player who killed no one
@@ -67,9 +67,14 @@ const T = {
   CloseS: 'Close (%s)', Quest: 'Quest', Pet: 'Pet', MasterSkillTreeA: 'Master skill tree (A)',
 };
 
+function formatNumber(n: number): string {
+  if (!Number.isFinite(n)) return '0';
+  return Math.abs(n) >= 1000 ? Math.trunc(n).toLocaleString('en-US') : String(Math.trunc(n));
+}
+
 function format(text: string, ...values: number[]): string {
   let index = 0;
-  return text.replace(/%%|%d/g, (token) => (token === '%%' ? '%' : String(values[index++] ?? 0)));
+  return text.replace(/%%|%d/g, (token) => (token === '%%' ? '%' : formatNumber(values[index++] ?? 0)));
 }
 
 // The hint a line shows while the pointer is over it (LineHint).
@@ -302,6 +307,10 @@ export class CharacterWindow {
       panel.addEventListener('mouseout', (event) => {
         if (event.target instanceof Element && event.target.closest('[data-hint]')) this.tooltip.hide();
       });
+      const ptsEl = doc.$('.levelup-point-text');
+      ptsEl?.addEventListener('click', () => {
+        if (this.options.stats.levelUpPoints > 0) window.dispatchEvent(new CustomEvent('hnmo-add-stats-open'));
+      });
     }
     const { stats, inventory } = this.options;
     this.stops = [
@@ -396,17 +405,66 @@ export class CharacterWindow {
       for (const element of panel.querySelectorAll<HTMLElement>(selector)) {
         const text = element.textContent ?? '';
         if (!text || element.getClientRects().length === 0) continue;
-        const bold = Number(getComputedStyle(element).fontWeight) >= 600;
-        const size = this.model.text_px;
-        const wide = measureText(localText(text), size, bold) * textScale();
-        element.style.fontSize = `calc(${(size * Math.min(1, room(element) / wide)).toFixed(2)}px * var(--hnmo-text-scale, 1))`;
+        const computed = getComputedStyle(element);
+        const basePx = Number.parseFloat(computed.fontSize) || this.model.text_px;
+        const avail = room(element);
+        const counterScaled = element.classList.contains('counter-scaled');
+        const rectW = counterScaled ? element.scrollWidth : element.scrollWidth * scale;
+        if (avail > 0 && rectW > avail) {
+          const fitted = Math.max(7.2, (basePx / (counterScaled ? scale : 1)) * (avail / rectW));
+          element.style.setProperty(
+            'font-size',
+            counterScaled ? `calc(${fitted.toFixed(2)}px * var(--root-scale))` : `${fitted.toFixed(2)}px`,
+            'important',
+          );
+        }
       }
     };
     const toRight = (margin: number) => (element: HTMLElement): number => frame.right - margin * scale - element.getBoundingClientRect().left;
-    fit('.counter-scaled:is(.level-text, .exp-text, .point-probability-text, .point-text)', toRight(SUMMARY_MARGIN));
-    fit('.counter-scaled.attr-lines > span', toRight(TEXT_MARGIN));
-    fit('.levelup-point-text.counter-scaled', (element) => element.getBoundingClientRect().right - frame.left - TEXT_MARGIN * scale);
-    fit('.attr-label.counter-scaled', () => LABEL_WIDTH * scale);
+    fit('.exp-text, .point-probability-text, .point-text', toRight(SUMMARY_MARGIN));
+    fit('#name', () => 136 * scale);
+  }
+
+  /** Split "Label: value" stat lines into left/right columns and "Level | Resets" into left/right on non-S9 web windows. */
+  private formatApprovedLines(hasLevelUpPoints: boolean, hasFruitActivity: boolean): void {
+    const panel = this.doc?.$('#panel');
+    if (!panel || this.doc?.seasonNine) return;
+    panel.classList.toggle('has-levelup-points', hasLevelUpPoints);
+    panel.classList.toggle('has-fruit-points', hasFruitActivity);
+
+    const levelEl = panel.querySelector<HTMLElement>('.level-text');
+    if (levelEl) {
+      const raw = levelEl.textContent ?? '';
+      const bar = raw.indexOf('|');
+      if (bar > 0) {
+        const left = raw.slice(0, bar).trim();
+        const right = raw.slice(bar + 1).trim();
+        levelEl.textContent = '';
+        const k = document.createElement('span');
+        k.className = 'level-k';
+        k.textContent = left;
+        const v = document.createElement('span');
+        v.className = 'level-v';
+        v.textContent = right;
+        levelEl.append(k, v);
+      }
+    }
+
+    for (const span of panel.querySelectorAll<HTMLElement>('.attr-lines > span')) {
+      const raw = span.textContent ?? '';
+      const colon = raw.indexOf(':');
+      if (colon <= 0) continue;
+      const left = raw.slice(0, colon).trim();
+      const right = raw.slice(colon + 1).trim();
+      span.textContent = '';
+      const k = document.createElement('span');
+      k.className = 'line-k';
+      k.textContent = left;
+      const v = document.createElement('span');
+      v.className = 'line-v';
+      v.textContent = right;
+      span.append(k, v);
+    }
   }
 
   // RmlClickIncreaseStat: one point to a stat (the Dark Lord's command too), while there are points to spend.
@@ -481,28 +539,26 @@ export class CharacterWindow {
     const names = CLASS_NAMES[classIndex] ?? CLASS_NAMES[0];
     const className = names[Math.min(Math.max(this.options.classLevel ?? 1, 1), 3) - 1];
     model.classname_text = `(${localText(className)})`;
-    if (this.options.serverName) {
-      model.servername_text = this.options.serverName;
-      // RenderSubjectTexts' sine wave of the class name and the server name, but the one goes out before the other
-      // comes: blended, the two names lay on each other and neither could be read.
-      const wave = Math.sin(performance.now() * 0.001);
-      model.classname_opacity = Math.min(1, Math.max(0, -wave * 3));
-      model.servername_opacity = Math.min(1, Math.max(0, wave * 3));
-    } else {
-      model.servername_text = '';
-    }
+    // Keep the character's class visible on the web character window instead of crossfading to the server name.
+    model.classname_opacity = 1;
+    model.servername_opacity = 0;
 
     // BuildTableTexts.
     model.level_text = localText(format(T.LevelUResetsU, stats.level, stats.resets));
-    model.levelup_point_text = stats.levelUpPoints > 0 ? localText(format(T.PointD, stats.levelUpPoints)) : '';
+    const s9PointText = stats.levelUpPoints > 0 ? localText(format(T.PointD, stats.levelUpPoints)) : '';
     // The Season 9 frame has a field for each part; a part alone has no translation, so the whole line is translated first.
     const [levelPart = '', resets = ''] = model.level_text.split('|');
     const groupInt = (n: number) => Math.trunc(Number.isFinite(n) ? n : 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
     [model.level_label, model.level_value] = labelAndValue(levelPart);
     model.resets_text = resets.trim();
     [model.resets_label, model.resets_value] = labelAndValue(model.resets_text);
-    [model.levelup_point_label, model.levelup_point_value] = labelAndValue(model.levelup_point_text);
+    [model.levelup_point_label, model.levelup_point_value] = labelAndValue(s9PointText);
     model.levelup_point_grouped = stats.levelUpPoints > 0 ? groupInt(stats.levelUpPoints) : '0';
+    model.levelup_point_text = stats.levelUpPoints > 0
+      ? (this.doc?.seasonNine
+        ? s9PointText
+        : `${localText('+ Add Stats')} (${formatNumber(stats.levelUpPoints)})`)
+      : '';
     model.exp_text = localText(format(T.EXPI64dI64d, stats.experience, stats.nextExperience));
     model.exp_label = 'EXP';
     model.exp_value_text = `${groupInt(stats.experience)} / ${groupInt(stats.nextExperience)}`;
@@ -522,11 +578,11 @@ export class CharacterWindow {
     }
 
     // BuildAttributeLines.
-    model.str_value_text = String(stats.strength);
-    model.agi_value_text = String(stats.agility);
-    model.vit_value_text = String(stats.vitality);
-    model.ene_value_text = String(stats.energy);
-    model.cmd_value_text = String(sheet.charisma);
+    model.str_value_text = formatNumber(stats.strength);
+    model.agi_value_text = formatNumber(stats.agility);
+    model.vit_value_text = formatNumber(stats.vitality);
+    model.ene_value_text = formatNumber(stats.energy);
+    model.cmd_value_text = formatNumber(sheet.charisma);
     model.str_value_grouped = groupInt(stats.strength);
     model.agi_value_grouped = groupInt(stats.agility);
     model.vit_value_grouped = groupInt(stats.vitality);
@@ -541,11 +597,10 @@ export class CharacterWindow {
     const localLine = (text: string, source: LineSource = 'base', hint = NO_HINT): StatLine =>
       statLine(localText(text), source, hint);
     const { damage } = sheet;
-    const dmgRateText = currentLanguage() === 'vi'
-      ? `Sát thương: ${damage.min}~${damage.max} (${damage.rating})`
-      : format(T.DmgRateDDD, damage.min, damage.max, damage.rating);
-    const strLines = [localLine(damage.rating > 0 ? dmgRateText
-      : format(T.DmgDD, damage.min, damage.max), damage.source, DAMAGE_HINT)];
+    const dmgText = damage.rating > 0
+      ? localText(format(T.DmgRateDDD, damage.min, damage.max, damage.rating))
+      : localText(format(T.DmgDD, damage.min, damage.max));
+    const strLines = [statLine(dmgText, damage.source, DAMAGE_HINT)];
     if (sheet.attackRatingPK > 0) {
       strLines.push(localLine(sheet.attackRatingPKBonus !== 0 ? format(T.AttackRateDD, sheet.attackRatingPK, sheet.attackRatingPKBonus)
         : format(T.AttackRateD, sheet.attackRatingPK), damage.source));
@@ -555,10 +610,13 @@ export class CharacterWindow {
     const { defense } = sheet;
     let defenseText: string;
     if (defense.fullSet) {
-      defenseText = defense.rate > 0 ? format(T.DefenseRateDDD, defense.value, defense.rate, defense.fullSetRate)
-        : format(T.DefenseDD, defense.value, defense.fullSetBase);
+      defenseText = defense.rate > 0
+        ? localText(format(T.DefenseRateDDD, defense.value, defense.rate, defense.fullSetRate))
+        : localText(format(T.DefenseDD, defense.value, defense.fullSetBase));
     } else {
-      defenseText = defense.rate > 0 ? format(T.DefenseRateDD, defense.value, defense.rate) : format(T.DefenseD, defense.value);
+      defenseText = defense.rate > 0
+        ? localText(format(T.DefenseRateDD, defense.value, defense.rate))
+        : localText(format(T.DefenseD, defense.value));
     }
     const wizardSpeed = classIndex === BaseClass.WIZARD || classIndex === BaseClass.SUMMONER;
     model.agi_lines = lines([
@@ -593,6 +651,7 @@ export class CharacterWindow {
 
     if (update && this.doc) {
       this.doc.update();
+      this.formatApprovedLines(stats.levelUpPoints > 0, hasFruitActivity);
       this.fitTexts();
       if (this.hovered !== NO_HINT) this.showHint();
     }

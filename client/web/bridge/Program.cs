@@ -258,8 +258,11 @@ var settingsPath = !string.IsNullOrWhiteSpace(settingsFileEnv)
 HostSettings? hostSettings = null;
 if (launcherOptions.Enabled && Directory.Exists(Path.GetDirectoryName(configuredSaveDir)))
 {
-    Directory.CreateDirectory(configuredSaveDir);
-    HNMO.Web.FolderRights.EnsureForCurrentUser(configuredSaveDir);
+    var saveWriteCheck = HNMO.Web.StalePortAndSaveWriteRecovery.CheckAndRepairSaveWriteAccess(configuredSaveDir);
+    if (!saveWriteCheck.Writable)
+    {
+        Console.Error.WriteLine($"{saveWriteCheck.MessageEn} / {saveWriteCheck.MessageVi}");
+    }
 }
 
 if (launcherOptions.Enabled || File.Exists(settingsPath))

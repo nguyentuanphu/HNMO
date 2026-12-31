@@ -2455,7 +2455,7 @@
   "Sender": "Người viết",
   "Sender: %s (%s %s)": "Người gửi: %s (%s %s)",
   "Senior NPC": "NPC Quan Chấp Chính",
-  "Server": "Máy chủ",
+  "Server": "Server",
   "Server Migration Error : Please contact a customer service representative.": "Lỗi chuyển thế giới: vui lòng liên hệ hỗ trợ để được giúp.",
   "Set": "Bộ",
   "Set item can't be reinforced.": "Các món đồ thần không thể gia cường.",
@@ -2520,7 +2520,7 @@
   "Stone Rush Mini Game is until the 21st": "Trò chơi nhỏ Stone Rush kéo dài đến ngày 21",
   "Stonger effect has taken place.": "Hiệu quả cao hơn khi được kích hoạt",
   "Stop Auto Play": "Ngừng chế độ tự động chơi",
-  "Storage": "Hộp lưu trữ",
+  "Storage": "Kho đồ",
   "Storage fee": "Phí giữ đồ",
   "Storage must be closed to warp": "Bạn phải đóng thùng đồ, sau đó mới có thể dịch chuyển",
   "Store can't be opened.": "Không thể mở cửa hàng lúc này!",
@@ -8007,7 +8007,7 @@
   "Skill %s": "Kỹ năng %s",
   "Socket %s": "Ổ cắm %s",
   "Socket %s: %s": "Ổ cắm %s: %s",
-  "Storage (%s)": "Lưu trữ (%s)",
+  "Storage (%s)": "Kho đồ (%s)",
   "The %s texts could not be loaded": "Không thể tải văn bản %s",
   "The profiler could not start: %s": "Trình hồ sơ không thể khởi động: %s",
   "The profiler failed: %s": "Trình hồ sơ không thành công: %s",
@@ -8928,5 +8928,9 @@
   "Connection was closed. Please sign in again.": "Kết nối đã được đóng lại. Vui lòng đăng nhập lại.",
   "Type /party with the mouse cursor on the player you would like to invite.": "Chỉ chuột vào người chơi muốn mời và gõ /party.",
   "You can share more Exp with your party members based on level.": "Bạn có thể chia sẻ thêm kinh nghiệm với thành viên nhóm tùy theo cấp độ.",
-  "Tap a nearby player to target them, or type /party <player name> in chat.": "Chạm vào người chơi ở gần để chọn, hoặc gõ /party <tên người chơi> trong khung chat."
+  "Tap a nearby player to target them, or type /party <player name> in chat.": "Chạm vào người chơi ở gần để chọn, hoặc gõ /party <tên người chơi> trong khung chat.",
+  "Dmg (rate): %d~%d (%d)": "Sát thương (tỉ lệ): %d~%d (%d)",
+  "Defense (rate): %d (%d +%d)": "Phòng thủ (tỉ lệ): %d (%d +%d)",
+  "Defense (rate): %d (%d)": "Phòng thủ (tỉ lệ): %d (%d)",
+  "EXP: %d / %d": "Kinh nghiệm: %d / %d"
 }

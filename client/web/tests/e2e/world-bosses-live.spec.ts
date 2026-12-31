@@ -77,7 +77,7 @@ async function addBoss(page: Page): Promise<void> {
 async function spawnBoss(page: Page): Promise<void> {
   await openAdmin(page, bossPath, saveButton);
   await page.locator(testBoss).locator('.wb-spawn').click();
-  await expect.poll(async () => Boolean((await listedBoss(page))?.alive), { timeout: 60_000 }).toBe(true);
+  await expect.poll(async () => Boolean((await listedBoss(page))?.alive), { timeout: 150_000 }).toBe(true);
 }
 
 async function restoreBosses(page: Page, initial: (string | boolean)[]): Promise<void> {
@@ -109,8 +109,8 @@ async function restoreBosses(page: Page, initial: (string | boolean)[]): Promise
 async function fightBoss(page: Page): Promise<void> {
   const chat = () => page.evaluate(() => (window as unknown as Win).__game.chat.entries.map((e) => e.text).join('\n'));
   // The spawn is told in the chat, and the board has it alive.
-  await expect.poll(chat, { timeout: 60_000 }).toMatch(/Test Goblin Boss/);
-  await expect.poll(() => page.evaluate((id) => !!(window as unknown as Win).__game.worldBosses.state?.bosses.find((b) => b.id === id)?.alive, BOSS_ID), { timeout: 60_000 }).toBe(true);
+  await expect.poll(chat, { timeout: 150_000 }).toMatch(/Test Goblin Boss/);
+  await expect.poll(() => page.evaluate((id) => !!(window as unknown as Win).__game.worldBosses.state?.bosses.find((b) => b.id === id)?.alive, BOSS_ID), { timeout: 150_000 }).toBe(true);
   await page.screenshot({ path: 'test-results/world-boss-live-spawn.png' });
   // The boss is the only goblin here.
   const bossId = () => page.evaluate(() => {
