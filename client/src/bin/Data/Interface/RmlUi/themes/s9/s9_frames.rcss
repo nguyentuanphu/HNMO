@@ -39,7 +39,7 @@
 .s9-frame .item-grid-cells { background-color: transparent; }
 .s9-frame .item-cell-art { border-width: 0px; }
 /* A cell that holds an item is as dark as in the older bag, where the cell's own picture lay over its tint. */
-.s9-frame .item-cell.tint-normal { background-color: rgba(74, 128, 133, 66); }
+.s9-frame .item-cell.tint-normal { background-color: rgba(34, 112, 184, 162); }
 
 /* The S9 bag's squares are 26 px (isSlot0..isSlot63); CInventoryCtrl reads the pitch back. */
 body { --item-cell: 26px; }
@@ -52,7 +52,7 @@ body { --item-cell: 26px; }
 /* The orbs and bars are the S9 art; the modern fills would cover them. Their readouts stay. */
 .s9-frame .gauge-fill { display: none; }
 .s9-frame #exp_track { background-color: transparent; border-width: 0px; }
-.s9-frame #exp_fill { opacity: 0.6; }
+.s9-frame #exp_fill { opacity: 0.95; image-color: #d8ff80; }
 .s9-frame .slot-frame, .s9-frame .slot-fill {
 	background-color: transparent;
 	border-width: 0px;
@@ -136,7 +136,7 @@ body { --item-cell: 26px; }
 .s9-frame #skill_slots .cooldown-box, .s9-frame .skill-cell .cooldown-box { left: 5dp; top: 5dp; width: 25dp; height: 35dp; }
 /* A list cell's hotkey digit sits in the icon's top-left corner: modern's 2dp, 2dp is outside S9's icon box (5dp, 5dp). */
 .s9-frame .skill-cell .skill-hotkey-label { left: 7dp; top: 7dp; }
-.s9-frame #skill_slots .selected { border-width: 0px; background-color: rgba(232, 184, 80, 40); }
+.s9-frame #skill_slots .selected { border-width: 0px; background-color: rgba(255, 206, 86, 68); }
 .s9-frame .item-icon { left: 3dp; top: 3dp; width: 25dp; height: 25dp; }
 
 /* The inventory's option buttons: their label sits where the S9 button's text field does. */
@@ -296,12 +296,39 @@ body { --item-cell: 26px; }
 .s9-frame .pet-dh-level-label, .s9-frame .pet-ds-level-label, .s9-frame .pet-dh-level-value, .s9-frame .pet-ds-level-value { color: #e8b850; font-weight: bold; }
 /* The character's level line: its label, its number (in the S9 level box) and the resets part apart. */
 .s9w-character_info .level-text { display: none; }
-.s9-frame .level-label, .s9-frame .level-value { color: #e8b850; font-weight: bold; }
+.s9-frame .level-label, .s9-frame .level-value { color: #ffe070; font-weight: bold; font-effect: outline(1px #060810); }
 /* The Vietnamese names of the attributes are longer than the fields before their numbers: they start
    further left, up to the frame's edge. The fields' own places are set inline, so the box grows by its least width. */
 .s9-frame.lang-vi .attr-label { min-width: 56px; transform: translateX(-19px); }
 .s9-frame.lang-vi .level-label { min-width: 39px; transform: translateX(-8px); }
-.s9-frame .resets-text { color: #c8c0b0; }
+.s9-frame .resets-text { color: #efeae0; font-effect: outline(1px #060810); }
+
+/* Step 1 Imperial Bronze-Gold & Obsidian Contrast Polish across S9 C, I, and HUD */
+.s9w-character_info .s9-art,
+.s9w-my_inventory .s9-art,
+#hud_layout.s9-frame .s9-art { image-color: #ffe0aa; filter: brightness(1.16); }
+.s9w-my_inventory .option-label { color: #f2dc9c; padding-top: 5px; line-height: 1.05; font-weight: bold; font-effect: outline(1px #060810); }
+.s9w-character_info #name,
+.s9w-my_inventory .title-text,
+.s9w-my_inventory #title { color: #ffe699; font-weight: bold; font-effect: outline(1px #060810); }
+.s9w-character_info #classname { color: #f2ede2; font-effect: outline(1px #060810); }
+.s9w-character_info #servername { color: #78d2ff; font-effect: outline(1px #060810); }
+.s9w-character_info .levelup-point-label,
+.s9w-character_info .levelup-point-value { color: #ffae34; font-weight: bold; font-effect: outline(1px #060810); }
+.s9w-character_info .exp-text { color: #f2eee4; font-effect: outline(1px #060810); }
+.s9w-character_info .point-probability-text,
+.s9w-character_info .point-text { color: #72cfff; font-effect: outline(1px #060810); }
+.s9w-character_info .attr-label { color: #ffdc78; font-weight: bold; font-effect: outline(1px #060810); }
+.s9w-character_info .attr-value { color: #fff6dc; font-weight: bold; font-effect: outline(1px #060810); }
+.s9w-character_info .attr-lines span { color: #efeae0; font-effect: outline(1px #060810); }
+.s9w-character_info .info-btn-pet,
+.s9w-character_info .info-btn-masterlevel { color: #ffe294; font-weight: bold; font-effect: outline(1px #060810); }
+.s9w-my_inventory .inv-btn { color: #ffe294; font-weight: bold; font-effect: outline(1px #060810); }
+.s9w-my_inventory #gold_text { font-weight: bold; font-effect: outline(1px #060810); }
+#hud_layout.s9-frame .gauge-num,
+#hud_layout.s9-frame #exp_digit,
+#hud_layout.s9-frame .item-stack-label,
+#hud_layout.s9-frame .skill-hotkey-label { font-weight: bold; font-effect: outline(1px #060810); }
 
 /* The gens info (gens_ranking.rml, themes/s9/gens_ranking.rml): its lines on the S9 fields at their font size,
    the labels gold; the promotion note and the rewards text stacked in their S9 boxes, the rewards scrolling. The

@@ -59,16 +59,17 @@
    list) and over the right one (the friend list) stand above them (workspace.rcss). */
 #hud_strip { left: 0dp; top: 0dp; width: 640dp; height: 48dp; pointer-events: auto; }
 .frame-art { position: absolute; top: 0dp; height: 48dp; pointer-events: none; }
-#frame_left   { left: 0dp;   width: 256dp; decorator: image(classic-hud-bar-left); }
-#frame_middle { left: 256dp; width: 128dp; decorator: image(classic-hud-bar-middle); }
-#frame_right  { left: 384dp; width: 256dp; decorator: image(classic-hud-bar-right); }
-#dragon_left  { left: 0dp;   top: -45dp; width: 108dp; height: 45dp; decorator: image(classic-hud-dragon); }
+#frame_left   { left: 0dp;   width: 256dp; decorator: image(classic-hud-bar-left); image-color: #edd8aa; }
+#frame_middle { left: 256dp; width: 128dp; decorator: image(classic-hud-bar-middle); image-color: #edd8aa; }
+#frame_right  { left: 384dp; width: 256dp; decorator: image(classic-hud-bar-right); image-color: #edd8aa; }
+#dragon_left  { left: 0dp;   top: -45dp; width: 108dp; height: 45dp; decorator: image(classic-hud-dragon); image-color: #f4d898; }
 #dragon_right {
 	left: 532dp;
 	top: -45dp;
 	width: clamp(0dp, calc(108dp + (var(--world-right, 100vw) - 50vw - 320dp) * 1000), 108dp);
 	height: 45dp;
 	decorator: image(classic-hud-dragon flip-horizontal);
+	image-color: #f4d898;
 }
 
 /* Life (x 97), mana (x 489) and AG (x 551, 15x36 standing on y 473). Each fills from the bottom:
@@ -84,11 +85,11 @@
 #bar_ag { left: 62dp; top: 5dp; width: 15dp; height: 36dp; }
 #bar_sd { left: -24dp; top: 6dp; width: 15dp; height: 36dp; }
 .gauge-fill { position: absolute; left: 0; bottom: 0; width: 100%; }
-.gauge-fill-hp { decorator: image(classic-hud-life cover left bottom); }
+.gauge-fill-hp { decorator: image(classic-hud-life cover left bottom); image-color: #ff5858; }
 .gauge-fill-hp.poisoned { decorator: image(classic-hud-life-poisoned cover left bottom); }
-.gauge-fill-mp { decorator: image(classic-hud-mana cover left bottom); }
-.gauge-fill-ag { decorator: image(classic-hud-ag cover left bottom); }
-.gauge-fill-sd { decorator: image(classic-hud-sd cover left bottom); }
+.gauge-fill-mp { decorator: image(classic-hud-mana cover left bottom); image-color: #5caeff; }
+.gauge-fill-ag { decorator: image(classic-hud-ag cover left bottom); image-color: #cf78ff; }
+.gauge-fill-sd { decorator: image(classic-hud-sd cover left bottom); image-color: #ffd64a; }
 
 /* The current values, centred under each gauge at y 467 (0.97 drew sprite digits 9x10 from
    Interface\FontTest; plain bold text here): mana at 540 (528 here, below), AG at 571; the Season 2
@@ -169,7 +170,7 @@
    (0-9) at x 425, y 434. The part is the hint area (219-421 x 439-445). */
 #exp { left: 219dp; top: 7dp; width: 202dp; height: 6dp; pointer-events: auto; }
 #exp_track { position: absolute; left: 2dp; top: 0dp; width: 198dp; height: 4dp; }
-#exp_fill { position: absolute; left: 0; top: 0; height: 100%; background-color: #ebcc57; }
+#exp_fill { position: absolute; left: 0; top: 0; height: 100%; background-color: #ffd859; }
 #exp_digit {
 	position: absolute;
 	left: 196dp;
@@ -178,7 +179,7 @@
 	font-size: 10dp;
 	line-height: 10dp;
 	text-align: center;
-	color: #e8cf99;
+	color: #ffe89e;
 	font-weight: bold;
 	font-effect: outline(1px #000000);
 	pointer-events: none;

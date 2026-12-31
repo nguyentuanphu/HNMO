@@ -14,11 +14,11 @@
 	pointer-events: none;
 }
 
-.bg-fill   { left: 0;    top: 0;   width: 190px; height: 429px; decorator: image(inv-bg-fill); }
-.bg-top    { left: 0;    top: 0;   width: 190px; height: 64px;  decorator: image(inv-bg-top); }
-.bg-left   { left: 0;    top: 64px; width: 21px; height: 320px; decorator: image(inv-bg-left); }
-.bg-right  { left: 169px; top: 64px; width: 21px; height: 320px; decorator: image(inv-bg-right); }
-.bg-bottom { left: 0;    top: 384px; width: 190px; height: 45px; decorator: image(inv-bg-bottom); }
+.bg-fill   { left: 0;    top: 0;   width: 190px; height: 429px; decorator: image(inv-bg-fill); image-color: #bab2a4; }
+.bg-top    { left: 0;    top: 0;   width: 190px; height: 64px;  decorator: image(inv-bg-top); image-color: #f6dc9e; }
+.bg-left   { left: 0;    top: 64px; width: 21px; height: 320px; decorator: image(inv-bg-left); image-color: #f6dc9e; }
+.bg-right  { left: 169px; top: 64px; width: 21px; height: 320px; decorator: image(inv-bg-right); image-color: #f6dc9e; }
+.bg-bottom { left: 0;    top: 384px; width: 190px; height: 45px; decorator: image(inv-bg-bottom); image-color: #f6dc9e; }
 
 #panel {
 	position: absolute;
@@ -49,7 +49,8 @@
 	width: 190px;
 	text-align: center;
 	transform-origin: center top;
-	color: token(text-primary);
+	color: #ffe28a;
+	font-effect: outline(1px #000000);
 	font-weight: bold;
 }
 
@@ -61,6 +62,7 @@
 	width: 170px;
 	height: 26px;
 	decorator: image(inv-money);
+	image-color: #f6dc9e;
 	pointer-events: none;
 }
 #gold_text {
@@ -69,6 +71,7 @@
 	top: 371px;
 	transform-origin: left top;
 	font-weight: bold;
+	font-effect: outline(1px #000000);
 }
 
 /* Buttons: same 36x29 reference-pixel boxes SetButtonInfo() used to place them at. */
@@ -111,8 +114,8 @@
 	transform-origin: center top;
 	font-weight: bold;
 }
-.option-label { color: #646464; }
-.option-label.active { color: #ffcc19; }
+.option-label { color: #8ec8ff; font-effect: outline(1px #000000); }
+.option-label.active { color: #ffe05a; }
 .option-label + .option-label { margin-left: 0.3em; }
 
 /* Hover areas -- each spans half of #panel's width, the original's hover split. */
@@ -143,7 +146,7 @@
 /* Native equipment slots, item grid and item-option tooltip: where CMyInventory places them, in
    #panel's units. A slot's box is its hit and drop area; the grid's top-left is its first cell;
    the tooltip anchor is the tooltip's top centre. */
-.native-anchor { position: absolute; pointer-events: none; }
+.native-anchor { position: absolute; pointer-events: none; image-color: #edd6aa; }
 #slot_helper { left: 15px; top: 44px; width: 46px; height: 46px; }
 #slot_helm { left: 75px; top: 44px; width: 46px; height: 46px; }
 #slot_wing { left: 120px; top: 44px; width: 61px; height: 46px; }

@@ -26,14 +26,14 @@ body { --item-cell: 20px; }
 .item-cell, .item-count { position: relative; flex: 0 0 var(--item-cell); width: var(--item-cell); height: var(--item-cell); }
 /* The original's tints: translucent teal, then yellow, amber, orange and red with wear, and
    red-orange for an item that cannot be traded. */
-.item-cell.tint-normal { background-color: rgba(80, 128, 128, 153); }
+.item-cell.tint-normal { background-color: rgba(34, 88, 148, 155); }
 .item-cell.tint-durability-50 { background-color: rgba(255, 255, 0, 102); }
 .item-cell.tint-durability-70 { background-color: rgba(255, 168, 0, 102); }
 .item-cell.tint-durability-80 { background-color: rgba(255, 84, 0, 102); }
 .item-cell.tint-durability-100 { background-color: rgba(255, 0, 0, 102); }
 .item-cell.tint-untradeable { background-color: rgba(255, 51, 26, 102); }
 /* The square is a pixel larger than the pitch: each overlaps its neighbour by a pixel, as drawn. */
-.item-cell-art { position: absolute; left: 0; top: 0; width: calc(var(--item-cell) + 1px); height: calc(var(--item-cell) + 1px); decorator: image(item-cell-art); }
+.item-cell-art { position: absolute; left: 0; top: 0; width: calc(var(--item-cell) + 1px); height: calc(var(--item-cell) + 1px); decorator: image(item-cell-art); image-color: #d6dde8; }
 .item-cell-drop { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 .item-cell.drop-free .item-cell-drop { background-color: rgba(26, 102, 204, 102); }
 .item-cell.drop-blocked .item-cell-drop, .item-cell.drop-invalid .item-cell-drop { background-color: rgba(255, 51, 51, 102); }
@@ -41,7 +41,7 @@ body { --item-cell: 20px; }
 
 /* The table frame, drawn from 4 left and 3 above the first cell to 5 right and 6 below the last. */
 .item-grid-frame { position: absolute; left: -4px; top: -3px; right: -5px; bottom: -6px; }
-.igf { position: absolute; }
+.igf { position: absolute; image-color: #f0d494; }
 .igf-tl { left: 0; top: 0; width: 14px; height: 14px; decorator: image(ig-tl); }
 .igf-tr { right: 0; top: 0; width: 14px; height: 14px; decorator: image(ig-tr); }
 .igf-bl { left: 0; bottom: 0; width: 14px; height: 14px; decorator: image(ig-bl); }

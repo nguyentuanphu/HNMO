@@ -15,11 +15,10 @@ body { --item-cell: 20px; }
 .item-grid-cells { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 
 .item-cell, .item-count { position: relative; flex: 0 0 var(--item-cell); width: var(--item-cell); height: var(--item-cell); }
-.item-cell-art { position: absolute; left: 0; top: 0; width: var(--item-cell); height: var(--item-cell); decorator: image(classic-item-cell); }
+.item-cell-art { position: absolute; left: 0; top: 0; width: var(--item-cell); height: var(--item-cell); decorator: image(classic-item-cell); image-color: #c8cfd8; }
 
-/* Under an item: the darker square, white, or the 0.97 wear colours (0.8 0.7 0, 0.8 0.5 0,
-   0.8 0.3 0.3, then red); an untradeable item takes 0.97's red-orange. */
-.item-cell.tint-normal .item-cell-art,
+/* Under an item: deeper jewel-sapphire square contrast, or 0.97 wear colours */
+.item-cell.tint-normal .item-cell-art { decorator: image(classic-item-cell-used); image-color: #7ca8dc; }
 .item-cell.tint-durability-50 .item-cell-art,
 .item-cell.tint-durability-70 .item-cell-art,
 .item-cell.tint-durability-80 .item-cell-art,

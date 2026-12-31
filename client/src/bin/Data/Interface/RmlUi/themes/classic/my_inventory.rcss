@@ -16,8 +16,8 @@
 }
 
 .bg-fill, .bg-top, .bg-left, .bg-right, .bg-bottom { position: absolute; pointer-events: none; }
-.bg-top  { left: 0; top: 0;     width: 190px; height: 256px; decorator: image(classic-inv-back1); }
-.bg-fill { left: 0; top: 256px; width: 190px; height: 177px; decorator: image(classic-inv-back2); }
+.bg-top  { left: 0; top: 0;     width: 190px; height: 256px; decorator: image(classic-inv-back1); image-color: #c2b6a4; }
+.bg-fill { left: 0; top: 256px; width: 190px; height: 177px; decorator: image(classic-inv-back2); image-color: #c2b6a4; }
 .bg-left, .bg-right { display: none; }
 
 .native-text { white-space: nowrap; pointer-events: none; }
@@ -36,7 +36,8 @@
 	width: 190px;
 	text-align: center;
 	transform-origin: center top;
-	color: #ffffff;
+	color: #ffe28a;
+	font-effect: outline(1px #000000);
 	font-weight: bold;
 }
 
@@ -64,6 +65,7 @@
 	width: 113px;
 	height: 18px;
 	decorator: image(classic-inv-money);
+	image-color: #f4d692;
 	pointer-events: none;
 }
 #gold_text {
@@ -72,11 +74,12 @@
 	top: 371px;
 	transform-origin: left top;
 	font-weight: bold;
+	font-effect: outline(1px #000000);
 	color: #ffdc96;
 }
-#gold_text.gold-hundred-thousand { color: #00c918; }
-#gold_text.gold-million { color: #ff9600; }
-#gold_text.gold-ten-million { color: #ff0000; }
+#gold_text.gold-hundred-thousand { color: #3de054; }
+#gold_text.gold-million { color: #ffaa2b; }
+#gold_text.gold-ten-million { color: #ff6658; }
 
 /* Close and Repair, 24x24 at (20, 395) and (48, 395), where the Season 1 client draws them beside
    its personal shop button (0.97, without it: 25 and 60); the second image while pressed. */
@@ -127,7 +130,7 @@
 @spritesheet classic-slot-necklace-sheet { src: ../../../Classic/Item_necklace.jpg; classic-slot-necklace: 0px 0px 20px 20px; }
 @spritesheet classic-slot-ring-sheet     { src: ../../../Classic/Item_ring.jpg;     classic-slot-ring: 0px 0px 20px 20px; }
 
-.native-anchor { position: absolute; pointer-events: none; }
+.native-anchor { position: absolute; pointer-events: none; image-color: #ebd6ae; }
 #slot_helper       { left: 15px;  top: 46px;  width: 40px; height: 40px; decorator: image(classic-slot-fairy); }
 #slot_helm         { left: 75px;  top: 46px;  width: 40px; height: 40px; decorator: image(classic-slot-cap); }
 #slot_wing         { left: 115px; top: 46px;  width: 60px; height: 40px; decorator: image(classic-slot-wing); }

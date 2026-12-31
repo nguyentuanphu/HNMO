@@ -35,16 +35,19 @@
 #name, #classname, #servername {
 	position: absolute;
 	left: 0;
-	top: 12px;
+	top: 9px;
 	width: calc(184px * var(--root-scale));
 	margin-left: calc(95px - 92px * var(--root-scale));
 	text-align: center;
 	transform-origin: center top;
 	font-weight: bold;
+	font-effect: outline(1px #000000);
+	color: #ffe490;
 	white-space: nowrap;
 	pointer-events: none;
 }
-#classname, #servername { top: 27px; color: token(text-primary); }
+#classname { top: 22px; color: #f4efe4; }
+#servername { top: 34px; color: #78d2ff; }
 
 @spritesheet chainfo-table-top-sheet    { src: "../../../newui_item_table03(Up).tga"; chainfo-table-top:    0px 0px 1px 14px; }
 @spritesheet chainfo-table-bottom-sheet { src: "../../../newui_item_table03(Dw).tga"; chainfo-table-bottom: 0px 0px 1px 14px; }
@@ -57,10 +60,10 @@
 	right: 18px;
 	top: 48px;
 	height: 66px;
-	background-color: rgba(0, 0, 0, 77);
+	background-color: rgba(6, 8, 12, 145);
 	pointer-events: none;
 }
-.summary-corner { position: absolute; width: 14px; height: 14px; pointer-events: none; }
+.summary-corner { position: absolute; width: 14px; height: 14px; pointer-events: none; image-color: #f6dc9e; }
 .corner-tl { left: 12px;  top: 48px; decorator: image(docked-corner-tl); }
 .corner-tr { right: 13px; top: 48px; decorator: image(docked-corner-tr); }
 .corner-bl { left: 12px;  top: 105px; decorator: image(docked-corner-bl); }
@@ -68,7 +71,7 @@
 
 /* Edge spans are RenderFrame()'s loop bounds: x 26..163 for top/bottom, 14..173 for the separator
    under the level line, y 62..105 for left/right. */
-.summary-edge { position: absolute; pointer-events: none; }
+.summary-edge { position: absolute; pointer-events: none; image-color: #f6dc9e; }
 .edge-top       { left: 26px;  right: 27px; top: 48px;  height: 14px; decorator: image(chainfo-table-top); }
 .edge-bottom    { left: 26px;  right: 27px; top: 105px; height: 14px; decorator: image(chainfo-table-bottom); }
 .edge-separator { left: 14px;  right: 17px; top: 60px;  height: 14px; decorator: image(chainfo-table-bottom); }
@@ -80,10 +83,11 @@
 	position: absolute;
 	left: 18px;
 	transform-origin: left top;
+	font-effect: outline(1px #000000);
 	white-space: nowrap;
 	pointer-events: none;
 }
-.level-text { top: 58px; color: #e6e600; font-weight: bold; }
+.level-text { top: 58px; color: #ffe478; font-weight: bold; }
 /* The points to spend sit under the summary box, right-aligned, in the gap above the STR row: the
    original's place beside the level (x 110) collides with "Level: N | Resets: N". Every attribute
    row sits --points-room lower than the original's to make that gap. The points' middle sits on the
@@ -99,12 +103,12 @@
 	   points too. The character window test checks that it scales like the other texts. */
 	transform-origin: right center;
 	transform: translateY(-50%) scale(calc(1 / var(--root-scale, 1)));
-	color: #ff8a00;
+	color: #ffae34;
 	font-weight: bold;
 }
-.exp-text { top: 75px; color: token(text-primary); }
-.point-probability-text { top: 88px; color: #4cc5fe; }
-.point-text { top: 101px; color: #4cc5fe; }
+.exp-text { top: 75px; color: #f4f1ea; }
+.point-probability-text { top: 88px; color: #6cd0ff; }
+.point-text { top: 101px; color: #6cd0ff; }
 
 /* Attribute rows: textbox background (170x21) + centered label/value halves + a variable-length
    block of extra derived-stat lines below. HEIGHT_STRENGTH/DEXTERITY/VITALITY/ENERGY/CHARISMA
@@ -118,6 +122,7 @@
 	right: 9px;
 	height: 21px;
 	decorator: image(chainfo-textbox);
+	image-color: #f6dc9e;
 	pointer-events: none;
 }
 .attr-textbox-str { top: calc(120px + var(--points-room)); }
@@ -133,13 +138,14 @@
 	text-align: center;
 	transform-origin: center top;
 	font-weight: bold;
+	font-effect: outline(1px #000000);
 	pointer-events: none;
 }
-.attr-label { left: 12px; width: 74px; color: rgb(230, 230, 0); }
+.attr-label { left: 12px; width: 74px; color: #ffe080; }
 /* A counter-scaled box is measured in screen pixels: it needs the plate's width times the panel's scale, about the
    plate's middle, or a long name ("Nhanh nhẹn") breaks into two lines. */
 .attr-label.counter-scaled { width: calc(74px * var(--root-scale)); margin-left: calc(37px - 37px * var(--root-scale)); white-space: nowrap; }
-.attr-value { left: 86px; right: 18px; color: rgb(230, 230, 0); }
+.attr-value { left: 86px; right: 18px; color: #fff6dc; }
 .attr-label-str, .attr-value-str { top: calc(126px + var(--points-room)); }
 .attr-label-agi, .attr-value-agi { top: calc(194px + var(--points-room)); }
 .attr-label-vit, .attr-value-vit { top: calc(259px + var(--points-room)); }
@@ -222,9 +228,9 @@
 
 /* A derived row's own state: RenderAttribute() gave an item or set the same pale blue the primary
    stats use, and a consumable buff its own colour. */
-.attr-lines span { color: #ffffff; }
-.attr-lines span.boosted { color: rgb(100, 150, 255); }
-.attr-lines span.buffed { color: rgb(255, 0, 240); }
+.attr-lines span { color: #f0eadc; font-effect: outline(1px #000000); }
+.attr-lines span.boosted { color: #7ec6ff; }
+.attr-lines span.buffed { color: #ff70f0; }
 /* A line with a hint (the damage, the critical damage rate) shows it while the pointer is over it. */
 .attr-lines span.hinted { pointer-events: auto; }
 
