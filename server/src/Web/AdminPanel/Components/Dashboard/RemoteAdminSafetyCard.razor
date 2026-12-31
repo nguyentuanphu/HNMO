@@ -3,7 +3,7 @@
 <div class="card border-danger-subtle mb-3" id="remote-admin-safety-card">
     <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2 py-2">
         <strong class="small">
-            @(IsVi ? "Giải thích Bảo mật: HVR (dktx) & Quản trị từ xa Hub (i514)" : "Security Explainer: HVR (dktx) & Hub Remote Admin (i514)")
+            @(IsVi ? "Giải thích Bảo mật: HVR (dktx) & Quản trị từ xa Hub" : "Security Explainer: HVR (dktx) & Hub Remote Admin")
         </strong>
         <span class="badge text-bg-secondary">
             @(IsVi ? "Mặc định TẮT (Opt-in)" : "Locked OFF by Default")
@@ -40,8 +40,8 @@
             "hvr-vs-remote-admin",
             "1. HVR (dktx) vs. Hub Remote Admin (i514, Locked OFF by Default)",
             "1. Phân biệt HVR (dktx) và Quản trị từ xa Hub (i514, mặc định TẮT)",
-            "HVR (dktx) provides read-only host verification and telemetry checks, whereas Hub Remote Admin (i514) allows remote management actions and stays locked OFF by default until explicitly enabled by the host.",
-            "HVR (dktx) chỉ phục vụ xác minh và kiểm tra trạng thái chỉ đọc, còn Quản trị từ xa Hub (i514) cho phép thao tác quản trị từ xa và luôn ở trạng thái KHÓA TẮT mặc định trừ khi chủ máy tự bật."),
+            "HVR (dktx) provides read-only host verification and telemetry checks, whereas Hub Remote Admin allows remote management actions and stays locked OFF by default until explicitly enabled by the host.",
+            "HVR (dktx) chỉ phục vụ xác minh và kiểm tra trạng thái chỉ đọc, còn Quản trị từ xa Hub cho phép thao tác quản trị từ xa và luôn ở trạng thái KHÓA TẮT mặc định trừ khi chủ máy tự bật."),
         new(
             "step-up-token",
             "2. Single-Use stepUpToken Verification",

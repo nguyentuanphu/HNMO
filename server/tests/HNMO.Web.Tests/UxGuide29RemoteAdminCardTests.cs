@@ -31,7 +31,7 @@ public class UxGuide29RemoteAdminCardTests
         }
 
         Assert.That(items.Any(i => i.DetailEn.Contains("dktx") && i.DetailVi.Contains("dktx")), Is.True);
-        Assert.That(items.Any(i => i.DetailEn.Contains("i514") && i.DetailVi.Contains("i514")), Is.True);
+        Assert.That(items.Any(i => i.DetailEn.Contains("Hub Remote Admin") && i.DetailVi.Contains("Quản trị từ xa Hub")), Is.True);
         Assert.That(items.Any(i => i.DetailEn.Contains("stepUpToken") && i.DetailVi.Contains("stepUpToken")), Is.True);
     }
 
