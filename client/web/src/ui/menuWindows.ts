@@ -333,12 +333,12 @@ export class SysMenu {
     } else {
       let topRem = 33;
       for (const el of ordered) {
-        el.style.left = '42rem';
-        el.style.top = `${topRem}rem`;
+        el.style.left = 'calc(42 * var(--rml-rem))';
+        el.style.top = `calc(${topRem} * var(--rml-rem))`;
         el.style.bottom = 'auto';
         topRem += 34;
       }
-      panel.style.height = `${topRem + 18}rem`;
+      panel.style.height = `calc(${topRem + 18} * var(--rml-rem))`;
     }
   }
 

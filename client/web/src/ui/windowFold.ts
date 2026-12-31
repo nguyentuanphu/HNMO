@@ -62,12 +62,11 @@ const EVENTS = FOLDABLE.flatMap(({ opener }) => (opener?.startsWith('hnmo-') ? [
 
 const CSS = `
 [data-folded] { display: none !important; }
-#windowFold { position: fixed; z-index: 94; display: none; align-items: center; gap: 6px; box-sizing: border-box; min-width: 44px; height: 44px; margin: 0;
-  padding: 0 10px 0 6px; font: 600 12px system-ui, sans-serif; white-space: nowrap; touch-action: manipulation; cursor: pointer; }
+#windowFold { position: fixed; z-index: 94; display: none; align-items: center; justify-content: center; box-sizing: border-box; width: 44px; min-width: 44px; height: 44px; margin: 0;
+  padding: 0; font: 600 12px system-ui, sans-serif; white-space: nowrap; touch-action: manipulation; cursor: pointer; }
 #windowFold.shown { display: flex; }
 #windowFold.settling { visibility: hidden; }
-#windowFold.small { width: 44px; padding: 0; justify-content: center; }
-#windowFold.small .words { display: none; }
+#windowFold .words { display: none; }
 `;
 const MARGIN = 6;
 const GAP = 3;
@@ -161,31 +160,59 @@ function taken(): DOMRect[] {
     .filter((box) => box.width > 0 && box.height > 0 && !(box.width >= innerWidth && box.height >= innerHeight));
 }
 
+function openWindowBoxes(): DOMRect[] {
+  const result: DOMRect[] = [];
+  for (const window of visibleOverlays()) {
+    const panel = window.shadowRoot?.querySelector('#panel') ?? window.querySelector('.hnmo-panel') ?? window;
+    const box = panel.getBoundingClientRect();
+    if (box.width > 0 && box.height > 0 && !(box.width >= innerWidth && box.height >= innerHeight)) result.push(box);
+  }
+  return result;
+}
+
 function place(): void {
   if (!button?.classList.contains('shown')) return;
+  // When windows are hidden, keep the arrow right where it was, pointing the other way.
+  if (folded.size > 0 && button.dataset.placed) return;
+  button.classList.add('small');
   const probe = getComputedStyle(document.documentElement);
   const inset = (side: string) => Number.parseFloat(probe.getPropertyValue(`--window-fold-${side}`)) || 0;
   const boxes = taken();
   const isFree = (x: number, y: number, width: number, height: number) => x >= 0 && y >= 0 && x + width <= innerWidth && y + height <= innerHeight
     && boxes.every((box) => x + width + GAP <= box.left || x >= box.right + GAP || y + height + GAP <= box.top || y >= box.bottom + GAP);
   const left = MARGIN + inset('left'), right = innerWidth - MARGIN - inset('right'), bottom = innerHeight - MARGIN - inset('bottom');
-  for (const small of [false, true]) {
-    button.classList.toggle('small', small);
-    const { width, height } = button.getBoundingClientRect();
-    const columns = [left, right - width, (innerWidth - width) / 2, innerWidth / 4 - width / 2, innerWidth * 3 / 4 - width / 2];
-    // The present place first, so that the button doesn't jump about.
-    const now = button.getBoundingClientRect();
-    if (button.dataset.placed && isFree(now.left, now.top, width, height)) return;
-    const rows: number[] = [];
-    for (let top = MARGIN; top + height <= bottom; top += 12) rows.push(top);
-    rows.push(bottom - height);
-    for (const x of columns) {
-      const y = rows.find((top) => isFree(x, top, width, height));
-      if (y === undefined) continue;
-      Object.assign(button.style, { left: `${x}px`, top: `${y}px` });
-      button.dataset.placed = 'true';
-      return;
+  const { width, height } = button.getBoundingClientRect();
+  // Prefer placing the arrow directly beside the open window's outer edge (never over its close button).
+  const winBoxes = openWindowBoxes();
+  if (winBoxes.length > 0) {
+    const minLeft = Math.min(...winBoxes.map((b) => b.left));
+    const maxRight = Math.max(...winBoxes.map((b) => b.right));
+    const minTop = Math.min(...winBoxes.map((b) => b.top));
+    const maxBottom = Math.max(...winBoxes.map((b) => b.bottom));
+    const midY = Math.max(MARGIN, Math.min(bottom - height, (minTop + maxBottom - height) / 2));
+    const ys = [Math.max(MARGIN, minTop), midY, Math.max(MARGIN, Math.min(bottom - height, minTop + 48)), Math.max(MARGIN, maxBottom - height)];
+    const edgeXs = [minLeft - width - GAP, maxRight + GAP];
+    for (const x of edgeXs) {
+      for (const y of ys) {
+        if (!isFree(x, y, width, height)) continue;
+        Object.assign(button.style, { left: `${x}px`, top: `${y}px` });
+        button.dataset.placed = 'true';
+        return;
+      }
     }
+  }
+  const now = button.getBoundingClientRect();
+  if (button.dataset.placed && isFree(now.left, now.top, width, height)) return;
+  const columns = [left, right - width, (innerWidth - width) / 2, innerWidth / 4 - width / 2, innerWidth * 3 / 4 - width / 2];
+  const rows: number[] = [];
+  for (let top = MARGIN; top + height <= bottom; top += 12) rows.push(top);
+  rows.push(bottom - height);
+  for (const x of columns) {
+    const y = rows.find((top) => isFree(x, top, width, height));
+    if (y === undefined) continue;
+    Object.assign(button.style, { left: `${x}px`, top: `${y}px` });
+    button.dataset.placed = 'true';
+    return;
   }
   // Windows from edge to edge: at the left edge, over the window's frame.
   Object.assign(button.style, { left: `${left}px`, top: `${(innerHeight - 44) / 2}px` });
@@ -216,13 +243,10 @@ function refresh(): void {
   const text = away ? (vi ? 'Mở cửa sổ' : 'Show windows') : (vi ? 'Thu cửa sổ' : 'Hide windows');
   if (button.dataset.text !== text) {
     button.dataset.text = text;
-    const words = document.createElement('span');
-    words.className = 'words';
-    words.textContent = text;
-    button.replaceChildren(touchIcon(away ? 'up' : 'down'), words);
+    button.replaceChildren(touchIcon(away ? 'up' : 'down'));
     button.setAttribute('aria-label', text);
     button.title = text;
-    delete button.dataset.placed;
+    if (!away) delete button.dataset.placed;
   }
   if (show && !button.classList.contains('shown')) button.classList.add('settling');
   button.classList.toggle('shown', show);

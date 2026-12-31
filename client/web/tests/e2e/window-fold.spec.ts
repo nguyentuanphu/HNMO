@@ -58,10 +58,16 @@ for (const season of ['s6', 's9', 'classic', 'arena']) {
     const size = (await button(page).boundingBox())!;
     expect(size.width).toBeGreaterThanOrEqual(44);
     expect(size.height).toBeGreaterThanOrEqual(44);
+    expect((await button(page).textContent())?.trim()).toBe('');
+    await expect(button(page)).toHaveAttribute('aria-label', /Hide windows|Thu cửa sổ/);
     const before = await bagHost(page).evaluate((host) => { host.dataset.same = 'yes'; return host.shadowRoot!.textContent; });
 
     await button(page).tap();
     await expect(bag(page)).toBeHidden();
+    await expect(button(page)).toHaveAttribute('aria-label', /Show windows|Mở cửa sổ/);
+    const foldedBox = (await button(page).boundingBox())!;
+    expect(Math.abs(foldedBox.x - size.x)).toBeLessThanOrEqual(2);
+    expect(Math.abs(foldedBox.y - size.y)).toBeLessThanOrEqual(2);
     await expect(page.locator('#touchFight .fight')).toBeVisible();
     expect(await page.evaluate(() => (window as unknown as FoldWindow).__fold.items.bag.isOpen)).toBe(true);
 
