@@ -1315,7 +1315,7 @@
     <value>的</value>
   </data>
   <data name="Obtained %d Exp" xml:space="preserve">
-    <value>獲得%d經驗</value>
+    <value>獲得%llu經驗</value>
   </data>
   <data name="Hero" xml:space="preserve">
     <value>英雄</value>
@@ -4699,7 +4699,7 @@
     <value>大師技能樹（A）</value>
   </data>
   <data name="Master EXP achievement %d" xml:space="preserve">
-    <value>大師級 EXP 成就 %d</value>
+    <value>大師級 EXP 成就 %llu</value>
   </data>
   <data name="Peace: %d" xml:space="preserve">
     <value>和平：%d</value>

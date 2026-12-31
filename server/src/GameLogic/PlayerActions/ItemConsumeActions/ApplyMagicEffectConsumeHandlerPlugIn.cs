@@ -44,6 +44,12 @@ public class ApplyMagicEffectConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
         if (!effectDefinition.PowerUpDefinitions.Any()
             || effectDefinition.Duration?.ConstantValue.Value is not { } durationInSeconds)
         {
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.ItemEffectNotFound)).ConfigureAwait(false);
+            return false;
+        }
+
+        if (await ExperienceBoostCheck.RefusesAsync(player, effectDefinition).ConfigureAwait(false))
+        {
             return false;
         }
 
@@ -65,6 +71,7 @@ public class ApplyMagicEffectConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
             .ToArray();
         if (boosts.Length == 0)
         {
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.ItemEffectNotFound)).ConfigureAwait(false);
             return false;
         }
 

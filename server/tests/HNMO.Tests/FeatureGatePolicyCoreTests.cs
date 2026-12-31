@@ -837,6 +837,45 @@ public class FeatureGatePolicyCoreTests
     }
 
     /// <summary>
+    /// Verifies that deleting <see cref="DeveloperHub.StateFile"/> while the server is running does not re-enable
+    /// features or host-choice switches that the Hub previously disabled in a verified policy.
+    /// </summary>
+    [Test]
+    public void EvaluateFeaturePolicy_MissingStateFile_RetainsLastVerifiedSwitchOffsWhileServerRuns()
+    {
+        var now = DateTimeOffset.UtcNow;
+        Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "https://hub.example.test");
+        var (priv, pubPem) = CreateEd25519KeyPair();
+        DeveloperHub.SetTestFeaturePolicyPublicKeyPem(pubPem);
+        var policyBytes = SignFeaturePolicy(
+            priv,
+            DeveloperHub.MachineId,
+            revision: 12,
+            issuedAt: now.AddMinutes(-5),
+            expiresAt: now.AddDays(10),
+            enforceFeatureGates: true,
+            globalDisable: ["scale-bots"],
+            enabledFeatures: ["payments-vip:vip"],
+            disabledFeatures: ["fun_lucky_dupe_mode", "payments-vip:escrow"]);
+        DeveloperHub.RememberFolderLimits(new JsonObject { ["featurePolicy"] = JsonNode.Parse(policyBytes) }, now.UtcDateTime, now);
+
+        var beforeDelete = DeveloperHub.EvaluateFeaturePolicy(now.UtcDateTime);
+        Assert.That(beforeDelete.IsFeatureAllowed("scale-bots:ai-bots"), Is.False);
+        Assert.That(beforeDelete.IsFeatureAllowed("payments-vip:escrow"), Is.False);
+        Assert.That(HNMO.Integrity.HostChoiceFeatures.IsOpen("fun_lucky_dupe_mode", beforeDelete), Is.False);
+
+        File.Delete(DeveloperHub.StateFile!);
+        var afterDelete = DeveloperHub.EvaluateFeaturePolicy(now.AddSeconds(1).UtcDateTime);
+        Assert.Multiple(() =>
+        {
+            Assert.That(afterDelete.Status, Is.EqualTo(FeaturePolicyStatus.Missing));
+            Assert.That(afterDelete.IsFeatureAllowed("scale-bots:ai-bots"), Is.False);
+            Assert.That(afterDelete.IsFeatureAllowed("payments-vip:escrow"), Is.False);
+            Assert.That(HNMO.Integrity.HostChoiceFeatures.IsOpen("fun_lucky_dupe_mode", afterDelete), Is.False);
+        });
+    }
+
+    /// <summary>
     /// Verifies Hub HTTP transport outages, timeouts, 5xx failures, and malformed Hub payloads retain the last verified
     /// signed feature policy and cached licence packages both in memory and across a simulated host restart.
     /// </summary>

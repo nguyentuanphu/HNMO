@@ -923,6 +923,7 @@ public sealed class ConfigHelperTests
         var skill2 = context.CreateNew<Skill>();
         skill2.Number = 2;
         skill2.Name = "Greater Fortitude";
+        skill2.SkillType = SkillType.Buff;
         var req2Mana = context.CreateNew<AttributeRequirement>();
         req2Mana.Attribute = Stats.CurrentMana;
         req2Mana.MinimumValue = 1;

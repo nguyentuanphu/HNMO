@@ -47,6 +47,7 @@ public sealed class CastleSiegeLifeStoneConsumeHandlerPlugIn : BaseConsumeHandle
                 .SummonAsync(player, this._contextResolver.Invoke(player))
                 .ConfigureAwait(false))
         {
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.LifeStoneNotUsableNow)).ConfigureAwait(false);
             return false;
         }
 
