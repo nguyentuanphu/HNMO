@@ -1,6 +1,7 @@
 #include "GameLogic/Character/CharacterStatFormat.h"
 
 #include <cctype>
+#include <cstddef>
 #include <limits>
 #include <string_view>
 

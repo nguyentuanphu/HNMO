@@ -16,8 +16,8 @@
 		<div class="classic-header-plate"></div>
 
 		<span class="counter-scaled" id="name" data-class-pk-0="pk_level == 0" data-class-pk-1="pk_level == 1" data-class-pk-2="pk_level == 2" data-class-pk-3="pk_level == 3" data-class-pk-4="pk_level == 4" data-class-pk-5="pk_level == 5" data-class-pk-6="pk_level >= 6"><span class="text-fit">{{name_text}}</span></span>
-		<span class="counter-scaled" id="classname" data-style-opacity="classname_opacity">{{classname_text}}</span>
-		<span class="counter-scaled" id="servername" data-style-opacity="servername_opacity"><span class="text-fit">{{servername_text}}</span></span>
+		<span class="counter-scaled" id="classname">{{classname_text}}</span>
+		<span class="counter-scaled" id="servername"><span class="text-fit">{{servername_text}}</span></span>
 
 		<div class="summary-fill"></div>
 		<div class="summary-corner corner-tl"></div>

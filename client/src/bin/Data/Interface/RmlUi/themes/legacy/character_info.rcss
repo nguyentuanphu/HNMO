@@ -115,11 +115,11 @@
 	white-space: nowrap;
 	pointer-events: none;
 }
-.exp-label { left: 16px; top: 71px; color: #ffffff; height: calc(9px * var(--root-scale)); }
-.exp-text  { left: 40px; top: 71px; width: calc(134px * var(--root-scale)); height: calc(9px * var(--root-scale)); overflow: hidden; text-align: right; color: #ffffff; }
+.exp-label { left: 16px; top: 70px; color: #ffffff; height: calc(11px * var(--root-scale)); }
+.exp-text  { left: 40px; top: 70px; width: calc(134px * var(--root-scale)); height: calc(11px * var(--root-scale)); overflow: hidden; text-align: right; color: #ffffff; }
 .exp-text .text-fit { display: block; width: 100%; white-space: nowrap; text-align: right; }
-.point-probability-text { top: 80px; width: calc(158px * var(--root-scale)); height: calc(9px * var(--root-scale)); color: #ffffff; }
-.point-text { left: 16px; top: 89px; width: calc(158px * var(--root-scale)); height: calc(9px * var(--root-scale)); overflow: hidden; text-align: left; color: #ffffff; }
+.point-probability-text { top: 79px; width: calc(158px * var(--root-scale)); height: calc(11px * var(--root-scale)); color: #ffffff; }
+.point-text { left: 16px; top: 87px; width: calc(158px * var(--root-scale)); height: calc(13px * var(--root-scale)); overflow: hidden; text-align: left; color: #ffffff; }
 .point-text .text-fit { display: block; width: 100%; white-space: nowrap; text-align: left; }
 
 .levelup-point-plate {

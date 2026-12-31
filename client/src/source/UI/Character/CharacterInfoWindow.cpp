@@ -39,6 +39,8 @@
 #include <RmlUi/Core/ElementDocument.h>
 #include <RmlUi/Core/Event.h>
 
+#include <algorithm>
+
 using namespace SEASON3B;
 using namespace mu::ui::window;
 
