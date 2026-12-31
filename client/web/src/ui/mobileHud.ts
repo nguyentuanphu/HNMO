@@ -7,7 +7,7 @@
 import type { Chat, ChatKind } from '../game/chat.js';
 import type { Item } from '../game/inventory.js';
 import { skillIconSprite } from '../game/skills.js';
-import { currentLanguage, onLanguageChange } from '../i18n.js';
+import { currentLanguage, onLanguageChange, setLanguage } from '../i18n.js';
 import { CHAT_MAX, isBlocked as chatIsBlocked, loadWindowSize, saveWindowSize, setBlocked as chatSetBlocked, type BoxWindowBounds } from '../game/chatExtras.js';
 import { loadMiniMapData, type MiniMapMarker } from '../game/miniMapData.js';
 import { isWakeLockActive, type HudMode } from '../render/quality.js';
@@ -378,6 +378,7 @@ const MENU_GROUPS: { id: keyof Labels['groups']; entries: MenuEntry[] }[] = [
     { icon: 'BT', en: 'Button layout', vi: 'Sắp xếp nút', art: 'settings', run: (hud) => hud.cycleLayout(), state: (hud) => hud.layoutName() },
     { icon: '+', en: 'Set skills & potions', vi: 'Đặt kỹ năng & bình máu', art: 'plus', run: (hud) => hud.startAssigning() },
     { icon: 'Z', en: 'Auto play settings', vi: 'Cài đặt treo máy', key: 'z' },
+    { icon: 'EN', en: 'Language', vi: 'Ngôn ngữ', run: () => { void setLanguage(currentLanguage() === 'vi' ? 'en' : 'vi'); }, state: () => currentLanguage() === 'vi' ? 'VN' : 'EN' },
   ] },
   { id: 'help', entries: [
     { icon: 'i', en: 'Guide', vi: 'Cẩm nang', art: 'guide', run: (hud) => hud.openGuideFromMenu() },

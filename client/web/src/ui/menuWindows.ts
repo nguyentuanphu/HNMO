@@ -3,6 +3,7 @@
 import { openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { hudScale, nativeTextPx, typographyScale } from './nativeText.js';
 import { keepTypingInside } from './guildWindows.js';
+import { currentLanguage, onLanguageChange } from '../i18n.js';
 
 interface WindowMenuRow {
   label: string;
@@ -161,7 +162,10 @@ export interface SysMenuOptions {
   click?: () => void;
   onExitGame: () => void;
   onSelectServer?: () => void;
+  onSwitchCharacter?: () => void;
   onOptions: () => void;
+  onToggleLanguage?: () => void;
+  onReportBug?: () => void;
 }
 
 /** CSysMenuWin (sys_menu.rml), opened from WindowMenu's "System (Esc)" or by pressing Escape when no other window is open. */
@@ -172,7 +176,7 @@ export class SysMenu {
   private readonly onResize = () => this.place();
 
   constructor(private readonly options: SysMenuOptions) {
-    const vi = typeof document !== 'undefined' && document.documentElement.lang === 'vi';
+    const vi = currentLanguage() === 'vi';
     this.model = {
       select_server_hidden: !options.onSelectServer,
       system_menu_label: vi ? 'Hệ thống' : 'System',
@@ -185,8 +189,28 @@ export class SysMenu {
       sysmenu_option_click: () => { this.options.click?.(); this.close(); this.options.onOptions(); },
       sysmenu_close_click: () => { this.options.click?.(); this.close(); },
     };
+    onLanguageChange(() => this.syncLabels());
     prepareDocument('sys_menu').catch((error: unknown) => console.warn('Interface', error));
     window.addEventListener('resize', this.onResize);
+  }
+
+  private syncLabels(): void {
+    const vi = currentLanguage() === 'vi';
+    this.model.system_menu_label = vi ? 'Hệ thống' : 'System';
+    this.model.exit_game_label = vi ? 'Thoát game' : 'Exit Game';
+    this.model.select_server_label = vi ? 'Đổi máy chủ' : 'Select Server';
+    this.model.option_label = vi ? 'Cài đặt' : 'Options';
+    this.model.close_label = vi ? 'Đóng' : 'Close';
+    const doc = this.doc;
+    if (doc) {
+      const sw = doc.$('#btn_switch_character');
+      if (sw) sw.textContent = vi ? 'Đổi nhân vật' : 'Switch Character';
+      const lang = doc.$('#btn_language');
+      if (lang) lang.textContent = vi ? 'Ngôn ngữ: VN' : 'Language: EN';
+      const bug = doc.$('#btn_report_bug');
+      if (bug) bug.textContent = vi ? 'Báo lỗi' : 'Report a Bug';
+    }
+    doc?.update();
   }
 
   private showGens = true;
@@ -238,9 +262,75 @@ export class SysMenu {
     if (panel) {
       panel.style.pointerEvents = 'auto';
       panel.addEventListener('pointerdown', (event) => event.stopPropagation());
+      this.appendExtraButtons(panel);
     }
     keepTypingInside(doc.host);
+    this.syncLabels();
     this.place();
+  }
+
+  /** Appends Switch Character, Language (EN/VN), and Report a Bug using the exact native .btn rows inside sys_menu. */
+  private appendExtraButtons(panel: HTMLElement): void {
+    const extras: { id: string; label: string; onClick: () => void; closeFirst?: boolean }[] = [];
+    const vi = currentLanguage() === 'vi';
+    if (this.options.onSwitchCharacter) {
+      extras.push({ id: 'btn_switch_character', label: vi ? 'Đổi nhân vật' : 'Switch Character', onClick: () => this.options.onSwitchCharacter?.(), closeFirst: true });
+    }
+    if (this.options.onToggleLanguage) {
+      extras.push({ id: 'btn_language', label: vi ? 'Ngôn ngữ: VN' : 'Language: EN', onClick: () => this.options.onToggleLanguage?.(), closeFirst: false });
+    }
+    if (this.options.onReportBug) {
+      extras.push({ id: 'btn_report_bug', label: vi ? 'Báo lỗi' : 'Report a Bug', onClick: () => this.options.onReportBug?.(), closeFirst: true });
+    }
+    if (extras.length === 0) return;
+
+    const btnExit = panel.querySelector<HTMLElement>('#btn_exit_game');
+    const btnServer = panel.querySelector<HTMLElement>('#btn_select_server');
+    const btnOption = panel.querySelector<HTMLElement>('#btn_option');
+    const btnClose = panel.querySelector<HTMLElement>('#btn_close');
+    const topCap = panel.querySelector<HTMLElement>('.panel-cap-top');
+    const isClassic = !!topCap && getComputedStyle(topCap).display === 'none';
+    const ordered: HTMLElement[] = [];
+    const push = (el: HTMLElement | null) => {
+      if (!el || el.classList.contains('hidden')) return;
+      ordered.push(el);
+    };
+    const makeBtn = (item: { id: string; label: string; onClick: () => void; closeFirst?: boolean }) => {
+      const el = document.createElement('div');
+      el.id = item.id;
+      el.className = 'btn';
+      el.textContent = item.label;
+      el.addEventListener('click', () => { this.options.click?.(); if (item.closeFirst) this.close(); item.onClick(); });
+      panel.append(el);
+      push(el);
+    };
+    push(btnExit);
+    push(btnServer);
+    for (const item of extras) {
+      if (item.id === 'btn_switch_character') makeBtn(item);
+    }
+    push(btnOption);
+    for (const item of extras) {
+      if (item.id !== 'btn_switch_character') makeBtn(item);
+    }
+    push(btnClose);
+    if (isClassic) {
+      ordered.forEach((el, i) => {
+        el.style.left = '0';
+        el.style.top = `calc(${i * 30} * var(--px))`;
+        el.style.bottom = 'auto';
+      });
+      panel.style.height = `calc(${(ordered.length - 1) * 30 + 22} * var(--px))`;
+    } else {
+      let topRem = 33;
+      for (const el of ordered) {
+        el.style.left = '42rem';
+        el.style.top = `${topRem}rem`;
+        el.style.bottom = 'auto';
+        topRem += 34;
+      }
+      panel.style.height = `${topRem + 18}rem`;
+    }
   }
 
   private place(): void {
