@@ -177,7 +177,7 @@ export class SysMenu {
       select_server_hidden: !options.onSelectServer,
       system_menu_label: vi ? 'Hệ thống' : 'System',
       exit_game_label: vi ? 'Thoát game' : 'Exit Game',
-      select_server_label: vi ? 'Đổi máy chủ' : 'Select Server',
+      select_server_label: vi ? 'Đổi server' : 'Select Server',
       option_label: vi ? 'Cài đặt' : 'Options',
       close_label: vi ? 'Đóng' : 'Close',
       sysmenu_exit_game_click: () => { this.options.click?.(); this.close(); this.options.onExitGame(); },
