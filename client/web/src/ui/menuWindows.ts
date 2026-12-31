@@ -174,6 +174,7 @@ export class SysMenu {
   private opening: Promise<void> | null = null;
   private readonly model: SysMenuModel;
   private readonly onResize = () => this.place();
+  private stopLanguageListener: (() => void) | null = null;
 
   constructor(private readonly options: SysMenuOptions) {
     const vi = currentLanguage() === 'vi';
@@ -189,7 +190,6 @@ export class SysMenu {
       sysmenu_option_click: () => { this.options.click?.(); this.close(); this.options.onOptions(); },
       sysmenu_close_click: () => { this.options.click?.(); this.close(); },
     };
-    onLanguageChange(() => this.syncLabels());
     prepareDocument('sys_menu').catch((error: unknown) => console.warn('Interface', error));
     window.addEventListener('resize', this.onResize);
   }
@@ -241,15 +241,24 @@ export class SysMenu {
   }
 
   close(): void {
+    this.stopLanguageListener?.();
+    this.stopLanguageListener = null;
     if (!this.doc) return;
     this.doc.close();
     this.doc = null;
+  }
+
+  destroy(): void {
+    this.close();
+    window.removeEventListener('resize', this.onResize);
   }
 
   private async load(): Promise<void> {
     const doc = await openDocument('sys_menu', this.model, { parent: document.body });
     if (this.doc) { doc.close(); return; }
     this.doc = doc;
+    this.stopLanguageListener?.();
+    this.stopLanguageListener = onLanguageChange(() => this.syncLabels());
     Object.assign(doc.host.style, {
       position: 'fixed', left: '0', top: '0', width: '100%', height: '100%', pointerEvents: 'none', zIndex: '92',
     });
@@ -298,7 +307,7 @@ export class SysMenu {
     const makeBtn = (item: { id: string; label: string; onClick: () => void; closeFirst?: boolean }) => {
       const el = document.createElement('div');
       el.id = item.id;
-      el.className = 'btn';
+      el.className = 'btn text-fit';
       el.textContent = item.label;
       el.addEventListener('click', () => { this.options.click?.(); if (item.closeFirst) this.close(); item.onClick(); });
       panel.append(el);
