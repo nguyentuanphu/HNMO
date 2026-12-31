@@ -33,43 +33,32 @@ test('Window 1 unifies five tabs, shortcuts, Save, switcher, EN/VI texts, and HU
   const hud = page.locator('#hnmo-ultimate-hud');
   await expect(hud).toBeHidden({ timeout: 30_000 });
 
-  // 0. Top HUD: collapsed cog (#hudToolsToggle) + hero name & FPS right beside Autoplay (.rml-mu_helper_bar).
+  // 0. Top HUD: no #hudToolsToggle gear beside hero name; only hero name & FPS sit beside Autoplay (.rml-mu_helper_bar).
   const helperBar = page.locator('.rml-mu_helper_bar #panel');
-  const toolsToggle = page.locator('#hudToolsToggle');
   const hudStatus = page.locator('.hud-status');
   await expect(helperBar).toBeVisible(OPEN);
-  await expect(toolsToggle).toBeVisible();
-  await expect(toolsToggle).toHaveAttribute('aria-expanded', 'false');
-  await expect(page.locator('#soundButton')).toBeHidden();
-  await expect(page.locator('#guideButton')).toBeHidden();
-  await expect(page.locator('#settingsButton')).toBeHidden();
+  await expect(page.locator('#hudToolsToggle')).toHaveCount(0);
   await expect(hudStatus).toBeVisible();
   await expect(page.locator('#heroName')).not.toHaveText('-');
   await expect(page.locator('#fps')).toBeVisible();
 
   const layoutBoxes = await page.evaluate(() => {
     const bar = document.querySelector('.rml-mu_helper_bar')?.shadowRoot?.querySelector('#panel')?.getBoundingClientRect();
-    const tools = document.querySelector('#hudToolsToggle')?.getBoundingClientRect();
     const status = document.querySelector('.hud-status')?.getBoundingClientRect();
-    return { bar, tools, status };
+    return { bar, status };
   });
   expect(layoutBoxes.bar).toBeTruthy();
-  expect(layoutBoxes.tools).toBeTruthy();
   expect(layoutBoxes.status).toBeTruthy();
-  expect(layoutBoxes.tools!.left).toBeGreaterThanOrEqual(layoutBoxes.bar!.right - 2);
-  expect(layoutBoxes.status!.left).toBeGreaterThanOrEqual(layoutBoxes.tools!.right - 2);
-  await page.screenshot({ path: 'test-results/hud-tools-collapsed.png' });
+  expect(layoutBoxes.status!.left).toBeGreaterThanOrEqual(layoutBoxes.bar!.right - 2);
+  await page.screenshot({ path: 'test-results/hud-tools-removed.png' });
 
-  // Expanding #hudToolsToggle reveals Sound, Guide, Language, Options without breaking outside tap collapse.
-  await toolsToggle.click();
-  await expect(toolsToggle).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.locator('#soundButton')).toBeVisible();
-  await expect(page.locator('#guideButton')).toBeVisible();
-  await expect(page.locator('#settingsButton')).toBeVisible();
-  await page.screenshot({ path: 'test-results/hud-tools-expanded.png' });
-  await toolsToggle.click();
-  await expect(toolsToggle).toHaveAttribute('aria-expanded', 'false');
-  await expect(page.locator('#soundButton')).toBeHidden();
+  // System menu (Esc) now holds Switch Character, Language (EN/VN), Options, and Report a Bug.
+  await page.keyboard.press('Escape');
+  const sysMenu = page.locator('.rml-sys_menu');
+  await expect(sysMenu.locator('#btn_switch_character')).toBeVisible();
+  await expect(sysMenu.locator('#btn_language')).toBeVisible();
+  await expect(sysMenu.locator('#btn_report_bug')).toBeVisible();
+  await page.keyboard.press('Escape');
 
   // 1. Z opens Window 1 with unified 1-page 6-section layout (no legacy tabs, no separate detail window).
   await page.keyboard.press('z');

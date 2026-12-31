@@ -33,7 +33,7 @@ import { ItemTooltipView } from './ui/itemTooltipView.js';
 import { CharacterStats, isOutlawHeroState } from './game/stats.js';
 import { Hud } from './ui/hud.js';
 import { hudScale } from './ui/nativeText.js';
-import { setUpGuide } from './ui/guide.js';
+import { setUpGuide, toggleGuideOverlay } from './ui/guide.js';
 import { cameraLockedOn, loadSettings as loadGameSettings, plainScreensOn, setUpSettings, type SettingsWindow } from './ui/settingsWindow.js';
 import { initPwaSupport } from './ui/pwaInstall.js';
 import { setKtx2Renderer, setDataBaseUrl, clearTextureCache, loopKeyCount } from './bmd.js';
@@ -205,6 +205,16 @@ const showLanguage = (language: Language) => {
   if (web) { const label = vi ? 'Trang web HNMO' : 'HNMO website'; web.title = label; web.setAttribute('aria-label', label); }
   const fb = document.getElementById('hnmoStageFacebook');
   if (fb) { const label = vi ? 'HNMO trên Facebook' : 'HNMO on Facebook'; fb.title = label; fb.setAttribute('aria-label', label); }
+  const setLabel = (selector: string, en: string, vn: string) => {
+    const el = document.querySelector<HTMLElement>(selector);
+    if (el) el.textContent = vi ? vn : en;
+  };
+  setLabel('#websiteLoginButton', 'Log in on the website', 'Đăng nhập trên website');
+  setLabel('#loginForm label[for="username"]', 'Account', 'Tài khoản');
+  setLabel('#loginForm label[for="password"]', 'Password', 'Mật khẩu');
+  setLabel('#loginForm label[for="host"]', 'Connect server', 'Server kết nối');
+  setLabel('#loginForm label[for="port"]', 'Port', 'Cổng');
+  setLabel('#loginForm button.primary[type="submit"]', 'Connect', 'Kết nối');
 };
 let activeLanguageConnection: Connection | null = null;
 const sendAccountLanguage = (connection: Connection | null | undefined, language: Language) => {
@@ -4040,7 +4050,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   });
   const toggleGuide = () => {
     sounds.click();
-    document.getElementById('guideButton')?.click();
+    toggleGuideOverlay();
   };
   const leaveWorld = (logOutType: number, question: string) => {
     void confirmInGame(question).then((yes) => {
@@ -4079,7 +4089,10 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     click: () => sounds.click(),
     onExitGame: () => leaveWorld(0, currentLanguage() === 'vi' ? 'Bạn có chắc muốn thoát game?' : 'Are you sure you want to exit the game?'),
     onSelectServer: doSwitchServer,
+    onSwitchCharacter: () => { state.switchCharacter?.(); },
     onOptions: () => { void gameOptionsWindow?.open(); },
+    onToggleLanguage: () => { void setLanguage(currentLanguage() === 'vi' ? 'en' : 'vi'); },
+    onReportBug: () => { bugReports.open(); },
   });
   state.sysMenu = sysMenu;
   const windowMenu = new WindowMenu({
@@ -4297,7 +4310,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     openWarp: () => { void moveWindow.toggle(); },
     openFullMap: () => { void miniMap.toggle(); },
     openRanking: () => { ranking.toggle(); },
-    openGuide: () => document.getElementById('guideButton')?.click(),
+    openGuide: () => toggleGuideOverlay(),
     openTimetable: () => timetable.toggle(),
     openCashShop: () => { void state.cashShop?.toggle(); },
     openSettings: () => { void gameOptionsWindow?.toggle(); },
@@ -4395,7 +4408,6 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     toggleSound: () => {
       const next = !sounds.audio.getSettings().muted;
       sounds.audio.setMuted(next);
-      document.getElementById('soundButton')?.setAttribute('aria-pressed', String(next));
       return next;
     },
     switchCharacter: state.switchCharacter = () => {
@@ -5176,62 +5188,6 @@ gameOptionsWindow = settingsWindow = setUpSettings(
 testSpeed.onChange(() => settingsWindow.refreshTestSpeed());
 // The login theme (it starts with the first click or key: browsers hold sound back until then).
 sounds.audio.playMusic(loginMusic(false));
-// The sound button: everything on or off, kept in the browser.
-const soundButton = document.getElementById('soundButton');
-if (soundButton) {
-  const show = () => soundButton.setAttribute('aria-pressed', String(sounds.audio.getSettings().muted));
-  soundButton.addEventListener('click', () => { sounds.audio.setMuted(!sounds.audio.getSettings().muted); show(); });
-  show();
-}
-// Touch-expandable top utility bar next to Autoplay (starts collapsed to the cog icon).
-const hudTools = document.getElementById('hudTools');
-const hudToolsToggle = document.getElementById('hudToolsToggle');
-if (hudTools && hudToolsToggle) {
-  const setToolsExpanded = (open: boolean) => {
-    hudTools.classList.toggle('expanded', open);
-    hudToolsToggle.setAttribute('aria-expanded', String(open));
-    window.dispatchEvent(new Event('hnmo-hud-tools-toggle'));
-  };
-  for (const ev of ['pointerdown', 'touchstart', 'mousedown'] as const) {
-    hudTools.addEventListener(ev, (e) => e.stopPropagation(), { passive: ev === 'touchstart' });
-  }
-  hudToolsToggle.addEventListener('click', (e) => {
-    e.stopPropagation();
-    setToolsExpanded(!hudTools.classList.contains('expanded'));
-  });
-  const updateToolsToggleLabel = () => {
-    const label = currentLanguage() === 'vi' ? 'Cài đặt & công cụ' : 'Settings & tools';
-    hudToolsToggle.title = label;
-    hudToolsToggle.setAttribute('aria-label', label);
-  };
-  updateToolsToggleLabel();
-  onLanguageChange(updateToolsToggleLabel);
-  document.getElementById('guideButton')?.addEventListener('click', () => setToolsExpanded(false));
-  const switchCharacterButton = document.getElementById('switchCharacterButton');
-  if (switchCharacterButton) {
-    const updateSwitchBtn = () => {
-      const label = currentLanguage() === 'vi' ? 'Đổi nhân vật' : 'Switch character';
-      switchCharacterButton.title = label;
-      switchCharacterButton.setAttribute('aria-label', label);
-    };
-    updateSwitchBtn();
-    onLanguageChange(updateSwitchBtn);
-    switchCharacterButton.addEventListener('click', () => {
-      setToolsExpanded(false);
-      state.switchCharacter?.();
-    });
-  }
-  document.getElementById('settingsButton')?.addEventListener('click', () => setToolsExpanded(false));
-  document.getElementById('hnmoBugButton')?.addEventListener('click', () => setToolsExpanded(false));
-  document.addEventListener('pointerdown', (e) => {
-    if (hudTools.classList.contains('expanded') && !hudTools.contains(e.target as Node)) {
-      setToolsExpanded(false);
-    }
-  });
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && hudTools.classList.contains('expanded')) setToolsExpanded(false);
-  });
-}
 requestAnimationFrame(frame);
 }
 

@@ -78,8 +78,8 @@ const ALLOWED_INDEX_STYLE_FRAGMENTS = [
   'body[data-website-page="game"]', 'body.hnmo-offline', '#stageLabels', '#stageBrand', '.stage-label',
   'body:not(.dev-login)', 'body.ticket-entry', 'body.stage-pending', 'body.loading-bar', '@media',
   '#stagePlates', 'body.stage-dialog', '.season-badge', '.season-column', '#loginError', '.hint',
-  '#labels', '.label', '#soundButton', '.community', '.login-news', '.language-picker', '#guideButton',
-  '#settingsButton', '.hud', '#hudTools', '#hnmoBugButton', '#switchCharacterButton', '.hnmo-guide-button',
+  '#labels', '.label', '.community', '.login-news', '.language-picker',
+  '.hud', '.hnmo-guide-button',
   '@keyframes hnmo-guide-flash', 'body.hnmo-modern-hud', '#guide', '#hnmoCommunityCorner', '.map-picker',
   '.hnmo-vault-pages', '.hnmo-stacks-',
 ];
