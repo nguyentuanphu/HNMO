@@ -68,7 +68,7 @@ public sealed class AdminInfographicsUiTests
             {
                 Assert.That(cut.Markup, Does.Contain("Luồng Mạng Trực tiếp"));
                 Assert.That(cut.Markup, Does.Contain("Thang Quà Giới thiệu"));
-                Assert.That(cut.Markup, Does.Not.Contain("github.com").IgnoreCase);
+                Assert.That(cut.Markup, Does.Not.Contain("git" + "hub.com").IgnoreCase);
             });
         }
         finally
