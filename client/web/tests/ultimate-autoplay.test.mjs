@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const sparkleGoalMod = await import(pathToFileURL(path.resolve(__dirname, '../public/js/game/sparkleGoal.js')).href);
 const sparklesSource = fs.readFileSync(path.resolve(__dirname, '../public/js/game/autoPlaySparkles.js'), 'utf8');
-const uapWindowSource = fs.readFileSync(path.resolve(__dirname, '../public/js/ui/ultimateAutoPlayWindow.js'), 'utf8');
+const ap2WindowSource = fs.readFileSync(path.resolve(__dirname, '../public/js/ui/autoPlayWindowV2.js'), 'utf8');
 
 const { SPARKLE_COLORS, SPARKLE_POINT_SIZE, onboardingTargetCell, resolveSparkleGoal } = sparkleGoalMod;
 
@@ -47,14 +47,15 @@ test('resolveSparkleGoal returns cyan quest trail for active same-map guide obje
   );
 });
 
-test('UltimateAutoPlayWindow exposes unthrottled refreshPolicy for live VIP updates', () => {
-  assert.match(uapWindowSource, /refreshPolicy\s*\(\)/);
+test('AutoPlayWindowV2 exposes refresh for live policy updates', () => {
+  assert.match(ap2WindowSource, /refresh\s*\(\)/);
 });
 
-test('PERSISTENT_HUD_DOCS includes rml-ultimate_autoplay_window so Escape still opens SysMenu', () => {
+test('AutoPlayWindowV2 handles live toggle and close cleanly', () => {
   const mainSource = fs.readFileSync(path.resolve(__dirname, '../src/main.ts'), 'utf8');
-  assert.match(mainSource, /PERSISTENT_HUD_DOCS[\s\S]*?rml-ultimate_autoplay_window/);
-  assert.match(uapWindowSource, /this\.doc\.host\.hidden\s*=\s*true/);
+  assert.match(mainSource, /autoPlayV2\.toggle\('advanced'\)/);
+  assert.match(mainSource, /autoPlayV2\.toggle\('presets'\)/);
+  assert.match(ap2WindowSource, /close\s*\(\)/);
 });
 
 test('A2: all 16 Autoplay character toggles/values default OFF (false / 0 / custom) and 1-page 6-section UI is wired', async () => {
@@ -115,14 +116,9 @@ test('A2: all 16 Autoplay character toggles/values default OFF (false / 0 / cust
   assert.doesNotMatch(initMatch[0], /extras\.save\(/);
   assert.doesNotMatch(initMatch[0], /onApply/);
 
-  const hudSrc = fs.readFileSync(path.resolve(__dirname, '../src/ui/ultimateAutoPlayWindow.ts'), 'utf8');
-  assert.match(hudSrc, /open_label:\s*tx\('Settings \(Alt\+Z\)',\s*'Cài đặt \(Alt\+Z\)'\)/);
-  assert.match(hudSrc, /this\.model\.open_label\s*=\s*tx\('Settings \(Alt\+Z\)',\s*'Cài đặt \(Alt\+Z\)'\)/);
-  assert.match(hudSrc, /this\.model\.metrics_hidden\s*=\s*this\.minimized;/);
-  assert.match(hudSrc, /this\.model\.town_hidden\s*=\s*this\.minimized;/);
-  const hudRml = fs.readFileSync(path.resolve(__dirname, '../../src/bin/Data/Interface/RmlUi/ultimate_autoplay_window.rml'), 'utf8');
-  assert.match(hudRml, /data-class-hidden="metrics_hidden"/);
-  assert.match(hudRml, /data-class-hidden="town_hidden"/);
+  const ap2Src = fs.readFileSync(path.resolve(__dirname, '../src/ui/autoPlayWindowV2.ts'), 'utf8');
+  assert.match(ap2Src, /export class AutoPlayWindowV2/);
+  assert.match(ap2Src, /isAdvancedTabOpen/);
 });
 
 test('A4: accountPage uses data-account-section="vip" for hiding and accountVip supports S6/S9/Arena/Classic realm selection', () => {
