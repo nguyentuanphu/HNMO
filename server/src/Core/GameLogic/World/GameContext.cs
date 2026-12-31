@@ -530,6 +530,7 @@ public class GameContext : IGameContext, IAsyncDisposable
                 this._tasks.Stop();
                 this._recovery.Stop();
                 this._eachSecond.Stop();
+                this._marketRecovery.Stop();
                 this._guildWarRetry.Stop();
             }
         }
