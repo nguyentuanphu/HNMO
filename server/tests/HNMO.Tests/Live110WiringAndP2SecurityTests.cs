@@ -68,7 +68,7 @@ public sealed class Live110WiringAndP2SecurityTests
     }
 
     [Test]
-    public void HubFeatureGate_All8New110Keys_DefaultFalseWhenHubOffOrUnentitled_AndTrueWhenEnabled()
+    public void HubFeatureGate_All8New110Keys_OnlyTheHostsChoicesOpenWhenHubOffOrUnentitled_AndTrueWhenEnabled()
     {
         var missingPolicy = new EffectiveFeaturePolicyState(
             FeaturePolicyStatus.Missing,
@@ -99,8 +99,10 @@ public sealed class Live110WiringAndP2SecurityTests
 
         foreach (var key in AllEight110Keys)
         {
-            Assert.That(gateMissing.IsFeatureAllowed(key), Is.False, $"{key} must default false when Hub policy is missing.");
-            Assert.That(gateFree.IsFeatureAllowed(key), Is.False, $"{key} must default false when not explicitly enabled.");
+            // The everyday settings are the host's own choice (off in its settings by default); the others need the hub's word.
+            var isHostsChoice = HostChoiceFeatures.Ids.Contains(key);
+            Assert.That(gateMissing.IsFeatureAllowed(key), Is.EqualTo(isHostsChoice), $"{key} when Hub policy is missing.");
+            Assert.That(gateFree.IsFeatureAllowed(key), Is.EqualTo(isHostsChoice), $"{key} when not explicitly enabled.");
         }
 
         var enabledPolicy = new EffectiveFeaturePolicyState(

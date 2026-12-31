@@ -21,12 +21,10 @@ public class WizardTeleportAction
 
     private static readonly short[] PreventingMagicEffects =
     {
-        0x38, // Ice / Freeze
         0x39, // Stone
         0x3D, // Stun
         0x41, // Sleep / Immobilize
         0x48, // Sleep
-        0x56, // Freeze / Bind
         0x92, // Freeze2
         0x93, // Earth Binds
     };

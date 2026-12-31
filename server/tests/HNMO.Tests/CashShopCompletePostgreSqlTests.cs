@@ -12,10 +12,14 @@ using Moq;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
+using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.PlayerActions.CashShop;
+using HNMO.GameLogic.Properties;
+using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.CashShop;
 using HNMO.GameServer.MessageHandler.CashShop;
+using HNMO.Interfaces;
 using HNMO.Network.Packets.ClientToServer;
 using HNMO.Persistence;
 using HNMO.Persistence.Initialization.Updates;
@@ -82,8 +86,18 @@ internal class CashShopCompletePostgreSqlTests : PlayerPostgreSqlTestBase
                     break;
                 }
 
+                // A seal is for one kind of experience: a character at the master levels uses what the other one can't, and the other way around.
                 used = null;
-                await this._useHandler.HandlePacketAsync(player, UsePacket(index, stored[index].PriceSequence)).ConfigureAwait(false);
+                foreach (var earnsMasterExperience in (bool[])[false, true])
+                {
+                    SetExperienceKind(player, earnsMasterExperience);
+                    await this._useHandler.HandlePacketAsync(player, UsePacket(index, stored[index].PriceSequence)).ConfigureAwait(false);
+                    if (used == CashShopUseResult.Success)
+                    {
+                        break;
+                    }
+                }
+
                 if (used != CashShopUseResult.Success)
                 {
                     waiting.Add($"{request} product {stored[index].ProductSequence}: {used}");
@@ -104,6 +118,44 @@ internal class CashShopCompletePostgreSqlTests : PlayerPostgreSqlTestBase
         // Four bundles hold two boosts of the same kind. Only one can work at a time, so the second one waits in the storage.
         Assert.That(waiting, Has.Count.EqualTo(WaitingBoosts), string.Join(Environment.NewLine, waiting));
         Assert.That(waiting, Has.All.Contains(nameof(CashShopUseResult.CannotUse)));
+    }
+
+    /// <summary>
+    /// A seal for the other kind of experience isn't wasted: the player reads why, it stays in the storage, also after the
+    /// next sign-in, and works when the character earns that kind of experience.
+    /// </summary>
+    /// <param name="login">The account.</param>
+    /// <param name="itemNumber">The number of the seal in group 13.</param>
+    /// <param name="isMasterSeal">Whether the seal raises the master experience.</param>
+    [TestCase("test3", 93, true)]
+    [TestCase("test4", 43, false)]
+    public async Task ASealForTheOtherExperienceWaitsInTheStorageAsync(string login, int itemNumber, bool isMasterSeal)
+    {
+        var (player, _, _) = await this.OpenShopAsync(login).ConfigureAwait(false);
+        await PrepareAsync(player).ConfigureAwait(false);
+        var package = this.Configuration.CashShopConfiguration!.Packages.First(p => p is { IsBundle: false, IsForSale: true }
+            && p.Products.All(product => product.ItemDefinition is { Group: 13 } definition && definition.Number == itemNumber && product.IsTimedBoost()));
+        await this._buyHandler.HandlePacketAsync(player, ReadRequestsOfTheGame().First(request => request.Package == package.PackageSequence).ToPacket()).ConfigureAwait(false);
+        Assert.That(await this.CountStoredAsync(player).ConfigureAwait(false), Is.EqualTo(1), "bought");
+
+        SetExperienceKind(player, !isMasterSeal);
+        var (refused, reason) = await this.UseFirstAsync(player).ConfigureAwait(false);
+
+        Assert.That(refused, Is.EqualTo(CashShopUseResult.CannotUse));
+        Assert.That(reason, Is.EqualTo(isMasterSeal ? PlayerMessage.BoostOnlyForMasterExperience : PlayerMessage.BoostOnlyForNormalExperience));
+        Assert.That(player.MagicEffectList.GetActiveEffectsSnapshot(), Is.Empty);
+        Assert.That(await player.SaveProgressAsync().ConfigureAwait(false), Is.True);
+
+        var (later, _, _) = await this.OpenShopAsync(login).ConfigureAwait(false);
+        Assert.That(await this.CountStoredAsync(later).ConfigureAwait(false), Is.EqualTo(1), "after the next sign-in");
+        SetExperienceKind(later, isMasterSeal);
+        var rate = isMasterSeal ? Stats.MasterExperienceRate : Stats.ExperienceRate;
+        var rateBefore = later.Attributes![rate];
+        var (used, _) = await this.UseFirstAsync(later).ConfigureAwait(false);
+
+        Assert.That(used, Is.EqualTo(CashShopUseResult.Success));
+        Assert.That(later.Attributes[rate], Is.GreaterThan(rateBefore));
+        Assert.That(await this.CountStoredAsync(later).ConfigureAwait(false), Is.Zero);
     }
 
     /// <summary>The game isn't told about a package which the host took off sale, also while the shop is open.</summary>
@@ -156,6 +208,15 @@ internal class CashShopCompletePostgreSqlTests : PlayerPostgreSqlTestBase
         }
     }
 
+    /// <summary>Puts the character at the master levels of a master class, or below them.</summary>
+    private static void SetExperienceKind(Player player, bool earnsMasterExperience)
+    {
+        var configuration = player.GameContext.Configuration;
+        player.SelectedCharacter!.CharacterClass = configuration.CharacterClasses.First(c => c.IsMasterClass == earnsMasterExperience);
+        player.Attributes![Stats.Level] = earnsMasterExperience ? configuration.MaximumLevel : 1;
+        Assert.That(player.TryGetExperienceKind(out var isMaster) && isMaster == earnsMasterExperience, Is.True);
+    }
+
     private static Memory<byte> UsePacket(int index, int priceSequence)
     {
         var packet = new byte[CashShopStorageItemConsumeRequest.Length];
@@ -194,6 +255,22 @@ internal class CashShopCompletePostgreSqlTests : PlayerPostgreSqlTestBase
         using var stream = typeof(CashShopProductDelivery).Assembly.GetManifestResourceStream($"HNMO.GameLogic.CashShop.{fileName}")!;
         using var reader = new StreamReader(stream, Encoding.Latin1);
         return reader.ReadToEnd().Split('\n').Where(line => !string.IsNullOrWhiteSpace(line)).Select(line => line.Split('@')).ToList();
+    }
+
+    private async Task<int> CountStoredAsync(Player player)
+        => (await player.PersistenceContext.GetCashShopStorageItemsAsync(player.Account!.GetId()).ConfigureAwait(false)).Count;
+
+    private async Task<(CashShopUseResult? Result, string? Message)> UseFirstAsync(Player player)
+    {
+        CashShopUseResult? result = null;
+        string? message = null;
+        Mock.Get(player.ViewPlugIns.GetPlugIn<ICashShopViewPlugIn>()!)
+            .Setup(v => v.ShowUseResultAsync(It.IsAny<CashShopUseResult>())).Callback((CashShopUseResult shown) => result = shown).Returns(ValueTask.CompletedTask);
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!)
+            .Setup(v => v.ShowMessageAsync(It.IsAny<string>(), It.IsAny<MessageType>())).Callback((string text, MessageType _) => message = text).Returns(ValueTask.CompletedTask);
+        var stored = await player.PersistenceContext.GetCashShopStorageItemsAsync(player.Account!.GetId()).ConfigureAwait(false);
+        await this._useHandler.HandlePacketAsync(player, UsePacket(0, stored[0].PriceSequence)).ConfigureAwait(false);
+        return (result, message);
     }
 
     private async Task<(Player Player, Action Confirm, Func<IReadOnlyList<CashShopPrice>> Offered)> OpenShopAsync(string login)

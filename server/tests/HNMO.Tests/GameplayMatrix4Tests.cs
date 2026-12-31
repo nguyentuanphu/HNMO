@@ -48,12 +48,12 @@ public class GameplayMatrix4Tests
 
         ResetApplier.Apply(character, plan, keepBuild: false, player.GameContext.ExperienceTable, a => attributes[a], (a, v) => attributes[a] = v);
 
-        Assert.That(character.UsedFruitPoints, Is.Zero);
+        Assert.That(character.UsedFruitPoints, Is.EqualTo(15));
         Assert.That(character.LevelUpPoints, Is.EqualTo(300));
     }
 
     /// <summary>
-    /// IOL-006: ClearStats excludes UsedFruitPoints from refunded LevelUpPoints and resets UsedFruitPoints.
+    /// R06 (1.0.9): ClearStats refunds added stat points and keeps UsedFruitPoints used.
     /// </summary>
     [Test]
     public async Task ClearStatsExcludesUsedFruitPointsFromRefundedPointsAsync()
@@ -69,14 +69,14 @@ public class GameplayMatrix4Tests
 
         var refunded = ResetApplier.ClearStats(character, a => attributes[a], (a, v) => attributes[a] = v);
 
-        Assert.That(refunded, Is.EqualTo(50));
-        Assert.That(character.LevelUpPoints, Is.EqualTo(55));
-        Assert.That(character.UsedFruitPoints, Is.Zero);
+        Assert.That(refunded, Is.EqualTo(62));
+        Assert.That(character.LevelUpPoints, Is.EqualTo(67));
+        Assert.That(character.UsedFruitPoints, Is.EqualTo(12));
         Assert.That(attributes[Stats.BaseStrength], Is.EqualTo(baseStr));
     }
 
     /// <summary>
-    /// IOL-006: /resetstats (ResetStatsAction) excludes UsedFruitPoints from refunded LevelUpPoints and resets UsedFruitPoints.
+    /// R06 (1.0.9): /resetstats (ResetStatsAction) refunds added stat points and keeps UsedFruitPoints used.
     /// </summary>
     [Test]
     public async Task ResetStatsActionExcludesUsedFruitPointsFromRefundedPointsAsync()
@@ -103,8 +103,8 @@ public class GameplayMatrix4Tests
 
         await new ResetStatsAction(player).ResetStatsAsync().ConfigureAwait(false);
 
-        Assert.That(character.LevelUpPoints, Is.EqualTo(43));
-        Assert.That(character.UsedFruitPoints, Is.Zero);
+        Assert.That(character.LevelUpPoints, Is.EqualTo(53));
+        Assert.That(character.UsedFruitPoints, Is.EqualTo(10));
         Assert.That(attributes[Stats.BaseStrength], Is.EqualTo(baseStr));
     }
 

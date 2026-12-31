@@ -124,14 +124,11 @@ public sealed class HubFeatureGate : IHubFeatureGate
 {
     /// <summary>
     /// All 1.1.0 default-OFF Hub feature switches that remain <see langword="false"/> when Hub is off,
-    /// unreachable, unverified, expired, or does not explicitly enable the key.
+    /// unreachable, unverified, expired, or does not explicitly enable the key. The settings a host decides about
+    /// are in <see cref="HostChoiceFeatures.Ids"/>.
     /// </summary>
     public static IReadOnlySet<string> DefaultOffFeatureIds { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
-        "classic_097d_quirks",
-        "s6_s9_quirks_and_rules",
-        "fun_lucky_dupe_mode",
-        "public_item_trail",
         "inspect_equipment",
         "events_table_reminders",
         "dev-qa:bot-studio",
@@ -335,7 +332,14 @@ public sealed class HubFeatureGate : IHubFeatureGate
         }
 
         var policy = this._policyEvaluator(nowUtc);
-        if (DefaultOffFeatureIds.Contains(canonical))
+        if (HostChoiceFeatures.Ids.Contains(canonical))
+        {
+            if (!HostChoiceFeatures.IsOpen(canonical, policy))
+            {
+                return false;
+            }
+        }
+        else if (DefaultOffFeatureIds.Contains(canonical))
         {
             if (!IsStrictDefaultOffPolicySwitchEnabled(policy, canonical, nowUtc))
             {

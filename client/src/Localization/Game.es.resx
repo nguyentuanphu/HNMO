@@ -1315,7 +1315,7 @@
     <value>De</value>
   </data>
   <data name="Obtained %d Exp" xml:space="preserve">
-    <value>Exp. %d obtenida</value>
+    <value>Exp. %llu obtenida</value>
   </data>
   <data name="Hero" xml:space="preserve">
     <value>Héroe</value>
@@ -4699,7 +4699,7 @@
     <value>Árbol de habilidades maestras (A)</value>
   </data>
   <data name="Master EXP achievement %d" xml:space="preserve">
-    <value>Logro de EXP maestro %d</value>
+    <value>Logro de EXP maestro %llu</value>
   </data>
   <data name="Peace: %d" xml:space="preserve">
     <value>Paz: %d</value>
