@@ -11,6 +11,7 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Bridge;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.ExtraEventPrizes;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.MiniGames;
 using HNMO.GameLogic.Views.World;
@@ -233,6 +234,22 @@ public class DoppelgangerGame : HostedMiniGame
         if (!isLost && this._event.FinalRewardChest is { } chest && others.Find(x => x.IsAlive && x.CurrentMap == this.Map) is { } first)
         {
             await this.AddChestsAsync(chest, first.Position, 1).ConfigureAwait(false);
+        }
+
+        if (!isLost)
+        {
+            foreach (var player in others)
+            {
+                if (player.SelectedCharacter is not { } character)
+                {
+                    continue;
+                }
+
+                await ExtraEventPrizesPlugIn.TryAwardAsync(
+                    player,
+                    ExtraEventPrizeKind.Doppelganger,
+                    $"extraprize:Doppelganger:{this.RefundInstanceId:N}:{character.Id:N}").ConfigureAwait(false);
+            }
         }
     }
 

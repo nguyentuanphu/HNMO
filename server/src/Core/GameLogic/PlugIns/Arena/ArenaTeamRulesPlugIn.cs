@@ -11,6 +11,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Arena;
 using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.Properties;
+using Microsoft.Extensions.Logging;
 
 /// <summary>Enforces Arena battle attack restrictions, PK penalty exemptions, respawn gates, and kill forwarding.</summary>
 [Guid("3F9B6E14-27C8-4A5D-B0E1-8C4D7A2F6B93")]
@@ -55,6 +56,49 @@ public class ArenaTeamRulesPlugIn : IPlayerAttackRestrictionPlugIn, IPlayerKillP
 
     /// <summary>Gets or sets the attached Arena battle service.</summary>
     public ArenaBattleService? BattleService { get; set; }
+
+    /// <summary>Refunds any unresolved Arena Honor Shop pending purchases for <paramref name="player"/> on login.</summary>
+    /// <param name="player">The entering player.</param>
+    /// <returns>The number of pending purchases refunded.</returns>
+    public static int RefundPendingOnLogin(Player player)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        var login = player.Account?.LoginName;
+        if (string.IsNullOrWhiteSpace(login))
+        {
+            return 0;
+        }
+
+        var refunded = 0;
+        var seen = new HashSet<ArenaRankingStore>(ReferenceEqualityComparer.Instance);
+        foreach (var rules in player.GameContext.PlugInManager.GetActivePlugInsOf<IPlayerAttackRestrictionPlugIn>().OfType<ArenaTeamRulesPlugIn>())
+        {
+            if (rules.BattleService?.RankingStore is not { } store || !seen.Add(store))
+            {
+                continue;
+            }
+
+            try
+            {
+                refunded += store.RefundPendingPurchasesForLogin(login, player.GameContext.Clock.UtcNow);
+            }
+#pragma warning disable CA1031 // Login must proceed even if a transient state-store error delays recovery refund.
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                player.Logger.LogWarning(ex, "Could not refund pending Arena shop purchases for {Login} on login.", login);
+            }
+        }
+
+        if (refunded > 0)
+        {
+            player.ShowMessage(() => player.GetText(
+                "Your unresolved Arena shop purchase points have been refunded.",
+                "Điểm của giao dịch cửa hàng Arena chưa hoàn tất đã được hoàn lại."));
+        }
+
+        return refunded;
+    }
 
     /// <inheritdoc />
     public void PlayerAttacking(PlayerAttackingArgs args)

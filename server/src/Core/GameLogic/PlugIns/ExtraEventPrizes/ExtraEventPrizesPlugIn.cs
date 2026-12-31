@@ -15,8 +15,9 @@ using HNMO.GameLogic.CastleSiege;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.Properties;
 using HNMO.Persistence;
+using Microsoft.Extensions.Logging;
 
-/// <summary>Awards optional host-configured extra prizes for Blood Castle, Devil Square, Chaos Castle, Kanturu, Crywolf, invasions, and Castle Siege.</summary>
+/// <summary>Awards optional host-configured extra prizes for Blood Castle, Devil Square, Chaos Castle, Kanturu, Crywolf, invasions, Castle Siege, Raklion, Doppelganger, Imperial Guardian, and Illusion Temple.</summary>
 [Guid("B2500002-4E12-4F55-9A11-000000000010")]
 [PlugIn]
 [Display(Name = nameof(PlugInResources.ExtraEventPrizesPlugIn_Name), Description = nameof(PlugInResources.ExtraEventPrizesPlugIn_Description), ResourceType = typeof(PlugInResources))]
@@ -28,17 +29,35 @@ public class ExtraEventPrizesPlugIn :
     ISupportDefaultCustomConfiguration,
     IDisabledByDefault
 {
-    private const string SectionKey = "extraEventPrizes";
+    /// <summary>State store section key for awarded grant references.</summary>
+    public const string SectionKey = "extraEventPrizes";
+
+    /// <summary>State store section key for extra prizes waiting due to full inventory, Zen limit, or save failure.</summary>
+    public const string PendingSectionKey = "extraEventPendingPrizes";
+
     private static readonly ConditionalWeakTable<IGameContext, AwardLedger> ContextLedgers = [];
+    private static readonly ConditionalWeakTable<IGameContext, StoreBinding> ContextStores = [];
 
     /// <inheritdoc />
     public ExtraEventPrizesConfiguration? Configuration { get; set; }
 
-    /// <summary>Gets or sets an optional persistent state store for awarded grant references.</summary>
-    internal IHnmoStateStore? StateStore { get; set; }
+    /// <summary>Gets or sets an optional persistent state store for awarded grant references and waiting prizes.</summary>
+    public IHnmoStateStore? StateStore { get; set; }
 
     /// <summary>Gets or sets the optional state file name used with <see cref="StateStore"/>.</summary>
-    internal string? StateFileName { get; set; }
+    public string? StateFileName { get; set; }
+
+    /// <summary>Configures the default persistent store binding used for <paramref name="context"/>.</summary>
+    /// <param name="context">The game context.</param>
+    /// <param name="stateStore">The backing state store.</param>
+    /// <param name="fileName">The state file name.</param>
+    public static void ConfigureForContext(IGameContext context, IHnmoStateStore stateStore, string fileName)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(stateStore);
+        ContextStores.Remove(context);
+        ContextStores.Add(context, new StoreBinding(stateStore, fileName));
+    }
 
     /// <summary>Finds the active <see cref="ExtraEventPrizesPlugIn"/> on <paramref name="context"/>.</summary>
     /// <param name="context">The game context.</param>
@@ -49,11 +68,111 @@ public class ExtraEventPrizesPlugIn :
         return plugIn?.Configuration is { Enabled: true } ? plugIn : null;
     }
 
+    /// <summary>Gets all waiting extra event prizes queued for <paramref name="characterId"/>.</summary>
+    /// <param name="context">The game context.</param>
+    /// <param name="characterId">The recipient character identifier.</param>
+    /// <returns>Snapshot of waiting prizes.</returns>
+    public static IReadOnlyList<PendingExtraEventPrize> GetPendingForCharacter(IGameContext context, Guid characterId)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var (store, fileName) = ResolveStore(context, Find(context));
+        var ledger = ContextLedgers.GetValue(context, _ => new AwardLedger());
+        return ledger.GetPendingForCharacter(characterId, store, fileName);
+    }
+
+    /// <summary>Attempts to deliver any waiting extra event prizes for an entering player inside their save turn.</summary>
+    /// <param name="player">The entering player.</param>
+    /// <returns>The number of waiting prizes delivered.</returns>
+    public static async ValueTask<int> DeliverPendingOnLoginAsync(Player player)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        if (player.SelectedCharacter is not { } character)
+        {
+            return 0;
+        }
+
+        var (store, fileName) = ResolveStore(player.GameContext, Find(player.GameContext));
+        var ledger = ContextLedgers.GetValue(player.GameContext, _ => new AwardLedger());
+        IReadOnlyList<PendingExtraEventPrize> due;
+        try
+        {
+            due = ledger.GetPendingForCharacter(character.Id, store, fileName);
+        }
+#pragma warning disable CA1031 // Do not block login if reading pending prizes fails transiently.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            player.Logger.LogWarning(ex, "Could not load waiting extra event prizes for {Player} on login.", player);
+            return 0;
+        }
+
+        if (due.Count == 0)
+        {
+            return 0;
+        }
+
+        var delivered = 0;
+        foreach (var pending in due)
+        {
+            if (!ledger.TryReservePending(pending.GrantReference, store, fileName))
+            {
+                continue;
+            }
+
+            var outcome = RewardGrantOutcome.SaveFailed;
+            try
+            {
+                outcome = await HnmoRewardHelper.TryGrantRewardsDetailedAsync(
+                    player,
+                    pending.Zen,
+                    pending.Coins,
+                    pending.CoinType,
+                    pending.Items,
+                    pending.GrantReference,
+                    string.IsNullOrWhiteSpace(pending.Reason) ? $"Extra event prize: {pending.Kind}" : pending.Reason).ConfigureAwait(false);
+            }
+            finally
+            {
+                if (outcome == RewardGrantOutcome.Granted)
+                {
+                    ledger.CompletePending(pending.GrantReference, store, fileName, player.Logger);
+                    delivered++;
+                    player.ShowMessage(() => player.GetText(
+                        $"Your waiting extra event prize ({pending.Kind}) has been delivered.",
+                        $"Phần thưởng thêm sự kiện ({pending.Kind}) đang chờ của bạn đã được trao."));
+                }
+                else if (outcome == RewardGrantOutcome.CoinAlreadyGranted && pending.Zen == 0 && pending.Items.Count == 0)
+                {
+                    ledger.CompletePending(pending.GrantReference, store, fileName, player.Logger);
+                }
+                else
+                {
+                    ledger.ReleaseInFlight(pending.GrantReference);
+                }
+            }
+
+            if (outcome == RewardGrantOutcome.InventoryFull)
+            {
+                player.ShowMessage(() => player.GetText(
+                    $"Your extra event prize ({pending.Kind}) is still waiting because your inventory is full.",
+                    $"Phần thưởng thêm sự kiện ({pending.Kind}) vẫn đang chờ do túi đồ đầy."));
+            }
+            else if (outcome == RewardGrantOutcome.ZenLimit)
+            {
+                player.ShowMessage(() => player.GetText(
+                    $"Your extra event prize ({pending.Kind}) is still waiting because your Zen is at the limit.",
+                    $"Phần thưởng thêm sự kiện ({pending.Kind}) vẫn đang chờ do đã đạt giới hạn Zen."));
+            }
+        }
+
+        return delivered;
+    }
+
     /// <summary>Awards the configured extra prize for <paramref name="kind"/> to <paramref name="player"/> when enabled, non-empty, and not yet granted for <paramref name="grantReference"/>.</summary>
     /// <param name="player">The recipient player.</param>
     /// <param name="kind">The event category.</param>
     /// <param name="grantReference">Unique idempotent grant reference.</param>
-    /// <returns><c>true</c> if a prize was awarded; <c>false</c> if disabled, empty, already granted, or rejected.</returns>
+    /// <returns><c>true</c> if a prize was awarded immediately; <c>false</c> if disabled, empty, already granted, queued for later delivery, or rejected.</returns>
     public static async ValueTask<bool> TryAwardAsync(Player player, ExtraEventPrizeKind kind, string grantReference)
     {
         ArgumentNullException.ThrowIfNull(player);
@@ -65,37 +184,78 @@ public class ExtraEventPrizesPlugIn :
         }
 
         var normalizedRef = grantReference.Trim();
+        var (store, fileName) = ResolveStore(player.GameContext, plugIn);
         var ledger = ContextLedgers.GetValue(player.GameContext, _ => new AwardLedger());
-        if (!ledger.TryReserve(normalizedRef, plugIn.StateStore, plugIn.StateFileName))
+        if (!ledger.TryReserve(normalizedRef, store, fileName, allowPending: true))
         {
             return false;
         }
 
-        var awarded = false;
+        var reason = $"Extra event prize: {kind}";
+        var outcome = RewardGrantOutcome.InvalidConfig;
         try
         {
-            awarded = await HnmoRewardHelper.TryGrantRewardsAsync(
+            outcome = await HnmoRewardHelper.TryGrantRewardsDetailedAsync(
                 player,
                 prize.Zen,
                 prize.Coins,
                 prize.CoinType,
                 prize.Items,
                 normalizedRef,
-                $"Extra event prize: {kind}").ConfigureAwait(false);
+                reason).ConfigureAwait(false);
         }
         finally
         {
-            if (awarded)
+            if (outcome == RewardGrantOutcome.Granted)
             {
-                ledger.Commit(normalizedRef, plugIn.StateStore, plugIn.StateFileName);
+                ledger.CompletePending(normalizedRef, store, fileName, player.Logger);
+            }
+            else if (ShouldQueuePending(outcome) && player.SelectedCharacter is { } character)
+            {
+                var queued = new PendingExtraEventPrize
+                {
+                    GrantReference = normalizedRef,
+                    CharacterId = character.Id,
+                    AccountLogin = player.Account?.LoginName ?? string.Empty,
+                    Kind = kind,
+                    Zen = prize.Zen,
+                    Coins = prize.Coins,
+                    CoinType = prize.CoinType,
+                    Items = [.. prize.Items.Select(CloneItem)],
+                    Reason = reason,
+                    CreatedAtUtc = player.GameContext.Clock.UtcNow.ToUniversalTime(),
+                };
+                ledger.QueuePending(queued, store, fileName, player.Logger);
             }
             else
             {
-                ledger.Release(normalizedRef);
+                ledger.ReleaseInFlight(normalizedRef);
             }
         }
 
-        return awarded;
+        if (ShouldQueuePending(outcome) && player.SelectedCharacter is not null)
+        {
+            if (outcome == RewardGrantOutcome.ZenLimit)
+            {
+                player.ShowMessage(() => player.GetText(
+                    $"Your extra event prize ({kind}) is waiting because your Zen is at the limit.",
+                    $"Phần thưởng thêm sự kiện ({kind}) đang được giữ lại do đã đạt giới hạn Zen."));
+            }
+            else if (outcome == RewardGrantOutcome.InventoryFull)
+            {
+                player.ShowMessage(() => player.GetText(
+                    $"Your extra event prize ({kind}) is waiting because your inventory is full.",
+                    $"Phần thưởng thêm sự kiện ({kind}) đang được giữ lại do túi đồ đầy."));
+            }
+            else
+            {
+                player.ShowMessage(() => player.GetText(
+                    $"Your extra event prize ({kind}) is waiting and will be delivered when you reconnect.",
+                    $"Phần thưởng thêm sự kiện ({kind}) đang được giữ lại và sẽ được trao khi đăng nhập lại."));
+            }
+        }
+
+        return outcome == RewardGrantOutcome.Granted;
     }
 
     /// <inheritdoc />
@@ -168,6 +328,53 @@ public class ExtraEventPrizesPlugIn :
         }
     }
 
+    private static bool ShouldQueuePending(RewardGrantOutcome outcome)
+        => outcome is RewardGrantOutcome.InventoryFull or RewardGrantOutcome.ZenLimit or RewardGrantOutcome.SaveFailed;
+
+    private static (IHnmoStateStore? Store, string? FileName) ResolveStore(IGameContext context, ExtraEventPrizesPlugIn? plugIn)
+    {
+        if (plugIn?.StateStore is { } directStore)
+        {
+            return (directStore, plugIn.StateFileName);
+        }
+
+        if (ContextStores.TryGetValue(context, out var binding))
+        {
+            return (binding.Store, binding.FileName);
+        }
+
+        return (null, null);
+    }
+
+    private static HnmoRewardItemConfig CloneItem(HnmoRewardItemConfig item) => new()
+    {
+        Group = item.Group,
+        Number = item.Number,
+        Level = item.Level,
+        Count = item.Count,
+        Durability = item.Durability,
+        Skill = item.Skill,
+        Luck = item.Luck,
+        OptionLevel = item.OptionLevel,
+        ExcellentOptions = item.ExcellentOptions,
+        ClassNumber = item.ClassNumber,
+        StatsFirst = item.StatsFirst,
+    };
+
+    private static PendingExtraEventPrize ClonePending(PendingExtraEventPrize entry) => new()
+    {
+        GrantReference = entry.GrantReference,
+        CharacterId = entry.CharacterId,
+        AccountLogin = entry.AccountLogin,
+        Kind = entry.Kind,
+        Zen = entry.Zen,
+        Coins = entry.Coins,
+        CoinType = entry.CoinType,
+        Items = [.. entry.Items.Select(CloneItem)],
+        Reason = entry.Reason,
+        CreatedAtUtc = entry.CreatedAtUtc,
+    };
+
     private static string GetInstanceKey(MiniGameContext miniGame) => miniGame switch
     {
         ScoredMiniGame scored => scored.InstanceId.ToString("N"),
@@ -175,19 +382,37 @@ public class ExtraEventPrizesPlugIn :
         _ => miniGame.Definition.GetId().ToString("N"),
     };
 
+    private sealed record StoreBinding(IHnmoStateStore Store, string FileName);
+
     private sealed class AwardLedger
     {
         private readonly Lock _gate = new();
         private readonly HashSet<string> _awarded = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, PendingExtraEventPrize> _pending = new(StringComparer.Ordinal);
         private readonly HashSet<string> _inFlight = new(StringComparer.Ordinal);
-        private bool _loaded;
+        private IHnmoStateStore? _loadedStore;
 
-        public bool TryReserve(string grantRef, IHnmoStateStore? store, string? fileName)
+        public IReadOnlyList<PendingExtraEventPrize> GetPendingForCharacter(Guid characterId, IHnmoStateStore? store, string? fileName)
         {
             lock (this._gate)
             {
                 this.EnsureLoadedLocked(store, fileName);
-                if (this._awarded.Contains(grantRef) || !this._inFlight.Add(grantRef))
+                return [.. this._pending.Values
+                    .Where(p => p.CharacterId == characterId && !this._awarded.Contains(p.GrantReference))
+                    .OrderBy(p => p.CreatedAtUtc)
+                    .ThenBy(p => p.GrantReference, StringComparer.Ordinal)
+                    .Select(ClonePending)];
+            }
+        }
+
+        public bool TryReserve(string grantRef, IHnmoStateStore? store, string? fileName, bool allowPending = false)
+        {
+            lock (this._gate)
+            {
+                this.EnsureLoadedLocked(store, fileName);
+                if (this._awarded.Contains(grantRef)
+                    || (!allowPending && this._pending.ContainsKey(grantRef))
+                    || !this._inFlight.Add(grantRef))
                 {
                     return false;
                 }
@@ -196,21 +421,62 @@ public class ExtraEventPrizesPlugIn :
             }
         }
 
-        public void Commit(string grantRef, IHnmoStateStore? store, string? fileName)
+        public bool TryReservePending(string grantRef, IHnmoStateStore? store, string? fileName)
+        {
+            lock (this._gate)
+            {
+                this.EnsureLoadedLocked(store, fileName);
+                if (this._awarded.Contains(grantRef) || !this._pending.ContainsKey(grantRef) || !this._inFlight.Add(grantRef))
+                {
+                    return false;
+                }
+
+                return true;
+            }
+        }
+
+        public void Commit(string grantRef, IHnmoStateStore? store, string? fileName, ILogger logger)
         {
             lock (this._gate)
             {
                 this._inFlight.Remove(grantRef);
+                this._pending.Remove(grantRef);
                 this._awarded.Add(grantRef);
-                if (store is not null)
+                this.PersistAwardedLocked(store, fileName, logger);
+            }
+        }
+
+        public void QueuePending(PendingExtraEventPrize pending, IHnmoStateStore? store, string? fileName, ILogger logger)
+        {
+            lock (this._gate)
+            {
+                this._inFlight.Remove(pending.GrantReference);
+                if (this._awarded.Contains(pending.GrantReference))
                 {
-                    var snapshot = this._awarded.Order(StringComparer.Ordinal).ToList();
-                    store.Update<List<string>>(fileName, SectionKey, _ => snapshot);
+                    return;
+                }
+
+                this._pending[pending.GrantReference] = ClonePending(pending);
+                this.PersistPendingLocked(store, fileName, logger);
+            }
+        }
+
+        public void CompletePending(string grantRef, IHnmoStateStore? store, string? fileName, ILogger logger)
+        {
+            lock (this._gate)
+            {
+                this._inFlight.Remove(grantRef);
+                var removedPending = this._pending.Remove(grantRef);
+                this._awarded.Add(grantRef);
+                this.PersistAwardedLocked(store, fileName, logger);
+                if (removedPending)
+                {
+                    this.PersistPendingLocked(store, fileName, logger);
                 }
             }
         }
 
-        public void Release(string grantRef)
+        public void ReleaseInFlight(string grantRef)
         {
             lock (this._gate)
             {
@@ -220,21 +486,68 @@ public class ExtraEventPrizesPlugIn :
 
         private void EnsureLoadedLocked(IHnmoStateStore? store, string? fileName)
         {
-            if (this._loaded || store is null)
+            if (store is null || ReferenceEquals(this._loadedStore, store))
             {
                 return;
             }
 
-            this._loaded = true;
+            this._loadedStore = store;
             var saved = store.Read<List<string>>(fileName, SectionKey);
-            if (saved is null)
+            if (saved is not null)
+            {
+                foreach (var item in saved.Where(s => !string.IsNullOrWhiteSpace(s)))
+                {
+                    this._awarded.Add(item);
+                }
+            }
+
+            var pending = store.Read<List<PendingExtraEventPrize>>(fileName, PendingSectionKey);
+            if (pending is not null)
+            {
+                foreach (var entry in pending.Where(p => !string.IsNullOrWhiteSpace(p.GrantReference) && !this._awarded.Contains(p.GrantReference)))
+                {
+                    this._pending[entry.GrantReference] = ClonePending(entry);
+                }
+            }
+        }
+
+        private void PersistAwardedLocked(IHnmoStateStore? store, string? fileName, ILogger logger)
+        {
+            if (store is null)
             {
                 return;
             }
 
-            foreach (var item in saved.Where(s => !string.IsNullOrWhiteSpace(s)))
+            try
             {
-                this._awarded.Add(item);
+                var snapshot = this._awarded.Order(StringComparer.Ordinal).ToList();
+                store.Update<List<string>>(fileName, SectionKey, _ => snapshot);
+            }
+#pragma warning disable CA1031 // Keep in-memory ledger updated even if state persistence fails transiently.
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                logger.LogError(ex, "Could not persist extra event prize award ledger.");
+            }
+        }
+
+        private void PersistPendingLocked(IHnmoStateStore? store, string? fileName, ILogger logger)
+        {
+            if (store is null)
+            {
+                return;
+            }
+
+            try
+            {
+                var snapshot = this._pending.Values.OrderBy(p => p.CreatedAtUtc).ThenBy(p => p.GrantReference, StringComparer.Ordinal).Select(ClonePending).ToList();
+                store.Update<List<PendingExtraEventPrize>>(fileName, PendingSectionKey, _ => snapshot);
+            }
+#pragma warning disable CA1031 // Keep in-memory pending queue intact even if state persistence fails transiently.
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                logger.LogError(ex, "Could not persist waiting extra event prizes.");
             }
         }
     }

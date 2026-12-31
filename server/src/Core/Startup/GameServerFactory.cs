@@ -10,9 +10,11 @@ using HNMO.GameLogic;
 using HNMO.GameLogic.Administration;
 using HNMO.GameLogic.Arena;
 using HNMO.GameLogic.Limits;
+using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.AccountSafety;
 using HNMO.GameLogic.PlugIns.Arena;
+using HNMO.GameLogic.PlugIns.ExtraEventPrizes;
 using HNMO.GameLogic.PlugIns.MultiVault;
 using HNMO.GameServer;
 using HNMO.Interfaces;
@@ -42,6 +44,8 @@ using Microsoft.Extensions.Logging;
 /// <param name="giftItemRegistry">The gift-bound item registry (ensures startup default configuration runs).</param>
 /// <param name="arenaBattleService">Optional Arena battle service wired into active <see cref="ArenaTeamRulesPlugIn"/> instances.</param>
 /// <param name="featureStateCache">Optional 1.0.9 feature-state cache wired into active <see cref="MultiVaultPlugIn"/> and <see cref="AccountSafetyPlugIn"/> instances.</param>
+/// <param name="stateStore">Optional state store wired into <see cref="MiniGameRefundStore"/> and <see cref="ExtraEventPrizesPlugIn"/>.</param>
+/// <param name="miniGameRefundStore">Optional shared mini-game refund store configured on each created game context.</param>
 public sealed class GameServerFactory(
     IGuildServer guildServer,
     IEventPublisher eventPublisher,
@@ -62,7 +66,9 @@ public sealed class GameServerFactory(
     IAccountBlocks? accountBlocks = null,
     GiftItemRegistry? giftItemRegistry = null,
     ArenaBattleService? arenaBattleService = null,
-    HnmoFeatureStateCache? featureStateCache = null)
+    HnmoFeatureStateCache? featureStateCache = null,
+    IHnmoStateStore? stateStore = null,
+    MiniGameRefundStore? miniGameRefundStore = null)
     : IGameServerFactory
 {
     private readonly GiftItemRegistry? _giftItemRegistry = giftItemRegistry;
@@ -71,12 +77,52 @@ public sealed class GameServerFactory(
     public IGameServer Create(GameServerDefinition definition)
     {
         _ = this._giftItemRegistry;
+        var startupLogger = loggerFactory.CreateLogger<GameServerFactory>();
         featureStateCache?.WirePlugIns(plugInManager);
+        if (stateStore is not null)
+        {
+            foreach (var extraPrizes in plugInManager.GetActivePlugInsOf<IFeaturePlugIn>().OfType<ExtraEventPrizesPlugIn>())
+            {
+                extraPrizes.StateStore = stateStore;
+                extraPrizes.StateFileName = HnmoSaveFolder.DefaultStateFileName;
+            }
+        }
+
         if (arenaBattleService is not null)
         {
             foreach (var rules in plugInManager.GetActivePlugInsOf<IPlayerAttackRestrictionPlugIn>().OfType<ArenaTeamRulesPlugIn>())
             {
                 rules.BattleService = arenaBattleService;
+            }
+
+            try
+            {
+                var refunded = arenaBattleService.RankingStore.RefundAllPendingPurchases(DateTime.UtcNow);
+                if (refunded > 0)
+                {
+                    startupLogger.LogInformation("Refunded {Count} unresolved Arena Honor Shop purchase(s) on startup.", refunded);
+                }
+            }
+#pragma warning disable CA1031 // Startup continues even if a transient store error delays Arena refund recovery.
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                startupLogger.LogWarning(ex, "Could not refund unresolved Arena Honor Shop purchases on startup.");
+            }
+
+            try
+            {
+                var flushed = arenaBattleService.FlushPendingResults();
+                if (flushed > 0)
+                {
+                    startupLogger.LogInformation("Flushed {Count} pending Arena match result(s) on startup.", flushed);
+                }
+            }
+#pragma warning disable CA1031 // Startup continues even if a transient store error delays pending match replay.
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                startupLogger.LogWarning(ex, "Could not flush pending Arena match results on startup.");
             }
         }
 
@@ -96,6 +142,20 @@ public sealed class GameServerFactory(
             restrictions: restrictions,
             loginRules: loginRules,
             accountBlocks: accountBlocks);
+        if (miniGameRefundStore is not null)
+        {
+            MiniGameRefundStore.ConfigureForContext(server.Context, miniGameRefundStore);
+        }
+        else if (stateStore is not null)
+        {
+            MiniGameRefundStore.ConfigureForContext(server.Context, new MiniGameRefundStore(stateStore, HnmoSaveFolder.DefaultStateFileName));
+        }
+
+        if (stateStore is not null)
+        {
+            ExtraEventPrizesPlugIn.ConfigureForContext(server.Context, stateStore, HnmoSaveFolder.DefaultStateFileName);
+        }
+
         HostFeatureSwitches.SetFor(server.Context, hostSettings.PlanFeatureSwitches);
         foreach (var endpoint in definition.Endpoints)
         {

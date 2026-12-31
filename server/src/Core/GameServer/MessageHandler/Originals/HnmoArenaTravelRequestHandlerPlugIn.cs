@@ -457,6 +457,7 @@ public class HnmoArenaTravelRequestHandlerPlugIn : ISubPacketHandlerPlugIn
                 "notEnoughPoints" => sender.GetText("Not enough Arena points.", "Không đủ điểm Arena."),
                 "noSpace" => sender.GetText("Not enough inventory space.", "Không đủ chỗ trống trong hành trang."),
                 "saveFailed" => sender.GetText("Could not save purchase; points refunded.", "Không thể lưu giao dịch; đã hoàn điểm."),
+                "savePending" => sender.GetText("Purchase could not be confirmed; points are held for automatic refund.", "Chưa thể xác nhận giao dịch; điểm đang được giữ để hoàn lại tự động."),
                 _ => sender.GetText("Arena shop purchase failed.", "Mua vật phẩm cửa hàng Arena thất bại."),
             };
     }

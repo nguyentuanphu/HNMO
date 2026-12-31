@@ -31,6 +31,18 @@ public sealed class ExtraEventPrizesConfiguration
     /// <summary>Gets or sets the extra prize bundle for Castle Siege.</summary>
     public HnmoRewardConfig CastleSiege { get; set; } = new();
 
+    /// <summary>Gets or sets the extra prize bundle for Raklion.</summary>
+    public HnmoRewardConfig Raklion { get; set; } = new();
+
+    /// <summary>Gets or sets the extra prize bundle for Doppelganger.</summary>
+    public HnmoRewardConfig Doppelganger { get; set; } = new();
+
+    /// <summary>Gets or sets the extra prize bundle for Imperial Guardian.</summary>
+    public HnmoRewardConfig ImperialGuardian { get; set; } = new();
+
+    /// <summary>Gets or sets the extra prize bundle for Illusion Temple.</summary>
+    public HnmoRewardConfig IllusionTemple { get; set; } = new();
+
     /// <summary>Gets the configured reward bundle for <paramref name="kind"/>, or <c>null</c> if disabled or empty.</summary>
     /// <param name="kind">The event category.</param>
     /// <returns>The non-empty reward bundle, or <c>null</c>.</returns>
@@ -50,6 +62,10 @@ public sealed class ExtraEventPrizesConfiguration
             ExtraEventPrizeKind.Crywolf => this.Crywolf,
             ExtraEventPrizeKind.Invasion => this.Invasion,
             ExtraEventPrizeKind.CastleSiege => this.CastleSiege,
+            ExtraEventPrizeKind.Raklion => this.Raklion,
+            ExtraEventPrizeKind.Doppelganger => this.Doppelganger,
+            ExtraEventPrizeKind.ImperialGuardian => this.ImperialGuardian,
+            ExtraEventPrizeKind.IllusionTemple => this.IllusionTemple,
             _ => null,
         };
 

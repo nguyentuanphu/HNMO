@@ -500,6 +500,8 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             () => TemporaryStorageReturner.PlacePendingItemsOnLoginAsync(this)).ConfigureAwait(false);
         await this.RunPersistenceExclusiveAsync(
             () => MiniGames.MiniGameRefundStore.DeliverPendingOnLoginAsync(this)).ConfigureAwait(false);
+        await PlugIns.ExtraEventPrizes.ExtraEventPrizesPlugIn.DeliverPendingOnLoginAsync(this).ConfigureAwait(false);
+        _ = PlugIns.Arena.ArenaTeamRulesPlugIn.RefundPendingOnLogin(this);
         if (removedOnLogin.Count > 0)
         {
             lock (this._lock)

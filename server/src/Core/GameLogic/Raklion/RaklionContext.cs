@@ -10,6 +10,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.ExtraEventPrizes;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.World;
@@ -40,6 +41,7 @@ public sealed class RaklionContext : IEventStateProvider, IDeathObserver, ISelup
     private bool _hasBegun;
     private bool _hasNotified;
     private bool _isMissingLogged;
+    private string _battleKey = Guid.NewGuid().ToString("N");
 
     /// <summary>Initializes a new instance of the <see cref="RaklionContext"/> class.</summary>
     /// <param name="gameContext">The running game.</param>
@@ -354,6 +356,7 @@ public sealed class RaklionContext : IEventStateProvider, IDeathObserver, ISelup
     {
         var settings = this._settings;
         this._winner = null;
+        this._battleKey = Guid.NewGuid().ToString("N");
         this._nextState = now + settings.HatcheryCloseDelay;
         await this.SetStateAsync(RaklionState.Notify2).ConfigureAwait(false);
         await this.TellAsync(() => Format(PlayerMessage.RaklionSelupanAppeared, GetMinutes(settings.HatcheryCloseDelay))).ConfigureAwait(false);
@@ -394,6 +397,17 @@ public sealed class RaklionContext : IEventStateProvider, IDeathObserver, ISelup
 
     private async ValueTask EndFightAsync(DateTime now, bool isWon)
     {
+        List<Player>? winners = null;
+        string? battleKey = null;
+        if (isWon)
+        {
+            battleKey = this._battleKey;
+            lock (this._fighterLock)
+            {
+                winners = [.. this._fighters];
+            }
+        }
+
         this._nextState = now + this._settings.HatcheryOpenDelay;
         this._removal = now + this._settings.PlayerRemovalDelay;
         await this.SetSelupanStateAsync(isWon ? SelupanState.Dead : SelupanState.None).ConfigureAwait(false);
@@ -405,6 +419,22 @@ public sealed class RaklionContext : IEventStateProvider, IDeathObserver, ISelup
         var winner = this._winner;
         await this.TellAsync(GetResult).ConfigureAwait(false);
         await this.TellAsync(GetResult, MessageType.BlueNormal).ConfigureAwait(false);
+        if (winners is not null)
+        {
+            foreach (var player in winners)
+            {
+                if (player.SelectedCharacter is not { } character)
+                {
+                    continue;
+                }
+
+                await ExtraEventPrizesPlugIn.TryAwardAsync(
+                    player,
+                    ExtraEventPrizeKind.Raklion,
+                    $"extraprize:Raklion:{battleKey}:{character.Id:N}").ConfigureAwait(false);
+            }
+        }
+
         this._selupan = null;
 
         string GetResult()

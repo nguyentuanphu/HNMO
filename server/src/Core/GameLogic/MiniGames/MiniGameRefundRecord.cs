@@ -36,6 +36,9 @@ public sealed class MiniGameRefundRecord
     /// <summary>Gets or sets a value indicating whether the Zen fee has been refunded.</summary>
     public bool FeeRefunded { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether a Zen fee refund attempt is in flight or awaiting confirmation after a stop.</summary>
+    public bool FeeClaiming { get; set; }
+
     /// <summary>Gets or sets the original ticket item identifier when a multi-use ticket was decremented.</summary>
     public Guid? TicketItemId { get; set; }
 
@@ -63,6 +66,9 @@ public sealed class MiniGameRefundRecord
     /// <summary>Gets or sets a value indicating whether the ticket has been refunded.</summary>
     public bool TicketRefunded { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether a ticket refund attempt is in flight or awaiting confirmation after a stop.</summary>
+    public bool TicketClaiming { get; set; }
+
     /// <summary>Gets or sets a value indicating whether this entry represents a pending event reward rather than an entry ticket.</summary>
     public bool IsReward { get; set; }
 
@@ -77,4 +83,7 @@ public sealed class MiniGameRefundRecord
 
     /// <summary>Gets a value indicating whether all owed refunds have been completed.</summary>
     public bool IsCompleted => (this.Fee <= 0 || this.FeeRefunded) && (!this.HasTicket || this.TicketRefunded);
+
+    /// <summary>Gets a value indicating whether any refund component has an unconfirmed claim.</summary>
+    public bool HasUnconfirmedClaim => (this.Fee > 0 && !this.FeeRefunded && this.FeeClaiming) || (this.HasTicket && !this.TicketRefunded && this.TicketClaiming);
 }

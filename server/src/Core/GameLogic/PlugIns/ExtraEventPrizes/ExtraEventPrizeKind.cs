@@ -27,4 +27,16 @@ public enum ExtraEventPrizeKind
 
     /// <summary>Castle Siege victory extra prize.</summary>
     CastleSiege,
+
+    /// <summary>Raklion Selupan victory extra prize.</summary>
+    Raklion,
+
+    /// <summary>Doppelganger victory extra prize.</summary>
+    Doppelganger,
+
+    /// <summary>Imperial Guardian victory extra prize.</summary>
+    ImperialGuardian,
+
+    /// <summary>Illusion Temple victory extra prize.</summary>
+    IllusionTemple,
 }
