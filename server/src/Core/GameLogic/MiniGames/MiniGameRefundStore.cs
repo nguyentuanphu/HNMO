@@ -89,6 +89,7 @@ public sealed class MiniGameRefundStore
     /// <param name="ticketIsBound"><c>true</c> if the consumed ticket was bound.</param>
     /// <param name="createdAtUtc">The current UTC timestamp.</param>
     /// <param name="readyForRefund"><c>true</c> to mark immediately refundable (for example after a failed entry rollback).</param>
+    /// <param name="isReward"><c>true</c> when recording a pending event reward item rather than an entry ticket.</param>
     /// <returns>The unique refund reference identifier.</returns>
     public string RecordEntry(
         Guid gameInstanceId,
@@ -103,7 +104,8 @@ public sealed class MiniGameRefundStore
         int ticketUses,
         bool ticketIsBound,
         DateTime createdAtUtc,
-        bool readyForRefund = false)
+        bool readyForRefund = false,
+        bool isReward = false)
     {
         if (fee <= 0 && ticketCopy?.Definition is null)
         {
@@ -129,6 +131,7 @@ public sealed class MiniGameRefundStore
             TicketUses = ticketCopy?.Definition is not null ? Math.Max(1, ticketUses) : 0,
             TicketIsBound = ticketIsBound,
             TicketExpiresAtUtc = ticketCopy?.ExpiresAtUtc,
+            IsReward = isReward,
             ReadyForRefund = readyForRefund,
             CreatedAtUtc = createdAtUtc.ToUniversalTime(),
         };
@@ -338,10 +341,14 @@ public sealed class MiniGameRefundStore
         if (!await inventory.AddItemAsync(refunded).ConfigureAwait(false))
         {
             await player.PersistenceContext.DeleteAsync(refunded).ConfigureAwait(false);
-            logger.LogWarning("The player {Player} can't get the ticket of the mini game back (inventory full).", player);
-            player.ShowMessage(() => player.GetText(
-                "Your event ticket is waiting because your inventory is full.",
-                "Vé sự kiện của bạn đang được giữ lại do túi đồ đầy."));
+            logger.LogWarning("The player {Player} can't get the {Kind} of the mini game back (inventory full).", player, record.IsReward ? "reward" : "ticket");
+            player.ShowMessage(() => record.IsReward
+                ? player.GetText(
+                    "Your event reward is waiting because your inventory is full.",
+                    "Phần thưởng sự kiện của bạn đang được giữ lại do túi đồ đầy.")
+                : player.GetText(
+                    "Your event ticket is waiting because your inventory is full.",
+                    "Vé sự kiện của bạn đang được giữ lại do túi đồ đầy."));
             return false;
         }
 
@@ -349,15 +356,19 @@ public sealed class MiniGameRefundStore
         {
             await inventory.RemoveItemAsync(refunded).ConfigureAwait(false);
             await player.PersistenceContext.DeleteAsync(refunded).ConfigureAwait(false);
-            logger.LogWarning("The player {Player} can't get the ticket of the mini game back (save failed).", player);
+            logger.LogWarning("The player {Player} can't get the {Kind} of the mini game back (save failed).", player, record.IsReward ? "reward" : "ticket");
             return false;
         }
 
         player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(refunded));
         ItemExpirySender.QueueItemExpiry(player, refunded);
-        player.ShowMessage(() => player.GetText(
-            "Your event ticket has been refunded.",
-            "Vé sự kiện của bạn đã được hoàn lại."));
+        player.ShowMessage(() => record.IsReward
+            ? player.GetText(
+                "Your event reward has been delivered.",
+                "Phần thưởng sự kiện của bạn đã được trao.")
+            : player.GetText(
+                "Your event ticket has been refunded.",
+                "Vé sự kiện của bạn đã được hoàn lại."));
         return true;
     }
 
@@ -381,6 +392,7 @@ public sealed class MiniGameRefundStore
         TicketIsBound = r.TicketIsBound,
         TicketExpiresAtUtc = r.TicketExpiresAtUtc,
         TicketRefunded = r.TicketRefunded,
+        IsReward = r.IsReward,
         ReadyForRefund = r.ReadyForRefund,
         CreatedAtUtc = r.CreatedAtUtc,
     };

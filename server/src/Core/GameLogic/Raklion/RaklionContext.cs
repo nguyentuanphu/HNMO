@@ -373,6 +373,7 @@ public sealed class RaklionContext : IEventStateProvider, IDeathObserver, ISelup
         if (this._selupan is null or { IsAlive: false, LastDeath: null })
         {
             // It couldn't come, so the fight is won. If somebody has already killed it, the name is or will be there.
+            this._gameContext.LoggerFactory.CreateLogger<RaklionContext>().LogError("Selupan couldn't appear in the hatchery of Raklion, so the fight ends as won.");
             this._winner = string.Empty;
         }
     }
@@ -423,7 +424,15 @@ public sealed class RaklionContext : IEventStateProvider, IDeathObserver, ISelup
                 this._fighters.Clear();
             }
 
-            strangers = [.. this._hatchery.GetObjects().OfType<Player>().Where(x => !this._fighters.Contains(x) && x.IsAlive && x.PlayerState.CurrentState == PlayerState.EnteredWorld)];
+            var includeDead = this._state >= RaklionState.Notify4 && now >= this._removal;
+            strangers =
+            [
+                .. this._hatchery.GetObjects().OfType<Player>().Where(x =>
+                    !this._fighters.Contains(x)
+                    && (x.IsAlive
+                        ? x.PlayerState.CurrentState == PlayerState.EnteredWorld
+                        : includeDead && (x.PlayerState.CurrentState == PlayerState.EnteredWorld || x.PlayerState.CurrentState == PlayerState.Dead))),
+            ];
         }
 
         if (strangers.Count == 0

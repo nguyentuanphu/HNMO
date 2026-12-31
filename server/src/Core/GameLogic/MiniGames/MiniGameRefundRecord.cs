@@ -63,6 +63,9 @@ public sealed class MiniGameRefundRecord
     /// <summary>Gets or sets a value indicating whether the ticket has been refunded.</summary>
     public bool TicketRefunded { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether this entry represents a pending event reward rather than an entry ticket.</summary>
+    public bool IsReward { get; set; }
+
     /// <summary>Gets or sets a value indicating whether the waiting room was cancelled or stopped and this refund is ready for delivery.</summary>
     public bool ReadyForRefund { get; set; }
 

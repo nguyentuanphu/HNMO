@@ -16,6 +16,7 @@ using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.GameLogic.Views.MiniGames;
 using HNMO.Pathfinding;
+using Microsoft.Extensions.Logging;
 
 /// <summary>An Illusion Temple: two teams bring the relic to their storages.</summary>
 /// <param name="definition">What it is.</param>
@@ -475,6 +476,11 @@ public class IllusionTempleGame(MiniGameDefinition definition, GameContext gameC
             }
 
             var keepResult = await this.GameContext.MiniGameRules.KeepRewardAsync(player, item, this.Definition.Type, MiniGameRewards.DaysInCase).ConfigureAwait(false);
+            if (keepResult == RewardCaseResult.Uncertain)
+            {
+                this.Map.Logger.LogError("It's not certain whether the case for rewards of the player {Player} has the item {Item}.", player, item);
+            }
+
             return keepResult != RewardCaseResult.Refused;
         }).ConfigureAwait(false);
 

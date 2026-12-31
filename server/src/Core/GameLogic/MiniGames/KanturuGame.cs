@@ -64,6 +64,9 @@ public class KanturuGame(MiniGameDefinition definition, GameContext gameContext,
     /// <summary>Gets a value indicating whether the fight is won. Then it doesn't stand in the way of the next event.</summary>
     internal bool IsWon => Volatile.Read(ref this._outcome) == Won;
 
+    /// <summary>Gets a value indicating whether this instance only keeps an already-conquered tower open.</summary>
+    internal bool IsOnlyTower => this._isOnlyTower;
+
     /// <inheritdoc />
     protected override TimeSpan MinimumEnterDuration => TimeSpan.Zero;
 

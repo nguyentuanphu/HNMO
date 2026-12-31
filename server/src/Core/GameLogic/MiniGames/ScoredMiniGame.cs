@@ -10,6 +10,7 @@ using HNMO.DataModel.Entities;
 using HNMO.DataModel.Statistics;
 using HNMO.GameLogic.NPC;
 using HNMO.Persistence;
+using Microsoft.Extensions.Logging;
 
 /// <summary>A mini game which counts points and has a ranking.</summary>
 /// <param name="definition">What it is.</param>
@@ -97,7 +98,16 @@ public abstract class ScoredMiniGame(MiniGameDefinition definition, GameContext 
         this.ShowScores(scores);
         if (this.Definition.SaveRankingStatistics)
         {
-            await this.SaveAsync(scores).ConfigureAwait(false);
+            try
+            {
+                await this.SaveAsync(scores).ConfigureAwait(false);
+            }
+#pragma warning disable CA1031 // A failed ranking save must never affect already-given prizes or subsequent hooks.
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                this.GameContext.LoggerFactory.CreateLogger(this.GetType()).LogError(ex, "Saving the ranking for {Game} ({InstanceId}) failed.", this.Definition.Name, this.InstanceId);
+            }
         }
     }
 

@@ -237,12 +237,14 @@ internal class CrywolfContextTests : CrywolfTestBase
         await KillAsync((AttackableNpcBase)this.Get(Balgass), elf).ConfigureAwait(false);
         Assert.That((this.Event.State, this.Event.Occupation), Is.EqualTo((CrywolfState.End, CrywolfOccupationState.Peace)));
         Assert.That(views.TakeLog(), Has.Some.EqualTo("crywolf rank 4 1800000").And.Some.EqualTo("heroes Elf 16000 10").And.Some.Contains("Your rank: S. You get 1800000 experience."));
-        Assert.That(this.CountRewards(), Is.EqualTo(1));
+        Assert.That(elf.Inventory!.Items.Count(x => x.Definition is { Group: 14, Number: 13 }), Is.EqualTo(2));
+        Assert.That(this.CountRewards(), Is.Zero);
         var data = await this.LoadAsync().ConfigureAwait(false);
         Assert.That((data.IsWarRunning, data.IsOccupied, data.LastBattleEnd), Is.EqualTo((false, false, (DateTime?)this.World.Clock.UtcNow)));
         await GoAsync(elf, this.World.SecondMap.Definition, 20).ConfigureAwait(false);
         await this.UpdateAsync(15).ConfigureAwait(false);
-        Assert.That(this.CountRewards(elf.CurrentMap), Is.EqualTo(1));
+        Assert.That(this.CountRewards(elf.CurrentMap), Is.Zero);
+        Assert.That(elf.Inventory!.Items.Count(x => x.Definition is { Group: 14, Number: 13 }), Is.EqualTo(2));
         Assert.That(this.GetInhabitants(), Is.EqualTo(new[] { Merchant, Wolf, Wolf, 406 }));
         Assert.That(this.GetTerrain(), Is.Zero);
     }
