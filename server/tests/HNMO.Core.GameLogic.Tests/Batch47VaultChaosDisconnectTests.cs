@@ -178,7 +178,7 @@ internal class Batch47VaultChaosDisconnectTests : CraftingTestBase
         Assert.That(this.Window.Items, Is.EqualTo(new Item[] { item }));
         Assert.That(this.Player.Inventory!.Items, Is.Empty);
 
-        await new CloseNpcDialogAction().CloseNpcDialogAsync(this.Player).ConfigureAwait(false);
+        await this.CloseDialogWithClockAsync().ConfigureAwait(false);
 
         Assert.That(this.Player.TemporaryStorage!.Items, Is.Empty);
         Assert.That(this.Player.Inventory.Items, Is.EqualTo(new Item[] { item }));
@@ -310,7 +310,7 @@ internal class Batch47VaultChaosDisconnectTests : CraftingTestBase
 
     private async Task<IStorage> OpenVaultWithMoneyAsync(int vaultZen)
     {
-        await new CloseNpcDialogAction().CloseNpcDialogAsync(this.Player).ConfigureAwait(false);
+        await this.CloseDialogWithClockAsync().ConfigureAwait(false);
         await this.TalkAsync(NpcWindow.VaultStorage).ConfigureAwait(false);
         var vault = this.Player.Vault!;
         vault.ItemStorage.Money = vaultZen;

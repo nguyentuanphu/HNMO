@@ -60,7 +60,7 @@ internal sealed class PetTests : ActionTestBase
         await this.AddAsync(3, this.Pet(8), storage: window == NpcWindow.VaultStorage ? this.Player.Vault : this.Player.TemporaryStorage).ConfigureAwait(false);
         await this._info.RequestPetInfoAsync(this.Player, 3, location).ConfigureAwait(false);
         Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { $"pet 3 +0 {location}" }));
-        await new CloseNpcDialogAction().CloseNpcDialogAsync(this.Player).ConfigureAwait(false);
+        await this.CloseDialogWithClockAsync().ConfigureAwait(false);
         this.Views.TakeLog();
         await this._info.RequestPetInfoAsync(this.Player, 3, location).ConfigureAwait(false);
         Assert.That(this.Views.TakeLog(), Is.Empty);

@@ -12,8 +12,10 @@ using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.PlayerActions;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
+using HNMO.GameLogic.Views.NPC;
 
 /// <summary>Opens a configurable teleport destination dialog for configured NPCs and performs verified warps.</summary>
 [Guid("a8f3e190-2c4b-4d7e-9a61-3d5c7e8f1a24")]
@@ -161,8 +163,11 @@ public class TeleportNpcPlugIn : IFeaturePlugIn, IPlayerTalkToNpcPlugIn, ISuppor
 
         if (settings.CloseAfterWarp && player.OpenedNpc is not null)
         {
-            player.CloseDialog();
-            await player.PlayerState.TryAdvanceFromAsync([PlayerState.NpcDialogOpened], PlayerState.EnteredWorld).ConfigureAwait(false);
+            var closed = await player.RunPersistenceExclusiveAsync(() => CloseNpcDialogAction.CloseAsync(player)).ConfigureAwait(false);
+            if (closed is not null)
+            {
+                player.Show<INpcDialogClosedPlugIn>(x => x.DialogClosedAsync(closed.Definition));
+            }
         }
 
         var ok = player.GetText(

@@ -44,6 +44,9 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
     /// <summary>Gets or sets a predicate checked inside the save lock to defer saves while items are detached from the stored bag.</summary>
     internal Func<bool>? ShouldDeferSave { get; set; }
 
+    /// <summary>Gets or sets a predicate indicating whether this player has unsaved shared coin changes.</summary>
+    internal Func<bool>? HasUnsavedSharedCoins { get; set; }
+
     /// <summary>Gets or sets an optional callback invoked inside the save lock when a save is deferred.</summary>
     internal Action? SaveDeferred { get; set; }
 
@@ -183,6 +186,12 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
         ArgumentNullException.ThrowIfNull(other);
         if (this.SavesDisabled || other.SavesDisabled)
         {
+            return TradeSaveResult.NotSaved;
+        }
+
+        if (this.HasUnsavedSharedCoins?.Invoke() is true || other.HasUnsavedSharedCoins?.Invoke() is true)
+        {
+            logger.LogWarning("An atomic pair save was refused because at least one player has unsaved shared coin changes.");
             return TradeSaveResult.NotSaved;
         }
 

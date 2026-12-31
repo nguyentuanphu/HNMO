@@ -11,9 +11,6 @@ using HNMO.GameLogic.Views.NPC;
 /// <summary>Ends the talk with an NPC.</summary>
 public class CloseNpcDialogAction
 {
-    /// <summary>The number of the NPC after whom the player is saved.</summary>
-    private const short ChaosGoblin = 238;
-
     private static readonly TimeSpan SaveDelay = TimeSpan.FromSeconds(1);
 
     /// <summary>Closes the dialog.</summary>
@@ -28,7 +25,7 @@ public class CloseNpcDialogAction
         }
 
         player.Show<INpcDialogClosedPlugIn>(x => x.DialogClosedAsync(npc.Definition));
-        if (npc.Definition.Number != ChaosGoblin)
+        if (!NpcWindows.IsCrafting(npc.Definition.NpcWindow))
         {
             return;
         }
@@ -57,8 +54,15 @@ public class CloseNpcDialogAction
         var npc = player.CloseDialog();
         if (npc is not null && NpcWindows.IsCrafting(npc.Definition.NpcWindow))
         {
-            await TemporaryStorageReturner.ReturnAsync(player, player.TemporaryStorage, backup).ConfigureAwait(false);
-            await player.FlushDeferredSaveIfReadyAsync().ConfigureAwait(false);
+            var returned = await TemporaryStorageReturner.ReturnAsync(player, player.TemporaryStorage, backup).ConfigureAwait(false);
+            if (returned > 0)
+            {
+                await player.SaveProgressOnceNothingIsOfferedAsync().ConfigureAwait(false);
+            }
+            else
+            {
+                await player.FlushDeferredSaveIfReadyAsync().ConfigureAwait(false);
+            }
         }
 
         return npc;

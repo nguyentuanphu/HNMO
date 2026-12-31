@@ -28,7 +28,6 @@ public sealed class BotChaosMachineHandler : IBotErrand
     ];
 
     private static readonly TalkNpcAction Talk = new();
-    private static readonly CloseNpcDialogAction Close = new();
     private static readonly MoveItemAction Move = new();
     private static readonly ItemCraftAction Craft = new();
 
@@ -74,7 +73,7 @@ public sealed class BotChaosMachineHandler : IBotErrand
         }
         finally
         {
-            await Close.CloseNpcDialogAsync(bot).ConfigureAwait(false);
+            await bot.RunPersistenceExclusiveAsync(() => CloseNpcDialogAction.CloseAsync(bot)).ConfigureAwait(false);
         }
     }
 

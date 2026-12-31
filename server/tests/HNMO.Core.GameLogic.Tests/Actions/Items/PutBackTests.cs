@@ -128,7 +128,7 @@ internal class PutBackTests : ActionTestBase
         {
             await this.TalkAsync(NpcWindow.ChaosMachine).ConfigureAwait(false);
             await MoveAnythingAsync(5).ConfigureAwait(false);
-            await new CloseNpcDialogAction().CloseNpcDialogAsync(this.Player).ConfigureAwait(false);
+            await this.CloseDialogWithClockAsync().ConfigureAwait(false);
             await this.TalkAsync(NpcWindow.ChaosMachine).ConfigureAwait(false);
         }
 
@@ -222,7 +222,7 @@ internal class PutBackTests : ActionTestBase
         await this.AddAsync(30, this._potion, 5).ConfigureAwait(false);
         await this.TalkAsync(NpcWindow.ChaosMachine).ConfigureAwait(false);
         await this.MoveAsync(Storages.Inventory, 30, Storages.ChaosMachine, 0).ConfigureAwait(false);
-        await new CloseNpcDialogAction().CloseNpcDialogAsync(this.Player).ConfigureAwait(false);
+        await this.CloseDialogWithClockAsync().ConfigureAwait(false);
         Assert.That(this.Player.TemporaryStorage!.Items, Is.Empty);
         Assert.That(this.Content(), Is.EqualTo("30:5"));
     }
@@ -232,7 +232,7 @@ internal class PutBackTests : ActionTestBase
         switch (how)
         {
             case "close":
-                await new CloseNpcDialogAction().CloseNpcDialogAsync(this.Player).ConfigureAwait(false);
+                await this.CloseDialogWithClockAsync().ConfigureAwait(false);
                 break;
             case "die":
                 await this.KillAsync().ConfigureAwait(false);

@@ -151,10 +151,10 @@ internal sealed class SimpleCraftingTests : CraftingTestBase
                 this.Restrictions.Locked.Add(RestrictedAction.Craft);
                 break;
             case "closed":
-                await new CloseNpcDialogAction().CloseNpcDialogAsync(this.Player).ConfigureAwait(false);
+                await this.CloseDialogWithClockAsync().ConfigureAwait(false);
                 break;
             case "other npc":
-                await new CloseNpcDialogAction().CloseNpcDialogAsync(this.Player).ConfigureAwait(false);
+                await this.CloseDialogWithClockAsync().ConfigureAwait(false);
                 await this.TalkAsync(NpcWindow.VaultStorage).ConfigureAwait(false);
                 break;
         }
