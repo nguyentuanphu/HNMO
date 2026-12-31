@@ -126,12 +126,12 @@ public sealed class MobileAfkCompanionTests
         // ToggleAutoPlay and SafeTown succeed (2 more requests -> total 3 in window)
         var r1 = await service.ExecuteQuickActionAsync("acc_secret_login", "KnightOne", new AfkQuickActionRequestDto { Action = "ToggleAutoPlay" });
         var r2 = await service.ExecuteQuickActionAsync("acc_secret_login", "KnightOne", new AfkQuickActionRequestDto { Action = "SafeTown" });
-        // Unsupported SwitchLootFilter is rejected rather than faking success (request 4 in window)
+        // SwitchLootFilter is supported and succeeds with a valid preset (request 4 in window)
         var r3 = await service.ExecuteQuickActionAsync("acc_secret_login", "KnightOne", new AfkQuickActionRequestDto { Action = "SwitchLootFilter", LootFilterPreset = "jewels_only" });
         Assert.That(r1.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
         Assert.That(r2.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
-        Assert.That(r3.StatusCode, Is.EqualTo(StatusCodes.Status400BadRequest));
-        Assert.That(service.AuditEntries.Count, Is.EqualTo(2));
+        Assert.That(r3.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
+        Assert.That(service.AuditEntries.Count, Is.EqualTo(3));
 
         // 5th request in window hits rate limit (429)
         var r4 = await service.ExecuteQuickActionAsync("acc_secret_login", "KnightOne", new AfkQuickActionRequestDto { Action = "SafeTown" });
@@ -252,5 +252,50 @@ public sealed class MobileAfkCompanionTests
             releaseLock.SetResult();
             await holderTask.WaitAsync(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>Cross-site browser POST requests to /portal/afk-companion/action are rejected with 403.</summary>
+    [Test]
+    public async Task Mafk_PostActionRejectsCrossOriginRequest()
+    {
+        var provider = new StubAfkCompanionProvider
+        {
+            Snapshot = new AfkCharacterSnapshot { AccountKey = "acc1", CharacterName = "HeroOne" },
+        };
+        var service = new MobileAfkCompanionService(provider, () => true);
+
+        var crossOrigin = new DefaultHttpContext { User = CreatePlayerPrincipal("acc1", "HeroOne") };
+        crossOrigin.Request.Host = new HostString("game.hnmo.au");
+        crossOrigin.Request.Headers.Origin = "https://evil.example";
+        var rejected = await MobileAfkCompanionEndpoints.HandlePostActionAsync(
+            crossOrigin,
+            service,
+            new AfkQuickActionRequestDto { Action = "ToggleAutoPlay" });
+        Assert.That((rejected as IStatusCodeHttpResult)?.StatusCode, Is.EqualTo(StatusCodes.Status403Forbidden));
+
+        var crossSiteFetch = new DefaultHttpContext { User = CreatePlayerPrincipal("acc1", "HeroOne") };
+        crossSiteFetch.Request.Headers["Sec-Fetch-Site"] = "cross-site";
+        var rejectedFetch = await MobileAfkCompanionEndpoints.HandlePostActionAsync(
+            crossSiteFetch,
+            service,
+            new AfkQuickActionRequestDto { Action = "ToggleAutoPlay" });
+        Assert.That((rejectedFetch as IStatusCodeHttpResult)?.StatusCode, Is.EqualTo(StatusCodes.Status403Forbidden));
+
+        var cookieNoHeaders = new DefaultHttpContext { User = CreatePlayerPrincipal("acc1", "HeroOne") };
+        cookieNoHeaders.Request.Headers.Cookie = "HNMO.Auth=session";
+        var rejectedCookie = await MobileAfkCompanionEndpoints.HandlePostActionAsync(
+            cookieNoHeaders,
+            service,
+            new AfkQuickActionRequestDto { Action = "ToggleAutoPlay" });
+        Assert.That((rejectedCookie as IStatusCodeHttpResult)?.StatusCode, Is.EqualTo(StatusCodes.Status403Forbidden));
+
+        var sameOrigin = new DefaultHttpContext { User = CreatePlayerPrincipal("acc1", "HeroOne") };
+        sameOrigin.Request.Host = new HostString("game.hnmo.au");
+        sameOrigin.Request.Headers.Origin = "https://game.hnmo.au";
+        var allowed = await MobileAfkCompanionEndpoints.HandlePostActionAsync(
+            sameOrigin,
+            service,
+            new AfkQuickActionRequestDto { Action = "ToggleAutoPlay" });
+        Assert.That((allowed as IStatusCodeHttpResult)?.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
     }
 }

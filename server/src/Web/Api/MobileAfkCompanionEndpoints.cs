@@ -38,6 +38,7 @@ public static class MobileAfkCompanionEndpoints
         "ToggleAutoPlay",
         "SafeTown",
         "ToggleOffLevel",
+        "SwitchLootFilter",
     };
 
     /// <summary>Supported AFK companion alert types.</summary>
@@ -115,6 +116,11 @@ public static class MobileAfkCompanionEndpoints
     {
         httpContext.Response.Headers.CacheControl = "no-store";
 
+        if (!IsSameOriginRequest(httpContext.Request))
+        {
+            return Results.Json(new AfkCompanionErrorDto { Error = "csrf_rejected" }, statusCode: StatusCodes.Status403Forbidden);
+        }
+
         if (!TryGetAuthenticatedPlayer(httpContext.User, out var accountKey, out var claimCharacter))
         {
             return Results.Json(new AfkCompanionErrorDto { Error = "unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
@@ -134,6 +140,47 @@ public static class MobileAfkCompanionEndpoints
         return Results.Json(
             outcome.ErrorPayload ?? new AfkCompanionErrorDto { Error = "invalid_request" },
             statusCode: outcome.StatusCode);
+    }
+
+    private static bool IsSameOriginRequest(HttpRequest request)
+    {
+        if (request.Headers.TryGetValue("Sec-Fetch-Site", out var fetchSite)
+            && string.Equals(fetchSite.ToString(), "cross-site", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (request.Headers.TryGetValue("Origin", out var originHeader)
+            && !string.IsNullOrWhiteSpace(originHeader.ToString()))
+        {
+            return IsMatchingHost(request, originHeader.ToString());
+        }
+
+        if (request.Headers.TryGetValue("Referer", out var refererHeader)
+            && !string.IsNullOrWhiteSpace(refererHeader.ToString()))
+        {
+            return IsMatchingHost(request, refererHeader.ToString());
+        }
+
+        // A cookie-authenticated request without Origin, Referer, or Sec-Fetch-Site is refused (CSRF fail-closed).
+        if (request.Cookies.Count > 0 || request.Headers.ContainsKey("Cookie"))
+        {
+            return false;
+        }
+
+        // Non-browser callers / unit tests without cookies, Origin, Referer, or cross-site Sec-Fetch-Site.
+        return true;
+    }
+
+    private static bool IsMatchingHost(HttpRequest request, string headerUrl)
+    {
+        if (!Uri.TryCreate(headerUrl, UriKind.Absolute, out var uri))
+        {
+            return false;
+        }
+
+        return request.Host.HasValue
+            && string.Equals(uri.Authority, request.Host.Value, StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool TryGetAuthenticatedPlayer(ClaimsPrincipal? user, out string accountKey, out string? characterName)
