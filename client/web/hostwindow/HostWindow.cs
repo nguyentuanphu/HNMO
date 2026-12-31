@@ -22,6 +22,11 @@ internal sealed partial class HostWindow : Window
     internal const int Options = 5;
 
     private readonly HostSession _session;
+    private readonly SeasonDiagnosticsPoller _diagnostics;
+    private readonly DispatcherTimer _diagnosticsTimer;
+    private readonly Dictionary<string, TextBlock> _diagnosticsTexts = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Button> _diagnosticsButtons = new(StringComparer.OrdinalIgnoreCase);
+    private readonly WrapPanel _communityButtons = Ui.Flow();
     private readonly Dictionary<Control, (string En, string Vi)> _texts = [];
     private readonly Button[] _menu = new Button[6];
     private readonly StackPanel[] _pages;
@@ -118,6 +123,15 @@ internal sealed partial class HostWindow : Window
     {
         Ui.ApplyVietnameseTypography();
         this._session = session;
+        this._diagnostics = new SeasonDiagnosticsPoller(async (realm, ct) =>
+        {
+            var json = await this._session.Client.GetAsync($"{SeasonDiagnosticsPoller.Path}?realm={Uri.EscapeDataString(realm)}").ConfigureAwait(true);
+            return json is { } element && !ct.IsCancellationRequested
+                ? SeasonDiagnosticsPoller.ParseSnapshot(element)
+                : null;
+        });
+        this._diagnosticsTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(SeasonDiagnosticsPoller.DefaultPollIntervalMs) };
+        this._diagnosticsTimer.Tick += async (_, _) => await this.PollDiagnosticsAsync().ConfigureAwait(true);
         this.Title = "HNMO";
         this.Width = 1080;
         this.Height = 760;
@@ -221,7 +235,16 @@ internal sealed partial class HostWindow : Window
                     this.Action("settings-language", "Settings & Language (EN / VI)", "Cài đặt & Ngôn ngữ (EN / VI)", () => this.Select(Options))),
                 Ui.CardOf(Ui.CardInner, Ui.Flow(this.SayInline("Maintenance mode", "Chế độ bảo trì"), this._maintenancePill, this.Action("maintenance", "Turn on", "Bật", this.ToggleMaintenanceAsync), this._maintenanceText)),
                 Ui.CardOf(Ui.CardInner, Ui.Flow(this.SayInline("Weekend boost (2x EXP)", "Tăng EXP cuối tuần (x2)"), this._boostPill, this.Action("weekend-boost", "Turn on", "Bật", this.ToggleBoostAsync), this._boostText))),
-            Ui.CardOf(Ui.Card, this.Heading("Recent activity", "Hoạt động gần đây"), this._recentText));
+            Ui.CardOf(Ui.Card, this.Heading("Recent activity", "Hoạt động gần đây"), this._recentText),
+            Ui.CardOf(
+                Ui.Card,
+                this.Heading("Quick help", "Trợ giúp nhanh"),
+                this.Say(
+                    "• Start, restart or stop HNMO and each season independently.\n• Open Web game or Admin panel above. Share LAN or Tailscale addresses in Connection for phones and friends.\n• Back up in Options before updating. On Linux and macOS, full setup opens in your browser (the official Avalonia WebView requires a paid Pro license).",
+                    "• Bật, khởi động lại hoặc dừng HNMO và từng season độc lập.\n• Mở Game web hoặc Trang quản trị ở trên. Xem địa chỉ LAN/Tailscale trong mục Kết nối để chơi trên điện thoại.\n• Sao lưu trong Cài đặt trước khi cập nhật. Trên Linux/macOS, thiết lập đầy đủ mở bằng trình duyệt (Avalonia WebView chính thức cần bản Pro trả phí).",
+                    12,
+                    Ui.Muted),
+                this._communityButtons));
 
         // ---------- Players ----------
         this._playerSearch.TextChanged += (_, _) => this.ShowPlayers();
@@ -380,9 +403,11 @@ internal sealed partial class HostWindow : Window
         {
             this._closed = true;
             clock.Stop();
+            this._diagnosticsTimer.Stop();
         };
         this.Closing += this.OnClosing;
         this.Select(Overview);
+        this.RefreshCommunityLinks();
         this.ApplyLanguage();
         this.CaptureInitialThemeRoles(this.Content as Control);
         this.RequestedThemeVariant = Ui.IsLightRgb(this._theme.BgWindow) ? Avalonia.Styling.ThemeVariant.Light : Avalonia.Styling.ThemeVariant.Dark;
