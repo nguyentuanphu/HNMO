@@ -53,6 +53,16 @@ public sealed class CompactLayoutTests
         Assert.That(script, Does.Contain("en|vi|en-*|vi-*"));
     }
 
+    /// <summary>The clean-up must keep server/ConnectionSettings.xml: the script edits it afterwards and the server reads it.</summary>
+    [Test]
+    public void PackageScript_KeepsConnectionSettingsXml()
+    {
+        var script = File.ReadAllText(Path.Combine(RepoRoot, "client", "web", "tools", "package-hnmo.sh"));
+        Assert.That(script, Does.Contain("$OUT/server/ConnectionSettings.xml"));
+        Assert.That(script, Does.Contain("-name \"HNMO.*.xml\""));
+        Assert.That(script, Does.Not.Contain("-name \"*.xml\""));
+    }
+
     /// <summary>SFC-T04/T07: pack-client-data.py packs Data/ and Data_S9/ into one content-hash deduplicated HNMOPAK1 file.</summary>
     [Test]
     public void PackClientDataScript_DeduplicatesIdenticalBlobsAcrossDataAndDataS9()

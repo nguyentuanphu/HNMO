@@ -293,12 +293,12 @@ else
     -p:SatelliteResourceLanguages=en%3Bvi -o "$OUT/web" -v quiet
 fi
 
-# Debug symbols, code documentation (*.xml), source maps, crash dumpers, unused satellite locales, and build configs aren't needed at runtime.
+# Debug symbols, code documentation (HNMO.*.xml; ConnectionSettings.xml must stay), source maps, crash dumpers, unused satellite locales, and build configs aren't needed at runtime.
 strip_debug_artifacts() {
   local dir
   for dir in "$@"; do
     [ -d "$dir" ] || continue
-    find "$dir" -type f \( -name "*.pdb" -o -name "*.pdb.tmp" -o -name "*.js.map" -o -name "*.css.map" -o -name "*.mjs.map" -o -name "*.cjs.map" -o -name "HNMO.*.xml" -o -name "*.xml" -o -name "createdump" -o -name "createdump.exe" -o -name "tsconfig.json" \) -delete
+    find "$dir" -type f \( -name "*.pdb" -o -name "*.pdb.tmp" -o -name "*.js.map" -o -name "*.css.map" -o -name "*.mjs.map" -o -name "*.cjs.map" -o -name "HNMO.*.xml" -o -name "createdump" -o -name "createdump.exe" -o -name "tsconfig.json" \) -delete
     # Retain only en and vi satellite resource folders.
     find "$dir" -type f -name "*.resources.dll" | while IFS= read -r res; do
       local locale_dir
