@@ -5,7 +5,9 @@
 #include "GameLogic/Automation/Pickup.h"
 #include "GameLogic/Automation/Skill.h"
 #include "GameLogic/Combat/SkillExecution.h"
+#include "GameLogic/Items/ItemCategories.h"
 #include "GameLogic/Items/ShopRestrictions.h"
+#include "Engine/Object/ZzzInventory.h"
 
 #include <thread>
 #include <atomic>
@@ -156,6 +158,8 @@ namespace MUHelper
         m_bWasDead = (Hero != nullptr && Hero->Dead != 0);
         m_bBagFullAlerted = false;
         m_bSdUnsupportedAlerted = false;
+        m_lastMonsterSeenAt = m_now;
+        m_patrolIndex = 0;
 
         m_bActive = true;
 
@@ -294,6 +298,8 @@ namespace MUHelper
                 return;
             }
 
+            StepPatrol();
+
             Attack();
 
             RepairEquipments();
@@ -419,14 +425,87 @@ namespace MUHelper
         return static_cast<int>(std::ceil(std::sqrt(iDx * iDx + iDy * iDy)));
     }
 
+    int CMuHelper::GetCurrentMapId() const
+    {
+        return m_testHooks.currentMap ? m_testHooks.currentMap() : gMapManager.WorldActive;
+    }
+
+    bool CMuHelper::IsBossMonster(const CHARACTER* pTarget)
+    {
+        if (pTarget == nullptr)
+        {
+            return false;
+        }
+
+        switch (pTarget->MonsterIndex)
+        {
+        case MONSTER_GORGON:
+        case MONSTER_BALROG:
+        case MONSTER_HYDRA:
+        case MONSTER_ZAIKAN:
+        case MONSTER_RED_DRAGON:
+        case MONSTER_ILLUSION_OF_KUNDUN_1:
+        case MONSTER_ILLUSION_OF_KUNDUN_2:
+        case MONSTER_ILLUSION_OF_KUNDUN_3:
+        case MONSTER_ILLUSION_OF_KUNDUN_4:
+        case MONSTER_ILLUSION_OF_KUNDUN_5:
+        case MONSTER_ILLUSION_OF_KUNDUN_6:
+        case MONSTER_ILLUSION_OF_KUNDUN_7:
+        case MONSTER_EROHIM:
+        case MONSTER_HELL_MAINE:
+        case MONSTER_BALGASS:
+        case MONSTER_NIGHTMARE:
+        case MONSTER_MAYA_HAND_LEFT:
+        case MONSTER_MAYA_HAND_RIGHT:
+        case MONSTER_MAYA:
+        case MONSTER_DARK_ELF:
+        case MONSTER_SELUPAN:
+        case MONSTER_MEDUSA:
+        case MONSTER_GOLDEN_GOBLIN:
+        case MONSTER_GOLDEN_TITAN:
+        case MONSTER_GOLDEN_SOLDIER:
+        case MONSTER_GOLDEN_DRAGON:
+        case MONSTER_GOLDEN_LIZARD_KING:
+        case MONSTER_GOLDEN_VEPAR:
+        case MONSTER_GOLDEN_TANTALLOS:
+        case MONSTER_GOLDEN_WHEEL:
+        case MONSTER_GOLDEN_DARK_KNIGHT:
+        case MONSTER_GOLDEN_DEVIL:
+        case MONSTER_GOLDEN_STONE_GOLEM:
+        case MONSTER_GOLDEN_CRUST:
+        case MONSTER_GOLDEN_SATYROS:
+        case MONSTER_GOLDEN_TWIN_TAIL:
+        case MONSTER_GOLDEN_IRON_KNIGHT:
+        case MONSTER_GOLDEN_NAPIN:
+        case MONSTER_GOLDEN_GREAT_DRAGON:
+        case MONSTER_GOLDEN_RABBIT:
+            return true;
+        default:
+            return false;
+        }
+    }
+
     int CMuHelper::GetNearestTarget()
     {
-        int iClosestMonsterId = -1;
-        int iMinDistance = m_iHuntingDistance;
+        const auto& state = HnmoState();
+        const auto& pol = state.Policy();
+        const auto& hs = state.Settings();
+        const TargetPriority priority = (pol.enabled && pol.targetPriority.allowed)
+            ? hs.targetPriority
+            : TargetPriority::Nearest;
+        const bool focusBoss = pol.enabled && pol.bossFocus.allowed && hs.bossFocus;
+
+        int iBestMonsterId = -1;
+        bool bestIsBoss = false;
+        double bestScore = std::numeric_limits<double>::infinity();
+        int bestDistance = m_iHuntingDistance;
+
         std::set<int> setTargets;
+        std::set<int> setAttacking;
         {
             _targetsLock.lock();
             setTargets = m_setTargets;
+            setAttacking = m_setTargetsAttacking;
             _targetsLock.unlock();
         }
 
@@ -440,15 +519,40 @@ namespace MUHelper
                 continue;
             }
 
-            int iDistance = ComputeDistanceFromTarget(pTarget);
-            if (iDistance <= iMinDistance)
+            const int iDistance = ComputeDistanceFromTarget(pTarget);
+            if (iDistance > m_iHuntingDistance)
             {
-                iMinDistance = iDistance;
-                iClosestMonsterId = iMonsterId;
+                continue;
+            }
+
+            const bool isBoss = focusBoss && IsBossMonster(pTarget);
+            double score = static_cast<double>(iDistance);
+            if (priority == TargetPriority::AggroFirst)
+            {
+                score = setAttacking.contains(iMonsterId)
+                    ? static_cast<double>(iDistance)
+                    : 1000.0 + static_cast<double>(iDistance);
+            }
+            else if (priority == TargetPriority::LowestHp)
+            {
+                score = pTarget->HealthStatus >= 0.0f
+                    ? static_cast<double>(pTarget->HealthStatus) * 100.0
+                    : 1000.0 + static_cast<double>(iDistance);
+            }
+
+            const bool better = (iBestMonsterId == -1)
+                || (isBoss && !bestIsBoss)
+                || (isBoss == bestIsBoss && (score < bestScore || (score == bestScore && iDistance < bestDistance)));
+            if (better)
+            {
+                iBestMonsterId = iMonsterId;
+                bestIsBoss = isBoss;
+                bestScore = score;
+                bestDistance = iDistance;
             }
         }
 
-        return iClosestMonsterId;
+        return iBestMonsterId;
     }
 
     int CMuHelper::GetFarthestAttackingTarget()
@@ -828,6 +932,88 @@ namespace MUHelper
         TriggerStop();
         Stop();
         return true;
+    }
+
+    bool CMuHelper::HasMonsterWithinRange(int iRange)
+    {
+        std::set<int> setTargets;
+        {
+            _targetsLock.lock();
+            setTargets = m_setTargets;
+            _targetsLock.unlock();
+        }
+
+        for (const int iMonsterId : setTargets)
+        {
+            const int iIndex = FindCharacterIndex(iMonsterId);
+            CHARACTER* pTarget = &CharactersClient[iIndex];
+            if (!IsMonster(pTarget))
+            {
+                continue;
+            }
+
+            if (ComputeDistanceFromTarget(pTarget) <= iRange)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    void CMuHelper::StepPatrol()
+    {
+        const auto& state = HnmoState();
+        const auto& pol = state.Policy();
+        const auto& hs = state.Settings();
+        if (!pol.enabled || !pol.patrol.allowed || !hs.patrolEnabled)
+        {
+            return;
+        }
+
+        const int mapId = GetCurrentMapId();
+        std::vector<PatrolSpot> spots;
+        for (const auto& spot : hs.patrolSpots)
+        {
+            if (spot.map == mapId)
+            {
+                spots.push_back(spot);
+            }
+        }
+
+        if (spots.size() < 2)
+        {
+            return;
+        }
+
+        const int checkRange = std::max(4, m_config.iHuntingRange + 2);
+        if (HasMonsterWithinRange(checkRange))
+        {
+            m_lastMonsterSeenAt = m_now;
+            return;
+        }
+
+        if (Hero->Movement || (m_now - m_lastMonsterSeenAt) < std::chrono::seconds(std::max(0, hs.patrolIdleSeconds)))
+        {
+            return;
+        }
+
+        m_patrolIndex = (m_patrolIndex + 1) % spots.size();
+        const auto& next = spots[m_patrolIndex];
+        m_lastMonsterSeenAt = m_now;
+        m_posOriginal = { next.x, next.y };
+        if (m_testHooks.walkTo)
+        {
+            m_testHooks.walkTo(next.x, next.y);
+        }
+        else
+        {
+            GameLogic::Automation::WalkTo(next.x, next.y);
+        }
+
+        EmitAlert(
+            L"Auto play: patrolling to spot (" + std::to_wstring(next.x) + L", " + std::to_wstring(next.y) + L").",
+            L"Tự động: chuyển sang bãi (" + std::to_wstring(next.x) + L", " + std::to_wstring(next.y) + L").");
     }
 
     void CMuHelper::CheckBagFullAlert()
@@ -1395,7 +1581,13 @@ namespace MUHelper
 
     int CMuHelper::SelectItemToObtain()
     {
-        int iClosestItemId = MAX_ITEMS;
+        const auto& state = HnmoState();
+        const auto& pol = state.Policy();
+        const auto& hs = state.Settings();
+        const bool preferRare = pol.enabled && pol.targetPriority.allowed && hs.prioritizeRareDrops;
+
+        int iBestItemId = MAX_ITEMS;
+        bool bestRare = false;
         int iMinDistance = m_config.iObtainingRange;
 
         std::set<int> setItems;
@@ -1416,13 +1608,22 @@ namespace MUHelper
             int iItemY = (int)(Items[iItemId].Object.Position[1] / TERRAIN_SCALE);
 
             int iDistance = ComputeDistanceBetween({ Hero->PositionX, Hero->PositionY }, { iItemX, iItemY });
-            if (iDistance <= iMinDistance)
+            if (iDistance > m_config.iObtainingRange)
             {
+                continue;
+            }
+
+            ITEM* item = &Items[iItemId].Item;
+            const bool rare = preferRare
+                && (GameLogic::Items::IsJewelItem(item) || IsAncientItem(item) || IsExcellentItem(item));
+            if (iBestItemId == MAX_ITEMS || (rare && !bestRare) || (rare == bestRare && iDistance < iMinDistance))
+            {
+                iBestItemId = iItemId;
+                bestRare = rare;
                 iMinDistance = iDistance;
-                iClosestItemId = iItemId;
             }
         }
 
-        return iClosestItemId;
+        return iBestItemId;
     }
 }
