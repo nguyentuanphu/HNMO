@@ -845,6 +845,10 @@ public partial class SeasonsPage : IDisposable
                     this._hubLinkStatus.AuthMethods,
                     this._hubLinkStatus.LinkedAtUtc,
                     linked ? "Linked" : "Not linked");
+                var saveDir = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(this.SettingsService.SettingsFilePath));
+                this._severalSeasonsAllowed = !string.IsNullOrWhiteSpace(saveDir)
+                    ? HNMO.Integrity.SavedHostRules.IsSeveralSeasonsAllowed(saveDir, linked)
+                    : linked;
             }
 
             this._worldDataMove = WorldDataMoveStatus.Read(doc.RootElement);

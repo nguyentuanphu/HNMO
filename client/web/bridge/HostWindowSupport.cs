@@ -177,12 +177,14 @@ internal static class HostWindowSupport
 
         if (checkPorts)
         {
-            var errorsEn = HostSettingsValidator.Validate(proposed, checkPortAvailability: true, currentlyBoundPorts, isHubLinked, vietnamese: false);
+            // Multi-season admission was already enforced by admission.EvaluateSave above; pass severalSeasonsAllowed: true
+            // here so an unlinked host with several-seasons=ON is not rejected on port/structural validation.
+            var errorsEn = HostSettingsValidator.Validate(proposed, checkPortAvailability: true, currentlyBoundPorts, isHubLinked, severalSeasonsAllowed: true, vietnamese: false);
             if (errorsEn.Count > 0)
             {
                 // Ask the validator once per language so the host window gets a real Vietnamese reason, not the
                 // bridge-culture (English) one twice (#753 review).
-                var errorsVi = HostSettingsValidator.Validate(proposed, checkPortAvailability: true, currentlyBoundPorts, isHubLinked, vietnamese: true);
+                var errorsVi = HostSettingsValidator.Validate(proposed, checkPortAvailability: true, currentlyBoundPorts, isHubLinked, severalSeasonsAllowed: true, vietnamese: true);
                 return new HostWindowRealmSwitchDecision(
                     false,
                     StatusCodes.Status400BadRequest,

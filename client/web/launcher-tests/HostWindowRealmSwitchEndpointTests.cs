@@ -468,6 +468,32 @@ public class HostWindowRealmSwitchEndpointTests
         }
     }
 
+    [Test]
+    public void Evaluate_AllowsUnlinkedWithSeveralSeasonsOn_WhenCheckPortsIsTrue()
+    {
+        var current = new HostSettings { SeasonSixEnabled = true, ClassicEnabled = false };
+        var proposed = new HostSettings { SeasonSixEnabled = true, ClassicEnabled = true };
+        var allowedDecision = new SeasonAdmissionDecision(
+            true,
+            "ok",
+            "ok",
+            "ok",
+            LinkStatus: new HostHubLinkStatus(false, null, null, [], null, "Not linked"));
+
+        var result = HostWindowSupport.Evaluate(
+            current,
+            proposed,
+            new StubAdmission(allowedDecision),
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "s6" },
+            seasonNineDataAvailable: true,
+            isHubLinked: false,
+            currentlyBoundPorts: null,
+            checkPorts: true);
+
+        Assert.That(result.Allowed, Is.True);
+        Assert.That(result.StatusCode, Is.EqualTo(200));
+    }
+
     private static async Task WithSettingsAsync(HostSettings initial, Func<string, string, Task> body)
     {
         var root = Path.Combine(Path.GetTempPath(), "hnmo-realm-apply-" + Guid.NewGuid().ToString("N"));

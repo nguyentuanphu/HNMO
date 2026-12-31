@@ -44,11 +44,22 @@ public static class HostSettingsValidator
         bool isHubLinked,
         bool vietnamese)
     {
+        return Validate(settings, checkPortAvailability, currentlyBoundPorts, isHubLinked, isHubLinked, vietnamese);
+    }
+
+    public static IReadOnlyList<string> Validate(
+        HostSettings settings,
+        bool checkPortAvailability,
+        IReadOnlySet<int>? currentlyBoundPorts,
+        bool isHubLinked,
+        bool severalSeasonsAllowed,
+        bool vietnamese)
+    {
         var before = VietnameseOverride.Value;
         VietnameseOverride.Value = vietnamese;
         try
         {
-            return Validate(settings, checkPortAvailability, currentlyBoundPorts, isHubLinked);
+            return Validate(settings, checkPortAvailability, currentlyBoundPorts, isHubLinked, (bool?)severalSeasonsAllowed);
         }
         finally
         {
