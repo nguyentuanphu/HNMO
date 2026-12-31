@@ -233,6 +233,8 @@ public sealed class Wave3AdminPagesTests
             {
                 GameName = "Hanoi Classic MU",
                 LogoUrl = "https://cdn.example.com/hanoi-logo.png",
+                IconUrl = "https://cdn.example.com/hanoi-icon.png",
+                BackgroundUrl = "https://cdn.example.com/hanoi-bg.jpg",
             }, out _), Is.True);
 
             var gateUnlocked = new Moq.Mock<HNMO.GameLogic.IHubFeatureGate>();
@@ -242,6 +244,8 @@ public sealed class Wave3AdminPagesTests
             var snap = await HostBrandResolver.LoadAsync(null, null, null, gateUnlocked.Object);
             Assert.That(snap.EffectiveName, Is.EqualTo("Hanoi Classic MU"));
             Assert.That(snap.WebsiteLogoUrl, Is.EqualTo("https://cdn.example.com/hanoi-logo.png"));
+            Assert.That(snap.IconUrl, Is.EqualTo("https://cdn.example.com/hanoi-icon.png"));
+            Assert.That(snap.BackgroundUrl, Is.EqualTo("https://cdn.example.com/hanoi-bg.jpg"));
 
             var lockedPolicy = unlockedPolicy with { EnabledFeatures = [HostBrandResolver.WhiteLabelFeatureId] };
             var gateLocked = new Moq.Mock<HNMO.GameLogic.IHubFeatureGate>();
@@ -251,6 +255,8 @@ public sealed class Wave3AdminPagesTests
             var lockedSnap = await HostBrandResolver.LoadAsync(null, null, null, gateLocked.Object);
             Assert.That(lockedSnap.EffectiveName, Is.Not.EqualTo("Hanoi Classic MU"));
             Assert.That(lockedSnap.WebsiteLogoUrl, Is.Empty);
+            Assert.That(lockedSnap.IconUrl, Is.Empty);
+            Assert.That(lockedSnap.BackgroundUrl, Is.Empty);
         }
         finally
         {
