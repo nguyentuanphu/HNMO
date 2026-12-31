@@ -172,6 +172,112 @@ public sealed class FinishSetupInitialChoicesTests
     }
 
     /// <summary>
+    /// Verifies all four realms (s6, s9, classic, arena) update EXP, drop/rate tuning, shop/VIP,
+    /// and the default season that opens first, and that reopening setup defaults to "Keep as it is"
+    /// without re-applying earlier choices.
+    /// </summary>
+    [TestCase("s6", WorldSeason.Season6)]
+    [TestCase("s9", WorldSeason.Season9)]
+    [TestCase("classic", WorldSeason.Classic)]
+    [TestCase("arena", WorldSeason.Arena)]
+    public async Task ApplyInitialChoicesAsync_AllFourRealms_UpdatesExpDropShopDefaultSeason_AndReopenDoesNotReapplyAsync(
+        string seasonKey,
+        WorldSeason expectedSeason)
+    {
+        var persistence = new InMemoryPersistenceContextProvider();
+        using (var seedCtx = persistence.CreateNewContext())
+        {
+            var gameConfig = seedCtx.CreateNew<GameConfiguration>();
+            gameConfig.ExperienceRate = 50.0f;
+            gameConfig.CashShopConfiguration = seedCtx.CreateNew<CashShopConfiguration>();
+            var vipCfg = seedCtx.CreateNew<PlugInConfiguration>();
+            vipCfg.TypeId = typeof(VipPlugIn).GUID;
+            vipCfg.IsActive = false;
+            gameConfig.PlugInConfigurations.Add(vipCfg);
+            var rateCfg = seedCtx.CreateNew<PlugInConfiguration>();
+            rateCfg.TypeId = typeof(HNMO.GameLogic.PlugIns.GameplayRules.RateTuningPlugIn).GUID;
+            rateCfg.IsActive = true;
+            gameConfig.PlugInConfigurations.Add(rateCfg);
+            var resetCfg = seedCtx.CreateNew<PlugInConfiguration>();
+            resetCfg.TypeId = typeof(HNMO.GameLogic.PlugIns.ResetOptions.ResetOptionsPlugIn).GUID;
+            resetCfg.IsActive = true;
+            gameConfig.PlugInConfigurations.Add(resetCfg);
+            await seedCtx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var worldsPath = Path.Combine(this._tempDir, $"worlds-{seasonKey}.json");
+        var worldRegistry = new WorldRegistryService(worldsPath, WorldSeason.Season6);
+        var checklistPath = Path.Combine(this._tempDir, $"checklist-{seasonKey}.json");
+
+        var services = new ServiceCollection()
+            .AddSingleton(typeof(ILogger<>), typeof(NullLogger<>))
+            .AddSingleton<IPersistenceContextProvider>(persistence)
+            .AddSingleton<IDataSource<GameConfiguration>, GameConfigurationDataSource>()
+            .AddSingleton(HNMO.Web.Tests.Mcp.AdminOperationTestServices.CreateExecutor())
+            .AddSingleton(new AdminChangeConfirmation(TimeProvider.System))
+            .AddSingleton(new AdminWriteSettings { ReadOnly = false })
+            .AddSingleton(worldRegistry)
+            .AddSingleton(new PlugInManager(
+            [
+                new PlugInConfiguration { TypeId = typeof(VipPlugIn).GUID, IsActive = true },
+                new PlugInConfiguration { TypeId = typeof(HNMO.GameLogic.PlugIns.GameplayRules.RateTuningPlugIn).GUID, IsActive = true },
+                new PlugInConfiguration { TypeId = typeof(HNMO.GameLogic.PlugIns.ResetOptions.ResetOptionsPlugIn).GUID, IsActive = true },
+            ],
+            NullLoggerFactory.Instance,
+            null,
+            null))
+            .AddSingleton<PluginWriteOperations>()
+            .BuildServiceProvider();
+
+        var wizard = new SetupWizardService(services, sharedChecklistPath: checklistPath);
+
+        // Apply choices for this realm.
+        var applyErrors = await wizard.ApplyInitialChoicesAsync("classic-hard", "launch-promo-15", seasonKey, isVi: false).ConfigureAwait(false);
+        Assert.That(applyErrors, Is.Empty);
+
+        using (var verifyCtx = persistence.CreateNewContext())
+        {
+            var gc = (await verifyCtx.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+            Assert.That(gc.ExperienceRate, Is.EqualTo(1.0f).Within(0.01f), "EXP updated");
+        }
+
+        var (_, _, rateSaved) = await PlugInSettings.ReadStoredAsync<HNMO.GameLogic.PlugIns.GameplayRules.RateTuningConfiguration>(
+            persistence,
+            typeof(HNMO.GameLogic.PlugIns.GameplayRules.RateTuningPlugIn),
+            System.Threading.CancellationToken.None).ConfigureAwait(false);
+        Assert.That(rateSaved, Is.Not.Null, "drop/rate tuning saved");
+
+        var (_, _, vipSaved) = await PlugInSettings.ReadStoredAsync<VipConfiguration>(
+            persistence,
+            typeof(VipPlugIn),
+            System.Threading.CancellationToken.None).ConfigureAwait(false);
+        Assert.That(vipSaved, Is.Not.Null);
+        Assert.That(vipSaved!.Enabled, Is.True, "shop/VIP updated");
+
+        Assert.That(worldRegistry.GetWorlds().Single(w => w.IsDefault).Season, Is.EqualTo(expectedSeason), "default season updated");
+
+        // Simulate host later changing EXP rate manually to 77x and reopening the setup wizard:
+        // LoadInitialChoices returns ("", "", "") and applying it does NOT overwrite 77x.
+        using (var editCtx = persistence.CreateNewContext())
+        {
+            var gc = (await editCtx.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+            gc.ExperienceRate = 77.0f;
+            await editCtx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var reopen = wizard.LoadInitialChoices();
+        Assert.That(reopen, Is.EqualTo((string.Empty, string.Empty, string.Empty)));
+        var reopenErrors = await wizard.ApplyInitialChoicesAsync(reopen.DifficultyPresetId, reopen.ShopPresetId, reopen.DefaultSeason, isVi: false).ConfigureAwait(false);
+        Assert.That(reopenErrors, Is.Empty);
+
+        using (var verifyReopenCtx = persistence.CreateNewContext())
+        {
+            var gc = (await verifyReopenCtx.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+            Assert.That(gc.ExperienceRate, Is.EqualTo(77.0f).Within(0.01f), "reopening setup must not re-apply earlier preset");
+        }
+    }
+
+    /// <summary>
     /// Verifies that an older saved JSON file with <c>pentagramUnlimitedTrades: false</c> loads as unlimited
     /// on Season 9, saving another toggle keeps it unlimited, and the switch is visible on <see cref="SeasonQuirksAndRules"/>.
     /// </summary>
