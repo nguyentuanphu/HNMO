@@ -29,6 +29,10 @@ public sealed class MarketConfiguration
     public int ExpiryHours { get; set; } = 168;
     public short MarketNpcNumber { get; set; } = 547;
     public bool SafeZoneOnly { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether the market is closing (refuses new listings, buys, and access fees while allowing cancels and claims).</summary>
+    public bool IsClosing { get; set; }
+
     public List<string> BannedItems { get; set; } = [];
     public int MaxAuditEntries { get; set; } = 500;
 }
