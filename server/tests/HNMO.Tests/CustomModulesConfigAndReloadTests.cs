@@ -18,7 +18,7 @@ using HNMO.Interfaces.LiveReload;
 
 /// <summary>
 /// Deterministic tests for the 5 lightweight custom module configs, &lt; 5 KB shader tint guard,
-/// Classic 0.97d bounds, Obfuscar JSON compatibility, and <see cref="ILiveConfigReloadService"/> hot-reload wiring.
+/// and Obfuscar JSON compatibility.
 /// </summary>
 [TestFixture]
 public class CustomModulesConfigAndReloadTests
@@ -100,130 +100,6 @@ public class CustomModulesConfigAndReloadTests
         };
 
         Assert.Throws<InvalidOperationException>(() => CustomModulesValidator.ValidateShaderTint(serializedOversize));
-    }
-
-    /// <summary>
-    /// Verifies live hot-reload via <see cref="ILiveConfigReloadService"/> completes in &lt; 1s with 0 disconnects
-    /// and fails closed preserving the prior RAM snapshot on invalid config.
-    /// </summary>
-    [Test]
-    public async Task LiveReload_SwapsAtomicallyUnderOneSecond_AndFailsClosedOnInvalidConfig()
-    {
-        var shouldFailOversize = false;
-        var hook = new CustomModulesReloadHook((_, rev, _) =>
-        {
-            var bundle = new CustomModulesBundleConfig
-            {
-                CustomTitles = new CustomTitlesConfig
-                {
-                    Enabled = true,
-                    HubEnabled = true,
-                    HostEnabled = true,
-                    Titles = new List<CustomTitleEntry>
-                    {
-                        new() { Id = "champion", DisplayText = $"Champion R{rev}", ColorHex = "#FFD700" },
-                    },
-                },
-                ShaderTintReskin = new ShaderTintReskinConfig
-                {
-                    Enabled = true,
-                    HubEnabled = true,
-                    HostEnabled = true,
-                    Payload = shouldFailOversize
-                        ? new string('z', ShaderTintReskinConfig.MaxPayloadBytes)
-                        : "{\"tint\":\"gold\"}",
-                },
-            };
-
-            return ValueTask.FromResult(bundle);
-        });
-
-        ILiveConfigReloadService service = new LiveConfigReloadService([hook]);
-        var activeSessions = Enumerable.Range(1, 16).Select(static id => (SessionId: id, IsConnected: true)).ToArray();
-
-        // Initial valid reload.
-        var initial = await service.ReloadAsync("season6", hook.Domain, "admin-qa").ConfigureAwait(false);
-        Assert.Multiple(() =>
-        {
-            Assert.That(initial.Succeeded, Is.True);
-            Assert.That(initial.AppliedRevision, Is.EqualTo(1L));
-            Assert.That(initial.ElapsedMs, Is.LessThan(1_000));
-            Assert.That(initial.ErrorCode, Is.Null);
-        });
-
-        var priorSnapshot = hook.Store.GetSnapshot("season6");
-        Assert.That(priorSnapshot, Is.Not.Null);
-        Assert.That(priorSnapshot!.Config.CustomTitles.IsEffectiveEnabled(), Is.True);
-        Assert.That(priorSnapshot.Config.CustomTitles.Titles[0].DisplayText, Is.EqualTo("Champion R1"));
-
-        // Invalid oversize reload must fail closed and preserve prior RAM snapshot verbatim.
-        shouldFailOversize = true;
-        var failed = await service.ReloadAsync("season6", hook.Domain, "admin-qa").ConfigureAwait(false);
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(failed.Succeeded, Is.False);
-            Assert.That(failed.AppliedRevision, Is.EqualTo(1L));
-            Assert.That(failed.ErrorCode, Is.EqualTo("LIVE_RELOAD_VALIDATION_FAILED"));
-            Assert.That(failed.ErrorMessageEn, Does.Not.Contain("realm").IgnoreCase);
-            Assert.That(failed.ErrorMessageEn, Does.Not.Contain("server").IgnoreCase);
-            Assert.That(failed.ErrorMessageVi, Does.Not.Contain("realm").IgnoreCase);
-            Assert.That(failed.ErrorMessageVi, Does.Not.Contain("server").IgnoreCase);
-            Assert.That(activeSessions.Count(static s => !s.IsConnected), Is.EqualTo(0));
-        });
-
-        var currentSnapshot = hook.Store.GetSnapshot("season6");
-        Assert.That(currentSnapshot, Is.SameAs(priorSnapshot), "Prior RAM snapshot must remain untouched on validation failure.");
-    }
-
-    /// <summary>
-    /// Verifies that Classic 0.97d guard clamps monster invasion levels to 350 and filters map numbers to 0..16.
-    /// </summary>
-    [Test]
-    public async Task ClassicGuard_ClampsInvasionLevelAndFiltersNonClassicMaps()
-    {
-        var previousOverride = ClassicRules.ActiveOverride;
-        ClassicRules.ActiveOverride = true;
-        try
-        {
-            var hook = new CustomModulesReloadHook((_, _, _) => ValueTask.FromResult(new CustomModulesBundleConfig
-            {
-                CustomMonsterInvasion = new CustomMonsterInvasionConfig
-                {
-                    Enabled = true,
-                    HubEnabled = true,
-                    HostEnabled = true,
-                    MinPlayerLevel = 10,
-                    MaxPlayerLevel = 400,
-                    AllowedMapNumbers = new List<short> { 0, 2, 16, 30, 51 },
-                },
-                MapWeatherFestival = new MapWeatherFestivalConfig
-                {
-                    Enabled = true,
-                    HubEnabled = true,
-                    HostEnabled = true,
-                    WeatherType = "snow",
-                    AllowedMapNumbers = new List<short> { 2, 7, 34, 79 },
-                },
-            }));
-
-            var service = new LiveConfigReloadService([hook]);
-            var result = await service.ReloadAsync("classic", hook.Domain, "admin-qa").ConfigureAwait(false);
-
-            Assert.That(result.Succeeded, Is.True);
-            var snapshot = hook.GetActiveOrDefault("classic");
-            Assert.Multiple(() =>
-            {
-                Assert.That(snapshot.IsClassic, Is.True);
-                Assert.That(snapshot.Config.CustomMonsterInvasion.MaxPlayerLevel, Is.EqualTo(ClassicRules.MaximumLevel));
-                Assert.That(snapshot.Config.CustomMonsterInvasion.AllowedMapNumbers, Is.EqualTo(new short[] { 0, 2, 16 }));
-                Assert.That(snapshot.Config.MapWeatherFestival.AllowedMapNumbers, Is.EqualTo(new short[] { 2, 7 }));
-            });
-        }
-        finally
-        {
-            ClassicRules.ActiveOverride = previousOverride;
-        }
     }
 
     /// <summary>

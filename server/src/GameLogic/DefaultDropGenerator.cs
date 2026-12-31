@@ -204,26 +204,6 @@ public partial class DefaultDropGenerator : IDropGenerator
         if (droppedItems is { Count: > 0 })
         {
             FixedItemOptionsPlugIn.ApplyToItems(gameContext, droppedItems, "drop", map.Number, this._randomizer);
-            var customSeasonKey = PlugIns.ClassicRules.Active ? "classic" : "s6";
-            var invasionCfg = CustomModules.CustomModulesReloadHook.Shared.GetActiveOrDefault(customSeasonKey).Config.CustomMonsterInvasion;
-            if (invasionCfg.IsEffectiveEnabled())
-            {
-                var allowed = droppedItems
-                    .Where(i => i.Definition is not null)
-                    .Select(i => ((int)i.Definition!.Group, (int)i.Definition.Number))
-                    .ToHashSet();
-                droppedItems = droppedItems.Where(i => i.Definition is not null && CustomModules.PvMRewardGuard.IsAuthorizedInvasionDrop(
-                    invasionCfg.IsEffectiveEnabled(),
-                    i.Definition.Group,
-                    i.Definition.Number,
-                    i.Level,
-                    i.Level,
-                    100.0,
-                    1,
-                    grantsCurrency: false,
-                    customSeasonKey,
-                    allowed)).ToList();
-            }
         }
 
         return (droppedItems ?? Enumerable.Empty<Item>(), money > 0 ? money : null);

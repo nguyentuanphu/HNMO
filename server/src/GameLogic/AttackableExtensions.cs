@@ -392,17 +392,6 @@ public static class AttackableExtensions
         }
 
         dmg = PlugIns.GameplayRules.RateTuningPlugIn.ApplyClassDamageMultiplier(attacker, isPvp, dmg);
-        var customSnapshot = CustomModules.CustomModulesReloadHook.Shared.GetActiveOrDefault(PlugIns.ClassicRules.Active ? "classic" : "s6");
-        var customBonus = CustomModules.PvMRewardGuard.EvaluateCombatBonus(
-            customSnapshot.Config.RankBadgeAndTransform.IsEffectiveEnabled(),
-            rank: null,
-            ring: null,
-            isPvp ? CustomModules.CombatRewardContext.PvpPk : CustomModules.CombatRewardContext.PvM);
-        if (customBonus.DamageBonusPercent > 0 && dmg > 0)
-        {
-            dmg = (int)Math.Round(dmg * (1.0 + (customBonus.DamageBonusPercent / 100.0)));
-        }
-
         dmg = CastleSiege.CastleSiegePlugIn.ReduceDamageBetweenSides(attacker, defender, dmg);
         dmg = PlugIns.GameplayRules.CombatLimitsPlugIn.ApplyDamageLimits(attacker, defender, isPvp, dmg);
         if (defender is Monster && defender.Attributes[Stats.DamageReceiveDecrement] <= 0)

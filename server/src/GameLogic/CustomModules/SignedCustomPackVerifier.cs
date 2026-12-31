@@ -703,8 +703,8 @@ public sealed class SignedCustomPackVerifier
     }
 
     /// <summary>
-    /// Converts a verified <see cref="SignedCustomPackPayload"/> into a <see cref="CustomModulesBundleConfig"/>
-    /// for <see cref="CustomModulesReloadHook"/>, or returns a default all-OFF bundle when invalid.
+    /// Converts a verified <see cref="SignedCustomPackPayload"/> into a <see cref="CustomModulesBundleConfig"/>,
+    /// or returns a default all-OFF bundle when invalid.
     /// </summary>
     /// <param name="result">The verification result.</param>
     /// <returns>A validated <see cref="CustomModulesBundleConfig"/>.</returns>

@@ -31,8 +31,6 @@ public class LiveConfigReloadServiceTests
         var cashShopHook = new CashShopReloadHook();
         var ratesHook = new RatesAndDropsReloadHook();
         var chaosHook = new ChaosAndJewelsReloadHook();
-        var botsHook = new BotsAndAutoPlayReloadHook();
-        var resetHook = new ResetAndStarterReloadHook();
         var eventsHook = new EventsAndRewardsReloadHook();
         var noticesHook = new NoticesAndBrandingReloadHook(
             onArmoryCacheInvalidate: (_, _, _) =>
@@ -49,18 +47,27 @@ public class LiveConfigReloadServiceTests
                 cashShopHook,
                 ratesHook,
                 chaosHook,
-                botsHook,
-                resetHook,
                 eventsHook,
                 noticesHook,
                 pvpHook,
             ],
             auditCallback: entry => auditEntries.Enqueue(entry));
 
-        // Simulate active player sessions reading snapshots concurrently while all 9 domains reload.
+        // Simulate active player sessions reading snapshots concurrently while remaining domains reload.
         var activeSessions = Enumerable.Range(1, 32).Select(id => new SimulatedPlayerSession(id)).ToArray();
 
-        foreach (var domain in Enum.GetValues<LiveReloadDomain>())
+        LiveReloadDomain[] activeDomains =
+        [
+            LiveReloadDomain.MerchantShops,
+            LiveReloadDomain.CashShop,
+            LiveReloadDomain.RatesAndDrops,
+            LiveReloadDomain.ChaosAndJewels,
+            LiveReloadDomain.EventsAndRewards,
+            LiveReloadDomain.NoticesAndBranding,
+            LiveReloadDomain.PvpAndSecurity,
+        ];
+
+        foreach (var domain in activeDomains)
         {
             var result = await service.ReloadAsync("season6", domain, "admin-qa").ConfigureAwait(false);
             Assert.That(result.Succeeded, Is.True, $"Domain {domain} should succeed.");
@@ -72,8 +79,8 @@ public class LiveConfigReloadServiceTests
 
         Assert.That(activeSessions.Count(static s => !s.IsConnected), Is.EqualTo(0), "Active sessions must not disconnect.");
         Assert.That(armoryInvalidations, Is.EqualTo(1), "NoticesAndBranding should invalidate /armory cache.");
-        Assert.That(auditEntries.Count, Is.EqualTo(9));
-        Assert.That(service.GetRecentAuditEntries().Count, Is.EqualTo(9));
+        Assert.That(auditEntries.Count, Is.EqualTo(activeDomains.Length));
+        Assert.That(service.GetRecentAuditEntries().Count, Is.EqualTo(activeDomains.Length));
     }
 
     /// <summary>
@@ -206,25 +213,18 @@ public class LiveConfigReloadServiceTests
         ClassicRules.ActiveOverride = true;
         try
         {
-            var botsHook = new BotsAndAutoPlayReloadHook((_, rev, _) =>
-                ValueTask.FromResult(new BotsAndAutoPlaySnapshot(rev, 50, 8, AutoPlayEnabled: true)));
             var ratesHook = new RatesAndDropsReloadHook((_, rev, _) =>
                 ValueTask.FromResult(new RatesAndDropsSnapshot(rev, 10.0, 5.0, 2.0, 1.5, true)));
             var eventsHook = new EventsAndRewardsReloadHook((_, rev, _) =>
                 ValueTask.FromResult(new EventsAndRewardsSnapshot(rev, 8, 7, new short[] { 0, 2, 16, 30, 51 }, 30)));
 
-            var service = new LiveConfigReloadService([botsHook, ratesHook, eventsHook]);
+            var service = new LiveConfigReloadService([ratesHook, eventsHook]);
 
-            var botsResult = await service.ReloadAsync("classic", LiveReloadDomain.BotsAndAutoPlay, "admin-qa").ConfigureAwait(false);
             var ratesResult = await service.ReloadAsync("classic", LiveReloadDomain.RatesAndDrops, "admin-qa").ConfigureAwait(false);
             var eventsResult = await service.ReloadAsync("classic", LiveReloadDomain.EventsAndRewards, "admin-qa").ConfigureAwait(false);
 
-            Assert.That(botsResult.Succeeded, Is.True);
             Assert.That(ratesResult.Succeeded, Is.True);
             Assert.That(eventsResult.Succeeded, Is.True);
-
-            var botsSnapshot = botsHook.Store.GetSnapshot("classic")!;
-            Assert.That(botsSnapshot.AutoPlayEnabled, Is.False, "Classic 0.97d must lock AutoPlay OFF.");
 
             var ratesSnapshot = ratesHook.Store.GetSnapshot("classic")!;
             Assert.That(ratesSnapshot.MasterExperienceRate, Is.EqualTo(0), "Classic 0.97d has ML = 0.");

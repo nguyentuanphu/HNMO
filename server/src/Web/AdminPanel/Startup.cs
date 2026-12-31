@@ -6,12 +6,7 @@ namespace HNMO.Web.AdminPanel;
 
 using System.IO;
 using HNMO.DataModel.Entities;
-using HNMO.GameLogic.CustomModules;
-using HNMO.GameLogic.HubBrain;
-using HNMO.GameLogic.LiveReload;
-using HNMO.GameLogic.PlayerStore;
 using HNMO.Interfaces;
-using HNMO.Interfaces.LiveReload;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Components;
 using HNMO.Web.AdminPanel.Operations;
@@ -124,18 +119,6 @@ public class Startup
         services.TryAddSingleton<HostBrandState>();
         services.TryAddScoped<ISetupWizardBrandAdapter, BrandSetupWizardAdapter>();
         services.TryAddSingleton(_ => WebsiteThemePictures.Resolve());
-        services.TryAddSingleton<SignedCustomPackVerifier>();
-        services.TryAddSingleton(_ => CustomModulesReloadHook.Shared);
-        services.AddSingleton<ILiveConfigDomainHook>(sp => sp.GetRequiredService<CustomModulesReloadHook>());
-        services.TryAddSingleton<HolidayOptInApplier>();
-        services.AddSingleton<ILiveConfigDomainHook>(sp => sp.GetRequiredService<HolidayOptInApplier>());
-        services.TryAddSingleton<BotsAndAutoPlayReloadHook>();
-        services.AddSingleton<ILiveConfigDomainHook>(sp => sp.GetRequiredService<BotsAndAutoPlayReloadHook>());
-        services.TryAddSingleton<ResetAndStarterReloadHook>();
-        services.AddSingleton<ILiveConfigDomainHook>(sp => sp.GetRequiredService<ResetAndStarterReloadHook>());
-        services.TryAddSingleton<ILiveConfigReloadService>(sp => new LiveConfigReloadService(sp.GetServices<ILiveConfigDomainHook>()));
-        services.TryAddSingleton<HubBrainSyncClient>();
-        services.TryAddSingleton<OffStoreService>();
         HNMO.Web.Api.PlayerInspectEndpoints.AddPortalQolServices(services);
         HNMO.Web.Api.PublicItemTrailEndpoints.AddPublicItemTrailServices(services);
     }

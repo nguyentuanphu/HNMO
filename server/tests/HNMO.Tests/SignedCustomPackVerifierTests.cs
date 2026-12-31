@@ -14,7 +14,7 @@ using HNMO.Interfaces.SignedStudio;
 using NUnit.Framework;
 
 /// <summary>
-/// Deterministic tests for <see cref="SignedCustomPackVerifier"/> and <see cref="PvMRewardGuard"/> (<c>MS-AE-02</c>).
+/// Deterministic tests for <see cref="SignedCustomPackVerifier"/> (<c>MS-AE-02</c>).
 /// </summary>
 [TestFixture]
 public class SignedCustomPackVerifierTests
@@ -22,10 +22,10 @@ public class SignedCustomPackVerifierTests
     private static readonly DateTimeOffset BaseNow = new(2026, 12, 30, 9, 0, 0, TimeSpan.Zero);
 
     /// <summary>
-    /// Verifies a valid Hub-signed custom pack passes all 9 checks and hot-reloads via <see cref="CustomModulesReloadHook"/>.
+    /// Verifies a valid Hub-signed custom pack passes all 9 checks and converts to a bundle.
     /// </summary>
     [Test]
-    public async Task ValidCustomPack_VerifiesAndHotReloads()
+    public void ValidCustomPack_VerifiesAndConvertsToBundle()
     {
         var (priv, pub) = TestEd25519Helper.GenerateKeyPair();
         var payload = CreateValidPayload();
@@ -48,16 +48,11 @@ public class SignedCustomPackVerifierTests
             Assert.That(result.MessageVi.ToLowerInvariant(), Does.Not.Contain("realm").And.Not.Contain("server"));
         });
 
-        var hook = new CustomModulesReloadHook((_, _, _) =>
-            ValueTask.FromResult(SignedCustomPackVerifier.ToBundleOrDefault(verifier.Verify(envelope, CreateValidContext(pub)))));
-        var reloadService = new LiveConfigReloadService([hook]);
-        var reloadResult = await reloadService.ReloadAsync("s6-main", LiveReloadDomain.EventsAndRewards, "admin");
-
+        var bundle = SignedCustomPackVerifier.ToBundleOrDefault(result);
         Assert.Multiple(() =>
         {
-            Assert.That(reloadResult.Succeeded, Is.True);
-            Assert.That(hook.GetActiveOrDefault("s6-main").Config.CustomTitles.IsEffectiveEnabled(), Is.True);
-            Assert.That(hook.GetActiveOrDefault("s6-main").Config.ShaderTintReskin.IsEffectiveEnabled(), Is.True);
+            Assert.That(bundle.CustomTitles.IsEffectiveEnabled(), Is.True);
+            Assert.That(bundle.ShaderTintReskin.IsEffectiveEnabled(), Is.True);
         });
     }
 
@@ -116,62 +111,6 @@ public class SignedCustomPackVerifierTests
         var result = new SignedCustomPackVerifier().Verify(envelope, CreateValidContext(pub));
         Assert.That(result.IsValid, Is.False);
         Assert.That(result.Status, Is.EqualTo(SignedEnvelopeStatus.Oversized));
-    }
-
-    /// <summary>
-    /// Enforces <see cref="PvMRewardGuard"/> returning strictly 0% in PK, Duel, Castle Siege, Guild War, and Cross-Host Arena.
-    /// </summary>
-    [Test]
-    public void PvMRewardGuard_DropsToZeroInAllPvpContextsAndBlocksCurrencyDrops()
-    {
-        var rank = new SignedPvmRankTier
-        {
-            TierIndex = 5,
-            PvmDamageBonusPercent = 10,
-            PvmDefenseBonusPercent = 8,
-            PvmExpBonusPercent = 15,
-            PvpBonusDisabled = true,
-        };
-        var ring = new SignedTransformRingEntry
-        {
-            TransformMonsterId = 20,
-            SafezoneOnly = true,
-            ZeroPvpAdvantage = true,
-        };
-
-        var pvm = PvMRewardGuard.EvaluateCombatBonus(true, rank, ring, CombatRewardContext.PvM, inSafezone: true);
-        Assert.Multiple(() =>
-        {
-            Assert.That(pvm.DamageBonusPercent, Is.EqualTo(10.0));
-            Assert.That(pvm.DefenseBonusPercent, Is.EqualTo(8.0));
-            Assert.That(pvm.ExpBonusPercent, Is.EqualTo(15.0));
-            Assert.That(pvm.TransformRingActive, Is.True);
-        });
-
-        foreach (var pvpCtx in new[]
-        {
-            CombatRewardContext.PvpPk,
-            CombatRewardContext.PvpDuel,
-            CombatRewardContext.PvpCastleSiege,
-            CombatRewardContext.PvpGuildWar,
-            CombatRewardContext.PvpCrossHostArena,
-        })
-        {
-            var pvp = PvMRewardGuard.EvaluateCombatBonus(true, rank, ring, pvpCtx, inSafezone: true);
-            Assert.Multiple(() =>
-            {
-                Assert.That(pvp.DamageBonusPercent, Is.Zero);
-                Assert.That(pvp.DefenseBonusPercent, Is.Zero);
-                Assert.That(pvp.ExpBonusPercent, Is.Zero);
-                Assert.That(pvp.TransformRingActive, Is.False);
-            });
-        }
-
-        var allowed = new HashSet<(int Group, int Number)> { (14, 13), (12, 36) };
-        Assert.That(PvMRewardGuard.IsAuthorizedInvasionDrop(true, 14, 13, 0, 0, 25.0, 2, grantsCurrency: false, "s6-main", allowed), Is.True);
-        Assert.That(PvMRewardGuard.IsAuthorizedInvasionDrop(true, 14, 13, 0, 0, 25.0, 2, grantsCurrency: true, "s6-main", allowed), Is.False);
-        Assert.That(PvMRewardGuard.IsAuthorizedInvasionDrop(true, 12, 36, 0, 13, 10.0, 1, grantsCurrency: false, "classic", allowed), Is.False);
-        Assert.That(PvMRewardGuard.MutatesItemSerialization, Is.False);
     }
 
     /// <summary>
