@@ -5,10 +5,14 @@
 namespace HNMO.Web.Api;
 
 using System.IO;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json.Serialization;
 using HNMO.GameLogic;
 using HNMO.GameLogic.DevQa;
 using HNMO.Interfaces;
+using HNMO.Persistence.AdminAuth;
 using HNMO.Security.Core;
 using HNMO.Web.AdminPanel.Auth;
 using Microsoft.AspNetCore.Builder;
@@ -61,7 +65,8 @@ public static class DevQaBotStudioEndpoints
     }
 
     /// <summary>Handles <c>GET /api/admin/devqa/status</c>.</summary>
-    public static Task<IResult> HandleStatusAsync(
+    /// <remarks>The lease names one developer: it counts for the admin user whose linked Google account is that developer's.</remarks>
+    public static async Task<IResult> HandleStatusAsync(
         HttpContext httpContext,
         DevQaBotStudioHostService hostService)
     {
@@ -69,13 +74,15 @@ public static class DevQaBotStudioEndpoints
         ArgumentNullException.ThrowIfNull(hostService);
 
         httpContext.Response.Headers.CacheControl = "no-store";
-        var status = hostService.GetStatus();
+        var status = hostService.GetStatus(
+            await GetDeveloperHashAsync(httpContext).ConfigureAwait(false),
+            GetOriginHash(httpContext));
         if (!status.FeatureAllowed)
         {
-            return Task.FromResult(Results.Json(status, statusCode: StatusCodes.Status403Forbidden));
+            return Results.Json(status, statusCode: StatusCodes.Status403Forbidden);
         }
 
-        return Task.FromResult(Results.Json(status, statusCode: StatusCodes.Status200OK));
+        return Results.Json(status, statusCode: StatusCodes.Status200OK);
     }
 
     /// <summary>Handles <c>POST /api/admin/devqa/stop-all</c>.</summary>
@@ -93,6 +100,30 @@ public static class DevQaBotStudioEndpoints
             statusCode: StatusCodes.Status200OK));
     }
 
+    private static async Task<string> GetDeveloperHashAsync(HttpContext httpContext)
+    {
+        if (httpContext.RequestServices.GetService<IAdminUserExternalLoginRepository>() is not { } logins
+            || !Guid.TryParse(httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+        {
+            return string.Empty;
+        }
+
+        // Only the address Google confirmed counts, not one from an open invitation or the profile's own e-mail field.
+        var login = await logins.GetByUserIdAsync(userId, ExternalLoginProviders.Google, httpContext.RequestAborted).ConfigureAwait(false);
+        return login is { InvitePending: false, ProviderSubject.Length: > 0, VerifiedEmail: { Length: > 0 } email }
+            ? HashLikeTheHub(email)
+            : string.Empty;
+    }
+
+    private static string GetOriginHash(HttpContext httpContext)
+        => httpContext.Request.Host.HasValue && AdminRequestOrigin.IsEffectiveHttps(httpContext)
+            && Uri.TryCreate($"https://{httpContext.Request.Host.Value}", UriKind.Absolute, out var origin)
+            ? HashLikeTheHub(origin.GetLeftPart(UriPartial.Authority))
+            : string.Empty;
+
+    private static string HashLikeTheHub(string value)
+        => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value.Trim().ToLowerInvariant())));
+
     private static string ResolveDefaultSaveDirectory()
     {
         var settingsPath = HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
@@ -108,6 +139,9 @@ public sealed class DevQaBotStudioHostService
     private readonly string _leaseFilePath;
     private readonly string _clockHighWaterPath;
     private readonly Func<DateTimeOffset> _utcNow;
+
+    // Whom the lease was accepted for: another admin's look at the page must not stop this developer's bots.
+    private volatile Viewer? _accepted;
 
     /// <summary>Initializes a new instance of the <see cref="DevQaBotStudioHostService"/> class.</summary>
     /// <param name="swarmGuard">The swarm guard.</param>
@@ -127,9 +161,14 @@ public sealed class DevQaBotStudioHostService
         this._utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
     }
 
+    /// <summary>Gets the keys which sign the leases.</summary>
+    internal IReadOnlyList<byte[]> TrustedKeys { get; init; } = SecurityKeys.Documents;
+
     /// <summary>Evaluates current lease and swarm status (fail-closed).</summary>
+    /// <param name="developerHash">SHA-256 of the signed-in admin's confirmed Google address; empty when there is none.</param>
+    /// <param name="originHash">SHA-256 of the https origin the panel was opened at; empty when there is none.</param>
     /// <returns>The status DTO.</returns>
-    public DevQaStatusResponseDto GetStatus()
+    public DevQaStatusResponseDto GetStatus(string developerHash = "", string originHash = "")
     {
         var nowUtc = this._utcNow();
         var featureAllowed = this._isFeatureEnabled();
@@ -148,7 +187,7 @@ public sealed class DevQaBotStudioHostService
 
         var keysByKid = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         Span<byte> rawKey = stackalloc byte[Ed25519Verifier.PublicKeySize];
-        foreach (var key in SecurityKeys.Documents)
+        foreach (var key in this.TrustedKeys)
         {
             // The hub names the key by its fingerprint, not by its place in this list.
             if (Ed25519Verifier.TryParsePemPublicKey(key, rawKey, out var keyId) && keyId is not null)
@@ -157,17 +196,29 @@ public sealed class DevQaBotStudioHostService
             }
         }
 
-        var context = new DevQaLeaseVerificationContext
-        {
-            NowUtc = nowUtc,
-            TargetHostId = DeveloperHub.MachineId,
-            FeatureSwitchEnabled = featureAllowed,
-            AllowEqualRevisionOnReload = true,
-            TrustedKeysByKid = keysByKid,
-        };
+        DevQaLeaseValidationResult Verify(Viewer viewer) => DevQaLeaseVerifier.VerifyFromDisk(
+            this._leaseFilePath,
+            new DevQaLeaseVerificationContext
+            {
+                ExpectedDevGoogleIdHash = viewer.Developer,
+                TargetOriginHash = viewer.Origin,
+                NowUtc = nowUtc,
+                TargetHostId = DeveloperHub.MachineId,
+                FeatureSwitchEnabled = featureAllowed,
+                AllowEqualRevisionOnReload = true,
+                TrustedKeysByKid = keysByKid,
+            },
+            this._clockHighWaterPath);
 
-        var result = DevQaLeaseVerifier.VerifyFromDisk(this._leaseFilePath, context, this._clockHighWaterPath);
-        this._swarmGuard.ApplyVerificationResult(result, nowUtc);
+        var viewer = new Viewer(developerHash, originHash);
+        var result = Verify(viewer);
+        if (result.IsValid)
+        {
+            this._accepted = viewer;
+        }
+
+        var isOnlyTheViewer = result.Status is DevQaLeaseStatus.DeveloperIdentityMismatch or DevQaLeaseStatus.TargetMismatch;
+        this._swarmGuard.ApplyVerificationResult(isOnlyTheViewer && this._accepted is { } accepted ? Verify(accepted) : result, nowUtc);
 
         return new DevQaStatusResponseDto
         {
@@ -184,6 +235,8 @@ public sealed class DevQaBotStudioHostService
     /// <returns>Number of despawned bot sessions.</returns>
     public int StopAll(string reason)
         => this._swarmGuard.RevokeAndDespawnAll(reason).Count;
+
+    private sealed record Viewer(string Developer, string Origin);
 }
 
 /// <summary>Obfuscar-safe status DTO for <c>GET /api/admin/devqa/status</c>.</summary>
