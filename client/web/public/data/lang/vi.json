@@ -8936,6 +8936,7 @@
     "Dmg (rate): %d~%d (%d)": "Sát thương (tỉ lệ): %d~%d (%d)",
     "Defense (rate): %d (%d +%d)": "Phòng thủ (tỉ lệ): %d (%d +%d)",
     "Defense (rate): %d (%d)": "Phòng thủ (tỉ lệ): %d (%d)",
-    "EXP: %d / %d": "Kinh nghiệm: %d / %d"
+    "EXP: %d / %d": "Kinh nghiệm: %d / %d",
+    "Mute / Unmute sound": "Bật / Tắt âm thanh"
   }
 }

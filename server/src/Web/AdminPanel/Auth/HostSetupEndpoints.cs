@@ -43,6 +43,9 @@ public static class HostSetupEndpoints
     /// <summary>The path of this program's endpoint snapshot (the web bridge on this computer only).</summary>
     public const string EndpointsPath = "/api/internal/endpoints";
 
+    /// <summary>The path of this season's measured figures for the launcher's season panel.</summary>
+    public const string HostWindowDiagnosticsPath = "/api/internal/host-window/diagnostics";
+
     /// <summary>The path of the browser loopback host-claim endpoint.</summary>
     public const string BrowserClaimPath = "/api/host-setup/claim";
 
@@ -363,6 +366,31 @@ public static class HostSetupEndpoints
                         maintenanceMode = toggleState.MaintenanceMode,
                         weekendBoost = toggleState.WeekendBoost,
                         developerMachineExempt,
+                    });
+                })
+            .AllowAnonymous()
+            .DisableAntiforgery();
+
+        endpoints.MapGet(
+                HostWindowDiagnosticsPath,
+                async (HttpContext context) =>
+                {
+                    if (!IsAllowedCaller(context, tokenRequired: true))
+                    {
+                        return Results.StatusCode(StatusCodes.Status403Forbidden);
+                    }
+
+                    var servers = context.RequestServices.GetService(typeof(IDictionary<int, HNMO.Interfaces.IGameServer>)) as IDictionary<int, HNMO.Interfaces.IGameServer>;
+                    var measured = await SeasonDiagnostics.MeasureAsync(servers?.Values ?? [], context.RequestAborted).ConfigureAwait(false);
+                    return Results.Json(new
+                    {
+                        realm = measured.Realm,
+                        players = measured.Players,
+                        offlinePlayers = measured.OfflinePlayers,
+                        bots = measured.Bots,
+                        activeMaps = measured.ActiveMaps,
+                        cpuPercent = measured.CpuPercent,
+                        ramMb = measured.RamMb,
                     });
                 })
             .AllowAnonymous()

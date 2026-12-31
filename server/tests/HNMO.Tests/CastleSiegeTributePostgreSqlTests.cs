@@ -84,6 +84,48 @@ internal class CastleSiegeTributePostgreSqlTests : PlayerPostgreSqlTestBase
         Assert.That(dbMoney, Is.EqualTo(StartMoney + 123));
     }
 
+    /// <summary>
+    /// Verifies that after a refused tribute withdrawal, a tribute change written by another persistence context
+    /// survives a later normal player save because <see cref="CastleSiegeData"/> was detached from the player context.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task RefusedSaveThenForeignTributeChangeThenNormalSavePreservesForeignChangeAsync()
+    {
+        this.Configuration.MaximumInventoryMoney = 2_000_000_000;
+        var player = await this.LoadAsync("test0").ConfigureAwait(false);
+        var siege = await this.CreateInitializedSiegeContextAsync(player.GameContext, initialTribute: 10_000).ConfigureAwait(false);
+
+        player.SuspectReconciler = static () => ValueTask.FromResult(false);
+        try
+        {
+            Assert.That(await siege.TryWithdrawTributeAtomicallyAsync(player, 4_000).ConfigureAwait(false), Is.False);
+            Assert.That(siege.SiegeData.TributeMoney, Is.EqualTo(10_000));
+            Assert.That(player.Money, Is.EqualTo(StartMoney));
+        }
+        finally
+        {
+            player.SuspectReconciler = null;
+        }
+
+        // Another context modifies tribute while the player stays logged in.
+        using (var otherContext = this.ContextProvider.CreateNewTypedContext(typeof(CastleSiegeData), false, this.Configuration))
+        {
+            var otherRow = await otherContext.GetByIdAsync<CastleSiegeData>(siege.SiegeData.Id).ConfigureAwait(false);
+            Assert.That(otherRow, Is.Not.Null);
+            otherRow!.TributeMoney = 12_500;
+            Assert.That(await otherContext.SaveChangesAsync().ConfigureAwait(false), Is.True);
+        }
+
+        // A later normal save of the player must save their Zen without overwriting the foreign tribute change.
+        player.Money = StartMoney + 123;
+        Assert.That(await player.SaveProgressAsync().ConfigureAwait(false), Is.True);
+
+        var (dbTribute, dbMoney) = await this.ReadTributeAndMoneyFromFreshContextAsync(siege.SiegeData.Id, player.SelectedCharacter!.Id).ConfigureAwait(false);
+        Assert.That(dbTribute, Is.EqualTo(12_500));
+        Assert.That(dbMoney, Is.EqualTo(StartMoney + 123));
+    }
+
     /// <inheritdoc />
     protected override async Task CreateInitialDataAsync()
     {

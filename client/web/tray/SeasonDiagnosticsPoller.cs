@@ -7,87 +7,43 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace HNMO.Tray;
 
-internal sealed record SeasonCpuMetrics(
-    [property: JsonPropertyName("seasonPercent")] double SeasonPercent,
-    [property: JsonPropertyName("osTotalPercent")] double OsTotalPercent);
+/// <summary>The figures a season's server measured about itself.</summary>
+/// <param name="Players">The players in the game.</param>
+/// <param name="OfflinePlayers">The characters which play on while their player is offline.</param>
+/// <param name="Bots">The bots in the game.</param>
+/// <param name="ActiveMaps">The maps with at least one of these characters.</param>
+/// <param name="CpuPercent">The share of this computer's processor time.</param>
+/// <param name="RamMb">The memory in megabytes.</param>
+internal sealed record SeasonMeasurement(int Players, int OfflinePlayers, int Bots, int ActiveMaps, double CpuPercent, long RamMb);
 
-internal sealed record SeasonTickLatencyMetrics(
-    [property: JsonPropertyName("avg")] double Avg,
-    [property: JsonPropertyName("p95")] double P95);
-
-internal sealed record SeasonMemoryMetrics(
-    [property: JsonPropertyName("seasonRamMb")] double SeasonRamMb,
-    [property: JsonPropertyName("osRamPercent")] double OsRamPercent);
-
-internal sealed record SeasonPostgresMetrics(
-    [property: JsonPropertyName("cpuPercent")] double CpuPercent,
-    [property: JsonPropertyName("ramMb")] double RamMb);
-
-internal sealed record SeasonNetworkMetrics(
-    [property: JsonPropertyName("kbpsIn")] double KbpsIn,
-    [property: JsonPropertyName("kbpsOut")] double KbpsOut,
-    [property: JsonPropertyName("connections")] int Connections,
-    [property: JsonPropertyName("wsRelayConnections")] int WsRelayConnections);
-
-internal sealed record SeasonEntityCounts(
-    [property: JsonPropertyName("realPlayers")] int RealPlayers,
-    [property: JsonPropertyName("bots")] int Bots,
-    [property: JsonPropertyName("activeMonsters")] int ActiveMonsters,
-    [property: JsonPropertyName("activeMaps")] int ActiveMaps);
-
-internal sealed record SeasonHotspotSuggestion(
-    [property: JsonPropertyName("en")] string En,
-    [property: JsonPropertyName("vi")] string Vi);
-
-internal sealed record SeasonHotspotItem(
-    [property: JsonPropertyName("source")] string Source,
-    [property: JsonPropertyName("estimatedTickSharePercent")] double EstimatedTickSharePercent,
-    [property: JsonPropertyName("severity")] string Severity,
-    [property: JsonPropertyName("suggestion")] SeasonHotspotSuggestion? Suggestion);
-
-internal sealed record SeasonDiagnosticsSnapshot(
-    [property: JsonPropertyName("schemaVersion")] int SchemaVersion,
-    [property: JsonPropertyName("realmKey")] string RealmKey,
-    [property: JsonPropertyName("sampledAtUtc")] string? SampledAtUtc,
-    [property: JsonPropertyName("cpu")] SeasonCpuMetrics? Cpu,
-    [property: JsonPropertyName("tickLatencyMs")] SeasonTickLatencyMetrics? TickLatencyMs,
-    [property: JsonPropertyName("memory")] SeasonMemoryMetrics? Memory,
-    [property: JsonPropertyName("postgres")] SeasonPostgresMetrics? Postgres,
-    [property: JsonPropertyName("network")] SeasonNetworkMetrics? Network,
-    [property: JsonPropertyName("counts")] SeasonEntityCounts? Counts,
-    [property: JsonPropertyName("hotspots")] IReadOnlyList<SeasonHotspotItem>? Hotspots);
-
-internal sealed record SeasonDiagnosticsFetchResult(
-    bool Ok,
-    int? StatusCode,
-    SeasonDiagnosticsSnapshot? Snapshot);
+/// <summary>The state of a season.</summary>
+/// <param name="Running">Whether its server program runs.</param>
+/// <param name="Measured">Its figures, or <see langword="null"/> if it didn't answer.</param>
+internal sealed record SeasonDiagnosticsSnapshot(bool Running, SeasonMeasurement? Measured);
 
 /// <summary>
-/// Zero-overhead conditional poller for <c>GET /api/admin/season-diagnostics?realm={realmKey}</c>:
-/// issues 0 requests when all Season rows are collapsed and polls every 2.5 s only while expanded.
+/// Asks for the figures of the seasons whose panel is open, every 2.5 seconds; it asks nothing while all panels are closed.
 /// </summary>
 internal sealed class SeasonDiagnosticsPoller
 {
-    public const int DefaultPollIntervalMs = 2500;
+    /// <summary>The path on the web program, which answers only with the host token.</summary>
+    public const string Path = "/api/control/host-window/season-diagnostics";
 
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNameCaseInsensitive = true,
-    };
+    /// <summary>The time between two questions.</summary>
+    public const int DefaultPollIntervalMs = 2500;
 
     private readonly HashSet<string> _expandedRealms = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _latestText = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Func<string, CancellationToken, Task<SeasonDiagnosticsFetchResult>> _fetcher;
+    private readonly Func<string, CancellationToken, Task<SeasonDiagnosticsSnapshot?>> _fetcher;
+    private bool _polling;
 
-    public SeasonDiagnosticsPoller(Func<string, CancellationToken, Task<SeasonDiagnosticsFetchResult>> fetcher)
+    public SeasonDiagnosticsPoller(Func<string, CancellationToken, Task<SeasonDiagnosticsSnapshot?>> fetcher)
     {
         this._fetcher = fetcher ?? throw new ArgumentNullException(nameof(fetcher));
     }
@@ -114,126 +70,115 @@ internal sealed class SeasonDiagnosticsPoller
         else
         {
             this._expandedRealms.Remove(realmKey);
+            this._latestText.Remove(realmKey); // opened again, it must not show old figures as if they were new
         }
     }
 
+    /// <summary>Asks once for every open panel; a call while another one still waits for its answers does nothing.</summary>
+    /// <param name="language">The language of the window.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The new texts by season.</returns>
     public async Task<IReadOnlyDictionary<string, string>> PollExpandedOnceAsync(
         string language,
         CancellationToken cancellationToken = default)
     {
-        if (this._expandedRealms.Count == 0)
+        var updated = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (this._polling)
         {
-            return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            return updated;
         }
 
-        string[] realms = this._expandedRealms.ToArray();
-        var updated = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (string realm in realms)
+        this._polling = true;
+        try
         {
-            if (!this._expandedRealms.Contains(realm))
+            foreach (string realm in this._expandedRealms.ToArray())
             {
-                continue;
-            }
+                if (!this.IsExpanded(realm))
+                {
+                    continue;
+                }
 
-            string text;
-            try
-            {
-                var result = await this._fetcher(realm, cancellationToken).ConfigureAwait(false);
-                text = result.Ok && result.Snapshot is not null
-                    ? FormatSnapshot(result.Snapshot, language)
-                    : FormatOfflineOrDenied(realm, result.StatusCode, language);
-            }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
-            catch
-            {
-                text = FormatOfflineOrDenied(realm, statusCode: null, language);
-            }
+                SeasonDiagnosticsSnapshot? snapshot;
+                try
+                {
+                    snapshot = await this._fetcher(realm, cancellationToken).ConfigureAwait(true);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+                {
+                    snapshot = null;
+                }
 
-            this._latestText[realm] = text;
-            updated[realm] = text;
+                if (this.IsExpanded(realm))
+                {
+                    updated[realm] = this._latestText[realm] = Format(snapshot, language);
+                }
+            }
+        }
+        finally
+        {
+            this._polling = false;
         }
 
         return updated;
     }
 
+    /// <summary>Reads the answer. A figure which is missing makes the whole measurement unknown, never a zero.</summary>
+    /// <param name="element">The answer.</param>
+    /// <returns>The state, or <see langword="null"/> if it isn't one.</returns>
     public static SeasonDiagnosticsSnapshot? ParseSnapshot(JsonElement element)
     {
-        if (element.ValueKind != JsonValueKind.Object)
+        if (element.ValueKind != JsonValueKind.Object
+            || !element.TryGetProperty("running", out var running)
+            || running.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
         {
             return null;
         }
 
-        return element.Deserialize<SeasonDiagnosticsSnapshot>(JsonOptions);
-    }
-
-    public static string FormatSnapshot(SeasonDiagnosticsSnapshot snap, string language)
-    {
-        bool vi = string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase);
-        var sb = new StringBuilder();
-
-        double seasonCpu = snap.Cpu?.SeasonPercent ?? 0;
-        double osCpu = snap.Cpu?.OsTotalPercent ?? 0;
-        double tickAvg = snap.TickLatencyMs?.Avg ?? 0;
-        double tickP95 = snap.TickLatencyMs?.P95 ?? 0;
-        double ramMb = snap.Memory?.SeasonRamMb ?? 0;
-        double osRamPct = snap.Memory?.OsRamPercent ?? 0;
-        double pgCpu = snap.Postgres?.CpuPercent ?? 0;
-        double pgRam = snap.Postgres?.RamMb ?? 0;
-        double netIn = snap.Network?.KbpsIn ?? 0;
-        double netOut = snap.Network?.KbpsOut ?? 0;
-        int conns = snap.Network?.Connections ?? 0;
-        int wsConns = snap.Network?.WsRelayConnections ?? 0;
-        int realPlayers = snap.Counts?.RealPlayers ?? 0;
-        int bots = snap.Counts?.Bots ?? 0;
-        int monsters = snap.Counts?.ActiveMonsters ?? 0;
-        int maps = snap.Counts?.ActiveMaps ?? 0;
-
-        sb.AppendLine(vi
-            ? $"CPU: {seasonCpu:0.0}% (Máy: {osCpu:0.0}%) · Tick: {tickAvg:0.0} ms (p95 {tickP95:0.0} ms)"
-            : $"CPU: {seasonCpu:0.0}% (OS: {osCpu:0.0}%) · Tick: {tickAvg:0.0} ms (p95 {tickP95:0.0} ms)");
-        sb.AppendLine(vi
-            ? $"RAM: {ramMb:0} MB ({osRamPct:0.0}%) · PG16: {pgCpu:0.0}% / {pgRam:0} MB"
-            : $"RAM: {ramMb:0} MB ({osRamPct:0.0}%) · PG16: {pgCpu:0.0}% / {pgRam:0} MB");
-        sb.AppendLine(vi
-            ? $"Mạng: ↓{netIn:0.0} ↑{netOut:0.0} KB/s · Kết nối: {conns} (WS Relay: {wsConns})"
-            : $"Network: ↓{netIn:0.0} ↑{netOut:0.0} KB/s · Conn: {conns} (WS Relay: {wsConns})");
-        sb.AppendLine(vi
-            ? $"Thực thể: {realPlayers} người · {bots} bot · {monsters} quái · {maps} bản đồ"
-            : $"Entities: {realPlayers} players · {bots} bots · {monsters} monsters · {maps} maps");
-
-        if (snap.Hotspots is { Count: > 0 })
+        SeasonMeasurement? measurement = null;
+        if (element.TryGetProperty("measured", out var measured)
+            && measured.ValueKind == JsonValueKind.Object
+            && Number(measured, "players") is { } players
+            && Number(measured, "offlinePlayers") is { } offlinePlayers
+            && Number(measured, "bots") is { } bots
+            && Number(measured, "activeMaps") is { } activeMaps
+            && Number(measured, "cpuPercent") is { } cpuPercent
+            && Number(measured, "ramMb") is { } ramMb)
         {
-            var top = snap.Hotspots
-                .OrderByDescending(h => h.EstimatedTickSharePercent)
-                .Take(2);
-            foreach (var h in top)
-            {
-                string? tip = vi ? (h.Suggestion?.Vi ?? h.Suggestion?.En) : (h.Suggestion?.En ?? h.Suggestion?.Vi);
-                if (!string.IsNullOrWhiteSpace(tip))
-                {
-                    sb.AppendLine($"• [{h.EstimatedTickSharePercent:0}%] {tip}");
-                }
-            }
+            measurement = new SeasonMeasurement((int)players, (int)offlinePlayers, (int)bots, (int)activeMaps, cpuPercent, (long)ramMb);
         }
 
-        return sb.ToString().TrimEnd();
+        return new SeasonDiagnosticsSnapshot(running.GetBoolean(), measurement);
     }
 
-    public static string FormatOfflineOrDenied(string realmKey, int? statusCode, string language)
+    /// <summary>Gets the text of a season's panel.</summary>
+    /// <param name="snapshot">The state, or <see langword="null"/> if HNMO didn't answer.</param>
+    /// <param name="language">The language.</param>
+    /// <returns>The text.</returns>
+    public static string Format(SeasonDiagnosticsSnapshot? snapshot, string language)
     {
         bool vi = string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase);
-        if (statusCode is 401 or 403)
+        if (snapshot is null)
         {
-            return vi
-                ? $"[{realmKey}] Cần đăng nhập quyền Quản trị để xem chẩn đoán."
-                : $"[{realmKey}] Admin sign-in required to view diagnostics.";
+            return vi ? "Chưa có số liệu: HNMO chưa trả lời." : "No figures: HNMO doesn't answer yet.";
+        }
+
+        if (!snapshot.Running)
+        {
+            return vi ? "Đang dừng." : "Stopped.";
+        }
+
+        if (snapshot.Measured is not { } m)
+        {
+            return vi ? "Đang chạy, chưa có số liệu." : "Running, no figures yet.";
         }
 
         return vi
-            ? $"[{realmKey}] Season đang dừng hoặc chưa phản hồi chẩn đoán."
-            : $"[{realmKey}] Season is offline or diagnostics are unavailable.";
+            ? FormattableString.Invariant($"Đang chạy · {m.Players} người chơi · {m.OfflinePlayers} chơi ngoại tuyến · {m.Bots} bot · {m.ActiveMaps} bản đồ có nhân vật{Environment.NewLine}Chương trình server của season này: CPU {m.CpuPercent:0.0}% của máy này · RAM {m.RamMb} MB")
+            : FormattableString.Invariant($"Running · {m.Players} players · {m.OfflinePlayers} playing offline · {m.Bots} bots · {m.ActiveMaps} maps with characters{Environment.NewLine}This season's server program: CPU {m.CpuPercent:0.0}% of this computer · RAM {m.RamMb} MB");
     }
+
+    private static double? Number(JsonElement element, string name)
+        => element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var number)
+            ? number
+            : null;
 }
