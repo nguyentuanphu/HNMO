@@ -378,7 +378,7 @@ const MENU_GROUPS: { id: keyof Labels['groups']; entries: MenuEntry[] }[] = [
     { icon: 'BT', en: 'Button layout', vi: 'Sắp xếp nút', art: 'settings', run: (hud) => hud.cycleLayout(), state: (hud) => hud.layoutName() },
     { icon: '+', en: 'Set skills & potions', vi: 'Đặt kỹ năng & bình máu', art: 'plus', run: (hud) => hud.startAssigning() },
     { icon: 'Z', en: 'Auto play settings', vi: 'Cài đặt treo máy', key: 'z' },
-    { icon: 'PS', en: 'Power saver', vi: 'Tiết kiệm pin', event: 'hnmo-power-saver-toggle' },
+    { icon: 'PS', en: 'Power saver', vi: 'Tiết kiệm pin', art: 'lock', event: 'hnmo-power-saver-toggle' },
   ] },
   { id: 'help', entries: [
     { icon: 'i', en: 'Guide', vi: 'Cẩm nang', art: 'guide', run: (hud) => hud.openGuideFromMenu() },

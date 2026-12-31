@@ -50,6 +50,7 @@ const WINDOW_ICONS: Readonly<Record<string, TouchIcon>> = {
   'hnmo-escrow-open': 'lock', 'hnmo-jewel-bank-open': 'jewels', 'hnmo-leftovers-open': 'mix',
   'hnmo-topup-milestones-open': 'coins', 'hnmo-arena-open': 'boss',
   'hnmo-bug-report-open': 'guide', 'hnmo-catchup-open': 'reset', 'hnmo-event-alerts-open': 'missions',
+  'hnmo-power-saver-toggle': 'lock',
 };
 
 export function windowIcon(opener: { key?: string; event?: string }): TouchIcon | undefined {
