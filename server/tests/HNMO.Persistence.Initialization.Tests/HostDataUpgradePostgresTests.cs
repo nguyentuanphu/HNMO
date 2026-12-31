@@ -251,119 +251,13 @@ internal class HostDataUpgradePostgresTests
     /// <summary>Finds the programs for the backups matching the PostgreSQL server major version.</summary>
     /// <param name="serverConnectionString">Optional PostgreSQL connection string to query <c>server_version_num</c>.</param>
     /// <returns>The folder with matching <c>pg_dump</c> and <c>pg_restore</c>, or <see langword="null"/> and a skip reason.</returns>
-    internal static async Task<(string? Folder, string SkipReason)> FindProgramsAsync(string? serverConnectionString = null)
-    {
-        var serverMajor = await TryGetServerMajorVersionAsync(serverConnectionString).ConfigureAwait(false);
-        var folders = new List<string>();
-        if (Environment.GetEnvironmentVariable("HNMO_TEST_POSTGRES_BIN") is { Length: > 0 } configured)
-        {
-            folders.Add(configured);
-        }
-
-        if (Directory.Exists("/usr/lib/postgresql"))
-        {
-            var dirs = Directory.GetDirectories("/usr/lib/postgresql")
-                .OrderByDescending(d => int.TryParse(Path.GetFileName(d), out var v) ? v : 0)
-                .Select(d => Path.Combine(d, "bin"))
-                .ToList();
-            if (serverMajor is { } major)
-            {
-                var exact = dirs.FirstOrDefault(d => string.Equals(Path.GetFileName(Path.GetDirectoryName(d)), major.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal));
-                if (exact is not null)
-                {
-                    folders.Add(exact);
-                }
-            }
-
-            folders.AddRange(dirs);
-        }
-
-        int? newerFound = null;
-        foreach (var folder in folders.Distinct(StringComparer.Ordinal))
-        {
-            if (!Directory.Exists(folder)
-                || !Directory.EnumerateFiles(folder, "pg_restore*").Any()
-                || !Directory.EnumerateFiles(folder, "pg_dump*").Any())
-            {
-                continue;
-            }
-
-            if (serverMajor is { } major && await TryGetToolMajorVersionAsync(folder).ConfigureAwait(false) is { } toolMajor)
-            {
-                if (toolMajor > major)
-                {
-                    newerFound ??= toolMajor;
-                    continue;
-                }
-            }
-
-            return (folder, string.Empty);
-        }
-
-        return newerFound is { } newer && serverMajor is { } srv
-            ? (null, $"pg_dump/pg_restore major version ({newer}) is newer than PostgreSQL {srv} server; set HNMO_TEST_POSTGRES_BIN to matching tools.")
-            : (null, "pg_dump and pg_restore are missing; set HNMO_TEST_POSTGRES_BIN to their folder.");
-    }
+    internal static Task<(string? Folder, string SkipReason)> FindProgramsAsync(string? serverConnectionString = null)
+        => HNMO.Persistence.EntityFramework.PostgresToolLocator.FindProgramsAsync(serverConnectionString);
 
     /// <summary>Finds the programs for the backups.</summary>
     /// <returns>The folder with <c>pg_dump</c> and <c>pg_restore</c>; <see langword="null"/> if they are missing.</returns>
     internal static string? FindPrograms()
         => FindProgramsAsync().GetAwaiter().GetResult().Folder;
-
-    private static async Task<int?> TryGetServerMajorVersionAsync(string? connectionString)
-    {
-        if (string.IsNullOrWhiteSpace(connectionString))
-        {
-            return null;
-        }
-
-        try
-        {
-            await using var conn = new Npgsql.NpgsqlConnection(connectionString);
-            await conn.OpenAsync().ConfigureAwait(false);
-            await using var cmd = conn.CreateCommand();
-            cmd.CommandText = "SELECT current_setting('server_version_num')::int / 10000;";
-            var result = await cmd.ExecuteScalarAsync().ConfigureAwait(false);
-            return result is null ? null : Convert.ToInt32(result, System.Globalization.CultureInfo.InvariantCulture);
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
-    private static async Task<int?> TryGetToolMajorVersionAsync(string folder)
-    {
-        try
-        {
-            var exe = Directory.EnumerateFiles(folder, "pg_dump*").FirstOrDefault();
-            if (exe is null)
-            {
-                return null;
-            }
-
-            using var proc = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, "--version")
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            });
-            if (proc is null)
-            {
-                return null;
-            }
-
-            var output = await proc.StandardOutput.ReadToEndAsync().ConfigureAwait(false);
-            await proc.WaitForExitAsync().ConfigureAwait(false);
-            var match = System.Text.RegularExpressions.Regex.Match(output, @"\b(\d+)(?:\.\d+)?\s*$");
-            return match.Success && int.TryParse(match.Groups[1].Value, out var major) ? major : null;
-        }
-        catch
-        {
-            return null;
-        }
-    }
 
     /// <summary>Runs the schema migrations.</summary>
     /// <param name="connection">The connection string of the database.</param>

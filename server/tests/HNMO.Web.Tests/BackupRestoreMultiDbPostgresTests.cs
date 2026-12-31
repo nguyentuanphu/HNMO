@@ -45,8 +45,18 @@ public sealed class BackupRestoreMultiDbPostgresTests
         this._port = builder.Port > 0 ? builder.Port : 5432;
         this._username = string.IsNullOrWhiteSpace(builder.Username) ? "postgres" : builder.Username;
         this._password = builder.Password ?? string.Empty;
-        this._psql = ResolvePostgresBinary("psql");
-        this._pgDump = ResolvePostgresBinary("pg_dump");
+        var (binFolder, skipReason) = HNMO.Persistence.EntityFramework.PostgresToolLocator
+            .FindProgramsAsync(baseConn, requirePsql: true)
+            .GetAwaiter()
+            .GetResult();
+        if (binFolder is null)
+        {
+            Assert.Ignore(skipReason);
+        }
+
+        var ext = OperatingSystem.IsWindows() ? ".exe" : string.Empty;
+        this._psql = Path.Combine(binFolder!, "psql" + ext);
+        this._pgDump = Path.Combine(binFolder!, "pg_dump" + ext);
     }
 
     /// <summary>
@@ -307,39 +317,6 @@ public sealed class BackupRestoreMultiDbPostgresTests
             {
             }
         }
-    }
-
-    private static string ResolvePostgresBinary(string tool)
-    {
-        var fileName = OperatingSystem.IsWindows() ? tool + ".exe" : tool;
-        var envBin = Environment.GetEnvironmentVariable("HNMO_TEST_POSTGRES_BIN");
-        if (!string.IsNullOrWhiteSpace(envBin))
-        {
-            var explicitPath = Path.Combine(envBin, fileName);
-            if (File.Exists(explicitPath))
-            {
-                return explicitPath;
-            }
-        }
-
-        if (OperatingSystem.IsLinux())
-        {
-            foreach (var version in new[] { "17", "16", "15", "14" })
-            {
-                var p = Path.Combine($"/usr/lib/postgresql/{version}/bin", fileName);
-                if (File.Exists(p))
-                {
-                    return p;
-                }
-            }
-
-            if (File.Exists($"/usr/bin/{fileName}"))
-            {
-                return $"/usr/bin/{fileName}";
-            }
-        }
-
-        return fileName;
     }
 
     private static async Task<Exception?> CatchExceptionAsync(Func<Task> action)
