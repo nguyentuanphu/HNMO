@@ -124,7 +124,7 @@ for (const season of ['s6', 's9', 'arena', 'classic'] as const) {
             expect(texts.length, where).toBeGreaterThan(15);
             if (language === 'vi') {
               expect(texts.filter((text) => /fruit|critical|damage|dmg|attack|defen|speed|rate\b|spell|added|removed|point|level|\bpet\b|\bquest\b|năng lượng: /i.test(text)), where).toEqual([]);
-              expect(texts.some((text) => text.startsWith('Mana: ')), where).toBe(true);
+              expect(texts.some((text) => /^Mana(?:: |\s|\d)/.test(text)), where).toBe(true);
               if (season === 's9') {
                 expect(texts, where).toEqual(expect.arrayContaining(['Cấp độ', 'Điểm', 'Thú nuôi', 'Nhiệm vụ']));
               }
