@@ -173,4 +173,42 @@ public sealed class MobileAfkCompanionTests
         Assert.That(offLevelOk.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
         Assert.That(provider.LastAction, Is.EqualTo("ToggleOffLevel"));
     }
+
+    /// <summary>Verifies <see cref="HNMO.GameLogic.PlugIns.HnmoWarpGuard.SafeTownRefusal"/> blocks phone SafeTown during duel, trade, and mini-game events.</summary>
+    [Test]
+    public void SafeTownRefusalBlocksDuelTradeAndEvent()
+    {
+        var gameContext = new Moq.Mock<HNMO.GameLogic.IGameContext>();
+        gameContext.SetupGet(c => c.LoggerFactory).Returns(Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
+        var pcp = new Moq.Mock<HNMO.Persistence.IPersistenceContextProvider>();
+        pcp.Setup(p => p.CreateNewPlayerContext(Moq.It.IsAny<HNMO.DataModel.Configuration.GameConfiguration>())).Returns(new Moq.Mock<HNMO.Persistence.IPlayerContext>().Object);
+        gameContext.SetupGet(c => c.PersistenceContextProvider).Returns(pcp.Object);
+        gameContext.SetupGet(c => c.Configuration).Returns(new HNMO.DataModel.Configuration.GameConfiguration());
+        var player = new HNMO.GameLogic.Player(gameContext.Object) { IsAlive = true };
+
+        // Trade refusal
+        var stateProp = typeof(HNMO.GameLogic.StateMachine).GetProperty(nameof(HNMO.GameLogic.StateMachine.CurrentState))!;
+        stateProp.SetValue(player.PlayerState, HNMO.GameLogic.PlayerState.TradeOpened);
+        var tradeRefusal = HNMO.GameLogic.PlugIns.HnmoWarpGuard.SafeTownRefusal(player);
+        Assert.That(tradeRefusal, Is.Not.Null);
+        Assert.That(tradeRefusal!.Value.En, Does.Contain("trade"));
+
+        // Event (mini-game) refusal
+        stateProp.SetValue(player.PlayerState, HNMO.GameLogic.PlayerState.EnteredWorld);
+        var miniGame = (HNMO.GameLogic.MiniGames.MiniGameContext)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(HNMO.GameLogic.MiniGames.MiniGameContext));
+        player.CurrentMiniGame = miniGame;
+        var eventRefusal = HNMO.GameLogic.PlugIns.HnmoWarpGuard.SafeTownRefusal(player);
+        Assert.That(eventRefusal, Is.Not.Null);
+        Assert.That(eventRefusal!.Value.En, Does.Contain("event"));
+
+        // Duel refusal
+        player.CurrentMiniGame = null;
+        var duel = (HNMO.GameLogic.DuelRoom)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(HNMO.GameLogic.DuelRoom));
+        typeof(HNMO.GameLogic.DuelRoom).GetProperty(nameof(HNMO.GameLogic.DuelRoom.State))!.SetValue(duel, HNMO.GameLogic.DuelState.DuelStarted);
+        typeof(HNMO.GameLogic.DuelRoom).GetField("<Requester>k__BackingField", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(duel, player);
+        player.DuelRoom = duel;
+        var duelRefusal = HNMO.GameLogic.PlugIns.HnmoWarpGuard.SafeTownRefusal(player);
+        Assert.That(duelRefusal, Is.Not.Null);
+        Assert.That(duelRefusal!.Value.En, Does.Contain("duel"));
+    }
 }

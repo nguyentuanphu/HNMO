@@ -175,36 +175,7 @@ public interface IAfkCompanionProvider
 /// <summary>Live <see cref="GameServer"/> implementation of <see cref="IAfkCompanionProvider"/>.</summary>
 public sealed class GameServerAfkCompanionProvider(IDictionary<int, IGameServer> servers) : IAfkCompanionProvider
 {
-    private static string ResolveRealmKey(GameServer gs)
-    {
-        if (ClassicRules.Active)
-        {
-            return "classic";
-        }
-
-        if (HNMO.GameLogic.PlugIns.Arena.ArenaRules.Active)
-        {
-            return "arena";
-        }
-
-        var desc = gs.Description ?? string.Empty;
-        if (desc.Contains("classic", StringComparison.OrdinalIgnoreCase))
-        {
-            return "classic";
-        }
-
-        if (desc.Contains("arena", StringComparison.OrdinalIgnoreCase))
-        {
-            return "arena";
-        }
-
-        if (desc.Contains("s9", StringComparison.OrdinalIgnoreCase) || desc.Contains("season 9", StringComparison.OrdinalIgnoreCase))
-        {
-            return "s9";
-        }
-
-        return "s6";
-    }
+    private static string ResolveRealmKey() => HnmoSeasonInstance.Current;
 
     private static bool MatchesRealm(GameServer gs, string? realmKey)
     {
@@ -214,7 +185,7 @@ public sealed class GameServerAfkCompanionProvider(IDictionary<int, IGameServer>
         }
 
         var normalized = realmKey.Trim().ToLowerInvariant();
-        return string.Equals(ResolveRealmKey(gs), normalized, StringComparison.OrdinalIgnoreCase)
+        return string.Equals(ResolveRealmKey(), normalized, StringComparison.OrdinalIgnoreCase)
             || string.Equals(gs.Id.ToString(), normalized, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -340,48 +311,64 @@ public sealed class GameServerAfkCompanionProvider(IDictionary<int, IGameServer>
             return new AfkQuickActionExecution(false, "character_offline", false);
         }
 
-        if (string.Equals(action, "SafeTown", StringComparison.OrdinalIgnoreCase))
+        var result = new AfkQuickActionExecution(false, "unsupported_action", false);
+        await match.RunPersistenceExclusiveAsync(async () =>
         {
-            if (match.PlayerState.CurrentState != PlayerState.EnteredWorld)
+            if (string.Equals(action, "SafeTown", StringComparison.OrdinalIgnoreCase))
             {
-                return new AfkQuickActionExecution(false, "character_not_in_world", false);
+                if (HnmoWarpGuard.SafeTownRefusal(match) is { } refusal)
+                {
+                    result = new AfkQuickActionExecution(false, refusal.En, false);
+                    return;
+                }
+
+                if (match.PlayerState.CurrentState != PlayerState.EnteredWorld)
+                {
+                    result = new AfkQuickActionExecution(false, "character_not_in_world", false);
+                    return;
+                }
+
+                await match.WarpToSafezoneAsync().ConfigureAwait(false);
+                result = new AfkQuickActionExecution(true, "recalled_to_safezone", true);
+                return;
             }
 
-            await match.WarpToSafezoneAsync().ConfigureAwait(false);
-            return new AfkQuickActionExecution(true, "recalled_to_safezone", true);
-        }
-
-        if (string.Equals(action, "ToggleOffLevel", StringComparison.OrdinalIgnoreCase))
-        {
-            if (match is OfflinePlayer)
+            if (string.Equals(action, "ToggleOffLevel", StringComparison.OrdinalIgnoreCase))
             {
-                await gs.Context.OfflinePlayerManager.StopForOwnerAsync(accountKey).ConfigureAwait(false);
-                return new AfkQuickActionExecution(true, "stopped_offlevel", false);
+                if (match is OfflinePlayer)
+                {
+                    await gs.Context.OfflinePlayerManager.StopForOwnerAsync(accountKey).ConfigureAwait(false);
+                    result = new AfkQuickActionExecution(true, "stopped_offlevel", false);
+                    return;
+                }
+
+                var started = await gs.Context.OfflinePlayerManager.StartAsync(match, accountKey).ConfigureAwait(false);
+                result = new AfkQuickActionExecution(started, started ? "started_offlevel" : "offlevel_start_refused", started);
+                return;
             }
 
-            var started = await gs.Context.OfflinePlayerManager.StartAsync(match, accountKey).ConfigureAwait(false);
-            return new AfkQuickActionExecution(started, started ? "started_offlevel" : "offlevel_start_refused", started);
-        }
-
-        if (string.Equals(action, "ToggleAutoPlay", StringComparison.OrdinalIgnoreCase))
-        {
-            var isRunning = (match.Attributes?[Stats.IsMuHelperActive] ?? 0) > 0;
-            if (isRunning)
+            if (string.Equals(action, "ToggleAutoPlay", StringComparison.OrdinalIgnoreCase))
             {
-                await match.MuHelper.StopAsync().ConfigureAwait(false);
-                return new AfkQuickActionExecution(true, "stopped_autoplay", false);
+                var isRunning = (match.Attributes?[Stats.IsMuHelperActive] ?? 0) > 0;
+                if (isRunning)
+                {
+                    await match.MuHelper.StopAsync().ConfigureAwait(false);
+                    result = new AfkQuickActionExecution(true, "stopped_autoplay", false);
+                    return;
+                }
+
+                if (match.MuHelperSettings is null)
+                {
+                    result = new AfkQuickActionExecution(false, "autoplay_settings_not_configured", false);
+                    return;
+                }
+
+                var started = await match.MuHelper.TryStartAsync().ConfigureAwait(false);
+                result = new AfkQuickActionExecution(started, started ? "started_autoplay" : "autoplay_start_refused", started);
             }
+        }).ConfigureAwait(false);
 
-            if (match.MuHelperSettings is null)
-            {
-                return new AfkQuickActionExecution(false, "autoplay_settings_not_configured", false);
-            }
-
-            var started = await match.MuHelper.TryStartAsync().ConfigureAwait(false);
-            return new AfkQuickActionExecution(started, started ? "started_autoplay" : "autoplay_start_refused", started);
-        }
-
-        return new AfkQuickActionExecution(false, "unsupported_action", false);
+        return result;
     }
 }
 
