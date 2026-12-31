@@ -226,14 +226,7 @@ public sealed class HubBrainLaunchpadService
             var running = HNMO.GameLogic.HubBrain.HolidayRuntimeState.GetActiveSnapshot(context.NowUtc, holidayStateFilePath, this._settingsFilePath);
             if (running is not null)
             {
-                return new HNMO.GameLogic.HubBrain.HolidayPackSnapshot
-                {
-                    RealmKey = running.RealmKey,
-                    IsActive = true,
-                    Revision = running.Revision,
-                    StatusEn = $"Holiday '{running.HolidayId}' continues (Hub unreachable).",
-                    StatusVi = $"Sự kiện '{running.HolidayId}' tiếp tục chạy (tạm mất kết nối Hub).",
-                };
+                return running.ToUnreachableHubSnapshot();
             }
         }
 

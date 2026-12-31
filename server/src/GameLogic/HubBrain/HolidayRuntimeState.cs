@@ -64,6 +64,16 @@ public static class HolidayRuntimeState
 
         /// <summary>Gets or sets the Zen drop multiplier.</summary>
         public double ZenDropMultiplier { get; set; } = 1.0;
+
+        /// <summary>Builds an active <see cref="HolidayPackSnapshot"/> when the Hub is temporarily unreachable.</summary>
+        public HolidayPackSnapshot ToUnreachableHubSnapshot() => new()
+        {
+            RealmKey = this.RealmKey,
+            IsActive = true,
+            Revision = this.Revision,
+            StatusEn = $"Holiday '{this.HolidayId}' continues (Hub unreachable).",
+            StatusVi = $"Sự kiện '{this.HolidayId}' tiếp tục chạy (tạm mất kết nối Hub).",
+        };
     }
 
     /// <summary>Persists or clears the active holiday multipliers from a verified <see cref="HolidayPackSnapshot"/>.</summary>

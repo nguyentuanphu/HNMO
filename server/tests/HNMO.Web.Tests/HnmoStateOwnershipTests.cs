@@ -27,7 +27,7 @@ public sealed class HnmoStateOwnershipTests
     [
         "absentGuildMasters", "accountSafety", "activityLog.entry", "antiCheatAudit", "antiCheatPlayFlags", "arena", "bugReports", "catchupCap", "combiningLeftovers", "community",
         "customRanks", "duplicateItems", "economy.dailySnapshot", "escrow", "eventAlerts", "giftBox.activity", "giftBox.coinsHeld", "giftBox.letter",
-        "giftBox.send", "giftCodes", "gm.permissions", "gmManager", "guilds", "hostWindow", "itemMarket", "itemStacks.account",
+        "giftBox.send", "giftCodes", "gm.permissions", "gmManager", "guilds", "holidayRuntime", "hostWindow", "itemMarket", "itemStacks.account",
         "jewelBank", "liveViewAlerts", "liveViewConfig", "liveViewHistory", "luckyNumber", "marriage", "missions", "moneyGates", "mountChain", "multiVault.account", "multiVault.storage",
         "news", "offlineWhispers", "onboarding", "partyOptions", "playerInspect.hideEquipment.account", "playerInspect.hideEquipment.char", "playerRanking", "playerStore.pendingLock", "playerStore.pendingSale", "qol", "resets",
         "s6Events", "s9.muun", "s9Events", "seasonPlan", "serverRates", "stateRetention", "storage.overflow.corrupt",
