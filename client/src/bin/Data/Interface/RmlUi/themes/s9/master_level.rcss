@@ -75,10 +75,10 @@
 
 .head-text { top: 11px; color: #fffaf2; }
 #class_name { left: 154px; }
-#master_level { left: 275px; }
-#level_point { left: 372px; }
-#experience { left: 466px; }
-#experience_area { position: absolute; left: 458px; top: 11px; width: 81px; height: 10px; }
+#master_level { left: 266px; }
+#level_point { left: 358px; }
+#experience { left: 496px; }
+#experience_area { position: absolute; left: 488px; top: 11px; width: 100px; height: 10px; }
 
 .column-text { top: 40px; color: #ffc966; }
 #column_0 { left: 92px; }
