@@ -182,8 +182,8 @@ public sealed class MapOverridePackStore
             IsVanilla = false,
             Revision = payload.Revision,
             Payload = payload,
-            StatusEn = $"Map override active (rev #{payload.Revision}).",
-            StatusVi = $"Đang áp dụng bản đồ tùy chỉnh (phiên bản #{payload.Revision}).",
+            StatusEn = $"Map override active (rev #{payload.Revision}; web game only).",
+            StatusVi = $"Đang áp dụng bản đồ tùy chỉnh (phiên bản #{payload.Revision}; chỉ trong game web).",
         };
     }
 
