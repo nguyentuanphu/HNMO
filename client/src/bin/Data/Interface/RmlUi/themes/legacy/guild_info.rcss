@@ -154,8 +154,8 @@
 #gi_rival { left: 20px; top: 208px; }
 
 #gi_hdr_name { left: 20px; top: 109px; font-weight: bold; }
-#gi_hdr_position { left: 86px; top: 109px; font-weight: bold; }
-#gi_hdr_server { left: 108px; top: 109px; text-align: right; font-weight: bold; }
+#gi_hdr_position { left: 78px; top: 109px; font-weight: bold; }
+#gi_hdr_server { left: 128px; top: 109px; text-align: right; font-weight: bold; }
 #gi_hdr_union_name { left: 32px; top: 112px; font-weight: bold; }
 #gi_hdr_union_members { left: 136px; top: 112px; font-weight: bold; }
 
@@ -259,8 +259,8 @@
 .gi-pane-row { width: calc(146px * var(--root-scale)); height: calc(13px * var(--root-scale)); }
 .gi-label { width: calc(64px * var(--root-scale)); }
 #gi_hdr_name { width: calc(56px * var(--root-scale)); }
-#gi_hdr_position { width: calc(44px * var(--root-scale)); }
-#gi_hdr_server { width: calc(44px * var(--root-scale)); }
+#gi_hdr_position { width: calc(48px * var(--root-scale)); }
+#gi_hdr_server { width: calc(42px * var(--root-scale)); }
 #gi_member_list { width: calc(162px * var(--root-scale)); height: calc(226px * var(--root-scale)); }
 .gi-pane-row.gi-member-row { width: calc(147px * var(--root-scale)); height: calc(13px * var(--root-scale)); }
 #gi_hdr_union_name { width: calc(80px * var(--root-scale)); }
