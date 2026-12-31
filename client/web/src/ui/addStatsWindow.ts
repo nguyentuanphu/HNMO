@@ -78,17 +78,7 @@ export function computeAddStatsDockPosition(options: {
     }
   }
 
-  // 2. Immediately left of Character's points summary band when Inventory/Storage are not beside it.
-  const leftSide = Math.round(panelRect.left - bw - margin);
-  if (leftSide >= margin) {
-    const sideTop = Math.max(58, Math.round(panelRect.top + Math.min(92, panelRect.height * 0.135)));
-    if (sideTop + bh <= viewport.height - margin && clearOfOthers(leftSide, sideTop)) {
-      return { left: leftSide, top: sideTop, insidePanel: false };
-    }
-  }
-
-  // 4. Tightly docked stack filling full height (e.g. 1280x720 or 844x390 with Storage + Inventory + Character):
-  // stay strictly inside Character's column below its header/Level lines so Inventory and Character's title remain clear.
+  // Stay strictly inside Character's column below its header/Level lines so nothing floats outside the window.
   const insideWidthLimit = Math.max(40, Math.floor(panelRect.width - 12));
   const finalWidth = Math.min(bw, insideWidthLimit);
   const insideLeft = panelRect.width >= finalWidth + 12

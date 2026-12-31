@@ -2,7 +2,7 @@
 // CMyInventory and CStorageInventory: the equipment slots and the 8 x 8 bag, the vault's 8 x 15
 // grid, the money, and moving items by clicking an item to pick it up and clicking where it goes.
 
-import { translate } from '../i18n.js';
+import { currentLanguage, translate } from '../i18n.js';
 import { addWebStyle, openDocument, prepareDocument, syncDockedRightClearance } from './rml.js';
 import type { RmlDocument, RmlModel } from './rml.js';
 import { dismissConfirm, showConfirm } from './gameDialogs.js';
@@ -613,6 +613,9 @@ export class InventoryWindow extends ItemWindow<InventoryModel> {
   }
 
   private syncSocketLabel(): void {
+    const vi = currentLanguage() === 'vi';
+    const isClassic = realmFeatures().isClassic;
+    this.model.set_option_label = isClassic ? '' : (vi ? 'Dòng bộ thần' : 'Set Option');
     const show = realmFeatures().sockets;
     const hover = this.doc?.$('#socket_option_label');
     if (hover) hover.style.display = show ? '' : 'none';
@@ -621,7 +624,9 @@ export class InventoryWindow extends ItemWindow<InventoryModel> {
         label.style.display = show ? '' : 'none';
       }
     }
-    if (!show) {
+    if (show) {
+      this.model.socket_option_label = vi ? 'Dòng Socket' : 'Socket Option';
+    } else {
       this.model.socket_option_label = '';
       this.model.socket_option_active = false;
     }
