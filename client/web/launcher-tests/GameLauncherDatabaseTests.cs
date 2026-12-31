@@ -110,17 +110,17 @@ public class GameLauncherDatabaseTests
     }
 
     [Test]
-    public void TryRemoveStalePostmasterPid_RemovesDeadOrForeignPid_KeepsLivePostgresPid()
+    public void TryRemoveStalePostmasterPid_RemovesOnlyForeignPid_KeepsDeadOrPostgresPid()
     {
         var dir = Path.Combine(Path.GetTempPath(), "hnmo-pid-test-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         var pidFile = Path.Combine(dir, "postmaster.pid");
         try
         {
-            // 1. Dead PID (no live process): safely removed.
+            // 1. Dead PID (no live process): MUST be kept (not removed blindly).
             File.WriteAllText(pidFile, "99999\n5432\n");
-            Assert.That(GameLauncher.TryRemoveStalePostmasterPid(dir, probeProcess: _ => (false, null)), Is.True);
-            Assert.That(File.Exists(pidFile), Is.False);
+            Assert.That(GameLauncher.TryRemoveStalePostmasterPid(dir, probeProcess: _ => (false, null)), Is.False);
+            Assert.That(File.Exists(pidFile), Is.True);
 
             // 2. PID reused by an unrelated process: safely removed.
             File.WriteAllText(pidFile, "4321\n5432\n");

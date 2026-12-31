@@ -7402,9 +7402,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             var (exists, name) = probeProcess is not null ? probeProcess(id) : ProbeLiveProcess(id);
             if (!exists)
             {
-                log?.LogInformation("The database's old process number {ProcessId} is no longer running; the stale postmaster.pid is removed.", id);
-                File.Delete(pidFile);
-                return true;
+                return false;
             }
 
             if (string.IsNullOrEmpty(name)

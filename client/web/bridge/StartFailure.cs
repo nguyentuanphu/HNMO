@@ -47,7 +47,7 @@ internal static class StartFailure
     /// <param name="utcNow">The time.</param>
     internal static void Report(string saveDir, string fallbackPath, Exception error, DateTimeOffset utcNow)
     {
-        var (en, vi) = Explain(error, saveDir) ?? ($"HNMO stopped because of an error: {error.Message}", $"HNMO dừng vì gặp lỗi: {error.Message}");
+        var (en, vi) = Explain(error, saveDir, ReadDatabasePort(saveDir)) ?? ($"HNMO stopped because of an error: {error.Message}", $"HNMO dừng vì gặp lỗi: {error.Message}");
         var logs = Path.Combine(saveDir, "logs");
         Try(() =>
         {
@@ -73,9 +73,11 @@ internal static class StartFailure
     /// </summary>
     /// <param name="error">The error.</param>
     /// <param name="folder">The folder HNMO writes to.</param>
+    /// <param name="databasePort">Configured PostgreSQL port (reads from <c>hnmo-settings.json</c> when omitted).</param>
     /// <returns>The text in English and Vietnamese, or <c>null</c> for any other error.</returns>
-    internal static (string En, string Vi)? Explain(Exception error, string folder)
+    internal static (string En, string Vi)? Explain(Exception error, string folder, int? databasePort = null)
     {
+        var port = databasePort ?? ReadDatabasePort(folder);
         for (var ex = error; ex is not null; ex = ex.InnerException)
         {
             if (IsDiskFull(ex))
@@ -86,20 +88,20 @@ internal static class StartFailure
 
             if (IsWindowsAdminRefusal(ex))
             {
-                return ("HNMO was started as Windows Administrator or SYSTEM, which PostgreSQL 16 refuses for security. Close HNMO and open it normally as a standard Windows user (without 'Run as administrator').",
-                    "HNMO đang chạy bằng quyền Administrator hoặc SYSTEM của Windows, nên PostgreSQL 16 từ chối khởi động để bảo mật. Hãy đóng HNMO và mở lại bằng tài khoản Windows thông thường (không chọn 'Run as administrator').");
+                return ("HNMO was started as Windows Administrator or SYSTEM, which PostgreSQL refuses. Close HNMO and open it normally as a standard Windows user (without 'Run as administrator').",
+                    "HNMO đang chạy bằng quyền Administrator hoặc SYSTEM của Windows, nên PostgreSQL từ chối khởi động. Hãy đóng HNMO và mở lại bằng tài khoản Windows thông thường (không chọn 'Run as administrator').");
             }
 
             if (IsStalePostmasterPid(ex))
             {
-                return ("PostgreSQL 16 found a leftover lock file (postmaster.pid). Close any old postgres.exe, remove stale postmaster.pid if no PostgreSQL process is alive, and start HNMO again.",
-                    "PostgreSQL 16 phát hiện tệp khóa cũ (postmaster.pid). Hãy tắt postgres.exe cũ nếu có, xóa postmaster.pid cũ khi không còn tiến trình PostgreSQL nào chạy, rồi mở lại HNMO.");
+                return ("The database found a leftover lock file (postmaster.pid). Restart the computer, then start HNMO again.",
+                    "Cơ sở dữ liệu phát hiện tệp khóa cũ (postmaster.pid). Hãy khởi động lại máy tính, rồi mở lại HNMO.");
             }
 
-            if (IsPostgresPortBindFailure(ex))
+            if (IsPostgresPortBindFailure(ex, port))
             {
-                return ("PostgreSQL 16 could not be reached or could not bind 127.0.0.1:55432. Check save/logs/database.log and save/logs/launcher.log, close any leftover postgres.exe, or change DatabasePort in save/hnmo-settings.json.",
-                    "Không kết nối được hoặc không mở được PostgreSQL 16 trên 127.0.0.1:55432. Hãy kiểm tra save/logs/database.log và save/logs/launcher.log, tắt postgres.exe còn sót hoặc đổi DatabasePort trong save/hnmo-settings.json.");
+                return ($"The database could not start or be reached on 127.0.0.1:{port}. Close any leftover postgres.exe, or change DatabasePort in save/hnmo-settings.json.",
+                    $"Không mở được hoặc không kết nối được cơ sở dữ liệu trên 127.0.0.1:{port}. Hãy tắt postgres.exe còn sót hoặc đổi DatabasePort trong save/hnmo-settings.json.");
             }
 
             if (IsAccessDenied(ex))
@@ -132,9 +134,38 @@ internal static class StartFailure
         && (ex.Message.Contains("already exists", StringComparison.OrdinalIgnoreCase)
             || ex.Message.Contains("another postmaster", StringComparison.OrdinalIgnoreCase));
 
-    private static bool IsPostgresPortBindFailure(Exception ex) =>
-        ex.Message.Contains("127.0.0.1:55432", StringComparison.OrdinalIgnoreCase)
-        || ex.Message.Contains("could not bind IPv4 address", StringComparison.OrdinalIgnoreCase);
+    private static bool IsPostgresPortBindFailure(Exception ex, int databasePort) =>
+        ex.Message.Contains("could not bind IPv4 address", StringComparison.OrdinalIgnoreCase)
+        || (ex.Message.Contains($"127.0.0.1:{databasePort}", StringComparison.OrdinalIgnoreCase)
+            && (ex.Message.Contains("FATAL:", StringComparison.OrdinalIgnoreCase)
+                || ex.Message.Contains("could not bind", StringComparison.OrdinalIgnoreCase)
+                || ex.Message.Contains("SocketException", StringComparison.OrdinalIgnoreCase)
+                || ex.Message.Contains("refused", StringComparison.OrdinalIgnoreCase)
+                || ex.Message.Contains("failed", StringComparison.OrdinalIgnoreCase)));
+
+    private static int ReadDatabasePort(string saveDir)
+    {
+        try
+        {
+            var settingsFile = Path.Combine(saveDir, "hnmo-settings.json");
+            if (File.Exists(settingsFile))
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(settingsFile));
+                if (doc.RootElement.TryGetProperty("DatabasePort", out var dp)
+                    && dp.TryGetInt32(out var port)
+                    && port is >= 1 and <= 65535)
+                {
+                    return port;
+                }
+            }
+        }
+        catch
+        {
+            // Fall back to default port.
+        }
+
+        return 55432;
+    }
 
     private static bool IsAccessDenied(Exception ex) => ex is UnauthorizedAccessException
         || ex is Win32Exception { NativeErrorCode: 5 or 13 }
