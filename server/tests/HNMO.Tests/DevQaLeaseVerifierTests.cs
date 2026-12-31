@@ -7,6 +7,7 @@ namespace HNMO.Tests;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using HNMO.GameLogic.DevQa;
 using HNMO.Integrity;
@@ -318,6 +319,47 @@ public class DevQaLeaseVerifierTests
         {
             BridgeRuntimeFeaturePolicy.ClearCachedPoliciesForTests();
             Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    /// <summary>A broken envelope is refused; it never raises an exception, also when single fields have another type.</summary>
+    [Test]
+    public void BrokenEnvelopesAreRefusedWithoutAnException()
+    {
+        var (priv, pub) = TestEd25519Helper.GenerateKeyPair();
+        var env = Encoding.UTF8.GetString(TestEd25519Helper.SignEnvelope(DevQaLeaseVerifier.Domain, DevQaLeaseVerifier.DomainPrefix, "hub-ed25519-2026-q4", 1, CreateValidPayload(), priv));
+        Assert.That(DevQaLeaseVerifier.Verify(Encoding.UTF8.GetBytes(env), CreateValidContext(pub)).IsValid, Is.True, "test setup");
+        string[] values = ["null", "true", "-1", "1e999", "\"\"", "\"1\"", "\"\\ud800\"", "[]", "{}", new string('[', 80) + new string(']', 80)];
+        using var document = System.Text.Json.JsonDocument.Parse(env);
+        var fields = document.RootElement.EnumerateObject().Concat(document.RootElement.GetProperty("payload").EnumerateObject());
+        foreach (var field in fields.Select(f => $"\"{f.Name}\":{f.Value.GetRawText()}"))
+        {
+            Assert.That(env, Does.Contain(field), "test setup");
+            foreach (var value in values)
+            {
+                Check(Encoding.UTF8.GetBytes(env.Replace(field, field[..(field.IndexOf(':') + 1)] + value, StringComparison.Ordinal)));
+            }
+        }
+
+        var random = new Random(1);
+        for (var i = 0; i < 20_000; i++)
+        {
+            var bytes = Encoding.UTF8.GetBytes(env);
+            var changes = random.Next(1, 4);
+            for (var c = 0; c < changes; c++)
+            {
+                bytes[random.Next(bytes.Length)] = (byte)random.Next(256);
+            }
+
+            Check(random.Next(4) == 0 ? bytes.AsSpan(0, random.Next(bytes.Length)).ToArray() : bytes);
+        }
+
+        void Check(byte[] bytes)
+        {
+            var text = Encoding.UTF8.GetString(bytes);
+            DevQaLeaseValidationResult? result = null;
+            Assert.That(() => result = DevQaLeaseVerifier.Verify(bytes, CreateValidContext(pub)), Throws.Nothing, text);
+            Assert.That(!result!.IsValid || result.Payload is { Nonce: "q_3c91f0a8e2b74d61", Revision: 4, MaxVisibleBots: 5, MaxSwarmBots: 50, Revoked: false }, text);
         }
     }
 

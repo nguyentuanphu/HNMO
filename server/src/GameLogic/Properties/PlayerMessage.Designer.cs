@@ -232,6 +232,15 @@ namespace HNMO.GameLogic.Properties {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to This character can't enter the game because its saved data has a fault. Please tell the host of the server..
+        /// </summary>
+        public static string CharacterCannotEnterWorld {
+            get {
+                return ResourceManager.GetString("CharacterCannotEnterWorld", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to The connection to the database was interrupted; please log in again..
         /// </summary>
         public static string DatabaseInterruptedLogInAgain {

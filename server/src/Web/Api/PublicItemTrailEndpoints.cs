@@ -44,9 +44,13 @@ public static class PublicItemTrailEndpoints
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        services.TryAddSingleton<IPublicItemTrailConfigStore, InMemoryPublicItemTrailConfigStore>();
+        services.TryAddSingleton<IPublicItemTrailConfigStore>(_ => new HNMO.GameLogic.LiveReload.PersistedPublicItemTrailConfigStore());
         services.TryAddSingleton<PublicItemTrailWriter>(sp =>
-            new PublicItemTrailWriter(configStore: sp.GetRequiredService<IPublicItemTrailConfigStore>()));
+        {
+            var writer = new PublicItemTrailWriter(configStore: sp.GetRequiredService<IPublicItemTrailConfigStore>());
+            PublicItemTrailWriter.ConfigureDefault(writer);
+            return writer;
+        });
         services.TryAddSingleton<PublicItemTrailRateLimiter>();
         return services;
     }

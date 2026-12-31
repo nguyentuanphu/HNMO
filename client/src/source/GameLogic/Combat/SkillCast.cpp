@@ -126,28 +126,21 @@ bool SkillWarrior(CHARACTER* c, ITEM* p)
         if (o->CurrentAction >= MONSTER01_ATTACK1 && o->CurrentAction <= MONSTER01_ATTACK2) return false;
     }
     auto Skill = CharacterAttribute->Skill[g_MovementSkill.m_iSkill];
-    if (Skill == AT_SKILL_RIDER
-        || Skill == AT_SKILL_FIRE_SLASH
-        || Skill == AT_SKILL_FIRE_SLASH_STR
-        || Skill == AT_SKILL_TWISTING_SLASH
-        || Skill == AT_SKILL_TWISTING_SLASH_STR
-        || Skill == AT_SKILL_TWISTING_SLASH_STR_MG
-        || Skill == AT_SKILL_TWISTING_SLASH_MASTERY
-        || Skill == AT_SKILL_DEATHSTAB
-        || Skill == AT_SKILL_DEATHSTAB_STR
-        || (Skill == AT_SKILL_IMPALE && GameLogic::Items::IsRideableMountModel(Hero->Helper.Type))
-        || Skill == AT_SKILL_FORCE
-        || Skill == AT_SKILL_FORCE_WAVE
-        || Skill == AT_SKILL_FORCE_WAVE_STR
-        || Skill == AT_SKILL_FIREBURST
-        || Skill == AT_SKILL_FIREBURST_STR
-        || Skill == AT_SKILL_FIREBURST_MASTERY
-        || Skill == AT_SKILL_RUSH
-        || Skill == AT_SKILL_SPIRAL_SLASH
-        || Skill == AT_SKILL_SPACE_SPLIT
+    const auto baseSkill = gSkillManager.MasterSkillToBaseSkillIndex(Skill);
+    if (baseSkill == AT_SKILL_RIDER
+        || baseSkill == AT_SKILL_FIRE_SLASH
+        || baseSkill == AT_SKILL_TWISTING_SLASH
+        || baseSkill == AT_SKILL_DEATHSTAB
+        || (baseSkill == AT_SKILL_IMPALE && GameLogic::Items::IsRideableMountModel(Hero->Helper.Type))
+        || baseSkill == AT_SKILL_FORCE
+        || baseSkill == AT_SKILL_FORCE_WAVE
+        || baseSkill == AT_SKILL_FIREBURST
+        || baseSkill == AT_SKILL_RUSH
+        || baseSkill == AT_SKILL_SPIRAL_SLASH
+        || baseSkill == AT_SKILL_SPACE_SPLIT
         )
     {
-        switch (Skill)
+        switch (baseSkill)
         {
         case AT_SKILL_IMPALE:
             if (!(o->Type == MODEL_PLAYER && GameLogic::Items::IsSpearModel(Hero->Weapon[0].Type)))
@@ -156,7 +149,6 @@ bool SkillWarrior(CHARACTER* c, ITEM* p)
             }
             break;
         case AT_SKILL_DEATHSTAB:
-        case AT_SKILL_DEATHSTAB_STR:
             if (!(Hero->Weapon[0].Type != -1 && !GameLogic::Items::IsStaffOrBookModel(Hero->Weapon[0].Type)))
             {
                 return false;
@@ -199,7 +191,6 @@ bool SkillWarrior(CHARACTER* c, ITEM* p)
     }
 
 
-    auto baseSkill = gSkillManager.MasterSkillToBaseSkillIndex(Skill);
     bool Success = false;
     for (int i = 0; i < p->SpecialNum; i++)
     {
@@ -473,18 +464,18 @@ void UseSkillWarrior(CHARACTER* c, OBJECT* o)
 void UseSkillWizard(CHARACTER* c, OBJECT* o)
 {
     auto Skill = CharacterAttribute->Skill[g_MovementSkill.m_iSkill];
+    const auto baseSkill = gSkillManager.MasterSkillToBaseSkillIndex(static_cast<ActionSkillType>(Skill));
 
-    switch (Skill)
+    switch (baseSkill)
     {
     case AT_SKILL_IMPALE:
     case AT_SKILL_DEATHSTAB:
-    case AT_SKILL_DEATHSTAB_STR:
         return;
     default:
         break;
     }
 
-    if (Skill == AT_SKILL_DEATH_CANNON)
+    if (baseSkill == AT_SKILL_DEATH_CANNON)
     {
         if (!GameLogic::Items::IsStaffOrBookModel(Hero->Weapon[0].Type))
             return;
@@ -502,7 +493,7 @@ void UseSkillWizard(CHARACTER* c, OBJECT* o)
         TKey = getTargetCharacterKey(c, g_MovementSkill.m_iTarget);
     }
 
-    switch (Skill)
+    switch (baseSkill)
     {
     case AT_SKILL_POISON:
     case AT_SKILL_POISON_STR:
@@ -547,6 +538,7 @@ void UseSkillElf(CHARACTER* c, OBJECT* o)
 {
     LetHeroStop();
     int Skill = CharacterAttribute->Skill[g_MovementSkill.m_iSkill];
+    const auto baseSkill = gSkillManager.MasterSkillToBaseSkillIndex(static_cast<ActionSkillType>(Skill));
 
     if (g_MovementSkill.m_iTarget >= 0 && g_MovementSkill.m_iTarget < MAX_CHARACTERS_CLIENT)
     {
@@ -560,7 +552,7 @@ void UseSkillElf(CHARACTER* c, OBJECT* o)
         TKey = getTargetCharacterKey(c, g_MovementSkill.m_iTarget);
     }
 
-    switch (Skill)
+    switch (baseSkill)
     {
     case AT_SKILL_HEALING:
     case AT_SKILL_HEALING_STR:
@@ -605,15 +597,15 @@ void UseSkillElf(CHARACTER* c, OBJECT* o)
 void UseSkillSummon(CHARACTER* pCha, OBJECT* pObj)
 {
     int iSkill = CharacterAttribute->Skill[g_MovementSkill.m_iSkill];
+    const auto baseSkill = gSkillManager.MasterSkillToBaseSkillIndex(static_cast<ActionSkillType>(iSkill));
 
-    switch (iSkill)
+    switch (baseSkill)
     {
     case AT_SKILL_ALICE_DRAINLIFE:
-    case AT_SKILL_ALICE_DRAINLIFE_STR:
     case AT_SKILL_ALICE_LIGHTNINGORB:
     {
         LetHeroStop();
-        if (iSkill == AT_SKILL_ALICE_DRAINLIFE || iSkill == AT_SKILL_ALICE_DRAINLIFE_STR)
+        if (baseSkill == AT_SKILL_ALICE_DRAINLIFE)
         {
             SetRiderAwareAction(pCha, PLAYER_SKILL_DRAIN_LIFE, PLAYER_SKILL_DRAIN_LIFE_FENRIR,
                                 PLAYER_SKILL_DRAIN_LIFE_UNI, PLAYER_SKILL_DRAIN_LIFE_DINO);
@@ -677,7 +669,14 @@ void UseSkillSummon(CHARACTER* pCha, OBJECT* pObj)
     case AT_SKILL_ALICE_WEAKNESS:
     case AT_SKILL_ALICE_ENERVATION:
         LetHeroStop();
-        SendRequestMagicContinue(iSkill, pCha->PositionX, pCha->PositionY, (BYTE)(pObj->Angle[2] / 360.f * 256.f), 0, 0, 0xffff, 0);
+        if (g_MovementSkill.m_iTarget >= 0 && g_MovementSkill.m_iTarget < MAX_CHARACTERS_CLIENT)
+        {
+            VectorCopy(CharactersClient[g_MovementSkill.m_iTarget].Object.Position, pCha->TargetPosition);
+        }
+        pObj->Angle[2] = CreateAngle2D(pObj->Position, pCha->TargetPosition);
+        SendRequestMagicContinue(iSkill, static_cast<BYTE>(pCha->TargetPosition[0] / TERRAIN_SCALE),
+                                 static_cast<BYTE>(pCha->TargetPosition[1] / TERRAIN_SCALE),
+                                 (BYTE)(pObj->Angle[2] / 360.f * 256.f), 0, 0, 0xffff, 0);
         SetRiderAwareAction(pCha, PLAYER_SKILL_SLEEP, PLAYER_SKILL_SLEEP_FENRIR, PLAYER_SKILL_SLEEP_UNI,
                             PLAYER_SKILL_SLEEP_DINO);
         break;
@@ -692,6 +691,7 @@ void UseSkillRagefighter(CHARACTER* pCha, OBJECT* pObj)
     std::optional<Audio::ScopedSoundPlace> casterPlace;
     Audio::PlaceCharacter(casterPlace, *pCha);
     int iSkill = g_MovementSkill.m_bMagic ? CharacterAttribute->Skill[g_MovementSkill.m_iSkill] : g_MovementSkill.m_iSkill;
+    const auto baseSkill = gSkillManager.MasterSkillToBaseSkillIndex(static_cast<ActionSkillType>(iSkill));
 
     ITEM* pLeftRing = &CharacterMachine->Equipment[EQUIPMENT_RING_LEFT];
     ITEM* pRightRing = &CharacterMachine->Equipment[EQUIPMENT_RING_RIGHT];
@@ -714,11 +714,9 @@ void UseSkillRagefighter(CHARACTER* pCha, OBJECT* pObj)
         SetAttackSpeed();
     }
 
-    switch (iSkill)
+    switch (baseSkill)
     {
     case AT_SKILL_KILLING_BLOW:
-    case AT_SKILL_KILLING_BLOW_STR:
-    case AT_SKILL_KILLING_BLOW_MASTERY:
     case AT_SKILL_OCCUPY:
     {
         WORD wTargetKey = 0;
@@ -733,7 +731,7 @@ void UseSkillRagefighter(CHARACTER* pCha, OBJECT* pObj)
         BYTE TargetPosX = (BYTE)(pCha->TargetPosition[0] / TERRAIN_SCALE);
         BYTE TargetPosY = (BYTE)(pCha->TargetPosition[1] / TERRAIN_SCALE);
 
-        if ((gMapManager.InBloodCastle()) || iSkill == AT_SKILL_OCCUPY
+        if ((gMapManager.InBloodCastle()) || baseSkill == AT_SKILL_OCCUPY
             || (g_MovementSkill.m_iTarget >= 0 && g_MovementSkill.m_iTarget < MAX_CHARACTERS_CLIENT && (
                CharactersClient[g_MovementSkill.m_iTarget].MonsterIndex == MONSTER_CASTLE_GATE1
             || CharactersClient[g_MovementSkill.m_iTarget].MonsterIndex == MONSTER_GUARDIAN_STATUE
@@ -855,7 +853,6 @@ void UseSkillRagefighter(CHARACTER* pCha, OBJECT* pObj)
     }
     break;
     case AT_SKILL_DRAGON_ROAR:
-    case AT_SKILL_DRAGON_ROAR_STR:
     {
         BYTE angle = (BYTE)((((pObj->Angle[2] + 180.f) / 360.f) * 255.f));
         WORD TKey = 0xffff;
@@ -870,12 +867,27 @@ void UseSkillRagefighter(CHARACTER* pCha, OBJECT* pObj)
         g_CMonkSystem.RageCreateEffect(pObj, iSkill);
     }
     break;
+    case AT_SKILL_PHOENIX_SHOT:
+    {
+        pObj->Angle[2] = CreateAngle2D(pObj->Position, pCha->TargetPosition);
+        const int targetTileX = static_cast<int>(pCha->TargetPosition[0] / TERRAIN_SCALE);
+        const int targetTileY = static_cast<int>(pCha->TargetPosition[1] / TERRAIN_SCALE);
+        BYTE angle = (BYTE)((((pObj->Angle[2] + 180.f) / 360.f) * 255.f));
+        WORD TKey = 0xffff;
+        if (g_MovementSkill.m_iTarget >= 0 && g_MovementSkill.m_iTarget < MAX_CHARACTERS_CLIENT)
+        {
+            TKey = CharactersClient[g_MovementSkill.m_iTarget].Key;
+        }
+        BYTE byValue = GetDestValue((pCha->PositionX), (pCha->PositionY), targetTileX, targetTileY);
+        SendRequestMagicContinue(iSkill, pCha->PositionX, pCha->PositionY, ((pObj->Angle[2] / 360.f) * 255), byValue, angle, TKey, 0);
+
+        pObj->m_sTargetIndex = g_MovementSkill.m_iTarget;
+        g_CMonkSystem.RageCreateEffect(pObj, iSkill);
+    }
+    break;
     case AT_SKILL_ATT_UP_OURFORCES:
     case AT_SKILL_HP_UP_OURFORCES:
-    case AT_SKILL_HP_UP_OURFORCES_STR:
     case AT_SKILL_DEF_UP_OURFORCES:
-    case AT_SKILL_DEF_UP_OURFORCES_STR:
-    case AT_SKILL_DEF_UP_OURFORCES_MASTERY:
     {
         SendRequestMagic(iSkill, HeroKey);
         const int footAction = rand_fps_check(2) ? PLAYER_SKILL_ATT_UP_OURFORCES : PLAYER_SKILL_HP_UP_OURFORCES;
@@ -952,7 +964,8 @@ void AttackRagefighter(CHARACTER* pCha, int nSkill, float fDistance)
 
     if (bSuccess)
     {
-        switch (nSkill)
+        const auto baseSkill = gSkillManager.MasterSkillToBaseSkillIndex(static_cast<ActionSkillType>(nSkill));
+        switch (baseSkill)
         {
         case AT_SKILL_KILLING_BLOW:
         case AT_SKILL_KILLING_BLOW_STR:
@@ -999,9 +1012,36 @@ void AttackRagefighter(CHARACTER* pCha, int nSkill, float fDistance)
         }
         break;
         case AT_SKILL_DARKSIDE:
-        case AT_SKILL_DARKSIDE_STR:
-            UseSkillRagefighter(pCha, pObj);
-            break;
+        {
+            if (SelectedCharacter >= 0 && SelectedCharacter < MAX_CHARACTERS_CLIENT &&
+                CharactersClient[SelectedCharacter].Dead == 0)
+            {
+                pCha->TargetCharacter = SelectedCharacter;
+                TargetX = static_cast<int>(CharactersClient[SelectedCharacter].Object.Position[0] / TERRAIN_SCALE);
+                TargetY = static_cast<int>(CharactersClient[SelectedCharacter].Object.Position[1] / TERRAIN_SCALE);
+
+                if (bCheckAttack)
+                {
+                    fDistance = gSkillManager.GetSkillDistance(nSkill, pCha) * 1.2f;
+                    if (CheckTile(pCha, pObj, fDistance) && !pCha->SafeZone)
+                    {
+                        if (CheckWall((pCha->PositionX), (pCha->PositionY), TargetX, TargetY))
+                            UseSkillRagefighter(pCha, pObj);
+                    }
+                    else if (PathFinding2(pCha->PositionX, pCha->PositionY, TargetX, TargetY, &pCha->Path, fDistance))
+                    {
+                        pCha->Movement = true;
+                        pCha->MovementType = MOVEMENT_SKILL;
+                        SendMove(pCha, pObj);
+                    }
+                }
+            }
+            else if (CheckTile(pCha, pObj, fDistance * 1.2f) && !pCha->SafeZone)
+            {
+                UseSkillRagefighter(pCha, pObj);
+            }
+        }
+        break;
         case AT_SKILL_ATT_UP_OURFORCES:
         case AT_SKILL_HP_UP_OURFORCES:
         case AT_SKILL_HP_UP_OURFORCES_STR:
@@ -1065,19 +1105,23 @@ bool IsActiveSkillPose(int action)
 
 int ActiveRageSkill(const CHARACTER* pCha)
 {
+    int skill = 0;
     if (pCha->Skill != 0)
     {
-        return pCha->Skill;
+        skill = pCha->Skill;
     }
-    if (g_MovementSkill.m_bMagic)
+    else if (g_MovementSkill.m_bMagic)
     {
         if (CharacterAttribute != nullptr && g_MovementSkill.m_iSkill >= 0 && g_MovementSkill.m_iSkill < MAX_MAGIC)
         {
-            return CharacterAttribute->Skill[g_MovementSkill.m_iSkill];
+            skill = CharacterAttribute->Skill[g_MovementSkill.m_iSkill];
         }
-        return 0;
     }
-    return g_MovementSkill.m_iSkill;
+    else
+    {
+        skill = g_MovementSkill.m_iSkill;
+    }
+    return static_cast<int>(gSkillManager.MasterSkillToBaseSkillIndex(static_cast<ActionSkillType>(skill)));
 }
 
 bool IsBeastUppercutSkill(int skill)
