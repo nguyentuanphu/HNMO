@@ -19,9 +19,9 @@ public sealed class NpcBuyBackSettings
     [Display(Name = nameof(PlugInResources.NpcBuyBackConfig_Enabled_Name), Description = nameof(PlugInResources.NpcBuyBackConfig_Enabled_Description), ResourceType = typeof(PlugInResources))]
     public bool Enabled { get; set; } = true;
 
-    /// <summary>Gets or sets a value indicating whether Classic 0.97d opts in.</summary>
+    /// <summary>Gets or sets a value indicating whether Classic 0.97d opts in (default <see langword="false"/>).</summary>
     [Display(Name = nameof(PlugInResources.NpcBuyBackConfig_ClassicOptIn_Name), Description = nameof(PlugInResources.NpcBuyBackConfig_ClassicOptIn_Description), ResourceType = typeof(PlugInResources))]
-    public bool ClassicOptIn { get; set; } = true;
+    public bool ClassicOptIn { get; set; } = false;
 
     /// <summary>Gets or sets maximum recently sold items retained per character.</summary>
     [Range(1, 50)]

@@ -278,6 +278,31 @@ public class NpcBuyBackTests
         Assert.That(NpcBuyBackService.Shared.ListActive(player), Is.Empty);
     }
 
+    /// <summary>
+    /// Classic 0.97d starts OFF by default while non-Classic realms start ON, and 1.0.9 upgrades without an active
+    /// <see cref="NpcBuyBackFeaturePlugIn"/> fail closed OFF on every realm.
+    /// </summary>
+    [Test]
+    public void DefaultsStartOffOnClassicAndFailClosedOnUpgrade()
+    {
+        var defaults = new NpcBuyBackSettings().ToConfig();
+        Assert.Multiple(() =>
+        {
+            Assert.That(defaults.Enabled, Is.True);
+            Assert.That(defaults.ClassicOptIn, Is.False);
+            Assert.That(defaults.IsActiveForRealm(isClassic: false), Is.True);
+            Assert.That(defaults.IsActiveForRealm(isClassic: true), Is.False);
+        });
+
+        var upgradeEffective = NpcBuyBackService.Shared.GetEffectiveConfig(gameContext: null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(upgradeEffective.Enabled, Is.False);
+            Assert.That(upgradeEffective.IsActiveForRealm(isClassic: false), Is.False);
+            Assert.That(upgradeEffective.IsActiveForRealm(isClassic: true), Is.False);
+        });
+    }
+
     private static NonPlayerCharacter CreateMerchant(short npcNumber)
     {
         var store = new Mock<ItemStorage>();
