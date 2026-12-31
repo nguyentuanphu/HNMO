@@ -78,25 +78,29 @@ namespace
             if (skill <= 0)
                 continue;
             const bool isBuff = SkillAttribute && SkillAttribute[skill].SkillUseType == SKILL_USE_TYPE_BRAND;
-            if (isBuff == buff)
-                return skill;
+            if (isBuff != buff)
+                continue;
+            // R20: never pick healing or defense-only skills as the attack skill.
+            if (!buff && (CMuHelperSkillPicker::IsHealingSkill(skill) || CMuHelperSkillPicker::IsDefenseSkill(skill)))
+                continue;
+            return skill;
         }
         return 0;
     }
 
     void PopulateConfigLabels(MuHelperConfigLabels& l)
     {
-        l.title = Narrow(I18N::Game::OfficialMUHelper);
+        l.title = Tx("Auto Play", "Tự động chơi");
         l.tabHunting = Tx("Combat", "Chiến đấu");
         l.tabRecovery = Tx("Recovery", "Hồi phục");
-        l.tabObtain = Tx("Obtain", "Nhặt đồ");
-        l.tabUltimate = Tx("Ultimate", "Ultimate");
-        l.tabPresets = Tx("Presets", "Cài đặt");
+        l.tabObtain = Tx("Pick up", "Nhặt đồ");
+        l.tabUltimate = Tx("Advanced", "Nâng cao");
+        l.tabPresets = Tx("Presets", "Mẫu lưu");
         l.secCombat = Tx("Combat & Skills", "Chiến đấu & Kỹ năng");
         l.secBuffs = Tx("Buffs & Party", "Hỗ trợ & Nhóm");
         l.secRecovery = Tx("Recovery & Survival", "Hồi phục & Sinh tồn");
         l.secLoot = Tx("Loot & Obtain", "Nhặt đồ & Sửa");
-        l.secPatrol = Tx("Ultimate & Off-Level", "Ultimate & Off-Level");
+        l.secPatrol = Tx("Advanced", "Nâng cao");
         l.secHud = Tx("Session Stats", "Thống kê");
         l.presetTrainSolo = Tx("Train Solo", "Train Solo");
         l.presetPartyBuff = Tx("Party Buff", "Party Buff");
@@ -150,8 +154,8 @@ namespace
         l.autoDefend = Tx("Auto-defend when attacked", "Tự phản công khi bị đánh");
         l.add = Narrow(I18N::Game::Add);
         l.remove = Narrow(I18N::Game::Delete);
-        l.save = Narrow(I18N::Game::SaveSetting);
-        l.init = Narrow(I18N::Game::Initialization);
+        l.save = Tx("Save", "Lưu");
+        l.init = Tx("Reset", "Đặt lại");
         l.closeTip = Narrow(I18N::Game::Close388);
         l.extrasBagFull = Tx("Back to town when bag is full", "Về thành khi túi đồ đầy");
         l.extrasOutPotions = Tx("Back to town when out of potions", "Về thành khi hết Bình Máu");
@@ -185,7 +189,7 @@ namespace
         l.statZen = Tx("Zen gained", "Zen nhận được");
         l.statTrips = Tx("Town trips", "Số lần về thành");
         l.uapResetStats = Tx("Reset Stats", "Đặt lại thống kê");
-        l.uapAutopick = Tx("Auto-Pick Best Skills", "Tự chọn kỹ năng tốt nhất");
+        l.uapAutopick = Tx("Auto-pick best skills", "Tự chọn kỹ năng tốt nhất");
         l.policyDisabledNotice = Tx("Ultimate & Off-Level features follow host server policy.",
                                     "Tính năng Ultimate & Off-Level tuân theo cấu hình máy chủ.");
         l.offlevelButton = Tx("Start Offline Leveling (/offlevel)", "Bật Cày Offline (/offlevel)");
@@ -366,69 +370,6 @@ float CMuHelperConfigWindow::GetKeyEventOrder()
     return 3.4f;
 }
 
-void CMuHelperConfigWindow::OnHnmoToggle(const Rml::String& key)
-{
-    auto& state = MUHelper::HnmoState();
-    const auto& pol = state.Policy();
-    auto& s = state.Settings();
-    s.showUltimateHud = false;
-
-    if (key == "return_bag_full")
-    {
-        if (pol.enabled && pol.extrasTown.allowed) s.returnWhenBagFull = !s.returnWhenBagFull;
-    }
-    else if (key == "return_out_potions")
-    {
-        if (pol.enabled && pol.extrasTown.allowed) s.returnWhenOutOfPotions = !s.returnWhenOutOfPotions;
-    }
-    else if (key == "sell_junk")
-    {
-        if (pol.enabled && pol.extrasTown.allowed) s.sellJunk = !s.sellJunk;
-    }
-    else if (key == "alert_death")
-    {
-        s.alertOnDeath = !s.alertOnDeath;
-    }
-    else if (key == "alert_bag_full")
-    {
-        s.alertOnBagFull = !s.alertOnBagFull;
-    }
-    else if (key == "use_mana")
-    {
-        if (pol.enabled && pol.manaSdPotions.allowed) s.useManaPotion = !s.useManaPotion;
-    }
-    else if (key == "use_sd")
-    {
-        if (pol.enabled && pol.manaSdPotions.allowed) s.useSdPotion = !s.useSdPotion;
-    }
-    else if (key == "auto_deposit_jewels")
-    {
-        if (pol.enabled && pol.jewelDeposit.allowed) s.autoDepositJewels = !s.autoDepositJewels;
-    }
-    else if (key == "prioritize_rare")
-    {
-        if (pol.enabled && pol.targetPriority.allowed) s.prioritizeRareDrops = !s.prioritizeRareDrops;
-    }
-    else if (key == "patrol_enabled")
-    {
-        if (pol.enabled && pol.patrol.allowed) s.patrolEnabled = !s.patrolEnabled;
-    }
-    else if (key == "auto_return_death")
-    {
-        if (pol.enabled && pol.survival.allowed) s.autoReturnAfterDeath = !s.autoReturnAfterDeath;
-    }
-    else if (key == "sparkle_guide")
-    {
-        if (pol.enabled && pol.sparkleGuide.allowed) s.sparkleGuide = !s.sparkleGuide;
-    }
-    else if (key == "boss_focus")
-    {
-        if (pol.enabled && pol.bossFocus.allowed) s.bossFocus = !s.bossFocus;
-    }
-
-    s.preset = MUHelper::UltimatePreset::Custom;
-}
-
 void CMuHelperConfigWindow::OnHnmoAction(const Rml::String& key)
 {
     auto& state = MUHelper::HnmoState();
@@ -436,14 +377,11 @@ void CMuHelperConfigWindow::OnHnmoAction(const Rml::String& key)
 
     if (key == "autopick_skills")
     {
-        for (int i = 0; i < MAX_SKILLS; ++i)
+        const int picked = PickFirstLearnedSkill(false);
+        if (picked > 0)
         {
-            if (CharacterAttribute && CharacterAttribute->Skill[i] > 0)
-            {
-                m_aiSelectedSkills[0] = CharacterAttribute->Skill[i];
-                UI::MuHelper::StagedConfig().aiSkill[0] = m_aiSelectedSkills[0];
-                break;
-            }
+            m_aiSelectedSkills[0] = picked;
+            UI::MuHelper::StagedConfig().aiSkill[0] = picked;
         }
     }
     else if (key == "reset_all_off")
@@ -528,14 +466,20 @@ void CMuHelperConfigWindow::ApplyQuickPreset(int presetIndex)
     const UI::MuHelper::ClassFeatures features = UI::MuHelper::ResolveClassFeatures(BaseClass());
     const bool comboAllowed = features.combo && !cs.IsClassicRealm();
 
-    ResetConfig(false);
+    // R20: keep player's other settings when applying a quick preset; only update preset-targeted fields.
     ConfigData& c = UI::MuHelper::StagedConfig();
-    const int attackSkill = PickFirstLearnedSkill(false);
-    const int buffSkill = PickFirstLearnedSkill(true);
-    if (attackSkill > 0)
-        c.aiSkill[0] = attackSkill;
-    if (buffSkill > 0)
-        c.aiBuff[0] = buffSkill;
+    if (c.aiSkill[0] <= 0)
+    {
+        const int attackSkill = PickFirstLearnedSkill(false);
+        if (attackSkill > 0)
+            c.aiSkill[0] = attackSkill;
+    }
+    if (c.aiBuff[0] <= 0)
+    {
+        const int buffSkill = PickFirstLearnedSkill(true);
+        if (buffSkill > 0)
+            c.aiBuff[0] = buffSkill;
+    }
 
     c.iHuntingRange = std::min(6, MaxHuntingRange);
     c.iObtainingRange = MaxObtainingRange;
@@ -594,8 +538,7 @@ void CMuHelperConfigWindow::ApplyQuickPreset(int presetIndex)
     if (pol.enabled && pol.presetsStats.allowed)
     {
         MUHelper::HnmoState().ApplyPreset(hnmoPreset);
-        MUHelper::HnmoState().Settings().preset = static_cast<MUHelper::UltimatePreset>(
-            std::clamp(presetIndex, 0, 3));
+        MUHelper::HnmoState().Settings().preset = hnmoPreset;
     }
 
     ApplyConfig();
@@ -1107,6 +1050,7 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     c.Bind("extra_items", &model.extraItems);
 
     auto hnmo = c.RegisterStruct<MuHelperHnmoModel>();
+    hnmo.RegisterMember("enabled", &MuHelperHnmoModel::enabled);
     hnmo.RegisterMember("tier_label", &MuHelperHnmoModel::tierLabel);
     hnmo.RegisterMember("preset", &MuHelperHnmoModel::preset);
     hnmo.RegisterMember("extras_town_allowed", &MuHelperHnmoModel::extrasTownAllowed);
@@ -1261,12 +1205,6 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
         {
             if (args.size() == 1)
                 SelectTab(args[0].Get<int>(0));
-        });
-    c.BindEventCallback("muhelper_hnmo_toggle",
-        [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
-        {
-            if (args.size() == 1)
-                OnHnmoToggle(args[0].Get<Rml::String>());
         });
     c.BindEventCallback("muhelper_hnmo_preset",
         [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
@@ -1493,6 +1431,7 @@ void CMuHelperConfigWindow::SyncRmlModel()
     SyncField(m_RmlView.Binder(), &MuHelperConfigRmlModel::policyFlags, "policy_flags", polFlags);
 
     MuHelperHnmoModel& hnmo = model.hnmo;
+    hnmo.enabled = pol.enabled;
     hnmo.tierLabel = !pol.enabled
         ? Tx("Disabled by server administrator", "Quản trị viên đã tắt")
         : (pol.vipLevel >= 2

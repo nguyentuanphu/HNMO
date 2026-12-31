@@ -98,6 +98,7 @@ namespace mu::ui::window
 
     struct MuHelperHnmoModel
     {
+        bool enabled = false;
         Rml::String tierLabel;
         int preset = 3;
         bool extrasTownAllowed = false;
@@ -227,7 +228,6 @@ namespace mu::ui::window
         void OnToggle(const Rml::String& key);
         void OnSkillSubCon(int skillIndex, int subIdx);
         void OnButton(const Rml::String& key);
-        void OnHnmoToggle(const Rml::String& key);
         void OnHnmoAction(const Rml::String& key);
         void OnSlotClick(int slot);
         void OnSlotClear(int slot);

@@ -16,7 +16,6 @@
 #include "UI/MuHelper/MuHelperConfigWindow.h"
 #include "UI/MuHelper/MuHelperDetailWindow.h"
 #include "UI/MuHelper/MuHelperShared.h"
-#include "UI/MuHelper/UltimateAutoPlayWindow.h"
 #include "UI/RmlBridge/RmlTheme.h"
 #include "UI/RmlBridge/RmlThemedView.h"
 #include <RmlUi/Core/Element.h>
@@ -202,23 +201,6 @@ TEST_CASE("All 16+ MU Helper & Ultimate Autoplay character settings default OFF 
     CHECK(state.Settings().potionsToBuy == 0);
 }
 
-TEST_CASE("ultimate_autoplay_window opens on desktop themes [ui][muhelper]")
-{
-    UI::Tests::RmlLayoutFixture fixture;
-    for (const char* theme : {"legacy", "modern"})
-    {
-        auto* doc = fixture.Load(theme, "ultimate_autoplay_window");
-        REQUIRE(doc != nullptr);
-        CHECK(doc->GetElementById("hnmo-ultimate-hud") != nullptr);
-        CHECK(doc->GetElementById("uap_btn_toggle") != nullptr);
-        CHECK(doc->GetElementById("uap_btn_town") != nullptr);
-        CHECK(doc->GetElementById("uap_btn_open") != nullptr);
-        CHECK(doc->GetElementById("uap_btn_minimize") != nullptr);
-        fixture.context->UnloadDocument(doc);
-        fixture.Refresh();
-    }
-}
-
 TEST_CASE("HnmoAutoPlayState parses C2 F5 57 policy packet and applies presets [ui][muhelper]")
 {
     const std::string json = R"({"v":2,"enabled":true,"isVip":true,"vipLevel":2,"features":{"extrasTown":{"mode":2,"allowed":true,"vipRequired":true,"requiredVipLevel":1},"manaSdPotions":{"mode":3,"allowed":true,"vipRequired":true,"requiredVipLevel":2},"presetsStats":{"mode":3,"allowed":true,"vipRequired":true,"requiredVipLevel":2}}})";
@@ -278,7 +260,7 @@ TEST_CASE("CMuHelperDetailWindow Reset clears party support fields to zero and f
     cfg = original;
 }
 
-TEST_CASE("CUltimateAutoPlayWindow respects default OFF toggle Classic gate and Open [ui][muhelper]")
+TEST_CASE("MuHelperConfigWindow gates Advanced tab on policy, hides dead controls, and presets preserve settings [ui][muhelper]")
 {
     struct Scope
     {
@@ -288,9 +270,9 @@ TEST_CASE("CUltimateAutoPlayWindow respects default OFF toggle Classic gate and 
         std::wstring previousLang = GameConfig::GetInstance().GetLanguageSelection();
         MUHelper::UltimateAutoPlayPolicy previousPolicy = MUHelper::HnmoState().Policy();
         MUHelper::HnmoAutoPlaySettings previousSettings = MUHelper::HnmoState().Settings();
+        MUHelper::ConfigData previousStaged = UI::MuHelper::StagedConfig();
         mu::ui::window::CManager manager;
         mu::ui::window::CMuHelperConfigWindow configWin;
-        mu::ui::window::CUltimateAutoPlayWindow hudWin;
 
         Scope()
         {
@@ -301,161 +283,93 @@ TEST_CASE("CUltimateAutoPlayWindow respects default OFF toggle Classic gate and 
             GameLogic::SeasonNine::ClientState().Reset();
             MUHelper::HnmoState().ResetSettingsToDefaults();
             auto policy = MUHelper::HnmoState().Policy();
-            policy.enabled = true;
+            policy.enabled = false;
             MUHelper::HnmoState().SetPolicyForTesting(policy);
         }
 
         ~Scope()
         {
-            hudWin.Release();
             configWin.Release();
             UI::RmlBridge::SetContextResolver({});
             GameConfig::GetInstance().SetLanguageSelection(previousLang);
             GameLogic::SeasonNine::ClientState().Reset();
             MUHelper::HnmoState().SetPolicyForTesting(previousPolicy);
             MUHelper::HnmoState().Settings() = previousSettings;
+            UI::MuHelper::StagedConfig() = previousStaged;
             UI::RmlBridge::SetActiveThemeName(previousTheme);
             std::filesystem::current_path(previousCwd);
         }
     } scope;
 
     REQUIRE(scope.configWin.Create(&scope.manager));
-    REQUIRE(scope.hudWin.Create(&scope.manager));
-    CHECK(scope.manager.FindUIObj(mu::ui::window::INTERFACE_ULTIMATE_AUTOPLAY) == &scope.hudWin);
-    CHECK(g_pNewUISystem->IsImpossibleHideInterface(mu::ui::window::INTERFACE_ULTIMATE_AUTOPLAY));
-
-    // 1. Default OFF (showUltimateHud == false) -> HUD stays hidden.
-    CHECK_FALSE(MUHelper::HnmoState().Settings().showUltimateHud);
-    scope.hudWin.SyncDocVisibility(true);
-    scope.manager.Update();
-    scope.fixture.Refresh();
-    CHECK((scope.hudWin.Document() == nullptr || !scope.hudWin.Document()->IsVisible()));
-
-    // 2. Floating HUD stays suppressed and Ultimate HUD "Open" redirects straight to Tab 4 of the 5-tab UI.
-    scope.hudWin.Document();
-    if (auto* btnOpen = [&]() -> Rml::Element*
-        {
-            scope.hudWin.SyncDocVisibility(false);
-            return scope.hudWin.Document() ? scope.hudWin.Document()->GetElementById("uap_btn_open") : nullptr;
-        }();
-        btnOpen != nullptr)
-    {
-        btnOpen->Click();
-    }
     scope.manager.ShowInterface(mu::ui::window::INTERFACE_MUHELPER, true);
-    scope.configWin.SelectTab(3);
     scope.manager.Update();
     scope.fixture.Refresh();
-    CHECK(scope.configWin.ActiveTab() == 3);
 
     Rml::ElementDocument* configDoc = scope.configWin.GetPlacedDocument();
     REQUIRE(configDoc != nullptr);
-    CHECK(configDoc->GetElementById("tab_panel_hunting")->IsClassSet("hidden"));
+
+    // 1. Advanced tab is hidden when server policy has hnmo.enabled == false.
+    Rml::Element* tab3 = configDoc->GetElementById("mh_tab_3");
+    REQUIRE(tab3 != nullptr);
+    CHECK(tab3->IsClassSet("hidden"));
+    CHECK(configDoc->GetElementById("tab_panel_ultimate")->IsClassSet("hidden"));
+
+    // 2. Dead controls without real actions are removed from Tab 4.
+    for (const char* removedId : {"uap-go-town", "uap-add-spot", "uap-clear-spots", "uap-reset-stats",
+                                  "sec_hud_stats", "hnmo_mana_pct", "hnmo_sd_pct", "hnmo_retreat_hp",
+                                  "hnmo_stop_minutes", "hnmo_patrol_idle", "hnmo_potions_buy"})
+    {
+        CHECK(configDoc->GetElementById(removedId) == nullptr);
+    }
+    CHECK(configDoc->GetElementById("uap-offlevel") != nullptr);
+    CHECK(configDoc->GetElementById("uap_policy_notice") != nullptr);
+
+    // 3. When policy.enabled == true, Advanced tab becomes visible.
+    auto policy = MUHelper::HnmoState().Policy();
+    policy.enabled = true;
+    policy.presetsStats.allowed = true;
+    MUHelper::HnmoState().SetPolicyForTesting(policy);
+    scope.configWin.SelectTab(3);
+    scope.manager.Update();
+    scope.fixture.Refresh();
+    CHECK_FALSE(tab3->IsClassSet("hidden"));
     CHECK_FALSE(configDoc->GetElementById("tab_panel_ultimate")->IsClassSet("hidden"));
 
-    Rml::Element* showHudRow = nullptr;
-    Rml::ElementList rows;
-    configDoc->QuerySelectorAll(rows, "#sec_hud_stats .hnmo-row.clickable");
-    for (Rml::Element* row : rows)
-    {
-        if (row->GetAttribute<Rml::String>("data-event-click", "") == "muhelper_hnmo_toggle('show_hud')")
-        {
-            showHudRow = row;
-            break;
-        }
-    }
-    CHECK(showHudRow == nullptr);
-    Rml::ElementList hiddenLiveEls;
-    configDoc->QuerySelectorAll(
-        hiddenLiveEls,
-        "#sec_hud_stats .hnmo-row.hidden, #sec_recovery .hnmo-row.hidden, "
-        "#sec_patrol_social .hnmo-row.hidden, .hnmo-preset.hidden");
-    CHECK(hiddenLiveEls.empty());
-    for (const char* wiredAction : {
-             "muhelper_hnmo_action('cycle_target_priority')",
-             "muhelper_hnmo_toggle('boss_focus')",
-             "muhelper_hnmo_toggle('sparkle_guide')",
-             "muhelper_hnmo_toggle('use_mana')",
-             "muhelper_hnmo_toggle('use_sd')",
-             "muhelper_hnmo_toggle('auto_return_death')",
-             "muhelper_hnmo_toggle('alert_death')",
-             "muhelper_hnmo_toggle('alert_bag_full')",
-             "muhelper_hnmo_toggle('auto_deposit_jewels')",
-             "muhelper_hnmo_toggle('prioritize_rare')",
-             "muhelper_hnmo_toggle('return_bag_full')",
-             "muhelper_hnmo_toggle('return_out_potions')",
-             "muhelper_hnmo_toggle('sell_junk')",
-             "muhelper_hnmo_toggle('patrol_enabled')",
-             "muhelper_hnmo_action('start_offlevel')"})
-    {
-        CAPTURE(std::string(wiredAction));
-        Rml::Element* found = nullptr;
-        Rml::ElementList allWired;
-        configDoc->QuerySelectorAll(allWired, ".hnmo-row, .hnmo-preset, .hnmo-btn");
-        for (Rml::Element* el : allWired)
-        {
-            if (el->GetAttribute<Rml::String>("data-event-click", "") == wiredAction)
-            {
-                found = el;
-                break;
-            }
-        }
-        REQUIRE(found != nullptr);
-        CHECK(found->IsVisible(true));
-    }
+    // 4. R20: Clicking a quick preset preserves unrelated settings and stores matching UltimatePreset enum.
+    Rml::Element* autoFriend = configDoc->GetElementById("cb_auto_friend");
+    REQUIRE(autoFriend != nullptr);
+    Rml::ElementList cbBoxes;
+    autoFriend->QuerySelectorAll(cbBoxes, ".checkbox-box");
+    REQUIRE(cbBoxes.size() == 1);
+    const bool prevAutoFriend = UI::MuHelper::StagedConfig().bAutoAcceptFriend;
+    cbBoxes[0]->Click();
+    scope.manager.Update();
+    scope.fixture.Refresh();
+    REQUIRE(UI::MuHelper::StagedConfig().bAutoAcceptFriend == !prevAutoFriend);
 
-    // Switching to Tab 5 (index 4) reveals all 4 Quick Presets and Reset All OFF.
     scope.configWin.SelectTab(4);
     scope.manager.Update();
     scope.fixture.Refresh();
-    for (const char* presetAction : {
-             "muhelper_hnmo_preset(0)",
-             "muhelper_hnmo_preset(1)",
-             "muhelper_hnmo_preset(2)",
-             "muhelper_hnmo_preset(3)"})
-    {
-        CAPTURE(std::string(presetAction));
-        Rml::ElementList allPresets;
-        configDoc->QuerySelectorAll(allPresets, ".hnmo-preset");
-        bool matchedVisible = false;
-        for (Rml::Element* el : allPresets)
-        {
-            if (el->GetAttribute<Rml::String>("data-event-click", "") == presetAction && el->IsVisible(true))
-                matchedVisible = true;
-        }
-        CHECK(matchedVisible);
-    }
 
-    MUHelper::HnmoState().Settings().showUltimateHud = true;
-    scope.manager.ShowInterface(mu::ui::window::INTERFACE_MUHELPER, false);
-    scope.hudWin.SyncDocVisibility(true);
+    Rml::ElementList presetEls;
+    configDoc->QuerySelectorAll(presetEls, ".hnmo-preset");
+    REQUIRE(presetEls.size() >= 4);
+    presetEls[1]->Click(); // Party Buff (presetIndex 1 -> UltimatePreset::Balanced)
     scope.manager.Update();
     scope.fixture.Refresh();
-    CHECK((scope.hudWin.Document() == nullptr || !scope.hudWin.Document()->IsVisible()));
+    CHECK(UI::MuHelper::StagedConfig().bAutoAcceptFriend == !prevAutoFriend);
+    CHECK(MUHelper::HnmoState().Settings().preset == MUHelper::UltimatePreset::Balanced);
 
-    // 3. Classic 0.97d (!MuHelperEnabled()) and outside MAIN_SCENE also keep the HUD suppressed.
-    const std::string classicJson = R"({"season":"classic","isClassic":true,"muHelper":false})";
-    std::vector<std::uint8_t> settingsPkt(5 + classicJson.size(), 0);
-    settingsPkt[0] = 0xC2;
-    settingsPkt[1] = static_cast<std::uint8_t>((settingsPkt.size() >> 8) & 0xFF);
-    settingsPkt[2] = static_cast<std::uint8_t>(settingsPkt.size() & 0xFF);
-    settingsPkt[3] = 0xF5;
-    settingsPkt[4] = 0x59;
-    std::copy(classicJson.begin(), classicJson.end(), settingsPkt.begin() + 5);
-    REQUIRE(GameLogic::SeasonNine::ClientState().HandlePacket(settingsPkt.data(), static_cast<std::int32_t>(settingsPkt.size())));
-    REQUIRE_FALSE(GameLogic::SeasonNine::ClientState().MuHelperEnabled());
-
-    scope.hudWin.SyncDocVisibility(true);
+    presetEls[2]->Click(); // Boss Hunt (presetIndex 2 -> UltimatePreset::BossHunt)
     scope.manager.Update();
     scope.fixture.Refresh();
-    CHECK((scope.hudWin.Document() == nullptr || !scope.hudWin.Document()->IsVisible()));
+    CHECK(MUHelper::HnmoState().Settings().preset == MUHelper::UltimatePreset::BossHunt);
 
-    GameLogic::SeasonNine::ClientState().Reset();
-    REQUIRE(GameLogic::SeasonNine::ClientState().MuHelperEnabled());
-    scope.hudWin.SyncDocVisibility(false);
+    presetEls[3]->Click(); // AFK Farm (presetIndex 3 -> UltimatePreset::AfkFarm)
     scope.manager.Update();
     scope.fixture.Refresh();
-    CHECK((scope.hudWin.Document() == nullptr || !scope.hudWin.Document()->IsVisible()));
+    CHECK(MUHelper::HnmoState().Settings().preset == MUHelper::UltimatePreset::AfkFarm);
 }
 
 TEST_CASE("New-character Reset defaults pickup on while saved C2 AE zero-pickup stays preserved [ui][muhelper]")
@@ -565,25 +479,11 @@ bool TagWithClickActionHasHiddenClass(const std::string& rml, const std::string&
     return classes.find(" hidden ") != std::string::npos;
 }
 
-constexpr std::array<const char*, 18> kHiddenClickActions = {
+constexpr std::array<const char*, 4> kHiddenClickActions = {
     "muhelper_hnmo_preset(0)",
     "muhelper_hnmo_preset(1)",
     "muhelper_hnmo_preset(2)",
     "muhelper_hnmo_preset(3)",
-    "muhelper_hnmo_action('cycle_target_priority')",
-    "muhelper_hnmo_toggle('boss_focus')",
-    "muhelper_hnmo_toggle('sparkle_guide')",
-    "muhelper_hnmo_toggle('use_mana')",
-    "muhelper_hnmo_toggle('use_sd')",
-    "muhelper_hnmo_toggle('auto_return_death')",
-    "muhelper_hnmo_toggle('alert_death')",
-    "muhelper_hnmo_toggle('alert_bag_full')",
-    "muhelper_hnmo_toggle('auto_deposit_jewels')",
-    "muhelper_hnmo_toggle('prioritize_rare')",
-    "muhelper_hnmo_toggle('return_bag_full')",
-    "muhelper_hnmo_toggle('return_out_potions')",
-    "muhelper_hnmo_toggle('sell_junk')",
-    "muhelper_hnmo_toggle('patrol_enabled')",
 };
 } // namespace
 
@@ -597,10 +497,13 @@ TEST_CASE("Desktop mu_helper_config exposes unified 5-tab controls across legacy
         ~ThemeGuard() { UI::RmlBridge::SetActiveThemeName(prev); }
     } guard{previousTheme};
 
-    constexpr std::array<const char*, 13> kWiredIds = {
-        "mhc_tier", "hnmo_mana_pct", "hnmo_mana_buy", "hnmo_sd_pct", "hnmo_retreat_hp",
+    constexpr std::array<const char*, 2> kWiredIds = {
+        "mhc_tier", "uap-offlevel",
+    };
+    constexpr std::array<const char*, 11> kRemovedIds = {
+        "hnmo_mana_pct", "hnmo_mana_buy", "hnmo_sd_pct", "hnmo_retreat_hp",
         "hnmo_potions_buy", "hnmo_stop_minutes", "uap-go-town",
-        "hnmo_patrol_idle", "uap-add-spot", "uap-clear-spots", "uap-offlevel", "uap-reset-stats",
+        "hnmo_patrol_idle", "uap-add-spot", "uap-clear-spots", "uap-reset-stats",
     };
     constexpr std::array<const char*, 11> kKeptIds = {
         "btn_helper_toggle", "btn_reset_off", "uap-autopick-skills",
@@ -635,11 +538,17 @@ TEST_CASE("Desktop mu_helper_config exposes unified 5-tab controls across legacy
         }
         CHECK(visiblePresets == 4);
 
+        for (const char* id : kRemovedIds)
+        {
+            CAPTURE(std::string(id));
+            CHECK(doc->GetElementById(id) == nullptr);
+        }
+
         Rml::ElementList hiddenRows;
         doc->QuerySelectorAll(hiddenRows, ".hnmo-row.hidden");
         CHECK(hiddenRows.empty());
 
-        for (const char* clsSelector : {".hnmo-divider", ".hnmo-hint", ".hnmo-stat-row", ".mhc-btn-row"})
+        for (const char* clsSelector : {".hnmo-divider", ".hnmo-hint"})
         {
             CAPTURE(std::string(clsSelector));
             Rml::ElementList els;

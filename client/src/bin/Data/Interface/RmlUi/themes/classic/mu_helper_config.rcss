@@ -32,8 +32,8 @@
 .mhc-tab { flex: 1 1 0; min-width: 0; height: 21px; min-height: 21px; max-height: 21px; overflow: hidden; margin: 0 1px; padding: 2px 6px; border-width: 0; background-color: transparent; text-align: center; cursor: pointer; pointer-events: auto; display: flex; align-items: center; justify-content: center; box-sizing: border-box; decorator: ninepatch(mhc-classic-plate, mhc-classic-plate-inner); }
 .mhc-tab:hover { filter: brightness(1.3); }
 .mhc-tab.active { decorator: ninepatch(mhc-classic-tab, mhc-classic-tab-inner); }
-.mhc-tab .mh-text { color: rgb(230, 220, 200); font-size: 8.5px; white-space: nowrap; }
-.mhc-tab.active .mh-text { color: #ffe0a0; font-weight: bold; }
+.mhc-tab .mh-text { color: #ffffff; font-size: 8.5px; font-weight: bold; white-space: nowrap; }
+.mhc-tab.active .mh-text { color: #ffffff; font-weight: bold; }
 .mhc-preset-strip { display: flex; flex-direction: row; flex-wrap: wrap; justify-content: space-between; margin-top: 4px; }
 .mhc-preset-strip .hnmo-preset { flex: 0 0 49%; width: 49%; min-width: 0; height: 28px; min-height: 28px; margin: 3px 0; padding: 4px 10px; display: flex; align-items: center; justify-content: center; text-align: center; box-sizing: border-box; }
 .hnmo-preset-off { margin-top: 8px; height: 28px; display: flex; align-items: center; justify-content: center; image-color: #f0b0a8; }
@@ -54,7 +54,7 @@
 .mhc-sec { display: flex; flex-direction: column; border-width: 0; background-color: transparent; }
 .mhc-sec-head { height: 21px; padding: 4px 10px; box-sizing: border-box; border-width: 0; background-color: transparent; cursor: pointer; pointer-events: auto; decorator: ninepatch(mhc-classic-bar, mhc-classic-bar-inner); }
 .mhc-sec-head:hover { filter: brightness(1.25); }
-.mhc-sec-head .mh-text { color: #ffe0a0; font-size: 9px; white-space: nowrap; }
+.mhc-sec-head .mh-text { color: #ffffff; font-size: 9px; font-weight: bold; white-space: nowrap; }
 .mhc-sec-body { display: flex; flex-direction: column; }
 .mhc-content { position: relative; padding: 7px 8px; display: flex; flex-direction: column; }
 .mhc-content > * + * { margin-top: 5px; }

@@ -1002,14 +1002,20 @@ TEST_CASE("Season 9 mu_helper_config exposes unified Ultimate AutoPlay controls 
     };
 
     for (const char* visibleId : {
-             "mhc_tier", "mhc_tabs", "mh_tab_0", "mh_tab_4",
-             "hnmo_mana_pct", "hnmo_mana_buy", "hnmo_sd_pct", "hnmo_retreat_hp",
-             "hnmo_potions_buy", "hnmo_stop_minutes", "uap-go-town",
-             "hnmo_patrol_idle", "uap-add-spot", "uap-clear-spots", "uap-offlevel", "uap-reset-stats"})
+             "mhc_tier", "mhc_tabs", "mh_tab_0", "mh_tab_4", "uap-offlevel"})
     {
         CAPTURE(std::string(visibleId));
         Rml::Element* el = document->GetElementById(visibleId);
         REQUIRE(el != nullptr);
+    }
+
+    for (const char* removedId : {
+             "hnmo_mana_pct", "hnmo_mana_buy", "hnmo_sd_pct", "hnmo_retreat_hp",
+             "hnmo_potions_buy", "hnmo_stop_minutes", "uap-go-town",
+             "hnmo_patrol_idle", "uap-add-spot", "uap-clear-spots", "uap-reset-stats", "sec_hud_stats"})
+    {
+        CAPTURE(std::string(removedId));
+        CHECK(document->GetElementById(removedId) == nullptr);
     }
 
     Rml::ElementList presets;
@@ -1027,7 +1033,7 @@ TEST_CASE("Season 9 mu_helper_config exposes unified Ultimate AutoPlay controls 
         "#sec_patrol_social .hnmo-row.hidden");
     CHECK(hiddenRows.empty());
 
-    for (const char* clsSelector : {".hnmo-divider", ".hnmo-hint", ".hnmo-stat-row", ".mhc-btn-row"})
+    for (const char* clsSelector : {".hnmo-divider", ".hnmo-hint"})
     {
         CAPTURE(std::string(clsSelector));
         Rml::ElementList els;
@@ -1051,20 +1057,6 @@ TEST_CASE("Season 9 mu_helper_config exposes unified Ultimate AutoPlay controls 
              "muhelper_hnmo_preset(1)",
              "muhelper_hnmo_preset(2)",
              "muhelper_hnmo_preset(3)",
-             "muhelper_hnmo_action('cycle_target_priority')",
-             "muhelper_hnmo_toggle('boss_focus')",
-             "muhelper_hnmo_toggle('sparkle_guide')",
-             "muhelper_hnmo_toggle('use_mana')",
-             "muhelper_hnmo_toggle('use_sd')",
-             "muhelper_hnmo_toggle('auto_return_death')",
-             "muhelper_hnmo_toggle('alert_death')",
-             "muhelper_hnmo_toggle('alert_bag_full')",
-             "muhelper_hnmo_toggle('auto_deposit_jewels')",
-             "muhelper_hnmo_toggle('prioritize_rare')",
-             "muhelper_hnmo_toggle('return_bag_full')",
-             "muhelper_hnmo_toggle('return_out_potions')",
-             "muhelper_hnmo_toggle('sell_junk')",
-             "muhelper_hnmo_toggle('patrol_enabled')",
              "muhelper_hnmo_action('autopick_skills')",
              "muhelper_hnmo_action('start_offlevel')",
              "muhelper_hnmo_action('reset_all_off')"})
