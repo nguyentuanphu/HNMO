@@ -753,7 +753,14 @@ const BAND_CSS = `
 .nq-more { position: absolute; width: 18px; height: 16px; pointer-events: auto; cursor: pointer; }
 .nq-more::after { content: ""; position: absolute; inset: -7px -5px; }`;
 /** A quest's summary with what it asks for and gives: more rows than the box shows were hidden. */
-const SUMMARY_CSS = '.quest-list, .quest-contents { overflow: hidden auto; overscroll-behavior: contain; touch-action: pan-y; pointer-events: auto; }';
+const SUMMARY_CSS = `
+.quest-list, .quest-contents { overflow: hidden auto; overscroll-behavior: contain; touch-action: pan-y; pointer-events: auto; }
+.tab-btn.sharp-text { overflow: hidden !important; padding: 0 2px !important; font-size: calc(7.5px * var(--root-scale)) !important; }
+.tab-btn .text-fit { display: block; width: 100%; overflow: hidden; }
+#tab_quest { --fit-w: 48px; }
+#tab_jobchange { --fit-w: 50px; }
+#tab_castletemple { --fit-w: 56px; }
+`;
 /** The game's own scroll arrows, beside a text which goes on. */
 const ARROW_PICTURES = `
 @spritesheet nq-web-up { src: "../../../newui_Bt_scroll_up.jpg"; nq-up: 0px 0px 15px 13px; nq-up-down: 0px 26px 15px 13px; }

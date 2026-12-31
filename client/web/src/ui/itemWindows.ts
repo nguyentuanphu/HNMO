@@ -166,8 +166,8 @@ export const BUTTONS = '#btn_exit, #frame_corner_close, #my_confirm, .inv-btn, .
 /** The trade partner's name and level share their strip (32 to 178 units) and get smaller where they are too long for it. */
 const PARTNER_NAME_WIDTH = 78;
 const WEB_CSS = `
-#your_id_text.sharp-text { width: calc(${PARTNER_NAME_WIDTH}px * var(--root-scale)); }
-#your_level_text.sharp-text { left: 114px; width: calc(64px * var(--root-scale)); }
+#your_id_text.sharp-text { width: calc(60px * var(--root-scale)) !important; overflow: hidden; text-overflow: ellipsis; }
+#your_level_text.sharp-text { left: auto !important; right: 11px !important; width: auto !important; transform-origin: right top !important; text-align: right !important; font-size: calc(9.5px * var(--root-scale)) !important; }
 `;
 
 // One RML window with an item grid (and, for the inventory, equipment slots).
