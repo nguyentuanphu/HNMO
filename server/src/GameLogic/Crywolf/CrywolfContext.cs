@@ -914,7 +914,7 @@ public sealed class CrywolfContext : IEventStateProvider, IDisposable
                 Number = definition.Number,
                 Durability = 1,
             };
-            await HNMO.GameLogic.PlugIns.GremoryCase.GremoryCaseStore.AddAsync(
+            var addResult = await HNMO.GameLogic.PlugIns.GremoryCase.GremoryCaseStore.AddAsync(
                 this._gameContext.PersistenceContextProvider,
                 this._gameContext.Configuration,
                 accountId,
@@ -927,7 +927,50 @@ public sealed class CrywolfContext : IEventStateProvider, IDisposable
                 gift: null,
                 operationSource: "crywolf_reward",
                 this._logger).ConfigureAwait(false);
-            return;
+            if (addResult.Added)
+            {
+                if (addResult.Id != Guid.Empty)
+                {
+                    HNMO.Interfaces.ItemTraceRegistry.RecordOrigin(new HNMO.Interfaces.ItemOriginRecord(
+                        Serial: addResult.Id,
+                        SourceKind: HNMO.Interfaces.ItemOriginKinds.Event,
+                        SourceDetail: "Crywolf reward",
+                        MapName: player.CurrentMap?.Definition?.Name.ValueInNeutralLanguage,
+                        MonsterName: null,
+                        AdminUser: null,
+                        GiftId: null,
+                        CreatedAtUtc: DateTimeOffset.UtcNow,
+                        Group: definition.Group,
+                        Number: definition.Number,
+                        Level: 0,
+                        ItemName: definition.Name.ValueInNeutralLanguage ?? string.Empty,
+                        Reason: "Crywolf reward",
+                        OwnerAccount: player.Account?.LoginName,
+                        OwnerCharacter: character.Name));
+                }
+
+                return;
+            }
+
+            if (string.Equals(addResult.Error, HNMO.GameLogic.PlugIns.GremoryCase.GremoryCaseStore.UncertainError, StringComparison.OrdinalIgnoreCase))
+            {
+                this._logger.LogError(
+                    "Crywolf reward for {Player} ({Group}:{Number}) returned uncertain from Gremory Case (reward {RewardId}); not dropping on the ground to avoid duplication. Host should verify.",
+                    player.Name,
+                    definition.Group,
+                    definition.Number,
+                    addResult.Id);
+                await player.ShowBlueMessageAsync(
+                    player.Culture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+                        ? "Phần thưởng Crywolf đang chờ kiểm tra, host sẽ xác nhận."
+                        : "Your Crywolf reward is pending verification; the host will check it.").ConfigureAwait(false);
+                return;
+            }
+
+            this._logger.LogError(
+                "Crywolf reward for {Player} could not be stored in Gremory Case ({Error}); dropping it on the ground.",
+                player.Name,
+                addResult.Error);
         }
 
         // Last-resort fallback only when no account/character exists (e.g., isolated test context without persistence).

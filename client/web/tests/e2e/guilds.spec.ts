@@ -7,7 +7,7 @@
 // tests (GuildEngineTest). The website's Guilds section reads /website/guilds (answered here by the test).
 import { connect } from 'node:net';
 import { test, expect, type Page } from '@playwright/test';
-import { enterWorld, expectNoPageErrors } from './helpers.js';
+import { enterWorld, expectNoPageErrors, pickHudLanguage } from './helpers.js';
 
 interface Sent { name: string; fields: Record<string, unknown> }
 type Win = Window & {
@@ -137,12 +137,15 @@ test('in the game: the guild levels panel with G, the buff strip, the chat notic
   await panel.locator('.gl-claim').click();
   await expect.poll(() => sent(page).then((list) => list.find((s) => s.name === 'HnmoGuildsAction')?.fields)).toEqual({ Action: 1, Argument: '' });
 
-  // Vietnamese.
-  if (await page.locator('#hudToolsToggle').isVisible()) await page.locator('#hudToolsToggle').click();
-  await page.locator('.language-picker button[data-lang="vi"]:visible').first().click();
+  // Vietnamese (close guild window first so Escape opens SysMenu, then reopen).
+  await page.keyboard.press('g');
+  await pickHudLanguage(page, 'vi');
+  await page.keyboard.press('g');
   await expect(panel.locator('.gl-level-text')).toHaveText('Cấp 3');
   await expect(panel.locator('.gl-buff')).toHaveText('Phúc lành bang hội: +2% KN · +2% zen từ quái vật');
-  await page.locator('.language-picker button[data-lang="en"]:visible').first().click();
+  await page.keyboard.press('g');
+  await pickHudLanguage(page, 'en');
+  await page.keyboard.press('g');
   await expect(panel.locator('.gl-level-text')).toHaveText('Level 3');
 
   // G closes both; without a guild the buff goes.

@@ -1,7 +1,11 @@
 /* Season 9 Bronze & Crimson Trade overlaid on GFx mcTrade. */
 
-@spritesheet trade-s9-cell-sheet { src: "art/inv_cell_s9.png"; trade-s9-cell: 0px 0px 88px 88px; }
-@spritesheet trade-s9-rim-sheet  { src: "art/slot_rim_s9.png"; resolution: 4x; trade-s9-rim: 0px 0px 128px 128px; trade-s9-rim-inner: 16px 16px 96px 96px; }
+@spritesheet trade-s9-scrim-sheet   { src: "art/panel_scrim_s9.png";  trade-s9-scrim:   0px 0px 616px 1136px; }
+@spritesheet trade-s9-frame-sheet   { src: "art/frame_bronze_s9.png"; trade-s9-frame:   0px 0px 654px 1278px; }
+@spritesheet trade-s9-header-sheet  { src: "art/header_plate_s9.png"; trade-s9-header:  0px 0px 480px 64px; }
+@spritesheet trade-s9-divider-sheet { src: "art/divider_s9.png";      trade-s9-divider: 0px 0px 566px 24px; }
+@spritesheet trade-s9-cell-sheet    { src: "art/inv_cell_s9.png";     trade-s9-cell:    0px 0px 88px 88px; }
+@spritesheet trade-s9-rim-sheet     { src: "art/slot_rim_s9.png"; resolution: 4x; trade-s9-rim: 0px 0px 128px 128px; trade-s9-rim-inner: 16px 16px 96px 96px; }
 
 #panel.s9-frame {
 	position: absolute;
@@ -10,6 +14,71 @@
 	color: #ffffff;
 }
 #panel.s9-frame.slot-placed { pointer-events: none; }
+
+#panel.s9-frame .s9-trade-top-scrim {
+	position: absolute;
+	left: 12px;
+	top: 62px;
+	width: 303px;
+	height: 218px;
+	decorator: image(trade-s9-scrim);
+	pointer-events: none;
+}
+#panel.s9-frame .s9-trade-low-scrim {
+	position: absolute;
+	left: 12px;
+	top: 382px;
+	width: 303px;
+	height: 126px;
+	decorator: image(trade-s9-scrim);
+	pointer-events: none;
+}
+#panel.s9-frame .s9-frame-overlay {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 327px;
+	height: 639px;
+	decorator: image(trade-s9-frame);
+	pointer-events: none;
+}
+#panel.s9-frame .s9-header-plate {
+	position: absolute;
+	left: 34px;
+	top: 30px;
+	width: 226px;
+	height: 32px;
+	decorator: image(trade-s9-header);
+	pointer-events: none;
+}
+#panel.s9-frame .s9-divider {
+	position: absolute;
+	left: 22px;
+	top: 314px;
+	width: 283px;
+	height: 12px;
+	decorator: image(trade-s9-divider);
+	pointer-events: none;
+}
+#panel.s9-frame #frame_corner_close { filter: brightness(1.4); }
+#panel.s9-frame #title {
+	position: absolute;
+	display: block;
+	left: 44px;
+	top: 35px;
+	width: 206px;
+	height: 24px;
+	overflow: hidden;
+	text-align: center;
+	font-size: 17px;
+	line-height: 20px;
+	font-weight: bold;
+	font-effect: outline(1px #000000);
+	color: #fffaf2;
+	white-space: nowrap;
+	pointer-events: none;
+}
+#panel.s9-frame #title .text-fit { display: block; width: 100%; white-space: nowrap; text-align: center; }
 
 #panel.s9-frame .notice-line {
 	position: absolute;
@@ -20,15 +89,49 @@
 #panel.s9-frame #notice_line1,
 #panel.s9-frame #notice_line2,
 #panel.s9-frame #notice_line3 {
-	left: 78px;
-	font-size: 7.5px;
+	left: 76px;
+	font-size: 9.5px;
+	color: #f2ead8;
+	font-weight: bold;
+	font-effect: outline(1px #000000);
+}
+#panel.s9-frame #notice_line1 { top: 327px; }
+#panel.s9-frame #notice_line2 { top: 338px; }
+#panel.s9-frame #notice_line3 { top: 349px; }
+#panel.s9-frame #warning_label {
+	left: 18px;
+	top: 327px;
+	font-size: 10px;
 }
 #panel.s9-frame .warning-label {
-	color: #ff5555;
+	color: #ff5c5c;
 	font-weight: bold;
+	font-effect: outline(1px #000000);
 	white-space: nowrap;
 	pointer-events: none;
 }
+#panel.s9-frame .id-text {
+	font-size: 12px;
+	font-weight: bold;
+	color: #ffffff;
+	font-effect: outline(1px #000000);
+}
+#panel.s9-frame .level-text {
+	font-size: 11px;
+	font-weight: bold;
+	font-effect: outline(1px #000000);
+}
+#panel.s9-frame .gold-text {
+	text-align: right;
+	white-space: nowrap;
+	font-size: 12px;
+	font-weight: bold;
+	color: #ffffff;
+	font-effect: outline(1px #000000);
+}
+#panel.s9-frame .gold-text.gold-hundred-thousand { color: #4cff66; }
+#panel.s9-frame .gold-text.gold-million          { color: #ffbb44; }
+#panel.s9-frame .gold-text.gold-ten-million      { color: #ff5c5c; }
 #panel.s9-frame #my_confirm {
 	cursor: pointer;
 	pointer-events: auto;
@@ -48,7 +151,9 @@
 #panel.s9-frame .trade-btn {
 	cursor: pointer;
 	pointer-events: auto;
+	filter: brightness(1.22);
 }
+#panel.s9-frame .trade-btn:hover { filter: brightness(1.38); }
 #panel.s9-frame .gold-text { text-align: right; white-space: nowrap; }
 
 /* Partner level buckets match Trade's original colors cleanly over S9 dark plates. */

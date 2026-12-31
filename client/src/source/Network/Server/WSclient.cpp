@@ -5764,6 +5764,7 @@ BOOL ReceiveDieExp(const BYTE* ReceiveBuffer, BOOL bEncrypted)
         Hero->Damage = Damage;
         Hero->TargetCharacter = Index;
         CreatePoint(o->Position, Damage, Light);
+        MUHelper::g_MuHelper.RecordOwnKill(Key);
     }
     c->Dead = 1;
     c->Movement = false;
@@ -5835,6 +5836,7 @@ BOOL ReceiveDieExpLarge(const BYTE* ReceiveBuffer, BOOL bEncrypted)
         Hero->AttackFlag = ATTACK_DIE;
         Hero->Damage = damageOfLastHit;
         Hero->TargetCharacter = Index;
+        MUHelper::g_MuHelper.RecordOwnKill(killedId);
     }
     else
     {
@@ -6224,6 +6226,10 @@ void ReceiveGetItem(std::span<const BYTE> ReceiveBuffer)
             if (shouldResyncInventory)
             {
                 RequestInventorySync();
+            }
+            else
+            {
+                MUHelper::g_MuHelper.RecordBagItemReceived(pickedItem);
             }
 
             wchar_t szItem[64] = {

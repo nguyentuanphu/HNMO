@@ -94,9 +94,9 @@ else
                         <td>@(world.ServerIds.Count == 0 ? "-" : string.Join(", ", world.ServerIds))</td>
                         <td>
                             <small>
-                                EXP @($"{world.ExperienceMultiplier:0.##}x") ·
-                                @HNMO.Web.AdminPanel.Properties.Resources.WorldsDropShort @($"{world.DropMultiplier:0.##}x") ·
-                                Zen @($"{world.ZenMultiplier:0.##}x")
+                                EXP @this.FormatEffectiveExpRate(world.ExperienceMultiplier, world.LiveExperienceMax) ·
+                                @HNMO.Web.AdminPanel.Properties.Resources.WorldsDropShort @this.FormatRateRange(world.DropMultiplier, world.LiveDropMax) ·
+                                Zen @this.FormatRateRange(world.ZenMultiplier, world.LiveZenMax)
                             </small>
                         </td>
                         <td>@(IsVi ? world.EventPresetVi : world.EventPresetEn)</td>
@@ -186,15 +186,19 @@ else
                 </div>
                 <div class="col-md-3">
                     <label class="form-label" title="@this.T("Base EXP rate multiplier", "Hệ số EXP")">@this.T("EXP Multiplier", "Hệ số EXP")</label>
-                    <input type="number" step="0.1" class="form-control" @bind="this._editingWorld.ExperienceMultiplier" />
+                    <input type="number" step="0.1" class="form-control edit-exp-input" @bind="this._editingWorld.ExperienceMultiplier" @bind:after="() => this._expDirty = true" />
+                    @if (this.HasNonUnitBaseExpRate)
+                    {
+                        <small class="form-text text-muted edit-exp-effective">@this.FormatEffectiveExpRate(this._editingWorld.ExperienceMultiplier, null)</small>
+                    }
                 </div>
                 <div class="col-md-3">
                     <label class="form-label" title="@this.T("Item drop multiplier", "Hệ số Rớt đồ")">@this.T("Drop Multiplier", "Hệ số Rớt đồ")</label>
-                    <input type="number" step="0.1" class="form-control" @bind="this._editingWorld.DropMultiplier" />
+                    <input type="number" step="0.1" class="form-control edit-drop-input" @bind="this._editingWorld.DropMultiplier" @bind:after="() => this._dropDirty = true" />
                 </div>
                 <div class="col-md-3">
                     <label class="form-label" title="@this.T("Zen drop multiplier", "Hệ số Zen")">@this.T("Zen Multiplier", "Hệ số Zen")</label>
-                    <input type="number" step="0.1" min="0.1" class="form-control" @bind="this._editingWorld.ZenMultiplier" />
+                    <input type="number" step="0.1" min="0.1" class="form-control edit-zen-input" @bind="this._editingWorld.ZenMultiplier" @bind:after="() => this._zenDirty = true" />
                 </div>
                 @if (this._editingWorld.ExperienceMultiplier > 1000 || this._editingWorld.DropMultiplier > 1000 || this._editingWorld.ZenMultiplier > 1000)
                 {

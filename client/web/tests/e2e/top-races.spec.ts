@@ -7,7 +7,7 @@
 // Top races section reads /website/top-races (answered here by the test).
 import { connect } from 'node:net';
 import { test, expect, type Page } from '@playwright/test';
-import { enterWorld, expectNoPageErrors } from './helpers.js';
+import { enterWorld, expectNoPageErrors, pickHudLanguage } from './helpers.js';
 
 interface Sent { name: string; fields: Record<string, unknown> }
 type Win = Window & {
@@ -175,13 +175,16 @@ test('in the game: the top races window with Shift+D, the chat notices and Take'
   await panel.locator('.tr-claim').click();
   await expect.poll(() => sent(page).then((list) => list.find((s) => s.name === 'HnmoTopRacesAction')?.fields)).toEqual({ Action: 1, Argument: '' });
 
-  // Vietnamese.
-  if (await page.locator('#hudToolsToggle').isVisible()) await page.locator('#hudToolsToggle').click();
-  await page.locator('.language-picker button[data-lang="vi"]:visible').first().click();
+  // Vietnamese (close top races first so Escape opens SysMenu, then reopen).
+  await page.keyboard.press('Shift+D');
+  await pickHudLanguage(page, 'vi');
+  await page.keyboard.press('Shift+D');
   await expect(resets.locator('.tr-name')).toHaveText('Đua top reset tuần');
   await expect(resets.locator('.tr-mine')).toHaveText('Hạng của bạn: 2 · 7 lần reset');
   await expect(resets).toContainText('Số lần reset · hằng tuần · mọi lớp nhân vật');
-  await page.locator('.language-picker button[data-lang="en"]:visible').first().click();
+  await page.keyboard.press('Shift+D');
+  await pickHudLanguage(page, 'en');
+  await page.keyboard.press('Shift+D');
   await expect(resets.locator('.tr-name')).toHaveText('Weekly reset race');
 
   // Shift+D closes it; the touch "more" menu's event opens it again.

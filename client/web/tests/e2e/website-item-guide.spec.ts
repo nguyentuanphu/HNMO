@@ -41,11 +41,13 @@ for (const [language, viewport] of [['en', { width: 1440, height: 900 }], ['vi',
         } : null },
       } } });
     });
+    await page.route('**/website/monster-guide**', route => route.fulfill({ json: { enabled: true, guide: { page: 1, pages: 1, monsters: [], monster: null } } }));
+    await page.route('**/website/map-guide**', route => route.fulfill({ json: { enabled: true, guide: { page: 1, pages: 1, maps: [], map: null } } }));
     await page.goto('/guide.html#item-guide');
     if (vi) await page.locator('[data-site-language="vi"]').last().click();
     const guide = page.locator('#itemGuide');
     const itemPanel = guide.locator('.item-guide-panels > section').first();
-    const recipePanel = guide.locator('.item-guide-panels > section').last();
+    const recipePanel = guide.locator('.item-guide-panels > section').nth(1);
     await expect(itemPanel.getByRole('heading', { name: vi ? 'Kiếm thử nghiệm' : 'Test blade', exact: true })).toBeVisible();
     await expect(itemPanel).toContainText(vi ? 'Tổng sức mạnh ≥ 150' : 'Total Strength ≥ 150');
     await expect(itemPanel).toContainText('31–62');

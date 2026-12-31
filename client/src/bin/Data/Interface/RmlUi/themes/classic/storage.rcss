@@ -122,6 +122,9 @@
 	white-space: nowrap;
 	pointer-events: none;
 }
+#zen_text.gold-hundred-thousand { color: #3be052; }
+#zen_text.gold-million          { color: #ffaa33; }
+#zen_text.gold-ten-million      { color: #ff4d4d; }
 
 .stor-btn {
 	position: absolute;
@@ -131,10 +134,10 @@
 	cursor: pointer;
 	pointer-events: auto;
 }
-.stor-btn:hover { filter: brightness(1.2); }
+.stor-btn:hover { filter: brightness(1.25); }
 .stor-btn.hidden { display: none; }
-.stor-btn-insert { left: 26px;  decorator: image(stor-classic-money-btn); }
-.stor-btn-take   { left: 76px;  decorator: image(stor-classic-money-btn); }
+.stor-btn-insert { left: 26px; top: 396px; width: 24px; height: 24px; decorator: image(stor-classic-money-btn); }
+.stor-btn-take   { left: 76px; top: 396px; width: 24px; height: 24px; decorator: image(stor-classic-money-btn); }
 .stor-btn-insert:active, .stor-btn-take:active { decorator: image(stor-classic-money-btn-pressed); }
 .stor-btn-lock   { left: 126px; decorator: image(stor-classic-lock); }
 .stor-btn-lock:active { decorator: image(stor-classic-lock-pressed); }

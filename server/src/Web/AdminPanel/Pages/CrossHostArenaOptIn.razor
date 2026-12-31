@@ -2,6 +2,8 @@
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 @using System.Globalization
 @using HNMO.Web.AdminPanel.Auth
+@using HNMO.GameLogic
+@using HNMO.Interfaces
 @using HNMO.Web.AdminPanel.Services
 @using Microsoft.AspNetCore.Authorization
 @using Microsoft.Extensions.DependencyInjection
@@ -104,19 +106,164 @@
                     </button>
                 </div>
             </div>
+
+            @if (this._previews.Count == 0)
+            {
+                <div class="alert alert-info mb-3" id="cross-host-no-matches" role="status">
+                    @L(
+                        "No server with an Arena is running yet, or no Arena matches have been played this week (since Monday 00:00 Sydney). The send button stays off.",
+                        "Chưa có server nào có Đấu trường đang chạy, hoặc chưa có trận Đấu trường nào trong tuần này (từ 00:00 thứ Hai giờ Sydney). Nút gửi vẫn tắt.")
+                </div>
+            }
+            else
+            {
+                @if (this._previews.Count > 1)
+                {
+                    <div class="mb-3">
+                        <label class="form-label" for="cross-host-season-select">@L("Season", "Season")</label>
+                        <select class="form-select form-select-sm" id="cross-host-season-select" @bind="this._selectedSeasonIndex">
+                            @for (var i = 0; i < this._previews.Count; i++)
+                            {
+                                var item = this._previews[i];
+                                <option value="@i">@($"{item.ServerName} ({item.Season.ToUpperInvariant()} — {item.Matches})")</option>
+                            }
+                        </select>
+                    </div>
+                }
+
+                @if (this.ActivePreview is { } preview)
+                {
+                    <div class="card mb-3" id="cross-host-weekly-preview">
+                        <div class="card-header d-flex align-items-center justify-content-between">
+                            <strong>@L("Weekly Result Preview (Display-Only)", "Xem trước kết quả tuần (Chỉ hiển thị)")</strong>
+                            <span class="badge text-bg-secondary">@($"{preview.Season.ToUpperInvariant()} • {preview.WeekKey}")</span>
+                        </div>
+                        <div class="card-body">
+                            <p class="small text-body-secondary mb-2">
+                                @L(
+                                    "Only this server-level summary is sent. No player names, no items, no coins, and no account name. Sending again for the same week updates your Hub row (1-hour wait per season).",
+                                    "Chỉ gửi bản tóm tắt cấp server bên dưới. Không tên nhân vật, không vật phẩm, không coin và không tên tài khoản. Gửi lại trong cùng tuần sẽ cập nhật dòng của bạn trên Hub (chờ 1 giờ mỗi season).")
+                            </p>
+                            <pre class="bg-body-tertiary p-2 rounded small mb-3" id="cross-host-preview-json">@preview.PayloadJson</pre>
+
+                            @if (preview.Matches <= 0)
+                            {
+                                <div class="alert alert-info py-2 mb-3" id="cross-host-no-matches" role="status">
+                                    @L(
+                                        "No Arena matches played this week yet (since Monday 00:00 Sydney). The send button stays off.",
+                                        "Chưa có trận Đấu trường nào trong tuần này (từ 00:00 thứ Hai giờ Sydney). Nút gửi vẫn tắt.")
+                                </div>
+                            }
+
+                            @if (!vm.State.FirstPreviewConfirmed && preview.Matches > 0)
+                            {
+                                <div class="form-check mb-3">
+                                    <input class="form-check-input" type="checkbox" id="cross-host-preview-confirm"
+                                           @bind="this._previewConfirmed" />
+                                    <label class="form-check-label" for="cross-host-preview-confirm">
+                                        @L(
+                                            "I have reviewed the exact weekly payload above and confirm it is safe to send.",
+                                            "Tôi đã xem kỹ dữ liệu tuần bên trên và xác nhận an toàn để gửi.")
+                                    </label>
+                                </div>
+                            }
+
+                            @if (!string.IsNullOrWhiteSpace(this._submitStatus))
+                            {
+                                <div class="alert @(this._submitOk ? "alert-success" : "alert-warning") py-2 mb-3" id="cross-host-submit-status" role="status">
+                                    @this._submitStatus
+                                </div>
+                            }
+
+                            <button type="button" class="btn btn-outline-primary btn-sm" id="cross-host-send-weekly-btn"
+                                    disabled="@(!vm.State.OptedIn || preview.Matches <= 0 || (!vm.State.FirstPreviewConfirmed && !this._previewConfirmed))"
+                                    @onclick="this.SendWeeklyAsync">
+                                @L("Send Weekly Result to Hub", "Gửi kết quả tuần lên Hub")
+                            </button>
+                        </div>
+                    </div>
+                }
+            }
+
+            <div class="card mb-3" id="cross-host-weekly-table">
+                <div class="card-header d-flex align-items-center justify-content-between">
+                    <strong>@L("Hub Weekly Standings", "Bảng xếp hạng tuần trên Hub")</strong>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" id="cross-host-refresh-table-btn" @onclick="this.RefreshStandingsAsync">
+                        @L("Refresh", "Làm mới")
+                    </button>
+                </div>
+                <div class="card-body">
+                    @if (this._standings.Count == 0)
+                    {
+                        <p class="small text-body-secondary mb-0" id="cross-host-table-empty">
+                            @L("No weekly cross-host standings published yet.", "Chưa có bảng xếp hạng tuần liên server nào.")
+                        </p>
+                    }
+                    else
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-sm mb-0">
+                                <thead>
+                                    <tr>
+                                        <th>#</th>
+                                        <th>@L("Server", "Server")</th>
+                                        <th>@L("Season", "Season")</th>
+                                        <th>@L("Matches", "Trận")</th>
+                                        <th>@L("W / D", "Thắng / Hòa")</th>
+                                        <th>@L("Score", "Điểm")</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @for (var i = 0; i < this._standings.Count; i++)
+                                    {
+                                        var row = this._standings[i];
+                                        <tr>
+                                            <td>@(i + 1)</td>
+                                            <td>@row.ServerName</td>
+                                            <td>@row.Season</td>
+                                            <td>@row.Matches</td>
+                                            <td>@($"{row.Wins} / {row.Draws}")</td>
+                                            <td>@row.Score</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
+            </div>
         }
+    </div>
+}
+else if (this._vm is not null)
+{
+    <div class="alert alert-secondary" id="cross-host-hub-off" role="status">
+        @L(
+            "Cross-Host Arena is currently turned off by the Hub policy on this server.",
+            "Đấu trường Liên Server hiện đang tắt theo chính sách Hub trên server này.")
     </div>
 }
 
 @code {
     private CrossHostArenaOptInService? _service;
     private CrossHostArenaOptInService.CrossHostArenaViewModel? _vm;
+    private IReadOnlyList<CrossHostArenaOptInService.CrossHostWeeklyPreview> _previews = [];
+    private int _selectedSeasonIndex;
+    private IReadOnlyList<CrossHostArenaOptInService.CrossHostStandingRow> _standings = [];
     private bool _optedIn;
     private bool _disclaimerAccepted;
+    private bool _previewConfirmed;
     private bool _baselineOptedIn;
     private bool _baselineDisclaimerAccepted;
     private bool _saved;
     private string? _error;
+    private string? _submitStatus;
+    private bool _submitOk;
+
+    private CrossHostArenaOptInService.CrossHostWeeklyPreview? ActivePreview =>
+        this._selectedSeasonIndex >= 0 && this._selectedSeasonIndex < this._previews.Count
+            ? this._previews[this._selectedSeasonIndex]
+            : null;
 
     private bool IsDirty => this._vm is { CanConfigure: true }
         && (this._optedIn != this._baselineOptedIn || this._disclaimerAccepted != this._baselineDisclaimerAccepted);
@@ -131,8 +278,55 @@
         {
             this._optedIn = this._vm.State.OptedIn;
             this._disclaimerAccepted = this._vm.State.DisclaimerAccepted;
+            this._previewConfirmed = this._vm.State.FirstPreviewConfirmed;
             this._baselineOptedIn = this._optedIn;
             this._baselineDisclaimerAccepted = this._disclaimerAccepted;
+        }
+
+        if (this._service is not null)
+        {
+            var servers = this.ServiceProvider.GetService<IDictionary<int, IGameServer>>();
+            var brand = this.ServiceProvider.GetService<HostBrandState>()?.Current;
+            var link = DeveloperHub.IsHostLinkedToHub();
+            var accountName = !string.IsNullOrWhiteSpace(link.AccountId) ? link.AccountId : link.MaskedEmail;
+            this._previews = this._service.BuildWeeklyPreviewsFromEnvironment(servers, null, brand?.EffectiveName, accountName);
+        }
+    }
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && this._service is not null && this._vm is { HubEnabled: true })
+        {
+            this._standings = await this._service.FetchWeeklyStandingsAsync().ConfigureAwait(true);
+            await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(true);
+        }
+    }
+
+    private async Task SendWeeklyAsync()
+    {
+        if (this._service is null || this.ActivePreview is not { } preview)
+        {
+            return;
+        }
+
+        var isVi = string.Equals(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+        var result = await this._service.SubmitWeeklyResultAsync(preview, this._previewConfirmed, isVi).ConfigureAwait(true);
+        this._submitOk = result.Ok;
+        this._submitStatus = result.Message;
+        this._vm = this._service.LoadViewModel();
+        if (result.Ok)
+        {
+            this._previewConfirmed = this._vm.State.FirstPreviewConfirmed;
+            this._standings = await this._service.FetchWeeklyStandingsAsync().ConfigureAwait(true);
+        }
+    }
+
+    private async Task RefreshStandingsAsync()
+    {
+        if (this._service is not null)
+        {
+            this._standings = await this._service.FetchWeeklyStandingsAsync().ConfigureAwait(true);
         }
     }
 

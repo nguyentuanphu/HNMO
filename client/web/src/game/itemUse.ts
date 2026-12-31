@@ -491,3 +491,108 @@ export function jewelApplies(jewel: Item, target: Item): boolean | 'confirm' {
   }
   return ok;
 }
+
+export interface SellJunkFilterOptions {
+  isBound?: (slot: number, item: Item) => boolean;
+  isLocked?: (slot: number, item: Item) => boolean;
+}
+
+/** Whether a bag item is safe to sell via "Sell Junk": plain non-ammo gear in regular bag slots 12..75 without value/ban/bound/lock/socket/harmony. */
+export function isSellableJunk(slot: number, item: Item, options?: SellJunkFilterOptions): boolean {
+  if (slot < 12 || slot >= 76) return false;
+  if (item.group > 11) return false;
+  if (isHighValue(item) || isSellingBan(item)) return false;
+  if (hasTag(typeOf(item), 'ammunition')) return false;
+  if (item.sockets.length > 0 || item.harmony !== 0) return false;
+  if (options?.isBound?.(slot, item) || options?.isLocked?.(slot, item)) return false;
+  return true;
+}
+
+export interface SellJunkEntry {
+  slot: number;
+  item: Item;
+}
+
+function isSameSellJunkItem(a: Item, b: Item): boolean {
+  if (
+    a.group !== b.group ||
+    a.number !== b.number ||
+    a.level !== b.level ||
+    a.durability !== b.durability ||
+    a.skill !== b.skill ||
+    a.luck !== b.luck ||
+    a.optionLevel !== b.optionLevel ||
+    a.optionType !== b.optionType ||
+    a.excellent !== b.excellent ||
+    a.ancientSet !== b.ancientSet ||
+    a.ancientBonus !== b.ancientBonus ||
+    a.harmony !== b.harmony ||
+    a.socketBonus !== b.socketBonus ||
+    a.sockets.length !== b.sockets.length
+  ) {
+    return false;
+  }
+  for (let i = 0; i < a.sockets.length; i++) {
+    if (a.sockets[i] !== b.sockets[i]) return false;
+  }
+  return true;
+}
+
+export function collectSellJunkSlots(items: ReadonlyMap<number, Item>, options?: SellJunkFilterOptions): number[] {
+  const junkSlots: number[] = [];
+  for (const [slot, item] of items) {
+    if (isSellableJunk(slot, item, options)) junkSlots.push(slot);
+  }
+  return junkSlots;
+}
+
+export function collectSellJunkEntries(items: ReadonlyMap<number, Item>, options?: SellJunkFilterOptions): SellJunkEntry[] {
+  const entries: SellJunkEntry[] = [];
+  for (const [slot, item] of items) {
+    if (isSellableJunk(slot, item, options)) {
+      entries.push({ slot, item: { ...item, sockets: [...item.sockets] } });
+    }
+  }
+  return entries;
+}
+
+/** Walks `entries` once in order: waits while the previous sale is pending, re-checks item identity & `isSellableJunk` right before selling, and moves on once answered, refused, or timed out. */
+export function runSellJunkQueue(
+  entries: readonly (number | SellJunkEntry)[],
+  hooks: {
+    isShopOpen: () => boolean;
+    hasItem?: (slot: number) => boolean;
+    getItem?: (slot: number) => Item | undefined;
+    filterOptions?: SellJunkFilterOptions;
+    isSellingPending: () => boolean;
+    sell: (slot: number) => boolean;
+    schedule: (fn: () => void, delayMs: number) => void;
+    delayMs?: number;
+  },
+): void {
+  const delay = hooks.delayMs ?? 180;
+  let index = 0;
+  const sellNext = () => {
+    if (!hooks.isShopOpen() || index >= entries.length) return;
+    if (hooks.isSellingPending()) {
+      hooks.schedule(sellNext, delay);
+      return;
+    }
+    const entry = entries[index];
+    const slot = typeof entry === 'number' ? entry : entry.slot;
+    if (hooks.getItem) {
+      const current = hooks.getItem(slot);
+      if (!current) { index++; sellNext(); return; }
+      if (typeof entry !== 'number' && !isSameSellJunkItem(entry.item, current)) { index++; sellNext(); return; }
+      if (!isSellableJunk(slot, current, hooks.filterOptions)) { index++; sellNext(); return; }
+    } else if (hooks.hasItem && !hooks.hasItem(slot)) {
+      index++;
+      sellNext();
+      return;
+    }
+    hooks.sell(slot);
+    index++;
+    hooks.schedule(sellNext, delay);
+  };
+  sellNext();
+}

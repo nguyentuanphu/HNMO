@@ -1361,6 +1361,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                 return reporter;
             })
             .AddHostedService(sp => sp.GetRequiredService<ServerIncidentTelemetry>())
+            .AddSingleton<HNMO.Interfaces.LiveReload.ILiveConfigReloadService, HNMO.GameLogic.LiveReload.LiveConfigReloadService>()
             .AddHostedService<HNMO.Interfaces.ItemTraceFlushService>() // first, so it stops last (after the game servers' saves)
             .AddHostedService<HostBlockHostedService>();
 
@@ -2528,15 +2529,22 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     /// <param name="connectionString">The connection string of the database.</param>
     /// <param name="loggerFactory">The logger factory.</param>
     /// <returns>The task.</returns>
-    private static Task RecoverInterruptedRestoreAsync(string connectionString, ILoggerFactory loggerFactory)
+    internal static Task RecoverInterruptedRestoreAsync(
+        string connectionString,
+        ILoggerFactory loggerFactory,
+        Func<string, ILoggerFactory, CancellationToken, Task>? recoverOnceAsync = null,
+        Func<TimeSpan, CancellationToken, Task>? delayAsync = null)
         => ThrowIfWorldDataMovedAsync(
             async token =>
             {
-                await RecoverInterruptedRestoreOnceAsync(connectionString, loggerFactory, token).ConfigureAwait(false);
+                await (recoverOnceAsync is not null
+                    ? recoverOnceAsync(connectionString, loggerFactory, token)
+                    : RecoverInterruptedRestoreOnceAsync(connectionString, loggerFactory, token)).ConfigureAwait(false);
                 return false;
             },
             HnmoSeasonInstance.Current,
-            TryGetDatabaseName(connectionString));
+            TryGetDatabaseName(connectionString),
+            delayAsync: delayAsync);
 
     private static async Task RecoverInterruptedRestoreOnceAsync(string connectionString, ILoggerFactory loggerFactory, CancellationToken cancellationToken)
     {
@@ -3263,12 +3271,15 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         string sharedConn,
         bool hasProcessLoginOverride,
         ILoggerFactory loggerFactory,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Func<string, ILoggerFactory, CancellationToken, Task>? recoverOnceAsync = null,
+        Func<TimeSpan, CancellationToken, Task>? delayAsync = null)
     {
         var bootstrapLogger = loggerFactory.CreateLogger(typeof(PostgresBootstrap));
+        // Wait for PostgreSQL and recover any interrupted snapshot swap before either path opens the DB.
+        await RecoverInterruptedRestoreAsync(sharedConn, loggerFactory, recoverOnceAsync, delayAsync).ConfigureAwait(false);
         if (hasProcessLoginOverride)
         {
-            await RecoverInterruptedRestoreAsync(sharedConn, loggerFactory).ConfigureAwait(false);
             await using (var dataContext = new EntityDataContext())
             {
                 if ((await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.GetPendingMigrationsAsync(dataContext.Database, cancellationToken).ConfigureAwait(false)).Any())

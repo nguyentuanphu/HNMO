@@ -78,7 +78,7 @@ for (const language of LANGUAGES) {
     const realms = await fakeRealms(page);
     realms.away.add('s9');
     await comeBack(page, LAST_TRY - 1);
-    await expect(reconnectBox(page).locator('#rc_countdown')).toHaveText(language === 'vi' ? /Đang thử lại sau \d+ giây/ : /Retrying in \d+ seconds/, { timeout: 60_000 });
+    await expect(reconnectBox(page).locator('#rc_countdown')).toHaveText(language === 'vi' ? /(?:Đang thử lại|Thử lại) sau \d+ giây/ : /Retrying in \d+ seconds/, { timeout: 60_000 });
     await picture(page, `waiting-${language}`, ['.reconnect-dialog #panel', '.reconnect-dialog #cancel']);
     await expect(question(page)).toContainText(language === 'vi' ? 'Máy chủ hiện không trả lời.' : 'The server does not answer right now.', { timeout: 60_000 });
     await expect(question(page).locator('#gcd_btn_primary')).toContainText(language === 'vi' ? 'Thử lại' : 'Try again');

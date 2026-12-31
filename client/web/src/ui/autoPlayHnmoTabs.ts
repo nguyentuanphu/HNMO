@@ -326,14 +326,14 @@ export class AutoPlayHnmoTabs {
 
   expandForTab(tab: number): void {
     if (tab === 3) {
-      this.openSections.add('loot');
-      this.render();
-      this.scrollToSection('loot');
-    } else if (tab === 4) {
       this.openSections.add('recovery');
       this.openSections.add('stats');
       this.render();
       this.scrollToSection('recovery');
+    } else if (tab === 4) {
+      this.openSections.add('loot');
+      this.render();
+      this.scrollToSection('loot');
     } else {
       this.openSections.add('combat');
       this.render();

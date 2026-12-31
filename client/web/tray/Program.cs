@@ -134,7 +134,10 @@ internal sealed class TrayAppContext : ApplicationContext
 
         this.StartProcess();
         this.ShowControlWindow();
-        this._pollTimer.Start();
+        if (this._status != TrayStatus.Error)
+        {
+            this._pollTimer.Start();
+        }
     }
 
     public string RootDir => this._rootDir;
@@ -512,10 +515,43 @@ internal sealed class TrayAppContext : ApplicationContext
     /// follows it instead of starting a second copy, and forgets its own old, exited process so the next poll does not
     /// read it as a crash (#753 review).
     /// </summary>
+    internal static HNMO.Startup.HostPreflightResult EvaluateLauncherStartPreflight(string? rootDir) =>
+        HNMO.Startup.HostPreflightChecker.Evaluate(new HNMO.Startup.HostPreflightInput(
+            OccupiedTcpPorts: new HashSet<int>(),
+            FreeDiskBytes: HNMO.Startup.HostPreflightChecker.MinRecommendedFreeDiskBytes,
+            PostgresDataDirExists: true,
+            PostgresDataDirWritable: true,
+            InstallFolder: rootDir));
+
+    private bool TryCheckStartPreflight(bool showDialog)
+    {
+        var preflight = EvaluateLauncherStartPreflight(this._rootDir);
+        if (preflight.CanStart || preflight.BlockersEn.Count == 0 || preflight.BlockersVi.Count == 0)
+        {
+            return true;
+        }
+
+        var err = TrayState.L(preflight.BlockersEn[0], preflight.BlockersVi[0], this.Settings.Language);
+        TrayLog.Write(this._rootDir, $"Start HNMO blocked by preflight: {preflight.BlockersEn[0]}");
+        this.LastActionError = err;
+        this.SetStatus(TrayStatus.Error);
+        if (showDialog)
+        {
+            MessageBox.Show(err, "HNMO", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+
+        return false;
+    }
+
     /// <returns><c>true</c> when HNMO is starting or already runs.</returns>
     public async Task<bool> StartHnmoAsync()
     {
         if (this._lifecycleBusy || this._status is TrayStatus.Stopping || this._process is { HasExited: false })
+        {
+            return false;
+        }
+
+        if (!this.TryCheckStartPreflight(showDialog: false))
         {
             return false;
         }
@@ -746,6 +782,11 @@ internal sealed class TrayAppContext : ApplicationContext
 
     private void StartProcess()
     {
+        if (!this.TryCheckStartPreflight(showDialog: true))
+        {
+            return;
+        }
+
         var webDir = Path.Combine(this._rootDir, "web");
         var exe = Path.Combine(webDir, "HNMO.exe");
         var dll = Path.Combine(webDir, "HNMO.dll");
