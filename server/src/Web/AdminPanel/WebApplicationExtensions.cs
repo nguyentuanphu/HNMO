@@ -298,13 +298,22 @@ public static class WebApplicationExtensions
         services.TryAddSingleton(sp =>
         {
             var saveDir = ResolveSaveDirectory(sp);
-            var packPath = Path.Combine(saveDir, "map-studio-pack.json");
-            var clockHwPath = Path.Combine(saveDir, "map-studio-clock-hw.json");
+            var studioPacksDir = Path.Combine(saveDir, "studio-packs");
             var verifier = new HNMO.GameLogic.MapStudio.SignedMapPackVerifier();
             return new MapStudioLaunchpadService(
                 Path.Combine(saveDir, "map-studio-status.json"),
                 () => HNMO.GameLogic.DeveloperHub.EvaluateFeaturePolicy(),
-                defaultPullCallback: () => PullSignedMapPackFromDisk(packPath, clockHwPath, verifier));
+                defaultAsyncPullCallback: (isVi, ct) => MapStudioLaunchpadService.FetchSignedMapPackFromHubAsync(
+                    studioPacksDir,
+                    HNMO.GameLogic.DeveloperHub.MachineId,
+                    HNMO.Interfaces.HnmoSeasonInstance.Current,
+                    HNMO.GameLogic.DeveloperHub.Url,
+                    HNMO.GameLogic.DeveloperHub.ReadState().HostAccountToken,
+                    HNMO.GameLogic.DeveloperHub.EvaluateFeaturePolicy(),
+                    DateTimeOffset.UtcNow,
+                    isVi,
+                    verifier: verifier,
+                    cancellationToken: ct));
         });
         services.TryAddSingleton(sp =>
         {
@@ -313,51 +322,6 @@ public static class WebApplicationExtensions
         });
         HNMO.Web.Api.DevQaBotStudioEndpoints.AddDevQaBotStudioServices(services);
         return services;
-    }
-
-    private static MapStudioLaunchpadService.MapStudioPackStatus? PullSignedMapPackFromDisk(
-        string packPath,
-        string clockHwPath,
-        HNMO.GameLogic.MapStudio.SignedMapPackVerifier verifier)
-    {
-        if (!File.Exists(packPath))
-        {
-            return null;
-        }
-
-        var keyPem = HNMO.Integrity.IntegrityVerifier.LoadEmbeddedPublicKeyPem();
-        if (keyPem is not { Length: > 0 })
-        {
-            return null;
-        }
-
-        var policy = HNMO.GameLogic.DeveloperHub.EvaluateFeaturePolicy();
-        var realmKey = HNMO.Interfaces.HnmoSeasonInstance.Current;
-        var ctx = new HNMO.Interfaces.SignedStudio.SignedPackVerificationContext
-        {
-            RealmKey = realmKey,
-            SeasonCode = realmKey,
-            NowUtc = DateTimeOffset.UtcNow,
-            TrustedKeysByKid = new Dictionary<string, byte[]>(StringComparer.Ordinal) { ["hub-ed25519-1"] = keyPem },
-            VerifiedPolicySwitches = new Dictionary<string, bool>(StringComparer.Ordinal)
-            {
-                [MapStudioLaunchpadService.FeatureId] = MapStudioLaunchpadService.IsHubEnabled(policy, DateTimeOffset.UtcNow),
-            },
-        };
-        var result = verifier.ReloadFromDisk(packPath, ctx, clockHwPath);
-        if (!result.IsValid || result.Payload is not { } payload)
-        {
-            return null;
-        }
-
-        return new MapStudioLaunchpadService.MapStudioPackStatus
-        {
-            IsActive = true,
-            MapId = payload.MapId,
-            PresetId = payload.PresetId ?? string.Empty,
-            Revision = checked((int)Math.Min(int.MaxValue, payload.Revision)),
-            ExpiresAtUtc = payload.ExpiresAtUtc,
-        };
     }
 
     private static string ResolveSaveDirectory(IServiceProvider sp)

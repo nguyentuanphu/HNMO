@@ -70,7 +70,7 @@
 
                 <div class="d-flex gap-2">
                     <button type="button" class="btn btn-outline-primary btn-sm" id="map-studio-sync-btn"
-                            disabled="@(!vm.HubEnabled)" @onclick="this.SyncNow">
+                            disabled="@(!vm.HubEnabled)" @onclick="this.SyncNowAsync">
                         @L("Sync Now", "Đồng bộ ngay")
                     </button>
                     <button type="button" class="btn btn-outline-danger btn-sm" id="map-studio-restore-btn"
@@ -100,7 +100,7 @@
         this._vm = this._service?.LoadViewModel();
     }
 
-    private void SyncNow()
+    private async Task SyncNowAsync()
     {
         if (this._service is null)
         {
@@ -108,7 +108,8 @@
         }
 
         var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
-        if (this._service.TrySyncNow(this.PullPackCallback, out var err, isVi))
+        var (ok, err) = await this._service.TrySyncNowAsync(this.PullPackCallback, isVi).ConfigureAwait(false);
+        if (ok)
         {
             this._vm = this._service.LoadViewModel();
             this._notice = L("Synced signed Map Studio pack from Hub.", "Đã đồng bộ gói Map Studio đã ký từ Hub.");
