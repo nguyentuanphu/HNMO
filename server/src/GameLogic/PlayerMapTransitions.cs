@@ -235,14 +235,15 @@ internal sealed class PlayerMapTransitions
         {
             // Older clients use a separate packet for the respawn, while newer don't.
             // It requires a slightly different logic.
-            player.CurrentMap = await this.GetMapToEnterAsync(player.SelectedCharacter!.CurrentMap!).ConfigureAwait(false) ?? throw new InvalidOperationException("Current map not found.");
+            var map = await this.GetMapToEnterAsync(player.SelectedCharacter!.CurrentMap!).ConfigureAwait(false) ?? throw new InvalidOperationException("Current map not found.");
+            player.CurrentMap = map;
             await respawnPlugIn.RespawnAsync().ConfigureAwait(false);
             player.ForgetDialogOfPreviousMap();
             player.RestoreHealthIfNoneIsLeft();
-            await player.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
             await this.EndDialogOfPreviousMapAsync().ConfigureAwait(false);
+            await player.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
             player.IsAlive = true;
-            await player.CurrentMap!.AddAsync(player).ConfigureAwait(false);
+            await this.TryAddToMapAsync(map).ConfigureAwait(false);
         }
         else
         {
@@ -297,8 +298,8 @@ internal sealed class PlayerMapTransitions
         }
 
         player.RestoreHealthIfNoneIsLeft();
-        await player.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
         await this.EndDialogOfPreviousMapAsync().ConfigureAwait(false);
+        await player.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
         player.IsAlive = true;
 
         if (player.CurrentMiniGame?.GetEntrySpawnPosition(player) is { } spawnPosition)
@@ -307,8 +308,12 @@ internal sealed class PlayerMapTransitions
             player.SelectedCharacter.PositionY = spawnPosition.Y;
         }
 
-        await player.CurrentMap!.AddAsync(player).ConfigureAwait(false);
-        if (!player.CurrentMap.Terrain.WalkMap[player.SelectedCharacter.PositionX, player.SelectedCharacter.PositionY]
+        if (player.CurrentMap is not { } enteredMap || !await this.TryAddToMapAsync(enteredMap).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        if (!enteredMap.Terrain.WalkMap[player.SelectedCharacter.PositionX, player.SelectedCharacter.PositionY]
             && await this.RecoverFromBlockedSpawnAsync().ConfigureAwait(false))
         {
             // The warp starts another map change, which adds the summon again when it completed.
@@ -317,7 +322,7 @@ internal sealed class PlayerMapTransitions
 
         // A walk which arrived between the two maps was dropped, but the client moved its hero for it already.
         await this._movement.ResynchronizeAfterMapChangeAsync().ConfigureAwait(false);
-        await this._summon.AddToMapAsync(player.CurrentMap).ConfigureAwait(false);
+        await this._summon.AddToMapAsync(enteredMap).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -397,6 +402,28 @@ internal sealed class PlayerMapTransitions
         await this._movement.ResetMovementStateAsync().ConfigureAwait(false);
 
         this._summon.PlaceAtGate(gate, terrain);
+    }
+
+    /// <summary>
+    /// Adds the player to the map, unless it leaves the game in this moment. The respawn after a death runs by its own
+    /// timer, so the disconnect may have removed the player from the map already; then nobody would remove it again, and
+    /// it would stand there until the server restarts.
+    /// </summary>
+    /// <param name="map">The map.</param>
+    /// <returns><c>true</c>, if the player is on the map.</returns>
+    private async ValueTask<bool> TryAddToMapAsync(GameMap map)
+    {
+        var player = this._player;
+        await map.AddAsync(player).ConfigureAwait(false);
+        if (!player.PlayerState.CurrentState.IsDisconnectedOrFinished())
+        {
+            // A disconnect from now on finds the player on the map.
+            return true;
+        }
+
+        await map.RemoveAsync(player).ConfigureAwait(false);
+        player.SetCurrentMapSilently(null);
+        return false;
     }
 
     /// <summary>
@@ -510,7 +537,7 @@ internal sealed class PlayerMapTransitions
     {
         try
         {
-            await TemporaryStorageReturner.EndDialogAsync(this._player).ConfigureAwait(false);
+            await this._player.RunPersistenceExclusiveAsync(() => TemporaryStorageReturner.EndDialogAsync(this._player)).ConfigureAwait(false);
         }
         catch (Exception ex)
         {

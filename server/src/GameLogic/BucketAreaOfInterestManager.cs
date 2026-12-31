@@ -34,10 +34,16 @@ internal class BucketAreaOfInterestManager : IAreaOfInterestManager
         if (obj is IHasBucketInformation bucketInfo)
         {
             var entry = new MapEntry(this);
-            bucketInfo.MapEntry?.End();
-            bucketInfo.OldBucket = null;
-            bucketInfo.NewBucket = newBucket;
-            bucketInfo.MapEntry = entry;
+            lock (bucketInfo)
+            {
+                // All at once: a removal at the same moment (a player leaves the game while it respawns) ends either the
+                // previous stay or this one. In between it would forget the bucket, but the object would still get into it.
+                bucketInfo.MapEntry?.End();
+                bucketInfo.OldBucket = null;
+                bucketInfo.NewBucket = newBucket;
+                bucketInfo.MapEntry = entry;
+            }
+
             await newBucket.AddAsync(obj, () => entry.IsActive).ConfigureAwait(false);
         }
         else
@@ -63,11 +69,10 @@ internal class BucketAreaOfInterestManager : IAreaOfInterestManager
             // we remove the object from all known buckets and set old/new bucket to null
             Bucket<ILocateable>? oldBucket;
             Bucket<ILocateable>? newBucket;
-            var entry = bucketInfo.MapEntry;
-            lock (entry?.SyncRoot ?? bucketInfo)
+            lock (bucketInfo)
             {
                 // From here on, a move which is under way doesn't add the object to its new bucket anymore.
-                entry?.End();
+                bucketInfo.MapEntry?.End();
                 oldBucket = bucketInfo.OldBucket;
                 newBucket = bucketInfo.NewBucket;
 
@@ -237,7 +242,7 @@ internal class BucketAreaOfInterestManager : IAreaOfInterestManager
             if (obj is IHasBucketInformation bucketInfo && entry is not null)
             {
                 isStillOnMap = () => entry.IsActive;
-                lock (entry.SyncRoot)
+                lock (bucketInfo)
                 {
                     if (!entry.IsActive)
                     {

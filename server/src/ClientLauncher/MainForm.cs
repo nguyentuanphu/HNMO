@@ -181,6 +181,7 @@ public partial class MainForm : Form
         this.TryLoadLauncherIcon();
         this._hostProfile = HostProfileLoader.Load(this._clientDir);
         this._servers.AddRange(ServerCatalog.Load(this._catalogPath));
+        this._credentialStore.MoveKeys(Core.ServerCatalog.FindMovedLogins(this._servers, s => s.GetLegacyCredentialKey(), s => s.GetCredentialKey()).Values);
 
         if (this._hostProfile.Profile is not null)
         {

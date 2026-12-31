@@ -366,9 +366,11 @@ public class WorldBossesPlugIn : IPeriodicTaskPlugIn, IAttackableGotHitPlugIn, I
 
     private static bool TryGetKeys(Player player, out string characterId, out string login)
     {
-        characterId = player.SelectedCharacter?.Id.ToString() ?? string.Empty;
+        // The player can leave at any moment.
+        var id = player.SelectedCharacter?.Id ?? Guid.Empty;
+        characterId = id == Guid.Empty ? string.Empty : id.ToString();
         login = player.Account?.LoginName ?? string.Empty;
-        return characterId.Length > 0 && login.Length > 0 && player.SelectedCharacter!.Id != Guid.Empty;
+        return characterId.Length > 0 && login.Length > 0;
     }
 
     private static bool IsVietnamese(Player player) => player.Culture.TwoLetterISOLanguageName == "vi";

@@ -35,6 +35,11 @@ internal class GuildKickPlayerHandlerPlugIn : IPacketHandlerPlugIn
             return;
         }
 
+        if (!PasswordCheckLimit.TryTake(guildMaster))
+        {
+            return;
+        }
+
         GuildKickPlayerRequest request = packet;
         await this._kickAction.KickPlayerAsync(guildMaster, request.PlayerName, request.SecurityCode).ConfigureAwait(false);
     }

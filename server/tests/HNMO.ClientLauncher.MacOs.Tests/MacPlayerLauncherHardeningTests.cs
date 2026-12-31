@@ -338,6 +338,45 @@ public sealed class MacPlayerLauncherHardeningTests
         });
     }
 
+    /// <summary>A link with the website of a saved server but another host never gets the login of that server.</summary>
+    /// <param name="serverId">The id in the link.</param>
+    [TestCase("srv-1")]
+    [TestCase(null)]
+    public void AKnownWebsiteWithAnotherHostHasItsOwnLogin(string? serverId)
+    {
+        var servers = new List<SavedServerEntry>();
+        var saved = ServerCatalog.UpsertServer(servers, "play.home.example", 44406, "Home", "s6", "https://home.example", "srv-1");
+
+        var other = ServerCatalog.UpsertServer(servers, "other.example", 44406, "Home", "s6", "https://home.example", serverId);
+
+        Assert.That(other, Is.Not.SameAs(saved));
+        Assert.That(other.GetCredentialKey(), Is.Not.EqualTo(saved.GetCredentialKey()));
+    }
+
+    /// <summary>The login stays the same one when the realm changes and when the website tells its id.</summary>
+    [Test]
+    public void TheLoginOfAServerStaysItsOwn()
+    {
+        var server = new SavedServerEntry { Host = "Play.Home.example", Port = 44406, WebsiteUrl = "https://home.example/" };
+        var key = server.GetCredentialKey();
+        server.Port = 44506;
+        server.ServerId = "srv-1";
+        Assert.That(server.GetCredentialKey(), Is.EqualTo(key));
+    }
+
+    /// <summary>A login of 1.0.9 is found again when it can belong to one server alone.</summary>
+    [Test]
+    public void OldLoginsAreOnlyMovedWhenTheyAreClear()
+    {
+        var alone = new SavedServerEntry { ServerId = "a", Host = "a.example", Port = 44406, WebsiteUrl = "https://a.example" };
+        var one = new SavedServerEntry { ServerId = "same", Host = "b.example", Port = 44406, WebsiteUrl = "https://b.example" };
+        var two = new SavedServerEntry { ServerId = "SAME", Host = "c.example", Port = 44406, WebsiteUrl = "https://c.example" };
+
+        var moved = ServerCatalog.FindMovedLogins([alone, one, two], s => s.GetLegacyCredentialKey(), s => s.GetCredentialKey());
+
+        Assert.That(moved.Select(pair => (pair.Key, pair.Value)), Is.EqualTo(new[] { (alone, ("a", alone.GetCredentialKey())) }));
+    }
+
     [Test]
     public void SingleInstanceJoinIpc_PrivateDirectoryAndSocketUseOwnerOnlyPermissions()
     {

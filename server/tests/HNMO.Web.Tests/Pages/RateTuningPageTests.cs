@@ -109,6 +109,22 @@ public sealed class RateTuningPageTests
         Assert.That(this.Saved.PartyExpBonuses, Is.Empty);
     }
 
+    /// <summary>An out-of-range Soul rate is rejected by validation and not saved.</summary>
+    [Test]
+    public void InvalidSoulRateIsNotSaved()
+    {
+        var cut = this._context.Render<RateTuning>();
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll("#rtSoulBase"), Has.Count.EqualTo(1)), Timeout);
+        cut.Find("#rtSoulBase").Change(101);
+        cut.Find("button.btn-primary").Click();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(this.Saved.SoulSuccessRatePercent, Is.Not.EqualTo(101));
+            Assert.That(cut.Markup, Does.Not.Contain("Rate tuning settings saved."));
+        });
+    }
+
     private RateTuningConfiguration Saved => this._plugIn.GetConfiguration<RateTuningConfiguration>(null)!;
 
     private void Save(IRenderedComponent<RateTuning> cut)
