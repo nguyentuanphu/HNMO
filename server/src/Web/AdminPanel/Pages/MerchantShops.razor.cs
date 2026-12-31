@@ -221,6 +221,19 @@ public partial class MerchantShops : IDisposable
             return;
         }
 
+        var slotIssues = draft.InspectSlotIssues();
+        if (slotIssues.OutOfBounds.Count > 0 || slotIssues.Overlapping.Count > 0 || !draft.IsValid())
+        {
+            this._error = slotIssues.OutOfBounds.Count > 0
+                ? L(
+                    $"Cannot save: {slotIssues.OutOfBounds.Count} item(s) sit outside the 8x15 grid. Remove or move them inside the grid first.",
+                    $"Không thể lưu: có {slotIssues.OutOfBounds.Count} vật phẩm nằm ngoài khung 8x15. Hãy xóa hoặc dời vào trong khung trước.")
+                : L(
+                    "Cannot save: fix overlapping or invalid items before saving.",
+                    "Không thể lưu: hãy sửa các vật phẩm bị đè ô hoặc không hợp lệ trước khi lưu.");
+            return;
+        }
+
         var candidate = draft.Fork();
         this._busy = true;
         this._error = string.Empty;
