@@ -8,7 +8,7 @@ import { websiteAccountFixture, signInWebsiteFixture } from './fixtures/websiteA
 // /website/gift-codes and the account page calls /portal/gift-codes/* (both answered here by the test).
 import { connect } from 'node:net';
 import { test, expect, type Page } from '@playwright/test';
-import { enterWorld, expectNoPageErrors } from './helpers.js';
+import { enterWorld, expectNoPageErrors, pickHudLanguage } from './helpers.js';
 
 interface Sent { name: string; fields: Record<string, unknown> }
 type Win = Window & {
@@ -142,13 +142,16 @@ test('in the game: the gift code window, /code, the results in the chat, waiting
   await feed(page, STATE({ type: 'redeem', result: 'LevelTooLow', details: { limit: 'OncePerAccount', minLevel: 50, maxLevel: 0, minResets: 0, maxResets: -1, classes: [] } }));
   await expect(panel.locator('.gc-result')).toHaveText('This gift code needs level 50.');
 
-  // Vietnamese.
-  if (await page.locator('#hudToolsToggle').isVisible()) await page.locator('#hudToolsToggle').click();
-  await page.locator('.language-picker button[data-lang="vi"]:visible').first().click();
+  // Vietnamese (close modal first so Escape opens SysMenu, then reopen).
+  await panel.locator('.gc-close').click();
+  await pickHudLanguage(page, 'vi');
+  await page.evaluate(() => window.dispatchEvent(new Event('hnmo-gift-codes-open')));
   await expect(panel.locator('.gc-send')).toHaveText('Nhập mã');
   await feed(page, STATE({ type: 'redeem', result: 'AlreadyUsedAccount' }));
   await expect(panel.locator('.gc-result')).toHaveText('Tài khoản của bạn đã dùng gift code này rồi.');
-  await page.locator('.language-picker button[data-lang="en"]:visible').first().click();
+  await panel.locator('.gc-close').click();
+  await pickHudLanguage(page, 'en');
+  await page.evaluate(() => window.dispatchEvent(new Event('hnmo-gift-codes-open')));
 
   // Escape closes it; the community window's button and the touch menu's event open it again.
   await page.keyboard.press('Escape');
