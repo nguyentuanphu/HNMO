@@ -48,6 +48,7 @@ public class GameContext : IGameContext, IAsyncDisposable
     private readonly PeriodicWork _tasks;
     private readonly PeriodicWork _recovery;
     private readonly PeriodicWork _eachSecond;
+    private readonly PeriodicWork _guildWarRetry;
     private readonly TaskCompletionSource _end = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly AsyncLocal<MapInMaking?> _mapInMaking = new();
     private int _waitingForLoginCount;
@@ -100,6 +101,7 @@ public class GameContext : IGameContext, IAsyncDisposable
         this._tasks = new(this.Clock, this._logger, () => TaskInterval, () => this.PlugInManager.GetPlugInPoint<IPeriodicTaskPlugIn>()?.ExecuteTaskAsync(this) ?? default);
         this._recovery = new(this.Clock, this._logger, this.GetRecoveryInterval, this.RecoverAsync);
         this._eachSecond = new(this.Clock, this._logger, () => TaskInterval, this.PartyManager.UpdateAsync);
+        this._guildWarRetry = new(this.Clock, this._logger, this.GetGuildWarVictoryRetryInterval, this.FlushPendingGuildWarVictoriesAsync);
         this.WarnAboutMissingKinds();
     }
 
@@ -487,6 +489,7 @@ public class GameContext : IGameContext, IAsyncDisposable
             this._tasks.Stop();
             this._recovery.Stop();
             this._eachSecond.Stop();
+            this._guildWarRetry.Stop();
         }
     }
 
@@ -500,6 +503,7 @@ public class GameContext : IGameContext, IAsyncDisposable
                 this._tasks.Start();
                 this._recovery.Start();
                 this._eachSecond.Start();
+                this._guildWarRetry.Start();
             }
         }
     }
@@ -522,6 +526,7 @@ public class GameContext : IGameContext, IAsyncDisposable
                 this._tasks.Stop();
                 this._recovery.Stop();
                 this._eachSecond.Stop();
+                this._guildWarRetry.Stop();
             }
         }
 
@@ -539,7 +544,7 @@ public class GameContext : IGameContext, IAsyncDisposable
                 await this.WaitForAsync(miniGames.DisposeAsync().AsTask()).ConfigureAwait(false);
             }
 
-            await this.WaitForAsync(Task.WhenAll(this._tasks.End, this._recovery.End, this._eachSecond.End)).ConfigureAwait(false);
+            await this.WaitForAsync(Task.WhenAll(this._tasks.End, this._recovery.End, this._eachSecond.End, this._guildWarRetry.End)).ConfigureAwait(false);
             List<Task> maps;
             lock (this._lock)
             {
@@ -583,6 +588,14 @@ public class GameContext : IGameContext, IAsyncDisposable
     /// <param name="definition">The stored map.</param>
     /// <returns><c>true</c> if it does.</returns>
     protected virtual bool HasMap(GameMapDefinition definition) => definition.IsActive;
+
+    /// <summary>Gets the interval between periodic retries of pending guild war and battle soccer victories.</summary>
+    /// <returns>The retry interval.</returns>
+    protected virtual TimeSpan GetGuildWarVictoryRetryInterval() => GuildWar.GuildWarPendingVictoryStore.DefaultRetryInterval;
+
+    /// <summary>Retries any pending guild war or battle soccer victories awaiting durable guild score confirmation.</summary>
+    /// <returns>The task.</returns>
+    protected virtual ValueTask FlushPendingGuildWarVictoriesAsync() => default;
 
     private async ValueTask WaitForAsync(Task task)
     {

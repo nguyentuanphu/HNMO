@@ -4,8 +4,6 @@
 
 namespace HNMO.GameLogic.GuildWar;
 
-using System.Collections.Concurrent;
-using System.Runtime.CompilerServices;
 using System.Threading;
 using HNMO.GameLogic.Views.Guild;
 using HNMO.Interfaces;
@@ -20,8 +18,6 @@ internal sealed class GuildWarMatch
     /// <summary>The time for the answer. Without it, both guild masters could never have a war again after a question without any answer.</summary>
     /// <remarks>Unconfirmed: how long it is.</remarks>
     internal static readonly TimeSpan AnswerTime = TimeSpan.FromSeconds(60);
-
-    private static readonly ConditionalWeakTable<IGuildServer, ConcurrentDictionary<Guid, PendingGuildWarVictory>> PendingVictories = new();
 
     private readonly Lock _lock = new();
     private readonly CancellationTokenSource _answered = new();
@@ -172,56 +168,19 @@ internal sealed class GuildWarMatch
     /// <param name="guildServer">The guild server.</param>
     /// <returns>The number of pending victory entries.</returns>
     internal static int GetPendingVictoryCount(IGuildServer guildServer)
-        => PendingVictories.TryGetValue(guildServer, out var queue) ? queue.Count : 0;
+        => GuildWarPendingVictoryStore.GetPendingCount(guildServer);
 
     /// <summary>Retries all queued guild war and battle soccer victories for <paramref name="guildServer"/> using their original match identifiers.</summary>
     /// <param name="guildServer">The guild server.</param>
     /// <param name="logger">The logger.</param>
     /// <returns>The number of pending victory entries confirmed and removed.</returns>
-    internal static async ValueTask<int> FlushPendingVictoriesAsync(IGuildServer guildServer, ILogger logger)
-    {
-        if (!PendingVictories.TryGetValue(guildServer, out var queue) || queue.IsEmpty)
-        {
-            return 0;
-        }
-
-        var flushed = 0;
-        foreach (var (_, pending) in queue.ToArray())
-        {
-            try
-            {
-                await TrySaveVictoryAsync(guildServer, pending).ConfigureAwait(false);
-                if (queue.TryRemove(pending.OperationId, out _))
-                {
-                    flushed++;
-                }
-            }
-#pragma warning disable CA1031 // Failed retry entries must remain queued for a subsequent retry.
-            catch (Exception ex)
-#pragma warning restore CA1031
-            {
-                logger.LogWarning(ex, "Pending guild war victory retry failed for guild {GuildId} (match {MatchId}); keeping queued.", pending.GuildId, pending.OperationId);
-            }
-        }
-
-        return flushed;
-    }
+    internal static ValueTask<int> FlushPendingVictoriesAsync(IGuildServer guildServer, ILogger logger)
+        => GuildWarPendingVictoryStore.FlushPendingAsync(guildServer, logger);
 
     private static ValueTask TrySaveVictoryAsync(IGuildServer guildServer, PendingGuildWarVictory pending)
         => guildServer is IIdempotentGuildScoreServer idempotent
             ? idempotent.IncreaseGuildScoreAsync(pending.GuildId, pending.Amount, pending.OperationId)
             : guildServer.IncreaseGuildScoreAsync(pending.GuildId, pending.Amount);
-
-    private static void EnqueuePendingVictory(IGuildServer guildServer, PendingGuildWarVictory pending)
-        => PendingVictories.GetOrCreateValue(guildServer)[pending.OperationId] = pending;
-
-    private static void RemovePendingVictory(IGuildServer guildServer, Guid operationId)
-    {
-        if (PendingVictories.TryGetValue(guildServer, out var queue))
-        {
-            _ = queue.TryRemove(operationId, out _);
-        }
-    }
 
     private bool TryRequest(string requesterName)
     {
@@ -323,11 +282,17 @@ internal sealed class GuildWarMatch
 
     private async ValueTask RecordVictoryAsync(Player master, uint guildId)
     {
-        var pending = new PendingGuildWarVictory(this.MatchId, guildId, 1);
+        var pending = new PendingGuildWarVictory
+        {
+            OperationId = this.MatchId,
+            GuildId = guildId,
+            Amount = 1,
+            RecordedUtc = master.GameContext.Clock.UtcNow,
+        };
         try
         {
             await TrySaveVictoryAsync(this._guildServer, pending).ConfigureAwait(false);
-            RemovePendingVictory(this._guildServer, pending.OperationId);
+            GuildWarPendingVictoryStore.RemovePending(this._guildServer, pending.OperationId, master.Logger);
             await FlushPendingVictoriesAsync(this._guildServer, master.Logger).ConfigureAwait(false);
             return;
         }
@@ -341,14 +306,14 @@ internal sealed class GuildWarMatch
         try
         {
             await TrySaveVictoryAsync(this._guildServer, pending).ConfigureAwait(false);
-            RemovePendingVictory(this._guildServer, pending.OperationId);
+            GuildWarPendingVictoryStore.RemovePending(this._guildServer, pending.OperationId, master.Logger);
             await FlushPendingVictoriesAsync(this._guildServer, master.Logger).ConfigureAwait(false);
         }
-#pragma warning disable CA1031 // Final failure must remain queued without crashing the server loop.
+#pragma warning disable CA1031 // Final failure must remain queued and persisted without crashing the server loop.
         catch (Exception ex)
 #pragma warning restore CA1031
         {
-            EnqueuePendingVictory(this._guildServer, pending);
+            GuildWarPendingVictoryStore.EnqueuePending(this._guildServer, pending, master.Logger);
             master.Logger.LogError(ex, "Failed to save guild war victory for guild {GuildId} (match {MatchId}) after retry; queued for retry.", guildId, this.MatchId);
         }
     }
@@ -381,6 +346,4 @@ internal sealed class GuildWarMatch
 
         this._participants.Clear();
     }
-
-    private sealed record PendingGuildWarVictory(Guid OperationId, uint GuildId, int Amount);
 }

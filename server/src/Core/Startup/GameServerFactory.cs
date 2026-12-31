@@ -9,6 +9,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Administration;
 using HNMO.GameLogic.Arena;
+using HNMO.GameLogic.GuildWar;
 using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.PlugIns;
@@ -81,6 +82,7 @@ public sealed class GameServerFactory(
         featureStateCache?.WirePlugIns(plugInManager);
         if (stateStore is not null)
         {
+            GuildWarPendingVictoryStore.ConfigureFor(guildServer, new GuildWarPendingVictoryStore(stateStore, HnmoSaveFolder.DefaultStateFileName), startupLogger);
             foreach (var extraPrizes in plugInManager.GetActivePlugInsOf<IFeaturePlugIn>().OfType<ExtraEventPrizesPlugIn>())
             {
                 extraPrizes.StateStore = stateStore;

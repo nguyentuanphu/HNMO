@@ -12,6 +12,7 @@ using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.GuildWar;
 using HNMO.GameLogic.Limits;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -218,6 +219,10 @@ public class GameServerContext : GameContext, IGameServerContext
     /// <inheritdoc />
     protected override ValueTask OnPlayerLeftGameAsync(Player player, Character character, uint guildId)
         => this.EventPublisher.PlayerLeftGameAsync(this.Id, character.Id, character.Name, guildId);
+
+    /// <inheritdoc />
+    protected override async ValueTask FlushPendingGuildWarVictoriesAsync()
+        => _ = await GuildWarPendingVictoryStore.FlushPendingAsync(this.GuildServer, this.LoggerFactory.CreateLogger<GameServerContext>()).ConfigureAwait(false);
 
     /// <inheritdoc />
     /// <remarks>Only the maps which the settings of the server name.</remarks>
