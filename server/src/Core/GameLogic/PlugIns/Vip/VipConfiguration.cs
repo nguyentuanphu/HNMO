@@ -10,15 +10,79 @@ using HNMO.GameLogic.Properties;
 /// <summary>Configuration for <see cref="VipPlugIn"/>.</summary>
 public sealed class VipConfiguration
 {
+    /// <summary>Gets or sets a value indicating whether VIP membership features are enabled.</summary>
     [Display(Name = nameof(PlugInResources.VipConfiguration_Enabled_Name), Description = nameof(PlugInResources.VipConfiguration_Enabled_Description), ResourceType = typeof(PlugInResources))]
     public bool Enabled { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether closing mode is active (new purchases refused; pending recovery and owed daily rewards still settle).</summary>
+    public bool Closing { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the VIP chat badge is shown.</summary>
     public bool ShowChatBadge { get; set; } = true;
 
+    /// <summary>Gets or sets an optional IANA or Windows timezone identifier defining the host calendar day for daily bonus claims (defaults to Sydney when unset).</summary>
+    [MaxLength(128)]
+    public string? HostTimeZoneId { get; set; }
+
+    /// <summary>Gets or sets the minimum UTC cooldown required between consecutive daily bonus claims (defaults to 24 hours).</summary>
+    public TimeSpan? CrossTimezoneDailyCooldown { get; set; } = TimeSpan.FromHours(24);
+
+    /// <summary>Gets or sets the JSON state file name.</summary>
     [MaxLength(260)]
     public string FileName { get; set; } = HnmoSaveFolder.DefaultStateFileName;
 
+    /// <summary>Gets or sets configured VIP tier definitions.</summary>
     public List<VipLevelDefinition> Levels { get; set; } = CreateDefaultLevels();
+
+    /// <summary>Validates configured tiers and offers for duplicate level IDs, duplicate durations, or invalid values.</summary>
+    /// <returns>Validation error messages; empty when valid.</returns>
+    public IReadOnlyList<string> Validate()
+    {
+        var errors = new List<string>();
+        var levelIds = new HashSet<int>();
+
+        foreach (var level in this.Levels)
+        {
+            if (level.LevelId <= 0)
+            {
+                errors.Add($"VIP level ID must be positive (got {level.LevelId}).");
+            }
+            else if (!levelIds.Add(level.LevelId))
+            {
+                errors.Add($"Duplicate VIP level ID: {level.LevelId}.");
+            }
+
+            if (level.DailyCoins < 0)
+            {
+                errors.Add($"VIP level {level.LevelId} has negative DailyCoins ({level.DailyCoins}).");
+            }
+
+            var daysSeen = new HashSet<int>();
+            foreach (var offer in level.Offers)
+            {
+                if (offer.Days <= 0)
+                {
+                    errors.Add($"VIP level {level.LevelId} has non-positive offer duration ({offer.Days} days).");
+                }
+                else if (!daysSeen.Add(offer.Days))
+                {
+                    errors.Add($"VIP level {level.LevelId} has duplicate offer duration ({offer.Days} days).");
+                }
+
+                if (offer.Price < 0)
+                {
+                    errors.Add($"VIP level {level.LevelId} offer ({offer.Days} days) has negative price ({offer.Price}).");
+                }
+            }
+        }
+
+        if (this.CrossTimezoneDailyCooldown is { } cooldown && cooldown < TimeSpan.Zero)
+        {
+            errors.Add("CrossTimezoneDailyCooldown cannot be negative.");
+        }
+
+        return errors;
+    }
 
     private static List<VipLevelDefinition> CreateDefaultLevels() =>
     [

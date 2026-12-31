@@ -17,7 +17,7 @@ using HNMO.GameServer.Properties;
 using HNMO.Interfaces;
 using HNMO.Network.Packets.ClientToServer;
 
-/// <summary>Handles F5:25 VIP state, purchase, and daily reward requests.</summary>
+/// <summary>Handles F5:25 VIP state, quote, purchase, reconciliation, and daily reward requests.</summary>
 [PlugIn]
 [Display(Name = nameof(PlugInResources.HnmoVipRequestHandlerPlugIn_Name), Description = nameof(PlugInResources.HnmoVipRequestHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("F5B00002-0000-4000-8000-00000000000A")]
@@ -92,6 +92,14 @@ public class HnmoVipRequestHandlerPlugIn : ISubPacketHandlerPlugIn
                 case "state":
                 case "refresh":
                     await plugIn.SendStateAsync(sender, "ok", string.Empty, requestId).ConfigureAwait(false);
+                    break;
+
+                case "quote":
+                    await this.HandleQuoteAsync(sender, plugIn, root, requestId).ConfigureAwait(false);
+                    break;
+
+                case "reconcile":
+                    await this.HandleReconcileAsync(sender, plugIn, requestId).ConfigureAwait(false);
                     break;
 
                 case "buy":
@@ -177,6 +185,35 @@ public class HnmoVipRequestHandlerPlugIn : ISubPacketHandlerPlugIn
         return false;
     }
 
+    private async ValueTask HandleQuoteAsync(Player sender, VipPlugIn plugIn, JsonElement root, uint requestId)
+    {
+        if (!TryResolveOffer(root, out var levelId, out var days))
+        {
+            var invalid = sender.GetText("Invalid VIP offer selection.", "Gói VIP không hợp lệ.");
+            await sender.InvokeViewPlugInAsync<IShowMessagePlugIn>(v => v.ShowMessageAsync(invalid, MessageType.BlueNormal)).ConfigureAwait(false);
+            await plugIn.SendStateAsync(sender, "invalid_request", "invalid_offer", requestId).ConfigureAwait(false);
+            return;
+        }
+
+        var paymentId = TryGetString(root, "paymentId") ?? TryGetString(root, "operationId");
+        var quote = plugIn.QuoteOffer(sender, levelId, days, paymentId);
+        if (!quote.Succeeded)
+        {
+            var msg = sender.GetText(quote.MessageEn, quote.MessageVi);
+            await sender.InvokeViewPlugInAsync<IShowMessagePlugIn>(v => v.ShowMessageAsync(msg, MessageType.BlueNormal)).ConfigureAwait(false);
+        }
+
+        await plugIn.SendStateAsync(sender, quote.Succeeded ? "quoted" : "failed", quote.Status.ToString(), requestId).ConfigureAwait(false);
+    }
+
+    private async ValueTask HandleReconcileAsync(Player sender, VipPlugIn plugIn, uint requestId)
+    {
+        var result = await plugIn.ReconcilePendingPurchaseAsync(sender).ConfigureAwait(false);
+        var msg = sender.GetText(result.MessageEn, result.MessageVi);
+        await sender.InvokeViewPlugInAsync<IShowMessagePlugIn>(v => v.ShowMessageAsync(msg, MessageType.BlueNormal)).ConfigureAwait(false);
+        await plugIn.SendStateAsync(sender, result.Succeeded ? "ok" : "pending", result.Status.ToString(), requestId).ConfigureAwait(false);
+    }
+
     private async ValueTask HandlePurchaseAsync(Player sender, VipPlugIn plugIn, JsonElement root, uint requestId)
     {
         if (HnmoF5HandlerGuards.HasOfferedItems(sender))
@@ -195,12 +232,17 @@ public class HnmoVipRequestHandlerPlugIn : ISubPacketHandlerPlugIn
             return;
         }
 
-        var ok = await sender.RunPersistenceExclusiveAsync(() => plugIn.TryPurchaseOfferAsync(sender, levelId, days)).ConfigureAwait(false);
-        var msg = ok
-            ? sender.GetText("VIP package activated.", "Đã kích hoạt gói VIP.")
-            : sender.GetText("Could not purchase VIP package.", "Không thể mua gói VIP.");
+        var paymentId = TryGetString(root, "paymentId") ?? TryGetString(root, "operationId");
+        var result = await plugIn.TryPurchaseOfferWithResultAsync(sender, levelId, days, paymentId).ConfigureAwait(false);
+        var msg = sender.GetText(result.MessageEn, result.MessageVi);
         await sender.InvokeViewPlugInAsync<IShowMessagePlugIn>(v => v.ShowMessageAsync(msg, MessageType.BlueNormal)).ConfigureAwait(false);
-        await plugIn.SendStateAsync(sender, ok ? "purchased" : "failed", ok ? string.Empty : "purchase_refused", requestId).ConfigureAwait(false);
+        var status = result.Succeeded
+            ? "purchased"
+            : result.Status == VipOperationStatus.Pending
+                ? "pending"
+                : "failed";
+        var rule = result.Succeeded ? string.Empty : result.Status.ToString();
+        await plugIn.SendStateAsync(sender, status, rule, requestId).ConfigureAwait(false);
     }
 
     private async ValueTask HandleDailyAsync(Player sender, VipPlugIn plugIn, uint requestId)
@@ -213,11 +255,15 @@ public class HnmoVipRequestHandlerPlugIn : ISubPacketHandlerPlugIn
             return;
         }
 
-        var ok = await sender.RunPersistenceExclusiveAsync(() => plugIn.TryClaimDailyAsync(sender)).ConfigureAwait(false);
-        var msg = ok
-            ? sender.GetText("Daily VIP reward claimed.", "Đã nhận thưởng VIP hằng ngày.")
-            : sender.GetText("No daily VIP reward available right now.", "Hiện không có thưởng VIP hằng ngày để nhận.");
+        var result = await plugIn.TryClaimDailyWithResultAsync(sender).ConfigureAwait(false);
+        var msg = sender.GetText(result.MessageEn, result.MessageVi);
         await sender.InvokeViewPlugInAsync<IShowMessagePlugIn>(v => v.ShowMessageAsync(msg, MessageType.BlueNormal)).ConfigureAwait(false);
-        await plugIn.SendStateAsync(sender, ok ? "daily_claimed" : "failed", ok ? string.Empty : "daily_unavailable", requestId).ConfigureAwait(false);
+        var status = result.Succeeded
+            ? "daily_claimed"
+            : result.Status == VipOperationStatus.DailyPending
+                ? "pending"
+                : "failed";
+        var rule = result.Succeeded ? string.Empty : result.Status.ToString();
+        await plugIn.SendStateAsync(sender, status, rule, requestId).ConfigureAwait(false);
     }
 }
