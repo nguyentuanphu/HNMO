@@ -1,0 +1,184 @@
+// <copyright file="FinishSetupInitialChoicesTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Web.Tests.Pages;
+
+using System;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using Bunit;
+using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.PlugIns.Vip;
+using HNMO.GameLogic.SeasonRules;
+using HNMO.Integrity;
+using HNMO.Interfaces;
+using HNMO.Persistence;
+using HNMO.Persistence.InMemory;
+using HNMO.Persistence.Worlds;
+using HNMO.PlugIns;
+using HNMO.Security.Core;
+using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Operations;
+using HNMO.Web.AdminPanel.Pages;
+using HNMO.Web.AdminPanel.Services;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using NUnit.Framework;
+
+/// <summary>
+/// Verifies that FinishSetup Step 2 exposes and connects difficulty, shop/VIP, and default season choices,
+/// defaulting to "Keep as it is" so existing host rates are never overwritten.
+/// </summary>
+[TestFixture]
+public sealed class FinishSetupInitialChoicesTests
+{
+    private string _tempDir = null!;
+
+    [SetUp]
+    public void SetUp()
+    {
+        this._tempDir = Path.Combine(Path.GetTempPath(), "hnmo-finish-setup-choices-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(this._tempDir);
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        if (Directory.Exists(this._tempDir))
+        {
+            Directory.Delete(this._tempDir, recursive: true);
+        }
+    }
+
+    /// <summary>Verifies FinishSetup Step 2 renders "Keep as it is" first and all preset dropdowns.</summary>
+    [Test]
+    public void FinishSetupStep2_RendersKeepAsItIsDefault_AndDifficultyShopDefaultSeasonChoices()
+    {
+        using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        ctx.Services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
+
+        var checklistPath = Path.Combine(this._tempDir, SetupWizardService.SharedChecklistFileName);
+        var wizard = new SetupWizardService(ctx.Services, sharedChecklistPath: checklistPath);
+        ctx.Services.AddSingleton<ISetupWizardService>(wizard);
+
+        var cut = ctx.Render<FinishSetup>(p => p.Add(c => c.StepQuery, 2));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("#wizard-step-a-presets"), Is.Not.Null);
+            Assert.That(cut.Find("#wizard-difficulty-preset").InnerHtml, Does.Contain("Keep as it is").And.Contain("classic-hard").And.Contain("fast-reset"));
+            Assert.That(cut.Find("#wizard-shop-preset").InnerHtml, Does.Contain("Keep as it is").And.Contain("standard-retail").And.Contain("launch-promo-15"));
+            Assert.That(cut.Find("#wizard-default-season").InnerHtml, Does.Contain("Keep as it is").And.Contain("s6").And.Contain("s9").And.Contain("classic"));
+        });
+    }
+
+    /// <summary>
+    /// Verifies that a host with existing 50x experience saving Step 2 with "Keep as it is" keeps 50x rates,
+    /// while explicitly choosing presets applies them and updates <see cref="WorldRegistryService"/>.
+    /// </summary>
+    [Test]
+    public async Task ApplyInitialChoicesAsync_KeepAsItIsPreserves50xRates_AndExplicitPresetAppliesAsync()
+    {
+        var persistence = new InMemoryPersistenceContextProvider();
+        using (var seedCtx = persistence.CreateNewContext())
+        {
+            var gameConfig = seedCtx.CreateNew<GameConfiguration>();
+            gameConfig.ExperienceRate = 50.0f;
+            gameConfig.CashShopConfiguration = seedCtx.CreateNew<CashShopConfiguration>();
+            await seedCtx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var worldsPath = Path.Combine(this._tempDir, "worlds.json");
+        var worldRegistry = new WorldRegistryService(worldsPath, WorldSeason.Season6);
+        var checklistPath = Path.Combine(this._tempDir, SetupWizardService.SharedChecklistFileName);
+
+        var services = new ServiceCollection()
+            .AddSingleton<IPersistenceContextProvider>(persistence)
+            .AddSingleton(worldRegistry)
+            .AddSingleton(new PlugInManager(null, NullLoggerFactory.Instance, null, null))
+            .AddSingleton<PluginWriteOperations>()
+            .BuildServiceProvider();
+
+        var wizard = new SetupWizardService(services, sharedChecklistPath: checklistPath);
+
+        // 1. Existing host with 50x experience saves name with default "Keep as it is" (""): rates stay 50.0f.
+        var (initDiff, initShop, initSeason) = wizard.LoadInitialChoices();
+        Assert.That((initDiff, initShop, initSeason), Is.EqualTo((string.Empty, string.Empty, string.Empty)));
+
+        var keepErrors = await wizard.ApplyInitialChoicesAsync(initDiff, initShop, initSeason, isVi: false).ConfigureAwait(false);
+        Assert.That(keepErrors, Is.Empty);
+
+        using (var verifyKeepCtx = persistence.CreateNewContext())
+        {
+            var gc = (await verifyKeepCtx.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+            Assert.That(gc.ExperienceRate, Is.EqualTo(50.0f).Within(0.01f));
+        }
+
+        // 2. Host explicitly picks a difficulty preset, shop preset, and default season.
+        var applyErrors = await wizard.ApplyInitialChoicesAsync(
+            "classic-hard",
+            "launch-promo-15",
+            "s9",
+            isVi: false).ConfigureAwait(false);
+        Assert.That(applyErrors, Is.Empty);
+
+        using (var verifyApplyCtx = persistence.CreateNewContext())
+        {
+            var gc = (await verifyApplyCtx.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+            Assert.That(gc.ExperienceRate, Is.EqualTo(1.0f).Within(0.01f));
+        }
+
+        var (_, _, vipSaved) = await PlugInSettings.ReadStoredAsync<VipConfiguration>(
+            persistence,
+            typeof(VipPlugIn)).ConfigureAwait(false);
+        Assert.That(vipSaved, Is.Not.Null);
+        Assert.That(vipSaved!.Enabled, Is.True);
+
+        var defaultWorld = worldRegistry.GetWorlds().Single(w => w.IsDefault);
+        Assert.That(defaultWorld.Season, Is.EqualTo(WorldSeason.Season9));
+    }
+
+    /// <summary>
+    /// Verifies that an older saved JSON file with <c>pentagramUnlimitedTrades: false</c> loads as unlimited
+    /// on Season 9, saving another toggle keeps it unlimited, and the switch is visible on <see cref="SeasonQuirksAndRules"/>.
+    /// </summary>
+    [Test]
+    public void SeasonQuirksAndRules_LegacyFalseJson_LoadsUnlimited_AndSwitchIsVisibleOnSeason9()
+    {
+        var settingsPath = Path.Combine(this._tempDir, "quirks.json");
+        File.WriteAllText(settingsPath, "{\"s6S9Quirks\":{\"pentagramUnlimitedTrades\":false,\"legacyManaShieldAndSwellLifeUncapped\":false}}");
+
+        var hubOn = new EffectiveFeaturePolicyState(
+            FeaturePolicyStatus.Valid,
+            IsVerified: true,
+            EnforceFeatureGates: true,
+            GlobalDisable: Array.Empty<string>(),
+            EnabledFeatures: [QuirksAndFunAdminService.S6S9QuirksHubKey],
+            DisabledFeatures: Array.Empty<string>(),
+            Revision: 1,
+            IssuedAt: DateTimeOffset.UtcNow.AddMinutes(-1),
+            ExpiresAt: DateTimeOffset.UtcNow.AddDays(1),
+            Message: "ok");
+
+        var service = new QuirksAndFunAdminService(settingsPath, () => hubOn);
+        var loaded = service.LoadState().S6S9Quirks;
+        Assert.That(loaded.PentagramUnlimitedTrades, Is.True);
+
+        // Saving another toggle on Season 9 keeps PentagramUnlimitedTrades = true.
+        loaded.LegacyManaShieldAndSwellLifeUncapped = true;
+        var saved = service.TrySaveS6S9Quirks(loaded, "s9", isVi: false, out var error);
+        Assert.That(saved, Is.True, error);
+        Assert.That(service.LoadState().S6S9Quirks.PentagramUnlimitedTrades, Is.True);
+
+        // Switch is visible on SeasonQuirksAndRules for s9.
+        using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        ctx.Services.AddSingleton(service);
+        var cut = ctx.Render<SeasonQuirksAndRules>(p => p.Add(c => c.SeasonCode, "s9"));
+        Assert.That(cut.Find("#s69-pentagram-unlimited"), Is.Not.Null);
+    }
+}

@@ -46,6 +46,10 @@ public partial class FinishSetup : ComponentBase, IDisposable
     private SetupWizardSmtpTestResult? _smtpTestResult;
     private SetupWizardPlayerGoogleTestResult? _playerGoogleTestResult;
 
+    private string _difficultyPreset = string.Empty;
+    private string _shopPreset = string.Empty;
+    private string _defaultSeason = string.Empty;
+
     private string? _playerGoogleCopyMessage;
     private bool _disposed;
 
@@ -152,6 +156,8 @@ public partial class FinishSetup : ComponentBase, IDisposable
 
             // Email starts OFF and collapsed by default unless already enabled in saved settings.
             this._emailExpanded = this._snapshot.NetworkAndMail.SmtpEnabled;
+
+            (this._difficultyPreset, this._shopPreset, this._defaultSeason) = this.WizardService.LoadInitialChoices();
 
             var initialStep = this.StepQuery is >= 1 and <= 5
                 ? this.StepQuery.Value
@@ -301,6 +307,22 @@ public partial class FinishSetup : ComponentBase, IDisposable
                 this._errors.AddRange(brandErrors);
                 return;
             }
+
+            var choiceErrors = await this.WizardService.ApplyInitialChoicesAsync(
+                this._difficultyPreset,
+                this._shopPreset,
+                this._defaultSeason,
+                IsVi).ConfigureAwait(true);
+            if (choiceErrors.Count > 0)
+            {
+                this._errors.AddRange(choiceErrors);
+                return;
+            }
+
+            // Reset back to "Keep as it is" so subsequent saves never re-apply presets.
+            this._difficultyPreset = string.Empty;
+            this._shopPreset = string.Empty;
+            this._defaultSeason = string.Empty;
 
             this._snapshot.Checklist = this.LoadChecklistWithHints();
             this._statusMessage = L("Brand settings saved.", "Đã lưu cài đặt thương hiệu.");
