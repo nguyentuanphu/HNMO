@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlugIns;
 
 using System.ComponentModel.DataAnnotations;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlugIns.Moderation;
@@ -16,31 +17,36 @@ using HNMO.PlugIns;
 /// Periodically checks <see cref="SharedAccountStore.Current"/> so accounts banned in another season are disconnected here too.
 /// </summary>
 [PlugIn]
-[Display(Name = "Cross-season ban disconnect", Description = "Disconnects online and offline-mode players whose shared account is banned in another season.")]
+[Display(Name = nameof(PlugInResources.SharedBanDisconnectPlugIn_Name), Description = nameof(PlugInResources.SharedBanDisconnectPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("B3A9F4E2-7C1D-4E8A-9F2B-6D3C1E8A4B5C")]
 public sealed class SharedBanDisconnectPlugIn : IPeriodicTaskPlugIn
 {
     private static readonly TimeSpan CheckInterval = TimeSpan.FromSeconds(15);
 
-    private DateTime _lastCheckUtc;
+    private readonly ConditionalWeakTable<GameContext, LastCheckState> _lastChecks = new();
 
     /// <inheritdoc />
     public async ValueTask ExecuteTaskAsync(GameContext gameContext)
     {
         var nowUtc = DateTime.UtcNow;
-        if (nowUtc - this._lastCheckUtc < CheckInterval)
+        var state = this._lastChecks.GetOrCreateValue(gameContext);
+        lock (state)
         {
-            return;
+            if (nowUtc - state.LastCheckUtc < CheckInterval)
+            {
+                return;
+            }
+
+            state.LastCheckUtc = nowUtc;
         }
 
-        this._lastCheckUtc = nowUtc;
         await this.CheckOnceAsync(gameContext, nowUtc).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
     public void ForceStart()
     {
-        this._lastCheckUtc = DateTime.MinValue;
+        this._lastChecks.Clear();
     }
 
     /// <summary>
@@ -136,5 +142,10 @@ public sealed class SharedBanDisconnectPlugIn : IPeriodicTaskPlugIn
         }
 
         return (false, shared.State, null);
+    }
+
+    private sealed class LastCheckState
+    {
+        public DateTime LastCheckUtc { get; set; }
     }
 }

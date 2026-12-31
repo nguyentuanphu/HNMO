@@ -3191,4 +3191,10 @@
   <data name="EngagementPlugIn_Description" xml:space="preserve">
     <value>Hub-gated Daily Quests, Free Pass, and Weekly Rankings.</value>
   </data>
+  <data name="SharedBanDisconnectPlugIn_Name" xml:space="preserve">
+    <value>Cross-season ban disconnect</value>
+  </data>
+  <data name="SharedBanDisconnectPlugIn_Description" xml:space="preserve">
+    <value>Disconnects online and offline-mode players whose shared account is banned in another season.</value>
+  </data>
 </root>

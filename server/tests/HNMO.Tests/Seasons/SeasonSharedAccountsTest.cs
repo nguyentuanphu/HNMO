@@ -307,6 +307,54 @@ public class SeasonSharedAccountsTest
         }
     }
 
+    /// <summary>Verifies ExecuteTaskAsync tracks the 15-second throttle independently per GameContext.</summary>
+    [Test]
+    public async ValueTask SharedBanDisconnectPlugInTracksCheckIntervalPerGameContextAsync()
+    {
+        var previousStore = SharedAccountStore.Current;
+        try
+        {
+            var store = new FakeStore(new SharedAccount("hero", "hash", "1234", "hero@example.com", AccountState.Banned, "en", null, default));
+            SharedAccountStore.Current = store;
+
+            var playerContext1 = new Mock<IPlayerContext> { DefaultValue = DefaultValue.Mock };
+            var loginServer1 = new Mock<ILoginServer>();
+            await using var gameServer1 = LoginTestSetup.CreateGameServerContext(LoginTestSetup.CreatePersistence(playerContext1.Object), loginServer1.Object);
+            var player1 = new LoginTestPlayer(gameServer1)
+            {
+                Account = new Persistence.BasicModel.Account { LoginName = "hero", State = AccountState.Normal },
+            };
+            await player1.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+            await player1.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
+            await gameServer1.AddPlayerAsync(player1).ConfigureAwait(false);
+
+            var playerContext2 = new Mock<IPlayerContext> { DefaultValue = DefaultValue.Mock };
+            var loginServer2 = new Mock<ILoginServer>();
+            await using var gameServer2 = LoginTestSetup.CreateGameServerContext(LoginTestSetup.CreatePersistence(playerContext2.Object), loginServer2.Object);
+            var player2 = new LoginTestPlayer(gameServer2)
+            {
+                Account = new Persistence.BasicModel.Account { LoginName = "hero", State = AccountState.Normal },
+            };
+            await player2.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+            await player2.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
+            await gameServer2.AddPlayerAsync(player2).ConfigureAwait(false);
+
+            var plugIn = new SharedBanDisconnectPlugIn();
+            await plugIn.ExecuteTaskAsync(gameServer1).ConfigureAwait(false);
+            await plugIn.ExecuteTaskAsync(gameServer2).ConfigureAwait(false);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(player1.PlayerState.CurrentState.IsDisconnectedOrFinished(), Is.True, "first game server checked");
+                Assert.That(player2.PlayerState.CurrentState.IsDisconnectedOrFinished(), Is.True, "second game server also checked independently");
+            });
+        }
+        finally
+        {
+            SharedAccountStore.Current = previousStore;
+        }
+    }
+
     /// <summary>Verifies an expired temporary ban does not disconnect an online player and clears shared state.</summary>
     [Test]
     public async ValueTask SharedBanDisconnectPlugInClearsExpiredTempBanAsync()
