@@ -67,9 +67,14 @@ const T = {
   CloseS: 'Close (%s)', Quest: 'Quest', Pet: 'Pet', MasterSkillTreeA: 'Master skill tree (A)',
 };
 
+function formatNumber(n: number): string {
+  if (!Number.isFinite(n)) return '0';
+  return Math.abs(n) >= 1000 ? Math.trunc(n).toLocaleString('en-US') : String(Math.trunc(n));
+}
+
 function format(text: string, ...values: number[]): string {
   let index = 0;
-  return text.replace(/%%|%d/g, (token) => (token === '%%' ? '%' : String(values[index++] ?? 0)));
+  return text.replace(/%%|%d/g, (token) => (token === '%%' ? '%' : formatNumber(values[index++] ?? 0)));
 }
 
 // The hint a line shows while the pointer is over it (LineHint).
@@ -386,7 +391,7 @@ export class CharacterWindow {
    */
   private fitTexts(): void {
     const panel = this.panel;
-    if (!panel || this.doc?.seasonNine) return;
+    if (!panel || !this.doc?.seasonNine) return;
     const frame = panel.getBoundingClientRect();
     const scale = frame.width / PANEL_WIDTH;
     if (scale <= 0) return;
@@ -511,11 +516,11 @@ export class CharacterWindow {
     }
 
     // BuildAttributeLines.
-    model.str_value_text = String(stats.strength);
-    model.agi_value_text = String(stats.agility);
-    model.vit_value_text = String(stats.vitality);
-    model.ene_value_text = String(stats.energy);
-    model.cmd_value_text = String(sheet.charisma);
+    model.str_value_text = formatNumber(stats.strength);
+    model.agi_value_text = formatNumber(stats.agility);
+    model.vit_value_text = formatNumber(stats.vitality);
+    model.ene_value_text = formatNumber(stats.energy);
+    model.cmd_value_text = formatNumber(sheet.charisma);
     model.cmd_value_source = sheet.addCharisma !== 0 ? 'boosted' : 'base';
 
     const localLine = (text: string, source: LineSource = 'base', hint = NO_HINT): StatLine =>
