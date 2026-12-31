@@ -124,7 +124,7 @@ public partial class CastleSiegeContext
     /// <remarks>Only the master of the registered guild can do it. The mark is stored first, so nobody loses a piece for nothing.</remarks>
     public ValueTask RegisterMarkAsync(Player player, byte slot) => player.RunPersistenceExclusiveAsync(async () =>
     {
-        if (!IsAtGuardsman(player))
+        if (!IsAtGuardsmanOrCastleSenior(player))
         {
             player.ShowMessage(() => PlayerMessage.CastleSiegeTalkToGuardsman);
             player.Show<ICastleSiegeMarkRegistrationResultPlugIn>(x => x.ShowMarkRegistrationResultAsync(CastleSiegeMarkRegistrationResult.Failed, string.Empty, 0));
@@ -133,12 +133,8 @@ public partial class CastleSiegeContext
 
         var member = await CastleSiegeMember.FindAsync(player).ConfigureAwait(false);
         var (result, marks) = (CastleSiegeMarkRegistrationResult.Failed, 0);
-        var currentState = player.PlayerState.CurrentState;
-        var isBusyWithItems = player.BackupInventory is not null
-            || currentState == PlayerState.TradeOpened
-            || currentState == PlayerState.TradeButtonPressed
-            || (player.OpenedNpc is { Definition.NpcWindow: var window } && NpcWindows.IsCrafting(window));
-        if (this.State == CastleSiegeState.RegisterMark && !isBusyWithItems)
+        var isEmptySenior = IsEmptyCastleSeniorWindow(player);
+        if (this.State == CastleSiegeState.RegisterMark && !IsBusyWithItems(player))
         {
             var item = player.Inventory?.GetItem(slot);
             await this.TakeTurnAsync(async () =>
@@ -164,12 +160,19 @@ public partial class CastleSiegeContext
                     }).ConfigureAwait(false);
                 }
             }).ConfigureAwait(false);
+
+            if (result == CastleSiegeMarkRegistrationResult.Success && isEmptySenior && player.OpenedNpc is { } seniorNpc)
+            {
+                player.TryBackUp(seniorNpc);
+            }
         }
 
         player.Show<ICastleSiegeMarkRegistrationResultPlugIn>(x => x.ShowMarkRegistrationResultAsync(result, member?.GuildName ?? string.Empty, marks));
     });
 
     private static bool IsAtGuardsman(Player player) => player.OpenedNpc?.Definition.NpcWindow == NpcWindow.CastleSiegeGuardsman;
+
+    private static bool IsAtGuardsmanOrCastleSenior(Player player) => player.OpenedNpc?.Definition.NpcWindow is NpcWindow.CastleSiegeGuardsman or NpcWindow.CastleSeniorNPC;
 
     private static async ValueTask<bool> TakePieceAsync(Player player, Item item)
     {

@@ -9,6 +9,7 @@ using System.Threading;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
+using HNMO.GameLogic.CastleSiege;
 using HNMO.GameLogic.Seasons;
 using HNMO.Interfaces;
 using HNMO.Network;
@@ -206,6 +207,20 @@ public sealed class RealmHost(HostExtensions? extensions = null)
         }
     }
 
+    private static ICastleSiegeLeaderLease? CreateLeaderLease(IPersistenceContextProvider provider)
+    {
+        if (provider is PersistenceContextProvider
+            && TryGetRealmConnectionString() is { Length: > 0 } connectionString)
+        {
+            var fallbackScope = provider is IDatabaseIdentityProvider { DatabaseKey: { Length: > 0 } key } ? key : null;
+            return new PostgresCastleSiegeLeaderLease(connectionString, fallbackScope);
+        }
+
+        return provider is IDatabaseIdentityProvider { DatabaseKey: { Length: > 0 } dbKey }
+            ? new CastleSiegeLeaderLease(dbKey)
+            : null;
+    }
+
     private static string? TryGetRealmConnectionString()
     {
         try
@@ -329,6 +344,7 @@ public sealed class RealmHost(HostExtensions? extensions = null)
             var connections = new ConfigFileDatabaseConnectionStringProvider(this._extensions.GetDatabaseSettings, realm.Season, this.ConnectionSettingsPath);
             await connections.InitializeAsync(cancellationToken).ConfigureAwait(false);
             ConnectionConfigurator.Initialize(connections);
+            CastleSiegeContext.LeaderLeaseFactory = CreateLeaderLease;
         }
 
         await services.GetRequiredService<DatabasePreparation>().PrepareAsync(cancellationToken).ConfigureAwait(false);
