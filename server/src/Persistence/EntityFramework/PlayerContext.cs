@@ -1035,6 +1035,28 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext, IS
     }
 
     /// <inheritdoc />
+    public async ValueTask<string?> GetAccountLoginNameByIdAsync(
+        Guid accountId,
+        CancellationToken cancellationToken = default)
+    {
+        if (accountId == Guid.Empty)
+        {
+            return null;
+        }
+
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        using (this.RepositoryProvider.ContextStack.UseContext(this))
+        {
+            return await this.Context.Set<Account>()
+                .AsNoTracking()
+                .Where(a => a.Id == accountId)
+                .Select(a => a.LoginName)
+                .FirstOrDefaultAsync(cancellationToken)
+                .ConfigureAwait(false);
+        }
+    }
+
+    /// <inheritdoc />
     public async ValueTask<IReadOnlyList<DataModel.Entities.AccountExternalLink>> GetAccountExternalLinksAsync(
         string provider,
         IReadOnlyCollection<Guid> accountIds,

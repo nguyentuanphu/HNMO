@@ -84,6 +84,14 @@ public interface IPlayerContext : IContext
     ValueTask<IReadOnlyList<Guid>> GetAccountIdsWithItemSerialsAsync(IReadOnlyCollection<Guid> serials, CancellationToken cancellationToken = default) => ValueTask.FromResult<IReadOnlyList<Guid>>([]);
 
     /// <summary>
+    /// Returns the <see cref="Account.LoginName"/> for <paramref name="accountId"/> without loading the full account graph.
+    /// </summary>
+    /// <param name="accountId">The account ID.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The login name, or <see langword="null"/> if not found.</returns>
+    ValueTask<string?> GetAccountLoginNameByIdAsync(Guid accountId, CancellationToken cancellationToken = default) => ValueTask.FromResult<string?>(null);
+
+    /// <summary>
     /// Authenticates the account by login name and password, returning minimal account state.
     /// This is a lightweight alternative to <see cref="GetAccountByLoginNameAsync(string, string, CancellationToken)"/>
     /// that avoids loading the full account data.

@@ -16,7 +16,9 @@ using HNMO.GameLogic.LiveReload;
 using HNMO.Integrity;
 using HNMO.Interfaces;
 using HNMO.Interfaces.LiveReload;
+using HNMO.Persistence;
 using HNMO.Security.Core;
+using Moq;
 using NUnit.Framework;
 
 /// <summary>
@@ -349,6 +351,55 @@ public sealed class FunLuckyModeTests
         Assert.That(result.PurgedCount, Is.EqualTo(1));
         Assert.That(adapter, Has.Count.EqualTo(1));
         Assert.That(adapter.Single(), Is.SameAs(normal));
+    }
+
+    /// <summary>When TryReserveAccountAsync returns false, offline purge skips loading or mutating the account; when true, it always releases in finally.</summary>
+    [Test]
+    public async Task OfflinePurge_WhenAccountIsReserved_SkipsWithoutLoadingOrMutating()
+    {
+        var accountId = Guid.NewGuid();
+        var lookupCtx = new Mock<IPlayerContext>();
+        lookupCtx.Setup(c => c.GetAccountLoginNameByIdAsync(accountId, default)).ReturnsAsync("player1");
+
+        var accountCtx = new Mock<IPlayerContext>();
+        var loginServer = new Mock<ILoginServer>();
+        loginServer.Setup(l => l.TryReserveAccountAsync("player1", It.Is<int>(id => id > 255))).ReturnsAsync(false);
+
+        var (count, skippedReserved) = await FunClonePurgeService.PurgeOfflineAccountWithReservationAsync(
+            accountId,
+            lookupCtx.Object,
+            () => accountCtx.Object,
+            [loginServer.Object],
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+            dryRun: false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(skippedReserved, Is.True);
+            Assert.That(count, Is.EqualTo(0));
+            accountCtx.Verify(c => c.GetByIdAsync<Account>(It.IsAny<Guid>(), default), Times.Never);
+            loginServer.Verify(l => l.ReleaseAccountReservationAsync(It.IsAny<string>(), It.IsAny<int>()), Times.Never);
+        });
+
+        // Now verify reservation succeeds -> loads account -> releases in finally even when account is null.
+        loginServer.Setup(l => l.TryReserveAccountAsync("player1", It.Is<int>(id => id > 255))).ReturnsAsync(true);
+        accountCtx.Setup(c => c.GetByIdAsync<Account>(accountId, default)).ReturnsAsync((Account?)null);
+
+        var (count2, skipped2) = await FunClonePurgeService.PurgeOfflineAccountWithReservationAsync(
+            accountId,
+            lookupCtx.Object,
+            () => accountCtx.Object,
+            [loginServer.Object],
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+            dryRun: false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(skipped2, Is.False);
+            Assert.That(count2, Is.EqualTo(0));
+            accountCtx.Verify(c => c.GetByIdAsync<Account>(accountId, default), Times.Once);
+            loginServer.Verify(l => l.ReleaseAccountReservationAsync("player1", It.Is<int>(id => id > 255)), Times.Once);
+        });
     }
 
     private static Item MakeClassicSword()

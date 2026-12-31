@@ -6,7 +6,11 @@ namespace HNMO.GameLogic.FunMode;
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
 using HNMO.DataModel.Entities;
+using HNMO.Interfaces;
+using HNMO.Persistence;
 
 /// <summary>
 /// Result of the Admin Panel 1-click <c>Purge all Fun-Clone items</c> action.
@@ -152,5 +156,108 @@ public sealed class FunClonePurgeService
             null,
             $"Purged {purged} [Fun/Clone] item(s).",
             $"Đã xóa {purged} vật phẩm [Vui/Bản sao].");
+    }
+
+    /// <summary>
+    /// Reserves an offline account via <see cref="ILoginServer.TryReserveAccountAsync"/> before loading and purging
+    /// <c>[Fun/Clone]</c> items, skipping if reservation fails and always releasing in <see langword="finally"/>.
+    /// </summary>
+    /// <param name="accountId">Candidate account ID.</param>
+    /// <param name="lookupContext">Lightweight context to resolve login name.</param>
+    /// <param name="createAccountContext">Factory for the isolated account mutation context.</param>
+    /// <param name="loginServers">Login servers to reserve against.</param>
+    /// <param name="onlineLoginNames">Already-known online login names to skip.</param>
+    /// <param name="dryRun">When <see langword="true"/>, counts without reserving or mutating.</param>
+    /// <returns>Count of purged (or found in dry-run) items and whether the account was skipped due to reservation.</returns>
+    public static async Task<(int Count, bool SkippedReserved)> PurgeOfflineAccountWithReservationAsync(
+        Guid accountId,
+        IPlayerContext lookupContext,
+        Func<IPlayerContext> createAccountContext,
+        IReadOnlyList<ILoginServer> loginServers,
+        IReadOnlySet<string> onlineLoginNames,
+        bool dryRun)
+    {
+        ArgumentNullException.ThrowIfNull(lookupContext);
+        ArgumentNullException.ThrowIfNull(createAccountContext);
+        ArgumentNullException.ThrowIfNull(loginServers);
+        ArgumentNullException.ThrowIfNull(onlineLoginNames);
+
+        var loginName = await lookupContext.GetAccountLoginNameByIdAsync(accountId).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(loginName) || onlineLoginNames.Contains(loginName))
+        {
+            return (0, false);
+        }
+
+        var reservationId = Random.Shared.Next(256, int.MaxValue);
+        var reservedServers = new List<ILoginServer>();
+        try
+        {
+            if (!dryRun)
+            {
+                foreach (var loginServer in loginServers)
+                {
+                    if (!await loginServer.TryReserveAccountAsync(loginName, reservationId).ConfigureAwait(false))
+                    {
+                        return (0, true);
+                    }
+
+                    reservedServers.Add(loginServer);
+                }
+            }
+
+            using var accCtx = createAccountContext();
+            var acc = await accCtx.GetByIdAsync<Account>(accountId).ConfigureAwait(false);
+            if (acc is null)
+            {
+                return (0, false);
+            }
+
+            var offlineContainers = new List<ICollection<Item>>();
+            if (acc.Vault?.Items is ICollection<Item> offlineVault)
+            {
+                offlineContainers.Add(offlineVault);
+            }
+
+            foreach (var ch in acc.Characters)
+            {
+                if (ch.Inventory?.Items is ICollection<Item> offlineInv)
+                {
+                    offlineContainers.Add(offlineInv);
+                }
+            }
+
+            if (dryRun)
+            {
+                return (CountFunCloneItems(offlineContainers), false);
+            }
+
+            var removedOffline = 0;
+            foreach (var container in offlineContainers)
+            {
+                var clones = container.Where(FunCloneTag.IsFunClone).ToList();
+                foreach (var item in clones)
+                {
+                    if (container.Remove(item))
+                    {
+                        await accCtx.DeleteAsync(item).ConfigureAwait(false);
+                        removedOffline++;
+                    }
+                }
+            }
+
+            if (removedOffline > 0)
+            {
+                await accCtx.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            return (removedOffline, false);
+        }
+        finally
+        {
+            foreach (var loginServer in reservedServers)
+            {
+                await loginServer.ReleaseAccountReservationAsync(loginName, reservationId).ConfigureAwait(false);
+            }
+        }
     }
 }
