@@ -242,7 +242,13 @@ public sealed class QuirksAndFunAdminService
             try
             {
                 var json = File.ReadAllText(this._settingsFilePath);
-                return JsonSerializer.Deserialize<SeasonQuirksState>(json, JsonOptions) ?? new SeasonQuirksState();
+                var state = JsonSerializer.Deserialize<SeasonQuirksState>(json, JsonOptions) ?? new SeasonQuirksState();
+                if (!state.S6S9Quirks.PentagramTradeLimitConfigured)
+                {
+                    state.S6S9Quirks.PentagramUnlimitedTrades = true;
+                }
+
+                return state;
             }
             catch
             {

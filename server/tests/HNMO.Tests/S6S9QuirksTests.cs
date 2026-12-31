@@ -170,11 +170,12 @@ public sealed class S6S9QuirksTests
         });
     }
 
-    /// <summary>S69-T09: PentagramUnlimitedTrades is strictly s9-only, defaults to unlimited (even for unconfigured legacy false), and enforces limit 5 when configured OFF.</summary>
+    /// <summary>S69-T09: PentagramUnlimitedTrades is strictly s9-only, defaults to unlimited (even for unconfigured legacy false), holds without Hub, and enforces limit 5 when configured OFF.</summary>
     [Test]
     public void S69_T09_PentagramUnlimitedTrades_S9Only()
     {
         var hubOn = MakePolicy([S6S9QuirksEvaluator.HubSwitchKey]);
+        var hubOff = MakePolicy([]) with { DisabledFeatures = [S6S9QuirksEvaluator.HubSwitchKey] };
         var legacyUnconfiguredFalse = new S6S9QuirksConfig { PentagramUnlimitedTrades = false, PentagramTradeLimitConfigured = false };
         var hostLimitOn = new S6S9QuirksConfig { PentagramUnlimitedTrades = false, PentagramTradeLimitConfigured = true };
         var hostUnlimited = new S6S9QuirksConfig { PentagramUnlimitedTrades = true, PentagramTradeLimitConfigured = true };
@@ -184,7 +185,9 @@ public sealed class S6S9QuirksTests
             Assert.That(S6S9QuirksEvaluator.CanTradePentagram("s9", hubOn, S6S9QuirksConfig.CreateDefault(), 5), Is.True);
             Assert.That(S6S9QuirksEvaluator.CanTradePentagram("s9", hubOn, legacyUnconfiguredFalse, 5), Is.True);
             Assert.That(S6S9QuirksEvaluator.CanTradePentagram("s9", hubOn, hostLimitOn, 5), Is.False);
+            Assert.That(S6S9QuirksEvaluator.CanTradePentagram("s9", hubOff, hostLimitOn, 5), Is.False);
             Assert.That(S6S9QuirksEvaluator.CanTradePentagram("s9", hubOn, hostUnlimited, 5), Is.True);
+            Assert.That(S6S9QuirksEvaluator.CanTradePentagram("s9", hubOff, hostUnlimited, 5), Is.True);
             Assert.That(S6S9QuirksEvaluator.CanTradePentagram("s6", hubOn, hostUnlimited, 5), Is.False);
             Assert.That(S6S9QuirksEvaluator.CanTradePentagram("classic", hubOn, hostUnlimited, 5), Is.False);
             Assert.That(S6S9QuirksEvaluator.CanTradePentagram("arena", hubOn, hostUnlimited, 5), Is.False);

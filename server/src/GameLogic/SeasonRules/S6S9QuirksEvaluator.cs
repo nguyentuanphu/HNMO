@@ -409,13 +409,9 @@ public static class S6S9QuirksEvaluator
             return false;
         }
 
-        // Unlimited is the default on Season 9, including older saved files that had false before the counter existed.
-        if (config is null || !config.PentagramTradeLimitConfigured)
-        {
-            return true;
-        }
-
-        return IsToggleActive(seasonKey, policy, config, static c => c.PentagramUnlimitedTrades);
+        // Unlimited is the default on Season 9 (including older saved files without PentagramTradeLimitConfigured),
+        // and the host's own choice holds even without the Hub.
+        return config is null || !config.PentagramTradeLimitConfigured || config.PentagramUnlimitedTrades;
     }
 
     /// <summary>

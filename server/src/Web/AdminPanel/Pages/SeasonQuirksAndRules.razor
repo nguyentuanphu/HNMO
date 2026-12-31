@@ -49,6 +49,23 @@
             </div>
         </div>
 
+        @if (this.IsSeasonNine)
+        {
+            <div class="card mb-3">
+                <div class="card-header"><strong>@L("Group 2 — Season 9 Item Rules", "Nhóm 2 — Quy tắc Vật phẩm Season 9")</strong></div>
+                <div class="card-body d-flex flex-column gap-3">
+                    <div class="border rounded p-3">
+                        <div class="form-check form-switch mb-1">
+                            <input class="form-check-input" type="checkbox" id="s69-pentagram-unlimited" @bind="cfg.PentagramUnlimitedTrades" />
+                            <label class="form-check-label fw-semibold" for="s69-pentagram-unlimited">@L("Unlimited Pentagram Trades (S9 Only)", "Giao dịch Sách Ngũ Hành không giới hạn (Chỉ S9)")</label>
+                            @Help("PentagramUnlimitedTrades")
+                        </div>
+                        <p class="small mb-1" id="s69-how-pentagram-unlimited"><strong>@L("How it works:", "Cách hoạt động:")</strong> @L("ON (default): Pentagrams can be traded any number of times. Turn OFF to enforce the 5-trade limit per Pentagram.", "BẬT (mặc định): Sách Ngũ Hành giao dịch không giới hạn. TẮT để giới hạn tối đa 5 lần giao dịch mỗi cuốn.")</p>
+                    </div>
+                </div>
+            </div>
+        }
+
         <button type="button" class="btn btn-primary btn-sm" id="s69-save-btn" @onclick="this.Save">
             @L("Save & LiveApply", "Lưu & Áp dụng ngay")
         </button>

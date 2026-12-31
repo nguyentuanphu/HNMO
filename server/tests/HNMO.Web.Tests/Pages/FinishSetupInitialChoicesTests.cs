@@ -11,6 +11,8 @@ using System.Threading.Tasks;
 using Bunit;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns.Vip;
+using HNMO.GameLogic.SeasonRules;
+using HNMO.Integrity;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.InMemory;
@@ -135,5 +137,45 @@ public sealed class FinishSetupInitialChoicesTests
 
         var defaultWorld = worldRegistry.GetWorlds().Single(w => w.IsDefault);
         Assert.That(defaultWorld.Season, Is.EqualTo(WorldSeason.Season9));
+    }
+
+    /// <summary>
+    /// Verifies that an older saved JSON file with <c>pentagramUnlimitedTrades: false</c> loads as unlimited
+    /// on Season 9, saving another toggle keeps it unlimited, and the switch is visible on <see cref="SeasonQuirksAndRules"/>.
+    /// </summary>
+    [Test]
+    public void SeasonQuirksAndRules_LegacyFalseJson_LoadsUnlimited_AndSwitchIsVisibleOnSeason9()
+    {
+        var settingsPath = Path.Combine(this._tempDir, "quirks.json");
+        File.WriteAllText(settingsPath, "{\"s6S9Quirks\":{\"pentagramUnlimitedTrades\":false,\"legacyManaShieldAndSwellLifeUncapped\":false}}");
+
+        var hubOn = new EffectiveFeaturePolicyState(
+            FeaturePolicyStatus.Valid,
+            IsVerified: true,
+            EnforceFeatureGates: true,
+            GlobalDisable: Array.Empty<string>(),
+            EnabledFeatures: [QuirksAndFunAdminService.S6S9QuirksHubKey],
+            DisabledFeatures: Array.Empty<string>(),
+            Revision: 1,
+            IssuedAt: DateTimeOffset.UtcNow.AddMinutes(-1),
+            ExpiresAt: DateTimeOffset.UtcNow.AddDays(1),
+            Message: "ok");
+
+        var service = new QuirksAndFunAdminService(settingsPath, () => hubOn);
+        var loaded = service.LoadState().S6S9Quirks;
+        Assert.That(loaded.PentagramUnlimitedTrades, Is.True);
+
+        // Saving another toggle on Season 9 keeps PentagramUnlimitedTrades = true.
+        loaded.LegacyManaShieldAndSwellLifeUncapped = true;
+        var saved = service.TrySaveS6S9Quirks(loaded, "s9", isVi: false, out var error);
+        Assert.That(saved, Is.True, error);
+        Assert.That(service.LoadState().S6S9Quirks.PentagramUnlimitedTrades, Is.True);
+
+        // Switch is visible on SeasonQuirksAndRules for s9.
+        using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        ctx.Services.AddSingleton(service);
+        var cut = ctx.Render<SeasonQuirksAndRules>(p => p.Add(c => c.SeasonCode, "s9"));
+        Assert.That(cut.Find("#s69-pentagram-unlimited"), Is.Not.Null);
     }
 }

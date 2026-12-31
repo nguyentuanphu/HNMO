@@ -127,16 +127,15 @@ public sealed class PentagramTradeLimitTests
 
     private static EffectiveFeaturePolicyState MakeHubPolicy() => new(
         FeaturePolicyStatus.Valid,
-        false,
-        false,
-        [S6S9QuirksEvaluator.HubSwitchKey],
-        [],
-        [],
-        0,
-        string.Empty,
-        string.Empty,
-        string.Empty,
-        DateTimeOffset.UtcNow);
+        IsVerified: true,
+        EnforceFeatureGates: true,
+        GlobalDisable: Array.Empty<string>(),
+        EnabledFeatures: [S6S9QuirksEvaluator.HubSwitchKey],
+        DisabledFeatures: Array.Empty<string>(),
+        Revision: 1,
+        IssuedAt: DateTimeOffset.UtcNow.AddMinutes(-1),
+        ExpiresAt: DateTimeOffset.UtcNow.AddDays(1),
+        Message: "ok");
 
     private static Item CreatePentagram() => new()
     {
