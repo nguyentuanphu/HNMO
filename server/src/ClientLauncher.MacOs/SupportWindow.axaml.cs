@@ -96,7 +96,7 @@ public sealed partial class SupportWindow : Window
 
         if (this._server is not null)
         {
-            _ = this.LoadSavedCredentialsAsync(this._server.GetStableKey());
+            _ = this.LoadSavedCredentialsAsync(this._server.GetCredentialKey());
         }
     }
 
@@ -310,7 +310,7 @@ public sealed partial class SupportWindow : Window
             return;
         }
 
-        var key = this._server.GetStableKey();
+        var key = this._server.GetCredentialKey();
         if (this._rememberCheckBox?.IsChecked != true ||
             string.IsNullOrWhiteSpace(this._userBox.Text) ||
             string.IsNullOrEmpty(this._passwordBox.Text))
@@ -369,7 +369,7 @@ public sealed partial class SupportWindow : Window
             return;
         }
 
-        var key = this._server.GetStableKey();
+        var key = this._server.GetCredentialKey();
         this.SetCredentialButtonsEnabled(false);
         try
         {

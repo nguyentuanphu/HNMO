@@ -103,11 +103,13 @@ public class QuestStartAction
         }
 
         var characterClass = player.SelectedCharacter.CharacterClass;
+        var playerRules = PlugIns.GameplayRules.PlayerRulesPlugIn.For(player.GameContext);
         var priorNumbers = player.GameContext.Configuration.Monsters
             .SelectMany(m => m.Quests)
             .Where(q => q.Group == LegacyQuestGroup
                         && q.Number < quest.Number
                         && q.IsAvailableInRealm()
+                        && !playerRules.IsOff(q)
                         && (q.QualifiedCharacter is null || Equals(q.QualifiedCharacter, characterClass))
                         && !q.LeadsToEvolutionOfLastClass(player))
             .Select(q => q.Number)

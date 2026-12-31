@@ -32,10 +32,12 @@ public partial class LicenceConcurrencyL6Tests
             Assert.That(DeveloperHub.IsWithdrawn(DeveloperHub.LicenceFile), Is.True);
             Assert.That(LicensedPlayerLimit.ReevaluateAndEnforce(DateTime.UtcNow), Is.EqualTo(10));
             Assert.That(LicensedPlayerLimit.Reason, Is.EqualTo(EntitlementReason.Withdrawn));
+            Assert.That(HubFeatureGate.Default.IsFeatureAllowed("fun_lucky_dupe_mode"), Is.False, "the host's own settings close too");
         });
 
         Assert.That(await this.WeeklyAsync(this.SignWithdrawals(4, [])).ConfigureAwait(false), Is.True, "an older list");
         Assert.That(await this.WeeklyAsync(this.SignWithdrawals(6, ["somebody-else"])).ConfigureAwait(false), Is.False, "a newer list");
+        Assert.That(HubFeatureGate.Default.IsFeatureAllowed("fun_lucky_dupe_mode"), Is.True);
         Assert.That(LicensedPlayerLimit.ReevaluateAndEnforce(DateTime.UtcNow), Is.EqualTo(50));
     }
 
