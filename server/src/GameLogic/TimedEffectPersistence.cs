@@ -105,7 +105,8 @@ public static class TimedEffectPersistence
             var remaining = AsUtc(row.ExpiresAtUtc) - utcNow;
             var definition = configuration.Items
                 .Select(item => item.ConsumeEffect)
-                .FirstOrDefault(effect => effect is not null && effect.Number == row.EffectNumber);
+                .FirstOrDefault(effect => effect is not null && effect.Number == row.EffectNumber)
+                ?? configuration.MagicEffects?.FirstOrDefault(effect => effect.Number == row.EffectNumber);
             if (remaining <= TimeSpan.Zero || definition is null || IsAlreadyActive(player, definition))
             {
                 if (remaining > TimeSpan.Zero && definition is not null)
