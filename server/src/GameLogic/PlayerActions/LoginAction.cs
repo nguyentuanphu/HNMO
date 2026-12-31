@@ -760,7 +760,7 @@ public class LoginAction
                 var payload = System.Text.Json.JsonSerializer.Serialize(new
                 {
                     reasonEn = block?.ReasonEn ?? "This server is shutting down soon.",
-                    reasonVi = block?.ReasonVi ?? "Máy chủ sắp dừng hoạt động.",
+                    reasonVi = block?.ReasonVi ?? "Server sắp dừng hoạt động.",
                 });
                 await player.InvokeViewPlugInAsync<IHnmoBanNoticeViewPlugIn>(v => v.SendBanNoticeAsync(payload)).ConfigureAwait(false);
                 await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.TemporaryBlocked)).ConfigureAwait(false);

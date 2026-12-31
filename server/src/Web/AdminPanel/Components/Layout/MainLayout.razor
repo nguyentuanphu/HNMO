@@ -226,8 +226,8 @@
         {
             var result = await bridge.CreateBackupAsync().ConfigureAwait(true);
             this._blockBackupMessage = result.Ok
-                ? L("Backup created on the server. You can also download a copy below.", "Đã tạo bản sao lưu trên máy chủ. Bạn cũng có thể tải một bản sao bên dưới.")
-                : L("Could not create a backup on the server. Try Download backup below.", "Không tạo được bản sao lưu trên máy chủ. Hãy thử Tải bản sao lưu bên dưới.");
+                ? L("Backup created on the server. You can also download a copy below.", "Đã tạo bản sao lưu trên server. Bạn cũng có thể tải một bản sao bên dưới.")
+                : L("Could not create a backup on the server. Try Download backup below.", "Không tạo được bản sao lưu trên server. Hãy thử Tải bản sao lưu bên dưới.");
         }
         finally
         {
@@ -375,12 +375,12 @@
             {
                 var block = this.ActiveHostBlock;
                 var reasonText = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi"
-                    ? (block?.ReasonVi ?? block?.ReasonEn ?? "Máy chủ đã bị Hub khóa.")
+                    ? (block?.ReasonVi ?? block?.ReasonEn ?? "Server đã bị Hub khóa.")
                     : (block?.ReasonEn ?? block?.ReasonVi ?? "This server has been blocked by the Hub.");
                 var contactText = L("Contact the HNMO developer via the official support channel.", "Liên hệ nhà phát triển HNMO qua kênh hỗ trợ chính thức.");
                 <section class="card border-danger my-3" id="hub-host-block-panel">
                     <div class="card-header bg-danger text-white fw-semibold">
-                        @L("Server blocked by the Hub", "Máy chủ bị Hub khóa")
+                        @L("Server blocked by the Hub", "Server bị Hub khóa")
                     </div>
                     <div class="card-body">
                         <p class="mb-2"><strong>@L("Reason:", "Lý do:")</strong> <span id="hub-host-block-reason">@reasonText</span></p>
@@ -392,7 +392,7 @@
                                     id="hub-block-create-backup"
                                     disabled="@this._blockBackupBusy"
                                     @onclick="this.CreateBackupOnBlockAsync">
-                                @L("Create backup on server", "Tạo bản sao lưu trên máy chủ")
+                                @L("Create backup on server", "Tạo bản sao lưu trên server")
                             </button>
                         </div>
                         @if (!string.IsNullOrWhiteSpace(this._blockBackupMessage))

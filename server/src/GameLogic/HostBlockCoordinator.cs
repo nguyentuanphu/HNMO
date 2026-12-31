@@ -471,8 +471,8 @@ public sealed class HostBlockCoordinator
             ? $"[System] This server will shut down in {minutes} minutes to save all progress. New logins are paused.{reasonEn}"
             : $"[System] Server shutdown in {minutes} minute(s). All progress will be saved.";
         var vi = isInitial
-            ? $"[Hệ thống] Máy chủ sẽ dừng sau {minutes} phút để lưu toàn bộ dữ liệu. Tạm ngừng đăng nhập mới.{reasonVi}"
-            : $"[Hệ thống] Máy chủ sẽ dừng sau {minutes} phút. Toàn bộ dữ liệu sẽ được lưu.";
+            ? $"[Hệ thống] Server sẽ dừng sau {minutes} phút để lưu toàn bộ dữ liệu. Tạm ngừng đăng nhập mới.{reasonVi}"
+            : $"[Hệ thống] Server sẽ dừng sau {minutes} phút. Toàn bộ dữ liệu sẽ được lưu.";
 
         await this.BroadcastToAllGameServersAsync(en, vi).ConfigureAwait(false);
     }
@@ -480,7 +480,7 @@ public sealed class HostBlockCoordinator
     private Task BroadcastCancelNoticeAsync()
     {
         const string en = "[System] The scheduled server shutdown has been cancelled. Logins are open again.";
-        const string vi = "[Hệ thống] Lịch dừng máy chủ đã được hủy. Đăng nhập đã mở lại bình thường.";
+        const string vi = "[Hệ thống] Lịch dừng server đã được hủy. Đăng nhập đã mở lại bình thường.";
         return this.BroadcastToAllGameServersAsync(en, vi);
     }
 
