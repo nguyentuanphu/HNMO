@@ -40,6 +40,13 @@
             <div class="alert alert-info py-2" id="map-studio-notice" role="status">@this._notice</div>
         }
 
+        <ul class="small" id="map-studio-guides">
+            @foreach (var guide in Wave5MapStudioAndCustomsI18nCatalog.MapStudioEntries)
+            {
+                <li><strong>@L(guide.TitleEn, guide.TitleVi):</strong> @L(guide.SummaryEn, guide.SummaryVi)</li>
+            }
+        </ul>
+
         <div class="card" id="map-studio-pack-status">
             <div class="card-header d-flex align-items-center justify-content-between">
                 <strong>@L("Live Synced Pack Status", "Trạng thái gói bản đồ đã đồng bộ")</strong>

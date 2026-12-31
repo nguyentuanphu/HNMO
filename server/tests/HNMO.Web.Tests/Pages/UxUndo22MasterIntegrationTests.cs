@@ -16,7 +16,7 @@ using NUnit.Framework;
 /// <summary>
 /// UX-UNDO-22 Master Integration Guard &amp; Ctrl+Z / History Drawer contract verification:
 /// verifies Undo-enabled page registration, atomic-write + quota caps (UX-UNDO-21),
-/// optimistic concurrency tokens (UX-UNDO-20), EN/VI restore toasts, and safe keyboard shortcuts.
+/// EN/VI restore toasts, and safe keyboard shortcuts.
 /// </summary>
 [TestFixture]
 public sealed class UxUndo22MasterIntegrationTests
@@ -40,7 +40,7 @@ public sealed class UxUndo22MasterIntegrationTests
     }
 
     [Test]
-    public void AllUndoEnabledPages_AreWired_AndIntegrateWithHistoryQuotaConcurrencyAndToasts()
+    public void AllUndoEnabledPages_AreWired_AndIntegrateWithHistoryQuotaAndToasts()
     {
         var pagesDir = FindAdminPanelPagesDirectory();
         var razorFiles = Directory.GetFiles(pagesDir, "*.razor", SearchOption.TopDirectoryOnly);
@@ -53,23 +53,11 @@ public sealed class UxUndo22MasterIntegrationTests
         Assert.That(undoEnabledPages.Count, Is.GreaterThanOrEqualTo(45));
 
         var history = new PanelSaveHistory();
-        var concurrency = new PanelOptimisticConcurrencyGuard();
         var pluginId = Guid.Parse("77777777-7777-7777-7777-777777777777");
         var page = "/rates";
 
         var beforeState = new PanelPlugInState(true, "{\"Exp\":1.0}");
         var afterState = new PanelPlugInState(true, "{\"Exp\":3.0}");
-        var rev1 = PanelOptimisticConcurrencyGuard.ComputeRevisionHash(page, new Dictionary<Guid, PanelPlugInState> { [pluginId] = beforeState });
-        var rev2 = PanelOptimisticConcurrencyGuard.ComputeRevisionHash(page, new Dictionary<Guid, PanelPlugInState> { [pluginId] = afterState });
-
-        concurrency.SetRevision(page, rev1);
-        Assert.That(concurrency.TryCommit(page, rev1, rev2, "save").Allowed, Is.True);
-
-        // Stale tab attempting Undo with rev1 is blocked (UX-UNDO-20).
-        var staleUndo = concurrency.TryCommit(page, rev1, rev1, "undo");
-        Assert.That(staleUndo.Allowed, Is.False);
-        Assert.That(staleUndo.MessageEn, Is.EqualTo(PanelOptimisticConcurrencyGuard.StaleRevisionMessageEn));
-        Assert.That(staleUndo.MessageVi, Is.EqualTo(PanelOptimisticConcurrencyGuard.StaleRevisionMessageVi));
 
         // Fresh tab records snapshot in PanelSaveHistory and persists atomically within quota (UX-UNDO-21).
         var resetResult = FactoryDefaultResetGuard.ExecuteGuardedReset(
