@@ -792,6 +792,11 @@ public class OfflinePlayer : Player
                         return new(false, 409, HNMO.Interfaces.LiveErrorCodes.CharacterInEvent, offline.PickupEnabled, false, "The character is in an event. Try again after it.");
                     }
 
+                    if (PlugIns.HnmoWarpGuard.SafeTownRefusal(offline) is { } safeTownRefusal)
+                    {
+                        return new(false, 409, HNMO.Interfaces.LiveErrorCodes.CharacterInEvent, offline.PickupEnabled, false, PlugIns.HnmoWarpGuard.TextFor(offline, safeTownRefusal));
+                    }
+
                     if (warpToSafezoneAsync is not null)
                     {
                         try
