@@ -44,11 +44,11 @@ internal sealed class WingCraftingTests : CraftingTestBase
     /// <param name="hasLuck">Whether it has luck.</param>
     /// <param name="level">The level of the option.</param>
     /// <param name="hasSkill">Whether it has its skill.</param>
-    [TestCase(new[] { 24.0, 0, 24, 26 }, true, 3, true)]
-    [TestCase(new[] { 25.0, 0, 25, 27 }, false, 0, false)]
-    [TestCase(new[] { 25.0, 1, 28, 27 }, false, 2, false)]
-    [TestCase(new[] { 25.0, 2, 32, 27 }, false, 1, false)]
-    [TestCase(new[] { 25.0, 2, 33, 27 }, false, 0, false)]
+    [TestCase(new[] { 23.0, 0, 23, 25 }, true, 3, true)]
+    [TestCase(new[] { 24.0, 0, 24, 26 }, false, 0, false)]
+    [TestCase(new[] { 24.0, 1, 27, 26 }, false, 2, false)]
+    [TestCase(new[] { 24.0, 2, 31, 26 }, false, 1, false)]
+    [TestCase(new[] { 24.0, 2, 32, 26 }, false, 0, false)]
     public async Task ChaosWeaponAsync(double[] draws, bool hasLuck, int level, bool hasSkill)
     {
         this.Use<ChaosWeaponAndFirstWingsCrafting>();
@@ -70,7 +70,7 @@ internal sealed class WingCraftingTests : CraftingTestBase
         (this.Settings.SuccessPercent, this.Settings.MaximumSuccessPercent, this.Settings.Money, this.Settings.ResultItemLuckOptionChance) = (25, 90, 5_000_000, 100);
         var wings = Enumerable.Range(3, 5).Select(x => this.WithOptions(this.Kind(12, (short)x, 7), this._luck, this._damage, this._recovery)).ToList();
         wings.ForEach(x => this.Give(x));
-        await this.OpenAsync(90, 1, 0, 20, 0).ConfigureAwait(false);
+        await this.OpenAsync(89, 1, 0, 19, 0).ConfigureAwait(false);
         this.Money = 5_000_000;
         await this.PutAsync(0, first, durability: 255).ConfigureAwait(false);
         await this.PutAsync(1, excellent, durability: 255).ConfigureAwait(false);
@@ -87,11 +87,11 @@ internal sealed class WingCraftingTests : CraftingTestBase
     /// <param name="isCape">Whether there is only one option.</param>
     /// <param name="level">The level; 0 for no option.</param>
     /// <param name="isSecond">Whether it's the second option.</param>
-    [TestCase(new[] { 0.0, 0, 21 }, false, 0, false)]
-    [TestCase(new[] { 0.0, 1, 10, 1 }, false, 2, true)]
-    [TestCase(new[] { 0.0, 1, 11 }, false, 0, false)]
-    [TestCase(new[] { 0.0, 2, 4 }, true, 3, false)]
-    [TestCase(new[] { 0.0, 2, 5 }, true, 0, false)]
+    [TestCase(new[] { 0.0, 0, 20 }, false, 0, false)]
+    [TestCase(new[] { 0.0, 1, 9, 1 }, false, 2, true)]
+    [TestCase(new[] { 0.0, 1, 10 }, false, 0, false)]
+    [TestCase(new[] { 0.0, 2, 3 }, true, 3, false)]
+    [TestCase(new[] { 0.0, 2, 4 }, true, 0, false)]
     public async Task SecondWingOptionAsync(double[] draws, bool isCape, int level, bool isSecond)
     {
         this.Use<SecondWingsCrafting>();
@@ -102,17 +102,17 @@ internal sealed class WingCraftingTests : CraftingTestBase
     /// <summary>CRAFT-WINGS3-001 and the other draws for the options of third wings.</summary>
     /// <param name="draws">The draws.</param>
     /// <param name="expected">The options with their levels.</param>
-    [TestCase(new[] { 0.0, 0, 2, 7 }, new[] { "health 2" })]
-    [TestCase(new[] { 0.0, 0, 2, 8 }, new string[0])]
-    [TestCase(new[] { 0.0, 0, 0, 4 }, new[] { "ignore 2" })]
-    [TestCase(new[] { 0.0, 0, 0, 5 }, new string[0])]
-    [TestCase(new[] { 0.0, 0, 1, 2 }, new[] { "reflect 2" })]
-    [TestCase(new[] { 0.0, 0, 3, 7 }, new[] { "mana 2" })]
-    [TestCase(new[] { 0.0, 1, 12, 1, 40, 0, 5 }, new[] { "damage 1" })]
-    [TestCase(new[] { 0.0, 1, 12, 1, 41, 0, 5 }, new[] { "recovery 1" })]
-    [TestCase(new[] { 0.0, 2, 6, 0, 30, 0, 5 }, new[] { "defense 2" })]
-    [TestCase(new[] { 0.0, 3, 3, 0, 31, 0, 5 }, new[] { "recovery 3" })]
-    [TestCase(new[] { 0.0, 3, 4, 0, 5 }, new string[0])]
+    [TestCase(new[] { 0.0, 0, 2, 6 }, new[] { "health 2" })]
+    [TestCase(new[] { 0.0, 0, 2, 7 }, new string[0])]
+    [TestCase(new[] { 0.0, 0, 0, 3 }, new[] { "ignore 2" })]
+    [TestCase(new[] { 0.0, 0, 0, 4 }, new string[0])]
+    [TestCase(new[] { 0.0, 0, 1, 1 }, new[] { "reflect 2" })]
+    [TestCase(new[] { 0.0, 0, 3, 6 }, new[] { "mana 2" })]
+    [TestCase(new[] { 0.0, 1, 11, 1, 39, 0, 5 }, new[] { "damage 1" })]
+    [TestCase(new[] { 0.0, 1, 11, 1, 40, 0, 5 }, new[] { "recovery 1" })]
+    [TestCase(new[] { 0.0, 2, 5, 0, 29, 0, 5 }, new[] { "defense 2" })]
+    [TestCase(new[] { 0.0, 3, 2, 0, 30, 0, 5 }, new[] { "recovery 3" })]
+    [TestCase(new[] { 0.0, 3, 3, 0, 5 }, new string[0])]
     public async Task ThirdWingsAsync(double[] draws, string[] expected)
     {
         this.Use<ThirdWingsCrafting>();
@@ -140,10 +140,10 @@ internal sealed class WingCraftingTests : CraftingTestBase
     /// <summary>A Dinorant can get up to two different options.</summary>
     /// <param name="draws">The draws.</param>
     /// <param name="options">The indexes of the options.</param>
-    [TestCase(new[] { 0.0, 31 }, new int[0])]
-    [TestCase(new[] { 0.0, 30, 2, 21 }, new[] { 2 })]
-    [TestCase(new[] { 0.0, 30, 2, 20, 0 }, new[] { 2, 0 })]
-    [TestCase(new[] { 0.0, 30, 2, 20, 2 }, new[] { 2 })]
+    [TestCase(new[] { 0.0, 30 }, new int[0])]
+    [TestCase(new[] { 0.0, 29, 2, 20 }, new[] { 2 })]
+    [TestCase(new[] { 0.0, 29, 2, 19, 0 }, new[] { 2, 0 })]
+    [TestCase(new[] { 0.0, 29, 2, 19, 2 }, new[] { 2 })]
     public async Task DinorantAsync(double[] draws, int[] options)
     {
         this.Use<DinorantCrafting>();

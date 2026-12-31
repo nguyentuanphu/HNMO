@@ -447,25 +447,25 @@ internal class DropGroupTests
     [Test]
     public void ALowerItemRateDropsSomeItemsOnly()
     {
-        var random = new ScriptedRandomSource(0, 0, 0, 0.26, 0.25, 0.9);
-        var monster = new DropMonster { MaximumItemDrops = 3, DropItemGroups = [GroupOf(1, 1), GroupOf(2, 1), GroupOf(3, 1)] };
+        var random = new ScriptedRandomSource(0.1, 0, 0.4, 0, 0.6, 0, 0.26, 0.25, 0.9);
+        var monster = new DropMonster { MaximumItemDrops = 3, DropItemGroups = [GroupOf(1, 0.25), GroupOf(2, 0.25), GroupOf(3, 0.25)] };
 
         var result = Generator(random).GenerateItemDrops(
             new MonsterKill { Monster = monster, Rates = new DropRates { MapItems = 0.5, ServerItems = 0.5 } });
 
         Assert.That(Numbers(result), Is.EqualTo(new[] { 2 }));
-        Assert.That(random.Draws.Skip(3), Is.EqualTo(new[] { "double", "double", "double" }));
+        Assert.That(random.Draws.Skip(6), Is.EqualTo(new[] { "double", "double", "double" }));
     }
 
     [Test]
-    public void AnItemRateOfZeroDropsNoItems()
+    public void AnItemRateOfZeroDropsNoNonGuaranteedItems()
     {
-        var random = new ScriptedRandomSource(0);
+        var random = new ScriptedRandomSource(0.1, 0, 0);
 
         var result = Generator(random).GenerateItemDrops(
-            new MonsterKill { Monster = new DropMonster { DropItemGroups = [GroupOf(1, 1)] }, Rates = new DropRates { MapItems = 0 } });
+            new MonsterKill { Monster = new DropMonster { DropItemGroups = [GroupOf(1, 0.5)] }, Rates = new DropRates { MapItems = 0 } });
 
-        Assert.That((result.Items.Count, random.Draws.Count), Is.EqualTo((0, 1)));
+        Assert.That((result.Items.Count, random.Draws.Count), Is.EqualTo((0, 2)));
     }
 
     [TestCase(3, 2, 6)]

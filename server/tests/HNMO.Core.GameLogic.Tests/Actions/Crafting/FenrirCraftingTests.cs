@@ -33,7 +33,7 @@ internal sealed class FenrirCraftingTests : CraftingTestBase
     public async Task SuccessAsync(bool isGold, byte group, int slot, string option)
     {
         var material = this.Kind(group, 1, slot);
-        var horn = await this.PutAllAsync(isGold, [79], [material, material]).ConfigureAwait(false);
+        var horn = await this.PutAllAsync(isGold, [78], [material, material]).ConfigureAwait(false);
         Assert.That(await this.PreviewAsync().ConfigureAwait(false), Is.EqualTo("preview 3 79% 10000000"));
         Assert.That(await this.MixAsync().ConfigureAwait(false), Is.EqualTo(new[] { "money 0", "mix Success 0 +0", "money 0" }));
         Assert.That(this.Left, Is.EqualTo(new[] { horn }));
@@ -153,7 +153,7 @@ internal sealed class FenrirCraftingTests : CraftingTestBase
     public async Task LargerStacksConsumeOnlyRequiredPiecesAsync()
     {
         var material = this.Kind(0, 1, 0);
-        var horn = await this.PutAllAsync(false, [79], [material, material]).ConfigureAwait(false);
+        var horn = await this.PutAllAsync(false, [78], [material, material]).ConfigureAwait(false);
         this.Left[1].Durability = 5; // 5 Chaos -> consume 1, leave 4
         this.Left[2].Durability = 4; // 4 + 1 + 1 = 6 Life -> consume 5, leave 1
 

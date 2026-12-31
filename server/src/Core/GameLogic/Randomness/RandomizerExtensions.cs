@@ -7,7 +7,7 @@ namespace HNMO.GameLogic;
 /// <summary>More ways to draw random numbers.</summary>
 internal static class RandomizerExtensions
 {
-    /// <summary>Rolls an exact percentage, unlike <see cref="IRandomizer.NextRandomBool(int)"/>, which has one point more.</summary>
+    /// <summary>Rolls an exact percentage.</summary>
     /// <param name="random">The random source.</param>
     /// <param name="percent">The percentage.</param>
     /// <returns><c>true</c> if a number from 0 to 99 is below the percentage.</returns>

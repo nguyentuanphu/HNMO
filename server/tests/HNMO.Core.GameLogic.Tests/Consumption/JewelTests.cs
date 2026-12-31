@@ -29,7 +29,7 @@ internal class JewelTests
     [TestCase(0, false, Succeeded, 1)]
     [TestCase(5, false, Succeeded, 6)]
     [TestCase(6, false, Rejected, 6)]
-    [TestCase(3, true, Rejected, 3)]
+    [TestCase(3, true, Succeeded, 4)]
     public void Bless(int level, bool isAncient, ConsumeOutcome outcome, int expected)
     {
         var random = new ScriptedRandomSource(0.9999);
@@ -70,7 +70,6 @@ internal class JewelTests
     {
         var random = new ScriptedRandomSource();
         Assert.That(ItemLevelUpgrade.Soul.Apply(9, false, true, random), Is.EqualTo((Rejected, 9)));
-        Assert.That(ItemLevelUpgrade.Soul.Apply(4, true, true, random), Is.EqualTo((Rejected, 4)));
         Assert.That((ItemLevelUpgrade.Soul with { MinimumLevel = 6 }).Apply(5, false, true, random), Is.EqualTo((Rejected, 5)));
         Assert.That(random.Draws, Is.Empty);
     }

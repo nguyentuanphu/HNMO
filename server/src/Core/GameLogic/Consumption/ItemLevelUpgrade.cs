@@ -25,13 +25,13 @@ public sealed record ItemLevelUpgrade(int SuccessPercentage, int LuckBonusPercen
 
     /// <summary>Uses the jewel. A possible use draws once, also with a chance of 100 percent.</summary>
     /// <param name="level">The level of the item.</param>
-    /// <param name="isAncient">If set to <c>true</c>, the item is ancient, and the jewel can't be used.</param>
+    /// <param name="isAncient">Whether the item is ancient. Retained for caller compatibility; ignored because Bless and Soul upgrade ancient items like others.</param>
     /// <param name="hasLuck">If set to <c>true</c>, the item has the luck option.</param>
     /// <param name="randomizer">The source of random numbers.</param>
     /// <returns>The outcome and the new level.</returns>
     public (ConsumeOutcome Outcome, int Level) Apply(int level, bool isAncient, bool hasLuck, IRandomizer randomizer)
     {
-        if (isAncient || level < this.MinimumLevel || level > this.MaximumLevel)
+        if (level < this.MinimumLevel || level > this.MaximumLevel)
         {
             return (ConsumeOutcome.Rejected, level);
         }

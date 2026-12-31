@@ -103,7 +103,7 @@ internal sealed class OptionCraftingTests : CraftingTestBase
     [Test]
     public async Task RefineStonesAsync()
     {
-        var excellent = await this.PrepareRefineAsync(50, 51, 20, 21).ConfigureAwait(false);
+        var excellent = await this.PrepareRefineAsync(49, 50, 19, 20).ConfigureAwait(false);
         var (lower, higher) = (this.Known(14, 43), this.Known(14, 44));
         await this.PutAsync(0, this.Kind(7, 9, 2), 1).ConfigureAwait(false);
         await this.PutAsync(1, this.Kind(7, 9, 2), 1, 1, (excellent, 0)).ConfigureAwait(false);

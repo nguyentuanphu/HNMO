@@ -54,13 +54,13 @@ internal sealed class DropItemFactory
 
         this.AddOptions(item, group, random, levelRandom);
 
-        // A level which is set afterwards doesn't raise the durability.
-        item.Durability = ItemDurability.GetMaximumOfOnePiece(item);
         if (hasOwnItems || monsterLevel is null)
         {
             var groupLevel = group is BoxDropItemGroup box ? random.NextInt(box.MinimumLevel, box.MaximumLevel + 1) : group.ItemLevel ?? 0;
             item.Level = Math.Min(groupLevel, selected.MaximumItemLevel);
         }
+
+        item.Durability = ItemDurability.GetMaximumOfOnePiece(item);
 
         return item;
     }

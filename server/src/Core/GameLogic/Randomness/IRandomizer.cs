@@ -15,15 +15,15 @@ public interface IRandomizer
 
     /// <summary>
     /// Rolls a percentage. 0 and 100 are decided without a draw; every other value draws from 0 to 99 and succeeds
-    /// when the roll is lower than or <em>equal to</em> the percentage, so 50 succeeds in 51 of 100 cases.
+    /// when the roll is strictly lower than the percentage, so N succeeds in N of 100 cases.
     /// </summary>
     /// <param name="percent">The percentage.</param>
     /// <returns>Whether the roll succeeded.</returns>
     bool NextRandomBool(int percent);
 
     /// <summary>
-    /// Rolls a chance out of a basis. It always draws and succeeds when the roll is lower than or <em>equal to</em>
-    /// the chance, so a chance of 0 still succeeds once per basis.
+    /// Rolls a chance out of a basis. It always draws and succeeds when the roll is strictly lower than
+    /// the chance, so a chance of 0 never succeeds.
     /// </summary>
     /// <param name="chance">The chance.</param>
     /// <param name="basis">The exclusive upper bound of the roll.</param>

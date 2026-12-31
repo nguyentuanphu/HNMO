@@ -14,22 +14,22 @@ internal class RandomSourceTests
 {
     /// <summary>GL-COMBAT-001.</summary>
     [Test]
-    public void PercentIsInclusiveAndSkipsTheDrawForZeroAndHundred()
+    public void PercentIsExclusiveAndSkipsTheDrawForZeroAndHundred()
     {
-        var random = new ScriptedRandomSource(50, 51, 1, 99);
+        var random = new ScriptedRandomSource(49, 50, 0, 99);
         var results = new[] { 0, 100, 50, 50, 1, 99 }.Select(percent => random.NextRandomBool(percent)).ToArray();
 
-        Assert.That(results, Is.EqualTo(new[] { false, true, true, false, true, true }));
+        Assert.That(results, Is.EqualTo(new[] { false, true, true, false, true, false }));
         Assert.That(random.Draws, Is.EqualTo(Enumerable.Repeat("int 0..100", 4)));
     }
 
     /// <summary>GL-COMBAT-002.</summary>
     [Test]
-    public void ZeroChanceOfABasisStillSucceedsOnZero()
+    public void ZeroChanceOfABasisNeverSucceeds()
     {
         var random = new ScriptedRandomSource(0, 1);
 
-        Assert.That(random.NextRandomBool(0, 1000), Is.True);
+        Assert.That(random.NextRandomBool(0, 1000), Is.False);
         Assert.That(random.NextRandomBool(0, 1000), Is.False);
         Assert.That(random.Draws, Is.EqualTo(new[] { "int 0..1000", "int 0..1000" }));
     }
@@ -54,7 +54,7 @@ internal class RandomSourceTests
             {
                 var random = new ScriptedRandomSource(roll);
                 var decidedWithoutDraw = percent is 0 or 100;
-                var expected = decidedWithoutDraw ? percent == 100 : roll <= percent;
+                var expected = decidedWithoutDraw ? percent == 100 : roll < percent;
 
                 Assert.That(random.NextRandomBool(percent), Is.EqualTo(expected), $"{percent}% with roll {roll}");
                 Assert.That(random.Draws, Has.Count.EqualTo(decidedWithoutDraw ? 0 : 1));

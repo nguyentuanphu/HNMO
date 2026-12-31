@@ -189,7 +189,7 @@ internal sealed class CraftingDetailTests : CraftingTestBase
     public async Task SingleOptionAsync()
     {
         this.Use<ThirdWingsCrafting>();
-        await this.OpenAsync(0, 2, 6, 0, 30, 0, 5).ConfigureAwait(false);
+        await this.OpenAsync(0, 2, 5, 0, 29, 0, 5).ConfigureAwait(false);
         var (jewel, wings) = (this.Kind(12, 15), this.Kind(12, 36, 7));
         var options = new[] { ModelBuilder.Option(ItemOptionTypes.Option, Stats.HealthRecoveryMultiplier, 0.01f), ModelBuilder.Option(ItemOptionTypes.Option, Stats.PhysicalBaseDmg, 4) };
         wings.PossibleItemOptions.Add(ModelBuilder.Options(options));
