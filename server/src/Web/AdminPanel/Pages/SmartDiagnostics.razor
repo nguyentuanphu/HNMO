@@ -5,6 +5,7 @@
 @using System.Net.Sockets
 @using System.Text
 @using System.Text.Json
+@using System.Threading
 @using HNMO.Interfaces
 @using HNMO.Persistence
 @using HNMO.Web.AdminPanel.Auth
@@ -32,7 +33,7 @@
                 id="quick-diagnose-btn"
                 class="btn btn-primary btn-sm"
                 title="@L("Run on-demand redacted diagnostic check (< 10 KB)", "Chạy kiểm tra chẩn đoán ẩn thông tin nhạy cảm (< 10 KB)")"
-                @onclick="this.RunQuickDiagnose">
+                @onclick="this.RunQuickDiagnoseAsync">
             @L("Quick Diagnose", "Chẩn đoán nhanh")
         </button>
         <a class="btn btn-outline-secondary btn-sm"
@@ -104,7 +105,7 @@
     private int EffectiveHealthScore => this.HealthScore ?? this._computedScore;
 
     /// <summary>Gets the redacted diagnostic payload JSON (&lt; 10 KB, zero PII/secrets/paths).</summary>
-    public string RedactedPayloadJson => string.IsNullOrEmpty(this._payloadJson) ? this.BuildRealPayload(out _, out _, out _, out _) : this._payloadJson;
+    public string RedactedPayloadJson => this._payloadJson;
 
     private int PayloadByteCount => Encoding.UTF8.GetByteCount(this.RedactedPayloadJson);
 
@@ -112,17 +113,29 @@
         $"Passed {this._checksPassed}/{this._checksMeasured} measured checks ({this._checksNotChecked} not checked).",
         $"Đạt {this._checksPassed}/{this._checksMeasured} mục đo được ({this._checksNotChecked} chưa kiểm tra).");
 
-    private void RunQuickDiagnose()
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
     {
-        this._payloadJson = this.BuildRealPayload(out var score, out var passed, out var measured, out var notChecked);
+        await this.RefreshPayloadAsync(markResult: false).ConfigureAwait(false);
+    }
+
+    private Task RunQuickDiagnoseAsync() => this.RefreshPayloadAsync(markResult: true);
+
+    private async Task RefreshPayloadAsync(bool markResult)
+    {
+        var (payloadJson, score, passed, measured, notChecked) = await this.BuildRealPayloadAsync().ConfigureAwait(false);
+        this._payloadJson = payloadJson;
         this._computedScore = score;
         this._checksPassed = passed;
         this._checksMeasured = measured;
         this._checksNotChecked = notChecked;
-        this._hasResult = true;
+        if (markResult)
+        {
+            this._hasResult = true;
+        }
     }
 
-    private string BuildRealPayload(out int score, out int passed, out int measured, out int notChecked)
+    private async Task<(string PayloadJson, int Score, int Passed, int Measured, int NotChecked)> BuildRealPayloadAsync()
     {
         var hostSettings = this.Services.GetService<IHostSettingsService>();
         var saveDir = hostSettings is not null && !string.IsNullOrWhiteSpace(hostSettings.SettingsFilePath)
@@ -130,10 +143,25 @@
             : null;
         var hasSaveDir = !string.IsNullOrWhiteSpace(saveDir) && Directory.Exists(saveDir);
 
-        // 1. Database answers
+        // 1. Database answers (real connection check with a 2 s limit)
         string dbStatus = "not checked";
         var dbProvider = this.Services.GetService<IPersistenceContextProvider>();
-        if (dbProvider is not null)
+        if (dbProvider is IMigratableDatabaseContextProvider migratableDb)
+        {
+            try
+            {
+                using var dbCts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                var canConnect = await migratableDb.CanConnectToDatabaseAsync(dbCts.Token)
+                    .WaitAsync(TimeSpan.FromSeconds(2))
+                    .ConfigureAwait(false);
+                dbStatus = canConnect ? "pass" : "fail";
+            }
+            catch
+            {
+                dbStatus = "fail";
+            }
+        }
+        else if (dbProvider is not null)
         {
             try
             {
@@ -210,8 +238,9 @@
             try
             {
                 using var tcp = new TcpClient();
-                var connectTask = tcp.ConnectAsync(webUri.Host, webUri.Port);
-                websiteStatus = connectTask.Wait(TimeSpan.FromMilliseconds(250)) && tcp.Connected ? "pass" : "fail";
+                using var webCts = new CancellationTokenSource(TimeSpan.FromMilliseconds(250));
+                await tcp.ConnectAsync(webUri.Host, webUri.Port, webCts.Token).ConfigureAwait(false);
+                websiteStatus = tcp.Connected ? "pass" : "fail";
             }
             catch
             {
@@ -220,12 +249,12 @@
         }
 
         var results = new[] { dbStatus, diskStatus, backupStatus, serversStatus, websiteStatus };
-        measured = results.Count(r => r != "not checked");
-        notChecked = results.Count(r => r == "not checked");
-        passed = results.Count(r => r == "pass");
-        score = measured == 0 ? 0 : (int)Math.Round(100.0 * passed / measured);
+        var measured = results.Count(r => r != "not checked");
+        var notChecked = results.Count(r => r == "not checked");
+        var passed = results.Count(r => r == "pass");
+        var score = measured == 0 ? 0 : (int)Math.Round(100.0 * passed / measured);
 
-        return JsonSerializer.Serialize(
+        var payloadJson = JsonSerializer.Serialize(
             new
             {
                 schemaVersion = 1,
@@ -240,6 +269,7 @@
                 websiteReachable = websiteStatus,
             },
             new JsonSerializerOptions { WriteIndented = true });
+        return (payloadJson, score, passed, measured, notChecked);
     }
 
     private static string L(string en, string vi) => Wave6HubBrainI18nCatalog.L(en, vi);

@@ -8,6 +8,8 @@ using System;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using Bunit;
 using HNMO.Web.AdminPanel.Components;
 using HNMO.Web.AdminPanel.Pages;
@@ -120,5 +122,41 @@ public class SmartDiagnosticsUiTests
         {
             CultureInfo.CurrentUICulture = originalCulture;
         }
+    }
+
+    [Test]
+    public async Task HBX_AL_01_SmartDiagnostics_FailsDatabaseCheckWhenDatabaseDoesNotAnswer()
+    {
+        using var ctx = new Bunit.BunitContext();
+        ctx.Services.AddSingleton<HNMO.Web.Shared.Services.NavigationHistory>();
+        ctx.Services.AddSingleton<HNMO.Persistence.IPersistenceContextProvider>(new UnreachableDatabaseContextProvider());
+
+        var cut = ctx.Render<SmartDiagnostics>();
+        await cut.Find("#quick-diagnose-btn").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+
+        var payload = cut.Find("#redacted-payload-preview").TextContent;
+        Assert.That(payload, Does.Contain("\"databaseAnswers\": \"fail\""));
+        Assert.That(cut.Find("#health-score-value").TextContent, Does.Contain("0 / 100"));
+    }
+
+    private sealed class UnreachableDatabaseContextProvider : HNMO.Persistence.IMigratableDatabaseContextProvider
+    {
+        public HNMO.Persistence.IRepositoryProvider RepositoryProvider => throw new NotSupportedException();
+        public HNMO.Persistence.IContext CreateNewContext() => throw new InvalidOperationException("Should not assume healthy from CreateNewContext.");
+        public HNMO.Persistence.IContext CreateNewContext(HNMO.DataModel.Configuration.GameConfiguration gameConfiguration) => throw new NotSupportedException();
+        public HNMO.Persistence.IConfigurationContext CreateNewConfigurationContext() => throw new NotSupportedException();
+        public HNMO.Persistence.IContext CreateNewTradeContext() => throw new NotSupportedException();
+        public HNMO.Persistence.IPlayerContext CreateNewPlayerContext(HNMO.DataModel.Configuration.GameConfiguration gameConfiguration) => throw new NotSupportedException();
+        public HNMO.Persistence.IFriendServerContext CreateNewFriendServerContext() => throw new NotSupportedException();
+        public HNMO.Persistence.IGuildServerContext CreateNewGuildContext() => throw new NotSupportedException();
+        public HNMO.Persistence.IContext CreateNewTypedContext(Type editType, bool useCache, HNMO.DataModel.Configuration.GameConfiguration? gameConfiguration = null) => throw new NotSupportedException();
+        public Task<bool> DatabaseExistsAsync(CancellationToken cancellationToken = default) => Task.FromResult(false);
+        public Task<bool> IsDatabaseUpToDateAsync(CancellationToken cancellationToken = default) => Task.FromResult(false);
+        public Task ApplyAllPendingUpdatesAsync() => Task.CompletedTask;
+        public Task WaitForUpdatedDatabaseAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task<bool> CanConnectToDatabaseAsync(CancellationToken cancellationToken = default) => Task.FromResult(false);
+        public Task<bool> ShouldDoAutoSchemaUpdateAsync(CancellationToken cancellationToken = default) => Task.FromResult(false);
+        public Task<IDisposable> ReCreateDatabaseAsync(bool dropExistingDatabase = true) => throw new NotSupportedException();
+        public void ResetCache() { }
     }
 }
