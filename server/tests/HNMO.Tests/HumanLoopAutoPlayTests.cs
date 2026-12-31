@@ -6,11 +6,15 @@ namespace HNMO.Tests;
 
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic;
+using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.FunMode;
 using HNMO.GameLogic.MuHelper;
+using HNMO.GameLogic.PlugIns.UltimateAutoPlay;
 using HNMO.Integrity;
 using HNMO.Interfaces;
 using HNMO.Security.Core;
+using Moq;
 
 /// <summary>
 /// Deterministic tests for <c>HPLAY-AE-01</c> (<see cref="HumanLoopAutoPlayService"/> and <see cref="SafeJunkSellGuard"/>)
@@ -266,6 +270,88 @@ public sealed class HumanLoopAutoPlayTests
             Assert.That(summary.RareDrops, Is.EqualTo(new[] { "Jewel of Bless" }));
             Assert.That(summary.Deaths, Is.EqualTo(1));
             Assert.That(summary.ZenDelta, Is.EqualTo(1_500_000));
+        });
+    }
+
+    /// <summary>
+    /// Real <see cref="Player"/> in a running <see cref="GameContext"/> allocates stat points, ignores Command when
+    /// the class has none, caps at max, and stops on switch OFF / Classic OFF / Hub OFF / Dead.
+    /// </summary>
+    [Test]
+    public async ValueTask LivePlayer_TryAllocateStats_RespectsGatesCapsAndDeathAsync()
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        player.SelectedCharacter!.LevelUpPoints = 100;
+
+        // Ensure UltimateAutoPlayPlugIn exists in the test GameContext.
+        var uapPlugIn = UltimateAutoPlayPlugIn.Get(gameContext) ?? new UltimateAutoPlayPlugIn();
+        uapPlugIn.Configuration = new UltimateAutoPlayConfiguration
+        {
+            Enabled = true,
+            AutoStat = UltimateFeatureMode.Free,
+        };
+        if (UltimateAutoPlayPlugIn.Get(gameContext) is null)
+        {
+            gameContext.PlugInManager.RegisterPlugInAtPlugInPoint<HNMO.GameLogic.PlugIns.IPlayerStateChangedPlugIn>(uapPlugIn);
+        }
+
+        var service = new HumanLoopAutoPlayService(EnabledPolicy);
+        var gate = new Mock<IHubFeatureGate>();
+        gate.Setup(g => g.IsFeatureAllowed(HumanLoopAutoPlayService.FeatureSwitchKey)).Returns(true);
+
+        var split = new StatAllocationSplit(StrPercent: 40, AgiPercent: 40, VitPercent: 10, EnePercent: 0, CmdPercent: 10);
+
+        // 1. Hub gate OFF -> does nothing.
+        gate.Setup(g => g.IsFeatureAllowed(HumanLoopAutoPlayService.FeatureSwitchKey)).Returns(false);
+        var hubOff = await service.TryAllocateStatsAsync(player, split, gate.Object).ConfigureAwait(false);
+        Assert.That(hubOff.StrAdded + hubOff.AgiAdded, Is.EqualTo(0));
+        Assert.That(player.SelectedCharacter.LevelUpPoints, Is.EqualTo(100));
+
+        // 2. Host switch OFF / Classic OFF -> does nothing.
+        gate.Setup(g => g.IsFeatureAllowed(HumanLoopAutoPlayService.FeatureSwitchKey)).Returns(true);
+        uapPlugIn.Configuration.AutoStat = UltimateFeatureMode.Off;
+        var switchOff = await service.TryAllocateStatsAsync(player, split, gate.Object).ConfigureAwait(false);
+        Assert.That(switchOff.StrAdded, Is.EqualTo(0));
+
+        uapPlugIn.Configuration.AutoStat = UltimateFeatureMode.Free;
+        uapPlugIn.Configuration.Enabled = false; // Classic OFF
+        var classicOff = await service.TryAllocateStatsAsync(player, split, gate.Object).ConfigureAwait(false);
+        Assert.That(classicOff.StrAdded, Is.EqualTo(0));
+        uapPlugIn.Configuration.Enabled = true;
+
+        // 3. Dead player -> does nothing.
+        player.IsAlive = false;
+        var deadRes = await service.TryAllocateStatsAsync(player, split, gate.Object).ConfigureAwait(false);
+        Assert.That(deadRes.StrAdded, Is.EqualTo(0));
+        player.IsAlive = true;
+
+        // 4. Real allocation on a class without Command (redistributes CmdPercent across Str/Agi/Vit).
+        var beforeStr = player.Attributes![Stats.BaseStrength];
+        var beforeAgi = player.Attributes[Stats.BaseAgility];
+        var res = await service.TryAllocateStatsAsync(player, split, gate.Object).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(res.CmdAdded, Is.EqualTo(0));
+            Assert.That(res.StrAdded + res.AgiAdded + res.VitAdded + res.EneAdded, Is.EqualTo(100));
+            Assert.That(player.SelectedCharacter.LevelUpPoints, Is.EqualTo(0));
+            Assert.That(player.Attributes[Stats.BaseStrength], Is.EqualTo(beforeStr + res.StrAdded));
+            Assert.That(player.Attributes[Stats.BaseAgility], Is.EqualTo(beforeAgi + res.AgiAdded));
+        });
+
+        // 5. All stats at max -> stops cleanly without spending or spamming.
+        foreach (var stat in player.SelectedCharacter.CharacterClass!.StatAttributes.Where(a => a.IncreasableByPlayer && a.Attribute is not null))
+        {
+            player.Attributes[stat.Attribute!] = stat.Attribute!.MaximumValue ?? StatLimits.MaximumBaseStat;
+        }
+
+        player.SelectedCharacter.LevelUpPoints = 50;
+        var fullRes = await service.TryAllocateStatsAsync(player, split, gate.Object).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(fullRes.StrAdded + fullRes.AgiAdded + fullRes.VitAdded + fullRes.EneAdded + fullRes.CmdAdded, Is.EqualTo(0));
+            Assert.That(player.SelectedCharacter.LevelUpPoints, Is.EqualTo(50));
         });
     }
 }

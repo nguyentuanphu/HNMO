@@ -4,8 +4,12 @@
 
 namespace HNMO.GameLogic.MuHelper;
 
+using HNMO.AttributeSystem;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Inspect;
+using HNMO.GameLogic.PlayerActions.Character;
+using HNMO.GameLogic.PlugIns.UltimateAutoPlay;
 using HNMO.Integrity;
 
 /// <summary>
@@ -347,6 +351,173 @@ public sealed class HumanLoopAutoPlayService
         state.EquippedItemsActive = true;
 
         return new StatAllocationResult(strAdd, agiAdd, vitAdd, eneAdd, cmdAdd, EquippedItemsReEnabled: true);
+    }
+
+    /// <summary>
+    /// Checks whether <see cref="FeatureSwitchKey"/> is enabled on the Hub and the given
+    /// <see cref="UltimateAutoPlayConfiguration"/> mode allows <paramref name="player"/>.
+    /// </summary>
+    public static bool IsHumanLoopFeatureAllowed(
+        Player player,
+        Func<UltimateAutoPlayConfiguration, UltimateFeatureMode> selector,
+        IHubFeatureGate? featureGate = null)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        ArgumentNullException.ThrowIfNull(selector);
+
+        if (!(featureGate ?? HubFeatureGate.Default).IsFeatureAllowed(FeatureSwitchKey))
+        {
+            return false;
+        }
+
+        var cfg = UltimateAutoPlayPlugIn.Get(player.GameContext)?.Configuration;
+        if (cfg is not { Enabled: true })
+        {
+            return false;
+        }
+
+        var vip = (int)(player.Attributes?[Stats.IsVip] ?? 0);
+        return selector(cfg) switch
+        {
+            UltimateFeatureMode.Free => true,
+            UltimateFeatureMode.VipOnly => vip >= 1,
+            UltimateFeatureMode.HigherVip => vip >= 2,
+            _ => false,
+        };
+    }
+
+    /// <summary>
+    /// Allocates unspent <see cref="Character.LevelUpPoints"/> on a live <see cref="Player"/> via
+    /// <see cref="IncreaseStatsAction"/> inside <see cref="Player.RunPersistenceExclusiveAsync(Func{ValueTask}, CancellationToken)"/>.
+    /// Caps each stat at its maximum, stops cleanly when all stats are full, and ignores Command for classes without it.
+    /// </summary>
+    public async ValueTask<StatAllocationResult> TryAllocateStatsAsync(
+        Player player,
+        StatAllocationSplit split,
+        IHubFeatureGate? featureGate = null,
+        bool alreadyHoldingPersistenceLock = false)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        ArgumentNullException.ThrowIfNull(split);
+
+        if (!split.IsValid()
+            || !player.IsAlive
+            || player.PlayerState.CurrentState != PlayerState.EnteredWorld
+            || !IsHumanLoopFeatureAllowed(player, static c => c.AutoStat, featureGate))
+        {
+            return default;
+        }
+
+        async ValueTask<StatAllocationResult> AllocateCoreAsync()
+        {
+            if (player.SelectedCharacter is not { LevelUpPoints: > 0 } character
+                || character.CharacterClass is not { } charClass
+                || player.Attributes is not { } attrs)
+            {
+                return default;
+            }
+
+            var cmdDef = charClass.GetStatAttribute(Stats.BaseLeadership);
+            var hasCmd = cmdDef is { IncreasableByPlayer: true };
+            var entries = new (AttributeDefinition Def, int Weight)[]
+            {
+                (Stats.BaseStrength, split.StrPercent),
+                (Stats.BaseAgility, split.AgiPercent),
+                (Stats.BaseVitality, split.VitPercent),
+                (Stats.BaseEnergy, split.EnePercent),
+                (Stats.BaseLeadership, hasCmd ? split.CmdPercent : 0),
+            };
+
+            var totalWeight = 0;
+            var headroom = new int[entries.Length];
+            var totalHeadroom = 0;
+            for (var i = 0; i < entries.Length; i++)
+            {
+                var statDef = charClass.GetStatAttribute(entries[i].Def);
+                if (statDef is not { IncreasableByPlayer: true } || statDef.Attribute is null)
+                {
+                    continue;
+                }
+
+                var maxVal = (int)(statDef.Attribute.MaximumValue ?? StatLimits.MaximumBaseStat);
+                var current = (int)attrs[statDef.Attribute];
+                var avail = Math.Max(0, maxVal - current);
+                headroom[i] = avail;
+                if (avail > 0 && entries[i].Weight > 0)
+                {
+                    totalWeight += entries[i].Weight;
+                    totalHeadroom += avail;
+                }
+            }
+
+            if (totalWeight <= 0 || totalHeadroom <= 0)
+            {
+                return default;
+            }
+
+            var pointsToSpend = Math.Min(character.LevelUpPoints, totalHeadroom);
+            var added = new int[entries.Length];
+            var spent = 0;
+            for (var i = 0; i < entries.Length; i++)
+            {
+                if (headroom[i] <= 0 || entries[i].Weight <= 0)
+                {
+                    continue;
+                }
+
+                var share = Math.Min(headroom[i], (pointsToSpend * entries[i].Weight) / totalWeight);
+                added[i] = share;
+                spent += share;
+            }
+
+            // Assign rounding remainder to eligible stats with remaining headroom.
+            var remaining = pointsToSpend - spent;
+            while (remaining > 0)
+            {
+                var bestIdx = -1;
+                var bestWeight = -1;
+                for (var i = 0; i < entries.Length; i++)
+                {
+                    if (entries[i].Weight > bestWeight && added[i] < headroom[i])
+                    {
+                        bestWeight = entries[i].Weight;
+                        bestIdx = i;
+                    }
+                }
+
+                if (bestIdx < 0)
+                {
+                    break;
+                }
+
+                added[bestIdx]++;
+                remaining--;
+            }
+
+            var action = new IncreaseStatsAction();
+            for (var i = 0; i < entries.Length; i++)
+            {
+                if (added[i] <= 0)
+                {
+                    continue;
+                }
+
+                var toAdd = (ushort)Math.Min(ushort.MaxValue, added[i]);
+                await action.IncreaseStatsAsync(player, entries[i].Def, toAdd).ConfigureAwait(false);
+            }
+
+            return new StatAllocationResult(
+                added[0],
+                added[1],
+                added[2],
+                added[3],
+                added[4],
+                EquippedItemsReEnabled: true);
+        }
+
+        return alreadyHoldingPersistenceLock
+            ? await AllocateCoreAsync().ConfigureAwait(false)
+            : await player.RunPersistenceExclusiveAsync(AllocateCoreAsync).ConfigureAwait(false);
     }
 
     /// <summary>
