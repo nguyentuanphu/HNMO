@@ -327,8 +327,7 @@ public static class SafeJunkSellGuard
         {
             foreach (var attr in baseAttrs)
             {
-                var perLevel = attr.BonusPerLevel?.FirstOrDefault(b => b.Level == item.Level)?.AdditionalValue ?? 0f;
-                powerSum += attr.BaseValue + perLevel;
+                powerSum += attr.BaseValue;
             }
         }
 

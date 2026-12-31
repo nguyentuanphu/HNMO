@@ -604,7 +604,7 @@ public sealed class HumanLoopAutoPlayService
             var hpCount = CountPotions(backpackItems, isHp: true);
             var mpCount = CountPotions(backpackItems, isHp: false);
             var needsPotions = hpCount < minPotionThreshold || mpCount < minPotionThreshold;
-            var freeSlots = Math.Max(0, DataModel.InventoryConstants.InventorySize - backpackItems.Count);
+            var freeSlots = Math.Max(0, 64 - backpackItems.Count);
             if (!needsPotions && freeSlots > minFreeBagSlots)
             {
                 return new RestockAndSellResult(false, 0, 0, 0, 0, false);
@@ -645,7 +645,7 @@ public sealed class HumanLoopAutoPlayService
                 foreach (var worn in inventory.Items.Where(i => i.ItemSlot <= DataModel.InventoryConstants.LastEquippableItemSlotIndex).ToList())
                 {
                     if (worn.Durability() < worn.GetMaximumDurabilityOfOnePiece()
-                        && player.Money - priceCalc.CalculateRepairPrice(worn) >= zenReserve)
+                        && player.Money - priceCalc.CalculateRepairPrice(worn, npcDiscount: false) >= zenReserve)
                     {
                         await repairAction.RepairItemAsync(player, worn.ItemSlot).ConfigureAwait(false);
                     }
@@ -739,9 +739,10 @@ public sealed class HumanLoopAutoPlayService
              .Sum(i => Math.Max(1, (int)i.Durability));
 
     private static NonPlayerCharacter? FindNearestMerchant(Player player) =>
-        player.CurrentMap?.GetObjectsInRange(player.Position, 20)
+        player.ObservingBuckets
+            .SelectMany(b => b)
             .OfType<NonPlayerCharacter>()
-            .FirstOrDefault(n => n.Definition.MerchantStore is not null);
+            .FirstOrDefault(n => n.Definition.MerchantStore is not null && n.GetDistanceTo(player) <= 20);
 
     private static async ValueTask<int> BuyPotionsAsync(
         Player player,
@@ -768,7 +769,7 @@ public sealed class HumanLoopAutoPlayService
         }
 
         var bought = 0;
-        var price = priceCalc.CalculateBuyingPrice(offer);
+        var price = ItemPriceCalculator.CalculateBuyingPrice(offer);
         while (currentCount + bought < targetCount && player.Money - price >= zenReserve)
         {
             var moneyBefore = player.Money;

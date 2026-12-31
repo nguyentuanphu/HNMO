@@ -12,6 +12,9 @@ using System.Threading;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Inspect;
+using HNMO.GameLogic.MuHelper;
+using HNMO.GameLogic.Offline;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameServer;
 using HNMO.Interfaces;
 using Microsoft.AspNetCore.Builder;
@@ -35,7 +38,6 @@ public static class MobileAfkCompanionEndpoints
         "ToggleAutoPlay",
         "SafeTown",
         "ToggleOffLevel",
-        "SwitchLootFilter",
     };
 
     /// <summary>Supported AFK companion alert types.</summary>
@@ -173,14 +175,73 @@ public interface IAfkCompanionProvider
 /// <summary>Live <see cref="GameServer"/> implementation of <see cref="IAfkCompanionProvider"/>.</summary>
 public sealed class GameServerAfkCompanionProvider(IDictionary<int, IGameServer> servers) : IAfkCompanionProvider
 {
-    /// <inheritdoc />
-    public AutoPlayHostPolicy GetHostPolicy(string realmKey)
-        => AutoPlayHostPolicy.CreateDefaultSafe() with { RealmKey = string.IsNullOrWhiteSpace(realmKey) ? "s6" : realmKey };
+    private static string ResolveRealmKey(GameServer gs)
+    {
+        if (ClassicRules.Active)
+        {
+            return "classic";
+        }
+
+        if (HNMO.GameLogic.PlugIns.Arena.ArenaRules.Active)
+        {
+            return "arena";
+        }
+
+        var desc = gs.Description ?? string.Empty;
+        if (desc.Contains("classic", StringComparison.OrdinalIgnoreCase))
+        {
+            return "classic";
+        }
+
+        if (desc.Contains("arena", StringComparison.OrdinalIgnoreCase))
+        {
+            return "arena";
+        }
+
+        if (desc.Contains("s9", StringComparison.OrdinalIgnoreCase) || desc.Contains("season 9", StringComparison.OrdinalIgnoreCase))
+        {
+            return "s9";
+        }
+
+        return "s6";
+    }
+
+    private static bool MatchesRealm(GameServer gs, string? realmKey)
+    {
+        if (string.IsNullOrWhiteSpace(realmKey))
+        {
+            return true;
+        }
+
+        var normalized = realmKey.Trim().ToLowerInvariant();
+        return string.Equals(ResolveRealmKey(gs), normalized, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(gs.Id.ToString(), normalized, StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <inheritdoc />
-    public async ValueTask<AfkCharacterSnapshot?> GetOwnCharacterAsync(string realmKey, string accountKey, string? characterName, CancellationToken cancellationToken = default)
+    public AutoPlayHostPolicy GetHostPolicy(string realmKey)
     {
-        foreach (var gs in servers.Values.OfType<GameServer>())
+        var normalized = string.IsNullOrWhiteSpace(realmKey) ? "s6" : realmKey.Trim().ToLowerInvariant();
+        var gs = servers.Values.OfType<GameServer>().FirstOrDefault(s => MatchesRealm(s, normalized));
+        var muCfg = gs?.Context.FeaturePlugIns.GetPlugIn<MuHelperFeaturePlugIn>()?.Configuration;
+        var enabled = muCfg?.Enabled ?? !ClassicRules.Active;
+        var offLevelAllowed = HubFeatureGate.Default.IsFeatureAllowed("ultimate-autoplay:offlevel") && enabled;
+        return AutoPlayHostPolicy.CreateDefaultSafe() with
+        {
+            RealmKey = normalized,
+            Enabled = enabled,
+            FreeTierLevelCap = muCfg?.MaxLevel ?? 400,
+            ClassicAutoPlayLockedOff = ClassicRules.Active && !enabled,
+            OffAttack = new OffAttackGuardrails(
+                Enabled: offLevelAllowed,
+                MaxHoursPerDay: offLevelAllowed ? 24 : 0,
+                AllowedMapIds: Array.Empty<int>()),
+        };
+    }
+
+    private async ValueTask<(GameServer? Server, Player? Player)> FindOwnPlayerAsync(string realmKey, string accountKey, string? characterName)
+    {
+        foreach (var gs in servers.Values.OfType<GameServer>().Where(s => MatchesRealm(s, realmKey)))
         {
             var players = await gs.Context.GetPlayersAsync().ConfigureAwait(false);
             var match = players.FirstOrDefault(p =>
@@ -190,62 +251,137 @@ public sealed class GameServerAfkCompanionProvider(IDictionary<int, IGameServer>
                 && string.Equals(acc.LoginName, accountKey, StringComparison.OrdinalIgnoreCase)
                 && (string.IsNullOrWhiteSpace(characterName) || string.Equals(ch.Name, characterName, StringComparison.OrdinalIgnoreCase)));
 
-            if (match?.SelectedCharacter is { } selected)
+            if (match is not null)
             {
-                var attrs = match.Attributes;
-                var mapId = match.CurrentMap?.MapId ?? (int)(selected.CurrentMap?.Number ?? 0);
-                var mapName = match.CurrentMap?.Definition?.Name ?? $"Map {mapId}";
-                var freeSlots = match.Inventory is { } inv
-                    ? Math.Max(0, 64 - inv.ItemStorage.Items.Count(i => i.ItemSlot >= 12 && i.ItemSlot < 76))
-                    : 0;
-
-                return new AfkCharacterSnapshot
-                {
-                    AccountKey = accountKey,
-                    CharacterName = selected.Name,
-                    Level = (int)(attrs?[Stats.Level] ?? 1),
-                    Reset = (int)(attrs?[Stats.Resets] ?? 0),
-                    ExpPerHour = 0,
-                    Hp = (int)(attrs?[Stats.CurrentHealth] ?? 0),
-                    MaxHp = (int)(attrs?[Stats.MaximumHealth] ?? 1),
-                    Mp = (int)(attrs?[Stats.CurrentMana] ?? 0),
-                    MaxMp = (int)(attrs?[Stats.MaximumMana] ?? 1),
-                    Sd = (int)(attrs?[Stats.CurrentShield] ?? 0),
-                    MaxSd = (int)(attrs?[Stats.MaximumShield] ?? 0),
-                    MapId = mapId,
-                    MapName = mapName,
-                    X = match.Position.X,
-                    Y = match.Position.Y,
-                    PotionsLeft = 0,
-                    FreeBagSlots = freeSlots,
-                    AutoPlayEnabled = match.MuHelperSettings is not null,
-                    OffLevelEnabled = false,
-                    ActiveLootFilter = "default",
-                    SavedLootFilters = ["default", "jewels_only", "exc_ancient"],
-                };
+                return (gs, match);
             }
         }
 
-        return null;
+        return (null, null);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<AfkCharacterSnapshot?> GetOwnCharacterAsync(string realmKey, string accountKey, string? characterName, CancellationToken cancellationToken = default)
+    {
+        var (_, match) = await this.FindOwnPlayerAsync(realmKey, accountKey, characterName).ConfigureAwait(false);
+        if (match?.SelectedCharacter is not { } selected)
+        {
+            return null;
+        }
+
+        var attrs = match.Attributes;
+        var mapId = match.CurrentMap?.MapId ?? (int)(selected.CurrentMap?.Number ?? 0);
+        var mapName = match.CurrentMap?.Definition?.Name ?? $"Map {mapId}";
+        var freeSlots = match.Inventory is { } inv
+            ? Math.Max(0, 64 - inv.ItemStorage.Items.Count(i => i.ItemSlot >= 12 && i.ItemSlot < 76))
+            : 0;
+        var potionsLeft = match.Inventory is { } invPot
+            ? invPot.ItemStorage.Items
+                .Where(i => i.ItemSlot >= 12 && i.Definition is { Group: 14, Number: >= 0 and <= 6 })
+                .Sum(i => Math.Max(1, (int)Math.Ceiling(i.Durability)))
+            : 0;
+
+        var tracker = match.LiveSessionTracker;
+        var metrics = tracker.GetMetrics(match.Money, 0, TimeSpan.FromMinutes(5));
+        var durationSeconds = Math.Max(0L, (long)(DateTimeOffset.UtcNow - tracker.StartedUtc).TotalSeconds);
+        var lootItems = tracker.GetLoot("all")
+            .Take(20)
+            .Select(l => new AfkLootFeedItemDto
+            {
+                ItemName = l.Item.NameEn,
+                TooltipSummary = string.Empty,
+                Level = l.Item.Level,
+                IsExcellent = l.Item.ExcellentFlags != 0,
+                IsAncient = !string.IsNullOrWhiteSpace(l.Item.AncientSet),
+                IsRare = LiveCharacterSessionTracker.IsRare(l.Item),
+                DroppedAtUtc = l.TimestampUtc,
+            })
+            .ToList();
+
+        return new AfkCharacterSnapshot
+        {
+            AccountKey = accountKey,
+            CharacterName = selected.Name,
+            Level = (int)(attrs?[Stats.Level] ?? 1),
+            Reset = (int)(attrs?[Stats.Resets] ?? 0),
+            ExpPerHour = (long)Math.Max(0, Math.Round(metrics.ExpPerHour)),
+            Hp = (int)(attrs?[Stats.CurrentHealth] ?? 0),
+            MaxHp = (int)(attrs?[Stats.MaximumHealth] ?? 1),
+            Mp = (int)(attrs?[Stats.CurrentMana] ?? 0),
+            MaxMp = (int)(attrs?[Stats.MaximumMana] ?? 1),
+            Sd = (int)(attrs?[Stats.CurrentShield] ?? 0),
+            MaxSd = (int)(attrs?[Stats.MaximumShield] ?? 0),
+            MapId = mapId,
+            MapName = mapName,
+            X = match.Position.X,
+            Y = match.Position.Y,
+            PotionsLeft = potionsLeft,
+            FreeBagSlots = freeSlots,
+            AutoPlayEnabled = (attrs?[Stats.IsMuHelperActive] ?? 0) > 0 || match is OfflinePlayer,
+            OffLevelEnabled = match is OfflinePlayer,
+            ActiveLootFilter = string.Empty,
+            SavedLootFilters = [],
+            Summary = new AfkCompanionSummaryDto
+            {
+                DurationSeconds = durationSeconds,
+                Deaths = metrics.Deaths,
+                ZenDelta = metrics.ZenGained - metrics.ZenSpent,
+            },
+            LootFeed = lootItems,
+        };
     }
 
     /// <inheritdoc />
     public async ValueTask<AfkQuickActionExecution> ExecuteActionAsync(string realmKey, string accountKey, string characterName, string action, string? lootFilterPreset, CancellationToken cancellationToken = default)
     {
-        var snapshot = await this.GetOwnCharacterAsync(realmKey, accountKey, characterName, cancellationToken).ConfigureAwait(false);
-        if (snapshot is null)
+        var (gs, match) = await this.FindOwnPlayerAsync(realmKey, accountKey, characterName).ConfigureAwait(false);
+        if (gs is null || match is null)
         {
             return new AfkQuickActionExecution(false, "character_offline", false);
         }
 
-        return action switch
+        if (string.Equals(action, "SafeTown", StringComparison.OrdinalIgnoreCase))
         {
-            "ToggleAutoPlay" => new AfkQuickActionExecution(true, "toggled_autoplay", !snapshot.AutoPlayEnabled),
-            "SafeTown" => new AfkQuickActionExecution(true, "recalled_to_safezone", true),
-            "ToggleOffLevel" => new AfkQuickActionExecution(true, "toggled_offlevel", !snapshot.OffLevelEnabled),
-            "SwitchLootFilter" => new AfkQuickActionExecution(true, $"filter:{lootFilterPreset}", true),
-            _ => new AfkQuickActionExecution(false, "unsupported_action", false),
-        };
+            if (match.PlayerState.CurrentState != PlayerState.EnteredWorld)
+            {
+                return new AfkQuickActionExecution(false, "character_not_in_world", false);
+            }
+
+            await match.WarpToSafezoneAsync().ConfigureAwait(false);
+            return new AfkQuickActionExecution(true, "recalled_to_safezone", true);
+        }
+
+        if (string.Equals(action, "ToggleOffLevel", StringComparison.OrdinalIgnoreCase))
+        {
+            if (match is OfflinePlayer)
+            {
+                await gs.Context.OfflinePlayerManager.StopForOwnerAsync(accountKey).ConfigureAwait(false);
+                return new AfkQuickActionExecution(true, "stopped_offlevel", false);
+            }
+
+            var started = await gs.Context.OfflinePlayerManager.StartAsync(match, accountKey).ConfigureAwait(false);
+            return new AfkQuickActionExecution(started, started ? "started_offlevel" : "offlevel_start_refused", started);
+        }
+
+        if (string.Equals(action, "ToggleAutoPlay", StringComparison.OrdinalIgnoreCase))
+        {
+            var isRunning = (match.Attributes?[Stats.IsMuHelperActive] ?? 0) > 0;
+            if (isRunning)
+            {
+                await match.MuHelper.StopAsync().ConfigureAwait(false);
+                return new AfkQuickActionExecution(true, "stopped_autoplay", false);
+            }
+
+            if (match.MuHelperSettings is null)
+            {
+                return new AfkQuickActionExecution(false, "autoplay_settings_not_configured", false);
+            }
+
+            var started = await match.MuHelper.TryStartAsync().ConfigureAwait(false);
+            return new AfkQuickActionExecution(started, started ? "started_autoplay" : "autoplay_start_refused", started);
+        }
+
+        return new AfkQuickActionExecution(false, "unsupported_action", false);
     }
 }
 

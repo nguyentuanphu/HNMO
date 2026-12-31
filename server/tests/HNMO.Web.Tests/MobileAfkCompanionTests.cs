@@ -123,14 +123,15 @@ public sealed class MobileAfkCompanionTests
             new AfkQuickActionRequestDto { Action = "ToggleOffLevel", CharacterName = "KnightOne" });
         Assert.That(offLevelBlocked.StatusCode, Is.EqualTo(StatusCodes.Status403Forbidden));
 
-        // ToggleAutoPlay, SafeTown, SwitchLootFilter succeed (3 more requests -> total 4 in window)
+        // ToggleAutoPlay and SafeTown succeed (2 more requests -> total 3 in window)
         var r1 = await service.ExecuteQuickActionAsync("acc_secret_login", "KnightOne", new AfkQuickActionRequestDto { Action = "ToggleAutoPlay" });
         var r2 = await service.ExecuteQuickActionAsync("acc_secret_login", "KnightOne", new AfkQuickActionRequestDto { Action = "SafeTown" });
+        // Unsupported SwitchLootFilter is rejected rather than faking success (request 4 in window)
         var r3 = await service.ExecuteQuickActionAsync("acc_secret_login", "KnightOne", new AfkQuickActionRequestDto { Action = "SwitchLootFilter", LootFilterPreset = "jewels_only" });
         Assert.That(r1.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
         Assert.That(r2.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
-        Assert.That(r3.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
-        Assert.That(service.AuditEntries.Count, Is.EqualTo(3));
+        Assert.That(r3.StatusCode, Is.EqualTo(StatusCodes.Status400BadRequest));
+        Assert.That(service.AuditEntries.Count, Is.EqualTo(2));
 
         // 5th request in window hits rate limit (429)
         var r4 = await service.ExecuteQuickActionAsync("acc_secret_login", "KnightOne", new AfkQuickActionRequestDto { Action = "SafeTown" });

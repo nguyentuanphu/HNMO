@@ -75,11 +75,6 @@ public static class HnmoWarpGuard
             return ("You can't return to town during an event.", "Không thể về thành khi đang trong sự kiện.");
         }
 
-        if (player.GameContext.PlugInManager.GetPlugIn<CastleSiege.CastleSiegePlugIn>()?.GetContext(player.GameContext) is { CurrentState: CastleSiege.CastleSiegeState.Start })
-        {
-            return ("You can't return to town during Castle Siege.", "Không thể về thành khi đang Công Thành Chiến.");
-        }
-
         if (Arena.ArenaRules.Active)
         {
             return ("You can't return to town in the Arena.", "Không thể về thành trong Đấu trường.");
