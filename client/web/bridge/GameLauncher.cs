@@ -1502,7 +1502,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             }
             finally
             {
-                this._lifecycleLock.Release();
+                this._hostBlockUnblockGate.Release();
             }
         }
         catch (Exception ex)
@@ -1742,6 +1742,8 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         string[] RunningRealms,
         Dictionary<string, int>? Failures = null);
 
+    private readonly SemaphoreSlim _hostBlockUnblockGate = new(1, 1);
+
     internal Func<string, CancellationToken, Task<bool>>? HostBlockStartRealmOverrideForTests { get; set; }
 
     internal Func<string, bool>? HostBlockIsRealmRunningOverrideForTests { get; set; }
@@ -1865,7 +1867,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         else if (policy is { Status: FeaturePolicyStatus.Valid, IsVerified: true }
             && this.PeekPersistedHostBlockState() is not null)
         {
-            await this._lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            await this._hostBlockUnblockGate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
                 if (this.PeekPersistedHostBlockState() is { } priorBlock)
@@ -1934,7 +1936,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             }
             finally
             {
-                this._lifecycleLock.Release();
+                this._hostBlockUnblockGate.Release();
             }
         }
 
@@ -10756,7 +10758,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             }
             finally
             {
-                this._lifecycleLock.Release();
+                this._hostBlockUnblockGate.Release();
             }
         }
         catch (OperationCanceledException) when (this._shutdownCts.IsCancellationRequested)

@@ -193,6 +193,47 @@ public sealed class HostBlockRemoteControlTests
         }
     }
 
+    [Test]
+    public async Task Unblock_WithoutStartOverride_DoesNotDeadlockLifecycleLock()
+    {
+        var dir = Directory.CreateTempSubdirectory("hnmo-hb-nodeadlock-").FullName;
+        try
+        {
+            var settingsPath = Path.Combine(dir, "settings.json");
+            File.WriteAllText(settingsPath, "{}");
+            var statePath = Path.Combine(dir, "host-block-state.json");
+            File.WriteAllText(statePath, """{"StartedUtc":"2026-12-31T00:00:00Z","RunningRealms":["s9"]}""");
+
+            var options = new LauncherOptions
+            {
+                Enabled = true,
+                SavePath = dir,
+                SettingsFilePath = settingsPath,
+            };
+            var launcher = new GameLauncher(options, dir, new StubLifetime(), NullLogger<GameLauncher>.Instance)
+            {
+                OverrideFeaturePolicyForTest = () => new EffectiveFeaturePolicyState(
+                    FeaturePolicyStatus.Valid,
+                    IsVerified: true,
+                    EnforceFeatureGates: false,
+                    GlobalDisable: [],
+                    EnabledFeatures: [],
+                    DisabledFeatures: [],
+                    Revision: 2,
+                    IssuedAt: DateTimeOffset.UtcNow,
+                    ExpiresAt: DateTimeOffset.UtcNow.AddDays(7),
+                    Message: "OK"),
+            };
+
+            await launcher.ApplyActiveSeasonSwitchesAsync().WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.That(File.Exists(statePath), Is.True);
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
     private sealed class StubLifetime : IHostApplicationLifetime
     {
         public CancellationToken ApplicationStarted => CancellationToken.None;
