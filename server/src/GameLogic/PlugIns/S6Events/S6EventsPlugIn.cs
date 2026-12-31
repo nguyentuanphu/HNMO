@@ -324,7 +324,7 @@ public sealed class S6EventsPlugIn :
         => this.IsSeasonNineRealm()
            && this.Configuration is { Enabled: true, MuRummyEnabled: true, MuRummyCardPieceDropRatePer10k: > 0 } cfg
            && randomizer.NextInt(0, 10_000) < cfg.MuRummyCardPieceDropRatePer10k
-           && gameContext.Configuration.Items.FirstOrDefault(i => i.Group == 14 && i.Number == 215) is { } cardPieceDef
+           && gameContext.Configuration.Items.FirstOrDefault(i => i.Group == 14 && i.Number == 215) is { IsActive: true } cardPieceDef
             ? new TemporaryItem { Definition = cardPieceDef, Durability = 1 }
             : null;
 

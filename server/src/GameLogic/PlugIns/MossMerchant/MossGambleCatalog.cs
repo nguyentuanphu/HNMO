@@ -72,7 +72,7 @@ internal static class MossGambleCatalog
     /// <param name="voucherNumber">The gamble voucher number (71..75).</param>
     /// <param name="randomizer">The randomizer.</param>
     /// <param name="useWeightedExcellentSelection">Whether to use suite weighted Excellent bit selection (10/20/20/20/20/10%).</param>
-    /// <returns>The rolled temporary reward item, or <see langword="null"/> if not a valid voucher.</returns>
+    /// <returns>The rolled temporary reward item, or <see langword="null"/> if it isn't a valid voucher or no reward of it is switched on.</returns>
     public static TemporaryItem? RollReward(
         GameConfiguration configuration,
         short voucherNumber,
@@ -93,14 +93,14 @@ internal static class MossGambleCatalog
             return null;
         }
 
-        // Filter tiers down to items that exist in this configuration so partial test/server catalogs still roll cleanly.
+        // Only items which exist and are switched on in this realm can be won.
         var availableTiers = new List<(GambleTier Tier, List<(GambleRewardSpec Spec, ItemDefinition Def)> Candidates)>();
         foreach (var tier in tiers)
         {
             var candidates = new List<(GambleRewardSpec, ItemDefinition)>();
             foreach (var spec in tier.Items)
             {
-                if (configuration.Items.FirstOrDefault(i => i.Group == spec.Group && i.Number == spec.Number) is { } def)
+                if (configuration.Items.FirstOrDefault(i => i.Group == spec.Group && i.Number == spec.Number) is { IsActive: true } def)
                 {
                     candidates.Add((spec, def));
                 }

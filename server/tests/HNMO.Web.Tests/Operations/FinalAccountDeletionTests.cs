@@ -111,6 +111,38 @@ public sealed class FinalAccountDeletionTests
         }
     }
 
+    /// <summary>While Season 6.3's data is in the shared database, the message says what to do; in the split mode it stays as it was.</summary>
+    /// <param name="isSplit">Whether Season 6.3 has its own database.</param>
+    /// <param name="culture">The language.</param>
+    /// <param name="hint">A part of the hint.</param>
+    [TestCase(false, "en", "move the data of Season 6.3 into its own database")]
+    [TestCase(false, "vi", "chuyển dữ liệu Season 6.3 sang cơ sở dữ liệu riêng")]
+    [TestCase(true, "en", "move the data of Season 6.3 into its own database")]
+    [TestCase(true, "vi", "chuyển dữ liệu Season 6.3 sang cơ sở dữ liệu riêng")]
+    public void RefusedAccessInTheOldModeTellsToMoveTheData(bool isSplit, string culture, string hint)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+        Environment.SetEnvironmentVariable(HnmoHostModeParser.EnvironmentVariableName, isSplit ? "shared" : null);
+        this.Answer(Logins[1], new(FinalAccountDeletionObstacle.AccessRefused, HnmoSeasonInstance.Classic, false));
+        var previousPath = Environment.GetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName);
+        var path = Path.Combine(Path.GetTempPath(), $"hnmo-settings-{Guid.NewGuid():N}.json");
+        try
+        {
+            HostSettingsStore.Save(path, new HostSettings { ClassicEnabled = true });
+            Environment.SetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName, path);
+
+            var error = Assert.ThrowsAsync<AdminOperationException>(async () => await this.Create().PermanentlyDeleteAccountAsync(Logins[1], default).ConfigureAwait(false));
+
+            Assert.That(error!.Message.Contains(hint, StringComparison.Ordinal), Is.EqualTo(!isSplit), error.Message);
+            Assert.That(AccountDeletionStore.FindByLogin(Logins[1])!.FinalDeletionStartedAtUtc, Is.Null);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName, previousPath);
+            File.Delete(path);
+        }
+    }
+
     /// <summary>An offer on the market of a season stops it before anything is deleted, and the message names it.</summary>
     [Test]
     public void OpenBusinessStopsTheDeletion()

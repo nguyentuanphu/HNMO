@@ -141,6 +141,19 @@ public sealed class OnboardingEngine
     }
 
     /// <summary>
+    /// Gets or sets a value indicating whether players can open the cash shop in this realm. Without it, the step which
+    /// asks for it can't be done, so the guide leaves it out.
+    /// </summary>
+    public bool IsCashShopAvailable { get; set; } = true;
+
+    /// <summary>
+    /// Determines whether a step can be done in this realm.
+    /// </summary>
+    /// <param name="step">The step.</param>
+    /// <returns><c>true</c>, if it can be done.</returns>
+    public bool CanBeDone(OnboardingStep step) => this.IsCashShopAvailable || step.Kind != OnboardingStepKind.OpenCashShop;
+
+    /// <summary>
     /// Gets the current step of a character: the first step of the guide which isn't done; <c>null</c> when the guide
     /// doesn't run for it (or is switched off).
     /// </summary>
@@ -261,6 +274,17 @@ public sealed class OnboardingEngine
                         break;
                     }
                 }
+            }
+
+            if (!finished
+                && state.Status == OnboardingStatus.Active
+                && this.Configuration.GuideEnabled
+                && state.Completed.Count > 0
+                && this.CurrentOf(state) is null)
+            {
+                // The only steps left can't be done any more, e.g. because the cash shop was closed meanwhile.
+                this.Finish(state, characterId, nowUtc);
+                finished = true;
             }
 
             for (var guard = 0; !finished && guard < 200 && this.CurrentOf(state) is { } step; guard++)
@@ -671,7 +695,7 @@ public sealed class OnboardingEngine
             return null;
         }
 
-        return this.Configuration.EnabledSteps().FirstOrDefault(s => !state.Completed.Contains(s.Id, StringComparer.Ordinal));
+        return this.Configuration.EnabledSteps().Where(this.CanBeDone).FirstOrDefault(s => !state.Completed.Contains(s.Id, StringComparer.Ordinal));
     }
 
     /// <summary>Starts counting a step which just became the current one.</summary>
@@ -727,6 +751,13 @@ public sealed class OnboardingEngine
             return false;
         }
 
+        this.Finish(state, characterId, nowUtc);
+        return true;
+    }
+
+    /// <summary>Ends the guide of a character which did all its steps, and notes the final gift.</summary>
+    private void Finish(OnboardingCharacterState state, string characterId, DateTime nowUtc)
+    {
         state.Status = OnboardingStatus.Done;
         state.EndedUtc = nowUtc;
         var final = this.Configuration.FinalReward;
@@ -748,7 +779,7 @@ public sealed class OnboardingEngine
             });
         }
 
-        return true;
+        this.Store.Changed();
     }
 
     private bool IsGiftGivenBefore(OnboardingCharacterState state, string characterId, string? stepId) =>

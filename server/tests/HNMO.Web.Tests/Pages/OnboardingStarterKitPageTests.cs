@@ -191,6 +191,36 @@ public sealed class OnboardingStarterKitPageTests
     }
 
     /// <summary>
+    /// The previews of the page show the buff and the cash shop step only when players get them.
+    /// </summary>
+    /// <param name="isOn">Whether the item of the buff and the cash shop are switched on.</param>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ThePreviewsLeaveOutWhatIsSwitchedOffAsync([Values] bool isOn)
+    {
+        var effect = new HNMO.Persistence.BasicModel.MagicEffectDefinition();
+        effect.PowerUpDefinitions.Add(new HNMO.Persistence.BasicModel.PowerUpDefinition { TargetAttribute = HNMO.GameLogic.Attributes.Stats.TotalStrength, Boost = new HNMO.Persistence.BasicModel.PowerUpDefinitionValue() });
+        this._config.Items.Add(new HNMO.Persistence.BasicModel.ItemDefinition { Group = 13, Number = 43, Name = "Seal", IsActive = isOn, ConsumeEffect = effect });
+        this._config.CashShopConfiguration = new HNMO.Persistence.BasicModel.CashShopConfiguration();
+        using (var context = this._context.Services.GetRequiredService<IPersistenceContextProvider>().CreateNewContext())
+        {
+            var shop = context.CreateNew<PlugInConfiguration>();
+            shop.TypeId = typeof(HNMO.GameLogic.CashShop.CashShopFeaturePlugIn).GUID;
+            shop.IsActive = isOn;
+            this._config.PlugInConfigurations.Add(shop);
+            await context.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var cut = this._context.Render<OnboardingStarterKit>();
+        cut.WaitForState(() => cut.FindAll("#newcomer-preview-website").Count > 0, LoadTimeout);
+
+        Assert.That(cut.FindAll("#kit-preview-buff"), Has.Count.EqualTo(isOn ? 1 : 0));
+        Assert.That(cut.Find("#newcomer-preview-website").TextContent.Contains("Open the cash shop", StringComparison.Ordinal), Is.EqualTo(isOn));
+        Assert.That(cut.Find("#newcomer-preview-website").TextContent.Contains("Seal for 60 minutes", StringComparison.Ordinal), Is.EqualTo(isOn));
+        Assert.That(cut.Find("[data-step='open-cash-shop']"), Is.Not.Null, "The host can still edit the step.");
+    }
+
+    /// <summary>
     /// K3 (owner decision): the starter kit is a reward setting. An Administrator who is neither the host nor a
     /// delegate can't save it; nothing changes. The test above is the control (the host saves).
     /// </summary>
