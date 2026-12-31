@@ -24,9 +24,10 @@ import { fileURLToPath } from 'node:url';
 
 /** The top folders a season's pack may answer (the same list as bridge/SeasonData.cs). */
 export const SEASON_FOLDER = /^(World\d+|Object\d+|Monster|Item|Skill|Effect|Player|NPC|Sound|Music)$/i;
-// The Season 9 windows of the web game: frames (.ozg) and their pictures (.ozd), which the bridge serves on a route of
-// their own (S9InterfaceAssetEndpoint). Without them a Season 9 world shows the Season 6.3 windows.
-export const SEASON_INTERFACE_FILE = /^Interface\/GFx\/[^/]+\.(ozg|ozd)$/i;
+// The Season 9 windows of the web game: frames (.ozg), their pictures (.ozd), and NaviMap minimaps (.ozp),
+// which the bridge serves on routes of their own (S9InterfaceAssetEndpoint). Without them a Season 9 world
+// shows Season 6.3 windows or 404s on Season 9 NaviMap pictures.
+export const SEASON_INTERFACE_FILE = /^Interface\/GFx\/(?:[^/]+\.(ozg|ozd)|NaviMap\/[^/]+\.ozp)$/i;
 
 export function isServedFromPack(rel) {
   const slash = rel.indexOf('/');

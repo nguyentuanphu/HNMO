@@ -1259,6 +1259,8 @@ app.MapGet("/data/seasons.json", (HttpContext context) =>
     context.Response.Headers.CacheControl = "no-store";
     return Results.Json(ControlEndpoints.BuildSeasonsPayload(launcherOptions, app.Services.GetService<GameLauncher>(), realmReadiness, s9Files is not null));
 });
+app.MapGet("/data/s9/Interface/GFx/NaviMap/{fileName}", (HttpContext context, string fileName) =>
+    S9InterfaceAssetEndpoint.HandleNaviMapAsync(context, s9Files, fileName));
 app.MapGet("/data/s9/Interface/GFx/{fileName}", (HttpContext context, string fileName) =>
     S9InterfaceAssetEndpoint.HandleAsync(context, s9Files, fileName));
 app.MapGet("/data/s9/{**path}", async (HttpContext context, string path) =>

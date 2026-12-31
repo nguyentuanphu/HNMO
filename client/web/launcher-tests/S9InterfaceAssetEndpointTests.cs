@@ -73,4 +73,31 @@ public class S9InterfaceAssetEndpointTests
         await S9InterfaceAssetEndpoint.HandleAsync(ctx, s9, "MainFrame_I1.ozd", maxBytes: 4);
         Assert.That(ctx.Response.StatusCode, Is.EqualTo(StatusCodes.Status413PayloadTooLarge));
     }
+
+    [Test]
+    public async Task ServesNaviMapOzpAsPngWhenS9PackIsPresent()
+    {
+        var naviDir = Path.Combine(this._root, "Interface", "GFx", "NaviMap");
+        Directory.CreateDirectory(naviDir);
+        File.WriteAllBytes(Path.Combine(naviDir, "Navimap01.OZP"), [10, 20, 30, 40]);
+
+        using var s9 = new GameFiles(this._root);
+        var body = new MemoryStream();
+        var ctx = new DefaultHttpContext { Response = { Body = body } };
+        await S9InterfaceAssetEndpoint.HandleNaviMapAsync(ctx, s9, "Navimap01.png");
+        Assert.That(ctx.Response.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
+        Assert.That(body.ToArray(), Is.EqualTo(new byte[] { 10, 20, 30, 40 }));
+    }
+
+    [TestCase("../Navimap01.png")]
+    [TestCase("sub/Navimap01.png")]
+    [TestCase("secret.txt")]
+    [TestCase("")]
+    public async Task NaviMapRejectsTraversalAndInvalidExtensions(string fileName)
+    {
+        using var s9 = new GameFiles(this._root);
+        var ctx = new DefaultHttpContext { Response = { Body = new MemoryStream() } };
+        await S9InterfaceAssetEndpoint.HandleNaviMapAsync(ctx, s9, fileName);
+        Assert.That(ctx.Response.StatusCode, Is.EqualTo(StatusCodes.Status404NotFound), fileName);
+    }
 }

@@ -133,13 +133,16 @@ test('the frames and pictures of the Season 9 windows go into the pack, the rest
     makeTree(season, {
       'Interface/GFx/MainFrame.ozg': 'frame',
       'Interface/GFx/MainFrame_I1.ozd': 'picture',
+      'Interface/GFx/NaviMap/Navimap01.OZP': 'minimap',
       'Interface/GFx/fonts/fonts_eng.swf': 'font',
       'Interface/GFx/note.txt': 'note',
     });
     const summary = buildSeasonPack({ season, base, out });
-    assert.deepEqual(fs.readdirSync(path.join(out, 'Interface/GFx')).sort(), ['MainFrame.ozg', 'MainFrame_I1.ozd']);
+    assert.deepEqual(fs.readdirSync(path.join(out, 'Interface/GFx')).sort(), ['MainFrame.ozg', 'MainFrame_I1.ozd', 'NaviMap']);
+    assert.deepEqual(fs.readdirSync(path.join(out, 'Interface/GFx/NaviMap')).sort(), ['Navimap01.OZP']);
     assert.equal(fs.existsSync(path.join(out, 'Interface/frame.ozj')), false);
-    assert.equal(summary.folders.Interface.taken, 2);
+    assert.equal(summary.folders.Interface.taken, 3);
+    assert.equal(isServedFromPackTs('Interface/GFx/NaviMap/Navimap01.OZP'), true);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
