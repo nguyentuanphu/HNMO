@@ -96,5 +96,72 @@ public class Wave2Data110UpdatePlugInTests
         Assert.That(nonSocketSword.PossibleItemOptions, Contains.Item(harmonyDef));
         Assert.That(s9Wing.PossibleItemOptions, Contains.Item(wing3Def));
         Assert.That(s9Wing.PossibleItemOptions, Contains.Item(ruinDef));
+
+        // Running a second time changes nothing.
+        await plugIn.ApplyUpdateAsync(context, config).ConfigureAwait(false);
+        Assert.That(kundunGroup.Chance, Is.EqualTo(1.0).Within(1e-6));
+        Assert.That(s9Wing.PossibleItemOptions, Has.Count.EqualTo(2));
+    }
+
+    [Test]
+    public async Task ApplyUpdate_SkipsWingWithExistingOptionOfSameType_AndPreservesExistingBagItemHarmony()
+    {
+        var persistence = new InMemoryPersistenceContextProvider();
+        using var context = persistence.CreateNewContext();
+        var config = context.CreateNew<GameConfiguration>();
+
+        var harmonyType = context.CreateNew<ItemOptionType>();
+        harmonyType.Id = ItemOptionTypes.HarmonyOption.Id;
+        var wingType = context.CreateNew<ItemOptionType>();
+        wingType.Id = ItemOptionTypes.Wing.Id;
+
+        var harmonyDef = context.CreateNew<ItemOptionDefinition>();
+        var harmonyOpt = context.CreateNew<IncreasableItemOption>();
+        harmonyOpt.OptionType = harmonyType;
+        harmonyDef.PossibleOptions.Add(harmonyOpt);
+        config.ItemOptions.Add(harmonyDef);
+
+        var defaultWingDef = context.CreateNew<ItemOptionDefinition>();
+        var defaultWingOpt = context.CreateNew<IncreasableItemOption>();
+        defaultWingOpt.OptionType = wingType;
+        defaultWingDef.PossibleOptions.Add(defaultWingOpt);
+        config.ItemOptions.Add(defaultWingDef);
+
+        var customWingDef = context.CreateNew<ItemOptionDefinition>();
+        var customWingOpt = context.CreateNew<IncreasableItemOption>();
+        customWingOpt.OptionType = wingType;
+        customWingDef.PossibleOptions.Add(customWingOpt);
+        config.ItemOptions.Add(customWingDef);
+
+        var s9Wing = context.CreateNew<ItemDefinition>();
+        s9Wing.Group = 12;
+        s9Wing.Number = 263;
+        s9Wing.PossibleItemOptions.Add(customWingDef);
+        config.Items.Add(s9Wing);
+
+        var socketSword = context.CreateNew<ItemDefinition>();
+        socketSword.MaximumSockets = 3;
+        socketSword.PossibleItemOptions.Add(harmonyDef);
+        config.Items.Add(socketSword);
+
+        // Existing player bag item already carrying a Harmony option.
+        var playerBagItem = context.CreateNew<HNMO.DataModel.Entities.Item>();
+        playerBagItem.Definition = socketSword;
+        var link = context.CreateNew<HNMO.DataModel.Entities.ItemOptionLink>();
+        link.ItemOption = harmonyOpt;
+        link.Level = 1;
+        playerBagItem.ItemOptions.Add(link);
+
+        var plugIn = new Wave2Data110UpdatePlugIn();
+        await plugIn.ApplyUpdateAsync(context, config).ConfigureAwait(false);
+
+        // Wing keeps its existing custom wing-type option and does NOT get a duplicate wing option.
+        Assert.That(s9Wing.PossibleItemOptions, Has.Count.EqualTo(1));
+        Assert.That(s9Wing.PossibleItemOptions.Single(), Is.SameAs(customWingDef));
+
+        // Existing player bag item retains its Harmony option link and ItemOptionDefinition remains in config.
+        Assert.That(config.ItemOptions, Contains.Item(harmonyDef));
+        Assert.That(playerBagItem.ItemOptions, Has.Count.EqualTo(1));
+        Assert.That(playerBagItem.ItemOptions.Single().ItemOption, Is.SameAs(harmonyOpt));
     }
 }

@@ -131,29 +131,38 @@ public class Wave2Data110UpdatePlugIn : UpdatePlugInBase
 
             var isThirdTier = spec.WingTier >= 3;
             var wingOptionKey = isThirdTier ? nameof(ItemOptionNames.Level3rdWingOptions) : nameof(ItemOptionNames.Level2ndWingOptions);
-            var wingOpt = FindOptionBySourceKey(gameConfiguration, wingOptionKey)
-                ?? FindOptionByType(gameConfiguration, ItemOptionTypes.Wing);
-            if (wingOpt is not null && !wing.PossibleItemOptions.Contains(wingOpt))
+            if (!HasOptionType(wing, ItemOptionTypes.Wing))
             {
-                wing.PossibleItemOptions.Add(wingOpt);
+                var wingOpt = FindOptionBySourceKey(gameConfiguration, wingOptionKey)
+                    ?? FindOptionByType(gameConfiguration, ItemOptionTypes.Wing);
+                if (wingOpt is not null)
+                {
+                    wing.PossibleItemOptions.Add(wingOpt);
+                }
             }
 
-            var optionKey = spec.Number switch
+            if (!HasOptionType(wing, ItemOptionTypes.Option))
             {
-                262 => nameof(ItemOptionNames.CapeOfEmperorOptions),
-                264 => nameof(ItemOptionNames.WingOfEternalOptions),
-                265 => nameof(ItemOptionNames.WingOfIllusionOptions),
-                266 or 267 or 268 => nameof(ItemOptionNames.WingOfRuinOptions),
-                _ => nameof(ItemOptionNames.WingOfStormOptions),
-            };
-            var opt = FindOptionBySourceKey(gameConfiguration, optionKey)
-                ?? FindOptionByType(gameConfiguration, ItemOptionTypes.Option);
-            if (opt is not null && !wing.PossibleItemOptions.Contains(opt))
-            {
-                wing.PossibleItemOptions.Add(opt);
+                var optionKey = spec.Number switch
+                {
+                    262 => nameof(ItemOptionNames.CapeOfEmperorOptions),
+                    264 => nameof(ItemOptionNames.WingOfEternalOptions),
+                    265 => nameof(ItemOptionNames.WingOfIllusionOptions),
+                    266 or 267 or 268 => nameof(ItemOptionNames.WingOfRuinOptions),
+                    _ => nameof(ItemOptionNames.WingOfStormOptions),
+                };
+                var opt = FindOptionBySourceKey(gameConfiguration, optionKey)
+                    ?? FindOptionByType(gameConfiguration, ItemOptionTypes.Option);
+                if (opt is not null)
+                {
+                    wing.PossibleItemOptions.Add(opt);
+                }
             }
         }
     }
+
+    private static bool HasOptionType(ItemDefinition item, ItemOptionType optionType) =>
+        item.PossibleItemOptions.Any(o => o.PossibleOptions.Any(po => po.OptionType == optionType));
 
     private static ItemOptionDefinition? FindOptionBySourceKey(GameConfiguration config, string key) =>
         config.ItemOptions.FirstOrDefault(o => o.Name.SourceKey == $"ItemOptionNames/{key}");
