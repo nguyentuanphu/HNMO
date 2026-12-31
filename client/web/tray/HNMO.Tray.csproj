@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <Compile Include="..\..\..\server\src\ClientLauncher.Core\LauncherBrandPalette.cs" Link="Shared\LauncherBrandPalette.cs" />
+    <Compile Include="..\..\..\server\src\Startup\HostPreflightChecker.cs" Link="Shared\HostPreflightChecker.cs" />
     <InternalsVisibleTo Include="HNMO.ClientLauncher.Tests" />
   </ItemGroup>
 

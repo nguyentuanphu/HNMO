@@ -151,4 +151,17 @@ public sealed class SeasonDiagnosticsEndpointTests
             return builder.Build();
         }
     }
+
+    [Test]
+    public void EvaluateStartPreflight_BlocksUncNetworkPath_WithLocalizedEnAndViGuidance()
+    {
+        var blocked = GameLauncher.EvaluateStartPreflight(@"\\Mac\Home\Downloads\HNMO\save");
+        Assert.That(blocked.CanStart, Is.False);
+        Assert.That(blocked.BlockersEn, Has.Some.Contains("local drive"));
+        Assert.That(blocked.BlockersVi, Has.Some.Contains("ổ đĩa cục bộ"));
+
+        var local = GameLauncher.EvaluateStartPreflight(@"C:\HNMO\save");
+        Assert.That(local.CanStart, Is.True);
+        Assert.That(local.BlockersEn, Is.Empty);
+    }
 }
