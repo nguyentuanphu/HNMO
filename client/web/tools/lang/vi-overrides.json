@@ -8909,5 +8909,9 @@
   "Password is too long to send (max 20 UTF-8 bytes; turn off accented typing).": "Mật khẩu quá dài để gửi (tối đa 20 byte UTF-8; hãy tắt gõ chữ có dấu).",
   "Unable to enter the world right now. Please try again in a moment.": "Chưa thể vào thế giới lúc này. Vui lòng thử lại sau giây lát.",
   "Unable to load characters right now. Please try again in a few seconds.": "Chưa thể tải nhân vật lúc này. Vui lòng thử lại sau vài giây.",
-  "Connection was temporarily interrupted. Please check your network and try again.": "Kết nối tạm thời bị gián đoạn. Vui lòng kiểm tra mạng và vào lại."
+  "Connection was temporarily interrupted. Please check your network and try again.": "Kết nối tạm thời bị gián đoạn. Vui lòng kiểm tra mạng và vào lại.",
+  "Dmg (rate): %d~%d (%d)": "Sát thương (tỉ lệ): %d~%d (%d)",
+  "Defense (rate): %d (%d +%d)": "Phòng thủ (tỉ lệ): %d (%d +%d)",
+  "Defense (rate): %d (%d)": "Phòng thủ (tỉ lệ): %d (%d)",
+  "EXP: %d / %d": "Kinh nghiệm: %d / %d"
 }
