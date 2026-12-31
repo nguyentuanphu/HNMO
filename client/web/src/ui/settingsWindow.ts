@@ -282,7 +282,6 @@ export class SettingsWindow {
     style.textContent = PAGE_TEXT_CSS;
     document.head.append(style);
 
-    document.getElementById('settingsButton')?.addEventListener('click', () => { void this.toggle(); });
     window.addEventListener('keydown', (event) => {
       if (isImeComposing(event)) return;
       if (event.key === 'Escape' && this.doc) { this.close(); return; }
@@ -547,7 +546,6 @@ export class SettingsWindow {
 
   private setMuted(muted: boolean): void {
     audioSystem().setMuted(muted);
-    document.getElementById('soundButton')?.setAttribute('aria-pressed', String(muted));
   }
 
   // Rows and tabs of the desktop window the web game has nothing for.
