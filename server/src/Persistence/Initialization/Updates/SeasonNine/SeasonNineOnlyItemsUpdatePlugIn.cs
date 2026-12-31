@@ -222,7 +222,10 @@ public class SeasonNineOnlyItemsUpdatePlugIn : SeasonNineUpdatePlugInBase
         if (spec.MagicPower == 0 || spec.DarkLordClass > 0 || spec.Group == (byte)ItemGroups.Swords)
         {
             AddOptionIfFound(config, item, FindOptionByNeutralName(config, ExcellentOptions.PhysicalAttackOptionsName));
-            AddOptionIfFound(config, item, FindOptionByNeutralName(config, HarmonyOptions.PhysicalAttackOptionsName));
+            if (item.MaximumSockets == 0)
+            {
+                AddOptionIfFound(config, item, FindOptionByNeutralName(config, HarmonyOptions.PhysicalAttackOptionsName));
+            }
 
             if (spec.SkillNumber == (int)SkillNumber.PowerSlash && spec.MagicPower > 0)
             {
@@ -242,7 +245,10 @@ public class SeasonNineOnlyItemsUpdatePlugIn : SeasonNineUpdatePlugInBase
         }
 
         AddOptionIfFound(config, item, FindOptionByNeutralName(config, ExcellentOptions.WizardryAttackOptionsName));
-        AddOptionIfFound(config, item, FindOptionByNeutralName(config, HarmonyOptions.WizardryAttackOptionsName));
+        if (item.MaximumSockets == 0)
+        {
+            AddOptionIfFound(config, item, FindOptionByNeutralName(config, HarmonyOptions.WizardryAttackOptionsName));
+        }
         AddOptionIfFound(config, item, FindOptionByTarget(config, Stats.WizardryBaseDmg));
         AddRisePowerUp(context, config, item, Stats.StaffRise, spec.MagicPower, nameof(LevelBonusNames.StaffRiseEven), nameof(LevelBonusNames.StaffRiseOdd));
     }
@@ -486,7 +492,10 @@ public class SeasonNineOnlyItemsUpdatePlugIn : SeasonNineUpdatePlugInBase
         }
 
         AddOptionIfFound(config, armor, FindOptionByNeutralName(config, ExcellentOptions.DefenseOptionsName));
-        AddOptionIfFound(config, armor, FindOptionByNeutralName(config, HarmonyOptions.DefenseOptionsName));
+        if (armor.MaximumSockets == 0)
+        {
+            AddOptionIfFound(config, armor, FindOptionByNeutralName(config, HarmonyOptions.DefenseOptionsName));
+        }
         return armor;
     }
 

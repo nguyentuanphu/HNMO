@@ -151,12 +151,46 @@ public class Wave2Data110UpdatePlugIn : UpdatePlugInBase
                     266 or 267 or 268 => nameof(ItemOptionNames.WingOfRuinOptions),
                     _ => nameof(ItemOptionNames.WingOfStormOptions),
                 };
-                var opt = FindOptionBySourceKey(gameConfiguration, optionKey)
-                    ?? FindOptionByType(gameConfiguration, ItemOptionTypes.Option);
+                var opt = FindOptionBySourceKey(gameConfiguration, optionKey);
                 if (opt is not null)
                 {
                     wing.PossibleItemOptions.Add(opt);
                 }
+            }
+
+            if (isThirdTier)
+            {
+                UpgradeThirdTierWingBaseValues(gameConfiguration, wing);
+            }
+        }
+    }
+
+    private static void UpgradeThirdTierWingBaseValues(GameConfiguration config, ItemDefinition wing)
+    {
+        foreach (var powerUp in wing.BasePowerUpAttributes)
+        {
+            if (powerUp.TargetAttribute?.Id == HNMO.GameLogic.Attributes.Stats.AttackDamageIncrease.Id
+                && powerUp.BaseValue is { } dmgVal
+                && MathF.Abs(dmgVal - 1.32f) < 1e-4f)
+            {
+                powerUp.BaseValue = 1.39f;
+                if (powerUp.BonusPerLevelTable?.Name.SourceKey == $"LevelBonusNames/{nameof(LevelBonusNames.DamageIncrease2ndWings)}"
+                    && config.ItemLevelBonusTables.FirstOrDefault(t => t.Name.SourceKey == $"LevelBonusNames/{nameof(LevelBonusNames.DamageIncrease1stAnd3rdWings)}") is { } table3)
+                {
+                    powerUp.BonusPerLevelTable = table3;
+                }
+            }
+            else if (powerUp.TargetAttribute?.Id == HNMO.GameLogic.Attributes.Stats.DamageReceiveDecrement.Id
+                && powerUp.BaseValue is { } absVal
+                && MathF.Abs(absVal - 0.75f) < 1e-4f)
+            {
+                powerUp.BaseValue = 0.61f;
+            }
+            else if (powerUp.TargetAttribute?.Id == HNMO.GameLogic.Attributes.Stats.DefenseBase.Id
+                && powerUp.BonusPerLevelTable?.Name.SourceKey == $"LevelBonusNames/{nameof(LevelBonusNames.DefenseBonus1stAnd2ndWings)}"
+                && config.ItemLevelBonusTables.FirstOrDefault(t => t.Name.SourceKey == $"LevelBonusNames/{nameof(LevelBonusNames.DefenseBonus3rdWings)}") is { } def3)
+            {
+                powerUp.BonusPerLevelTable = def3;
             }
         }
     }

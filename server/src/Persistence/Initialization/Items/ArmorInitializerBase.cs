@@ -447,7 +447,8 @@ public abstract class ArmorInitializerBase : InitializerBase
             armor.PossibleItemOptions.Add(excellentOption);
         }
 
-        if (this.GameConfiguration.ItemOptions.FirstOrDefault(o => o.Name.ValueInNeutralLanguage == HarmonyOptions.DefenseOptionsName) is { } harmonyOptionsName)
+        if (armor.MaximumSockets == 0
+            && this.GameConfiguration.ItemOptions.FirstOrDefault(o => o.Name.ValueInNeutralLanguage == HarmonyOptions.DefenseOptionsName) is { } harmonyOptionsName)
         {
             armor.PossibleItemOptions.Add(harmonyOptionsName);
         }

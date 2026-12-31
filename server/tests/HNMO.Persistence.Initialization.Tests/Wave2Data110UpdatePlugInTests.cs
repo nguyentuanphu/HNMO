@@ -62,8 +62,15 @@ public class Wave2Data110UpdatePlugInTests
         wing3Def.PossibleOptions.Add(wingOpt);
         config.ItemOptions.Add(wing3Def);
 
+        var defenceOptDef = context.CreateNew<ItemOptionDefinition>();
+        defenceOptDef.Name = "Defense";
+        var defenceOpt = context.CreateNew<IncreasableItemOption>();
+        defenceOpt.OptionType = optType;
+        defenceOptDef.PossibleOptions.Add(defenceOpt);
+        config.ItemOptions.Add(defenceOptDef);
+
         var ruinDef = context.CreateNew<ItemOptionDefinition>();
-        ruinDef.Name = "Ruin";
+        ruinDef.Name = HNMO.Interfaces.LocalizedString.FromResource(() => HNMO.Persistence.Initialization.Properties.ItemOptionNames.WingOfRuinOptions);
         var ruinOpt = context.CreateNew<IncreasableItemOption>();
         ruinOpt.OptionType = optType;
         ruinDef.PossibleOptions.Add(ruinOpt);
@@ -163,5 +170,61 @@ public class Wave2Data110UpdatePlugInTests
         Assert.That(config.ItemOptions, Contains.Item(harmonyDef));
         Assert.That(playerBagItem.ItemOptions, Has.Count.EqualTo(1));
         Assert.That(playerBagItem.ItemOptions.Single().ItemOption, Is.SameAs(harmonyOpt));
+    }
+
+    [Test]
+    public async Task ApplyUpdate_UpgradesConquerorBaseValuesUnlessCustomized_AndLeavesWingAloneWhenSourceKeyMissing()
+    {
+        var persistence = new InMemoryPersistenceContextProvider();
+        using var context = persistence.CreateNewContext();
+        var config = context.CreateNew<GameConfiguration>();
+
+        var optType = context.CreateNew<ItemOptionType>();
+        optType.Id = ItemOptionTypes.Option.Id;
+        var defenceOptDef = context.CreateNew<ItemOptionDefinition>();
+        defenceOptDef.Name = "Defense";
+        var defenceOpt = context.CreateNew<IncreasableItemOption>();
+        defenceOpt.OptionType = optType;
+        defenceOptDef.PossibleOptions.Add(defenceOpt);
+        config.ItemOptions.Add(defenceOptDef);
+
+        var dmgAttr = context.CreateNew<HNMO.AttributeSystem.AttributeDefinition>();
+        dmgAttr.Id = HNMO.GameLogic.Attributes.Stats.AttackDamageIncrease.Id;
+        var absAttr = context.CreateNew<HNMO.AttributeSystem.AttributeDefinition>();
+        absAttr.Id = HNMO.GameLogic.Attributes.Stats.DamageReceiveDecrement.Id;
+
+        var conqueror = context.CreateNew<ItemDefinition>();
+        conqueror.Group = 12;
+        conqueror.Number = 266;
+        var dmgPower = context.CreateNew<ItemBasePowerUpDefinition>();
+        dmgPower.TargetAttribute = dmgAttr;
+        dmgPower.BaseValue = 1.32f;
+        var absPower = context.CreateNew<ItemBasePowerUpDefinition>();
+        absPower.TargetAttribute = absAttr;
+        absPower.BaseValue = 0.75f;
+        conqueror.BasePowerUpAttributes.Add(dmgPower);
+        conqueror.BasePowerUpAttributes.Add(absPower);
+        config.Items.Add(conqueror);
+
+        // Customized wing should NOT be overwritten.
+        var customWing = context.CreateNew<ItemDefinition>();
+        customWing.Group = 12;
+        customWing.Number = 267;
+        var customDmg = context.CreateNew<ItemBasePowerUpDefinition>();
+        customDmg.TargetAttribute = dmgAttr;
+        customDmg.BaseValue = 1.50f;
+        customWing.BasePowerUpAttributes.Add(customDmg);
+        config.Items.Add(customWing);
+
+        var plugIn = new Wave2Data110UpdatePlugIn();
+        await plugIn.ApplyUpdateAsync(context, config).ConfigureAwait(false);
+
+        // Without SourceKey, defenceOptDef is NOT attached.
+        Assert.That(conqueror.PossibleItemOptions, Does.Not.Contain(defenceOptDef));
+        // Standard 2nd-wing values upgraded to 3rd-wing 39/39.
+        Assert.That(dmgPower.BaseValue, Is.EqualTo(1.39f).Within(1e-4f));
+        Assert.That(absPower.BaseValue, Is.EqualTo(0.61f).Within(1e-4f));
+        // Customized value untouched.
+        Assert.That(customDmg.BaseValue, Is.EqualTo(1.50f).Within(1e-4f));
     }
 }
