@@ -32,7 +32,14 @@ public class SmartDiagnosticsUiTests
 
         foreach (var entry in Wave6HubBrainI18nCatalog.Entries)
         {
-            Assert.That(AdminNavCatalog.FindByRoute(entry.Route), Is.Not.Null, $"Unknown route {entry.Route}");
+            if (entry.Route == "/custom-modules-status")
+            {
+                Assert.That(AdminNavCatalog.FindByRoute(entry.Route), Is.Null, "Unwired /custom-modules-status must stay hidden from nav");
+            }
+            else
+            {
+                Assert.That(AdminNavCatalog.FindByRoute(entry.Route), Is.Not.Null, $"Unknown route {entry.Route}");
+            }
             Assert.That(entry.SearchKeywords.Count, Is.GreaterThanOrEqualTo(4));
 
             foreach (var value in new[]
@@ -50,8 +57,8 @@ public class SmartDiagnosticsUiTests
             }
         }
 
-        // Search Index verification for all 5 areas:
-        Assert.That(AdminNavCatalog.Search("hub studio").Any(e => e.Route == "custom-modules-status"), Is.True);
+        // Search Index verification (custom-modules-status is hidden until connected):
+        Assert.That(AdminNavCatalog.Search("hub studio").Any(e => e.Route == "custom-modules-status"), Is.False);
         Assert.That(AdminNavCatalog.Search("smart diagnostics").Any(e => e.Route == "smart-diagnostics"), Is.True);
         Assert.That(AdminNavCatalog.Search("cloud brand studio").Any(e => e.Route == "brand"), Is.True);
         Assert.That(AdminNavCatalog.Search("public directory").Any(e => e.Route == "host-profile"), Is.True);
@@ -71,7 +78,7 @@ public class SmartDiagnosticsUiTests
             var cut = ctx.Render<SmartDiagnostics>(p => p.Add(x => x.HealthScore, 88));
 
             Assert.That(cut.Markup, Does.Not.Contain("git" + "hub.com"));
-            Assert.That(cut.Find("#cloud-brand-studio-link").GetAttribute("href"), Is.EqualTo("https://hnmo.au/studio/brand"));
+            Assert.That(cut.FindAll("#cloud-brand-studio-link"), Is.Empty);
 
             var payload = cut.Find("#redacted-payload-preview").TextContent;
             Assert.That(Encoding.UTF8.GetByteCount(payload), Is.LessThan(10240));
@@ -100,7 +107,8 @@ public class SmartDiagnosticsUiTests
             var closedCut = ctx.Render<CustomModulesStatus>(p => p.Add(x => x.HubEnabled, false));
 
             Assert.That(closedCut.Markup, Does.Not.Contain("git" + "hub.com"));
-            Assert.That(closedCut.Find("#open-custom-modules-studio-btn").GetAttribute("href"), Is.EqualTo("https://hnmo.au/studio/customs"));
+            Assert.That(closedCut.FindAll("#open-custom-modules-studio-btn"), Is.Empty);
+            Assert.That(closedCut.Find("#custom-modules-not-connected"), Is.Not.Null);
             Assert.That(closedCut.FindAll("[data-custom-module-route]").Count, Is.EqualTo(5));
             Assert.That(closedCut.Find("#referral-fail-closed-notice").TextContent, Does.Contain("fail-closed"));
 
