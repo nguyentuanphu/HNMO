@@ -3073,6 +3073,11 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Adding PK-red dropped {Item} to map failed for {Player}; restoring to bag.", candidate, this);
+            if (wasItemPersisted)
+            {
+                this.PersistenceContext.Attach(candidate);
+            }
+
             if (!await inv.AddItemAsync(removedSlot, candidate).ConfigureAwait(false))
             {
                 await inv.AddItemAsync(candidate).ConfigureAwait(false);

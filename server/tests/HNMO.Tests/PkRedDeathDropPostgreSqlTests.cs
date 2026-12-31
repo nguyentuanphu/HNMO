@@ -45,4 +45,31 @@ internal sealed class PkRedDeathDropPostgreSqlTests : PlayerPostgreSqlTestBase
         var reloaded = await verifyCtx.GetByIdAsync<Character>(player.SelectedCharacter!.Id).ConfigureAwait(false);
         Assert.That(reloaded!.Inventory!.Items.Any(i => i.GetId() == droppedId), Is.False);
     }
+
+    /// <summary>F2 PostgreSQL: when deathMap.AddAsync fails after Detach, candidate is re-attached, saved, and read back in bag from a fresh context.</summary>
+    [Test]
+    public async Task F2_PkRedDrop_WhenMapAddFailsAfterDetach_AttachesAndReadsBackInBagInPostgresAsync()
+    {
+        var player = await this.LoadAsync("test0").ConfigureAwait(false);
+        var inv = player.Inventory!;
+        var bagItem = inv.ItemStorage.Items.FirstOrDefault(i => i.ItemSlot >= InventoryConstants.EquippableSlotsCount && i.Definition?.IsDroppable == true);
+        if (bagItem is null)
+        {
+            bagItem = player.PersistenceContext.CreateNew<Item>();
+            bagItem.Definition = this.Configuration.Items.First(d => d.IsDroppable && d.Width == 1 && d.Height == 1);
+            bagItem.ItemSlot = 21;
+            await inv.AddItemAsync(21, bagItem).ConfigureAwait(false);
+            await player.SaveOwnContextAsync().ConfigureAwait(false);
+        }
+
+        var itemId = bagItem.GetId();
+        var method = typeof(Player).GetMethod("TryDropPkRedItemOnDeathAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        await ((ValueTask)method.Invoke(
+            player,
+            [inv, player.CurrentMap!, bagItem, null, new Func<DroppedItem, ValueTask>(_ => throw new System.InvalidOperationException("map add failed"))])!).ConfigureAwait(false);
+
+        using var verifyCtx = this.ContextProvider.CreateNewTypedContext(typeof(Character), false, this.Configuration);
+        var reloaded = await verifyCtx.GetByIdAsync<Character>(player.SelectedCharacter!.Id).ConfigureAwait(false);
+        Assert.That(reloaded!.Inventory!.Items.Any(i => i.GetId() == itemId), Is.True);
+    }
 }
