@@ -98,6 +98,18 @@ public class StartFailureTests
         Assert.That(StartFailure.Explain(new IOException("write: No space left on device"), "X")?.Vi, Does.Contain("đã đầy"));
         Assert.That(StartFailure.Explain(new InvalidOperationException("could not create semaphores: No space left on device"), "X"), Is.Null);
         Assert.That(StartFailure.Explain(new InvalidOperationException("Something else."), "X"), Is.Null);
+
+        var admin = StartFailure.Explain(new InvalidOperationException("Execution of PostgreSQL by a user with administrative permissions is not permitted."), "X");
+        Assert.That(admin?.En, Does.Contain("Administrator or SYSTEM"));
+        Assert.That(admin?.Vi, Does.Contain("Administrator hoặc SYSTEM"));
+
+        var stalePid = StartFailure.Explain(new InvalidOperationException("FATAL: lock file \"postmaster.pid\" already exists"), "X");
+        Assert.That(stalePid?.En, Does.Contain("postmaster.pid"));
+        Assert.That(stalePid?.Vi, Does.Contain("postmaster.pid"));
+
+        var portRefused = StartFailure.Explain(new InvalidOperationException("Failed to connect to 127.0.0.1:55432 (SocketException (10061))"), "X");
+        Assert.That(portRefused?.En, Does.Contain("55432"));
+        Assert.That(portRefused?.Vi, Does.Contain("55432"));
     }
 
     /// <summary>Both programs use the same file.</summary>

@@ -544,6 +544,99 @@ public static class TrayState
             }
         }
 
+        return ReadPostgresFailureFromLogs(rootDir, startedUtc, culture);
+    }
+
+    internal static string? ReadPostgresFailureFromLogs(string rootDir, DateTimeOffset startedUtc, CultureInfo? culture = null)
+    {
+        var logsDir = Path.Combine(rootDir, "save", "logs");
+        var candidates = new[]
+        {
+            Path.Combine(logsDir, "postgres.log"),
+            Path.Combine(logsDir, "database.log"),
+            Path.Combine(logsDir, "launcher.log"),
+        };
+
+        var lines = new List<string>();
+        foreach (var path in candidates)
+        {
+            try
+            {
+                if (!File.Exists(path))
+                {
+                    continue;
+                }
+
+                var info = new FileInfo(path);
+                if (info.LastWriteTimeUtc < startedUtc.UtcDateTime.AddSeconds(-2))
+                {
+                    continue;
+                }
+
+                lines.AddRange(File.ReadLines(path).TakeLast(80));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Ignore unreadable log files.
+            }
+        }
+
+        if (lines.Count == 0)
+        {
+            return null;
+        }
+
+        var joined = string.Join("\n", lines);
+        if (joined.Contains("cannot be run as root", StringComparison.OrdinalIgnoreCase)
+            || joined.Contains("administrative permissions", StringComparison.OrdinalIgnoreCase)
+            || joined.Contains("Windows Administrator or SYSTEM", StringComparison.OrdinalIgnoreCase))
+        {
+            return L(
+                "PostgreSQL 16 refused to start because HNMO is running as Windows Administrator or SYSTEM. Close HNMO and open it normally as a standard Windows user (without 'Run as administrator').",
+                "PostgreSQL 16 từ chối khởi động vì HNMO đang chạy với quyền Administrator hoặc SYSTEM của Windows. Hãy đóng HNMO và mở lại bằng tài khoản Windows thông thường (không chọn 'Run as administrator').",
+                culture);
+        }
+
+        if (joined.Contains("postmaster.pid", StringComparison.OrdinalIgnoreCase)
+            && (joined.Contains("already exists", StringComparison.OrdinalIgnoreCase)
+                || joined.Contains("another postmaster", StringComparison.OrdinalIgnoreCase)))
+        {
+            return L(
+                "PostgreSQL 16 could not start because a leftover lock file (postmaster.pid) was found in save/db. Close any old postgres.exe, remove stale postmaster.pid if no PostgreSQL process is alive, and start HNMO again.",
+                "PostgreSQL 16 không thể khởi động vì vẫn còn tệp khóa (postmaster.pid) trong save/db. Hãy tắt postgres.exe cũ nếu có, xóa postmaster.pid cũ khi không còn tiến trình PostgreSQL nào chạy, rồi mở lại HNMO.",
+                culture);
+        }
+
+        if (joined.Contains("127.0.0.1:55432", StringComparison.OrdinalIgnoreCase)
+            || joined.Contains("SocketException (10061)", StringComparison.OrdinalIgnoreCase)
+            || joined.Contains("10061", StringComparison.OrdinalIgnoreCase)
+            || joined.Contains("could not bind IPv4 address", StringComparison.OrdinalIgnoreCase)
+            || joined.Contains("Only one usage of each socket address", StringComparison.OrdinalIgnoreCase))
+        {
+            return L(
+                "PostgreSQL 16 failed to start or bind port 55432 (127.0.0.1:55432 refused / already in use). Close any leftover postgres.exe or change DatabasePort in save/hnmo-settings.json, then start HNMO again.",
+                "PostgreSQL 16 không khởi động được hoặc không mở được cổng 55432 (127.0.0.1:55432 bị từ chối / đang bị chiếm). Hãy tắt tiến trình postgres.exe còn sót hoặc đổi DatabasePort trong save/hnmo-settings.json rồi mở lại HNMO.",
+                culture);
+        }
+
+        var concrete = lines.LastOrDefault(line =>
+            line.Contains("FATAL:", StringComparison.OrdinalIgnoreCase)
+            || line.Contains("pg_ctl:", StringComparison.OrdinalIgnoreCase)
+            || line.Contains("initdb:", StringComparison.OrdinalIgnoreCase));
+        if (concrete is not null)
+        {
+            var summary = concrete.Trim();
+            if (summary.Length > 160)
+            {
+                summary = summary[..157] + "...";
+            }
+
+            return L(
+                $"PostgreSQL 16 failed to start ({summary}). Check save/logs/launcher.log for details.",
+                $"PostgreSQL 16 không khởi động được ({summary}). Xem chi tiết trong save/logs/launcher.log.",
+                culture);
+        }
+
         return null;
     }
 

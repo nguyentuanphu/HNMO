@@ -84,6 +84,24 @@ internal static class StartFailure
                     $"Ổ đĩa chứa {folder} đã đầy. Hãy giải phóng dung lượng rồi mở lại HNMO.");
             }
 
+            if (IsWindowsAdminRefusal(ex))
+            {
+                return ("HNMO was started as Windows Administrator or SYSTEM, which PostgreSQL 16 refuses for security. Close HNMO and open it normally as a standard Windows user (without 'Run as administrator').",
+                    "HNMO đang chạy bằng quyền Administrator hoặc SYSTEM của Windows, nên PostgreSQL 16 từ chối khởi động để bảo mật. Hãy đóng HNMO và mở lại bằng tài khoản Windows thông thường (không chọn 'Run as administrator').");
+            }
+
+            if (IsStalePostmasterPid(ex))
+            {
+                return ("PostgreSQL 16 found a leftover lock file (postmaster.pid). Close any old postgres.exe, remove stale postmaster.pid if no PostgreSQL process is alive, and start HNMO again.",
+                    "PostgreSQL 16 phát hiện tệp khóa cũ (postmaster.pid). Hãy tắt postgres.exe cũ nếu có, xóa postmaster.pid cũ khi không còn tiến trình PostgreSQL nào chạy, rồi mở lại HNMO.");
+            }
+
+            if (IsPostgresPortBindFailure(ex))
+            {
+                return ("PostgreSQL 16 failed to start or bind port 55432 (127.0.0.1:55432 refused / already in use). Close any leftover postgres.exe or change DatabasePort in save/hnmo-settings.json, then start HNMO again.",
+                    "PostgreSQL 16 không khởi động được hoặc không mở được cổng 55432 (127.0.0.1:55432 bị từ chối / đang bị chiếm). Hãy tắt tiến trình postgres.exe còn sót hoặc đổi DatabasePort trong save/hnmo-settings.json rồi mở lại HNMO.");
+            }
+
             if (IsAccessDenied(ex))
             {
                 return ($"HNMO may not write to its folder {folder}. Move the whole HNMO folder to a folder of your own (for example on drive D, not in Program Files), then start HNMO again. Your data stays in the folder.",
@@ -103,6 +121,22 @@ internal static class StartFailure
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(folder)))[..16];
         return Path.Combine(Path.GetTempPath(), "HNMO", $"start-error-{hash}.json");
     }
+
+    private static bool IsWindowsAdminRefusal(Exception ex) =>
+        ex.Message.Contains("cannot be run as root", StringComparison.OrdinalIgnoreCase)
+        || ex.Message.Contains("administrative permissions", StringComparison.OrdinalIgnoreCase)
+        || ex.Message.Contains("Windows Administrator or SYSTEM", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsStalePostmasterPid(Exception ex) =>
+        ex.Message.Contains("postmaster.pid", StringComparison.OrdinalIgnoreCase)
+        && (ex.Message.Contains("already exists", StringComparison.OrdinalIgnoreCase)
+            || ex.Message.Contains("another postmaster", StringComparison.OrdinalIgnoreCase));
+
+    private static bool IsPostgresPortBindFailure(Exception ex) =>
+        ex.Message.Contains("127.0.0.1:55432", StringComparison.OrdinalIgnoreCase)
+        || ex.Message.Contains("SocketException (10061)", StringComparison.OrdinalIgnoreCase)
+        || ex.Message.Contains("could not bind IPv4 address", StringComparison.OrdinalIgnoreCase)
+        || ex.Message.Contains("Only one usage of each socket address", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsAccessDenied(Exception ex) => ex is UnauthorizedAccessException
         || ex is Win32Exception { NativeErrorCode: 5 or 13 }

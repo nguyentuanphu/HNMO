@@ -324,6 +324,53 @@ public class TrayStateTests
     }
 
     [Test]
+    public void ReadStartError_ExtractsPostgresStartupReasonFromLogs_InEnAndVi()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "hnmo-pg-log-" + Guid.NewGuid().ToString("N"));
+        var logs = Path.Combine(dir, "save", "logs");
+        Directory.CreateDirectory(logs);
+        try
+        {
+            var started = DateTimeOffset.UtcNow.AddSeconds(-5);
+            var en = CultureInfo.GetCultureInfo("en");
+            var vi = CultureInfo.GetCultureInfo("vi");
+
+            // 1. Admin / SYSTEM refusal in postgres.log
+            var pgLog = Path.Combine(logs, "postgres.log");
+            File.WriteAllText(pgLog, "Execution of PostgreSQL by a user with administrative permissions is not permitted.\n");
+            Assert.That(TrayState.ReadStartError(dir, started, en), Does.Contain("Administrator or SYSTEM"));
+            Assert.That(TrayState.ReadStartError(dir, started, vi), Does.Contain("Administrator hoặc SYSTEM"));
+            File.Delete(pgLog);
+
+            // 2. Stale postmaster.pid in database.log
+            var dbLog = Path.Combine(logs, "database.log");
+            File.WriteAllText(dbLog, "FATAL:  lock file \"postmaster.pid\" already exists\n");
+            Assert.That(TrayState.ReadStartError(dir, started, en), Does.Contain("postmaster.pid"));
+            Assert.That(TrayState.ReadStartError(dir, started, vi), Does.Contain("postmaster.pid"));
+            File.Delete(dbLog);
+
+            // 3. Port 55432 / 10061 refused in launcher.log
+            var launcherLog = Path.Combine(logs, "launcher.log");
+            File.WriteAllText(launcherLog, "System.Net.Sockets.SocketException (10061): No connection could be made because the target machine actively refused it 127.0.0.1:55432\n");
+            Assert.That(TrayState.ReadStartError(dir, started, en), Does.Contain("55432"));
+            Assert.That(TrayState.ReadStartError(dir, started, vi), Does.Contain("55432"));
+
+            // 4. Generic FATAL line fallback
+            File.WriteAllText(launcherLog, "FATAL: could not open shared memory segment\n");
+            Assert.That(TrayState.ReadStartError(dir, started, en), Does.Contain("could not open shared memory segment"));
+            Assert.That(TrayState.ReadStartError(dir, started, vi), Does.Contain("could not open shared memory segment"));
+
+            // 5. Stale log from a much earlier run is ignored
+            File.SetLastWriteTimeUtc(launcherLog, DateTime.UtcNow.AddHours(-2));
+            Assert.That(TrayState.ReadStartError(dir, DateTimeOffset.UtcNow, en), Is.Null);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Test]
     public async Task PostRestoreWithConfirmationsChainsLegacyAndMissingRealmsAndCancelsCleanlyAsync()
     {
         // Prompt strings localize cleanly in EN and VI.
