@@ -21,51 +21,15 @@ public sealed class LocaleKeyCoverageTests
 {
     private static readonly IReadOnlyDictionary<string, int> DesktopMissingBaselines = new Dictionary<string, int>(StringComparer.Ordinal)
     {
-        ["Game.de.resx"] = 212,
-        ["Game.es.resx"] = 256,
-        ["Game.id.resx"] = 257,
-        ["Game.ja.resx"] = 714,
-        ["Game.pl.resx"] = 125,
-        ["Game.pt.resx"] = 256,
-        ["Game.ru.resx"] = 257,
-        ["Game.tl.resx"] = 257,
-        ["Game.uk.resx"] = 257,
         ["Game.vi.resx"] = 1142,
-        ["Game.zh-CN.resx"] = 2888,
-        ["Game.zh-TW.resx"] = 257,
-        ["Dialog.de.resx"] = 0,
-        ["Dialog.es.resx"] = 1,
-        ["Dialog.pl.resx"] = 0,
-        ["Dialog.pt.resx"] = 1,
         ["Dialog.vi.resx"] = 0,
-        ["Editor.de.resx"] = 212,
-        ["Editor.es.resx"] = 1821,
-        ["Editor.id.resx"] = 1821,
-        ["Editor.pl.resx"] = 574,
-        ["Editor.pt.resx"] = 1821,
-        ["Editor.ru.resx"] = 1821,
-        ["Editor.tl.resx"] = 1821,
-        ["Editor.uk.resx"] = 1821,
         ["Editor.vi.resx"] = 0,
-        ["Editor.zh-TW.resx"] = 1821,
-        ["Metadata.de.resx"] = 0,
-        ["Metadata.es.resx"] = 0,
-        ["Metadata.id.resx"] = 0,
-        ["Metadata.pl.resx"] = 0,
-        ["Metadata.pt.resx"] = 0,
-        ["Metadata.ru.resx"] = 0,
-        ["Metadata.tl.resx"] = 0,
-        ["Metadata.uk.resx"] = 0,
         ["Metadata.vi.resx"] = 0,
-        ["Metadata.zh-TW.resx"] = 0,
     };
 
     private static readonly IReadOnlyDictionary<string, int> AdminPanelMissingBaselines = new Dictionary<string, int>(StringComparer.Ordinal)
     {
-        ["Resources.de.resx"] = 1263,
-        ["Resources.pt-BR.resx"] = 1295,
         ["Resources.vi.resx"] = 0,
-        ["Resources.zh-CN.resx"] = 1227,
     };
 
     /// <summary>
