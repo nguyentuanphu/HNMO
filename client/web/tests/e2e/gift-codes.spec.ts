@@ -201,7 +201,7 @@ test('the website: the public codes on the home page and a code entered on the a
   await section.scrollIntoViewIfNeeded();
   await page.screenshot({ path: 'test-results/gift-codes-website.png' });
   await page.locator('#vi').click();
-  await expect(section.locator('h2')).toHaveText('Gift code');
+  await expect(section.locator('h2')).toHaveText('Mã quà tặng');
   await expect(card.locator('.gift-rules')).toContainText('một lần mỗi tài khoản');
   await expect(card.locator('.gift-rules')).toContainText('giờ Sydney');
 
