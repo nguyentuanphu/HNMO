@@ -1,7 +1,11 @@
 /* Season 9 Bronze & Crimson Chaos Machine overlaid on GFx mcMixInventory. */
 
-@spritesheet mix-s9-cell-sheet { src: "art/inv_cell_s9.png"; mix-s9-cell: 0px 0px 88px 88px; }
-@spritesheet mix-s9-rim-sheet  { src: "art/slot_rim_s9.png"; resolution: 4x; mix-s9-rim: 0px 0px 128px 128px; mix-s9-rim-inner: 16px 16px 96px 96px; }
+@spritesheet mix-s9-scrim-sheet   { src: "art/panel_scrim_s9.png";  mix-s9-scrim:   0px 0px 616px 1136px; }
+@spritesheet mix-s9-frame-sheet   { src: "art/frame_bronze_s9.png"; mix-s9-frame:   0px 0px 654px 1278px; }
+@spritesheet mix-s9-header-sheet  { src: "art/header_plate_s9.png"; mix-s9-header:  0px 0px 480px 64px; }
+@spritesheet mix-s9-divider-sheet { src: "art/divider_s9.png";      mix-s9-divider: 0px 0px 566px 24px; }
+@spritesheet mix-s9-cell-sheet    { src: "art/inv_cell_s9.png";     mix-s9-cell:    0px 0px 88px 88px; }
+@spritesheet mix-s9-rim-sheet     { src: "art/slot_rim_s9.png"; resolution: 4x; mix-s9-rim: 0px 0px 128px 128px; mix-s9-rim-inner: 16px 16px 96px 96px; }
 
 #panel.s9-frame {
 	position: absolute;
@@ -10,6 +14,68 @@
 	color: #ffffff;
 }
 #panel.s9-frame.slot-placed { pointer-events: none; }
+
+#panel.s9-frame .s9-panel-scrim {
+	position: absolute;
+	left: 12px;
+	top: 62px;
+	width: 303px;
+	height: 486px;
+	decorator: image(mix-s9-scrim);
+	pointer-events: none;
+}
+#panel.s9-frame .s9-frame-overlay {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 327px;
+	height: 639px;
+	decorator: image(mix-s9-frame);
+	pointer-events: none;
+}
+#panel.s9-frame .s9-header-plate {
+	position: absolute;
+	left: 34px;
+	top: 30px;
+	width: 226px;
+	height: 32px;
+	decorator: image(mix-s9-header);
+	pointer-events: none;
+}
+#panel.s9-frame .s9-divider {
+	position: absolute;
+	left: 22px;
+	top: 550px;
+	width: 283px;
+	height: 12px;
+	decorator: image(mix-s9-divider);
+	pointer-events: none;
+}
+#panel.s9-frame #frame_corner_close { filter: brightness(1.4); }
+#panel.s9-frame #title {
+	position: absolute;
+	display: block;
+	left: 44px;
+	top: 35px;
+	width: 206px;
+	height: 24px;
+	overflow: hidden;
+	text-align: center;
+	font-size: 17px;
+	line-height: 20px;
+	font-weight: bold;
+	font-effect: outline(1px #000000);
+	color: #fffaf2;
+	white-space: nowrap;
+	pointer-events: none;
+}
+#panel.s9-frame #title .text-fit { display: block; width: 100%; white-space: nowrap; text-align: center; }
+#panel.s9-frame .mix-tax-rate {
+	font-size: 11px;
+	font-weight: bold;
+	color: #ffe9c8;
+	font-effect: outline(1px #000000);
+}
 
 #panel.s9-frame .mix-tax-rate {
 	color: #ffe9c8;

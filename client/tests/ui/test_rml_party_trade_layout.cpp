@@ -321,3 +321,78 @@ TEST_CASE("shop vault and mix stay within panel bounds for 2B Zen and Vietnamese
         fixture.context->UnloadDocument(doc);
     }
 }
+
+TEST_CASE("branch 2 fixes: S9 title styling, vault blank scrim, trade notice spacing, S6 mix row height, and classic vault arrows [ui]")
+{
+    LayoutFixture fixture;
+    fixture.Configure({1280, 720}, 100);
+
+    const std::filesystem::path rmlRoot =
+        std::filesystem::path(MU_LOCALIZATION_DIR).parent_path() / "bin" / "Data" / "Interface" / "RmlUi";
+    const std::string s9Ini = ReadFile(rmlRoot / "themes" / "s9" / "theme.ini");
+    const auto cssOwnedPos = s9Ini.find("[S9CssOwned]");
+    REQUIRE(cssOwnedPos != std::string::npos);
+    const std::string cssOwnedSection = s9Ini.substr(cssOwnedPos, 900);
+
+    for (const std::string docName : {"npc_shop", "storage", "storage_ext", "trade", "mix_inventory"})
+    {
+        CAPTURE(docName);
+        const auto entryPos = cssOwnedSection.find(docName + ".rml=");
+        REQUIRE(entryPos != std::string::npos);
+        const auto rawEnd = cssOwnedSection.find('\n', entryPos);
+        const auto lineEnd = rawEnd == std::string::npos ? cssOwnedSection.size() : rawEnd;
+        const std::string line = cssOwnedSection.substr(entryPos, lineEnd - entryPos);
+        CHECK(line.find(" title") == std::string::npos);
+
+        auto* doc = fixture.Load("s9", docName);
+        auto* panel = doc->GetElementById("panel");
+        REQUIRE(panel != nullptr);
+        panel->SetClass("s9-frame", true);
+        fixture.Refresh();
+
+        auto* titleEl = doc->GetElementById("title");
+        REQUIRE(titleEl != nullptr);
+        CHECK(titleEl->GetComputedValues().font_size() >= 16.f);
+        CHECK(titleEl->GetOffsetTop() == doctest::Approx(35.f).epsilon(0.5f));
+        fixture.context->UnloadDocument(doc);
+    }
+
+    {
+        auto* s9Vault = fixture.Load("s9", "storage");
+        s9Vault->GetElementById("panel")->SetClass("s9-frame", true);
+        fixture.Refresh();
+        auto* scrim = s9Vault->QuerySelector(".s9-stor-blank-scrim");
+        REQUIRE(scrim != nullptr);
+        CHECK(scrim->GetOffsetTop() == doctest::Approx(515.f).epsilon(0.5f));
+        CHECK(scrim->GetClientHeight() >= 30.f);
+        auto* stacks = s9Vault->GetElementById("btn_stacks");
+        REQUIRE(stacks != nullptr);
+        CHECK(stacks->GetOffsetTop() >= scrim->GetOffsetTop() + scrim->GetClientHeight() - 1.f);
+        fixture.context->UnloadDocument(s9Vault);
+    }
+
+    {
+        auto* s9Trade = fixture.Load("s9", "trade");
+        s9Trade->GetElementById("panel")->SetClass("s9-frame", true);
+        fixture.Refresh();
+        auto* line3 = s9Trade->GetElementById("notice_line3");
+        REQUIRE(line3 != nullptr);
+        CHECK(line3->GetOffsetTop() <= 356.f);
+        fixture.context->UnloadDocument(s9Trade);
+    }
+
+    for (const std::string theme : {"legacy", "classic"})
+    {
+        CAPTURE(theme);
+        auto* mix = fixture.Load(theme, "mix_inventory");
+        fixture.Refresh();
+        auto* row = mix->QuerySelector(".mix-row");
+        REQUIRE(row != nullptr);
+        CHECK(row->GetClientHeight() >= 14.f);
+        fixture.context->UnloadDocument(mix);
+    }
+
+    const std::string classicVaultRcss = ReadFile(rmlRoot / "themes" / "classic" / "storage.rcss");
+    CHECK(classicVaultRcss.find("newui_Bt_money01.tga") != std::string::npos);
+    CHECK(classicVaultRcss.find("newui_Bt_money02.tga") != std::string::npos);
+}

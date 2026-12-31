@@ -9,6 +9,11 @@
 <body data-model="trade">
 	<!-- Season 9 Bronze & Crimson Trade overlaid on GFx mcTrade by S9ThemeLayout. -->
 	<div id="panel" data-style---text-px="text_px + 'px'">
+		<div class="s9-trade-top-scrim"></div>
+		<div class="s9-trade-low-scrim"></div>
+		<div class="s9-frame-overlay"></div>
+		<div class="s9-header-plate"></div>
+		<div class="s9-divider"></div>
 		<div id="frame_corner_close" data-event-click="window_close"></div>
 
 		<div id="partner_grid" class="native-anchor item-grid">
@@ -43,7 +48,7 @@
 			<div class="item-count" data-for="c : grid_cells"><span class="item-count-text counter-scaled" data-if="c.count != ''"
 			     data-style-font-size="text_px + 'px'">{{c.count}}</span></div>
 		</div>
-		<span id="title">{{title}}</span>
+		<span id="title"><span class="text-fit">{{title}}</span></span>
 
 		<span id="your_guild_name" class="guild-name" data-class-hidden="!your_guild_visible">{{your_guild_name}}</span>
 		<span id="your_id_text" class="id-text id-text-your">{{your_id_text}}</span>
