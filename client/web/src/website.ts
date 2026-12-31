@@ -679,8 +679,8 @@ const copy = {
     racesClass4: "Chúa Tể",
     racesClass5: "Thuật Sĩ",
     racesClass6: "Thiết Binh",
-    giftNav: "Gift code",
-    giftTitle: "Gift code",
+    giftNav: "Mã quà tặng",
+    giftTitle: "Mã quà tặng",
     giftHint: "Gift code tặng coin, zen và vật phẩm. Nhập trong game bằng /code MÃ trong khung chat hoặc trong cửa sổ Gift code (cửa sổ cộng đồng K, hoặc menu \"thêm\" trên màn hình cảm ứng), hoặc trên trang tài khoản với tên tài khoản và mật khẩu. Mỗi mã có điều kiện riêng: thời gian (giờ Sydney), số lượt, một lần mỗi tài khoản hoặc mỗi nhân vật, cấp hoặc lớp nhân vật.",
     giftAccountLink: "Nhập mã trên trang tài khoản",
     giftNone: "Hiện chưa có gift code công khai: hãy theo dõi bài đăng cộng đồng.",
@@ -2707,7 +2707,7 @@ function renderPublicMilestones(): void {
   }
   section.hidden = false;
   const vi = document.documentElement.lang === "vi";
-  element("topup-milestones-heading").textContent = vi ? "Thưởng mốc nạp" : "Top-up milestones";
+  element("topup-milestones-heading").textContent = vi ? "Mốc nạp" : "Top-up milestones";
   element("topup-milestones-notice").textContent = vi
     ? "Nhận thưởng một lần mỗi mốc khi tổng tiền nạp tích lũy đạt ngưỡng."
     : "Claim each milestone reward once when cumulative confirmed top-ups pass the threshold.";

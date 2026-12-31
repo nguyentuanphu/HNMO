@@ -547,6 +547,18 @@ public sealed class WebsiteController(
             limit);
     }
 
+    /// <summary>Forwards <c>GET /api/website/client/maps/{mapId}/override.json</c> to <see cref="HNMO.Web.Api.MapStudioEndpoints"/>.</summary>
+    [HttpGet("client/maps/{mapId:int}/override.json")]
+    [Authorize(AuthenticationSchemes = ApiKeyAuthenticationDefaults.ApiSchemes, Policy = AdminPolicies.AuthenticatedOperator)]
+    public IResult GetMapOverride(
+        int mapId,
+        [FromQuery] string? realm = null,
+        [FromQuery] string? season = null)
+    {
+        var store = this.HttpContext.RequestServices.GetRequiredService<HNMO.GameLogic.MapStudio.MapOverridePackStore>();
+        return HNMO.Web.Api.MapStudioEndpoints.HandleGetOverride(this.HttpContext, store, mapId, realm, season);
+    }
+
     /// <summary>Forwards <c>GET /api/website/events/timetable</c> to <see cref="HNMO.Web.Api.EventsTimetableEndpoints"/>.</summary>
     [HttpGet("events/timetable")]
     [Authorize(AuthenticationSchemes = ApiKeyAuthenticationDefaults.ApiSchemes, Policy = AdminPolicies.AuthenticatedOperator)]

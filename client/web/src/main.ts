@@ -59,6 +59,7 @@ import { UltimateAutoPlayWindow } from './ui/ultimateAutoPlayWindow.js';
 import { MissionsWindow } from './ui/missionsWindow.js';
 import { WorldBossWindow } from './ui/worldBossWindow.js';
 import { TimetableWindow } from './ui/timetableWindow.js';
+import { fetchAndApplyMapOverride } from './ui/mapOverrideRenderer.js';
 import { EventAlertsWindow } from './ui/eventAlertsWidget.js';
 import { LuckyNumberWindow } from './ui/luckyNumberWindow.js';
 import { MarriageWindow } from './ui/marriageWindow.js';
@@ -86,6 +87,7 @@ import { GiftCodesWindow } from './ui/giftCodesWindow.js';
 import { CatchupBanner } from './ui/catchupBanner.js';
 import { handleSeasonNineClientState, onRealmFeaturesChange, realmFeatures, realmHasWindow, requestSeasonNineClientState, resetRealmFeatures } from './game/seasonNineClient.js';
 import { SeasonPlanWindow } from './ui/seasonPlanWindow.js';
+import { DropGuideWindow } from './ui/dropGuideWindow.js';
 import { LeftoversWindow } from './ui/leftoversWindow.js';
 import { MountChainWindow } from './ui/mountChainWindow.js';
 import { RankingWindow } from './ui/rankingWindow.js';
@@ -659,6 +661,7 @@ async function loadMapNow(mapNumber: number): Promise<void> {
   if (state.worldGroup) root.remove(state.worldGroup);
   setStatus(`Loading ${mapName(mapNumber)}…`, 0.05);
   const data = await loadWorldData(mapNumber);
+  await fetchAndApplyMapOverride(mapNumber, currentSeason(), data);
   const world = await createWorld(data, FOG, (progress) => { setStatus('Loading world objects…', 0.1 + progress * 0.8); worldMeter?.progress(progress); });
   const glowBones = await restingBones(data, glowBoneTypes(mapNumber));
   state.world = { ...data, terrain: world.terrain };
@@ -2468,6 +2471,20 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       vitality: stats.vitality, energy: stats.energy, leadership: stats.leadership, maxLife: stats.maxLife, maxMana: stats.maxMana,
     }),
   });
+  const dropGuide = new DropGuideWindow({
+    parent: document.body,
+    realmLabel: () => {
+      const label = playedServer && 'name' in playedServer ? playedServer.name : playedServer?.column;
+      return typeof label === 'string' ? label : null;
+    },
+  });
+  void dropGuide.checkEnabled();
+  state.itemWindows.dropGuideEnabled = () => dropGuide.isEnabled;
+  state.itemWindows.onInspectDrops = (item) => {
+    if (!dropGuide.isEnabled) return false;
+    void dropGuide.openForItem(item.group, item.number);
+    return true;
+  };
   inventory.onChange((what) => { if (what === 'inventory') wearInventory(character); });
   wearInventory(character); // what the hero wears now, from the inventory the server sent with the character
   ui.login.hidden = true;

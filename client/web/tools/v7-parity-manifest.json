@@ -148,6 +148,10 @@
       "kind": "helper",
       "note": "Overhead title, guild crest glow, and <5KB shader-tint reskin validator."
     },
+    "dropGuideWindow.ts": {
+      "kind": "web-only",
+      "reason": "In-game Drop Guide panel backed by live /api/website/item-guide and season gameArt frames."
+    },
     "duelAndGens.ts": {
       "kind": "helper",
       "note": "Shared duel/gens helper"
@@ -277,6 +281,10 @@
     "itemGridBoundsGuard.ts": {
       "kind": "helper",
       "note": "Inventory and vault grid bounds validation guard."
+    },
+    "itemCompareTooltip.ts": {
+      "kind": "helper",
+      "note": "Deterministic gear comparison and equip-block reason lines for ItemTooltipView."
     },
     "itemIcons.ts": {
       "kind": "helper",

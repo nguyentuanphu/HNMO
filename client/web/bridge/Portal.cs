@@ -192,6 +192,7 @@ internal sealed class Portal(
         app.MapGet("/api/website/guide-features", (Func<HttpContext, Task<IResult>>)portal.GuideFeaturesAsync);
         app.MapGet("/api/item-trail", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardWebsiteGetAsync(context, "api/website/public/item-trail", requireSession: false))).RequireRateLimiting("per-visitor");
         app.MapGet("/portal/public/item-trail", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardWebsiteGetAsync(context, "api/website/public/item-trail", requireSession: false))).RequireRateLimiting("per-visitor");
+        app.MapGet("/portal/maps/{mapId:int}/override.json", (int mapId, HttpContext context) => portal.ForwardWebsiteGetAsync(context, $"api/website/client/maps/{mapId}/override.json", requireSession: false)).RequireRateLimiting("per-visitor");
         app.MapGet("/api/events-timetable", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardWebsiteGetAsync(context, "api/website/events/timetable", requireSession: true))).RequireRateLimiting("per-visitor");
         app.MapGet("/portal/events/timetable", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardWebsiteGetAsync(context, "api/website/events/timetable", requireSession: true))).RequireRateLimiting("per-visitor");
         app.MapGet("/api/player-inspect", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardWebsiteGetAsync(context, "api/website/inspect", requireSession: true))).RequireRateLimiting("per-visitor");
