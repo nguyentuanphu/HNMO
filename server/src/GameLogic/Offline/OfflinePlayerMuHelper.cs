@@ -371,11 +371,15 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
 
                 var slot = item.ItemSlot;
                 var price = (int)Math.Clamp(calculator.CalculateSellingPrice(item), 0, int.MaxValue);
-                await currentInventory.RemoveItemAsync(item).ConfigureAwait(false);
+                if (price > 0 && !this._player.TryAddMoney(price))
+                {
+                    // Player is already at max Zen: keep the item in the bag so nothing is destroyed unpaid.
+                    continue;
+                }
 
+                await currentInventory.RemoveItemAsync(item).ConfigureAwait(false);
                 if (price > 0)
                 {
-                    this._player.TryAddMoney(price);
                     this._player.LiveSessionTracker.RecordZenGained(price);
                 }
 
