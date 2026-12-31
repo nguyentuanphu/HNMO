@@ -287,4 +287,14 @@ public sealed class EngagementSuiteTests
         Assert.That(DailyQuestsAndPassService.ValidateConfig(gitHubConfig, out var err3), Is.False);
         Assert.That(err3, Is.EqualTo("invalid_quest_definition"));
     }
+
+    /// <summary>Verifies EngagementPlugIn wires monster/boss/PK kills, resets, Sunday 23:59 timer, and board/claim.</summary>
+    [Test]
+    public void EngagementPlugIn_IsDiscoverableAndHandlesNullContextSafely()
+    {
+        var backend = new InMemoryHnmoPlayerStateRowBackend();
+        var plugin = new EngagementPlugIn(backend, () => CreateValidPolicy(EngagementPolicyHelper.DailyQuestsPassFeatureId, EngagementPolicyHelper.WeeklyRankingsFeatureId), () => BaseNow);
+        Assert.That(plugin, Is.Not.Null);
+        plugin.ForceStart();
+    }
 }

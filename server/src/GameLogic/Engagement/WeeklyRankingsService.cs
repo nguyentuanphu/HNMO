@@ -240,10 +240,6 @@ public sealed class WeeklyRankingsService
 
                     var sendId = EngagementPolicyHelper.DeriveDeterministicGuid(distKey);
                     var utc = nowUtc.UtcDateTime;
-                    this._backend.UpsertBatch(
-                        [new(PayoutFeature, distKey, JsonSerializer.Serialize(new { sendId, utc }, JsonOptions), utc)],
-                        []);
-
                     this._giftBoxDispatch.Send(
                         id: sendId,
                         actor: EngagementPolicyHelper.WeeklyRankingsFeatureId,
@@ -257,6 +253,10 @@ public sealed class WeeklyRankingsService
                         nowUtc: utc,
                         expiresAtUtc: null,
                         isBound: true);
+
+                    this._backend.UpsertBatch(
+                        [new(PayoutFeature, distKey, JsonSerializer.Serialize(new { sendId, utc }, JsonOptions), utc)],
+                        []);
 
                     anyDeliveredForWinner = true;
                 }

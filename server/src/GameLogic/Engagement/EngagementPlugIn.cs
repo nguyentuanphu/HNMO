@@ -1,0 +1,573 @@
+// <copyright file="EngagementPlugIn.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic.Engagement;
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Threading.Tasks;
+using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.MiniGames;
+using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.PeriodicTasks;
+using HNMO.GameLogic.Views.NPC;
+using HNMO.Integrity;
+using HNMO.Interfaces;
+using HNMO.Persistence;
+using HNMO.PlugIns;
+using HNMO.Security.Core;
+
+/// <summary>
+/// Wires <see cref="DailyQuestsAndPassService"/> and <see cref="WeeklyRankingsService"/> into
+/// <see cref="IGameContext"/> lifecycle events (monster/boss/PK kills, events, crafting, resets,
+/// sign-in, weekly Sunday 23:59 Sydney timer) and the player Missions (<c>J</c>) window.
+/// </summary>
+[PlugIn]
+[Display(Name = "Engagement Suite", Description = "Hub-gated Daily Quests, Free Pass, and Weekly Rankings.")]
+[Guid("8D4F3E21-9A6B-4C72-B512-3F8E9D1A4C70")]
+public sealed class EngagementPlugIn :
+    IAttackableGotKilledPlugIn,
+    IMiniGameEndedPlugIn,
+    IItemCraftedPlugIn,
+    IPlayerStateChangedPlugIn,
+    IPeriodicTaskPlugIn
+{
+    private const string WeeklyScoreFeature = "engagement.weeklyScore";
+    private static readonly TimeSpan TickInterval = TimeSpan.FromMinutes(1);
+    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
+    private readonly PerServerSchedule _schedule = new(TickInterval);
+    private readonly IHnmoPlayerStateRowBackend? _injectedBackend;
+    private readonly Func<EngagementHubPolicyState?>? _policyProvider;
+    private readonly Func<DateTimeOffset> _utcNow;
+    private readonly object _scoreGate = new();
+    private DailyQuestsAndPassService? _dailyService;
+    private WeeklyRankingsService? _weeklyService;
+
+    /// <summary>Initializes a new instance of the <see cref="EngagementPlugIn"/> class.</summary>
+    public EngagementPlugIn()
+        : this(null, null, null)
+    {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="EngagementPlugIn"/> class with test dependencies.</summary>
+    /// <param name="backend">Player-state backend.</param>
+    /// <param name="policyProvider">Optional Hub policy provider.</param>
+    /// <param name="utcNow">Optional UTC clock.</param>
+    internal EngagementPlugIn(
+        IHnmoPlayerStateRowBackend? backend,
+        Func<EngagementHubPolicyState?>? policyProvider,
+        Func<DateTimeOffset>? utcNow)
+    {
+        this._injectedBackend = backend;
+        this._policyProvider = policyProvider;
+        this._utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
+    }
+
+    private IHnmoPlayerStateRowBackend Backend => this._injectedBackend
+        ?? HnmoPlayerStateRowStoreRegistry.GetBackend(Path.Combine(AppContext.BaseDirectory, "save", HnmoStateStore.StateFileName));
+
+    private DailyQuestsAndPassService DailyService => this._dailyService ??= new DailyQuestsAndPassService(this.Backend);
+
+    private WeeklyRankingsService WeeklyService => this._weeklyService ??= new WeeklyRankingsService(this.Backend);
+
+    /// <summary>Gets the active <see cref="EngagementPlugIn"/> for <paramref name="gameContext"/>.</summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <returns>The active plugin, or <see langword="null"/>.</returns>
+    public static EngagementPlugIn? Get(IGameContext gameContext)
+        => gameContext.PlugInManager.GetActivePlugInsOf<IPlayerStateChangedPlugIn>().OfType<EngagementPlugIn>().FirstOrDefault();
+
+    /// <inheritdoc />
+    public ValueTask AttackableGotKilledAsync(IAttackable killed, IAttacker? killer)
+    {
+        if (PlugIns.Arena.ArenaRules.Active)
+        {
+            return ValueTask.CompletedTask;
+        }
+
+        var killerPlayer = killer as Player ?? (killer as IPlayerSurrogate)?.Owner ?? (killer as Monster)?.SummonedBy;
+        if (killerPlayer is null || killerPlayer.Account is not { IsBot: false } account)
+        {
+            return ValueTask.CompletedTask;
+        }
+
+        var now = this._utcNow();
+        var realm = DetectRealm();
+        var policy = this.CurrentPolicy();
+        var dailyCfg = this.LoadDailyConfig(realm);
+
+        if (killed is Monster { SummonedBy: null } monster)
+        {
+            this.DailyService.RecordProgress(account.GetId(), DailyQuestObjectiveKind.MonsterKills, 1, policy, dailyCfg, now);
+            if (monster.Definition.ObjectKind == NpcObjectKind.Guard)
+            {
+                return ValueTask.CompletedTask;
+            }
+
+            if (monster.Attributes[Attributes.Stats.Level] >= 100)
+            {
+                this.DailyService.RecordProgress(account.GetId(), DailyQuestObjectiveKind.BossHit, 1, policy, dailyCfg, now);
+                this.IncrementWeeklyScore(killerPlayer, WeeklyRankingCategory.TopBoss, 1, now);
+            }
+        }
+        else if (killed is Player victim && victim != killerPlayer)
+        {
+            this.IncrementWeeklyScore(killerPlayer, WeeklyRankingCategory.TopPk, 1, now);
+        }
+
+        return ValueTask.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public ValueTask MiniGameEndedAsync(MiniGameContext miniGame, Player? winner, IReadOnlyCollection<Player> finishers)
+    {
+        if (PlugIns.Arena.ArenaRules.Active)
+        {
+            return ValueTask.CompletedTask;
+        }
+
+        var now = this._utcNow();
+        var policy = this.CurrentPolicy();
+        var cfg = this.LoadDailyConfig(DetectRealm());
+        foreach (var player in finishers)
+        {
+            if (player.Account is not { IsBot: false } account)
+            {
+                continue;
+            }
+
+            this.DailyService.RecordProgress(account.GetId(), DailyQuestObjectiveKind.EventClear, 1, policy, cfg, now);
+        }
+
+        return ValueTask.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public ValueTask ItemCraftedAsync(Player player, CraftingResult result)
+    {
+        if (PlugIns.Arena.ArenaRules.Active || result != CraftingResult.Success || player.Account is not { IsBot: false } account)
+        {
+            return ValueTask.CompletedTask;
+        }
+
+        var now = this._utcNow();
+        this.DailyService.RecordProgress(account.GetId(), DailyQuestObjectiveKind.CraftMix, 1, this.CurrentPolicy(), this.LoadDailyConfig(DetectRealm()), now);
+        return ValueTask.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public ValueTask PlayerStateChangedAsync(Player player, State previousState, State currentState)
+    {
+        if (PlugIns.Arena.ArenaRules.Active
+            || previousState != PlayerState.CharacterSelection
+            || currentState != PlayerState.EnteredWorld
+            || player.Account is not { IsBot: false })
+        {
+            return ValueTask.CompletedTask;
+        }
+
+        this.IncrementWeeklyScore(player, WeeklyRankingCategory.TopReset, 0, this._utcNow());
+        return ValueTask.CompletedTask;
+    }
+
+    /// <summary>Records a completed character reset for Daily Quests and Weekly Top Reset.</summary>
+    /// <param name="player">The player who completed a reset.</param>
+    public void RecordReset(Player player)
+    {
+        if (PlugIns.Arena.ArenaRules.Active || player.Account is not { IsBot: false } account)
+        {
+            return;
+        }
+
+        var now = this._utcNow();
+        this.DailyService.RecordProgress(account.GetId(), DailyQuestObjectiveKind.ResetComplete, 1, this.CurrentPolicy(), this.LoadDailyConfig(DetectRealm()), now);
+        this.IncrementWeeklyScore(player, WeeklyRankingCategory.TopReset, 1, now);
+    }
+
+    /// <inheritdoc />
+    public ValueTask ExecuteTaskAsync(GameContext gameContext)
+    {
+        if (PlugIns.Arena.ArenaRules.Active || !this._schedule.TryStartRun(gameContext, TickInterval))
+        {
+            return ValueTask.CompletedTask;
+        }
+
+        var now = this._utcNow();
+        string weekKey;
+        if (!WeeklyRankingsService.IsSundayCutoverWindow(now, out weekKey))
+        {
+            var (currentWeekKey, _) = EngagementPolicyHelper.GetSydneyWeekInfo(now);
+            var (prevWeekKey, _) = EngagementPolicyHelper.GetSydneyWeekInfo(now.AddDays(-7));
+            if (string.Equals(prevWeekKey, currentWeekKey, StringComparison.Ordinal))
+            {
+                return ValueTask.CompletedTask;
+            }
+
+            weekKey = prevWeekKey;
+        }
+
+        var realm = DetectRealm();
+        var policy = this.CurrentPolicy();
+        var config = this.LoadWeeklyConfig(realm);
+        var scores = this.LoadWeeklyScores(realm.ToSlug(), weekKey);
+
+        foreach (var category in new[]
+        {
+            WeeklyRankingCategory.TopReset,
+            WeeklyRankingCategory.TopPk,
+            WeeklyRankingCategory.TopBoss,
+            WeeklyRankingCategory.TopGuild,
+        })
+        {
+            var catSlug = WeeklyRankingsConfig.CategorySlug(category);
+            var candidates = scores
+                .Where(s => string.Equals(s.CategorySlug, catSlug, StringComparison.Ordinal))
+                .Select(s => new WeeklyRankingCandidate(
+                    s.AccountId,
+                    s.AccountHash,
+                    s.DisplayName,
+                    s.Score,
+                    s.LastUpdatedUtc,
+                    s.Level))
+                .ToList();
+
+            var (snapshot, _) = this.WeeklyService.CreateSnapshot(category, weekKey, candidates, policy, config, now);
+            this.WeeklyService.DistributeSnapshot(snapshot.SnapshotKey, policy, config, now);
+        }
+
+        return ValueTask.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public void ForceStart() => this._schedule.ForceStart();
+
+    /// <summary>Claims a Free Battle Pass milestone tier for <paramref name="player"/> into Gift Box (<c>Alt+G</c>).</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="tier">The milestone tier.</param>
+    /// <returns>The claim result.</returns>
+    public FreePassClaimResult ClaimPassTier(Player player, int tier)
+    {
+        if (PlugIns.Arena.ArenaRules.Active || player.Account is not { IsBot: false } account)
+        {
+            return new FreePassClaimResult(false, "invalid_account", string.Empty, null);
+        }
+
+        var now = this._utcNow();
+        var hash16 = ComputeAccountHash(account.GetId())[..16];
+        return this.DailyService.ClaimMilestone(account.GetId(), hash16, tier, this.CurrentPolicy(), this.LoadDailyConfig(DetectRealm()), now);
+    }
+
+    /// <summary>Builds the engagement state payload for the player Missions (<c>J</c>) window.</summary>
+    /// <param name="player">The player.</param>
+    /// <returns>A serializable snapshot, or <see langword="null"/> when all engagement features are disabled.</returns>
+    public object? BuildBoardSnapshot(Player player)
+    {
+        if (PlugIns.Arena.ArenaRules.Active || player.Account is not { IsBot: false } account)
+        {
+            return null;
+        }
+
+        var now = this._utcNow();
+        var policy = this.CurrentPolicy();
+        var realm = DetectRealm();
+        var dailyCfg = this.LoadDailyConfig(realm);
+        var weeklyCfg = this.LoadWeeklyConfig(realm);
+
+        var dailyEnabled = DailyQuestsAndPassService.IsEffectivelyEnabled(policy, dailyCfg, now, out _);
+        var weeklyEnabled = EngagementPolicyHelper.IsHubFeatureEnabled(policy, EngagementPolicyHelper.WeeklyRankingsFeatureId, now, out _)
+            && weeklyCfg.HostEnabled;
+
+        if (!dailyEnabled && !weeklyEnabled)
+        {
+            return null;
+        }
+
+        var hash16 = ComputeAccountHash(account.GetId())[..16];
+        var (points, claimed) = dailyEnabled ? this.DailyService.GetPassProgress(account.GetId(), hash16, dailyCfg) : (0, new HashSet<int>());
+
+        return new
+        {
+            DailyQuestsEnabled = dailyEnabled,
+            WeeklyRankingsEnabled = weeklyEnabled,
+            SeasonKey = dailyCfg.SeasonKey,
+            Milestones = dailyEnabled
+                ? dailyCfg.Milestones.Select(m =>
+                {
+                    var isClaimed = claimed.Contains(m.Tier);
+                    return new
+                    {
+                        Id = $"eng-tier:{m.Tier}",
+                        m.Tier,
+                        Points = points,
+                        m.RequiredPoints,
+                        Claimed = isClaimed,
+                        Claimable = !isClaimed && points >= m.RequiredPoints,
+                        m.TitleEn,
+                        m.TitleVi,
+                    };
+                }).ToList()
+                : [],
+        };
+    }
+
+    private static EngagementRealmId DetectRealm()
+    {
+        if (PlugIns.Arena.ArenaRules.Active)
+        {
+            return EngagementRealmId.Arena;
+        }
+
+        if (ClassicRules.Active)
+        {
+            return EngagementRealmId.Classic;
+        }
+
+        return HnmoSeasonInstance.IsSeasonNine
+            ? EngagementRealmId.S9
+            : EngagementRealmId.S6;
+    }
+
+    private static string ComputeAccountHash(Guid accountId)
+        => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(accountId.ToString("N")))).ToLowerInvariant()[..32];
+
+    private EngagementHubPolicyState? CurrentPolicy()
+    {
+        if (this._policyProvider is not null)
+        {
+            return this._policyProvider();
+        }
+
+        var state = HubFeatureGate.Default.CurrentPolicy;
+        var realmSlug = DetectRealm().ToSlug();
+        var disabled = new HashSet<string>(state.DisabledFeatures, StringComparer.OrdinalIgnoreCase);
+        if (!HubFeatureGate.Default.IsRealmAllowed(realmSlug))
+        {
+            disabled.Add(EngagementPolicyHelper.DailyQuestsPassFeatureId);
+            disabled.Add(EngagementPolicyHelper.WeeklyRankingsFeatureId);
+        }
+
+        foreach (var paused in HubFeatureGate.Default.GetHostPausedFeatures(realmSlug))
+        {
+            disabled.Add(paused);
+        }
+
+        return new EngagementHubPolicyState(
+            state.Status,
+            state.IsVerified,
+            state.ExpiresAt,
+            state.EnabledFeatures,
+            [.. disabled],
+            state.GlobalDisable);
+    }
+
+    private DailyQuestsAndPassConfig LoadDailyConfig(EngagementRealmId realm)
+    {
+        var hostEnabled = this.ReadHostFlag("dailyQuests", "hostEnabled", defaultValue: false);
+        var seasonKey = this.ReadHostString("dailyQuests", "seasonKey") ?? "s1";
+        var quests = new List<DailyQuestDefinition>
+        {
+            new("dq_kills", "Hunt 50 Monsters", "Săn 50 Quái vật", DailyQuestObjectiveKind.MonsterKills, 50, 25),
+            new("dq_event", "Clear 1 Event", "Hoàn thành 1 Sự kiện", DailyQuestObjectiveKind.EventClear, 1, 25),
+            new("dq_craft", "Chaos Mix 1 Time", "Ép đồ Chaos 1 lần", DailyQuestObjectiveKind.CraftMix, 1, 25),
+        };
+        if (!ClassicRules.Active)
+        {
+            quests.Add(new("dq_reset", "Complete 1 Reset", "Hoàn thành 1 lần Reset", DailyQuestObjectiveKind.ResetComplete, 1, 25));
+        }
+
+        return new DailyQuestsAndPassConfig
+        {
+            HostEnabled = hostEnabled,
+            Realm = realm,
+            SeasonKey = seasonKey,
+            Quests = quests,
+            Milestones =
+            [
+                new FreePassMilestone(1, 25, "Free Pass Tier 1", "Thẻ miễn phí Bậc 1", new PlugIns.GiftCodes.GiftCodeReward { Zen = 100_000 }),
+                new FreePassMilestone(2, 50, "Free Pass Tier 2", "Thẻ miễn phí Bậc 2", new PlugIns.GiftCodes.GiftCodeReward { Zen = 250_000 }),
+                new FreePassMilestone(3, 100, "Free Pass Tier 3", "Thẻ miễn phí Bậc 3", new PlugIns.GiftCodes.GiftCodeReward { Zen = 500_000 }),
+            ],
+        };
+    }
+
+    private WeeklyRankingsConfig LoadWeeklyConfig(EngagementRealmId realm)
+    {
+        return new WeeklyRankingsConfig
+        {
+            HostEnabled = this.ReadHostFlag("weeklyRankings", "hostEnabled", defaultValue: false),
+            Realm = realm,
+            TopResetEnabled = this.ReadHostFlag("weeklyRankings", "topResetEnabled", defaultValue: true),
+            TopPkEnabled = this.ReadHostFlag("weeklyRankings", "topPkEnabled", defaultValue: true),
+            TopBossEnabled = this.ReadHostFlag("weeklyRankings", "topBossEnabled", defaultValue: true),
+            TopGuildEnabled = this.ReadHostFlag("weeklyRankings", "topGuildEnabled", defaultValue: true),
+            RewardTiers = Enumerable.Range(1, 10).ToDictionary(
+                r => r,
+                r => new PlugIns.GiftCodes.GiftCodeReward { Zen = Math.Max(100_000, (11 - r) * 100_000) }),
+        };
+    }
+
+    private static string ResolveSettingsPath()
+    {
+        var dir = Path.GetDirectoryName(DeveloperHub.StateFile);
+        if (!string.IsNullOrWhiteSpace(dir))
+        {
+            return Path.Combine(dir, "engagement-admin-settings.json");
+        }
+
+        return Path.Combine(AppContext.BaseDirectory, "save", "engagement-admin-settings.json");
+    }
+
+    private DateTimeOffset _cachedSettingsCheckedUtc;
+    private DateTime _cachedSettingsMtimeUtc;
+    private string? _cachedSettingsJson;
+
+    private string? ReadSettingsJsonCached()
+    {
+        var now = this._utcNow();
+        if (now - this._cachedSettingsCheckedUtc < TimeSpan.FromSeconds(2))
+        {
+            return this._cachedSettingsJson;
+        }
+
+        var path = ResolveSettingsPath();
+        if (!File.Exists(path))
+        {
+            this._cachedSettingsCheckedUtc = now;
+            this._cachedSettingsMtimeUtc = DateTime.MinValue;
+            this._cachedSettingsJson = null;
+            return null;
+        }
+
+        var mtime = File.GetLastWriteTimeUtc(path);
+        if (this._cachedSettingsJson is null || mtime != this._cachedSettingsMtimeUtc)
+        {
+            this._cachedSettingsJson = File.ReadAllText(path);
+            this._cachedSettingsMtimeUtc = mtime;
+        }
+
+        this._cachedSettingsCheckedUtc = now;
+        return this._cachedSettingsJson;
+    }
+
+    private bool ReadHostFlag(string section, string property, bool defaultValue)
+    {
+        try
+        {
+            var json = this.ReadSettingsJsonCached();
+            if (string.IsNullOrEmpty(json))
+            {
+                return defaultValue;
+            }
+
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.TryGetProperty(section, out var sec) && sec.TryGetProperty(property, out var prop))
+            {
+                return prop.ValueKind == JsonValueKind.True;
+            }
+
+            return defaultValue;
+        }
+        catch
+        {
+            return defaultValue;
+        }
+    }
+
+    private string? ReadHostString(string section, string property)
+    {
+        try
+        {
+            var json = this.ReadSettingsJsonCached();
+            if (string.IsNullOrEmpty(json))
+            {
+                return null;
+            }
+
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.TryGetProperty(section, out var sec)
+                && sec.TryGetProperty(property, out var prop)
+                && prop.ValueKind == JsonValueKind.String
+                ? prop.GetString()
+                : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private void IncrementWeeklyScore(Player player, WeeklyRankingCategory category, long delta, DateTimeOffset nowUtc)
+    {
+        if (player.Account is not { IsBot: false } account || player.SelectedCharacter is not { } ch)
+        {
+            return;
+        }
+
+        var policy = this.CurrentPolicy();
+        var realm = DetectRealm();
+        var cfg = this.LoadWeeklyConfig(realm);
+        if (!EngagementPolicyHelper.IsHubFeatureEnabled(policy, EngagementPolicyHelper.WeeklyRankingsFeatureId, nowUtc, out _)
+            || !cfg.HostEnabled
+            || !cfg.IsCategoryEnabled(category))
+        {
+            return;
+        }
+
+        var (weekKey, _) = EngagementPolicyHelper.GetSydneyWeekInfo(nowUtc);
+        var catSlug = WeeklyRankingsConfig.CategorySlug(category);
+        var accountId = account.GetId();
+        var scopeId = $"{realm.ToSlug()}:{catSlug}:{weekKey}:{accountId:N}";
+
+        lock (this._scoreGate)
+        {
+            var existing = this.Backend.LoadAll(WeeklyScoreFeature).FirstOrDefault(r => string.Equals(r.ScopeId, scopeId, StringComparison.Ordinal));
+            var entry = existing is null
+                ? new WeeklyScoreEntry(realm.ToSlug(), catSlug, weekKey, accountId, ComputeAccountHash(accountId), ch.Name, 0, player.Level, nowUtc)
+                : JsonSerializer.Deserialize<WeeklyScoreEntry>(existing.PayloadJson, JsonOptions)!;
+
+            if (delta <= 0 && existing is not null)
+            {
+                return;
+            }
+
+            var updated = entry with
+            {
+                DisplayName = ch.Name,
+                Score = entry.Score + Math.Max(0, delta),
+                Level = player.Level,
+                LastUpdatedUtc = nowUtc,
+            };
+            this.Backend.UpsertBatch(
+                [new(WeeklyScoreFeature, scopeId, JsonSerializer.Serialize(updated, JsonOptions), nowUtc.UtcDateTime)],
+                []);
+        }
+    }
+
+    private List<WeeklyScoreEntry> LoadWeeklyScores(string realmSlug, string weekKey)
+    {
+        return this.Backend.LoadAll(WeeklyScoreFeature)
+            .Select(r => JsonSerializer.Deserialize<WeeklyScoreEntry>(r.PayloadJson, JsonOptions))
+            .Where(s => s is not null && s.RealmSlug == realmSlug && s.WeekKey == weekKey)
+            .Cast<WeeklyScoreEntry>()
+            .ToList();
+    }
+
+    private sealed record WeeklyScoreEntry(
+        string RealmSlug,
+        string CategorySlug,
+        string WeekKey,
+        Guid AccountId,
+        string AccountHash,
+        string DisplayName,
+        long Score,
+        int Level,
+        DateTimeOffset LastUpdatedUtc);
+}

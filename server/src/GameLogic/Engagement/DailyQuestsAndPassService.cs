@@ -274,11 +274,6 @@ public sealed class DailyQuestsAndPassService
 
             var sendId = EngagementPolicyHelper.DeriveDeterministicGuid(claimKey);
             var utc = nowUtc.UtcDateTime;
-            var claimRecord = new PassClaimRecord(accountId, tier, sendId, utc);
-            this._backend.UpsertBatch(
-                [new(PassClaimFeature, claimKey, JsonSerializer.Serialize(claimRecord, JsonOptions), utc)],
-                []);
-
             this._giftBoxDispatch.Send(
                 id: sendId,
                 actor: EngagementPolicyHelper.DailyQuestsPassFeatureId,
@@ -293,7 +288,42 @@ public sealed class DailyQuestsAndPassService
                 expiresAtUtc: null,
                 isBound: true);
 
+            var claimRecord = new PassClaimRecord(accountId, tier, sendId, utc);
+            this._backend.UpsertBatch(
+                [new(PassClaimFeature, claimKey, JsonSerializer.Serialize(claimRecord, JsonOptions), utc)],
+                []);
+
             return new FreePassClaimResult(true, "claimed", claimKey, sendId);
+        }
+    }
+
+    /// <summary>Reads the player's current season points and claimed milestone tiers.</summary>
+    /// <param name="accountId">Player account ID.</param>
+    /// <param name="accountHash16">16..64 lowercase hex account hash.</param>
+    /// <param name="config">Host configuration.</param>
+    /// <returns>Current points and claimed tier set.</returns>
+    public (int Points, HashSet<int> ClaimedTiers) GetPassProgress(
+        Guid accountId,
+        string accountHash16,
+        DailyQuestsAndPassConfig config)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        lock (this._gate)
+        {
+            var pointsScope = $"{config.Realm.ToSlug()}:{config.SeasonKey}:{accountId:N}";
+            var points = (this.LoadRow<PassPointsState>(PassPointsFeature, pointsScope) ?? new PassPointsState()).Points;
+            var prefix = $"eng-pass:{config.Realm.ToSlug()}:{config.SeasonKey}:{accountHash16}:tier-";
+            var claimed = new HashSet<int>();
+            foreach (var row in this._backend.LoadAll(PassClaimFeature))
+            {
+                if (row.ScopeId.StartsWith(prefix, StringComparison.Ordinal)
+                    && int.TryParse(row.ScopeId.AsSpan(prefix.Length), out var tier))
+                {
+                    claimed.Add(tier);
+                }
+            }
+
+            return (points, claimed);
         }
     }
 
