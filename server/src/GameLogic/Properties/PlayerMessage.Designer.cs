@@ -1445,6 +1445,15 @@ namespace HNMO.GameLogic.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Happy Hour event has ended!.
+        /// </summary>
+        public static string HappyHourEventHasBeenEnded {
+            get {
+                return ResourceManager.GetString("HappyHourEventHasBeenEnded", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Invalid level - must be between 1 and {0}..
         /// </summary>
         public static string InvalidCharacterLevel {

@@ -144,14 +144,14 @@ public class HappyHourPlugIn : PeriodicTaskBasePlugIn<HappyHourConfiguration, Pe
     }
 
     /// <inheritdoc/>
-    protected override ValueTask OnFinishedAsync(PeriodicTaskGameServerState state)
+    protected override async ValueTask OnFinishedAsync(PeriodicTaskGameServerState state)
     {
         this.GetMultiplierElement(state.Context).Value = 1;
         ActiveExperienceMultipliers.Remove(state.Context);
         ActiveItemDropMultipliers.Remove(state.Context);
         ActiveExcellentDropBonuses.Remove(state.Context);
 
-        return ValueTask.CompletedTask;
+        await state.Context.ForEachPlayerAsync(this.TrySendEndMessageAsync).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -190,6 +190,35 @@ public class HappyHourPlugIn : PeriodicTaskBasePlugIn<HappyHourConfiguration, Pe
         catch (Exception ex)
         {
             player.Logger.LogDebug(ex, "Unexpected error sending start message.");
+        }
+    }
+
+    /// <summary>
+    /// Send a golden message to player's client when Happy Hour ends.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    protected async Task TrySendEndMessageAsync(Player player)
+    {
+        var configuration = this.Configuration;
+
+        if (configuration is null)
+        {
+            return;
+        }
+
+        if (!this.IsPlayerOnMap(player))
+        {
+            return;
+        }
+
+        try
+        {
+            var message = configuration.EndMessage.GetTranslation(player.Culture) is { Length: > 0 } translation ? translation : player.GetLocalizedMessage(nameof(PlayerMessage.HappyHourEventHasBeenEnded));
+            await player.InvokeViewPlugInAsync<IShowMessagePlugIn>(p => p.ShowMessageAsync(message, Interfaces.MessageType.GoldenCenter)).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            player.Logger.LogDebug(ex, "Unexpected error sending end message.");
         }
     }
 }
