@@ -18,6 +18,7 @@ public static class AdminNavHints
     private static readonly IReadOnlyDictionary<string, (string En, string Vi)> Hints = new Dictionary<string, (string En, string Vi)>(StringComparer.OrdinalIgnoreCase)
     {
         [""] = ("Players online, health", "Người online, tình trạng"),
+        ["custom-branding"] = ("Name, logo, icon & background", "Tên, logo, biểu tượng & nền"),
         ["map-studio"] = ("Hub Map Studio & pack sync", "Mở Map Studio & đồng bộ gói"),
         ["hub-brain"] = ("Quick Diagnose & Hub opt-ins", "Chẩn đoán & tùy chọn Hub"),
         ["classic-quirks"] = ("Classic 0.97d nostalgia quirks", "Hoài niệm Classic 0.97d"),

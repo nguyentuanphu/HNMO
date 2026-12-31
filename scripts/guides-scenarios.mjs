@@ -637,7 +637,7 @@ export const GUIDE_SCENARIOS = Object.freeze([
     categoryId: 'bots-events-bosses',
     order: 25,
     durationSeconds: 50,
-    routes: ['/engagement', '/cross-host-arena'],
+    routes: ['/missions-rewards', '/arena'],
     titleEn: 'Engagement Suite & Cross-Host Arena',
     titleVi: 'Nhiệm vụ ngày, BXH tuần & Liên-Server',
     summaryEn: 'Manage Free Pass, Daily Quests, Weekly Rankings, and opt-in Cross-Host Arena.',
