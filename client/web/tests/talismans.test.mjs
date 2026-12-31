@@ -25,14 +25,15 @@ function setUp({ answer = true, map = 0 } = {}) {
 
 test('the Talisman of Resurrection needs a place of death and forgets it after the return', async () => {
   const { talismans, log, use, packet } = setUp();
+  // Without a place the server is asked, which tells the player why nothing happens.
   assert.equal(await use(12, RESURRECTION), true);
-  assert.deepEqual(log.used, []);
+  assert.deepEqual([log.asked, log.used], [0, [12]]);
   assert.deepEqual(talismanTooltipLines(RESURRECTION), []);
 
   talismans.heroDied();
   assert.deepEqual(talismanTooltipLines(RESURRECTION), ['Move by a right-mouse-click.', 'Lorencia (100, 120)']);
   await use(12, RESURRECTION);
-  assert.deepEqual(log.used, [12]);
+  assert.deepEqual([log.asked, log.used], [1, [12, 12]]);
 
   packet(command(60));
   assert.deepEqual(talismanTooltipLines(RESURRECTION), []);
@@ -64,8 +65,8 @@ test('Cancel and other maps use nothing', async () => {
   const event = setUp({ map: 9 });
   await event.use(12, FRESH);
   event.talismans.heroDied();
-  await event.use(12, RESURRECTION);
-  assert.deepEqual([event.log.asked, event.log.used.length, event.log.messages.length], [0, 0, 1]);
+  await event.use(14, RESURRECTION);
+  assert.deepEqual([event.log.asked, event.log.used, event.log.messages.length], [0, [14], 1]);
 });
 
 test('other items are left alone', async () => {

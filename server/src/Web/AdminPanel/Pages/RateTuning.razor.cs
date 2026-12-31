@@ -145,6 +145,22 @@ public partial class RateTuning : ComponentBase
         this._statusIsError = false;
         try
         {
+            var validation = GameplayBalanceConfigValidator.ValidateRateTuningJewelBounds(cfg);
+            if (!validation.IsValid)
+            {
+                this._statusIsError = true;
+                var firstError = validation.Issues.First(i => i.Severity == BalanceValidationSeverity.Error);
+                this._statusMessage = IsVi ? firstError.MessageVi : firstError.MessageEn;
+                this.ToastService.ShowError(this._statusMessage);
+                return;
+            }
+
+            if (validation.HasWarnings)
+            {
+                var firstWarning = validation.Issues.First(i => i.Severity == BalanceValidationSeverity.Warning);
+                this.ToastService.ShowWarning(IsVi ? firstWarning.MessageVi : firstWarning.MessageEn);
+            }
+
             cfg.SoulSuccessRatePercent = Math.Clamp(cfg.SoulSuccessRatePercent, 0, 100);
             cfg.SoulLuckBonusPercent = Math.Clamp(cfg.SoulLuckBonusPercent, 0, 100);
             cfg.LifeSuccessRatePercent = Math.Clamp(cfg.LifeSuccessRatePercent, 0, 100);
