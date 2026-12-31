@@ -40,7 +40,8 @@ export function retryDelay(attempt: number): number {
 export function retryDelayWithJitter(attempt: number, rand: () => number = Math.random): number {
   const base = retryDelay(attempt);
   if (base <= 0) return 0;
-  const r = Math.min(1, Math.max(0, Number.isFinite(rand()) ? rand() : 0.5));
+  const sample = rand();
+  const r = Math.min(1, Math.max(0, Number.isFinite(sample) ? sample : 0.5));
   const jittered = base * (0.75 + 0.5 * r);
   return Math.min(20, Math.round(jittered * 100) / 100);
 }
