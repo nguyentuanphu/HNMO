@@ -57,3 +57,32 @@ test('autoPlayWindowV2: EN and VI labels contain all 5 approved tabs', () => {
   assert.equal(en.tabs.combat, 'Combat');
   assert.equal(en.tabs.presets, 'Presets');
 });
+
+test('row 133: class presets fit season (Classic excludes RF and SUM) and smart loot filter round-trips', async () => {
+  const {
+    DEFAULT_SMART_LOOT_FILTER,
+    getClassCodesForSeason,
+    getLootFilterToggles,
+    parseLootFilter,
+    serializeLootFilter,
+    shouldPickupLoot,
+  } = await import('../public/js/ui/autoPlayPresetsAndLoot.js');
+
+  const classic = getClassCodesForSeason('classic');
+  assert.ok(!classic.includes('RF'));
+  assert.ok(!classic.includes('SUM'));
+  assert.deepEqual(classic, ['DK', 'DW', 'ELF', 'MG', 'DL']);
+  assert.equal(getClassCodesForSeason('s6').length, 7);
+  assert.equal(getClassCodesForSeason('s9').length, 7);
+  assert.equal(getClassCodesForSeason('arena').length, 7);
+
+  assert.equal(getLootFilterToggles('en').length, 9);
+  assert.equal(getLootFilterToggles('vi').length, 9);
+  const custom = { ...DEFAULT_SMART_LOOT_FILTER, pickJewelChaos: false, minExcellentOptions: 2 };
+  const roundTripped = parseLootFilter(serializeLootFilter(custom));
+  assert.equal(roundTripped.pickJewelChaos, false);
+  assert.equal(roundTripped.minExcellentOptions, 2);
+  assert.equal(shouldPickupLoot(roundTripped, { category: 'jewel_chaos' }), false);
+  assert.equal(shouldPickupLoot(roundTripped, { category: 'excellent', excellentOptionCount: 1 }), false);
+  assert.equal(shouldPickupLoot(roundTripped, { category: 'excellent', excellentOptionCount: 2 }), true);
+});

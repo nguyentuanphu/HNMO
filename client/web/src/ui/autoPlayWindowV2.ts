@@ -4,6 +4,16 @@
 
 import type { AutoPlayConfig } from '../game/autoPlayConfig.js';
 import type { AutoPlayExtrasSettings, UltimateAutoPlayPolicy, UltimatePreset } from '../game/autoPlayExtras.js';
+import {
+  DEFAULT_SMART_LOOT_FILTER,
+  LOOT_FILTER_STORAGE_KEY,
+  getClassPresetsForSeason,
+  getLootFilterToggles,
+  parseLootFilter,
+  serializeLootFilter,
+  type MuClassCode,
+  type SmartLootFilter,
+} from './autoPlayPresetsAndLoot.js';
 import type { SeasonKey } from '../dataRoot.js';
 
 export type AutoPlayV2Locale = 'en' | 'vi';
@@ -180,6 +190,7 @@ export function getAutoPlayV2Labels(locale: AutoPlayV2Locale) {
       },
       presets: {
         heading: 'Chọn mẫu thiết lập',
+        byClassHeading: 'Mẫu theo lớp nhân vật',
         balanced: 'Cân bằng',
         balancedSub: 'Tự về làng, cất ngọc, ưu tiên đồ hiếm',
         afkFarm: 'Treo bãi lâu dài',
@@ -276,6 +287,7 @@ export function getAutoPlayV2Labels(locale: AutoPlayV2Locale) {
     },
     presets: {
       heading: 'Choose a preset',
+      byClassHeading: 'By class',
       balanced: 'Balanced',
       balancedSub: 'Town trips, jewel bank, rare pickup',
       afkFarm: 'Long AFK farm',
@@ -355,6 +367,7 @@ export interface AutoPlayWindowV2Options {
   onSettingsChange?: (patch: Partial<AutoPlayConfig>) => void;
   onExtrasChange?: (patch: Partial<AutoPlayExtrasSettings>) => void;
   onApplyPreset?: (preset: UltimatePreset) => void;
+  onApplyClassPreset?: (classCode: MuClassCode) => void;
 }
 
 const STYLE_ID = 'hnmo-autoplay-v2-style';
@@ -667,6 +680,11 @@ export class AutoPlayWindowV2 {
 
     const extraItems = Array.isArray(cfg.extraItems) ? cfg.extraItems : [];
     const pickAllActive = Boolean(cfg.pickAllItems);
+    const lootFilter = this.loadSmartLootFilter();
+    const lang = locale;
+    const lootToggles = getLootFilterToggles(lang);
+    const smartLootHeading = lang === 'vi' ? 'Bộ lọc đồ chi tiết' : 'Smart loot filter';
+    const minExcLabel = lang === 'vi' ? 'Số dòng Excellent tối thiểu' : 'Min Excellent options';
     const pickupBody = `
       <h2>${esc(L.pickup.heading)}</h2>
       ${stRow('ap2-pick-range', L.pickup.obtainingRange, `${Math.max(1, Math.min(8, cfg.obtainingRange || 8))} ${L.pickup.tilesUnit}`)}
@@ -685,6 +703,10 @@ export class AutoPlayWindowV2 {
         ${extraItems.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px;">
           ${extraItems.map((item, idx) => `<button type="button" class="ap2-btn" data-extra-del="${idx}" style="height:28px;padding:0 8px;font-size:13px;">${esc(item)} ×</button>`).join('')}
         </div>` : ''}
+        <hr class="ap2-hr">
+        <h2>${esc(smartLootHeading)}</h2>
+        ${lootToggles.map((t) => swRow(`ap2-loot-${t.key}`, t.label, Boolean(lootFilter[t.key]))).join('')}
+        ${stRow('ap2-loot-minexc', minExcLabel, `${lootFilter.minExcellentOptions}`)}
       </div>
       ${feat.targetPriority?.allowed ? swRow('ap2-sw-rare', L.pickup.prioritizeRare, Boolean(ext.prioritizeRareDrops)) : ''}
     `;
@@ -720,6 +742,7 @@ export class AutoPlayWindowV2 {
       { id: 'bossHunt', label: L.presets.bossHunt, sub: L.presets.bossHuntSub },
       { id: 'custom', label: L.presets.custom, sub: L.presets.customSub },
     ];
+    const classPresets = getClassPresetsForSeason(this.opts.season());
     const presetsBody = `
       <h2>${esc(L.presets.heading)}</h2>
       <div style="display:grid;gap:8px;">
@@ -727,6 +750,16 @@ export class AutoPlayWindowV2 {
           <button type="button" class="ap2-btn ${ext.preset === p.id ? 'primary' : ''}" data-preset="${p.id}" style="width:100%;height:auto;padding:10px 14px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;text-align:left;gap:2px;">
             <span style="width:100%;text-align:left;">${esc(p.label)}</span>
             <small style="width:100%;text-align:left;font-size:14.5px;font-weight:500;color:#e2e5e7;">${esc(p.sub)}</small>
+          </button>
+        `).join('')}
+      </div>
+      <hr class="ap2-hr">
+      <h2>${esc(L.presets.byClassHeading)}</h2>
+      <div style="display:grid;gap:6px;">
+        ${classPresets.map((cp) => `
+          <button type="button" class="ap2-btn" data-class-preset="${cp.classCode}" style="width:100%;height:auto;padding:8px 12px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;text-align:left;gap:2px;">
+            <span style="width:100%;text-align:left;">${esc(lang === 'vi' ? cp.nameVi : cp.nameEn)}</span>
+            <small style="width:100%;text-align:left;font-size:13.5px;font-weight:500;color:#e2e5e7;">${esc(cp.primarySkill)} · ${esc(lang === 'vi' ? `Tầm ${cp.huntRange}, HP ${cp.potionHpPercent}%, MP ${cp.potionMpPercent}%` : `Range ${cp.huntRange}, HP ${cp.potionHpPercent}%, MP ${cp.potionMpPercent}%`)}</small>
           </button>
         `).join('')}
       </div>
@@ -859,6 +892,46 @@ export class AutoPlayWindowV2 {
     bindExtStep('ap2-stop-min', 'stopAfterMinutes', 15, 0, 480, 0);
     bindCfgToggle('ap2-sw-accept-friend', 'autoAcceptFriend');
     bindCfgToggle('ap2-sw-accept-guild', 'autoAcceptGuild');
+    for (const t of lootToggles) {
+      this.el.querySelector(`#ap2-loot-${t.key}`)?.addEventListener('click', () => {
+        const next: SmartLootFilter = { ...this.loadSmartLootFilter(), [t.key]: !lootFilter[t.key] };
+        this.saveSmartLootFilter(next);
+        this.render();
+      });
+    }
+    this.el.querySelector('#ap2-loot-minexc-dec')?.addEventListener('click', () => {
+      const cur = lootFilter.minExcellentOptions;
+      const next = (cur <= 1 ? 1 : cur - 1) as 1 | 2 | 3;
+      this.saveSmartLootFilter({ ...this.loadSmartLootFilter(), minExcellentOptions: next });
+      this.render();
+    });
+    this.el.querySelector('#ap2-loot-minexc-inc')?.addEventListener('click', () => {
+      const cur = lootFilter.minExcellentOptions;
+      const next = (cur >= 3 ? 3 : cur + 1) as 1 | 2 | 3;
+      this.saveSmartLootFilter({ ...this.loadSmartLootFilter(), minExcellentOptions: next });
+      this.render();
+    });
+    this.el.querySelectorAll<HTMLButtonElement>('[data-class-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const code = btn.dataset.classPreset as MuClassCode | undefined;
+        if (!code) return;
+        const cp = classPresets.find((c) => c.classCode === code);
+        if (!cp) return;
+        if (this.opts.onApplyClassPreset) {
+          this.opts.onApplyClassPreset(code);
+        } else {
+          this.opts.onSettingsChange?.({
+            huntingRange: Math.max(1, Math.min(6, cp.huntRange)),
+            potionThreshold: cp.potionHpPercent,
+          });
+          this.opts.onExtrasChange?.({
+            manaThreshold: cp.potionMpPercent,
+            preset: 'custom',
+          });
+        }
+        this.render();
+      });
+    });
     this.el.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const preset = btn.dataset.preset as UltimatePreset | undefined;
@@ -877,6 +950,22 @@ export class AutoPlayWindowV2 {
         if (id) this.setTab(id);
       });
     });
+  }
+
+  private loadSmartLootFilter(): SmartLootFilter {
+    try {
+      return parseLootFilter(localStorage.getItem(LOOT_FILTER_STORAGE_KEY));
+    } catch {
+      return { ...DEFAULT_SMART_LOOT_FILTER };
+    }
+  }
+
+  private saveSmartLootFilter(filter: SmartLootFilter): void {
+    try {
+      localStorage.setItem(LOOT_FILTER_STORAGE_KEY, serializeLootFilter(filter));
+    } catch {
+      // ignore storage errors
+    }
   }
 
   private attachDrag(): void {

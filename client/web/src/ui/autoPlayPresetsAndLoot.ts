@@ -105,6 +105,17 @@ export function getAutoPlayClassPreset(classCode: MuClassCode): AutoPlayClassPre
   return AUTO_PLAY_CLASS_PRESETS[classCode];
 }
 
+/** Returns class codes available in the given season (Classic 0.97d has no Summoner or Rage Fighter). */
+export function getClassCodesForSeason(season: string): readonly MuClassCode[] {
+  const s = (season || 's6').toLowerCase();
+  if (s === 'classic') return ALL_CLASS_CODES.filter((c) => c !== 'SUM' && c !== 'RF');
+  return ALL_CLASS_CODES;
+}
+
+export function getClassPresetsForSeason(season: string): readonly AutoPlayClassPreset[] {
+  return getClassCodesForSeason(season).map((code) => AUTO_PLAY_CLASS_PRESETS[code]);
+}
+
 export interface SmartLootFilter {
   pickJewelBless: boolean;
   pickJewelSoul: boolean;
