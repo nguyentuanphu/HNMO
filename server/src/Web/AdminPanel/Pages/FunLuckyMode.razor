@@ -205,11 +205,25 @@
         this._purgeBusy = true;
         try
         {
-            this._purgePreviewCount = this.PreviewCallbackAsync is not null
-                ? await this.PreviewCallbackAsync().ConfigureAwait(true)
-                : this.PurgeCallback is not null
-                    ? 1
-                    : await this.ExecuteLivePurgeAsync(dryRun: true).ConfigureAwait(true);
+            if (this.PreviewCallbackAsync is not null)
+            {
+                this._purgePreviewCount = await this.PreviewCallbackAsync().ConfigureAwait(true);
+            }
+            else if (this.PurgeCallback is not null)
+            {
+                this._purgePreviewCount = 1;
+            }
+            else
+            {
+                var (previewCount, _, closedPages) = await this.ExecuteLivePurgeAsync(dryRun: true).ConfigureAwait(true);
+                this._purgePreviewCount = previewCount;
+                if (closedPages > 0)
+                {
+                    this._purgedMessage = isVi
+                        ? $"Lưu ý: có {closedPages} trang rương phụ đang đóng (MultiVault) chưa được quét."
+                        : $"Note: {closedPages} closed extra vault page(s) (MultiVault) are not covered.";
+                }
+            }
         }
         catch (Exception)
         {
@@ -235,12 +249,27 @@
         this._purgeBusy = true;
         try
         {
-            var count = this.PurgeCallback is not null
-                ? this.PurgeCallback()
+            var (count, skippedReserved, closedPages) = this.PurgeCallback is not null
+                ? (this.PurgeCallback(), 0, 0)
                 : await this.ExecuteLivePurgeAsync(dryRun: false).ConfigureAwait(true);
             if (this._service.TryPurgeFunClones(this.IsAdministrator, this._purgeConfirmText, this.SeasonCode, () => count, isVi, out var purged, out this._error))
             {
-                this._purgedMessage = isVi ? $"Đã xóa {purged} vật phẩm [Vui/Bản sao]." : $"Purged {purged} [Fun/Clone] items.";
+                var msg = isVi ? $"Đã xóa {purged} vật phẩm [Vui/Bản sao]." : $"Purged {purged} [Fun/Clone] items.";
+                if (skippedReserved > 0)
+                {
+                    msg += isVi
+                        ? $" {skippedReserved} tài khoản đang đăng nhập nên đã được bỏ qua, hãy bấm lại."
+                        : $" {skippedReserved} account(s) were signing in and were skipped, press again.";
+                }
+
+                if (closedPages > 0)
+                {
+                    msg += isVi
+                        ? $" {closedPages} trang rương phụ đang đóng (MultiVault) chưa được quét."
+                        : $" {closedPages} closed extra vault page(s) (MultiVault) are not covered.";
+                }
+
+                this._purgedMessage = msg;
                 this._purgeConfirmText = string.Empty;
                 this._purgePreviewCount = null;
                 this._auditLog = this._service.LoadState().AuditLog;
@@ -258,17 +287,19 @@
         }
     }
 
-    private async Task<int> ExecuteLivePurgeAsync(bool dryRun)
+    private async Task<(int PurgedCount, int SkippedReserved, int ClosedMultiVaultPages)> ExecuteLivePurgeAsync(bool dryRun)
     {
         var purgeService = this.ServiceProvider.GetService<HNMO.GameLogic.FunMode.FunClonePurgeService>();
         var servers = this.ServiceProvider.GetService<IDictionary<int, HNMO.Interfaces.IGameServer>>();
         var persistence = this.ServiceProvider.GetService<HNMO.Persistence.IPersistenceContextProvider>();
         if (purgeService is null)
         {
-            return 0;
+            return (0, 0, 0);
         }
 
         var totalCount = 0;
+        var skippedReserved = 0;
+        var closedMultiVaultPages = 0;
         var onlineLoginNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var gameServers = servers?.Values.OfType<HNMO.GameServer.GameServer>().ToList() ?? [];
 
@@ -289,36 +320,7 @@
                         return 0;
                     }
 
-                    var invClones = p.Inventory?.ItemStorage?.Items.Where(HNMO.GameLogic.FunMode.FunCloneTag.IsFunClone).ToList() ?? [];
-                    var vaultClones = p.Vault?.ItemStorage?.Items.Where(HNMO.GameLogic.FunMode.FunCloneTag.IsFunClone).ToList() ?? [];
-                    if (dryRun)
-                    {
-                        return invClones.Count + vaultClones.Count;
-                    }
-
-                    var removedHere = 0;
-                    foreach (var item in invClones)
-                    {
-                        await p.DestroyInventoryItemAsync(item).ConfigureAwait(false);
-                        removedHere++;
-                    }
-
-                    if (p.Vault is { } vault)
-                    {
-                        foreach (var item in vaultClones)
-                        {
-                            await vault.RemoveItemAsync(item).ConfigureAwait(false);
-                            await p.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
-                            removedHere++;
-                        }
-                    }
-
-                    if (removedHere > 0)
-                    {
-                        await p.SaveProgressAsync().ConfigureAwait(false);
-                    }
-
-                    return removedHere;
+                    return await HNMO.GameLogic.FunMode.FunClonePurgeService.PurgeOnlinePlayerAsync(p, dryRun).ConfigureAwait(false);
                 }).ConfigureAwait(false);
             }
         }
@@ -332,7 +334,7 @@
 
             foreach (var accountId in candidateAccountIds)
             {
-                var (count, _) = await HNMO.GameLogic.FunMode.FunClonePurgeService.PurgeOfflineAccountWithReservationAsync(
+                var (count, skipped) = await HNMO.GameLogic.FunMode.FunClonePurgeService.PurgeOfflineAccountWithReservationAsync(
                     accountId,
                     idCtx,
                     () => persistence.CreateNewPlayerContext(null!),
@@ -340,7 +342,17 @@
                     onlineLoginNames,
                     dryRun).ConfigureAwait(false);
                 totalCount += count;
+                if (skipped)
+                {
+                    skippedReserved++;
+                }
             }
+        }
+
+        var rowBackend = this.ServiceProvider.GetService<HNMO.Persistence.IHnmoPlayerStateRowBackend>();
+        if (rowBackend is not null)
+        {
+            closedMultiVaultPages = HNMO.GameLogic.FunMode.FunClonePurgeService.CountNonEmptyMultiVaultClosedPages(rowBackend);
         }
 
         if (!dryRun && totalCount > 0)
@@ -356,7 +368,7 @@
                 DateTimeOffset.UtcNow));
         }
 
-        return totalCount;
+        return (totalCount, skippedReserved, closedMultiVaultPages);
     }
 
     private static string L(string en, string vi) =>

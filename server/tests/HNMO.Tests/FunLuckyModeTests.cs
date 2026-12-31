@@ -402,6 +402,70 @@ public sealed class FunLuckyModeTests
         });
     }
 
+    /// <summary>Verifies CountNonEmptyMultiVaultClosedPages counts closed MultiVault snapshot pages with items.</summary>
+    [Test]
+    public void MultiVaultClosedPages_CountsNonEmptySnapshots()
+    {
+        var backend = new InMemoryHnmoPlayerStateRowBackend();
+        backend.UpsertBatch(
+            [
+                new(HNMO.GameLogic.PlugIns.GameplayRules.MultiVaultPlugIn.StorageFeatureKey, "acc1:1", """{"money":0,"items":[{"group":14,"number":13}]}""", DateTime.UtcNow),
+                new(HNMO.GameLogic.PlugIns.GameplayRules.MultiVaultPlugIn.StorageFeatureKey, "acc1:2", """{"money":0,"items":[]}""", DateTime.UtcNow),
+            ],
+            []);
+
+        Assert.That(FunClonePurgeService.CountNonEmptyMultiVaultClosedPages(backend), Is.EqualTo(1));
+    }
+
+    /// <summary>Verifies PurgeOnlineStorageAsync purges clones from Account.Vault even when Player.Vault is closed (null).</summary>
+    [Test]
+    public async Task PurgeOnlinePlayerAsync_WhenVaultClosed_PurgesFromAccountVault()
+    {
+        var persistenceProvider = new HNMO.Persistence.InMemory.InMemoryPersistenceContextProvider();
+        using var inMemCtx = persistenceProvider.CreateNewContext();
+        var cloned = inMemCtx.CreateNew<Item>();
+        cloned.Serial = Guid.NewGuid();
+        var normal = inMemCtx.CreateNew<Item>();
+        normal.Serial = Guid.NewGuid();
+        FunCloneTag.Register(cloned.Serial!.Value, true, "s6", "gm", "test", DateTimeOffset.UtcNow);
+
+        var account = inMemCtx.CreateNew<Account>();
+        account.LoginName = "p_closed_vault";
+        account.Vault = inMemCtx.CreateNew<ItemStorage>();
+        account.Vault.Items.Add(cloned);
+        account.Vault.Items.Add(normal);
+
+        var persistence = new Mock<IPlayerContext>();
+        var saved = false;
+
+        var dryCount = await FunClonePurgeService.PurgeOnlineStorageAsync(
+            [],
+            openVault: null,
+            account.Vault.Items,
+            persistence.Object,
+            _ => ValueTask.CompletedTask,
+            () => { saved = true; return ValueTask.FromResult(true); },
+            dryRun: true);
+        Assert.That(dryCount, Is.EqualTo(1));
+
+        var purged = await FunClonePurgeService.PurgeOnlineStorageAsync(
+            [],
+            openVault: null,
+            account.Vault.Items,
+            persistence.Object,
+            _ => ValueTask.CompletedTask,
+            () => { saved = true; return ValueTask.FromResult(true); },
+            dryRun: false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(purged, Is.EqualTo(1));
+            Assert.That(saved, Is.True);
+            Assert.That(account.Vault.Items, Has.Count.EqualTo(1));
+            Assert.That(account.Vault.Items.Single(), Is.SameAs(normal));
+            persistence.Verify(c => c.DeleteAsync(cloned), Times.Once);
+        });
+    }
+
     private static Item MakeClassicSword()
         => new() { Serial = Guid.NewGuid(), Definition = new ItemDefinition { Group = 0, Number = 5 }, Level = 9 };
 

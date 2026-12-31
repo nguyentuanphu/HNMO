@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.PlugIns.GameplayRules;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 
@@ -259,5 +260,95 @@ public sealed class FunClonePurgeService
                 await loginServer.ReleaseAccountReservationAsync(loginName, reservationId).ConfigureAwait(false);
             }
         }
+    }
+
+    /// <summary>
+    /// Counts or purges <c>[Fun/Clone]</c> items for an online player's inventory and account vault
+    /// (supporting both open <see cref="Player.Vault"/> and closed <see cref="Account.Vault"/>).
+    /// </summary>
+    /// <param name="player">The online player (must be called inside <c>RunPersistenceExclusiveAsync</c>).</param>
+    /// <param name="dryRun">When <see langword="true"/>, counts without mutating.</param>
+    /// <returns>Number of cloned items found or purged.</returns>
+    public static async Task<int> PurgeOnlinePlayerAsync(Player player, bool dryRun)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        return await PurgeOnlineStorageAsync(
+            player.Inventory?.ItemStorage?.Items,
+            player.Vault,
+            player.Account?.Vault?.Items,
+            player.PersistenceContext,
+            item => player.DestroyInventoryItemAsync(item),
+            () => player.SaveProgressAsync(),
+            dryRun).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Counts or purges <c>[Fun/Clone]</c> items across online inventory and open or closed account vault.
+    /// </summary>
+    internal static async Task<int> PurgeOnlineStorageAsync(
+        ICollection<Item>? inventoryItems,
+        IStorage? openVault,
+        ICollection<Item>? closedAccountVaultItems,
+        IPlayerContext persistenceContext,
+        Func<Item, ValueTask> destroyInventoryItemAsync,
+        Func<ValueTask<bool>> saveProgressAsync,
+        bool dryRun)
+    {
+        var invClones = inventoryItems?.Where(FunCloneTag.IsFunClone).ToList() ?? [];
+        var vaultItems = openVault?.ItemStorage?.Items ?? closedAccountVaultItems;
+        var vaultClones = vaultItems?.Where(FunCloneTag.IsFunClone).ToList() ?? [];
+
+        if (dryRun)
+        {
+            return invClones.Count + vaultClones.Count;
+        }
+
+        var removedHere = 0;
+        foreach (var item in invClones)
+        {
+            await destroyInventoryItemAsync(item).ConfigureAwait(false);
+            removedHere++;
+        }
+
+        if (openVault is not null)
+        {
+            foreach (var item in vaultClones)
+            {
+                await openVault.RemoveItemAsync(item).ConfigureAwait(false);
+                await persistenceContext.DeleteAsync(item).ConfigureAwait(false);
+                removedHere++;
+            }
+        }
+        else if (closedAccountVaultItems is not null)
+        {
+            foreach (var item in vaultClones)
+            {
+                if (closedAccountVaultItems.Remove(item))
+                {
+                    await persistenceContext.DeleteAsync(item).ConfigureAwait(false);
+                    removedHere++;
+                }
+            }
+        }
+
+        if (removedHere > 0)
+        {
+            await saveProgressAsync().ConfigureAwait(false);
+        }
+
+        return removedHere;
+    }
+
+    /// <summary>
+    /// Counts non-empty closed additional vault pages (<see cref="MultiVaultPlugIn.StorageFeatureKey"/>),
+    /// because serialized <see cref="MultiVaultItemSnapshot"/> rows do not retain item serials.
+    /// </summary>
+    /// <param name="backend">The player-state row backend.</param>
+    /// <returns>Number of non-empty closed additional vault pages.</returns>
+    public static int CountNonEmptyMultiVaultClosedPages(IHnmoPlayerStateRowBackend backend)
+    {
+        ArgumentNullException.ThrowIfNull(backend);
+        return backend.LoadAll(MultiVaultPlugIn.StorageFeatureKey)
+            .Count(r => !string.IsNullOrWhiteSpace(r.PayloadJson) && r.PayloadJson.Contains("\"items\":[{", StringComparison.Ordinal));
     }
 }
