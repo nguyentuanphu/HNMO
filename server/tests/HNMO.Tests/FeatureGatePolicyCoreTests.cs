@@ -1025,6 +1025,58 @@ public class FeatureGatePolicyCoreTests
         Assert.That(postTtl.IsFeatureAllowed("studio-content:arena"), Is.False);
     }
 
+    /// <summary>
+    /// Verifies <see cref="DeveloperHub.EvaluateFeaturePolicy"/> serves from memory within the 500 ms cache window
+    /// without touching the file, still applies Hub switch-offs immediately, and re-checks file time/size/existence
+    /// after the cache window expires so removed or changed files never open gated features.
+    /// </summary>
+    [Test]
+    public async Task EvaluateFeaturePolicy_UsesMemoryWithinCacheWindow_AppliesHubSwitchOffImmediately_AndChecksTimeSizeAfterAsync()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var (priv, pubPem) = CreateEd25519KeyPair();
+        DeveloperHub.SetTestFeaturePolicyPublicKeyPem(pubPem);
+        Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "https://hub.example.test");
+
+        var policy1 = SignFeaturePolicy(
+            priv,
+            DeveloperHub.MachineId,
+            revision: 1,
+            issuedAt: now.AddMinutes(-5),
+            expiresAt: now.AddDays(7),
+            enforceFeatureGates: true,
+            globalDisable: [],
+            enabledFeatures: ["payments-vip:vip"],
+            disabledFeatures: []);
+        DeveloperHub.RememberFolderLimits(new JsonObject { ["featurePolicy"] = JsonNode.Parse(policy1) }, now.UtcDateTime, now);
+
+        // Prime cache.
+        var primed = DeveloperHub.EvaluateFeaturePolicy();
+        Assert.That(primed.IsFeatureAllowed("payments-vip:vip"), Is.True);
+
+        // Within 500 ms, Hub switch-off (RememberFolderLimits) must take effect immediately.
+        var policy2 = SignFeaturePolicy(
+            priv,
+            DeveloperHub.MachineId,
+            revision: 2,
+            issuedAt: now.AddMinutes(-4),
+            expiresAt: now.AddDays(7),
+            enforceFeatureGates: true,
+            globalDisable: [],
+            enabledFeatures: [],
+            disabledFeatures: ["payments-vip:vip"]);
+        DeveloperHub.RememberFolderLimits(new JsonObject { ["featurePolicy"] = JsonNode.Parse(policy2) }, now.UtcDateTime, now);
+        var switchedOff = DeveloperHub.EvaluateFeaturePolicy();
+        Assert.That(switchedOff.IsFeatureAllowed("payments-vip:vip"), Is.False);
+
+        // Wait past 500 ms TTL, then delete the state file -> must not open gated feature.
+        await Task.Delay(600).ConfigureAwait(false);
+        File.Delete(DeveloperHub.StateFile!);
+        var afterDelete = DeveloperHub.EvaluateFeaturePolicy();
+        Assert.That(afterDelete.Status, Is.EqualTo(FeaturePolicyStatus.Missing));
+        Assert.That(afterDelete.IsVerified, Is.False);
+    }
+
     private static (Ed25519PrivateKeyParameters PrivateKey, byte[] PublicKeyPem) CreateEd25519KeyPair()
     {
         var gen = new Ed25519KeyPairGenerator();

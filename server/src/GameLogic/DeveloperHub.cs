@@ -468,6 +468,8 @@ public static partial class DeveloperHub
         string legacyMachineId;
         long epochBefore;
         bool fileExists = false;
+        long fileLength = -1L;
+        DateTime fileLastWriteUtc = DateTime.MinValue;
         byte[]? fileBytes = null;
         bool fileReadSucceeded = false;
 
@@ -478,45 +480,56 @@ public static partial class DeveloperHub
             legacyMachineId = LegacyMachineId;
             epochBefore = Volatile.Read(ref _policyCacheEpoch);
 
+            if (useSharedCache
+                && _cachedFeaturePolicy is { } fastCached
+                && fastCached.Epoch == epochBefore
+                && utcOffset <= fastCached.ValidUntilUtc
+                && string.Equals(fastCached.StateFile, file, StringComparison.Ordinal)
+                && string.Equals(fastCached.MachineId, machineId, StringComparison.Ordinal)
+                && string.Equals(fastCached.LegacyMachineId, legacyMachineId, StringComparison.Ordinal)
+                && ReferenceEquals(fastCached.TestKeyPem, overridePem))
+            {
+                return fastCached.State;
+            }
+
             if (file is null)
             {
-                if (useSharedCache
-                    && _cachedFeaturePolicy is { StateFile: null } cached
-                    && cached.Epoch == epochBefore
-                    && utcOffset <= cached.ValidUntilUtc
-                    && string.Equals(cached.MachineId, machineId, StringComparison.Ordinal)
-                    && string.Equals(cached.LegacyMachineId, legacyMachineId, StringComparison.Ordinal)
-                    && ReferenceEquals(cached.TestKeyPem, overridePem))
-                {
-                    return cached.State;
-                }
-
                 state = _memoryState ??= new DeveloperHubState();
             }
             else
             {
                 try
                 {
-                    fileExists = File.Exists(file);
+                    var info = new FileInfo(file);
+                    fileExists = info.Exists;
+                    if (fileExists)
+                    {
+                        fileLength = info.Length;
+                        fileLastWriteUtc = info.LastWriteTimeUtc;
+                    }
+
+                    if (useSharedCache
+                        && _cachedFeaturePolicy is { } cached
+                        && cached.Epoch == epochBefore
+                        && string.Equals(cached.StateFile, file, StringComparison.Ordinal)
+                        && cached.FileExists == fileExists
+                        && (!fileExists || (cached.FileLength == fileLength && cached.FileLastWriteTimeUtc == fileLastWriteUtc && cached.FileBytes is not null))
+                        && string.Equals(cached.MachineId, machineId, StringComparison.Ordinal)
+                        && string.Equals(cached.LegacyMachineId, legacyMachineId, StringComparison.Ordinal)
+                        && ReferenceEquals(cached.TestKeyPem, overridePem)
+                        && IsCachedStateStillTimeValid(cached.State, utcOffset))
+                    {
+                        var refreshedUntil = ComputePolicyValidUntil(cached.State, utcOffset);
+                        _cachedFeaturePolicy = cached with { ValidUntilUtc = refreshedUntil };
+                        return cached.State;
+                    }
+
                     if (fileExists)
                     {
                         fileBytes = File.ReadAllBytes(file);
                     }
 
                     fileReadSucceeded = true;
-                    if (useSharedCache
-                        && _cachedFeaturePolicy is { } cached
-                        && cached.Epoch == epochBefore
-                        && utcOffset <= cached.ValidUntilUtc
-                        && string.Equals(cached.StateFile, file, StringComparison.Ordinal)
-                        && cached.FileExists == fileExists
-                        && (!fileExists || (cached.FileBytes is not null && fileBytes.AsSpan().SequenceEqual(cached.FileBytes)))
-                        && string.Equals(cached.MachineId, machineId, StringComparison.Ordinal)
-                        && string.Equals(cached.LegacyMachineId, legacyMachineId, StringComparison.Ordinal)
-                        && ReferenceEquals(cached.TestKeyPem, overridePem))
-                    {
-                        return cached.State;
-                    }
 
                     if (!fileExists)
                     {
@@ -610,20 +623,7 @@ public static partial class DeveloperHub
 
         if (useSharedCache && (file is null || fileReadSucceeded))
         {
-            var maxValidUntil = utcOffset.AddMilliseconds(500);
-            var validUntil = effective.Status == HNMO.Security.Core.FeaturePolicyStatus.Valid && effective.ExpiresAt is { } exp
-                ? (exp <= utcOffset ? utcOffset.AddTicks(-1) : (exp <= maxValidUntil ? exp.AddTicks(-1) : maxValidUntil))
-                : maxValidUntil;
-            if (effective.SeasonSwitches is { Count: > 0 } seasonSwitches)
-            {
-                for (int i = 0; i < seasonSwitches.Count; i++)
-                {
-                    if (seasonSwitches[i].Until is { } until && until > utcOffset && until <= validUntil)
-                    {
-                        validUntil = until.AddTicks(-1);
-                    }
-                }
-            }
+            var validUntil = ComputePolicyValidUntil(effective, utcOffset);
 
             lock (StateLock)
             {
@@ -637,6 +637,8 @@ public static partial class DeveloperHub
                         epochBefore,
                         file,
                         fileExists,
+                        fileLength,
+                        fileLastWriteUtc,
                         fileBytes,
                         machineId,
                         legacyMachineId,
@@ -648,6 +650,49 @@ public static partial class DeveloperHub
         }
 
         return effective;
+    }
+
+    private static bool IsCachedStateStillTimeValid(HNMO.Integrity.EffectiveFeaturePolicyState effective, DateTimeOffset utcOffset)
+    {
+        if (effective.Status == HNMO.Security.Core.FeaturePolicyStatus.Valid
+            && effective.ExpiresAt is { } exp
+            && exp <= utcOffset)
+        {
+            return false;
+        }
+
+        if (effective.SeasonSwitches is { Count: > 0 } seasonSwitches)
+        {
+            for (int i = 0; i < seasonSwitches.Count; i++)
+            {
+                if (seasonSwitches[i].Until is { } until && until <= utcOffset)
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private static DateTimeOffset ComputePolicyValidUntil(HNMO.Integrity.EffectiveFeaturePolicyState effective, DateTimeOffset utcOffset)
+    {
+        var maxValidUntil = utcOffset.AddMilliseconds(500);
+        var validUntil = effective.Status == HNMO.Security.Core.FeaturePolicyStatus.Valid && effective.ExpiresAt is { } exp
+            ? (exp <= utcOffset ? utcOffset.AddTicks(-1) : (exp <= maxValidUntil ? exp.AddTicks(-1) : maxValidUntil))
+            : maxValidUntil;
+        if (effective.SeasonSwitches is { Count: > 0 } seasonSwitches)
+        {
+            for (int i = 0; i < seasonSwitches.Count; i++)
+            {
+                if (seasonSwitches[i].Until is { } until && until > utcOffset && until <= validUntil)
+                {
+                    validUntil = until.AddTicks(-1);
+                }
+            }
+        }
+
+        return validUntil;
     }
 
     /// <summary>Gets a value indicating whether a licence file's licence was withdrawn by the developer.</summary>
@@ -1507,6 +1552,8 @@ public static partial class DeveloperHub
         long Epoch,
         string? StateFile,
         bool FileExists,
+        long FileLength,
+        DateTime FileLastWriteUtc,
         byte[]? FileBytes,
         string MachineId,
         string LegacyMachineId,
