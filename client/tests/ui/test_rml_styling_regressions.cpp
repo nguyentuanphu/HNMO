@@ -1708,8 +1708,8 @@ TEST_CASE("EN+VI desktop QC fixes prevent overflow, clipping, tofu glyphs, and o
 
     // Classic & Legacy character sheet: widened stat boxes, high-contrast Points plate, and bounded servername fit.
     const std::string classicCharRcss = UI::Tests::ReadFile(root / "themes" / "classic" / "character_info.rcss");
-    CHECK(classicCharRcss.find("width: 106px;") != std::string::npos);
-    CHECK(classicCharRcss.find("calc(100px * var(--root-scale))") != std::string::npos);
+    CHECK(classicCharRcss.find("width: 134px;") != std::string::npos);
+    CHECK(classicCharRcss.find("calc(158px * var(--root-scale))") != std::string::npos);
     CHECK(classicCharRcss.find("background-color: #1e6ec8;") == std::string::npos);
     const std::string legacyCharRcss = UI::Tests::ReadFile(root / "themes" / "legacy" / "character_info.rcss");
     CHECK(legacyCharRcss.find("width: calc(158px * var(--root-scale));") != std::string::npos);
