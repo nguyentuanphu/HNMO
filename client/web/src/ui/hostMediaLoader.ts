@@ -8,7 +8,7 @@ function isSafeBrandAssetUrl(url: string): boolean {
   if (
     !url
     || url.includes('..')
-    || /[?#\\<>"'\s]/.test(url)
+    || /[?#\\<>"'()\s]/.test(url)
   ) {
     return false;
   }
@@ -73,15 +73,20 @@ export async function loadVerifiedBrandPack(
     const assets: HostBrandAsset[] = [];
     if (Array.isArray(body.assets)) {
       for (const item of body.assets) {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) {
+          return null;
+        }
+        const sha256 = typeof item.sha256 === 'string' ? item.sha256 : '';
         if (
-          typeof item?.slot === 'string'
-          && typeof item?.url === 'string'
+          typeof item.slot === 'string'
+          && typeof item.url === 'string'
           && isSafeBrandAssetUrl(item.url)
+          && (sha256 === '' || /^[0-9a-fA-F]+$/.test(sha256))
         ) {
           assets.push({
             slot: item.slot,
             url: item.url,
-            sha256: typeof item.sha256 === 'string' ? item.sha256 : '',
+            sha256,
           });
         }
       }

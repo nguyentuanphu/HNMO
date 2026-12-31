@@ -258,6 +258,10 @@
       "kind": "helper",
       "note": "HD character, wing, and skill visuals tier profile and fallback helper."
     },
+    "hostMediaLoader.ts": {
+      "kind": "helper",
+      "note": "Fail-closed loader for Hub-hosted brand studio pictures and name (HNMO-BRAND-PACK-V1)."
+    },
     "hnmoPanel.ts": {
       "kind": "helper",
       "note": "Shared HNMO panel shell"

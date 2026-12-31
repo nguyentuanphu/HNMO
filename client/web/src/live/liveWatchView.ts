@@ -9,7 +9,6 @@ import type { TerrainMesh } from '../terrain.js';
 import { createWorld, drawsGround, loadWorldData, objectMatrix, restingBones, skyColor, updateIndoorFade, mapName, type IndoorFade, type WorldData } from '../world.js';
 import { loopKeyCount, setKtx2Renderer } from '../bmd.js';
 import { setSeason, type SeasonKey } from '../dataRoot.js';
-import { applyMapOverrideToWorldData, loadVerifiedMapOverride } from '../ui/hostMediaLoader.js';
 import type { Connection } from '../net/connection.js';
 import { OnlineWorld, type Hero } from '../game/online.js';
 import { cellCenter, type Character } from '../game/characters.js';
@@ -212,8 +211,6 @@ export class LiveWatchView {
     const report = (progress: number): void => this.options.onProgress(map, progress);
     report(0);
     const data = await loadWorldData(map);
-    const mapOverride = await loadVerifiedMapOverride(map, (this.options as { season?: string }).season ?? 's6');
-    if (mapOverride) applyMapOverrideToWorldData(data, mapOverride);
     const world = await createWorld(data, FOG, (progress) => report(progress));
     const bones = await restingBones(data, glowBoneTypes(map));
     if (this.worldGroup) this.root.remove(this.worldGroup);

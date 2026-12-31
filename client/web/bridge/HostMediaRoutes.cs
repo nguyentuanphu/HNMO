@@ -229,7 +229,7 @@ internal static class HostMediaRoutes
                 {
                     if (item.ValueKind != JsonValueKind.Object)
                     {
-                        continue;
+                        return null;
                     }
 
                     var slot = item.TryGetProperty("slot", out var slotEl) && slotEl.ValueKind == JsonValueKind.String ? slotEl.GetString() : null;
@@ -240,6 +240,7 @@ internal static class HostMediaRoutes
                         || !IsSafeBrandAssetUrl(url)
                         || string.IsNullOrWhiteSpace(sha256)
                         || sha256.Length != 64
+                        || !sha256.All(Uri.IsHexDigit)
                         || bytes <= 0)
                     {
                         return null;
@@ -280,7 +281,7 @@ internal static class HostMediaRoutes
     {
         if (string.IsNullOrWhiteSpace(url)
             || url.Contains("..", StringComparison.Ordinal)
-            || url.IndexOfAny(['?', '#', '\\', '<', '>', '"', '\'', ' ', '\t', '\r', '\n']) >= 0
+            || url.IndexOfAny(['?', '#', '\\', '<', '>', '"', '\'', '(', ')', ' ', '\t', '\r', '\n']) >= 0
             || !Uri.TryCreate(url, UriKind.Absolute, out var uri))
         {
             return false;

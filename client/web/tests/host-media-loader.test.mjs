@@ -47,4 +47,24 @@ test('loadVerifiedBrandPack filters untrusted URLs and applyBrandPackToDocument 
   applyBrandPackToDocument(on, fakeDoc);
   assert.equal(fakeDoc.title, 'HNMO Host');
   assert.equal(props.get('--hnmo-brand-logo'), 'url("https://download.hnmo.au/brand/logo.png")');
+
+  const nonObjectAsset = await loadVerifiedBrandPack(async () => new Response(
+    JSON.stringify({ enabled: true, serverName: 'HNMO Host', assets: ['bad-entry'] }),
+    { status: 200 },
+  ));
+  assert.equal(nonObjectAsset, null);
+
+  const parensAndBadHex = await loadVerifiedBrandPack(async () => new Response(
+    JSON.stringify({
+      enabled: true,
+      serverName: 'HNMO Host',
+      assets: [
+        { slot: 'logo', url: 'https://download.hnmo.au/brand/a(1).png', sha256: 'abcd' },
+        { slot: 'web_bg', url: 'https://download.hnmo.au/brand/bg.png', sha256: 'zzzz' },
+      ],
+    }),
+    { status: 200 },
+  ));
+  assert.ok(parensAndBadHex);
+  assert.equal(parensAndBadHex.assets.length, 0);
 });
