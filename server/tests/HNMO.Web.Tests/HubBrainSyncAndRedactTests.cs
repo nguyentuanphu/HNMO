@@ -166,15 +166,17 @@ public sealed class HubBrainSyncAndRedactTests
             Assert.That(cut.Find("#hub-brain-presets-list").TextContent, Does.Contain("s6.3"));
             Assert.That(cut.Find("#hub-brain-presets-list").TextContent, Does.Not.Contain("Season 9 Only"));
 
-            // Step 1: Click Apply opens side-by-side preview without mutating config yet
+            // Step 1: Click Apply opens side-by-side preview with plain-word labels without mutating config yet
             await cut.Find("#hub-brain-preset-apply-weekend-x5").ClickAsync();
-            Assert.That(cut.Find("#hub-brain-preset-preview").TextContent, Does.Contain("rates.exp_multiplier"));
+            Assert.That(cut.Find("#hub-brain-preset-preview").TextContent, Does.Contain("Experience rate"));
+            Assert.That(cut.Find("#hub-brain-preset-preview").TextContent, Does.Not.Contain("rates.exp_multiplier"));
             Assert.That(config.ExperienceRate, Is.EqualTo(1.0f));
 
             // Step 2: Confirm Apply updates config and persists rollback snapshot to disk
             await cut.Find("#hub-brain-preset-confirm-apply-btn").ClickAsync();
             Assert.That(config.ExperienceRate, Is.EqualTo(5.0f));
             Assert.That(config.MaximumLevel, Is.EqualTo(350));
+            Assert.That(cut.Find("#hub-brain-preset-status").TextContent, Does.Contain("immediately without a server restart"));
             Assert.That(saveCount, Is.EqualTo(1));
             Assert.That(System.IO.File.Exists(HubBrainSyncClient.GetRollbackFilePath(tempDir, "s6.3")), Is.True);
 
@@ -192,7 +194,7 @@ public sealed class HubBrainSyncAndRedactTests
             await cut2.Find("#hub-brain-preset-rollback-btn").ClickAsync();
             Assert.That(config.ExperienceRate, Is.EqualTo(7.5f));
             Assert.That(config.MaximumLevel, Is.EqualTo(400));
-            Assert.That(cut2.Find("#hub-brain-preset-status").TextContent, Does.Contain("rates.exp_multiplier"));
+            Assert.That(cut2.Find("#hub-brain-preset-status").TextContent, Does.Contain("Experience rate"));
             Assert.That(saveCount, Is.EqualTo(2));
         }
         finally
@@ -273,6 +275,49 @@ public sealed class HubBrainSyncAndRedactTests
         Assert.That(config.ShouldDropMoney, Is.True);
     }
 
+    [TestCase("s6", "Weekend x5")]
+    [TestCase("s9", "Season 9 Only")]
+    [TestCase("arena", "Arena Rush")]
+    [TestCase("classic", "Classic 0.97d")]
+    public void HubBrainStatus_FiltersPresetsByRunningSeason_AndOffersNothingForUnknownSeason(string season, string expectedTitle)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var policy = new EffectiveFeaturePolicyState(
+            FeaturePolicyStatus.Valid,
+            IsVerified: true,
+            EnforceFeatureGates: false,
+            GlobalDisable: [],
+            EnabledFeatures: [HubBrainSyncClient.PresetLibraryFeatureId],
+            DisabledFeatures: [],
+            Revision: 1,
+            IssuedAt: now.AddMinutes(-5),
+            ExpiresAt: now.AddDays(1),
+            Message: "ok");
+
+        var tempFile = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hb-s-{Guid.NewGuid():N}.json");
+        try
+        {
+            var client = new HubBrainSyncClient(() => policy, () => "https://hnmo.au", new RecordingPresetsHandler());
+            using var ctx = new Bunit.BunitContext();
+            ctx.Services.AddSingleton<NavigationHistory>();
+            ctx.Services.AddSingleton(new HubBrainLaunchpadService(tempFile));
+            ctx.Services.AddSingleton(client);
+
+            var cut = ctx.Render<HubBrainStatus>(p => p.Add(x => x.CurrentRealm, season));
+            Assert.That(cut.Find("#hub-brain-presets-list").TextContent, Does.Contain(expectedTitle));
+
+            var unknownCut = ctx.Render<HubBrainStatus>(p => p.Add(x => x.CurrentRealm, "unknown-season"));
+            Assert.That(unknownCut.FindAll("#hub-brain-presets-card"), Is.Empty);
+        }
+        finally
+        {
+            if (System.IO.File.Exists(tempFile))
+            {
+                System.IO.File.Delete(tempFile);
+            }
+        }
+    }
+
     private sealed class NeverAnsweringHandler : HttpMessageHandler
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -314,6 +359,26 @@ public sealed class HubBrainSyncAndRedactTests
                           "realm": "s9",
                           "settingsPatch": {
                             "rates.exp_multiplier": 10
+                          }
+                        },
+                        {
+                          "presetId": "p3",
+                          "slug": "arena-rush",
+                          "title": { "en": "Arena Rush", "vi": "Đấu trường nhanh" },
+                          "description": { "en": "Arena", "vi": "Arena" },
+                          "realm": "arena",
+                          "settingsPatch": {
+                            "rates.exp_multiplier": 20
+                          }
+                        },
+                        {
+                          "presetId": "p4",
+                          "slug": "classic-97",
+                          "title": { "en": "Classic 0.97d", "vi": "Classic 0.97d" },
+                          "description": { "en": "Classic", "vi": "Classic" },
+                          "realm": "classic",
+                          "settingsPatch": {
+                            "rates.exp_multiplier": 2
                           }
                         }
                       ]

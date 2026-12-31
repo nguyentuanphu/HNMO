@@ -105,7 +105,7 @@ public sealed partial class HubBrainSyncClient
         IReadOnlyList<string> UnknownOrInvalidKeys);
 
     /// <summary>Single setting diff shown before applying a preset.</summary>
-    public sealed record HubPresetDiffRow(string Key, string OldValue, string NewValue);
+    public sealed record HubPresetDiffRow(string Key, string LabelEn, string LabelVi, string OldValue, string NewValue);
 
     /// <summary>Result of validating and applying a Hub preset.</summary>
     public sealed record HubPresetApplyResult(
@@ -219,7 +219,7 @@ public sealed partial class HubBrainSyncClient
         return ok ? parsed : null;
     }
 
-    /// <summary>Normalizes a season identifier (<c>s6</c>/<c>s6.3</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>).</summary>
+    /// <summary>Normalizes a season identifier (<c>s6</c>/<c>s6.3</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>); returns empty for unknown.</summary>
     public static string NormalizeRealmKey(string? realm)
     {
         var trimmed = (realm ?? string.Empty).Trim().ToLowerInvariant();
@@ -229,9 +229,26 @@ public sealed partial class HubBrainSyncClient
             "s9" or "season9" => "s9",
             "arena" => "arena",
             "classic" => "classic",
-            _ => trimmed,
+            _ => string.Empty,
         };
     }
+
+    /// <summary>Returns plain-word EN/VI display names for a preset setting key.</summary>
+    public static (string En, string Vi) GetSettingDisplayName(string key) => key switch
+    {
+        "rates.exp_multiplier" => ("Experience rate", "Tỷ lệ kinh nghiệm (EXP)"),
+        "rates.master_exp_multiplier" => ("Master experience rate", "Tỷ lệ kinh nghiệm Master"),
+        "rates.maximum_level" => ("Maximum level", "Cấp tối đa"),
+        "rates.maximum_master_level" => ("Maximum master level", "Cấp Master tối đa"),
+        "drops.excellent_item_drop_level_delta" => ("Excellent drop level gap", "Chênh lệch cấp rơi đồ Hoàn Hảo"),
+        "drops.excellent_drop_level_bonus" => ("Excellent level bonus", "Cấp cộng đồ Hoàn Hảo"),
+        "drops.ancient_drop_level_bonus" => ("Ancient level bonus", "Cấp cộng đồ Thần"),
+        "drops.should_drop_money" => ("Drop Zen", "Rơi Zen"),
+        "drops.item_drop_duration_seconds" => ("Item ground duration (s)", "Thời gian vật phẩm trên đất (giây)"),
+        "drops.money_drop_duration_seconds" => ("Zen ground duration (s)", "Thời gian Zen trên đất (giây)"),
+        "drops.maximum_item_option_level_drop" => ("Max item option level", "Cấp dòng tối đa khi rơi"),
+        _ => (key, key),
+    };
 
     /// <summary>Builds a side-by-side preview of old and new values before applying <paramref name="preset"/>.</summary>
     public static IReadOnlyList<HubPresetDiffRow> PreviewPresetDiff(GameConfiguration config, HubPresetEntry preset)
@@ -240,28 +257,34 @@ public sealed partial class HubBrainSyncClient
         ArgumentNullException.ThrowIfNull(preset);
 
         var rows = new List<HubPresetDiffRow>();
+        void AddRow(string key, string oldVal, string newVal)
+        {
+            var (en, vi) = GetSettingDisplayName(key);
+            rows.Add(new(key, en, vi, oldVal, newVal));
+        }
+
         if (preset.NumericPatch.TryGetValue("rates.exp_multiplier", out var exp))
-            rows.Add(new("rates.exp_multiplier", config.ExperienceRate.ToString(CultureInfo.InvariantCulture), exp.ToString(CultureInfo.InvariantCulture)));
+            AddRow("rates.exp_multiplier", config.ExperienceRate.ToString(CultureInfo.InvariantCulture), exp.ToString(CultureInfo.InvariantCulture));
         if (preset.NumericPatch.TryGetValue("rates.master_exp_multiplier", out var mexp))
-            rows.Add(new("rates.master_exp_multiplier", config.MasterExperienceRate.ToString(CultureInfo.InvariantCulture), mexp.ToString(CultureInfo.InvariantCulture)));
+            AddRow("rates.master_exp_multiplier", config.MasterExperienceRate.ToString(CultureInfo.InvariantCulture), mexp.ToString(CultureInfo.InvariantCulture));
         if (preset.NumericPatch.TryGetValue("rates.maximum_level", out var maxLvl))
-            rows.Add(new("rates.maximum_level", config.MaximumLevel.ToString(CultureInfo.InvariantCulture), maxLvl.ToString(CultureInfo.InvariantCulture)));
+            AddRow("rates.maximum_level", config.MaximumLevel.ToString(CultureInfo.InvariantCulture), maxLvl.ToString(CultureInfo.InvariantCulture));
         if (preset.NumericPatch.TryGetValue("rates.maximum_master_level", out var maxMaster))
-            rows.Add(new("rates.maximum_master_level", config.MaximumMasterLevel.ToString(CultureInfo.InvariantCulture), maxMaster.ToString(CultureInfo.InvariantCulture)));
+            AddRow("rates.maximum_master_level", config.MaximumMasterLevel.ToString(CultureInfo.InvariantCulture), maxMaster.ToString(CultureInfo.InvariantCulture));
         if (preset.NumericPatch.TryGetValue("drops.excellent_item_drop_level_delta", out var excDelta))
-            rows.Add(new("drops.excellent_item_drop_level_delta", config.ExcellentItemDropLevelDelta.ToString(CultureInfo.InvariantCulture), excDelta.ToString(CultureInfo.InvariantCulture)));
+            AddRow("drops.excellent_item_drop_level_delta", config.ExcellentItemDropLevelDelta.ToString(CultureInfo.InvariantCulture), excDelta.ToString(CultureInfo.InvariantCulture));
         if (preset.NumericPatch.TryGetValue("drops.excellent_drop_level_bonus", out var excBonus))
-            rows.Add(new("drops.excellent_drop_level_bonus", config.ExcellentDropLevelBonus.ToString(CultureInfo.InvariantCulture), excBonus.ToString(CultureInfo.InvariantCulture)));
+            AddRow("drops.excellent_drop_level_bonus", config.ExcellentDropLevelBonus.ToString(CultureInfo.InvariantCulture), excBonus.ToString(CultureInfo.InvariantCulture));
         if (preset.NumericPatch.TryGetValue("drops.ancient_drop_level_bonus", out var ancBonus))
-            rows.Add(new("drops.ancient_drop_level_bonus", config.AncientDropLevelBonus.ToString(CultureInfo.InvariantCulture), ancBonus.ToString(CultureInfo.InvariantCulture)));
+            AddRow("drops.ancient_drop_level_bonus", config.AncientDropLevelBonus.ToString(CultureInfo.InvariantCulture), ancBonus.ToString(CultureInfo.InvariantCulture));
         if (preset.BoolPatch.TryGetValue("drops.should_drop_money", out var dropMoney))
-            rows.Add(new("drops.should_drop_money", config.ShouldDropMoney.ToString(), dropMoney.ToString()));
+            AddRow("drops.should_drop_money", config.ShouldDropMoney.ToString(), dropMoney.ToString());
         if (preset.NumericPatch.TryGetValue("drops.item_drop_duration_seconds", out var itemDur))
-            rows.Add(new("drops.item_drop_duration_seconds", ((int)config.ItemDropDuration.TotalSeconds).ToString(CultureInfo.InvariantCulture), itemDur.ToString(CultureInfo.InvariantCulture)));
+            AddRow("drops.item_drop_duration_seconds", ((int)config.ItemDropDuration.TotalSeconds).ToString(CultureInfo.InvariantCulture), itemDur.ToString(CultureInfo.InvariantCulture));
         if (preset.NumericPatch.TryGetValue("drops.money_drop_duration_seconds", out var moneyDur))
-            rows.Add(new("drops.money_drop_duration_seconds", ((int)config.MoneyDropDuration.TotalSeconds).ToString(CultureInfo.InvariantCulture), moneyDur.ToString(CultureInfo.InvariantCulture)));
+            AddRow("drops.money_drop_duration_seconds", ((int)config.MoneyDropDuration.TotalSeconds).ToString(CultureInfo.InvariantCulture), moneyDur.ToString(CultureInfo.InvariantCulture));
         if (preset.NumericPatch.TryGetValue("drops.maximum_item_option_level_drop", out var maxOpt))
-            rows.Add(new("drops.maximum_item_option_level_drop", config.MaximumItemOptionLevelDrop.ToString(CultureInfo.InvariantCulture), maxOpt.ToString(CultureInfo.InvariantCulture)));
+            AddRow("drops.maximum_item_option_level_drop", config.MaximumItemOptionLevelDrop.ToString(CultureInfo.InvariantCulture), maxOpt.ToString(CultureInfo.InvariantCulture));
         return rows;
     }
 
@@ -427,8 +450,8 @@ public sealed partial class HubBrainSyncClient
         return new HubPresetApplyResult(
             true,
             "applied",
-            $"Applied preset '{preset.TitleEn}'. You can go back to restore your previous settings.",
-            $"Đã áp dụng preset '{preset.TitleVi}'. Bạn có thể bấm Quay lại để khôi phục cài đặt cũ.",
+            $"Applied preset '{preset.TitleEn}'. Changes take effect immediately without a server restart; you can go back to restore your previous settings.",
+            $"Đã áp dụng preset '{preset.TitleVi}'. Thay đổi có hiệu lực ngay lập tức không cần khởi động lại server; bạn có thể bấm Quay lại để khôi phục cài đặt cũ.",
             snapshot);
     }
 
@@ -557,21 +580,22 @@ public sealed partial class HubBrainSyncClient
 
         if (skipped.Count > 0)
         {
-            var skippedText = string.Join(", ", skipped);
+            var skippedEn = string.Join(", ", skipped.Select(k => GetSettingDisplayName(k).En));
+            var skippedVi = string.Join(", ", skipped.Select(k => GetSettingDisplayName(k).Vi));
             return new HubPresetRollbackResult(
                 restored.Count > 0,
                 restored,
                 skipped,
-                $"Kept manually edited settings ({skippedText}) without overwriting them; restored {restored.Count} unchanged setting(s).",
-                $"Đã giữ nguyên các mục bạn tự chỉnh sau khi áp dụng ({skippedText}) và khôi phục {restored.Count} mục còn lại.");
+                $"Kept manually edited settings ({skippedEn}) without overwriting them; restored {restored.Count} unchanged setting(s) immediately (no restart needed).",
+                $"Đã giữ nguyên các mục bạn tự chỉnh sau khi áp dụng ({skippedVi}) và khôi phục ngay {restored.Count} mục còn lại (không cần khởi động lại).");
         }
 
         return new HubPresetRollbackResult(
             true,
             restored,
             skipped,
-            "Restored previous settings.",
-            "Đã khôi phục cài đặt cũ.");
+            "Restored previous settings. Changes take effect immediately without a server restart.",
+            "Đã khôi phục cài đặt cũ. Thay đổi có hiệu lực ngay lập tức, không cần khởi động lại server.");
     }
 
     public static string GetRollbackFilePath(string directoryPath, string realmKey)

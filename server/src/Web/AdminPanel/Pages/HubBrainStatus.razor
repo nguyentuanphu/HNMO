@@ -172,7 +172,7 @@
                                         @foreach (var row in this._pendingDiffs)
                                         {
                                             <tr>
-                                                <td><code>@row.Key</code></td>
+                                                <td>@L(row.LabelEn, row.LabelVi)</td>
                                                 <td>@row.OldValue</td>
                                                 <td><strong>@row.NewValue</strong></td>
                                             </tr>
@@ -239,16 +239,12 @@
     private IReadOnlyList<HubBrainSyncClient.HubPresetDiffRow> _pendingDiffs = [];
     private string? _presetStatusMessage;
 
-    /// <summary>Gets or sets the active server season (defaults to config or <c>s6.3</c>).</summary>
+    /// <summary>Gets or sets the active server season override for tests (defaults to <see cref="HnmoSeasonInstance.Current"/>).</summary>
     [Parameter]
     public string? CurrentRealm { get; set; }
 
     private string CurrentRealmKey => HubBrainSyncClient.NormalizeRealmKey(
-        !string.IsNullOrWhiteSpace(this.CurrentRealm)
-            ? this.CurrentRealm
-            : this.ServiceProvider.GetService<IConfiguration>()?["HNMO:Realm"]
-              ?? this.ServiceProvider.GetService<IConfiguration>()?["Realm"]
-              ?? "s6.3");
+        this.CurrentRealm is not null ? this.CurrentRealm : HnmoSeasonInstance.Current);
 
     /// <summary>Optional callback invoked when clicking Quick Diagnose.</summary>
     [Parameter]
@@ -270,10 +266,16 @@
             this._baseline = Clone(this._settings);
         }
 
+        var realm = this.CurrentRealmKey;
+        if (string.IsNullOrEmpty(realm))
+        {
+            return;
+        }
+
         var rollbackDir = this.ResolveRollbackDirectory();
         if (rollbackDir is not null)
         {
-            this._presetRollback = HubBrainSyncClient.LoadRollbackSnapshot(rollbackDir, this.CurrentRealmKey);
+            this._presetRollback = HubBrainSyncClient.LoadRollbackSnapshot(rollbackDir, realm);
         }
 
         var syncClient = this.ServiceProvider.GetService<HubBrainSyncClient>();
@@ -290,7 +292,6 @@
                 }
                 else
                 {
-                    var realm = this.CurrentRealmKey;
                     this._presets = loaded
                         .Where(p => string.Equals(HubBrainSyncClient.NormalizeRealmKey(p.Realm), realm, StringComparison.Ordinal))
                         .ToList();
