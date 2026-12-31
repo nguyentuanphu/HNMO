@@ -14,6 +14,8 @@
 // The quest state and the packets are game/quests.ts.
 
 import { addWebStyle, compileArtSheet, openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
+import { currentSeason } from '../dataRoot.js';
+import { applyApprovedWindowLook } from './windowLook.js';
 import { confirmInGame } from './confirmDialog.js';
 import { localText } from '../i18n.js';
 import { formatGold, goldTier } from './itemWindows.js';
@@ -102,6 +104,7 @@ class DockedDocument<M extends RmlModel & { text_px: number }> {
         this.doc = doc;
         doc.host.style.zIndex = '28';
         addWebStyle(doc, TALK_CSS);
+        applyApprovedWindowLook(doc, 'quest', currentSeason());
         this.opened(doc);
         this.place();
         const root = doc.$(this.rootSelector);

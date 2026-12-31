@@ -269,7 +269,17 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
     }
     this.doc = doc;
     if (!this.doc.seasonNine) addWebStyle(this.doc, WEB_CSS); // a Season 9 frame has fields of its own
-    if (this.documentName === 'my_inventory') applyApprovedWindowLook(this.doc, 'inventory', currentSeason());
+    if (this.documentName === 'my_inventory') {
+      applyApprovedWindowLook(this.doc, 'inventory', currentSeason());
+    } else if (
+      this.documentName === 'storage' ||
+      this.documentName === 'npc_shop' ||
+      this.documentName === 'trade' ||
+      this.documentName === 'mix_inventory' ||
+      this.documentName === 'inventory_extension'
+    ) {
+      applyApprovedWindowLook(this.doc, 'docked-item', currentSeason());
+    }
     this.doc.host.style.zIndex = '28';
     this.panel = this.doc.$('#panel')!;
     // The theme leaves pointer events to the game's own hit tests (as the desktop client does them in C++).

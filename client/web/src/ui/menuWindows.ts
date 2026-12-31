@@ -1,6 +1,8 @@
 // The bottom HUD's menu window (CWindowMenu, window_menu.rml, U / #btn_window) and the
 // system menu (CSysMenuWin, sys_menu.rml, System (Esc) / Escape).
 import { openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
+import { currentSeason } from '../dataRoot.js';
+import { applyApprovedWindowLook } from './windowLook.js';
 import { hudScale, nativeTextPx, typographyScale } from './nativeText.js';
 import { keepTypingInside } from './guildWindows.js';
 
@@ -101,6 +103,7 @@ export class WindowMenu {
     const doc = await openDocument('window_menu', this.model, { parent: document.body, scale: hudScale() });
     if (this.doc) { doc.close(); return; }
     this.doc = doc;
+    applyApprovedWindowLook(doc, 'menu', currentSeason());
     Object.assign(doc.host.style, {
       position: 'fixed', left: '0', top: '0', width: '100%', height: '100%', pointerEvents: 'none', zIndex: '80',
     });
@@ -226,6 +229,7 @@ export class SysMenu {
     const doc = await openDocument('sys_menu', this.model, { parent: document.body });
     if (this.doc) { doc.close(); return; }
     this.doc = doc;
+    applyApprovedWindowLook(doc, 'menu', currentSeason());
     Object.assign(doc.host.style, {
       position: 'fixed', left: '0', top: '0', width: '100%', height: '100%', pointerEvents: 'none', zIndex: '92',
     });
