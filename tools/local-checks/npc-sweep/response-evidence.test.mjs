@@ -185,6 +185,9 @@ test('UNIMPLEMENTED: the server says it is not implemented; EXPECTED_REFUSAL: th
   const v = classifyAttempt(target(), obs([talk(), chat('Talking to Delgado is not implemented yet.')], { chatAfter: ['Talking to Delgado is not implemented yet.'] }));
   assert.equal(v.class, 'UNIMPLEMENTED');
   fresh();
+  const vNew = classifyAttempt(target(), obs([talk(), chat('This NPC has nothing to say right now.')], { chatAfter: ['This NPC has nothing to say right now.'] }));
+  assert.equal(vNew.class, 'UNIMPLEMENTED');
+  fresh();
   const r = classifyAttempt(target({ expectedRefusal: /level should be at least/i }), obs([talk(), chat('Your level should be at least level 6')], { chatAfter: ['Your level should be at least level 6'] }));
   assert.equal(r.class, 'EXPECTED_REFUSAL');
   fresh();

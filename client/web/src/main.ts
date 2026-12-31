@@ -2230,7 +2230,7 @@ function chooseServerOnStage(source: RealmServers<SeasonServer>): Promise<Season
       vi,
       onPick: (server) => { source.pick(server); },
       // The desktop's MESSAGE_SERVER_BUSY box (MsgWin: "The server is full"), as the game's OK box.
-      onBusy: () => { void showConfirm({ lines: [vi ? 'Máy chủ đã đầy.' : 'The server is full.'], tag: 'server-busy' }); },
+      onBusy: () => { void showConfirm({ lines: [vi ? 'Season này hiện đang đầy. Vui lòng thử lại sau.' : 'This season is full right now. Please try again later.'], tag: 'server-busy' }); },
       playClick: (kind) => { const sound = interfaceClickSound(kind); if (sound) audioSystem().play(sound); },
     });
     if (done || characterStage !== stage) { opened.close(); return; }
@@ -4849,7 +4849,7 @@ async function backToServerChoice(signal: AbortSignal, signedOutUrl = '/index.ht
       if (reconnectPassword) { leavingPage = true; location.href = '/index.html'; return; }
       const vi = currentLanguage() === 'vi';
       await showConfirm({
-        lines: [vi ? 'Không kết nối được tới máy chủ. Hãy thử lại.' : "Can't reach the server. Try again."],
+        lines: [vi ? 'Không kết nối được. Hãy thử lại.' : "Can't connect right now. Try again."],
         primaryLabel: vi ? 'Thử lại' : 'Retry',
         tag: 'reconnect-unreachable',
       });
