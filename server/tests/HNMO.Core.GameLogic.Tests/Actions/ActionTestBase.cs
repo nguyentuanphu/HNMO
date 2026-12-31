@@ -164,4 +164,18 @@ internal abstract class ActionTestBase
         this.Views.TakeLog();
         return npc;
     }
+
+    /// <summary>Closes the current NPC dialog and advances the manual clock through any delayed crafting save.</summary>
+    /// <returns>The task.</returns>
+    protected async Task CloseDialogWithClockAsync()
+    {
+        var closing = new CloseNpcDialogAction().CloseNpcDialogAsync(this.Player).AsTask();
+        for (var i = 0; i < 20 && !closing.IsCompleted; i++)
+        {
+            await Task.Delay(5).ConfigureAwait(false);
+            this.World.Clock.Advance(1000);
+        }
+
+        await closing.ConfigureAwait(false);
+    }
 }

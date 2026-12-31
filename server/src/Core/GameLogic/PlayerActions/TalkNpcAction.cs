@@ -54,8 +54,15 @@ public class TalkNpcAction
                 var staleNpc = player.CloseDialog();
                 if (staleNpc is not null && NpcWindows.IsCrafting(staleNpc.Definition.NpcWindow))
                 {
-                    await TemporaryStorageReturner.ReturnAsync(player, player.TemporaryStorage, staleBackup).ConfigureAwait(false);
-                    await player.FlushDeferredSaveIfReadyAsync().ConfigureAwait(false);
+                    var returned = await TemporaryStorageReturner.ReturnAsync(player, player.TemporaryStorage, staleBackup).ConfigureAwait(false);
+                    if (returned > 0)
+                    {
+                        await player.SaveProgressOnceNothingIsOfferedAsync().ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        await player.FlushDeferredSaveIfReadyAsync().ConfigureAwait(false);
+                    }
                 }
             }
         }

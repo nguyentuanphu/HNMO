@@ -122,7 +122,7 @@ internal sealed class CraftingDetailTests : CraftingTestBase
     public async Task LeavesAsync()
     {
         var (jewel, sword) = (this.Kind(12, 15), this.Kind(0, 1, 0));
-        await new PlayerActions.CloseNpcDialogAction().CloseNpcDialogAsync(this.Player).ConfigureAwait(false);
+        await this.CloseDialogWithClockAsync().ConfigureAwait(false);
         await this.AddAsync(20, jewel).ConfigureAwait(false);
         (await this.TalkAsync(NpcWindow.ChaosMachine).ConfigureAwait(false)).Definition.ItemCraftings.Add(this.Recipe);
         this.Settings.ResultItemSelect = ResultItemSelection.All;

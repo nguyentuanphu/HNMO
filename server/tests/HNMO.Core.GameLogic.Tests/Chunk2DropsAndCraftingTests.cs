@@ -167,7 +167,7 @@ internal sealed class Chunk2DropsAndCraftingTests : ActionTestBase
         await new MoveItemAction().MoveItemAsync(this.Player, 30, Storages.Inventory, 0, Storages.ChaosMachine).ConfigureAwait(false);
 
         // (a) Former slot 30 is free -> returns to slot 30 on close.
-        await new CloseNpcDialogAction().CloseNpcDialogAsync(this.Player).ConfigureAwait(false);
+        await this.CloseDialogWithClockAsync().ConfigureAwait(false);
         Assert.Multiple(() =>
         {
             Assert.That(this.Player.TemporaryStorage!.Items, Is.Empty);
@@ -178,7 +178,7 @@ internal sealed class Chunk2DropsAndCraftingTests : ActionTestBase
         await this.TalkAsync(NpcWindow.ChaosMachine).ConfigureAwait(false);
         await new MoveItemAction().MoveItemAsync(this.Player, 30, Storages.Inventory, 0, Storages.ChaosMachine).ConfigureAwait(false);
         var blocker = await this.AddAsync(30, def, 1).ConfigureAwait(false);
-        await new CloseNpcDialogAction().CloseNpcDialogAsync(this.Player).ConfigureAwait(false);
+        await this.CloseDialogWithClockAsync().ConfigureAwait(false);
         Assert.Multiple(() =>
         {
             Assert.That(this.Player.Inventory!.GetItem(30), Is.SameAs(blocker));

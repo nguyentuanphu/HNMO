@@ -103,7 +103,7 @@ internal class NpcDialogTests : ActionTestBase
         await this.TalkToAsync(this.Npc(window)).ConfigureAwait(false);
         Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { $"window {window}" }));
         Assert.That(this.Player.BackupInventory is not null, Is.EqualTo(hasBackup));
-        await this.CloseAsync().ConfigureAwait(false);
+        await this.CloseDialogWithClockAsync().ConfigureAwait(false);
         Assert.That(this.Player.BackupInventory, Is.Null);
     }
 
@@ -127,7 +127,7 @@ internal class NpcDialogTests : ActionTestBase
         await this.TalkAsync(NpcWindow.ChaosMachine).ConfigureAwait(false);
         var item = await this.AddAsync(3, storage: this.Player.TemporaryStorage).ConfigureAwait(false);
         var stored = this.Player.SelectedCharacter!.Inventory!;
-        await this.CloseAsync().ConfigureAwait(false);
+        await this.CloseDialogWithClockAsync().ConfigureAwait(false);
         Assert.Multiple(() =>
         {
             Assert.That(this.Player.TemporaryStorage!.Items, Is.Empty);
@@ -242,20 +242,20 @@ internal class NpcDialogTests : ActionTestBase
         Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "closed 7" }));
     }
 
-    /// <summary>After one NPC the player is saved a second later, if it's still there.</summary>
+    /// <summary>After any crafting NPC dialog closes, the player is saved a second later, if it's still there.</summary>
     /// <param name="number">The number of the NPC.</param>
     /// <param name="hasLeft">Whether the player leaves meanwhile.</param>
     /// <param name="isSaved">Whether it's saved because of the NPC.</param>
     [TestCase(238, false, true)]
     [TestCase(238, true, false)]
-    [TestCase(237, false, false)]
+    [TestCase(237, false, true)]
     public async Task SaveAfterCraftingAsync(short number, bool hasLeft, bool isSaved)
     {
         await this.TalkToAsync(this.Npc(NpcWindow.ChaosMachine, number)).ConfigureAwait(false);
         var character = this.Player.SelectedCharacter!;
         var closing = this.CloseAsync();
         this.AssertClosed();
-        Assert.That(closing.IsCompleted, Is.EqualTo(number != 238));
+        Assert.That(closing.IsCompleted, Is.False);
         if (hasLeft)
         {
             await this.Player.RemoveFromGameAsync().ConfigureAwait(false);

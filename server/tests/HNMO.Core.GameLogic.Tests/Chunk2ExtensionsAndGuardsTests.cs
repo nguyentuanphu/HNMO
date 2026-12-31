@@ -99,7 +99,7 @@ internal sealed class Chunk2ExtensionsAndGuardsTests : ActionTestBase
             Assert.That(this.Player.Inventory!.GetItem(12), Is.Null);
         });
 
-        await new CloseNpcDialogAction().CloseNpcDialogAsync(this.Player).ConfigureAwait(false);
+        await this.CloseDialogWithClockAsync().ConfigureAwait(false);
 
         // Mining excludes deactivated item rewards cleanly instead of reporting inventory full.
         var qol = new QolPlugIn

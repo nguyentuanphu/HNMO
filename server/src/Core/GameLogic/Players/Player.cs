@@ -16,6 +16,7 @@ using HNMO.GameLogic.Pet;
 using HNMO.GameLogic.PlayerActions.Trade;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Properties;
+using HNMO.GameLogic.Seasons;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Character;
 using HNMO.GameLogic.Views.Inventory;
@@ -89,6 +90,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         this._persistence = new(this.PersistenceContext, this.Logger)
         {
             Store = () => gameContext.SharedCoins.SaveAsync(this, () => this.PersistenceContext.SaveChangesAsync()),
+            HasUnsavedSharedCoins = this.HasUnsavedSharedCoinChanges,
             ShouldDeferSave = () => this._loaded?.Temporary.Items.Count > 0,
             SaveDeferred = () => Interlocked.Exchange(ref this._savePendingWhileOffered, 1),
             UnknownSaveOutcome = () => _ = Task.Run(() => this.RunLoggedAsync(this.DisconnectWithoutSaveAsync)),
@@ -1031,9 +1033,52 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         return made.IsCompleted ? isReceived : this.CanReceiveMoney(this.GetMoneyOfDrop(part));
     }
 
-    /// <summary>Saves the progress immediately after a Chaos/NPC mix once <see cref="TryBackUp"/> has synced the window contents.</summary>
+    /// <summary>
+    /// Saves progress immediately after a Chaos/NPC mix, persisting both the updated bag/fee and every result or leftover
+    /// item currently in <see cref="TemporaryStorage"/> together inside the same save using <see cref="StorageLayout.NoSlot"/>.
+    /// </summary>
     /// <returns><c>false</c> if it wasn't saved.</returns>
-    internal ValueTask<bool> SaveProgressAfterMixAsync() => this._persistence.SaveAsync(ignoreDefer: true);
+    internal ValueTask<bool> SaveProgressAfterMixAsync() => this._persistence.RunExclusiveAsync(async () =>
+    {
+        var shadowAdded = new List<(Item Item, byte Slot)>();
+        var loaded = this._loaded;
+        if (loaded is not null && loaded.Temporary.Items.Count > 0)
+        {
+            var invItems = loaded.Inventory.ItemStorage.Items;
+            lock (loaded.Inventory.ItemStorage)
+            {
+                foreach (var item in loaded.Temporary.Items)
+                {
+                    if (!invItems.Contains(item))
+                    {
+                        shadowAdded.Add((item, item.ItemSlot));
+                        item.ItemSlot = StorageLayout.NoSlot;
+                        invItems.Add(item);
+                    }
+                }
+            }
+        }
+
+        try
+        {
+            return await this._persistence.SaveAsync(ignoreDefer: true).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (loaded is not null && shadowAdded.Count > 0)
+            {
+                var invItems = loaded.Inventory.ItemStorage.Items;
+                lock (loaded.Inventory.ItemStorage)
+                {
+                    foreach (var (item, slot) in shadowAdded)
+                    {
+                        invItems.Remove(item);
+                        item.ItemSlot = slot;
+                    }
+                }
+            }
+        }
+    });
 
     /// <summary>Saves the progress, and tells more about the result.</summary>
     /// <returns><c>false</c> if it wasn't saved; <c>null</c> if nobody knows it.</returns>
@@ -1354,6 +1399,14 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
     private Task CancelTradeAsync()
         => this.TradeSession is { } session ? this.RunLoggedAsync(() => BaseTradeAction.CancelTradeAsync(this, session)) : Task.CompletedTask;
 
+    /// <summary>Determines whether this player currently has unsaved shared coin changes relative to its synced baseline.</summary>
+    /// <returns><c>true</c> if shared coins are active and the local coin balances differ from the baseline.</returns>
+    private bool HasUnsavedSharedCoinChanges()
+        => SharedAccountStore.Current is not null
+            && this.Account is { IsBot: false, IsTemplate: false, LoginName.Length: > 0 } account
+            && !this.IsTemplatePlayer
+            && !(CoinBalances.Of(account) - SharedCoinCoordinator.EnsureBaseline(account)).IsZero;
+
     /// <summary>Tells that the player has left, as soon as it's saved.</summary>
     private async Task FinishAsync(Task left)
     {
@@ -1516,6 +1569,8 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         var destination = new Destination(map);
         MiniGameContext? leftGame = null;
         var origin = default(Point);
+        BackupItemStorage? backupToReturn = null;
+        var shouldReturnTemp = false;
         lock (this._lock)
         {
             if (this._loaded is not { IsLeaving: false })
@@ -1533,12 +1588,14 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
                 this.GoTo(destination, duelRoom);
                 leftGame = leftGame == this._miniGame ? null : leftGame;
 
-                // Unconfirmed: a warp counts like closing the dialog. Items which are put aside go back to the bag when the player leaves.
+                // A warp closes any open NPC dialog and returns crafting temporary items in the same manner as closing the dialog.
                 this.Vault = null;
                 this.OpenedNpc = null;
                 if (this.TradeSession is null)
                 {
                     // Otherwise the end of the trade still needs it. A dead player can be brought away while the exchange is saved.
+                    backupToReturn = this.BackupInventory;
+                    shouldReturnTemp = this._loaded is not null && (backupToReturn is not null || this._loaded.Temporary.Items.Count > 0);
                     this.BackupInventory = null;
                 }
 
@@ -1561,6 +1618,22 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             }
 
             return false;
+        }
+
+        if (shouldReturnTemp)
+        {
+            await this.RunLoggedAsync(() => this.RunPersistenceExclusiveAsync(async () =>
+            {
+                var returned = await TemporaryStorageReturner.ReturnAsync(this, this.TemporaryStorage, backupToReturn).ConfigureAwait(false);
+                if (returned > 0)
+                {
+                    await this.SaveProgressOnceNothingIsOfferedAsync().ConfigureAwait(false);
+                }
+                else
+                {
+                    await this.FlushDeferredSaveIfReadyAsync().ConfigureAwait(false);
+                }
+            })).ConfigureAwait(false);
         }
 
         await this.RunLoggedAsync(leaving).ConfigureAwait(false);
