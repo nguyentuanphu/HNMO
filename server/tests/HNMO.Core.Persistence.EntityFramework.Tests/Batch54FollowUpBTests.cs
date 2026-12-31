@@ -114,7 +114,7 @@ internal sealed class Batch54FollowUpBTests
         }
     }
 
-    /// <summary>Point 4 (Item 1): Real EF Core test proving a second save after a shadow-item mix save preserves item storage links and slots in PostgreSQL.</summary>
+    /// <summary>Point 4 (Item 1): Real EF Core test proving a second save after a shadow-item mix save preserves item storage links and slots in PostgreSQL when saved through AttachTemporaryItemsForSave.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task Point4_Item1_SecondRealEfSaveAfterMixPreservesItemStorageAndSlotsAsync()
@@ -134,21 +134,20 @@ internal sealed class Batch54FollowUpBTests
         var inventory = character.Inventory!;
         var itemDef = (await playerCtx.GetByIdAsync<HNMO.Persistence.EntityFramework.Model.ItemDefinition>(itemDefId).ConfigureAwait(false))!;
 
-        // Simulate Mix #1 shadow attach -> save -> remove/restore slot (matches Player.SaveWithShadowItemsAsync).
+        // Simulate Mix #1 leaving resultItem in TemporaryStorage and saving via Player.AttachTemporaryItemsForSave.
+        var temporaryItems = new List<Stored.Item>();
         var resultItem = playerCtx.CreateNew<Stored.Item>();
         resultItem.Definition = itemDef;
         resultItem.Durability = 100;
-        resultItem.ItemSlot = StorageLayout.NoSlot;
-        inventory.Items.Add(resultItem);
-        Assert.That(await playerCtx.SaveChangesAsync().ConfigureAwait(false), Is.True);
+        resultItem.ItemSlot = 0;
+        temporaryItems.Add(resultItem);
+
+        Assert.That(await SaveWithTemporaryItemsAsync(playerCtx, inventory, temporaryItems).ConfigureAwait(false), Is.True);
         var resultId = resultItem.Id;
 
-        inventory.Items.Remove(resultItem);
-        resultItem.ItemSlot = 0;
-
-        // Second real EF save on the same context (e.g. periodic save after mix).
+        // Second real EF save on the same context while resultItem is still in TemporaryStorage (e.g. periodic save after mix).
         character.Experience += 1234;
-        Assert.That(await playerCtx.SaveChangesAsync().ConfigureAwait(false), Is.True);
+        Assert.That(await SaveWithTemporaryItemsAsync(playerCtx, inventory, temporaryItems).ConfigureAwait(false), Is.True);
 
         // Reload from a brand-new context to inspect exact persisted storage link and slot.
         await using var verifyDb = new EntityDataContext(db.Options);
@@ -161,7 +160,7 @@ internal sealed class Batch54FollowUpBTests
         });
     }
 
-    /// <summary>Point 4 (Item 1): Real EF Core test proving two consecutive shadow-item mixes without closing preserve all items in storage.</summary>
+    /// <summary>Point 4 (Item 1): Real EF Core test proving two consecutive shadow-item mixes without closing preserve all items in storage when saved through AttachTemporaryItemsForSave.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task Point4_Item1_TwoConsecutiveMixesWithoutClosingPreserveAllItemsAsync()
@@ -180,23 +179,20 @@ internal sealed class Batch54FollowUpBTests
         var inventory = loadedAccount.Characters.Single(c => c.Id == characterId).Inventory!;
         var itemDef = (await playerCtx.GetByIdAsync<HNMO.Persistence.EntityFramework.Model.ItemDefinition>(itemDefId).ConfigureAwait(false))!;
 
+        var temporaryItems = new List<Stored.Item>();
         var item1 = playerCtx.CreateNew<Stored.Item>();
         item1.Definition = itemDef;
         item1.Durability = 100;
-        item1.ItemSlot = StorageLayout.NoSlot;
-        inventory.Items.Add(item1);
-        Assert.That(await playerCtx.SaveChangesAsync().ConfigureAwait(false), Is.True);
-        inventory.Items.Remove(item1);
         item1.ItemSlot = 0;
+        temporaryItems.Add(item1);
+        Assert.That(await SaveWithTemporaryItemsAsync(playerCtx, inventory, temporaryItems).ConfigureAwait(false), Is.True);
 
         var item2 = playerCtx.CreateNew<Stored.Item>();
         item2.Definition = itemDef;
         item2.Durability = 90;
-        item2.ItemSlot = StorageLayout.NoSlot;
-        inventory.Items.Add(item2);
-        Assert.That(await playerCtx.SaveChangesAsync().ConfigureAwait(false), Is.True);
-        inventory.Items.Remove(item2);
         item2.ItemSlot = 1;
+        temporaryItems.Add(item2);
+        Assert.That(await SaveWithTemporaryItemsAsync(playerCtx, inventory, temporaryItems).ConfigureAwait(false), Is.True);
 
         await using var verifyDb = new EntityDataContext(db.Options);
         var persisted1 = await verifyDb.Set<Stored.Item>().AsNoTracking().FirstOrDefaultAsync(i => i.Id == item1.Id).ConfigureAwait(false);
@@ -207,6 +203,68 @@ internal sealed class Batch54FollowUpBTests
             Assert.That(persisted1?.ItemSlot, Is.EqualTo(StorageLayout.NoSlot));
             Assert.That(persisted2?.ItemStorageId, Is.EqualTo(inventoryId));
             Assert.That(persisted2?.ItemSlot, Is.EqualTo(StorageLayout.NoSlot));
+        });
+    }
+
+    /// <summary>Offline test proving PlayerContext refuses a direct save when an item has no attached ItemStorage (Added or Modified).</summary>
+    /// <param name="startAttached">True to attach to an ItemStorage and remove it (Modified/Added); false to leave newly created item unattached.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void PlayerContext_RefusesDirectSaveWithUnattachedItem(bool startAttached)
+    {
+        var options = new DbContextOptionsBuilder()
+            .UseNpgsql("Host=127.0.0.1;Port=1;Database=hnmo_unreachable;Username=u;Password=p;Timeout=1")
+            .Options;
+        var repoProvider = new CacheAwareRepositoryProvider(() => new AccountContext(options), () => new EntityDataContext(options));
+        using var playerCtx = new PlayerContext(new AccountContext(options), repoProvider, NullLogger<PlayerContext>.Instance);
+
+        var item = playerCtx.CreateNew<Stored.Item>();
+        item.Durability = 100;
+        item.ItemSlot = 0;
+
+        if (startAttached)
+        {
+            var storage = playerCtx.CreateNew<Stored.ItemStorage>();
+            storage.Items.Add(item);
+            playerCtx.Context.ChangeTracker.DetectChanges();
+            playerCtx.Context.Entry(storage).State = EntityState.Unchanged;
+            playerCtx.Context.Entry(item).State = EntityState.Unchanged;
+            storage.Items.Remove(item);
+            item.ItemSlot = 0;
+        }
+
+        var ex = Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await playerCtx.SaveChangesAsync().ConfigureAwait(false));
+        Assert.Multiple(() =>
+        {
+            Assert.That(ex!.Message, Does.Contain("without an attached ItemStorage"));
+            Assert.That(playerCtx.LastSaveFailedBeforeCommit, Is.True);
+        });
+    }
+
+    /// <summary>Offline test proving PlayerContext does not block saving when a detached item is marked Deleted.</summary>
+    [Test]
+    public void PlayerContext_AllowsDeletingUnattachedItem()
+    {
+        var options = new DbContextOptionsBuilder()
+            .UseNpgsql("Host=127.0.0.1;Port=1;Database=hnmo_unreachable;Username=u;Password=p;Timeout=1")
+            .Options;
+        var repoProvider = new CacheAwareRepositoryProvider(() => new AccountContext(options), () => new EntityDataContext(options));
+        using var playerCtx = new PlayerContext(new AccountContext(options), repoProvider, NullLogger<PlayerContext>.Instance);
+
+        var item = playerCtx.CreateNew<Stored.Item>();
+        item.Durability = 100;
+        item.ItemSlot = 0;
+        playerCtx.Context.Entry(item).State = EntityState.Unchanged;
+        item.ItemStorageId = null;
+        playerCtx.Context.Entry(item).State = EntityState.Deleted;
+
+        // Guard passes; save reaches the unreachable database connection instead of being refused by ValidateBeforeSave.
+        var ex = Assert.CatchAsync(async () => await playerCtx.SaveChangesAsync().ConfigureAwait(false));
+        Assert.Multiple(() =>
+        {
+            Assert.That(ex, Is.Not.Null);
+            Assert.That(ex!.Message, Does.Not.Contain("without an attached ItemStorage"));
         });
     }
 
@@ -263,6 +321,34 @@ internal sealed class Batch54FollowUpBTests
         {
             SharedCoinCoordinator.IndeterminateRecoveryTrigger = previousTrigger;
             PendingCoinSaveGuard.ClearAll();
+        }
+    }
+
+    /// <summary>Mirrors <c>Player.AttachTemporaryItemsForSave</c> / <c>ShadowItemScope</c> for direct EF tests.</summary>
+    private static async Task<bool> SaveWithTemporaryItemsAsync(PlayerContext playerCtx, ItemStorage inventory, IReadOnlyList<Stored.Item> temporaryItems)
+    {
+        var shadowAdded = new List<(Stored.Item Item, byte Slot)>();
+        try
+        {
+            foreach (var item in temporaryItems)
+            {
+                if (!inventory.Items.Contains(item))
+                {
+                    shadowAdded.Add((item, item.ItemSlot));
+                    item.ItemSlot = StorageLayout.NoSlot;
+                    inventory.Items.Add(item);
+                }
+            }
+
+            return await playerCtx.SaveChangesAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            foreach (var (item, slot) in shadowAdded)
+            {
+                inventory.Items.Remove(item);
+                item.ItemSlot = slot;
+            }
         }
     }
 

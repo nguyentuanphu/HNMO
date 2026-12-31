@@ -613,6 +613,11 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
         }
     }
 
+    /// <summary>Validates tracked entities immediately before a save begins. Any exception marks the failure as pre-commit.</summary>
+    protected virtual void ValidateBeforeSave()
+    {
+    }
+
     /// <summary>Lets an object leave the context, and remembers what wasn't saved.</summary>
     private static void Leave(EntityEntry entry, EntityState state)
     {
@@ -719,6 +724,16 @@ public abstract class EntityFrameworkContextBase : IContext, IConfigurationEditC
 
     private async ValueTask<(List<ConfigurationChange> Changes, PendingPostCommitBatch? PostCommit)> SaveOnceAsync(bool isStoredAtOnce, CancellationToken cancellationToken)
     {
+        try
+        {
+            this.ValidateBeforeSave();
+        }
+        catch
+        {
+            this._lastSaveFailedBeforeCommit = true;
+            throw;
+        }
+
         var changes = this.CollectChanges();
         var isRelational = this.Context.Database.IsRelational();
         var pendingCoinDeltas = isRelational

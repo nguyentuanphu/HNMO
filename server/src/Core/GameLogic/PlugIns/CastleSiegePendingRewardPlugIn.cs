@@ -123,6 +123,7 @@ public class CastleSiegePendingRewardPlugIn : IPlayerStateChangedPlugIn
             var atomicUnsupported = false;
             try
             {
+                using var saveScope = player.PrepareSaveScope();
                 saved = await player.LeaveIfUnknownAsync(await player.PersistenceContext.SavePairAtomicallyAsync(storage).ConfigureAwait(false)).ConfigureAwait(false);
             }
             catch (NotSupportedException ex)

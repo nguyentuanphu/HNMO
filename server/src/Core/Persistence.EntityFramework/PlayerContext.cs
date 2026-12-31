@@ -345,6 +345,21 @@ public class PlayerContext(AccountContext context, CacheAwareRepositoryProvider 
             ON CONFLICT (feature, scope_id) DO UPDATE SET payload_json = EXCLUDED.payload_json, updated_at_utc = EXCLUDED.updated_at_utc, expires_at_utc = EXCLUDED.expires_at_utc, version = hnmo.player_feature_state.version + 1
             """;
 
+    /// <inheritdoc />
+    protected override void ValidateBeforeSave()
+    {
+        this.Context.ChangeTracker.DetectChanges();
+        foreach (var entry in this.Context.ChangeTracker.Entries<Stored.Item>())
+        {
+            if (entry.State is EntityState.Added or EntityState.Modified
+                && (entry.Entity.ItemStorageId is null || entry.Entity.ItemStorageId == Guid.Empty))
+            {
+                throw new InvalidOperationException(
+                    $"Refusing to save item {entry.Entity.Id} (slot {entry.Entity.ItemSlot}) without an attached ItemStorage. Attach temporary-storage items using AttachTemporaryItemsForSave before saving.");
+            }
+        }
+    }
+
     private static IQueryable<AssetOperationSummary> SelectSummaries(IQueryable<Stored.AssetOperation> operations)
         => operations.Select(x => new AssetOperationSummary(x.Id, x.Kind, x.Source, x.Detail, x.PendingKey, x.PendingCount, x.CreatedAt));
 

@@ -263,6 +263,8 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
             }
 
             hasBegun = true;
+            using var selfScope = this.PrepareSave?.Invoke();
+            using var otherScope = other.PrepareSave?.Invoke();
             var committed = await this.Context.SavePairAtomicallyAsync(other.Context).ConfigureAwait(false);
             if (!committed)
             {
