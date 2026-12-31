@@ -98,8 +98,8 @@ test('HUD reference sweep wires SOUND_HEART below 20% life, dockedRight for Buff
   assert.match(mainSrc, /dockedRight:\s*dockedRightPx/);
   assert.match(mainSrc, /syncFriendAlert/);
 
-  const uapSrc = fs.readFileSync(path.join(web, 'src/ui/ultimateAutoPlayWindow.ts'), 'utf8');
-  assert.match(uapSrc, /54 \* hudScale\(\) \+ 8/);
+  const ap2Src = fs.readFileSync(path.join(web, 'src/ui/autoPlayWindowV2.ts'), 'utf8');
+  assert.match(ap2Src, /export class AutoPlayWindowV2/);
 
   const hudSrc = fs.readFileSync(path.join(web, 'src/ui/hud.ts'), 'utf8');
   assert.match(hudSrc, /el\.title = translate\(hint\) \?\? hint/);

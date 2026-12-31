@@ -475,6 +475,18 @@ export class AutoPlayWindowV2 {
     this.render();
   }
 
+  toggle(tab?: AutoPlayV2TabId): void {
+    if (this.el && (!tab || this.activeTab === tab)) {
+      this.close();
+      return;
+    }
+    this.open(tab);
+  }
+
+  refresh(): void {
+    if (this.el) this.render();
+  }
+
   close(): void {
     this.el?.remove();
     this.el = null;
