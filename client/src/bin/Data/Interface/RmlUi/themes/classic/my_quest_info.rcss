@@ -59,25 +59,37 @@
 	font-size: 0.85em;
 	font-weight: bold;
 	font-effect: outline(1px #000000);
-	color: rgb(230, 220, 200);
-	image-color: rgb(153, 153, 153);
+	color: #b8a898;
+	image-color: rgb(115, 115, 115);
+	opacity: 0.72;
 	decorator: image(myquest-classic-tab fill);
 	cursor: pointer;
 	pointer-events: auto;
 	white-space: nowrap;
 	overflow: hidden;
 }
-.tab-btn.active { top: 0; height: 20px; line-height: 20px; z-index: 1; color: #ffffff; image-color: #ffffff; decorator: image(myquest-classic-tab fill); }
+.tab-btn.active {
+	top: 0;
+	height: 20px;
+	line-height: 20px;
+	z-index: 1;
+	color: #fff8e0;
+	image-color: #ffffff;
+	opacity: 1;
+	filter: brightness(1.45);
+	border: 1px solid #d4b068;
+	decorator: image(myquest-classic-tab fill);
+}
 .tab-btn-quest { left: 0; width: 46px; --fit-w: 42px; }
 .tab-btn-jobchange { left: 46px; width: 52px; --fit-w: 48px; }
 .tab-btn-castletemple { left: 98px; width: 68px; --fit-w: 64px; }
 
 .quest-tab, .jobchange-tab, .castletemple-tab { position: absolute; left: 10px; top: 66px; width: 170px; height: 316px; }
 
-.classic-list-plate { position: absolute; left: 0; top: 0; width: 170px; height: 106px; decorator: image(classic-stat-plate); pointer-events: none; }
-.classic-contents-plate { position: absolute; left: 0; top: 120px; width: 170px; height: 194px; decorator: image(classic-stat-plate); pointer-events: none; }
-.classic-castle-plate { position: absolute; left: 0; top: 28px; width: 170px; height: 100px; decorator: image(classic-stat-plate); pointer-events: none; }
-.classic-temple-plate { position: absolute; left: 0; top: 186px; width: 170px; height: 100px; decorator: image(classic-stat-plate); pointer-events: none; }
+.classic-list-plate { position: absolute; left: 0; top: 0; width: 170px; height: 106px; box-sizing: border-box; background-color: rgba(16, 10, 8, 215); border: 1px solid #8a6e48; pointer-events: none; }
+.classic-contents-plate { position: absolute; left: 0; top: 120px; width: 170px; height: 194px; box-sizing: border-box; background-color: rgba(16, 10, 8, 215); border: 1px solid #8a6e48; pointer-events: none; }
+.classic-castle-plate { position: absolute; left: 0; top: 28px; width: 170px; height: 100px; box-sizing: border-box; background-color: rgba(16, 10, 8, 215); border: 1px solid #8a6e48; pointer-events: none; }
+.classic-temple-plate { position: absolute; left: 0; top: 186px; width: 170px; height: 100px; box-sizing: border-box; background-color: rgba(16, 10, 8, 215); border: 1px solid #8a6e48; pointer-events: none; }
 
 .quest-divider { position: absolute; left: 2px; top: 108px; width: 166px; height: 10px; decorator: image(classic-divider); pointer-events: none; }
 .jobchange-divider { top: 124px; }
