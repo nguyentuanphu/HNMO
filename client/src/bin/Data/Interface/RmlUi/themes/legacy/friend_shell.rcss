@@ -79,10 +79,13 @@ button { font-family: "token(font-body)"; font-size: 1rem; color: #f5f8fc; borde
 
 #tabs { position: absolute; left: 0; right: 0; top: 30dp; white-space: nowrap; }
 #tabs .btn {
-	width: 22%;
+	width: 23%;
 	margin-right: 1%;
 	height: 18dp;
 	line-height: 16dp;
+	padding: 0 2dp;
+	box-sizing: border-box;
+	overflow: hidden;
 	color: #dce6f2;
 	background-color: rgba(20, 28, 40, 230);
 	border: 1px solid #4a5a6e;
