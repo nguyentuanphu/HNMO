@@ -65,6 +65,11 @@ else
                     <label class="form-check-label" for="bots-rotation">@L("Fewer bots at night, most in the evening", "Ban đêm ít bot, buổi tối đông nhất")</label>
                 </div>
                 <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="bots-make-room" @bind="cfg.MakeRoomForPlayers" disabled="@(!cfg.PresenceRotation)" />
+                    <label class="form-check-label" for="bots-make-room">@L("One bot leaves for every real player online", "Mỗi người chơi thật online thì bớt một bot")</label>
+                    <div class="form-text">@L("Never fewer bots than at the quietest hour. A bot in a party with a player stays.", "Không ít hơn số bot lúc vắng nhất. Bot đang chung nhóm với người chơi thì ở lại.")</div>
+                </div>
+                <div class="form-check form-switch">
                     <input class="form-check-input" type="checkbox" id="bots-answers" @bind="cfg.AnswerPlayers" />
                     <label class="form-check-label" for="bots-answers">@L("Bots answer private messages, trades, duels and friend requests", "Bot trả lời tin nhắn riêng, lời mời giao dịch, thách đấu và kết bạn")</label>
                 </div>

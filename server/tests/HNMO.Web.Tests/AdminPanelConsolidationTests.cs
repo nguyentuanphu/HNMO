@@ -365,8 +365,11 @@ public sealed class AdminPanelConsolidationTests
             page.WaitForAssertion(() => Assert.That(SavedAccounts(provider), Is.EqualTo((40, 90))), LoadTimeout);
             page.WaitForElement("#bots-accounts", LoadTimeout);
             page.Find("#bots-accounts").Change("30");
+            page.Find("#bots-make-room").Change(true);
             await page.Find("#bots-save").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs()).ConfigureAwait(false);
             page.WaitForAssertion(() => Assert.That(SavedAccounts(provider), Is.EqualTo((2, 90))), LoadTimeout);
+            using var saved = provider.CreateNewTypedContext(typeof(PlugInConfiguration), false);
+            Assert.That((await saved.GetAsync<PlugInConfiguration>().ConfigureAwait(false)).Single(p => p.TypeId == typeof(BotFeaturePlugIn).GUID).CustomConfiguration, Does.Match("\"MakeRoomForPlayers\":\\s*true"));
         }
         finally
         {

@@ -66,6 +66,13 @@ public class BotConfiguration
     public int MinOnlineSharePercent { get; set; } = 60;
 
     /// <summary>
+    /// Gets or sets a value indicating whether one bot leaves for every real player on its game server, down to
+    /// <see cref="MinOnlineSharePercent"/>. It's a part of <see cref="PresenceRotation"/>.
+    /// </summary>
+    [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_MakeRoomForPlayers_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_MakeRoomForPlayers_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
+    public bool MakeRoomForPlayers { get; set; }
+
+    /// <summary>
     /// Gets or sets the number of bot accounts. Together with <see cref="MaxCharactersPerAccount"/>
     /// this defines the generated bot population, e.g. 10 accounts × 5 characters = 50 bot characters.
     /// </summary>
