@@ -529,6 +529,21 @@ public sealed class VaultChaosRewardsPageTests
         });
     }
 
+    /// <summary>An out-of-range Chaos multiplier is rejected by validation and not saved.</summary>
+    [Test]
+    public void InvalidChaosMultiplierIsNotSaved()
+    {
+        var invalid = JsonSerializer.Serialize(new ChaosRatesConfiguration { Enabled = true, ServerWideMultiplier = 99 });
+        this._chaosPlugin.CustomConfiguration = invalid;
+
+        var cut = this._context.Render<VaultChaosRewards>();
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll("#vcr-chaos-save"), Has.Count.EqualTo(1)), LoadTimeout);
+
+        cut.Find("#vcr-chaos-save").Click();
+
+        Assert.That(this._chaosPlugin.CustomConfiguration, Is.EqualTo(invalid));
+    }
+
     private static string IdOf(MiniGameDefinition definition) => ((HNMO.Persistence.IIdentifiable)definition).Id.ToString();
 
     private static string Again<T>(PlugInConfiguration plugIn) => JsonSerializer.Serialize(JsonSerializer.Deserialize<T>(plugIn.CustomConfiguration ?? "{}"));
