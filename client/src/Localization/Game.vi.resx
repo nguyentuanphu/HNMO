@@ -6767,7 +6767,7 @@
     <value>Đặt trước: Cửa sổ Chat</value>
   </data>
   <data name="ServerMigrationErrorPleaseContactA" xml:space="preserve">
-    <value>Những lỗi phát sinh trong Game sẽ gây ra thiệt hại cho người chơi</value>
+    <value>Lỗi chuyển thế giới: vui lòng liên hệ hỗ trợ để được giúp.</value>
   </data>
   <data name="Reserve : MFGS" xml:space="preserve">
     <value>Đặt trước: MFGS</value>
