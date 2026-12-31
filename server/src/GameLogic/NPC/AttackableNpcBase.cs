@@ -438,6 +438,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
                 }
 
                 _ = this.DropItemDelayedAsync(dropOwner, experienceShares, this.CurrentMap); // don't wait for completion.
+                await PlugIns.GameplayRules.MonsterAiPlugIn.AwardBossDamageRewardsAsync(this, player, damagers, aiConfig).ConfigureAwait(false);
             }
         }
     }
