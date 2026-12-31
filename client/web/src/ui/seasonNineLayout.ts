@@ -99,6 +99,12 @@ export function documentFrame(theme: ThemeSections, name: string): { frame: stri
   return match ? { frame: match[1]!, root: match[2]!, element: match[3]!, canvasdp: Boolean(match[4]) } : null;
 }
 
+/** Which look a document takes whole from theme.ini's [Looks] section (e.g. `chat_log.rml=legacy`), or null. */
+export function documentLook(theme: ThemeSections, name: string): string | null {
+  const raw = theme.get('Looks')?.get(`${name}.rml`)?.trim() ?? '';
+  return raw || null;
+}
+
 /** Where the frame puts the document's elements, on the frame's canvas. */
 export function documentPlaces(theme: ThemeSections, name: string, frame: SeasonNineFrame): DocumentPlaces | null {
   const entry = documentFrame(theme, name);

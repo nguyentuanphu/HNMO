@@ -10,7 +10,7 @@ import { FONT_FAMILY, TEXT_RENDERING, fitOverflowingLines, fitTextToBoxes, loadT
 import { createDocumentScheduler } from './rmlScheduler.js';
 import { cssUrl, decoratorList, onPaintArea, remToDocumentRem, screenLessDocument, tiledHorizontalCss } from './rcssUnits.js';
 import { currentSeason } from '../dataRoot.js';
-import { applySeasonNineFrame, fitSeasonNineTexts, hasSeasonNineFrame, parseThemeIni, rulesFor, type SeasonNineSize } from './seasonNineLayout.js';
+import { applySeasonNineFrame, documentLook, fitSeasonNineTexts, hasSeasonNineFrame, parseThemeIni, rulesFor, type SeasonNineSize } from './seasonNineLayout.js';
 import { seasonNineCanvas } from './seasonNinePictures.js';
 import { completeLater, createFailureWaits, createRetryLimit, retryQuickFailures, type RetryLimit } from './pictureRetry.js';
 
@@ -933,14 +933,24 @@ const S9_KEY = 's9:';
 const S9_LOOK = 's9';
 
 async function compileDocument(key: string): Promise<PreparedDocument> {
-  if (!key.startsWith(S9_KEY)) return compileLook(key, theme);
+  if (!key.startsWith(S9_KEY)) {
+    if (theme === S9_LOOK) {
+      const s9 = await seasonNineTheme().catch(() => null);
+      const override = s9 ? documentLook(s9, key) : null;
+      if (override && THEMES[override] !== undefined) return compileLook(key, override);
+    }
+    return compileLook(key, theme);
+  }
   const name = key.slice(S9_KEY.length);
   try {
     return await compileLook(name, S9_LOOK);
   } catch (error) {
-    // Never half of each: without its frame or one of its pictures the window has its other look, and is tried again next time.
+    // Never half of each: without its frame or one of its pictures the window falls back to its [Looks] entry or legacy, never modern.
     console.warn('Interface', error);
-    return { ...await compileLook(name, theme), complete: false };
+    const s9 = await seasonNineTheme().catch(() => null);
+    const override = s9 ? documentLook(s9, name) : null;
+    const fallback = override && THEMES[override] !== undefined ? override : 'legacy';
+    return { ...await compileLook(name, fallback), complete: false };
   }
 }
 

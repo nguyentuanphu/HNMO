@@ -1564,24 +1564,44 @@ function clearStageLoadError(): void {
   document.body.classList.remove('stage-failed');
 }
 
-/** Shows a plain bilingual message + Retry button when the 3D stage fails to load (never the black #servers box). */
-function showStageLoadError(onRetry: () => void): void {
+/** Returns true when this browser can create a WebGL context for the 3D stage. */
+function browserHasWebGL(): boolean {
+  try {
+    const probe = document.createElement('canvas');
+    return Boolean(probe.getContext('webgl2') || probe.getContext('webgl'));
+  } catch {
+    return false;
+  }
+}
+
+/** Shows a plain bilingual message + Retry button (or browser/device advice if WebGL is unavailable) when the 3D stage fails. */
+function showStageLoadError(onRetry: () => void, customMessage?: { en: string; vi: string }): void {
   clearStageLoadError();
   const vi = currentLanguage() === 'vi';
+  const webglOk = browserHasWebGL();
   const box = document.createElement('div');
   box.id = 'stageError';
   box.setAttribute('role', 'alert');
   const msg = document.createElement('p');
-  msg.textContent = vi ? 'Không thể tải cảnh 3D.' : 'Could not load the 3D scene.';
-  const retry = document.createElement('button');
-  retry.type = 'button';
-  retry.className = 'primary';
-  retry.textContent = vi ? 'Thử lại' : 'Retry';
-  retry.addEventListener('click', () => {
-    clearStageLoadError();
-    onRetry();
-  });
-  box.append(msg, retry);
+  if (!webglOk) {
+    msg.textContent = vi
+      ? 'Trình duyệt hoặc thiết bị này không hỗ trợ WebGL để tải cảnh 3D. Vui lòng mở game bằng trình duyệt hoặc thiết bị khác.'
+      : 'This browser or device does not support WebGL to load the 3D scene. Please open the game in another browser or device.';
+    box.append(msg);
+  } else {
+    msg.textContent = customMessage
+      ? (vi ? customMessage.vi : customMessage.en)
+      : (vi ? 'Không thể tải cảnh 3D.' : 'Could not load the 3D scene.');
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'primary';
+    retry.textContent = vi ? 'Thử lại' : 'Retry';
+    retry.addEventListener('click', () => {
+      clearStageLoadError();
+      onRetry();
+    });
+    box.append(msg, retry);
+  }
   document.body.append(box);
   document.body.classList.add('stage-failed');
 }
@@ -1721,7 +1741,14 @@ function openCharacterStage(characters: CharacterListEntry[]): CharacterStage | 
   // A new window size lays the plates out again (their rem follows the screen, ui/rml.ts sceneRemPx).
   const onResize = () => plates?.update();
   window.addEventListener('resize', onResize);
-  stageClose = () => { window.removeEventListener('resize', onResize); plates?.close(); plates = null; };
+  const retryCharacters = () => { openCharacterStage(characters); };
+  stageRetryHook = retryCharacters;
+  stageClose = () => {
+    if (stageRetryHook === retryCharacters) stageRetryHook = null;
+    window.removeEventListener('resize', onResize);
+    plates?.close();
+    plates = null;
+  };
   stageRefresh = refreshPlates;
   const loaded = stageLoaded ?? Promise.resolve(false);
   loaded
@@ -2209,7 +2236,15 @@ function chooseServerOnStage(source: RealmServers<SeasonServer>): Promise<Season
       opened.document.host.id = 'stageServers';
       selectWindow = opened;
       state.serverSelect = opened;
-    }).catch((error: unknown) => console.warn('The server choice window could not open.', error));
+    }).catch((error: unknown) => {
+      console.warn('The server choice window could not open.', error);
+      if (!done && characterStage === stage) {
+        showStageLoadError(openStageServerWindow, {
+          en: 'Could not open the server selection window.',
+          vi: 'Không thể mở cửa sổ chọn máy chủ.',
+        });
+      }
+    });
   };
   let selectWindow: ServerSelectWindow<SeasonServer> | null = null;
   let done = false;
