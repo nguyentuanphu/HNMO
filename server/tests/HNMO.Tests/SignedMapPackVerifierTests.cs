@@ -440,6 +440,99 @@ public class SignedMapPackVerifierTests
 
         return dir?.FullName ?? throw new DirectoryNotFoundException("Repository root not found.");
     }
+
+    [Test]
+    public void MapOverridePackStore_WrongSignature_FallsBackToVanilla()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "hnmo-map-pack-sig-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var realmDir = Path.Combine(tempDir, "s6");
+            Directory.CreateDirectory(realmDir);
+
+            var (privA, _) = TestEd25519Helper.GenerateKeyPair();
+            var (_, pubB) = TestEd25519Helper.GenerateKeyPair();
+            var payload = CreateValidPayload(revision: 1);
+            var envelope = TestEd25519Helper.SignEnvelope(
+                SignedStudioDomains.MapOverrideDomain,
+                SignedStudioDomains.MapOverrideSignaturePrefix,
+                "hub-ed25519-2026-q4",
+                1,
+                payload,
+                privA);
+            File.WriteAllBytes(Path.Combine(realmDir, "map-0.json"), envelope);
+
+            var store = new MapOverridePackStore(tempDir);
+            var context = CreateValidContext(pubB);
+            context.RealmKey = "s6";
+            var snapshot = store.GetOrLoadFromDisk(0, context);
+
+            Assert.That(snapshot.IsVanilla, Is.True);
+            Assert.That(snapshot.Payload, Is.Null);
+            Assert.That(snapshot.Revision, Is.EqualTo(0));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    [Test]
+    public void MapOverridePackStore_ExpiredFile_FallsBackToVanilla()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "hnmo-map-pack-exp-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var realmDir = Path.Combine(tempDir, "s6");
+            Directory.CreateDirectory(realmDir);
+
+            var (priv, pub) = TestEd25519Helper.GenerateKeyPair();
+            var payload = CreateValidPayload(revision: 2);
+            payload.ExpiresAtUtc = BaseNow.AddMinutes(10);
+            var envelope = TestEd25519Helper.SignEnvelope(
+                SignedStudioDomains.MapOverrideDomain,
+                SignedStudioDomains.MapOverrideSignaturePrefix,
+                "hub-ed25519-2026-q4",
+                1,
+                payload,
+                priv);
+            File.WriteAllBytes(Path.Combine(realmDir, "map-0.json"), envelope);
+
+            var store = new MapOverridePackStore(tempDir);
+
+            // 1. Active before expiry
+            var activeCtx = CreateValidContext(pub);
+            activeCtx.RealmKey = "s6";
+            activeCtx.NowUtc = BaseNow;
+            var active = store.GetOrLoadFromDisk(0, activeCtx);
+            Assert.That(active.IsVanilla, Is.False);
+            Assert.That(active.Revision, Is.EqualTo(2));
+
+            // 2. Expired after ExpiresAtUtc -> reverts cached entry to vanilla
+            var expiredCtx = CreateValidContext(pub);
+            expiredCtx.RealmKey = "s6";
+            expiredCtx.NowUtc = payload.ExpiresAtUtc.AddSeconds(1);
+            var expired = store.GetOrLoadFromDisk(0, expiredCtx);
+            Assert.That(expired.IsVanilla, Is.True);
+            Assert.That(expired.Payload, Is.Null);
+
+            // 3. Fresh store reading an already-expired file on disk -> vanilla
+            var freshStore = new MapOverridePackStore(tempDir);
+            var onDiskExpired = freshStore.GetOrLoadFromDisk(0, expiredCtx);
+            Assert.That(onDiskExpired.IsVanilla, Is.True);
+            Assert.That(onDiskExpired.Payload, Is.Null);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
 }
 
 internal static class TestEd25519Helper
