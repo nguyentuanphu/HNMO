@@ -358,6 +358,10 @@ bool IsAllowlistedRule(const std::string& theme, const std::string& file, const 
         AllowEntry{"s9_frames.rcss", ".s9-frame .skill-cell.selected", "selected skill highlight ring"},
         AllowEntry{"s9_frames.rcss", ".s9-frame #skill_grid .skill-cell:nth-child(n+21)", "inactive skill row dim"},
         AllowEntry{"s9_frames.rcss", "#panel.s9-frame[data-model=\"generic_confirm_dialog\"]", "modal dimming backdrop"},
+        AllowEntry{"trade.rcss", "#panel.s9-frame #your_confirm.checked", "partner trade accepted green highlight"},
+        AllowEntry{"trade.rcss", "#panel.s9-frame #my_confirm.waiting", "trade warning red cooldown highlight"},
+        AllowEntry{"trade.rcss", "#panel.s9-frame .item-warning-badge", "modified trade item warning pill"},
+        AllowEntry{"mix_inventory.rcss", "#panel.s9-frame .socket-row.selected .socket-row-back", "selected socket slot highlight"},
     };
 
     const auto matches = [&](const AllowEntry& e) {
