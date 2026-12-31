@@ -140,6 +140,13 @@ public class GameContext : AsyncDisposable, IGameContext
             this.Configuration = configuration;
             this.PersistenceContextProvider = persistenceContextProvider;
             this.PlugInManager = plugInManager;
+            this.PlugInManager.PlugInConfigurationChanged += (_, e) =>
+            {
+                if (e.PlugInType == typeof(PlugIns.GameplayRules.MapRulesPlugIn))
+                {
+                    _ = DetachedTask.Run(() => PlugIns.GameplayRules.MapRulesPlugIn.ApplyToMapsAsync(this).AsTask());
+                }
+            };
             this._mapInitializer = mapInitializer;
             if (mapInitializer is MapInitializer initializer)
             {
@@ -433,6 +440,7 @@ public class GameContext : AsyncDisposable, IGameContext
 
             this._mapList.Add(mapId, createdMap);
             createdMap.MapSpeedMultiplier = PlugIns.GameplayRules.MapRulesPlugIn.GetSpeedMultiplierOfMap(this, createdMap.Definition.Number);
+            createdMap.DarkElf412RespawnDelay = PlugIns.SeasonNineEvents.SeasonNineEventsPlugIn.GetDarkElfRespawnDelay(this);
             createdMap.ObjectAdded += async args =>
             {
                 if (this.PlugInManager.GetPlugInPoint<IObjectAddedToMapPlugIn>() is { } plugInPoint)

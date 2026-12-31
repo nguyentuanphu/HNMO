@@ -367,7 +367,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
             var killerPlayer = this.GetHitNotificationTarget(attacker);
             var logger = killerPlayer?.Logger;
             var baseRespawnDelay = this.Definition.Number == 412
-                ? (PlugIns.SeasonNineEvents.SeasonNineEventsPlugIn.GetDarkElfRespawnDelay(killerPlayer?.GameContext) ?? this.Definition.RespawnDelay)
+                ? (this.CurrentMap?.DarkElf412RespawnDelay ?? this.Definition.RespawnDelay)
                 : this.Definition.RespawnDelay;
             var mapScaledDelay = PlugIns.GameplayRules.MapRulesPlugIn.ScaleDelay(this.CurrentMap, baseRespawnDelay, TestModeGameSpeed.MinimumRespawnDelay);
             _ = DetachedTask.Run(async () =>
@@ -442,7 +442,10 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
                     await player.RemoveOutlawPointsAsync(OutlawPoints.GetMonsterKillPoints((int)this.Attributes[Stats.Level])).ConfigureAwait(false);
                 }
 
-                _ = this.DropItemDelayedAsync(dropOwner, experienceShares, this.CurrentMap); // don't wait for completion.
+                if (this.CurrentMap is { } dropMap)
+                {
+                    _ = this.DropItemDelayedAsync(dropOwner, experienceShares, dropMap); // don't wait for completion.
+                }
             }
         }
     }

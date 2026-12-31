@@ -98,6 +98,11 @@ public class GameMap
     }
 
     /// <summary>
+    /// Gets or sets the configured Dark Elf (412) respawn delay for this map (<c>null</c> = use monster definition).
+    /// </summary>
+    internal TimeSpan? DarkElf412RespawnDelay { get; set; }
+
+    /// <summary>
     /// Gets the map identifier.
     /// </summary>
     public ushort MapId => this.Definition.Number.ToUnsigned();
