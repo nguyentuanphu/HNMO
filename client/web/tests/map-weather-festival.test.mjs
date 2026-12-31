@@ -72,18 +72,35 @@ test('particle stepper is deterministic, wraps bounds [0,1), and clamps huge dt 
 
 import {
   applyWeatherFog,
-  defaultWeatherIntensityForMap,
   defaultWeatherModeForMap,
+  resolveAuthenticWeatherSpec,
 } from '../public/js/ui/mapWeatherRenderer.js';
 
-test('defaultWeatherModeForMap maps classic MU worlds and falls back to clear', () => {
-  assert.equal(defaultWeatherModeForMap(0), 'sunset');
-  assert.equal(defaultWeatherModeForMap(2), 'snow');
-  assert.equal(defaultWeatherModeForMap(3), 'festival-lanterns');
-  assert.equal(defaultWeatherModeForMap(7), 'rain');
-  assert.equal(defaultWeatherModeForMap(4), 'night');
+test('resolveAuthenticWeatherSpec matches ZzzEffectFireLeave.cpp maps and excludes Atlans rain / Noria lanterns', () => {
+  const lorencia = resolveAuthenticWeatherSpec(0);
+  assert.equal(lorencia?.kind, 'lorencia-leaf');
+  assert.equal(lorencia?.glow, false);
+
+  const devias = resolveAuthenticWeatherSpec(2);
+  assert.equal(devias?.kind, 'devias-snow');
+  assert.equal(devias?.glow, true);
+  assert.ok(devias?.secondaryFiles?.includes('leaf02.jpg'));
+
+  const noria = resolveAuthenticWeatherSpec(3);
+  assert.equal(noria?.kind, 'noria-leaf');
+  assert.notEqual(noria?.profileMode, 'festival-lanterns');
+
+  const atlans = resolveAuthenticWeatherSpec(7);
+  assert.equal(atlans?.kind, 'atlans-leaf');
+  assert.equal(atlans?.glow, true);
+  assert.notEqual(atlans?.kind, 'rain');
+
+  const icarus = resolveAuthenticWeatherSpec(10);
+  assert.equal(icarus?.kind, 'rain');
+  assert.ok(icarus?.splashFiles?.includes('rain02.tga'));
+
   assert.equal(defaultWeatherModeForMap(999), 'clear');
-  assert.ok(defaultWeatherIntensityForMap(2) > 0 && defaultWeatherIntensityForMap(2) <= 1);
+  assert.equal(resolveAuthenticWeatherSpec(999), null);
 });
 
 test('applyWeatherFog modulates fog when enabled and restores exact base values when clear', () => {

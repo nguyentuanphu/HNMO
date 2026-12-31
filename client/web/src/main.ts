@@ -687,6 +687,7 @@ async function loadMapNow(mapNumber: number): Promise<void> {
   baseSkyColor.copy(skyColor(mapNumber));
   FOG.color.copy(baseSkyColor);
   state.mapNumber = mapNumber;
+  mapWeather.attachTo(root);
   syncMapWeather();
   state.autoPlaySparkles?.dispose();
   state.autoPlaySparkles = new AutoPlaySparkles({
@@ -1229,7 +1230,12 @@ function step(dt: number, rec: PerfRecorder | null, uiDt = dt, now = performance
     state.deaths?.update(dt);
     state.projectiles?.update(dt);
     state.effects?.update(dt);
-    mapWeather.stepAndDraw(uiDt);
+    const wHeight = (x: number, y: number) => (state.world ? sampleHeight(state.world.heights, x, y) : 0);
+    mapWeather.update(uiDt, {
+      heroPosition: state.hero ? { x: state.hero.position.x, y: state.hero.position.y, z: wHeight(state.hero.position.x, state.hero.position.y) } : null,
+      heightAt: wHeight,
+      cameraQuaternion: camera.quaternion,
+    });
     keepSparkles?.();
     rec?.lap('effects');
     state.autoPlay?.update();
