@@ -84,7 +84,8 @@
 .option-labels {
 	position: absolute;
 	left: calc(95px - 78px * var(--root-scale, 1));
-	top: 32px;
+	top: 28px;
+	z-index: 4;
 	width: calc(156px * var(--root-scale, 1));
 	--fit-w: 156px;
 	text-align: center;
@@ -93,7 +94,7 @@
 	font-weight: bold;
 	font-effect: outline(1px #000000);
 }
-.option-label { color: #ffffff; }
+.option-label { color: #f0f4ff; }
 .option-label.active { color: #8fd8ff; }
 .option-label + .option-label { margin-left: 0.45em; }
 

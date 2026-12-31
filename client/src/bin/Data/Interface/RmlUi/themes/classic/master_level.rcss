@@ -139,16 +139,16 @@
 #back_right { left: 214px; top: 32px; width: 212px; height: 368px; decorator: none; box-sizing: border-box;
               border-left: 1px rgb(230, 230, 153); border-right: 1px rgb(230, 230, 153); }
 .node-box { left: 6px; top: 3px; width: 24px; height: 32px; decorator: image(ml-classic-cell fill); }
-.arrow-4 { height: 46px; }
-.node.rank-1 { top: 52px; }
-.node.rank-2 { top: 90px; }
-.node.rank-3 { top: 128px; }
-.node.rank-4 { top: 166px; }
-.node.rank-5 { top: 204px; }
-.node.rank-6 { top: 242px; }
-.node.rank-7 { top: 280px; }
-.node.rank-8 { top: 318px; }
-.node.rank-9 { top: 356px; }
-.node.rank-10 { top: 394px; }
+.arrow-4 { height: 40px; }
+.node.rank-1 { top: 48px; }
+.node.rank-2 { top: 83px; }
+.node.rank-3 { top: 118px; }
+.node.rank-4 { top: 153px; }
+.node.rank-5 { top: 188px; }
+.node.rank-6 { top: 223px; }
+.node.rank-7 { top: 258px; }
+.node.rank-8 { top: 293px; }
+.node.rank-9 { top: 328px; }
+.node.rank-10 { top: 363px; }
 #close { left: 610px; top: 4px; width: 24px; height: 24px; decorator: image(ml-classic-exit); }
 #close:active { decorator: image(ml-classic-exit-pressed); }
