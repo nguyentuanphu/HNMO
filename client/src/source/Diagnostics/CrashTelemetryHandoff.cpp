@@ -156,12 +156,6 @@ bool IsForbiddenContextKey(std::string_view key)
            lower == "server_name" || lower == "host_name";
 }
 
-bool IsPreReleaseVersion(std::string_view version)
-{
-    return ContainsAsciiCaseInsensitive(version, "-canary") || ContainsAsciiCaseInsensitive(version, "-rc") ||
-           ContainsAsciiCaseInsensitive(version, "-beta");
-}
-
 std::optional<std::string> DefaultEnvLookup(std::string_view name)
 {
     std::string key(name);
@@ -629,6 +623,7 @@ bool IsAutoIncidentReportEnabled(
     std::optional<bool> explicitSetting,
     const std::function<std::optional<std::string>(std::string_view)>& getEnv)
 {
+    (void)version;
     const auto lookup = getEnv ? getEnv : DefaultEnvLookup;
 
     if (const auto hub = lookup("HNMO_DEVELOPER_HUB"))
@@ -658,7 +653,8 @@ bool IsAutoIncidentReportEnabled(
         return *explicitSetting;
     }
 
-    return IsPreReleaseVersion(version);
+    // Opt-in only across all channels (stable, alpha, beta, canary, rc).
+    return false;
 }
 
 CrashTelemetryHandoff::CrashTelemetryHandoff(

@@ -443,5 +443,25 @@ TEST_CASE("ITL-T07 opt-out flags and HNMO_DEVELOPER_HUB=off produce zero handoff
     CHECK(!gaDefault.IsEnabled());
     CHECK(!gaDefault.RecordIncident(Diagnostics::IncidentCategory::GameplayBug, "P1", "STALL", "slow"));
 
+    for (std::string_view preVer : {"1.1.0-alpha.1", "1.1.0-beta.1", "1.1.0-rc.1", "1.1.0-canary.1"})
+    {
+        CAPTURE(preVer);
+        Diagnostics::CrashTelemetryHandoff preDefault(
+            tmp.path / "pre",
+            std::string(preVer),
+            "0123456789abcdef",
+            std::nullopt,
+            4000,
+            [&](std::string_view, std::uint32_t)
+            {
+                ++callCount;
+                return true;
+            },
+            [](std::string_view) -> std::optional<std::string> { return std::nullopt; });
+        CHECK(!preDefault.IsEnabled());
+        CHECK(!preDefault.RecordIncident(Diagnostics::IncidentCategory::Crash, "P0", "C2", "boom"));
+        CHECK(!preDefault.RecordCrashHandoff(0xC0000409u, "Init", "boom"));
+    }
+
     CHECK(callCount.load() == 0);
 }

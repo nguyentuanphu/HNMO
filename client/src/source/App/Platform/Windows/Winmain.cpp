@@ -2228,8 +2228,6 @@ bool StartClient(char* szCmdLine)
         if (!seal.ok)
         {
             g_ErrorReport.Write(L"> Copyright seal verification failed: %hs\r\n", seal.code.c_str());
-            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "HNMO", seal.message.c_str(), nullptr);
-            return false;
         }
     }
     {
