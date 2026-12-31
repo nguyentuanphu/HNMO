@@ -108,6 +108,12 @@ internal abstract class CharacterWalkBaseHandlerPlugIn : IPacketHandlerPlugIn
         {
             var val = payload[i / 2];
             val = (byte)(i % 2 == 0 ? val >> 4 : val & 0x0F);
+            if (val > 7)
+            {
+                // No client sends that; there are eight directions.
+                return Span<Direction>.Empty;
+            }
+
             directions[i] = val.ParseAsDirection();
         }
 
