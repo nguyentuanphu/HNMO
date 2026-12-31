@@ -34,7 +34,14 @@ public sealed class Wave2HostOpsIntegrationTests
         Assert.That(classicPolicy.CanUseAutoPlay(100, isVip: true), Is.False);
         Assert.That(classicPolicy.CanUseOffAttack(0, 0, 100, isVip: true), Is.False);
 
-        // 2. Cross-Host Passport DEFAULT OFF fail-closed + <= 5,120 B + read_only_one_way=true + writeBackToOriginDb=false
+        // 2. forbidExceedingAdvisorCeiling: true refuses saves exceeding Bots Capacity Advisor ceiling
+        var endgame = BotPresetsAndAntiKsPolicy.GetPreset(BotPopulationPresetId.EndgamePvpBoss);
+        Assert.That(endgame.ForbidExceedingAdvisorCeiling, Is.True);
+        Assert.That(BotPresetsAndAntiKsPolicy.CanSavePolicy(endgame, maxPlayers: 500, isHostLinked: true), Is.False);
+        var (boundedCount, capResult) = BotPresetsAndAntiKsPolicy.EvaluatePresetForHour(endgame, hourUtc: 14, maxPlayers: 500, isHostLinked: true);
+        Assert.That(boundedCount, Is.LessThanOrEqualTo(capResult.MaxAllowedByCapacityRule));
+
+        // 3. Cross-Host Passport DEFAULT OFF fail-closed + <= 5,120 B + read_only_one_way=true + writeBackToOriginDb=false
         var gate = CrossHostVenueGateConfig.CreateDefaultOff();
         Assert.That(gate.Enabled, Is.False);
         var input = new CrossHostPassportExportInput(
@@ -57,5 +64,11 @@ public sealed class Wave2HostOpsIntegrationTests
         Assert.That(exported.PayloadByteCount, Is.LessThanOrEqualTo(5120));
         Assert.That(exported.PassportJson, Does.Contain("\"read_only_one_way\":true"));
         Assert.That(exported.PassportJson, Does.Contain("\"writeBackToOriginDb\":false"));
+
+        // 4. Community links allowlist rejects untrusted domains
+        var links = new HubCommunityLinksClient();
+        var state = links.UpdateFromHubJson("""{"communityLinks":{"discordEnabled":true,"discordUrl":"https://discord.gg/hnmo","zaloEnabled":true,"zaloUrl":"https://evil.example/z"}}""");
+        Assert.That(state.Discord.IsVisible, Is.True);
+        Assert.That(state.Zalo.IsVisible, Is.False);
     }
 }
