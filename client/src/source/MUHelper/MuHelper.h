@@ -169,7 +169,13 @@ private:
     std::set<int> m_setItems;
     std::map<int, std::chrono::steady_clock::time_point> m_itemRetryAt;
     std::map<int, int> m_itemPickupRequests;
+    std::set<int> m_rarePickupRequested;
     std::map<int, std::chrono::steady_clock::time_point> m_targetRetryAt;
+    std::chrono::steady_clock::time_point m_lastStatsTickAt{};
+    bool m_hasLastExp = false;
+    uint64_t m_lastExp = 0;
+    bool m_hasLastZen = false;
+    uint64_t m_lastZen = 0;
     int m_iCurrentItem;
     int m_iCurrentTarget;
     int m_iCurrentBuffIndex;
@@ -197,6 +203,8 @@ private:
     bool m_bSdUnsupportedAlerted = false;
     std::chrono::steady_clock::time_point m_lastMonsterSeenAt{};
     std::chrono::steady_clock::time_point m_lastJewelDepositAt{};
+    bool m_pendingJewelDeposit = false;
+    std::chrono::steady_clock::time_point m_pendingJewelDepositAt{};
     std::size_t m_patrolIndex = 0;
 
     enum class TripStep
@@ -242,6 +250,7 @@ private:
     GameLogic::Automation::SkillResult CastSkill(ActionSkillType skill, bool targetRequired, int target);
 
 public:
+    static bool IsJunkForTownSale(const ITEM* item);
     ActionSkillType GetCurrentSkill() const
     {
         return m_iCurrentSkill;

@@ -144,7 +144,13 @@ namespace MUHelper
         m_iCurrentItem = MAX_ITEMS;
         m_itemRetryAt.clear();
         m_itemPickupRequests.clear();
+        m_rarePickupRequested.clear();
         m_targetRetryAt.clear();
+        m_lastStatsTickAt = std::chrono::steady_clock::now();
+        m_hasLastExp = false;
+        m_lastExp = 0;
+        m_hasLastZen = false;
+        m_lastZen = 0;
         m_posOriginal = { Hero->PositionX, Hero->PositionY };
 
         m_iSecondsElapsed = 0;
@@ -162,6 +168,8 @@ namespace MUHelper
         m_bSdUnsupportedAlerted = false;
         m_lastMonsterSeenAt = m_now;
         m_lastJewelDepositAt = {};
+        m_pendingJewelDeposit = false;
+        m_pendingJewelDepositAt = {};
         m_patrolIndex = 0;
         m_trip = {};
         m_pendingDeathReturn = {};
@@ -196,6 +204,7 @@ namespace MUHelper
         m_setItems.clear();
         m_itemRetryAt.clear();
         m_itemPickupRequests.clear();
+        m_rarePickupRequested.clear();
         _itemsLock.unlock();
         m_targetRetryAt.clear();
         m_iCurrentTarget = -1;
@@ -255,6 +264,35 @@ namespace MUHelper
             return;
         }
 
+        if (m_lastStatsTickAt != std::chrono::steady_clock::time_point{} && now > m_lastStatsTickAt)
+        {
+            HnmoState().Stats().elapsedMs += static_cast<uint64_t>(
+                std::chrono::duration_cast<std::chrono::milliseconds>(now - m_lastStatsTickAt).count());
+        }
+        m_lastStatsTickAt = now;
+
+        if (CharacterAttribute != nullptr)
+        {
+            const uint64_t exp = CharacterAttribute->Experience;
+            if (m_hasLastExp && exp > m_lastExp)
+            {
+                HnmoState().Stats().expGained += (exp - m_lastExp);
+            }
+            m_lastExp = exp;
+            m_hasLastExp = true;
+        }
+
+        if (CharacterMachine != nullptr)
+        {
+            const uint64_t zen = CharacterMachine->Gold;
+            if (m_hasLastZen && zen > m_lastZen)
+            {
+                HnmoState().Stats().zenGained += (zen - m_lastZen);
+            }
+            m_lastZen = zen;
+            m_hasLastZen = true;
+        }
+
         if (Hero->SafeZone)
         {
             g_ConsoleDebug->Write(MCD_NORMAL, L"[MU Helper] Entered safezone. Stopping.");
@@ -305,23 +343,51 @@ namespace MUHelper
             CheckBagFullAlert();
 
             bool full = IsBagFull();
+            if (m_pendingJewelDeposit)
+            {
+                if (!HasJewelsInBag())
+                {
+                    m_pendingJewelDeposit = false;
+                    HnmoState().Stats().jewelDeposits++;
+                    EmitAlert(
+                        L"Auto play: jewels deposited in the Jewel Bank.",
+                        L"Tự động: đã gửi ngọc vào Ngân hàng ngọc.");
+                    if (!full)
+                    {
+                        m_bBagFullAlerted = false;
+                    }
+                }
+                else if ((m_now - m_pendingJewelDepositAt) >= std::chrono::seconds(5))
+                {
+                    m_pendingJewelDeposit = false;
+                }
+            }
+
             const auto& pol = HnmoState().Policy();
             const auto& hs = HnmoState().Settings();
-            if (full && pol.enabled && pol.jewelDeposit.allowed && hs.autoDepositJewels && HasJewelsInBag()
+            if (full && !m_pendingJewelDeposit && pol.enabled && pol.jewelDeposit.allowed && hs.autoDepositJewels && HasJewelsInBag()
                 && (m_lastJewelDepositAt == std::chrono::steady_clock::time_point{}
                     || (m_now - m_lastJewelDepositAt) >= std::chrono::seconds(10)))
             {
                 m_lastJewelDepositAt = m_now;
                 if (DepositAllJewels())
                 {
-                    HnmoState().Stats().jewelDeposits++;
-                    EmitAlert(
-                        L"Auto play: jewels deposited in the Jewel Bank.",
-                        L"Tự động: đã gửi ngọc vào Ngân hàng ngọc.");
-                    full = IsBagFull();
-                    if (!full)
+                    if (!HasJewelsInBag())
                     {
-                        m_bBagFullAlerted = false;
+                        HnmoState().Stats().jewelDeposits++;
+                        EmitAlert(
+                            L"Auto play: jewels deposited in the Jewel Bank.",
+                            L"Tự động: đã gửi ngọc vào Ngân hàng ngọc.");
+                        full = IsBagFull();
+                        if (!full)
+                        {
+                            m_bBagFullAlerted = false;
+                        }
+                    }
+                    else
+                    {
+                        m_pendingJewelDeposit = true;
+                        m_pendingJewelDepositAt = m_now;
                     }
                 }
             }
@@ -673,6 +739,10 @@ namespace MUHelper
             CHARACTER* pTarget = &CharactersClient[iIndex];
             if (pTarget->Dead > 0 || !pTarget->Object.Live)
             {
+                if (m_bActive)
+                {
+                    HnmoState().Stats().kills++;
+                }
                 DeleteTarget(iMonsterId);
             }
         }
@@ -1099,6 +1169,43 @@ namespace MUHelper
         return false;
     }
 
+    bool CMuHelper::IsJunkForTownSale(const ITEM* item)
+    {
+        if (item == nullptr || item->Type < 0)
+        {
+            return false;
+        }
+
+        const int group = item->Type / MAX_ITEM_INDEX;
+        if (group < 0 || group > 11)
+        {
+            return false;
+        }
+
+        if (GameLogic::Items::IsAmmunition(item)
+            || GameLogic::Items::IsHighValueItem(item)
+            || GameLogic::Items::IsSellingBan(item)
+            || GameLogic::Items::IsJewelItem(item)
+            || GameLogic::Items::IsWingItem(item)
+            || GameLogic::Items::IsHealingPotion(item)
+            || GameLogic::Items::IsManaPotionType(item->Type))
+        {
+            return false;
+        }
+
+        if (item->Level >= 7
+            || (item->ExcellentFlags & 0x3F) != 0
+            || item->AncientDiscriminator != 0
+            || item->SocketCount > 0
+            || item->Jewel_Of_Harmony_Option != 0
+            || item->option_380)
+        {
+            return false;
+        }
+
+        return true;
+    }
+
     int CMuHelper::FindJunkSlot() const
     {
         if (m_testHooks.findJunkSlot)
@@ -1116,26 +1223,10 @@ namespace MUHelper
         for (size_t i = 0; i < n; ++i)
         {
             const ITEM* item = ctrl->GetItem(static_cast<int>(i));
-            if (item == nullptr)
+            if (IsJunkForTownSale(item))
             {
-                continue;
+                return MAX_EQUIPMENT_INDEX + item->y * ctrl->GetNumberOfColumn() + item->x;
             }
-
-            if (GameLogic::Items::IsJewelItem(item)
-                || GameLogic::Items::IsWingItem(item)
-                || GameLogic::Items::IsHighValueItem(item)
-                || GameLogic::Items::IsHealingPotion(item)
-                || GameLogic::Items::IsManaPotionType(item->Type)
-                || (item->ExcellentFlags & 0x3F) != 0
-                || item->AncientDiscriminator != 0
-                || item->SocketCount > 0
-                || item->Jewel_Of_Harmony_Option != 0
-                || item->Level >= 7)
-            {
-                continue;
-            }
-
-            return MAX_EQUIPMENT_INDEX + item->y * ctrl->GetNumberOfColumn() + item->x;
         }
 
         return -1;
@@ -2225,8 +2316,19 @@ namespace MUHelper
             // The server's removal packet forgets the drop. A refused one (full inventory, someone else's
             // loot) is retried with a doubling delay, then given up so it cannot keep pulling the hero back.
             const int iRequests = ++m_itemPickupRequests[m_iCurrentItem];
+            if (iRequests == 1 && m_iCurrentItem >= 0 && m_iCurrentItem < MAX_ITEMS)
+            {
+                const ITEM& item = Items[m_iCurrentItem].Item;
+                if (GameLogic::Items::IsJewelItem(&item)
+                    || item.AncientDiscriminator != 0
+                    || (item.ExcellentFlags & 0x3F) != 0)
+                {
+                    m_rarePickupRequested.insert(m_iCurrentItem);
+                }
+            }
             if (iRequests >= MAX_PICKUP_REQUESTS)
             {
+                m_rarePickupRequested.erase(m_iCurrentItem);
                 DeleteItem(m_iCurrentItem);
                 return 1;
             }
@@ -2278,7 +2380,13 @@ namespace MUHelper
         m_setItems.erase(iItemId);
         m_itemRetryAt.erase(iItemId);
         m_itemPickupRequests.erase(iItemId);
+        const bool countedRare = (m_rarePickupRequested.erase(iItemId) > 0);
         _itemsLock.unlock();
+
+        if (countedRare && m_bActive)
+        {
+            HnmoState().Stats().rarePickups++;
+        }
 
         if (iItemId == m_iCurrentItem)
         {

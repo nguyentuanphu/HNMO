@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "doctest.h"
 
+#include "Data/GameData/ItemData/ItemDatabase.h"
 #include "Engine/AI/ZzzAI.h"
 #include "Engine/Object/ZzzCharacter.h"
 #include "Engine/Object/ZzzObject.h"
@@ -812,6 +813,7 @@ TEST_CASE("HnmoState autoDepositJewels deposits jewels when bag is full and skip
 
     HelperActionFixture fixture;
     bool bagFull = true;
+    bool hasJewels = true;
     int deposits = 0;
     bool stopped = false;
 
@@ -819,9 +821,10 @@ TEST_CASE("HnmoState autoDepositJewels deposits jewels when bag is full and skip
         .findHealingPotionSlot = [] { return 1; },
         .isBagFull = [&bagFull] { return bagFull; },
         .countHealingPotions = [] { return 5; },
-        .hasJewels = [] { return true; },
-        .depositAllJewels = [&deposits, &bagFull] {
+        .hasJewels = [&hasJewels] { return hasJewels; },
+        .depositAllJewels = [&deposits, &bagFull, &hasJewels] {
             deposits++;
+            hasJewels = false;
             bagFull = false;
             return true;
         },
@@ -843,6 +846,62 @@ TEST_CASE("HnmoState autoDepositJewels deposits jewels when bag is full and skip
     CHECK(MUHelper::HnmoState().Stats().jewelDeposits == 1);
     CHECK(!stopped);
     CHECK(!MUHelper::HnmoState().OnTrip());
+
+    // When bank is full or off (jewels stay in bag), jewelDeposits must NOT increment.
+    bool stillHasJewels = true;
+    bagFull = true;
+    deposits = 0;
+    MUHelper::g_MuHelper.SetTestHooksForTesting({
+        .findHealingPotionSlot = [] { return 1; },
+        .isBagFull = [&bagFull] { return bagFull; },
+        .countHealingPotions = [] { return 5; },
+        .hasJewels = [&stillHasJewels] { return stillHasJewels; },
+        .depositAllJewels = [&deposits] {
+            deposits++;
+            return true;
+        },
+        .stopHelper = [] {},
+    });
+    fixture.now += std::chrono::seconds(11);
+    MUHelper::g_MuHelper.Tick(fixture.now);
+    CHECK(deposits == 1);
+    CHECK(MUHelper::HnmoState().Stats().jewelDeposits == 1);
+}
+
+TEST_CASE("CMuHelper IsJunkForTownSale keeps valuable/non-equipment items and sells +0 normal sword [helper_actions]")
+{
+    Data::Items::ItemDefinition swordDef{};
+    swordDef.group = 0;
+    swordDef.number = 0;
+    swordDef.names = decltype(swordDef.names)::Parse("Kris");
+    swordDef.sellable = true;
+    g_ItemDatabase.Set(swordDef);
+
+    auto isJunk = [](short type, int level = 0, BYTE exc = 0, BYTE anc = 0, BYTE sockets = 0) {
+        ITEM item{};
+        item.Type = type;
+        item.Level = level;
+        item.ExcellentFlags = exc;
+        item.AncientDiscriminator = anc;
+        item.SocketCount = sockets;
+        return MUHelper::CMuHelper::IsJunkForTownSale(&item);
+    };
+
+    CHECK_FALSE(isJunk(13 * MAX_ITEM_INDEX + 18)); // ticket
+    CHECK_FALSE(isJunk(14 * MAX_ITEM_INDEX + 23)); // quest item
+    CHECK_FALSE(isJunk(13 * MAX_ITEM_INDEX + 0));  // pet
+    CHECK_FALSE(isJunk(15 * MAX_ITEM_INDEX + 0));  // scroll
+    CHECK_FALSE(isJunk(12 * MAX_ITEM_INDEX + 7));  // orb
+    CHECK_FALSE(isJunk(4 * MAX_ITEM_INDEX + 15));  // arrows
+    CHECK_FALSE(isJunk(4 * MAX_ITEM_INDEX + 7));   // bolts
+    CHECK_FALSE(isJunk(13 * MAX_ITEM_INDEX + 8));  // ring
+    CHECK_FALSE(isJunk(0, 7));                     // +7 sword
+    CHECK_FALSE(isJunk(0, 0, 1));                  // excellent sword
+    CHECK_FALSE(isJunk(0, 0, 0, 1));               // ancient sword
+    CHECK_FALSE(isJunk(0, 0, 0, 0, 1));            // socket sword
+    CHECK_FALSE(isJunk(12 * MAX_ITEM_INDEX + 0));  // wings
+    CHECK_FALSE(isJunk(14 * MAX_ITEM_INDEX + 0));  // potion
+    CHECK(isJunk(0, 0));                           // normal +0 sword
 }
 
 TEST_CASE("HnmoState returnWhenBagFull and sellJunk complete full town trip cycle [helper_actions]")
@@ -1085,4 +1144,39 @@ TEST_CASE("HnmoState autoReturnAfterDeath waits 5s after respawn and warps back 
     CHECK(!MUHelper::HnmoState().OnTrip());
     CHECK(currentMap == 7);
     CHECK(restarted);
+}
+
+TEST_CASE("HnmoState Stats tracks elapsedMs, kills, expGained, zenGained, and rarePickups [helper_actions]")
+{
+    HnmoPartAStateGuard guard;
+    HelperActionFixture fixture;
+
+    fixture.machine.Character.Experience = 1000;
+    fixture.machine.Gold = 5000;
+    fixture.Tick();
+
+    // Advance time, kill a monster, gain exp and zen, and pick up a rare jewel drop.
+    fixture.now += std::chrono::milliseconds(1250);
+    fixture.characters[0].Dead = 1;
+    fixture.machine.Character.Experience = 1450;
+    fixture.machine.Gold = 5800;
+
+    pickupResult = GameLogic::Automation::PickupResult::Requested;
+    auto& drop = Items[DropSlot];
+    drop.Item.Type = ITEM_POTION + 13; // Jewel of Bless
+    drop.Object.Position[0] = static_cast<float>(HeroTile * 100 + 50);
+    drop.Object.Position[1] = static_cast<float>(HeroRow * 100 + 50);
+    drop.Object.Live = true;
+    MUHelper::g_MuHelper.AddItem(DropSlot, {HeroTile, HeroRow});
+
+    MUHelper::g_MuHelper.Tick(fixture.now);
+    // Simulate server removing the picked-up drop.
+    MUHelper::g_MuHelper.DeleteItem(DropSlot);
+
+    const auto& stats = MUHelper::HnmoState().Stats();
+    CHECK(stats.elapsedMs == 1500);
+    CHECK(stats.kills == 1);
+    CHECK(stats.expGained == 450);
+    CHECK(stats.zenGained == 800);
+    CHECK(stats.rarePickups == 1);
 }
