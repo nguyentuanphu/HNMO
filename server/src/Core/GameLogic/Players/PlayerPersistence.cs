@@ -214,11 +214,21 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
             return TradeSaveResult.NotSaved;
         }
 
-        if (this.HasUnsavedSharedCoins?.Invoke() is true || other.HasUnsavedSharedCoins?.Invoke() is true)
+        var selfUnsaved = this.HasUnsavedSharedCoins?.Invoke() is true;
+        var otherUnsaved = other.HasUnsavedSharedCoins?.Invoke() is true;
+        if (selfUnsaved || otherUnsaved)
         {
             logger.LogWarning("An atomic pair save was refused because at least one player has unsaved or unbaselined shared coin changes.");
-            this.PairSaveRefusedForCoins?.Invoke();
-            other.PairSaveRefusedForCoins?.Invoke();
+            if (selfUnsaved)
+            {
+                this.PairSaveRefusedForCoins?.Invoke();
+            }
+
+            if (otherUnsaved)
+            {
+                other.PairSaveRefusedForCoins?.Invoke();
+            }
+
             return TradeSaveResult.NotSaved;
         }
 

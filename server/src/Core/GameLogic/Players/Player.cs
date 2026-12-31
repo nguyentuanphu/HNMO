@@ -1488,8 +1488,11 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         var inventory = new InventoryStorage(character.Inventory, character.InventoryExtensions);
         if (this.Account is { IsBot: false, IsTemplate: false } account && !this.IsTemplatePlayer)
         {
-            SharedCoinCoordinator.EnsureBaseline(account);
-            this._baselineAccount = account;
+            if (SharedAccountStore.Current is null || account.LoginName.Length == 0 || ReferenceEquals(this._baselineAccount, account))
+            {
+                SharedCoinCoordinator.EnsureBaseline(account);
+                this._baselineAccount = account;
+            }
         }
         else
         {

@@ -94,7 +94,7 @@ internal sealed class Batch54FollowUpATests
             Assert.That(result, Is.EqualTo(TradeSaveResult.NotSaved));
             Assert.That(pairCommits, Is.Zero);
             Assert.That(views1.TakeLog().Any(x => x.Contains(expectedFragment, StringComparison.OrdinalIgnoreCase)), Is.True);
-            Assert.That(views2.TakeLog().Any(x => x.Contains(expectedFragment, StringComparison.OrdinalIgnoreCase)), Is.True);
+            Assert.That(views2.TakeLog().Any(x => x.Contains(expectedFragment, StringComparison.OrdinalIgnoreCase)), Is.False);
         });
     }
 
