@@ -1,6 +1,6 @@
 // Thin controller and pure helpers for the Row 84 AutoPlay Power Saver overlay.
 // Wraps buildAutoPlayPowerSaverOverlay() from mobileHudAndPowerSaver.ts so:
-// - Classic 0.97d stays strictly locked OFF
+// - Available in all realms including Classic 0.97d (changes rendering only, not gameplay)
 // - Only renderer.render() is gated to 15 FPS; network and Auto Play keep full cadence
 // - Hero death wakes the screen immediately; full bag shows an unmistakable warning banner
 // - Double-tap (<= 400 ms) resumes normal view
@@ -41,8 +41,8 @@ export interface PowerSaverMetrics {
 const JEWEL_NAME_PATTERN =
   /\b(jewel of (bless|soul|chaos|life|creation|guardian|harmony)|gemstone|(lower|higher) refining stone)\b|ngọc (ước nguyện|tâm linh|hỗn nguyên|sinh mệnh|sáng tạo|hộ mệnh|tạo hóa)/i;
 
-export function isPowerSaverAllowed(realmKey: string): boolean {
-  return realmKey.trim().toLowerCase() !== 'classic';
+export function isPowerSaverAllowed(_realmKey: string): boolean {
+  return true;
 }
 
 export function shouldRenderPowerSaverFrame(

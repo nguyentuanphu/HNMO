@@ -400,7 +400,6 @@ const CLASSIC_EXCLUDED_MENU_EVENTS = new Set([
   'hnmo-season-plan-open',
   'hnmo-leftovers-open',
   'hnmo-mount-chain-open',
-  'hnmo-power-saver-toggle',
 ]);
 
 /** Whether a mobile HUD menu event is disabled in Classic 0.97d mode (matches touchControls.ts). */

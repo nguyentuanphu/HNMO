@@ -14,9 +14,9 @@ import {
   POWER_SAVER_TARGET_FPS,
 } from '../public/js/ui/mobileHudAndPowerSaver.js';
 
-test('row 84: Classic 0.97d is strictly locked OFF', () => {
-  assert.equal(isPowerSaverAllowed('classic'), false);
-  assert.equal(isPowerSaverAllowed(' Classic '), false);
+test('row 84: Power Saver is allowed in Classic 0.97d and all other realms', () => {
+  assert.equal(isPowerSaverAllowed('classic'), true);
+  assert.equal(isPowerSaverAllowed(' Classic '), true);
   assert.equal(isPowerSaverAllowed('s6'), true);
   assert.equal(isPowerSaverAllowed('s9'), true);
   assert.equal(isPowerSaverAllowed('arena'), true);
@@ -29,10 +29,10 @@ test('row 84: Classic 0.97d is strictly locked OFF', () => {
     zenLooted: 12000,
     jewelsLooted: 3,
   }, 'en');
-  assert.equal(en.enabled, false);
-  assert.equal(en.classicLockedOff, true);
-  assert.equal(en.dimOpacity, 0);
-  assert.match(en.lockReason ?? '', /Classic 0\.97d/i);
+  assert.equal(en.enabled, true);
+  assert.equal(en.classicLockedOff, false);
+  assert.equal(en.targetFps, POWER_SAVER_TARGET_FPS);
+  assert.ok(en.dimOpacity >= 0.65 && en.dimOpacity <= 0.92);
 });
 
 test('row 84: 15 FPS render gate skips 75% of draws at 60 Hz while simulation ticks stay 100%', () => {
