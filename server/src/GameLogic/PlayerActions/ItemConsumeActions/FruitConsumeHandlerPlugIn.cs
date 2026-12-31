@@ -89,6 +89,7 @@ public class FruitConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
             {
                 player.Attributes![statAttribute] += randomPoints;
                 player.SelectedCharacter.UsedFruitPoints += randomPoints;
+                player.Inventory?.AsInventoryStorage?.ActivateEquippedPowerUps();
                 await player.InvokeViewPlugInAsync<IFruitConsumptionResponsePlugIn>(p => p.ShowResponseAsync(FruitConsumptionResult.PlusSuccess, randomPoints, statAttribute)).ConfigureAwait(false);
             }
             else

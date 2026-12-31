@@ -120,6 +120,7 @@ public class QuestCompletionAction
         if (itemRewardCount > 0 && (player.Inventory is null || player.Inventory.FreeSlots.Count() < itemRewardCount))
         {
             player.Logger.LogDebug("Refused, insufficient inventory space for {0} quest item reward(s).", itemRewardCount);
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.InventoryFull)).ConfigureAwait(false);
             return;
         }
 

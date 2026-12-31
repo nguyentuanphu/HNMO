@@ -28,6 +28,12 @@ public static class PublicItemTrailEndpoints
     /// <summary>Sliding rate-limit window duration (1 minute).</summary>
     public static readonly TimeSpan RateWindow = TimeSpan.FromMinutes(1);
 
+    /// <summary>Short in-memory response cache TTL matching <c>Cache-Control: public, max-age=15</c>.</summary>
+    public static readonly TimeSpan ResponseCacheTtl = TimeSpan.FromSeconds(15);
+
+    private const int MaxCachedResponses = 256;
+    private static readonly ConcurrentDictionary<string, CachedResponseEntry> ResponseCache = new(StringComparer.Ordinal);
+
     /// <summary>
     /// Registers <see cref="IPublicItemTrailConfigStore"/>, <see cref="PublicItemTrailWriter"/>,
     /// and <see cref="PublicItemTrailRateLimiter"/> services.
@@ -134,32 +140,66 @@ public static class PublicItemTrailEndpoints
             boundedItemQuery = boundedItemQuery[..60];
         }
 
-        var result = writer.Query(new PublicItemTrailQuery
+        var clampedPage = Math.Max(1, page);
+        var clampedLimit = Math.Clamp(limit, 1, 100);
+        var normalizedEvent = normalizedEventType ?? "all";
+        var effectiveCharacter = writer.GetSeasonConfig(normalizedRealm).MaskCharacterNames
+            ? string.Empty
+            : (character?.Trim() ?? string.Empty);
+
+        var cacheKey = string.Create(
+            CultureInfo.InvariantCulture,
+            $"{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(writer)}|{normalizedRealm}|{parsedFrom:yyyy-MM-dd}|{parsedTo:yyyy-MM-dd}|{effectiveCharacter}|{boundedItemQuery ?? string.Empty}|{normalizedEvent}|{clampedPage}|{clampedLimit}");
+
+        var now = DateTimeOffset.UtcNow;
+        if (!ResponseCache.TryGetValue(cacheKey, out var cached) || cached.ExpiresAtUtc <= now)
         {
-            RealmKey = normalizedRealm,
-            FromDate = parsedFrom,
-            ToDate = parsedTo,
-            CharacterFilter = character,
-            ItemQuery = boundedItemQuery,
-            EventType = normalizedEventType ?? "all",
-            Page = Math.Max(1, page),
-            Limit = Math.Clamp(limit, 1, 100),
-        });
+            var result = writer.Query(new PublicItemTrailQuery
+            {
+                RealmKey = normalizedRealm,
+                FromDate = parsedFrom,
+                ToDate = parsedTo,
+                CharacterFilter = character,
+                ItemQuery = boundedItemQuery,
+                EventType = normalizedEvent,
+                Page = clampedPage,
+                Limit = clampedLimit,
+            });
+
+            var freshResponse = new PublicItemTrailResponseDto
+            {
+                SchemaVersion = 1,
+                Realm = normalizedRealm,
+                MaskedNames = result.MaskedNames,
+                Page = result.Page,
+                Limit = result.Limit,
+                Total = result.Total,
+                Items = result.Items,
+            };
+
+            if (ResponseCache.Count >= MaxCachedResponses)
+            {
+                foreach (var entry in ResponseCache)
+                {
+                    if (entry.Value.ExpiresAtUtc <= now)
+                    {
+                        ResponseCache.TryRemove(entry.Key, out _);
+                    }
+                }
+
+                if (ResponseCache.Count >= MaxCachedResponses)
+                {
+                    ResponseCache.Clear();
+                }
+            }
+
+            cached = new CachedResponseEntry(freshResponse, now + ResponseCacheTtl);
+            ResponseCache[cacheKey] = cached;
+        }
 
         httpContext.Response.Headers.CacheControl = "public, max-age=15";
 
-        var response = new PublicItemTrailResponseDto
-        {
-            SchemaVersion = 1,
-            Realm = normalizedRealm,
-            MaskedNames = result.MaskedNames,
-            Page = result.Page,
-            Limit = result.Limit,
-            Total = result.Total,
-            Items = result.Items,
-        };
-
-        return Task.FromResult(Results.Json(response, statusCode: StatusCodes.Status200OK));
+        return Task.FromResult(Results.Json(cached.Response, statusCode: StatusCodes.Status200OK));
     }
 
     private static bool TryParseOptionalDate(string? raw, out DateOnly? parsed)
@@ -189,6 +229,8 @@ public static class PublicItemTrailEndpoints
 
     private static string ResolveClientIpKey(HttpContext httpContext)
         => httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+
+    private sealed record CachedResponseEntry(PublicItemTrailResponseDto Response, DateTimeOffset ExpiresAtUtc);
 }
 
 /// <summary>
