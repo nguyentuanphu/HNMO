@@ -197,7 +197,7 @@ public static partial class DeveloperHub
 
         var targetFolder = !string.IsNullOrWhiteSpace(saveFolder) ? saveFolder : SaveFolderFromStateFile();
         var outPath = ResolveStudioPackPath(targetFolder, cleanKind, realmKey, mapId);
-        var existingRevision = ReadOrQuarantineExistingPackRevision(outPath, logger);
+        var existingRevision = ReadExistingPackRevision(outPath, out var existingCorrupt);
 
         var keys = trustedKeysByKid ?? BuildTrustedDocumentKeys();
         var context = new SignedPackVerificationContext
@@ -233,6 +233,11 @@ public static partial class DeveloperHub
             try
             {
                 await File.WriteAllBytesAsync(tempPath, rawBytes, cancellationToken).ConfigureAwait(false);
+                if (existingCorrupt)
+                {
+                    QuarantineCorruptPackFile(outPath, logger);
+                }
+
                 File.Move(tempPath, outPath, overwrite: true);
             }
             finally
@@ -394,8 +399,9 @@ public static partial class DeveloperHub
         }
     }
 
-    private static long ReadOrQuarantineExistingPackRevision(string? outPath, ILogger? logger)
+    private static long ReadExistingPackRevision(string? outPath, out bool isCorrupt)
     {
+        isCorrupt = false;
         if (string.IsNullOrWhiteSpace(outPath) || !File.Exists(outPath))
         {
             return 0;
@@ -411,7 +417,17 @@ public static partial class DeveloperHub
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            logger?.LogWarning(ex, "HNMO developer hub: existing signed pack {Path} could not be read; moving aside.", outPath);
+        }
+
+        isCorrupt = true;
+        return 0;
+    }
+
+    private static void QuarantineCorruptPackFile(string outPath, ILogger? logger)
+    {
+        if (!File.Exists(outPath))
+        {
+            return;
         }
 
         try
@@ -424,8 +440,6 @@ public static partial class DeveloperHub
         {
             logger?.LogWarning(ex, "HNMO developer hub: failed to move damaged signed pack {Path} aside.", outPath);
         }
-
-        return 0;
     }
 
     private static JsonNode? TryParse(byte[] bytes)

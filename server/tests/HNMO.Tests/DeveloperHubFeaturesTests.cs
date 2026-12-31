@@ -284,4 +284,53 @@ public sealed class DeveloperHubFeaturesTests
         Assert.ThrowsAsync<TaskCanceledException>(async () =>
             await DeveloperHub.FetchCommunityLinksAsync("https://hub.example", client, cts.Token));
     }
+
+    /// <summary>Verifies corrupt disk pack is only moved aside after the new pack passes verification.</summary>
+    [Test]
+    public async Task CorruptExistingPack_IsMovedAsideOnlyAfterValidNewPack()
+    {
+        var (priv, pub) = TestEd25519Helper.GenerateKeyPair();
+        var (otherPriv, _) = TestEd25519Helper.GenerateKeyPair();
+        var keys = new Dictionary<string, byte[]>(StringComparer.Ordinal) { [Kid] = pub };
+
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-hub-corrupt-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var packPath = Path.Combine(tempDir, "studio-packs", "s6-main", "map-0.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(packPath)!);
+        await File.WriteAllTextAsync(packPath, "{corrupt-old-pack");
+
+        try
+        {
+            // 1. Badly signed new pack -> fails verification; existing file is NOT moved aside.
+            var badEnv = CreateSignedMapEnvelope(otherPriv, revision: 2);
+            using var badClient = new HttpClient(new StubHandler
+            {
+                Responder = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(badEnv) },
+            });
+            var badRes = await DeveloperHub.DownloadStudioSignedPackAsync(
+                HostId, "map", tempDir, "https://hub.example", badClient, keys, EnabledSwitches, BaseNow, null, CancellationToken.None);
+            Assert.That(badRes.Ok, Is.False);
+            Assert.That(File.ReadAllText(packPath), Is.EqualTo("{corrupt-old-pack"));
+            Assert.That(Directory.GetFiles(Path.GetDirectoryName(packPath)!, "*.corrupt-*.bak"), Is.Empty);
+
+            // 2. Valid new pack -> existing corrupt file is quarantined and replaced.
+            var goodEnv = CreateSignedMapEnvelope(priv, revision: 2);
+            using var goodClient = new HttpClient(new StubHandler
+            {
+                Responder = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(goodEnv) },
+            });
+            var goodRes = await DeveloperHub.DownloadStudioSignedPackAsync(
+                HostId, "map", tempDir, "https://hub.example", goodClient, keys, EnabledSwitches, BaseNow, null, CancellationToken.None);
+            Assert.That(goodRes.Ok, Is.True);
+            Assert.That(File.ReadAllBytes(packPath), Is.EqualTo(goodEnv));
+            Assert.That(Directory.GetFiles(Path.GetDirectoryName(packPath)!, "*.corrupt-*.bak"), Has.Length.EqualTo(1));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
 }
