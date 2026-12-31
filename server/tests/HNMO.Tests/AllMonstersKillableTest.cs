@@ -292,6 +292,10 @@ public class AllMonstersKillableTest
 
                 var player = await CreatePlayerAsync(game, map, spots[Rand.NextInt(0, spots.Count)], 1, 1).ConfigureAwait(false);
                 player.Attributes!.AddElement(new SimpleElement(1_000_000_000, AggregateType.AddRaw), Stats.DefenseBase);
+
+                // The shooter stays alive: a dead one goes back to town and the fight has no end.
+                player.Attributes.AddElement(new SimpleElement(1_000_000, AggregateType.AddRaw), Stats.MaximumHealth);
+                player.Attributes[Stats.CurrentHealth] = player.Attributes[Stats.MaximumHealth];
                 fights.Add(($"map {definition.Number} {Name(monster.Definition)} (move range {monster.Definition.MoveRange}, attack range {monster.Definition.AttackRange})", monster, player, map));
             }
         }
