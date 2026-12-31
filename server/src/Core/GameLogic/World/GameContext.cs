@@ -48,6 +48,7 @@ public class GameContext : IGameContext, IAsyncDisposable
     private readonly PeriodicWork _tasks;
     private readonly PeriodicWork _recovery;
     private readonly PeriodicWork _eachSecond;
+    private readonly PeriodicWork _marketRecovery;
     private readonly TaskCompletionSource _end = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly AsyncLocal<MapInMaking?> _mapInMaking = new();
     private int _waitingForLoginCount;
@@ -100,6 +101,7 @@ public class GameContext : IGameContext, IAsyncDisposable
         this._tasks = new(this.Clock, this._logger, () => TaskInterval, () => this.PlugInManager.GetPlugInPoint<IPeriodicTaskPlugIn>()?.ExecuteTaskAsync(this) ?? default);
         this._recovery = new(this.Clock, this._logger, this.GetRecoveryInterval, this.RecoverAsync);
         this._eachSecond = new(this.Clock, this._logger, () => TaskInterval, this.PartyManager.UpdateAsync);
+        this._marketRecovery = new(this.Clock, this._logger, () => PlugIns.ItemMarket.MarketPlugIn.PendingPurchaseRecheckInterval, this.RunMarketMaintenanceAsync);
         this.WarnAboutMissingKinds();
     }
 
@@ -487,6 +489,7 @@ public class GameContext : IGameContext, IAsyncDisposable
             this._tasks.Stop();
             this._recovery.Stop();
             this._eachSecond.Stop();
+            this._marketRecovery.Stop();
         }
     }
 
@@ -500,6 +503,7 @@ public class GameContext : IGameContext, IAsyncDisposable
                 this._tasks.Start();
                 this._recovery.Start();
                 this._eachSecond.Start();
+                this._marketRecovery.Start();
             }
         }
     }
@@ -539,7 +543,7 @@ public class GameContext : IGameContext, IAsyncDisposable
                 await this.WaitForAsync(miniGames.DisposeAsync().AsTask()).ConfigureAwait(false);
             }
 
-            await this.WaitForAsync(Task.WhenAll(this._tasks.End, this._recovery.End, this._eachSecond.End)).ConfigureAwait(false);
+            await this.WaitForAsync(Task.WhenAll(this._tasks.End, this._recovery.End, this._eachSecond.End, this._marketRecovery.End)).ConfigureAwait(false);
             List<Task> maps;
             lock (this._lock)
             {
@@ -729,6 +733,37 @@ public class GameContext : IGameContext, IAsyncDisposable
             {
                 this._logger.LogError(exception, "A player couldn't recover.");
             }
+        }
+    }
+
+    private async ValueTask RunMarketMaintenanceAsync()
+    {
+        try
+        {
+            if (PlugIns.ItemMarket.MarketPlugIn.Find(this) is { } market)
+            {
+                await market.RunMaintenanceAsync(this, this.Clock.UtcNow, this._logger).ConfigureAwait(false);
+            }
+        }
+#pragma warning disable CA1031 // Periodic maintenance loop must keep running after a transient failure.
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            this._logger.LogError(exception, "Market maintenance tick failed.");
+        }
+
+        try
+        {
+            if (PlugIns.JewelBank.JewelBankPlugIn.Find(this) is { } bank)
+            {
+                bank.RetryPendingFreezes(this._logger);
+            }
+        }
+#pragma warning disable CA1031 // Periodic maintenance loop must keep running after a transient failure.
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            this._logger.LogError(exception, "Jewel Bank pending freeze retry failed.");
         }
     }
 

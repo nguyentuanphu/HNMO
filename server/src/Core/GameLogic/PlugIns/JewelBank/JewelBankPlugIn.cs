@@ -35,6 +35,7 @@ public class JewelBankPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Jewel
 
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _accountLocks = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, FrozenBankOperation> _frozenInMemory = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, FrozenBankOperation> _pendingFreezeWrites = new(StringComparer.OrdinalIgnoreCase);
     private readonly Lock _referenceCacheLock = new();
     private readonly Queue<string> _recentReferenceOrder = new();
     private readonly HashSet<string> _recentReferenceSet = new(StringComparer.Ordinal);
@@ -44,6 +45,12 @@ public class JewelBankPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Jewel
 
     /// <summary>Gets or sets the backing state store.</summary>
     public IHnmoStateStore StateStore { get; set; } = HnmoStateStore.Shared;
+
+    /// <summary>Gets or sets an optional logger used for freeze-persistence errors and retries.</summary>
+    public ILogger? Logger { get; set; }
+
+    /// <summary>Gets the number of account freezes still waiting to be persisted to <see cref="StateStore"/>.</summary>
+    public int PendingFreezeWriteCount => this._pendingFreezeWrites.Count;
 
     /// <summary>Gets or sets an optional hook used to persist player state before writing the bank file.</summary>
     public Func<Player, bool>? SavePlayer { get; set; }
@@ -91,6 +98,53 @@ public class JewelBankPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Jewel
         return state?.FrozenAccounts.ContainsKey(login) is true;
     }
 
+    /// <summary>Retries persisting any account freezes whose earlier <see cref="StateStore"/> write failed.</summary>
+    /// <param name="logger">Optional logger overriding <see cref="Logger"/>.</param>
+    /// <returns>The number of queued freeze records persisted on this pass.</returns>
+    public int RetryPendingFreezes(ILogger? logger = null)
+    {
+        if (this._pendingFreezeWrites.IsEmpty)
+        {
+            return 0;
+        }
+
+        var log = logger ?? this.Logger;
+        var cfg = this.Configuration ?? new JewelBankConfiguration();
+        var persisted = 0;
+
+        foreach (var (login, record) in this._pendingFreezeWrites.ToArray())
+        {
+            if (!this._frozenInMemory.TryGetValue(login, out var active) || !ReferenceEquals(active, record))
+            {
+                this._pendingFreezeWrites.TryRemove(new KeyValuePair<string, FrozenBankOperation>(login, record));
+                continue;
+            }
+
+            try
+            {
+                this.StateStore.Update<JewelBankState>(
+                    cfg.FileName,
+                    SectionKey,
+                    existing =>
+                    {
+                        var state = existing ?? new JewelBankState();
+                        state.FrozenAccounts[login] = record;
+                        return state;
+                    });
+                this._pendingFreezeWrites.TryRemove(new KeyValuePair<string, FrozenBankOperation>(login, record));
+                persisted++;
+            }
+#pragma warning disable CA1031 // Keep account frozen in memory and queued for retry until StateStore succeeds.
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                log?.LogError(ex, "Could not persist Jewel Bank freeze for account {Login}; keeping queued for retry.", login);
+            }
+        }
+
+        return persisted;
+    }
+
     /// <summary>Clears an account freeze strictly after reconciling balances from durable proof on next login or recovery.</summary>
     /// <param name="login">The account login name.</param>
     /// <param name="confirmedBalances">Optional confirmed durable balances to replace the account's bank map.</param>
@@ -102,6 +156,7 @@ public class JewelBankPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Jewel
         }
 
         this._frozenInMemory.TryRemove(login, out _);
+        this._pendingFreezeWrites.TryRemove(login, out _);
         var cfg = this.Configuration ?? new JewelBankConfiguration();
         this.StateStore.Update<JewelBankState>(
             cfg.FileName,
@@ -358,7 +413,7 @@ public class JewelBankPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Jewel
                     if (saved is null)
                     {
                         // Unknown commit outcome: keep items, do NOT subtract pending, freeze account until checked.
-                        this.FreezeAccount(login, "pendingClaim", entry.JewelKey, plannedDelivery, entry.Bound, 0, entry.Id, player.GameContext.Clock.UtcNow);
+                        this.FreezeAccount(login, "pendingClaim", entry.JewelKey, plannedDelivery, entry.Bound, 0, entry.Id, player.GameContext.Clock.UtcNow, player.Logger);
                         ShowCheckingNotice(player);
                         return (deliveredTotal, this.GetPendingTotal(login), "pendingCheck");
                     }
@@ -667,7 +722,7 @@ public class JewelBankPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Jewel
         }
         catch
         {
-            this.FreezeAccount(account.LoginName, "deposit", def.Key, quantity, bound, zenFee, opRef, player.GameContext.Clock.UtcNow);
+            this.FreezeAccount(account.LoginName, "deposit", def.Key, quantity, bound, zenFee, opRef, player.GameContext.Clock.UtcNow, player.Logger);
             ShowCheckingNotice(player);
             result.Error = "pendingCheck";
             result.Success = false;
@@ -677,7 +732,7 @@ public class JewelBankPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Jewel
         if (saved is null)
         {
             // Unknown commit outcome: never roll back, never double-credit; freeze until reconciled from DB proof.
-            this.FreezeAccount(account.LoginName, "deposit", def.Key, quantity, bound, zenFee, opRef, player.GameContext.Clock.UtcNow);
+            this.FreezeAccount(account.LoginName, "deposit", def.Key, quantity, bound, zenFee, opRef, player.GameContext.Clock.UtcNow, player.Logger);
             ShowCheckingNotice(player);
             result.Error = "pendingCheck";
             result.Success = false;
@@ -741,7 +796,7 @@ public class JewelBankPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Jewel
 #pragma warning restore CA1031
         {
             player.Logger.LogError(ex, "Jewel Bank state write failed after player save for {Login}; freezing account pending check.", account.LoginName);
-            this.FreezeAccount(account.LoginName, "deposit", def.Key, quantity, bound, zenFee, opRef, player.GameContext.Clock.UtcNow);
+            this.FreezeAccount(account.LoginName, "deposit", def.Key, quantity, bound, zenFee, opRef, player.GameContext.Clock.UtcNow, player.Logger);
             ShowCheckingNotice(player);
             result.Error = "pendingCheck";
             result.Success = false;
@@ -1010,7 +1065,7 @@ public class JewelBankPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Jewel
         catch
         {
             // Unknown outcome: never roll back bag or refund bank (risking double jewels); freeze account.
-            this.FreezeAccount(account.LoginName, "withdraw", def.Key, quantity, bound, zenFee, opRef, player.GameContext.Clock.UtcNow);
+            this.FreezeAccount(account.LoginName, "withdraw", def.Key, quantity, bound, zenFee, opRef, player.GameContext.Clock.UtcNow, player.Logger);
             ShowCheckingNotice(player);
             result.Error = "pendingCheck";
             result.Success = false;
@@ -1019,7 +1074,7 @@ public class JewelBankPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Jewel
 
         if (saved is null)
         {
-            this.FreezeAccount(account.LoginName, "withdraw", def.Key, quantity, bound, zenFee, opRef, player.GameContext.Clock.UtcNow);
+            this.FreezeAccount(account.LoginName, "withdraw", def.Key, quantity, bound, zenFee, opRef, player.GameContext.Clock.UtcNow, player.Logger);
             ShowCheckingNotice(player);
             result.Error = "pendingCheck";
             result.Success = false;
@@ -1227,7 +1282,7 @@ public class JewelBankPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Jewel
             });
     }
 
-    private void FreezeAccount(string login, string kind, string jewelKey, int quantity, bool bound, int fee, string? opRef, DateTime createdAtUtc)
+    private void FreezeAccount(string login, string kind, string jewelKey, int quantity, bool bound, int fee, string? opRef, DateTime createdAtUtc, ILogger? logger = null)
     {
         var record = new FrozenBankOperation
         {
@@ -1240,6 +1295,7 @@ public class JewelBankPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Jewel
             CreatedAtUtc = createdAtUtc.ToUniversalTime(),
         };
         this._frozenInMemory[login] = record;
+        this._pendingFreezeWrites[login] = record;
 
         try
         {
@@ -1253,11 +1309,13 @@ public class JewelBankPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Jewel
                     state.FrozenAccounts[login] = record;
                     return state;
                 });
+            this._pendingFreezeWrites.TryRemove(new KeyValuePair<string, FrozenBankOperation>(login, record));
         }
-#pragma warning disable CA1031 // In-memory freeze already protects this process even if the backing store is unreachable.
-        catch
+#pragma warning disable CA1031 // In-memory freeze protects this process while queued for retry until StateStore confirms persistence.
+        catch (Exception ex)
 #pragma warning restore CA1031
         {
+            (logger ?? this.Logger)?.LogError(ex, "Could not persist Jewel Bank freeze for account {Login}; keeping frozen in memory and queued for retry.", login);
         }
     }
 
