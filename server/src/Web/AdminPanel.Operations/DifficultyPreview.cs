@@ -15,6 +15,7 @@ using HNMO.GameLogic.PlugIns.Difficulty;
 /// <param name="ResetTiers">What changes in the reset tiers.</param>
 /// <param name="AreResetsOff">Whether the reset tiers are switched off, so that they have no effect.</param>
 /// <param name="KeptTiers">How many tiers stay, although the difficulty would change them back: they were edited since.</param>
+/// <param name="KeptRateKeys">Names/keys of rates edited since the preset that stay as they are on Go Back.</param>
 public sealed record DifficultyPreview(
     DifficultyConfiguration Before,
     bool IsActiveBefore,
@@ -23,4 +24,5 @@ public sealed record DifficultyPreview(
     IReadOnlyList<PanelPlugInChange> Changes,
     IReadOnlyList<ResetTierChange> ResetTiers,
     bool AreResetsOff,
-    int KeptTiers);
+    int KeptTiers,
+    IReadOnlyList<string>? KeptRateKeys = null);

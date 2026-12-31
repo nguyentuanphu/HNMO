@@ -31,13 +31,19 @@
 {
     <p>@Resources.Loading</p>
 }
+else if (this._isArena)
+{
+    <div class="alert alert-info" id="difficulty-arena-notice" role="status">
+        @L("The Arena uses fixed class characters with no leveling, item drops, Chaos Machine upgrades, or resets, so difficulty presets do not apply here.", "Đấu trường Arena dùng nhân vật mẫu cố định, không cày cấp, rớt đồ, ép Máy Chaos hay reset, nên các mức độ khó không áp dụng ở đây.")
+    </div>
+}
 else if (this._current is { } current)
 {
     <p id="difficulty-now">
         @L("Now:", "Hiện tại:") <strong>@this.NameOfCurrent()</strong>
         @if (this._game is { } game)
         {
-            <span class="ms-1">@string.Format(L("· experience ×{0} (your rate ×{1} times the difficulty), before the rate of each sub-server", "· kinh nghiệm ×{0} (tỉ lệ của bạn ×{1} nhân với độ khó), chưa tính tỉ lệ riêng của từng server con"), Number(game.ExperienceRate * (this._isActive ? current.ExperiencePercent : 100) / 100.0), Number(game.ExperienceRate))</span>
+            <span class="ms-1">@string.Format(L("· final experience {0} (base × server × difficulty)", "· kinh nghiệm cuối {0} (gốc × server × độ khó)"), this.FormatFinalExpRange(this._isActive ? current.ExperiencePercent : 100))</span>
         }
     </p>
     <div class="row g-3 mb-3">
@@ -87,10 +93,10 @@ else if (this._current is { } current)
                     </tbody>
                 </table>
             </div>
-            @if (this.PreviewFinalExperienceRate(preview) is > 5000 and var finalExp && this._game is not null)
+            @if (this.PreviewMaxFinalExperienceRate(preview) is > 5000 and var finalExp && this._game is not null)
             {
                 <div class="alert alert-danger py-2 mb-2" id="difficulty-high-exp-warning" role="alert">
-                    @string.Format(L("Warning: the final EXP rate will be ×{0} (above ×5,000), because the difficulty factor multiplies your server's own rate (×{1}).", "Cảnh báo: tỉ lệ EXP cuối cùng sẽ là ×{0} (trên ×5.000), vì hệ số độ khó nhân thêm vào tỉ lệ riêng của server bạn (×{1})."), Number(finalExp), Number(this._game.ExperienceRate))
+                    @string.Format(L("Warning: the highest final EXP rate will be ×{0} (above ×5,000), because the difficulty factor multiplies base × server rate.", "Cảnh báo: tỉ lệ EXP cuối cùng cao nhất sẽ là ×{0} (trên ×5.000), vì hệ số độ khó nhân thêm vào tỉ lệ gốc × server."), Number(finalExp))
                 </div>
             }
             @if (preview.AreResetsOff)
@@ -100,6 +106,10 @@ else if (this._current is { } current)
             @if (preview.KeptTiers > 0)
             {
                 <p class="mb-2" id="difficulty-kept">@string.Format(L("{0} reset tier(s) were edited since and stay as they are.", "{0} mức reset đã được sửa sau đó và giữ nguyên."), preview.KeptTiers)</p>
+            }
+            @if (preview.KeptRateKeys is { Count: > 0 } keptRates)
+            {
+                <p class="mb-2" id="difficulty-kept-rates">@string.Format(L("Edited since the preset and kept as they are: {0}.", "Đã được sửa sau khi chọn độ khó và giữ nguyên: {0}."), string.Join(", ", keptRates.Select(RateCaption)))</p>
             }
             <p class="mb-2">@L("Works at once, without a restart. What players already have doesn’t change.", "Có hiệu lực ngay, không cần khởi động lại. Những gì người chơi đã có không thay đổi.")</p>
             <button type="button" class="btn btn-warning" id="difficulty-yes" disabled="@this._isBusy" title="@L("Writes the change now", "Ghi thay đổi ngay")" @onclick="this.ApplyAsync">@L("Yes, change it", "Có, thay đổi")</button>

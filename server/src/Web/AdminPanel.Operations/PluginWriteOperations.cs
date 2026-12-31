@@ -223,10 +223,33 @@ public sealed class PluginWriteOperations(IPersistenceContextProvider persistenc
             await this.RestoreAsync(change, false, null, cancellationToken).ConfigureAwait(false);
         }
 
-        foreach (var change in changes)
+        var applied = new List<PanelPlugInChange>(changes.Count);
+        try
         {
-            var preview = await this.RestoreAsync(change, false, null, cancellationToken).ConfigureAwait(false);
-            await this.RestoreAsync(change, true, preview["confirmationToken"]?.GetValue<string>(), cancellationToken).ConfigureAwait(false);
+            foreach (var change in changes)
+            {
+                var preview = await this.RestoreAsync(change, false, null, cancellationToken).ConfigureAwait(false);
+                await this.RestoreAsync(change, true, preview["confirmationToken"]?.GetValue<string>(), cancellationToken).ConfigureAwait(false);
+                applied.Add(change);
+            }
+        }
+        catch
+        {
+            for (var i = applied.Count - 1; i >= 0; i--)
+            {
+                var rollback = new PanelPlugInChange(applied[i].PluginId, applied[i].After, applied[i].Before);
+                try
+                {
+                    var rollbackPreview = await this.RestoreAsync(rollback, false, null, CancellationToken.None).ConfigureAwait(false);
+                    await this.RestoreAsync(rollback, true, rollbackPreview["confirmationToken"]?.GetValue<string>(), CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    (logger ?? NullLogger<PluginWriteOperations>.Instance).LogError(ex, "Failed to roll back plug-in {PluginId} after multi-plug-in save error.", rollback.PluginId);
+                }
+            }
+
+            throw;
         }
     }
 

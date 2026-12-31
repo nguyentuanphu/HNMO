@@ -20,13 +20,18 @@ public partial class Difficulty : ComponentBase
 {
     private DifficultyConfiguration? _current;
     private GameConfiguration? _game;
+    private IReadOnlyList<GameServerDefinition> _servers = [];
     private DifficultyPreset? _chosen;
     private DifficultyPreview? _preview;
+    private bool _isArena;
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isBusy;
     private bool _isError;
     private string? _message;
+
+    [Inject]
+    private IServiceProvider ServiceProvider { get; set; } = null!;
 
     [Inject]
     private IPersistenceContextProvider Persistence { get; set; } = null!;
@@ -70,10 +75,58 @@ public partial class Difficulty : ComponentBase
         _ => L("Your own rates without a bonus, risky upgrades, expensive resets.", "Đúng tỉ lệ của bạn, không cộng thêm; ép đồ rủi ro, reset đắt."),
     };
 
-    private double? PreviewFinalExperienceRate(DifficultyPreview preview) =>
-        this._game is { } game
-            ? game.ExperienceRate * (preview.IsActiveAfter ? preview.After.ExperiencePercent : 100) / 100.0
-            : null;
+    private static string RateCaption(string key) => key switch
+    {
+        "experience" => L("Experience", "Kinh nghiệm"),
+        "items" => L("Item drops", "Rớt đồ"),
+        "jewels" => L("Jewels", "Ngọc"),
+        "zen" => L("Zen of monsters", "Zen của quái"),
+        "eventZen" => L("Zen of events", "Zen của sự kiện"),
+        "bossZen" => L("Zen of world bosses", "Zen của boss thế giới"),
+        _ when key.StartsWith("upgrade+", StringComparison.Ordinal) => string.Format(L("Chaos Machine +{0}", "Máy Chaos +{0}"), key["upgrade+".Length..]),
+        _ => key,
+    };
+
+    private (double Min, double Max)? FinalExperienceRange(int percent)
+    {
+        if (this._game is not { } game)
+        {
+            return null;
+        }
+
+        var factor = percent / 100.0;
+        if (this._servers.Count == 0)
+        {
+            var single = game.ExperienceRate * factor;
+            return (single, single);
+        }
+
+        var min = double.MaxValue;
+        var max = double.MinValue;
+        foreach (var server in this._servers)
+        {
+            var rate = game.ExperienceRate * server.ExperienceRate * factor;
+            min = Math.Min(min, rate);
+            max = Math.Max(max, rate);
+        }
+
+        return (min, max);
+    }
+
+    private string FormatFinalExpRange(int percent)
+    {
+        if (this.FinalExperienceRange(percent) is not var (min, max))
+        {
+            return string.Empty;
+        }
+
+        return Math.Abs(max - min) < 0.01
+            ? $"×{Number(min)}"
+            : $"×{Number(min)} – ×{Number(max)}";
+    }
+
+    private double? PreviewMaxFinalExperienceRate(DifficultyPreview preview) =>
+        this.FinalExperienceRange(preview.IsActiveAfter ? preview.After.ExperiencePercent : 100)?.Max;
 
     private IEnumerable<(string Caption, string Before, string After)> Lines(DifficultyPreview preview)
     {
@@ -99,12 +152,12 @@ public partial class Difficulty : ComponentBase
 
         foreach (var (caption, old, next) in lines.Where(line => line.Before != line.After))
         {
-            if (caption == L("Experience", "Kinh nghiệm") && this._game is { } game)
+            if (caption == L("Experience", "Kinh nghiệm") && this._game is not null)
             {
                 yield return (
-                    L("Final EXP rate (your rate × difficulty)", "Tỉ lệ EXP cuối cùng (tỉ lệ của bạn × độ khó)"),
-                    $"×{Number(game.ExperienceRate * old / 100.0)}",
-                    $"×{Number(game.ExperienceRate * next / 100.0)}");
+                    L("Final EXP rate (base × server × difficulty)", "Tỉ lệ EXP cuối cùng (gốc × server × độ khó)"),
+                    this.FormatFinalExpRange(old),
+                    this.FormatFinalExpRange(next));
             }
 
             yield return (caption, Percent(old), Percent(next));
@@ -129,13 +182,22 @@ public partial class Difficulty : ComponentBase
 
     private async Task LoadAsync()
     {
+        this._isArena = HNMO.GameLogic.PlugIns.Arena.ArenaRules.Active
+            || string.Equals(AdminPanelSeason.Of(this.ServiceProvider), "arena", StringComparison.OrdinalIgnoreCase);
         var (_, isActive, saved) = await PlugInSettings.ReadStoredAsync<DifficultyConfiguration>(this.Persistence, typeof(DifficultyPlugIn), default).ConfigureAwait(true);
         (this._current, this._isActive) = (saved ?? new DifficultyConfiguration(), isActive);
         this._game = await this.GameSource.GetOwnerAsync().ConfigureAwait(true);
+        using var serverContext = this.Persistence.CreateNewContext(this._game);
+        this._servers = (await serverContext.GetAsync<GameServerDefinition>().ConfigureAwait(true)).ToList();
     }
 
     private Task AskAsync(DifficultyPreset preset) => this.TryAsync(async () =>
     {
+        if (this._isArena)
+        {
+            return;
+        }
+
         (this._preview, this._chosen) = (null, preset);
         var preview = await this.Operations.CompareWithDifficultyAsync(preset, default).ConfigureAwait(true);
         if (preview.Changes.Count == 0)
@@ -149,13 +211,18 @@ public partial class Difficulty : ComponentBase
 
     private Task AskBackAsync() => this.TryAsync(async () =>
     {
+        if (this._isArena)
+        {
+            return;
+        }
+
         this._chosen = null;
         this._preview = await this.Operations.CompareWithPreviousDifficultyAsync(default).ConfigureAwait(true);
     });
 
     private Task ApplyAsync() => this.TryAsync(async () =>
     {
-        if (this._preview is not { } preview)
+        if (this._isArena || this._preview is not { } preview)
         {
             return;
         }

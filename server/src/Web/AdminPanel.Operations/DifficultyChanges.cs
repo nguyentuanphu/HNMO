@@ -113,18 +113,40 @@ internal static class DifficultyChanges
             Write(node, change.OldLevel, change.OldZen);
         }
 
+        var preset = DifficultyPreset.All.FirstOrDefault(p => string.Equals(p.Id, before.Preset, StringComparison.Ordinal));
+        var keptRates = new List<string>();
+        int PickRate(string key, int currentVal, int? presetVal, int previousVal)
+        {
+            if (presetVal is { } pVal && currentVal != pVal)
+            {
+                keptRates.Add(key);
+                return currentVal;
+            }
+
+            return previousVal;
+        }
+
+        var upgrades = new int[DifficultyPlugIn.UpgradeLevels];
+        for (var i = 0; i < upgrades.Length; i++)
+        {
+            var cur = before.UpgradePercents.ElementAtOrDefault(i) is > 0 and var c ? c : 100;
+            var prev = previous.UpgradePercents.ElementAtOrDefault(i) is > 0 and var p ? p : 100;
+            var pVal = preset is not null && i < preset.Upgrades.Count ? preset.Upgrades[i] : (int?)null;
+            upgrades[i] = PickRate($"upgrade+{DifficultyPlugIn.FirstUpgradeLevel + i}", cur, pVal, prev);
+        }
+
         var after = new DifficultyConfiguration
         {
             Preset = previous.Preset,
-            ExperiencePercent = previous.ExperiencePercent,
-            ItemDropPercent = previous.ItemDropPercent,
-            JewelDropPercent = previous.JewelDropPercent,
-            ZenDropPercent = previous.ZenDropPercent,
-            EventZenPercent = previous.EventZenPercent,
-            BossZenPercent = previous.BossZenPercent,
-            UpgradePercents = [.. previous.UpgradePercents],
+            ExperiencePercent = PickRate("experience", before.ExperiencePercent, preset?.Experience, previous.ExperiencePercent),
+            ItemDropPercent = PickRate("items", before.ItemDropPercent, preset?.Items, previous.ItemDropPercent),
+            JewelDropPercent = PickRate("jewels", before.JewelDropPercent, preset?.Jewels, previous.JewelDropPercent),
+            ZenDropPercent = PickRate("zen", before.ZenDropPercent, preset?.Zen, previous.ZenDropPercent),
+            EventZenPercent = PickRate("eventZen", before.EventZenPercent, preset?.EventZen, previous.EventZenPercent),
+            BossZenPercent = PickRate("bossZen", before.BossZenPercent, preset?.BossZen, previous.BossZenPercent),
+            UpgradePercents = [.. upgrades],
         };
-        return Create(before, after, previous.IsActive, difficulty, resets, stored, tiers, previous.ResetTiers.Count - tiers.Count, references);
+        return Create(before, after, previous.IsActive, difficulty, resets, stored, tiers, previous.ResetTiers.Count - tiers.Count, references, keptRates);
     }
 
     /// <summary>Reads the stored difficulty.</summary>
@@ -143,7 +165,8 @@ internal static class DifficultyChanges
         JsonObject? storedResets,
         List<ResetTierChange> tiers,
         int keptTiers,
-        ReferenceHandler? references)
+        ReferenceHandler? references,
+        IReadOnlyList<string>? keptRateKeys = null)
     {
         var written = new PlugInConfiguration();
         written.SetConfiguration(after, references);
@@ -158,7 +181,7 @@ internal static class DifficultyChanges
             changes.Add(new(resets.TypeId, new PanelPlugInState(resets.IsActive, resets.CustomConfiguration), new PanelPlugInState(resets.IsActive, storedResets.ToJsonString(Indented))));
         }
 
-        return new DifficultyPreview(before, difficulty.IsActive, after, isActiveAfter, changes, tiers, resets is not { IsActive: true }, keptTiers);
+        return new DifficultyPreview(before, difficulty.IsActive, after, isActiveAfter, changes, tiers, resets is not { IsActive: true }, keptTiers, keptRateKeys);
     }
 
     private static DifficultySnapshot SnapshotOf(DifficultyConfiguration settings, bool isActive, List<ResetTierChange> tiers) => new()

@@ -174,20 +174,96 @@ public class DifficultyPageTests
         Assert.That(page.ResetOptions.Tiers.Select(tier => tier.RequiredLevel), Is.EqualTo(new[] { 280, 320, 350 }));
     }
 
-    /// <summary>Preview shows final EXP rate before/after and warns when it exceeds 5,000x.</summary>
+    /// <summary>Preview shows final EXP rate (base × server × difficulty) before/after and warns when highest exceeds 5,000x.</summary>
     [Test]
     public void PreviewShowsFinalExpRateAndWarnsAboveFiveThousand()
     {
         using var page = new World();
-        page.Harness.Game.ExperienceRate = 900;
+        page.Harness.Game.ExperienceRate = 1;
+        using (var serverContext = page.Harness.Persistence.CreateNewContext(page.Harness.Game))
+        {
+            var server1 = serverContext.CreateNew<HNMO.DataModel.Configuration.GameServerDefinition>();
+            server1.ServerID = 0;
+            server1.ExperienceRate = 100;
+            var server2 = serverContext.CreateNew<HNMO.DataModel.Configuration.GameServerDefinition>();
+            server2.ServerID = 1;
+            server2.ExperienceRate = 900;
+            serverContext.SaveChangesAsync().GetAwaiter().GetResult();
+        }
+
         var cut = page.Render();
         cut.Find("#difficulty-choose-easy").Click();
         cut.WaitForElement("#difficulty-preview", Timeout);
 
         var previewText = cut.Find("#difficulty-preview").TextContent;
+        Assert.That(previewText, Does.Contain("100"));
         Assert.That(previewText, Does.Contain("900"));
+        Assert.That(previewText, Does.Contain("2,000"));
         Assert.That(previewText, Does.Contain("18,000"));
         Assert.That(cut.Find("#difficulty-high-exp-warning").TextContent, Does.Contain("18,000"));
+    }
+
+    /// <summary>When the second plug-in (ResetOptions) changes in between, the first plug-in (Difficulty) is rolled back too.</summary>
+    [Test]
+    public void ChangeToSecondSettingInBetween_RollsBackFirstSetting()
+    {
+        using var page = new World();
+        var cut = page.Render();
+        cut.Find("#difficulty-choose-easy").Click();
+        cut.WaitForElement("#difficulty-preview", Timeout);
+
+        var updatedResets = new ResetOptionsConfiguration();
+        updatedResets.Tiers[0].RequiredLevel = 399;
+        page.Resets.SetConfiguration(updatedResets, null);
+        var beforeDifficulty = (page.Harness.PlugIn.IsActive, page.Harness.PlugIn.CustomConfiguration);
+        var beforeResets = (page.Resets.IsActive, page.Resets.CustomConfiguration);
+
+        cut.Find("#difficulty-yes").Click();
+        cut.WaitForState(() => cut.FindAll("#difficulty-message").Count > 0, Timeout);
+        Assert.That(cut.Find("#difficulty-message").ClassName, Does.Contain("alert-danger"));
+        Assert.That((page.Harness.PlugIn.IsActive, page.Harness.PlugIn.CustomConfiguration), Is.EqualTo(beforeDifficulty));
+        Assert.That((page.Resets.IsActive, page.Resets.CustomConfiguration), Is.EqualTo(beforeResets));
+    }
+
+    /// <summary>Arena shows a notice and does not offer or apply difficulty presets.</summary>
+    [Test]
+    public void ArenaSeason_ShowsNoticeAndAppliesNothing()
+    {
+        var previous = HNMO.GameLogic.PlugIns.Arena.ArenaRules.ActiveForTests.Value;
+        HNMO.GameLogic.PlugIns.Arena.ArenaRules.ActiveForTests.Value = true;
+        try
+        {
+            using var page = new World();
+            var cut = page.Harness.Render<Difficulty>("#difficulty-arena-notice");
+            Assert.That(cut.Find("#difficulty-arena-notice"), Is.Not.Null);
+            Assert.That(cut.FindAll("#difficulty-choose-easy"), Is.Empty);
+        }
+        finally
+        {
+            HNMO.GameLogic.PlugIns.Arena.ArenaRules.ActiveForTests.Value = previous;
+        }
+    }
+
+    /// <summary>Go back keeps rates that were manually edited after choosing a preset and says which ones were kept.</summary>
+    [Test]
+    public void GoBack_KeepsManuallyEditedRatesAndSaysSo()
+    {
+        using var page = new World();
+        var cut = page.Render();
+        Choose(cut, "#difficulty-choose-easy");
+
+        var edited = page.Harness.PlugIn.GetConfiguration<DifficultyConfiguration>(null)!;
+        edited.ExperiencePercent = 777;
+        page.Harness.PlugIn.SetConfiguration(edited, null);
+
+        cut.Find("#difficulty-back").Click();
+        cut.WaitForElement("#difficulty-kept-rates", Timeout);
+        Assert.That(cut.Find("#difficulty-kept-rates").TextContent, Does.Contain("Experience"));
+
+        Yes(cut);
+        var after = page.Harness.PlugIn.GetConfiguration<DifficultyConfiguration>(null)!;
+        Assert.That(after.ExperiencePercent, Is.EqualTo(777));
+        Assert.That(after.ItemDropPercent, Is.EqualTo(100));
     }
 
     private static void Choose(IRenderedComponent<Difficulty> cut, string button)
