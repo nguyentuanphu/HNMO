@@ -685,11 +685,11 @@ public class LoginAction
                 var noticeJson = System.Text.Json.JsonSerializer.Serialize(new
                 {
                     kind = "Device",
-                    reasonEn = "Blocked by Anti-Cheat Reputation Feed.",
-                    reasonVi = "Bị chặn bởi Danh sách Chống gian lận Hub.",
+                    reasonEn = "Sign-in refused.",
+                    reasonVi = "Đăng nhập bị từ chối.",
                     permanent = true,
-                    messageEn = "Login blocked by host Anti-Cheat Reputation Feed.",
-                    messageVi = "Đăng nhập bị chặn bởi Danh sách Chống gian lận trên máy chủ.",
+                    messageEn = "Sign-in refused. Please contact your server administrator if you believe this is a mistake.",
+                    messageVi = "Đăng nhập bị từ chối. Vui lòng liên hệ quản trị viên server nếu bạn cho rằng đây là nhầm lẫn.",
                 });
                 player.Logger.LogWarning("Login of [{Username}] refused by Anti-Cheat Reputation Feed (auto_block).", username);
                 await player.InvokeViewPlugInAsync<IHnmoBanNoticeViewPlugIn>(v => v.SendBanNoticeAsync(noticeJson)).ConfigureAwait(false);

@@ -43,13 +43,34 @@
     </ul>
 </PageHelp>
 
-<ReferralProgressCard HubEnabled="@this.HubEnabled"
-                      StageIndex="@this.ReferralStageIndex"
-                      ActiveDays="@this.ActiveDays"
-                      RequiredDays="@this.RequiredDays"
-                      UptimeHours="@this.UptimeHours"
-                      RequiredHours="@this.RequiredHours"
-                      RemainingHours="@this.RemainingHours" />
+@if (!this.HubEnabled || this.HasReferralProgress)
+{
+    <ReferralProgressCard HubEnabled="@this.HubEnabled"
+                          StageIndex="@this.ReferralStageIndex"
+                          ActiveDays="@this.ActiveDays"
+                          RequiredDays="@this.RequiredDays"
+                          UptimeHours="@this.UptimeHours"
+                          RequiredHours="@this.RequiredHours"
+                          RemainingHours="@this.RemainingHours" />
+}
+
+<div class="d-flex align-items-center gap-2 flex-wrap mb-3" id="custom-modules-season-tabs" role="group" aria-label="@L("Season", "Mùa")">
+    @foreach (var season in AllSeasons)
+    {
+        var activePack = this.PackStore?.GetActivePack(season.Key);
+        var isSelected = string.Equals(this.RealmKey, season.Key, StringComparison.OrdinalIgnoreCase);
+        <button type="button"
+                class="btn btn-sm @(isSelected ? "btn-primary" : "btn-outline-secondary")"
+                data-season-key="@season.Key"
+                @onclick="() => this.RealmKey = season.Key">
+            @season.Label
+            @if (activePack is not null)
+            {
+                <span class="badge text-bg-success ms-1">@L("Loaded", "Đã tải")</span>
+            }
+        </button>
+    }
+</div>
 
 <div class="row g-3 mb-3" id="custom-modules-status-grid">
     @foreach (var mod in this.Modules)
@@ -73,7 +94,16 @@
     }
 </div>
 <div class="alert alert-secondary mt-3 small" id="custom-modules-waiting-hub">
-    @L("Waiting for the Hub (hnmo.au) to go live for remote pack sync.", "Đang chờ Hub (hnmo.au) mở kết nối live để đồng bộ gói từ xa.")
+    @if (this.LoadedSeasonCount > 0)
+    {
+        @L(
+            $"Signed Custom Modules pack loaded for {this.LoadedSeasonCount} of {AllSeasons.Length} seasons (showing {this.RealmKey}).",
+            $"Đã tải gói Module Tùy chỉnh đã ký cho {this.LoadedSeasonCount}/{AllSeasons.Length} mùa (đang xem {this.RealmKey}).")
+    }
+    else
+    {
+        @L("Waiting for the Hub (hnmo.au) to go live for remote pack sync.", "Đang chờ Hub (hnmo.au) mở kết nối live để đồng bộ gói từ xa.")
+    }
 </div>
 
 @code {
@@ -105,9 +135,21 @@
     [Parameter]
     public int RemainingHours { get; set; } = 24;
 
-    /// <summary>Gets or sets the target realm key (<c>s6</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>).</summary>
+    /// <summary>Gets or sets the target realm key (<c>s6</c>, <c>s9</c>, <c>c097</c>, <c>c99</c>).</summary>
     [Parameter]
     public string RealmKey { get; set; } = "s6";
+
+    private static readonly (string Key, string Label)[] AllSeasons =
+    [
+        ("s6", "Season 6 (s6)"),
+        ("s9", "Season 9 (s9)"),
+        ("c097", "Classic 0.97d (c097)"),
+        ("c99", "Classic 0.99b (c99)"),
+    ];
+
+    private bool HasReferralProgress => this.ReferralStageIndex > 0 || this.ActiveDays > 0 || this.UptimeHours > 0;
+
+    private int LoadedSeasonCount => AllSeasons.Count(s => this.PackStore?.GetActivePack(s.Key) is not null);
 
     private CustomModulesPackStore? PackStore => this.ServiceProvider.GetService<CustomModulesPackStore>();
 

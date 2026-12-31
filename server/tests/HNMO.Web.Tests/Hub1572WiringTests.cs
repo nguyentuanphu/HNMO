@@ -210,7 +210,8 @@ public class Hub1572WiringTests
             var page = ctx.Render<CustomModulesStatus>(p => p.Add(x => x.RealmKey, "s6"));
             Assert.That(page.FindAll("#custom-modules-not-connected"), Is.Empty);
             Assert.That(page.Find("#open-custom-modules-studio-btn").GetAttribute("href"), Is.EqualTo("https://hnmo.au/studio/customs"));
-            Assert.That(page.Find("#custom-modules-waiting-hub").TextContent, Does.Contain("Waiting for the Hub"));
+            Assert.That(page.Find("#custom-modules-waiting-hub").TextContent, Does.Contain("Signed Custom Modules pack loaded for 2 of 4 seasons"));
+            Assert.That(page.FindAll("[data-season-key]").Count, Is.EqualTo(4));
             Assert.That(page.Markup, Does.Contain("Active"));
             Assert.That(page.Markup, Does.Contain("Character nameplate"));
         }
@@ -352,10 +353,11 @@ public class Hub1572WiringTests
 
             await loginAction.LoginAsync(blockedPlayer, "badplayer", "pw").ConfigureAwait(false);
             loginView.Verify(v => v.ShowLoginResultAsync(LoginResult.AccountBlocked), Times.Once);
-            Assert.That(capturedNotice, Does.Contain("Blocked by Anti-Cheat Reputation Feed."));
+            Assert.That(capturedNotice, Does.Contain("Sign-in refused."));
             using (var noticeDoc = JsonDocument.Parse(capturedNotice!))
             {
-                Assert.That(noticeDoc.RootElement.GetProperty("reasonVi").GetString(), Does.Contain("Chống gian lận"));
+                Assert.That(noticeDoc.RootElement.GetProperty("messageVi").GetString(), Does.Not.Contain("trên máy chủ"));
+                Assert.That(noticeDoc.RootElement.GetProperty("messageVi").GetString(), Does.Contain("quản trị viên"));
             }
 
             // 2. warn_only records to host warning list and does not block.

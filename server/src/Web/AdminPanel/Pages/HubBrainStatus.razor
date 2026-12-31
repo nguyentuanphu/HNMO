@@ -135,13 +135,67 @@
                         <option value="auto_block">@L("Auto block", "Tự động chặn")</option>
                     </select>
                     <div class="form-text text-muted" id="hub-brain-reputation-waiting">
-                        @L("Waiting for the Hub (hnmo.au) to go live. Until then, no logins are blocked.", "Đang chờ Hub (hnmo.au) mở kết nối live. Trước khi mở, không tài khoản nào bị chặn.")
+                        @if (this._feedActiveEntries > 0 || this._feedLastSyncUtc.HasValue)
+                        {
+                            <span>
+                                @L(
+                                    $"Active entries: {this._feedActiveEntries} | Last sync: {(this._feedLastSyncUtc?.ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture) ?? "Never")}",
+                                    $"Mục đang hoạt động: {this._feedActiveEntries} | Đồng bộ gần nhất: {(this._feedLastSyncUtc?.ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture) ?? "Chưa có")}")
+                            </span>
+                            @if (!string.IsNullOrWhiteSpace(this._feedLastFailure))
+                            {
+                                <span class="text-danger ms-2">(@this._feedLastFailure)</span>
+                            }
+                        }
+                        else
+                        {
+                            @L("Waiting for the Hub (hnmo.au) to go live. Until then, no logins are blocked.", "Đang chờ Hub (hnmo.au) mở kết nối live. Trước khi mở, không tài khoản nào bị chặn.")
+                        }
                     </div>
                 </div>
 
                 <button type="button" class="btn btn-primary btn-sm" id="hub-brain-save-btn" @onclick="this.Save">
                     @L("Save Hub Brain Settings", "Lưu cài đặt Hub Brain")
                 </button>
+            </div>
+        </section>
+
+        <section class="card mt-3" id="hub-brain-warnings-card">
+            <div class="card-header d-flex align-items-center justify-content-between">
+                <strong>@L("Anti-Cheat Reputation Warnings (Warn Only)", "Cảnh báo Chống gian lận (Chỉ cảnh báo)")</strong>
+                <span class="badge text-bg-secondary">@this._warnings.Count</span>
+            </div>
+            <div class="card-body">
+                @if (this._warnings.Count == 0)
+                {
+                    <p class="small text-body-secondary mb-0" id="hub-brain-no-warnings">
+                        @L("No warnings recorded.", "Chưa có cảnh báo nào được ghi nhận.")
+                    </p>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-sm mb-0" id="hub-brain-warnings-table">
+                            <thead>
+                                <tr>
+                                    <th>@L("Account", "Tài khoản")</th>
+                                    <th>@L("Time (UTC)", "Thời gian (UTC)")</th>
+                                    <th>@L("Reason", "Lý do")</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var w in this._warnings)
+                                {
+                                    <tr>
+                                        <td>@w.Username</td>
+                                        <td>@w.RecordedAtUtc.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)</td>
+                                        <td>@L("Matched Anti-Cheat Reputation Feed (warn_only)", "Khớp Bảng tin Chống gian lận (chỉ cảnh báo)")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
             </div>
         </section>
     </div>
@@ -153,6 +207,10 @@
     private HubBrainLaunchpadService.HubBrainHostSettings _baseline = new();
     private HubBrainLaunchpadService.QuickDiagnoseResult? _diagnoseResult;
     private HNMO.GameLogic.HubBrain.HolidayRuntimeState.PersistedHolidayState? _activeHoliday;
+    private IReadOnlyList<HNMO.GameLogic.HubBrain.ReputationWarningEntry> _warnings = Array.Empty<HNMO.GameLogic.HubBrain.ReputationWarningEntry>();
+    private int _feedActiveEntries;
+    private DateTimeOffset? _feedLastSyncUtc;
+    private string? _feedLastFailure;
     private bool _saved;
 
     /// <summary>Optional callback invoked when clicking Quick Diagnose.</summary>
@@ -175,6 +233,17 @@
             this._baseline = Clone(this._settings);
             this._activeHoliday = HNMO.GameLogic.HubBrain.HolidayRuntimeState.GetActiveSnapshot();
         }
+
+        this.RefreshFeedState();
+    }
+
+    private void RefreshFeedState()
+    {
+        var guard = HNMO.GameLogic.HubBrain.ReputationFeedGuard.SharedDefault;
+        this._warnings = guard.GetWarnings();
+        this._feedActiveEntries = guard.ActiveEntryCount;
+        this._feedLastSyncUtc = guard.LastSyncUtc;
+        this._feedLastFailure = guard.LastFailureReason;
     }
 
     private void RunDiagnose()

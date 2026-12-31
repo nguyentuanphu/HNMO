@@ -39,6 +39,8 @@ public sealed class ReputationFeedGuard
     private readonly ConcurrentQueue<ReputationWarningEntry> _warnings = new();
     private ReputationFeedPayload? _activeFeed;
     private HashSet<string> _activeFingerprints = new(StringComparer.OrdinalIgnoreCase);
+    private DateTimeOffset? _lastSyncUtc;
+    private string? _lastFailureReason;
 
     /// <summary>Gets the shared default <see cref="ReputationFeedGuard"/> instance used by <c>LoginAction</c> and <c>AdminPanel</c>.</summary>
     public static ReputationFeedGuard SharedDefault { get; } = new();
@@ -103,6 +105,30 @@ public sealed class ReputationFeedGuard
         }
     }
 
+    /// <summary>Gets the UTC timestamp of the last sync/reload attempt, if any.</summary>
+    public DateTimeOffset? LastSyncUtc
+    {
+        get
+        {
+            lock (this._gate)
+            {
+                return this._lastSyncUtc;
+            }
+        }
+    }
+
+    /// <summary>Gets the reason for the last failed sync/verification attempt, or <c>null</c> if the last attempt succeeded or none ran.</summary>
+    public string? LastFailureReason
+    {
+        get
+        {
+            lock (this._gate)
+            {
+                return this._lastFailureReason;
+            }
+        }
+    }
+
     /// <summary>Reloads and verifies <c>hub-brain/reputation-feed.json</c> from <paramref name="saveDir"/>.</summary>
     /// <param name="saveDir">The host save/data directory.</param>
     /// <param name="context">Verification context.</param>
@@ -157,22 +183,26 @@ public sealed class ReputationFeedGuard
             using var response = await http.GetAsync(new Uri(hubBaseUrl, HubFeedEndpoint), cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
-                return SignedPackVerificationResult<ReputationFeedPayload>.Fail(
+                var err = SignedPackVerificationResult<ReputationFeedPayload>.Fail(
                     SignedEnvelopeStatus.Malformed,
                     "REPUTATION_HUB_HTTP_ERROR",
                     $"Hub returned HTTP {(int)response.StatusCode}.",
                     $"Hub trả về lỗi HTTP {(int)response.StatusCode}.");
+                this.RecordFailure(err.MessageEn);
+                return err;
             }
 
             rawBytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
         {
-            return SignedPackVerificationResult<ReputationFeedPayload>.Fail(
+            var err = SignedPackVerificationResult<ReputationFeedPayload>.Fail(
                 SignedEnvelopeStatus.Malformed,
                 "REPUTATION_HUB_UNREACHABLE",
                 "Hub reputation feed endpoint could not be reached.",
                 "Không thể kết nối tới máy chủ Hub để tải bảng tin chống gian lận.");
+            this.RecordFailure(err.MessageEn);
+            return err;
         }
 
         var result = BrandAndFeedVerifiers.VerifyReputationFeed(rawBytes, context);
@@ -268,17 +298,29 @@ public sealed class ReputationFeedGuard
     /// <returns>Read-only list of recorded warnings.</returns>
     public IReadOnlyList<ReputationWarningEntry> GetWarnings() => this._warnings.ToArray();
 
+    private void RecordFailure(string? reason)
+    {
+        lock (this._gate)
+        {
+            this._lastSyncUtc = DateTimeOffset.UtcNow;
+            this._lastFailureReason = string.IsNullOrWhiteSpace(reason) ? "Unknown error" : reason;
+        }
+    }
+
     private void ApplyResult(SignedPackVerificationResult<ReputationFeedPayload> result)
     {
         lock (this._gate)
         {
+            this._lastSyncUtc = DateTimeOffset.UtcNow;
             if (!result.IsValid || result.Payload is null)
             {
                 this._activeFeed = null;
                 this._activeFingerprints.Clear();
+                this._lastFailureReason = !string.IsNullOrWhiteSpace(result.MessageEn) ? result.MessageEn : result.Status.ToString();
                 return;
             }
 
+            this._lastFailureReason = null;
             this._activeFeed = result.Payload;
             this._activeFingerprints = result.Payload.Entries
                 .Select(e => e.FingerprintHash.Trim())
