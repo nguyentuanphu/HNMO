@@ -58,6 +58,7 @@ const copy = {
   previous: ['Previous', 'Trang trước'], next: ['Next', 'Trang sau'], page: ['Page', 'Trang'],
   loading: ['Loading item and mix configuration…', 'Đang tải cấu hình vật phẩm và ép đồ…'],
   off: ['The host has turned off the live item and mix guide.', 'Server đã tắt hướng dẫn vật phẩm và ép đồ trực tiếp.'],
+  rateLimited: ['Too many searches right now. Please wait a moment and try again.', 'Bạn tìm kiếm quá nhanh. Vui lòng chờ một lát rồi thử lại.'],
   unavailable: ['Item and mix configuration is unavailable.', 'Chưa đọc được cấu hình vật phẩm và ép đồ.'], retry: ['Try again', 'Thử lại'],
   noItems: ['This server reports no active items.', 'Server này chưa công bố vật phẩm đang hoạt động.'],
   noMixes: ['This server reports no recipes at active NPCs.', 'Server này chưa công bố công thức ở NPC đang hoạt động.'],
@@ -282,6 +283,8 @@ export function mount(root: HTMLElement): void {
   let mapPage = 1;
   let monsterData: MonsterGuideData | null = null;
   let mapData: MapGuideData | null = null;
+  let rateLimited = false;
+  let searchDebounce: ReturnType<typeof setTimeout> | undefined;
   const monsterPages = pageControls(page => { monsterPage = page; void loadMonstersAndMaps(); });
   const mapPages = pageControls(page => { mapPage = page; void loadMonstersAndMaps(); });
   itemPanel.append(itemHeading, group.field, item.field, itemPages.root, itemBody);
@@ -320,7 +323,15 @@ export function mount(root: HTMLElement): void {
     panels.hidden = server.field.hidden = searchField.hidden = !active;
     if (!active) ratesBar.hidden = true;
     retry.hidden = !failed || request !== undefined;
-    status.textContent = request ? text('loading') : failed ? text('unavailable') : data?.enabled === false ? text('off') : '';
+    status.textContent = request
+      ? text('loading')
+      : rateLimited
+        ? text('rateLimited')
+        : failed
+          ? text('unavailable')
+          : data?.enabled === false
+            ? text('off')
+            : '';
     status.hidden = status.textContent === '';
     if (!data?.enabled || failed) { itemBody.replaceChildren(); mixBody.replaceChildren(); monsterBody.replaceChildren(); mapBody.replaceChildren(); return; }
     const guide = data.guide;
@@ -372,13 +383,17 @@ export function mount(root: HTMLElement): void {
         fetch(buildUrl('/api/website/monster-guide', monsterPage), { cache: 'no-store' }),
         fetch(buildUrl('/api/website/map-guide', mapPage), { cache: 'no-store' }),
       ]);
-      if (mRes.ok) {
-        const mJson = await mRes.json() as { enabled?: boolean; guide?: MonsterGuideData };
-        monsterData = mJson.enabled === true && mJson.guide ? mJson.guide : null;
-      }
-      if (mapRes.ok) {
-        const mapJson = await mapRes.json() as { enabled?: boolean; guide?: MapGuideData };
-        mapData = mapJson.enabled === true && mapJson.guide ? mapJson.guide : null;
+      if (mRes.status === 429 || mapRes.status === 429) {
+        rateLimited = true;
+      } else {
+        if (mRes.ok) {
+          const mJson = await mRes.json() as { enabled?: boolean; guide?: MonsterGuideData };
+          monsterData = mJson.enabled === true && mJson.guide ? mJson.guide : null;
+        }
+        if (mapRes.ok) {
+          const mapJson = await mapRes.json() as { enabled?: boolean; guide?: MapGuideData };
+          mapData = mapJson.enabled === true && mapJson.guide ? mapJson.guide : null;
+        }
       }
       render();
     } catch { /* keep existing state */ }
@@ -399,12 +414,16 @@ export function mount(root: HTMLElement): void {
   async function load(patch: Selection = {}): Promise<void> {
     request?.abort();
     const controller = new AbortController();
-    request = controller; failed = false; selection = { ...selection, ...patch };
+    request = controller; failed = false; rateLimited = false; selection = { ...selection, ...patch };
     render();
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(selection)) if (value !== undefined) query.set(key, String(value));
     try {
       const response = await fetch(appendRequestedSeason(`/website/item-guide${query.size ? `?${query}` : ''}`), { cache: 'no-store', signal: controller.signal });
+      if (response.status === 429) {
+        if (!controller.signal.aborted) rateLimited = true;
+        return;
+      }
       if (!response.ok) throw new Error('Item guide unavailable');
       const snapshot: Snapshot = await response.json();
       if (snapshot.enabled !== false && (snapshot.enabled !== true || !Array.isArray(snapshot.servers)
@@ -431,8 +450,20 @@ export function mount(root: HTMLElement): void {
   server.select.addEventListener('change', () => { monsterPage = 1; mapPage = 1; void load({ serverId: Number(server.select.value), group: undefined, page: undefined, number: undefined, mixPage: undefined, mixIndex: undefined }); });
   searchInput.addEventListener('input', () => {
     render();
+    if (searchDebounce !== undefined) clearTimeout(searchDebounce);
+    searchDebounce = setTimeout(() => {
+      searchDebounce = undefined;
+      const q = searchInput.value.trim() || undefined;
+      monsterPage = 1;
+      mapPage = 1;
+      void load({ q, page: 1, number: undefined, mixPage: 1, mixIndex: undefined });
+    }, 300);
   });
   searchInput.addEventListener('change', () => {
+    if (searchDebounce !== undefined) {
+      clearTimeout(searchDebounce);
+      searchDebounce = undefined;
+    }
     const q = searchInput.value.trim() || undefined;
     monsterPage = 1;
     mapPage = 1;
