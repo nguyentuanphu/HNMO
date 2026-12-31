@@ -865,6 +865,131 @@ public sealed class HumanLoopAutoPlayService
     }
 
     /// <summary>
+    /// Live map progression helper wired into running Auto Play. Checks Hub + <see cref="UltimateAutoPlayConfiguration.AutoMapProgression"/>,
+    /// picks the highest matching bracket the player can enter (skipping unenterable maps), and warps the player there.
+    /// </summary>
+    public static async ValueTask<bool> TryProgressLiveMapAsync(
+        Player player,
+        IReadOnlyList<MapBracketRule> brackets,
+        Func<Player, int, bool>? canEnterMap = null,
+        IHubFeatureGate? featureGate = null)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        ArgumentNullException.ThrowIfNull(brackets);
+
+        if (!player.IsAlive
+            || !IsHumanLoopFeatureAllowed(player, static c => c.AutoMapProgression, featureGate)
+            || player.CurrentMiniGame is not null)
+        {
+            return false;
+        }
+
+        var level = (int)(player.Attributes?[Stats.Level] ?? 1);
+        var match = brackets
+            .Where(b => level >= b.MinLevel && level <= b.MaxLevel && (canEnterMap?.Invoke(player, b.MapId) ?? true))
+            .OrderByDescending(b => b.MinLevel)
+            .FirstOrDefault();
+        if (match is null)
+        {
+            return false;
+        }
+
+        if (player.CurrentMap?.Definition.Number == match.MapId)
+        {
+            return false;
+        }
+
+        var targetMapDef = player.GameContext.Configuration.Maps?.FirstOrDefault(m => m.Number == match.MapId);
+        if (targetMapDef is null)
+        {
+            return false;
+        }
+
+        var gate = new ExitGate
+        {
+            Map = targetMapDef,
+            X1 = match.TargetX,
+            X2 = match.TargetX,
+            Y1 = match.TargetY,
+            Y2 = match.TargetY,
+        };
+        await player.WarpToAsync(gate).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <summary>
+    /// Live auto-join event helper wired into running Auto Play. Checks Hub + <see cref="UltimateAutoPlayConfiguration.AutoJoinEvents"/>,
+    /// enforces Classic exclusion of Chaos Castle (<c>CC</c>), requires a valid ticket in the bag, and invokes <paramref name="tryEnterEvent"/>.
+    /// </summary>
+    public static async ValueTask<string?> TryAutoJoinLiveEventAsync(
+        Player player,
+        IReadOnlyList<string> candidateEvents,
+        Func<Player, string, bool> hasValidTicket,
+        Func<Player, string, ValueTask<bool>> tryEnterEvent,
+        bool isClassicSeason,
+        IHubFeatureGate? featureGate = null)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        ArgumentNullException.ThrowIfNull(candidateEvents);
+        ArgumentNullException.ThrowIfNull(hasValidTicket);
+        ArgumentNullException.ThrowIfNull(tryEnterEvent);
+
+        if (!player.IsAlive
+            || player.CurrentMiniGame is not null
+            || !IsHumanLoopFeatureAllowed(player, static c => c.AutoJoinEvents, featureGate))
+        {
+            return null;
+        }
+
+        foreach (var raw in candidateEvents)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                continue;
+            }
+
+            var code = raw.Trim().ToUpperInvariant();
+            if (isClassicSeason && !ClassicAllowedEvents.Contains(code))
+            {
+                continue;
+            }
+
+            if (!hasValidTicket(player, code))
+            {
+                continue;
+            }
+
+            if (await tryEnterEvent(player, code).ConfigureAwait(false))
+            {
+                return code;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Builds and formats an offline AFK session summary when Hub + <see cref="UltimateAutoPlayConfiguration.OfflineSummary"/> allow it.
+    /// Returns <see langword="null"/> when disabled.
+    /// </summary>
+    public static AfkSessionSummary? BuildLiveOfflineSummary(
+        Player player,
+        AfkSessionTracker? tracker,
+        DateTimeOffset nowUtc,
+        IHubFeatureGate? featureGate = null)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        if (tracker is null || !IsHumanLoopFeatureAllowed(player, static c => c.OfflineSummary, featureGate))
+        {
+            return null;
+        }
+
+        var level = (int)(player.Attributes?[Stats.Level] ?? 1);
+        var resets = (int)(player.Attributes?[Stats.Resets] ?? 0);
+        return tracker.BuildSummary(nowUtc, level, resets, player.Money);
+    }
+
+    /// <summary>
     /// Capability 6: Triggers immediate safe town retreat + AFK Companion alert when under real player attack
     /// and HP drops strictly below <c>25%</c>.
     /// </summary>

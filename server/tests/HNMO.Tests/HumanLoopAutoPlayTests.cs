@@ -554,4 +554,149 @@ public sealed class HumanLoopAutoPlayTests
             Assert.That(okRes.AlertCode, Is.EqualTo("anti_pk_retreat"));
         });
     }
+
+    /// <summary>
+    /// Verifies ON vs OFF difference for live <see cref="HumanLoopAutoPlayService.TryProgressLiveMapAsync"/>,
+    /// including Hub switch override and skipping unenterable maps.
+    /// </summary>
+    [Test]
+    public async ValueTask LiveMapProgression_OffVsOn_SkipsUnenterableAndWarpsAsync()
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var map0 = new HNMO.Persistence.BasicModel.GameMapDefinition { Number = 0, Name = "Lorencia" };
+        var map2 = new HNMO.Persistence.BasicModel.GameMapDefinition { Number = 2, Name = "Devias" };
+        var map8 = new HNMO.Persistence.BasicModel.GameMapDefinition { Number = 8, Name = "Tarkan" };
+        gameContext.Configuration.Maps.Add(map0);
+        gameContext.Configuration.Maps.Add(map2);
+        gameContext.Configuration.Maps.Add(map8);
+
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        player.Attributes![Stats.Level] = 120;
+
+        var uapPlugIn = UltimateAutoPlayPlugIn.Get(gameContext) ?? new UltimateAutoPlayPlugIn();
+        uapPlugIn.Configuration = new UltimateAutoPlayConfiguration
+        {
+            Enabled = true,
+            AutoMapProgression = UltimateFeatureMode.Off,
+        };
+        if (UltimateAutoPlayPlugIn.Get(gameContext) is null)
+        {
+            gameContext.PlugInManager.RegisterPlugInAtPlugInPoint<HNMO.GameLogic.PlugIns.IPlayerStateChangedPlugIn>(uapPlugIn);
+        }
+
+        var gate = new Mock<IHubFeatureGate>();
+        gate.Setup(g => g.IsFeatureAllowed(HumanLoopAutoPlayService.FeatureSwitchKey)).Returns(true);
+
+        IReadOnlyList<MapBracketRule> brackets =
+        [
+            new(MinLevel: 1, MaxLevel: 200, MapId: 2, TargetX: 215, TargetY: 40),
+            new(MinLevel: 100, MaxLevel: 200, MapId: 8, TargetX: 187, TargetY: 54),
+        ];
+
+        // 1. Host switch OFF -> stays put.
+        Assert.That(await HumanLoopAutoPlayService.TryProgressLiveMapAsync(player, brackets, (p, m) => m != 8, gate.Object).ConfigureAwait(false), Is.False);
+
+        // 2. Host switch ON but Hub OFF -> stays put.
+        uapPlugIn.Configuration.AutoMapProgression = UltimateFeatureMode.Free;
+        gate.Setup(g => g.IsFeatureAllowed(HumanLoopAutoPlayService.FeatureSwitchKey)).Returns(false);
+        Assert.That(await HumanLoopAutoPlayService.TryProgressLiveMapAsync(player, brackets, (p, m) => m != 8, gate.Object).ConfigureAwait(false), Is.False);
+
+        // 3. Both ON -> skips unenterable map 8 and warps to enterable map 2.
+        gate.Setup(g => g.IsFeatureAllowed(HumanLoopAutoPlayService.FeatureSwitchKey)).Returns(true);
+        var warped = await HumanLoopAutoPlayService.TryProgressLiveMapAsync(player, brackets, (p, m) => m != 8, gate.Object).ConfigureAwait(false);
+        Assert.That(warped, Is.True);
+        Assert.That(player.Position.X, Is.EqualTo(215));
+        Assert.That(player.Position.Y, Is.EqualTo(40));
+    }
+
+    /// <summary>
+    /// Verifies ON vs OFF difference for live <see cref="HumanLoopAutoPlayService.TryAutoJoinLiveEventAsync"/>,
+    /// including ticket requirement and Classic exclusion of Chaos Castle.
+    /// </summary>
+    [Test]
+    public async ValueTask LiveAutoJoinEvents_OffVsOn_EnforcesTicketAndClassicCcExclusionAsync()
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var uapPlugIn = UltimateAutoPlayPlugIn.Get(gameContext) ?? new UltimateAutoPlayPlugIn();
+        uapPlugIn.Configuration = new UltimateAutoPlayConfiguration
+        {
+            Enabled = true,
+            AutoJoinEvents = UltimateFeatureMode.Off,
+        };
+        if (UltimateAutoPlayPlugIn.Get(gameContext) is null)
+        {
+            gameContext.PlugInManager.RegisterPlugInAtPlugInPoint<HNMO.GameLogic.PlugIns.IPlayerStateChangedPlugIn>(uapPlugIn);
+        }
+
+        var gate = new Mock<IHubFeatureGate>();
+        gate.Setup(g => g.IsFeatureAllowed(HumanLoopAutoPlayService.FeatureSwitchKey)).Returns(true);
+        var entered = new List<string>();
+        ValueTask<bool> TryEnter(Player p, string code)
+        {
+            entered.Add(code);
+            return ValueTask.FromResult(true);
+        }
+
+        // 1. OFF -> never enters.
+        Assert.That(await HumanLoopAutoPlayService.TryAutoJoinLiveEventAsync(player, ["CC", "BC"], (_, _) => true, TryEnter, isClassicSeason: false, gate.Object).ConfigureAwait(false), Is.Null);
+        Assert.That(entered, Is.Empty);
+
+        // 2. ON + Classic + CC -> skips CC and enters BC with ticket.
+        uapPlugIn.Configuration.AutoJoinEvents = UltimateFeatureMode.Free;
+        var classicResult = await HumanLoopAutoPlayService.TryAutoJoinLiveEventAsync(player, ["CC", "BC"], (_, code) => code is "CC" or "BC", TryEnter, isClassicSeason: true, gate.Object).ConfigureAwait(false);
+        Assert.That(classicResult, Is.EqualTo("BC"));
+        Assert.That(entered, Is.EqualTo(new[] { "BC" }));
+
+        // 3. ON + non-Classic + no ticket -> never enters.
+        entered.Clear();
+        Assert.That(await HumanLoopAutoPlayService.TryAutoJoinLiveEventAsync(player, ["CC", "BC"], (_, _) => false, TryEnter, isClassicSeason: false, gate.Object).ConfigureAwait(false), Is.Null);
+        Assert.That(entered, Is.Empty);
+    }
+
+    /// <summary>
+    /// Verifies ON vs OFF difference for <see cref="HumanLoopAutoPlayService.BuildLiveOfflineSummary"/>.
+    /// </summary>
+    [Test]
+    public async ValueTask LiveOfflineSummary_OffVsOn_TracksAndReturnsSummaryAsync()
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        player.Attributes![Stats.Level] = 150;
+        player.Money = 2_500_000;
+
+        var uapPlugIn = UltimateAutoPlayPlugIn.Get(gameContext) ?? new UltimateAutoPlayPlugIn();
+        uapPlugIn.Configuration = new UltimateAutoPlayConfiguration
+        {
+            Enabled = true,
+            OfflineSummary = UltimateFeatureMode.Off,
+        };
+        if (UltimateAutoPlayPlugIn.Get(gameContext) is null)
+        {
+            gameContext.PlugInManager.RegisterPlugInAtPlugInPoint<HNMO.GameLogic.PlugIns.IPlayerStateChangedPlugIn>(uapPlugIn);
+        }
+
+        var gate = new Mock<IHubFeatureGate>();
+        gate.Setup(g => g.IsFeatureAllowed(HumanLoopAutoPlayService.FeatureSwitchKey)).Returns(true);
+
+        var start = new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var tracker = new AfkSessionTracker(start, initialLevel: 100, initialResets: 1, initialZen: 1_000_000);
+        tracker.RecordDeath();
+        tracker.RecordRareDrop("Jewel of Soul");
+
+        // 1. OFF -> returns null.
+        Assert.That(HumanLoopAutoPlayService.BuildLiveOfflineSummary(player, tracker, start.AddMinutes(20), gate.Object), Is.Null);
+
+        // 2. ON -> returns populated summary.
+        uapPlugIn.Configuration.OfflineSummary = UltimateFeatureMode.Free;
+        var summary = HumanLoopAutoPlayService.BuildLiveOfflineSummary(player, tracker, start.AddMinutes(20), gate.Object);
+        Assert.That(summary, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(summary!.LevelsGained, Is.EqualTo(50));
+            Assert.That(summary.ZenDelta, Is.EqualTo(1_500_000));
+            Assert.That(summary.Deaths, Is.EqualTo(1));
+            Assert.That(summary.RareDrops, Is.EqualTo(new[] { "Jewel of Soul" }));
+        });
+    }
 }
