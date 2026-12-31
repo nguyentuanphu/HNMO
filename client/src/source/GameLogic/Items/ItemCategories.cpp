@@ -242,6 +242,30 @@ namespace GameLogic::Items
         return HasTag(itemType, ItemTag::Elixir);
     }
 
+    bool IsSealOrCharmType(int itemType)
+    {
+        constexpr int FirstCharm = ITEM_HELPER + 128;
+        constexpr int LastCharm = ITEM_HELPER + 134;
+        constexpr int GladiatorsHonor = ITEM_HELPER + 95;
+        switch (itemType)
+        {
+        case ITEM_SEAL_OF_ASCENSION:
+        case ITEM_SEAL_OF_WEALTH:
+        case ITEM_SEAL_OF_SUSTENANCE:
+        case ITEM_SEAL_OF_HEALING:
+        case ITEM_SEAL_OF_DIVINITY:
+        case ITEM_MASTER_SEAL_OF_ASCENSION:
+        case ITEM_MASTER_SEAL_OF_WEALTH:
+        case GladiatorsHonor:
+        case ITEM_MAX_AG_BOOST_AURA:
+        case ITEM_MAX_SD_BOOST_AURA:
+        case ITEM_SCROLL_OF_HEALING:
+            return true;
+        default:
+            return itemType >= FirstCharm && itemType <= LastCharm;
+        }
+    }
+
     bool IsBuffScroll(const ITEM* pItem)
     {
         return HasTag(pItem, ItemTag::BuffScroll);

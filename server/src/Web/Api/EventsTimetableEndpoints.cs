@@ -96,7 +96,16 @@ public static class EventsTimetableEndpoints
                 statusCode: StatusCodes.Status401Unauthorized);
         }
 
-        var normalizedRealm = string.IsNullOrWhiteSpace(realm) ? "default" : realm.Trim().ToLowerInvariant();
+        // The realm is a part of the ETag header, where other than ASCII characters raise an exception.
+        var normalizedRealm = "default";
+        if (!string.IsNullOrWhiteSpace(realm)
+            && !string.Equals(realm.Trim(), normalizedRealm, StringComparison.OrdinalIgnoreCase)
+            && !HnmoSeasonInstance.TryParse(realm, out normalizedRealm))
+        {
+            httpContext.Response.Headers.CacheControl = "no-store";
+            return Results.Json(new InspectErrorDto { Error = "invalid_realm" }, statusCode: StatusCodes.Status400BadRequest);
+        }
+
         var data = await scheduleProvider.GetScheduleAsync(normalizedRealm, httpContext.RequestAborted).ConfigureAwait(false);
         var isClassic = LiveConfigReloadService.IsClassicTarget(normalizedRealm);
         var utcNow = DateTime.SpecifyKind(data.Snapshot.NowUtc, DateTimeKind.Utc);
