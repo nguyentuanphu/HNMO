@@ -75,6 +75,15 @@ public interface IPlayerContext : IContext
     ValueTask<bool> CharacterNameExistsAsync(string characterName, Guid? excludeCharacterId = null, CancellationToken cancellationToken = default) => ValueTask.FromResult(false);
 
     /// <summary>
+    /// Returns the distinct <see cref="Account"/> IDs that own at least one item whose <see cref="Item.Serial"/>
+    /// is in <paramref name="serials"/> (in their vault or any character's inventory), without loading full account graphs.
+    /// </summary>
+    /// <param name="serials">The item serials to look up.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>Matching account IDs.</returns>
+    ValueTask<IReadOnlyList<Guid>> GetAccountIdsWithItemSerialsAsync(IReadOnlyCollection<Guid> serials, CancellationToken cancellationToken = default) => ValueTask.FromResult<IReadOnlyList<Guid>>([]);
+
+    /// <summary>
     /// Authenticates the account by login name and password, returning minimal account state.
     /// This is a lightweight alternative to <see cref="GetAccountByLoginNameAsync(string, string, CancellationToken)"/>
     /// that avoids loading the full account data.

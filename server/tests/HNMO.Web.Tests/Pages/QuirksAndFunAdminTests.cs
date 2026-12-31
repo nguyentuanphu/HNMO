@@ -166,6 +166,24 @@ public sealed class QuirksAndFunAdminTests
         Assert.That(cut.Find("#fld-audit-list").TextContent, Does.Contain("PurgeFunCloneItems"));
     }
 
+    [Test]
+    public void FunLuckyMode_ShowsErrorWhenPreviewThrows()
+    {
+        var service = new QuirksAndFunAdminService(this._settingsPath, () => PolicyWith(QuirksAndFunAdminService.FunLuckyHubKey));
+        using var ctx = new BunitContext();
+        ctx.Services.AddSingleton<NavigationHistory>();
+        ctx.Services.AddSingleton(service);
+
+        var cut = ctx.Render<FunLuckyMode>(p => p
+            .Add(x => x.SeasonCode, "s6")
+            .Add(x => x.IsAdministrator, true)
+            .Add(x => x.PreviewCallbackAsync, () => Task.FromException<int>(new InvalidOperationException("boom"))));
+
+        cut.Find("#fld-purge-confirm-input").Change("PURGE");
+        cut.Find("#fld-purge-btn").Click();
+        Assert.That(cut.Find("#fld-error").TextContent, Does.Contain("Could not preview"));
+    }
+
     /// <summary>SIT-AS-01 defaults OFF, clamps retentionDays 1..30, persists MaskCharacterNames, and shows How/Warning blocks.</summary>
     [Test]
     public void PublicItemTrail_DefaultsOff_ClampsRetention_AndSavesLiveApply()

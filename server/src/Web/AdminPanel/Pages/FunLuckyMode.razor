@@ -1,5 +1,6 @@
 @page "/fun-lucky-mode"
 @using System.Globalization
+@using HNMO.GameLogic
 @using HNMO.Web.AdminPanel.Services
 @using Microsoft.Extensions.DependencyInjection
 @inject IServiceProvider ServiceProvider
@@ -210,6 +211,13 @@
                     ? 1
                     : await this.ExecuteLivePurgeAsync(dryRun: true).ConfigureAwait(true);
         }
+        catch (Exception)
+        {
+            this._purgePreviewCount = null;
+            this._error = isVi
+                ? "Không thể xem trước số lượng vật phẩm Fun-Clone. Hãy thử lại."
+                : "Could not preview Fun-Clone items. Please try again.";
+        }
         finally
         {
             this._purgeBusy = false;
@@ -238,6 +246,12 @@
                 this._auditLog = this._service.LoadState().AuditLog;
             }
         }
+        catch (Exception)
+        {
+            this._error = isVi
+                ? "Không thể xóa vật phẩm Fun-Clone. Hãy thử lại."
+                : "Could not purge Fun-Clone items. Please try again.";
+        }
         finally
         {
             this._purgeBusy = false;
@@ -254,96 +268,155 @@
             return 0;
         }
 
-        var containers = new List<ICollection<HNMO.DataModel.Entities.Item>>();
-        var onlineCharacterNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var totalCount = 0;
         var onlineLoginNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var gameServers = servers?.Values.OfType<HNMO.GameServer.GameServer>().ToList() ?? [];
 
-        if (servers is not null)
+        foreach (var gs in gameServers)
         {
-            foreach (var gs in servers.Values.OfType<HNMO.GameServer.GameServer>())
+            var players = await gs.Context.GetPlayersAsync().ConfigureAwait(false);
+            foreach (var p in players)
             {
-                var players = await gs.Context.GetPlayersAsync().ConfigureAwait(false);
-                foreach (var p in players)
+                if (!string.IsNullOrWhiteSpace(p.Account?.LoginName))
                 {
-                    if (!string.IsNullOrWhiteSpace(p.SelectedCharacter?.Name))
+                    onlineLoginNames.Add(p.Account.LoginName);
+                }
+
+                totalCount += await p.RunPersistenceExclusiveAsync(async () =>
+                {
+                    if (p.PlayerState.CurrentState.IsDisconnectedOrFinished())
                     {
-                        onlineCharacterNames.Add(p.SelectedCharacter.Name);
+                        return 0;
                     }
 
-                    if (!string.IsNullOrWhiteSpace(p.Account?.LoginName))
+                    var invClones = p.Inventory?.ItemStorage?.Items.Where(HNMO.GameLogic.FunMode.FunCloneTag.IsFunClone).ToList() ?? [];
+                    var vaultClones = p.Vault?.ItemStorage?.Items.Where(HNMO.GameLogic.FunMode.FunCloneTag.IsFunClone).ToList() ?? [];
+                    if (dryRun)
                     {
-                        onlineLoginNames.Add(p.Account.LoginName);
+                        return invClones.Count + vaultClones.Count;
                     }
 
-                    if (p.Inventory?.ItemStorage?.Items is ICollection<HNMO.DataModel.Entities.Item> invItems)
+                    var removedHere = 0;
+                    foreach (var item in invClones)
                     {
-                        containers.Add(invItems);
+                        await p.DestroyInventoryItemAsync(item).ConfigureAwait(false);
+                        removedHere++;
                     }
 
-                    if (p.Vault?.ItemStorage?.Items is ICollection<HNMO.DataModel.Entities.Item> vaultItems)
+                    if (p.Vault is { } vault)
                     {
-                        containers.Add(vaultItems);
+                        foreach (var item in vaultClones)
+                        {
+                            await vault.RemoveItemAsync(item).ConfigureAwait(false);
+                            await p.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
+                            removedHere++;
+                        }
                     }
+
+                    if (removedHere > 0)
+                    {
+                        await p.SaveProgressAsync().ConfigureAwait(false);
+                    }
+
+                    return removedHere;
+                }).ConfigureAwait(false);
+            }
+        }
+
+        var funCloneSerials = HNMO.Interfaces.GiftItemRegistry.GetSerialsBySourcePrefix(HNMO.GameLogic.FunMode.FunCloneTag.SourcePrefix);
+        if (persistence is not null && funCloneSerials.Count > 0)
+        {
+            IReadOnlyList<Guid> candidateAccountIds;
+            using (var idCtx = persistence.CreateNewPlayerContext(null!))
+            {
+                candidateAccountIds = await idCtx.GetAccountIdsWithItemSerialsAsync(funCloneSerials).ConfigureAwait(false);
+            }
+
+            foreach (var accountId in candidateAccountIds)
+            {
+                using var accCtx = persistence.CreateNewPlayerContext(null!);
+                var acc = await accCtx.GetByIdAsync<HNMO.DataModel.Entities.Account>(accountId).ConfigureAwait(false);
+                if (acc is null || (!string.IsNullOrWhiteSpace(acc.LoginName) && onlineLoginNames.Contains(acc.LoginName)))
+                {
+                    continue;
+                }
+
+                // Re-check live login state right before mutating offline data in case the player logged in mid-purge.
+                var loggedInDuringPurge = false;
+                if (!string.IsNullOrWhiteSpace(acc.LoginName))
+                {
+                    foreach (var gs in gameServers)
+                    {
+                        var snapshot = await gs.Context.LoginServer.GetSnapshotAsync().ConfigureAwait(false);
+                        if (snapshot is not null && snapshot.ContainsKey(acc.LoginName))
+                        {
+                            loggedInDuringPurge = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (loggedInDuringPurge)
+                {
+                    continue;
+                }
+
+                var offlineContainers = new List<ICollection<HNMO.DataModel.Entities.Item>>();
+                if (acc.Vault?.Items is ICollection<HNMO.DataModel.Entities.Item> offlineVault)
+                {
+                    offlineContainers.Add(offlineVault);
+                }
+
+                foreach (var ch in acc.Characters)
+                {
+                    if (ch.Inventory?.Items is ICollection<HNMO.DataModel.Entities.Item> offlineInv)
+                    {
+                        offlineContainers.Add(offlineInv);
+                    }
+                }
+
+                if (dryRun)
+                {
+                    totalCount += HNMO.GameLogic.FunMode.FunClonePurgeService.CountFunCloneItems(offlineContainers);
+                    continue;
+                }
+
+                var removedOffline = 0;
+                foreach (var container in offlineContainers)
+                {
+                    var clones = container.Where(HNMO.GameLogic.FunMode.FunCloneTag.IsFunClone).ToList();
+                    foreach (var item in clones)
+                    {
+                        if (container.Remove(item))
+                        {
+                            await accCtx.DeleteAsync(item).ConfigureAwait(false);
+                            removedOffline++;
+                        }
+                    }
+                }
+
+                if (removedOffline > 0)
+                {
+                    await accCtx.SaveChangesAsync().ConfigureAwait(false);
+                    totalCount += removedOffline;
                 }
             }
         }
 
-        HNMO.Persistence.IPlayerContext? offlineCtx = null;
-        try
+        if (!dryRun && totalCount > 0)
         {
-            if (persistence is not null)
-            {
-                offlineCtx = persistence.CreateNewPlayerContext(null!);
-                var accounts = await offlineCtx.GetAsync<HNMO.DataModel.Entities.Account>().ConfigureAwait(false);
-                foreach (var acc in accounts)
-                {
-                    var isOnlineAccount = !string.IsNullOrWhiteSpace(acc.LoginName) && onlineLoginNames.Contains(acc.LoginName);
-                    if (!isOnlineAccount && acc.Vault?.Items is ICollection<HNMO.DataModel.Entities.Item> offlineVault)
-                    {
-                        containers.Add(offlineVault);
-                    }
-
-                    foreach (var ch in acc.Characters)
-                    {
-                        if (!string.IsNullOrWhiteSpace(ch.Name) && onlineCharacterNames.Contains(ch.Name))
-                        {
-                            continue;
-                        }
-
-                        if (ch.Inventory?.Items is ICollection<HNMO.DataModel.Entities.Item> offlineInv)
-                        {
-                            containers.Add(offlineInv);
-                        }
-                    }
-                }
-            }
-
-            if (dryRun)
-            {
-                return HNMO.GameLogic.FunMode.FunClonePurgeService.CountFunCloneItems(containers);
-            }
-
             var funAudit = this.ServiceProvider.GetService<HNMO.GameLogic.FunMode.FunLuckyModeService>();
-            var result = purgeService.PurgeAllFunClones(
+            funAudit?.RecordAudit(new HNMO.GameLogic.FunMode.FunModeAuditEntry(
+                "Purge",
                 this.SeasonCode,
-                this.IsAdministrator,
-                confirmed: true,
-                this._purgeConfirmText,
                 "admin",
-                containers,
-                funAudit);
-
-            if (offlineCtx is not null && result.PurgedCount > 0)
-            {
-                await offlineCtx.SaveChangesAsync().ConfigureAwait(false);
-            }
-
-            return result.PurgedCount;
+                "All [Fun/Clone] items",
+                totalCount,
+                null,
+                DateTimeOffset.UtcNow));
         }
-        finally
-        {
-            offlineCtx?.Dispose();
-        }
+
+        return totalCount;
     }
 
     private static string L(string en, string vi) =>

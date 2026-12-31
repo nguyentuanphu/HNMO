@@ -990,6 +990,51 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext, IS
     }
 
     /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<Guid>> GetAccountIdsWithItemSerialsAsync(
+        IReadOnlyCollection<Guid> serials,
+        CancellationToken cancellationToken = default)
+    {
+        if (serials.Count == 0)
+        {
+            return [];
+        }
+
+        var serialList = serials.ToArray();
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        using (this.RepositoryProvider.ContextStack.UseContext(this))
+        {
+            var storageIds = await this.Context.Set<Item>()
+                .AsNoTracking()
+                .Where(item => item.ItemStorageId != null && item.Serial != null && serialList.Contains(item.Serial.Value))
+                .Select(item => item.ItemStorageId!.Value)
+                .Distinct()
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            if (storageIds.Count == 0)
+            {
+                return [];
+            }
+
+            var vaultAccounts = await this.Context.Set<Account>()
+                .AsNoTracking()
+                .Where(a => a.VaultId != null && storageIds.Contains(a.VaultId.Value))
+                .Select(a => a.Id)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            var charAccounts = await this.Context.Set<Account>()
+                .AsNoTracking()
+                .Where(a => a.Characters.Any(c =>
+                    EF.Property<Guid?>(c, "InventoryId") != null
+                    && storageIds.Contains(EF.Property<Guid?>(c, "InventoryId")!.Value)))
+                .Select(a => a.Id)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            return vaultAccounts.Concat(charAccounts).Distinct().ToArray();
+        }
+    }
+
+    /// <inheritdoc />
     public async ValueTask<IReadOnlyList<DataModel.Entities.AccountExternalLink>> GetAccountExternalLinksAsync(
         string provider,
         IReadOnlyCollection<Guid> accountIds,
