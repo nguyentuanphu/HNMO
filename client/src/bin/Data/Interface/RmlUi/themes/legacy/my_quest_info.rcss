@@ -64,7 +64,7 @@
 	box-sizing: border-box;
 	text-align: center;
 	line-height: 22px;
-	font-size: 0.85em;
+	font-size: 0.72em;
 	font-weight: bold;
 	font-effect: outline(1px #000000);
 	color: #b8c4d0;
@@ -74,9 +74,9 @@
 	overflow: hidden;
 }
 .tab-btn.active { color: #ffffff; }
-.tab-btn-quest { left: 0; width: 46px; --fit-w: 42px; }
-.tab-btn-jobchange { left: 46px; width: 52px; --fit-w: 48px; }
-.tab-btn-castletemple { left: 98px; width: 68px; --fit-w: 64px; }
+.tab-btn-quest { left: 0; width: 42px; --fit-w: 38px; }
+.tab-btn-jobchange { left: 43px; width: 54px; --fit-w: 50px; }
+.tab-btn-castletemple { left: 99px; width: 67px; --fit-w: 63px; }
 .tab-btn-quest.active { decorator: image(myquest-tab-small); }
 .tab-btn-jobchange.active { decorator: image(myquest-tab-small); }
 .tab-btn-castletemple.active { decorator: image(myquest-tab-big); }
