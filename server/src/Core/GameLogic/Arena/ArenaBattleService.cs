@@ -23,6 +23,8 @@ public sealed class ArenaBattleService
     private readonly Dictionary<string, ArenaMatch> _activeMatches = new(StringComparer.Ordinal);
     private readonly Dictionary<Player, ArenaMatch> _matchByPlayer = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<Player, ArenaMode> _queuedModeByPlayer = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<Player, int> _queuedRatingByPlayer = new(ReferenceEqualityComparer.Instance);
+    private readonly List<(ArenaMatch Match, DateTime CompletedUtc)> _pendingResults = [];
 
     /// <summary>Initializes a new instance of the <see cref="ArenaBattleService"/> class.</summary>
     /// <param name="stateStore">Backing state store for ratings, Honor Points, and ledger.</param>
@@ -52,6 +54,21 @@ public sealed class ArenaBattleService
 
     /// <summary>Gets or sets the minimum players per guild required for Guild War (default 1).</summary>
     public int GuildWarMinPerGuild { get; set; } = 1;
+
+    /// <summary>Gets or sets the maximum players per guild allowed in a Guild War match (default 5).</summary>
+    public int GuildWarMaxPerGuild { get; set; } = 5;
+
+    /// <summary>Gets the number of finished match results awaiting retry after a failed store write.</summary>
+    public int PendingResultCount
+    {
+        get
+        {
+            lock (this._lock)
+            {
+                return this._pendingResults.Count;
+            }
+        }
+    }
 
     /// <summary>Enqueues <paramref name="player"/> into <paramref name="mode"/> and auto-starts a match when thresholds are met.</summary>
     /// <param name="player">The player joining.</param>
@@ -100,6 +117,11 @@ public sealed class ArenaBattleService
             return false;
         }
 
+        // Read rating outside the matchmaking lock so ranking reads/IO never block queue matching.
+        var queuedRating = mode == ArenaMode.Team5v5
+            ? this.RankingStore.GetEntry(player.Account.LoginName).Rating
+            : ArenaRankingEntry.DefaultRating;
+
         lock (this._lock)
         {
             if (this._matchByPlayer.ContainsKey(player))
@@ -116,6 +138,7 @@ public sealed class ArenaBattleService
 
             this._queues[mode].Add(player);
             this._queuedModeByPlayer[player] = mode;
+            this._queuedRatingByPlayer[player] = queuedRating;
             startedMatch = this.TryStartMatchLocked(mode, player.GameContext.Clock.UtcNow);
         }
 
@@ -137,6 +160,7 @@ public sealed class ArenaBattleService
             }
 
             this._queues[mode].Remove(player);
+            this._queuedRatingByPlayer.Remove(player);
             return true;
         }
     }
@@ -206,7 +230,7 @@ public sealed class ArenaBattleService
 
         if (finishedMatch is { State: ArenaMatchState.Finished })
         {
-            this.RankingStore.RecordMatchResult(finishedMatch, now);
+            this.RecordOrQueueResult(finishedMatch, now);
         }
 
         return default;
@@ -293,6 +317,71 @@ public sealed class ArenaBattleService
         }
     }
 
+    /// <summary>Retries recording any finished match results whose previous write failed.</summary>
+    /// <returns>The number of pending results flushed successfully.</returns>
+    public int FlushPendingResults()
+    {
+        List<(ArenaMatch Match, DateTime CompletedUtc)> snapshot;
+        lock (this._lock)
+        {
+            if (this._pendingResults.Count == 0)
+            {
+                return 0;
+            }
+
+            snapshot = [.. this._pendingResults];
+        }
+
+        var flushed = 0;
+        var remaining = new List<(ArenaMatch Match, DateTime CompletedUtc)>();
+        foreach (var item in snapshot)
+        {
+            try
+            {
+                _ = this.RankingStore.TryRecordMatchResult(item.Match, item.CompletedUtc);
+                flushed++;
+            }
+#pragma warning disable CA1031 // Failed writes remain queued for retry.
+            catch (Exception)
+#pragma warning restore CA1031
+            {
+                remaining.Add(item);
+            }
+        }
+
+        if (flushed > 0)
+        {
+            lock (this._lock)
+            {
+                var pendingSet = remaining.Select(x => x.Match.MatchId).ToHashSet(StringComparer.Ordinal);
+                this._pendingResults.RemoveAll(x => !pendingSet.Contains(x.Match.MatchId) && snapshot.Any(s => string.Equals(s.Match.MatchId, x.Match.MatchId, StringComparison.Ordinal)));
+            }
+        }
+
+        return flushed;
+    }
+
+    private void RecordOrQueueResult(ArenaMatch match, DateTime completedUtc)
+    {
+        _ = this.FlushPendingResults();
+        try
+        {
+            _ = this.RankingStore.TryRecordMatchResult(match, completedUtc);
+        }
+#pragma warning disable CA1031 // Transient write failures are retained and retried safely via idempotent MatchId.
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+            lock (this._lock)
+            {
+                if (!this._pendingResults.Any(x => string.Equals(x.Match.MatchId, match.MatchId, StringComparison.Ordinal)))
+                {
+                    this._pendingResults.Add((match, completedUtc));
+                }
+            }
+        }
+    }
+
     private ValueTask<bool> HandleDepartureAsync(Player player)
     {
         ArenaMatch? finishedMatch = null;
@@ -313,7 +402,7 @@ public sealed class ArenaBattleService
 
         if (finishedMatch is { State: ArenaMatchState.Finished })
         {
-            this.RankingStore.RecordMatchResult(finishedMatch, now);
+            this.RecordOrQueueResult(finishedMatch, now);
         }
 
         return ValueTask.FromResult(hadMatch);
@@ -347,9 +436,9 @@ public sealed class ArenaBattleService
                     var selected = queue.Take(required).ToList();
                     this.RemoveFromQueueLocked(mode, selected);
 
-                    // Balance teams by descending Elo rating using snake draft (A, B, B, A...).
+                    // Balance teams by descending cached Elo rating using snake draft (A, B, B, A...).
                     var ordered = selected
-                        .OrderByDescending(p => this.RankingStore.GetEntry(p.Account?.LoginName ?? string.Empty).Rating)
+                        .OrderByDescending(p => this._queuedRatingByPlayer.GetValueOrDefault(p, ArenaRankingEntry.DefaultRating))
                         .ToList();
                     participants = [];
                     for (var i = 0; i < ordered.Count; i++)
@@ -374,16 +463,22 @@ public sealed class ArenaBattleService
                 break;
 
             case ArenaMode.GuildWar:
-                var byGuild = queue
+                var minPerGuild = Math.Max(1, this.GuildWarMinPerGuild);
+                var maxPerGuild = Math.Max(minPerGuild, this.GuildWarMaxPerGuild);
+                var guilds = queue
                     .Where(p => p.GuildStatus is { GuildId: > 0 })
                     .GroupBy(p => p.GuildStatus!.GuildId)
-                    .Where(g => g.Count() >= Math.Max(1, this.GuildWarMinPerGuild))
-                    .Take(2)
+                    .Select(g => (Players: g.Take(maxPerGuild).ToList(), CappedCount: Math.Min(maxPerGuild, g.Count())))
+                    .Where(g => g.CappedCount >= minPerGuild)
                     .ToList();
-                if (byGuild.Count == 2)
+                var matchedPair = guilds
+                    .GroupBy(g => g.CappedCount)
+                    .Select(group => group.Take(2).ToList())
+                    .FirstOrDefault(pair => pair.Count == 2);
+                if (matchedPair is { Count: 2 })
                 {
-                    var teamA = byGuild[0].Take(5).ToList();
-                    var teamB = byGuild[1].Take(5).ToList();
+                    var teamA = matchedPair[0].Players;
+                    var teamB = matchedPair[1].Players;
                     this.RemoveFromQueueLocked(mode, [.. teamA, .. teamB]);
                     participants =
                     [
@@ -417,6 +512,7 @@ public sealed class ArenaBattleService
         {
             queue.Remove(p);
             this._queuedModeByPlayer.Remove(p);
+            this._queuedRatingByPlayer.Remove(p);
         }
     }
 

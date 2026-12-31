@@ -6,17 +6,17 @@ namespace HNMO.GameLogic.Arena;
 
 using HNMO.GameLogic.PlugIns;
 
-/// <summary>Persists Arena ladder ratings, Honor Points, guild rankings, and the points ledger via <see cref="IHnmoStateStore"/>.</summary>
+/// <summary>Persists Arena ladder ratings, Honor Points, guild rankings, pending purchases, and the per-account ledger via <see cref="IHnmoStateStore"/>.</summary>
 public sealed class ArenaRankingStore
 {
     /// <summary>Default section key inside the state store document.</summary>
     public const string SectionKey = "arenaRankings";
 
     private const int EloKFactor = 32;
-    private const int MaxLedgerEntries = 500;
 
     private readonly IHnmoStateStore _stateStore;
     private readonly string _fileName;
+    private volatile ArenaRankingSnapshot? _snapshot;
 
     /// <summary>Initializes a new instance of the <see cref="ArenaRankingStore"/> class.</summary>
     /// <param name="stateStore">The backing state store.</param>
@@ -28,7 +28,17 @@ public sealed class ArenaRankingStore
         this._fileName = fileName;
     }
 
-    /// <summary>Gets the current ranking entry for <paramref name="login"/> (returning defaults if absent).</summary>
+    /// <summary>Gets or sets the maximum Honor Points ledger entries retained per account.</summary>
+    public int MaxLedgerEntriesPerAccount { get; set; } = 50;
+
+    /// <summary>Gets or sets the maximum finished match IDs retained for idempotency.</summary>
+    public int MaxRecordedMatchIds { get; set; } = 5000;
+
+    /// <summary>Refreshes the lock-free read snapshot from the backing state store.</summary>
+    public void RefreshSnapshot()
+        => this._snapshot = ArenaRankingSnapshot.FromState(this._stateStore.Read<ArenaRankingState>(this._fileName, SectionKey));
+
+    /// <summary>Gets the current ranking entry for <paramref name="login"/> (returning defaults if absent) without blocking on store updates.</summary>
     /// <param name="login">The account login name.</param>
     /// <returns>A copy of the ranking entry.</returns>
     public ArenaRankingEntry GetEntry(string login)
@@ -38,23 +48,11 @@ public sealed class ArenaRankingStore
             return new ArenaRankingEntry();
         }
 
-        var state = this._stateStore.Read<ArenaRankingState>(this._fileName, SectionKey);
-        if (state is not null && state.Rankings.TryGetValue(login.Trim(), out var entry))
-        {
-            return new ArenaRankingEntry
-            {
-                LoginName = entry.LoginName,
-                CharacterName = entry.CharacterName,
-                Rating = entry.Rating,
-                Points = entry.Points,
-                Wins = entry.Wins,
-                Losses = entry.Losses,
-                Kills = entry.Kills,
-                Deaths = entry.Deaths,
-            };
-        }
-
-        return new ArenaRankingEntry { LoginName = login.Trim() };
+        var trimmed = login.Trim();
+        var snapshot = this.GetOrLoadSnapshot();
+        return snapshot.Rankings.TryGetValue(trimmed, out var entry)
+            ? ArenaRankingSnapshot.Clone(entry)
+            : new ArenaRankingEntry { LoginName = trimmed };
     }
 
     /// <summary>Gets the current spendable Honor Points balance for <paramref name="login"/>.</summary>
@@ -77,12 +75,11 @@ public sealed class ArenaRankingStore
             return;
         }
 
-        this._stateStore.Update<ArenaRankingState>(this._fileName, SectionKey, existing =>
+        this.UpdateState(state =>
         {
-            var state = existing ?? new ArenaRankingState();
             var entry = GetOrCreateEntry(state, login, characterName);
             entry.Points += amount;
-            AppendLedger(state, login, amount, reason, mode, matchId, atUtc);
+            this.AppendLedger(state, login, amount, reason, mode, matchId, atUtc);
             return state;
         });
     }
@@ -101,21 +98,157 @@ public sealed class ArenaRankingStore
         }
 
         var spent = false;
-        this._stateStore.Update<ArenaRankingState>(this._fileName, SectionKey, existing =>
+        this.UpdateState(state =>
         {
-            var state = existing ?? new ArenaRankingState();
             if (!state.Rankings.TryGetValue(login.Trim(), out var entry) || entry.Points < amount)
             {
                 return state;
             }
 
             entry.Points -= amount;
-            AppendLedger(state, login, -amount, reason, ArenaMode.None, string.Empty, atUtc ?? DateTime.UtcNow);
+            this.AppendLedger(state, login, -amount, reason, ArenaMode.None, string.Empty, atUtc ?? DateTime.UtcNow);
             spent = true;
             return state;
         });
 
         return spent;
+    }
+
+    /// <summary>Atomically deducts Honor Points and persists a pending purchase reference for crash/stop recovery.</summary>
+    /// <param name="login">The account login name.</param>
+    /// <param name="amount">Positive price to reserve.</param>
+    /// <param name="itemKey">Shop item key.</param>
+    /// <param name="atUtc">UTC timestamp.</param>
+    /// <param name="referenceId">Unique reference identifier assigned to the purchase.</param>
+    /// <returns><c>true</c> if reserved; otherwise <c>false</c>.</returns>
+    public bool TryReservePurchase(string login, int amount, string itemKey, DateTime atUtc, out string referenceId)
+    {
+        referenceId = string.Empty;
+        if (string.IsNullOrWhiteSpace(login) || amount <= 0)
+        {
+            return false;
+        }
+
+        var trimmedLogin = login.Trim();
+        var pendingRef = Guid.NewGuid().ToString("N");
+        var reserved = false;
+        this.UpdateState(state =>
+        {
+            if (!state.Rankings.TryGetValue(trimmedLogin, out var entry) || entry.Points < amount)
+            {
+                return state;
+            }
+
+            entry.Points -= amount;
+            state.PendingPurchases.Add(new ArenaPendingPurchase
+            {
+                ReferenceId = pendingRef,
+                LoginName = trimmedLogin,
+                ItemKey = itemKey,
+                Price = amount,
+                CreatedAtUtc = atUtc.ToUniversalTime(),
+            });
+            this.AppendLedger(state, trimmedLogin, -amount, $"arena_shop:{itemKey}", ArenaMode.None, pendingRef, atUtc);
+            reserved = true;
+            return state;
+        });
+
+        if (reserved)
+        {
+            referenceId = pendingRef;
+        }
+
+        return reserved;
+    }
+
+    /// <summary>Marks a pending Honor Points purchase as completed after the player's item has been durably saved.</summary>
+    /// <param name="referenceId">The purchase reference identifier.</param>
+    /// <returns><c>true</c> if the pending record was removed; otherwise <c>false</c>.</returns>
+    public bool CompletePurchase(string referenceId)
+    {
+        if (string.IsNullOrWhiteSpace(referenceId))
+        {
+            return false;
+        }
+
+        var removed = false;
+        this.UpdateState(state =>
+        {
+            removed = state.PendingPurchases.RemoveAll(p => string.Equals(p.ReferenceId, referenceId, StringComparison.Ordinal)) > 0;
+            return state;
+        });
+
+        return removed;
+    }
+
+    /// <summary>Idempotently refunds a still-pending Honor Points purchase.</summary>
+    /// <param name="referenceId">The purchase reference identifier.</param>
+    /// <param name="atUtc">UTC timestamp.</param>
+    /// <returns><c>true</c> if refunded; <c>false</c> if already completed or refunded.</returns>
+    public bool RefundPendingPurchase(string referenceId, DateTime atUtc)
+    {
+        if (string.IsNullOrWhiteSpace(referenceId))
+        {
+            return false;
+        }
+
+        var refunded = false;
+        this.UpdateState(state =>
+        {
+            var index = state.PendingPurchases.FindIndex(p => string.Equals(p.ReferenceId, referenceId, StringComparison.Ordinal));
+            if (index < 0)
+            {
+                return state;
+            }
+
+            var pending = state.PendingPurchases[index];
+            state.PendingPurchases.RemoveAt(index);
+            var entry = GetOrCreateEntry(state, pending.LoginName, string.Empty);
+            entry.Points += pending.Price;
+            this.AppendLedger(state, pending.LoginName, pending.Price, $"arena_shop_refund:{pending.ItemKey}", ArenaMode.None, pending.ReferenceId, atUtc);
+            refunded = true;
+            return state;
+        });
+
+        return refunded;
+    }
+
+    /// <summary>Refunds all unresolved pending purchases for <paramref name="login"/> (for example after an unexpected stop).</summary>
+    /// <param name="login">The account login name.</param>
+    /// <param name="atUtc">UTC timestamp.</param>
+    /// <returns>The number of pending purchases refunded.</returns>
+    public int RefundPendingPurchasesForLogin(string login, DateTime atUtc)
+    {
+        if (string.IsNullOrWhiteSpace(login))
+        {
+            return 0;
+        }
+
+        var trimmed = login.Trim();
+        var refunded = 0;
+        this.UpdateState(state =>
+        {
+            var matching = state.PendingPurchases
+                .Where(p => string.Equals(p.LoginName, trimmed, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            if (matching.Count == 0)
+            {
+                return state;
+            }
+
+            state.PendingPurchases.RemoveAll(p => string.Equals(p.LoginName, trimmed, StringComparison.OrdinalIgnoreCase));
+            var entry = GetOrCreateEntry(state, trimmed, string.Empty);
+            foreach (var pending in matching)
+            {
+                entry.Points += pending.Price;
+                this.AppendLedger(state, trimmed, pending.Price, $"arena_shop_refund:{pending.ItemKey}", ArenaMode.None, pending.ReferenceId, atUtc);
+                refunded++;
+            }
+
+            return state;
+        });
+
+        return refunded;
     }
 
     /// <summary>Refunds Honor Points after a failed shop purchase.</summary>
@@ -126,151 +259,167 @@ public sealed class ArenaRankingStore
     public void RefundPoints(string login, int amount, string reason = "arena_shop_refund", DateTime? atUtc = null)
         => this.AddPoints(login, string.Empty, amount, reason, ArenaMode.None, string.Empty, atUtc ?? DateTime.UtcNow);
 
-    /// <summary>Records a finished Arena match result, updating Elo ratings, wins/losses, K/D, guild ratings, and Honor Points.</summary>
+    /// <summary>Records a finished Arena match result once, keyed by <see cref="ArenaMatch.MatchId"/>.</summary>
     /// <param name="match">The completed match.</param>
     /// <param name="completedUtc">UTC completion time.</param>
     public void RecordMatchResult(ArenaMatch match, DateTime completedUtc)
+        => _ = this.TryRecordMatchResult(match, completedUtc);
+
+    /// <summary>Records a finished Arena match result if it has not already been recorded.</summary>
+    /// <param name="match">The completed match.</param>
+    /// <param name="completedUtc">UTC completion time.</param>
+    /// <returns><c>true</c> if newly recorded; <c>false</c> if unfinished or already recorded.</returns>
+    public bool TryRecordMatchResult(ArenaMatch match, DateTime completedUtc)
     {
         ArgumentNullException.ThrowIfNull(match);
         if (match.State != ArenaMatchState.Finished)
         {
-            return;
+            return false;
         }
 
         var (winPoints, lossPoints) = GetPointsForMode(match.Mode);
-        this._stateStore.Update<ArenaRankingState>(this._fileName, SectionKey, existing =>
+        var isDraw = match.IsDraw;
+        var newlyRecorded = false;
+
+        this.UpdateState(state =>
         {
-            var state = existing ?? new ArenaRankingState();
-            var winners = match.Participants.Where(match.IsWinner).ToList();
-            var losers = match.Participants.Where(p => !match.IsWinner(p)).ToList();
-
-            var winnerAvgRating = winners.Count > 0
-                ? winners.Average(p => GetOrCreateEntry(state, p.LoginName, p.CharacterName).Rating)
-                : ArenaRankingEntry.DefaultRating;
-            var loserAvgRating = losers.Count > 0
-                ? losers.Average(p => GetOrCreateEntry(state, p.LoginName, p.CharacterName).Rating)
-                : ArenaRankingEntry.DefaultRating;
-
-            foreach (var p in match.Participants)
+            if (state.RecordedMatchIds.Contains(match.MatchId, StringComparer.Ordinal))
             {
-                if (string.IsNullOrWhiteSpace(p.LoginName))
-                {
-                    continue;
-                }
+                return state;
+            }
 
-                var entry = GetOrCreateEntry(state, p.LoginName, p.CharacterName);
-                var won = match.IsWinner(p);
-                entry.Kills += p.Kills;
-                entry.Deaths += p.Deaths;
-                if (won)
+            if (isDraw)
+            {
+                foreach (var p in match.Participants)
                 {
-                    entry.Wins++;
-                    var delta = ComputeEloDelta(entry.Rating, loserAvgRating, 1.0);
-                    entry.Rating = Math.Max(100, entry.Rating + delta);
-                    if (winPoints > 0)
+                    if (string.IsNullOrWhiteSpace(p.LoginName))
                     {
-                        entry.Points += winPoints;
-                        AppendLedger(state, p.LoginName, winPoints, "match_win", match.Mode, match.MatchId, completedUtc);
+                        continue;
+                    }
+
+                    var entry = GetOrCreateEntry(state, p.LoginName, p.CharacterName);
+                    entry.Kills += p.Kills;
+                    entry.Deaths += p.Deaths;
+                }
+            }
+            else
+            {
+                var winners = match.Participants.Where(match.IsWinner).ToList();
+                var losers = match.Participants.Where(p => !match.IsWinner(p)).ToList();
+
+                var winnerAvgRating = winners.Count > 0
+                    ? winners.Average(p => GetOrCreateEntry(state, p.LoginName, p.CharacterName).Rating)
+                    : ArenaRankingEntry.DefaultRating;
+                var loserAvgRating = losers.Count > 0
+                    ? losers.Average(p => GetOrCreateEntry(state, p.LoginName, p.CharacterName).Rating)
+                    : ArenaRankingEntry.DefaultRating;
+
+                foreach (var p in match.Participants)
+                {
+                    if (string.IsNullOrWhiteSpace(p.LoginName))
+                    {
+                        continue;
+                    }
+
+                    var entry = GetOrCreateEntry(state, p.LoginName, p.CharacterName);
+                    var won = match.IsWinner(p);
+                    entry.Kills += p.Kills;
+                    entry.Deaths += p.Deaths;
+                    if (won)
+                    {
+                        entry.Wins++;
+                        var delta = ComputeEloDelta(entry.Rating, loserAvgRating, 1.0);
+                        entry.Rating = Math.Max(100, entry.Rating + delta);
+                        if (winPoints > 0)
+                        {
+                            entry.Points += winPoints;
+                            this.AppendLedger(state, p.LoginName, winPoints, "match_win", match.Mode, match.MatchId, completedUtc);
+                        }
+                    }
+                    else
+                    {
+                        entry.Losses++;
+                        var delta = ComputeEloDelta(entry.Rating, winnerAvgRating, 0.0);
+                        entry.Rating = Math.Max(100, entry.Rating + delta);
+                        if (lossPoints > 0 && !p.Forfeited)
+                        {
+                            entry.Points += lossPoints;
+                            this.AppendLedger(state, p.LoginName, lossPoints, "match_participation", match.Mode, match.MatchId, completedUtc);
+                        }
                     }
                 }
-                else
+
+                if (match.Mode == ArenaMode.GuildWar && match.TeamAGuildId > 0 && match.TeamBGuildId > 0)
                 {
-                    entry.Losses++;
-                    var delta = ComputeEloDelta(entry.Rating, winnerAvgRating, 0.0);
-                    entry.Rating = Math.Max(100, entry.Rating + delta);
-                    if (lossPoints > 0 && !p.Forfeited)
+                    var guildA = GetOrCreateGuild(state, match.TeamAGuildId);
+                    var guildB = GetOrCreateGuild(state, match.TeamBGuildId);
+                    var aWon = match.WinningTeam == ArenaTeam.TeamA;
+                    var deltaA = ComputeEloDelta(guildA.Rating, guildB.Rating, aWon ? 1.0 : 0.0);
+                    var deltaB = ComputeEloDelta(guildB.Rating, guildA.Rating, aWon ? 0.0 : 1.0);
+                    guildA.Rating = Math.Max(100, guildA.Rating + deltaA);
+                    guildB.Rating = Math.Max(100, guildB.Rating + deltaB);
+                    if (aWon)
                     {
-                        entry.Points += lossPoints;
-                        AppendLedger(state, p.LoginName, lossPoints, "match_participation", match.Mode, match.MatchId, completedUtc);
+                        guildA.Wins++;
+                        guildB.Losses++;
+                    }
+                    else if (match.WinningTeam == ArenaTeam.TeamB)
+                    {
+                        guildB.Wins++;
+                        guildA.Losses++;
                     }
                 }
             }
 
-            if (match.Mode == ArenaMode.GuildWar && match.TeamAGuildId > 0 && match.TeamBGuildId > 0)
+            state.RecordedMatchIds.Add(match.MatchId);
+            var maxMatches = Math.Max(1, this.MaxRecordedMatchIds);
+            if (state.RecordedMatchIds.Count > maxMatches)
             {
-                var guildA = GetOrCreateGuild(state, match.TeamAGuildId);
-                var guildB = GetOrCreateGuild(state, match.TeamBGuildId);
-                var aWon = match.WinningTeam == ArenaTeam.TeamA;
-                var deltaA = ComputeEloDelta(guildA.Rating, guildB.Rating, aWon ? 1.0 : 0.0);
-                var deltaB = ComputeEloDelta(guildB.Rating, guildA.Rating, aWon ? 0.0 : 1.0);
-                guildA.Rating = Math.Max(100, guildA.Rating + deltaA);
-                guildB.Rating = Math.Max(100, guildB.Rating + deltaB);
-                if (aWon)
-                {
-                    guildA.Wins++;
-                    guildB.Losses++;
-                }
-                else if (match.WinningTeam == ArenaTeam.TeamB)
-                {
-                    guildB.Wins++;
-                    guildA.Losses++;
-                }
+                state.RecordedMatchIds.RemoveRange(0, state.RecordedMatchIds.Count - maxMatches);
             }
 
+            newlyRecorded = true;
             return state;
         });
+
+        return newlyRecorded;
     }
 
-    /// <summary>Gets the top player ladder entries ordered by rating descending, then wins and kills.</summary>
+    /// <summary>Gets the top player ladder entries from the lock-free snapshot ordered by rating descending, then wins and kills.</summary>
     /// <param name="limit">Maximum rows to return.</param>
     /// <returns>Sorted leaderboard entries.</returns>
     public IReadOnlyList<ArenaRankingEntry> GetTopPlayers(int limit = 20)
     {
         var count = Math.Clamp(limit, 1, 100);
-        var state = this._stateStore.Read<ArenaRankingState>(this._fileName, SectionKey);
-        if (state is null || state.Rankings.Count == 0)
-        {
-            return [];
-        }
-
-        return
-        [
-            .. state.Rankings.Values
-                .OrderByDescending(e => e.Rating)
-                .ThenByDescending(e => e.Wins)
-                .ThenByDescending(e => e.Kills)
-                .ThenBy(e => e.LoginName, StringComparer.OrdinalIgnoreCase)
-                .Take(count),
-        ];
+        var snapshot = this.GetOrLoadSnapshot();
+        return snapshot.TopPlayers.Count == 0 ? [] : [.. snapshot.TopPlayers.Take(count)];
     }
 
-    /// <summary>Gets the top Guild War ladder entries ordered by rating descending.</summary>
+    /// <summary>Gets the top Guild War ladder entries from the lock-free snapshot ordered by rating descending.</summary>
     /// <param name="limit">Maximum rows to return.</param>
     /// <returns>Sorted guild leaderboard entries.</returns>
     public IReadOnlyList<ArenaGuildRankingEntry> GetTopGuilds(int limit = 20)
     {
         var count = Math.Clamp(limit, 1, 100);
-        var state = this._stateStore.Read<ArenaRankingState>(this._fileName, SectionKey);
-        if (state is null || state.GuildRankings.Count == 0)
-        {
-            return [];
-        }
-
-        return
-        [
-            .. state.GuildRankings.Values
-                .OrderByDescending(e => e.Rating)
-                .ThenByDescending(e => e.Wins)
-                .ThenBy(e => e.GuildId)
-                .Take(count),
-        ];
+        var snapshot = this.GetOrLoadSnapshot();
+        return snapshot.TopGuilds.Count == 0 ? [] : [.. snapshot.TopGuilds.Take(count)];
     }
 
-    /// <summary>Gets recent Honor Points ledger entries for <paramref name="login"/>.</summary>
+    /// <summary>Gets recent Honor Points ledger entries for <paramref name="login"/> from the lock-free snapshot.</summary>
     /// <param name="login">The account login name.</param>
     /// <param name="limit">Maximum entries to return.</param>
     /// <returns>Ledger entries newest first.</returns>
     public IReadOnlyList<ArenaPointsLedgerEntry> GetLedger(string login, int limit = 20)
     {
-        var state = this._stateStore.Read<ArenaRankingState>(this._fileName, SectionKey);
-        if (state is null || state.Ledger.Count == 0)
+        var snapshot = this.GetOrLoadSnapshot();
+        if (snapshot.Ledger.Count == 0)
         {
             return [];
         }
 
         return
         [
-            .. state.Ledger
+            .. snapshot.Ledger
                 .Where(e => string.Equals(e.LoginName, login, StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(e => e.AtUtc)
                 .Take(Math.Clamp(limit, 1, 100)),
@@ -321,11 +470,31 @@ public sealed class ArenaRankingStore
         return entry;
     }
 
-    private static void AppendLedger(ArenaRankingState state, string login, int delta, string reason, ArenaMode mode, string matchId, DateTime atUtc)
+    private ArenaRankingSnapshot GetOrLoadSnapshot()
     {
+        var snapshot = this._snapshot;
+        if (snapshot is not null)
+        {
+            return snapshot;
+        }
+
+        snapshot = ArenaRankingSnapshot.FromState(this._stateStore.Read<ArenaRankingState>(this._fileName, SectionKey));
+        this._snapshot = snapshot;
+        return snapshot;
+    }
+
+    private void UpdateState(Func<ArenaRankingState, ArenaRankingState> update)
+    {
+        var updated = this._stateStore.Update<ArenaRankingState>(this._fileName, SectionKey, existing => update(existing ?? new ArenaRankingState()));
+        this._snapshot = ArenaRankingSnapshot.FromState(updated);
+    }
+
+    private void AppendLedger(ArenaRankingState state, string login, int delta, string reason, ArenaMode mode, string matchId, DateTime atUtc)
+    {
+        var normalizedLogin = login.Trim();
         state.Ledger.Add(new ArenaPointsLedgerEntry
         {
-            LoginName = login.Trim(),
+            LoginName = normalizedLogin,
             Delta = delta,
             Reason = reason,
             Mode = mode,
@@ -333,9 +502,32 @@ public sealed class ArenaRankingStore
             AtUtc = atUtc.ToUniversalTime(),
         });
 
-        if (state.Ledger.Count > MaxLedgerEntries)
+        var maxPerAccount = Math.Max(1, this.MaxLedgerEntriesPerAccount);
+        var accountIndices = new List<int>();
+        for (var i = 0; i < state.Ledger.Count; i++)
         {
-            state.Ledger.RemoveRange(0, state.Ledger.Count - MaxLedgerEntries);
+            if (string.Equals(state.Ledger[i].LoginName, normalizedLogin, StringComparison.OrdinalIgnoreCase))
+            {
+                accountIndices.Add(i);
+            }
+        }
+
+        var overflow = accountIndices.Count - maxPerAccount;
+        if (overflow <= 0)
+        {
+            return;
+        }
+
+        // Remove only this account's oldest entries so other (quiet) accounts retain their full history.
+        var toRemove = accountIndices
+            .OrderBy(i => state.Ledger[i].AtUtc)
+            .ThenBy(i => i)
+            .Take(overflow)
+            .OrderByDescending(i => i)
+            .ToList();
+        foreach (var index in toRemove)
+        {
+            state.Ledger.RemoveAt(index);
         }
     }
 }

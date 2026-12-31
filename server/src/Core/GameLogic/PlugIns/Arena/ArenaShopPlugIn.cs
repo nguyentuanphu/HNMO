@@ -7,7 +7,9 @@ namespace HNMO.GameLogic.PlugIns.Arena;
 using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
+using HNMO.GameLogic.Arena;
 using HNMO.GameLogic.Properties;
+using Microsoft.Extensions.Logging;
 
 /// <summary>Arena Honor Points shop (active on home realms only, disabled inside Arena realm).</summary>
 [Guid("2B6F9D41-7E83-4C25-A9D0-5F1C8E3B6A72")]
@@ -25,39 +27,29 @@ public class ArenaShopPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Arena
     /// <inheritdoc />
     public object CreateDefaultConfig() => new ArenaShopConfiguration();
 
-    /// <summary>Buys an Arena shop item using <paramref name="rankingStore"/> with automatic refund on failure.</summary>
+    /// <summary>Buys an Arena shop item using <paramref name="rankingStore"/> with durable reservation and recovery on stop/failure.</summary>
     public ValueTask<(bool Ok, string Error)> BuyWithStoreAsync(
         Player player,
         string itemKey,
-        HNMO.GameLogic.Arena.ArenaRankingStore rankingStore)
+        ArenaRankingStore rankingStore)
     {
+        ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(rankingStore);
-        return this.BuyAsync(
-            player,
-            itemKey,
-            (login, price) => rankingStore.TrySpendPoints(login, price, $"arena_shop:{itemKey}", player.GameContext.Clock.UtcNow),
-            (login, price) => rankingStore.RefundPoints(login, price, $"arena_shop_refund:{itemKey}", player.GameContext.Clock.UtcNow));
+        return player.RunPersistenceExclusiveAsync(() => this.BuyCoreWithStoreAsync(player, itemKey, index: null, rankingStore));
     }
 
-    /// <summary>Buys an Arena shop item by configuration array index using <paramref name="rankingStore"/> with automatic refund on failure.</summary>
+    /// <summary>Buys an Arena shop item by configuration array index using <paramref name="rankingStore"/> with durable reservation and recovery on stop/failure.</summary>
     public ValueTask<(bool Ok, string Error)> BuyByIndexWithStoreAsync(
         Player player,
         int index,
-        HNMO.GameLogic.Arena.ArenaRankingStore rankingStore)
+        ArenaRankingStore rankingStore)
     {
+        ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(rankingStore);
-        var cfg = this.StateOf(player.GameContext);
-        var ledgerKey = cfg is not null && index >= 0 && index < cfg.Items.Count && !string.IsNullOrWhiteSpace(cfg.Items[index].Key)
-            ? cfg.Items[index].Key
-            : $"index:{index}";
-        return this.BuyByIndexAsync(
-            player,
-            index,
-            (login, price) => rankingStore.TrySpendPoints(login, price, $"arena_shop:{ledgerKey}", player.GameContext.Clock.UtcNow),
-            (login, price) => rankingStore.RefundPoints(login, price, $"arena_shop_refund:{ledgerKey}", player.GameContext.Clock.UtcNow));
+        return player.RunPersistenceExclusiveAsync(() => this.BuyCoreWithStoreAsync(player, itemKey: null, index, rankingStore));
     }
 
-    /// <summary>Buys an Arena shop item using <paramref name="trySpendPoints"/> and refunds on inventory failure.</summary>
+    /// <summary>Buys an Arena shop item using <paramref name="trySpendPoints"/> and refunds on inventory or save failure.</summary>
     public ValueTask<(bool Ok, string Error)> BuyAsync(
         Player player,
         string itemKey,
@@ -67,26 +59,29 @@ public class ArenaShopPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Arena
         ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(trySpendPoints);
 
-        if (this.StateOf(player.GameContext) is not { } cfg || player.Account is null || player.Inventory is null)
+        return player.RunPersistenceExclusiveAsync(() =>
         {
-            return ValueTask.FromResult((false, "disabled"));
-        }
+            if (this.StateOf(player.GameContext) is not { } cfg || player.Account is null || player.Inventory is null)
+            {
+                return ValueTask.FromResult((false, "disabled"));
+            }
 
-        if (string.IsNullOrWhiteSpace(itemKey))
-        {
-            return ValueTask.FromResult((false, "unknownItem"));
-        }
+            if (string.IsNullOrWhiteSpace(itemKey))
+            {
+                return ValueTask.FromResult((false, "unknownItem"));
+            }
 
-        var shopItem = cfg.Items.FirstOrDefault(i => string.Equals(i.Key, itemKey, StringComparison.OrdinalIgnoreCase));
-        if (shopItem is null)
-        {
-            return ValueTask.FromResult((false, "unknownItem"));
-        }
+            var shopItem = cfg.Items.FirstOrDefault(i => string.Equals(i.Key, itemKey, StringComparison.OrdinalIgnoreCase));
+            if (shopItem is null)
+            {
+                return ValueTask.FromResult((false, "unknownItem"));
+            }
 
-        return BuyItemAsync(player, shopItem, trySpendPoints, refundPoints);
+            return BuyItemWithCallbacksAsync(player, shopItem, trySpendPoints, refundPoints);
+        });
     }
 
-    /// <summary>Buys an Arena shop item by configuration array index using <paramref name="trySpendPoints"/> and refunds on failure.</summary>
+    /// <summary>Buys an Arena shop item by configuration array index using <paramref name="trySpendPoints"/> and refunds on inventory or save failure.</summary>
     public ValueTask<(bool Ok, string Error)> BuyByIndexAsync(
         Player player,
         int index,
@@ -96,20 +91,56 @@ public class ArenaShopPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Arena
         ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(trySpendPoints);
 
-        if (this.StateOf(player.GameContext) is not { } cfg || player.Account is null || player.Inventory is null)
+        return player.RunPersistenceExclusiveAsync(() =>
         {
-            return ValueTask.FromResult((false, "disabled"));
-        }
+            if (this.StateOf(player.GameContext) is not { } cfg || player.Account is null || player.Inventory is null)
+            {
+                return ValueTask.FromResult((false, "disabled"));
+            }
 
-        if (index < 0 || index >= cfg.Items.Count)
-        {
-            return ValueTask.FromResult((false, "unknownItem"));
-        }
+            if (index < 0 || index >= cfg.Items.Count)
+            {
+                return ValueTask.FromResult((false, "unknownItem"));
+            }
 
-        return BuyItemAsync(player, cfg.Items[index], trySpendPoints, refundPoints);
+            return BuyItemWithCallbacksAsync(player, cfg.Items[index], trySpendPoints, refundPoints);
+        });
     }
 
-    private static async ValueTask<(bool Ok, string Error)> BuyItemAsync(
+    private static bool TryRefuseIfBusy(Player player, out string error)
+    {
+        if (player.SavesDisabled)
+        {
+            player.ShowMessage(() => player.GetText("Your progress cannot be saved right now. Please reconnect before buying.", "Hiện không thể lưu tiến trình. Vui lòng đăng nhập lại trước khi mua."));
+            error = "savesDisabled";
+            return true;
+        }
+
+        if (player.HasOfferedItems || player.BackupInventory is not null)
+        {
+            player.ShowMessage(() => player.GetText("Close trade or crafting before buying from the Arena shop.", "Hãy đóng giao dịch hoặc ghép đồ trước khi mua tại cửa hàng Arena."));
+            error = "busy";
+            return true;
+        }
+
+        error = string.Empty;
+        return false;
+    }
+
+    private static HNMO.DataModel.Entities.Item CreateItem(Player player, ArenaShopItem shopItem, HNMO.DataModel.Configuration.Items.ItemDefinition def)
+    {
+        var created = player.PersistenceContext.CreateNew<HNMO.DataModel.Entities.Item>();
+        created.Definition = def;
+        created.Durability = Math.Max((byte)1, def.Durability);
+        if (shopItem.Level > 0)
+        {
+            created.Level = Math.Min((byte)15, shopItem.Level);
+        }
+
+        return created;
+    }
+
+    private static async ValueTask<(bool Ok, string Error)> BuyItemWithCallbacksAsync(
         Player player,
         ArenaShopItem shopItem,
         Func<string, int, bool> trySpendPoints,
@@ -118,6 +149,11 @@ public class ArenaShopPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Arena
         if (player.Account is not { } account || player.Inventory is null)
         {
             return (false, "disabled");
+        }
+
+        if (TryRefuseIfBusy(player, out var busyError))
+        {
+            return (false, busyError);
         }
 
         var def = player.GameContext.Configuration.Items.FirstOrDefault(i => i.Group == shopItem.Group && i.Number == shopItem.Number);
@@ -129,21 +165,16 @@ public class ArenaShopPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Arena
         var price = shopItem.EffectivePrice;
         if (!trySpendPoints(account.LoginName, price))
         {
+            player.ShowMessage(() => player.GetText("You do not have enough Honor Points.", "Bạn không đủ điểm Vinh Dự."));
             return (false, "notEnoughPoints");
         }
 
-        var created = player.PersistenceContext.CreateNew<HNMO.DataModel.Entities.Item>();
-        created.Definition = def;
-        created.Durability = Math.Max((byte)1, def.Durability);
-        if (shopItem.Level > 0)
-        {
-            created.Level = Math.Min((byte)15, shopItem.Level);
-        }
-
+        var created = CreateItem(player, shopItem, def);
         if (!await player.Inventory.AddItemAsync(created).ConfigureAwait(false))
         {
             await player.PersistenceContext.DeleteAsync(created).ConfigureAwait(false);
             refundPoints?.Invoke(account.LoginName, price);
+            player.ShowMessage(() => player.GetText("Not enough inventory space. Your Honor Points were refunded.", "Hành trang không đủ chỗ. Điểm Vinh Dự đã được hoàn lại."));
             return (false, "noSpace");
         }
 
@@ -152,9 +183,111 @@ public class ArenaShopPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Arena
             await player.Inventory.RemoveItemAsync(created).ConfigureAwait(false);
             await player.PersistenceContext.DeleteAsync(created).ConfigureAwait(false);
             refundPoints?.Invoke(account.LoginName, price);
+            player.ShowMessage(() => player.GetText("Could not save the item. Your Honor Points were refunded.", "Không thể lưu vật phẩm. Điểm Vinh Dự đã được hoàn lại."));
             return (false, "saveFailed");
         }
 
+        await player.InvokeViewPlugInAsync<HNMO.GameLogic.Views.Inventory.IItemAppearPlugIn>(v => v.ItemAppearAsync(created)).ConfigureAwait(false);
+        return (true, string.Empty);
+    }
+
+    private async ValueTask<(bool Ok, string Error)> BuyCoreWithStoreAsync(
+        Player player,
+        string? itemKey,
+        int? index,
+        ArenaRankingStore rankingStore)
+    {
+        if (this.StateOf(player.GameContext) is not { } cfg || player.Account is not { } account || player.Inventory is null)
+        {
+            return (false, "disabled");
+        }
+
+        if (TryRefuseIfBusy(player, out var busyError))
+        {
+            return (false, busyError);
+        }
+
+        ArenaShopItem? shopItem;
+        string ledgerKey;
+        if (index is { } idx)
+        {
+            if (idx < 0 || idx >= cfg.Items.Count)
+            {
+                return (false, "unknownItem");
+            }
+
+            shopItem = cfg.Items[idx];
+            ledgerKey = !string.IsNullOrWhiteSpace(shopItem.Key) ? shopItem.Key : $"index:{idx}";
+        }
+        else
+        {
+            if (string.IsNullOrWhiteSpace(itemKey))
+            {
+                return (false, "unknownItem");
+            }
+
+            shopItem = cfg.Items.FirstOrDefault(i => string.Equals(i.Key, itemKey, StringComparison.OrdinalIgnoreCase));
+            ledgerKey = itemKey;
+        }
+
+        if (shopItem is null)
+        {
+            return (false, "unknownItem");
+        }
+
+        var def = player.GameContext.Configuration.Items.FirstOrDefault(i => i.Group == shopItem.Group && i.Number == shopItem.Number);
+        if (def is null)
+        {
+            return (false, "missingDefinition");
+        }
+
+        var now = player.GameContext.Clock.UtcNow;
+        var price = shopItem.EffectivePrice;
+        if (!rankingStore.TryReservePurchase(account.LoginName, price, ledgerKey, now, out var referenceId))
+        {
+            player.ShowMessage(() => player.GetText("You do not have enough Honor Points.", "Bạn không đủ điểm Vinh Dự."));
+            return (false, "notEnoughPoints");
+        }
+
+        var created = CreateItem(player, shopItem, def);
+        if (!await player.Inventory.AddItemAsync(created).ConfigureAwait(false))
+        {
+            await player.PersistenceContext.DeleteAsync(created).ConfigureAwait(false);
+            rankingStore.RefundPendingPurchase(referenceId, now);
+            player.ShowMessage(() => player.GetText("Not enough inventory space. Your Honor Points were refunded.", "Hành trang không đủ chỗ. Điểm Vinh Dự đã được hoàn lại."));
+            return (false, "noSpace");
+        }
+
+        bool saved;
+        try
+        {
+            saved = await player.SaveProgressAsync().ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // Unknown save state leaves the pending purchase durable for recovery refund.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            player.Logger.LogError(ex, "Arena shop purchase {ReferenceId} failed during player save; leaving pending record for recovery refund.", referenceId);
+            if (player.Inventory is not null)
+            {
+                await player.Inventory.RemoveItemAsync(created).ConfigureAwait(false);
+            }
+
+            await player.PersistenceContext.DeleteAsync(created).ConfigureAwait(false);
+            player.ShowMessage(() => player.GetText("Could not save the item. Your Honor Points are held for automatic refund.", "Không thể lưu vật phẩm. Điểm Vinh Dự đang được giữ để hoàn lại tự động."));
+            return (false, "saveFailed");
+        }
+
+        if (!saved)
+        {
+            await player.Inventory.RemoveItemAsync(created).ConfigureAwait(false);
+            await player.PersistenceContext.DeleteAsync(created).ConfigureAwait(false);
+            rankingStore.RefundPendingPurchase(referenceId, now);
+            player.ShowMessage(() => player.GetText("Could not save the item. Your Honor Points were refunded.", "Không thể lưu vật phẩm. Điểm Vinh Dự đã được hoàn lại."));
+            return (false, "saveFailed");
+        }
+
+        rankingStore.CompletePurchase(referenceId);
         await player.InvokeViewPlugInAsync<HNMO.GameLogic.Views.Inventory.IItemAppearPlugIn>(v => v.ItemAppearAsync(created)).ConfigureAwait(false);
         return (true, string.Empty);
     }

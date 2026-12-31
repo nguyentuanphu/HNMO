@@ -71,6 +71,10 @@ public sealed class ArenaMatch
     /// <summary>Gets the guild identifier for Team B in Guild War.</summary>
     public uint TeamBGuildId { get; }
 
+    /// <summary>Gets a value indicating whether the match completed in a draw.</summary>
+    public bool IsDraw => this.State == ArenaMatchState.Finished
+        && (this.Mode == ArenaMode.BattleRoyale ? string.IsNullOrWhiteSpace(this.WinnerLogin) : this.WinningTeam == ArenaTeam.None);
+
     /// <summary>Gets all participants in the match.</summary>
     public IReadOnlyList<ArenaParticipant> Participants => this._participants;
 
@@ -244,7 +248,11 @@ public sealed class ArenaMatch
             return;
         }
 
-        var winnerTeam = this.TeamAScore >= this.TeamBScore ? ArenaTeam.TeamA : ArenaTeam.TeamB;
+        var winnerTeam = this.TeamAScore > this.TeamBScore
+            ? ArenaTeam.TeamA
+            : this.TeamBScore > this.TeamAScore
+                ? ArenaTeam.TeamB
+                : ArenaTeam.None;
         this.FinishTeam(winnerTeam, nowUtc);
     }
 
