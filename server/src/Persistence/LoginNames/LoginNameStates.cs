@@ -177,7 +177,7 @@ public static class LoginNameStates
     public static IReadOnlySet<string> WithoutLoginNames { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
         "absentGuildMasters", "bankEscrowPaid", "bankTopUpTaken", "bootstrap.nameDuplicates", "catchupCap", "customRanks", "customRanks.character", "eventAlerts",
-        "giftBox.activity", "giftBox.coinsHeld", "giftBox.letter", "giftBox.send", "guilds", "guilds.guild", "guilds.owed", "guilds.today", "host.setupChecklist",
+        "giftBox.activity", "giftBox.coinsHeld", "giftBox.letter", "giftBox.send", "guilds", "guilds.guild", "guilds.owed", "guilds.today", "holidayRuntime", "host.setupChecklist",
         "hostFeaturePauses", "hostPhoneReach", "hostWindow", "itemDefinitionsMeta", "liveViewConfig", "moderation.salt", "moneyGates", "news", "news.post",
         "offlineWhispers", "offlineWhispers.queue", "partyOptions", "playerRanking", "playerRanking.character", "playerStore.pendingLock", "qol", "s9.muun", "seasonPlan",
         "server.rates", "serverRates", "stateRetention", "talismans", "talismans.character", "timetable", "topRaces.owed", "topRaces.seen",

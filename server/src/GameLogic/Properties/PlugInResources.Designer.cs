@@ -7707,5 +7707,17 @@ namespace HNMO.GameLogic.Properties {
 
         /// <summary>Gets the localized NpcBuyBackConfig_PriceMultiplier_Description text.</summary>
         public static string NpcBuyBackConfig_PriceMultiplier_Description => ResourceManager.GetString("NpcBuyBackConfig_PriceMultiplier_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized AskAiChatCommandPlugIn_Name text.</summary>
+        public static string AskAiChatCommandPlugIn_Name => ResourceManager.GetString("AskAiChatCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized AskAiChatCommandPlugIn_Description text.</summary>
+        public static string AskAiChatCommandPlugIn_Description => ResourceManager.GetString("AskAiChatCommandPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized AskAiChatCommandConfiguration_HostEnabled_Name text.</summary>
+        public static string AskAiChatCommandConfiguration_HostEnabled_Name => ResourceManager.GetString("AskAiChatCommandConfiguration_HostEnabled_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized AskAiChatCommandConfiguration_HostEnabled_Description text.</summary>
+        public static string AskAiChatCommandConfiguration_HostEnabled_Description => ResourceManager.GetString("AskAiChatCommandConfiguration_HostEnabled_Description", resourceCulture)!;
     }
 }

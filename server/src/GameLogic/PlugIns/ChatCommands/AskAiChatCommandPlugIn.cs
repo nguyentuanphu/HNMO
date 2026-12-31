@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.PlugIns.ChatCommands;
 using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.GameLogic.AiGm;
+using HNMO.GameLogic.Properties;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -15,7 +16,7 @@ using HNMO.PlugIns;
 public sealed class AskAiChatCommandConfiguration
 {
     /// <summary>Gets or sets a value indicating whether the host enabled the <c>/ask</c> AI GM helper.</summary>
-    [Display(Name = "Enable /ask AI Helper", Description = "Allows players to ask live-config questions via /ask when the Hub AI GM switch is also enabled.")]
+    [Display(Name = nameof(PlugInResources.AskAiChatCommandConfiguration_HostEnabled_Name), Description = nameof(PlugInResources.AskAiChatCommandConfiguration_HostEnabled_Description), ResourceType = typeof(PlugInResources))]
     public bool HostEnabled { get; set; }
 }
 
@@ -24,7 +25,7 @@ public sealed class AskAiChatCommandConfiguration
 /// </summary>
 [Guid("8C7E2A41-3B9D-4F12-A560-9E1B4C7D2E05")]
 [PlugIn]
-[Display(Name = "AI Helper (/ask)", Description = "Answers player questions using live server configuration (EN/VI).")]
+[Display(Name = nameof(PlugInResources.AskAiChatCommandPlugIn_Name), Description = nameof(PlugInResources.AskAiChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 public sealed class AskAiChatCommandPlugIn
     : IChatCommandPlugIn,
       ISupportCustomConfiguration<AskAiChatCommandConfiguration>,

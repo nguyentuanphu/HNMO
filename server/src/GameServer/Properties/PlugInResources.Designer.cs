@@ -9182,5 +9182,11 @@ namespace HNMO.GameServer.Properties {
 
         /// <summary>Gets the localized HnmoSkillRequirementsViewPlugIn_Description text.</summary>
         public static string HnmoSkillRequirementsViewPlugIn_Description => ResourceManager.GetString("HnmoSkillRequirementsViewPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HnmoNpcBuyBackHandlerPlugIn_Name text.</summary>
+        public static string HnmoNpcBuyBackHandlerPlugIn_Name => ResourceManager.GetString("HnmoNpcBuyBackHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HnmoNpcBuyBackHandlerPlugIn_Description text.</summary>
+        public static string HnmoNpcBuyBackHandlerPlugIn_Description => ResourceManager.GetString("HnmoNpcBuyBackHandlerPlugIn_Description", resourceCulture)!;
     }
 }

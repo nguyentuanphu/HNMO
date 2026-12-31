@@ -3173,4 +3173,16 @@
   <data name="NpcBuyBackConfig_PriceMultiplier_Description" xml:space="preserve">
     <value>Multiplier applied to NPC sale payout when buying an item back (1.0 or higher).</value>
   </data>
+  <data name="AskAiChatCommandPlugIn_Name" xml:space="preserve">
+    <value>AI Helper (/ask)</value>
+  </data>
+  <data name="AskAiChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Answers player questions using live server configuration (EN/VI).</value>
+  </data>
+  <data name="AskAiChatCommandConfiguration_HostEnabled_Name" xml:space="preserve">
+    <value>Enable /ask AI Helper</value>
+  </data>
+  <data name="AskAiChatCommandConfiguration_HostEnabled_Description" xml:space="preserve">
+    <value>Allows players to ask live-config questions via /ask when the Hub AI GM switch is also enabled.</value>
+  </data>
 </root>
