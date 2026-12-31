@@ -115,7 +115,7 @@ public class OpenWindowsAtDeathTest
         await player.KillInstantlyAsync().ConfigureAwait(false);
         Assert.That(player.TemporaryStorage!.Items, Has.Member(item), "not while a running crafting could still use it");
 
-        await WaitUntilAsync(() => player.PlayerState.CurrentState != PlayerState.Dead).ConfigureAwait(false);
+        await WaitUntilAsync(() => player.IsAlive && player.PlayerState.CurrentState == PlayerState.EnteredWorld).ConfigureAwait(false);
         Assert.Multiple(() =>
         {
             Assert.That(player.Inventory!.Items.Contains(item), Is.EqualTo(!isInventoryFull));
@@ -123,6 +123,47 @@ public class OpenWindowsAtDeathTest
         });
         // TemporaryStorageReturner.ReturnAfterDialogAsync always refreshes the client's inventory list on dialog close.
         inventoryView.Verify(p => p.UpdateInventoryListAsync(), Times.Once());
+    }
+
+    /// <summary>
+    /// A disconnect while <see cref="TemporaryStorageReturner.PlaceOneByOneAsync"/> is between removing the item from
+    /// temporary storage and putting it back does not lose the item.
+    /// </summary>
+    [Test]
+    public async ValueTask DisconnectDuringTemporaryStorageReturn_DoesNotLoseItemAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var item = new Item { Definition = new ItemDefinition { Width = 1, Height = 1, IsActive = true } };
+        Assert.That(await player.TemporaryStorage!.AddItemAsync(item).ConfigureAwait(false), Is.True, "test setup");
+
+        var itemRemovedFromTemp = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var allowInventoryCheckToFinish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var fullInventory = new Mock<IInventoryStorage>();
+        fullInventory
+            .Setup(i => i.AddItemAsync(item))
+            .Returns(async () =>
+            {
+                itemRemovedFromTemp.TrySetResult();
+                await allowInventoryCheckToFinish.Task.ConfigureAwait(false);
+                return false;
+            });
+
+        var returnTask = player.RunPersistenceExclusiveAsync(
+            () => TemporaryStorageReturner.PlaceOneByOneAsync(player, player.TemporaryStorage!, fullInventory.Object).AsTask() is var t
+                ? new ValueTask(t)
+                : ValueTask.CompletedTask)
+            .AsTask();
+
+        await itemRemovedFromTemp.Task.ConfigureAwait(false);
+        Assert.That(player.TemporaryStorage.Items, Does.Not.Contain(item), "test setup: item is mid-move");
+
+        var disconnectTask = player.DisconnectAsync().AsTask();
+        allowInventoryCheckToFinish.TrySetResult();
+
+        await Task.WhenAll(returnTask, disconnectTask).ConfigureAwait(false);
+
+        Assert.That(player.Inventory!.Items.Contains(item), Is.True, "item must be saved to inventory on disconnect");
     }
 
     /// <summary>An invitation to a party ends, and a late answer has no effect.</summary>

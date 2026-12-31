@@ -1702,7 +1702,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         // to the character selection) wouldn't show the player to itself as a new player in scope.
         await this._observerToWorldViewAdapter.ClearObservingObjectsListAsync().ConfigureAwait(false);
 
-        await this._storages.RestoreTemporaryStorageItemsAsync().ConfigureAwait(false);
+        await this._persistence.RunExclusiveAsync(() => this._storages.RestoreTemporaryStorageItemsAsync()).ConfigureAwait(false);
 
         this.OpenedNpc = null;
 
