@@ -326,6 +326,7 @@ export interface AutoPlayWindowV2Options {
   extras: () => AutoPlayExtrasSettings;
   skillSlots: () => AutoPlayV2CombatSkillSlot[];
   showPetOption?: () => boolean;
+  showAutoHealOption?: () => boolean;
   canAutoPickSkills?: () => boolean;
   onToggleRun: () => void;
   onPickSkillSlot?: (slotIndex: number) => void;
@@ -393,6 +394,7 @@ export const AUTO_PLAY_V2_CSS = `
 .ap2-btn.primary {
   background: linear-gradient(color-mix(in srgb, var(--ap2-on), #fff 18%), var(--ap2-on));
   border-color: rgba(255, 255, 255, 0.53);
+  color: #fff;
 }
 .ap2-close {
   width: 36px; height: 36px; display: grid; place-items: center;
@@ -546,6 +548,7 @@ export class AutoPlayWindowV2 {
     const feat = pol?.features ?? {};
     const slots = this.opts.skillSlots();
     const showPet = this.opts.showPetOption?.() ?? false;
+    const showAutoHeal = this.opts.showAutoHealOption?.() ?? true;
     const canAutoPick = this.opts.canAutoPickSkills?.() ?? Boolean(this.opts.onAutoPickBestSkills);
 
     const swRow = (id: string, label: string, on: boolean, sub?: string) => `
@@ -628,7 +631,7 @@ export class AutoPlayWindowV2 {
       <h2>${esc(L.recovery.heading)}</h2>
       ${swRow('ap2-sw-hp', L.recovery.useHealPotion, cfg.useHealPotion, L.recovery.healPotionSub)}
       ${stRow('ap2-hp-thr', L.recovery.thresholdLabel, `${cfg.potionThreshold || 50}%`)}
-      ${swRow('ap2-sw-autoheal', L.recovery.autoHeal, cfg.autoHeal)}
+      ${showAutoHeal ? swRow('ap2-sw-autoheal', L.recovery.autoHeal, cfg.autoHeal) : ''}
       ${swRow('ap2-sw-buff', L.recovery.buffDuration, cfg.buffDuration)}
       ${swRow('ap2-sw-repair', L.recovery.repairItem, cfg.repairItem)}
       ${feat.manaSdPotions?.allowed ? `

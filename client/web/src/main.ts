@@ -3239,6 +3239,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       }));
     },
     showPetOption: () => character.classIndex === 4,
+    showAutoHealOption: () => character.classIndex === 2,
     canAutoPickSkills: () => true,
     onToggleRun: () => { autoPlay.toggle(); },
     onAutoPickBestSkills: () => { onAutoPickSkills(); },
