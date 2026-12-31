@@ -1,0 +1,157 @@
+// <copyright file="DeveloperFolderPortPlanner.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+#nullable enable
+
+namespace HNMO.Interfaces;
+
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Net.NetworkInformation;
+
+/// <summary>
+/// Allocates collision-free port blocks for multiple HNMO server folders running concurrently on one
+/// signed developer computer, covering web, admin, connect, game, and chat ports.
+/// </summary>
+public static class DeveloperFolderPortPlanner
+{
+    /// <summary>Environment variable carrying a folder's runtime port offset.</summary>
+    public const string EnvironmentVariableName = "HNMO_PORT_OFFSET";
+
+    /// <summary>Port step between concurrent server folders on one developer computer.</summary>
+    public const int DefaultStep = 1000;
+
+    /// <summary>Maximum automatic offset tried before giving up.</summary>
+    public const int MaxOffset = 15000;
+
+    /// <summary>Highest valid TCP/UDP port.</summary>
+    public const int MaxAllowedPort = 65535;
+
+    private static readonly int[] SeasonPortOffsets =
+    [
+        0,
+        HnmoSeasonInstance.SeasonNinePortOffset,
+        HnmoSeasonInstance.ArenaPortOffset,
+        HnmoSeasonInstance.ClassicPortOffset,
+    ];
+
+    /// <summary>Reads a non-negative port offset from <see cref="EnvironmentVariableName"/>.</summary>
+    /// <param name="getEnvironmentVariable">Optional env lookup (defaults to <see cref="Environment.GetEnvironmentVariable(string)"/>).</param>
+    /// <returns>The parsed offset (&gt; 0), or <c>0</c> if absent/invalid.</returns>
+    public static int ResolveRuntimePortOffset(Func<string, string?>? getEnvironmentVariable = null)
+    {
+        var read = getEnvironmentVariable ?? Environment.GetEnvironmentVariable;
+        return int.TryParse(read(EnvironmentVariableName), NumberStyles.Integer, CultureInfo.InvariantCulture, out var offset)
+            && offset > 0
+            ? offset
+            : 0;
+    }
+
+    /// <summary>Applies <paramref name="offset"/> to <paramref name="basePort"/> when within <c>1..65535</c>.</summary>
+    /// <param name="basePort">Base TCP port.</param>
+    /// <param name="offset">Non-negative folder offset.</param>
+    /// <returns>The shifted port, or <paramref name="basePort"/> when <paramref name="offset"/> is 0 or would overflow.</returns>
+    public static int ApplyOffset(int basePort, int offset)
+        => offset > 0 && basePort > 0 && basePort + offset <= MaxAllowedPort
+            ? basePort + offset
+            : basePort;
+
+    /// <summary>Collects currently bound TCP listener ports on the local computer.</summary>
+    /// <returns>A set of bound TCP ports.</returns>
+    public static IReadOnlySet<int> CollectBoundTcpPorts()
+    {
+        var ports = new HashSet<int>();
+        try
+        {
+            foreach (var endpoint in IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners())
+            {
+                ports.Add(endpoint.Port);
+            }
+        }
+        catch (NetworkInformationException)
+        {
+        }
+
+        return ports;
+    }
+
+    /// <summary>
+    /// Finds the smallest non-negative multiple of <see cref="DefaultStep"/> (up to <see cref="MaxOffset"/>)
+    /// whose web, admin, connect, game, and chat ports across all 4 seasons do not collide with <paramref name="occupiedPorts"/>.
+    /// </summary>
+    /// <param name="occupiedPorts">Ports already bound on this computer.</param>
+    /// <param name="baseWebPort">Base web bridge port (default 8080).</param>
+    /// <param name="baseAdminPort">Base admin panel port (default 8095).</param>
+    /// <param name="baseConnectPort">Base ConnectServer port (default 44406).</param>
+    /// <param name="baseGameStartPort">Base GameServer start port (default 45901).</param>
+    /// <param name="gameServerCount">Number of GameServer ports per season (default 6).</param>
+    /// <param name="baseChatPort">Base ChatServer port (default 45980).</param>
+    /// <returns>A collision-free offset (<c>0</c>, <c>1000</c>, <c>2000</c>, ...), or <c>0</c> if none fits.</returns>
+    public static int FindFreeOffset(
+        IReadOnlySet<int> occupiedPorts,
+        int baseWebPort = 8080,
+        int baseAdminPort = 8095,
+        int baseConnectPort = 44406,
+        int baseGameStartPort = 45901,
+        int gameServerCount = 6,
+        int baseChatPort = 45980)
+    {
+        ArgumentNullException.ThrowIfNull(occupiedPorts);
+
+        for (var offset = 0; offset <= MaxOffset; offset += DefaultStep)
+        {
+            if (IsBlockFree(occupiedPorts, offset, baseWebPort, baseAdminPort, baseConnectPort, baseGameStartPort, gameServerCount, baseChatPort))
+            {
+                return offset;
+            }
+        }
+
+        return 0;
+    }
+
+    private static bool IsBlockFree(
+        IReadOnlySet<int> occupiedPorts,
+        int offset,
+        int baseWebPort,
+        int baseAdminPort,
+        int baseConnectPort,
+        int baseGameStartPort,
+        int gameServerCount,
+        int baseChatPort)
+    {
+        if (!IsPortFree(baseWebPort + offset))
+        {
+            return false;
+        }
+
+        for (var i = 0; i < SeasonPortOffsets.Length; i++)
+        {
+            var seasonOffset = SeasonPortOffsets[i];
+            if (!IsPortFree(baseAdminPort + i + offset)
+                || !IsPortFree(baseConnectPort + seasonOffset + offset)
+                || !IsPortFree(baseChatPort + seasonOffset + offset))
+            {
+                return false;
+            }
+
+            if (baseConnectPort + seasonOffset - 1 + offset > 0 && !IsPortFree(baseConnectPort + seasonOffset - 1 + offset))
+            {
+                return false;
+            }
+
+            for (var gs = 0; gs < gameServerCount; gs++)
+            {
+                if (!IsPortFree(baseGameStartPort + seasonOffset + gs + offset))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+
+        bool IsPortFree(int port) => port is >= 1 and <= MaxAllowedPort && !occupiedPorts.Contains(port);
+    }
+}

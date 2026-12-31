@@ -345,6 +345,51 @@ if (launcherOptions.Enabled || File.Exists(settingsPath))
             launcherOptions.WebPort = hostWebUri.Port;
         }
     }
+
+    var folderOffset = DeveloperFolderPortPlanner.ResolveRuntimePortOffset();
+    if (folderOffset == 0 && launcherOptions.Enabled && !HasArg("--Launcher:WebPort") && !hasCliUrls && !hasEnvUrls)
+    {
+        var hubPolicyPath = Path.Combine(configuredSaveDir, HubFolderLimits.StateFileName);
+        var devPolicy = HNMO.Integrity.BridgeRuntimeFeaturePolicy.EvaluatePersistedPolicy(
+            hubPolicyPath,
+            DateTime.UtcNow,
+            HostMachineIdentity.MachineId,
+            HostMachineIdentity.LegacyMachineId);
+        if (devPolicy.IsVerified && devPolicy.DeveloperMachine == true && devPolicy.FolderLimitEnforced == false)
+        {
+            var baseAdminPort = Uri.TryCreate(launcherOptions.AdminUrl, UriKind.Absolute, out var aUri) ? aUri.Port : 8095;
+            folderOffset = DeveloperFolderPortPlanner.FindFreeOffset(
+                DeveloperFolderPortPlanner.CollectBoundTcpPorts(),
+                launcherOptions.WebPort,
+                baseAdminPort,
+                launcherOptions.ConnectServerPort);
+        }
+    }
+
+    if (folderOffset > 0)
+    {
+        launcherOptions.FolderPortOffset = folderOffset;
+        if (!HasArg("--Launcher:WebPort") && !hasCliUrls && !hasEnvUrls)
+        {
+            launcherOptions.WebPort = DeveloperFolderPortPlanner.ApplyOffset(launcherOptions.WebPort, folderOffset);
+            launcherOptions.OpenBrowserUrl = $"http://localhost:{launcherOptions.WebPort}/";
+            builder.WebHost.UseUrls($"http://localhost:{launcherOptions.WebPort}");
+        }
+
+        if (!HasArg("--Launcher:AdminUrl"))
+        {
+            var baseAdminPort = Uri.TryCreate(launcherOptions.AdminUrl, UriKind.Absolute, out var aUri) ? aUri.Port : 8095;
+            launcherOptions.AdminUrl = $"http://127.0.0.1:{DeveloperFolderPortPlanner.ApplyOffset(baseAdminPort, folderOffset)}";
+        }
+
+        if (!HasArg("--Launcher:ConnectServerPort"))
+        {
+            launcherOptions.ConnectServerPort = DeveloperFolderPortPlanner.ApplyOffset(launcherOptions.ConnectServerPort, folderOffset);
+        }
+
+        portalOptions.ApiBaseUrl = launcherOptions.PrimaryAdminUrl;
+        portalOptions.ConnectServerPort = launcherOptions.PrimaryConnectServerPort;
+    }
 }
 
 var managementControlPort = HNMO.Web.ControlAccessPolicy.ResolveManagementControlPort(hostSettings);

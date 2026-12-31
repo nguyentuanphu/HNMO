@@ -3153,7 +3153,7 @@ internal static class ControlEndpoints
 
             if (readiness is null)
             {
-                return DefaultChatServerPortBase + HnmoSeasonInstance.PortOffsetFor(realm);
+                return DeveloperFolderPortPlanner.ApplyOffset(DefaultChatServerPortBase + HnmoSeasonInstance.PortOffsetFor(realm), options.FolderPortOffset);
             }
 
             return readiness.GetChatServerPort(realm) is { } livePort and > 0
