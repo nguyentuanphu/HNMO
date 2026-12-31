@@ -4,10 +4,12 @@
 @using HNMO.DataModel
 @using HNMO.DataModel.Entities
 @using HNMO.GameLogic.Bots
+@using HNMO.Interfaces
 @using HNMO.Web.AdminPanel.Properties
 @using HNMO.Web.AdminPanel.Services
 @using HNMO.Web.Shared.Models
 @using HNMO.Web.Shared.Services
+@using System.Globalization
 
 <AdminPageTitle>@L("Bots & AI Population", "Bot & Người chơi AI")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Bots & AI Population", "Bot & Người chơi AI")" />
@@ -114,6 +116,49 @@ else
                     <label class="form-label" for="bots-min-share">@L("Bots online at the quietest hour (%)", "Bot online lúc vắng nhất (%)")</label>
                     <input id="bots-min-share" type="number" min="0" max="100" class="form-control form-control-sm" @bind="cfg.MinOnlineSharePercent" />
                     <div class="form-text">@L("100 keeps all bots online day and night.", "100 = mọi bot online cả ngày đêm.")</div>
+                </div>
+            </div>
+
+            @{
+                var smartV2Eval = this.EvaluateSmartBotsV2(cfg);
+            }
+            <div class="border rounded p-3 mt-3" id="bots-smart-v2-card">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                    <div class="fw-semibold">@L("Smarter Bots v2 (Hub-gated)", "Bot thông minh v2 (mở qua Hub)")</div>
+                    <span class="badge @(smartV2Eval.EffectiveActive ? "text-bg-success" : "text-bg-secondary")" id="bots-smart-v2-badge">
+                        @(smartV2Eval.EffectiveActive ? L("Active", "Đang bật") : L("Off", "Đang tắt"))
+                    </span>
+                </div>
+                <div class="small text-muted mb-2" id="bots-smart-v2-cap-readout">
+                    @SmartBotsV2PolicyEvaluator.FormatCapacityReadout(smartV2Eval, CultureInfo.CurrentUICulture.TwoLetterISOLanguageName)
+                </div>
+                <div class="d-flex flex-wrap gap-3 mb-2">
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="bots-v2-enabled" @bind="this._smartV2Enabled" disabled="@(!this._smartV2HubEntitled)" />
+                        <label class="form-check-label" for="bots-v2-enabled">@L("Enable Smarter Bots v2", "Bật Bot thông minh v2")</label>
+                    </div>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="bots-v2-yield" @bind="this._smartV2YieldToPlayer" disabled="@(!smartV2Eval.EffectiveActive)" />
+                        <label class="form-check-label" for="bots-v2-yield">@L("Yield spot to real players", "Nhường bãi cho người chơi thật")</label>
+                    </div>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="bots-v2-dynamic" @bind="this._smartV2DynamicPop" disabled="@(!smartV2Eval.EffectiveActive)" />
+                        <label class="form-check-label" for="bots-v2-dynamic">@L("Dynamic bot population [min, max]", "Điều chỉnh số bot động [tối thiểu, tối đa]")</label>
+                    </div>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="bots-v2-cycle" @bind="this._smartV2TownEventCycle" disabled="@(!smartV2Eval.EffectiveActive)" />
+                        <label class="form-check-label" for="bots-v2-cycle">@L("Natural town-to-hunt & event cycle", "Chu kỳ về thành - săn quái & sự kiện")</label>
+                    </div>
+                </div>
+                <div class="row g-2">
+                    <div class="col-md-3">
+                        <label class="form-label form-label-sm" for="bots-v2-min">@L("Min bots", "Bot tối thiểu")</label>
+                        <input id="bots-v2-min" type="number" min="0" max="1000" class="form-control form-control-sm" @bind="this._smartV2MinBots" disabled="@(!smartV2Eval.EffectiveActive)" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label form-label-sm" for="bots-v2-max">@L("Max bots", "Bot tối đa")</label>
+                        <input id="bots-v2-max" type="number" min="0" max="1000" class="form-control form-control-sm" @bind="this._smartV2MaxBots" disabled="@(!smartV2Eval.EffectiveActive)" />
+                    </div>
                 </div>
             </div>
     </CollapsibleSection>
@@ -303,3 +348,33 @@ else
         }
     </div>
 </section>
+}
+
+@code {
+    private bool _smartV2HubEntitled;
+    private bool _smartV2Enabled;
+    private bool _smartV2YieldToPlayer;
+    private bool _smartV2DynamicPop;
+    private bool _smartV2TownEventCycle;
+    private int _smartV2MinBots;
+    private int _smartV2MaxBots = 20;
+
+    private SmartBotsV2PolicyResult EvaluateSmartBotsV2(BotConfiguration cfg)
+    {
+        var capacityInput = new BotCapacityAdvisorInput(
+            BotAccounts: cfg.NumberOfAccounts,
+            CharsPerAccount: cfg.MaxCharactersPerAccount,
+            MaxPlayers: 100,
+            BotCapacityPct: cfg.BotCapacityPercent,
+            IsHostLinked: !BotLimit.IsLimited,
+            ForbiddenBotMaps: null);
+        var hostOptions = new SmartBotsV2PolicyOptions(
+            Enabled: this._smartV2Enabled,
+            YieldToPlayer: this._smartV2YieldToPlayer,
+            DynamicPopulationEnabled: this._smartV2DynamicPop,
+            MinBots: this._smartV2MinBots,
+            MaxBots: this._smartV2MaxBots,
+            TownHuntEventCycleEnabled: this._smartV2TownEventCycle);
+        return SmartBotsV2PolicyEvaluator.Evaluate(this._smartV2HubEntitled, hostOptions, capacityInput);
+    }
+}
