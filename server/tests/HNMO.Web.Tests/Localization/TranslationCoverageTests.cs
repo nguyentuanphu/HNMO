@@ -24,8 +24,6 @@ public class TranslationCoverageTests
 {
     /// <summary>Checks format arguments of existing translations, allowing English fallback.</summary>
     /// <param name="culture">The culture of the translations.</param>
-    [TestCase("zh-CN")]
-    [TestCase("de")]
     [TestCase("vi")]
     public void ExistingResourcesMatchNeutralPlaceholders(string culture)
     {
@@ -57,20 +55,12 @@ public class TranslationCoverageTests
         }
     }
 
-    /// <summary>Checks format arguments of the German player messages, which are formatted with game data.</summary>
-    [Test]
-    public void GermanPlayerMessagesMatchNeutralPlaceholders()
-    {
-        var manager = HNMO.GameLogic.Properties.PlayerMessage.ResourceManager;
-        using var neutral = manager.GetResourceSet(CultureInfo.InvariantCulture, true, false)!;
-        using var german = manager.GetResourceSet(CultureInfo.GetCultureInfo("de"), true, false)!;
-        Assert.That(german, Is.Not.Null, manager.BaseName);
-        AssertExistingTranslations(neutral, german, manager.BaseName);
-    }
-
-    /// <summary>Checks that the player messages of a culture are complete and keep the format arguments of the neutral resources.</summary>
+    /// <summary>
+    /// Checks that the player messages of a culture are complete and keep the format arguments of the neutral resources.
+    /// HNMO supports English and Vietnamese (owner, 2026-12-31): the other languages fall back to English.
+    /// </summary>
     /// <param name="culture">The culture of the translations.</param>
-    [TestCase("pt")]
+    [TestCase("vi")]
     public void PlayerMessagesAreCompleteAndMatchNeutralPlaceholders(string culture)
     {
         // A separate manager, so that disposing the sets doesn't affect the shared one.
@@ -90,7 +80,7 @@ public class TranslationCoverageTests
     /// <summary>Checks that the player messages are resolved in the culture of the player.</summary>
     /// <param name="culture">The culture of the player.</param>
     /// <param name="expected">The expected message.</param>
-    [TestCase("pt", "O assistente de jogo automático requer 1000 zen.")]
+    [TestCase("vi", "Tự động chơi cần 1000 zen.")]
     public void PlayerMessageIsResolvedInCulture(string culture, string expected)
     {
         var format = HNMO.GameLogic.Properties.PlayerMessage.ResourceManager.GetString(nameof(HNMO.GameLogic.Properties.PlayerMessage.MuHelperRequiresMoney), CultureInfo.GetCultureInfo(culture));

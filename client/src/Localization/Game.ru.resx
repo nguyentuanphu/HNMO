@@ -1315,7 +1315,7 @@
     <value>Из</value>
   </data>
   <data name="Obtained %d Exp" xml:space="preserve">
-    <value>Получен опыт %d.</value>
+    <value>Получен опыт %llu.</value>
   </data>
   <data name="Hero" xml:space="preserve">
     <value>Герой</value>
@@ -4699,7 +4699,7 @@
     <value>Дерево навыков мастера (A)</value>
   </data>
   <data name="Master EXP achievement %d" xml:space="preserve">
-    <value>Достижение «Мастер опыта» %d</value>
+    <value>Достижение «Мастер опыта» %llu</value>
   </data>
   <data name="Peace: %d" xml:space="preserve">
     <value>Мир: %d</value>
