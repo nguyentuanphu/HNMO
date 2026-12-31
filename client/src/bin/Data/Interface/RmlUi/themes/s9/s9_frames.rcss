@@ -305,17 +305,17 @@ body { --item-cell: 26px; }
    further left, up to the frame's edge. The fields' own places are set inline, so the box grows by its least width. */
 .s9-frame.lang-vi .attr-label { min-width: 56px; transform: translateX(-19px); }
 .s9-frame.lang-vi .level-label { min-width: 39px; transform: translateX(-8px); }
-.s9-frame .resets-text { color: #e2dcd0; font-effect: outline(1px #060810); }
+.s9-frame .resets-text { color: #d8d2c6; font-size: 9px; transform: translateX(-5px); font-effect: outline(1px #060810); }
 
 /* Step 1 Subdued Antique Bronze & Obsidian Contrast Polish across S9 C, I, and HUD */
 .s9w-character_info .s9-art,
 .s9w-my_inventory .s9-art,
 #hud_layout.s9-frame .s9-art { image-color: #d8d0c4; }
-.s9w-my_inventory .option-label { color: #d4c498; padding-top: 5px; line-height: 1.05; font-weight: bold; font-effect: outline(1px #060810); }
+.s9w-my_inventory .option-label { color: #d4c498; font-size: 9px; padding: 3px 4px 2px 4px; line-height: 1.05; font-weight: normal; font-effect: outline(1px #060810); }
 .s9w-character_info #name,
 .s9w-my_inventory .title-text,
 .s9w-my_inventory #title { color: #dfd0a8; font-weight: bold; font-effect: outline(1px #060810); }
-.s9w-character_info #classname { color: #eae4d8; font-effect: outline(1px #060810); }
+.s9w-character_info #classname { color: #eae4d8; transform: translateX(3px); font-effect: outline(1px #060810); }
 .s9w-character_info #servername { color: #7ac4e8; font-effect: outline(1px #060810); }
 .s9w-character_info .levelup-point-label,
 .s9w-character_info .levelup-point-value { color: #d69b4a; font-weight: bold; font-effect: outline(1px #060810); }
@@ -326,8 +326,8 @@ body { --item-cell: 26px; }
 .s9w-character_info .attr-value { color: #eee8da; font-weight: bold; font-effect: outline(1px #060810); }
 .s9w-character_info .attr-lines span { color: #e2dcd0; font-effect: outline(1px #060810); }
 .s9w-character_info .info-btn-pet,
-.s9w-character_info .info-btn-masterlevel { color: #d6c496; font-weight: bold; font-effect: outline(1px #060810); }
-.s9w-my_inventory .inv-btn { color: #d6c496; font-weight: bold; font-effect: outline(1px #060810); }
+.s9w-character_info .info-btn-masterlevel { color: #d6c496; padding-left: 3px; padding-right: 3px; font-weight: normal; font-effect: outline(1px #060810); }
+.s9w-my_inventory .inv-btn { color: #d6c496; font-weight: normal; font-effect: outline(1px #060810); }
 .s9w-my_inventory #gold_text { font-weight: bold; font-effect: outline(1px #060810); }
 #hud_layout.s9-frame .gauge-num,
 #hud_layout.s9-frame #exp_digit,

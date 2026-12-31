@@ -293,36 +293,58 @@ std::optional<std::pair<std::string, std::string>> CaptionLines(const std::strin
     return std::pair{text.substr(0, split), text.substr(split + 1)};
 }
 
+// Computes balanced two-line sizing inside a button/field box so multi-word captions keep generous side and vertical margin.
+float TwoLineCaptionBox(Rml::Element* element, const std::pair<std::string, std::string>& lines, float boxW,
+                        float boxH, float currentPx,
+                        std::vector<std::pair<Rml::PropertyId, Rml::Property>>* saved)
+{
+    constexpr float SideGap = 0.08f;
+    const float room = boxW * (1.f - 2.f * SideGap);
+    const float width = static_cast<float>(std::max(Rml::ElementUtilities::GetStringWidth(element, lines.first),
+                                                    Rml::ElementUtilities::GetStringWidth(element, lines.second)));
+    const float sizePx = std::min(boxH * 0.34f, currentPx * room / std::max(width, 1.f));
+    if (saved != nullptr)
+    {
+        for (const Rml::PropertyId id : {Rml::PropertyId::BoxSizing, Rml::PropertyId::Height,
+                                         Rml::PropertyId::PaddingTop, Rml::PropertyId::PaddingBottom,
+                                         Rml::PropertyId::PaddingLeft, Rml::PropertyId::PaddingRight,
+                                         Rml::PropertyId::LineHeight, Rml::PropertyId::WhiteSpace})
+        {
+            if (const Rml::Property* own = element->GetLocalProperty(id))
+                saved->emplace_back(id, *own);
+        }
+    }
+    element->SetProperty("box-sizing", "border-box");
+    element->SetProperty("height", Number(boxH) + "px");
+    element->SetProperty("padding-top", Number(boxH * 0.10f) + "px");
+    element->SetProperty("padding-bottom", "0px");
+    element->SetProperty("padding-left", Number(boxW * SideGap) + "px");
+    element->SetProperty("padding-right", Number(boxW * SideGap) + "px");
+    element->SetProperty("font-size", Number(sizePx) + "px");
+    return sizePx;
+}
+
 // Two lines share the button's height, in one size at which the longer one fits its width. Returns whether the
 // button could be measured: on its first frames it may have no box or no font yet.
 bool SetTwoLineCaption(Rml::Element* button, const std::pair<std::string, std::string>& lines)
 {
     const float height = button->GetBox().GetSize(Rml::BoxArea::Padding).y;
-    // The field's own side margins were for one line in the middle; two short lines may use the button's width.
-    constexpr float SideGap = 0.04f;
     const float buttonWidth = button->GetBox().GetSize(Rml::BoxArea::Padding).x;
-    const float room = buttonWidth * (1.f - 2.f * SideGap);
     const float currentPx = button->GetComputedValues().font_size();
     const float width = static_cast<float>(std::max(Rml::ElementUtilities::GetStringWidth(button, lines.first),
                                                     Rml::ElementUtilities::GetStringWidth(button, lines.second)));
-    if (height <= 0.f || room <= 0.f || width <= 0.f)
+    if (height <= 0.f || buttonWidth <= 0.f || width <= 0.f)
         return false;
 
-    // The field's own top margin was for one line.
-    button->SetProperty("box-sizing", "border-box");
-    button->SetProperty("height", Number(height) + "px");
-    button->SetProperty("padding-top", Number(height * 0.08f) + "px");
-    button->SetProperty("padding-bottom", "0px");
-    button->SetProperty("padding-left", Number(buttonWidth * SideGap) + "px");
-    button->SetProperty("padding-right", Number(buttonWidth * SideGap) + "px");
-    button->SetProperty("font-size", Number(std::min(height * 0.38f, currentPx * room / width)) + "px");
-    const std::string line = "<span style=\"display: block; white-space: nowrap; line-height: " + Number(height * 0.42f) + "px;\">";
+    TwoLineCaptionBox(button, lines, buttonWidth, height, currentPx, nullptr);
+    const std::string line = "<span style=\"display: block; white-space: nowrap; line-height: " + Number(height * 0.39f) + "px;\">";
     button->SetInnerRML(line + lines.first + "</span>" + line + lines.second + "</span>");
     return true;
 }
 
 // Words are not drawn smaller than this share of their field's size when a second line has room.
 constexpr float SmallestOneLineShare = 0.75f;
+constexpr float CaptionOneLineMaxFill = 0.90f;
 
 // Breaks a centred button label which is too long for its field into two lines in the button's height; it keeps its
 // own words, so a data binding goes on writing them. Returns whether that gives larger words than `oneLinePx`.
@@ -331,28 +353,18 @@ bool BreakIntoTwoLines(Rml::Element* element, FitTarget& target, const std::stri
     const auto lines = CaptionLines(text);
     const auto& values = element->GetComputedValues();
     const Rml::Vector2f box = element->GetBox().GetSize(Rml::BoxArea::Padding);
-    if (!lines || values.text_align() != Rml::Style::TextAlign::Center)
+    if (!lines || values.text_align() != Rml::Style::TextAlign::Center || box.x <= 0.f || box.y <= 0.f)
         return false;
-    constexpr float SideGap = 0.04f;
+    constexpr float SideGap = 0.08f;
     const float width = static_cast<float>(std::max(Rml::ElementUtilities::GetStringWidth(element, lines->first),
                                                     Rml::ElementUtilities::GetStringWidth(element, lines->second)));
-    const float sizePx = std::min(box.y * 0.38f, values.font_size() * box.x * (1.f - 2.f * SideGap) / std::max(width, 1.f));
+    const float sizePx = std::min(box.y * 0.34f, values.font_size() * box.x * (1.f - 2.f * SideGap) / std::max(width, 1.f));
     if (sizePx <= oneLinePx * 1.1f)
         return false;
 
-    for (const Rml::PropertyId id : {Rml::PropertyId::Height, Rml::PropertyId::PaddingTop, Rml::PropertyId::PaddingLeft,
-                                     Rml::PropertyId::PaddingRight, Rml::PropertyId::LineHeight, Rml::PropertyId::WhiteSpace})
-    {
-        if (const Rml::Property* own = element->GetLocalProperty(id))
-            target.oneLine.emplace_back(id, *own);
-    }
-    element->SetProperty("height", Number(box.y) + "px");
-    element->SetProperty("padding-top", Number(box.y * 0.08f) + "px");
-    element->SetProperty("padding-left", Number(box.x * SideGap) + "px");
-    element->SetProperty("padding-right", Number(box.x * SideGap) + "px");
-    element->SetProperty("line-height", Number(box.y * 0.42f) + "px");
+    TwoLineCaptionBox(element, *lines, box.x, box.y, values.font_size(), &target.oneLine);
+    element->SetProperty("line-height", Number(box.y * 0.39f) + "px");
     element->SetProperty("white-space", "normal");
-    element->SetProperty("font-size", Number(sizePx) + "px");
     return true;
 }
 
@@ -1025,9 +1037,16 @@ void FitS9Texts(Rml::Context* context)
         if (text.empty())
             continue;
         const auto lines = CaptionLines(text);
-        const float oneLineShare = element->GetBox().GetSize(Rml::BoxArea::Content).x /
-                                   static_cast<float>(std::max(Rml::ElementUtilities::GetStringWidth(element, text), 1));
-        if (!lines || (element->GetFontFaceHandle() != 0 && oneLineShare >= SmallestOneLineShare))
+        const float boxRoom = element->GetBox().GetSize(Rml::BoxArea::Content).x;
+        const float textWidth = static_cast<float>(std::max(Rml::ElementUtilities::GetStringWidth(element, text), 1));
+        if (!lines && element->GetFontFaceHandle() != 0 && textWidth > boxRoom * CaptionOneLineMaxFill)
+        {
+            const float currentPx = element->GetComputedValues().font_size();
+            element->SetProperty("font-size",
+                                 Number(std::max(7.f, currentPx * (boxRoom * CaptionOneLineMaxFill) / textWidth)) + "px");
+            element->SetInnerRML(text);
+        }
+        else if (!lines || (element->GetFontFaceHandle() != 0 && textWidth <= boxRoom * CaptionOneLineMaxFill))
             element->SetInnerRML(text);
         else if (!SetTwoLineCaption(element, *lines))
             caption.hint.clear(); // again next frame

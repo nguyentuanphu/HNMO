@@ -26,9 +26,9 @@
 	color: #dfd0a8;
 	pointer-events: none;
 }
-#name { left: 13px; top: 7px; width: calc(164px * var(--root-scale)); }
-#classname { left: 13px; top: 18px; width: calc(164px * var(--root-scale)); color: #ece6da; }
-#servername { left: 13px; top: 29px; width: calc(164px * var(--root-scale)); color: #7ac4e8; overflow: hidden; text-align: center; }
+#name { left: 13px; top: 6px; width: calc(164px * var(--root-scale)); }
+#classname { left: 13px; top: 17px; width: calc(164px * var(--root-scale)); color: #ece6da; }
+#servername { left: 13px; top: 41px; width: calc(82px * var(--root-scale)); color: #7ac4e8; overflow: hidden; text-align: center; }
 #servername .text-fit { display: block; width: 100%; white-space: nowrap; text-align: center; }
 #name.pk-0 { color: rgb(150, 255, 240); }
 #name.pk-1 { color: rgb(100, 120, 255); }
@@ -64,25 +64,24 @@
 /* Level at y 60, ivory-gold, centred in its box; MuMain's text is longer (it adds the
    resets), so the box is the wider Level_box_large. */
 .level-text { left: 13px; top: 60px; width: calc(145px * var(--root-scale)); text-align: center; color: #d6c082; }
-/* Points to spend: sculpted dark obsidian plate with subdued amber digits above the level box. */
+/* Points to spend: sculpted dark obsidian plate with subdued amber digits above the level box, right of #servername. */
 .levelup-point-text {
-	left: 95px;
+	left: 98px;
 	top: 41px;
-	width: calc(80px * var(--root-scale));
+	width: calc(78px * var(--root-scale));
 	text-align: center;
 	color: #d69b4a;
 	background-color: rgba(8, 10, 14, 195);
 }
 .levelup-point-text.hidden { display: none; }
-/* Experience ivory from (16, 78), then MuMain's fruit chance and fruit points azure, 12 apart, on
-   deep obsidian strips (0.97: the experience at 80 and the spare points at 95). */
-.exp-text { left: 16px; top: 78px; color: #f6f2e8; background-color: rgba(6, 8, 12, 165); }
-.point-probability-text { left: 16px; top: 90px; color: #74ccff; background-color: rgba(6, 8, 12, 165); }
-.point-text { left: 16px; top: 102px; width: calc(158px * var(--root-scale)); overflow: hidden; text-align: left; color: #74ccff; background-color: rgba(6, 8, 12, 165); }
+/* Experience ivory from (15, 78), then MuMain's fruit chance and fruit points azure, 12 apart, framed cleanly inside 154px. */
+.exp-text { left: 15px; top: 78px; color: #f2eee4; font-weight: normal; background-color: rgba(6, 8, 12, 165); }
+.point-probability-text { left: 15px; top: 90px; color: #74ccff; font-weight: normal; background-color: rgba(6, 8, 12, 165); }
+.point-text { left: 15px; top: 102px; width: calc(154px * var(--root-scale)); overflow: hidden; text-align: left; font-weight: normal; color: #74ccff; background-color: rgba(6, 8, 12, 165); }
 .point-text .text-fit { display: block; width: 100%; white-space: nowrap; text-align: left; }
 
-/* Stats: Strength 116, Agility 178 (+2px room for 3 derived lines incl. Critical damage rate),
-   Vitality 238, Energy 298; Command (Dark Lord) at 356. */
+/* Stats: Strength 116, Agility 183 (+5px clearance below STR critical damage rate),
+   Vitality 244, Energy 302; Command (Dark Lord) at 358. */
 .attr-textbox {
 	position: absolute;
 	left: 13px;
@@ -93,13 +92,13 @@
 	pointer-events: none;
 }
 .attr-textbox-str { top: 116px; }
-.attr-textbox-agi { top: 178px; }
-.attr-textbox-vit { top: 238px; }
-.attr-textbox-ene { top: 298px; }
+.attr-textbox-agi { top: 183px; }
+.attr-textbox-vit { top: 244px; }
+.attr-textbox-ene { top: 302px; }
 /* Command, the Dark Lord's fifth stat (shown only while the C++ says so, show_charisma): 0.97 has
-   no Dark Lord; the Season 1 client (005c3a40) draws one more box for class 4, 60 below Energy,
-   at y 356, its text and + button in step with the others. */
-.attr-textbox-cmd { top: 356px; }
+   no Dark Lord; the Season 1 client (005c3a40) draws one more box for class 4 below Energy,
+   its text and + button in step with the others. */
+.attr-textbox-cmd { top: 358px; }
 .attr-textbox-cmd.hidden, .stat-btn-cmd.hidden { display: none; }
 
 .attr-label, .attr-value {
@@ -116,10 +115,10 @@
    and longer EN/VI stat names (e.g. "Strength" / "Nhanh nhẹn" beside 4-5 digit values). */
 .attr-value { left: 13px; width: calc(100px * var(--root-scale)); text-align: right; color: #eee8da; }
 .attr-label-str, .attr-value-str { top: 120px; }
-.attr-label-agi, .attr-value-agi { top: 182px; }
-.attr-label-vit, .attr-value-vit { top: 242px; }
-.attr-label-ene, .attr-value-ene { top: 302px; }
-.attr-label-cmd, .attr-value-cmd { top: 360px; }
+.attr-label-agi, .attr-value-agi { top: 187px; }
+.attr-label-vit, .attr-value-vit { top: 248px; }
+.attr-label-ene, .attr-value-ene { top: 306px; }
+.attr-label-cmd, .attr-value-cmd { top: 362px; }
 .attr-value.attr-boosted, .attr-label.attr-boosted { color: rgb(100, 150, 255); }
 .attr-value.attr-potion,  .attr-label.attr-potion  { color: rgb(255, 120, 0); }
 .levelup-point-text.hidden, .attr-label.hidden, .attr-value.hidden { display: none; }
@@ -130,16 +129,31 @@
    so the rows are 12: three of them end on that box at any panel scale. The rows follow the panel
    while the text keeps its native size, so a taller row ran the third line onto the box where the
    panel is smaller than the text (75% at 800x600). */
-.attr-lines { position: absolute; left: 16px; transform-origin: left top; pointer-events: none; }
-.attr-lines span { display: block; white-space: nowrap; color: #f0eadc; background-color: rgba(6, 8, 12, 160); font-effect: outline(1px #000000); }
+.attr-lines {
+	position: absolute;
+	left: 13px;
+	width: calc(163px * var(--root-scale));
+	transform-origin: left top;
+	pointer-events: none;
+}
+.attr-lines span {
+	display: block;
+	width: 100%;
+	box-sizing: border-box;
+	padding: 0 5px;
+	white-space: nowrap;
+	color: #eae4d6;
+	background-color: rgba(8, 10, 14, 155);
+	font-effect: outline(1px #000000);
+}
 .attr-lines span.boosted { color: #7ec6ff; }
 .attr-lines span.buffed { color: #ff70f0; }
 /* A line with a hint (the damage, the critical damage rate) shows it while the pointer is over it. */
 .attr-lines span.hinted { pointer-events: auto; }
-.attr-lines-str { top: 138px; }
-.attr-lines-agi { top: 201px; }
-.attr-lines-vit { top: 261px; }
-.attr-lines-ene { top: 321px; }
+.attr-lines-str { top: 139px; }
+.attr-lines-agi { top: 206px; }
+.attr-lines-vit { top: 267px; }
+.attr-lines-ene { top: 325px; }
 .attr-lines.attr-lines-str span { height: calc(11px * var(--root-scale)); }
 .attr-lines.attr-lines-agi span { height: calc(11px * var(--root-scale)); }
 .attr-lines.attr-lines-vit span { height: calc(11px * var(--root-scale)); }
@@ -157,10 +171,10 @@
 }
 .stat-btn:active { decorator: image(chainfo-classic-plus-pressed); }
 .stat-btn-str { top: 115px; }
-.stat-btn-agi { top: 177px; }
-.stat-btn-vit { top: 237px; }
-.stat-btn-ene { top: 297px; }
-.stat-btn-cmd { top: 355px; }
+.stat-btn-agi { top: 182px; }
+.stat-btn-vit { top: 243px; }
+.stat-btn-ene { top: 301px; }
+.stat-btn-cmd { top: 357px; }
 
 /* The classic clients have no Master Level shortcut (Close shares .info-btn and stays). */
 .info-btn-masterlevel { display: none; }
