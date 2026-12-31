@@ -1660,7 +1660,9 @@ function startStage(season: SeasonKey): CharacterStage {
       bar.close();
       console.warn('The character stage could not load.', error);
       if (characterStage === stage) {
+        const retryHook = stageRetryHook;
         releaseStage({ keepChoice: true });
+        stageRetryHook = retryHook;
         showStageLoadError(() => { if (stageRetryHook) stageRetryHook(); else startStage(season); });
       }
       return false;
@@ -1677,6 +1679,7 @@ function startStage(season: SeasonKey): CharacterStage {
 function releaseStage(options: { keepChoice?: boolean } = {}): void {
   if (!options.keepChoice) {
     serverSelectClose?.();
+    stageRetryHook = null;
     clearStageLoadError();
   } else {
     serverSelectStageGone?.();
@@ -1744,7 +1747,6 @@ function openCharacterStage(characters: CharacterListEntry[]): CharacterStage | 
   const retryCharacters = () => { openCharacterStage(characters); };
   stageRetryHook = retryCharacters;
   stageClose = () => {
-    if (stageRetryHook === retryCharacters) stageRetryHook = null;
     window.removeEventListener('resize', onResize);
     plates?.close();
     plates = null;
