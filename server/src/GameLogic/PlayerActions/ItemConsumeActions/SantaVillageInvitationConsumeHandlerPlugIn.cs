@@ -28,10 +28,20 @@ public class SantaVillageInvitationConsumeHandlerPlugIn : BaseConsumeHandlerPlug
     public override async ValueTask<bool> ConsumeItemAsync(Player player, Item item, Item? targetItem, FruitUsage fruitUsage)
     {
         var mapNumber = (this.Configuration ??= new SantaVillageInvitationConsumeHandlerConfiguration()).MapNumber;
-        if (!this.CheckPreconditions(player, item)
-            || player.CurrentMap?.MapId == mapNumber
-            || await GetSpawnGateAsync(player, mapNumber).ConfigureAwait(false) is not { } spawnGate)
+        if (!this.CheckPreconditions(player, item))
         {
+            return false;
+        }
+
+        if (player.CurrentMap?.MapId == mapNumber)
+        {
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.AlreadyOnThisMap)).ConfigureAwait(false);
+            return false;
+        }
+
+        if (await GetSpawnGateAsync(player, mapNumber).ConfigureAwait(false) is not { } spawnGate)
+        {
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.MapIsNotActive)).ConfigureAwait(false);
             return false;
         }
 

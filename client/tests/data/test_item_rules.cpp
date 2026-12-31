@@ -522,3 +522,12 @@ TEST_CASE("The rings and pendants which a Jewel of Life raises are the ones with
     for (const int number : {2, 10, 20, 29, 37})
         CHECK_FALSE(IsJewelryWithOption(MakeItemType(13, number)));
 }
+
+TEST_CASE("Seals, auras and charms are used by a right click, although some have a ring slot")
+{
+    for (const int number : {43, 44, 45, 62, 63, 93, 94, 95, 104, 105, 128, 129, 130, 131, 132, 133, 134})
+        CHECK(IsSealOrCharmType(MakeItemType(13, number)));
+    CHECK(IsSealOrCharmType(MakeItemType(14, 140)));
+    for (const int number : {42, 46, 64, 76, 92, 96, 103, 106, 107, 109, 116, 127, 135})
+        CHECK_FALSE(IsSealOrCharmType(MakeItemType(13, number)));
+}
