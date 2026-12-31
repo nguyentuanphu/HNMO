@@ -212,38 +212,11 @@
     /* With the touch HUD: below the hero card on the left, clear of the expanded card and windows; 44 px to tap. */
     body.hnmo-modern-hud .hnmo-guide-button { top: max(84px, calc(env(safe-area-inset-top, 0px) + 84px)); height: 44px; min-width: 44px; z-index: 25; }
     body.hnmo-modern-hud:has(.mh-hero.mh-expanded) .hnmo-guide-button { top: max(156px, calc(env(safe-area-inset-top, 0px) + 156px)); }
-    #guide, #plannerOverlay { position: fixed; inset: 0; z-index: 100; background: rgba(0, 0, 0, .6); display: grid; place-items: center; padding: 12px; }
-    #guide .frame, #plannerOverlay .frame { position: relative; width: min(900px, 100%); height: min(88vh, 100%); height: min(88dvh, 100%); background: #0b0e16; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
-    #guide .guide-bar, #plannerOverlay .guide-bar { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px; padding: 8px 10px; background: #101522; border-bottom: 1px solid var(--line); flex: 0 0 auto; }
-    #guide .guide-bar button, #plannerOverlay .guide-bar button { min-height: 36px; padding: 6px 12px; }
+    #guide { position: fixed; inset: 0; z-index: 100; background: rgba(0, 0, 0, .6); display: grid; place-items: center; padding: 12px; }
+    #guide .frame { position: relative; width: min(900px, 100%); height: min(88vh, 100%); height: min(88dvh, 100%); background: #0b0e16; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
+    #guide .guide-bar { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px; padding: 8px 10px; background: #101522; border-bottom: 1px solid var(--line); flex: 0 0 auto; }
+    #guide .guide-bar button { min-height: 36px; padding: 6px 12px; }
     #guide iframe { flex: 1 1 auto; min-height: 0; width: 100%; border: 0; display: block; }
-    #plannerModalHost { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 14px; }
-    #plannerModalHost .bp-root { display: grid; gap: 12px; }
-    #plannerModalHost .bp-top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
-    #plannerModalHost .bp-title-wrap { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-    #plannerModalHost .bp-title { margin: 0; font-size: 16px; color: var(--gold); }
-    #plannerModalHost .bp-badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: #7cc98a; }
-    #plannerModalHost .bp-lang, #plannerModalHost .bp-realms, #plannerModalHost .bp-actions, #plannerModalHost .bp-share-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-    #plannerModalHost .bp-disclaimer { margin: 0; font-size: 12px; color: var(--muted); }
-    #plannerModalHost .bp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 12px; }
-    #plannerModalHost .bp-panel { background: rgba(15, 20, 32, .85); border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 10px; align-content: start; min-width: 0; }
-    #plannerModalHost .bp-panel h3 { margin: 0; font-size: 14px; color: var(--gold); }
-    #plannerModalHost .bp-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr)); gap: 8px; }
-    #plannerModalHost .bp-panel label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
-    #plannerModalHost .bp-panel input, #plannerModalHost .bp-panel select { background: #151a26; color: var(--text); border: 1px solid #2c3446; border-radius: 6px; padding: 6px 8px; font: inherit; width: 100%; box-sizing: border-box; }
-    #plannerModalHost .bp-panel button, #plannerModalHost .bp-lang button { min-height: 36px; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line); background: #151a26; color: var(--text); cursor: pointer; }
-    #plannerModalHost button[aria-pressed="true"], #plannerModalHost button.primary { border-color: var(--gold); background: var(--gold); color: #161208; font-weight: 700; }
-    #plannerModalHost .bp-points-bar { display: flex; flex-wrap: wrap; gap: 10px; padding: 8px; border-radius: 6px; border: 1px solid var(--line); font-size: 12px; }
-    #plannerModalHost .bp-pts-remaining[data-over="1"] { color: #ef7a6c; font-weight: 700; }
-    #plannerModalHost .bp-results-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr)); gap: 8px; }
-    #plannerModalHost .bp-stat-card { border: 1px solid var(--line); border-radius: 6px; padding: 8px; background: rgba(255,255,255,.03); }
-    #plannerModalHost .bp-stat-label { font-size: 11px; color: var(--muted); }
-    #plannerModalHost .bp-stat-val { font-size: 15px; font-weight: 700; color: #7cc98a; }
-    #plannerModalHost .bp-presets-list { display: grid; gap: 6px; }
-    #plannerModalHost .bp-preset-row { display: flex; gap: 6px; align-items: center; }
-    #plannerModalHost .bp-preset-load { flex: 1 1 auto; text-align: left; }
-    #plannerModalHost .bp-status { margin: 0; font-size: 12px; color: #7cc98a; }
-    #plannerModalHost .bp-status[data-error="1"] { color: #ef7a6c; }
     body.in-world #hnmoCommunityCorner, body.stage-dialog #hnmoCommunityCorner, body:has(#hud:not([hidden])) #hnmoCommunityCorner { display: none !important; }
     #hnmoCommunityCorner { position: fixed; top: max(12px, env(safe-area-inset-top, 0px)); left: max(12px, env(safe-area-inset-left, 0px)); z-index: 35; display: inline-flex; align-items: center; gap: 6px; pointer-events: auto; }
     #hnmoCommunityCorner a { width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: rgba(16, 20, 30, 0.55); border: 1px solid rgba(212, 175, 55, 0.25); color: rgba(230, 232, 239, 0.65); text-decoration: none; transition: color 0.15s, border-color 0.15s, background 0.15s; }
@@ -268,6 +241,7 @@
     }
   </script>
   <link rel="stylesheet" href="/website-themes.css">
+  <link rel="stylesheet" href="/website-build-planner.css">
   <script type="module">import "/js/websiteThemeEntry.js";</script>
 <link rel="stylesheet" href="/website-shell.css">
 <script type="module">import "/js/websiteShellEntry.js";</script>

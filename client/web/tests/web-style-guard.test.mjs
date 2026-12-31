@@ -27,6 +27,7 @@ const ALLOWED_PUBLIC_PORTAL_CSS = new Set([
   'account-dashboard.css',
   'account-profile-preview.css',
   'home.css',
+  'website-build-planner.css',
   'website-event-guide.css',
   'website-fonts.css',
   'website-information.css',

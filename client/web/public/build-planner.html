@@ -15,43 +15,12 @@
     h1 { margin: 0; color: var(--gold); font-size: 24px; display: flex; align-items: center; gap: 8px; }
     a { color: var(--gold); }
     .nav-links { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-    .bp-root { display: grid; gap: 14px; }
-    .bp-top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
-    .bp-title-wrap { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-    .bp-title { margin: 0; font-size: 18px; color: var(--gold); }
-    .bp-badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--ok); background: rgba(124, 201, 138, .12); }
-    .bp-lang { display: flex; gap: 6px; }
-    .bp-disclaimer { margin: 0; font-size: 12px; color: var(--muted); }
-    .bp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 16px; }
-    .bp-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: grid; gap: 12px; align-content: start; min-width: 0; }
-    .bp-panel h3 { margin: 0; font-size: 16px; color: var(--gold); }
-    .bp-realms { display: flex; flex-wrap: wrap; gap: 8px; }
-    .bp-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr)); gap: 10px; }
-    .bp-panel label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); min-width: 0; }
-    .bp-panel input, .bp-panel select { background: #151a26; color: var(--text); border: 1px solid #2c3446; border-radius: 6px; padding: 7px 9px; font: inherit; width: 100%; min-width: 0; box-sizing: border-box; }
-    .bp-panel button, .bp-lang button { font: inherit; border-radius: 6px; padding: 6px 12px; cursor: pointer; border: 1px solid var(--line); background: #151a26; color: var(--text); box-sizing: border-box; }
-    .bp-panel button.primary { background: var(--gold); color: #161208; border-color: var(--gold); font-weight: 700; }
-    .bp-panel button[aria-pressed="true"], .bp-lang button[aria-pressed="true"] { border-color: var(--gold); background: var(--gold); color: #161208; font-weight: 700; }
-    .bp-points-bar { display: flex; flex-wrap: wrap; gap: 12px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: rgba(255,255,255,.03); font-size: 13px; }
-    .bp-pts-remaining[data-over="1"] { color: var(--err); font-weight: 700; }
-    .bp-actions, .bp-share-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    .bp-actions .bp-name, .bp-share-row .bp-code { flex: 1 1 160px; }
-    .bp-status { margin: 0; font-size: 12px; color: var(--ok); min-height: 1.2em; }
-    .bp-status[data-error="1"] { color: var(--err); }
-    .bp-results-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 10px; }
-    .bp-stat-card { border: 1px solid var(--line); border-radius: 8px; padding: 10px; background: rgba(255,255,255,.03); min-width: 0; overflow-wrap: anywhere; }
-    .bp-stat-label { font-size: 11px; color: var(--muted); }
-    .bp-stat-val { font-size: 17px; font-weight: 700; color: var(--ok); }
-    .bp-presets-list { display: grid; gap: 8px; }
-    .bp-preset-row { display: flex; gap: 8px; align-items: center; }
-    .bp-preset-load { flex: 1 1 auto; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .bp-empty { margin: 0; font-size: 12px; color: var(--muted); }
     @media (max-width: 850px), (pointer: coarse) {
-      .bp-panel input, .bp-panel select, .bp-panel button, .bp-lang button, .nav-links a { min-height: 44px; }
-      .nav-links a { display: inline-flex; align-items: center; padding: 0 6px; }
+      .nav-links a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 6px; }
     }
-    @media (pointer: coarse) { body { background-attachment: scroll; } .bp-panel input, .bp-panel select { font-size: 16px; } }
+    @media (pointer: coarse) { body { background-attachment: scroll; } }
   </style>
+  <link rel="stylesheet" href="/website-build-planner.css">
   <link rel="stylesheet" href="/website-themes.css">
   <script type="module" src="/js/websiteThemeEntry.js"></script>
   <link rel="stylesheet" href="/website-shell.css">

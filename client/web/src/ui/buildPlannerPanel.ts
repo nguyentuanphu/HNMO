@@ -163,7 +163,7 @@ export function mountBuildPlanner(
             changed = true;
           }
           const ppr = Number(defaults['Points Per Reset']);
-          if (Number.isFinite(ppr) && ppr > 0 && !merged.pointsPerReset) {
+          if (Number.isFinite(ppr) && ppr > 0) {
             merged.pointsPerReset = ppr;
             changed = true;
           }
