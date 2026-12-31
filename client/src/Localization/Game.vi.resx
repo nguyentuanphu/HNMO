@@ -3080,7 +3080,7 @@
     <value>Chào mừng đến với %s</value>
   </data>
   <data name="Obtained %d Exp" xml:space="preserve">
-    <value>Nhận được %d EXP</value>
+    <value>Nhận được %llu EXP</value>
   </data>
   <data name="Hero" xml:space="preserve">
     <value>Anh hùng</value>
@@ -3887,7 +3887,7 @@
     <value>Tên nhân vật không hợp lệ, hoặc tên đã tồn tại</value>
   </data>
   <data name="Master EXP achievement %d" xml:space="preserve">
-    <value>Nhận được %d EXP Master</value>
+    <value>Nhận được %llu EXP Master</value>
   </data>
   <data name="Zen is insufficient." xml:space="preserve">
     <value>Không đủ Zen.</value>
