@@ -30,6 +30,7 @@ public abstract class ItemModifyConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
 
         if (targetItem is null)
         {
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.JewelNeedsAnItem)).ConfigureAwait(false);
             return false;
         }
 
@@ -39,6 +40,7 @@ public abstract class ItemModifyConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
             // The original server allowed this, however people managed to downgrade their maxed out weapons to +6 when some
             // visual bugs on the client occured :D Example: On the server side there is a jewel of bless on a certain slot,
             // but client shows a health potion. When the client then consumes the potion it would apply the bless to item slot 0.
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.JewelNotOnWornItem)).ConfigureAwait(false);
             return false;
         }
 
@@ -63,6 +65,7 @@ public abstract class ItemModifyConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
 
         if (!modified)
         {
+            await player.ShowLocalizedBlueMessageAsync(this.GetRefusalMessageKey(targetItem)).ConfigureAwait(false);
             return false;
         }
 
@@ -86,4 +89,11 @@ public abstract class ItemModifyConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
     /// <param name="persistenceContext">The persistence context.</param>
     /// <returns>Flag indicating whether the modification of the item occured.</returns>
     protected abstract bool ModifyItem(Item item, IContext persistenceContext);
+
+    /// <summary>
+    /// Gets the key of the message which tells the player why the item wasn't modified.
+    /// </summary>
+    /// <param name="item">The item which wasn't modified.</param>
+    /// <returns>The key of the <see cref="PlayerMessage"/>.</returns>
+    protected virtual string GetRefusalMessageKey(Item item) => nameof(PlayerMessage.JewelDoesNotFitItem);
 }

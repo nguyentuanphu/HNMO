@@ -240,8 +240,8 @@ internal sealed class PlayerMapTransitions
             await respawnPlugIn.RespawnAsync().ConfigureAwait(false);
             player.ForgetDialogOfPreviousMap();
             player.RestoreHealthIfNoneIsLeft();
-            await player.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
             await this.EndDialogOfPreviousMapAsync().ConfigureAwait(false);
+            await player.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
             player.IsAlive = true;
             await this.TryAddToMapAsync(map).ConfigureAwait(false);
         }
@@ -298,8 +298,8 @@ internal sealed class PlayerMapTransitions
         }
 
         player.RestoreHealthIfNoneIsLeft();
-        await player.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
         await this.EndDialogOfPreviousMapAsync().ConfigureAwait(false);
+        await player.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
         player.IsAlive = true;
 
         if (player.CurrentMiniGame?.GetEntrySpawnPosition(player) is { } spawnPosition)
@@ -537,7 +537,7 @@ internal sealed class PlayerMapTransitions
     {
         try
         {
-            await TemporaryStorageReturner.EndDialogAsync(this._player).ConfigureAwait(false);
+            await this._player.RunPersistenceExclusiveAsync(() => TemporaryStorageReturner.EndDialogAsync(this._player)).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
