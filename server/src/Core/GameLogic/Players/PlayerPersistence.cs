@@ -20,11 +20,15 @@ using Microsoft.Extensions.Logging;
 /// <param name="logger">The logger.</param>
 public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : IDisposable
 {
+    /// <summary>Maximum consecutive persistence conflicts before saves are disabled and the player is disconnected.</summary>
+    public const int MaxConsecutiveConflicts = 3;
+
     private readonly SemaphoreSlim _turn = new(1, 1);
     private readonly AsyncLocal<Work?> _surroundingWork = new();
     private readonly ConcurrentQueue<Action> _changes = [];
     private readonly Lock _changing = new();
     private int _isBlocked;
+    private int _consecutiveConflicts;
 
     /// <summary>Occurs before each save, within the turn, to write what isn't kept in the stored data all the time.</summary>
     public event Action? Saving;
@@ -52,6 +56,9 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
 
     /// <summary>Gets or sets an optional callback invoked when a save outcome is unknown/indeterminate so the player is disconnected outside the persistence lock.</summary>
     internal Action? UnknownSaveOutcome { get; set; }
+
+    /// <summary>Gets or sets an optional callback invoked when repeated consecutive persistence conflicts stop saves so the player is told and disconnected without marking the save outcome unknown.</summary>
+    internal Action? RepeatedConflictOutcome { get; set; }
 
     /// <summary>Gets a value indicating whether the caller is a part of the work which runs now.</summary>
     internal bool IsInside => this._surroundingWork.Value is { IsRunning: true };
@@ -147,6 +154,7 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
 
                 if (isSaved is true)
                 {
+                    Interlocked.Exchange(ref this._consecutiveConflicts, 0);
                     return true;
                 }
 
@@ -159,7 +167,17 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
             }
             catch (PersistenceConflictException ex)
             {
-                logger.LogError(ex, "The progress of a player wasn't saved, because it doesn't fit to the stored one.");
+                var count = Interlocked.Increment(ref this._consecutiveConflicts);
+                if (count >= MaxConsecutiveConflicts)
+                {
+                    logger.LogError(ex, "Disabling saves and disconnecting player after {Count} consecutive persistence conflicts.", count);
+                    this.HandleRepeatedConflict();
+                }
+                else
+                {
+                    logger.LogError(ex, "The progress of a player wasn't saved, because it doesn't fit to the stored one (conflict {Count}/{Max}).", count, MaxConsecutiveConflicts);
+                }
+
                 return false;
             }
 #pragma warning disable CA1031 // Disconnect on any indeterminate commit; only confirmed pre-commit failures keep saving.
@@ -309,6 +327,21 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
 #pragma warning restore CA1031
         {
             logger.LogError(ex, "Failed to run indeterminate save outcome handler.");
+        }
+    }
+
+    private void HandleRepeatedConflict()
+    {
+        this.TryBlockSaves();
+        try
+        {
+            (this.RepeatedConflictOutcome ?? this.UnknownSaveOutcome)?.Invoke();
+        }
+#pragma warning disable CA1031 // Save blocking must remain in effect even if the disconnect hook throws.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            logger.LogError(ex, "Failed to run repeated conflict disconnect handler.");
         }
     }
 

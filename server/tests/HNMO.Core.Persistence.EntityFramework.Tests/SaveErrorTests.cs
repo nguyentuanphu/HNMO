@@ -14,21 +14,37 @@ using Npgsql;
 [TestFixture]
 public class SaveErrorTests
 {
-    /// <summary>CTX-14.</summary>
+    /// <summary>CTX-14 (updated for Batch #54 Item 11): only database conflicts and deadlocks are retried; code faults never are.</summary>
     [Test]
     public void SomeErrorsAreTriedAgain()
     {
         Exception[] transient =
         [
-            new DbUpdateConcurrencyException(), new PersistenceConflictException("text", new DbUpdateConcurrencyException()), new InvalidOperationException(),
-            new ArgumentNullException("name"), new NullReferenceException(), new IndexOutOfRangeException(), new KeyNotFoundException(),
+            new DbUpdateConcurrencyException(),
+            new PersistenceConflictException("text", new DbUpdateConcurrencyException()),
+            CreateError(PostgresErrorCodes.SerializationFailure),
+            CreateError(PostgresErrorCodes.DeadlockDetected),
+            new DbUpdateException("text", CreateError(PostgresErrorCodes.SerializationFailure)),
+            new PersistenceConflictException("text", new DbUpdateException("text", CreateError(PostgresErrorCodes.DeadlockDetected))),
         ];
         Exception[] others =
         [
-            new ObjectDisposedException("name"), CreateError("23505"), new PersistenceConflictException("text", CreateError("23505")), new PersistenceConflictException("text"),
-            new DbUpdateException("text", CreateError("23505")), new ArgumentException("text"), new OperationCanceledException(), new NpgsqlException("text"),
+            new ObjectDisposedException("name"),
+            CreateError("23505"),
+            new PersistenceConflictException("text", CreateError("23505")),
+            new PersistenceConflictException("text"),
+            new DbUpdateException("text", CreateError("23505")),
+            new ArgumentException("text"),
+            new ArgumentNullException("name"),
+            new NullReferenceException(),
+            new IndexOutOfRangeException(),
+            new KeyNotFoundException(),
+            new InvalidOperationException(),
+            new OperationCanceledException(),
+            new NpgsqlException("text"),
             new InvalidOperationException("text", new NpgsqlException("text")),
             new InvalidOperationException("text", new TimeoutException("text")),
+            new InvalidOperationException("text", CreateError(PostgresErrorCodes.SerializationFailure)),
             new PersistenceConflictException("text", new InvalidOperationException("text", new NpgsqlException("text"))),
             new PersistenceConflictException("text", new InvalidOperationException("text", new TimeoutException("text"))),
         ];

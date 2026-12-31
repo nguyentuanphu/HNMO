@@ -102,6 +102,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
 
                 _ = Task.Run(() => this.RunLoggedAsync(this.DisconnectWithoutSaveAsync));
             },
+            RepeatedConflictOutcome = () => _ = Task.Run(() => this.RunLoggedAsync(this.DisconnectWithoutSaveAsync)),
         };
         this.ReportAlive();
         this._persistence.Saving += this.WritePlace;
