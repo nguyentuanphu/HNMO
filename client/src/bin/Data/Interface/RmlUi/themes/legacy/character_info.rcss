@@ -83,7 +83,7 @@
 }
 .level-label  { left: 16px; top: 48px; font-size: calc(10.2px * var(--root-scale)); }
 .level-value  { left: 58px; top: 46px; font-size: calc(11.8px * var(--root-scale)); }
-.resets-label { left: 98px; top: 48px; width: calc(48px * var(--root-scale)); text-align: right; font-size: calc(10.2px * var(--root-scale)); }
+.resets-label { left: 90px; top: 48px; width: calc(48px * var(--root-scale)); text-align: right; font-size: calc(10.2px * var(--root-scale)); }
 .resets-value { left: 146px; top: 46px; width: calc(28px * var(--root-scale)); text-align: right; font-size: calc(11.8px * var(--root-scale)); }
 
 .exp-bar-track {

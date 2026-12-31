@@ -623,7 +623,9 @@ export class CharacterWindow {
       statLine(localText(text), source, hint);
     const { damage } = sheet;
     const dmgText = damage.rating > 0
-      ? localText(format(T.DmgRateDDD, damage.min, damage.max, damage.rating)).replace(/^Sát thương \(tỉ lệ\):/, 'Sát thương:')
+      ? localText(format(T.DmgRateDDD, damage.min, damage.max, damage.rating))
+        .replace(/^Sát thương \(tỉ lệ\):/, 'Sát thương:')
+        .replace(/^Dmg \(rate\):/, 'Dmg:')
       : localText(format(T.DmgDD, damage.min, damage.max));
     const strLines = [statLine(dmgText, damage.source, DAMAGE_HINT)];
     if (sheet.attackRatingPK > 0) {
