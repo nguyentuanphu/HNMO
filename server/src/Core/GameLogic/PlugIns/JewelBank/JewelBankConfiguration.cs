@@ -17,6 +17,7 @@ public sealed class JewelBankConfiguration
     public string FileName { get; set; } = HnmoSaveFolder.DefaultStateFileName;
 
     public bool AllowWebsite { get; set; } = true;
+    public bool ClosingMode { get; set; }
     public bool SafeZoneOnly { get; set; } = true;
     public long WithdrawZenFee { get; set; }
     public long DepositZenFee { get; set; }
