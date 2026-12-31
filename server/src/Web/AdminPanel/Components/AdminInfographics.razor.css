@@ -1,0 +1,245 @@
+.hnmo-infographics {
+    display: grid;
+    gap: 1rem;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
+}
+
+.infographic-card {
+    background: #141720;
+    border: 1px solid rgba(212, 175, 55, 0.28);
+    border-radius: 0.625rem;
+    padding: 0.875rem 1rem;
+    color: #f3f4f6;
+    min-width: 0;
+}
+
+.infographic-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+}
+
+.infographic-title {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: #f5d061;
+    margin: 0;
+}
+
+.infographic-latency,
+.infographic-meta {
+    font-size: 0.8rem;
+    color: #cbd5e1;
+}
+
+.nf-pipeline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.nf-node {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.4rem 0.65rem;
+    border-radius: 0.4rem;
+    background: #1d2230;
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    font-size: 0.82rem;
+    min-width: 0;
+}
+
+.nf-node.status-ok .nf-dot {
+    background: #22c55e;
+}
+
+.nf-node.status-down .nf-dot {
+    background: #ef4444;
+}
+
+.nf-dot {
+    width: 0.55rem;
+    height: 0.55rem;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.nf-meta {
+    color: #94a3b8;
+    font-size: 0.75rem;
+}
+
+.nf-arrow {
+    color: #d4af37;
+    flex-shrink: 0;
+}
+
+.load-bar-track {
+    display: flex;
+    height: 0.75rem;
+    border-radius: 999px;
+    overflow: hidden;
+    background: #1e293b;
+    margin-bottom: 0.5rem;
+}
+
+.load-seg {
+    display: block;
+    height: 100%;
+}
+
+.seg-bots { background: #f59e0b; }
+.seg-maps { background: #3b82f6; }
+.seg-events { background: #a855f7; }
+.seg-pg16 { background: #10b981; }
+.seg-other { background: #64748b; }
+
+.load-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    font-size: 0.78rem;
+    color: #cbd5e1;
+}
+
+.load-legend .dot {
+    display: inline-block;
+    width: 0.55rem;
+    height: 0.55rem;
+    border-radius: 50%;
+    margin-right: 0.25rem;
+}
+
+.infographic-tip {
+    margin-top: 0.5rem;
+    margin-bottom: 0;
+    font-size: 0.8rem;
+    color: #fde68a;
+}
+
+.meter-list {
+    display: grid;
+    gap: 0.45rem;
+}
+
+.meter-row {
+    display: grid;
+    grid-template-columns: 8.5rem 1fr 2.25rem;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.82rem;
+}
+
+.meter-track {
+    height: 0.55rem;
+    background: #1e293b;
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.meter-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #ca8a04, #facc15);
+}
+
+.ref-fill {
+    background: linear-gradient(90deg, #16a34a, #4ade80);
+}
+
+.meter-value {
+    text-align: right;
+    color: #f8fafc;
+    font-variant-numeric: tabular-nums;
+}
+
+.step-flow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+
+.step-item {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.4rem 0.7rem;
+    border-radius: 0.4rem;
+    background: #1d2230;
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    font-size: 0.82rem;
+}
+
+.step-item.step-done {
+    border-color: #22c55e;
+}
+
+.step-item.step-active {
+    border-color: #f5d061;
+}
+
+.step-item.step-error {
+    border-color: #ef4444;
+}
+
+.step-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.25rem;
+    height: 1.25rem;
+    border-radius: 50%;
+    background: rgba(212, 175, 55, 0.2);
+    color: #f5d061;
+    font-weight: 700;
+    font-size: 0.75rem;
+}
+
+.ref-milestones {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 0.4rem;
+}
+
+.ref-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.6rem;
+    height: 1.6rem;
+    border-radius: 50%;
+    background: #1d2230;
+    border: 1px solid #475569;
+    font-size: 0.75rem;
+}
+
+.ref-step.reached .ref-badge {
+    background: #16a34a;
+    border-color: #4ade80;
+    color: #ffffff;
+}
+
+@media (max-width: 576px) {
+    .nf-pipeline {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .nf-arrow {
+        transform: rotate(90deg);
+        align-self: center;
+    }
+
+    .meter-row {
+        grid-template-columns: 6.75rem 1fr 2rem;
+    }
+}
