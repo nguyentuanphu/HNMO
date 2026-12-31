@@ -449,6 +449,92 @@ public class HostBlockCoordinatorTests
         return server.Object;
     }
 
+    [Test]
+    public async Task ExpiredPersistedStart_WhenServersRunning_SavesAndStopsOnceThenBecomesStoppedBlocked()
+    {
+        var now = new DateTimeOffset(2026, 12, 31, 10, 20, 0, TimeSpan.Zero);
+        var clock = new TestTimeProvider(now);
+        var shutdownCalls = 0;
+        var server = CreateMockGameServer(1, new ConcurrentQueue<string>(), () => shutdownCalls++);
+        var coordinator = new HostBlockCoordinator(
+            timeProvider: clock,
+            gracePeriod: TimeSpan.FromMinutes(10),
+            firstReminderRemaining: TimeSpan.FromMinutes(5),
+            finalReminderRemaining: TimeSpan.FromMinutes(1));
+        coordinator.Configure(() => [server]);
+
+        var effective = new EffectiveFeaturePolicyState(
+            Status: FeaturePolicyStatus.Valid,
+            IsVerified: true,
+            EnforceFeatureGates: false,
+            GlobalDisable: [],
+            EnabledFeatures: [],
+            DisabledFeatures: [],
+            Revision: 11,
+            IssuedAt: now,
+            ExpiresAt: now.AddDays(7),
+            Message: "OK",
+            SeasonSwitches: AllFourEmergencyStops(now, "Hold", "Khóa"));
+
+        coordinator.EvaluatePolicy(effective, immediateStopIfBlocked: false, persistedStartedUtc: now.AddMinutes(-12));
+
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (coordinator.State != HostBlockState.StoppedBlocked && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(20).ConfigureAwait(false);
+        }
+
+        Assert.That(shutdownCalls, Is.EqualTo(1));
+        Assert.That(server.ServerState, Is.EqualTo(ServerState.Stopped));
+        Assert.That(coordinator.State, Is.EqualTo(HostBlockState.StoppedBlocked));
+    }
+
+    [Test]
+    public void ExpiredPersistedStart_WhenNothingRunning_SkipsShutdownAndBecomesStoppedBlocked()
+    {
+        var now = new DateTimeOffset(2026, 12, 31, 10, 20, 0, TimeSpan.Zero);
+        var clock = new TestTimeProvider(now);
+        var shutdownCalls = 0;
+        var server = new Mock<IGameServer>();
+        server.Setup(s => s.Id).Returns(1);
+        server.Setup(s => s.ServerState).Returns(ServerState.Stopped);
+        server.Setup(s => s.ShutdownAsync()).Returns(() =>
+        {
+            shutdownCalls++;
+            return ValueTask.CompletedTask;
+        });
+
+        var coordinator = new HostBlockCoordinator(
+            timeProvider: clock,
+            gracePeriod: TimeSpan.FromMinutes(10),
+            firstReminderRemaining: TimeSpan.FromMinutes(5),
+            finalReminderRemaining: TimeSpan.FromMinutes(1));
+        coordinator.Configure(() => [server.Object]);
+
+        var effective = new EffectiveFeaturePolicyState(
+            Status: FeaturePolicyStatus.Valid,
+            IsVerified: true,
+            EnforceFeatureGates: false,
+            GlobalDisable: [],
+            EnabledFeatures: [],
+            DisabledFeatures: [],
+            Revision: 12,
+            IssuedAt: now,
+            ExpiresAt: now.AddDays(7),
+            Message: "OK",
+            SeasonSwitches: AllFourEmergencyStops(now, "Hold", "Khóa"));
+
+        coordinator.EvaluatePolicy(effective, immediateStopIfBlocked: false, persistedStartedUtc: now.AddMinutes(-12));
+
+        Assert.That(shutdownCalls, Is.EqualTo(0));
+        Assert.That(coordinator.State, Is.EqualTo(HostBlockState.StoppedBlocked));
+    }
+
+    private sealed class TestTimeProvider(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
+
     private string SignPolicyJson(long revision, DateTimeOffset issuedAt, DateTimeOffset expiresAt, bool blocked)
     {
         var switchesJson = blocked

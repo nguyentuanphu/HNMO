@@ -1502,7 +1502,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             }
             finally
             {
-                this._hostBlockUnblockGate.Release();
+                this._lifecycleLock.Release();
             }
         }
         catch (Exception ex)
@@ -10758,7 +10758,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             }
             finally
             {
-                this._hostBlockUnblockGate.Release();
+                this._lifecycleLock.Release();
             }
         }
         catch (OperationCanceledException) when (this._shutdownCts.IsCancellationRequested)

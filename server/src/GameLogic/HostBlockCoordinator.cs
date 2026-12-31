@@ -205,10 +205,23 @@ public sealed class HostBlockCoordinator
                         var remaining = (startedAt + this._gracePeriod) - now;
                         if (remaining <= TimeSpan.Zero)
                         {
-                            this._state = HostBlockState.StoppedBlocked;
-                            this._shutdownAtUtc = null;
-                            newState = this._state;
-                            this.ScheduleUntilExpiryLocked(representative!);
+                            if (this._getServers().Any(s => s.ServerState != ServerState.Stopped))
+                            {
+                                this._state = HostBlockState.NoticeCountdown;
+                                this._shutdownAtUtc = evalNow;
+                                this._countdownCts?.Cancel();
+                                this._countdownCts?.Dispose();
+                                var cts = new CancellationTokenSource();
+                                this._countdownCts = cts;
+                                this._countdownTask = taskToStart = this.RunCountdownAsync(cts, representative!, TimeSpan.Zero);
+                            }
+                            else
+                            {
+                                this._state = HostBlockState.StoppedBlocked;
+                                this._shutdownAtUtc = null;
+                                newState = this._state;
+                                this.ScheduleUntilExpiryLocked(representative!);
+                            }
                         }
                         else
                         {
@@ -233,12 +246,22 @@ public sealed class HostBlockCoordinator
                     {
                         this._countdownCts?.Cancel();
                         this._countdownCts?.Dispose();
-                        this._countdownCts = null;
-                        this._countdownTask = null;
-                        this._state = HostBlockState.StoppedBlocked;
-                        this._shutdownAtUtc = null;
-                        newState = this._state;
-                        this.ScheduleUntilExpiryLocked(representative!);
+                        if (this._getServers().Any(s => s.ServerState != ServerState.Stopped))
+                        {
+                            this._shutdownAtUtc = evalNow;
+                            var cts = new CancellationTokenSource();
+                            this._countdownCts = cts;
+                            this._countdownTask = taskToStart = this.RunCountdownAsync(cts, representative!, TimeSpan.Zero);
+                        }
+                        else
+                        {
+                            this._countdownCts = null;
+                            this._countdownTask = null;
+                            this._state = HostBlockState.StoppedBlocked;
+                            this._shutdownAtUtc = null;
+                            newState = this._state;
+                            this.ScheduleUntilExpiryLocked(representative!);
+                        }
                     }
                     else
                     {
@@ -352,29 +375,32 @@ public sealed class HostBlockCoordinator
         var totalRemaining = totalRemainingOverride ?? this._gracePeriod;
         try
         {
-            await this.BroadcastShutdownNoticeAsync(totalRemaining, block).ConfigureAwait(false);
-
-            var elapsed = TimeSpan.Zero;
-            if (this._firstReminderRemaining > TimeSpan.Zero && this._firstReminderRemaining < totalRemaining)
+            if (totalRemaining > TimeSpan.Zero)
             {
-                var waitFirst = totalRemaining - this._firstReminderRemaining;
-                await Task.Delay(waitFirst, this._timeProvider, ct).ConfigureAwait(false);
-                elapsed += waitFirst;
-                await this.BroadcastShutdownNoticeAsync(this._firstReminderRemaining, block).ConfigureAwait(false);
-            }
+                await this.BroadcastShutdownNoticeAsync(totalRemaining, block).ConfigureAwait(false);
 
-            if (this._finalReminderRemaining > TimeSpan.Zero && this._finalReminderRemaining < totalRemaining - elapsed)
-            {
-                var waitFinal = (totalRemaining - elapsed) - this._finalReminderRemaining;
-                await Task.Delay(waitFinal, this._timeProvider, ct).ConfigureAwait(false);
-                elapsed += waitFinal;
-                await this.BroadcastShutdownNoticeAsync(this._finalReminderRemaining, block).ConfigureAwait(false);
-            }
+                var elapsed = TimeSpan.Zero;
+                if (this._firstReminderRemaining > TimeSpan.Zero && this._firstReminderRemaining < totalRemaining)
+                {
+                    var waitFirst = totalRemaining - this._firstReminderRemaining;
+                    await Task.Delay(waitFirst, this._timeProvider, ct).ConfigureAwait(false);
+                    elapsed += waitFirst;
+                    await this.BroadcastShutdownNoticeAsync(this._firstReminderRemaining, block).ConfigureAwait(false);
+                }
 
-            var remaining = totalRemaining - elapsed;
-            if (remaining > TimeSpan.Zero)
-            {
-                await Task.Delay(remaining, this._timeProvider, ct).ConfigureAwait(false);
+                if (this._finalReminderRemaining > TimeSpan.Zero && this._finalReminderRemaining < totalRemaining - elapsed)
+                {
+                    var waitFinal = (totalRemaining - elapsed) - this._finalReminderRemaining;
+                    await Task.Delay(waitFinal, this._timeProvider, ct).ConfigureAwait(false);
+                    elapsed += waitFinal;
+                    await this.BroadcastShutdownNoticeAsync(this._finalReminderRemaining, block).ConfigureAwait(false);
+                }
+
+                var remaining = totalRemaining - elapsed;
+                if (remaining > TimeSpan.Zero)
+                {
+                    await Task.Delay(remaining, this._timeProvider, ct).ConfigureAwait(false);
+                }
             }
 
             if (ct.IsCancellationRequested)
