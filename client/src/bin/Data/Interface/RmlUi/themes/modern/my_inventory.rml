@@ -76,7 +76,7 @@
 
 		<div id="btn_repair" class="modern-icon-btn-px inv-btn-repair" data-class-hidden="!repair_visible"
 		     data-event-click="my_inventory_repair_click" data-attr-data-hint="repair_tooltip">
-			<span class="modern-icon-btn-glyph-px">&#9099;</span>
+			<span class="modern-icon-btn-glyph-px">&#9874;</span>
 		</div>
 
 		<div id="btn_myshop" class="modern-icon-btn-px inv-btn-myshop" data-class-hidden="!myshop_visible"

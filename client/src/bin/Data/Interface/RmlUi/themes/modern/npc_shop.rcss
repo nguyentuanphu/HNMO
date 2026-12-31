@@ -26,14 +26,15 @@
    MyInventory/Storage Ext's left-aligned single title). margin-top approximates vertical centering
    of the ~24px-tall two-line block within the 42px rail. */
 .shop-header-text-px {
-	left: 0;
-	width: 190px;
+	left: 10px;
+	width: 170px;
 	text-align: center;
-	margin-top: -13px;
+	margin-top: -14px;
 }
 .shop-tax-rate-px {
 	display: block;
-	margin-top: 2px;
+	width: 100%;
+	margin-top: 1px;
 }
 
 /* Repair/Repair-All buttons: same 37x26 chrome as every other CInventoryCtrl-owning window's

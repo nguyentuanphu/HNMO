@@ -45,6 +45,7 @@
 	pointer-events: none;
 }
 #classname, #servername { top: 27px; color: token(text-primary); }
+#servername { left: 10px; width: calc(170px * var(--root-scale)); margin-left: 0; transform-origin: left top; }
 
 @spritesheet chainfo-table-top-sheet    { src: "../../../newui_item_table03(Up).tga"; chainfo-table-top:    0px 0px 1px 14px; }
 @spritesheet chainfo-table-bottom-sheet { src: "../../../newui_item_table03(Dw).tga"; chainfo-table-bottom: 0px 0px 1px 14px; }

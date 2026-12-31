@@ -21,6 +21,7 @@
 #include "World/GameMaps/GM_Kanturu_3rd.h"
 #include "Render/Text/CUIRenderText.h"
 #include "GameLogic/DevQa/DevQaBotStudio.h"
+#include "Data/GameConfig/GameConfig.h"
 #include "UI/Core/WindowSystem.h"
 #include "UI/QoL/EquipmentInspectWindow.h"
 #include "UI/QoL/EventsTimetableWindow.h"
@@ -265,10 +266,11 @@ void mu::ui::window::CNameWindow::RenderLabels()
     UI::Chat::RenderBooleans();
     RenderMonsterHealthBars();
     DrawPersonalShopTitleImp();
+    const std::string_view activeLocale = GameConfig::GetInstance().IsVietnamese() ? "vi" : "en";
     if (GameLogic::DevQa::GlobalDevQaBotDriver().ShouldRenderOverlay())
     {
         const auto vm = GameLogic::DevQa::GlobalDevQaBotDriver().BuildOverlayViewModel(
-            "en", static_cast<std::int64_t>(std::time(nullptr)));
+            activeLocale, static_cast<std::int64_t>(std::time(nullptr)));
         if (vm.visible)
         {
             char line[256]{};
@@ -290,7 +292,7 @@ void mu::ui::window::CNameWindow::RenderLabels()
         const auto& inspectWin = UI::QoL::GlobalEquipmentInspectWindow();
         if (inspectWin.IsOpen())
         {
-            const auto vm = inspectWin.BuildViewModel("en", static_cast<int>(WindowWidth), static_cast<int>(WindowHeight));
+            const auto vm = inspectWin.BuildViewModel(activeLocale, static_cast<int>(WindowWidth), static_cast<int>(WindowHeight));
             char headerBuf[160]{};
             if (vm.hiddenByTarget)
             {
@@ -327,7 +329,7 @@ void mu::ui::window::CNameWindow::RenderLabels()
 #endif
             eventsWin.PollDueReminders(
                 serverNow,
-                "en",
+                activeLocale,
                 audioMuted,
                 minimized,
                 [](std::string_view, int) { PlayBuffer(SOUND_CLICK01); },
@@ -338,7 +340,7 @@ void mu::ui::window::CNameWindow::RenderLabels()
 
             if (eventsWin.IsOpen())
             {
-                const auto vm = eventsWin.BuildViewModel("en", clientNow, static_cast<int>(WindowWidth));
+                const auto vm = eventsWin.BuildViewModel(activeLocale, clientNow, static_cast<int>(WindowWidth));
                 char evBuf[160]{};
                 std::snprintf(evBuf, sizeof(evBuf), "%s | Events: %zu | Rev: %lld",
                               vm.titleText.c_str(), vm.rows.size(), static_cast<long long>(vm.scheduleRevision));

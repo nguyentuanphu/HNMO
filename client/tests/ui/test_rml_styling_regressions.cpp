@@ -1756,3 +1756,62 @@ TEST_CASE("match status, credit win and reconnect dialog use localized non-baked
         fixture.Refresh();
     }
 }
+
+TEST_CASE("EN+VI desktop QC fixes prevent overflow, clipping, tofu glyphs, and overlay misalignment [ui][styling]")
+{
+    const auto root = std::filesystem::path(MU_RMLUI_DIR);
+    const auto clientSrc = root.parent_path().parent_path().parent_path().parent_path() / "source";
+
+    // Classic character sheet: widened stat boxes prevent EN/VI label-value collisions; high-contrast Points plate.
+    const std::string classicCharRcss = UI::Tests::ReadFile(root / "themes" / "classic" / "character_info.rcss");
+    CHECK(classicCharRcss.find("width: 106px;") != std::string::npos);
+    CHECK(classicCharRcss.find("calc(100px * var(--root-scale))") != std::string::npos);
+    CHECK(classicCharRcss.find("background-color: #1e6ec8;") == std::string::npos);
+
+    // Classic & Legacy & Modern NPC Shop: non-overlapping repair Zen strip, bounded text-fit tax line, no U+238B tofu.
+    const std::string classicShopRcss = UI::Tests::ReadFile(root / "themes" / "classic" / "npc_shop.rcss");
+    CHECK(classicShopRcss.find("left: 72px;") != std::string::npos);
+    CHECK(classicShopRcss.find("left: 14px;") != std::string::npos);
+    const std::string legacyShopRml = UI::Tests::ReadFile(root / "themes" / "legacy" / "npc_shop.rml");
+    CHECK(legacyShopRml.find("<span class=\"text-fit\">{{tax_rate_text}}</span>") != std::string::npos);
+    const std::string legacyShopRcss = UI::Tests::ReadFile(root / "themes" / "legacy" / "npc_shop.rcss");
+    CHECK(legacyShopRcss.find("width: calc(166px * var(--root-scale));") != std::string::npos);
+    const std::string modernInvRml = UI::Tests::ReadFile(root / "themes" / "modern" / "my_inventory.rml");
+    const std::string modernShopRml = UI::Tests::ReadFile(root / "themes" / "modern" / "npc_shop.rml");
+    CHECK(modernInvRml.find("&#9099;") == std::string::npos);
+    CHECK(modernShopRml.find("&#9099;") == std::string::npos);
+    CHECK(modernInvRml.find("&#9874;") != std::string::npos);
+    CHECK(modernShopRml.find("&#9874;") != std::string::npos);
+
+    // Classic Cash Shop sits above Classic's taller bottom HUD bar.
+    const std::string classicThemeIni = UI::Tests::ReadFile(root / "themes" / "classic" / "theme.ini");
+    CHECK(classicThemeIni.find("in_game_shop.rml=10.62") != std::string::npos);
+
+    // AutoPlay 5-Tab: spacious 360px single-row 5-tab bar across Legacy, Classic, and S9; razor-sharp ninepatch + real MU checkboxes.
+    const std::string legacyMhcRcss = UI::Tests::ReadFile(root / "themes" / "legacy" / "mu_helper_config.rcss");
+    CHECK(legacyMhcRcss.find("#panel { width: 360px; height: 429px;") != std::string::npos);
+    CHECK(legacyMhcRcss.find(".mhc-tab-bar { display: flex; flex-direction: row; flex-wrap: nowrap;") != std::string::npos);
+    CHECK(legacyMhcRcss.find(".mhc-tab.active { decorator: image(mhc-sec-on fill); }") != std::string::npos);
+    CHECK(legacyMhcRcss.find("newui_option_check.tga") != std::string::npos);
+    CHECK(legacyMhcRcss.find("ninepatch(mhc-bigbtn, mhc-bigbtn-inner)") != std::string::npos);
+    CHECK(legacyMhcRcss.find("color: #ffe0a0; font-weight: bold;") != std::string::npos);
+    const std::string classicMhcRcss = UI::Tests::ReadFile(root / "themes" / "classic" / "mu_helper_config.rcss");
+    CHECK(classicMhcRcss.find("#panel { width: 360px; height: 433px; }") != std::string::npos);
+    CHECK(classicMhcRcss.find(".mhc-tab-bar { display: flex; flex-direction: row; flex-wrap: nowrap;") != std::string::npos);
+    CHECK(classicMhcRcss.find("decorator: image(mhc-classic-plate fill); image-color: #706658;") != std::string::npos);
+    CHECK(classicMhcRcss.find("#panel .mh-btn-igs#btn_save { left: 218px;") != std::string::npos);
+    const std::string s9WindowsRcss = UI::Tests::ReadFile(root / "themes" / "s9" / "s9_windows.rcss");
+    CHECK(s9WindowsRcss.find(".s9w-mu_helper_config .mhc-tab-bar { display: flex; flex-direction: row; flex-wrap: nowrap;") != std::string::npos);
+    const std::string themeSelectionCpp = UI::Tests::ReadFile(clientSrc / "UI" / "Theme" / "ThemeSelection.cpp");
+    CHECK(themeSelectionCpp.find("ResolvePlayerThemeName(name)") != std::string::npos);
+
+    // Modern Pet Info & My Shop & NameWindow locale fidelity.
+    const std::string modernPetRcss = UI::Tests::ReadFile(root / "themes" / "modern" / "pet_info.rcss");
+    CHECK(modernPetRcss.find("width: 83px;") != std::string::npos);
+    const std::string modernMyShopRcss = UI::Tests::ReadFile(root / "themes" / "modern" / "my_shop.rcss");
+    CHECK(modernMyShopRcss.find("padding: 5px 6px 0 8px;") != std::string::npos);
+
+    // 1.1.0 overlays follow active GameConfig locale instead of hardcoding "en".
+    const std::string nameWindowCpp = UI::Tests::ReadFile(clientSrc / "UI" / "Character" / "NameWindow.cpp");
+    CHECK(nameWindowCpp.find("GameConfig::GetInstance().IsVietnamese() ? \"vi\" : \"en\"") != std::string::npos);
+}
