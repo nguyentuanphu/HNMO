@@ -181,20 +181,20 @@ export function screenPointOf(page: Page, name: string): Promise<{ x: number; y:
   }, name);
 }
 
-/** Expands the touch-expandable top tools bar (#hudTools) if currently collapsed to the cog icon. */
-export async function expandHudTools(page: Page): Promise<void> {
-  const toggle = page.locator('#hudToolsToggle');
-  await expect(toggle).toBeVisible({ timeout: 30_000 });
-  if ((await toggle.getAttribute('aria-expanded')) !== 'true') {
-    await toggle.click();
-    await expect(page.locator('#hudToolsDrawer')).toBeVisible();
-  }
-}
+/** No-op after #hudTools removal; kept for specs that previously opened the top tools drawer. */
+export async function expandHudTools(_page: Page): Promise<void> {}
 
-/** Switches UI language via the top expandable tools bar in-world. */
+/** Switches UI language via Menu > System (Esc -> #btn_language) in-world. */
 export async function pickHudLanguage(page: Page, lang: 'en' | 'vi'): Promise<void> {
-  await expandHudTools(page);
-  await page.locator(`#hudToolsDrawer .language-picker button[data-lang="${lang}"]`).click();
+  await page.keyboard.press('Escape');
+  const btn = page.locator('.rml-sys_menu #btn_language');
+  await expect(btn).toBeVisible({ timeout: 30_000 });
+  const text = (await btn.textContent()) ?? '';
+  const isVi = text.includes('VN');
+  if ((lang === 'vi' && !isVi) || (lang === 'en' && isVi)) {
+    await btn.click();
+  }
+  await page.keyboard.press('Escape');
 }
 
 /**

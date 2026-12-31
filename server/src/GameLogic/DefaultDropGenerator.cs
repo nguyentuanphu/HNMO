@@ -45,6 +45,7 @@ public partial class DefaultDropGenerator : IDropGenerator
     /// </summary>
     private double _excellentChanceBonus;
     private readonly List<DropItemGroup> _guaranteedDropGroups = new(16);
+    private readonly HashSet<DropItemGroup> _questDropGroups = new();
 
     private readonly AsyncLock _lock = new();
     private readonly IRandomizer _randomizer;
@@ -131,6 +132,7 @@ public partial class DefaultDropGenerator : IDropGenerator
         using var l = await this._lock.LockAsync().ConfigureAwait(false);
         this._guaranteedDropGroups.Clear();
         this._chanceDropGroups.Clear();
+        this._questDropGroups.Clear();
         this._excellentChanceBonus = PlugIns.PeriodicTasks.HappyHourPlugIn.GetExcellentDropBonus(gameContext);
 
         if (monster.ObjectKind == NpcObjectKind.Destructible)
@@ -142,11 +144,11 @@ public partial class DefaultDropGenerator : IDropGenerator
             this.PartitionDropGroups(monster.DropItemGroups ?? []);
             this.PartitionDropGroups(characterGroups ?? [], monster);
             this.PartitionDropGroups(map.DropItemGroups ?? [], monster);
-            this.PartitionDropGroups(questGroups ?? [], monster);
+            this.PartitionDropGroups(questGroups ?? [], monster, isQuestGroup: true);
         }
 
         uint money = 0;
-        var (droppedItems, moneyResult) = this.GenerateDrops(monster, gainedExperience);
+        var (droppedItems, protectedItems, moneyResult) = this.GenerateDrops(monster, gainedExperience, includeQuestDrops: true);
         if (moneyResult > 0)
         {
             money = PlugIns.GameplayRules.RateTuningPlugIn.GetTableZenOfMap(gameContext, map.Number, (int)monster[Stats.Level], this._randomizer) ?? moneyResult;
@@ -183,7 +185,7 @@ public partial class DefaultDropGenerator : IDropGenerator
             // was added too, so "+30 % item drops" also gave up to +30 % zen. The zen bonuses are the zen multipliers.
             for (var r = 0; r < extraRolls; r++)
             {
-                var (extraItems, _) = this.GenerateDrops(monster, gainedExperience);
+                var (extraItems, _, _) = this.GenerateDrops(monster, gainedExperience, includeQuestDrops: false);
                 if (extraItems is { Count: > 0 })
                 {
                     droppedItems ??= new List<Item>(extraItems.Count);
@@ -196,11 +198,14 @@ public partial class DefaultDropGenerator : IDropGenerator
         }
         else if (totalItemMult < 0.9999 && droppedItems is { Count: > 0 })
         {
-            droppedItems = droppedItems.Where(_ => this._randomizer.NextRandomBool(totalItemMult)).ToList();
+            droppedItems = droppedItems
+                .Where(item => (protectedItems?.Contains(item) ?? false) || this._randomizer.NextRandomBool(totalItemMult))
+                .ToList();
         }
 
         this._guaranteedDropGroups.Clear();
         this._chanceDropGroups.Clear();
+        this._questDropGroups.Clear();
         if (droppedItems is { Count: > 0 })
         {
             FixedItemOptionsPlugIn.ApplyToItems(gameContext, droppedItems, "drop", map.Number, this._randomizer);
@@ -416,10 +421,11 @@ public partial class DefaultDropGenerator : IDropGenerator
             ? monsterLevel >= minimumLevel && (group.MaximumMonsterLevel is not { } maximumLevel || monsterLevel <= maximumLevel)
             : CanDropAtMonsterLevel(itemDefinition, monsterLevel);
 
-    private (IList<Item>? Items, uint Money) GenerateDrops(MonsterDefinition monster, int gainedExperience)
+    private (List<Item>? Items, HashSet<Item>? ProtectedItems, uint Money) GenerateDrops(MonsterDefinition monster, int gainedExperience, bool includeQuestDrops = true)
     {
         uint money = 0;
         List<Item>? droppedItems = null;
+        HashSet<Item>? protectedItems = null;
         var remainingDrops = monster.NumberOfMaximumItemDrops;
 
         // Guaranteed groups.
@@ -430,11 +436,18 @@ public partial class DefaultDropGenerator : IDropGenerator
                 break;
             }
 
+            if (!includeQuestDrops && this._questDropGroups.Contains(group))
+            {
+                continue;
+            }
+
             var item = this.GenerateItemDropOrMoney(monster, group, gainedExperience, out var droppedMoney);
             if (item is not null)
             {
                 droppedItems ??= new List<Item>(monster.NumberOfMaximumItemDrops);
                 droppedItems.Add(item);
+                protectedItems ??= new HashSet<Item>(ReferenceEqualityComparer.Instance);
+                protectedItems.Add(item);
             }
 
             if (droppedMoney is not null)
@@ -460,13 +473,19 @@ public partial class DefaultDropGenerator : IDropGenerator
         // Own groups of the monster which cover 100 %: one roll is theirs, the common groups get the others.
         ICollection<DropItemGroup> chanceGroups = this._chanceDropGroups;
         var ownGroups = GetGuaranteedOwnGroups(monster);
-        if (ownGroups.Count > 0 || ancientGroups.Count > 0)
+        if (ownGroups.Count > 0 || ancientGroups.Count > 0 || (!includeQuestDrops && this._questDropGroups.Count > 0))
         {
-            chanceGroups = this._chanceDropGroups.Except(ownGroups).Except(ancientGroups).ToList();
+            var filtered = this._chanceDropGroups.Except(ownGroups).Except(ancientGroups);
+            if (!includeQuestDrops && this._questDropGroups.Count > 0)
+            {
+                filtered = filtered.Except(this._questDropGroups);
+            }
+
+            chanceGroups = filtered.ToList();
         }
 
         // Chance based groups.
-        if (remainingDrops > 0 && this._chanceDropGroups.Count > 0)
+        if (remainingDrops > 0 && (chanceGroups.Count > 0 || ownGroups.Count > 0))
         {
             double totalChance = 0;
             foreach (var group in chanceGroups)
@@ -476,7 +495,8 @@ public partial class DefaultDropGenerator : IDropGenerator
 
             for (int i = 0; i < remainingDrops; i++)
             {
-                var group = i == 0 && ownGroups.Count > 0
+                var isOwnGuaranteedRoll = i == 0 && ownGroups.Count > 0;
+                var group = isOwnGuaranteedRoll
                     ? this.SelectOwnGroup(ownGroups, this._excellentChanceBonus)
                     : this.SelectRandomGroup(chanceGroups, totalChance, this._excellentChanceBonus);
                 if (group is null)
@@ -489,6 +509,11 @@ public partial class DefaultDropGenerator : IDropGenerator
                 {
                     droppedItems ??= new List<Item>(monster.NumberOfMaximumItemDrops);
                     droppedItems.Add(item);
+                    if (isOwnGuaranteedRoll || this._questDropGroups.Contains(group))
+                    {
+                        protectedItems ??= new HashSet<Item>(ReferenceEqualityComparer.Instance);
+                        protectedItems.Add(item);
+                    }
                 }
 
                 if (droppedMoney is not null)
@@ -498,7 +523,7 @@ public partial class DefaultDropGenerator : IDropGenerator
             }
         }
 
-        return (droppedItems, money);
+        return (droppedItems, protectedItems, money);
     }
 
     /// <summary>
@@ -533,13 +558,18 @@ public partial class DefaultDropGenerator : IDropGenerator
             ? []
             : monster.DropItemGroups?.Where(group => group.ItemType == SpecialItemType.Ancient && group.Chance is > 0 and < 1).ToList() ?? [];
 
-    private void PartitionDropGroups(IEnumerable<DropItemGroup> groups, MonsterDefinition? monster = null)
+    private void PartitionDropGroups(IEnumerable<DropItemGroup> groups, MonsterDefinition? monster = null, bool isQuestGroup = false)
     {
         foreach (var group in groups)
         {
             if (monster is not null && !IsGroupRelevant(monster, group))
             {
                 continue;
+            }
+
+            if (isQuestGroup)
+            {
+                this._questDropGroups.Add(group);
             }
 
             if (group.Chance >= 1.0)
