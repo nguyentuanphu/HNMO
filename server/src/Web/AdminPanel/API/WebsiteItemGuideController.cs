@@ -31,9 +31,11 @@ public sealed class WebsiteItemGuideController(IDictionary<int, IGameServer> ser
     private const int MaxRequestsPerMinute = 30;
     private static readonly TimeSpan GuideCacheDuration = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan RateWindow = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan VisitorPruneInterval = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan MaxSearchWait = TimeSpan.FromSeconds(5);
     private static readonly SemaphoreSlim SearchGate = new(1, 1);
     private static readonly ConcurrentDictionary<string, Queue<DateTimeOffset>> VisitorWindows = new(StringComparer.Ordinal);
+    private static long _lastPruneUtcTicks = DateTimeOffset.UtcNow.UtcTicks;
     private static long _cacheEpoch;
 
     static WebsiteItemGuideController()
@@ -205,14 +207,62 @@ public sealed class WebsiteItemGuideController(IDictionary<int, IGameServer> ser
         });
     }
 
+    /// <summary>Gets the number of tracked visitor rate-limit buckets (for tests).</summary>
+    internal static int VisitorWindowCount => VisitorWindows.Count;
+
     /// <summary>Clears per-visitor rate-limit windows for isolated tests.</summary>
-    internal static void ResetRateLimitsForTests() => VisitorWindows.Clear();
+    internal static void ResetRateLimitsForTests()
+    {
+        VisitorWindows.Clear();
+        Volatile.Write(ref _lastPruneUtcTicks, DateTimeOffset.UtcNow.UtcTicks);
+    }
+
+    /// <summary>Removes visitor rate-limit buckets whose timestamps are all older than <see cref="RateWindow"/>.</summary>
+    internal static void PruneStaleVisitors(DateTimeOffset nowUtc)
+    {
+        var cutoff = nowUtc - RateWindow;
+        foreach (var entry in VisitorWindows)
+        {
+            bool empty;
+            lock (entry.Value)
+            {
+                while (entry.Value.Count > 0 && entry.Value.Peek() <= cutoff)
+                {
+                    entry.Value.Dequeue();
+                }
+
+                empty = entry.Value.Count == 0;
+            }
+
+            if (empty)
+            {
+                VisitorWindows.TryRemove(entry);
+            }
+        }
+    }
+
+    private static void PruneStaleVisitorsIfNeeded(DateTimeOffset nowUtc)
+    {
+        var last = Volatile.Read(ref _lastPruneUtcTicks);
+        if (nowUtc.UtcTicks - last < VisitorPruneInterval.Ticks)
+        {
+            return;
+        }
+
+        if (Interlocked.CompareExchange(ref _lastPruneUtcTicks, nowUtc.UtcTicks, last) != last)
+        {
+            return;
+        }
+
+        PruneStaleVisitors(nowUtc);
+    }
 
     private string ResolveClientKey()
         => this.HttpContext?.Connection?.RemoteIpAddress?.ToString() ?? "local";
 
     private static bool TryConsumeVisitorQuota(string clientKey, DateTimeOffset nowUtc, out int retryAfterSeconds)
     {
+        PruneStaleVisitorsIfNeeded(nowUtc);
         var window = VisitorWindows.GetOrAdd(clientKey, static _ => new Queue<DateTimeOffset>());
         lock (window)
         {

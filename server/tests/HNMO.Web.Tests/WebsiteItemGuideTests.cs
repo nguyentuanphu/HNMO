@@ -250,6 +250,11 @@ public sealed class WebsiteItemGuideTests
         var throttled = await controller.GetAsync(q: "q_31");
         Assert.That(throttled, Is.TypeOf<Microsoft.AspNetCore.Mvc.StatusCodeResult>());
         Assert.That(((Microsoft.AspNetCore.Mvc.StatusCodeResult)throttled).StatusCode, Is.EqualTo(429));
+
+        // 3. Stale visitor buckets are pruned after the rate window expires.
+        Assert.That(WebsiteItemGuideController.VisitorWindowCount, Is.GreaterThan(0));
+        WebsiteItemGuideController.PruneStaleVisitors(DateTimeOffset.UtcNow.AddMinutes(10));
+        Assert.That(WebsiteItemGuideController.VisitorWindowCount, Is.EqualTo(0));
     }
 
     private static ItemDefinition AddItem(IContext context, GameConfiguration configuration, byte group, short number, string name)
