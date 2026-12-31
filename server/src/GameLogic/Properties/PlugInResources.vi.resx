@@ -3414,4 +3414,10 @@
   <data name="AskAiChatCommandConfiguration_HostEnabled_Description" xml:space="preserve">
     <value>Cho phép người chơi hỏi đáp cấu hình trực tiếp qua /ask khi công tắc AI GM của Hub cũng đang bật.</value>
   </data>
+  <data name="EngagementPlugIn_Name" xml:space="preserve">
+    <value>Bộ tương tác người chơi</value>
+  </data>
+  <data name="EngagementPlugIn_Description" xml:space="preserve">
+    <value>Nhiệm vụ ngày, Thẻ miễn phí và Bảng xếp hạng tuần bật/tắt qua Hub.</value>
+  </data>
 </root>

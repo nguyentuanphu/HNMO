@@ -7719,5 +7719,11 @@ namespace HNMO.GameLogic.Properties {
 
         /// <summary>Gets the localized AskAiChatCommandConfiguration_HostEnabled_Description text.</summary>
         public static string AskAiChatCommandConfiguration_HostEnabled_Description => ResourceManager.GetString("AskAiChatCommandConfiguration_HostEnabled_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized EngagementPlugIn_Name text.</summary>
+        public static string EngagementPlugIn_Name => ResourceManager.GetString("EngagementPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized EngagementPlugIn_Description text.</summary>
+        public static string EngagementPlugIn_Description => ResourceManager.GetString("EngagementPlugIn_Description", resourceCulture)!;
     }
 }

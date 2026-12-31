@@ -3185,4 +3185,10 @@
   <data name="AskAiChatCommandConfiguration_HostEnabled_Description" xml:space="preserve">
     <value>Allows players to ask live-config questions via /ask when the Hub AI GM switch is also enabled.</value>
   </data>
+  <data name="EngagementPlugIn_Name" xml:space="preserve">
+    <value>Engagement Suite</value>
+  </data>
+  <data name="EngagementPlugIn_Description" xml:space="preserve">
+    <value>Hub-gated Daily Quests, Free Pass, and Weekly Rankings.</value>
+  </data>
 </root>
