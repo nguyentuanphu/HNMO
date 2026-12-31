@@ -93,9 +93,7 @@
                                 @L(finding.SummaryEn, finding.SummaryVi)
                             </span>
                             <a class="btn btn-outline-secondary btn-sm"
-                               href="@($"https://hnmo.au/guides/{finding.VideoGuideId}")"
-                               target="_blank"
-                               rel="noopener noreferrer">
+                               href="@($"/admin-guide?guide={finding.VideoGuideId}")">
                                 @L($"Guide {finding.VideoGuideId}", $"Hướng dẫn {finding.VideoGuideId}")
                             </a>
                         </li>

@@ -93,18 +93,17 @@ public sealed class HubBrainSyncAndRedactTests
     }
 
     [Test]
-    public async Task FetchPackJson_And_SmartDiagnostics_FailClosedWhenOff_AndHitRealPathsWhenEnabled()
+    public async Task SmartDiagnostics_FailClosedWhenOff_AndHitsRealPathWhenEnabled()
     {
         var handler = new RecordingHandler();
         EffectiveFeaturePolicyState? policy = null;
         var client = new HubBrainSyncClient(() => policy, () => "https://hnmo.au", handler);
 
         // 1. Missing/unverified policy: fail-closed, 0 HTTP calls
-        Assert.That(await client.FetchPackJsonAsync(HubBrainPackKind.PresetPack), Is.Null);
         Assert.That(await client.SubmitSmartDiagnosticsAsync("""{"schemaVersion":1}"""), Is.Null);
         Assert.That(handler.Requests, Is.Empty);
 
-        // 2. Verified policy with preset-library + smart-diagnostics ON
+        // 2. Verified policy with smart-diagnostics ON
         var now = DateTimeOffset.UtcNow;
         policy = new EffectiveFeaturePolicyState(
             FeaturePolicyStatus.Valid,
@@ -122,10 +121,10 @@ public sealed class HubBrainSyncAndRedactTests
             ExpiresAt: now.AddDays(1),
             Message: "ok");
 
-        var presetsJson = await client.FetchPackJsonAsync(HubBrainPackKind.PresetPack);
-        Assert.That(presetsJson, Does.Contain("presets"));
-        Assert.That(await client.FetchPackJsonAsync(HubBrainPackKind.BrandPack), Is.Null);
-        Assert.That(await client.FetchPackJsonAsync(HubBrainPackKind.ReputationFeed), Is.Null);
+        client.RefreshSwitchesFromPolicy();
+        Assert.That(client.IsEnabled(HubBrainPackKind.PresetPack), Is.True);
+        Assert.That(client.IsEnabled(HubBrainPackKind.BrandPack), Is.False);
+        Assert.That(client.IsEnabled(HubBrainPackKind.ReputationFeed), Is.False);
 
         // Reject unredacted payload without sending
         Assert.That(await client.SubmitSmartDiagnosticsAsync("""{"email":"admin@example.test"}"""), Is.Null);
@@ -134,9 +133,8 @@ public sealed class HubBrainSyncAndRedactTests
         var diagResult = await client.SubmitSmartDiagnosticsAsync("""{"schemaVersion":1,"redacted":true}""");
         Assert.That(diagResult, Is.Not.Null);
         Assert.That(diagResult!.HealthScore, Is.EqualTo(84));
-        Assert.That(handler.Requests.Count, Is.EqualTo(2));
-        Assert.That(handler.Requests[0].Uri.AbsolutePath, Is.EqualTo("/api/presets"));
-        Assert.That(handler.Requests[1].Uri.AbsolutePath, Is.EqualTo("/api/smart-diagnostics"));
+        Assert.That(handler.Requests.Count, Is.EqualTo(1));
+        Assert.That(handler.Requests[0].Uri.AbsolutePath, Is.EqualTo("/api/smart-diagnostics"));
     }
 
     [Test]
@@ -173,6 +171,9 @@ public sealed class HubBrainSyncAndRedactTests
             Is.EqualTo(displayedPayload.Replace("\r\n", "\n")));
         Assert.That(cut.Find("#health-score-value").TextContent, Does.Contain("84 / 100"));
         Assert.That(cut.Find("#smart-diagnostics-hub-findings").TextContent, Does.Contain("DIAG_LOW_DISK"));
+        Assert.That(
+            cut.Find("#smart-diagnostics-hub-findings a").GetAttribute("href"),
+            Is.EqualTo("/admin-guide?guide=g30-top-5-quick-fixes"));
     }
 
     [Test]
@@ -209,52 +210,6 @@ public sealed class HubBrainSyncAndRedactTests
 
         cut.WaitForAssertion(() =>
             Assert.That(cut.Find("#smart-diagnostics-hub-timeout").TextContent, Does.Contain("The Hub did not answer.")));
-    }
-
-    [Test]
-    public void HubBrainStatus_FetchesPresetsAndSeasonalPacksOnOpenWhenEnabled()
-    {
-        var handler = new RecordingHandler();
-        var now = DateTimeOffset.UtcNow;
-        var policy = new EffectiveFeaturePolicyState(
-            FeaturePolicyStatus.Valid,
-            IsVerified: true,
-            EnforceFeatureGates: false,
-            GlobalDisable: [],
-            EnabledFeatures:
-            [
-                HubBrainSyncClient.PresetLibraryFeatureId,
-                HubBrainSyncClient.HolidaySchedulerFeatureId,
-            ],
-            DisabledFeatures: [],
-            Revision: 1,
-            IssuedAt: now.AddMinutes(-5),
-            ExpiresAt: now.AddDays(1),
-            Message: "ok");
-
-        var tempFile = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hb-{Guid.NewGuid():N}.json");
-        try
-        {
-            var client = new HubBrainSyncClient(() => policy, () => "https://hnmo.au", handler);
-            using var ctx = new Bunit.BunitContext();
-            ctx.Services.AddSingleton<NavigationHistory>();
-            ctx.Services.AddSingleton(new HubBrainLaunchpadService(tempFile));
-            ctx.Services.AddSingleton(client);
-
-            var cut = ctx.Render<HubBrainStatus>();
-            Assert.That(handler.Requests.Count, Is.EqualTo(2));
-            Assert.That(handler.Requests[0].Uri.AbsolutePath, Is.EqualTo("/api/presets"));
-            Assert.That(handler.Requests[1].Uri.AbsolutePath, Is.EqualTo("/api/seasonal-packs"));
-            Assert.That(cut.Find("#hub-brain-presets-status").TextContent, Does.Contain("Hub Presets: ready"));
-            Assert.That(cut.Find("#hub-brain-seasonal-status").TextContent, Does.Contain("Hub Seasonal Packs: ready"));
-        }
-        finally
-        {
-            if (System.IO.File.Exists(tempFile))
-            {
-                System.IO.File.Delete(tempFile);
-            }
-        }
     }
 
     private sealed class NeverAnsweringHandler : HttpMessageHandler

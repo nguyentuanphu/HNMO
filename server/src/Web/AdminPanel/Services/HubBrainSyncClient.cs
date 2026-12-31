@@ -124,55 +124,6 @@ public sealed partial class HubBrainSyncClient
     public bool IsSmartDiagnosticsHubEnabled()
         => IsHubBrainFeatureEnabled(this._policyProvider?.Invoke(), SmartDiagnosticsFeatureId);
 
-    /// <summary>Fetches a Hub pack JSON payload when enabled by Hub policy and backed by a Hub endpoint; otherwise <see langword="null"/>.</summary>
-    public async Task<string?> FetchPackJsonAsync(HubBrainPackKind kind, CancellationToken cancellationToken = default)
-    {
-        if (this._policyProvider is not null)
-        {
-            this.RefreshSwitchesFromPolicy();
-        }
-
-        var path = GetHubEndpointPath(kind);
-        if (string.IsNullOrEmpty(path))
-        {
-            return null;
-        }
-
-        string? result = null;
-        bool fetched = await this.SyncPackAsync(
-            kind,
-            async ct =>
-            {
-                if (!this.TryBuildHubUri(path, out var uri))
-                {
-                    return false;
-                }
-
-                try
-                {
-                    using var response = await this._httpClient.GetAsync(uri, ct).ConfigureAwait(false);
-                    if (!response.IsSuccessStatusCode)
-                    {
-                        return false;
-                    }
-
-                    result = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-                    return !string.IsNullOrWhiteSpace(result);
-                }
-                catch (OperationCanceledException) when (ct.IsCancellationRequested)
-                {
-                    throw;
-                }
-                catch
-                {
-                    return false;
-                }
-            },
-            cancellationToken).ConfigureAwait(false);
-
-        return fetched ? result : null;
-    }
-
     /// <summary>
     /// Submits the exact redacted diagnostic payload shown on the page to Hub <c>POST /api/smart-diagnostics</c>
     /// when <c>hub-brain:smart-diagnostics</c> is enabled in verified Hub policy. Fail-closed otherwise.
