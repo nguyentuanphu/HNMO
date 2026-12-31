@@ -202,9 +202,14 @@ internal partial class GuildWarTests
         Assert.That((this["A"].CurrentMap, this["c"].CurrentMap), Is.EqualTo(((GameMap)this._field, this._world.FirstMap)));
         Assert.That(this["A"].Position.Y, Is.InRange(60, 80));
 
-        // After the match it's as usual.
+        // In battle soccer, a master leaving alone leaves the match running while another player remains on the field.
         this["B"].GuildStatus = null;
-        await this.ArriveAsync("A", "B").ConfigureAwait(false);
+        await this.ArriveAsync("B").ConfigureAwait(false);
+        Assert.That(this._field.IsBattleOngoing, Is.True);
+
+        // Once the last remaining player leaves and the field is empty, the match ends.
+        this["A"].GuildStatus = null;
+        await this.ArriveAsync("A").ConfigureAwait(false);
         var args = new SpawnGateSelectionArgs();
         await new SoccerSpawnGatePlugIn().SelectSpawnGateAsync(this["A"], args).ConfigureAwait(false);
         Assert.That(args.Gate, Is.Null);

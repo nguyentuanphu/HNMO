@@ -103,6 +103,12 @@ internal sealed class SoccerBattle
     /// <returns>The whole ground.</returns>
     public ExitGate GetReturnGate() => new() { Map = this._field.Definition, X1 = this._ground.X1, X2 = this._ground.X2, Y1 = this._ground.Y1, Y2 = this._ground.Y2 };
 
+    /// <summary>Determines whether any remaining participant is still on or warping onto the soccer field.</summary>
+    /// <param name="participants">The remaining match participants.</param>
+    /// <returns><c>true</c> if at least one participant is still on the field or mid-warp to it.</returns>
+    public bool HasAnyPlayerOnField(IEnumerable<Player> participants)
+        => participants.Any(p => p.CurrentMap == this._field || p.PlayerState.CurrentState == PlayerState.ChangingMap);
+
     private async ValueTask RemoveBallAsync()
     {
         await this._field.RemoveAsync(this._ball).ConfigureAwait(false);

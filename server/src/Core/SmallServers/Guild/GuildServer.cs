@@ -493,24 +493,19 @@ public class GuildServer : IGuildServer
 
             if (targetEntry.PlayerPosition == GuildPosition.GuildMaster)
             {
-                if (record.AllianceMasterGuid is { } masterGuid)
+                var priorRivalries = AllianceRivalryEvaluator.CaptureCanonicalRivalPairs(this._guildsByRuntimeId.Values.ToArray());
+                var allianceCleanup = await this.TryClearAllianceForDeletedGuildUnlockedAsync(record).ConfigureAwait(false);
+                if (!allianceCleanup.Succeeded)
                 {
-                    if (masterGuid == record.PersistentId)
-                    {
-                        _ = await this.DisbandAllianceUnlockedAsync(guildId).ConfigureAwait(false);
-                    }
-                    else
-                    {
-                        _ = await this.RemoveAllianceUnlockedAsync(guildId).ConfigureAwait(false);
-                    }
+                    return;
                 }
 
-                var priorRivalries = AllianceRivalryEvaluator.CaptureCanonicalRivalPairs(this._guildsByRuntimeId.Values.ToArray());
                 try
                 {
                     await record.Context.DeleteAsync(record.Entity).ConfigureAwait(false);
                     if (!await record.Context.SaveChangesAsync().ConfigureAwait(false))
                     {
+                        await this.RollbackAllianceCleanupUnlockedAsync(allianceCleanup).ConfigureAwait(false);
                         await this.ReloadGuildRecordUnlockedAsync(record).ConfigureAwait(false);
                         return;
                     }
@@ -518,12 +513,13 @@ public class GuildServer : IGuildServer
                 catch (Exception ex)
                 {
                     this._logger.LogError(ex, "Failed to delete guild {GuildId} while kicking master {PlayerName}.", guildId, playerName);
+                    await this.RollbackAllianceCleanupUnlockedAsync(allianceCleanup).ConfigureAwait(false);
                     await this.ReloadGuildRecordUnlockedAsync(record).ConfigureAwait(false);
                     return;
                 }
 
                 this.DetachAndDisposeRecordUnlocked(record);
-
+                await this.PublishAllianceCleanupUnlockedAsync(allianceCleanup).ConfigureAwait(false);
                 await AllianceRivalryEvaluator.ReconcileAndPublishAsync(
                     priorRivalries,
                     this._guildsByRuntimeId.Values.ToArray(),
@@ -1334,6 +1330,145 @@ public class GuildServer : IGuildServer
         }
     }
 
+    private async ValueTask<AllianceCleanupState> TryClearAllianceForDeletedGuildUnlockedAsync(ResidentGuildRecord record)
+    {
+        if (record.AllianceMasterGuid is not { } masterGuid)
+        {
+            return new(true, null, false, [], []);
+        }
+
+        await this.EnsureAllianceMembersLoadedUnlockedAsync(masterGuid, record.Context).ConfigureAwait(false);
+        var wasLoadedMaster = this._loadedAllianceMasters.Contains(masterGuid);
+        var modified = new List<(ResidentGuildRecord Record, Guild? PriorAlliance)>();
+        var events = new List<(uint MasterRuntimeId, uint TargetRuntimeId)>();
+
+        if (masterGuid == record.PersistentId)
+        {
+            var membersToClear = this._guildsByRuntimeId.Values
+                .Where(candidate => candidate.AllianceMasterGuid == masterGuid)
+                .ToArray();
+            foreach (var member in membersToClear)
+            {
+                var prior = member.Entity.AllianceGuild;
+                member.Entity.AllianceGuild = null;
+                try
+                {
+                    if (!await member.Context.SaveChangesAsync().ConfigureAwait(false))
+                    {
+                        member.Entity.AllianceGuild = prior;
+                        await this.RollbackAllianceCleanupUnlockedAsync(new(false, masterGuid, wasLoadedMaster, modified, [])).ConfigureAwait(false);
+                        return new(false, masterGuid, wasLoadedMaster, [], []);
+                    }
+
+                    modified.Add((member, prior));
+                }
+                catch (Exception ex)
+                {
+                    member.Entity.AllianceGuild = prior;
+                    this._logger.LogError(ex, "Failed to clear alliance link for guild {GuildId} while removing alliance master {MasterId}.", member.RuntimeId, record.RuntimeId);
+                    await this.RollbackAllianceCleanupUnlockedAsync(new(false, masterGuid, wasLoadedMaster, modified, [])).ConfigureAwait(false);
+                    return new(false, masterGuid, wasLoadedMaster, [], []);
+                }
+            }
+
+            events.Add((record.RuntimeId, record.RuntimeId));
+            return new(true, masterGuid, wasLoadedMaster, modified, events);
+        }
+
+        this._guildsByPersistentId.TryGetValue(masterGuid, out var masterRecord);
+        var priorTarget = record.Entity.AllianceGuild;
+        record.Entity.AllianceGuild = null;
+        try
+        {
+            if (!await record.Context.SaveChangesAsync().ConfigureAwait(false))
+            {
+                record.Entity.AllianceGuild = priorTarget;
+                return new(false, masterGuid, wasLoadedMaster, [], []);
+            }
+
+            modified.Add((record, priorTarget));
+        }
+        catch (Exception ex)
+        {
+            record.Entity.AllianceGuild = priorTarget;
+            this._logger.LogError(ex, "Failed to clear alliance link for guild {GuildId} before deletion.", record.RuntimeId);
+            return new(false, masterGuid, wasLoadedMaster, [], []);
+        }
+
+        if (masterRecord is not null)
+        {
+            events.Add((masterRecord.RuntimeId, record.RuntimeId));
+        }
+
+        var remainingCount = this._guildsByRuntimeId.Values.Count(candidate => candidate.AllianceMasterGuid == masterGuid);
+        if (remainingCount < 2 && masterRecord is not null)
+        {
+            var priorMaster = masterRecord.Entity.AllianceGuild;
+            masterRecord.Entity.AllianceGuild = null;
+            try
+            {
+                if (await masterRecord.Context.SaveChangesAsync().ConfigureAwait(false))
+                {
+                    modified.Add((masterRecord, priorMaster));
+                    events.Add((masterRecord.RuntimeId, masterRecord.RuntimeId));
+                }
+                else
+                {
+                    masterRecord.Entity.AllianceGuild = priorMaster;
+                    await this.RollbackAllianceCleanupUnlockedAsync(new(false, masterGuid, wasLoadedMaster, modified, [])).ConfigureAwait(false);
+                    return new(false, masterGuid, wasLoadedMaster, [], []);
+                }
+            }
+            catch (Exception ex)
+            {
+                masterRecord.Entity.AllianceGuild = priorMaster;
+                this._logger.LogError(ex, "Failed to disband remaining alliance master {MasterId} while removing guild {GuildId}.", masterRecord.RuntimeId, record.RuntimeId);
+                await this.RollbackAllianceCleanupUnlockedAsync(new(false, masterGuid, wasLoadedMaster, modified, [])).ConfigureAwait(false);
+                return new(false, masterGuid, wasLoadedMaster, [], []);
+            }
+        }
+
+        return new(true, masterGuid, wasLoadedMaster, modified, events);
+    }
+
+    private async ValueTask RollbackAllianceCleanupUnlockedAsync(AllianceCleanupState cleanup)
+    {
+        foreach (var (member, priorAlliance) in cleanup.Modified)
+        {
+            member.Entity.AllianceGuild = priorAlliance;
+            try
+            {
+                if (!await member.Context.SaveChangesAsync().ConfigureAwait(false))
+                {
+                    await this.ReloadGuildRecordUnlockedAsync(member).ConfigureAwait(false);
+                }
+            }
+            catch (Exception ex)
+            {
+                this._logger.LogError(ex, "Failed to restore alliance link for guild {GuildId} during rollback.", member.RuntimeId);
+                await this.ReloadGuildRecordUnlockedAsync(member).ConfigureAwait(false);
+            }
+        }
+
+        if (cleanup.MasterGuid is { } masterGuid && cleanup.WasLoadedMaster)
+        {
+            this._loadedAllianceMasters.Add(masterGuid);
+        }
+    }
+
+    private async ValueTask PublishAllianceCleanupUnlockedAsync(AllianceCleanupState cleanup)
+    {
+        if (cleanup.MasterGuid is { } masterGuid && cleanup.Events.Any(e => e.MasterRuntimeId == e.TargetRuntimeId))
+        {
+            this._loadedAllianceMasters.Remove(masterGuid);
+        }
+
+        foreach (var (masterRuntimeId, targetRuntimeId) in cleanup.Events)
+        {
+            await this._publisher.AllianceDisbandedAsync(masterRuntimeId, targetRuntimeId).ConfigureAwait(false);
+        }
+    }
+
     private void DetachAndDisposeRecordUnlocked(ResidentGuildRecord record)
     {
         this._guildsByRuntimeId.TryRemove(record.RuntimeId, out _);
@@ -1341,4 +1476,11 @@ public class GuildServer : IGuildServer
         this._runtimeIdAllocator.GiveBack((int)record.RuntimeId);
         record.Dispose();
     }
+
+    private sealed record AllianceCleanupState(
+        bool Succeeded,
+        Guid? MasterGuid,
+        bool WasLoadedMaster,
+        List<(ResidentGuildRecord Record, Guild? PriorAlliance)> Modified,
+        List<(uint MasterRuntimeId, uint TargetRuntimeId)> Events);
 }

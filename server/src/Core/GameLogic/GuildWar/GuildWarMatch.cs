@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.GuildWar;
 using System.Threading;
 using HNMO.GameLogic.Views.Guild;
 using HNMO.Interfaces;
+using Microsoft.Extensions.Logging;
 
 /// <summary>
 /// A war between two guilds. It's one object for both, so that both always begin and end together. Its lock comes before the one of a
@@ -138,8 +139,17 @@ internal sealed class GuildWarMatch
             {
                 player.LeaveGuildWar(context);
                 this.Battle?.SendAway(player);
-                if (player == this._asked || player == this._requester)
+                if (this.WarType == GuildWarType.Soccer)
                 {
+                    if (this._participants.Count == 0 || (this.Battle is { } battle && !battle.HasAnyPlayerOnField(this._participants.Keys)))
+                    {
+                        this.ShowScore();
+                        this.End(x => x.Team == context.Team ? GuildWarResult.CancelledWar : GuildWarResult.OtherGuildMasterCancelledWar);
+                    }
+                }
+                else if (player == this._asked || player == this._requester)
+                {
+                    this.ShowScore();
                     this.End(x => x.Team == context.Team ? GuildWarResult.CancelledWar : GuildWarResult.OtherGuildMasterCancelledWar);
                 }
             }
@@ -243,8 +253,34 @@ internal sealed class GuildWarMatch
         if (this.Score.Winners is { } winners)
         {
             var (master, guildId) = winners == GuildWarTeam.First ? (this._asked, this._first.GuildId) : (this._requester, this._second.GuildId);
-            master.RunInBackground(() => this._guildServer.IncreaseGuildScoreAsync(guildId, 1));
+            master.RunInBackground(() => this.RecordVictoryAsync(master, guildId));
             this.End(x => x.Team == winners ? GuildWarResult.Won : GuildWarResult.Lost);
+        }
+    }
+
+    private async ValueTask RecordVictoryAsync(Player master, uint guildId)
+    {
+        try
+        {
+            await this._guildServer.IncreaseGuildScoreAsync(guildId, 1).ConfigureAwait(false);
+            return;
+        }
+#pragma warning disable CA1031 // Victory persistence retries once and logs any failure.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            master.Logger.LogWarning(ex, "Failed to save guild war victory for guild {GuildId}; retrying once.", guildId);
+        }
+
+        try
+        {
+            await this._guildServer.IncreaseGuildScoreAsync(guildId, 1).ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // Final failure must be logged without crashing the server loop.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            master.Logger.LogError(ex, "Failed to save guild war victory for guild {GuildId} after retry.", guildId);
         }
     }
 
