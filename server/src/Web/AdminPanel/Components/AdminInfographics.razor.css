@@ -1,8 +1,10 @@
 .hnmo-infographics {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 1rem;
     width: 100%;
     max-width: 100%;
+    box-sizing: border-box;
     overflow-x: hidden;
 }
 
@@ -13,6 +15,8 @@
     padding: 0.875rem 1rem;
     color: #f3f4f6;
     min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
 }
 
 .infographic-header {
@@ -34,6 +38,8 @@
 .infographic-meta {
     font-size: 0.8rem;
     color: #cbd5e1;
+    max-width: 100%;
+    overflow-wrap: anywhere;
 }
 
 .nf-pipeline {
