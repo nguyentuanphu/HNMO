@@ -46,5 +46,5 @@ test('autoPlayWindowV2: EN and VI labels contain all 5 approved tabs', () => {
   assert.equal(vi.tabs.advanced, 'Nâng cao');
   assert.equal(vi.tabs.presets, 'Mẫu lưu');
   assert.equal(en.tabs.combat, 'Combat');
-  assert.equal(en.tabs.presets, 'Saved sets');
+  assert.equal(en.tabs.presets, 'Presets');
 });

@@ -197,7 +197,7 @@ export function getAutoPlayV2Labels(locale: AutoPlayV2Locale) {
       recovery: 'Recovery',
       pickup: 'Pick up',
       advanced: 'Advanced',
-      presets: 'Saved sets',
+      presets: 'Presets',
     } as Record<AutoPlayV2TabId, string>,
     combat: {
       skillsHeading: 'Skills',
@@ -205,7 +205,7 @@ export function getAutoPlayV2Labels(locale: AutoPlayV2Locale) {
       slotSkill1: 'Skill 1',
       slotSkill2: 'Skill 2',
       slotBuff: 'Buff',
-      autoPickBest: 'Auto-pick best skill',
+      autoPickBest: 'Auto-pick best skills',
       rangeHeading: 'Range',
       huntingRange: 'Hunting range',
       tilesUnit: 'tiles',
