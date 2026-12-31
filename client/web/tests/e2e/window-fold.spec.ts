@@ -61,11 +61,13 @@ for (const season of ['s6', 's9', 'classic', 'arena']) {
       expect(size.height).toBeGreaterThanOrEqual(44);
       expect((await button(page).textContent())?.trim()).toBe('');
       await expect(button(page)).toHaveAttribute('aria-label', /Hide windows|Thu cửa sổ/);
+      await expect(button(page)).toHaveClass(/\bpointing-right\b/);
       const before = await bagHost(page).evaluate((host) => { host.dataset.same = 'yes'; return host.shadowRoot!.textContent; });
 
       await button(page).tap();
       await expect(bag(page)).toBeHidden();
       await expect(button(page)).toHaveAttribute('aria-label', /Show windows|Mở cửa sổ/);
+      await expect(button(page)).toHaveClass(/\bpointing-left\b/);
       await expect(page.locator('#touchFight .fight')).toBeVisible();
       await page.waitForTimeout(100);
       // After folding, the arrow must NOT touch any visible HUD button once the HUD returns.

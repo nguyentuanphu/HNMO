@@ -66,6 +66,9 @@ const CSS = `
   padding: 0; font: 600 12px system-ui, sans-serif; white-space: nowrap; touch-action: manipulation; cursor: pointer; }
 #windowFold.shown { display: flex; }
 #windowFold.settling { visibility: hidden; }
+#windowFold svg, #windowFold img { transition: transform 120ms ease; }
+#windowFold.pointing-right svg, #windowFold.pointing-right img { transform: rotate(-90deg); }
+#windowFold.pointing-left svg, #windowFold.pointing-left img { transform: rotate(-90deg); }
 #windowFold .words { display: none; }
 `;
 const MARGIN = 6;
@@ -279,6 +282,8 @@ function refresh(): void {
   if (button.dataset.text !== text) {
     button.dataset.text = text;
     button.replaceChildren(touchIcon(away ? 'up' : 'down'));
+    button.classList.toggle('pointing-left', away);
+    button.classList.toggle('pointing-right', !away);
     button.setAttribute('aria-label', text);
     button.title = text;
     if (!away) delete button.dataset.placed;
