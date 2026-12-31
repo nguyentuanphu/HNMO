@@ -74,13 +74,13 @@ internal sealed class HostBlockPostgresTests
         using (var ctx = provider.CreateNewPlayerContext(null!))
         {
             var account = ctx.CreateNew<Account>();
-            account.LoginName = "hubblock_user";
+            account.LoginName = "hb_user";
             account.PasswordHash = "hash";
             account.WCoinC = 1234;
             account.GoblinPoints = 567;
 
             var character = ctx.CreateNew<Character>();
-            character.Name = "HubBlockHero";
+            character.Name = "HbHero";
             character.Experience = 987654;
             account.Characters.Add(character);
             await ctx.SaveChangesAsync().ConfigureAwait(false);
@@ -95,8 +95,8 @@ internal sealed class HostBlockPostgresTests
         gameServer.Setup(s => s.ShutdownAsync()).Returns(async () =>
         {
             using var saveCtx = provider.CreateNewPlayerContext(null!);
-            var acc = (await saveCtx.GetAsync<Account>().ConfigureAwait(false)).First(a => a.LoginName == "hubblock_user");
-            var ch = acc.Characters.First(c => c.Name == "HubBlockHero");
+            var acc = (await saveCtx.GetAsync<Account>().ConfigureAwait(false)).First(a => a.LoginName == "hb_user");
+            var ch = acc.Characters.First(c => c.Name == "HbHero");
             acc.WCoinC += 100;
             ch.Experience += 500;
             await saveCtx.SaveChangesAsync().ConfigureAwait(false);
@@ -130,9 +130,9 @@ internal sealed class HostBlockPostgresTests
         Assert.That(coordinator.State, Is.EqualTo(HostBlockState.StoppedBlocked));
 
         using var verifyCtx = provider.CreateNewPlayerContext(null!);
-        var savedAcc = (await verifyCtx.GetAsync<Account>().ConfigureAwait(false)).FirstOrDefault(a => a.LoginName == "hubblock_user");
+        var savedAcc = (await verifyCtx.GetAsync<Account>().ConfigureAwait(false)).FirstOrDefault(a => a.LoginName == "hb_user");
         Assert.That(savedAcc, Is.Not.Null);
-        var savedChar = savedAcc!.Characters.FirstOrDefault(c => c.Name == "HubBlockHero");
+        var savedChar = savedAcc!.Characters.FirstOrDefault(c => c.Name == "HbHero");
         Assert.That(savedChar, Is.Not.Null);
         Assert.That(savedAcc.WCoinC, Is.EqualTo(1334));
         Assert.That(savedAcc.GoblinPoints, Is.EqualTo(567));
