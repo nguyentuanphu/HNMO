@@ -113,8 +113,8 @@ export function loginResultMessage(code: number): string {
   }
   if (code === LOGIN_NO_CHARGE_INFO) {
     return vi
-      ? 'Cụm này chỉ dành cho thành viên VIP.'
-      : 'This realm is for VIP members only.';
+      ? 'Season này chỉ dành cho thành viên VIP.'
+      : 'This season is for VIP members only.';
   }
   if (code === LOGIN_SUBSCRIPTION_OVER) {
     return vi

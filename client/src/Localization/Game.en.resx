@@ -7456,7 +7456,7 @@
     <value>Choose the package you want to give.</value>
   </data>
   <data name="The host website is not available." xml:space="preserve">
-    <value>The host website is not available.</value>
+    <value>The website is not available right now.</value>
   </data>
   <data name="Item: %s" xml:space="preserve">
     <value>Item: %s</value>
@@ -9886,7 +9886,7 @@
     <value>This account is blocked for some time. Please try again later.</value>
   </data>
   <data name="Cannot connect to the server at" xml:space="preserve">
-    <value>Cannot connect to %s:%d. The server may be offline.</value>
+    <value>Cannot connect right now. Please try again later.</value>
   </data>
   <data name="Credits" xml:space="preserve">
     <value>Credits</value>

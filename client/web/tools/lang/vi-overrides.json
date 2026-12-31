@@ -7998,7 +7998,6 @@
   "Mana: %s/%s": "Mana: %s/%s",
   "Map %s": "Bản đồ %s",
   "Master EXP achievement %s": "Thành tích EXP bậc thầy %s",
-  "No answer from the server (packet %s%s).": "Không có câu trả lời từ máy chủ (gói %s%s).",
   "Only characters over level %s can enter.": "Chỉ nhân vật trên cấp %s mới được vào.",
   "Potion %s": "Thuốc %s",
   "Quest progress entry missing for index 0x%s": "Thiếu mục tiến trình nhiệm vụ cho chỉ mục 0x%s",
@@ -8014,7 +8013,6 @@
   "The server didn't create %s: the name may be taken or not allowed, or the class isn't unlocked yet.": "Máy chủ chưa tạo %s: tên có thể đã được sử dụng hoặc không được phép hoặc lớp chưa được mở khóa.",
   "This function is not supported in the %s Item Shop.": "Chức năng này không được hỗ trợ trong Cửa hàng Vật phẩm %s.",
   "Unknown monster %s": "Quái vật không xác định %s",
-  "Unknown packet %s.%s": "Gói không xác định %s.%s",
   "Welcome to %s.": "Chào mừng đến với %s.",
   "Welcome to %s. Try /move devias or /move noria.": "Chào mừng đến với %s. Hãy thử /move devias hoặc /move noria.",
   "Writing %s fields is not supported": "Việc ghi các trường %s không được hỗ trợ",
@@ -8853,7 +8851,6 @@
   "Claiming...": "Đang nhận...",
   "No unclaimed rewards in this storage.": "Chưa có phần thưởng nào trong ngăn này.",
   "The Gremory Case could not be loaded.": "Không thể tải Kho Thưởng Gremory.",
-  "No answer from the server. Check the list and try again.": "Máy chủ không trả lời. Hãy xem lại danh sách và thử lại.",
   "The reward could not be claimed.": "Không nhận được phần thưởng.",
   "No expiry": "Không giới hạn",
   "Expired": "Đã hết hạn",
@@ -8933,5 +8930,10 @@
   "Defense (rate): %d (%d +%d)": "Phòng thủ (tỉ lệ): %d (%d +%d)",
   "Defense (rate): %d (%d)": "Phòng thủ (tỉ lệ): %d (%d)",
   "EXP: %d / %d": "Kinh nghiệm: %d / %d",
-  "Mute / Unmute sound": "Bật / Tắt âm thanh"
+  "Mute / Unmute sound": "Bật / Tắt âm thanh",
+  "No answer yet. Check the list and try again.": "Chưa nhận được phản hồi. Hãy xem lại danh sách và thử lại.",
+  "Can't connect right now. Try again.": "Không kết nối được. Hãy thử lại.",
+  "This season is full right now. Please try again later.": "Season này hiện đang đầy. Vui lòng thử lại sau.",
+  "The website is not available right now.": "Hiện không mở được trang thông tin.",
+  "Cannot connect right now. Please try again later.": "Không thể kết nối lúc này. Vui lòng thử lại sau."
 }
