@@ -213,11 +213,17 @@ export type UseDecision = 'use' | 'handled' | 'continue';
 
 const between = (type: number, first: number, last: number) => type >= first && type <= last;
 
+// IsSealOrCharm: seals, auras and the other items whose effect starts by using them, and the charms, which work in the
+// bag (the server says so). Some of them have a ring slot in the item data, but nobody can wear them.
+const isSealOrCharm = (type: number): boolean => between(type, HELPER + 43, HELPER + 45) || type === HELPER + 62 || type === HELPER + 63
+  || between(type, HELPER + 93, HELPER + 95) || type === HELPER + 104 || type === HELPER + 105 || between(type, HELPER + 128, HELPER + 134)
+  || type === POTION + 140;
+
 // CInventoryActionController::TryConsumeItem, for the items that are used at once. Fruits, reset
 // fruits, event tickets and talismans that open a dialog first come with their windows.
 export function consumeDecision(item: Item, context: UseContext): UseDecision {
   const type = typeOf(item);
-  if (type === ItemKind.TOWN_PORTAL_SCROLL || type === ItemKind.MAGIC_BACKPACK || type === ItemKind.VAULT_EXPANSION_CERTIFICATE) return 'use';
+  if (isSealOrCharm(type) || type === ItemKind.TOWN_PORTAL_SCROLL || type === ItemKind.MAGIC_BACKPACK || type === ItemKind.VAULT_EXPANSION_CERTIFICATE) return 'use';
   if (type === HELPER + 15 || between(type, HELPER + 54, HELPER + 58) || type === HELPER + 66) return 'handled';
   const isPotion = between(type, ItemKind.APPLE, ItemKind.ALE) || between(type, ItemKind.SMALL_SHIELD_POTION, ItemKind.LARGE_COMPLEX_POTION);
   if (isPotion || (type === ItemKind.REMEDY_OF_LOVE && item.level === 0)
@@ -234,16 +240,12 @@ export function consumeDecision(item: Item, context: UseContext): UseDecision {
     if (context.safeZone) { context.message("Can't be used in the safe zone."); return 'handled'; }
     return 'use';
   }
-  if (type === ItemKind.LIFE_STONE) return item.level === 0 || item.level === 1 ? 'use' : 'handled';
-  // Skill scrolls, orbs and crystals: learnt when the level, energy and strength are enough.
+  if (type === ItemKind.LIFE_STONE) return 'use';
+  // Skill scrolls, orbs and crystals: the server learns them, or tells what is missing.
   const group = item.group;
   const isSkillBook = group === 15 || between(type, WING + 7, WING + 14) || between(type, WING + 16, WING + 19)
     || type === WING + 20 || between(type, WING + 21, WING + 24) || type === WING + 35 || between(type, WING + 44, WING + 48);
-  if (isSkillBook) {
-    const requirements = itemDefinition(item.group, item.number)?.requirements ?? {};
-    if (context.level >= (requirements.level ?? 0) && context.energy >= (requirements.energy ?? 0) && context.strength >= (requirements.strength ?? 0)) return 'use';
-    return 'handled';
-  }
+  if (isSkillBook) return 'use';
   if (isKnownWithDialog(type)) return 'handled';
   return 'continue';
 }
@@ -432,10 +434,11 @@ export function rightClickBagItem(slot: number, item: Item, context: RightClickC
   const equipSlot = equipSlotFor(item, inventory.items, context.classIndex);
   if (typeof equipSlot === 'number') { inventory.move(Storage.INVENTORY, slot, Storage.INVENTORY, equipSlot); return; }
   if (equipSlot === null) return; // wearable, but its slots are taken
+  // Can't be worn or put on the ground: the server uses it, or tells what it's for.
+  if (itemDefinition(item.group, item.number)?.droppable === false) { context.user.use(slot); return; }
   const cell = context.heroCell();
   if (!cell) return;
   if (isHighValue(item)) { context.message('You are not allowed to drop this expensive item.'); return; }
-  if (itemDefinition(item.group, item.number)?.droppable === false) { context.message('This item cannot be dropped.'); return; }
   inventory.dropToGround(slot, cell);
 }
 

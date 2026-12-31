@@ -1335,7 +1335,7 @@
     <value>von</value>
   </data>
   <data name="Obtained %d Exp" xml:space="preserve">
-    <value>%d Erfahrung erhalten</value>
+    <value>%llu Erfahrung erhalten</value>
   </data>
   <data name="Hero" xml:space="preserve">
     <value>Held</value>
@@ -4719,7 +4719,7 @@
     <value>Meisterfähigkeitsbaum (A)</value>
   </data>
   <data name="Master EXP achievement %d" xml:space="preserve">
-    <value>Master-Erfahrung %d</value>
+    <value>Master-Erfahrung %llu</value>
   </data>
   <data name="Peace: %d" xml:space="preserve">
     <value>Frieden: %d</value>

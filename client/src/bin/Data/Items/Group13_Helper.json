@@ -5446,8 +5446,8 @@
           "color": "blue"
         },
         {
-          "text": "@attackRateAndDefenseRateIncrease",
-          "when": ["durability"]
+          "text": "@onlyMasterExperience",
+          "color": "yellow"
         }
       ],
       "groundLabels": [{"style": "seal"}],
@@ -5489,6 +5489,10 @@
         {
           "text": "@warpCommandWindow",
           "color": "blue"
+        },
+        {
+          "text": "@onlyMasterExperience",
+          "color": "yellow"
         }
       ],
       "tooltipLayout": "noClassLines",

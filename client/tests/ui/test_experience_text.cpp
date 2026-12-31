@@ -28,6 +28,26 @@ TEST_CASE("experience text shows both 64-bit values in every locale [ui][i18n]")
         CHECK(std::wcsstr(text, L"5000000000") != nullptr);
         // glibc reads MSVC's %I64d as a 64-character field width; the text must stay compact.
         CHECK(std::wcsstr(text, L"   ") == nullptr);
+
+        wchar_t gainedText[128] = {};
+        const int gainedWritten =
+            mu_swprintf(gainedText, I18N::Game::ObtainedDExp, static_cast<unsigned long long>(2147483648ULL));
+        CHECK(gainedWritten > 0);
+        CHECK(std::wcsstr(gainedText, L"2147483648") != nullptr);
+        CHECK(std::wcsstr(gainedText, L"-2147483648") == nullptr);
+
+        wchar_t masterText[128] = {};
+        const int masterWritten =
+            mu_swprintf(masterText, I18N::Game::MasterEXPAchievementD, static_cast<unsigned long long>(5000000000ULL));
+        CHECK(masterWritten > 0);
+        CHECK(std::wcsstr(masterText, L"5000000000") != nullptr);
+        CHECK(std::wcsstr(masterText, L"-") != masterText);
+        // Check no minus sign before a digit (e.g., German keeps "Master-Erfahrung %llu").
+        for (const wchar_t* p = masterText; *p != L'\0'; ++p)
+        {
+            if (*p == L'-')
+                CHECK((p[1] < L'0' || p[1] > L'9'));
+        }
     }
     I18N::SetLocale(previousLocale.c_str());
     std::setlocale(LC_ALL, previousProcessLocale.c_str());

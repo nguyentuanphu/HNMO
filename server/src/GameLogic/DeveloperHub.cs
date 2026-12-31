@@ -520,9 +520,6 @@ public static partial class DeveloperHub
 
                     if (!fileExists)
                     {
-                        var key = StateKeyOf(file);
-                        LastVerifiedKillsByStore.Remove(key);
-                        LastVerifiedPoliciesByStore.Remove(key);
                         state = new DeveloperHubState();
                     }
                     else
