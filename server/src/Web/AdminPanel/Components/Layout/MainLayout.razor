@@ -198,7 +198,9 @@
 
     private HNMO.Security.Core.SeasonSwitchEntry? ActiveHostBlock =>
         HNMO.GameLogic.HostBlockCoordinator.Shared.ActiveBlock
-        ?? HNMO.Integrity.BridgeRuntimeFeaturePolicy.GetActiveHostBlock();
+        ?? HNMO.Integrity.BridgeRuntimeFeaturePolicy.GetActiveHostBlock(
+            HNMO.Web.AdminPanel.Auth.HostAccountReadyMarker.ResolveSaveDir(this.ServiceProvider)
+            ?? HNMO.GameLogic.PlugIns.HnmoSaveFolder.Default.Directory);
 
     private bool IsHostBlocked =>
         HNMO.GameLogic.HostBlockCoordinator.Shared.IsBlocked
@@ -384,7 +386,7 @@
                         <p class="mb-2"><strong>@L("Reason:", "Lý do:")</strong> <span id="hub-host-block-reason">@reasonText</span></p>
                         <p class="mb-3"><strong>@L("How to reach the developer:", "Liên hệ nhà phát triển:")</strong> <span id="hub-host-block-contact">@contactText</span></p>
                         <div class="d-flex flex-wrap gap-2">
-                            <a class="btn btn-primary" id="hub-block-download-backup" href="/admin/backup" download>@L("Download backup", "Tải bản sao lưu")</a>
+                            <a class="btn btn-primary" id="hub-block-download-backup" href="/admin/backup?includeAccounts=true" download>@L("Download backup", "Tải bản sao lưu")</a>
                             <button type="button"
                                     class="btn btn-outline-secondary"
                                     id="hub-block-create-backup"

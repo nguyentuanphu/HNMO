@@ -4,6 +4,8 @@
 
 namespace HNMO.Startup;
 
+using System.IO;
+using System.Text.Json;
 using System.Threading;
 using HNMO.GameLogic;
 using HNMO.Interfaces;
@@ -45,7 +47,11 @@ internal sealed class HostBlockHostedService(IServiceProvider services, ILogger<
             },
             logger: logger);
         HostBlockCoordinator.Shared.EnsureSubscribed();
-        HostBlockCoordinator.Shared.EvaluatePolicy(DeveloperHub.EvaluateFeaturePolicy(), immediateStopIfBlocked: true);
+        var persistedStartedUtc = TryReadPersistedStartedUtc();
+        HostBlockCoordinator.Shared.EvaluatePolicy(
+            DeveloperHub.EvaluateFeaturePolicy(),
+            immediateStopIfBlocked: persistedStartedUtc is null,
+            persistedStartedUtc: persistedStartedUtc);
 
         this._pollCts = new CancellationTokenSource();
         var token = this._pollCts.Token;
@@ -65,6 +71,32 @@ internal sealed class HostBlockHostedService(IServiceProvider services, ILogger<
         }, CancellationToken.None);
 
         return Task.CompletedTask;
+    }
+
+    private static DateTimeOffset? TryReadPersistedStartedUtc()
+    {
+        try
+        {
+            var dir = Path.GetDirectoryName(DeveloperHub.StateFile);
+            var path = Path.Combine(string.IsNullOrWhiteSpace(dir) ? Path.Combine(AppContext.BaseDirectory, "save") : dir, "host-block-state.json");
+            if (!File.Exists(path))
+            {
+                return null;
+            }
+
+            using var doc = JsonDocument.Parse(File.ReadAllText(path));
+            if (doc.RootElement.TryGetProperty("StartedUtc", out var prop)
+                && prop.ValueKind == JsonValueKind.String
+                && DateTimeOffset.TryParse(prop.GetString(), out var parsed))
+            {
+                return parsed;
+            }
+        }
+        catch
+        {
+        }
+
+        return null;
     }
 
     /// <inheritdoc />

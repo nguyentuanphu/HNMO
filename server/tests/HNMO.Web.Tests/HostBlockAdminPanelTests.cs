@@ -29,7 +29,7 @@ public sealed class HostBlockAdminPanelTests
         Assert.That(markup, Does.Contain("id=\"hub-host-block-panel\""));
         Assert.That(markup, Does.Contain("id=\"hub-host-block-reason\""));
         Assert.That(markup, Does.Contain("id=\"hub-host-block-contact\""));
-        Assert.That(markup, Does.Contain("id=\"hub-block-download-backup\" href=\"/admin/backup\" download"));
+        Assert.That(markup, Does.Contain("id=\"hub-block-download-backup\" href=\"/admin/backup?includeAccounts=true\" download"));
         Assert.That(markup, Does.Contain("id=\"hub-block-create-backup\""));
     }
 
