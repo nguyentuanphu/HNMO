@@ -87,11 +87,19 @@ public static class EmptySchemaRecoveryEvaluator
 
         try
         {
+            // These two small tables answer it for every host whose first start ended. Players are not read then:
+            // GetAsync loads each account with all its characters and items, which takes long and fails when two storages
+            // hold the same kind of item.
+            var clientDefs = (await context.GetAsync<GameClientDefinition>().ConfigureAwait(false)).Count();
+            var updateStates = (await context.GetAsync<ConfigurationUpdateState>().ConfigureAwait(false)).Count();
+            if (clientDefs > 0 || updateStates > 0)
+            {
+                return Evaluate(new EmptySchemaRowCounts(0, 0, 0, clientDefs, updateStates));
+            }
+
             var accounts = (await context.GetAsync<Account>().ConfigureAwait(false)).Count();
             var characters = (await context.GetAsync<Character>().ConfigureAwait(false)).Count();
             var configs = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).Count();
-            var clientDefs = (await context.GetAsync<GameClientDefinition>().ConfigureAwait(false)).Count();
-            var updateStates = (await context.GetAsync<ConfigurationUpdateState>().ConfigureAwait(false)).Count();
 
             return Evaluate(new EmptySchemaRowCounts(accounts, characters, configs, clientDefs, updateStates));
         }

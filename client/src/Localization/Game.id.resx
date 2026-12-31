@@ -1315,7 +1315,7 @@
     <value>Dari</value>
   </data>
   <data name="Obtained %d Exp" xml:space="preserve">
-    <value>Memperoleh %d Exp</value>
+    <value>Memperoleh %llu Exp</value>
   </data>
   <data name="Hero" xml:space="preserve">
     <value>Pahlawan</value>
@@ -4699,7 +4699,7 @@
     <value>Pohon keterampilan master (A)</value>
   </data>
   <data name="Master EXP achievement %d" xml:space="preserve">
-    <value>Pencapaian Master EXP %d</value>
+    <value>Pencapaian Master EXP %llu</value>
   </data>
   <data name="Peace: %d" xml:space="preserve">
     <value>Perdamaian: %d</value>

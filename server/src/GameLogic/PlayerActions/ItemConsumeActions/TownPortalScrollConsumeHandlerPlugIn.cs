@@ -28,17 +28,24 @@ public class TownPortalScrollConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
     /// <inheritdoc />
     public override async ValueTask<bool> ConsumeItemAsync(Player player, Item item, Item? targetItem, FruitUsage fruitUsage)
     {
-        if (await base.ConsumeItemAsync(player, item, targetItem, fruitUsage).ConfigureAwait(false))
+        if (!this.CheckPreconditions(player, item))
         {
-            var targetMapDef = player.GameContext.Configuration.GetActiveSpawnMap(player.CurrentMap!.Definition.SafezoneMap, player.SelectedCharacter!.CharacterClass!.HomeMap);
-            if (targetMapDef is { }
-                && await player.GameContext.GetMapAsync((ushort)targetMapDef.Number).ConfigureAwait(false) is { SafeZoneSpawnGate: { } spawnGate })
-            {
-                await player.WarpToAsync(spawnGate).ConfigureAwait(false);
-                return true;
-            }
+            return false;
         }
 
-        return false;
+        // The town is looked up first: without one, the scroll is kept.
+        var targetMapDef = player.CurrentMap is { } currentMap
+            ? player.GameContext.Configuration.GetActiveSpawnMap(currentMap.Definition.SafezoneMap, player.SelectedCharacter!.CharacterClass!.HomeMap)
+            : null;
+        if (targetMapDef is null
+            || await player.GameContext.GetMapAsync((ushort)targetMapDef.Number).ConfigureAwait(false) is not { SafeZoneSpawnGate: { } spawnGate })
+        {
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.MapIsNotActive)).ConfigureAwait(false);
+            return false;
+        }
+
+        await this.ConsumeSourceItemAsync(player, item).ConfigureAwait(false);
+        await player.WarpToAsync(spawnGate).ConfigureAwait(false);
+        return true;
     }
 }

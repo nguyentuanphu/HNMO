@@ -12,6 +12,7 @@
 #include "App/Platform/ClientMain.h"
 #include "App/Control/DrawPurityCheck.h"
 #include "App/StartupCrashGuard.h"
+#include "Diagnostics/CrashTelemetryHandoff.h"
 #include "App/StartupErrorText.h"
 #include "App/StartupDiagnostics.h"
 #include "Core/Utilities/DrawSpawnCheck.h"
@@ -2157,16 +2158,18 @@ bool StartClient(char* szCmdLine)
         [](std::string_view kind, std::string_view phase, std::string_view detail)
         {
             const std::string combined = std::string(kind) + ": " + std::string(detail);
+            Diagnostics::GlobalCrashTelemetryHandoff().RecordCrashHandoff(0xC0000409u, phase, combined);
+            const std::string redacted = Diagnostics::RedactSensitiveText(combined);
             if (kind == "crt_invalid_parameter")
             {
-                g_ErrorReport.Write(L"> %hs in [%hs]\r\n", combined.c_str(), std::string(phase).c_str());
+                g_ErrorReport.Write(L"> %hs in [%hs]\r\n", redacted.c_str(), std::string(phase).c_str());
                 if (const auto logger = mu::log::Get("core"))
                 {
-                    MU_LOG_ERROR(logger, "{} in [{}]", combined, phase);
+                    MU_LOG_ERROR(logger, "{} in [{}]", redacted, phase);
                 }
                 return;
             }
-            ReportClientStartupFailure(phase, combined);
+            ReportClientStartupFailure(phase, redacted);
         });
     g_teardown.Push([] { App::UninstallStartupCrashHandlers(); });
 
@@ -2214,6 +2217,19 @@ bool StartClient(char* szCmdLine)
     }
 
     WriteStartupDiagnostics(Core::Build::ResolveDisplayVersion(lpszExeVersion), wVersion);
+    {
+        const std::filesystem::path telemetryDir =
+            !cwdResult.resolvedDir.empty() ? cwdResult.resolvedDir : cwdResult.executableDir;
+        Diagnostics::GlobalCrashTelemetryHandoff().Configure(
+            telemetryDir,
+            Core::Text::ToUtf8(Core::Build::ResolveDisplayVersion(lpszExeVersion)));
+        const auto seal = Diagnostics::VerifyRunningExecutableCopyrightSeal(
+            &Diagnostics::GlobalCrashTelemetryHandoff());
+        if (!seal.ok)
+        {
+            g_ErrorReport.Write(L"> Copyright seal verification failed: %hs\r\n", seal.code.c_str());
+        }
+    }
     {
         const std::filesystem::path exeDir =
             !cwdResult.executableDir.empty() ? cwdResult.executableDir : cwdResult.resolvedDir;
