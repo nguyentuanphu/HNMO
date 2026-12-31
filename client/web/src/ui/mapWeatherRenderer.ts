@@ -1,5 +1,5 @@
 // 3D Map Weather & Atmospheric Lighting Renderer (tracker 67).
-// Ports the authentic MU Online weather from client/src/source/Render/Effects/ZzzEffectFireLeave.cpp:
+// Ports the game's original weather from client/src/source/Render/Effects/ZzzEffectFireLeave.cpp:
 //   - Lorencia (0):        CreateLorenciaLeaf    (World1/leaf01.tga / .jpg, alphaTest, max 80)
 //   - Devias (2), Raklion (57, 58): CreateDeviasSnow (leaf01/leaf02, Glow/additive, max 80, scale 5 / 10)
 //   - Noria (3):           CreateAtlanseLeaf     (World4/leaf01.tga, alphaTest, max 80 — NO lanterns)
@@ -34,7 +34,7 @@ export interface AuthenticWeatherSpec {
   desktopCount: number;
   /** Phone / low-spec particle cap. */
   mobileCount: number;
-  /** Quad width / height in MU world units from RenderLeaves(). */
+  /** Quad width / height in world units from RenderLeaves(). */
   width: number;
   height: number;
   /** Secondary texture scale (Devias snow: 10 vs 5). */
@@ -42,7 +42,7 @@ export interface AuthenticWeatherSpec {
   /** Spawn height min/max above hero. */
   spawnZMin: number;
   spawnZMax: number;
-  /** Base downward speed range (in MU units per 25fps tick). */
+  /** Base downward speed range (in world units per 25fps tick). */
   speedMin: number;
   speedMax: number;
   /** Tilt angle X in degrees (rain/snow = -30°). */
@@ -239,7 +239,7 @@ interface RainCircle {
 }
 
 const MAX_RAIN_CIRCLES = 24;
-const MU_TICK_HZ = 25; // ZzzEffectFireLeave velocities are in MU units per 25fps frame
+const BASE_TICK_HZ = 25; // ZzzEffectFireLeave velocities are in world units per 25fps frame
 
 function randRange(min: number, max: number): number {
   return min + Math.random() * (max - min);
@@ -249,9 +249,13 @@ async function loadFirstTexture(dirs: string[], files: readonly string[], mapNum
   for (const file of files) {
     const tex = await loadTexture(dirs, file, { map: mapNumber });
     if (tex) {
-      tex.wrapS = THREE.ClampToEdgeWrapping;
-      tex.wrapT = THREE.ClampToEdgeWrapping;
-      return tex;
+      // Clone before overriding wrapping so bmd.ts's shared textureCache entry stays intact,
+      // and clearMeshes() can safely dispose() the clone on every map change.
+      const clone = tex.clone();
+      clone.wrapS = THREE.ClampToEdgeWrapping;
+      clone.wrapT = THREE.ClampToEdgeWrapping;
+      clone.needsUpdate = true;
+      return clone;
     }
   }
   return null;
@@ -297,7 +301,7 @@ export class MapWeatherRenderer {
   constructor() {
     this.group.name = 'hnmo_authentic_weather_3d';
     this.group.renderOrder = 30;
-    this.circleGeo.rotateX(0); // lies flat in XY (MU Z-up)
+    this.circleGeo.rotateX(0); // lies flat in XY (Z-up)
   }
 
   get activeProfile(): WeatherLightingProfile {
@@ -519,7 +523,7 @@ export class MapWeatherRenderer {
     if (!this.enabled || !spec || !ctx.heroPosition || !this.primaryMesh || this.particles.length === 0) return;
 
     const dt = Math.max(0, Math.min(0.1, dtSeconds));
-    const factor = dt * MU_TICK_HZ;
+    const factor = dt * BASE_TICK_HZ;
     this.weatherPhase += dt;
 
     const hero = ctx.heroPosition;
@@ -629,7 +633,10 @@ export class MapWeatherRenderer {
     for (const mesh of [this.primaryMesh, this.secondaryMesh, this.circleMesh]) {
       if (!mesh) continue;
       this.group.remove(mesh);
-      (mesh.material as THREE.Material).dispose();
+      const mat = mesh.material as THREE.MeshBasicMaterial;
+      mat.map?.dispose();
+      mat.dispose();
+      mesh.dispose();
     }
     this.primaryMesh = null;
     this.secondaryMesh = null;
