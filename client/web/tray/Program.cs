@@ -852,14 +852,14 @@ internal sealed class TrayAppContext : ApplicationContext
                 else if (proc.ExitCode != 0)
                 {
                     var culture = new System.Globalization.CultureInfo(this.Settings.Language);
-                    var (text, logName) = TrayState.StoppedMessage(proc.ExitCode, TrayState.ReadStartError(this._rootDir, this._processStartedUtc, culture), culture);
+                    var reason = TrayState.ReadStartError(this._rootDir, this._processStartedUtc, culture);
+                    var (text, logName) = TrayState.StoppedMessage(proc.ExitCode, reason, culture);
                     var logFile = Path.Combine(this._rootDir, "save", "logs", logName);
-                    var answer = MessageBox.Show(
-                        text,
-                        "HNMO",
-                        MessageBoxButtons.YesNo,
-                        MessageBoxIcon.Warning);
-                    if (answer == DialogResult.Yes && File.Exists(logFile))
+                    if (!File.Exists(logFile))
+                    {
+                        MessageBox.Show(TrayState.StoppedWithoutLogMessage(proc.ExitCode, reason, culture), "HNMO", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    }
+                    else if (MessageBox.Show(text, "HNMO", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
                     {
                         Process.Start(new ProcessStartInfo("notepad.exe", logFile) { UseShellExecute = true });
                     }
