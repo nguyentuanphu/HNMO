@@ -300,9 +300,10 @@ public class LoginAction
         var loginName = account.LoginName;
         var places = player.GameContext.LicensedPlaces;
         CancellationTokenSource? heartbeatCts = null;
+        Task? heartbeatTask = null;
         if (crossSeasonRealm is not null)
         {
-            heartbeatCts = StartCrossSeasonHeartbeat(sharedStore!, loginName, crossSeasonRealm, server.Id, player.GameContext.Clock, player.Logger);
+            (heartbeatCts, heartbeatTask) = StartCrossSeasonHeartbeat(sharedStore!, loginName, crossSeasonRealm, server.Id, player.GameContext.Clock, player.Logger);
         }
 
         async ValueTask LogOffAsync()
@@ -315,6 +316,22 @@ public class LoginAction
             if (heartbeatCts is not null)
             {
                 await heartbeatCts.CancelAsync().ConfigureAwait(false);
+                if (heartbeatTask is not null)
+                {
+                    try
+                    {
+#pragma warning disable VSTHRD003 // Heartbeat runs on Task.Run without a captured context and was cancelled above.
+                        await heartbeatTask.ConfigureAwait(false);
+#pragma warning restore VSTHRD003
+                    }
+#pragma warning disable CA1031 // Heartbeat task already logs its own failures; logoff must finish cleanly.
+                    catch (Exception ex)
+#pragma warning restore CA1031
+                    {
+                        player.Logger.LogWarning(ex, "Cross-season heartbeat task faulted during logoff for {LoginName} in {Realm}.", loginName, crossSeasonRealm);
+                    }
+                }
+
                 heartbeatCts.Dispose();
             }
 
@@ -510,7 +527,7 @@ public class LoginAction
         }
     }
 
-    private static CancellationTokenSource StartCrossSeasonHeartbeat(
+    private static (CancellationTokenSource Cts, Task Task) StartCrossSeasonHeartbeat(
         ISharedAccountStore sharedStore,
         string loginName,
         string season,
@@ -520,7 +537,7 @@ public class LoginAction
     {
         var cts = new CancellationTokenSource();
         var token = cts.Token;
-        _ = Task.Run(async () =>
+        var task = Task.Run(async () =>
         {
             using var timer = new PeriodicTimer(ActiveCrossSeasonSession.HeartbeatInterval);
             try
@@ -547,11 +564,13 @@ public class LoginAction
             {
             }
         });
-        return cts;
+        return (cts, task);
     }
 
     private static async ValueTask<LoginResult?> CheckPendingSaveSettlementAsync(Player player, string loginName, string? languageIsoCode, ISharedAccountStore? sharedStore)
     {
+        var nowUtc = player.GameContext.Clock.UtcNow;
+        var hasLocalWait = PendingCoinSaveGuard.TryGetRemainingWait(loginName, nowUtc, out var remaining);
         if (sharedStore is not null)
         {
             bool hasOpenPrepared;
@@ -569,14 +588,34 @@ public class LoginAction
 
             if (hasOpenPrepared)
             {
-                var waitSeconds = Math.Max(1, (int)Math.Ceiling(PendingCoinSaveGuard.WaitDuration.TotalSeconds));
+                var openRemaining = remaining;
+                if (!hasLocalWait)
+                {
+                    DateTime? oldestCreatedUtc = null;
+                    try
+                    {
+                        oldestCreatedUtc = await sharedStore.GetOldestPendingPreparedTransactionUtcAsync(loginName).ConfigureAwait(false);
+                    }
+#pragma warning disable CA1031 // Fall back to the configured wait duration when timestamp lookup fails.
+                    catch (Exception ex)
+#pragma warning restore CA1031
+                    {
+                        player.Logger.LogWarning(ex, "Could not read oldest unsettled transaction timestamp for {LoginName}.", loginName);
+                    }
+
+                    openRemaining = oldestCreatedUtc is { } created
+                        ? (created.ToUniversalTime() + PendingCoinSaveGuard.WaitDuration) - nowUtc.ToUniversalTime()
+                        : PendingCoinSaveGuard.WaitDuration;
+                }
+
+                var waitSeconds = Math.Max(1, (int)Math.Ceiling(openRemaining.TotalSeconds));
                 var pendingText = FormatLoginMessage(nameof(PlayerMessage.AccountPendingSaveSettlement), languageIsoCode, waitSeconds);
                 await player.InvokeViewPlugInAsync<IShowMessagePlugIn>(x => x.ShowMessageAsync(pendingText, MessageType.BlueNormal)).ConfigureAwait(false);
                 return LoginResult.TemporaryBlocked;
             }
         }
 
-        if (!PendingCoinSaveGuard.TryGetRemainingWait(loginName, player.GameContext.Clock.UtcNow, out var remaining))
+        if (!hasLocalWait)
         {
             return null;
         }

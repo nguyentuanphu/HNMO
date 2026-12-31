@@ -126,4 +126,11 @@ public interface ISharedAccountStore
     /// <returns><c>true</c> if an unsettled prepared transaction exists for the account; otherwise <c>false</c>.</returns>
     ValueTask<bool> HasPendingPreparedTransactionAsync(string loginName, CancellationToken cancellationToken = default)
         => new(false);
+
+    /// <summary>Gets the oldest creation timestamp (UTC) of an open prepared shared-coin transaction for the account, if any.</summary>
+    /// <param name="loginName">The login name.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The oldest open prepared transaction timestamp in UTC; otherwise <c>null</c>.</returns>
+    ValueTask<DateTime?> GetOldestPendingPreparedTransactionUtcAsync(string loginName, CancellationToken cancellationToken = default)
+        => new((DateTime?)null);
 }

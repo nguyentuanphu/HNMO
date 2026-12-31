@@ -321,6 +321,32 @@ public sealed class InMemorySharedAccountStore : ICoordinatedSharedCoinStore
     }
 
     /// <inheritdoc />
+    public ValueTask<DateTime?> GetOldestPendingPreparedTransactionUtcAsync(string loginName, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (string.IsNullOrWhiteSpace(loginName))
+        {
+            return new((DateTime?)null);
+        }
+
+        var trimmedLogin = loginName.Trim();
+        lock (this._gate)
+        {
+            DateTime? oldest = null;
+            foreach (var record in this._prepared.Values)
+            {
+                if (string.Equals(record.LoginKey, trimmedLogin, StringComparison.OrdinalIgnoreCase)
+                    && (oldest is null || record.CreatedUtc < oldest.Value))
+                {
+                    oldest = record.CreatedUtc;
+                }
+            }
+
+            return new(oldest);
+        }
+    }
+
+    /// <inheritdoc />
     public ValueTask ReleaseCrossSeasonSessionAsync(
         string loginName,
         string season,
@@ -391,7 +417,7 @@ public sealed class InMemorySharedAccountStore : ICoordinatedSharedCoinStore
 
             var after = new CoinBalances((int)wc, (int)wp, (int)gp);
             this._accounts[key] = account with { Coins = after };
-            this._prepared[gid] = new PreparedRecord(key, change);
+            this._prepared[gid] = new PreparedRecord(key, change, DateTime.UtcNow);
 
             return new((PreparedCoinTransaction?)new PreparedCoinTransaction(
                 gid,
@@ -612,7 +638,7 @@ public sealed class InMemorySharedAccountStore : ICoordinatedSharedCoinStore
         public DateTime? AppliedAtUtc { get; set; }
     }
 
-    private sealed record PreparedRecord(string LoginKey, CoinBalances Delta);
+    private sealed record PreparedRecord(string LoginKey, CoinBalances Delta, DateTime CreatedUtc);
 
     private sealed class ReleaseAction(Action release) : IAsyncDisposable
     {

@@ -170,7 +170,7 @@ public static class SharedCoinCoordinator
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
                     if (player.PersistenceContext.LastSaveFailedBeforeCommit
-                        && await TryRollbackPreparedAsync(store, gid, player.Logger, CancellationToken.None).ConfigureAwait(false))
+                        && await TryRollbackPreparedAsync(store, gid, player.Logger).ConfigureAwait(false))
                     {
                         player.Logger.LogWarning("Local save was cancelled before commit for shared coin operation {Gid}; rolled back prepared transaction.", gid);
                         throw;
@@ -185,7 +185,7 @@ public static class SharedCoinCoordinator
                 catch (PersistenceConflictException exception)
                 {
                     player.Logger.LogError(exception, "Local save conflicted during shared coin operation {Gid}.", gid);
-                    if (!await TryRollbackPreparedAsync(store, gid, player.Logger, cancellationToken).ConfigureAwait(false))
+                    if (!await TryRollbackPreparedAsync(store, gid, player.Logger).ConfigureAwait(false))
                     {
                         player.Logger.LogError("Rollback failed after local conflict for {Gid}; treating outcome as indeterminate and blocking saves.", gid);
                         PendingCoinSaveGuard.RecordPending(account.LoginName, resolvedRealm, gid, player.GameContext.Clock.UtcNow);
@@ -203,7 +203,7 @@ public static class SharedCoinCoordinator
                 {
                     if (player.PersistenceContext.LastSaveFailedBeforeCommit)
                     {
-                        if (await TryRollbackPreparedAsync(store, gid, player.Logger, cancellationToken).ConfigureAwait(false))
+                        if (await TryRollbackPreparedAsync(store, gid, player.Logger).ConfigureAwait(false))
                         {
                             player.Logger.LogWarning(exception, "Local save failed before commit for shared coin operation {Gid}; rolled back prepared transaction and keeping player online.", gid);
                             return new(SharedCoinCommitOutcome.Refused, false, gid);
@@ -255,13 +255,13 @@ public static class SharedCoinCoordinator
 
                     case AssetCommitStatus.AlreadyCommitted:
                         player.PersistenceContext.AcceptChangesOfCommittedOperation();
-                        await TryRollbackPreparedAsync(store, gid, player.Logger, cancellationToken).ConfigureAwait(false);
+                        await TryRollbackPreparedAsync(store, gid, player.Logger).ConfigureAwait(false);
                         SetBaseline(account, CoinBalances.Of(account));
                         commitResult = new(SharedCoinCommitOutcome.AlreadyCommitted, true, gid);
                         break;
 
                     default:
-                        if (!await TryRollbackPreparedAsync(store, gid, player.Logger, cancellationToken).ConfigureAwait(false))
+                        if (!await TryRollbackPreparedAsync(store, gid, player.Logger).ConfigureAwait(false))
                         {
                             player.Logger.LogError("Rollback failed after refused local save for {Gid}; treating outcome as indeterminate and blocking saves.", gid);
                             PendingCoinSaveGuard.RecordPending(account.LoginName, resolvedRealm, gid, player.GameContext.Clock.UtcNow);
@@ -539,17 +539,12 @@ public static class SharedCoinCoordinator
     private static async ValueTask<bool> TryRollbackPreparedAsync(
         ICoordinatedSharedCoinStore store,
         string gid,
-        ILogger logger,
-        CancellationToken cancellationToken)
+        ILogger logger)
     {
         try
         {
-            await store.RollbackPreparedAsync(gid, cancellationToken).ConfigureAwait(false);
+            await store.RollbackPreparedAsync(gid, CancellationToken.None).ConfigureAwait(false);
             return true;
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
         }
 #pragma warning disable CA1031 // Caller treats a failed rollback as indeterminate and triggers recovery.
         catch (Exception exception)
