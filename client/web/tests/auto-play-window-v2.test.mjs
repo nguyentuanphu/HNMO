@@ -8,10 +8,10 @@ import {
   visibleTabs,
 } from '../public/js/ui/autoPlayWindowV2.js';
 
-test('autoPlayWindowV2: approved palettes match auto2.html for s6, s9, classic, arena', () => {
-  assert.equal(resolveAutoPlayPalette('s6').acc, '#e3a64f');
-  assert.equal(resolveAutoPlayPalette('s9').acc, '#e8894a');
-  assert.equal(resolveAutoPlayPalette('classic').acc, '#d4b05c');
+test('autoPlayWindowV2: approved palettes match auto-play.html for s6, s9, classic, arena', () => {
+  assert.equal(resolveAutoPlayPalette('s6').acc, '#6db7ee');
+  assert.equal(resolveAutoPlayPalette('s9').acc, '#ff7a4a');
+  assert.equal(resolveAutoPlayPalette('classic').acc, '#d9543f');
   assert.equal(resolveAutoPlayPalette('arena').key, 's6');
   assert.equal(AUTO_PLAY_V2_PALETTES.s9.head1, '#6e1a12');
 });

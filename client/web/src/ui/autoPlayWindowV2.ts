@@ -24,28 +24,28 @@ export interface AutoPlayV2Palette {
   on: string;
 }
 
-/** Exact owner-approved palettes from game-pictures/ui-110-autoplay-approved/auto2.html. */
+/** Exact owner-approved palettes from game-pictures/ui-110-windows-approved/auto-play.html. */
 export const AUTO_PLAY_V2_PALETTES: Record<AutoPlayV2PaletteKey, AutoPlayV2Palette> = {
   s6: {
     key: 's6',
     edge: '#8d9397',
     edge2: '#3a3f42',
     ink: '#eef0f1',
-    dim: '#a4abb0',
-    acc: '#e3a64f',
+    dim: '#e2e5e7',
+    acc: '#6db7ee',
     fill: '#15171a',
     fill2: '#1f2326',
-    head1: '#33383c',
-    head2: '#1a1d1f',
-    on: '#b8742a',
+    head1: '#33475a',
+    head2: '#141d26',
+    on: '#2f6390',
   },
   s9: {
     key: 's9',
     edge: '#8a6538',
     edge2: '#3d2817',
-    ink: '#f3e8d6',
-    dim: '#b09f88',
-    acc: '#e8894a',
+    ink: '#ffffff',
+    dim: '#e2e5e7',
+    acc: '#ff7a4a',
     fill: '#15100d',
     fill2: '#211812',
     head1: '#6e1a12',
@@ -54,16 +54,16 @@ export const AUTO_PLAY_V2_PALETTES: Record<AutoPlayV2PaletteKey, AutoPlayV2Palet
   },
   classic: {
     key: 'classic',
-    edge: '#9d824b',
-    edge2: '#3f3420',
-    ink: '#f3ebd6',
-    dim: '#b7a889',
-    acc: '#d4b05c',
-    fill: '#0d0c0a',
-    fill2: '#1a1712',
-    head1: '#362c1c',
-    head2: '#18130c',
-    on: '#8a6827',
+    edge: '#a48b5c',
+    edge2: '#4a3d26',
+    ink: '#ffffff',
+    dim: '#e6e9ea',
+    acc: '#d9543f',
+    fill: '#141210',
+    fill2: '#26221e',
+    head1: '#5b2320',
+    head2: '#240a08',
+    on: '#a02a1e',
   },
 };
 
@@ -232,7 +232,8 @@ export const AUTO_PLAY_V2_CSS = `
   font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Tahoma, sans-serif;
   color: #fff;
   background: linear-gradient(color-mix(in srgb, var(--ap2-fill2), transparent 4%), color-mix(in srgb, var(--ap2-fill), transparent 4%) 40%);
-  border: 2px solid var(--ap2-edge);
+  border: 4px solid var(--ap2-edge);
+  border-image: linear-gradient(135deg, #fff, var(--ap2-edge) 20%, var(--ap2-edge2) 45%, var(--ap2-edge) 62%, var(--ap2-edge2)) 1;
   outline: 4px solid #0a0908;
   box-shadow: inset 0 0 0 5px #0a0908, inset 0 0 0 6px var(--ap2-edge2), 0 18px 50px #000a;
   box-sizing: border-box;
@@ -253,13 +254,13 @@ export const AUTO_PLAY_V2_CSS = `
 .ap2-hd h1 {
   margin: 0 auto 0 0;
   font: 700 28px/1.1 "Palatino Linotype", Georgia, serif;
-  color: #fff0c4;
+  color: #fff;
   -webkit-text-stroke: 4px #000;
   paint-order: stroke fill;
-  text-shadow: 0 0 16px color-mix(in srgb, var(--ap2-acc), transparent 40%);
+  text-shadow: none;
 }
 .ap2-run { display: flex; align-items: center; gap: 8px; color: #fff; font-weight: 600; font-size: 17px; white-space: nowrap; }
-.ap2-run b { color: #a8f06a; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ap2-run b { color: #9df08a; font-weight: 700; font-variant-numeric: tabular-nums; }
 .ap2-btn {
   height: 38px; padding: 0 18px; display: inline-flex; align-items: center; justify-content: center;
   font-weight: 700; font-size: 17px; border: 1px solid var(--ap2-edge);
@@ -267,7 +268,7 @@ export const AUTO_PLAY_V2_CSS = `
 }
 .ap2-btn.primary {
   background: linear-gradient(color-mix(in srgb, var(--ap2-on), #fff 18%), var(--ap2-on));
-  border-color: var(--ap2-acc);
+  border-color: rgba(255, 255, 255, 0.53);
 }
 .ap2-close {
   width: 36px; height: 36px; display: grid; place-items: center;
@@ -278,28 +279,28 @@ export const AUTO_PLAY_V2_CSS = `
 }
 .ap2-tab {
   flex: 1; height: 46px; padding: 0 6px; display: flex; align-items: center; justify-content: center;
-  font-size: 17px; font-weight: 600; color: #e6dcc8; background: transparent;
+  font-size: 17px; font-weight: 600; color: #eef0f1; background: transparent;
   border: 0; border-bottom: 4px solid transparent; cursor: pointer; white-space: nowrap;
 }
 .ap2-tab.on {
-  color: #ffe48f; font-weight: 800;
+  color: #fff; font-weight: 800;
   background: linear-gradient(transparent, color-mix(in srgb, var(--ap2-on), transparent 35%));
   border-bottom-color: var(--ap2-acc);
 }
 .ap2-pg { padding: 14px 20px 10px; overflow-y: auto; flex: 1; min-height: 0; }
-.ap2-pg h2 { margin: 0 0 8px; font-size: 19px; font-weight: 800; color: #ffcb63; }
-.ap2-sk { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.ap2-pg h2 { margin: 0 0 8px; font-size: 19px; font-weight: 800; color: #fff; border-left: 4px solid var(--ap2-acc); padding-left: 9px; line-height: 22px; }
+.ap2-sk { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
 .ap2-sk-item { flex: 1; text-align: center; font-size: 16px; font-weight: 600; color: #fff; background: transparent; border: 0; cursor: pointer; padding: 0; }
 .ap2-sk-box {
   display: grid; place-items: center; width: 64px; height: 64px; margin: 0 auto 7px;
   border: 2px solid var(--ap2-edge); background: #0b0a09; box-shadow: inset 0 0 14px #000;
-  color: #ffcb63; font-size: 32px; font-weight: 400; overflow: hidden;
+  color: #fff; font-size: 32px; font-weight: 400; overflow: hidden;
 }
 .ap2-sk-box img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .ap2-hr { border: 0; border-top: 1px solid var(--ap2-edge); margin: 11px 0; }
 .ap2-row { display: flex; align-items: center; min-height: 48px; gap: 14px; font-size: 19px; font-weight: 650; color: #fff; }
 .ap2-row .ap2-l { flex: 1; min-width: 0; }
-.ap2-row small { display: block; font-size: 15.5px; font-weight: 500; color: #d9cfbd; line-height: 19px; margin-top: 2px; }
+.ap2-row small { display: block; font-size: 15.5px; font-weight: 500; color: #e2e5e7; line-height: 19px; margin-top: 2px; }
 .ap2-sw {
   width: 58px; height: 30px; border-radius: 15px; background: #2a2622; border: 1px solid #8c8274;
   position: relative; flex: none; cursor: pointer; padding: 0;
@@ -312,7 +313,7 @@ export const AUTO_PLAY_V2_CSS = `
 .ap2-sw.on::after { left: 31px; background: #fff; }
 .ap2-st { display: flex; align-items: center; border: 1px solid var(--ap2-edge2); background: #0b0a09; height: 38px; flex: none; }
 .ap2-st button {
-  width: 38px; height: 100%; border: 0; background: transparent; color: #ffcb63;
+  width: 38px; height: 100%; border: 0; background: transparent; color: #fff;
   font-size: 22px; font-weight: 800; cursor: pointer; padding: 0;
 }
 .ap2-st span { min-width: 78px; text-align: center; font-size: 19px; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; }
@@ -320,19 +321,20 @@ export const AUTO_PLAY_V2_CSS = `
   height: 60px; border-top: 1px solid var(--ap2-edge); padding: 0 14px 0 20px;
   display: flex; align-items: center; justify-content: flex-end; gap: 14px; flex: none;
 }
-.ap2-ft p { margin: 0 auto 0 0; color: #efe5d2; font-size: 16px; }
+.ap2-ft p { margin: 0 auto 0 0; color: #e2e5e7; font-size: 16px; }
 @media (orientation: landscape) and (max-height: 500px) {
   .ap2-win { top: 8px; width: min(760px, calc(100vw - 16px)); max-height: calc(100vh - 16px); }
-  .ap2-hd { height: 44px; }
+  .ap2-hd { height: 42px; }
   .ap2-hd h1 { font-size: 22px; -webkit-text-stroke: 3px #000; }
-  .ap2-tab { height: 38px; font-size: 15px; }
-  .ap2-pg { padding: 10px 16px; }
+  .ap2-tab { height: 36px; font-size: 15px; }
+  .ap2-pg { padding: 8px 14px; }
   .ap2-combat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
   .ap2-combat-grid .ap2-hr { display: none; }
+  .ap2-sk-item { font-size: 13.5px; white-space: nowrap; }
   .ap2-sk-box { width: 52px; height: 52px; }
-  .ap2-row { min-height: 40px; font-size: 16px; }
-  .ap2-row small { font-size: 13.5px; line-height: 16px; }
-  .ap2-ft { height: 48px; }
+  .ap2-row { min-height: 36px; font-size: 15.5px; }
+  .ap2-row small { font-size: 13px; line-height: 15px; }
+  .ap2-ft { height: 46px; }
 }
 `;
 
