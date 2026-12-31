@@ -997,6 +997,31 @@ internal static class ControlEndpoints
             });
         });
 
+        // The launcher's season panel: figures the season's own server measured. Asked only while a panel is open.
+        app.MapGet("/api/control/host-window/season-diagnostics", async (HttpContext ctx) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            if (!HnmoSeasonInstance.TryParse(ctx.Request.Query["realm"].ToString(), out var season))
+            {
+                return Results.BadRequest(new { ok = false, messageKey = "unknownSeason" });
+            }
+
+            // HNMO knows the seasons it starts itself; when the servers are started by hand, only the season itself can tell.
+            var running = options.Enabled ? launcher?.RunningRealmsForControl().Contains(season) : null;
+            JsonElement? measured = null;
+            if (running is not false)
+            {
+                var url = RealmAdminUrl(options, LoadLiveSettings(options, saveDir), season);
+                measured = await ReadSeasonDiagnosticsAsync(http, options, season, url, TimeSpan.FromSeconds(3), ctx.RequestAborted).ConfigureAwait(false);
+            }
+
+            return Results.Ok(new { realm = season, running = running ?? measured is not null, measured });
+        });
+
         // Host window "Starts with HNMO" switch per realm (owner 21 Dec 2026, H7): the same checks and the same save + sync
         // as the admin panel's Seasons page, so the window can never turn on a realm the admin panel would refuse.
         app.MapPost("/api/control/host-window/realm-enabled", async (HttpContext ctx, HostWindowRealmEnabledDto body) =>
@@ -3623,6 +3648,56 @@ internal static class ControlEndpoints
         }
 
         return (snapshots, online);
+    }
+
+    /// <summary>Asks one season's server for its measured figures.</summary>
+    /// <param name="http">The client.</param>
+    /// <param name="options">The launcher options.</param>
+    /// <param name="season">The season.</param>
+    /// <param name="adminUrl">Its admin address.</param>
+    /// <param name="limit">How long it may take.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    /// <returns>The figures, or <see langword="null"/> if that season didn't answer.</returns>
+    private static async Task<JsonElement?> ReadSeasonDiagnosticsAsync(
+        HttpClient http,
+        LauncherOptions options,
+        string season,
+        string adminUrl,
+        TimeSpan limit,
+        CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(limit);
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"{adminUrl.TrimEnd('/')}/api/internal/host-window/diagnostics");
+            if (options.HostSetupToken.Length > 0)
+            {
+                request.Headers.TryAddWithoutValidation(HostSetupSecret.HeaderName, options.HostSetupToken);
+            }
+
+            using var response = await http.SendAsync(request, timeout.Token).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false);
+            using var document = await JsonDocument.ParseAsync(stream, cancellationToken: timeout.Token).ConfigureAwait(false);
+            var root = document.RootElement;
+
+            // Another program on that port must not pass for this season.
+            return root.ValueKind == JsonValueKind.Object
+                && root.TryGetProperty("realm", out var realm)
+                && realm.ValueKind == JsonValueKind.String
+                && string.Equals(realm.GetString(), season, StringComparison.OrdinalIgnoreCase)
+                    ? root.Clone()
+                    : null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or IOException or OperationCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            return null;
+        }
     }
 
     internal static (bool S6On, bool S9On, bool ArenaOn, bool ClassicOn, List<(string Season, string Url)> Targets) ResolveEnabledRealmTargets(
