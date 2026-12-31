@@ -146,3 +146,13 @@
 }
 #panel.s9-frame #btn_expand.hidden,
 #panel.s9-frame #btn_stacks.hidden { display: none; }
+#panel.s9-frame #btn_insert,
+#panel.s9-frame #btn_take,
+#panel.s9-frame #btn_lock,
+#panel.s9-frame #btn_expand,
+#panel.s9-frame #btn_stacks { filter: brightness(1.22); }
+#panel.s9-frame #btn_insert:hover,
+#panel.s9-frame #btn_take:hover,
+#panel.s9-frame #btn_lock:hover,
+#panel.s9-frame #btn_expand:hover,
+#panel.s9-frame #btn_stacks:hover { filter: brightness(1.38); }

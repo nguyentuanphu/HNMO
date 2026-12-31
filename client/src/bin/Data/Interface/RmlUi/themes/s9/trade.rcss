@@ -54,7 +54,7 @@
 #panel.s9-frame .s9-divider {
 	position: absolute;
 	left: 22px;
-	top: 318px;
+	top: 314px;
 	width: 283px;
 	height: 12px;
 	decorator: image(trade-s9-divider);
@@ -90,18 +90,18 @@
 #panel.s9-frame #notice_line2,
 #panel.s9-frame #notice_line3 {
 	left: 76px;
-	font-size: 10px;
+	font-size: 9.5px;
 	color: #f2ead8;
 	font-weight: bold;
 	font-effect: outline(1px #000000);
 }
-#panel.s9-frame #notice_line1 { top: 331px; }
-#panel.s9-frame #notice_line2 { top: 343px; }
-#panel.s9-frame #notice_line3 { top: 355px; }
+#panel.s9-frame #notice_line1 { top: 327px; }
+#panel.s9-frame #notice_line2 { top: 338px; }
+#panel.s9-frame #notice_line3 { top: 349px; }
 #panel.s9-frame #warning_label {
 	left: 18px;
-	top: 331px;
-	font-size: 10.5px;
+	top: 327px;
+	font-size: 10px;
 }
 #panel.s9-frame .warning-label {
 	color: #ff5c5c;
@@ -151,7 +151,9 @@
 #panel.s9-frame .trade-btn {
 	cursor: pointer;
 	pointer-events: auto;
+	filter: brightness(1.22);
 }
+#panel.s9-frame .trade-btn:hover { filter: brightness(1.38); }
 #panel.s9-frame .gold-text { text-align: right; white-space: nowrap; }
 
 /* Partner level buckets match Trade's original colors cleanly over S9 dark plates. */

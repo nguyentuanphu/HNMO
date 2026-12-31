@@ -72,6 +72,8 @@
 }
 #panel.s9-frame #title .text-fit { display: block; width: 100%; white-space: nowrap; text-align: center; }
 
+#panel.s9-frame #btn_exit { filter: brightness(1.22); }
+#panel.s9-frame #btn_exit:hover { filter: brightness(1.38); }
 #panel.s9-frame #item_grid .item-cell-art {
 	width: var(--item-cell);
 	height: var(--item-cell);

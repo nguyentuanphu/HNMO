@@ -9,8 +9,8 @@
 @spritesheet stor-coin-sheet            { src: "../../../newui_item_money.tga";     stor-coin:          5px 4px 19px 18px; }
 @spritesheet stor-classic-exit-sheet    { src: ../../../Classic/Exit_01.jpg;         stor-classic-exit:         0px 0px 24px 24px; }
 @spritesheet stor-classic-exit2-sheet   { src: ../../../Classic/Exit_02.jpg;         stor-classic-exit-pressed: 0px 0px 24px 24px; }
-@spritesheet stor-classic-insert-sheet { src: "../../../newui_Bt_money01.tga";     stor-classic-insert: 0px 0px 36px 29px; }
-@spritesheet stor-classic-take-sheet   { src: "../../../newui_Bt_money02.tga";     stor-classic-take:   0px 0px 36px 29px; }
+@spritesheet stor-classic-money1-sheet  { src: ../../../Classic/Money_01.jpg;        stor-classic-money-btn:         0px 0px 24px 24px; }
+@spritesheet stor-classic-money2-sheet  { src: ../../../Classic/Money_02.jpg;        stor-classic-money-btn-pressed: 0px 0px 24px 24px; }
 @spritesheet stor-classic-lock1-sheet   { src: ../../../Classic/Lock_01.jpg;         stor-classic-lock:              0px 0px 24px 24px; }
 @spritesheet stor-classic-lock2-sheet   { src: ../../../Classic/Lock_02.jpg;         stor-classic-lock-pressed:      0px 0px 24px 24px; }
 @spritesheet stor-classic-lock3-sheet   { src: ../../../Classic/Lock_03.jpg;         stor-classic-locked:            0px 0px 24px 24px; }
@@ -136,8 +136,9 @@
 }
 .stor-btn:hover { filter: brightness(1.25); }
 .stor-btn.hidden { display: none; }
-.stor-btn-insert { left: 22px; top: 394px; width: 32px; height: 26px; decorator: image(stor-classic-insert); }
-.stor-btn-take   { left: 74px; top: 394px; width: 32px; height: 26px; decorator: image(stor-classic-take); }
+.stor-btn-insert { left: 26px; top: 396px; width: 24px; height: 24px; decorator: image(stor-classic-money-btn); }
+.stor-btn-take   { left: 76px; top: 396px; width: 24px; height: 24px; decorator: image(stor-classic-money-btn); }
+.stor-btn-insert:active, .stor-btn-take:active { decorator: image(stor-classic-money-btn-pressed); }
 .stor-btn-lock   { left: 126px; decorator: image(stor-classic-lock); }
 .stor-btn-lock:active { decorator: image(stor-classic-lock-pressed); }
 .stor-btn-lock.locked-mode { decorator: image(stor-classic-locked); }

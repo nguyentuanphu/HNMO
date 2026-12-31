@@ -78,7 +78,7 @@
 .nick-bg { display: none; }
 
 .id-text { position: absolute; color: #ffffff; white-space: nowrap; pointer-events: none; font-weight: bold; font-effect: outline(1px #000000); }
-.id-text-your { left: 18px; top: 45px; width: calc(72px * var(--root-scale)); overflow: hidden; }
+.id-text-your { left: 18px; top: 45px; width: calc(64px * var(--root-scale)); font-size: calc(10px * var(--root-scale)); overflow: hidden; }
 .id-text-your .text-fit { display: block; width: 100%; white-space: nowrap; text-align: left; }
 .id-text-my   { left: 20px; top: 250px; width: calc(150px * var(--root-scale)); font-size: 1em; }
 

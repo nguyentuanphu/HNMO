@@ -137,7 +137,8 @@
 #panel.s9-frame .socket-line-text { position: absolute; left: 5px; top: 1px; white-space: nowrap; font-size: 11px; color: #e8e0d0; }
 #panel.s9-frame .socket-row.selected .socket-line-text { color: #ffe696; }
 
-#panel.s9-frame .mix-btn-mix { cursor: pointer; pointer-events: auto; }
+#panel.s9-frame .mix-btn-mix { cursor: pointer; pointer-events: auto; filter: brightness(1.22); }
+#panel.s9-frame .mix-btn-mix:hover { filter: brightness(1.38); }
 #panel.s9-frame .mix-btn-mix.hidden { display: none; }
 #panel.s9-frame .mix-btn-mix.locked { pointer-events: none; filter: brightness(0.6); }
 

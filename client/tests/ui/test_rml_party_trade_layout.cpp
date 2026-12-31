@@ -393,6 +393,8 @@ TEST_CASE("branch 2 fixes: S9 title styling, vault blank scrim, trade notice spa
     }
 
     const std::string classicVaultRcss = ReadFile(rmlRoot / "themes" / "classic" / "storage.rcss");
-    CHECK(classicVaultRcss.find("newui_Bt_money01.tga") != std::string::npos);
-    CHECK(classicVaultRcss.find("newui_Bt_money02.tga") != std::string::npos);
+    CHECK(classicVaultRcss.find("Classic/Money_01.jpg") != std::string::npos);
+    CHECK(classicVaultRcss.find("Classic/Money_02.jpg") != std::string::npos);
+    CHECK(classicVaultRcss.find("newui_Bt_money01.tga") == std::string::npos);
+    CHECK(classicVaultRcss.find("newui_Bt_money02.tga") == std::string::npos);
 }

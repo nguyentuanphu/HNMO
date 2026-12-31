@@ -140,3 +140,7 @@
 }
 #panel.s9-frame #btn_repair.hidden,
 #panel.s9-frame #btn_repair_all.hidden { display: none; }
+#panel.s9-frame #btn_repair,
+#panel.s9-frame #btn_repair_all { filter: brightness(1.22); }
+#panel.s9-frame #btn_repair:hover,
+#panel.s9-frame #btn_repair_all:hover { filter: brightness(1.38); }
