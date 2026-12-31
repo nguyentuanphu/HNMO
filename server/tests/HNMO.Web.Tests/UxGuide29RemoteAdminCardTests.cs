@@ -31,12 +31,16 @@ public class UxGuide29RemoteAdminCardTests
         }
 
         Assert.That(items.Any(i => i.DetailEn.Contains("HVR") && i.DetailVi.Contains("HVR")), Is.True);
+        Assert.That(items.Any(i => i.DetailEn.Contains("Hub Remote Admin") && i.DetailVi.Contains("Quản trị từ xa Hub")), Is.True);
         Assert.That(items.Any(i =>
             i.TitleEn.Contains("dktx", StringComparison.OrdinalIgnoreCase)
             || i.TitleVi.Contains("dktx", StringComparison.OrdinalIgnoreCase)
             || i.DetailEn.Contains("dktx", StringComparison.OrdinalIgnoreCase)
-            || i.DetailVi.Contains("dktx", StringComparison.OrdinalIgnoreCase)), Is.False);
-        Assert.That(items.Any(i => i.DetailEn.Contains("i514") && i.DetailVi.Contains("i514")), Is.True);
+            || i.DetailVi.Contains("dktx", StringComparison.OrdinalIgnoreCase)
+            || i.TitleEn.Contains("i514", StringComparison.OrdinalIgnoreCase)
+            || i.TitleVi.Contains("i514", StringComparison.OrdinalIgnoreCase)
+            || i.DetailEn.Contains("i514", StringComparison.OrdinalIgnoreCase)
+            || i.DetailVi.Contains("i514", StringComparison.OrdinalIgnoreCase)), Is.False);
         Assert.That(items.Any(i => i.DetailEn.Contains("stepUpToken") && i.DetailVi.Contains("stepUpToken")), Is.True);
     }
 
