@@ -71,7 +71,13 @@ internal sealed class HostBlockPostgresTests
         var initializer = new DataInitialization(provider, NullLoggerFactory.Instance);
         await initializer.CreateInitialDataAsync(1, false).ConfigureAwait(false);
 
-        using (var ctx = provider.CreateNewPlayerContext(null!))
+        HNMO.DataModel.Configuration.GameConfiguration gameConfig;
+        using (var configCtx = provider.CreateNewContext())
+        {
+            gameConfig = (await configCtx.GetAsync<HNMO.DataModel.Configuration.GameConfiguration>().ConfigureAwait(false)).Single();
+        }
+
+        using (var ctx = provider.CreateNewPlayerContext(gameConfig))
         {
             var account = ctx.CreateNew<Account>();
             account.LoginName = "hb_user";
@@ -81,6 +87,7 @@ internal sealed class HostBlockPostgresTests
 
             var character = ctx.CreateNew<Character>();
             character.Name = "HbHero";
+            character.CharacterClass = gameConfig.CharacterClasses.First();
             character.Experience = 987654;
             account.Characters.Add(character);
             await ctx.SaveChangesAsync().ConfigureAwait(false);
@@ -94,7 +101,7 @@ internal sealed class HostBlockPostgresTests
         gameServer.Setup(s => s.SendGlobalMessageAsync(It.IsAny<string>(), It.IsAny<MessageType>())).Returns(ValueTask.CompletedTask);
         gameServer.Setup(s => s.ShutdownAsync()).Returns(async () =>
         {
-            using var saveCtx = provider.CreateNewPlayerContext(null!);
+            using var saveCtx = provider.CreateNewPlayerContext(gameConfig);
             var acc = (await saveCtx.GetAsync<Account>().ConfigureAwait(false)).First(a => a.LoginName == "hb_user");
             var ch = acc.Characters.First(c => c.Name == "HbHero");
             acc.WCoinC += 100;
@@ -129,7 +136,7 @@ internal sealed class HostBlockPostgresTests
         await coordinator.GetCountdownTaskForTests()!.ConfigureAwait(false);
         Assert.That(coordinator.State, Is.EqualTo(HostBlockState.StoppedBlocked));
 
-        using var verifyCtx = provider.CreateNewPlayerContext(null!);
+        using var verifyCtx = provider.CreateNewPlayerContext(gameConfig);
         var savedAcc = (await verifyCtx.GetAsync<Account>().ConfigureAwait(false)).FirstOrDefault(a => a.LoginName == "hb_user");
         Assert.That(savedAcc, Is.Not.Null);
         var savedChar = savedAcc!.Characters.FirstOrDefault(c => c.Name == "HbHero");
