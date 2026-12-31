@@ -137,13 +137,15 @@ public sealed class WeeklyRankingsService
                 .ThenByDescending(c => c.Level)
                 .ThenBy(c => c.DisplayName, StringComparer.Ordinal)
                 .Take(topN)
-                .Select((c, idx) => new WeeklySnapshotWinner(
-                    idx + 1,
-                    c.GuildMasterAccountId is { } gm && gm != Guid.Empty && category == WeeklyRankingCategory.TopGuild ? gm : c.AccountId,
-                    c.AccountHash.ToLowerInvariant(),
-                    c.DisplayName,
-                    c.Score,
-                    c.GuildActiveMemberAccountIds ?? []))
+                .Select((c, idx) => new WeeklySnapshotWinner
+                {
+                    Rank = idx + 1,
+                    AccountId = c.GuildMasterAccountId is { } gm && gm != Guid.Empty && category == WeeklyRankingCategory.TopGuild ? gm : c.AccountId,
+                    AccountHash = c.AccountHash.ToLowerInvariant(),
+                    DisplayName = c.DisplayName,
+                    Score = c.Score,
+                    GuildActiveMemberAccountIds = c.GuildActiveMemberAccountIds ?? [],
+                })
                 .ToList();
 
             var canonical = string.Join(
@@ -249,7 +251,7 @@ public sealed class WeeklyRankingsService
                         expiresAtUtc: null,
                         isBound: true);
 
-                    payoutRows.Add(new(PayoutFeature, distKey, JsonSerializer.Serialize(new { sendId, utc }, JsonOptions), utc));
+                    payoutRows.Add(new(PayoutFeature, distKey, JsonSerializer.Serialize(new WeeklyPayoutRecord { SendId = sendId, Utc = utc }, JsonOptions), utc));
 
                     anyDeliveredForWinner = true;
                 }
@@ -351,4 +353,13 @@ public sealed class WeeklyRankingsService
         => this._backend.UpsertBatch(
             [new(SnapshotFeature, snapshot.SnapshotKey, JsonSerializer.Serialize(snapshot, JsonOptions), utc)],
             []);
+
+    private sealed class WeeklyPayoutRecord
+    {
+        [System.Text.Json.Serialization.JsonPropertyName("sendId")]
+        public Guid SendId { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("utc")]
+        public DateTime Utc { get; set; }
+    }
 }

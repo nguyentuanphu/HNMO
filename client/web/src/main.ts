@@ -3705,6 +3705,9 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   const talkBeforeGuide = online.onTalk;
   online.onTalk = (npc) => { talkBeforeGuide?.(npc); if (onboarding.isOpen) onboarding.close(); };
   window.addEventListener('hnmo-onboarding-open', () => onboarding.open());
+  window.addEventListener('hnmo-guide-open', () => { toggleGuide(); });
+  window.addEventListener('hnmo-language-toggle', () => { void setLanguage(currentLanguage() === 'vi' ? 'en' : 'vi'); });
+  window.addEventListener('hnmo-sound-toggle', () => { sounds.audio.setMuted(!sounds.audio.getSettings().muted); });
   window.addEventListener('keydown', (event) => {
     if (isImeComposing(event) || isTyping(event)) return;
     if (!realmFeatures().muHelper) return;

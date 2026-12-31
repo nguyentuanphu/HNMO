@@ -799,20 +799,28 @@ public sealed class EngagementPlugIn :
         {
             this.EnsureScoreCacheLoadedLocked();
             var hasExisting = this._weeklyScoreCache!.TryGetValue(scopeId, out var existing);
-            var entry = existing ?? new WeeklyScoreEntry(realm.ToSlug(), catSlug, weekKey, accountId, ComputeAccountHash(accountId), ch.Name, 0, player.Level, nowUtc);
+            var entry = existing ?? new WeeklyScoreEntry
+            {
+                RealmSlug = realm.ToSlug(),
+                CategorySlug = catSlug,
+                WeekKey = weekKey,
+                AccountId = accountId,
+                AccountHash = ComputeAccountHash(accountId),
+                DisplayName = ch.Name,
+                Score = 0,
+                Level = player.Level,
+                LastUpdatedUtc = nowUtc,
+            };
             if (delta <= 0 && hasExisting)
             {
                 return;
             }
 
-            var updated = entry with
-            {
-                DisplayName = ch.Name,
-                Score = entry.Score + Math.Max(0, delta),
-                Level = player.Level,
-                LastUpdatedUtc = nowUtc,
-            };
-            this._weeklyScoreCache[scopeId] = updated;
+            entry.DisplayName = ch.Name;
+            entry.Score = entry.Score + Math.Max(0, delta);
+            entry.Level = player.Level;
+            entry.LastUpdatedUtc = nowUtc;
+            this._weeklyScoreCache[scopeId] = entry;
             this._dirtyWeeklyScoreKeys.Add(scopeId);
         }
     }
@@ -847,14 +855,33 @@ public sealed class EngagementPlugIn :
             && string.Equals(killerIp, victimIp, StringComparison.OrdinalIgnoreCase);
     }
 
-    private sealed record WeeklyScoreEntry(
-        string RealmSlug,
-        string CategorySlug,
-        string WeekKey,
-        Guid AccountId,
-        string AccountHash,
-        string DisplayName,
-        long Score,
-        int Level,
-        DateTimeOffset LastUpdatedUtc);
+    private sealed class WeeklyScoreEntry
+    {
+        [System.Text.Json.Serialization.JsonPropertyName("realmSlug")]
+        public string RealmSlug { get; set; } = string.Empty;
+
+        [System.Text.Json.Serialization.JsonPropertyName("categorySlug")]
+        public string CategorySlug { get; set; } = string.Empty;
+
+        [System.Text.Json.Serialization.JsonPropertyName("weekKey")]
+        public string WeekKey { get; set; } = string.Empty;
+
+        [System.Text.Json.Serialization.JsonPropertyName("accountId")]
+        public Guid AccountId { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("accountHash")]
+        public string AccountHash { get; set; } = string.Empty;
+
+        [System.Text.Json.Serialization.JsonPropertyName("displayName")]
+        public string DisplayName { get; set; } = string.Empty;
+
+        [System.Text.Json.Serialization.JsonPropertyName("score")]
+        public long Score { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("level")]
+        public int Level { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("lastUpdatedUtc")]
+        public DateTimeOffset LastUpdatedUtc { get; set; }
+    }
 }
