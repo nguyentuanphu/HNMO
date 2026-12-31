@@ -33,6 +33,21 @@ export function retryDelay(attempt: number): number {
   return RETRY_DELAYS_S[Math.min(Math.max(attempt, 0), RETRY_DELAYS_S.length - 1)];
 }
 
+/**
+ * The wait before a try with ±25% jitter (keeping attempt 0 at 0s and capping at 20s)
+ * so dropped clients don't stampede a restarted server at the exact same second.
+ */
+export function retryDelayWithJitter(attempt: number, rand: () => number = Math.random): number {
+  const base = retryDelay(attempt);
+  if (base <= 0) return 0;
+  const r = Math.min(1, Math.max(0, Number.isFinite(rand()) ? rand() : 0.5));
+  const jittered = base * (0.75 + 0.5 * r);
+  return Math.min(20, Math.round(jittered * 100) / 100);
+}
+
+/** Even if navigator.onLine says offline, try once anyway after this long (it can lie). */
+export const OFFLINE_PROBE_AFTER_MS = 30_000;
+
 /** So many "signed out" answers in a row end the tries: no later try can get in without the player signing in. */
 const SIGNED_OUT_ANSWERS = 3;
 
@@ -98,6 +113,12 @@ export interface ReconnectDriver {
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
   /** The clock of the waits in ms (tests; the page uses performance.now, which doesn't jump with the wall clock). */
   now?: () => number;
+  /** Optional random source [0, 1] for backoff jitter (tests). */
+  rand?: () => number;
+  /** Optional offline check (defaults to navigator.onLine === false). */
+  isOffline?: () => boolean;
+  /** Optional callback when deferring tries while offline. */
+  onWaitingOffline?: (waiting: boolean) => void;
 }
 
 /** A wait that ends early (resolving) when the signal aborts. */
@@ -142,6 +163,8 @@ export class Reconnector {
     this.runController = controller;
     const sleep = this.driver.sleep ?? wait;
     const now = this.driver.now ?? (() => performance.now());
+    const rand = this.driver.rand ?? Math.random;
+    const isOffline = this.driver.isOffline ?? (() => typeof navigator !== 'undefined' && navigator.onLine === false);
     let signedOut = 0;
     try {
       // A try the player brought forward (tryNow) doesn't count: looking at the page often mustn't spend them.
@@ -153,8 +176,25 @@ export class Reconnector {
         }
         this.hurried = false;
         this.broughtForward = false;
+        // If the browser reports offline, wait up to OFFLINE_PROBE_AFTER_MS (30s) without burning attempts,
+        // waking early on online/tryNow — then try once anyway in case navigator.onLine lied.
+        if (isOffline()) {
+          this.driver.onWaitingOffline?.(true);
+          const offlineDeadline = now() + OFFLINE_PROBE_AFTER_MS;
+          for (;;) {
+            if (signal.aborted) return;
+            if (!isOffline() || this.hurried) break;
+            const remaining = offlineDeadline - now();
+            if (remaining <= 0) break;
+            this.driver.show('probing', Math.ceil(remaining / 1000));
+            await sleep(Math.min(1000, remaining), signal);
+          }
+          this.driver.onWaitingOffline?.(false);
+          if (signal.aborted) return;
+          if (this.hurried) this.broughtForward = true;
+        }
         // The wait before this try, counted to a deadline (a blocked event loop doesn't stretch it) for the box's countdown.
-        const deadline = now() + retryDelay(attempt) * 1000;
+        const deadline = now() + retryDelayWithJitter(attempt, rand) * 1000;
         for (;;) {
           if (signal.aborted) return;
           const remaining = deadline - now();
