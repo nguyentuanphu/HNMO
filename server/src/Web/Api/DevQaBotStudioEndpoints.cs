@@ -147,9 +147,14 @@ public sealed class DevQaBotStudioHostService
         }
 
         var keysByKid = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-        for (var i = 0; i < SecurityKeys.Documents.Count; i++)
+        Span<byte> rawKey = stackalloc byte[Ed25519Verifier.PublicKeySize];
+        foreach (var key in SecurityKeys.Documents)
         {
-            keysByKid[$"doc-{i}"] = SecurityKeys.Documents[i];
+            // The hub names the key by its fingerprint, not by its place in this list.
+            if (Ed25519Verifier.TryParsePemPublicKey(key, rawKey, out var keyId) && keyId is not null)
+            {
+                keysByKid[keyId] = key;
+            }
         }
 
         var context = new DevQaLeaseVerificationContext
