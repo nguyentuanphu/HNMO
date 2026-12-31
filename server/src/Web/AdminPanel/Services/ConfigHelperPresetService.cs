@@ -371,7 +371,9 @@ public static class ConfigHelperPresetService
         {
             var manaReq = FindConsumeRequirement(skill, Stats.CurrentMana);
             var abilityReq = FindConsumeRequirement(skill, Stats.CurrentAbility);
-            var durationVal = skill.MagicEffectDef?.Duration?.ConstantValue;
+            var durationVal = skill.SkillType == SkillType.Buff
+                ? skill.MagicEffectDef?.Duration?.ConstantValue
+                : null;
 
             if (manaReq is not null)
             {
@@ -412,23 +414,59 @@ public static class ConfigHelperPresetService
         return new SkillPresetPreview(skills.Count, manaCount, abilityCount, durationCount, samples);
     }
 
-    private static readonly ConditionalWeakTable<object, BoxedInt> BaseIntValues = new();
-    private static readonly ConditionalWeakTable<object, BoxedFloat> BaseFloatValues = new();
+    private static readonly ConditionalWeakTable<object, TrackedInt> BaseIntValues = new();
+    private static readonly ConditionalWeakTable<object, TrackedFloat> BaseFloatValues = new();
 
     private static int GetOrRecordBaseInt(object key, int current)
-        => BaseIntValues.GetValue(key, _ => new BoxedInt(current)).Value;
-
-    private static float GetOrRecordBaseFloat(object key, float current)
-        => BaseFloatValues.GetValue(key, _ => new BoxedFloat(current)).Value;
-
-    private sealed class BoxedInt(int value)
     {
-        public int Value { get; } = value;
+        var entry = BaseIntValues.GetValue(key, k => new TrackedInt(current));
+        if (current != entry.LastWrittenValue)
+        {
+            entry.BaseValue = current;
+        }
+
+        return entry.BaseValue;
     }
 
-    private sealed class BoxedFloat(float value)
+    private static void RecordWrittenInt(object key, int written)
     {
-        public float Value { get; } = value;
+        if (BaseIntValues.TryGetValue(key, out var entry))
+        {
+            entry.LastWrittenValue = written;
+        }
+    }
+
+    private static float GetOrRecordBaseFloat(object key, float current)
+    {
+        var entry = BaseFloatValues.GetValue(key, k => new TrackedFloat(current));
+        if (MathF.Abs(current - entry.LastWrittenValue) > 0.0001f)
+        {
+            entry.BaseValue = current;
+        }
+
+        return entry.BaseValue;
+    }
+
+    private static void RecordWrittenFloat(object key, float written)
+    {
+        if (BaseFloatValues.TryGetValue(key, out var entry))
+        {
+            entry.LastWrittenValue = written;
+        }
+    }
+
+    private sealed class TrackedInt(int value)
+    {
+        public int BaseValue { get; set; } = value;
+
+        public int LastWrittenValue { get; set; } = value;
+    }
+
+    private sealed class TrackedFloat(float value)
+    {
+        public float BaseValue { get; set; } = value;
+
+        public float LastWrittenValue { get; set; } = value;
     }
 
     /// <summary>Applies <paramref name="options"/> safely to <paramref name="skills"/>.</summary>
@@ -458,6 +496,7 @@ public static class ConfigHelperPresetService
             {
                 var baseMana = GetOrRecordBaseInt(manaReq, manaReq.MinimumValue);
                 manaReq.MinimumValue = ScaleResource(baseMana, options.ManaMultiplier);
+                RecordWrittenInt(manaReq, manaReq.MinimumValue);
                 updatedMana++;
             }
 
@@ -465,6 +504,7 @@ public static class ConfigHelperPresetService
             {
                 var baseAbility = GetOrRecordBaseInt(abilityReq, abilityReq.MinimumValue);
                 abilityReq.MinimumValue = ScaleResource(baseAbility, options.AbilityMultiplier);
+                RecordWrittenInt(abilityReq, abilityReq.MinimumValue);
                 updatedAbility++;
             }
 
@@ -474,6 +514,7 @@ public static class ConfigHelperPresetService
             {
                 var baseDuration = GetOrRecordBaseFloat(durationVal, durationVal.Value);
                 durationVal.Value = ScaleDuration(baseDuration, options.BuffDurationMultiplier);
+                RecordWrittenFloat(durationVal, durationVal.Value);
                 updatedDurations++;
             }
         }
@@ -915,6 +956,7 @@ public static class ConfigHelperPresetService
             {
                 var baseHp = GetOrRecordBaseFloat(hpAttr, hpAttr.Value);
                 hpAttr.Value = ScaleMonsterStat(baseHp, options.HealthMultiplier, MaxMonsterHealth);
+                RecordWrittenFloat(hpAttr, hpAttr.Value);
                 touched = true;
             }
 
@@ -922,6 +964,7 @@ public static class ConfigHelperPresetService
             {
                 var baseMin = GetOrRecordBaseFloat(minDmgAttr, minDmgAttr.Value);
                 minDmgAttr.Value = ScaleMonsterStat(baseMin, options.DamageMultiplier, MaxMonsterDamage);
+                RecordWrittenFloat(minDmgAttr, minDmgAttr.Value);
                 touched = true;
             }
 
@@ -929,6 +972,7 @@ public static class ConfigHelperPresetService
             {
                 var baseMax = GetOrRecordBaseFloat(maxDmgAttr, maxDmgAttr.Value);
                 maxDmgAttr.Value = ScaleMonsterStat(baseMax, options.DamageMultiplier, MaxMonsterDamage);
+                RecordWrittenFloat(maxDmgAttr, maxDmgAttr.Value);
                 touched = true;
             }
 
@@ -936,6 +980,7 @@ public static class ConfigHelperPresetService
             {
                 var baseDef = GetOrRecordBaseFloat(defAttr, defAttr.Value);
                 defAttr.Value = ScaleMonsterStat(baseDef, options.DefenseMultiplier, MaxMonsterDefense);
+                RecordWrittenFloat(defAttr, defAttr.Value);
                 touched = true;
             }
 

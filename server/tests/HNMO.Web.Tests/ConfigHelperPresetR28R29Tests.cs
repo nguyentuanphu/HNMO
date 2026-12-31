@@ -74,5 +74,10 @@ public sealed class ConfigHelperPresetR28R29Tests
 
         ConfigHelperPresetService.ApplyMonsterTuning(cfg, opts);
         Assert.That(monster.Attributes.First().Value, Is.EqualTo(1500f).Within(0.01f));
+
+        // Manual edit after first preset click becomes the new base on the next preset click.
+        monster.Attributes.First().Value = 2000f;
+        ConfigHelperPresetService.ApplyMonsterTuning(cfg, opts);
+        Assert.That(monster.Attributes.First().Value, Is.EqualTo(3000f).Within(0.01f));
     }
 }

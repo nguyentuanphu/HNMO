@@ -725,7 +725,9 @@ public static class AttackableExtensions
             return true;
         }
 
-        if (attacker.Party is not null && Equals(attacker.Party, targetPlayer.Party))
+        var isFreeForAll = PlugIns.Arena.ArenaRules.Active
+                           || (targetPlayer.CurrentMiniGame is MiniGames.ChaosCastleContext cc && attacker.CurrentMiniGame == cc);
+        if (!isFreeForAll && attacker.Party is not null && Equals(attacker.Party, targetPlayer.Party))
         {
             return false;
         }

@@ -153,5 +153,35 @@ public class GameplayCodeReviewFixesTests
         await party.AddAsync(partyMate).ConfigureAwait(false);
 
         Assert.That(partyMate.CanBeHitByAreaSkill(attacker), Is.False);
+
+        // Chaos Castle free-for-all: own party must be hit.
+        var ccDef = new HNMO.Persistence.BasicModel.MiniGameDefinition
+        {
+            Type = MiniGameType.ChaosCastle,
+            Name = "Chaos Castle 1",
+            Entrance = new ExitGate { Map = new GameMapDefinition { Number = 18 } },
+        };
+        var cc = new HNMO.GameLogic.MiniGames.ChaosCastleContext(
+            new HNMO.GameLogic.MiniGames.MiniGameMapKey(18, 1, ccDef.Name),
+            ccDef,
+            gameContext,
+            new MapInitializer(gameContext.Configuration, NullLogger<MapInitializer>.Instance, new Moq.Mock<IDropGenerator>().Object, null));
+        attacker.CurrentMiniGame = cc;
+        partyMate.CurrentMiniGame = cc;
+        Assert.That(partyMate.CanBeHitByAreaSkill(attacker), Is.True);
+        attacker.CurrentMiniGame = null;
+        partyMate.CurrentMiniGame = null;
+
+        // Arena free-for-all: own party must be hit.
+        var prevArena = HNMO.GameLogic.PlugIns.Arena.ArenaRules.ActiveForTests.Value;
+        HNMO.GameLogic.PlugIns.Arena.ArenaRules.ActiveForTests.Value = true;
+        try
+        {
+            Assert.That(partyMate.CanBeHitByAreaSkill(attacker), Is.True);
+        }
+        finally
+        {
+            HNMO.GameLogic.PlugIns.Arena.ArenaRules.ActiveForTests.Value = prevArena;
+        }
     }
 }
