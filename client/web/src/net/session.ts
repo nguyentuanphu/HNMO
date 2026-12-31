@@ -108,8 +108,8 @@ export function loginResultMessage(code: number): string {
   }
   if (code === LOGIN_CONNECTION_ERROR) {
     return vi
-      ? 'Máy chủ đang bận. Vui lòng thử lại sau.'
-      : 'Server is busy right now. Please try again later.';
+      ? 'Thế giới hiện đang bận. Vui lòng thử lại sau.'
+      : 'The world is busy right now. Please try again later.';
   }
   if (code === LOGIN_NO_CHARGE_INFO) {
     return vi

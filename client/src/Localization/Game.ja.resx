@@ -1279,7 +1279,7 @@
     <value>の</value>
   </data>
   <data name="Obtained %d Exp" xml:space="preserve">
-    <value>経験値 %d獲得</value>
+    <value>経験値 %llu獲得</value>
   </data>
   <data name="Hero" xml:space="preserve">
     <value>英雄</value>
@@ -4600,7 +4600,7 @@
     <value>マスタースキルツリー(A)</value>
   </data>
   <data name="Master EXP achievement %d" xml:space="preserve">
-    <value>マスター経験値%d獲得</value>
+    <value>マスター経験値%llu獲得</value>
   </data>
   <data name="Peace: %d" xml:space="preserve">
     <value>平穏：%d</value>

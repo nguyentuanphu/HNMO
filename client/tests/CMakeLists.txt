@@ -232,3 +232,11 @@ add_subdirectory(core)
 add_subdirectory(data)
 
 add_subdirectory(gamelogic)
+
+mu_add_test(
+    NAME integrity_and_crash_handoff_tests
+    SOURCES
+        IntegrityAndCrashHandoffTests.cpp
+        ${MU_GAME_SOURCE}/Diagnostics/CrashTelemetryHandoff.cpp
+    LINK_LIBS OpenSSL::Crypto)
+target_include_directories(integrity_and_crash_handoff_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)
