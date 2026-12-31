@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import {
   SHARED_WINDOW_ART,
   WINDOW_LOOK_PALETTES,
+  applyApprovedWindowLook,
   resolveWindowLookSeason,
 } from '../public/js/ui/windowLook.js';
 
@@ -29,6 +30,42 @@ test('windowLook resolves seasons and points to existing shared theme art PNGs f
       assert.ok(url.startsWith('/data/Interface/RmlUi/themes/'), `Expected shared theme path: ${url}`);
       const diskPath = path.join(dataRoot, url.slice('/data/'.length));
       assert.equal(fs.existsSync(diskPath), true, `Missing shared art asset: ${diskPath}`);
+    }
+  }
+});
+
+test('applyApprovedWindowLook styles inventory, character, docked-item, party, guild, quest, friends, and menu across all 4 realms with shared PNG art', () => {
+  const kinds = ['inventory', 'character', 'docked-item', 'party', 'guild', 'quest', 'friends', 'menu'];
+  const seasons = ['s6', 'classic', 's9', 'arena'];
+  for (const season of seasons) {
+    for (const kind of kinds) {
+      const classes = new Set();
+      let insertedHtml = '';
+      const styles = [];
+      const panel = {
+        classList: { add: (c) => classes.add(c) },
+        querySelector: () => null,
+        insertAdjacentHTML: (_pos, html) => { insertedHtml = html; },
+      };
+      const doc = {
+        seasonNine: null,
+        host: { shadowRoot: { append: (el) => styles.push(el.textContent ?? '') } },
+        $: (sel) => (sel === '#panel' ? panel : null),
+      };
+      const origCreate = globalThis.document?.createElement;
+      globalThis.document = {
+        ...(globalThis.document ?? {}),
+        createElement: () => ({ textContent: '' }),
+      };
+      try {
+        applyApprovedWindowLook(doc, kind, season);
+      } finally {
+        if (origCreate) globalThis.document.createElement = origCreate;
+      }
+      assert.ok(classes.has('hnmo-approved-panel'), `${season}/${kind} missing class`);
+      assert.ok(insertedHtml.includes('hnmo-approved-frame'), `${season}/${kind} missing shared frame`);
+      assert.ok(insertedHtml.includes('/data/Interface/RmlUi/themes/'), `${season}/${kind} missing shared PNG path`);
+      assert.ok(styles.length === 1 && styles[0].includes('--m3:'), `${season}/${kind} missing palette CSS`);
     }
   }
 });

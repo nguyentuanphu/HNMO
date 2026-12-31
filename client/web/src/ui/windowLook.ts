@@ -8,6 +8,15 @@
 import { addWebStyle, type RmlDocument } from './rml.js';
 
 export type WindowLookSeason = 's6' | 'classic' | 's9';
+export type WindowLookKind =
+  | 'inventory'
+  | 'character'
+  | 'docked-item'
+  | 'party'
+  | 'guild'
+  | 'quest'
+  | 'friends'
+  | 'menu';
 
 export interface SharedWindowArt {
   frame: string;
@@ -168,7 +177,7 @@ function buildSharedCss(p: WindowLookPalette): string {
   object-fit: fill; pointer-events: none; z-index: 1;
 }
 .hnmo-approved-head {
-  position: absolute; left: 24px; top: 7px; width: 142px; height: 22px;
+  position: absolute; left: 24px; top: 7px; width: calc(100% - 48px); height: 22px;
   object-fit: fill; pointer-events: none; z-index: 2;
 }
 #panel .modern-icon-btn-px, #panel .inv-btn, #panel .info-btn {
@@ -479,9 +488,139 @@ const CHARACTER_CSS = `
 #panel .stat-btn.hidden { display: none !important; }
 `;
 
+const DOCKED_ITEM_CSS = `
+#panel .inv-header-rail, #panel .header-rail, #panel .modern-header-rail-px {
+  position: absolute !important; left: 24px !important; right: 24px !important; top: 7px !important; width: auto !important; height: 22px !important;
+  background: none !important; border: 0 !important; box-shadow: none !important; z-index: 4 !important;
+  display: flex !important; align-items: center !important; justify-content: center !important;
+  margin: 0 !important; padding: 0 !important;
+}
+#panel #title, #panel .title {
+  position: absolute !important; left: 24px !important; right: 24px !important; top: 7px !important; width: auto !important; height: 22px !important;
+  display: flex !important; align-items: center !important; justify-content: center !important;
+  margin: 0 !important; padding: 0 !important; text-align: center !important;
+  color: var(--title) !important; font-size: 14.5px !important; font-weight: 700 !important; line-height: 22px !important;
+  -webkit-text-stroke: 2px #000; paint-order: stroke fill;
+  text-shadow: 0 1px 2px #000, 0 2px 4px #000 !important;
+  z-index: 5 !important;
+}
+#panel #title .title-text, #panel .title .title-text {
+  position: static !important; width: auto !important; display: inline !important;
+  color: inherit !important; font-size: inherit !important; line-height: inherit !important;
+}
+#panel #item_grid, #panel #item_grid_1, #panel #item_grid_2, #panel #item_grid_3, #panel #item_grid_4,
+#panel #vault_grid, #panel #shop_grid, #panel #trade_grid, #panel #their_trade_grid, #panel #mix_grid {
+  box-shadow: 0 0 0 1px #000, 0 0 0 2px var(--m3), 0 0 0 3px #000 !important;
+  background: #070707 !important;
+  z-index: 0;
+}
+#panel #item_grid_counts { z-index: 4; }
+#panel .item-count-text {
+  color: #ffffff !important; font-weight: 800 !important; font-size: 8.6px !important; line-height: 9.5px !important;
+  -webkit-text-stroke: 1.8px #000; paint-order: stroke fill; text-shadow: none !important;
+}
+#panel #gold_bg, #panel #their_gold_bg, #panel #mix_zen_bg {
+  background: linear-gradient(#0b0b0b, #1a1a1a) !important;
+  background-image: linear-gradient(#0b0b0b, #1a1a1a) !important;
+  border: 1.5px solid var(--m3) !important;
+  box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #000 !important;
+  z-index: 2;
+  display: flex !important; align-items: center !important;
+}
+#panel #gold_bg::before, #panel #their_gold_bg::before, #panel #mix_zen_bg::before {
+  content: "Zen";
+  position: relative; left: 8px; padding-left: 17px;
+  background: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='7' fill='%23f6c445' stroke='%234a2b00' stroke-width='1.2'/%3E%3Ccircle cx='8' cy='8' r='4.6' fill='%23ffd966' stroke='%23b57612' stroke-width='0.9'/%3E%3Ctext x='8' y='10.8' text-anchor='middle' font-family='sans-serif' font-size='7.5' font-weight='900' fill='%23784604'%3EZ%3C/text%3E%3C/svg%3E") left center / 13px 13px no-repeat;
+  color: #ffffff; font-weight: 700; font-size: 10.5px; line-height: 16px;
+  -webkit-text-stroke: 1.4px #000; paint-order: stroke fill; z-index: 4;
+}
+#panel #gold_text, #panel #their_gold_text {
+  color: #ffffff !important; font-weight: 800 !important; font-variant-numeric: tabular-nums;
+  -webkit-text-stroke: 1.6px #050505; paint-order: stroke fill; z-index: 4 !important;
+}
+#panel button {
+  border: 1px solid var(--m3) !important;
+  background: linear-gradient(180deg, var(--a1), var(--a2) 48%, var(--a3) 52%, var(--a2)) !important;
+  box-shadow: 0 0 0 1px #000, inset 0 1px 0 rgba(255,255,255,.25) !important;
+  color: #ffffff !important; font-weight: 700 !important;
+  text-shadow: 0 1px 2px #000 !important;
+  z-index: 4 !important;
+}
+#panel .mix-btn, #panel .trade-btn, #panel .storage-btn, #panel .shop-btn {
+  border: 1px solid var(--m3) !important;
+  box-shadow: 0 0 0 1px #000 !important;
+  z-index: 4 !important;
+}
+`;
+
+const DOCKED_PANEL_CSS = `
+#panel #title, #panel .title, #panel .panel-title, #panel .shell-title, #panel .header-title {
+  position: absolute !important; left: 24px !important; right: 24px !important; top: 7px !important; width: auto !important; height: 22px !important;
+  display: flex !important; align-items: center !important; justify-content: center !important;
+  margin: 0 !important; padding: 0 !important; text-align: center !important;
+  color: var(--title) !important; font-size: 14px !important; font-weight: 700 !important; line-height: 22px !important;
+  -webkit-text-stroke: 2px #000; paint-order: stroke fill;
+  text-shadow: 0 1px 2px #000, 0 2px 4px #000 !important;
+  z-index: 5 !important;
+}
+#panel .list-box, #panel .member-row, #panel .party-row, #panel .quest-list, #panel .friend-row, #panel .card, #panel .section-box {
+  background: rgba(8, 12, 16, 0.72) !important;
+  border: 1px solid var(--m3) !important;
+  box-shadow: 0 0 0 1px #000, inset 0 2px 6px rgba(0,0,0,.6) !important;
+}
+#panel .tab, #panel .tab-btn, #panel .quest-tab, #panel .guild-tab, #panel .friend-tab, #panel button, #panel .btn {
+  border: 1px solid var(--m3) !important;
+  background: linear-gradient(180deg, var(--a1), var(--a2) 48%, var(--a3) 52%, var(--a2)) !important;
+  background-image: linear-gradient(180deg, var(--a1), var(--a2) 48%, var(--a3) 52%, var(--a2)) !important;
+  box-shadow: 0 0 0 1px #000, inset 0 1px 0 rgba(255,255,255,.22) !important;
+  color: #ffffff !important; font-weight: 700 !important;
+  text-shadow: 0 1px 2px #000 !important;
+}
+#panel .tab.active, #panel .tab-btn.active, #panel .quest-tab.active, #panel .guild-tab.active, #panel .friend-tab.active, #panel .selected {
+  background: linear-gradient(90deg, var(--p1), var(--p2)) !important;
+  border-color: var(--p3) !important;
+}
+`;
+
+const MENU_CSS = `
+#panel #title, #panel .title, #panel .sys-title {
+  color: var(--title) !important; font-weight: 700 !important;
+  -webkit-text-stroke: 1.8px #000; paint-order: stroke fill;
+  text-shadow: 0 1px 2px #000 !important;
+  z-index: 5 !important;
+}
+#panel .menu-row, #panel .menu-btn, #panel .sys-btn, #panel button {
+  border: 1px solid var(--m3) !important;
+  background: linear-gradient(180deg, var(--a1), var(--a2) 48%, var(--a3) 52%, var(--a2)) !important;
+  background-image: linear-gradient(180deg, var(--a1), var(--a2) 48%, var(--a3) 52%, var(--a2)) !important;
+  box-shadow: 0 0 0 1px #000, inset 0 1px 0 rgba(255,255,255,.25) !important;
+  color: #ffffff !important; font-weight: 700 !important;
+  text-shadow: 0 1px 2px #000 !important;
+  z-index: 4 !important;
+}
+#panel .menu-row:hover, #panel .menu-btn:hover, #panel .sys-btn:hover, #panel button:hover {
+  background: linear-gradient(90deg, var(--p1), var(--p2)) !important;
+  border-color: var(--p3) !important;
+}
+`;
+
+function cssForKind(kind: WindowLookKind): string {
+  switch (kind) {
+    case 'inventory': return INVENTORY_CSS;
+    case 'character': return CHARACTER_CSS;
+    case 'docked-item': return DOCKED_ITEM_CSS;
+    case 'menu': return MENU_CSS;
+    case 'party':
+    case 'guild':
+    case 'quest':
+    case 'friends':
+      return DOCKED_PANEL_CSS;
+  }
+}
+
 export function applyApprovedWindowLook(
   doc: RmlDocument,
-  kind: 'inventory' | 'character',
+  kind: WindowLookKind,
   season: string,
 ): void {
   if (doc.seasonNine) return;
@@ -493,14 +632,18 @@ export function applyApprovedWindowLook(
   const lookSeason = resolveWindowLookSeason(season);
   const palette = WINDOW_LOOK_PALETTES[lookSeason];
   const art = SHARED_WINDOW_ART[lookSeason];
+  const slotRimCss = kind === 'inventory'
+    ? `\n#panel .equip-slot:not(.no-art){background-image:url("${art.slotRim}") !important;background-size:100% 100% !important;}`
+    : '';
   addWebStyle(
     doc,
-    `${buildSharedCss(palette)}\n${kind === 'inventory' ? INVENTORY_CSS : CHARACTER_CSS}\n#panel .equip-slot:not(.no-art){background-image:url("${art.slotRim}") !important;background-size:100% 100% !important;}`,
+    `${buildSharedCss(palette)}\n${cssForKind(kind)}${slotRimCss}`,
   );
   if (typeof panel.insertAdjacentHTML === 'function' && typeof panel.querySelector === 'function' && !panel.querySelector('.hnmo-approved-frame')) {
+    const showHeader = kind !== 'menu' || Boolean(doc.$('#title, .title, .sys-title'));
     panel.insertAdjacentHTML(
       'afterbegin',
-      `<img class="hnmo-approved-frame" src="${art.frame}" alt="" aria-hidden="true" /><img class="hnmo-approved-head" src="${art.header}" alt="" aria-hidden="true" />`,
+      `<img class="hnmo-approved-frame" src="${art.frame}" alt="" aria-hidden="true" />${showHeader ? `<img class="hnmo-approved-head" src="${art.header}" alt="" aria-hidden="true" />` : ''}`,
     );
   }
 }
