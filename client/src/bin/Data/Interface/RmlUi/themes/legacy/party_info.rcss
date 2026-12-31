@@ -133,8 +133,9 @@
 	width: calc(92px * var(--root-scale));
 	text-align: left;
 	font-size: 1em;
+	font-weight: bold;
 	font-effect: outline(1px #000000);
-	color: #c8d8e8;
+	color: rgb(255, 238, 220);
 	pointer-events: none;
 }
 .party-coord {
@@ -145,8 +146,9 @@
 	width: calc(60px * var(--root-scale));
 	text-align: right;
 	font-size: 1em;
+	font-weight: bold;
 	font-effect: outline(1px #000000);
-	color: #c8d8e8;
+	color: rgb(255, 238, 220);
 	pointer-events: none;
 }
 .party-hp-bar {

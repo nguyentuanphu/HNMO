@@ -78,7 +78,7 @@
 	display: block;
 	position: absolute;
 	left: 10px;
-	top: 4px;
+	top: 7px;
 	white-space: nowrap;
 	font-size: 1em;
 	font-weight: bold;
@@ -91,7 +91,7 @@
 .party-map, .party-coord {
 	display: block;
 	position: absolute;
-	top: 16px;
+	top: 18px;
 	white-space: nowrap;
 	font-size: 1em;
 	font-effect: outline(1px #000000);
@@ -104,7 +104,7 @@
 .party-hp-bar {
 	position: absolute;
 	left: 10px;
-	top: 28px;
+	top: 29px;
 	width: 118px;
 	height: 5px;
 	background-color: rgb(51, 0, 0);
