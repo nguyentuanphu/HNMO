@@ -520,9 +520,6 @@ public static partial class DeveloperHub
 
                     if (!fileExists)
                     {
-                        var key = StateKeyOf(file);
-                        LastVerifiedKillsByStore.Remove(key);
-                        LastVerifiedPoliciesByStore.Remove(key);
                         state = new DeveloperHubState();
                     }
                     else
@@ -593,7 +590,10 @@ public static partial class DeveloperHub
             mergedGlobal,
             mergedDisabled,
             isCorrupt,
-            mergedSeasonSwitches);
+            mergedSeasonSwitches) with
+        {
+            IsLicenceWithdrawn = IsWithdrawn(LicenceFile),
+        };
 
         if (!isCorrupt && (effective.IsVerified || effective.Status == HNMO.Security.Core.FeaturePolicyStatus.Expired))
         {
