@@ -13,6 +13,7 @@
 #include "UI/RmlBridge/RmlTheme.h"
 #include "UI/QoL/EquipmentInspectWindow.h"
 #include "Data/GameConfig/GameConfig.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "World/MapInfra/MapManager.h"
 
@@ -116,14 +117,32 @@ void mu::ui::window::CQuickCommandWindow::RunCommand(int index)
         if (UI::QoL::GlobalEquipmentInspectWindow().ShouldShowContextMenuAction())
         {
             const bool isVi = GameConfig::GetInstance().IsVietnamese();
-            const bool isClassic = GameLogic::SeasonNine::SeasonNineClientState::Instance().IsClassicRealm();
             const std::string targetName = StringUtils::WideToNarrow(m_strID);
             const std::int64_t nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                 std::chrono::steady_clock::now().time_since_epoch()).count();
             const int dx = static_cast<int>(pCha->PositionX) - static_cast<int>(Hero->PositionX);
             const int dy = static_cast<int>(pCha->PositionY) - static_cast<int>(Hero->PositionY);
             const int tileDist = static_cast<int>(std::sqrt(static_cast<double>(dx * dx + dy * dy)));
-            const std::string_view season = isClassic ? "classic" : "s6.3";
+            const auto& s9State = GameLogic::SeasonNine::SeasonNineClientState::Instance();
+            std::string_view season = "s6.3";
+            switch (GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm())
+            {
+            case GameLogic::SeasonNine::RealmKey::Classic:
+                season = "classic";
+                break;
+            case GameLogic::SeasonNine::RealmKey::SeasonNine:
+                season = "s9";
+                break;
+            case GameLogic::SeasonNine::RealmKey::Arena:
+                season = "arena";
+                break;
+            case GameLogic::SeasonNine::RealmKey::SeasonSix:
+            default:
+                season = s9State.IsClassicRealm()
+                    ? "classic"
+                    : (s9State.IsSeasonNineRealm() ? "s9" : "s6.3");
+                break;
+            }
             UI::QoL::TargetProximityContext prox{season, season, gMapManager.WorldActive, gMapManager.WorldActive, tileDist, true};
             UI::QoL::GlobalEquipmentInspectWindow().RequestInspect(
                 targetName, season, season, isVi ? "vi" : "en", prox, nowMs);

@@ -23,6 +23,8 @@
 #include "GameLogic/DevQa/DevQaBotStudio.h"
 #include "Data/GameConfig/GameConfig.h"
 #include "UI/Core/WindowSystem.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
+#include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "UI/QoL/EquipmentInspectWindow.h"
 #include "UI/QoL/EventsTimetableWindow.h"
 #include "Core/Text/Utf8.h"
@@ -146,6 +148,35 @@ bool mu::ui::window::CNameWindow::UpdateKeyEvent()
     if (mu::ui::window::IsPress(VK_F8) == true)
     {
         m_bShowMonsterHealthBar = !m_bShowMonsterHealthBar;
+    }
+
+    if (UI::QoL::GlobalEquipmentInspectWindow().IsOpen() && mu::ui::window::IsPress('P') == true)
+    {
+        auto& inspectWin = UI::QoL::GlobalEquipmentInspectWindow();
+        const auto& s9State = GameLogic::SeasonNine::SeasonNineClientState::Instance();
+        std::string_view realm = "s6.3";
+        switch (GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm())
+        {
+        case GameLogic::SeasonNine::RealmKey::Classic:
+            realm = "classic";
+            break;
+        case GameLogic::SeasonNine::RealmKey::SeasonNine:
+            realm = "s9";
+            break;
+        case GameLogic::SeasonNine::RealmKey::Arena:
+            realm = "arena";
+            break;
+        case GameLogic::SeasonNine::RealmKey::SeasonSix:
+        default:
+            realm = s9State.IsClassicRealm()
+                ? "classic"
+                : (s9State.IsSeasonNineRealm() ? "s9" : "s6.3");
+            break;
+        }
+        const std::string heroName = (Hero != nullptr) ? Core::Text::ToUtf8(Hero->ID) : std::string{};
+        inspectWin.RequestSetPrivacy(realm, heroName, !inspectWin.HideMyEquipment(), false);
+        PlayBuffer(SOUND_CLICK01);
+        return false;
     }
 
     return true;
@@ -345,6 +376,27 @@ void mu::ui::window::CNameWindow::RenderLabels()
                         g_pRenderText->RenderText(320, rowY, wSlot.c_str(), 0, 0, RT3_WRITE_CENTER);
                         rowY += 12;
                     }
+                    char privacyBuf[192]{};
+                    std::snprintf(
+                        privacyBuf, sizeof(privacyBuf), "%s: %s [P]",
+                        vm.hideToggleLabel.c_str(),
+                        vm.hideMyEquipment ? (vi ? "BẬT" : "ON") : (vi ? "TẮT" : "OFF"));
+                    const std::wstring wPrivacy = Core::Text::FromUtf8(privacyBuf);
+                    g_pRenderText->SetTextColor(vm.hideMyEquipment ? 160 : 210, 230, 255, 255);
+                    g_pRenderText->RenderText(320, rowY + 2, wPrivacy.c_str(), 0, 0, RT3_WRITE_CENTER);
+                }
+                else
+                {
+                    char privacyBuf[192]{};
+                    std::snprintf(
+                        privacyBuf, sizeof(privacyBuf), "%s: %s [P]",
+                        vm.hideToggleLabel.c_str(),
+                        vm.hideMyEquipment ? (vi ? "BẬT" : "ON") : (vi ? "TẮT" : "OFF"));
+                    const std::wstring wPrivacy = Core::Text::FromUtf8(privacyBuf);
+                    g_pRenderText->SetFont(g_hFont);
+                    g_pRenderText->SetTextColor(vm.hideMyEquipment ? 160 : 210, 230, 255, 255);
+                    g_pRenderText->SetBgColor(16, 20, 30, 200);
+                    g_pRenderText->RenderText(320, 60, wPrivacy.c_str(), 0, 0, RT3_WRITE_CENTER);
                 }
                 g_pRenderText->SetFont(g_hFont);
             }

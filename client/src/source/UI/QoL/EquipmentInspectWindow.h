@@ -130,6 +130,21 @@ public:
         std::string_view locale)>;
     void SetInspectFetcher(InspectFetchFn fetcher) { m_fetcher = std::move(fetcher); }
 
+    /// Injectable HTTP updater returning raw PUT /portal/account/inspect-privacy JSON body (empty on error).
+    using PrivacyUpdateFn = std::function<std::string(
+        std::string_view realmKey,
+        std::string_view characterName,
+        bool hideEquipment,
+        bool applyToAccount)>;
+    void SetPrivacyUpdater(PrivacyUpdateFn updater) { m_privacyUpdater = std::move(updater); }
+
+    /// Sends PUT /portal/account/inspect-privacy via registered updater; reverts state on failure.
+    bool RequestSetPrivacy(
+        std::string_view realmKey,
+        std::string_view characterName,
+        bool hideEquipment,
+        bool applyToAccount);
+
     /// Preflights, fetches GET /portal/inspect via registered fetcher, and updates modal state.
     InspectResponseResult RequestInspect(
         std::string_view targetName,
@@ -176,6 +191,7 @@ private:
     std::optional<InspectedCharacterHeader> m_character;
     std::vector<InspectedItemSlot> m_slots;
     InspectFetchFn m_fetcher;
+    PrivacyUpdateFn m_privacyUpdater;
 };
 
 [[nodiscard]] EquipmentInspectWindow& GlobalEquipmentInspectWindow();

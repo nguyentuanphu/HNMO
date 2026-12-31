@@ -15,6 +15,7 @@ import { HnmoModalPanel } from './hnmoPanel.js';
 
 export interface EquipmentInspectWindowOptions {
   fetchInspect?: (targetName: string, realm: string, lang: 'en' | 'vi') => Promise<InspectApiResponse>;
+  getPrivacy?: (realm: string) => Promise<boolean>;
   setPrivacy?: (hideEquipment: boolean, realm: string) => Promise<boolean>;
   realmKey?: () => string;
   message?: (text: string) => void;
@@ -35,6 +36,9 @@ export class EquipmentInspectWindow {
   private readonly panel: HnmoModalPanel;
   private view: EquipmentInspectModalView | null = null;
   private hideMyEquipment = false;
+  private privacyLoadedForRealm: string | null = null;
+  private privacySaving = false;
+  private privacyError: string | null = null;
 
   constructor(private readonly options: EquipmentInspectWindowOptions = {}) {
     this.panel = new HnmoModalPanel('hnmoEquipmentInspect', '', () => this.render());
@@ -67,6 +71,7 @@ export class EquipmentInspectWindow {
     }
 
     const realm = this.options.realmKey?.() ?? currentSeason();
+    await this.loadPrivacyState(realm, lang);
     let response: InspectApiResponse;
     try {
       if (this.options.fetchInspect) {
@@ -139,23 +144,93 @@ export class EquipmentInspectWindow {
     const toggle = document.createElement('input');
     toggle.type = 'checkbox';
     toggle.checked = this.hideMyEquipment;
+    toggle.disabled = this.privacySaving;
     toggle.addEventListener('change', () => {
-      const next = toggle.checked;
-      this.hideMyEquipment = next;
-      const realm = this.options.realmKey?.() ?? currentSeason();
-      if (this.options.setPrivacy) {
-        void this.options.setPrivacy(next, realm);
-      } else {
-        void fetch('/portal/account/inspect-privacy', {
-          method: 'PUT',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ realmKey: realm, hideEquipment: next, applyToAccount: false }),
-        }).catch(() => {});
-      }
+      void this.savePrivacySetting(toggle.checked, lang, toggle);
     });
     privacyRow.appendChild(toggle);
     privacyRow.appendChild(el('span', ` ${view.privacyToggleLabel}`));
     body.appendChild(privacyRow);
+
+    if (this.privacyError) {
+      body.appendChild(el('p', this.privacyError, 'hnmo-inspect-error'));
+    }
+  }
+
+  private async loadPrivacyState(realm: string, lang: 'en' | 'vi'): Promise<void> {
+    if (this.privacyLoadedForRealm === realm) {
+      return;
+    }
+    try {
+      if (this.options.getPrivacy) {
+        this.hideMyEquipment = Boolean(await this.options.getPrivacy(realm));
+        this.privacyLoadedForRealm = realm;
+        this.privacyError = null;
+        return;
+      }
+      const url = `/portal/account/inspect-privacy?realm=${encodeURIComponent(realm)}`;
+      const res = await fetch(url, { credentials: 'include', cache: 'no-store' });
+      if (!res.ok) {
+        this.privacyError = lang === 'vi'
+          ? 'Không thể tải cài đặt riêng tư.'
+          : 'Could not load privacy setting.';
+        return;
+      }
+      const data = (await res.json()) as { hideEquipment?: boolean };
+      this.hideMyEquipment = Boolean(data.hideEquipment);
+      this.privacyLoadedForRealm = realm;
+      this.privacyError = null;
+    } catch {
+      this.privacyError = lang === 'vi'
+        ? 'Không thể tải cài đặt riêng tư.'
+        : 'Could not load privacy setting.';
+    }
+  }
+
+  private async savePrivacySetting(
+    next: boolean,
+    lang: 'en' | 'vi',
+    toggle: HTMLInputElement,
+  ): Promise<void> {
+    const previous = this.hideMyEquipment;
+    const realm = this.options.realmKey?.() ?? currentSeason();
+    this.privacySaving = true;
+    this.privacyError = null;
+    toggle.disabled = true;
+
+    let ok = false;
+    try {
+      if (this.options.setPrivacy) {
+        ok = Boolean(await this.options.setPrivacy(next, realm));
+      } else {
+        const res = await fetch('/portal/account/inspect-privacy', {
+          method: 'PUT',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ realmKey: realm, hideEquipment: next, applyToAccount: false }),
+        });
+        ok = res.ok;
+      }
+    } catch {
+      ok = false;
+    } finally {
+      this.privacySaving = false;
+      toggle.disabled = false;
+    }
+
+    if (ok) {
+      this.hideMyEquipment = next;
+      this.privacyLoadedForRealm = realm;
+      this.privacyError = null;
+    } else {
+      this.hideMyEquipment = previous;
+      toggle.checked = previous;
+      const errMsg = lang === 'vi'
+        ? 'Lưu cài đặt ẩn trang bị thất bại. Vui lòng thử lại.'
+        : 'Failed to save equipment privacy setting. Please try again.';
+      this.privacyError = errMsg;
+      this.options.message?.(errMsg);
+    }
+    this.render();
   }
 }

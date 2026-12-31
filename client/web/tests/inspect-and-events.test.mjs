@@ -145,3 +145,29 @@ test('R21: seasonNineClient F5 59 parses inspectEquipment and eventsTableReminde
   assert.match(mainSrc, /EquipmentInspectWindow/);
   assert.match(mainSrc, /\/inspect /);
 });
+
+test('R21 AQ2 F1/F2/F4: web loads saved privacy and reverts failed PUT; desktop maps all 4 realms', async () => {
+  const { readFileSync } = await import('node:fs');
+  const webWin = readFileSync(new URL('../src/ui/equipmentInspectWindow.ts', import.meta.url), 'utf8');
+  assert.match(webWin, /GET|\/portal\/account\/inspect-privacy\?realm=/);
+  assert.match(webWin, /res\.ok/);
+  assert.match(webWin, /this\.hideMyEquipment = previous/);
+  assert.match(webWin, /toggle\.checked = previous/);
+  assert.doesNotMatch(webWin, /\.catch\(\(\) => \{\}\)/);
+
+  const quickSrc = readFileSync(
+    new URL('../../src/source/UI/HUD/QuickCommandWindow.cpp', import.meta.url),
+    'utf8',
+  );
+  assert.match(quickSrc, /RealmKey::SeasonNine/);
+  assert.match(quickSrc, /RealmKey::Arena/);
+  assert.match(quickSrc, /season = "s9"/);
+  assert.match(quickSrc, /season = "arena"/);
+
+  const nameSrc = readFileSync(
+    new URL('../../src/source/UI/Character/NameWindow.cpp', import.meta.url),
+    'utf8',
+  );
+  assert.match(nameSrc, /RequestSetPrivacy/);
+  assert.match(nameSrc, /vm\.hideToggleLabel/);
+});
