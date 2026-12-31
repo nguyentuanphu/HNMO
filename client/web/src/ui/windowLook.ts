@@ -462,6 +462,7 @@ const DOCKED_ITEM_CSS = `
   border: 1.5px solid var(--m3) !important;
   box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #000 !important;
   z-index: 2;
+  display: flex !important; align-items: center !important;
 }
 #panel #gold_bg::before, #panel #their_gold_bg::before, #panel #mix_zen_bg::before {
   content: "Zen";
@@ -474,13 +475,17 @@ const DOCKED_ITEM_CSS = `
   color: #ffffff !important; font-weight: 800 !important; font-variant-numeric: tabular-nums;
   -webkit-text-stroke: 1.6px #050505; paint-order: stroke fill; z-index: 4 !important;
 }
-#panel button, #panel .mix-btn, #panel .trade-btn, #panel .storage-btn, #panel .shop-btn {
+#panel button {
   border: 1px solid var(--m3) !important;
   background: linear-gradient(180deg, var(--a1), var(--a2) 48%, var(--a3) 52%, var(--a2)) !important;
-  background-image: linear-gradient(180deg, var(--a1), var(--a2) 48%, var(--a3) 52%, var(--a2)) !important;
   box-shadow: 0 0 0 1px #000, inset 0 1px 0 rgba(255,255,255,.25) !important;
   color: #ffffff !important; font-weight: 700 !important;
   text-shadow: 0 1px 2px #000 !important;
+  z-index: 4 !important;
+}
+#panel .mix-btn, #panel .trade-btn, #panel .storage-btn, #panel .shop-btn {
+  border: 1px solid var(--m3) !important;
+  box-shadow: 0 0 0 1px #000 !important;
   z-index: 4 !important;
 }
 `;
