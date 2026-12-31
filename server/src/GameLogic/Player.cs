@@ -909,6 +909,11 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
 
         if (character is null)
         {
+            if (this._selectedCharacter is { } previousCharacter)
+            {
+                PlayerActions.Items.NpcBuyBackService.Shared.ClearCharacter(previousCharacter.Id);
+            }
+
             if (this._muHelperLazy.IsValueCreated)
             {
                 await this._muHelperLazy.Value.StopAsync().ConfigureAwait(false);

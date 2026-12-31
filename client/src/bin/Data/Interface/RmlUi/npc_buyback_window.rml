@@ -1,0 +1,24 @@
+<rml>
+<head>
+	<title>NPC Buy-Back</title>
+	<link type="text/template" href="hnmo_window.rml"/>
+</head>
+<body template="hnmo_window" data-model="npc_buyback_window">
+	<div class="hnmo-close" data-event-click="bb_close"></div>
+	<div class="hnmo-note" data-if="status_text != ''">{{status_text}}</div>
+	<div class="hnmo-scroll scroll-pane">
+		<div class="hnmo-note" data-if="is_empty">{{empty_label}}</div>
+		<div class="hnmo-row" data-for="r : rows">
+			<div class="hnmo-row-text">
+				<span class="hnmo-row-title" data-no-i18n="">{{r.title}}</span>
+				<span class="hnmo-row-sub" data-no-i18n="">{{r.summary}}</span>
+			</div>
+			<div class="hnmo-btn" data-event-click="bb_buy(r.entry_id)">{{buy_label}}</div>
+		</div>
+	</div>
+	<div class="hnmo-footer">
+		<div class="hnmo-btn" data-event-click="bb_refresh">{{refresh_label}}</div>
+		<div class="hnmo-btn" data-event-click="bb_close">{{close_label}}</div>
+	</div>
+</body>
+</rml>

@@ -96,9 +96,11 @@ public class SellItemToNpcAction
         }
 
         player.Logger.LogDebug("Sold Item {0} for price: {1}", item, sellingPrice);
+        NpcBuyBackService.Shared.RecordSale(player, item, sellingPrice);
         await player.Inventory!.RemoveItemAsync(item).ConfigureAwait(false);
         await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
         await player.InvokeViewPlugInAsync<IItemSoldToNpcPlugIn>(p => p.ItemSoldToNpcAsync(true)).ConfigureAwait(false);
+        await NpcBuyBackService.Shared.NotifyChangedAsync(player).ConfigureAwait(false);
 
         player.GameContext.PlugInManager.GetPlugInPoint<IItemSoldToMerchantPlugIn>()?.ItemSold(player, item, player.OpenedNpc!);
         PlugIns.ActivityLog.ActivityLogPlugIn.Get(player.GameContext)?.RecordNpcSell(player, item, player.OpenedNpc?.Definition?.Designation ?? string.Empty, sellingPrice);
