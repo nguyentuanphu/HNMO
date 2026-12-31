@@ -754,6 +754,19 @@ public class LoginAction
                 return (false, null);
             }
 
+            if (HostBlockCoordinator.Shared.AreLoginsBlocked)
+            {
+                var block = HostBlockCoordinator.Shared.ActiveBlock;
+                var payload = System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    reasonEn = block?.ReasonEn ?? "This server is shutting down soon.",
+                    reasonVi = block?.ReasonVi ?? "Server sắp dừng hoạt động.",
+                });
+                await player.InvokeViewPlugInAsync<IHnmoBanNoticeViewPlugIn>(v => v.SendBanNoticeAsync(payload)).ConfigureAwait(false);
+                await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.TemporaryBlocked)).ConfigureAwait(false);
+                return (false, null);
+            }
+
             if (player.GameContext is not IGameServerContext gameServerContext)
             {
                 return (false, null);

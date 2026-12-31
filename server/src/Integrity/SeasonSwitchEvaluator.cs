@@ -213,4 +213,44 @@ public static class SeasonSwitchEvaluator
 
     private static string Truncate(string text, int maxLength)
         => text.Length <= maxLength ? text : text[..(maxLength - 3)] + "...";
+
+    /// <summary>
+    /// Returns <see langword="true"/> when a validly signed policy places all canonical seasons under an active
+    /// Hub emergency stop (representing a full host block).
+    /// </summary>
+    public static bool IsAllSeasonsEmergencyStop(
+        EffectiveFeaturePolicyState? policy,
+        DateTimeOffset nowUtc,
+        string? machineId,
+        string? legacyMachineId,
+        out SeasonSwitchEntry? representative)
+    {
+        representative = null;
+        if (policy is not { Status: FeaturePolicyStatus.Valid, IsVerified: true })
+        {
+            return false;
+        }
+
+        var active = policy.GetEffectiveSeasonSwitches(nowUtc, machineId, legacyMachineId);
+        if (active.Count < SeasonSwitchEntry.CanonicalSeasons.Count)
+        {
+            return false;
+        }
+
+        foreach (var canonical in SeasonSwitchEntry.CanonicalSeasons)
+        {
+            var match = active.FirstOrDefault(e =>
+                e.EmergencyStop
+                && string.Equals(e.Season, canonical, StringComparison.OrdinalIgnoreCase));
+            if (match is null)
+            {
+                representative = null;
+                return false;
+            }
+
+            representative ??= match;
+        }
+
+        return representative is not null;
+    }
 }

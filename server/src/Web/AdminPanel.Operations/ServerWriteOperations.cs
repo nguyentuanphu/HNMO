@@ -29,6 +29,11 @@ public sealed class ServerWriteOperations(IServerProvider servers, AdminOperatio
             new { serverId, serverType = serverType.ToString() },
             async _ =>
             {
+                if (HNMO.GameLogic.HostBlockCoordinator.Shared.IsStartRefused)
+                {
+                    throw new InvalidOperationException("Cannot start servers while a Hub host block is active.");
+                }
+
                 var server = this.Resolve(serverId, serverType);
                 if (serverType is ServerType.GameServer or ServerType.ChatServer)
                 {

@@ -192,14 +192,59 @@
                 AdminAuthenticationDefaults.AuthenticationMethodClaimType,
                 AdminAuthenticationDefaults.MultiFactorAuthenticationMethod);
     }
+
+    private bool _blockBackupBusy;
+    private string? _blockBackupMessage;
+
+    private HNMO.Security.Core.SeasonSwitchEntry? ActiveHostBlock =>
+        HNMO.GameLogic.HostBlockCoordinator.Shared.ActiveBlock
+        ?? HNMO.Integrity.BridgeRuntimeFeaturePolicy.GetActiveHostBlock(
+            HNMO.Web.AdminPanel.Auth.HostAccountReadyMarker.ResolveSaveDir(this.ServiceProvider)
+            ?? HNMO.GameLogic.PlugIns.HnmoSaveFolder.Default.Directory);
+
+    private bool IsHostBlocked =>
+        HNMO.GameLogic.HostBlockCoordinator.Shared.IsBlocked
+        || this.ActiveHostBlock is not null;
+
+    private async Task CreateBackupOnBlockAsync()
+    {
+        if (this._blockBackupBusy)
+        {
+            return;
+        }
+
+        var bridge = this.ServiceProvider.GetService<HNMO.Web.AdminPanel.Services.IControlBridgeClient>();
+        if (bridge is null)
+        {
+            this._blockBackupMessage = L("Use Download backup below to save a copy.", "Hãy dùng nút Tải bản sao lưu bên dưới để lưu một bản sao.");
+            return;
+        }
+
+        this._blockBackupBusy = true;
+        this._blockBackupMessage = null;
+        try
+        {
+            var result = await bridge.CreateBackupAsync().ConfigureAwait(true);
+            this._blockBackupMessage = result.Ok
+                ? L("Backup created on the server. You can also download a copy below.", "Đã tạo bản sao lưu trên server. Bạn cũng có thể tải một bản sao bên dưới.")
+                : L("Could not create a backup on the server. Try Download backup below.", "Không tạo được bản sao lưu trên server. Hãy thử Tải bản sao lưu bên dưới.");
+        }
+        finally
+        {
+            this._blockBackupBusy = false;
+        }
+    }
 }
 
 <div id="hn-nav-progress" class="hn-nav-progress" aria-hidden="true"></div>
 
 <div class="page" data-circuit="@(this.RendererInfo.IsInteractive ? "1" : null)">
-    <div class="sidebar">
-        <NavMenu />
-    </div>
+    @if (!this.IsHostBlocked)
+    {
+        <div class="sidebar">
+            <NavMenu />
+        </div>
+    }
 
     <main>
         <header class="main-header navbar navbar-expand border-bottom">
@@ -326,7 +371,38 @@
                     <a class="btn btn-sm btn-primary ms-2" href="host-profile">@L("Host profile", "Hồ sơ server")</a>
                 </div>
             }
-            @if (this._isTwoFactorSetupPending)
+            @if (this.IsHostBlocked)
+            {
+                var block = this.ActiveHostBlock;
+                var reasonText = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi"
+                    ? (block?.ReasonVi ?? block?.ReasonEn ?? "Server đã bị Hub khóa.")
+                    : (block?.ReasonEn ?? block?.ReasonVi ?? "This server has been blocked by the Hub.");
+                var contactText = L("Contact the HNMO developer via the official support channel.", "Liên hệ nhà phát triển HNMO qua kênh hỗ trợ chính thức.");
+                <section class="card border-danger my-3" id="hub-host-block-panel">
+                    <div class="card-header bg-danger text-white fw-semibold">
+                        @L("Server blocked by the Hub", "Server bị Hub khóa")
+                    </div>
+                    <div class="card-body">
+                        <p class="mb-2"><strong>@L("Reason:", "Lý do:")</strong> <span id="hub-host-block-reason">@reasonText</span></p>
+                        <p class="mb-3"><strong>@L("How to reach the developer:", "Liên hệ nhà phát triển:")</strong> <span id="hub-host-block-contact">@contactText</span></p>
+                        <div class="d-flex flex-wrap gap-2">
+                            <a class="btn btn-primary" id="hub-block-download-backup" href="/admin/backup?includeAccounts=true" download>@L("Download backup", "Tải bản sao lưu")</a>
+                            <button type="button"
+                                    class="btn btn-outline-secondary"
+                                    id="hub-block-create-backup"
+                                    disabled="@this._blockBackupBusy"
+                                    @onclick="this.CreateBackupOnBlockAsync">
+                                @L("Create backup on server", "Tạo bản sao lưu trên server")
+                            </button>
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(this._blockBackupMessage))
+                        {
+                            <div class="alert alert-info mt-3 mb-0" role="status" id="hub-block-backup-status">@this._blockBackupMessage</div>
+                        }
+                    </div>
+                </section>
+            }
+            else if (this._isTwoFactorSetupPending)
             {
                 <div class="alert alert-warning" role="alert">
                     <h2 class="h5">@Resources.TwoFactorRequiredTitle</h2>

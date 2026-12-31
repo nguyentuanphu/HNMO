@@ -50,6 +50,12 @@ public class ChatServerContainer : ServerContainerBase
     /// <inheritdoc />
     protected override async Task StartInnerAsync(CancellationToken cancellationToken)
     {
+        if (HNMO.GameLogic.HostBlockCoordinator.Shared.IsStartRefused)
+        {
+            this._logger.LogWarning("Hub host block is active; keeping chat server closed.");
+            return;
+        }
+
         if (!this.ShouldStartForCurrentSeason())
         {
             this._logger.LogInformation("Season 6.3 is turned off (background AdminPanel and services mode); keeping S6.3 chat server closed.");
@@ -88,7 +94,7 @@ public class ChatServerContainer : ServerContainerBase
     /// <inheritdoc />
     protected override async Task StartListenersAsync(CancellationToken cancellationToken)
     {
-        if (!this.ShouldStartForCurrentSeason())
+        if (HNMO.GameLogic.HostBlockCoordinator.Shared.IsStartRefused || !this.ShouldStartForCurrentSeason())
         {
             return;
         }

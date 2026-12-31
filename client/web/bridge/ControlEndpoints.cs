@@ -376,7 +376,9 @@ internal static class ControlEndpoints
 
         var pairedDevices = new PairedDeviceStore(
             Path.Combine(saveDir, ControlOperations.PairedDevicesFileName),
-            isRemoteControlAllowed: () => HNMO.Integrity.SavedHostRules.IsAllowed(HNMO.Integrity.HostFeatureKeys.RemoteControl, saveDir));
+            isRemoteControlAllowed: () =>
+                !HNMO.Integrity.BridgeRuntimeFeaturePolicy.IsHostBlocked(saveDir)
+                && HNMO.Integrity.SavedHostRules.IsAllowed(HNMO.Integrity.HostFeatureKeys.RemoteControl, saveDir));
 
         HostSettings? LoadLiveHostSettings() => LiveHostSettings.Read(options.SettingsFilePath).Settings;
 
@@ -674,6 +676,11 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { message = "Launcher is disabled.", messageKey = "launcherDisabled" });
             }
 
+            if (HNMO.Integrity.BridgeRuntimeFeaturePolicy.IsHostBlocked(saveDir))
+            {
+                return Results.Json(new { ok = false, status = "failed", messageKey = "hostBlocked", message = "Server is blocked by the Hub. / Máy chủ đang bị Hub khóa." }, statusCode: 403);
+            }
+
             // The host's own Start removes the emergency lock; the updater asks to keep it.
             var keepLock = ctx.Request.Query.ContainsKey(KeepLockQueryName);
             var op = await launcher.BeginControlOperationRichAsync("start", null, ct => keepLock ? launcher.StartGameCoreAsync(ct) : launcher.UnlockAndStartGameAsync(ct), waitToken: hostStopping, operationToken: hostStopping).ConfigureAwait(false);
@@ -752,6 +759,11 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { status = "failed", ok = false, message = "Unknown realm.", messageKey = "unknownRealm" });
             }
 
+            if (HNMO.Integrity.BridgeRuntimeFeaturePolicy.IsHostBlocked(saveDir))
+            {
+                return Results.Json(new { ok = false, status = "failed", messageKey = "hostBlocked", message = "Server is blocked by the Hub. / Máy chủ đang bị Hub khóa." }, statusCode: 403);
+            }
+
             var op = await launcher.BeginControlOperationRichAsync("restart", normalized, ct => launcher.RestartRealmCoreAsync(normalized, ct), waitToken: hostStopping, operationToken: hostStopping).ConfigureAwait(false);
             if (op.State is "done" or "accepted")
             {
@@ -775,6 +787,11 @@ internal static class ControlEndpoints
             if (!HnmoSeasonInstance.TryParse(season, out var normalized))
             {
                 return Results.BadRequest(new { status = "failed", ok = false, message = "Unknown realm.", messageKey = "unknownRealm" });
+            }
+
+            if (HNMO.Integrity.BridgeRuntimeFeaturePolicy.IsHostBlocked(saveDir))
+            {
+                return Results.Json(new { ok = false, status = "failed", messageKey = "hostBlocked", message = "Server is blocked by the Hub. / Máy chủ đang bị Hub khóa." }, statusCode: 403);
             }
 
             var op = await launcher.BeginControlOperationRichAsync("start", normalized, ct => launcher.UnlockAndStartRealmAsync(normalized, ct), waitToken: hostStopping, operationToken: hostStopping).ConfigureAwait(false);
