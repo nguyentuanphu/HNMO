@@ -2,10 +2,13 @@
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
 @using System.Text
+@using System.Threading.Tasks
 @using HNMO.Web.AdminPanel.Auth
 @using HNMO.Web.AdminPanel.Components
 @using HNMO.Web.AdminPanel.Services
 @using Microsoft.AspNetCore.Authorization
+@using Microsoft.Extensions.DependencyInjection
+@inject IServiceProvider Services
 
 <AdminPageTitle>@L("Smart Diagnostics", "Chẩn đoán Thông minh")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Smart Diagnostics", "Chẩn đoán Thông minh")" />
@@ -24,7 +27,7 @@
                 id="quick-diagnose-btn"
                 class="btn btn-primary btn-sm"
                 title="@L("Run on-demand redacted diagnostic check (< 10 KB)", "Chạy kiểm tra chẩn đoán ẩn thông tin nhạy cảm (< 10 KB)")"
-                @onclick="this.RunQuickDiagnose">
+                @onclick="this.RunQuickDiagnoseAsync">
             @L("Quick Diagnose", "Chẩn đoán nhanh")
         </button>
         <a class="btn btn-outline-secondary btn-sm"
@@ -103,8 +106,18 @@
 
     private int PayloadByteCount => Encoding.UTF8.GetByteCount(this.RedactedPayloadJson);
 
-    private void RunQuickDiagnose()
+    private async Task RunQuickDiagnoseAsync()
     {
+        var syncClient = this.Services.GetService<HubBrainSyncClient>();
+        if (syncClient is not null && syncClient.IsSmartDiagnosticsHubEnabled())
+        {
+            var hubResult = await syncClient.SubmitSmartDiagnosticsAsync(this.RedactedPayloadJson).ConfigureAwait(false);
+            if (hubResult is not null)
+            {
+                this.HealthScore = hubResult.HealthScore;
+            }
+        }
+
         this._hasResult = true;
     }
 
