@@ -1,7 +1,9 @@
+using System.Text;
 using System.Text.Json;
 using HNMO.Integrity;
 using HNMO.Interfaces;
 using HNMO.Interfaces.SignedStudio;
+using HNMO.Security.Core;
 
 /// <summary>
 /// Serves the verified Hub-hosted brand pack (<c>HNMO-BRAND-PACK-V1</c>, <c>hub-brain:cloud-brand-studio</c>)
@@ -10,10 +12,23 @@ using HNMO.Interfaces.SignedStudio;
 internal static class HostMediaRoutes
 {
     private const string BrandPackRoute = "/api/website/brand-pack";
+    private const string BrandFeatureSwitch = "hub-brain:cloud-brand-studio";
     private const string BrandCdnPrefix = "https://download.hnmo.au/brand/";
-    private const int MaximumFileBytes = 64 * 1024;
+    private const int MaximumEnvelopeBytes = 64 * 1024;
+    private const long MaxTotalAssetBytes = 2L * 1024 * 1024;
+    private static readonly TimeSpan MaxClockSkew = TimeSpan.FromMinutes(5);
+    private static readonly HashSet<string> EligibleTiers = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "referral-100", "partner", "gold", "platinum", "founder",
+    };
 
     internal static Func<string, bool>? OverrideFeatureForTests { get; set; }
+
+    internal static IReadOnlyList<byte[]>? OverrideTrustedKeysForTests { get; set; }
+
+    internal static string? OverrideHostIdForTests { get; set; }
+
+    internal static DateTimeOffset? OverrideNowUtcForTests { get; set; }
 
     public static void Map(WebApplication app, PortalOptions options, string readPolicy)
     {
@@ -21,7 +36,7 @@ internal static class HostMediaRoutes
         {
             context.Response.Headers.CacheControl = "no-cache";
             var saveDir = ResolveSaveDir(options);
-            if (!IsOptInFeatureEnabled("hub-brain:cloud-brand-studio", saveDir))
+            if (!IsOptInFeatureEnabled(BrandFeatureSwitch, saveDir))
             {
                 return Results.Json(new
                 {
@@ -32,7 +47,7 @@ internal static class HostMediaRoutes
                 });
             }
 
-            var brand = TryLoadBrandPack(saveDir);
+            var brand = TryLoadVerifiedBrandPack(saveDir);
             if (brand is null)
             {
                 return Results.Json(new
@@ -64,8 +79,8 @@ internal static class HostMediaRoutes
         var hubStatePath = Path.Combine(saveDir, HubFolderLimits.StateFileName);
         var policy = BridgeRuntimeFeaturePolicy.EvaluatePersistedPolicy(
             hubStatePath,
-            DateTimeOffset.UtcNow,
-            HostMachineIdentity.MachineId,
+            OverrideNowUtcForTests ?? DateTimeOffset.UtcNow,
+            OverrideHostIdForTests ?? HostMachineIdentity.MachineId,
             HostMachineIdentity.LegacyMachineId);
         return policy.IsVerified
             && policy.EnabledFeatures.Contains(featureId, StringComparer.OrdinalIgnoreCase)
@@ -81,93 +96,156 @@ internal static class HostMediaRoutes
         return Path.GetDirectoryName(settingsPath) ?? Path.Combine(AppContext.BaseDirectory, "save");
     }
 
-    private static (string ServerName, object Tagline, List<object> Assets)? TryLoadBrandPack(string saveDir)
+    private static Dictionary<string, byte[]> BuildTrustedKeysByKid()
     {
-        var path = Path.Combine(saveDir, "hub-brain", "brand-pack.json");
-        if (!TryReadJsonPayload(path, SignedStudioDomains.BrandPackPrefix, out var root)
-            || root.ValueKind != JsonValueKind.Object)
+        var keysByKid = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        Span<byte> rawKey = stackalloc byte[Ed25519Verifier.PublicKeySize];
+        foreach (var key in OverrideTrustedKeysForTests ?? SecurityKeys.Documents)
         {
-            return null;
-        }
-
-        var serverName = root.TryGetProperty("serverName", out var sn) && sn.ValueKind == JsonValueKind.String
-            ? sn.GetString() ?? string.Empty
-            : string.Empty;
-
-        var en = string.Empty;
-        var vi = string.Empty;
-        if (root.TryGetProperty("tagline", out var tl) && tl.ValueKind == JsonValueKind.Object)
-        {
-            if (tl.TryGetProperty("en", out var enEl) && enEl.ValueKind == JsonValueKind.String)
+            if (Ed25519Verifier.TryParsePemPublicKey(key, rawKey, out var kid) && !string.IsNullOrWhiteSpace(kid))
             {
-                en = enEl.GetString() ?? string.Empty;
-            }
-
-            if (tl.TryGetProperty("vi", out var viEl) && viEl.ValueKind == JsonValueKind.String)
-            {
-                vi = viEl.GetString() ?? string.Empty;
+                keysByKid[kid] = key;
             }
         }
 
-        var assets = new List<object>();
-        if (root.TryGetProperty("assets", out var assetsEl) && assetsEl.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var item in assetsEl.EnumerateArray())
-            {
-                if (item.ValueKind != JsonValueKind.Object)
-                {
-                    continue;
-                }
-
-                var slot = item.TryGetProperty("slot", out var slotEl) && slotEl.ValueKind == JsonValueKind.String ? slotEl.GetString() : null;
-                var url = item.TryGetProperty("url", out var urlEl) && urlEl.ValueKind == JsonValueKind.String ? urlEl.GetString() : null;
-                if (string.IsNullOrWhiteSpace(slot) || string.IsNullOrWhiteSpace(url) || !url.StartsWith(BrandCdnPrefix, StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                var sha256 = item.TryGetProperty("sha256", out var shaEl) && shaEl.ValueKind == JsonValueKind.String ? shaEl.GetString() ?? string.Empty : string.Empty;
-                assets.Add(new { slot, url, sha256 });
-            }
-        }
-
-        return (serverName, new { en, vi }, assets);
+        return keysByKid;
     }
 
-    private static bool TryReadJsonPayload(string path, string envelopePrefix, out JsonElement root)
+    private static (string ServerName, object Tagline, List<object> Assets)? TryLoadVerifiedBrandPack(string saveDir)
     {
-        root = default;
+        var path = Path.Combine(saveDir, "hub-brain", "brand-pack.json");
         try
         {
             if (!File.Exists(path))
             {
-                return false;
+                return null;
             }
 
             var info = new FileInfo(path);
-            if (info.Length <= 0 || info.Length > MaximumFileBytes)
+            if (info.Length <= 0 || info.Length > MaximumEnvelopeBytes)
             {
-                return false;
+                return null;
             }
 
-            var text = File.ReadAllText(path);
-            if (text.StartsWith(envelopePrefix, StringComparison.Ordinal))
+            var rawBytes = File.ReadAllBytes(path);
+            using var doc = JsonDocument.Parse(rawBytes);
+            var env = doc.RootElement;
+            if (env.ValueKind != JsonValueKind.Object
+                || !env.TryGetProperty("schemaVersion"u8, out var schemaProp) || !schemaProp.TryGetInt32(out var schemaVersion) || schemaVersion != 1
+                || !env.TryGetProperty("domain"u8, out var domainProp) || !string.Equals(domainProp.GetString(), SignedStudioDomains.BrandPackDomain, StringComparison.Ordinal)
+                || !env.TryGetProperty("kid"u8, out var kidProp) || kidProp.ValueKind != JsonValueKind.String
+                || !env.TryGetProperty("signatureBase64Url"u8, out var sigProp) || sigProp.ValueKind != JsonValueKind.String
+                || !env.TryGetProperty("payload"u8, out var payloadProp) || payloadProp.ValueKind != JsonValueKind.Object)
             {
-                text = text[envelopePrefix.Length..];
-                var sigIndex = text.IndexOf("\n---SIG---", StringComparison.Ordinal);
-                if (sigIndex >= 0)
+                return null;
+            }
+
+            var kid = kidProp.GetString() ?? string.Empty;
+            var keysByKid = BuildTrustedKeysByKid();
+            if (!keysByKid.TryGetValue(kid, out var publicKeyBytes) || publicKeyBytes.Length == 0)
+            {
+                return null;
+            }
+
+            if (!CanonicalJsonCodec.TryDecodeBase64Url(sigProp.GetString(), out var signatureBytes)
+                || signatureBytes.Length != Ed25519Verifier.SignatureSize)
+            {
+                return null;
+            }
+
+            var domainPrefixBytes = Encoding.UTF8.GetBytes(SignedStudioDomains.BrandPackPrefix);
+            var canonicalPayload = CanonicalJsonCodec.SerializeCanonical(payloadProp);
+            var sigOk = publicKeyBytes.Length == Ed25519Verifier.PublicKeySize
+                ? Ed25519Verifier.VerifyDomainSeparatedRaw(domainPrefixBytes, canonicalPayload, signatureBytes, publicKeyBytes)
+                : Ed25519Verifier.VerifyDomainSeparatedPem(domainPrefixBytes, canonicalPayload, signatureBytes, publicKeyBytes);
+            if (!sigOk)
+            {
+                return null;
+            }
+
+            var expectedHostId = (OverrideHostIdForTests ?? HostMachineIdentity.MachineId).Trim();
+            var hostId = payloadProp.TryGetProperty("hostId", out var hostEl) && hostEl.ValueKind == JsonValueKind.String ? hostEl.GetString()?.Trim() : null;
+            if (string.IsNullOrEmpty(hostId) || !string.Equals(hostId, expectedHostId, StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+
+            var featureSwitch = payloadProp.TryGetProperty("featureSwitch", out var fsEl) && fsEl.ValueKind == JsonValueKind.String ? fsEl.GetString()?.Trim() : null;
+            var tier = payloadProp.TryGetProperty("tier", out var tierEl) && tierEl.ValueKind == JsonValueKind.String ? tierEl.GetString()?.Trim() : null;
+            if (!string.Equals(featureSwitch, BrandFeatureSwitch, StringComparison.Ordinal)
+                || string.IsNullOrEmpty(tier)
+                || !EligibleTiers.Contains(tier))
+            {
+                return null;
+            }
+
+            var nowUtc = OverrideNowUtcForTests ?? DateTimeOffset.UtcNow;
+            if (!payloadProp.TryGetProperty("issuedAtUtc", out var issuedEl) || !issuedEl.TryGetDateTimeOffset(out var issuedAtUtc)
+                || !payloadProp.TryGetProperty("expiresAtUtc", out var expiresEl) || !expiresEl.TryGetDateTimeOffset(out var expiresAtUtc)
+                || expiresAtUtc <= issuedAtUtc
+                || issuedAtUtc > nowUtc + MaxClockSkew
+                || nowUtc >= expiresAtUtc)
+            {
+                return null;
+            }
+
+            var serverName = payloadProp.TryGetProperty("serverName", out var sn) && sn.ValueKind == JsonValueKind.String
+                ? sn.GetString()?.Trim() ?? string.Empty
+                : string.Empty;
+            if (string.IsNullOrWhiteSpace(serverName) || serverName.Length > 40 || serverName.Contains('<') || serverName.Contains('>'))
+            {
+                return null;
+            }
+
+            var en = string.Empty;
+            var vi = string.Empty;
+            if (payloadProp.TryGetProperty("tagline", out var tl) && tl.ValueKind == JsonValueKind.Object)
+            {
+                en = tl.TryGetProperty("en", out var enEl) && enEl.ValueKind == JsonValueKind.String ? enEl.GetString() ?? string.Empty : string.Empty;
+                vi = tl.TryGetProperty("vi", out var viEl) && viEl.ValueKind == JsonValueKind.String ? viEl.GetString() ?? string.Empty : string.Empty;
+            }
+
+            long totalBytes = 0;
+            var assets = new List<object>();
+            if (payloadProp.TryGetProperty("assets", out var assetsEl) && assetsEl.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in assetsEl.EnumerateArray())
                 {
-                    text = text[..sigIndex];
+                    if (item.ValueKind != JsonValueKind.Object)
+                    {
+                        continue;
+                    }
+
+                    var slot = item.TryGetProperty("slot", out var slotEl) && slotEl.ValueKind == JsonValueKind.String ? slotEl.GetString() : null;
+                    var url = item.TryGetProperty("url", out var urlEl) && urlEl.ValueKind == JsonValueKind.String ? urlEl.GetString() : null;
+                    var sha256 = item.TryGetProperty("sha256", out var shaEl) && shaEl.ValueKind == JsonValueKind.String ? shaEl.GetString() : null;
+                    var bytes = item.TryGetProperty("bytes", out var bytesEl) && bytesEl.TryGetInt64(out var b) ? b : 0;
+                    if (string.IsNullOrWhiteSpace(slot)
+                        || string.IsNullOrWhiteSpace(url)
+                        || !url.StartsWith(BrandCdnPrefix, StringComparison.OrdinalIgnoreCase)
+                        || !(url.EndsWith(".png", StringComparison.OrdinalIgnoreCase) || url.EndsWith(".webp", StringComparison.OrdinalIgnoreCase) || url.EndsWith(".ico", StringComparison.OrdinalIgnoreCase))
+                        || string.IsNullOrWhiteSpace(sha256)
+                        || sha256.Length != 64
+                        || bytes <= 0)
+                    {
+                        return null;
+                    }
+
+                    totalBytes += bytes;
+                    if (totalBytes > MaxTotalAssetBytes)
+                    {
+                        return null;
+                    }
+
+                    assets.Add(new { slot, url, sha256 });
                 }
             }
 
-            using var doc = JsonDocument.Parse(text);
-            root = doc.RootElement.Clone();
-            return true;
+            return (serverName, new { en, vi }, assets);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
-            return false;
+            return null;
         }
     }
 }

@@ -1,5 +1,9 @@
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
+using HNMO.Interfaces.SignedStudio;
+using HNMO.Security.Core;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -8,6 +12,11 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
+using Org.BouncyCastle.Crypto.Generators;
+using Org.BouncyCastle.Crypto.Parameters;
+using Org.BouncyCastle.Crypto.Signers;
+using Org.BouncyCastle.Security;
+using Org.BouncyCastle.X509;
 
 namespace HNMO.Launcher.Tests;
 
@@ -15,21 +24,18 @@ namespace HNMO.Launcher.Tests;
 public sealed class HostMediaRoutesTests
 {
     [Test]
-    public async Task BrandPackStaysOffByDefaultAndServesVerifiedAssetsWhenEnabledAsync()
+    public async Task BrandPackEnforcesSignatureHostIdExpiryAndDefaultOffAsync()
     {
         var root = Path.Combine(Path.GetTempPath(), "hnmo-host-media-" + Guid.NewGuid().ToString("N"));
         var save = Path.Combine(root, "save");
-        Directory.CreateDirectory(Path.Combine(save, "hub-brain"));
+        var brandPath = Path.Combine(save, "hub-brain", "brand-pack.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(brandPath)!);
         File.WriteAllText(Path.Combine(save, "hnmo-settings.json"), "{}");
 
-        File.WriteAllText(
-            Path.Combine(save, "hub-brain", "brand-pack.json"),
-            """
-            HNMO-BRAND-PACK-V1
-            {"serverName":"HNMO Host","tagline":{"en":"Welcome","vi":"Chào mừng"},"assets":[{"slot":"logo","url":"https://download.hnmo.au/brand/logo.png","sha256":"abc"},{"slot":"web_bg","url":"https://evil.example/bg.png","sha256":"def"}]}
-            ---SIG---
-            dummy
-            """);
+        var (pubPem, privKey) = GenerateTestKeyPair();
+        var kid = Ed25519Verifier.ComputeKeyId(pubPem)!;
+        var now = new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        const string thisHost = "0123456789abcdef";
 
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
@@ -48,23 +54,113 @@ public sealed class HostMediaRoutesTests
 
         try
         {
+            File.WriteAllText(brandPath, SignBrandEnvelope(privKey, kid, thisHost, now.AddMinutes(-5), now.AddHours(1)));
+
+            // 1. Default OFF: returns enabled=false even when a valid signed file exists.
             using var offBrand = await http.GetFromJsonAsync<JsonDocument>("/api/website/brand-pack").ConfigureAwait(false);
             Assert.That(offBrand!.RootElement.GetProperty("enabled").GetBoolean(), Is.False);
             Assert.That(offBrand.RootElement.GetProperty("assets").GetArrayLength(), Is.EqualTo(0));
 
             HostMediaRoutes.OverrideFeatureForTests = key => key == "hub-brain:cloud-brand-studio";
+            HostMediaRoutes.OverrideTrustedKeysForTests = [pubPem];
+            HostMediaRoutes.OverrideHostIdForTests = thisHost;
+            HostMediaRoutes.OverrideNowUtcForTests = now;
 
-            using var onBrand = await http.GetFromJsonAsync<JsonDocument>("/api/website/brand-pack").ConfigureAwait(false);
-            Assert.That(onBrand!.RootElement.GetProperty("enabled").GetBoolean(), Is.True);
-            Assert.That(onBrand.RootElement.GetProperty("serverName").GetString(), Is.EqualTo("HNMO Host"));
-            Assert.That(onBrand.RootElement.GetProperty("assets").GetArrayLength(), Is.EqualTo(1));
-            Assert.That(onBrand.RootElement.GetProperty("assets")[0].GetProperty("slot").GetString(), Is.EqualTo("logo"));
+            // 2. Valid signed envelope for this host: served.
+            using var validBrand = await http.GetFromJsonAsync<JsonDocument>("/api/website/brand-pack").ConfigureAwait(false);
+            Assert.That(validBrand!.RootElement.GetProperty("enabled").GetBoolean(), Is.True);
+            Assert.That(validBrand.RootElement.GetProperty("serverName").GetString(), Is.EqualTo("HNMO Host"));
+            Assert.That(validBrand.RootElement.GetProperty("assets").GetArrayLength(), Is.EqualTo(1));
+
+            // 3. Wrong signature: rejected (shows nothing).
+            var tampered = SignBrandEnvelope(privKey, kid, thisHost, now.AddMinutes(-5), now.AddHours(1))
+                .Replace("HNMO Host", "Tampered Host", StringComparison.Ordinal);
+            File.WriteAllText(brandPath, tampered);
+            using var badSig = await http.GetFromJsonAsync<JsonDocument>("/api/website/brand-pack").ConfigureAwait(false);
+            Assert.That(badSig!.RootElement.GetProperty("serverName").GetString(), Is.Empty);
+            Assert.That(badSig.RootElement.GetProperty("assets").GetArrayLength(), Is.EqualTo(0));
+
+            // 4. Another host's signed pack: rejected (shows nothing).
+            File.WriteAllText(brandPath, SignBrandEnvelope(privKey, kid, "fedcba9876543210", now.AddMinutes(-5), now.AddHours(1)));
+            using var otherHost = await http.GetFromJsonAsync<JsonDocument>("/api/website/brand-pack").ConfigureAwait(false);
+            Assert.That(otherHost!.RootElement.GetProperty("serverName").GetString(), Is.Empty);
+            Assert.That(otherHost.RootElement.GetProperty("assets").GetArrayLength(), Is.EqualTo(0));
+
+            // 5. Expired signed pack: rejected (shows nothing).
+            File.WriteAllText(brandPath, SignBrandEnvelope(privKey, kid, thisHost, now.AddHours(-2), now.AddMinutes(-1)));
+            using var expired = await http.GetFromJsonAsync<JsonDocument>("/api/website/brand-pack").ConfigureAwait(false);
+            Assert.That(expired!.RootElement.GetProperty("serverName").GetString(), Is.Empty);
+            Assert.That(expired.RootElement.GetProperty("assets").GetArrayLength(), Is.EqualTo(0));
         }
         finally
         {
             HostMediaRoutes.OverrideFeatureForTests = null;
+            HostMediaRoutes.OverrideTrustedKeysForTests = null;
+            HostMediaRoutes.OverrideHostIdForTests = null;
+            HostMediaRoutes.OverrideNowUtcForTests = null;
             await app.StopAsync().ConfigureAwait(false);
             Directory.Delete(root, recursive: true);
         }
+    }
+
+    private static (byte[] PublicKeyPem, Ed25519PrivateKeyParameters PrivateKey) GenerateTestKeyPair()
+    {
+        var generator = new Ed25519KeyPairGenerator();
+        generator.Init(new Ed25519KeyGenerationParameters(new SecureRandom()));
+        var pair = generator.GenerateKeyPair();
+        var pub = (Ed25519PublicKeyParameters)pair.Public;
+        var spki = SubjectPublicKeyInfoFactory.CreateSubjectPublicKeyInfo(pub).GetEncoded();
+        var pem = "-----BEGIN PUBLIC KEY-----\n" + Convert.ToBase64String(spki) + "\n-----END PUBLIC KEY-----\n";
+        return (Encoding.ASCII.GetBytes(pem), (Ed25519PrivateKeyParameters)pair.Private);
+    }
+
+    private static string SignBrandEnvelope(
+        Ed25519PrivateKeyParameters privateKey,
+        string kid,
+        string hostId,
+        DateTimeOffset issuedAtUtc,
+        DateTimeOffset expiresAtUtc)
+    {
+        var payloadObj = new
+        {
+            featureSwitch = "hub-brain:cloud-brand-studio",
+            hostId,
+            tier = "gold",
+            revision = 1,
+            issuedAtUtc,
+            expiresAtUtc,
+            nonce = "nonce-1",
+            serverName = "HNMO Host",
+            tagline = new { en = "Welcome", vi = "Chào mừng" },
+            assets = new[]
+            {
+                new
+                {
+                    slot = "logo",
+                    url = "https://download.hnmo.au/brand/logo.png",
+                    sha256 = new string('a', 64),
+                    bytes = 1024,
+                },
+            },
+        };
+        using var payloadDoc = JsonDocument.Parse(JsonSerializer.Serialize(payloadObj));
+        var canonicalPayload = CanonicalJsonCodec.SerializeCanonical(payloadDoc.RootElement);
+        var prefix = Encoding.UTF8.GetBytes(SignedStudioDomains.BrandPackPrefix);
+
+        var signer = new Ed25519Signer();
+        signer.Init(true, privateKey);
+        signer.BlockUpdate(prefix, 0, prefix.Length);
+        signer.BlockUpdate(canonicalPayload, 0, canonicalPayload.Length);
+        var sig = signer.GenerateSignature();
+        var sigB64Url = Convert.ToBase64String(sig).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+        return JsonSerializer.Serialize(new
+        {
+            schemaVersion = 1,
+            domain = SignedStudioDomains.BrandPackDomain,
+            kid,
+            signatureBase64Url = sigB64Url,
+            payload = payloadObj,
+        });
     }
 }
