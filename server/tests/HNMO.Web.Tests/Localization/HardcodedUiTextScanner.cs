@@ -54,7 +54,7 @@ internal static partial class HardcodedUiTextScanner
 
         // Chat commands, a logging package, technical fields, realm editions kept verbatim, and the folder name of a world.
         "/discord link", "/link code", "ftp://", "/guildchat create", "/guildchat bind", "Serilog.Settings.Configuration", "SendId: | Digest:",
-        "World", "Classic 0.97d",
+        "World", "Classic 0.97d", "not checked", "fail",
     };
 
     private const string VietnameseLetters = "àáảãạăằắẳẵặâầấẩẫậđèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵ";

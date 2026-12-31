@@ -43,6 +43,7 @@ public class AdminRedesignTests
         "error",
         "access-denied",
         "not-found",
+        "remote-support",
 
         // The old addresses of pages merged in i045; each opens its merged page (MergedPagesTests).
         "host",
