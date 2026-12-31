@@ -240,6 +240,16 @@ public static class RealmServices
         // The save folder is beside the one of the program, and all realms share it.
         services.AddSingleton<IPlayerRestrictions>(_ => new PlayerRestrictions(new TestAccountList(Path.Combine(AppContext.BaseDirectory, configuration["SaveFolder"] ?? Path.Combine("..", "save"), TestAccountList.FileName))));
         services.TryAddSingleton<IHnmoStateStore>(_ => new HnmoStateStore(realm.Season));
+        services.TryAddSingleton<IPendingItemOriginOutbox>(_ =>
+        {
+            var outbox = new FilePendingItemOriginOutbox(HnmoSaveFolder.ResolveStatePath("pending-item-origins.json", realm.Season));
+            if (!options.IsDemo && ItemTraceRegistry.Outbox is null)
+            {
+                ItemTraceRegistry.ConfigureOutbox(outbox);
+            }
+
+            return outbox;
+        });
         services.TryAddSingleton<HnmoFeatureStateCache>();
         services.TryAddSingleton(x => new ArenaBattleService(x.GetRequiredService<IHnmoStateStore>()));
         services.TryAddSingleton<ILoginRules>(x =>

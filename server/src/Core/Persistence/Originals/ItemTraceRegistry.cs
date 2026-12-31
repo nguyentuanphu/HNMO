@@ -24,6 +24,17 @@ public static class ItemTraceRegistry
     /// <param name="outbox">The outbox implementation.</param>
     public static void ConfigureOutbox(IPendingItemOriginOutbox? outbox) => Outbox = outbox;
 
+    /// <summary>Configures a file-backed durable outbox at <paramref name="filePath"/> and flushes pending batches when a store is already configured.</summary>
+    /// <param name="filePath">Path to the durable pending item-origin outbox file.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The number of pending batches flushed.</returns>
+    public static Task<int> ConfigureOutboxAndFlushAsync(string filePath, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        ConfigureOutbox(new FilePendingItemOriginOutbox(filePath));
+        return FlushPendingOriginsAsync(cancellationToken);
+    }
+
     /// <summary>Stores the origins of new items directly in the configured store.</summary>
     /// <param name="origins">The origins.</param>
     /// <param name="cancellationToken">The cancellation token.</param>

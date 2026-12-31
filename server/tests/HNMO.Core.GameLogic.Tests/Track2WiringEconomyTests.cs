@@ -85,10 +85,11 @@ internal sealed class Track2WiringEconomyTests : CashShopTestBase
         var moneyBefore = this.Player.Money;
 
         // 1. Empty bag -> refused without charging Zen or crediting bank.
+        var (emptyOk, emptyErr) = await jb.DepositAsync(this.Player, "bless", 2, bound: false).ConfigureAwait(false);
         Assert.Multiple(() =>
         {
-            Assert.That(jb.TryDeposit(this.Player, "bless", 2, bound: false, out var err), Is.False);
-            Assert.That(err, Is.EqualTo("notEnoughJewels"));
+            Assert.That(emptyOk, Is.False);
+            Assert.That(emptyErr, Is.EqualTo("notEnoughJewels"));
             Assert.That(this.Player.Money, Is.EqualTo(moneyBefore));
             Assert.That(jb.GetBalance("jbuser", "bless"), Is.Zero);
         });
@@ -101,11 +102,11 @@ internal sealed class Track2WiringEconomyTests : CashShopTestBase
         var locked = await this.AddAsync(14, def, durability: 5).ConfigureAwait(false);
         Assert.That(safety.TryLockItem(this.Player, "inventory", locked, out _), Is.True);
 
-        Assert.That(jb.TryDeposit(this.Player, "bless", 4, bound: false, out _), Is.False);
+        Assert.That((await jb.DepositAsync(this.Player, "bless", 4, bound: false).ConfigureAwait(false)).Success, Is.False);
 
         // 3. State store failure rolls back stack durability and Zen fee.
         store.ShouldThrow = true;
-        Assert.Throws<InvalidOperationException>(() => jb.TryDeposit(this.Player, "bless", 2, bound: false, out _));
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await jb.DepositAsync(this.Player, "bless", 2, bound: false).ConfigureAwait(false));
         Assert.Multiple(() =>
         {
             Assert.That(goodStack.Durability, Is.EqualTo(3));
@@ -114,7 +115,7 @@ internal sealed class Track2WiringEconomyTests : CashShopTestBase
 
         // 4. Succeeding deposit deducts 2 from goodStack and leaves 1.
         store.ShouldThrow = false;
-        Assert.That(jb.TryDeposit(this.Player, "bless", 2, bound: false, out _), Is.True);
+        Assert.That((await jb.DepositAsync(this.Player, "bless", 2, bound: false).ConfigureAwait(false)).Success, Is.True);
         Assert.Multiple(() =>
         {
             Assert.That(goodStack.Durability, Is.EqualTo(1));
@@ -145,10 +146,11 @@ internal sealed class Track2WiringEconomyTests : CashShopTestBase
         var moneyBefore = this.Player.Money;
 
         // 1. Missing item refused.
+        var (missingOk, missingErr) = await mk.CreateListingAsync(this.Player, 14, 13, 0, "WCoinC", 100).ConfigureAwait(false);
         Assert.Multiple(() =>
         {
-            Assert.That(mk.TryCreateListing(this.Player, 14, 13, 0, "WCoinC", 100, out var err), Is.False);
-            Assert.That(err, Is.EqualTo("itemNotFound"));
+            Assert.That(missingOk, Is.False);
+            Assert.That(missingErr, Is.EqualTo("itemNotFound"));
             Assert.That(this.Player.Money, Is.EqualTo(moneyBefore));
         });
 
@@ -156,26 +158,28 @@ internal sealed class Track2WiringEconomyTests : CashShopTestBase
         var def = new Model.ItemDefinition { Id = Guid.NewGuid(), Group = 14, Number = 13, Width = 1, Height = 1, Durability = 1 };
         var timed = await this.AddAsync(12, def).ConfigureAwait(false);
         timed.ExpiresAtUtc = this.World.Clock.UtcNow.AddDays(1);
+        var (timedOk, timedErr) = await mk.CreateListingAsync(this.Player, 14, 13, 0, "WCoinC", 100).ConfigureAwait(false);
         Assert.Multiple(() =>
         {
-            Assert.That(mk.TryCreateListing(this.Player, 14, 13, 0, "WCoinC", 100, out var err), Is.False);
-            Assert.That(err, Is.EqualTo("timedItem"));
+            Assert.That(timedOk, Is.False);
+            Assert.That(timedErr, Is.EqualTo("timedItem"));
         });
 
         var locked = await this.AddAsync(13, def).ConfigureAwait(false);
         Assert.That(safety.TryLockItem(this.Player, "inventory", locked, out _), Is.True);
         timed.ExpiresAtUtc = null;
         this.Player.GameContext.Restrictions.Bind(timed);
+        var (boundOk, boundErr) = await mk.CreateListingAsync(this.Player, 14, 13, 0, "WCoinC", 100).ConfigureAwait(false);
         Assert.Multiple(() =>
         {
-            Assert.That(mk.TryCreateListing(this.Player, 14, 13, 0, "WCoinC", 100, out var err), Is.False);
-            Assert.That(err, Is.EqualTo("boundItem"));
+            Assert.That(boundOk, Is.False);
+            Assert.That(boundErr, Is.EqualTo("boundItem"));
         });
 
         // 3. Valid item: store throw restores item and Zen fee cleanly.
         var sellable = await this.AddAsync(14, def).ConfigureAwait(false);
         store.ShouldThrow = true;
-        Assert.Throws<InvalidOperationException>(() => mk.TryCreateListing(this.Player, 14, 13, 0, "WCoinC", 100, out _));
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await mk.CreateListingAsync(this.Player, 14, 13, 0, "WCoinC", 100).ConfigureAwait(false));
         Assert.Multiple(() =>
         {
             Assert.That(this.Player.Inventory!.GetItem(14), Is.SameAs(sellable));
@@ -184,7 +188,7 @@ internal sealed class Track2WiringEconomyTests : CashShopTestBase
 
         // 4. Success removes item from slot 14 and records its ID.
         store.ShouldThrow = false;
-        Assert.That(mk.TryCreateListing(this.Player, 14, 13, 0, "WCoinC", 100, out _), Is.True);
+        Assert.That((await mk.CreateListingAsync(this.Player, 14, 13, 0, "WCoinC", 100).ConfigureAwait(false)).Success, Is.True);
         var state = store.Read<MarketPlugIn.MarketState>("mk.json", MarketPlugIn.SectionKey)!;
         Assert.Multiple(() =>
         {

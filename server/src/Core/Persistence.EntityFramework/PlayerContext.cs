@@ -211,6 +211,15 @@ public class PlayerContext(AccountContext context, CacheAwareRepositoryProvider 
             await ItemTraceRegistry.DiscardPendingOriginsAsync(batchId, CancellationToken.None).ConfigureAwait(false);
             throw;
         }
+        catch
+        {
+            if (this.LastSaveFailedBeforeCommit)
+            {
+                await ItemTraceRegistry.DiscardPendingOriginsAsync(batchId, CancellationToken.None).ConfigureAwait(false);
+            }
+
+            throw;
+        }
 
         if (!saved)
         {
@@ -252,6 +261,15 @@ public class PlayerContext(AccountContext context, CacheAwareRepositoryProvider 
         catch (PersistenceConflictException)
         {
             await ItemTraceRegistry.DiscardPendingOriginsAsync(batchId, CancellationToken.None).ConfigureAwait(false);
+            throw;
+        }
+        catch
+        {
+            if (this.LastSaveFailedBeforeCommit)
+            {
+                await ItemTraceRegistry.DiscardPendingOriginsAsync(batchId, CancellationToken.None).ConfigureAwait(false);
+            }
+
             throw;
         }
 

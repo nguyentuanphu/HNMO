@@ -53,20 +53,11 @@ public class JewelBankPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Jewel
         return (ok, result.Error);
     }
 
-    /// <summary>Deposits <paramref name="quantity"/> of <paramref name="key"/> (optionally bound) into the account's bank.</summary>
+    /// <summary>Refuses synchronous execution before mutating any state; callers must use <see cref="DepositAsync"/>.</summary>
     public bool TryDeposit(Player player, string key, int quantity, bool bound, out string error)
     {
-        var result = new BankOpResult();
-        var task = this.DepositCoreAsync(player, key, quantity, bound, result, requireSync: true);
-        if (!task.IsCompletedSuccessfully)
-        {
-            ThrowIfFaulted(task);
-            error = "asyncOperationRequired";
-            return false;
-        }
-
-        error = result.Error;
-        return result.Success;
+        error = "asyncOperationRequired";
+        return false;
     }
 
     /// <summary>Withdraws <paramref name="quantity"/> of <paramref name="key"/> (optionally bound) from the account's bank into inventory asynchronously.</summary>
@@ -78,20 +69,11 @@ public class JewelBankPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Jewel
         return (ok, result.Error);
     }
 
-    /// <summary>Withdraws <paramref name="quantity"/> of <paramref name="key"/> (optionally bound) from the account's bank into inventory.</summary>
+    /// <summary>Refuses synchronous execution before mutating any state; callers must use <see cref="WithdrawAsync"/>.</summary>
     public bool TryWithdraw(Player player, string key, int quantity, bool bound, out string error)
     {
-        var result = new BankOpResult();
-        var task = this.WithdrawCoreAsync(player, key, quantity, bound, result, requireSync: true);
-        if (!task.IsCompletedSuccessfully)
-        {
-            ThrowIfFaulted(task);
-            error = "asyncOperationRequired";
-            return false;
-        }
-
-        error = result.Error;
-        return result.Success;
+        error = "asyncOperationRequired";
+        return false;
     }
 
     /// <summary>Gets current balance for <paramref name="key"/> (or <c>bound:&lt;key&gt;</c>).</summary>

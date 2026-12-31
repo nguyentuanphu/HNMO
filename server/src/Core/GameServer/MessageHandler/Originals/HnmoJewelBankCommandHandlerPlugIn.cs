@@ -81,19 +81,22 @@ public class HnmoJewelBankCommandHandlerPlugIn : ISubPacketHandlerPlugIn
 
         if (request.Action == ActionDepositAll)
         {
-            var deposited = await DepositAllEligibleAsync(sender, plugIn).ConfigureAwait(false);
-            var depositAllOk = deposited > 0;
-            await plugIn.SendStateAsync(
-                sender,
-                true,
-                new
-                {
-                    ok = depositAllOk,
-                    deposited,
-                    error = depositAllOk ? string.Empty : "notEnoughJewels",
-                    textEn = depositAllOk ? $"Deposited {deposited} jewel(s)." : "No eligible jewels to deposit.",
-                    textVi = depositAllOk ? $"Đã gửi {deposited} ngọc." : "Không có ngọc hợp lệ để gửi.",
-                }).ConfigureAwait(false);
+            await sender.RunPersistenceExclusiveAsync(async () =>
+            {
+                var deposited = await DepositAllEligibleAsync(sender, plugIn).ConfigureAwait(false);
+                var depositAllOk = deposited > 0;
+                await plugIn.SendStateAsync(
+                    sender,
+                    true,
+                    new
+                    {
+                        ok = depositAllOk,
+                        deposited,
+                        error = depositAllOk ? string.Empty : "notEnoughJewels",
+                        textEn = depositAllOk ? $"Deposited {deposited} jewel(s)." : "No eligible jewels to deposit.",
+                        textVi = depositAllOk ? $"Đã gửi {deposited} ngọc." : "Không có ngọc hợp lệ để gửi.",
+                    }).ConfigureAwait(false);
+            }).ConfigureAwait(false);
             return;
         }
 
@@ -122,27 +125,33 @@ public class HnmoJewelBankCommandHandlerPlugIn : ISubPacketHandlerPlugIn
             return;
         }
 
-        bool ok;
-        string error;
-        if (request.Action == ActionDeposit)
-        {
-            (ok, error) = await plugIn.DepositAsync(sender, key, (int)request.Amount, bound).ConfigureAwait(false);
-        }
-        else
-        {
-            (ok, error) = await plugIn.WithdrawAsync(sender, key, (int)request.Amount, bound).ConfigureAwait(false);
-        }
+        var action = request.Action;
+        var amount = (int)request.Amount;
 
-        await plugIn.SendStateAsync(
-            sender,
-            true,
-            new
+        await sender.RunPersistenceExclusiveAsync(async () =>
+        {
+            bool ok;
+            string error;
+            if (action == ActionDeposit)
             {
-                ok,
-                error,
-                textEn = ok ? "Jewel Bank operation completed." : $"Jewel Bank refused: {error}.",
-                textVi = ok ? "Đã hoàn tất thao tác Ngân hàng Ngọc." : $"Từ chối thao tác Ngân hàng Ngọc: {error}.",
-            }).ConfigureAwait(false);
+                (ok, error) = await plugIn.DepositAsync(sender, key, amount, bound).ConfigureAwait(false);
+            }
+            else
+            {
+                (ok, error) = await plugIn.WithdrawAsync(sender, key, amount, bound).ConfigureAwait(false);
+            }
+
+            await plugIn.SendStateAsync(
+                sender,
+                true,
+                new
+                {
+                    ok,
+                    error,
+                    textEn = ok ? "Jewel Bank operation completed." : $"Jewel Bank refused: {error}.",
+                    textVi = ok ? "Đã hoàn tất thao tác Ngân hàng Ngọc." : $"Từ chối thao tác Ngân hàng Ngọc: {error}.",
+                }).ConfigureAwait(false);
+        }).ConfigureAwait(false);
     }
 
     private static async ValueTask<int> DepositAllEligibleAsync(Player player, JewelBankPlugIn plugIn)
