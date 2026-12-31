@@ -139,6 +139,62 @@ public sealed class WebsiteItemGuideTests
         }
     }
 
+    /// <summary>Searches EN/VI names across all groups and projects paged monster and map guides.</summary>
+    [Test]
+    public void ItemSearchAndMonsterAndMapGuidesArePagedAndBounded()
+    {
+        using var persistence = new InMemoryPersistenceContextProvider().CreateNewContext();
+        var world = persistence.CreateNew<GameConfiguration>();
+        var sword = AddItem(persistence, world, 0, 5, "Dragon Blade");
+        sword.Name = sword.Name.WithTranslation(CultureInfo.GetCultureInfo("vi"), "Kiếm Rồng");
+        var armor = AddItem(persistence, world, 7, 5, "Dragon Armor");
+        armor.Name = armor.Name.WithTranslation(CultureInfo.GetCultureInfo("vi"), "Giáp Rồng");
+
+        var map = persistence.CreateNew<GameMapDefinition>();
+        map.Number = 10;
+        map.Name = new("Icarus");
+        map.ExpMultiplier = 1.5;
+        var gate = persistence.CreateNew<EnterGate>();
+        gate.LevelRequirement = 170;
+        map.EnterGates.Add(gate);
+
+        var mob = AddMonster(persistence, map, 42, "Mega Crust", 85);
+        var hp = persistence.CreateNew<MonsterAttribute>();
+        hp.AttributeDefinition = Stats.MaximumHealth;
+        hp.Value = 32000;
+        mob.Attributes.Add(hp);
+        var drop = persistence.CreateNew<DropItemGroup>();
+        drop.Chance = 0.25;
+        drop.Description = new("Dragon Drop");
+        drop.PossibleItems.Add(sword);
+        mob.DropItemGroups.Add(drop);
+
+        var catalogue = new WebsiteItemGuideCatalogue(world, [map], true);
+
+        // Search q across all groups (EN + VI) and reject oversized q (> 64 chars).
+        var enSearch = JsonSerializer.SerializeToNode(catalogue.Read(null, 1, null, 1, null, q: "Dragon"), new JsonSerializerOptions(JsonSerializerDefaults.Web))!.AsObject();
+        Assert.That(enSearch["items"]!.AsArray(), Has.Count.EqualTo(2));
+        var viSearch = JsonSerializer.SerializeToNode(catalogue.Read(null, 1, null, 1, null, q: "Rồng"), new JsonSerializerOptions(JsonSerializerDefaults.Web))!.AsObject();
+        Assert.That(viSearch["items"]!.AsArray(), Has.Count.EqualTo(2));
+        Assert.That(catalogue.Read(null, 1, null, 1, null, q: new string('a', 65)), Is.Null);
+
+        // Monster guide: spawned monsters only, with level, HP, maps, and drops.
+        var monsters = JsonSerializer.SerializeToNode(catalogue.ReadMonsters(1, 24), new JsonSerializerOptions(JsonSerializerDefaults.Web))!.AsObject();
+        Assert.That(monsters["monsters"]!.AsArray(), Has.Count.EqualTo(1));
+        var firstMob = monsters["monsters"]![0]!.AsObject();
+        Assert.That(firstMob["level"]!.GetValue<int>(), Is.EqualTo(85));
+        Assert.That(firstMob["hp"]!.GetValue<int>(), Is.EqualTo(32000));
+        Assert.That(firstMob["drops"]![0]!["chance"]!.GetValue<double>(), Is.EqualTo(0.25));
+
+        // Map guide: EXP rate, drop rate, minimum level, and monsters.
+        var maps = JsonSerializer.SerializeToNode(catalogue.ReadMaps(1, 24), new JsonSerializerOptions(JsonSerializerDefaults.Web))!.AsObject();
+        Assert.That(maps["maps"]!.AsArray(), Has.Count.EqualTo(1));
+        var firstMap = maps["maps"]![0]!.AsObject();
+        Assert.That(firstMap["expRate"]!.GetValue<double>(), Is.EqualTo(1.5));
+        Assert.That(firstMap["minimumLevel"]!.GetValue<int>(), Is.EqualTo(170));
+        Assert.That(firstMap["monsters"]!.AsArray(), Has.Count.EqualTo(1));
+    }
+
     private static ItemDefinition AddItem(IContext context, GameConfiguration configuration, byte group, short number, string name)
     {
         var item = context.CreateNew<ItemDefinition>(); item.Group = group; item.Number = number; item.Name = new(name);
