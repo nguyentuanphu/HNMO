@@ -378,12 +378,14 @@ export const AUTO_PLAY_V2_CSS = `
   position: fixed;
   width: 560px;
   max-width: calc(100vw - 16px);
-  max-height: calc(100vh - 24px);
+  max-height: min(calc(100vh - 140px), 760px);
+  max-height: min(calc(100dvh - 140px), 760px);
   display: flex;
   flex-direction: column;
-  top: 120px;
+  overflow: hidden;
+  top: 50%;
   left: 50%;
-  transform: translateX(-50%);
+  transform: translate(-50%, -50%);
   z-index: 60;
   padding: 7px;
   font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Tahoma, sans-serif;
@@ -445,7 +447,7 @@ export const AUTO_PLAY_V2_CSS = `
   background: linear-gradient(transparent, color-mix(in srgb, var(--ap2-on), transparent 35%));
   border-bottom-color: var(--ap2-acc);
 }
-.ap2-pg { padding: 14px 20px 10px; overflow-y: auto; flex: 1; min-height: 0; }
+.ap2-pg { padding: 14px 20px 10px; overflow-y: auto; flex: 1 1 auto; min-height: 0; }
 .ap2-pg h2 { margin: 0 0 8px; font-size: 19px; font-weight: 800; color: #fff; border-left: 4px solid var(--ap2-acc); padding-left: 9px; line-height: 22px; }
 .ap2-sk { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
 .ap2-sk-item { flex: 1; text-align: center; font-size: 16px; font-weight: 600; color: #fff; background: transparent; border: 0; cursor: pointer; padding: 0; }
