@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { buildSeasonPack, formatSummary } from '../tools/build-s9-pack.mjs';
+import { fileURLToPath } from 'node:url';
+import { buildSeasonPack, formatSummary, isServedFromPack } from '../tools/build-s9-pack.mjs';
+import { isServedFromPack as isServedFromPackTs } from '../tools/build-s9-pack.ts';
 
 function makeTree(root, files) {
   for (const [rel, content] of Object.entries(files)) {
@@ -122,5 +124,37 @@ test('refuses a pack folder inside the Season 9 folder and missing input folders
     assert.throws(() => buildSeasonPack({ season, base: path.join(root, 'nope'), out: path.join(root, 'x') }), /No base game Data folder/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('the frames and pictures of the Season 9 windows go into the pack, the rest of its interface does not', () => {
+  const { root, season, base, out } = setUp();
+  try {
+    makeTree(season, {
+      'Interface/GFx/MainFrame.ozg': 'frame',
+      'Interface/GFx/MainFrame_I1.ozd': 'picture',
+      'Interface/GFx/fonts/fonts_eng.swf': 'font',
+      'Interface/GFx/note.txt': 'note',
+    });
+    const summary = buildSeasonPack({ season, base, out });
+    assert.deepEqual(fs.readdirSync(path.join(out, 'Interface/GFx')).sort(), ['MainFrame.ozg', 'MainFrame_I1.ozd']);
+    assert.equal(fs.existsSync(path.join(out, 'Interface/frame.ozj')), false);
+    assert.equal(summary.folders.Interface.taken, 2);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('every frame the Season 9 theme names is in the repository and goes into the pack', () => {
+  const bin = fileURLToPath(new URL('../../src/bin', import.meta.url));
+  const theme = fs.readFileSync(path.join(bin, 'Data/Interface/RmlUi/themes/s9/theme.ini'), 'utf8');
+  const documents = theme.split('[S9Documents]')[1].split(/\n\[/)[0];
+  const frames = [...new Set([...documents.matchAll(/^\w+\.rml=(\w+):/gm)].map((match) => match[1]))];
+  assert.ok(frames.length > 20, `${frames.length} frames`);
+  const files = new Set(fs.readdirSync(path.join(bin, 'Data_S9/Interface/GFx')).map((name) => name.toLowerCase()));
+  for (const frame of frames) {
+    assert.ok(files.has(`${frame.toLowerCase()}.ozg`), `${frame}.ozg is missing`);
+    assert.ok(isServedFromPack(`Interface/GFx/${frame}.ozg`), frame);
+    assert.ok(isServedFromPackTs(`Interface/GFx/${frame}.ozg`), frame);
   }
 });

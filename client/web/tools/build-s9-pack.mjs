@@ -24,6 +24,14 @@ import { fileURLToPath } from 'node:url';
 
 /** The top folders a season's pack may answer (the same list as bridge/SeasonData.cs). */
 export const SEASON_FOLDER = /^(World\d+|Object\d+|Monster|Item|Skill|Effect|Player|NPC|Sound|Music)$/i;
+// The Season 9 windows of the web game: frames (.ozg) and their pictures (.ozd), which the bridge serves on a route of
+// their own (S9InterfaceAssetEndpoint). Without them a Season 9 world shows the Season 6.3 windows.
+export const SEASON_INTERFACE_FILE = /^Interface\/GFx\/[^/]+\.(ozg|ozd)$/i;
+
+export function isServedFromPack(rel) {
+  const slash = rel.indexOf('/');
+  return (slash > 0 && SEASON_FOLDER.test(rel.slice(0, slash))) || SEASON_INTERFACE_FILE.test(rel);
+}
 
 const FOLDER_NAMES = ['Monster', 'Item', 'Skill', 'Effect', 'Player', 'NPC', 'Sound', 'Music'];
 
@@ -84,7 +92,7 @@ export function buildSeasonPack({ season, base, out, dryRun = false, baseAllowli
   const outside = new Set();
   for (const rel of walk(season)) {
     const top = rel.includes('/') ? rel.slice(0, rel.indexOf('/')) : '';
-    if (!SEASON_FOLDER.test(top)) {
+    if (!isServedFromPack(rel)) {
       summary.outside++;
       outside.add(top || '(top level)');
       continue;
