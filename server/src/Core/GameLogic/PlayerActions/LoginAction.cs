@@ -118,7 +118,7 @@ public class LoginAction
             return blocked;
         }
 
-        if (await CheckPendingSaveSettlementAsync(player, account.LoginName, account.LanguageIsoCode).ConfigureAwait(false) is { } pending)
+        if (await CheckPendingSaveSettlementAsync(player, account.LoginName, account.LanguageIsoCode, SharedAccountStore.Current).ConfigureAwait(false) is { } pending)
         {
             return pending;
         }
@@ -201,7 +201,7 @@ public class LoginAction
             return blocked;
         }
 
-        if (await CheckPendingSaveSettlementAsync(player, shared.LoginName, shared.LanguageIsoCode).ConfigureAwait(false) is { } pending)
+        if (await CheckPendingSaveSettlementAsync(player, shared.LoginName, shared.LanguageIsoCode, sharedStore).ConfigureAwait(false) is { } pending)
         {
             return pending;
         }
@@ -274,7 +274,7 @@ public class LoginAction
         }
 
         var crossSeasonRealm = sharedStore is not null && !player.GameContext.LoginRules.AllowSameAccountAcrossSeasons
-            ? SharedCoinRealm.Resolve()
+            ? ActiveCrossSeasonSession.ResolveOwnerSeason()
             : null;
         if (crossSeasonRealm is not null)
         {
@@ -299,11 +299,23 @@ public class LoginAction
         var isLicenseReleased = 0;
         var loginName = account.LoginName;
         var places = player.GameContext.LicensedPlaces;
+        CancellationTokenSource? heartbeatCts = null;
+        if (crossSeasonRealm is not null)
+        {
+            heartbeatCts = StartCrossSeasonHeartbeat(sharedStore!, loginName, crossSeasonRealm, server.Id, player.GameContext.Clock, player.Logger);
+        }
+
         async ValueTask LogOffAsync()
         {
             if (Interlocked.Exchange(ref isLoggedOff, 1) != 0)
             {
                 return;
+            }
+
+            if (heartbeatCts is not null)
+            {
+                await heartbeatCts.CancelAsync().ConfigureAwait(false);
+                heartbeatCts.Dispose();
             }
 
             if (crossSeasonRealm is not null)
@@ -497,8 +509,72 @@ public class LoginAction
         }
     }
 
-    private static async ValueTask<LoginResult?> CheckPendingSaveSettlementAsync(Player player, string loginName, string? languageIsoCode)
+    private static CancellationTokenSource StartCrossSeasonHeartbeat(
+        ISharedAccountStore sharedStore,
+        string loginName,
+        string season,
+        int serverId,
+        IClock clock,
+        ILogger logger)
     {
+        var cts = new CancellationTokenSource();
+        var token = cts.Token;
+        _ = Task.Run(async () =>
+        {
+            using var timer = new PeriodicTimer(ActiveCrossSeasonSession.HeartbeatInterval);
+            try
+            {
+                while (await timer.WaitForNextTickAsync(token).ConfigureAwait(false))
+                {
+                    try
+                    {
+                        await sharedStore.RenewCrossSeasonSessionAsync(loginName, season, serverId, clock.UtcNow, token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (token.IsCancellationRequested)
+                    {
+                        break;
+                    }
+#pragma warning disable CA1031 // Best-effort heartbeat renewal keeps running across transient errors.
+                    catch (Exception ex)
+#pragma warning restore CA1031
+                    {
+                        logger.LogWarning(ex, "Could not renew cross-season session heartbeat for {LoginName} in {Realm}.", loginName, season);
+                    }
+                }
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+            }
+        });
+        return cts;
+    }
+
+    private static async ValueTask<LoginResult?> CheckPendingSaveSettlementAsync(Player player, string loginName, string? languageIsoCode, ISharedAccountStore? sharedStore)
+    {
+        if (sharedStore is not null)
+        {
+            bool hasOpenPrepared;
+            try
+            {
+                hasOpenPrepared = await sharedStore.HasPendingPreparedTransactionAsync(loginName).ConfigureAwait(false);
+            }
+#pragma warning disable CA1031 // Fail closed when the shared database cannot be checked for unsettled transactions.
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                player.Logger.LogError(ex, "Could not check unsettled shared-coin transactions during login for {LoginName}.", loginName);
+                return LoginResult.ConnectionError;
+            }
+
+            if (hasOpenPrepared)
+            {
+                var waitSeconds = Math.Max(1, (int)Math.Ceiling(PendingCoinSaveGuard.WaitDuration.TotalSeconds));
+                var pendingText = FormatLoginMessage(nameof(PlayerMessage.AccountPendingSaveSettlement), languageIsoCode, waitSeconds);
+                await player.InvokeViewPlugInAsync<IShowMessagePlugIn>(x => x.ShowMessageAsync(pendingText, MessageType.BlueNormal)).ConfigureAwait(false);
+                return LoginResult.TemporaryBlocked;
+            }
+        }
+
         if (!PendingCoinSaveGuard.TryGetRemainingWait(loginName, player.GameContext.Clock.UtcNow, out var remaining))
         {
             return null;

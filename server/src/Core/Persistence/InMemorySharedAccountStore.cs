@@ -23,6 +23,9 @@ public sealed class InMemorySharedAccountStore : ICoordinatedSharedCoinStore
     /// <summary>Gets or sets a value indicating whether logins must authenticate against and mirror from this store.</summary>
     public bool IsAuthoritativeForLogin { get; init; } = true;
 
+    /// <summary>Gets or sets the lease duration after which an unrenewed cross-season session mark expires.</summary>
+    public TimeSpan CrossSeasonLeaseDuration { get; set; } = ActiveCrossSeasonSession.DefaultLeaseDuration;
+
     /// <summary>Inserts or replaces a shared account entry.</summary>
     /// <param name="account">The shared account record.</param>
     public void UpsertAccount(SharedAccount account)
@@ -234,16 +237,86 @@ public sealed class InMemorySharedAccountStore : ICoordinatedSharedCoinStore
 
         var trimmedLogin = loginName.Trim();
         var trimmedSeason = season.Trim();
+        var utcNow = nowUtc.ToUniversalTime();
+        var staleBefore = utcNow - this.CrossSeasonLeaseDuration;
         lock (this._gate)
         {
             if (this._onlineSessions.TryGetValue(trimmedLogin, out var existing)
+                && existing.UpdatedUtc > staleBefore
                 && (!string.Equals(existing.Season, trimmedSeason, StringComparison.OrdinalIgnoreCase) || existing.ServerId != serverId))
             {
                 return new(new CrossSeasonSessionResult(false, existing));
             }
 
-            this._onlineSessions[trimmedLogin] = new ActiveCrossSeasonSession(trimmedLogin, trimmedSeason, serverId, nowUtc.ToUniversalTime());
+            this._onlineSessions[trimmedLogin] = new ActiveCrossSeasonSession(trimmedLogin.ToLowerInvariant(), trimmedSeason, serverId, utcNow);
             return new(new CrossSeasonSessionResult(true, null));
+        }
+    }
+
+    /// <inheritdoc />
+    public ValueTask RenewCrossSeasonSessionAsync(
+        string loginName,
+        string season,
+        int serverId,
+        DateTime nowUtc,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (string.IsNullOrWhiteSpace(loginName) || string.IsNullOrWhiteSpace(season))
+        {
+            return default;
+        }
+
+        var trimmedLogin = loginName.Trim();
+        var trimmedSeason = season.Trim();
+        lock (this._gate)
+        {
+            if (this._onlineSessions.TryGetValue(trimmedLogin, out var existing)
+                && string.Equals(existing.Season, trimmedSeason, StringComparison.OrdinalIgnoreCase)
+                && existing.ServerId == serverId)
+            {
+                this._onlineSessions[trimmedLogin] = existing with { UpdatedUtc = nowUtc.ToUniversalTime() };
+            }
+        }
+
+        return default;
+    }
+
+    /// <inheritdoc />
+    public ValueTask<int> CleanupExpiredCrossSeasonSessionsAsync(DateTime staleBeforeUtc, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var cutoff = staleBeforeUtc.ToUniversalTime();
+        var removed = 0;
+        lock (this._gate)
+        {
+            var expiredKeys = this._onlineSessions
+                .Where(kv => kv.Value.UpdatedUtc <= cutoff)
+                .Select(kv => kv.Key)
+                .ToList();
+            foreach (var key in expiredKeys)
+            {
+                this._onlineSessions.Remove(key);
+                removed++;
+            }
+        }
+
+        return new(removed);
+    }
+
+    /// <inheritdoc />
+    public ValueTask<bool> HasPendingPreparedTransactionAsync(string loginName, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (string.IsNullOrWhiteSpace(loginName))
+        {
+            return new(false);
+        }
+
+        var trimmedLogin = loginName.Trim();
+        lock (this._gate)
+        {
+            return new(this._prepared.Values.Any(r => string.Equals(r.LoginKey, trimmedLogin, StringComparison.OrdinalIgnoreCase)));
         }
     }
 

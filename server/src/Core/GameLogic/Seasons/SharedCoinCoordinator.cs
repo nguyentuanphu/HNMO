@@ -149,14 +149,14 @@ public static class SharedCoinCoordinator
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
-                    if (player.PersistenceContext.LastSaveFailedBeforeCommit)
+                    if (player.PersistenceContext.LastSaveFailedBeforeCommit
+                        && await TryRollbackPreparedAsync(store, gid, player.Logger, CancellationToken.None).ConfigureAwait(false))
                     {
-                        player.Logger.LogWarning("Local save was cancelled before commit for shared coin operation {Gid}; rolling back prepared transaction.", gid);
-                        await TryRollbackPreparedAsync(store, gid, player.Logger, CancellationToken.None).ConfigureAwait(false);
+                        player.Logger.LogWarning("Local save was cancelled before commit for shared coin operation {Gid}; rolled back prepared transaction.", gid);
                         throw;
                     }
 
-                    // Leave prepared so recovery checks whether the local commit succeeded before cancellation.
+                    // Leave prepared (or rollback failed) so recovery checks whether the local commit succeeded.
                     PendingCoinSaveGuard.RecordPending(account.LoginName, resolvedRealm, gid, player.GameContext.Clock.UtcNow);
                     player.BlockSaves();
                     triggerRecovery = true;
@@ -165,21 +165,37 @@ public static class SharedCoinCoordinator
                 catch (PersistenceConflictException exception)
                 {
                     player.Logger.LogError(exception, "Local save conflicted during shared coin operation {Gid}.", gid);
-                    await TryRollbackPreparedAsync(store, gid, player.Logger, cancellationToken).ConfigureAwait(false);
+                    if (!await TryRollbackPreparedAsync(store, gid, player.Logger, cancellationToken).ConfigureAwait(false))
+                    {
+                        player.Logger.LogError("Rollback failed after local conflict for {Gid}; treating outcome as indeterminate and blocking saves.", gid);
+                        PendingCoinSaveGuard.RecordPending(account.LoginName, resolvedRealm, gid, player.GameContext.Clock.UtcNow);
+                        player.BlockSaves();
+                        triggerRecovery = true;
+                        commitResult = new(SharedCoinCommitOutcome.Indeterminate, false, gid);
+                        goto ExitPrepared;
+                    }
+
                     return new(SharedCoinCommitOutcome.Refused, false, gid);
                 }
-#pragma warning disable CA1031 // Local outcome is unknown unless confirmed pre-commit; recovery decides via AssetOperation receipt.
+#pragma warning disable CA1031 // Local outcome is unknown unless confirmed pre-commit and rollback succeeds; recovery decides via AssetOperation receipt.
                 catch (Exception exception)
 #pragma warning restore CA1031
                 {
                     if (player.PersistenceContext.LastSaveFailedBeforeCommit)
                     {
-                        player.Logger.LogWarning(exception, "Local save failed before commit for shared coin operation {Gid}; rolling back prepared transaction and keeping player online.", gid);
-                        await TryRollbackPreparedAsync(store, gid, player.Logger, cancellationToken).ConfigureAwait(false);
-                        return new(SharedCoinCommitOutcome.Refused, false, gid);
+                        if (await TryRollbackPreparedAsync(store, gid, player.Logger, cancellationToken).ConfigureAwait(false))
+                        {
+                            player.Logger.LogWarning(exception, "Local save failed before commit for shared coin operation {Gid}; rolled back prepared transaction and keeping player online.", gid);
+                            return new(SharedCoinCommitOutcome.Refused, false, gid);
+                        }
+
+                        player.Logger.LogError(exception, "Local save failed before commit but rollback failed for {Gid}; treating outcome as indeterminate and blocking saves.", gid);
+                    }
+                    else
+                    {
+                        player.Logger.LogError(exception, "Local save outcome is uncertain for shared coin operation {Gid}; leaving prepared for recovery.", gid);
                     }
 
-                    player.Logger.LogError(exception, "Local save outcome is uncertain for shared coin operation {Gid}; leaving prepared for recovery.", gid);
                     PendingCoinSaveGuard.RecordPending(account.LoginName, resolvedRealm, gid, player.GameContext.Clock.UtcNow);
                     player.BlockSaves();
                     triggerRecovery = true;
@@ -225,7 +241,16 @@ public static class SharedCoinCoordinator
                         break;
 
                     default:
-                        await TryRollbackPreparedAsync(store, gid, player.Logger, cancellationToken).ConfigureAwait(false);
+                        if (!await TryRollbackPreparedAsync(store, gid, player.Logger, cancellationToken).ConfigureAwait(false))
+                        {
+                            player.Logger.LogError("Rollback failed after refused local save for {Gid}; treating outcome as indeterminate and blocking saves.", gid);
+                            PendingCoinSaveGuard.RecordPending(account.LoginName, resolvedRealm, gid, player.GameContext.Clock.UtcNow);
+                            player.BlockSaves();
+                            triggerRecovery = true;
+                            commitResult = new(SharedCoinCommitOutcome.Indeterminate, false, gid);
+                            break;
+                        }
+
                         commitResult = new(SharedCoinCommitOutcome.Refused, false, gid);
                         break;
                 }
@@ -371,6 +396,25 @@ public static class SharedCoinCoordinator
             logger?.LogWarning(exception, "Could not inspect open prepared transactions of other realms while recovering {Realm}.", resolvedRealm);
         }
 
+        try
+        {
+            var removedExpired = await store.CleanupExpiredCrossSeasonSessionsAsync(DateTime.UtcNow - ActiveCrossSeasonSession.DefaultLeaseDuration, cancellationToken).ConfigureAwait(false);
+            if (removedExpired > 0)
+            {
+                logger?.LogInformation("Cleaned up {Count} expired cross-season session mark(s).", removedExpired);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+#pragma warning disable CA1031 // Session cleanup failure must not block coin recovery.
+        catch (Exception exception)
+#pragma warning restore CA1031
+        {
+            logger?.LogWarning(exception, "Could not clean up expired cross-season session marks.");
+        }
+
         return new(true, prepared.Count, committed, rolledBack, skippedActive, indeterminate, otherRealmPrepared.Count);
     }
 
@@ -470,7 +514,7 @@ public static class SharedCoinCoordinator
         });
     }
 
-    private static async ValueTask TryRollbackPreparedAsync(
+    private static async ValueTask<bool> TryRollbackPreparedAsync(
         ICoordinatedSharedCoinStore store,
         string gid,
         ILogger logger,
@@ -479,16 +523,18 @@ public static class SharedCoinCoordinator
         try
         {
             await store.RollbackPreparedAsync(gid, cancellationToken).ConfigureAwait(false);
+            return true;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
-#pragma warning disable CA1031 // Recovery cleans up any prepared tx whose rollback failed.
+#pragma warning disable CA1031 // Caller treats a failed rollback as indeterminate and triggers recovery.
         catch (Exception exception)
 #pragma warning restore CA1031
         {
             logger.LogError(exception, "Failed to roll back prepared shared coin transaction {Gid}.", gid);
+            return false;
         }
     }
 
