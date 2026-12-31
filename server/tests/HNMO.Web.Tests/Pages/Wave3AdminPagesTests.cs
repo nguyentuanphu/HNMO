@@ -326,4 +326,67 @@ public sealed class Wave3AdminPagesTests
         Assert.That(standings, Has.Count.EqualTo(1));
         Assert.That(standings[0].ServerName, Is.EqualTo("Valiant S6"));
     }
+
+    /// <summary>Verifies real stored ArenaRanking matches populate multi-realm previews and zero-match realms stay unsendable.</summary>
+    [Test]
+    public async Task CrossHostArena_ReadsRealStoredArenaMatchesPerRealm_AndBlocksZeroMatches()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-arena-real-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var now = new DateTimeOffset(2027, 7, 1, 4, 0, 0, TimeSpan.Zero); // Sydney winter (+10)
+            var s6Store = HNMO.GameLogic.PlugIns.Arena.ArenaStore.Open(Path.Combine(tempDir, "arena-s6.json"));
+            var classicStore = HNMO.GameLogic.PlugIns.Arena.ArenaStore.Open(Path.Combine(tempDir, "arena-classic.json"));
+
+            // Record 2 real duels in s6Store this Sydney week; leave classicStore empty (0 matches).
+            s6Store.Mutate(d =>
+            {
+                HNMO.GameLogic.PlugIns.Arena.ArenaRanking.Record(d, ("acc1", "KnightA", "DK"), ("acc2", "WizB", "DW"), now.UtcDateTime);
+                HNMO.GameLogic.PlugIns.Arena.ArenaRanking.Record(d, ("acc1", "KnightA", "DK"), ("acc3", "ElfC", "FE"), now.UtcDateTime);
+                return (true, 0);
+            });
+
+            var handler = new StubCrossHostHandler();
+            using var httpClient = new System.Net.Http.HttpClient(handler);
+            var service = new CrossHostArenaOptInService(this._crossHostPath, () => true, () => true, () => now, () => "https://hub.example", httpClient);
+            Assert.That(service.TrySaveOptIn(true, true, out _), Is.True);
+
+            var previews = service.BuildWeeklyPreviewsFromRealms(
+            [
+                new CrossHostArenaOptInService.CrossHostRealmArenaSource(1, "Valiant Season 6", "s6", s6Store),
+                new CrossHostArenaOptInService.CrossHostRealmArenaSource(2, "Valiant Classic", "classic", classicStore),
+            ],
+            brandName: "Valiant myacct",
+            accountName: "myacct");
+
+            Assert.That(previews, Has.Count.EqualTo(2));
+            Assert.That(previews[0].Season, Is.EqualTo("s6"));
+            Assert.That(previews[0].Matches, Is.EqualTo(2));
+            Assert.That(previews[0].Wins, Is.EqualTo(2));
+            Assert.That(previews[0].Score, Is.EqualTo(6));
+            Assert.That(previews[0].ServerName, Does.Not.Contain("myacct").IgnoreCase);
+
+            Assert.That(previews[1].Season, Is.EqualTo("classic"));
+            Assert.That(previews[1].Matches, Is.EqualTo(0));
+
+            // Zero-match realm refuses submission with 0 HTTP calls.
+            var emptySend = await service.SubmitWeeklyResultAsync(previews[1], previewConfirmed: true);
+            Assert.That(emptySend.Ok, Is.False);
+            Assert.That(emptySend.Code, Is.EqualTo("no_matches"));
+            Assert.That(handler.Requests, Is.Empty);
+
+            // Real-match realm succeeds.
+            var realSend = await service.SubmitWeeklyResultAsync(previews[0], previewConfirmed: true);
+            Assert.That(realSend.Ok, Is.True);
+            Assert.That(handler.Requests, Has.Count.EqualTo(1));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
 }

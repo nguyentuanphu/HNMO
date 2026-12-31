@@ -17,6 +17,8 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using HNMO.GameLogic;
+using HNMO.GameLogic.PlugIns.Arena;
+using HNMO.Interfaces;
 
 /// <summary>
 /// Manages Admin Panel opt-in and mandatory 3-point Host Disclaimer consent for the
@@ -180,15 +182,115 @@ public sealed class CrossHostArenaOptInService
         return text.Length > 48 ? text[..48] : text;
     }
 
-    /// <summary>Computes the ISO week key (e.g. <c>2027-W01</c>) in UTC+11 Sydney time.</summary>
+    /// <summary>Computes the ISO week key (e.g. <c>2027-W01</c>) in the real <c>Australia/Sydney</c> time zone (DST-aware +10/+11).</summary>
     /// <param name="utcNow">Current UTC timestamp.</param>
     /// <returns>The Sydney week key.</returns>
     public static string GetSydneyWeekKey(DateTimeOffset utcNow)
+        => ArenaRanking.WeekKey(utcNow.UtcDateTime);
+
+    /// <summary>Builds weekly display-only previews for every running realm that has an <see cref="ArenaPlugIn"/>.</summary>
+    /// <param name="servers">Running game servers.</param>
+    /// <param name="brandName">Optional host brand display name.</param>
+    /// <param name="accountName">Optional host account name/email to strip from <c>serverName</c>.</param>
+    /// <returns>One preview per realm that has an arena.</returns>
+    public IReadOnlyList<CrossHostWeeklyPreview> BuildWeeklyPreviewsFromServers(
+        IDictionary<int, IGameServer>? servers,
+        string? brandName = null,
+        string? accountName = null)
     {
-        var sydney = utcNow.ToOffset(TimeSpan.FromHours(11)).DateTime;
-        var week = System.Globalization.ISOWeek.GetWeekOfYear(sydney);
-        var year = System.Globalization.ISOWeek.GetYear(sydney);
-        return $"{year}-W{week:00}";
+        if (servers is null || servers.Count == 0)
+        {
+            return [];
+        }
+
+        var realms = new List<CrossHostRealmArenaSource>();
+        foreach (var server in servers.Values.OrderBy(s => s.Id))
+        {
+            if (server is not IGameServerContextProvider provider)
+            {
+                continue;
+            }
+
+            var arena = provider.Context.PlugInManager.GetActivePlugInsOf<ArenaPlugIn>().FirstOrDefault();
+            if (arena is null)
+            {
+                continue;
+            }
+
+            var season = ResolveRealmSeason(server.Description, provider.Context);
+            realms.Add(new CrossHostRealmArenaSource(server.Id, server.Description, season, arena.Duels.Store));
+        }
+
+        return this.BuildWeeklyPreviewsFromRealms(realms, brandName, accountName);
+    }
+
+    /// <summary>Builds weekly display-only previews from explicit realm <see cref="ArenaStore"/> instances.</summary>
+    /// <param name="realms">Realm arena sources.</param>
+    /// <param name="brandName">Optional host brand display name.</param>
+    /// <param name="accountName">Optional host account name/email to strip from <c>serverName</c>.</param>
+    /// <returns>One preview per realm.</returns>
+    public IReadOnlyList<CrossHostWeeklyPreview> BuildWeeklyPreviewsFromRealms(
+        IEnumerable<CrossHostRealmArenaSource> realms,
+        string? brandName = null,
+        string? accountName = null)
+    {
+        ArgumentNullException.ThrowIfNull(realms);
+        var effectiveAccount = ResolveAccountFilter(accountName);
+        var nowUtc = this._utcNow().UtcDateTime;
+        var list = new List<CrossHostWeeklyPreview>();
+        foreach (var realm in realms)
+        {
+            var (_, matches, wins, draws, score) = realm.Store.Read(d => ArenaRanking.SummarizeWeek(d, nowUtc));
+            var serverCode = BuildRealmCode(realm.ServerId, realm.Season);
+            var rawName = !string.IsNullOrWhiteSpace(brandName) ? $"{brandName} ({realm.Season.ToUpperInvariant()})" : realm.ServerDescription;
+            list.Add(this.BuildWeeklyPreview(serverCode, rawName, realm.Season, matches, wins, draws, score, effectiveAccount));
+        }
+
+        return list;
+    }
+
+    private static string? ResolveAccountFilter(string? explicitAccountName)
+    {
+        if (!string.IsNullOrWhiteSpace(explicitAccountName))
+        {
+            return explicitAccountName;
+        }
+
+        var link = DeveloperHub.IsHostLinkedToHub();
+        return !string.IsNullOrWhiteSpace(link.AccountId) ? link.AccountId : link.MaskedEmail;
+    }
+
+    private static string BuildRealmCode(int serverId, string season)
+    {
+        var cleanSeason = string.IsNullOrWhiteSpace(season) ? "s6" : season.Trim().ToLowerInvariant();
+        return $"r{serverId}-{cleanSeason}";
+    }
+
+    private static string ResolveRealmSeason(string? description, IGameContext context)
+    {
+        var text = (description ?? string.Empty).ToLowerInvariant();
+        if (text.Contains("classic", StringComparison.Ordinal))
+        {
+            return "classic";
+        }
+
+        if (text.Contains("arena", StringComparison.Ordinal))
+        {
+            return "arena";
+        }
+
+        if (text.Contains("season 9", StringComparison.Ordinal) || text.Contains("s9", StringComparison.Ordinal))
+        {
+            return "s9";
+        }
+
+        if (text.Contains("season 6", StringComparison.Ordinal) || text.Contains("s6", StringComparison.Ordinal))
+        {
+            return "s6";
+        }
+
+        var fallback = HnmoSeasonInstance.Current?.Trim().ToLowerInvariant();
+        return fallback is "s6" or "s9" or "classic" or "arena" ? fallback : "s6";
     }
 
     /// <summary>Builds the exact display-only weekly aggregate payload for host preview before sending.</summary>
@@ -287,12 +389,21 @@ public sealed class CrossHostArenaOptInService
                 : "Review the exact weekly payload above and confirm before sending the first result.");
         }
 
+        if (preview.Matches <= 0)
+        {
+            return new CrossHostSubmitResult(false, "no_matches", isVi
+                ? "Chưa có trận Đấu trường nào trong tuần này."
+                : "No Arena matches played this week yet.");
+        }
+
         var now = this._utcNow();
-        if (string.Equals(state.LastSentWeekKey, preview.WeekKey, StringComparison.Ordinal))
+        var realmWeekKey = $"{preview.ServerCode}:{preview.WeekKey}";
+        if (string.Equals(state.LastSentWeekKey, realmWeekKey, StringComparison.Ordinal)
+            || string.Equals(state.LastSentWeekKey, preview.WeekKey, StringComparison.Ordinal))
         {
             return new CrossHostSubmitResult(false, "already_sent_this_week", isVi
-                ? $"Đã gửi kết quả tuần {preview.WeekKey} rồi."
-                : $"Weekly result for {preview.WeekKey} was already sent.");
+                ? $"Đã gửi kết quả tuần {preview.WeekKey} cho {preview.ServerCode} rồi."
+                : $"Weekly result for {preview.WeekKey} ({preview.ServerCode}) was already sent.");
         }
 
         if (state.LastSentAtUtc is { } lastSent && (now - lastSent) < ManualSubmitCooldown)
@@ -306,7 +417,7 @@ public sealed class CrossHostArenaOptInService
         if (string.IsNullOrWhiteSpace(hubUrl))
         {
             return new CrossHostSubmitResult(false, "hub_unconfigured", isVi
-                ? "Kết nối Hub đang tắt trên máy chủ này."
+                ? "Kết nối Hub đang tắt trên server này."
                 : "Hub connection is turned off on this server.");
         }
 
@@ -335,7 +446,7 @@ public sealed class CrossHostArenaOptInService
         {
             var latest = this.LoadStateUnsafe();
             latest.FirstPreviewConfirmed = true;
-            latest.LastSentWeekKey = preview.WeekKey;
+            latest.LastSentWeekKey = realmWeekKey;
             latest.LastSentAtUtc = now;
             this.WriteStateUnsafe(latest);
         }
@@ -520,6 +631,13 @@ public sealed class CrossHostArenaOptInService
 
     /// <summary>Result of a weekly Cross-Host Arena submission.</summary>
     public sealed record CrossHostSubmitResult(bool Ok, string Code, string Message);
+
+    /// <summary>One running realm's Arena store source.</summary>
+    public sealed record CrossHostRealmArenaSource(
+        int ServerId,
+        string ServerDescription,
+        string Season,
+        ArenaStore Store);
 
     /// <summary>One row in the public Hub Cross-Host Arena weekly standings table.</summary>
     public sealed record CrossHostStandingRow(
