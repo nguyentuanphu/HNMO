@@ -494,6 +494,14 @@
       "kind": "desktop",
       "desktopRml": "news_window.rml"
     },
+    "npcBuyBack.ts": {
+      "kind": "desktop",
+      "desktopRml": "npc_buyback_window.rml"
+    },
+    "npcBuyBackProtocol.ts": {
+      "kind": "helper",
+      "note": "NPC Buy-Back packet encoder/decoder (F5 7B/7C)."
+    },
     "npcWindows.ts": {
       "kind": "desktop",
       "desktopRml": "npc_dialogue.rml"

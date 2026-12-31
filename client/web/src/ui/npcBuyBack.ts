@@ -27,6 +27,7 @@ const BUYBACK_LAYOUT_CSS = `
   z-index: 35;
   width: 290px;
   max-height: 360px;
+  background-color: #17130e;
 }
 .hnmo-npc-buyback .hnmo-buyback-note {
   font-size: 11px;
@@ -64,7 +65,7 @@ const BUYBACK_LAYOUT_CSS = `
   .hnmo-npc-buyback {
     left: 8px;
     right: 8px;
-    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(44px + env(safe-area-inset-bottom, 0px));
     top: auto;
     width: auto;
     max-width: calc(100vw - 16px);
