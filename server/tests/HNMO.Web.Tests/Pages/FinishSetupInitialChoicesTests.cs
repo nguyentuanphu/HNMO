@@ -60,12 +60,15 @@ public sealed class FinishSetupInitialChoicesTests
         using var ctx = new BunitContext();
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
         ctx.Services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
+        ctx.Services.AddSingleton<HNMO.Web.Shared.Services.NavigationHistory>();
 
         var checklistPath = Path.Combine(this._tempDir, SetupWizardService.SharedChecklistFileName);
         var wizard = new SetupWizardService(ctx.Services, sharedChecklistPath: checklistPath);
         ctx.Services.AddSingleton<ISetupWizardService>(wizard);
 
-        var cut = ctx.Render<FinishSetup>(p => p.Add(c => c.StepQuery, 2));
+        var nav = ctx.Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();
+        nav.NavigateTo("/finish-setup?step=2");
+        var cut = ctx.Render<FinishSetup>();
 
         Assert.Multiple(() =>
         {
@@ -89,6 +92,10 @@ public sealed class FinishSetupInitialChoicesTests
             var gameConfig = seedCtx.CreateNew<GameConfiguration>();
             gameConfig.ExperienceRate = 50.0f;
             gameConfig.CashShopConfiguration = seedCtx.CreateNew<CashShopConfiguration>();
+            var vipCfg = seedCtx.CreateNew<PlugInConfiguration>();
+            vipCfg.TypeId = typeof(VipPlugIn).GUID;
+            vipCfg.IsActive = false;
+            gameConfig.PlugInConfigurations.Add(vipCfg);
             await seedCtx.SaveChangesAsync().ConfigureAwait(false);
         }
 
@@ -97,9 +104,14 @@ public sealed class FinishSetupInitialChoicesTests
         var checklistPath = Path.Combine(this._tempDir, SetupWizardService.SharedChecklistFileName);
 
         var services = new ServiceCollection()
+            .AddSingleton(typeof(ILogger<>), typeof(NullLogger<>))
             .AddSingleton<IPersistenceContextProvider>(persistence)
+            .AddSingleton<IDataSource<GameConfiguration>, GameConfigurationDataSource>()
+            .AddSingleton(HNMO.Web.Tests.Mcp.AdminOperationTestServices.CreateExecutor())
+            .AddSingleton(new AdminChangeConfirmation(TimeProvider.System))
+            .AddSingleton(new AdminWriteSettings { ReadOnly = false })
             .AddSingleton(worldRegistry)
-            .AddSingleton(new PlugInManager(null, NullLoggerFactory.Instance, null, null))
+            .AddSingleton(new PlugInManager([new PlugInConfiguration { TypeId = typeof(VipPlugIn).GUID, IsActive = true }], NullLoggerFactory.Instance, null, null))
             .AddSingleton<PluginWriteOperations>()
             .BuildServiceProvider();
 
@@ -134,7 +146,8 @@ public sealed class FinishSetupInitialChoicesTests
 
         var (_, _, vipSaved) = await PlugInSettings.ReadStoredAsync<VipConfiguration>(
             persistence,
-            typeof(VipPlugIn)).ConfigureAwait(false);
+            typeof(VipPlugIn),
+            System.Threading.CancellationToken.None).ConfigureAwait(false);
         Assert.That(vipSaved, Is.Not.Null);
         Assert.That(vipSaved!.Enabled, Is.True);
 
@@ -177,6 +190,7 @@ public sealed class FinishSetupInitialChoicesTests
         // Switch is visible on SeasonQuirksAndRules for s9.
         using var ctx = new BunitContext();
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        ctx.Services.AddSingleton<HNMO.Web.Shared.Services.NavigationHistory>();
         ctx.Services.AddSingleton(service);
         var cut = ctx.Render<SeasonQuirksAndRules>(p => p.Add(c => c.SeasonCode, "s9"));
         Assert.That(cut.Find("#s69-pentagram-unlimited"), Is.Not.Null);

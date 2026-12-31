@@ -113,17 +113,32 @@ public sealed class PentagramTradeLimitTests
         Assert.That(Pentagram.ReadTradeCount(pentagram), Is.EqualTo(2));
 
         // 2. Failed SaveChangesAsync write failure
-        var writerFailSender = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
-        var writerFailReceiver = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
-        var pentagram2 = CreatePentagram();
-        Pentagram.WriteTradeCount(pentagram2, 3);
-        await writerFailSender.Inventory!.AddItemAsync(12, pentagram2).ConfigureAwait(false);
-
+        var realPersistence = new HNMO.Persistence.InMemory.InMemoryPersistenceContextProvider();
         var failingContext = new Mock<IContext>();
         failingContext.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(false);
         var failingProvider = new Mock<IPersistenceContextProvider>();
+        failingProvider.Setup(p => p.CreateNewContext()).Returns(() => realPersistence.CreateNewContext());
+        failingProvider.Setup(p => p.CreateNewPlayerContext(It.IsAny<HNMO.DataModel.Configuration.GameConfiguration>())).Returns((HNMO.DataModel.Configuration.GameConfiguration gc) => realPersistence.CreateNewPlayerContext(gc));
         failingProvider.Setup(p => p.CreateNewTradeContext()).Returns(failingContext.Object);
-        Mock.Get(writerFailSender.GameContext).Setup(c => c.PersistenceContextProvider).Returns(failingProvider.Object);
+
+        var failGameConfig = PlayerTestHelper.CreateGameConfiguration();
+        var failMapInit = new HNMO.GameLogic.MapInitializer(failGameConfig, new Microsoft.Extensions.Logging.Abstractions.NullLogger<HNMO.GameLogic.MapInitializer>(), HNMO.GameLogic.NullDropGenerator.Instance, null);
+        var failGameContext = new GameContext(
+            failGameConfig,
+            failingProvider.Object,
+            failMapInit,
+            new Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory(),
+            new HNMO.PlugIns.PlugInManager(null, new Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory(), null, null),
+            HNMO.GameLogic.NullDropGenerator.Instance,
+            new HNMO.GameLogic.ConfigurationChangeMediator());
+        failMapInit.PlugInManager = failGameContext.PlugInManager;
+        failMapInit.PathFinderPool = failGameContext.PathFinderPool;
+
+        var writerFailSender = await PlayerTestHelper.CreatePlayerAsync(failGameContext).ConfigureAwait(false);
+        var writerFailReceiver = await PlayerTestHelper.CreatePlayerAsync(failGameContext).ConfigureAwait(false);
+        var pentagram2 = CreatePentagram();
+        Pentagram.WriteTradeCount(pentagram2, 3);
+        await writerFailSender.Inventory!.AddItemAsync(12, pentagram2).ConfigureAwait(false);
 
         var writeFailResult = await ExecuteTradeAsync(writerFailSender, writerFailReceiver, pentagram2).ConfigureAwait(false);
         Assert.That(writeFailResult, Is.EqualTo(TradeResult.Cancelled));
