@@ -102,8 +102,8 @@ namespace
         l.secLoot = Tx("Loot & Obtain", "Nhặt đồ & Sửa");
         l.secPatrol = Tx("Advanced", "Nâng cao");
         l.secHud = Tx("Session Stats", "Thống kê");
-        l.presetTrainSolo = Tx("Train Solo", "Train Solo");
-        l.presetPartyBuff = Tx("Party Buff", "Party Buff");
+        l.presetTrainSolo = Tx("Train Solo", "Luyện một mình");
+        l.presetPartyBuff = Tx("Party Buff", "Hỗ trợ nhóm");
         l.presetBalanced = l.presetTrainSolo;
         l.presetAfk = Tx("AFK Farm", "Cày AFK");
         l.presetBoss = Tx("Boss Hunt", "Săn Boss");
@@ -203,10 +203,10 @@ namespace
         l.counterRanged = Tx("Counter ranged", "Đánh trả quái tầm xa");
         l.usePetDesc = Tx("Fights beside you", "Tự đánh cùng chủ");
         l.policyDisabledNotice = Tx("Advanced features follow host server policy.",
-                                    "Tính năng nâng cao tuân theo cấu hình máy chủ.");
-        l.offlevelButton = Tx("Start Offline Leveling (/offlevel)", "Bật Cày Offline (/offlevel)");
+                                    "Tính năng nâng cao tuân theo cấu hình server.");
+        l.offlevelButton = Tx("Start Offline Leveling", "Bật Cày Offline");
         l.offlevelHint = Tx("Disconnects safely while keeping AutoPlay running offline.",
-                            "Ngắt kết nối an toàn và tiếp tục tự cày trên máy chủ.");
+                            "Ngắt kết nối an toàn và tiếp tục tự cày trên server.");
         l.extraFilterCount = Tx("0 / 12", "0 / 12");
         l.offlevelStatus = Tx("Ready", "Sẵn sàng");
     }
@@ -563,7 +563,7 @@ void CMuHelperConfigWindow::TriggerOfflineLeveling()
     if (!pol.enabled || !cs.MuHelperEnabled())
     {
         m_offlevelStatus = Tx("Offline Leveling is disabled by server policy.",
-                              "Cày Offline hiện bị khóa theo cấu hình máy chủ.");
+                              "Cày Offline hiện bị khóa theo cấu hình server.");
         return;
     }
 
@@ -586,7 +586,7 @@ void CMuHelperConfigWindow::TriggerOfflineLeveling()
     else
     {
         m_offlevelStatus = Tx("Offline Leveling armed (connect to realm to start /offlevel).",
-                              "Cày Offline đã sẵn sàng (cần vào máy chủ để chạy /offlevel).");
+                              "Cày Offline đã sẵn sàng (cần vào server để chạy /offlevel).");
     }
 }
 
