@@ -103,6 +103,28 @@ public sealed class HubStudioLaunchpadTests
             Assert.That(cut.Find("#map-studio-vanilla-note"), Is.Not.Null);
             Assert.That(cut.Markup, Does.Not.Contain("github." + "com").IgnoreCase);
         }
+
+        // Verify defaultPullCallback is invoked when component PullPackCallback is not passed.
+        var defaultPulledService = new MapStudioLaunchpadService(
+            this._mapStudioPath,
+            () => enabledPolicy,
+            () => now,
+            () => new MapStudioLaunchpadService.MapStudioPackStatus
+            {
+                IsActive = true,
+                MapId = 2,
+                PresetId = "devias-ice-gate",
+                Revision = 12,
+            });
+        using (var ctx = new BunitContext())
+        {
+            ctx.Services.AddSingleton<NavigationHistory>();
+            ctx.Services.AddSingleton(defaultPulledService);
+            var cut = ctx.Render<MapStudioLaunchpad>();
+            cut.Find("#map-studio-sync-btn").Click();
+            Assert.That(cut.Find("#map-studio-pack-preset").TextContent, Is.EqualTo("devias-ice-gate"));
+            Assert.That(cut.Find("#map-studio-pack-revision").TextContent, Is.EqualTo("12"));
+        }
     }
 
     /// <summary>HBX-AS-01: Per-host opt-ins default OFF and Quick Diagnose renders Health Score (0..100) + g01..g30 guide links.</summary>

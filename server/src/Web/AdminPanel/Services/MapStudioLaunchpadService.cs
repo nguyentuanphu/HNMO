@@ -32,20 +32,24 @@ public sealed class MapStudioLaunchpadService
     private readonly string _statusFilePath;
     private readonly Func<EffectiveFeaturePolicyState?> _policyProvider;
     private readonly Func<DateTimeOffset> _clock;
+    private readonly Func<MapStudioPackStatus?>? _defaultPullCallback;
     private readonly object _gate = new();
 
     /// <summary>Initializes a new instance of the <see cref="MapStudioLaunchpadService"/> class.</summary>
     /// <param name="statusFilePath">Path to the local synced pack status JSON file.</param>
     /// <param name="policyProvider">Optional provider for the current verified Hub feature policy.</param>
     /// <param name="clock">Optional UTC clock for deterministic tests.</param>
+    /// <param name="defaultPullCallback">Optional default callback when Sync Now is clicked without a component callback override.</param>
     public MapStudioLaunchpadService(
         string statusFilePath,
         Func<EffectiveFeaturePolicyState?>? policyProvider = null,
-        Func<DateTimeOffset>? clock = null)
+        Func<DateTimeOffset>? clock = null,
+        Func<MapStudioPackStatus?>? defaultPullCallback = null)
     {
         this._statusFilePath = statusFilePath ?? throw new ArgumentNullException(nameof(statusFilePath));
         this._policyProvider = policyProvider ?? (() => null);
         this._clock = clock ?? (() => DateTimeOffset.UtcNow);
+        this._defaultPullCallback = defaultPullCallback;
     }
 
     /// <summary>Represents the locally synced Hub-signed Map Studio pack status.</summary>
@@ -169,7 +173,7 @@ public sealed class MapStudioLaunchpadService
             return false;
         }
 
-        var pulled = pullCallback?.Invoke();
+        var pulled = (pullCallback ?? this._defaultPullCallback)?.Invoke();
         if (pulled is null)
         {
             error = isVi ? "Chưa có gói Map Studio đã ký từ Hub." : "No signed Map Studio pack available from Hub.";

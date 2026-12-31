@@ -70,7 +70,7 @@
 
                 <div class="d-flex gap-2">
                     <button type="button" class="btn btn-outline-primary btn-sm" id="map-studio-sync-btn"
-                            disabled="@(!vm.HubEnabled || this.PullPackCallback is null)" @onclick="this.SyncNow">
+                            disabled="@(!vm.HubEnabled)" @onclick="this.SyncNow">
                         @L("Sync Now", "Đồng bộ ngay")
                     </button>
                     <button type="button" class="btn btn-outline-danger btn-sm" id="map-studio-restore-btn"
