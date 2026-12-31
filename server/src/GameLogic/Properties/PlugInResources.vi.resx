@@ -3366,4 +3366,40 @@
   <data name="RateTuning_ZenTableEnabled_Description" xml:space="preserve">
     <value>Trang quản trị chưa có bảng nhập Zen theo từng bản đồ; công tắc này chỉ dùng bảng được nhập từ tệp server.</value>
   </data>
+  <data name="NpcBuyBackFeaturePlugIn_Name" xml:space="preserve">
+    <value>Mua lại đồ từ NPC</value>
+  </data>
+  <data name="NpcBuyBackFeaturePlugIn_Description" xml:space="preserve">
+    <value>Cho phép người chơi mua lại vật phẩm vừa bán cho thương nhân NPC (bật/tắt, số lượng giữ lại, thời gian giữ, hệ số giá).</value>
+  </data>
+  <data name="NpcBuyBackConfig_Enabled_Name" xml:space="preserve">
+    <value>Bật</value>
+  </data>
+  <data name="NpcBuyBackConfig_Enabled_Description" xml:space="preserve">
+    <value>Cho phép người chơi mua lại vật phẩm vừa bán cho NPC.</value>
+  </data>
+  <data name="NpcBuyBackConfig_ClassicOptIn_Name" xml:space="preserve">
+    <value>Bật ở Classic 0.97d</value>
+  </data>
+  <data name="NpcBuyBackConfig_ClassicOptIn_Description" xml:space="preserve">
+    <value>Cho phép mua lại đồ từ NPC trên máy chủ Classic 0.97d.</value>
+  </data>
+  <data name="NpcBuyBackConfig_MaxRetainedEntries_Name" xml:space="preserve">
+    <value>Số vật phẩm giữ lại tối đa</value>
+  </data>
+  <data name="NpcBuyBackConfig_MaxRetainedEntries_Description" xml:space="preserve">
+    <value>Số lượng vật phẩm đã bán tối đa giữ lại cho mỗi nhân vật (1 đến 50).</value>
+  </data>
+  <data name="NpcBuyBackConfig_RetentionSeconds_Name" xml:space="preserve">
+    <value>Thời gian giữ (giây)</value>
+  </data>
+  <data name="NpcBuyBackConfig_RetentionSeconds_Description" xml:space="preserve">
+    <value>Số giây trước khi vật phẩm đã bán hết hạn khỏi danh sách mua lại (10 đến 86400).</value>
+  </data>
+  <data name="NpcBuyBackConfig_PriceMultiplier_Name" xml:space="preserve">
+    <value>Hệ số giá mua lại</value>
+  </data>
+  <data name="NpcBuyBackConfig_PriceMultiplier_Description" xml:space="preserve">
+    <value>Hệ số nhân lên giá bán cho NPC khi mua lại vật phẩm (từ 1.0 trở lên).</value>
+  </data>
 </root>

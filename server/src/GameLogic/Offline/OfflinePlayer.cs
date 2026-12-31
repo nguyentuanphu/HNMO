@@ -62,6 +62,9 @@ public class OfflinePlayer : Player
     private volatile bool _pickupEnabled = true;
     private readonly SemaphoreSlim _controlGate = new(1, 1);
 
+    /// <summary>Gets or sets a value indicating whether offline safe-junk selling in town is enabled (default <see langword="false"/>).</summary>
+    public bool AutoSellSafeJunk { get; set; }
+
     /// <summary>
     /// The player who most recently attacked this bot, with the time of that attack. Written from the
     /// attack path and read from the AI tick; immutable and written atomically (a single reference

@@ -147,6 +147,7 @@ using namespace mu::ui::window;
 #include "UI/Hnmo/HnmoGroup4Windows.h"
 #include "UI/Hnmo/HnmoGroup5Windows.h"
 #include "UI/Hnmo/HnmoGroup6And7Windows.h"
+#include "UI/Hnmo/HnmoNpcBuyBackWindow.h"
 #include "UI/Hnmo/HnmoRankingWindow.h"
 #include "UI/Hnmo/HnmoStatWindows.h"
 #include "Network/Server/ServerListManager.h"
@@ -14133,6 +14134,10 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         else if (!bIsC1C3 && subcode == 0x4D)
         {
             mu::ui::hnmo::CHnmoEscrowWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
+        else if (!bIsC1C3 && subcode == 0x7C)
+        {
+            mu::ui::hnmo::CHnmoNpcBuyBackWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));
         }
         else if (!bIsC1C3 && subcode == 0x12)
         {

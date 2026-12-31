@@ -3137,4 +3137,40 @@
   <data name="RateTuning_ZenTableEnabled_Description" xml:space="preserve">
     <value>There is no Zen-per-map table editor in this panel yet; this switch only uses a table imported from server files.</value>
   </data>
+  <data name="NpcBuyBackFeaturePlugIn_Name" xml:space="preserve">
+    <value>NPC Buy-Back</value>
+  </data>
+  <data name="NpcBuyBackFeaturePlugIn_Description" xml:space="preserve">
+    <value>Lets players buy back items recently sold to NPC merchants (on/off, max items, retention time, price factor).</value>
+  </data>
+  <data name="NpcBuyBackConfig_Enabled_Name" xml:space="preserve">
+    <value>Enabled</value>
+  </data>
+  <data name="NpcBuyBackConfig_Enabled_Description" xml:space="preserve">
+    <value>Allow players to buy back items recently sold to NPC merchants.</value>
+  </data>
+  <data name="NpcBuyBackConfig_ClassicOptIn_Name" xml:space="preserve">
+    <value>Enabled in Classic 0.97d</value>
+  </data>
+  <data name="NpcBuyBackConfig_ClassicOptIn_Description" xml:space="preserve">
+    <value>Allow NPC Buy-Back on Classic 0.97d realms.</value>
+  </data>
+  <data name="NpcBuyBackConfig_MaxRetainedEntries_Name" xml:space="preserve">
+    <value>Max retained items</value>
+  </data>
+  <data name="NpcBuyBackConfig_MaxRetainedEntries_Description" xml:space="preserve">
+    <value>Maximum recently sold items kept in buy-back history per character (1 to 50).</value>
+  </data>
+  <data name="NpcBuyBackConfig_RetentionSeconds_Name" xml:space="preserve">
+    <value>Retention seconds</value>
+  </data>
+  <data name="NpcBuyBackConfig_RetentionSeconds_Description" xml:space="preserve">
+    <value>Seconds before a sold item expires from the buy-back list (10 to 86400).</value>
+  </data>
+  <data name="NpcBuyBackConfig_PriceMultiplier_Name" xml:space="preserve">
+    <value>Price multiplier</value>
+  </data>
+  <data name="NpcBuyBackConfig_PriceMultiplier_Description" xml:space="preserve">
+    <value>Multiplier applied to NPC sale payout when buying an item back (1.0 or higher).</value>
+  </data>
 </root>

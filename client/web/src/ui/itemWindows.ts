@@ -187,6 +187,7 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
   layer!: HTMLDivElement;
   gridOrigin!: Point;
   onPickedChanged?: () => void;
+  onOpenChange?: (open: boolean) => void;
   onHover?: (item: Item | null, event: PointerEvent | null) => void;
   /** An item on the cursor dropped on another item of this window: true when handled (jewels). */
   onDropOnItem?: (from: { storage: number; slot: number; item: Item }, slot: number, target: Item) => boolean;
@@ -286,13 +287,16 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
     this.panel.addEventListener('pointerleave', () => this.hover(null));
     this.layout();
     this.refresh();
+    this.onOpenChange?.(true);
   }
 
   close() {
+    const wasOpen = Boolean(this.doc);
     this.wanted = false;
     this.doc?.close();
     this.doc = null;
     this.canvases.clear();
+    if (wasOpen) this.onOpenChange?.(false);
   }
 
   get isOpen(): boolean { return Boolean(this.doc); }

@@ -120,6 +120,7 @@ import { confirmInGame, messageInGame } from './ui/confirmDialog.js';
 import { confirmOpen } from './ui/gameDialogs.js';
 import { chooseInGame } from './ui/mixWindow.js';
 import { installExtraNpcWindows, openClientNpcDialog } from './ui/npcWindows.js';
+import { NpcBuyBackPanel } from './ui/npcBuyBack.js';
 import { QuestWindows } from './ui/questWindows.js';
 import { setUpEvents, type EventSystem } from './ui/eventWindows.js';
 import { setUpInstanceEvents, type InstanceEventSystem } from './ui/instanceEventWindows.js';
@@ -3657,6 +3658,19 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   connection.onPacket((bytes) => { accountSafety.handle(bytes); });
   for (const bytes of earlyPackets) accountSafety.handle(bytes);
   accountSafety.start();
+  const npcBuyBack = new NpcBuyBackPanel({
+    sendBytes: (bytes) => connection.sendBytes(bytes),
+    message: (text) => chat.add(text, 'system'),
+    itemName: (group, number) => itemName(group, number),
+  });
+  connection.onPacket((bytes) => { npcBuyBack.handlePacket(bytes); });
+  for (const bytes of earlyPackets) npcBuyBack.handlePacket(bytes);
+  itemWindows.shop.onOpenChange = (open) => { if (open) npcBuyBack.onShopOpen(); else npcBuyBack.onShopClose(); };
+  const prevOnCloseForBuyBack = connection.onClose;
+  connection.onClose = () => {
+    npcBuyBack.dispose();
+    prevOnCloseForBuyBack?.();
+  };
   // HNMO's new-player guide (Y): the current step, where to go (an arrow on the screen), the rewards; it opens by itself
   // for a character whose guide runs. The (i) guide and the touch "more" menu open it too.
   const onboarding = new OnboardingWindow({
