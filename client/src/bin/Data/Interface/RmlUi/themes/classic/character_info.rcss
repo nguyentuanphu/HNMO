@@ -114,7 +114,7 @@
 	position: absolute;
 	left: 16px;
 	transform-origin: left top;
-	font-size: calc(8.0px * var(--root-scale));
+	font-size: calc(9.5px * var(--root-scale));
 	font-weight: bold;
 	font-effect: outline(1px #000000);
 	white-space: nowrap;
@@ -203,7 +203,7 @@
 .attr-lines {
 	position: absolute;
 	left: 20px;
-	width: calc(128px * var(--root-scale));
+	width: calc(150px * var(--root-scale));
 	transform-origin: left top;
 	font-size: calc(8.0px * var(--root-scale));
 	pointer-events: none;
