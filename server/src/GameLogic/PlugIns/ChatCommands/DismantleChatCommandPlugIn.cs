@@ -17,6 +17,7 @@ using HNMO.GameLogic.Views.Inventory;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.PlugIns;
+using Microsoft.Extensions.Logging;
 
 /// <summary>
 /// Arguments for the <c>/dismantle</c> chat command.
@@ -177,6 +178,14 @@ public sealed class DismantleChatCommandPlugIn : ChatCommandPlugInBase<Dismantle
             return;
         }
 
+        if (item.Definition?.IsBoundToCharacter == true)
+        {
+            await player.ShowLocalizedBlueMessageAsync(
+                "Character-bound quest items cannot be dismantled.",
+                "Không thể tách vật phẩm nhiệm vụ khóa theo nhân vật.").ConfigureAwait(false);
+            return;
+        }
+
         if (GiftItemRegistry.GetTag(item.Serial) is { IsGift: true })
         {
             await player.ShowLocalizedBlueMessageAsync(
@@ -282,64 +291,78 @@ public sealed class DismantleChatCommandPlugIn : ChatCommandPlugInBase<Dismantle
             return;
         }
 
-        await player.Inventory.RemoveItemAsync(item).ConfigureAwait(false);
-
-        var createdJewels = new List<Item>();
         var grantedNames = new List<string>();
-        var allJewelsFit = true;
-        foreach (var jewelDef in itemDefs)
+        var rolledBack = false;
+        await player.RunPersistenceExclusiveAsync(async () =>
         {
-            var jewel = player.PersistenceContext.CreateNew<Item>();
-            jewel.Definition = jewelDef;
-            jewel.Durability = 1;
-            if (await player.Inventory.AddItemAsync(jewel).ConfigureAwait(false))
-            {
-                createdJewels.Add(jewel);
-                grantedNames.Add(jewelDef.Name.ToString() ?? string.Empty);
-            }
-            else
-            {
-                await player.PersistenceContext.DeleteAsync(jewel).ConfigureAwait(false);
-                allJewelsFit = false;
-                break;
-            }
-        }
+            await player.Inventory.RemoveItemAsync(item).ConfigureAwait(false);
 
-        if (!allJewelsFit)
-        {
-            foreach (var added in createdJewels)
+            var createdJewels = new List<Item>();
+            var allJewelsFit = true;
+            foreach (var jewelDef in itemDefs)
             {
-                await player.Inventory.RemoveItemAsync(added).ConfigureAwait(false);
-                await player.PersistenceContext.DeleteAsync(added).ConfigureAwait(false);
+                var jewel = player.PersistenceContext.CreateNew<Item>();
+                jewel.Definition = jewelDef;
+                jewel.Durability = 1;
+                if (await player.Inventory.AddItemAsync(jewel).ConfigureAwait(false))
+                {
+                    createdJewels.Add(jewel);
+                    grantedNames.Add(jewelDef.Name.ToString() ?? string.Empty);
+                }
+                else
+                {
+                    await player.PersistenceContext.DeleteAsync(jewel).ConfigureAwait(false);
+                    allJewelsFit = false;
+                    break;
+                }
             }
 
-            await player.Inventory.AddItemAsync(slot, item).ConfigureAwait(false);
+            if (!allJewelsFit)
+            {
+                foreach (var added in createdJewels)
+                {
+                    await player.Inventory.RemoveItemAsync(added).ConfigureAwait(false);
+                    await player.PersistenceContext.DeleteAsync(added).ConfigureAwait(false);
+                }
+
+                if (!await player.Inventory.AddItemAsync(slot, item).ConfigureAwait(false))
+                {
+                    player.Logger.LogError("Failed to restore item {Item} into slot {Slot} during dismantle rollback for {Player}.", item, slot, player);
+                }
+
+                rolledBack = true;
+                return;
+            }
+
+            var boundSource = BoundItemInheritance.FindBound([item]);
+            await player.InvokeViewPlugInAsync<IItemRemovedPlugIn>(p => p.RemoveItemAsync(slot)).ConfigureAwait(false);
+            await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
+
+            if (boundSource is not null && createdJewels.Count > 0)
+            {
+                BoundItemInheritance.BindResults(boundSource, createdJewels, "Dismantle");
+            }
+
+            foreach (var jewel in createdJewels)
+            {
+                await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(jewel)).ConfigureAwait(false);
+            }
+
+            if (zen > 0)
+            {
+                player.TryAddMoney(zen);
+            }
+
+            await player.SaveProgressAsync().ConfigureAwait(false);
+        }).ConfigureAwait(false);
+
+        if (rolledBack)
+        {
             await player.ShowLocalizedBlueMessageAsync(
                 "Not enough inventory space to hold all dismantled jewels.",
                 "Túi đồ không đủ chỗ trống để nhận ngọc tách ra.").ConfigureAwait(false);
             return;
         }
-
-        var boundSource = BoundItemInheritance.FindBound([item]);
-        await player.InvokeViewPlugInAsync<IItemRemovedPlugIn>(p => p.RemoveItemAsync(slot)).ConfigureAwait(false);
-        await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
-
-        if (boundSource is not null && createdJewels.Count > 0)
-        {
-            BoundItemInheritance.BindResults(boundSource, createdJewels, "Dismantle");
-        }
-
-        foreach (var jewel in createdJewels)
-        {
-            await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(jewel)).ConfigureAwait(false);
-        }
-
-        if (zen > 0)
-        {
-            player.TryAddMoney(zen);
-        }
-
-        await player.SaveProgressAsync().ConfigureAwait(false);
 
         var summary = grantedNames.Count > 0
             ? $"{zen:N0} Zen + {string.Join(", ", grantedNames)}"

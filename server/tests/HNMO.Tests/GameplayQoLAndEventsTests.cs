@@ -272,6 +272,15 @@ public sealed class GameplayQoLAndEventsTests
         var cloneSlot = funClone.ItemSlot;
         await cmd.HandleCommandAsync(player, $"/dismantle {cloneSlot}").ConfigureAwait(false);
         Assert.That(player.Inventory.Items.Any(i => i.ItemSlot == cloneSlot), Is.True);
+
+        var questBoundDef = new HNMO.Persistence.BasicModel.ItemDefinition { Group = 7, Number = 2, Name = "Quest Helm", Width = 2, Height = 2, Durability = 30, IsBoundToCharacter = true };
+        var questBound = player.PersistenceContext.CreateNew<Item>();
+        questBound.Definition = questBoundDef;
+        questBound.Level = 9;
+        Assert.That(await player.Inventory.AddItemAsync(questBound).ConfigureAwait(false), Is.True);
+        var qbSlot = questBound.ItemSlot;
+        await cmd.HandleCommandAsync(player, $"/dismantle {qbSlot}").ConfigureAwait(false);
+        Assert.That(player.Inventory.Items.Any(i => i.ItemSlot == qbSlot), Is.True);
     }
 
     private static async Task<(Player Player, Monster Monster)> CreateTestPlayerAndMonsterAsync(Guid charId, Guid? accId = null)
