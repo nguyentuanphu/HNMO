@@ -744,11 +744,14 @@ internal partial class SkillsInitializer : SkillsInitializerBase
         this.CreateSkill(SkillNumber.WingofRuinDefPowUp, "Wing of Ruin Def PowUp", CharacterClasses.DuelMaster, damage: 17, skillType: SkillType.PassiveBoost);
         this.CreateSkill(SkillNumber.WingofRuinAttPowUp, "Wing of Ruin Att PowUp", CharacterClasses.DuelMaster, damage: 17, skillType: SkillType.PassiveBoost);
         this.CreateSkill(SkillNumber.IceMasteryDuelMaster, "Ice Mastery", CharacterClasses.DuelMaster, DamageType.Physical, 1, 6, manaConsumption: 46, levelRequirement: 25, energyRequirement: 100, elementalModifier: ElementalType.Ice);
-        this.CreateSkill(SkillNumber.FlameStrikeStrengthen, "Flame Strike Strengthen", CharacterClasses.DuelMaster, DamageType.Physical, 22, 3, 37, 30, elementalModifier: ElementalType.Fire);
-        this.CreateSkill(SkillNumber.FireSlashMastery, "Fire Slash Mastery", CharacterClasses.DuelMaster, damage: 7, distance: 3, abilityConsumption: 24, manaConsumption: 17, elementalModifier: ElementalType.Poison);
-        this.CreateSkill(SkillNumber.FlameStrikeMastery, "Flame Strike Mastery", CharacterClasses.DuelMaster, DamageType.Physical, 7, 3, 40, 33, elementalModifier: ElementalType.Fire);
+        this.CreateSkill(SkillNumber.FlameStrikeStrengthen, "Flame Strike Strengthen", CharacterClasses.DuelMaster, DamageType.Physical, 22, 3, 37, 30, elementalModifier: ElementalType.Fire, skillType: SkillType.AreaSkillAutomaticHits);
+        this.AddAreaSkillSettings(SkillNumber.FlameStrikeStrengthen, true, 5f, 2f, 4f);
+        this.CreateSkill(SkillNumber.FireSlashMastery, "Fire Slash Mastery", CharacterClasses.DuelMaster, damage: 7, distance: 3, abilityConsumption: 24, manaConsumption: 17, elementalModifier: ElementalType.Poison, skillType: SkillType.AreaSkillAutomaticHits);
+        this.AddAreaSkillSettings(SkillNumber.FireSlashMastery, true, 1.5f, 2, 2);
+        this.CreateSkill(SkillNumber.FlameStrikeMastery, "Flame Strike Mastery", CharacterClasses.DuelMaster, DamageType.Physical, 7, 3, 40, 33, elementalModifier: ElementalType.Fire, skillType: SkillType.AreaSkillAutomaticHits);
+        this.AddAreaSkillSettings(SkillNumber.FlameStrikeMastery, true, 5f, 2f, 4f);
         this.CreateSkill(SkillNumber.EarthPrison, "Earth Prison", CharacterClasses.GrandMaster | CharacterClasses.DuelMaster, DamageType.Physical, 26, 3, 15, 180, energyRequirement: 127, elementalModifier: ElementalType.Earth);
-        this.CreateSkill(SkillNumber.GiganticStormStr, "Gigantic Storm Str", CharacterClasses.DuelMaster, DamageType.Physical, 22, 6, 11, 132, 220, 118, elementalModifier: ElementalType.Wind);
+        this.CreateSkill(SkillNumber.GiganticStormStr, "Gigantic Storm Str", CharacterClasses.DuelMaster, DamageType.Physical, 22, 6, 11, 132, 220, 118, elementalModifier: ElementalType.Wind, skillType: SkillType.AreaSkillAutomaticHits);
         this.CreateSkill(SkillNumber.EarthPrisonStr, "Earth Prison Str", CharacterClasses.GrandMaster | CharacterClasses.DuelMaster, DamageType.Physical, 22, 3, 17, 198, energyRequirement: 127, elementalModifier: ElementalType.Earth);
 
         // Lord Emperor (DL):
@@ -757,10 +760,13 @@ internal partial class SkillsInitializer : SkillsInitializerBase
         this.CreateSkill(SkillNumber.AddsCommandStat, "Adds Command Stat", CharacterClasses.LordEmperor, damage: 17, skillType: SkillType.PassiveBoost);
         this.CreateSkill(SkillNumber.EmperorCapeAttPowUp, "Emperor Cape Att PowUp", CharacterClasses.LordEmperor, damage: 17, skillType: SkillType.PassiveBoost);
         this.CreateSkill(SkillNumber.ElectricSparkStreng, "Electric Spark Streng", CharacterClasses.LordEmperor, DamageType.Physical, 3, 10, 150, levelRequirement: 92, energyRequirement: 29, leadershipRequirement: 340, skillType: SkillType.AreaSkillAutomaticHits);
-        this.CreateSkill(SkillNumber.FireScreamMastery, "Fire Scream Mastery", CharacterClasses.LordEmperor, DamageType.Physical, 5, 6, 12, 49, 102, 32, 70);
+        this.AddAreaSkillSettings(SkillNumber.ElectricSparkStreng, true, 1.5f, 1.5f, 12f, useDeferredHits: true, delayPerOneDistance: TimeSpan.FromMilliseconds(10));
+        this.CreateSkill(SkillNumber.FireScreamMastery, "Fire Scream Mastery", CharacterClasses.LordEmperor, DamageType.Physical, 5, 6, 12, 49, 102, 32, 70, skillType: SkillType.AreaSkillAutomaticHits);
+        this.AddAreaSkillSettings(SkillNumber.FireScreamMastery, true, 2f, 3f, 6f);
         this.CreateSkill(SkillNumber.IronDefenseLordEmperor, "Iron Defense", CharacterClasses.LordEmperor, damage: 28, abilityConsumption: 29, manaConsumption: 64);
         this.CreateSkill(SkillNumber.CriticalDamageIncM, "Critical Damage Inc M", CharacterClasses.LordEmperor, damage: 1, abilityConsumption: 110, manaConsumption: 110, levelRequirement: 82, energyRequirement: 25, leadershipRequirement: 300);
         this.CreateSkill(SkillNumber.ChaoticDiseierStr, "Chaotic Diseier Str", CharacterClasses.LordEmperor, DamageType.Physical, 22, 6, 22, 75, 100, 16, skillType: SkillType.AreaSkillAutomaticHits);
+        this.AddAreaSkillSettings(SkillNumber.ChaoticDiseierStr, true, 1.5f, 1.5f, 6f, minimumHitsPerAttack: 7);
         this.CreateSkill(SkillNumber.IronDefenseStr, "Iron Defense Str", CharacterClasses.LordEmperor, damage: 3, abilityConsumption: 31, manaConsumption: 70);
         this.CreateSkill(SkillNumber.DarkSpiritStr4, "Dark Spirit Str (4)", CharacterClasses.LordEmperor, damage: 23, skillType: SkillType.PassiveBoost);
         this.CreateSkill(SkillNumber.DarkSpiritStr5, "Dark Spirit Str (5)", CharacterClasses.LordEmperor, damage: 1, skillType: SkillType.PassiveBoost);

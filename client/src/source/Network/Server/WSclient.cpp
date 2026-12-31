@@ -5837,10 +5837,13 @@ BOOL ReceiveDieExpLarge(const BYTE* ReceiveBuffer, BOOL bEncrypted)
         UI::Chat::PostSystem(L"You already reached maximum master Level.", mu::ui::window::TYPE_SYSTEM_MESSAGE);
         return TRUE;
     case eExperienceType_MonsterLevelTooLowForMasterExperience:
-        // TODO: You need to kill stronger monsters to gain master experience.
-        UI::Chat::PostSystem(L"You need to kill stronger monsters to gain master experience.",
-                                 mu::ui::window::TYPE_SYSTEM_MESSAGE);
+    {
+        const wchar_t* msg = GameConfig::GetInstance().IsVietnamese()
+            ? L"C\u1EA7n ti\u00EAu di\u1EC7t qu\u00E1i m\u1EA1nh h\u01A1n (t\u1EEB c\u1EA5p 95+ nh\u01B0 Kanturu/Aida/Raklion) \u0111\u1EC3 nh\u1EADn kinh nghi\u1EC7m Master."
+            : L"You need to kill stronger monsters to gain master experience.";
+        UI::Chat::PostSystem(msg, mu::ui::window::TYPE_SYSTEM_MESSAGE);
         return TRUE;
+    }
     }
 
     if (addedExperience == 0)
