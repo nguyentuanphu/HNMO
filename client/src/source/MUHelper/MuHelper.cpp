@@ -1643,14 +1643,19 @@ namespace MUHelper
             {
                 if (WalkToCell(m_trip.returnX, m_trip.returnY) == 2)
                 {
-                    m_trip = {};
-                    HnmoState().SetOnTrip(false);
-                    EmitAlert(
-                        L"Auto play stopped: path back to the hunting spot is blocked.",
-                        L"Tự động đã dừng: đường quay lại bãi săn bị chặn.");
-                    Stop();
+                    m_trip.walkBackBlockedCount++;
+                    if (m_trip.walkBackBlockedCount >= 3)
+                    {
+                        m_trip = {};
+                        HnmoState().SetOnTrip(false);
+                        EmitAlert(
+                            L"Auto play stopped: path back to the hunting spot is blocked.",
+                            L"Tự động đã dừng: đường quay lại bãi săn bị chặn.");
+                        Stop();
+                    }
                     return true;
                 }
+                m_trip.walkBackBlockedCount = 0;
             }
             return true;
         }

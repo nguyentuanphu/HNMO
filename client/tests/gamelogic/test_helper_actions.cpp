@@ -1201,6 +1201,7 @@ TEST_CASE("HnmoState WalkBack stops with alert when return path is blocked [help
     int currentMap = 2;
     bool shopOpen = false;
     int hpPotions = 0;
+    int blockedWalkBackAttempts = 0;
     bool restarted = false;
     std::vector<std::wstring> alerts;
 
@@ -1208,7 +1209,7 @@ TEST_CASE("HnmoState WalkBack stops with alert when return path is blocked [help
         .findHealingPotionSlot = [&hpPotions] { return hpPotions > 0 ? 1 : -1; },
         .isBagFull = [] { return false; },
         .currentMap = [&currentMap] { return currentMap; },
-        .walkToWithResult = [&fixture, &currentMap](int x, int y) {
+        .walkToWithResult = [&fixture, &currentMap, &blockedWalkBackAttempts](int x, int y) {
             // In town (map 0): reach seller; back on hunting map (map 2): path is blocked (returns 2).
             if (currentMap == 0)
             {
@@ -1216,6 +1217,7 @@ TEST_CASE("HnmoState WalkBack stops with alert when return path is blocked [help
                 fixture.hero.PositionY = y;
                 return 0;
             }
+            blockedWalkBackAttempts++;
             return 2;
         },
         .warpToMap = [&currentMap](int mapId) {
@@ -1254,6 +1256,7 @@ TEST_CASE("HnmoState WalkBack stops with alert when return path is blocked [help
 
     CHECK(!MUHelper::HnmoState().OnTrip());
     CHECK(!restarted);
+    CHECK(blockedWalkBackAttempts == 3);
     CHECK(std::any_of(alerts.begin(), alerts.end(), [](const std::wstring& a) {
         return a.find(L"blocked") != std::wstring::npos;
     }));

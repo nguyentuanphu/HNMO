@@ -239,6 +239,7 @@ private:
         int bought = 0;
         int boughtMana = 0;
         int lastSellSlot = -1;
+        int walkBackBlockedCount = 0;
         std::set<int> skippedSellSlots;
     };
 
