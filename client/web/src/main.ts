@@ -59,6 +59,7 @@ import { UltimateAutoPlayWindow } from './ui/ultimateAutoPlayWindow.js';
 import { MissionsWindow } from './ui/missionsWindow.js';
 import { WorldBossWindow } from './ui/worldBossWindow.js';
 import { TimetableWindow } from './ui/timetableWindow.js';
+import { fetchAndApplyMapOverride } from './ui/mapOverrideRenderer.js';
 import { EventAlertsWindow } from './ui/eventAlertsWidget.js';
 import { LuckyNumberWindow } from './ui/luckyNumberWindow.js';
 import { MarriageWindow } from './ui/marriageWindow.js';
@@ -647,6 +648,7 @@ async function loadMapNow(mapNumber: number): Promise<void> {
   if (state.worldGroup) root.remove(state.worldGroup);
   setStatus(`Loading ${mapName(mapNumber)}…`, 0.05);
   const data = await loadWorldData(mapNumber);
+  await fetchAndApplyMapOverride(mapNumber, currentSeason(), data);
   const world = await createWorld(data, FOG, (progress) => { setStatus('Loading world objects…', 0.1 + progress * 0.8); worldMeter?.progress(progress); });
   const glowBones = await restingBones(data, glowBoneTypes(mapNumber));
   state.world = { ...data, terrain: world.terrain };
