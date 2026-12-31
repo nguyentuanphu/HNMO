@@ -197,15 +197,28 @@ public class PlayerContext(AccountContext context, CacheAwareRepositoryProvider 
         => await SelectSummaries(this.Context.Set<Stored.AssetOperation>().AsNoTracking().Where(x => x.Id == operationId)).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
 
     /// <inheritdoc />
-    /// <remarks>The login of the accounts may not write origins, so that the store does it afterwards with the login of the owner.</remarks>
+    /// <remarks>The login of the accounts may not write origins, so that the store does it afterwards with the login of the owner. Origins are staged in the durable outbox before saving so they survive a crash between commit and origin write.</remarks>
     public override async ValueTask<bool> SaveChangesWithItemOriginsAsync(IReadOnlyList<ItemOriginRecord> origins, CancellationToken cancellationToken = default)
     {
-        if (!await this.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
+        var batchId = await ItemTraceRegistry.StagePendingOriginsAsync(origins, cancellationToken).ConfigureAwait(false);
+        bool saved;
+        try
         {
+            saved = await this.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (PersistenceConflictException)
+        {
+            await ItemTraceRegistry.DiscardPendingOriginsAsync(batchId, CancellationToken.None).ConfigureAwait(false);
+            throw;
+        }
+
+        if (!saved)
+        {
+            await ItemTraceRegistry.DiscardPendingOriginsAsync(batchId, CancellationToken.None).ConfigureAwait(false);
             return false;
         }
 
-        await RecordOriginsAsync(origins).ConfigureAwait(false);
+        await ItemTraceRegistry.CommitPendingOriginsAsync(batchId, origins, CancellationToken.None).ConfigureAwait(false);
         return true;
     }
 
@@ -229,13 +242,26 @@ public class PlayerContext(AccountContext context, CacheAwareRepositoryProvider 
     /// </remarks>
     public async ValueTask<AssetCommitStatus> SaveChangesWithAssetOperationAsync(AssetOperationRequest request, IReadOnlyList<ItemOriginRecord> origins, CancellationToken cancellationToken = default)
     {
+        var batchId = await ItemTraceRegistry.StagePendingOriginsAsync(origins, cancellationToken).ConfigureAwait(false);
         var status = AssetCommitStatus.Refused;
-        if (!await this.SaveInTransactionAsync(PrepareAsync, () => this.AddReceiptAsync(request, cancellationToken), cancellationToken).ConfigureAwait(false))
+        bool committed;
+        try
         {
+            committed = await this.SaveInTransactionAsync(PrepareAsync, () => this.AddReceiptAsync(request, cancellationToken), cancellationToken).ConfigureAwait(false);
+        }
+        catch (PersistenceConflictException)
+        {
+            await ItemTraceRegistry.DiscardPendingOriginsAsync(batchId, CancellationToken.None).ConfigureAwait(false);
+            throw;
+        }
+
+        if (!committed)
+        {
+            await ItemTraceRegistry.DiscardPendingOriginsAsync(batchId, CancellationToken.None).ConfigureAwait(false);
             return status;
         }
 
-        await RecordOriginsAsync(origins).ConfigureAwait(false);
+        await ItemTraceRegistry.CommitPendingOriginsAsync(batchId, origins, CancellationToken.None).ConfigureAwait(false);
         return AssetCommitStatus.Committed;
 
         async Task<bool> PrepareAsync()
@@ -300,9 +326,6 @@ public class PlayerContext(AccountContext context, CacheAwareRepositoryProvider 
             VALUES ({state.Feature}, {state.ScopeId}, {state.PayloadJson}::jsonb, {state.UpdatedAtUtc.ToUniversalTime()}, {state.ExpiresAtUtc?.ToUniversalTime()})
             ON CONFLICT (feature, scope_id) DO UPDATE SET payload_json = EXCLUDED.payload_json, updated_at_utc = EXCLUDED.updated_at_utc, expires_at_utc = EXCLUDED.expires_at_utc, version = hnmo.player_feature_state.version + 1
             """;
-
-    /// <summary>Hands the origins to their store. The items are saved already, so that this isn't cancelled.</summary>
-    private static Task RecordOriginsAsync(IReadOnlyList<ItemOriginRecord> origins) => origins.Count == 0 ? Task.CompletedTask : ItemTraceRegistry.RecordOriginsAsync(origins, CancellationToken.None);
 
     private static IQueryable<AssetOperationSummary> SelectSummaries(IQueryable<Stored.AssetOperation> operations)
         => operations.Select(x => new AssetOperationSummary(x.Id, x.Kind, x.Source, x.Detail, x.PendingKey, x.PendingCount, x.CreatedAt));

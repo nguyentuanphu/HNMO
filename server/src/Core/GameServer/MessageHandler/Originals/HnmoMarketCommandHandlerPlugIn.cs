@@ -77,23 +77,23 @@ public class HnmoMarketCommandHandlerPlugIn : ISubPacketHandlerPlugIn
                     break;
                 }
 
-                ok = plugIn.TryCreateListingAtSlot(sender, request.Slot, currency, request.Price, out error);
+                (ok, error) = await plugIn.CreateListingAtSlotAsync(sender, request.Slot, currency, request.Price).ConfigureAwait(false);
                 break;
             case HnmoMarketCommand.HnmoMarketActionType.Buy:
-                ok = plugIn.TryBuyListing(sender, request.ListingId.Trim(), out error);
+                (ok, error) = await plugIn.BuyListingAsync(sender, request.ListingId.Trim()).ConfigureAwait(false);
                 break;
             case HnmoMarketCommand.HnmoMarketActionType.Cancel:
-                ok = plugIn.TryCancelListing(sender, request.ListingId.Trim(), out error);
+                (ok, error) = await plugIn.CancelListingAsync(sender, request.ListingId.Trim()).ConfigureAwait(false);
                 break;
             case HnmoMarketCommand.HnmoMarketActionType.Claim:
-                ok = plugIn.TryClaimPending(sender, out claimedZen, out var coins, out error);
+                (ok, claimedZen, var coins, error) = await plugIn.ClaimPendingAsync(sender).ConfigureAwait(false);
                 claimedCoins = coins;
                 break;
             case HnmoMarketCommand.HnmoMarketActionType.PayAccess:
-                ok = plugIn.TryPayAccess(sender, isBuyer: false, out error);
+                (ok, error) = await plugIn.PayAccessAsync(sender, isBuyer: false).ConfigureAwait(false);
                 break;
             case HnmoMarketCommand.HnmoMarketActionType.PayBuyerAccess:
-                ok = plugIn.TryPayAccess(sender, isBuyer: true, out error);
+                (ok, error) = await plugIn.PayAccessAsync(sender, isBuyer: true).ConfigureAwait(false);
                 break;
             default:
                 ok = false;
