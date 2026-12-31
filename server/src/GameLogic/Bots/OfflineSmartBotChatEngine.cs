@@ -574,7 +574,7 @@ public sealed class OfflineSmartBotChatEngine
             [
                 "Ở {MapName} dạo này nhiều tổ đội đi săn lắm, anh em nhớ giữ đội hình nhé.",
                 "Trước khi rời {MapName} đi map cao, nhớ kiểm tra kỹ bình máu và độ bền đồ nhé.",
-                "Cảnh ở {MapName} vẫn y như những ngày đầu chơi MU, nhìn lại thấy nhớ thật.",
+                "Cảnh ở {MapName} vẫn y như những ngày đầu chơi game, nhìn lại thấy nhớ thật.",
             ],
 
             // Veteran - EN
@@ -606,7 +606,7 @@ public sealed class OfflineSmartBotChatEngine
             [
                 "Check your gear durability at the NPC before leaving {MapName}.",
                 "Lots of parties grouping up in {MapName} today—solid teamwork.",
-                "Standing in {MapName} always brings back memories of classic MU runs.",
+                "Standing in {MapName} always brings back memories of classic runs.",
             ],
 
             // Grumpy - VI
