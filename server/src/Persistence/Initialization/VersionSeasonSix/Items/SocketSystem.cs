@@ -276,10 +276,22 @@ public class SocketSystem : InitializerBase
         }
 
         item.MaximumSockets = 3;
+        RemoveHarmonyOptions(item);
         item.PossibleItemOptions.Add(this._waterOptions!);
         item.PossibleItemOptions.Add(this._earthOptions!);
         item.PossibleItemOptions.Add(this._windOptions!);
         item.PossibleItemOptions.Add(this._bonusArmorOptions!);
+    }
+
+    internal static void RemoveHarmonyOptions(ItemDefinition item)
+    {
+        var harmonyOptions = item.PossibleItemOptions
+            .Where(o => o.PossibleOptions.Any(po => po.OptionType == ItemOptionTypes.HarmonyOption))
+            .ToList();
+        foreach (var harmonyOption in harmonyOptions)
+        {
+            item.PossibleItemOptions.Remove(harmonyOption);
+        }
     }
 
     private void AddWeaponSockets(byte group, short number, int socketCount)
@@ -292,13 +304,7 @@ public class SocketSystem : InitializerBase
         }
 
         item.MaximumSockets = socketCount;
-        var harmonyOptions = item.PossibleItemOptions
-            .Where(o => o.PossibleOptions.Any(po => po.OptionType == ItemOptionTypes.HarmonyOption))
-            .ToList();
-        foreach (var harmonyOption in harmonyOptions)
-        {
-            item.PossibleItemOptions.Remove(harmonyOption);
-        }
+        RemoveHarmonyOptions(item);
 
         item.PossibleItemOptions.Add(this._fireOptions!);
         item.PossibleItemOptions.Add(this._lightningOptions!);
