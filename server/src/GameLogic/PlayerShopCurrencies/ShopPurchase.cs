@@ -34,6 +34,12 @@ public sealed record ShopPurchase(Player Buyer, Player Seller, ShopPrice Price, 
     public byte? ItemSlot { get; init; }
 
     /// <summary>
+    /// Gets or sets the net proceeds credited to the seller (gross price less any off-trade sale fee).
+    /// Recorded at payment time so rollback and persistence handovers do not re-read a changed fee configuration.
+    /// </summary>
+    public int SellerProceeds { get; set; } = Price.Amount;
+
+    /// <summary>
     /// Gets the items which the buyer paid with, together with their previous slots in the inventory of the buyer.
     /// They are already moved into the inventory of the seller and tracked by the <see cref="TradeContext"/>.
     /// </summary>

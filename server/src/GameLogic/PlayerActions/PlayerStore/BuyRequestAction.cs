@@ -428,12 +428,13 @@ public class BuyRequestAction
             && accountId != Guid.Empty)
         {
             var amount = purchase.Price.Amount;
-            var payload = $"personal-store|{buyerStorage.GetId():N}|{sellerStorage.GetId():N}|{item.GetId():N}|{amount}";
+            var sellerAmount = purchase.Price.Kind == ShopPriceKind.Zen ? purchase.SellerProceeds : amount;
+            var payload = $"personal-store|{buyerStorage.GetId():N}|{sellerStorage.GetId():N}|{item.GetId():N}|{amount}|{sellerAmount}";
             MoneyHandover[] moneyChanges =
             [
                 // Both have the Zen of the sale in the game already.
                 new(purchase.Buyer.PersistenceContext, buyerStorage, -amount, 0),
-                new(purchase.Seller.PersistenceContext, sellerStorage, amount, 0),
+                new(purchase.Seller.PersistenceContext, sellerStorage, sellerAmount, 0),
             ];
             if (purchase.Price.Kind == ShopPriceKind.Item)
             {
@@ -548,7 +549,7 @@ public class BuyRequestAction
         seller.PersistenceContext.TakeOver(item, purchase.TradeContext);
         if (price.Kind == ShopPriceKind.Zen)
         {
-            seller.TryRemoveMoney(price.Amount);
+            seller.TryRemoveMoney(purchase.SellerProceeds);
             buyer.TryAddMoney(price.Amount);
             await buyer.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
         }

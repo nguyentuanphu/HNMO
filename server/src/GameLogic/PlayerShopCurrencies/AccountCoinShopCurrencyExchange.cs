@@ -99,6 +99,7 @@ public sealed class AccountCoinShopCurrencyExchange : IShopCurrencyExchange
                     ItemSlot = purchase.ItemSlot ?? purchase.Item?.ItemSlot ?? 0,
                     CoinType = coinType,
                     Price = purchase.Price.Amount,
+                    SellerProceeds = sellerProceeds,
                     CreatedAtUtc = DateTime.UtcNow,
                     State = PendingPlayerStoreSaleState.Pending,
                 };
@@ -119,6 +120,8 @@ public sealed class AccountCoinShopCurrencyExchange : IShopCurrencyExchange
                 {
                     receipt.Reference = receiptRef;
                 }
+
+                purchase.SellerProceeds = sellerProceeds;
 
                 var sellerGrant = sellerProceeds > 0
                     ? CashShopCoinExtensions.CreatePendingCoinGrant(

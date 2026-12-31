@@ -147,7 +147,7 @@ public partial class OffTrade : ComponentBase
         {
             cfg.MaxDurationHours = Math.Clamp(cfg.MaxDurationHours, 0, 720);
             cfg.OpenFeeZen = Math.Max(0, cfg.OpenFeeZen);
-            cfg.SaleFeePercent = this._offStoreHubEnabled ? Math.Clamp(cfg.SaleFeePercent, 0, 50) : 0;
+            cfg.SaleFeePercent = Math.Clamp(cfg.SaleFeePercent, 0, 50);
             cfg.MinimumLevel = Math.Clamp(cfg.MinimumLevel, 1, 1000);
             cfg.AllowedMapNumbers = BufferNpcEngine.ParseShortIdList(this._allowedMapsText);
 

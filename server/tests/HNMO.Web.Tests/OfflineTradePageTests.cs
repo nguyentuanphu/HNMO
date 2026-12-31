@@ -131,10 +131,12 @@ public class OfflineTradePageTests
             if (culture == "vi")
             {
                 Assert.That(cut.Markup, Does.Contain("Phí mỗi giao dịch bán (%)"));
+                Assert.That(cut.Markup, Does.Contain("cửa hàng bán bằng ngọc không thu phí"));
             }
             else
             {
                 Assert.That(cut.Markup, Does.Contain("Fee on each sale (%)"));
+                Assert.That(cut.Markup, Does.Contain("stores selling for jewels have no fee"));
             }
         }
         finally

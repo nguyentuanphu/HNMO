@@ -498,69 +498,307 @@ public class OfflineTradeTests
 
         await baseCtx.SaveChangesAsync().ConfigureAwait(false);
 
-        var mapInitializer = new MapInitializer(gameConfig, new NullLogger<MapInitializer>(), NullDropGenerator.Instance, null);
-        var plugInManager = new PlugInManager([offTradePlugInCfg], new NullLoggerFactory(), null, null);
-        var gameContext = new GameContext(
-            gameConfig,
-            persistence,
-            mapInitializer,
-            new NullLoggerFactory(),
-            plugInManager,
-            NullDropGenerator.Instance,
-            new ConfigurationChangeMediator());
-        mapInitializer.PlugInManager = gameContext.PlugInManager;
-        mapInitializer.PathFinderPool = gameContext.PathFinderPool;
+        var prevOverride = OfflineTradePlugIn.IsOffStoreHubEnabledOverride;
+        OfflineTradePlugIn.IsOffStoreHubEnabledOverride = static () => true;
+        try
+        {
+            var mapInitializer = new MapInitializer(gameConfig, new NullLogger<MapInitializer>(), NullDropGenerator.Instance, null);
+            var plugInManager = new PlugInManager([offTradePlugInCfg], new NullLoggerFactory(), null, null);
+            var gameContext = new GameContext(
+                gameConfig,
+                persistence,
+                mapInitializer,
+                new NullLoggerFactory(),
+                plugInManager,
+                NullDropGenerator.Instance,
+                new ConfigurationChangeMediator());
+            mapInitializer.PlugInManager = gameContext.PlugInManager;
+            mapInitializer.PathFinderPool = gameContext.PathFinderPool;
 
-        var buyer = new PersistedTestPlayer(gameContext);
-        await gameContext.AddPlayerAsync(buyer).ConfigureAwait(false);
-        await buyer.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
-        var loadedBuyerAccount = await buyer.PersistenceContext.GetAccountByLoginNameAsync("buyer").ConfigureAwait(false);
-        buyer.Account = loadedBuyerAccount;
-        await buyer.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
-        await buyer.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
-        await buyer.SetSelectedCharacterAsync(loadedBuyerAccount!.Characters.Single()).ConfigureAwait(false);
-        buyer.Money = 5000;
+            var buyer = new PersistedTestPlayer(gameContext);
+            await gameContext.AddPlayerAsync(buyer).ConfigureAwait(false);
+            await buyer.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+            var loadedBuyerAccount = await buyer.PersistenceContext.GetAccountByLoginNameAsync("buyer").ConfigureAwait(false);
+            buyer.Account = loadedBuyerAccount;
+            await buyer.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
+            await buyer.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
+            await buyer.SetSelectedCharacterAsync(loadedBuyerAccount!.Characters.Single()).ConfigureAwait(false);
+            buyer.Money = 5000;
 
-        var sellerPlayer = new PersistedTestPlayer(gameContext);
-        await gameContext.AddPlayerAsync(sellerPlayer).ConfigureAwait(false);
-        await sellerPlayer.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
-        var loadedSellerAccount = await sellerPlayer.PersistenceContext.GetAccountByLoginNameAsync("seller").ConfigureAwait(false);
-        sellerPlayer.Account = loadedSellerAccount;
-        await sellerPlayer.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
-        await sellerPlayer.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
-        await sellerPlayer.SetSelectedCharacterAsync(loadedSellerAccount!.Characters.Single()).ConfigureAwait(false);
-        sellerPlayer.Money = 0;
-        sellerPlayer.ShopStorage!.StoreOpen = true;
+            var sellerPlayer = new PersistedTestPlayer(gameContext);
+            await gameContext.AddPlayerAsync(sellerPlayer).ConfigureAwait(false);
+            await sellerPlayer.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+            var loadedSellerAccount = await sellerPlayer.PersistenceContext.GetAccountByLoginNameAsync("seller").ConfigureAwait(false);
+            sellerPlayer.Account = loadedSellerAccount;
+            await sellerPlayer.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
+            await sellerPlayer.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
+            await sellerPlayer.SetSelectedCharacterAsync(loadedSellerAccount!.Characters.Single()).ConfigureAwait(false);
+            sellerPlayer.Money = 0;
+            sellerPlayer.ShopStorage!.StoreOpen = true;
 
-        Assert.That(await OfflineTradePlugIn.TryStartAsync(sellerPlayer).ConfigureAwait(false), Is.True);
-        Assert.That(gameContext.OfflinePlayerManager.TryGetPlayer("seller", out var seller), Is.True);
-        Assert.That(seller, Is.Not.Null);
+            Assert.That(await OfflineTradePlugIn.TryStartAsync(sellerPlayer).ConfigureAwait(false), Is.True);
+            Assert.That(gameContext.OfflinePlayerManager.TryGetPlayer("seller", out var seller), Is.True);
+            Assert.That(seller, Is.Not.Null);
 
-        // 1. Zen sale while seller is offline
-        var zenExchange = new HNMO.GameLogic.PlayerShopCurrencies.ZenShopCurrencyExchange();
-        using var zenTradeCtx = persistence.CreateNewTradeContext();
-        var zenResult = await zenExchange.TryPayAsync(new HNMO.GameLogic.PlayerShopCurrencies.ShopPurchase(
-            buyer,
-            seller!,
-            new HNMO.GameLogic.PlayerShopCurrencies.ShopPrice(priceAmount),
-            zenTradeCtx)).ConfigureAwait(false);
-        Assert.That(zenResult, Is.EqualTo(HNMO.GameLogic.PlayerShopCurrencies.ShopPaymentResult.Success));
-        Assert.That(buyer.Money, Is.EqualTo(5000 - priceAmount));
-        Assert.That(seller!.Money, Is.EqualTo(expectedSellerProceeds));
+            // 1. Zen sale while seller is offline
+            var zenExchange = new HNMO.GameLogic.PlayerShopCurrencies.ZenShopCurrencyExchange();
+            using var zenTradeCtx = persistence.CreateNewTradeContext();
+            var zenPurchase = new HNMO.GameLogic.PlayerShopCurrencies.ShopPurchase(
+                buyer,
+                seller!,
+                new HNMO.GameLogic.PlayerShopCurrencies.ShopPrice(priceAmount),
+                zenTradeCtx);
+            var zenResult = await zenExchange.TryPayAsync(zenPurchase).ConfigureAwait(false);
+            Assert.That(zenResult, Is.EqualTo(HNMO.GameLogic.PlayerShopCurrencies.ShopPaymentResult.Success));
+            Assert.That(zenPurchase.SellerProceeds, Is.EqualTo(expectedSellerProceeds));
+            Assert.That(buyer.Money, Is.EqualTo(5000 - priceAmount));
+            Assert.That(seller!.Money, Is.EqualTo(expectedSellerProceeds));
 
-        // 2. Coin sale while seller is offline
-        var coinExchange = new HNMO.GameLogic.PlayerShopCurrencies.AccountCoinShopCurrencyExchange();
-        using var coinTradeCtx = persistence.CreateNewTradeContext();
-        var coinResult = await coinExchange.TryPayAsync(new HNMO.GameLogic.PlayerShopCurrencies.ShopPurchase(
-            buyer,
-            seller,
-            new HNMO.GameLogic.PlayerShopCurrencies.ShopPrice(priceAmount, CoinType: HNMO.DataModel.Configuration.CashShopCoinType.WCoinC),
-            coinTradeCtx)).ConfigureAwait(false);
-        Assert.That(coinResult, Is.EqualTo(HNMO.GameLogic.PlayerShopCurrencies.ShopPaymentResult.Success));
-        Assert.That(buyer.Account!.WCoinC, Is.EqualTo(5000 - priceAmount));
-        var grants = await seller.PersistenceContext.GetPendingCashShopCoinGrantsAsync(seller.Account!.GetId()).ConfigureAwait(false);
-        Assert.That(grants.Sum(g => g.Amount), Is.EqualTo(expectedSellerProceeds));
+            // 2. Coin sale while seller is offline
+            var coinExchange = new HNMO.GameLogic.PlayerShopCurrencies.AccountCoinShopCurrencyExchange();
+            using var coinTradeCtx = persistence.CreateNewTradeContext();
+            var coinPurchase = new HNMO.GameLogic.PlayerShopCurrencies.ShopPurchase(
+                buyer,
+                seller,
+                new HNMO.GameLogic.PlayerShopCurrencies.ShopPrice(priceAmount, CoinType: HNMO.DataModel.Configuration.CashShopCoinType.WCoinC),
+                coinTradeCtx);
+            var coinResult = await coinExchange.TryPayAsync(coinPurchase).ConfigureAwait(false);
+            Assert.That(coinResult, Is.EqualTo(HNMO.GameLogic.PlayerShopCurrencies.ShopPaymentResult.Success));
+            Assert.That(coinPurchase.SellerProceeds, Is.EqualTo(expectedSellerProceeds));
+            Assert.That(buyer.Account!.WCoinC, Is.EqualTo(5000 - priceAmount));
+            var grants = await seller.PersistenceContext.GetPendingCashShopCoinGrantsAsync(seller.Account!.GetId()).ConfigureAwait(false);
+            Assert.That(grants.Sum(g => g.Amount), Is.EqualTo(expectedSellerProceeds));
 
-        await gameContext.OfflinePlayerManager.StopAsync("seller").ConfigureAwait(false);
+            // 3. Hub switch off disables fee without losing stored configuration
+            OfflineTradePlugIn.IsOffStoreHubEnabledOverride = static () => false;
+            Assert.That(OfflineTradePlugIn.GetSellerProceeds(seller, priceAmount), Is.EqualTo(priceAmount));
+
+            await gameContext.OfflinePlayerManager.StopAsync("seller").ConfigureAwait(false);
+        }
+        finally
+        {
+            OfflineTradePlugIn.IsOffStoreHubEnabledOverride = prevOverride;
+        }
+    }
+
+    [Test]
+    public async ValueTask FailedZenSave_WithFiftyPercentFee_RestoresExactSellerAndBuyerMoneyAsync()
+    {
+        var persistence = new InMemoryPersistenceContextProvider();
+        var baseCtx = persistence.CreateNewContext();
+        var gameConfig = baseCtx.CreateNew<HNMO.Persistence.BasicModel.GameConfiguration>();
+        var mapDef = baseCtx.CreateNew<HNMO.Persistence.BasicModel.GameMapDefinition>();
+        mapDef.Number = 0;
+        mapDef.Name = "Lorencia";
+        mapDef.TerrainData = CreateSafeZoneTerrain();
+        gameConfig.Maps.Add(mapDef);
+        gameConfig.MaximumInventoryMoney = int.MaxValue;
+        gameConfig.MaximumLevel = 400;
+
+        var charClass = baseCtx.CreateNew<HNMO.Persistence.BasicModel.CharacterClass>();
+        charClass.Number = 1;
+        charClass.Name = "Dark Knight";
+        charClass.HomeMap = mapDef;
+        gameConfig.CharacterClasses.Add(charClass);
+
+        var storeDef = baseCtx.CreateNew<HNMO.Persistence.BasicModel.ItemDefinition>();
+        storeDef.Name = "Dragon Sword";
+        storeDef.Width = 1;
+        storeDef.Height = 1;
+        storeDef.Durability = 10;
+        storeDef.MaximumItemLevel = 15;
+        storeDef.IsDroppable = true;
+        storeDef.IsSellableToNpc = true;
+        storeDef.IsTradable = true;
+        storeDef.IsPersonalStoreSellable = true;
+        storeDef.IsStorable = true;
+        gameConfig.Items.Add(storeDef);
+
+        var offTradeCfg = new OfflineTradeConfiguration
+        {
+            SafeZoneOnly = false,
+            MinimumLevel = 0,
+            AllowCoinCurrencies = true,
+            SaleFeePercent = 50,
+        };
+        var offTradePlugInCfg = new PlugInConfiguration
+        {
+            TypeId = typeof(OfflineTradePlugIn).GUID,
+            IsActive = true,
+            CustomConfiguration = JsonSerializer.Serialize(offTradeCfg),
+        };
+
+        var buyerAcc = baseCtx.CreateNew<HNMO.Persistence.BasicModel.Account>();
+        buyerAcc.LoginName = "buyer_undo";
+        var buyerChar = baseCtx.CreateNew<HNMO.Persistence.BasicModel.Character>();
+        buyerChar.Name = "BuyerUndo";
+        buyerChar.CharacterClass = charClass;
+        buyerChar.CurrentMap = mapDef;
+        buyerChar.Inventory = baseCtx.CreateNew<HNMO.Persistence.BasicModel.ItemStorage>();
+        buyerAcc.Characters.Add(buyerChar);
+
+        var sellerAcc = baseCtx.CreateNew<HNMO.Persistence.BasicModel.Account>();
+        sellerAcc.LoginName = "seller_undo";
+        var sellerChar = baseCtx.CreateNew<HNMO.Persistence.BasicModel.Character>();
+        sellerChar.Name = "SellerUndo";
+        sellerChar.CharacterClass = charClass;
+        sellerChar.CurrentMap = mapDef;
+        sellerChar.Inventory = baseCtx.CreateNew<HNMO.Persistence.BasicModel.ItemStorage>();
+        var shopItem = baseCtx.CreateNew<HNMO.Persistence.BasicModel.Item>();
+        shopItem.Definition = storeDef;
+        shopItem.ItemSlot = InventoryConstants.FirstStoreItemSlotIndex;
+        shopItem.Level = 3;
+        shopItem.Durability = 1;
+        shopItem.StorePrice = 1000;
+        sellerChar.Inventory.Items.Add(shopItem);
+        sellerChar.Attributes.Add(new HNMO.Persistence.BasicModel.StatAttribute(Stats.Level, 10));
+        sellerAcc.Characters.Add(sellerChar);
+
+        await baseCtx.SaveChangesAsync().ConfigureAwait(false);
+
+        var prevOverride = OfflineTradePlugIn.IsOffStoreHubEnabledOverride;
+        OfflineTradePlugIn.IsOffStoreHubEnabledOverride = static () => true;
+        try
+        {
+            var mapInitializer = new MapInitializer(gameConfig, new NullLogger<MapInitializer>(), NullDropGenerator.Instance, null);
+            var plugInManager = new PlugInManager([offTradePlugInCfg], new NullLoggerFactory(), null, null);
+            var gameContext = new GameContext(gameConfig, persistence, mapInitializer, new NullLoggerFactory(), plugInManager, NullDropGenerator.Instance, new ConfigurationChangeMediator());
+            mapInitializer.PlugInManager = gameContext.PlugInManager;
+            mapInitializer.PathFinderPool = gameContext.PathFinderPool;
+
+            var buyer = new PersistedTestPlayer(gameContext);
+            await gameContext.AddPlayerAsync(buyer).ConfigureAwait(false);
+            await buyer.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+            var loadedBuyerAcc = await buyer.PersistenceContext.GetAccountByLoginNameAsync("buyer_undo").ConfigureAwait(false);
+            buyer.Account = loadedBuyerAcc;
+            await buyer.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
+            await buyer.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
+            await buyer.SetSelectedCharacterAsync(loadedBuyerAcc!.Characters.Single()).ConfigureAwait(false);
+            buyer.Money = 2000;
+
+            var sellerPlayer = new PersistedTestPlayer(gameContext);
+            await gameContext.AddPlayerAsync(sellerPlayer).ConfigureAwait(false);
+            await sellerPlayer.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+            var loadedSellerAcc = await sellerPlayer.PersistenceContext.GetAccountByLoginNameAsync("seller_undo").ConfigureAwait(false);
+            sellerPlayer.Account = loadedSellerAcc;
+            await sellerPlayer.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
+            await sellerPlayer.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
+            await sellerPlayer.SetSelectedCharacterAsync(loadedSellerAcc!.Characters.Single()).ConfigureAwait(false);
+            sellerPlayer.Money = 300;
+            sellerPlayer.ShopStorage!.StoreOpen = true;
+
+            Assert.That(await OfflineTradePlugIn.TryStartAsync(sellerPlayer).ConfigureAwait(false), Is.True);
+            Assert.That(gameContext.OfflinePlayerManager.TryGetPlayer("seller_undo", out var seller), Is.True);
+
+            var failingContext = new Mock<IContext>();
+            failingContext.Setup(c => c.SaveChangesAsync(It.IsAny<System.Threading.CancellationToken>())).ReturnsAsync(false);
+            var soldItem = seller!.ShopStorage!.GetItem(InventoryConstants.FirstStoreItemSlotIndex)!;
+            var purchase = new HNMO.GameLogic.PlayerShopCurrencies.ShopPurchase(
+                buyer,
+                seller,
+                new HNMO.GameLogic.PlayerShopCurrencies.ShopPrice(1000),
+                failingContext.Object);
+
+            var zenExchange = new HNMO.GameLogic.PlayerShopCurrencies.ZenShopCurrencyExchange();
+            Assert.That(await zenExchange.TryPayAsync(purchase).ConfigureAwait(false), Is.EqualTo(HNMO.GameLogic.PlayerShopCurrencies.ShopPaymentResult.Success));
+            Assert.That(purchase.SellerProceeds, Is.EqualTo(500));
+
+            // Simulate host changing the fee before UndoSaleAsync runs; Undo must still use purchase.SellerProceeds (500).
+            OfflineTradePlugIn.Get(gameContext)!.Configuration!.SaleFeePercent = 0;
+
+            var undoMethod = typeof(HNMO.GameLogic.PlayerActions.PlayerStore.BuyRequestAction)
+                .GetMethod("UndoSaleAsync", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+            await buyer.Inventory!.AddItemAsync(0, soldItem).ConfigureAwait(false);
+            await ((ValueTask)undoMethod.Invoke(null, [purchase, soldItem, InventoryConstants.FirstStoreItemSlotIndex])!).ConfigureAwait(false);
+
+            Assert.That(seller.Money, Is.EqualTo(300));
+            Assert.That(buyer.Money, Is.EqualTo(2000));
+
+            await gameContext.OfflinePlayerManager.StopAsync("seller_undo").ConfigureAwait(false);
+        }
+        finally
+        {
+            OfflineTradePlugIn.IsOffStoreHubEnabledOverride = prevOverride;
+        }
+    }
+
+    [Test]
+    public async ValueTask PendingCoinSale_ReconciledAfterRestart_GrantsNetProceedsOnceAsync()
+    {
+        var persistence = new InMemoryPersistenceContextProvider();
+        var ctx = persistence.CreateNewContext();
+        var buyerAcc = ctx.CreateNew<HNMO.Persistence.BasicModel.Account>();
+        buyerAcc.LoginName = "buyer_reconcile";
+        var sellerAcc = ctx.CreateNew<HNMO.Persistence.BasicModel.Account>();
+        sellerAcc.LoginName = "seller_reconcile";
+        await ctx.SaveChangesAsync().ConfigureAwait(false);
+
+        var opId = Guid.NewGuid();
+        var receiptRef = $"ps-buy-{opId:N}";
+        var sellerRef = $"ps-sell-{opId:N}";
+
+        // Record buyer debit receipt in DB, but omit seller grant to simulate crash before grant persisted.
+        var receipt = HNMO.GameLogic.CashShop.CashShopBalanceReceipt.Record(
+            ctx,
+            buyerAcc,
+            HNMO.DataModel.Configuration.CashShopCoinType.WCoinC,
+            -1000,
+            HNMO.GameLogic.CashShop.CashShopBalanceReason.PlayerStorePurchase,
+            "SellerOff");
+        if (receipt is not null)
+        {
+            receipt.Reference = receiptRef;
+        }
+        await ctx.SaveChangesAsync().ConfigureAwait(false);
+
+        var pending = new HNMO.GameLogic.PlayerShopCurrencies.PendingPlayerStoreSale
+        {
+            OperationId = opId,
+            ReceiptReference = receiptRef,
+            SellerGrantReference = sellerRef,
+            BuyerAccountId = buyerAcc.GetId(),
+            BuyerLogin = "buyer_reconcile",
+            BuyerCharacterName = "BuyerOff",
+            SellerAccountId = sellerAcc.GetId(),
+            SellerLogin = "seller_reconcile",
+            SellerCharacterName = "SellerOff",
+            ItemId = Guid.NewGuid(),
+            ItemSlot = InventoryConstants.FirstStoreItemSlotIndex,
+            CoinType = HNMO.DataModel.Configuration.CashShopCoinType.WCoinC,
+            Price = 1000,
+            SellerProceeds = 500,
+            CreatedAtUtc = DateTime.UtcNow,
+            State = HNMO.GameLogic.PlayerShopCurrencies.PendingPlayerStoreSaleState.Pending,
+        };
+        Assert.That(HNMO.GameLogic.PlayerShopCurrencies.PlayerStorePendingSaleStore.TryRecordPending(pending), Is.True);
+        try
+        {
+            var gameConfig = ctx.CreateNew<HNMO.Persistence.BasicModel.GameConfiguration>();
+            var mockGameContext = new Mock<IGameContext>();
+            mockGameContext.SetupGet(g => g.PersistenceContextProvider).Returns(persistence);
+            mockGameContext.SetupGet(g => g.Configuration).Returns(gameConfig);
+            var gameContext = mockGameContext.Object;
+
+            var sellerGrantMethod = typeof(HNMO.GameLogic.PlayerShopCurrencies.PlayerStorePendingSaleReconciler)
+                .GetMethod("ProbeAndHandlePaymentProofAsync", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            Assert.That(sellerGrantMethod, Is.Not.Null);
+
+            // Call twice to verify idempotency (granted once, with net 500 proceeds, not 1000).
+            var first = await ((ValueTask<bool?>)sellerGrantMethod!.Invoke(null, [gameContext, pending, TimeSpan.Zero, DateTime.UtcNow, NullLogger.Instance])!).ConfigureAwait(false);
+            var second = await ((ValueTask<bool?>)sellerGrantMethod.Invoke(null, [gameContext, pending, TimeSpan.Zero, DateTime.UtcNow, NullLogger.Instance])!).ConfigureAwait(false);
+            Assert.That(first, Is.True);
+            Assert.That(second, Is.True);
+
+            using var verifyCtx = persistence.CreateNewContext();
+            var grants = (await verifyCtx.GetAsync<HNMO.Persistence.BasicModel.CashShopCoinGrant>().ConfigureAwait(false))
+                .Where(g => g.AccountId == sellerAcc.GetId())
+                .ToList();
+            Assert.That(grants, Has.Count.EqualTo(1));
+            Assert.That(grants.Single().Amount, Is.EqualTo(500));
+        }
+        finally
+        {
+            HNMO.GameLogic.PlayerShopCurrencies.PlayerStorePendingSaleStore.Remove(opId);
+        }
     }
 }

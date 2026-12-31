@@ -35,6 +35,7 @@ public sealed class ZenShopCurrencyExchange : IShopCurrencyExchange
             return ValueTask.FromResult(ShopPaymentResult.SellerOverflow);
         }
 
+        purchase.SellerProceeds = sellerProceeds;
         return ValueTask.FromResult(ShopPaymentResult.Success);
     }
 

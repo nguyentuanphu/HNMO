@@ -5,10 +5,13 @@
 namespace HNMO.GameLogic.PlugIns.OfflineTrade;
 
 using System.Runtime.InteropServices;
+using HNMO.GameLogic.Engagement;
 using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlayerShopCurrencies;
+using HNMO.GameLogic.PlayerStore;
 using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.PlugIns;
+using HNMO.Security.Core;
 
 /// <summary>
 /// Configurable offline personal shop plug-in (<c>/offtrade</c>, OFF by default).
@@ -57,15 +60,49 @@ public sealed class OfflineTradePlugIn :
     }
 
     /// <summary>
+    /// Optional test override for the Hub <c>engagement:off-store</c> switch; defaults to <see cref="HubFeatureGate.Default"/>.
+    /// </summary>
+    internal static Func<bool>? IsOffStoreHubEnabledOverride { get; set; }
+
+    /// <summary>
+    /// Evaluates the Hub <c>engagement:off-store</c> switch using the same fail-closed rule as the Admin Panel page.
+    /// </summary>
+    internal static bool IsOffStoreHubEnabled(EngagementHubPolicyState? policy = null, DateTimeOffset? nowUtc = null)
+    {
+        if (IsOffStoreHubEnabledOverride is { } overrideFn)
+        {
+            return overrideFn();
+        }
+
+        if (policy is null)
+        {
+            var state = HubFeatureGate.Default.CurrentPolicy;
+            policy = new EngagementHubPolicyState(
+                state.Status,
+                state.IsVerified,
+                state.ExpiresAt,
+                state.EnabledFeatures,
+                state.DisabledFeatures,
+                state.GlobalDisable);
+        }
+
+        return EngagementPolicyHelper.IsHubFeatureEnabled(
+            policy,
+            OffStoreContractNames.FeatureId,
+            nowUtc ?? DateTimeOffset.UtcNow,
+            out _);
+    }
+
+    /// <summary>
     /// Returns the net seller proceeds for a personal store purchase, applying <see cref="OfflineTradeConfiguration.SaleFeePercent"/>
-    /// when the seller is in an active <c>/offtrade</c> session.
+    /// when the seller is in an active <c>/offtrade</c> session and the Hub <c>engagement:off-store</c> switch is enabled.
     /// </summary>
     /// <param name="seller">The seller player.</param>
     /// <param name="priceAmount">The gross item price.</param>
     /// <returns>The net amount to credit to <paramref name="seller"/>.</returns>
     public static int GetSellerProceeds(Player seller, int priceAmount)
     {
-        if (seller is not OfflinePlayer { IsOffTrade: true })
+        if (seller is not OfflinePlayer { IsOffTrade: true } || !IsOffStoreHubEnabled())
         {
             return priceAmount;
         }
@@ -133,7 +170,7 @@ public sealed class OfflineTradePlugIn :
             return false;
         }
 
-        var feePercent = Math.Clamp(cfg.SaleFeePercent, 0, 50);
+        var feePercent = IsOffStoreHubEnabled() ? Math.Clamp(cfg.SaleFeePercent, 0, 50) : 0;
         var feeNoticeEn = feePercent > 0 ? $" Sale fee: {feePercent}% on each sale." : string.Empty;
         var feeNoticeVi = feePercent > 0 ? $" Phí mỗi giao dịch bán: {feePercent}%." : string.Empty;
         await player.ShowBlueMessageAsync(isVi

@@ -102,6 +102,7 @@ else
                         @this.L("Fee on each sale (%)", "Phí mỗi giao dịch bán (%)")
                     </label>
                     <input class="form-control" type="number" min="0" max="50" id="ot-sale-fee" @bind="c.SaleFeePercent" disabled="@(!this._offStoreHubEnabled)" />
+                    <div class="form-text">@this.L("Applies only to Zen and coin sales; stores selling for jewels have no fee.", "Chỉ áp dụng cho giao dịch bằng Zen và coin; cửa hàng bán bằng ngọc không thu phí.")</div>
                     @if (!this._offStoreHubEnabled)
                     {
                         <div class="form-text text-muted">@this.L("Controlled by the Hub store switch (currently OFF).", "Do công tắc cửa hàng trên Hub điều khiển (hiện đang TẮT).")</div>
