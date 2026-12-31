@@ -24,7 +24,8 @@ public class ConfigurationChangeMediator : IConfigurationChangeMediator, IConfig
         /// <summary>
         /// Raises the <see cref="ChangeRegistration{TConfig}"/> event.
         /// </summary>
-        ValueTask RaiseOnChangeAsync();
+        /// <param name="changedConfig">Optional updated configuration instance.</param>
+        ValueTask RaiseOnChangeAsync(object? changedConfig = null);
 
         /// <summary>
         /// Raises the <see cref="ChangeRegistration{TConfig}"/> event.
@@ -124,7 +125,7 @@ public class ConfigurationChangeMediator : IConfigurationChangeMediator, IConfig
     {
         if (this._registrations.TryGetValue(id, out var registration))
         {
-            await registration.RaiseOnChangeAsync().ConfigureAwait(false);
+            await registration.RaiseOnChangeAsync(configuration).ConfigureAwait(false);
         }
     }
 
@@ -187,9 +188,10 @@ public class ConfigurationChangeMediator : IConfigurationChangeMediator, IConfig
         private TConfig Configuration { get; }
 
         /// <inheritdoc />
-        public async ValueTask RaiseOnChangeAsync()
+        public async ValueTask RaiseOnChangeAsync(object? changedConfig = null)
         {
-            await this.OnChange.SafeInvokeAsync(this.Configuration).ConfigureAwait(false);
+            var target = changedConfig is TConfig typed ? typed : this.Configuration;
+            await this.OnChange.SafeInvokeAsync(target).ConfigureAwait(false);
         }
 
         /// <inheritdoc />

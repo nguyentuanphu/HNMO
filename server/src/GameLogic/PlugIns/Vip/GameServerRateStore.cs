@@ -26,13 +26,15 @@ public sealed class GameServerRateStore
     public const string FeatureServerRates = "server.rates";
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = false };
-    private static readonly ConcurrentDictionary<string, GameServerRateStore> Shared = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<string, GameServerRateStore> Shared = new(StringComparer.OrdinalIgnoreCase);
 
     private readonly object _gate = new();
     private readonly HnmoStateStore? _stateStore;
     private readonly IHnmoPlayerStateRowBackend _rowBackend;
     private readonly HnmoFeatureRowSync<ServerRatesEntry> _sync = new();
-    private readonly Dictionary<string, ServerRatesEntry> _entries;
+    private Dictionary<string, ServerRatesEntry> _entries;
+    private long _lastReloadCheckTick;
+    private DateTime _lastLoadedWriteUtc;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="GameServerRateStore"/> class.
@@ -43,6 +45,7 @@ public sealed class GameServerRateStore
         this._stateStore = HnmoStateStore.Open(filePath, SectionKey);
         this._rowBackend = HnmoPlayerStateRowStoreRegistry.GetBackend(this._stateStore?.FilePath);
         this._entries = this.Load();
+        this._lastLoadedWriteUtc = this.GetFileWriteUtc();
     }
 
     /// <summary>Opens the default unified-state store (<see cref="HnmoStateStore.StateFileName"/>).</summary>
@@ -87,6 +90,7 @@ public sealed class GameServerRateStore
         var key = KeyOf(serverId);
         lock (this._stateStore?.SyncRoot ?? this._gate)
         {
+            this.ReloadIfChangedLocked();
             if (this._entries.TryGetValue(key, out var entry))
             {
                 return (NormalizeRate(entry.DropRate), NormalizeRate(entry.ZenRate));
@@ -116,6 +120,7 @@ public sealed class GameServerRateStore
             this._entries[key] = saved;
             this._sync.MarkDirty(key);
             this._sync.SaveChanges(this._rowBackend, FeatureServerRates, this._entries, JsonOptions);
+            this._lastLoadedWriteUtc = this.GetFileWriteUtc();
         }
 
         return new ServerRatesEntry
@@ -136,6 +141,46 @@ public sealed class GameServerRateStore
         }
 
         return Math.Max(0.1f, value);
+    }
+
+    private DateTime GetFileWriteUtc()
+    {
+        var path = this._stateStore?.FilePath;
+        if (string.IsNullOrEmpty(path) || !File.Exists(path))
+        {
+            return DateTime.MinValue;
+        }
+
+        return File.GetLastWriteTimeUtc(path);
+    }
+
+    private void ReloadIfChangedLocked()
+    {
+        var nowTick = Environment.TickCount64;
+        if (nowTick - this._lastReloadCheckTick < 1000)
+        {
+            return;
+        }
+
+        this._lastReloadCheckTick = nowTick;
+        if (HnmoPlayerStateRowStoreRegistry.HasPostgresFactory)
+        {
+            this._entries = this.Load();
+            return;
+        }
+
+        var path = this._stateStore?.FilePath;
+        if (string.IsNullOrEmpty(path))
+        {
+            return;
+        }
+
+        var currentWriteUtc = this.GetFileWriteUtc();
+        if (currentWriteUtc != this._lastLoadedWriteUtc)
+        {
+            this._entries = this.Load();
+            this._lastLoadedWriteUtc = currentWriteUtc;
+        }
     }
 
     private Dictionary<string, ServerRatesEntry> Load()

@@ -1,5 +1,6 @@
 import { coinName } from "./coinNames.js";
 import { serverNumber } from "./websiteServerName.js";
+import { formatWorldRateRange, resolveWorldCardRates } from "./websiteWorldRates.js";
 import { getHostTimeZone, setHostTimeZone } from "./hostTimeZone.js";
 import { websiteEventTime } from "./websiteEventTime.js";
 import { loadWebsiteSettings } from "./websiteTheme.js";
@@ -1084,8 +1085,11 @@ interface WorldGroup {
   openingDateUtc: string | null;
   openingDateSydney: string;
   experienceMultiplier: number;
+  experienceMultiplierMax?: number | null;
   dropMultiplier: number;
+  dropMultiplierMax?: number | null;
   zenMultiplier: number;
+  zenMultiplierMax?: number | null;
   eventPresetEn: string;
   eventPresetVi: string;
   totalPlayers: number;
@@ -1416,9 +1420,10 @@ function render(): void {
           : `${t("worldOpensAt")} ${world.openingDateSydney}`,
       );
       header.append(title, badge);
+      const liveRates = resolveWorldCardRates(world, snapshot?.servers);
       const ratesLine = node(
         "small",
-        `EXP ×${world.experienceMultiplier} · Drop ×${world.dropMultiplier} · Zen ×${world.zenMultiplier} · ${language === "vi" ? world.eventPresetVi : world.eventPresetEn}`,
+        `EXP ${formatWorldRateRange(liveRates.expMin, liveRates.expMax, language)} · Drop ${formatWorldRateRange(liveRates.dropMin, liveRates.dropMax, language)} · Zen ${formatWorldRateRange(liveRates.zenMin, liveRates.zenMax, language)} · ${language === "vi" ? world.eventPresetVi : world.eventPresetEn}`,
       );
       const buttons = node("div", "", "world-servers");
       for (const srv of world.servers) {

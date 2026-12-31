@@ -26,6 +26,9 @@ public partial class Worlds
     private string _newWorldServerIds = string.Empty;
     private IReadOnlyList<WorldDefinition> _worlds = [];
     private WorldDefinition? _editingWorld;
+    private bool _expDirty;
+    private bool _dropDirty;
+    private bool _zenDirty;
     private string _editingOpeningSydney = string.Empty;
     private string _editingServerIds = string.Empty;
     private string _statusMessage = string.Empty;
@@ -80,6 +83,16 @@ public partial class Worlds
     private static TimeZoneInfo ResolveSydneyZone() => HNMO.Interfaces.HostSettings.CurrentTimeZone();
 
     private string T(string en, string vi) => IsVi ? vi : en;
+
+    private string FormatRateRange(double min, double? max)
+    {
+        if (max is { } maxVal && Math.Abs(maxVal - min) > 0.0001)
+        {
+            return IsVi ? $"{min:0.##}x đến {maxVal:0.##}x" : $"{min:0.##}x to {maxVal:0.##}x";
+        }
+
+        return $"{min:0.##}x";
+    }
 
     private async Task LoadDataAsync()
     {
@@ -170,6 +183,9 @@ public partial class Worlds
             ? TimeZoneInfo.ConvertTime(utc, SydneyZone).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
             : string.Empty;
         this._editingServerIds = string.Join(",", world.ServerIds);
+        this._expDirty = false;
+        this._dropDirty = false;
+        this._zenDirty = false;
     }
 
     private async Task SaveEditedWorldAsync()
@@ -183,7 +199,7 @@ public partial class Worlds
         {
             this._editingWorld.OpeningDateUtc = WorldDefinition.ParseSydneyToUtc(this._editingOpeningSydney);
             this._editingWorld.ServerIds = ParseServerIds(this._editingServerIds);
-            await this.Operations.SaveWorldAsync(this._editingWorld).ConfigureAwait(false);
+            await this.Operations.SaveWorldAsync(this._editingWorld, this._expDirty, this._dropDirty, this._zenDirty).ConfigureAwait(false);
             this._editingWorld = null;
             this._statusIsError = false;
             this._statusMessage = this.T("Saved world settings.", "Đã lưu cấu hình thế giới.");
