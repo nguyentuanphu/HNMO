@@ -7,8 +7,20 @@
 namespace HNMO.Web.Tests;
 
 using System;
+using System.Collections.Generic;
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
+using Bunit;
+using HNMO.Integrity;
+using HNMO.Security.Core;
+using HNMO.Web.AdminPanel;
+using HNMO.Web.AdminPanel.Pages;
 using HNMO.Web.AdminPanel.Services;
+using HNMO.Web.Shared.Services;
+using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
 
 [TestFixture]
@@ -64,5 +76,187 @@ public sealed class HubBrainSyncAndRedactTests
         var okRestart = await HubBrainSyncClient.HandleMobileDashboardRelayAsync(true, cmd, now, (_, _, _) => Task.FromResult(true));
         Assert.That(okRestart.Executed, Is.True);
         Assert.That(okRestart.RestartCountdownSeconds, Is.EqualTo(10));
+    }
+
+    [Test]
+    public void HubEndpointMapping_And_DiRegistration_FollowHubPolicyFailClosed()
+    {
+        Assert.That(HubBrainSyncClient.GetHubEndpointPath(HubBrainPackKind.PresetPack), Is.EqualTo("/api/presets"));
+        Assert.That(HubBrainSyncClient.GetHubEndpointPath(HubBrainPackKind.HolidayPack), Is.EqualTo("/api/seasonal-packs"));
+        Assert.That(HubBrainSyncClient.GetHubEndpointPath(HubBrainPackKind.BrandPack), Is.Null);
+        Assert.That(HubBrainSyncClient.GetHubEndpointPath(HubBrainPackKind.ReputationFeed), Is.Null);
+
+        var services = new ServiceCollection();
+        services.AddAdminPanel110Services();
+        using var provider = services.BuildServiceProvider();
+        Assert.That(provider.GetService<HubBrainSyncClient>(), Is.Not.Null);
+    }
+
+    [Test]
+    public async Task SmartDiagnostics_FailClosedWhenOff_AndHitsRealPathWhenEnabled()
+    {
+        var handler = new RecordingHandler();
+        EffectiveFeaturePolicyState? policy = null;
+        var client = new HubBrainSyncClient(() => policy, () => "https://hnmo.au", handler);
+
+        // 1. Missing/unverified policy: fail-closed, 0 HTTP calls
+        Assert.That(await client.SubmitSmartDiagnosticsAsync("""{"schemaVersion":1}"""), Is.Null);
+        Assert.That(handler.Requests, Is.Empty);
+
+        // 2. Verified policy with smart-diagnostics ON
+        var now = DateTimeOffset.UtcNow;
+        policy = new EffectiveFeaturePolicyState(
+            FeaturePolicyStatus.Valid,
+            IsVerified: true,
+            EnforceFeatureGates: false,
+            GlobalDisable: [],
+            EnabledFeatures:
+            [
+                HubBrainSyncClient.PresetLibraryFeatureId,
+                HubBrainSyncClient.SmartDiagnosticsFeatureId,
+            ],
+            DisabledFeatures: [],
+            Revision: 1,
+            IssuedAt: now.AddMinutes(-5),
+            ExpiresAt: now.AddDays(1),
+            Message: "ok");
+
+        client.RefreshSwitchesFromPolicy();
+        Assert.That(client.IsEnabled(HubBrainPackKind.PresetPack), Is.True);
+        Assert.That(client.IsEnabled(HubBrainPackKind.BrandPack), Is.False);
+        Assert.That(client.IsEnabled(HubBrainPackKind.ReputationFeed), Is.False);
+
+        // Reject unredacted payload without sending
+        Assert.That(await client.SubmitSmartDiagnosticsAsync("""{"email":"admin@example.test"}"""), Is.Null);
+
+        // Send valid redacted payload to /api/smart-diagnostics
+        var diagResult = await client.SubmitSmartDiagnosticsAsync("""{"schemaVersion":1,"redacted":true}""");
+        Assert.That(diagResult, Is.Not.Null);
+        Assert.That(diagResult!.HealthScore, Is.EqualTo(84));
+        Assert.That(handler.Requests.Count, Is.EqualTo(1));
+        Assert.That(handler.Requests[0].Uri.AbsolutePath, Is.EqualTo("/api/smart-diagnostics"));
+    }
+
+    [Test]
+    public void SmartDiagnosticsPage_SendsExactDisplayedPayloadOnlyWhenHubSwitchEnabled()
+    {
+        var handler = new RecordingHandler();
+        var now = DateTimeOffset.UtcNow;
+        var policy = new EffectiveFeaturePolicyState(
+            FeaturePolicyStatus.Valid,
+            IsVerified: true,
+            EnforceFeatureGates: false,
+            GlobalDisable: [],
+            EnabledFeatures: [HubBrainSyncClient.SmartDiagnosticsFeatureId],
+            DisabledFeatures: [],
+            Revision: 1,
+            IssuedAt: now.AddMinutes(-5),
+            ExpiresAt: now.AddDays(1),
+            Message: "ok");
+
+        var client = new HubBrainSyncClient(() => policy, () => "https://hnmo.au", handler);
+        using var ctx = new Bunit.BunitContext();
+        ctx.Services.AddSingleton<NavigationHistory>();
+        ctx.Services.AddSingleton(client);
+
+        var cut = ctx.Render<SmartDiagnostics>();
+        Assert.That(cut.Find("#smart-diagnostics-hub-notice").TextContent, Does.Contain("redacted preview text"));
+        var displayedPayload = cut.Find("#redacted-payload-preview").TextContent;
+        cut.Find("#quick-diagnose-btn").Click();
+
+        Assert.That(handler.Requests.Count, Is.EqualTo(1));
+        Assert.That(handler.Requests[0].Uri.AbsolutePath, Is.EqualTo("/api/smart-diagnostics"));
+        Assert.That(
+            handler.Requests[0].Body!.Replace("\r\n", "\n"),
+            Is.EqualTo(displayedPayload.Replace("\r\n", "\n")));
+        Assert.That(cut.Find("#health-score-value").TextContent, Does.Contain("84 / 100"));
+        Assert.That(cut.Find("#smart-diagnostics-hub-findings").TextContent, Does.Contain("DIAG_LOW_DISK"));
+        Assert.That(
+            cut.Find("#smart-diagnostics-hub-findings a").GetAttribute("href"),
+            Is.EqualTo("/admin-guide?guide=g30-top-5-quick-fixes"));
+    }
+
+    [Test]
+    public async Task SlowHub_DoesNotThrow_ReturnsNull_AndShowsDidNotAnswerOnPage()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var policy = new EffectiveFeaturePolicyState(
+            FeaturePolicyStatus.Valid,
+            IsVerified: true,
+            EnforceFeatureGates: false,
+            GlobalDisable: [],
+            EnabledFeatures: [HubBrainSyncClient.SmartDiagnosticsFeatureId],
+            DisabledFeatures: [],
+            Revision: 1,
+            IssuedAt: now.AddMinutes(-5),
+            ExpiresAt: now.AddDays(1),
+            Message: "ok");
+
+        var client = new HubBrainSyncClient(
+            () => policy,
+            () => "https://hnmo.au",
+            new NeverAnsweringHandler(),
+            TimeSpan.FromMilliseconds(50));
+
+        var direct = await client.SubmitSmartDiagnosticsAsync("""{"schemaVersion":1,"redacted":true}""");
+        Assert.That(direct, Is.Null);
+
+        using var ctx = new Bunit.BunitContext();
+        ctx.Services.AddSingleton<NavigationHistory>();
+        ctx.Services.AddSingleton(client);
+
+        var cut = ctx.Render<SmartDiagnostics>();
+        await cut.Find("#quick-diagnose-btn").ClickAsync();
+
+        cut.WaitForAssertion(() =>
+            Assert.That(cut.Find("#smart-diagnostics-hub-timeout").TextContent, Does.Contain("The Hub did not answer.")));
+    }
+
+    private sealed class NeverAnsweringHandler : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        }
+    }
+
+    private sealed class RecordingHandler : HttpMessageHandler
+    {
+        public List<(Uri Uri, string? Body)> Requests { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            string? body = request.Content is null
+                ? null
+                : await request.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            this.Requests.Add((request.RequestUri!, body));
+
+            if (request.RequestUri!.AbsolutePath == "/api/presets")
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""{"presets":[]}""", Encoding.UTF8, "application/json"),
+                };
+            }
+
+            if (request.RequestUri!.AbsolutePath == "/api/seasonal-packs")
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""{"packs":[]}""", Encoding.UTF8, "application/json"),
+                };
+            }
+
+            if (request.RequestUri!.AbsolutePath == "/api/smart-diagnostics")
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""{"schemaVersion":1,"healthScore":84,"checkedAtUtc":"2026-12-31T12:00:00Z","findings":[{"findingCode":"DIAG_LOW_DISK","severity":"warn","videoGuideId":"g30-top-5-quick-fixes","summary":{"en":"Free disk space is low.","vi":"Dung lượng đĩa trống thấp."}}]}""", Encoding.UTF8, "application/json"),
+                };
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }
     }
 }
