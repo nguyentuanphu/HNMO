@@ -1772,7 +1772,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         return created;
     }
 
-    private PersistedHostBlockState? ConsumePersistedHostBlockState()
+    private PersistedHostBlockState? PeekPersistedHostBlockState()
     {
         var path = this.HostBlockStateFilePath();
         if (!File.Exists(path))
@@ -1782,13 +1782,26 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
         try
         {
-            var existing = JsonSerializer.Deserialize<PersistedHostBlockState>(File.ReadAllText(path));
-            File.Delete(path);
-            return existing;
+            return JsonSerializer.Deserialize<PersistedHostBlockState>(File.ReadAllText(path));
         }
         catch
         {
             return null;
+        }
+    }
+
+    private void DeletePersistedHostBlockState()
+    {
+        var path = this.HostBlockStateFilePath();
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch
+        {
         }
     }
 
@@ -1807,16 +1820,25 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 return [];
             }
         }
-        else if (this.ConsumePersistedHostBlockState() is { } priorBlock)
+        else if (policy is { Status: FeaturePolicyStatus.Valid, IsVerified: true }
+            && this.PeekPersistedHostBlockState() is { } priorBlock)
         {
-            foreach (var realm in priorBlock.RunningRealms)
+            var orderedRealms = priorBlock.RunningRealms
+                .OrderBy(r => string.Equals(r, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase) ? 1 : 0)
+                .ToList();
+            var allStarted = true;
+            foreach (var realm in orderedRealms)
             {
                 if (string.Equals(realm, HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase)
                     && !this.IsStandaloneSharedHostMode())
                 {
                     if (this._server is not { HasExited: false })
                     {
-                        _ = await this.UnlockAndStartGameAsync(cancellationToken).ConfigureAwait(false);
+                        var res = await this.UnlockAndStartGameAsync(cancellationToken).ConfigureAwait(false);
+                        if (!res.Ok)
+                        {
+                            allStarted = false;
+                        }
                     }
 
                     continue;
@@ -1825,8 +1847,17 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 var sec = this.FindSecondary(realm);
                 if (sec?.Process is not { HasExited: false })
                 {
-                    _ = await this.UnlockAndStartRealmAsync(realm, cancellationToken).ConfigureAwait(false);
+                    var res = await this.UnlockAndStartRealmAsync(realm, cancellationToken).ConfigureAwait(false);
+                    if (!res.Ok)
+                    {
+                        allStarted = false;
+                    }
                 }
+            }
+
+            if (allStarted)
+            {
+                this.DeletePersistedHostBlockState();
             }
         }
 

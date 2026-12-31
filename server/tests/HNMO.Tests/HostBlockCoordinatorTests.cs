@@ -389,6 +389,39 @@ public class HostBlockCoordinatorTests
         Assert.That(coordinator.State, Is.EqualTo(HostBlockState.None));
     }
 
+    [Test]
+    public void BlockWithFarFutureUntil_DoesNotThrowOnLargeDelayOrRepeatedEvaluate()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var farUntil = now.AddDays(90);
+        var coordinator = new HostBlockCoordinator();
+
+        var timedSwitches = SeasonSwitchEntry.CanonicalSeasons
+            .Select(s => new SeasonSwitchEntry(s, SeasonSwitchEntry.ModeEmergencyStop, true, SeasonSwitchEntry.ScopeGlobal, [], "Timed", "Có thời hạn", farUntil, now, "owner"))
+            .ToArray();
+        var timedPolicy = new EffectiveFeaturePolicyState(
+            Status: FeaturePolicyStatus.Valid,
+            IsVerified: true,
+            EnforceFeatureGates: false,
+            GlobalDisable: [],
+            EnabledFeatures: [],
+            DisabledFeatures: [],
+            Revision: 14,
+            IssuedAt: now,
+            ExpiresAt: now.AddDays(7),
+            Message: "OK",
+            SeasonSwitches: timedSwitches);
+
+        Assert.DoesNotThrow(() =>
+        {
+            coordinator.EvaluatePolicy(timedPolicy, immediateStopIfBlocked: true);
+            coordinator.EvaluatePolicy(timedPolicy, immediateStopIfBlocked: true);
+        });
+        Assert.That(coordinator.State, Is.EqualTo(HostBlockState.StoppedBlocked));
+
+        coordinator.EvaluatePolicy(timedPolicy with { Revision = 15, SeasonSwitches = [] });
+    }
+
     private static SeasonSwitchEntry[] AllFourEmergencyStops(DateTimeOffset now, string reasonEn, string reasonVi)
         => SeasonSwitchEntry.CanonicalSeasons
             .Select(s => new SeasonSwitchEntry(s, SeasonSwitchEntry.ModeEmergencyStop, true, SeasonSwitchEntry.ScopeGlobal, [], reasonEn, reasonVi, null, now, "hub"))

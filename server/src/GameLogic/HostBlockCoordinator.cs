@@ -87,6 +87,7 @@ public sealed class HostBlockCoordinator
     private bool _isShuttingDown;
     private bool _restartAfterShutdown;
     private CancellationTokenSource? _untilCts;
+    private DateTimeOffset? _scheduledUntilUtc;
 
     /// <summary>Gets a value indicating whether any Hub block is active (countdown or stopped).</summary>
     public bool IsBlocked => this.State != HostBlockState.None;
@@ -231,6 +232,7 @@ public sealed class HostBlockCoordinator
             {
                 untilCtsToCancel = this._untilCts;
                 this._untilCts = null;
+                this._scheduledUntilUtc = null;
 
                 if (this._isShuttingDown)
                 {
@@ -491,25 +493,40 @@ public sealed class HostBlockCoordinator
 
     private void ScheduleUntilExpiryLocked(SeasonSwitchEntry block)
     {
-        this._untilCts?.Cancel();
-        this._untilCts?.Dispose();
-        this._untilCts = null;
-
         if (block.Until is not { } until)
+        {
+            this._untilCts?.Cancel();
+            this._untilCts?.Dispose();
+            this._untilCts = null;
+            this._scheduledUntilUtc = null;
+            return;
+        }
+
+        if (this._scheduledUntilUtc == until && this._untilCts is not null)
         {
             return;
         }
 
-        var delay = until - this._timeProvider.GetUtcNow();
+        this._untilCts?.Cancel();
+        this._untilCts?.Dispose();
         var cts = new CancellationTokenSource();
         this._untilCts = cts;
+        this._scheduledUntilUtc = until;
+        var maxDelayChunk = TimeSpan.FromDays(20);
         _ = Task.Run(async () =>
         {
             try
             {
-                if (delay > TimeSpan.Zero)
+                while (!cts.Token.IsCancellationRequested)
                 {
-                    await Task.Delay(delay, this._timeProvider, cts.Token).ConfigureAwait(false);
+                    var remaining = until - this._timeProvider.GetUtcNow();
+                    if (remaining <= TimeSpan.Zero)
+                    {
+                        break;
+                    }
+
+                    var chunk = remaining > maxDelayChunk ? maxDelayChunk : remaining;
+                    await Task.Delay(chunk, this._timeProvider, cts.Token).ConfigureAwait(false);
                 }
 
                 if (cts.Token.IsCancellationRequested)
@@ -524,6 +541,7 @@ public sealed class HostBlockCoordinator
                     if (ReferenceEquals(this._untilCts, cts) && this._state == HostBlockState.StoppedBlocked)
                     {
                         this._untilCts = null;
+                        this._scheduledUntilUtc = null;
                         this._state = HostBlockState.None;
                         this._activeBlock = null;
                         this._shutdownAtUtc = null;
