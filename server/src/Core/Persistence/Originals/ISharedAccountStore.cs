@@ -102,4 +102,28 @@ public interface ISharedAccountStore
     /// <returns>The task.</returns>
     ValueTask ReleaseCrossSeasonSessionAsync(string loginName, string season, int serverId, CancellationToken cancellationToken = default)
         => default;
+
+    /// <summary>Renews the heartbeat timestamp of an active cross-season session owned by the specified season and server.</summary>
+    /// <param name="loginName">The login name.</param>
+    /// <param name="season">The season/realm identifier.</param>
+    /// <param name="serverId">The game server identifier.</param>
+    /// <param name="nowUtc">The current UTC time.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The task.</returns>
+    ValueTask RenewCrossSeasonSessionAsync(string loginName, string season, int serverId, DateTime nowUtc, CancellationToken cancellationToken = default)
+        => default;
+
+    /// <summary>Removes expired cross-season session marks left behind by stopped or crashed servers.</summary>
+    /// <param name="staleBeforeUtc">Marks with <c>UpdatedUtc</c> at or before this timestamp are removed.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The number of expired marks removed.</returns>
+    ValueTask<int> CleanupExpiredCrossSeasonSessionsAsync(DateTime staleBeforeUtc, CancellationToken cancellationToken = default)
+        => new(0);
+
+    /// <summary>Checks whether the account currently has any open (unsettled) prepared shared-coin transaction across any realm.</summary>
+    /// <param name="loginName">The login name.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns><c>true</c> if an unsettled prepared transaction exists for the account; otherwise <c>false</c>.</returns>
+    ValueTask<bool> HasPendingPreparedTransactionAsync(string loginName, CancellationToken cancellationToken = default)
+        => new(false);
 }
