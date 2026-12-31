@@ -1,7 +1,7 @@
 type Locale = 'en' | 'vi';
 
 const COPY: Record<string, [string, string]> = {
-  haTitle: ['Create the host account', 'Tạo tài khoản chủ máy'],
+  haTitle: ['Create the host account', 'Tạo tài khoản chủ server'],
   haHint: [
     'This account signs in to the admin panel. Nothing is made for you: choose a name and a password of 12 or more characters.',
     'Tài khoản này dùng để đăng nhập trang quản trị. Không có mật khẩu mặc định: hãy chọn tên đăng nhập và mật khẩu tối thiểu 12 ký tự.',
@@ -20,22 +20,22 @@ const COPY: Record<string, [string, string]> = {
     'Cơ sở dữ liệu đang khởi động. Lần đầu sẽ mất vài phút; biểu mẫu sẽ hiện ra khi sẵn sàng.',
   ],
   haName: ['Name', 'Tên đăng nhập'],
-  haServerName: ['Server name', 'Tên máy chủ'],
+  haServerName: ['Server name', 'Tên server'],
   haServerNameHint: [
     "Your server's display name (3–40 characters, cannot use the default 'HenryN Mu Online').",
-    "Tên hiển thị của máy chủ (3–40 ký tự, không dùng tên mặc định 'HenryN Mu Online').",
+    "Tên hiển thị của server (3–40 ký tự, không dùng tên mặc định 'HenryN Mu Online').",
   ],
   haServerNameRequired: [
     "Please choose your own server name (cannot use the default 'HenryN Mu Online').",
-    "Vui lòng đặt tên riêng cho máy chủ của bạn (không dùng tên mặc định 'HenryN Mu Online').",
+    "Vui lòng đặt tên riêng cho server của bạn (không dùng tên mặc định 'HenryN Mu Online').",
   ],
   haServerNameLength: [
     'Server name must be 3 to 40 characters.',
-    'Tên máy chủ phải từ 3 đến 40 ký tự.',
+    'Tên server phải từ 3 đến 40 ký tự.',
   ],
   haServerNameChars: [
     'Server name cannot contain <, >, or control characters.',
-    'Tên máy chủ không được chứa ký tự <, > hoặc ký tự điều khiển.',
+    'Tên server không được chứa ký tự <, > hoặc ký tự điều khiển.',
   ],
   haPassword: ['Password (12 or more characters)', 'Mật khẩu (tối thiểu 12 ký tự)'],
   haConfirm: ['Password again', 'Nhập lại mật khẩu'],
@@ -47,7 +47,7 @@ const COPY: Record<string, [string, string]> = {
   haGoogleBtn: ['Continue with Google', 'Tiếp tục với Google'],
   haGoogleBtnTitle: [
     'Create the first host account using Google via HNMO Hub',
-    'Tạo tài khoản chủ máy đầu tiên bằng Google qua HNMO Hub',
+    'Tạo tài khoản chủ server đầu tiên bằng Google qua HNMO Hub',
   ],
   haGoogleConnecting: ['Redirecting to Google…', 'Đang chuyển tới Google…'],
   haOfflineToggle: ['No internet? Sign up here', 'Không có mạng? Đăng ký tại đây'],
@@ -123,9 +123,13 @@ const COPY: Record<string, [string, string]> = {
     'Tạo tài khoản quản trị viên đầu tiên trên máy bằng Google hoặc tên đăng nhập và mật khẩu cục bộ khi không có mạng. Các thiết lập server khác sẽ được hỏi trong trình hướng dẫn sau bước này.',
   ],
   haExists: ['An admin account already exists. Redirecting to sign in…', 'Đã có tài khoản quản trị. Đang chuyển về trang đăng nhập…'],
+  haCookieBlocked: [
+    'Your browser is blocking sign-in cookies, so Google sign-in cannot finish here. Use the local username and password form below.',
+    'Trình duyệt đang chặn cookie đăng nhập nên không thể đăng nhập bằng Google. Hãy dùng tên đăng nhập và mật khẩu cục bộ bên dưới.',
+  ],
   haExistsOffline: [
     'This server already has a host account made with a name and password (offline). Redirecting to sign in…',
-    'Server này đã có tài khoản chủ máy được tạo bằng tên đăng nhập và mật khẩu (ngoại tuyến). Đang chuyển về trang đăng nhập…',
+    'Server này đã có tài khoản chủ server được tạo bằng tên đăng nhập và mật khẩu (ngoại tuyến). Đang chuyển về trang đăng nhập…',
   ],
   haNotReady: ['The database is not ready yet. Wait a moment and try again.', 'Cơ sở dữ liệu chưa sẵn sàng. Hãy chờ một chút rồi thử lại.'],
   haRate: ['Too many attempts. Wait a minute.', 'Quá nhiều lần thử. Vui lòng đợi một phút.'],
@@ -696,6 +700,32 @@ async function handleSubmit(event: Event): Promise<void> {
   }
 }
 
+async function runCookiePreflight(): Promise<void> {
+  try {
+    const postRes = await fetch('/api/setup/cookie-preflight', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    });
+    if (!postRes.ok) return;
+    const postData = (await postRes.json()) as { nonce?: string };
+    if (!postData.nonce) return;
+
+    const getRes = await fetch(
+      `/api/setup/cookie-preflight?nonce=${encodeURIComponent(postData.nonce)}`,
+      { credentials: 'same-origin', headers: { Accept: 'application/json' } },
+    );
+    if (!getRes.ok) return;
+    const getData = (await getRes.json()) as { cookiesOk?: boolean; reasonCode?: string };
+    if (getData.cookiesOk === false) {
+      hideEl('haCookieBlockedNotice', false);
+      setOfflineExpanded(true);
+    }
+  } catch {
+    // Network/preflight probe failure should not block the page.
+  }
+}
+
 export function initCreateHostAccount(): void {
   if (initialized) return;
   initialized = true;
@@ -738,4 +768,5 @@ export function initCreateHostAccount(): void {
   });
 
   void checkStatus();
+  void runCookiePreflight();
 }
