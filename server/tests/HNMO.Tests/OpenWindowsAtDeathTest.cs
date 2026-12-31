@@ -115,7 +115,9 @@ public class OpenWindowsAtDeathTest
         await player.KillInstantlyAsync().ConfigureAwait(false);
         Assert.That(player.TemporaryStorage!.Items, Has.Member(item), "not while a running crafting could still use it");
 
-        await WaitUntilAsync(() => player.IsAlive && player.PlayerState.CurrentState == PlayerState.EnteredWorld).ConfigureAwait(false);
+        await WaitUntilAsync(() => player.IsAlive
+            && player.PlayerState.CurrentState == PlayerState.EnteredWorld
+            && inventoryView.Invocations.Any(inv => inv.Method.Name == nameof(IUpdateInventoryListPlugIn.UpdateInventoryListAsync))).ConfigureAwait(false);
         Assert.Multiple(() =>
         {
             Assert.That(player.Inventory!.Items.Contains(item), Is.EqualTo(!isInventoryFull));
@@ -196,7 +198,9 @@ public class OpenWindowsAtDeathTest
             Assert.That(player.Inventory!.Items.Contains(item), Is.False, "moved while another operation held the lock");
         }).ConfigureAwait(false);
 
-        await WaitUntilAsync(() => player.IsAlive && player.PlayerState.CurrentState == PlayerState.EnteredWorld).ConfigureAwait(false);
+        await WaitUntilAsync(() => player.IsAlive
+            && player.PlayerState.CurrentState == PlayerState.EnteredWorld
+            && inventoryView.Invocations.Any(inv => inv.Method.Name == nameof(IUpdateInventoryListPlugIn.UpdateInventoryListAsync))).ConfigureAwait(false);
         Assert.That(player.Inventory!.Items.Contains(item), Is.True);
     }
 
