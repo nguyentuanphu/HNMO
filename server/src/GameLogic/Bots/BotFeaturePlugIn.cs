@@ -1009,12 +1009,19 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
             _ => OfflineSmartBotChatEngine.Persona.Grumpy,
         };
 
+        var mapName = bot.CurrentMap?.Definition?.Name.GetTranslation(bot.Culture);
+        if (string.IsNullOrWhiteSpace(mapName))
+        {
+            mapName = bot.CurrentMap?.Definition?.Name.ToString();
+        }
+
+        var effectiveContext = chatContext ?? new OfflineSmartBotChatEngine.ChatContext(MapName: mapName);
         var result = engine.TryGenerateChat(
             botName,
             persona,
             trigger,
             ResolveServerLanguage(bot),
-            chatContext);
+            effectiveContext);
 
         if (result.Emitted && bot.CurrentMap is not null)
         {
