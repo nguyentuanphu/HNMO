@@ -45,40 +45,58 @@ const bag = (page: Page) => page.locator('.rml-my_inventory #panel');
 const bagHost = (page: Page) => page.locator('.rml-my_inventory');
 
 for (const season of ['s6', 's9', 'classic', 'arena']) {
-  test(`the bag is put away and comes back as it was (${season})`, async ({ browser }) => {
-    const context = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
-    const page = await context.newPage();
-    const errors: string[] = [];
-    page.on('pageerror', (error) => errors.push(error.message));
-    await setUp(page, season);
-    await expect(button(page)).toBeHidden();
-    await page.evaluate(() => (window as unknown as FoldWindow).__fold.items.toggle());
-    await expect(button(page)).toBeVisible();
-    await expect(page.locator('#touchFight')).toBeHidden();
-    const size = (await button(page).boundingBox())!;
-    expect(size.width).toBeGreaterThanOrEqual(44);
-    expect(size.height).toBeGreaterThanOrEqual(44);
-    expect((await button(page).textContent())?.trim()).toBe('');
-    await expect(button(page)).toHaveAttribute('aria-label', /Hide windows|Thu cửa sổ/);
-    const before = await bagHost(page).evaluate((host) => { host.dataset.same = 'yes'; return host.shadowRoot!.textContent; });
+  for (const viewport of [{ width: 844, height: 390 }, { width: 667, height: 375 }]) {
+    test(`the bag is put away and comes back as it was (${season} ${viewport.width}x${viewport.height})`, async ({ browser }) => {
+      const context = await browser.newContext({ viewport, hasTouch: true, isMobile: true });
+      const page = await context.newPage();
+      const errors: string[] = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      await setUp(page, season);
+      await expect(button(page)).toBeHidden();
+      await page.evaluate(() => (window as unknown as FoldWindow).__fold.items.toggle());
+      await expect(button(page)).toBeVisible();
+      await expect(page.locator('#touchFight')).toBeHidden();
+      const size = (await button(page).boundingBox())!;
+      expect(size.width).toBeGreaterThanOrEqual(44);
+      expect(size.height).toBeGreaterThanOrEqual(44);
+      expect((await button(page).textContent())?.trim()).toBe('');
+      await expect(button(page)).toHaveAttribute('aria-label', /Hide windows|Thu cửa sổ/);
+      const before = await bagHost(page).evaluate((host) => { host.dataset.same = 'yes'; return host.shadowRoot!.textContent; });
 
-    await button(page).tap();
-    await expect(bag(page)).toBeHidden();
-    await expect(button(page)).toHaveAttribute('aria-label', /Show windows|Mở cửa sổ/);
-    const foldedBox = (await button(page).boundingBox())!;
-    expect(Math.abs(foldedBox.x - size.x)).toBeLessThanOrEqual(2);
-    expect(Math.abs(foldedBox.y - size.y)).toBeLessThanOrEqual(2);
-    await expect(page.locator('#touchFight .fight')).toBeVisible();
-    expect(await page.evaluate(() => (window as unknown as FoldWindow).__fold.items.bag.isOpen)).toBe(true);
+      await button(page).tap();
+      await expect(bag(page)).toBeHidden();
+      await expect(button(page)).toHaveAttribute('aria-label', /Show windows|Mở cửa sổ/);
+      await expect(page.locator('#touchFight .fight')).toBeVisible();
+      await page.waitForTimeout(100);
+      // After folding, the arrow must NOT touch any visible HUD button once the HUD returns.
+      const overlaps = await page.evaluate(() => {
+        const fold = document.getElementById('windowFold');
+        if (!fold) return ['missing #windowFold'];
+        const r = fold.getBoundingClientRect();
+        const hits: string[] = [];
+        for (const el of document.querySelectorAll('#mobileHud button, #touchFight button, #touchBar button')) {
+          const style = getComputedStyle(el);
+          if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') continue;
+          const b = el.getBoundingClientRect();
+          if (b.width <= 0 || b.height <= 0) continue;
+          if (!(r.right <= b.left || r.left >= b.right || r.bottom <= b.top || r.top >= b.bottom)) {
+            hits.push(el.id || el.className || el.textContent?.trim() || 'button');
+          }
+        }
+        return hits;
+      });
+      expect(overlaps).toEqual([]);
+      expect(await page.evaluate(() => (window as unknown as FoldWindow).__fold.items.bag.isOpen)).toBe(true);
 
-    await button(page).tap();
-    await expect(bag(page)).toBeVisible();
-    expect(await bagHost(page).evaluate((host) => [host.dataset.same, host.shadowRoot!.textContent])).toEqual(['yes', before]);
-    await page.evaluate(() => (window as unknown as FoldWindow).__fold.items.closeAll());
-    await expect(button(page)).toBeHidden();
-    expect(errors).toEqual([]);
-    await context.close();
-  });
+      await button(page).tap();
+      await expect(bag(page)).toBeVisible();
+      expect(await bagHost(page).evaluate((host) => [host.dataset.same, host.shadowRoot!.textContent])).toEqual(['yes', before]);
+      await page.evaluate(() => (window as unknown as FoldWindow).__fold.items.closeAll());
+      await expect(button(page)).toBeHidden();
+      expect(errors).toEqual([]);
+      await context.close();
+    });
+  }
 }
 
 test('typed text stays, the key of a put-away window shows it, and another window brings it back', async ({ browser }) => {

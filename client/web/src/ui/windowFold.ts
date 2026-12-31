@@ -172,8 +172,6 @@ function openWindowBoxes(): DOMRect[] {
 
 function place(): void {
   if (!button?.classList.contains('shown')) return;
-  // When windows are hidden, keep the arrow right where it was, pointing the other way.
-  if (folded.size > 0 && button.dataset.placed) return;
   button.classList.add('small');
   const probe = getComputedStyle(document.documentElement);
   const inset = (side: string) => Number.parseFloat(probe.getPropertyValue(`--window-fold-${side}`)) || 0;
@@ -182,6 +180,45 @@ function place(): void {
     && boxes.every((box) => x + width + GAP <= box.left || x >= box.right + GAP || y + height + GAP <= box.top || y >= box.bottom + GAP);
   const left = MARGIN + inset('left'), right = innerWidth - MARGIN - inset('right'), bottom = innerHeight - MARGIN - inset('bottom');
   const { width, height } = button.getBoundingClientRect();
+  const now = button.getBoundingClientRect();
+  const anchorX = button.dataset.placed ? now.left : left;
+  const anchorY = button.dataset.placed ? now.top : MARGIN;
+
+  // Keep the present place whenever it is still clear of every visible HUD control and window.
+  if (button.dataset.placed && isFree(now.left, now.top, width, height)) return;
+
+  // When windows are hidden and the HUD buttons have come back under the old spot, find the nearest free place
+  // (preferring just left of the overlapping control on the same row).
+  if (folded.size > 0 && button.dataset.placed) {
+    const candidates: { x: number; y: number; dist: number }[] = [];
+    for (const box of boxes) {
+      const overlapsNow = !(now.right + GAP <= box.left || now.left >= box.right + GAP || now.bottom + GAP <= box.top || now.top >= box.bottom + GAP);
+      if (!overlapsNow) continue;
+      for (const x of [box.left - width - GAP, box.right + GAP]) {
+        const y = Math.max(MARGIN, Math.min(bottom - height, anchorY));
+        candidates.push({ x, y, dist: Math.hypot(x - anchorX, y - anchorY) - (x < anchorX ? 20 : 0) });
+      }
+    }
+    const xs: number[] = [];
+    for (let x = left; x + width <= right; x += 12) xs.push(x);
+    xs.push(right - width);
+    const ys: number[] = [];
+    for (let y = MARGIN; y + height <= bottom; y += 12) ys.push(y);
+    ys.push(bottom - height);
+    for (const x of xs) {
+      for (const y of ys) {
+        candidates.push({ x, y, dist: Math.hypot(x - anchorX, y - anchorY) });
+      }
+    }
+    candidates.sort((a, b) => a.dist - b.dist);
+    for (const c of candidates) {
+      if (!isFree(c.x, c.y, width, height)) continue;
+      Object.assign(button.style, { left: `${c.x}px`, top: `${c.y}px` });
+      button.dataset.placed = 'true';
+      return;
+    }
+  }
+
   // Prefer placing the arrow directly beside the open window's outer edge (never over its close button).
   const winBoxes = openWindowBoxes();
   if (winBoxes.length > 0) {
@@ -201,8 +238,6 @@ function place(): void {
       }
     }
   }
-  const now = button.getBoundingClientRect();
-  if (button.dataset.placed && isFree(now.left, now.top, width, height)) return;
   const columns = [left, right - width, (innerWidth - width) / 2, innerWidth / 4 - width / 2, innerWidth * 3 / 4 - width / 2];
   const rows: number[] = [];
   for (let top = MARGIN; top + height <= bottom; top += 12) rows.push(top);
