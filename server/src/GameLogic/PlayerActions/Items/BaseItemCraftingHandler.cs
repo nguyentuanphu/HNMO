@@ -278,7 +278,10 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
         }
 
         player.Logger.LogInformation("Crafting failed with success chance: {successRate} %", successRate);
-        var referencedItemsProtected = items.Any(link => link.ItemRequirement.FailResult == MixResult.DisappearAndProtectReferencedItems && link.Items.Any());
+        var strictClassicChaos = PlugIns.ClassicRules.Active
+            && Classic.ClassicQuirksEvaluator.IsCurrentToggleActive(static c => c.ClassicStrictChaosMachineRates);
+        var referencedItemsProtected = !strictClassicChaos
+            && items.Any(link => link.ItemRequirement.FailResult == MixResult.DisappearAndProtectReferencedItems && link.Items.Any());
         foreach (var i in items)
         {
             await this.RequiredItemChangeAsync(player, i, false, referencedItemsProtected).ConfigureAwait(false);

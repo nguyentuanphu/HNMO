@@ -270,31 +270,6 @@ public static class S6S9QuirksEvaluator
     }
 
     /// <summary>
-    /// T04: Evaluates whether DW Teleport PvP / Castle Siege cooldown is bypassed,
-    /// while preserving mana cost and walkable/non-safezone destination checks.
-    /// </summary>
-    /// <param name="seasonKey">Target season key.</param>
-    /// <param name="policy">Evaluated Hub policy.</param>
-    /// <param name="config">Host config.</param>
-    /// <param name="hasRequiredMana">Whether caster has sufficient mana.</param>
-    /// <param name="isDestinationValid">Whether destination is walkable and not a blocked safezone.</param>
-    /// <returns><see langword="true"/> if cooldown is bypassed and teleport is valid.</returns>
-    public static bool CanBypassDwTeleportCooldown(
-        string? seasonKey,
-        EffectiveFeaturePolicyState policy,
-        S6S9QuirksConfig? config,
-        bool hasRequiredMana,
-        bool isDestinationValid)
-    {
-        if (!hasRequiredMana || !isDestinationValid)
-        {
-            return false;
-        }
-
-        return IsToggleActive(seasonKey, policy, config, static c => c.LegacyDwTeleportNoCooldown);
-    }
-
-    /// <summary>
     /// T05: Evaluates RF Dark Side (263) / Dragon Roar (264) range and Summoner Sleep PvP duration.
     /// </summary>
     /// <param name="seasonKey">Target season key.</param>

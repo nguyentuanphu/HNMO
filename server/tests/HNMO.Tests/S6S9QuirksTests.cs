@@ -88,21 +88,15 @@ public sealed class S6S9QuirksTests
         });
     }
 
-    /// <summary>S69-T04: LegacyDwTeleportNoCooldown removes cooldown while preserving mana and destination checks.</summary>
+    /// <summary>S69-T04: Old saved JSON containing legacyDwTeleportNoCooldown still loads cleanly without error.</summary>
     [Test]
-    public void S69_T04_LegacyDwTeleportNoCooldown_PreservesManaAndSafezoneChecks()
+    public void S69_T04_LegacyDwTeleportNoCooldown_OldSavedJsonStillLoads()
     {
-        var hubOn = MakePolicy([S6S9QuirksEvaluator.HubSwitchKey]);
-        var hostOn = new S6S9QuirksConfig { LegacyDwTeleportNoCooldown = true };
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(S6S9QuirksEvaluator.CanBypassDwTeleportCooldown("s9", hubOn, S6S9QuirksConfig.CreateDefault(), true, true), Is.False);
-            Assert.That(S6S9QuirksEvaluator.CanBypassDwTeleportCooldown("s9", hubOn, hostOn, hasRequiredMana: false, isDestinationValid: true), Is.False);
-            Assert.That(S6S9QuirksEvaluator.CanBypassDwTeleportCooldown("s9", hubOn, hostOn, hasRequiredMana: true, isDestinationValid: false), Is.False);
-            Assert.That(S6S9QuirksEvaluator.CanBypassDwTeleportCooldown("s9", hubOn, hostOn, hasRequiredMana: true, isDestinationValid: true), Is.True);
-            Assert.That(S6S9QuirksEvaluator.CanBypassDwTeleportCooldown("classic", hubOn, hostOn, true, true), Is.False);
-        });
+        const string legacyJson = """{"schemaVersion":1,"legacyDwTeleportNoCooldown":true,"pkRedDropItemsOnDeath":true,"pkRedDropChancePercent":40}""";
+        var loaded = System.Text.Json.JsonSerializer.Deserialize<S6S9QuirksConfig>(legacyJson);
+        Assert.That(loaded, Is.Not.Null);
+        Assert.That(loaded!.PkRedDropItemsOnDeath, Is.True);
+        Assert.That(loaded.PkRedDropChancePercent, Is.EqualTo(40));
     }
 
     /// <summary>S69-T05: LegacyRfAndSummonerPvpRules restores RF range and unreduced Summoner Sleep PvP duration.</summary>

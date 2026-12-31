@@ -1,0 +1,163 @@
+// <copyright file="PkRedDeathDropSafetyTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Tests;
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading.Tasks;
+using HNMO.DataModel;
+using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.Items;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic;
+using HNMO.GameLogic.LiveReload;
+using HNMO.GameLogic.SeasonRules;
+using HNMO.Integrity;
+using HNMO.Persistence;
+using HNMO.Security.Core;
+using Moq;
+using NUnit.Framework;
+using BasicModel = HNMO.Persistence.BasicModel;
+
+/// <summary>
+/// Tests for PK Red death drop faults F1 (save before detach), F2 (restore to bag if deathMap.AddAsync throws),
+/// and F3 (never drop items with IsDroppable = false).
+/// </summary>
+[TestFixture]
+public sealed class PkRedDeathDropSafetyTests
+{
+    private string _tempDir = null!;
+    private string? _previousOverride;
+
+    /// <summary>Isolates QuirksAndFunSettingsStore per test.</summary>
+    [SetUp]
+    public void SetUp()
+    {
+        this._previousOverride = QuirksAndFunSettingsStore.SettingsPathOverrideForTests;
+        this._tempDir = Path.Combine(Path.GetTempPath(), "hnmo-pkred-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(this._tempDir);
+        QuirksAndFunSettingsStore.SettingsPathOverrideForTests = Path.Combine(this._tempDir, "quirks.json");
+        QuirksAndFunSettingsStore.InvalidateCache();
+    }
+
+    /// <summary>Restores overrides and cleans up temp directory.</summary>
+    [TearDown]
+    public void TearDown()
+    {
+        QuirksAndFunSettingsStore.SettingsPathOverrideForTests = this._previousOverride;
+        QuirksAndFunSettingsStore.InvalidateCache();
+        if (Directory.Exists(this._tempDir))
+        {
+            Directory.Delete(this._tempDir, recursive: true);
+        }
+    }
+
+    /// <summary>F1: Saves before Detach(candidate); if SaveChangesAsync fails, item is restored to bag and never detached.</summary>
+    [Test]
+    public async Task F1_PkRedDrop_SavesBeforeDetach_AndRestoresIfSaveFailsAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var item = new BasicModel.Item
+        {
+            Definition = new BasicModel.ItemDefinition { Group = 0, Number = 0, Width = 1, Height = 1, IsDroppable = true },
+            ItemSlot = 12,
+        };
+        await player.Inventory!.AddItemAsync(12, item).ConfigureAwait(false);
+
+        var saveCalledWhileRemovedFromBag = false;
+        await InvokeTryDropPkRedItemAsync(
+            player,
+            player.Inventory,
+            player.CurrentMap!,
+            item,
+            saveOverride: () =>
+            {
+                saveCalledWhileRemovedFromBag = player.Inventory.GetItem(12) is null;
+                return ValueTask.FromResult(true);
+            }).ConfigureAwait(false);
+
+        Assert.That(saveCalledWhileRemovedFromBag, Is.True);
+        Assert.That(player.Inventory.GetItem(12), Is.Null);
+
+        // Now test failed save -> item is restored to bag.
+        var item2 = new BasicModel.Item
+        {
+            Definition = new BasicModel.ItemDefinition { Group = 0, Number = 1, Width = 1, Height = 1, IsDroppable = true },
+            ItemSlot = 13,
+        };
+        await player.Inventory.AddItemAsync(13, item2).ConfigureAwait(false);
+
+        await InvokeTryDropPkRedItemAsync(
+            player,
+            player.Inventory,
+            player.CurrentMap!,
+            item2,
+            saveOverride: () => ValueTask.FromResult(false)).ConfigureAwait(false);
+
+        Assert.That(player.Inventory.GetItem(13), Is.SameAs(item2));
+    }
+
+    /// <summary>F2: When deathMap.AddAsync throws, the candidate item goes back into the player's bag.</summary>
+    [Test]
+    public async Task F2_PkRedDrop_WhenDeathMapAddThrows_RestoresItemToBagAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var item = new BasicModel.Item
+        {
+            Definition = new BasicModel.ItemDefinition { Group = 0, Number = 2, Width = 1, Height = 1, IsDroppable = true },
+            ItemSlot = 14,
+        };
+        await player.Inventory!.AddItemAsync(14, item).ConfigureAwait(false);
+
+        await InvokeTryDropPkRedItemAsync(
+            player,
+            player.Inventory,
+            player.CurrentMap!,
+            item,
+            addToMapOverride: _ => throw new InvalidOperationException("map add failed")).ConfigureAwait(false);
+
+        Assert.That(player.Inventory.GetItem(14), Is.SameAs(item));
+    }
+
+    /// <summary>F3: Items with IsDroppable = false never drop on PK Red death.</summary>
+    [Test]
+    public async Task F3_PkRedDrop_NeverDropsNonDroppableItemAsync()
+    {
+        var doc = new QuirksAndFunPersistedDocument();
+        doc.S6S9Quirks.PkRedDropItemsOnDeath = true;
+        doc.S6S9Quirks.PkRedDropChancePercent = 100;
+        File.WriteAllText(QuirksAndFunSettingsStore.SettingsPathOverrideForTests!, System.Text.Json.JsonSerializer.Serialize(doc));
+        QuirksAndFunSettingsStore.InvalidateCache();
+
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        player.SelectedCharacter!.State = HeroState.PlayerKiller2ndStage;
+        var nonDroppable = new BasicModel.Item
+        {
+            Definition = new BasicModel.ItemDefinition { Group = 0, Number = 3, Width = 1, Height = 1, IsDroppable = false },
+            ItemSlot = 15,
+        };
+        await player.Inventory!.AddItemAsync(15, nonDroppable).ConfigureAwait(false);
+
+        await player.KillInstantlyAsync().ConfigureAwait(false);
+
+        Assert.That(player.Inventory.GetItem(15), Is.SameAs(nonDroppable));
+    }
+
+    private static async ValueTask InvokeTryDropPkRedItemAsync(
+        Player player,
+        IStorage inv,
+        GameMap deathMap,
+        Item candidate,
+        Func<ValueTask<bool>>? saveOverride = null,
+        Func<DroppedItem, ValueTask>? addToMapOverride = null)
+    {
+        var method = typeof(Player).GetMethod("TryDropPkRedItemOnDeathAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var task = (ValueTask)method.Invoke(player, [inv, deathMap, candidate, saveOverride, addToMapOverride])!;
+        await task.ConfigureAwait(false);
+    }
+}

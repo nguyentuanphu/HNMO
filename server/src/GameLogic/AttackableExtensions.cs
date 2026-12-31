@@ -492,9 +492,11 @@ public static class AttackableExtensions
         var s6S9Cfg = LiveReload.QuirksAndFunSettingsStore.Load().S6S9Quirks;
         var seasonKey = SeasonRules.S6S9QuirksEvaluator.CurrentSeasonKey;
 
-        if (target is Player && magicEffectDef.PowerUpDefinitions.Any(d => d.TargetAttribute == Stats.IsAsleep))
+        if (target is Player
+            && magicEffectDef.PowerUpDefinitions.Any(d => d.TargetAttribute == Stats.IsAsleep)
+            && SeasonRules.S6S9QuirksEvaluator.IsToggleActive(seasonKey, policy, s6S9Cfg, static c => c.LegacyRfAndSummonerPvpRules))
         {
-            var standardSeconds = Math.Max(0.1f, duration.Value);
+            var standardSeconds = duration.Value;
             var unreducedSeconds = Math.Max(standardSeconds, skillEntry.PowerUpDuration?.Value ?? standardSeconds);
             var chosen = SeasonRules.S6S9QuirksEvaluator.EvaluateSummonerSleepPvpDuration(
                 seasonKey,

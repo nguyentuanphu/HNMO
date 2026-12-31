@@ -27,9 +27,6 @@
   <data name="LegacyReflectStunlock_Label" xml:space="preserve">
     <value>Classic Reflect Hit-Recoil Stunlock</value>
   </data>
-  <data name="LegacyDwTeleportNoCooldown_Label" xml:space="preserve">
-    <value>Remove DW Teleport PvP/CS Cooldown</value>
-  </data>
   <data name="LegacyRfAndSummonerPvpRules_Label" xml:space="preserve">
     <value>Classic RF Range &amp; Unreduced Summoner Sleep</value>
   </data>

@@ -229,7 +229,6 @@ public sealed class R14QuirksWiringTests
             LegacyManaShieldAndSwellLifeUncapped = true,
             LegacyAgilityBreakpoints = true,
             LegacyReflectStunlock = true,
-            LegacyDwTeleportNoCooldown = true,
             LegacyRfAndSummonerPvpRules = true,
             AllowAncientPlusExcellent = true,
             AllowExcellentPlusSocket = true,
@@ -251,8 +250,14 @@ public sealed class R14QuirksWiringTests
         Assert.That(S6S9QuirksEvaluator.ShouldTriggerReflectRecoil("s6", policy, offCfg, now - TimeSpan.FromSeconds(1), now), Is.False);
         Assert.That(S6S9QuirksEvaluator.ShouldTriggerReflectRecoil("s6", policy, onCfg, now - TimeSpan.FromSeconds(1), now), Is.True);
 
-        Assert.That(S6S9QuirksEvaluator.CanBypassDwTeleportCooldown("s6", policy, offCfg, hasRequiredMana: true, isDestinationValid: true), Is.False);
-        Assert.That(S6S9QuirksEvaluator.CanBypassDwTeleportCooldown("s6", policy, onCfg, hasRequiredMana: true, isDestinationValid: true), Is.True);
+        Assert.That(S6S9QuirksEvaluator.EvaluateRfSkillRange("s6", policy, offCfg, 263, 4), Is.EqualTo(4));
+        Assert.That(S6S9QuirksEvaluator.EvaluateRfSkillRange("s6", policy, onCfg, 263, 4), Is.EqualTo(8));
+        Assert.That(S6S9QuirksEvaluator.EvaluateSummonerSleepPvpDuration("s6", policy, offCfg, TimeSpan.FromMilliseconds(50), TimeSpan.FromSeconds(20)), Is.EqualTo(TimeSpan.FromMilliseconds(50)));
+
+        var strictOff = ClassicQuirksEvaluator.EvaluateChaosCharmBonuses(10, true, isStrictChaosActive: false);
+        var strictOn = ClassicQuirksEvaluator.EvaluateChaosCharmBonuses(10, true, isStrictChaosActive: true);
+        Assert.That(strictOff.EffectiveProtectionCharmActive, Is.True);
+        Assert.That(strictOn.EffectiveProtectionCharmActive, Is.False);
 
         Assert.That(S6S9QuirksEvaluator.CanTradePentagram("s9", policy, offCfg, 5), Is.False);
         Assert.That(S6S9QuirksEvaluator.CanTradePentagram("s9", policy, onCfg, 5), Is.True);
