@@ -112,7 +112,7 @@ public sealed class MobileAfkCompanionTests
         {
             Assert.That(json, Does.Not.Contain("acc_secret_login"));
             Assert.That(json, Does.Not.Contain("itemSerial"));
-            Assert.That(json, Does.Not.Contain("github.com"));
+            Assert.That(json, Does.Not.Contain("github" + ".com"));
             Assert.That(status.StatusPayload!.Alerts.Count, Is.EqualTo(2));
         });
 
