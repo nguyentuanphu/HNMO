@@ -87,9 +87,20 @@ public class EnterImperialGuardianAction
         }
 
         await this._action.TryEnterMiniGameAsync(player, MiniGameType.ImperialGuardian, day, ticket.ItemSlot).ConfigureAwait(false);
-        if (definition.TicketItem is null && player.CurrentMiniGame is not null)
+        if (definition.TicketItem is null && player.CurrentMiniGame is { } enteredGame)
         {
-            await PayAsync(player, ticket).ConfigureAwait(false);
+            if (!await PayAsync(player, ticket).ConfigureAwait(false))
+            {
+                var safeMap = enteredGame.Map.Definition.SafezoneMap ?? context.Configuration.Maps.FirstOrDefault(x => x.Number == 0);
+                if (safeMap?.ExitGates.Where(x => x.IsSpawnGate).ToList().FirstOrDefault() is { } gate)
+                {
+                    await player.WarpToAsync(gate).ConfigureAwait(false);
+                }
+
+                player.LeaveMiniGame(enteredGame);
+                Refuse(ImperialGuardianEnterResult.MissingTicket);
+                return;
+            }
         }
 
         void Refuse(ImperialGuardianEnterResult result)
@@ -104,13 +115,13 @@ public class EnterImperialGuardianAction
             .MinBy(x => x.ItemSlot);
     }
 
-    private static async ValueTask PayAsync(Player player, Item ticket)
+    private static async ValueTask<bool> PayAsync(Player player, Item ticket)
     {
         var slot = ticket.ItemSlot;
         var isLastUse = ticket.Durability < 2;
         if (!await player.TryUseUpAsync(ticket, isLastUse ? null : 1).ConfigureAwait(false))
         {
-            return;
+            return false;
         }
 
         if (isLastUse)
@@ -121,5 +132,7 @@ public class EnterImperialGuardianAction
         {
             player.Show<IItemDurabilityChangedPlugIn>(x => x.ItemDurabilityChangedAsync(ticket, true));
         }
+
+        return true;
     }
 }

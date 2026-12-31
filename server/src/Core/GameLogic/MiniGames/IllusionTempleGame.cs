@@ -22,8 +22,8 @@ using HNMO.Pathfinding;
 /// <param name="gameContext">The running game.</param>
 /// <param name="random">The random source; by default the static one.</param>
 /// <remarks>
-/// As before, a player belongs to its team only as long as the connection stands: whoever comes back has no team any more.
-/// Also as before, nothing here keeps the teams from fighting during the preparation; only the barriers of the client do.
+/// A disconnected player who comes back keeps their team and skill points.
+/// Nothing here keeps the teams from fighting during the preparation; only the barriers of the client do.
 /// The doors of both places are closed in the terrain. They open when the battle begins, and the client opens its own ones by itself.
 /// </remarks>
 public class IllusionTempleGame(MiniGameDefinition definition, GameContext gameContext, IRandomizer? random = null) : HostedMiniGame(definition, gameContext)
@@ -68,8 +68,9 @@ public class IllusionTempleGame(MiniGameDefinition definition, GameContext gameC
     private readonly Lock _lock = new();
     private readonly Dictionary<Player, IllusionTempleTeam> _teams = [];
     private readonly Dictionary<Player, int> _skillPoints = [];
+    private readonly Dictionary<Guid, (IllusionTempleTeam Team, int SkillPoints)> _disconnectedMembers = [];
     private readonly Dictionary<(Player Player, short Skill), MagicEffect> _effects = [];
-    private readonly HashSet<Player> _claimed = [];
+    private readonly HashSet<Guid> _claimed = [];
     private readonly int[] _points = new int[2];
     private volatile bool _hasBattleBegun;
     private int _hasStatueRelic;
@@ -112,7 +113,7 @@ public class IllusionTempleGame(MiniGameDefinition definition, GameContext gameC
 
     /// <summary>Gets the team of a player.</summary>
     /// <param name="player">The player.</param>
-    /// <returns>The team; <c>null</c> before the beginning, and for somebody who has come back.</returns>
+    /// <returns>The team; <c>null</c> before the beginning or while disconnected.</returns>
     public IllusionTempleTeam? GetTeam(Player player)
     {
         lock (this._lock)
@@ -244,9 +245,10 @@ public class IllusionTempleGame(MiniGameDefinition definition, GameContext gameC
         }
 
         bool isFirst;
+        var characterId = GetKey(player);
         lock (this._lock)
         {
-            isFirst = this._claimed.Add(player);
+            isFirst = this._claimed.Add(characterId);
         }
 
         if (isFirst && winners.Contains(player))
@@ -293,6 +295,26 @@ public class IllusionTempleGame(MiniGameDefinition definition, GameContext gameC
 
     /// <inheritdoc />
     internal override ValueTask OnLeftAsync(Player player, Point position) => this.LoseRelicAsync(player, position);
+
+    /// <inheritdoc />
+    protected override void OnPlayerArrived(Player player)
+    {
+        base.OnPlayerArrived(player);
+        var key = GetKey(player);
+        (IllusionTempleTeam Team, int SkillPoints) saved;
+        lock (this._lock)
+        {
+            if (key == Guid.Empty || !this._disconnectedMembers.Remove(key, out saved))
+            {
+                return;
+            }
+
+            this._teams[player] = saved.Team;
+            this._skillPoints[player] = saved.SkillPoints;
+        }
+
+        ShowSkillPoints(player, saved.SkillPoints);
+    }
 
     /// <inheritdoc />
     protected override async ValueTask OnGameStartAsync(IReadOnlyCollection<Player> players)
@@ -344,13 +366,20 @@ public class IllusionTempleGame(MiniGameDefinition definition, GameContext gameC
     {
         base.OnPlayerRemoved(player);
         bool hadTeam;
+        var key = GetKey(player);
+        var canComeBack = this.CanComeBack(player);
         lock (this._lock)
         {
-            hadTeam = this._teams.Remove(player);
-            this._skillPoints.Remove(player);
-            foreach (var key in this._effects.Keys.Where(k => k.Player == player).ToList())
+            hadTeam = this._teams.Remove(player, out var team);
+            var hadPoints = this._skillPoints.Remove(player, out var points);
+            if (canComeBack && hadTeam && key != Guid.Empty)
             {
-                this._effects.Remove(key);
+                this._disconnectedMembers[key] = (team, hadPoints ? points : StartSkillPoints);
+            }
+
+            foreach (var effectKey in this._effects.Keys.Where(k => k.Player == player).ToList())
+            {
+                this._effects.Remove(effectKey);
             }
         }
 
@@ -379,6 +408,8 @@ public class IllusionTempleGame(MiniGameDefinition definition, GameContext gameC
         this.ShowToAll<IIllusionTempleScoreTableViewPlugIn>(x => x.ShowScoreTableAsync((byte)allied, (byte)illusion, rows));
         this.ShowEventState(IllusionTempleEventStatus.Ended);
     }
+
+    private static Guid GetKey(Player player) => player.SelectedCharacter?.Id ?? Guid.Empty;
 
     private static bool IsExperience(MiniGameRewardType type) => type is MiniGameRewardType.Experience or MiniGameRewardType.ExperiencePerRemainingSeconds;
 
