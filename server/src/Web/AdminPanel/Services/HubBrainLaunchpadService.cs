@@ -103,14 +103,7 @@ public sealed class HubBrainLaunchpadService
     /// <param name="mode">Raw mode.</param>
     /// <returns>Normalized mode (<c>off</c> by default).</returns>
     public static string NormalizeReputationMode(string? mode)
-    {
-        return mode?.Trim().ToLowerInvariant() switch
-        {
-            "warn_only" => "warn_only",
-            "auto_block" => "auto_block",
-            _ => "off",
-        };
-    }
+        => HNMO.GameLogic.HubBrain.HubBrainSettingsStore.NormalizeReputationMode(mode);
 
     /// <summary>Loads the persisted per-host settings (all DEFAULT OFF if absent).</summary>
     /// <returns>The host settings.</returns>
@@ -118,22 +111,17 @@ public sealed class HubBrainLaunchpadService
     {
         lock (this._gate)
         {
-            if (!File.Exists(this._settingsFilePath))
+            if (!HNMO.GameLogic.HubBrain.HubBrainSettingsStore.TryLoad(this._settingsFilePath, out var loaded))
             {
                 return new HubBrainHostSettings();
             }
 
-            try
+            return new HubBrainHostSettings
             {
-                var json = File.ReadAllText(this._settingsFilePath);
-                var parsed = JsonSerializer.Deserialize<HubBrainHostSettings>(json, JsonOptions) ?? new HubBrainHostSettings();
-                parsed.ReputationFeedMode = NormalizeReputationMode(parsed.ReputationFeedMode);
-                return parsed;
-            }
-            catch
-            {
-                return new HubBrainHostSettings();
-            }
+                DirectoryOptIn = loaded.DirectoryOptIn,
+                HolidayOptIn = loaded.HolidayOptIn,
+                ReputationFeedMode = loaded.ReputationFeedMode,
+            };
         }
     }
 
@@ -142,22 +130,16 @@ public sealed class HubBrainLaunchpadService
     public void SaveSettings(HubBrainHostSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        var normalized = new HubBrainHostSettings
-        {
-            DirectoryOptIn = settings.DirectoryOptIn,
-            HolidayOptIn = settings.HolidayOptIn,
-            ReputationFeedMode = NormalizeReputationMode(settings.ReputationFeedMode),
-        };
-
         lock (this._gate)
         {
-            var dir = Path.GetDirectoryName(this._settingsFilePath);
-            if (!string.IsNullOrWhiteSpace(dir))
-            {
-                Directory.CreateDirectory(dir);
-            }
-
-            File.WriteAllText(this._settingsFilePath, JsonSerializer.Serialize(normalized, JsonOptions));
+            HNMO.GameLogic.HubBrain.HubBrainSettingsStore.Save(
+                this._settingsFilePath,
+                new HNMO.GameLogic.HubBrain.HubBrainSettingsStore.HubBrainHostSettings
+                {
+                    DirectoryOptIn = settings.DirectoryOptIn,
+                    HolidayOptIn = settings.HolidayOptIn,
+                    ReputationFeedMode = settings.ReputationFeedMode,
+                });
         }
     }
 

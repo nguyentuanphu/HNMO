@@ -64,16 +64,20 @@ public static partial class DeveloperHub
             return (false, string.Empty, string.Empty);
         }
 
+        var brainOptIn = HNMO.GameLogic.HubBrain.HubBrainSettingsStore.TryLoad(
+            HNMO.GameLogic.HubBrain.HubBrainSettingsStore.ResolvePathNextToStateFile(hnmoStateFilePath),
+            out var brain) && brain.DirectoryOptIn;
+
         try
         {
             var stored = HnmoStateStore.OpenShared(hnmoStateFilePath)?.ReadSection<PhoneReachSettingsRecord>(PhoneReachSection, DirectoryJsonOptions);
             return stored is null
-                ? (false, string.Empty, string.Empty)
-                : (stored.PublicDirectoryOptIn, stored.TunnelUrl?.Trim() ?? string.Empty, stored.PublicDirectoryLabel?.Trim() ?? string.Empty);
+                ? (brainOptIn, string.Empty, string.Empty)
+                : (stored.PublicDirectoryOptIn || brainOptIn, stored.TunnelUrl?.Trim() ?? string.Empty, stored.PublicDirectoryLabel?.Trim() ?? string.Empty);
         }
         catch (Exception ex) when (ex is System.IO.IOException or JsonException or System.IO.InvalidDataException or UnauthorizedAccessException)
         {
-            return (false, string.Empty, string.Empty);
+            return (brainOptIn, string.Empty, string.Empty);
         }
     }
 
@@ -87,7 +91,15 @@ public static partial class DeveloperHub
     /// <returns><c>false</c>, when the choice isn't known.</returns>
     public static bool TryReadDirectoryOptIn(string? hnmoStateFilePath, out (bool OptIn, string TunnelUrl, string Label) settings)
     {
+        var brainOk = HNMO.GameLogic.HubBrain.HubBrainSettingsStore.TryLoad(
+            HNMO.GameLogic.HubBrain.HubBrainSettingsStore.ResolvePathNextToStateFile(hnmoStateFilePath),
+            out var brain);
         settings = ReadDirectoryOptIn(hnmoStateFilePath);
+        if (!brainOk && !settings.OptIn)
+        {
+            return false;
+        }
+
         if (settings.OptIn || HnmoStateStore.ResolveSharedStateFilePath(hnmoStateFilePath) is not { } file || !System.IO.File.Exists(file))
         {
             return true;
