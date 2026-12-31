@@ -229,6 +229,11 @@ public sealed class DismantleChatCommandPlugIn : ChatCommandPlugInBase<Dismantle
         var confirmKey = (charId, slot, item.GetId());
         if (!PendingConfirmations.TryGetValue(confirmKey, out var expiresAt) || now > expiresAt)
         {
+            foreach (var stale in PendingConfirmations.Where(kv => kv.Value < now).Select(kv => kv.Key).ToList())
+            {
+                PendingConfirmations.TryRemove(stale, out _);
+            }
+
             PendingConfirmations[confirmKey] = now + ConfirmWindow;
             var itemName = item.Definition?.Name.ToString() ?? "Item";
             var optParts = new List<string>();
