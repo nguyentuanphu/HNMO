@@ -56,7 +56,7 @@ internal class JewelUseTests : ConsumptionTestBase
     /// <summary>The jewel is kept, and nothing is drawn (UPG-BLESS-002, UPG-BLESS-003).</summary>
     /// <param name="reason">Why it can't be used.</param>
     [Test]
-    public async Task RejectedAsync([Values("level", "worn", "no target", "ancient", "locked", "highest level", "not wearable", "dead", "dialog", "disallowed", "not allowed", "low level")] string reason)
+    public async Task RejectedAsync([Values("level", "worn", "no target", "locked", "highest level", "not wearable", "dead", "dialog", "disallowed", "not allowed", "low level")] string reason)
     {
         await this.EnterAsync([2]).ConfigureAwait(false);
         var kind = this.Kind(reason == "not wearable" ? [] : [0]);

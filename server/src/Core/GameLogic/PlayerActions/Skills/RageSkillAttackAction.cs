@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.PlayerActions.Skills;
 
+using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Skills;
 using HNMO.GameLogic.Views.World;
 using HNMO.Pathfinding;
@@ -84,7 +85,8 @@ public class RageSkillAttackAction
         var isCombo = player.RegisterForCombo(entry);
         await player.InvokeViewPlugInAsync<IShowRageAttackRangePlugIn>(x => x.ShowRageAttackRangeAsync(skillId, targets)).ConfigureAwait(false);
 
-        if (player.SkillList?.GetAttackSkill(entry) is not { } attack)
+        if (skill.SkillType == SkillType.AreaSkillExplicitHits
+            || player.SkillList?.GetAttackSkill(entry) is not { } attack)
         {
             return;
         }

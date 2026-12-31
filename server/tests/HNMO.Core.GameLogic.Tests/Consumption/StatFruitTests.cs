@@ -67,11 +67,11 @@ internal class StatFruitTests
     [Test]
     public void AddingCanFail()
     {
-        var failed = new ScriptedRandomSource(51);
+        var failed = new ScriptedRandomSource(50);
         Assert.That(StatFruit.Add(126, 127, failed), Is.EqualTo((Failed, 0)));
         Assert.That(failed.Draws, Is.EqualTo(new[] { "int 0..100" }));
 
-        var succeeded = new ScriptedRandomSource(50, 100);
+        var succeeded = new ScriptedRandomSource(49, 100);
         Assert.That(StatFruit.Add(126, 127, succeeded), Is.EqualTo((Succeeded, 1)));
         Assert.That(succeeded.Draws, Is.EqualTo(new[] { "int 0..100", "int 0..101" }));
 

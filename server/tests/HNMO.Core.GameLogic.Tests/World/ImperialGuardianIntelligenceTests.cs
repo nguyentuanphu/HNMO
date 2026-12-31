@@ -38,9 +38,9 @@ internal class ImperialGuardianIntelligenceTests : MiniGameRunTestBase
     /// <param name="roll">The random number.</param>
     /// <param name="choice">Which skill is drawn.</param>
     /// <param name="skill">The skill; <c>null</c> for the usual attack.</param>
-    [TestCase(30, 30, 0, 57)]
-    [TestCase(30, 30, 1, 58)]
-    [TestCase(30, 31, 0, null)]
+    [TestCase(30, 29, 0, 57)]
+    [TestCase(30, 29, 1, 58)]
+    [TestCase(30, 30, 0, null)]
     [TestCase(0, 0, 0, null)]
     [TestCase(100, 99, 1, 58)]
     public async Task ChanceAsync(int chance, int roll, int choice, int? skill)
@@ -97,8 +97,8 @@ internal class ImperialGuardianIntelligenceTests : MiniGameRunTestBase
     /// <param name="roll">The random number.</param>
     /// <param name="isStunned">Whether the player is stunned.</param>
     /// <param name="isEffectThere">Whether the data has the effect.</param>
-    [TestCase(10, 10, true)]
-    [TestCase(10, 11, false)]
+    [TestCase(10, 9, true)]
+    [TestCase(10, 10, false)]
     [TestCase(0, 0, false)]
     [TestCase(10, 0, false, false)]
     public async Task StunAsync(int chance, int roll, bool isStunned, bool isEffectThere = true)

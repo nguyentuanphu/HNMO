@@ -259,7 +259,7 @@ public class SavingTests
     [TestCase(1, true, 1, false)]
     public async Task SaveIsTriedAgainAsync(int failures, bool isEdit, int expectedAttempts, bool isSaved)
     {
-        var interceptor = new FailingInterceptor(failures, () => new InvalidOperationException("text"));
+        var interceptor = new FailingInterceptor(failures, () => new DbUpdateConcurrencyException("conflict"));
         using var context = this.OpenAccounts(interceptor);
         if (isEdit)
         {
@@ -274,7 +274,7 @@ public class SavingTests
         }
         else
         {
-            Assert.That(async () => await context.SaveChangesAsync().ConfigureAwait(false), Throws.InvalidOperationException);
+            Assert.That(async () => await context.SaveChangesAsync().ConfigureAwait(false), Throws.InstanceOf<DbUpdateConcurrencyException>());
         }
 
         Assert.That(interceptor.Attempts, Is.EqualTo(expectedAttempts));

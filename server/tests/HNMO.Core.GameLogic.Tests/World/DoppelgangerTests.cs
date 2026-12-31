@@ -596,7 +596,7 @@ internal class DoppelgangerTests : MiniGameRunTestBase
     [TestCase(1.15, 0.7, 2)]
     [TestCase(1.35, 0.61, 3)]
     [TestCase(0.35, 0.7, 1)]
-    [TestCase(0.35, 0.71, 0)]
+    [TestCase(0.35, 0.71, 1)] // Item 11: rate < 1 never removes guaranteed (Chance = 1) chest drops.
     public async Task RatesAsync(double rate, double chance, int expected)
     {
         // The larger one of the event and the happy hour counts, so the whole is twice the rate of the server.

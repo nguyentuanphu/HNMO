@@ -19,8 +19,8 @@ using Model = HNMO.Persistence.BasicModel;
 [TestFixture]
 internal class ChaosCastleTests : MiniGameRunTestBase
 {
-    private const int Calm = 50;
-    private const int Blast = 51;
+    private const int Calm = 49;
+    private const int Blast = 50;
     private static readonly Point Middle = new(33, 91);
     private TestRandom _random = null!;
 

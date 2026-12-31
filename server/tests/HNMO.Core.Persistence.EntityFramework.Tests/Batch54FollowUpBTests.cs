@@ -289,8 +289,13 @@ internal sealed class Batch54FollowUpBTests
         var inventory = ctx.CreateNew<Stored.ItemStorage>();
         inventory.Money = 100_000;
 
+        var characterClass = ctx.CreateNew<Stored.CharacterClass>();
+        characterClass.Number = 0;
+        characterClass.Name = "Dark Wizard";
+
         var character = ctx.CreateNew<Stored.Character>();
         character.Name = "MixEf54";
+        character.CharacterClass = characterClass;
         character.Inventory = inventory;
         account.Characters.Add(character);
 
