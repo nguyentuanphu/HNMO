@@ -7,6 +7,7 @@ namespace HNMO.Tests;
 using System.IO;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
@@ -70,23 +71,23 @@ public class EventRewardsAndEntriesTests
         });
     }
 
-    /// <summary>Point 6: Verify Imperial Guardian fallback ticket path runs inside persistence lock, consumes before entry, and refunds on failed entry.</summary>
+    /// <summary>Point 6: Verify Imperial Guardian fallback ticket path runs inside persistence lock, enters first, and only consumes when entry succeeds.</summary>
     [Test]
-    public void ImperialGuardian_FallbackTicketConsumedBeforeEntryAndRefundedOnFailure()
+    public void ImperialGuardian_FallbackTicketConsumedOnlyAfterSuccessfulEntryInsideLock()
     {
         var path = FindRepoFile("server", "src", "GameLogic", "PlayerActions", "MiniGames", "EnterImperialGuardianAction.cs");
         var src = File.ReadAllText(path);
         var lockIdx = src.IndexOf("RunPersistenceExclusiveAsync", StringComparison.Ordinal);
-        var useIdx = src.IndexOf("MiniGameTickets.UseAsync(player, currentTicket)", StringComparison.Ordinal);
         var enterIdx = src.IndexOf("TryEnterMiniGameAsync(player, MiniGameType.ImperialGuardian, day, UndefinedTicketSlot)", StringComparison.Ordinal);
-        var refundIdx = src.IndexOf("currentTicket.Durability = previousDurability", StringComparison.Ordinal);
+        var checkIdx = src.IndexOf("if (player.CurrentMiniGame is ImperialGuardianContext)", StringComparison.Ordinal);
+        var useIdx = src.IndexOf("MiniGameTickets.UseAsync(player, currentTicket)", StringComparison.Ordinal);
 
         Assert.Multiple(() =>
         {
             Assert.That(lockIdx, Is.GreaterThan(0));
-            Assert.That(useIdx, Is.GreaterThan(lockIdx));
-            Assert.That(enterIdx, Is.GreaterThan(useIdx), "Fallback ticket must be consumed before entering.");
-            Assert.That(refundIdx, Is.GreaterThan(enterIdx), "Fallback ticket must be refunded if entry fails.");
+            Assert.That(enterIdx, Is.GreaterThan(lockIdx));
+            Assert.That(checkIdx, Is.GreaterThan(enterIdx));
+            Assert.That(useIdx, Is.GreaterThan(checkIdx), "Fallback ticket must only be consumed after entry succeeds inside the lock.");
         });
     }
 
@@ -119,6 +120,7 @@ public class EventRewardsAndEntriesTests
             .SetValue(context, siegeData);
 
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        player.GameContext.Configuration.MaximumInventoryMoney = 2_000_000_000;
         player.SelectedCharacter!.Inventory!.Money = 2_000_000_000 - 10;
         var beforeMoney = player.Money;
 
@@ -129,6 +131,43 @@ public class EventRewardsAndEntriesTests
             Assert.That(ok, Is.False);
             Assert.That(siegeData.TributeMoney, Is.EqualTo(500_000));
             Assert.That(player.Money, Is.EqualTo(beforeMoney));
+        });
+    }
+
+    /// <summary>Point 8: A refused tribute save must revert both SiegeData and persistentData and detach persistentData from the player context.</summary>
+    [Test]
+    public async ValueTask CastleSiege_TributeWithdrawRevertsPersistentRowAndDetachesAsync()
+    {
+        var context = (CastleSiegeContext)RuntimeHelpers.GetUninitializedObject(typeof(CastleSiegeContext));
+        var siegeData = new BasicModel.CastleSiegeData { TributeMoney = 500_000 };
+        typeof(CastleSiegeContext).GetProperty(nameof(CastleSiegeContext.SiegeData))!
+            .SetValue(context, siegeData);
+
+        var persistentRow = new BasicModel.CastleSiegeData { TributeMoney = 500_000 };
+        var playerContext = new Mock<HNMO.Persistence.IPlayerContext>();
+        playerContext
+            .Setup(c => c.GetByIdAsync<CastleSiegeData>(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(persistentRow);
+        playerContext
+            .Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("simulated refused save"));
+        playerContext.Setup(c => c.Detach(It.IsAny<object>())).Returns(true);
+
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        player.GameContext.Configuration.MaximumInventoryMoney = 2_000_000_000;
+        var persistenceField = typeof(Player).GetField("<PersistenceContext>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? typeof(Player).GetField("_persistenceContext", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        persistenceField.SetValue(player, playerContext.Object);
+
+        Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await context.TryWithdrawTributeAtomicallyAsync(player, 100_000).ConfigureAwait(false));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(siegeData.TributeMoney, Is.EqualTo(500_000));
+            Assert.That(persistentRow.TributeMoney, Is.EqualTo(500_000));
+            Assert.That(player.Money, Is.EqualTo(0));
+            playerContext.Verify(c => c.Detach(persistentRow), Times.Once);
         });
     }
 

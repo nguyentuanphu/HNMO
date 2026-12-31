@@ -440,16 +440,19 @@ public class CastleSiegeContext : IEventStateProvider
             return false;
         }
 
-        this.SiegeData.TributeMoney -= amount;
+        var previousTributeMoney = this.SiegeData.TributeMoney;
+        CastleSiegeData? persistentData = null;
+        this.SiegeData.TributeMoney = previousTributeMoney - amount;
         this.IsEconomyPersistencePending = false;
         try
         {
-            var persistentData = await player.PersistenceContext.GetByIdAsync<CastleSiegeData>(this.SiegeData.Id).ConfigureAwait(false)
+            persistentData = await player.PersistenceContext.GetByIdAsync<CastleSiegeData>(this.SiegeData.Id).ConfigureAwait(false)
                 ?? throw new InvalidOperationException("The persistent Castle Siege state no longer exists.");
             CopyScalarState(this.SiegeData, persistentData);
             if (!await player.SaveProgressAsync().ConfigureAwait(false))
             {
-                this.SiegeData.TributeMoney += amount;
+                this.SiegeData.TributeMoney = previousTributeMoney;
+                persistentData.TributeMoney = previousTributeMoney;
                 player.TryRemoveMoney((int)amount);
                 this.IsEconomyPersistencePending = true;
                 return false;
@@ -459,10 +462,24 @@ public class CastleSiegeContext : IEventStateProvider
         }
         catch
         {
-            this.SiegeData.TributeMoney += amount;
+            this.SiegeData.TributeMoney = previousTributeMoney;
+            if (persistentData is not null)
+            {
+                persistentData.TributeMoney = previousTributeMoney;
+            }
+
             player.TryRemoveMoney((int)amount);
             this.IsEconomyPersistencePending = true;
             throw;
+        }
+        finally
+        {
+            // Never leave CastleSiegeData attached to the player's context, otherwise later taxes saved
+            // through another context would be missed or overwritten by the player's next normal save.
+            if (persistentData is not null)
+            {
+                player.PersistenceContext.Detach(persistentData);
+            }
         }
     }
 

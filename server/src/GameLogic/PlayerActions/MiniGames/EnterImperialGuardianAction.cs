@@ -96,29 +96,12 @@ public class EnterImperialGuardianAction
                 return;
             }
 
-            var previousDurability = currentTicket.Durability;
-            var previousSlot = currentTicket.ItemSlot;
-            await MiniGameTickets.UseAsync(player, currentTicket).ConfigureAwait(false);
-            if (currentTicket.Durability >= previousDurability)
-            {
-                await ShowResultAsync(player, ImperialGuardianEnterResult.MissingTicket, day).ConfigureAwait(false);
-                return;
-            }
-
+            // Hold the player's persistence lock across entry and consumption so the fallback ticket
+            // cannot be moved/traded in between and is never deleted when entry fails.
             await this._enterAction.TryEnterMiniGameAsync(player, MiniGameType.ImperialGuardian, day, UndefinedTicketSlot).ConfigureAwait(false);
-            if (player.CurrentMiniGame is not ImperialGuardianContext)
+            if (player.CurrentMiniGame is ImperialGuardianContext)
             {
-                // Entry failed after consuming the fallback ticket: restore it so nobody loses a ticket without entering.
-                currentTicket.Durability = previousDurability;
-                if (player.Inventory is { } inventory && !inventory.Items.Contains(currentTicket))
-                {
-                    await inventory.AddItemAsync(previousSlot, currentTicket).ConfigureAwait(false);
-                }
-                else
-                {
-                    await player.InvokeViewPlugInAsync<HNMO.GameLogic.Views.Inventory.IItemDurabilityChangedPlugIn>(
-                        p => p.ItemDurabilityChangedAsync(currentTicket, false)).ConfigureAwait(false);
-                }
+                await MiniGameTickets.UseAsync(player, currentTicket).ConfigureAwait(false);
             }
         }).ConfigureAwait(false);
     }
