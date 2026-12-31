@@ -20,12 +20,16 @@ TEST_CASE("Startup error dialogs provide clear EN and VI guidance for same-folde
     const auto sameEn = BuildSameFolderIntegrityDialog(false);
     CHECK(sameEn.kind == StartupDialogKind::SameFolderServerConflict);
     CHECK(sameEn.message.find("Client integrity verification failed") != std::string::npos);
+    CHECK(sameEn.message.find("Server") == std::string::npos);
     CHECK(sameEn.recoveryHint.find("separate clean folder") != std::string::npos);
+    CHECK(sameEn.recoveryHint.find("Server") == std::string::npos);
 
     const auto sameVi = BuildSameFolderIntegrityDialog(true);
     CHECK(sameVi.kind == StartupDialogKind::SameFolderServerConflict);
     CHECK(sameVi.message.find("Client integrity verification failed") != std::string::npos);
+    CHECK(sameVi.message.find("Server") == std::string::npos);
     CHECK(sameVi.recoveryHint.find("thư mục riêng") != std::string::npos);
+    CHECK(sameVi.recoveryHint.find("Server") == std::string::npos);
 
     const auto gpuEn = BuildOfficeGpuFallbackDialog("WGL 3.3 missing", false);
     CHECK(gpuEn.kind == StartupDialogKind::OfficeGpuFallback);
