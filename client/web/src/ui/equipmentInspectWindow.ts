@@ -100,13 +100,19 @@ export class EquipmentInspectWindow {
         this.privacyLoaded = true;
       }
 
-      if (inspectRes.status === 404 || inspectRes.status === 502 || inspectRes.status === 503) {
+      if (inspectRes.status === 404) {
         this.switchEnabled = false;
         this.lastResponse = null;
         this.errorText = lang === 'vi'
-          ? 'Máy chủ chưa bật cổng xem trang bị.'
-          : 'Equipment inspect endpoint is not available on this realm.';
+          ? 'Season này chưa mở xem trang bị.'
+          : 'Looking at equipment is not open in this season.';
         this.options.onUnavailable?.('missing_endpoint');
+      } else if (inspectRes.status === 502 || inspectRes.status === 503) {
+        this.switchEnabled = true;
+        this.lastResponse = null;
+        this.errorText = lang === 'vi'
+          ? 'Chưa tải được trang bị, hãy thử lại.'
+          : "Couldn't load the equipment. Try again.";
       } else if (inspectRes.status === 403) {
         this.switchEnabled = false;
         this.lastResponse = { schemaVersion: 1, status: 'feature_disabled', message: null, character: null, slots: [] };
@@ -129,8 +135,8 @@ export class EquipmentInspectWindow {
       }
     } catch {
       this.errorText = lang === 'vi'
-        ? 'Không thể tải trang bị từ máy chủ.'
-        : 'Could not load equipment from server.';
+        ? 'Chưa tải được trang bị, hãy thử lại.'
+        : "Couldn't load the equipment. Try again.";
     } finally {
       this.loading = false;
       this.render();

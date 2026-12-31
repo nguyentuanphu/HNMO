@@ -266,7 +266,7 @@ export class TimetableWindow {
 
     const s = this.state;
     if (!s) {
-      body.append(loadingLine(el('p', L('Loading timetable from server...', 'Đang tải bảng lịch từ máy chủ...'), 'hnmo-muted')));
+      body.append(loadingLine(el('p', L('Loading timetable...', 'Đang tải lịch...'), 'hnmo-muted')));
       return;
     }
 
@@ -275,8 +275,8 @@ export class TimetableWindow {
         el(
           'p',
           L(
-            'The Event & Boss Timetable feature is currently turned off by the server administrator.',
-            'Tính năng Bảng lịch sự kiện & Boss hiện đang tắt trên máy chủ.',
+            'Event & Boss Timetable is not enabled by the host.',
+            'Host chưa mở lịch sự kiện.',
           ),
           'hnmo-muted',
         ),
@@ -387,6 +387,8 @@ export class TimetableWindow {
           alignItems: 'center',
           gap: '4px',
           marginTop: '6px',
+          maxWidth: '100%',
+          boxSizing: 'border-box',
         });
         remindRow.append(el('span', L('Remind:', 'Nhắc:'), 'hnmo-muted'));
         for (const mins of REMINDER_PRESET_MINUTES) {
@@ -398,6 +400,7 @@ export class TimetableWindow {
             armed ? 'hnmo-btn hnmo-btn-primary' : 'hnmo-btn',
           );
           btn.type = 'button';
+          btn.style.flex = '0 0 auto';
           btn.setAttribute('aria-pressed', armed ? 'true' : 'false');
           btn.addEventListener('click', () => this.toggleReminder(entry, mins));
           remindRow.append(btn);
