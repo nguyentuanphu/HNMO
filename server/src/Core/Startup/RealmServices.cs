@@ -251,6 +251,7 @@ public static class RealmServices
             return outbox;
         });
         services.TryAddSingleton<HnmoFeatureStateCache>();
+        services.TryAddSingleton(x => new HNMO.GameLogic.MiniGames.MiniGameRefundStore(x.GetRequiredService<IHnmoStateStore>(), HnmoSaveFolder.DefaultStateFileName));
         services.TryAddSingleton(x => new ArenaBattleService(x.GetRequiredService<IHnmoStateStore>()));
         services.TryAddSingleton<ILoginRules>(x =>
         {

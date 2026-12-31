@@ -12,6 +12,7 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.PlugIns.ExtraEventPrizes;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.GameLogic.Views.MiniGames;
@@ -408,6 +409,18 @@ public class IllusionTempleGame(MiniGameDefinition definition, GameContext gameC
         Volatile.Write(ref this._winners, winners);
         this.ShowToAll<IIllusionTempleScoreTableViewPlugIn>(x => x.ShowScoreTableAsync((byte)allied, (byte)illusion, rows));
         this.ShowEventState(IllusionTempleEventStatus.Ended);
+        foreach (var player in winners)
+        {
+            if (player.SelectedCharacter is not { } character)
+            {
+                continue;
+            }
+
+            await ExtraEventPrizesPlugIn.TryAwardAsync(
+                player,
+                ExtraEventPrizeKind.IllusionTemple,
+                $"extraprize:IllusionTemple:{this.RefundInstanceId:N}:{character.Id:N}").ConfigureAwait(false);
+        }
     }
 
     private static Guid GetKey(Player player) => player.SelectedCharacter?.Id ?? Guid.Empty;

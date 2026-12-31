@@ -26,6 +26,37 @@ internal enum CoinGrantOutcome
     Failed,
 }
 
+/// <summary>Detailed outcome of attempting to grant a reward bundle of Zen, coins, and items.</summary>
+internal enum RewardGrantOutcome
+{
+    /// <summary>Every component was granted and persisted.</summary>
+    Granted,
+
+    /// <summary>The bundle configuration or item definitions were invalid.</summary>
+    InvalidConfig,
+
+    /// <summary>The recipient inventory did not have enough space for all items together.</summary>
+    InventoryFull,
+
+    /// <summary>Adding the Zen reward would exceed the configured inventory Zen limit.</summary>
+    ZenLimit,
+
+    /// <summary>Adding the coin reward would overflow the account coin balance.</summary>
+    CoinLimit,
+
+    /// <summary>A coin grant with the same unique reference already existed.</summary>
+    CoinAlreadyGranted,
+
+    /// <summary>The recipient cannot receive coins (missing account, saves disabled, or invalid currency).</summary>
+    CannotReceiveCoins,
+
+    /// <summary>Saving failed cleanly and all in-memory mutations were rolled back.</summary>
+    SaveFailed,
+
+    /// <summary>Saving returned an unknown outcome; state may already have been persisted.</summary>
+    SaveUnknown,
+}
+
 /// <summary>Shared helpers for granting HNMO Zen, coin grants (unique-reference), and item rewards plus time zone resolution.</summary>
 internal static class HnmoRewardHelper
 {
@@ -192,8 +223,8 @@ internal static class HnmoRewardHelper
         IEnumerable<HnmoRewardItemConfig>? items,
         string? coinReference = null)
     {
-        var (ok, _) = await ValidateBundleAsync(player, zen, coins, coinType, items, coinReference).ConfigureAwait(false);
-        return ok;
+        var (failure, _) = await ValidateBundleAsync(player, zen, coins, coinType, items, coinReference).ConfigureAwait(false);
+        return failure == RewardGrantOutcome.Granted;
     }
 
     /// <summary>Grants Zen, unique-reference coin grants, and items atomically (all-or-nothing).</summary>
@@ -205,7 +236,26 @@ internal static class HnmoRewardHelper
     /// <param name="coinReference">Optional unique reference for the coin grant.</param>
     /// <param name="coinReason">Optional reason stored on the coin grant.</param>
     /// <returns><c>true</c> when every item, Zen, and coin reward was persisted; <c>false</c> otherwise with full rollback.</returns>
-    public static ValueTask<bool> TryGrantRewardsAsync(
+    public static async ValueTask<bool> TryGrantRewardsAsync(
+        Player player,
+        int zen,
+        int coins,
+        CashShopCoinType coinType,
+        IEnumerable<HnmoRewardItemConfig>? items,
+        string? coinReference = null,
+        string? coinReason = null)
+        => await TryGrantRewardsDetailedAsync(player, zen, coins, coinType, items, coinReference, coinReason).ConfigureAwait(false) == RewardGrantOutcome.Granted;
+
+    /// <summary>Grants Zen, unique-reference coin grants, and items atomically, returning the specific failure reason when rejected.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="zen">Zen amount to add.</param>
+    /// <param name="coins">Coin amount to add.</param>
+    /// <param name="coinType">Currency type.</param>
+    /// <param name="items">Configured item rewards.</param>
+    /// <param name="coinReference">Optional unique reference for the coin grant.</param>
+    /// <param name="coinReason">Optional reason stored on the coin grant.</param>
+    /// <returns>The detailed <see cref="RewardGrantOutcome"/>.</returns>
+    public static ValueTask<RewardGrantOutcome> TryGrantRewardsDetailedAsync(
         Player player,
         int zen,
         int coins,
@@ -215,15 +265,15 @@ internal static class HnmoRewardHelper
         string? coinReason = null)
         => player.RunPersistenceExclusiveAsync(async () =>
         {
-            var (valid, builtItems) = await ValidateBundleAsync(player, zen, coins, coinType, items, coinReference).ConfigureAwait(false);
-            if (!valid)
+            var (validationOutcome, builtItems) = await ValidateBundleAsync(player, zen, coins, coinType, items, coinReference).ConfigureAwait(false);
+            if (validationOutcome != RewardGrantOutcome.Granted)
             {
-                return false;
+                return validationOutcome;
             }
 
             if (builtItems.Count == 0 && zen == 0 && coins == 0)
             {
-                return true;
+                return RewardGrantOutcome.Granted;
             }
 
             var addedItems = new List<Item>();
@@ -231,7 +281,7 @@ internal static class HnmoRewardHelper
             {
                 if (player.Inventory is not { } inventory)
                 {
-                    return false;
+                    return RewardGrantOutcome.InventoryFull;
                 }
 
                 foreach (var built in builtItems)
@@ -241,7 +291,7 @@ internal static class HnmoRewardHelper
                     {
                         await player.PersistenceContext.DeleteAsync(stored).ConfigureAwait(false);
                         await RollbackAddedItemsAsync(player, inventory, addedItems).ConfigureAwait(false);
-                        return false;
+                        return RewardGrantOutcome.InventoryFull;
                     }
 
                     addedItems.Add(stored);
@@ -258,7 +308,7 @@ internal static class HnmoRewardHelper
                         await RollbackAddedItemsAsync(player, inv, addedItems).ConfigureAwait(false);
                     }
 
-                    return false;
+                    return RewardGrantOutcome.ZenLimit;
                 }
 
                 addedZen = true;
@@ -293,9 +343,11 @@ internal static class HnmoRewardHelper
                         {
                             await RollbackAddedItemsAsync(player, inv, addedItems).ConfigureAwait(false);
                         }
+
+                        return RewardGrantOutcome.SaveFailed;
                     }
 
-                    return false;
+                    return RewardGrantOutcome.SaveUnknown;
                 }
             }
             else
@@ -314,9 +366,11 @@ internal static class HnmoRewardHelper
                         {
                             await RollbackAddedItemsAsync(player, inv, addedItems).ConfigureAwait(false);
                         }
+
+                        return RewardGrantOutcome.SaveFailed;
                     }
 
-                    return false;
+                    return RewardGrantOutcome.SaveUnknown;
                 }
             }
 
@@ -326,7 +380,7 @@ internal static class HnmoRewardHelper
                 ItemExpirySender.QueueItemExpiry(player, stored);
             }
 
-            return true;
+            return RewardGrantOutcome.Granted;
         });
 
     /// <summary>Converts a <see cref="CashShopCoinType"/> to client protocol name.</summary>
@@ -339,7 +393,7 @@ internal static class HnmoRewardHelper
         _ => "GoblinPoints",
     };
 
-    private static async ValueTask<(bool Valid, List<TemporaryItem> BuiltItems)> ValidateBundleAsync(
+    private static async ValueTask<(RewardGrantOutcome Outcome, List<TemporaryItem> BuiltItems)> ValidateBundleAsync(
         Player player,
         int zen,
         int coins,
@@ -350,7 +404,7 @@ internal static class HnmoRewardHelper
         var builtItems = new List<TemporaryItem>();
         if (zen < 0 || coins < 0)
         {
-            return (false, builtItems);
+            return (RewardGrantOutcome.InvalidConfig, builtItems);
         }
 
         if (zen > 0)
@@ -360,7 +414,7 @@ internal static class HnmoRewardHelper
                 : int.MaxValue;
             if ((long)player.Money + zen > maxZen)
             {
-                return (false, builtItems);
+                return (RewardGrantOutcome.ZenLimit, builtItems);
             }
         }
 
@@ -368,18 +422,18 @@ internal static class HnmoRewardHelper
         {
             if (player.Account is not { } account || player.SavesDisabled || !Enum.IsDefined(coinType))
             {
-                return (false, builtItems);
+                return (RewardGrantOutcome.CannotReceiveCoins, builtItems);
             }
 
             if ((long)account.GetCoins(coinType) + coins > int.MaxValue)
             {
-                return (false, builtItems);
+                return (RewardGrantOutcome.CoinLimit, builtItems);
             }
 
             if (!string.IsNullOrWhiteSpace(coinReference)
                 && await HasCoinGrantReferenceAsync(player, account.GetAccountId(), coinReference.Trim()).ConfigureAwait(false))
             {
-                return (false, builtItems);
+                return (RewardGrantOutcome.CoinAlreadyGranted, builtItems);
             }
         }
 
@@ -388,7 +442,7 @@ internal static class HnmoRewardHelper
         {
             if (entry.Number < 0)
             {
-                return (false, builtItems);
+                return (RewardGrantOutcome.InvalidConfig, builtItems);
             }
 
             var spec = new ItemSpecification(
@@ -401,7 +455,7 @@ internal static class HnmoRewardHelper
                 (byte)Math.Clamp(entry.ExcellentOptions, 0, byte.MaxValue));
             if (GameMasterItemFactory.FindDefinition(player.GameContext, spec) is not { } definition)
             {
-                return (false, builtItems);
+                return (RewardGrantOutcome.InvalidConfig, builtItems);
             }
 
             var sample = GameMasterItemFactory.CreateNewItem(player.GameContext, definition, spec);
@@ -437,16 +491,16 @@ internal static class HnmoRewardHelper
         {
             if (player.Inventory is not { } inventory)
             {
-                return (false, builtItems);
+                return (RewardGrantOutcome.InventoryFull, builtItems);
             }
 
             if (!await AllItemsFitTogetherAsync(inventory, builtItems).ConfigureAwait(false))
             {
-                return (false, builtItems);
+                return (RewardGrantOutcome.InventoryFull, builtItems);
             }
         }
 
-        return (true, builtItems);
+        return (RewardGrantOutcome.Granted, builtItems);
     }
 
     private static async ValueTask<bool> AllItemsFitTogetherAsync(IInventoryStorage inventory, IReadOnlyList<TemporaryItem> builtItems)

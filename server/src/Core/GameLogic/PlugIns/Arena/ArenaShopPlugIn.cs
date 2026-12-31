@@ -275,16 +275,33 @@ public class ArenaShopPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<Arena
 
             await player.PersistenceContext.DeleteAsync(created).ConfigureAwait(false);
             player.ShowMessage(() => player.GetText("Could not save the item. Your Honor Points are held for automatic refund.", "Không thể lưu vật phẩm. Điểm Vinh Dự đang được giữ để hoàn lại tự động."));
-            return (false, "saveFailed");
+            return (false, "savePending");
         }
 
         if (!saved)
         {
             await player.Inventory.RemoveItemAsync(created).ConfigureAwait(false);
             await player.PersistenceContext.DeleteAsync(created).ConfigureAwait(false);
-            rankingStore.RefundPendingPurchase(referenceId, now);
-            player.ShowMessage(() => player.GetText("Could not save the item. Your Honor Points were refunded.", "Không thể lưu vật phẩm. Điểm Vinh Dự đã được hoàn lại."));
-            return (false, "saveFailed");
+            var refunded = false;
+            try
+            {
+                refunded = rankingStore.RefundPendingPurchase(referenceId, now);
+            }
+#pragma warning disable CA1031 // Leaving pending record durable for recovery refund if refund write fails.
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                player.Logger.LogError(ex, "Arena shop purchase {ReferenceId} save failed and immediate refund failed; leaving pending record for recovery refund.", referenceId);
+            }
+
+            if (refunded)
+            {
+                player.ShowMessage(() => player.GetText("Could not save the item. Your Honor Points were refunded.", "Không thể lưu vật phẩm. Điểm Vinh Dự đã được hoàn lại."));
+                return (false, "saveFailed");
+            }
+
+            player.ShowMessage(() => player.GetText("Could not save the item. Your Honor Points are held for automatic refund.", "Không thể lưu vật phẩm. Điểm Vinh Dự đang được giữ để hoàn lại tự động."));
+            return (false, "savePending");
         }
 
         rankingStore.CompletePurchase(referenceId);

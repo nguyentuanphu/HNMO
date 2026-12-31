@@ -24,7 +24,7 @@ public sealed class ArenaBattleService
     private readonly Dictionary<Player, ArenaMatch> _matchByPlayer = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<Player, ArenaMode> _queuedModeByPlayer = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<Player, int> _queuedRatingByPlayer = new(ReferenceEqualityComparer.Instance);
-    private readonly List<(ArenaMatch Match, DateTime CompletedUtc)> _pendingResults = [];
+    private readonly List<ArenaPendingMatchResult> _pendingResults = [];
 
     /// <summary>Initializes a new instance of the <see cref="ArenaBattleService"/> class.</summary>
     /// <param name="stateStore">Backing state store for ratings, Honor Points, and ledger.</param>
@@ -32,6 +32,7 @@ public sealed class ArenaBattleService
     public ArenaBattleService(IHnmoStateStore? stateStore = null, string fileName = "../save/arena.json")
     {
         this.RankingStore = new ArenaRankingStore(stateStore ?? FileHnmoStateStore.Instance, fileName);
+        this.LoadPendingResults();
     }
 
     /// <summary>Gets the ranking and Honor Points store.</summary>
@@ -321,7 +322,7 @@ public sealed class ArenaBattleService
     /// <returns>The number of pending results flushed successfully.</returns>
     public int FlushPendingResults()
     {
-        List<(ArenaMatch Match, DateTime CompletedUtc)> snapshot;
+        List<ArenaPendingMatchResult> snapshot;
         lock (this._lock)
         {
             if (this._pendingResults.Count == 0)
@@ -333,29 +334,32 @@ public sealed class ArenaBattleService
         }
 
         var flushed = 0;
-        var remaining = new List<(ArenaMatch Match, DateTime CompletedUtc)>();
+        var flushedIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var item in snapshot)
         {
             try
             {
-                _ = this.RankingStore.TryRecordMatchResult(item.Match, item.CompletedUtc);
+                _ = this.RankingStore.TryRecordPendingMatchResult(item);
+                flushedIds.Add(item.MatchId);
                 flushed++;
             }
 #pragma warning disable CA1031 // Failed writes remain queued for retry.
             catch (Exception)
 #pragma warning restore CA1031
             {
-                remaining.Add(item);
             }
         }
 
         if (flushed > 0)
         {
+            List<ArenaPendingMatchResult> toPersist;
             lock (this._lock)
             {
-                var pendingSet = remaining.Select(x => x.Match.MatchId).ToHashSet(StringComparer.Ordinal);
-                this._pendingResults.RemoveAll(x => !pendingSet.Contains(x.Match.MatchId) && snapshot.Any(s => string.Equals(s.Match.MatchId, x.Match.MatchId, StringComparison.Ordinal)));
+                this._pendingResults.RemoveAll(x => flushedIds.Contains(x.MatchId));
+                toPersist = [.. this._pendingResults];
             }
+
+            this.PersistPendingResults(toPersist);
         }
 
         return flushed;
@@ -372,13 +376,62 @@ public sealed class ArenaBattleService
         catch (Exception)
 #pragma warning restore CA1031
         {
+            List<ArenaPendingMatchResult>? toPersist = null;
             lock (this._lock)
             {
-                if (!this._pendingResults.Any(x => string.Equals(x.Match.MatchId, match.MatchId, StringComparison.Ordinal)))
+                if (!this._pendingResults.Any(x => string.Equals(x.MatchId, match.MatchId, StringComparison.Ordinal)))
                 {
-                    this._pendingResults.Add((match, completedUtc));
+                    this._pendingResults.Add(ArenaPendingMatchResult.FromMatch(match, completedUtc));
+                    toPersist = [.. this._pendingResults];
                 }
             }
+
+            if (toPersist is not null)
+            {
+                this.PersistPendingResults(toPersist);
+            }
+        }
+    }
+
+    private void LoadPendingResults()
+    {
+        try
+        {
+            var loaded = this.RankingStore.ReadPendingResults();
+            if (loaded.Count == 0)
+            {
+                return;
+            }
+
+            lock (this._lock)
+            {
+                foreach (var item in loaded)
+                {
+                    if (!string.IsNullOrWhiteSpace(item.MatchId)
+                        && !this._pendingResults.Any(x => string.Equals(x.MatchId, item.MatchId, StringComparison.Ordinal)))
+                    {
+                        this._pendingResults.Add(item);
+                    }
+                }
+            }
+        }
+#pragma warning disable CA1031 // Do not fail service construction on a transient pending-results read error.
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+        }
+    }
+
+    private void PersistPendingResults(IReadOnlyList<ArenaPendingMatchResult> snapshot)
+    {
+        try
+        {
+            this.RankingStore.SavePendingResults(snapshot);
+        }
+#pragma warning disable CA1031 // Keep pending results in memory if the secondary pending section also fails to write.
+        catch (Exception)
+#pragma warning restore CA1031
+        {
         }
     }
 

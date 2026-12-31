@@ -9,6 +9,7 @@ using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Administration;
+using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.Persistence;
@@ -44,6 +45,13 @@ public sealed class MiniGameRefundStore
         this._fileName = string.IsNullOrWhiteSpace(fileName) ? null : fileName;
         this._processToken = string.IsNullOrWhiteSpace(processToken) ? Guid.NewGuid().ToString("N") : processToken;
         this.LoadFromStore();
+    }
+
+    private enum RefundAttemptResult
+    {
+        Delivered,
+        RetryLater,
+        Unconfirmed,
     }
 
     /// <summary>Gets or creates the <see cref="MiniGameRefundStore"/> associated with <paramref name="context"/>.</summary>
@@ -243,21 +251,27 @@ public sealed class MiniGameRefundStore
             var delivered = 0;
             foreach (var record in due)
             {
-                if (record.Fee > 0 && !record.FeeRefunded)
+                if (record.Fee > 0 && !record.FeeRefunded && !record.FeeClaiming)
                 {
-                    if (await TryRefundFeeAsync(player, record, log).ConfigureAwait(false))
+                    if (this.TryClaimComponent(record.Id, isTicket: false, log))
                     {
-                        this.UpdateRecord(record.Id, r => r.FeeRefunded = true);
-                        delivered++;
+                        var outcome = await TryRefundFeeAsync(player, record, log).ConfigureAwait(false);
+                        if (this.FinalizeComponent(record.Id, isTicket: false, outcome, log))
+                        {
+                            delivered++;
+                        }
                     }
                 }
 
-                if (record.HasTicket && !record.TicketRefunded)
+                if (record.HasTicket && !record.TicketRefunded && !record.TicketClaiming)
                 {
-                    if (await TryRefundTicketAsync(player, record, log).ConfigureAwait(false))
+                    if (this.TryClaimComponent(record.Id, isTicket: true, log))
                     {
-                        this.UpdateRecord(record.Id, r => r.TicketRefunded = true);
-                        delivered++;
+                        var outcome = await TryRefundTicketAsync(player, record, log).ConfigureAwait(false);
+                        if (this.FinalizeComponent(record.Id, isTicket: true, outcome, log))
+                        {
+                            delivered++;
+                        }
                     }
                 }
             }
@@ -266,7 +280,17 @@ public sealed class MiniGameRefundStore
         });
     }
 
-    private static async ValueTask<bool> TryRefundFeeAsync(Player player, MiniGameRefundRecord record, ILogger logger)
+    /// <summary>Gets all pending records that have an in-flight or unconfirmed claim requiring reconciliation.</summary>
+    /// <returns>A snapshot of unconfirmed records.</returns>
+    public IReadOnlyList<MiniGameRefundRecord> GetUnconfirmedClaims()
+    {
+        lock (this._gate)
+        {
+            return [.. this._records.Values.Where(r => r.HasUnconfirmedClaim && !r.IsCompleted).Select(Clone)];
+        }
+    }
+
+    private static async ValueTask<RefundAttemptResult> TryRefundFeeAsync(Player player, MiniGameRefundRecord record, ILogger logger)
     {
         if (!player.TryAddMoney(record.Fee))
         {
@@ -274,27 +298,52 @@ public sealed class MiniGameRefundStore
             player.ShowMessage(() => player.GetText(
                 $"Your event entry fee ({record.Fee:N0} Zen) is waiting because your Zen is at the limit.",
                 $"Phí vào sự kiện ({record.Fee:N0} Zen) đang được giữ lại do đã đạt giới hạn Zen."));
-            return false;
+            return RefundAttemptResult.RetryLater;
         }
 
-        if (!await player.SaveProgressAsync().ConfigureAwait(false))
+        bool? saved;
+        try
+        {
+            saved = await player.LeaveIfUnknownAsync(await player.TrySaveProgressAsync().ConfigureAwait(false)).ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // Unknown save state keeps the claim marked to avoid double refunds.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            logger.LogError(ex, "The fee refund {RecordId} for player {Player} could not be confirmed; holding claim to prevent duplicate refund.", record.Id, player);
+            player.ShowMessage(() => player.GetText(
+                $"Your event entry fee refund ({record.Fee:N0} Zen) is pending confirmation.",
+                $"Việc hoàn phí sự kiện ({record.Fee:N0} Zen) đang chờ xác nhận."));
+            return RefundAttemptResult.Unconfirmed;
+        }
+
+        if (saved is null)
+        {
+            logger.LogError("The fee refund {RecordId} for player {Player} has an unknown save outcome; holding claim to prevent duplicate refund.", record.Id, player);
+            player.ShowMessage(() => player.GetText(
+                $"Your event entry fee refund ({record.Fee:N0} Zen) is pending confirmation.",
+                $"Việc hoàn phí sự kiện ({record.Fee:N0} Zen) đang chờ xác nhận."));
+            return RefundAttemptResult.Unconfirmed;
+        }
+
+        if (!saved.Value)
         {
             player.TryRemoveMoney(record.Fee);
             logger.LogWarning("The player {Player} can't get the fee of the mini game back (save failed).", player);
-            return false;
+            return RefundAttemptResult.RetryLater;
         }
 
         player.ShowMessage(() => player.GetText(
             $"Your event entry fee ({record.Fee:N0} Zen) has been refunded.",
             $"Phí vào sự kiện ({record.Fee:N0} Zen) đã được hoàn lại."));
-        return true;
+        return RefundAttemptResult.Delivered;
     }
 
-    private static async ValueTask<bool> TryRefundTicketAsync(Player player, MiniGameRefundRecord record, ILogger logger)
+    private static async ValueTask<RefundAttemptResult> TryRefundTicketAsync(Player player, MiniGameRefundRecord record, ILogger logger)
     {
         if (player.Inventory is not { } inventory)
         {
-            return false;
+            return RefundAttemptResult.RetryLater;
         }
 
         if (record.TicketWasMultiUse
@@ -307,25 +356,50 @@ public sealed class MiniGameRefundStore
             if (existing.Durability + record.TicketUses <= Math.Max(maxDurability, existing.Durability))
             {
                 existing.Durability += record.TicketUses;
-                if (!await player.SaveProgressAsync().ConfigureAwait(false))
+                bool? durabilitySaved;
+                try
+                {
+                    durabilitySaved = await player.LeaveIfUnknownAsync(await player.TrySaveProgressAsync().ConfigureAwait(false)).ConfigureAwait(false);
+                }
+#pragma warning disable CA1031 // Unknown save state keeps the claim marked to avoid double refunds.
+                catch (Exception ex)
+#pragma warning restore CA1031
+                {
+                    logger.LogError(ex, "The ticket refund {RecordId} for player {Player} could not be confirmed; holding claim to prevent duplicate refund.", record.Id, player);
+                    player.ShowMessage(() => player.GetText(
+                        "Your event ticket refund is pending confirmation.",
+                        "Việc hoàn vé sự kiện đang chờ xác nhận."));
+                    return RefundAttemptResult.Unconfirmed;
+                }
+
+                if (durabilitySaved is null)
+                {
+                    logger.LogError("The ticket refund {RecordId} for player {Player} has an unknown save outcome; holding claim to prevent duplicate refund.", record.Id, player);
+                    player.ShowMessage(() => player.GetText(
+                        "Your event ticket refund is pending confirmation.",
+                        "Việc hoàn vé sự kiện đang chờ xác nhận."));
+                    return RefundAttemptResult.Unconfirmed;
+                }
+
+                if (!durabilitySaved.Value)
                 {
                     existing.Durability -= record.TicketUses;
                     logger.LogWarning("The player {Player} can't get the ticket of the mini game back (save failed).", player);
-                    return false;
+                    return RefundAttemptResult.RetryLater;
                 }
 
                 player.Show<IItemDurabilityChangedPlugIn>(x => x.ItemDurabilityChangedAsync(existing, false));
                 player.ShowMessage(() => player.GetText(
                     "Your event ticket use has been refunded.",
                     "Lượt vé sự kiện của bạn đã được hoàn lại."));
-                return true;
+                return RefundAttemptResult.Delivered;
             }
         }
 
         if (player.GameContext.Configuration.Items.FirstOrDefault(x => x.Group == record.TicketGroup && x.Number == record.TicketNumber) is not { } definition)
         {
             logger.LogWarning("The player {Player} can't get the ticket of the mini game back (definition missing).", player);
-            return false;
+            return RefundAttemptResult.RetryLater;
         }
 
         var refunded = player.PersistenceContext.CreateNew<Item>();
@@ -349,15 +423,40 @@ public sealed class MiniGameRefundStore
                 : player.GetText(
                     "Your event ticket is waiting because your inventory is full.",
                     "Vé sự kiện của bạn đang được giữ lại do túi đồ đầy."));
-            return false;
+            return RefundAttemptResult.RetryLater;
         }
 
-        if (!await player.SaveProgressAsync().ConfigureAwait(false))
+        bool? itemSaved;
+        try
+        {
+            itemSaved = await player.LeaveIfUnknownAsync(await player.TrySaveProgressAsync().ConfigureAwait(false)).ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // Unknown save state keeps the claim marked to avoid double refunds.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            logger.LogError(ex, "The ticket refund {RecordId} for player {Player} could not be confirmed; holding claim to prevent duplicate refund.", record.Id, player);
+            player.ShowMessage(() => player.GetText(
+                record.IsReward ? "Your event reward delivery is pending confirmation." : "Your event ticket refund is pending confirmation.",
+                record.IsReward ? "Việc trao phần thưởng sự kiện đang chờ xác nhận." : "Việc hoàn vé sự kiện đang chờ xác nhận."));
+            return RefundAttemptResult.Unconfirmed;
+        }
+
+        if (itemSaved is null)
+        {
+            logger.LogError("The ticket refund {RecordId} for player {Player} has an unknown save outcome; holding claim to prevent duplicate refund.", record.Id, player);
+            player.ShowMessage(() => player.GetText(
+                record.IsReward ? "Your event reward delivery is pending confirmation." : "Your event ticket refund is pending confirmation.",
+                record.IsReward ? "Việc trao phần thưởng sự kiện đang chờ xác nhận." : "Việc hoàn vé sự kiện đang chờ xác nhận."));
+            return RefundAttemptResult.Unconfirmed;
+        }
+
+        if (!itemSaved.Value)
         {
             await inventory.RemoveItemAsync(refunded).ConfigureAwait(false);
             await player.PersistenceContext.DeleteAsync(refunded).ConfigureAwait(false);
             logger.LogWarning("The player {Player} can't get the {Kind} of the mini game back (save failed).", player, record.IsReward ? "reward" : "ticket");
-            return false;
+            return RefundAttemptResult.RetryLater;
         }
 
         player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(refunded));
@@ -369,7 +468,7 @@ public sealed class MiniGameRefundStore
             : player.GetText(
                 "Your event ticket has been refunded.",
                 "Vé sự kiện của bạn đã được hoàn lại."));
-        return true;
+        return RefundAttemptResult.Delivered;
     }
 
     private static MiniGameRefundRecord Clone(MiniGameRefundRecord r) => new()
@@ -383,6 +482,7 @@ public sealed class MiniGameRefundStore
         GameLevel = r.GameLevel,
         Fee = r.Fee,
         FeeRefunded = r.FeeRefunded,
+        FeeClaiming = r.FeeClaiming,
         TicketItemId = r.TicketItemId,
         TicketWasMultiUse = r.TicketWasMultiUse,
         TicketGroup = r.TicketGroup,
@@ -392,10 +492,122 @@ public sealed class MiniGameRefundStore
         TicketIsBound = r.TicketIsBound,
         TicketExpiresAtUtc = r.TicketExpiresAtUtc,
         TicketRefunded = r.TicketRefunded,
+        TicketClaiming = r.TicketClaiming,
         IsReward = r.IsReward,
         ReadyForRefund = r.ReadyForRefund,
         CreatedAtUtc = r.CreatedAtUtc,
     };
+
+    private bool TryClaimComponent(string id, bool isTicket, ILogger logger)
+    {
+        lock (this._gate)
+        {
+            if (!this._records.TryGetValue(id, out var record) || !record.ReadyForRefund || record.IsCompleted)
+            {
+                return false;
+            }
+
+            if (isTicket)
+            {
+                if (!record.HasTicket || record.TicketRefunded || record.TicketClaiming)
+                {
+                    return false;
+                }
+
+                record.TicketClaiming = true;
+            }
+            else
+            {
+                if (record.Fee <= 0 || record.FeeRefunded || record.FeeClaiming)
+                {
+                    return false;
+                }
+
+                record.FeeClaiming = true;
+            }
+
+            try
+            {
+                this.PersistLocked();
+                return true;
+            }
+#pragma warning disable CA1031 // Revert claim if it was never persisted so no player state is mutated.
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                if (isTicket)
+                {
+                    record.TicketClaiming = false;
+                }
+                else
+                {
+                    record.FeeClaiming = false;
+                }
+
+                logger.LogError(ex, "Could not persist refund claim for {RecordId}; skipping refund attempt.", id);
+                return false;
+            }
+        }
+    }
+
+    private bool FinalizeComponent(string id, bool isTicket, RefundAttemptResult outcome, ILogger logger)
+    {
+        if (outcome == RefundAttemptResult.Unconfirmed)
+        {
+            return false;
+        }
+
+        try
+        {
+            this.UpdateRecord(id, r =>
+            {
+                if (isTicket)
+                {
+                    r.TicketClaiming = false;
+                    if (outcome == RefundAttemptResult.Delivered)
+                    {
+                        r.TicketRefunded = true;
+                    }
+                }
+                else
+                {
+                    r.FeeClaiming = false;
+                    if (outcome == RefundAttemptResult.Delivered)
+                    {
+                        r.FeeRefunded = true;
+                    }
+                }
+            });
+        }
+#pragma warning disable CA1031 // Claim flag remains persisted so a failed commit never causes a duplicate refund.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            if (outcome == RefundAttemptResult.Delivered)
+            {
+                lock (this._gate)
+                {
+                    if (this._records.TryGetValue(id, out var record))
+                    {
+                        if (isTicket)
+                        {
+                            record.TicketClaiming = true;
+                            record.TicketRefunded = false;
+                        }
+                        else
+                        {
+                            record.FeeClaiming = true;
+                            record.FeeRefunded = false;
+                        }
+                    }
+                }
+            }
+
+            logger.LogError(ex, "Could not persist refund completion for {RecordId} (outcome {Outcome}); keeping claim held.", id, outcome);
+        }
+
+        return outcome == RefundAttemptResult.Delivered;
+    }
 
     private void UpdateRecord(string id, Action<MiniGameRefundRecord> update)
     {
@@ -406,13 +618,22 @@ public sealed class MiniGameRefundStore
                 return;
             }
 
+            var previous = Clone(record);
             update(record);
             if (record.IsCompleted)
             {
                 this._records.Remove(id);
             }
 
-            this.PersistLocked();
+            try
+            {
+                this.PersistLocked();
+            }
+            catch
+            {
+                this._records[id] = previous;
+                throw;
+            }
         }
     }
 

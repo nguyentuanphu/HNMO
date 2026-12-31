@@ -10,6 +10,7 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.ExtraEventPrizes;
 using HNMO.GameLogic.Views.MiniGames;
 using HNMO.GameLogic.Views.World;
 using HNMO.Pathfinding;
@@ -222,6 +223,13 @@ public class ImperialGuardianGame : HostedMiniGame
             var experience = this._isWon ? GetExperience(this._event, GetLevel(player), this.Day) : 0;
             await this.RunLoggedAsync(() => MiniGameRewards.GiveExperienceAsync(this.GameContext, player, experience)).ConfigureAwait(false);
             ShowResult(player, this._isWon ? ImperialGuardianResult.Success : ImperialGuardianResult.Failed, experience);
+            if (this._isWon && player.SelectedCharacter is { } character)
+            {
+                await ExtraEventPrizesPlugIn.TryAwardAsync(
+                    player,
+                    ExtraEventPrizeKind.ImperialGuardian,
+                    $"extraprize:ImperialGuardian:{this.RefundInstanceId:N}:{character.Id:N}").ConfigureAwait(false);
+            }
         }
 
         if (this._isWon)

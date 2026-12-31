@@ -12,6 +12,9 @@ public sealed class ArenaRankingStore
     /// <summary>Default section key inside the state store document.</summary>
     public const string SectionKey = "arenaRankings";
 
+    /// <summary>Section key used to persist finished match results awaiting retry after a ranking write failure.</summary>
+    public const string PendingResultsSectionKey = "arenaPendingResults";
+
     private const int EloKFactor = 32;
 
     private readonly IHnmoStateStore _stateStore;
@@ -251,6 +254,35 @@ public sealed class ArenaRankingStore
         return refunded;
     }
 
+    /// <summary>Refunds all unresolved pending purchases across all accounts (for example at server startup after an unexpected stop).</summary>
+    /// <param name="atUtc">UTC timestamp.</param>
+    /// <returns>The number of pending purchases refunded.</returns>
+    public int RefundAllPendingPurchases(DateTime atUtc)
+    {
+        var refunded = 0;
+        this.UpdateState(state =>
+        {
+            if (state.PendingPurchases.Count == 0)
+            {
+                return state;
+            }
+
+            var all = state.PendingPurchases.ToList();
+            state.PendingPurchases.Clear();
+            foreach (var pending in all)
+            {
+                var entry = GetOrCreateEntry(state, pending.LoginName, string.Empty);
+                entry.Points += pending.Price;
+                this.AppendLedger(state, pending.LoginName, pending.Price, $"arena_shop_refund:{pending.ItemKey}", ArenaMode.None, pending.ReferenceId, atUtc);
+                refunded++;
+            }
+
+            return state;
+        });
+
+        return refunded;
+    }
+
     /// <summary>Refunds Honor Points after a failed shop purchase.</summary>
     /// <param name="login">The account login name.</param>
     /// <param name="amount">Positive amount to refund.</param>
@@ -277,20 +309,34 @@ public sealed class ArenaRankingStore
             return false;
         }
 
-        var (winPoints, lossPoints) = GetPointsForMode(match.Mode);
-        var isDraw = match.IsDraw;
+        return this.TryRecordPendingMatchResult(ArenaPendingMatchResult.FromMatch(match, completedUtc));
+    }
+
+    /// <summary>Records a persisted finished Arena match snapshot if its <see cref="ArenaPendingMatchResult.MatchId"/> has not already been recorded.</summary>
+    /// <param name="result">The finished match snapshot.</param>
+    /// <returns><c>true</c> if newly recorded; <c>false</c> if invalid or already recorded.</returns>
+    public bool TryRecordPendingMatchResult(ArenaPendingMatchResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        if (string.IsNullOrWhiteSpace(result.MatchId))
+        {
+            return false;
+        }
+
+        var (winPoints, lossPoints) = GetPointsForMode(result.Mode);
+        var isDraw = result.IsDraw;
         var newlyRecorded = false;
 
         this.UpdateState(state =>
         {
-            if (state.RecordedMatchIds.Contains(match.MatchId, StringComparer.Ordinal))
+            if (state.RecordedMatchIds.Contains(result.MatchId, StringComparer.Ordinal))
             {
                 return state;
             }
 
             if (isDraw)
             {
-                foreach (var p in match.Participants)
+                foreach (var p in result.Participants)
                 {
                     if (string.IsNullOrWhiteSpace(p.LoginName))
                     {
@@ -304,8 +350,8 @@ public sealed class ArenaRankingStore
             }
             else
             {
-                var winners = match.Participants.Where(match.IsWinner).ToList();
-                var losers = match.Participants.Where(p => !match.IsWinner(p)).ToList();
+                var winners = result.Participants.Where(result.IsWinner).ToList();
+                var losers = result.Participants.Where(p => !result.IsWinner(p)).ToList();
 
                 var winnerAvgRating = winners.Count > 0
                     ? winners.Average(p => GetOrCreateEntry(state, p.LoginName, p.CharacterName).Rating)
@@ -314,7 +360,7 @@ public sealed class ArenaRankingStore
                     ? losers.Average(p => GetOrCreateEntry(state, p.LoginName, p.CharacterName).Rating)
                     : ArenaRankingEntry.DefaultRating;
 
-                foreach (var p in match.Participants)
+                foreach (var p in result.Participants)
                 {
                     if (string.IsNullOrWhiteSpace(p.LoginName))
                     {
@@ -322,7 +368,7 @@ public sealed class ArenaRankingStore
                     }
 
                     var entry = GetOrCreateEntry(state, p.LoginName, p.CharacterName);
-                    var won = match.IsWinner(p);
+                    var won = result.IsWinner(p);
                     entry.Kills += p.Kills;
                     entry.Deaths += p.Deaths;
                     if (won)
@@ -333,7 +379,7 @@ public sealed class ArenaRankingStore
                         if (winPoints > 0)
                         {
                             entry.Points += winPoints;
-                            this.AppendLedger(state, p.LoginName, winPoints, "match_win", match.Mode, match.MatchId, completedUtc);
+                            this.AppendLedger(state, p.LoginName, winPoints, "match_win", result.Mode, result.MatchId, result.CompletedUtc);
                         }
                     }
                     else
@@ -344,16 +390,16 @@ public sealed class ArenaRankingStore
                         if (lossPoints > 0 && !p.Forfeited)
                         {
                             entry.Points += lossPoints;
-                            this.AppendLedger(state, p.LoginName, lossPoints, "match_participation", match.Mode, match.MatchId, completedUtc);
+                            this.AppendLedger(state, p.LoginName, lossPoints, "match_participation", result.Mode, result.MatchId, result.CompletedUtc);
                         }
                     }
                 }
 
-                if (match.Mode == ArenaMode.GuildWar && match.TeamAGuildId > 0 && match.TeamBGuildId > 0)
+                if (result.Mode == ArenaMode.GuildWar && result.TeamAGuildId > 0 && result.TeamBGuildId > 0)
                 {
-                    var guildA = GetOrCreateGuild(state, match.TeamAGuildId);
-                    var guildB = GetOrCreateGuild(state, match.TeamBGuildId);
-                    var aWon = match.WinningTeam == ArenaTeam.TeamA;
+                    var guildA = GetOrCreateGuild(state, result.TeamAGuildId);
+                    var guildB = GetOrCreateGuild(state, result.TeamBGuildId);
+                    var aWon = result.WinningTeam == ArenaTeam.TeamA;
                     var deltaA = ComputeEloDelta(guildA.Rating, guildB.Rating, aWon ? 1.0 : 0.0);
                     var deltaB = ComputeEloDelta(guildB.Rating, guildA.Rating, aWon ? 0.0 : 1.0);
                     guildA.Rating = Math.Max(100, guildA.Rating + deltaA);
@@ -363,7 +409,7 @@ public sealed class ArenaRankingStore
                         guildA.Wins++;
                         guildB.Losses++;
                     }
-                    else if (match.WinningTeam == ArenaTeam.TeamB)
+                    else if (result.WinningTeam == ArenaTeam.TeamB)
                     {
                         guildB.Wins++;
                         guildA.Losses++;
@@ -371,7 +417,7 @@ public sealed class ArenaRankingStore
                 }
             }
 
-            state.RecordedMatchIds.Add(match.MatchId);
+            state.RecordedMatchIds.Add(result.MatchId);
             var maxMatches = Math.Max(1, this.MaxRecordedMatchIds);
             if (state.RecordedMatchIds.Count > maxMatches)
             {
@@ -383,6 +429,20 @@ public sealed class ArenaRankingStore
         });
 
         return newlyRecorded;
+    }
+
+    /// <summary>Loads persisted pending match results awaiting retry.</summary>
+    /// <returns>The persisted list of pending match results.</returns>
+    public List<ArenaPendingMatchResult> ReadPendingResults()
+        => this._stateStore.Read<List<ArenaPendingMatchResult>>(this._fileName, PendingResultsSectionKey) ?? [];
+
+    /// <summary>Persists the current pending match results awaiting retry.</summary>
+    /// <param name="pendingResults">The pending results snapshot.</param>
+    public void SavePendingResults(IReadOnlyList<ArenaPendingMatchResult> pendingResults)
+    {
+        ArgumentNullException.ThrowIfNull(pendingResults);
+        var copy = pendingResults.ToList();
+        _ = this._stateStore.Update<List<ArenaPendingMatchResult>>(this._fileName, PendingResultsSectionKey, _ => copy);
     }
 
     /// <summary>Gets the top player ladder entries from the lock-free snapshot ordered by rating descending, then wins and kills.</summary>
