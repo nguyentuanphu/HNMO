@@ -5,14 +5,24 @@
 namespace HNMO.GameLogic.HubBrain;
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using HNMO.Interfaces.SignedStudio;
 using HNMO.Security.Core;
+
+/// <summary>A host-local warning entry recorded when Reputation Feed mode is <c>warn_only</c>.</summary>
+/// <param name="Username">The account username that matched the feed.</param>
+/// <param name="Address">The client IP address if available.</param>
+/// <param name="FingerprintHash">The 64-char SHA-256 fingerprint hash.</param>
+/// <param name="RecordedAtUtc">UTC timestamp when the warning was recorded.</param>
+public sealed record ReputationWarningEntry(string Username, string? Address, string FingerprintHash, DateTimeOffset RecordedAtUtc);
 
 /// <summary>
 /// Loads, syncs, and evaluates Hub-signed <c>HNMO-REPUTATION-FEED-V1</c> feeds against the host's
@@ -23,10 +33,18 @@ public sealed class ReputationFeedGuard
     private const string FeatureSwitch = "hub-brain:anticheat-reputation-feed";
     private const string FeedRelativePath = "hub-brain/reputation-feed.json";
     private const string HubFeedEndpoint = "/api/hub-brain/reputation-feed";
+    private const int MaxWarningsRetained = 200;
 
     private readonly object _gate = new();
+    private readonly ConcurrentQueue<ReputationWarningEntry> _warnings = new();
     private ReputationFeedPayload? _activeFeed;
     private HashSet<string> _activeFingerprints = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Gets the shared default <see cref="ReputationFeedGuard"/> instance used by <c>LoginAction</c> and <c>AdminPanel</c>.</summary>
+    public static ReputationFeedGuard SharedDefault { get; } = new();
+
+    /// <summary>Gets or sets the live mode provider (<c>off</c>, <c>warn_only</c>, <c>auto_block</c>).</summary>
+    public Func<ReputationEnforcementMode>? ModeProvider { get; set; }
 
     /// <summary>Parses a persisted mode string (<c>off</c>, <c>warn_only</c>, <c>auto_block</c>) safely.</summary>
     /// <param name="rawMode">Persisted mode string.</param>
@@ -201,6 +219,54 @@ public sealed class ReputationFeedGuard
                 : ReputationEnforcementAction.Warn;
         }
     }
+
+    /// <summary>Normalizes a raw client device ID or 64-hex fingerprint into a lowercase SHA-256 hex string.</summary>
+    /// <param name="rawDeviceId">Raw device ID or 64-hex fingerprint.</param>
+    /// <returns>64-char lowercase hex hash, or empty string when missing.</returns>
+    public static string HashFingerprint(string? rawDeviceId)
+    {
+        if (string.IsNullOrWhiteSpace(rawDeviceId))
+        {
+            return string.Empty;
+        }
+
+        var trimmed = rawDeviceId.Trim();
+        if (trimmed.Length == 64 && trimmed.All(Uri.IsHexDigit))
+        {
+            return trimmed.ToLowerInvariant();
+        }
+
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(trimmed));
+        return Convert.ToHexStringLower(hash);
+    }
+
+    /// <summary>Evaluates a raw device ID or fingerprint against the active feed and <see cref="ModeProvider"/>.</summary>
+    /// <param name="rawDeviceId">Raw device ID or 64-hex fingerprint.</param>
+    /// <param name="nowUtc">Optional UTC timestamp override.</param>
+    /// <returns>The enforcement action.</returns>
+    public ReputationEnforcementAction EvaluateCurrent(string? rawDeviceId, DateTimeOffset? nowUtc = null)
+    {
+        var mode = this.ModeProvider?.Invoke() ?? ReputationEnforcementMode.Off;
+        var hash = HashFingerprint(rawDeviceId);
+        return this.EvaluateFingerprint(hash, mode, nowUtc);
+    }
+
+    /// <summary>Records a host-local warning entry when <c>warn_only</c> triggers during login.</summary>
+    /// <param name="username">Account login name.</param>
+    /// <param name="address">Client IP address.</param>
+    /// <param name="fingerprintHash">Normalized 64-hex fingerprint.</param>
+    /// <param name="nowUtc">Optional UTC timestamp override.</param>
+    public void RecordWarning(string username, string? address, string fingerprintHash, DateTimeOffset? nowUtc = null)
+    {
+        this._warnings.Enqueue(new ReputationWarningEntry(username, address, fingerprintHash, nowUtc ?? DateTimeOffset.UtcNow));
+        while (this._warnings.Count > MaxWarningsRetained && this._warnings.TryDequeue(out _))
+        {
+        }
+    }
+
+    /// <summary>Returns a snapshot of host-local warnings recorded under <c>warn_only</c>.</summary>
+    /// <returns>Read-only list of recorded warnings.</returns>
+    public IReadOnlyList<ReputationWarningEntry> GetWarnings() => this._warnings.ToArray();
 
     private void ApplyResult(SignedPackVerificationResult<ReputationFeedPayload> result)
     {

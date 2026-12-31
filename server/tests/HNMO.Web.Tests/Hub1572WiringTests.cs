@@ -12,9 +12,16 @@ using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Bunit;
+using HNMO.Configuration;
+using HNMO.GameLogic;
 using HNMO.GameLogic.CustomModules;
 using HNMO.GameLogic.HubBrain;
+using HNMO.GameLogic.PlayerActions;
+using HNMO.GameLogic.PlugIns.Moderation;
+using HNMO.GameLogic.Views.Login;
 using HNMO.Interfaces.SignedStudio;
+using HNMO.Persistence.InMemory;
+using HNMO.PlugIns;
 using HNMO.Security.Core;
 using HNMO.Web.AdminPanel.Pages;
 using HNMO.Web.AdminPanel.Services;
@@ -24,6 +31,8 @@ using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 using NUnit.Framework;
 using Org.BouncyCastle.Crypto.Generators;
 using Org.BouncyCastle.Crypto.Parameters;
@@ -252,5 +261,135 @@ public class Hub1572WiringTests
             signatureBase64Url = sigB64Url,
             payload = payloadObj,
         });
+    }
+
+    /// <summary>
+    /// Verifies that <see cref="LoginAction.LoginAsync"/> enforces Reputation Feed modes:
+    /// <c>warn_only</c> writes to the host warning list without blocking, <c>auto_block</c> refuses with EN+VI text,
+    /// and unreachable or invalid Hub responses fail open without blocking anyone.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task ReputationFeedThroughRealLoginActionEnforcesWarnBlockAndFailsOpenAsync()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "hnmo-1572-login-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempRoot);
+        var (pubPem, privKey) = GenerateKeyPair();
+        var kid = Ed25519Verifier.ComputeKeyId(pubPem)!;
+        var now = DateTimeOffset.UtcNow;
+        var rawDeviceId = "device-token-1572";
+        var fpHash = ReputationFeedGuard.HashFingerprint(rawDeviceId);
+
+        var envelope = SignEnvelope(
+            privKey,
+            kid,
+            SignedStudioDomains.ReputationFeedDomain,
+            SignedStudioDomains.ReputationFeedPrefix,
+            new
+            {
+                revision = 1,
+                issuedAtUtc = now.AddMinutes(-5),
+                expiresAtUtc = now.AddDays(7),
+                nonce = "rep-login-nonce-1",
+                entries = new[]
+                {
+                    new { fingerprintHash = fpHash, category = "packet_flood", severity = "high" },
+                },
+            });
+
+        var hub = await StartTestHubAsync(app =>
+        {
+            app.MapGet("/api/hub-brain/reputation-feed", () => Microsoft.AspNetCore.Http.Results.Text(envelope, "application/json"));
+        }).ConfigureAwait(false);
+
+        try
+        {
+            var config = new GameConfiguration();
+            var persistence = new InMemoryPersistenceContextProvider();
+            await using var gameContext = new GameContext(
+                config,
+                persistence,
+                Mock.Of<IMapInitializer>(),
+                NullLoggerFactory.Instance,
+                new PlugInManager(null, NullLoggerFactory.Instance, null, null!),
+                Mock.Of<IDropGenerator>(),
+                new ConfigurationChangeMediator());
+            gameContext.StopPeriodicTasks();
+
+            var guard = new ReputationFeedGuard();
+            var settingsPath = Path.Combine(tempRoot, "hub-brain-settings.json");
+            var launchpad = new HubBrainLaunchpadService(settingsPath);
+            guard.ModeProvider = () => ReputationFeedGuard.ParseMode(launchpad.LoadSettings().ReputationFeedMode);
+
+            using var http = new HttpClient();
+            var onCtx = ReputationFeedGuard.BuildContext("0123456789abcdef", switchEnabled: true, [pubPem], now);
+            var sync = await guard.SyncFromHubAsync(http, hub.BaseUri, tempRoot, onCtx).ConfigureAwait(false);
+            Assert.That(sync.IsValid, Is.True);
+
+            var loginAction = new LoginAction(new BanManagerService(new InMemoryHnmoPlayerStateRowBackend()), null, guard);
+
+            // 1. auto_block refuses login with EN + VI notice.
+            launchpad.SaveSettings(new HubBrainLaunchpadService.HubBrainHostSettings { ReputationFeedMode = "auto_block" });
+            var loginView = new Mock<IShowLoginResultPlugIn>();
+            var noticeView = new Mock<IHnmoBanNoticeViewPlugIn>();
+            string? capturedNotice = null;
+            noticeView.Setup(v => v.SendBanNoticeAsync(It.IsAny<string>()))
+                .Callback<string>(json => capturedNotice = json)
+                .Returns(ValueTask.CompletedTask);
+            var plugIns = new HNMO.Web.Map.Map.CustomPlugInContainer<IViewPlugIn>();
+            plugIns.RegisterPlugIn(loginView.Object);
+            plugIns.RegisterPlugIn(noticeView.Object);
+            var blockedPlayer = new TestLoginPlayer(gameContext, plugIns, rawDeviceId);
+
+            await loginAction.LoginAsync(blockedPlayer, "badplayer", "pw").ConfigureAwait(false);
+            loginView.Verify(v => v.ShowLoginResultAsync(LoginResult.AccountBlocked), Times.Once);
+            Assert.That(capturedNotice, Does.Contain("Blocked by Anti-Cheat Reputation Feed."));
+            Assert.That(capturedNotice, Does.Contain("Chống gian lận"));
+
+            // 2. warn_only records to host warning list and does not block.
+            launchpad.SaveSettings(new HubBrainLaunchpadService.HubBrainHostSettings { ReputationFeedMode = "warn_only" });
+            var warnLoginView = new Mock<IShowLoginResultPlugIn>();
+            var warnPlugIns = new HNMO.Web.Map.Map.CustomPlugInContainer<IViewPlugIn>();
+            warnPlugIns.RegisterPlugIn(warnLoginView.Object);
+            var warnPlayer = new TestLoginPlayer(gameContext, warnPlugIns, rawDeviceId);
+
+            await loginAction.LoginAsync(warnPlayer, "warnplayer", "pw").ConfigureAwait(false);
+            warnLoginView.Verify(v => v.ShowLoginResultAsync(LoginResult.AccountBlocked), Times.Never);
+            Assert.That(guard.GetWarnings(), Has.Count.EqualTo(1));
+            Assert.That(guard.GetWarnings()[0].Username, Is.EqualTo("warnplayer"));
+
+            // 3. Unreachable Hub / invalid feed fails open (nobody blocked even in auto_block).
+            launchpad.SaveSettings(new HubBrainLaunchpadService.HubBrainHostSettings { ReputationFeedMode = "auto_block" });
+            var failedSync = await guard.SyncFromHubAsync(http, new Uri("http://127.0.0.1:1"), tempRoot, onCtx).ConfigureAwait(false);
+            Assert.That(failedSync.IsValid, Is.False);
+            var failOpenLoginView = new Mock<IShowLoginResultPlugIn>();
+            var failOpenPlugIns = new HNMO.Web.Map.Map.CustomPlugInContainer<IViewPlugIn>();
+            failOpenPlugIns.RegisterPlugIn(failOpenLoginView.Object);
+            var failOpenPlayer = new TestLoginPlayer(gameContext, failOpenPlugIns, rawDeviceId);
+
+            await loginAction.LoginAsync(failOpenPlayer, "cleanpass", "pw").ConfigureAwait(false);
+            failOpenLoginView.Verify(v => v.ShowLoginResultAsync(LoginResult.AccountBlocked), Times.Never);
+        }
+        finally
+        {
+            await hub.App.DisposeAsync().ConfigureAwait(false);
+            Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    private sealed class TestLoginPlayer : Player, IHasClientMachineId
+    {
+        private readonly ICustomPlugInContainer<IViewPlugIn> _viewPlugIns;
+
+        public TestLoginPlayer(IGameContext gameContext, ICustomPlugInContainer<IViewPlugIn> viewPlugIns, string clientMachineId)
+            : base(gameContext)
+        {
+            this._viewPlugIns = viewPlugIns;
+            this.ClientMachineId = clientMachineId;
+        }
+
+        public string? ClientMachineId { get; }
+
+        protected override ICustomPlugInContainer<IViewPlugIn> CreateViewPlugInContainer() => this._viewPlugIns;
     }
 }
