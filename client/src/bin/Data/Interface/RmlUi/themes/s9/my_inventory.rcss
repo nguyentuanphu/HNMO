@@ -32,9 +32,9 @@ body #panel.s9-frame { --item-cell: 29px; }
 .s9-bag-low-scrim {
 	position: absolute;
 	left: 11px;
-	top: 298px;
+	top: 289px;
 	width: 305px;
-	height: 331px;
+	height: 340px;
 	decorator: image(inv-s9-scrim);
 	pointer-events: none;
 }
@@ -112,7 +112,7 @@ body #panel.s9-frame { --item-cell: 29px; }
 .s9-divider {
 	position: absolute;
 	left: 22px;
-	top: 298px;
+	top: 293px;
 	width: 283px;
 	height: 12px;
 	decorator: image(inv-s9-divider);
