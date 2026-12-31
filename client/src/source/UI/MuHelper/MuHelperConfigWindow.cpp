@@ -130,7 +130,7 @@ namespace
         l.combo = Narrow(I18N::Game::Combo);
         l.fallback = Tx("Basic attack fallback", "Đánh thường dự phòng");
         l.buffDuration = Narrow(I18N::Game::BuffDuration);
-        l.usePet = Tx("Use Pet", "Dùng Pet");
+        l.usePet = Tx("Use pet", "Dùng thú cưng");
         l.party = Narrow(I18N::Game::Party);
         l.partyHeal = Tx("Party Heal Priority", "Ưu tiên hồi máu nhóm");
         l.partyHealPct = Tx("Party Heal HP <= (%)", "Hồi máu nhóm HP <= (%)");
@@ -201,7 +201,7 @@ namespace
         l.rangeUnit = Tx("tiles", "ô");
         l.origPosDesc = Tx("Return after moving more than 8 tiles", "Quay về sau khi đi xa hơn 8 ô");
         l.counterRanged = Tx("Counter ranged", "Đánh trả quái tầm xa");
-        l.usePetDesc = Tx("Attack together with owner", "Tự đánh cùng chủ");
+        l.usePetDesc = Tx("Fights beside you", "Tự đánh cùng chủ");
         l.policyDisabledNotice = Tx("Advanced features follow host server policy.",
                                     "Tính năng nâng cao tuân theo cấu hình máy chủ.");
         l.offlevelButton = Tx("Start Offline Leveling (/offlevel)", "Bật Cày Offline (/offlevel)");
