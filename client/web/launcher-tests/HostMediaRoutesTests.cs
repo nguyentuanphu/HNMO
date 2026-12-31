@@ -66,11 +66,18 @@ public sealed class HostMediaRoutesTests
             HostMediaRoutes.OverrideHostIdForTests = thisHost;
             HostMediaRoutes.OverrideNowUtcForTests = now;
 
-            // 2. Valid signed envelope for this host: served.
+            // 2. Valid signed envelope (rev 2) for this host: served.
+            File.WriteAllText(brandPath, SignBrandEnvelope(privKey, kid, thisHost, now.AddMinutes(-5), now.AddHours(1), revision: 2));
             using var validBrand = await http.GetFromJsonAsync<JsonDocument>("/api/website/brand-pack").ConfigureAwait(false);
             Assert.That(validBrand!.RootElement.GetProperty("enabled").GetBoolean(), Is.True);
             Assert.That(validBrand.RootElement.GetProperty("serverName").GetString(), Is.EqualTo("HNMO Host"));
             Assert.That(validBrand.RootElement.GetProperty("assets").GetArrayLength(), Is.EqualTo(1));
+
+            // 2b. Older revision (rev 1 < rev 2): rejected (cannot roll back).
+            File.WriteAllText(brandPath, SignBrandEnvelope(privKey, kid, thisHost, now.AddMinutes(-5), now.AddHours(1), revision: 1));
+            using var olderRev = await http.GetFromJsonAsync<JsonDocument>("/api/website/brand-pack").ConfigureAwait(false);
+            Assert.That(olderRev!.RootElement.GetProperty("serverName").GetString(), Is.Empty);
+            Assert.That(olderRev.RootElement.GetProperty("assets").GetArrayLength(), Is.EqualTo(0));
 
             // 3. Wrong signature: rejected (shows nothing).
             var tampered = SignBrandEnvelope(privKey, kid, thisHost, now.AddMinutes(-5), now.AddHours(1))
@@ -119,14 +126,15 @@ public sealed class HostMediaRoutesTests
         string kid,
         string hostId,
         DateTimeOffset issuedAtUtc,
-        DateTimeOffset expiresAtUtc)
+        DateTimeOffset expiresAtUtc,
+        long revision = 1)
     {
         var payloadObj = new
         {
             featureSwitch = "hub-brain:cloud-brand-studio",
             hostId,
-            tier = "gold",
-            revision = 1,
+            tier = "tier_1_brand",
+            revision,
             issuedAtUtc,
             expiresAtUtc,
             nonce = "nonce-1",

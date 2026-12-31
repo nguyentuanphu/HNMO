@@ -17,9 +17,9 @@ internal static class HostMediaRoutes
     private const int MaximumEnvelopeBytes = 64 * 1024;
     private const long MaxTotalAssetBytes = 2L * 1024 * 1024;
     private static readonly TimeSpan MaxClockSkew = TimeSpan.FromMinutes(5);
-    private static readonly HashSet<string> EligibleTiers = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly HashSet<string> EligibleTiers = new(StringComparer.Ordinal)
     {
-        "referral-100", "partner", "gold", "platinum", "founder",
+        "tier_1_brand", "tier_2_map_studio", "tier_3_custom_modules", "tier_4_verified_partner",
     };
 
     internal static Func<string, bool>? OverrideFeatureForTests { get; set; }
@@ -76,13 +76,16 @@ internal static class HostMediaRoutes
             return testOverride(featureId);
         }
 
+        var nowUtc = OverrideNowUtcForTests ?? DateTimeOffset.UtcNow;
         var hubStatePath = Path.Combine(saveDir, HubFolderLimits.StateFileName);
         var policy = BridgeRuntimeFeaturePolicy.EvaluatePersistedPolicy(
             hubStatePath,
-            OverrideNowUtcForTests ?? DateTimeOffset.UtcNow,
+            nowUtc,
             OverrideHostIdForTests ?? HostMachineIdentity.MachineId,
             HostMachineIdentity.LegacyMachineId);
         return policy.IsVerified
+            && policy.Status == FeaturePolicyStatus.Valid
+            && (policy.ExpiresAt is null || nowUtc <= policy.ExpiresAt)
             && policy.EnabledFeatures.Contains(featureId, StringComparer.OrdinalIgnoreCase)
             && !policy.DisabledFeatures.Contains(featureId, StringComparer.OrdinalIgnoreCase)
             && !policy.GlobalDisable.Contains(featureId, StringComparer.OrdinalIgnoreCase);
@@ -179,6 +182,19 @@ internal static class HostMediaRoutes
                 return null;
             }
 
+            if (!payloadProp.TryGetProperty("revision", out var revEl) || !revEl.TryGetInt64(out var revision) || revision <= 0)
+            {
+                return null;
+            }
+
+            var revHighWaterPath = Path.Combine(saveDir, "hub-brain", "brand-pack.rev");
+            if (File.Exists(revHighWaterPath)
+                && long.TryParse(File.ReadAllText(revHighWaterPath).Trim(), out var lastRev)
+                && revision < lastRev)
+            {
+                return null;
+            }
+
             var nowUtc = OverrideNowUtcForTests ?? DateTimeOffset.UtcNow;
             if (!payloadProp.TryGetProperty("issuedAtUtc", out var issuedEl) || !issuedEl.TryGetDateTimeOffset(out var issuedAtUtc)
                 || !payloadProp.TryGetProperty("expiresAtUtc", out var expiresEl) || !expiresEl.TryGetDateTimeOffset(out var expiresAtUtc)
@@ -221,9 +237,7 @@ internal static class HostMediaRoutes
                     var sha256 = item.TryGetProperty("sha256", out var shaEl) && shaEl.ValueKind == JsonValueKind.String ? shaEl.GetString() : null;
                     var bytes = item.TryGetProperty("bytes", out var bytesEl) && bytesEl.TryGetInt64(out var b) ? b : 0;
                     if (string.IsNullOrWhiteSpace(slot)
-                        || string.IsNullOrWhiteSpace(url)
-                        || !url.StartsWith(BrandCdnPrefix, StringComparison.OrdinalIgnoreCase)
-                        || !(url.EndsWith(".png", StringComparison.OrdinalIgnoreCase) || url.EndsWith(".webp", StringComparison.OrdinalIgnoreCase) || url.EndsWith(".ico", StringComparison.OrdinalIgnoreCase))
+                        || !IsSafeBrandAssetUrl(url)
                         || string.IsNullOrWhiteSpace(sha256)
                         || sha256.Length != 64
                         || bytes <= 0)
@@ -241,11 +255,48 @@ internal static class HostMediaRoutes
                 }
             }
 
+            if (File.Exists(revHighWaterPath)
+                && long.TryParse(File.ReadAllText(revHighWaterPath).Trim(), out var prevRev))
+            {
+                if (revision > prevRev)
+                {
+                    File.WriteAllText(revHighWaterPath, revision.ToString());
+                }
+            }
+            else
+            {
+                File.WriteAllText(revHighWaterPath, revision.ToString());
+            }
+
             return (serverName, new { en, vi }, assets);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
             return null;
         }
+    }
+
+    private static bool IsSafeBrandAssetUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)
+            || url.Contains("..", StringComparison.Ordinal)
+            || url.IndexOfAny(['?', '#', '\\', '<', '>', '"', '\'', ' ', '\t', '\r', '\n']) >= 0
+            || !Uri.TryCreate(url, UriKind.Absolute, out var uri))
+        {
+            return false;
+        }
+
+        if (!string.Equals(uri.Scheme, "https", StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(uri.Host, "download.hnmo.au", StringComparison.OrdinalIgnoreCase)
+            || !string.IsNullOrEmpty(uri.Query)
+            || !string.IsNullOrEmpty(uri.Fragment)
+            || !uri.AbsolutePath.StartsWith("/brand/", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return uri.AbsolutePath.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
+            || uri.AbsolutePath.EndsWith(".webp", StringComparison.OrdinalIgnoreCase)
+            || uri.AbsolutePath.EndsWith(".ico", StringComparison.OrdinalIgnoreCase);
     }
 }

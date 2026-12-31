@@ -3,7 +3,36 @@
 // unreachable, or malformed.
 
 const HOST_MEDIA_TIMEOUT_MS = 2000;
-const BRAND_CDN_PREFIX = 'https://download.hnmo.au/brand/';
+
+function isSafeBrandAssetUrl(url: string): boolean {
+  if (
+    !url
+    || url.includes('..')
+    || /[?#\\<>"'\s]/.test(url)
+  ) {
+    return false;
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+
+  if (
+    parsed.protocol !== 'https:'
+    || parsed.hostname.toLowerCase() !== 'download.hnmo.au'
+    || parsed.search !== ''
+    || parsed.hash !== ''
+    || !parsed.pathname.toLowerCase().startsWith('/brand/')
+  ) {
+    return false;
+  }
+
+  const lower = parsed.pathname.toLowerCase();
+  return lower.endsWith('.png') || lower.endsWith('.webp') || lower.endsWith('.ico');
+}
 
 export interface HostBrandAsset {
   slot: string;
@@ -47,7 +76,7 @@ export async function loadVerifiedBrandPack(
         if (
           typeof item?.slot === 'string'
           && typeof item?.url === 'string'
-          && item.url.startsWith(BRAND_CDN_PREFIX)
+          && isSafeBrandAssetUrl(item.url)
         ) {
           assets.push({
             slot: item.slot,

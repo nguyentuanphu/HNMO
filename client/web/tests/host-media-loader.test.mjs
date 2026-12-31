@@ -26,7 +26,9 @@ test('loadVerifiedBrandPack filters untrusted URLs and applyBrandPackToDocument 
       tagline: { en: 'Welcome', vi: 'Chào mừng' },
       assets: [
         { slot: 'logo', url: 'https://download.hnmo.au/brand/logo.png', sha256: 'abc' },
-        { slot: 'web_bg', url: 'https://evil.example/bg.png', sha256: 'def' },
+        { slot: 'web_bg', url: 'https://download.hnmo.au.evil.com/brand/bg.png', sha256: 'def' },
+        { slot: 'icon', url: 'https://download.hnmo.au/brand/../secret.png', sha256: 'ghi' },
+        { slot: 'launcher_bg', url: 'https://download.hnmo.au/brand/bg.png?q=1', sha256: 'jkl' },
       ],
     }),
     { status: 200 },
