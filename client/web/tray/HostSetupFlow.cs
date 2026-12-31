@@ -219,11 +219,42 @@ public static class HostSetupFlow
     }
 
     /// <summary>
-    /// Persists <c>WizardDismissed = true</c> into <c>save/host-setup-checklist.json</c> (preserving existing fields)
-    /// so clicking Later/Skip is remembered across launcher restarts.
+    /// Atomically marks <c>save/host-setup-checklist.json</c> as started/pending (<c>WizardCompleted: false</c>,
+    /// <c>WizardDismissed: false</c>, <c>PendingFirstRunAutoOpen: true</c>) when a brand-new host account is
+    /// created so the setup wizard stays open across polls and launcher restarts until finished or dismissed.
+    /// </summary>
+    /// <param name="saveDirectory">Path to the host <c>save</c> directory.</param>
+    public static void MarkChecklistPending(string? saveDirectory)
+    {
+        UpdateChecklistFileAtomic(saveDirectory, obj =>
+        {
+            if (obj["WizardCompleted"]?.GetValue<bool>() == true || obj["WizardDismissed"]?.GetValue<bool>() == true)
+            {
+                return;
+            }
+
+            obj["WizardCompleted"] = false;
+            obj["WizardDismissed"] = false;
+            obj["PendingFirstRunAutoOpen"] = true;
+        });
+    }
+
+    /// <summary>
+    /// Persists <c>WizardDismissed = true</c> into <c>save/host-setup-checklist.json</c> (atomically via temp file
+    /// and preserving existing fields) so clicking Later/Skip is remembered across launcher restarts.
     /// </summary>
     /// <param name="saveDirectory">Path to the host <c>save</c> directory.</param>
     public static void MarkChecklistDismissed(string? saveDirectory)
+    {
+        UpdateChecklistFileAtomic(saveDirectory, obj =>
+        {
+            obj["WizardDismissed"] = true;
+            obj["PendingFirstRunAutoOpen"] = false;
+            obj["DismissedAtUtc"] = DateTime.UtcNow.ToString("O");
+        });
+    }
+
+    private static void UpdateChecklistFileAtomic(string? saveDirectory, Action<JsonObject> mutate)
     {
         if (string.IsNullOrWhiteSpace(saveDirectory))
         {
@@ -244,9 +275,10 @@ public static class HostSetupFlow
                 obj = new JsonObject();
             }
 
-            obj["WizardDismissed"] = true;
-            obj["DismissedAtUtc"] = DateTime.UtcNow.ToString("O");
-            File.WriteAllText(path, obj.ToJsonString());
+            mutate(obj);
+            var tempPath = $"{path}.{Guid.NewGuid():N}.tmp";
+            File.WriteAllText(tempPath, obj.ToJsonString());
+            File.Move(tempPath, path, overwrite: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
