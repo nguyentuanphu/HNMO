@@ -3,7 +3,7 @@
 // Uses existing AutoPlayConfig + AutoPlayExtras actions (no duplicate action layer).
 
 import type { AutoPlayConfig } from '../game/autoPlayConfig.js';
-import type { AutoPlayExtrasSettings, UltimateAutoPlayPolicy } from '../game/autoPlayExtras.js';
+import type { AutoPlayExtrasSettings, UltimateAutoPlayPolicy, UltimatePreset } from '../game/autoPlayExtras.js';
 import type { SeasonKey } from '../dataRoot.js';
 
 export type AutoPlayV2Locale = 'en' | 'vi';
@@ -129,6 +129,57 @@ export function getAutoPlayV2Labels(locale: AutoPlayV2Locale) {
         usePetSub: 'Tự đánh cùng chủ',
         attackBackPlayer: 'Tự vệ khi bị người chơi đánh',
       },
+      recovery: {
+        heading: 'Hồi phục và hỗ trợ',
+        useHealPotion: 'Tự uống bình máu',
+        healPotionSub: 'Dùng khi máu thấp hơn ngưỡng',
+        autoHeal: 'Tự hồi máu (Elf)',
+        buffDuration: 'Duy trì buff',
+        repairItem: 'Tự sửa trang bị',
+        useManaPotion: 'Tự uống bình mana',
+        useSdPotion: 'Tự uống bình SD',
+        thresholdLabel: 'Ngưỡng',
+      },
+      pickup: {
+        heading: 'Nhặt đồ',
+        obtainingRange: 'Phạm vi nhặt đồ',
+        tilesUnit: 'ô',
+        pickAll: 'Nhặt tất cả vật phẩm',
+        pickJewel: 'Nhặt ngọc',
+        pickZen: 'Nhặt Zen',
+        pickAncient: 'Nhặt đồ thần (Ancient)',
+        pickExcellent: 'Nhặt đồ hoàn hảo (Excellent)',
+        prioritizeRare: 'Ưu tiên nhặt đồ hiếm',
+      },
+      advanced: {
+        headingTown: 'Về làng và túi đồ',
+        headingSafety: 'An toàn và thời gian',
+        returnBagFull: 'Về làng khi túi đồ đầy',
+        returnOutPotions: 'Về làng khi hết bình máu',
+        potionsToBuy: 'Số bình máu mua mỗi lần',
+        sellJunk: 'Tự bán đồ rác',
+        sellJunkSub: 'Không bao giờ bán ngọc, đồ excellent, đồ từ +7',
+        depositJewels: 'Tự cất ngọc vào Ngân hàng Ngọc',
+        bossFocus: 'Ưu tiên đánh Boss',
+        retreatHp: 'Rút lui khi máu dưới',
+        autoReturnDeath: 'Tự quay lại bãi sau khi chết',
+        alertDeath: 'Báo khi nhân vật chết',
+        alertBagFull: 'Báo khi túi đồ đầy',
+        stopAfter: 'Tự dừng sau',
+        minutesUnit: 'phút',
+        neverLabel: 'Không',
+      },
+      presets: {
+        heading: 'Chọn mẫu thiết lập',
+        balanced: 'Cân bằng',
+        balancedSub: 'Tự về làng, cất ngọc, ưu tiên đồ hiếm',
+        afkFarm: 'Treo bãi lâu dài',
+        afkFarmSub: 'Tập trung farm ổn định, tự mua thuốc',
+        bossHunt: 'Săn Boss',
+        bossHuntSub: 'Ưu tiên Boss và đồ giá trị cao',
+        custom: 'Tùy chỉnh',
+        customSub: 'Giữ thiết lập riêng của bạn',
+      },
     };
   }
   return {
@@ -164,6 +215,57 @@ export function getAutoPlayV2Labels(locale: AutoPlayV2Locale) {
       usePet: 'Use pet',
       usePetSub: 'Attacks together with owner',
       attackBackPlayer: 'Defend against players',
+    },
+    recovery: {
+      heading: 'Recovery and support',
+      useHealPotion: 'Auto HP potion',
+      healPotionSub: 'Drink when HP falls below threshold',
+      autoHeal: 'Auto heal (Elf)',
+      buffDuration: 'Keep buffs active',
+      repairItem: 'Auto repair gear',
+      useManaPotion: 'Auto mana potion',
+      useSdPotion: 'Auto SD potion',
+      thresholdLabel: 'Threshold',
+    },
+    pickup: {
+      heading: 'Pick up',
+      obtainingRange: 'Pick up range',
+      tilesUnit: 'tiles',
+      pickAll: 'Pick all items',
+      pickJewel: 'Pick jewels',
+      pickZen: 'Pick Zen',
+      pickAncient: 'Pick Ancient items',
+      pickExcellent: 'Pick Excellent items',
+      prioritizeRare: 'Prioritize rare drops',
+    },
+    advanced: {
+      headingTown: 'Town and bag',
+      headingSafety: 'Safety and timer',
+      returnBagFull: 'Return to town when bag is full',
+      returnOutPotions: 'Return to town when out of potions',
+      potionsToBuy: 'HP potions to buy per trip',
+      sellJunk: 'Auto sell junk items',
+      sellJunkSub: 'Never sells jewels, excellent, or +7+ items',
+      depositJewels: 'Auto deposit jewels to Jewel Bank',
+      bossFocus: 'Focus bosses',
+      retreatHp: 'Retreat when HP below',
+      autoReturnDeath: 'Auto return after death',
+      alertDeath: 'Alert on death',
+      alertBagFull: 'Alert when bag is full',
+      stopAfter: 'Stop after',
+      minutesUnit: 'min',
+      neverLabel: 'Never',
+    },
+    presets: {
+      heading: 'Choose a preset',
+      balanced: 'Balanced',
+      balancedSub: 'Town trips, jewel bank, rare pickup',
+      afkFarm: 'Long AFK farm',
+      afkFarmSub: 'Steady farming with auto restock',
+      bossHunt: 'Boss hunt',
+      bossHuntSub: 'Focus bosses and high-value drops',
+      custom: 'Custom',
+      customSub: 'Keep your own settings',
     },
   };
 }
@@ -212,6 +314,7 @@ export interface AutoPlayWindowV2Options {
   onClose?: () => void;
   onConfigChange?: (patch: Partial<AutoPlayConfig>) => void;
   onExtrasChange?: (patch: Partial<AutoPlayExtrasSettings>) => void;
+  onApplyPreset?: (preset: UltimatePreset) => void;
 }
 
 const STYLE_ID = 'hnmo-autoplay-v2-style';
@@ -405,9 +508,27 @@ export class AutoPlayWindowV2 {
 
     const running = this.opts.running();
     const cfg = this.opts.config();
+    const ext = this.opts.extras();
+    const pol = this.opts.policy();
+    const feat = pol?.features ?? {};
     const slots = this.opts.skillSlots();
     const showPet = this.opts.showPetOption?.() ?? false;
     const canAutoPick = this.opts.canAutoPickSkills?.() ?? Boolean(this.opts.onAutoPickBestSkills);
+
+    const swRow = (id: string, label: string, on: boolean, sub?: string) => `
+      <div class="ap2-row">
+        <div class="ap2-l">${esc(label)}${sub ? `<small>${esc(sub)}</small>` : ''}</div>
+        <button type="button" class="ap2-sw ${on ? 'on' : ''}" id="${id}" role="switch" aria-checked="${on}"></button>
+      </div>`;
+    const stRow = (id: string, label: string, valueText: string, sub?: string) => `
+      <div class="ap2-row">
+        <div class="ap2-l">${esc(label)}${sub ? `<small>${esc(sub)}</small>` : ''}</div>
+        <div class="ap2-st">
+          <button type="button" id="${id}-dec" aria-label="-">−</button>
+          <span>${esc(valueText)}</span>
+          <button type="button" id="${id}-inc" aria-label="+">+</button>
+        </div>
+      </div>`;
 
     const tabBar = tabs
       .map((t) => `<button type="button" class="ap2-tab ${t.id === this.activeTab ? 'on' : ''}" data-tab="${t.id}">${esc(t.label)}</button>`)
@@ -463,6 +584,84 @@ export class AutoPlayWindowV2 {
       </div>
     `;
 
+    const recoveryBody = `
+      <h2>${esc(L.recovery.heading)}</h2>
+      ${swRow('ap2-sw-hp', L.recovery.useHealPotion, cfg.useHealPotion, L.recovery.healPotionSub)}
+      ${stRow('ap2-hp-thr', L.recovery.thresholdLabel, `${cfg.potionThreshold || 50}%`)}
+      ${swRow('ap2-sw-autoheal', L.recovery.autoHeal, cfg.autoHeal)}
+      ${swRow('ap2-sw-buff', L.recovery.buffDuration, cfg.buffDuration)}
+      ${swRow('ap2-sw-repair', L.recovery.repairItem, cfg.repairItem)}
+      ${feat.manaSdPotions?.allowed ? `
+        <hr class="ap2-hr">
+        ${swRow('ap2-sw-mana', L.recovery.useManaPotion, Boolean(ext.useManaPotion))}
+        ${stRow('ap2-mana-thr', L.recovery.thresholdLabel, `${ext.manaThreshold || 30}%`)}
+        ${swRow('ap2-sw-sd', L.recovery.useSdPotion, Boolean(ext.useSdPotion))}
+        ${stRow('ap2-sd-thr', L.recovery.thresholdLabel, `${ext.sdThreshold || 40}%`)}
+      ` : ''}
+    `;
+
+    const pickupBody = `
+      <h2>${esc(L.pickup.heading)}</h2>
+      ${stRow('ap2-pick-range', L.pickup.obtainingRange, `${Math.max(1, Math.min(8, cfg.obtainingRange || 8))} ${L.pickup.tilesUnit}`)}
+      ${swRow('ap2-sw-pickall', L.pickup.pickAll, cfg.pickAllItems)}
+      ${swRow('ap2-sw-pickjewel', L.pickup.pickJewel, cfg.pickJewel)}
+      ${swRow('ap2-sw-pickzen', L.pickup.pickZen, cfg.pickZen)}
+      ${swRow('ap2-sw-pickanc', L.pickup.pickAncient, cfg.pickAncient)}
+      ${swRow('ap2-sw-pickexc', L.pickup.pickExcellent, cfg.pickExcellent)}
+      ${feat.targetPriority?.allowed ? swRow('ap2-sw-rare', L.pickup.prioritizeRare, Boolean(ext.prioritizeRareDrops)) : ''}
+    `;
+
+    const advancedTownRows = [
+      feat.extrasTown?.allowed ? swRow('ap2-sw-bagfull', L.advanced.returnBagFull, Boolean(ext.returnWhenBagFull)) : '',
+      feat.extrasTown?.allowed ? swRow('ap2-sw-nopot', L.advanced.returnOutPotions, Boolean(ext.returnWhenOutOfPotions)) : '',
+      feat.extrasTown?.allowed ? stRow('ap2-pot-buy', L.advanced.potionsToBuy, `${ext.potionsToBuy || 0}`) : '',
+      feat.extrasTown?.allowed ? swRow('ap2-sw-selljunk', L.advanced.sellJunk, Boolean(ext.sellJunk), L.advanced.sellJunkSub) : '',
+      feat.jewelDeposit?.allowed ? swRow('ap2-sw-deposit', L.advanced.depositJewels, Boolean(ext.autoDepositJewels)) : '',
+    ].filter(Boolean).join('');
+
+    const advancedSafetyRows = [
+      feat.bossFocus?.allowed ? swRow('ap2-sw-boss', L.advanced.bossFocus, Boolean(ext.bossFocus)) : '',
+      feat.survival?.allowed ? stRow('ap2-retreat-hp', L.advanced.retreatHp, `${ext.retreatHpPercent || 0}%`) : '',
+      feat.survival?.allowed ? swRow('ap2-sw-return-death', L.advanced.autoReturnDeath, Boolean(ext.autoReturnAfterDeath)) : '',
+      feat.alerts?.allowed ? swRow('ap2-sw-alert-death', L.advanced.alertDeath, Boolean(ext.alertOnDeath)) : '',
+      feat.alerts?.allowed ? swRow('ap2-sw-alert-bag', L.advanced.alertBagFull, Boolean(ext.alertOnBagFull)) : '',
+      feat.stopTimer?.allowed ? stRow('ap2-stop-min', L.advanced.stopAfter, ext.stopAfterMinutes ? `${ext.stopAfterMinutes} ${L.advanced.minutesUnit}` : L.advanced.neverLabel) : '',
+    ].filter(Boolean).join('');
+
+    const advancedBody = `
+      ${advancedTownRows ? `<h2>${esc(L.advanced.headingTown)}</h2>${advancedTownRows}` : ''}
+      ${advancedTownRows && advancedSafetyRows ? '<hr class="ap2-hr">' : ''}
+      ${advancedSafetyRows ? `<h2>${esc(L.advanced.headingSafety)}</h2>${advancedSafetyRows}` : ''}
+    `;
+
+    const presetList: readonly { id: UltimatePreset; label: string; sub: string }[] = [
+      { id: 'balanced', label: L.presets.balanced, sub: L.presets.balancedSub },
+      { id: 'afkFarm', label: L.presets.afkFarm, sub: L.presets.afkFarmSub },
+      { id: 'bossHunt', label: L.presets.bossHunt, sub: L.presets.bossHuntSub },
+      { id: 'custom', label: L.presets.custom, sub: L.presets.customSub },
+    ];
+    const presetsBody = `
+      <h2>${esc(L.presets.heading)}</h2>
+      <div style="display:grid;gap:8px;">
+        ${presetList.map((p) => `
+          <button type="button" class="ap2-btn ${ext.preset === p.id ? 'primary' : ''}" data-preset="${p.id}" style="height:auto;padding:10px 14px;display:grid;justify-items:start;text-align:left;gap:2px;">
+            <span>${esc(p.label)}</span>
+            <small style="font-size:14.5px;font-weight:500;color:#e2e5e7;">${esc(p.sub)}</small>
+          </button>
+        `).join('')}
+      </div>
+    `;
+
+    const pageBody = this.activeTab === 'combat'
+      ? combatBody
+      : this.activeTab === 'recovery'
+        ? recoveryBody
+        : this.activeTab === 'pickup'
+          ? pickupBody
+          : this.activeTab === 'advanced'
+            ? advancedBody
+            : presetsBody;
+
     this.el.innerHTML = `
       <div class="ap2-hd" id="ap2-drag-handle">
         <h1>${esc(L.title)}</h1>
@@ -471,7 +670,7 @@ export class AutoPlayWindowV2 {
         <button type="button" class="ap2-close" id="ap2-close-btn" aria-label="${esc(L.close)}">×</button>
       </div>
       <div class="ap2-tabs">${tabBar}</div>
-      <div class="ap2-pg">${this.activeTab === 'combat' ? combatBody : `<p style="color:#d9cfbd;font-size:17px;">${esc(L.tabs[this.activeTab])}</p>`}</div>
+      <div class="ap2-pg">${pageBody}</div>
       <div class="ap2-ft">
         <p>${esc(L.footerNote)}</p>
         <button type="button" class="ap2-btn" id="ap2-reset-btn">${esc(L.reset)}</button>
@@ -507,6 +706,61 @@ export class AutoPlayWindowV2 {
     this.el.querySelector('#ap2-sw-pet')?.addEventListener('click', () => {
       this.opts.onConfigChange?.({ useDarkRaven: !cfg.useDarkRaven });
       this.render();
+    });
+    const bindCfgToggle = (id: string, key: keyof AutoPlayConfig) => {
+      this.el?.querySelector(`#${id}`)?.addEventListener('click', () => {
+        this.opts.onConfigChange?.({ [key]: !cfg[key] } as Partial<AutoPlayConfig>);
+        this.render();
+      });
+    };
+    const bindExtToggle = (id: string, key: keyof AutoPlayExtrasSettings) => {
+      this.el?.querySelector(`#${id}`)?.addEventListener('click', () => {
+        this.opts.onExtrasChange?.({ [key]: !ext[key] } as Partial<AutoPlayExtrasSettings>);
+        this.render();
+      });
+    };
+    const bindCfgStep = (id: string, key: 'potionThreshold' | 'obtainingRange', step: number, min: number, max: number, fallback: number) => {
+      const cur = (cfg[key] as number) || fallback;
+      this.el?.querySelector(`#${id}-dec`)?.addEventListener('click', () => { this.opts.onConfigChange?.({ [key]: Math.max(min, cur - step) }); this.render(); });
+      this.el?.querySelector(`#${id}-inc`)?.addEventListener('click', () => { this.opts.onConfigChange?.({ [key]: Math.min(max, cur + step) }); this.render(); });
+    };
+    const bindExtStep = (id: string, key: 'manaThreshold' | 'sdThreshold' | 'potionsToBuy' | 'retreatHpPercent' | 'stopAfterMinutes', step: number, min: number, max: number, fallback: number) => {
+      const cur = (ext[key] as number) || fallback;
+      this.el?.querySelector(`#${id}-dec`)?.addEventListener('click', () => { this.opts.onExtrasChange?.({ [key]: Math.max(min, cur - step) }); this.render(); });
+      this.el?.querySelector(`#${id}-inc`)?.addEventListener('click', () => { this.opts.onExtrasChange?.({ [key]: Math.min(max, cur + step) }); this.render(); });
+    };
+    bindCfgToggle('ap2-sw-hp', 'useHealPotion');
+    bindCfgStep('ap2-hp-thr', 'potionThreshold', 5, 10, 95, 50);
+    bindCfgToggle('ap2-sw-autoheal', 'autoHeal');
+    bindCfgToggle('ap2-sw-buff', 'buffDuration');
+    bindCfgToggle('ap2-sw-repair', 'repairItem');
+    bindExtToggle('ap2-sw-mana', 'useManaPotion');
+    bindExtStep('ap2-mana-thr', 'manaThreshold', 5, 10, 95, 30);
+    bindExtToggle('ap2-sw-sd', 'useSdPotion');
+    bindExtStep('ap2-sd-thr', 'sdThreshold', 5, 10, 95, 40);
+    bindCfgStep('ap2-pick-range', 'obtainingRange', 1, 1, 8, 8);
+    bindCfgToggle('ap2-sw-pickall', 'pickAllItems');
+    bindCfgToggle('ap2-sw-pickjewel', 'pickJewel');
+    bindCfgToggle('ap2-sw-pickzen', 'pickZen');
+    bindCfgToggle('ap2-sw-pickanc', 'pickAncient');
+    bindCfgToggle('ap2-sw-pickexc', 'pickExcellent');
+    bindExtToggle('ap2-sw-rare', 'prioritizeRareDrops');
+    bindExtToggle('ap2-sw-bagfull', 'returnWhenBagFull');
+    bindExtToggle('ap2-sw-nopot', 'returnWhenOutOfPotions');
+    bindExtStep('ap2-pot-buy', 'potionsToBuy', 10, 0, 200, 0);
+    bindExtToggle('ap2-sw-selljunk', 'sellJunk');
+    bindExtToggle('ap2-sw-deposit', 'autoDepositJewels');
+    bindExtToggle('ap2-sw-boss', 'bossFocus');
+    bindExtStep('ap2-retreat-hp', 'retreatHpPercent', 5, 0, 80, 0);
+    bindExtToggle('ap2-sw-return-death', 'autoReturnAfterDeath');
+    bindExtToggle('ap2-sw-alert-death', 'alertOnDeath');
+    bindExtToggle('ap2-sw-alert-bag', 'alertOnBagFull');
+    bindExtStep('ap2-stop-min', 'stopAfterMinutes', 15, 0, 480, 0);
+    this.el.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const preset = btn.dataset.preset as UltimatePreset | undefined;
+        if (preset) { this.opts.onApplyPreset?.(preset); this.render(); }
+      });
     });
     this.el.querySelectorAll<HTMLButtonElement>('[data-skill-slot]').forEach((btn) => {
       btn.addEventListener('click', () => {
