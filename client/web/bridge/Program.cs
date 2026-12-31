@@ -152,6 +152,13 @@ if (args.Length >= 3 && args[0] == "--pack-icons")
     return;
 }
 
+if (args.Length >= 4 && args[0] == "--pack-unified-data")
+{
+    var result = HNMO.Web.UnifiedServerDataPak.Pack(args[1], args[2], args[3]);
+    Console.WriteLine($"Packed {result.EntryCount} entries ({result.UniqueBlobCount} unique blobs, saved {result.DedupSavedBytes} bytes) -> {result.OutputPath} ({result.PakSizeBytes} bytes).");
+    return;
+}
+
 if (args.Length >= 3 && args[0] == "--pack")
 {
     string? allowlist = null;
