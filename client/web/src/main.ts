@@ -34,7 +34,7 @@ import { CharacterStats, isOutlawHeroState } from './game/stats.js';
 import { Hud } from './ui/hud.js';
 import { hudScale } from './ui/nativeText.js';
 import { setUpGuide } from './ui/guide.js';
-import { cameraLockedOn, loadSettings as loadGameSettings, plainScreensOn, setUpSettings, type SettingsWindow } from './ui/settingsWindow.js';
+import { cameraLockedOn, loadSettings as loadGameSettings, setUpSettings, type SettingsWindow } from './ui/settingsWindow.js';
 import { initPwaSupport } from './ui/pwaInstall.js';
 import { setKtx2Renderer, setDataBaseUrl, clearTextureCache, loopKeyCount } from './bmd.js';
 import { FRAME_SECTIONS, PerfRecorder } from './game/perfRecorder.js';
@@ -1388,7 +1388,7 @@ function withQuickPlay(container: HTMLElement, source: RealmServers<SeasonServer
       pvp: server.meta?.pvpEnabled,
       load: server.load,
     }, vi);
-    const html = `▶ ${vi ? 'Chơi ngay' : 'Play now'}<small>${escapeHtml(quick.character)} · ${escapeHtml(label)}</small>`;
+    const html = `▶ ${vi ? 'Chơi ngay' : 'Play now'} <small>${escapeHtml(quick.character)} · ${escapeHtml(label)}</small>`;
     if (button.innerHTML !== html) button.innerHTML = html;
   };
   const stop = source.subscribe(sync);
@@ -1645,8 +1645,7 @@ function releaseStage(options: { keepChoice?: boolean } = {}): void {
  * places, the desktop's char_sel_main window under them.
  */
 function openCharacterStage(characters: CharacterListEntry[]): CharacterStage | null {
-  // The plain screens (game options): the list alone, no world 74.
-  if (plainScreensOn() && !characterStage) return null;
+  // Always use the real 3D character stage (World 73/94), never the flat HTML list.
   // The desktop's char_sel_main window: Create, and Delete / OK once a character is picked (CharSelMainWin::UpdateDisplay).
   let plates: RmlDocument | null = null;
   const click = (kind: string) => { const sound = interfaceClickSound(kind); if (sound) audioSystem().play(sound); };
@@ -2155,8 +2154,8 @@ function chooseServerOnStage(source: RealmServers<SeasonServer>): Promise<Season
   const unmountList = mountSeasonChooser(ui.servers, source, columnOfServer,
     (s) => `${columnOfServer(s)}:${s.id}:${s.connect.port}`, (s) => describeServerChoice(s.id, s.load, s.meta, vi, true), vi);
   const unmountBar = mountRealmBar(source, vi);
-  // The plain screens (game options): the list alone, no world 74.
-  if (plainScreensOn()) return source.choice.finally(() => { unmountList(); unmountBar(); });
+  // Always enter the real 3D Stage (World 73/94) directly; never show the flat HTML #servers box.
+  setTheme(themeForSeason(currentSeason()));
   const stage = startStage(currentSeason());
   let selectWindow: ServerSelectWindow<SeasonServer> | null = null;
   let done = false;
@@ -2264,14 +2263,22 @@ function serverSelectGroups(source: RealmServers<SeasonServer>, vi: boolean): Se
   return groups;
 }
 
+/** Maps a world's season key to its exact RmlUi theme name. */
+function themeForSeason(season: SeasonKey): 's9' | 'classic' | 'legacy' {
+  if (season === 's9') return 's9';
+  if (season === 'classic') return 'classic';
+  return 'legacy';
+}
+
 /** Logs in to the picked server and plays: the character choice, then the world. */
 async function enterChosenServer(settings: LoginSettings, server: SeasonServer, ticket?: string): Promise<void> {
   const columnOf = (s: SeasonServer) => s.column ?? s.season;
   playedServer = { column: columnOf(server), serverId: server.id };
   playedAccount = settings.username;
   setHomeOnlyWindows(columnOf(server) === 'arena', (text) => { chat.add(text, 'system'); });
-  // The game data of the picked world's season, before anything of the world is loaded.
+  // The game data and UI theme of the picked world's season, before anything of the world is loaded.
   setSeason(server.season);
+  setTheme(themeForSeason(server.season));
   resetRealmFeatures(server.season);
   const address = await fetchGameServerAddress(settings.relay, server.connect, server.id);
   setStatus(currentLanguage() === 'vi'

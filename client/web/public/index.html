@@ -79,17 +79,15 @@
     :root body.stage-world:not(.stage-dialog) #login .panel { pointer-events: auto; position: fixed; left: 0; bottom: 0; width: auto; padding: 0; gap: 0; background: transparent; border: 0; box-shadow: none; backdrop-filter: none; }
     :root body.stage-world:not(.stage-dialog) #loginForm > :not(#characters, #servers, #loginError) { display: none; }
     :root body.stage-world:not(.stage-dialog) #characters:not([hidden]) { display: flex; gap: 0; }
-    /* The server choice over the stage is the desktop's server_select window (#stageServers); the plain list's server
-       buttons stay as tiny invisible hooks, its headings go. "Play now" stays a button at the bottom. */
-    :root body.stage-world:not(.stage-dialog) #login .panel:has(#servers.seasons:not([hidden])) { width: auto; }
-    :root body.stage-world:not(.stage-dialog) #servers.seasons:not([hidden]), :root body.stage-world:not(.stage-dialog) #servers .season-column { display: flex; gap: 0; padding: 0; border: 0; background: none; }
-    :root body.stage-world:not(.stage-dialog) #servers .season-note { display: none; }
+    /* Never render the flat HTML #servers / seasonColumns box on Web Client: players enter the real 3D Stage
+       (World 73/94) with the desktop server_select window (#stageServers). Keep #servers .choice as tiny invisible
+       hooks for keyboard/tests and #quickPlay centered cleanly at the bottom. */
+    :root body #login .panel:has(#servers.seasons:not([hidden])) { width: auto; background: transparent; border: 0; box-shadow: none; padding: 0; }
+    :root body #servers.seasons:not([hidden]), :root body #servers .season-column { display: flex; gap: 0; padding: 0; border: 0; background: none; }
+    :root body #servers .seasons-title, :root body #servers h2, :root body #servers .season-empty, :root body #servers .season-note { display: none !important; }
     body:not(.stage-world) #realmStatus, body.stage-dialog #realmStatus { display: none !important; }
-    #servers .season-note { font-size: 12px; color: var(--muted); }
-    #servers .season-retry { margin-left: 6px; }
-    :root body.stage-world:not(.stage-dialog) #servers .seasons-title, :root body.stage-world:not(.stage-dialog) #servers h2, :root body.stage-world:not(.stage-dialog) #servers .season-empty { display: none; }
-    :root body.stage-world:not(.stage-dialog) #servers .choice { width: 2px; height: 2px; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; overflow: hidden; font-size: 0; opacity: 0; }
-    :root body.stage-world:not(.stage-dialog) #servers #quickPlay { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); flex: none; width: auto; display: grid; gap: 2px; text-align: center; }
+    :root body #servers .choice { width: 2px; height: 2px; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; overflow: hidden; font-size: 0; opacity: 0; }
+    :root body #servers #quickPlay { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); flex: none; width: auto; display: grid; gap: 4px; text-align: center; }
     #stageServers { z-index: 30; }
     :root body.stage-world:not(.stage-dialog) #characters .choice, :root body.stage-world:not(.stage-dialog) #characters .character-actions,
     :root body.stage-world:not(.stage-dialog) #characters .character-actions button { width: 2px; height: 2px; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; overflow: hidden; font-size: 0; opacity: 0; }
