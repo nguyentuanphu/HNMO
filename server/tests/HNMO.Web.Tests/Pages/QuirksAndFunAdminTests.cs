@@ -8,11 +8,15 @@ using System;
 using System.Globalization;
 using System.IO;
 using Bunit;
+using HNMO.GameLogic.FunMode;
+using HNMO.GameLogic.ItemTrail;
 using HNMO.Integrity;
 using HNMO.Security.Core;
+using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Pages;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
 
@@ -51,6 +55,7 @@ public sealed class QuirksAndFunAdminTests
     {
         var service = new QuirksAndFunAdminService(this._settingsPath, () => null);
         using var ctx = new BunitContext();
+        ctx.AddAuthorization().SetAuthorized("admin").SetRoles(AdminPolicies.Administrator);
         ctx.Services.AddSingleton<NavigationHistory>();
         ctx.Services.AddSingleton(service);
 
@@ -118,6 +123,7 @@ public sealed class QuirksAndFunAdminTests
     {
         var service = new QuirksAndFunAdminService(this._settingsPath, () => PolicyWith(QuirksAndFunAdminService.S6S9QuirksHubKey));
         using var ctx = new BunitContext();
+        ctx.AddAuthorization().SetAuthorized("admin").SetRoles(AdminPolicies.Administrator);
         ctx.Services.AddSingleton<NavigationHistory>();
         ctx.Services.AddSingleton(service);
 
@@ -128,9 +134,11 @@ public sealed class QuirksAndFunAdminTests
         var cutS9 = ctx.Render<SeasonQuirksAndRules>(p => p.Add(x => x.SeasonCode, "s9"));
         Assert.That(cutS9.Find("#s69-pentagram").HasAttribute("disabled"), Is.False);
         cutS9.Find("#s69-pentagram").Change(true);
+        cutS9.Find("#s69-pk-drop-chance").Change(35);
         cutS9.Find("#s69-save-btn").Click();
         Assert.That(cutS9.Find("#s69-live-apply-toast"), Is.Not.Null);
         Assert.That(service.LoadState().S6S9Quirks.PentagramUnlimitedTrades, Is.True);
+        Assert.That(service.LoadState().S6S9Quirks.PkRedDropChancePercent, Is.EqualTo(35));
     }
 
     /// <summary>FLD-AS-01 clamps Lucky x2 chance 0..25%, enforces Administrator + PURGE confirm, and logs audit entries.</summary>
@@ -139,6 +147,7 @@ public sealed class QuirksAndFunAdminTests
     {
         var service = new QuirksAndFunAdminService(this._settingsPath, () => PolicyWith(QuirksAndFunAdminService.FunLuckyHubKey));
         using var ctx = new BunitContext();
+        ctx.AddAuthorization().SetAuthorized("admin").SetRoles(AdminPolicies.Administrator);
         ctx.Services.AddSingleton<NavigationHistory>();
         ctx.Services.AddSingleton(service);
 
@@ -152,8 +161,12 @@ public sealed class QuirksAndFunAdminTests
 
         cut.Find("#fld-enabled").Change(true);
         cut.Find("#fld-chance").Change(99);
+        cut.Find("#fld-vault-ritual").Change(true);
+        cut.Find("#fld-ritual-cap").Change(50);
         cut.Find("#fld-save-btn").Click();
         Assert.That(service.LoadState().FunLucky.LuckyDoubleChancePercent, Is.EqualTo(25));
+        Assert.That(service.LoadState().FunLucky.NostalgicVaultChaosRitualEnabled, Is.True);
+        Assert.That(service.LoadState().FunLucky.MaxDailyRitualClonesPerPlayer, Is.EqualTo(20));
 
         cut.Find("#fld-purge-btn").Click();
         Assert.That(cut.Find("#fld-error"), Is.Not.Null);
@@ -168,7 +181,8 @@ public sealed class QuirksAndFunAdminTests
     [Test]
     public void PublicItemTrail_DefaultsOff_ClampsRetention_AndSavesLiveApply()
     {
-        var service = new QuirksAndFunAdminService(this._settingsPath, () => PolicyWith(QuirksAndFunAdminService.PublicItemTrailHubKey));
+        var trailStore = new InMemoryPublicItemTrailConfigStore();
+        var service = new QuirksAndFunAdminService(this._settingsPath, () => PolicyWith(QuirksAndFunAdminService.PublicItemTrailHubKey), publicItemTrailStore: trailStore);
         var initial = service.LoadState().PublicItemTrail;
         Assert.Multiple(() =>
         {
@@ -178,6 +192,7 @@ public sealed class QuirksAndFunAdminTests
         });
 
         using var ctx = new BunitContext();
+        ctx.AddAuthorization().SetAuthorized("admin").SetRoles(AdminPolicies.Administrator);
         ctx.Services.AddSingleton<NavigationHistory>();
         ctx.Services.AddSingleton(service);
 
@@ -192,11 +207,43 @@ public sealed class QuirksAndFunAdminTests
 
         Assert.That(cut.Find("#sit-live-apply-toast"), Is.Not.Null);
         var saved = service.LoadState().PublicItemTrail;
+        var shared = trailStore.GetSeasonConfig("s6");
         Assert.Multiple(() =>
         {
             Assert.That(saved.Enabled, Is.True);
             Assert.That(saved.MaskCharacterNames, Is.True);
             Assert.That(saved.RetentionDays, Is.EqualTo(30));
+            Assert.That(shared.Enabled, Is.True);
+            Assert.That(shared.MaskCharacterNames, Is.True);
+            Assert.That(shared.RetentionDays, Is.EqualTo(30));
+        });
+    }
+
+    /// <summary>Verifies all 6 Wave 6/7 AdminPanel pages require Administrator authorization and HostSettings defaults LMD toggles safely.</summary>
+    [Test]
+    public void AllSixPagesRequireAdministratorAuth_AndHostSettingsDefaultsLmdToggles()
+    {
+        var pageTypes = new[]
+        {
+            typeof(Classic097dQuirks),
+            typeof(SeasonQuirksAndRules),
+            typeof(FunLuckyMode),
+            typeof(PublicItemTrail),
+            typeof(HubBrainStatus),
+            typeof(MapStudioLaunchpad),
+        };
+
+        foreach (var type in pageTypes)
+        {
+            var attrs = type.GetCustomAttributes(typeof(AuthorizeAttribute), inherit: false).OfType<AuthorizeAttribute>().ToList();
+            Assert.That(attrs.Any(a => a.Policy == AdminPolicies.Administrator), Is.True, type.Name);
+        }
+
+        var hostDefaults = new HNMO.Interfaces.HostSettings();
+        Assert.Multiple(() =>
+        {
+            Assert.That(hostDefaults.LanDiscoveryEnabled, Is.True);
+            Assert.That(hostDefaults.HubDirectoryPublicListing, Is.False);
         });
     }
 

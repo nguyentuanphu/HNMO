@@ -1,6 +1,9 @@
 @page "/season-quirks"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
 @using System.Globalization
+@using HNMO.Web.AdminPanel.Auth
 @using HNMO.Web.AdminPanel.Services
+@using Microsoft.AspNetCore.Authorization
 @using Microsoft.Extensions.DependencyInjection
 @inject IServiceProvider ServiceProvider
 
@@ -124,7 +127,11 @@
                         <input class="form-check-input" type="checkbox" id="s69-pk-drop" @bind="cfg.PkRedDropItemsOnDeath" />
                         <label class="form-check-label fw-semibold" for="s69-pk-drop">@L("10. PK Red Drop Items on Death", "10. Quỷ đỏ PK rớt đồ khi chết")</label>
                     </div>
-                    <p class="small mb-1" id="s69-how-pk-drop"><strong>@L("How it happens:", "Cách kích hoạt:")</strong> @L("When a Red PK (Murderer) player dies to players or monsters, non-bound items have a chance to drop.", "Khi nhân vật Quỷ Đỏ (Murderer) bị hạ bởi người chơi hoặc quái, đồ không khóa có tỉ lệ rớt ra đất.")</p>
+                    <p class="small mb-2" id="s69-how-pk-drop"><strong>@L("How it happens:", "Cách kích hoạt:")</strong> @L("When a Red PK (Murderer) player dies to players or monsters, non-bound items have a chance to drop.", "Khi nhân vật Quỷ Đỏ (Murderer) bị hạ bởi người chơi hoặc quái, đồ không khóa có tỉ lệ rớt ra đất.")</p>
+                    <div class="mb-2" style="max-width: 240px;">
+                        <label class="form-label small" for="s69-pk-drop-chance">@L("PK Red Drop Chance (0–100%)", "Tỉ lệ rớt đồ Quỷ Đỏ (0–100%)")</label>
+                        <input class="form-control form-control-sm" id="s69-pk-drop-chance" type="number" min="0" max="100" @bind="cfg.PkRedDropChancePercent" />
+                    </div>
                     <div class="alert alert-danger py-1 mb-0 small" id="s69-warn-pk-drop" role="note"><strong>@L("Warning:", "Cảnh báo hậu quả:")</strong> @L("Red PK players can permanently lose equipped gear on death.", "Người chơi Quỷ Đỏ có thể mất vĩnh viễn trang bị đang mặc khi bị giết.")</div>
                 </div>
             </div>
@@ -143,18 +150,23 @@
     private bool _saved;
     private string? _error;
 
-    /// <summary>Season code (<c>s6</c> or <c>s9</c>).</summary>
-    [Parameter]
-    public string SeasonCode { get; set; } = "s6";
+    private string _effectiveSeason = "s6";
 
-    private bool IsSeasonNine => string.Equals(this.SeasonCode, "s9", StringComparison.OrdinalIgnoreCase);
+    /// <summary>Optional test override for season code (<c>s6</c> or <c>s9</c>).</summary>
+    [Parameter]
+    public string? SeasonCode { get; set; }
+
+    private bool IsSeasonNine => string.Equals(this._effectiveSeason, "s9", StringComparison.OrdinalIgnoreCase);
 
     /// <inheritdoc />
     protected override void OnInitialized()
     {
         base.OnInitialized();
         this._service = this.ServiceProvider.GetService<QuirksAndFunAdminService>();
-        var isS6OrS9 = string.Equals(this.SeasonCode, "s6", StringComparison.OrdinalIgnoreCase) || this.IsSeasonNine;
+        this._effectiveSeason = string.IsNullOrWhiteSpace(this.SeasonCode)
+            ? AdminPanelSeason.Of(this.ServiceProvider)
+            : this.SeasonCode.Trim();
+        var isS6OrS9 = string.Equals(this._effectiveSeason, "s6", StringComparison.OrdinalIgnoreCase) || this.IsSeasonNine;
         if (this._service is not null && isS6OrS9 && this._service.IsHubEnabled(QuirksAndFunAdminService.S6S9QuirksHubKey))
         {
             this._isVisible = true;
@@ -170,7 +182,7 @@
         }
 
         var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
-        this._saved = this._service.TrySaveS6S9Quirks(this._config, this.SeasonCode, isVi, out this._error);
+        this._saved = this._service.TrySaveS6S9Quirks(this._config, this._effectiveSeason, isVi, out this._error);
     }
 
     private static string L(string en, string vi) =>

@@ -7,6 +7,7 @@ namespace HNMO.Web.AdminPanel.Services;
 using System;
 using System.IO;
 using System.Text.Json;
+using HNMO.GameLogic;
 using HNMO.Integrity;
 using HNMO.Security.Core;
 
@@ -35,18 +36,24 @@ public sealed class MapStudioLaunchpadService
     private readonly object _gate = new();
 
     /// <summary>Initializes a new instance of the <see cref="MapStudioLaunchpadService"/> class.</summary>
-    /// <param name="statusFilePath">Path to the local synced pack status JSON file.</param>
+    /// <param name="statusFilePath">Optional path to the local synced pack status JSON file.</param>
     /// <param name="policyProvider">Optional provider for the current verified Hub feature policy.</param>
     /// <param name="clock">Optional UTC clock for deterministic tests.</param>
     public MapStudioLaunchpadService(
-        string statusFilePath,
+        string? statusFilePath = null,
         Func<EffectiveFeaturePolicyState?>? policyProvider = null,
         Func<DateTimeOffset>? clock = null)
     {
-        this._statusFilePath = statusFilePath ?? throw new ArgumentNullException(nameof(statusFilePath));
-        this._policyProvider = policyProvider ?? (() => null);
+        this._statusFilePath = string.IsNullOrWhiteSpace(statusFilePath)
+            ? Path.Combine("save", "map-studio-status.json")
+            : statusFilePath;
+        this._policyProvider = policyProvider ?? new Func<EffectiveFeaturePolicyState?>(() => HubFeatureGate.Default.CurrentPolicy);
         this._clock = clock ?? (() => DateTimeOffset.UtcNow);
     }
+
+    /// <summary>Creates the default singleton instance for DI.</summary>
+    /// <returns>A configured <see cref="MapStudioLaunchpadService"/>.</returns>
+    public static MapStudioLaunchpadService CreateDefault() => new();
 
     /// <summary>Represents the locally synced Hub-signed Map Studio pack status.</summary>
     public sealed class MapStudioPackStatus

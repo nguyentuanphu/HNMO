@@ -1,6 +1,10 @@
 @page "/classic-quirks"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
 @using System.Globalization
+@using HNMO.Interfaces
+@using HNMO.Web.AdminPanel.Auth
 @using HNMO.Web.AdminPanel.Services
+@using Microsoft.AspNetCore.Authorization
 @using Microsoft.Extensions.DependencyInjection
 @inject IServiceProvider ServiceProvider
 
@@ -139,16 +143,20 @@
     private bool _saved;
     private string? _error;
 
-    /// <summary>True when running on Classic 0.97d season.</summary>
+    private bool _isClassicRealm;
+
+    /// <summary>Optional test override for Classic realm detection.</summary>
     [Parameter]
-    public bool IsClassicRealm { get; set; } = true;
+    public bool? IsClassicRealm { get; set; }
 
     /// <inheritdoc />
     protected override void OnInitialized()
     {
         base.OnInitialized();
         this._service = this.ServiceProvider.GetService<QuirksAndFunAdminService>();
-        if (this._service is not null && this.IsClassicRealm && this._service.IsHubEnabled(QuirksAndFunAdminService.ClassicQuirksHubKey))
+        this._isClassicRealm = this.IsClassicRealm
+            ?? string.Equals(AdminPanelSeason.Of(this.ServiceProvider), HnmoSeasonInstance.Classic, StringComparison.OrdinalIgnoreCase);
+        if (this._service is not null && this._isClassicRealm && this._service.IsHubEnabled(QuirksAndFunAdminService.ClassicQuirksHubKey))
         {
             this._isVisible = true;
             this._config = this._service.LoadState().ClassicQuirks;
@@ -163,7 +171,7 @@
         }
 
         var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
-        this._saved = this._service.TrySaveClassicQuirks(this._config, this.IsClassicRealm, isVi, out this._error);
+        this._saved = this._service.TrySaveClassicQuirks(this._config, this._isClassicRealm, isVi, out this._error);
     }
 
     private static string L(string en, string vi) =>

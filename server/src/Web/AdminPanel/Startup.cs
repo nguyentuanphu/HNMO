@@ -90,6 +90,12 @@ public class Startup
         services.TryAddSingleton(_ => EngagementAdminSettingsService.CreateDefault());
         services.TryAddSingleton(_ => CrossHostArenaOptInService.CreateDefault());
         services.TryAddSingleton(_ => CustomServerBrandingService.CreateDefault());
+        services.TryAddSingleton<HNMO.GameLogic.FunMode.FunClonePurgeService>();
+        services.TryAddSingleton(sp => QuirksAndFunAdminService.CreateDefault(
+            sp.GetService<HNMO.GameLogic.ItemTrail.IPublicItemTrailConfigStore>(),
+            sp.GetService<HNMO.GameLogic.FunMode.FunClonePurgeService>()));
+        services.TryAddSingleton(_ => HubBrainLaunchpadService.CreateDefault());
+        services.TryAddSingleton(_ => MapStudioLaunchpadService.CreateDefault());
         services.TryAddSingleton<IPendingRestartCoordinator>(_ => new PendingRestartCoordinator());
 
         services.AddScoped<IChangeNotificationService, ChangeNotificationService>();
