@@ -9,6 +9,8 @@
 // The windows can be dragged by their title; a press brings one to the front.
 
 import { openDocument, prepareDocument, syncOpenPanelState, type RmlDocument, type RmlModel } from './rml.js';
+import { currentSeason } from '../dataRoot.js';
+import { applyApprovedWindowLook } from './windowLook.js';
 import { askInGame, noticeInGame, promptInGame } from './socialDialogs.js';
 import { keepTypingInside } from './guildWindows.js';
 import { loadWindowSize, saveWindowSize, type BoxWindowBounds } from '../game/chatExtras.js';
@@ -86,6 +88,7 @@ abstract class ShellWindow<M extends ShellModel> {
     const doc = await openDocument(this.documentName, this.model);
     if (this.doc) { doc.close(); return; }
     this.doc = doc;
+    applyApprovedWindowLook(doc, 'friends', currentSeason());
     Object.assign(doc.host.style, { position: 'fixed', left: '0', top: '0', width: '100%', height: '100%', pointerEvents: 'none', zIndex: String(++topLayer) });
     const style = document.createElement('style');
     style.textContent = SHELL_CSS;

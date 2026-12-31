@@ -8931,6 +8931,10 @@
     "Connection was closed. Please sign in again.": "Kết nối đã được đóng lại. Vui lòng đăng nhập lại.",
     "Type /party with the mouse cursor on the player you would like to invite.": "Chỉ chuột vào người chơi muốn mời và gõ /party.",
     "You can share more Exp with your party members based on level.": "Bạn có thể chia sẻ thêm kinh nghiệm với thành viên nhóm tùy theo cấp độ.",
-    "Tap a nearby player to target them, or type /party <player name> in chat.": "Chạm vào người chơi ở gần để chọn, hoặc gõ /party <tên người chơi> trong khung chat."
+    "Tap a nearby player to target them, or type /party <player name> in chat.": "Chạm vào người chơi ở gần để chọn, hoặc gõ /party <tên người chơi> trong khung chat.",
+    "Dmg (rate): %d~%d (%d)": "Sát thương (tỉ lệ): %d~%d (%d)",
+    "Defense (rate): %d (%d +%d)": "Phòng thủ (tỉ lệ): %d (%d +%d)",
+    "Defense (rate): %d (%d)": "Phòng thủ (tỉ lệ): %d (%d)",
+    "EXP: %d / %d": "Kinh nghiệm: %d / %d"
   }
 }

@@ -3,7 +3,9 @@
 // grid, the money, and moving items by clicking an item to pick it up and clicking where it goes.
 
 import { currentLanguage, translate } from '../i18n.js';
+import { currentSeason } from '../dataRoot.js';
 import { buildItemComparisonTooltipLines, dropHintTooltipLine } from './itemCompareTooltip.js';
+import { applyApprovedWindowLook } from './windowLook.js';
 import { addWebStyle, openDocument, prepareDocument, syncDockedRightClearance } from './rml.js';
 import type { RmlDocument, RmlModel } from './rml.js';
 import { dismissConfirm, showConfirm } from './gameDialogs.js';
@@ -301,12 +303,23 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
     }
     this.doc = doc;
     if (!this.doc.seasonNine) addWebStyle(this.doc, WEB_CSS); // a Season 9 frame has fields of its own
+    if (this.documentName === 'inventory_extension') {
+      applyApprovedWindowLook(this.doc, 'docked-item', currentSeason());
+    }
     this.doc.host.style.zIndex = '28';
     this.panel = this.doc.$('#panel')!;
     // The theme leaves pointer events to the game's own hit tests (as the desktop client does them in C++).
     this.panel.style.pointerEvents = 'auto';
     this.layer = document.createElement('div');
-    Object.assign(this.layer.style, { position: 'absolute', left: 0, top: 0, width: '100%', height: '100%', pointerEvents: 'none' });
+    Object.assign(this.layer.style, {
+      position: 'absolute',
+      left: 0,
+      top: 0,
+      width: '100%',
+      height: '100%',
+      pointerEvents: 'none',
+      ...(this.documentName === 'my_inventory' && !this.doc.seasonNine ? { zIndex: '3' } : {}),
+    });
     // Where the desktop client draws them: above the cells, below the stack counts.
     const view = this.doc.$('#item_view');
     if (view) view.after(this.layer);
@@ -546,12 +559,16 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
     const { cell, unit } = this.size, scale = uiScale() * unit;
     const seen = new Set();
     for (const [slot, item] of this.items) {
-      const box = this.boxOf(slot, item);
-      if (!box) continue;
+      const rawBox = this.boxOf(slot, item);
+      if (!rawBox) continue;
+      const isEquipSlot = this.storageKind === Storage.INVENTORY && slot < BAG.firstSlot;
+      const box = isEquipSlot
+        ? { x: rawBox.x + 2, y: rawBox.y + 2, w: Math.max(1, rawBox.w - 4), h: Math.max(1, rawBox.h - 4) }
+        : rawBox;
       const key = `${slot}`;
       seen.add(key);
       let entry = this.canvases.get(key);
-      const signature = `${item.group}:${item.number}:${item.level}:${item.excellent}:${item.ancientSet}:${box.w}x${box.h}:${scale}`;
+      const signature = `${item.group}:${item.number}:${item.level}:${item.excellent}:${item.ancientSet}:${box.w}x${box.h}:${scale}:${isEquipSlot ? 'eq' : 'grid'}`;
       if (!entry) {
         const canvas = document.createElement('canvas');
         canvas.style.position = 'absolute';
@@ -574,7 +591,7 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
         entry.signature = signature;
         canvas.width = Math.round(box.w * scale);
         canvas.height = Math.round(box.h * scale);
-        drawItem(canvas, item, { pixelsPerReference: scale * cell / CELL });
+        drawItem(canvas, item, isEquipSlot ? {} : { pixelsPerReference: scale * cell / CELL });
       }
     }
     for (const [key, entry] of this.canvases) {
@@ -594,7 +611,9 @@ export class InventoryWindow extends ItemWindow<InventoryModel> {
       text_px: 12, title: 'Inventory', gold_text: '0', gold_tier: 'base',
       slot_states: Array(12).fill(''), grid_cells: emptyCells(64),
       repair_visible: true, myshop_visible: false, myshop_mode_open: true, myshop_locked: false,
-      exit_tooltip: 'Close (I, V)', repair_tooltip: 'Repair', myshop_tooltip: 'Personal store',
+      exit_tooltip: translate('Close (I, V)') ?? 'Close (I, V)',
+      repair_tooltip: translate('Repair') ?? 'Repair',
+      myshop_tooltip: translate('Personal store') ?? 'Personal store',
       expand_tooltip: translate('Open Expanded Inventory (K)') ?? 'Open Expanded Inventory (K)',
       set_option_label: '', socket_option_label: '', set_option_active: false, socket_option_active: false,
       window_close: () => onClose(), my_inventory_exit_click: () => onClose(),

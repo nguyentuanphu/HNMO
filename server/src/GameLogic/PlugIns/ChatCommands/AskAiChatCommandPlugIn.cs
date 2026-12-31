@@ -26,6 +26,7 @@ public sealed class AskAiChatCommandConfiguration
 [Guid("8C7E2A41-3B9D-4F12-A560-9E1B4C7D2E05")]
 [PlugIn]
 [Display(Name = nameof(PlugInResources.AskAiChatCommandPlugIn_Name), Description = nameof(PlugInResources.AskAiChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
+[ChatCommandHelp(Command, CharacterStatus.Normal)]
 public sealed class AskAiChatCommandPlugIn
     : IChatCommandPlugIn,
       ISupportCustomConfiguration<AskAiChatCommandConfiguration>,
