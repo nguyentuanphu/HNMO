@@ -1,11 +1,5 @@
-/* Season 9 Bronze & Crimson party window inside PartyFrame (150x299 S9 canvas).
-   Art assets live under themes/s9/art/ at 2x resolution, keeping real flag/kick/HP sprites. */
-
-@spritesheet s9-panel-scrim-sheet  { src: "art/panel_scrim_s9.png";  s9-panel-scrim:  0px 0px 616px 1136px; }
-@spritesheet s9-frame-sheet        { src: "art/frame_bronze_s9.png"; s9-frame:        0px 0px 654px 1278px; }
-@spritesheet s9-header-sheet       { src: "art/header_plate_s9.png"; s9-header:       0px 0px 480px 64px; }
-@spritesheet s9-stat-plate-sheet   { src: "art/stat_plate_s9.png";   s9-stat-plate:   0px 0px 504px 48px; }
-@spritesheet s9-points-plate-sheet { src: "art/points_plate_s9.png"; s9-points-plate: 0px 0px 566px 52px; }
+/* Season 9 party window inside native PartyFrame (150x299 S9 canvas).
+   Relies on the native S9 bronze frame art so nothing is drawn twice; aligns text, HP bar, and real icons. */
 
 @spritesheet party-flag-sheet        { src: "../../../newui_party_flag.tga";      party-flag:        0px 0px 10px 12px; }
 @spritesheet party-kick-sheet        { src: "../../../newui_party_x.tga";         party-kick:        0px 0px 13px 13px; }
@@ -20,33 +14,12 @@
 	color: #fffaf2;
 }
 
-.s9-panel-scrim {
-	position: absolute;
-	left: 5px;
-	top: 24px;
-	width: 140px;
-	height: 268px;
-	decorator: image(s9-panel-scrim);
-	pointer-events: none;
-}
-.s9-frame-overlay {
-	position: absolute;
-	left: 0;
-	top: 0;
-	width: 150px;
-	height: 299px;
-	decorator: image(s9-frame);
-	pointer-events: none;
-}
-.s9-header-plate {
-	position: absolute;
-	left: 16px;
-	top: 10px;
-	width: 118px;
-	height: 18px;
-	decorator: image(s9-header);
-	pointer-events: none;
-}
+/* Native S9 PartyFrame supplies the outer frame, header bar, and card backdrops. */
+.s9-panel-scrim,
+.s9-frame-overlay,
+.s9-header-plate,
+.s9-member-header-plate,
+.s9-member-body-plate { display: none; }
 
 #title {
 	position: absolute;
@@ -65,7 +38,7 @@
 .party-empty-msg {
 	position: absolute;
 	left: 10px;
-	top: 36px;
+	top: 38px;
 	width: 130px;
 	color: #f2e8dc;
 	font-size: 10px;
@@ -79,29 +52,10 @@
 .party-list { position: absolute; left: 8px; top: 34px; width: 134px; }
 .party-row { position: relative; display: block; width: 134px; height: 48px; }
 
-.s9-member-header-plate {
-	position: absolute;
-	left: 0;
-	top: 0;
-	width: 134px;
-	height: 15px;
-	decorator: image(s9-points-plate);
-	pointer-events: none;
-}
-.s9-member-body-plate {
-	position: absolute;
-	left: 0;
-	top: 14px;
-	width: 134px;
-	height: 31px;
-	decorator: image(s9-stat-plate);
-	pointer-events: none;
-}
-
 .party-name {
 	display: block;
 	position: absolute;
-	left: 5px;
+	left: 6px;
 	top: 2px;
 	width: 96px;
 	text-align: left;
@@ -137,9 +91,9 @@
 .party-map {
 	display: block;
 	position: absolute;
-	left: 5px;
-	top: 16px;
-	width: 74px;
+	left: 6px;
+	top: 15px;
+	width: 72px;
 	text-align: left;
 	font-size: 8.5px;
 	font-effect: outline(1px #000000);
@@ -150,7 +104,7 @@
 	display: block;
 	position: absolute;
 	left: 78px;
-	top: 16px;
+	top: 15px;
 	width: 50px;
 	text-align: right;
 	font-size: 8.5px;
@@ -180,9 +134,9 @@
 .party-hp-text {
 	display: block;
 	position: absolute;
-	left: 5px;
+	left: 6px;
 	top: 34px;
-	width: 124px;
+	width: 122px;
 	text-align: right;
 	font-size: 8.5px;
 	font-weight: bold;

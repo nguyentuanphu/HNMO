@@ -1,13 +1,5 @@
-/* Season 9 Bronze & Crimson guild window inside GuildInfoFrame (327x639 S9 canvas).
-   Art assets live under themes/s9/art/ at 2x resolution, matching character_info.rcss. */
-
-@spritesheet s9-panel-scrim-sheet  { src: "art/panel_scrim_s9.png";  s9-panel-scrim:  0px 0px 616px 1136px; }
-@spritesheet s9-frame-sheet        { src: "art/frame_bronze_s9.png"; s9-frame:        0px 0px 654px 1278px; }
-@spritesheet s9-header-sheet       { src: "art/header_plate_s9.png"; s9-header:       0px 0px 480px 64px; }
-@spritesheet s9-stat-plate-sheet   { src: "art/stat_plate_s9.png";   s9-stat-plate:   0px 0px 504px 48px; }
-@spritesheet s9-points-plate-sheet { src: "art/points_plate_s9.png"; s9-points-plate: 0px 0px 566px 52px; }
-@spritesheet s9-divider-sheet      { src: "art/divider_s9.png";      s9-divider:      0px 0px 566px 24px; }
-@spritesheet s9-btn-plate-sheet    { src: "art/btn_plate_s9.png";    s9-btn-plate:    0px 0px 180px 62px; }
+/* Season 9 guild window inside native GuildInfoFrame (327x639 S9 canvas).
+   Relies on native S9 frame art & S9Anchors page containers so nothing is doubled or offset. */
 
 #panel.s9-frame {
 	position: relative;
@@ -18,33 +10,15 @@
 	pointer-events: none;
 }
 
-.s9-panel-scrim {
-	position: absolute;
-	left: 9px;
-	top: 58px;
-	width: 309px;
-	height: 572px;
-	decorator: image(s9-panel-scrim);
-	pointer-events: none;
-}
-.s9-frame-overlay {
-	position: absolute;
-	left: 0;
-	top: 0;
-	width: 327px;
-	height: 639px;
-	decorator: image(s9-frame);
-	pointer-events: none;
-}
-.s9-header-plate {
-	position: absolute;
-	left: 34px;
-	top: 30px;
-	width: 226px;
-	height: 32px;
-	decorator: image(s9-header);
-	pointer-events: none;
-}
+/* Native GuildInfoFrame & S9Anchors draw the outer frame, tabs, mark box, and dividers. */
+.s9-panel-scrim,
+.s9-frame-overlay,
+.s9-header-plate,
+.s9-mark-plate,
+.s9-figures-plate,
+.s9-notice-divider,
+.s9-members-head-plate,
+.s9-union-head-plate { display: none; }
 
 #panel.s9-frame #btn_exit { filter: brightness(1.4); pointer-events: auto; cursor: pointer; }
 
@@ -67,66 +41,43 @@
 #gi_hint_3 { left: 26px; top: 134px; }
 #gi_name { left: 24px; top: 68px; width: 279px; font-weight: bold; color: #ffe09e; text-align: center; }
 
-#tab_list { display: none; }
-#tab_head { display: none; }
+#tab_list, #tab_head { display: none; }
 .gi-tab-hit {
 	position: absolute;
 	top: 94px;
 	width: 90px;
 	height: 28px;
-	decorator: image(s9-btn-plate);
-	opacity: 0.72;
 	pointer-events: auto;
 	cursor: pointer;
 }
 #gi_tab_hit_0 { left: 24px; }
 #gi_tab_hit_1 { left: 118px; }
 #gi_tab_hit_2 { left: 212px; }
-#tab_point {
-	position: absolute;
-	top: 94px;
-	width: 90px;
-	height: 28px;
-	decorator: image(s9-btn-plate);
-	filter: brightness(1.25);
-	z-index: 1;
-	pointer-events: none;
-}
-#tab_point.tab-0 { left: 24px; }
-#tab_point.tab-1 { left: 118px; }
-#tab_point.tab-2 { left: 212px; }
+#tab_point { display: none; }
 .gi-tab-label { top: 101px; width: 90px; z-index: 2; font-weight: bold; color: #fffaf2; text-align: center; }
 #gi_tab_info { left: 24px; }
 #gi_tab_members { left: 118px; }
 #gi_tab_union { left: 212px; }
 
-.s9-mark-plate { position: absolute; left: 122px; top: 138px; width: 82px; height: 82px; decorator: image(s9-points-plate); pointer-events: none; }
-#guild_mark { position: absolute; left: 131px; top: 147px; width: 64px; height: 64px; }
+#guild_mark { position: absolute; left: 16px; top: 6px; width: 64px; height: 64px; }
 .mark-cell { float: left; width: 8px; height: 8px; }
-.s9-figures-plate { position: absolute; left: 22px; top: 230px; width: 283px; height: 104px; decorator: image(s9-stat-plate); pointer-events: none; }
-#gi_created { left: 34px; top: 242px; width: 259px; }
-#gi_score { left: 34px; top: 264px; width: 259px; }
-#gi_member_count { left: 34px; top: 286px; width: 259px; }
-#gi_rival { left: 34px; top: 308px; width: 259px; }
-.s9-notice-divider { position: absolute; left: 22px; top: 346px; width: 283px; height: 12px; decorator: image(s9-divider); pointer-events: none; }
-#gi_notice_label { left: 28px; top: 360px; width: 120px; text-align: left; font-weight: bold; color: #ffc9a6; }
-.notice-fill { position: absolute; left: 22px; top: 382px; width: 283px; height: 158px; background-color: rgba(14, 10, 8, 200); }
-#gi_notice_list { position: absolute; left: 26px; top: 386px; width: 275px; height: 150px; overflow: hidden scroll; }
+#gi_created { left: 96px; top: 8px; width: 180px; }
+#gi_score { left: 96px; top: 26px; width: 180px; }
+#gi_member_count { left: 96px; top: 44px; width: 180px; }
+#gi_rival { left: 96px; top: 62px; width: 180px; }
+#gi_notice_label { left: 12px; top: 146px; width: 120px; text-align: left; font-weight: bold; color: #ffc9a6; }
+.notice-fill { display: none; }
+#gi_notice_list { position: absolute; left: 8px; top: 170px; width: 270px; height: 150px; overflow: hidden scroll; }
 
-.s9-members-head-plate { position: absolute; left: 22px; top: 138px; width: 283px; height: 28px; decorator: image(s9-points-plate); pointer-events: none; }
-.members-fill { position: absolute; left: 22px; top: 168px; width: 283px; height: 372px; background-color: rgba(14, 10, 8, 200); }
-.members-head-fill { display: none; }
-#gi_hdr_name { left: 30px; top: 145px; font-weight: bold; }
-#gi_hdr_position { left: 152px; top: 145px; font-weight: bold; }
-#gi_hdr_server { left: 228px; top: 145px; font-weight: bold; }
-#gi_member_list { position: absolute; left: 26px; top: 172px; width: 275px; height: 364px; overflow: hidden scroll; }
+.members-fill, .members-head-fill, .union-fill, .union-head-fill { display: none; }
+#gi_hdr_name { left: 10px; top: 6px; font-weight: bold; }
+#panel.s9-frame #gi_hdr_position { left: 96px; top: 6px; font-weight: bold; }
+#panel.s9-frame #gi_hdr_server { left: 210px; top: 6px; width: 54px; text-align: right; font-weight: bold; }
+#gi_member_list { position: absolute; left: 6px; top: 28px; width: 274px; height: 248px; overflow: hidden scroll; }
 
-.s9-union-head-plate { position: absolute; left: 22px; top: 138px; width: 283px; height: 28px; decorator: image(s9-points-plate); pointer-events: none; }
-.union-fill { position: absolute; left: 22px; top: 168px; width: 283px; height: 220px; background-color: rgba(14, 10, 8, 200); }
-.union-head-fill { display: none; }
-#gi_hdr_union_name { left: 48px; top: 145px; font-weight: bold; }
-#gi_hdr_union_members { left: 220px; top: 145px; font-weight: bold; }
-#gi_union_list { position: absolute; left: 26px; top: 172px; width: 275px; height: 212px; overflow: hidden scroll; }
+#gi_hdr_union_name { left: 26px; top: 6px; font-weight: bold; }
+#gi_hdr_union_members { left: 204px; top: 6px; font-weight: bold; }
+#gi_union_list { position: absolute; left: 6px; top: 28px; width: 274px; height: 212px; overflow: hidden scroll; }
 
 .gi-pane-row { position: relative; display: block; height: 20px; }
 .gi-pane-cell { position: absolute; left: 4px; top: 2px; white-space: nowrap; }
@@ -135,9 +86,9 @@
 .gi-member-row.selected .gi-pane-row-back,
 .gi-member-row.officer .gi-pane-row-back,
 .gi-union-row.selected .gi-pane-row-back { background-color: rgba(160, 92, 60, 170); }
-.cell-member-name { left: 8px; }
-.cell-member-role { left: 140px; }
-.cell-member-server { right: 12px; text-align: right; color: #ffc966; }
+.cell-member-name { left: 6px; }
+#panel.s9-frame .cell-member-role { left: 96px; transform: none; text-align: left; }
+#panel.s9-frame .cell-member-server { right: 16px; text-align: right; color: #ffc966; }
 .line-mark { position: absolute; left: 6px; top: 2px; width: 16px; height: 16px; }
 .line-mark-cell { float: left; width: 2px; height: 2px; }
 .cell-union-name { left: 28px; }
@@ -162,15 +113,14 @@
 	position: absolute;
 	width: 90px;
 	height: 31px;
-	decorator: image(s9-btn-plate);
 	pointer-events: auto;
 	cursor: pointer;
 }
 .gi-btn:hover { filter: brightness(1.2); }
 .gi-label { left: 0; width: 90px; text-align: center; color: #fffaf2; font-weight: bold; }
-#btn_guild_out { left: 210px; top: 556px; }
-#btn_get_position { left: 22px; top: 556px; }
-#btn_free_position { left: 118px; top: 556px; }
-#btn_get_out { left: 214px; top: 556px; }
-#btn_union_create { left: 56px; top: 416px; }
-#btn_union_out { left: 180px; top: 416px; }
+#btn_guild_out { left: 190px; top: 340px; }
+#btn_get_position { left: 2px; top: 344px; }
+#btn_free_position { left: 98px; top: 344px; }
+#btn_get_out { left: 194px; top: 344px; }
+#btn_union_create { left: 36px; top: 224px; }
+#btn_union_out { left: 160px; top: 224px; }
