@@ -43,6 +43,7 @@ public class InMemoryPersistenceContextProvider : IMigratableDatabaseContextProv
     {
         var context = new InMemoryContext(this._repositoryProvider);
         this.AttachChangePublisher(context, typeof(PlugInConfiguration));
+        this.AttachChangePublisher(context, typeof(GameServerDefinition));
         return context;
     }
 

@@ -476,6 +476,19 @@ public sealed class WorldRegistryService
     /// <param name="playerCountSelector">Optional player count selector per live server (defaults to <see cref="IManageableServer.CurrentConnections"/>).</param>
     /// <returns>Grouped world summaries.</returns>
     public IReadOnlyList<WorldPublicSummary> BuildGroupedSnapshot(IEnumerable<IGameServer> gameServers, DateTimeOffset utcNow, Func<IGameServer, int>? playerCountSelector)
+        => this.BuildGroupedSnapshot(gameServers, utcNow, playerCountSelector, null);
+
+    /// <summary>Builds grouped world summaries from registered worlds and running servers, optionally reading live per-server rates.</summary>
+    /// <param name="gameServers">Running game servers.</param>
+    /// <param name="utcNow">Current UTC timestamp.</param>
+    /// <param name="playerCountSelector">Optional player count selector per live server (defaults to <see cref="IManageableServer.CurrentConnections"/>).</param>
+    /// <param name="rateSelector">Optional live rate selector per server: <c>(ExperienceRate, MasterExperienceRate, DropRate, ZenRate)</c>.</param>
+    /// <returns>Grouped world summaries.</returns>
+    public IReadOnlyList<WorldPublicSummary> BuildGroupedSnapshot(
+        IEnumerable<IGameServer> gameServers,
+        DateTimeOffset utcNow,
+        Func<IGameServer, int>? playerCountSelector,
+        Func<IGameServer, (double ExperienceRate, double MasterExperienceRate, double DropRate, double ZenRate)?>? rateSelector)
     {
         ArgumentNullException.ThrowIfNull(gameServers);
         var selectPlayers = playerCountSelector ?? (static s => s.CurrentConnections);
@@ -499,18 +512,35 @@ public sealed class WorldRegistryService
         foreach (var world in worlds)
         {
             var matched = new List<WorldServerEntry>();
+            var matchedRates = new List<(double ExperienceRate, double MasterExperienceRate, double DropRate, double ZenRate)>();
+
+            void AddMatchedServer(IGameServer live)
+            {
+                var running = world.IsRunning && live.ServerState == ServerState.Started;
+                var liveRates = rateSelector?.Invoke(live);
+                if (liveRates is { } r)
+                {
+                    matchedRates.Add(r);
+                }
+
+                matched.Add(new WorldServerEntry
+                {
+                    Id = live.Id,
+                    Players = world.IsRunning ? selectPlayers(live) : 0,
+                    Capacity = live.MaximumConnections,
+                    IsRunning = running,
+                    ExperienceRate = liveRates?.ExperienceRate,
+                    MasterExperienceRate = liveRates?.MasterExperienceRate,
+                    DropRate = liveRates?.DropRate,
+                    ZenRate = liveRates?.ZenRate,
+                });
+            }
+
             foreach (var sid in world.ServerIds)
             {
                 if (serverLookup.TryGetValue(sid, out var live) && listedServerIds.Add(sid))
                 {
-                    var running = world.IsRunning && live.ServerState == ServerState.Started;
-                    matched.Add(new WorldServerEntry
-                    {
-                        Id = live.Id,
-                        Players = world.IsRunning ? selectPlayers(live) : 0,
-                        Capacity = live.MaximumConnections,
-                        IsRunning = running,
-                    });
+                    AddMatchedServer(live);
                 }
             }
 
@@ -518,19 +548,22 @@ public sealed class WorldRegistryService
             {
                 foreach (var live in serverList)
                 {
-                    if (assignedServerIds.Add(live.Id))
+                    if (assignedServerIds.Add(live.Id) && listedServerIds.Add(live.Id))
                     {
-                        var running = world.IsRunning && live.ServerState == ServerState.Started;
-                        matched.Add(new WorldServerEntry
-                        {
-                            Id = live.Id,
-                            Players = world.IsRunning ? selectPlayers(live) : 0,
-                            Capacity = live.MaximumConnections,
-                            IsRunning = running,
-                        });
+                        AddMatchedServer(live);
                     }
                 }
             }
+
+            var hasLiveRates = matchedRates.Count > 0;
+            var expMin = hasLiveRates ? matchedRates.Min(r => r.ExperienceRate) : world.ExperienceMultiplier;
+            var expMax = hasLiveRates ? matchedRates.Max(r => r.ExperienceRate) : world.ExperienceMultiplier;
+            var masterMin = hasLiveRates ? matchedRates.Min(r => r.MasterExperienceRate) : world.MasterExperienceMultiplier;
+            var masterMax = hasLiveRates ? matchedRates.Max(r => r.MasterExperienceRate) : world.MasterExperienceMultiplier;
+            var dropMin = hasLiveRates ? matchedRates.Min(r => r.DropRate) : world.DropMultiplier;
+            var dropMax = hasLiveRates ? matchedRates.Max(r => r.DropRate) : world.DropMultiplier;
+            var zenMin = hasLiveRates ? matchedRates.Min(r => r.ZenRate) : world.ZenMultiplier;
+            var zenMax = hasLiveRates ? matchedRates.Max(r => r.ZenRate) : world.ZenMultiplier;
 
             result.Add(new WorldPublicSummary
             {
@@ -543,10 +576,14 @@ public sealed class WorldRegistryService
                 IsOpen = world.IsOpenAt(utcNow),
                 OpeningDateUtc = world.OpeningDateUtc,
                 OpeningDateSydney = world.FormatOpeningSydney(),
-                ExperienceMultiplier = world.ExperienceMultiplier,
-                MasterExperienceMultiplier = world.MasterExperienceMultiplier,
-                DropMultiplier = world.DropMultiplier,
-                ZenMultiplier = world.ZenMultiplier,
+                ExperienceMultiplier = expMin,
+                ExperienceMultiplierMax = Math.Abs(expMax - expMin) > 0.0001 ? expMax : null,
+                MasterExperienceMultiplier = masterMin,
+                MasterExperienceMultiplierMax = Math.Abs(masterMax - masterMin) > 0.0001 ? masterMax : null,
+                DropMultiplier = dropMin,
+                DropMultiplierMax = Math.Abs(dropMax - dropMin) > 0.0001 ? dropMax : null,
+                ZenMultiplier = zenMin,
+                ZenMultiplierMax = Math.Abs(zenMax - zenMin) > 0.0001 ? zenMax : null,
                 EventPresetEn = world.EventPresetEn,
                 EventPresetVi = world.EventPresetVi,
                 ServerChoiceTextEn = world.ServerChoiceTextEn,

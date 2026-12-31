@@ -15,6 +15,7 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlugIns.GameplayRules;
+using HNMO.GameLogic.PlugIns.Vip;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.Persistence;
 using HNMO.PlugIns;
@@ -173,10 +174,13 @@ public sealed class QolPlugIn :
         }
 
         var cfg = player.GameContext.Configuration;
-        var expRate = cfg.ExperienceRate;
-        var masterExpRate = cfg.MasterExperienceRate;
+        var expRate = player.GameContext.ExperienceRate;
+        var masterExpRate = player.GameContext.MasterExperienceRate;
         var maxLvl = cfg.MaximumLevel;
-        var zenMult = RateTuningPlugIn.GetZenDropMultiplier(player);
+        var (_, serverZenMult) = player.GameContext is IGameServerContext serverCtx
+            ? GameServerRateStore.OpenDefault().GetRates(serverCtx.Id)
+            : (1.0f, 1.0f);
+        var zenMult = RateTuningPlugIn.GetZenDropMultiplier(player) * serverZenMult;
         var (_, lifeCap) = RateTuningPlugIn.GetEffectiveLifeOptionSettings(player, 0.5);
         var capLabel = lifeCap is { } cap ? $"+{cap * 4}" : "+16/+28";
         var wcc = player.Account?.WCoinC ?? 0;
