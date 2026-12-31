@@ -1195,6 +1195,13 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     public ValueTask<int> CalculateExpAfterKillAsync(IAttackable killedObject) => this._experience.CalculateAfterKillAsync(killedObject);
 
     /// <summary>
+    /// Determines whether the player gains master experience instead of normal experience.
+    /// </summary>
+    /// <param name="isMasterExperience">If set to <c>true</c>, master experience is gained.</param>
+    /// <returns><c>True</c>, if the player can gain experience at all; Otherwise, <c>false</c>.</returns>
+    public bool TryGetExperienceKind(out bool isMasterExperience) => this._experience.TryGetExperienceKind(out isMasterExperience);
+
+    /// <summary>
     /// Adds the master experience to the current character.
     /// </summary>
     /// <param name="experience">The experience that should be added.</param>
