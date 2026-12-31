@@ -18,6 +18,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using HNMO.DataModel.Configuration;
 using HNMO.Integrity;
+using HNMO.Security.Core;
 
 /// <summary>Supported Hub Brain sync pack kinds (all <c>DEFAULT OFF</c>).</summary>
 public enum HubBrainPackKind
@@ -58,6 +59,12 @@ public sealed partial class HubBrainSyncClient
     public const string PresetLibraryFeatureId = "hub-brain:preset-library";
     public const string HolidaySchedulerFeatureId = "hub-brain:holiday-scheduler";
     public const string SmartDiagnosticsFeatureId = "hub-brain:smart-diagnostics";
+    public const string PresetPackDomain = "HNMO-PRESET-PACK-V1";
+
+    private static readonly byte[] PresetPackDomainPrefix = Encoding.UTF8.GetBytes("HNMO-PRESET-PACK-V1\n");
+
+    /// <summary>Optional SPKI Ed25519 public key PEM used to verify <c>signedEnvelope</c> from <c>GET /api/presets</c>.</summary>
+    public static string? PresetPackPublicKeyPem { get; set; }
 
     private static readonly JsonSerializerOptions HubJsonOptions = new()
     {
@@ -306,6 +313,16 @@ public sealed partial class HubBrainSyncClient
 
                     await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
                     using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct).ConfigureAwait(false);
+                    var keyPem = PresetPackPublicKeyPem;
+                    if (!string.IsNullOrWhiteSpace(keyPem))
+                    {
+                        if (!doc.RootElement.TryGetProperty("signedEnvelope", out var envEl)
+                            || !VerifySignedPresetEnvelope(envEl, keyPem, DateTimeOffset.UtcNow))
+                        {
+                            return false;
+                        }
+                    }
+
                     parsed = ParsePresetsDocument(doc.RootElement);
                     return true;
                 }
@@ -321,6 +338,72 @@ public sealed partial class HubBrainSyncClient
             cancellationToken).ConfigureAwait(false);
 
         return ok ? parsed : null;
+    }
+
+    /// <summary>
+    /// Verifies a Hub <c>HNMO-PRESET-PACK-V1</c> Ed25519 envelope, covering <c>domain</c>, <c>keyId</c>,
+    /// <c>issuedAtUtc</c>, <c>expiresAtUtc</c>, and <c>payload</c>. Fails closed on any mismatch or expiry.
+    /// </summary>
+    public static bool VerifySignedPresetEnvelope(JsonElement envelope, string publicKeyPem, DateTimeOffset nowUtc)
+    {
+        if (string.IsNullOrWhiteSpace(publicKeyPem) || envelope.ValueKind != JsonValueKind.Object)
+        {
+            return false;
+        }
+
+        if (!envelope.TryGetProperty("domain", out var domainEl)
+            || !string.Equals(domainEl.GetString(), PresetPackDomain, StringComparison.Ordinal)
+            || !envelope.TryGetProperty("keyId", out var keyIdEl)
+            || string.IsNullOrWhiteSpace(keyIdEl.GetString())
+            || !envelope.TryGetProperty("issuedAtUtc", out var issuedEl)
+            || !envelope.TryGetProperty("expiresAtUtc", out var expiresEl)
+            || !envelope.TryGetProperty("signatureBase64Url", out var sigEl)
+            || !envelope.TryGetProperty("payload", out var payloadEl)
+            || payloadEl.ValueKind != JsonValueKind.Object)
+        {
+            return false;
+        }
+
+        var issuedStr = issuedEl.GetString();
+        var expiresStr = expiresEl.GetString();
+        if (!DateTimeOffset.TryParse(issuedStr, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var issuedUtc)
+            || !DateTimeOffset.TryParse(expiresStr, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var expiresUtc)
+            || expiresUtc <= nowUtc
+            || issuedUtc > expiresUtc)
+        {
+            return false;
+        }
+
+        var sigStr = sigEl.GetString();
+        if (string.IsNullOrWhiteSpace(sigStr) || !TryDecodeBase64Url(sigStr, out var sigBytes) || sigBytes.Length != Ed25519Verifier.SignatureSize)
+        {
+            return false;
+        }
+
+        var canonical = $"{{\"domain\":\"{PresetPackDomain}\",\"keyId\":{JsonSerializer.Serialize(keyIdEl.GetString())},\"issuedAtUtc\":{JsonSerializer.Serialize(issuedStr)},\"expiresAtUtc\":{JsonSerializer.Serialize(expiresStr)},\"payload\":{payloadEl.GetRawText()}}}";
+        var canonicalBytes = Encoding.UTF8.GetBytes(canonical);
+        return Ed25519Verifier.VerifyDomainSeparatedPem(PresetPackDomainPrefix, canonicalBytes, sigBytes, Encoding.UTF8.GetBytes(publicKeyPem));
+    }
+
+    private static bool TryDecodeBase64Url(string input, out byte[] bytes)
+    {
+        try
+        {
+            var s = input.Replace('-', '+').Replace('_', '/');
+            s = (s.Length % 4) switch
+            {
+                2 => s + "==",
+                3 => s + "=",
+                _ => s,
+            };
+            bytes = Convert.FromBase64String(s);
+            return true;
+        }
+        catch (FormatException)
+        {
+            bytes = [];
+            return false;
+        }
     }
 
     /// <summary>Normalizes a season identifier (<c>s6</c>/<c>s6.3</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>); returns empty for unknown.</summary>

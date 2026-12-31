@@ -587,6 +587,52 @@ public sealed class HubBrainSyncAndRedactTests
         }
     }
 
+    [Test]
+    public void VerifySignedPresetEnvelope_AcceptsValid_AndRejectsTamperedOrExpired()
+    {
+        var generator = new Org.BouncyCastle.Crypto.Generators.Ed25519KeyPairGenerator();
+        generator.Init(new Org.BouncyCastle.Crypto.KeyGenerationParameters(new Org.BouncyCastle.Security.SecureRandom(), 256));
+        var pair = generator.GenerateKeyPair();
+        var priv = (Org.BouncyCastle.Crypto.Parameters.Ed25519PrivateKeyParameters)pair.Private;
+        var spki = Org.BouncyCastle.X509.SubjectPublicKeyInfoFactory.CreateSubjectPublicKeyInfo(pair.Public).GetDerEncoded();
+        var pubPem = "-----BEGIN PUBLIC KEY-----\n" + Convert.ToBase64String(spki) + "\n-----END PUBLIC KEY-----";
+
+        var now = new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        string SignEnvelope(string keyId, string issued, string expires, string payloadJson)
+        {
+            var canonical = $"{{\"domain\":\"HNMO-PRESET-PACK-V1\",\"keyId\":\"{keyId}\",\"issuedAtUtc\":\"{issued}\",\"expiresAtUtc\":\"{expires}\",\"payload\":{payloadJson}}}";
+            var input = Encoding.UTF8.GetBytes("HNMO-PRESET-PACK-V1\n" + canonical);
+            var signer = new Org.BouncyCastle.Crypto.Signers.Ed25519Signer();
+            signer.Init(true, priv);
+            signer.BlockUpdate(input, 0, input.Length);
+            var sig = Convert.ToBase64String(signer.GenerateSignature()).Replace('+', '-').Replace('/', '_').TrimEnd('=');
+            return $"{{\"domain\":\"HNMO-PRESET-PACK-V1\",\"keyId\":\"{keyId}\",\"issuedAtUtc\":\"{issued}\",\"expiresAtUtc\":\"{expires}\",\"payload\":{payloadJson},\"signatureBase64Url\":\"{sig}\"}}";
+        }
+
+        const string payload = "{\"presets\":[{\"slug\":\"weekend-x5\"}]}";
+        const string issued = "2027-01-01T00:00:00.000Z";
+        const string expires = "2027-01-01T01:00:00.000Z";
+        using var validDoc = System.Text.Json.JsonDocument.Parse(SignEnvelope("k1", issued, expires, payload));
+        Assert.That(HubBrainSyncClient.VerifySignedPresetEnvelope(validDoc.RootElement, pubPem, now), Is.True);
+
+        // Expired clock rejected.
+        Assert.That(HubBrainSyncClient.VerifySignedPresetEnvelope(validDoc.RootElement, pubPem, now.AddHours(2)), Is.False);
+
+        // Tampering ANY signed field (payload, keyId, issuedAtUtc, expiresAtUtc) rejected.
+        var rawValid = validDoc.RootElement.GetRawText();
+        using var badPayload = System.Text.Json.JsonDocument.Parse(rawValid.Replace("weekend-x5", "weekend-x99"));
+        using var badKeyId = System.Text.Json.JsonDocument.Parse(rawValid.Replace("\"k1\"", "\"k2\""));
+        using var badIssued = System.Text.Json.JsonDocument.Parse(rawValid.Replace(issued, "2027-01-01T00:05:00.000Z"));
+        using var badExpires = System.Text.Json.JsonDocument.Parse(rawValid.Replace(expires, "2027-01-02T00:00:00.000Z"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(HubBrainSyncClient.VerifySignedPresetEnvelope(badPayload.RootElement, pubPem, now), Is.False, "tampered payload");
+            Assert.That(HubBrainSyncClient.VerifySignedPresetEnvelope(badKeyId.RootElement, pubPem, now), Is.False, "tampered keyId");
+            Assert.That(HubBrainSyncClient.VerifySignedPresetEnvelope(badIssued.RootElement, pubPem, now), Is.False, "tampered issuedAtUtc");
+            Assert.That(HubBrainSyncClient.VerifySignedPresetEnvelope(badExpires.RootElement, pubPem, now), Is.False, "tampered expiresAtUtc");
+        });
+    }
+
     private sealed class TwoSequentialPresetsHandler : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
