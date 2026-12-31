@@ -24,7 +24,7 @@ import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.j
 import { nativeTextPx, uiScale, hudScale, dockTop } from './nativeText.js';
 import { dockedPanelWidth, placeSeasonNineDocked } from './seasonNineLayout.js';
 
-const PANEL_WIDTH = 280; // unified 1-page panel width in reference px
+const PANEL_WIDTH = 360; // matches classic/legacy mu_helper_config.rcss #panel width since #1490
 const HUD_FRAME_HEIGHT = 51;
 
 function fittedPanelScale(
