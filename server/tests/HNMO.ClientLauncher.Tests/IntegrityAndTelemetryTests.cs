@@ -211,6 +211,94 @@ public sealed class IntegrityAndTelemetryTests
         Assert.That(callCount, Is.EqualTo(0));
     }
 
+    /// <summary>1497 follow-up: FlushHandoffSpoolAsync forwards opted-in client handoff JSONs, honors retries/opt-out, and prunes sent/malformed files.</summary>
+    [Test]
+    public async Task FlushHandoffSpoolAsync_ForwardsValidHandoffs_HonorsOptOutAndTransientRetries()
+    {
+        var tempLogs = Path.Combine(Path.GetTempPath(), "hnmo-handoff-test-" + Guid.NewGuid().ToString("N"));
+        var handoffDir = AutoIncidentReporter.GetTelemetryHandoffDirectory(tempLogs);
+        Directory.CreateDirectory(handoffDir);
+        try
+        {
+            var validJson = """
+                {
+                  "schemaVersion": 1,
+                  "installId": "a1b2c3d4e5f60718",
+                  "category": "gameplay_bug",
+                  "severity": "P1",
+                  "component": "desktop-client",
+                  "version": "1.1.0-canary.1",
+                  "channel": "canary",
+                  "season": "s9",
+                  "platform": "windows-x64",
+                  "code": "NPC_DIALOG_STUCK_10S",
+                  "summaryRedacted": "NPC dialog timed out on map=0 token=secret123",
+                  "contextRedacted": { "mapId": 0, "password": "drop-me" }
+                }
+                """;
+            var validPath = Path.Combine(handoffDir, "01-valid.json");
+            var malformedPath = Path.Combine(handoffDir, "02-bad.json");
+            await File.WriteAllTextAsync(validPath, validJson);
+            await File.WriteAllTextAsync(malformedPath, "{not-valid-json");
+
+            var sentBodies = new List<string>();
+            using var hubOffHandler = new CaptureHandler(_ => new HttpResponseMessage(HttpStatusCode.OK));
+            using var hubOffHttp = new HttpClient(hubOffHandler);
+            var hubOffReporter = new AutoIncidentReporter(
+                hubOffHttp,
+                "a1b2c3d4e5f60718",
+                "1.1.0-canary.1",
+                explicitSetting: true,
+                endpointUrl: "https://hub.example/api/telemetry/incident",
+                getEnvironmentVariable: k => k == "HNMO_DEVELOPER_HUB" ? "off" : null);
+            Assert.That(await hubOffReporter.FlushHandoffSpoolAsync(tempLogs), Is.EqualTo(0));
+            Assert.That(File.Exists(validPath), Is.True);
+            Assert.That(File.Exists(malformedPath), Is.True);
+
+            using var failHandler = new CaptureHandler(_ => new HttpResponseMessage(HttpStatusCode.InternalServerError));
+            using var failHttp = new HttpClient(failHandler);
+            var failReporter = new AutoIncidentReporter(
+                failHttp,
+                "a1b2c3d4e5f60718",
+                "1.1.0-canary.1",
+                explicitSetting: true,
+                endpointUrl: "https://hub.example/api/telemetry/incident",
+                getEnvironmentVariable: _ => null);
+            Assert.That(await failReporter.FlushHandoffSpoolAsync(tempLogs), Is.EqualTo(0));
+            Assert.That(File.Exists(validPath), Is.True, "Transient 500 must keep handoff file for retry.");
+            Assert.That(File.Exists(malformedPath), Is.False, "Malformed handoff file must be pruned.");
+
+            using var okHandler = new CaptureHandler(req =>
+            {
+                sentBodies.Add(req.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+                return new HttpResponseMessage(HttpStatusCode.OK);
+            });
+            using var okHttp = new HttpClient(okHandler);
+            var okReporter = new AutoIncidentReporter(
+                okHttp,
+                "a1b2c3d4e5f60718",
+                "1.1.0-canary.1",
+                explicitSetting: true,
+                endpointUrl: "https://hub.example/api/telemetry/incident",
+                getEnvironmentVariable: _ => null);
+            Assert.That(await okReporter.FlushHandoffSpoolAsync(tempLogs), Is.EqualTo(1));
+            Assert.That(File.Exists(validPath), Is.False);
+            Assert.That(sentBodies, Has.Count.EqualTo(1));
+            Assert.That(sentBodies[0], Does.Contain("\"category\":\"gameplay_bug\""));
+            Assert.That(sentBodies[0], Does.Contain("\"code\":\"NPC_DIALOG_STUCK_10S\""));
+            Assert.That(sentBodies[0], Does.Contain("\"season\":\"s9\""));
+            Assert.That(sentBodies[0], Does.Not.Contain("secret123"));
+            Assert.That(sentBodies[0], Does.Not.Contain("drop-me"));
+        }
+        finally
+        {
+            if (Directory.Exists(tempLogs))
+            {
+                Directory.Delete(tempLogs, recursive: true);
+            }
+        }
+    }
+
     private sealed class CaptureHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>

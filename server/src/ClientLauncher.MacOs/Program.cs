@@ -105,6 +105,7 @@ public static class Program
         using var incidentHttp = new HttpClient { Timeout = AutoIncidentReporter.DefaultTimeout };
         var reporter = AutoIncidentReporter.CreateDefault(incidentHttp);
         reporter.RegisterUnhandledExceptionHooks();
+        _ = reporter.FlushHandoffSpoolAsync();
 
         var gateResult = LauncherStartupGate.EvaluateDefaultLauncherFolder();
         if (!gateResult.Allowed)

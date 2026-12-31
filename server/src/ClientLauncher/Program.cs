@@ -103,6 +103,7 @@ internal static class Program
         using var incidentHttp = new HttpClient { Timeout = AutoIncidentReporter.DefaultTimeout };
         var reporter = AutoIncidentReporter.CreateDefault(incidentHttp);
         reporter.RegisterUnhandledExceptionHooks();
+        _ = reporter.FlushHandoffSpoolAsync();
         Application.ThreadException += (_, e) =>
         {
             _ = reporter.ReportCrashAsync(e.Exception, "P0");
