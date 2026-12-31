@@ -10,6 +10,7 @@ using System.Threading;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
+using HNMO.GameLogic.GuildWar;
 using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.Seasons;
 using HNMO.GameLogic.Views.Login;
@@ -186,6 +187,7 @@ public sealed partial class GameServer : IGameServer, IGameServerContextProvider
                     await listener.StartAsync().ConfigureAwait(false);
                 }
 
+                _ = await GuildWarPendingVictoryStore.FlushPendingAsync(this._context.GuildServer, this._logger).ConfigureAwait(false);
                 this._context.ResumePeriodicTasks();
                 this.ServerState = ServerState.Started;
             }
