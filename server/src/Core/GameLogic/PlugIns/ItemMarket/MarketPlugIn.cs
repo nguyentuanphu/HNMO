@@ -6,6 +6,8 @@ namespace HNMO.GameLogic.PlugIns.ItemMarket;
 
 using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel;
@@ -51,6 +53,9 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
     /// <summary>Gets or sets the backing state store.</summary>
     public IHnmoStateStore StateStore { get; set; } = HnmoStateStore.Shared;
 
+    /// <summary>Gets or sets a value indicating whether real player saves write atomic <see cref="AssetOperationRequest"/> receipts.</summary>
+    public bool UseAssetOperationReceipts { get; set; }
+
     /// <summary>Gets or sets an optional hook used to persist player state before writing the market file.</summary>
     public Func<Player, bool>? SavePlayer { get; set; }
 
@@ -80,6 +85,93 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
 
     /// <summary>Gets or sets an optional chronological recent-price provider used when <see cref="PriceBandOptions"/> is enabled.</summary>
     public Func<MarketListing, IReadOnlyList<long>>? RecentPricesProvider { get; set; }
+
+    /// <summary>Gets the number of active or pending recovery checks triggered by this instance.</summary>
+    public static MarketPlugIn? Find(IGameContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return new FeaturePlugInContainer(context.PlugInManager).GetPlugIn<MarketPlugIn>();
+    }
+
+    /// <summary>Derives a deterministic <see cref="Guid"/> receipt operation identifier for a market operation reference.</summary>
+    /// <param name="referenceId">The market operation reference string.</param>
+    /// <returns>The deterministic operation identifier.</returns>
+    public static Guid ToOperationId(string referenceId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(referenceId);
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes("hnmo:market:" + referenceId.Trim()));
+        return new Guid(hash.AsSpan(0, 16));
+    }
+
+    /// <summary>Runs market recovery for the entering <paramref name="player"/> (pending access, listings, purchases, Zen claims, and coin payouts).</summary>
+    /// <param name="player">The entering player.</param>
+    /// <returns>The task.</returns>
+    public static async ValueTask RecoverForPlayerAsync(Player player)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        var market = Find(player.GameContext);
+        var login = player.Account?.LoginName;
+        if (market is null || string.IsNullOrWhiteSpace(login))
+        {
+            return;
+        }
+
+        var logger = player.GameContext.LoggerFactory.CreateLogger<MarketPlugIn>();
+        var cfg = market.Configuration ?? new MarketConfiguration();
+        var now = player.GameContext.Clock.UtcNow;
+
+        try
+        {
+            var state = market.StateStore.Read<MarketState>(cfg.FileName, SectionKey);
+            if (state is not null && market.LookupReceiptAsync is not null)
+            {
+                foreach (var pendingRef in state.PendingAccessRefs.ToList())
+                {
+                    if (state.PendingAccessRefOwners.TryGetValue(pendingRef, out var owner)
+                        && string.Equals(owner, login, StringComparison.OrdinalIgnoreCase))
+                    {
+                        var isBuyerAccess = !pendingRef.EndsWith(":seller", StringComparison.Ordinal);
+                        await market.ReconcileAccessPaymentAsync(player, pendingRef, isBuyerAccess).ConfigureAwait(false);
+                    }
+                }
+
+                foreach (var listing in state.Listings.Where(l =>
+                    l.Status == MarketListingStatus.PendingSave
+                    && string.Equals(l.SellerLogin, login, StringComparison.OrdinalIgnoreCase)).ToList())
+                {
+                    await market.ReconcilePendingListingAsync(listing.ReferenceId).ConfigureAwait(false);
+                }
+
+                if (state.PendingPurchases.Any(p =>
+                    string.Equals(p.BuyerLogin, login, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(p.SellerLogin, login, StringComparison.OrdinalIgnoreCase)))
+                {
+                    await market.RecoverPendingPurchasesAsync(now).ConfigureAwait(false);
+                }
+
+                if (state.PendingZenClaims.Any(c =>
+                    c.Claiming && !c.Paid && string.Equals(c.AccountLogin, login, StringComparison.OrdinalIgnoreCase)))
+                {
+                    await market.RecoverPendingZenClaimsAsync().ConfigureAwait(false);
+                }
+            }
+
+            if (market.GrantCoinsAsync is not null
+                && state?.PendingCoinPayouts.Any(p =>
+                    !p.Granted && string.Equals(p.SellerLogin, login, StringComparison.OrdinalIgnoreCase)) is true)
+            {
+                await market.RetryPendingCoinPayoutsAsync(now).ConfigureAwait(false);
+            }
+
+            await player.RunPersistenceExclusiveAsync(() => player.ApplyCoinGrantsAsync()).ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // Login must proceed even if a transient market recovery error occurs.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            logger.LogError(ex, "Market login recovery failed for {Login}.", login);
+        }
+    }
 
     /// <summary>Computes the growing retry pause for a failed coin payout attempt, capped at 5 minutes.</summary>
     /// <param name="attemptCount">1-based attempt number that just failed.</param>
@@ -123,6 +215,92 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
         foreach (var index in finishedIndices.Take(overflow).OrderByDescending(i => i))
         {
             state.History.RemoveAt(index);
+        }
+    }
+
+    /// <summary>Wires default durable receipt lookup and idempotent coin grant hooks for a running server when custom hooks are not already assigned.</summary>
+    /// <param name="persistenceContextProvider">Persistence provider used to open fresh contexts for durable reads and grants.</param>
+    /// <param name="configuration">Game configuration passed when creating fresh player contexts.</param>
+    /// <param name="clock">Server clock for coin grant timestamps.</param>
+    /// <param name="realm">The realm owning this market instance.</param>
+    /// <param name="loggerFactory">Logger factory for diagnostics.</param>
+    /// <param name="stateStore">Optional backing state store to attach.</param>
+    public void WireDefaultHooks(
+        IPersistenceContextProvider persistenceContextProvider,
+        GameConfiguration configuration,
+        IClock clock,
+        RealmKind realm,
+        ILoggerFactory loggerFactory,
+        IHnmoStateStore? stateStore = null)
+    {
+        ArgumentNullException.ThrowIfNull(persistenceContextProvider);
+        ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(clock);
+        ArgumentNullException.ThrowIfNull(loggerFactory);
+
+        if (stateStore is not null && ReferenceEquals(this.StateStore, HnmoStateStore.Shared))
+        {
+            this.StateStore = stateStore;
+        }
+
+        var logger = loggerFactory.CreateLogger<MarketPlugIn>();
+        this.UseAssetOperationReceipts = true;
+        this.LookupReceiptAsync ??= referenceId => this.LookupDurableReceiptAsync(persistenceContextProvider, configuration, referenceId, logger);
+        this.GrantCoinsAsync ??= (referenceId, sellerLogin, coinType, amount) => GrantDurableCoinsAsync(persistenceContextProvider, configuration, clock, realm, referenceId, sellerLogin, coinType, amount, logger);
+    }
+
+    /// <summary>Runs one maintenance pass: listing expiry, pending purchase recovery, pending coin payouts, and pending Zen claims.</summary>
+    /// <param name="context">The game context.</param>
+    /// <param name="nowUtc">Current UTC timestamp.</param>
+    /// <param name="logger">Optional logger for diagnostics.</param>
+    /// <returns>The task.</returns>
+    public async ValueTask RunMaintenanceAsync(IGameContext context, DateTime nowUtc, ILogger? logger = null)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var log = logger ?? context.LoggerFactory.CreateLogger<MarketPlugIn>();
+
+        try
+        {
+            _ = this.ExpireListings(nowUtc);
+        }
+#pragma warning disable CA1031 // One failing maintenance step must not stop the remaining recovery steps.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            log.LogError(ex, "Market ExpireListings failed.");
+        }
+
+        try
+        {
+            _ = await this.RecoverPendingPurchasesAsync(nowUtc).ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // One failing maintenance step must not stop the remaining recovery steps.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            log.LogError(ex, "Market RecoverPendingPurchasesAsync failed.");
+        }
+
+        try
+        {
+            _ = await this.RetryPendingCoinPayoutsAsync(nowUtc).ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // One failing maintenance step must not stop the remaining recovery steps.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            log.LogError(ex, "Market RetryPendingCoinPayoutsAsync failed.");
+        }
+
+        try
+        {
+            _ = await this.RecoverPendingZenClaimsAsync().ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // One failing maintenance step must not stop the remaining recovery steps.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            log.LogError(ex, "Market RecoverPendingZenClaimsAsync failed.");
         }
     }
 
@@ -227,6 +405,7 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
                 }
 
                 state.PendingAccessRefs.Remove(referenceId);
+                state.PendingAccessRefOwners.Remove(referenceId);
                 return state;
             });
         }
@@ -236,6 +415,7 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
             {
                 var state = existing ?? new MarketState();
                 state.PendingAccessRefs.Remove(referenceId);
+                state.PendingAccessRefOwners.Remove(referenceId);
                 return state;
             });
         }
@@ -689,6 +869,103 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
 
         var json = JsonSerializer.Serialize(payload, JsonOptions);
         await player.ShowAsync<IHnmoMarketViewPlugIn>(v => v.ShowMarketAsync(json, true)).ConfigureAwait(false);
+    }
+
+    private static async ValueTask<bool> HasDurableCoinGrantAsync(IPlayerContext context, Guid accountId, string referenceId)
+    {
+        var pending = await context.GetPendingCashShopCoinGrantsAsync(accountId).ConfigureAwait(false);
+        if (pending.Any(g => string.Equals(g.Reference, referenceId, StringComparison.Ordinal)))
+        {
+            return true;
+        }
+
+        const int pageSize = 100;
+        var offset = 0;
+        while (true)
+        {
+            var page = await context.GetCashShopCoinHistoryAsync(accountId, offset, pageSize).ConfigureAwait(false);
+            if (page.Any(g => string.Equals(g.Reference, referenceId, StringComparison.Ordinal)))
+            {
+                return true;
+            }
+
+            if (page.Count < pageSize)
+            {
+                return false;
+            }
+
+            offset += page.Count;
+        }
+    }
+
+    private static async ValueTask<MarketSaveOutcome> GrantDurableCoinsAsync(
+        IPersistenceContextProvider persistenceContextProvider,
+        GameConfiguration configuration,
+        IClock clock,
+        RealmKind realm,
+        string referenceId,
+        string sellerLogin,
+        CashShopCoinType coinType,
+        long amount,
+        ILogger logger)
+    {
+        if (string.IsNullOrWhiteSpace(referenceId) || string.IsNullOrWhiteSpace(sellerLogin) || amount <= 0 || amount > int.MaxValue || !Enum.IsDefined(coinType))
+        {
+            return MarketSaveOutcome.DefinitiveFailure;
+        }
+
+        var normalizedRef = referenceId.Trim();
+        try
+        {
+            using var context = persistenceContextProvider.CreateNewPlayerContext(configuration);
+            var accountId = await context.GetAccountIdByLoginNameAsync(sellerLogin.Trim()).ConfigureAwait(false);
+            if (accountId is not { } id || id == Guid.Empty)
+            {
+                return MarketSaveOutcome.DefinitiveFailure;
+            }
+
+            if (await HasDurableCoinGrantAsync(context, id, normalizedRef).ConfigureAwait(false))
+            {
+                return MarketSaveOutcome.Saved;
+            }
+
+            var grant = context.CreateNew<CashShopCoinGrant>();
+            grant.AccountId = id;
+            grant.CoinType = coinType;
+            grant.Amount = (int)amount;
+            grant.Reason = $"Market payout {normalizedRef}";
+            grant.GrantedBy = "Market";
+            grant.Reference = normalizedRef;
+            grant.CreatedAt = clock.UtcNow;
+            grant.AppliedAt = null;
+
+            var request = new AssetOperationRequest
+            {
+                OperationId = ToOperationId(normalizedRef),
+                AccountId = id,
+                Kind = "MarketCoinPayout",
+                PayloadHash = normalizedRef,
+                Source = SeasonRegistry.ToFeatureSeasonKey(realm),
+                Detail = $"{coinType}={amount}",
+            };
+
+            var status = await context.SaveChangesWithAssetOperationAsync(request).ConfigureAwait(false);
+            return status is AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted
+                ? MarketSaveOutcome.Saved
+                : MarketSaveOutcome.DefinitiveFailure;
+        }
+        catch (PersistenceConflictException ex)
+        {
+            logger.LogWarning(ex, "Conflict while granting durable market coins for {ReferenceId} to {Seller}.", normalizedRef, sellerLogin);
+            return MarketSaveOutcome.DefinitiveFailure;
+        }
+#pragma warning disable CA1031 // Unknown grant outcome must stay queued and re-checked by durable reference.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            logger.LogError(ex, "Could not confirm durable market coin grant {ReferenceId} to {Seller}.", normalizedRef, sellerLogin);
+            return MarketSaveOutcome.Unknown;
+        }
     }
 
     private static bool IsOpenHistoryEntry(string entry)
@@ -1363,7 +1640,7 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
             return;
         }
 
-        var accessRef = Guid.NewGuid().ToString("N");
+        var accessRef = isBuyer ? Guid.NewGuid().ToString("N") : $"{Guid.NewGuid():N}:seller";
         if (fee > 0)
         {
             var outcome = await this.SavePlayerOutcomeAsync(player, accessRef, requireSync).ConfigureAwait(false);
@@ -1402,6 +1679,7 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
                 {
                     var state = existing ?? new MarketState();
                     state.PendingAccessRefs.Add(accessRef);
+                    state.PendingAccessRefOwners[accessRef] = account.LoginName;
                     return state;
                 });
                 player.ShowMessage(() => player.GetText("Access fee payment is pending confirmation. Please relog to check.", "Thanh toán phí truy cập đang chờ xác nhận. Vui lòng đăng nhập lại để kiểm tra."));
@@ -2325,6 +2603,51 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
         }
     }
 
+    private async ValueTask<MarketReceiptStatus> LookupDurableReceiptAsync(
+        IPersistenceContextProvider persistenceContextProvider,
+        GameConfiguration configuration,
+        string referenceId,
+        ILogger logger)
+    {
+        if (string.IsNullOrWhiteSpace(referenceId))
+        {
+            return MarketReceiptStatus.Absent;
+        }
+
+        var normalizedRef = referenceId.Trim();
+        try
+        {
+            using var context = persistenceContextProvider.CreateNewPlayerContext(configuration);
+            var existingOp = await context.GetAssetOperationAsync(ToOperationId(normalizedRef)).ConfigureAwait(false);
+            if (existingOp is not null)
+            {
+                return MarketReceiptStatus.Confirmed;
+            }
+
+            var cfg = this.Configuration ?? new MarketConfiguration();
+            var state = this.StateStore.Read<MarketState>(cfg.FileName, SectionKey);
+            var coinAccountLogin = state?.PendingCoinPayouts
+                .FirstOrDefault(p => string.Equals(p.ReferenceId, normalizedRef, StringComparison.Ordinal))?.SellerLogin;
+            if (!string.IsNullOrWhiteSpace(coinAccountLogin))
+            {
+                var accountId = await context.GetAccountIdByLoginNameAsync(coinAccountLogin).ConfigureAwait(false);
+                if (accountId is { } id && id != Guid.Empty && await HasDurableCoinGrantAsync(context, id, normalizedRef).ConfigureAwait(false))
+                {
+                    return MarketReceiptStatus.Confirmed;
+                }
+            }
+
+            return MarketReceiptStatus.Absent;
+        }
+#pragma warning disable CA1031 // Unknown read outcome must never be guessed as confirmed or absent.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            logger.LogError(ex, "Could not look up durable market receipt {ReferenceId}.", normalizedRef);
+            return MarketReceiptStatus.Unknown;
+        }
+    }
+
     private async ValueTask<MarketSaveOutcome> SavePlayerOutcomeAsync(Player player, string referenceId, bool requireSync = false)
     {
         if (player.SavesDisabled)
@@ -2357,6 +2680,38 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
 #pragma warning restore CA1031
             {
                 return MarketSaveOutcome.Unknown;
+            }
+        }
+
+        if (this.UseAssetOperationReceipts && !requireSync && player.Account is { } account && account.GetAccountId() is var accountId && accountId != Guid.Empty)
+        {
+            try
+            {
+                var request = new AssetOperationRequest
+                {
+                    OperationId = ToOperationId(referenceId),
+                    AccountId = accountId,
+                    Kind = "MarketOp",
+                    PayloadHash = referenceId,
+                    Source = SeasonRegistry.ToFeatureSeasonKey(player.GameContext.Realm),
+                    Detail = referenceId,
+                };
+                var status = await player.PersistenceContext.SaveChangesWithAssetOperationAsync(request).ConfigureAwait(false);
+                return status is AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted
+                    ? MarketSaveOutcome.Saved
+                    : MarketSaveOutcome.DefinitiveFailure;
+            }
+            catch (PersistenceConflictException)
+            {
+                return MarketSaveOutcome.DefinitiveFailure;
+            }
+#pragma warning disable CA1031 // Indeterminate save exception must remain frozen until receipt lookup settles it.
+            catch (Exception)
+#pragma warning restore CA1031
+            {
+                return player.PersistenceContext.LastSaveFailedBeforeCommit
+                    ? MarketSaveOutcome.DefinitiveFailure
+                    : MarketSaveOutcome.Unknown;
             }
         }
 
@@ -2438,6 +2793,9 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
 
         /// <summary>Gets or sets in-flight access payment references awaiting receipt reconciliation.</summary>
         public HashSet<string> PendingAccessRefs { get; set; } = new(StringComparer.Ordinal);
+
+        /// <summary>Gets or sets the owning account login for each pending access payment reference.</summary>
+        public Dictionary<string, string> PendingAccessRefOwners { get; set; } = new(StringComparer.Ordinal);
 
         /// <summary>Gets or sets operation references already applied for idempotent replay protection.</summary>
         public HashSet<string> AppliedOperationRefs { get; set; } = new(StringComparer.Ordinal);

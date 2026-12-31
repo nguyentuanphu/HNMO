@@ -13,6 +13,8 @@ using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.AccountSafety;
 using HNMO.GameLogic.PlugIns.Arena;
+using HNMO.GameLogic.PlugIns.ItemMarket;
+using HNMO.GameLogic.PlugIns.JewelBank;
 using HNMO.GameLogic.PlugIns.MultiVault;
 using HNMO.GameServer;
 using HNMO.Interfaces;
@@ -42,6 +44,7 @@ using Microsoft.Extensions.Logging;
 /// <param name="giftItemRegistry">The gift-bound item registry (ensures startup default configuration runs).</param>
 /// <param name="arenaBattleService">Optional Arena battle service wired into active <see cref="ArenaTeamRulesPlugIn"/> instances.</param>
 /// <param name="featureStateCache">Optional 1.0.9 feature-state cache wired into active <see cref="MultiVaultPlugIn"/> and <see cref="AccountSafetyPlugIn"/> instances.</param>
+/// <param name="stateStore">Optional state store wired into active <see cref="MarketPlugIn"/> and <see cref="JewelBankPlugIn"/> instances when using the default store.</param>
 public sealed class GameServerFactory(
     IGuildServer guildServer,
     IEventPublisher eventPublisher,
@@ -62,7 +65,8 @@ public sealed class GameServerFactory(
     IAccountBlocks? accountBlocks = null,
     GiftItemRegistry? giftItemRegistry = null,
     ArenaBattleService? arenaBattleService = null,
-    HnmoFeatureStateCache? featureStateCache = null)
+    HnmoFeatureStateCache? featureStateCache = null,
+    IHnmoStateStore? stateStore = null)
     : IGameServerFactory
 {
     private readonly GiftItemRegistry? _giftItemRegistry = giftItemRegistry;
@@ -97,6 +101,20 @@ public sealed class GameServerFactory(
             loginRules: loginRules,
             accountBlocks: accountBlocks);
         HostFeatureSwitches.SetFor(server.Context, hostSettings.PlanFeatureSwitches);
+        if (MarketPlugIn.Find(server.Context) is { } market)
+        {
+            market.WireDefaultHooks(persistenceContextProvider, server.Context.Configuration, server.Context.Clock, realm, loggerFactory, stateStore);
+        }
+
+        if (JewelBankPlugIn.Find(server.Context) is { } jewelBank)
+        {
+            jewelBank.Logger ??= loggerFactory.CreateLogger<JewelBankPlugIn>();
+            if (stateStore is not null && ReferenceEquals(jewelBank.StateStore, HnmoStateStore.Shared))
+            {
+                jewelBank.StateStore = stateStore;
+            }
+        }
+
         foreach (var endpoint in definition.Endpoints)
         {
             // Without this, every client would count as the default version after its login.

@@ -500,6 +500,8 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             () => TemporaryStorageReturner.PlacePendingItemsOnLoginAsync(this)).ConfigureAwait(false);
         await this.RunPersistenceExclusiveAsync(
             () => MiniGames.MiniGameRefundStore.DeliverPendingOnLoginAsync(this)).ConfigureAwait(false);
+        await PlugIns.ItemMarket.MarketPlugIn.RecoverForPlayerAsync(this).ConfigureAwait(false);
+        PlugIns.JewelBank.JewelBankPlugIn.Find(this.GameContext)?.RetryPendingFreezes(this.Logger);
         if (removedOnLogin.Count > 0)
         {
             lock (this._lock)

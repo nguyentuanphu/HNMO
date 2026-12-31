@@ -175,6 +175,12 @@ public sealed partial class GameServer : IGameServer, IGameServerContextProvider
             try
             {
                 this._observation.EndInterruptedSessions();
+                if (HNMO.GameLogic.PlugIns.ItemMarket.MarketPlugIn.Find(this._context) is { } market)
+                {
+                    await market.RunMaintenanceAsync(this._context, this._context.Clock.UtcNow, this._logger).ConfigureAwait(false);
+                }
+
+                HNMO.GameLogic.PlugIns.JewelBank.JewelBankPlugIn.Find(this._context)?.RetryPendingFreezes(this._logger);
                 foreach (var listener in this._listeners)
                 {
                     await listener.StartAsync().ConfigureAwait(false);
