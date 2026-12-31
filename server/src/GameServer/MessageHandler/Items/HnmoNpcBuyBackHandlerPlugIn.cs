@@ -5,12 +5,14 @@
 namespace HNMO.GameServer.MessageHandler.Items;
 
 using System.Buffers.Binary;
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameServer.Properties;
 using HNMO.GameServer.RemoteView;
 using HNMO.Interfaces;
 using HNMO.Network.PlugIns;
@@ -21,7 +23,7 @@ using HNMO.PlugIns;
 /// across all four realms (including Classic 0.97d when opted in).
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO NPC Buy-Back Handler", Description = "Handles NPC Buy-Back list and repurchase requests (F5 7B -> F5 7C).")]
+[Display(Name = nameof(PlugInResources.HnmoNpcBuyBackHandlerPlugIn_Name), Description = nameof(PlugInResources.HnmoNpcBuyBackHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("B3E7A910-4D2C-4F81-9E15-7C2A8B6D0E31")]
 [MinimumClient(0, 0, ClientLanguage.Invariant)]
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]

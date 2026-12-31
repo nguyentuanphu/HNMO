@@ -3230,4 +3230,10 @@
   <data name="HnmoSkillRequirementsViewPlugIn_Description" xml:space="preserve">
     <value>Gửi các điều kiện mà kỹ năng yêu cầu ở nhân vật đúng như máy chủ kiểm tra.</value>
   </data>
+  <data name="HnmoNpcBuyBackHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: xử lý mua lại NPC</value>
+  </data>
+  <data name="HnmoNpcBuyBackHandlerPlugIn_Description" xml:space="preserve">
+    <value>Xử lý danh sách và yêu cầu mua lại vật phẩm từ NPC (F5 7B -&gt; F5 7C).</value>
+  </data>
 </root>

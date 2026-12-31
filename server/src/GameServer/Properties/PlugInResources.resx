@@ -3331,4 +3331,10 @@
   <data name="HnmoSkillRequirementsViewPlugIn_Description" xml:space="preserve">
     <value>Sends what the skills ask of the character, as the server checks it.</value>
   </data>
+  <data name="HnmoNpcBuyBackHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO NPC Buy-Back Handler</value>
+  </data>
+  <data name="HnmoNpcBuyBackHandlerPlugIn_Description" xml:space="preserve">
+    <value>Handles NPC Buy-Back list and repurchase requests (F5 7B -&gt; F5 7C).</value>
+  </data>
 </root>
