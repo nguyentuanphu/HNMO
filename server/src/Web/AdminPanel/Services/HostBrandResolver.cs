@@ -148,6 +148,8 @@ public sealed class HostBrandState
 /// <param name="AdminLogoUrl">Logo URL safe for AdminPanel rendering (uploaded logo only).</param>
 /// <param name="WebsiteLogoUrl">Logo URL safe for Bridge/Website rendering (uploaded logo only, or legacy DB fallback when no host settings service exists).</param>
 /// <param name="MigratedFromSeasonSix">Whether legacy Season 6.3 settings were migrated during load.</param>
+/// <param name="IconUrl">Optional icon URL or safe local asset path from unlocked custom branding or Hub fallback.</param>
+/// <param name="BackgroundUrl">Optional background URL or safe local asset path from unlocked custom branding or Hub fallback.</param>
 public sealed record HostBrandSnapshot(
     HostSettings Settings,
     HostBrandSettings Brand,
@@ -155,7 +157,9 @@ public sealed record HostBrandSnapshot(
     string Monogram,
     string AdminLogoUrl,
     string WebsiteLogoUrl,
-    bool MigratedFromSeasonSix);
+    bool MigratedFromSeasonSix,
+    string IconUrl = "",
+    string BackgroundUrl = "");
 
 /// <summary>Explains why custom white-label branding is locked for the current host.</summary>
 internal enum WhiteLabelLockReason
@@ -376,6 +380,9 @@ public static class HostBrandResolver
             ? (string.IsNullOrWhiteSpace(brand.LogoVersion) ? "/website/brand-logo" : $"/website/brand-logo?v={Uri.EscapeDataString(brand.LogoVersion.Trim())}")
             : (!hasHostSettings && legacy is not null ? SafeLegacyLogoUrl(legacy.LogoUrl) : string.Empty);
 
+        var iconUrl = string.Empty;
+        var backgroundUrl = string.Empty;
+
         var customDir = hasHostSettings
             ? System.IO.Path.GetDirectoryName(settingsPath)
             : (!string.IsNullOrWhiteSpace(DeveloperHub.StateFile) ? System.IO.Path.GetDirectoryName(DeveloperHub.StateFile) : null);
@@ -396,6 +403,20 @@ public static class HostBrandResolver
                 {
                     adminLogo = customBranding.LogoUrl;
                 }
+            }
+
+            if (string.IsNullOrWhiteSpace(iconUrl)
+                && !string.IsNullOrWhiteSpace(customBranding.IconUrl)
+                && CustomServerBrandingService.IsSafeAssetUrl(customBranding.IconUrl))
+            {
+                iconUrl = customBranding.IconUrl;
+            }
+
+            if (string.IsNullOrWhiteSpace(backgroundUrl)
+                && !string.IsNullOrWhiteSpace(customBranding.BackgroundUrl)
+                && CustomServerBrandingService.IsSafeAssetUrl(customBranding.BackgroundUrl))
+            {
+                backgroundUrl = customBranding.BackgroundUrl;
             }
         }
 
@@ -430,7 +451,9 @@ public static class HostBrandResolver
             brand.Monogram,
             adminLogo,
             websiteLogo,
-            migrated);
+            migrated,
+            iconUrl,
+            backgroundUrl);
 
         if (hasHostSettings && cache is not null)
         {
