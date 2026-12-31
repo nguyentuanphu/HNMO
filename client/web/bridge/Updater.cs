@@ -56,7 +56,8 @@ internal sealed record UpdatePlan(
     string? NewManifest = null,
     string? NewManifestSignature = null,
     int[]? ExtraPorts = null,
-    int[]? ExtraAdminPorts = null);
+    int[]? ExtraAdminPorts = null,
+    string? SaveDir = null);
 
 /// <summary>The state the admin panel shows.</summary>
 /// <remarks>
@@ -244,8 +245,62 @@ internal sealed class HnmoUpdater
     /// <summary>Gets the version of this HNMO folder (version.json), or the program's own.</summary>
     public string CurrentVersion => ReadVersion(this._root) ?? typeof(HnmoUpdater).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
 
+    /// <summary>Returns <c>true</c> when <paramref name="root"/> uses the tidy 1.1.0 layout (<c>app/</c> + <c>HNMO Server.exe</c>).</summary>
+    internal static bool IsTidyLayout(string root) =>
+        File.Exists(Path.Combine(root, "HNMO Server.exe"))
+        || File.Exists(Path.Combine(root, "app", "manifest.json"))
+        || File.Exists(Path.Combine(root, "app", "version.json"));
+
+    /// <summary>Returns <c>true</c> when <paramref name="manifest"/> targets the tidy 1.1.0 layout (<c>app/</c> or <c>HNMO Server.exe</c>).</summary>
+    internal static bool IsTidyManifest(UpdateManifest manifest) =>
+        manifest.Files.Any(f =>
+            f.Path.StartsWith("app/", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(f.Path, "HNMO Server.exe", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Resolves the persistent data directory (<c>save/</c> or <c>data/</c>) without ever doubling or moving
+    /// an existing <c>save/</c> folder during an old-to-new transition.
+    /// </summary>
+    internal static string ResolveDataDir(string root)
+    {
+        var save = Path.Combine(root, "save");
+        if (Directory.Exists(save))
+        {
+            return save;
+        }
+
+        var data = Path.Combine(root, "data");
+        if (Directory.Exists(data) || IsTidyLayout(root))
+        {
+            return data;
+        }
+
+        return save;
+    }
+
+    /// <summary>Resolves the installed <c>manifest.json</c> path (<c>app/manifest.json</c> in tidy layout, else <c>manifest.json</c>).</summary>
+    internal static string ResolveInstalledManifestPath(string root)
+    {
+        var tidy = Path.Combine(root, "app", "manifest.json");
+        return File.Exists(tidy) ? tidy : Path.Combine(root, "manifest.json");
+    }
+
+    /// <summary>Resolves the installed <c>manifest.json.sig</c> path (<c>app/manifest.json.sig</c> in tidy layout, else <c>manifest.json.sig</c>).</summary>
+    internal static string ResolveInstalledSignaturePath(string root)
+    {
+        var tidy = Path.Combine(root, "app", SignatureFileName);
+        return File.Exists(tidy) ? tidy : Path.Combine(root, SignatureFileName);
+    }
+
+    /// <summary>Resolves the installed <c>version.json</c> path (<c>app/version.json</c> in tidy layout, else <c>version.json</c>).</summary>
+    internal static string ResolveInstalledVersionPath(string root)
+    {
+        var tidy = Path.Combine(root, "app", "version.json");
+        return File.Exists(tidy) ? tidy : Path.Combine(root, "version.json");
+    }
+
     /// <summary>Gets a value indicating whether this is an HNMO folder that can update itself (it has a manifest).</summary>
-    public bool CanUpdate => File.Exists(Path.Combine(this._root, "manifest.json"));
+    public bool CanUpdate => File.Exists(ResolveInstalledManifestPath(this._root));
 
     /// <summary>
     /// Gets a value indicating whether this folder accepts only signed updates: it was installed from a signed release (it
@@ -256,14 +311,14 @@ internal sealed class HnmoUpdater
     {
         get
         {
-            if (File.Exists(Path.Combine(this._root, SignatureFileName)))
+            if (File.Exists(ResolveInstalledSignaturePath(this._root)))
             {
                 return true;
             }
 
             try
             {
-                using var doc = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(this._root, "manifest.json")));
+                using var doc = JsonDocument.Parse(File.ReadAllBytes(ResolveInstalledManifestPath(this._root)));
                 return doc.RootElement.TryGetProperty("channel", out var channel) && channel.ValueKind == JsonValueKind.String && channel.GetString() == "official";
             }
             catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
@@ -280,7 +335,7 @@ internal sealed class HnmoUpdater
     {
         try
         {
-            var file = Path.Combine(root, "version.json");
+            var file = ResolveInstalledVersionPath(root);
             if (!File.Exists(file))
             {
                 return null;
@@ -335,7 +390,16 @@ internal sealed class HnmoUpdater
         var full = Path.GetFullPath(Path.Combine(root, relative));
         var rootFull = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         var save = rootFull + "save" + Path.DirectorySeparatorChar;
-        return full.StartsWith(rootFull, StringComparison.Ordinal) && !full.StartsWith(save, StringComparison.OrdinalIgnoreCase) ? full : null;
+        var data = rootFull + "data" + Path.DirectorySeparatorChar;
+        var saveExact = rootFull + "save";
+        var dataExact = rootFull + "data";
+        return full.StartsWith(rootFull, StringComparison.Ordinal)
+            && !full.StartsWith(save, StringComparison.OrdinalIgnoreCase)
+            && !full.StartsWith(data, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(full, saveExact, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(full, dataExact, StringComparison.OrdinalIgnoreCase)
+            ? full
+            : null;
     }
 
     /// <summary>The state for the admin panel; asks the hub for the offered version when asked to.</summary>
@@ -599,7 +663,7 @@ internal sealed class HnmoUpdater
     {
         try
         {
-            using var doc = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(root, "manifest.json")));
+            using var doc = JsonDocument.Parse(File.ReadAllBytes(ResolveInstalledManifestPath(root)));
             return doc.RootElement.TryGetProperty("channel", out var channel) && channel.ValueKind == JsonValueKind.String ? channel.GetString() : null;
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
@@ -636,7 +700,7 @@ internal sealed class HnmoUpdater
     {
         try
         {
-            var manifest = Path.Combine(this._root, "manifest.json");
+            var manifest = ResolveInstalledManifestPath(this._root);
             if (File.Exists(manifest))
             {
                 using var doc = JsonDocument.Parse(File.ReadAllText(manifest));
@@ -1154,7 +1218,7 @@ internal sealed class HnmoUpdater
         bool downloadOnly = false)
     {
         var (next, filesUrl, bearerToken, signed, signature) = offer;
-        var installed = JsonSerializer.Deserialize<UpdateManifest>(await File.ReadAllTextAsync(Path.Combine(this._root, "manifest.json"), cancellationToken).ConfigureAwait(false))
+        var installed = JsonSerializer.Deserialize<UpdateManifest>(await File.ReadAllTextAsync(ResolveInstalledManifestPath(this._root), cancellationToken).ConfigureAwait(false))
             ?? throw new InvalidDataException("This folder's manifest.json can't be read.");
         if (next.Files.Any(f => SafePath(this._root, f.Path) is null) || installed.Files.Any(f => SafePath(this._root, f.Path) is null))
         {
@@ -1309,7 +1373,8 @@ internal sealed class HnmoUpdater
             newManifest,
             newSignature,
             extraPorts,
-            extraAdminPorts);
+            extraAdminPorts,
+            this._saveDir);
         UpdateApplier.Preflight(plan, this._trust);
         var planFile = Path.Combine(updateFolder, "plan.json");
         await File.WriteAllTextAsync(planFile, JsonSerializer.Serialize(plan, Json), cancellationToken).ConfigureAwait(false);
@@ -1365,7 +1430,7 @@ internal sealed class HnmoUpdater
                 }
                 else
                 {
-                    StartRunner(PrepareRunnerHost(runner, plan.Root, Environment.ProcessPath), runner, ["--apply-update", planFile], Environment.ProcessId, Path.Combine(plan.Root, "save"))?.Dispose();
+                    StartRunner(PrepareRunnerHost(runner, plan.Root, Environment.ProcessPath), runner, ["--apply-update", planFile], Environment.ProcessId, this._saveDir)?.Dispose();
                 }
             });
             this._logger.LogInformation("HNMO update {To}: installing; HNMO stops and starts again.", plan.ToVersion);
@@ -1748,7 +1813,7 @@ internal static class UpdateApplier
     {
         var plan = JsonSerializer.Deserialize<UpdatePlan>(await File.ReadAllTextAsync(planFile).ConfigureAwait(false))
             ?? throw new InvalidDataException("The update plan can't be read.");
-        var saveDir = Path.Combine(plan.Root, "save");
+        var saveDir = plan.SaveDir ?? HnmoUpdater.ResolveDataDir(plan.Root);
         var log = Path.Combine(saveDir, "logs", "update.log");
         Directory.CreateDirectory(Path.GetDirectoryName(log)!);
         void Log(string text)
@@ -1858,7 +1923,7 @@ internal static class UpdateApplier
         WriteVerifyMarker(updateFolder, (ReadVerifyMarker(updateFolder) ?? VerifyMarker.For(plan, started: true)) with { Confirmed = true });
         FinishConfirmed(updateFolder);
         var pruned = PruneEmptyFolders(plan.Root, plan.Removes);
-        var oldBackups = RemoveOlderBackups(Path.Combine(plan.Root, "save"), Path.GetFileName(updateFolder));
+        var oldBackups = RemoveOlderBackups(plan.SaveDir ?? HnmoUpdater.ResolveDataDir(plan.Root), Path.GetFileName(updateFolder));
         return (pruned, oldBackups);
     }
 
@@ -1952,7 +2017,7 @@ internal static class UpdateApplier
     /// <returns>What to do, the update's folder (save/updates/&lt;version&gt;) and its marker (<c>null</c> when it can't be read).</returns>
     internal static (PendingKind Kind, string? Folder, VerifyMarker? Marker) CheckPending(string root)
     {
-        var updates = Path.Combine(root, "save", "updates");
+        var updates = Path.Combine(HnmoUpdater.ResolveDataDir(root), "updates");
         if (!Directory.Exists(updates))
         {
             return (PendingKind.None, null, null);
@@ -2038,11 +2103,11 @@ internal static class UpdateApplier
             {
                 if (marker.Started && !marker.FilesBack && plan is not null && HnmoUpdater.ReadVersion(root) == marker.ToVersion)
                 {
-                    var (extraTcpPorts, extraAdminPorts) = ResolveExtraHostPorts(Path.Combine(root, "save"), plan.AdminPort, plan);
+                    var (extraTcpPorts, extraAdminPorts) = ResolveExtraHostPorts(HnmoUpdater.ResolveDataDir(root), plan.AdminPort, plan);
                     var (healthy, warnings) = CheckHealthAsync(plan.WebPort, plan.AdminPort, extraAdminPorts, extraTcpPorts).GetAwaiter().GetResult();
                     if (healthy)
                     {
-                        var saveDir = Path.Combine(root, "save");
+                        var saveDir = HnmoUpdater.ResolveDataDir(root);
                         foreach (var warning in warnings)
                         {
                             AppendUpdateLog(saveDir, warning);
@@ -2099,7 +2164,7 @@ internal static class UpdateApplier
 
             HnmoUpdater.CopyFolder(AppContext.BaseDirectory, runner);
             var host = HnmoUpdater.PrepareRunnerHost(runner, root, Environment.ProcessPath);
-            using var started = HnmoUpdater.StartRunner(host, runner, ["--roll-back", updateFolder], Environment.ProcessId, Path.Combine(root, "save"));
+            using var started = HnmoUpdater.StartRunner(host, runner, ["--roll-back", updateFolder], Environment.ProcessId, HnmoUpdater.ResolveDataDir(root));
 
             // Until it holds its lock, another start would not see it: this start holds the start lock that long. A slow
             // start (a cold disk, a virus scan) is waited for while the installer lives (N2); only one that ended failed.
@@ -2134,7 +2199,7 @@ internal static class UpdateApplier
     internal static async Task<int> RollBackUnconfirmedAsync(string updateFolder, int waitForProcess)
     {
         var root = Path.GetFullPath(Path.Combine(updateFolder, "..", "..", ".."));
-        var saveDir = Path.Combine(root, "save");
+        var saveDir = HnmoUpdater.ResolveDataDir(root);
         void Log(string text)
         {
             MarkProgress(); // each step is progress (SF3)
@@ -2203,7 +2268,7 @@ internal static class UpdateApplier
     {
         var plan = JsonSerializer.Deserialize<UpdatePlan>(await File.ReadAllTextAsync(planFile).ConfigureAwait(false))
             ?? throw new InvalidDataException("The update plan can't be read.");
-        var saveDir = Path.Combine(plan.Root, "save");
+        var saveDir = plan.SaveDir ?? HnmoUpdater.ResolveDataDir(plan.Root);
         AppendUpdateLog(saveDir, $"Update {plan.FromVersion} → {plan.ToVersion}: another installer holds save/updates/runner/{RunnerLockFileName}, so nothing was installed; HNMO {plan.FromVersion} starts again.");
         var (extraTcpPorts, extraAdminPorts) = ResolveExtraHostPorts(saveDir, plan.AdminPort, plan);
         var allPorts = new[] { plan.WebPort, plan.AdminPort }.Concat(extraAdminPorts).Concat(extraTcpPorts).Where(p => p > 0).Distinct().ToArray();
@@ -2253,7 +2318,7 @@ internal static class UpdateApplier
                 return null;
             }
 
-            var saveDir = Path.Combine(root, "save");
+            var saveDir = HnmoUpdater.ResolveDataDir(root);
             var adminPort = resolveAdminPort();
             var (extraTcpPorts, extraAdminPorts) = ResolveExtraHostPorts(saveDir, adminPort);
             var (healthy, warnings) = await CheckHealthAsync(webPort, adminPort, extraAdminPorts, extraTcpPorts).ConfigureAwait(false);
@@ -2315,7 +2380,7 @@ internal static class UpdateApplier
     /// <summary>Confirms the update in <paramref name="updateFolder"/>, logs why and writes the result; a failure is logged and leaves it as it was (N-b).</summary>
     private static bool TryConfirm(string root, string updateFolder, string why)
     {
-        var saveDir = Path.Combine(root, "save");
+        var saveDir = HnmoUpdater.ResolveDataDir(root);
         try
         {
             var version = HnmoUpdater.ReadVersion(root) ?? ReadPlan(updateFolder)?.ToVersion;
@@ -2336,7 +2401,7 @@ internal static class UpdateApplier
     /// <returns>Its folder, or <c>null</c>.</returns>
     internal static string? FindStartedByInstaller(string root)
     {
-        var updates = Path.Combine(root, "save", "updates");
+        var updates = Path.Combine(HnmoUpdater.ResolveDataDir(root), "updates");
         var installed = HnmoUpdater.ReadVersion(root);
         if (!Directory.Exists(updates) || installed is null)
         {
@@ -2858,7 +2923,15 @@ internal static class UpdateApplier
     internal static List<int> HnmoProcessesOf(string root)
     {
         var folder = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        string[] left = [Path.Combine(folder, "launcher") + Path.DirectorySeparatorChar, Path.Combine(folder, "save") + Path.DirectorySeparatorChar, Path.Combine(folder, "postgres") + Path.DirectorySeparatorChar];
+        string[] left =
+        [
+            Path.Combine(folder, "launcher") + Path.DirectorySeparatorChar,
+            Path.Combine(folder, "app", "launcher") + Path.DirectorySeparatorChar,
+            Path.Combine(folder, "save") + Path.DirectorySeparatorChar,
+            Path.Combine(folder, "data") + Path.DirectorySeparatorChar,
+            Path.Combine(folder, "postgres") + Path.DirectorySeparatorChar,
+            Path.Combine(folder, "app", "postgres") + Path.DirectorySeparatorChar,
+        ];
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var found = new List<int>();
         foreach (var process in Process.GetProcesses())
@@ -2899,7 +2972,7 @@ internal static class UpdateApplier
     {
         try
         {
-            var updates = Path.Combine(root, "save", "updates");
+            var updates = Path.Combine(HnmoUpdater.ResolveDataDir(root), "updates");
             if (!Directory.Exists(updates))
             {
                 return null;
@@ -2935,8 +3008,8 @@ internal static class UpdateApplier
     /// <returns>Whether an update took it.</returns>
     internal static bool SaveRestored(string root, string fileName, bool fromOtherFolder)
     {
-        var updates = Path.Combine(root, "save", "updates");
-        var saveDir = Path.Combine(root, "save");
+        var updates = Path.Combine(HnmoUpdater.ResolveDataDir(root), "updates");
+        var saveDir = HnmoUpdater.ResolveDataDir(root);
         var taken = false;
         if (!Directory.Exists(updates))
         {
@@ -3050,7 +3123,7 @@ internal static class UpdateApplier
                 + $"If it never answers, stop it (\"Stop HNMO\", or end those programs) and start again: HNMO then goes back to {marker?.FromVersion}.";
         }
 
-        AppendUpdateLog(Path.Combine(root, "save"), message);
+        AppendUpdateLog(HnmoUpdater.ResolveDataDir(root), message);
         return message;
     }
 
@@ -3182,7 +3255,7 @@ internal static class UpdateApplier
     /// <param name="message">The message.</param>
     internal static void ReportStartStopped(string root, string message)
     {
-        var saveDir = Path.Combine(root, "save");
+        var saveDir = HnmoUpdater.ResolveDataDir(root);
         try
         {
             AppendUpdateLog(saveDir, message);
@@ -3236,7 +3309,7 @@ internal static class UpdateApplier
 
             var startedAt = File.GetLastWriteTimeUtc(Path.Combine(updateFolder, JournalFileName)).Ticks;
             WriteVerifyMarker(updateFolder, VerifyMarker.For(plan, started: true) with { StartedUtcTicks = startedAt });
-            AppendUpdateLog(Path.Combine(plan.Root, "save"), $"The marker of the update {plan.FromVersion} → {plan.ToVersion} couldn't be read: a new one was made from its plan, and HNMO goes back.");
+            AppendUpdateLog(plan.SaveDir ?? HnmoUpdater.ResolveDataDir(plan.Root), $"The marker of the update {plan.FromVersion} → {plan.ToVersion} couldn't be read: a new one was made from its plan, and HNMO goes back.");
             return ReadVerifyMarkerState(updateFolder) is (MarkerState.Ok, { } readBack) ? readBack : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
@@ -3266,7 +3339,7 @@ internal static class UpdateApplier
     /// <returns><c>true</c> when it was taken away.</returns>
     internal static bool CleanUpRunnerRuntime(string root)
     {
-        var updates = Path.Combine(root, "save", "updates");
+        var updates = Path.Combine(HnmoUpdater.ResolveDataDir(root), "updates");
         var copy = Path.Combine(updates, RunnerFolderName, "dotnet");
         if (!Directory.Exists(copy)
             || IsRunnerInUse(root)
@@ -3803,12 +3876,48 @@ internal static class UpdateApplier
 
             if (plan.NewManifest is { } newManifest && File.Exists(newManifest))
             {
-                Replace("manifest.json", Path.Combine(plan.Root, "manifest.json"), newManifest);
+                bool isTidyNew = false;
+                try
+                {
+                    var parsedNew = JsonSerializer.Deserialize<UpdateManifest>(File.ReadAllText(newManifest));
+                    isTidyNew = parsedNew is not null && HnmoUpdater.IsTidyManifest(parsedNew);
+                }
+                catch (JsonException)
+                {
+                    isTidyNew = false;
+                }
+
+                if (isTidyNew)
+                {
+                    Replace(Path.Combine("app", "manifest.json"), Path.Combine(plan.Root, "app", "manifest.json"), newManifest);
+                    var legacyManifest = Path.Combine(plan.Root, "manifest.json");
+                    if (File.Exists(legacyManifest))
+                    {
+                        Replace("manifest.json", legacyManifest, null);
+                    }
+                }
+                else
+                {
+                    Replace("manifest.json", Path.Combine(plan.Root, "manifest.json"), newManifest);
+                }
             }
 
             if (plan.NewManifestSignature is { } newSignature)
             {
-                Replace(HnmoUpdater.SignatureFileName, Path.Combine(plan.Root, HnmoUpdater.SignatureFileName), newSignature);
+                bool isTidyNew = plan.NewManifest is { } nm && File.Exists(nm) && JsonSerializer.Deserialize<UpdateManifest>(File.ReadAllText(nm)) is { } pm && HnmoUpdater.IsTidyManifest(pm);
+                if (isTidyNew)
+                {
+                    Replace(Path.Combine("app", HnmoUpdater.SignatureFileName), Path.Combine(plan.Root, "app", HnmoUpdater.SignatureFileName), newSignature);
+                    var legacySig = Path.Combine(plan.Root, HnmoUpdater.SignatureFileName);
+                    if (File.Exists(legacySig))
+                    {
+                        Replace(HnmoUpdater.SignatureFileName, legacySig, null);
+                    }
+                }
+                else
+                {
+                    Replace(HnmoUpdater.SignatureFileName, Path.Combine(plan.Root, HnmoUpdater.SignatureFileName), newSignature);
+                }
             }
 
             journal.Dispose();
@@ -3837,7 +3946,7 @@ internal static class UpdateApplier
     /// <returns><c>true</c> when something was undone.</returns>
     public static bool RecoverInterrupted(string root)
     {
-        var updates = Path.Combine(root, "save", "updates");
+        var updates = Path.Combine(HnmoUpdater.ResolveDataDir(root), "updates");
         if (!Directory.Exists(updates))
         {
             return false;
@@ -3854,7 +3963,7 @@ internal static class UpdateApplier
             {
                 PutBack(entries);
                 File.Delete(journalPath);
-                var saveDir = Path.Combine(root, "save");
+                var saveDir = HnmoUpdater.ResolveDataDir(root);
                 var log = Path.Combine(saveDir, "logs", "update.log");
                 Directory.CreateDirectory(Path.GetDirectoryName(log)!);
                 File.AppendAllText(log, $"{ControlOperations.FormatSydneyTime(DateTimeOffset.UtcNow)} An update stopped half-way: {entries.Count} file(s) put back.{Environment.NewLine}");
@@ -3885,7 +3994,8 @@ internal static class UpdateApplier
         }
 
         var rootFull = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        var updatesFull = Path.GetFullPath(Path.Combine(root, "save", "updates")).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var saveUpdatesFull = Path.GetFullPath(Path.Combine(HnmoUpdater.ResolveDataDir(root), "updates")).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var dataUpdatesFull = Path.GetFullPath(Path.Combine(root, "data", "updates")).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         foreach (var line in File.ReadAllLines(journalPath))
         {
             try
@@ -3894,7 +4004,10 @@ internal static class UpdateApplier
                 if (entry is not null
                     && Path.GetFullPath(entry.Target).StartsWith(rootFull, StringComparison.Ordinal)
                     && !Path.GetFullPath(entry.Target).StartsWith(rootFull + "save" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
-                    && (entry.Backup is null || Path.GetFullPath(entry.Backup).StartsWith(updatesFull, StringComparison.Ordinal)))
+                    && !Path.GetFullPath(entry.Target).StartsWith(rootFull + "data" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                    && (entry.Backup is null
+                        || Path.GetFullPath(entry.Backup).StartsWith(saveUpdatesFull, StringComparison.Ordinal)
+                        || Path.GetFullPath(entry.Backup).StartsWith(dataUpdatesFull, StringComparison.Ordinal)))
                 {
                     entries.Add((entry.Target, entry.Backup));
                 }
@@ -4050,12 +4163,26 @@ internal static class UpdateApplier
         ProcessStartInfo start;
         if (OperatingSystem.IsWindows())
         {
-            // As a double-click on "Start HNMO.bat": the tray icon, no window.
-            start = new ProcessStartInfo("wscript.exe") { ArgumentList = { Path.Combine(root, "launcher", "start-hidden.vbs") } };
+            var tidyVbs = Path.Combine(root, "app", "launcher", "start-hidden.vbs");
+            var tidyExe = Path.Combine(root, "HNMO Server.exe");
+            if (File.Exists(tidyVbs))
+            {
+                start = new ProcessStartInfo("wscript.exe") { ArgumentList = { tidyVbs } };
+            }
+            else if (File.Exists(tidyExe))
+            {
+                start = new ProcessStartInfo(tidyExe);
+            }
+            else
+            {
+                // As a double-click on "Start HNMO.bat": the tray icon, no window.
+                start = new ProcessStartInfo("wscript.exe") { ArgumentList = { Path.Combine(root, "launcher", "start-hidden.vbs") } };
+            }
         }
         else
         {
-            start = new ProcessStartInfo(Path.Combine(root, "start-hnmo.sh"));
+            var tidySh = Path.Combine(root, "app", "start-hnmo.sh");
+            start = new ProcessStartInfo(File.Exists(tidySh) ? tidySh : Path.Combine(root, "start-hnmo.sh"));
         }
 
         start.WorkingDirectory = root;
