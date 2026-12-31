@@ -232,6 +232,8 @@ private:
         std::chrono::steady_clock::time_point lastAt{};
         int bought = 0;
         int boughtMana = 0;
+        int lastSellSlot = -1;
+        std::set<int> skippedSellSlots;
     };
 
     struct PendingDeathReturnState

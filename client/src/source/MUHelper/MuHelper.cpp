@@ -273,7 +273,11 @@ namespace MUHelper
 
         if (CharacterAttribute != nullptr)
         {
-            const uint64_t exp = CharacterAttribute->Experience;
+            const uint64_t normalExp = CharacterAttribute->Experience;
+            const uint64_t masterExp = Master_Level_Data.lMasterLevel_Experince > 0
+                ? static_cast<uint64_t>(Master_Level_Data.lMasterLevel_Experince)
+                : 0ULL;
+            const uint64_t exp = normalExp + masterExp;
             if (m_hasLastExp && exp > m_lastExp)
             {
                 HnmoState().Stats().expGained += (exp - m_lastExp);
@@ -1225,7 +1229,11 @@ namespace MUHelper
             const ITEM* item = ctrl->GetItem(static_cast<int>(i));
             if (IsJunkForTownSale(item))
             {
-                return MAX_EQUIPMENT_INDEX + item->y * ctrl->GetNumberOfColumn() + item->x;
+                const int slot = MAX_EQUIPMENT_INDEX + item->y * ctrl->GetNumberOfColumn() + item->x;
+                if (m_trip.skippedSellSlots.count(slot) == 0)
+                {
+                    return slot;
+                }
             }
         }
 
@@ -1541,10 +1549,25 @@ namespace MUHelper
                 return true;
             }
             const int junkSlot = FindJunkSlot();
-            if (junkSlot >= 0)
+            if (junkSlot >= 0 && m_trip.skippedSellSlots.count(junkSlot) == 0)
             {
                 if (due(std::chrono::milliseconds(500)))
                 {
+                    if (m_trip.lastSellSlot == junkSlot)
+                    {
+                        m_trip.skippedSellSlots.insert(junkSlot);
+                        m_trip.lastSellSlot = -1;
+                        const int nextSlot = FindJunkSlot();
+                        if (nextSlot >= 0 && m_trip.skippedSellSlots.count(nextSlot) == 0)
+                        {
+                            m_trip.lastSellSlot = nextSlot;
+                            SellBagSlot(nextSlot);
+                            return true;
+                        }
+                        advance(TripStep::Buy, "buy");
+                        return true;
+                    }
+                    m_trip.lastSellSlot = junkSlot;
                     SellBagSlot(junkSlot);
                 }
                 return true;

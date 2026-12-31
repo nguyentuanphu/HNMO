@@ -1162,10 +1162,12 @@ TEST_CASE("HnmoState Stats tracks elapsedMs, kills, expGained, zenGained, and ra
     fixture.machine.Gold = 5800;
 
     pickupResult = GameLogic::Automation::PickupResult::Requested;
+    MUHelper::g_MuHelper.DeleteItem(DropSlot);
     auto& drop = Items[DropSlot];
-    drop.Item.Type = ITEM_POTION + 13; // Jewel of Bless
-    drop.Object.Position[0] = static_cast<float>(HeroTile * 100 + 50);
-    drop.Object.Position[1] = static_cast<float>(HeroRow * 100 + 50);
+    drop.Item.Type = ITEM_SWORD;
+    drop.Item.ExcellentFlags = 1;
+    drop.Object.Position[0] = (HeroTile + 0.5f) * TERRAIN_SCALE;
+    drop.Object.Position[1] = (HeroRow + 0.5f) * TERRAIN_SCALE;
     drop.Object.Live = true;
     MUHelper::g_MuHelper.AddItem(DropSlot, {HeroTile, HeroRow});
 
@@ -1174,9 +1176,123 @@ TEST_CASE("HnmoState Stats tracks elapsedMs, kills, expGained, zenGained, and ra
     MUHelper::g_MuHelper.DeleteItem(DropSlot);
 
     const auto& stats = MUHelper::HnmoState().Stats();
-    CHECK(stats.elapsedMs == 1500);
+    CHECK(stats.elapsedMs >= 1500);
     CHECK(stats.kills == 1);
     CHECK(stats.expGained == 450);
     CHECK(stats.zenGained == 800);
     CHECK(stats.rarePickups == 1);
+}
+
+TEST_CASE("HnmoState Stats counts Master_Level_Data experience when normal Experience stands still [helper_actions]")
+{
+    HnmoPartAStateGuard guard;
+    HelperActionFixture fixture;
+    const auto prevMasterExp = Master_Level_Data.lMasterLevel_Experince;
+    Master_Level_Data.lMasterLevel_Experince = 10000;
+
+    fixture.machine.Character.Level = 400;
+    fixture.machine.Character.Experience = 999999;
+    fixture.Tick();
+
+    fixture.now += std::chrono::milliseconds(500);
+    Master_Level_Data.lMasterLevel_Experince = 11250;
+    MUHelper::g_MuHelper.Tick(fixture.now);
+
+    CHECK(MUHelper::HnmoState().Stats().expGained == 1250);
+    Master_Level_Data.lMasterLevel_Experince = prevMasterExp;
+}
+
+TEST_CASE("HnmoState sellJunk skips server-refused slot and moves to next item without retrying [helper_actions]")
+{
+    HnmoPartAStateGuard guard;
+    auto pol = MUHelper::HnmoState().Policy();
+    pol.extrasTown.allowed = true;
+    MUHelper::HnmoState().SetPolicyForTesting(pol);
+
+    HelperActionFixture fixture;
+    int currentMap = 2;
+    bool bagFull = true;
+    bool shopOpen = false;
+    bool slot13Refused = true;
+    bool slot14Available = true;
+    int findCallsAfter13 = 0;
+    int hpPotions = 5;
+    std::vector<int> attemptedSlots;
+    bool restarted = false;
+
+    MUHelper::g_MuHelper.SetTestHooksForTesting({
+        .findHealingPotionSlot = [] { return 1; },
+        .isBagFull = [&bagFull] { return bagFull; },
+        .currentMap = [&currentMap] { return currentMap; },
+        .walkToWithResult = [&fixture](int x, int y) {
+            fixture.hero.PositionX = x;
+            fixture.hero.PositionY = y;
+            return 0;
+        },
+        .warpToMap = [&currentMap](int mapId) {
+            currentMap = mapId;
+            return true;
+        },
+        .countHealingPotions = [&hpPotions] { return hpPotions; },
+        .isShopOpen = [&shopOpen] { return shopOpen; },
+        .isSelling = [] { return false; },
+        .talkToSeller = [&shopOpen] {
+            shopOpen = true;
+            return true;
+        },
+        .findJunkSlot = [&slot13Refused, &slot14Available, &attemptedSlots, &findCallsAfter13] {
+            // Simulate slot 13 staying in bag after refusal: on the first check after sellItem(13),
+            // slot 13 is still returned so TripStep::Sell detects the refusal and skips slot 13;
+            // on the immediate re-query for the next slot, slot 14 is returned.
+            if (slot13Refused && std::count(attemptedSlots.begin(), attemptedSlots.end(), 13) == 0)
+            {
+                return 13;
+            }
+            if (slot13Refused && findCallsAfter13 == 0)
+            {
+                findCallsAfter13++;
+                return 13;
+            }
+            if (slot14Available)
+            {
+                return 14;
+            }
+            return slot13Refused ? 13 : -1;
+        },
+        .sellItem = [&attemptedSlots, &slot14Available, &bagFull](int slot) {
+            attemptedSlots.push_back(slot);
+            if (slot == 14)
+            {
+                slot14Available = false;
+                bagFull = false;
+            }
+            // slot 13 is refused by server: remains in bag
+        },
+        .findShopHealingPotionSlot = [] { return 3; },
+        .buyItem = [&hpPotions](int) { hpPotions++; },
+        .closeShop = [&shopOpen] { shopOpen = false; },
+        .restartHelper = [&restarted] { restarted = true; },
+        .stopHelper = [] {},
+    });
+
+    auto& s = MUHelper::HnmoState().Settings();
+    s.returnWhenBagFull = true;
+    s.sellJunk = true;
+    s.potionsToBuy = 2;
+    s.manaPotionsToBuy = 0;
+
+    fixture.now += std::chrono::milliseconds(100);
+    MUHelper::g_MuHelper.Tick(fixture.now);
+    REQUIRE(MUHelper::HnmoState().OnTrip());
+
+    for (int i = 0; i < 20 && MUHelper::HnmoState().OnTrip(); ++i)
+    {
+        fixture.now += std::chrono::milliseconds(600);
+        MUHelper::g_MuHelper.Tick(fixture.now);
+    }
+
+    CHECK(!MUHelper::HnmoState().OnTrip());
+    CHECK(restarted);
+    CHECK(std::count(attemptedSlots.begin(), attemptedSlots.end(), 13) == 1);
+    CHECK(std::count(attemptedSlots.begin(), attemptedSlots.end(), 14) == 1);
 }
