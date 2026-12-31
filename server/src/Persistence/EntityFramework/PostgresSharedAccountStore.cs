@@ -68,6 +68,15 @@ public sealed class PostgresSharedAccountStore(
         return new PlayerContext(accountContext, this._sharedRepositoryProvider, this._loggerFactory.CreateLogger<PlayerContext>());
     }
 
+    /// <summary>Whether a connection string opens the shared database. Only the name counts, as the same server can be written in several ways.</summary>
+    /// <param name="otherConnectionString">The connection string.</param>
+    /// <returns>Whether it opens the shared database.</returns>
+    internal bool IsDatabaseOf(string otherConnectionString)
+        => string.Equals(
+            new NpgsqlConnectionStringBuilder(this.CurrentConnectionString).Database,
+            new NpgsqlConnectionStringBuilder(otherConnectionString).Database,
+            StringComparison.Ordinal);
+
     /// <summary>
     /// Ensures the shared <c>hnmo</c> database has the EF Core <see cref="EntityDataContext"/> migrations and shared HNMO schema
     /// applied before secondary realms (e.g. Season 9 running while Season 6.3 is off) read or write shared accounts.

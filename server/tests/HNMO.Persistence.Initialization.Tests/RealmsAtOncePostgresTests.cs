@@ -7,6 +7,7 @@ namespace HNMO.Persistence.Initialization.Tests;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
 /// <summary>
@@ -160,6 +161,192 @@ internal class RealmsAtOncePostgresTests : RealmPostgresTestBase
         Assert.That(await this.FindLeftoversAsync().ConfigureAwait(false), Is.Empty);
     }
 
+    /// <summary>
+    /// Season 6.3 in the shared database next to a season with its own: both have the account loaded, and each one's changes
+    /// are added to the coins of the other. A purchase with coins which the other season spent is refused, and the player
+    /// goes on.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task ASeasonInTheSharedDatabaseKeepsTheCoinsOfTheOthersAsync()
+    {
+        var seasons = await Task.WhenAll(this.StartAsync("s6-shared"), this.StartAsync("s9")).ConfigureAwait(false);
+        var (six, nine) = (seasons[0], seasons[1]);
+        foreach (var season in seasons)
+        {
+            await season.AskAsync($"load test0 {PoorLogin}", this.Timeout).ConfigureAwait(false);
+        }
+
+        Assert.That(Saved(await nine.AskAsync("earn test0 100", this.Timeout).ConfigureAwait(false)), Is.EqualTo("True"));
+        var earned = await six.AskAsync("earn test0 5", this.Timeout).ConfigureAwait(false);
+        Assert.That(earned.GetProperty("coins").GetInt32(), Is.EqualTo(StartCoins + 105), "the player sees all of them");
+        Assert.That(await this.CoinsAsync("test0").ConfigureAwait(false), Is.EqualTo(StartCoins + 105));
+
+        // Spent in Season 9, they don't come back; and a purchase in Season 6.3 takes only its price.
+        Assert.That((await nine.AskAsync("buy test0", this.Timeout).ConfigureAwait(false)).GetProperty("result").GetString(), Is.EqualTo("Success"));
+        Assert.That((await six.AskAsync("buy test0", this.Timeout).ConfigureAwait(false)).GetProperty("result").GetString(), Is.EqualTo("Success"));
+        Assert.That(Saved(await six.AskAsync("earn test0 0", this.Timeout).ConfigureAwait(false)), Is.EqualTo("True"));
+        Assert.That(await this.CoinsAsync("test0").ConfigureAwait(false), Is.EqualTo(StartCoins + 105 - (2 * Price)));
+
+        // The last coins are gone in Season 9, but Season 6.3 still shows them.
+        Assert.That((await nine.AskAsync($"buy {PoorLogin}", this.Timeout).ConfigureAwait(false)).GetProperty("result").GetString(), Is.EqualTo("Success"));
+        var refused = await six.AskAsync($"buy {PoorLogin}", this.Timeout).ConfigureAwait(false);
+        Assert.That(refused.ToString(), Is.EqualTo($$"""{"result":"SaveFailed","error":null,"price":{{Price}},"coins":{{PoorCoins}}}"""));
+        Assert.That(await this.CoinsAsync(PoorLogin).ConfigureAwait(false), Is.EqualTo(PoorCoins - Price));
+        var next = await six.AskAsync($"earn {PoorLogin} 6", this.Timeout).ConfigureAwait(false);
+        Assert.That(Saved(next), Is.EqualTo("True"), "the refused purchase doesn't stop later saves");
+        Assert.That(next.GetProperty("coins").GetInt32(), Is.EqualTo(PoorCoins - Price + 6));
+        Assert.That((await six.AskAsync($"buy {PoorLogin}", this.Timeout).ConfigureAwait(false)).GetProperty("result").GetString(), Is.EqualTo("Success"));
+        Assert.That(await this.CoinsAsync(PoorLogin).ConfigureAwait(false), Is.EqualTo(PoorCoins + 6 - (2 * Price)));
+
+        Assert.That(await this.FindCoinProblemsAsync(new Dictionary<string, int> { ["test0"] = 5, [PoorLogin] = 6 }).ConfigureAwait(false), Is.Empty);
+        Assert.That(await this.FindLeftoversAsync().ConfigureAwait(false), Is.Empty);
+    }
+
+    /// <summary>Everybody plays in Season 6.3 in the shared database and in two seasons with their own at once: no coin, Zen or item is lost.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task ASeasonInTheSharedDatabaseAndOthersAtOnceAsync()
+    {
+        const int rounds = 12;
+        const int grants = 30;
+        var random = new Random(20261230);
+        await Task.WhenAll(new[] { "s6-shared", "s9", "classic" }.Select(name => this.StartAsync(name))).ConfigureAwait(false);
+        await Task.WhenAll(this.RunningSeasons.Select((season, i) => season.AskAsync("load " + string.Join(' ', Logins.Skip(i * 2).Concat(Logins.Take(i * 2))), this.Timeout))).ConfigureAwait(false);
+        var itemsBefore = new Dictionary<string, HashSet<string>>();
+        foreach (var season in this.RunningSeasons)
+        {
+            itemsBefore.Add(season.Name, [.. await this.ReadAsync(season.Database, Items).ConfigureAwait(false)]);
+        }
+
+        var games = this.RunningSeasons.Select(season => season.AskAsync($"play {random.Next()} {rounds}", this.Timeout)).ToList();
+        for (var i = 0; i < grants; i++)
+        {
+            await this.ExecuteAsync(this.Shared, GrantSql(Logins[random.Next(Logins.Length - 1)], i)).ConfigureAwait(false);
+        }
+
+        var results = (await Task.WhenAll(games).ConfigureAwait(false)).Zip(this.RunningSeasons, (result, season) => (Season: season, Result: result)).ToList();
+        await this.RunningSeasons.Single(season => season.Name == "s9").AskAsync("settle", this.Timeout).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            foreach (var (season, result) in results)
+            {
+                Assert.That(result.GetProperty("Errors").EnumerateArray().Select(e => e.GetString()), Is.Empty, season.Name);
+                Assert.That(result.GetProperty("Saved").EnumerateObject().Where(p => !p.Value.GetBoolean()).Select(p => p.Name), Is.Empty, season.Name);
+                Assert.That(Count(result, "Shop", "buy Success") + Count(result, "Shop", "gift Success"), Is.GreaterThan(rounds), season.Name);
+            }
+        });
+        var earned = results[0].Result.GetProperty("Earned").EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetInt32());
+        Assert.That(earned.Values.Sum(), Is.GreaterThan(rounds), "Season 6.3 added coins");
+        Assert.That(results.Sum(r => Count(r.Result, "Paid", PoorLogin)), Is.EqualTo(Price));
+        Assert.That(await this.FindGameProblemsAsync(results, itemsBefore).ConfigureAwait(false), Is.Empty);
+        Assert.That(await this.FindCoinProblemsAsync(earned).ConfigureAwait(false), Is.Empty);
+        Assert.That(await this.FindLeftoversAsync().ConfigureAwait(false), Is.Empty);
+    }
+
+    /// <summary>A grant which another season applied between reading and saving here isn't added again, also when its coins were spent at once.</summary>
+    /// <param name="amount">The amount of the grant; below zero it takes coins, but not below zero.</param>
+    /// <param name="spent">What the player buys in the same save.</param>
+    /// <returns>A task.</returns>
+    [TestCase(7, 0)]
+    [TestCase(7, 7)]
+    [TestCase(-5, 0)]
+    [TestCase(-5000, 0)]
+    public async Task AGrantIsAppliedByOneSeasonOnlyAsync(int amount, int spent)
+    {
+        await this.ExecuteAsync(this.Shared, GrantSql("test0", 1).Replace(" 7,", $" {amount},", StringComparison.Ordinal)).ConfigureAwait(false);
+        await using var context = new HNMO.Persistence.EntityFramework.EntityDataContext { ConnectionStringOverride = this.ConnectionString(this.Shared) };
+        var account = await context.Set<HNMO.Persistence.EntityFramework.Model.Account>().SingleAsync(a => a.LoginName == "test0", this.Timeout).ConfigureAwait(false);
+        var grant = await context.Set<HNMO.Persistence.EntityFramework.Model.CashShopCoinGrant>().SingleAsync(g => g.Reference == "probe:1", this.Timeout).ConfigureAwait(false);
+        var other = await new HNMO.Persistence.EntityFramework.PostgresSharedAccountStore(this.ConnectionString(this.Shared)).ApplyPendingGrantsAsync("test0", DateTime.UtcNow, this.Timeout).ConfigureAwait(false);
+        Assert.That(other!.Value.AppliedCount, Is.EqualTo(1));
+        var after = Math.Max(0, StartCoins + amount);
+        Assert.That(await this.CoinsAsync("test0").ConfigureAwait(false), Is.EqualTo(after));
+
+        account.WCoinC = after - spent;
+        grant.AppliedAt = DateTime.UtcNow;
+        await context.SaveChangesAsync(this.Timeout).ConfigureAwait(false);
+        Assert.That(await this.CoinsAsync("test0").ConfigureAwait(false), Is.EqualTo(after - spent));
+        Assert.That(account.WCoinC, Is.EqualTo(after - spent));
+    }
+
+    /// <summary>Two players buy a gift for each other at the same time, in Season 6.3 in the shared database: none waits for the other.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task GiftsToEachOtherDoNotWaitAsync()
+    {
+        var accounts = new List<(HNMO.Persistence.EntityFramework.EntityDataContext Context, HNMO.Persistence.EntityFramework.Model.Account Account)>();
+        try
+        {
+            foreach (var login in new[] { "test0", "test1" })
+            {
+                var context = new HNMO.Persistence.EntityFramework.EntityDataContext { ConnectionStringOverride = this.ConnectionString(this.Shared) };
+                accounts.Add((context, await context.Set<HNMO.Persistence.EntityFramework.Model.Account>().SingleAsync(a => a.LoginName == login, this.Timeout).ConfigureAwait(false)));
+                await context.Database.BeginTransactionAsync(this.Timeout).ConfigureAwait(false);
+                accounts[^1].Account.WCoinC -= Price;
+                await context.SaveChangesAsync(this.Timeout).ConfigureAwait(false);
+            }
+
+            // Both hold their own account now, and the gift refers to the one of the other.
+            await Task.WhenAll(accounts.Select(async (buyer, i) =>
+            {
+                buyer.Context.Add(new HNMO.Persistence.EntityFramework.Model.CashShopStorageItem { AccountId = accounts[1 - i].Account.Id, AddedAt = DateTime.UtcNow, IsGift = true });
+                await buyer.Context.SaveChangesAsync(this.Timeout).ConfigureAwait(false);
+                await buyer.Context.Database.CommitTransactionAsync(this.Timeout).ConfigureAwait(false);
+            })).ConfigureAwait(false);
+        }
+        finally
+        {
+            foreach (var (context, _) in accounts)
+            {
+                await context.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+
+        Assert.That(await this.CoinsAsync("test0").ConfigureAwait(false), Is.EqualTo(StartCoins - Price));
+        Assert.That(await this.CoinsAsync("test1").ConfigureAwait(false), Is.EqualTo(StartCoins - Price));
+        Assert.That(await this.FindLeftoversAsync().ConfigureAwait(false), Is.Empty);
+    }
+
+    /// <summary>
+    /// A commit gets no answer (the connection breaks), or a transaction is rolled back by the caller: the next save adds what
+    /// is still missing, and nothing twice. Also when the game took the change back after the error.
+    /// </summary>
+    /// <param name="isCommitted">Whether the commit worked in the end.</param>
+    /// <param name="isTakenBack">Whether the game took the change back.</param>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task ACommitWithoutAnswerIsNotAddedTwiceAsync([Values] bool isCommitted, [Values] bool isTakenBack)
+    {
+        await using var context = new HNMO.Persistence.EntityFramework.EntityDataContext { ConnectionStringOverride = this.ConnectionString(this.Shared) };
+        var account = await context.Set<HNMO.Persistence.EntityFramework.Model.Account>().SingleAsync(a => a.LoginName == "test0", this.Timeout).ConfigureAwait(false);
+        await this.ExecuteAsync(this.Shared, """UPDATE data."Account" SET "WCoinC" = "WCoinC" + 100 WHERE "LoginName" = 'test0'""").ConfigureAwait(false);
+
+        account.WCoinC -= 30;
+        await using (var transaction = await context.Database.BeginTransactionAsync(this.Timeout).ConfigureAwait(false))
+        {
+            await context.SaveChangesAsync(acceptAllChangesOnSuccess: false, this.Timeout).ConfigureAwait(false);
+            Assert.That(account.WCoinC, Is.EqualTo(StartCoins + 70));
+            await (isCommitted ? transaction.CommitAsync(this.Timeout) : transaction.RollbackAsync(this.Timeout)).ConfigureAwait(false);
+        }
+
+        context.CoinsNotSaved(new System.IO.IOException("The answer is lost."));
+        Assert.That(account.WCoinC, Is.EqualTo(StartCoins - 30), "as the game knows it");
+        if (isTakenBack)
+        {
+            account.WCoinC = StartCoins;
+        }
+
+        await context.SaveChangesAsync(this.Timeout).ConfigureAwait(false);
+        var expected = StartCoins + (isTakenBack ? 100 : 70);
+        Assert.That(await this.CoinsAsync("test0").ConfigureAwait(false), Is.EqualTo(expected));
+
+        account.WCoinC += 5;
+        await context.SaveChangesAsync(this.Timeout).ConfigureAwait(false);
+        Assert.That(account.WCoinC, Is.EqualTo(expected + 5));
+        Assert.That(await this.CoinsAsync("test0").ConfigureAwait(false), Is.EqualTo(expected + 5));
+    }
+
     /// <summary>A price which is raised while the shop is open isn't taken: the purchase is refused, and after opening the shop again it costs the new price.</summary>
     /// <param name="name">The season.</param>
     /// <returns>A task.</returns>
@@ -248,7 +435,8 @@ internal class RealmsAtOncePostgresTests : RealmPostgresTestBase
             }
 
             Task<IReadOnlyList<string>> Read(string sql) => this.ReadAsync(season.Database, sql);
-            foreach (var (property, sign) in new[] { ("Earned", 1), ("Paid", -1) })
+            // A season in the shared database writes the coins there itself, without a receipt for another season.
+            foreach (var (property, sign) in season.Database == this.Shared ? [] : new[] { ("Earned", 1), ("Paid", -1) })
             {
                 foreach (var entry in result.GetProperty(property).EnumerateObject())
                 {

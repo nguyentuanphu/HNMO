@@ -155,7 +155,8 @@ internal abstract class RealmPostgresTestBase
     protected static string Saved(JsonElement answer) => answer.GetProperty("saved").GetString()!;
 
     /// <summary>Compares the shared coins with the start, the receipts of all seasons and the grants which are marked as paid.</summary>
-    protected async Task<IReadOnlyList<string>> FindCoinProblemsAsync()
+    /// <param name="earnedWithoutReceipt">What a season in the shared database added itself, which writes no receipts for it.</param>
+    protected async Task<IReadOnlyList<string>> FindCoinProblemsAsync(IReadOnlyDictionary<string, int>? earnedWithoutReceipt = null)
     {
         var changes = await this.ReadChangesAsync().ConfigureAwait(false);
         var problems = new List<string>();
@@ -165,7 +166,7 @@ internal abstract class RealmPostgresTestBase
             """).ConfigureAwait(false))
         {
             var words = line.Split(' ');
-            var expected = (words[0] == PoorLogin ? PoorCoins : StartCoins) + changes.GetValueOrDefault(words[0]) + int.Parse(words[2], CultureInfo.InvariantCulture);
+            var expected = (words[0] == PoorLogin ? PoorCoins : StartCoins) + changes.GetValueOrDefault(words[0]) + (earnedWithoutReceipt?.GetValueOrDefault(words[0]) ?? 0) + int.Parse(words[2], CultureInfo.InvariantCulture);
             if (words[1] != expected.ToString(CultureInfo.InvariantCulture) || words[3] != "3/4")
             {
                 problems.Add($"{words[0]}: {words[1]} coins instead of {expected}, others {words[3]}");
