@@ -20,7 +20,8 @@ public static class PlayerHit
     {
         var activeScrolls = realm == RealmKind.SeasonNine ? scrolls : default;
         var healthLoss = activeScrolls.AbsorbsHealthDamage ? 0 : hit.HealthDamage;
-        var remainder = (int)(vitals.Shield - hit.ShieldDamage);
+        var difference = (double)vitals.Shield - hit.ShieldDamage;
+        var remainder = difference >= int.MaxValue ? int.MaxValue : difference <= int.MinValue + 1 ? int.MinValue + 1 : (int)difference;
         var showsBurst = false;
         if (remainder < 0)
         {
@@ -31,7 +32,7 @@ public static class PlayerHit
         float shield = Math.Max(0, remainder);
         if (activeScrolls.ShieldBurnPercent is { } percent)
         {
-            shield -= GetShieldBurn(shield, percent);
+            shield = Math.Max(0, shield - GetShieldBurn(shield, percent));
         }
 
         return new(healthLoss, shield, vitals.Mana - hit.ManaToll, showsBurst);

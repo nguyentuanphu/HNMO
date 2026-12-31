@@ -206,8 +206,8 @@ internal sealed class Batch28ProcsBossLuckyPolishTests : ActionTestBase
 
         var summonAttrs = new MonsterAttributeHolder(def);
         var ownerAttrs = new AttributeSystem([], [], []);
-        ownerAttrs.AddElement(new SimpleElement(20f, AggregateType.AddRaw), Stats.SummonedMonsterHealthIncrease);
-        ownerAttrs.AddElement(new SimpleElement(25f, AggregateType.AddRaw), Stats.SummonedMonsterDefenseIncrease);
+        ownerAttrs.AddElement(new SimpleElement(0.2f, AggregateType.AddRaw), Stats.SummonedMonsterHealthIncrease);
+        ownerAttrs.AddElement(new SimpleElement(0.25f, AggregateType.AddRaw), Stats.SummonedMonsterDefenseIncrease);
         ownerAttrs.AddElement(new SimpleElement(0.5f, AggregateType.AddRaw), Stats.SummonedMonsterAttackIncrease);
 
         method!.Invoke(null, [summonAttrs, ownerAttrs]);

@@ -306,7 +306,8 @@ internal class LateDamageTests
     [Test]
     public void DrainerIsHealedByEachTick()
     {
-        var target = TestCombatant.Monster();
+        var target = new TestCombatant(CombatantKind.Monster, new() { { CombatAttribute.CurrentHealth, 1000 } });
+        target.OnHit = hit => target.Values[CombatAttribute.CurrentHealth] -= hit.Hit.HealthDamage;
         var drainer = CreatePlayerWithHealth(100);
         drainer.Values[CombatAttribute.MaximumHealth] = 130;
 
@@ -331,7 +332,11 @@ internal class LateDamageTests
         var target = CreatePlayerWithHealth(1000);
         var drainer = CreatePlayerWithHealth(100);
         var healsAtHit = new List<int>();
-        target.OnHit = _ => healsAtHit.Add(drainer.Heals.Count);
+        target.OnHit = hit =>
+        {
+            healsAtHit.Add(drainer.Heals.Count);
+            target.Values[CombatAttribute.CurrentHealth] -= hit.Hit.HealthDamage;
+        };
 
         _ = this.Create().BleedAsync(target, drainer, 20, TimeSpan.FromSeconds(10), drainer);
         this._clock.Advance(1000);

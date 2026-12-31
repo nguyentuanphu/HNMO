@@ -509,7 +509,7 @@ internal sealed class PlayerFight : IDisposable
     /// <inheritdoc />
     public void Dispose() => this.MagicEffects.Dispose();
 
-    private static double NormalizeChance(float value) => value > 1f ? Math.Clamp(value / 100.0, 0.0, 1.0) : Math.Clamp(value, 0.0, 1.0);
+    private static double NormalizeChance(float value) => Math.Clamp(value, 0.0, 1.0);
 
     private bool HasItemDurabilityProtection()
         => this._attributes[Stats.ItemDurabilityProtection] > 0;

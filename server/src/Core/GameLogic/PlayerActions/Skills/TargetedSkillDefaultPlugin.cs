@@ -197,7 +197,6 @@ public class TargetedSkillDefaultPlugin : TargetedSkillPluginBase
             return;
         }
 
-        player.RegisterForCombo(entry);
         attack = attack with { AdditionalPowerUps = this.GetAdditionalPowerUps(player, entry) };
         foreach (var other in targets)
         {

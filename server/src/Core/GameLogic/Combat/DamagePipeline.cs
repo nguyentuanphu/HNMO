@@ -91,6 +91,7 @@ internal sealed class DamagePipeline
             this._damage = adjustment.Adjust(this._damage, this._attack);
         }
 
+        this._damage = Math.Max(0, this._damage);
         return new(this._damage, this._attributes, petDamage, manaToll, elementalDamage);
     }
 
