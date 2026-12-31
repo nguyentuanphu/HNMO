@@ -4,12 +4,11 @@ using HNMO.Interfaces;
 using HNMO.Interfaces.SignedStudio;
 
 /// <summary>
-/// Serves verified Hub-hosted map overrides (<c>map-studio:enabled</c>) and brand studio pictures
-/// (<c>hub-brain:cloud-brand-studio</c>) to the game client, fail-closed and OFF by default.
+/// Serves the verified Hub-hosted brand pack (<c>HNMO-BRAND-PACK-V1</c>, <c>hub-brain:cloud-brand-studio</c>)
+/// to the website and web game client, fail-closed and OFF by default.
 /// </summary>
 internal static class HostMediaRoutes
 {
-    private const string MapOverrideRoute = "/api/website/map-override";
     private const string BrandPackRoute = "/api/website/brand-pack";
     private const string BrandCdnPrefix = "https://download.hnmo.au/brand/";
     private const int MaximumFileBytes = 64 * 1024;
@@ -18,32 +17,6 @@ internal static class HostMediaRoutes
 
     public static void Map(WebApplication app, PortalOptions options, string readPolicy)
     {
-        app.MapGet(MapOverrideRoute, (HttpContext context) =>
-        {
-            context.Response.Headers.CacheControl = "no-cache";
-            var saveDir = ResolveSaveDir(options);
-            if (!IsOptInFeatureEnabled("map-studio:enabled", saveDir))
-            {
-                return Results.Json(new { enabled = false, isVanilla = true, payload = (object?)null });
-            }
-
-            if (!int.TryParse(context.Request.Query["mapId"].ToString(), out var mapId) || mapId < 0)
-            {
-                return Results.Json(new { enabled = true, isVanilla = true, payload = (object?)null });
-            }
-
-            var season = context.Request.Query["season"].ToString().Trim();
-            if (string.IsNullOrEmpty(season))
-            {
-                season = "s6";
-            }
-
-            var payload = TryLoadMapOverride(saveDir, mapId, season);
-            return payload is null
-                ? Results.Json(new { enabled = true, isVanilla = true, payload = (object?)null })
-                : Results.Json(new { enabled = true, isVanilla = false, payload = payload.Value });
-        }).RequireRateLimiting(readPolicy);
-
         app.MapGet(BrandPackRoute, (HttpContext context) =>
         {
             context.Response.Headers.CacheControl = "no-cache";
@@ -106,55 +79,6 @@ internal static class HostMediaRoutes
             ? options.SettingsFilePath
             : HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
         return Path.GetDirectoryName(settingsPath) ?? Path.Combine(AppContext.BaseDirectory, "save");
-    }
-
-    private static JsonElement? TryLoadMapOverride(string saveDir, int mapId, string season)
-    {
-        var safeSeason = new string(season.Where(c => char.IsLetterOrDigit(c) || c is '-' or '_').ToArray());
-        var folder = Path.Combine(saveDir, "map-studio");
-        string[] candidates =
-        [
-            Path.Combine(folder, $"map-override-{safeSeason}-{mapId}.json"),
-            Path.Combine(folder, $"map-override-{mapId}.json"),
-            Path.Combine(folder, "map-override.json"),
-        ];
-
-        foreach (var path in candidates)
-        {
-            if (!TryReadJsonPayload(path, SignedStudioDomains.MapOverridePrefix, out var root))
-            {
-                continue;
-            }
-
-            if (root.ValueKind != JsonValueKind.Object)
-            {
-                continue;
-            }
-
-            if (root.TryGetProperty("domain", out var domainEl)
-                && !string.Equals(domainEl.GetString(), SignedStudioDomains.MapOverrideDomain, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            if (!root.TryGetProperty("mapId", out var mapIdEl)
-                || !mapIdEl.TryGetInt32(out var payloadMapId)
-                || payloadMapId != mapId)
-            {
-                continue;
-            }
-
-            if (root.TryGetProperty("seasonCode", out var seasonEl)
-                && seasonEl.ValueKind == JsonValueKind.String
-                && !string.Equals(seasonEl.GetString(), season, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            return root.Clone();
-        }
-
-        return null;
     }
 
     private static (string ServerName, object Tagline, List<object> Assets)? TryLoadBrandPack(string saveDir)

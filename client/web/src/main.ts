@@ -5,7 +5,7 @@ import { getMissingAssetCount, getMissingAssets, type MissingAssetEntry } from '
 import { setHostTimeZone } from './hostTimeZone.js';
 import { currentLanguage, hasSavedLanguage, initLanguage, localText, onLanguageChange, savedLanguage, setLanguage, translate, welcomeMapMessage, type Language } from './i18n.js';
 import { loadGameName } from './gameName.js';
-import { applyBrandPackToDocument, applyMapOverrideToWorldData, loadVerifiedBrandPack, loadVerifiedMapOverride } from './ui/hostMediaLoader.js';
+import { applyBrandPackToDocument, loadVerifiedBrandPack } from './ui/hostMediaLoader.js';
 import { CREDENTIAL_ASCII_MESSAGE, guardCredentialInput, hasRejectedCredentialInput } from './credentialInput.js';
 import { appendSeasonToUrl, parseLaunchSeason, readLaunchParamsFromUrl, type LaunchSeasonKey } from './launchSeason.js';
 import { installMobileBridge } from './mobileBridge.js';
@@ -652,8 +652,6 @@ async function loadMapNow(mapNumber: number): Promise<void> {
   if (state.worldGroup) root.remove(state.worldGroup);
   setStatus(`Loading ${mapName(mapNumber)}…`, 0.05);
   const data = await loadWorldData(mapNumber);
-  const mapOverride = await loadVerifiedMapOverride(mapNumber, currentSeason());
-  if (mapOverride) applyMapOverrideToWorldData(data, mapOverride);
   const world = await createWorld(data, FOG, (progress) => { setStatus('Loading world objects…', 0.1 + progress * 0.8); worldMeter?.progress(progress); });
   const glowBones = await restingBones(data, glowBoneTypes(mapNumber));
   state.world = { ...data, terrain: world.terrain };
