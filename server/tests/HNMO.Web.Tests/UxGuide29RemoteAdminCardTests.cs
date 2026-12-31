@@ -30,7 +30,12 @@ public class UxGuide29RemoteAdminCardTests
             Assert.That(item.DetailVi, Is.Not.Null.And.Not.Empty);
         }
 
-        Assert.That(items.Any(i => i.DetailEn.Contains("dktx") && i.DetailVi.Contains("dktx")), Is.True);
+        Assert.That(items.Any(i => i.DetailEn.Contains("HVR") && i.DetailVi.Contains("HVR")), Is.True);
+        Assert.That(items.Any(i =>
+            i.TitleEn.Contains("dktx", StringComparison.OrdinalIgnoreCase)
+            || i.TitleVi.Contains("dktx", StringComparison.OrdinalIgnoreCase)
+            || i.DetailEn.Contains("dktx", StringComparison.OrdinalIgnoreCase)
+            || i.DetailVi.Contains("dktx", StringComparison.OrdinalIgnoreCase)), Is.False);
         Assert.That(items.Any(i => i.DetailEn.Contains("i514") && i.DetailVi.Contains("i514")), Is.True);
         Assert.That(items.Any(i => i.DetailEn.Contains("stepUpToken") && i.DetailVi.Contains("stepUpToken")), Is.True);
     }
