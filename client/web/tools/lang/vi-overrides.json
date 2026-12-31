@@ -8925,5 +8925,9 @@
   "Checking world availability...": "Đang kiểm tra kết nối thế giới...",
   "Reconnected successfully after connection was lost.": "Đã kết nối lại thành công sau khi gián đoạn.",
   "You were disconnected from the world. Please sign in again.": "Bạn đã mất kết nối khỏi thế giới. Vui lòng đăng nhập lại.",
-  "Connection was closed. Please sign in again.": "Kết nối đã được đóng lại. Vui lòng đăng nhập lại."
+  "Connection was closed. Please sign in again.": "Kết nối đã được đóng lại. Vui lòng đăng nhập lại.",
+  "Dmg (rate): %d~%d (%d)": "Sát thương (tỉ lệ): %d~%d (%d)",
+  "Defense (rate): %d (%d +%d)": "Phòng thủ (tỉ lệ): %d (%d +%d)",
+  "Defense (rate): %d (%d)": "Phòng thủ (tỉ lệ): %d (%d)",
+  "EXP: %d / %d": "Kinh nghiệm: %d / %d"
 }
