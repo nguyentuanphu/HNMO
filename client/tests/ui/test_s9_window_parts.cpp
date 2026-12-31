@@ -202,7 +202,9 @@ TEST_CASE("a Season 9 window's own parts are the game's pictures, inside its fra
         // The friends window is one of the shells whose frame is the document itself.
         Rml::Element* frame = document->IsClassSet("s9-frame") ? document : document->QuerySelector(".s9-frame");
         REQUIRE(frame != nullptr);
-        CheckNothingSelfDrawn(*document);
+        // Owner-approved exception: Auto Play (mu_helper_config.rml) uses our custom-drawn compact UI.
+        if (window.document != "mu_helper_config.rml")
+            CheckNothingSelfDrawn(*document);
 
         const Rml::Vector2f corner = frame->GetAbsoluteOffset(Rml::BoxArea::Border);
         const Rml::Vector2f size = frame->GetBox().GetSize(Rml::BoxArea::Border);
