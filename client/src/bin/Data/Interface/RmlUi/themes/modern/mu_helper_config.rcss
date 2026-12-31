@@ -48,12 +48,12 @@
 .mhc-chip-btn:hover { decorator: ninepatch(mhc-btn-hover, mhc-btn-hover-inner); }
 .mhc-chip-btn:active { decorator: ninepatch(mhc-btn-active, mhc-btn-active-inner); }
 .mhc-chip-btn.active { decorator: ninepatch(mhc-sec-on, mhc-sec-on-inner); }
-.mhc-tab-bar { display: flex; flex-direction: row; flex-wrap: wrap; }
-.mhc-tab { flex: 1 1 30%; min-width: 0; min-height: 19px; margin: 1px; padding: 2px 1px; border-width: 0; border-radius: 0; background-color: transparent; text-align: center; cursor: pointer; pointer-events: auto; display: flex; align-items: center; justify-content: center; box-sizing: border-box; decorator: ninepatch(mhc-btn-idle, mhc-btn-idle-inner); }
+.mhc-tab-bar { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: stretch; justify-content: space-between; }
+.mhc-tab { flex: 1 1 0; min-width: 0; height: 22px; min-height: 22px; max-height: 22px; overflow: hidden; margin: 0 1px; padding: 2px 4px; border-width: 0; border-radius: 0; background-color: transparent; text-align: center; cursor: pointer; pointer-events: auto; display: flex; align-items: center; justify-content: center; box-sizing: border-box; decorator: ninepatch(mhc-btn-idle, mhc-btn-idle-inner); }
 .mhc-tab:hover { decorator: ninepatch(mhc-btn-hover, mhc-btn-hover-inner); }
 .mhc-tab.active { decorator: ninepatch(mhc-sec-on, mhc-sec-on-inner); }
-#mhc_sticky_top .mhc-tab .mh-text { color: #e2d4b0; font-size: 8px; white-space: nowrap; word-break: normal; }
-#mhc_sticky_top .mhc-tab.active .mh-text { color: #fde68a; font-weight: bold; }
+#mhc_sticky_top .mhc-tab .mh-text { color: #ffffff; font-size: 8.5px; font-weight: bold; white-space: nowrap; word-break: normal; }
+#mhc_sticky_top .mhc-tab.active .mh-text { color: #ffffff; font-weight: bold; }
 .mhc-preset-strip { display: flex; flex-direction: row; flex-wrap: wrap; }
 .mhc-preset-strip .hnmo-preset { flex: 1 1 45%; min-width: 0; min-height: 20px; margin: 1px; padding: 3px 5px; display: flex; align-items: center; justify-content: center; text-align: center; box-sizing: border-box; }
 .hnmo-preset-off { margin-top: 3px; image-color: #f0b8b0; }
@@ -68,7 +68,7 @@
 .mhc-sec { display: flex; flex-direction: column; border-width: 0; border-radius: 0; background-color: transparent; }
 .mhc-sec-head { padding: 3px 6px; border-width: 0; background-color: transparent; cursor: pointer; pointer-events: auto; decorator: ninepatch(mhc-sec-idle, mhc-sec-idle-inner); }
 .mhc-sec-head:hover { decorator: ninepatch(mhc-sec-on, mhc-sec-on-inner); }
-.mhc-sec-head .mh-text { color: #fde68a; font-size: 9.5px; white-space: nowrap; }
+.mhc-sec-head .mh-text { color: #ffffff; font-size: 9.5px; font-weight: bold; white-space: nowrap; }
 .mhc-hp-group { border-left: 2px solid #dc2626; }
 .mhc-heal-group { border-left: 2px solid #10b981; }
 .mhc-sec-body { display: flex; flex-direction: column; }
