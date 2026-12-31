@@ -7226,6 +7226,24 @@ namespace HNMO.GameLogic.Properties {
         /// <summary>Gets the localized Custom Title Command (/title) description.</summary>
         public static string CustomRankChatCommandPlugIn_Description => ResourceManager.GetString("CustomRankChatCommandPlugIn_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized Dismantle Command (/dismantle) name.</summary>
+        public static string DismantleChatCommandPlugIn_Name => ResourceManager.GetString("DismantleChatCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Dismantle Command (/dismantle) description.</summary>
+        public static string DismantleChatCommandPlugIn_Description => ResourceManager.GetString("DismantleChatCommandPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Event Ranking Command (/eventrank) name.</summary>
+        public static string EventRankingChatCommandPlugIn_Name => ResourceManager.GetString("EventRankingChatCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Event Ranking Command (/eventrank) description.</summary>
+        public static string EventRankingChatCommandPlugIn_Description => ResourceManager.GetString("EventRankingChatCommandPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized PvP Kill Counter Command (/pkcount) name.</summary>
+        public static string PlayerKillCounterChatCommandPlugIn_Name => ResourceManager.GetString("PlayerKillCounterChatCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized PvP Kill Counter Command (/pkcount) description.</summary>
+        public static string PlayerKillCounterChatCommandPlugIn_Description => ResourceManager.GetString("PlayerKillCounterChatCommandPlugIn_Description", resourceCulture)!;
+
         /// <summary>Gets the localized Go To Player Command name.</summary>
         public static string GoToPlayerChatCommandPlugIn_Name => ResourceManager.GetString("GoToPlayerChatCommandPlugIn_Name", resourceCulture)!;
 

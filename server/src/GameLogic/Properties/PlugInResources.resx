@@ -2694,6 +2694,24 @@
   <data name="CustomRankChatCommandPlugIn_Description" xml:space="preserve">
     <value>Lets players view unlocked custom titles or select their active title (/title &lt;id|auto&gt;).</value>
   </data>
+  <data name="DismantleChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Dismantle Command (/dismantle)</value>
+  </data>
+  <data name="DismantleChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Lets players dismantle eligible equipment items in their inventory into Zen and Jewels (/dismantle &lt;slot&gt;).</value>
+  </data>
+  <data name="EventRankingChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Event Ranking Command (/eventrank)</value>
+  </data>
+  <data name="EventRankingChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Displays the lasting leaderboard for Chaos Castle and Arca Battle (/eventrank [cc|arca]).</value>
+  </data>
+  <data name="PlayerKillCounterChatCommandPlugIn_Name" xml:space="preserve">
+    <value>PvP Kill Counter Command (/pkcount)</value>
+  </data>
+  <data name="PlayerKillCounterChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Shows the player's persistent PvP kill counter and streaks (/pkcount).</value>
+  </data>
   <data name="GoToPlayerChatCommandPlugIn_Name" xml:space="preserve">
     <value>Go To Player Command</value>
   </data>

@@ -4,9 +4,11 @@
 
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
+using HNMO.GameLogic.Properties;
 using HNMO.Interfaces;
 using HNMO.PlugIns;
 
@@ -25,6 +27,7 @@ public class EventRankingChatCommandArgs : ArgumentsBase
 /// </summary>
 [Guid("9E4F2A1B-6C3D-4E8F-B1A2-7D8E9F0A1B2C")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.EventRankingChatCommandPlugIn_Name), Description = nameof(PlugInResources.EventRankingChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, typeof(EventRankingChatCommandArgs), CharacterStatus.Normal)]
 public sealed class EventRankingChatCommandPlugIn : ChatCommandPlugInBase<EventRankingChatCommandArgs>
 {

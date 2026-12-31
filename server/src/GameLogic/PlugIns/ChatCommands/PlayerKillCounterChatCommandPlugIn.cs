@@ -4,9 +4,11 @@
 
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.GameLogic.GameplayQoL;
 using HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
+using HNMO.GameLogic.Properties;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -14,6 +16,7 @@ using HNMO.PlugIns;
 /// </summary>
 [Guid("2D18C7E5-4B3A-4E6D-9C2F-1A2B3C4D5E6F")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.PlayerKillCounterChatCommandPlugIn_Name), Description = nameof(PlugInResources.PlayerKillCounterChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, typeof(EmptyChatCommandArgs), CharacterStatus.Normal)]
 public sealed class PlayerKillCounterChatCommandPlugIn : ChatCommandPlugInBase<EmptyChatCommandArgs>
 {

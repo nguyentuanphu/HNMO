@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
 using System.Collections.Concurrent;
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.DataModel;
 using HNMO.DataModel.Configuration.Items;
@@ -13,6 +14,7 @@ using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.PlayerActions.PlayerStore;
 using HNMO.GameLogic.PlugIns.ChatCommands.Arguments;
 using HNMO.GameLogic.PlugIns.GameplayRules;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -35,6 +37,7 @@ public class DismantleChatCommandArgs : ArgumentsBase
 /// </summary>
 [Guid("7F3D19A4-2B8C-4D5E-A1F0-8B9C7D6E5F41")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.DismantleChatCommandPlugIn_Name), Description = nameof(PlugInResources.DismantleChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, typeof(DismantleChatCommandArgs), CharacterStatus.Normal)]
 public sealed class DismantleChatCommandPlugIn : ChatCommandPlugInBase<DismantleChatCommandArgs>
 {
