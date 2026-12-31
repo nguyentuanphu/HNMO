@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadItemCatalog } from '../public/js/game/items.js';
-import { collectSellJunkSlots, runSellJunkQueue } from '../public/js/game/itemUse.js';
+import { collectSellJunkEntries, collectSellJunkSlots, runSellJunkQueue } from '../public/js/game/itemUse.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const dataRoot = path.resolve(__dirname, '../../src/bin/Data');
@@ -167,4 +167,66 @@ test('runSellJunkQueue advances past a refused item in the middle and sells the 
   assert.deepEqual(attempted, [12, 13, 14, 15, 16]);
   assert.deepEqual(sold, [12, 13, 15, 16]);
   assert.deepEqual([...bag], [14]);
+});
+
+test('runSellJunkQueue skips a slot whose item was exchanged or locked while waiting', () => {
+  let now = 0;
+  const tasks = [];
+  let pendingUntil = -1;
+  let sellingSlot = null;
+  const sold = [];
+  const bag = new Map([
+    [12, makeItem({ group: 0, number: 0 })],
+    [13, makeItem({ group: 0, number: 1 })],
+    [14, makeItem({ group: 0, number: 2 })],
+  ]);
+  const locked = new Set();
+  const filterOptions = { isLocked: (slot) => locked.has(slot) };
+  const entries = collectSellJunkEntries(bag, filterOptions);
+
+  const settle = () => {
+    if (sellingSlot !== null && now >= pendingUntil) {
+      bag.delete(sellingSlot);
+      sellingSlot = null;
+    }
+  };
+
+  let exchanged = false;
+  runSellJunkQueue(entries, {
+    isShopOpen: () => true,
+    getItem: (slot) => bag.get(slot),
+    filterOptions,
+    isSellingPending: () => {
+      settle();
+      if (!exchanged && sellingSlot === 12) {
+        exchanged = true;
+        // Player exchanges slot 13 for another item while slot 12 is still pending, and locks slot 14.
+        bag.set(13, makeItem({ group: 0, number: 3 }));
+        locked.add(14);
+      }
+      return sellingSlot !== null;
+    },
+    sell: (slot) => {
+      if (sellingSlot !== null) return false;
+      sellingSlot = slot;
+      pendingUntil = now + 200;
+      sold.push(slot);
+      return true;
+    },
+    schedule: (fn, delayMs) => tasks.push({ at: now + delayMs, fn }),
+  });
+
+  while (tasks.length > 0) {
+    tasks.sort((a, b) => a.at - b.at);
+    const next = tasks.shift();
+    now = next.at;
+    settle();
+    next.fn();
+  }
+  now += 200;
+  settle();
+
+  assert.deepEqual(sold, [12]);
+  assert.equal(bag.has(13), true);
+  assert.equal(bag.has(14), true);
 });

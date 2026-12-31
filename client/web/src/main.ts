@@ -43,7 +43,7 @@ import { MovementRecorder } from './game/movementRecorder.js';
 import { PerfReportWindow } from './ui/perfReportWindow.js';
 import { applyPixelRatio, frameDue, isBatterySaver, performanceFlags, type HudMode } from './render/quality.js';
 import { Talismans } from './game/talismans.js';
-import { collectSellJunkSlots, findItemReverse, HOTKEY_LETTERS, isHighValue, jewelApplies, isSellingBan, ItemHotkeys, ItemUser, itemTypesInUseOrder, rightClickBagItem, runSellJunkQueue } from './game/itemUse.js';
+import { collectSellJunkEntries, findItemReverse, HOTKEY_LETTERS, isHighValue, jewelApplies, isSellingBan, ItemHotkeys, ItemUser, itemTypesInUseOrder, rightClickBagItem, runSellJunkQueue } from './game/itemUse.js';
 import { loadSkillData, masterSkillToBaseSkill, forgetServerSkillRequirements, parseServerCooldownsPacket, readServerSkillRequirements, skillCooldowns, skillEffectOf, SkillList, skillInfo, skillRequirementsMet, skillUsableWithEquipment } from './game/skills.js';
 import { skillTooltipLines } from './game/skillTooltip.js';
 import { isRepairedWithAll, loadItemValueData, repairAllCost } from './game/itemValue.js';
@@ -4379,18 +4379,20 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
         return;
       }
       // Regular inventory slots only (12..75), excluding personal store slots (>= 76).
-      const junkSlots = collectSellJunkSlots(inventory.items, {
-        isBound: (slot) => Boolean(state.accountSafety?.giftAt(Storage.INVENTORY, slot)?.bound),
-        isLocked: (slot) => Boolean(state.accountSafety?.lockAt(Storage.INVENTORY, slot)),
-      });
-      if (junkSlots.length === 0) {
+      const filterOptions = {
+        isBound: (slot: number) => Boolean(state.accountSafety?.giftAt(Storage.INVENTORY, slot)?.bound),
+        isLocked: (slot: number) => Boolean(state.accountSafety?.lockAt(Storage.INVENTORY, slot)),
+      };
+      const junkEntries = collectSellJunkEntries(inventory.items, filterOptions);
+      if (junkEntries.length === 0) {
         chat.add('No junk items to sell.', 'system');
         return;
       }
-      chat.add(`Selling ${junkSlots.length} junk item(s)...`, 'system');
-      runSellJunkQueue(junkSlots, {
+      chat.add(`Selling ${junkEntries.length} junk item(s)...`, 'system');
+      runSellJunkQueue(junkEntries, {
         isShopOpen: () => itemWindows.shop.isOpen,
-        hasItem: (slot) => inventory.items.has(slot),
+        getItem: (slot) => inventory.items.get(slot),
+        filterOptions,
         isSellingPending: () => inventory.sellingSlot !== null,
         sell: (slot) => inventory.sell(slot),
         schedule: (fn, delayMs) => window.setTimeout(fn, delayMs),
