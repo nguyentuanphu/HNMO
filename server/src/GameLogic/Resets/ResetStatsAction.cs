@@ -130,8 +130,6 @@ public class ResetStatsAction
             this._player.Attributes[attribute] = baseValue;
         }
 
-        investedPoints = Math.Max(0, investedPoints - Math.Max(0, selectedCharacter.UsedFruitPoints));
-        selectedCharacter.UsedFruitPoints = 0;
         selectedCharacter.LevelUpPoints += investedPoints;
     }
 
