@@ -1351,7 +1351,16 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             .AddSingleton<IHostLicenseProvider, HostLicenseProvider>()
             .AddSingleton<ServerIncidentTelemetry>(sp =>
             {
-                var reporter = new ServerIncidentTelemetry(sp.GetService<IConfiguration>());
+                var reporter = new ServerIncidentTelemetry(
+                    sp.GetService<IConfiguration>(),
+                    autoReportSettingProvider: () =>
+                    {
+                        var settingsPath = sp.GetService<HNMO.Web.AdminPanel.Services.IHostSettingsService>()?.SettingsFilePath;
+                        var saveDir = !string.IsNullOrWhiteSpace(settingsPath)
+                            ? Path.GetDirectoryName(settingsPath)
+                            : Environment.GetEnvironmentVariable("HNMO_SAVE_DIR");
+                        return !string.IsNullOrWhiteSpace(saveDir) && MaintenanceSettings.Load(saveDir).AutoIncidentReportEnabled;
+                    });
                 ServerIncidentTelemetry.ConfigureDefault(reporter);
                 return reporter;
             })

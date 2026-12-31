@@ -94,6 +94,7 @@ public sealed class MaintenanceSettings
                 result.AutoRestartOnCrash = ReadBool(obj, nameof(AutoRestartOnCrash), result.AutoRestartOnCrash);
                 result.MaxCrashRestartsPerHour = ReadInt(obj, nameof(MaxCrashRestartsPerHour), result.MaxCrashRestartsPerHour, 1, 60);
                 result.CrashRestartDelaySeconds = ReadInt(obj, nameof(CrashRestartDelaySeconds), result.CrashRestartDelaySeconds, 1, 300);
+                result.AutoIncidentReportEnabled = ReadBool(obj, nameof(AutoIncidentReportEnabled), result.AutoIncidentReportEnabled);
             }
         }
         catch (Exception ex) when (ex is IOException or JsonException)

@@ -2,12 +2,16 @@
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
 @using System.IO
+@using System.Net.Sockets
 @using System.Text
 @using System.Text.Json
+@using HNMO.Interfaces
+@using HNMO.Persistence
 @using HNMO.Web.AdminPanel.Auth
 @using HNMO.Web.AdminPanel.Components
 @using HNMO.Web.AdminPanel.Services
 @using Microsoft.AspNetCore.Authorization
+@using Microsoft.Extensions.Configuration
 @using Microsoft.Extensions.DependencyInjection
 @inject IServiceProvider Services
 
@@ -89,7 +93,8 @@
     private bool _hasResult;
     private int _computedScore;
     private int _checksPassed;
-    private int _checksTotal;
+    private int _checksMeasured;
+    private int _checksNotChecked;
     private string _payloadJson = string.Empty;
 
     /// <summary>Gets or sets an optional health score override (0..100) for tests.</summary>
@@ -99,42 +104,126 @@
     private int EffectiveHealthScore => this.HealthScore ?? this._computedScore;
 
     /// <summary>Gets the redacted diagnostic payload JSON (&lt; 10 KB, zero PII/secrets/paths).</summary>
-    public string RedactedPayloadJson => string.IsNullOrEmpty(this._payloadJson) ? this.BuildRealPayload(out _, out _, out _) : this._payloadJson;
+    public string RedactedPayloadJson => string.IsNullOrEmpty(this._payloadJson) ? this.BuildRealPayload(out _, out _, out _, out _) : this._payloadJson;
 
     private int PayloadByteCount => Encoding.UTF8.GetByteCount(this.RedactedPayloadJson);
 
     private string CheckSummaryText => L(
-        $"Completed {this._checksPassed}/{this._checksTotal} local health checks.",
-        $"Đã hoàn tất {this._checksPassed}/{this._checksTotal} kiểm tra sức khỏe cục bộ.");
+        $"Passed {this._checksPassed}/{this._checksMeasured} measured checks ({this._checksNotChecked} not checked).",
+        $"Đạt {this._checksPassed}/{this._checksMeasured} mục đo được ({this._checksNotChecked} chưa kiểm tra).");
 
     private void RunQuickDiagnose()
     {
-        this._payloadJson = this.BuildRealPayload(out var score, out var passed, out var total);
+        this._payloadJson = this.BuildRealPayload(out var score, out var passed, out var measured, out var notChecked);
         this._computedScore = score;
         this._checksPassed = passed;
-        this._checksTotal = total;
+        this._checksMeasured = measured;
+        this._checksNotChecked = notChecked;
         this._hasResult = true;
     }
 
-    private string BuildRealPayload(out int score, out int passed, out int total)
+    private string BuildRealPayload(out int score, out int passed, out int measured, out int notChecked)
     {
         var hostSettings = this.Services.GetService<IHostSettingsService>();
-        var hasSettingsFile = hostSettings is not null && !string.IsNullOrWhiteSpace(hostSettings.SettingsFilePath) && File.Exists(hostSettings.SettingsFilePath);
-        var saveDir = hostSettings is not null ? Path.GetDirectoryName(hostSettings.SettingsFilePath) : null;
+        var saveDir = hostSettings is not null && !string.IsNullOrWhiteSpace(hostSettings.SettingsFilePath)
+            ? Path.GetDirectoryName(hostSettings.SettingsFilePath)
+            : null;
         var hasSaveDir = !string.IsNullOrWhiteSpace(saveDir) && Directory.Exists(saveDir);
-        var hasWizard = this.Services.GetService<ISetupWizardService>() is not null;
 
-        var checks = new (string Name, bool Ok)[]
+        // 1. Database answers
+        string dbStatus = "not checked";
+        var dbProvider = this.Services.GetService<IPersistenceContextProvider>();
+        if (dbProvider is not null)
         {
-            ("hostSettingsConfigured", hostSettings is not null),
-            ("settingsFilePresent", hasSettingsFile),
-            ("saveDirectoryPresent", hasSaveDir),
-            ("setupWizardServiceRegistered", hasWizard),
-        };
+            try
+            {
+                using var ctx = dbProvider.CreateNewContext();
+                dbStatus = ctx is not null ? "pass" : "fail";
+            }
+            catch
+            {
+                dbStatus = "fail";
+            }
+        }
 
-        total = checks.Length;
-        passed = checks.Count(c => c.Ok);
-        score = total == 0 ? 0 : (int)Math.Round(100.0 * passed / total);
+        // 2. Free disk space vs LowDiskWarningMb
+        string diskStatus = "not checked";
+        if (hasSaveDir)
+        {
+            try
+            {
+                var root = Path.GetPathRoot(Path.GetFullPath(saveDir!));
+                if (!string.IsNullOrWhiteSpace(root))
+                {
+                    var drive = new DriveInfo(root);
+                    var freeMb = drive.AvailableFreeSpace / (1024L * 1024L);
+                    var minMb = MaintenanceSettings.Load(saveDir!).LowDiskWarningMb;
+                    diskStatus = freeMb >= minMb ? "pass" : "fail";
+                }
+            }
+            catch
+            {
+                diskStatus = "not checked";
+            }
+        }
+
+        // 3. Newest backup age
+        string backupStatus = "not checked";
+        if (hasSaveDir)
+        {
+            var backupDir = Path.Combine(saveDir!, "backups");
+            if (Directory.Exists(backupDir))
+            {
+                var newest = new DirectoryInfo(backupDir)
+                    .EnumerateFiles()
+                    .OrderByDescending(f => f.LastWriteTimeUtc)
+                    .FirstOrDefault();
+                backupStatus = newest is not null && (DateTime.UtcNow - newest.LastWriteTimeUtc) <= TimeSpan.FromDays(7)
+                    ? "pass"
+                    : "fail";
+            }
+            else
+            {
+                backupStatus = "fail";
+            }
+        }
+
+        // 4. Each season's game server running
+        string serversStatus = "not checked";
+        var serverProvider = this.Services.GetService<IServerProvider>();
+        if (serverProvider is not null)
+        {
+            var servers = serverProvider.Servers;
+            serversStatus = servers.Count > 0 && servers.All(s => s.ServerState == ServerState.Started)
+                ? "pass"
+                : "fail";
+        }
+
+        // 5. Website reachable
+        string websiteStatus = "not checked";
+        var config = this.Services.GetService<IConfiguration>();
+        var urlsRaw = config?["Urls"];
+        var firstUrl = urlsRaw?.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
+        if (Uri.TryCreate(firstUrl?.Replace("://*:", "://localhost:").Replace("://0.0.0.0:", "://localhost:"), UriKind.Absolute, out var webUri)
+            && webUri.Port > 0)
+        {
+            try
+            {
+                using var tcp = new TcpClient();
+                var connectTask = tcp.ConnectAsync(webUri.Host, webUri.Port);
+                websiteStatus = connectTask.Wait(TimeSpan.FromMilliseconds(250)) && tcp.Connected ? "pass" : "fail";
+            }
+            catch
+            {
+                websiteStatus = "fail";
+            }
+        }
+
+        var results = new[] { dbStatus, diskStatus, backupStatus, serversStatus, websiteStatus };
+        measured = results.Count(r => r != "not checked");
+        notChecked = results.Count(r => r == "not checked");
+        passed = results.Count(r => r == "pass");
+        score = measured == 0 ? 0 : (int)Math.Round(100.0 * passed / measured);
 
         return JsonSerializer.Serialize(
             new
@@ -142,11 +231,13 @@
                 schemaVersion = 1,
                 redacted = true,
                 checksPassed = passed,
-                checksTotal = total,
-                hostSettingsConfigured = checks[0].Ok,
-                settingsFilePresent = checks[1].Ok,
-                saveDirectoryPresent = checks[2].Ok,
-                setupWizardServiceRegistered = checks[3].Ok,
+                checksMeasured = measured,
+                checksNotChecked = notChecked,
+                databaseAnswers = dbStatus,
+                freeDiskSpace = diskStatus,
+                newestBackup = backupStatus,
+                gameServersRunning = serversStatus,
+                websiteReachable = websiteStatus,
             },
             new JsonSerializerOptions { WriteIndented = true });
     }

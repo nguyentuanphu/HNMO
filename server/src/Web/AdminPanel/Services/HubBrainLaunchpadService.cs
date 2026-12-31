@@ -174,16 +174,14 @@ public sealed class HubBrainLaunchpadService
         else
         {
             var findings = new List<DiagnosticFinding>();
-            var score = 100;
             if (!File.Exists(this._settingsFilePath))
             {
-                score -= 25;
                 findings.Add(new DiagnosticFinding
                 {
                     FindingCode = "HUB_BRAIN_SETTINGS_NOT_SAVED",
                     SummaryEn = "Hub Brain preferences have not been saved yet.",
                     SummaryVi = "Tùy chọn Hub Brain chưa được lưu.",
-                    Severity = "warning",
+                    Severity = "info",
                     VideoGuideId = "g30",
                 });
             }
@@ -191,7 +189,6 @@ public sealed class HubBrainLaunchpadService
             var settings = this.LoadSettings();
             if (!settings.DirectoryOptIn)
             {
-                score -= 15;
                 findings.Add(new DiagnosticFinding
                 {
                     FindingCode = "DIRECTORY_OPT_IN_OFF",
@@ -204,7 +201,7 @@ public sealed class HubBrainLaunchpadService
 
             raw = new QuickDiagnoseResult
             {
-                HealthScore = score,
+                HealthScore = 100,
                 CheckedAtUtc = this._clock(),
                 Findings = findings,
             };

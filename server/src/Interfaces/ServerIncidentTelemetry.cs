@@ -143,6 +143,7 @@ public sealed partial class ServerIncidentTelemetry : IHostedService, IDisposabl
     private readonly bool _ownsHttpClient;
     private readonly IConfiguration? _configuration;
     private readonly Func<string> _hubUrlProvider;
+    private readonly Func<bool>? _autoReportSettingProvider;
     private readonly Func<DateTimeOffset> _utcNow;
     private readonly TimeSpan _fingerprintCooldown;
     private readonly int _maxPerMinute;
@@ -176,12 +177,14 @@ public sealed partial class ServerIncidentTelemetry : IHostedService, IDisposabl
         Func<DateTimeOffset>? utcNow = null,
         TimeSpan? fingerprintCooldown = null,
         int maxPerMinute = DefaultMaxPerMinute,
-        int maxPerHour = DefaultMaxPerHour)
+        int maxPerHour = DefaultMaxPerHour,
+        Func<bool>? autoReportSettingProvider = null)
     {
         this._configuration = configuration;
         this._ownsHttpClient = httpClient is null;
         this._httpClient = httpClient ?? CreateDefaultHttpClient();
         this._hubUrlProvider = hubUrlProvider ?? (() => DeveloperHubAddress.Url);
+        this._autoReportSettingProvider = autoReportSettingProvider;
         this._utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
         this._fingerprintCooldown = fingerprintCooldown ?? DefaultFingerprintCooldown;
         this._maxPerMinute = Math.Max(1, maxPerMinute);
@@ -250,6 +253,11 @@ public sealed partial class ServerIncidentTelemetry : IHostedService, IDisposabl
                 {
                     return configured;
                 }
+            }
+
+            if (this._autoReportSettingProvider is not null)
+            {
+                return this._autoReportSettingProvider();
             }
 
             return false;
