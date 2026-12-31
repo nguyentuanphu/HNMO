@@ -203,4 +203,62 @@ public sealed class Wave3AdminPagesTests
         cut.Find("#cross-host-discard-btn").Click();
         Assert.That(cut.FindAll("#cross-host-dirty-badge"), Is.Empty);
     }
+
+    /// <summary>Verifies saved CustomServerBrandingSettings flow into HostBrandResolver when Milestone 1 is unlocked.</summary>
+    [Test]
+    public async Task CustomBrandingFlowsIntoHostBrandResolverWhenMilestone1Unlocked()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-custom-brand-flow-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var prevStateFile = HNMO.GameLogic.DeveloperHub.StateFile;
+        try
+        {
+            HNMO.GameLogic.DeveloperHub.StateFile = Path.Combine(tempDir, "developer-hub.json");
+            var brandingPath = Path.Combine(tempDir, "custom-server-branding.json");
+            var unlockedPolicy = new EffectiveFeaturePolicyState(
+                FeaturePolicyStatus.Valid,
+                IsVerified: true,
+                EnforceFeatureGates: false,
+                GlobalDisable: [],
+                EnabledFeatures: [HostBrandResolver.WhiteLabelFeatureId, CustomServerBrandingService.ReferralMilestone1FeatureId],
+                DisabledFeatures: [],
+                Revision: 12,
+                IssuedAt: now.AddHours(-1),
+                ExpiresAt: now.AddHours(2),
+                Message: "valid");
+
+            var service = new CustomServerBrandingService(brandingPath, () => CustomServerBrandingService.IsMilestone1Unlocked(unlockedPolicy, now), () => now);
+            Assert.That(service.TrySave(new CustomServerBrandingService.CustomServerBrandingSettings
+            {
+                GameName = "Hanoi Classic MU",
+                LogoUrl = "https://cdn.example.com/hanoi-logo.png",
+            }, out _), Is.True);
+
+            var gateUnlocked = new Moq.Mock<HNMO.GameLogic.IHubFeatureGate>();
+            gateUnlocked.SetupGet(g => g.CurrentPolicy).Returns(unlockedPolicy);
+            gateUnlocked.Setup(g => g.IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId)).Returns(true);
+
+            var snap = await HostBrandResolver.LoadAsync(null, null, null, gateUnlocked.Object);
+            Assert.That(snap.EffectiveName, Is.EqualTo("Hanoi Classic MU"));
+            Assert.That(snap.WebsiteLogoUrl, Is.EqualTo("https://cdn.example.com/hanoi-logo.png"));
+
+            var lockedPolicy = unlockedPolicy with { EnabledFeatures = [HostBrandResolver.WhiteLabelFeatureId] };
+            var gateLocked = new Moq.Mock<HNMO.GameLogic.IHubFeatureGate>();
+            gateLocked.SetupGet(g => g.CurrentPolicy).Returns(lockedPolicy);
+            gateLocked.Setup(g => g.IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId)).Returns(true);
+
+            var lockedSnap = await HostBrandResolver.LoadAsync(null, null, null, gateLocked.Object);
+            Assert.That(lockedSnap.EffectiveName, Is.Not.EqualTo("Hanoi Classic MU"));
+            Assert.That(lockedSnap.WebsiteLogoUrl, Is.Empty);
+        }
+        finally
+        {
+            HNMO.GameLogic.DeveloperHub.StateFile = prevStateFile;
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
 }
