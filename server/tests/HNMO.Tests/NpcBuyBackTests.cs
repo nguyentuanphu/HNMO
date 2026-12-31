@@ -303,6 +303,50 @@ public class NpcBuyBackTests
         });
     }
 
+    /// <summary>
+    /// Verifies that <see cref="NpcBuyBackService.GetEffectiveConfig"/> reads the active
+    /// <see cref="NpcBuyBackFeaturePlugIn"/> settings on the game context even when the base
+    /// <see cref="NpcBuyBackService.Config"/> is disabled (matching <c>HnmoNpcBuyBackHandlerPlugIn.SendStateAsync</c>).
+    /// </summary>
+    [Test]
+    public async ValueTask EffectiveConfigReadsActiveFeaturePlugInOverBaseConfigAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var plugin = new NpcBuyBackFeaturePlugIn
+        {
+            Configuration = new NpcBuyBackSettings
+            {
+                Enabled = true,
+                ClassicOptIn = true,
+                MaxRetainedEntries = 7,
+                RetentionSeconds = 120,
+            },
+        };
+
+        player.GameContext.FeaturePlugIns.AddPlugIn(plugin, true);
+        var service = new NpcBuyBackService(new NpcBuyBackConfig { Enabled = false, ClassicOptIn = false });
+        var effective = service.GetEffectiveConfig(player.GameContext);
+        var sharedEffective = NpcBuyBackService.Shared.GetEffectiveConfig(player.GameContext);
+        Assert.Multiple(() =>
+        {
+            Assert.That(effective.Enabled, Is.True);
+            Assert.That(effective.ClassicOptIn, Is.True);
+            Assert.That(effective.IsActiveForRealm(isClassic: false), Is.True);
+            Assert.That(effective.IsActiveForRealm(isClassic: true), Is.True);
+            Assert.That(effective.MaxRetainedEntries, Is.EqualTo(7));
+            Assert.That(effective.RetentionSeconds, Is.EqualTo(120));
+            Assert.That(sharedEffective.Enabled, Is.True);
+            Assert.That(sharedEffective.ClassicOptIn, Is.True);
+        });
+
+        // Verify dead bound-item guard removal did not break RecordSale for normal items with generated serial.
+        player.OpenedNpc = CreateMerchant(251);
+        var item = CreateDetailedItem(CreateSwordDefinition(), level: 4, durability: 15, hasSkill: false, socketCount: 0);
+        item.Serial = Guid.Empty;
+        service.RecordSale(player, item, sellingPrice: 2_000);
+        Assert.That(service.ListActive(player), Has.Count.EqualTo(1));
+    }
+
     private static NonPlayerCharacter CreateMerchant(short npcNumber)
     {
         var store = new Mock<ItemStorage>();

@@ -77,7 +77,7 @@ public sealed class NpcBuyBackService
         }
 
         var serial = item.EnsureSerial();
-        if (GiftItemRegistry.IsBound(item.Serial) && serial == Guid.Empty)
+        if (serial == Guid.Empty)
         {
             return;
         }

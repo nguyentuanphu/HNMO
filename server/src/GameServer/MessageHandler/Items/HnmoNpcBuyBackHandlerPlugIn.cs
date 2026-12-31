@@ -104,7 +104,7 @@ internal sealed class HnmoNpcBuyBackHandlerPlugIn : ISubPacketHandlerPlugIn
         }
 
         var service = NpcBuyBackService.Shared;
-        var enabled = service.Config.IsActiveForRealm(ClassicRules.Active);
+        var enabled = service.GetEffectiveConfig(player.GameContext).IsActiveForRealm(ClassicRules.Active);
         var entries = enabled ? service.ListActive(player) : [];
         var payload = new
         {
