@@ -84,7 +84,7 @@ export function computeAddStatsDockPosition(options: {
   const insideLeft = panelRect.width >= finalWidth + 12
     ? Math.max(Math.round(panelRect.left + 6), Math.round(panelRect.right - finalWidth - 6))
     : Math.max(Math.round(panelRect.left + 4), Math.round(panelRect.right - finalWidth - 4));
-  const belowHeaderTop = Math.round(panelRect.top + Math.max(36, panelRect.height * 0.165));
+  const belowHeaderTop = Math.round(panelRect.top + Math.max(48, panelRect.height * 0.205));
   return {
     left: insideLeft,
     top: Math.max(4, Math.min(viewport.height - bh - margin, belowHeaderTop)),
