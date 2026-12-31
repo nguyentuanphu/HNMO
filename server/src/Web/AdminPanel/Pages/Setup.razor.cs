@@ -44,7 +44,7 @@ public partial class Setup
 
     private string? _updateErrorMessage;
 
-    private bool _cookiePreflightOk = true;
+    private bool? _cookiePreflightOk;
 
     private static string L(string en, string vi)
         => string.Equals(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase)

@@ -722,6 +722,27 @@ public sealed class WorldRegistryService
             if (loaded is not null)
             {
                 this._state = loaded;
+                var fixedAny = false;
+                foreach (var world in this._state.Worlds)
+                {
+                    if (world.Season != this._defaultSeason)
+                    {
+                        world.Season = this._defaultSeason;
+                        fixedAny = true;
+                    }
+                }
+
+                if (fixedAny)
+                {
+                    try
+                    {
+                        this.SaveToDisk();
+                    }
+                    catch (Exception)
+                    {
+                        // A failed save must never stop program start-up; the in-memory list already uses _defaultSeason.
+                    }
+                }
             }
         }
         catch (JsonException)

@@ -108,9 +108,10 @@
         var pgValue = RedactSensitiveText(pgPoolStatus);
         var onlineValue = RedactSensitiveText(onlineMode);
 
+        var version = HNMO.Web.AdminPanel.API.WebsiteController.ReadAppVersion();
         var lines = new List<string>
         {
-            isVi ? "HNMO 1.1.0 — Tóm tắt hỗ trợ chỉ đọc" : "HNMO 1.1.0 — Read-Only Host Support Summary",
+            isVi ? $"HNMO {version} — Tóm tắt hỗ trợ chỉ đọc" : $"HNMO {version} — Read-Only Host Support Summary",
         };
         if (!string.IsNullOrEmpty(seasonsValue))
         {
