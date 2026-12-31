@@ -303,12 +303,16 @@ export class AddStatsWindow {
 
   private updateDockButton(): void {
     const pts = this.stats.levelUpPoints;
+    const integratedInApprovedWindow = typeof document !== 'undefined' && Boolean(
+      Array.from(document.querySelectorAll?.('*') ?? []).find((el) =>
+        (el as HTMLElement).shadowRoot?.querySelector?.('#panel.hnmo-approved-panel')),
+    );
     this.dockBtn.textContent = pts > 0
       ? tx(`+ Add Stats (${pts})`, `+ Cộng điểm (${pts})`)
       : tx('+ Add Stats', '+ Cộng điểm');
     this.dockBtn.title = tx('Open fast multi-point Add Stats window (Shift+A)', 'Mở cửa sổ cộng nhiều điểm nhanh (Shift+A)');
-    this.dockBtn.style.display = this.characterWindowOpen && pts > 0 ? 'block' : 'none';
-    if (this.characterWindowOpen && pts > 0) {
+    this.dockBtn.style.display = this.characterWindowOpen && pts > 0 && !integratedInApprovedWindow ? 'block' : 'none';
+    if (this.characterWindowOpen && pts > 0 && !integratedInApprovedWindow) {
       this.repositionDockButton();
       requestAnimationFrame?.(() => this.repositionDockButton());
     }

@@ -158,19 +158,26 @@ const INVENTORY_CSS = `
   position: absolute !important; left: 24px !important; right: 24px !important; top: 7px !important; width: 142px !important; height: 22px !important;
   background: none !important; border: 0 !important; box-shadow: none !important; z-index: 4 !important;
   display: flex !important; align-items: center !important; justify-content: center !important;
+  margin: 0 !important; padding: 0 !important;
 }
 #panel .modern-header-text-px {
-  position: relative !important; inset: auto !important; width: 100% !important; height: 22px !important;
+  position: relative !important; inset: auto !important; top: 0 !important; left: 0 !important;
+  width: 100% !important; height: 22px !important; margin: 0 !important; padding: 0 !important;
   display: flex !important; align-items: center !important; justify-content: center !important;
   overflow: visible !important;
 }
 #panel #title {
-  position: relative !important; inset: auto !important; display: block !important; width: 100% !important;
+  position: absolute !important; left: 24px !important; right: auto !important; top: 7px !important;
+  display: flex !important; align-items: center !important; justify-content: center !important;
+  width: 142px !important; height: 22px !important; margin: 0 !important; padding: 0 !important;
   text-align: center !important;
   color: var(--title) !important; font-size: 15.5px !important; font-weight: 700 !important; line-height: 22px !important;
   -webkit-text-stroke: 2.2px #000; paint-order: stroke fill;
   text-shadow: 0 1px 2px #000, 0 2px 4px #000 !important;
   z-index: 5 !important;
+}
+#panel .inv-header-rail #title {
+  position: relative !important; left: auto !important; top: auto !important; width: 100% !important;
 }
 #panel .equip-slot:not(.no-art) {
   background-color: #0c0d0e !important;
@@ -194,37 +201,49 @@ const INVENTORY_CSS = `
   border: 1.5px solid var(--m3) !important;
   box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #000 !important;
   z-index: 2;
+  display: flex !important; align-items: center !important;
+}
+#panel #gold_bg::before {
+  content: "Zen";
+  position: relative; left: 10px;
+  color: #ffffff; font-weight: 700; font-size: 10.9px; line-height: 16px;
+  letter-spacing: 0.04em;
+  -webkit-text-stroke: 1.6px #000; paint-order: stroke fill;
+  z-index: 4;
 }
 #panel .modern-wallet-label-px {
-  color: #ffffff !important; font-weight: 700 !important; font-size: 11px !important;
-  -webkit-text-stroke: 1.6px #000; paint-order: stroke fill;
+  display: none !important;
 }
 #panel #gold_text {
   right: 22px !important;
   color: #ffffff !important; font-weight: 800 !important; font-size: 12.3px !important; font-variant-numeric: tabular-nums;
   text-align: right;
   -webkit-text-stroke: 1.8px #050505; paint-order: stroke fill;
-  z-index: 3;
+  z-index: 4 !important;
 }
 #panel .option-label {
-  top: 30px !important;
+  top: 32px !important; height: 12px !important; line-height: 12px !important;
   color: #ffffff !important; font-weight: 700 !important; font-size: 8.8px !important;
   -webkit-text-stroke: 1.4px #000; paint-order: stroke fill;
   z-index: 4;
 }
+#panel .option-label-set { left: 18px !important; width: 75px !important; text-align: left !important; }
+#panel .option-label-socket { left: 97px !important; width: 75px !important; text-align: right !important; }
 #panel .option-label.active { color: #ffffff !important; text-shadow: 0 0 6px var(--cls) !important; }
 `;
 
 const CHARACTER_CSS = `
 #panel #name {
   top: 7px !important; left: 24px !important; width: 142px !important; height: 22px !important; line-height: 22px !important;
-  color: var(--title) !important; font-size: 15.5px !important; font-weight: 700 !important;
-  -webkit-text-stroke: 2.2px #000; paint-order: stroke fill;
+  padding: 0 4px !important; margin: 0 !important; text-align: center !important;
+  overflow: visible !important; text-overflow: clip !important; text-indent: 0 !important;
+  color: var(--title) !important; font-size: 14.5px !important; font-weight: 700 !important;
+  -webkit-text-stroke: 2px #000; paint-order: stroke fill;
   text-shadow: 0 1px 2px #000, 0 2px 4px #000 !important;
   z-index: 4 !important;
 }
 #panel #classname, #panel #servername {
-  top: 31px !important; left: 16px !important; width: 158px !important;
+  top: 31px !important; left: 16px !important; width: 158px !important; height: 12px !important; line-height: 12px !important;
   color: var(--cls) !important; font-weight: 700 !important; font-size: 9.2px !important;
   -webkit-text-stroke: 1.6px #000; paint-order: stroke fill;
   z-index: 4 !important;
@@ -237,18 +256,19 @@ const CHARACTER_CSS = `
   z-index: 2;
 }
 #panel .level-text, #panel .exp-text, #panel .point-probability-text, #panel .point-text {
-  left: 16px !important; right: 16px !important; width: 158px !important; max-width: 158px !important;
+  left: 17px !important; right: 17px !important; width: 156px !important; max-width: 156px !important;
+  height: 12px !important; line-height: 12px !important; margin: 0 !important; padding: 0 !important;
   overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important;
-  color: #ffffff !important; font-weight: 700 !important; font-size: 9.1px !important; line-height: 11px !important;
+  color: #ffffff !important; font-weight: 700 !important; font-size: 9.1px !important;
   font-variant-numeric: tabular-nums;
   -webkit-text-stroke: 1.5px #070707; paint-order: stroke fill;
   z-index: 3 !important;
 }
-#panel .level-text { top: 48px !important; }
+#panel .level-text { top: 49px !important; }
 #panel .levelup-point-text {
-  left: 16px !important; right: 16px !important; width: 158px !important; max-width: 158px !important;
-  top: 61px !important; height: 14px !important; line-height: 14px !important; box-sizing: border-box !important;
-  text-align: right !important;
+  left: 17px !important; right: 17px !important; width: 156px !important; max-width: 156px !important;
+  top: 63px !important; height: 16px !important; line-height: 14px !important; box-sizing: border-box !important;
+  text-align: right !important; cursor: pointer !important; pointer-events: auto !important;
   color: #ffffff !important; font-weight: 800 !important; font-size: 9.6px !important;
   font-variant-numeric: tabular-nums;
   -webkit-text-stroke: 1.5px #000; paint-order: stroke fill;
@@ -256,13 +276,14 @@ const CHARACTER_CSS = `
   border: 1px solid var(--p3) !important;
   padding: 0 5px !important;
   box-shadow: 0 0 0 1px #000 !important;
-  z-index: 3 !important;
+  z-index: 4 !important;
 }
-#panel .exp-text { top: 78px !important; }
-#panel .point-probability-text { top: 91px !important; }
-#panel .point-text { top: 104px !important; }
+#panel .exp-text { top: 82px !important; }
+#panel .point-probability-text { top: 94px !important; }
+#panel .point-text { top: 105px !important; }
+
 #panel .attr-textbox {
-  left: 13px !important; right: 32px !important; width: auto !important; height: 20px !important;
+  left: 13px !important; right: 33px !important; width: auto !important; height: 20px !important;
   border: 1px solid var(--m3) !important;
   background: linear-gradient(180deg, var(--a1), var(--a2) 48%, var(--a3) 52%, var(--a2)) !important;
   box-shadow: 0 0 0 1px #000, inset 0 1px 0 rgba(255,255,255,.2) !important;
@@ -273,38 +294,76 @@ const CHARACTER_CSS = `
   background: linear-gradient(90deg, rgba(0,0,0,0), rgba(0,0,0,.72) 25%, rgba(0,0,0,.82));
 }
 #panel .attr-label {
-  left: 16px !important; width: 78px !important; margin-left: 0 !important;
-  color: #ffffff !important; font-weight: 700 !important; font-size: 10.9px !important; line-height: 14px !important;
+  left: 16px !important; width: 78px !important; margin-left: 0 !important; height: 18px !important; line-height: 18px !important;
+  color: #ffffff !important; font-weight: 700 !important; font-size: 10.9px !important;
   text-align: left !important; padding-left: 3px;
   -webkit-text-stroke: 1.8px #08090a; paint-order: stroke fill;
   z-index: 3 !important;
 }
 #panel .attr-value {
-  left: 92px !important; right: 36px !important; width: auto !important;
-  color: #ffffff !important; font-weight: 800 !important; font-size: 12.3px !important; line-height: 14px !important;
+  left: 92px !important; right: 37px !important; width: auto !important; height: 18px !important; line-height: 18px !important;
+  color: #ffffff !important; font-weight: 800 !important; font-size: 12.3px !important;
   text-align: right !important; font-variant-numeric: tabular-nums;
   -webkit-text-stroke: 1.8px #050505; paint-order: stroke fill;
   z-index: 3 !important;
 }
+#panel .attr-textbox-str { top: 123px !important; }
+#panel .attr-label-str, #panel .attr-value-str { top: 124px !important; }
+#panel .stat-btn-str { top: 124px !important; }
+#panel .attr-lines-str { top: 145px !important; }
+
+#panel .attr-textbox-agi { top: 187px !important; }
+#panel .attr-label-agi, #panel .attr-value-agi { top: 188px !important; }
+#panel .stat-btn-agi { top: 188px !important; }
+#panel .attr-lines-agi { top: 209px !important; }
+
+#panel .attr-textbox-vit { top: 251px !important; }
+#panel .attr-label-vit, #panel .attr-value-vit { top: 252px !important; }
+#panel .stat-btn-vit { top: 252px !important; }
+#panel .attr-lines-vit { top: 273px !important; }
+
+#panel .attr-textbox-ene { top: 298px !important; }
+#panel .attr-label-ene, #panel .attr-value-ene { top: 299px !important; }
+#panel .stat-btn-ene { top: 299px !important; }
+#panel .attr-lines-ene { top: 320px !important; }
+
+#panel.vitality-two-lines .attr-textbox-ene { top: 310px !important; }
+#panel.vitality-two-lines .attr-label-ene, #panel.vitality-two-lines .attr-value-ene { top: 311px !important; }
+#panel.vitality-two-lines .stat-btn-ene { top: 311px !important; }
+#panel.vitality-two-lines .attr-lines-ene { top: 332px !important; }
+
+#panel .attr-textbox-cmd { top: 350px !important; }
+#panel .attr-label-cmd, #panel .attr-value-cmd { top: 351px !important; }
+#panel .stat-btn-cmd { top: 351px !important; }
+
 #panel .attr-lines {
-  left: 16px !important; right: 15px !important; width: auto !important;
+  left: 17px !important; right: 15px !important; width: auto !important;
+  display: flex !important; flex-direction: column !important; gap: 2px !important;
   z-index: 3 !important;
 }
 #panel .attr-lines span {
-  color: #ffffff !important; font-weight: 700 !important; font-size: 9.1px !important; line-height: 12px !important;
+  position: static !important; display: block !important; margin: 0 !important; padding: 0 !important;
+  height: auto !important; line-height: 11px !important;
+  color: #ffffff !important; font-weight: 700 !important; font-size: 9.1px !important;
   font-variant-numeric: tabular-nums;
   -webkit-text-stroke: 1.4px #070707; paint-order: stroke fill;
 }
 #panel .stat-btn {
-  right: 13px !important; width: 17px !important; height: 17px !important;
+  right: 13px !important; width: 18px !important; height: 18px !important;
   display: flex !important; align-items: center !important; justify-content: center !important;
-  font-size: 13px !important; line-height: 17px !important; font-weight: 900 !important; text-indent: 0 !important;
+  font-size: 0 !important; line-height: 0 !important;
+  padding: 0 !important; margin: 0 !important;
   border: 1px solid var(--m3) !important;
   background: linear-gradient(180deg, var(--a1), var(--a2) 48%, var(--a3) 52%, var(--a2)) !important;
   box-shadow: 0 0 0 1px #000, inset 0 1px 0 rgba(255,255,255,.25) !important;
   color: #ffffff !important;
-  -webkit-text-stroke: 1.2px #000; paint-order: stroke fill;
   z-index: 5 !important;
+}
+#panel .stat-btn::before {
+  content: "+";
+  font-size: 13px; line-height: 18px; font-weight: 900;
+  color: #ffffff;
+  text-shadow: 0 1px 2px #000;
 }
 #panel .stat-btn.hidden { display: none !important; }
 `;
@@ -317,6 +376,9 @@ export function applyApprovedWindowLook(
   if (doc.seasonNine) return;
   const panel = doc.$('#panel');
   if (!panel) return;
+  if (typeof panel.classList?.add === 'function') {
+    panel.classList.add('hnmo-approved-panel');
+  }
   const palette = WINDOW_LOOK_PALETTES[resolveWindowLookSeason(season)];
   addWebStyle(doc, `${buildSharedCss(palette)}\n${kind === 'inventory' ? INVENTORY_CSS : CHARACTER_CSS}`);
   if (typeof panel.insertAdjacentHTML === 'function' && typeof panel.querySelector === 'function' && !panel.querySelector('.hnmo-approved-frame')) {

@@ -305,6 +305,10 @@ export class CharacterWindow {
       panel.addEventListener('mouseout', (event) => {
         if (event.target instanceof Element && event.target.closest('[data-hint]')) this.tooltip.hide();
       });
+      const ptsEl = doc.$('.levelup-point-text');
+      ptsEl?.addEventListener('click', () => {
+        if (this.options.stats.levelUpPoints > 0) window.dispatchEvent(new CustomEvent('hnmo-add-stats-open'));
+      });
     }
     const { stats, inventory } = this.options;
     this.stops = [
@@ -494,7 +498,11 @@ export class CharacterWindow {
 
     // BuildTableTexts.
     model.level_text = localText(format(T.LevelUResetsU, stats.level, stats.resets));
-    model.levelup_point_text = stats.levelUpPoints > 0 ? localText(format(T.PointD, stats.levelUpPoints)) : '';
+    model.levelup_point_text = stats.levelUpPoints > 0
+      ? (currentLanguage() === 'vi'
+        ? `+ Cộng điểm (${formatNumber(stats.levelUpPoints)})`
+        : `+ Add Stats (${formatNumber(stats.levelUpPoints)})`)
+      : '';
     // The Season 9 frame has a field for each part; a part alone has no translation, so the whole line is translated first.
     const [levelPart = '', resets = ''] = model.level_text.split('|');
     [model.level_label, model.level_value] = labelAndValue(levelPart);
@@ -526,8 +534,12 @@ export class CharacterWindow {
     const localLine = (text: string, source: LineSource = 'base', hint = NO_HINT): StatLine =>
       statLine(localText(text), source, hint);
     const { damage } = sheet;
-    const strLines = [localLine(damage.rating > 0 ? format(T.DmgRateDDD, damage.min, damage.max, damage.rating)
-      : format(T.DmgDD, damage.min, damage.max), damage.source, DAMAGE_HINT)];
+    const dmgText = damage.rating > 0
+      ? (currentLanguage() === 'vi'
+        ? `Sát thương (tỉ lệ): ${formatNumber(damage.min)}~${formatNumber(damage.max)} (${formatNumber(damage.rating)})`
+        : format(T.DmgRateDDD, damage.min, damage.max, damage.rating))
+      : format(T.DmgDD, damage.min, damage.max);
+    const strLines = [statLine(dmgText, damage.source, DAMAGE_HINT)];
     if (sheet.attackRatingPK > 0) {
       strLines.push(localLine(sheet.attackRatingPKBonus !== 0 ? format(T.AttackRateDD, sheet.attackRatingPK, sheet.attackRatingPKBonus)
         : format(T.AttackRateD, sheet.attackRatingPK), damage.source));
