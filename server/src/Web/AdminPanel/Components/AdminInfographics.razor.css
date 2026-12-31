@@ -31,7 +31,6 @@
     margin: 0;
 }
 
-.infographic-latency,
 .infographic-meta {
     font-size: 0.8rem;
     color: #cbd5e1;
@@ -72,7 +71,7 @@
 }
 
 .nf-meta {
-    color: #94a3b8;
+    color: #cbd5e1;
     font-size: 0.75rem;
 }
 
@@ -95,11 +94,9 @@
     height: 100%;
 }
 
+.seg-players { background: #22c55e; }
+.seg-offline { background: #3b82f6; }
 .seg-bots { background: #f59e0b; }
-.seg-maps { background: #3b82f6; }
-.seg-events { background: #a855f7; }
-.seg-pg16 { background: #10b981; }
-.seg-other { background: #64748b; }
 
 .load-legend {
     display: flex;
@@ -117,117 +114,6 @@
     margin-right: 0.25rem;
 }
 
-.infographic-tip {
-    margin-top: 0.5rem;
-    margin-bottom: 0;
-    font-size: 0.8rem;
-    color: #fde68a;
-}
-
-.meter-list {
-    display: grid;
-    gap: 0.45rem;
-}
-
-.meter-row {
-    display: grid;
-    grid-template-columns: 8.5rem 1fr 2.25rem;
-    align-items: center;
-    gap: 0.5rem;
-    font-size: 0.82rem;
-}
-
-.meter-track {
-    height: 0.55rem;
-    background: #1e293b;
-    border-radius: 999px;
-    overflow: hidden;
-}
-
-.meter-fill {
-    height: 100%;
-    background: linear-gradient(90deg, #ca8a04, #facc15);
-}
-
-.ref-fill {
-    background: linear-gradient(90deg, #16a34a, #4ade80);
-}
-
-.meter-value {
-    text-align: right;
-    color: #f8fafc;
-    font-variant-numeric: tabular-nums;
-}
-
-.step-flow {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.6rem;
-    list-style: none;
-    padding: 0;
-    margin: 0;
-}
-
-.step-item {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    padding: 0.4rem 0.7rem;
-    border-radius: 0.4rem;
-    background: #1d2230;
-    border: 1px solid rgba(148, 163, 184, 0.25);
-    font-size: 0.82rem;
-}
-
-.step-item.step-done {
-    border-color: #22c55e;
-}
-
-.step-item.step-active {
-    border-color: #f5d061;
-}
-
-.step-item.step-error {
-    border-color: #ef4444;
-}
-
-.step-num {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 1.25rem;
-    height: 1.25rem;
-    border-radius: 50%;
-    background: rgba(212, 175, 55, 0.2);
-    color: #f5d061;
-    font-weight: 700;
-    font-size: 0.75rem;
-}
-
-.ref-milestones {
-    display: flex;
-    justify-content: space-between;
-    margin-bottom: 0.4rem;
-}
-
-.ref-badge {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 1.6rem;
-    height: 1.6rem;
-    border-radius: 50%;
-    background: #1d2230;
-    border: 1px solid #475569;
-    font-size: 0.75rem;
-}
-
-.ref-step.reached .ref-badge {
-    background: #16a34a;
-    border-color: #4ade80;
-    color: #ffffff;
-}
-
 @media (max-width: 576px) {
     .nf-pipeline {
         flex-direction: column;
@@ -237,9 +123,5 @@
     .nf-arrow {
         transform: rotate(90deg);
         align-self: center;
-    }
-
-    .meter-row {
-        grid-template-columns: 6.75rem 1fr 2rem;
     }
 }
