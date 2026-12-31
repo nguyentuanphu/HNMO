@@ -8,6 +8,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using HNMO.Interfaces.SignedStudio;
 
 /// <summary>
@@ -18,7 +19,8 @@ public sealed class MapOverridePackStore
 {
     private readonly string _packsDirectory;
     private readonly SignedMapPackVerifier _verifier;
-    private readonly ConcurrentDictionary<string, MapOverrideSnapshot> _snapshots = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, CachedPackEntry> _snapshots = new(StringComparer.OrdinalIgnoreCase);
+    private int _diskReadCount;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MapOverridePackStore"/> class.
@@ -30,6 +32,8 @@ public sealed class MapOverridePackStore
         this._packsDirectory = packsDirectory ?? throw new ArgumentNullException(nameof(packsDirectory));
         this._verifier = verifier ?? new SignedMapPackVerifier();
     }
+
+    internal int DiskReadCount => Volatile.Read(ref this._diskReadCount);
 
     /// <summary>
     /// Attempts to load and verify a signed <c>map-override.json</c> envelope from bytes and cache it.
@@ -47,27 +51,13 @@ public sealed class MapOverridePackStore
         IReadOnlyList<ProtectedTileRect>? protectedTiles = null)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var result = this._verifier.Verify(envelopeUtf8, context, allowedClassicObjectIds, protectedTiles);
-        if (!result.IsValid || result.Payload is null)
+        var snapshot = this.VerifyBytesOnly(envelopeUtf8, context, allowedClassicObjectIds, protectedTiles);
+        if (!snapshot.IsVanilla && snapshot.Payload is not null)
         {
-            var vanilla = MapOverrideSnapshot.Vanilla(
-                context.RealmKey,
-                result.MessageEn,
-                result.MessageVi);
-            return vanilla;
+            this._snapshots[CacheKey(context.RealmKey, snapshot.Payload.MapId)] =
+                new CachedPackEntry(null, -1, DateTime.MinValue, snapshot);
         }
 
-        var payload = result.Payload;
-        var snapshot = new MapOverrideSnapshot
-        {
-            RealmKey = context.RealmKey,
-            IsVanilla = false,
-            Revision = payload.Revision,
-            Payload = payload,
-            StatusEn = $"Map override active (rev #{payload.Revision}).",
-            StatusVi = $"Đang áp dụng bản đồ tùy chỉnh (phiên bản #{payload.Revision}).",
-        };
-        this._snapshots[CacheKey(context.RealmKey, payload.MapId)] = snapshot;
         return snapshot;
     }
 
@@ -88,37 +78,55 @@ public sealed class MapOverridePackStore
     {
         ArgumentNullException.ThrowIfNull(context);
         var key = CacheKey(context.RealmKey, mapId);
-        if (this._snapshots.TryGetValue(key, out var cached))
+        var (diskPath, diskLength, diskLastWriteUtc) = this.ResolveDiskFile(context.RealmKey, mapId);
+
+        if (this._snapshots.TryGetValue(key, out var cached)
+            && cached.Matches(diskPath, diskLength, diskLastWriteUtc))
         {
-            if (cached.IsVanilla || (cached.Payload is not null && cached.Payload.ExpiresAtUtc > context.NowUtc))
+            if (cached.Snapshot.IsVanilla)
             {
-                return cached;
+                return cached.Snapshot;
+            }
+
+            if (cached.Snapshot.Payload is not null && cached.Snapshot.Payload.ExpiresAtUtc > context.NowUtc)
+            {
+                return cached.Snapshot;
             }
 
             var expired = MapOverrideSnapshot.Vanilla(
                 context.RealmKey,
                 "Map override expired; reverted to vanilla.",
                 "Gói bản đồ đã hết hạn; đã khôi phục bản gốc.");
-            this._snapshots[key] = expired;
+            this._snapshots[key] = new CachedPackEntry(diskPath, diskLength, diskLastWriteUtc, expired);
             return expired;
         }
 
-        var realmSpecific = Path.Combine(this._packsDirectory, NormalizeRealm(context.RealmKey), $"map-{mapId}.json");
-        var sharedFile = Path.Combine(this._packsDirectory, "map-override.json");
-        var path = File.Exists(realmSpecific) ? realmSpecific : (File.Exists(sharedFile) ? sharedFile : null);
-        if (path is null)
+        if (diskPath is null)
         {
-            return MapOverrideSnapshot.Vanilla(context.RealmKey);
+            var missing = MapOverrideSnapshot.Vanilla(context.RealmKey);
+            this._snapshots[key] = new CachedPackEntry(null, 0, DateTime.MinValue, missing);
+            return missing;
         }
 
-        var bytes = File.ReadAllBytes(path);
-        var loaded = this.LoadAndVerify(bytes, context, allowedClassicObjectIds, protectedTiles);
-        if (!loaded.IsVanilla && loaded.Payload?.MapId == mapId)
+        byte[] bytes;
+        try
         {
-            return loaded;
+            Interlocked.Increment(ref this._diskReadCount);
+            bytes = File.ReadAllBytes(diskPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            var missing = MapOverrideSnapshot.Vanilla(context.RealmKey);
+            this._snapshots[key] = new CachedPackEntry(null, 0, DateTime.MinValue, missing);
+            return missing;
         }
 
-        return MapOverrideSnapshot.Vanilla(context.RealmKey, loaded.StatusEn, loaded.StatusVi);
+        var loaded = this.VerifyBytesOnly(bytes, context, allowedClassicObjectIds, protectedTiles);
+        var resultSnapshot = (!loaded.IsVanilla && loaded.Payload?.MapId == mapId)
+            ? loaded
+            : MapOverrideSnapshot.Vanilla(context.RealmKey, loaded.StatusEn, loaded.StatusVi);
+        this._snapshots[key] = new CachedPackEntry(diskPath, diskLength, diskLastWriteUtc, resultSnapshot);
+        return resultSnapshot;
     }
 
     /// <summary>
@@ -151,4 +159,69 @@ public sealed class MapOverridePackStore
 
     private static string CacheKey(string realmKey, int mapId) =>
         $"{NormalizeRealm(realmKey)}:{mapId}";
+
+    private MapOverrideSnapshot VerifyBytesOnly(
+        ReadOnlySpan<byte> envelopeUtf8,
+        SignedPackVerificationContext context,
+        IReadOnlySet<int>? allowedClassicObjectIds,
+        IReadOnlyList<ProtectedTileRect>? protectedTiles)
+    {
+        var result = this._verifier.Verify(envelopeUtf8, context, allowedClassicObjectIds, protectedTiles);
+        if (!result.IsValid || result.Payload is null)
+        {
+            return MapOverrideSnapshot.Vanilla(
+                context.RealmKey,
+                result.MessageEn,
+                result.MessageVi);
+        }
+
+        var payload = result.Payload;
+        return new MapOverrideSnapshot
+        {
+            RealmKey = context.RealmKey,
+            IsVanilla = false,
+            Revision = payload.Revision,
+            Payload = payload,
+            StatusEn = $"Map override active (rev #{payload.Revision}).",
+            StatusVi = $"Đang áp dụng bản đồ tùy chỉnh (phiên bản #{payload.Revision}).",
+        };
+    }
+
+    private (string? Path, long Length, DateTime LastWriteUtc) ResolveDiskFile(string realmKey, int mapId)
+    {
+        try
+        {
+            var realmSpecific = Path.Combine(this._packsDirectory, NormalizeRealm(realmKey), $"map-{mapId}.json");
+            if (File.Exists(realmSpecific))
+            {
+                var info = new FileInfo(realmSpecific);
+                return (info.FullName, info.Length, info.LastWriteTimeUtc);
+            }
+
+            var sharedFile = Path.Combine(this._packsDirectory, "map-override.json");
+            if (File.Exists(sharedFile))
+            {
+                var info = new FileInfo(sharedFile);
+                return (info.FullName, info.Length, info.LastWriteTimeUtc);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return (null, 0, DateTime.MinValue);
+        }
+
+        return (null, 0, DateTime.MinValue);
+    }
+
+    private sealed record CachedPackEntry(
+        string? FilePath,
+        long FileLength,
+        DateTime LastWriteUtc,
+        MapOverrideSnapshot Snapshot)
+    {
+        public bool Matches(string? path, long length, DateTime lastWriteUtc) =>
+            string.Equals(this.FilePath, path, StringComparison.OrdinalIgnoreCase)
+            && this.FileLength == length
+            && this.LastWriteUtc == lastWriteUtc;
+    }
 }
