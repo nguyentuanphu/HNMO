@@ -68,13 +68,16 @@ public sealed class PostgresSharedAccountStore : ICoordinatedSharedCoinStore
         WHERE "Gid" = @gid
         """;
 
-    /// <summary>Parameterized SQL selecting pending prepared transaction GIDs for an account (case-insensitive).</summary>
+    /// <summary>Parameterized SQL selecting pending prepared transaction GIDs and creation timestamps for an account (case-insensitive).</summary>
     internal const string SelectPendingCoinTxByLoginSql =
         """
-        SELECT "Gid"
+        SELECT "Gid", "CreatedUtc"
         FROM data."HnmoPendingCoinTx"
         WHERE lower("Login") = lower(@login)
         """;
+
+    /// <summary>Parameterized SQL acquiring a transaction-scoped advisory lock keyed by lowercase login name.</summary>
+    internal const string AcquireCrossSeasonLoginLockSql = "SELECT pg_advisory_xact_lock(hashtext(lower(@login)))";
 
     /// <summary>Parameterized SQL checking which of the candidate GIDs remain open in <c>pg_prepared_xacts</c>.</summary>
     internal const string SelectOpenPreparedGidsSql =
@@ -228,6 +231,8 @@ public sealed class PostgresSharedAccountStore : ICoordinatedSharedCoinStore
         """;
 
     private readonly string _connectionString;
+    private readonly SemaphoreSlim _pendingCoinTxTableGate = new(1, 1);
+    private volatile bool _pendingCoinTxTableEnsured;
 
     /// <summary>Initializes a new instance of the <see cref="PostgresSharedAccountStore"/> class.</summary>
     /// <param name="connectionString">The PostgreSQL connection string for the shared account database.</param>
@@ -709,9 +714,17 @@ public sealed class PostgresSharedAccountStore : ICoordinatedSharedCoinStore
         var staleBefore = utcNow - ActiveCrossSeasonSession.DefaultLeaseDuration;
 
         await using var connection = await this.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+
+        // Serialize concurrent lease attempts across casing variants of the same login within this transaction.
+        await using (var lockCmd = new NpgsqlCommand(AcquireCrossSeasonLoginLockSql, connection, transaction))
+        {
+            lockCmd.Parameters.AddWithValue("login", normalizedLogin);
+            await lockCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
 
         // Clean any expired mark for this login (including legacy mixed-case rows).
-        await using (var cleanCmd = new NpgsqlCommand(DeleteExpiredCrossSeasonSessionForLoginSql, connection))
+        await using (var cleanCmd = new NpgsqlCommand(DeleteExpiredCrossSeasonSessionForLoginSql, connection, transaction))
         {
             cleanCmd.Parameters.AddWithValue("login", normalizedLogin);
             cleanCmd.Parameters.AddWithValue("staleBeforeUtc", staleBefore);
@@ -720,7 +733,7 @@ public sealed class PostgresSharedAccountStore : ICoordinatedSharedCoinStore
 
         // Check/refresh an existing case-insensitive active row before inserting.
         ActiveCrossSeasonSession? existing = null;
-        await using (var checkCmd = new NpgsqlCommand(SelectCrossSeasonSessionSql, connection))
+        await using (var checkCmd = new NpgsqlCommand(SelectCrossSeasonSessionSql, connection, transaction))
         {
             checkCmd.Parameters.AddWithValue("login", normalizedLogin);
             await using var checkReader = await checkCmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
@@ -739,19 +752,21 @@ public sealed class PostgresSharedAccountStore : ICoordinatedSharedCoinStore
             if (string.Equals(existing.Season, trimmedSeason, StringComparison.OrdinalIgnoreCase)
                 && existing.ServerId == serverId)
             {
-                await using var renewCmd = new NpgsqlCommand(RenewCrossSeasonSessionSql, connection);
+                await using var renewCmd = new NpgsqlCommand(RenewCrossSeasonSessionSql, connection, transaction);
                 renewCmd.Parameters.AddWithValue("login", normalizedLogin);
                 renewCmd.Parameters.AddWithValue("season", trimmedSeason);
                 renewCmd.Parameters.AddWithValue("serverId", serverId);
                 renewCmd.Parameters.AddWithValue("updatedUtc", utcNow);
                 await renewCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
                 return new CrossSeasonSessionResult(true, null);
             }
 
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             return new CrossSeasonSessionResult(false, existing);
         }
 
-        await using (var upsertCmd = new NpgsqlCommand(UpsertCrossSeasonSessionSql, connection))
+        await using (var upsertCmd = new NpgsqlCommand(UpsertCrossSeasonSessionSql, connection, transaction))
         {
             upsertCmd.Parameters.AddWithValue("login", normalizedLogin);
             upsertCmd.Parameters.AddWithValue("season", trimmedSeason);
@@ -760,23 +775,27 @@ public sealed class PostgresSharedAccountStore : ICoordinatedSharedCoinStore
             upsertCmd.Parameters.AddWithValue("staleBeforeUtc", staleBefore);
             if (await upsertCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0)
             {
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
                 return new CrossSeasonSessionResult(true, null);
             }
         }
 
-        await using var selectCmd = new NpgsqlCommand(SelectCrossSeasonSessionSql, connection);
-        selectCmd.Parameters.AddWithValue("login", normalizedLogin);
-        await using var reader = await selectCmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        ActiveCrossSeasonSession? blocking = null;
+        await using (var selectCmd = new NpgsqlCommand(SelectCrossSeasonSessionSql, connection, transaction))
         {
-            return new CrossSeasonSessionResult(false, null);
+            selectCmd.Parameters.AddWithValue("login", normalizedLogin);
+            await using var reader = await selectCmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                blocking = new ActiveCrossSeasonSession(
+                    reader.GetString(0),
+                    reader.GetString(1),
+                    reader.GetInt32(2),
+                    reader.GetDateTime(3));
+            }
         }
 
-        var blocking = new ActiveCrossSeasonSession(
-            reader.GetString(0),
-            reader.GetString(1),
-            reader.GetInt32(2),
-            reader.GetDateTime(3));
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return new CrossSeasonSessionResult(false, blocking);
     }
 
@@ -813,15 +832,19 @@ public sealed class PostgresSharedAccountStore : ICoordinatedSharedCoinStore
 
     /// <inheritdoc />
     public async ValueTask<bool> HasPendingPreparedTransactionAsync(string loginName, CancellationToken cancellationToken = default)
+        => (await this.GetOldestPendingPreparedTransactionUtcAsync(loginName, cancellationToken).ConfigureAwait(false)).HasValue;
+
+    /// <inheritdoc />
+    public async ValueTask<DateTime?> GetOldestPendingPreparedTransactionUtcAsync(string loginName, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(loginName))
         {
-            return false;
+            return null;
         }
 
         var normalizedLogin = loginName.Trim().ToLowerInvariant();
         await using var connection = await this.OpenAsync(cancellationToken).ConfigureAwait(false);
-        var candidateGids = new List<string>();
+        var candidates = new List<(string Gid, DateTime CreatedUtc)>();
         try
         {
             await using var selectCmd = new NpgsqlCommand(SelectPendingCoinTxByLoginSql, connection);
@@ -829,23 +852,23 @@ public sealed class PostgresSharedAccountStore : ICoordinatedSharedCoinStore
             await using var reader = await selectCmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
-                candidateGids.Add(reader.GetString(0));
+                candidates.Add((reader.GetString(0), reader.GetDateTime(1).ToUniversalTime()));
             }
         }
         catch (PostgresException ex) when (string.Equals(ex.SqlState, "42P01", StringComparison.Ordinal))
         {
-            return false;
+            return null;
         }
 
-        if (candidateGids.Count == 0)
+        if (candidates.Count == 0)
         {
-            return false;
+            return null;
         }
 
         var openGids = new HashSet<string>(StringComparer.Ordinal);
         await using (var openCmd = new NpgsqlCommand(SelectOpenPreparedGidsSql, connection))
         {
-            openCmd.Parameters.AddWithValue("gids", candidateGids.ToArray());
+            openCmd.Parameters.AddWithValue("gids", candidates.Select(c => c.Gid).ToArray());
             await using var reader = await openCmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
@@ -853,15 +876,20 @@ public sealed class PostgresSharedAccountStore : ICoordinatedSharedCoinStore
             }
         }
 
-        foreach (var gid in candidateGids)
+        DateTime? oldest = null;
+        foreach (var (gid, createdUtc) in candidates)
         {
             if (!openGids.Contains(gid))
             {
                 await this.TryDeletePendingMarkerAsync(gid).ConfigureAwait(false);
             }
+            else if (oldest is null || createdUtc < oldest.Value)
+            {
+                oldest = createdUtc;
+            }
         }
 
-        return openGids.Count > 0;
+        return oldest;
     }
 
     /// <inheritdoc />
@@ -1187,20 +1215,56 @@ public sealed class PostgresSharedAccountStore : ICoordinatedSharedCoinStore
         return new SharedDailyOutboxResult(applied.Balances, applied.AppliedCount, wasInserted, isReferenceApplied, fullRefs.Contains(reference));
     }
 
+    private async ValueTask EnsurePendingCoinTxTableOnceAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
+    {
+        if (this._pendingCoinTxTableEnsured)
+        {
+            return;
+        }
+
+        await this._pendingCoinTxTableGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (this._pendingCoinTxTableEnsured)
+            {
+                return;
+            }
+
+            await using var ensureCmd = new NpgsqlCommand(EnsurePendingCoinTxTableSql, connection);
+            await ensureCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            this._pendingCoinTxTableEnsured = true;
+        }
+        finally
+        {
+            this._pendingCoinTxTableGate.Release();
+        }
+    }
+
     private async ValueTask RecordPendingMarkerAsync(string gid, string normalizedLogin, string realm, DateTime createdUtc, CancellationToken cancellationToken)
     {
         await using var connection = await this.OpenAsync(cancellationToken).ConfigureAwait(false);
-        await using (var ensureCmd = new NpgsqlCommand(EnsurePendingCoinTxTableSql, connection))
+        await this.EnsurePendingCoinTxTableOnceAsync(connection, cancellationToken).ConfigureAwait(false);
+        try
         {
-            await ensureCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            await InsertMarkerAsync(connection, gid, normalizedLogin, realm, createdUtc, cancellationToken).ConfigureAwait(false);
+        }
+        catch (PostgresException ex) when (string.Equals(ex.SqlState, "42P01", StringComparison.Ordinal))
+        {
+            // Table was dropped externally; recreate once and retry the insert.
+            this._pendingCoinTxTableEnsured = false;
+            await this.EnsurePendingCoinTxTableOnceAsync(connection, cancellationToken).ConfigureAwait(false);
+            await InsertMarkerAsync(connection, gid, normalizedLogin, realm, createdUtc, cancellationToken).ConfigureAwait(false);
         }
 
-        await using var insertCmd = new NpgsqlCommand(InsertPendingCoinTxSql, connection);
-        insertCmd.Parameters.AddWithValue("gid", gid);
-        insertCmd.Parameters.AddWithValue("login", normalizedLogin);
-        insertCmd.Parameters.AddWithValue("realm", realm);
-        insertCmd.Parameters.AddWithValue("createdUtc", createdUtc.ToUniversalTime());
-        await insertCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        static async ValueTask InsertMarkerAsync(NpgsqlConnection conn, string markerGid, string login, string markerRealm, DateTime timestampUtc, CancellationToken ct)
+        {
+            await using var insertCmd = new NpgsqlCommand(InsertPendingCoinTxSql, conn);
+            insertCmd.Parameters.AddWithValue("gid", markerGid);
+            insertCmd.Parameters.AddWithValue("login", login);
+            insertCmd.Parameters.AddWithValue("realm", markerRealm);
+            insertCmd.Parameters.AddWithValue("createdUtc", timestampUtc.ToUniversalTime());
+            await insertCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
     }
 
     private async ValueTask TryDeletePendingMarkerAsync(string gid)
