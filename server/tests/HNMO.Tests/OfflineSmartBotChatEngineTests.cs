@@ -47,6 +47,7 @@ public sealed class OfflineSmartBotChatEngineTests
                 GlobalCooldown = TimeSpan.Zero,
                 MaxMessagesPerBotPerWindow = 100,
                 MaxGlobalMessagesPerWindow = 100,
+                EnabledByDefault = true,
             },
             clock);
 
@@ -85,6 +86,7 @@ public sealed class OfflineSmartBotChatEngineTests
             GlobalCooldown = TimeSpan.Zero,
             MaxMessagesPerBotPerWindow = 100,
             MaxGlobalMessagesPerWindow = 100,
+            EnabledByDefault = true,
         };
 
         var engineA = new OfflineSmartBotChatEngine(options, clockA);
@@ -122,11 +124,13 @@ public sealed class OfflineSmartBotChatEngineTests
                 PerBotWindow = TimeSpan.FromSeconds(60),
                 GlobalCooldown = TimeSpan.Zero,
                 MaxGlobalMessagesPerWindow = 50,
+                EnabledByDefault = true,
             },
             clock);
 
-        var first = engine.TryGenerateChat("bot-1", Persona.Merchant, Trigger.MarketChatter, Language.Vi, seed: 1);
-        var blockedByCooldown = engine.TryGenerateChat("bot-1", Persona.Merchant, Trigger.MarketChatter, Language.Vi, seed: 1);
+        var ctx = new ChatContext(PlayerName: "Hero", ItemName: "Dragon Blade", BossName: "Kundun", MapName: "Devias");
+        var first = engine.TryGenerateChat("bot-1", Persona.Merchant, Trigger.MarketChatter, Language.Vi, ctx, seed: 1);
+        var blockedByCooldown = engine.TryGenerateChat("bot-1", Persona.Merchant, Trigger.MarketChatter, Language.Vi, ctx, seed: 1);
 
         Assert.Multiple(() =>
         {
@@ -136,12 +140,12 @@ public sealed class OfflineSmartBotChatEngineTests
         });
 
         clock.Advance(TimeSpan.FromSeconds(10));
-        var second = engine.TryGenerateChat("bot-1", Persona.Merchant, Trigger.MarketChatter, Language.Vi, seed: 2);
+        var second = engine.TryGenerateChat("bot-1", Persona.Merchant, Trigger.MarketChatter, Language.Vi, ctx, seed: 2);
         Assert.That(second.Emitted, Is.True);
 
         // Cooldown passes, but per-bot window cap (2 in 60s) should block the 3rd message.
         clock.Advance(TimeSpan.FromSeconds(15));
-        var blockedByWindow = engine.TryGenerateChat("bot-1", Persona.Merchant, Trigger.MarketChatter, Language.Vi, seed: 3);
+        var blockedByWindow = engine.TryGenerateChat("bot-1", Persona.Merchant, Trigger.MarketChatter, Language.Vi, ctx, seed: 3);
         Assert.Multiple(() =>
         {
             Assert.That(blockedByWindow.Emitted, Is.False);
@@ -149,12 +153,12 @@ public sealed class OfflineSmartBotChatEngineTests
         });
 
         // Another bot is unaffected by bot-1's per-bot limit.
-        var otherBot = engine.TryGenerateChat("bot-2", Persona.Veteran, Trigger.BossKill, Language.En, seed: 1);
+        var otherBot = engine.TryGenerateChat("bot-2", Persona.Veteran, Trigger.BossKill, Language.En, ctx, seed: 1);
         Assert.That(otherBot.Emitted, Is.True);
 
         // Advance past the 60s window from the first message (10 + 15 + 35 = 60s).
         clock.Advance(TimeSpan.FromSeconds(35));
-        var recovered = engine.TryGenerateChat("bot-1", Persona.Merchant, Trigger.MarketChatter, Language.Vi, seed: 3);
+        var recovered = engine.TryGenerateChat("bot-1", Persona.Merchant, Trigger.MarketChatter, Language.Vi, ctx, seed: 3);
         Assert.That(recovered.Emitted, Is.True);
     }
 
@@ -173,11 +177,13 @@ public sealed class OfflineSmartBotChatEngineTests
                 GlobalCooldown = TimeSpan.FromSeconds(5),
                 MaxGlobalMessagesPerWindow = 2,
                 GlobalWindow = TimeSpan.FromSeconds(30),
+                EnabledByDefault = true,
             },
             clock);
 
-        var first = engine.TryGenerateChat("bot-1", Persona.Friendly, Trigger.NewPlayerJoin, Language.En, seed: 1);
-        var blockedByGlobalCooldown = engine.TryGenerateChat("bot-2", Persona.Grumpy, Trigger.PkReaction, Language.En, seed: 1);
+        var ctx = new ChatContext(PlayerName: "Hero", ItemName: "Dragon Blade", BossName: "Kundun", MapName: "Devias");
+        var first = engine.TryGenerateChat("bot-1", Persona.Friendly, Trigger.NewPlayerJoin, Language.En, ctx, seed: 1);
+        var blockedByGlobalCooldown = engine.TryGenerateChat("bot-2", Persona.Grumpy, Trigger.PkReaction, Language.En, ctx, seed: 1);
 
         Assert.Multiple(() =>
         {
@@ -187,11 +193,11 @@ public sealed class OfflineSmartBotChatEngineTests
         });
 
         clock.Advance(TimeSpan.FromSeconds(5));
-        var second = engine.TryGenerateChat("bot-2", Persona.Grumpy, Trigger.PkReaction, Language.En, seed: 1);
+        var second = engine.TryGenerateChat("bot-2", Persona.Grumpy, Trigger.PkReaction, Language.En, ctx, seed: 1);
         Assert.That(second.Emitted, Is.True);
 
         clock.Advance(TimeSpan.FromSeconds(10));
-        var blockedByGlobalWindow = engine.TryGenerateChat("bot-3", Persona.Veteran, Trigger.BossKill, Language.Vi, seed: 1);
+        var blockedByGlobalWindow = engine.TryGenerateChat("bot-3", Persona.Veteran, Trigger.BossKill, Language.Vi, ctx, seed: 1);
         Assert.Multiple(() =>
         {
             Assert.That(blockedByGlobalWindow.Emitted, Is.False);
@@ -200,7 +206,7 @@ public sealed class OfflineSmartBotChatEngineTests
 
         // Advance to 30s from first message (5 + 10 + 15 = 30s).
         clock.Advance(TimeSpan.FromSeconds(15));
-        var recovered = engine.TryGenerateChat("bot-3", Persona.Veteran, Trigger.BossKill, Language.Vi, seed: 1);
+        var recovered = engine.TryGenerateChat("bot-3", Persona.Veteran, Trigger.BossKill, Language.Vi, ctx, seed: 1);
         Assert.That(recovered.Emitted, Is.True);
     }
 
@@ -221,7 +227,8 @@ public sealed class OfflineSmartBotChatEngineTests
             clock);
 
         Assert.That(engine.IsEnabled, Is.False);
-        var disabledResult = engine.TryGenerateChat("bot-1", Persona.Friendly, Trigger.MarketChatter, Language.En, seed: 0);
+        var ctx = new ChatContext(MapName: "Noria");
+        var disabledResult = engine.TryGenerateChat("bot-1", Persona.Friendly, Trigger.MarketChatter, Language.En, ctx, seed: 0);
         Assert.Multiple(() =>
         {
             Assert.That(disabledResult.Emitted, Is.False);
@@ -230,13 +237,13 @@ public sealed class OfflineSmartBotChatEngineTests
 
         // Enabling immediately should allow emission without being blocked by the prior disabled call.
         engine.IsEnabled = true;
-        var enabledResult = engine.TryGenerateChat("bot-1", Persona.Friendly, Trigger.MarketChatter, Language.En, seed: 0);
+        var enabledResult = engine.TryGenerateChat("bot-1", Persona.Friendly, Trigger.MarketChatter, Language.En, ctx, seed: 0);
         Assert.That(enabledResult.Emitted, Is.True);
 
         // Disabling again blocks subsequent calls.
         engine.IsEnabled = false;
         clock.Advance(TimeSpan.FromMinutes(1));
-        var disabledAgain = engine.TryGenerateChat("bot-1", Persona.Friendly, Trigger.MarketChatter, Language.En, seed: 0);
+        var disabledAgain = engine.TryGenerateChat("bot-1", Persona.Friendly, Trigger.MarketChatter, Language.En, ctx, seed: 0);
         Assert.Multiple(() =>
         {
             Assert.That(disabledAgain.Emitted, Is.False);
@@ -258,6 +265,7 @@ public sealed class OfflineSmartBotChatEngineTests
                 GlobalCooldown = TimeSpan.Zero,
                 MaxMessagesPerBotPerWindow = 50,
                 MaxGlobalMessagesPerWindow = 50,
+                EnabledByDefault = true,
             },
             clock);
 
@@ -266,7 +274,7 @@ public sealed class OfflineSmartBotChatEngineTests
             Persona.Friendly,
             Trigger.BossKill,
             Language.Vi,
-            new ChatContext(PlayerName: "   ", ItemName: null, BossName: "\t\n", MapName: string.Empty),
+            new ChatContext(PlayerName: "   ", ItemName: null, BossName: "\t\n", MapName: "Devias"),
             seed: 0);
 
         Assert.Multiple(() =>
@@ -274,7 +282,7 @@ public sealed class OfflineSmartBotChatEngineTests
             Assert.That(emptyContextResult.Emitted, Is.True);
             Assert.That(emptyContextResult.Message, Does.Contain("chiến hữu"));
             Assert.That(emptyContextResult.Message, Does.Contain("Boss"));
-            Assert.That(emptyContextResult.Message, Does.Contain("Lorencia"));
+            Assert.That(emptyContextResult.Message, Does.Contain("Devias"));
         });
 
         var unsafeContextResult = engine.TryGenerateChat(
@@ -317,9 +325,11 @@ public sealed class OfflineSmartBotChatEngineTests
                 MaxMessagesPerBotPerWindow = 50,
                 MaxGlobalMessagesPerWindow = 5,
                 GlobalWindow = TimeSpan.FromMinutes(1),
+                EnabledByDefault = true,
             },
             clock);
 
+        var context = new ChatContext("Hero", "Dragon Blade", "Kundun", "Devias");
         var results = new ConcurrentBag<OfflineSmartBotChatEngine.ChatResult>();
         Parallel.For(0, 32, i =>
         {
@@ -328,11 +338,59 @@ public sealed class OfflineSmartBotChatEngineTests
                 (Persona)(i % 4),
                 (Trigger)(i % 5),
                 (Language)(i % 2),
+                context,
                 seed: i));
         });
 
         Assert.That(results.Count(r => r.Emitted), Is.EqualTo(5));
         Assert.That(results.Count(r => !r.Emitted && r.SuppressionReason == SuppressionReason.GlobalWindowLimit), Is.EqualTo(27));
+    }
+
+    /// <summary>
+    /// Verifies that <see cref="BotFeaturePlugIn.TryEmitSmartAmbientChatForEngineAsync"/> enforces <see cref="BotConfiguration.SmartAmbientChat"/>.
+    /// </summary>
+    [Test]
+    public async Task TryEmitSmartAmbientChatForEngineAsync_RespectsHostSwitchAsync()
+    {
+        var engine = new OfflineSmartBotChatEngine(new Options { GlobalCooldown = TimeSpan.Zero, PerBotCooldown = TimeSpan.Zero });
+        var cfg = new BotConfiguration { SmartAmbientChat = false };
+        Assert.That(new BotConfiguration().SmartAmbientChat, Is.False);
+
+        var suppressed = await BotFeaturePlugIn.TryEmitSmartAmbientChatForEngineAsync(engine, cfg, null).ConfigureAwait(false);
+        Assert.That(suppressed.Emitted, Is.False);
+        Assert.That(engine.IsEnabled, Is.False);
+
+        cfg.SmartAmbientChat = true;
+        await BotFeaturePlugIn.TryEmitSmartAmbientChatForEngineAsync(engine, cfg, null).ConfigureAwait(false);
+        Assert.That(engine.IsEnabled, Is.True);
+    }
+
+    [Test]
+    public void TryGenerateChat_DefaultsDisabled_AndSuppressesMissingItemOrMap()
+    {
+        var defaultEngine = new OfflineSmartBotChatEngine();
+        Assert.That(defaultEngine.IsEnabled, Is.False);
+
+        var enabledEngine = new OfflineSmartBotChatEngine(new Options
+        {
+            PerBotCooldown = TimeSpan.Zero,
+            GlobalCooldown = TimeSpan.Zero,
+            EnabledByDefault = true,
+        });
+
+        var missingItem = enabledEngine.TryGenerateChat("bot-1", Persona.Friendly, Trigger.ItemPlus15, Language.Vi, new ChatContext(PlayerName: "A", MapName: "Devias"), seed: 0);
+        Assert.That(missingItem.Emitted, Is.False);
+        Assert.That(missingItem.SuppressionReason, Is.EqualTo(SuppressionReason.MissingContext));
+
+        var missingMap = enabledEngine.TryGenerateChat("bot-1", Persona.Friendly, Trigger.MarketChatter, Language.En, new ChatContext(PlayerName: "A"), seed: 0);
+        Assert.That(missingMap.Emitted, Is.False);
+        Assert.That(missingMap.SuppressionReason, Is.EqualTo(SuppressionReason.MissingContext));
+
+        var realMap = enabledEngine.TryGenerateChat("bot-1", Persona.Merchant, Trigger.MarketChatter, Language.En, new ChatContext(MapName: "Noria"), seed: 0);
+        Assert.That(realMap.Emitted, Is.True);
+        Assert.That(realMap.Message, Does.Contain("Noria"));
+        Assert.That(realMap.Message, Does.Not.Contain("Lorencia"));
+        Assert.That(realMap.Message, Does.Not.Contain("+15 item"));
     }
 
     private sealed class ManualTimeProvider(DateTimeOffset initialUtc) : TimeProvider
