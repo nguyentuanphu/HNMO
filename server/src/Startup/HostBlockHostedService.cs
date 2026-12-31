@@ -13,10 +13,14 @@ using Microsoft.Extensions.Logging;
 
 /// <summary>
 /// Wires <see cref="HostBlockCoordinator.Shared"/> into the host's server provider and containers,
-/// evaluates any already-persisted signed policy on startup, and restarts containers if unblocked.
+/// evaluates any already-persisted signed policy on startup, polls for policy updates across processes,
+/// and restarts containers if unblocked.
 /// </summary>
-internal sealed class HostBlockHostedService(IServiceProvider services, ILogger<HostBlockHostedService> logger) : IHostedService
+internal sealed class HostBlockHostedService(IServiceProvider services, ILogger<HostBlockHostedService> logger) : IHostedService, IDisposable
 {
+    private CancellationTokenSource? _pollCts;
+    private Task? _pollTask;
+
     /// <inheritdoc />
     public Task StartAsync(CancellationToken cancellationToken)
     {
@@ -42,9 +46,49 @@ internal sealed class HostBlockHostedService(IServiceProvider services, ILogger<
             logger: logger);
         HostBlockCoordinator.Shared.EnsureSubscribed();
         HostBlockCoordinator.Shared.EvaluatePolicy(DeveloperHub.EvaluateFeaturePolicy(), immediateStopIfBlocked: true);
+
+        this._pollCts = new CancellationTokenSource();
+        var token = this._pollCts.Token;
+        this._pollTask = Task.Run(async () =>
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+            try
+            {
+                while (await timer.WaitForNextTickAsync(token).ConfigureAwait(false))
+                {
+                    HostBlockCoordinator.Shared.EvaluatePolicy(DeveloperHub.EvaluateFeaturePolicy());
+                }
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }, CancellationToken.None);
+
         return Task.CompletedTask;
     }
 
     /// <inheritdoc />
-    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public async Task StopAsync(CancellationToken cancellationToken)
+    {
+        if (this._pollCts is not null)
+        {
+            await this._pollCts.CancelAsync().ConfigureAwait(false);
+            if (this._pollTask is not null)
+            {
+                try
+                {
+                    await this._pollTask.ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                }
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        this._pollCts?.Dispose();
+    }
 }

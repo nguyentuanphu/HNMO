@@ -861,7 +861,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     internal static TimeSpan EmergencyStopRetryBackoff { get; set; } = TimeSpan.FromSeconds(15);
 
     private readonly object _emergencyStopGate = new();
-    private DateTimeOffset? _hostBlockStartedUtc;
+    internal TimeSpan HostBlockGracePeriodForTests { get; set; } = TimeSpan.FromMinutes(10);
     private readonly HashSet<string> _handledEmergencyStops = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _inFlightEmergencyStops = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _notifiedEmergencyStops = new(StringComparer.OrdinalIgnoreCase);
@@ -1737,23 +1737,97 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             this.CurrentLegacyMachineId());
     }
 
+    private sealed record PersistedHostBlockState(DateTimeOffset StartedUtc, string[] RunningRealms);
+
+    private string HostBlockStateFilePath() => Path.Combine(Path.GetDirectoryName(options.SettingsFilePath) ?? AppContext.BaseDirectory, "host-block-state.json");
+
+    private PersistedHostBlockState GetOrCreatePersistedHostBlockState(DateTimeOffset nowUtc)
+    {
+        var path = this.HostBlockStateFilePath();
+        try
+        {
+            if (File.Exists(path))
+            {
+                var existing = JsonSerializer.Deserialize<PersistedHostBlockState>(File.ReadAllText(path));
+                if (existing is not null && existing.StartedUtc <= nowUtc)
+                {
+                    return existing;
+                }
+            }
+        }
+        catch
+        {
+        }
+
+        var created = new PersistedHostBlockState(nowUtc, this.RunningRealmsSnapshot().ToArray());
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, JsonSerializer.Serialize(created));
+        }
+        catch
+        {
+        }
+
+        return created;
+    }
+
+    private PersistedHostBlockState? ConsumePersistedHostBlockState()
+    {
+        var path = this.HostBlockStateFilePath();
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            var existing = JsonSerializer.Deserialize<PersistedHostBlockState>(File.ReadAllText(path));
+            File.Delete(path);
+            return existing;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     internal async Task<IReadOnlyList<string>> ApplyActiveSeasonSwitchesAsync(CancellationToken cancellationToken = default)
     {
         var policy = this.EvaluateSeasonSwitchPolicy();
         var nowUtc = this.CurrentUtcNow();
         var machineId = this.CurrentMachineId();
         var legacyMachineId = this.CurrentLegacyMachineId();
-        if (SeasonSwitchEvaluator.IsAllSeasonsEmergencyStop(policy, nowUtc, machineId, legacyMachineId, out _))
+        var isFullHostBlock = SeasonSwitchEvaluator.IsAllSeasonsEmergencyStop(policy, nowUtc, machineId, legacyMachineId, out _);
+        if (isFullHostBlock)
         {
-            this._hostBlockStartedUtc ??= nowUtc;
-            if (nowUtc - this._hostBlockStartedUtc.Value < TimeSpan.FromMinutes(10))
+            var blockState = this.GetOrCreatePersistedHostBlockState(nowUtc);
+            if (nowUtc - blockState.StartedUtc < this.HostBlockGracePeriodForTests)
             {
                 return [];
             }
         }
-        else
+        else if (this.ConsumePersistedHostBlockState() is { } priorBlock)
         {
-            this._hostBlockStartedUtc = null;
+            foreach (var realm in priorBlock.RunningRealms)
+            {
+                if (string.Equals(realm, HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase)
+                    && !this.IsStandaloneSharedHostMode())
+                {
+                    if (this._server is not { HasExited: false })
+                    {
+                        _ = await this.UnlockAndStartGameAsync(cancellationToken).ConfigureAwait(false);
+                    }
+
+                    continue;
+                }
+
+                var sec = this.FindSecondary(realm);
+                if (sec?.Process is not { HasExited: false })
+                {
+                    _ = await this.UnlockAndStartRealmAsync(realm, cancellationToken).ConfigureAwait(false);
+                }
+            }
         }
 
         var activeSwitches = policy.GetEffectiveSeasonSwitches(nowUtc, machineId, legacyMachineId);
@@ -1814,7 +1888,13 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 logger.LogWarning("Applying Hub emergency stop for {Season} (updatedAt {UpdatedAt:O}): {Reason}", entry.Season, entry.UpdatedAt, entry.ReasonEn);
 
                 var gracefulCompleted = false;
-                if (isPrimary)
+                if (isPrimary && isFullHostBlock)
+                {
+                    // Keep the primary Season 6.3 process alive so AdminPanel stays up showing the block reason, contact, and backup UI;
+                    // its own HostBlockCoordinator shuts down its game/connect/chat servers.
+                    gracefulCompleted = true;
+                }
+                else if (isPrimary)
                 {
                     var stopOutcome = await this.StopPrimaryUnlockedAsync(forRestart: false, cancellationToken, allowForceKill: false, emergencySwitch: entry, sendEmergencyNotice: sendEmergencyNotice).ConfigureAwait(false);
                     if (stopOutcome.ProcessExited && stopOutcome.GracefulSaveCommitted)

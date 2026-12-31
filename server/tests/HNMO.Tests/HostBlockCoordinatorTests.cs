@@ -295,6 +295,100 @@ public class HostBlockCoordinatorTests
         coordinator.EvaluatePolicy(effective with { Revision = 10, SeasonSwitches = [] });
     }
 
+    [Test]
+    public async Task UnblockWhileShuttingDown_RestartsServersAfterShutdownCompletes()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var shutdownEntered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var allowShutdownFinish = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var restarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var state = ServerState.Started;
+        var server = new Mock<IGameServer>();
+        server.Setup(s => s.Id).Returns(1);
+        server.Setup(s => s.ServerState).Returns(() => state);
+        server.Setup(s => s.SendGlobalMessageAsync(It.IsAny<string>(), It.IsAny<MessageType>())).Returns(ValueTask.CompletedTask);
+        server.Setup(s => s.ShutdownAsync()).Returns(async () =>
+        {
+            shutdownEntered.TrySetResult(true);
+            await allowShutdownFinish.Task.ConfigureAwait(false);
+            state = ServerState.Stopped;
+        });
+
+        var coordinator = new HostBlockCoordinator(
+            gracePeriod: TimeSpan.FromMilliseconds(40),
+            firstReminderRemaining: TimeSpan.Zero,
+            finalReminderRemaining: TimeSpan.Zero);
+        coordinator.Configure(
+            getServers: () => [server.Object],
+            onUnblockedRestartAsync: _ =>
+            {
+                restarted.TrySetResult(true);
+                return Task.CompletedTask;
+            });
+
+        var blocked = new EffectiveFeaturePolicyState(
+            Status: FeaturePolicyStatus.Valid,
+            IsVerified: true,
+            EnforceFeatureGates: false,
+            GlobalDisable: [],
+            EnabledFeatures: [],
+            DisabledFeatures: [],
+            Revision: 11,
+            IssuedAt: now,
+            ExpiresAt: now.AddDays(7),
+            Message: "OK",
+            SeasonSwitches: AllFourEmergencyStops(now, "Hold", "Khóa"));
+
+        coordinator.EvaluatePolicy(blocked);
+        Assert.That(await shutdownEntered.Task.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false), Is.True);
+
+        // Unblock arrives while ShutdownServersAsync is still in flight.
+        coordinator.EvaluatePolicy(blocked with { Revision = 12, SeasonSwitches = [] });
+        allowShutdownFinish.TrySetResult(true);
+
+        Assert.That(await restarted.Task.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false), Is.True);
+        Assert.That(coordinator.State, Is.EqualTo(HostBlockState.None));
+    }
+
+    [Test]
+    public async Task BlockWithUntil_EndsAutomaticallyWhenUntilElapses()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var until = now.AddMilliseconds(150);
+        var restarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var coordinator = new HostBlockCoordinator();
+        coordinator.Configure(
+            getServers: static () => [],
+            onUnblockedRestartAsync: _ =>
+            {
+                restarted.TrySetResult(true);
+                return Task.CompletedTask;
+            });
+
+        var timedSwitches = SeasonSwitchEntry.CanonicalSeasons
+            .Select(s => new SeasonSwitchEntry(s, SeasonSwitchEntry.ModeEmergencyStop, true, SeasonSwitchEntry.ScopeGlobal, [], "Timed", "Có thời hạn", until, now, "owner"))
+            .ToArray();
+        var timedPolicy = new EffectiveFeaturePolicyState(
+            Status: FeaturePolicyStatus.Valid,
+            IsVerified: true,
+            EnforceFeatureGates: false,
+            GlobalDisable: [],
+            EnabledFeatures: [],
+            DisabledFeatures: [],
+            Revision: 13,
+            IssuedAt: now,
+            ExpiresAt: now.AddDays(7),
+            Message: "OK",
+            SeasonSwitches: timedSwitches);
+
+        coordinator.EvaluatePolicy(timedPolicy, immediateStopIfBlocked: true);
+        Assert.That(coordinator.State, Is.EqualTo(HostBlockState.StoppedBlocked));
+
+        Assert.That(await restarted.Task.WaitAsync(TimeSpan.FromSeconds(3)).ConfigureAwait(false), Is.True);
+        Assert.That(coordinator.State, Is.EqualTo(HostBlockState.None));
+    }
+
     private static SeasonSwitchEntry[] AllFourEmergencyStops(DateTimeOffset now, string reasonEn, string reasonVi)
         => SeasonSwitchEntry.CanonicalSeasons
             .Select(s => new SeasonSwitchEntry(s, SeasonSwitchEntry.ModeEmergencyStop, true, SeasonSwitchEntry.ScopeGlobal, [], reasonEn, reasonVi, null, now, "hub"))

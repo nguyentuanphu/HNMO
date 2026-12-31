@@ -84,6 +84,9 @@ public sealed class HostBlockCoordinator
     private HostBlockState _state;
     private SeasonSwitchEntry? _activeBlock;
     private DateTimeOffset? _shutdownAtUtc;
+    private bool _isShuttingDown;
+    private bool _restartAfterShutdown;
+    private CancellationTokenSource? _untilCts;
 
     /// <summary>Gets a value indicating whether any Hub block is active (countdown or stopped).</summary>
     public bool IsBlocked => this.State != HostBlockState.None;
@@ -173,6 +176,7 @@ public sealed class HostBlockCoordinator
             out var representative);
 
         CancellationTokenSource? ctsToCancel = null;
+        CancellationTokenSource? untilCtsToCancel = null;
         Task? taskToStart = null;
         var shouldBroadcastCancel = false;
         Func<CancellationToken, Task>? restartCallback = null;
@@ -183,13 +187,15 @@ public sealed class HostBlockCoordinator
             if (isValidBlock)
             {
                 this._activeBlock = representative;
-                if (this._state == HostBlockState.None)
+                this._restartAfterShutdown = false;
+                if (this._state == HostBlockState.None && !this._isShuttingDown)
                 {
                     if (immediateStopIfBlocked)
                     {
                         this._state = HostBlockState.StoppedBlocked;
                         this._shutdownAtUtc = null;
                         newState = this._state;
+                        this.ScheduleUntilExpiryLocked(representative!);
                     }
                     else
                     {
@@ -201,6 +207,7 @@ public sealed class HostBlockCoordinator
                             this._state = HostBlockState.StoppedBlocked;
                             this._shutdownAtUtc = null;
                             newState = this._state;
+                            this.ScheduleUntilExpiryLocked(representative!);
                         }
                         else
                         {
@@ -215,10 +222,25 @@ public sealed class HostBlockCoordinator
                         }
                     }
                 }
+                else if (this._state == HostBlockState.StoppedBlocked)
+                {
+                    this.ScheduleUntilExpiryLocked(representative!);
+                }
             }
             else if (isValidPolicy)
             {
-                if (this._state == HostBlockState.NoticeCountdown)
+                untilCtsToCancel = this._untilCts;
+                this._untilCts = null;
+
+                if (this._isShuttingDown)
+                {
+                    this._state = HostBlockState.None;
+                    this._activeBlock = null;
+                    this._shutdownAtUtc = null;
+                    this._restartAfterShutdown = true;
+                    newState = this._state;
+                }
+                else if (this._state == HostBlockState.NoticeCountdown)
                 {
                     ctsToCancel = this._countdownCts;
                     this._countdownCts = null;
@@ -238,6 +260,12 @@ public sealed class HostBlockCoordinator
                     newState = this._state;
                 }
             }
+        }
+
+        if (untilCtsToCancel is not null)
+        {
+            untilCtsToCancel.Cancel();
+            untilCtsToCancel.Dispose();
         }
 
         if (ctsToCancel is not null)
@@ -325,24 +353,47 @@ public sealed class HostBlockCoordinator
                 return;
             }
 
+            lock (this._sync)
+            {
+                this._isShuttingDown = true;
+            }
+
             await this.ShutdownServersAsync().ConfigureAwait(false);
 
             var transitioned = false;
+            Func<CancellationToken, Task>? restartAfterShutdownCallback = null;
             lock (this._sync)
             {
-                if (ReferenceEquals(this._countdownCts, cts) && !ct.IsCancellationRequested)
+                this._isShuttingDown = false;
+                if (this._restartAfterShutdown)
+                {
+                    this._restartAfterShutdown = false;
+                    this._state = HostBlockState.None;
+                    this._activeBlock = null;
+                    this._shutdownAtUtc = null;
+                    this._countdownCts = null;
+                    this._countdownTask = null;
+                    restartAfterShutdownCallback = this._onUnblockedRestartAsync;
+                }
+                else if (ReferenceEquals(this._countdownCts, cts) && !ct.IsCancellationRequested)
                 {
                     this._state = HostBlockState.StoppedBlocked;
                     this._shutdownAtUtc = null;
                     this._countdownCts = null;
                     this._countdownTask = null;
                     transitioned = true;
+                    this.ScheduleUntilExpiryLocked(this._activeBlock ?? block);
                 }
             }
 
             if (transitioned)
             {
                 this.StateChanged?.Invoke(this, HostBlockState.StoppedBlocked);
+            }
+
+            if (restartAfterShutdownCallback is not null)
+            {
+                await restartAfterShutdownCallback(CancellationToken.None).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException)
@@ -436,5 +487,68 @@ public sealed class HostBlockCoordinator
                 this._logger?.LogError(ex, "Failed to shut down server {ServerId} during Hub block.", server.Id);
             }
         }
+    }
+
+    private void ScheduleUntilExpiryLocked(SeasonSwitchEntry block)
+    {
+        this._untilCts?.Cancel();
+        this._untilCts?.Dispose();
+        this._untilCts = null;
+
+        if (block.Until is not { } until)
+        {
+            return;
+        }
+
+        var delay = until - this._timeProvider.GetUtcNow();
+        var cts = new CancellationTokenSource();
+        this._untilCts = cts;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                if (delay > TimeSpan.Zero)
+                {
+                    await Task.Delay(delay, this._timeProvider, cts.Token).ConfigureAwait(false);
+                }
+
+                if (cts.Token.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                Func<CancellationToken, Task>? restart = null;
+                var changed = false;
+                lock (this._sync)
+                {
+                    if (ReferenceEquals(this._untilCts, cts) && this._state == HostBlockState.StoppedBlocked)
+                    {
+                        this._untilCts = null;
+                        this._state = HostBlockState.None;
+                        this._activeBlock = null;
+                        this._shutdownAtUtc = null;
+                        restart = this._onUnblockedRestartAsync;
+                        changed = true;
+                    }
+                }
+
+                if (changed)
+                {
+                    this.StateChanged?.Invoke(this, HostBlockState.None);
+                }
+
+                if (restart is not null)
+                {
+                    await restart(CancellationToken.None).ConfigureAwait(false);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception ex)
+            {
+                this._logger?.LogError(ex, "HostBlockCoordinator Until-expiry task failed.");
+            }
+        });
     }
 }
