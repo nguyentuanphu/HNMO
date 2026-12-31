@@ -71,9 +71,22 @@ public partial class Index : IDisposable
 
     private string? _realOnlineMode;
 
-    private string? RealPortMapSummary => this._servers.Count > 0
-        ? $"{this._servers.Count(s => s.ServerState == ServerState.Started)}/{this._servers.Count} servers started"
-        : null;
+    private string? RealPortMapSummary
+    {
+        get
+        {
+            if (this._servers.Count <= 0)
+            {
+                return null;
+            }
+
+            var started = this._servers.Count(s => s.ServerState == ServerState.Started);
+            var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+            return isVi
+                ? $"{started}/{this._servers.Count} server đã khởi động"
+                : $"{started}/{this._servers.Count} servers started";
+        }
+    }
 
     private bool _showBannedWordsMigrationNotice;
 

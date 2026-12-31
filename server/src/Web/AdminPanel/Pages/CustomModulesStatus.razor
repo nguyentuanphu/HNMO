@@ -40,6 +40,11 @@
     </ul>
 </PageHelp>
 
+@if (!this.HubEnabled)
+{
+    <ReferralProgressCard HubEnabled="false" />
+}
+
 <div class="row g-3 mb-3" id="custom-modules-status-grid">
     @foreach (var mod in this.Modules)
     {

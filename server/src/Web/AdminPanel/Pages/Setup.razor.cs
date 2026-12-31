@@ -106,7 +106,8 @@ public partial class Setup
         {
             try
             {
-                var cookiesEnabled = await js.InvokeAsync<bool?>("eval", "Boolean(navigator && navigator.cookieEnabled)").ConfigureAwait(true);
+                await using var module = await js.InvokeAsync<IJSObjectReference>("import", "./_content/HNMO.Web.AdminPanel/js/setup-preflight.js").ConfigureAwait(true);
+                var cookiesEnabled = await module.InvokeAsync<bool?>("areCookiesEnabled").ConfigureAwait(true);
                 if (cookiesEnabled.HasValue)
                 {
                     this.ApplyCookiePreflightResult(cookiesEnabled.Value);
