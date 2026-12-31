@@ -65,11 +65,15 @@ test('A1: enterGame reloads with new hash when already on /index.html or /', asy
   }
 });
 
-test('A3/A4/A5: index.html has ladybug SVG on #hnmoBugButton, #switchCharacterButton, and aligned .hud rules', () => {
+test('A3/A4/A5: #hudTools gear drawer removed from index.html and actions moved into SysMenu', () => {
   const html = fs.readFileSync(path.join(webRoot, 'public/index.html'), 'utf8');
-  assert.match(html, /id="hnmoBugButton"[^>]*><svg\b/);
-  assert.doesNotMatch(html, /id="hnmoBugButton"[^>]*>!<\/button>/);
-  assert.match(html, /id="switchCharacterButton"/);
+  const menu = fs.readFileSync(path.join(webRoot, 'src/ui/menuWindows.ts'), 'utf8');
+  assert.doesNotMatch(html, /id="hudToolsToggle"/);
+  assert.doesNotMatch(html, /id="hnmoBugButton"/);
+  assert.doesNotMatch(html, /id="switchCharacterButton"/);
+  assert.match(menu, /btn_switch_character/);
+  assert.match(menu, /btn_language/);
+  assert.match(menu, /btn_report_bug/);
   assert.match(html, /--helper-bar-top/);
   assert.match(html, /--helper-bar-height/);
 });
