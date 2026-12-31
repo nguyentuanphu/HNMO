@@ -12,7 +12,9 @@ using Bunit;
 using HNMO.GameLogic.FunMode;
 using HNMO.GameLogic.ItemTrail;
 using HNMO.Integrity;
+using HNMO.Persistence.AdminAuth;
 using HNMO.Security.Core;
+using HNMO.Web.AdminPanel;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Pages;
 using HNMO.Web.AdminPanel.Services;
@@ -94,6 +96,7 @@ public sealed class QuirksAndFunAdminTests
             Message: "disabled");
         var disabledService = new QuirksAndFunAdminService(this._settingsPath, () => disabledPolicy, () => now);
         using var disabledCtx = new BunitContext();
+        disabledCtx.AddAuthorization().SetAuthorized("admin").SetRoles(AdminRoles.Administrator);
         disabledCtx.Services.AddSingleton<NavigationHistory>();
         disabledCtx.Services.AddSingleton(disabledService);
 
@@ -147,6 +150,7 @@ public sealed class QuirksAndFunAdminTests
             var enabledKey = string.Empty;
             var service = new QuirksAndFunAdminService(this._settingsPath, () => PolicyWith(enabledKey));
             using var ctx = new BunitContext();
+            ctx.AddAuthorization().SetAuthorized("admin").SetRoles(AdminRoles.Administrator);
             ctx.Services.AddSingleton<NavigationHistory>();
             ctx.Services.AddSingleton(service);
             string Text(string en, string vi) => language == "vi" ? vi : en;
@@ -180,6 +184,7 @@ public sealed class QuirksAndFunAdminTests
         {
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
             using var ctx = new BunitContext();
+            ctx.AddAuthorization().SetAuthorized("admin").SetRoles(AdminRoles.Administrator);
             ctx.Services.AddSingleton<NavigationHistory>();
             ctx.Services.AddSingleton(service);
 
@@ -217,7 +222,7 @@ public sealed class QuirksAndFunAdminTests
     {
         var service = new QuirksAndFunAdminService(this._settingsPath, () => PolicyWith(QuirksAndFunAdminService.S6S9QuirksHubKey));
         using var ctx = new BunitContext();
-        ctx.AddAuthorization().SetAuthorized("admin").SetRoles(AdminPolicies.Administrator);
+        ctx.AddAuthorization().SetAuthorized("admin").SetRoles(AdminRoles.Administrator);
         ctx.Services.AddSingleton<NavigationHistory>();
         ctx.Services.AddSingleton(service);
 
@@ -239,7 +244,7 @@ public sealed class QuirksAndFunAdminTests
     {
         var service = new QuirksAndFunAdminService(this._settingsPath, () => PolicyWith(QuirksAndFunAdminService.FunLuckyHubKey));
         using var ctx = new BunitContext();
-        ctx.AddAuthorization().SetAuthorized("admin").SetRoles(AdminPolicies.Administrator);
+        ctx.AddAuthorization().SetAuthorized("admin").SetRoles(AdminRoles.Administrator);
         ctx.Services.AddSingleton<NavigationHistory>();
         ctx.Services.AddSingleton(service);
 
@@ -284,7 +289,7 @@ public sealed class QuirksAndFunAdminTests
         });
 
         using var ctx = new BunitContext();
-        ctx.AddAuthorization().SetAuthorized("admin").SetRoles(AdminPolicies.Administrator);
+        ctx.AddAuthorization().SetAuthorized("admin").SetRoles(AdminRoles.Administrator);
         ctx.Services.AddSingleton<NavigationHistory>();
         ctx.Services.AddSingleton(service);
 
@@ -337,6 +342,54 @@ public sealed class QuirksAndFunAdminTests
             Assert.That(hostDefaults.LanDiscoveryEnabled, Is.True);
             Assert.That(hostDefaults.HubDirectoryPublicListing, Is.False);
         });
+    }
+
+    /// <summary>Verifies real DI registration saves to QuirksAndFunSettingsStore.DefaultFileName and is read back by QuirksAndFunSettingsStore.</summary>
+    [Test]
+    public void RealServiceRegistration_SavesOnPage_AndReadsThroughQuirksAndFunSettingsStore()
+    {
+        var hostSettingsService = new HostSettingsService(this._tempDir);
+        using var ctx = new BunitContext();
+        ctx.AddAuthorization().SetAuthorized("admin").SetRoles(AdminRoles.Administrator);
+        ctx.Services.AddSingleton<NavigationHistory>();
+        ctx.Services.AddSingleton<IHostSettingsService>(hostSettingsService);
+        ctx.Services.AddAdminPanel110Services();
+
+        var cut = ctx.Render<Classic097dQuirks>(p => p.Add(x => x.IsClassicRealm, true));
+        cut.Find("#c97-muhelper").Change(true);
+        cut.Find("#c97-save-btn").Click();
+
+        Assert.That(cut.Find("#c97-live-apply-toast"), Is.Not.Null);
+        var saveDir = Path.GetDirectoryName(Path.GetFullPath(hostSettingsService.SettingsFilePath))!;
+        var expectedPath = Path.Combine(saveDir, HNMO.GameLogic.LiveReload.QuirksAndFunSettingsStore.DefaultFileName);
+        var storeDoc = HNMO.GameLogic.LiveReload.QuirksAndFunSettingsStore.Load(expectedPath);
+        Assert.That(storeDoc.ClassicQuirks.ClassicAllowMuHelperAutoPlay, Is.True);
+    }
+
+    /// <summary>Verifies FunLuckyMode recognizes AdminRoles.Administrator without test override and PublicItemTrail OFF does not resurrect stale local ON.</summary>
+    [Test]
+    public void FunLuckyMode_RealAdminRoleCanPurge_AndPublicItemTrailOffDoesNotRevertToStaleLocal()
+    {
+        var trailStore = new InMemoryPublicItemTrailConfigStore();
+        var service = new QuirksAndFunAdminService(this._settingsPath, () => PolicyWith(QuirksAndFunAdminService.FunLuckyHubKey), publicItemTrailStore: trailStore);
+
+        // Save Enabled=true locally, then disable in shared store with default retention.
+        service.TrySavePublicItemTrail(new QuirksAndFunAdminService.PublicItemTrailConfig { Enabled = true, MaskCharacterNames = false, RetentionDays = 7 }, "s6", false, out _);
+        trailStore.SetSeasonConfig("s6", new PublicItemTrailSeasonConfig { Enabled = false, MaskCharacterNames = false, RetentionDays = 7 });
+        Assert.That(service.LoadPublicItemTrailConfig("s6").Enabled, Is.False);
+
+        using var ctx = new BunitContext();
+        ctx.AddAuthorization().SetAuthorized("admin").SetRoles(AdminRoles.Administrator);
+        ctx.Services.AddSingleton<NavigationHistory>();
+        ctx.Services.AddSingleton(service);
+
+        var cut = ctx.Render<FunLuckyMode>(p => p
+            .Add(x => x.SeasonCode, "s6")
+            .Add(x => x.PurgeCallback, () => 2));
+        cut.Find("#fld-purge-confirm-input").Change("PURGE");
+        cut.Find("#fld-purge-btn").Click();
+
+        Assert.That(cut.Find("#fld-purge-toast").TextContent, Does.Contain("2"));
     }
 
     private static EffectiveFeaturePolicyState PolicyWith(string featureKey)

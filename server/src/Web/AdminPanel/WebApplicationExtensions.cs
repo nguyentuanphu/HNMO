@@ -91,12 +91,6 @@ public static class WebApplicationExtensions
         services.TryAddSingleton(_ => EngagementAdminSettingsService.CreateDefault());
         services.TryAddSingleton(_ => CrossHostArenaOptInService.CreateDefault());
         services.TryAddSingleton(_ => CustomServerBrandingService.CreateDefault());
-        services.TryAddSingleton<HNMO.GameLogic.FunMode.FunClonePurgeService>();
-        services.TryAddSingleton(sp => QuirksAndFunAdminService.CreateDefault(
-            sp.GetService<HNMO.GameLogic.ItemTrail.IPublicItemTrailConfigStore>(),
-            sp.GetService<HNMO.GameLogic.FunMode.FunClonePurgeService>()));
-        services.TryAddSingleton(_ => HubBrainLaunchpadService.CreateDefault());
-        services.TryAddSingleton(_ => MapStudioLaunchpadService.CreateDefault());
         services.TryAddSingleton<IPendingRestartCoordinator>(_ => new PendingRestartCoordinator());
 
         services.AddAdminPanelAuth(builder.Configuration);
@@ -299,7 +293,9 @@ public static class WebApplicationExtensions
             var saveDir = ResolveSaveDirectory(sp);
             return new QuirksAndFunAdminService(
                 Path.Combine(saveDir, HNMO.GameLogic.LiveReload.QuirksAndFunSettingsStore.DefaultFileName),
-                () => HNMO.GameLogic.DeveloperHub.EvaluateFeaturePolicy());
+                () => HNMO.GameLogic.DeveloperHub.EvaluateFeaturePolicy(),
+                publicItemTrailStore: sp.GetService<HNMO.GameLogic.ItemTrail.IPublicItemTrailConfigStore>(),
+                purgeService: sp.GetService<HNMO.GameLogic.FunMode.FunClonePurgeService>());
         });
         services.TryAddSingleton(sp =>
         {

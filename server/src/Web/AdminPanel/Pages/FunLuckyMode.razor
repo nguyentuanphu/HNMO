@@ -81,6 +81,7 @@
                         <div class="form-check form-switch mt-2">
                             <input class="form-check-input" type="checkbox" id="fld-vault-ritual" @bind="cfg.NostalgicVaultChaosRitualEnabled" />
                             <label class="form-check-label" for="fld-vault-ritual">@L("Nostalgic Vault / Chaos <= 2s Ritual", "Nghi thức Rương / Chaos <= 2 giây hoài niệm")</label>
+                            @Help("nostalgicVaultChaosRitualEnabled")
                         </div>
                     </div>
                     <div class="col-md-6">
@@ -96,7 +97,7 @@
         </div>
 
         <div class="card mb-3 border-danger" id="fld-purge-card">
-            <div class="card-header text-bg-danger"><strong>@L("Purge all Fun-Clone items (Administrator)", "Xóa toàn bộ vật phẩm Fun-Clone (Administrator)")</strong></div>
+            <div class="card-header text-bg-danger d-flex align-items-center gap-2"><strong>@L("Purge all Fun-Clone items (Administrator)", "Xóa toàn bộ vật phẩm Fun-Clone (Administrator)")</strong> @Help("purgeFunClones")</div>
             <div class="card-body">
                 <p class="small mb-2">@L("Deletes strictly [Fun/Clone] items across inventories, vaults, and active sessions. Normal player items stay 100% untouched. Type PURGE to confirm.", "Chỉ xóa đúng các vật phẩm mang nhãn [Vui/Bản sao] trong túi đồ, rương và phiên đang chơi. Đồ bình thường giữ nguyên 100%. Nhập PURGE để xác nhận.")</p>
                 <div class="d-flex gap-2 align-items-center">
@@ -176,8 +177,8 @@
             if (authProvider is not null)
             {
                 var authState = await authProvider.GetAuthenticationStateAsync().ConfigureAwait(true);
-                this._effectiveAdmin = authState.User.IsInRole(AdminPolicies.Administrator)
-                    || authState.User.HasClaim("role", AdminPolicies.Administrator);
+                this._effectiveAdmin = authState.User.IsInRole(HNMO.Persistence.AdminAuth.AdminRoles.Administrator)
+                    || authState.User.HasClaim("role", HNMO.Persistence.AdminAuth.AdminRoles.Administrator);
             }
         }
 

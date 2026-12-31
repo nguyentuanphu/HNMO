@@ -63,7 +63,7 @@ public sealed class QuirksAndFunAdminService
         FunClonePurgeService? purgeService = null)
     {
         this._settingsFilePath = string.IsNullOrWhiteSpace(settingsFilePath)
-            ? Path.Combine("save", "quirks-and-fun-settings.json")
+            ? HNMO.GameLogic.LiveReload.QuirksAndFunSettingsStore.ResolveDefaultSettingsPath()
             : settingsFilePath;
         this._policyProvider = policyProvider ?? new Func<EffectiveFeaturePolicyState?>(() => HubFeatureGate.Default.CurrentPolicy);
         this._clock = clock ?? (() => DateTimeOffset.UtcNow);
@@ -388,17 +388,12 @@ public sealed class QuirksAndFunAdminService
         }
 
         var shared = this._publicItemTrailStore.GetSeasonConfig(seasonCode);
-        if (shared.Enabled || shared.MaskCharacterNames || shared.RetentionDays != PublicItemTrailWriter.DefaultRetentionDays)
+        return new PublicItemTrailConfig
         {
-            return new PublicItemTrailConfig
-            {
-                Enabled = shared.Enabled,
-                MaskCharacterNames = shared.MaskCharacterNames,
-                RetentionDays = shared.RetentionDays,
-            };
-        }
-
-        return local;
+            Enabled = shared.Enabled,
+            MaskCharacterNames = shared.MaskCharacterNames,
+            RetentionDays = shared.RetentionDays,
+        };
     }
 
     /// <summary>Executes Administrator-guarded 1-click purge of all <c>FunCloneTag</c> items.</summary>
@@ -440,16 +435,12 @@ public sealed class QuirksAndFunAdminService
         {
             purgedCount = purgeCallback();
         }
-        else if (this._purgeService is not null)
+        else
         {
-            var result = this._purgeService.PurgeAllFunClones(
-                seasonCode,
-                isAdministrator,
-                confirmed: true,
-                confirmationText,
-                "AdminPanel",
-                Array.Empty<IList<Item>>());
-            purgedCount = result.PurgedCount;
+            error = isVi
+                ? "Chưa kết nối trình dọn vật phẩm trực tiếp ở đây."
+                : "Live item purge is not connected here yet.";
+            return false;
         }
         var state = this.LoadState();
         this.AppendAudit(state, "PurgeFunCloneItems", seasonCode, $"Purged {purgedCount} [Fun/Clone] items");

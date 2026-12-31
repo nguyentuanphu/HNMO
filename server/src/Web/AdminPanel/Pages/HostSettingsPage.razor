@@ -376,24 +376,6 @@ else
 
 @if (this.IsHostComputer)
 {
-    <section class="card mb-3" id="settings-launcher-discovery" aria-labelledby="settings-launcher-discovery-title">
-        <div class="card-header fw-bold" id="settings-launcher-discovery-title">@L("Launcher Discovery & Public Directory", "Tìm kiếm LAN & Danh bạ Công khai")</div>
-        <div class="card-body">
-            <div class="form-check form-switch mb-2">
-                <input class="form-check-input" type="checkbox" id="host-settings-lan-discovery" @bind="this._settings.LanDiscoveryEnabled" />
-                <label class="form-check-label" for="host-settings-lan-discovery">
-                    @L("Enable LAN Auto-Discovery (UDP 44409)", "Bật tự động tìm server qua mạng LAN (UDP 44409)")
-                </label>
-            </div>
-            <div class="form-check form-switch mb-0">
-                <input class="form-check-input" type="checkbox" id="host-settings-hub-directory" @bind="this._settings.HubDirectoryPublicListing" />
-                <label class="form-check-label" for="host-settings-hub-directory">
-                    @L("List server in Hub Public Directory (opt-in, off by default)", "Hiển thị server trong Danh bạ Công khai Hub (tự nguyện, mặc định tắt)")
-                </label>
-            </div>
-        </div>
-    </section>
-
     <section class="card mb-3" id="settings-paused-features" aria-labelledby="settings-paused-features-title">
         <div class="card-header fw-bold" id="settings-paused-features-title">@L("Paused features", "Tính năng đang tạm dừng")</div>
         <div class="card-body">

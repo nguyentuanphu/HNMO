@@ -34,9 +34,21 @@ public sealed class HubBrainLaunchpadService
     public HubBrainLaunchpadService(string? settingsFilePath = null, Func<DateTimeOffset>? clock = null)
     {
         this._settingsFilePath = string.IsNullOrWhiteSpace(settingsFilePath)
-            ? Path.Combine("save", "hub-brain-settings.json")
+            ? ResolveDefaultPath()
             : settingsFilePath;
         this._clock = clock ?? (() => DateTimeOffset.UtcNow);
+    }
+
+    private static string ResolveDefaultPath()
+    {
+        var stateFile = HNMO.GameLogic.DeveloperHub.StateFile;
+        var directory = !string.IsNullOrWhiteSpace(stateFile) ? Path.GetDirectoryName(stateFile) : null;
+        if (string.IsNullOrWhiteSpace(directory))
+        {
+            directory = Path.Combine(AppContext.BaseDirectory, "save");
+        }
+
+        return Path.Combine(directory, "hub-brain-settings.json");
     }
 
     /// <summary>Creates the default singleton instance for DI.</summary>

@@ -45,10 +45,22 @@ public sealed class MapStudioLaunchpadService
         Func<DateTimeOffset>? clock = null)
     {
         this._statusFilePath = string.IsNullOrWhiteSpace(statusFilePath)
-            ? Path.Combine("save", "map-studio-status.json")
+            ? ResolveDefaultPath()
             : statusFilePath;
         this._policyProvider = policyProvider ?? new Func<EffectiveFeaturePolicyState?>(() => HubFeatureGate.Default.CurrentPolicy);
         this._clock = clock ?? (() => DateTimeOffset.UtcNow);
+    }
+
+    private static string ResolveDefaultPath()
+    {
+        var stateFile = DeveloperHub.StateFile;
+        var directory = !string.IsNullOrWhiteSpace(stateFile) ? Path.GetDirectoryName(stateFile) : null;
+        if (string.IsNullOrWhiteSpace(directory))
+        {
+            directory = Path.Combine(AppContext.BaseDirectory, "save");
+        }
+
+        return Path.Combine(directory, "map-studio-status.json");
     }
 
     /// <summary>Creates the default singleton instance for DI.</summary>
