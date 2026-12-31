@@ -5,8 +5,17 @@ import {
   getAutoPlayV2Labels,
   isAdvancedTabOpen,
   resolveAutoPlayPalette,
+  resolveSkillIconStyle,
   visibleTabs,
 } from '../public/js/ui/autoPlayWindowV2.js';
+
+test('autoPlayWindowV2: resolveSkillIconStyle maps real MU skill atlas sprites cleanly', () => {
+  const s = resolveSkillIconStyle('skill-icon-skill2-lit-1-8');
+  assert.ok(s && s.includes('/data/Interface/newui_skill2.jpg'));
+  assert.ok(s.includes('background-position:-42px -470px'));
+  assert.equal(resolveSkillIconStyle(''), null);
+  assert.equal(resolveSkillIconStyle('unknown'), null);
+});
 
 test('autoPlayWindowV2: approved palettes match auto-play.html for s6, s9, classic, arena', () => {
   assert.equal(resolveAutoPlayPalette('s6').acc, '#6db7ee');

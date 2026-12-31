@@ -292,6 +292,27 @@ export interface AutoPlayV2CombatSkillSlot {
   label: string;
   skillId: number;
   iconUrl: string | null;
+  spriteName?: string;
+}
+
+const SKILL_ATLAS_FILES: Record<string, string> = {
+  skill: '/data/Interface/newui_skill.jpg',
+  skill2: '/data/Interface/newui_skill2.jpg',
+  skill3: '/data/Interface/newui_skill3.jpg',
+  command: '/data/Interface/newui_command.jpg',
+};
+
+/** Maps a skillIconSprite() name into a real MU atlas inline style preserving 20:28 aspect ratio. */
+export function resolveSkillIconStyle(spriteName: string | undefined): string | null {
+  if (!spriteName) return null;
+  const match = /^skill-icon-(skill|skill2|skill3|command)-(lit|grey)-(\d+)-(\d+)$/.exec(spriteName);
+  if (!match) return null;
+  const url = SKILL_ATLAS_FILES[match[1]!];
+  if (!url) return null;
+  const col = Number(match[3]);
+  const row = Number(match[4]);
+  const scale = 2.1; // 20x28 -> 42x59 inside 64x64 box
+  return `display:block;width:${Math.round(20 * scale)}px;height:${Math.round(28 * scale)}px;background-image:url('${url}');background-repeat:no-repeat;background-size:${Math.round(256 * scale)}px ${Math.round(256 * scale)}px;background-position:-${Math.round(col * 20 * scale)}px -${Math.round(row * 28 * scale)}px;image-rendering:pixelated;`;
 }
 
 export interface AutoPlayWindowV2Options {
@@ -554,12 +575,19 @@ export class AutoPlayWindowV2 {
         <div>
           <h2>${esc(L.combat.skillsHeading)}</h2>
           <div class="ap2-sk">
-            ${slots.slice(0, 4).map((slot) => `
+            ${slots.slice(0, 4).map((slot) => {
+              const spriteStyle = resolveSkillIconStyle(slot.spriteName);
+              const inner = slot.iconUrl
+                ? `<img src="${esc(slot.iconUrl)}" alt="">`
+                : spriteStyle
+                  ? `<span style="${spriteStyle}"></span>`
+                  : '+';
+              return `
               <button type="button" class="ap2-sk-item" data-skill-slot="${slot.slotIndex}">
-                <span class="ap2-sk-box">${slot.iconUrl ? `<img src="${esc(slot.iconUrl)}" alt="">` : '+'}</span>
+                <span class="ap2-sk-box">${inner}</span>
                 ${esc(slot.label)}
-              </button>
-            `).join('')}
+              </button>`;
+            }).join('')}
           </div>
           ${canAutoPick ? `<button type="button" class="ap2-btn" id="ap2-autopick" style="margin-top:8px;">${esc(L.combat.autoPickBest)}</button>` : ''}
         </div>

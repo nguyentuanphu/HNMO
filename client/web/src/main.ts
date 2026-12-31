@@ -43,7 +43,7 @@ import { PerfReportWindow } from './ui/perfReportWindow.js';
 import { applyPixelRatio, frameDue, isBatterySaver, performanceFlags, type HudMode } from './render/quality.js';
 import { Talismans } from './game/talismans.js';
 import { findItemReverse, HOTKEY_LETTERS, isHighValue, jewelApplies, isSellingBan, ItemHotkeys, ItemUser, itemTypesInUseOrder, rightClickBagItem } from './game/itemUse.js';
-import { loadSkillData, masterSkillToBaseSkill, forgetServerSkillRequirements, parseServerCooldownsPacket, readServerSkillRequirements, skillCooldowns, skillEffectOf, SkillList, skillInfo, skillRequirementsMet, skillUsableWithEquipment } from './game/skills.js';
+import { loadSkillData, masterSkillToBaseSkill, forgetServerSkillRequirements, parseServerCooldownsPacket, readServerSkillRequirements, skillCooldowns, skillEffectOf, skillIconSprite, SkillList, skillInfo, skillRequirementsMet, skillUsableWithEquipment } from './game/skills.js';
 import { skillTooltipLines } from './game/skillTooltip.js';
 import { isRepairedWithAll, loadItemValueData, repairAllCost } from './game/itemValue.js';
 import { CharacterWindow } from './ui/characterWindow.js';
@@ -3230,7 +3230,13 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       const vi = currentLanguage() === 'vi';
       const labels = vi ? ['Đánh chính', 'Kỹ năng 1', 'Kỹ năng 2', 'Hỗ trợ'] : ['Main', 'Skill 1', 'Skill 2', 'Buff'];
       const ids = [autoPlayConfig.skills[0] ?? 0, autoPlayConfig.skills[1] ?? 0, autoPlayConfig.skills[2] ?? 0, autoPlayConfig.buffs[0] ?? 0];
-      return labels.map((label, slotIndex) => ({ slotIndex, label, skillId: ids[slotIndex], iconUrl: null }));
+      return labels.map((label, slotIndex) => ({
+        slotIndex,
+        label,
+        skillId: ids[slotIndex],
+        iconUrl: null,
+        spriteName: ids[slotIndex] > 0 ? skillIconSprite(ids[slotIndex], true) : '',
+      }));
     },
     showPetOption: () => character.classIndex === 4,
     canAutoPickSkills: () => true,
