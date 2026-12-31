@@ -17,7 +17,8 @@ test('the map music plays and the sound button mutes it', async ({ page }) => {
   await expect.poll(music, { timeout: 60_000 }).toMatch(/main_theme|pub/i);
   await page.keyboard.press('Escape');
   await page.locator('.rml-sys_menu #btn_option').click();
-  const muteRow = page.locator('.rml-option_window').getByText('Mute all sound').locator('..');
+  await page.locator('.rml-option_window .option-tab-btn').nth(2).click();
+  const muteRow = page.locator('.rml-option_window #hnmo_mute');
   await expect(muteRow).toBeVisible({ timeout: 30_000 });
   await muteRow.click();
   await expect.poll(() => page.evaluate(async () => {
