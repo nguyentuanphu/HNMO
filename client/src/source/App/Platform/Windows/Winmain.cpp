@@ -12,6 +12,7 @@
 #include "App/Platform/ClientMain.h"
 #include "App/Control/DrawPurityCheck.h"
 #include "App/StartupCrashGuard.h"
+#include "Diagnostics/CrashTelemetryHandoff.h"
 #include "App/StartupErrorText.h"
 #include "App/StartupDiagnostics.h"
 #include "Core/Utilities/DrawSpawnCheck.h"
@@ -2159,6 +2160,7 @@ bool StartClient(char* szCmdLine)
             const std::string combined = std::string(kind) + ": " + std::string(detail);
             if (kind == "crt_invalid_parameter")
             {
+                Diagnostics::GlobalCrashTelemetryHandoff().RecordCrashHandoff(0xC0000409u, phase, combined);
                 g_ErrorReport.Write(L"> %hs in [%hs]\r\n", combined.c_str(), std::string(phase).c_str());
                 if (const auto logger = mu::log::Get("core"))
                 {
@@ -2166,6 +2168,7 @@ bool StartClient(char* szCmdLine)
                 }
                 return;
             }
+            Diagnostics::GlobalCrashTelemetryHandoff().RecordCrashHandoff(0xC0000409u, phase, combined);
             ReportClientStartupFailure(phase, combined);
         });
     g_teardown.Push([] { App::UninstallStartupCrashHandlers(); });
@@ -2214,6 +2217,21 @@ bool StartClient(char* szCmdLine)
     }
 
     WriteStartupDiagnostics(Core::Build::ResolveDisplayVersion(lpszExeVersion), wVersion);
+    {
+        const std::filesystem::path telemetryDir =
+            !cwdResult.resolvedDir.empty() ? cwdResult.resolvedDir : cwdResult.executableDir;
+        Diagnostics::GlobalCrashTelemetryHandoff().Configure(
+            telemetryDir,
+            Core::Text::ToUtf8(Core::Build::ResolveDisplayVersion(lpszExeVersion)));
+        const auto seal = Diagnostics::VerifyRunningExecutableCopyrightSeal(
+            &Diagnostics::GlobalCrashTelemetryHandoff());
+        if (!seal.ok)
+        {
+            g_ErrorReport.Write(L"> Copyright seal verification failed: %hs\r\n", seal.code.c_str());
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "HNMO", seal.message.c_str(), nullptr);
+            return false;
+        }
+    }
     {
         const std::filesystem::path exeDir =
             !cwdResult.executableDir.empty() ? cwdResult.executableDir : cwdResult.resolvedDir;
