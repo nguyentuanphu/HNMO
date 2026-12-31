@@ -177,7 +177,7 @@ internal sealed class PlayerExperience
     /// </summary>
     /// <param name="isMasterExperience">If set to <c>true</c>, master experience is gained.</param>
     /// <returns><c>True</c>, if the player can gain experience at all; Otherwise, <c>false</c>.</returns>
-    private bool TryGetExperienceKind(out bool isMasterExperience)
+    public bool TryGetExperienceKind(out bool isMasterExperience)
     {
         isMasterExperience = false;
         if (this._player.SelectedCharacter?.CharacterClass is not { } characterClass

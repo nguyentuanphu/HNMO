@@ -391,8 +391,26 @@ public partial class VaultChaosRewards : ComponentBase
     }
 
     // After a save only the saved part is read again: the other parts can hold changes which aren't saved yet.
-    private Task SaveChaosAsync() =>
-        this.SavePlugInAsync(this._chaosEdit, this._chaosConfig, this._chaosConfig.Enabled, this.LoadChaosAsync, L("Saved Chaos Machine rates.", "Đã lưu tỉ lệ Máy Chaos."));
+    private Task SaveChaosAsync()
+    {
+        var validation = GameplayBalanceConfigValidator.ValidateChaosRates(this._chaosConfig);
+        if (!validation.IsValid)
+        {
+            var firstError = validation.Issues.First(i => i.Severity == BalanceValidationSeverity.Error);
+            var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+            this.ToastService.ShowError(isVi ? firstError.MessageVi : firstError.MessageEn);
+            return Task.CompletedTask;
+        }
+
+        if (validation.HasWarnings)
+        {
+            var firstWarning = validation.Issues.First(i => i.Severity == BalanceValidationSeverity.Warning);
+            var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+            this.ToastService.ShowWarning(isVi ? firstWarning.MessageVi : firstWarning.MessageEn);
+        }
+
+        return this.SavePlugInAsync(this._chaosEdit, this._chaosConfig, this._chaosConfig.Enabled, this.LoadChaosAsync, L("Saved Chaos Machine rates.", "Đã lưu tỉ lệ Máy Chaos."));
+    }
 
     private Task SaveVaultAsync() =>
         this.SavePlugInAsync(this._vaultEdit, this._vaultConfig, this._vaultConfig.Enabled, this.LoadVaultAsync, L("Saved multi-vault settings.", "Đã lưu cài đặt nhiều rương."));
