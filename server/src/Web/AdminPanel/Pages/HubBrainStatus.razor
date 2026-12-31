@@ -1,5 +1,7 @@
 @page "/hub-brain"
 @using System.Globalization
+@using HNMO.DataModel.Configuration
+@using HNMO.Persistence
 @using HNMO.Web.AdminPanel.Services
 @using Microsoft.Extensions.DependencyInjection
 @inject IServiceProvider ServiceProvider
@@ -121,6 +123,64 @@
                 </button>
             </div>
         </section>
+
+        @if (this._presetsHubEnabled)
+        {
+            <section class="card mt-3" id="hub-brain-presets-card">
+                <div class="card-header d-flex align-items-center justify-content-between">
+                    <strong>@L("Hub Preset Library", "Thư viện Preset Hub")</strong>
+                    @if (this._presetRollback is not null)
+                    {
+                        <button type="button" class="btn btn-outline-warning btn-sm" id="hub-brain-preset-rollback-btn" @onclick="this.RollbackPresetAsync">
+                            @L("Go back (Restore previous)", "Quay lại (Khôi phục cũ)")
+                        </button>
+                    }
+                </div>
+                <div class="card-body">
+                    @if (this._presetsHubTimeout)
+                    {
+                        <div class="alert alert-warning py-2 mb-2" id="hub-brain-presets-timeout" role="status">
+                            @L("The Hub did not answer.", "Hub không phản hồi.")
+                        </div>
+                    }
+                    @if (this._presetStatusMessage is not null)
+                    {
+                        <div class="alert alert-info py-2 mb-2" id="hub-brain-preset-status" role="status">
+                            @this._presetStatusMessage
+                        </div>
+                    }
+                    @if (this._presets.Count == 0 && !this._presetsHubTimeout)
+                    {
+                        <p class="small text-body-secondary mb-0" id="hub-brain-presets-empty">
+                            @L("No Hub presets available.", "Chưa có preset nào từ Hub.")
+                        </p>
+                    }
+                    else if (this._presets.Count > 0)
+                    {
+                        <ul class="list-group list-group-flush" id="hub-brain-presets-list">
+                            @foreach (var preset in this._presets)
+                            {
+                                <li class="list-group-item d-flex align-items-center justify-content-between px-0">
+                                    <div>
+                                        <strong>@L(preset.TitleEn, preset.TitleVi)</strong>
+                                        @if (!string.IsNullOrWhiteSpace(preset.Realm))
+                                        {
+                                            <span class="badge text-bg-secondary ms-2">@preset.Realm</span>
+                                        }
+                                    </div>
+                                    <button type="button"
+                                            class="btn btn-outline-primary btn-sm"
+                                            id="@($"hub-brain-preset-apply-{preset.Slug}")"
+                                            @onclick="() => this.ApplyPresetAsync(preset)">
+                                        @L("Apply", "Áp dụng")
+                                    </button>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </div>
+            </section>
+        }
     </div>
 }
 
@@ -130,6 +190,11 @@
     private HubBrainLaunchpadService.HubBrainHostSettings _baseline = new();
     private HubBrainLaunchpadService.QuickDiagnoseResult? _diagnoseResult;
     private bool _saved;
+    private bool _presetsHubEnabled;
+    private bool _presetsHubTimeout;
+    private IReadOnlyList<HubBrainSyncClient.HubPresetEntry> _presets = [];
+    private HubBrainSyncClient.HubPresetRollbackSnapshot? _presetRollback;
+    private string? _presetStatusMessage;
 
     /// <summary>Optional callback invoked when clicking Quick Diagnose.</summary>
     [Parameter]
@@ -141,15 +206,90 @@
         || !string.Equals(s.ReputationFeedMode, this._baseline.ReputationFeedMode, StringComparison.Ordinal));
 
     /// <inheritdoc />
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
-        base.OnInitialized();
+        await base.OnInitializedAsync().ConfigureAwait(false);
         this._service = this.ServiceProvider.GetService<HubBrainLaunchpadService>();
         if (this._service is not null)
         {
             this._settings = this._service.LoadSettings();
             this._baseline = Clone(this._settings);
         }
+
+        var syncClient = this.ServiceProvider.GetService<HubBrainSyncClient>();
+        if (syncClient is not null)
+        {
+            syncClient.RefreshSwitchesFromPolicy();
+            if (syncClient.IsEnabled(HubBrainPackKind.PresetPack))
+            {
+                this._presetsHubEnabled = true;
+                var loaded = await syncClient.FetchPresetsAsync().ConfigureAwait(false);
+                if (loaded is null)
+                {
+                    this._presetsHubTimeout = true;
+                }
+                else
+                {
+                    this._presets = loaded;
+                }
+            }
+        }
+    }
+
+    private async Task ApplyPresetAsync(HubBrainSyncClient.HubPresetEntry preset)
+    {
+        var dataSource = this.ServiceProvider.GetService<IDataSource<GameConfiguration>>();
+        if (dataSource is null)
+        {
+            this._presetStatusMessage = L("Game configuration store is unavailable.", "Không tìm thấy cấu hình game.");
+            return;
+        }
+
+        var config = await dataSource.GetOwnerAsync(Guid.Empty).ConfigureAwait(false);
+        if (config is null)
+        {
+            this._presetStatusMessage = L("Game configuration could not be loaded.", "Không thể tải cấu hình game.");
+            return;
+        }
+
+        this._presetRollback ??= HubBrainSyncClient.ApplyPresetToConfiguration(config, preset);
+        if (this._presetRollback.PresetSlug != preset.Slug)
+        {
+            // Keep the original pre-preset values when switching between presets so Go back restores the initial state.
+            _ = HubBrainSyncClient.ApplyPresetToConfiguration(config, preset);
+        }
+
+        var dbContext = await dataSource.GetContextAsync().ConfigureAwait(false);
+        await dbContext.SaveChangesAsync().ConfigureAwait(false);
+        this._presetStatusMessage = L(
+            $"Applied preset '{preset.TitleEn}'. You can go back to restore your previous settings.",
+            $"Đã áp dụng preset '{preset.TitleVi}'. Bạn có thể bấm Quay lại để khôi phục cài đặt cũ.");
+    }
+
+    private async Task RollbackPresetAsync()
+    {
+        if (this._presetRollback is null)
+        {
+            return;
+        }
+
+        var dataSource = this.ServiceProvider.GetService<IDataSource<GameConfiguration>>();
+        if (dataSource is null)
+        {
+            return;
+        }
+
+        var config = await dataSource.GetOwnerAsync(Guid.Empty).ConfigureAwait(false);
+        if (config is null)
+        {
+            return;
+        }
+
+        HubBrainSyncClient.RollbackPresetOnConfiguration(config, this._presetRollback);
+        var dbContext = await dataSource.GetContextAsync().ConfigureAwait(false);
+        await dbContext.SaveChangesAsync().ConfigureAwait(false);
+        this._presetRollback = null;
+        this._presetStatusMessage = L("Restored previous settings.", "Đã khôi phục cài đặt cũ.");
     }
 
     private void RunDiagnose()
