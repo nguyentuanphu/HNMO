@@ -1,6 +1,7 @@
 // The web client: log in through the relay and play on the HNMO server. Left-click walks, right-drag turns the camera, the wheel zooms.
 
 import { SpeechBalloons } from './game/speechBalloons.js';
+import { mountDevQaPanel, resolveDevQaGateInput } from './devqa/devQaPanelView.js';
 import { getMissingAssetCount, getMissingAssets, type MissingAssetEntry } from './render/missingAssets.js';
 import { setHostTimeZone } from './hostTimeZone.js';
 import { currentLanguage, hasSavedLanguage, initLanguage, localText, onLanguageChange, savedLanguage, setLanguage, translate, welcomeMapMessage, type Language } from './i18n.js';
@@ -3629,6 +3630,14 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   const talkBeforeGuide = online.onTalk;
   online.onTalk = (npc) => { talkBeforeGuide?.(npc); if (onboarding.isOpen) onboarding.close(); };
   window.addEventListener('hnmo-onboarding-open', () => onboarding.open());
+  // Lease-gated Dev/QA Bot Studio panel (F9). Strictly fail-closed: renders zero DOM
+  // and leaves F9 inert unless a verified HNMO-DEV-QA-LEASE-V1 lease is supplied.
+  const devQaPanel = mountDevQaPanel({
+    gateInput: resolveDevQaGateInput((globalThis as unknown as { __hnmoDevQaLeaseGate?: unknown }).__hnmoDevQaLeaseGate),
+    locale: () => currentLanguage() === 'vi' ? 'vi' : 'en',
+    isTyping: (event) => isImeComposing(event) || isTyping(event),
+  });
+  onLanguageChange(() => devQaPanel.refresh());
   window.addEventListener('keydown', (event) => {
     if (isImeComposing(event) || isTyping(event)) return;
     if (!realmFeatures().muHelper) return;
