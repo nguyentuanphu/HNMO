@@ -64,6 +64,8 @@ public:
         std::function<bool()> isBagFull;
         std::function<void(int)> usePotionSlot;
         std::function<bool()> warpToTown;
+        std::function<int()> currentMap;
+        std::function<void(int, int)> walkTo;
         std::function<void(const std::wstring&)> onAlert;
     };
 
@@ -90,6 +92,10 @@ private:
     void EmitAlert(const std::wstring& en, const std::wstring& vi);
     bool CheckLowHpRetreat();
     void CheckBagFullAlert();
+    void StepPatrol();
+    bool HasMonsterWithinRange(int iRange);
+    int GetCurrentMapId() const;
+    static bool IsBossMonster(const CHARACTER* pTarget);
     int Attack();
     int RepairEquipments();
     int Regroup();
@@ -152,6 +158,8 @@ private:
     bool m_bWasDead = false;
     bool m_bBagFullAlerted = false;
     bool m_bSdUnsupportedAlerted = false;
+    std::chrono::steady_clock::time_point m_lastMonsterSeenAt{};
+    std::size_t m_patrolIndex = 0;
     HnmoTestHooks m_testHooks;
     bool SelectAttackTarget();
     GameLogic::Automation::SkillResult CastSkill(ActionSkillType skill, bool targetRequired, int target);

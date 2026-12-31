@@ -638,3 +638,166 @@ TEST_CASE("HnmoState alertOnDeath and alertOnBagFull emit once per event [helper
     fixture.Tick();
     CHECK(alerts.size() == 2);
 }
+
+TEST_CASE("HnmoState targetPriority AggroFirst and LowestHp select expected targets [helper_actions]")
+{
+    HnmoPartAStateGuard stateGuard;
+    auto pol = MUHelper::HnmoState().Policy();
+    pol.targetPriority.allowed = true;
+    MUHelper::HnmoState().SetPolicyForTesting(pol);
+
+    HelperActionFixture fixture;
+    auto& nearTarget = fixture.characters[0];
+    nearTarget.PositionX = nearTarget.TargetX = HeroTile + 1;
+    nearTarget.HealthStatus = 0.9f;
+
+    auto& aggroTarget = fixture.characters[1];
+    aggroTarget.Key = 124;
+    aggroTarget.Object.Live = true;
+    aggroTarget.Object.Kind = KIND_MONSTER;
+    aggroTarget.PositionX = aggroTarget.TargetX = HeroTile + 4;
+    aggroTarget.PositionY = aggroTarget.TargetY = HeroRow;
+    aggroTarget.HealthStatus = 0.2f;
+    MUHelper::g_MuHelper.AddTarget(aggroTarget.Key, true);
+
+    // Default Nearest picks nearTarget (123).
+    fixture.Tick();
+    CHECK(submittedCasts.back().second == nearTarget.Key);
+
+    // Reset current target and switch to AggroFirst -> picks aggroTarget (124).
+    MUHelper::g_MuHelper.Stop();
+    MUHelper::g_MuHelper.Start();
+    MUHelper::g_MuHelper.AddTarget(nearTarget.Key, false);
+    MUHelper::g_MuHelper.AddTarget(aggroTarget.Key, true);
+    MUHelper::HnmoState().Settings().targetPriority = MUHelper::TargetPriority::AggroFirst;
+    fixture.Tick();
+    CHECK(submittedCasts.back().second == aggroTarget.Key);
+
+    // LowestHp picks low-HP non-aggro target over closer healthy target.
+    MUHelper::g_MuHelper.Stop();
+    MUHelper::g_MuHelper.Start();
+    aggroTarget.HealthStatus = 0.1f;
+    MUHelper::g_MuHelper.AddTarget(nearTarget.Key, false);
+    MUHelper::g_MuHelper.AddTarget(aggroTarget.Key, false);
+    MUHelper::HnmoState().Settings().targetPriority = MUHelper::TargetPriority::LowestHp;
+    fixture.Tick();
+    CHECK(submittedCasts.back().second == aggroTarget.Key);
+}
+
+TEST_CASE("HnmoState bossFocus prioritizes boss monster over closer normal monster [helper_actions]")
+{
+    HnmoPartAStateGuard stateGuard;
+    auto pol = MUHelper::HnmoState().Policy();
+    pol.bossFocus.allowed = true;
+    MUHelper::HnmoState().SetPolicyForTesting(pol);
+
+    HelperActionFixture fixture;
+    auto& normalTarget = fixture.characters[0];
+    normalTarget.PositionX = normalTarget.TargetX = HeroTile + 1;
+    normalTarget.MonsterIndex = MONSTER_BULL_FIGHTER;
+
+    auto& bossTarget = fixture.characters[1];
+    bossTarget.Key = 124;
+    bossTarget.Object.Live = true;
+    bossTarget.Object.Kind = KIND_MONSTER;
+    bossTarget.MonsterIndex = MONSTER_SELUPAN;
+    bossTarget.PositionX = bossTarget.TargetX = HeroTile + 4;
+    bossTarget.PositionY = bossTarget.TargetY = HeroRow;
+    MUHelper::g_MuHelper.AddTarget(bossTarget.Key, false);
+
+    // OFF: picks closer normal monster.
+    fixture.Tick();
+    CHECK(submittedCasts.back().second == normalTarget.Key);
+
+    // ON: picks boss monster.
+    MUHelper::g_MuHelper.Stop();
+    MUHelper::g_MuHelper.Start();
+    MUHelper::g_MuHelper.AddTarget(normalTarget.Key, false);
+    MUHelper::g_MuHelper.AddTarget(bossTarget.Key, false);
+    MUHelper::HnmoState().Settings().bossFocus = true;
+    fixture.Tick();
+    CHECK(submittedCasts.back().second == bossTarget.Key);
+}
+
+TEST_CASE("HnmoState prioritizeRareDrops picks rare drop before closer common drop [helper_actions]")
+{
+    HnmoPartAStateGuard stateGuard;
+    auto pol = MUHelper::HnmoState().Policy();
+    pol.targetPriority.allowed = true;
+    MUHelper::HnmoState().SetPolicyForTesting(pol);
+
+    HelperActionFixture fixture;
+    fixture.characters[0].Object.Live = false;
+    MUHelper::g_MuHelper.DeleteAllTargets();
+    pickupResult = GameLogic::Automation::PickupResult::Requested;
+
+    // Common drop at +1, rare Jewel of Bless drop at +3.
+    Items[OtherDropSlot].Object.Live = true;
+    Items[OtherDropSlot].Item.Type = ITEM_POTION;
+    Items[OtherDropSlot].Item.ExcellentFlags = 0;
+    Items[OtherDropSlot].Object.Position[0] = (HeroTile + 1 + 0.5f) * TERRAIN_SCALE;
+    Items[OtherDropSlot].Object.Position[1] = (HeroRow + 0.5f) * TERRAIN_SCALE;
+    MUHelper::g_MuHelper.AddItem(OtherDropSlot, {HeroTile + 1, HeroRow});
+
+    Items[DropSlot].Object.Live = true;
+    Items[DropSlot].Item.Type = ITEM_SWORD;
+    Items[DropSlot].Item.ExcellentFlags = 1;
+    Items[DropSlot].Object.Position[0] = (HeroTile + 3 + 0.5f) * TERRAIN_SCALE;
+    Items[DropSlot].Object.Position[1] = (HeroRow + 0.5f) * TERRAIN_SCALE;
+    MUHelper::g_MuHelper.AddItem(DropSlot, {HeroTile + 3, HeroRow});
+
+    // OFF: picks closer common drop.
+    fixture.Tick();
+    REQUIRE(pickupAttempts.size() == 1);
+    CHECK(pickupAttempts[0] == OtherDropSlot);
+
+    // ON: picks rare drop first.
+    pickupAttempts.clear();
+    MUHelper::g_MuHelper.Stop();
+    MUHelper::g_MuHelper.Start();
+    MUHelper::g_MuHelper.AddItem(OtherDropSlot, {HeroTile + 1, HeroRow});
+    MUHelper::g_MuHelper.AddItem(DropSlot, {HeroTile + 3, HeroRow});
+    MUHelper::HnmoState().Settings().prioritizeRareDrops = true;
+    fixture.Tick();
+    REQUIRE(pickupAttempts.size() == 1);
+    CHECK(pickupAttempts[0] == DropSlot);
+}
+
+TEST_CASE("HnmoState patrol cycles spots after idle seconds when no monsters nearby [helper_actions]")
+{
+    HnmoPartAStateGuard stateGuard;
+    auto pol = MUHelper::HnmoState().Policy();
+    pol.patrol.allowed = true;
+    MUHelper::HnmoState().SetPolicyForTesting(pol);
+
+    HelperActionFixture fixture;
+    fixture.characters[0].Object.Live = false;
+    MUHelper::g_MuHelper.DeleteAllTargets();
+
+    std::vector<std::pair<int, int>> walks;
+    std::vector<std::wstring> alerts;
+    MUHelper::g_MuHelper.SetTestHooksForTesting({
+        .currentMap = [] { return 0; },
+        .walkTo = [&walks](int x, int y) { walks.emplace_back(x, y); },
+        .onAlert = [&alerts](const std::wstring& msg) { alerts.push_back(msg); },
+    });
+
+    auto& s = MUHelper::HnmoState().Settings();
+    s.patrolEnabled = true;
+    s.patrolIdleSeconds = 10;
+    s.patrolSpots = {
+        {0, 110, 120},
+        {0, 130, 140},
+    };
+
+    // Before idle seconds: no patrol.
+    fixture.Tick();
+    CHECK(walks.empty());
+
+    // After 10s idle with no monsters nearby: walks to spot 1 (130, 140).
+    fixture.now += std::chrono::seconds(11);
+    MUHelper::g_MuHelper.Tick(fixture.now);
+    REQUIRE(walks.size() == 1);
+    CHECK(walks[0] == std::pair<int, int>{130, 140});
+    CHECK(alerts.size() == 1);
+}
