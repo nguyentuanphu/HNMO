@@ -56,6 +56,20 @@ public:
     // One helper step at `now`; TimerProc passes the current time.
     void Tick(std::chrono::steady_clock::time_point now);
 
+    struct HnmoTestHooks
+    {
+        std::function<int()> findHealingPotionSlot;
+        std::function<int()> findManaPotionSlot;
+        std::function<int()> findSdPotionSlot;
+        std::function<bool()> isBagFull;
+        std::function<void(int)> usePotionSlot;
+        std::function<bool()> warpToTown;
+        std::function<void(const std::wstring&)> onAlert;
+    };
+
+    void SetTestHooksForTesting(HnmoTestHooks hooks) { m_testHooks = std::move(hooks); }
+    void ClearTestHooksForTesting() { m_testHooks = {}; }
+
 private:
     void Work();
     int ActivatePet();
@@ -67,6 +81,15 @@ private:
     int HealSelf(ActionSkillType iHealingSkill);
     int DrainLife();
     int ConsumePotion();
+    int FindHealingPotionSlot() const;
+    int FindManaPotionSlot() const;
+    int FindSdPotionSlot() const;
+    bool IsBagFull() const;
+    void UsePotionSlot(int iSlot);
+    bool TryWarpToTown();
+    void EmitAlert(const std::wstring& en, const std::wstring& vi);
+    bool CheckLowHpRetreat();
+    void CheckBagFullAlert();
     int Attack();
     int RepairEquipments();
     int Regroup();
@@ -124,6 +147,12 @@ private:
 
     GameLogic::Automation::AttackSkillRotation m_attackSkills;
     bool IsLowHealthForLooting() const;
+    std::chrono::steady_clock::time_point m_nextManaPotionAt{};
+    std::chrono::steady_clock::time_point m_nextSdPotionAt{};
+    bool m_bWasDead = false;
+    bool m_bBagFullAlerted = false;
+    bool m_bSdUnsupportedAlerted = false;
+    HnmoTestHooks m_testHooks;
     bool SelectAttackTarget();
     GameLogic::Automation::SkillResult CastSkill(ActionSkillType skill, bool targetRequired, int target);
 
