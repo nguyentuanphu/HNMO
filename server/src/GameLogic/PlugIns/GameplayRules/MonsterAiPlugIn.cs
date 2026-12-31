@@ -187,7 +187,10 @@ public sealed class MonsterAiPlugIn :
         MonsterAiConfiguration aiConfig,
         Guid killId)
     {
-        if (HnmoSeasonInstance.IsClassic || !aiConfig.BossDamageRewardEnabled || aiConfig.BossDamageRewardCoins <= 0)
+        if (HnmoSeasonInstance.IsClassic
+            || !aiConfig.BossDamageRewardEnabled
+            || aiConfig.BossDamageRewardCoins <= 0
+            || !MissionCoinGranter.CoinRewardsAllowed(killer.GameContext))
         {
             return;
         }

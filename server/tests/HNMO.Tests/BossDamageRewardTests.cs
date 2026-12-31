@@ -5,10 +5,14 @@
 namespace HNMO.Tests;
 
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
+using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Offline;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.GameplayRules;
+using HNMO.GameLogic.PlugIns.Missions;
 using HNMO.GameLogic.Views;
 using HNMO.Interfaces;
 using HNMO.Pathfinding;
@@ -117,7 +121,7 @@ public sealed class BossDamageRewardTests
         killer.Account!.LoginName = "missing_account_not_in_db";
         var showMock = Mock.Get(killer.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!);
 
-        var monsterDef = new HNMO.Persistence.BasicModel.MonsterDefinition { Id = Guid.NewGuid(), Number = 275, ObjectKind = NpcObjectKind.Monster }; // Kundun (boss)
+        var monsterDef = new HNMO.Persistence.BasicModel.MonsterDefinition { Id = Guid.NewGuid(), Number = 79, ObjectKind = NpcObjectKind.Monster, Designation = "Golden Dragon" }; // Kundun (boss)
         var spawnArea = new HNMO.Persistence.BasicModel.MonsterSpawnArea { MonsterDefinition = monsterDef, Quantity = 1 };
         var boss = new Monster(spawnArea, monsterDef, killer.CurrentMap!, NullDropGenerator.Instance, new Mock<INpcIntelligence>().Object, killer.GameContext.PlugInManager, killer.GameContext.PathFinderPool);
         boss.Position = new Point(100, 100);
@@ -137,11 +141,15 @@ public sealed class BossDamageRewardTests
     [Test]
     public async Task AwardBossDamageRewards_TwoKillsSameBossNumberAndId_BothPay_AndUsesDisplayNameAsync()
     {
-        var killer = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
-        killer.Account!.LoginName = "boss_killer_acc";
+        var killer = await CreatePlayerWithPersistedAccountAsync("boss_killer_acc").ConfigureAwait(false);
+        if (CashShopFeaturePlugIn.GetSettings(killer.GameContext) is null)
+        {
+            killer.GameContext.FeaturePlugIns.AddPlugIn(new CashShopFeaturePlugIn { Configuration = new CashShopSettings() }, isActive: true);
+        }
+
         var showMock = Mock.Get(killer.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!);
 
-        var monsterDef = new HNMO.Persistence.BasicModel.MonsterDefinition { Id = Guid.NewGuid(), Number = 275, ObjectKind = NpcObjectKind.Monster };
+        var monsterDef = new HNMO.Persistence.BasicModel.MonsterDefinition { Id = Guid.NewGuid(), Number = 79, ObjectKind = NpcObjectKind.Monster, Designation = "Golden Dragon" };
         var spawnArea = new HNMO.Persistence.BasicModel.MonsterSpawnArea { MonsterDefinition = monsterDef, Quantity = 1 };
         var boss1 = new Monster(spawnArea, monsterDef, killer.CurrentMap!, NullDropGenerator.Instance, new Mock<INpcIntelligence>().Object, killer.GameContext.PlugInManager, killer.GameContext.PathFinderPool);
         boss1.Id = 42;
@@ -154,7 +162,7 @@ public sealed class BossDamageRewardTests
         var cfg = new MonsterAiConfiguration
         {
             BossDamageRewardEnabled = true,
-            BossDamageRewardCoinType = CoinType.WCoinC,
+            BossDamageRewardCoinType = CashShopCoinType.WCoinC,
             BossDamageRewardCoins = 100,
         };
 
@@ -167,8 +175,49 @@ public sealed class BossDamageRewardTests
         var damagers = new List<KeyValuePair<Player, long>> { new(killer, 500) };
         await MonsterAiPlugIn.AwardBossDamageRewardsAsync(boss1, killer, killer.CurrentMap, boss1.Position, damagers, cfg, killId1).ConfigureAwait(false);
         await MonsterAiPlugIn.AwardBossDamageRewardsAsync(boss2, killer, killer.CurrentMap, boss2.Position, damagers, cfg, killId2).ConfigureAwait(false);
+        await killer.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
 
-        Assert.That(killer.Account.WCoinC, Is.EqualTo(200));
-        showMock.Verify(v => v.ShowMessageAsync(It.Is<string>(s => s.Contains(CoinType.WCoinC.ToDisplayName(), StringComparison.Ordinal)), It.IsAny<MessageType>()), Times.Exactly(2));
+        Assert.That(killer.Account!.WCoinC, Is.EqualTo(200));
+        showMock.Verify(v => v.ShowMessageAsync(It.Is<string>(s => s.Contains(CashShopCoinType.WCoinC.ToDisplayName(), StringComparison.Ordinal)), It.IsAny<MessageType>()), Times.Exactly(2));
+    }
+
+    /// <summary>When the host has closed the coin shop, no coins are granted and no message is sent.</summary>
+    [Test]
+    public async Task AwardBossDamageRewards_CoinShopOff_NoCoinsAndNoMessageAsync()
+    {
+        var killer = await CreatePlayerWithPersistedAccountAsync("shop_off_acc").ConfigureAwait(false);
+        killer.GameContext.PlugInManager.DeactivatePlugIn<CashShopFeaturePlugIn>();
+        Assert.That(MissionCoinGranter.CoinRewardsAllowed(killer.GameContext), Is.False);
+
+        var showMock = Mock.Get(killer.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!);
+        var monsterDef = new HNMO.Persistence.BasicModel.MonsterDefinition { Id = Guid.NewGuid(), Number = 79, ObjectKind = NpcObjectKind.Monster, Designation = "Golden Dragon" };
+        var spawnArea = new HNMO.Persistence.BasicModel.MonsterSpawnArea { MonsterDefinition = monsterDef, Quantity = 1 };
+        var boss = new Monster(spawnArea, monsterDef, killer.CurrentMap!, NullDropGenerator.Instance, new Mock<INpcIntelligence>().Object, killer.GameContext.PlugInManager, killer.GameContext.PathFinderPool);
+        boss.Position = new Point(100, 100);
+
+        var cfg = new MonsterAiConfiguration
+        {
+            BossDamageRewardEnabled = true,
+            BossDamageRewardCoinType = CashShopCoinType.WCoinC,
+            BossDamageRewardCoins = 100,
+        };
+        var damagers = new List<KeyValuePair<Player, long>> { new(killer, 500) };
+
+        await MonsterAiPlugIn.AwardBossDamageRewardsAsync(boss, killer, killer.CurrentMap, boss.Position, damagers, cfg, Guid.NewGuid()).ConfigureAwait(false);
+        await killer.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
+
+        Assert.That(killer.Account!.WCoinC, Is.EqualTo(0));
+        showMock.Verify(v => v.ShowMessageAsync(It.IsAny<string>(), It.IsAny<MessageType>()), Times.Never);
+    }
+
+    private static async ValueTask<Player> CreatePlayerWithPersistedAccountAsync(string loginName)
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        using var setupContext = player.GameContext.PersistenceContextProvider.CreateNewPlayerContext(player.GameContext.Configuration);
+        var account = setupContext.CreateNew<Account>();
+        account.LoginName = loginName;
+        await setupContext.SaveChangesAsync().ConfigureAwait(false);
+        player.Account = account;
+        return player;
     }
 }
