@@ -240,16 +240,16 @@ public sealed class MacPlayerLauncherHardeningTests
             Assert.That(LauncherFailureMessages.FormatException(quotaEx, LauncherLanguage.English, logPath), Does.Contain("disk space"));
             Assert.That(LauncherFailureMessages.FormatException(quotaEx, LauncherLanguage.Vietnamese, logPath), Does.Contain("dung lượng trống"));
 
-            Assert.That(LauncherFailureMessages.FormatException(dnsEx, LauncherLanguage.English, logPath), Does.Contain("DNS"));
-            Assert.That(LauncherFailureMessages.FormatException(dnsEx, LauncherLanguage.Vietnamese, logPath), Does.Contain("DNS"));
+            Assert.That(LauncherFailureMessages.FormatException(dnsEx, LauncherLanguage.English, logPath), Does.Contain("game host address"));
+            Assert.That(LauncherFailureMessages.FormatException(dnsEx, LauncherLanguage.Vietnamese, logPath), Does.Contain("server game"));
 
-            Assert.That(LauncherFailureMessages.FormatException(refusedEx, LauncherLanguage.English, logPath), Does.Contain("refused"));
+            Assert.That(LauncherFailureMessages.FormatException(refusedEx, LauncherLanguage.English, logPath), Does.Contain("isn't accepting connections"));
             Assert.That(LauncherFailureMessages.FormatException(refusedEx, LauncherLanguage.Vietnamese, logPath), Does.Contain("chủ server"));
 
             Assert.That(LauncherFailureMessages.FormatException(timeoutEx, LauncherLanguage.English, logPath), Does.Contain("timed out"));
             Assert.That(LauncherFailureMessages.FormatException(timeoutEx, LauncherLanguage.Vietnamese, logPath), Does.Contain("Hết thời gian chờ"));
 
-            Assert.That(LauncherFailureMessages.FormatException(tlsEx, LauncherLanguage.English, logPath), Does.Contain("TLS"));
+            Assert.That(LauncherFailureMessages.FormatException(tlsEx, LauncherLanguage.English, logPath), Does.Contain("secure connection"));
             Assert.That(LauncherFailureMessages.FormatException(tlsEx, LauncherLanguage.Vietnamese, logPath), Does.Contain("chủ server"));
 
             Assert.That(httpUrlEx, Is.InstanceOf<InvalidOperationException>());
