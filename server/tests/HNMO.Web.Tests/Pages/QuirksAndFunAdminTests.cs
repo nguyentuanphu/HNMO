@@ -238,6 +238,32 @@ public sealed class QuirksAndFunAdminTests
         Assert.That(service.LoadState().S6S9Quirks.LegacyManaShieldAndSwellLifeUncapped, Is.True);
     }
 
+    /// <summary>Saving from the Season 6.3 panel preserves Season 9's pentagram trade limit choice in the shared file.</summary>
+    [Test]
+    public void TrySaveS6S9Quirks_SavingS6PreservesS9PentagramTradeLimit()
+    {
+        var service = new QuirksAndFunAdminService(this._settingsPath, () => PolicyWith(QuirksAndFunAdminService.S6S9QuirksHubKey));
+
+        // 1. Season 9 explicitly sets the 5-trade limit (PentagramUnlimitedTrades = false).
+        var s9Config = new QuirksAndFunAdminService.S6S9QuirksConfig { PentagramUnlimitedTrades = false };
+        Assert.That(service.TrySaveS6S9Quirks(s9Config, "s9", isVi: false, out var errS9), Is.True, errS9);
+        var afterS9 = service.LoadState().S6S9Quirks;
+        Assert.That(afterS9.PentagramTradeLimitConfigured, Is.True);
+        Assert.That(afterS9.PentagramUnlimitedTrades, Is.False);
+
+        // 2. Season 6.3 saves an unrelated setting (PK red drop chance) — must NOT reset Season 9's pentagram fields.
+        var s6Config = new QuirksAndFunAdminService.S6S9QuirksConfig { PkRedDropChancePercent = 25, PentagramUnlimitedTrades = true };
+        Assert.That(service.TrySaveS6S9Quirks(s6Config, "s6", isVi: false, out var errS6), Is.True, errS6);
+
+        var afterS6 = service.LoadState().S6S9Quirks;
+        Assert.Multiple(() =>
+        {
+            Assert.That(afterS6.PkRedDropChancePercent, Is.EqualTo(25));
+            Assert.That(afterS6.PentagramTradeLimitConfigured, Is.True);
+            Assert.That(afterS6.PentagramUnlimitedTrades, Is.False);
+        });
+    }
+
     /// <summary>FLD-AS-01 clamps Lucky x2 chance 0..25%, enforces Administrator + PURGE confirm, and logs audit entries.</summary>
     [Test]
     public void FunLuckyMode_ClampsChance_GuardsPurge_AndWritesAuditLog()
