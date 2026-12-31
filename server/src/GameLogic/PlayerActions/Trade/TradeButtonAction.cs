@@ -546,6 +546,12 @@ public class TradeButtonAction : BaseTradeAction
 
     private static void IncrementPentagramTradeCounts(IEnumerable<Item> items)
     {
+        var seasonKey = PentagramRulesOverrideForTests?.Invoke().SeasonKey ?? HNMO.Interfaces.HnmoSeasonInstance.Current;
+        if (!string.Equals(seasonKey?.Trim(), "s9", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
         foreach (var item in items)
         {
             if (Pentagram.IsPentagram(item.Definition))

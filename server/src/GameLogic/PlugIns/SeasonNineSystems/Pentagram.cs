@@ -126,9 +126,18 @@ public static class Pentagram
     /// <summary>Increments the completed player trade count on <paramref name="pentagram"/> by 1.</summary>
     /// <param name="pentagram">The pentagram item.</param>
     /// <returns>The updated trade count.</returns>
+    /// <summary>Upper cap for stored Pentagram trade counts so repeated trades never overflow.</summary>
+    public const int MaxStoredTradeCount = 999_999;
+
     public static int IncrementTradeCount(Item pentagram)
     {
-        var next = ReadTradeCount(pentagram) + 1;
+        var current = ReadTradeCount(pentagram);
+        if (current >= MaxStoredTradeCount)
+        {
+            return current;
+        }
+
+        var next = current + 1;
         WriteTradeCount(pentagram, next);
         return next;
     }

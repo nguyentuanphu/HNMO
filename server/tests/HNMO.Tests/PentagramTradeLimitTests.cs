@@ -145,6 +145,34 @@ public sealed class PentagramTradeLimitTests
         Assert.That(Pentagram.ReadTradeCount(pentagram2), Is.EqualTo(3));
     }
 
+    /// <summary>
+    /// Verifies that outside Season 9 the pentagram trade limit neither blocks the 6th trade
+    /// nor increments the counter, and that IncrementTradeCount caps at MaxStoredTradeCount.
+    /// </summary>
+    [Test]
+    public async Task PentagramTrade_NonSeasonNineDoesNotCountOrBlock_AndCounterIsCappedAsync()
+    {
+        var hubOn = MakeHubPolicy();
+        var hostLimitOn = new S6S9QuirksConfig { PentagramUnlimitedTrades = false, PentagramTradeLimitConfigured = true };
+        TradeButtonAction.PentagramRulesOverrideForTests = () => ("s6", hubOn, hostLimitOn);
+
+        var playerA = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var playerB = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var pentagram = CreatePentagram();
+        Pentagram.WriteTradeCount(pentagram, S6S9QuirksEvaluator.StandardPentagramMaxTrades);
+        await playerA.Inventory!.AddItemAsync(12, pentagram).ConfigureAwait(false);
+
+        var s6Result = await ExecuteTradeAsync(playerA, playerB, pentagram).ConfigureAwait(false);
+        Assert.That(s6Result, Is.EqualTo(TradeResult.Success));
+        Assert.That(Pentagram.ReadTradeCount(pentagram), Is.EqualTo(S6S9QuirksEvaluator.StandardPentagramMaxTrades));
+        Assert.That(S6S9QuirksEvaluator.CanTradePentagram("s6", hubOn, hostLimitOn, 99), Is.True);
+
+        // Counter cap prevents overflow.
+        Pentagram.WriteTradeCount(pentagram, Pentagram.MaxStoredTradeCount);
+        Assert.That(Pentagram.IncrementTradeCount(pentagram), Is.EqualTo(Pentagram.MaxStoredTradeCount));
+        Assert.That(Pentagram.ReadTradeCount(pentagram), Is.EqualTo(Pentagram.MaxStoredTradeCount));
+    }
+
     private static EffectiveFeaturePolicyState MakeHubPolicy() => new(
         FeaturePolicyStatus.Valid,
         IsVerified: true,

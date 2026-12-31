@@ -427,7 +427,8 @@ public static class S6S9QuirksEvaluator
         EffectiveFeaturePolicyState policy,
         S6S9QuirksConfig? config,
         int currentTradeCount)
-        => currentTradeCount < StandardPentagramMaxTrades
+        => !IsSeasonNine(seasonKey)
+           || currentTradeCount < StandardPentagramMaxTrades
            || IsPentagramUnlimitedTradesEnabled(seasonKey, policy, config);
 
     /// <summary>

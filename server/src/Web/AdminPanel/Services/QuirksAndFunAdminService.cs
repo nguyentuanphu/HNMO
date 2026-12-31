@@ -317,10 +317,12 @@ public sealed class QuirksAndFunAdminService
             return false;
         }
 
+        var state = this.LoadState();
         if (!string.Equals(seasonCode, "s9", StringComparison.OrdinalIgnoreCase))
         {
-            config.PentagramUnlimitedTrades = false;
-            config.PentagramTradeLimitConfigured = false;
+            // Keep Season 9's pentagram trade settings when saving from Season 6.3.
+            config.PentagramUnlimitedTrades = state.S6S9Quirks.PentagramUnlimitedTrades;
+            config.PentagramTradeLimitConfigured = state.S6S9Quirks.PentagramTradeLimitConfigured;
         }
         else
         {
@@ -329,7 +331,6 @@ public sealed class QuirksAndFunAdminService
 
         config.PkRedDropChancePercent = Math.Clamp(config.PkRedDropChancePercent, 0, 100);
 
-        var state = this.LoadState();
         state.S6S9Quirks = config;
         this.AppendAudit(state, "SaveS6S9Quirks", seasonCode, "Updated S6.3/S9 quirks & rules (LiveApply)");
         this.SaveState(state);
