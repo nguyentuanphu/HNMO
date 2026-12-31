@@ -714,6 +714,9 @@
   <data name="HappyHourEventHasBeenStarted" xml:space="preserve">
     <value>Happy Hour event has been started!</value>
   </data>
+  <data name="HappyHourEventHasBeenEnded" xml:space="preserve">
+    <value>Happy Hour event has ended!</value>
+  </data>
   <data name="SelfDefenseInitiatedFormat" xml:space="preserve">
     <value>Self defense is initiated by {0}'s attack to {1}!</value>
   </data>

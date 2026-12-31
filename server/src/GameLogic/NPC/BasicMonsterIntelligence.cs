@@ -263,9 +263,11 @@ public class BasicMonsterIntelligence : INpcIntelligence, IDisposable
     /// <returns><c>true</c> while the monster acts faster than normal.</returns>
     private bool AdaptPauseToTestSpeed()
     {
+        var gameContext = this.Npc.Observers.OfType<Player>().FirstOrDefault()?.GameContext;
+        var mapScaledPause = PlugIns.GameplayRules.MapRulesPlugIn.ScaleDelay(gameContext, this.Npc.CurrentMap, this._normalPause, TestModeGameSpeed.MinimumMonsterPause);
         var pause = this.Npc.Observers.Count > 0
-            ? TestModeGameSpeed.Scale(this.Npc.CurrentMap, this._normalPause, TestModeGameSpeed.MinimumMonsterPause)
-            : this._normalPause;
+            ? TestModeGameSpeed.Scale(this.Npc.CurrentMap, mapScaledPause, TestModeGameSpeed.MinimumMonsterPause)
+            : mapScaledPause;
         if (pause != this._currentPause && this._aiTimer is { } timer)
         {
             this._currentPause = pause;

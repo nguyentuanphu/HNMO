@@ -53,6 +53,20 @@ public sealed class SeasonNineEventsPlugIn :
     /// <summary>GrantedBy identifier recorded on coin grant rows.</summary>
     public const string GrantedBy = "HNMO S9 Events";
 
+    /// <summary>Returns the configured Dark Elf (412) respawn delay, or <c>null</c> if not configured.</summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <returns>The configured respawn delay, or <c>null</c>.</returns>
+    public static TimeSpan? GetDarkElfRespawnDelay(IGameContext? gameContext)
+    {
+        var cfg = gameContext?.PlugInManager.GetActivePlugInsOf<IPeriodicTaskPlugIn>().OfType<SeasonNineEventsPlugIn>().FirstOrDefault()?.Configuration;
+        if (cfg is null)
+        {
+            return null;
+        }
+
+        return TimeSpan.FromMinutes(Math.Clamp(cfg.DarkElfRespawnMinutes, 1, 1440));
+    }
+
     private const short LordSilvesterNumber = 673;
     private const short TrophyOfBattleGroup = 13;
     private const short TrophyOfBattleNumber = 147;

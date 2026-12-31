@@ -609,6 +609,9 @@
   <data name="HappyHourEventHasBeenStarted" xml:space="preserve">
     <value>Sự kiện giờ vàng đã bắt đầu!</value>
   </data>
+  <data name="HappyHourEventHasBeenEnded" xml:space="preserve">
+    <value>Sự kiện giờ vàng đã kết thúc!</value>
+  </data>
   <data name="SelfDefenseInitiatedFormat" xml:space="preserve">
     <value>Tự vệ được kích hoạt do {0} tấn công {1}!</value>
   </data>

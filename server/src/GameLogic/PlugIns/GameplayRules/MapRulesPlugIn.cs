@@ -62,6 +62,44 @@ public sealed class MapRulesPlugIn :
     /// <returns>Multiplier.</returns>
     public static double PercentToMultiplier(int bonusPercent) => Math.Max(0.1, (100.0 + bonusPercent) / 100.0);
 
+    /// <summary>Gets the configured speed multiplier of <paramref name="mapNumber"/> (1.0 when unchanged or disabled).</summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <param name="mapNumber">The map number.</param>
+    /// <returns>The clamped speed multiplier (1.0 by default).</returns>
+    public static double GetSpeedMultiplierOfMap(IGameContext? gameContext, short mapNumber)
+    {
+        var rule = Get(gameContext)?.FindRule(mapNumber);
+        if (rule is null || !double.IsFinite(rule.SpeedMultiplier) || rule.SpeedMultiplier <= 0)
+        {
+            return 1.0;
+        }
+
+        return Math.Clamp(rule.SpeedMultiplier, 0.5, 3.0);
+    }
+
+    /// <summary>Scales a delay by the per-map speed multiplier when enabled and different from 1.0.</summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <param name="map">The current map.</param>
+    /// <param name="normal">The unscaled delay.</param>
+    /// <param name="minimum">The minimum allowed delay when speeding up.</param>
+    /// <returns>The scaled delay.</returns>
+    public static TimeSpan ScaleDelay(IGameContext? gameContext, GameMap? map, TimeSpan normal, TimeSpan minimum)
+    {
+        if (map?.Definition is not { } def)
+        {
+            return normal;
+        }
+
+        var mult = GetSpeedMultiplierOfMap(gameContext, def.Number);
+        if (Math.Abs(mult - 1.0) < 0.001 || normal <= minimum)
+        {
+            return normal;
+        }
+
+        var scaled = normal / mult;
+        return mult > 1.0 && scaled < minimum ? minimum : scaled;
+    }
+
     /// <summary>Finds the matching rule for <paramref name="mapNumber"/> when enabled.</summary>
     /// <param name="mapNumber">Target map number.</param>
     /// <returns>Matching rule, or <c>null</c>.</returns>

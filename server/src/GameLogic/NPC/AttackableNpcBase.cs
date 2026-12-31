@@ -364,12 +364,17 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
         if (this.ShouldRespawn)
         {
             // The killer's logger: a respawn that fails would otherwise leave the monster gone without a trace.
-            var logger = this.GetHitNotificationTarget(attacker)?.Logger;
+            var killerPlayer = this.GetHitNotificationTarget(attacker);
+            var logger = killerPlayer?.Logger;
+            var baseRespawnDelay = this.Definition.Number == 412
+                ? (PlugIns.SeasonNineEvents.SeasonNineEventsPlugIn.GetDarkElfRespawnDelay(killerPlayer?.GameContext) ?? TimeSpan.FromHours(3))
+                : this.Definition.RespawnDelay;
+            var mapScaledDelay = PlugIns.GameplayRules.MapRulesPlugIn.ScaleDelay(killerPlayer?.GameContext, this.CurrentMap, baseRespawnDelay, TestModeGameSpeed.MinimumRespawnDelay);
             _ = DetachedTask.Run(async () =>
             {
                 try
                 {
-                    await Task.Delay(TestModeGameSpeed.Scale(this.CurrentMap, this.Definition.RespawnDelay, TestModeGameSpeed.MinimumRespawnDelay)).ConfigureAwait(false);
+                    await Task.Delay(TestModeGameSpeed.Scale(this.CurrentMap, mapScaledDelay, TestModeGameSpeed.MinimumRespawnDelay)).ConfigureAwait(false);
                     await this.RespawnAsync(logger).ConfigureAwait(false);
                 }
                 catch (Exception ex)
