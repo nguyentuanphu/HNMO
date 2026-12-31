@@ -324,7 +324,9 @@ public static class AttackableExtensions
             if (PlugIns.ClassicRules.Active)
             {
                 var legacyManaShield = Classic.ClassicQuirksEvaluator.IsCurrentToggleActive(static c => c.ClassicLegacyManaShield);
-                soulBarrierReduction = Classic.ClassicQuirksEvaluator.EvaluateManaShieldReduction(soulBarrierReduction, legacyManaShield);
+                soulBarrierReduction = legacyManaShield
+                    ? Classic.ClassicQuirksEvaluator.EvaluateManaShieldReduction(soulBarrierReduction, true)
+                    : (float.IsFinite(soulBarrierReduction) ? Math.Clamp(soulBarrierReduction, 0f, 0.9f) : 0f);
             }
             else
             {
@@ -711,11 +713,24 @@ public static class AttackableExtensions
     /// </remarks>
     public static bool CanBeHitByAreaSkill(this IAttackable target, Player attacker)
     {
-        return target is not Player targetPlayer
-               || attacker.GameContext.Configuration.AreaSkillHitsPlayer
-               || attacker.IsDuelOpponent(targetPlayer)
-               || attacker.IsGuildWarOpponent(targetPlayer)
-               || PlugIns.Arena.ArenaRules.Active
+        if (target is not Player targetPlayer)
+        {
+            return true;
+        }
+
+        if (attacker.GameContext.Configuration.AreaSkillHitsPlayer
+            || attacker.IsDuelOpponent(targetPlayer)
+            || attacker.IsGuildWarOpponent(targetPlayer))
+        {
+            return true;
+        }
+
+        if (attacker.Party is not null && Equals(attacker.Party, targetPlayer.Party))
+        {
+            return false;
+        }
+
+        return PlugIns.Arena.ArenaRules.Active
                || targetPlayer.CurrentMap?.Definition.BattleZone is not null
                || (targetPlayer.CurrentMiniGame is { AllowPlayerKilling: true } miniGame && attacker.CurrentMiniGame == miniGame)
                || CastleSiege.CastleSiegeContextResolver.GetContext(targetPlayer)?.AreOnOpposingSides(targetPlayer, attacker) is true;

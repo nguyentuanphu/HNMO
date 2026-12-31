@@ -6,6 +6,7 @@ namespace HNMO.Web.AdminPanel.Services;
 
 using System.Globalization;
 using System.Net;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -411,6 +412,25 @@ public static class ConfigHelperPresetService
         return new SkillPresetPreview(skills.Count, manaCount, abilityCount, durationCount, samples);
     }
 
+    private static readonly ConditionalWeakTable<object, BoxedInt> BaseIntValues = new();
+    private static readonly ConditionalWeakTable<object, BoxedFloat> BaseFloatValues = new();
+
+    private static int GetOrRecordBaseInt(object key, int current)
+        => BaseIntValues.GetValue(key, _ => new BoxedInt(current)).Value;
+
+    private static float GetOrRecordBaseFloat(object key, float current)
+        => BaseFloatValues.GetValue(key, _ => new BoxedFloat(current)).Value;
+
+    private sealed class BoxedInt(int value)
+    {
+        public int Value { get; } = value;
+    }
+
+    private sealed class BoxedFloat(float value)
+    {
+        public float Value { get; } = value;
+    }
+
     /// <summary>Applies <paramref name="options"/> safely to <paramref name="skills"/>.</summary>
     /// <param name="skills">The configured skills.</param>
     /// <param name="options">The tuning options.</param>
@@ -430,24 +450,30 @@ public static class ConfigHelperPresetService
         var updatedMana = 0;
         var updatedAbility = 0;
         var updatedDurations = 0;
+        var scaledEffects = new HashSet<MagicEffectDefinition>(ReferenceEqualityComparer.Instance);
 
         foreach (var skill in skills)
         {
             if (FindConsumeRequirement(skill, Stats.CurrentMana) is { MinimumValue: > 0 } manaReq)
             {
-                manaReq.MinimumValue = ScaleResource(manaReq.MinimumValue, options.ManaMultiplier);
+                var baseMana = GetOrRecordBaseInt(manaReq, manaReq.MinimumValue);
+                manaReq.MinimumValue = ScaleResource(baseMana, options.ManaMultiplier);
                 updatedMana++;
             }
 
             if (FindConsumeRequirement(skill, Stats.CurrentAbility) is { MinimumValue: > 0 } abilityReq)
             {
-                abilityReq.MinimumValue = ScaleResource(abilityReq.MinimumValue, options.AbilityMultiplier);
+                var baseAbility = GetOrRecordBaseInt(abilityReq, abilityReq.MinimumValue);
+                abilityReq.MinimumValue = ScaleResource(baseAbility, options.AbilityMultiplier);
                 updatedAbility++;
             }
 
-            if (skill.MagicEffectDef?.Duration?.ConstantValue is { Value: > 0f } durationVal)
+            if (skill.SkillType == SkillType.Buff
+                && skill.MagicEffectDef is { Duration.ConstantValue: { Value: > 0f } durationVal } effect
+                && scaledEffects.Add(effect))
             {
-                durationVal.Value = ScaleDuration(durationVal.Value, options.BuffDurationMultiplier);
+                var baseDuration = GetOrRecordBaseFloat(durationVal, durationVal.Value);
+                durationVal.Value = ScaleDuration(baseDuration, options.BuffDurationMultiplier);
                 updatedDurations++;
             }
         }
@@ -887,25 +913,29 @@ public static class ConfigHelperPresetService
             var touched = false;
             if (FindMonsterAttribute(monster, Stats.MaximumHealth) is { Value: > 0f } hpAttr)
             {
-                hpAttr.Value = ScaleMonsterStat(hpAttr.Value, options.HealthMultiplier, MaxMonsterHealth);
+                var baseHp = GetOrRecordBaseFloat(hpAttr, hpAttr.Value);
+                hpAttr.Value = ScaleMonsterStat(baseHp, options.HealthMultiplier, MaxMonsterHealth);
                 touched = true;
             }
 
             if (FindMonsterAttribute(monster, Stats.MinimumPhysBaseDmg) is { Value: > 0f } minDmgAttr)
             {
-                minDmgAttr.Value = ScaleMonsterStat(minDmgAttr.Value, options.DamageMultiplier, MaxMonsterDamage);
+                var baseMin = GetOrRecordBaseFloat(minDmgAttr, minDmgAttr.Value);
+                minDmgAttr.Value = ScaleMonsterStat(baseMin, options.DamageMultiplier, MaxMonsterDamage);
                 touched = true;
             }
 
             if (FindMonsterAttribute(monster, Stats.MaximumPhysBaseDmg) is { Value: > 0f } maxDmgAttr)
             {
-                maxDmgAttr.Value = ScaleMonsterStat(maxDmgAttr.Value, options.DamageMultiplier, MaxMonsterDamage);
+                var baseMax = GetOrRecordBaseFloat(maxDmgAttr, maxDmgAttr.Value);
+                maxDmgAttr.Value = ScaleMonsterStat(baseMax, options.DamageMultiplier, MaxMonsterDamage);
                 touched = true;
             }
 
             if (FindMonsterAttribute(monster, Stats.DefenseBase) is { Value: > 0f } defAttr)
             {
-                defAttr.Value = ScaleMonsterStat(defAttr.Value, options.DefenseMultiplier, MaxMonsterDefense);
+                var baseDef = GetOrRecordBaseFloat(defAttr, defAttr.Value);
+                defAttr.Value = ScaleMonsterStat(baseDef, options.DefenseMultiplier, MaxMonsterDefense);
                 touched = true;
             }
 
