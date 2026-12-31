@@ -160,6 +160,8 @@ public sealed class QuirksAndFunAdminTests
 
         cut.Find("#fld-purge-confirm-input").Change("PURGE");
         cut.Find("#fld-purge-btn").Click();
+        Assert.That(cut.Find("#fld-purge-preview"), Is.Not.Null);
+        cut.Find("#fld-purge-confirm-final-btn").Click();
         Assert.That(cut.Find("#fld-purge-toast").TextContent, Does.Contain("4"));
         Assert.That(cut.Find("#fld-audit-list").TextContent, Does.Contain("PurgeFunCloneItems"));
     }

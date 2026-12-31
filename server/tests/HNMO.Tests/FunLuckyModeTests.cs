@@ -327,6 +327,30 @@ public sealed class FunLuckyModeTests
         });
     }
 
+    [Test]
+    public void PurgeAllFunClones_WorksWithNonListICollection()
+    {
+        var normal = MakeClassicSword();
+        var cloned = new FunLuckyModeService().TryRollLuckyDouble(
+            "s6",
+            MakePolicy([FunLuckyModeService.HubSwitchKey]),
+            new FunLuckyModeConfig { Enabled = true, LuckyDoubleChancePercent = 25 },
+            LuckyDoubleTrigger.JewelDrop,
+            normal,
+            0).ClonedItem!;
+
+        var adapter = new HNMO.Persistence.CollectionAdapter<Item, Item>([cloned, normal]);
+        Assert.That(adapter, Is.Not.InstanceOf<IList<Item>>());
+
+        var purgeSvc = new FunClonePurgeService();
+        var result = purgeSvc.PurgeAllFunClones("s6", isAdministrator: true, confirmed: true, "PURGE", "admin", [adapter]);
+
+        Assert.That(result.Succeeded, Is.True);
+        Assert.That(result.PurgedCount, Is.EqualTo(1));
+        Assert.That(adapter, Has.Count.EqualTo(1));
+        Assert.That(adapter.Single(), Is.SameAs(normal));
+    }
+
     private static Item MakeClassicSword()
         => new() { Serial = Guid.NewGuid(), Definition = new ItemDefinition { Group = 0, Number = 5 }, Level = 9 };
 

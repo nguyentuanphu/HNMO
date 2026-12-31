@@ -91,7 +91,7 @@ public sealed class FunClonePurgeService
         bool confirmed,
         string? confirmationText,
         string actorName,
-        IEnumerable<IList<Item>> itemContainers,
+        IEnumerable<ICollection<Item>> itemContainers,
         FunLuckyModeService? auditService = null)
     {
         ArgumentNullException.ThrowIfNull(itemContainers);
@@ -126,11 +126,11 @@ public sealed class FunClonePurgeService
                 continue;
             }
 
-            for (var i = container.Count - 1; i >= 0; i--)
+            var toRemove = container.Where(FunCloneTag.IsFunClone).ToList();
+            foreach (var item in toRemove)
             {
-                if (FunCloneTag.IsFunClone(container[i]))
+                if (container.Remove(item))
                 {
-                    container.RemoveAt(i);
                     purged++;
                 }
             }
