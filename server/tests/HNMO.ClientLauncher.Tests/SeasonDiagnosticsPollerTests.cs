@@ -4,7 +4,9 @@
 
 #nullable enable
 
+using System;
 using System.Collections.Generic;
+using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
 using HNMO.Tray;
@@ -15,107 +17,80 @@ namespace HNMO.ClientLauncher.Tests;
 [TestFixture]
 public sealed class SeasonDiagnosticsPollerTests
 {
+    private const string FullAnswer = """
+        {"realm":"s6","running":true,"measured":{"realm":"s6","players":3,"offlinePlayers":1,"bots":20,"activeMaps":5,"cpuPercent":4.2,"ramMb":742}}
+        """;
+
     [Test]
-    public async Task DIAG_T01_CollapsedIssuesZeroCalls_ExpandedPollsAndStopsOnCollapseAsync()
+    public async Task ClosedPanelsAskNothingAsync()
     {
         var calls = new List<string>();
         var poller = new SeasonDiagnosticsPoller((realm, _) =>
         {
             calls.Add(realm);
-            return Task.FromResult(new SeasonDiagnosticsFetchResult(true, 200, null));
+            return Task.FromResult<SeasonDiagnosticsSnapshot?>(null);
         });
 
-        // Collapsed by default -> 0 calls.
         await poller.PollExpandedOnceAsync("en");
         Assert.That(calls, Is.Empty);
-        Assert.That(poller.HasExpandedRealms, Is.False);
 
-        // Expand s6 -> polls s6.
         poller.SetExpanded("s6", true);
-        Assert.That(poller.HasExpandedRealms, Is.True);
+        await poller.PollExpandedOnceAsync("en");
+        poller.SetExpanded("s6", false);
         await poller.PollExpandedOnceAsync("en");
         Assert.That(calls, Is.EqualTo(new[] { "s6" }));
-
-        // Collapse s6 -> stops immediately (0 additional calls).
-        poller.SetExpanded("s6", false);
-        Assert.That(poller.HasExpandedRealms, Is.False);
-        await poller.PollExpandedOnceAsync("en");
-        Assert.That(calls.Count, Is.EqualTo(1));
+        Assert.That(poller.GetDisplayText("s6"), Is.Null, "old figures must not come back when the panel is opened again");
     }
 
     [Test]
-    public void DIAG_T02_And_T03_ParsesFullMetrics_Ranks40BotHotspotFirst_WithEnViAndZeroPii()
+    public async Task ASlowAnswerIsNotAskedForTwiceAsync()
     {
-        const string json = """
+        var answer = new TaskCompletionSource<SeasonDiagnosticsSnapshot?>();
+        var calls = 0;
+        var poller = new SeasonDiagnosticsPoller((_, _) =>
         {
-          "schemaVersion": 1,
-          "realmKey": "s6",
-          "sampledAtUtc": "2026-12-31T00:40:00Z",
-          "cpu": { "seasonPercent": 18.4, "osTotalPercent": 31.2 },
-          "tickLatencyMs": { "avg": 4.8, "p95": 11.2 },
-          "memory": { "seasonRamMb": 742, "osRamPercent": 24.5 },
-          "postgres": { "cpuPercent": 3.1, "ramMb": 218 },
-          "network": { "kbpsIn": 46.2, "kbpsOut": 128.7, "connections": 42, "wsRelayConnections": 14 },
-          "counts": { "realPlayers": 12, "bots": 40, "activeMonsters": 1180, "activeMaps": 16 },
-          "hotspots": [
-            {
-              "source": "active_maps_monsters",
-              "estimatedTickSharePercent": 15,
-              "severity": "info",
-              "suggestion": {
-                "en": "1180 monsters across 16 maps.",
-                "vi": "1180 quái trên 16 bản đồ."
-              }
-            },
-            {
-              "source": "ai_bots",
-              "estimatedTickSharePercent": 38,
-              "severity": "warn",
-              "suggestion": {
-                "en": "40 Bots using ~38% tick load — reduce to 20 bots.",
-                "vi": "40 Bot đang chiếm ~38% tải tick — nên giảm xuống 20 bot."
-              }
-            }
-          ]
-        }
-        """;
-
-        using var doc = JsonDocument.Parse(json);
-        var snap = SeasonDiagnosticsPoller.ParseSnapshot(doc.RootElement);
-        Assert.That(snap, Is.Not.Null);
-
-        string en = SeasonDiagnosticsPoller.FormatSnapshot(snap!, "en");
-        string vi = SeasonDiagnosticsPoller.FormatSnapshot(snap!, "vi");
-
-        Assert.That(en, Does.Contain("CPU: 18.4% (OS: 31.2%)"));
-        Assert.That(en, Does.Contain("Tick: 4.8 ms (p95 11.2 ms)"));
-        Assert.That(en, Does.Contain("RAM: 742 MB (24.5%)"));
-        Assert.That(en, Does.Contain("PG16: 3.1% / 218 MB"));
-        Assert.That(en, Does.Contain("WS Relay: 14"));
-        Assert.That(en, Does.Contain("12 players · 40 bots · 1180 monsters · 16 maps"));
-        Assert.That(en.IndexOf("40 Bots using ~38%"), Is.LessThan(en.IndexOf("1180 monsters across 16 maps")));
-        Assert.That(vi, Does.Contain("40 Bot đang chiếm ~38% tải tick"));
-        Assert.That(en, Does.Not.Contain("git" + "hub.com"));
-    }
-
-    [Test]
-    public async Task DIAG_T04_AuthDeniedOrOfflineShowsCleanStatusWithoutThrowingAsync()
-    {
-        var poller = new SeasonDiagnosticsPoller((realm, _) =>
-        {
-            if (realm == "s6")
-            {
-                return Task.FromResult(new SeasonDiagnosticsFetchResult(false, 403, null));
-            }
-
-            throw new System.Net.Http.HttpRequestException("connection refused");
+            calls++;
+            return answer.Task;
         });
-
         poller.SetExpanded("s6", true);
-        poller.SetExpanded("s9", true);
 
-        var updates = await poller.PollExpandedOnceAsync("vi");
-        Assert.That(updates["s6"], Does.Contain("Quản trị"));
-        Assert.That(updates["s9"], Does.Contain("đang dừng"));
+        var first = poller.PollExpandedOnceAsync("en");
+        await poller.PollExpandedOnceAsync("en");
+        Assert.That(calls, Is.EqualTo(1));
+
+        answer.SetResult(new SeasonDiagnosticsSnapshot(false, null));
+        Assert.That((await first)["s6"], Is.EqualTo("Stopped."));
+    }
+
+    [Test]
+    public void ShowsTheMeasuredFiguresInBothLanguages()
+    {
+        using var doc = JsonDocument.Parse(FullAnswer);
+        var snapshot = SeasonDiagnosticsPoller.ParseSnapshot(doc.RootElement);
+
+        Assert.That(SeasonDiagnosticsPoller.Format(snapshot, "en"), Is.EqualTo(
+            "Running · 3 players · 1 playing offline · 20 bots · 5 maps with characters" + Environment.NewLine
+            + "This season's server program: CPU 4.2% of this computer · RAM 742 MB"));
+        Assert.That(SeasonDiagnosticsPoller.Format(snapshot, "vi"), Is.EqualTo(
+            "Đang chạy · 3 người chơi · 1 chơi ngoại tuyến · 20 bot · 5 bản đồ có nhân vật" + Environment.NewLine
+            + "Chương trình server của season này: CPU 4.2% của máy này · RAM 742 MB"));
+    }
+
+    [TestCase("""{"running":true,"measured":null}""", "Running, no figures yet.")]
+    [TestCase("""{"running":true,"measured":{"players":3}}""", "Running, no figures yet.")]
+    [TestCase("""{"running":false,"measured":null}""", "Stopped.")]
+    [TestCase("""{"error":"x"}""", "No figures: HNMO doesn't answer yet.")]
+    public void AnUnknownFigureIsNeverShownAsZero(string answer, string expected)
+    {
+        using var doc = JsonDocument.Parse(answer);
+        Assert.That(SeasonDiagnosticsPoller.Format(SeasonDiagnosticsPoller.ParseSnapshot(doc.RootElement), "en"), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public async Task AFailedCallShowsThatHnmoDoesNotAnswerAsync()
+    {
+        var poller = new SeasonDiagnosticsPoller((_, _) => throw new HttpRequestException("refused"));
+        poller.SetExpanded("s9", true);
+        Assert.That((await poller.PollExpandedOnceAsync("vi"))["s9"], Is.EqualTo("Chưa có số liệu: HNMO chưa trả lời."));
     }
 }

@@ -2910,8 +2910,22 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             ? $"{localized.En} / {localized.Vi}"
             : null;
 
+    internal static HNMO.Startup.HostPreflightResult EvaluateStartPreflight(string? installOrSaveFolder) =>
+        HNMO.Startup.HostPreflightChecker.Evaluate(new HNMO.Startup.HostPreflightInput(
+            OccupiedTcpPorts: new HashSet<int>(),
+            FreeDiskBytes: HNMO.Startup.HostPreflightChecker.MinRecommendedFreeDiskBytes,
+            PostgresDataDirExists: true,
+            PostgresDataDirWritable: true,
+            InstallFolder: installOrSaveFolder));
+
     private (string Key, string En, string Vi)? CheckStartBlockedErrorLocalizedInternal(bool finishesLoginRenames = false)
     {
+        var preflight = EvaluateStartPreflight(this.SaveFullPath);
+        if (!preflight.CanStart && preflight.BlockersEn.Count > 0 && preflight.BlockersVi.Count > 0)
+        {
+            return ("networkPathBlocked", preflight.BlockersEn[0], preflight.BlockersVi[0]);
+        }
+
         if (this.IsRestoreInProgress)
         {
             return (

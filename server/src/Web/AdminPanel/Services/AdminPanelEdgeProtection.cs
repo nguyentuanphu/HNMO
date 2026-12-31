@@ -450,6 +450,7 @@ public static class AdminPanelEdgeProtection
     private static bool IsHostTelemetryRoute(string method, PathString path)
         => HttpMethods.IsGet(method)
             && (path.Equals("/api/internal/host-window/snapshot", StringComparison.OrdinalIgnoreCase)
+                || path.Equals(HostSetupEndpoints.HostWindowDiagnosticsPath, StringComparison.OrdinalIgnoreCase)
                 || path.Equals(HostSetupEndpoints.EndpointsPath, StringComparison.OrdinalIgnoreCase));
 
     private static bool IsHostSetupRoute(PathString path)
