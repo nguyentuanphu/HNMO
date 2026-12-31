@@ -553,12 +553,18 @@ public class CharacterMoveTest
         var walkNext = new Point((byte)(StartPoint.X + 1), StartPoint.Y);
         await player.WalkToAsync(walkNext, new WalkingStep[] { new() { From = StartPoint, To = walkNext, Direction = Direction.East } }).ConfigureAwait(false);
         await HandleStopPacketAsync(player, new Point((byte)(StartPoint.X + 4), StartPoint.Y)).ConfigureAwait(false);
+
+        // The walker takes the first step in the background; whether it was done before the stop is left to chance.
+        player.Position = StartPoint;
         await plugIn.PerformSkillAsync(player, monster, 19).ConfigureAwait(false);
         movedView.Verify(p => p.ObjectMovedAsync(player, MoveType.Instant), Times.Exactly(2));
 
         // After another tolerated stop within 1 second (t=12.5s), the 1-second throttle prevents sending again.
         await player.WalkToAsync(walkNext, new WalkingStep[] { new() { From = StartPoint, To = walkNext, Direction = Direction.East } }).ConfigureAwait(false);
         await HandleStopPacketAsync(player, new Point((byte)(StartPoint.X + 4), StartPoint.Y)).ConfigureAwait(false);
+
+        // The walker takes the first step in the background; whether it was done before the stop is left to chance.
+        player.Position = StartPoint;
         clock.Advance(TimeSpan.FromMilliseconds(500));
         await plugIn.PerformSkillAsync(player, monster, 19).ConfigureAwait(false);
         movedView.Verify(p => p.ObjectMovedAsync(player, MoveType.Instant), Times.Exactly(2));
