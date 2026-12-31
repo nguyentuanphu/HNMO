@@ -35,6 +35,7 @@ public class NovaSkillStartPlugin : TargetedSkillPluginBase
             || player.CurrentMap is not { } map
             || player.IsInSafezone
             || !SkillUse.CanUse(player, skill)
+            || !SkillUse.CheckSkillCooldown(player, skill.Number)
             || !player.GameContext.SkillRules.TryStartDelay(player, skill.Number))
         {
             return;

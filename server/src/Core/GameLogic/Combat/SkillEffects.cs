@@ -125,7 +125,7 @@ public sealed class SkillEffects(IAttributeSystem attributes, IClock clock, IRan
         return definition.DurationDependsOnTargetLevel && divisor > 0 ? target.Attributes[CombatAttribute.Level] / divisor : 0;
     }
 
-    private static double NormalizeChance(float value) => value > 1f ? Math.Clamp(value / 100.0, 0.0, 1.0) : Math.Clamp(value, 0.0, 1.0);
+    private static double NormalizeChance(float value) => Math.Clamp(value, 0.0, 1.0);
 
     private static bool IsSleepDefinition(MagicEffectDefinition definition, bool isPvp, IReadOnlyList<EffectPowerUp> additions)
     {

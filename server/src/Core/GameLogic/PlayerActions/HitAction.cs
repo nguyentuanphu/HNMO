@@ -28,7 +28,13 @@ public class HitAction
     /// <returns>The task.</returns>
     public async ValueTask HitAsync(Player player, IAttackable target, byte attackAnimation, Direction lookingDirection)
     {
-        var range = player.Attributes?[Stats.IsBowEquipped] > 0 || player.Attributes?[Stats.IsCrossBowEquipped] > 0 ? FarRange : NearRange;
+        var isBowOrCrossbow = player.Attributes?[Stats.IsBowEquipped] > 0 || player.Attributes?[Stats.IsCrossBowEquipped] > 0;
+        var range = isBowOrCrossbow ? FarRange : NearRange;
+        if (isBowOrCrossbow && player.Attributes is { } attributes && attributes[Stats.AmmunitionConsumptionRate] > 0 && attributes[Stats.AmmunitionAmount] < 1)
+        {
+            return;
+        }
+
         if (!SkillUse.CanAttack(player, target, range) || !await SkillUse.IsInTimeAsync(player, null).ConfigureAwait(false))
         {
             return;

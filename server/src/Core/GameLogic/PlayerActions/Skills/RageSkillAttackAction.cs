@@ -18,6 +18,9 @@ public class RageSkillAttackAction
     /// <summary>How many tiles a target can be farther away, because it moves meanwhile.</summary>
     public const int RangeTolerance = 2;
 
+    /// <summary>The delay between the first and second hit of a rage fighter range skill.</summary>
+    public static readonly TimeSpan SecondHitDelay = TimeSpan.FromMilliseconds(200);
+
     /// <summary>Determines whether a target is near enough.</summary>
     /// <param name="player">The place of the player.</param>
     /// <param name="target">The place of the target.</param>
@@ -25,7 +28,7 @@ public class RageSkillAttackAction
     /// <returns><c>true</c>, if it is.</returns>
     public static bool IsTargetInReach(Point player, Point target, int range) => SkillUse.IsNear(player, target, range + RangeTolerance);
 
-    /// <summary>Selects the targets: the named one, and then the nearest others.</summary>
+    /// <summary>Selects the targets: the named one, and then the nearest other non-player targets.</summary>
     /// <param name="player">The player.</param>
     /// <param name="explicitTarget">The named target, if there is one.</param>
     /// <param name="searchCenter">The place around which the others are.</param>
@@ -34,7 +37,9 @@ public class RageSkillAttackAction
     /// <remarks>Unconfirmed: the nearest ones first.</remarks>
     public static List<IAttackable> SelectTargets(IAttackable player, IAttackable? explicitTarget, Point searchCenter, IEnumerable<IAttackable> candidates)
     {
-        IEnumerable<IAttackable> others = candidates.OrderBy(x => searchCenter.EuclideanDistanceTo(x.Position));
+        IEnumerable<IAttackable> others = candidates
+            .Where(static x => x.Kind != CombatantKind.Player)
+            .OrderBy(x => searchCenter.EuclideanDistanceTo(x.Position));
         return [.. (explicitTarget is null ? others : others.Prepend(explicitTarget)).Where(x => x != player && x.IsAlive).Distinct().Take(MaximumTargetsPerAttack)];
     }
 
@@ -45,15 +50,29 @@ public class RageSkillAttackAction
     /// <returns>The task.</returns>
     public async ValueTask AttackAsync(Player player, ushort explicitTargetId, ushort skillId)
     {
-        if (player.SkillList?.GetSkill(skillId) is not { Skill: { } skill } entry || player.IsInSafezone)
+        if (player.SkillList?.GetSkill(skillId) is not { Skill: { } skill } entry
+            || player.CurrentMap is not { } map
+            || player.IsInSafezone)
         {
             return;
         }
 
-        var named = player.CurrentMap?.GetObject(explicitTargetId) as IAttackable;
+        var named = map.GetObject(explicitTargetId) as IAttackable;
         if (named is not null && !(IsTargetInReach(player.Position, named.Position, skill.Range) && SkillUse.CanAttack(player, named, skill.Range)))
         {
             named = null;
+        }
+
+        var center = named?.Position ?? player.Position;
+        var targets = SelectTargets(
+            player,
+            named,
+            center,
+            SkillUse.GetEnemies(player, center, skill.Range).Where(x => IsTargetInReach(player.Position, x.Position, skill.Range)));
+        if (targets.Count == 0)
+        {
+            await player.InvokeViewPlugInAsync<IShowRageAttackRangePlugIn>(x => x.ShowRageAttackRangeAsync(skillId, targets)).ConfigureAwait(false);
+            return;
         }
 
         if (!await SkillUse.IsInTimeAsync(player, skill).ConfigureAwait(false) || !SkillUse.TryBegin(player, entry))
@@ -61,10 +80,36 @@ public class RageSkillAttackAction
             return;
         }
 
-        var center = named?.Position ?? player.Position;
-        var targets = SelectTargets(player, named, center, SkillUse.GetEnemies(player, center, skill.Range).Where(x => IsTargetInReach(player.Position, x.Position, skill.Range)));
         player.SkillHitValidator.RegisterArea(skillId, center, skill.Range);
-        player.RegisterForCombo(entry);
+        var isCombo = player.RegisterForCombo(entry);
         await player.InvokeViewPlugInAsync<IShowRageAttackRangePlugIn>(x => x.ShowRageAttackRangeAsync(skillId, targets)).ConfigureAwait(false);
+
+        if (player.SkillList?.GetAttackSkill(entry) is not { } attack)
+        {
+            return;
+        }
+
+        await HitTargetsAsync(player, map, targets, attack, isCombo).ConfigureAwait(false);
+        player.RunInBackground(async () =>
+        {
+            await player.GameContext.Clock.Delay(SecondHitDelay).ConfigureAwait(false);
+            await HitTargetsAsync(player, map, targets, attack, isCombo).ConfigureAwait(false);
+        });
+    }
+
+    private static async ValueTask HitTargetsAsync(Player player, GameMap map, IReadOnlyList<IAttackable> targets, AttackSkill attack, bool isCombo)
+    {
+        if (!player.IsAlive || player.IsInSafezone || player.CurrentMap != map)
+        {
+            return;
+        }
+
+        foreach (var target in targets)
+        {
+            if (target.IsAlive && !target.IsInSafezone && target.CurrentMap == map && !player.IsInSafezone && player.CurrentMap == map)
+            {
+                await player.AttackAsync(target, attack, isCombo).ConfigureAwait(false);
+            }
+        }
     }
 }

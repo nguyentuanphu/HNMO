@@ -21,7 +21,7 @@ public static class HitSplit
     /// <returns>The hit.</returns>
     public static HitResult Split(DamageOutcome damage, ICombatant attacker, ICombatant defender, AttackSkill? skill, IRandomizer random)
     {
-        var amount = unchecked((uint)damage.Damage);
+        var amount = (uint)Math.Max(0, damage.Damage);
         var causesHitShock = CanGetHitShock(defender, amount) && random.NextRandomBool((double)defender.Attributes[CombatAttribute.HitShockChance]);
         var (health, shield) = SplitAmount(amount, attacker, defender.Attributes, skill, random);
         return new(new(health, shield, damage.Attributes, damage.ManaToll, damage.PetDamage), causesHitShock, damage.ElementalDamage);

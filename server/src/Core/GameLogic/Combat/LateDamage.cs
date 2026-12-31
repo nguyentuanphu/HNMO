@@ -107,8 +107,19 @@ public sealed class LateDamage
                 return;
             }
 
+            var healthBefore = target.Attributes[CombatAttribute.CurrentHealth];
+            var shieldBefore = target.Attributes[CombatAttribute.CurrentShield];
             await this.HitAsync(new DamageOutcome(unchecked((int)wholeDamage)), target, attacker).ConfigureAwait(false);
-            drainer?.Heal(wholeDamage);
+            if (drainer is not null)
+            {
+                var healthDealt = Math.Max(0.0, (double)healthBefore - target.Attributes[CombatAttribute.CurrentHealth]);
+                var shieldDealt = Math.Max(0.0, (double)shieldBefore - target.Attributes[CombatAttribute.CurrentShield]);
+                var dealt = (uint)Math.Min(wholeDamage, Math.Round(healthDealt + shieldDealt));
+                if (dealt > 0)
+                {
+                    drainer.Heal(dealt);
+                }
+            }
         }
     }
 
@@ -137,6 +148,10 @@ public sealed class LateDamage
         return target.Kind != CombatantKind.Player || !target.IsInSafezone || ReferenceEquals(target, attacker);
     }
 
+    private static bool AreOnSameMap(ICombatTarget target, ICombatant defender)
+        => target is not IAttackable targetLoc || defender is not IAttackable defenderLoc
+            || (targetLoc.CurrentMap is { } map && map == defenderLoc.CurrentMap);
+
     private async Task ReflectLaterAsync(int damage, ICombatTarget target, ICombatant defender)
     {
         if (damage <= 0)
@@ -145,7 +160,7 @@ public sealed class LateDamage
         }
 
         await this._clock.Delay(ReflectionDelay).ConfigureAwait(false);
-        if (target.IsAlive && CanHurt(target, defender))
+        if (target.IsAlive && AreOnSameMap(target, defender) && CanHurt(target, defender))
         {
             await this.HitAsync(new DamageOutcome(damage, DamageAttributes.Reflected), target, defender).ConfigureAwait(false);
         }

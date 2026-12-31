@@ -67,5 +67,21 @@ public class SummonPartySkillPlugin : TargetedSkillPluginBase
     }
 
     private static bool CanCome(Player member, GameMap map)
-        => member is { IsAlive: true, TradeSession: null, IsInDuel: false } && member.GameContext.WarpRules.GetRefusal(member, map.Definition) is null;
+    {
+        if (member is not
+            {
+                IsAlive: true,
+                TradeSession: null,
+                IsInDuel: false,
+                OpenedNpc: null,
+                Vault: null,
+                BackupInventory: null,
+                ShopStorage: not { StoreOpen: true },
+            })
+        {
+            return false;
+        }
+
+        return member.GameContext.WarpRules.GetRefusal(member, map.Definition) is null;
+    }
 }
