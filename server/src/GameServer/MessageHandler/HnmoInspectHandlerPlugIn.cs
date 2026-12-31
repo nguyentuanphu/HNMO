@@ -13,7 +13,9 @@ using HNMO.GameLogic;
 using HNMO.GameLogic.Inspect;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameServer.RemoteView;
+using HNMO.Interfaces;
 using HNMO.Network.PlugIns;
+using HNMO.Persistence;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -70,19 +72,21 @@ internal sealed class HnmoInspectHandlerPlugIn : ISubPacketHandlerPlugIn
             return;
         }
 
-        var jsonText = ExtractJsonPayload(packet.Span);
-        if (jsonText.Length > MaxRequestBytes)
+        var payloadBytes = ExtractPayloadBytes(packet.Span);
+        if (payloadBytes.Length > MaxRequestBytes)
         {
             await SendJsonAsync(player, new
             {
                 schemaVersion = 1,
-                status = "not_found_or_out_of_range",
+                status = "request_too_large",
                 message = (string?)null,
                 character = (object?)null,
                 slots = Array.Empty<object>(),
             }).ConfigureAwait(false);
             return;
         }
+
+        var jsonText = payloadBytes.Length > 0 ? Encoding.UTF8.GetString(payloadBytes).TrimEnd('\0') : string.Empty;
 
         string targetName = string.Empty;
         string lang = "en";
@@ -115,7 +119,7 @@ internal sealed class HnmoInspectHandlerPlugIn : ISubPacketHandlerPlugIn
 
         var realmKey = ResolveRealmKey();
         var world = new GameContextInspectWorldProvider(player.GameContext, realmKey);
-        var service = new PlayerInspectService(world, HnmoInspectPrivacyHandlerPlugIn.SharedPrivacyStore);
+        var service = new PlayerInspectService(world, HnmoInspectPrivacyHandlerPlugIn.ResolvePrivacyStore());
         var accountKey = player.Account?.LoginName ?? player.SelectedCharacter.Id.ToString("N");
 
         var outcome = await service.InspectAsync(
@@ -144,12 +148,9 @@ internal sealed class HnmoInspectHandlerPlugIn : ISubPacketHandlerPlugIn
 
     internal static string ResolveRealmKey()
     {
-        if (ClassicRules.Active)
-        {
-            return "classic";
-        }
-
-        return "s6.3";
+        return string.IsNullOrWhiteSpace(HnmoSeasonInstance.Current)
+            ? (ClassicRules.Active ? "classic" : "s6")
+            : HnmoSeasonInstance.Current.Trim().ToLowerInvariant();
     }
 
     internal static async ValueTask SendJsonAsync(Player player, object payload)
@@ -186,16 +187,14 @@ internal sealed class HnmoInspectHandlerPlugIn : ISubPacketHandlerPlugIn
         }
     }
 
-    private static string ExtractJsonPayload(ReadOnlySpan<byte> span)
+    private static ReadOnlySpan<byte> ExtractPayloadBytes(ReadOnlySpan<byte> span)
     {
         var payloadStart = span.Length >= 4 && (span[0] == 0xC1 || span[0] == 0xC3)
             ? 4
             : span.Length >= 5 && (span[0] == 0xC2 || span[0] == 0xC4)
                 ? 5
                 : span.Length;
-        return payloadStart < span.Length
-            ? Encoding.UTF8.GetString(span[payloadStart..]).TrimEnd('\0')
-            : string.Empty;
+        return payloadStart < span.Length ? span[payloadStart..] : ReadOnlySpan<byte>.Empty;
     }
 
     internal sealed class GameContextInspectWorldProvider : IInspectWorldProvider

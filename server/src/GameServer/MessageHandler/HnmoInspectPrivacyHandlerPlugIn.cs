@@ -13,6 +13,7 @@ using HNMO.GameLogic.Inspect;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameServer.RemoteView;
 using HNMO.Network.PlugIns;
+using HNMO.Persistence;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -32,8 +33,13 @@ internal sealed class HnmoInspectPrivacyHandlerPlugIn : ISubPacketHandlerPlugIn
     /// <summary>Maximum accepted request JSON payload length in bytes.</summary>
     public const int MaxRequestBytes = 256;
 
-    /// <summary>Shared server-side equipment privacy store for game-socket inspect.</summary>
-    public static readonly IPlayerInspectPrivacyStore SharedPrivacyStore = new InMemoryPlayerInspectPrivacyStore();
+    /// <summary>Resolves the shared persistent state-row privacy store (same backend as the web endpoint).</summary>
+    public static IPlayerInspectPrivacyStore ResolvePrivacyStore()
+    {
+        var statePath = System.IO.Path.Combine(AppContext.BaseDirectory, "save", HnmoStateStore.StateFileName);
+        var backend = HnmoPlayerStateRowStoreRegistry.GetBackend(statePath);
+        return new StateRowPlayerInspectPrivacyStore(backend);
+    }
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly HnmoPacketRateLimiter RateLimiter = new(burst: 8, perSecond: 2.0);
@@ -47,16 +53,40 @@ internal sealed class HnmoInspectPrivacyHandlerPlugIn : ISubPacketHandlerPlugIn
     /// <inheritdoc />
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
-        if (player.SelectedCharacter is null || !RateLimiter.TryTake(player))
+        if (player.SelectedCharacter is null)
         {
             return;
         }
 
-        var jsonText = ExtractJsonPayload(packet.Span);
-        if (jsonText.Length > MaxRequestBytes)
+        var realmKey = HnmoInspectHandlerPlugIn.ResolveRealmKey();
+        var accountKey = player.Account?.LoginName ?? player.SelectedCharacter.Id.ToString("N");
+        var characterName = player.SelectedCharacter.Name ?? string.Empty;
+        var privacyStore = ResolvePrivacyStore();
+
+        if (!RateLimiter.TryTake(player))
         {
+            await SendPrivacyJsonAsync(player, new
+            {
+                ok = false,
+                error = "rate_limited",
+                hideEquipment = privacyStore.GetHideEquipment(realmKey, accountKey, characterName),
+            }).ConfigureAwait(false);
             return;
         }
+
+        var payloadBytes = ExtractPayloadBytes(packet.Span);
+        if (payloadBytes.Length > MaxRequestBytes)
+        {
+            await SendPrivacyJsonAsync(player, new
+            {
+                ok = false,
+                error = "request_too_large",
+                hideEquipment = privacyStore.GetHideEquipment(realmKey, accountKey, characterName),
+            }).ConfigureAwait(false);
+            return;
+        }
+
+        var jsonText = payloadBytes.Length > 0 ? Encoding.UTF8.GetString(payloadBytes).TrimEnd('\0') : string.Empty;
 
         var action = "get";
         var hideEquipment = false;
@@ -88,11 +118,8 @@ internal sealed class HnmoInspectPrivacyHandlerPlugIn : ISubPacketHandlerPlugIn
             }
         }
 
-        var realmKey = HnmoInspectHandlerPlugIn.ResolveRealmKey();
-        var accountKey = player.Account?.LoginName ?? player.SelectedCharacter.Id.ToString("N");
-        var characterName = player.SelectedCharacter.Name ?? string.Empty;
         var world = new HnmoInspectHandlerPlugIn.GameContextInspectWorldProvider(player.GameContext, realmKey);
-        var service = new PlayerInspectService(world, SharedPrivacyStore);
+        var service = new PlayerInspectService(world, privacyStore);
 
         if (string.Equals(action, "set", StringComparison.Ordinal))
         {
@@ -116,7 +143,7 @@ internal sealed class HnmoInspectPrivacyHandlerPlugIn : ISubPacketHandlerPlugIn
                 return;
             }
 
-            var current = SharedPrivacyStore.GetHideEquipment(realmKey, accountKey, characterName);
+            var current = privacyStore.GetHideEquipment(realmKey, accountKey, characterName);
             await SendPrivacyJsonAsync(player, new
             {
                 ok = false,
@@ -126,12 +153,12 @@ internal sealed class HnmoInspectPrivacyHandlerPlugIn : ISubPacketHandlerPlugIn
             return;
         }
 
-        var saved = SharedPrivacyStore.GetHideEquipment(realmKey, accountKey, characterName);
+        var saved = privacyStore.GetHideEquipment(realmKey, accountKey, characterName);
         await SendPrivacyJsonAsync(player, new
         {
             ok = true,
             hideEquipment = saved,
-            applyToAccount = SharedPrivacyStore.GetApplyToAccount(realmKey, accountKey),
+            applyToAccount = privacyStore.GetApplyToAccount(realmKey, accountKey),
         }).ConfigureAwait(false);
     }
 
@@ -169,15 +196,13 @@ internal sealed class HnmoInspectPrivacyHandlerPlugIn : ISubPacketHandlerPlugIn
         }
     }
 
-    private static string ExtractJsonPayload(ReadOnlySpan<byte> span)
+    private static ReadOnlySpan<byte> ExtractPayloadBytes(ReadOnlySpan<byte> span)
     {
         var payloadStart = span.Length >= 4 && (span[0] == 0xC1 || span[0] == 0xC3)
             ? 4
             : span.Length >= 5 && (span[0] == 0xC2 || span[0] == 0xC4)
                 ? 5
                 : span.Length;
-        return payloadStart < span.Length
-            ? Encoding.UTF8.GetString(span[payloadStart..]).TrimEnd('\0')
-            : string.Empty;
+        return payloadStart < span.Length ? span[payloadStart..] : ReadOnlySpan<byte>.Empty;
     }
 }

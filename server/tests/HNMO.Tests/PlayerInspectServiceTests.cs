@@ -298,6 +298,27 @@ public sealed class PlayerInspectServiceTests
         });
     }
 
+    /// <summary>R21 F3: shared StateRow privacy store survives restart across desktop and web in all 4 realms.</summary>
+    [Test]
+    public void StateRowPrivacyStorePersistsAcrossNewStoreInstancesInAllFourRealms()
+    {
+        var sharedBackend = new HNMO.Persistence.InMemoryHnmoPlayerStateRowBackend();
+        foreach (var realm in new[] { "s6", "s9", "arena", "classic" })
+        {
+            var desktopStore = new StateRowPlayerInspectPrivacyStore(sharedBackend);
+            desktopStore.SetHideEquipment(realm, "acct_1", "HeroOne", hideEquipment: true, applyToAccount: false, DateTime.UtcNow);
+
+            // Simulate server restart / separate web store instance on the same database backend.
+            var webStore = new StateRowPlayerInspectPrivacyStore(sharedBackend);
+            Assert.That(webStore.GetHideEquipment(realm, "acct_1", "HeroOne"), Is.True, $"Realm {realm} lost desktop hide flag");
+
+            // Reverse direction: web unhides -> new desktop store sees unhidden.
+            webStore.SetHideEquipment(realm, "acct_1", "HeroOne", hideEquipment: false, applyToAccount: false, DateTime.UtcNow);
+            var restartedDesktopStore = new StateRowPlayerInspectPrivacyStore(sharedBackend);
+            Assert.That(restartedDesktopStore.GetHideEquipment(realm, "acct_1", "HeroOne"), Is.False, $"Realm {realm} lost web unhide flag");
+        }
+    }
+
     private static HttpContext CreateAuthenticatedContext(string account, string characterName)
     {
         var services = new ServiceCollection();
