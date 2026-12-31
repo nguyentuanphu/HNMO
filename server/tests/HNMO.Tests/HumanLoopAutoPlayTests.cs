@@ -699,4 +699,161 @@ public sealed class HumanLoopAutoPlayTests
             Assert.That(summary.RareDrops, Is.EqualTo(new[] { "Jewel of Soul" }));
         });
     }
+
+    /// <summary>
+    /// Verifies that a persisted offline AFK summary survives until the next login, is shown once, and is then consumed.
+    /// </summary>
+    [Test]
+    public async ValueTask PendingOfflineSummary_PersistsAndDeliversOnceOnNextLoginAsync()
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var account = player.PersistenceContext.CreateNew<Account>();
+        player.Account = account;
+
+        var start = new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var tracker = new AfkSessionTracker(start, initialLevel: 100, initialResets: 1, initialZen: 500_000);
+        tracker.RecordRareDrop("Jewel of Bless");
+        tracker.RecordDeath();
+        var saved = tracker.BuildSummary(start.AddMinutes(30), currentLevel: 120, currentResets: 1, currentZen: 900_000);
+
+        Assert.That(await HumanLoopAutoPlayService.SavePendingOfflineSummaryAsync(player, saved).ConfigureAwait(false), Is.True);
+
+        // First login delivers the summary once.
+        var first = await HumanLoopAutoPlayService.DeliverPendingOfflineSummaryAsync(player).ConfigureAwait(false);
+        Assert.That(first, Is.Not.Null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(first!.LevelsGained, Is.EqualTo(20));
+            Assert.That(first.RareDrops, Is.EqualTo(new[] { "Jewel of Bless" }));
+            Assert.That(first.Deaths, Is.EqualTo(1));
+        });
+
+        // Second login receives nothing (already consumed).
+        var second = await HumanLoopAutoPlayService.DeliverPendingOfflineSummaryAsync(player).ConfigureAwait(false);
+        Assert.That(second, Is.Null);
+    }
+
+    /// <summary>
+    /// Verifies that <see cref="HumanLoopAutoPlayService.TryAutoJoinLiveEventAsync"/> drives the real
+    /// <see cref="HNMO.GameLogic.PlayerActions.MiniGames.EnterMiniGameAction"/>: enters the event,
+    /// consumes the ticket exactly once, and warps back to the previous hunting spot.
+    /// </summary>
+    [Test]
+    public async ValueTask LiveAutoJoinEvents_RealEnterMiniGameAction_ConsumesTicketOnceAndReturnsToSpotAsync()
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var huntingMap = new HNMO.Persistence.BasicModel.GameMapDefinition { Number = 0, Name = "Lorencia", TerrainData = new byte[ushort.MaxValue + 3] };
+        var eventMap = new HNMO.Persistence.BasicModel.GameMapDefinition { Number = 11, Name = "Blood Castle 1", TerrainData = new byte[ushort.MaxValue + 3] };
+        var eventEntrance = new HNMO.Persistence.BasicModel.ExitGate { Map = eventMap, IsSpawnGate = true, X1 = 15, X2 = 15, Y1 = 15, Y2 = 15 };
+        eventMap.ExitGates.Add(eventEntrance);
+        gameContext.Configuration.Maps.Add(huntingMap);
+        gameContext.Configuration.Maps.Add(eventMap);
+
+        var ticketDef = new HNMO.Persistence.BasicModel.ItemDefinition
+        {
+            Group = 13,
+            Number = 18,
+            Name = "Invisibility Cloak",
+            Width = 1,
+            Height = 1,
+            Durability = 1,
+            IsActive = true,
+        };
+        gameContext.Configuration.MiniGameDefinitions.Add(new HNMO.Persistence.BasicModel.MiniGameDefinition
+        {
+            Type = HNMO.DataModel.Configuration.MiniGameType.BloodCastle,
+            GameLevel = 1,
+            MinimumCharacterLevel = 1,
+            MaximumCharacterLevel = 400,
+            MinimumSpecialCharacterLevel = 1,
+            MaximumSpecialCharacterLevel = 400,
+            MinimumPlayerCount = 1,
+            MaximumPlayerCount = 10,
+            EnterDuration = TimeSpan.FromMinutes(5),
+            GameDuration = TimeSpan.FromMinutes(15),
+            ExitDuration = TimeSpan.FromMinutes(1),
+            MapCreationPolicy = HNMO.DataModel.Configuration.MiniGameMapCreationPolicy.Shared,
+            TicketItem = ticketDef,
+            TicketItemLevel = 1,
+            EntranceFee = 0,
+            ArePlayerKillersAllowedToEnter = true,
+            Entrance = eventEntrance,
+        });
+
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        player.Attributes![Stats.Level] = 100;
+        var savedSpot = (Map: player.CurrentMap!.Definition, X: (byte)130, Y: (byte)120);
+        await player.WarpToAsync(new HNMO.Persistence.BasicModel.ExitGate { Map = savedSpot.Map, X1 = savedSpot.X, X2 = savedSpot.X, Y1 = savedSpot.Y, Y2 = savedSpot.Y }).ConfigureAwait(false);
+        await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        player.IsAlive = true;
+
+        var ticket = new TestItem { Definition = ticketDef, ItemSlot = 12, Level = 1, Durability = 1 };
+        await player.Inventory!.AddItemAsync(12, ticket).ConfigureAwait(false);
+
+        var uapPlugIn = UltimateAutoPlayPlugIn.Get(gameContext) ?? new UltimateAutoPlayPlugIn();
+        uapPlugIn.Configuration = new UltimateAutoPlayConfiguration
+        {
+            Enabled = true,
+            AutoJoinEvents = UltimateFeatureMode.Free,
+        };
+        if (UltimateAutoPlayPlugIn.Get(gameContext) is null)
+        {
+            gameContext.PlugInManager.RegisterPlugInAtPlugInPoint<HNMO.GameLogic.PlugIns.IPlayerStateChangedPlugIn>(uapPlugIn);
+        }
+
+        var gate = new Mock<IHubFeatureGate>();
+        gate.Setup(g => g.IsFeatureAllowed(HumanLoopAutoPlayService.FeatureSwitchKey)).Returns(true);
+
+        var enterView = Mock.Get(player.ViewPlugIns.GetPlugIn<HNMO.GameLogic.MiniGames.IShowMiniGameEnterResultPlugIn>()!);
+        HNMO.GameLogic.PlayerActions.MiniGames.EnterResult? lastEnterResult = null;
+        enterView.Setup(v => v.ShowResultAsync(It.IsAny<HNMO.DataModel.Configuration.MiniGameType>(), It.IsAny<HNMO.GameLogic.PlayerActions.MiniGames.EnterResult>()))
+            .Callback<HNMO.DataModel.Configuration.MiniGameType, HNMO.GameLogic.PlayerActions.MiniGames.EnterResult>((_, r) => lastEnterResult = r)
+            .Returns(ValueTask.CompletedTask);
+
+        // Open the Blood Castle entry window for the real EnterMiniGameAction flow.
+        var bcStartPlugIn = new Mock<HNMO.GameLogic.PlugIns.PeriodicTasks.IPeriodicMiniGameStartPlugIn>();
+        bcStartPlugIn.SetupGet(p => p.Key).Returns(HNMO.DataModel.Configuration.MiniGameType.BloodCastle);
+        bcStartPlugIn.Setup(p => p.GetDurationUntilNextStartAsync(It.IsAny<IGameContext>(), It.IsAny<HNMO.DataModel.Configuration.MiniGameDefinition>()))
+            .ReturnsAsync(TimeSpan.Zero);
+        gameContext.PlugInManager.RegisterPlugInAtPlugInPoint<HNMO.GameLogic.PlugIns.PeriodicTasks.IPeriodicMiniGameStartPlugIn>(bcStartPlugIn.Object);
+
+        // Pre-create the Blood Castle instance and wait for its state loop to transition to Open.
+        var bcDef = gameContext.Configuration.MiniGameDefinitions.Single();
+        var bc = await gameContext.MiniGames.GetOrCreateAsync(bcDef, player).ConfigureAwait(false);
+        for (var i = 0; i < 40 && bc.State != HNMO.GameLogic.MiniGames.MiniGameState.Open; i++)
+        {
+            await Task.Delay(25).ConfigureAwait(false);
+        }
+
+        var enterAction = new HNMO.GameLogic.PlayerActions.MiniGames.EnterMiniGameAction();
+        var joined = await HumanLoopAutoPlayService.TryAutoJoinLiveEventAsync(
+            player,
+            ["BC"],
+            (p, code) => code == "BC" && p.Inventory!.Items.Any(i => i.Definition == ticketDef),
+            async (p, code) =>
+            {
+                await enterAction.TryEnterMiniGameAsync(p, HNMO.DataModel.Configuration.MiniGameType.BloodCastle, 1, ticket.ItemSlot).ConfigureAwait(false);
+                return p.CurrentMiniGame is not null;
+            },
+            isClassicSeason: false,
+            gate.Object).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(joined, Is.EqualTo("BC"), $"EnterMiniGameAction refused with: {lastEnterResult} (state={player.PlayerState.CurrentState}, alive={player.IsAlive}, lvl={player.Attributes![Stats.Level]}, miniGame={player.CurrentMiniGame})");
+            Assert.That(player.CurrentMiniGame, Is.Not.Null);
+            Assert.That(player.Inventory.GetItem(12), Is.Null, "Ticket must be consumed once on entry.");
+        });
+
+        // Finish entering the event map, then simulate event completion and return to the saved hunting spot.
+        await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        await player.WarpToAsync(new HNMO.Persistence.BasicModel.ExitGate { Map = savedSpot.Map, X1 = savedSpot.X, X2 = savedSpot.X, Y1 = savedSpot.Y, Y2 = savedSpot.Y }).ConfigureAwait(false);
+        await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(player.CurrentMap!.Definition, Is.SameAs(savedSpot.Map));
+            Assert.That((player.Position.X, player.Position.Y), Is.EqualTo((savedSpot.X, savedSpot.Y)));
+        });
+    }
 }

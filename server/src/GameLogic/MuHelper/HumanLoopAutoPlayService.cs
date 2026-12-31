@@ -15,6 +15,7 @@ using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.UltimateAutoPlay;
 using HNMO.Integrity;
+using HNMO.Persistence;
 
 /// <summary>
 /// Per-host toggles for Human-Like AutoPlay (<c>HPLAY-AE-01</c>).
@@ -862,6 +863,154 @@ public sealed class HumanLoopAutoPlayService
 
         var allowed = hostPolicy.AllowedAutoJoinEvents ?? (hostPolicy.IsClassicSeason ? ["BC", "DS"] : ["BC", "DS", "CC"]);
         return allowed.Any(e => string.Equals(e, normalized, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>The <see cref="HNMO.DataModel.Entities.AssetOperation.Kind"/> used to persist offline AFK summaries across restarts.</summary>
+    public const string OfflineSummaryKind = "offline-afk-summary";
+
+    /// <summary>The <see cref="HNMO.DataModel.Entities.AssetOperation.Kind"/> used to mark an offline AFK summary as delivered once.</summary>
+    public const string OfflineSummaryDeliveredKind = "offline-afk-summary-delivered";
+
+    /// <summary>
+    /// Live map progression driven by the realm's configured <see cref="GameConfiguration.WarpList"/> and
+    /// <see cref="CharacterExtensions.GetEffectiveMoveLevelRequirement"/> (exact same rule as <c>BotKnowledge</c>),
+    /// so levels above 400 and all four realms work without hardcoded map lists.
+    /// </summary>
+    public static async ValueTask<bool> TryProgressLiveMapFromWarpListAsync(
+        Player player,
+        IHubFeatureGate? featureGate = null)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        if (!player.IsAlive
+            || player.SelectedCharacter is not { } character
+            || !IsHumanLoopFeatureAllowed(player, static c => c.AutoMapProgression, featureGate)
+            || player.CurrentMiniGame is not null)
+        {
+            return false;
+        }
+
+        var level = player.Attributes?[Stats.Level] ?? 1;
+        var targetWarp = player.GameContext.Configuration.WarpList
+            .Where(warp => warp.Gate?.Map is { } map
+                && character.GetEffectiveMoveLevelRequirement(warp.LevelRequirement) <= level
+                && !map.TryGetRequirementError(player, out _))
+            .OrderByDescending(warp => warp.LevelRequirement)
+            .FirstOrDefault();
+
+        if (targetWarp?.Gate is not { Map: not null } gate)
+        {
+            return false;
+        }
+
+        if (player.CurrentMap?.Definition.Number == gate.Map.Number)
+        {
+            return false;
+        }
+
+        await player.WarpToAsync(gate).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <summary>
+    /// Persists an offline AFK summary as a pending <see cref="HNMO.DataModel.Entities.AssetOperation"/> row
+    /// for the character so it survives server restarts and is delivered once on the next login.
+    /// </summary>
+    public static async ValueTask<bool> SavePendingOfflineSummaryAsync(Player player, AfkSessionSummary summary)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        ArgumentNullException.ThrowIfNull(summary);
+        if (player.SelectedCharacter is not { } character || player.Account is not { } account)
+        {
+            return false;
+        }
+
+        var accountId = account.GetId();
+        if (accountId == Guid.Empty)
+        {
+            return false;
+        }
+
+        var opId = Guid.NewGuid();
+        var key = "afk-sum:" + character.Id.ToString("N");
+        var detail = System.Text.Json.JsonSerializer.Serialize(summary);
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{opId:N}|{detail}"))).ToLowerInvariant();
+        var request = new HNMO.Persistence.AssetOperationRequest(opId, accountId, OfflineSummaryKind, hash, "offline-autoplay", detail, [], key, 1);
+        using var context = player.GameContext.PersistenceContextProvider.CreateNewPlayerContext(player.GameContext.Configuration);
+        var status = await context.SaveChangesWithAssetOperationAsync(request).ConfigureAwait(false);
+        return status is HNMO.Persistence.AssetCommitStatus.Committed or HNMO.Persistence.AssetCommitStatus.AlreadyCommitted;
+    }
+
+    /// <summary>
+    /// Delivers and consumes any pending offline AFK summary for the logged-in character exactly once
+    /// (works across server restarts).
+    /// </summary>
+    public static async ValueTask<AfkSessionSummary?> DeliverPendingOfflineSummaryAsync(Player player)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        if (player.SelectedCharacter is not { } character || player.Account is not { } account)
+        {
+            return null;
+        }
+
+        var accountId = account.GetId();
+        if (accountId == Guid.Empty)
+        {
+            return null;
+        }
+
+        var key = "afk-sum:" + character.Id.ToString("N");
+        using var context = player.GameContext.PersistenceContextProvider.CreateNewPlayerContext(player.GameContext.Configuration);
+        var rows = await context.GetPendingAssetOperationsAsync(accountId).ConfigureAwait(false);
+        var row = rows
+            .Where(r => r.Kind == OfflineSummaryKind && r.PendingCount > 0 && r.PendingKey == key && !string.IsNullOrWhiteSpace(r.Detail))
+            .OrderByDescending(r => r.CreatedAt)
+            .FirstOrDefault();
+        if (row is null)
+        {
+            return null;
+        }
+
+        AfkSessionSummary? summary;
+        try
+        {
+            summary = System.Text.Json.JsonSerializer.Deserialize<AfkSessionSummary>(row.Detail!);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+
+        if (summary is null)
+        {
+            return null;
+        }
+
+        var deliveredId = new Guid(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{OfflineSummaryDeliveredKind}|{row.Id:N}")).AsSpan(0, 16));
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{deliveredId:N}|{row.Id:N}"))).ToLowerInvariant();
+        var consume = new HNMO.Persistence.AssetOperationRequest(
+            deliveredId,
+            accountId,
+            OfflineSummaryDeliveredKind,
+            hash,
+            "login",
+            null,
+            [],
+            PendingKey: null,
+            PendingCount: 0,
+            DeliveredOperationId: row.Id,
+            DeliveredCount: 1);
+        var status = await context.SaveChangesWithAssetOperationAsync(consume).ConfigureAwait(false);
+        if (status is not (HNMO.Persistence.AssetCommitStatus.Committed or HNMO.Persistence.AssetCommitStatus.AlreadyCommitted))
+        {
+            return null;
+        }
+
+        var vi = player.Culture?.Name.StartsWith("vi", StringComparison.OrdinalIgnoreCase) == true;
+        var msg = vi
+            ? $"AFK: {summary.DurationSeconds / 60.0:0}p | +{summary.LevelsGained} cấp | +{summary.ZenDelta:N0} Zen | Chết: {summary.Deaths} | Hiếm: {summary.RareDrops.Count}"
+            : $"AFK summary: {summary.DurationSeconds / 60.0:0}m | +{summary.LevelsGained} lvl | +{summary.ZenDelta:N0} Zen | Deaths: {summary.Deaths} | Rare: {summary.RareDrops.Count}";
+        await player.ShowBlueMessageAsync(msg).ConfigureAwait(false);
+        return summary;
     }
 
     /// <summary>

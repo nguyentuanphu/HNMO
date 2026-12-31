@@ -52,15 +52,6 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
     private MuHelper.AfkSessionTracker? _afkSummaryTracker;
     private (HNMO.DataModel.Configuration.GameMapDefinition Map, byte X, byte Y)? _preEventHuntingSpot;
 
-    private static readonly IReadOnlyList<MuHelper.MapBracketRule> DefaultAutoMapBrackets =
-    [
-        new(MinLevel: 1, MaxLevel: 49, MapId: 0, TargetX: 125, TargetY: 125),
-        new(MinLevel: 50, MaxLevel: 99, MapId: 2, TargetX: 215, TargetY: 40),
-        new(MinLevel: 100, MaxLevel: 179, MapId: 1, TargetX: 107, TargetY: 247),
-        new(MinLevel: 180, MaxLevel: 249, MapId: 4, TargetX: 208, TargetY: 78),
-        new(MinLevel: 250, MaxLevel: 400, MapId: 8, TargetX: 187, TargetY: 54),
-    ];
-
     /// <summary>Gets the most recent offline AFK summary delivered when this helper stopped (if enabled).</summary>
     public MuHelper.AfkSessionSummary? LastOfflineSummary { get; private set; }
 
@@ -76,7 +67,10 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
         this._buffHandler = new BuffHandler(player, config);
         this._healingHandler = new HealingHandler(player, config);
         this._movementHandler = new MovementHandler(player, config);
-        this._itemPickupHandler = new ItemPickupHandler(player, config, this._movementHandler);
+        this._itemPickupHandler = new ItemPickupHandler(player, config, this._movementHandler)
+        {
+            RareItemPickedUp = name => this._afkSummaryTracker?.RecordRareDrop(name),
+        };
         this._combatHandler = new CombatHandler(player, config, this._movementHandler);
         this._repairHandler = new RepairHandler(player, config);
         this._zenHandler = new ZenConsumptionHandler(player);
@@ -153,11 +147,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
         if (MuHelper.HumanLoopAutoPlayService.BuildLiveOfflineSummary(this._player, this._afkSummaryTracker, DateTimeOffset.UtcNow) is { } summary)
         {
             this.LastOfflineSummary = summary;
-            var vi = this._player.Culture?.Name.StartsWith("vi", StringComparison.OrdinalIgnoreCase) == true;
-            var msg = vi
-                ? $"AFK: {summary.DurationSeconds / 60.0:0}p | +{summary.LevelsGained} cấp | +{summary.ZenDelta:N0} Zen | Chết: {summary.Deaths} | Hiếm: {summary.RareDrops.Count}"
-                : $"AFK summary: {summary.DurationSeconds / 60.0:0}m | +{summary.LevelsGained} lvl | +{summary.ZenDelta:N0} Zen | Deaths: {summary.Deaths} | Rare: {summary.RareDrops.Count}";
-            await this._player.ShowBlueMessageAsync(msg).ConfigureAwait(false);
+            await MuHelper.HumanLoopAutoPlayService.SavePendingOfflineSummaryAsync(this._player, summary).ConfigureAwait(false);
         }
 
         await base.DisposeAsyncCore().ConfigureAwait(false);
@@ -449,20 +439,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
             }
         }
 
-        await MuHelper.HumanLoopAutoPlayService.TryProgressLiveMapAsync(
-            this._player,
-            DefaultAutoMapBrackets,
-            canEnterMap: CanPlayerEnterMap).ConfigureAwait(false);
-    }
-
-    private static bool CanPlayerEnterMap(Player player, int mapNumber)
-    {
-        if (player.GameContext.Configuration.Maps?.FirstOrDefault(m => m.Number == mapNumber) is null)
-        {
-            return false;
-        }
-
-        return player.CurrentMap is not null;
+        await MuHelper.HumanLoopAutoPlayService.TryProgressLiveMapFromWarpListAsync(this._player).ConfigureAwait(false);
     }
 
     private static bool HasEventTicketInBag(Player player, string eventCode)
