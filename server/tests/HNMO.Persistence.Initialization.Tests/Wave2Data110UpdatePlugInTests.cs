@@ -227,4 +227,49 @@ public class Wave2Data110UpdatePlugInTests
         // Customized value untouched.
         Assert.That(customDmg.BaseValue, Is.EqualTo(1.50f).Within(1e-4f));
     }
+
+    [Test]
+    public async Task NewDatabase_Season6AndSeason9_HaveNoHarmonyOnSocketedItems_AndMatchUpdated109()
+    {
+        var s6Provider = new InMemoryPersistenceContextProvider();
+        await new HNMO.Persistence.Initialization.VersionSeasonSix.DataInitialization(s6Provider, Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance)
+            .CreateInitialDataAsync(1, true).ConfigureAwait(false);
+        using var s6Ctx = s6Provider.CreateNewContext();
+        var s6Config = (await s6Ctx.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+
+        var s6SocketWithHarmony = s6Config.Items
+            .Where(i => i.MaximumSockets > 0 && i.PossibleItemOptions.Any(o => o.PossibleOptions.Any(po => po.OptionType == ItemOptionTypes.HarmonyOption)))
+            .ToList();
+        Assert.That(s6SocketWithHarmony, Is.Empty);
+
+        // Apply Season 9 update on top of S6 -> S9 socketed items must also have 0 Harmony options.
+        await new SeasonNineOnlyItemsUpdatePlugIn(() => true).ApplyUpdateAsync(s6Ctx, s6Config).ConfigureAwait(false);
+        var s9SocketWithHarmony = s6Config.Items
+            .Where(i => i.MaximumSockets > 0 && i.PossibleItemOptions.Any(o => o.PossibleOptions.Any(po => po.OptionType == ItemOptionTypes.HarmonyOption)))
+            .ToList();
+        Assert.That(s9SocketWithHarmony, Is.Empty);
+
+        // Compare S9 wing 12/266 options & base values between new DB and an updated 1.0.9 DB.
+        var newWing266 = s6Config.Items.First(i => i.Group == 12 && i.Number == 266);
+        var newDmg = newWing266.BasePowerUpAttributes.First(p => p.TargetAttribute?.Id == HNMO.GameLogic.Attributes.Stats.AttackDamageIncrease.Id).BaseValue;
+        var newAbs = newWing266.BasePowerUpAttributes.First(p => p.TargetAttribute?.Id == HNMO.GameLogic.Attributes.Stats.DamageReceiveDecrement.Id).BaseValue;
+
+        // Simulate 1.0.9 DB: 2nd-wing values + missing options + Harmony on socketed armor.
+        var oldSocketArmor = s6Config.Items.First(i => i.MaximumSockets > 0 && i.Group >= 7 && i.Group <= 11);
+        var harmonyDef = s6Config.ItemOptions.First(o => o.PossibleOptions.Any(po => po.OptionType == ItemOptionTypes.HarmonyOption));
+        oldSocketArmor.PossibleItemOptions.Add(harmonyDef);
+        newWing266.PossibleItemOptions.Clear();
+        newWing266.BasePowerUpAttributes.First(p => p.TargetAttribute?.Id == HNMO.GameLogic.Attributes.Stats.AttackDamageIncrease.Id).BaseValue = 1.32f;
+        newWing266.BasePowerUpAttributes.First(p => p.TargetAttribute?.Id == HNMO.GameLogic.Attributes.Stats.DamageReceiveDecrement.Id).BaseValue = 0.75f;
+
+        await new Wave2Data110UpdatePlugIn().ApplyUpdateAsync(s6Ctx, s6Config).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(oldSocketArmor.PossibleItemOptions, Does.Not.Contain(harmonyDef));
+            Assert.That(newWing266.BasePowerUpAttributes.First(p => p.TargetAttribute?.Id == HNMO.GameLogic.Attributes.Stats.AttackDamageIncrease.Id).BaseValue, Is.EqualTo(newDmg).Within(1e-4f));
+            Assert.That(newWing266.BasePowerUpAttributes.First(p => p.TargetAttribute?.Id == HNMO.GameLogic.Attributes.Stats.DamageReceiveDecrement.Id).BaseValue, Is.EqualTo(newAbs).Within(1e-4f));
+            Assert.That(newWing266.PossibleItemOptions.Any(o => o.PossibleOptions.Any(po => po.OptionType == ItemOptionTypes.Wing)), Is.True);
+            Assert.That(newWing266.PossibleItemOptions.Any(o => o.PossibleOptions.Any(po => po.OptionType == ItemOptionTypes.Option)), Is.True);
+        });
+    }
 }

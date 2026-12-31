@@ -222,10 +222,7 @@ public class SeasonNineOnlyItemsUpdatePlugIn : SeasonNineUpdatePlugInBase
         if (spec.MagicPower == 0 || spec.DarkLordClass > 0 || spec.Group == (byte)ItemGroups.Swords)
         {
             AddOptionIfFound(config, item, FindOptionByNeutralName(config, ExcellentOptions.PhysicalAttackOptionsName));
-            if (item.MaximumSockets == 0)
-            {
-                AddOptionIfFound(config, item, FindOptionByNeutralName(config, HarmonyOptions.PhysicalAttackOptionsName));
-            }
+            AddOptionIfFound(config, item, FindOptionByNeutralName(config, HarmonyOptions.PhysicalAttackOptionsName));
 
             if (spec.SkillNumber == (int)SkillNumber.PowerSlash && spec.MagicPower > 0)
             {
@@ -245,10 +242,7 @@ public class SeasonNineOnlyItemsUpdatePlugIn : SeasonNineUpdatePlugInBase
         }
 
         AddOptionIfFound(config, item, FindOptionByNeutralName(config, ExcellentOptions.WizardryAttackOptionsName));
-        if (item.MaximumSockets == 0)
-        {
-            AddOptionIfFound(config, item, FindOptionByNeutralName(config, HarmonyOptions.WizardryAttackOptionsName));
-        }
+        AddOptionIfFound(config, item, FindOptionByNeutralName(config, HarmonyOptions.WizardryAttackOptionsName));
         AddOptionIfFound(config, item, FindOptionByTarget(config, Stats.WizardryBaseDmg));
         AddRisePowerUp(context, config, item, Stats.StaffRise, spec.MagicPower, nameof(LevelBonusNames.StaffRiseEven), nameof(LevelBonusNames.StaffRiseOdd));
     }
@@ -492,10 +486,7 @@ public class SeasonNineOnlyItemsUpdatePlugIn : SeasonNineUpdatePlugInBase
         }
 
         AddOptionIfFound(config, armor, FindOptionByNeutralName(config, ExcellentOptions.DefenseOptionsName));
-        if (armor.MaximumSockets == 0)
-        {
-            AddOptionIfFound(config, armor, FindOptionByNeutralName(config, HarmonyOptions.DefenseOptionsName));
-        }
+        AddOptionIfFound(config, armor, FindOptionByNeutralName(config, HarmonyOptions.DefenseOptionsName));
         return armor;
     }
 
@@ -709,6 +700,7 @@ public class SeasonNineOnlyItemsUpdatePlugIn : SeasonNineUpdatePlugInBase
     private static void AttachWeaponSockets(GameConfiguration config, ItemDefinition item, int socketCount)
     {
         item.MaximumSockets = (byte)socketCount;
+        VersionSeasonSix.Items.SocketSystem.RemoveHarmonyOptions(item);
         AddOptionIfFound(config, item, FindOptionBySourceKey(config, nameof(ItemOptionNames.SocketOptionsFire)));
         AddOptionIfFound(config, item, FindOptionBySourceKey(config, nameof(ItemOptionNames.SocketOptionsLightning)));
         AddOptionIfFound(config, item, FindOptionBySourceKey(config, nameof(ItemOptionNames.SocketOptionsIce)));
@@ -721,6 +713,7 @@ public class SeasonNineOnlyItemsUpdatePlugIn : SeasonNineUpdatePlugInBase
     private static void AttachArmorSockets(GameConfiguration config, ItemDefinition item, int socketCount)
     {
         item.MaximumSockets = (byte)socketCount;
+        VersionSeasonSix.Items.SocketSystem.RemoveHarmonyOptions(item);
         AddOptionIfFound(config, item, FindOptionBySourceKey(config, nameof(ItemOptionNames.SocketOptionsWater)));
         AddOptionIfFound(config, item, FindOptionBySourceKey(config, nameof(ItemOptionNames.SocketOptionsEarth)));
         AddOptionIfFound(config, item, FindOptionBySourceKey(config, nameof(ItemOptionNames.SocketOptionsWind)));
