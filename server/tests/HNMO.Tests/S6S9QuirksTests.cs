@@ -31,7 +31,7 @@ public sealed class S6S9QuirksTests
     public void S69_T01_LegacyManaShieldAndSwellLifeUncapped_ClampsFiniteAndIsolatesClassicArena()
     {
         var hubOn = MakePolicy([S6S9QuirksEvaluator.HubSwitchKey]);
-        var hubOff = MakePolicy([]);
+        var hubOff = MakePolicy([]) with { DisabledFeatures = [S6S9QuirksEvaluator.HubSwitchKey] };
         var hostOn = new S6S9QuirksConfig { LegacyManaShieldAndSwellLifeUncapped = true };
 
         Assert.Multiple(() =>

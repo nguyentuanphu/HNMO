@@ -192,7 +192,10 @@ function writeField(view: DataView, bytes: Uint8Array, field: FieldDef, value: P
     case 'Double': view.setFloat64(at, value as number, true); break;
     case 'String': {
       const encoded = textEncoder.encode(value as string);
-      bytes.set(field.length !== undefined ? encoded.subarray(0, field.length) : encoded, at);
+      // A text which is too long is cut between two letters: half a letter can't be read by the others.
+      let length = Math.min(encoded.length, field.length ?? encoded.length);
+      if (length < encoded.length) while (length > 0 && (encoded[length] & 0xc0) === 0x80) length--;
+      bytes.set(encoded.subarray(0, length), at);
       break;
     }
     case 'Binary': {

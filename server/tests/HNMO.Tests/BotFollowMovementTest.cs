@@ -129,6 +129,31 @@ public class BotFollowMovementTest
         Assert.That(bot.IsWalking, Is.True);
     }
 
+    /// <summary>
+    /// A follower which can't hit any of the monsters near its leader, e.g. behind a wall, walks to him instead of standing there forever.
+    /// </summary>
+    [Test]
+    public async ValueTask FollowerWhichCannotHitWalksToTheLeaderAsync()
+    {
+        var (bot, leader, map) = await CreatePartyOnOpenMapAsync(new Point(10, 10), new Point(18, 10)).ConfigureAwait(false);
+        await CreateMonsterAsync(bot.GameContext, map, new Point(20, 10)).ConfigureAwait(false);
+        var time = new ManualTimeProvider(new DateTimeOffset(2026, 12, 31, 0, 0, 0, TimeSpan.Zero));
+        var navigator = new BotNavigator(bot, time);
+
+        await navigator.EvaluateFollowerHuntingAsync(map, leader, false, CancellationToken.None).ConfigureAwait(false);
+        time.Advance(TimeSpan.FromSeconds(4));
+        await navigator.EvaluateFollowerHuntingAsync(map, leader, false, CancellationToken.None).ConfigureAwait(false);
+        bot.LastAttackUtc = DateTime.UtcNow;
+        await navigator.EvaluateFollowerHuntingAsync(map, leader, false, CancellationToken.None).ConfigureAwait(false);
+        time.Advance(TimeSpan.FromSeconds(4));
+        await navigator.EvaluateFollowerHuntingAsync(map, leader, false, CancellationToken.None).ConfigureAwait(false);
+        Assert.That(bot.IsWalking, Is.False, "it hit a moment ago");
+
+        time.Advance(TimeSpan.FromSeconds(2));
+        await navigator.EvaluateFollowerHuntingAsync(map, leader, false, CancellationToken.None).ConfigureAwait(false);
+        Assert.That(bot.IsWalking, Is.True);
+    }
+
     private static async ValueTask<(OfflinePlayer Bot, Player Leader, GameMap Map)> CreatePartyOnOpenMapAsync(Point botPosition, Point leaderPosition, bool safezone = false)
     {
         var gameContext = GameContextTestHelper.CreateGameContext();
@@ -210,5 +235,14 @@ public class BotFollowMovementTest
             this.SkillType = SkillType.DirectHit;
             this.DamageType = DamageType.Curse;
         }
+    }
+
+    private sealed class ManualTimeProvider(DateTimeOffset utcNow) : TimeProvider
+    {
+        private DateTimeOffset _utcNow = utcNow;
+
+        public override DateTimeOffset GetUtcNow() => this._utcNow;
+
+        public void Advance(TimeSpan timeSpan) => this._utcNow += timeSpan;
     }
 }

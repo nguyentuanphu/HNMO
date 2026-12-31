@@ -22,6 +22,7 @@ using HNMO.Security.Core;
 /// <param name="FolderLimitEnforced">Optional signed folder-limit override (<see langword="null"/> when absent or unverified).</param>
 /// <param name="SeasonSwitches">Verified remote season switches preserved from signed policy (empty when none or unverified).</param>
 /// <param name="DeveloperMachine">Optional signed developer-machine exemption flag (<see langword="null"/> when absent or unverified).</param>
+/// <param name="IsLicenceWithdrawn">Whether the hub withdrew this host's licence.</param>
 public sealed record EffectiveFeaturePolicyState(
     FeaturePolicyStatus Status,
     bool IsVerified,
@@ -35,7 +36,8 @@ public sealed record EffectiveFeaturePolicyState(
     string Message,
     bool? FolderLimitEnforced = null,
     IReadOnlyList<SeasonSwitchEntry>? SeasonSwitches = null,
-    bool? DeveloperMachine = null)
+    bool? DeveloperMachine = null,
+    bool IsLicenceWithdrawn = false)
 {
     /// <summary>Returns active, machine-applicable remote season switches in canonical order.</summary>
     /// <param name="nowUtc">Current UTC timestamp.</param>
