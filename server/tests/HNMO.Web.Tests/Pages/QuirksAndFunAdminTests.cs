@@ -105,6 +105,29 @@ public sealed class QuirksAndFunAdminTests
         });
     }
 
+    /// <summary>A host without a connection for a while keeps its settings; a blocked one doesn't get them back by waiting or by removing the policy.</summary>
+    /// <param name="status">The state of the saved policy.</param>
+    /// <param name="isBlocked">Whether the hub closed the settings for this host.</param>
+    [TestCase(FeaturePolicyStatus.Expired, false)]
+    [TestCase(FeaturePolicyStatus.Missing, false)]
+    [TestCase(FeaturePolicyStatus.Expired, true)]
+    [TestCase(FeaturePolicyStatus.Missing, true)]
+    public void SettingsAreSavedUnlessTheHubBlockedTheHost(FeaturePolicyStatus status, bool isBlocked)
+    {
+        string[] closed = isBlocked
+            ? [QuirksAndFunAdminService.ClassicQuirksHubKey, QuirksAndFunAdminService.S6S9QuirksHubKey, QuirksAndFunAdminService.FunLuckyHubKey, QuirksAndFunAdminService.PublicItemTrailHubKey]
+            : [];
+        var policy = new EffectiveFeaturePolicyState(status, false, false, [], [], closed, 0, null, null, string.Empty);
+        var service = new QuirksAndFunAdminService(this._settingsPath, () => policy);
+        Assert.Multiple(() =>
+        {
+            Assert.That(service.TrySaveClassicQuirks(new(), true, false, out _), Is.EqualTo(!isBlocked));
+            Assert.That(service.TrySaveS6S9Quirks(new(), "s6", false, out _), Is.EqualTo(!isBlocked));
+            Assert.That(service.TrySaveFunLucky(new(), "s9", false, out _), Is.EqualTo(!isBlocked));
+            Assert.That(service.TrySavePublicItemTrail(new(), "s6", false, out _), Is.EqualTo(!isBlocked));
+        });
+    }
+
     /// <summary>C97-AS-01 renders all 6 How-it-happens + Warning blocks in EN/VI, saves LiveApply, and stays hidden on non-Classic.</summary>
     [Test]
     public void Classic097dQuirks_RendersHowAndWarningBlocks_AndSavesWhenHubAndClassicOn()

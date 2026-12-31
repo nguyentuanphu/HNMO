@@ -9,7 +9,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.FunMode;
-using HNMO.GameLogic.Inspect;
 using HNMO.GameLogic.LiveReload;
 using HNMO.Integrity;
 using HNMO.Interfaces.LiveReload;
@@ -83,11 +82,11 @@ public static class S6S9QuirksEvaluator
     public static bool IsSeasonNine(string? seasonKey)
         => string.Equals(seasonKey?.Trim(), "s9", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Evaluates Layer 1 (Hub switch <c>s6_s9_quirks_and_rules</c>) strictly fail-closed.</summary>
+    /// <summary>Determines whether the hub leaves the S6.3 / S9 quirks to the host (see <see cref="HostChoiceFeatures"/>).</summary>
     /// <param name="policy">Evaluated Hub feature policy state.</param>
-    /// <returns><see langword="true"/> only when verified, valid, not disabled, and explicitly enabled.</returns>
+    /// <returns><see langword="true"/>, unless the hub closed the switch or blocked this host.</returns>
     public static bool IsHubSwitchEnabled(EffectiveFeaturePolicyState policy)
-        => PlayerInspectService.IsHubSwitchEnabled(HubSwitchKey, policy);
+        => HostChoiceFeatures.IsOpen(HubSwitchKey, policy);
 
     /// <summary>
     /// Evaluates whether a scoped toggle is active:

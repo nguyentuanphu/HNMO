@@ -182,36 +182,10 @@ public sealed class QuirksAndFunAdminService
         public List<QuirksAuditEntry> AuditLog { get; set; } = [];
     }
 
-    /// <summary>Checks whether an everyday host setting is unlocked under "Don't Over-Lock" rules.</summary>
-    /// <param name="policy">Current Hub policy.</param>
-    /// <param name="featureKey">Switch key.</param>
-    /// <param name="nowUtc">Current UTC time.</param>
-    /// <returns><see langword="true"/> unless a valid, verified, unexpired Hub policy explicitly disables the switch.</returns>
-    public static bool IsHubSwitchEnabled(EffectiveFeaturePolicyState? policy, string featureKey, DateTimeOffset nowUtc)
-    {
-        if (policy is null || policy.Status == FeaturePolicyStatus.Missing)
-        {
-            return true;
-        }
-
-        if (!policy.IsVerified || policy.Status != FeaturePolicyStatus.Valid)
-        {
-            return false;
-        }
-
-        if (policy.ExpiresAt is { } exp && exp <= nowUtc)
-        {
-            return false;
-        }
-
-        return !policy.GlobalDisable.Any(p => p == "*" || featureKey.StartsWith(p, StringComparison.OrdinalIgnoreCase))
-            && !policy.DisabledFeatures.Contains(featureKey, StringComparer.OrdinalIgnoreCase);
-    }
-
     /// <summary>Checks if Hub switch <paramref name="featureKey"/> is currently enabled.</summary>
     /// <param name="featureKey">Switch key.</param>
     /// <returns><see langword="true"/> if enabled.</returns>
-    public bool IsHubEnabled(string featureKey) => IsHubSwitchEnabled(this._policyProvider(), featureKey, this._clock());
+    public bool IsHubEnabled(string featureKey) => HostChoiceFeatures.IsOpen(featureKey, this._policyProvider());
 
     /// <summary>Loads the persisted per-season state (all toggles default OFF).</summary>
     /// <returns>The state.</returns>
