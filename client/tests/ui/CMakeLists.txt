@@ -140,6 +140,7 @@ mu_add_test(
         test_host_brand.cpp
         ${CMAKE_SOURCE_DIR}/src/source/GameShop/HostBrand.cpp
         ${CMAKE_SOURCE_DIR}/src/source/GameShop/HostBrandRequest.cpp
+    LINK_LIBS OpenSSL::Crypto
 )
 target_include_directories(host_brand_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)
 

@@ -189,6 +189,9 @@ void CInGameShop::BindRmlModel(Rml::DataModelConstructor& c, InGameShopRmlModel&
     c.Bind("banner_src", &model.bannerSrc);
     c.Bind("banner_rect", &model.bannerRect);
     c.Bind("banner_linked", &model.bannerLinked);
+    c.Bind("host_brand_src", &model.hostBrandSrc);
+    c.Bind("host_brand_name", &model.hostBrandName);
+    c.Bind("host_brand_tagline", &model.hostBrandTagline);
     c.Bind("script_version", &model.scriptVersion);
     c.Bind("banner_version", &model.bannerVersion);
 
@@ -333,6 +336,13 @@ void CInGameShop::SyncRmlModel()
     // The host's picture and the game's own one have this size.
     SyncField(binder, &InGameShopRmlModel::bannerRect, "banner_rect", Rml::String("0 0 152 62"));
     SyncField(binder, &InGameShopRmlModel::bannerLinked, "banner_linked", hostBanner && !m_HostBanner.Link().empty());
+    SyncField(binder, &InGameShopRmlModel::hostBrandSrc, "host_brand_src", Rml::String(m_HostBrandImage.Source()));
+    SyncField(binder, &InGameShopRmlModel::hostBrandName, "host_brand_name", Rml::String(m_HostBrand.ServerName()));
+    const bool useVietnamese = g_pMultiLanguage != nullptr && g_pMultiLanguage->GetLanguage() == 1;
+    const std::string& brandTagline = (useVietnamese && !m_HostBrand.TaglineVi().empty())
+        ? m_HostBrand.TaglineVi()
+        : (!m_HostBrand.TaglineEn().empty() ? m_HostBrand.TaglineEn() : m_HostBrand.TaglineVi());
+    SyncField(binder, &InGameShopRmlModel::hostBrandTagline, "host_brand_tagline", Rml::String(brandTagline));
 
 #ifdef _DEBUG // for developers: not in a player's client
     wchar_t text[MAX_TEXT_LENGTH] = {};

@@ -216,6 +216,7 @@ private:
         bool refreshLocked = false;
         Rml::String bannerSrc, bannerRect;
         bool bannerLinked = false;
+        Rml::String hostBrandSrc, hostBrandName, hostBrandTagline;
         Rml::String scriptVersion, bannerVersion;
     };
     void BindRmlModel(Rml::DataModelConstructor& c, InGameShopRmlModel& model);

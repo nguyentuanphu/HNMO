@@ -1,5 +1,7 @@
 #include "GameShop/HostBrand.h"
 
+#include <openssl/sha.h>
+
 #include <cstddef>
 #include <utility>
 
@@ -8,7 +10,7 @@
 namespace
 {
 constexpr std::size_t kMaxBrandImageBytes = 2U * 1024U * 1024U;
-constexpr std::size_t kMaxServerNameBytes = 40;
+constexpr std::size_t kMaxServerNameChars = 40;
 constexpr long kInfoTimeoutMs = 1500;
 constexpr long kImageTimeoutMs = 2500;
 constexpr std::string_view kBrandPackPath = "/api/website/brand-pack";
@@ -53,6 +55,64 @@ bool IsSafeBrandText(std::string_view text)
     return text.find('<') == std::string_view::npos && text.find('>') == std::string_view::npos;
 }
 
+std::size_t Utf8CodePointCount(std::string_view text)
+{
+    std::size_t count = 0;
+    for (unsigned char c : text)
+    {
+        if ((c & 0xC0U) != 0x80U)
+            ++count;
+    }
+    return count;
+}
+
+bool IsHexDigit(char c)
+{
+    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+}
+
+bool IsHex64(std::string_view value)
+{
+    if (value.size() != 64)
+        return false;
+    for (char c : value)
+    {
+        if (!IsHexDigit(c))
+            return false;
+    }
+    return true;
+}
+
+std::string Sha256LowerHex(std::string_view bytes)
+{
+    unsigned char digest[SHA256_DIGEST_LENGTH]{};
+    SHA256(reinterpret_cast<const unsigned char*>(bytes.data()), bytes.size(), digest);
+    static constexpr char kHex[] = "0123456789abcdef";
+    std::string out(SHA256_DIGEST_LENGTH * 2, '0');
+    for (std::size_t i = 0; i < SHA256_DIGEST_LENGTH; ++i)
+    {
+        out[i * 2] = kHex[(digest[i] >> 4) & 0x0F];
+        out[i * 2 + 1] = kHex[digest[i] & 0x0F];
+    }
+    return out;
+}
+
+bool EqualsIgnoreCase(std::string_view a, std::string_view b)
+{
+    if (a.size() != b.size())
+        return false;
+    for (std::size_t i = 0; i < a.size(); ++i)
+    {
+        const unsigned char ca = static_cast<unsigned char>(a[i]);
+        const unsigned char cb = static_cast<unsigned char>(b[i]);
+        const char la = (ca >= 'A' && ca <= 'Z') ? static_cast<char>(ca + ('a' - 'A')) : static_cast<char>(ca);
+        const char lb = (cb >= 'A' && cb <= 'Z') ? static_cast<char>(cb + ('a' - 'A')) : static_cast<char>(cb);
+        if (la != lb)
+            return false;
+    }
+    return true;
+}
+
 std::string TextField(const nlohmann::json& object, const char* name)
 {
     const auto it = object.find(name);
@@ -62,7 +122,11 @@ std::string TextField(const nlohmann::json& object, const char* name)
 
 bool GameShop::IsAllowedBrandAssetUrl(std::string_view url)
 {
-    if (!StartsWithCaseInsensitive(url, kBrandCdnPrefix) || !IsSafeBrandText(url))
+    if (!StartsWithCaseInsensitive(url, kBrandCdnPrefix) || url.size() <= kBrandCdnPrefix.size())
+        return false;
+    if (url.find("..") != std::string_view::npos)
+        return false;
+    if (url.find_first_of("?#\\<>\"'() \t\r\n") != std::string_view::npos)
         return false;
     return !ExtensionForBrandUrl(url).empty();
 }
@@ -106,7 +170,7 @@ GameShop::HostBrandAnswer GameShop::FetchHostBrand(const std::string& server, co
     }
 
     answer.serverName = TextField(parsed, "serverName");
-    if (answer.serverName.empty() || answer.serverName.size() > kMaxServerNameBytes || !IsSafeBrandText(answer.serverName))
+    if (answer.serverName.empty() || Utf8CodePointCount(answer.serverName) > kMaxServerNameChars || !IsSafeBrandText(answer.serverName))
     {
         answer.kind = HostBrandAnswer::Kind::Disabled;
         answer.serverName.clear();
@@ -125,22 +189,30 @@ GameShop::HostBrandAnswer GameShop::FetchHostBrand(const std::string& server, co
         }
     }
 
+    std::string expectedLogoSha256;
     const auto assetsIt = parsed.find("assets");
     if (assetsIt != parsed.end() && assetsIt->is_array())
     {
         for (const auto& item : *assetsIt)
         {
             if (!item.is_object())
-                continue;
-            if (TextField(item, "slot") == "logo")
+            {
+                answer.kind = HostBrandAnswer::Kind::Disabled;
+                answer.serverName.clear();
+                answer.taglineEn.clear();
+                answer.taglineVi.clear();
+                return answer;
+            }
+            if (TextField(item, "slot") == "logo" && expectedLogoSha256.empty())
             {
                 const std::string url = TextField(item, "url");
-                if (IsAllowedBrandAssetUrl(url))
+                const std::string sha256 = TextField(item, "sha256");
+                if (IsAllowedBrandAssetUrl(url) && IsHex64(sha256))
                 {
                     answer.logoUrl = url;
                     answer.logoExt = ExtensionForBrandUrl(url);
+                    expectedLogoSha256 = sha256;
                 }
-                break;
             }
         }
     }
@@ -154,7 +226,7 @@ GameShop::HostBrandAnswer GameShop::FetchHostBrand(const std::string& server, co
     if (!answer.logoUrl.empty())
     {
         auto img = fetch(answer.logoUrl, kImageTimeoutMs);
-        if (!img.ok || !IsBrandImageBytes(img.body, answer.logoExt))
+        if (!img.ok || !IsBrandImageBytes(img.body, answer.logoExt) || !EqualsIgnoreCase(Sha256LowerHex(img.body), expectedLogoSha256))
         {
             answer.logoUrl.clear();
             answer.logoExt.clear();

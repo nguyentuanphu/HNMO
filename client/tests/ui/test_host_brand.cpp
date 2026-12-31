@@ -2,6 +2,7 @@
 #include "GameShop/HostBrandRequest.h"
 
 #include <doctest.h>
+#include <openssl/sha.h>
 
 #include <string>
 #include <unordered_map>
@@ -16,6 +17,20 @@ using Kind = GameShop::HostBrandAnswer::Kind;
 namespace
 {
 const std::string kValidPng = std::string("\x89PNG\r\n\x1A\n", 8) + std::string("dummy-png-body");
+
+std::string Sha256Hex(const std::string& bytes)
+{
+    unsigned char digest[SHA256_DIGEST_LENGTH]{};
+    SHA256(reinterpret_cast<const unsigned char*>(bytes.data()), bytes.size(), digest);
+    static constexpr char kHex[] = "0123456789abcdef";
+    std::string out(SHA256_DIGEST_LENGTH * 2, '0');
+    for (std::size_t i = 0; i < SHA256_DIGEST_LENGTH; ++i)
+    {
+        out[i * 2] = kHex[(digest[i] >> 4) & 0x0F];
+        out[i * 2 + 1] = kHex[digest[i] & 0x0F];
+    }
+    return out;
+}
 
 GameLogic::SeasonNine::HttpGetFn MakeFetcher(std::unordered_map<std::string, std::string> routes)
 {
@@ -32,12 +47,15 @@ GameLogic::SeasonNine::HttpGetFn MakeFetcher(std::unordered_map<std::string, std
 }
 } // namespace
 
-TEST_CASE("HostBrand stays disabled by default and rejects untrusted URLs or bad images")
+TEST_CASE("HostBrand stays disabled by default and rejects untrusted URLs, bad sha256, or bad images")
 {
     const std::string server = "http://127.0.0.1:8080";
     REQUIRE(IsAllowedBrandAssetUrl("https://download.hnmo.au/brand/logo.png"));
     REQUIRE_FALSE(IsAllowedBrandAssetUrl("https://evil.example/logo.png"));
     REQUIRE_FALSE(IsAllowedBrandAssetUrl("https://download.hnmo.au/brand/logo.exe"));
+    REQUIRE_FALSE(IsAllowedBrandAssetUrl("https://download.hnmo.au/brand/../secret.png"));
+    REQUIRE_FALSE(IsAllowedBrandAssetUrl("https://download.hnmo.au/brand/logo.png?x=1"));
+    REQUIRE_FALSE(IsAllowedBrandAssetUrl("https://download.hnmo.au/brand/logo(1).png"));
     REQUIRE(IsBrandImageBytes(kValidPng, "png"));
     REQUIRE_FALSE(IsBrandImageBytes("not-a-png", "png"));
 
@@ -45,31 +63,59 @@ TEST_CASE("HostBrand stays disabled by default and rejects untrusted URLs or bad
         {server + "/api/website/brand-pack", R"({"enabled":false,"serverName":"","assets":[]})"},
     }));
     REQUIRE(off.kind == Kind::Disabled);
+
+    const std::string wrongSha(64, '0');
+    const auto badSha = FetchHostBrand(server, {}, MakeFetcher({
+        {server + "/api/website/brand-pack",
+            R"({"enabled":true,"serverName":"HNMO Host","assets":[{"slot":"logo","url":"https://download.hnmo.au/brand/logo.png","sha256":")" + wrongSha + R"("}]})"},
+        {"https://download.hnmo.au/brand/logo.png", kValidPng},
+    }));
+    REQUIRE(badSha.kind == Kind::NewBrand);
+    REQUIRE(badSha.logoBytes.empty());
+
+    const auto nonObjAsset = FetchHostBrand(server, {}, MakeFetcher({
+        {server + "/api/website/brand-pack", R"({"enabled":true,"serverName":"HNMO Host","assets":["bad"]})"},
+    }));
+    REQUIRE(nonObjAsset.kind == Kind::Disabled);
 }
 
-TEST_CASE("HostBrand loads verified brand pack, caches by URL, and drops on server switch")
+TEST_CASE("HostBrand loads verified brand pack, counts UTF-8 chars for 40-char limit, caches by URL, and drops on server switch")
 {
     const std::string server = "http://127.0.0.1:8080";
     const std::string logoUrl = "https://download.hnmo.au/brand/logo.png";
+    const std::string goodSha = Sha256Hex(kValidPng);
+
+    // 40 UTF-8 characters (80 bytes): must be accepted.
+    std::string fortyViChars;
+    for (int i = 0; i < 40; ++i)
+        fortyViChars += "\xC4\x90";
 
     const auto loaded = FetchHostBrand(server, {}, MakeFetcher({
         {server + "/api/website/brand-pack",
-            R"({"enabled":true,"serverName":"HNMO Host","tagline":{"en":"Welcome","vi":"Chao mung"},"assets":[{"slot":"logo","url":"https://download.hnmo.au/brand/logo.png","sha256":"aaa"}]})"},
+            R"({"enabled":true,"serverName":")" + fortyViChars + R"(","tagline":{"en":"Welcome","vi":"Chao mung"},"assets":[{"slot":"logo","url":"https://download.hnmo.au/brand/logo.png","sha256":")" + goodSha + R"("}]})"},
         {logoUrl, kValidPng},
     }));
     REQUIRE(loaded.kind == Kind::NewBrand);
-    REQUIRE(loaded.serverName == "HNMO Host");
+    REQUIRE(loaded.serverName == fortyViChars);
     REQUIRE(loaded.logoBytes == kValidPng);
     REQUIRE(loaded.logoExt == "png");
+
+    // 41 UTF-8 characters: must be rejected.
+    const std::string fortyOneViChars = fortyViChars + "\xC4\x90";
+    const auto tooLong = FetchHostBrand(server, {}, MakeFetcher({
+        {server + "/api/website/brand-pack",
+            R"({"enabled":true,"serverName":")" + fortyOneViChars + R"(","assets":[]})"},
+    }));
+    REQUIRE(tooLong.kind == Kind::Disabled);
 
     HostBrand brand;
     brand.SetServer(server);
     REQUIRE(brand.Apply(loaded));
-    REQUIRE(brand.ServerName() == "HNMO Host");
+    REQUIRE(brand.ServerName() == fortyViChars);
 
     const auto unchanged = FetchHostBrand(server, brand.LogoUrl(), MakeFetcher({
         {server + "/api/website/brand-pack",
-            R"({"enabled":true,"serverName":"HNMO Host 2","tagline":{"en":"Hi","vi":"Chao"},"assets":[{"slot":"logo","url":"https://download.hnmo.au/brand/logo.png","sha256":"aaa"}]})"},
+            R"({"enabled":true,"serverName":"HNMO Host 2","tagline":{"en":"Hi","vi":"Chao"},"assets":[{"slot":"logo","url":"https://download.hnmo.au/brand/logo.png","sha256":")" + goodSha + R"("}]})"},
     }));
     REQUIRE(unchanged.kind == Kind::Unchanged);
     REQUIRE(brand.Apply(unchanged));

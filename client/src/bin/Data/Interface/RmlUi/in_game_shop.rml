@@ -70,6 +70,13 @@
 		<!-- banner_rect: the part of the texture that is the banner. -->
 		<img id="igs_banner" data-if="banner_src != ''" data-attr-src="banner_src" data-attr-rect="banner_rect"
 		     data-class-linked="banner_linked" data-event-click="igs_banner"/>
+		<div id="igs_host_brand" data-if="host_brand_name != '' || host_brand_src != ''">
+			<img id="igs_host_brand_logo" data-if="host_brand_src != ''" data-attr-src="host_brand_src"/>
+			<div id="igs_host_brand_text">
+				<span id="igs_host_brand_name" class="sharp-text" data-if="host_brand_name != ''" data-style-font-size="text_px + 'px'">{{host_brand_name}}</span>
+				<span id="igs_host_brand_tagline" class="sharp-text" data-if="host_brand_tagline != ''" data-style-font-size="text_px + 'px'">{{host_brand_tagline}}</span>
+			</div>
+		</div>
 
 		<!-- The storage and gift boxes: their tabs, the list, its pages and Use. -->
 		<div id="igs_storage_tabs">
