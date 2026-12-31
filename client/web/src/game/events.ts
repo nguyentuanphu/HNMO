@@ -16,6 +16,7 @@
 
 import { currentSeason } from '../dataRoot.js';
 import { gameName } from '../gameName.js';
+import { currentLanguage } from '../i18n.js';
 import type { Connection } from '../net/connection.js';
 import type { Item } from './inventory.js';
 
@@ -346,6 +347,32 @@ const CHAOS_CASTLE_WALLS: Record<number, { level: number; next: number; areas: n
   10: { level: 6, next: 7, areas: [[27, 79, 14, 2], [39, 81, 2, 24], [27, 103, 12, 2], [27, 81, 2, 22]] },
 };
 
+/** Formats an event opening wait in minutes (0 = open now, 0xFFFF = not scheduled) cleanly in EN/VI. */
+export function formatEventOpeningMinutes(minutes: number, eventName: string, lang: string = currentLanguage()): string {
+  const vi = lang === 'vi';
+  if (minutes === 0) {
+    return vi ? `Bạn có thể vào ${eventName} ngay bây giờ.` : format(T.YouCanEnterSNow, eventName);
+  }
+  if (minutes >= 0xFFFF || minutes < 0) {
+    return vi ? `${eventName} hiện chưa có lịch mở.` : `${eventName} is not currently scheduled.`;
+  }
+  const hours = Math.floor(minutes / 60);
+  const mins = minutes % 60;
+  if (hours > 0) {
+    if (vi) {
+      return mins > 0
+        ? `${eventName} sẽ mở sau ${hours} giờ ${mins} phút.`
+        : `${eventName} sẽ mở sau ${hours} giờ.`;
+    }
+    return mins > 0
+      ? `${eventName} will open in ${hours}h ${mins}m.`
+      : `${eventName} will open in ${hours}h.`;
+  }
+  return vi
+    ? `${eventName} sẽ mở sau ${mins} phút.`
+    : `After ${mins} minutes you may enter ${eventName}.`;
+}
+
 export class EventMatches {
   match: MatchState | null = null;
   /** The last result shown, for tests and the console. */
@@ -430,7 +457,7 @@ export class EventMatches {
   }
 
   // ReceiveEventZoneOpenTime: the event's opening state after using a ticket; for Chaos Castle a
-  // question whose OK enters with the armour used.
+// question whose OK enters with the armour used.
   private openingState(type: number, high: number, middle: number, low: number): void {
     if (type === 1) {
       this.actions.ok(high === 0 ? T.YouCanEnterDevilSquareNow : format(T.DevilSquareWillOpenInDMinutes, high));
@@ -439,8 +466,8 @@ export class EventMatches {
     } else if (type === 4) {
       const minutes = low | (high << 8);
       const lines = minutes === 0
-        ? [format(T.YouCanEnterSNow, T.ChaosCastle), format(T.InSCurrentlyDDEntered, T.ChaosCastle, middle, MAX_CHAOS_CASTLE_MEN)]
-        : [format(T.WhenD, Math.floor(minutes / 60)) + format(T.AfterDMinutesYouMayEnterS, minutes % 60, T.ChaosCastle)];
+        ? [formatEventOpeningMinutes(0, T.ChaosCastle), format(T.InSCurrentlyDDEntered, T.ChaosCastle, middle, MAX_CHAOS_CASTLE_MEN)]
+        : [formatEventOpeningMinutes(minutes, T.ChaosCastle)];
       void this.actions.confirm(lines).then((accepted) => {
         const standby = this.standby;
         if (accepted && standby) this.connection.send('ClientToServer', 'ChaosCastleEnterRequest', { CastleLevel: standby.level, TicketItemInventoryIndex: standby.slot });

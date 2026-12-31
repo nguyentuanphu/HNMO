@@ -7,6 +7,7 @@ import { read } from '../net/packets.js';
 import type { Connection } from '../net/connection.js';
 import { BAG, VAULT, Equipment, Inventory, NpcWindow, Storage, type Item } from './inventory.js';
 import { allItemDefinitions, itemDefinition, type ItemDefinition } from './items.js';
+import { currentLanguage } from '../i18n.js';
 
 /** The desktop's item type: group * 512 + number. */
 export const itemType = (group: number, number: number): number => group * MAX_ITEM_INDEX + number;
@@ -433,7 +434,12 @@ export function rightClickBagItem(slot: number, item: Item, context: RightClickC
   if (decision === 'handled') return;
   const equipSlot = equipSlotFor(item, inventory.items, context.classIndex);
   if (typeof equipSlot === 'number') { inventory.move(Storage.INVENTORY, slot, Storage.INVENTORY, equipSlot); return; }
-  if (equipSlot === null) return; // wearable, but its slots are taken
+  if (equipSlot === null) {
+    context.message(currentLanguage() === 'vi'
+      ? 'Vị trí trang bị đó đã có đồ. Hãy tháo món đang mang trước.'
+      : 'That equipment slot is already occupied. Unequip the current item first.');
+    return;
+  }
   // Can't be worn or put on the ground: the server uses it, or tells what it's for.
   if (itemDefinition(item.group, item.number)?.droppable === false) { context.user.use(slot); return; }
   const cell = context.heroCell();
