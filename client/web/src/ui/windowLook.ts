@@ -119,7 +119,8 @@ function buildSharedCss(p: WindowLookPalette): string {
 #panel .counter-scaled {
   transform: none !important;
 }
-#panel .modern-shell-edge, #panel .modern-groove, #panel .inv-shell-edge, #panel .inv-groove, #panel .rail-fill, #panel .rail-accent, #panel .docked-header-rail-fill, #panel .docked-rail-accent, #panel .modern-joint-px {
+#panel .modern-shell-edge, #panel .modern-groove, #panel .inv-shell-edge, #panel .inv-groove, #panel .rail-fill, #panel .rail-accent, #panel .docked-header-rail-fill, #panel .docked-rail-accent, #panel .modern-joint-px,
+#panel .bg-fill, #panel .bg-top, #panel .bg-left, #panel .bg-right, #panel .bg-bottom, #panel .frame-piece, #panel .summary-corner, #panel .summary-edge {
   display: none !important;
 }
 .hnmo-approved-frame {
@@ -133,17 +134,31 @@ function buildSharedCss(p: WindowLookPalette): string {
 #panel .modern-icon-btn-px, #panel .inv-btn, #panel .info-btn {
   z-index: 5 !important;
 }
-#panel .modern-icon-btn-px {
+#panel .modern-icon-btn-px, #panel .inv-btn, #panel .info-btn {
   top: 394px !important;
   width: 31px !important;
   height: 23px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
   border: 1px solid var(--m3) !important;
   background: linear-gradient(180deg, var(--a1), var(--a2) 48%, var(--a3) 52%, var(--a2)) !important;
+  background-image: linear-gradient(180deg, var(--a1), var(--a2) 48%, var(--a3) 52%, var(--a2)) !important;
   box-shadow: 0 0 0 1px #000, inset 0 1px 0 rgba(255,255,255,.25) !important;
   color: #ffffff !important;
+  font-size: 12px !important;
   font-weight: 800 !important;
+  line-height: 21px !important;
   text-shadow: 0 1px 2px #000 !important;
 }
+#panel .inv-btn.hidden, #panel .info-btn.hidden { display: none !important; }
+#panel .inv-btn-exit::before { content: "×"; }
+#panel .inv-btn-repair::before { content: "R"; }
+#panel .inv-btn-myshop::before { content: "S"; }
+#panel .inv-btn-expand::before { content: "+"; }
+#panel .info-btn-quest::before { content: "Q"; }
+#panel .info-btn-pet::before { content: "P"; }
+#panel .info-btn-masterlevel::before { content: "M"; }
 #panel .inv-btn-exit, #panel .chainfo-btn-exit, #panel .info-btn-exit { left: 22px !important; }
 #panel .inv-btn-repair, #panel .chainfo-btn-quest, #panel .info-btn-quest { left: 57px !important; }
 #panel .inv-btn-myshop, #panel .chainfo-btn-pet, #panel .info-btn-pet { left: 92px !important; }
@@ -187,11 +202,15 @@ const INVENTORY_CSS = `
   font-size: inherit !important; line-height: inherit !important; color: inherit !important;
   text-align: center !important;
 }
+#panel {
+  height: 429px !important;
+}
 #panel .equip-slot {
   box-sizing: border-box !important;
 }
 #panel .equip-slot:not(.no-art) {
   background-color: #0c0d0e !important;
+  background-image: none !important;
   border: 1.5px solid var(--m3) !important;
   box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #000, inset 0 3px 6px rgba(0,0,0,.78) !important;
   z-index: 0;
@@ -210,8 +229,9 @@ const INVENTORY_CSS = `
   text-shadow: none !important;
 }
 #panel #gold_bg {
-  left: 15px !important; right: 15px !important; width: auto !important;
+  left: 15px !important; right: 15px !important; top: 358px !important; width: auto !important; height: 20px !important;
   background: linear-gradient(#0b0b0b, #1a1a1a) !important;
+  background-image: linear-gradient(#0b0b0b, #1a1a1a) !important;
   border: 1.5px solid var(--m3) !important;
   box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #000 !important;
   z-index: 2;
@@ -231,7 +251,7 @@ const INVENTORY_CSS = `
   display: none !important;
 }
 #panel #gold_text {
-  right: 22px !important;
+  left: auto !important; right: 22px !important; top: 360px !important; line-height: 16px !important;
   color: #ffffff !important; font-weight: 800 !important; font-size: 12.3px !important; font-variant-numeric: tabular-nums;
   text-align: right;
   -webkit-text-stroke: 1.8px #050505; paint-order: stroke fill;
@@ -268,8 +288,9 @@ const CHARACTER_CSS = `
   z-index: 4 !important;
 }
 #panel .summary-fill {
-  left: 13px !important; right: 13px !important; top: 45px !important; height: 34px !important;
+  left: 13px !important; right: 13px !important; top: 45px !important; width: auto !important; height: 34px !important;
   background: rgba(8, 12, 16, 0.72) !important;
+  background-image: none !important;
   border: 1px solid var(--m3) !important;
   box-shadow: 0 0 0 1px #000, inset 0 2px 6px rgba(0,0,0,.7) !important;
   z-index: 2;
