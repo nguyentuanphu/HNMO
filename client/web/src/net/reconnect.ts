@@ -96,8 +96,8 @@ export function loadResumePlan(account?: string, now = Date.now()): ResumePlan |
 }
 
 export interface ReconnectDriver {
-  /** The step the box shows and the seconds to the next try. */
-  show(step: 'probing' | 'connecting', countdown: number): void;
+  /** The step the box shows, the seconds to the next try, and optional 0-based attempt index. */
+  show(step: 'probing' | 'connecting', countdown: number, attempt?: number): void;
   /** Resolves when the game server is back (throws while it isn't). Cancel aborts the signal: stop work and answer nothing. */
   probe(plan: ResumePlan, signal: AbortSignal): Promise<void>;
   /** A login ticket for the plan's account, or 'signed-out' (no website session now: the next try asks again). */
@@ -187,7 +187,7 @@ export class Reconnector {
             if (!isOffline() || this.hurried) break;
             const remaining = offlineDeadline - now();
             if (remaining <= 0) break;
-            this.driver.show('probing', Math.ceil(remaining / 1000));
+            this.driver.show('probing', Math.ceil(remaining / 1000), attempt);
             await sleep(Math.min(1000, remaining), signal);
           }
           this.driver.onWaitingOffline?.(false);
@@ -201,14 +201,14 @@ export class Reconnector {
           const remaining = deadline - now();
           if (remaining <= 0) break;
           if (this.hurried) { this.broughtForward = true; break; }
-          this.driver.show('probing', Math.ceil(remaining / 1000));
+          this.driver.show('probing', Math.ceil(remaining / 1000), attempt);
           await sleep(Math.min(1000, remaining), signal);
         }
         if (signal.aborted) return;
-        this.driver.show('probing', 0);
+        this.driver.show('probing', 0, attempt);
         try { await this.driver.probe(plan, signal); } catch { if (signal.aborted) return; signedOut = 0; continue; }
         if (signal.aborted) return;
-        this.driver.show('connecting', 0);
+        this.driver.show('connecting', 0, attempt);
         let entry: { ticket: string; loginName: string } | 'signed-out';
         try { entry = await this.driver.ticket(plan, signal); } catch { if (signal.aborted) return; signedOut = 0; continue; }
         if (signal.aborted) return;

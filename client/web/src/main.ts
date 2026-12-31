@@ -4622,7 +4622,8 @@ function startReconnect(plan: ResumePlan, note = ''): void {
   let reason = note;
   box.setNote(reason);
   const run = new Reconnector({
-    show: (step, countdown) => box.set(step, countdown),
+    show: (step, countdown, attempt) => box.set(step, countdown, attempt),
+    onWaitingOffline: (waiting) => box.setWaitingOffline(waiting),
     probe: (p, signal) => probeGameServer(p, signal).catch((error: unknown) => {
       // The server doesn't answer now: that, not why it refused before.
       if (!signal.aborted) { reason = ''; box.setNote(''); }
