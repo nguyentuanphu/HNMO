@@ -88,7 +88,20 @@ public class ItemConsumeAction
         if (consumeHandler is null)
         {
             await player.InvokeViewPlugInAsync<IRequestedItemConsumptionFailedPlugIn>(p => p.RequestedItemConsumptionFailedAsync()).ConfigureAwait(false);
+            if (item.Definition is { ItemSlot: null, BasePowerUpAttributes.Count: > 0 })
+            {
+                await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.CharmWorksInInventory), ItemExpiration.GetName(item.Definition, item.Level, player.Culture)).ConfigureAwait(false);
+                return;
+            }
+
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.UsingThisItemNotImplemented)).ConfigureAwait(false);
+            return;
+        }
+
+        if (item.Durability == 0)
+        {
+            await player.InvokeViewPlugInAsync<IRequestedItemConsumptionFailedPlugIn>(p => p.RequestedItemConsumptionFailedAsync()).ConfigureAwait(false);
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.ItemHasNoUsesLeft), ItemExpiration.GetName(item.Definition, item.Level, player.Culture)).ConfigureAwait(false);
             return;
         }
 
@@ -100,6 +113,7 @@ public class ItemConsumeAction
             plugInPoint.ItemConsuming(player, item, targetItem, eventArgs);
             if (eventArgs.Cancel)
             {
+                await player.InvokeViewPlugInAsync<IRequestedItemConsumptionFailedPlugIn>(p => p.RequestedItemConsumptionFailedAsync()).ConfigureAwait(false);
                 return;
             }
         }

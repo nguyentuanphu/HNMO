@@ -57,6 +57,7 @@ export class Talismans {
   tryUse(slot: number, item: Item): boolean {
     if (isTalisman(item, RESURRECTION)) {
       if (this.death) void this.ask(slot, item);
+      else this.host.use(slot, item); // the server tells that no place of death is known
       return true;
     }
     if (!isTalisman(item, MOBILITY)) return false;

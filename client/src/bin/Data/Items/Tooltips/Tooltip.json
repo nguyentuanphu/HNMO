@@ -614,6 +614,10 @@
       "vi": "Tăng kinh nghiệm nhận được và tỉ lệ rơi đồ.",
       "zh-TW": "增加獲得的經驗值和物品掉落率。"
     },
+    "onlyMasterExperience": {
+      "en": "Experience: master experience only.",
+      "vi": "Kinh nghiệm: chỉ tăng loại Master."
+    },
     "noMasterExperience": {
       "en": "Doesn't increase the master experience.",
       "de": "Erhöht die Master-Erfahrung nicht.",
@@ -1057,20 +1061,6 @@
       "uk": "Талісман крил темряви",
       "vi": "Bùa Cánh Bóng Tối",
       "zh-TW": "黑暗之翼護身符"
-    },
-    "attackRateAndDefenseRateIncrease": {
-      "en": "Attack rate and defense rate increase.",
-      "de": "Angriffsrate und Verteidigungsrate erhöhen sich.",
-      "es": "La tasa de ataque y la tasa de defensa aumentan.",
-      "id": "Tingkat serangan dan tingkat pertahanan meningkat.",
-      "ja": "攻撃力と防御力が向上します。",
-      "pl": "Zwiększenie współczynnika ataku i współczynnika obrony.",
-      "pt": "A taxa de ataque e a taxa de defesa aumentam.",
-      "ru": "Увеличивается скорость атаки и защита.",
-      "tl": "Attack rate at defense rate increase.",
-      "uk": "Збільшення швидкості атаки та захисту.",
-      "vi": "Tăng tỉ lệ tấn công và tỉ lệ phòng thủ.",
-      "zh-TW": "攻擊率和防禦率增加。"
     },
     "questItem": {
       "en": "Quest Item",
