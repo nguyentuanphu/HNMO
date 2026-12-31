@@ -178,6 +178,21 @@ public sealed class PlayerInspectServiceTests
         Assert.That(altPrivacy.Payload?.HideEquipment, Is.True);
     }
 
+    /// <summary>Hidden equipment stays hidden, however the realm was written when the player hid it.</summary>
+    /// <param name="realm">The realm in the request.</param>
+    /// <returns>The task.</returns>
+    [TestCase(null)]
+    [TestCase("")]
+    [TestCase("default")]
+    [TestCase(" S6 ")]
+    public async Task HiddenEquipmentIsFoundWithEverySpellingOfTheRealmAsync(string? realm)
+    {
+        var service = new PlayerInspectService(CreateDefaultWorld(), isFeatureEnabled: () => true);
+        service.SetPrivacy(new InspectPrivacyDto { RealmKey = realm!, CharacterName = "KnightDemo", HideEquipment = true }, "acct_target_secret");
+        var outcome = await service.InspectAsync("s6", "acct_req", "Requester", "KnightDemo").ConfigureAwait(false);
+        Assert.That(outcome.Payload?.Status, Is.EqualTo("hidden_by_player"));
+    }
+
     /// <summary>IE-T03: Range (&lt;= 16 tiles), same map, same realm, offline target, and 1/2s + 30/min rate limit.</summary>
     [Test]
     public async Task RangeRealmMapAndRateLimitEnforced()

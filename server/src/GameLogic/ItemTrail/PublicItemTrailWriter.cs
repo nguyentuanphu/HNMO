@@ -76,6 +76,9 @@ public sealed class PublicItemTrailWriter : IAsyncDisposable, IDisposable
         WriteIndented = false,
     };
 
+    private static readonly Lock DefaultSync = new();
+    private static PublicItemTrailWriter? _defaultInstance;
+
     private readonly string _baseDirectory;
     private readonly IPublicItemTrailConfigStore _configStore;
     private readonly Func<bool> _isHubEnabled;
@@ -115,6 +118,92 @@ public sealed class PublicItemTrailWriter : IAsyncDisposable, IDisposable
         });
 
         this._consumerTask = Task.Run(() => this.ConsumeQueueAsync(this._disposeCts.Token));
+    }
+
+    /// <summary>
+    /// Gets the process-wide default <see cref="PublicItemTrailWriter"/> backed by <see cref="PersistedPublicItemTrailConfigStore"/>.
+    /// </summary>
+    public static PublicItemTrailWriter Default
+    {
+        get
+        {
+            var current = Volatile.Read(ref _defaultInstance);
+            if (current is not null)
+            {
+                return current;
+            }
+
+            lock (DefaultSync)
+            {
+                return _defaultInstance ??= new PublicItemTrailWriter(configStore: new PersistedPublicItemTrailConfigStore());
+            }
+        }
+    }
+
+    /// <summary>Configures the process-wide default <see cref="PublicItemTrailWriter"/> instance.</summary>
+    /// <param name="writer">The writer instance to use as default.</param>
+    public static void ConfigureDefault(PublicItemTrailWriter writer)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        lock (DefaultSync)
+        {
+            _defaultInstance = writer;
+        }
+    }
+
+    /// <summary>
+    /// Records a live high-value item trail event when both Hub (<c>public_item_trail</c>) and Host toggles are ON.
+    /// Fast-paths to <see langword="false"/> with zero item extraction when disabled.
+    /// </summary>
+    /// <param name="player">The player involved in the event, if any.</param>
+    /// <param name="item">The item involved in the event.</param>
+    /// <param name="eventType">The event category (<c>pickup</c>, <c>drop</c>, <c>box</c>, <c>craft</c>, <c>upgrade</c>, <c>resonance</c>, <c>boss</c>, <c>pk</c>).</param>
+    /// <param name="sourceLabel">Human-readable source label.</param>
+    /// <param name="realmKey">Optional realm key override (defaults to active season).</param>
+    /// <returns><see langword="true"/> if enqueued; otherwise <see langword="false"/>.</returns>
+    public static bool RecordEvent(
+        Player? player,
+        Item? item,
+        string eventType,
+        string sourceLabel,
+        string? realmKey = null)
+    {
+        if (item?.Definition is null)
+        {
+            return false;
+        }
+
+        var writer = Default;
+        var resolvedRealm = string.IsNullOrWhiteSpace(realmKey)
+            ? HNMO.Interfaces.HnmoSeasonInstance.Current
+            : realmKey;
+        if (!TryNormalizeRealm(resolvedRealm, out var normalizedRealm) || !writer.IsActiveForRealm(normalizedRealm))
+        {
+            return false;
+        }
+
+        var extracted = InspectItemExtractor.Extract(item);
+        return writer.TryEnqueue(new PublicItemTrailRecordInput
+        {
+            RealmKey = normalizedRealm,
+            EventType = eventType,
+            CharacterName = player?.SelectedCharacter?.Name ?? string.Empty,
+            SourceLabel = sourceLabel,
+            Item = item,
+            ItemGroup = extracted.ItemGroup,
+            ItemNumber = extracted.ItemNumber,
+            ItemNameEn = extracted.NameEn,
+            ItemNameVi = extracted.NameVi,
+            UpgradeLevel = extracted.UpgradeLevel,
+            HasSkill = extracted.HasSkill,
+            HasLuck = extracted.HasLuck,
+            AdditionalOptionLevel = extracted.AdditionalOptionLevel,
+            ExcellentOptions = extracted.ExcellentOptions,
+            AncientSetName = extracted.AncientSetName,
+            HarmonyOption = extracted.HarmonyOption,
+            Has380Option = extracted.Has380Option,
+            SocketOptions = extracted.SocketOptions,
+        });
     }
 
     /// <summary>
