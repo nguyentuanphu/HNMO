@@ -12,6 +12,7 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace
@@ -251,6 +252,133 @@ TEST_CASE("ITL-T06 strict redaction strips PII, paths, secrets, giftcodes, and r
         "OVERSIZED",
         oversized);
     CHECK(bounded.size() <= Diagnostics::kMaxTelemetryPayloadBytes);
+}
+
+TEST_CASE("ITL-T06 a report never throws on long Vietnamese texts or bytes which are not UTF-8 [itl]")
+{
+    ScopedTempDir tmp("hnmo-itl-utf8");
+    std::vector<std::string> transmitted;
+    Diagnostics::CrashTelemetryHandoff handoff(
+        tmp.path,
+        "1.1.0-canary.1",
+        "0123456789abcdef",
+        true,
+        4000,
+        [&](std::string_view payload, std::uint32_t)
+        {
+            transmitted.emplace_back(payload);
+            return true;
+        },
+        [](std::string_view) -> std::optional<std::string> { return std::nullopt; });
+
+    std::string longText;
+    while (longText.size() < 3000)
+    {
+        longText += "Không đọc được tệp bản đồ. ";
+    }
+
+    // Each shift cuts the text at another byte of a character.
+    for (std::size_t shift = 0; shift < 4; ++shift)
+    {
+        CAPTURE(shift);
+        const std::string detail = std::string(shift, 'x') + longText;
+        CHECK(handoff.RecordCrashHandoff(0xC0000409u, "render", detail));
+        CHECK(handoff.RecordIncident(
+            Diagnostics::IncidentCategory::Crash, "P0", "LONG", "short", {{"note", detail}}));
+    }
+    CHECK(handoff.RecordCrashHandoff(0xC0000409u, "render", "can't open \xC0\xAF map.att"));
+    REQUIRE(transmitted.size() == 9);
+    for (std::size_t i = 0; i < transmitted.size(); ++i)
+    {
+        const auto payload = nlohmann::json::parse(transmitted[i]);
+        // Cut between two characters, so no replacement character is needed.
+        if (i < 8)
+        {
+            CHECK(transmitted[i].find("\xEF\xBF\xBD") == std::string::npos);
+        }
+        CHECK(!payload["summaryRedacted"].get<std::string>().empty());
+    }
+    CHECK(transmitted[8].find("map.att") != std::string::npos);
+}
+
+TEST_CASE("ITL-T06 a transport or folder which fails does not throw into the crash handler [itl]")
+{
+    ScopedTempDir tmp("hnmo-itl-fail");
+    std::ofstream(tmp.path / "file") << "x";
+    Diagnostics::CrashTelemetryHandoff handoff(
+        tmp.path / "file",
+        "1.1.0-canary.1",
+        "0123456789abcdef",
+        true,
+        4000,
+        nullptr,
+        [](std::string_view) -> std::optional<std::string> { throw 42; });
+    CHECK_NOTHROW(CHECK(!handoff.RecordCrashHandoff(0xC0000409u, "render", "boom")));
+    CHECK_NOTHROW(CHECK(!handoff.RecordIncident(Diagnostics::IncidentCategory::Crash, "P0", "C", "boom")));
+}
+
+TEST_CASE("ITL-T06 names of people and computers are removed, the place of the fault stays [itl]")
+{
+    const std::string users = std::string("C:") + R"(\Users\)";
+    const std::string home = std::string("/ho") + "me/";
+    const std::vector<std::pair<std::string, std::vector<std::string>>> secrets{
+        {"Failed to load " + users + R"(Nam Anh\HNMO\Data\a.bmd)", {"Nam", "Anh"}},
+        {"Failed to load " + std::string("c:") + "/users/Nam Anh/a.bmd", {"Nam", "Anh"}},
+        {"Folder " + users + "Nam Anh", {"Nam", "Anh"}},
+        {"Folder " + users + "Trần Văn", {"Trần", "Văn"}},
+        {"Folder " + home + "nam anh/x/y.map", {"nam", "anh"}},
+        {R"(Share \\FAMILYPC\Nam Anh\a.bmd)", {"FAMILYPC", "Nam", "Anh"}},
+        {"Login failed for user NamAnh", {"NamAnh"}},
+        {"Login failed for user Nam Anh again", {"Nam", "Anh"}},
+        {"Login failed for user 'nam anh' again", {"nam", "anh"}},
+        {"username: Nam Anh", {"Nam", "Anh"}},
+        {"character=NamKnight", {"NamKnight"}},
+        {R"({"password":"hunter 2","user":"namanh"})", {"hunter", "2", "namanh"}},
+        {R"(password="hunter 2")", {"hunter", "2"}},
+        {"connect to play.example.vn:44406 failed", {"example"}},
+        {"connect to PLAY.EXAMPLE.VN:44406 failed", {"EXAMPLE"}},
+        {"fetch https://admin:hunter2@198.51.100.42/api", {"hunter2"}},
+        {"connect to ::1 and 2001:db8::5 failed", {"::1", "2001"}},
+        {"connect to [2001:db8:0:0:0:0:0:5]:44406", {"2001"}},
+        {"computer DESKTOP-AB12CD3 lost", {"AB12CD3"}},
+        {"host=familypc", {"familypc"}},
+    };
+    for (const auto& [text, hidden] : secrets)
+    {
+        const std::string clean = Diagnostics::RedactSensitiveText(text);
+        CAPTURE(text);
+        CAPTURE(clean);
+        CHECK(clean.find("[redacted") != std::string::npos);
+        for (const auto& part : hidden)
+        {
+            CHECK(clean.find(part) == std::string::npos);
+        }
+    }
+
+    const auto cleanCtx = Diagnostics::SanitizeIncidentContext({
+        {"api_key", "key999"},
+        {"user_id", "NamAnh"},
+        {"pw", "hunter2"},
+        {"scene", "MainScene"},
+    });
+    CHECK(cleanCtx.find("api_key") == cleanCtx.end());
+    CHECK(cleanCtx.find("user_id") == cleanCtx.end());
+    CHECK(cleanCtx.find("pw") == cleanCtx.end());
+    CHECK(cleanCtx.at("scene") == "MainScene");
+
+    for (const std::string text : {
+             "CrashTelemetryHandoff.cpp:587 std::bad_alloc at 12:34:56",
+             "CRASH.CPP:587 GAME.EXE fault",
+             "User interface not found; user not found",
+             "Data/World1/Terrain.att is missing",
+             "[json.exception.type_error.316] invalid UTF-8 byte",
+             "Không đọc được tệp bản đồ.",
+             "step X: done",
+             "Render::Texture::Load returned 0x80070005",
+         })
+    {
+        CHECK(Diagnostics::RedactSensitiveText(text) == text);
+    }
 }
 
 TEST_CASE("ITL-T07 opt-out flags and HNMO_DEVELOPER_HUB=off produce zero handoff artifacts or outbound calls [itl]")

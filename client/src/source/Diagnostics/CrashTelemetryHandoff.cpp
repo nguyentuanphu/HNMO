@@ -40,6 +40,21 @@ constexpr std::size_t kMaxContextValueChars = 512;
 constexpr std::size_t kMaxSpooledHandoffFiles = 16;
 constexpr std::uint64_t kStallCooldownMs = 30000;
 
+// Cuts the text to the limit without leaving half of a UTF-8 character at its end.
+void CutUtf8(std::string& text, std::size_t limit)
+{
+    if (text.size() <= limit)
+    {
+        return;
+    }
+    std::size_t end = limit;
+    for (int i = 0; i < 3 && end > 0 && (static_cast<unsigned char>(text[end]) & 0xC0) == 0x80; ++i)
+    {
+        --end;
+    }
+    text.resize(end);
+}
+
 std::string TrimCopy(std::string_view text)
 {
     std::size_t start = 0;
@@ -94,9 +109,19 @@ std::string ForbiddenCodeHost()
     return std::string("git") + "hub.com";
 }
 
+// Words whose value names a person or a computer.
+bool IsNameKey(std::string_view lowerKey)
+{
+    static constexpr std::array<std::string_view, 14> kNameKeys = {
+        "user", "username", "account", "accountname", "character", "charactername", "charname",
+        "player", "playername", "host", "hostname", "computer", "computername", "server",
+    };
+    return std::find(kNameKeys.begin(), kNameKeys.end(), lowerKey) != kNameKeys.end();
+}
+
 bool IsForbiddenContextKey(std::string_view key)
 {
-    static constexpr std::array<std::string_view, 13> kForbiddenSubstrings = {
+    static constexpr std::array<std::string_view, 17> kForbiddenSubstrings = {
         "password",
         "pass",
         "pwd",
@@ -110,6 +135,10 @@ bool IsForbiddenContextKey(std::string_view key)
         "cashshop",
         "revenue",
         "connectionstring",
+        "apikey",
+        "authkey",
+        "sessionid",
+        "authorization",
     };
 
     const std::string lower = ToLowerAscii(key);
@@ -120,8 +149,11 @@ bool IsForbiddenContextKey(std::string_view key)
             return true;
         }
     }
-    return lower == "account" || lower == "character" || lower == "charname" || lower == "device_id" ||
-           lower == "deviceid" || lower == "login" || lower == "user";
+    return IsNameKey(lower) || lower == "pw" || lower == "api_key" || lower == "auth_key" ||
+           lower == "session_id" || lower == "account" || lower == "account_id" || lower == "character" ||
+           lower == "charname" || lower == "char_name" || lower == "device_id" || lower == "deviceid" ||
+           lower == "login" || lower == "login_name" || lower == "user" || lower == "user_id" ||
+           lower == "server_name" || lower == "host_name";
 }
 
 bool IsPreReleaseVersion(std::string_view version)
@@ -340,6 +372,59 @@ CopyrightMetadata ReadExecutableCopyrightMetadata(const std::filesystem::path& e
     return out;
 }
 
+namespace
+{
+
+bool IsBlank(char ch)
+{
+    return ch == ' ' || ch == '\t';
+}
+
+bool IsQuote(char ch)
+{
+    return ch == '"' || ch == '\'';
+}
+
+std::size_t WordEnd(std::string_view text, std::size_t pos)
+{
+    constexpr std::string_view kDelimiters = " \t\r\n&;,\"'()<>|";
+    return (std::min)(text.find_first_of(kDelimiters, pos), text.size());
+}
+
+// The end of the value at pos: a quoted text as a whole, else one word; a name goes on with the
+// following words which begin like a name ("Nam Anh").
+std::size_t ValueEnd(std::string_view text, std::size_t pos, bool isName)
+{
+    if (pos < text.size() && IsQuote(text[pos]))
+    {
+        const std::size_t close = text.find(text[pos], pos + 1);
+        return close == std::string_view::npos ? text.size() : close + 1;
+    }
+
+    std::size_t end = WordEnd(text, pos);
+    while (isName && end + 1 < text.size() && text[end] == ' ')
+    {
+        const unsigned char next = static_cast<unsigned char>(text[end + 1]);
+        if (next < 0x80 && std::isupper(next) == 0)
+        {
+            break;
+        }
+        end = WordEnd(text, end + 1);
+    }
+    return end;
+}
+
+// "user not found" speaks about no certain user, "user henry" does.
+bool IsOrdinaryWord(std::string_view word)
+{
+    static constexpr std::array<std::string_view, 31> kWords = {
+        "is",   "was",   "not",    "has",    "in",        "on",     "at",   "for",   "and",    "or",   "with",
+        "from", "to",    "of",     "by",     "list",      "data",   "file", "model", "select", "id",   "name",
+        "info", "class", "window", "screen", "interface", "object", "slot", "index", "state",
+    };
+    return word.empty() || std::find(kWords.begin(), kWords.end(), ToLowerAscii(word)) != kWords.end();
+}
+
 std::string RedactInlineSecrets(std::string_view text)
 {
     std::string out;
@@ -348,72 +433,164 @@ std::string RedactInlineSecrets(std::string_view text)
     while (i < text.size())
     {
         const unsigned char ch = static_cast<unsigned char>(text[i]);
-        if (std::isalnum(ch) != 0 || ch == '_')
-        {
-            const std::size_t keyStart = i;
-            while (i < text.size() && (std::isalnum(static_cast<unsigned char>(text[i])) != 0 || text[i] == '_'))
-            {
-                ++i;
-            }
-            const std::string_view key = text.substr(keyStart, i - keyStart);
-            std::size_t ws = i;
-            while (ws < text.size() && (text[ws] == ' ' || text[ws] == '\t'))
-            {
-                ++ws;
-            }
-            if (ws < text.size() && (text[ws] == '=' || text[ws] == ':') && IsForbiddenContextKey(key))
-            {
-                out.append(key);
-                out.append(text.substr(i, ws - i + 1));
-                std::size_t valStart = ws + 1;
-                while (valStart < text.size() && (text[valStart] == ' ' || text[valStart] == '\t'))
-                {
-                    out.push_back(text[valStart++]);
-                }
-                std::size_t valEnd = valStart;
-                while (valEnd < text.size())
-                {
-                    const char vc = text[valEnd];
-                    if (std::isspace(static_cast<unsigned char>(vc)) != 0 || vc == '&' || vc == ';' ||
-                        vc == '"' || vc == '\'')
-                    {
-                        break;
-                    }
-                    ++valEnd;
-                }
-                out.append(valEnd > valStart ? "[redacted]" : "");
-                i = valEnd;
-                continue;
-            }
-            out.append(key);
-        }
-        else
+        if (std::isalnum(ch) == 0 && ch != '_')
         {
             out.push_back(text[i++]);
+            continue;
         }
+
+        const std::size_t keyStart = i;
+        while (i < text.size() && (std::isalnum(static_cast<unsigned char>(text[i])) != 0 || text[i] == '_'))
+        {
+            ++i;
+        }
+        const std::string_view key = text.substr(keyStart, i - keyStart);
+        out.append(key);
+        const std::string lowerKey = ToLowerAscii(key);
+        const bool isName = IsNameKey(lowerKey);
+        if (!isName && !IsForbiddenContextKey(key))
+        {
+            continue;
+        }
+
+        // key=value, key: value and "key":"value"
+        std::size_t pos = i;
+        if (pos < text.size() && IsQuote(text[pos]))
+        {
+            ++pos;
+        }
+        while (pos < text.size() && IsBlank(text[pos]))
+        {
+            ++pos;
+        }
+        const bool scope = text.substr(pos, 2) == "::";
+        const bool assigned = pos < text.size() && !scope && (text[pos] == '=' || text[pos] == ':');
+        if (assigned)
+        {
+            ++pos;
+        }
+        else if (scope || lowerKey == "server" || lowerKey == "host" || !isName || pos == i || !IsBlank(text[i]))
+        {
+            continue;
+        }
+
+        while (pos < text.size() && IsBlank(text[pos]))
+        {
+            ++pos;
+        }
+        const std::size_t end = ValueEnd(text, pos, isName);
+        if (end == pos || (!assigned && IsOrdinaryWord(text.substr(pos, WordEnd(text, pos) - pos)) && !IsQuote(text[pos])))
+        {
+            continue;
+        }
+        out.append(text.substr(i, pos - i));
+        out.append("[redacted]");
+        i = end;
     }
     return out;
 }
 
+bool IsIpv6(std::string_view token)
+{
+    const auto colons = std::count(token.begin(), token.end(), ':');
+    const bool hasDigit = std::any_of(
+        token.begin(), token.end(), [](unsigned char ch) { return std::isxdigit(ch) != 0; });
+    // Two colons alone are a time of the day; five or more are an IPv6 or a hardware address.
+    return hasDigit && (token.find("::") != std::string_view::npos || colons >= 5);
+}
+
+bool IsHostName(std::string_view token)
+{
+    const std::size_t dot = token.rfind('.');
+    if (dot == std::string_view::npos || dot == 0 || token.find('_') != std::string_view::npos ||
+        token.find("..") != std::string_view::npos)
+    {
+        return false;
+    }
+    const std::string_view last = token.substr(dot + 1);
+    if (last.size() < 2 ||
+        !std::all_of(last.begin(), last.end(),
+                     [](unsigned char ch) { return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z'); }))
+    {
+        return false;
+    }
+    const std::string lowerLast = ToLowerAscii(last);
+    // File names tell where the fault is and nobody's name.
+    static constexpr std::array<std::string_view, 33> kFileTypes = {
+        "cpp",  "hpp", "cs",  "dll", "exe", "sys", "pdb", "dmp", "so",  "dylib", "bmd",
+        "map",  "att", "obj", "ozj", "ozt", "ozb", "ozg", "jpg", "png", "tga",   "txt",
+        "json", "xml", "ini", "log", "dat", "rml", "ttf", "wav", "mp3", "ogg",   "rcss",
+    };
+    return std::find(kFileTypes.begin(), kFileTypes.end(), lowerLast) == kFileTypes.end();
+}
+
+std::string RedactAddresses(std::string_view text)
+{
+    std::string out;
+    out.reserve(text.size());
+    std::size_t i = 0;
+    while (i < text.size())
+    {
+        const auto isTokenChar = [](char ch)
+        {
+            return std::isalnum(static_cast<unsigned char>(ch)) != 0 || ch == '.' || ch == '_' || ch == '-' || ch == ':';
+        };
+        std::size_t end = i;
+        while (end < text.size() && isTokenChar(text[end]))
+        {
+            ++end;
+        }
+        if (end == i)
+        {
+            out.push_back(text[i++]);
+            continue;
+        }
+
+        const std::string_view token = text.substr(i, end - i);
+        i = end;
+        if (token.find_first_not_of("0123456789abcdefABCDEF:") == std::string_view::npos && IsIpv6(token))
+        {
+            out.append("[redacted-ip]");
+            continue;
+        }
+        const std::size_t colon = (std::min)(token.find(':'), token.size());
+        std::string_view name = token.substr(0, colon);
+        while (!name.empty() && name.back() == '.')
+        {
+            name.remove_suffix(1);
+        }
+        if (IsHostName(name))
+        {
+            out.append("[redacted-host]");
+            out.append(token.substr(name.size()));
+            continue;
+        }
+        out.append(token);
+    }
+    return out;
+}
+
+} // namespace
+
 std::string RedactSensitiveText(std::string_view input)
 {
-    if (input.empty())
-    {
-        return {};
-    }
+    // Far more than a report keeps (kMaxSummaryChars), and little work for the patterns below.
+    constexpr std::size_t kMaxRedactScanChars = 2048;
+    std::string result(input.substr(0, kMaxRedactScanChars + 1));
+    CutUtf8(result, kMaxRedactScanChars);
 
-    // Clamp overly huge strings before running regex passes to avoid wasted work on long dumps.
-    constexpr std::size_t kMaxRedactScanChars = 8192;
-    const std::string_view bounded =
-        input.size() > kMaxRedactScanChars ? input.substr(0, kMaxRedactScanChars) : input;
+    // A folder of a user: the name can hold spaces, so without a following separator everything up to the end goes.
+    static const std::regex kUserFolderRe(
+        R"re((?:\b[A-Za-z]:[\\/]+(?:users|documents and settings)|/(?:users|home|var/folders))[\\/]+(?:(?:[^\\/:*?"<>|\r\n]*[\\/]+)+[^ \t\r\n"'<>|;,]*|[^"<>|;\r\n]*))re",
+        std::regex::icase);
+    result = std::regex_replace(result, kUserFolderRe, "[redacted-path]");
 
-    std::string result(bounded);
-
-    static const std::regex kWinPathRe(R"([A-Za-z]:\\[^\s"'<>|;,]+)");
+    static const std::regex kWinPathRe(
+        R"re((?:\b[A-Za-z]:[\\/]|\\\\)[\\/]*(?:[^\\/:*?"<>|\r\n]*[\\/]+)*[^ \t\r\n"'<>|;,]*)re");
     result = std::regex_replace(result, kWinPathRe, "[redacted-path]");
 
-    static const std::regex kPosixHomeRe(R"(/(?:Users|home|var/folders)/[^\s"'<>|;,]+)");
-    result = std::regex_replace(result, kPosixHomeRe, "[redacted-path]");
+    static const std::regex kUrlAuthRe(R"(([A-Za-z][A-Za-z0-9+.\-]*://)[^/\s@]+@)");
+    result = std::regex_replace(result, kUrlAuthRe, "$1[redacted]@");
 
     static const std::regex kEmailRe(R"([A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,})");
     result = std::regex_replace(result, kEmailRe, "[redacted-email]");
@@ -421,10 +598,14 @@ std::string RedactSensitiveText(std::string_view input)
     static const std::regex kIpv4Re(R"(\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b)");
     result = std::regex_replace(result, kIpv4Re, "[redacted-ip]");
 
+    // The names which Windows gives a new computer.
+    static const std::regex kComputerNameRe(R"(\b(?:DESKTOP|LAPTOP|WIN)-[A-Z0-9]{5,}\b)", std::regex::icase);
+    result = std::regex_replace(result, kComputerNameRe, "[redacted-host]");
+
     static const std::regex kBearerRe(R"(\b(Bearer\s+)[A-Za-z0-9\-._~+/]+=*)", std::regex::icase);
     result = std::regex_replace(result, kBearerRe, "$1[redacted]");
 
-    return RedactInlineSecrets(result);
+    return RedactAddresses(RedactInlineSecrets(result));
 }
 
 std::map<std::string, std::string> SanitizeIncidentContext(const std::map<std::string, std::string>& rawContext)
@@ -437,10 +618,7 @@ std::map<std::string, std::string> SanitizeIncidentContext(const std::map<std::s
             continue;
         }
         std::string redacted = RedactSensitiveText(v);
-        if (redacted.size() > kMaxContextValueChars)
-        {
-            redacted.resize(kMaxContextValueChars);
-        }
+        CutUtf8(redacted, kMaxContextValueChars);
         clean.emplace(k, std::move(redacted));
     }
     return clean;
@@ -507,7 +685,7 @@ void CrashTelemetryHandoff::Configure(
     std::string season,
     std::optional<bool> explicitSetting)
 {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     if (!logDirectory.empty())
     {
         m_logDirectory = logDirectory;
@@ -528,7 +706,7 @@ void CrashTelemetryHandoff::Configure(
 
 bool CrashTelemetryHandoff::IsEnabled() const
 {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     return IsAutoIncidentReportEnabled(m_version, m_explicitSetting, m_envLookup);
 }
 
@@ -545,7 +723,7 @@ std::string CrashTelemetryHandoff::BuildRedactedIncidentJson(
     std::string installIdCopy;
     std::string defaultSeasonCopy;
     {
-        std::lock_guard<std::mutex> lock(m_mutex);
+        std::lock_guard<std::recursive_mutex> lock(m_mutex);
         versionCopy = m_version;
         installIdCopy = m_installId;
         defaultSeasonCopy = m_season;
@@ -554,10 +732,7 @@ std::string CrashTelemetryHandoff::BuildRedactedIncidentJson(
     const std::string wireCategory(ToWireCategory(category));
     const std::string normalizedCode = code.empty() ? "CLIENT_INCIDENT" : ToUpperAscii(TrimCopy(code));
     std::string cleanSummary = RedactSensitiveText(summary);
-    if (cleanSummary.size() > kMaxSummaryChars)
-    {
-        cleanSummary.resize(kMaxSummaryChars);
-    }
+    CutUtf8(cleanSummary, kMaxSummaryChars);
 
     const std::string fingerprintInput =
         wireCategory + "|desktop-client|" + normalizedCode + "|" + cleanSummary;
@@ -584,7 +759,8 @@ std::string CrashTelemetryHandoff::BuildRedactedIncidentJson(
         payload["occurredAtUtc"] = timestamp;
         payload["summaryRedacted"] = summaryStr;
         payload["contextRedacted"] = ctx;
-        return payload.dump();
+        // Error texts of Windows aren't always UTF-8, and dump() throws at the first wrong byte by default.
+        return payload.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
     };
 
     std::string serialized = makeJson(cleanSummary, cleanContext);
@@ -598,7 +774,7 @@ std::string CrashTelemetryHandoff::BuildRedactedIncidentJson(
         const std::size_t excess = serialized.size() - kMaxTelemetryPayloadBytes + 16;
         if (cleanSummary.size() > excess)
         {
-            cleanSummary.resize(cleanSummary.size() - excess);
+            CutUtf8(cleanSummary, cleanSummary.size() - excess);
         }
         else
         {
@@ -695,45 +871,53 @@ bool CrashTelemetryHandoff::RecordIncident(
     const std::map<std::string, std::string>& context,
     std::string_view season)
 {
-    std::string jsonPayload;
-    TransportFn transportCopy;
-    std::uint32_t timeoutMs = kMaxHttpTimeoutMs;
+    try
     {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        if (!IsAutoIncidentReportEnabled(m_version, m_explicitSetting, m_envLookup))
+        std::string jsonPayload;
+        TransportFn transportCopy;
+        std::uint32_t timeoutMs = kMaxHttpTimeoutMs;
+        {
+            std::lock_guard<std::recursive_mutex> lock(m_mutex);
+            if (!IsAutoIncidentReportEnabled(m_version, m_explicitSetting, m_envLookup))
+            {
+                return false;
+            }
+            transportCopy = m_transport;
+            timeoutMs = m_timeoutMs;
+        }
+
+        jsonPayload = BuildRedactedIncidentJson(category, severity, code, summary, context, season);
+        if (jsonPayload.empty() || jsonPayload.size() > kMaxTelemetryPayloadBytes)
         {
             return false;
         }
-        transportCopy = m_transport;
-        timeoutMs = m_timeoutMs;
-    }
 
-    jsonPayload = BuildRedactedIncidentJson(category, severity, code, summary, context, season);
-    if (jsonPayload.empty() || jsonPayload.size() > kMaxTelemetryPayloadBytes)
+        bool wroteFile = false;
+        {
+            std::lock_guard<std::recursive_mutex> lock(m_mutex);
+            wroteFile = WriteHandoffArtifactLocked(code, jsonPayload);
+        }
+
+        bool sent = false;
+        if (transportCopy)
+        {
+            try
+            {
+                sent = transportCopy(jsonPayload, timeoutMs);
+            }
+            catch (...)
+            {
+                sent = false;
+            }
+        }
+
+        return wroteFile || sent;
+    }
+    catch (...)
     {
+        // Called while the client reports a fault: the report must never be a second one.
         return false;
     }
-
-    bool wroteFile = false;
-    {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        wroteFile = WriteHandoffArtifactLocked(code, jsonPayload);
-    }
-
-    bool sent = false;
-    if (transportCopy)
-    {
-        try
-        {
-            sent = transportCopy(jsonPayload, timeoutMs);
-        }
-        catch (...)
-        {
-            sent = false;
-        }
-    }
-
-    return wroteFile || sent;
 }
 
 bool CrashTelemetryHandoff::RecordCrashHandoff(
@@ -742,32 +926,40 @@ bool CrashTelemetryHandoff::RecordCrashHandoff(
     std::string_view detail,
     std::string_view season)
 {
-    char codeBuf[32]{};
-    std::snprintf(codeBuf, sizeof(codeBuf), "EXIT_0X%08X", static_cast<unsigned int>(exitCode));
-    const std::string cleanPhase = RedactSensitiveText(phase);
-    const std::string cleanDetail = RedactSensitiveText(detail);
-
+    try
     {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        if (!IsAutoIncidentReportEnabled(m_version, m_explicitSetting, m_envLookup))
-        {
-            return false;
-        }
-        const std::string line = "[ITL-CRASH-HANDOFF] code=" + std::string(codeBuf) +
-                                 " phase=" + cleanPhase + " detail=" + cleanDetail;
-        AppendRedactedErrorLogLocked(line);
-    }
+        char codeBuf[32]{};
+        std::snprintf(codeBuf, sizeof(codeBuf), "EXIT_0X%08X", static_cast<unsigned int>(exitCode));
+        const std::string cleanPhase = RedactSensitiveText(phase);
+        const std::string cleanDetail = RedactSensitiveText(detail);
 
-    std::map<std::string, std::string> ctx{
-        {"exitCode", codeBuf},
-        {"phase", cleanPhase},
-    };
-    return RecordIncident(IncidentCategory::Crash, "P0", codeBuf, cleanDetail, ctx, season);
+        {
+            std::lock_guard<std::recursive_mutex> lock(m_mutex);
+            if (!IsAutoIncidentReportEnabled(m_version, m_explicitSetting, m_envLookup))
+            {
+                return false;
+            }
+            const std::string line = "[ITL-CRASH-HANDOFF] code=" + std::string(codeBuf) +
+                                     " phase=" + cleanPhase + " detail=" + cleanDetail;
+            AppendRedactedErrorLogLocked(line);
+        }
+
+        std::map<std::string, std::string> ctx{
+            {"exitCode", codeBuf},
+            {"phase", cleanPhase},
+        };
+        return RecordIncident(IncidentCategory::Crash, "P0", codeBuf, cleanDetail, ctx, season);
+    }
+    catch (...)
+    {
+        // Called while the client reports a fault: the report must never be a second one.
+        return false;
+    }
 }
 
 std::size_t CrashTelemetryHandoff::PendingHandoffCount() const
 {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     if (m_logDirectory.empty())
     {
         return 0;

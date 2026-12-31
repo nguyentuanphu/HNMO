@@ -2158,18 +2158,18 @@ bool StartClient(char* szCmdLine)
         [](std::string_view kind, std::string_view phase, std::string_view detail)
         {
             const std::string combined = std::string(kind) + ": " + std::string(detail);
+            Diagnostics::GlobalCrashTelemetryHandoff().RecordCrashHandoff(0xC0000409u, phase, combined);
+            const std::string redacted = Diagnostics::RedactSensitiveText(combined);
             if (kind == "crt_invalid_parameter")
             {
-                Diagnostics::GlobalCrashTelemetryHandoff().RecordCrashHandoff(0xC0000409u, phase, combined);
-                g_ErrorReport.Write(L"> %hs in [%hs]\r\n", combined.c_str(), std::string(phase).c_str());
+                g_ErrorReport.Write(L"> %hs in [%hs]\r\n", redacted.c_str(), std::string(phase).c_str());
                 if (const auto logger = mu::log::Get("core"))
                 {
-                    MU_LOG_ERROR(logger, "{} in [{}]", combined, phase);
+                    MU_LOG_ERROR(logger, "{} in [{}]", redacted, phase);
                 }
                 return;
             }
-            Diagnostics::GlobalCrashTelemetryHandoff().RecordCrashHandoff(0xC0000409u, phase, combined);
-            ReportClientStartupFailure(phase, combined);
+            ReportClientStartupFailure(phase, redacted);
         });
     g_teardown.Push([] { App::UninstallStartupCrashHandlers(); });
 

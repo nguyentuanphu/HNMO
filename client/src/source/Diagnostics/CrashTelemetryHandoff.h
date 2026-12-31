@@ -148,7 +148,8 @@ private:
     bool WriteHandoffArtifactLocked(std::string_view code, std::string_view jsonPayload) const;
     void AppendRedactedErrorLogLocked(std::string_view markerLine) const;
 
-    mutable std::mutex m_mutex;
+    // Recursive: a fault inside a report runs the crash handler on the same thread.
+    mutable std::recursive_mutex m_mutex;
     std::filesystem::path m_logDirectory;
     std::string m_version;
     std::string m_installId;
