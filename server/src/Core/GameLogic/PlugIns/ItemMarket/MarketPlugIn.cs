@@ -31,6 +31,15 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
     /// <summary>Default section key inside the state store document.</summary>
     public const string SectionKey = "itemMarket";
 
+    /// <summary>Default receipt re-check interval for unresolved pending purchases.</summary>
+    public static readonly TimeSpan PendingPurchaseRecheckInterval = TimeSpan.FromMinutes(1);
+
+    /// <summary>Duration after which an unresolved pending purchase is flagged for host attention.</summary>
+    public static readonly TimeSpan PendingPurchaseHostAttentionThreshold = TimeSpan.FromMinutes(10);
+
+    /// <summary>Maximum retry pause between pending coin payout attempts.</summary>
+    public static readonly TimeSpan MaxCoinPayoutRetryBackoff = TimeSpan.FromMinutes(5);
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -71,6 +80,51 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
 
     /// <summary>Gets or sets an optional chronological recent-price provider used when <see cref="PriceBandOptions"/> is enabled.</summary>
     public Func<MarketListing, IReadOnlyList<long>>? RecentPricesProvider { get; set; }
+
+    /// <summary>Computes the growing retry pause for a failed coin payout attempt, capped at 5 minutes.</summary>
+    /// <param name="attemptCount">1-based attempt number that just failed.</param>
+    /// <returns>The delay before the next retry.</returns>
+    public static TimeSpan ComputeCoinPayoutBackoff(int attemptCount)
+    {
+        var minutes = Math.Min(5, Math.Pow(2, Math.Clamp(attemptCount - 1, 0, 3)));
+        return TimeSpan.FromMinutes(minutes);
+    }
+
+    /// <summary>Trims only finished entries from <see cref="MarketState.History"/> to <paramref name="maxAuditEntries"/>, keeping open entries and all receipts intact.</summary>
+    /// <param name="state">The market state.</param>
+    /// <param name="maxAuditEntries">Configured maximum audit history length.</param>
+    public static void TrimHistory(MarketState state, int maxAuditEntries)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (state.History.Count == 0)
+        {
+            return;
+        }
+
+        var limit = Math.Max(0, maxAuditEntries);
+        var openCount = state.History.Count(IsOpenHistoryEntry);
+        var allowedFinished = Math.Max(0, limit - openCount);
+        var finishedIndices = new List<int>();
+        for (var i = 0; i < state.History.Count; i++)
+        {
+            if (!IsOpenHistoryEntry(state.History[i]))
+            {
+                finishedIndices.Add(i);
+            }
+        }
+
+        var overflow = finishedIndices.Count - allowedFinished;
+        if (overflow <= 0)
+        {
+            return;
+        }
+
+        // Oldest finished entries are removed first; open entries and receipts are never removed.
+        foreach (var index in finishedIndices.Take(overflow).OrderByDescending(i => i))
+        {
+            state.History.RemoveAt(index);
+        }
+    }
 
     /// <summary>Computes the seller net payout, applying <see cref="PriceBandEvaluator"/> only when enabled for the realm and configured with price history.</summary>
     /// <param name="gameContext">The game context.</param>
@@ -313,6 +367,47 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
         return false;
     }
 
+    /// <summary>Returns all unresolved <see cref="MarketPendingPurchase"/> entries with host-attention flags (never auto-resolved by age).</summary>
+    /// <param name="nowUtc">Current UTC timestamp.</param>
+    /// <returns>Diagnostic views of open pending purchases.</returns>
+    public IReadOnlyList<MarketPendingPurchaseHostView> GetOpenPendingPurchasesForHost(DateTime nowUtc)
+    {
+        var cfg = this.Configuration ?? new MarketConfiguration();
+        var state = this.StateStore.Read<MarketState>(cfg.FileName, SectionKey);
+        if (state is null || state.PendingPurchases.Count == 0)
+        {
+            return [];
+        }
+
+        return
+        [
+            .. state.PendingPurchases.Select(p => new MarketPendingPurchaseHostView(
+                p.ReferenceId,
+                p.ListingId,
+                p.BuyerLogin,
+                p.SellerLogin,
+                p.Currency,
+                p.Price,
+                p.CreatedAtUtc,
+                p.NextCheckAtUtc,
+                nowUtc - p.CreatedAtUtc > PendingPurchaseHostAttentionThreshold)),
+        ];
+    }
+
+    /// <summary>Returns all ungranted durable seller coin payouts visible to the host.</summary>
+    /// <returns>Ungranted pending coin payouts.</returns>
+    public IReadOnlyList<MarketPendingCoinPayout> GetOpenPendingCoinPayouts()
+    {
+        var cfg = this.Configuration ?? new MarketConfiguration();
+        var state = this.StateStore.Read<MarketState>(cfg.FileName, SectionKey);
+        if (state is null || state.PendingCoinPayouts.Count == 0)
+        {
+            return [];
+        }
+
+        return [.. state.PendingCoinPayouts.Where(p => !p.Granted)];
+    }
+
     /// <summary>Recovers in-flight <see cref="MarketPendingPurchase"/> reservations strictly from durable receipt proof.</summary>
     /// <param name="nowUtc">Optional current UTC timestamp.</param>
     /// <returns>The number of pending purchases settled (confirmed or restored).</returns>
@@ -334,9 +429,27 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
         var settled = 0;
         foreach (var pending in stateSnapshot.PendingPurchases.ToList())
         {
+            if (pending.NextCheckAtUtc is { } nextCheck && now < nextCheck)
+            {
+                continue;
+            }
+
             var status = await this.LookupReceiptAsync(pending.ReferenceId).ConfigureAwait(false);
             if (status == MarketReceiptStatus.Unknown)
             {
+                // Time alone never resolves a PendingPurchase; schedule the next proof check in 1 minute.
+                this.StateStore.Update<MarketState>(cfg.FileName, SectionKey, existing =>
+                {
+                    var state = existing ?? new MarketState();
+                    var current = state.PendingPurchases.FirstOrDefault(p => string.Equals(p.ReferenceId, pending.ReferenceId, StringComparison.Ordinal));
+                    if (current is not null)
+                    {
+                        current.NextCheckAtUtc = now + PendingPurchaseRecheckInterval;
+                    }
+
+                    TrimHistory(state, cfg.MaxAuditEntries);
+                    return state;
+                });
                 continue;
             }
 
@@ -384,22 +497,24 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
                     }
                 }
 
+                TrimHistory(state, cfg.MaxAuditEntries);
                 settled++;
                 return state;
             });
 
             if (payoutToAttempt is not null)
             {
-                await this.TryGrantCoinPayoutAsync(cfg, payoutToAttempt).ConfigureAwait(false);
+                await this.TryGrantCoinPayoutAsync(cfg, payoutToAttempt, now).ConfigureAwait(false);
             }
         }
 
         return settled;
     }
 
-    /// <summary>Retries all ungranted durable seller coin payouts idempotently until granted once.</summary>
+    /// <summary>Retries all due ungranted durable seller coin payouts without end using growing backoff capped at 5 minutes.</summary>
+    /// <param name="nowUtc">Optional current UTC timestamp.</param>
     /// <returns>The number of payouts successfully granted.</returns>
-    public async ValueTask<int> RetryPendingCoinPayoutsAsync()
+    public async ValueTask<int> RetryPendingCoinPayoutsAsync(DateTime? nowUtc = null)
     {
         if (this.GrantCoinsAsync is null)
         {
@@ -407,6 +522,7 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
         }
 
         var cfg = this.Configuration ?? new MarketConfiguration();
+        var now = nowUtc ?? DateTime.UtcNow;
         var state = this.StateStore.Read<MarketState>(cfg.FileName, SectionKey);
         if (state is null || state.PendingCoinPayouts.Count == 0)
         {
@@ -416,7 +532,12 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
         var granted = 0;
         foreach (var payout in state.PendingCoinPayouts.Where(p => !p.Granted).ToList())
         {
-            if (await this.TryGrantCoinPayoutAsync(cfg, payout).ConfigureAwait(false))
+            if (payout.NextRetryAtUtc is { } nextRetry && now < nextRetry)
+            {
+                continue;
+            }
+
+            if (await this.TryGrantCoinPayoutAsync(cfg, payout, now).ConfigureAwait(false))
             {
                 granted++;
             }
@@ -569,6 +690,10 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
         var json = JsonSerializer.Serialize(payload, JsonOptions);
         await player.ShowAsync<IHnmoMarketViewPlugIn>(v => v.ShowMarketAsync(json, true)).ConfigureAwait(false);
     }
+
+    private static bool IsOpenHistoryEntry(string entry)
+        => entry.Contains("[open]", StringComparison.OrdinalIgnoreCase)
+            || entry.Contains("pending", StringComparison.OrdinalIgnoreCase);
 
     private static MarketPendingDelivery CreateDelivery(MarketListing listing, string recipientLogin, string? originalHolderLogin, string source, DateTime nowUtc, string? referenceId = null) => new()
     {
@@ -836,7 +961,7 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
         }
     }
 
-    private async ValueTask<bool> TryGrantCoinPayoutAsync(MarketConfiguration cfg, MarketPendingCoinPayout payout)
+    private async ValueTask<bool> TryGrantCoinPayoutAsync(MarketConfiguration cfg, MarketPendingCoinPayout payout, DateTime nowUtc)
     {
         if (this.GrantCoinsAsync is null || payout.Granted)
         {
@@ -848,15 +973,28 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
         {
             outcome = await this.GrantCoinsAsync(payout.ReferenceId, payout.SellerLogin, payout.CoinType, payout.Amount).ConfigureAwait(false);
         }
-#pragma warning disable CA1031 // Failed payout stays durably queued for retry.
+#pragma warning disable CA1031 // Failed payout stays durably queued for retry with backoff.
         catch (Exception)
 #pragma warning restore CA1031
         {
-            return false;
+            outcome = MarketSaveOutcome.DefinitiveFailure;
         }
 
         if (outcome != MarketSaveOutcome.Saved)
         {
+            this.StateStore.Update<MarketState>(cfg.FileName, SectionKey, existing =>
+            {
+                var state = existing ?? new MarketState();
+                var match = state.PendingCoinPayouts.FirstOrDefault(p => string.Equals(p.ReferenceId, payout.ReferenceId, StringComparison.Ordinal));
+                if (match is not null && !match.Granted)
+                {
+                    match.AttemptCount++;
+                    match.NextRetryAtUtc = nowUtc + ComputeCoinPayoutBackoff(match.AttemptCount);
+                }
+
+                TrimHistory(state, cfg.MaxAuditEntries);
+                return state;
+            });
             return false;
         }
 
@@ -872,9 +1010,11 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
             if (state.AppliedOperationRefs.Add(match.ReferenceId))
             {
                 match.Granted = true;
+                match.NextRetryAtUtc = null;
                 SubtractPendingCoin(state, match.SellerLogin, match.CoinType, match.Amount);
             }
 
+            TrimHistory(state, cfg.MaxAuditEntries);
             return state;
         });
         return true;
@@ -1559,7 +1699,7 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
 
         if (payoutToAttempt is not null)
         {
-            await this.TryGrantCoinPayoutAsync(cfg, payoutToAttempt).ConfigureAwait(false);
+            await this.TryGrantCoinPayoutAsync(cfg, payoutToAttempt, now).ConfigureAwait(false);
         }
 
         if (deliveredItem is not null)

@@ -150,9 +150,9 @@ internal sealed class Batch57MarketTests
         Assert.That(await market.RecoverPendingPurchasesAsync(world.Clock.UtcNow).ConfigureAwait(false), Is.Zero);
         Assert.That(ReadState(store, market).PendingPurchases, Has.Count.EqualTo(1));
 
-        // Confirmed -> finalizes sale, queues buyer delivery + seller payout.
+        // Confirmed after 1-minute re-check -> finalizes sale, queues buyer delivery + seller payout.
         market.LookupReceiptAsync = _ => ValueTask.FromResult(MarketReceiptStatus.Confirmed);
-        Assert.That(await market.RecoverPendingPurchasesAsync(world.Clock.UtcNow).ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That(await market.RecoverPendingPurchasesAsync(world.Clock.UtcNow.AddMinutes(1)).ConfigureAwait(false), Is.EqualTo(1));
         var settled = ReadState(store, market);
         Assert.Multiple(() =>
         {
@@ -240,8 +240,9 @@ internal sealed class Batch57MarketTests
         });
 
         shouldSucceed = true;
-        Assert.That(await market.RetryPendingCoinPayoutsAsync().ConfigureAwait(false), Is.EqualTo(1));
-        Assert.That(await market.RetryPendingCoinPayoutsAsync().ConfigureAwait(false), Is.Zero);
+        Assert.That(await market.RetryPendingCoinPayoutsAsync(world.Clock.UtcNow.AddSeconds(30)).ConfigureAwait(false), Is.Zero);
+        Assert.That(await market.RetryPendingCoinPayoutsAsync(world.Clock.UtcNow.AddMinutes(1)).ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That(await market.RetryPendingCoinPayoutsAsync(world.Clock.UtcNow.AddMinutes(10)).ConfigureAwait(false), Is.Zero);
         Assert.Multiple(() =>
         {
             Assert.That(grants, Is.EqualTo(1));
@@ -444,6 +445,116 @@ internal sealed class Batch57MarketTests
             Assert.That(doc.RootElement.GetProperty("pendingCoins").GetProperty("wCoinC").GetInt64(), Is.Zero);
         });
         await seller.DisposeAsync().ConfigureAwait(false);
+    }
+
+    [Test]
+    public async Task FollowUp_PendingPurchaseRechecksEveryMinuteAndFlagsHostAfterTenMinutesAsync()
+    {
+        var (world, store, market, def) = CreateMarket();
+        var start = new DateTime(2026, 6, 1, 12, 0, 0, DateTimeKind.Utc);
+        var listing = SeedListing(store, market, start, "seller", def, "Zen", 500, status: MarketListingStatus.PendingPurchase, pendingRef: "p-flag");
+        store.Update<MarketPlugIn.MarketState>(market.Configuration!.FileName, MarketPlugIn.SectionKey, s =>
+        {
+            var state = s ?? new MarketPlugIn.MarketState();
+            state.PendingPurchases.Add(new MarketPendingPurchase { ReferenceId = "p-flag", ListingId = listing.Id, BuyerLogin = "buyer", SellerLogin = "seller", Currency = "Zen", Price = 500, NetPayout = 500, PaymentDispatched = true, CreatedAtUtc = start });
+            return state;
+        });
+
+        var lookups = 0;
+        market.LookupReceiptAsync = _ =>
+        {
+            lookups++;
+            return ValueTask.FromResult(MarketReceiptStatus.Unknown);
+        };
+
+        Assert.That(await market.RecoverPendingPurchasesAsync(start).ConfigureAwait(false), Is.Zero);
+        Assert.That(await market.RecoverPendingPurchasesAsync(start.AddSeconds(59)).ConfigureAwait(false), Is.Zero);
+        Assert.That(lookups, Is.EqualTo(1));
+
+        // Time alone (>10 min) never resolves; it re-checks after 1 min and flags host attention.
+        Assert.That(await market.RecoverPendingPurchasesAsync(start.AddMinutes(11)).ConfigureAwait(false), Is.Zero);
+        Assert.That(lookups, Is.EqualTo(2));
+
+        var hostViews = market.GetOpenPendingPurchasesForHost(start.AddMinutes(11));
+        Assert.Multiple(() =>
+        {
+            Assert.That(hostViews, Has.Count.EqualTo(1));
+            Assert.That(hostViews[0].NeedsHostAttention, Is.True);
+            Assert.That(hostViews[0].NextCheckAtUtc, Is.EqualTo(start.AddMinutes(12)));
+            Assert.That(ReadState(store, market).PendingPurchases, Has.Count.EqualTo(1));
+            Assert.That(market.GetOpenPendingPurchasesForHost(start.AddMinutes(10))[0].NeedsHostAttention, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task FollowUp_PendingCoinPayoutUsesGrowingBackoffCappedAtFiveMinutesAndNeverGivesUpAsync()
+    {
+        var (world, store, market, _) = CreateMarket();
+        var start = new DateTime(2026, 6, 1, 12, 0, 0, DateTimeKind.Utc);
+        store.Update<MarketPlugIn.MarketState>(market.Configuration!.FileName, MarketPlugIn.SectionKey, s =>
+        {
+            var state = s ?? new MarketPlugIn.MarketState();
+            state.PendingCoinPayouts.Add(new MarketPendingCoinPayout { ReferenceId = "pay-1", SellerLogin = "seller", ListingId = "l1", CoinType = CashShopCoinType.WCoinC, Amount = 100, CreatedAtUtc = start });
+            return state;
+        });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(MarketPlugIn.ComputeCoinPayoutBackoff(1), Is.EqualTo(TimeSpan.FromMinutes(1)));
+            Assert.That(MarketPlugIn.ComputeCoinPayoutBackoff(2), Is.EqualTo(TimeSpan.FromMinutes(2)));
+            Assert.That(MarketPlugIn.ComputeCoinPayoutBackoff(3), Is.EqualTo(TimeSpan.FromMinutes(4)));
+            Assert.That(MarketPlugIn.ComputeCoinPayoutBackoff(4), Is.EqualTo(TimeSpan.FromMinutes(5)));
+            Assert.That(MarketPlugIn.ComputeCoinPayoutBackoff(20), Is.EqualTo(TimeSpan.FromMinutes(5)));
+        });
+
+        var shouldGrant = false;
+        market.GrantCoinsAsync = (_, _, _, _) => ValueTask.FromResult(shouldGrant ? MarketSaveOutcome.Saved : MarketSaveOutcome.DefinitiveFailure);
+
+        var t = start;
+        for (var attempt = 1; attempt <= 6; attempt++)
+        {
+            Assert.That(await market.RetryPendingCoinPayoutsAsync(t).ConfigureAwait(false), Is.Zero);
+            var open = market.GetOpenPendingCoinPayouts().Single();
+            Assert.That(open.AttemptCount, Is.EqualTo(attempt));
+            Assert.That(open.NextRetryAtUtc, Is.EqualTo(t + MarketPlugIn.ComputeCoinPayoutBackoff(attempt)));
+            t = open.NextRetryAtUtc!.Value;
+        }
+
+        // Still open and succeeds on attempt 7 (never gives up).
+        shouldGrant = true;
+        Assert.That(await market.RetryPendingCoinPayoutsAsync(t).ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That(market.GetOpenPendingCoinPayouts(), Is.Empty);
+        _ = world;
+    }
+
+    [Test]
+    public void FollowUp_TrimHistoryRemovesOnlyOldestFinishedEntriesKeepingOpenAndReceipts()
+    {
+        var state = new MarketPlugIn.MarketState();
+        state.AppliedOperationRefs.Add("receipt-1");
+        state.PendingPurchases.Add(new MarketPendingPurchase { ReferenceId = "open-purchase" });
+        state.History.Add("[open] purchase pending ref=open-purchase");
+        for (var i = 0; i < 6; i++)
+        {
+            state.History.Add($"finished #{i}");
+        }
+
+        state.History.Add("[open] payout pending ref=pay-9");
+
+        MarketPlugIn.TrimHistory(state, maxAuditEntries: 4);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(state.History, Is.EqualTo(new[]
+            {
+                "[open] purchase pending ref=open-purchase",
+                "finished #4",
+                "finished #5",
+                "[open] payout pending ref=pay-9",
+            }));
+            Assert.That(state.AppliedOperationRefs, Does.Contain("receipt-1"));
+            Assert.That(state.PendingPurchases, Has.Count.EqualTo(1));
+        });
     }
 
     private static (PlayerWorld World, MemoryStateStore Store, MarketPlugIn Market, Model.ItemDefinition Def) CreateMarket(

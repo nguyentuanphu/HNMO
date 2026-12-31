@@ -27,6 +27,12 @@ public sealed class MarketPendingCoinPayout
     /// <summary>Gets or sets a value indicating whether the payout has already been granted.</summary>
     public bool Granted { get; set; }
 
+    /// <summary>Gets or sets the number of grant attempts made so far.</summary>
+    public int AttemptCount { get; set; }
+
+    /// <summary>Gets or sets the earliest UTC timestamp for the next retry attempt.</summary>
+    public DateTime? NextRetryAtUtc { get; set; }
+
     /// <summary>Gets or sets the UTC creation timestamp.</summary>
     public DateTime CreatedAtUtc { get; set; }
 }

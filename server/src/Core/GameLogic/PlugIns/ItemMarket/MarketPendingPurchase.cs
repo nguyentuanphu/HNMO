@@ -33,4 +33,7 @@ public sealed class MarketPendingPurchase
 
     /// <summary>Gets or sets the UTC timestamp when the purchase was reserved.</summary>
     public DateTime CreatedAtUtc { get; set; }
+
+    /// <summary>Gets or sets the earliest UTC timestamp when recovery should re-check durable proof.</summary>
+    public DateTime? NextCheckAtUtc { get; set; }
 }
