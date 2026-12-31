@@ -16,6 +16,7 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.LiveReload;
 using HNMO.GameLogic.PlugIns;
 using HNMO.Integrity;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Security.Core;
 
@@ -386,8 +387,11 @@ public sealed class PlayerInspectService
         return false;
     }
 
+    // The realm is part of the key of the privacy setting: every spelling, and none at all, must give the one which is read later.
     private static string NormalizeRealm(string? realmKey)
-        => string.IsNullOrWhiteSpace(realmKey) ? "default" : realmKey.Trim().ToLowerInvariant();
+        => string.IsNullOrWhiteSpace(realmKey) || string.Equals(realmKey.Trim(), "default", StringComparison.OrdinalIgnoreCase)
+            ? HnmoSeasonInstance.Current
+            : HnmoSeasonInstance.TryParse(realmKey, out var season) ? season : realmKey.Trim().ToLowerInvariant();
 
     private static string SanitizeCharacterName(string? name)
     {
