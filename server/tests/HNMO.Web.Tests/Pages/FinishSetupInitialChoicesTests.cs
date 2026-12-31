@@ -96,6 +96,14 @@ public sealed class FinishSetupInitialChoicesTests
             vipCfg.TypeId = typeof(VipPlugIn).GUID;
             vipCfg.IsActive = false;
             gameConfig.PlugInConfigurations.Add(vipCfg);
+            var rateCfg = seedCtx.CreateNew<PlugInConfiguration>();
+            rateCfg.TypeId = typeof(HNMO.GameLogic.PlugIns.GameplayRules.RateTuningPlugIn).GUID;
+            rateCfg.IsActive = true;
+            gameConfig.PlugInConfigurations.Add(rateCfg);
+            var resetCfg = seedCtx.CreateNew<PlugInConfiguration>();
+            resetCfg.TypeId = typeof(HNMO.GameLogic.PlugIns.ResetOptions.ResetOptionsPlugIn).GUID;
+            resetCfg.IsActive = true;
+            gameConfig.PlugInConfigurations.Add(resetCfg);
             await seedCtx.SaveChangesAsync().ConfigureAwait(false);
         }
 
@@ -111,7 +119,15 @@ public sealed class FinishSetupInitialChoicesTests
             .AddSingleton(new AdminChangeConfirmation(TimeProvider.System))
             .AddSingleton(new AdminWriteSettings { ReadOnly = false })
             .AddSingleton(worldRegistry)
-            .AddSingleton(new PlugInManager([new PlugInConfiguration { TypeId = typeof(VipPlugIn).GUID, IsActive = true }], NullLoggerFactory.Instance, null, null))
+            .AddSingleton(new PlugInManager(
+            [
+                new PlugInConfiguration { TypeId = typeof(VipPlugIn).GUID, IsActive = true },
+                new PlugInConfiguration { TypeId = typeof(HNMO.GameLogic.PlugIns.GameplayRules.RateTuningPlugIn).GUID, IsActive = true },
+                new PlugInConfiguration { TypeId = typeof(HNMO.GameLogic.PlugIns.ResetOptions.ResetOptionsPlugIn).GUID, IsActive = true },
+            ],
+            NullLoggerFactory.Instance,
+            null,
+            null))
             .AddSingleton<PluginWriteOperations>()
             .BuildServiceProvider();
 
