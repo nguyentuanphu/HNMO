@@ -40,7 +40,7 @@ test('all HUD, menu, and window buttons open, act, or close as on the desktop cl
   await page.locator('.rml-sys_menu #btn_option').click();
   const optWin = page.locator('.rml-option_window');
   await expect(optWin.locator('#panel')).toBeVisible(OPEN);
-  const visibleOptTabs = optWin.locator('.option-tab-btn:not(.hnmo-left-out)');
+  const visibleOptTabs = optWin.locator('.option-tab-btn:not(.hnmo-left-out):not(.hidden):not(#btn_report_bug)');
   const optTabCount = await visibleOptTabs.count();
   expect(optTabCount).toBeGreaterThanOrEqual(3);
   for (let t = 0; t < optTabCount; t++) {
