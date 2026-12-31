@@ -59,9 +59,9 @@
 	font-size: 0.85em;
 	font-weight: bold;
 	font-effect: outline(1px #000000);
-	color: #b8a898;
-	image-color: rgb(115, 115, 115);
-	opacity: 0.72;
+	color: #e6dac4;
+	image-color: rgb(185, 185, 185);
+	opacity: 0.92;
 	decorator: image(myquest-classic-tab fill);
 	cursor: pointer;
 	pointer-events: auto;

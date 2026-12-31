@@ -12,7 +12,6 @@
 @spritesheet myquest-tab-small-sheet  { src: "../../../Quest_tab02.tga";   myquest-tab-small:  0px 0px 48px 22px; }
 @spritesheet myquest-tab-big-sheet    { src: "../../../Quest_tab03.tga";   myquest-tab-big:    0px 0px 72px 22px; }
 
-#panel { image-color: #aeb6be; }
 .frame-top, .frame-left, .frame-right, .frame-bottom { display: none; }
 .btn-exit-label { display: none; }
 
