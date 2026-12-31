@@ -76,10 +76,10 @@
 .mix-fit { display: block; transform-origin: center top; }
 .mix-description.left .mix-fit { transform-origin: left top; }
 
-.mix-head { position: absolute; left: 13px; top: 49px; width: calc(164px * var(--root-scale)); overflow: hidden; }
-.mix-row { display: block; width: 100%; height: calc(11px * var(--root-scale)); overflow: hidden; white-space: nowrap; font-weight: bold; font-size: 1em; color: #d2e6ff; font-effect: outline(1px #000000); }
+.mix-head { position: absolute; left: 13px; top: 47px; width: calc(164px * var(--root-scale)); overflow: visible; }
+.mix-row { display: block; width: 100%; height: calc(15px * var(--root-scale)); line-height: 1.25; overflow: visible; white-space: nowrap; font-weight: bold; font-size: 1em; color: #d2e6ff; font-effect: outline(1px #000000); }
 .mix-row .text-fit { display: block; width: 100%; white-space: nowrap; text-align: left; }
-.mix-row.mix-row-wide { height: calc(20px * var(--root-scale)); }
+.mix-row.mix-row-wide { height: calc(17px * var(--root-scale)); }
 .mix-row.hidden { display: none; }
 .mix-text { background-color: rgba(24, 18, 16, 136); }
 
