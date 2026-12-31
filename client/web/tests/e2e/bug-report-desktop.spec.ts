@@ -5,18 +5,16 @@ import { enterWorld } from './helpers.js';
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
-test('the 🐞 button and Alt/Option+B open the bug report window on a desktop browser', async ({ page }) => {
+test('Menu > System Report a Bug and Alt/Option+B open the bug report window on a desktop browser', async ({ page }) => {
   await enterWorld(page, 'test7');
-  const button = page.locator('#hnmoBugButton');
+  const button = page.locator('.rml-sys_menu #btn_report_bug');
   const panel = page.locator('#hnmo-bug-panel');
-  // It waits in the drawer of the top bar's ⚙ with the sound, guide, languages and settings.
-  await page.locator('#hudToolsToggle').click();
+  await page.keyboard.press('Escape');
   await expect(button).toBeVisible();
   await page.screenshot({ path: 'test-results/bug-button-desktop.png' });
 
   await button.click();
   await expect(panel).toBeVisible();
-  await expect(page.locator('#hudTools')).not.toHaveClass(/expanded/);
   await expect(panel).toContainText(/Report a bug|Báo lỗi/);
   await page.screenshot({ path: 'test-results/bug-window-desktop.png' });
   await panel.locator('.hnmo-panel-close').click();

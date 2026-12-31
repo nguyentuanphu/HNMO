@@ -250,9 +250,6 @@ test('BugReportWindow wraps category/send row on narrow screens and updates open
   const restore = makeMockDom();
   try {
     await setLanguage('en');
-    const bugBtn = document.createElement('button');
-    bugBtn.id = 'hnmoBugButton';
-    document.body.append(bugBtn);
 
     const win = new BugReportWindow({
       send: () => {},
@@ -284,7 +281,6 @@ test('BugReportWindow wraps category/send row on narrow screens and updates open
 
     await setLanguage('vi');
     assert.equal(panel.querySelector('.hnmo-panel-title').textContent, 'Báo lỗi');
-    assert.equal(bugBtn.title, 'Báo lỗi (Alt+B)');
     assert.equal(panel.querySelector('#bug-send').textContent, 'Gửi');
     assert.equal(panel.querySelector('#bug-text').value, 'My draft survives');
   } finally {
