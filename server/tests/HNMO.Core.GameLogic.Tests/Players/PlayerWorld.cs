@@ -225,8 +225,11 @@ internal sealed class PlayerWorld : IGameServerContext, IServiceProvider, ILogge
     /// <summary>Gets the servers which this one knows.</summary>
     public OtherServers Servers { get; } = OtherServers.Create();
 
+    /// <summary>Gets or sets an optional replacement guild server.</summary>
+    public IGuildServer? GuildServerOverride { get; set; }
+
     /// <inheritdoc />
-    public IGuildServer GuildServer => this.Servers.Guilds;
+    public IGuildServer GuildServer => this.GuildServerOverride ?? this.Servers.Guilds;
 
     /// <inheritdoc />
     public ILoginServer LoginServer => this.Servers.Logins;
