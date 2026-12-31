@@ -206,7 +206,7 @@ public sealed class FunModeConnectTests
             Assert.That(FunLuckyModeService.IsItemAllowedForSeason(s9SocketItem, "s9"), Is.True);
         });
 
-        var gate = new CrossHostVenueGateConfig(true, true, true, true, "arena-1", ["s6"], ["equalized"]);
+        var gate = new CrossHostVenueGateConfig(true, "on", true, true, true);
         var input = new CrossHostPassportExportInput(
             "HeroOne",
             "HNMO-1",
@@ -214,9 +214,9 @@ public sealed class FunModeConnectTests
             3,
             "s6",
             "equalized",
-            "arena-1",
-            new PassportAppearanceSnapshot(1, "Set", "Wing"),
-            new PassportStatsSnapshot(400, 100, 1000, 500, 1000, 200, 500, 5000, 300),
+            "arena_01",
+            new PassportAppearanceSnapshot(1, 0, 0, 0, null, null, null, null, null, []),
+            new PassportStatsSnapshot(400, 100, 1000, 500, 1000, 200, 0, 2700, 5000, 1000, 3000, 500),
             [
                 new PassportEquippedItemDescriptor(0, 0, 0, 13, true, true, 4, 1, 0, [], 0, 0, IsFunClone: false),
                 new PassportEquippedItemDescriptor(1, 0, 1, 13, true, true, 4, 1, 0, [], 0, 0, IsFunClone: true),
