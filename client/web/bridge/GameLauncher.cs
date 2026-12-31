@@ -449,7 +449,9 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     internal bool IsLeftOffAndDown(string season) => this.IsLeftOff(season) && !this.IsRealmRunningUnlocked(season);
 
     private bool IsLeftOff(string season) =>
-        this.DownReasonOf(season) is SeasonAdmissionRules.HubLinkRequiredDownReason or SeasonAdmissionRules.GrandfatherProbeFailedDownReason;
+        this.DownReasonOf(season) is SeasonAdmissionRules.HubLinkRequiredDownReason
+            or SeasonAdmissionRules.GrandfatherProbeFailedDownReason
+            or SeasonAdmissionRules.SeveralSeasonsDisabledDownReason;
 
     // The host, the Hub's switch or another program keeps the season off: the version before the update couldn't run it either.
     private bool IsKeptFromRunning(string season) =>
@@ -787,6 +789,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         downReason is "stopped"
             or "stop-failed"
             or SeasonAdmissionRules.HubLinkRequiredDownReason
+            or SeasonAdmissionRules.SeveralSeasonsDisabledDownReason
             or SeasonSwitchEvaluator.SwitchedOffReasonKey
             or SeasonSwitchEvaluator.ArenaDependencyReasonKey;
 
@@ -1294,6 +1297,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     {
         SeasonAdmissionRules.HubLinkRequiredErrorKey => SeasonAdmissionRules.HubLinkRequiredDownReason,
         SeasonAdmissionRules.GrandfatherProbeFailedErrorKey => SeasonAdmissionRules.GrandfatherProbeFailedDownReason,
+        SeasonAdmissionRules.SeveralSeasonsDisabledErrorKey => SeasonAdmissionRules.SeveralSeasonsDisabledDownReason,
         "s9DataMissing" => "missing-data",
         _ => reasonKey,
     };
@@ -1403,7 +1407,9 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                     : ResolveAdmissionDownReason(decision.ReasonKey);
                 if (string.Equals(season, HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase) && !this.IsStandaloneSharedHostMode())
                 {
-                    if (decision.ReasonKey is SeasonAdmissionRules.HubLinkRequiredErrorKey or SeasonAdmissionRules.GrandfatherProbeFailedErrorKey)
+                    if (decision.ReasonKey is SeasonAdmissionRules.HubLinkRequiredErrorKey
+                        or SeasonAdmissionRules.GrandfatherProbeFailedErrorKey
+                        or SeasonAdmissionRules.SeveralSeasonsDisabledErrorKey)
                     {
                         this._downReason = downReason;
                     }
@@ -1414,7 +1420,9 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                     {
                         sec.DownReason = "missing-data";
                     }
-                    else if (decision.ReasonKey is SeasonAdmissionRules.HubLinkRequiredErrorKey or SeasonAdmissionRules.GrandfatherProbeFailedErrorKey)
+                    else if (decision.ReasonKey is SeasonAdmissionRules.HubLinkRequiredErrorKey
+                        or SeasonAdmissionRules.GrandfatherProbeFailedErrorKey
+                        or SeasonAdmissionRules.SeveralSeasonsDisabledErrorKey)
                     {
                         sec.DownReason = downReason;
                     }
@@ -1599,7 +1607,10 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     internal void ApplyUnpermittedBootDownReasons(SeasonAdmissionBootPlan bootPlan)
     {
         var unknown = bootPlan.UnknownProbeSeasons;
-        var hasHubLimit = !bootPlan.Decision.Allowed && bootPlan.Decision.ReasonKey == SeasonAdmissionRules.HubLinkRequiredErrorKey;
+        var bootDownReason = !bootPlan.Decision.Allowed
+            && bootPlan.Decision.ReasonKey is SeasonAdmissionRules.HubLinkRequiredErrorKey or SeasonAdmissionRules.SeveralSeasonsDisabledErrorKey
+            ? ResolveAdmissionDownReason(bootPlan.Decision.ReasonKey)
+            : null;
 
         if (!this.IsStandaloneSharedHostMode()
             && this.IsSeasonSixEnabled()
@@ -1612,9 +1623,9 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 this._lastPrimaryError = SeasonAdmissionRules.GrandfatherProbeFailedMessageEn;
                 this.LastError = SeasonAdmissionRules.GrandfatherProbeFailedMessageEn;
             }
-            else if (hasHubLimit)
+            else if (bootDownReason is not null)
             {
-                this._downReason = SeasonAdmissionRules.HubLinkRequiredDownReason;
+                this._downReason = bootDownReason;
             }
         }
 
@@ -1640,9 +1651,9 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                     continue;
                 }
 
-                if (hasHubLimit)
+                if (bootDownReason is not null)
                 {
-                    sec.DownReason = SeasonAdmissionRules.HubLinkRequiredDownReason;
+                    sec.DownReason = bootDownReason;
                     continue;
                 }
 
@@ -5756,7 +5767,8 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
             if (this.OverrideAdmissionServiceForTest is not null
                 || GrandfatherSealStore.IsChecked(this.SaveFullPath)
-                || bootPlan.UnknownProbeSeasons is { Count: > 0 })
+                || bootPlan.UnknownProbeSeasons is { Count: > 0 }
+                || bootPlan.Decision.ReasonKey == SeasonAdmissionRules.SeveralSeasonsDisabledErrorKey)
             {
                 this.ApplyUnpermittedBootDownReasons(bootPlan);
             }
@@ -5911,7 +5923,8 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
 
             if (this.OverrideAdmissionServiceForTest is not null
                 || GrandfatherSealStore.IsChecked(this.SaveFullPath)
-                || bootPlan.UnknownProbeSeasons is { Count: > 0 })
+                || bootPlan.UnknownProbeSeasons is { Count: > 0 }
+                || bootPlan.Decision.ReasonKey == SeasonAdmissionRules.SeveralSeasonsDisabledErrorKey)
             {
                 this.ApplyUnpermittedBootDownReasons(bootPlan);
             }
@@ -7963,14 +7976,14 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                     return this.BuildPortInUseOutcome(connectPort);
                 }
 
-                if (s6Enabled && this._downReason is SeasonAdmissionRules.HubLinkRequiredDownReason or SeasonAdmissionRules.GrandfatherProbeFailedDownReason)
+                if (s6Enabled && this._downReason is SeasonAdmissionRules.HubLinkRequiredDownReason or SeasonAdmissionRules.SeveralSeasonsDisabledDownReason or SeasonAdmissionRules.GrandfatherProbeFailedDownReason)
                 {
                     this._downReason = null;
                 }
 
                 foreach (var sec in this.AllRealmSlots())
                 {
-                    if (sec.DownReason is SeasonAdmissionRules.HubLinkRequiredDownReason or SeasonAdmissionRules.GrandfatherProbeFailedDownReason
+                    if (sec.DownReason is SeasonAdmissionRules.HubLinkRequiredDownReason or SeasonAdmissionRules.SeveralSeasonsDisabledDownReason or SeasonAdmissionRules.GrandfatherProbeFailedDownReason
                         && bootPlan.PermittedSeasons.Contains(sec.Season))
                     {
                         sec.DownReason = null;
@@ -8042,10 +8055,10 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 if (this.IsSeasonSixEnabled()
                     && !bootPlan.PermittedSeasons.Contains(HnmoSeasonInstance.SeasonSix)
                     && bootPlan.UnknownProbeSeasons?.Contains(HnmoSeasonInstance.SeasonSix) is not true
-                    && bootPlan.Decision is { Allowed: false, ReasonKey: SeasonAdmissionRules.HubLinkRequiredErrorKey })
+                    && bootPlan.Decision is { Allowed: false, ReasonKey: SeasonAdmissionRules.HubLinkRequiredErrorKey or SeasonAdmissionRules.SeveralSeasonsDisabledErrorKey })
                 {
-                    this._downReason = SeasonAdmissionRules.HubLinkRequiredDownReason;
-                    logger.LogWarning("Season 6.3 skipped on unattended boot due to unlinked 1-season limit: {Reason}", bootPlan.Decision.ReasonEn);
+                    this._downReason = ResolveAdmissionDownReason(bootPlan.Decision.ReasonKey);
+                    logger.LogWarning("Season 6.3 skipped on unattended boot due to multi-season rule ({ReasonKey}): {Reason}", bootPlan.Decision.ReasonKey, bootPlan.Decision.ReasonEn);
                 }
                 else
                 {
@@ -8078,10 +8091,10 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                             sec.Name,
                             SeasonAdmissionRules.GrandfatherProbeFailedMessageEn);
                     }
-                    else if (!bootPlan.Decision.Allowed && bootPlan.Decision.ReasonKey == SeasonAdmissionRules.HubLinkRequiredErrorKey)
+                    else if (!bootPlan.Decision.Allowed && bootPlan.Decision.ReasonKey is SeasonAdmissionRules.HubLinkRequiredErrorKey or SeasonAdmissionRules.SeveralSeasonsDisabledErrorKey)
                     {
-                        sec.DownReason = SeasonAdmissionRules.HubLinkRequiredDownReason;
-                        logger.LogWarning("{Name} skipped on unattended boot due to unlinked 1-season limit: {Reason}", sec.Name, bootPlan.Decision.ReasonEn);
+                        sec.DownReason = ResolveAdmissionDownReason(bootPlan.Decision.ReasonKey);
+                        logger.LogWarning("{Name} skipped on unattended boot due to multi-season rule ({ReasonKey}): {Reason}", sec.Name, bootPlan.Decision.ReasonKey, bootPlan.Decision.ReasonEn);
                     }
                     else if (string.Equals(sec.Season, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase)
                         && !HnmoSeasonInstance.HasArenaDependencies(
@@ -10210,6 +10223,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             blockedDownReason = admission.ReasonKey switch
             {
                 SeasonAdmissionRules.HubLinkRequiredErrorKey => SeasonAdmissionRules.HubLinkRequiredDownReason,
+                SeasonAdmissionRules.SeveralSeasonsDisabledErrorKey => SeasonAdmissionRules.SeveralSeasonsDisabledDownReason,
                 "s9DataMissing" => "missing-data",
                 _ => admission.ReasonKey,
             };
@@ -10444,9 +10458,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 : this.EvaluateStartAdmission(hostSettings, HnmoSeasonInstance.SeasonSix, running);
             if (!admission.Allowed)
             {
-                this._downReason = admission.ReasonKey == SeasonAdmissionRules.HubLinkRequiredErrorKey
-                    ? SeasonAdmissionRules.HubLinkRequiredDownReason
-                    : admission.ReasonKey;
+                this._downReason = ResolveAdmissionDownReason(admission.ReasonKey);
                 this._lastPrimaryError = admission.ReasonEn;
                 this.LastError = admission.ReasonEn;
                 logger.LogWarning("Season admission refused crash auto-restart for Season 6.3: {Reason}", admission.ReasonEn);
