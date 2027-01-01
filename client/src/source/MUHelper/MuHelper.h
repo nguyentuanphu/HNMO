@@ -62,6 +62,9 @@ public:
     // Records a rare item confirmed by the server as placed into Hero's inventory while auto play is active.
     void RecordBagItemReceived(const ITEM* item);
 
+    // A town trip the player asked for; returns false when it is not allowed or one is already under way.
+    bool StartTownTripManual();
+
     struct HnmoTestHooks
     {
         std::function<int()> findHealingPotionSlot;
@@ -120,8 +123,6 @@ private:
     bool StepPendingDeathReturn(std::chrono::steady_clock::time_point now);
     bool StepTrip(std::chrono::steady_clock::time_point now);
     bool TryStartTownTrip(bool bagFull, bool outOfPotions);
-    bool StartTownTripManual();
-    const ConfigData& GetConfig() const { return m_config; }
     int CountHealingPotions() const;
     int CountManaPotions() const;
     bool HasJewelsInBag() const;

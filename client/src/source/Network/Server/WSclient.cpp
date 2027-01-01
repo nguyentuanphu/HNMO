@@ -20,6 +20,7 @@
 #include "UI/Windows/LoginSceneUpdates.h"
 #include "UI/Core/WindowAccess.h"
 #include "UI/Social/SocialUpdates.h"
+#include "UI/Social/FriendWindow.h"
 #include <memory>
 #include <utility>
 #include <vector>
