@@ -2698,6 +2698,12 @@
   <data name="UnlockItemChatCommandPlugIn_Description" xml:space="preserve">
     <value>Yêu cầu mở khóa một vật phẩm trong túi bằng mật khẩu cấp 2: /unlockitem Ô PIN.</value>
   </data>
+  <data name="DupChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat: /dup (nhân bản Fun / Lucky x2 cho GM)</value>
+  </data>
+  <data name="DupChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Lệnh GM nhân bản vật phẩm vào túi khi bật Chế độ Vui / Lucky x2: /dup [Ô] [SỐ_LƯỢNG].</value>
+  </data>
   <data name="InvasionSpawnConfiguration_X_Caption" xml:space="preserve">
     <value>X</value>
   </data>
@@ -3497,5 +3503,23 @@
   </data>
   <data name="HubContestStandingPlugIn_Description" xml:space="preserve">
     <value>Gửi số lượt hoàn thành tổng hợp (không có tên người chơi) lên Hub khi sự kiện kết thúc. Mặc định tắt.</value>
+  </data>
+  <data name="BotConfiguration_BlessStorePrice_Name" xml:space="preserve">
+    <value>Cửa hàng Bot: Giá Ngọc Ước Nguyện (Zen)</value>
+  </data>
+  <data name="BotConfiguration_BlessStorePrice_Description" xml:space="preserve">
+    <value>Giá Zen tối thiểu cho mỗi viên Ngọc Ước Nguyện bán trong cửa hàng cá nhân của bot.</value>
+  </data>
+  <data name="BotConfiguration_SoulStorePrice_Name" xml:space="preserve">
+    <value>Cửa hàng Bot: Giá Ngọc Tâm Linh (Zen)</value>
+  </data>
+  <data name="BotConfiguration_SoulStorePrice_Description" xml:space="preserve">
+    <value>Giá Zen tối thiểu cho mỗi viên Ngọc Tâm Linh bán trong cửa hàng cá nhân của bot.</value>
+  </data>
+  <data name="BotConfiguration_ChaosStorePrice_Name" xml:space="preserve">
+    <value>Cửa hàng Bot: Giá Ngọc Hỗn Nguyên (Zen)</value>
+  </data>
+  <data name="BotConfiguration_ChaosStorePrice_Description" xml:space="preserve">
+    <value>Giá Zen tối thiểu cho mỗi viên Ngọc Hỗn Nguyên bán trong cửa hàng cá nhân của bot.</value>
   </data>
 </root>

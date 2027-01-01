@@ -215,7 +215,9 @@ public sealed record RestockAndSellResult(
 public sealed record CharacterHumanLoopPreferences(
     bool AutoStatEnabled = false,
     StatAllocationSplit? SavedStatSplit = null,
-    bool AntiPkRetreatEnabled = false)
+    bool AntiPkRetreatEnabled = false,
+    bool AutoMapProgressionEnabled = false,
+    bool AutoJoinEventsEnabled = false)
 {
     /// <summary>Default preferences: everything OFF and no stat split saved.</summary>
     public static CharacterHumanLoopPreferences DefaultOff { get; } = new();
@@ -266,22 +268,33 @@ public sealed class HumanLoopAutoPlayService
             return cached;
         }
 
-        var loaded = LoadCharacterPreferencesFromStore(characterId, stateFilePath) ?? CharacterHumanLoopPreferences.DefaultOff;
-        CharacterPrefs[scopeId] = loaded;
-        return loaded;
+        var (loadedOk, loaded) = LoadCharacterPreferencesFromStore(characterId, stateFilePath);
+        if (!loadedOk)
+        {
+            return CharacterHumanLoopPreferences.DefaultOff;
+        }
+
+        var value = loaded ?? CharacterHumanLoopPreferences.DefaultOff;
+        CharacterPrefs[scopeId] = value;
+        return value;
     }
 
-    /// <summary>Sets and persists the per-character opt-in preferences per character and season.</summary>
-    public static void SetCharacterPreferences(Guid characterId, CharacterHumanLoopPreferences prefs, string? stateFilePath = null)
+    /// <summary>Sets and persists the per-character opt-in preferences per character and season. Returns <see langword="false"/> if persistence fails (without updating the cache).</summary>
+    public static bool SetCharacterPreferences(Guid characterId, CharacterHumanLoopPreferences prefs, string? stateFilePath = null)
     {
         if (characterId == Guid.Empty)
         {
-            return;
+            return false;
         }
 
         var normalized = prefs ?? CharacterHumanLoopPreferences.DefaultOff;
+        if (!SaveCharacterPreferencesToStore(characterId, normalized, stateFilePath))
+        {
+            return false;
+        }
+
         CharacterPrefs[BuildPrefsScopeId(characterId)] = normalized;
-        SaveCharacterPreferencesToStore(characterId, normalized, stateFilePath);
+        return true;
     }
 
     /// <summary>
@@ -322,7 +335,7 @@ public sealed class HumanLoopAutoPlayService
     private static string BuildPrefsScopeId(Guid characterId)
         => $"{HNMO.Interfaces.HnmoSeasonInstance.Current}:{characterId:N}";
 
-    private static CharacterHumanLoopPreferences? LoadCharacterPreferencesFromStore(Guid characterId, string? stateFilePath)
+    private static (bool Loaded, CharacterHumanLoopPreferences? Value) LoadCharacterPreferencesFromStore(Guid characterId, string? stateFilePath)
     {
         try
         {
@@ -332,18 +345,18 @@ public sealed class HumanLoopAutoPlayService
                 .FirstOrDefault(r => string.Equals(r.ScopeId, scopeId, StringComparison.Ordinal));
             if (row is null || string.IsNullOrWhiteSpace(row.PayloadJson))
             {
-                return null;
+                return (true, null);
             }
 
-            return System.Text.Json.JsonSerializer.Deserialize<CharacterHumanLoopPreferences>(row.PayloadJson, PrefsJsonOptions);
+            return (true, System.Text.Json.JsonSerializer.Deserialize<CharacterHumanLoopPreferences>(row.PayloadJson, PrefsJsonOptions));
         }
         catch (Exception)
         {
-            return null;
+            return (false, null);
         }
     }
 
-    private static void SaveCharacterPreferencesToStore(Guid characterId, CharacterHumanLoopPreferences prefs, string? stateFilePath)
+    private static bool SaveCharacterPreferencesToStore(Guid characterId, CharacterHumanLoopPreferences prefs, string? stateFilePath)
     {
         try
         {
@@ -351,10 +364,11 @@ public sealed class HumanLoopAutoPlayService
             var json = System.Text.Json.JsonSerializer.Serialize(prefs, PrefsJsonOptions);
             HnmoPlayerStateRowStoreRegistry.GetBackend(stateFilePath)
                 .UpsertBatch([new HnmoFeatureRow(PreferencesFeatureKey, scopeId, json, DateTime.UtcNow)], []);
+            return true;
         }
         catch (Exception)
         {
-            // Keep in-memory state if the backing store is unavailable during isolated unit tests.
+            return false;
         }
     }
 
@@ -417,114 +431,6 @@ public sealed class HumanLoopAutoPlayService
 
     /// <summary>Returns <c>true</c> if the Hub switch is enabled right now.</summary>
     public bool IsEntitled() => IsHubSwitchEnabled(this._policyProvider());
-
-    /// <summary>
-    /// Capability 1: Executes an atomic Auto-Reset when level, Zen, jewel, and cooldown requirements pass.
-    /// </summary>
-    public bool TryExecuteAutoReset(
-        HumanLoopCharacterState state,
-        HumanLoopHostPolicy hostPolicy,
-        int requiredLevel,
-        long requiredZen,
-        int availableJewels,
-        int requiredJewels,
-        TimeSpan cooldown,
-        int pointsPerReset = 500)
-    {
-        ArgumentNullException.ThrowIfNull(state);
-        ArgumentNullException.ThrowIfNull(hostPolicy);
-
-        if (!this.IsEntitled() || !hostPolicy.AutoResetEnabled)
-        {
-            return false;
-        }
-
-        if (state.Level < requiredLevel || state.Zen < requiredZen || availableJewels < requiredJewels)
-        {
-            return false;
-        }
-
-        var now = this._utcNow();
-        if (state.LastResetUtc is { } last && (now - last) < cooldown)
-        {
-            return false;
-        }
-
-        state.Zen -= requiredZen;
-        state.ResetCount++;
-        state.Level = 1;
-        state.LevelUpPoints += Math.Max(0, pointsPerReset);
-        state.LastResetUtc = now;
-        return true;
-    }
-
-    /// <summary>
-    /// Capability 2: Distributes available level-up points according to <paramref name="split"/> (must sum to 100%)
-    /// and triggers <c>#1481</c> equipped-item power-up re-enable.
-    /// </summary>
-    public StatAllocationResult DistributeStats(
-        HumanLoopCharacterState state,
-        HumanLoopHostPolicy hostPolicy,
-        StatAllocationSplit split,
-        InventoryStorage? inventoryStorage = null,
-        Action? onReEnableEquippedItems = null)
-    {
-        ArgumentNullException.ThrowIfNull(state);
-        ArgumentNullException.ThrowIfNull(hostPolicy);
-        ArgumentNullException.ThrowIfNull(split);
-
-        if (!this.IsEntitled() || !hostPolicy.AutoStatEnabled || !split.IsValid() || state.LevelUpPoints <= 0)
-        {
-            return default;
-        }
-
-        var total = state.LevelUpPoints;
-        var strAdd = (total * split.StrPercent) / 100;
-        var agiAdd = (total * split.AgiPercent) / 100;
-        var vitAdd = (total * split.VitPercent) / 100;
-        var eneAdd = (total * split.EnePercent) / 100;
-        var cmdAdd = (total * split.CmdPercent) / 100;
-
-        var remainder = total - (strAdd + agiAdd + vitAdd + eneAdd + cmdAdd);
-        if (remainder > 0)
-        {
-            // Assign rounding remainder to the largest configured weight.
-            if (split.StrPercent >= split.AgiPercent && split.StrPercent >= split.VitPercent && split.StrPercent >= split.EnePercent && split.StrPercent >= split.CmdPercent)
-            {
-                strAdd += remainder;
-            }
-            else if (split.AgiPercent >= split.VitPercent && split.AgiPercent >= split.EnePercent && split.AgiPercent >= split.CmdPercent)
-            {
-                agiAdd += remainder;
-            }
-            else if (split.VitPercent >= split.EnePercent && split.VitPercent >= split.CmdPercent)
-            {
-                vitAdd += remainder;
-            }
-            else if (split.EnePercent >= split.CmdPercent)
-            {
-                eneAdd += remainder;
-            }
-            else
-            {
-                cmdAdd += remainder;
-            }
-        }
-
-        state.Strength += strAdd;
-        state.Agility += agiAdd;
-        state.Vitality += vitAdd;
-        state.Energy += eneAdd;
-        state.Command += cmdAdd;
-        state.LevelUpPoints = 0;
-
-        // Trigger #1481 equipped-item re-enable automatically.
-        inventoryStorage?.ActivateEquippedPowerUps();
-        onReEnableEquippedItems?.Invoke();
-        state.EquippedItemsActive = true;
-
-        return new StatAllocationResult(strAdd, agiAdd, vitAdd, eneAdd, cmdAdd, EquippedItemsReEnabled: true);
-    }
 
     /// <summary>
     /// Checks whether <see cref="FeatureSwitchKey"/> is enabled on the Hub and the given
@@ -719,47 +625,6 @@ public sealed class HumanLoopAutoPlayService
     }
 
     /// <summary>
-    /// Capability 3: Resolves the target farm map &amp; coordinates for <paramref name="state"/>'s current level
-    /// and applies progression or return-to-spot warp.
-    /// </summary>
-    public bool TryProgressMapAndReturn(
-        HumanLoopCharacterState state,
-        HumanLoopHostPolicy hostPolicy,
-        IReadOnlyList<MapBracketRule> brackets,
-        int fallbackMapId,
-        byte fallbackX,
-        byte fallbackY)
-    {
-        ArgumentNullException.ThrowIfNull(state);
-        ArgumentNullException.ThrowIfNull(hostPolicy);
-        ArgumentNullException.ThrowIfNull(brackets);
-
-        if (!this.IsEntitled() || !hostPolicy.AutoMapProgressionEnabled)
-        {
-            return false;
-        }
-
-        var match = brackets
-            .Where(b => state.Level >= b.MinLevel && state.Level <= b.MaxLevel)
-            .OrderByDescending(b => b.MinLevel)
-            .FirstOrDefault();
-
-        var targetMap = match?.MapId ?? fallbackMapId;
-        var targetX = match?.TargetX ?? fallbackX;
-        var targetY = match?.TargetY ?? fallbackY;
-
-        if (state.MapId == targetMap && state.PositionX == targetX && state.PositionY == targetY)
-        {
-            return false;
-        }
-
-        state.MapId = targetMap;
-        state.PositionX = targetX;
-        state.PositionY = targetY;
-        return true;
-    }
-
-    /// <summary>
     /// Capability 4 (live): Runs a safe town restock/repair/sell trip on <paramref name="player"/> using
     /// <see cref="TalkNpcAction"/>, <see cref="ItemRepairAction"/>, <see cref="SellItemToNpcAction"/> (strictly
     /// filtered by <see cref="SafeJunkSellGuard"/>), <see cref="BuyNpcItemAction"/>, and <see cref="CloseNpcDialogAction"/>
@@ -916,26 +781,30 @@ public sealed class HumanLoopAutoPlayService
         }
 
         _ = DetachedTask.Run(
-            async () =>
-            {
-                try
-                {
-                    if (player.IsAlive && HnmoWarpGuard.SafeTownRefusal(player) is null)
-                    {
-                        await player.WarpToSafezoneAsync().ConfigureAwait(false);
-                    }
-                }
-                finally
-                {
-                    if (characterId != Guid.Empty)
-                    {
-                        ActiveRetreats.TryRemove(characterId, out _);
-                    }
-                }
-            },
+            () => ExecuteScheduledRetreatAsync(player, characterId),
             System.Threading.CancellationToken.None);
 
         return true;
+    }
+
+    internal static async Task ExecuteScheduledRetreatAsync(Player player, Guid characterId)
+    {
+        try
+        {
+            if (player.PlayerState.CurrentState == PlayerState.EnteredWorld
+                && player.IsAlive
+                && HnmoWarpGuard.SafeTownRefusal(player) is null)
+            {
+                await player.WarpToSafezoneAsync().ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            if (characterId != Guid.Empty)
+            {
+                ActiveRetreats.TryRemove(characterId, out _);
+            }
+        }
     }
 
     private static bool ShouldRetreatFromPk(
@@ -1041,60 +910,6 @@ public sealed class HumanLoopAutoPlayService
         }
 
         return bought;
-    }
-
-    /// <summary>
-    /// Capability 4: Executes safe town restock (HP/MP potions) and strict junk-sell using <see cref="SafeJunkSellGuard"/>,
-    /// then returns to the configured farm spot.
-    /// </summary>
-    public RestockAndSellResult ExecuteRestockAndSafeJunkSell(
-        HumanLoopCharacterState state,
-        HumanLoopHostPolicy hostPolicy,
-        IReadOnlyList<Item> bagItems,
-        int minPotionThreshold,
-        int targetPotionCount,
-        int minFreeBagSlots,
-        long potionUnitPrice = 100,
-        IReadOnlySet<Guid>? playerLockedSerials = null,
-        IReadOnlySet<byte>? playerLockedSlots = null)
-    {
-        ArgumentNullException.ThrowIfNull(state);
-        ArgumentNullException.ThrowIfNull(hostPolicy);
-        ArgumentNullException.ThrowIfNull(bagItems);
-
-        if (!this.IsEntitled() || !hostPolicy.AutoRestockAndSellEnabled)
-        {
-            return new RestockAndSellResult(false, 0, 0, 0, 0, false);
-        }
-
-        var needsPotions = state.HpPotions < minPotionThreshold || state.MpPotions < minPotionThreshold;
-        var bagFull = state.FreeBagSlots <= minFreeBagSlots;
-        if (!needsPotions && !bagFull)
-        {
-            return new RestockAndSellResult(false, 0, 0, 0, 0, false);
-        }
-
-        var hpNeed = Math.Max(0, targetPotionCount - state.HpPotions);
-        var mpNeed = Math.Max(0, targetPotionCount - state.MpPotions);
-        var affordable = potionUnitPrice > 0 ? (int)Math.Min(int.MaxValue, state.Zen / potionUnitPrice) : hpNeed + mpNeed;
-        var hpBought = Math.Min(hpNeed, affordable);
-        var mpBought = Math.Min(mpNeed, Math.Max(0, affordable - hpBought));
-
-        state.HpPotions += hpBought;
-        state.MpPotions += mpBought;
-        state.Zen -= (hpBought + mpBought) * potionUnitPrice;
-
-        var sellable = SafeJunkSellGuard.FilterSellableItems(bagItems, playerLockedSerials, playerLockedSlots);
-        var blockedCount = bagItems.Count - sellable.Count;
-        state.FreeBagSlots += sellable.Count;
-
-        return new RestockAndSellResult(
-            Triggered: true,
-            HpPotionsBought: hpBought,
-            MpPotionsBought: mpBought,
-            SoldItemCount: sellable.Count,
-            BlockedItemCount: blockedCount,
-            ReturnedToFarmSpot: true);
     }
 
     /// <summary>
@@ -1285,6 +1100,7 @@ public sealed class HumanLoopAutoPlayService
 
         if (!player.IsAlive
             || !IsHumanLoopFeatureAllowed(player, static c => c.AutoMapProgression, featureGate)
+            || !GetCharacterPreferences(player.SelectedCharacter?.Id ?? Guid.Empty).AutoMapProgressionEnabled
             || player.CurrentMiniGame is not null)
         {
             return false;
@@ -1342,7 +1158,8 @@ public sealed class HumanLoopAutoPlayService
 
         if (!player.IsAlive
             || player.CurrentMiniGame is not null
-            || !IsHumanLoopFeatureAllowed(player, static c => c.AutoJoinEvents, featureGate))
+            || !IsHumanLoopFeatureAllowed(player, static c => c.AutoJoinEvents, featureGate)
+            || !GetCharacterPreferences(player.SelectedCharacter?.Id ?? Guid.Empty).AutoJoinEventsEnabled)
         {
             return null;
         }
@@ -1393,36 +1210,5 @@ public sealed class HumanLoopAutoPlayService
         var level = (int)(player.Attributes?[Stats.Level] ?? 1);
         var resets = (int)(player.Attributes?[Stats.Resets] ?? 0);
         return tracker.BuildSummary(nowUtc, level, resets, player.Money);
-    }
-
-    /// <summary>
-    /// Capability 6: Triggers immediate safe town retreat + AFK Companion alert when under real player attack
-    /// and HP drops strictly below <c>25%</c>.
-    /// </summary>
-    public AntiPkRetreatResult EvaluateAntiPkRetreat(
-        HumanLoopCharacterState state,
-        HumanLoopHostPolicy hostPolicy,
-        bool underRealPlayerAttack,
-        int safeTownMapId = 0,
-        byte safeTownX = 125,
-        byte safeTownY = 125)
-    {
-        ArgumentNullException.ThrowIfNull(state);
-        ArgumentNullException.ThrowIfNull(hostPolicy);
-
-        if (!this.IsEntitled() || !hostPolicy.AntiPkRetreatEnabled || !underRealPlayerAttack)
-        {
-            return new AntiPkRetreatResult(false, state.MapId, null);
-        }
-
-        if (state.HpPercent >= AntiPkHpThresholdPercent)
-        {
-            return new AntiPkRetreatResult(false, state.MapId, null);
-        }
-
-        state.MapId = safeTownMapId;
-        state.PositionX = safeTownX;
-        state.PositionY = safeTownY;
-        return new AntiPkRetreatResult(true, safeTownMapId, "anti_pk_retreat");
     }
 }

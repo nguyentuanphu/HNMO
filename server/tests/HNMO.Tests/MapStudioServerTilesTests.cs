@@ -388,6 +388,57 @@ public class MapStudioServerTilesTests
         }
     }
 
+    /// <summary>Verifies Player.MoveAsync returns safely instead of throwing when CurrentMap is null.</summary>
+    [Test]
+    public async Task MoveAsync_WhenPlayerCurrentMapIsNull_ReturnsWithoutThrowingAsync()
+    {
+        var (gameContext, _) = await CreateGameContextWithMapAsync(mapNumber: 0, isEventMap: false).ConfigureAwait(false);
+        await using var _ = gameContext;
+
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        player.SetCurrentMapSilently(null);
+        Assert.That(player.CurrentMap, Is.Null);
+
+        Assert.DoesNotThrowAsync(async () => await player.MoveAsync(new Point(71, 71)).ConfigureAwait(false));
+    }
+
+    /// <summary>Verifies MapStudioTileApplier skips evacuation when a player already moved to another map.</summary>
+    [Test]
+    public async Task ApplyToMapAsync_WhenPlayerMovedToAnotherMap_SkipsEvacuationWithoutThrowingAsync()
+    {
+        var (gameContext, map) = await CreateGameContextWithMapAsync(mapNumber: 0, isEventMap: false).ConfigureAwait(false);
+        await using var _ = gameContext;
+
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        await player.MoveAsync(new Point(70, 70)).ConfigureAwait(false);
+        player.SetCurrentMapSilently(null);
+        Assert.That(player.CurrentMap, Is.Null);
+
+        var snapshot = new MapOverrideSnapshot
+        {
+            RealmKey = "s6-main",
+            IsVanilla = false,
+            Revision = 1,
+            Payload = new MapOverridePayload
+            {
+                MapId = 0,
+                Revision = 1,
+                TileOverrides =
+                [
+                    new MapTileOverrideEntry { X1 = 70, Y1 = 70, X2 = 70, Y2 = 70, Flag = "wall_blocked" },
+                ],
+            },
+        };
+
+        await MapStudioTileApplier.ApplyToMapAsync(map, snapshot, isEventMap: false).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(map.Terrain.WalkMap[70, 70], Is.False);
+            Assert.That(player.Position, Is.EqualTo(new Point(70, 70)));
+        });
+    }
+
     private static async Task<(GameContext Context, GameMap Map)> CreateGameContextWithMapAsync(
         short mapNumber,
         bool isEventMap,

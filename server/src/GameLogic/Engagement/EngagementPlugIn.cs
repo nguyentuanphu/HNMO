@@ -52,12 +52,13 @@ public sealed class EngagementPlugIn :
     private readonly Func<EngagementHubPolicyState?>? _policyProvider;
     private readonly Func<DateTimeOffset> _utcNow;
     private readonly object _scoreGate = new();
+    private readonly Func<TimeZoneInfo> _timeZoneProvider;
     private DailyQuestsAndPassService? _dailyService;
     private WeeklyRankingsService? _weeklyService;
 
     /// <summary>Initializes a new instance of the <see cref="EngagementPlugIn"/> class.</summary>
     public EngagementPlugIn()
-        : this(null, null, null)
+        : this(null, null, null, null)
     {
     }
 
@@ -65,14 +66,17 @@ public sealed class EngagementPlugIn :
     /// <param name="backend">Player-state backend.</param>
     /// <param name="policyProvider">Optional Hub policy provider.</param>
     /// <param name="utcNow">Optional UTC clock.</param>
+    /// <param name="timeZoneProvider">Optional host timezone provider.</param>
     internal EngagementPlugIn(
         IHnmoPlayerStateRowBackend? backend,
         Func<EngagementHubPolicyState?>? policyProvider,
-        Func<DateTimeOffset>? utcNow)
+        Func<DateTimeOffset>? utcNow,
+        Func<TimeZoneInfo>? timeZoneProvider = null)
     {
         this._injectedBackend = backend;
         this._policyProvider = policyProvider;
         this._utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
+        this._timeZoneProvider = timeZoneProvider ?? (() => EngagementPolicyHelper.ResolveHostTimeZone());
     }
 
     private IHnmoPlayerStateRowBackend Backend => this._injectedBackend
@@ -80,7 +84,7 @@ public sealed class EngagementPlugIn :
             Path.GetDirectoryName(DeveloperHub.StateFile) is { Length: > 0 } dir ? dir : Path.Combine(AppContext.BaseDirectory, "save"),
             HnmoStateStore.StateFileName));
 
-    private DailyQuestsAndPassService DailyService => this._dailyService ??= new DailyQuestsAndPassService(this.Backend);
+    private DailyQuestsAndPassService DailyService => this._dailyService ??= new DailyQuestsAndPassService(this.Backend, this._timeZoneProvider);
 
     private WeeklyRankingsService WeeklyService => this._weeklyService ??= new WeeklyRankingsService(this.Backend);
 
@@ -117,18 +121,18 @@ public sealed class EngagementPlugIn :
                 return ValueTask.CompletedTask;
             }
 
-            this.DailyService.RecordProgress(account.GetId(), DailyQuestObjectiveKind.MonsterKills, 1, policy, dailyCfg, now);
+            this.DailyService.RecordProgress(account.GetId(), DailyQuestObjectiveKind.MonsterKills, 1, policy, dailyCfg, now, killerPlayer.GameContext.ServerTimeZone);
 
             if (IsBossMonster(monster))
             {
-                this.DailyService.RecordProgress(account.GetId(), DailyQuestObjectiveKind.BossHit, 1, policy, dailyCfg, now);
+                this.DailyService.RecordProgress(account.GetId(), DailyQuestObjectiveKind.BossHit, 1, policy, dailyCfg, now, killerPlayer.GameContext.ServerTimeZone);
                 this.IncrementWeeklyScore(killerPlayer, WeeklyRankingCategory.TopBoss, 1, now);
             }
         }
         else if (killed is Player victim && victim != killerPlayer && victim.Account is { IsBot: false } victimAccount)
         {
             if (!IsSameMachineOrIp(killerPlayer, victim)
-                && this.TryRecordDailyPkTarget(account.GetId(), victimAccount.GetId(), now))
+                && this.TryRecordDailyPkTarget(account.GetId(), victimAccount.GetId(), now, killerPlayer.GameContext.ServerTimeZone))
             {
                 this.IncrementWeeklyScore(killerPlayer, WeeklyRankingCategory.TopPk, 1, now);
             }
@@ -156,7 +160,7 @@ public sealed class EngagementPlugIn :
                 continue;
             }
 
-            this.DailyService.RecordProgress(account.GetId(), DailyQuestObjectiveKind.EventClear, 1, policy, cfg, now);
+            this.DailyService.RecordProgress(account.GetId(), DailyQuestObjectiveKind.EventClear, 1, policy, cfg, now, player.GameContext.ServerTimeZone);
         }
 
         return ValueTask.CompletedTask;
@@ -172,7 +176,7 @@ public sealed class EngagementPlugIn :
 
         this.FlushDirtyWeeklyScores();
         var now = this._utcNow();
-        this.DailyService.RecordProgress(account.GetId(), DailyQuestObjectiveKind.CraftMix, 1, this.CurrentPolicy(), this.LoadDailyConfig(DetectRealm()), now);
+        this.DailyService.RecordProgress(account.GetId(), DailyQuestObjectiveKind.CraftMix, 1, this.CurrentPolicy(), this.LoadDailyConfig(DetectRealm()), now, player.GameContext.ServerTimeZone);
         return ValueTask.CompletedTask;
     }
 
@@ -202,7 +206,7 @@ public sealed class EngagementPlugIn :
 
         this.FlushDirtyWeeklyScores();
         var now = this._utcNow();
-        this.DailyService.RecordProgress(account.GetId(), DailyQuestObjectiveKind.ResetComplete, 1, this.CurrentPolicy(), this.LoadDailyConfig(DetectRealm()), now);
+        this.DailyService.RecordProgress(account.GetId(), DailyQuestObjectiveKind.ResetComplete, 1, this.CurrentPolicy(), this.LoadDailyConfig(DetectRealm()), now, player.GameContext.ServerTimeZone);
         this.IncrementWeeklyScore(player, WeeklyRankingCategory.TopReset, 1, now);
     }
 
@@ -218,12 +222,13 @@ public sealed class EngagementPlugIn :
 
         this.FlushDirtyWeeklyScores();
         var now = this._utcNow();
+        var hostZone = this._timeZoneProvider();
         string weekKey;
         var isPrevWeekCheck = false;
-        if (!WeeklyRankingsService.IsSundayCutoverWindow(now, out weekKey))
+        if (!WeeklyRankingsService.IsSundayCutoverWindow(now, out weekKey, hostZone))
         {
-            var (currentWeekKey, _) = EngagementPolicyHelper.GetSydneyWeekInfo(now);
-            var (prevWeekKey, _) = EngagementPolicyHelper.GetSydneyWeekInfo(now.AddDays(-7));
+            var (currentWeekKey, _) = EngagementPolicyHelper.GetWeekInfo(now, hostZone);
+            var (prevWeekKey, _) = EngagementPolicyHelper.GetWeekInfo(now.AddDays(-7), hostZone);
             if (string.Equals(prevWeekKey, currentWeekKey, StringComparison.Ordinal)
                 || string.Equals(this._checkedPrevWeekKey, prevWeekKey, StringComparison.Ordinal))
             {
@@ -683,9 +688,9 @@ public sealed class EngagementPlugIn :
         or 275 or 295 or 340 or 349 or 361 or 362 or 363 or 459
         or (>= 493 and <= 502) or 561 or 673 or 716 or 746;
 
-    private bool TryRecordDailyPkTarget(Guid killerAccountId, Guid victimAccountId, DateTimeOffset nowUtc)
+    private bool TryRecordDailyPkTarget(Guid killerAccountId, Guid victimAccountId, DateTimeOffset nowUtc, TimeZoneInfo? timeZone = null)
     {
-        var dayKey = EngagementPolicyHelper.GetSydneyDateKey(nowUtc);
+        var dayKey = EngagementPolicyHelper.GetDateKey(nowUtc, timeZone ?? this._timeZoneProvider());
         var scope = $"{DetectRealm().ToSlug()}:{dayKey}";
         lock (this._scoreGate)
         {
@@ -790,7 +795,7 @@ public sealed class EngagementPlugIn :
             return;
         }
 
-        var (weekKey, _) = EngagementPolicyHelper.GetSydneyWeekInfo(nowUtc);
+        var (weekKey, _) = EngagementPolicyHelper.GetWeekInfo(nowUtc, player.GameContext.ServerTimeZone);
         var catSlug = WeeklyRankingsConfig.CategorySlug(category);
         var accountId = account.GetId();
         var scopeId = $"{realm.ToSlug()}:{catSlug}:{weekKey}:{accountId:N}";

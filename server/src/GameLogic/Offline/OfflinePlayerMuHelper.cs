@@ -555,6 +555,27 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
         }
 
         await MuHelper.HumanLoopAutoPlayService.TryProgressLiveMapFromWarpListAsync(this._player).ConfigureAwait(false);
+
+        if (this._player.CurrentMiniGame is null && this._player.CurrentMap is not null)
+        {
+            var savedMap = this._player.CurrentMap.Definition;
+            var savedPos = this._player.Position;
+            var restockResult = await new MuHelper.HumanLoopAutoPlayService().TryRestockAndSellAsync(
+                this._player,
+                alreadyHoldingPersistenceLock: true).ConfigureAwait(false);
+            if (restockResult.Triggered && this._player.IsAlive && this._player.CurrentMap?.Definition != savedMap)
+            {
+                var returnGate = new HNMO.DataModel.Configuration.ExitGate
+                {
+                    Map = savedMap,
+                    X1 = savedPos.X,
+                    X2 = savedPos.X,
+                    Y1 = savedPos.Y,
+                    Y2 = savedPos.Y,
+                };
+                await this._player.WarpToAsync(returnGate).ConfigureAwait(false);
+            }
+        }
     }
 
     private static bool HasEventTicketInBag(Player player, string eventCode)

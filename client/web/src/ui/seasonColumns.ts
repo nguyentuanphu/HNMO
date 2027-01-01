@@ -32,7 +32,7 @@ export function groupBySeason<T>(servers: readonly T[], seasonOf: (server: T) =>
 export function seasonColumnTexts(vi: boolean): { heading: Record<ColumnKey, string>; hint: Record<ColumnKey, string>; empty: string; title: string } {
   return vi
     ? {
-      title: 'Chọn máy chủ',
+      title: 'Chọn server',
       heading: { s6: 'Season 6.3', s9: 'Season 9', classic: 'Classic 0.97d', arena: 'Đấu trường' },
       hint: { s6: 'Thế giới Season 6.3', s9: 'Thế giới mới, nhiều bản đồ hơn', classic: '0.97d · 4 lớp nhân vật cổ điển', arena: 'Đấu giữa các server và season' },
       empty: 'Chưa có thế giới nào mở.',

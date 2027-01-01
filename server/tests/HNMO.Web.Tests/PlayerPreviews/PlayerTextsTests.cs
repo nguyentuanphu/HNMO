@@ -189,7 +189,7 @@ public class PlayerTextsTests
     [TestCase("eyebrow", "A world worth returning to", "Thế giới luôn chờ bạn trở lại")]
     [TestCase("hero", "Your legend.\\nYour next chapter.", "Huyền thoại của bạn.\\nHành trình mới.")]
     [TestCase("play", "Enter the game →", "Vào trò chơi →")]
-    [TestCase("explore", "Explore the realm", "Khám phá server")]
+    [TestCase("explore", "Explore the server", "Khám phá server")]
     [TestCase("downloadClient", "Download PC client", "Tải bản PC")]
     [TestCase("browser", "Play directly in your browser with the game launcher.", "Chơi ngay trên trình duyệt thông qua trình khởi chạy.")]
     [TestCase("newsOff", "News feed is switched off on this server.", "Mục tin tức đang tắt trên server này.")]

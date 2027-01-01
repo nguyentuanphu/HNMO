@@ -6890,6 +6890,12 @@ namespace HNMO.GameLogic.Properties {
                 return ResourceManager.GetString("UnlockItemChatCommandPlugIn_Description", resourceCulture);
             }
         }
+
+        /// <summary>Gets the localized DupChatCommandPlugIn_Name text.</summary>
+        public static string DupChatCommandPlugIn_Name => ResourceManager.GetString("DupChatCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized DupChatCommandPlugIn_Description text.</summary>
+        public static string DupChatCommandPlugIn_Description => ResourceManager.GetString("DupChatCommandPlugIn_Description", resourceCulture)!;
         /// <summary>Gets the localized VIP plug-in text.</summary>
         public static string VipPlugIn_Name => ResourceManager.GetString("VipPlugIn_Name", resourceCulture)!;
 
@@ -7803,5 +7809,23 @@ namespace HNMO.GameLogic.Properties {
 
         /// <summary>Gets the localized HubContestStandingPlugIn_Description text.</summary>
         public static string HubContestStandingPlugIn_Description => ResourceManager.GetString("HubContestStandingPlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_BlessStorePrice_Name text.</summary>
+        public static string BotConfiguration_BlessStorePrice_Name => ResourceManager.GetString("BotConfiguration_BlessStorePrice_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_BlessStorePrice_Description text.</summary>
+        public static string BotConfiguration_BlessStorePrice_Description => ResourceManager.GetString("BotConfiguration_BlessStorePrice_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_SoulStorePrice_Name text.</summary>
+        public static string BotConfiguration_SoulStorePrice_Name => ResourceManager.GetString("BotConfiguration_SoulStorePrice_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_SoulStorePrice_Description text.</summary>
+        public static string BotConfiguration_SoulStorePrice_Description => ResourceManager.GetString("BotConfiguration_SoulStorePrice_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_ChaosStorePrice_Name text.</summary>
+        public static string BotConfiguration_ChaosStorePrice_Name => ResourceManager.GetString("BotConfiguration_ChaosStorePrice_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_ChaosStorePrice_Description text.</summary>
+        public static string BotConfiguration_ChaosStorePrice_Description => ResourceManager.GetString("BotConfiguration_ChaosStorePrice_Description", resourceCulture)!;
     }
 }

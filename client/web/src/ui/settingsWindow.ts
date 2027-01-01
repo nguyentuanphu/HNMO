@@ -749,7 +749,7 @@ export class SettingsWindow {
       });
       plain.row.id = 'hnmo_plain_screens';
       plain.row.title = vi
-        ? 'Chọn máy chủ và nhân vật bằng danh sách, không tải cảnh 3D (cho máy yếu)'
+        ? 'Chọn server và nhân vật bằng danh sách, không tải cảnh 3D (cho máy yếu)'
         : 'Pick the server and the character from plain lists, without loading the 3D scene (for weak devices)';
       wake.row.after(plain.row);
       this.extras = { ...this.extras, textValue: value, textList: list, textOptions: options, hudValue: hud.value, hudList: hud.list, hudOptions: hud.options, wakeLock: wake.box, plainScreens: plain.box };

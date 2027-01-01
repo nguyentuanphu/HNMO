@@ -76,8 +76,19 @@ public sealed class UltimateAutoPlayPlugIn :
         if (currentState == PlayerState.EnteredWorld && player.SelectedCharacter is not null)
         {
             this.WatchSettings(player.GameContext);
-            await SendPolicyAsync(player, this, this.Configuration ??= new UltimateAutoPlayConfiguration()).ConfigureAwait(false);
-            await MuHelper.HumanLoopAutoPlayService.DeliverPendingOfflineSummaryAsync(player).ConfigureAwait(false);
+            var config = this.Configuration ??= new UltimateAutoPlayConfiguration();
+            await SendPolicyAsync(player, this, config).ConfigureAwait(false);
+            if (config.OfflineSummary != UltimateFeatureMode.Off)
+            {
+                try
+                {
+                    await MuHelper.HumanLoopAutoPlayService.DeliverPendingOfflineSummaryAsync(player).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    player.Logger.LogWarning(ex, "Failed to deliver pending offline Auto Play summary for {Character}.", player.Name);
+                }
+            }
             return;
         }
 

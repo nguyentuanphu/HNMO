@@ -9,6 +9,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using HNMO.GameLogic;
 using HNMO.GameLogic.MuHelper;
 using HNMO.GameLogic.PlugIns;
@@ -98,8 +99,15 @@ internal sealed class HnmoAutoPlayPrefsHandlerPlugIn : ISubPacketHandlerPlugIn
         var prefs = new CharacterHumanLoopPreferences(
             AutoStatEnabled: req.AutoStatEnabled && savedSplit is not null,
             SavedStatSplit: savedSplit,
-            AntiPkRetreatEnabled: req.AntiPkRetreat);
-        HumanLoopAutoPlayService.SetCharacterPreferences(character.Id, prefs);
+            AntiPkRetreatEnabled: req.AntiPkRetreat,
+            AutoMapProgressionEnabled: req.AutoMapProgression,
+            AutoJoinEventsEnabled: req.AutoJoinEvents);
+        if (!HumanLoopAutoPlayService.SetCharacterPreferences(character.Id, prefs))
+        {
+            await SendStateAsync(player, character.Id, ok: false, error: "save_failed").ConfigureAwait(false);
+            return;
+        }
+
         await SendStateAsync(player, character.Id, ok: true, error: null).ConfigureAwait(false);
     }
 
@@ -129,19 +137,23 @@ internal sealed class HnmoAutoPlayPrefsHandlerPlugIn : ISubPacketHandlerPlugIn
 
         var prefs = HumanLoopAutoPlayService.GetCharacterPreferences(characterId);
         var split = prefs.SavedStatSplit;
+        var allowAutoMapProgression = HumanLoopAutoPlayService.IsHumanLoopFeatureAllowed(player, static c => c.AutoMapProgression);
+        var allowAutoJoinEvents = HumanLoopAutoPlayService.IsHumanLoopFeatureAllowed(player, static c => c.AutoJoinEvents);
         var payload = JsonSerializer.SerializeToUtf8Bytes(
-            new
-            {
-                ok,
-                error,
-                autoStatEnabled = prefs.AutoStatEnabled,
-                strPercent = split?.StrPercent ?? 0,
-                agiPercent = split?.AgiPercent ?? 0,
-                vitPercent = split?.VitPercent ?? 0,
-                enePercent = split?.EnePercent ?? 0,
-                cmdPercent = split?.CmdPercent ?? 0,
-                antiPkRetreat = prefs.AntiPkRetreatEnabled,
-            },
+            new AutoPlayPrefsResponse(
+                Ok: ok,
+                Error: error,
+                AutoStatEnabled: prefs.AutoStatEnabled,
+                StrPercent: split?.StrPercent ?? 0,
+                AgiPercent: split?.AgiPercent ?? 0,
+                VitPercent: split?.VitPercent ?? 0,
+                EnePercent: split?.EnePercent ?? 0,
+                CmdPercent: split?.CmdPercent ?? 0,
+                AntiPkRetreat: prefs.AntiPkRetreatEnabled,
+                AutoMapProgression: prefs.AutoMapProgressionEnabled,
+                AutoJoinEvents: prefs.AutoJoinEventsEnabled,
+                AllowAutoMapProgression: allowAutoMapProgression,
+                AllowAutoJoinEvents: allowAutoJoinEvents),
             JsonOptions);
 
         var totalLength = 5 + payload.Length;
@@ -170,13 +182,51 @@ internal sealed class HnmoAutoPlayPrefsHandlerPlugIn : ISubPacketHandlerPlugIn
         }
     }
 
-    private sealed record AutoPlayPrefsPayload(
-        bool AutoStatEnabled = false,
-        int StrPercent = 0,
-        int AgiPercent = 0,
-        int VitPercent = 0,
-        int EnePercent = 0,
-        int CmdPercent = 0,
-        bool AntiPkRetreat = false,
-        bool QueryOnly = false);
+    private sealed record AutoPlayPrefsResponse(
+        [property: JsonPropertyName("ok")] bool Ok,
+        [property: JsonPropertyName("error")] string? Error,
+        [property: JsonPropertyName("autoStatEnabled")] bool AutoStatEnabled,
+        [property: JsonPropertyName("strPercent")] int StrPercent,
+        [property: JsonPropertyName("agiPercent")] int AgiPercent,
+        [property: JsonPropertyName("vitPercent")] int VitPercent,
+        [property: JsonPropertyName("enePercent")] int EnePercent,
+        [property: JsonPropertyName("cmdPercent")] int CmdPercent,
+        [property: JsonPropertyName("antiPkRetreat")] bool AntiPkRetreat,
+        [property: JsonPropertyName("autoMapProgression")] bool AutoMapProgression,
+        [property: JsonPropertyName("autoJoinEvents")] bool AutoJoinEvents,
+        [property: JsonPropertyName("allowAutoMapProgression")] bool AllowAutoMapProgression,
+        [property: JsonPropertyName("allowAutoJoinEvents")] bool AllowAutoJoinEvents);
+
+    private sealed class AutoPlayPrefsPayload
+    {
+        [JsonPropertyName("autoStatEnabled")]
+        public bool AutoStatEnabled { get; set; }
+
+        [JsonPropertyName("strPercent")]
+        public int StrPercent { get; set; }
+
+        [JsonPropertyName("agiPercent")]
+        public int AgiPercent { get; set; }
+
+        [JsonPropertyName("vitPercent")]
+        public int VitPercent { get; set; }
+
+        [JsonPropertyName("enePercent")]
+        public int EnePercent { get; set; }
+
+        [JsonPropertyName("cmdPercent")]
+        public int CmdPercent { get; set; }
+
+        [JsonPropertyName("antiPkRetreat")]
+        public bool AntiPkRetreat { get; set; }
+
+        [JsonPropertyName("autoMapProgression")]
+        public bool AutoMapProgression { get; set; }
+
+        [JsonPropertyName("autoJoinEvents")]
+        public bool AutoJoinEvents { get; set; }
+
+        [JsonPropertyName("queryOnly")]
+        public bool QueryOnly { get; set; }
+    }
 }

@@ -612,6 +612,7 @@ public sealed class OnboardingEngine
     {
         Group = i.Group, Number = i.Number, Level = i.Level, Count = i.Count, Durability = i.Durability, Skill = i.Skill,
         Luck = i.Luck, OptionLevel = i.OptionLevel, ExcellentOptions = i.ExcellentOptions, ClassNumber = i.ClassNumber,
+        StatsFirst = i.StatsFirst,
     };
 
     private static List<StarterKitItem> ItemsOf(MissionReward reward) =>

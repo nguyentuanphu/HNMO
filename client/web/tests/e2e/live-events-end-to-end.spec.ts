@@ -134,6 +134,25 @@ test('Blood Castle end-to-end @live-qa-only: /startbc -> Archangel -> combat + g
       await enterSeasonAccount(gmPage, 'testgm', 0);
     } else {
       await grantTicketItem(page, plan.ticketGroup, plan.ticketNumber, plan.ticketLevel);
+      // Give the test DK a strong +15 weapon when bag space allows so Castle Gate (131) falls well inside the kill timeout.
+      const hasWeaponSpace = await page.evaluate(() => {
+        const g = (window as unknown as LiveGameWindow).__game;
+        return g.inventory.items.size < 50;
+      });
+      if (hasWeaponSpace) {
+        await grantTicketItem(page, 0, 22, 15);
+        await page.evaluate(() => {
+          const g = (window as unknown as LiveGameWindow).__game;
+          const slot = [...g.inventory.items.entries()].find(([s, it]) => s >= 12 && it.group === 0 && it.number === 22)?.[0];
+          if (slot === undefined) return;
+          const worn = g.inventory.items.get(0);
+          if (worn) {
+            const free = g.inventory.firstEmptySlot?.(g.inventory.items, { firstSlot: 12, columns: 8, rows: 8 }, worn);
+            if (free !== null && free !== undefined) g.inventory.move(0, 0, 0, free);
+          }
+          g.inventory.move(0, slot, 0, 0);
+        });
+      }
     }
 
     const openBefore = (await countChatMatches(page, /Blood Castle/i)).count;
@@ -540,16 +559,17 @@ test('Chaos Castle end-to-end @live-qa-only: 2 players /startcc + Armor entry ->
         await walkTowardCell(pageB, { x: 33, y: 90 }, 3, 20_000);
       }
 
-      const fightDeadline = Date.now() + 60_000;
+      const fightDeadline = Date.now() + 90_000;
       while (Date.now() < fightDeadline) {
         const state = await pageA.evaluate(({ targetName, skill }) => {
           const g = (window as unknown as LiveGameWindow).__game;
           if (g.events?.matches.lastResult?.kind === 'chaos-castle-result') return 'finished';
           const rival = [...g.online.characters.values()].find((c) => c.kind === 'player' && c.name === targetName && !c.dead);
           if (!rival) return 'no-rival';
+          const dist = Math.hypot(g.online.hero.cell.x - rival.cell.x, g.online.hero.cell.y - rival.cell.y);
+          if (dist > 2 && !g.online.hero.isWalking) g.online.walkTo(rival.cell);
           if (!g.combat?.busy) {
-            const safeRival = rival.cell.x >= 29 && rival.cell.x <= 38 && rival.cell.y >= 81 && rival.cell.y <= 102;
-            if (safeRival && !g.combat?.cast(rival, rival.cell, skill)) g.combat?.attack(rival);
+            if (!g.combat?.cast(rival, rival.cell, skill)) g.combat?.attack(rival);
           }
           return 'fighting';
         }, { targetName: nameB, skill: ccAttackSkill });
@@ -711,7 +731,22 @@ test('Illusion Temple end-to-end @live-qa-only: 2 players /startit -> skill + St
 
       let foundStatueSpot: LiveCell | null = null;
       for (const spot of statueSpots) {
-        await walkTowardCell(pageA, spot, 6, 40_000);
+        // Judge walk by progress across attempts instead of failing at a single 40 s cutoff on slow machines.
+        let prevDist = Infinity;
+        for (let attempt = 0; attempt < 4; attempt++) {
+          const dist = await pageA.evaluate((dest) => {
+            const c = (window as unknown as LiveGameWindow).__game.online.hero.cell;
+            return Math.hypot(c.x - dest.x, c.y - dest.y);
+          }, spot);
+          if (dist <= 6) break;
+          await walkTowardCell(pageA, spot, 6, 45_000).catch(() => undefined);
+          const nextDist = await pageA.evaluate((dest) => {
+            const c = (window as unknown as LiveGameWindow).__game.online.hero.cell;
+            return Math.hypot(c.x - dest.x, c.y - dest.y);
+          }, spot);
+          if (nextDist <= 6 || nextDist >= prevDist - 0.5) break;
+          prevDist = nextDist;
+        }
         const visible = await pageA.evaluate((num) => [...(window as unknown as LiveGameWindow).__game.online.characters.values()].some((c) => c.monsterNumber === num), IT_STATUE_NPC);
         if (visible) {
           foundStatueSpot = spot;

@@ -850,7 +850,7 @@ export class StoreSearchWindow {
     if (!this.searched) {
       container.innerHTML = `<div class="hnmo-muted">${escapeHtml(tx(
         'Search every open personal store on this server by item name. To buy, walk to the store.',
-        'Tìm vật phẩm trong mọi cửa hàng cá nhân đang mở trên máy chủ. Muốn mua, hãy đi đến cửa hàng.',
+        'Tìm vật phẩm trong mọi cửa hàng cá nhân đang mở trên server. Muốn mua, hãy đi đến cửa hàng.',
       ))}</div>`;
       return;
     }

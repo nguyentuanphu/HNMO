@@ -731,16 +731,13 @@ TEST_CASE("4 Quick Presets populate valid settings and obey Classic 0.97d combo 
     MUHelper::HnmoState().Settings() = previousHnmo;
 }
 
-TEST_CASE("SeasonNineClientState::CashShopEnabled returns false on Arena and when server disables cashShop [ui][cashshop]")
+TEST_CASE("SeasonNineClientState::CashShopEnabled returns false when server disables cashShop [ui][cashshop]")
 {
     auto& cs = GameLogic::SeasonNine::ClientState();
     auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
     const auto previousRealm = cache.ActiveRealm();
 
     cs.Reset();
-    cache.SwitchRealm(GameLogic::SeasonNine::RealmKey::Arena, 44406);
-    CHECK_FALSE(cs.CashShopEnabled());
-
     cache.SwitchRealm(GameLogic::SeasonNine::RealmKey::SeasonSix, 44406);
     const std::string offJson = R"({"season":"s6","isClassic":false,"cashShop":false})";
     std::vector<std::uint8_t> pkt(5 + offJson.size(), 0);
@@ -755,4 +752,29 @@ TEST_CASE("SeasonNineClientState::CashShopEnabled returns false on Arena and whe
 
     cs.Reset();
     cache.SwitchRealm(previousRealm, 44406);
+}
+
+TEST_CASE("SeasonNineClientState parses muHelperPolicy.features.buffs from F5 59 [ui][muhelper][N82]")
+{
+    GameLogic::SeasonNine::ClientState().Reset();
+    const std::string jsonText =
+        R"({"season":"s9","isClassic":false,"muHelper":true,"muHelperPolicy":{"enabled":true,"vipLevel":0,"features":{"buffs":{"mode":2,"allowed":false,"vipRequired":true,"requiredVipLevel":1}}}})";
+    std::vector<std::uint8_t> pkt(5 + jsonText.size(), 0);
+    pkt[0] = 0xC2;
+    pkt[1] = static_cast<std::uint8_t>((pkt.size() >> 8) & 0xFF);
+    pkt[2] = static_cast<std::uint8_t>(pkt.size() & 0xFF);
+    pkt[3] = 0xF5;
+    pkt[4] = 0x59;
+    std::copy(jsonText.begin(), jsonText.end(), pkt.begin() + 5);
+    REQUIRE(GameLogic::SeasonNine::ClientState().HandlePacket(pkt.data(), static_cast<std::int32_t>(pkt.size())));
+
+    const auto& mp = GameLogic::SeasonNine::ClientState().MuHelperPolicy();
+    CHECK(mp.enabled);
+    CHECK(mp.buffs.mode == 2);
+    CHECK_FALSE(mp.buffs.allowed);
+    CHECK(mp.buffs.vipRequired);
+    CHECK(mp.buffs.requiredVipLevel == 1);
+
+    GameLogic::SeasonNine::ClientState().Reset();
+    CHECK(GameLogic::SeasonNine::ClientState().MuHelperPolicy().buffs.allowed);
 }

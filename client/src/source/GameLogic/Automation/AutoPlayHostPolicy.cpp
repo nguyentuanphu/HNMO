@@ -763,7 +763,7 @@ AutoPlayPolicyValidationResult ValidateAutoPlayHostPolicy(const AutoPlayHostPoli
                     "Phiên bản schema chính sách AutoPlay phải bằng 1.");
 
     if (!IsValidRealmSlug(policy.realmKey))
-        return Fail("invalid_realm_key", "Invalid realmKey slug.", "Mã máy chủ realmKey không hợp lệ.");
+        return Fail("invalid_realm_key", "Invalid realmKey slug.", "Mã server realmKey không hợp lệ.");
 
     if (!policy.classicAutoPlayLockedOff)
         return Fail("classic_lock_flag_disabled", "classicAutoPlayLockedOff invariant must remain true.",
@@ -779,7 +779,7 @@ AutoPlayPolicyValidationResult ValidateAutoPlayHostPolicy(const AutoPlayHostPoli
 
     if (policy.realmKey == "classic" && policy.tierMode != AutoPlayTierMode::Classic)
         return Fail("classic_tier_required", "Classic 0.97d realm must use Classic tierMode.",
-                    "Máy chủ Classic 0.97d bắt buộc dùng chế độ Classic.");
+                    "Server Classic 0.97d bắt buộc dùng chế độ Classic.");
 
     if (IsClassicRealmOrTier(policy) && (policy.enabled || policy.offAttack.enabled))
         return Fail("classic_autoplay_locked_off",
@@ -802,14 +802,14 @@ AutoPlayPolicyValidationResult ValidateAutoPlayHostPolicy(const AutoPlayHostPoli
         lim.maxObtainRangeTiles < 1 || lim.maxObtainRangeTiles > 8 || !lim.enforceServerSideSanitization)
     {
         return Fail("invalid_host_limits", "Invalid AutoPlay host limits.",
-                    "Giới hạn máy chủ AutoPlay không hợp lệ.");
+                    "Giới hạn server AutoPlay không hợp lệ.");
     }
     if (lim.allowedRealms.size() > 32 || HasDuplicates(lim.allowedRealms) ||
         std::any_of(lim.allowedRealms.begin(), lim.allowedRealms.end(),
                     [](const std::string& r) { return !IsValidRealmSlug(r); }))
     {
         return Fail("invalid_allowed_realms", "Invalid allowedRealms entries.",
-                    "Danh sách máy chủ cho phép không hợp lệ.");
+                    "Danh sách server cho phép không hợp lệ.");
     }
     if (lim.allowedMapIds.size() > 128 || HasDuplicates(lim.allowedMapIds) || lim.blockedMapIds.size() > 128 ||
         HasDuplicates(lim.blockedMapIds))
@@ -1259,13 +1259,13 @@ AutoPlayActivationResult EvaluateAutoPlayClientActivation(const AutoPlayHostPoli
     if (IsClassicRealmOrTier(policy))
         return fail("classic_autoplay_locked_off",
                     "AutoPlay is permanently disabled on Classic 0.97d.",
-                    "AutoPlay bị khóa vĩnh viễn trên máy chủ Classic 0.97d.",
+                    "AutoPlay bị khóa vĩnh viễn trên server Classic 0.97d.",
                     false);
 
     if (!policy.enabled)
         return fail("autoplay_disabled_by_host",
                     "AutoPlay is disabled on this realm.",
-                    "AutoPlay hiện đang tắt trên máy chủ này.",
+                    "AutoPlay hiện đang tắt trên server này.",
                     false);
 
     const auto& lim = policy.hostLimits;
@@ -1274,7 +1274,7 @@ AutoPlayActivationResult EvaluateAutoPlayClientActivation(const AutoPlayHostPoli
     {
         return fail("realm_not_allowed",
                     "AutoPlay is not enabled for this realm.",
-                    "Máy chủ hiện tại không cho phép sử dụng AutoPlay.",
+                    "Server hiện tại không cho phép sử dụng AutoPlay.",
                     false);
     }
 
@@ -1307,7 +1307,7 @@ AutoPlayActivationResult EvaluateAutoPlayClientActivation(const AutoPlayHostPoli
     {
         return fail("vip_tier_required",
                     "Higher host membership tier required for AutoPlay.",
-                    "Yêu cầu cấp thành viên máy chủ cao hơn để bật AutoPlay.",
+                    "Yêu cầu cấp thành viên server cao hơn để bật AutoPlay.",
                     true);
     }
 
@@ -1317,7 +1317,7 @@ AutoPlayActivationResult EvaluateAutoPlayClientActivation(const AutoPlayHostPoli
         if (!policy.offAttack.enabled)
             return fail("off_attack_disabled",
                         "Off-Attack is disabled by host policy.",
-                        "Tự đánh ngoại tuyến hiện đang tắt theo quy định máy chủ.",
+                        "Tự đánh ngoại tuyến hiện đang tắt theo quy định server.",
                         true);
         if (freeBagSlots < policy.offAttack.requireMinimumFreeBagSlots)
             return fail("insufficient_bag_slots",

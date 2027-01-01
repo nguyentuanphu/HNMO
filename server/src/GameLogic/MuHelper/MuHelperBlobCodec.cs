@@ -314,14 +314,8 @@ public static class MuHelperBlobCodec
             b[BehaviorFlagsOffset] = (byte)(b[BehaviorFlagsOffset] & ~ComboFlag);
         }
 
-        if (!Allowed(config.BuffsMode))
-        {
-            WriteWord(b, BuffSkill0Offset, 0);
-            WriteWord(b, BuffSkill1Offset, 0);
-            WriteWord(b, BuffSkill2Offset, 0);
-            WriteWord(b, CastingBuffMinOffset, 0);
-            b[Skill1FlagsOffset] = (byte)(b[Skill1FlagsOffset] & ~BuffDurationFlag);
-        }
+        // Keep BuffSkill0..2, CastingBuffMin, and BuffDurationFlag in the saved blob even when BuffsMode is
+        // currently locked/VIP-only; EffectiveMuHelperSettings gates them at runtime without losing player choices.
 
         if (!Allowed(config.PartySupportMode))
         {

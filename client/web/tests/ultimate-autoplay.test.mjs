@@ -287,7 +287,7 @@ test('A4 runtime: AccountVip switches realm query, isolates pending storage keys
       assert.match(flattenText(vipUnknown.root), /Unknown realm "s12"/);
       currentLang = 'vi';
       vipUnknown.refreshLanguage(true);
-      assert.match(flattenText(vipUnknown.root), /Không rõ máy chủ "s12"/);
+      assert.match(flattenText(vipUnknown.root), /Không rõ server "s12"/);
       const recoverS6 = findNodes(vipUnknown.root, (n) => n.dataset?.vipRealm === 's6')[0];
       assert.ok(recoverS6);
       recoverS6.listeners.click[0]();

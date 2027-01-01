@@ -224,13 +224,25 @@ public class BotConfiguration
     /// Gets or sets a value indicating whether bots sell simple gear which they found in a personal store (see <see cref="BotStore"/>).
     /// </summary>
     [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_PersonalStores_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_PersonalStores_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
-    public bool PersonalStores { get; set; }
+    public bool PersonalStores { get; set; } = true;
 
     /// <summary>
     /// Gets or sets the number of items which an account can buy from bots in a day.
     /// </summary>
     [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_MaximumPurchasesPerDay_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_MaximumPurchasesPerDay_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
     public int MaximumPurchasesPerDay { get; set; } = 5;
+
+    /// <summary>Gets or sets the minimum host price in Zen for a Jewel of Bless sold by a bot.</summary>
+    [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_BlessStorePrice_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_BlessStorePrice_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
+    public long BlessStorePrice { get; set; } = 9_000_000;
+
+    /// <summary>Gets or sets the minimum host price in Zen for a Jewel of Soul sold by a bot.</summary>
+    [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_SoulStorePrice_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_SoulStorePrice_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
+    public long SoulStorePrice { get; set; } = 6_000_000;
+
+    /// <summary>Gets or sets the minimum host price in Zen for a Jewel of Chaos sold by a bot.</summary>
+    [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_ChaosStorePrice_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_ChaosStorePrice_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
+    public long ChaosStorePrice { get; set; } = 1_000_000;
 
     /// <summary>
     /// Gets or sets a value indicating whether bots found small guilds of their own and join them

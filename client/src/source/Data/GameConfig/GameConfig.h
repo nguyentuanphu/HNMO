@@ -191,8 +191,14 @@ public:
     void SetDisableEffects(bool disabled);
     bool GetOfficeCompatMode() const { return m_officeCompatMode; }
     void SetOfficeCompatMode(bool enabled);
+    bool GetClassicPlus15Effect() const { return m_classicPlus15Effect; }
+    void SetClassicPlus15Effect(bool enabled);
+
     bool GetShowPing() const { return m_showPing; }
     void SetShowPing(bool enabled);
+
+    bool GetMapWeather() const { return m_mapWeather; }
+    void SetMapWeather(bool enabled);
     bool GetDisableParticles() const { return m_officeCompatMode || m_disableParticles; }
     void SetDisableParticles(bool disabled);
     bool GetDisableSkillEffectModels() const { return m_officeCompatMode || m_disableSkillEffectModels; }
@@ -280,6 +286,7 @@ private:
     int m_uiScalePercent;
     bool m_enableAnimationTaskPool;
     bool m_showPing = false;
+    bool m_mapWeather = true;
 
     int m_zoom;
     bool m_sortParticleDraws;
@@ -295,6 +302,7 @@ private:
     std::wstring m_renderBackend;
     bool m_disableEffects;
     bool m_officeCompatMode = false;
+    bool m_classicPlus15Effect = false;
     bool m_disableParticles;
     bool m_disableSkillEffectModels;
     bool m_disableBoids;
