@@ -81,6 +81,78 @@ internal sealed class Batch69EventBagRecoveryTests : ActionTestBase
         });
     }
 
+    /// <summary>Pending operations with empty ItemSerial or empty OperationId never match empty identifiers in inventory or pending lists.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task EmptyGuidIdentifiersNeverMatchDuringRecoveryAsync()
+    {
+        var store = new MemoryStore();
+        var receiptCalls = new List<Guid>();
+        var service = new EventBagService(store, new EventBagConfiguration { Enabled = true, RestrictToSeasonNine = false, FileName = "eb-empty.json" })
+        {
+            VerifyReceiptFromFreshRead = (_, opId) =>
+            {
+                receiptCalls.Add(opId);
+                return new ValueTask<EventBagSaveOutcome>(EventBagSaveOutcome.Unknown);
+            },
+        };
+
+        var bagKey = $"{SeasonRegistry.ToFeatureSeasonKey(this.World.Realm)}:{this.Player.SelectedCharacter!.Id:N}";
+        var item = await this.AddAsync((byte)StorageLayout.Inventory.SingleSlotCount).ConfigureAwait(false);
+        item.Serial = Guid.Empty;
+
+        var emptyDeposit = new EventBagPendingOp
+        {
+            OperationId = Guid.Empty,
+            Kind = "deposit",
+            Slot = 0,
+            ItemSerial = Guid.Empty,
+            Entry = new EventBagEntry
+            {
+                Slot = 0,
+                OperationId = Guid.Empty,
+                ItemJson = System.Text.Json.JsonSerializer.Serialize(new MarketItemSnapshot { Group = 0, Number = 1, Durability = 10, Serial = Guid.Empty }),
+                SourceLabel = "inventory",
+                StoredAtUtc = DateTime.UtcNow,
+            },
+            CreatedAtUtc = DateTime.UtcNow,
+        };
+        var emptyWithdraw = new EventBagPendingOp
+        {
+            OperationId = Guid.Empty,
+            Kind = "withdraw",
+            Slot = 1,
+            ItemSerial = Guid.Empty,
+            CreatedAtUtc = DateTime.UtcNow.AddSeconds(1),
+        };
+        var existingEntry = new EventBagEntry
+        {
+            Slot = 1,
+            OperationId = Guid.NewGuid(),
+            ItemJson = System.Text.Json.JsonSerializer.Serialize(new MarketItemSnapshot { Group = 0, Number = 2, Durability = 10, Serial = Guid.Empty }),
+            SourceLabel = "inventory",
+            StoredAtUtc = DateTime.UtcNow,
+        };
+
+        store.Update<EventBagState>("eb-empty.json", EventBagService.SectionKey, _ => new EventBagState
+        {
+            BagsByCharacter = new() { [bagKey] = [existingEntry] },
+            PendingByCharacter = new() { [bagKey] = [emptyDeposit, emptyWithdraw] },
+        });
+
+        var resolved = await service.RecoverPendingOnLoginAsync(this.Player).ConfigureAwait(false);
+        var state = store.Read<EventBagState>("eb-empty.json", EventBagService.SectionKey)!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(resolved, Is.Zero);
+            Assert.That(receiptCalls, Is.Empty);
+            Assert.That(state.BagsByCharacter[bagKey], Has.Count.EqualTo(1));
+            Assert.That(state.BagsByCharacter[bagKey][0].Slot, Is.EqualTo(1));
+            Assert.That(state.PendingByCharacter[bagKey], Has.Count.EqualTo(2));
+        });
+    }
+
     private sealed class MemoryStore : IHnmoStateStore
     {
         private readonly Dictionary<string, object?> _data = new(StringComparer.Ordinal);

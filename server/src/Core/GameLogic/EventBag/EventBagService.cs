@@ -255,14 +255,14 @@ public sealed class EventBagService
                 next.BagsByCharacter[bagKey] = list;
             }
 
-            if (list.All(e => e.OperationId != operationId))
+            if (list.All(e => e.OperationId == Guid.Empty || e.OperationId != operationId))
             {
                 list.Add(entry);
             }
 
             if (next.PendingByCharacter.TryGetValue(bagKey, out var pending))
             {
-                pending.RemoveAll(p => p.OperationId == operationId);
+                pending.RemoveAll(p => p.OperationId != Guid.Empty && p.OperationId == operationId);
             }
 
             return next;
@@ -395,7 +395,7 @@ public sealed class EventBagService
 
             if (next.PendingByCharacter.TryGetValue(bagKey, out var pending))
             {
-                pending.RemoveAll(p => p.OperationId == operationId);
+                pending.RemoveAll(p => p.OperationId != Guid.Empty && p.OperationId == operationId);
             }
 
             return next;
@@ -434,7 +434,7 @@ public sealed class EventBagService
         foreach (var op in pending)
         {
             bool? committed = null;
-            if (this.VerifyReceiptFromFreshRead is not null)
+            if (this.VerifyReceiptFromFreshRead is not null && op.OperationId != Guid.Empty)
             {
                 var receipt = await this.VerifyReceiptFromFreshRead(player, op.OperationId).ConfigureAwait(false);
                 if (receipt == EventBagSaveOutcome.Committed)
@@ -447,9 +447,9 @@ public sealed class EventBagService
                 }
             }
 
-            if (committed is null && op.ItemSerial is { } serial)
+            if (committed is null && op.ItemSerial is { } serial && serial != Guid.Empty)
             {
-                var presentInBag = inventory.Items.Any(i => i.Serial == serial);
+                var presentInBag = inventory.Items.Any(i => i.Serial is { } itemSerial && itemSerial != Guid.Empty && itemSerial == serial);
                 committed = string.Equals(op.Kind, "deposit", StringComparison.OrdinalIgnoreCase)
                     ? !presentInBag
                     : presentInBag;
@@ -471,7 +471,10 @@ public sealed class EventBagService
                         next.BagsByCharacter[bagKey] = list;
                     }
 
-                    if (list.All(e => e.OperationId != op.OperationId))
+                    var alreadyPresent = op.OperationId != Guid.Empty
+                        ? list.Any(e => e.OperationId != Guid.Empty && e.OperationId == op.OperationId)
+                        : list.Any(e => e.Slot == op.Slot);
+                    if (!alreadyPresent)
                     {
                         list.Add(op.Entry);
                     }
@@ -486,7 +489,23 @@ public sealed class EventBagService
 
                 if (next.PendingByCharacter.TryGetValue(bagKey, out var pendingList))
                 {
-                    pendingList.RemoveAll(p => p.OperationId == op.OperationId);
+                    if (op.OperationId != Guid.Empty)
+                    {
+                        pendingList.RemoveAll(p => p.OperationId != Guid.Empty && p.OperationId == op.OperationId);
+                    }
+                    else
+                    {
+                        var idx = pendingList.FindIndex(p =>
+                            p.OperationId == Guid.Empty
+                            && p.Slot == op.Slot
+                            && p.ItemSerial == op.ItemSerial
+                            && string.Equals(p.Kind, op.Kind, StringComparison.OrdinalIgnoreCase)
+                            && p.CreatedAtUtc == op.CreatedAtUtc);
+                        if (idx >= 0)
+                        {
+                            pendingList.RemoveAt(idx);
+                        }
+                    }
                 }
 
                 return next;
@@ -662,12 +681,17 @@ public sealed class EventBagService
 
     private void RemovePendingOp(string bagKey, Guid operationId)
     {
+        if (operationId == Guid.Empty)
+        {
+            return;
+        }
+
         this._stateStore.Update<EventBagState>(this.Configuration.FileName, SectionKey, current =>
         {
             var next = current ?? new EventBagState();
             if (next.PendingByCharacter.TryGetValue(bagKey, out var list))
             {
-                list.RemoveAll(p => p.OperationId == operationId);
+                list.RemoveAll(p => p.OperationId != Guid.Empty && p.OperationId == operationId);
             }
 
             return next;
