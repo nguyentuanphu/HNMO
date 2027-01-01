@@ -510,6 +510,14 @@
       "kind": "desktop",
       "desktopRml": "news_window.rml"
     },
+    "eventInventory.ts": {
+      "kind": "desktop",
+      "desktopRml": "event_inventory.rml"
+    },
+    "eventInventoryProtocol.ts": {
+      "kind": "helper",
+      "note": "32-slot Event Inventory packet encoder/decoder (F5 7D/7E)."
+    },
     "npcBuyBack.ts": {
       "kind": "desktop",
       "desktopRml": "npc_buyback_window.rml"

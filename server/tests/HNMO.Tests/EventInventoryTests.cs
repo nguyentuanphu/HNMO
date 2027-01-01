@@ -426,6 +426,48 @@ public class EventInventoryTests
         }
     }
 
+    [Test]
+    public async ValueTask WithdrawAlwaysWorksWhenSwitchIsTurnedOffAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        EnablePlugin(player);
+        var accountId = EnsurePersistentAccountId(player);
+        var def = RegisterSword(player);
+        var item = CreateItem(def, level: 4);
+        var serial = Guid.NewGuid();
+        item.Serial = serial;
+        await player.Inventory!.AddItemAsync(12, item).ConfigureAwait(false);
+
+        // Deposit while enabled.
+        var deposited = await EventInventoryStore.MoveFromMainBagAsync(player, mainBagSlot: 12).ConfigureAwait(false);
+        Assert.That(deposited.Succeeded, Is.True);
+        Assert.That(player.Inventory.GetItem(12), Is.Null);
+
+        // Disable the switch afterwards.
+        player.GameContext.FeaturePlugIns.GetPlugIn<EventInventoryFeaturePlugIn>()!.Configuration!.Enabled = false;
+
+        // New deposits must be refused when OFF.
+        var item2 = CreateItem(def, level: 1);
+        await player.Inventory.AddItemAsync(14, item2).ConfigureAwait(false);
+        var refusedDeposit = await EventInventoryStore.MoveFromMainBagAsync(player, mainBagSlot: 14).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusedDeposit.Succeeded, Is.False);
+            Assert.That(refusedDeposit.Error, Is.EqualTo("disabled"));
+        });
+
+        // Withdrawing the already-stored item MUST still work even when OFF.
+        var withdrawn = await EventInventoryStore.MoveToMainBagAsync(player, deposited.EntryId).ConfigureAwait(false);
+        Assert.That(withdrawn.Succeeded, Is.True);
+        Assert.That(player.Inventory.Items.Any(i => i.Serial == serial), Is.True);
+        var remaining = await EventInventoryStore.ListAsync(
+            player.GameContext.PersistenceContextProvider,
+            player.GameContext.Configuration,
+            accountId,
+            player.SelectedCharacter!.Id).ConfigureAwait(false);
+        Assert.That(remaining, Is.Empty);
+    }
+
     private static Guid EnsurePersistentAccountId(Player player)
     {
         var account = player.PersistenceContext.CreateNew<Account>();

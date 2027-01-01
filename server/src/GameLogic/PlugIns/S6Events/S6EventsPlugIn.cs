@@ -341,10 +341,42 @@ public sealed class S6EventsPlugIn :
             && killer.GetResponsiblePlayer() is { } monsterKiller
             && this.RollExtraDrop(monsterKiller.GameContext, killedMonster.Definition, Rand.GetRandomizer()) is { } dropped)
         {
-            var origin = dropped.Definition is { Group: 14, Number: 215 } ? "MuRummy card piece" : "Lucky Coin";
-            ItemTraceHelper.RecordFloorDrop(dropped, HNMO.Interfaces.ItemOriginKinds.Event, origin, map.Definition?.Name.ValueInNeutralLanguage, killedMonster.Definition.Designation.ValueInNeutralLanguage);
-            var owners = monsterKiller.Party?.PartyList.AsEnumerable() ?? monsterKiller.GetAsEnumerable();
-            await map.AddAsync(new DroppedItem(dropped, killedMonster.Position, map, null, owners)).ConfigureAwait(false);
+            var isCardPiece = dropped.Definition is { Group: 14, Number: 215 };
+            var routedToEventBag = false;
+            if (isCardPiece
+                && EventInventory.EventInventoryStore.IsActiveForPlayer(monsterKiller)
+                && monsterKiller.SelectedCharacter is { } eiChar
+                && eiChar.Id != Guid.Empty
+                && monsterKiller.Account is { } eiAccount
+                && eiAccount.GetId() is var eiAccountId
+                && eiAccountId != Guid.Empty)
+            {
+                var eiRes = await EventInventory.EventInventoryStore.AddItemAsync(
+                    monsterKiller.GameContext.PersistenceContextProvider,
+                    monsterKiller.GameContext.Configuration,
+                    eiAccountId,
+                    eiChar.Id,
+                    dropped,
+                    source: "mu_rummy",
+                    gameContext: monsterKiller.GameContext).ConfigureAwait(false);
+                if (eiRes.Succeeded || string.Equals(eiRes.Error, "uncertain", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!eiRes.Succeeded)
+                    {
+                        monsterKiller.Logger.LogError("Event Inventory drop for {Player} (MuRummy card piece) returned uncertain; not dropping on the ground to avoid duplication.", monsterKiller.Name);
+                    }
+
+                    routedToEventBag = true;
+                }
+            }
+
+            if (!routedToEventBag)
+            {
+                var origin = isCardPiece ? "MuRummy card piece" : "Lucky Coin";
+                ItemTraceHelper.RecordFloorDrop(dropped, HNMO.Interfaces.ItemOriginKinds.Event, origin, map.Definition?.Name.ValueInNeutralLanguage, killedMonster.Definition.Designation.ValueInNeutralLanguage);
+                var owners = monsterKiller.Party?.PartyList.AsEnumerable() ?? monsterKiller.GetAsEnumerable();
+                await map.AddAsync(new DroppedItem(dropped, killedMonster.Position, map, null, owners)).ConfigureAwait(false);
+            }
         }
 
         if (killed is Monster lorenMob
