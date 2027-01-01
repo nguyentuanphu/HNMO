@@ -157,7 +157,7 @@ internal static class HostUpdateJournal
     /// verifies post-swap health &amp; data parity, and automatically rolls back to <c>app.prev/</c> (+ DB restore
     /// callback if <paramref name="dbMigrationStarted"/>) on any failure.
     /// </summary>
-    public static async Task<HostUpdateSwapOutcome> ApplyAndVerifyAsync(
+    public static Task<HostUpdateSwapOutcome> ApplyAndVerifyAsync(
         string rootDir,
         string updatesDir,
         string appNextDir,
@@ -167,6 +167,31 @@ internal static class HostUpdateJournal
         Func<CancellationToken, Task<bool>> verifyReadinessAsync,
         Func<CancellationToken, Task<bool>>? restoreBackupAsync = null,
         bool dbMigrationStarted = false,
+        CancellationToken cancellationToken = default)
+        => ApplyAndVerifyInternalAsync(
+            rootDir,
+            updatesDir,
+            appNextDir,
+            fromVersion,
+            toVersion,
+            backupPath,
+            verifyReadinessAsync,
+            restoreBackupAsync,
+            dbMigrationStarted,
+            moveDirectory: null,
+            cancellationToken);
+
+    internal static async Task<HostUpdateSwapOutcome> ApplyAndVerifyInternalAsync(
+        string rootDir,
+        string updatesDir,
+        string appNextDir,
+        string fromVersion,
+        string toVersion,
+        string backupPath,
+        Func<CancellationToken, Task<bool>> verifyReadinessAsync,
+        Func<CancellationToken, Task<bool>>? restoreBackupAsync = null,
+        bool dbMigrationStarted = false,
+        Action<string, string>? moveDirectory = null,
         CancellationToken cancellationToken = default)
     {
         var (backupValid, backupSha256, backupError) = await VerifyPreUpdateBackupAsync(backupPath, cancellationToken).ConfigureAwait(false);
@@ -223,16 +248,20 @@ internal static class HostUpdateJournal
 
             try
             {
-                Directory.Move(appNextDir, appDir);
+                MoveDirectory(appNextDir, appDir, moveDirectory);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                // Without this, the folder would be left without any program.
+                // Each rollback step runs on its own with short lock retries so journal & result are always written.
+                string? moveBackError = null;
                 if (!Directory.Exists(appDir) && Directory.Exists(appPrevDir))
                 {
-                    Directory.Move(appPrevDir, appDir);
+                    moveBackError = await TryMoveDirectoryWithRetriesAsync(appPrevDir, appDir, moveDirectory).ConfigureAwait(false);
                 }
 
+                string journalNote = moveBackError is null
+                    ? $"The new version could not be put in place: {ex.GetType().Name}"
+                    : $"The new version could not be put in place ({ex.GetType().Name}); app.prev could not be moved back ({moveBackError}).";
                 WriteJournal(updatesDir, new HostUpdateJournalEntry(
                     HostUpdateJournalPhases.RolledBack,
                     fromVersion,
@@ -241,9 +270,13 @@ internal static class HostUpdateJournal
                     backupSha256,
                     dbMigrationStarted,
                     DateTimeOffset.UtcNow,
-                    $"The new version could not be put in place: {ex.GetType().Name}"));
-                const string notPlacedEn = "The new version could not be put in place; the old version is back and your data is unchanged.";
-                const string notPlacedVi = "Không đưa được phiên bản mới vào chỗ; đã trả lại phiên bản cũ, dữ liệu của bạn không đổi.";
+                    journalNote));
+                string notPlacedEn = moveBackError is null
+                    ? "The new version could not be put in place; the old version is back and your data is unchanged."
+                    : "The new version could not be put in place and app.prev could not be moved back; restore app.prev before starting.";
+                string notPlacedVi = moveBackError is null
+                    ? "Không đưa được phiên bản mới vào chỗ; đã trả lại phiên bản cũ, dữ liệu của bạn không đổi."
+                    : "Không đưa được phiên bản mới vào chỗ và không chuyển lại được app.prev; hãy khôi phục app.prev trước khi mở lại.";
                 WriteLastResult(updatesDir, "rolled_back", fromVersion, notPlacedEn, notPlacedVi);
                 return new HostUpdateSwapOutcome(false, true, HostUpdateJournalPhases.RolledBack, notPlacedEn, notPlacedVi);
             }
@@ -288,20 +321,21 @@ internal static class HostUpdateJournal
                     $"Đã cập nhật an toàn lên {toVersion}.");
             }
 
-            // Post-swap health check failed -> automatic rollback.
+            // Post-swap health check failed -> automatic rollback (each step isolated with short lock retries).
             if (Directory.Exists(appFailedDir))
             {
-                Directory.Delete(appFailedDir, recursive: true);
+                _ = await TryDeleteDirectoryWithRetriesAsync(appFailedDir).ConfigureAwait(false);
             }
 
             if (Directory.Exists(appDir))
             {
-                Directory.Move(appDir, appFailedDir);
+                _ = await TryMoveDirectoryWithRetriesAsync(appDir, appFailedDir, moveDirectory).ConfigureAwait(false);
             }
 
+            string? movePrevError = null;
             if (Directory.Exists(appPrevDir))
             {
-                Directory.Move(appPrevDir, appDir);
+                movePrevError = await TryMoveDirectoryWithRetriesAsync(appPrevDir, appDir, moveDirectory).ConfigureAwait(false);
             }
 
             // The way back is finished even when the update was cancelled, and only says what really happened to the data.
@@ -319,11 +353,23 @@ internal static class HostUpdateJournal
                 }
             }
 
-            var (rolledBackEn, rolledBackVi) = !dbMigrationStarted
-                ? ("Update rolled back; the old version is back.", "Đã hoàn tác cập nhật; phiên bản cũ đã trở lại.")
-                : restored
-                    ? ("Update rolled back safely; your data was restored.", "Cập nhật đã được hoàn tác an toàn; dữ liệu của bạn đã được khôi phục.")
-                    : ("Update rolled back, but your data could NOT be restored. Restore the backup before you start the server.", "Đã hoàn tác cập nhật nhưng CHƯA khôi phục được dữ liệu. Hãy khôi phục bản sao lưu trước khi mở máy chủ.");
+            var (rolledBackEn, rolledBackVi) = movePrevError is not null
+                ? !dbMigrationStarted
+                    ? ("Update rolled back, but app.prev could not be moved back; restore app.prev before starting.", "Đã hoàn tác cập nhật nhưng không chuyển lại được app.prev; hãy khôi phục app.prev trước khi mở lại.")
+                    : restored
+                        ? ("Update rolled back and your data was restored, but app.prev could not be moved back; restore app.prev before starting.", "Đã hoàn tác cập nhật và khôi phục dữ liệu, nhưng không chuyển lại được app.prev; hãy khôi phục app.prev trước khi mở lại.")
+                        : ("Update rolled back, but app.prev could not be moved back and your data could NOT be restored. Restore both app.prev and the backup before starting.", "Đã hoàn tác cập nhật nhưng không chuyển lại được app.prev và CHƯA khôi phục được dữ liệu. Hãy khôi phục cả app.prev và bản sao lưu trước khi mở máy chủ.")
+                : !dbMigrationStarted
+                    ? ("Update rolled back; the old version is back.", "Đã hoàn tác cập nhật; phiên bản cũ đã trở lại.")
+                    : restored
+                        ? ("Update rolled back safely; your data was restored.", "Cập nhật đã được hoàn tác an toàn; dữ liệu của bạn đã được khôi phục.")
+                        : ("Update rolled back, but your data could NOT be restored. Restore the backup before you start the server.", "Đã hoàn tác cập nhật nhưng CHƯA khôi phục được dữ liệu. Hãy khôi phục bản sao lưu trước khi mở máy chủ.");
+
+            var journalError = movePrevError is not null
+                ? $"Post-swap readiness check failed; app.prev could not be moved back ({movePrevError})."
+                : dbMigrationStarted && !restored
+                    ? $"Post-swap readiness check failed; the backup was not restored ({restoreError ?? "no success"})."
+                    : "Post-swap readiness check failed.";
 
             WriteJournal(updatesDir, new HostUpdateJournalEntry(
                 HostUpdateJournalPhases.RolledBack,
@@ -333,7 +379,7 @@ internal static class HostUpdateJournal
                 backupSha256,
                 dbMigrationStarted,
                 DateTimeOffset.UtcNow,
-                dbMigrationStarted && !restored ? $"Post-swap readiness check failed; the backup was not restored ({restoreError ?? "no success"})." : "Post-swap readiness check failed."));
+                journalError));
             WriteLastResult(updatesDir, "rolled_back", fromVersion,
                 rolledBackEn,
                 rolledBackVi);
@@ -359,5 +405,67 @@ internal static class HostUpdateJournal
                 // Best-effort lock release.
             }
         }
+    }
+
+    private static void MoveDirectory(string sourceDir, string destDir, Action<string, string>? moveDirectory)
+    {
+        if (moveDirectory is not null)
+        {
+            moveDirectory(sourceDir, destDir);
+            return;
+        }
+
+        Directory.Move(sourceDir, destDir);
+    }
+
+    private static async Task<string?> TryMoveDirectoryWithRetriesAsync(
+        string sourceDir,
+        string destDir,
+        Action<string, string>? moveDirectory)
+    {
+        const int maxAttempts = 4;
+        for (int attempt = 0; attempt < maxAttempts; attempt++)
+        {
+            try
+            {
+                MoveDirectory(sourceDir, destDir, moveDirectory);
+                return null;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (attempt + 1 == maxAttempts)
+                {
+                    return ex.GetType().Name;
+                }
+
+                await Task.Delay(50).ConfigureAwait(false);
+            }
+        }
+
+        return null;
+    }
+
+    private static async Task<string?> TryDeleteDirectoryWithRetriesAsync(string dir)
+    {
+        const int maxAttempts = 4;
+        for (int attempt = 0; attempt < maxAttempts; attempt++)
+        {
+            try
+            {
+                Directory.Delete(dir, recursive: true);
+                return null;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (attempt + 1 == maxAttempts)
+                {
+                    return ex.GetType().Name;
+                }
+
+                await Task.Delay(50).ConfigureAwait(false);
+            }
+        }
+
+        return null;
     }
 }

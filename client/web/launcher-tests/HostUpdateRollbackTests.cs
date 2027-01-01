@@ -195,6 +195,93 @@ public sealed class HostUpdateRollbackTests
         Assert.That(File.ReadAllText(Path.Combine(dataDir, "player-save.txt")), Is.EqualTo("keep-me"));
     }
 
+    [Test]
+    public async Task ApplyAndVerifyAsync_MovePrevBackFails_RestoresDataWritesResultAndNamesAppPrevAsync()
+    {
+        var (root1, updates1, backup1) = this.PrepareSwap("pre-swap-move-fail");
+        string appDir1 = Path.Combine(root1, "app");
+        string appPrev1 = Path.Combine(root1, "app.prev");
+        string appNext1 = Path.Combine(root1, "app.next");
+        Directory.CreateDirectory(appNext1);
+
+        var preOutcome = await HostUpdateJournal.ApplyAndVerifyInternalAsync(
+            root1,
+            updates1,
+            appNext1,
+            "1.0.9",
+            "1.1.0",
+            backup1,
+            _ => Task.FromResult(true),
+            moveDirectory: (src, dst) =>
+            {
+                if (src == appNext1 && dst == appDir1)
+                {
+                    throw new IOException("locked next");
+                }
+
+                if (src == appPrev1 && dst == appDir1)
+                {
+                    throw new IOException("locked app.prev");
+                }
+
+                Directory.Move(src, dst);
+            });
+
+        var preLastJson = File.ReadAllText(Path.Combine(updates1, "last.json"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(preOutcome.RolledBack, Is.True);
+            Assert.That(preOutcome.MessageEn, Does.Contain("app.prev"));
+            Assert.That(preOutcome.MessageVi, Does.Contain("app.prev"));
+            Assert.That(preLastJson, Does.Contain("rolled_back"));
+            Assert.That(preLastJson, Does.Contain("app.prev"));
+            Assert.That(HostUpdateJournal.ReadJournal(updates1)?.Phase, Is.EqualTo(HostUpdateJournalPhases.RolledBack));
+        });
+
+        var (root2, updates2, backup2) = this.PrepareSwap("post-swap-move-fail");
+        string appDir2 = Path.Combine(root2, "app");
+        string appPrev2 = Path.Combine(root2, "app.prev");
+        string appNext2 = Path.Combine(root2, "app.next");
+        Directory.CreateDirectory(appNext2);
+        bool restored = false;
+
+        var postOutcome = await HostUpdateJournal.ApplyAndVerifyInternalAsync(
+            root2,
+            updates2,
+            appNext2,
+            "1.0.9",
+            "1.1.0",
+            backup2,
+            _ => Task.FromResult(false),
+            _ =>
+            {
+                restored = true;
+                return Task.FromResult(true);
+            },
+            dbMigrationStarted: true,
+            moveDirectory: (src, dst) =>
+            {
+                if (src == appPrev2 && dst == appDir2)
+                {
+                    throw new IOException("locked app.prev");
+                }
+
+                Directory.Move(src, dst);
+            });
+
+        var postLastJson = File.ReadAllText(Path.Combine(updates2, "last.json"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(postOutcome.RolledBack, Is.True);
+            Assert.That(restored, Is.True);
+            Assert.That(postOutcome.MessageEn, Does.Contain("app.prev"));
+            Assert.That(postOutcome.MessageVi, Does.Contain("app.prev"));
+            Assert.That(postLastJson, Does.Contain("rolled_back"));
+            Assert.That(postLastJson, Does.Contain("app.prev"));
+            Assert.That(HostUpdateJournal.ReadJournal(updates2)?.Phase, Is.EqualTo(HostUpdateJournalPhases.RolledBack));
+        });
+    }
+
     private (string Root, string Updates, string Backup) PrepareSwap(string name)
     {
         var root = Path.Combine(this._tempDir, name);
