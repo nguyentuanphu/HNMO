@@ -255,6 +255,14 @@ public interface IPlayerContext : IContext
     ValueTask<AccountStatistics> GetAccountStatisticsAsync(DateTime registeredSince, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Checks whether at least one character exists on an account that is neither a bot nor a template.
+    /// </summary>
+    /// <param name="cancellationToken">A cancellation token to cancel the asynchronous operation.</param>
+    /// <returns><c>true</c> if at least one real character exists; otherwise, <c>false</c>.</returns>
+    async ValueTask<bool> HasRealCharactersAsync(CancellationToken cancellationToken = default)
+        => (await this.GetAccountStatisticsAsync(DateTime.UtcNow, cancellationToken).ConfigureAwait(false)).CharacterCount > 0;
+
+    /// <summary>
     /// Gets the leaderboard of the specified mini games, with the characters ordered by their total score.
     /// </summary>
     /// <remarks>

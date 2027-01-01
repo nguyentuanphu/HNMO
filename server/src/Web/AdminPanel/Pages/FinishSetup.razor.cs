@@ -51,12 +51,19 @@ public partial class FinishSetup : ComponentBase, IDisposable
     private string _defaultSeason = string.Empty;
 
     private string? _playerGoogleCopyMessage;
+    private string _savedBrandName = string.Empty;
+    private bool _isFullMode;
     private bool _disposed;
 
     /// <summary>Gets or sets an optional 1-based step override from the query string (1–5).</summary>
     [Parameter]
     [SupplyParameterFromQuery(Name = "step")]
     public int? StepQuery { get; set; }
+
+    /// <summary>Gets or sets whether all 5 steps (including online-only Address/Email and Player Google) should be shown (<c>1</c> or <c>true</c>).</summary>
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "full")]
+    public string? FullQuery { get; set; }
 
     private static bool IsVi =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
@@ -109,9 +116,27 @@ public partial class FinishSetup : ComponentBase, IDisposable
         && (string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
             || string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase));
 
-    private string PageHelpText => L(
-        "Guided 5-step setup wizard. Every step is skippable: (1) choose active seasons and link your Google / HNMO Hub account, (2) set your server brand name and description, (3) verify your public address and optional outbound email, (4) optionally configure your own Google OAuth Client ID for players, and (5) review safety & backups and finish.",
-        "Trình hướng dẫn thiết lập 5 bước. Mọi bước đều có thể bỏ qua: (1) chọn các season và liên kết tài khoản Google / HNMO Hub, (2) đặt tên thương hiệu và mô tả server, (3) kiểm tra địa chỉ công khai và email tùy chọn, (4) tùy chọn Google OAuth riêng cho người chơi, và (5) kiểm tra an toàn & sao lưu rồi hoàn tất.");
+    private string InfoTipWhatItChangesEn => this._isFullMode
+        ? "Walks through the 5-step host setup wizard (seasons, server name, rates, online access, security)."
+        : "Walks through the 3-step first setup (seasons, server name & presets, safety & done).";
+
+    private string InfoTipWhatItChangesVi => this._isFullMode
+        ? "Hướng dẫn 5 bước thiết lập ban đầu (season, tên server, tỷ lệ, mở online, bảo mật)."
+        : "Hướng dẫn 3 bước thiết lập ban đầu (season, tên server & gói cài đặt, an toàn & hoàn tất).";
+
+    private string PageHelpText => this._isFullMode
+        ? L(
+            "Guided 5-step setup wizard. Every step is skippable: (1) choose active seasons and link your Google / HNMO Hub account, (2) set your server brand name and description, (3) verify your public address and optional outbound email, (4) optionally configure your own Google OAuth Client ID for players, and (5) review safety & backups and finish.",
+            "Trình hướng dẫn thiết lập 5 bước. Mọi bước đều có thể bỏ qua: (1) chọn các season và liên kết tài khoản Google / HNMO Hub, (2) đặt tên thương hiệu và mô tả server, (3) kiểm tra địa chỉ công khai và email tùy chọn, (4) tùy chọn Google OAuth riêng cho người chơi, và (5) kiểm tra an toàn & sao lưu rồi hoàn tất.")
+        : L(
+            "Quick 3-step first setup: (1) choose active seasons and link your Google / HNMO Hub account, (2) name your server and pick presets, and (3) review safety & backups and finish. Address, email, and player Google sign-in are only needed later if you open your server online.",
+            "Thiết lập nhanh 3 bước: (1) chọn các season và liên kết tài khoản Google / HNMO Hub, (2) đặt tên server và chọn gói cài đặt, và (3) kiểm tra an toàn & sao lưu rồi hoàn tất. Địa chỉ, email và đăng nhập Google cho người chơi chỉ cần sau này nếu bạn mở server online.");
+
+    private bool HasSavedCustomServerName => !HostBrandSettings.IsDefaultServerName(this._savedBrandName);
+
+    private IReadOnlyList<(int DisplayStep, int InternalStep)> VisibleSteps => this._isFullMode
+        ? [(1, 1), (2, 2), (3, 3), (4, 4), (5, 5)]
+        : [(1, 1), (2, 2), (3, 5)];
 
     /// <inheritdoc />
     public void Dispose()
@@ -136,6 +161,7 @@ public partial class FinishSetup : ComponentBase, IDisposable
             var isHostComputer = accessor is null || HostComputerRequest.IsFromHostComputer(httpContext);
             this._snapshot = await this.WizardService.LoadAsync(isHostComputer).ConfigureAwait(true);
 
+            this._savedBrandName = this._snapshot.Brand.Name ?? string.Empty;
             if (IsDefaultServerName(this._snapshot.Brand.Name))
             {
                 this._snapshot.Brand.Name = string.Empty;
@@ -164,9 +190,20 @@ public partial class FinishSetup : ComponentBase, IDisposable
 
             (this._difficultyPreset, this._shopPreset, this._defaultSeason) = this.WizardService.LoadInitialChoices();
 
+            var fullRequested = string.Equals(this.FullQuery, "1", StringComparison.Ordinal)
+                || string.Equals(this.FullQuery, "true", StringComparison.OrdinalIgnoreCase);
+            this._isFullMode = fullRequested
+                || this._snapshot.Checklist.WizardCompleted
+                || this.StepQuery is 3 or 4;
+
             var initialStep = this.StepQuery is >= 1 and <= 5
                 ? this.StepQuery.Value
                 : Math.Clamp(this._snapshot.Checklist.CurrentStep, 1, 5);
+            if (!this._isFullMode && initialStep is 3 or 4)
+            {
+                initialStep = 5;
+            }
+
             this._currentStep = initialStep;
         }
         finally
@@ -195,11 +232,40 @@ public partial class FinishSetup : ComponentBase, IDisposable
         _ => this._snapshot.Checklist.WizardCompleted || this._snapshot.Checklist.Safety,
     };
 
+    private void EnableFullModeAtStep(int step)
+    {
+        this._errors.Clear();
+        this._statusMessage = null;
+        this._isFullMode = true;
+        this.MoveToStep(Math.Clamp(step, 1, 5));
+    }
+
     private void GoToStep(int step)
     {
         this._errors.Clear();
         this._statusMessage = null;
-        this.MoveToStep(Math.Clamp(step, 1, 5));
+        var target = Math.Clamp(step, 1, 5);
+        if (!this._isFullMode && target is 3 or 4)
+        {
+            target = 5;
+        }
+
+        this.MoveToStep(target);
+    }
+
+    private void SkipStep2()
+    {
+        this._errors.Clear();
+        this._statusMessage = null;
+        if (!this.HasSavedCustomServerName)
+        {
+            this._errors.Add(L(
+                "Save your own server name first before skipping this step.",
+                "Hãy lưu tên server riêng của bạn trước khi bỏ qua bước này."));
+            return;
+        }
+
+        this.MoveToStep(this._isFullMode ? 3 : 5);
     }
 
     private void MoveToStep(int step)
@@ -283,16 +349,6 @@ public partial class FinishSetup : ComponentBase, IDisposable
             return;
         }
 
-        if (!this.IsWhiteLabelAllowed)
-        {
-            var disabledMsg = this.WhiteLabelDisabledMessage;
-            this._errors.Clear();
-            this._statusMessage = null;
-            this._errors.Add(disabledMsg);
-            this.ToastService?.ShowError(disabledMsg);
-            return;
-        }
-
         this._busy = true;
         this._errors.Clear();
         this._statusMessage = null;
@@ -315,8 +371,8 @@ public partial class FinishSetup : ComponentBase, IDisposable
 
             var choiceErrors = await this.WizardService.ApplyInitialChoicesAsync(
                 this._difficultyPreset,
-                this._shopPreset,
-                this._defaultSeason,
+                this._isFullMode ? this._shopPreset : string.Empty,
+                this._isFullMode ? this._defaultSeason : string.Empty,
                 IsVi).ConfigureAwait(true);
             if (choiceErrors.Count > 0)
             {
@@ -329,12 +385,13 @@ public partial class FinishSetup : ComponentBase, IDisposable
             this._shopPreset = string.Empty;
             this._defaultSeason = string.Empty;
 
+            this._savedBrandName = this._snapshot.Brand.Name ?? string.Empty;
             this._snapshot.Checklist = this.LoadChecklistWithHints();
             this._statusMessage = L("Brand settings saved.", "Đã lưu cài đặt thương hiệu.");
             this.ToastService?.ShowSuccess(this._statusMessage);
             if (advance)
             {
-                this.MoveToStep(3);
+                this.MoveToStep(this._isFullMode ? 3 : 5);
             }
         }
         finally
@@ -434,12 +491,8 @@ public partial class FinishSetup : ComponentBase, IDisposable
         }
     }
 
-    private static bool IsDefaultServerName(string? name)
-    {
-        var normalized = string.Join(' ', (name ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        return string.Equals(normalized, "HenryN Mu Online", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(normalized, "HNMO", StringComparison.OrdinalIgnoreCase);
-    }
+    private static bool IsDefaultServerName(string? name) =>
+        HostBrandSettings.IsDefaultServerName(name);
 
     private async Task RefreshHubLinkAsync()
     {
@@ -693,6 +746,15 @@ public partial class FinishSetup : ComponentBase, IDisposable
 
     private void CompleteAndGoDashboard()
     {
+        if (!this.HasSavedCustomServerName)
+        {
+            this._errors.Clear();
+            this._errors.Add(L(
+                "Save your own server name in Step 2 before finishing setup (the default 'HenryN Mu Online' cannot be kept).",
+                "Hãy lưu tên server riêng ở Bước 2 trước khi hoàn tất thiết lập (không thể giữ tên mặc định 'HenryN Mu Online')."));
+            return;
+        }
+
         this._snapshot.Checklist = this.WizardService.CompleteWizard(syncAllCompletedSteps: false);
         this.ToastService?.ShowSuccess(L("Setup is done. Items without a tick are optional; you find them on the Dashboard.", "Đã thiết lập xong. Các mục chưa đánh dấu là tùy chọn, có trên Bảng điều khiển."));
         this.Navigation.NavigateTo(string.Empty);

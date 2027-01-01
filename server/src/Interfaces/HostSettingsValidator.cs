@@ -350,6 +350,85 @@ public static class HostSettingsValidator
     }
 
     /// <summary>
+    /// Validates a custom server name using the unified host account rule (3–40 characters,
+    /// refuses default placeholders <c>"HenryN Mu Online"</c> and <c>"HNMO"</c>, refuses
+    /// control/hidden/<c>&lt;</c>/<c>&gt;</c>/<c>\</c> characters, and requires at least one letter or digit),
+    /// while allowing an already-saved longer legacy name (up to <see cref="HostBrandSettings.MaxNameLength"/>) to remain valid.
+    /// </summary>
+    /// <param name="rawServerName">The candidate server name.</param>
+    /// <param name="isVi">Whether Vietnamese messages should be returned.</param>
+    /// <param name="errorStatus">Machine-readable status when invalid.</param>
+    /// <param name="errorCode">Machine-readable error code when invalid.</param>
+    /// <param name="errorMessage">Localized human-readable error message when invalid.</param>
+    /// <param name="normalizedServerName">Whitespace-normalized server name.</param>
+    /// <param name="existingSavedName">Optional previously saved server name so existing names &gt; 40 chars stay valid.</param>
+    /// <returns><c>true</c> when valid; otherwise <c>false</c>.</returns>
+    public static bool ValidateServerName(
+        string? rawServerName,
+        bool isVi,
+        out string errorStatus,
+        out string errorCode,
+        out string errorMessage,
+        out string normalizedServerName,
+        string? existingSavedName = null)
+    {
+        errorStatus = string.Empty;
+        errorCode = string.Empty;
+        errorMessage = string.Empty;
+        var raw = rawServerName ?? string.Empty;
+        normalizedServerName = HostBrandSettings.NormalizeServerName(raw);
+
+        if (HostBrandSettings.IsDefaultServerName(normalizedServerName))
+        {
+            errorStatus = "InvalidServerName";
+            errorCode = "invalid-server-name";
+            errorMessage = isVi
+                ? "Vui lòng đặt tên riêng cho server của bạn (không dùng tên mặc định 'HenryN Mu Online')."
+                : "Please choose your own server name (cannot use the default 'HenryN Mu Online').";
+            return false;
+        }
+
+        if (normalizedServerName.IndexOfAny(['<', '>', '\\']) >= 0
+            || raw.Any(c => char.IsControl(c) || HostBrandSettings.IsDisallowedHiddenUnicode(c)))
+        {
+            errorStatus = "InvalidServerName";
+            errorCode = "invalid-server-name-chars";
+            errorMessage = isVi
+                ? "Tên server không được chứa ký tự <, >, \\ hoặc ký tự điều khiển."
+                : "Server name cannot contain <, >, \\, or control characters.";
+            return false;
+        }
+
+        var isExistingLegacyName = !string.IsNullOrWhiteSpace(existingSavedName)
+            && !HostBrandSettings.IsDefaultServerName(existingSavedName)
+            && string.Equals(HostBrandSettings.NormalizeServerName(existingSavedName), normalizedServerName, StringComparison.OrdinalIgnoreCase)
+            && normalizedServerName.Length <= HostBrandSettings.MaxNameLength;
+
+        if (!isExistingLegacyName
+            && normalizedServerName.Length is < HostBrandSettings.MinCustomNameLength or > HostBrandSettings.MaxCustomNameLength)
+        {
+            errorStatus = "InvalidServerName";
+            errorCode = "invalid-server-name-length";
+            errorMessage = isVi
+                ? $"Tên server phải từ {HostBrandSettings.MinCustomNameLength} đến {HostBrandSettings.MaxCustomNameLength} ký tự."
+                : $"Server name must be {HostBrandSettings.MinCustomNameLength} to {HostBrandSettings.MaxCustomNameLength} characters.";
+            return false;
+        }
+
+        if (!normalizedServerName.Any(char.IsLetterOrDigit))
+        {
+            errorStatus = "InvalidServerName";
+            errorCode = "invalid-server-name-chars";
+            errorMessage = isVi
+                ? "Tên server phải có ít nhất một chữ cái hoặc chữ số."
+                : "Server name must contain at least one letter or digit.";
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// Validates <see cref="HostBrandSettings"/> rules (name characters/length, hex colors, HTTPS links, and safe logo fields).
     /// </summary>
     /// <param name="brand">The brand settings to validate.</param>

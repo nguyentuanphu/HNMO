@@ -266,6 +266,52 @@ public class IndexPageTests
         Assert.That(checklist.QuerySelectorAll("summary #finish-setup-done"), Has.Length.EqualTo(isFinished ? 1 : 0));
     }
 
+    /// <summary>Hiding the finish-setup reminder persists across reload/restart and disappears once setup is done.</summary>
+    [Test]
+    public void FinishSetupChecklistHidePersistsAcrossReloadAndIsGoneWhenDone()
+    {
+        var state = new SetupWizardChecklistState();
+        var wizard = new Mock<ISetupWizardService>();
+        wizard.Setup(w => w.LoadChecklist()).Returns(() => state.Clone());
+        wizard.Setup(w => w.SaveChecklist(It.IsAny<SetupWizardChecklistState>()))
+            .Callback<SetupWizardChecklistState>(saved => state = saved.Clone());
+
+        using (var context = CreateContext(isAdministrator: true))
+        {
+            context.Services.AddSingleton(wizard.Object);
+            var page = context.Render<Index>();
+
+            // 1. Shown initially.
+            Assert.That(page.FindAll("#finish-setup-checklist"), Has.Count.EqualTo(1));
+            Assert.That(page.FindAll("#finish-setup-checklist-hidden"), Is.Empty);
+
+            // 2. Hidden when Hide is clicked and persisted via SaveChecklist.
+            page.Find("#finish-setup-hide-btn").Click();
+            Assert.That(state.ChecklistHidden, Is.True);
+            Assert.That(page.FindAll("#finish-setup-checklist"), Is.Empty);
+            Assert.That(page.FindAll("#finish-setup-checklist-hidden"), Has.Count.EqualTo(1));
+        }
+
+        // 3. Remembered after reload/restart.
+        using (var reloadedContext = CreateContext(isAdministrator: true))
+        {
+            reloadedContext.Services.AddSingleton(wizard.Object);
+            var reloaded = reloadedContext.Render<Index>();
+            Assert.That(reloaded.FindAll("#finish-setup-checklist"), Is.Empty);
+            Assert.That(reloaded.FindAll("#finish-setup-checklist-hidden"), Has.Count.EqualTo(1));
+        }
+
+        // 4. Gone when done.
+        state.WizardCompleted = true;
+        using (var doneContext = CreateContext(isAdministrator: true))
+        {
+            doneContext.Services.AddSingleton(wizard.Object);
+            var donePage = doneContext.Render<Index>();
+            Assert.That(donePage.FindAll("#finish-setup-checklist"), Is.Empty);
+            Assert.That(donePage.FindAll("#finish-setup-checklist-hidden"), Is.Empty);
+        }
+    }
+
     /// <summary>Non-administrators cannot see the finish-setup checklist or toggle checklist items.</summary>
     [Test]
     public async Task HidesFinishSetupChecklistForNonAdministratorsAndBlocksToggleAsync()
