@@ -49,6 +49,7 @@ public static class HostSettingsEndpoints
         endpoints.MapGet(HnmoWebRoutes.HostCharacterSlots, HandleGetCharacterSlotsAsync).RequireAuthorization(AdminPolicies.Administrator);
         endpoints.MapPost(HnmoWebRoutes.HostApplyLive, HandleApplyLive).RequireAuthorization(AdminPolicies.Administrator);
         endpoints.MapPost(HnmoWebRoutes.HostPlannedRestart, HandlePlannedRestartAsync).RequireAuthorization(AdminPolicies.Administrator);
+        endpoints.MapPost(HnmoWebRoutes.HostSetupWizardHubPoll, HandleHubLinkPollAsync).RequireAuthorization(AdminPolicies.Administrator);
         return endpoints;
     }
 
@@ -182,24 +183,7 @@ public static class HostSettingsEndpoints
 
         var configuration = httpContext.RequestServices.GetRequiredService<IConfiguration>();
         var realm = httpContext.RequestServices.GetService<AdminPanelRealmContext>();
-        var saved = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["ListenUrls"] = configuration["ASPNETCORE_URLS"],
-            ["NetworkPorts"] = configuration["NetworkPorts"],
-            ["GameAddress"] = configuration["GameAddress"],
-            ["GameAddressRefreshInterval"] = configuration["GameAddressRefreshInterval"],
-            ["ManagementPort"] = configuration["AdminPanel:BasePort"],
-            ["DatabaseHost"] = configuration["Database:Host"],
-            ["DatabaseName"] = configuration["Database:Name"],
-            ["DatabaseUser"] = configuration["Database:User"],
-            ["DatabasePort"] = configuration["Database:Port"],
-            ["DatabaseSharedHostMode"] = configuration["SharedAccountStore:SameDatabase"],
-            ["HostTimeZone"] = configuration["TimeZone"] ?? TimeZoneInfo.Local.Id,
-            ["ActiveSeasons"] = configuration["ActiveSeasons"] ?? realm?.SeasonKey,
-            ["HiddenSeasons"] = configuration["HiddenSeasons"],
-            ["LauncherToggle"] = configuration["Launcher:Enabled"],
-        };
-
+        var saved = HostRestartTracker.BuildStartupSettingsSnapshot(k => configuration[k], realm?.SeasonKey);
         var dbPasswordChanged = string.Equals(configuration["Database:PasswordChanged"], "true", StringComparison.OrdinalIgnoreCase);
         return Results.Ok(tracker.EvaluateBanner(saved, dbPasswordChanged));
     }
@@ -208,6 +192,11 @@ public static class HostSettingsEndpoints
     {
         var path = ResolveChecklistPath(httpContext.RequestServices);
         var doc = SetupWizardService.LoadChecklist(path, legacyPerSeasonProgress: null, out var corruptBackup);
+        var hasCustomName = SetupWizardService.CanSkipOrFinishServerNameStep(doc);
+        var hasNonLocalPublicAddress = !string.IsNullOrWhiteSpace(doc.PublicAddress)
+            && !string.Equals(doc.PublicAddress, "localhost", StringComparison.OrdinalIgnoreCase)
+            && (!IPAddress.TryParse(doc.PublicAddress, out var addr) || !IPAddress.IsLoopback(addr));
+        SetupWizardService.ApplyCreditedCompletions(doc, hasCustomName, hasNonLocalPublicAddress, doc.OutboundEmailEnabled);
         var mode = SetupWizardService.ResolveMode(doc.CompletedOnce, full, jumpTo);
         var steps = SetupWizardService.GetSteps(mode);
         return Results.Ok(new
@@ -224,6 +213,50 @@ public static class HostSettingsEndpoints
     {
         var path = ResolveChecklistPath(httpContext.RequestServices);
         var doc = SetupWizardService.LoadChecklist(path, legacyPerSeasonProgress: null, out _);
+
+        if (request.SelectedSeasons is { Count: > 0 } selectedSeasons)
+        {
+            var seasonCheck = SetupWizardService.ValidateSeasons(
+                selectedSeasons,
+                request.IsHostComputer,
+                request.HasSeason9DataPack,
+                request.IsHubLinked,
+                request.WasGrandfathered);
+            if (!seasonCheck.IsValid)
+            {
+                return Results.BadRequest(new { errorEn = seasonCheck.ErrorEn, errorVi = seasonCheck.ErrorVi });
+            }
+        }
+
+        if (request.Preset is { } preset && request.PresetSeason is { } presetSeason)
+        {
+            var mode = SetupWizardService.ResolveMode(doc.CompletedOnce, request.FullMode);
+            var decision = SetupWizardService.ApplyPresetSelection(
+                doc,
+                mode,
+                presetSeason,
+                preset,
+                request.SeasonHasRealCharacters,
+                request.RatesAlreadyChanged,
+                request.ConfirmedPresetOverwrite);
+            if (decision.RequiresConfirmation)
+            {
+                return Results.Conflict(new
+                {
+                    requiresConfirmation = true,
+                    nextDropdownValue = decision.NextDropdownValue.ToString(),
+                });
+            }
+        }
+
+        if (request.TestEmail && !SetupWizardService.CanSendTestEmail(doc))
+        {
+            return Results.BadRequest(new
+            {
+                errorEn = "Save outbound email enabled before sending a test message.",
+                errorVi = "Vui lòng bật và lưu email gửi đi trước khi gửi thử.",
+            });
+        }
 
         if (request.ServerName is not null)
         {
@@ -417,6 +450,18 @@ public static class HostSettingsEndpoints
         return Results.Ok(result);
     }
 
+    private static async Task<IResult> HandleHubLinkPollAsync(HttpContext httpContext, System.Threading.CancellationToken cancellationToken)
+    {
+        var poller = httpContext.RequestServices.GetService<Func<System.Threading.CancellationToken, Task<HubLinkPollStatus>>>();
+        if (poller is null)
+        {
+            return Unavailable("Hub link poller is not registered.", "Bộ kiểm tra liên kết Hub chưa được đăng ký.");
+        }
+
+        var result = await SetupWizardService.PollHubLinkAsync(poller, maxPolls: 10, delay: TimeSpan.FromMilliseconds(250), cancellationToken).ConfigureAwait(false);
+        return Results.Ok(result);
+    }
+
     private static IResult Unavailable(string errorEn, string errorVi)
         => Results.Json(new { ok = false, errorEn, errorVi }, statusCode: StatusCodes.Status503ServiceUnavailable);
 
@@ -441,7 +486,19 @@ public static class HostSettingsEndpoints
         SetupWizardStep? SetStep = null,
         bool? SetStepChecked = null,
         SetupWizardStep? DismissAtStep = null,
-        bool Complete = false);
+        bool Complete = false,
+        IReadOnlyCollection<SetupSeasonId>? SelectedSeasons = null,
+        bool IsHostComputer = true,
+        bool HasSeason9DataPack = true,
+        bool IsHubLinked = false,
+        bool WasGrandfathered = false,
+        SetupSeasonId? PresetSeason = null,
+        SetupDifficultyPreset? Preset = null,
+        bool FullMode = false,
+        bool SeasonHasRealCharacters = false,
+        bool RatesAlreadyChanged = false,
+        bool ConfirmedPresetOverwrite = false,
+        bool TestEmail = false);
 
     private sealed record SetupWizardValidateRequest(
         string? ServerName = null,

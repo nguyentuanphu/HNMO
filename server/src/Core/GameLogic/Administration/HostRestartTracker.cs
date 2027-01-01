@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic.Administration;
 
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using HNMO.GameLogic.ActivityLog;
 
@@ -65,6 +67,51 @@ public sealed class HostRestartTracker
     private Dictionary<string, string> _baseline = new(StringComparer.OrdinalIgnoreCase);
     private bool _baselineCaptured;
 
+    /// <summary>
+    /// Builds a complete 25-key startup-only settings snapshot from a configuration reader,
+    /// hashing <c>Database:Password</c> via SHA-256 so password changes trigger the banner without holding raw secrets.
+    /// </summary>
+    /// <param name="getSetting">Delegate returning the configured value for a key.</param>
+    /// <param name="activeSeasonFallback">Fallback active season identifier.</param>
+    /// <returns>The 25-key startup-only settings dictionary.</returns>
+    public static Dictionary<string, string?> BuildStartupSettingsSnapshot(Func<string, string?> getSetting, string? activeSeasonFallback = null)
+    {
+        ArgumentNullException.ThrowIfNull(getSetting);
+        var rawDbPassword = getSetting("Database:Password");
+        var passwordFingerprint = string.IsNullOrEmpty(rawDbPassword)
+            ? string.Empty
+            : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(rawDbPassword)));
+
+        return new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["NetworkPorts"] = getSetting("NetworkPorts"),
+            ["ListenUrls"] = getSetting("ASPNETCORE_URLS"),
+            ["GameAddress"] = getSetting("GameAddress"),
+            ["GameAddressRefreshInterval"] = getSetting("GameAddressRefreshInterval"),
+            ["LanDiscovery"] = getSetting("LanDiscovery:Enabled"),
+            ["IdleTimeout"] = getSetting("Network:IdleTimeout"),
+            ["ManagementPort"] = getSetting("AdminPanel:BasePort"),
+            ["PreAuthRateLimit"] = getSetting("PreAuth:RateLimit"),
+            ["PreAuthStrikes"] = getSetting("PreAuth:Strikes"),
+            ["PreAuthBanSettings"] = getSetting("PreAuth:BanSettings"),
+            ["PreAuthExemptions"] = getSetting("PreAuth:Exemptions"),
+            ["DatabaseHost"] = getSetting("Database:Host"),
+            ["DatabaseName"] = getSetting("Database:Name"),
+            ["DatabaseUser"] = getSetting("Database:User"),
+            ["DatabasePassword"] = passwordFingerprint,
+            ["DatabasePort"] = getSetting("Database:Port"),
+            ["DatabaseSharedHostMode"] = getSetting("SharedAccountStore:SameDatabase"),
+            ["FilesystemPaths"] = getSetting("Paths:Root"),
+            ["LauncherToggle"] = getSetting("Launcher:Enabled"),
+            ["RelayAllowlist"] = getSetting("Relay:Allowlist"),
+            ["RelayLoopback"] = getSetting("Relay:Loopback"),
+            ["RelayTimeout"] = getSetting("Relay:Timeout"),
+            ["HostTimeZone"] = getSetting("TimeZone") ?? TimeZoneInfo.Local.Id,
+            ["ActiveSeasons"] = getSetting("ActiveSeasons") ?? activeSeasonFallback,
+            ["HiddenSeasons"] = getSetting("HiddenSeasons"),
+        };
+    }
+
     /// <summary>Gets the classification for <paramref name="settingKey"/> (defaults unknown keys to <see cref="HostSettingApplicability.StartupOnly"/>).</summary>
     /// <param name="settingKey">The host setting key.</param>
     /// <returns>The applicability classification.</returns>
@@ -90,7 +137,7 @@ public sealed class HostRestartTracker
                 false,
                 true,
                 $"'{settingKey}' requires a server restart; current running value remains active.",
-                $"'{settingKey}' cần khởi động lại máy chủ; giá trị đang chạy vẫn được giữ nguyên.");
+                $"'{settingKey}' cần khởi động lại server; giá trị đang chạy vẫn được giữ nguyên.");
         }
 
         if (applyHook is null)
@@ -156,12 +203,12 @@ public sealed class HostRestartTracker
             if (immediate)
             {
                 en = "Server is restarting now. Your progress is being saved.";
-                vi = "Máy chủ đang khởi động lại ngay bây giờ. Dữ liệu đang được lưu.";
+                vi = "Server đang khởi động lại ngay bây giờ. Dữ liệu đang được lưu.";
             }
             else
             {
                 en = $"Server will restart for maintenance in {minutes} minute(s).";
-                vi = $"Máy chủ sẽ khởi động lại bảo trì sau {minutes} phút.";
+                vi = $"Server sẽ khởi động lại bảo trì sau {minutes} phút.";
             }
 
             await broadcastAsync(en, vi).ConfigureAwait(false);
@@ -261,6 +308,6 @@ public sealed class HostRestartTracker
             "warning",
             ordered,
             $"Server restart required to apply changes ({joined}).",
-            $"Cần khởi động lại máy chủ để áp dụng thay đổi ({joined}).");
+            $"Cần khởi động lại server để áp dụng thay đổi ({joined}).");
     }
 }

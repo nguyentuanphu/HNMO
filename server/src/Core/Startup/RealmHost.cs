@@ -107,24 +107,7 @@ public sealed class RealmHost(HostExtensions? extensions = null)
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(realm);
 
-        var snapshot = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["ListenUrls"] = configuration["ASPNETCORE_URLS"],
-            ["NetworkPorts"] = configuration["NetworkPorts"],
-            ["GameAddress"] = configuration["GameAddress"],
-            ["GameAddressRefreshInterval"] = configuration["GameAddressRefreshInterval"],
-            ["ManagementPort"] = configuration["AdminPanel:BasePort"],
-            ["DatabaseHost"] = configuration["Database:Host"],
-            ["DatabaseName"] = configuration["Database:Name"],
-            ["DatabaseUser"] = configuration["Database:User"],
-            ["DatabasePort"] = configuration["Database:Port"],
-            ["DatabaseSharedHostMode"] = configuration["SharedAccountStore:SameDatabase"],
-            ["HostTimeZone"] = configuration["TimeZone"] ?? TimeZoneInfo.Local.Id,
-            ["ActiveSeasons"] = configuration["ActiveSeasons"] ?? realm.Season,
-            ["HiddenSeasons"] = configuration["HiddenSeasons"],
-            ["LauncherToggle"] = configuration["Launcher:Enabled"],
-        };
-        tracker.CaptureBaseline(snapshot);
+        tracker.CaptureBaseline(HostRestartTracker.BuildStartupSettingsSnapshot(k => configuration[k], realm.Season));
     }
 
     /// <summary>Runs non-destructive startup character-slot repair planning across accounts and logs moves or blocking overflows.</summary>

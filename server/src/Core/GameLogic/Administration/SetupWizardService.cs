@@ -236,7 +236,7 @@ public static class SetupWizardService
                 false,
                 false,
                 "Active seasons can only be changed from the host computer.",
-                "Chỉ máy chủ gốc mới có thể thay đổi danh sách season hoạt động.");
+                "Chỉ server gốc mới có thể thay đổi danh sách season hoạt động.");
         }
 
         var distinct = selectedSeasons.ToHashSet();
@@ -332,7 +332,7 @@ public static class SetupWizardService
                 false,
                 null,
                 "Server name cannot contain '<' or '>'.",
-                "Tên máy chủ không được chứa '<' hoặc '>'.");
+                "Tên server không được chứa '<' hoặc '>'.");
         }
 
         if (sanitized.Length < MinServerNameLength)
@@ -341,7 +341,7 @@ public static class SetupWizardService
                 false,
                 null,
                 "Server name must be at least 3 characters.",
-                "Tên máy chủ phải dài ít nhất 3 ký tự.");
+                "Tên server phải dài ít nhất 3 ký tự.");
         }
 
         if (PlaceholderServerNames.Contains(sanitized))
@@ -350,7 +350,7 @@ public static class SetupWizardService
                 false,
                 null,
                 "Please choose a custom server name instead of a default placeholder.",
-                "Vui lòng đặt tên máy chủ riêng thay vì tên mặc định.");
+                "Vui lòng đặt tên server riêng thay vì tên mặc định.");
         }
 
         var existingSanitized = existingSavedName is null
@@ -367,7 +367,7 @@ public static class SetupWizardService
                 false,
                 null,
                 "Server name must be 40 characters or fewer.",
-                "Tên máy chủ tối đa 40 ký tự.");
+                "Tên server tối đa 40 ký tự.");
         }
 
         return new(true, sanitized, string.Empty, string.Empty);

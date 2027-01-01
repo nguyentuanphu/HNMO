@@ -104,8 +104,8 @@ public sealed class EngagementConfiguration
     /// <summary>Gets or sets the configured daily quests (up to 64; defaults to 50 kills, 1 event clear, 1 crafting mix, and 1 reset, each worth 25 points).</summary>
     public List<DailyQuestDefinition> DailyQuests { get; set; } = CreateDefaultDailyQuests(isClassic: false);
 
-    /// <summary>Gets or sets the configured free pass milestones (up to 100; empty until the host attaches rewards, or use <see cref="CreateDefaultPassMilestones"/> for tiers 1/2/3 at 25/50/100 points).</summary>
-    public List<PassMilestoneDefinition> PassMilestones { get; set; } = [];
+    /// <summary>Gets or sets the configured free pass milestones (up to 100; defaults to tiers 1/2/3 at 25/50/100 points with host-editable Zen rewards).</summary>
+    public List<PassMilestoneDefinition> PassMilestones { get; set; } = CreateDefaultPassMilestones();
 
     /// <summary>Gets or sets per-category weekly ranking switches (all default on; boss ranking is off on Classic unless eligible bosses exist).</summary>
     public Dictionary<EngagementRankingCategory, bool> EnabledRankingCategories { get; set; } = new()
@@ -198,7 +198,7 @@ public sealed class EngagementConfiguration
         return list;
     }
 
-    /// <summary>Creates the default free-only pass milestones (tiers 1/2/3 at 25/50/100 points).</summary>
+    /// <summary>Creates the default free-only pass milestones (tiers 1/2/3 at 25/50/100 points) with sensible host-editable Zen rewards.</summary>
     /// <returns>The default free pass milestone list.</returns>
     public static List<PassMilestoneDefinition> CreateDefaultPassMilestones() =>
     [
@@ -208,6 +208,7 @@ public sealed class EngagementConfiguration
             TitleEn = "Free Pass Tier 1",
             TitleVi = "Vé Miễn Phí Mốc 1",
             RequiredPoints = 25,
+            Reward = new EngagementRewardConfig { Zen = 100_000 },
         },
         new()
         {
@@ -215,6 +216,7 @@ public sealed class EngagementConfiguration
             TitleEn = "Free Pass Tier 2",
             TitleVi = "Vé Miễn Phí Mốc 2",
             RequiredPoints = 50,
+            Reward = new EngagementRewardConfig { Zen = 250_000 },
         },
         new()
         {
@@ -222,8 +224,17 @@ public sealed class EngagementConfiguration
             TitleEn = "Free Pass Tier 3",
             TitleVi = "Vé Miễn Phí Mốc 3",
             RequiredPoints = 100,
+            Reward = new EngagementRewardConfig { Zen = 500_000 },
         },
     ];
+
+    /// <summary>Applies realm-specific default daily quests (omitting the reset task on Classic).</summary>
+    /// <param name="realm">The realm kind.</param>
+    public void ApplyRealmDefaults(RealmKind realm)
+    {
+        this.DailyQuests = CreateDefaultDailyQuests(isClassic: realm == RealmKind.Classic);
+        this.PassMilestones = CreateDefaultPassMilestones();
+    }
 
     /// <summary>Gets whether the given weekly ranking category is enabled.</summary>
     /// <param name="category">The ranking category.</param>
