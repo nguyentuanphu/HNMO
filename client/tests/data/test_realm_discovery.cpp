@@ -1200,6 +1200,30 @@ TEST_CASE("Direct login stays open when website is unreachable, still blocks bad
         CHECK(cache.CanDialGameServer(0));
     }
 
+    // 1b. Tunnel/proxy HTTP 502/503/504/52x mean the host's website is down: leave direct login & reconnect open.
+    for (const int status : {502, 503, 504, 520, 522, 526})
+    {
+        CAPTURE(status);
+        cache.ClearAll();
+        auto proxyDown = [status](const std::string&, long) -> HttpFetchResult {
+            return {false, status, RealmFailureKind::Http, ""};
+        };
+        CHECK_FALSE(RefreshRealmMetadataWithFetcher(LoopbackDevEndpoint(), RealmKey::SeasonSix, proxyDown));
+        CHECK(cache.CanDialConnectEndpoint(RealmKey::SeasonSix));
+        CHECK(cache.CanDialGameServer(0));
+    }
+
+    // 1c. HTTP 404 stays blocked as before.
+    {
+        cache.ClearAll();
+        auto notFound = [](const std::string&, long) -> HttpFetchResult {
+            return {false, 404, RealmFailureKind::Http, ""};
+        };
+        CHECK_FALSE(RefreshRealmMetadataWithFetcher(LoopbackDevEndpoint(), RealmKey::SeasonSix, notFound));
+        CHECK_FALSE(cache.CanDialConnectEndpoint(RealmKey::SeasonSix));
+        CHECK_FALSE(cache.CanDialGameServer(0));
+    }
+
     // 2. When the website DOES answer with closed season, bad schema, or wrong realm, dialing stays blocked.
     {
         cache.ClearAll();

@@ -926,8 +926,13 @@ bool RefreshRealmMetadata(const MetadataEndpoint& endpoint, RealmKey targetRealm
                                            nullptr);
 }
 
-bool IsWebsiteUnreachableFailure(RealmFailureKind kind)
+bool IsWebsiteUnreachableFailure(RealmFailureKind kind, int httpStatus)
 {
+    if (kind == RealmFailureKind::Http)
+    {
+        return httpStatus == 502 || httpStatus == 503 || httpStatus == 504 ||
+               (httpStatus >= 520 && httpStatus <= 529);
+    }
     switch (kind)
     {
     case RealmFailureKind::Timeout:
@@ -980,7 +985,8 @@ bool RefreshRealmMetadataWithFetcher(const MetadataEndpoint& endpoint, RealmKey 
     {
         const RealmFailureKind errKind =
             seasonsResp.failureKind != RealmFailureKind::None ? seasonsResp.failureKind : RealmFailureKind::Network;
-        cache.FailRefreshIfCurrent(order, expectedGen, targetRealm, nullptr, IsWebsiteUnreachableFailure(errKind));
+        cache.FailRefreshIfCurrent(order, expectedGen, targetRealm, nullptr,
+                                   IsWebsiteUnreachableFailure(errKind, seasonsResp.httpStatus));
         setErr(errKind, "/data/seasons.json");
         return false;
     }
