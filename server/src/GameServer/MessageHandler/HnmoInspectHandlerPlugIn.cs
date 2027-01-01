@@ -61,11 +61,12 @@ internal sealed class HnmoInspectHandlerPlugIn : ISubPacketHandlerPlugIn
 
         if (!RateLimiter.TryTake(player))
         {
+            var isVi = player.Culture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
             await SendJsonAsync(player, new
             {
                 schemaVersion = 1,
                 status = "rate_limited",
-                message = "Too many requests. Please wait a moment.",
+                message = isVi ? "Bạn thao tác quá nhanh. Vui lòng đợi một lát." : "Too many requests. Please wait a moment.",
                 character = (object?)null,
                 slots = Array.Empty<object>(),
             }).ConfigureAwait(false);
