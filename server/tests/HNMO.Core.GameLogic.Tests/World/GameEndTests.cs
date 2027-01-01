@@ -356,14 +356,14 @@ internal class GameEndTests : GameContextTestBase
         Assert.That((error, monsters.Skip(1).Count(x => x.IsAlive)), Is.EqualTo(((Exception?)null, 0)));
     }
 
-    /// <summary>The end waits for a periodic task which still runs, and afterwards none of the six works runs any more.</summary>
+    /// <summary>The end waits for a periodic task which still runs, and afterwards none of the eight works runs any more.</summary>
     [Test]
     public async Task EndWaitsForTasksAsync()
     {
         var gate = new TaskCompletionSource();
         this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IPeriodicTaskPlugIn>(new TaskPlugIn { Work = _ => new(gate.Task) });
         this.Game.ResumePeriodicTasks();
-        Assert.That(this.World.Clock.RunningDelays, Is.EqualTo(6));
+        Assert.That(this.World.Clock.RunningDelays, Is.EqualTo(8));
         await this.PassAsync(1000).ConfigureAwait(false);
         var end = this.Game.DisposeAsync().AsTask();
         await Task.Delay(100).ConfigureAwait(false);

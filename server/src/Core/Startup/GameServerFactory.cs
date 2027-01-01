@@ -17,6 +17,7 @@ using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.AccountSafety;
 using HNMO.GameLogic.PlugIns.Arena;
 using HNMO.GameLogic.PlugIns.ExtraEventPrizes;
+using HNMO.GameLogic.PlugIns.ItemAuction;
 using HNMO.GameLogic.PlugIns.ItemMarket;
 using HNMO.GameLogic.PlugIns.JewelBank;
 using HNMO.GameLogic.PlugIns.MultiVault;
@@ -208,6 +209,12 @@ public sealed class GameServerFactory(
                     stateStore,
                     new DuplicateItemDetectorOptions { FileName = HnmoSaveFolder.DefaultStateFileName },
                     loggerFactory.CreateLogger<DuplicateItemDetector>()));
+            ItemAuctionService.ConfigureForContext(
+                server.Context,
+                new ItemAuctionService(
+                    stateStore,
+                    new ItemAuctionConfiguration { FileName = HnmoSaveFolder.DefaultStateFileName },
+                    loggerFactory.CreateLogger<ItemAuctionService>()));
         }
 
         HostFeatureSwitches.SetFor(server.Context, hostSettings.PlanFeatureSwitches);

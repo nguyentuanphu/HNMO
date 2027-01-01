@@ -52,6 +52,7 @@ public class GameContext : IGameContext, IAsyncDisposable
     private readonly PeriodicWork _guildWarRetry;
     private readonly PeriodicWork _sharedBanCheck;
     private readonly PeriodicWork _duplicateItemScan;
+    private readonly PeriodicWork _auctionSettlement;
     private readonly TaskCompletionSource _end = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly AsyncLocal<MapInMaking?> _mapInMaking = new();
     private int _waitingForLoginCount;
@@ -109,6 +110,7 @@ public class GameContext : IGameContext, IAsyncDisposable
         this._guildWarRetry = new(this.Clock, this._logger, this.GetGuildWarVictoryRetryInterval, this.FlushPendingGuildWarVictoriesAsync);
         this._sharedBanCheck = new(this.Clock, this._logger, () => GameLogic.AccountBlocks.SharedAccountBanCheckInterval, () => this.AccountBlocks.CheckSharedAccountBansAsync(this.Clock.UtcNow));
         this._duplicateItemScan = new(this.Clock, this._logger, this.GetNextDuplicateScanDelay, this.RunDuplicateItemScanAsync);
+        this._auctionSettlement = new(this.Clock, this._logger, () => PlugIns.ItemAuction.ItemAuctionService.SettlementInterval, this.RunAuctionSettlementAsync);
         this.WarnAboutMissingKinds();
     }
 
@@ -500,6 +502,7 @@ public class GameContext : IGameContext, IAsyncDisposable
             this._guildWarRetry.Stop();
             this._sharedBanCheck.Stop();
             this._duplicateItemScan.Stop();
+            this._auctionSettlement.Stop();
         }
     }
 
@@ -517,6 +520,7 @@ public class GameContext : IGameContext, IAsyncDisposable
                 this._guildWarRetry.Start();
                 this._sharedBanCheck.Start();
                 this._duplicateItemScan.Start();
+                this._auctionSettlement.Start();
             }
         }
     }
@@ -543,6 +547,7 @@ public class GameContext : IGameContext, IAsyncDisposable
                 this._guildWarRetry.Stop();
                 this._sharedBanCheck.Stop();
                 this._duplicateItemScan.Stop();
+                this._auctionSettlement.Stop();
             }
         }
 
@@ -560,7 +565,7 @@ public class GameContext : IGameContext, IAsyncDisposable
                 await this.WaitForAsync(miniGames.DisposeAsync().AsTask()).ConfigureAwait(false);
             }
 
-            await this.WaitForAsync(Task.WhenAll(this._tasks.End, this._recovery.End, this._eachSecond.End, this._marketRecovery.End, this._guildWarRetry.End, this._sharedBanCheck.End, this._duplicateItemScan.End)).ConfigureAwait(false);
+            await this.WaitForAsync(Task.WhenAll(this._tasks.End, this._recovery.End, this._eachSecond.End, this._marketRecovery.End, this._guildWarRetry.End, this._sharedBanCheck.End, this._duplicateItemScan.End, this._auctionSettlement.End)).ConfigureAwait(false);
             List<Task> maps;
             lock (this._lock)
             {
@@ -627,6 +632,18 @@ public class GameContext : IGameContext, IAsyncDisposable
         {
             _ = await detector.ScanAsync(this).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>Settles any ended item auctions when an auction service is bound to this context.</summary>
+    /// <returns>The task.</returns>
+    protected virtual ValueTask RunAuctionSettlementAsync()
+    {
+        if (PlugIns.ItemAuction.ItemAuctionService.ForContext(this) is { } auctions)
+        {
+            _ = auctions.SettleEndedAuctions(this.Clock.UtcNow, this._logger);
+        }
+
+        return default;
     }
 
     private TimeSpan GetNextDuplicateScanDelay()
