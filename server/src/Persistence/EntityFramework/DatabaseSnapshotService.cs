@@ -840,7 +840,7 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
                 $"The snapshot could not be restored, and database '{liveDatabase}' could not be put back yet. No data was deleted: "
                 + $"it is in '{liveDatabase}' or in its copy '{backupDatabase}', and the next server start puts it back automatically. / "
                 + $"Không thể khôi phục snapshot và chưa thể đưa cơ sở dữ liệu '{liveDatabase}' trở lại. Không có dữ liệu nào bị xóa: "
-                + $"dữ liệu nằm trong '{liveDatabase}' hoặc bản sao '{backupDatabase}', và lần khởi động máy chủ tiếp theo sẽ tự động đưa dữ liệu trở lại.",
+                + $"dữ liệu nằm trong '{liveDatabase}' hoặc bản sao '{backupDatabase}', và lần khởi động server tiếp theo sẽ tự động đưa dữ liệu trở lại.",
                 restoreException,
                 recoveryException);
         }

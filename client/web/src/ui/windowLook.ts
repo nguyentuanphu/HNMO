@@ -317,6 +317,10 @@ const INVENTORY_CSS = `
 #panel .option-label-set { left: 18px !important; width: 75px !important; text-align: left !important; }
 #panel .option-label-socket { left: 97px !important; width: 75px !important; text-align: right !important; }
 #panel .option-label.active { color: #ffffff !important; text-shadow: 0 0 6px var(--cls) !important; }
+@media (pointer: coarse) and (max-height: 520px) {
+  #panel #title { top: 5px !important; height: 20px !important; font-size: 14px !important; line-height: 20px !important; }
+  #panel .option-label { top: 34px !important; }
+}
 `;
 
 const CHARACTER_CSS = `

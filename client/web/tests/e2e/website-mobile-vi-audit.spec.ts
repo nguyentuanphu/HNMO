@@ -216,6 +216,7 @@ async function stubAccountAuth(page: Page, theme: string): Promise<void> {
   await page.route('**/website/settings', route => route.fulfill({ json: { theme, googleClientId: '' } }));
   await page.route('**/portal/status', route => route.fulfill({ json: { ready: true } }));
   await page.route('**/portal/session', route => route.fulfill({ json: { authenticated: true } }));
+  await page.route('**/portal/afk-companion/**', route => route.fulfill({ json: { enabled: false } }));
   await page.route('**/portal/account/**', async route => {
     const url = route.request().url();
     if (url.endsWith('/overview')) {
@@ -457,7 +458,7 @@ for (const theme of THEMES) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
     // Overview character table has 5 rows initially + "Xem thêm" button, stacked card data-label, and zero sideways scroll
-    expect(await page.locator('#account-overview tbody tr:visible').count()).toBe(5);
+    await expect(page.locator('#account-overview tbody tr:visible')).toHaveCount(5);
     const moreBtn = page.locator('#account-overview button.table-more');
     await expect(moreBtn).toHaveText('Xem thêm');
     await moreBtn.click();

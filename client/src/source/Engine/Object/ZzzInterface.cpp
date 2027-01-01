@@ -1599,7 +1599,7 @@ void Action(CHARACTER* c, OBJECT* o, bool Now)
             SendGetItem = ItemKey;
             SocketClient->ToGameServer()->SendPickupItemRequest(ItemKey);
         }
-        else if (g_pMyInventory->FindEmptySlotIncludingExtensions(&Items[ItemKey].Item) == -1)
+        else if (!g_pMyInventory->CanFitItemIncludingExtensions(&Items[ItemKey].Item))
         {
             wchar_t Text[256];
             mu_swprintf(Text, I18N::Game::InventoryIsFull);

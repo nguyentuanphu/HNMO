@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Services;
 
 using System.Collections.Generic;
+using HNMO.Interfaces;
 
 /// <summary>
 /// EN/VI &lt;InfoTip /&gt; hover help entries for Multi-Host Directory and Local/LAN Auto-Discovery toggles (<c>LMD-AL-01</c>).
@@ -33,7 +34,7 @@ public static class MultiHostDiscoveryHelpEntries
             "Bật hoặc tắt bộ phản hồi dò tìm LAN qua UDP 44409 để người chơi trên cùng máy hoặc cùng Wi-Fi/LAN tự thấy thẻ Local Server và LAN Server.",
             "Subnet-guarded (loopback and private RFC-1918 / link-local only) and rate-limited; drops public internet probes silently.",
             "Chỉ phản hồi mạng nội bộ/LAN riêng (loopback, RFC-1918, link-local) và giới hạn tần suất; bỏ qua mọi gói từ Internet công khai.",
-            true),
+            HostSettingsRestartRules.RequiresRestart(nameof(HostSettings.LanDiscoveryEnabled))),
         new(
             "HubDirectory:PublicListing",
             "Public Community Directory Listing",
@@ -42,7 +43,7 @@ public static class MultiHostDiscoveryHelpEntries
             "Chủ động đưa server này lên danh bạ Server cộng đồng / công khai trên Launcher và ứng dụng Mobile khi server đang online.",
             "Fail-closed OFF by default: publishes only verified HTTPS website URL, public host, port, active seasons, and Direct Login / Web Login support.",
             "Mặc định TẮT an toàn: chỉ công bố URL HTTPS hợp lệ, host công khai, cổng, các season đang mở và chế độ Đăng nhập trực tiếp / Đăng nhập web.",
-            false),
+            HostSettingsRestartRules.RequiresRestart(nameof(HostSettings.HubDirectoryPublicListing))),
         new(
             "LauncherTakeoverProtection",
             "Launcher Takeover Protection",

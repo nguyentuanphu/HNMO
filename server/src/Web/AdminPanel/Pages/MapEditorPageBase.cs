@@ -37,6 +37,8 @@ public abstract class MapEditorPageBase<TEditor> : ComponentBase, IDisposable
     private CancellationTokenSource? _disposeCts;
     private IContext? _context;
     private IDisposable? _navigationLockDisposable;
+    private IChangeNotificationService? _notificationService;
+    private bool _hasLocalChanges;
 
     /// <summary>
     /// Gets or sets the selected map identifier.
@@ -94,6 +96,9 @@ public abstract class MapEditorPageBase<TEditor> : ComponentBase, IDisposable
     [Inject]
     private NavigationManager NavigationManager { get; set; } = null!;
 
+    [Inject]
+    private IServiceProvider ServiceProvider { get; set; } = null!;
+
     /// <summary>
     /// Gets or sets the JavaScript runtime.
     /// </summary>
@@ -109,6 +114,11 @@ public abstract class MapEditorPageBase<TEditor> : ComponentBase, IDisposable
 
         this._navigationLockDisposable?.Dispose();
         this._navigationLockDisposable = null;
+        if (this._notificationService is not null)
+        {
+            this._notificationService.PropertyChanged -= this.OnLocalModelChanged;
+            this._notificationService = null;
+        }
         GC.SuppressFinalize(this);
     }
 
@@ -175,7 +185,21 @@ public abstract class MapEditorPageBase<TEditor> : ComponentBase, IDisposable
     protected override Task OnInitializedAsync()
     {
         this._navigationLockDisposable = this.NavigationManager.RegisterLocationChangingHandler(this.OnBeforeInternalNavigationAsync);
+        this._notificationService = this.ServiceProvider.GetService(typeof(IChangeNotificationService)) as IChangeNotificationService;
+        if (this._notificationService is not null)
+        {
+            this._notificationService.PropertyChanged += this.OnLocalModelChanged;
+        }
+
         return base.OnInitializedAsync();
+    }
+
+    private void OnLocalModelChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (sender is GameMapDefinition or MonsterSpawnArea or EnterGate or ExitGate)
+        {
+            this._hasLocalChanges = true;
+        }
     }
 
     private async ValueTask OnBeforeInternalNavigationAsync(LocationChangingContext context)
@@ -202,7 +226,7 @@ public abstract class MapEditorPageBase<TEditor> : ComponentBase, IDisposable
             .GetContextAsync(cancellationToken)
             .ConfigureAwait(true);
 
-        if (persistenceContext?.HasChanges is not true)
+        if (!this._hasLocalChanges || persistenceContext?.HasChanges is not true)
         {
             return true;
         }
@@ -216,6 +240,7 @@ public abstract class MapEditorPageBase<TEditor> : ComponentBase, IDisposable
             return false;
         }
 
+        this._hasLocalChanges = false;
         await this.GameConfigurationSource.DiscardChangesAsync().ConfigureAwait(true);
 
         IDisposable? loadingOverlay = null;
@@ -303,6 +328,10 @@ public abstract class MapEditorPageBase<TEditor> : ComponentBase, IDisposable
         {
             var context = await this.GameConfigurationSource.GetContextAsync().ConfigureAwait(true);
             var success = await context.SaveChangesAsync().ConfigureAwait(true);
+            if (success)
+            {
+                this._hasLocalChanges = false;
+            }
             var text = success ? Resources.SavedChanges : Resources.NoChangesToSave;
             this.ToastService.ShowSuccess(text);
         }

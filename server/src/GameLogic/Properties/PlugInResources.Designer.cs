@@ -7815,6 +7815,12 @@ namespace HNMO.GameLogic.Properties {
         /// <summary>Gets the localized HubContestStandingPlugIn_Description text.</summary>
         public static string HubContestStandingPlugIn_Description => ResourceManager.GetString("HubContestStandingPlugIn_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized LiveEventStreamPlugIn_Name text.</summary>
+        public static string LiveEventStreamPlugIn_Name => ResourceManager.GetString("LiveEventStreamPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized LiveEventStreamPlugIn_Description text.</summary>
+        public static string LiveEventStreamPlugIn_Description => ResourceManager.GetString("LiveEventStreamPlugIn_Description", resourceCulture)!;
+
         /// <summary>Gets the localized BotConfiguration_BlessStorePrice_Name text.</summary>
         public static string BotConfiguration_BlessStorePrice_Name => ResourceManager.GetString("BotConfiguration_BlessStorePrice_Name", resourceCulture)!;
 
@@ -7832,5 +7838,11 @@ namespace HNMO.GameLogic.Properties {
 
         /// <summary>Gets the localized BotConfiguration_ChaosStorePrice_Description text.</summary>
         public static string BotConfiguration_ChaosStorePrice_Description => ResourceManager.GetString("BotConfiguration_ChaosStorePrice_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized GoblinGoldCoinConsumeHandlerPlugIn_Name text.</summary>
+        public static string GoblinGoldCoinConsumeHandlerPlugIn_Name => ResourceManager.GetString("GoblinGoldCoinConsumeHandlerPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized GoblinGoldCoinConsumeHandlerPlugIn_Description text.</summary>
+        public static string GoblinGoldCoinConsumeHandlerPlugIn_Description => ResourceManager.GetString("GoblinGoldCoinConsumeHandlerPlugIn_Description", resourceCulture)!;
     }
 }

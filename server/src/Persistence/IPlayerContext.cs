@@ -84,6 +84,15 @@ public interface IPlayerContext : IContext
     ValueTask<IReadOnlyList<Guid>> GetAccountIdsWithItemSerialsAsync(IReadOnlyCollection<Guid> serials, CancellationToken cancellationToken = default) => ValueTask.FromResult<IReadOnlyList<Guid>>([]);
 
     /// <summary>
+    /// Returns the subset of <paramref name="serials"/> that still exist on any <see cref="Item"/> in persistence,
+    /// or <see langword="null"/> when the context does not support serial existence queries.
+    /// </summary>
+    /// <param name="serials">The item serials to check.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>Existing serials, or <see langword="null"/> if unsupported.</returns>
+    ValueTask<IReadOnlySet<Guid>?> GetExistingItemSerialsAsync(IReadOnlyCollection<Guid> serials, CancellationToken cancellationToken = default) => ValueTask.FromResult<IReadOnlySet<Guid>?>(null);
+
+    /// <summary>
     /// Returns the <see cref="Account.LoginName"/> for <paramref name="accountId"/> without loading the full account graph.
     /// </summary>
     /// <param name="accountId">The account ID.</param>
@@ -244,6 +253,14 @@ public interface IPlayerContext : IContext
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The statistics about the player accounts.</returns>
     ValueTask<AccountStatistics> GetAccountStatisticsAsync(DateTime registeredSince, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Checks whether at least one character exists on an account that is neither a bot nor a template.
+    /// </summary>
+    /// <param name="cancellationToken">A cancellation token to cancel the asynchronous operation.</param>
+    /// <returns><c>true</c> if at least one real character exists; otherwise, <c>false</c>.</returns>
+    async ValueTask<bool> HasRealCharactersAsync(CancellationToken cancellationToken = default)
+        => (await this.GetAccountStatisticsAsync(DateTime.UtcNow, cancellationToken).ConfigureAwait(false)).CharacterCount > 0;
 
     /// <summary>
     /// Gets the leaderboard of the specified mini games, with the characters ordered by their total score.

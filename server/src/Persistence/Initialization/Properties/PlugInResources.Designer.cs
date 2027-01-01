@@ -1640,5 +1640,11 @@ namespace HNMO.Persistence.Initialization.Properties {
 
         /// <summary>Gets the localized RestoreClassicConnectServerUpdatePlugIn_Description text.</summary>
         public static string RestoreClassicConnectServerUpdatePlugIn_Description => ResourceManager.GetString("RestoreClassicConnectServerUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized Row147ExistingServersUpdatePlugIn_Name text.</summary>
+        public static string Row147ExistingServersUpdatePlugIn_Name => ResourceManager.GetString("Row147ExistingServersUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized Row147ExistingServersUpdatePlugIn_Description text.</summary>
+        public static string Row147ExistingServersUpdatePlugIn_Description => ResourceManager.GetString("Row147ExistingServersUpdatePlugIn_Description", resourceCulture)!;
     }
 }

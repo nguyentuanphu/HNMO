@@ -94,7 +94,7 @@ public static class HnmoStateOwnership
         EnsureWritableHere(section, IsSharedSection(section));
         if (!IsSectionWritableHere(section))
         {
-            throw new HnmoStateOwnershipException($"'{section}' belongs to the Shared Host. Open this page in the shared admin panel. / Dữ liệu này do máy chủ dùng chung giữ, hãy mở trang này ở trang quản trị dùng chung.");
+            throw new HnmoStateOwnershipException($"'{section}' belongs to the Shared Host. Open this page in the shared admin panel. / Dữ liệu này do server dùng chung giữ, hãy mở trang này ở trang quản trị dùng chung.");
         }
     }
 

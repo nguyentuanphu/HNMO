@@ -337,7 +337,7 @@ public sealed class PluginWriteOperations(IPersistenceContextProvider persistenc
             ?? throw new AdminOperationException(
                 AdminOperationException.L(
                     "The difficulty isn't installed on this server yet. Restart the server once.",
-                    "Máy chủ này chưa có phần độ khó. Hãy khởi động lại máy chủ một lần."),
+                    "Server này chưa có phần độ khó. Hãy khởi động lại server một lần."),
                 AdminOperationErrorKind.InvalidInput);
         return (game, difficulty, rows.SingleOrDefault(row => row.TypeId == typeof(ResetOptionsPlugIn).GUID));
     }

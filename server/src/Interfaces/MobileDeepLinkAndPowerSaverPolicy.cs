@@ -162,14 +162,14 @@ public static class MobileDeepLinkAndPowerSaverPolicy
             {
                 return InvalidDeepLink(
                     "Target server URL in deep link must use HTTPS.",
-                    "Địa chỉ máy chủ trong deep link phải dùng HTTPS.");
+                    "Địa chỉ server trong deep link phải dùng HTTPS.");
             }
 
             if (!string.IsNullOrEmpty(targetUri.UserInfo))
             {
                 return InvalidDeepLink(
                     "Target server URL must not embed credentials.",
-                    "Địa chỉ máy chủ không được nhúng thông tin đăng nhập.");
+                    "Địa chỉ server không được nhúng thông tin đăng nhập.");
             }
 
             if (IPAddress.TryParse(targetUri.DnsSafeHost, out _))
@@ -196,7 +196,7 @@ public static class MobileDeepLinkAndPowerSaverPolicy
         {
             return InvalidDeepLink(
                 $"Route '{route}' requires an HTTPS host parameter.",
-                $"Tuyến '{route}' yêu cầu tham số máy chủ HTTPS.");
+                $"Tuyến '{route}' yêu cầu tham số server HTTPS.");
         }
 
         return new MobileDeepLinkValidationResult(

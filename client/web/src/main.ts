@@ -110,7 +110,7 @@ import { buffName, buffStripOrder, BuffTracker, loadBuffData } from './game/buff
 import { BuffStrip } from './ui/buffStrip.js';
 import { MoveWindow } from './ui/moveWindow.js';
 import { loadWarps } from './game/warps.js';
-import { deferBackgroundPrepare, prepareDocument, openDocument, setTheme, waitForUrgentUi, type RmlDocument, type RmlModel } from './ui/rml.js';
+import { addWebStyle, deferBackgroundPrepare, prepareDocument, openDocument, setTheme, waitForUrgentUi, type RmlDocument, type RmlModel } from './ui/rml.js';
 import { MapNameBanner } from './ui/mapNameBanner.js';
 import { GameSounds } from './game/gameSounds.js';
 import { Party, facingPlayer } from './game/party.js';
@@ -972,13 +972,14 @@ window.addEventListener('pointerup', (event) => {
 });
 window.addEventListener('pointermove', (event) => {
   if (!view.dragging || cameraLocked) return;
-  view.yaw -= (event.clientX - view.lastX) * 0.006;
+  const dx = event.clientX - view.lastX;
+  if (Number.isFinite(dx)) view.yaw -= dx * 0.006;
   view.lastX = event.clientX;
 });
 ui.canvas.addEventListener('wheel', (event) => {
   event.preventDefault();
   const factor = wheelZoomFactor({ deltaY: event.deltaY, deltaMode: event.deltaMode, ctrlKey: event.ctrlKey, pageHeight: window.innerHeight });
-  if (factor === 1) return;
+  if (factor === 1 || !Number.isFinite(factor)) return;
   view.distance = THREE.MathUtils.clamp(view.distance * factor, CAMERA.minDistance, CAMERA.maxDistance);
 }, { passive: false });
 // Prevent Safari macOS trackpad pinch-to-zoom from zooming the entire page over the game canvas.
@@ -991,7 +992,7 @@ ui.canvas.addEventListener('gesturestart', (event) => {
 ui.canvas.addEventListener('gesturechange', (event) => {
   event.preventDefault();
   const scale = (event as Event & { scale?: number }).scale;
-  if (typeof scale === 'number' && scale > 0 && lastGestureScale > 0) {
+  if (typeof scale === 'number' && Number.isFinite(scale) && scale > 0 && lastGestureScale > 0) {
     view.distance = THREE.MathUtils.clamp(view.distance * (lastGestureScale / scale), CAMERA.minDistance, CAMERA.maxDistance);
     lastGestureScale = scale;
   }
@@ -1191,10 +1192,17 @@ let last = performance.now();
 let frames = 0, fpsTime = 0, currentFps = 0;
 /** The walk time the last frame's cap left out (see frame()): the movement recorder counts it, or a long frame's walk looks like a jump. */
 let lastWalkCatchUp = 0;
+const BACKGROUND_FRAME_MS = 200; // 5 FPS cap when tab is hidden
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) last = performance.now();
+});
 
 function frame(now: number): void {
+  if (document.hidden && now - last < BACKGROUND_FRAME_MS) { requestAnimationFrame(frame); return; }
   if (!frameDue(now)) { requestAnimationFrame(frame); return; } // the settings' FPS limit
-  const elapsed = (now - last) / 1000;
+  const elapsedRaw = (now - last) / 1000;
+  const elapsed = Number.isFinite(elapsedRaw) && elapsedRaw > 0 ? elapsedRaw : 0;
   const rawDt = Math.min(elapsed, MAX_FRAME_SECONDS);
   last = now;
   const dt = testSpeed.scaleDelta(rawDt);
@@ -1525,7 +1533,8 @@ async function chooseCharacter(connection: Connection): Promise<CharacterListEnt
         const choice = choices[index];
         if (choice && !('create' in choice)) {
           button.dataset.slot = String(choice.slot);
-          button.addEventListener('mouseenter', () => stage?.select(choice.slot));
+          button.dataset.name = choice.name;
+          button.addEventListener('mouseenter', () => stage?.selectByName(choice.name));
         } else if (choice) {
           button.dataset.create = '1';
         }
@@ -1550,8 +1559,10 @@ async function chooseCharacter(connection: Connection): Promise<CharacterListEnt
       deleteButton.id = 'deleteCharacter';
       deleteButton.textContent = currentLanguage() === 'vi' ? 'Xóa nhân vật' : 'Delete character';
       deleteButton.addEventListener('click', () => {
-        const slot = Number(ui.characters.querySelector<HTMLButtonElement>('button.choice.selected')?.dataset.slot ?? NaN);
-        const target = characters.find((c) => c.slot === slot);
+        const selectedBtn = ui.characters.querySelector<HTMLButtonElement>('button.choice.selected');
+        const name = selectedBtn?.dataset.name;
+        const slot = Number(selectedBtn?.dataset.slot ?? NaN);
+        const target = (name ? characters.find((c) => c.name === name) : undefined) ?? characters.find((c) => c.slot === slot);
         if (target) deleteRequested(target.name);
       });
       const refreshDelete = () => {
@@ -1625,8 +1636,19 @@ function characterButton(slot: number): HTMLButtonElement | null {
   return ui.characters.querySelector<HTMLButtonElement>(`button.choice[data-slot="${slot}"]`);
 }
 
+/** The button of a character on the list by unique name, falling back to slot. */
+function characterButtonByName(name: string | null, slot: number | null): HTMLButtonElement | null {
+  if (name) {
+    const matches = ui.characters.querySelectorAll<HTMLButtonElement>('button.choice[data-name]');
+    for (const btn of matches) {
+      if (btn.dataset.name === name) return btn;
+    }
+  }
+  return slot !== null ? characterButton(slot) : null;
+}
+
 /** What the stage tells the character choice (set while it shows; the stage itself may be older, from the server choice). */
-const stageHooks: { onSelectionChange: ((slot: number | null) => void) | null; onEnter: ((slot: number) => void) | null } = { onSelectionChange: null, onEnter: null };
+const stageHooks: { onSelectionChange: ((slot: number | null, name?: string | null) => void) | null; onEnter: ((slot: number, name?: string) => void) | null } = { onSelectionChange: null, onEnter: null };
 /** World 74 is up (true) or couldn't load (false); null while no stage runs. */
 let stageLoaded: Promise<boolean> | null = null;
 /** Takes the stage's labels and mark away. */
@@ -1659,8 +1681,8 @@ function startStage(season: SeasonKey): CharacterStage {
     labelParent: labels,
     season: normalizedSeason,
     playSound: () => { const sound = characterSelectedSound(); if (sound) audioSystem().play(sound); },
-    onSelectionChange: (slot) => stageHooks.onSelectionChange?.(slot),
-    onEnter: (slot) => stageHooks.onEnter?.(slot),
+    onSelectionChange: (slot, name) => stageHooks.onSelectionChange?.(slot, name),
+    onEnter: (slot, name) => stageHooks.onEnter?.(slot, name),
   });
   characterStage = stage;
   state.characterStage = stage;
@@ -1743,7 +1765,12 @@ function openCharacterStage(characters: CharacterListEntry[]): CharacterStage | 
     account_block_line2: '',
     charsel_create_click: () => { if (model.create_disabled) return; click('menu'); ui.characters.querySelector<HTMLButtonElement>('button.choice[data-create]')?.click(); },
     charsel_delete_click: () => { if (model.delete_disabled) return; click('menu'); document.querySelector<HTMLButtonElement>('#deleteCharacter')?.click(); },
-    charsel_connect_click: () => { const slot = stage.selectedSlot; if (slot === null) return; click('confirm'); characterButton(slot)?.click(); },
+    charsel_connect_click: () => {
+      const btn = characterButtonByName(stage.selectedName, stage.selectedSlot);
+      if (!btn) return;
+      click('confirm');
+      btn.click();
+    },
     // The desktop opens its system menu (SysMenuWin: options, back, exit); the web game's is the settings window.
     charsel_menu_click: () => { click('menu'); void gameOptionsWindow?.open(); },
   };
@@ -1754,16 +1781,16 @@ function openCharacterStage(characters: CharacterListEntry[]): CharacterStage | 
     model.connect_disabled = !picked;
     plates?.update();
   };
-  const mark = (slot: number | null) => {
+  const mark = (slot: number | null, name: string | null = null) => {
     ui.characters.querySelectorAll('button.choice.selected').forEach((b) => b.classList.remove('selected'));
-    if (slot !== null) characterButton(slot)?.classList.add('selected');
+    if (slot !== null || name !== null) characterButtonByName(name, slot)?.classList.add('selected');
     refreshPlates();
   };
   const stage = startStage(currentSeason());
-  stageHooks.onSelectionChange = (slot) => mark(slot);
-  stageHooks.onEnter = (slot) => characterButton(slot)?.click();
+  stageHooks.onSelectionChange = (slot, name) => mark(slot, name ?? null);
+  stageHooks.onEnter = (slot, name) => characterButtonByName(name ?? null, slot)?.click();
   // A new window size lays the plates out again (their rem follows the screen, ui/rml.ts sceneRemPx).
-  const onResize = () => plates?.update();
+  const onResize = () => { plates?.update(); fitStagePlateButtons(plates); };
   window.addEventListener('resize', onResize);
   stageClose = () => { window.removeEventListener('resize', onResize); plates?.close(); plates = null; };
   stageRefresh = refreshPlates;
@@ -1776,11 +1803,13 @@ function openCharacterStage(characters: CharacterListEntry[]): CharacterStage | 
       document.body.classList.add('character-stage');
       resize();
       const first = characters[0];
-      if (first) stage.select(first.slot);
+      if (first) stage.selectByName(first.name);
       // On a phone held upright the plates grow to the screen's width: the four buttons need 280 original pixels.
       plates = await openDocument('char_sel_main', model, { parent: document.body, sceneWidth: () => 280 });
       if (characterStage !== stage) { plates.close(); plates = null; return; }
       plates.host.id = 'stagePlates';
+      // Fit translated button labels (e.g. VI "Thực đơn") inside their plate widths on all screen sizes.
+      addWebStyle(plates, `#panel .btn, #panel button, #panel [data-event-click] { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-sizing: border-box; }`);
       // The desktop's CharSelMainWin lays the bar out across the window (its #panel spans it; Connect and Delete anchor
       // to the right edge): here the panel gets the window's width.
       const panel = plates.$('#panel');
@@ -1794,6 +1823,7 @@ function openCharacterStage(characters: CharacterListEntry[]): CharacterStage | 
         height: 'auto',
       });
       refreshPlates();
+      fitStagePlateButtons(plates);
     })
     .catch((error: unknown) => {
       console.warn('The character stage could not load; the plain list stays.', error);
@@ -1807,14 +1837,28 @@ let stageClose: (() => void) | null = null;
 /** The window's buttons follow the list (after a create or a delete). */
 let stageRefresh: (() => void) | null = null;
 
+function fitStagePlateButtons(plates: RmlDocument | null): void {
+  const panel = plates?.$('#panel');
+  if (!panel) return;
+  for (const btn of panel.querySelectorAll<HTMLElement>('.btn, button, #btn_create, #btn_connect, #btn_delete, #btn_menu')) {
+    btn.style.fontSize = '';
+    const maxW = Math.max(0, btn.clientWidth - 8);
+    if (maxW <= 0 || btn.scrollWidth <= btn.clientWidth) continue;
+    const base = parseFloat(window.getComputedStyle(btn).fontSize) || 12;
+    const ratio = maxW / Math.max(1, btn.scrollWidth);
+    const next = Math.max(7, Math.floor(base * ratio * 10) / 10);
+    btn.style.fontSize = `${next}px`;
+  }
+}
+
 // Enter on the character choice enters with the picked character (the desktop's CharacterScene).
 window.addEventListener('keydown', (event) => {
   if (isImeComposing(event) || event.key !== 'Enter' || !characterStage || ui.characters.hidden) return;
   if (isTyping(event)) return;
-  const slot = characterStage.selectedSlot;
-  if (slot === null) return;
+  const btn = characterButtonByName(characterStage.selectedName, characterStage.selectedSlot);
+  if (!btn) return;
   event.preventDefault();
-  characterButton(slot)?.click();
+  btn.click();
 });
 
 /**

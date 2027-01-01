@@ -136,6 +136,8 @@ public sealed class HubFeatureGate : IHubFeatureGate
         "autoplay_human_loop",
         "autoplay_human_loop_referral",
         "autoplay_human_loop_tester",
+        "crosshostarena",
+        "crossHostArena",
     };
 
     /// <summary>Section name in <c>hnmo-state.json</c> holding disable-only host and per-realm feature pauses.</summary>

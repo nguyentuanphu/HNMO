@@ -22,10 +22,11 @@ import { setWordFilter, wordFilterOn } from '../game/chatExtras.js';
 import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
 import { DEFAULT_CLASSIC_PLUS15_ENABLED, resolveClassicPlus15Effect } from './uxTransmogDropAndClassic15.js';
 import {
-  applyQuality, BATTERY_SAVER, DEFAULT_QUALITY, FPS_CAPS, HUD_MODES, isBatterySaver, isLowSpec, isPerformanceMode,
+  applyQuality, availableHdVisualsTiers, BATTERY_SAVER, DEFAULT_QUALITY, FPS_CAPS, HD_VISUALS_TIERS, HUD_MODES, isBatterySaver, isLowSpec, isPerformanceMode,
   LOW_SPEC, PERFORMANCE_MODE, refreshQuality, RENDER_SCALES, setWakeLockEnabled, VIEW_DISTANCES,
   type HudMode, type QualitySettings, type QualityTarget,
 } from '../render/quality.js';
+import { getHdVisualsTierOptions, type HdVisualsTier } from './hdVisualsProfile.js';
 import { currentLanguage } from '../i18n.js';
 import {
   canPromptInstall, iosInstallInstructions, isIosSafari, isServiceWorkerSupported,
@@ -47,6 +48,7 @@ const VIEW_DISTANCE_LABELS_VI = ['Gần', 'Vừa', 'Xa'];
 /** The HNMO view distance dropdown's id among the window's dropdowns (the desktop's go up to 8). */
 const VIEW_DISTANCE_DROPDOWN = 100;
 const TEXTURE_QUALITY_DROPDOWN = 102;
+const HD_VISUALS_DROPDOWN = 105;
 const HUD_MODE_DROPDOWN = 103;
 const HUD_MODE_LABELS = ['Auto', 'Touch', 'Mouse & keyboard'];
 const HUD_MODE_LABELS_VI = ['Tự động', 'Cảm ứng', 'Chuột & bàn phím'];
@@ -133,6 +135,7 @@ export function loadSettings(): GameSettings {
       hideOtherPlayers: typeof q.hideOtherPlayers === 'boolean' ? q.hideOtherPlayers : DEFAULT_QUALITY.hideOtherPlayers,
       hideWingsPets: typeof q.hideWingsPets === 'boolean' ? q.hideWingsPets : DEFAULT_QUALITY.hideWingsPets,
       reducedEffects: typeof q.reducedEffects === 'boolean' ? q.reducedEffects : DEFAULT_QUALITY.reducedEffects,
+      hdVisuals: pick(HD_VISUALS_TIERS, q.hdVisuals, DEFAULT_QUALITY.hdVisuals),
     };
     settings.textSize = pick([0, 1, 2], saved.textSize, 1);
     settings.uiSize = pick(UI_SIZES, saved.uiSize, 100);
@@ -267,12 +270,13 @@ export class SettingsWindow {
     lowSpec?: HTMLDivElement; batterySaver?: HTMLDivElement; wakeLock?: HTMLDivElement; plainScreens?: HTMLDivElement; perfMode?: HTMLDivElement; hidePlayers?: HTMLDivElement; hideWingsPets?: HTMLDivElement; reducedEffects?: HTMLDivElement; mapWeather?: HTMLDivElement; classicPlus15?: HTMLDivElement; classicPlus15Row?: HTMLDivElement; groundNames?: HTMLDivElement; cameraLock?: HTMLDivElement;
     mute?: HTMLDivElement; viewValue?: HTMLDivElement; viewList?: HTMLDivElement; viewOptions: HTMLDivElement[];
     texValue?: HTMLDivElement; texList?: HTMLDivElement; texOptions: HTMLDivElement[];
+    hdValue?: HTMLDivElement; hdList?: HTMLDivElement; hdOptions: HTMLDivElement[]; hdTiers: HdVisualsTier[];
     hudValue?: HTMLDivElement; hudList?: HTMLDivElement; hudOptions: HTMLDivElement[];
     textValue?: HTMLDivElement; textList?: HTMLDivElement; textOptions: HTMLDivElement[]; wordFilter?: HTMLDivElement;
     switchCharRow?: HTMLDivElement; switchServerRow?: HTMLDivElement; installAppRow?: HTMLDivElement;
     testSpeedRow?: HTMLDivElement; testSpeedValue?: HTMLDivElement; testSpeedList?: HTMLDivElement; testSpeedOptions: HTMLDivElement[];
     fastClickRow?: HTMLDivElement; fastClickBox?: HTMLDivElement;
-  } = { viewOptions: [], texOptions: [], hudOptions: [], textOptions: [], testSpeedOptions: [] };
+  } = { viewOptions: [], texOptions: [], hdOptions: [], hdTiers: ['classic'], hudOptions: [], textOptions: [], testSpeedOptions: [] };
   private toastEl: HTMLDivElement | null = null;
   private toastTimer = 0;
   private stopRealmFeatures: (() => void) | null = null;
@@ -496,6 +500,8 @@ export class SettingsWindow {
       this.settings.textureQuality = TEXTURE_QUALITY_VALUES[index];
       saveSettings(this.settings);
       this.actions.textureQualityChanged?.(this.settings.textureQuality);
+    } else if (id === HD_VISUALS_DROPDOWN && index >= 0 && index < this.extras.hdTiers.length) {
+      this.setQuality({ hdVisuals: this.extras.hdTiers[index] });
     } else if (id === HUD_MODE_DROPDOWN && index >= 0 && index < HUD_MODES.length) {
       this.settings.hudMode = HUD_MODES[index];
       saveSettings(this.settings);
@@ -724,6 +730,47 @@ export class SettingsWindow {
       const tex = this.dropdownRow(viGfx ? 'Chất lượng kết cấu' : 'Texture quality', TEXTURE_QUALITY_DROPDOWN, viGfx ? TEXTURE_QUALITY_LABELS_VI : TEXTURE_QUALITY_LABELS);
       tex.row.id = 'hnmo_texture_quality';
       row.after(tex.row);
+      const allowedHdTiers = availableHdVisualsTiers(this.target.renderer);
+      const allHdOptions = getHdVisualsTierOptions(viGfx ? 'vi' : 'en');
+      const hdLabels = allowedHdTiers.map((tier) => allHdOptions.find((o) => o.value === tier)?.label ?? tier);
+      const hdRow = this.dropdownRow(viGfx ? 'Đồ họa (Classic / HD)' : 'Visual preset', HD_VISUALS_DROPDOWN, hdLabels);
+      hdRow.row.id = 'hnmo_hd_visuals';
+      const hdLabel = hdRow.row.querySelector<HTMLElement>('.option-row-label');
+      if (hdLabel) hdLabel.id = 'hnmo_hd_visuals_label';
+      hdRow.value.setAttribute('role', 'combobox');
+      hdRow.value.setAttribute('tabindex', '0');
+      hdRow.value.setAttribute('aria-haspopup', 'listbox');
+      hdRow.value.setAttribute('aria-controls', 'hnmo_hd_visuals_list');
+      hdRow.value.setAttribute('aria-labelledby', 'hnmo_hd_visuals_label');
+      hdRow.value.setAttribute('aria-expanded', 'false');
+      hdRow.list.id = 'hnmo_hd_visuals_list';
+      hdRow.list.setAttribute('role', 'listbox');
+      hdRow.list.setAttribute('aria-labelledby', 'hnmo_hd_visuals_label');
+      hdRow.options.forEach((opt, idx) => {
+        opt.id = `hnmo_hd_visuals_opt_${idx}`;
+        opt.setAttribute('role', 'option');
+        opt.setAttribute('tabindex', '-1');
+      });
+      hdRow.value.addEventListener('keydown', (event) => {
+        const isOpen = this.model.open_dropdown === HD_VISUALS_DROPDOWN;
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          this.model.open_dropdown = isOpen ? -1 : HD_VISUALS_DROPDOWN;
+          this.update();
+        } else if (event.key === 'Escape' && isOpen) {
+          event.preventDefault();
+          event.stopPropagation();
+          this.model.open_dropdown = -1;
+          this.update();
+        } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault();
+          const curIdx = Math.max(0, this.extras.hdTiers.indexOf(this.settings.quality.hdVisuals));
+          const nextIdx = (curIdx + (event.key === 'ArrowDown' ? 1 : -1) + this.extras.hdTiers.length) % this.extras.hdTiers.length;
+          this.choose(HD_VISUALS_DROPDOWN, nextIdx);
+          this.update();
+        }
+      });
+      tex.row.after(hdRow.row);
       // The performance report (Ctrl+Shift+P too): records 15 seconds and shows what the frames cost.
       if (this.actions.performanceReport) {
         const report = document.createElement('div');
@@ -746,6 +793,7 @@ export class SettingsWindow {
         hideWingsPets: hideWingsPets.box, reducedEffects: reducedEffects.box, mapWeather: mapWeather.box, classicPlus15: classicPlus15.box, classicPlus15Row: classicPlus15.row, groundNames: groundNames.box,
         viewValue: value, viewList: list, viewOptions: options,
         texValue: tex.value, texList: tex.list, texOptions: tex.options,
+        hdValue: hdRow.value, hdList: hdRow.list, hdOptions: hdRow.options, hdTiers: allowedHdTiers,
       };
     }
     const display = panels[0];
@@ -945,7 +993,7 @@ export class SettingsWindow {
   }
 
   private refreshExtras(): void {
-    const { lowSpec, batterySaver, wakeLock, mute, viewValue, viewList, viewOptions, texValue, texList, texOptions, hudValue, hudList, hudOptions, textValue, textList, textOptions, switchCharRow, switchServerRow, installAppRow } = this.extras;
+    const { lowSpec, batterySaver, wakeLock, mute, viewValue, viewList, viewOptions, texValue, texList, texOptions, hdValue, hdList, hdOptions, hdTiers, hudValue, hudList, hudOptions, textValue, textList, textOptions, switchCharRow, switchServerRow, installAppRow } = this.extras;
     this.extras.wordFilter?.classList.toggle('checked', wordFilterOn());
     const inWorld = this.actions.canSwitchSession?.() ?? false;
     if (switchCharRow) switchCharRow.style.display = inWorld ? '' : 'none';
@@ -1009,6 +1057,19 @@ export class SettingsWindow {
     if (texValue) texValue.textContent = (vi ? TEXTURE_QUALITY_LABELS_VI : TEXTURE_QUALITY_LABELS)[texIndex] ?? '';
     texList?.classList.toggle('hidden', this.model.open_dropdown !== TEXTURE_QUALITY_DROPDOWN);
     texOptions.forEach((option, i) => option.classList.toggle('selected', i === texIndex));
+    const hdOpts = getHdVisualsTierOptions(vi ? 'vi' : 'en');
+    const hdIndex = Math.max(0, hdTiers.indexOf(q.hdVisuals));
+    const activeHdTier = hdTiers[hdIndex] ?? 'classic';
+    if (hdValue) {
+      hdValue.textContent = hdOpts.find((o) => o.value === activeHdTier)?.label ?? activeHdTier;
+      hdValue.setAttribute('aria-expanded', String(this.model.open_dropdown === HD_VISUALS_DROPDOWN));
+      hdValue.setAttribute('aria-activedescendant', `hnmo_hd_visuals_opt_${hdIndex}`);
+    }
+    hdList?.classList.toggle('hidden', this.model.open_dropdown !== HD_VISUALS_DROPDOWN);
+    hdOptions.forEach((option, i) => {
+      option.classList.toggle('selected', i === hdIndex);
+      option.setAttribute('aria-selected', String(i === hdIndex));
+    });
   }
 
   // The volume bars: press or drag along a bar, or turn the wheel over it (COptionWindow::RmlGaugeEvent:

@@ -1005,8 +1005,34 @@ public sealed class HostBrandSettings
     /// <summary>Fallback host name shown before a host configures its own name.</summary>
     public const string DefaultName = "HenryN Mu Online";
 
-    /// <summary>Maximum allowed host brand name length.</summary>
+    /// <summary>Minimum allowed custom server name length.</summary>
+    public const int MinCustomNameLength = 3;
+
+    /// <summary>Maximum allowed custom server name length for new server names.</summary>
+    public const int MaxCustomNameLength = 40;
+
+    /// <summary>Maximum allowed host brand name length (including legacy saved names).</summary>
     public const int MaxNameLength = 60;
+
+    /// <summary>Normalizes whitespace in a candidate server name.</summary>
+    /// <param name="rawName">The raw server name input.</param>
+    /// <returns>The normalized server name with collapsed whitespace.</returns>
+    public static string NormalizeServerName(string? rawName) =>
+        string.Join(' ', (rawName ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+    /// <summary>
+    /// Returns <c>true</c> when <paramref name="rawName"/> is blank or matches one of the built-in
+    /// default server names (<c>"HenryN Mu Online"</c> or <c>"HNMO"</c>).
+    /// </summary>
+    /// <param name="rawName">The candidate server name.</param>
+    /// <returns><c>true</c> if the name is blank or a default placeholder.</returns>
+    public static bool IsDefaultServerName(string? rawName)
+    {
+        var normalized = NormalizeServerName(rawName);
+        return normalized.Length == 0
+            || string.Equals(normalized, DefaultName, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, "HNMO", StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <summary>Maximum allowed short description length.</summary>
     public const int MaxDescriptionLength = 200;
@@ -1024,7 +1050,7 @@ public sealed class HostBrandSettings
     public const string DisclaimerEn = "HNMO Developments only develops the software; this server is run by its host.";
 
     /// <summary>Permanent unhideable software developer disclaimer (Vietnamese).</summary>
-    public const string DisclaimerVi = "HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ server vận hành.";
+    public const string DisclaimerVi = "HNMO Developments chỉ phát triển phần mềm; server này do chủ server vận hành.";
 
     /// <summary>Gets or sets the public server name shared across all surfaces and realms.</summary>
     public string Name { get; set; } = string.Empty;

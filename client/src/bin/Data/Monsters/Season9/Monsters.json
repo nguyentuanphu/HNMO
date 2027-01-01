@@ -2,7 +2,7 @@
   "formatVersion": 2,
   "monsters": [
     {
-      "name": {"en": "Captain Slough", "de": "Hauptmann Slough", "vi": "Đội trưởng Slough", "zh-CN": "斯劳队长"},
+      "name": {"en": "Captain Slough", "vi": "Đội trưởng Slough"},
       "kind": "npc",
       "model": "MONSTER_MODEL_S9_CAPTAIN_SLOUGH",
       "numbers": [
@@ -10,7 +10,7 @@
       ]
     },
     {
-      "name": {"en": "Deruvish", "zh-CN": "德鲁维什"},
+      "name": {"en": "Deruvish"},
       "kind": "npc",
       "model": "MONSTER_MODEL_S9_DERUVISH",
       "numbers": [
@@ -18,7 +18,7 @@
       ]
     },
     {
-      "name": {"en": "Element Master Adniel", "de": "Elementarmeister Adniel", "vi": "Bậc thầy Nguyên tố Adniel", "zh-CN": "元素大师阿德尼尔"},
+      "name": {"en": "Element Master Adniel", "vi": "Bậc thầy Nguyên tố Adniel"},
       "kind": "npc",
       "model": "MONSTER_MODEL_S9_ADNIEL",
       "numbers": [
@@ -26,7 +26,7 @@
       ]
     },
     {
-      "name": {"en": "Jin", "zh-CN": "金"},
+      "name": {"en": "Jin"},
       "kind": "npc",
       "model": "MONSTER_MODEL_S9_JIN",
       "numbers": [
@@ -34,7 +34,7 @@
       ]
     },
     {
-      "name": {"en": "Sir Lesnar", "vi": "Ngài Lesnar", "zh-CN": "莱斯纳爵士"},
+      "name": {"en": "Sir Lesnar", "vi": "Ngài Lesnar"},
       "kind": "npc",
       "model": "MONSTER_MODEL_S9_SIR_LESNAR",
       "numbers": [
@@ -42,7 +42,7 @@
       ]
     },
     {
-      "name": {"en": "Devil Fairy", "de": "Teufelsfee", "vi": "Tiểu Quỷ Tiên", "zh-CN": "恶魔妖精"},
+      "name": {"en": "Devil Fairy", "vi": "Tiểu Quỷ Tiên"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_DEVIL_FAIRY",
       "soundSet": "S9 Devil Fairy",
@@ -51,7 +51,7 @@
       ]
     },
     {
-      "name": {"en": "Elemental Beast", "de": "Elementarbestie", "vi": "Quái thú Nguyên tố", "zh-CN": "元素兽"},
+      "name": {"en": "Elemental Beast", "vi": "Quái thú Nguyên tố"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_ELEMENTAL_BEAST",
       "soundSet": "S9 Elemental Beast",
@@ -60,7 +60,7 @@
       ]
     },
     {
-      "name": {"en": "Elemental Knight", "de": "Elementarritter", "vi": "Hiệp sĩ Nguyên tố", "zh-CN": "元素骑士"},
+      "name": {"en": "Elemental Knight", "vi": "Hiệp sĩ Nguyên tố"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_ELEMENTAL_KNIGHT",
       "soundSet": "S9 Elemental Knight",
@@ -69,7 +69,7 @@
       ]
     },
     {
-      "name": {"en": "Ubaid Devil Fairy", "de": "Ubaid-Teufelsfee", "vi": "Tiểu Quỷ Tiên Ubaid", "zh-CN": "乌拜德恶魔妖精"},
+      "name": {"en": "Ubaid Devil Fairy", "vi": "Tiểu Quỷ Tiên Ubaid"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_UBAID_DEVIL_FAIRY",
       "soundSet": "S9 Ubaid Devil Fairy",
@@ -78,7 +78,7 @@
       ]
     },
     {
-      "name": {"en": "Ubaid Elemental Beast", "de": "Ubaid-Elementarbestie", "vi": "Quái thú Nguyên tố Ubaid", "zh-CN": "乌拜德元素兽"},
+      "name": {"en": "Ubaid Elemental Beast", "vi": "Quái thú Nguyên tố Ubaid"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_UBAID_ELEMENTAL_BEAST",
       "soundSet": "S9 Ubaid Elemental Beast",
@@ -87,7 +87,7 @@
       ]
     },
     {
-      "name": {"en": "Ubaid Elemental Knight", "de": "Ubaid-Elementarritter", "vi": "Hiệp sĩ Nguyên tố Ubaid", "zh-CN": "乌拜德元素骑士"},
+      "name": {"en": "Ubaid Elemental Knight", "vi": "Hiệp sĩ Nguyên tố Ubaid"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_UBAID_ELEMENTAL_KNIGHT",
       "soundSet": "S9 Ubaid Elemental Knight",
@@ -96,7 +96,7 @@
       ]
     },
     {
-      "name": {"en": "Undine", "zh-CN": "温蒂妮"},
+      "name": {"en": "Undine"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_UNDINE",
       "soundSet": "S9 Undine",
@@ -105,7 +105,7 @@
       ]
     },
     {
-      "name": {"en": "Salamander", "zh-CN": "火蜥蜴"},
+      "name": {"en": "Salamander"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_SALAMANDER",
       "soundSet": "S9 Salamander",
@@ -114,7 +114,7 @@
       ]
     },
     {
-      "name": {"en": "Sylphid", "de": "Sylphide", "zh-CN": "风精灵"},
+      "name": {"en": "Sylphid"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_SYLPHID",
       "soundSet": "S9 Sylphid",
@@ -123,7 +123,7 @@
       ]
     },
     {
-      "name": {"en": "Gnome", "de": "Gnom", "zh-CN": "地精"},
+      "name": {"en": "Gnome"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_GNOME",
       "soundSet": "S9 Gnome",
@@ -132,7 +132,7 @@
       ]
     },
     {
-      "name": {"en": "Hellraiser", "de": "Höllenerwecker", "zh-CN": "地狱使者"},
+      "name": {"en": "Hellraiser"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_HELLRAISER",
       "soundSet": "S9 Hellraiser",
@@ -141,7 +141,7 @@
       ]
     },
     {
-      "name": {"en": "Fire Tower", "de": "Feuerturm", "vi": "Tháp Lửa", "zh-CN": "火焰之塔"},
+      "name": {"en": "Fire Tower", "vi": "Tháp Lửa"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_FIRE_TOWER",
       "soundSet": "S9 Arca Obelisk",
@@ -150,7 +150,7 @@
       ]
     },
     {
-      "name": {"en": "Water Tower", "de": "Wasserturm", "vi": "Tháp Nước", "zh-CN": "水之塔"},
+      "name": {"en": "Water Tower", "vi": "Tháp Nước"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_WATER_TOWER",
       "soundSet": "S9 Arca Obelisk",
@@ -159,7 +159,7 @@
       ]
     },
     {
-      "name": {"en": "Earth Tower", "de": "Erdturm", "vi": "Tháp Đất", "zh-CN": "大地之塔"},
+      "name": {"en": "Earth Tower", "vi": "Tháp Đất"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_EARTH_TOWER",
       "soundSet": "S9 Arca Obelisk",
@@ -168,7 +168,7 @@
       ]
     },
     {
-      "name": {"en": "Wind Tower", "de": "Windturm", "vi": "Tháp Gió", "zh-CN": "风之塔"},
+      "name": {"en": "Wind Tower", "vi": "Tháp Gió"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_WIND_TOWER",
       "soundSet": "S9 Arca Obelisk",
@@ -177,7 +177,7 @@
       ]
     },
     {
-      "name": {"en": "Darkness Tower", "de": "Dunkelheitsturm", "vi": "Tháp Bóng tối", "zh-CN": "黑暗之塔"},
+      "name": {"en": "Darkness Tower", "vi": "Tháp Bóng tối"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_DARKNESS_TOWER",
       "soundSet": "S9 Arca Obelisk",
@@ -186,7 +186,7 @@
       ]
     },
     {
-      "name": {"en": "Arca Barrier", "de": "Arca-Barriere", "vi": "Rào chắn Arca", "zh-CN": "阿尔卡屏障"},
+      "name": {"en": "Arca Barrier", "vi": "Rào chắn Arca"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_ARCA_BARRIER",
       "numbers": [
@@ -194,7 +194,7 @@
       ]
     },
     {
-      "name": {"en": "Jin", "zh-CN": "金"},
+      "name": {"en": "Jin"},
       "kind": "npc",
       "model": "MONSTER_MODEL_S9_JIN",
       "numbers": [
@@ -202,7 +202,7 @@
       ]
     },
     {
-      "name": {"en": "Debenter Devil Fairy", "de": "Debenter-Teufelsfee", "vi": "Tiểu Quỷ Tiên Debenter", "zh-CN": "德本特恶魔妖精"},
+      "name": {"en": "Debenter Devil Fairy", "vi": "Tiểu Quỷ Tiên Debenter"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_DEBENTER_DEVIL_FAIRY",
       "numbers": [
@@ -210,7 +210,7 @@
       ]
     },
     {
-      "name": {"en": "Debenter Elemental Beast", "de": "Debenter-Elementarbestie", "vi": "Quái thú Nguyên tố Debenter", "zh-CN": "德本特元素兽"},
+      "name": {"en": "Debenter Elemental Beast", "vi": "Quái thú Nguyên tố Debenter"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_DEBENTER_ELEMENTAL_BEAST",
       "numbers": [
@@ -218,7 +218,7 @@
       ]
     },
     {
-      "name": {"en": "Debenter Elemental Knight", "de": "Debenter-Elementarritter", "vi": "Hiệp sĩ Nguyên tố Debenter", "zh-CN": "德本特元素骑士"},
+      "name": {"en": "Debenter Elemental Knight", "vi": "Hiệp sĩ Nguyên tố Debenter"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_DEBENTER_ELEMENTAL_KNIGHT",
       "numbers": [
@@ -226,7 +226,7 @@
       ]
     },
     {
-      "name": {"en": "Sellihoden", "zh-CN": "塞利霍登"},
+      "name": {"en": "Sellihoden"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_SELLIHODEN",
       "numbers": [
@@ -234,7 +234,7 @@
       ]
     },
     {
-      "name": {"en": "Ukanva", "zh-CN": "乌坎瓦"},
+      "name": {"en": "Ukanva"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_UKANVA",
       "numbers": [
@@ -242,7 +242,7 @@
       ]
     },
     {
-      "name": {"en": "Silla", "zh-CN": "希拉"},
+      "name": {"en": "Silla"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_SILLA",
       "numbers": [
@@ -250,7 +250,7 @@
       ]
     },
     {
-      "name": {"en": "Normus", "zh-CN": "诺穆斯"},
+      "name": {"en": "Normus"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_NORMUS",
       "numbers": [
@@ -258,7 +258,7 @@
       ]
     },
     {
-      "name": {"en": "Muff", "zh-CN": "穆夫"},
+      "name": {"en": "Muff"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_MUFF",
       "numbers": [
@@ -266,7 +266,7 @@
       ]
     },
     {
-      "name": {"en": "[GM] Romeu", "zh-CN": "[GM] 罗梅乌"},
+      "name": {"en": "[GM] Romeu"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_GM_HELPER",
       "numbers": [
@@ -274,7 +274,7 @@
       ]
     },
     {
-      "name": {"en": "[VM] Nox", "zh-CN": "[VM] 诺克斯"},
+      "name": {"en": "[VM] Nox"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_GM_HELPER",
       "numbers": [
@@ -282,7 +282,7 @@
       ]
     },
     {
-      "name": {"en": "[VM] Redd", "zh-CN": "[VM] 雷德"},
+      "name": {"en": "[VM] Redd"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_GM_HELPER",
       "numbers": [
@@ -290,7 +290,7 @@
       ]
     },
     {
-      "name": {"en": "[EVM] Iza", "zh-CN": "[EVM] 伊莎"},
+      "name": {"en": "[EVM] Iza"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_GM_HELPER",
       "numbers": [
@@ -298,7 +298,7 @@
       ]
     },
     {
-      "name": {"en": "[VM] Hail", "zh-CN": "[VM] 黑尔"},
+      "name": {"en": "[VM] Hail"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_GM_HELPER",
       "numbers": [
@@ -306,7 +306,7 @@
       ]
     },
     {
-      "name": {"en": "[VM] Fast", "zh-CN": "[VM] 法斯特"},
+      "name": {"en": "[VM] Fast"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_GM_HELPER",
       "numbers": [
@@ -314,7 +314,7 @@
       ]
     },
     {
-      "name": {"en": "[GM] Ceth", "zh-CN": "[GM] 塞斯"},
+      "name": {"en": "[GM] Ceth"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_GM_HELPER",
       "numbers": [
@@ -322,7 +322,7 @@
       ]
     },
     {
-      "name": {"en": "Cursed Fire Tower", "de": "Verfluchter Feuerturm", "vi": "Tháp Lửa Bị Nguyền Rủa", "zh-CN": "被诅咒的火焰之塔"},
+      "name": {"en": "Cursed Fire Tower", "vi": "Tháp Lửa Bị Nguyền Rủa"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_FIRE_TOWER",
       "soundSet": "S9 Arca Obelisk",
@@ -331,7 +331,7 @@
       ]
     },
     {
-      "name": {"en": "Cursed Water Tower", "de": "Verfluchter Wasserturm", "vi": "Tháp Nước Bị Nguyền Rủa", "zh-CN": "被诅咒的水之塔"},
+      "name": {"en": "Cursed Water Tower", "vi": "Tháp Nước Bị Nguyền Rủa"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_WATER_TOWER",
       "soundSet": "S9 Arca Obelisk",
@@ -340,7 +340,7 @@
       ]
     },
     {
-      "name": {"en": "Cursed Earth Tower", "de": "Verfluchter Erdturm", "vi": "Tháp Đất Bị Nguyền Rủa", "zh-CN": "被诅咒的大地之塔"},
+      "name": {"en": "Cursed Earth Tower", "vi": "Tháp Đất Bị Nguyền Rủa"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_EARTH_TOWER",
       "soundSet": "S9 Arca Obelisk",
@@ -349,7 +349,7 @@
       ]
     },
     {
-      "name": {"en": "Cursed Wind Tower", "de": "Verfluchter Windturm", "vi": "Tháp Gió Bị Nguyền Rủa", "zh-CN": "被诅咒的风之塔"},
+      "name": {"en": "Cursed Wind Tower", "vi": "Tháp Gió Bị Nguyền Rủa"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_WIND_TOWER",
       "soundSet": "S9 Arca Obelisk",
@@ -358,7 +358,7 @@
       ]
     },
     {
-      "name": {"en": "Cursed Darkness Tower", "de": "Verfluchter Dunkelheitsturm", "vi": "Tháp Bóng Tối Bị Nguyền Rủa", "zh-CN": "被诅咒的黑暗之塔"},
+      "name": {"en": "Cursed Darkness Tower", "vi": "Tháp Bóng Tối Bị Nguyền Rủa"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_DARKNESS_TOWER",
       "soundSet": "S9 Arca Obelisk",
@@ -367,7 +367,7 @@
       ]
     },
     {
-      "name": {"en": "Cursed Undine", "de": "Verfluchte Undine", "vi": "Undine Bị Nguyền Rủa", "zh-CN": "被诅咒的温蒂妮"},
+      "name": {"en": "Cursed Undine", "vi": "Undine Bị Nguyền Rủa"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_UNDINE",
       "soundSet": "S9 Undine",
@@ -376,7 +376,7 @@
       ]
     },
     {
-      "name": {"en": "Cursed Salamander", "de": "Verfluchter Salamander", "vi": "Salamander Bị Nguyền Rủa", "zh-CN": "被诅咒的火蜥蜴"},
+      "name": {"en": "Cursed Salamander", "vi": "Salamander Bị Nguyền Rủa"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_SALAMANDER",
       "soundSet": "S9 Salamander",
@@ -385,7 +385,7 @@
       ]
     },
     {
-      "name": {"en": "Cursed Sylphid", "de": "Verfluchte Sylphide", "vi": "Sylphid Bị Nguyền Rủa", "zh-CN": "被诅咒的风精灵"},
+      "name": {"en": "Cursed Sylphid", "vi": "Sylphid Bị Nguyền Rủa"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_SYLPHID",
       "soundSet": "S9 Sylphid",
@@ -394,7 +394,7 @@
       ]
     },
     {
-      "name": {"en": "Cursed Gnome", "de": "Verfluchter Gnom", "vi": "Gnome Bị Nguyền Rủa", "zh-CN": "被诅咒的地精"},
+      "name": {"en": "Cursed Gnome", "vi": "Gnome Bị Nguyền Rủa"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_GNOME",
       "soundSet": "S9 Gnome",
@@ -403,7 +403,7 @@
       ]
     },
     {
-      "name": {"en": "Cursed Hellraiser", "de": "Verfluchter Höllenerwecker", "vi": "Hellraiser Bị Nguyền Rủa", "zh-CN": "被诅咒的地狱使者"},
+      "name": {"en": "Cursed Hellraiser", "vi": "Hellraiser Bị Nguyền Rủa"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_HELLRAISER",
       "soundSet": "S9 Hellraiser",
@@ -412,7 +412,7 @@
       ]
     },
     {
-      "name": {"en": "Cursed Sellihoden", "de": "Verfluchter Sellihoden", "vi": "Sellihoden Bị Nguyền Rủa", "zh-CN": "被诅咒的塞利霍登"},
+      "name": {"en": "Cursed Sellihoden", "vi": "Sellihoden Bị Nguyền Rủa"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_SELLIHODEN",
       "numbers": [
@@ -420,7 +420,7 @@
       ]
     },
     {
-      "name": {"en": "Cursed Ukanva", "de": "Verfluchter Ukanva", "vi": "Ukanva Bị Nguyền Rủa", "zh-CN": "被诅咒的乌坎瓦"},
+      "name": {"en": "Cursed Ukanva", "vi": "Ukanva Bị Nguyền Rủa"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_UKANVA",
       "numbers": [
@@ -428,7 +428,7 @@
       ]
     },
     {
-      "name": {"en": "Cursed Silla", "de": "Verfluchte Silla", "vi": "Silla Bị Nguyền Rủa", "zh-CN": "被诅咒的希拉"},
+      "name": {"en": "Cursed Silla", "vi": "Silla Bị Nguyền Rủa"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_SILLA",
       "numbers": [
@@ -436,7 +436,7 @@
       ]
     },
     {
-      "name": {"en": "Cursed Normus", "de": "Verfluchter Normus", "vi": "Normus Bị Nguyền Rủa", "zh-CN": "被诅咒的诺穆斯"},
+      "name": {"en": "Cursed Normus", "vi": "Normus Bị Nguyền Rủa"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_NORMUS",
       "numbers": [
@@ -444,7 +444,7 @@
       ]
     },
     {
-      "name": {"en": "Cursed Muff", "de": "Verfluchter Muff", "vi": "Muff Bị Nguyền Rủa", "zh-CN": "被诅咒的穆夫"},
+      "name": {"en": "Cursed Muff", "vi": "Muff Bị Nguyền Rủa"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_MUFF",
       "numbers": [
@@ -452,7 +452,7 @@
       ]
     },
     {
-      "name": {"en": "Mait", "zh-CN": "迈特"},
+      "name": {"en": "Mait"},
       "kind": "npc",
       "model": "MONSTER_MODEL_S9_MAIT",
       "numbers": [
@@ -460,7 +460,7 @@
       ]
     },
     {
-      "name": {"en": "Chaos Castle 8 Warrior", "de": "Chaosburg 8", "vi": "Hỗn Nguyên Lâu 8", "zh-CN": "赤色要塞 8"},
+      "name": {"en": "Chaos Castle 8 Warrior", "vi": "Hỗn Nguyên Lâu 8"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_CHAOS_CASTLE_8_WARRIOR",
       "numbers": [
@@ -468,7 +468,7 @@
       ]
     },
     {
-      "name": {"en": "Chaos Castle 8 Ranger", "de": "Chaosburg 8", "vi": "Hỗn Nguyên Lâu 8", "zh-CN": "赤色要塞 8"},
+      "name": {"en": "Chaos Castle 8 Ranger", "vi": "Hỗn Nguyên Lâu 8"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_CHAOS_CASTLE_8_RANGER",
       "numbers": [
@@ -476,7 +476,7 @@
       ]
     },
     {
-      "name": {"en": "Green Snake", "de": "Grüne Schlange", "vi": "Rắn Xanh Lá", "zh-CN": "绿蛇"},
+      "name": {"en": "Green Snake", "vi": "Rắn Xanh Lá"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_SNAKE_GREEN",
       "numbers": [
@@ -484,7 +484,7 @@
       ]
     },
     {
-      "name": {"en": "Yellow Snake", "de": "Gelbe Schlange", "vi": "Rắn Vàng", "zh-CN": "黄蛇"},
+      "name": {"en": "Yellow Snake", "vi": "Rắn Vàng"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_SNAKE_YELLOW",
       "numbers": [
@@ -492,7 +492,7 @@
       ]
     },
     {
-      "name": {"en": "Purple Snake", "de": "Violette Schlange", "vi": "Rắn Tím", "zh-CN": "紫蛇"},
+      "name": {"en": "Purple Snake", "vi": "Rắn Tím"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_SNAKE_PURPLE",
       "numbers": [
@@ -500,7 +500,7 @@
       ]
     },
     {
-      "name": {"en": "Red Snake", "de": "Rote Schlange", "vi": "Rắn Đỏ", "zh-CN": "红蛇"},
+      "name": {"en": "Red Snake", "vi": "Rắn Đỏ"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_SNAKE_RED",
       "numbers": [
@@ -508,7 +508,7 @@
       ]
     },
     {
-      "name": {"en": "Private Store Bulletin Board", "de": "Privatladen-Anschlagtafel", "vi": "Bảng Tin Cửa Hàng Cá Nhân", "zh-CN": "个人商店公告栏"},
+      "name": {"en": "Private Store Bulletin Board", "vi": "Bảng Tin Cửa Hàng Cá Nhân"},
       "kind": "npc",
       "model": "MONSTER_MODEL_S9_PERSONAL_SHOP_BOARD",
       "numbers": [
@@ -516,7 +516,7 @@
       ]
     },
     {
-      "name": {"en": "Ellin", "zh-CN": "艾琳"},
+      "name": {"en": "Ellin"},
       "kind": "npc",
       "model": "MONSTER_MODEL_S9_ELLIN",
       "numbers": [
@@ -524,7 +524,7 @@
       ]
     },
     {
-      "name": {"en": "Uruk Devil Fairy", "de": "Uruk-Teufelsfee", "vi": "Tiểu Quỷ Tiên Uruk", "zh-CN": "乌鲁克恶魔妖精"},
+      "name": {"en": "Uruk Devil Fairy", "vi": "Tiểu Quỷ Tiên Uruk"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_URUK_DEVIL_FAIRY",
       "soundSet": "S9 Uruk Devil Fairy",
@@ -533,7 +533,7 @@
       ]
     },
     {
-      "name": {"en": "Uruk Elemental Beast", "de": "Uruk-Elementarbestie", "vi": "Quái thú Nguyên tố Uruk", "zh-CN": "乌鲁克元素兽"},
+      "name": {"en": "Uruk Elemental Beast", "vi": "Quái thú Nguyên tố Uruk"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_URUK_ELEMENTAL_BEAST",
       "soundSet": "S9 Uruk Elemental Beast",
@@ -542,7 +542,7 @@
       ]
     },
     {
-      "name": {"en": "Uruk Elemental Knight", "de": "Uruk-Elementarritter", "vi": "Hiệp sĩ Nguyên tố Uruk", "zh-CN": "乌鲁克元素骑士"},
+      "name": {"en": "Uruk Elemental Knight", "vi": "Hiệp sĩ Nguyên tố Uruk"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_URUK_ELEMENTAL_KNIGHT",
       "soundSet": "S9 Uruk Elemental Knight",
@@ -551,7 +551,7 @@
       ]
     },
     {
-      "name": {"en": "Lord Silvester", "de": "Fürst Silvester", "vi": "Chúa tể Silvester", "zh-CN": "领主西尔维斯特"},
+      "name": {"en": "Lord Silvester", "vi": "Chúa tể Silvester"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_LORD_SILVESTER",
       "soundSet": "S9 Lord Silvester",
@@ -560,7 +560,7 @@
       ]
     },
     {
-      "name": {"en": "Lord Devil Fairy", "de": "Fürsten-Teufelsfee", "vi": "Chúa tể Tiểu Quỷ Tiên", "zh-CN": "领主恶魔妖精"},
+      "name": {"en": "Lord Devil Fairy", "vi": "Chúa tể Tiểu Quỷ Tiên"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_URUK_DEVIL_FAIRY",
       "soundSet": "S9 Uruk Devil Fairy",
@@ -569,7 +569,7 @@
       ]
     },
     {
-      "name": {"en": "Lord Elemental Beast", "de": "Fürsten-Elementarbestie", "vi": "Chúa tể Quái thú Nguyên tố", "zh-CN": "领主元素兽"},
+      "name": {"en": "Lord Elemental Beast", "vi": "Chúa tể Quái thú Nguyên tố"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_URUK_ELEMENTAL_BEAST",
       "soundSet": "S9 Uruk Elemental Beast",
@@ -578,7 +578,7 @@
       ]
     },
     {
-      "name": {"en": "Lord Elemental Knight", "de": "Fürsten-Elementarritter", "vi": "Chúa tể Hiệp sĩ Nguyên tố", "zh-CN": "领主元素骑士"},
+      "name": {"en": "Lord Elemental Knight", "vi": "Chúa tể Hiệp sĩ Nguyên tố"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_URUK_ELEMENTAL_KNIGHT",
       "soundSet": "S9 Uruk Elemental Knight",
@@ -587,7 +587,7 @@
       ]
     },
     {
-      "name": {"en": "Evomon", "zh-CN": "进化魔兽"},
+      "name": {"en": "Evomon"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_EVOMON",
       "numbers": [
@@ -595,7 +595,7 @@
       ]
     },
     {
-      "name": {"en": "Monica", "zh-CN": "莫妮卡"},
+      "name": {"en": "Monica"},
       "kind": "npc",
       "model": "MONSTER_MODEL_S9_MONICA",
       "numbers": [
@@ -603,7 +603,7 @@
       ]
     },
     {
-      "name": {"en": "Special Evomon", "de": "Besonderer Evomon", "vi": "Evomon Đặc biệt", "zh-CN": "特殊进化魔兽"},
+      "name": {"en": "Special Evomon", "vi": "Evomon Đặc biệt"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_SPECIAL_EVOMON",
       "numbers": [
@@ -611,7 +611,7 @@
       ]
     },
     {
-      "name": {"en": "New Year Horse (Green)", "de": "Neujahrspferd (Grün)", "vi": "Ngựa Năm Mới (Xanh Lá)", "zh-CN": "新年骏马（绿）"},
+      "name": {"en": "New Year Horse (Green)", "vi": "Ngựa Năm Mới (Xanh Lá)"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_HORSE_GREEN",
       "numbers": [
@@ -619,7 +619,7 @@
       ]
     },
     {
-      "name": {"en": "New Year Horse (Yellow)", "de": "Neujahrspferd (Gelb)", "vi": "Ngựa Năm Mới (Vàng)", "zh-CN": "新年骏马（黄）"},
+      "name": {"en": "New Year Horse (Yellow)", "vi": "Ngựa Năm Mới (Vàng)"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_HORSE_YELLOW",
       "numbers": [
@@ -627,7 +627,7 @@
       ]
     },
     {
-      "name": {"en": "New Year Horse (Brown)", "de": "Neujahrspferd (Braun)", "vi": "Ngựa Năm Mới (Nâu)", "zh-CN": "新年骏马（棕）"},
+      "name": {"en": "New Year Horse (Brown)", "vi": "Ngựa Năm Mới (Nâu)"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_HORSE_BROWN",
       "numbers": [
@@ -635,7 +635,7 @@
       ]
     },
     {
-      "name": {"en": "New Year Horse (Blue)", "de": "Neujahrspferd (Blau)", "vi": "Ngựa Năm Mới (Xanh Dương)", "zh-CN": "新年骏马（蓝）"},
+      "name": {"en": "New Year Horse (Blue)", "vi": "Ngựa Năm Mới (Xanh Dương)"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_HORSE_BLUE",
       "numbers": [
@@ -643,7 +643,7 @@
       ]
     },
     {
-      "name": {"en": "Evolution Succeeded", "de": "Entwicklung gelungen", "vi": "Tiến hóa Thành công", "zh-CN": "进化成功"},
+      "name": {"en": "Evolution Succeeded", "vi": "Tiến hóa Thành công"},
       "kind": "npc",
       "model": "MONSTER_MODEL_S9_EVOLUTION_NOTICE",
       "numbers": [
@@ -651,7 +651,7 @@
       ]
     },
     {
-      "name": {"en": "Evolution Failed", "de": "Entwicklung fehlgeschlagen", "vi": "Tiến hóa Thất bại", "zh-CN": "进化失败"},
+      "name": {"en": "Evolution Failed", "vi": "Tiến hóa Thất bại"},
       "kind": "npc",
       "model": "MONSTER_MODEL_S9_EVOLUTION_NOTICE",
       "numbers": [
@@ -659,7 +659,7 @@
       ]
     },
     {
-      "name": {"en": "Green Goat", "de": "Grüne Ziege", "vi": "Dê Xanh Lá", "zh-CN": "绿山羊"},
+      "name": {"en": "Green Goat", "vi": "Dê Xanh Lá"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_GOAT_GREEN",
       "numbers": [
@@ -667,7 +667,7 @@
       ]
     },
     {
-      "name": {"en": "White Goat", "de": "Weiße Ziege", "vi": "Dê Trắng", "zh-CN": "白山羊"},
+      "name": {"en": "White Goat", "vi": "Dê Trắng"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_GOAT_WHITE",
       "numbers": [
@@ -675,7 +675,7 @@
       ]
     },
     {
-      "name": {"en": "Purple Goat", "de": "Violette Ziege", "vi": "Dê Tím", "zh-CN": "紫山羊"},
+      "name": {"en": "Purple Goat", "vi": "Dê Tím"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_GOAT_PURPLE",
       "numbers": [
@@ -683,7 +683,7 @@
       ]
     },
     {
-      "name": {"en": "Red Goat", "de": "Rote Ziege", "vi": "Dê Đỏ", "zh-CN": "红山羊"},
+      "name": {"en": "Red Goat", "vi": "Dê Đỏ"},
       "kind": "monster",
       "model": "MONSTER_MODEL_S9_GOAT_RED",
       "numbers": [

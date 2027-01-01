@@ -33,6 +33,24 @@ else if (!this.IsWhiteLabelAllowed)
             <a class="alert-link ms-1" href="host-profile">@L("Host profile", "Hồ sơ server")</a>
         }
     </div>
+    <div class="card mb-3">
+        <div class="card-body">
+            <label class="form-label fw-semibold" for="brand-name">@L("Server name", "Tên server")</label>
+            <div class="d-flex flex-wrap gap-2">
+                <input id="brand-name" class="form-control" style="max-width: 24rem;" maxlength="60" placeholder="@HostBrandSettings.DefaultName" @bind="this._brand.Name" @bind:event="oninput" />
+                <button type="button" class="btn btn-primary" id="brand-save-name" disabled="@this._saving" @onclick="this.SaveAsync">
+                    @L("Save server name", "Lưu tên server")
+                </button>
+            </div>
+            <div class="form-text">
+                @L("3–40 characters; cannot use the default 'HenryN Mu Online'.", "3–40 ký tự; không dùng tên mặc định 'HenryN Mu Online'.")
+            </div>
+            @if (this._errors.Count > 0)
+            {
+                <div class="text-danger small mt-2" id="brand-errors" role="alert">@string.Join(" ", this._errors)</div>
+            }
+        </div>
+    </div>
 }
 else
 {

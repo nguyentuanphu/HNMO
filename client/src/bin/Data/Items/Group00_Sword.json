@@ -6,10 +6,6 @@
       "number": 0,
       "name": {
         "en": "Kris",
-        "de": "Kris",
-        "es": "Kris",
-        "pl": "Kris",
-        "pt": "Cris",
         "vi": "Kris"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -42,10 +38,6 @@
       "number": 1,
       "name": {
         "en": "Short Sword",
-        "de": "Kurzschwert",
-        "es": "Espada Corta",
-        "pl": "Krótki miecz",
-        "pt": "Espada curta",
         "vi": "Kiếm ngắn"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -77,10 +69,6 @@
       "number": 2,
       "name": {
         "en": "Rapier",
-        "de": "Rapier",
-        "es": "Estoque",
-        "pl": "Rapier",
-        "pt": "Rapieira",
         "vi": "Rapier"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -111,10 +99,6 @@
       "number": 3,
       "name": {
         "en": "Katana",
-        "de": "Katana",
-        "es": "Katana",
-        "pl": "Katana",
-        "pt": "Cataná",
         "vi": "Katache"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -144,10 +128,6 @@
       "number": 4,
       "name": {
         "en": "Sword of Assassin",
-        "de": "Schwert des Assassinen",
-        "es": "Espada de Asesino",
-        "pl": "Miecz Zabójcy",
-        "pt": "Espada do assassino",
         "vi": "Kiếm Sát Thủ"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -177,10 +157,6 @@
       "number": 5,
       "name": {
         "en": "Blade",
-        "de": "Klinge",
-        "es": "Espada",
-        "pl": "Ostrze",
-        "pt": "Lâmina",
         "vi": "Đao"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -212,10 +188,6 @@
       "number": 6,
       "name": {
         "en": "Gladius",
-        "de": "Gladius",
-        "es": "Gladius",
-        "pl": "Gladius",
-        "pt": "Gládio",
         "vi": "Gladius"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -245,10 +217,6 @@
       "number": 7,
       "name": {
         "en": "Falchion",
-        "de": "Falchion",
-        "es": "Cimitarra",
-        "pl": "Falchion",
-        "pt": "Cimitarra",
         "vi": "Falchion"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -277,10 +245,6 @@
       "number": 8,
       "name": {
         "en": "Serpent Sword",
-        "de": "Schlangenschwert",
-        "es": "Espada Serpiente",
-        "pl": "Wężowy miecz",
-        "pt": "Espada da serpente",
         "vi": "Kiếm Rắn"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -309,10 +273,6 @@
       "number": 9,
       "name": {
         "en": "Sword of Salamander",
-        "de": "Salamanderschwert",
-        "es": "Espada de Salamandra",
-        "pl": "Miecz Salamandry",
-        "pt": "Espada da salamandra",
         "vi": "Kiếm Salamander"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -341,10 +301,6 @@
       "number": 10,
       "name": {
         "en": "Light Saber",
-        "de": "Lichtschwert",
-        "es": "Sable de Luz",
-        "pl": "Miecz świetlny",
-        "pt": "Sabre de luz",
         "vi": "Kiếm Ánh Sáng"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -375,10 +331,6 @@
       "number": 11,
       "name": {
         "en": "Legendary Sword",
-        "de": "Legendäres Schwert",
-        "es": "Espada Legendaria",
-        "pl": "Legendarny miecz",
-        "pt": "Espada lendária",
         "vi": "Kiếm Huyền Thoại"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -407,10 +359,6 @@
       "number": 12,
       "name": {
         "en": "Heliacal Sword",
-        "de": "Sonnenschwert",
-        "es": "Espada Helíaca",
-        "pl": "Słoneczny miecz",
-        "pt": "Espada helíaca",
         "vi": "Kiếm Heliacal"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -439,10 +387,6 @@
       "number": 13,
       "name": {
         "en": "Double Blade",
-        "de": "Doppelklinge",
-        "es": "Doble Hoja",
-        "pl": "Podwójne ostrze",
-        "pt": "Lâmina dupla",
         "vi": "Song Đao"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -472,10 +416,6 @@
       "number": 14,
       "name": {
         "en": "Lighting Sword",
-        "de": "Blitzschwert",
-        "es": "Espada Lumínica",
-        "pl": "Miecz błyskawic",
-        "pt": "Espada de luz",
         "vi": "Kiếm Sấm Sét"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -505,10 +445,6 @@
       "number": 15,
       "name": {
         "en": "Giant Sword",
-        "de": "Riesenschwert",
-        "es": "Espada Gigante",
-        "pl": "Miecz olbrzyma",
-        "pt": "Espada gigante",
         "vi": "Kiếm Khổng Lồ"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -537,10 +473,6 @@
       "number": 16,
       "name": {
         "en": "Sword of Destruction",
-        "de": "Schwert der Zerstörung",
-        "es": "Espada de Destrucción",
-        "pl": "Miecz Zniszczenia",
-        "pt": "Espada da destruição",
         "vi": "Kiếm Hủy Diệt"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -569,10 +501,6 @@
       "number": 17,
       "name": {
         "en": "Dark Breaker",
-        "de": "Dunkler Brecher",
-        "es": "Quebrantador Oscuro",
-        "pl": "Mroczny Łamacz",
-        "pt": "Destruidora Negra",
         "vi": "Kiếm Phá Bóng Tối"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -601,10 +529,6 @@
       "number": 18,
       "name": {
         "en": "Thunder Blade",
-        "de": "Donnerklinge",
-        "es": "Espada del Trueno",
-        "pl": "Ostrze Gromu",
-        "pt": "Lâmina do trovão",
         "vi": "Đao Sấm Sét"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -633,10 +557,6 @@
       "number": 19,
       "name": {
         "en": "Divine Sword of Archangel",
-        "de": "Göttliches Schwert des Erzengels",
-        "es": "Espada Divina de Arcángel",
-        "pl": "Boski Miecz Archanioła",
-        "pt": "Espada divina do arcanjo",
         "vi": "Kiếm Thần Tổng Thiên Sứ"
       },
       "tags": ["divineArchangelWeapon", "valuable"],
@@ -681,10 +601,6 @@
       "number": 20,
       "name": {
         "en": "Knight Blade",
-        "de": "Ritterklinge",
-        "es": "Espada de Caballero",
-        "pl": "Ostrze Rycerza",
-        "pt": "Lâmina do cavaleiro",
         "vi": "Đao Hiệp Sĩ"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -712,10 +628,6 @@
       "number": 21,
       "name": {
         "en": "Dark Reign Blade",
-        "de": "Klinge der Dunklen Herrschaft",
-        "es": "Espada del Reino Oscuro",
-        "pl": "Ostrze Mrocznych Rządów",
-        "pt": "Lâmina do Império negro",
         "vi": "Đao Thống Trị Bóng Tối"
       },
       "tags": ["magicSword"],
@@ -747,10 +659,6 @@
       "number": 22,
       "name": {
         "en": "Bone Blade",
-        "de": "Knochenklinge",
-        "es": "Espada de Hueso",
-        "pl": "Kościane ostrze",
-        "pt": "Lâmina de osso",
         "vi": "Đao Xương"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -779,10 +687,6 @@
       "number": 23,
       "name": {
         "en": "Explosion Blade",
-        "de": "Explosionsklinge",
-        "es": "Espada Explosiva",
-        "pl": "Ostrze Eksplozji",
-        "pt": "Lâmina da explosão",
         "vi": "Đao Bộc Phá"
       },
       "tags": ["magicSword"],
@@ -815,10 +719,6 @@
       "number": 24,
       "name": {
         "en": "Daybreak",
-        "de": "Tagesanbruch",
-        "es": "Albor",
-        "pl": "Świt",
-        "pt": "Aurora",
         "vi": "Kiếm Bình Minh"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -846,10 +746,6 @@
       "number": 25,
       "name": {
         "en": "Sword Dancer",
-        "de": "Schwerttänzer",
-        "es": "Oscilador de Espadas",
-        "pl": "Tancerz Ostrzy",
-        "pt": "Dançarino da espada",
         "vi": "Kiếm Vũ"
       },
       "tags": ["magicSword"],
@@ -880,10 +776,6 @@
       "number": 26,
       "name": {
         "en": "Flameberge",
-        "de": "Flamberge",
-        "es": "Flameberge",
-        "pl": "Flamberga",
-        "pt": "Flameberge",
         "vi": "Flamberge"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -911,10 +803,6 @@
       "number": 27,
       "name": {
         "en": "Sword Breaker",
-        "de": "Schwertbrecher",
-        "es": "Quebrantador de Espadas",
-        "pl": "Łamacz mieczy",
-        "pt": "Destruidora de Espadas",
         "vi": "Phá Kiếm"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -942,10 +830,6 @@
       "number": 28,
       "name": {
         "en": "Rune Bastard Sword",
-        "de": "Runen-Bastardschwert",
-        "es": "Espada Runa Bastarda",
-        "pl": "Runiczny miecz półtoraręczny",
-        "pt": "Espada bastarda das runas",
         "vi": "Kiếm Hoàng Gia"
       },
       "tags": ["magicSword"],
@@ -976,9 +860,7 @@
       "number": 29,
       "name": {
         "en": "Sonic Blade",
-        "de": "Schallklinge",
-        "vi": "Thanh kiếm Sonic",
-        "zh-CN": "音速之刃"
+        "vi": "Thanh kiếm Sonic"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 1,
@@ -1005,9 +887,7 @@
       "number": 30,
       "name": {
         "en": "Asura",
-        "de": "Asura",
-        "vi": "Asura",
-        "zh-CN": "阿修罗"
+        "vi": "Asura"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 1,
@@ -1036,10 +916,6 @@
       "number": 31,
       "name": {
         "en": "Rune Blade",
-        "de": "Runenklinge",
-        "es": "Espada Runa",
-        "pl": "Runiczne ostrze",
-        "pt": "Lâmina das runas",
         "vi": "Đao Cổ Ngữ"
       },
       "tags": ["magicSword"],
@@ -1071,10 +947,6 @@
       "number": 32,
       "name": {
         "en": "Sacred Glove",
-        "de": "Heiliger Handschuh",
-        "es": "Guantes Sagrados",
-        "pl": "Święta rękawica",
-        "pt": "Luvas Sagradas",
         "vi": "Găng tay thiêng liêng"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -1102,10 +974,6 @@
       "number": 33,
       "name": {
         "en": "Holy Storm Claw",
-        "de": "Heilige Sturmklaue",
-        "es": "Garra de Tormenta Sagrada",
-        "pl": "Pazur Świętej Burzy",
-        "pt": "Garra de Tempestade Sagrada",
         "vi": "Găng Tay Bão Cứng"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -1132,10 +1000,6 @@
       "number": 34,
       "name": {
         "en": "Piercing Blade Glove",
-        "de": "Durchbohrerklingen-Handschuh",
-        "es": "Guantes de Cuchillas Perforadoras",
-        "pl": "Rękawica Przeszywającego Ostrza",
-        "pt": "Luvas de Lâmina Perfurante",
         "vi": "Găng tay xuyên thấu"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -1162,10 +1026,6 @@
       "number": 35,
       "name": {
         "en": "Phoenix Soul Star",
-        "de": "Phönixseelenstern",
-        "es": "Estrella de Alma de Fénix",
-        "pl": "Gwiazda Duszy Feniksa",
-        "pt": "Estrela de Alma de Fênix",
         "vi": "Phượng Hoàng Hồn Tinh"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -1193,9 +1053,7 @@
       "number": 36,
       "name": {
         "en": "Cyclone Sword",
-        "de": "Zyklonschwert",
-        "vi": "Kiếm Lốc Xoáy",
-        "zh-CN": "旋风之剑"
+        "vi": "Kiếm Lốc Xoáy"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 1,
@@ -1222,9 +1080,7 @@
       "number": 37,
       "name": {
         "en": "Blast Break",
-        "de": "Explosionsbrecher",
-        "vi": "Kiếm Phá Hủy",
-        "zh-CN": "爆裂破坏剑"
+        "vi": "Kiếm Phá Hủy"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 2,
@@ -1253,9 +1109,7 @@
       "number": 38,
       "name": {
         "en": "Frick Large Glove",
-        "de": "Großer Frick-Handschuh",
-        "vi": "Găng Lớn Frick",
-        "zh-CN": "弗里克巨爪"
+        "vi": "Găng Lớn Frick"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
       "width": 1,
@@ -1338,9 +1192,7 @@
       "number": 41,
       "name": {
         "en": "Pandora Pick (two-handed)",
-        "de": "Pandora-Spitzhacke (Zweihand)",
-        "vi": "Cuốc Pandora",
-        "zh-CN": "潘多拉矿镐（双手）"
+        "vi": "Cuốc Pandora"
       },
       "width": 2,
       "height": 2,

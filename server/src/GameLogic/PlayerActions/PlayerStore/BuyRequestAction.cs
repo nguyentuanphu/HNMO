@@ -271,11 +271,19 @@ public class BuyRequestAction
                             // The item keeps its state: a new item is inserted, and changes which the seller didn't save yet are written.
                             itemContext.TakeOver(item, requestedPlayer.PersistenceContext);
                             await requestedPlayer.ShopStorage.RemoveItemAsync(item).ConfigureAwait(false);
-                            item.ItemSlot = (byte)freeslot;
                             item.SetStorePrice(null);
-                            if (!await player.Inventory!.AddItemAsync(item).ConfigureAwait(false))
+                            if (!await TryPlaceInBuyerBagAsync(player, item, (byte)freeslot).ConfigureAwait(false))
                             {
-                                player.Logger.LogCritical("Bought item {0} didn't fit into the inventory of {1} after the payment.", item, player.Name);
+                                player.Logger.LogCritical("Bought item {0} didn't fit into the inventory of {1} after the payment; refunding and returning item to store.", item, player.Name);
+                                await UndoSaleAsync(purchase, item, slot).ConfigureAwait(false);
+                                await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.MoneyOverflowOrNotEnoughSpace, null)).ConfigureAwait(false);
+                                await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.InventoryNotEnoughSpace)).ConfigureAwait(false);
+                                return;
+                            }
+
+                            if (botPurchase is not null)
+                            {
+                                item.EnsureSerial();
                             }
 
                             var saveOutcome = await SaveSaleWithOutcomeAsync(purchase, item, itemContext).ConfigureAwait(false);
@@ -549,6 +557,35 @@ public class BuyRequestAction
     }
 
     private static ItemStorage? ActualStorageOf(ItemStorage? storage) => storage is ItemStorageAdapter adapter ? adapter.ActualStorage : storage;
+
+    /// <summary>
+    /// Places a bought item in the buyer's bag at <paramref name="initialSlot"/>, retrying another free slot
+    /// if the bag changed after the payment. Returns <see langword="false"/> if no slot is available.
+    /// </summary>
+    internal static async ValueTask<bool> TryPlaceInBuyerBagAsync(Player buyer, Item item, byte initialSlot)
+    {
+        if (buyer.Inventory is not { } inventory)
+        {
+            return false;
+        }
+
+        item.ItemSlot = initialSlot;
+        if (await inventory.AddItemAsync(item).ConfigureAwait(false))
+        {
+            return true;
+        }
+
+        if (inventory.CheckInvSpace(item) is { } retrySlot && retrySlot != initialSlot)
+        {
+            item.ItemSlot = (byte)retrySlot;
+            if (await inventory.AddItemAsync(item).ConfigureAwait(false))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private static async ValueTask UndoSaleAsync(ShopPurchase purchase, Item item, byte storeSlot)
     {

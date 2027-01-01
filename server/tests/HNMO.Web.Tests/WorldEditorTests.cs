@@ -110,7 +110,7 @@ public class WorldEditorTests
         attrs[300] = 0x10; // Water
 
         var written = service.WriteClientAttributes(0, attrs);
-        Assert.That(written, Has.Count.EqualTo(2));
+        Assert.That(written, Has.Count.EqualTo(3));
 
         var webAtt = Path.Combine(webDir, "World1", "EncTerrain1.att");
         var serverAtt = Path.Combine(serverDir, "World1", "EncTerrain1.att");
@@ -165,7 +165,7 @@ public class WorldEditorTests
         rawObj[1] = 0; // map 0
         rawObj[2] = 1; // 1 object
         var objWritten = service.WriteClientObjects(0, rawObj);
-        Assert.That(objWritten, Has.Count.EqualTo(2));
+        Assert.That(objWritten, Has.Count.EqualTo(3));
         Assert.That(File.Exists(Path.Combine(webDir, "World1", "EncTerrain1.obj")), Is.True);
 
         // 2. Write mini_map.tga + .ozt (4x4 RGBA -> 18 + 64 = 82-byte TGA)
@@ -177,23 +177,50 @@ public class WorldEditorTests
         Assert.That(tgaBytes[2], Is.EqualTo(2)); // uncompressed TGA
         Assert.That(tgaBytes[16], Is.EqualTo(32)); // 32-bit BGRA
 
-        // 3. Rebuild world1.hpk and read an entry back via TryReadDataBytesAsync
-        var (packPath, entryCount) = service.RebuildWorldPack(0);
-        Assert.That(File.Exists(packPath), Is.True);
+        // 3. RebuildWorldPack always writes the update-safe per-season overlay (never mutates shared world1.hpk) and excludes editor leftovers.
+        var (overlayPath, entryCount) = service.RebuildWorldPack(0);
+        Assert.That(Directory.Exists(overlayPath), Is.True);
         Assert.That(entryCount, Is.GreaterThanOrEqualTo(2));
+        Assert.That(File.Exists(Path.Combine(overlayPath, "world1", "encterrain1.obj")), Is.True);
 
-        // Verify HPK1 pack can serve packed entry even if loose dir doesn't contain it
-        var packOnlyDir = Path.Combine(this._tempRoot, "packOnlyServer");
-        Directory.CreateDirectory(Path.Combine(packOnlyDir, "packs"));
-        File.Copy(packPath, Path.Combine(packOnlyDir, "packs", "world1.hpk"));
-        using var packReader = new WorldEditorDataService(packOnlyDir, Path.Combine(this._tempRoot, "emptyWeb"));
-        var readFromPack = await packReader.TryReadDataBytesAsync("World1/EncTerrain1.obj", CancellationToken.None);
-        Assert.That(readFromPack, Is.Not.Null);
-        Assert.That(readFromPack!.Value.Bytes.Length, Is.EqualTo(34));
+        // Verify TryReadDataBytesAsync reads the edited entry back from the overlay even when loose dir is empty.
+        using var overlayReader = new WorldEditorDataService(serverDir, Path.Combine(this._tempRoot, "emptyWeb"));
+        var readFromOverlay = await overlayReader.TryReadDataBytesAsync("World1/EncTerrain1.obj", CancellationToken.None);
+        Assert.That(readFromOverlay, Is.Not.Null);
+        Assert.That(readFromOverlay!.Value.Bytes.Length, Is.EqualTo(34));
+    }
 
-        // Verify RebuildWorldPack wrote HPK2 format and excluded editor leftovers.
-        var magic = File.ReadAllBytes(packPath)[..4];
-        Assert.That(System.Text.Encoding.ASCII.GetString(magic), Is.EqualTo("HPK2"));
+    /// <summary>Verifies N88: when world1.hpk is held open with FileShare.Read (as the web bridge does on Windows), RebuildWorldPack cleans up .tmp files and writes an isolated per-season overlay instead of failing with Access denied.</summary>
+    [Test]
+    public void RebuildWorldPack_WhenPackHeldOpenByBridge_CleansTempAndWritesOverlay()
+    {
+        var serverDir = Path.Combine(this._tempRoot, "lockedSrv");
+        var webDir = Path.Combine(this._tempRoot, "lockedWeb");
+        var packsDir = Path.Combine(serverDir, "packs");
+        Directory.CreateDirectory(packsDir);
+        Directory.CreateDirectory(Path.Combine(webDir, "World1"));
+        File.WriteAllBytes(Path.Combine(webDir, "World1", "TerrainHeight.OZB"), Enumerable.Repeat((byte)0x11, 128).ToArray());
+
+        using var editor = new WorldEditorDataService(serverDir, webDir);
+        var seedPackPath = Path.Combine(packsDir, "world1.hpk");
+        WriteSingleEntryHpk2(seedPackPath, "World1/TerrainHeight.OZB", Enumerable.Repeat((byte)0x11, 128).ToArray());
+
+        // Update loose file and hold world1.hpk open exactly like client/web/bridge/DataPack.cs (FileShare.Read).
+        var updatedBytes = Enumerable.Repeat((byte)0x77, 128).ToArray();
+        File.WriteAllBytes(Path.Combine(webDir, "World1", "TerrainHeight.OZB"), updatedBytes);
+
+        using var heldOpen = new FileStream(seedPackPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var (resultPath, count) = editor.RebuildWorldPack(0);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(count, Is.GreaterThanOrEqualTo(1));
+            Assert.That(resultPath, Does.Contain(Path.Combine("editor-overlay", "s6")));
+            Assert.That(Directory.GetFiles(packsDir, "*.tmp"), Is.Empty, "No .tmp archive leftover allowed on locked pack.");
+            var overlayFile = Path.Combine(resultPath, "World1", "TerrainHeight.OZB");
+            Assert.That(File.Exists(overlayFile), Is.True);
+            Assert.That(File.ReadAllBytes(overlayFile), Is.EqualTo(updatedBytes));
+        });
     }
 
     /// <summary>Verifies <see cref="WorldEditorDataService"/> reads HPK2 packs (including Zstd and external CAS blobs), excludes editor junk, and invalidates cached handles cleanly across rebuilds.</summary>
@@ -228,14 +255,14 @@ public class WorldEditorTests
         File.WriteAllBytes(Path.Combine(webDir, "World1", "edited.psd"), [9, 9, 9]);
         File.WriteAllBytes(Path.Combine(webDir, "World1", "EncTerrain1.attbak"), [8, 8, 8]);
         File.WriteAllBytes(Path.Combine(webDir, "World1", "TerrainHeight.OZB"), new byte[128]);
-        var (world1Pack, entryCount) = editor.RebuildWorldPack(0);
+        var (world1Overlay, entryCount) = editor.RebuildWorldPack(0);
         Assert.That(entryCount, Is.EqualTo(1));
-        Assert.That(System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(world1Pack)[..4]), Is.EqualTo("HPK2"));
-        using (var packedOnly = new WorldEditorDataService(serverDir, Path.Combine(this._tempRoot, "emptyWeb")))
+        Assert.That(Directory.Exists(world1Overlay), Is.True);
+        using (var overlayOnly = new WorldEditorDataService(serverDir, Path.Combine(this._tempRoot, "emptyWeb")))
         {
-            Assert.That(await packedOnly.TryReadDataBytesAsync("World1/edited.psd", CancellationToken.None), Is.Null);
-            Assert.That(await packedOnly.TryReadDataBytesAsync("World1/EncTerrain1.attbak", CancellationToken.None), Is.Null);
-            var packedTerrain = await packedOnly.TryReadDataBytesAsync("World1/TerrainHeight.OZB", CancellationToken.None);
+            Assert.That(await overlayOnly.TryReadDataBytesAsync("World1/edited.psd", CancellationToken.None), Is.Null);
+            Assert.That(await overlayOnly.TryReadDataBytesAsync("World1/EncTerrain1.attbak", CancellationToken.None), Is.Null);
+            var packedTerrain = await overlayOnly.TryReadDataBytesAsync("World1/TerrainHeight.OZB", CancellationToken.None);
             Assert.That(packedTerrain, Is.Not.Null);
             Assert.That(packedTerrain!.Value.Bytes.Length, Is.EqualTo(128));
         }
@@ -289,8 +316,8 @@ public class WorldEditorTests
         Directory.CreateDirectory(Path.Combine(s9LooseDir, "World1"));
         File.WriteAllBytes(Path.Combine(s9LooseDir, "World1", "TerrainHeight.OZB"), new byte[64]);
         using var s9LooseEditor = new WorldEditorDataService(s9LooseDir, Path.Combine(this._tempRoot, "emptyWebS9Loose"));
-        var (rebuiltS9Pack, rebuiltS9Count) = s9LooseEditor.RebuildWorldPack(0);
-        Assert.That(Path.GetFullPath(rebuiltS9Pack), Is.EqualTo(Path.GetFullPath(Path.Combine(singleHostS9PacksDir, "world1.hpk"))));
+        var (rebuiltS9Overlay, rebuiltS9Count) = s9LooseEditor.RebuildWorldPack(0, HnmoSeasonInstance.SeasonNine);
+        Assert.That(rebuiltS9Overlay, Does.Contain(Path.Combine("save", "editor-overlay", "s9")));
         Assert.That(rebuiltS9Count, Is.EqualTo(1));
         Assert.That(File.ReadAllBytes(baseWorld1Pack), Is.EqualTo(baseWorld1Bytes));
     }
@@ -363,29 +390,27 @@ public class WorldEditorTests
         // Writes and pack rebuilds target exclusively Data/s9 and Data/packs/s9, never base Data/packs or base webDir.
         var attrs = new byte[TerrainFileConverter.TileCount];
         attrs[42] = 0x05;
-        var writtenAtt = s9Editor.WriteClientAttributes(0, attrs);
-        Assert.That(writtenAtt, Has.Count.EqualTo(1));
-        Assert.That(Path.GetFullPath(writtenAtt[0]), Is.EqualTo(Path.GetFullPath(Path.Combine(s9LooseDir, "World1", "EncTerrain1.att"))));
+        var writtenAtt = s9Editor.WriteClientAttributes(0, attrs, HnmoSeasonInstance.SeasonNine);
+        Assert.That(writtenAtt.Select(Path.GetFullPath), Does.Contain(Path.GetFullPath(Path.Combine(s9LooseDir, "World1", "EncTerrain1.att"))));
         Assert.That(File.Exists(Path.Combine(dataDir, "World1", "EncTerrain1.att")), Is.False);
         Assert.That(File.Exists(Path.Combine(webDir, "World1", "EncTerrain1.att")), Is.False);
 
         var rawObj = new byte[34];
         rawObj[2] = 1;
-        var writtenObj = s9Editor.WriteClientObjects(82, rawObj);
-        Assert.That(writtenObj, Has.Count.EqualTo(1));
-        Assert.That(Path.GetFullPath(writtenObj[0]), Is.EqualTo(Path.GetFullPath(Path.Combine(s9LooseDir, "World83", "EncTerrain83.obj"))));
+        var writtenObj = s9Editor.WriteClientObjects(82, rawObj, HnmoSeasonInstance.SeasonNine);
+        Assert.That(writtenObj.Select(Path.GetFullPath), Does.Contain(Path.GetFullPath(Path.Combine(s9LooseDir, "World83", "EncTerrain83.obj"))));
 
         var writtenMinimap = s9Editor.WriteClientMinimap(82, Enumerable.Repeat((byte)0x40, 2 * 2 * 4).ToArray(), 2, 2);
         Assert.That(writtenMinimap, Has.Count.EqualTo(1));
         Assert.That(Path.GetFullPath(writtenMinimap[0]), Is.EqualTo(Path.GetFullPath(Path.Combine(s9LooseDir, "World83", "mini_map.ozt"))));
 
-        var (rebuiltWorld1Pack, world1Count) = s9Editor.RebuildWorldPack(0);
-        Assert.That(Path.GetFullPath(rebuiltWorld1Pack), Is.EqualTo(Path.GetFullPath(Path.Combine(s9PacksDir, "world1.hpk"))));
+        var (rebuiltWorld1Overlay, world1Count) = s9Editor.RebuildWorldPack(0);
+        Assert.That(rebuiltWorld1Overlay, Does.Contain(Path.Combine("save", "editor-overlay", "s9")));
         Assert.That(world1Count, Is.GreaterThanOrEqualTo(2));
         Assert.That(File.ReadAllBytes(baseWorld1PackPath), Is.EqualTo(baseWorld1Bytes));
 
-        var (rebuiltWorld83Pack, world83Count) = s9Editor.RebuildWorldPack(82);
-        Assert.That(Path.GetFullPath(rebuiltWorld83Pack), Is.EqualTo(Path.GetFullPath(s9World83PackPath)));
+        var (rebuiltWorld83Overlay, world83Count) = s9Editor.RebuildWorldPack(82);
+        Assert.That(rebuiltWorld83Overlay, Does.Contain(Path.Combine("save", "editor-overlay", "s9")));
         Assert.That(world83Count, Is.GreaterThanOrEqualTo(3));
 
         // Under SeasonSix, S9-only World83 must stay invisible.
@@ -585,6 +610,72 @@ public class WorldEditorTests
             Assert.That(viGateLabels[destSameBounds], Does.Contain("(cổng đến)"));
             Assert.That(viGateLabels.Values.Distinct(StringComparer.OrdinalIgnoreCase).Count(), Is.EqualTo(gates.Count));
         });
+    }
+
+    /// <summary>Verifies WriteClientAttributes mirrors Save All edits into each season's own overlay folder (s6, s9, arena, classic) with no cross-season leakage.</summary>
+    [Test]
+    public void WriteClientAttributes_MirrorsIntoExactPerSeasonOverlayFolder()
+    {
+        var serverDir = Path.Combine(this._tempRoot, "overlaySeasonServer", "data");
+        var webDir = Path.Combine(this._tempRoot, "overlaySeasonWeb", "data");
+        Directory.CreateDirectory(serverDir);
+        Directory.CreateDirectory(webDir);
+
+        var service = new WorldEditorDataService(serverDir, webDir);
+        var attrs = new byte[TerrainFileConverter.TileCount];
+        attrs[10] = 0x01;
+
+        var overlayBase = Path.Combine(this._tempRoot, "overlaySeasonServer", "save", "editor-overlay");
+        foreach (var season in new[] { "s6", "s9", "arena", "classic" })
+        {
+            var written = service.WriteClientAttributes(0, attrs, season);
+            var expectedOverlay = Path.GetFullPath(Path.Combine(overlayBase, season, "world1", "encterrain1.att"));
+            Assert.That(written.Select(Path.GetFullPath), Does.Contain(expectedOverlay));
+            Assert.That(File.Exists(expectedOverlay), Is.True, $"Expected overlay file for season '{season}' at {expectedOverlay}");
+        }
+    }
+
+    /// <summary>Verifies TryReadDataBytesAsync reads the per-season overlay BEFORE loose files and packs so reopening a map preserves prior edits.</summary>
+    /// <returns>Asynchronous task.</returns>
+    [Test]
+    public async Task TryReadDataBytesAsync_ReadsPerSeasonOverlayBeforeLooseFileAsync()
+    {
+        var serverDir = Path.Combine(this._tempRoot, "readOverlayServer", "data");
+        var webDir = Path.Combine(this._tempRoot, "readOverlayWeb", "data");
+        Directory.CreateDirectory(Path.Combine(serverDir, "World1"));
+        Directory.CreateDirectory(Path.Combine(webDir, "World1"));
+
+        var baseBytes = System.Text.Encoding.UTF8.GetBytes("BASE-DATA");
+        var s6OverlayBytes = System.Text.Encoding.UTF8.GetBytes("S6-OVERLAY-EDIT");
+        var arenaOverlayBytes = System.Text.Encoding.UTF8.GetBytes("ARENA-OVERLAY-EDIT");
+
+        await File.WriteAllBytesAsync(Path.Combine(serverDir, "World1", "sample.txt"), baseBytes);
+        await File.WriteAllBytesAsync(Path.Combine(webDir, "World1", "sample.txt"), baseBytes);
+
+        var overlayBase = Path.Combine(this._tempRoot, "readOverlayServer", "save", "editor-overlay");
+        Directory.CreateDirectory(Path.Combine(overlayBase, "s6", "world1"));
+        Directory.CreateDirectory(Path.Combine(overlayBase, "arena", "world1"));
+        await File.WriteAllBytesAsync(Path.Combine(overlayBase, "s6", "world1", "sample.txt"), s6OverlayBytes);
+        await File.WriteAllBytesAsync(Path.Combine(overlayBase, "arena", "world1", "sample.txt"), arenaOverlayBytes);
+
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["HNMO:DataPath"] = serverDir,
+                ["HNMO:WebDataPath"] = webDir,
+            })
+            .Build();
+        var s6Service = new WorldEditorDataService(null, config, null, new AdminPanelSeason(HnmoSeasonInstance.SeasonSix));
+        var arenaService = new WorldEditorDataService(null, config, null, new AdminPanelSeason(HnmoSeasonInstance.Arena));
+        var classicService = new WorldEditorDataService(null, config, null, new AdminPanelSeason(HnmoSeasonInstance.Classic));
+
+        var s6Read = await s6Service.TryReadDataBytesAsync("World1/sample.txt", CancellationToken.None);
+        var arenaRead = await arenaService.TryReadDataBytesAsync("World1/sample.txt", CancellationToken.None);
+        var classicRead = await classicService.TryReadDataBytesAsync("World1/sample.txt", CancellationToken.None);
+
+        Assert.That(s6Read!.Value.Bytes, Is.EqualTo(s6OverlayBytes));
+        Assert.That(arenaRead!.Value.Bytes, Is.EqualTo(arenaOverlayBytes));
+        Assert.That(classicRead!.Value.Bytes, Is.EqualTo(baseBytes));
     }
 
     private static GameMapDefinition CreateMap(IContext context, short number, int discriminator, string name, bool isActive)

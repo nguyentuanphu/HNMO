@@ -442,7 +442,7 @@ export class EventInventoryPanel {
         cell.addEventListener('click', () => {
           if (this.tryDepositPicked()) return;
           this.selected = entry;
-          this.render();
+          this.renderDetail();
         });
         cell.addEventListener('dblclick', () => {
           this.options.send(encodeEventInventoryPacket({ action: 'withdraw', entryId: entry.entryId }));
@@ -460,6 +460,10 @@ export class EventInventoryPanel {
       this.gridEl.appendChild(cell);
     }
 
+    this.renderDetail();
+  }
+
+  private renderDetail(): void {
     if (this.selected) {
       const fullLabel = this.selected.level > 0
         ? `${this.selected.itemName} +${this.selected.level}`

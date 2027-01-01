@@ -31,6 +31,7 @@ public sealed partial class NewCoinsGuardTests
         ["GameLogic/CashShop/CashShopPurchaseReceipt.cs"] = (1, Passes),
         ["GameLogic/CashShop/GoblinPointsDeliveryPlugIn.cs"] = (1, Moves),
         ["GameLogic/CashShop/GoblinPointsForPlayTimePlugIn.cs"] = (3, Off),
+        ["GameLogic/PlayerActions/ItemConsumeActions/GoblinGoldCoinConsumeHandlerPlugIn.cs"] = (1, Asks),
         ["GameLogic/PlayerShopCurrencies/AccountCoinShopCurrencyExchange.cs"] = (1, Moves),
         ["GameLogic/PlayerShopCurrencies/PlayerStorePendingSaleReconciler.cs"] = (1, Owed),
         ["GameLogic/PlugIns/CombiningLeftovers/CombiningLeftoversPlugIn.cs"] = (1, Asks),

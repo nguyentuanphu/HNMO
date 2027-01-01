@@ -88,7 +88,7 @@ public sealed class Host403AndStalePortTests
         Assert.That(stalePlan.StaleServerDetected, Is.True);
         Assert.That(stalePlan.CanStopSafely, Is.True);
         Assert.That(stalePlan.ActionLabelEn, Is.EqualTo("Stop Stale Server & Retry"));
-        Assert.That(stalePlan.ActionLabelVi, Is.EqualTo("Dừng máy chủ cũ & Thử lại"));
+        Assert.That(stalePlan.ActionLabelVi, Is.EqualTo("Dừng server cũ & Thử lại"));
 
         int? stoppedPid = null;
         bool stopped = await StalePortAndSaveWriteRecovery.StopStaleServerAndRetryAsync(

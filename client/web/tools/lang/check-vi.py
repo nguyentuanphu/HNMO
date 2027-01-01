@@ -13,7 +13,7 @@ INDEXED = re.compile(r'\{\d+[^{}]*\}')
 
 # Word-by-word translations which said something else, and what the game says instead.
 WRONG_WORDING = [(re.compile(pattern, re.IGNORECASE), right) for pattern, right in (
-    (r'(?<!máy )chủ nhà', 'chủ server (the host); "máy chủ nhà" is the home server'),
+    (r'chủ nhà', 'chủ server (the host)'),
     (r'dự tiệc|bữa tiệc|tiệc tùng', 'nhóm (party)'),
     (r'vây hãm|bao vây lâu đài', 'Công Thành (castle siege)'),
     (r'lâu đài máu', 'Huyết Lâu (Blood Castle)'),

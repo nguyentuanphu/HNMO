@@ -93,7 +93,7 @@ public static class GracefulShutdownDrainPlanner
                 notices.Add(new ShutdownCountdownNotice(
                     sec,
                     string.Create(CultureInfo.InvariantCulture, $"Server maintenance shutdown in {labelEn}. Please move to a safe zone."),
-                    string.Create(CultureInfo.InvariantCulture, $"Máy chủ sẽ bảo trì sau {labelVi}. Vui lòng di chuyển về khu vực an toàn.")));
+                    string.Create(CultureInfo.InvariantCulture, $"Server sẽ bảo trì sau {labelVi}. Vui lòng di chuyển về khu vực an toàn.")));
             }
         }
 

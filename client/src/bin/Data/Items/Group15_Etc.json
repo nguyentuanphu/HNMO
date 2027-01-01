@@ -6,10 +6,6 @@
       "number": 0,
       "name": {
         "en": "Scroll of Poison",
-        "de": "Schriftrolle: Poison",
-        "es": "Rollo de Veneno",
-        "pl": "Zwój: Poison",
-        "pt": "Pergaminho de veneno",
         "vi": "Cuộn Độc"
       },
       "width": 1,
@@ -32,10 +28,6 @@
       "number": 1,
       "name": {
         "en": "Scroll of Meteorite",
-        "de": "Schriftrolle: Meteorite",
-        "es": "Rollo de Meteorito",
-        "pl": "Zwój: Meteorite",
-        "pt": "Pergaminho de meteorito",
         "vi": "Cuộn Thiên Thạch"
       },
       "width": 1,
@@ -59,10 +51,6 @@
       "number": 2,
       "name": {
         "en": "Scroll of Lighting",
-        "de": "Schriftrolle: Lightning",
-        "es": "Rollo de Relámpago",
-        "pl": "Zwój: Lightning",
-        "pt": "Pergaminho de relâmpago",
         "vi": "Cuộn Sấm Sét"
       },
       "width": 1,
@@ -85,10 +73,6 @@
       "number": 3,
       "name": {
         "en": "Scroll of Fire Ball",
-        "de": "Schriftrolle: Fire Ball",
-        "es": "Rollo de Bola de Fuego",
-        "pl": "Zwój: Fire Ball",
-        "pt": "Pergaminho de bola de fogo",
         "vi": "Cuộn cầu lửa"
       },
       "width": 1,
@@ -112,10 +96,6 @@
       "number": 4,
       "name": {
         "en": "Scroll of Flame",
-        "de": "Schriftrolle: Flame",
-        "es": "Rollo de Llama",
-        "pl": "Zwój: Flame",
-        "pt": "Pergaminho de chama",
         "vi": "Cuộn Ngọn Lửa"
       },
       "width": 1,
@@ -138,10 +118,6 @@
       "number": 5,
       "name": {
         "en": "Scroll of Teleport",
-        "de": "Schriftrolle: Teleport",
-        "es": "Rollo de Telepuerto",
-        "pl": "Zwój: Teleport",
-        "pt": "Pergaminho de teletransporte",
         "vi": "Cuộn dịch chuyển"
       },
       "width": 1,
@@ -163,10 +139,6 @@
       "number": 6,
       "name": {
         "en": "Scroll of Ice",
-        "de": "Schriftrolle: Ice",
-        "es": "Rollo de Hielo",
-        "pl": "Zwój: Ice",
-        "pt": "Pergaminho de gelo",
         "vi": "Cuộn băng"
       },
       "width": 1,
@@ -190,10 +162,6 @@
       "number": 7,
       "name": {
         "en": "Scroll of Twister",
-        "de": "Schriftrolle: Twister",
-        "es": "Rollo de Tornado",
-        "pl": "Zwój: Twister",
-        "pt": "Pergaminho de ciclone",
         "vi": "Cuộn Lốc Xoáy"
       },
       "width": 1,
@@ -216,10 +184,6 @@
       "number": 8,
       "name": {
         "en": "Scroll of Evil Spirit",
-        "de": "Schriftrolle: Evil Spirit",
-        "es": "Rollo de Espíritu Maligno",
-        "pl": "Zwój: Evil Spirit",
-        "pt": "Pergaminho Espírito Diabólico",
         "vi": "Cuộn Ác Linh"
       },
       "width": 1,
@@ -242,10 +206,6 @@
       "number": 9,
       "name": {
         "en": "Scroll of Hellfire",
-        "de": "Schriftrolle: Hellfire",
-        "es": "Rollo de Fuego Infernal",
-        "pl": "Zwój: Hellfire",
-        "pt": "Pergaminho de fogo infernal",
         "vi": "Cuộn lửa địa ngục"
       },
       "width": 1,
@@ -268,10 +228,6 @@
       "number": 10,
       "name": {
         "en": "Scroll of Power Wave",
-        "de": "Schriftrolle: Power Wave",
-        "es": "Rollo de Onda de Poder",
-        "pl": "Zwój: Power Wave",
-        "pt": "Pergaminho de onda poderosa",
         "vi": "Cuộn Sóng Năng Lượng"
       },
       "width": 1,
@@ -295,10 +251,6 @@
       "number": 11,
       "name": {
         "en": "Scroll of Aqua Beam",
-        "de": "Schriftrolle: Aqua Beam",
-        "es": "Rollo de Columna de Agua",
-        "pl": "Zwój: Aqua Beam",
-        "pt": "Pergaminho de raio de água",
         "vi": "Cuộn Tia Nước"
       },
       "width": 1,
@@ -321,10 +273,6 @@
       "number": 12,
       "name": {
         "en": "Scroll of Cometfall",
-        "de": "Schriftrolle: Cometfall",
-        "es": "Rollo de Caída de Cometa",
-        "pl": "Zwój: Cometfall",
-        "pt": "Pergaminho de queda de cometa",
         "vi": "Cuộn sao chổi rơi"
       },
       "width": 1,
@@ -347,10 +295,6 @@
       "number": 13,
       "name": {
         "en": "Scroll of Inferno",
-        "de": "Schriftrolle: Inferno",
-        "es": "Rollo del Infierno",
-        "pl": "Zwój: Inferno",
-        "pt": "Pergaminho de inferno",
         "vi": "Cuộn Hỏa Ngục"
       },
       "width": 1,
@@ -373,10 +317,6 @@
       "number": 14,
       "name": {
         "en": "Scroll of Teleport Ally",
-        "de": "Schriftrolle: Teleport Ally",
-        "es": "Rollo de Telepuerto Aliado",
-        "pl": "Zwój: Teleport Ally",
-        "pt": "Pergaminho Teletr. De Aliado",
         "vi": "Cuộn dịch chuyển đồng minh"
       },
       "width": 1,
@@ -398,10 +338,6 @@
       "number": 15,
       "name": {
         "en": "Scroll of Soul Barrier",
-        "de": "Schriftrolle: Soul Barrier",
-        "es": "Rollo de Barrera de Almas",
-        "pl": "Zwój: Soul Barrier",
-        "pt": "Pergaminho Barr. da Alma",
         "vi": "Cuộn rào chắn linh hồn"
       },
       "width": 1,
@@ -423,10 +359,6 @@
       "number": 16,
       "name": {
         "en": "Scroll of Decay",
-        "de": "Schriftrolle: Decay",
-        "es": "Rollo de Decadencia",
-        "pl": "Zwój: Decay",
-        "pt": "Pergaminho de apodrecimento",
         "vi": "Cuộn phân rã"
       },
       "width": 1,
@@ -448,10 +380,6 @@
       "number": 17,
       "name": {
         "en": "Scroll of Ice Storm",
-        "de": "Schriftrolle: Ice Storm",
-        "es": "Rollo de Tormenta de Hielo",
-        "pl": "Zwój: Ice Storm",
-        "pt": "Pergaminho Tempestade de Gelo",
         "vi": "Cuộn bão băng"
       },
       "width": 1,
@@ -473,10 +401,6 @@
       "number": 18,
       "name": {
         "en": "Scroll of Nova",
-        "de": "Schriftrolle: Nova",
-        "es": "Rollo de Nova",
-        "pl": "Zwój: Nova",
-        "pt": "Pergaminho de nova",
         "vi": "Cuộn Nova"
       },
       "width": 1,
@@ -498,10 +422,6 @@
       "number": 19,
       "name": {
         "en": "Chain Lightning Parchment",
-        "de": "Pergament: Chain Lightning",
-        "es": "Pergamino Cadena Relámpagos",
-        "pl": "Pergamin: Chain Lightning",
-        "pt": "Pergaminho de raio em cadeia",
         "vi": "Giấy Da Chuỗi Sét"
       },
       "width": 1,
@@ -523,10 +443,6 @@
       "number": 20,
       "name": {
         "en": "Drain Life Parchment",
-        "de": "Pergament: Drain Life",
-        "es": "Pergamino de Drenaje de Vida",
-        "pl": "Pergamin: Drain Life",
-        "pt": "Pergaminho de drenar vida",
         "vi": "Giấy Da Hút Máu"
       },
       "width": 1,
@@ -548,10 +464,6 @@
       "number": 21,
       "name": {
         "en": "Lightning Shock Parchment",
-        "de": "Pergament: Lightning Shock",
-        "es": "Pergamino Descarga Relámpago",
-        "pl": "Pergamin: Lightning Shock",
-        "pt": "Pergaminho Choque Relâmpago",
         "vi": "Giấy Da Sốc Sét"
       },
       "width": 1,
@@ -573,10 +485,6 @@
       "number": 22,
       "name": {
         "en": "Damage Reflection Parchment",
-        "de": "Pergament: Damage Reflection",
-        "es": "Pergamino Reflejo de Daños",
-        "pl": "Pergamin: Damage Reflection",
-        "pt": "Pergaminho Reflexo de Dano",
         "vi": "Giấy Da Phản Sát Thương"
       },
       "width": 1,
@@ -598,10 +506,6 @@
       "number": 23,
       "name": {
         "en": "Berserker Parchment",
-        "de": "Pergament: Berserker",
-        "es": "Pergamino de Energúmeno",
-        "pl": "Pergamin: Berserker",
-        "pt": "Pergaminho de berserker",
         "vi": "Giấy Da Cuồng Nộ"
       },
       "width": 1,
@@ -623,10 +527,6 @@
       "number": 24,
       "name": {
         "en": "Sleep Parchment",
-        "de": "Pergament: Sleep",
-        "es": "Pergamino de Sueño",
-        "pl": "Pergamin: Sleep",
-        "pt": "Pergaminho de dormir",
         "vi": "Giấy Da Ru Ngủ"
       },
       "width": 1,
@@ -648,9 +548,7 @@
       "number": 25,
       "name": {
         "en": "Blind Parchment",
-        "de": "Blindheits-Pergament",
-        "vi": "Giấy Da Mù Lòa",
-        "zh-CN": "致盲羊皮纸"
+        "vi": "Giấy Da Mù Lòa"
       },
       "width": 1,
       "height": 2,
@@ -669,10 +567,6 @@
       "number": 26,
       "name": {
         "en": "Weakness Parchment",
-        "de": "Pergament: Weakness",
-        "es": "Pergamino de Debilidad",
-        "pl": "Pergamin: Weakness",
-        "pt": "Pergaminho de fraqueza",
         "vi": "Giấy Da Suy Yếu"
       },
       "width": 1,
@@ -694,10 +588,6 @@
       "number": 27,
       "name": {
         "en": "Innovation Parchment",
-        "de": "Pergament: Innovation",
-        "es": "Pergamino de Innovación",
-        "pl": "Pergamin: Innovation",
-        "pt": "Pergaminho de inovação",
         "vi": "Giấy Da Giảm Phòng Thủ"
       },
       "width": 1,
@@ -719,10 +609,6 @@
       "number": 28,
       "name": {
         "en": "Scroll of Wizardry Enhance",
-        "de": "Schriftrolle: Wizardry Enhance",
-        "es": "Rollo de Mejora de Magia",
-        "pl": "Zwój: Wizardry Enhance",
-        "pt": "Perg. Aum. Poder de Magia",
         "vi": "Cuộn Tăng Phép Thuật"
       },
       "width": 1,
@@ -745,10 +631,6 @@
       "number": 29,
       "name": {
         "en": "Scroll of Gigantic Storm",
-        "de": "Schriftrolle: Gigantic Storm",
-        "es": "Rollo de Tormenta Gigantesca",
-        "pl": "Zwój: Gigantic Storm",
-        "pt": "Perg. Tempestade Gigante",
         "vi": "Cuộn Bão Khổng Lồ"
       },
       "width": 1,
@@ -771,10 +653,6 @@
       "number": 30,
       "name": {
         "en": "Chain Drive Parchment",
-        "de": "Pergament: Chain Drive",
-        "es": "Pergamino Acción por Cadena",
-        "pl": "Pergamin: Chain Drive",
-        "pt": "Pergaminho de Correia",
         "vi": "Giấy Da Liên Hoàn Cước"
       },
       "width": 1,
@@ -796,10 +674,6 @@
       "number": 31,
       "name": {
         "en": "Dark Side Parchment",
-        "de": "Pergament: Dark Side",
-        "es": "Pergamino Lado Oscuro",
-        "pl": "Pergamin: Dark Side",
-        "pt": "Pergaminho do Lado Negro",
         "vi": "Giấy Da Mặt Tối"
       },
       "width": 1,
@@ -821,10 +695,6 @@
       "number": 32,
       "name": {
         "en": "Dragon Roar Parchment",
-        "de": "Pergament: Dragon Roar",
-        "es": "Pergamino Rugido de Dragón",
-        "pl": "Pergamin: Dragon Roar",
-        "pt": "Pergaminho do Rugido do Dragão",
         "vi": "Giấy Da Rồng Gầm"
       },
       "width": 1,
@@ -846,10 +716,6 @@
       "number": 33,
       "name": {
         "en": "Dragon Slasher Parchment",
-        "de": "Pergament: Dragon Slasher",
-        "es": "Pergamino Aniquilador de Dragón",
-        "pl": "Pergamin: Dragon Slasher",
-        "pt": "Pergaminho Retalhador de Dragões",
         "vi": "Giấy Da Trảm Long"
       },
       "width": 1,
@@ -871,10 +737,6 @@
       "number": 34,
       "name": {
         "en": "Ignore Defense Parchment",
-        "de": "Pergament: Ignore Defense",
-        "es": "Pergamino ignorar Defensa",
-        "pl": "Pergamin: Ignore Defense",
-        "pt": "Pergaminho de Ignorar Defesa",
         "vi": "Giấy Da Bỏ Qua Phòng Thủ"
       },
       "width": 1,
@@ -897,10 +759,6 @@
       "number": 35,
       "name": {
         "en": "Increase Health Parchment",
-        "de": "Pergament: Increase Health",
-        "es": "Pergamino aumento de Salud",
-        "pl": "Pergamin: Increase Health",
-        "pt": "Pergaminho de Aumento de Vida",
         "vi": "Giấy Da Tăng Sinh Lực"
       },
       "width": 1,
@@ -923,10 +781,6 @@
       "number": 36,
       "name": {
         "en": "Increase Block Parchment",
-        "de": "Pergament: Increase Block",
-        "es": "Pergamino aumento de Bloqueo",
-        "pl": "Pergamin: Increase Block",
-        "pt": "Pergaminho de Aumento de Bloqueio",
         "vi": "Giấy Da Tăng Đỡ Đòn"
       },
       "width": 1,
@@ -949,9 +803,7 @@
       "number": 37,
       "name": {
         "en": "Scroll of Protection",
-        "de": "Schriftrolle des Schutzes",
-        "vi": "Sách Phép Bảo Hộ",
-        "zh-CN": "守护术卷轴"
+        "vi": "Sách Phép Bảo Hộ"
       },
       "width": 1,
       "height": 2,
@@ -971,9 +823,7 @@
       "number": 38,
       "name": {
         "en": "Scroll of Restriction",
-        "de": "Schriftrolle des Banns",
-        "vi": "Sách Phép Trói Buộc",
-        "zh-CN": "束缚术卷轴"
+        "vi": "Sách Phép Trói Buộc"
       },
       "width": 1,
       "height": 2,
@@ -993,9 +843,7 @@
       "number": 39,
       "name": {
         "en": "Scroll of Pursuit",
-        "de": "Schriftrolle der Verfolgung",
-        "vi": "Sách Phép Truy Đuổi",
-        "zh-CN": "追击术卷轴"
+        "vi": "Sách Phép Truy Đuổi"
       },
       "width": 1,
       "height": 2,
@@ -1015,9 +863,7 @@
       "number": 40,
       "name": {
         "en": "Scroll of Shield-Burn",
-        "de": "Schriftrolle des Schildbrands",
-        "vi": "Sách Thiêu Đốt Khiên SD",
-        "zh-CN": "护盾焚烧卷轴"
+        "vi": "Sách Thiêu Đốt Khiên SD"
       },
       "width": 1,
       "height": 2,

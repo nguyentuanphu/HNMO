@@ -542,7 +542,7 @@ public static class DevQaLeaseVerifier
                     DevQaLeaseStatus.TargetMismatch,
                     "DQB_TARGET_MISMATCH",
                     "Target host or origin binding does not match this lease.",
-                    "Mã máy chủ đích hoặc origin không khớp với giấy phép.");
+                    "Mã server đích hoặc origin không khớp với giấy phép.");
             }
 
             if (payload.TtlSeconds is not (Ttl24HoursSeconds or Ttl7DaysSeconds)

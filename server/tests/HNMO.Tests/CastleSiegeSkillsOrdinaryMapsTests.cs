@@ -38,6 +38,7 @@ public sealed class CastleSiegeSkillsOrdinaryMapsTests
         player.SelectedCharacter!.Id = Guid.NewGuid();
         player.Attributes!.AddElement(new SimpleElement(1000, AggregateType.AddRaw), Stats.MaximumMana);
         player.Attributes.AddElement(new SimpleElement(1000, AggregateType.AddRaw), Stats.MaximumAbility);
+        player.Attributes.TryAddStatAttribute(new StatAttribute(Stats.CurrentAbility, 0));
         player.Attributes[Stats.CurrentMana] = 500;
         player.Attributes[Stats.CurrentAbility] = 500;
 
@@ -71,10 +72,11 @@ public sealed class CastleSiegeSkillsOrdinaryMapsTests
     {
         var context = GameContextTestHelper.CreateGameContext();
         var rules = new PlayerRulesConfiguration { AllowCastleSiegeSkillsOnOrdinaryMaps = true };
-        context.FeaturePlugIns.AddPlugIn(new PlayerRulesPlugIn { Configuration = rules }, true);
+        context.FeaturePlugIns.GetPlugIn<PlayerRulesPlugIn>()!.Configuration = rules;
         var player = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
         player.SelectedCharacter!.Id = Guid.NewGuid();
         player.Attributes!.AddElement(new SimpleElement(1000, AggregateType.AddRaw), Stats.MaximumMana);
+        player.Attributes.TryAddStatAttribute(new StatAttribute(Stats.CurrentAbility, 0));
         player.Attributes[Stats.CurrentMana] = 500;
 
         var skill = new TestSkill { Number = 44, Name = "Crescent Moon Slash" };
@@ -135,6 +137,7 @@ public sealed class CastleSiegeSkillsOrdinaryMapsTests
         var player = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
         player.SelectedCharacter!.Id = Guid.NewGuid();
         player.Attributes!.AddElement(new SimpleElement(1000, AggregateType.AddRaw), Stats.MaximumMana);
+        player.Attributes.TryAddStatAttribute(new StatAttribute(Stats.CurrentAbility, 0));
         player.Attributes[Stats.CurrentMana] = 500;
         var skill = new TestSkill { Number = 74, Name = "Fire Blast" };
         skill.ConsumeRequirements.Add(new AttributeRequirement { Attribute = Stats.CurrentMana, MinimumValue = 40 });
@@ -207,6 +210,7 @@ public sealed class CastleSiegeSkillsOrdinaryMapsTests
         {
             this.Requirements = new List<AttributeRequirement>();
             this.ConsumeRequirements = new List<AttributeRequirement>();
+            this.AttributeRelationships = new List<AttributeRelationship>();
         }
     }
 }

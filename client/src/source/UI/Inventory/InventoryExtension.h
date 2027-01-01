@@ -72,6 +72,7 @@ namespace mu::ui::window
         void DeleteItem(int iIndex) const;
         void DeleteAllItems() const;
         int FindEmptySlot(int cx, int cy, const CInventoryCtrl* excluded = nullptr) const;
+        bool HasStackRoomFor(ITEM* pItem) const;
         CInventoryCtrl* GetOwnerOf(const CPickedItem* pPickedItem) const;
         // The control holding that inventory index, or null: which extension
         // a slot belongs to is not derivable from the index alone, and

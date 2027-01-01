@@ -68,6 +68,9 @@ for (const hero of HEROES) {
     page.on('pageerror', (error) => errors.push(error.message));
     await enter(page, hero.account, hero.slot);
     await page.evaluate(() => (window as unknown as { __game: G }).__game.effects.ready);
+    // Spiral Slash and Charge belong to the Castle Siege: this test is about their effects, so the page takes them as the
+    // host's switch "on ordinary maps too" would tell it (castle-siege-skills tests cover the switch itself, off by default).
+    await page.evaluate(async () => (await import('/js/game/skills.js' as string) as { setSiegeSkillAnywhereAllowed(allowed: boolean): void }).setSiegeSkillAnywhereAllowed(true));
     if (await page.evaluate(() => (window as unknown as { __game: G }).__game.mapNumber) !== 0) {
       await page.evaluate(() => (window as unknown as { __game: G }).__game.online.say('/move lorencia'));
       await page.waitForFunction(() => { const g = (window as unknown as { __game: G }).__game; return g.mapNumber === 0 && !g.online.changingMap; }, null, { timeout: 90_000 });

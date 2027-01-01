@@ -1521,6 +1521,7 @@ void RealmSessionCache::SwitchRealm(RealmKey realm, uint16_t connectPort)
             m_websiteCache.clear();
             m_dialable.clear();
             m_classicDirectMode = false;
+            m_realmFromGameConnection = false;
             m_pendingServerId = -1;
             m_pendingGeneration = 0;
             resetS9 = true;
@@ -1534,6 +1535,22 @@ void RealmSessionCache::SwitchRealm(RealmKey realm, uint16_t connectPort)
     }
 }
 
+bool RealmSessionCache::ApplyRealmFromGameConnection(RealmKey realm)
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    const bool changed = (m_activeRealm != realm);
+    m_activeRealm = realm;
+    m_realmFromGameConnection = true;
+    m_classicDirectMode = (realm == RealmKey::SeasonSix);
+    return changed;
+}
+
+bool RealmSessionCache::IsRealmFromGameConnection() const
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    return m_realmFromGameConnection;
+}
+
 void RealmSessionCache::ClearAll()
 {
     {
@@ -1544,6 +1561,7 @@ void RealmSessionCache::ClearAll()
         m_dialable.clear();
         m_discovery = {};
         m_classicDirectMode = true;
+        m_realmFromGameConnection = false;
         m_activeRealm = RealmKey::SeasonSix;
         m_activeConnectPort = 44406;
         m_pendingServerId = -1;

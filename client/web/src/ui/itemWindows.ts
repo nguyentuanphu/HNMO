@@ -18,7 +18,7 @@ import type { TooltipCharacter, TooltipLine } from '../game/itemTooltip.js';
 import { isHighValue, isSellingBan } from '../game/itemUse.js';
 import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
 import { nativeTextPxInBox, panelTextPx, textScale, uiScale, dockTop, dockedRowScale, fittedDockTop, framedTop } from './nativeText.js';
-import { isShortLandscape, SEASON_NINE_UNIT, seasonNineScrollScale } from './seasonNineLayout.js';
+import { SEASON_NINE_UNIT } from './seasonNineLayout.js';
 import { isPlainKey, isTyping } from '../game/windowKeys.js';
 
 const CELL = 20; // the grid's cell pitch in reference pixels (item_grid.rcss --item-cell)
@@ -202,6 +202,11 @@ const PARTNER_NAME_WIDTH = 78;
 const WEB_CSS = `
 #your_id_text.sharp-text { width: calc(60px * var(--root-scale)) !important; overflow: hidden; text-overflow: ellipsis; }
 #your_level_text.sharp-text { left: auto !important; right: 11px !important; width: auto !important; transform-origin: right top !important; text-align: right !important; font-size: calc(9.5px * var(--root-scale)) !important; }
+@media (max-height: 520px) {
+  #panel:has(.option-labels) #title { top: 10px !important; }
+  #panel:has(.option-labels) .title-text { font-size: calc(13.5px * var(--root-scale)) !important; }
+  #panel .option-labels { top: 31px !important; }
+}
 `;
 
 // One RML window with an item grid (and, for the inventory, equipment slots).
@@ -362,16 +367,14 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
     if (!this.doc) return;
     const { height, unit } = this.size, frame = this.doc.seasonNine;
     const row = frame && line ? line : { top: 0, height: height * unit };
-    const scroll = Boolean(frame) && isShortLandscape();
-    const scale = scroll ? seasonNineScrollScale(frame!, Math.max(right + this.dockedWidth, totalWidth)) : dockedRowScale(totalWidth, row.height);
-    const effective = scale * unit;
+    const scale = dockedRowScale(totalWidth, row.height);
     Object.assign(this.panel.style, {
       left: `${window.innerWidth - (right + this.dockedWidth) * scale}px`,
-      top: `${scroll ? 10 : frame ? framedTop(row.top, row.height, scale) : fittedDockTop(height, scale)}px`,
-      maxHeight: scroll ? `${Math.max(200, (window.innerHeight - 20) / effective)}px` : '',
-      overflowY: scroll ? 'auto' : '',
-      overflowX: scroll ? 'hidden' : '',
-      transform: `scale(${effective})`,
+      top: `${frame ? framedTop(row.top, row.height, scale) : fittedDockTop(height, scale)}px`,
+      maxHeight: '',
+      overflowY: '',
+      overflowX: '',
+      transform: `scale(${scale * unit})`,
       transformOrigin: 'left top',
     });
     // A picture taller than its frame (the four pages of the bag extension): touch screens hide what is outside the panel.
@@ -1634,6 +1637,6 @@ export class ItemWindows {
     // The vault it was asked for closed (and maybe opened again) while the box was open.
     if (answer.button !== 'primary' || session !== this.vaultSession || !this.vault.isOpen) return;
     const amount = Math.floor(Number(answer.text));
-    if (amount > 0) this.inventory.moveMoney(toVault, amount);
+    if (Number.isSafeInteger(amount) && amount > 0) this.inventory.moveMoney(toVault, Math.min(amount, 2_000_000_000));
   }
 }

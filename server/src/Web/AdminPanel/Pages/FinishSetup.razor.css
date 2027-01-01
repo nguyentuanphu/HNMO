@@ -51,3 +51,13 @@
     background: rgba(var(--bs-success-rgb), 0.15);
     color: var(--bs-success);
 }
+
+select.form-select {
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    appearance: none;
+}
+
+select.form-select::picker-icon {
+    display: none;
+}

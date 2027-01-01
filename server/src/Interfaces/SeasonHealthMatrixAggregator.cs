@@ -85,7 +85,7 @@ public static partial class SeasonHealthMatrixAggregator
                 0,
                 Array.Empty<RealmHealthRow>(),
                 "Action required: no realms configured.",
-                "Cần xử lý: chưa có máy chủ (realm) nào được cấu hình.");
+                "Cần xử lý: chưa có server (realm) nào được cấu hình.");
         }
 
         var rows = new List<RealmHealthRow>(list.Count);

@@ -924,7 +924,7 @@ TEST_CASE("The item help window builds its content again only when what it shows
 
     // Another language changes the texts and the item names. Back in English
     // the names were taken again; the content then stays until something changes.
-    I18N::SetLocale("pt");
+    I18N::SetLocale("vi");
     CHECK(GetItemHelpContentKey(ITEM_BONE_BLADE) != shown);
     I18N::SetLocale("en");
     const auto backInEnglish = GetItemHelpContentKey(ITEM_BONE_BLADE);
@@ -936,7 +936,7 @@ TEST_CASE("The item help window builds its content again only when what it shows
 
     // Translated item names turned on or off: only the item names change language.
     const auto namesInEnglish = GetItemHelpContentKey(ITEM_BONE_BLADE);
-    g_ItemDatabase.SetDisplayLocale("pt");
+    g_ItemDatabase.SetDisplayLocale("vi");
     CHECK(GetItemHelpContentKey(ITEM_BONE_BLADE) != namesInEnglish);
     g_ItemDatabase.SetDisplayLocale("en");
 }

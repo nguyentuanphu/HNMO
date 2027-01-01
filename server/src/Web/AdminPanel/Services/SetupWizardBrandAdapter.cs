@@ -65,11 +65,12 @@ public sealed class SetupWizardBrandAdapter : ISetupWizardBrandAdapter
             HasUnifiedBrandAdapter = true,
         };
 
-        var gate = this._featureGate ?? HubFeatureGate.Default;
-        if (!gate.IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId) || this._persistence is null)
+        if (this._persistence is null)
         {
             return draft;
         }
+
+        var whiteLabelAllowed = (this._featureGate ?? HubFeatureGate.Default).IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId);
 
         try
         {
@@ -80,9 +81,12 @@ public sealed class SetupWizardBrandAdapter : ISetupWizardBrandAdapter
             if (saved is not null)
             {
                 draft.Name = saved.Name ?? string.Empty;
-                draft.ShortDescription = saved.ShortDescription ?? string.Empty;
-                draft.HasLogo = !string.IsNullOrWhiteSpace(saved.LogoUrl);
-                draft.AdminLogoUrl = saved.LogoUrl;
+                if (whiteLabelAllowed)
+                {
+                    draft.ShortDescription = saved.ShortDescription ?? string.Empty;
+                    draft.HasLogo = !string.IsNullOrWhiteSpace(saved.LogoUrl);
+                    draft.AdminLogoUrl = saved.LogoUrl;
+                }
             }
         }
         catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or JsonException)
@@ -101,23 +105,9 @@ public sealed class SetupWizardBrandAdapter : ISetupWizardBrandAdapter
     {
         ArgumentNullException.ThrowIfNull(draft);
 
-        var gate = this._featureGate ?? HubFeatureGate.Default;
-        if (!gate.IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId))
-        {
-            return [HostBrandResolver.DescribeWhiteLabelLock(gate, isVi).Message];
-        }
-
         var name = AdminHostBranding.StripControlAndBidiChars(draft.Name);
         var description = AdminHostBranding.StripControlAndBidiChars(draft.ShortDescription);
-        var errors = new List<string>();
-
-        if (name.Length is < 1 or > 60 || HasDisallowedSyntax(name, disallowBackslash: true))
-        {
-            errors.Add(L(
-                isVi,
-                "Server name must be 1–60 characters without <, > or \\.",
-                "Tên server phải từ 1–60 ký tự và không chứa <, > hoặc \\."));
-        }
+        var errors = new List<string>(SetupWizardService.ValidateCustomServerName(name, isVi));
 
         if (description.Length > 200 || HasDisallowedSyntax(description, disallowBackslash: false))
         {

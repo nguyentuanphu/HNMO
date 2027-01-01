@@ -46,7 +46,7 @@
     <value>Tên người chơi</value>
   </data>
   <data name="GuildListEntry_ServerId_Caption" xml:space="preserve">
-    <value>Id máy chủ</value>
+    <value>Id server</value>
   </data>
   <data name="GuildListEntry_PlayerPosition_Caption" xml:space="preserve">
     <value>Chức vụ người chơi</value>
@@ -127,7 +127,7 @@
     <value>Mã xác thực</value>
   </data>
   <data name="ChatServerAuthenticationInfo_HostAddress_Caption" xml:space="preserve">
-    <value>Địa chỉ máy chủ</value>
+    <value>Địa chỉ server</value>
   </data>
   <data name="ChatServerAuthenticationInfo_AuthenticationRequiredUntil_Caption" xml:space="preserve">
     <value>Cần xác thực đến</value>
@@ -154,7 +154,7 @@
     <value>Ngoại lệ bên trong</value>
   </data>
   <data name="SpecialServerId_TypeCaption" xml:space="preserve">
-    <value>Id máy chủ đặc biệt</value>
+    <value>Id server đặc biệt</value>
   </data>
   <data name="SpecialServerId_Offline_Caption" xml:space="preserve">
     <value>Ngoại tuyến</value>
@@ -199,13 +199,13 @@
     <value>Khóa tài nguyên</value>
   </data>
   <data name="SpecialServerIds_TypeCaption" xml:space="preserve">
-    <value>Id máy chủ đặc biệt</value>
+    <value>Id server đặc biệt</value>
   </data>
   <data name="SpecialServerIds_TypeCaptionPlural" xml:space="preserve">
-    <value>Id máy chủ đặc biệt</value>
+    <value>Id server đặc biệt</value>
   </data>
   <data name="ServerType_TypeCaption" xml:space="preserve">
-    <value>Loại máy chủ</value>
+    <value>Loại server</value>
   </data>
   <data name="ServerType_Undefined_Caption" xml:space="preserve">
     <value>Không xác định</value>
@@ -220,7 +220,7 @@
     <value>Chat Server</value>
   </data>
   <data name="ServerState_TypeCaption" xml:space="preserve">
-    <value>Trạng thái máy chủ</value>
+    <value>Trạng thái server</value>
   </data>
   <data name="ServerState_Stopped_Caption" xml:space="preserve">
     <value>Đã dừng</value>

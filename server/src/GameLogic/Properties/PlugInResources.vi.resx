@@ -3510,6 +3510,12 @@
   <data name="HubContestStandingPlugIn_Description" xml:space="preserve">
     <value>Gửi số lượt hoàn thành tổng hợp (không có tên người chơi) lên Hub khi sự kiện kết thúc. Mặc định tắt.</value>
   </data>
+  <data name="LiveEventStreamPlugIn_Name" xml:space="preserve">
+    <value>Xem trực tiếp bản đồ sự kiện</value>
+  </data>
+  <data name="LiveEventStreamPlugIn_Description" xml:space="preserve">
+    <value>Ảnh bản đồ trực tiếp chỉ xem cho người đã đăng nhập (Huyết Lâu và Quảng Trường Quỷ, mặc định tắt, giới hạn người xem, không chat, không hiện GM ẩn).</value>
+  </data>
   <data name="BotConfiguration_BlessStorePrice_Name" xml:space="preserve">
     <value>Cửa hàng Bot: Giá Ngọc Ước Nguyện (Zen)</value>
   </data>
@@ -3527,5 +3533,11 @@
   </data>
   <data name="BotConfiguration_ChaosStorePrice_Description" xml:space="preserve">
     <value>Giá Zen tối thiểu cho mỗi viên Ngọc Hỗn Nguyên bán trong cửa hàng cá nhân của bot.</value>
+  </data>
+  <data name="GoblinGoldCoinConsumeHandlerPlugIn_Name" xml:space="preserve">
+    <value>Dùng Đồng Vàng Goblin (14:120)</value>
+  </data>
+  <data name="GoblinGoldCoinConsumeHandlerPlugIn_Description" xml:space="preserve">
+    <value>Tặng 1 Goblin Point khi sử dụng Đồng Vàng Goblin trong hành trang.</value>
   </data>
 </root>
