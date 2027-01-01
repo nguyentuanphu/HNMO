@@ -156,7 +156,8 @@ public sealed class OfflineTradePlugIn :
             player.CurrentMap?.Definition.Number ?? 0,
             player.Level,
             player.Money,
-            usesNonZen);
+            usesNonZen,
+            hasStoreName: !string.IsNullOrWhiteSpace(character?.StoreName));
 
         if (!decision.Allowed)
         {
@@ -230,6 +231,7 @@ public sealed class OfflineTradePlugIn :
             OfflineTradeDenialReason.LevelTooLow => isVi ? $"Cần tối thiểu cấp {Math.Max(1, cfg.MinimumLevel)} để dùng /offtrade." : $"You need at least level {Math.Max(1, cfg.MinimumLevel)} to use /offtrade.",
             OfflineTradeDenialReason.CoinCurrenciesNotAllowed => isVi ? "Server chỉ cho phép /offtrade bán bằng Zen." : "Server settings allow Zen-only shops in offline trade.",
             OfflineTradeDenialReason.NotEnoughZen => isVi ? $"Cần {fee:N0} Zen phí mở cửa hàng offline." : $"You need {fee:N0} Zen to start offline trade.",
+            OfflineTradeDenialReason.StoreNameRequired => isVi ? "Vui lòng đặt tên Cửa Hàng Cá Nhân trước khi gõ /offtrade." : "Please enter a name for your Personal Store before typing /offtrade.",
             _ => isVi ? "Không thể bật /offtrade." : "Cannot start offline trade.",
         };
 }

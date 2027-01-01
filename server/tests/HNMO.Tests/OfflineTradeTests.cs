@@ -115,6 +115,7 @@ public class OfflineTradeTests
         var storeDef = CreateSellableItemDefinition();
         var item = new HNMO.Persistence.BasicModel.Item { Id = Guid.NewGuid(), Definition = storeDef, Level = 3, Durability = 1, StorePrice = 2000 };
         Assert.That(await seller.ShopStorage!.AddItemAsync(InventoryConstants.FirstStoreItemSlotIndex, item).ConfigureAwait(false), Is.True);
+        seller.SelectedCharacter!.StoreName = "SafeZone Shop";
         seller.ShopStorage!.StoreOpen = true;
 
         // Safezone defaults to false on test map; must warn and refuse.
@@ -333,6 +334,7 @@ public class OfflineTradeTests
             await player.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
             await player.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
             await player.SetSelectedCharacterAsync(loadedAccount!.Characters.Single()).ConfigureAwait(false);
+            player.SelectedCharacter!.StoreName = "Fee Shop";
             player.ShopStorage!.StoreOpen = true;
 
             // Insufficient Zen must refuse without logging an OffTradeOpen activity.
@@ -534,6 +536,7 @@ public class OfflineTradeTests
             await sellerPlayer.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
             await sellerPlayer.SetSelectedCharacterAsync(loadedSellerAccount!.Characters.Single()).ConfigureAwait(false);
             sellerPlayer.Money = 0;
+            sellerPlayer.SelectedCharacter!.StoreName = "Seller Shop";
             sellerPlayer.ShopStorage!.StoreOpen = true;
 
             Assert.That(await OfflineTradePlugIn.TryStartAsync(sellerPlayer).ConfigureAwait(false), Is.True);
@@ -685,6 +688,7 @@ public class OfflineTradeTests
             await sellerPlayer.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
             await sellerPlayer.SetSelectedCharacterAsync(loadedSellerAcc!.Characters.Single()).ConfigureAwait(false);
             sellerPlayer.Money = 300;
+            sellerPlayer.SelectedCharacter!.StoreName = "Undo Shop";
             sellerPlayer.ShopStorage!.StoreOpen = true;
 
             Assert.That(await OfflineTradePlugIn.TryStartAsync(sellerPlayer).ConfigureAwait(false), Is.True);
@@ -850,6 +854,7 @@ public class OfflineTradeTests
         sellerAcc.LoginName = "selleropen";
         var sellerChar = baseCtx.CreateNew<HNMO.Persistence.BasicModel.Character>();
         sellerChar.Name = "SellerOpen";
+        sellerChar.StoreName = "Seller Open Shop";
         sellerChar.CharacterClass = charClass;
         sellerChar.CurrentMap = mapDef;
         sellerChar.Inventory = baseCtx.CreateNew<HNMO.Persistence.BasicModel.ItemStorage>();
@@ -894,5 +899,64 @@ public class OfflineTradeTests
         {
             OfflineTradePlugIn.IsOffStoreHubEnabledOverride = prevOverride;
         }
+    }
+
+    /// <summary>Verifies <see cref="OfflineTradePlugIn.TryStartAsync"/> denies an open store without a name and sends a clear message.</summary>
+    [Test]
+    public async Task TryStartAsync_DeniesBlankStoreName_WithClearMessageAsync()
+    {
+        var decision = OfflineTradeEngine.EvaluateStart(
+            new OfflineTradeConfiguration(),
+            isPlugInActive: true,
+            hasCharacter: true,
+            isAlive: true,
+            isInMiniGame: false,
+            alreadyOffline: false,
+            isStoreOpen: true,
+            storeItemCount: 1,
+            isSafeZone: true,
+            mapNumber: 0,
+            level: 10,
+            zen: 1000,
+            usesNonZenCurrency: false,
+            hasStoreName: false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(decision.Allowed, Is.False);
+            Assert.That(decision.Reason, Is.EqualTo(OfflineTradeDenialReason.StoreNameRequired));
+        });
+
+        var offTradePlugInCfg = new PlugInConfiguration
+        {
+            TypeId = typeof(OfflineTradePlugIn).GUID,
+            IsActive = true,
+            CustomConfiguration = System.Text.Json.JsonSerializer.Serialize(new OfflineTradeConfiguration
+            {
+                SafeZoneOnly = false,
+                MinimumLevel = 0,
+            }),
+        };
+
+        var gameContext = GameContextTestHelper.CreateGameContext([offTradePlugInCfg]);
+        var sellerPlayer = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        sellerPlayer.Account!.LoginName = "sellerblank";
+        sellerPlayer.SelectedCharacter!.StoreName = "   ";
+        sellerPlayer.Attributes![Stats.Level] = 10;
+
+        var storeDef = CreateSellableItemDefinition();
+        var shopItem = new HNMO.Persistence.BasicModel.Item { Id = Guid.NewGuid(), Definition = storeDef, Level = 3, Durability = 1, StorePrice = 100 };
+        Assert.That(await sellerPlayer.ShopStorage!.AddItemAsync(InventoryConstants.FirstStoreItemSlotIndex, shopItem).ConfigureAwait(false), Is.True);
+        sellerPlayer.ShopStorage!.StoreOpen = true;
+
+        var started = await OfflineTradePlugIn.TryStartAsync(sellerPlayer).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(started, Is.False);
+            Assert.That(gameContext.OfflinePlayerManager.IsActive("sellerblank"), Is.False);
+            Mock.Get(sellerPlayer.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!).Verify(
+                p => p.ShowMessageAsync(It.Is<string>(m => m.Contains("name", StringComparison.OrdinalIgnoreCase)), MessageType.BlueNormal),
+                Times.Once);
+        });
     }
 }
