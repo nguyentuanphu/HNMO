@@ -13,6 +13,8 @@
 #include "Data/GameData/Common/DataPaths.h"
 #include "Data/GameData/SoundData/SoundFileDatabase.h"
 #include "Data/GameData/SoundData/SoundFilesJson.h"
+#include "Data/SeasonData/HnmoPak.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 
 #include <algorithm>
 #include <fstream>
@@ -210,6 +212,22 @@ TEST_CASE("Sound files: wrong values are fatal problems that name the field, unk
     Data::Sounds::ValidateSoundFiles(twice.sounds, "SoundFiles.json", twice.issues);
     CHECK(HasIssueAbout(twice.issues, ItemDataIssueSeverity::Fatal, "sounds[2].id", "is in sounds[0] too"));
     CHECK_FALSE(HasIssueAbout(twice.issues, ItemDataIssueSeverity::Fatal, "sounds[1].id", ""));
+}
+
+TEST_CASE("Sound files: a .wav the release has as .ogg is not reported as missing [data][sounds]")
+{
+    struct ResetPak
+    {
+        ~ResetPak() { Data::SeasonData::ResetPakForTests(); }
+    } resetPak;
+    Data::SeasonData::SetPakForTests(
+        Data::SeasonData::HnmoPak::CreateFromEntriesForTests({{"Data/Sound/pakOnly.ogg", "sound"}}));
+    ReadResult result = Read(File(R"({"id": "SOUND_CLICK01", "file": "Data/Sound/pakOnly.wav"},)"
+                                  R"({"id": "SOUND_RAIN01", "file": "Data/Sound/nowhere.wav"})"));
+    REQUIRE(result.sounds.size() == 2);
+    Data::Sounds::ValidateSoundFilesOnDisk(result.sounds, "SoundFiles.json", result.issues);
+    CHECK_FALSE(HasIssueAbout(result.issues, ItemDataIssueSeverity::Warning, "sounds[0].file", ""));
+    CHECK(HasIssueAbout(result.issues, ItemDataIssueSeverity::Warning, "sounds[1].file", "the sound is silent"));
 }
 
 TEST_CASE("Sound files: the shipped file names each sound the code loads once, reads with no fatal problem and "

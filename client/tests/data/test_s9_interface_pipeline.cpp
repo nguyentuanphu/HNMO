@@ -1133,6 +1133,24 @@ TEST_CASE("EnsureS9BundleFromLocalOrHost reads layer-1 Data_S9 GFx from hnmo.pak
         CHECK(imported.convertedGfxCount == 1);
         CHECK(imported.convertedPngCount == 1);
         CHECK(ResolveS9BundleTexture(imported.bundleDir, "MainFrame1.png").has_value());
+
+        // A Data_S9 folder an older installation left behind has another picture: the pak's look is used.
+        const fs::path oldGfx = packedRoot / "Data_S9" / "Interface" / "GFx";
+        fs::create_directories(oldGfx, ec);
+        REQUIRE(!ec);
+        const auto write = [](const fs::path& file, const std::vector<std::uint8_t>& bytes) {
+            std::ofstream(file, std::ios::binary)
+                .write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        };
+        write(oldGfx / "MainFrame.ozg", ozgBytes);
+        write(oldGfx / "MainFrame1.ozd", BmdModulusTest::Encrypt(0, 3, makeDds(1, 2, 3, 255)));
+        const S9ImportResult again = EnsureS9BundleFromLocalOrHostWithFetcher(
+            nullptr, packedRoot / "Data_S9", tempRoot / "cache_with_leftover", nullptr, recipePath);
+        INFO("import beside leftovers errorCode=" << again.errorCode);
+        REQUIRE(again.ok);
+        CHECK(again.cacheKey == imported.cacheKey);
+        fs::remove_all(packedRoot / "Data_S9", ec);
+        REQUIRE(!ec);
     }
 
     {

@@ -4,6 +4,7 @@
 
 #include "Data/GameData/ItemData/ItemJsonCommon.h"
 #include "Data/GameData/ModelData/ModelFileSymbols.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 
 #ifndef _WIN32
 #include "Core/Platform/PathResolve.h"
@@ -312,6 +313,15 @@ std::optional<std::filesystem::path> DataDirectories::Find(std::string_view rela
     const auto findIn = [relative](const std::filesystem::path& directory) -> std::optional<std::filesystem::path>
     {
         std::filesystem::path path = directory / std::filesystem::path(std::string(relative));
+        // In the installed game the files are in its pak; LoadGlbIntoBmd and ReadTextFile read them from there.
+        if (Data::SeasonData::PakContains(path.wstring()))
+        {
+            return path;
+        }
+        if (Data::SeasonData::IsHiddenByPak(path.wstring()))
+        {
+            return std::nullopt;
+        }
 #ifndef _WIN32
         // Game data is spelled as on Windows; match the case on disk.
         path = std::filesystem::path(MuResolvePath(path.generic_string().c_str()));

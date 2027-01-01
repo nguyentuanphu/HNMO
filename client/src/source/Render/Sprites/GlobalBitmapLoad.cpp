@@ -526,8 +526,9 @@ bool CGlobalBitmap::StepReloadSeasonTextures(SeasonTextureReloadJob& job, double
         const std::wstring target = SeasonTextureName(reload.dataName);
         std::error_code missing;
         const auto targetFile = TextureLoaderFile(target);
-        const bool targetExists = std::filesystem::is_regular_file(targetFile, missing) ||
-                                  (Data::SeasonData::IsPakActive() && Data::SeasonData::PakContains(targetFile));
+        const bool targetExists = (Data::SeasonData::IsPakActive() && Data::SeasonData::PakContains(targetFile)) ||
+                                  (!Data::SeasonData::IsHiddenByPak(targetFile) &&
+                                   std::filesystem::is_regular_file(targetFile, missing));
         if (!targetExists)
         {
             if (std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() >= budgetMs)
@@ -1200,7 +1201,8 @@ bool Render::Sprites::TextureFileExists(const Render::Textures::TexturePackFiles
     std::error_code error;
     return pack.Find(path) != nullptr ||
            (Data::SeasonData::IsPakActive() && Data::SeasonData::PakContains(path)) ||
-           std::filesystem::exists(Render::Sprites::NarrowBitmapPath(path), error);
+           (!Data::SeasonData::IsHiddenByPak(path) &&
+            std::filesystem::exists(Render::Sprites::NarrowBitmapPath(path), error));
 }
 
 bool CGlobalBitmap::CommitTexture(const TextureDecodeRequest& request, TextureDecodeResult&& result)

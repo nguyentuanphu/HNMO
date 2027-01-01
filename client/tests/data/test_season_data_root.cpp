@@ -1,5 +1,6 @@
 #include <chrono>
 #include <cstdint>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -1056,4 +1057,84 @@ TEST_CASE("pak key resolution handles ancestor data/data_s9/shaders folders, nes
         CHECK_FALSE(SeasonData::PakContains(winPath(L"data\\HNMO-client\\Data\\..\\fonts\\DejaVuSans.ttf")));
         CHECK_FALSE(SeasonData::PakContains(L"Data_S9/../fonts/DejaVuSans.ttf"));
     }
+}
+
+TEST_CASE("the installed game reads no loose file an older installation left behind [data][season_data]")
+{
+    struct ResetPak
+    {
+        ~ResetPak() { SeasonData::ResetPakForTests(); }
+    } resetPak;
+    const TempFolder client;
+    const auto root = client.path;
+    const std::vector<std::filesystem::path> leftovers = {
+        root / "Data" / "Item" / "removed.bmd",
+        root / "Data_S9" / "World96" / "removed.map",
+        root / "shaders" / "removed.vert",
+        root / "fonts" / "removed.ttf",
+        // Files put into a theme of the release.
+        root / "Data" / "Interface" / "RmlUi" / "themes" / "legacy" / "extra.rcss",
+        root / "Data_S9" / "Macro.txt",
+    };
+    const std::vector<std::filesystem::path> staysLoose = {
+        root / "Data" / "Macro.txt",
+        root / "Data" / "TexturePacks" / "upscaled" / "Item" / "sword.OZJ",
+        root / "Data" / "InGameShopScript" / "512.2030.001" / "IBSProduct.txt",
+        root / "Data" / "InGameShopBanner" / "512.2030.001" / "IBSBanner.txt",
+        root / "Data" / "hnmo.client.integrity.json",
+        root / "Data" / "Interface" / "RmlUi" / "themes" / "my-own" / "base.rcss",
+        root / "client.ini",
+    };
+    for (const auto* files : {&leftovers, &staysLoose})
+    {
+        for (const auto& file : *files)
+        {
+            WriteFile(file);
+        }
+    }
+    WriteFile(root / "Data" / "Item" / "sword.bmd");
+
+    std::vector<std::uint8_t> bytes;
+    // A developer's folder has no pak: every loose file is read.
+    for (const auto& file : leftovers)
+    {
+        CAPTURE(file.generic_string());
+        CHECK_FALSE(SeasonData::IsHiddenByPak(file.wstring()));
+        CHECK(SeasonData::ReadPakOrDiskBytes(file.wstring(), bytes));
+    }
+
+    SeasonData::SetPakForTests(SeasonData::HnmoPak::CreateFromEntriesForTests({
+        {"data/item/sword.bmd", "release"},
+        {"data/interface/rmlui/themes/legacy/base.rcss", "body {}"},
+    }));
+    SeasonData::SetPakRootForTests(root);
+
+    REQUIRE(SeasonData::ReadPakOrDiskBytes((root / "Data" / "Item" / "sword.bmd").wstring(), bytes));
+    CHECK(std::string(bytes.begin(), bytes.end()) == "release");
+    CHECK_FALSE(SeasonData::IsHiddenByPak((root / "Data" / "Item" / "sword.bmd").wstring()));
+    for (const auto& file : leftovers)
+    {
+        CAPTURE(file.generic_string());
+        CHECK(SeasonData::IsHiddenByPak(file.wstring()));
+        CHECK_FALSE(SeasonData::ReadPakOrDiskBytes(file.wstring(), bytes));
+        CHECK(SeasonData::OpenReadPakOrDisk(file.wstring().c_str()) == nullptr);
+    }
+    for (const auto& file : staysLoose)
+    {
+        CAPTURE(file.generic_string());
+        CHECK_FALSE(SeasonData::IsHiddenByPak(file.wstring()));
+        CHECK(SeasonData::ReadPakOrDiskBytes(file.wstring(), bytes));
+        std::FILE* const opened = SeasonData::OpenReadPakOrDisk(file.wstring().c_str());
+        REQUIRE(opened != nullptr);
+        std::fclose(opened);
+    }
+    // The same files as the game names them, and around the check with "..".
+    CHECK(SeasonData::IsHiddenByPak(L"Data\\Item\\removed.bmd"));
+    CHECK(SeasonData::IsHiddenByPak((root / "Data" / "TexturePacks" / ".." / "Item" / "sword.bmd").wstring()));
+    CHECK_FALSE(SeasonData::IsHiddenByPak(L"Data\\Macro.txt"));
+    // A file outside the client folder is none of the pak's business (a system font, a developer's overlay).
+    const TempFolder other;
+    WriteFile(other.path / "fonts" / "arial.ttf");
+    CHECK_FALSE(SeasonData::IsHiddenByPak((other.path / "fonts" / "arial.ttf").wstring()));
+    CHECK(SeasonData::ReadPakOrDiskBytes((other.path / "fonts" / "arial.ttf").wstring(), bytes));
 }

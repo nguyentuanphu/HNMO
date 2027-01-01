@@ -309,7 +309,7 @@ void ValidateSoundFilesOnDisk(std::span<const SoundFile> sounds, const std::stri
 {
     for (size_t entry = 0; entry < sounds.size(); ++entry)
     {
-        if (!Monsters::IsInClientFolder(sounds[entry].file))
+        if (!Monsters::IsSoundInClientFolder(sounds[entry].file))
         {
             AddIssue(issues, ItemDataIssueSeverity::Warning, source, SoundFileField(entry, Keys::File),
                      sounds[entry].file + " is not in the client folder: the sound is silent");

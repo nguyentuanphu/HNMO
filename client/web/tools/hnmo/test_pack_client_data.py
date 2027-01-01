@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import re
 import tempfile
 import unittest
 from importlib.machinery import SourceFileLoader
@@ -135,6 +136,46 @@ class PackClientDataTests(unittest.TestCase):
             (root / "Data_S9" / "Interface" / "GFx" / "MainFrame.ozg").write_bytes(b"ozg-bytes")
             mod.pack(root, pak, manifest, require_s9_interface=True)
             mod.verify_pak(pak, manifest, require_s9_interface=True)
+
+    def test_loose_files_stay_out_of_the_pak(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for rel in (
+                "Data/Item/sword.bmd",
+                "Data/Macro.txt",
+                "Data/TexturePacks/upscaled/Item/sword.OZJ",
+                "Data/InGameShopScript/512.2012.084/IBSProduct.txt",
+                "Data/hnmo.client.integrity.json",
+                "Data/hnmo.client.integrity.json.sig",
+                "Data_S9/Macro.txt",
+                "Data_S9/World96/Terrain.map",
+            ):
+                (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                (root / rel).write_bytes(rel.encode())
+            self.assertEqual(
+                [(layer, path) for layer, path, _ in mod.collect_entries(root)],
+                [
+                    (0, "data/ingameshopscript/512.2012.084/ibsproduct.txt"),
+                    (0, "data/item/sword.bmd"),
+                    (1, "data/world96/terrain.map"),
+                ],
+            )
+            self.assertTrue(all(reason.strip() for reason in mod.LOOSE_FILES.values()))
+
+    def test_the_game_has_the_same_list_of_loose_files(self) -> None:
+        source = (MODULE_PATH.parents[3] / "src/source/Data/SeasonData/SeasonDataRoot.cpp").read_text(encoding="utf-8")
+        listed = re.search(r"LooseBesidePak\[\] = \{(.*?)\};", source, re.S)
+        self.assertIsNotNone(listed)
+        self.assertEqual(re.findall(r'"([^"]+)"', listed.group(1)), list(mod.LOOSE_FILES))
+
+    def test_the_delivered_package_has_its_data_in_the_pak_only(self) -> None:
+        """Both package scripts pack always: no switch goes back to loose files, and what was packed is deleted."""
+        for name in ("package-client.ps1", "package-client-macos.sh"):
+            script = MODULE_PATH.with_name(name).read_text(encoding="utf-8-sig")
+            self.assertRegex(script, r"pack-client-data\.py", name)
+            self.assertIn("--require-s9-interface", script, name)
+        windows = MODULE_PATH.with_name("package-client.ps1").read_text(encoding="utf-8-sig")
+        self.assertIn("foreach ($d in @('Data_S9', 'shaders', 'fonts'))", windows)
 
 
 if __name__ == "__main__":

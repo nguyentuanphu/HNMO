@@ -1098,5 +1098,12 @@ TEST_CASE("LoadItemDataDirectory merges active PAK JSONs with stray loose JSON f
     CHECK(sawPakAxe);
     CHECK(group0Number0Count == 1);
 
+    // In the installed game (its folder is known) a stray file is a leftover of an older installation: not read.
+    Data::SeasonData::SetPakRootForTests(root);
+    const ItemDataLoadResult installed = LoadItemDataDirectory(itemsDir);
+    CHECK(installed.items.size() == 2);
+    CHECK(std::none_of(installed.items.begin(), installed.items.end(),
+                       [](const ItemDefinition& item) { return item.names.Get("en") == "Loose Custom Sword"; }));
+
     std::filesystem::remove_all(root);
 }
