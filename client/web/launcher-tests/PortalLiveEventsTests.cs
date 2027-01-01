@@ -79,7 +79,7 @@ public sealed class PortalLiveEventsTests
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            if (request.RequestUri?.AbsolutePath == "/api/website/session")
+            if (request.RequestUri?.AbsolutePath == "/api/website/account/overview")
             {
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
                 {

@@ -217,7 +217,8 @@ public class WorldEditorTests
             Assert.That(count, Is.GreaterThanOrEqualTo(1));
             Assert.That(resultPath, Does.Contain(Path.Combine("editor-overlay", "s6")));
             Assert.That(Directory.GetFiles(packsDir, "*.tmp"), Is.Empty, "No .tmp archive leftover allowed on locked pack.");
-            var overlayFile = Path.Combine(resultPath, "World1", "TerrainHeight.OZB");
+            // The overlay's names are in lower case; the web bridge looks for them so on Linux, too.
+            var overlayFile = Path.Combine(resultPath, "world1", "terrainheight.ozb");
             Assert.That(File.Exists(overlayFile), Is.True);
             Assert.That(File.ReadAllBytes(overlayFile), Is.EqualTo(updatedBytes));
         });

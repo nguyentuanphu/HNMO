@@ -7,15 +7,23 @@ namespace HNMO.Web.Tests;
 using System.IO;
 using System.Security.Claims;
 using Bunit;
+using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Offline;
+using HNMO.GameLogic.PlugIns.LiveEventStream;
 using HNMO.Interfaces;
+using HNMO.Persistence;
+using HNMO.Persistence.InMemory;
+using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.Auth;
+using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Pages;
 using HNMO.Web.Shared.Components.Toast;
+using HNMO.Web.Tests.Mcp;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 /// <summary>
@@ -100,6 +108,21 @@ public sealed class LiveViewPageTests
         context.Services.AddSingleton(toasts.Object);
         context.Services.AddSingleton(new AdminPolicyGuard(user.Object, authorization.Object));
         context.Services.AddLogging();
+
+        var persistence = new InMemoryPersistenceContextProvider();
+        using var setup = persistence.CreateNewContext();
+        var game = setup.CreateNew<GameConfiguration>();
+        var row = setup.CreateNew<PlugInConfiguration>();
+        row.TypeId = typeof(LiveEventStreamPlugIn).GUID;
+        row.IsActive = true;
+        game.PlugInConfigurations.Add(row);
+        setup.SaveChangesAsync().AsTask().GetAwaiter().GetResult();
+        var source = new Mock<IDataSource<GameConfiguration>>();
+        source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(game);
+        var manager = new PlugInManager([], NullLoggerFactory.Instance, null, null);
+        manager.RegisterPlugIn<IFeaturePlugIn, LiveEventStreamPlugIn>();
+        context.Services.AddSingleton<IPersistenceContextProvider>(persistence);
+        context.Services.AddSingleton(new PluginWriteOperations(persistence, source.Object, manager, AdminOperationTestServices.CreateExecutor(), new AdminChangeConfirmation(TimeProvider.System), new AdminWriteSettings { ReadOnly = false }));
         return context;
     }
 }
