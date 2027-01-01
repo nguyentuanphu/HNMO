@@ -3215,4 +3215,10 @@
   <data name="CustomInvasionAndWeatherPlugIn_Description" xml:space="preserve">
     <value>Spawns signed custom boss invasions with restart-safe cooldowns and applies pack-configured festival weather across all four seasons.</value>
   </data>
+  <data name="HubContestStandingPlugIn_Name" xml:space="preserve">
+    <value>Hub Contest Standings Sender</value>
+  </data>
+  <data name="HubContestStandingPlugIn_Description" xml:space="preserve">
+    <value>Posts aggregate-only event completion counts (no player names) to the Hub when a contest ends. Off by default.</value>
+  </data>
 </root>

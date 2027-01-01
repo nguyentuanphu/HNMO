@@ -103,4 +103,51 @@ public sealed class Row108ContestsAndReviewsSenderTests
             Assert.That(root.TryGetProperty("players", out _), Is.False);
         });
     }
+
+    /// <summary>HubContestStandingPlugIn has a single public parameterless ctor and sends aggregate counts only when enabled.</summary>
+    [Test]
+    public async Task HubContestStandingPlugIn_SinglePublicCtor_AndSendsOnlyWhenEnabledAsync()
+    {
+        var ctors = typeof(HNMO.GameLogic.PlugIns.HubContests.HubContestStandingPlugIn)
+            .GetConstructors(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+        Assert.Multiple(() =>
+        {
+            Assert.That(ctors, Has.Length.EqualTo(1));
+            Assert.That(ctors[0].GetParameters(), Is.Empty);
+        });
+
+        using var handler = new CapturingHandler();
+        using var http = new HttpClient(handler);
+        var plugIn = new HNMO.GameLogic.PlugIns.HubContests.HubContestStandingPlugIn(() => http);
+
+        // Default OFF -> sends nothing
+        var offRes = await plugIn.SendStandingAsync("bloodcastle", 7, "s6", new HNMO.GameLogic.PlugIns.HubContests.HubContestStandingConfiguration()).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(offRes.Ok, Is.False);
+            Assert.That(handler.Calls, Is.Empty);
+        });
+
+        // Enabled -> sends aggregate finisher count only
+        var onRes = await plugIn.SendStandingAsync(
+            "bloodcastle",
+            7,
+            "s6",
+            new HNMO.GameLogic.PlugIns.HubContests.HubContestStandingConfiguration
+            {
+                Enabled = true,
+                ServerCode = "hnmo-s6",
+                MachineId = "0011223344556677",
+                HubBaseUrl = "https://hub.example.test",
+                AccountToken = "test-token",
+            }).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(onRes.Ok, Is.True);
+            Assert.That(handler.Calls, Has.Count.EqualTo(1));
+            Assert.That(handler.Calls[0].Uri?.AbsolutePath, Is.EqualTo("/api/contests/submit"));
+            Assert.That(handler.Calls[0].Body, Does.Contain("\"displayScore\":7"));
+            Assert.That(handler.Calls[0].Body, Does.Not.Contain("playerName"));
+        });
+    }
 }

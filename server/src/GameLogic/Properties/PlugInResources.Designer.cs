@@ -7749,5 +7749,10 @@ namespace HNMO.GameLogic.Properties {
 
         /// <summary>Gets the localized CustomInvasionAndWeatherPlugIn_Description text.</summary>
         public static string CustomInvasionAndWeatherPlugIn_Description => ResourceManager.GetString("CustomInvasionAndWeatherPlugIn_Description", resourceCulture)!;
+        /// <summary>Gets the localized HubContestStandingPlugIn_Name text.</summary>
+        public static string HubContestStandingPlugIn_Name => ResourceManager.GetString("HubContestStandingPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HubContestStandingPlugIn_Description text.</summary>
+        public static string HubContestStandingPlugIn_Description => ResourceManager.GetString("HubContestStandingPlugIn_Description", resourceCulture)!;
     }
 }

@@ -3444,4 +3444,10 @@
   <data name="CustomInvasionAndWeatherPlugIn_Description" xml:space="preserve">
     <value>Triệu hồi Boss xâm lăng tùy chỉnh đã ký với thời gian hồi lưu qua khởi động lại và áp dụng thời tiết lễ hội cho cả bốn mùa.</value>
   </data>
+  <data name="HubContestStandingPlugIn_Name" xml:space="preserve">
+    <value>Gửi thống kê sự kiện lên Hub</value>
+  </data>
+  <data name="HubContestStandingPlugIn_Description" xml:space="preserve">
+    <value>Gửi số lượt hoàn thành tổng hợp (không có tên người chơi) lên Hub khi sự kiện kết thúc. Mặc định tắt.</value>
+  </data>
 </root>
