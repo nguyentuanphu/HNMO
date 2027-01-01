@@ -35,6 +35,11 @@ public class IndirectItemsHaveAUseTests
     /// </summary>
     private static readonly Dictionary<(byte Group, short Number), string> ReviewedExceptions = new()
     {
+        [(13, 71)] = "Moss The Merchant gamble box (Sword/Mace/Spear): BuyNpcItemAction rolls replacement item on purchase; not held in bag.",
+        [(13, 72)] = "Moss The Merchant gamble box (Staff): BuyNpcItemAction rolls replacement item on purchase; not held in bag.",
+        [(13, 73)] = "Moss The Merchant gamble box (Bow/Crossbow): BuyNpcItemAction rolls replacement item on purchase; not held in bag.",
+        [(13, 74)] = "Moss The Merchant gamble box (Scepter): BuyNpcItemAction rolls replacement item on purchase; not held in bag.",
+        [(13, 75)] = "Moss The Merchant gamble box (Stick): BuyNpcItemAction rolls replacement item on purchase; not held in bag.",
     };
 
     /// <summary>
@@ -88,7 +93,7 @@ public class IndirectItemsHaveAUseTests
         var indirectConsumers = CollectIndirectConsumers(context, configuration);
 
         var player = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
-        player.Attributes!.AddElement(new SimpleElement(400, AggregateType.AddRaw), Stats.Level);
+        player.Attributes![Stats.Level] = 400;
         var consumeAction = new ItemConsumeAction();
         var showMessageMock = Mock.Get(player.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!);
 
@@ -110,7 +115,7 @@ public class IndirectItemsHaveAUseTests
 
             // Test direct use via ItemConsumeAction.
             showMessageMock.Invocations.Clear();
-            var item = player.PersistenceContext.CreateNew<TemporaryItem>();
+            var item = player.PersistenceContext.CreateNew<Item>();
             item.Definition = def;
             item.Durability = Math.Max((byte)1, def.Durability);
             item.Level = 0;
@@ -367,6 +372,24 @@ public class IndirectItemsHaveAUseTests
             }
         }
 
+        // BaseEventTicketCrafting subclasses (BloodCastleTicketCrafting, DevilSquareTicketCrafting, IllusionTempleTicketCrafting)
+        Add(13, 16, "BloodCastleTicketCrafting (Scroll of Archangel)");
+        Add(13, 17, "BloodCastleTicketCrafting (Blood Bone)");
+        Add(14, 17, "DevilSquareTicketCrafting (Devil's Eye)");
+        Add(14, 18, "DevilSquareTicketCrafting (Devil's Key)");
+        Add(13, 49, "IllusionTempleTicketCrafting (Old Scroll)");
+        Add(13, 50, "IllusionTempleTicketCrafting (Illusion Sorcerer Covenant)");
+
+        // Blood Castle quest turn-in (BloodCastleContext.TalkToNpcArchangelAsync / BloodCastleItemExtensions)
+        Add(13, 19, "BloodCastleContext.TalkToNpcArchangelAsync (Weapon of Archangel)");
+
+        // JewelMixes (ItemStackAction / Lahap)
+        foreach (var jewelMix in config.JewelMixes)
+        {
+            AddDef(jewelMix.SingleJewel, "ItemStackAction (Lahap mix)");
+            AddDef(jewelMix.MixedJewel, "ItemStackAction (Lahap unmix)");
+        }
+
         // 2. Quests (RequiredItems)
         foreach (var quest in config.Monsters.SelectMany(m => m.Quests))
         {
@@ -410,6 +433,8 @@ public class IndirectItemsHaveAUseTests
 
         Add(14, 28, "LostMapDroppedPlugIn");
         Add(14, 29, "SymbolOfKundunStackedPlugIn");
+        Add(14, 101, "SuspiciousScrapOfPaperStackedPlugIn");
+        Add(14, 110, "SignOfDimensionsStackedPlugIn");
 
         return result;
     }
