@@ -38,8 +38,8 @@ import type { CharacterMessage, MapMessage, SpectatorLink } from './spectatorLin
 
 /** What the view is drawn with. A phone starts low: it shows a whole map beside the page around it. */
 export const WATCH_QUALITY: Record<'computer' | 'phone', QualitySettings> = {
-  computer: { renderScale: 1, fpsCap: 60, viewDistance: 1, effects: true, hideOtherPlayers: false, hideWingsPets: false, reducedEffects: false },
-  phone: { renderScale: 0.65, fpsCap: 30, viewDistance: 0.8, effects: true, hideOtherPlayers: false, hideWingsPets: false, reducedEffects: true },
+  computer: { renderScale: 1, fpsCap: 60, viewDistance: 1, effects: true, hideOtherPlayers: false, hideWingsPets: false, reducedEffects: false, hdVisuals: 'classic' },
+  phone: { renderScale: 0.65, fpsCap: 30, viewDistance: 0.8, effects: true, hideOtherPlayers: false, hideWingsPets: false, reducedEffects: true, hdVisuals: 'classic' },
 };
 
 /** The game's seasons by realm: Arena plays with Season 6.3's files. */
