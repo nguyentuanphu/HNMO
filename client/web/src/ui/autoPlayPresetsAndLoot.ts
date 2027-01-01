@@ -105,6 +105,15 @@ export function getAutoPlayClassPreset(classCode: MuClassCode): AutoPlayClassPre
   return AUTO_PLAY_CLASS_PRESETS[classCode];
 }
 
+export const CLASSIC_CLASS_CODES: readonly MuClassCode[] = Object.freeze(['DK', 'DW', 'ELF', 'MG']);
+
+/** Returns the Auto Play class presets available for the given realm (Classic 0.97d leaves out DL/SUM/RF). */
+export function getAutoPlayClassPresetsForRealm(realm?: string): AutoPlayClassPreset[] {
+  const isClassic = (realm ?? '').trim().toLowerCase() === 'classic';
+  const codes = isClassic ? CLASSIC_CLASS_CODES : ALL_CLASS_CODES;
+  return codes.map((code) => AUTO_PLAY_CLASS_PRESETS[code]);
+}
+
 export interface SmartLootFilter {
   pickJewelBless: boolean;
   pickJewelSoul: boolean;
@@ -142,6 +151,67 @@ export interface LootToggleDescriptor {
 
 export const LOOT_FILTER_STORAGE_KEY = 'hnmo.autoplay.smartLootFilter';
 
+const CLASSIC_EXCLUDED_LOOT_KEYS: ReadonlySet<keyof Omit<SmartLootFilter, 'minExcellentOptions'>> = new Set([
+  'pickAncient',
+  'pickJewelCreation',
+]);
+
+const CLASSIC_EXCLUDED_CATEGORIES: ReadonlySet<LootItemCategory> = new Set([
+  'ancient',
+  'jewel_creation',
+]);
+
+/** Builds a per-character, per-realm storage key for Auto Play smart loot templates. */
+export function lootFilterStorageKey(character: string, realm: string = 's6'): string {
+  const cleanChar = character.trim();
+  const cleanRealm = (realm ?? 's6').trim().toLowerCase() || 's6';
+  if (!cleanChar) return LOOT_FILTER_STORAGE_KEY;
+  return `${LOOT_FILTER_STORAGE_KEY}.${cleanRealm}.${cleanChar}`;
+}
+
+/** Forces Classic 0.97d-unavailable item kinds off when saving/loading on Classic. */
+export function normalizeLootFilterForRealm(filter: SmartLootFilter, realm?: string): SmartLootFilter {
+  const isClassic = (realm ?? '').trim().toLowerCase() === 'classic';
+  const next: SmartLootFilter = {
+    ...filter,
+    minExcellentOptions: clampMinExcellent(filter.minExcellentOptions),
+  };
+  if (isClassic) {
+    next.pickAncient = false;
+    next.pickJewelCreation = false;
+  }
+  return next;
+}
+
+export interface LootFilterStorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+/** Loads a character's saved Auto Play loot template (never leaks another character's settings). */
+export function loadCharacterLootFilter(
+  character: string,
+  realm: string = 's6',
+  storage?: LootFilterStorageLike | null,
+): SmartLootFilter {
+  const store = storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
+  const raw = store?.getItem(lootFilterStorageKey(character, realm)) ?? null;
+  return normalizeLootFilterForRealm(parseLootFilter(raw), realm);
+}
+
+/** Saves a character's Auto Play loot template under its own realm + character key. */
+export function saveCharacterLootFilter(
+  character: string,
+  realm: string = 's6',
+  filter: SmartLootFilter,
+  storage?: LootFilterStorageLike | null,
+): SmartLootFilter {
+  const normalized = normalizeLootFilterForRealm(filter, realm);
+  const store = storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
+  store?.setItem(lootFilterStorageKey(character, realm), serializeLootFilter(normalized));
+  return normalized;
+}
+
 export const DEFAULT_SMART_LOOT_FILTER: Readonly<SmartLootFilter> = Object.freeze({
   pickJewelBless: true,
   pickJewelSoul: true,
@@ -165,34 +235,38 @@ function clampMinExcellent(raw: unknown): 1 | 2 | 3 {
   return 2;
 }
 
-export function getLootFilterToggles(locale: PresetLocale = 'en'): LootToggleDescriptor[] {
-  if (locale === 'vi') {
-    return [
-      { key: 'pickJewelBless', label: 'Ngọc Ước Nguyện (Bless)' },
-      { key: 'pickJewelSoul', label: 'Ngọc Tâm Linh (Soul)' },
-      { key: 'pickJewelChaos', label: 'Ngọc Hỗn Nguyên (Chaos)' },
-      { key: 'pickJewelLife', label: 'Ngọc Sinh Mệnh (Life)' },
-      { key: 'pickJewelCreation', label: 'Ngọc Sáng Tạo (Creation)' },
-      { key: 'pickExcellent', label: 'Đồ Hoàn Hảo (Excellent)' },
-      { key: 'pickAncient', label: 'Đồ Cổ Đại (Ancient)' },
-      { key: 'pickBoxOfKundun', label: 'Hộp Kundun (Box of Kundun)' },
-      { key: 'pickEventMaterials', label: 'Nguyên liệu sự kiện' },
-    ];
-  }
-  return [
-    { key: 'pickJewelBless', label: 'Jewel of Bless' },
-    { key: 'pickJewelSoul', label: 'Jewel of Soul' },
-    { key: 'pickJewelChaos', label: 'Jewel of Chaos' },
-    { key: 'pickJewelLife', label: 'Jewel of Life' },
-    { key: 'pickJewelCreation', label: 'Jewel of Creation' },
-    { key: 'pickExcellent', label: 'Excellent Items' },
-    { key: 'pickAncient', label: 'Ancient Items' },
-    { key: 'pickBoxOfKundun', label: 'Box of Kundun' },
-    { key: 'pickEventMaterials', label: 'Event Materials' },
-  ];
+export function getLootFilterToggles(locale: PresetLocale = 'en', realm?: string): LootToggleDescriptor[] {
+  const isClassic = (realm ?? '').trim().toLowerCase() === 'classic';
+  const list: LootToggleDescriptor[] = locale === 'vi'
+    ? [
+        { key: 'pickJewelBless', label: 'Ngọc Ước Nguyện (Bless)' },
+        { key: 'pickJewelSoul', label: 'Ngọc Tâm Linh (Soul)' },
+        { key: 'pickJewelChaos', label: 'Ngọc Hỗn Nguyên (Chaos)' },
+        { key: 'pickJewelLife', label: 'Ngọc Sinh Mệnh (Life)' },
+        { key: 'pickJewelCreation', label: 'Ngọc Sáng Tạo (Creation)' },
+        { key: 'pickExcellent', label: 'Đồ Hoàn Hảo (Excellent)' },
+        { key: 'pickAncient', label: 'Đồ Cổ Đại (Ancient)' },
+        { key: 'pickBoxOfKundun', label: 'Hộp Kundun (Box of Kundun)' },
+        { key: 'pickEventMaterials', label: 'Nguyên liệu sự kiện' },
+      ]
+    : [
+        { key: 'pickJewelBless', label: 'Jewel of Bless' },
+        { key: 'pickJewelSoul', label: 'Jewel of Soul' },
+        { key: 'pickJewelChaos', label: 'Jewel of Chaos' },
+        { key: 'pickJewelLife', label: 'Jewel of Life' },
+        { key: 'pickJewelCreation', label: 'Jewel of Creation' },
+        { key: 'pickExcellent', label: 'Excellent Items' },
+        { key: 'pickAncient', label: 'Ancient Items' },
+        { key: 'pickBoxOfKundun', label: 'Box of Kundun' },
+        { key: 'pickEventMaterials', label: 'Event Materials' },
+      ];
+  return isClassic ? list.filter((t) => !CLASSIC_EXCLUDED_LOOT_KEYS.has(t.key)) : list;
 }
 
-export function shouldPickupLoot(filter: SmartLootFilter, item: LootCandidateItem): boolean {
+export function shouldPickupLoot(filter: SmartLootFilter, item: LootCandidateItem, realm?: string): boolean {
+  if ((realm ?? '').trim().toLowerCase() === 'classic' && CLASSIC_EXCLUDED_CATEGORIES.has(item.category)) {
+    return false;
+  }
   switch (item.category) {
     case 'jewel_bless':
       return filter.pickJewelBless;
