@@ -35,7 +35,15 @@ public static partial class ServerPlanText
     /// <param name="fallback">Default limit when the host rules impose no lower cap.</param>
     /// <returns>Effective player cap.</returns>
     public static int CommunityPlayerLimit(HostFeatureRules? rules, int fallback = LicensedPlayerLimit.DefaultMaximum)
-        => rules?.PlayerLimit is { } cap ? (rules.IsLinked ? cap : Math.Min(fallback, cap)) : fallback;
+    {
+        if (rules is null)
+        {
+            return fallback;
+        }
+
+        var effective = rules.PlayerLimit is { } cap ? Math.Min(fallback, cap) : fallback;
+        return rules.ReferralPlayerCap is { } referralCap ? Math.Max(effective, referralCap) : effective;
+    }
 
     /// <summary>Gets whether any host function is currently closed by <paramref name="rules"/>.</summary>
     /// <param name="rules">Active host rules, or <see langword="null"/>.</param>

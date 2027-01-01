@@ -47,5 +47,5 @@ public static class SignedHostSwitches
         => new(isLinked, noticeEndsUtc, nowUtc, Convert(isLinked ? switches?.Linked : switches?.Offline), Convert(switches?.Host));
 
     private static HostFeatureSwitches? Convert(HostSwitchClaims? claims)
-        => claims is null ? null : new HostFeatureSwitches(claims.Features, claims.PlayerLimit, claims.BotLimit);
+        => claims is null ? null : new HostFeatureSwitches(claims.Features, claims.PlayerLimit, claims.BotLimit, claims.ReferralPlayers);
 }

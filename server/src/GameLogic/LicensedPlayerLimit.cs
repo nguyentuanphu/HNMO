@@ -466,18 +466,24 @@ public static class LicensedPlayerLimit
     }
 
     /// <summary>
-    /// Applies the signed Hub <see cref="HostFeatureRules.PlayerLimit"/> for hosts without a paid licence:
-    /// linked hosts can receive a raised limit (e.g. 25 from the 5-host referral gift); offline hosts are only ever
-    /// lowered. Missing, expired, or invalid signatures return <paramref name="maximum"/> (normal limit).
+    /// Applies the signed Hub limits for hosts without a paid licence:
+    /// <see cref="HostFeatureRules.PlayerLimit"/> only ever lowers; <see cref="HostFeatureRules.ReferralPlayerCap"/>
+    /// (separate signed field <c>referralPlayers</c>) raises a free linked host up to at most 25.
+    /// Missing, expired, or invalid signatures return <paramref name="maximum"/> (normal limit).
     /// </summary>
     internal static int BoundForHost(int maximum, bool hasEntitlement)
+        => BoundForHostWithRules(maximum, hasEntitlement, HostFeatureSource.Current());
+
+    /// <summary>Pure helper tested directly for all Row 49 referral player limit edge cases.</summary>
+    internal static int BoundForHostWithRules(int maximum, bool hasEntitlement, HostFeatureRules? rules)
     {
-        if (hasEntitlement || HostFeatureSource.Current() is not { } rules || rules.PlayerLimit is not { } limit)
+        if (hasEntitlement || rules is null)
         {
             return maximum;
         }
 
-        return rules.IsLinked ? limit : Math.Min(maximum, limit);
+        var effective = rules.PlayerLimit is { } limit ? Math.Min(maximum, limit) : maximum;
+        return rules.ReferralPlayerCap is { } referralCap ? Math.Max(effective, referralCap) : effective;
     }
 
     /// <summary>
