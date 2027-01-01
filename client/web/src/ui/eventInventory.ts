@@ -46,7 +46,7 @@ function ensureStyles(): void {
       display: flex;
       flex-direction: column;
       gap: 8px;
-      padding: 26px 20px 18px 20px;
+      padding: 12px 20px 16px 20px;
       z-index: 420;
       overflow-y: auto;
       background-color: transparent;
@@ -95,7 +95,6 @@ function ensureStyles(): void {
     }
     .hnmo-ei-msg {
       font-size: 12px;
-      min-height: 16px;
       line-height: 1.35;
     }
     .hnmo-ei-hint {
@@ -171,7 +170,7 @@ function ensureStyles(): void {
       .hnmo-ei-panel {
         bottom: calc(8px + env(safe-area-inset-bottom, 0px));
         max-height: calc(100dvh - 16px);
-        padding: 10px 12px 12px 12px;
+        padding: 10px 20px 14px 20px;
         gap: 6px;
       }
       .hnmo-ei-slot {
@@ -394,6 +393,7 @@ export class EventInventoryPanel {
     } else {
       this.msgEl.textContent = '';
     }
+    this.msgEl.hidden = !this.msgEl.textContent;
 
     const bySlot = new Map<number, EventInventoryEntryView>();
     for (const entry of this.state.entries) {
