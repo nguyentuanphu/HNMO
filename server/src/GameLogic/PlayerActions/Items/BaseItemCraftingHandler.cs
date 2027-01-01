@@ -25,6 +25,9 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
 
     private readonly CastleSiegeTaxProvider _castleSiegeTaxProvider = new();
 
+    /// <summary>Gets or sets a per-async-flow test override for Lucky Mix evaluation.</summary>
+    internal static System.Threading.AsyncLocal<Func<(string SeasonKey, HNMO.Integrity.EffectiveFeaturePolicyState Policy, FunMode.FunLuckyModeConfig Config, FunMode.FunLuckyModeService Service, int Roll)>?> LuckyMixContextOverride { get; } = new();
+
     /// <summary>Gets the recipe number (<c>ItemCrafting.Number</c>) bound to this handler.</summary>
     public short? CraftingNumber { get; internal set; }
 
@@ -270,22 +273,25 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
                 player.Logger.LogInformation("Crafted item: {item}", item);
                 ItemTrail.PublicItemTrailWriter.RecordEvent(player, item, "craft", this.GetType().Name);
 
-                var seasonKey = HNMO.Interfaces.HnmoSeasonInstance.Current;
-                var funCfg = LiveReload.QuirksAndFunSettingsStore.Load().FunLucky;
-                var policy = DeveloperHub.EvaluateFeaturePolicy();
+                var luckyOverride = LuckyMixContextOverride.Value?.Invoke();
+                var seasonKey = luckyOverride?.SeasonKey ?? HNMO.Interfaces.HnmoSeasonInstance.Current;
+                var funCfg = luckyOverride?.Config ?? LiveReload.QuirksAndFunSettingsStore.Load().FunLucky;
+                var policy = luckyOverride?.Policy ?? DeveloperHub.EvaluateFeaturePolicy();
+                var luckyService = luckyOverride?.Service ?? FunMode.FunLuckyModeService.Default;
+                var luckyRoll = luckyOverride?.Roll ?? Rand.NextInt(0, 100);
                 if (FunMode.FunLuckyModeService.IsEnabled(seasonKey, policy, funCfg))
                 {
-                    var luckyResult = FunMode.FunLuckyModeService.Default.TryRollLuckyDouble(
+                    var luckyResult = luckyService.TryRollLuckyDouble(
                         seasonKey,
                         policy,
                         funCfg,
                         FunMode.LuckyDoubleTrigger.ChaosMixSuccess,
                         item,
-                        Rand.NextInt(0, 100),
+                        luckyRoll,
                         FunMode.FunLuckyModeService.ResolveAccountCapKey(player));
                     if (luckyResult.Triggered && luckyResult.ClonedItem is { } bonusItem)
                     {
-                        await FunMode.FunLuckyModeService.TryAddFunCloneToInventoryAndSaveAsync(player, bonusItem).ConfigureAwait(false);
+                        player.PendingLuckyMixBonusItems.Enqueue(bonusItem);
                     }
                 }
 
