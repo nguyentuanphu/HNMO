@@ -79,7 +79,7 @@ public class S6EventsTests
     {
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
         player.GameContext.Configuration.MaximumInventoryMoney = int.MaxValue;
-        player.Account!.LoginName = "s6acct";
+        player.Account = new HNMO.Persistence.BasicModel.Account { Id = Guid.NewGuid(), LoginName = "s6acct" };
         player.SelectedCharacter!.Name = "S6Hero";
         var branchDef = new ItemDefinition { Group = 14, Number = 90, Durability = 255, Width = 1, Height = 2, Name = "Golden Cherry Blossom Branch" };
         var stack1 = player.PersistenceContext.CreateNew<Item>();
