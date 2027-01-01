@@ -248,8 +248,8 @@ public sealed class GoogleLinkInOneGoTests
     }
 
     /// <summary>Login page renders one-go link banner, machine-owned choose-another-account button, and forgot-password commands in EN and VI.</summary>
-    [TestCase("en", "This Google account isn't linked yet.", "Choose another Google account", "Forgot your password?")]
-    [TestCase("vi", "Tài khoản Google này chưa được liên kết.", "Chọn tài khoản Google khác", "Quên mật khẩu?")]
+    [TestCase("en", "t***@example.com isn't linked yet.", "Choose another Google account", "Forgot your password?")]
+    [TestCase("vi", "t***@example.com chưa được liên kết.", "Chọn tài khoản Google khác", "Quên mật khẩu?")]
     public async Task LoginRendersPendingLinkBannerMachineOwnedChooseButtonAndForgotPasswordAsync(
         string lang,
         string expectedPendingText,
