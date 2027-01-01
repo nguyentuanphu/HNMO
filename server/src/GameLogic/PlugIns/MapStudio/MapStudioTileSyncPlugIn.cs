@@ -58,6 +58,21 @@ public sealed class MapStudioTileSyncPlugIn : IPeriodicTaskPlugIn
     private static readonly ConditionalWeakTable<IGameContext, PerServerState> ServerStates = new();
 
     /// <summary>
+    /// Configures <paramref name="gameContext"/> with the default host <c>studio-packs</c> store and
+    /// <see cref="MapStudioHostContext.CreateVerificationContext"/> (matching <c>MapStudioEndpoints</c>).
+    /// </summary>
+    /// <param name="gameContext">The target game context.</param>
+    /// <param name="packsDirectory">Optional pack directory override.</param>
+    public static void ConfigureDefaultServer(IGameContext gameContext, string? packsDirectory = null)
+    {
+        ArgumentNullException.ThrowIfNull(gameContext);
+        var dir = string.IsNullOrWhiteSpace(packsDirectory)
+            ? MapStudioHostContext.ResolveStudioPacksDirectory()
+            : packsDirectory;
+        ConfigureServer(gameContext, new MapOverridePackStore(dir), () => MapStudioHostContext.CreateVerificationContext());
+    }
+
+    /// <summary>
     /// Configures the per-server <see cref="MapOverridePackStore"/> and verification context provider for <paramref name="gameContext"/>.
     /// </summary>
     /// <param name="gameContext">The target game context.</param>
@@ -106,7 +121,16 @@ public sealed class MapStudioTileSyncPlugIn : IPeriodicTaskPlugIn
     /// <inheritdoc />
     public ValueTask ExecuteTaskAsync(GameContext gameContext)
     {
-        if (!ServerStates.TryGetValue(gameContext, out var state) || state.Store is null || state.ContextFactory is null)
+        if (!ServerStates.TryGetValue(gameContext, out var state))
+        {
+            ConfigureDefaultServer(gameContext);
+            if (!ServerStates.TryGetValue(gameContext, out state))
+            {
+                return ValueTask.CompletedTask;
+            }
+        }
+
+        if (state.Store is null || state.ContextFactory is null)
         {
             return ValueTask.CompletedTask;
         }

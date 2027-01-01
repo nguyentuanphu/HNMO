@@ -278,6 +278,43 @@ public class MapStudioServerTilesTests
         }
     }
 
+    /// <summary>Verifies ExecuteTaskAsync auto-wires default host store/context without manual ConfigureServer, and terrain grids swap atomically.</summary>
+    [Test]
+    public async Task ExecuteTaskAsync_AutoWiresDefaultHostContext_AndSwapsTerrainGridsAtomicallyAsync()
+    {
+        var (gameContext, map) = await CreateGameContextWithMapAsync(mapNumber: 0, isEventMap: false).ConfigureAwait(false);
+        await using var _ = gameContext;
+
+        // Without calling ConfigureServer in the test, ExecuteTaskAsync auto-wires MapStudioHostContext defaults cleanly.
+        var syncPlugIn = gameContext.PlugInManager.GetActivePlugInsOf<IPeriodicTaskPlugIn>().OfType<MapStudioTileSyncPlugIn>().Single();
+        await syncPlugIn.ExecuteTaskAsync(gameContext).ConfigureAwait(false);
+
+        var originalSafeGrid = map.Terrain.SafezoneMap;
+        var originalWalkGrid = map.Terrain.WalkMap;
+        var snapshot = new MapOverrideSnapshot
+        {
+            RealmKey = "s6",
+            IsVanilla = false,
+            Revision = 1,
+            Payload = new MapOverridePayload
+            {
+                MapId = 0,
+                Revision = 1,
+                TileOverrides = [new MapTileOverrideEntry { X1 = 50, Y1 = 50, X2 = 50, Y2 = 50, Flag = "safezone" }],
+            },
+        };
+
+        await MapStudioTileApplier.ApplyToMapAsync(map, snapshot, isEventMap: false).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ReferenceEquals(originalSafeGrid, map.Terrain.SafezoneMap), Is.False, "SafezoneMap must be swapped atomically, not cleared in-place");
+            Assert.That(ReferenceEquals(originalWalkGrid, map.Terrain.WalkMap), Is.False, "WalkMap must be swapped atomically");
+            Assert.That(originalSafeGrid[50, 50], Is.False, "previous grid snapshot stays intact for concurrent readers");
+            Assert.That(map.Terrain.SafezoneMap[50, 50], Is.True);
+        });
+    }
+
     private static async Task<(GameContext Context, GameMap Map)> CreateGameContextWithMapAsync(
         short mapNumber,
         bool isEventMap,
