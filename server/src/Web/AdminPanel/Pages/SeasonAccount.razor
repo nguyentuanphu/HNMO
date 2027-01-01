@@ -37,9 +37,22 @@ else if (this._failed)
 }
 else if (this._shared is { } shared)
 {
+    @if (this._foundSeasonAccountId is { } readyId)
+    {
+        <div class="alert alert-success" role="status" id="season-account-ready">
+            @(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi"
+                ? $"Tài khoản đã vào {this.SeasonName}. Bạn đang có thay đổi chưa lưu nên trang không tự chuyển."
+                : $"This account has entered {this.SeasonName}. Auto-redirect was paused because you have unsaved edits.")
+            <a class="alert-link ms-1" id="season-account-open-link" href="@AdminRoutes.EditAccount(readyId)">
+                @(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi"
+                    ? "Mở tài khoản trong season"
+                    : "Open season account")
+            </a>
+        </div>
+    }
     <div class="alert alert-info" role="status" id="account-not-in-season">@string.Format(Resources.SeasonAccountNotEntered, shared.LoginName, this.SeasonName)</div>
     <AccountLoginName LoginName="@shared.LoginName" CanWrite="@this._canWrite" />
-    <SharedAccountCard Value="@shared" CanWrite="@this._canWrite" OnChanged="@this.LoadAsync" />
+    <SharedAccountCard @ref="this._sharedCard" Value="@shared" CanWrite="@this._canWrite" OnChanged="@this.LoadAsync" />
 }
 else
 {
@@ -62,6 +75,8 @@ else
     private bool _failed;
     private bool _canWrite;
     private SharedAccount? _shared;
+    private SharedAccountCard? _sharedCard;
+    private Guid? _foundSeasonAccountId;
     private CancellationTokenSource? _pollCts;
     private Task? _pollTask;
 
@@ -142,6 +157,13 @@ else
             {
                 if (await source.FindSeasonAccountIdAsync(this.LoginName).ConfigureAwait(false) is { } accountId)
                 {
+                    if (this._sharedCard?.HasUnsavedChanges == true)
+                    {
+                        this._foundSeasonAccountId = accountId;
+                        await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(false);
+                        return;
+                    }
+
                     await this.InvokeAsync(() => this.Navigation.NavigateTo(AdminRoutes.EditAccount(accountId), replace: true)).ConfigureAwait(false);
                     return;
                 }
