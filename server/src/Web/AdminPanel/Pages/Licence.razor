@@ -386,6 +386,52 @@ else
     }
 }
 
+@if (HostFeatureSource.Current() is { } tableRules)
+{
+    <section class="card mt-4" id="licence-host-features-card">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h2 class="h6 mb-0">@L("Server Functions & Who Decides", "Chức năng & ai quyết định")</h2>
+            <span class="badge text-bg-secondary">@L("Read only", "Chỉ xem")</span>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-sm table-striped align-middle mb-0" id="licence-host-features-table">
+                <thead>
+                    <tr>
+                        <th>@L("Function", "Chức năng")</th>
+                        <th>@L("Status", "Trạng thái")</th>
+                        <th>@L("Decided by", "Quyết định bởi")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var feature in HNMO.Integrity.HostFeatureRules.All)
+                    {
+                        var meta = HostFeatureDisplayCatalog.Describe(feature.Key);
+                        var (allowed, source) = tableRules.Explain(feature.Key);
+                        <tr>
+                            <td>
+                                @if (!string.IsNullOrWhiteSpace(meta.Route))
+                                {
+                                    <a href="@meta.Route">@(IsVi ? meta.LabelVi : meta.LabelEn)</a>
+                                }
+                                else
+                                {
+                                    <span>@(IsVi ? meta.LabelVi : meta.LabelEn)</span>
+                                }
+                            </td>
+                            <td>
+                                <span class="badge @(allowed ? "text-bg-success" : "text-bg-secondary")">
+                                    @(allowed ? L("ON", "Bật") : L("OFF", "Tắt"))
+                                </span>
+                            </td>
+                            <td>@HostFeatureDisplayCatalog.SourceLabel(source, IsVi)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}
+
 @code {
     private static string BugReportsPlugInTime(DateTime utc) => HNMO.GameLogic.PlugIns.BugReports.BugReportsPlugIn.SydneyText(utc);
 
