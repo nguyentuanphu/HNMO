@@ -156,6 +156,32 @@ public sealed class CustomInvasionRuntime
         return new InvasionDropResult(true, "dropped", monsterId, mapId);
     }
 
+    /// <summary>Seeds a persisted last-spawn timestamp for <paramref name="invasionKey"/> (used across restarts).</summary>
+    /// <param name="invasionKey">The invasion key.</param>
+    /// <param name="lastSpawnUtc">The last spawn timestamp in UTC.</param>
+    public void SeedLastSpawn(string invasionKey, DateTimeOffset lastSpawnUtc)
+    {
+        if (string.IsNullOrWhiteSpace(invasionKey))
+        {
+            return;
+        }
+
+        lock (this._sync)
+        {
+            this._lastSpawnByKey[invasionKey] = lastSpawnUtc;
+        }
+    }
+
+    /// <summary>Returns a snapshot of tracked last-spawn timestamps for persistence.</summary>
+    /// <returns>Dictionary mapping invasion keys to UTC last-spawn timestamps.</returns>
+    public IReadOnlyDictionary<string, DateTimeOffset> GetLastSpawnsSnapshot()
+    {
+        lock (this._sync)
+        {
+            return new Dictionary<string, DateTimeOffset>(this._lastSpawnByKey, StringComparer.OrdinalIgnoreCase);
+        }
+    }
+
     /// <summary>Clears tracked respawn timers (primarily for tests).</summary>
     public void ResetCooldowns()
     {
