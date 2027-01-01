@@ -238,8 +238,7 @@
         base.OnInitialized();
         if (this.HubEnabled is null)
         {
-            var saveDir = System.IO.Path.Combine(AppContext.BaseDirectory, "save");
-            this._policyHubEnabled = new HNMO.Integrity.SeasonAdmissionService(saveDir).GetLinkStatus().IsLinked;
+            this._policyHubEnabled = this.ServiceProvider.GetService<HNMO.Web.AdminPanel.Services.IHostHubLinkService>()?.GetOfflineStatus().IsLinked == true;
         }
     }
 
