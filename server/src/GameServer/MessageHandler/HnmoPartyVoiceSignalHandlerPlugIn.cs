@@ -10,6 +10,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.PartyVoice;
+using HNMO.GameServer.Properties;
 using HNMO.GameServer.RemoteView;
 using HNMO.Network.PlugIns;
 using HNMO.PlugIns;
@@ -21,7 +22,7 @@ using HNMO.PlugIns;
 /// and drops rate-limit state when a player leaves or disconnects.
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Party Voice Signal Handler", Description = "Relays opt-in WebRTC party voice signaling (F5 0x82/0x83) within the same party.")]
+[Display(Name = nameof(PlugInResources.HnmoPartyVoiceSignalHandlerPlugIn_Name), Description = nameof(PlugInResources.HnmoPartyVoiceSignalHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("8B3A2C74-6D15-4F9E-A82C-1E5D94B72035")]
 [MinimumClient(0, 97, ClientLanguage.Invariant)]
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]

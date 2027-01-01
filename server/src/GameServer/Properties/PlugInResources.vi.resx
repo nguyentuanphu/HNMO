@@ -3236,4 +3236,10 @@
   <data name="HnmoNpcBuyBackHandlerPlugIn_Description" xml:space="preserve">
     <value>Xử lý danh sách và yêu cầu mua lại vật phẩm từ NPC (F5 7B -&gt; F5 7C).</value>
   </data>
+  <data name="HnmoPartyVoiceSignalHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO: xử lý tín hiệu thoại party</value>
+  </data>
+  <data name="HnmoPartyVoiceSignalHandlerPlugIn_Description" xml:space="preserve">
+    <value>Chuyển tiếp tín hiệu thoại WebRTC tùy chọn (F5 82 -&gt; F5 83) trong cùng party.</value>
+  </data>
 </root>

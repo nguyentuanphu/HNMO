@@ -3337,4 +3337,10 @@
   <data name="HnmoNpcBuyBackHandlerPlugIn_Description" xml:space="preserve">
     <value>Handles NPC Buy-Back list and repurchase requests (F5 7B -&gt; F5 7C).</value>
   </data>
+  <data name="HnmoPartyVoiceSignalHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO Party Voice Signal Handler</value>
+  </data>
+  <data name="HnmoPartyVoiceSignalHandlerPlugIn_Description" xml:space="preserve">
+    <value>Relays opt-in WebRTC party voice signaling (F5 82 -&gt; F5 83) within the same party.</value>
+  </data>
 </root>
