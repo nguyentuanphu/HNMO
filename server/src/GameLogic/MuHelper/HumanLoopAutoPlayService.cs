@@ -217,7 +217,9 @@ public sealed record CharacterHumanLoopPreferences(
     StatAllocationSplit? SavedStatSplit = null,
     bool AntiPkRetreatEnabled = false,
     bool AutoMapProgressionEnabled = false,
-    bool AutoJoinEventsEnabled = false)
+    bool AutoJoinEventsEnabled = false,
+    bool AutoResetEnabled = false,
+    bool AfkSummaryEnabled = false)
 {
     /// <summary>Default preferences: everything OFF and no stat split saved.</summary>
     public static CharacterHumanLoopPreferences DefaultOff { get; } = new();
@@ -277,6 +279,39 @@ public sealed class HumanLoopAutoPlayService
         var value = loaded ?? CharacterHumanLoopPreferences.DefaultOff;
         CharacterPrefs[scopeId] = value;
         return value;
+    }
+
+    /// <summary>Optional Hub feature gate override for unit tests.</summary>
+    internal static IHubFeatureGate? HubFeatureGateOverrideForTests { get; set; }
+
+    /// <summary>Gets whether the character opted into offline AFK summary.</summary>
+    public static bool IsCharacterAfkSummaryEnabled(Player player)
+        => player.SelectedCharacter is { Id: var cid } && cid != Guid.Empty && GetCharacterPreferences(cid).AfkSummaryEnabled;
+
+    /// <summary>
+    /// Returns whether Auto Reset is allowed for <paramref name="player"/> (requires Hub gate <c>autoplay_human_loop</c>
+    /// AND <see cref="PlugIns.ResetOptions.ResetOptionsPlugIn"/> enabled with <c>Delegated.Enabled</c>).
+    /// </summary>
+    public static bool IsAutoResetAllowed(Player player, IHubFeatureGate? featureGate = null)
+    {
+        if (player is null)
+        {
+            return false;
+        }
+
+        if (!(featureGate ?? HubFeatureGateOverrideForTests ?? HubFeatureGate.Default).IsFeatureAllowed(FeatureSwitchKey))
+        {
+            return false;
+        }
+
+        var resetPlugIn = PlugIns.ResetOptions.ResetOptionsPlugIn.Get(player.GameContext);
+        if (resetPlugIn is null)
+        {
+            return false;
+        }
+
+        var cfg = resetPlugIn.GetEngine().Configuration;
+        return cfg.Delegated.Enabled;
     }
 
     /// <summary>Sets and persists the per-character opt-in preferences per character and season. Returns <see langword="false"/> if persistence fails (without updating the cache).</summary>
@@ -444,7 +479,7 @@ public sealed class HumanLoopAutoPlayService
         ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(selector);
 
-        if (!(featureGate ?? HubFeatureGate.Default).IsFeatureAllowed(FeatureSwitchKey))
+        if (!(featureGate ?? HubFeatureGateOverrideForTests ?? HubFeatureGate.Default).IsFeatureAllowed(FeatureSwitchKey))
         {
             return false;
         }
