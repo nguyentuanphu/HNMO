@@ -8,6 +8,14 @@ import {
   buildReportUploadRequest,
 } from '../public/js/devqa/devQaPanel.js';
 import {
+  DEV_QA_STATUS_PATH,
+  DEV_QA_LEASE_PATH,
+  DEV_QA_STOP_ALL_PATH,
+  fetchDevQaStatus,
+  fetchDevQaLeaseEnvelope,
+  postDevQaStopAll,
+} from '../public/js/devqa/devQaPanelView.js';
+import {
   DEV_QA_SCENARIOS,
   MAX_REDACTED_PACKETS,
   MAX_SCREENSHOT_BYTES,
@@ -162,4 +170,40 @@ test('DQB-T06: redacts sensitive packets (<= 10), validates canvas screenshots (
 
   assert.equal(buildReportUploadRequest('http://insecure.invalid/upload', report), null);
   assert.equal(buildReportUploadRequest('https://hnmo.au/api/dev-qa/reports', report)?.method, 'POST');
+});
+
+test('DQB-T07: devQaPanelView API client matches DevQaBotStudioEndpoints paths and fails closed', async () => {
+  assert.equal(DEV_QA_STATUS_PATH, '/api/admin/devqa/status');
+  assert.equal(DEV_QA_LEASE_PATH, '/api/admin/devqa/lease');
+  assert.equal(DEV_QA_STOP_ALL_PATH, '/api/admin/devqa/stop-all');
+
+  const closedStatus = await fetchDevQaStatus({
+    fetchImpl: async () => new Response('{}', { status: 403 }),
+  });
+  assert.equal(closedStatus.featureAllowed, false);
+  assert.equal(closedStatus.leaseValid, false);
+  assert.equal(closedStatus.errorCode, 'http-403');
+
+  const openStatus = await fetchDevQaStatus({
+    fetchImpl: async () => new Response(JSON.stringify({
+      featureAllowed: true,
+      leaseValid: true,
+      activeVisibleBots: 2,
+      activeSwarmBots: 10,
+    }), { status: 200 }),
+  });
+  assert.equal(openStatus.featureAllowed, true);
+  assert.equal(openStatus.activeVisibleBots, 2);
+  assert.equal(openStatus.activeSwarmBots, 10);
+
+  assert.equal(await fetchDevQaLeaseEnvelope({ fetchImpl: async () => new Response('', { status: 403 }) }), null);
+  assert.equal(
+    await fetchDevQaLeaseEnvelope({ fetchImpl: async () => new Response('{"lease":"ok"}', { status: 200 }) }),
+    '{"lease":"ok"}',
+  );
+  assert.equal(await postDevQaStopAll({ fetchImpl: async () => new Response('', { status: 500 }) }), null);
+  assert.deepEqual(
+    await postDevQaStopAll({ fetchImpl: async () => new Response('{"stoppedCount":3}', { status: 200 }) }),
+    { stoppedCount: 3 },
+  );
 });
