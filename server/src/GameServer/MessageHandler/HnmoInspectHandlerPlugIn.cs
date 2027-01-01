@@ -12,7 +12,6 @@ using System.Threading;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Inspect;
 using HNMO.GameLogic.PlugIns;
-using HNMO.GameServer.Properties;
 using HNMO.GameServer.RemoteView;
 using HNMO.Interfaces;
 using HNMO.Network.PlugIns;
@@ -25,7 +24,7 @@ using HNMO.PlugIns;
 /// Always sends a bounded JSON response (never silent on disabled, hidden, or out-of-range).
 /// </summary>
 [PlugIn]
-[Display(Name = nameof(PlugInResources.HnmoInspectHandlerPlugIn_Name), Description = nameof(PlugInResources.HnmoInspectHandlerPlugIn_Description), ResourceType = typeof(PlugInResources))]
+[Display(Name = nameof(Properties.PlugInResources.HnmoInspectHandlerPlugIn_Name), Description = nameof(Properties.PlugInResources.HnmoInspectHandlerPlugIn_Description), ResourceType = typeof(Properties.PlugInResources))]
 [Guid("D7A4E219-3B85-4C12-9A67-8F02E4C9B17D")]
 [MinimumClient(0, 0, ClientLanguage.Invariant)]
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]

@@ -3349,6 +3349,12 @@
   <data name="HnmoInspectPrivacyHandlerPlugIn_Description" xml:space="preserve">
     <value>Handles F5 7E equipment inspect privacy requests over the game socket.</value>
   </data>
+  <data name="HnmoPartyVoiceSignalHandlerPlugIn_Name" xml:space="preserve">
+    <value>HNMO Party Voice Signal Handler</value>
+  </data>
+  <data name="HnmoPartyVoiceSignalHandlerPlugIn_Description" xml:space="preserve">
+    <value>Relays opt-in WebRTC party voice signaling (F5 82 -&gt; F5 83) within the same party.</value>
+  </data>
   <data name="HnmoPingEchoHandlerPlugIn_Name" xml:space="preserve">
     <value>HNMO Ping Echo</value>
   </data>

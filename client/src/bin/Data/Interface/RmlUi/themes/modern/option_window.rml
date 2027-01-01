@@ -92,9 +92,9 @@
 				<div class="opt-page" data-class-hidden="active_tab != 1">
 					<div class="opt-page-title">{{tab_graphics_label}}</div>
 					<div class="opt-section">{{section_quality_label}}</div>
-					<div class="opt-row opt-toggle-row" data-event-click="option_toggle_enhanced_graphics">
+					<div class="opt-row opt-toggle-row" data-class-checked="enhanced_graphics" data-event-click="option_toggle_enhanced_graphics">
 						<span class="opt-label">{{enhanced_graphics_label}}</span>
-						<div class="opt-control"><div class="opt-toggle" data-class-checked="enhanced_graphics"><div class="opt-toggle-knob"></div></div></div>
+						<span class="opt-value">{{visual_profile_value_label}}</span>
 					</div>
 					<!-- The four Enhanced features, each with the player's tuning under it (OptionWindow.h's tuning
 					     rows; keep both themes in step): the label or chevron expands the sliders, only the

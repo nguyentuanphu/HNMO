@@ -327,6 +327,72 @@ public class TrayStateTests
     }
 
     [Test]
+    public void ReadStartError_ExtractsPostgresStartupReasonFromLogs_InEnAndVi()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "hnmo-pg-log-" + Guid.NewGuid().ToString("N"));
+        var logs = Path.Combine(dir, "save", "logs");
+        Directory.CreateDirectory(logs);
+        try
+        {
+            var started = DateTimeOffset.UtcNow.AddSeconds(-5);
+            var en = CultureInfo.GetCultureInfo("en");
+            var vi = CultureInfo.GetCultureInfo("vi");
+
+            // 1. Admin / SYSTEM refusal in postgres.log
+            var pgLog = Path.Combine(logs, "postgres.log");
+            File.WriteAllText(pgLog, "Execution of PostgreSQL by a user with administrative permissions is not permitted.\n");
+            Assert.That(TrayState.ReadStartError(dir, started, en), Does.Contain("Administrator or SYSTEM").And.Not.Contain("16"));
+            Assert.That(TrayState.ReadStartError(dir, started, vi), Does.Contain("Administrator hoặc SYSTEM").And.Not.Contain("16"));
+            File.Delete(pgLog);
+
+            // 2. Stale postmaster.pid in database.log (must name save/database, no manual deletion)
+            var dbLog = Path.Combine(logs, "database.log");
+            File.WriteAllText(dbLog, "FATAL:  lock file \"postmaster.pid\" already exists\n");
+            Assert.That(TrayState.ReadStartError(dir, started, en), Does.Contain("postmaster.pid").And.Contain("save/database").And.Contain("Restart the computer").And.Not.Contain("16").And.Not.Contain("remove"));
+            Assert.That(TrayState.ReadStartError(dir, started, vi), Does.Contain("postmaster.pid").And.Contain("save/database").And.Contain("khởi động lại máy tính").And.Not.Contain("16").And.Not.Contain("xóa"));
+            File.Delete(dbLog);
+
+            // 3. Port 55432 refused in launcher.log; harmless port mentions or unrelated ports must NOT be misattributed
+            var launcherLog = Path.Combine(logs, "launcher.log");
+            File.WriteAllText(launcherLog, "INFO: Database configured on 127.0.0.1:55432\n");
+            Assert.That(TrayState.ReadStartError(dir, started, en), Is.Null);
+
+            File.WriteAllText(launcherLog, "System.Net.Sockets.SocketException (10061): Connection refused 127.0.0.1:8080\n");
+            Assert.That(TrayState.ReadStartError(dir, started, en), Is.Null);
+
+            File.WriteAllText(launcherLog, "System.Net.Sockets.SocketException (10048): Only one usage of each socket address (protocol/network address/port) is normally permitted. 127.0.0.1:8095\n");
+            Assert.That(TrayState.ReadStartError(dir, started, en), Is.Null);
+
+            File.WriteAllText(launcherLog, "System.Net.Sockets.SocketException (10061): No connection could be made because the target machine actively refused it 127.0.0.1:55432\n");
+            Assert.That(TrayState.ReadStartError(dir, started, en), Does.Contain("55432").And.Not.Contain("16"));
+            Assert.That(TrayState.ReadStartError(dir, started, vi), Does.Contain("55432").And.Not.Contain("16"));
+
+            // 3b. Real configured DatabasePort in save/hnmo-settings.json is used instead of hardcoded 55432
+            var settingsFile = Path.Combine(dir, "save", "hnmo-settings.json");
+            File.WriteAllText(settingsFile, "{\"DatabasePort\": 55499}");
+            File.WriteAllText(launcherLog, "System.Net.Sockets.SocketException (10061): Connection refused 127.0.0.1:55432\n");
+            Assert.That(TrayState.ReadStartError(dir, started, en), Is.Null);
+            File.WriteAllText(launcherLog, "System.Net.Sockets.SocketException (10061): Connection refused 127.0.0.1:55499\n");
+            Assert.That(TrayState.ReadStartError(dir, started, en), Does.Contain("55499").And.Not.Contain("55432"));
+            Assert.That(TrayState.ReadStartError(dir, started, vi), Does.Contain("55499").And.Not.Contain("55432"));
+            File.Delete(settingsFile);
+
+            // 4. Generic FATAL line fallback
+            File.WriteAllText(launcherLog, "FATAL: could not open shared memory segment\n");
+            Assert.That(TrayState.ReadStartError(dir, started, en), Does.Contain("could not open shared memory segment").And.Not.Contain("16"));
+            Assert.That(TrayState.ReadStartError(dir, started, vi), Does.Contain("could not open shared memory segment").And.Not.Contain("16"));
+
+            // 5. Stale log from a much earlier run is ignored
+            File.SetLastWriteTimeUtc(launcherLog, DateTime.UtcNow.AddHours(-2));
+            Assert.That(TrayState.ReadStartError(dir, DateTimeOffset.UtcNow, en), Is.Null);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Test]
     public async Task PostRestoreWithConfirmationsChainsLegacyAndMissingRealmsAndCancelsCleanlyAsync()
     {
         // Prompt strings localize cleanly in EN and VI.

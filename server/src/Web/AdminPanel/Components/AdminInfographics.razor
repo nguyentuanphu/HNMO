@@ -1,0 +1,166 @@
+@using System.Diagnostics
+@using System.Globalization
+@using System.Threading
+@using HNMO.Interfaces
+@using HNMO.Persistence
+@using HNMO.Web.AdminPanel.Services
+@implements IDisposable
+
+@* Every figure on this card is measured when the page opens or the button is pressed. What can't be measured isn't shown. *@
+<section class="hnmo-infographics" id="admin-infographics" aria-label="@L("This season's server now", "Server của season này lúc này")">
+    <article class="infographic-card" id="infographic-network-flow">
+        <header class="infographic-header">
+            <h2 class="infographic-title">@L("From the player to the database", "Từ người chơi tới cơ sở dữ liệu")</h2>
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="infographics-refresh" disabled="@this._measuring"
+                    title="@L("Measure again (about half a second)", "Đo lại (khoảng nửa giây)")" @onclick="this.MeasureAsync">
+                @(this._measuring ? L("Measuring…", "Đang đo…") : L("Measure again", "Đo lại"))
+            </button>
+        </header>
+        <div class="nf-pipeline" role="list">
+            @if (this.Count(ServerType.ConnectServer) is { Total: > 0 } connect)
+            {
+                <div class="nf-node @StatusClass(connect.Started == connect.Total)" id="nf-node-connect" role="listitem">
+                    <span class="nf-dot" aria-hidden="true"></span>
+                    <span class="nf-label">@L("Connect server", "Server kết nối")</span>
+                    <span class="nf-meta">@RunningText(connect)</span>
+                </div>
+                @Arrow
+            }
+            @if (this.Count(ServerType.GameServer) is var games)
+            {
+                <div class="nf-node @StatusClass(games.Total > 0 && games.Started == games.Total)" id="nf-node-game" role="listitem">
+                    <span class="nf-dot" aria-hidden="true"></span>
+                    <span class="nf-label">@L("Game servers", "Server game")</span>
+                    <span class="nf-meta">@RunningText(games)</span>
+                </div>
+            }
+            @if (this._databaseAnswers is { } answers)
+            {
+                @Arrow
+                <div class="nf-node @StatusClass(answers)" id="nf-node-database" role="listitem">
+                    <span class="nf-dot" aria-hidden="true"></span>
+                    <span class="nf-label">@L("Database", "Cơ sở dữ liệu")</span>
+                    <span class="nf-meta">@(answers ? L($"answered in {this._databaseMs} ms", $"trả lời sau {this._databaseMs} ms") : L("no answer", "không trả lời"))</span>
+                </div>
+            }
+        </div>
+    </article>
+
+    @if (this._measured is { } now)
+    {
+        <article class="infographic-card" id="infographic-load">
+            <header class="infographic-header">
+                <h2 class="infographic-title">@L("Characters in the game", "Nhân vật trong game")</h2>
+                <span class="infographic-meta" id="load-summary">@($"{now.CpuPercent.ToString("0.#", CultureInfo.CurrentCulture)}% CPU · {now.RamMb} MB RAM · {now.ActiveMaps} {L("maps in use", "bản đồ có người")}")</span>
+            </header>
+            @if (now.Players + now.OfflinePlayers + now.Bots is > 0 and var total)
+            {
+                <div class="load-bar-track" aria-hidden="true">
+                    <span class="load-seg seg-players" style="width: @Share(now.Players, total)%"></span>
+                    <span class="load-seg seg-offline" style="width: @Share(now.OfflinePlayers, total)%"></span>
+                    <span class="load-seg seg-bots" style="width: @Share(now.Bots, total)%"></span>
+                </div>
+            }
+            <div class="load-legend">
+                <span id="load-players"><i class="dot seg-players"></i>@L("Players", "Người chơi"): @now.Players</span>
+                <span id="load-offline"><i class="dot seg-offline"></i>@L("Playing on offline", "Treo máy offline"): @now.OfflinePlayers</span>
+                <span id="load-bots"><i class="dot seg-bots"></i>@L("Bots", "Bot"): @now.Bots</span>
+            </div>
+        </article>
+    }
+</section>
+
+@code {
+    private readonly CancellationTokenSource _disposed = new();
+    private SeasonDiagnostics? _measured;
+    private bool? _databaseAnswers;
+    private long _databaseMs;
+    private bool _measuring;
+
+    /// <summary>Gets or sets the servers of this program.</summary>
+    [Parameter, EditorRequired]
+    public IEnumerable<IManageableServer> Servers { get; set; } = [];
+
+    /// <summary>Gets or sets the services (the database is optional).</summary>
+    [Inject]
+    private IServiceProvider Services { get; set; } = null!;
+
+    private static RenderFragment Arrow => @<svg class="nf-arrow" viewBox="0 0 24 16" width="24" height="16" aria-hidden="true"><path d="M2 8h16m-4-5 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>;
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        this._disposed.Cancel();
+        this._disposed.Dispose();
+    }
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await this.MeasureAsync().ConfigureAwait(true);
+        }
+    }
+
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+
+    private static string StatusClass(bool ok) => ok ? "status-ok" : "status-down";
+
+    private static string RunningText((int Started, int Total) servers) =>
+        L($"{servers.Started} of {servers.Total} running", $"{servers.Started}/{servers.Total} đang chạy");
+
+    private static string Share(int part, int total) => (100.0 * part / total).ToString("0.##", CultureInfo.InvariantCulture);
+
+    private (int Started, int Total) Count(ServerType type)
+    {
+        var servers = this.Servers.Where(s => s.Type == type).ToList();
+        return (servers.Count(s => s.ServerState == ServerState.Started), servers.Count);
+    }
+
+    private async Task MeasureAsync()
+    {
+        if (this._measuring)
+        {
+            return;
+        }
+
+        this._measuring = true;
+        this.StateHasChanged();
+        var cancellationToken = this._disposed.Token;
+        try
+        {
+            if (this.Services.GetService(typeof(IMigratableDatabaseContextProvider)) is IMigratableDatabaseContextProvider database)
+            {
+                await this.AskDatabaseAsync(database, cancellationToken).ConfigureAwait(true);
+            }
+
+            this._measured = await SeasonDiagnostics.MeasureAsync(this.Servers.OfType<IGameServer>(), cancellationToken).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return; // the page was closed
+        }
+
+        this._measuring = false;
+        this.StateHasChanged();
+    }
+
+    private async Task AskDatabaseAsync(IMigratableDatabaseContextProvider database, CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        var startedAt = Stopwatch.GetTimestamp();
+        try
+        {
+            this._databaseAnswers = await database.CanConnectToDatabaseAsync(timeout.Token).ConfigureAwait(true);
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            this._databaseAnswers = false;
+        }
+
+        this._databaseMs = (long)Math.Ceiling(Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds);
+    }
+}

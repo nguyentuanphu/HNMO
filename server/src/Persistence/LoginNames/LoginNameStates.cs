@@ -73,6 +73,7 @@ public static class LoginNameStates
                 Own("TradeCreditLedger[].AccountLogin"),
                 Own("TradeCreditCashOuts[].AccountLogin"),
             ]),
+        new("event_daily_entries"),
         new(
             "giftCodes",
             Own("PendingCoins[].Login"),

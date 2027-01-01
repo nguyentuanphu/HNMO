@@ -284,3 +284,7 @@
 
 .attr-value.attr-boosted, .attr-label.attr-boosted { color: #8fd8ff; }
 .attr-value.attr-potion,  .attr-label.attr-potion  { color: #ffb86c; }
+
+.kills-text { display: block; position: absolute; left: 16px; bottom: 42px; width: calc(158px * var(--root-scale)); height: calc(12px * var(--root-scale)); font-size: calc(8.5px * var(--root-scale)); overflow: hidden; text-align: left; color: #ffdf8c; white-space: nowrap; }
+.kills-text.hidden { display: none; }
+.kills-text .text-fit { display: block; width: 100%; white-space: nowrap; text-align: left; }

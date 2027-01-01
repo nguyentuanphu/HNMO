@@ -52,7 +52,7 @@ internal sealed class HnmoPingEchoHandlerPlugIn : ISubPacketHandlerPlugIn
         }
 
         var span = packet.Span;
-        if (span.Length < PacketLength || span[0] != 0xC2 || span[3] != ChatCommandGroupHandlerPlugIn.GroupKey || span[4] != SubCode)
+        if (!IsValidPingPacket(span))
         {
             return;
         }
@@ -75,5 +75,22 @@ internal sealed class HnmoPingEchoHandlerPlugIn : ISubPacketHandlerPlugIn
         {
             // Ignore disconnected sockets.
         }
+    }
+
+    /// <summary>
+    /// Validates that a raw ping echo request has the exact wire length, a matching C2 big-endian header length,
+    /// and the <c>F5 86</c> group/subcode.
+    /// </summary>
+    internal static bool IsValidPingPacket(ReadOnlySpan<byte> span)
+    {
+        if (span.Length != PacketLength)
+        {
+            return false;
+        }
+
+        return span[0] == 0xC2
+            && BinaryPrimitives.ReadUInt16BigEndian(span.Slice(1, 2)) == PacketLength
+            && span[3] == ChatCommandGroupHandlerPlugIn.GroupKey
+            && span[4] == SubCode;
     }
 }
