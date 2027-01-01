@@ -62,9 +62,25 @@ public sealed class DeveloperFolderPortPlannerTests
         Assert.That(DeveloperFolderPortPlanner.ResolveRuntimePortOffset(name => name == "HNMO_PORT_OFFSET" ? "2000" : null), Is.EqualTo(2000));
         Assert.That(DeveloperFolderPortPlanner.ResolveRuntimePortOffset(_ => "invalid"), Is.EqualTo(0));
 
-        // Refuse offset pushing any port in the block above 65535.
+        // Refuse offset pushing any port (including DatabasePort 55432) above 65535.
         Assert.That(DeveloperFolderPortPlanner.IsBlockInRange(2000), Is.True);
+        Assert.That(DeveloperFolderPortPlanner.IsBlockInRange(11000), Is.False);
         Assert.That(DeveloperFolderPortPlanner.IsBlockInRange(20000), Is.False);
-        Assert.That(DeveloperFolderPortPlanner.TryFindFreeOffset(new HashSet<int> { 8080, 9080, 10080, 11080, 12080, 13080, 14080, 15080, 16080, 17080, 18080, 19080, 20080, 21080, 22080, 23080 }, out _), Is.False);
+        Assert.That(DeveloperFolderPortPlanner.TryFindFreeOffset(new HashSet<int> { 8080, 9080, 10080, 11080, 12080, 13080, 14080, 15080, 16080, 17080, 18080 }, out _), Is.False);
+
+        // Saved offset persists across restarts in save/.
+        var tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "hnmo-offset-" + System.Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            DeveloperFolderPortPlanner.SaveOffset(tempDir, 2000);
+            Assert.That(DeveloperFolderPortPlanner.ReadSavedOffset(tempDir), Is.EqualTo(2000));
+        }
+        finally
+        {
+            if (System.IO.Directory.Exists(tempDir))
+            {
+                System.IO.Directory.Delete(tempDir, true);
+            }
+        }
     }
 }

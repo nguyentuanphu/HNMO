@@ -358,14 +358,26 @@ if (launcherOptions.Enabled || File.Exists(settingsPath))
             HostMachineIdentity.LegacyMachineId);
         if (devPolicy.IsVerified && devPolicy.DeveloperMachine == true && devPolicy.FolderLimitEnforced == false)
         {
-            if (DeveloperFolderPortPlanner.TryFindFreeOffset(
+            var savedOffset = DeveloperFolderPortPlanner.ReadSavedOffset(configuredSaveDir);
+            if (savedOffset > 0 && DeveloperFolderPortPlanner.IsBlockInRange(
+                savedOffset,
+                launcherOptions.WebPort,
+                baseAdminPort,
+                launcherOptions.ConnectServerPort,
+                baseDatabasePort: launcherOptions.DatabasePort))
+            {
+                folderOffset = savedOffset;
+            }
+            else if (DeveloperFolderPortPlanner.TryFindFreeOffset(
                 DeveloperFolderPortPlanner.CollectBoundTcpPorts(),
                 out var freeOffset,
                 launcherOptions.WebPort,
                 baseAdminPort,
-                launcherOptions.ConnectServerPort))
+                launcherOptions.ConnectServerPort,
+                baseDatabasePort: launcherOptions.DatabasePort))
             {
                 folderOffset = freeOffset;
+                DeveloperFolderPortPlanner.SaveOffset(configuredSaveDir, freeOffset);
             }
             else
             {
@@ -378,7 +390,8 @@ if (launcherOptions.Enabled || File.Exists(settingsPath))
         folderOffset,
         launcherOptions.WebPort,
         baseAdminPort,
-        launcherOptions.ConnectServerPort))
+        launcherOptions.ConnectServerPort,
+        baseDatabasePort: launcherOptions.DatabasePort))
     {
         Console.Error.WriteLine($"[HNMO] Refused {DeveloperFolderPortPlanner.EnvironmentVariableName}={folderOffset}: shifted ports exceed {DeveloperFolderPortPlanner.MaxAllowedPort}; using base ports (offset 0).");
         folderOffset = 0;
@@ -402,6 +415,11 @@ if (launcherOptions.Enabled || File.Exists(settingsPath))
         if (!HasArg("--Launcher:ConnectServerPort"))
         {
             launcherOptions.ConnectServerPort = DeveloperFolderPortPlanner.ApplyOffset(launcherOptions.ConnectServerPort, folderOffset);
+        }
+
+        if (!HasArg("--Launcher:DatabasePort"))
+        {
+            launcherOptions.DatabasePort = DeveloperFolderPortPlanner.ApplyOffset(launcherOptions.DatabasePort, folderOffset);
         }
 
         portalOptions.ApiBaseUrl = launcherOptions.PrimaryAdminUrl;

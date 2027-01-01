@@ -1885,7 +1885,9 @@ internal static class ControlV2Endpoints
             stopErrors.InsertRange(0, maintenanceErrors.Where(e => !stoppedRealms.Contains(e.Realm)).Select(e => e.Error));
 
             using var dbProbeCts = new CancellationTokenSource(TimeSpan.FromSeconds(1));
-            var dbPort = hostSettings?.DatabasePort is > 0 ? hostSettings.DatabasePort : options.DatabasePort;
+            var dbPort = hostSettings?.DatabasePort is > 0
+                ? DeveloperFolderPortPlanner.ApplyOffset(hostSettings.DatabasePort, options.FolderPortOffset)
+                : options.DatabasePort;
             var databaseKeptUp = await ControlEndpoints.ProbeTcpAsync("127.0.0.1", dbPort, TimeSpan.FromSeconds(1), dbProbeCts.Token).ConfigureAwait(false);
             var locked = lockSaved && stoppedRealms.Count == HnmoSeasonInstance.AllSeasons.Count;
 

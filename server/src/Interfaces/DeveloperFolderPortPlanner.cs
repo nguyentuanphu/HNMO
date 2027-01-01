@@ -9,6 +9,7 @@ namespace HNMO.Interfaces;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Net.NetworkInformation;
 
 /// <summary>
@@ -23,8 +24,11 @@ public static class DeveloperFolderPortPlanner
     /// <summary>Port step between concurrent server folders on one developer computer.</summary>
     public const int DefaultStep = 1000;
 
-    /// <summary>Maximum automatic offset tried before giving up.</summary>
-    public const int MaxOffset = 15000;
+    /// <summary>Maximum automatic offset tried before giving up (<c>55432 + 10000 = 65432 &lt;= 65535</c>).</summary>
+    public const int MaxOffset = 10000;
+
+    /// <summary>File name inside <c>save/</c> persisting this folder's chosen port offset across restarts.</summary>
+    public const string SavedOffsetFileName = "developer-port-offset.txt";
 
     /// <summary>Highest valid TCP/UDP port.</summary>
     public const int MaxAllowedPort = 65535;
@@ -89,6 +93,54 @@ public static class DeveloperFolderPortPlanner
     /// <param name="gameServerCount">Number of GameServer ports per season (default 6).</param>
     /// <param name="baseChatPort">Base ChatServer port (default 45980).</param>
     /// <returns>A collision-free offset (<c>0</c>, <c>1000</c>, <c>2000</c>, ...), or <c>0</c> if none fits.</returns>
+    /// <summary>Reads a previously saved folder port offset from <c>save/developer-port-offset.txt</c>.</summary>
+    public static int ReadSavedOffset(string? saveDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(saveDirectory))
+        {
+            return 0;
+        }
+
+        try
+        {
+            var path = Path.Combine(saveDirectory, SavedOffsetFileName);
+            if (!File.Exists(path))
+            {
+                return 0;
+            }
+
+            return int.TryParse(File.ReadAllText(path).Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var offset)
+                && offset > 0
+                ? offset
+                : 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return 0;
+        }
+    }
+
+    /// <summary>Atomically saves the chosen folder port offset to <c>save/developer-port-offset.txt</c>.</summary>
+    public static void SaveOffset(string? saveDirectory, int offset)
+    {
+        if (string.IsNullOrWhiteSpace(saveDirectory) || offset <= 0)
+        {
+            return;
+        }
+
+        try
+        {
+            Directory.CreateDirectory(saveDirectory);
+            var path = Path.Combine(saveDirectory, SavedOffsetFileName);
+            var temp = $"{path}.{Guid.NewGuid():N}.tmp";
+            File.WriteAllText(temp, offset.ToString(CultureInfo.InvariantCulture));
+            File.Move(temp, path, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
     public static int FindFreeOffset(
         IReadOnlySet<int> occupiedPorts,
         int baseWebPort = 8080,
@@ -96,7 +148,8 @@ public static class DeveloperFolderPortPlanner
         int baseConnectPort = 44406,
         int baseGameStartPort = 45901,
         int gameServerCount = 6,
-        int baseChatPort = 45980)
+        int baseChatPort = 45980,
+        int baseDatabasePort = 55432)
     {
         return TryFindFreeOffset(
             occupiedPorts,
@@ -106,7 +159,8 @@ public static class DeveloperFolderPortPlanner
             baseConnectPort,
             baseGameStartPort,
             gameServerCount,
-            baseChatPort)
+            baseChatPort,
+            baseDatabasePort)
             ? offset
             : 0;
     }
@@ -123,13 +177,14 @@ public static class DeveloperFolderPortPlanner
         int baseConnectPort = 44406,
         int baseGameStartPort = 45901,
         int gameServerCount = 6,
-        int baseChatPort = 45980)
+        int baseChatPort = 45980,
+        int baseDatabasePort = 55432)
     {
         ArgumentNullException.ThrowIfNull(occupiedPorts);
 
         for (var candidate = 0; candidate <= MaxOffset; candidate += DefaultStep)
         {
-            if (IsBlockFree(occupiedPorts, candidate, baseWebPort, baseAdminPort, baseConnectPort, baseGameStartPort, gameServerCount, baseChatPort))
+            if (IsBlockFree(occupiedPorts, candidate, baseWebPort, baseAdminPort, baseConnectPort, baseGameStartPort, gameServerCount, baseChatPort, baseDatabasePort))
             {
                 offset = candidate;
                 return true;
@@ -150,14 +205,15 @@ public static class DeveloperFolderPortPlanner
         int baseConnectPort = 44406,
         int baseGameStartPort = 45901,
         int gameServerCount = 6,
-        int baseChatPort = 45980)
+        int baseChatPort = 45980,
+        int baseDatabasePort = 55432)
     {
         if (offset < 0)
         {
             return false;
         }
 
-        return IsBlockFree(EmptyPorts, offset, baseWebPort, baseAdminPort, baseConnectPort, baseGameStartPort, gameServerCount, baseChatPort);
+        return IsBlockFree(EmptyPorts, offset, baseWebPort, baseAdminPort, baseConnectPort, baseGameStartPort, gameServerCount, baseChatPort, baseDatabasePort);
     }
 
     private static readonly HashSet<int> EmptyPorts = [];
@@ -170,9 +226,11 @@ public static class DeveloperFolderPortPlanner
         int baseConnectPort,
         int baseGameStartPort,
         int gameServerCount,
-        int baseChatPort)
+        int baseChatPort,
+        int baseDatabasePort)
     {
-        if (!IsPortFree(baseWebPort + offset))
+        if (!IsPortFree(baseWebPort + offset)
+            || (baseDatabasePort > 0 && !IsPortFree(baseDatabasePort + offset)))
         {
             return false;
         }
