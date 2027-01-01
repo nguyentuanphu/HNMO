@@ -69,31 +69,31 @@ public sealed class BrandShortcutAndWindowIconTests
     {
         var plan = BrandShortcutService.BuildDesktopShortcutPlan(
             "Host: Alpha",
-            @"C:\Games\HNMO\HNMO.exe",
-            @"C:\Users\Test\Desktop",
-            @"C:\Users\Test\AppData\Local\HNMO\brand-icons\alpha.ico",
+            AtRoot("Games", "HNMO", "HNMO.exe"),
+            AtRoot("Users", "Test", "Desktop"),
+            AtRoot("Users", "Test", "AppData", "Local", "HNMO", "brand-icons", "alpha.ico"),
             "--relaunch-server alpha",
             "Host Alpha");
 
         Assert.That(plan, Is.Not.Null);
         Assert.That(plan!.ModifiesTargetExecutable, Is.False);
-        Assert.That(plan.LnkFilePath, Is.EqualTo(@"C:\Users\Test\Desktop\Host Alpha.lnk"));
-        Assert.That(plan.TargetExePath, Is.EqualTo(@"C:\Games\HNMO\HNMO.exe"));
-        Assert.That(plan.WorkingDirectory, Is.EqualTo(@"C:\Games\HNMO"));
+        Assert.That(plan.LnkFilePath, Is.EqualTo(AtRoot("Users", "Test", "Desktop", "Host Alpha.lnk")));
+        Assert.That(plan.TargetExePath, Is.EqualTo(AtRoot("Games", "HNMO", "HNMO.exe")));
+        Assert.That(plan.WorkingDirectory, Is.EqualTo(AtRoot("Games", "HNMO")));
         Assert.That(plan.Arguments, Is.EqualTo("--relaunch-server alpha"));
-        Assert.That(plan.IconPath, Is.EqualTo(@"C:\Users\Test\AppData\Local\HNMO\brand-icons\alpha.ico"));
+        Assert.That(plan.IconPath, Is.EqualTo(AtRoot("Users", "Test", "AppData", "Local", "HNMO", "brand-icons", "alpha.ico")));
 
         var fallback = BrandShortcutService.BuildDesktopShortcutPlan(
             "Host Beta",
-            @"C:\Games\HNMO\HNMO.exe",
-            @"C:\Users\Test\Desktop",
-            @"C:\Temp\logo.png",
+            AtRoot("Games", "HNMO", "HNMO.exe"),
+            AtRoot("Users", "Test", "Desktop"),
+            AtRoot("Temp", "logo.png"),
             "--relaunch-server beta");
 
         Assert.That(fallback, Is.Not.Null);
-        Assert.That(fallback!.IconPath, Is.EqualTo(@"C:\Games\HNMO\HNMO.exe"));
+        Assert.That(fallback!.IconPath, Is.EqualTo(AtRoot("Games", "HNMO", "HNMO.exe")));
         Assert.That(fallback.IconIndex, Is.EqualTo(0));
-        Assert.That(BrandShortcutService.BuildDesktopShortcutPlan("X", "", @"C:\Desktop", null, null), Is.Null);
+        Assert.That(BrandShortcutService.BuildDesktopShortcutPlan("X", "", AtRoot("Desktop"), null, null), Is.Null);
     }
 
     /// <summary>Verifies launch arguments select the host server and optional season.</summary>
@@ -212,4 +212,6 @@ public sealed class BrandShortcutAndWindowIconTests
             }
         }
     }
+
+    private static string AtRoot(params string[] parts) => Path.Combine([Path.GetPathRoot(Path.GetTempPath())!, .. parts]);
 }
