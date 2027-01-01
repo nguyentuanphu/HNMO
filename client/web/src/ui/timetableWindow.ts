@@ -18,6 +18,7 @@ import {
   type EventReminderRecord,
 } from './eventsTimetableModal.js';
 import { currentSeason } from '../dataRoot.js';
+import { loadMiniMapData } from '../game/miniMapData.js';
 import { HnmoModalPanel } from './hnmoPanel.js';
 import {
   buildLiveMapDots,
@@ -124,6 +125,8 @@ export class TimetableWindow {
   private viewingLiveEvents = false;
   private liveStreamToken = 0;
   private liveRefreshTimer: number | null = null;
+  private readonly liveMapImages = new Map<string, HTMLImageElement | null>();
+  private readonly liveMapLoading = new Set<string>();
   private readonly onVisibilityChange = (): void => {
     if (document.visibilityState === 'hidden') this.stopLiveRefresh();
     else if (this.panel.isOpen && this.viewingLiveEvents) this.startLiveRefresh();
@@ -638,9 +641,6 @@ export class TimetableWindow {
     });
     const ctx = canvas.getContext?.('2d');
     if (!ctx) return canvas;
-    // Try painting the game's own mini-map image in the background when available.
-    const mapNum = ev.mapNumber;
-    const img = new Image();
     const drawDots = () => {
       const dots = buildLiveMapDots(ev, size, ownName);
       for (const dot of dots) {
@@ -669,15 +669,53 @@ export class TimetableWindow {
         ctx.restore();
       }
     };
-    ctx.fillStyle = '#141920';
-    ctx.fillRect(0, 0, size, size);
-    drawDots();
-    img.onload = () => {
+    const paint = (img: HTMLImageElement | null) => {
       ctx.clearRect(0, 0, size, size);
-      ctx.drawImage(img, 0, 0, size, size);
+      if (img) {
+        ctx.drawImage(img, 0, 0, size, size);
+      } else {
+        ctx.fillStyle = '#141920';
+        ctx.fillRect(0, 0, size, size);
+      }
       drawDots();
     };
-    img.src = `/data/Interface/World${mapNum + 1}_mini.png`;
+    const cacheKey = `${currentSeason()}:${ev.mapNumber}`;
+    if (this.liveMapImages.has(cacheKey)) {
+      paint(this.liveMapImages.get(cacheKey) ?? null);
+      return canvas;
+    }
+    paint(null);
+    if (!this.liveMapLoading.has(cacheKey)) {
+      this.liveMapLoading.add(cacheKey);
+      void loadMiniMapData(ev.mapNumber)
+        .then((data) => {
+          const urls = [data?.pictureUrl, data?.naviMapUrl].filter((u): u is string => Boolean(u));
+          if (urls.length === 0) {
+            this.liveMapImages.set(cacheKey, null);
+            return;
+          }
+          const tryNext = (index: number) => {
+            if (index >= urls.length) {
+              this.liveMapImages.set(cacheKey, null);
+              return;
+            }
+            const img = new Image();
+            img.onload = () => {
+              this.liveMapImages.set(cacheKey, img);
+              if (this.panel.isOpen && this.viewingLiveEvents) this.render();
+            };
+            img.onerror = () => tryNext(index + 1);
+            img.src = urls[index];
+          };
+          tryNext(0);
+        })
+        .catch(() => {
+          this.liveMapImages.set(cacheKey, null);
+        })
+        .finally(() => {
+          this.liveMapLoading.delete(cacheKey);
+        });
+    }
     return canvas;
   }
 }

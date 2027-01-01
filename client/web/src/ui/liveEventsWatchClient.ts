@@ -15,7 +15,10 @@ export interface LiveMapDot {
   label: string;
 }
 
-/** Projects event participants and monsters to pixel coordinates on a square map canvas (0..255). */
+/**
+ * Projects event participants and monsters to pixel coordinates on a square map canvas (0..255).
+ * Matches `ui/miniMap.ts` (`heroX = y / 256 * size`, `heroY = x / 256 * size`) so dots align with `WorldN/mini_map.tga`.
+ */
 export function buildLiveMapDots(
   ev: Pick<LiveEventSnapshotDto, 'participants' | 'monsters'>,
   canvasSize: number,
@@ -24,20 +27,26 @@ export function buildLiveMapDots(
   const dots: LiveMapDot[] = [];
   const scale = canvasSize / LIVE_EVENT_MAP_SIZE;
   const selfLower = ownName?.trim().toLowerCase() ?? '';
+  const project = (cellX: number, cellY: number) => ({
+    x: Math.max(2, Math.min(canvasSize - 2, cellY * scale)),
+    y: Math.max(2, Math.min(canvasSize - 2, cellX * scale)),
+  });
   for (const m of ev.monsters) {
+    const pos = project(m.x, m.y);
     dots.push({
-      x: Math.max(2, Math.min(canvasSize - 2, m.x * scale)),
-      y: Math.max(2, Math.min(canvasSize - 2, canvasSize - m.y * scale)),
+      x: pos.x,
+      y: pos.y,
       kind: 'monster',
       alive: true,
       label: `#${m.number}`,
     });
   }
   for (const p of ev.participants) {
+    const pos = project(p.x, p.y);
     const isSelf = selfLower.length > 0 && p.name.trim().toLowerCase() === selfLower;
     dots.push({
-      x: Math.max(2, Math.min(canvasSize - 2, p.x * scale)),
-      y: Math.max(2, Math.min(canvasSize - 2, canvasSize - p.y * scale)),
+      x: pos.x,
+      y: pos.y,
       kind: isSelf ? 'self' : 'player',
       alive: p.alive,
       label: p.name,

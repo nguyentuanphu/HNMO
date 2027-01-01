@@ -63,18 +63,21 @@ test('TimetableWindow shows Watch live button when enabled or 429, auto-refreshe
   assert.match(src, /visibilitychange/);
   assert.match(src, /stopLiveRefresh\(\)/);
   assert.match(src, /createLiveMapCanvas\(/);
+  assert.match(src, /loadMiniMapData\(ev\.mapNumber\)/);
+  assert.match(src, /liveMapImages\.has\(cacheKey\)/);
+  assert.doesNotMatch(src, /_mini\.png/);
   assert.match(src, /formatLiveEventName\(ev\.eventType, ev\.gameLevel, vi\)/);
   assert.match(src, /formatLiveEventState\(ev\.state, vi\)/);
   assert.equal(LIVE_EVENT_REFRESH_MS, 5000);
 });
 
-test('buildLiveMapDots separates monsters, alive/dead players, and highlights own character', () => {
+test('buildLiveMapDots aligns with miniMap.ts axes (x=cell.y, y=cell.x), separates monsters/players/dead, highlights self', () => {
   const dots = buildLiveMapDots({
     participants: [
-      { name: 'HeroOne', x: 128, y: 128, alive: true },
+      { name: 'HeroOne', x: 128, y: 64, alive: true },
       { name: 'DeadGuy', x: 64, y: 192, alive: false },
     ],
-    monsters: [{ number: 84, x: 32, y: 32 }],
+    monsters: [{ number: 84, x: 32, y: 16 }],
   }, 160, 'heroone');
 
   assert.equal(dots.length, 3);
@@ -87,8 +90,13 @@ test('buildLiveMapDots separates monsters, alive/dead players, and highlights ow
   assert.equal(dead.label, 'DeadGuy');
   assert.equal(dead.alive, false);
   assert.equal(monster.label, '#84');
-  assert.equal(self.x, 80);
+  // Matches ui/miniMap.ts: heroX = y / 256 * size, heroY = x / 256 * size
+  assert.equal(self.x, 40);
   assert.equal(self.y, 80);
+  assert.equal(dead.x, 120);
+  assert.equal(dead.y, 40);
+  assert.equal(monster.x, 10);
+  assert.equal(monster.y, 20);
 });
 
 test('fetchLiveEventStream works against a stand-in HTTP server matching AE LiveEventStreamResponse (off, on, full, one running event)', async () => {
