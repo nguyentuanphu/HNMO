@@ -210,6 +210,11 @@ internal sealed class Batch60EngagementTests
 
         var store = new InMemoryStateStore();
         var cfg = CreateValidConfig();
+        if (realm == RealmKind.Classic)
+        {
+            cfg.EnabledRankingCategories[EngagementRankingCategory.BossKills] = false;
+        }
+
         var plugIn = CreateActivePlugIn(cfg, store, BaseUtc);
 
         var progressed = await plugIn.OnObjectiveProgressAsync(player, EngagementQuestObjective.MonsterKill, 2).ConfigureAwait(false);
@@ -350,6 +355,7 @@ internal sealed class Batch60EngagementTests
         cfg.MinimumActivityThreshold = 5;
         cfg.WinnerLimit = 10;
         cfg.EnabledRankingCategories[EngagementRankingCategory.Resets] = true;
+        cfg.EnabledRankingCategories[EngagementRankingCategory.BossKills] = false;
         cfg.PrivacyOptOutMode = EngagementPrivacyOptOutMode.HidePublicNameKeepRewards;
 
         var optOutHash = EngagementHashing.HashAccount("optout-acc");
@@ -547,8 +553,9 @@ internal sealed class Batch60EngagementTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(plugIn.BuildMissionWindowSnapshotJson(player), Does.Contain("\"seasonPoints\":10"));
             Assert.That(plugIn.BufferedScoreCount, Is.EqualTo(1));
+            Assert.That(plugIn.BuildMissionWindowSnapshotJson(player), Does.Contain("\"seasonPoints\":10"));
+            Assert.That(plugIn.BufferedScoreCount, Is.Zero);
         });
     }
 

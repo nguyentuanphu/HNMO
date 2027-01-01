@@ -96,6 +96,7 @@ public class EngagementPlugIn :
         }
 
         var cfg = this.Configuration ?? new EngagementConfiguration();
+        this.EnsureCurrentWeekResetRow(player, cfg);
         if (!cfg.DailyQuestsEnabled)
         {
             return;
@@ -228,6 +229,7 @@ public class EngagementPlugIn :
 
         var cfg = this.Configuration ?? new EngagementConfiguration();
         var realm = player.GameContext.Realm;
+        this.FlushRankingBuffer(realm);
         if (!cfg.DailyQuestsEnabled || !EngagementConfigValidator.Validate(cfg, realm).IsValid)
         {
             return new(false);
@@ -316,6 +318,7 @@ public class EngagementPlugIn :
 
         var cfg = this.Configuration ?? new EngagementConfiguration();
         var utcNow = player.GameContext.Clock.UtcNow;
+        this.FlushRankingBuffer(realm);
         var decision = this.PolicyVerifier.Verify(realm, EngagementSubsystem.DailyQuestsPass, utcNow);
         if (!decision.Allowed)
         {
@@ -425,6 +428,7 @@ public class EngagementPlugIn :
         ArgumentNullException.ThrowIfNull(player);
         var cfg = this.Configuration ?? new EngagementConfiguration();
         var realm = player.GameContext.Realm;
+        this.FlushRankingBuffer(realm);
         var utcNow = player.GameContext.Clock.UtcNow;
         var policy = this.PolicyVerifier.Verify(realm, EngagementSubsystem.DailyQuestsPass, utcNow);
         var validation = EngagementConfigValidator.Validate(cfg, realm);
@@ -507,7 +511,9 @@ public class EngagementPlugIn :
     /// <param name="message">Optional status message.</param>
     /// <returns>The task.</returns>
     public ValueTask SendMissionWindowAsync(Player player, bool requested = true, bool success = true, string? message = null)
-        => player.InvokeViewPlugInAsync<IHnmoMissionsViewPlugIn>(v => v.ShowMissionsAsync(this.BuildMissionWindowSnapshotJson(player, success, message), requested));
+        => player.GameContext.Realm == RealmKind.Arena
+            ? default
+            : player.InvokeViewPlugInAsync<IHnmoMissionsViewPlugIn>(v => v.ShowMissionsAsync(this.BuildMissionWindowSnapshotJson(player, success, message), requested));
 
     /// <summary>Enqueues a ranking delta into the batch buffer without blocking gameplay.</summary>
     /// <param name="entry">The buffered score update.</param>
@@ -771,8 +777,49 @@ public class EngagementPlugIn :
         }
 
         var cfg = this.Configuration ?? new EngagementConfiguration();
-        var completedWeekKey = EngagementTime.GetLastCompletedIsoWeekKey(utcNow, cfg.TimeZone);
-        if (!EngagementTime.IsPastWeekCutover(utcNow, cfg.TimeZone, completedWeekKey))
+        var utc = utcNow.Kind == DateTimeKind.Utc ? utcNow : DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+        var tz = EngagementTime.ResolveTimeZone(cfg.TimeZone);
+        var localNow = TimeZoneInfo.ConvertTimeFromUtc(utc, tz);
+        var realmKey = SeasonRegistry.ToFeatureSeasonKey(gameContext.Realm);
+
+        // If Sunday 23:59 in the host's configured time zone has been reached, snapshot and distribute the current week.
+        if (localNow.DayOfWeek == DayOfWeek.Sunday && localNow.Hour == 23 && localNow.Minute >= 59)
+        {
+            var currentWeekKey = EngagementTime.GetIsoWeekKey(DateOnly.FromDateTime(localNow));
+            var cutoverCreated = 0;
+            foreach (var category in Enum.GetValues<EngagementRankingCategory>())
+            {
+                var (created, _, snapshot) = this.TryTakeWeeklySnapshot(gameContext.Realm, category, currentWeekKey, utc);
+                if (created)
+                {
+                    cutoverCreated++;
+                }
+
+                if (!snapshot.Skipped)
+                {
+                    this.DistributeWeeklySnapshot(gameContext, snapshot.SnapshotKey);
+                }
+            }
+
+            this.StateStore.Update<EngagementStoreState>(cfg.FileName, SectionKey, current =>
+            {
+                var next = current ?? new();
+                next.LastProcessedWeekByRealm[realmKey] = currentWeekKey;
+                return next;
+            });
+            return cutoverCreated;
+        }
+
+        var completedWeekKey = EngagementTime.GetLastCompletedIsoWeekKey(utc, cfg.TimeZone);
+        if (!EngagementTime.IsPastWeekCutover(utc, cfg.TimeZone, completedWeekKey))
+        {
+            return 0;
+        }
+
+        var existingState = this.StateStore.Read<EngagementStoreState>(cfg.FileName, SectionKey);
+        if (existingState is not null
+            && existingState.LastProcessedWeekByRealm.TryGetValue(realmKey, out var lastProcessed)
+            && string.CompareOrdinal(lastProcessed, completedWeekKey) >= 0)
         {
             return 0;
         }
@@ -780,14 +827,18 @@ public class EngagementPlugIn :
         var createdCount = 0;
         foreach (var category in Enum.GetValues<EngagementRankingCategory>())
         {
-            var (created, _, _) = this.TryTakeWeeklySnapshot(gameContext.Realm, category, completedWeekKey, utcNow);
+            var (created, _, snapshot) = this.TryTakeWeeklySnapshot(gameContext.Realm, category, completedWeekKey, utc);
             if (created)
             {
                 createdCount++;
             }
+
+            if (!snapshot.Skipped)
+            {
+                this.DistributeWeeklySnapshot(gameContext, snapshot.SnapshotKey);
+            }
         }
 
-        var realmKey = SeasonRegistry.ToFeatureSeasonKey(gameContext.Realm);
         this.StateStore.Update<EngagementStoreState>(cfg.FileName, SectionKey, current =>
         {
             var next = current ?? new();
@@ -996,6 +1047,7 @@ public class EngagementPlugIn :
     /// <returns>Redacted public leaderboard rows.</returns>
     public IReadOnlyList<EngagementPublicBoardRow> GetPublicLeaderboard(RealmKind realm, EngagementRankingCategory category, string weekKey)
     {
+        this.FlushRankingBuffer(realm);
         var cfg = this.Configuration ?? new EngagementConfiguration();
         var realmKey = SeasonRegistry.ToFeatureSeasonKey(realm);
         var snapshotKey = EngagementHashing.BuildSnapshotKey(realm, category, weekKey);
@@ -1204,12 +1256,23 @@ public class EngagementPlugIn :
 
     private bool TryRecordDailyPair(EngagementConfiguration cfg, string dayKey, string pairKey, ILogger logger)
     {
+        var cutoffKey = DateOnly.TryParse(dayKey, System.Globalization.CultureInfo.InvariantCulture, out var parsedDay)
+            ? parsedDay.AddDays(-2).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)
+            : null;
         try
         {
             var added = false;
             this.StateStore.Update<EngagementDailyPairCacheState>(cfg.PairCacheFileName, PairCacheSectionKey, current =>
             {
                 var next = current ?? new();
+                if (cutoffKey is not null)
+                {
+                    foreach (var staleKey in next.PairsByDay.Keys.Where(k => string.CompareOrdinal(k, cutoffKey) < 0).ToList())
+                    {
+                        next.PairsByDay.Remove(staleKey);
+                    }
+                }
+
                 if (!next.PairsByDay.TryGetValue(dayKey, out var set))
                 {
                     set = new(StringComparer.OrdinalIgnoreCase);
@@ -1226,12 +1289,72 @@ public class EngagementPlugIn :
 #pragma warning restore CA1031
         {
             logger.LogWarning(ex, "Daily PK pair cache unavailable; falling back to in-memory cache.");
+            if (cutoffKey is not null)
+            {
+                foreach (var staleKey in this._fallbackPairs.Keys.Where(k => string.CompareOrdinal(k, cutoffKey) < 0).ToList())
+                {
+                    this._fallbackPairs.TryRemove(staleKey, out _);
+                }
+            }
+
             var set = this._fallbackPairs.GetOrAdd(dayKey, _ => new(StringComparer.OrdinalIgnoreCase));
             lock (set)
             {
                 return set.Add(pairKey);
             }
         }
+    }
+
+    private void EnsureCurrentWeekResetRow(Player player, EngagementConfiguration cfg)
+    {
+        var realm = player.GameContext.Realm;
+        if (!cfg.WeeklyRankingsEnabled
+            || !cfg.IsCategoryEnabled(EngagementRankingCategory.Resets)
+            || realm == RealmKind.Arena
+            || player.Account is not { LoginName.Length: > 0 } account)
+        {
+            return;
+        }
+
+        var utcNow = player.GameContext.Clock.UtcNow;
+        if (!this.PolicyVerifier.Verify(realm, EngagementSubsystem.WeeklyRankings, utcNow).Allowed)
+        {
+            return;
+        }
+
+        var realmKey = SeasonRegistry.ToFeatureSeasonKey(realm);
+        var weekKey = EngagementTime.GetIsoWeekKey(utcNow, cfg.TimeZone);
+        var accountHash = EngagementHashing.HashAccount(account.LoginName, this.AccountHashSalt);
+        var entryKey = BuildRankingEntryKey(realmKey, EngagementRankingCategory.Resets, weekKey, accountHash);
+        var level = (int)(player.Attributes?[Stats.Level] ?? 1);
+        var displayName = player.SelectedCharacter?.Name ?? accountHash[..12];
+
+        this.StateStore.Update<EngagementStoreState>(cfg.FileName, SectionKey, current =>
+        {
+            var next = current ?? new();
+            if (next.RankingEntries.ContainsKey(entryKey))
+            {
+                return next;
+            }
+
+            next.RankingEntries[entryKey] = new EngagementRankingEntry
+            {
+                RealmKey = realmKey,
+                Category = EngagementRankingCategory.Resets,
+                WeekKey = weekKey,
+                AccountHash = accountHash,
+                DeliveryAccountKey = account.LoginName,
+                DisplayName = displayName,
+                GuildId = player.GuildStatus?.GuildId ?? 0,
+                Score = 0,
+                FirstAchievedAtUtc = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc),
+                Level = level,
+                IsBanned = IsBannedAccount(player),
+                IsStaff = IsStaffAccount(player),
+                IsBot = BotFairnessRules.IsBot(player),
+            };
+            return next;
+        });
     }
 
     private void EnqueueRankingUpdate(Player player, EngagementRankingCategory category, long delta)
