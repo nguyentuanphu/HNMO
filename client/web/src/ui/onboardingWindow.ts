@@ -7,7 +7,7 @@
 // The panel opens by itself for a character whose guide runs; steps done, rewards and the starter kit are told in the
 // chat. The buttons send HnmoOnboardingAction (F5 10).
 
-import { ensureGameArt } from './gameArt.js';
+import { ensureGameArt, gameArtStyle, gameButtonLook } from './gameArt.js';
 import { currentSeason } from '../dataRoot.js';
 import { applyApprovedWindowLook } from './windowLook.js';
 import { currentLanguage, onLanguageChange } from '../i18n.js';
@@ -122,9 +122,17 @@ export class OnboardingWindow {
     label.className = 'hnmo-guide-label';
     this.arrow.append(pointer, label);
     document.body.append(this.arrow);
+    ensureGameArt();
+    if (!document.getElementById('hnmo-guide-btn-art')) {
+      const art = gameArtStyle(`${gameButtonLook('.hnmo-guide-button')}
+.hnmo-guide-button { border-radius: 0; border-style: solid; border-width: 0 10px; background: transparent; padding: 0 6px; height: 23px; line-height: 23px; }
+.hnmo-guide-button:hover { background: transparent; }`);
+      art.id = 'hnmo-guide-btn-art';
+      document.head.append(art);
+    }
     this.button = document.createElement('button');
     this.button.type = 'button';
-    this.button.className = 'hnmo-guide-button';
+    this.button.className = 'hnmo-guide-button hnmo-btn';
     this.button.hidden = true;
     this.button.addEventListener('click', () => this.open());
     this.button.addEventListener('pointerdown', (event) => event.stopPropagation());
