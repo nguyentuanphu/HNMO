@@ -130,8 +130,11 @@ namespace MUHelper
     {
         if (m_bActive)
         {
+            m_restartAfterTrip = false;
             return;
         }
+
+        const bool fromTrip = std::exchange(m_restartAfterTrip, false);
 
         m_attackSkills.Reset();
         m_iTotalCost = 0;
@@ -171,6 +174,11 @@ namespace MUHelper
         m_pendingJewelDeposit = false;
         m_pendingJewelDepositAt = {};
         m_patrolIndex = 0;
+        if (!fromTrip)
+        {
+            m_lastTownTripEndedAt = {};
+            m_townTripBlockedUntilRestart = false;
+        }
         m_trip = {};
         m_pendingDeathReturn = {};
         HnmoState().SetOnTrip(false);
@@ -193,6 +201,7 @@ namespace MUHelper
     void CMuHelper::Stop()
     {
         m_bActive = false;
+        m_restartAfterTrip = false;
         g_ConsoleDebug->Write(MCD_NORMAL, L"[MU Helper] Stopped");
     }
 
@@ -1378,6 +1387,7 @@ namespace MUHelper
 
     void CMuHelper::RestartAfterTrip()
     {
+        m_restartAfterTrip = true;
         if (m_testHooks.restartHelper)
         {
             m_testHooks.restartHelper();
@@ -1389,6 +1399,17 @@ namespace MUHelper
 
     bool CMuHelper::TryStartTownTrip(bool bagFull, bool outOfPotions)
     {
+        if (m_townTripBlockedUntilRestart)
+        {
+            return false;
+        }
+
+        if (m_lastTownTripEndedAt != std::chrono::steady_clock::time_point{}
+            && (m_now - m_lastTownTripEndedAt) < std::chrono::minutes(5))
+        {
+            return false;
+        }
+
         const auto& pol = HnmoState().Policy();
         const auto& hs = HnmoState().Settings();
         if (!pol.enabled || !pol.extrasTown.allowed)
@@ -1401,24 +1422,30 @@ namespace MUHelper
             return false;
         }
 
+        return bagFull
+            ? BeginTownTrip(L"Bag full: going to town to sell and buy potions.", L"Túi đồ đầy: đang về thành bán đồ và mua bình.")
+            : BeginTownTrip(L"Out of potions: going to town to buy more.", L"Hết bình máu: đang về thành mua thêm.");
+    }
+
+    bool CMuHelper::StartTownTripManual()
+    {
+        const auto& pol = HnmoState().Policy();
+        if (!pol.enabled || !pol.extrasTown.allowed || m_trip.step != TripStep::None)
+        {
+            return false;
+        }
+
+        return BeginTownTrip(L"Going to town to sell and buy potions.", L"Đang về thành bán đồ và mua bình.");
+    }
+
+    bool CMuHelper::BeginTownTrip(const wchar_t* textEn, const wchar_t* textVi)
+    {
         if (Hero == nullptr)
         {
             return false;
         }
 
-        if (bagFull)
-        {
-            EmitAlert(
-                L"Bag full: going to town to sell and buy potions.",
-                L"Túi đồ đầy: đang về thành bán đồ và mua bình.");
-        }
-        else
-        {
-            EmitAlert(
-                L"Out of potions: going to town to buy more.",
-                L"Hết bình máu: đang về thành mua thêm.");
-        }
-
+        EmitAlert(textEn, textVi);
         StopForTrip();
         HnmoState().Stats().townTrips++;
         m_trip = TripState{
@@ -1491,6 +1518,7 @@ namespace MUHelper
             EmitAlert(
                 L"Auto play: the trip to town took too long; stopped.",
                 L"Tự động: chuyến về thành quá lâu; đã dừng.");
+            m_lastTownTripEndedAt = now;
             m_trip = {};
             HnmoState().SetOnTrip(false);
             return true;
@@ -1637,6 +1665,8 @@ namespace MUHelper
 
         case TripStep::Close:
             CloseNpcShop();
+            m_trip.didNotHelp = (hs.returnWhenBagFull && IsBagFull())
+                || (hs.returnWhenOutOfPotions && CountHealingPotions() == 0);
             advance(TripStep::WarpBack, "warpBack");
             return true;
 
@@ -1645,7 +1675,17 @@ namespace MUHelper
             {
                 if (due(std::chrono::milliseconds(15000)))
                 {
-                    TryWarpToMap(m_trip.returnMap);
+                    if (!TryWarpToMap(m_trip.returnMap))
+                    {
+                        m_lastTownTripEndedAt = now;
+                        m_trip = {};
+                        HnmoState().SetOnTrip(false);
+                        EmitAlert(
+                            L"Auto play stopped: cannot warp back to the hunting spot.",
+                            L"Tự động đã dừng: không thể dịch chuyển về bãi.");
+                        Stop();
+                        return true;
+                    }
                 }
                 return true;
             }
@@ -1668,6 +1708,7 @@ namespace MUHelper
                     m_trip.walkBackBlockedCount++;
                     if (m_trip.walkBackBlockedCount >= 3)
                     {
+                        m_lastTownTripEndedAt = now;
                         m_trip = {};
                         HnmoState().SetOnTrip(false);
                         EmitAlert(
@@ -1683,13 +1724,27 @@ namespace MUHelper
         }
 
         case TripStep::Restart:
+        {
+            const bool didNotHelp = m_trip.didNotHelp;
+            m_lastTownTripEndedAt = now;
             m_trip = {};
             HnmoState().SetOnTrip(false);
-            EmitAlert(
-                L"Back at the hunting spot: auto play continues.",
-                L"Đã quay lại bãi săn: tự động chơi tiếp tục.");
+            if (didNotHelp)
+            {
+                m_townTripBlockedUntilRestart = true;
+                EmitAlert(
+                    L"Town trip could not restock or free bag space: town trips paused until Auto Play restarts.",
+                    L"Chuyến về thành không bổ sung được: tạm dừng về thành cho đến khi bật lại Tự động đánh.");
+            }
+            else
+            {
+                EmitAlert(
+                    L"Back at the hunting spot: auto play continues.",
+                    L"Đã quay lại bãi săn: tự động chơi tiếp tục.");
+            }
             RestartAfterTrip();
             return true;
+        }
 
         case TripStep::None:
         default:

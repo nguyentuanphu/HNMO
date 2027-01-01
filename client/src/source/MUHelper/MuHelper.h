@@ -62,6 +62,9 @@ public:
     // Records a rare item confirmed by the server as placed into Hero's inventory while auto play is active.
     void RecordBagItemReceived(const ITEM* item);
 
+    // A town trip the player asked for; returns false when it is not allowed or one is already under way.
+    bool StartTownTripManual();
+
     struct HnmoTestHooks
     {
         std::function<int()> findHealingPotionSlot;
@@ -241,6 +244,7 @@ private:
         int boughtMana = 0;
         int lastSellSlot = -1;
         int walkBackBlockedCount = 0;
+        bool didNotHelp = false;
         std::set<int> skippedSellSlots;
     };
 
@@ -253,9 +257,13 @@ private:
         std::chrono::steady_clock::time_point respawnedAt{};
     };
 
+    std::chrono::steady_clock::time_point m_lastTownTripEndedAt{};
+    bool m_townTripBlockedUntilRestart = false;
+    bool m_restartAfterTrip = false;
     TripState m_trip;
     PendingDeathReturnState m_pendingDeathReturn;
     HnmoTestHooks m_testHooks;
+    bool BeginTownTrip(const wchar_t* textEn, const wchar_t* textVi);
     bool SelectAttackTarget();
     GameLogic::Automation::SkillResult CastSkill(ActionSkillType skill, bool targetRequired, int target);
 

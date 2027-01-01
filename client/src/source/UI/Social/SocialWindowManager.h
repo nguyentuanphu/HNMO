@@ -49,6 +49,7 @@ public:
     void AddFriend(const wchar_t* pszID, BYTE Number, BYTE Server);
     void RemoveFriend(const wchar_t* pszID);
     void ClearFriendList();
+    bool HasFriend(const wchar_t* pszID) const;
     int UpdateFriendList(std::deque<GUILDLIST_TEXT>& pDestData, const wchar_t* pszID);
     void UpdateFriendState(const wchar_t* pszID, BYTE Number, BYTE Server);
     void UpdateAllFriendState(BYTE Number, BYTE Server);
