@@ -291,17 +291,23 @@ internal sealed class PlayerExperience
 
             player.Attributes[Stats.Level]++;
             player.Inventory?.AsInventoryStorage?.ActivateEquippedPowerUps();
-            player.SelectedCharacter.LevelUpPoints += (int)player.Attributes[Stats.PointsPerLevelUp];
+            var pointsGained = (int)player.Attributes[Stats.PointsPerLevelUp];
+            player.SelectedCharacter.LevelUpPoints += pointsGained;
             player.SetReclaimableAttributesToMaximum();
             player.Logger.LogDebug("Character {0} leveled up to {1}", player.SelectedCharacter.Name, player.Attributes[Stats.Level]);
 
             player.GameContext.PlugInManager.GetPlugInPoint<ICharacterLevelUpPlugIn>()?.CharacterLeveledUp(player);
 
-            if (MuHelper.HumanLoopAutoPlayService.IsHumanLoopFeatureAllowed(player, static c => c.AutoStat)
-                && player.SelectedCharacter.LevelUpPoints > 0)
+            var humanLoopPrefs = MuHelper.HumanLoopAutoPlayService.GetCharacterPreferences(player.SelectedCharacter.Id);
+            if (pointsGained > 0
+                && humanLoopPrefs.AutoStatEnabled
+                && humanLoopPrefs.SavedStatSplit is { } savedSplit
+                && MuHelper.HumanLoopAutoPlayService.IsAutoPlayRunning(player)
+                && MuHelper.HumanLoopAutoPlayService.IsHumanLoopFeatureAllowed(player, static c => c.AutoStat))
             {
-                var split = MuHelper.HumanLoopAutoPlayService.GetDefaultStatSplit(player);
-                await new MuHelper.HumanLoopAutoPlayService().TryAllocateStatsAsync(player, split).ConfigureAwait(false);
+                await new MuHelper.HumanLoopAutoPlayService()
+                    .TryAllocateStatsAsync(player, savedSplit, maxPointsToSpend: pointsGained)
+                    .ConfigureAwait(false);
             }
 
             await player.InvokeViewPlugInAsync<IUpdateLevelPlugIn>(p => p.UpdateLevelAsync()).ConfigureAwait(false);

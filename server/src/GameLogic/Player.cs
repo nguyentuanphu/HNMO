@@ -1086,7 +1086,11 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
 
             if (this.IsAlive && this.Account is not { IsBot: true })
             {
-                await new MuHelper.HumanLoopAutoPlayService().TryRetreatFromPkAsync(this, attackerPlayer).ConfigureAwait(false);
+                global::HNMO.GameLogic.MuHelper.HumanLoopAutoPlayService.RecordPvpAttack(attackerPlayer, this);
+                var isInitiator = global::HNMO.GameLogic.MuHelper.HumanLoopAutoPlayService.DidPlayerInitiatePvp(this, attackerPlayer);
+                await new global::HNMO.GameLogic.MuHelper.HumanLoopAutoPlayService()
+                    .TryRetreatFromPkAsync(this, attackerPlayer, isInitiator)
+                    .ConfigureAwait(false);
             }
         }
 

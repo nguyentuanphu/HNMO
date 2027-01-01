@@ -538,11 +538,16 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
             }
         }
 
-        if (this._player.SelectedCharacter is { LevelUpPoints: > 0 }
-            && MuHelper.HumanLoopAutoPlayService.IsHumanLoopFeatureAllowed(this._player, static c => c.AutoStat))
+        if (this._player.SelectedCharacter is { LevelUpPoints: > 0 } selectedChar)
         {
-            var split = MuHelper.HumanLoopAutoPlayService.GetDefaultStatSplit(this._player);
-            await new MuHelper.HumanLoopAutoPlayService().TryAllocateStatsAsync(this._player, split).ConfigureAwait(false);
+            var prefs = MuHelper.HumanLoopAutoPlayService.GetCharacterPreferences(selectedChar.Id);
+            if (prefs.AutoStatEnabled
+                && prefs.SavedStatSplit is { } savedSplit
+                && MuHelper.HumanLoopAutoPlayService.IsAutoPlayRunning(this._player)
+                && MuHelper.HumanLoopAutoPlayService.IsHumanLoopFeatureAllowed(this._player, static c => c.AutoStat))
+            {
+                await new MuHelper.HumanLoopAutoPlayService().TryAllocateStatsAsync(this._player, savedSplit).ConfigureAwait(false);
+            }
         }
 
         await MuHelper.HumanLoopAutoPlayService.TryProgressLiveMapFromWarpListAsync(this._player).ConfigureAwait(false);

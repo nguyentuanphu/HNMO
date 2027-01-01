@@ -210,6 +210,18 @@ public sealed record RestockAndSellResult(
     bool ReturnedToFarmSpot);
 
 /// <summary>
+/// Per-character opt-in preferences for Human-Like AutoPlay. Strictly OFF with no saved split by default.
+/// </summary>
+public sealed record CharacterHumanLoopPreferences(
+    bool AutoStatEnabled = false,
+    StatAllocationSplit? SavedStatSplit = null,
+    bool AntiPkRetreatEnabled = false)
+{
+    /// <summary>Default preferences: everything OFF and no stat split saved.</summary>
+    public static CharacterHumanLoopPreferences DefaultOff { get; } = new();
+}
+
+/// <summary>
 /// Result of an Anti-PK retreat check.
 /// </summary>
 public sealed record AntiPkRetreatResult(
@@ -230,6 +242,65 @@ public sealed class HumanLoopAutoPlayService
     public const double AntiPkHpThresholdPercent = 25.0;
 
     private static readonly HashSet<string> ClassicAllowedEvents = new(StringComparer.OrdinalIgnoreCase) { "BC", "DS" };
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, CharacterHumanLoopPreferences> CharacterPrefs = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, (Guid TargetId, DateTimeOffset AtUtc)> LastPvpStrike = new();
+    private static readonly TimeSpan PvpInitiatorWindow = TimeSpan.FromSeconds(30);
+
+    /// <summary>Gets the per-character opt-in preferences (strictly OFF / no saved split by default).</summary>
+    public static CharacterHumanLoopPreferences GetCharacterPreferences(Guid characterId)
+        => characterId != Guid.Empty && CharacterPrefs.TryGetValue(characterId, out var prefs)
+            ? prefs
+            : CharacterHumanLoopPreferences.DefaultOff;
+
+    /// <summary>Sets the per-character opt-in preferences.</summary>
+    public static void SetCharacterPreferences(Guid characterId, CharacterHumanLoopPreferences prefs)
+    {
+        if (characterId != Guid.Empty)
+        {
+            CharacterPrefs[characterId] = prefs ?? CharacterHumanLoopPreferences.DefaultOff;
+        }
+    }
+
+    /// <summary>Returns <see langword="true"/> only when Auto Play (<see cref="Stats.IsMuHelperActive"/>) is running for <paramref name="player"/>.</summary>
+    public static bool IsAutoPlayRunning(Player player)
+        => (player.Attributes?[Stats.IsMuHelperActive] ?? 0) > 0;
+
+    /// <summary>Records a PvP attack initiated by <paramref name="attacker"/> against <paramref name="defender"/>.</summary>
+    public static void RecordPvpAttack(Player attacker, Player defender)
+    {
+        var attackerId = attacker.SelectedCharacter?.Id ?? Guid.Empty;
+        var defenderId = defender.SelectedCharacter?.Id ?? Guid.Empty;
+        if (attackerId == Guid.Empty || defenderId == Guid.Empty)
+        {
+            return;
+        }
+
+        // Only record attacker as initiator if defender did not strike attacker first within the window.
+        if (!DidPlayerInitiatePvp(defender, attacker))
+        {
+            LastPvpStrike[attackerId] = (defenderId, DateTimeOffset.UtcNow);
+        }
+    }
+
+    /// <summary>Returns <see langword="true"/> if <paramref name="candidate"/> initiated PvP against <paramref name="opponent"/> within the active window.</summary>
+    public static bool DidPlayerInitiatePvp(Player candidate, Player opponent)
+    {
+        var candidateId = candidate.SelectedCharacter?.Id ?? Guid.Empty;
+        var opponentId = opponent.SelectedCharacter?.Id ?? Guid.Empty;
+        if (candidateId == Guid.Empty || opponentId == Guid.Empty)
+        {
+            return false;
+        }
+
+        if (LastPvpStrike.TryGetValue(candidateId, out var strike)
+            && strike.TargetId == opponentId
+            && (DateTimeOffset.UtcNow - strike.AtUtc) <= PvpInitiatorWindow)
+        {
+            return true;
+        }
+
+        return false;
+    }
 
     private readonly Func<EffectiveFeaturePolicyState> _policyProvider;
     private readonly Func<DateTimeOffset> _utcNow;
@@ -413,13 +484,18 @@ public sealed class HumanLoopAutoPlayService
         Player player,
         StatAllocationSplit split,
         IHubFeatureGate? featureGate = null,
-        bool alreadyHoldingPersistenceLock = false)
+        bool alreadyHoldingPersistenceLock = false,
+        int? maxPointsToSpend = null)
     {
         ArgumentNullException.ThrowIfNull(player);
         ArgumentNullException.ThrowIfNull(split);
 
+        var characterId = player.SelectedCharacter?.Id ?? Guid.Empty;
+        var prefs = GetCharacterPreferences(characterId);
         if (!split.IsValid()
             || !player.IsAlive
+            || !IsAutoPlayRunning(player)
+            || !prefs.AutoStatEnabled
             || player.PlayerState.CurrentState != PlayerState.EnteredWorld
             || !IsHumanLoopFeatureAllowed(player, static c => c.AutoStat, featureGate))
         {
@@ -473,7 +549,14 @@ public sealed class HumanLoopAutoPlayService
                 return default;
             }
 
-            var pointsToSpend = Math.Min(character.LevelUpPoints, totalHeadroom);
+            var spendable = maxPointsToSpend is { } cap
+                ? Math.Min(character.LevelUpPoints, Math.Max(0, cap))
+                : character.LevelUpPoints;
+            var pointsToSpend = Math.Min(spendable, totalHeadroom);
+            if (pointsToSpend <= 0)
+            {
+                return default;
+            }
             var added = new int[entries.Length];
             var spent = 0;
             for (var i = 0; i < entries.Length; i++)
@@ -721,10 +804,18 @@ public sealed class HumanLoopAutoPlayService
         ArgumentNullException.ThrowIfNull(player);
 
         var currentMapId = player.CurrentMap?.Definition.Number ?? 0;
+        var characterId = player.SelectedCharacter?.Id ?? Guid.Empty;
+        var prefs = GetCharacterPreferences(characterId);
         if (attacker is null
             || ReferenceEquals(attacker, player)
             || isInitiator
             || !player.IsAlive
+            || !IsAutoPlayRunning(player)
+            || !prefs.AntiPkRetreatEnabled
+            || player.DuelRoom is not null
+            || player.CurrentMiniGame is not null
+            || player.GuildWarContext is { State: GuildWar.GuildWarState.Started }
+            || currentMapId is 6 or 30
             || !IsHumanLoopFeatureAllowed(player, static c => c.AntiPkRetreat, featureGate)
             || player.Attributes is not { } attrs)
         {

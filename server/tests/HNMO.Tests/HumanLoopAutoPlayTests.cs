@@ -304,6 +304,29 @@ public sealed class HumanLoopAutoPlayTests
 
         var split = new StatAllocationSplit(StrPercent: 40, AgiPercent: 40, VitPercent: 10, EnePercent: 0, CmdPercent: 10);
 
+        if (player.SelectedCharacter.Id == Guid.Empty)
+        {
+            player.SelectedCharacter.Id = Guid.NewGuid();
+        }
+
+        // 0a. Player switch OFF (even with Auto Play ON) -> does nothing.
+        var helperActive = new ConstantElement(1);
+        player.Attributes!.AddElement(helperActive, Stats.IsMuHelperActive);
+        HumanLoopAutoPlayService.SetCharacterPreferences(player.SelectedCharacter.Id, CharacterHumanLoopPreferences.DefaultOff);
+        var playerOff = await service.TryAllocateStatsAsync(player, split, gate.Object).ConfigureAwait(false);
+        Assert.That(playerOff.StrAdded + playerOff.AgiAdded, Is.EqualTo(0));
+        Assert.That(player.SelectedCharacter.LevelUpPoints, Is.EqualTo(100));
+
+        // 0b. Playing by hand (Auto Play OFF, even with player switch ON) -> does nothing.
+        player.Attributes.RemoveElement(helperActive, Stats.IsMuHelperActive);
+        HumanLoopAutoPlayService.SetCharacterPreferences(player.SelectedCharacter.Id, new CharacterHumanLoopPreferences(AutoStatEnabled: true, SavedStatSplit: split));
+        var byHand = await service.TryAllocateStatsAsync(player, split, gate.Object).ConfigureAwait(false);
+        Assert.That(byHand.StrAdded + byHand.AgiAdded, Is.EqualTo(0));
+        Assert.That(player.SelectedCharacter.LevelUpPoints, Is.EqualTo(100));
+
+        // Turn Auto Play ON for the remaining checks.
+        player.Attributes.AddElement(helperActive, Stats.IsMuHelperActive);
+
         // 1. Hub gate OFF -> does nothing.
         gate.Setup(g => g.IsFeatureAllowed(HumanLoopAutoPlayService.FeatureSwitchKey)).Returns(false);
         var hubOff = await service.TryAllocateStatsAsync(player, split, gate.Object).ConfigureAwait(false);
@@ -328,18 +351,25 @@ public sealed class HumanLoopAutoPlayTests
         Assert.That(deadRes.StrAdded, Is.EqualTo(0));
         player.IsAlive = true;
 
-        // 4. Real allocation on a class without Command (redistributes CmdPercent across Str/Agi/Vit).
+        // 4. Real allocation on a class without Command — spending ONLY new-level points (keeps pre-existing 95 points untouched).
         var beforeStr = player.Attributes![Stats.BaseStrength];
         var beforeAgi = player.Attributes[Stats.BaseAgility];
+        var cappedRes = await service.TryAllocateStatsAsync(player, split, gate.Object, maxPointsToSpend: 5).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(cappedRes.StrAdded + cappedRes.AgiAdded + cappedRes.VitAdded + cappedRes.EneAdded + cappedRes.CmdAdded, Is.EqualTo(5));
+            Assert.That(player.SelectedCharacter.LevelUpPoints, Is.EqualTo(95), "Pre-existing free points must not be touched.");
+        });
+
         var res = await service.TryAllocateStatsAsync(player, split, gate.Object).ConfigureAwait(false);
 
         Assert.Multiple(() =>
         {
             Assert.That(res.CmdAdded, Is.EqualTo(0));
-            Assert.That(res.StrAdded + res.AgiAdded + res.VitAdded + res.EneAdded, Is.EqualTo(100));
+            Assert.That(res.StrAdded + res.AgiAdded + res.VitAdded + res.EneAdded, Is.EqualTo(95));
             Assert.That(player.SelectedCharacter.LevelUpPoints, Is.EqualTo(0));
-            Assert.That(player.Attributes[Stats.BaseStrength], Is.EqualTo(beforeStr + res.StrAdded));
-            Assert.That(player.Attributes[Stats.BaseAgility], Is.EqualTo(beforeAgi + res.AgiAdded));
+            Assert.That(player.Attributes[Stats.BaseStrength], Is.EqualTo(beforeStr + cappedRes.StrAdded + res.StrAdded));
+            Assert.That(player.Attributes[Stats.BaseAgility], Is.EqualTo(beforeAgi + cappedRes.AgiAdded + res.AgiAdded));
         });
 
         // 5. All stats at max -> stops cleanly without spending or spamming.
@@ -515,6 +545,27 @@ public sealed class HumanLoopAutoPlayTests
             Y2 = 125,
             Map = victim.CurrentMap.Definition,
         });
+
+        if (victim.SelectedCharacter!.Id == Guid.Empty)
+        {
+            victim.SelectedCharacter.Id = Guid.NewGuid();
+        }
+
+        // 0a. Player switch OFF (even with Auto Play ON) -> refused.
+        var victimHelperActive = new ConstantElement(1);
+        victim.Attributes.AddElement(victimHelperActive, Stats.IsMuHelperActive);
+        HumanLoopAutoPlayService.SetCharacterPreferences(victim.SelectedCharacter!.Id, CharacterHumanLoopPreferences.DefaultOff);
+        var playerOff = await service.TryRetreatFromPkAsync(victim, attacker, featureGate: gate.Object).ConfigureAwait(false);
+        Assert.That(playerOff.Retreated, Is.False);
+
+        // 0b. Playing by hand (Auto Play OFF, even with player switch ON) -> refused.
+        victim.Attributes.RemoveElement(victimHelperActive, Stats.IsMuHelperActive);
+        HumanLoopAutoPlayService.SetCharacterPreferences(victim.SelectedCharacter.Id, new CharacterHumanLoopPreferences(AntiPkRetreatEnabled: true));
+        var byHand = await service.TryRetreatFromPkAsync(victim, attacker, featureGate: gate.Object).ConfigureAwait(false);
+        Assert.That(byHand.Retreated, Is.False);
+
+        // Turn Auto Play ON for remaining checks.
+        victim.Attributes.AddElement(victimHelperActive, Stats.IsMuHelperActive);
 
         // 1. Switch off -> refused.
         cfg.AntiPkRetreat = UltimateFeatureMode.Off;
