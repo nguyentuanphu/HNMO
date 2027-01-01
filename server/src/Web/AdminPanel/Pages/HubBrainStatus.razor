@@ -144,6 +144,22 @@
                 <button type="button" class="btn btn-primary btn-sm" id="hub-brain-save-btn" @onclick="this.Save">
                     @L("Save Hub Brain Settings", "Lưu cài đặt Hub Brain")
                 </button>
+
+                @{
+                    var contestStatus = HNMO.GameLogic.PlugIns.HubContests.HubContestStandingPlugIn.LastStatus;
+                }
+                <p class="small text-body-secondary mt-3 mb-0" id="hub-brain-contest-last-status">
+                    @if (contestStatus is { } cs)
+                    {
+                        @L(
+                            $"Last contest standing sent: {cs.ContestId} ({cs.ServerCode}, {cs.FinisherCount}) at {cs.TimestampUtc:yyyy-MM-dd HH:mm} UTC — {cs.Outcome}",
+                            $"Kết quả sự kiện gửi gần nhất: {cs.ContestId} ({cs.ServerCode}, {cs.FinisherCount}) lúc {cs.TimestampUtc:yyyy-MM-dd HH:mm} UTC — {cs.Outcome}")
+                    }
+                    else
+                    {
+                        @L("Last contest standing sent: none yet (default off).", "Kết quả sự kiện gửi gần nhất: chưa gửi lần nào (mặc định tắt).")
+                    }
+                </p>
             </div>
         </section>
 
