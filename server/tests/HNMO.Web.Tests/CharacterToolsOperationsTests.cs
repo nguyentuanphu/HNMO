@@ -576,4 +576,159 @@ public sealed class CharacterToolsOperationsTests
             Assert.That(ch1.LearnedSkills.Any(s => s.Skill?.Number == 77), Is.False);
         }
     }
+
+    /// <summary>
+    /// Verifies promoting a first-class character straight to third class marks prior-class quests (0, 1, 2)
+    /// finished, and editing a character who already finished the third-class quest (e.g. quest 4) never regresses <c>LastFinishedQuest</c>.
+    /// </summary>
+    [Test]
+    public async Task EditOfflineCharacter_FirstToThirdClass_AndAlreadyFinishedThirdQuest_PreservesProgressAsync()
+    {
+        var (provider, config, _, lorencia, _, _) = await SeedWorldAsync().ConfigureAwait(false);
+        CharacterClass fairyElf;
+        CharacterClass museElf;
+        CharacterClass highElf;
+        Skill infinityArrow;
+        HNMO.DataModel.Configuration.Quests.QuestDefinition q4;
+        using (var setup = provider.CreateNewContext())
+        {
+            setup.Attach(config);
+            setup.Attach(lorencia);
+
+            highElf = setup.CreateNew<CharacterClass>();
+            highElf.Number = 34;
+            highElf.Name = "High Elf";
+            highElf.HomeMap = lorencia;
+            config.CharacterClasses.Add(highElf);
+
+            museElf = setup.CreateNew<CharacterClass>();
+            museElf.Number = 33;
+            museElf.Name = "Muse Elf";
+            museElf.HomeMap = lorencia;
+            museElf.NextGenerationClass = highElf;
+            config.CharacterClasses.Add(museElf);
+
+            fairyElf = setup.CreateNew<CharacterClass>();
+            fairyElf.Number = 32;
+            fairyElf.Name = "Fairy Elf";
+            fairyElf.HomeMap = lorencia;
+            fairyElf.NextGenerationClass = museElf;
+            config.CharacterClasses.Add(fairyElf);
+
+            foreach (var stat in new[] { Stats.Level, Stats.MasterLevel, Stats.Resets, Stats.BaseStrength, Stats.BaseAgility, Stats.BaseVitality, Stats.BaseEnergy, Stats.BaseLeadership })
+            {
+                fairyElf.StatAttributes.Add(setup.CreateNew<StatAttributeDefinition>(stat, 0f, false));
+                museElf.StatAttributes.Add(setup.CreateNew<StatAttributeDefinition>(stat, 0f, false));
+                highElf.StatAttributes.Add(setup.CreateNew<StatAttributeDefinition>(stat, 0f, false));
+            }
+
+            infinityArrow = setup.CreateNew<Skill>();
+            infinityArrow.Number = 77;
+            infinityArrow.Name = "Infinity Arrow";
+            config.Skills.Add(infinityArrow);
+
+            var sebina = setup.CreateNew<MonsterDefinition>();
+            sebina.Number = 235;
+            sebina.Designation = "Sebina";
+            var q0 = setup.CreateNew<HNMO.DataModel.Configuration.Quests.QuestDefinition>();
+            q0.Group = HNMO.GameLogic.PlayerActions.Quests.QuestExtensions.ClassQuestGroup;
+            q0.Number = 0;
+            q0.MinimumCharacterLevel = 150;
+            q0.QualifiedCharacter = fairyElf;
+            sebina.Quests.Add(q0);
+
+            var q1 = setup.CreateNew<HNMO.DataModel.Configuration.Quests.QuestDefinition>();
+            q1.Group = HNMO.GameLogic.PlayerActions.Quests.QuestExtensions.ClassQuestGroup;
+            q1.Number = 1;
+            q1.MinimumCharacterLevel = 150;
+            q1.QualifiedCharacter = fairyElf;
+            sebina.Quests.Add(q1);
+            config.Monsters.Add(sebina);
+
+            var marlon = setup.CreateNew<MonsterDefinition>();
+            marlon.Number = 229;
+            marlon.Designation = "Marlon";
+            var q2 = setup.CreateNew<HNMO.DataModel.Configuration.Quests.QuestDefinition>();
+            q2.Group = HNMO.GameLogic.PlayerActions.Quests.QuestExtensions.ClassQuestGroup;
+            q2.Number = 2;
+            q2.MinimumCharacterLevel = 220;
+            q2.QualifiedCharacter = museElf;
+            var sr = setup.CreateNew<HNMO.DataModel.Configuration.Quests.QuestReward>();
+            sr.RewardType = HNMO.DataModel.Configuration.Quests.QuestRewardType.Skill;
+            sr.SkillReward = infinityArrow;
+            q2.Rewards.Add(sr);
+            marlon.Quests.Add(q2);
+            config.Monsters.Add(marlon);
+
+            var devin = setup.CreateNew<MonsterDefinition>();
+            devin.Number = 406;
+            devin.Designation = "Devin";
+            q4 = setup.CreateNew<HNMO.DataModel.Configuration.Quests.QuestDefinition>();
+            q4.Group = HNMO.GameLogic.PlayerActions.Quests.QuestExtensions.ClassQuestGroup;
+            q4.Number = 4;
+            q4.MinimumCharacterLevel = 400;
+            q4.QualifiedCharacter = highElf;
+            devin.Quests.Add(q4);
+            config.Monsters.Add(devin);
+
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        using (var pctx = provider.CreateNewPlayerContext(config))
+        {
+            var acc = pctx.CreateNew<Account>();
+            acc.LoginName = "elf3acc";
+
+            // Case 1: first-class character at level 220 moved straight to third class (High Elf).
+            var chFirst = CreateCharacter(pctx, acc, "ElfFirst", lorencia, fairyElf);
+            chFirst.Attributes.Single(a => a.Definition?.Id == Stats.Level.Id).Value = 220;
+
+            // Case 2: character that already finished the 3rd-class quest (quest 4).
+            var chDone = CreateCharacter(pctx, acc, "ElfDone", lorencia, highElf);
+            chDone.Attributes.Single(a => a.Definition?.Id == Stats.Level.Id).Value = 400;
+            var doneState = pctx.CreateNew<HNMO.DataModel.Entities.CharacterQuestState>();
+            doneState.Group = HNMO.GameLogic.PlayerActions.Quests.QuestExtensions.ClassQuestGroup;
+            doneState.LastFinishedQuest = q4;
+            chDone.QuestStates.Add(doneState);
+
+            await pctx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var configSource = new Mock<IDataSource<GameConfiguration>>();
+        configSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(config);
+        var login = new Mock<ILoginServer>();
+        login.Setup(s => s.GetSnapshotAsync()).ReturnsAsync(new Dictionary<string, byte>());
+        login.Setup(s => s.TryReserveAccountAsync("elf3acc", It.IsAny<int>())).ReturnsAsync(true);
+        login.Setup(s => s.ReleaseAccountReservationAsync("elf3acc", It.IsAny<int>())).Returns(ValueTask.CompletedTask);
+        var serverProvider = new Mock<IServerProvider>();
+        serverProvider.SetupGet(s => s.Servers).Returns(new List<IManageableServer>());
+
+        var ops = new CharacterToolsOperations(provider, configSource.Object, login.Object, serverProvider.Object, AdminOperationTestServices.CreateExecutor(), new AdminWriteSettings { ReadOnly = false })
+        {
+            ActivityLogFileName = this._activityFile,
+        };
+
+        await ops.EditOfflineCharacterAsync(
+            "ElfFirst",
+            new CharacterEditRequest { CharacterClassId = highElf.GetId(), Reason = "Promote straight to High Elf" },
+            CancellationToken.None).ConfigureAwait(false);
+
+        await ops.EditOfflineCharacterAsync(
+            "ElfDone",
+            new CharacterEditRequest { CharacterClassId = highElf.GetId(), Reason = "Re-save High Elf with quest 4 finished" },
+            CancellationToken.None).ConfigureAwait(false);
+
+        using (var check = provider.CreateNewPlayerContext(config))
+        {
+            var acc = await check.GetAccountByCharacterNameAsync("ElfFirst").ConfigureAwait(false);
+            var chFirst = acc!.Characters.Single(c => c.Name == "ElfFirst");
+            var qsFirst = chFirst.QuestStates.Single(s => s.Group == HNMO.GameLogic.PlayerActions.Quests.QuestExtensions.ClassQuestGroup);
+            Assert.That(qsFirst.LastFinishedQuest?.Number, Is.EqualTo(2));
+            Assert.That(chFirst.LearnedSkills.Any(s => s.Skill?.Number == 77), Is.True);
+
+            var chDone = acc.Characters.Single(c => c.Name == "ElfDone");
+            var qsDone = chDone.QuestStates.Single(s => s.Group == HNMO.GameLogic.PlayerActions.Quests.QuestExtensions.ClassQuestGroup);
+            Assert.That(qsDone.LastFinishedQuest?.Number, Is.EqualTo(4));
+        }
+    }
 }
