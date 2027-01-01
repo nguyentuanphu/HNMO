@@ -516,6 +516,8 @@ void mu::ui::window::COptionWindow::BindRmlModel(Rml::DataModelConstructor& c, O
     c.Bind("show_fps_counter_label", &model.showFpsCounterLabel);
     c.Bind("show_ping", &model.showPing);
     c.Bind("show_ping_label", &model.showPingLabel);
+    c.Bind("map_weather", &model.mapWeather);
+    c.Bind("map_weather_label", &model.mapWeatherLabel);
     c.Bind("show_debug_info", &model.showDebugInfo);
     c.Bind("show_debug_info_label", &model.showDebugInfoLabel);
     c.Bind("theme_labels", &model.themeLabels);
@@ -649,6 +651,8 @@ void mu::ui::window::COptionWindow::BindRmlModel(Rml::DataModelConstructor& c, O
         [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { RmlToggleShowFpsCounter(); });
     c.BindEventCallback("option_toggle_show_ping",
         [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { RmlToggleShowPing(); });
+    c.BindEventCallback("option_toggle_map_weather",
+        [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { RmlToggleMapWeather(); });
     c.BindEventCallback("option_toggle_show_debug_info",
         [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { RmlToggleShowDebugInfo(); });
 
@@ -1149,6 +1153,13 @@ void mu::ui::window::COptionWindow::RmlToggleShowPing()
 {
     const bool next = !GameConfig::GetInstance().GetShowPing();
     GameConfig::GetInstance().SetShowPing(next);
+    GameConfig::GetInstance().Save();
+}
+
+void mu::ui::window::COptionWindow::RmlToggleMapWeather()
+{
+    const bool next = !GameConfig::GetInstance().GetMapWeather();
+    GameConfig::GetInstance().SetMapWeather(next);
     GameConfig::GetInstance().Save();
 }
 
@@ -1951,6 +1962,10 @@ void mu::ui::window::COptionWindow::SyncRmlModel()
     SyncLabel(model.showFpsCounterLabel, "show_fps_counter_label", I18N::Game::ShowFPSCounter);
     SyncLabel(model.showPingLabel, "show_ping_label",
               GameConfig::GetInstance().IsVietnamese() ? L"Hiện ping" : L"Show ping");
+    SyncLabel(model.mapWeatherLabel, "map_weather_label",
+              GameConfig::GetInstance().IsVietnamese()
+                  ? L"Thời tiết bản đồ (lá, tuyết, mưa)"
+                  : L"Map weather (leaves, snow, rain)");
     SyncLabel(model.showDebugInfoLabel, "show_debug_info_label", I18N::Game::ShowDebugInfo);
     SyncLabel(model.themeRowLabel, "theme_row_label", I18N::Game::UITheme);
     SyncLabel(model.uiScaleRowLabel, "ui_scale_row_label", I18N::Game::UIScale);
@@ -2098,6 +2113,8 @@ void mu::ui::window::COptionWindow::SyncRmlModel()
     const bool showDebugInfo = GetShowDebugInfo();
     if (model.showFpsCounter != showFpsCounter) { model.showFpsCounter = showFpsCounter; m_RmlView.MarkDirty("show_fps_counter"); }
     if (model.showPing != showPing) { model.showPing = showPing; m_RmlView.MarkDirty("show_ping"); }
+    const bool mapWeather = GameConfig::GetInstance().GetMapWeather();
+    if (model.mapWeather != mapWeather) { model.mapWeather = mapWeather; m_RmlView.MarkDirty("map_weather"); }
     if (model.showDebugInfo != showDebugInfo) { model.showDebugInfo = showDebugInfo; m_RmlView.MarkDirty("show_debug_info"); }
 
     m_iThemeIndex = FindCurrentThemeIndex();

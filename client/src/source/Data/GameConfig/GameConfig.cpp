@@ -137,6 +137,7 @@ void GameConfig::Load()
     m_enableAnimationTaskPool =
         ReadBool(CfgSectionUI, CfgKeyEnableAnimationTaskPool, CfgDefaultEnableAnimationTaskPool);
     m_showPing = ReadBool(CfgSectionUI, CfgKeyShowPing, CfgDefaultShowPing);
+    m_mapWeather = ReadBool(CfgSectionRender, CfgKeyMapWeather, CfgDefaultMapWeather);
 
     m_zoom = ReadInt(CfgSectionCamera, CfgKeyZoom, CfgDefaultZoom);
     m_sortParticleDraws = ReadBool(CfgSectionRender, CfgKeySortParticleDraws, CfgDefaultSortParticleDraws);
@@ -256,6 +257,7 @@ void GameConfig::Save()
     WriteString(CfgSectionUI, CfgKeyRmlTheme, m_rmlTheme);
     WriteInt(CfgSectionUI, CfgKeyUIScalePercent, m_uiScalePercent);
     WriteBool(CfgSectionUI, CfgKeyShowPing, m_showPing);
+    WriteBool(CfgSectionRender, CfgKeyMapWeather, m_mapWeather);
 
     WriteInt(CfgSectionCamera, CfgKeyZoom, m_zoom);
     WriteBool(CfgSectionRender, CfgKeyVSync, m_vsyncEnabled);
@@ -385,6 +387,11 @@ void GameConfig::SetClassicPlus15Effect(bool enabled)
 void GameConfig::SetShowPing(bool enabled)
 {
     m_showPing = enabled;
+}
+
+void GameConfig::SetMapWeather(bool enabled)
+{
+    m_mapWeather = enabled;
 }
 
 void GameConfig::SetDisableParticles(bool disabled)

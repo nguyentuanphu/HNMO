@@ -186,6 +186,7 @@ namespace mu::ui::window
         void RmlToggleClassicPlus15Effect();
         void RmlCycleVisualProfile();
         void RmlToggleShowPing();
+        void RmlToggleMapWeather();
         void RmlToggleDisableEffects();
         void RmlToggleDisableParticles();
         void RmlToggleDisableSkillEffectModels();
@@ -411,6 +412,8 @@ namespace mu::ui::window
             Rml::String showFpsCounterLabel;
             bool showPing = false;
             Rml::String showPingLabel;
+            bool mapWeather = true;
+            Rml::String mapWeatherLabel;
             bool showDebugInfo = false;
             Rml::String showDebugInfoLabel;
             std::vector<Rml::String> themeLabels;
