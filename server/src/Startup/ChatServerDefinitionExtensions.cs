@@ -19,8 +19,9 @@ public static class ChatServerDefinitionExtensions
     /// Converts the <see cref="ChatServerDefinition"/> into corresponding <see cref="ChatServerSettings"/>.
     /// </summary>
     /// <param name="definition">The definition.</param>
+    /// <param name="runtimePortOffset">Optional runtime port offset applied to listeners without mutating DB configuration.</param>
     /// <returns>The settings.</returns>
-    public static ChatServerSettings ConvertToSettings(this ChatServerDefinition definition)
+    public static ChatServerSettings ConvertToSettings(this ChatServerDefinition definition, int runtimePortOffset = 0)
     {
         var result = new ChatServerSettings
         {
@@ -41,7 +42,7 @@ public static class ChatServerDefinitionExtensions
                 result.Endpoints.Add(new HNMO.ChatServer.ChatServerEndpoint
                 {
                     ClientVersion = new ClientVersion(endpoint.Client!.Season, endpoint.Client.Episode, endpoint.Client.Language),
-                    NetworkPort = endpoint.NetworkPort,
+                    NetworkPort = DeveloperFolderPortPlanner.ApplyOffset(endpoint.NetworkPort, runtimePortOffset),
                 });
             }
         }

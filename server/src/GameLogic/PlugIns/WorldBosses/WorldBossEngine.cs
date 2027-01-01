@@ -253,11 +253,12 @@ public sealed class WorldBossEngine
     /// <returns>The state of the appearance.</returns>
     public WorldBossAliveState RegisterSpawn(WorldBossDefinition boss, byte serverId, byte x, byte y, long maximumHealth, DateTime nowUtc)
     {
+        var baseInstanceId = string.Create(CultureInfo.InvariantCulture, $"{boss.Id}-{nowUtc:yyyyMMddHHmmss}-{serverId}");
         var alive = new WorldBossAliveState
         {
             BossId = boss.Id,
             ServerId = serverId,
-            InstanceId = string.Create(CultureInfo.InvariantCulture, $"{boss.Id}-{nowUtc:yyyyMMddHHmmss}-{serverId}"),
+            InstanceId = baseInstanceId,
             MapNumber = boss.MapNumber,
             X = x,
             Y = y,
@@ -267,6 +268,15 @@ public sealed class WorldBossEngine
         };
         lock (this.Store.Lock)
         {
+            var candidate = baseInstanceId;
+            var suffix = 1;
+            while (this.Store.Data.Alive.Any(a => a.InstanceId == candidate)
+                || this.Store.Data.Kills.Any(k => k.InstanceId == candidate))
+            {
+                candidate = string.Create(CultureInfo.InvariantCulture, $"{baseInstanceId}-{++suffix}");
+            }
+
+            alive.InstanceId = candidate;
             this.Store.Data.Alive.Add(alive);
             this.Store.Changed();
         }

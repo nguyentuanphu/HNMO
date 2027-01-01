@@ -25,6 +25,7 @@
 #include "UI/Core/WindowSystem.h"
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
+#include "Render/Look/CustomVisualsClient.h"
 #include "UI/Hnmo/HnmoInspectWindow.h"
 #include "UI/QoL/EquipmentInspectWindow.h"
 #include "UI/QoL/EventsTimetableWindow.h"
@@ -251,6 +252,7 @@ void mu::ui::window::CNameWindow::PrepareFrame()
     m_statusTexts.Sync(IsVisible(), g_Camera.TopViewEnable == false);
     m_matchStatus.Sync(IsVisible());
     mu::ui::hnmo::CHnmoInspectWindow::Instance().Sync();
+    Render::Look::GlobalCustomVisualsClient().ApplyPendingFetchResult();
 
     // Recorded before the windows render, with this frame's camera and selection; the document
     // sits under every window, as the original's depth-1.0 window did.

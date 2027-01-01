@@ -110,6 +110,7 @@ test('progression & train: combat numbers, skill visuals, monster kill, EXP, lev
         str: g.stats?.strength ?? 0,
         money: g.inventory.money,
         bag: [...g.inventory.items.keys()].filter((s) => s >= 12).length,
+        bagUnits: [...g.inventory.items.entries()].filter(([s]) => s >= 12).reduce((sum, [, it]) => sum + Math.max(1, it.durability ?? 1), 0),
       };
     });
     expect(initialStats.level).toBeGreaterThanOrEqual(1);
@@ -173,6 +174,7 @@ test('progression & train: combat numbers, skill visuals, monster kill, EXP, lev
         str: g.stats?.strength ?? 0,
         money: g.inventory.money,
         bag: [...g.inventory.items.keys()].filter((s) => s >= 12).length,
+        bagUnits: [...g.inventory.items.entries()].filter(([s]) => s >= 12).reduce((sum, [, it]) => sum + Math.max(1, it.durability ?? 1), 0),
       };
     });
     const finalMetrics = await readCombatMetrics(page);
@@ -187,7 +189,10 @@ test('progression & train: combat numbers, skill visuals, monster kill, EXP, lev
     expect(pickedZen, 'must pick up a genuine dropped Zen pile').toBeGreaterThanOrEqual(1);
     expect(pickedItems, 'must pick up a genuine dropped item').toBeGreaterThanOrEqual(1);
     expect(postHunt.money, 'inventory Zen must reflect picked up Zen').toBeGreaterThan(initialStats.money);
-    expect(postHunt.bag, 'inventory item count must include picked up drop').toBeGreaterThan(initialStats.bag);
+    expect(
+      postHunt.bag > initialStats.bag || postHunt.bagUnits > initialStats.bagUnits,
+      'inventory must include picked up drop (new slot or increased stack quantity)',
+    ).toBe(true);
 
     // Spend one earned Level-Up point via Character Info UI (C).
     await page.keyboard.press('c');
