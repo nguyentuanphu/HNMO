@@ -79,7 +79,8 @@ function installWatchGlobals(t, warnings = []) {
       }
     }
     if (raw.startsWith('/data/')) {
-      const rel = raw.slice('/data/'.length);
+      // Classic and Arena read the base files under their own address, as the real server answers them.
+      const rel = raw.slice('/data/'.length).replace(/^(classic|arena)\//, '');
       for (const root of [PUBLIC_DATA, CLIENT_DATA]) {
         try {
           const bytes = await fs.readFile(path.join(root, rel));
