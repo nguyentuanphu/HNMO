@@ -249,7 +249,7 @@ partial class MainForm
             Size = new Size(980, 628),
             ColumnCount = 2,
             RowCount = 1,
-            Padding = new Padding(14, 10, 14, 10),
+            Padding = new Padding(14, 8, 14, 8),
             BackColor = windowBg,
         };
         this._shellTable.SuspendLayout();
@@ -280,7 +280,7 @@ partial class MainForm
 
         this._heroBadgeLabel = new Label
         {
-            Location = new Point(24, 22),
+            Location = new Point(24, 14),
             AutoSize = true,
             MinimumSize = new Size(120, 26),
             Padding = new Padding(10, 4, 10, 4),
@@ -585,7 +585,7 @@ partial class MainForm
             Dock = DockStyle.Fill,
             Margin = Padding.Empty,
             BackColor = cardBg,
-            Padding = new Padding(14, 10, 14, 10),
+            Padding = new Padding(14, 8, 14, 8),
         };
         this._playBoxCard.SuspendLayout();
         this._playBoxCard.Paint += this.CardBorderPaint;
@@ -594,7 +594,7 @@ partial class MainForm
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 12,
+            RowCount = 13,
             Margin = Padding.Empty,
             Padding = Padding.Empty,
             BackColor = cardBg,
@@ -670,7 +670,7 @@ partial class MainForm
         this._serverCardsPanel = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill,
-            MaximumSize = new Size(0, 236),
+            MaximumSize = new Size(0, 148),
             Margin = new Padding(0, 0, 0, 8),
             Padding = Padding.Empty,
             FlowDirection = FlowDirection.TopDown,
@@ -695,7 +695,7 @@ partial class MainForm
             Dock = DockStyle.Top,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Margin = new Padding(0, 0, 0, 6),
+            Margin = new Padding(0, 0, 0, 4),
             Padding = Padding.Empty,
             AutoScroll = false,
             WrapContents = true,
@@ -1011,10 +1011,11 @@ partial class MainForm
         {
             AutoSize = true,
             Anchor = AnchorStyles.Left,
-            Margin = new Padding(0, 6, 0, 2),
+            Margin = new Padding(0, 2, 0, 0),
             ForeColor = textLight,
             Text = LauncherLocalization.Get("PutShortcutOnDesktop", "en"),
             Checked = false,
+            TabStop = false,
             UseMnemonic = false,
         };
         this._desktopShortcutCheckBox.CheckedChanged += this.DesktopShortcutCheckedChanged;
