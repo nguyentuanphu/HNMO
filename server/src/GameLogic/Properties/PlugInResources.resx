@@ -3209,4 +3209,10 @@
   <data name="BotConfiguration_SmartAmbientChat_Description" xml:space="preserve">
     <value>Bots occasionally post persona-based ambient chat in safe zones and markets.</value>
   </data>
+  <data name="CustomInvasionAndWeatherPlugIn_Name" xml:space="preserve">
+    <value>Custom Boss Invasion &amp; Festival Weather</value>
+  </data>
+  <data name="CustomInvasionAndWeatherPlugIn_Description" xml:space="preserve">
+    <value>Spawns signed custom boss invasions with restart-safe cooldowns and applies pack-configured festival weather across all four seasons.</value>
+  </data>
 </root>
