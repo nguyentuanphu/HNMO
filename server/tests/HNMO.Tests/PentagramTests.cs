@@ -407,6 +407,44 @@ public class PentagramTests
         Assert.That(PentagramDrops.Roll(player.GameContext, configuration, 3, _ => 0), Is.Null);
     }
 
+    /// <summary>Muun monster drops use the host's MuunDropRatePermille in Season 9 only, and stay off when Muun, rate, or season disables them.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task MuunMonsterDropRespectsSeasonNineAndRateAsync()
+    {
+        var (player, _, _) = await CreateAsync(seasonNine: true).ConfigureAwait(false);
+        var plugIn = SeasonNineSystemsPlugIn.Get(player.GameContext)!;
+        var configuration = plugIn.Configuration!;
+        var spec = SeasonNineSystemsCatalog.Muuns[0];
+        var muunDef = new BasicModel.ItemDefinition
+        {
+            Group = (byte)spec.ItemGroup,
+            Number = (short)spec.ItemNumber,
+            Width = 1,
+            Height = 1,
+            Durability = 1,
+            IsActive = true,
+        };
+        player.GameContext.Configuration.Items.Add(muunDef);
+
+        configuration.MuunEnabled = false;
+        configuration.MuunDropRatePermille = 10000;
+        Assert.That(plugIn.RollMuunDrop(player.GameContext, _ => 0), Is.Null);
+
+        configuration.MuunEnabled = true;
+        configuration.MuunDropRatePermille = 0;
+        Assert.That(plugIn.RollMuunDrop(player.GameContext, _ => 0), Is.Null);
+
+        configuration.MuunDropRatePermille = 250;
+        Assert.That(plugIn.RollMuunDrop(player.GameContext, max => max == 10000 ? 249 : 0)?.Definition, Is.SameAs(muunDef));
+        Assert.That(plugIn.RollMuunDrop(player.GameContext, max => max == 10000 ? 250 : 0), Is.Null);
+
+        plugIn.IsSeasonNineRealm = () => false;
+        Assert.That(plugIn.RollMuunDrop(player.GameContext, _ => 0), Is.Null);
+        plugIn.IsSeasonNineRealm = () => true;
+        Assert.That(plugIn.RollMuunDrop(player.GameContext, _ => 0)?.Definition, Is.SameAs(muunDef));
+    }
+
     /// <summary>The admin's tables replace the built-in ones: an option's values and a monster's element.</summary>
     /// <returns>A task.</returns>
     [Test]

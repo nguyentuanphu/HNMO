@@ -176,9 +176,8 @@ public sealed class S9SystemsEditTests
             Assert.That(cut.FindAll($"{row} .event-fields"), Is.Not.Empty);
         }
 
-        Assert.That(cut.FindAll("input").Select(input => input.GetAttribute("value")), Has.None.AnyOf("7001", "77", "8001", "9001", "3.21"));
-        Assert.That(cut.Find(".s9-systems").TextContent, Does.Not.Contain("Inner").And.Not.Contain("leave a Muun"));
-        Assert.That(cut.FindAll("#muun-drop"), Is.Empty);
+        Assert.That(cut.FindAll("input").Select(input => input.GetAttribute("value")), Has.None.AnyOf("7001", "77", "8001", "9001"));
+        Assert.That(cut.Find(".s9-systems").TextContent, Does.Not.Contain("Inner"));
 
         cut.Find("#muun-7001-name").Change("My Muun");
         cut.Find("#opt-8001-name").Change("Text %d");
@@ -296,6 +295,26 @@ public sealed class S9SystemsEditTests
             Assert.That(edited.DefenseRate, Is.EqualTo(904));
             Assert.That(edited.Defense, Is.EqualTo(905));
         });
+    }
+
+    /// <summary>Verifies the Muun monster drop rate field renders and saves in EN and VI.</summary>
+    [Test]
+    public void MuunDropRateRendersAndSavesInEnAndVi()
+    {
+        this._plugin.CustomConfiguration = JsonSerializer.Serialize(new SeasonNineSystemsConfiguration { MuunDropRatePermille = 321 });
+        var cut = this.Render();
+        Assert.That(cut.Find("#muun-drop").GetAttribute("value"), Is.EqualTo("3.21"));
+
+        cut.Find("#muun-drop").Change("12.5");
+        this.Save(cut);
+        Assert.That(this.Saved().MuunDropRatePermille, Is.EqualTo(1250));
+
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+        var viCut = this.Render();
+        Assert.That(viCut.Find("#muun-drop").GetAttribute("value"), Is.EqualTo("12.5"));
+        viCut.Find("#muun-drop").Change("2.5");
+        this.Save(viCut);
+        Assert.That(this.Saved().MuunDropRatePermille, Is.EqualTo(250));
     }
 
     private IRenderedComponent<S9Systems> Render()
