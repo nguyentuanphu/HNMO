@@ -3521,9 +3521,9 @@ public partial class MainForm : Form
 
         var scale = Math.Max(1F, Math.Max(this.DeviceDpi / 96F, this.TestDpiScale));
         var minChipH = (int)Math.Round(40F * scale);
-        var chipPadX = (int)Math.Round(8F * scale);
+        var chipPadX = (int)Math.Round(6F * scale);
         var chipPadY = (int)Math.Round(3F * scale);
-        var chipGapX = (int)Math.Round(5F * scale);
+        var chipGapX = (int)Math.Round(4F * scale);
         var chipGapY = (int)Math.Round(3F * scale);
 
         this._realmChipsPanel.SuspendLayout();
@@ -3687,8 +3687,8 @@ public partial class MainForm : Form
             var dynamicMinW = (int)Math.Ceiling(requiredRightW / 0.48F) + this._shellTable.Padding.Horizontal;
             var minContentWidth = Math.Max((int)Math.Round(720F * scale), dynamicMinW);
 
-            var minInnerNewsH = (int)Math.Round(94F * scale);
-            var newsBottomPad = (int)Math.Round(20F * scale);
+            var minInnerNewsH = (int)Math.Round(90F * scale);
+            var newsBottomPad = (int)Math.Round(12F * scale);
 
             for (var pass = 0; pass < 3; pass++)
             {
@@ -3698,7 +3698,7 @@ public partial class MainForm : Form
                 var rightDesiredMinH = Math.Max(
                     this.ComputePlayBoxDesiredMinHeight(scale),
                     this.ComputePlayBoxActualMinHeight(scale));
-                var minContentHeight = Math.Max(Math.Max((int)Math.Round(624F * scale), leftDesiredMinH), rightDesiredMinH);
+                var minContentHeight = Math.Max(Math.Max((int)Math.Round(560F * scale), leftDesiredMinH), rightDesiredMinH);
 
                 var viewW = Math.Max(0, this._bodyScrollHost.ClientSize.Width);
                 var viewH = Math.Max(0, this._bodyScrollHost.ClientSize.Height);
@@ -3726,7 +3726,7 @@ public partial class MainForm : Form
                 var updatedRightMinH = Math.Max(
                     this.ComputePlayBoxDesiredMinHeight(scale),
                     this.ComputePlayBoxActualMinHeight(scale));
-                var updatedMinH = Math.Max(Math.Max((int)Math.Round(624F * scale), updatedLeftMinH), updatedRightMinH);
+                var updatedMinH = Math.Max(Math.Max((int)Math.Round(560F * scale), updatedLeftMinH), updatedRightMinH);
                 var expectedW = Math.Max(this._bodyScrollHost.ClientSize.Width, minContentWidth);
                 var expectedH = Math.Max(this._bodyScrollHost.ClientSize.Height, updatedMinH);
                 if (this._shellTable.Width == expectedW && this._shellTable.Height == expectedH)
@@ -3766,6 +3766,11 @@ public partial class MainForm : Form
             if (ReferenceEquals(ctrl, this._serverCardsPanel))
             {
                 var cardsH = Math.Max(ctrl.GetPreferredSize(proposed).Height, (int)Math.Round(68F * scale));
+                if (ctrl.MaximumSize.Height > 0)
+                {
+                    cardsH = Math.Min(cardsH, ctrl.MaximumSize.Height);
+                }
+
                 total += cardsH + ctrl.Margin.Vertical;
                 continue;
             }
@@ -3814,6 +3819,11 @@ public partial class MainForm : Form
                     var cardsH = Math.Max(
                         this._serverCardsPanel.GetPreferredSize(new Size(availW, 0)).Height,
                         (int)Math.Round(68F * scale));
+                    if (this._serverCardsPanel.MaximumSize.Height > 0)
+                    {
+                        cardsH = Math.Min(cardsH, this._serverCardsPanel.MaximumSize.Height);
+                    }
+
                     total += cardsH + this._serverCardsPanel.Margin.Vertical;
                 }
             }
@@ -3839,12 +3849,12 @@ public partial class MainForm : Form
 
         var scale = this.CurrentDpiScale;
         var sidePad = (int)Math.Round(24F * scale);
-        var bottomPad = (int)Math.Round(22F * scale);
-        var gap6 = (int)Math.Round(6F * scale);
-        var gap10 = (int)Math.Round(10F * scale);
-        var gap12 = (int)Math.Round(12F * scale);
-        var cardGap = (int)Math.Round(14F * scale);
-        var baseHeroH = (int)Math.Round(292F * scale);
+        var bottomPad = (int)Math.Round(14F * scale);
+        var gap6 = (int)Math.Round(4F * scale);
+        var gap10 = (int)Math.Round(6F * scale);
+        var gap12 = (int)Math.Round(8F * scale);
+        var cardGap = (int)Math.Round(10F * scale);
+        var baseHeroH = (int)Math.Round(244F * scale);
         var maxWidth = Math.Max(180, this._heroPanel.ClientSize.Width - (sidePad * 2));
 
         this._heroHeadlineLabel.MaximumSize = new Size(maxWidth, 0);
@@ -3888,7 +3898,7 @@ public partial class MainForm : Form
                 this._newsPreviewCard.Top = nextTop;
             }
 
-            var minNewsH = (int)Math.Round(284F * scale);
+            var minNewsH = (int)Math.Round(264F * scale);
             var availableNewsH = Math.Max(minNewsH, this._leftColumnPanel.ClientSize.Height - this._newsPreviewCard.Top);
             if (this._newsPreviewCard.Height != availableNewsH)
             {
@@ -3912,8 +3922,8 @@ public partial class MainForm : Form
         var gap = (int)Math.Round(8F * scale);
         var smallGap = (int)Math.Round(4F * scale);
         var padX = (int)Math.Round(18F * scale);
-        var bottomPad = (int)Math.Round(20F * scale);
-        var baseInnerTop = (int)Math.Round(152F * scale);
+        var bottomPad = (int)Math.Round(12F * scale);
+        var baseInnerTop = (int)Math.Round(142F * scale);
         var minInnerH = (int)Math.Round(94F * scale);
         var leftW = this._leftColumnPanel.ClientSize.Width;
         if (leftW > 0 && this._newsPreviewCard.Width != leftW)
