@@ -71,6 +71,7 @@
 #include "GameLogic/Items/CComGem.h"
 #include "GameLogic/Items/InventoryUtils.h"
 #include "UI/Inventory/InventoryContents.h"
+#include "UI/Inventory/InventoryCtrl.h"
 #include "UI/Inventory/ItemStackMenu.h"
 #include "GameLogic/Commands/ChatCommandCatalog.h"
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
