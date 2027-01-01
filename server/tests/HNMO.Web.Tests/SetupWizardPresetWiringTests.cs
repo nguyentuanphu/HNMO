@@ -281,6 +281,47 @@ public sealed class SetupWizardPresetWiringTests
         Assert.That(resumedPresets.MaxShopItemLevel, Is.EqualTo(0));
     }
 
+    /// <summary>When saving the game configuration fails, the season must not be marked as difficulty-applied.</summary>
+    [Test]
+    public async Task ApplyDifficultyDoesNotMarkSeasonDoneWhenSaveFailsAsync()
+    {
+        var inMem = new HNMO.Persistence.InMemory.InMemoryPersistenceContextProvider();
+        using var setupCtx = inMem.CreateNewContext();
+        var gameConfig = setupCtx.CreateNew<HNMO.DataModel.Configuration.GameConfiguration>();
+        gameConfig.ExperienceRate = 1.0f;
+
+        var failingContext = new Moq.Mock<HNMO.Persistence.IContext>();
+        failingContext.Setup(c => c.GetAsync<HNMO.DataModel.Configuration.GameConfiguration>(Moq.It.IsAny<System.Threading.CancellationToken>()))
+            .ReturnsAsync([gameConfig]);
+        failingContext.Setup(c => c.SaveChangesAsync(Moq.It.IsAny<System.Threading.CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("Simulated DB save failure"));
+
+        var playerContext = new Moq.Mock<HNMO.Persistence.IPlayerContext>();
+        playerContext.Setup(p => p.HasRealCharactersAsync(Moq.It.IsAny<System.Threading.CancellationToken>())).ReturnsAsync(false);
+
+        var persistence = new Moq.Mock<HNMO.Persistence.IPersistenceContextProvider>();
+        persistence.Setup(p => p.CreateNewContext()).Returns(failingContext.Object);
+        persistence.Setup(p => p.CreateNewPlayerContext(Moq.It.IsAny<HNMO.DataModel.Configuration.GameConfiguration>()))
+            .Returns(playerContext.Object);
+
+        var services = new ServiceCollection()
+            .AddSingleton(persistence.Object)
+            .BuildServiceProvider();
+        var service = new SetupWizardService(
+            services,
+            checklistBackendOverride: new InMemoryHnmoPlayerStateRowBackend(),
+            sharedChecklistPath: this._checklistPath);
+
+        Assert.ThrowsAsync<InvalidOperationException>(() => service.ApplyInitialChoicesAsync(
+            ConfigHelperPresetService.ProgressionPresets[0].Id,
+            string.Empty,
+            string.Empty,
+            isVi: false));
+
+        var checklist = service.LoadChecklist();
+        Assert.That(checklist.DifficultyAppliedSeasons, Does.Not.Contain(HNMO.Interfaces.HnmoSeasonInstance.Current));
+    }
+
     private SetupWizardService CreateService()
     {
         var services = new ServiceCollection().BuildServiceProvider();
