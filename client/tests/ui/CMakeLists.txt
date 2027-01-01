@@ -159,6 +159,11 @@ mu_add_test(
     SOURCES
         test_confirm_dialog_line_split.cpp
 )
+    NAME ban_notice_store_tests
+    SOURCES
+        test_ban_notice_store.cpp
+)
+target_include_directories(ban_notice_store_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/ThirdParty)
 
 mu_add_test(
     NAME tooltip_placement_tests

@@ -74,6 +74,7 @@
 #include "UI/Inventory/ItemStackMenu.h"
 #include "GameLogic/Commands/ChatCommandCatalog.h"
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
+#include "GameLogic/Login/BanNoticeStore.h"
 #include "GameLogic/SeasonNine/S9ServerFeatures.h"
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "Scenes/SeasonNineSceneState.h"
@@ -14061,6 +14062,11 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         if (subcode == 0x01)
         {
             GameLogic::Commands::Catalog().AddFromPacket(ReceiveBuffer, Size);
+        }
+        else if (!bIsC1C3 && subcode == 0x29)
+        {
+            GameLogic::Login::BanNoticeStore::Instance().SetFromPacket(
+                ReceiveBuffer, static_cast<std::size_t>(Size), GameConfig::GetInstance().IsVietnamese());
         }
         else if (subcode == 0x2B)
         {
