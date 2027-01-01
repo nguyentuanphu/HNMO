@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { itemModel, type InventoryDisplay } from '../game/items.js';
 import { createItemModel } from '../game/characters.js';
 import { ensureKtx2Renderer, type AnimatedModel } from '../bmd.js';
+import { onSeasonChange } from '../dataRoot.js';
 import type { Item } from '../game/inventory.js';
 import { REFERENCE_HEIGHT, typographyScale } from './nativeText.js';
 
@@ -34,6 +35,11 @@ const models = new Map<string, Promise<AnimatedModel | null>>(); // item key -> 
 const modelFailures = new Map<string, { count: number; retryAt: number }>();
 const white = new THREE.Color(1, 1, 1);
 
+onSeasonChange(() => {
+  models.clear();
+  modelFailures.clear();
+});
+
 function itemKey(item: Item): string {
   return `${item.group}:${item.number}:${item.level ?? 0}:${item.excellent ? 1 : 0}:${item.ancientSet ? 1 : 0}`;
 }
@@ -53,6 +59,9 @@ export function itemModelRetryDelayMs(item: Item): number | null {
 }
 
 function getRenderer(): THREE.WebGLRenderer {
+  if (renderer && renderer.getContext?.()?.isContextLost?.() === true) {
+    renderer = null;
+  }
   if (!renderer) {
     renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
     renderer.setClearColor(0x000000, 0);
@@ -147,65 +156,82 @@ export interface DrawItemOptions {
 
 // Draws the item into the canvas (its box); spin: seconds of turning.
 export async function drawItem(canvas: HTMLCanvasElement, item: Item, { spin = null, time = 0, pixelsPerReference }: DrawItemOptions = {}): Promise<boolean> {
+  if (canvas.width <= 0 || canvas.height <= 0) return false;
   const model = await modelOf(item);
-  const context = canvas.getContext('2d')!;
+  const context = canvas.getContext('2d');
+  if (!context) return false;
   context.clearRect(0, 0, canvas.width, canvas.height);
-  if (!model) return false;
+  if (!model || canvas.width <= 0 || canvas.height <= 0) return false;
   const display: InventoryDisplay = itemModel(item.group, item.number, item.level ?? 0, 'inventory')?.inventory ?? {};
   const [rx, ry, rz] = display.rotation ?? DEFAULT_ROTATION;
   const scene = new THREE.Scene();
   const holder = new THREE.Group();
   holder.add(model.group);
   scene.add(holder);
-  model.pose(0, 0);
-  model.setLight(white, time);
-  // While the pointer is on it the item turns around its y axis (RenderObjectScreen's angle[1]).
-  model.group.rotation.set(rx * DEG, (spin === null ? ry : spin * TURN_DEGREES_PER_SECOND) * DEG, rz * DEG, 'ZYX');
+  try {
+    model.pose(0, 0);
+    model.setLight(white, time);
+    // While the pointer is on it the item turns around its y axis (RenderObjectScreen's angle[1]).
+    model.group.rotation.set(rx * DEG, (spin === null ? ry : spin * TURN_DEGREES_PER_SECOND) * DEG, rz * DEG, 'ZYX');
 
-  let camera: THREE.OrthographicCamera;
-  if (pixelsPerReference && pixelsPerReference > 0) {
-    // The box in reference pixels and the model's origin on its anchor, moved by the offset (world units).
-    const boxWidth = canvas.width / pixelsPerReference;
-    const boxHeight = canvas.height / pixelsPerReference;
-    const [anchorX, anchorY] = display.anchor ?? DEFAULT_ANCHOR;
-    const [offsetX = 0, offsetY = 0, offsetZ = 0] = (display.offset ?? []) as number[];
-    const scale = display.scale ?? DEFAULT_SCALE;
-    model.group.scale.setScalar(scale);
-    // Armour stands at its height on the character's skeleton (BMD BodyHeight: the root bone's z).
-    const body = new THREE.Vector3(0, 0, (display.bodyHeight ?? 0) * scale).applyEuler(model.group.rotation);
-    model.group.position.set(offsetX + body.x, offsetY + body.y, offsetZ + body.z);
-    model.group.updateMatrixWorld(true);
-    const unit = itemPixelsPerUnit();
-    camera = new THREE.OrthographicCamera(
-      -anchorX * boxWidth / unit, (1 - anchorX) * boxWidth / unit,
-      anchorY * boxHeight / unit, -(1 - anchorY) * boxHeight / unit, -ITEM_DEPTH, ITEM_DEPTH);
-    camera.position.set(0, 0, 0);
-    camera.lookAt(0, 0, -1);
-  } else {
+    let camera: THREE.OrthographicCamera;
+    if (pixelsPerReference && pixelsPerReference > 0) {
+      // The box in reference pixels and the model's origin on its anchor, moved by the offset (world units).
+      const boxWidth = canvas.width / pixelsPerReference;
+      const boxHeight = canvas.height / pixelsPerReference;
+      const [anchorX, anchorY] = display.anchor ?? DEFAULT_ANCHOR;
+      const [offsetX = 0, offsetY = 0, offsetZ = 0] = (display.offset ?? []) as number[];
+      const scale = display.scale ?? DEFAULT_SCALE;
+      model.group.scale.setScalar(scale);
+      // Armour stands at its height on the character's skeleton (BMD BodyHeight: the root bone's z).
+      const body = new THREE.Vector3(0, 0, (display.bodyHeight ?? 0) * scale).applyEuler(model.group.rotation);
+      model.group.position.set(offsetX + body.x, offsetY + body.y, offsetZ + body.z);
+      model.group.updateMatrixWorld(true);
+      const unit = itemPixelsPerUnit();
+      camera = new THREE.OrthographicCamera(
+        -anchorX * boxWidth / unit, (1 - anchorX) * boxWidth / unit,
+        anchorY * boxHeight / unit, -(1 - anchorY) * boxHeight / unit, -ITEM_DEPTH, ITEM_DEPTH);
+      camera.position.set(0, 0, 0);
+      camera.lookAt(0, 0, -1);
+    } else {
+      model.group.scale.setScalar(1);
+      model.group.position.set(0, 0, 0);
+      model.group.updateMatrixWorld(true);
+      // Fit the turned model into the box, centred.
+      const box = new THREE.Box3();
+      for (const part of model.parts) {
+        part.mesh.geometry.computeBoundingBox();
+        box.union(part.mesh.geometry.boundingBox!.clone().applyMatrix4(part.mesh.matrixWorld));
+      }
+      const size = box.getSize(new THREE.Vector3());
+      const center = box.getCenter(new THREE.Vector3());
+      const aspect = canvas.width / canvas.height;
+      const half = Math.max(size.x / aspect, size.y) / 2 / FILL || 1;
+      camera = new THREE.OrthographicCamera(-half * aspect, half * aspect, half, -half, -10000, 10000);
+      camera.position.set(center.x, center.y, center.z + 5000);
+      camera.lookAt(center);
+    }
+
+    const gl = getRenderer();
+    if (gl.getContext?.()?.isContextLost?.() === true) {
+      renderer = null;
+      return false;
+    }
+    gl.setSize(canvas.width, canvas.height, false);
+    gl.render(scene, camera);
+    if (gl.getContext?.()?.isContextLost?.() === true) {
+      renderer = null;
+      return false;
+    }
+    context.drawImage(gl.domElement, 0, 0);
+    return true;
+  } catch (error) {
+    console.warn('Item icon draw failed', itemKey(item), error instanceof Error ? error.message : String(error));
+    renderer = null;
+    return false;
+  } finally {
+    holder.remove(model.group);
     model.group.scale.setScalar(1);
     model.group.position.set(0, 0, 0);
-    model.group.updateMatrixWorld(true);
-    // Fit the turned model into the box, centred.
-    const box = new THREE.Box3();
-    for (const part of model.parts) {
-      part.mesh.geometry.computeBoundingBox();
-      box.union(part.mesh.geometry.boundingBox!.clone().applyMatrix4(part.mesh.matrixWorld));
-    }
-    const size = box.getSize(new THREE.Vector3());
-    const center = box.getCenter(new THREE.Vector3());
-    const aspect = canvas.width / canvas.height;
-    const half = Math.max(size.x / aspect, size.y) / 2 / FILL || 1;
-    camera = new THREE.OrthographicCamera(-half * aspect, half * aspect, half, -half, -10000, 10000);
-    camera.position.set(center.x, center.y, center.z + 5000);
-    camera.lookAt(center);
   }
-
-  const gl = getRenderer();
-  gl.setSize(canvas.width, canvas.height, false);
-  gl.render(scene, camera);
-  context.drawImage(gl.domElement, 0, 0);
-  holder.remove(model.group);
-  model.group.scale.setScalar(1);
-  model.group.position.set(0, 0, 0);
-  return true;
 }

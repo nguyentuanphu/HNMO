@@ -1219,7 +1219,10 @@ export class TradeWindow extends ItemWindow<TradeModel> {
         entry.signature = signature;
         canvas.width = Math.round(box.w * scale);
         canvas.height = Math.round(box.h * scale);
-        void drawItem(canvas, item, { pixelsPerReference: scale * cell / CELL });
+        const currentEntry = entry;
+        void drawItem(canvas, item, { pixelsPerReference: scale * cell / CELL }).then((ok) => {
+          if (!ok && currentEntry.signature === signature) currentEntry.signature = undefined;
+        });
       }
     }
     for (const [slot, entry] of this.partnerCanvases) {
