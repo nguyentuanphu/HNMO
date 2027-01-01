@@ -379,26 +379,65 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
             }
 
             var generator = new BotGenerator(gameContext, logger);
-            var deleted = await generator.DeleteAllBotsAsync().ConfigureAwait(false);
-
-            // Switching the feature off is what makes this a purge instead of a reset: the generation
-            // below would otherwise create the whole population again, right after it was deleted.
-            configuration.Enabled = false;
-            configuration.PurgeBots = false;
-            configuration.ResetBots = false;
-            await this.PersistConfigurationAsync(gameContext, configuration, logger).ConfigureAwait(false);
-
-            logger.LogInformation("Purge requested: deleted {Deleted} bot account(s) and switched the bot feature off.", deleted);
+            await ExecuteOneShotPurgeAsync(
+                configuration,
+                () => this.PersistConfigurationAsync(gameContext, configuration, logger),
+                () => generator.DeleteAllBotsDetailedAsync(),
+                logger).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
-            // The flag stays set, so the purge is retried - backed off, to not repeat it every second.
+            // The flag stays set only if persisting it off failed; back off to not repeat every second.
             state.NextRunUtc = DateTime.UtcNow + MaintenanceInterval;
             logger.LogError(ex, "Failed to purge the bot population.");
         }
         finally
         {
             Interlocked.Exchange(ref state.StartupState, (int)StartupPhase.NotStarted);
+        }
+    }
+
+    /// <summary>
+    /// Runs the one-shot <see cref="BotConfiguration.PurgeBots"/> step safely: persists
+    /// <c>Enabled = false, PurgeBots = false, ResetBots = false</c> <b>before</b> deleting anything
+    /// (aborting with zero deletions if persistence fails), and keeps the flags off even if some accounts refuse to delete.
+    /// </summary>
+    internal static async ValueTask ExecuteOneShotPurgeAsync(
+        BotConfiguration configuration,
+        Func<ValueTask<bool>> persistPurgeOffAsync,
+        Func<ValueTask<BotGenerator.DeleteAllBotsResult>> deleteAllAsync,
+        ILogger logger)
+    {
+        var prevEnabled = configuration.Enabled;
+        var prevPurge = configuration.PurgeBots;
+        var prevReset = configuration.ResetBots;
+
+        // Switching the feature off is what makes this a purge instead of a reset.
+        configuration.Enabled = false;
+        configuration.PurgeBots = false;
+        configuration.ResetBots = false;
+        if (!await persistPurgeOffAsync().ConfigureAwait(false))
+        {
+            configuration.Enabled = prevEnabled;
+            configuration.PurgeBots = prevPurge;
+            configuration.ResetBots = prevReset;
+            logger.LogError("Bot purge aborted: could not persist PurgeBots = false / Enabled = false in the database, so nothing was deleted.");
+            return;
+        }
+
+        var result = await deleteAllAsync().ConfigureAwait(false);
+        LastResetFailedAccounts = result.FailedLoginNames;
+        if (result.FailedLoginNames.Count > 0)
+        {
+            logger.LogWarning(
+                "Purge requested: deleted {Deleted} bot account(s) and switched the bot feature off; {FailedCount} account(s) could not be deleted and remain as bots: {FailedAccounts}.",
+                result.Deleted,
+                result.FailedLoginNames.Count,
+                string.Join(", ", result.FailedLoginNames));
+        }
+        else
+        {
+            logger.LogInformation("Purge requested: deleted {Deleted} bot account(s) and switched the bot feature off.", result.Deleted);
         }
     }
 

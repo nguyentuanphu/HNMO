@@ -109,17 +109,34 @@ internal static class BotGuildHandler
     /// <param name="characterName">The name of the character.</param>
     internal static async ValueTask LeaveAsync(IGameContext context, string characterName)
     {
-        if (context is not IGameServerContext { GuildServer: { } guildServer })
+        using var guildContext = context.PersistenceContextProvider.CreateNewGuildContext();
+        if (await guildContext.GetGuildMembershipAsync(characterName).ConfigureAwait(false) is not { } membership)
         {
             return;
         }
 
-        using var guildContext = context.PersistenceContextProvider.CreateNewGuildContext();
-        if (await guildContext.GetGuildMembershipAsync(characterName).ConfigureAwait(false) is { } membership
+        if (context is IGameServerContext { GuildServer: { } guildServer }
             && await guildServer.GetGuildIdAsync(membership.GuildId).ConfigureAwait(false) is > 0 and var guildId)
         {
             await guildServer.KickMemberAsync(guildId, characterName).ConfigureAwait(false);
+            return;
         }
+
+        // Without a guild server (or when the guild isn't loaded on it), remove the membership directly
+        // and delete the guild row if it becomes empty or this bot was its master.
+        var guild = await guildContext.GetByIdAsync<HNMO.DataModel.Entities.Guild>(membership.GuildId).ConfigureAwait(false);
+        await guildContext.DeleteAsync(membership).ConfigureAwait(false);
+        if (guild is not null)
+        {
+            var isMaster = membership.Status == GuildPosition.GuildMaster;
+            var remainingMembers = guild.Members.Count(m => m.Id != membership.Id);
+            if (isMaster || remainingMembers == 0)
+            {
+                await guildContext.DeleteAsync(guild).ConfigureAwait(false);
+            }
+        }
+
+        await guildContext.SaveChangesAsync().ConfigureAwait(false);
     }
 
     /// <summary>

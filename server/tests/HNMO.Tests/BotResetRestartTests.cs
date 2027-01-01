@@ -87,4 +87,55 @@ public sealed class BotResetRestartTests
             Assert.That(cfg.ResetBots, Is.True);
         });
     }
+
+    [Test]
+    public async ValueTask Purge_OneAccountRefuses_SwitchesOffOnceAndDoesNotRetryAsync()
+    {
+        var cfg = new BotConfiguration { Enabled = true, PurgeBots = true, ResetBots = true };
+        var deleteCalls = 0;
+
+        await BotFeaturePlugIn.ExecuteOneShotPurgeAsync(
+            cfg,
+            () => ValueTask.FromResult(true),
+            () =>
+            {
+                deleteCalls++;
+                return ValueTask.FromResult(new BotGenerator.DeleteAllBotsResult(1, ["bot_stuck"]));
+            },
+            NullLogger.Instance).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(deleteCalls, Is.EqualTo(1));
+            Assert.That(cfg.Enabled, Is.False);
+            Assert.That(cfg.PurgeBots, Is.False);
+            Assert.That(cfg.ResetBots, Is.False);
+            Assert.That(BotFeaturePlugIn.LastResetFailedAccounts, Is.EqualTo(new[] { "bot_stuck" }));
+        });
+    }
+
+    [Test]
+    public async ValueTask Purge_WhenPersistFails_AbortsAndRestoresFlagsAsync()
+    {
+        var cfg = new BotConfiguration { Enabled = true, PurgeBots = true, ResetBots = true };
+        var deleted = false;
+
+        await BotFeaturePlugIn.ExecuteOneShotPurgeAsync(
+            cfg,
+            () => ValueTask.FromResult(false),
+            () =>
+            {
+                deleted = true;
+                return ValueTask.FromResult(new BotGenerator.DeleteAllBotsResult(2, []));
+            },
+            NullLogger.Instance).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(deleted, Is.False);
+            Assert.That(cfg.Enabled, Is.True);
+            Assert.That(cfg.PurgeBots, Is.True);
+            Assert.That(cfg.ResetBots, Is.True);
+        });
+    }
 }
