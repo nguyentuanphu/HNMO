@@ -44,6 +44,10 @@ function setUp() {
     'Object92/Object01.bmd': 'new object',
     'Local/Item.bmd': 'season texts',
     'Interface/frame.ozj': 'season interface',
+    'Interface/GFx/MainFrame.ozg': 'season frame',
+    'Interface/GFx/MainFrame_I1.ozd': 'season picture',
+    'Interface/GFx/NaviMap/Navimap01.OZP': 'season map',
+    'Interface/GFx/fonts/font.swf': 'font source',
     'Sound/hit.wav': 'same sound',
     'Music/new.mp3': 'new music',
     'readme.txt': 'top-level file',
@@ -65,6 +69,9 @@ test('takes only the served folders, and only files that differ from the base ga
     };
     walk(out);
     assert.deepEqual(written.sort(), [
+      'Interface/GFx/MainFrame.ozg',
+      'Interface/GFx/MainFrame_I1.ozd',
+      'Interface/GFx/NaviMap/Navimap01.OZP',
       'Monster/Monster300.bmd',
       'Music/new.mp3',
       'Object92/Object01.bmd',
@@ -73,9 +80,9 @@ test('takes only the served folders, and only files that differ from the base ga
       'World92/EncTerrain92.map',
     ]);
     assert.equal(fs.readFileSync(path.join(out, 'Player/player.bmd'), 'utf8'), 'new player model');
-    assert.equal(summary.taken, 6);
+    assert.equal(summary.taken, 9);
     assert.equal(summary.same, 2, 'the sword (other case) and the sound are the base game\'s bytes');
-    assert.equal(summary.outside, 3, 'folder notes (Thumbs.db, descript.ion) are not counted at all');
+    assert.equal(summary.outside, 4, 'folder notes (Thumbs.db, descript.ion) are not counted at all');
     assert.deepEqual(summary.outsideFolders, ['(top level)', 'Interface', 'Local']);
     assert.deepEqual(summary.folders.WorldN, { taken: 2, takenBytes: 'new map'.length + 'new land'.length, same: 0, outside: 0 });
     assert.equal(summary.folders.Item.same, 1);
@@ -92,7 +99,7 @@ test('with the base allowlist, a base file the HNMO folder leaves out is taken a
     const summary = buildSeasonPack({ season, base, out, baseAllowlist: ['Item\\Sword01.bmd', 'player/PLAYER.bmd'] });
     assert.equal(summary.same, 1, 'only the sword is left out');
     assert.equal(summary.notShipped, 1);
-    assert.equal(summary.taken, 7);
+    assert.equal(summary.taken, 10);
     assert.equal(fs.readFileSync(path.join(out, 'Sound/hit.wav'), 'utf8'), 'same sound');
     assert.equal(fs.existsSync(path.join(out, 'item')), false);
     assert.match(formatSummary(summary), /Taken although the same as base \(the base allowlist leaves them out\): 1 files/);
@@ -105,11 +112,11 @@ test('a dry run counts the same way and writes nothing', () => {
   const { root, season, base, out } = setUp();
   try {
     const summary = buildSeasonPack({ season, base, out, dryRun: true });
-    assert.equal(summary.taken, 6);
+    assert.equal(summary.taken, 9);
     assert.equal(fs.existsSync(out), false);
     const text = formatSummary(summary);
-    assert.match(text, /^Total\s+6\s/m);
-    assert.match(text, /Left out \(never served from a pack\): 3 files in \(top level\), Interface, Local/);
+    assert.match(text, /^Total\s+9\s/m);
+    assert.match(text, /Left out \(never served from a pack\): 4 files in \(top level\), Interface, Local/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

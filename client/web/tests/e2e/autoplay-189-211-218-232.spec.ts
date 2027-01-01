@@ -99,20 +99,22 @@ test('189, 211, 218, 232: AutoPlayHnmoTabs buttons update config/presets and tri
     hostEl.append(panelEl);
     document.body.append(hostEl);
     tabs.mount(hostEl);
-    // Ensure combat and loot sections are open
-    (hostEl.querySelector('[data-ap-toggle-sec="loot"]') as HTMLElement | null)?.click();
+    const openTab = (tab: number): void => (hostEl.querySelector(`[data-ap-tab="${tab}"]`) as HTMLButtonElement).click();
 
-    // 218 + 189: Combat section controls
+    // 218 + 189: Combat tab, a template, the start button
+    openTab(0);
     (hostEl.querySelector('[data-cfg-step="hunting:1"]') as HTMLButtonElement).click();
     (hostEl.querySelector('[data-cfg-toggle="longRangeCounterAttack"]') as HTMLElement).click();
     (hostEl.querySelector('#uap-autopick-skills') as HTMLButtonElement).click();
+    openTab(4);
     (hostEl.querySelector('[data-uap-preset="bossHunt"]') as HTMLButtonElement).click();
     (hostEl.querySelector('#uap-quick-toggle') as HTMLButtonElement).click();
 
-    // 232 + 189: Loot section controls
+    // 232 + 189: Loot tab
+    openTab(2);
     (hostEl.querySelector('[data-cfg-step="obtaining:1"]') as HTMLButtonElement).click();
     (hostEl.querySelector('[data-cfg-toggle="repairItem"]') as HTMLElement).click();
-    (hostEl.querySelector('[data-cfg-pick="all"]') as HTMLButtonElement).click();
+    (hostEl.querySelector('[data-cfg-toggle="pickAllItems"]') as HTMLElement).click();
     const extraInput = hostEl.querySelector('#hnmo-extra-item-input') as HTMLInputElement;
     extraInput.value = 'Jewel of Chaos';
     extraInput.dispatchEvent(new Event('input'));
@@ -121,6 +123,7 @@ test('189, 211, 218, 232: AutoPlayHnmoTabs buttons update config/presets and tri
     (hostEl.querySelector('[data-cfg-del-item="0"]') as HTMLButtonElement).click();
 
     // 211: Trigger town trip via button click & step through stepTrip
+    openTab(3);
     (hostEl.querySelector('#uap-go-town') as HTMLButtonElement).click();
     extras.update(16_000); // warpToTown -> /move lorencia
     map = 0;

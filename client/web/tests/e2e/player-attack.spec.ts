@@ -81,7 +81,7 @@ test('a click on another player attacks only with Ctrl', async ({ browser }) => 
       if (!g.world || !cell) return true;
       return (g.world.flags[cell.y * 256 + cell.x] & 0x01) !== 0;
     });
-    for (const goal of [{ x: 145, y: 112 }, { x: 150, y: 100 }, { x: 155, y: 85 }, { x: 160, y: 70 }]) {
+    for (const goal of [{ x: 134, y: 100 }, { x: 155, y: 85 }, { x: 160, y: 70 }]) { // through the north gate; each is a cell one can stand on
       await expect(async () => {
         const started = await a.evaluate((cell) => (window as unknown as Win).__game.online.walkTo(cell), goal);
         expect(started).toBe(true);

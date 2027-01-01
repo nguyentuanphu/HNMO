@@ -54,9 +54,7 @@ test('Classic applyApprovedWindowLook leaves exactly one approved frame and hide
       assert.match(css, /\.box-btn/, `${label}: Classic buttons must style .box-btn`);
       assert.match(css, /\.dialog-btn/, `${label}: Classic buttons must style .dialog-btn`);
       assert.match(css, /\.hnmo-btn/, `${label}: Classic buttons must style .hnmo-btn`);
-      const counterNone = css.indexOf('#panel .counter-scaled');
-      const menuCounterRestore = css.indexOf('#panel .menu-label.counter-scaled');
-      assert.ok(menuCounterRestore > counterNone && counterNone >= 0, `${label}: menu-label counter-scale restore must come after #panel .counter-scaled`);
+      assert.equal(css.includes('#panel .counter-scaled'), false, `${label}: lists and lines keep their counter-scale (only the character window is laid out without it)`);
       assert.match(css, /scale\(calc\(1 \/ var\(--root-scale, 1\)\)\)\s*!important/, `${label}: must restore 1/--root-scale transform`);
     }
 

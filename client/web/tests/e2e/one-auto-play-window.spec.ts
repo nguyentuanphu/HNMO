@@ -98,10 +98,12 @@ test('Window 1 unifies five tabs, shortcuts, Save, switcher, EN/VI texts, and HU
   await page.keyboard.press('z');
   await expect(win).toHaveCount(0);
 
-  // 2. Shift+Z opens with Loot tab; Alt+Z opens with Presets tab.
+  // 2. Shift+Z opens the Loot tab; Alt+Z goes on to the Advanced tab, and pressed there it closes the window.
   await page.keyboard.press('Shift+Z');
   await expect(panel).toBeVisible(OPEN);
-  await expect(onePage.locator('[data-ap-tab="4"]')).toHaveClass(/\bactive\b/);
+  await expect(onePage.locator('[data-ap-tab="2"]')).toHaveClass(/\bactive\b/);
+  await page.keyboard.press('Alt+z');
+  await expect(onePage.locator('[data-ap-tab="3"]')).toHaveClass(/\bactive\b/);
   await page.keyboard.press('Alt+z');
   await expect(win).toHaveCount(0);
 
@@ -199,13 +201,8 @@ test('Auto Play skill and buff boxes draw single 20x28 sprites without shrinking
     await page.screenshot({ path: process.env.AUTOPLAY_SCREENSHOT_OUT });
   }
 
-  // Switch to Recovery tab so Buff 1..3 slots are attached and measured.
-  await onePage.locator('[data-ap-tab="1"]').click();
-  const buffsSection = onePage.locator('[data-ap-section="buffs"]');
-  await expect(buffsSection).toBeVisible();
-
   // Inspect every populated skill slot box: it must use the single cropped 20x28 sprite tile, never background-size: cover.
-  const slots = await onePage.evaluate((rootEl) => {
+  const readSlots = () => onePage.evaluate((rootEl) => {
     const items = [...rootEl.querySelectorAll<HTMLElement>('[data-ap-slot-ico]')];
     return items.map((el) => {
       const cs = getComputedStyle(el);
@@ -220,6 +217,13 @@ test('Auto Play skill and buff boxes draw single 20x28 sprites without shrinking
       };
     });
   });
+
+  const slots = await readSlots();
+  // The buffs have their own place on the Recovery tab, and only the open tab's slots are in the page.
+  await onePage.locator('[data-ap-tab="1"]').click();
+  const buffsSection = onePage.locator('[data-ap-section="buffs"]');
+  await expect(buffsSection).toBeVisible();
+  slots.push(...await readSlots());
 
   const populated = slots.filter((s) => s.skillId > 0);
   expect(populated.length).toBeGreaterThanOrEqual(2);

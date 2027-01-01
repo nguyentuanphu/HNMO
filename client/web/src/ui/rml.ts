@@ -935,8 +935,12 @@ export function deferBackgroundPrepare(defer: boolean): void {
 /** Before the name of a document drawn from its Season 9 frame, in the scheduler's keys. */
 const S9_KEY = 's9:';
 const S9_LOOK = 's9';
+/** The same before a document which the Classic season draws from its own theme, and which documents those are. */
+const CLASSIC_KEY = 'classic:';
+const CLASSIC_DOCUMENTS: ReadonlySet<string> = new Set(['character_info']);
 
 async function compileDocument(key: string): Promise<PreparedDocument> {
+  if (key.startsWith(CLASSIC_KEY)) return compileLook(key.slice(CLASSIC_KEY.length), 'classic');
   if (!key.startsWith(S9_KEY)) return compileLook(key, theme);
   const name = key.slice(S9_KEY.length);
   try {
@@ -1008,7 +1012,9 @@ export async function compileArtSheet(sheetName: string, morePictures: string, r
 
 // Loads a document and turns its stylesheets into CSS once; later opens reuse it.
 export function prepareDocument(name: string, urgent = false): Promise<PreparedDocument> {
-  return scheduler.prepare(currentSeason() === 's9' && hasSeasonNineFrame(name) ? S9_KEY + name : name, urgent);
+  const season = currentSeason();
+  const key = season === 's9' && hasSeasonNineFrame(name) ? S9_KEY : season === 'classic' && CLASSIC_DOCUMENTS.has(name) ? CLASSIC_KEY : '';
+  return scheduler.prepare(key + name, urgent);
 }
 
 /** How much larger than the 640x480 layout's a scene window's rem may grow on a narrow screen. */

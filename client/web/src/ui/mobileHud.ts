@@ -829,7 +829,7 @@ body.hnmo-modern-hud.hnmo-buttons-arc #touchFight button:nth-of-type(6) { right:
 body.hnmo-modern-hud.hnmo-buttons-arc #touchFight button:nth-of-type(7) { right: auto; left: calc(50% - 22px); }
 body.hnmo-modern-hud.hnmo-buttons-arc #touchFight button:nth-of-type(8) { right: auto; left: calc(50% + 28px); }
 body.hnmo-buttons-arc .mh-right-tools .mh-arc.target { right: 193px; bottom: 129px; }
-body.hnmo-buttons-arc .mh-right-tools .mh-arc.pick { right: 142px; bottom: 180px; }
+body.hnmo-buttons-arc .mh-right-tools .mh-arc.pick { right: 142px; bottom: 175px; }
 body.hnmo-buttons-arc .mh-right-tools .mh-arc.page { right: 216px; bottom: 62px; }
 /* No keyboard, no key names. An empty place shows only while the player sets the places; with no skill (or potion) set
    at all the first one shows, so there is something to tap. */

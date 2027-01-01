@@ -173,13 +173,11 @@ function buildSharedCss(p: WindowLookPalette): string {
   --a1: ${p.a1}; --a2: ${p.a2}; --a3: ${p.a3};
   --p1: ${p.p1}; --p2: ${p.p2}; --p3: ${p.p3};
   background: radial-gradient(120% 70% at 50% 42%, rgba(0,0,0,0), rgba(0,0,0,.62)), linear-gradient(180deg, #1b2024 0%, #101417 100%) !important;
+  filter: none !important; /* the old stone frame's tint (image-color on #panel) would darken the texts and items too */
   border: 0 !important;
   box-shadow: 0 6px 24px rgba(0,0,0,.78) !important;
   color: #ffffff;
   overflow: hidden;
-}
-#panel .counter-scaled {
-  transform: none !important;
 }
 #panel .modern-shell-edge, #panel .modern-groove, #panel .inv-shell-edge, #panel .inv-groove, #panel .rail-fill, #panel .rail-accent, #panel .docked-header-rail-fill, #panel .docked-rail-accent, #panel .modern-joint-px,
 #panel .bg-fill, #panel .bg-top, #panel .bg-left, #panel .bg-right, #panel .bg-bottom, #panel .frame-piece, #panel .summary-corner, #panel .summary-edge {
@@ -323,7 +321,11 @@ const INVENTORY_CSS = `
 }
 `;
 
+/** Only this window is laid out without its texts' counter-scale; the other windows' lists and lines are measured with it. */
 const CHARACTER_CSS = `
+#panel .counter-scaled {
+  transform: none !important;
+}
 #panel #name {
   top: 7px !important; left: 24px !important; width: 142px !important; height: 22px !important; line-height: 22px !important;
   padding: 0 4px !important; margin: 0 !important; text-align: center !important;
@@ -576,7 +578,7 @@ const DOCKED_ITEM_CSS = `
 `;
 
 const DOCKED_PANEL_CSS = `
-#panel #title, #panel .title, #panel .panel-title, #panel .shell-title, #panel .header-title {
+#panel #title, #panel #gi_title, #panel .title, #panel .panel-title, #panel .shell-title, #panel .header-title {
   position: absolute !important; left: 24px !important; right: 24px !important; top: 7px !important; width: auto !important; height: 22px !important;
   display: flex !important; align-items: center !important; justify-content: center !important;
   margin: 0 !important; padding: 0 !important; text-align: center !important;
@@ -586,7 +588,7 @@ const DOCKED_PANEL_CSS = `
   z-index: 5 !important;
 }
 /* A sharp text layer is laid out in screen pixels and then shrunk by the window's scale: its box grows with the scale. */
-#panel #title.sharp-text, #panel .title.sharp-text {
+#panel #title.sharp-text, #panel #gi_title.sharp-text, #panel .title.sharp-text {
   right: auto !important; width: calc((100% - 48px) * var(--root-scale, 1)) !important; height: calc(22px * var(--root-scale, 1)) !important;
   line-height: calc(22px * var(--root-scale, 1)) !important; font-size: calc(14px * var(--root-scale, 1)) !important;
 }
@@ -727,6 +729,9 @@ export function applyApprovedWindowLook(
   if (hasThemedFrameAlready(doc, panel)) {
     return;
   }
+  // The character window's own layout (themes/legacy and themes/classic) brings its frame, title plate and text places:
+  // a second look over it moved the texts onto each other wherever the window is drawn larger than its layout.
+  if (kind === 'character' && doc.$('.s6-frame-overlay, .classic-frame-overlay')) return;
   if (typeof panel.classList?.add === 'function') {
     panel.classList.add('hnmo-approved-panel');
   }

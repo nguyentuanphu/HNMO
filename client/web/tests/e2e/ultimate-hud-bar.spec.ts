@@ -18,7 +18,7 @@ test('Floating Ultimate HUD bar stays hidden and unified inside Window 1', async
   await expect(setupCfg.locator('#panel')).toBeVisible({ timeout: 90_000 });
   await expect(setupCfg.locator('#hnmo_autoplay_onepage')).toBeVisible();
   await expect(setupCfg.locator('#hnmo_autoplay_onepage input[data-uap-key="showUltimateHud"]')).toHaveCount(0);
-  await setupCfg.locator('#btn_exit').click();
+  await setupCfg.locator('#hnmo-ap-close').click();
   await expect(setupCfg).toHaveCount(0);
   await expect(hud).toBeHidden({ timeout: 60_000 });
   await expectNoPageErrors(errors);
