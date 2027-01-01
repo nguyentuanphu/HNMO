@@ -57,3 +57,7 @@ select.form-select {
     -moz-appearance: none;
     appearance: none;
 }
+
+select.form-select::picker-icon {
+    display: none;
+}
