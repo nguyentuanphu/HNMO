@@ -209,13 +209,13 @@ internal static class HostUpdateWiring
                 var updateCheckUrl = DeveloperHubAddress.UpdateCheck;
                 if (string.IsNullOrWhiteSpace(updateCheckUrl))
                 {
-                    return Task.FromResult<(LatestRelease?, string?)>((null, null));
+                    return Task.FromResult<(LatestRelease?, string?, bool)>((null, null, false));
                 }
 
                 var hostLink = TunnelEndpoints.ReadSignedHostReceipt(saveDir);
                 if (hostLink is null)
                 {
-                    return Task.FromResult<(LatestRelease?, string?)>((null, null));
+                    return Task.FromResult<(LatestRelease?, string?, bool)>((null, null, false));
                 }
 
                 var licenceText = updater.ReadLicenceText();

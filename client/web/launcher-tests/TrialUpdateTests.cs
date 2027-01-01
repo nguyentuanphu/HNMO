@@ -157,7 +157,7 @@ public class TrialUpdateTests
                 _ =>
                 {
                     trialCalls++;
-                    return Task.FromResult<(LatestRelease?, string?)>((null, null));
+                    return Task.FromResult<(LatestRelease?, string?, bool)>((null, null, false));
                 });
 
             await service.TickAsync(atStart: true, CancellationToken.None);
@@ -245,6 +245,206 @@ public class TrialUpdateTests
     }
 
     [Test]
+    public async Task HostUpdateService_BadSignatureWithNewerPublicVersion_OffersPublicVersion()
+    {
+        var temp = CreateTempDir();
+        try
+        {
+            WriteHostLink(temp);
+            var trustedKey = TrialTestKey.Create();
+            var untrustedKey = TrialTestKey.Create();
+            var trust = new UpdateTrust([trustedKey.PublicPem]);
+            var manifestBytes = CreateManifestBytes("1.1.0");
+            var wrongSigBytes = untrustedKey.SignatureFile(manifestBytes);
+            var hubJson = JsonSerializer.Serialize(new
+            {
+                tester = true,
+                testVersion = true,
+                manifestVersion = "1.1.0",
+                notes = "Tampered trial",
+                signedManifest = Convert.ToBase64String(manifestBytes),
+                manifestSignature = Convert.ToBase64String(wrongSigBytes),
+            });
+
+            using var http = new HttpClient(new StubHandler(_ => OkJson(hubJson)));
+            var service = CreateService(
+                temp,
+                _ => Task.FromResult<(LatestRelease?, string?)>((new LatestRelease("1.0.10", "2026-12-30", "Public", "Công khai"), null)),
+                ct => LatestReleaseFile.FetchTrialAsync(http, "https://hub.example.test/api/update-check", new { }, trust, "1.0.9", ct));
+
+            await service.TickAsync(atStart: true, CancellationToken.None);
+
+            var view = service.View();
+            Assert.That(view.Latest, Is.EqualTo("1.0.10"));
+            Assert.That(view.TestVersion, Is.False);
+            Assert.That(view.Phase, Is.EqualTo(HostUpdatePhases.Scheduled));
+        }
+        finally
+        {
+            Directory.Delete(temp, true);
+        }
+    }
+
+    [Test]
+    public async Task HostUpdateService_TrialWithdrawnWhileScheduled_DropsSchedule()
+    {
+        var temp = CreateTempDir();
+        try
+        {
+            WriteHostLink(temp);
+            var key = TrialTestKey.Create();
+            var trust = new UpdateTrust([key.PublicPem]);
+            var manifestBytes = CreateManifestBytes("1.1.0");
+            var sigBytes = key.SignatureFile(manifestBytes);
+            var offering = true;
+            var clock = new FixedTimeProvider(new DateTimeOffset(2026, 12, 30, 10, 0, 0, TimeSpan.Zero));
+            using var http = new HttpClient(new StubHandler(_ => OkJson(offering
+                ? JsonSerializer.Serialize(new
+                {
+                    tester = true,
+                    testVersion = true,
+                    manifestVersion = "1.1.0",
+                    notes = "Trial build",
+                    signedManifest = Convert.ToBase64String(manifestBytes),
+                    manifestSignature = Convert.ToBase64String(sigBytes),
+                })
+                : JsonSerializer.Serialize(new { tester = true, manifestVersion = "1.0.9" }))));
+
+            var service = CreateService(
+                temp,
+                _ => Task.FromResult<(LatestRelease?, string?)>((new LatestRelease("1.0.9", "2026-12-30", "Current", "Hiện tại"), null)),
+                ct => LatestReleaseFile.FetchTrialAsync(http, "https://hub.example.test/api/update-check", new { }, trust, "1.0.9", ct),
+                clock);
+
+            await service.TickAsync(atStart: true, CancellationToken.None);
+            Assert.That(service.View().Latest, Is.EqualTo("1.1.0"));
+            Assert.That(service.View().TestVersion, Is.True);
+            Assert.That(service.View().Phase, Is.EqualTo(HostUpdatePhases.Scheduled));
+
+            offering = false;
+            clock.Advance(HostUpdatePlanner.CheckEvery);
+            await service.TickAsync(atStart: false, CancellationToken.None);
+
+            var view = service.View();
+            Assert.That(view.Latest, Is.Null);
+            Assert.That(view.TestVersion, Is.False);
+            Assert.That(view.Phase, Is.EqualTo(HostUpdatePhases.None));
+            Assert.That(view.ScheduledUtc, Is.Null);
+        }
+        finally
+        {
+            Directory.Delete(temp, true);
+        }
+    }
+
+    [Test]
+    public async Task HostUpdateService_TrialWithdrawnWhileNewerPublicExists_SchedulesPublicVersion()
+    {
+        var temp = CreateTempDir();
+        try
+        {
+            WriteHostLink(temp);
+            var key = TrialTestKey.Create();
+            var trust = new UpdateTrust([key.PublicPem]);
+            var manifestBytes = CreateManifestBytes("1.1.0");
+            var sigBytes = key.SignatureFile(manifestBytes);
+            var offering = true;
+            var clock = new FixedTimeProvider(new DateTimeOffset(2026, 12, 30, 10, 0, 0, TimeSpan.Zero));
+            using var http = new HttpClient(new StubHandler(_ => OkJson(offering
+                ? JsonSerializer.Serialize(new
+                {
+                    tester = true,
+                    testVersion = true,
+                    manifestVersion = "1.1.0",
+                    notes = "Trial build",
+                    signedManifest = Convert.ToBase64String(manifestBytes),
+                    manifestSignature = Convert.ToBase64String(sigBytes),
+                })
+                : JsonSerializer.Serialize(new { tester = true, manifestVersion = "1.0.10" }))));
+
+            var service = CreateService(
+                temp,
+                _ => Task.FromResult<(LatestRelease?, string?)>((new LatestRelease(offering ? "1.0.9" : "1.0.10", "2026-12-30", "Public", "Công khai"), null)),
+                ct => LatestReleaseFile.FetchTrialAsync(http, "https://hub.example.test/api/update-check", new { }, trust, "1.0.9", ct),
+                clock);
+
+            await service.TickAsync(atStart: true, CancellationToken.None);
+            Assert.That(service.View().Latest, Is.EqualTo("1.1.0"));
+            Assert.That(service.View().TestVersion, Is.True);
+
+            offering = false;
+            clock.Advance(HostUpdatePlanner.CheckEvery);
+            await service.TickAsync(atStart: false, CancellationToken.None);
+
+            var view = service.View();
+            Assert.That(view.Latest, Is.EqualTo("1.0.10"));
+            Assert.That(view.TestVersion, Is.False);
+            Assert.That(view.Phase, Is.EqualTo(HostUpdatePhases.Scheduled));
+        }
+        finally
+        {
+            Directory.Delete(temp, true);
+        }
+    }
+
+    [Test]
+    public async Task HostUpdateService_TrialScheduledAndHubSilent_KeepsTrialState()
+    {
+        var temp = CreateTempDir();
+        try
+        {
+            WriteHostLink(temp);
+            var key = TrialTestKey.Create();
+            var trust = new UpdateTrust([key.PublicPem]);
+            var manifestBytes = CreateManifestBytes("1.1.0");
+            var sigBytes = key.SignatureFile(manifestBytes);
+            var hubOnline = true;
+            var clock = new FixedTimeProvider(new DateTimeOffset(2026, 12, 30, 10, 0, 0, TimeSpan.Zero));
+            using var http = new HttpClient(new StubHandler(_ =>
+            {
+                if (!hubOnline)
+                {
+                    throw new HttpRequestException("offline");
+                }
+
+                return OkJson(JsonSerializer.Serialize(new
+                {
+                    tester = true,
+                    testVersion = true,
+                    manifestVersion = "1.1.0",
+                    notes = "Trial build",
+                    signedManifest = Convert.ToBase64String(manifestBytes),
+                    manifestSignature = Convert.ToBase64String(sigBytes),
+                }));
+            }));
+
+            var service = CreateService(
+                temp,
+                _ => Task.FromResult<(LatestRelease?, string?)>((new LatestRelease("1.0.9", "2026-12-30", "Current", "Hiện tại"), null)),
+                ct => LatestReleaseFile.FetchTrialAsync(http, "https://hub.example.test/api/update-check", new { }, trust, "1.0.9", ct),
+                clock);
+
+            await service.TickAsync(atStart: true, CancellationToken.None);
+            var scheduledBefore = service.View().ScheduledUtc;
+            Assert.That(service.View().Latest, Is.EqualTo("1.1.0"));
+            Assert.That(service.View().TestVersion, Is.True);
+
+            hubOnline = false;
+            clock.Advance(HostUpdatePlanner.CheckEvery);
+            await service.TickAsync(atStart: false, CancellationToken.None);
+
+            var view = service.View();
+            Assert.That(view.Latest, Is.EqualTo("1.1.0"));
+            Assert.That(view.TestVersion, Is.True);
+            Assert.That(view.Phase, Is.Not.EqualTo(HostUpdatePhases.None));
+        }
+        finally
+        {
+            Directory.Delete(temp, true);
+        }
+    }
+
+    [Test]
     public void TrayUpdateStatus_ParsesTestVersionFlag()
     {
         using var doc = JsonDocument.Parse("""{"current":"1.0.9","latest":"1.1.0","available":true,"state":"idle","testVersion":true}""");
@@ -256,14 +456,15 @@ public class TrialUpdateTests
     private static HostUpdateService CreateService(
         string saveDir,
         Func<CancellationToken, Task<(LatestRelease? Release, string? Problem)>> readLatest,
-        Func<CancellationToken, Task<(LatestRelease? Release, string? Problem)>> readTrial)
+        Func<CancellationToken, Task<(LatestRelease? Release, string? Problem, bool HubAnswered)>> readTrial,
+        FixedTimeProvider? clock = null)
     {
         return new HostUpdateService(
             saveDir,
             new FakeActions(),
             readLatest,
             () => (Four, Sydney),
-            new FixedTimeProvider(new DateTimeOffset(2026, 12, 30, 10, 0, 0, TimeSpan.Zero)),
+            clock ?? new FixedTimeProvider(new DateTimeOffset(2026, 12, 30, 10, 0, 0, TimeSpan.Zero)),
             NullLogger.Instance,
             readTrial: readTrial);
     }
@@ -317,7 +518,9 @@ public class TrialUpdateTests
 
     private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
     {
-        public override DateTimeOffset GetUtcNow() => utcNow;
+        private DateTimeOffset _utcNow = utcNow;
+        public override DateTimeOffset GetUtcNow() => this._utcNow;
+        public void Advance(TimeSpan by) => this._utcNow += by;
     }
 
     private sealed class FakeActions : IHostUpdateActions

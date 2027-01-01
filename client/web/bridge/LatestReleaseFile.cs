@@ -273,10 +273,10 @@ internal static class LatestReleaseFile
     /// <summary>
     /// Asks the Hub's <c>POST /api/update-check</c> for a waiting trial release (linked tester hosts only),
     /// returning a verified <see cref="LatestRelease"/> with <see cref="LatestRelease.TestVersion"/> when one is
-    /// offered, <c>(null, problem)</c> when a signed trial offer fails verification, or <c>(null, null)</c> when
-    /// there is no waiting trial or the Hub is unreachable.
+    /// offered, <c>(null, problem, true)</c> when a signed trial offer fails verification, <c>(null, null, true)</c>
+    /// when the Hub answered with no trial, or <c>(null, null, false)</c> when the Hub did not answer.
     /// </summary>
-    public static async Task<(LatestRelease? Release, string? Problem)> FetchTrialAsync(
+    public static async Task<(LatestRelease? Release, string? Problem, bool HubAnswered)> FetchTrialAsync(
         HttpClient http,
         string updateCheckUrl,
         object requestBody,
@@ -286,7 +286,7 @@ internal static class LatestReleaseFile
     {
         if (string.IsNullOrWhiteSpace(updateCheckUrl))
         {
-            return (null, null);
+            return (null, null, false);
         }
 
         try
@@ -296,16 +296,16 @@ internal static class LatestReleaseFile
             using var response = await http.PostAsJsonAsync(updateCheckUrl, requestBody, timeout.Token).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
-                return (null, null);
+                return (null, null, false);
             }
 
             var json = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
             var release = ParseTrialRelease(json, trust, currentVersion, out var problem);
-            return (release, problem);
+            return (release, problem, true);
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
         {
-            return (null, null);
+            return (null, null, false);
         }
     }
 

@@ -82,7 +82,7 @@ internal sealed class HostUpdateService
     private readonly TimeProvider _time;
     private readonly ILogger _logger;
     private readonly Func<(bool StandaloneSharedHostMode, bool HasPlayableRealms)>? _topology;
-    private readonly Func<CancellationToken, Task<(LatestRelease? Release, string? Problem)>>? _readTrial;
+    private readonly Func<CancellationToken, Task<(LatestRelease? Release, string? Problem, bool HubAnswered)>>? _readTrial;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private int _started;
 
@@ -102,7 +102,7 @@ internal sealed class HostUpdateService
         TimeProvider time,
         ILogger logger,
         Func<(bool StandaloneSharedHostMode, bool HasPlayableRealms)>? topology = null,
-        Func<CancellationToken, Task<(LatestRelease? Release, string? Problem)>>? readTrial = null)
+        Func<CancellationToken, Task<(LatestRelease? Release, string? Problem, bool HubAnswered)>>? readTrial = null)
     {
         this._saveDir = saveDir;
         this._actions = actions;
@@ -296,27 +296,41 @@ internal sealed class HostUpdateService
         {
             // Read outside the lock (a slow network never holds the endpoints).
             var (release, problem) = await this._readLatest(cancellationToken).ConfigureAwait(false);
+            var dropWithdrawnTrial = false;
+            string? trialProblem = null;
             if (this._readTrial is not null && TunnelEndpoints.ReadSignedHostReceipt(this._saveDir) is not null)
             {
-                var (trialRelease, trialProblem) = await this._readTrial(cancellationToken).ConfigureAwait(false);
-                if (trialProblem is not null)
+                var (trialRelease, tProblem, hubAnswered) = await this._readTrial(cancellationToken).ConfigureAwait(false);
+                if (tProblem is not null)
                 {
-                    release = null;
-                    problem = trialProblem;
+                    // Keep the public release that was just read; only log the trial problem.
+                    trialProblem = tProblem;
+                    this._logger.LogWarning("Host update: the trial offer was refused ({Problem}); keeping the public release check.", tProblem);
                 }
                 else if (trialRelease is not null)
                 {
                     release = trialRelease;
                     problem = null;
                 }
+                else if (hubAnswered)
+                {
+                    dropWithdrawnTrial = true;
+                }
             }
+
             await this.MutateAsync(
                 (s, now, quiet, zone, actions) =>
                 {
+                    if (dropWithdrawnTrial)
+                    {
+                        s = HostUpdatePlanner.DropWithdrawnTrial(s, actions);
+                    }
+
                     if (release is null)
                     {
-                        this._logger.LogInformation("Host update: the latest file was not read ({Problem}); tried again later.", problem);
-                        return HostUpdatePlanner.CheckFailed(s, now, problem ?? "unknown");
+                        var effectiveProblem = problem ?? trialProblem ?? "unknown";
+                        this._logger.LogInformation("Host update: the latest file was not read ({Problem}); tried again later.", effectiveProblem);
+                        return HostUpdatePlanner.CheckFailed(s, now, effectiveProblem);
                     }
 
                     return HostUpdatePlanner.Detected(s, release, this._actions.CurrentVersion, now, quiet, zone, actions);

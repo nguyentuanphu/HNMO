@@ -321,7 +321,8 @@ internal static class HostUpdatePlanner
     public static HostUpdateState Detected(HostUpdateState state, LatestRelease latest, string currentVersion, DateTime nowUtc, TimeOnly quiet, TimeZoneInfo zone, List<HostUpdateAction> actions)
     {
         state = state with { LastCheckUtc = nowUtc, LastCheckOk = true, LastCheckProblem = null, NextCheckUtc = null, QuickRetries = 0 };
-        if (state.LatestVersion is { } planned
+        if (!state.TestVersion
+            && state.LatestVersion is { } planned
             && HnmoUpdater.IsNewer(planned, latest.Version)
             && HnmoUpdater.IsNewer(planned, currentVersion)
             && state.Phase is HostUpdatePhases.Scheduled or HostUpdatePhases.Preparing or HostUpdatePhases.Ready or HostUpdatePhases.Refused or HostUpdatePhases.Failed)
@@ -377,6 +378,40 @@ internal static class HostUpdatePlanner
             PrepareStartedUtc = null,
             PlannedQuietTime = quiet.ToString("HH:mm", CultureInfo.InvariantCulture),
             PlannedTimeZone = zone.Id,
+        };
+    }
+
+    /// <summary>
+    /// Drops a pending trial update when a successful Hub check no longer offers a trial.
+    /// Never touches a state that is already past the countdown (<see cref="HostUpdatePhases.Installing"/> or <see cref="HostUpdatePhases.Done"/>).
+    /// </summary>
+    public static HostUpdateState DropWithdrawnTrial(HostUpdateState state, List<HostUpdateAction> actions)
+    {
+        if (!state.TestVersion || state.Phase is HostUpdatePhases.None or HostUpdatePhases.Installing or HostUpdatePhases.Done)
+        {
+            return state;
+        }
+
+        actions.Add(HostUpdateAction.LogOf($"The trial update to {state.LatestVersion} is no longer offered; its schedule was dropped."));
+        return state with
+        {
+            LatestVersion = null,
+            TestVersion = false,
+            ReleaseDate = null,
+            NotesEn = null,
+            NotesVi = null,
+            DetectedUtc = null,
+            DeadlineUtc = null,
+            ScheduledUtc = null,
+            Phase = HostUpdatePhases.None,
+            Attempts = 0,
+            LastError = null,
+            LastErrorUtc = null,
+            MissedWindows = 0,
+            NoticesSent = [],
+            InstallStartedUtc = null,
+            InstallFromVersion = null,
+            PrepareStartedUtc = null,
         };
     }
 
