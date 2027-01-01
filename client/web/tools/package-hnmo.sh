@@ -911,6 +911,11 @@ if [ "${HNMO_BUILD_PGDATA_TEMPLATE:-0}" = 1 ]; then
   fi
 fi
 
+if [ -f "$WEB/tools/hnmo/player-stub/HNMO.HostStart.csproj" ]; then
+  dotnet build "$WEB/tools/hnmo/player-stub/HNMO.HostStart.csproj" -c Release -o "$OUT/web/player-stub/" -p:DebugType=none -p:DebugSymbols=false
+  rm -f "$OUT/web/player-stub/"*.pdb
+fi
+
 if [ "${HNMO_CLEAN_ROOT_LAYOUT:-0}" = 1 ]; then
   echo "Applying 1.1.0 clean root layout (HNMO Server.exe + app/ + data/)"
   mkdir -p "$OUT/app" "$OUT/data/pgdata" "$OUT/data/packs" "$OUT/data/backups" "$OUT/data/updates" "$OUT/data/logs" "$OUT/data/config"
@@ -930,10 +935,6 @@ if [ "${HNMO_CLEAN_ROOT_LAYOUT:-0}" = 1 ]; then
   if [ -f "$WEB/tools/hnmo/launcher-stub/HNMO.Server.Launcher.csproj" ]; then
     dotnet publish "$WEB/tools/hnmo/launcher-stub/HNMO.Server.Launcher.csproj" -c Release -r win-x64 --no-self-contained -o "$OUT/" -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false
     rm -f "$OUT/"*.pdb
-  fi
-  if [ -f "$WEB/tools/hnmo/player-stub/HNMO.HostStart.csproj" ]; then
-    dotnet build "$WEB/tools/hnmo/player-stub/HNMO.HostStart.csproj" -c Release -o "$OUT/app/player-stub/" -p:DebugType=none -p:DebugSymbols=false
-    rm -f "$OUT/app/player-stub/"*.pdb
   fi
 fi
 echo "Done: $OUT"

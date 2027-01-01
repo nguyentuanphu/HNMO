@@ -1195,12 +1195,43 @@ app.MapGet("/download/host-start.exe", async (HttpContext ctx, IHttpClientFactor
     var season = ctx.Request.Query["season"].ToString();
     var stubBytes = await File.ReadAllBytesAsync(stubPath, ctx.RequestAborted).ConfigureAwait(false);
 
+    // Fetch saved brand logo bytes (bounded to MaxIconBytes) so icon updates rebuild the file and change ETag.
+    byte[]? iconBytes = null;
+    string? iconRelPath = null;
+    var effectiveLogoUrl = !string.IsNullOrWhiteSpace(metadata.LogoUrl) ? metadata.LogoUrl : gameLogoUrl;
+    if (!string.IsNullOrWhiteSpace(effectiveLogoUrl)
+        && Uri.TryCreate(effectiveLogoUrl, UriKind.Absolute, out var logoUri)
+        && (logoUri.Scheme == Uri.UriSchemeHttps || logoUri.Scheme == Uri.UriSchemeHttp))
+    {
+        try
+        {
+            using var resp = await http.GetAsync(logoUri, HttpCompletionOption.ResponseHeadersRead, ctx.RequestAborted).ConfigureAwait(false);
+            if (resp.IsSuccessStatusCode
+                && (resp.Content.Headers.ContentLength is null || resp.Content.Headers.ContentLength <= HNMO.Interfaces.HostBrandAssetValidator.MaxIconBytes))
+            {
+                var raw = await resp.Content.ReadAsByteArrayAsync(ctx.RequestAborted).ConfigureAwait(false);
+                if (raw.Length > 0 && raw.Length <= HNMO.Interfaces.HostBrandAssetValidator.MaxIconBytes)
+                {
+                    iconBytes = raw;
+                    var ext = Path.GetExtension(logoUri.AbsolutePath);
+                    iconRelPath = string.IsNullOrWhiteSpace(ext) ? "logo.png" : "logo" + ext.ToLowerInvariant();
+                }
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            // Logo fetch failed transiently: fall back to base stub icon.
+        }
+    }
+
     var (exeBytes, fileName, etag) = HNMO.Web.HostStartFileBuilder.GetOrBuildCached(
         stubBytes,
         displayName,
         gameHost,
         basePort,
-        string.IsNullOrWhiteSpace(season) ? null : season);
+        string.IsNullOrWhiteSpace(season) ? null : season,
+        iconRelPath,
+        iconBytes);
 
     ctx.Response.Headers.ETag = etag;
     ctx.Response.Headers.CacheControl = "no-cache";
@@ -1240,7 +1271,8 @@ app.MapGet("/download/client", async (HttpContext ctx, IHttpClientFactory client
             metadata.LogoUrl,
             metadata.Theme,
             status,
-            webUrl),
+            webUrl,
+            hostStartAvailable: HNMO.Web.HostStartFileBuilder.ResolveBaseStubPath(AppContext.BaseDirectory) is not null),
         "text/html; charset=utf-8");
 }).RequireRateLimiting("website-read");
 

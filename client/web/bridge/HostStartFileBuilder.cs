@@ -133,7 +133,10 @@ public static class HostStartFileBuilder
             }
 
             var (exeBytes, fileName, _) = Build(baseStubExeBytes, serverName, host, port, season, iconRelativePath, iconBytes);
-            var etag = "\"" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(exeBytes)).ToLowerInvariant()[..24] + "\"";
+            var etagSeed = new byte[exeBytes.Length + Encoding.UTF8.GetByteCount(iconHash)];
+            Buffer.BlockCopy(exeBytes, 0, etagSeed, 0, exeBytes.Length);
+            Encoding.UTF8.GetBytes(iconHash, 0, iconHash.Length, etagSeed, exeBytes.Length);
+            var etag = "\"" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(etagSeed)).ToLowerInvariant()[..24] + "\"";
             _cachedKey = cacheKey;
             _cachedBytes = exeBytes;
             _cachedFileName = fileName;
@@ -148,7 +151,9 @@ public static class HostStartFileBuilder
         var candidates = new[]
         {
             Path.Combine(baseDirectory, "player-stub", "HNMO.HostStart.exe"),
+            Path.Combine(baseDirectory, "web", "player-stub", "HNMO.HostStart.exe"),
             Path.Combine(baseDirectory, "app", "player-stub", "HNMO.HostStart.exe"),
+            Path.Combine(baseDirectory, "app", "web", "player-stub", "HNMO.HostStart.exe"),
             Path.Combine(baseDirectory, "HNMO.HostStart.exe"),
         };
 

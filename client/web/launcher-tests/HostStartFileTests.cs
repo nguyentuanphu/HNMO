@@ -183,15 +183,34 @@ public sealed class HostStartFileTests
     public void GetOrBuildCached_RebuildsWhenNameOrLogoChanges()
     {
         var stub = CreateMinimalPeStub();
-        var (bytes1, _, etag1) = HostStartFileBuilder.GetOrBuildCached(stub, "Alpha", "play.alpha.vn", 44406, "s6");
-        var (bytes2, _, etag2) = HostStartFileBuilder.GetOrBuildCached(stub, "Alpha", "play.alpha.vn", 44406, "s6");
-        var (_, _, etag3) = HostStartFileBuilder.GetOrBuildCached(stub, "Beta", "play.alpha.vn", 44406, "s6");
+        byte[] icoA = [0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 16, 16, 0, 0, 1, 0, 32, 0, 1, 0, 0, 0, 22, 0, 0, 0, 0xAA];
+        byte[] icoB = [0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 32, 32, 0, 0, 1, 0, 32, 0, 1, 0, 0, 0, 22, 0, 0, 0, 0xBB];
+
+        var (bytes1, _, etag1) = HostStartFileBuilder.GetOrBuildCached(stub, "Alpha", "play.alpha.vn", 44406, "s6", "logo.ico", icoA);
+        var (bytes2, _, etag2) = HostStartFileBuilder.GetOrBuildCached(stub, "Alpha", "play.alpha.vn", 44406, "s6", "logo.ico", icoA);
+        var (_, _, etag3) = HostStartFileBuilder.GetOrBuildCached(stub, "Beta", "play.alpha.vn", 44406, "s6", "logo.ico", icoA);
+        var (_, _, etag4) = HostStartFileBuilder.GetOrBuildCached(stub, "Alpha", "play.alpha.vn", 44406, "s6", "logo.ico", icoB);
 
         Assert.Multiple(() =>
         {
             Assert.That(ReferenceEquals(bytes1, bytes2), Is.True);
             Assert.That(etag2, Is.EqualTo(etag1));
             Assert.That(etag3, Is.Not.EqualTo(etag1));
+            Assert.That(etag4, Is.Not.EqualTo(etag1));
+        });
+    }
+
+    /// <summary>Verifies download page hides the host start button when stub is unavailable and shows it when available.</summary>
+    [Test]
+    public void ClientDownloadPage_HidesHostStartWhenUnavailable()
+    {
+        var hidden = ClientDownloadPage.RenderHtml("TestMU", "play.test.vn", 44406, "https://hnmo.au/download/client", null, [], null, null, null, "https://play.test.vn", hostStartAvailable: false);
+        var shown = ClientDownloadPage.RenderHtml("TestMU", "play.test.vn", 44406, "https://hnmo.au/download/client", null, [], null, null, null, "https://play.test.vn", hostStartAvailable: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(hidden, Does.Not.Contain("hostStartDownloadLink"));
+            Assert.That(shown, Does.Contain("hostStartDownloadLink"));
         });
     }
 }
