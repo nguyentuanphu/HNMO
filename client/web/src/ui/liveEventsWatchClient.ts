@@ -166,9 +166,10 @@ function parseEventSnapshot(raw: unknown): LiveEventSnapshotDto | null {
 
 export async function fetchLiveEventStream(
   fetchImpl: typeof fetch = fetch,
-  query?: { type?: 'BloodCastle' | 'DevilSquare'; level?: number },
+  query?: { type?: 'BloodCastle' | 'DevilSquare'; level?: number; probe?: boolean },
 ): Promise<LiveEventStreamPayload> {
   const params = new URLSearchParams();
+  if (query?.probe) params.set('probe', '1');
   if (query?.type) params.set('type', query.type);
   if (typeof query?.level === 'number' && Number.isInteger(query.level) && query.level > 0) {
     params.set('level', String(query.level));

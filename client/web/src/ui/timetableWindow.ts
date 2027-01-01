@@ -283,7 +283,7 @@ export class TimetableWindow {
     this.panel.open();
     this.request();
     document.addEventListener('visibilitychange', this.onVisibilityChange);
-    void this.refreshLiveStream();
+    void this.refreshLiveStream(true);
     this.render();
     if (this.timer === null) {
       this.timer = window.setInterval(() => {
@@ -311,9 +311,9 @@ export class TimetableWindow {
     }
   }
 
-  private async refreshLiveStream(): Promise<void> {
+  private async refreshLiveStream(probeOnly = false): Promise<void> {
     const token = ++this.liveStreamToken;
-    const payload = await fetchLiveEventStream();
+    const payload = await fetchLiveEventStream(fetch, probeOnly ? { probe: true } : undefined);
     if (token !== this.liveStreamToken || !this.panel.isOpen) return;
     this.liveStream = payload;
     // Keep the button visible and show the limit message on HTTP 429; hide on any other disabled state.
@@ -635,9 +635,6 @@ export class TimetableWindow {
       width: `${size}px`,
       height: `${size}px`,
       marginTop: '6px',
-      borderRadius: '4px',
-      background: '#0d1014',
-      border: '1px solid #4d4029',
     });
     const ctx = canvas.getContext?.('2d');
     if (!ctx) return canvas;
@@ -677,6 +674,9 @@ export class TimetableWindow {
         ctx.fillStyle = '#141920';
         ctx.fillRect(0, 0, size, size);
       }
+      ctx.strokeStyle = '#4d4029';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(0.5, 0.5, size - 1, size - 1);
       drawDots();
     };
     const cacheKey = `${currentSeason()}:${ev.mapNumber}`;
