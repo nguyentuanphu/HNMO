@@ -6,6 +6,8 @@ namespace HNMO.Tests;
 
 using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.Items;
+using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlayerActions.Skills;
@@ -44,10 +46,10 @@ public sealed class CastleSiegeSkillsOrdinaryMapsTests
         skill.ConsumeRequirements.Add(new AttributeRequirement { Attribute = Stats.CurrentAbility, MinimumValue = 30 });
         var entry = new SkillEntry { Skill = skill };
 
-        var wasClassic = ClassicRules.Active;
+        var wasClassic = ClassicRules.ActiveOverride;
         try
         {
-            ClassicRules.Active = false;
+            ClassicRules.ActiveOverride = false;
             var consumed = await player.TryConsumeForSkillAsync(entry).ConfigureAwait(false);
 
             Assert.Multiple(() =>
@@ -60,7 +62,7 @@ public sealed class CastleSiegeSkillsOrdinaryMapsTests
         }
         finally
         {
-            ClassicRules.Active = wasClassic;
+            ClassicRules.ActiveOverride = wasClassic;
         }
     }
 
@@ -79,13 +81,13 @@ public sealed class CastleSiegeSkillsOrdinaryMapsTests
         skill.ConsumeRequirements.Add(new AttributeRequirement { Attribute = Stats.CurrentMana, MinimumValue = 50 });
         var entry = new SkillEntry { Skill = skill };
 
-        var wasClassic = ClassicRules.Active;
+        var wasClassic = ClassicRules.ActiveOverride;
         try
         {
-            ClassicRules.Active = false;
+            ClassicRules.ActiveOverride = false;
             var allowedOn = await player.TryConsumeForSkillAsync(entry).ConfigureAwait(false);
 
-            ClassicRules.Active = true;
+            ClassicRules.ActiveOverride = true;
             var refusedClassic = await player.TryConsumeForSkillAsync(entry).ConfigureAwait(false);
 
             Assert.Multiple(() =>
@@ -98,7 +100,7 @@ public sealed class CastleSiegeSkillsOrdinaryMapsTests
         }
         finally
         {
-            ClassicRules.Active = wasClassic;
+            ClassicRules.ActiveOverride = wasClassic;
         }
     }
 
@@ -110,10 +112,10 @@ public sealed class CastleSiegeSkillsOrdinaryMapsTests
         var rules = new PlayerRulesConfiguration { AllowCastleSiegeSkillsOnOrdinaryMaps = false };
         var skill = new Skill { Number = 269, Name = "Charge" };
 
-        var wasClassic = ClassicRules.Active;
+        var wasClassic = ClassicRules.ActiveOverride;
         try
         {
-            ClassicRules.Active = false;
+            ClassicRules.ActiveOverride = false;
             Assert.Multiple(() =>
             {
                 Assert.That(rules.IsRefusedCastleSiegeSkill(skill, player, siegeRunningOverride: true), Is.False);
@@ -122,7 +124,7 @@ public sealed class CastleSiegeSkillsOrdinaryMapsTests
         }
         finally
         {
-            ClassicRules.Active = wasClassic;
+            ClassicRules.ActiveOverride = wasClassic;
         }
     }
 
@@ -139,17 +141,17 @@ public sealed class CastleSiegeSkillsOrdinaryMapsTests
         var entry = new SkillEntry { Skill = skill };
         player.SkillList!.AddLearnedSkill(skill);
 
-        var wasClassic = ClassicRules.Active;
+        var wasClassic = ClassicRules.ActiveOverride;
         try
         {
-            ClassicRules.Active = false;
+            ClassicRules.ActiveOverride = false;
             await new AreaSkillAttackAction().AttackAsync(player, 0, new HNMO.Pathfinding.Point(10, 10), 0, false).ConfigureAwait(false);
             Assert.That(player.Attributes[Stats.CurrentMana], Is.EqualTo(500));
             Assert.That(await player.TryConsumeForSkillAsync(entry).ConfigureAwait(false), Is.False);
         }
         finally
         {
-            ClassicRules.Active = wasClassic;
+            ClassicRules.ActiveOverride = wasClassic;
         }
     }
 
@@ -180,16 +182,16 @@ public sealed class CastleSiegeSkillsOrdinaryMapsTests
         p1.ViewPlugIns.AddPlugIn(recorder.Object, true);
         p2.ViewPlugIns.AddPlugIn(recorder.Object, true);
 
-        var wasClassic = ClassicRules.Active;
+        var wasClassic = ClassicRules.ActiveOverride;
         try
         {
-            ClassicRules.Active = false;
+            ClassicRules.ActiveOverride = false;
             await PlayerRulesPlugIn.BroadcastCastleSiegeSkillRuleAsync([server1, server2], allowed: true).ConfigureAwait(false);
             Assert.That(received, Is.EqualTo(new[] { true, true }));
         }
         finally
         {
-            ClassicRules.Active = wasClassic;
+            ClassicRules.ActiveOverride = wasClassic;
         }
     }
 }
