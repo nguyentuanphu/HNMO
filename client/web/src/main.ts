@@ -3143,6 +3143,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     isJewel: (item) => itemDefinition(item.group, item.number)?.tags?.includes('jewel') ?? false,
     message: (text) => chat.add(text, 'system'),
     lootFilter: () => loadAutoLootFilter(),
+    allowAncient: () => currentSeason() !== 'classic',
   });
   // The settings: the desktop's defaults until the server's copy arrives (MuHelperConfigurationData).
   let autoPlayConfig: AutoPlayConfig = initialAutoPlayConfig();
