@@ -1034,10 +1034,6 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
         await this.DisposeAsync().ConfigureAwait(false);
     }
 
-    /// <summary>
-    /// Frees the map of this game. Every run of a game creates its own map instance, and the NPCs on it
-    /// are registered for configuration changes, which would keep the map alive for as long as the server runs.
-    /// </summary>
     private async ValueTask WarpEvictedBotAsync(Player evictedBot)
     {
         try
@@ -1050,6 +1046,10 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
         }
     }
 
+    /// <summary>
+    /// Frees the map of this game. Every run of a game creates its own map instance, and the NPCs on it
+    /// are registered for configuration changes, which would keep the map alive for as long as the server runs.
+    /// </summary>
     private async ValueTask TearDownMapAsync()
     {
         // Players which weren't part of the game (e.g. a game master) may still be on the map.
