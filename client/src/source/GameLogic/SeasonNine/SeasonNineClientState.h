@@ -169,6 +169,23 @@ struct PentagramStateData
     uint64_t generation = 0;
 };
 
+struct MuHelperFeatureAccess
+{
+    int mode = 1; // 0 = Off, 1 = Free, 2 = VipOnly, 3 = HigherVip
+    bool allowed = true;
+    bool vipRequired = false;
+    int requiredVipLevel = 0;
+};
+
+struct MuHelperPolicyData
+{
+    bool enabled = true;
+    int vipLevel = 0;
+    MuHelperFeatureAccess buffs;
+    MuHelperFeatureAccess partySupport;
+    MuHelperFeatureAccess partyHeal;
+};
+
 class SeasonNineClientState
 {
 public:
@@ -199,6 +216,7 @@ public:
     bool IsClassicRealm() const;
     const MuunStateData& Muun() const { return m_muun; }
     const PentagramStateData& Pentagram() const { return m_pentagram; }
+    const MuHelperPolicyData& MuHelperPolicy() const { return m_muHelperPolicy; }
 
     static bool IsSeasonNineOnlyWorld(int worldIndex);
 
@@ -228,6 +246,7 @@ private:
     std::vector<std::string> m_windowsOff;
     MuunStateData m_muun;
     PentagramStateData m_pentagram;
+    MuHelperPolicyData m_muHelperPolicy;
 };
 
 inline SeasonNineClientState& ClientState()

@@ -171,6 +171,7 @@ void SeasonNineClientState::Reset()
     m_windowsOff.clear();
     m_muun = {};
     m_pentagram = {};
+    m_muHelperPolicy = {};
     UI::QoL::GlobalEventsTimetableWindow().SetFeatureEnabled(false);
     UI::QoL::GlobalEquipmentInspectWindow().SetFeatureEnabled(false);
 }
@@ -335,6 +336,30 @@ void SeasonNineClientState::HandleClientSettingsJson(const std::string& jsonText
         for (const auto& name : parsed["windowsOff"])
             if (name.is_string())
                 m_windowsOff.push_back(name.get<std::string>());
+    }
+    m_muHelperPolicy = {};
+    if (parsed.contains("muHelperPolicy") && parsed["muHelperPolicy"].is_object())
+    {
+        const auto& mp = parsed["muHelperPolicy"];
+        m_muHelperPolicy.enabled = mp.value("enabled", true);
+        m_muHelperPolicy.vipLevel = mp.value("vipLevel", 0);
+        if (mp.contains("features") && mp["features"].is_object())
+        {
+            const auto& mf = mp["features"];
+            auto readFeat = [&](const char* key, MuHelperFeatureAccess& out)
+            {
+                if (!mf.contains(key) || !mf[key].is_object())
+                    return;
+                const auto& o = mf[key];
+                out.mode = o.value("mode", out.mode);
+                out.allowed = o.value("allowed", out.allowed);
+                out.vipRequired = o.value("vipRequired", out.vipRequired);
+                out.requiredVipLevel = o.value("requiredVipLevel", out.requiredVipLevel);
+            };
+            readFeat("buffs", m_muHelperPolicy.buffs);
+            readFeat("partySupport", m_muHelperPolicy.partySupport);
+            readFeat("partyHeal", m_muHelperPolicy.partyHeal);
+        }
     }
 }
 

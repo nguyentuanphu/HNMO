@@ -359,4 +359,56 @@ public class MuHelperHostControlsTests
         };
         return MuHelperBlobCodec.BuildDefaultBlob(cfg, vipLevel: 2, vipFeatureAllowed: true);
     }
+
+    /// <summary>Verifies saving while <c>BuffsMode</c> is VIP-only preserves saved buff slots and <see cref="MuHelperFeaturePolicy.WrapForPlayer"/> unlocks them live when opened to Free.</summary>
+    [Test]
+    public async ValueTask SaveDataAsync_PreservesBuffSlotsWhenVipOnly_AndUnlocksLiveWhenOpenedAsync()
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var plugin = gameContext.FeaturePlugIns.GetPlugIn<MuHelperFeaturePlugIn>()!;
+        plugin.Configuration = new MuHelperConfiguration
+        {
+            Enabled = true,
+            BuffsMode = UltimateFeatureMode.VipOnly,
+        };
+
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var blob = new byte[MuHelperBlobCodec.BlobLength];
+        blob[15] = 10; // CastingBuffMin
+        blob[17] = 27;
+        blob[19] = 28;
+        blob[21] = 26;
+        blob[26] = 0x04; // BuffDurationFlag
+
+        var action = new UpdateMuHelperConfigurationAction();
+        await action.SaveDataAsync(player, blob).ConfigureAwait(false);
+
+        var savedRaw = MuHelperSettingsSerializer.TryDeserialize(player.SelectedCharacter!.MuHelperConfiguration)!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(savedRaw.BuffSkill0Id, Is.EqualTo(27));
+            Assert.That(savedRaw.BuffSkill1Id, Is.EqualTo(28));
+            Assert.That(savedRaw.BuffSkill2Id, Is.EqualTo(26));
+            Assert.That(savedRaw.BuffCastIntervalSeconds, Is.EqualTo(10));
+            Assert.That(savedRaw.BuffOnDuration, Is.True);
+        });
+
+        var wrapped = MuHelperFeaturePolicy.WrapForPlayer(savedRaw, player)!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(wrapped.BuffSkill0Id, Is.EqualTo(0));
+            Assert.That(wrapped.BuffSkill1Id, Is.EqualTo(0));
+            Assert.That(wrapped.BuffSkill2Id, Is.EqualTo(0));
+        });
+
+        plugin.Configuration.BuffsMode = UltimateFeatureMode.Free;
+        Assert.Multiple(() =>
+        {
+            Assert.That(wrapped.BuffSkill0Id, Is.EqualTo(27));
+            Assert.That(wrapped.BuffSkill1Id, Is.EqualTo(28));
+            Assert.That(wrapped.BuffSkill2Id, Is.EqualTo(26));
+            Assert.That(wrapped.BuffCastIntervalSeconds, Is.EqualTo(10));
+            Assert.That(wrapped.BuffOnDuration, Is.True);
+        });
+    }
 }
