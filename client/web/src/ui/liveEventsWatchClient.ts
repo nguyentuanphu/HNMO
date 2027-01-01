@@ -1,22 +1,32 @@
 // Row 81: Web client helper for AE's read-only live event map stream (GET /api/events/live).
 // Fail-closed: the "Watch live" button stays hidden unless the server responds HTTP 200 with { enabled: true }.
+// Matches AE's LiveEventStreamResponse contract exactly:
+// { enabled, activeViewers, maxViewers, events: [{ eventType, gameLevel, state, mapNumber, mapName, participants, monsters }] }.
 
 export const LIVE_EVENT_STREAM_ROUTE = '/api/events/live';
 
 export interface LiveEventParticipant {
-  name?: string;
-  x?: number;
-  y?: number;
+  name: string;
+  x: number;
+  y: number;
+  alive: boolean;
+}
+
+export interface LiveEventMonster {
+  number: number;
+  x: number;
+  y: number;
 }
 
 export interface LiveEventSnapshotDto {
-  type?: string;
-  level?: number;
-  mapName?: string;
-  state?: string;
-  participants?: number;
+  eventType: string;
+  gameLevel: number;
+  state: string;
+  mapNumber: number;
+  mapName: string;
+  participants: LiveEventParticipant[];
+  monsters: LiveEventMonster[];
   remainingSeconds?: number | null;
-  players?: LiveEventParticipant[];
 }
 
 export interface LiveEventStreamPayload {
@@ -34,6 +44,75 @@ const DISABLED_PAYLOAD: LiveEventStreamPayload = Object.freeze({
   events: [],
   error: 'disabled',
 });
+
+export function formatLiveEventName(eventType: string, gameLevel: number, vi: boolean): string {
+  const key = eventType.trim().toLowerCase().replace(/[\s_-]+/g, '');
+  let base: string;
+  if (key === 'bloodcastle') base = vi ? 'Huyết Lâu' : 'Blood Castle';
+  else if (key === 'devilsquare') base = vi ? 'Quảng Trường Quỷ' : 'Devil Square';
+  else if (key === 'chaoscastle') base = vi ? 'Hỗn Nguyên Lâu' : 'Chaos Castle';
+  else base = eventType.trim() || (vi ? 'Sự kiện' : 'Event');
+  return gameLevel > 0 ? `${base} ${gameLevel}` : base;
+}
+
+export function formatLiveEventState(state: string, vi: boolean): string {
+  const key = state.trim().toLowerCase();
+  if (key === 'playing' || key === 'running' || key === 'started' || key === 'active') {
+    return vi ? 'Đang diễn ra' : 'In progress';
+  }
+  if (key === 'waiting' || key === 'preparing' || key === 'prepare') {
+    return vi ? 'Đang chờ bắt đầu' : 'Waiting to start';
+  }
+  if (key === 'open' || key === 'ready') {
+    return vi ? 'Đang mở cổng' : 'Open';
+  }
+  if (key === 'closed' || key === 'ended' || key === 'finished' || key === 'idle') {
+    return vi ? 'Đã kết thúc' : 'Ended';
+  }
+  return state.trim();
+}
+
+function parseParticipant(raw: unknown): LiveEventParticipant | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const p = raw as Partial<Record<keyof LiveEventParticipant, unknown>>;
+  if (typeof p.name !== 'string') return null;
+  return {
+    name: p.name,
+    x: typeof p.x === 'number' && Number.isFinite(p.x) ? Math.floor(p.x) : 0,
+    y: typeof p.y === 'number' && Number.isFinite(p.y) ? Math.floor(p.y) : 0,
+    alive: p.alive !== false,
+  };
+}
+
+function parseMonster(raw: unknown): LiveEventMonster | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const m = raw as Partial<Record<keyof LiveEventMonster, unknown>>;
+  return {
+    number: typeof m.number === 'number' && Number.isFinite(m.number) ? Math.floor(m.number) : 0,
+    x: typeof m.x === 'number' && Number.isFinite(m.x) ? Math.floor(m.x) : 0,
+    y: typeof m.y === 'number' && Number.isFinite(m.y) ? Math.floor(m.y) : 0,
+  };
+}
+
+function parseEventSnapshot(raw: unknown): LiveEventSnapshotDto | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const e = raw as Record<string, unknown>;
+  const eventType = typeof e.eventType === 'string' ? e.eventType : '';
+  const gameLevel = typeof e.gameLevel === 'number' && Number.isFinite(e.gameLevel) ? Math.floor(e.gameLevel) : 0;
+  const state = typeof e.state === 'string' ? e.state : '';
+  const mapNumber = typeof e.mapNumber === 'number' && Number.isFinite(e.mapNumber) ? Math.floor(e.mapNumber) : 0;
+  const mapName = typeof e.mapName === 'string' ? e.mapName : '';
+  const participants = Array.isArray(e.participants)
+    ? e.participants.map(parseParticipant).filter((p): p is LiveEventParticipant => p !== null)
+    : [];
+  const monsters = Array.isArray(e.monsters)
+    ? e.monsters.map(parseMonster).filter((m): m is LiveEventMonster => m !== null)
+    : [];
+  const remainingSeconds = typeof e.remainingSeconds === 'number' && Number.isFinite(e.remainingSeconds)
+    ? e.remainingSeconds
+    : null;
+  return { eventType, gameLevel, state, mapNumber, mapName, participants, monsters, remainingSeconds };
+}
 
 export async function fetchLiveEventStream(
   fetchImpl: typeof fetch = fetch,
@@ -61,11 +140,14 @@ export async function fetchLiveEventStream(
     if (data?.enabled !== true) {
       return { ...DISABLED_PAYLOAD, error: 'disabled' };
     }
+    const events = Array.isArray(data.events)
+      ? data.events.map(parseEventSnapshot).filter((e): e is LiveEventSnapshotDto => e !== null)
+      : [];
     return {
       enabled: true,
       activeViewers: typeof data.activeViewers === 'number' && Number.isFinite(data.activeViewers) ? Math.max(0, Math.floor(data.activeViewers)) : 0,
       maxViewers: typeof data.maxViewers === 'number' && Number.isFinite(data.maxViewers) ? Math.max(0, Math.floor(data.maxViewers)) : 0,
-      events: Array.isArray(data.events) ? (data.events as LiveEventSnapshotDto[]) : [],
+      events,
       error: null,
     };
   } catch {

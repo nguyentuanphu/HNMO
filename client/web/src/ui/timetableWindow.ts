@@ -19,7 +19,12 @@ import {
 } from './eventsTimetableModal.js';
 import { currentSeason } from '../dataRoot.js';
 import { HnmoModalPanel } from './hnmoPanel.js';
-import { fetchLiveEventStream, type LiveEventStreamPayload } from './liveEventsWatchClient.js';
+import {
+  fetchLiveEventStream,
+  formatLiveEventName,
+  formatLiveEventState,
+  type LiveEventStreamPayload,
+} from './liveEventsWatchClient.js';
 import { loadingLine, refusedInArena } from './serverAnswer.js';
 
 export interface TimetableEntryState {
@@ -535,13 +540,21 @@ export class TimetableWindow {
     }
 
     for (const ev of stream.events) {
+      const vi = currentLanguage() === 'vi';
       const card = el('div', undefined, 'hnmo-card');
-      const title = `${ev.type ?? 'Event'}${ev.level ? ` ${ev.level}` : ''}${ev.mapName ? ` — ${ev.mapName}` : ''}`;
+      const title = formatLiveEventName(ev.eventType, ev.gameLevel, vi);
       card.append(el('strong', title));
       const info: string[] = [];
-      if (ev.state) info.push(ev.state);
-      if (typeof ev.participants === 'number') {
-        info.push(L(`${ev.participants} players`, `${ev.participants} người chơi`));
+      if (ev.state) info.push(formatLiveEventState(ev.state, vi));
+      const totalPlayers = ev.participants.length;
+      const alivePlayers = ev.participants.filter((p) => p.alive).length;
+      info.push(
+        alivePlayers === totalPlayers
+          ? L(`${totalPlayers} players`, `${totalPlayers} người chơi`)
+          : L(`${alivePlayers}/${totalPlayers} players alive`, `${alivePlayers}/${totalPlayers} người chơi còn sống`),
+      );
+      if (ev.monsters.length > 0) {
+        info.push(L(`${ev.monsters.length} monsters`, `${ev.monsters.length} quái`));
       }
       if (typeof ev.remainingSeconds === 'number' && ev.remainingSeconds >= 0) {
         const m = Math.floor(ev.remainingSeconds / 60);

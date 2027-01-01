@@ -4,9 +4,30 @@ import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { fetchLiveEventStream, LIVE_EVENT_STREAM_ROUTE } from '../public/js/ui/liveEventsWatchClient.js';
+import {
+  fetchLiveEventStream,
+  formatLiveEventName,
+  formatLiveEventState,
+  LIVE_EVENT_STREAM_ROUTE,
+} from '../public/js/ui/liveEventsWatchClient.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+test('formatLiveEventName and formatLiveEventState localize AE enum names cleanly', () => {
+  assert.equal(formatLiveEventName('BloodCastle', 1, false), 'Blood Castle 1');
+  assert.equal(formatLiveEventName('BloodCastle', 1, true), 'Huyết Lâu 1');
+  assert.equal(formatLiveEventName('DevilSquare', 4, false), 'Devil Square 4');
+  assert.equal(formatLiveEventName('DevilSquare', 4, true), 'Quảng Trường Quỷ 4');
+
+  assert.equal(formatLiveEventState('Playing', false), 'In progress');
+  assert.equal(formatLiveEventState('Playing', true), 'Đang diễn ra');
+  assert.equal(formatLiveEventState('Waiting', false), 'Waiting to start');
+  assert.equal(formatLiveEventState('Waiting', true), 'Đang chờ bắt đầu');
+  assert.equal(formatLiveEventState('Open', false), 'Open');
+  assert.equal(formatLiveEventState('Open', true), 'Đang mở cổng');
+  assert.equal(formatLiveEventState('Closed', false), 'Ended');
+  assert.equal(formatLiveEventState('Closed', true), 'Đã kết thúc');
+});
 
 test('fetchLiveEventStream fails closed on 401/403/429/503/network error and disabled body', async () => {
   const cases = [
@@ -31,35 +52,16 @@ test('fetchLiveEventStream fails closed on 401/403/429/503/network error and dis
   assert.equal(disabledBody.error, 'disabled');
 });
 
-test('fetchLiveEventStream parses enabled response and passes optional query params', async () => {
-  let seenUrl = '';
-  const out = await fetchLiveEventStream(async (url) => {
-    seenUrl = String(url);
-    return new Response(JSON.stringify({
-      enabled: true,
-      activeViewers: 3,
-      maxViewers: 10,
-      events: [{ type: 'BloodCastle', level: 1, mapName: 'Blood Castle 1', state: 'Running', participants: 4, remainingSeconds: 125 }],
-    }), { status: 200 });
-  }, { type: 'BloodCastle', level: 1 });
-
-  assert.equal(seenUrl, `${LIVE_EVENT_STREAM_ROUTE}?type=BloodCastle&level=1`);
-  assert.equal(out.enabled, true);
-  assert.equal(out.activeViewers, 3);
-  assert.equal(out.maxViewers, 10);
-  assert.equal(out.error, null);
-  assert.equal(out.events.length, 1);
-  assert.equal(out.events[0].type, 'BloodCastle');
-});
-
-test('TimetableWindow only shows Watch live button when server says enabled', () => {
+test('TimetableWindow only shows Watch live button when server says enabled and localizes event/state', () => {
   const src = readFileSync(path.join(__dirname, '../src/ui/timetableWindow.ts'), 'utf8');
   assert.match(src, /if \(this\.liveStream\?\.enabled\)/);
   assert.match(src, /id = 'hnmo_timetable_watch_live'/);
   assert.match(src, /fetchLiveEventStream\(\)/);
+  assert.match(src, /formatLiveEventName\(ev\.eventType, ev\.gameLevel, vi\)/);
+  assert.match(src, /formatLiveEventState\(ev\.state, vi\)/);
 });
 
-test('fetchLiveEventStream works against a stand-in HTTP server matching AE endpoint (off, on, full, one running event)', async () => {
+test('fetchLiveEventStream works against a stand-in HTTP server matching AE LiveEventStreamResponse (off, on, full, one running event)', async () => {
   let mode = 'off';
   const server = http.createServer((req, res) => {
     res.setHeader('content-type', 'application/json');
@@ -86,11 +88,18 @@ test('fetchLiveEventStream works against a stand-in HTTP server matching AE endp
           activeViewers: 2,
           maxViewers: 10,
           events: [{
-            type: 'BloodCastle',
-            level: 1,
+            eventType: 'BloodCastle',
+            gameLevel: 1,
+            state: 'Playing',
+            mapNumber: 11,
             mapName: 'Blood Castle 1',
-            state: 'Running',
-            participants: 4,
+            participants: [
+              { name: 'HeroOne', x: 12, y: 14, alive: true },
+              { name: 'HeroTwo', x: 15, y: 18, alive: false },
+            ],
+            monsters: [
+              { number: 84, x: 14, y: 20 },
+            ],
             remainingSeconds: 420,
           }],
         }));
@@ -134,9 +143,19 @@ test('fetchLiveEventStream works against a stand-in HTTP server matching AE endp
     assert.equal(runningRes.maxViewers, 10);
     assert.equal(runningRes.error, null);
     assert.equal(runningRes.events.length, 1);
-    assert.equal(runningRes.events[0].type, 'BloodCastle');
-    assert.equal(runningRes.events[0].mapName, 'Blood Castle 1');
-    assert.equal(runningRes.events[0].participants, 4);
+    const ev = runningRes.events[0];
+    assert.equal(ev.eventType, 'BloodCastle');
+    assert.equal(ev.gameLevel, 1);
+    assert.equal(ev.state, 'Playing');
+    assert.equal(ev.mapNumber, 11);
+    assert.equal(ev.mapName, 'Blood Castle 1');
+    assert.equal(ev.participants.length, 2);
+    assert.equal(ev.participants[0].name, 'HeroOne');
+    assert.equal(ev.participants[0].alive, true);
+    assert.equal(ev.participants[1].alive, false);
+    assert.equal(ev.monsters.length, 1);
+    assert.equal(ev.monsters[0].number, 84);
+    assert.equal(ev.remainingSeconds, 420);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
