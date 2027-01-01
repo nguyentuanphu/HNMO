@@ -155,9 +155,10 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
                     .ConfigureAwait(false);
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or HttpRequestException or TaskCanceledException)
+        catch (Exception ex)
         {
-            this._logger.LogDebug(ex, "Custom modules refresh skipped.");
+            // Nothing of an optional pack may end this service: an error which leaves it would stop the whole season.
+            this._logger.LogWarning(ex, "Custom modules refresh skipped.");
         }
     }
 
