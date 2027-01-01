@@ -448,6 +448,7 @@ public sealed class EngagementPlugIn :
     {
         var hostEnabled = this.ReadHostFlag("dailyQuests", "hostEnabled", defaultValue: false);
         var seasonKey = SanitizeSeasonKey(this.ReadHostString("dailyQuests", "seasonKey"));
+        var durationDays = Math.Clamp(this.ReadHostInt("dailyQuests", "durationDays", 30), 7, 180);
         var quests = new List<DailyQuestDefinition>
         {
             new("dq_kills", "Hunt 50 Monsters", "Săn 50 Quái vật", DailyQuestObjectiveKind.MonsterKills, 50, 25),
@@ -464,6 +465,7 @@ public sealed class EngagementPlugIn :
             HostEnabled = hostEnabled,
             Realm = realm,
             SeasonKey = seasonKey,
+            DurationDays = durationDays,
             Quests = quests,
             Milestones =
             [
