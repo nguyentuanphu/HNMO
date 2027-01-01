@@ -42,7 +42,7 @@
 .s6-divider {
 	position: absolute;
 	left: 14px;
-	top: 41px;
+	top: 43px;
 	width: 162px;
 	height: 6px;
 	decorator: image(shop-s6-divider);
@@ -62,13 +62,13 @@
 #title {
 	position: absolute;
 	left: 24px;
-	top: 11px;
+	top: 9px;
 	width: calc(142px * var(--root-scale));
 	margin-left: calc(71px - 71px * var(--root-scale));
 	overflow: hidden;
 	text-align: center;
 	transform-origin: center top;
-	font-size: calc(14.5px * var(--root-scale));
+	font-size: calc(13px * var(--root-scale));
 	color: #ffffff;
 	font-weight: bold;
 	font-effect: outline(1px #000000);
@@ -77,13 +77,13 @@
 #tax_rate {
 	position: absolute;
 	left: 12px;
-	top: 30px;
+	top: 32px;
 	width: calc(166px * var(--root-scale));
 	margin-left: calc(83px - 83px * var(--root-scale));
 	overflow: hidden;
 	text-align: center;
 	transform-origin: center top;
-	font-size: calc(9.5px * var(--root-scale));
+	font-size: calc(8.6px * var(--root-scale));
 	color: #d6ecff;
 	font-weight: bold;
 	font-effect: outline(1px #000000);
