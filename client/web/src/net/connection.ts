@@ -188,12 +188,6 @@ export class Connection {
     this.closed = true;
     this.closedByGame = true;
     clearInterval(this.linkTimer);
-    if (this.socket) {
-      this.socket.onopen = null;
-      this.socket.onerror = null;
-      this.socket.onmessage = null;
-      this.socket.onclose = null;
-      this.socket.close();
-    }
+    this.socket?.close();
   }
 }

@@ -978,7 +978,6 @@ window.addEventListener('pointermove', (event) => {
 });
 ui.canvas.addEventListener('wheel', (event) => {
   event.preventDefault();
-  if (cameraLocked) return;
   const factor = wheelZoomFactor({ deltaY: event.deltaY, deltaMode: event.deltaMode, ctrlKey: event.ctrlKey, pageHeight: window.innerHeight });
   if (factor === 1 || !Number.isFinite(factor)) return;
   view.distance = THREE.MathUtils.clamp(view.distance * factor, CAMERA.minDistance, CAMERA.maxDistance);
@@ -992,7 +991,6 @@ ui.canvas.addEventListener('gesturestart', (event) => {
 });
 ui.canvas.addEventListener('gesturechange', (event) => {
   event.preventDefault();
-  if (cameraLocked) return;
   const scale = (event as Event & { scale?: number }).scale;
   if (typeof scale === 'number' && Number.isFinite(scale) && scale > 0 && lastGestureScale > 0) {
     view.distance = THREE.MathUtils.clamp(view.distance * (lastGestureScale / scale), CAMERA.minDistance, CAMERA.maxDistance);
