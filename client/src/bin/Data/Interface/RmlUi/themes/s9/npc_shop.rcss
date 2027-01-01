@@ -24,6 +24,16 @@
 	decorator: image(shop-s9-scrim);
 	pointer-events: none;
 }
+#panel.s9-frame .s9-shop-blank-scrim {
+	position: absolute;
+	left: 20px;
+	top: 518px;
+	width: 286px;
+	height: 48px;
+	decorator: image(shop-s9-scrim);
+	pointer-events: none;
+}
+#panel.s9-frame .s9-shop-blank-scrim.hidden { display: none; }
 #panel.s9-frame .s9-frame-overlay {
 	position: absolute;
 	left: 0;

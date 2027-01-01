@@ -272,6 +272,11 @@ std::string CaptionFromHint(std::string hint)
             hint.front() -= 'a' - 'A';
         break;
     }
+    // "Warehouse Lock/Unlock" / "Khóa/Mở khóa kho": inside the Vault, the button stays on one line.
+    if (hint == "Warehouse Lock/Unlock")
+        hint = "Lock/Unlock";
+    else if (hint == "Kh\xC3\xB3" "a/M\xE1\xBB\x9F kh\xC3\xB3" "a kho")
+        hint = "Kh\xC3\xB3" "a/M\xE1\xBB\x9F kh\xC3\xB3" "a";
     std::string escaped;
     for (const char c : hint)
         escaped += c == '<' ? "&lt;" : c == '>' ? "&gt;" : c == '&' ? "&amp;" : std::string(1, c);
@@ -491,12 +496,18 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
     }
 
     const Unit unit{config->dp ? "dp" : "px", config->scale};
+    // A tooltip's box follows its text (RmlTooltip.cpp sets width from measured lines and leaves
+    // height auto), and RmlTooltip indexes #tooltip_panel's children directly against its lines.
+    const bool dynamicBox = (documentName == "tooltip.rml");
     frame->SetClass("s9-frame", true);
     frame->SetClass("s9w-" + documentName.substr(0, documentName.find('.')), true);
     // Its text no longer takes the native size ([S9Static] "*="): it is drawn at the frame's scale.
     frame->SetClass("s9-canvas-text", ThemeValue("S9Static " + documentName, "*").has_value());
-    frame->SetProperty("width", Length(rootRect->width, unit));
-    frame->SetProperty("height", Length(rootRect->height, unit));
+    if (!dynamicBox)
+    {
+        frame->SetProperty("width", Length(rootRect->width, unit));
+        frame->SetProperty("height", Length(rootRect->height, unit));
+    }
 
     // The anchors, and which of them are buttons: a sprite with "up" and "over"/"down" frames.
     struct Anchor
@@ -807,13 +818,16 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
             const Rml::StyleSheetContainer* own = document->GetStyleSheetContainer();
             document->SetStyleSheetContainer(own != nullptr ? own->CombineStyleSheetContainer(*art) : art);
         }
-        Rml::Element* first = frame->GetFirstChild();
-        for (size_t i = 0; i < backgroundCount; ++i)
+        if (!dynamicBox)
         {
-            Rml::ElementPtr piece = document->CreateElement("div");
-            piece->SetClassNames("s9-art s9art-" + std::to_string(i));
-            SetBox(piece.get(), pieces[i].rect, rootRect->x, rootRect->y, unit, true);
-            frame->InsertBefore(std::move(piece), first);
+            Rml::Element* first = frame->GetFirstChild();
+            for (size_t i = 0; i < backgroundCount; ++i)
+            {
+                Rml::ElementPtr piece = document->CreateElement("div");
+                piece->SetClassNames("s9-art s9art-" + std::to_string(i));
+                SetBox(piece.get(), pieces[i].rect, rootRect->x, rootRect->y, unit, true);
+                frame->InsertBefore(std::move(piece), first);
+            }
         }
     }
 

@@ -43,6 +43,16 @@ body #panel.s9-frame { --item-cell: 29px; }
 	filter: brightness(0.55);
 	pointer-events: none;
 }
+.s9-bag-bottom-scrim {
+	position: absolute;
+	left: 14px;
+	top: 576px;
+	width: 299px;
+	height: 48px;
+	decorator: image(inv-s9-scrim);
+	filter: brightness(0.75);
+	pointer-events: none;
+}
 .s9-frame-overlay {
 	position: absolute;
 	left: 0;
