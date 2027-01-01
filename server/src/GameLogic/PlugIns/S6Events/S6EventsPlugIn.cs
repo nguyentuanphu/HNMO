@@ -1928,19 +1928,9 @@ public sealed class S6EventsPlugIn :
                     }
                 }
 
-                if (!await S6EventsEngine.TryDeliverGoodsAsync(player, reward).ConfigureAwait(false))
-                {
-                    if (rowId != Guid.Empty)
-                    {
-                        deferredByBagOrZen?.Add(rowId);
-                    }
-
-                    return false;
-                }
-
                 if (!coinsSettled && hasGoods)
                 {
-                    // Hand the goods over now and leave only the coins waiting in a row of their own with the same CoinReference.
+                    // Queue the coins-only row before handing out goods so a failed queue leaves the original row open with nothing given.
                     var coinReference = string.IsNullOrWhiteSpace(reward.CoinReference) ? reward.RewardId : reward.CoinReference;
                     var coinOnlyId = EventRewardLedger.RewardIdFor(WaitingRewardKind, $"{coinReference}|coins", reward.LoginName, reward.CharacterName);
                     var coinOnly = new S6EventsOwedReward
@@ -1967,6 +1957,16 @@ public sealed class S6EventsPlugIn :
                     {
                         return false;
                     }
+                }
+
+                if (!await S6EventsEngine.TryDeliverGoodsAsync(player, reward).ConfigureAwait(false))
+                {
+                    if (rowId != Guid.Empty)
+                    {
+                        deferredByBagOrZen?.Add(rowId);
+                    }
+
+                    return false;
                 }
 
                 return true;
