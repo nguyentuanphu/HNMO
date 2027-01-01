@@ -4,6 +4,8 @@
 
 #include "stdafx.h"
 #include "UI/Windows/MsgWin.h"
+#include "GameLogic/Login/BanNoticeStore.h"
+#include "Core/Utilities/StringUtils.h"
 #include "Core/Input/Input.h"
 #include "UI/Core/SceneUICoordinator.h"
 #include "UI/Windows/ServerSelWin.h"
@@ -335,11 +337,35 @@ void CMsgWin::PopUp(int nMsgCode, wchar_t* pszMsg)
         break;
     case RECEIVE_LOG_IN_FAIL_ID_BLOCK:
     case MESSAGE_DELETE_CHARACTER_ID_BLOCK:
-        lpszMsg = I18N::Game::ThisAccountIsBlocked;
+    {
+        static std::wstring s_banNoticeBlock;
+        if (auto customBan = GameLogic::Login::BanNoticeStore::Instance().ConsumeLatestUtf8();
+            customBan.has_value() && !customBan->empty())
+        {
+            s_banNoticeBlock = StringUtils::NarrowToWide(*customBan);
+            lpszMsg = s_banNoticeBlock.c_str();
+        }
+        else
+        {
+            lpszMsg = I18N::Game::ThisAccountIsBlocked;
+        }
         break;
+    }
     case RECEIVE_LOG_IN_FAIL_ID_BLOCK_TEMPORARY:
-        lpszMsg = I18N::Game::AccountIsBlockedForSomeTime;
+    {
+        static std::wstring s_banNoticeTemp;
+        if (auto customBan = GameLogic::Login::BanNoticeStore::Instance().ConsumeLatestUtf8();
+            customBan.has_value() && !customBan->empty())
+        {
+            s_banNoticeTemp = StringUtils::NarrowToWide(*customBan);
+            lpszMsg = s_banNoticeTemp.c_str();
+        }
+        else
+        {
+            lpszMsg = I18N::Game::AccountIsBlockedForSomeTime;
+        }
         break;
+    }
     case RECEIVE_LOG_IN_FAIL_CONNECT:
         lpszMsg = I18N::Game::LoginServerBusy;
         break;
