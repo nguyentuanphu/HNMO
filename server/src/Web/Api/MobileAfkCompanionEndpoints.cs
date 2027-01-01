@@ -74,6 +74,17 @@ public static class MobileAfkCompanionEndpoints
             .AllowAnonymous()
             .DisableAntiforgery();
 
+        endpoints.MapGet("/portal/afk-companion/loot-filters", HandleGetLootFiltersAsync)
+            .AllowAnonymous();
+
+        endpoints.MapPost("/portal/afk-companion/loot-filters", HandleSaveLootFilterAsync)
+            .AllowAnonymous()
+            .DisableAntiforgery();
+
+        endpoints.MapDelete("/portal/afk-companion/loot-filters", HandleDeleteLootFilterAsync)
+            .AllowAnonymous()
+            .DisableAntiforgery();
+
         return endpoints;
     }
 
@@ -140,6 +151,76 @@ public static class MobileAfkCompanionEndpoints
         return Results.Json(
             outcome.ErrorPayload ?? new AfkCompanionErrorDto { Error = "invalid_request" },
             statusCode: outcome.StatusCode);
+    }
+
+    /// <summary>Handles <c>GET /portal/afk-companion/loot-filters</c>.</summary>
+    public static async Task<IResult> HandleGetLootFiltersAsync(
+        HttpContext httpContext,
+        MobileAfkCompanionService service,
+        string? realm = null,
+        string? character = null)
+    {
+        httpContext.Response.Headers.CacheControl = "no-store";
+
+        if (!TryGetAuthenticatedPlayer(httpContext, out var accountKey, out var claimCharacter))
+        {
+            return Results.Json(new AfkCompanionErrorDto { Error = "unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
+        }
+
+        var outcome = await service.GetLootFiltersAsync(realm, accountKey, claimCharacter, character, httpContext.RequestAborted).ConfigureAwait(false);
+        return outcome.StatusCode == StatusCodes.Status200OK && outcome.LootFiltersPayload is not null
+            ? Results.Json(outcome.LootFiltersPayload, statusCode: StatusCodes.Status200OK)
+            : Results.Json(outcome.ErrorPayload ?? new AfkCompanionErrorDto { Error = "unavailable" }, statusCode: outcome.StatusCode);
+    }
+
+    /// <summary>Handles <c>POST /portal/afk-companion/loot-filters</c>.</summary>
+    public static async Task<IResult> HandleSaveLootFilterAsync(
+        HttpContext httpContext,
+        MobileAfkCompanionService service,
+        AfkSaveLootFilterRequestDto? request)
+    {
+        httpContext.Response.Headers.CacheControl = "no-store";
+
+        if (!IsSameOriginRequest(httpContext.Request))
+        {
+            return Results.Json(new AfkCompanionErrorDto { Error = "csrf_rejected" }, statusCode: StatusCodes.Status403Forbidden);
+        }
+
+        if (!TryGetAuthenticatedPlayer(httpContext, out var accountKey, out var claimCharacter))
+        {
+            return Results.Json(new AfkCompanionErrorDto { Error = "unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
+        }
+
+        var outcome = await service.SaveLootFilterAsync(accountKey, claimCharacter, request, httpContext.RequestAborted).ConfigureAwait(false);
+        return outcome.StatusCode == StatusCodes.Status200OK && outcome.LootFiltersPayload is not null
+            ? Results.Json(outcome.LootFiltersPayload, statusCode: StatusCodes.Status200OK)
+            : Results.Json(outcome.ErrorPayload ?? new AfkCompanionErrorDto { Error = "invalid_request" }, statusCode: outcome.StatusCode);
+    }
+
+    /// <summary>Handles <c>DELETE /portal/afk-companion/loot-filters</c>.</summary>
+    public static async Task<IResult> HandleDeleteLootFilterAsync(
+        HttpContext httpContext,
+        MobileAfkCompanionService service,
+        string? realm = null,
+        string? character = null,
+        string? name = null)
+    {
+        httpContext.Response.Headers.CacheControl = "no-store";
+
+        if (!IsSameOriginRequest(httpContext.Request))
+        {
+            return Results.Json(new AfkCompanionErrorDto { Error = "csrf_rejected" }, statusCode: StatusCodes.Status403Forbidden);
+        }
+
+        if (!TryGetAuthenticatedPlayer(httpContext, out var accountKey, out var claimCharacter))
+        {
+            return Results.Json(new AfkCompanionErrorDto { Error = "unauthorized" }, statusCode: StatusCodes.Status401Unauthorized);
+        }
+
+        var outcome = await service.DeleteLootFilterAsync(realm, accountKey, claimCharacter, character, name, httpContext.RequestAborted).ConfigureAwait(false);
+        return outcome.StatusCode == StatusCodes.Status200OK && outcome.LootFiltersPayload is not null
+            ? Results.Json(outcome.LootFiltersPayload, statusCode: StatusCodes.Status200OK)
+            : Results.Json(outcome.ErrorPayload ?? new AfkCompanionErrorDto { Error = "invalid_request" }, statusCode: outcome.StatusCode);
     }
 
     private static bool IsSameOriginRequest(HttpRequest request)
@@ -236,6 +317,18 @@ public interface IAfkCompanionProvider
 
     /// <summary>Gets the active <see cref="AutoPlayHostPolicy"/> for <paramref name="realmKey"/>.</summary>
     AutoPlayHostPolicy GetHostPolicy(string realmKey);
+
+    /// <summary>Loads the saved loot filters for an owned character, or <see langword="null"/> if not found.</summary>
+    ValueTask<CharacterSavedLootFilters?> GetSavedLootFiltersAsync(string realmKey, string accountKey, string? characterName, CancellationToken cancellationToken = default)
+        => ValueTask.FromResult<CharacterSavedLootFilters?>(null);
+
+    /// <summary>Saves or updates a named loot filter for an owned character.</summary>
+    ValueTask<SavedLootFilterMutationResult> SaveLootFilterAsync(string realmKey, string accountKey, string? characterName, string name, SavedLootFilterFields fields, CancellationToken cancellationToken = default)
+        => ValueTask.FromResult(SavedLootFilterMutationResult.Fail("character_not_found", new CharacterSavedLootFilters()));
+
+    /// <summary>Deletes a named loot filter for an owned character.</summary>
+    ValueTask<SavedLootFilterMutationResult> DeleteLootFilterAsync(string realmKey, string accountKey, string? characterName, string name, CancellationToken cancellationToken = default)
+        => ValueTask.FromResult(SavedLootFilterMutationResult.Fail("character_not_found", new CharacterSavedLootFilters()));
 }
 
 /// <summary>Live <see cref="GameServer"/> implementation of <see cref="IAfkCompanionProvider"/>.</summary>
@@ -335,6 +428,7 @@ public sealed class GameServerAfkCompanionProvider(IDictionary<int, IGameServer>
             })
             .ToList();
 
+        var savedFilters = SavedLootFilterStore.Load(selected.Id);
         return new AfkCharacterSnapshot
         {
             AccountKey = accountKey,
@@ -356,8 +450,8 @@ public sealed class GameServerAfkCompanionProvider(IDictionary<int, IGameServer>
             FreeBagSlots = freeSlots,
             AutoPlayEnabled = (attrs?[Stats.IsMuHelperActive] ?? 0) > 0 || match is OfflinePlayer,
             OffLevelEnabled = match is OfflinePlayer,
-            ActiveLootFilter = string.Empty,
-            SavedLootFilters = [],
+            ActiveLootFilter = savedFilters.ActiveFilter,
+            SavedLootFilters = savedFilters.Filters.Select(f => f.Name).ToList(),
             Summary = new AfkCompanionSummaryDto
             {
                 DurationSeconds = durationSeconds,
@@ -377,14 +471,54 @@ public sealed class GameServerAfkCompanionProvider(IDictionary<int, IGameServer>
             return new AfkQuickActionExecution(false, "character_offline", false);
         }
 
-        return await ExecutePlayerActionAsync(gs.Context.OfflinePlayerManager, match, accountKey, action).ConfigureAwait(false);
+        var muCfg = gs.Context.FeaturePlugIns.GetPlugIn<MuHelperFeaturePlugIn>()?.Configuration;
+        return await ExecutePlayerActionAsync(gs.Context.OfflinePlayerManager, match, accountKey, action, lootFilterPreset, muCfg).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<CharacterSavedLootFilters?> GetSavedLootFiltersAsync(string realmKey, string accountKey, string? characterName, CancellationToken cancellationToken = default)
+    {
+        var (_, match) = await this.FindOwnPlayerAsync(realmKey, accountKey, characterName).ConfigureAwait(false);
+        if (match?.SelectedCharacter is not { } selected)
+        {
+            return null;
+        }
+
+        return SavedLootFilterStore.Load(selected.Id);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<SavedLootFilterMutationResult> SaveLootFilterAsync(string realmKey, string accountKey, string? characterName, string name, SavedLootFilterFields fields, CancellationToken cancellationToken = default)
+    {
+        var (_, match) = await this.FindOwnPlayerAsync(realmKey, accountKey, characterName).ConfigureAwait(false);
+        if (match?.SelectedCharacter is not { } selected)
+        {
+            return SavedLootFilterMutationResult.Fail("character_not_found", new CharacterSavedLootFilters());
+        }
+
+        return SavedLootFilterStore.SaveFilter(selected.Id, name, fields);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<SavedLootFilterMutationResult> DeleteLootFilterAsync(string realmKey, string accountKey, string? characterName, string name, CancellationToken cancellationToken = default)
+    {
+        var (_, match) = await this.FindOwnPlayerAsync(realmKey, accountKey, characterName).ConfigureAwait(false);
+        if (match?.SelectedCharacter is not { } selected)
+        {
+            return SavedLootFilterMutationResult.Fail("character_not_found", new CharacterSavedLootFilters());
+        }
+
+        return SavedLootFilterStore.DeleteFilter(selected.Id, name);
     }
 
     internal static async ValueTask<AfkQuickActionExecution> ExecutePlayerActionAsync(
         OfflinePlayerManager offlinePlayerManager,
         Player match,
         string accountKey,
-        string action)
+        string action,
+        string? lootFilterPreset = null,
+        MuHelperConfiguration? muHelperConfig = null,
+        string? lootFilterStatePath = null)
     {
         // ToggleOffLevel runs OUTSIDE RunPersistenceExclusiveAsync because stopping an offline session waits
         // for OfflinePlayerMuHelper's loop, which itself acquires RunPersistenceExclusiveAsync for each tick.
@@ -441,6 +575,32 @@ public sealed class GameServerAfkCompanionProvider(IDictionary<int, IGameServer>
 
                 var started = await match.MuHelper.TryStartAsync().ConfigureAwait(false);
                 result = new AfkQuickActionExecution(started, started ? "started_autoplay" : "autoplay_start_refused", started);
+                return;
+            }
+
+            if (string.Equals(action, "SwitchLootFilter", StringComparison.OrdinalIgnoreCase))
+            {
+                if (match.SelectedCharacter is not { } selected)
+                {
+                    result = new AfkQuickActionExecution(false, "character_not_found", false);
+                    return;
+                }
+
+                var activated = SavedLootFilterStore.SetActiveFilter(selected.Id, lootFilterPreset, lootFilterStatePath);
+                if (!activated.Ok || activated.Preset is null)
+                {
+                    result = new AfkQuickActionExecution(false, "invalid_loot_filter_preset", false);
+                    return;
+                }
+
+                var updatedBlob = MuHelperBlobCodec.ApplyLootFields(selected.MuHelperConfiguration, activated.Preset.ToFields());
+                if (muHelperConfig is not null)
+                {
+                    updatedBlob = MuHelperBlobCodec.SanitizeBlob(updatedBlob, muHelperConfig, vipLevel: 0, vipFeatureAllowed: true);
+                }
+
+                selected.MuHelperConfiguration = updatedBlob;
+                result = new AfkQuickActionExecution(true, "loot_filter_switched", true);
             }
         }).ConfigureAwait(false);
 
@@ -714,6 +874,135 @@ public sealed class MobileAfkCompanionService
         });
     }
 
+    /// <summary>Gets saved loot filters for the authenticated player's own character.</summary>
+    public async ValueTask<AfkCompanionOutcome> GetLootFiltersAsync(
+        string? realmKey,
+        string accountKey,
+        string? claimCharacter,
+        string? requestedCharacter,
+        CancellationToken cancellationToken = default)
+    {
+        if (!this._isFeatureEnabled())
+        {
+            return AfkCompanionOutcome.Error(StatusCodes.Status403Forbidden, "feature_disabled", MobileAfkCompanionEndpoints.FeatureSwitchKey);
+        }
+
+        if (!string.IsNullOrWhiteSpace(claimCharacter)
+            && !string.IsNullOrWhiteSpace(requestedCharacter)
+            && !string.Equals(claimCharacter.Trim(), requestedCharacter.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return AfkCompanionOutcome.Error(StatusCodes.Status403Forbidden, "forbidden_other_character");
+        }
+
+        var normalizedRealm = string.IsNullOrWhiteSpace(realmKey) ? "s6" : realmKey.Trim().ToLowerInvariant();
+        var targetCharacter = string.IsNullOrWhiteSpace(requestedCharacter) ? claimCharacter : requestedCharacter.Trim();
+        var state = await this._provider.GetSavedLootFiltersAsync(normalizedRealm, accountKey, targetCharacter, cancellationToken).ConfigureAwait(false);
+        if (state is null)
+        {
+            return AfkCompanionOutcome.Error(StatusCodes.Status404NotFound, "character_not_found");
+        }
+
+        return AfkCompanionOutcome.OkLootFilters(ToLootFiltersDto(state));
+    }
+
+    /// <summary>Saves or updates a named loot filter for the authenticated player's own character.</summary>
+    public async ValueTask<AfkCompanionOutcome> SaveLootFilterAsync(
+        string accountKey,
+        string? claimCharacter,
+        AfkSaveLootFilterRequestDto? request,
+        CancellationToken cancellationToken = default)
+    {
+        if (!this._isFeatureEnabled())
+        {
+            return AfkCompanionOutcome.Error(StatusCodes.Status403Forbidden, "feature_disabled", MobileAfkCompanionEndpoints.FeatureSwitchKey);
+        }
+
+        if (!this.TryConsumeRateLimit(accountKey))
+        {
+            return AfkCompanionOutcome.Error(StatusCodes.Status429TooManyRequests, "rate_limited");
+        }
+
+        if (request is null)
+        {
+            return AfkCompanionOutcome.Error(StatusCodes.Status400BadRequest, "invalid_request");
+        }
+
+        if (!string.IsNullOrWhiteSpace(claimCharacter)
+            && !string.IsNullOrWhiteSpace(request.CharacterName)
+            && !string.Equals(claimCharacter.Trim(), request.CharacterName.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return AfkCompanionOutcome.Error(StatusCodes.Status403Forbidden, "forbidden_other_character");
+        }
+
+        var normalizedRealm = string.IsNullOrWhiteSpace(request.Realm) ? "s6" : request.Realm.Trim().ToLowerInvariant();
+        var targetCharacter = string.IsNullOrWhiteSpace(request.CharacterName) ? claimCharacter : request.CharacterName.Trim();
+        var fields = new SavedLootFilterFields(
+            request.ObtainRange,
+            request.PickAllItems,
+            request.PickSelectItems,
+            request.PickJewel,
+            request.PickAncient,
+            request.PickExcellent,
+            request.PickZen,
+            request.PickExtraItems,
+            request.ExtraItemNames ?? []);
+
+        var res = await this._provider.SaveLootFilterAsync(normalizedRealm, accountKey, targetCharacter, request.Name, fields, cancellationToken).ConfigureAwait(false);
+        if (!res.Ok)
+        {
+            var code = res.ErrorCode == "character_not_found" ? StatusCodes.Status404NotFound : StatusCodes.Status400BadRequest;
+            return AfkCompanionOutcome.Error(code, res.ErrorCode);
+        }
+
+        return AfkCompanionOutcome.OkLootFilters(ToLootFiltersDto(res.State));
+    }
+
+    /// <summary>Deletes a named loot filter for the authenticated player's own character.</summary>
+    public async ValueTask<AfkCompanionOutcome> DeleteLootFilterAsync(
+        string? realmKey,
+        string accountKey,
+        string? claimCharacter,
+        string? requestedCharacter,
+        string? name,
+        CancellationToken cancellationToken = default)
+    {
+        if (!this._isFeatureEnabled())
+        {
+            return AfkCompanionOutcome.Error(StatusCodes.Status403Forbidden, "feature_disabled", MobileAfkCompanionEndpoints.FeatureSwitchKey);
+        }
+
+        if (!this.TryConsumeRateLimit(accountKey))
+        {
+            return AfkCompanionOutcome.Error(StatusCodes.Status429TooManyRequests, "rate_limited");
+        }
+
+        if (!string.IsNullOrWhiteSpace(claimCharacter)
+            && !string.IsNullOrWhiteSpace(requestedCharacter)
+            && !string.Equals(claimCharacter.Trim(), requestedCharacter.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return AfkCompanionOutcome.Error(StatusCodes.Status403Forbidden, "forbidden_other_character");
+        }
+
+        var normalizedRealm = string.IsNullOrWhiteSpace(realmKey) ? "s6" : realmKey.Trim().ToLowerInvariant();
+        var targetCharacter = string.IsNullOrWhiteSpace(requestedCharacter) ? claimCharacter : requestedCharacter.Trim();
+        var res = await this._provider.DeleteLootFilterAsync(normalizedRealm, accountKey, targetCharacter, name ?? string.Empty, cancellationToken).ConfigureAwait(false);
+        if (!res.Ok)
+        {
+            var code = res.ErrorCode is "character_not_found" or "filter_not_found" ? StatusCodes.Status404NotFound : StatusCodes.Status400BadRequest;
+            return AfkCompanionOutcome.Error(code, res.ErrorCode);
+        }
+
+        return AfkCompanionOutcome.OkLootFilters(ToLootFiltersDto(res.State));
+    }
+
+    private static AfkLootFiltersDto ToLootFiltersDto(CharacterSavedLootFilters state) => new()
+    {
+        ActiveLootFilter = state.ActiveFilter,
+        Filters = state.Filters.ToList(),
+        MaxFilters = SavedLootFilterStore.MaxFiltersPerCharacter,
+        MaxNameLength = SavedLootFilterStore.MaxFilterNameLength,
+    };
+
     private static AfkLootFeedItemDto SanitizeLootItem(AfkLootFeedItemDto item) => new()
     {
         ItemName = WebUtility.HtmlEncode(item.ItemName),
@@ -759,6 +1048,9 @@ public sealed class AfkCompanionOutcome
     /// <summary>Gets or sets action payload.</summary>
     public AfkQuickActionResultDto? ActionPayload { get; init; }
 
+    /// <summary>Gets or sets loot filters payload.</summary>
+    public AfkLootFiltersDto? LootFiltersPayload { get; init; }
+
     /// <summary>Gets or sets error payload.</summary>
     public AfkCompanionErrorDto? ErrorPayload { get; init; }
 
@@ -767,6 +1059,9 @@ public sealed class AfkCompanionOutcome
 
     /// <summary>Creates a 200 OK action outcome.</summary>
     public static AfkCompanionOutcome OkAction(AfkQuickActionResultDto payload) => new() { StatusCode = StatusCodes.Status200OK, ActionPayload = payload };
+
+    /// <summary>Creates a 200 OK loot filters outcome.</summary>
+    public static AfkCompanionOutcome OkLootFilters(AfkLootFiltersDto payload) => new() { StatusCode = StatusCodes.Status200OK, LootFiltersPayload = payload };
 
     /// <summary>Creates an error outcome.</summary>
     public static AfkCompanionOutcome Error(int statusCode, string error, string? feature = null) => new()
@@ -1006,4 +1301,76 @@ public sealed class AfkQuickActionResultDto
     /// <summary>Gets or sets status message.</summary>
     [JsonPropertyName("message")]
     public string Message { get; set; } = string.Empty;
+}
+
+/// <summary>Response DTO for saved loot filters endpoints.</summary>
+public sealed class AfkLootFiltersDto
+{
+    /// <summary>Gets or sets active loot filter preset name.</summary>
+    [JsonPropertyName("activeLootFilter")]
+    public string ActiveLootFilter { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets saved loot filter presets.</summary>
+    [JsonPropertyName("filters")]
+    public List<SavedLootFilterPreset> Filters { get; set; } = [];
+
+    /// <summary>Gets or sets maximum saved filters per character.</summary>
+    [JsonPropertyName("maxFilters")]
+    public int MaxFilters { get; set; } = SavedLootFilterStore.MaxFiltersPerCharacter;
+
+    /// <summary>Gets or sets maximum filter name length.</summary>
+    [JsonPropertyName("maxNameLength")]
+    public int MaxNameLength { get; set; } = SavedLootFilterStore.MaxFilterNameLength;
+}
+
+/// <summary>Request DTO to save or update a named loot filter.</summary>
+public sealed class AfkSaveLootFilterRequestDto
+{
+    /// <summary>Gets or sets realm key.</summary>
+    [JsonPropertyName("realm")]
+    public string? Realm { get; set; }
+
+    /// <summary>Gets or sets character name.</summary>
+    [JsonPropertyName("characterName")]
+    public string? CharacterName { get; set; }
+
+    /// <summary>Gets or sets filter name.</summary>
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets pickup radius (0..8).</summary>
+    [JsonPropertyName("obtainRange")]
+    public int ObtainRange { get; set; } = 8;
+
+    /// <summary>Gets or sets a value indicating whether to pick all items.</summary>
+    [JsonPropertyName("pickAllItems")]
+    public bool PickAllItems { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether to pick selected item types.</summary>
+    [JsonPropertyName("pickSelectItems")]
+    public bool PickSelectItems { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether to pick jewels.</summary>
+    [JsonPropertyName("pickJewel")]
+    public bool PickJewel { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether to pick ancient items.</summary>
+    [JsonPropertyName("pickAncient")]
+    public bool PickAncient { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether to pick excellent items.</summary>
+    [JsonPropertyName("pickExcellent")]
+    public bool PickExcellent { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether to pick Zen.</summary>
+    [JsonPropertyName("pickZen")]
+    public bool PickZen { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether to pick extra named items.</summary>
+    [JsonPropertyName("pickExtraItems")]
+    public bool PickExtraItems { get; set; }
+
+    /// <summary>Gets or sets extra item names (up to 12).</summary>
+    [JsonPropertyName("extraItemNames")]
+    public List<string>? ExtraItemNames { get; set; }
 }
