@@ -40,6 +40,13 @@ public sealed class SeasonNineSystemsPlugIn :
 
     private MuunCompanion? _muuns;
 
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<IGameContext, CashShopBroadcastState> _lastBroadcastCashShop = new();
+
+    private sealed class CashShopBroadcastState
+    {
+        public bool? LastCashShop { get; set; }
+    }
+
     /// <inheritdoc />
     public SeasonNineSystemsConfiguration? Configuration { get; set; }
 
@@ -103,7 +110,9 @@ public sealed class SeasonNineSystemsPlugIn :
     public static string BuildRealmClientStateJson(IGameContext gameContext, IReadOnlySet<string>? hidden, int vipLevel)
     {
         var windowsOff = HnmoWindowSwitches.Off(gameContext).Union(hidden?.Where(name => name != ClosedForPlayer.CashShop) ?? []).ToList();
-        var cashShop = CashShop.CashShopFeaturePlugIn.GetSettings(gameContext) is not null && hidden?.Contains(ClosedForPlayer.CashShop) != true;
+        var cashShop = CashShop.CashShopFeaturePlugIn.GetSettings(gameContext) is not null
+            && !Arena.ArenaRules.Active
+            && hidden?.Contains(ClosedForPlayer.CashShop) != true;
         var payments = BankTopUpPlugIn.IsOffered(gameContext.FeaturePlugIns.GetPlugIn<BankTopUpPlugIn>()?.Configuration);
         var muHelperPlugin = gameContext.FeaturePlugIns.GetPlugIn<MuHelper.MuHelperFeaturePlugIn>();
         var muHelperConfig = muHelperPlugin?.Configuration ?? new MuHelper.MuHelperConfiguration();
@@ -181,9 +190,22 @@ public sealed class SeasonNineSystemsPlugIn :
     {
         await this.ApplyMasterCapAsync(gameContext).ConfigureAwait(false);
 
+        var cashShopNow = CashShop.CashShopFeaturePlugIn.GetSettings(gameContext) is not null && !Arena.ArenaRules.Active;
+        var cashShopState = this._lastBroadcastCashShop.GetOrCreateValue(gameContext);
+        var cashShopChanged = cashShopState.LastCashShop is { } prev && prev != cashShopNow;
+        cashShopState.LastCashShop = cashShopNow;
+
         // The Muun bonuses follow the map, the level, the hour and the weekday; when the systems are off they go.
         foreach (var player in await gameContext.GetPlayersAsync().ConfigureAwait(false))
         {
+            if (cashShopChanged && player.SelectedCharacter is not null)
+            {
+                var hidden = await ClosedForPlayer.HiddenAsync(player).ConfigureAwait(false);
+                var vipLevel = UltimateAutoPlay.UltimateAutoPlayPlugIn.GetVipLevel(player);
+                var realmJson = BuildRealmClientStateJson(gameContext, hidden, vipLevel);
+                await player.InvokeViewPlugInAsync<Views.IHnmoSeasonNineClientViewPlugIn>(p => p.ShowSeasonNineClientStateAsync(realmJson)).ConfigureAwait(false);
+            }
+
             if (player.SelectedCharacter is not null && player.Attributes is not null)
             {
                 await this.Muuns.RefreshAsync(player).ConfigureAwait(false);
