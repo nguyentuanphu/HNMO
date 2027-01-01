@@ -184,12 +184,33 @@ else
             this.Character.CharacterSlot = freshFreeSlot.Value;
             this.PersistenceContext.InitializeNewCharacter(this.Character, validCharacterClass);
             this.InvokeCharacterCreatedPlugIns(this._gameConfiguration);
-            await this.OnValidSubmit.InvokeAsync().ConfigureAwait(true);
+            try
+            {
+                await this.OnValidSubmit.InvokeAsync().ConfigureAwait(true);
+            }
+            catch (Exception ex) when (IsCharacterSlotUniqueViolation(ex))
+            {
+                this._validationMessages.Add(nameField, string.Format(Resources.NoFreeCharacterSlot, this._gameConfiguration.MaximumCharactersPerAccount));
+                this._editContext.NotifyValidationStateChanged();
+            }
         }
         finally
         {
             slotGate.Release();
         }
+    }
+
+    private static bool IsCharacterSlotUniqueViolation(Exception ex)
+    {
+        for (var current = ex; current is not null; current = current.InnerException)
+        {
+            if (current.Message.Contains("ux_character_account_slot", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
