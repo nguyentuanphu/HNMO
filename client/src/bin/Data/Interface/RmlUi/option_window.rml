@@ -118,11 +118,9 @@
 
 	<div class="option-tab-panel" data-class-hidden="active_tab != 1">
 		<div class="option-section">{{section_quality_label}}</div>
-		<div class="option-row option-checkbox-row" data-event-click="option_toggle_enhanced_graphics">
+		<div class="option-row option-checkbox-row" data-class-checked="enhanced_graphics" data-event-click="option_toggle_enhanced_graphics">
 			<span class="option-row-label">{{enhanced_graphics_label}}</span>
-			<div class="checkbox-box" data-class-checked="enhanced_graphics">
-				<div class="checkbox-tick"></div>
-			</div>
+			<span class="option-dropdown-value">{{visual_profile_value_label}}</span>
 		</div>
 		<!-- The five Enhanced features, each with the player's tuning under it (OptionWindow.h's tuning
 		     rows; keep both themes in step): the label or chevron expands the sliders, only the
