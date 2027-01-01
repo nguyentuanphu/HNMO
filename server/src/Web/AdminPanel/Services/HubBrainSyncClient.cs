@@ -636,6 +636,148 @@ public sealed partial class HubBrainSyncClient
         }
     }
 
+    public const int MaxCustomTemplatesPerRealm = 50;
+
+    /// <summary>Sanitizes a host-supplied template display name into a safe lowercase slug.</summary>
+    public static string BuildTemplateSlug(string rawName)
+    {
+        if (string.IsNullOrWhiteSpace(rawName))
+        {
+            return "custom-template";
+        }
+
+        var sb = new System.Text.StringBuilder(40);
+        var lastDash = false;
+        foreach (var ch in rawName.Trim().ToLowerInvariant())
+        {
+            if ((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9'))
+            {
+                sb.Append(ch);
+                lastDash = false;
+            }
+            else if (!lastDash && sb.Length > 0)
+            {
+                sb.Append('-');
+                lastDash = true;
+            }
+
+            if (sb.Length >= 40)
+            {
+                break;
+            }
+        }
+
+        var slug = sb.ToString().Trim('-');
+        return string.IsNullOrEmpty(slug) ? "custom-template" : slug;
+    }
+
+    /// <summary>
+    /// Captures the host's current <see cref="GameConfiguration"/> rates and drop settings into a reusable
+    /// <see cref="HubPresetEntry"/> so it can be previewed, applied, and rolled back through the exact same pipeline.
+    /// </summary>
+    public static HubPresetEntry CaptureCurrentSettingsAsTemplate(
+        GameConfiguration config,
+        string name,
+        string realmKey)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        var normalizedRealm = NormalizeRealmKey(realmKey);
+        if (string.IsNullOrEmpty(normalizedRealm))
+        {
+            throw new ArgumentException("Realm key must be a known season.", nameof(realmKey));
+        }
+
+        var trimmedName = string.IsNullOrWhiteSpace(name) ? "Custom template" : name.Trim();
+        if (trimmedName.Length > 60)
+        {
+            trimmedName = trimmedName[..60];
+        }
+
+        var slug = BuildTemplateSlug(trimmedName);
+        var numeric = new Dictionary<string, double>(StringComparer.Ordinal)
+        {
+            ["rates.exp_multiplier"] = config.ExperienceRate,
+            ["rates.master_exp_multiplier"] = config.MasterExperienceRate,
+            ["rates.maximum_level"] = config.MaximumLevel,
+            ["rates.maximum_master_level"] = config.MaximumMasterLevel,
+            ["drops.excellent_item_drop_level_delta"] = config.ExcellentItemDropLevelDelta,
+            ["drops.excellent_drop_level_bonus"] = config.ExcellentDropLevelBonus,
+            ["drops.ancient_drop_level_bonus"] = config.AncientDropLevelBonus,
+            ["drops.item_drop_duration_seconds"] = (int)config.ItemDropDuration.TotalSeconds,
+            ["drops.money_drop_duration_seconds"] = (int)config.MoneyDropDuration.TotalSeconds,
+            ["drops.maximum_item_option_level_drop"] = config.MaximumItemOptionLevelDrop,
+        };
+        var bools = new Dictionary<string, bool>(StringComparer.Ordinal)
+        {
+            ["drops.should_drop_money"] = config.ShouldDropMoney,
+        };
+
+        return new HubPresetEntry(
+            PresetId: $"custom:{normalizedRealm}:{slug}",
+            Slug: slug,
+            TitleEn: trimmedName,
+            TitleVi: trimmedName,
+            DescriptionEn: "Saved from current server settings.",
+            DescriptionVi: "Đã lưu từ cài đặt hiện tại của server.",
+            Realm: normalizedRealm,
+            NumericPatch: numeric,
+            BoolPatch: bools,
+            UnknownOrInvalidKeys: []);
+    }
+
+    public static string GetCustomTemplatesFilePath(string directoryPath, string realmKey)
+        => Path.Combine(directoryPath, $"hub-custom-templates-{NormalizeRealmKey(realmKey)}.json");
+
+    public static IReadOnlyList<HubPresetEntry> LoadCustomTemplates(string directoryPath, string realmKey)
+    {
+        var path = GetCustomTemplatesFilePath(directoryPath, realmKey);
+        if (!File.Exists(path))
+        {
+            return [];
+        }
+
+        try
+        {
+            var list = JsonSerializer.Deserialize<List<HubPresetEntry>>(File.ReadAllText(path));
+            return list is null ? [] : list;
+        }
+        catch
+        {
+            return [];
+        }
+    }
+
+    public static IReadOnlyList<HubPresetEntry> SaveCustomTemplate(string directoryPath, HubPresetEntry template)
+    {
+        ArgumentNullException.ThrowIfNull(template);
+        Directory.CreateDirectory(directoryPath);
+        var normalizedRealm = NormalizeRealmKey(template.Realm);
+        var list = LoadCustomTemplates(directoryPath, normalizedRealm)
+            .Where(t => !string.Equals(t.Slug, template.Slug, StringComparison.Ordinal))
+            .ToList();
+        list.Insert(0, template);
+        if (list.Count > MaxCustomTemplatesPerRealm)
+        {
+            list = list.Take(MaxCustomTemplatesPerRealm).ToList();
+        }
+
+        var path = GetCustomTemplatesFilePath(directoryPath, normalizedRealm);
+        File.WriteAllText(path, JsonSerializer.Serialize(list));
+        return list;
+    }
+
+    public static IReadOnlyList<HubPresetEntry> DeleteCustomTemplate(string directoryPath, string realmKey, string slug)
+    {
+        var normalizedRealm = NormalizeRealmKey(realmKey);
+        var list = LoadCustomTemplates(directoryPath, normalizedRealm)
+            .Where(t => !string.Equals(t.Slug, slug, StringComparison.Ordinal))
+            .ToList();
+        var path = GetCustomTemplatesFilePath(directoryPath, normalizedRealm);
+        Directory.CreateDirectory(directoryPath);
+        File.WriteAllText(path, JsonSerializer.Serialize(list));
+        return list;
+    }
+
     private static bool ValidatePresetBounds(HubPresetEntry preset, out string invalidKey)
     {
         foreach (var (key, val) in preset.NumericPatch)
