@@ -1787,6 +1787,101 @@ public sealed class EventExtraPrizePart2Tests
             }
         }
     }
+
+    /// <summary>
+    /// Verifies a coins-only exchange tier with no extra prize takes no tokens and returns <c>false</c>
+    /// when the Cash Shop is switched off or when paid with bound tokens.
+    /// </summary>
+    /// <returns>Async test task.</returns>
+    [Test]
+    public async Task CoinsOnlyExchange_WhenCashShopOff_OrBoundTokens_TakesNothingAndReturnsFalseAsync()
+    {
+        HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+        var cfg = new S6EventsConfiguration
+        {
+            Enabled = true,
+            LuckyCoinEnabled = true,
+            LuckyCoinItemGroup = 14,
+            LuckyCoinItemNumber = 100,
+            LuckyCoinTiers =
+            [
+                new S6ExchangeTier
+                {
+                    RequiredCount = 10,
+                    Rewards =
+                    [
+                        new S6ExchangeRewardEntry
+                        {
+                            NameEn = "15 WCoinC",
+                            NameVi = "15 WCoinC",
+                            Coins = 15,
+                            CoinType = CashShopCoinType.WCoinC,
+                            ItemGroup = -1,
+                            ItemCount = 0,
+                        },
+                    ],
+                },
+            ],
+            FileName = Path.Combine(Path.GetTempPath(), $"hnmo-ep2-coinsonly-{Guid.NewGuid():N}.json"),
+        };
+        try
+        {
+            var gameContext = GameContextTestHelper.CreateGameContext();
+            var coinDef = new BasicModel.ItemDefinition { Id = Guid.NewGuid(), Number = 100, Group = 14, Name = "Lucky Coin", Width = 1, Height = 1, Durability = 255, IsActive = true };
+            gameContext.Configuration.Items.Add(coinDef);
+            gameContext.PlugInManager.RegisterPlugIn<IPeriodicTaskPlugIn, S6EventsPlugIn>();
+            gameContext.PlugInManager.ActivatePlugIn<S6EventsPlugIn>();
+            var plugIn = S6EventsPlugIn.Get(gameContext)!;
+            plugIn.Configuration = cfg;
+
+            var player = await CreateAccountPlayerAsync(gameContext, "coins-only-acc", "CoinsOnly").ConfigureAwait(false);
+            var accId = ((IIdentifiable)player.Account!).Id;
+            using (var actx = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration))
+            {
+                var acc = actx.CreateNew<Account>();
+                ((IIdentifiable)acc).Id = accId;
+                acc.LoginName = player.Account.LoginName;
+                await actx.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            // Case 1: Cash Shop off -> coins-only exchange takes nothing and returns false.
+            gameContext.PlugInManager.DeactivatePlugIn<HNMO.GameLogic.CashShop.CashShopFeaturePlugIn>();
+            var freeTokens = player.PersistenceContext.CreateNew<Item>();
+            freeTokens.Definition = coinDef;
+            freeTokens.Durability = 10;
+            Assert.That(await player.Inventory!.AddItemAsync(12, freeTokens).ConfigureAwait(false), Is.True);
+
+            Assert.That(await plugIn.HandleExchangeCommandAsync(player, isCherryBlossom: false, 10).ConfigureAwait(false), Is.False);
+            Assert.That(player.Inventory.Items.Contains(freeTokens), Is.True);
+            Assert.That((int)freeTokens.Durability, Is.EqualTo(10));
+
+            // Case 2: Cash Shop on, paid with bound tokens (no extra prize) -> takes nothing and returns false.
+            gameContext.PlugInManager.ActivatePlugIn<HNMO.GameLogic.CashShop.CashShopFeaturePlugIn>();
+            if (gameContext.FeaturePlugIns.GetPlugIn<HNMO.GameLogic.CashShop.CashShopFeaturePlugIn>() is { } cashShop)
+            {
+                cashShop.Configuration ??= new HNMO.GameLogic.CashShop.CashShopSettings();
+            }
+
+            await player.Inventory.RemoveItemAsync(freeTokens).ConfigureAwait(false);
+            var boundTokens = player.PersistenceContext.CreateNew<Item>();
+            boundTokens.Definition = coinDef;
+            boundTokens.Durability = 10;
+            HNMO.Interfaces.GiftItemRegistry.Register(new HNMO.Interfaces.GiftItemTag(boundTokens.EnsureSerial(), IsGift: true, IsBound: true, GiftId: Guid.NewGuid(), Source: "GiftBox", GrantedBy: "host", Reason: "test", CreatedAtUtc: DateTimeOffset.UtcNow));
+            Assert.That(await player.Inventory.AddItemAsync(12, boundTokens).ConfigureAwait(false), Is.True);
+
+            Assert.That(await plugIn.HandleExchangeCommandAsync(player, isCherryBlossom: false, 10).ConfigureAwait(false), Is.False);
+            Assert.That(player.Inventory.Items.Contains(boundTokens), Is.True);
+            Assert.That((int)boundTokens.Durability, Is.EqualTo(10));
+        }
+        finally
+        {
+            HNMO.Interfaces.GiftItemRegistry.ResetForTests();
+            if (File.Exists(cfg.FileName))
+            {
+                File.Delete(cfg.FileName);
+            }
+        }
+    }
 }
 
 internal static class FindTheGmInvasionTestExtensions
