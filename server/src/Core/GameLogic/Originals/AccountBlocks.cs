@@ -16,6 +16,7 @@ using System.Threading;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.PlugIns;
+using Microsoft.Extensions.Logging;
 
 /// <summary>
 /// Tracks all six moderation record kinds (account login, character entry, account mute, character mute,
@@ -54,6 +55,8 @@ public sealed class AccountBlocks : IAccountBlocks
     private readonly IHnmoStateStore? _sharedAccountBanStore;
     private readonly string? _sharedAccountBanFileName;
     private readonly byte[] _hmacKey;
+    private readonly string _keyId;
+    private readonly ILogger? _logger;
     private readonly Lock _persistGate = new();
 
     /// <summary>Initializes a new in-memory <see cref="AccountBlocks"/> instance.</summary>
@@ -68,24 +71,31 @@ public sealed class AccountBlocks : IAccountBlocks
     /// <param name="sharedAccountBanStore">Optional cross-season state store used to share <see cref="BlockKind.Account"/> bans across all seasons.</param>
     /// <param name="sharedAccountBanFileName">Optional file name or rooted path for the shared cross-season account-ban store.</param>
     /// <param name="hmacKeyPath">Optional explicit path for the host-local HMAC-SHA256 key file.</param>
+    /// <param name="logger">Optional logger notified on load when active address/device records cannot be checked with the current host key.</param>
     public AccountBlocks(
         IHnmoStateStore? stateStore,
         string? fileName,
         IHnmoStateStore? sharedAccountBanStore = null,
         string? sharedAccountBanFileName = null,
-        string? hmacKeyPath = null)
+        string? hmacKeyPath = null,
+        ILogger? logger = null)
     {
         this._stateStore = stateStore;
         this._fileName = string.IsNullOrWhiteSpace(fileName) ? null : fileName;
         this._sharedAccountBanStore = sharedAccountBanStore;
         this._sharedAccountBanFileName = string.IsNullOrWhiteSpace(sharedAccountBanFileName) ? null : sharedAccountBanFileName;
         this._hmacKey = LoadOrCreateHostKey(this._stateStore, this._fileName, hmacKeyPath);
+        this._keyId = ComputeKeyId(this._hmacKey);
+        this._logger = logger;
         this.LoadFromStore();
         this.RefreshSharedAccountBans();
     }
 
     /// <summary>Gets the shared process-wide block list.</summary>
     public static AccountBlocks Instance { get; } = new();
+
+    /// <summary>Gets the short non-secret fingerprint of the current host HMAC key.</summary>
+    public string KeyId => this._keyId;
 
     /// <summary>Gets or sets the configured host time zone identifier used in player-facing ban notices.</summary>
     public string HostTimeZoneId { get; set; } = DefaultHostTimeZoneId;
@@ -96,14 +106,22 @@ public sealed class AccountBlocks : IAccountBlocks
     /// <param name="sharedAccountBanStore">Optional cross-season state store for shared <see cref="BlockKind.Account"/> bans.</param>
     /// <param name="sharedAccountBanFileName">Optional file name or rooted path for the shared cross-season account-ban store.</param>
     /// <param name="hmacKeyPath">Optional explicit path for the host-local HMAC-SHA256 key file.</param>
+    /// <param name="logger">Optional logger notified on load when active address/device records cannot be checked with the current host key.</param>
     /// <returns>The hydrated persistent block list.</returns>
     public static AccountBlocks CreatePersistent(
         string fileName = HnmoSaveFolder.DefaultStateFileName,
         IHnmoStateStore? stateStore = null,
         IHnmoStateStore? sharedAccountBanStore = null,
         string? sharedAccountBanFileName = null,
-        string? hmacKeyPath = null)
-        => new(stateStore ?? HnmoStateStore.Shared, fileName, sharedAccountBanStore, sharedAccountBanFileName, hmacKeyPath);
+        string? hmacKeyPath = null,
+        ILogger? logger = null)
+        => new(stateStore ?? HnmoStateStore.Shared, fileName, sharedAccountBanStore, sharedAccountBanFileName, hmacKeyPath, logger);
+
+    /// <summary>Computes a short non-secret SHA-256 fingerprint for a host HMAC key.</summary>
+    /// <param name="key">The raw host key bytes.</param>
+    /// <returns>An 8-character lowercase hexadecimal fingerprint exposing no key material.</returns>
+    public static string ComputeKeyId(ReadOnlySpan<byte> key)
+        => Convert.ToHexStringLower(SHA256.HashData(key))[..8];
 
     /// <summary>Recalculates the account state implied by the longest remaining active account block.</summary>
     /// <param name="longestActiveBlock">The longest remaining active block, or <c>null</c> if none remain.</param>
@@ -245,13 +263,14 @@ public sealed class AccountBlocks : IAccountBlocks
     public async ValueTask AddAsync(string name, AccountBlock block, DateTime now)
     {
         var added = false;
-        var key = this.GetKey(block.Kind, name);
+        var stored = this.StampKeyId(block);
+        var key = this.GetKey(stored.Kind, name);
         var list = this._blocks.GetOrAdd(key, _ => []);
         lock (list)
         {
             if (!list.Any(b => IsActive(b, now)))
             {
-                list.Add(block);
+                list.Add(stored);
                 added = true;
             }
         }
@@ -259,14 +278,14 @@ public sealed class AccountBlocks : IAccountBlocks
         if (added)
         {
             this.PersistToStore();
-            if (block.Kind == BlockKind.Account)
+            if (stored.Kind == BlockKind.Account)
             {
                 this.PersistSharedAccountRecords(key.Key);
             }
 
-            if (IsActive(block, now))
+            if (IsActive(stored, now))
             {
-                await this.NotifySessionKickersAsync(block.Kind, key.Key, block).ConfigureAwait(false);
+                await this.NotifySessionKickersAsync(stored.Kind, key.Key, stored).ConfigureAwait(false);
             }
         }
     }
@@ -275,13 +294,14 @@ public sealed class AccountBlocks : IAccountBlocks
     public async ValueTask AddRecordAsync(string name, AccountBlock block, DateTime now)
     {
         var added = false;
-        var key = this.GetKey(block.Kind, name);
+        var stored = this.StampKeyId(block);
+        var key = this.GetKey(stored.Kind, name);
         var list = this._blocks.GetOrAdd(key, _ => []);
         lock (list)
         {
-            if (!list.Contains(block))
+            if (!list.Contains(stored))
             {
-                list.Add(block);
+                list.Add(stored);
                 added = true;
             }
         }
@@ -289,14 +309,14 @@ public sealed class AccountBlocks : IAccountBlocks
         if (added)
         {
             this.PersistToStore();
-            if (block.Kind == BlockKind.Account)
+            if (stored.Kind == BlockKind.Account)
             {
                 this.PersistSharedAccountRecords(key.Key);
             }
 
-            if (IsActive(block, now))
+            if (IsActive(stored, now))
             {
-                await this.NotifySessionKickersAsync(block.Kind, key.Key, block).ConfigureAwait(false);
+                await this.NotifySessionKickersAsync(stored.Kind, key.Key, stored).ConfigureAwait(false);
             }
         }
     }
@@ -310,7 +330,12 @@ public sealed class AccountBlocks : IAccountBlocks
         {
             lock (list)
             {
-                removed = list.Remove(block);
+                var idx = list.FindIndex(existing => MatchesRecord(existing, block));
+                if (idx >= 0)
+                {
+                    list.RemoveAt(idx);
+                    removed = true;
+                }
             }
         }
 
@@ -344,7 +369,7 @@ public sealed class AccountBlocks : IAccountBlocks
         {
             lock (list)
             {
-                var idx = list.FindIndex(existing => !existing.IsLifted && existing == block);
+                var idx = list.FindIndex(existing => !existing.IsLifted && MatchesRecord(existing, block));
                 if (idx >= 0)
                 {
                     list[idx] = list[idx] with
@@ -419,6 +444,78 @@ public sealed class AccountBlocks : IAccountBlocks
         return new(this.Find(kind, name, now));
     }
 
+    /// <summary>Determines whether an active address or device entry cannot be verified with the current host key.</summary>
+    /// <param name="block">The moderation record.</param>
+    /// <param name="now">Optional UTC reference time; defaults to <see cref="DateTime.UtcNow"/>.</param>
+    /// <returns><c>true</c> if the record is an active address/device entry whose stored <see cref="AccountBlock.KeyId"/> is missing or does not match <see cref="KeyId"/>.</returns>
+    public bool CannotVerifyWithCurrentKey(AccountBlock block, DateTime? now = null)
+    {
+        ArgumentNullException.ThrowIfNull(block);
+        if (!IsHashedKind(block.Kind) || !IsActive(block, now ?? DateTime.UtcNow))
+        {
+            return false;
+        }
+
+        return string.IsNullOrEmpty(block.KeyId)
+            || !string.Equals(block.KeyId, this._keyId, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Formats one clear operator-facing line for a moderation record, including a warning when an active address/device entry can no longer be checked with the current host key.</summary>
+    /// <param name="block">The moderation record.</param>
+    /// <param name="vietnamese">Whether to format in Vietnamese instead of English.</param>
+    /// <param name="now">Optional UTC reference time; defaults to <see cref="DateTime.UtcNow"/>.</param>
+    /// <returns>The formatted summary line.</returns>
+    public string FormatOperatorLine(AccountBlock block, bool vietnamese = false, DateTime? now = null)
+    {
+        ArgumentNullException.ThrowIfNull(block);
+        var effectiveNow = now ?? DateTime.UtcNow;
+        var (labelEn, labelVi) = GetKindLabels(block.Kind);
+        var kindLabel = vietnamese ? labelVi : labelEn;
+        var status = block.IsLifted
+            ? (vietnamese ? "Đã gỡ" : "Lifted")
+            : (block.End is { } end && end <= effectiveNow
+                ? (vietnamese ? "Hết hạn" : "Expired")
+                : (vietnamese ? "Đang hiệu lực" : "Active"));
+        var expiry = block.End is { } endUtc
+            ? ToUtc(endUtc).ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)
+            : (vietnamese ? "Vĩnh viễn" : "Permanent");
+        var reason = vietnamese ? block.VietnameseReason : block.Reason;
+        var line = $"{kindLabel} [{status}] ({expiry}) - {block.Issuer}: {reason}";
+        if (this.CannotVerifyWithCurrentKey(block, effectiveNow))
+        {
+            var warning = vietnamese
+                ? "[KHÔNG THỂ KIỂM TRA — khóa máy chủ đã đổi hoặc bị mất; mục này không còn khớp nữa]"
+                : "[UNVERIFIABLE — host key changed or lost; this entry can no longer match]";
+            return $"{line} {warning}";
+        }
+
+        return line;
+    }
+
+    /// <summary>Returns operator-facing summary lines for all stored moderation records, flagging any active address/device entries whose host key changed or was lost.</summary>
+    /// <param name="vietnamese">Whether to format in Vietnamese instead of English.</param>
+    /// <param name="now">Optional UTC reference time; defaults to <see cref="DateTime.UtcNow"/>.</param>
+    /// <returns>The formatted operator summary lines.</returns>
+    public IReadOnlyList<string> GetOperatorSummaryLines(bool vietnamese = false, DateTime? now = null)
+    {
+        this.RefreshSharedAccountBans();
+        var effectiveNow = now ?? DateTime.UtcNow;
+        var lines = new List<string>();
+        foreach (var ((kind, storedKey), list) in this._blocks.OrderBy(e => e.Key.Kind).ThenBy(e => e.Key.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            lock (list)
+            {
+                foreach (var block in list)
+                {
+                    var target = IsHashedKind(kind) && storedKey.Length > 20 ? storedKey[..20] + "…" : storedKey;
+                    lines.Add($"{target} | {this.FormatOperatorLine(block, vietnamese, effectiveNow)}");
+                }
+            }
+        }
+
+        return lines;
+    }
+
     /// <summary>Computes the stored key (host-keyed HMAC-SHA256 digest for addresses and devices; normalized upper-case name otherwise).</summary>
     /// <param name="kind">The block kind.</param>
     /// <param name="rawValue">The raw target value.</param>
@@ -429,6 +526,10 @@ public sealed class AccountBlocks : IAccountBlocks
 
     private static bool IsActive(AccountBlock block, DateTime now)
         => !block.IsLifted && (block.End is not { } end || end > now);
+
+    private static bool MatchesRecord(AccountBlock existing, AccountBlock candidate)
+        => existing == candidate
+            || (candidate.KeyId is null && existing with { KeyId = null } == candidate);
 
     private static DateTime ToUtc(DateTime value)
         => value.Kind switch
@@ -584,6 +685,7 @@ public sealed class AccountBlocks : IAccountBlocks
             LiftedBy = entry.LiftedBy,
             LiftedAtUtc = entry.LiftedAtUtc,
             LiftReason = entry.LiftReason,
+            KeyId = entry.KeyId,
         };
 
     private static PersistedBlock ToPersisted(BlockKind kind, string storedKey, AccountBlock block)
@@ -599,7 +701,13 @@ public sealed class AccountBlocks : IAccountBlocks
             LiftedBy = block.LiftedBy,
             LiftedAtUtc = block.LiftedAtUtc,
             LiftReason = block.LiftReason,
+            KeyId = block.KeyId,
         };
+
+    private AccountBlock StampKeyId(AccountBlock block)
+        => IsHashedKind(block.Kind) && string.IsNullOrEmpty(block.KeyId)
+            ? block with { KeyId = this._keyId }
+            : block;
 
     private (BlockKind Kind, string Key) GetKey(BlockKind kind, string name)
     {
@@ -698,6 +806,8 @@ public sealed class AccountBlocks : IAccountBlocks
         }
 
         var migratedRawSensitiveEntry = false;
+        var unverifiableCount = 0;
+        var nowUtc = DateTime.UtcNow;
         foreach (var entry in snapshot.Blocks)
         {
             if (string.IsNullOrWhiteSpace(entry.Name))
@@ -705,12 +815,13 @@ public sealed class AccountBlocks : IAccountBlocks
                 continue;
             }
 
+            var block = ToBlock(entry);
             if (IsHashedKind(entry.Kind) && !entry.Name.StartsWith(DigestPrefix, StringComparison.Ordinal))
             {
                 migratedRawSensitiveEntry = true;
+                block = block with { KeyId = this._keyId };
             }
 
-            var block = ToBlock(entry);
             var key = this.GetKey(entry.Kind, entry.Name);
             var list = this._blocks.GetOrAdd(key, _ => []);
             lock (list)
@@ -718,6 +829,10 @@ public sealed class AccountBlocks : IAccountBlocks
                 if (!list.Contains(block))
                 {
                     list.Add(block);
+                    if (this.CannotVerifyWithCurrentKey(block, nowUtc))
+                    {
+                        unverifiableCount++;
+                    }
                 }
             }
         }
@@ -733,6 +848,14 @@ public sealed class AccountBlocks : IAccountBlocks
         if (migratedRawSensitiveEntry)
         {
             this.PersistToStore();
+        }
+
+        if (unverifiableCount > 0 && this._logger is not null)
+        {
+            this._logger.LogWarning(
+                "{Count} active address/device moderation record(s) cannot be verified with the current host key ({KeyId}) because the key file was changed or lost.",
+                unverifiableCount,
+                this._keyId);
         }
     }
 
@@ -885,5 +1008,7 @@ public sealed class AccountBlocks : IAccountBlocks
         public DateTime? LiftedAtUtc { get; set; }
 
         public string? LiftReason { get; set; }
+
+        public string? KeyId { get; set; }
     }
 }

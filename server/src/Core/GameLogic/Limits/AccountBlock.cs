@@ -28,4 +28,7 @@ public sealed record AccountBlock(string Reason, string VietnameseReason, string
 
     /// <summary>Gets a value indicating whether this moderation record was lifted early.</summary>
     public bool IsLifted => this.LiftedAtUtc.HasValue;
+
+    /// <summary>Gets the short non-secret fingerprint of the host key used to hash an address or device target, if applicable.</summary>
+    public string? KeyId { get; init; }
 }

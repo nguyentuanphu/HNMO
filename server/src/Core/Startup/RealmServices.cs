@@ -279,7 +279,8 @@ public static class RealmServices
                 stateStore: x.GetRequiredService<IHnmoStateStore>(),
                 sharedAccountBanStore: new HnmoStateStore(season: null),
                 sharedAccountBanFileName: sharedFile,
-                hmacKeyPath: keyFile);
+                hmacKeyPath: keyFile,
+                logger: x.GetService<ILoggerFactory>()?.CreateLogger<AccountBlocks>());
             if (!string.IsNullOrWhiteSpace(hostTimeZone))
             {
                 blocks.HostTimeZoneId = hostTimeZone;

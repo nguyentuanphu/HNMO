@@ -14,6 +14,7 @@ using HNMO.GameLogic.PlayerActions.Chat;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Tests.Players;
 using HNMO.GameLogic.Views.Login;
+using Microsoft.Extensions.Logging;
 
 /// <summary>
 /// Regression tests for Batch #58 Piece B (Moderation Records):
@@ -382,5 +383,81 @@ internal sealed class Batch58ModerationRecordsTests
         await loginPlayer.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
         await new LoginAction().LoginAsync(loginPlayer, "moduser", "pw").ConfigureAwait(false);
         Assert.That(loginViews.TakeLog().Last(), Is.EqualTo($"login {LoginResult.AccountBlocked}"));
+    }
+
+    /// <summary>Deleting or replacing the host HMAC key leaves active account bans working, stops old address/device digests from matching, flags both in EN/VI operator lines, and logs a startup warning.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task LostOrReplacedHostKeyFlagsUnverifiableEntriesAndLogsWarningAsync()
+    {
+        const string rawIp = "203.0.113.77";
+        const string rawDevice = "HWID-KEYID-77";
+        const string bannedAccount = "staybanned";
+
+        var statePath = Path.Combine(this._tempDir, "hnmo-state.json");
+        var keyPath = Path.Combine(this._tempDir, "moderation-hmac.key");
+        var store = new HnmoStateStore();
+        var now = DateTime.UtcNow;
+
+        var original = new AccountBlocks(store, statePath, hmacKeyPath: keyPath);
+        await original.AddRecordAsync(rawIp, new AccountBlock("IP abuse", "Lạm dụng IP", "admin1", now.AddHours(2)) { Kind = BlockKind.Address, IssuedAtUtc = now }, now).ConfigureAwait(false);
+        await original.AddRecordAsync(rawDevice, new AccountBlock("Device abuse", "Lạm dụng thiết bị", "admin1", null) { Kind = BlockKind.Device, IssuedAtUtc = now }, now).ConfigureAwait(false);
+        await original.AddRecordAsync(bannedAccount, new AccountBlock("Account ban", "Khóa tài khoản", "admin1", null) { Kind = BlockKind.Account, IssuedAtUtc = now }, now).ConfigureAwait(false);
+
+        var persistedJson = await File.ReadAllTextAsync(statePath).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(original.KeyId, Has.Length.EqualTo(8));
+            Assert.That(persistedJson, Does.Contain(original.KeyId));
+            Assert.That(persistedJson, Does.Not.Contain(rawIp));
+            Assert.That(persistedJson, Does.Not.Contain(rawDevice));
+        });
+
+        // Simulate a new computer or restored backup where the host key file is gone.
+        File.Delete(keyPath);
+        var logger = new RecordingLogger();
+        var reloaded = new AccountBlocks(store, statePath, hmacKeyPath: keyPath, logger: logger);
+
+        Assert.Multiple(async () =>
+        {
+            Assert.That(reloaded.KeyId, Is.Not.EqualTo(original.KeyId));
+            Assert.That(await reloaded.GetLoginBlockAsync("other", rawIp, null, now).ConfigureAwait(false), Is.Null);
+            Assert.That(await reloaded.GetLoginBlockAsync("other", null, rawDevice, now).ConfigureAwait(false), Is.Null);
+            Assert.That(await reloaded.GetLoginBlockAsync(bannedAccount, null, null, now).ConfigureAwait(false), Is.Not.Null);
+        });
+
+        var enLines = reloaded.GetOperatorSummaryLines(vietnamese: false, now);
+        var viLines = reloaded.GetOperatorSummaryLines(vietnamese: true, now);
+        var enFlagged = enLines.Where(l => l.Contains("[UNVERIFIABLE — host key changed or lost; this entry can no longer match]", StringComparison.Ordinal)).ToList();
+        var viFlagged = viLines.Where(l => l.Contains("[KHÔNG THỂ KIỂM TRA — khóa máy chủ đã đổi hoặc bị mất; mục này không còn khớp nữa]", StringComparison.Ordinal)).ToList();
+        var accountLineEn = enLines.Single(l => l.Contains("Account ban", StringComparison.Ordinal));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(enFlagged, Has.Count.EqualTo(2));
+            Assert.That(viFlagged, Has.Count.EqualTo(2));
+            Assert.That(accountLineEn, Does.Not.Contain("UNVERIFIABLE"));
+            Assert.That(logger.Warnings.Count, Is.EqualTo(1));
+            Assert.That(logger.Warnings[0], Does.Contain("2").And.Contain(reloaded.KeyId));
+        });
+    }
+
+    private sealed class RecordingLogger : ILogger
+    {
+        public List<string> Warnings { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull
+            => null;
+
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Warning;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == LogLevel.Warning)
+            {
+                this.Warnings.Add(formatter(state, exception));
+            }
+        }
     }
 }
