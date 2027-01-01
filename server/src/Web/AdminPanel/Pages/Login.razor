@@ -126,10 +126,10 @@
                 <div class="mt-2 p-2 bg-light border rounded">
                     <div class="mb-1">
                         @(isVi
-                            ? "Chạy lệnh sau trên máy chủ để đặt lại mật khẩu quản trị:"
-                            : "Run this command on the host computer to reset your admin password:")
+                            ? "Trên máy tính đang chạy HNMO (HNMO phải đang mở), chạy lệnh sau trong thư mục HNMO để đặt lại mật khẩu quản trị:"
+                            : "On the computer which runs HNMO (HNMO has to be running), run this command in the HNMO folder to reset the admin password:")
                     </div>
-                    <div><strong>Windows:</strong> <code>Start HNMO.exe --reset-admin-password</code></div>
+                    <div><strong>Windows:</strong> <code>"Start HNMO.bat" --reset-admin-password</code></div>
                     <div><strong>Linux:</strong> <code>./start-hnmo.sh --reset-admin-password</code></div>
                 </div>
             </details>
