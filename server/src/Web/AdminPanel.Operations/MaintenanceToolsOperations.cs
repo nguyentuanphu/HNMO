@@ -57,31 +57,56 @@ public sealed class MaintenanceToolsOperations(
         int minInactiveDays,
         bool emptyOnly,
         CancellationToken cancellationToken)
+        => (await this.ScanInactiveAccountsAsync(minInactiveDays, emptyOnly, cancellationToken).ConfigureAwait(false)).Candidates;
+
+    /// <summary>Like <see cref="PreviewInactiveAccountsAsync"/>, with the numbers of the accounts which stay, and why.</summary>
+    /// <param name="minInactiveDays">Minimum days since the last sign-in, or the registration if none is known.</param>
+    /// <param name="emptyOnly">When true, match only accounts with zero characters and zero vault items.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The matching accounts and the numbers.</returns>
+    [NotExposedToAgents("Admin panel dry-run maintenance preview only.")]
+    public async ValueTask<MaintenanceAccountPreview> ScanInactiveAccountsAsync(
+        int minInactiveDays,
+        bool emptyOnly,
+        CancellationToken cancellationToken)
     {
         await executor.RequireAsync(AdminRoles.Administrator, cancellationToken).ConfigureAwait(false);
         var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
         var elsewhere = await OtherSeasonsReader.ReadAsync(persistence, cancellationToken).ConfigureAwait(false);
         var result = new List<MaintenanceAccountCandidate>();
-        foreach (var login in await this.ListInactiveLoginsAsync(config, elsewhere, minInactiveDays, cancellationToken).ConfigureAwait(false))
+        var found = await this.ListInactiveLoginsAsync(config, elsewhere, minInactiveDays, cancellationToken).ConfigureAwait(false);
+        var online = await this.GetOnlineLoginsAsync().ConfigureAwait(false);
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        foreach (var login in found.Logins)
         {
             using var context = this.SharedPersistence.CreateNewPlayerContext(config);
             if (await TryLoadAsync(context, login, cancellationToken).ConfigureAwait(false) is { } account
                 && await OwnsNothingAsync(context, account, elsewhere, emptyOnly, cancellationToken).ConfigureAwait(false))
             {
+                DateTime? lastSignIn = found.LastLogins.TryGetValue(account.LoginName, out var lastLogin) ? lastLogin : null;
                 result.Add(new MaintenanceAccountCandidate(
                     (account as PersistenceIdentifiable)?.Id ?? Guid.Empty,
                     account.LoginName,
                     account.RegistrationDate,
-                    0,
-                    (account.Vault?.Items.Count ?? 0) + elsewhere.GetValueOrDefault(account.LoginName).VaultItems,
-                    0));
+                    (account.Vault?.Items.Count ?? 0) + elsewhere.GetValueOrDefault(account.LoginName).VaultItems)
+                {
+                    LastSignInUtc = lastSignIn,
+                    InactiveDays = Math.Max(0, (int)(now - (lastSignIn ?? account.RegistrationDate)).TotalDays),
+                    IsOnline = online.Contains(account.LoginName),
+                    VaultItems = account.Vault?.Items.Select(item => $"{item.Definition?.Name} +{item.Level}").ToList() ?? [],
+                });
             }
         }
 
-        return result
-            .OrderBy(c => c.RegistrationDateUtc)
-            .ThenBy(c => c.LoginName, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        return new MaintenanceAccountPreview(
+            result
+                .OrderBy(c => c.RegistrationDateUtc)
+                .ThenBy(c => c.LoginName, StringComparer.OrdinalIgnoreCase)
+                .ToList(),
+            found.Checked,
+            found.Protected,
+            found.Active,
+            found.Checked - found.Protected - found.Active - result.Count);
     }
 
     /// <summary>
@@ -113,7 +138,7 @@ public sealed class MaintenanceToolsOperations(
                 var marked = new List<AccountDeletionStore.DeletedAccountRecord>();
                 try
                 {
-                    foreach (var login in (await this.ListInactiveLoginsAsync(config, elsewhere, minInactiveDays, cancellationToken).ConfigureAwait(false)).Where(seen.Contains))
+                    foreach (var login in (await this.ListInactiveLoginsAsync(config, elsewhere, minInactiveDays, cancellationToken).ConfigureAwait(false)).Logins.Where(seen.Contains))
                     {
                         await this.WhileOfflineAsync(login, MarkAsync).ConfigureAwait(false);
 
@@ -194,7 +219,12 @@ public sealed class MaintenanceToolsOperations(
         var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
         var rows = await this.FindDuplicatesAsync(stateFile, cancellationToken).ConfigureAwait(false);
         var (untouched, banned) = await this.JudgeOwnersAsync(config, rows, cancellationToken).ConfigureAwait(false);
-        return rows.GroupBy(row => row.Serial).SelectMany(copies => MaintenanceDuplicateItemOccurrence.Judge(copies, untouched, banned)).ToList();
+        var online = await this.GetOnlineLoginsAsync().ConfigureAwait(false);
+        return rows
+            .GroupBy(row => row.Serial)
+            .SelectMany(copies => MaintenanceDuplicateItemOccurrence.Judge(copies, untouched, banned))
+            .Select(copy => copy with { IsOwnerOnline = online.Contains(copy.AccountLogin) })
+            .ToList();
     }
 
     /// <summary>
@@ -447,7 +477,7 @@ public sealed class MaintenanceToolsOperations(
     /// Finds the accounts nobody signed in to for some time. The list of accounts comes without characters and items, so
     /// each account must still be loaded and judged.
     /// </summary>
-    private async ValueTask<List<string>> ListInactiveLoginsAsync(
+    private async ValueTask<InactiveLogins> ListInactiveLoginsAsync(
         GameConfiguration config,
         IReadOnlyDictionary<string, SeasonAccountContent> elsewhere,
         int minInactiveDays,
@@ -458,13 +488,17 @@ public sealed class MaintenanceToolsOperations(
         var cutoff = timeProvider.GetUtcNow().UtcDateTime.AddDays(-Math.Clamp(minInactiveDays, 1, 36500));
         var lastLogins = AccountDeletionStore.LoadLastLogins();
         var marked = AccountDeletionStore.LoadAll().Select(r => r.LoginName).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return listed
-            .Where(a => !IsProtected(a)
-                && !marked.Contains(a.LoginName)
-                && (lastLogins.TryGetValue(a.LoginName, out var lastLogin) ? lastLogin : a.RegistrationDate) <= cutoff
-                && elsewhere.GetValueOrDefault(a.LoginName) is { Characters: 0, HasOtherValuables: false })
-            .Select(a => a.LoginName)
-            .ToList();
+        var open = listed.Where(a => !IsProtected(a) && !marked.Contains(a.LoginName)).ToList();
+        var inactive = open.Where(a => (lastLogins.TryGetValue(a.LoginName, out var lastLogin) ? lastLogin : a.RegistrationDate) <= cutoff).ToList();
+        return new InactiveLogins(
+            inactive
+                .Where(a => elsewhere.GetValueOrDefault(a.LoginName) is { Characters: 0, HasOtherValuables: false })
+                .Select(a => a.LoginName)
+                .ToList(),
+            lastLogins,
+            listed.Count,
+            listed.Count - open.Count,
+            open.Count - inactive.Count);
     }
 
     /// <summary>Finds the items with the same serial, without those which the host allowed.</summary>
@@ -740,4 +774,6 @@ public sealed class MaintenanceToolsOperations(
 
         AccountDeletionStore.Remove(note.LoginName);
     }
+
+    private sealed record InactiveLogins(List<string> Logins, IReadOnlyDictionary<string, DateTime> LastLogins, int Checked, int Protected, int Active);
 }

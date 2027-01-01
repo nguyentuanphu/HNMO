@@ -59,6 +59,12 @@ public sealed class MaintenanceSettings
     /// <summary>Gets or sets the base backoff delay (seconds) before restarting after an unexpected crash.</summary>
     public int CrashRestartDelaySeconds { get; set; } = 3;
 
+    /// <summary>
+    /// Gets or sets a value indicating whether the server sends automatic error reports to the developer of HNMO
+    /// (<see cref="ServerIncidentTelemetry"/>). Off until the host turns it on; only the Crash Watch page changes it.
+    /// </summary>
+    public bool AutoIncidentReportEnabled { get; set; }
+
     /// <summary>Loads maintenance settings from <c>&lt;saveDir&gt;/host-settings.json</c> (preserving any existing keys).</summary>
     /// <param name="saveDirectory">Save folder path.</param>
     /// <returns>Normalized settings.</returns>
@@ -91,6 +97,7 @@ public sealed class MaintenanceSettings
                 result.AutoRestartOnCrash = ReadBool(obj, nameof(AutoRestartOnCrash), result.AutoRestartOnCrash);
                 result.MaxCrashRestartsPerHour = ReadInt(obj, nameof(MaxCrashRestartsPerHour), result.MaxCrashRestartsPerHour, 1, 60);
                 result.CrashRestartDelaySeconds = ReadInt(obj, nameof(CrashRestartDelaySeconds), result.CrashRestartDelaySeconds, 1, 300);
+                result.AutoIncidentReportEnabled = ReadBool(obj, nameof(AutoIncidentReportEnabled), false);
             }
         }
         catch (Exception ex) when (ex is IOException or JsonException)

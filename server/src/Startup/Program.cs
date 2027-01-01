@@ -1365,7 +1365,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             .AddSingleton<IHostLicenseProvider, HostLicenseProvider>()
             .AddSingleton<ServerIncidentTelemetry>(sp =>
             {
-                var reporter = new ServerIncidentTelemetry(sp.GetService<IConfiguration>());
+                var reporter = new ServerIncidentTelemetry(sp.GetService<IConfiguration>(), autoReportSettingProvider: ServerIncidentTelemetry.HostSwitch());
                 ServerIncidentTelemetry.ConfigureDefault(reporter);
                 return reporter;
             })
