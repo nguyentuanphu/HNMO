@@ -2866,7 +2866,8 @@ internal static class ControlEndpoints
             var resolved = HNMO.Web.ClientUpdateService.TryResolveFile(saveDir, path);
             return resolved is null
                 ? Results.NotFound()
-                : Results.File(resolved, "application/octet-stream");
+                // The game's data is one file of about 800 MB: a broken download goes on where it stopped.
+                : Results.File(resolved, "application/octet-stream", enableRangeProcessing: true);
         });
 
         app.MapGet("/api/client-update/generations/{generationId}/manifest.json", (string generationId) =>
@@ -2890,7 +2891,8 @@ internal static class ControlEndpoints
             var resolved = HNMO.Web.ClientUpdateService.TryResolveFile(saveDir, path, generationId);
             return resolved is null
                 ? Results.NotFound()
-                : Results.File(resolved, "application/octet-stream");
+                // The game's data is one file of about 800 MB: a broken download goes on where it stopped.
+                : Results.File(resolved, "application/octet-stream", enableRangeProcessing: true);
         });
 
         // Host control endpoints for published desktop client updates (i130) and the Cloudflare tunnel.
