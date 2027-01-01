@@ -853,7 +853,7 @@ public sealed partial class HubBrainSyncClient
             MaximumItemOptionLevelDropOld = PickMergedOld(existing.MaximumItemOptionLevelDropApplied, existing.MaximumItemOptionLevelDropOld, next.MaximumItemOptionLevelDropOld, (a, b) => a == b),
             MaximumItemOptionLevelDropApplied = next.MaximumItemOptionLevelDropApplied ?? existing.MaximumItemOptionLevelDropApplied,
             EventTimesOld = MergeEventTimeOld(existing.EventTimesApplied, existing.EventTimesOld, next.EventTimesOld),
-            EventTimesApplied = next.EventTimesApplied ?? existing.EventTimesApplied,
+            EventTimesApplied = MergeEventTimeApplied(existing.EventTimesApplied, next.EventTimesApplied),
         };
     }
 
@@ -868,6 +868,9 @@ public sealed partial class HubBrainSyncClient
         return prevOld ?? nextOld;
     }
 
+    private static bool SameEventKey(HubPresetEventTimeEntry a, HubPresetEventTimeEntry b)
+        => string.Equals(a.Type, b.Type, StringComparison.OrdinalIgnoreCase) && a.GameLevel == b.GameLevel;
+
     private static List<HubPresetEventTimeEntry>? MergeEventTimeOld(
         List<HubPresetEventTimeEntry>? prevApplied,
         List<HubPresetEventTimeEntry>? prevOld,
@@ -878,17 +881,57 @@ public sealed partial class HubBrainSyncClient
             return prevOld;
         }
 
-        if (prevOld is null || prevApplied is null)
+        if (prevOld is null || prevOld.Count == 0)
         {
-            return nextOld;
+            return new List<HubPresetEventTimeEntry>(nextOld);
         }
 
-        var merged = new List<HubPresetEventTimeEntry>(nextOld.Count);
+        var merged = new List<HubPresetEventTimeEntry>(prevOld);
         foreach (var no in nextOld)
         {
-            var pa = prevApplied.FirstOrDefault(e => string.Equals(e.Type, no.Type, StringComparison.OrdinalIgnoreCase) && e.GameLevel == no.GameLevel);
-            var po = prevOld.FirstOrDefault(e => string.Equals(e.Type, no.Type, StringComparison.OrdinalIgnoreCase) && e.GameLevel == no.GameLevel);
-            merged.Add(pa is not null && pa == no && po is not null ? po : no);
+            var existingIdx = merged.FindIndex(e => SameEventKey(e, no));
+            var pa = prevApplied?.FirstOrDefault(e => SameEventKey(e, no));
+            var po = existingIdx >= 0 ? merged[existingIdx] : null;
+            var chosen = pa is not null && pa == no && po is not null ? po : no;
+            if (existingIdx >= 0)
+            {
+                merged[existingIdx] = chosen;
+            }
+            else
+            {
+                merged.Add(chosen);
+            }
+        }
+
+        return merged;
+    }
+
+    private static List<HubPresetEventTimeEntry>? MergeEventTimeApplied(
+        List<HubPresetEventTimeEntry>? prevApplied,
+        List<HubPresetEventTimeEntry>? nextApplied)
+    {
+        if (nextApplied is null || nextApplied.Count == 0)
+        {
+            return prevApplied;
+        }
+
+        if (prevApplied is null || prevApplied.Count == 0)
+        {
+            return new List<HubPresetEventTimeEntry>(nextApplied);
+        }
+
+        var merged = new List<HubPresetEventTimeEntry>(prevApplied);
+        foreach (var na in nextApplied)
+        {
+            var existingIdx = merged.FindIndex(e => SameEventKey(e, na));
+            if (existingIdx >= 0)
+            {
+                merged[existingIdx] = na;
+            }
+            else
+            {
+                merged.Add(na);
+            }
         }
 
         return merged;
