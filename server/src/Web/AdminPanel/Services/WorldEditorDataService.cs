@@ -388,6 +388,15 @@ public sealed class WorldEditorDataService : IDisposable
         }
     }
 
+    /// <summary>Resolves the update-safe per-season overlay folder under the host's <c>save/</c> directory.</summary>
+    internal static string ResolveOverlayRoot(string dataRoot, bool isSeasonNine, string? seasonOverride = null)
+    {
+        var seasonKey = ResolveOverlaySeasonKey(isSeasonNine, seasonOverride);
+        var fullData = Path.GetFullPath(dataRoot);
+        var parent = Path.GetDirectoryName(fullData.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)) ?? fullData;
+        return Path.GetFullPath(Path.Combine(parent, "save", "editor-overlay", seasonKey));
+    }
+
     /// <summary>Writes edited world entries to an isolated per-season overlay folder (zero file locking).</summary>
     internal static string WritePerSeasonOverlay(
         string dataRoot,
@@ -395,8 +404,7 @@ public sealed class WorldEditorDataService : IDisposable
         IReadOnlyList<(string LowerPath, string OrigPath, byte[] Payload, byte ContentCode)> items,
         string? seasonOverride = null)
     {
-        var seasonKey = ResolveOverlaySeasonKey(isSeasonNine, seasonOverride);
-        var overlayRoot = Path.GetFullPath(Path.Combine(dataRoot, "editor-overlay", seasonKey));
+        var overlayRoot = ResolveOverlayRoot(dataRoot, isSeasonNine, seasonOverride);
         Directory.CreateDirectory(overlayRoot);
 
         foreach (var item in items)
@@ -429,8 +437,7 @@ public sealed class WorldEditorDataService : IDisposable
     /// <summary>Removes a single map's overlay folders (WorldN/ObjectN) after a full pack rebuild succeeds so stale edits never shadow the new pack.</summary>
     internal static void ClearPerSeasonMapOverlay(string dataRoot, bool isSeasonNine, int worldFolder, string? seasonOverride = null)
     {
-        var seasonKey = ResolveOverlaySeasonKey(isSeasonNine, seasonOverride);
-        var overlayRoot = Path.GetFullPath(Path.Combine(dataRoot, "editor-overlay", seasonKey));
+        var overlayRoot = ResolveOverlayRoot(dataRoot, isSeasonNine, seasonOverride);
         if (!Directory.Exists(overlayRoot))
         {
             return;
@@ -449,8 +456,7 @@ public sealed class WorldEditorDataService : IDisposable
     /// <summary>Removes a per-season editor overlay so the original untouched pack is served again.</summary>
     internal static bool ClearPerSeasonOverlay(string dataRoot, bool isSeasonNine, string? seasonOverride = null)
     {
-        var seasonKey = ResolveOverlaySeasonKey(isSeasonNine, seasonOverride);
-        var overlayRoot = Path.GetFullPath(Path.Combine(dataRoot, "editor-overlay", seasonKey));
+        var overlayRoot = ResolveOverlayRoot(dataRoot, isSeasonNine, seasonOverride);
         if (!Directory.Exists(overlayRoot))
         {
             return false;
@@ -1256,6 +1262,24 @@ public sealed class WorldEditorDataService : IDisposable
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 this._logger?.LogWarning(ex, "Could not write world editor file {FileName} under {Root}", fileName, root);
+            }
+        }
+
+        // Mirror loose edits into the update-safe per-season overlay so "Save all" reaches the web game immediately.
+        var overlayBase = !string.IsNullOrWhiteSpace(serverDir) ? serverDir : webDir;
+        if (!string.IsNullOrWhiteSpace(overlayBase))
+        {
+            try
+            {
+                var overlayDir = Path.Combine(ResolveOverlayRoot(overlayBase, this._isSeasonNine), $"world{folder}");
+                Directory.CreateDirectory(overlayDir);
+                var overlayFile = Path.Combine(overlayDir, fileName.ToLowerInvariant());
+                WriteAtomic(overlayFile, bytes);
+                written.Add(overlayFile);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                this._logger?.LogWarning(ex, "Could not mirror world editor file {FileName} into live overlay", fileName);
             }
         }
 
