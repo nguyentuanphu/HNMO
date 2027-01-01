@@ -73,15 +73,15 @@
 							<div class="ap-switch" data-class-checked="checks.long_distance"><div class="ap-switch-knob"></div></div>
 						</div>
 						<div class="ap-hr"></div>
-						<div class="ap-row">
-							<div id="cb_skill2_delay" class="ap-row-l clickable" data-event-click="muhelper_toggle('skill2_delay')"><span class="ap-label">{{labels.skill1}} — {{labels.delay}} ({{labels.seconds}})</span></div>
+						<div class="ap-row" data-class-hidden="!has_skill2">
+							<div id="cb_skill2_delay" class="ap-row-l clickable" data-event-click="muhelper_toggle('skill2_delay')"><span class="ap-label">{{skill2_name}} — {{labels.delay}} ({{labels.seconds}})</span></div>
 							<div class="mhc-inline-ctrl"><div class="ap-switch" data-class-checked="checks.skill2_delay" data-event-click="muhelper_toggle('skill2_delay')"><div class="ap-switch-knob"></div></div><input id="skill2_delay" type="text" class="hnmo-num" data-value="skill2_delay"/></div>
 						</div>
-						<div id="cb_skill2_condition" class="ap-row clickable" data-event-click="muhelper_toggle('skill2_condition')">
-							<div class="ap-row-l"><span class="ap-label">{{labels.skill1}} — {{labels.condition}}</span></div>
+						<div id="cb_skill2_condition" class="ap-row clickable" data-class-hidden="!has_skill2" data-event-click="muhelper_toggle('skill2_condition')">
+							<div class="ap-row-l"><span class="ap-label">{{skill2_name}} — {{labels.condition}}</span></div>
 							<div class="ap-switch" data-class-checked="checks.skill2_condition"><div class="ap-switch-knob"></div></div>
 						</div>
-						<div class="mhc-cond-bar" data-class-collapsed="!checks.skill2_condition">
+						<div class="mhc-cond-bar" data-class-hidden="!has_skill2" data-class-collapsed="!checks.skill2_condition">
 							<div class="mhc-mini-chip" data-class-active="checks.skill2_pre_near" data-event-click="muhelper_toggle('skill2_pre_near')"><span class="mh-text">{{labels.cond_near}}</span></div>
 							<div class="mhc-mini-chip" data-class-active="checks.skill2_pre_atk" data-event-click="muhelper_toggle('skill2_pre_atk')"><span class="mh-text">{{labels.cond_atk}}</span></div>
 							<div class="mhc-mini-chip" data-class-active="skill2_sub_con == 0" data-event-click="muhelper_skill_sub(1, 0)"><span class="mh-text">{{labels.cond_2}}</span></div>
@@ -89,15 +89,15 @@
 							<div class="mhc-mini-chip" data-class-active="skill2_sub_con == 2" data-event-click="muhelper_skill_sub(1, 2)"><span class="mh-text">{{labels.cond_4}}</span></div>
 							<div class="mhc-mini-chip" data-class-active="skill2_sub_con == 3" data-event-click="muhelper_skill_sub(1, 3)"><span class="mh-text">{{labels.cond_5}}</span></div>
 						</div>
-						<div class="ap-row" data-class-hidden="!features.skill3">
-							<div id="cb_skill3_delay" class="ap-row-l clickable" data-event-click="muhelper_toggle('skill3_delay')"><span class="ap-label">{{labels.skill2}} — {{labels.delay}} ({{labels.seconds}})</span></div>
+						<div class="ap-row" data-class-hidden="!features.skill3 || !has_skill3">
+							<div id="cb_skill3_delay" class="ap-row-l clickable" data-event-click="muhelper_toggle('skill3_delay')"><span class="ap-label">{{skill3_name}} — {{labels.delay}} ({{labels.seconds}})</span></div>
 							<div class="mhc-inline-ctrl"><div class="ap-switch" data-class-checked="checks.skill3_delay" data-event-click="muhelper_toggle('skill3_delay')"><div class="ap-switch-knob"></div></div><input id="skill3_delay" type="text" class="hnmo-num" data-value="skill3_delay"/></div>
 						</div>
-						<div id="cb_skill3_condition" class="ap-row clickable" data-class-hidden="!features.skill3" data-event-click="muhelper_toggle('skill3_condition')">
-							<div class="ap-row-l"><span class="ap-label">{{labels.skill2}} — {{labels.condition}}</span></div>
+						<div id="cb_skill3_condition" class="ap-row clickable" data-class-hidden="!features.skill3 || !has_skill3" data-event-click="muhelper_toggle('skill3_condition')">
+							<div class="ap-row-l"><span class="ap-label">{{skill3_name}} — {{labels.condition}}</span></div>
 							<div class="ap-switch" data-class-checked="checks.skill3_condition"><div class="ap-switch-knob"></div></div>
 						</div>
-						<div class="mhc-cond-bar" data-class-hidden="!features.skill3" data-class-collapsed="!checks.skill3_condition">
+						<div class="mhc-cond-bar" data-class-hidden="!features.skill3 || !has_skill3" data-class-collapsed="!checks.skill3_condition">
 							<div class="mhc-mini-chip" data-class-active="checks.skill3_pre_near" data-event-click="muhelper_toggle('skill3_pre_near')"><span class="mh-text">{{labels.cond_near}}</span></div>
 							<div class="mhc-mini-chip" data-class-active="checks.skill3_pre_atk" data-event-click="muhelper_toggle('skill3_pre_atk')"><span class="mh-text">{{labels.cond_atk}}</span></div>
 							<div class="mhc-mini-chip" data-class-active="skill3_sub_con == 0" data-event-click="muhelper_skill_sub(2, 0)"><span class="mh-text">{{labels.cond_2}}</span></div>

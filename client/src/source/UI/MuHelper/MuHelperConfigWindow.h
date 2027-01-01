@@ -170,6 +170,11 @@ namespace mu::ui::window
         MuHelperCheckFields checks;
         MuHelperSlotIcons slots;
 
+        bool hasSkill2 = false;
+        bool hasSkill3 = false;
+        Rml::String skill2Name;
+        Rml::String skill3Name;
+
         Rml::String distanceTime = "0";
         Rml::String skill2Delay = "0";
         Rml::String skill3Delay = "0";

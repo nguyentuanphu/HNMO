@@ -115,7 +115,7 @@ namespace
         l.activationSkill2 = Narrow(I18N::Game::ActivationSkill2);
         l.seconds = "s";
         l.potion = Narrow(I18N::Game::Potion);
-        l.potionPct = Tx("Potion HP <= (%)", "Bình Máu HP <= (%)");
+        l.potionPct = Tx("Drink HP below (%)", "Uống máu khi còn dưới (%)");
         l.healPct = Tx("Heal/Drain HP <= (%)", "Hồi máu HP <= (%)");
         l.origPosition = Tx("Return to start", "Về lại chỗ cũ");
         l.longDistance = Tx("Counter ranged", "Đánh trả quái tầm xa");
@@ -167,11 +167,11 @@ namespace
         l.extrasAlertBagFull = Tx("Alert when bag is full", "Báo khi túi đồ đầy");
         l.extrasHint = Tx("Trips go to Lorencia potion seller and return.", "Về chỗ bán Bình Máu ở Lorencia rồi quay lại.");
         l.uapUseMana = Tx("Auto-drink Mana Potion", "Tự uống Bình Mana");
-        l.uapManaPct = Tx("Mana threshold MP <= (%)", "Uống Mana khi MP <= (%)");
+        l.uapManaPct = Tx("Drink Mana below (%)", "Uống mana khi còn dưới (%)");
         l.uapManaBuy = Tx("Mana Potions to buy", "Số Bình Mana cần mua");
         l.uapUseSd = Tx("Auto-drink SD Potion", "Tự uống Bình SD");
-        l.uapSdPct = Tx("SD threshold SD <= (%)", "Uống SD khi SD <= (%)");
-        l.uapRetreatHp = Tx("Emergency retreat HP <= %", "Chạy về thành HP <= %");
+        l.uapSdPct = Tx("Drink SD below (%)", "Uống SD khi còn dưới (%)");
+        l.uapRetreatHp = Tx("Return to town below HP (%)", "Về thành khi máu dưới (%)");
         l.uapAutoReturn = Tx("Auto-return after death", "Tự quay lại sau khi chết");
         l.uapShowHud = Tx("Show floating Ultimate HUD bar", "Hiện thanh Ultimate nổi");
         l.uapSparkle = Tx("3D Sparkle Trail & Ring", "Vệt sáng 3D & Vòng phạm vi");
@@ -1099,6 +1099,13 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     slots.RegisterMember("s5", &MuHelperSlotIcons::s5);
     c.Bind("slots", &model.slots);
 
+    c.Bind("has_skill2", &model.hasSkill2);
+    c.Bind("has_skill3", &model.hasSkill3);
+    c.Bind("skill2_name", &model.skill2Name);
+    c.Bind("skill3_name", &model.skill3Name);
+    c.Bind("distance_time", &model.distanceTime);
+    c.Bind("skill2_delay", &model.skill2Delay);
+    c.Bind("skill3_delay", &model.skill3Delay);
     c.Bind("potion_pct", &model.potionPct);
     c.Bind("heal_pct", &model.healPct);
     c.Bind("party_heal_pct", &model.partyHealPct);
@@ -1501,6 +1508,16 @@ void CMuHelperConfigWindow::SyncRmlModel()
     slots.s4 = UI::MuHelper::SkillIconDecorator(m_aiSelectedSkills[4]);
     slots.s5 = UI::MuHelper::SkillIconDecorator(m_aiSelectedSkills[5]);
     SyncField(m_RmlView.Binder(), &MuHelperConfigRmlModel::slots, "slots", slots);
+
+    auto skillLabel = [](int skillId) -> Rml::String {
+        if (skillId <= 0 || SkillAttribute == nullptr || skillId >= MAX_SKILLS)
+            return {};
+        return Narrow(SkillAttribute[skillId].Name);
+    };
+    SyncField(m_RmlView.Binder(), &MuHelperConfigRmlModel::hasSkill2, "has_skill2", m_aiSelectedSkills[1] > 0);
+    SyncField(m_RmlView.Binder(), &MuHelperConfigRmlModel::hasSkill3, "has_skill3", m_aiSelectedSkills[2] > 0);
+    SyncField(m_RmlView.Binder(), &MuHelperConfigRmlModel::skill2Name, "skill2_name", skillLabel(m_aiSelectedSkills[1]));
+    SyncField(m_RmlView.Binder(), &MuHelperConfigRmlModel::skill3Name, "skill3_name", skillLabel(m_aiSelectedSkills[2]));
 
     if (m_bExtraItemsDirty)
     {
