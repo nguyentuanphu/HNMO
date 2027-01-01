@@ -1005,7 +1005,8 @@ public sealed class S6EventsPlugIn :
 
                 var finalScore = game.Score;
                 store.SaveMuRummyGame(charName, null);
-                var boundGame = PlayerActions.Items.BoundItemInheritance.Keep(PlayerActions.Items.BoundItemInheritance.TakePending(RummyBoundKey(player)), "MuRummy");
+                var rummyBoundKey = RummyBoundKey(player);
+                var boundGame = PlayerActions.Items.BoundItemInheritance.Keep(PlayerActions.Items.BoundItemInheritance.FindBound(rummyBoundKey), "MuRummy");
                 var reward = MuRummyEngine.ResolveReward(finalScore, cfg.MuRummyRewardScoreFirst, cfg.MuRummyRewardScoreSecond, Rand.NextDouble());
                 await this.DeliverRewardAsync(
                     player.GameContext,
@@ -1024,6 +1025,7 @@ public sealed class S6EventsPlugIn :
                     cfg,
                     $"s6-rummy-fin-{Guid.NewGuid():N}",
                     boundGame).ConfigureAwait(false);
+                PlayerActions.Items.BoundItemInheritance.TakePending(rummyBoundKey);
                 var rewardText = IsVietnamese(player) ? reward.ReasonVi : reward.ReasonEn;
                 return (
                     true,
