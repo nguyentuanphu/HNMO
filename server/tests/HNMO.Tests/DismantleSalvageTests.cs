@@ -321,4 +321,108 @@ public class DismantleSalvageTests
         Assert.That(remaining, Has.Count.EqualTo(1));
         Assert.That(remaining[0].ScopeId, Is.EqualTo(keepSerial.ToString("D")));
     }
+
+    /// <summary>Verifies an item deposited into Event Inventory keeps its bot-sold mark across cleanup and after withdrawal.</summary>
+    [Test]
+    public async Task BotSoldItem_InEventInventory_SurvivesCleanupAndRefusesJewelsAfterWithdrawAsync()
+    {
+        var prevRealm = HNMO.GameLogic.PlugIns.EventInventory.EventInventoryStore.CurrentRealm;
+        HNMO.GameLogic.PlugIns.EventInventory.EventInventoryStore.CurrentRealm = () => "s9";
+        try
+        {
+            var eiSettings = new HNMO.GameLogic.PlugIns.EventInventory.EventInventorySettings { Enabled = true, SeasonNineOnly = false };
+            var rules = new PlayerRulesConfiguration { DismantleCommandEnabled = true };
+            var gameContext = GameContextTestHelper.CreateGameContext(
+            [
+                new PlugInConfiguration
+                {
+                    TypeId = typeof(PlayerRulesPlugIn).GUID,
+                    IsActive = true,
+                    CustomConfiguration = JsonSerializer.Serialize(rules),
+                },
+                new PlugInConfiguration
+                {
+                    TypeId = typeof(HNMO.GameLogic.PlugIns.EventInventory.EventInventoryFeaturePlugIn).GUID,
+                    IsActive = true,
+                    CustomConfiguration = JsonSerializer.Serialize(eiSettings),
+                },
+            ]);
+            if (gameContext.FeaturePlugIns.GetPlugIn<PlayerRulesPlugIn>() is { } pr)
+            {
+                pr.Configuration = rules;
+            }
+            else
+            {
+                gameContext.FeaturePlugIns.AddPlugIn(new PlayerRulesPlugIn { Configuration = rules }, true);
+            }
+
+            if (gameContext.FeaturePlugIns.GetPlugIn<HNMO.GameLogic.PlugIns.EventInventory.EventInventoryFeaturePlugIn>() is { } eiPlugIn)
+            {
+                eiPlugIn.Configuration = eiSettings;
+            }
+            else
+            {
+                gameContext.FeaturePlugIns.AddPlugIn(
+                    new HNMO.GameLogic.PlugIns.EventInventory.EventInventoryFeaturePlugIn { Configuration = eiSettings },
+                    true);
+            }
+
+            AddBlessSoulChaosDefinitions(gameContext.Configuration);
+
+            var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+            player.Account = player.PersistenceContext.CreateNew<Account>();
+
+            var sword = CreateSwordItem(gameContext, level: 9);
+            var backend = new HNMO.Persistence.InMemoryHnmoPlayerStateRowBackend();
+            HNMO.GameLogic.Bots.BotStore.ResetBotSoldItemsCacheForTests();
+            HNMO.GameLogic.Bots.BotStore.MarkBotSoldItem(sword, backend);
+            Assert.That(await player.Inventory!.AddItemAsync(12, sword).ConfigureAwait(false), Is.True);
+
+            // Deposit into Event Inventory (removes sword from player.Inventory).
+            var moveIn = await HNMO.GameLogic.PlugIns.EventInventory.EventInventoryStore.MoveFromMainBagAsync(player, 12).ConfigureAwait(false);
+            Assert.That(moveIn.Succeeded, Is.True, moveIn.Error);
+            Assert.That(player.Inventory.GetItem(12), Is.Null);
+
+            // Simulate stale cleanup checking Event Inventory AssetOperation rows.
+            var deleted = await HNMO.GameLogic.Bots.BotStore.CleanupStaleBotSoldItemsAsync(
+                async (serials, ct) =>
+                {
+                    var result = new System.Collections.Generic.HashSet<Guid>();
+                    var ops = await player.PersistenceContext.GetRecentAssetOperationsAsync(
+                        100,
+                        [HNMO.GameLogic.PlugIns.EventInventory.EventInventoryStore.Kind],
+                        ct).ConfigureAwait(false);
+                    foreach (var op in ops.Where(o => o.PendingCount > 0 && !string.IsNullOrEmpty(o.Detail)))
+                    {
+                        foreach (var s in serials)
+                        {
+                            if (op.Detail!.Contains(s.ToString("D"), StringComparison.OrdinalIgnoreCase))
+                            {
+                                result.Add(s);
+                            }
+                        }
+                    }
+
+                    return result;
+                },
+                backendOverride: backend,
+                minAge: TimeSpan.Zero,
+                utcNow: DateTime.UtcNow.AddMinutes(20)).ConfigureAwait(false);
+            Assert.That(deleted, Is.EqualTo(0));
+            Assert.That(backend.LoadAll(HNMO.GameLogic.Bots.BotStore.BotSoldItemsFeatureKey), Has.Count.EqualTo(1));
+
+            // Withdraw back to main bag: still marked as bot-sold and yields no jewels.
+            var moveOut = await HNMO.GameLogic.PlugIns.EventInventory.EventInventoryStore.MoveToMainBagAsync(player, moveIn.EntryId).ConfigureAwait(false);
+            Assert.That(moveOut.Succeeded, Is.True);
+            var withdrawn = player.Inventory.GetItem((byte)moveOut.Slot!.Value)!;
+            Assert.That(HNMO.GameLogic.Bots.BotStore.IsBotSoldItem(withdrawn, backend), Is.True);
+            var (_, jewels) = DismantleChatCommandPlugIn.CalculateYield(withdrawn, gameContext.Configuration);
+            Assert.That(jewels, Is.Empty);
+        }
+        finally
+        {
+            HNMO.GameLogic.PlugIns.EventInventory.EventInventoryStore.CurrentRealm = prevRealm;
+            HNMO.GameLogic.Bots.BotStore.ResetBotSoldItemsCacheForTests();
+        }
+    }
 }

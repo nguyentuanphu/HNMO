@@ -771,7 +771,7 @@ internal sealed class BotStore
     private static readonly TimeSpan StaleCleanupInterval = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan StaleMinAge = TimeSpan.FromMinutes(10);
     private const int StaleCleanupBatchSize = 100;
-    private static long _nextStaleCleanupTicks;
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<IGameContext, long> NextStaleCleanupTicksByContext = new();
 
     /// <summary>Periodically removes a bounded batch of <c>bot_store_sold_items</c> rows whose items no longer exist.</summary>
     /// <param name="gameContext">The game context.</param>
@@ -779,16 +779,51 @@ internal sealed class BotStore
     public static async ValueTask<int> CleanupStaleBotSoldItemsIfDueAsync(IGameContext gameContext)
     {
         var nowTicks = DateTime.UtcNow.Ticks;
-        var nextTicks = System.Threading.Volatile.Read(ref _nextStaleCleanupTicks);
+        var nextTicks = NextStaleCleanupTicksByContext.GetOrAdd(gameContext, 0L);
         if (nowTicks < nextTicks
-            || System.Threading.Interlocked.CompareExchange(ref _nextStaleCleanupTicks, nowTicks + StaleCleanupInterval.Ticks, nextTicks) != nextTicks)
+            || !NextStaleCleanupTicksByContext.TryUpdate(gameContext, nowTicks + StaleCleanupInterval.Ticks, nextTicks))
         {
             return 0;
         }
 
         using var context = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration);
         return await CleanupStaleBotSoldItemsAsync(
-            (serials, ct) => context.GetExistingItemSerialsAsync(serials, ct),
+            async (serials, ct) =>
+            {
+                var found = await context.GetExistingItemSerialsAsync(serials, ct).ConfigureAwait(false);
+                if (found is null)
+                {
+                    return null;
+                }
+
+                // Also preserve items currently parked in Event Inventory (stored as AssetOperation snapshots).
+                var result = new HashSet<Guid>(found);
+                var missing = serials.Where(s => !result.Contains(s)).ToArray();
+                if (missing.Length > 0)
+                {
+                    var pendingEventOps = await context.GetRecentAssetOperationsAsync(
+                        500,
+                        [PlugIns.EventInventory.EventInventoryStore.Kind],
+                        ct).ConfigureAwait(false);
+                    foreach (var op in pendingEventOps)
+                    {
+                        if (op.PendingCount <= 0 || string.IsNullOrEmpty(op.Detail))
+                        {
+                            continue;
+                        }
+
+                        foreach (var serial in missing)
+                        {
+                            if (op.Detail.Contains(serial.ToString("D"), StringComparison.OrdinalIgnoreCase))
+                            {
+                                result.Add(serial);
+                            }
+                        }
+                    }
+                }
+
+                return result;
+            },
             utcNow: DateTime.UtcNow).ConfigureAwait(false);
     }
 
