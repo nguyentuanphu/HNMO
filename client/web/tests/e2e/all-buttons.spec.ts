@@ -197,7 +197,7 @@ test('all HUD, menu, and window buttons open, act, or close as on the desktop cl
   await expect(helperCfg).toHaveCount(0);
   await page.locator('.rml-mu_helper_bar #btn_config').click();
   await expect(helperCfg.locator('#panel')).toBeVisible(OPEN);
-  await helperCfg.locator('#btn_save').click();
+  await helperCfg.locator('#hnmo-ap-save').click();
   await expect(helperCfg).toHaveCount(0);
 
   // Safe zone guard on Start button, then step outside Lorencia safe zone to verify live Start/Stop & HUD bar.
