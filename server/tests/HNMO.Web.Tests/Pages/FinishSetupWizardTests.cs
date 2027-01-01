@@ -229,7 +229,7 @@ public sealed class FinishSetupWizardTests : IDisposable
 
                 if (step == 5)
                 {
-                    Assert.That(cut.Find("#wizard-launchpad-play-web").GetAttribute("href"), Is.EqualTo("/"));
+                    Assert.That(cut.Find("#wizard-launchpad-play-web").GetAttribute("href"), Is.EqualTo("http://localhost:8080/"), "the button opens the game on the web port, not the admin panel it sits in");
                     Assert.That(cut.Find("#wizard-launchpad-tunnel-btn").GetAttribute("href"), Is.EqualTo("domain-https"));
                     Assert.That(cut.Find("#wizard-launchpad-desktop-client").GetAttribute("href"), Is.EqualTo("download"));
                 }
