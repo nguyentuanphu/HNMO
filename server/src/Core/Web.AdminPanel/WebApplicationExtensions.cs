@@ -218,6 +218,8 @@ public static class WebApplicationExtensions
         app.MapPublicLeaderboardEndpoints();
         app.MapPublicAuctionEndpoints();
         app.MapEscrowEndpoints();
+        app.MapCustomModulesEndpoints();
+        app.MapActivityLogAdminEndpoints();
         app.MapAdminPanelMcp();
         app.MapControllers().RequireAuthorization();
         app.MapRazorComponents<App>().AddInteractiveServerRenderMode();

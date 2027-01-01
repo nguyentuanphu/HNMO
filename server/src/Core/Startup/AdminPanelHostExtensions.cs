@@ -4,7 +4,16 @@
 
 namespace HNMO.Startup;
 
+using System.Collections.Concurrent;
 using System.Net;
+using HNMO.DataModel.Configuration.Items;
+using HNMO.GameLogic;
+using HNMO.GameLogic.ActivityLog;
+using HNMO.GameLogic.CustomModules;
+using HNMO.GameLogic.PlugIns.Engagement;
+using HNMO.GameLogic.PlugIns.Escrow;
+using HNMO.GameLogic.PlugIns.ItemAuction;
+using HNMO.Interfaces;
 using HNMO.Web.AdminPanel;
 using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Builder;
@@ -89,6 +98,7 @@ public class AdminPanelHostExtensions : HostExtensions
         // Overrides run before AddAdminPanel because AddAdminPanel registers defaults with TryAddSingleton.
         this._configureOverrides?.Invoke(services);
         services.TryAddSingleton(new AdminPanelRealmContext(realm.Season));
+        RegisterLiveRealmServices(services);
         services.AddAdminPanel(configuration);
 
         if (string.IsNullOrWhiteSpace(this._listenUrl) && string.IsNullOrWhiteSpace(configuration["ASPNETCORE_URLS"]))
@@ -110,5 +120,23 @@ public class AdminPanelHostExtensions : HostExtensions
             app.MapAdminPanel();
             app.MapGet(HealthEndpointPath, () => Results.Ok(new { status = "ok" })).AllowAnonymous();
         }
+    }
+
+    private static void RegisterLiveRealmServices(IServiceCollection services)
+    {
+        static GameContext? FindFirstGameContext(IServiceProvider sp)
+        {
+            var servers = sp.GetService<ConcurrentDictionary<int, IGameServer>>();
+            return servers?.OrderBy(x => x.Key).Select(x => (x.Value as HNMO.GameServer.GameServer)?.Context as GameContext).FirstOrDefault(c => c is not null);
+        }
+
+        services.TryAddSingleton<GameContext>(sp => FindFirstGameContext(sp)!);
+        services.TryAddSingleton<EngagementPlugIn>(sp => FindFirstGameContext(sp) is { } ctx ? EngagementPlugIn.Find(ctx)! : null!);
+        services.TryAddSingleton<ItemAuctionService>(sp => FindFirstGameContext(sp) is { } ctx ? ItemAuctionService.ForContext(ctx)! : null!);
+        services.TryAddSingleton<IReadOnlyCollection<ItemDefinition>>(sp => FindFirstGameContext(sp) is { } ctx ? ctx.Configuration.Items.ToList() : []);
+        services.TryAddSingleton<EscrowContractsPlugIn>(sp => FindFirstGameContext(sp) is { } ctx ? EscrowContractsPlugIn.Find(ctx)! : null!);
+        services.TryAddSingleton<ActivityLogAdminService>(sp => FindFirstGameContext(sp)?.ActivityLogAdmin!);
+        services.TryAddSingleton<ActivityLogArchiveCleanupState>();
+        services.TryAddSingleton<CustomModuleBundleManager>(sp => FindFirstGameContext(sp)?.CustomModules!);
     }
 }

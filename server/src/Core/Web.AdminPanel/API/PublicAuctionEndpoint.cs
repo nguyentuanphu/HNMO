@@ -14,8 +14,8 @@ using Microsoft.Extensions.DependencyInjection;
 /// <summary>Maps the anonymous, non-cached, read-only public auction listing endpoint.</summary>
 public static class PublicAuctionEndpoint
 {
-    /// <summary>Provisional route path constant (ready to fold into <c>HnmoWebRoutes.cs</c>).</summary>
-    public const string RoutePath = "/api/public/auctions";
+    /// <summary>Provisional route path constant sourced from <see cref="HnmoWebRoutes"/>.</summary>
+    public const string RoutePath = HnmoWebRoutes.PublicAuction;
 
     /// <summary>Maps <c>GET /api/public/auctions</c> with anonymous read-only access and <c>Cache-Control: no-store</c>.</summary>
     /// <param name="endpoints">The endpoint route builder.</param>

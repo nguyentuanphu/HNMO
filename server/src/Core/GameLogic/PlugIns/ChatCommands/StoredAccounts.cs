@@ -100,13 +100,19 @@ internal static class StoredAccounts
                 await stored.SaveChangesAsync().ConfigureAwait(false);
             }
 
-            ActivityLogEmitter.EmitAdminNotice(player, "UnbanAccount", account.LoginName, null, details: $"State={recalculatedState}");
             if (remaining is null)
             {
+                ActivityLogEmitter.EmitAdminNotice(player, "UnbanAccount", account.LoginName, null, details: $"State={recalculatedState}");
                 showSuccess();
             }
             else
             {
+                ActivityLogEmitter.EmitAdminNotice(
+                    player,
+                    "BanRemains",
+                    account.LoginName,
+                    null,
+                    details: $"State={recalculatedState};RemainingBan={remaining.Kind};IssuedAtUtc={remaining.IssuedAtUtc:O}");
                 player.ShowMessage(() => player.GetText(
                     $"One ban was lifted, but the account remains {recalculatedState} due to another active ban.",
                     $"Một lệnh khóa đã được gỡ, nhưng tài khoản vẫn ở trạng thái {recalculatedState} do còn lệnh khóa khác đang hiệu lực."));

@@ -31,6 +31,7 @@ public sealed class AntiCheatConfiguration
     public int StrikesBeforeDisconnect { get; set; } = 10;
     public int StrikeWindowMinutes { get; set; } = 10;
     public bool LogSafeZoneAttempts { get; set; } = true;
+    public int SafeZoneLogCooldownSeconds { get; set; } = 30;
     public int MaxAuditEntries { get; set; } = 500;
     public bool DetectBotLikePlay { get; set; } = true;
     public int BotLikeSampleWindow { get; set; } = 60;

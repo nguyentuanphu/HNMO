@@ -16,8 +16,8 @@ using Microsoft.Extensions.DependencyInjection;
 /// <summary>Maps the anonymous, read-only public leaderboard endpoint backed by <see cref="EngagementPlugIn"/>.</summary>
 public static class PublicLeaderboardEndpoint
 {
-    /// <summary>Provisional route path constant (ready to fold into <c>HnmoWebRoutes.cs</c>).</summary>
-    public const string RoutePath = "/api/public/leaderboards";
+    /// <summary>Provisional route path constant sourced from <see cref="HnmoWebRoutes"/>.</summary>
+    public const string RoutePath = HnmoWebRoutes.PublicLeaderboard;
 
     /// <summary>Maps <c>GET /api/public/leaderboards</c> with anonymous read-only access.</summary>
     /// <param name="endpoints">The endpoint route builder.</param>

@@ -760,7 +760,7 @@ public sealed class ActivityLogService
         }
 
         if (this.Settings.OnlyValuableFloorDropsAndPickups
-            && entry.Kind is ActivityEventKind.FloorDrop or ActivityEventKind.FloorPickup
+            && entry.Kind is ActivityEventKind.FloorDrop or ActivityEventKind.FloorPickup or ActivityEventKind.Loot
             && !ValuableItemFilter.IsEntryValuable(entry, this.Settings.EffectiveMinValuableUpgradeLevel))
         {
             return false;

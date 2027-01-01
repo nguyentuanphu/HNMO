@@ -362,7 +362,7 @@ internal static class ActivityLogEmitter
     /// <param name="summary">Concise summary text.</param>
     /// <param name="zenChange">Zen delta if applicable.</param>
     /// <param name="details">Optional non-secret event details.</param>
-    public static void EmitMarketEvent(Player player, string action, string summary, long zenChange = 0, string? details = null)
+    public static void EmitMarketEvent(Player player, string action, string summary, long zenChange = 0, string? details = null, Guid? itemSerial = null)
     {
         TryEnqueue(
             player,
@@ -370,6 +370,7 @@ internal static class ActivityLogEmitter
             {
                 Kind = ActivityEventKind.MarketEvent,
                 ItemSummary = string.IsNullOrWhiteSpace(summary) ? action : summary,
+                OriginSerials = itemSerial is { } serial && serial != Guid.Empty ? [serial] : [],
                 ZenChange = zenChange,
                 Details = string.IsNullOrWhiteSpace(details) ? action : $"{action}; {details}",
                 IsBot = IsBot(player),

@@ -18,11 +18,11 @@ using Microsoft.Extensions.DependencyInjection;
 /// </summary>
 public static class EscrowEndpoints
 {
-    /// <summary>Provisional anonymous read-only public escrow browse route.</summary>
-    public const string PublicBrowseRoute = "/api/public/escrow";
+    /// <summary>Provisional anonymous read-only public escrow browse route sourced from <see cref="HnmoWebRoutes"/>.</summary>
+    public const string PublicBrowseRoute = HnmoWebRoutes.PublicEscrowBrowse;
 
-    /// <summary>Provisional authenticated read-only account escrow view route.</summary>
-    public const string AccountViewRoute = "/api/escrow/account";
+    /// <summary>Provisional authenticated read-only account escrow view route sourced from <see cref="HnmoWebRoutes"/>.</summary>
+    public const string AccountViewRoute = HnmoWebRoutes.EscrowAccountView;
 
     /// <summary>Maps read-only escrow endpoints.</summary>
     /// <param name="endpoints">The endpoint route builder.</param>

@@ -112,22 +112,11 @@ public sealed class ActivityLogSettings
     public static string GetArchiveStorageKey(string storageKey)
         => string.IsNullOrWhiteSpace(storageKey) ? DefaultStorageKey + ":archive" : storageKey.Trim() + ":archive";
 
-    /// <summary>Resolves the configured host time zone, defaulting to <see cref="TimeZoneInfo.Local"/>.</summary>
+    /// <summary>Resolves the configured host time zone (preferring <see cref="TimeZoneId"/>, then <see cref="PublicItemTrailTimeZoneId"/>), defaulting to <see cref="TimeZoneInfo.Local"/>.</summary>
     /// <returns>The resolved <see cref="TimeZoneInfo"/>.</returns>
     public TimeZoneInfo ResolveHostTimeZone()
     {
-        if (string.IsNullOrWhiteSpace(this.TimeZoneId))
-        {
-            return TimeZoneInfo.Local;
-        }
-
-        try
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById(this.TimeZoneId.Trim());
-        }
-        catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)
-        {
-            return TimeZoneInfo.Local;
-        }
+        var configured = !string.IsNullOrWhiteSpace(this.TimeZoneId) ? this.TimeZoneId : this.PublicItemTrailTimeZoneId;
+        return ResolveTimeZone(configured);
     }
 }

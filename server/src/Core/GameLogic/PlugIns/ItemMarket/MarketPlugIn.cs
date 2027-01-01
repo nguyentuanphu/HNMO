@@ -338,7 +338,12 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
         await player.RunPersistenceExclusiveAsync(() => this.CreateListingAtSlotCoreAsync(player, slot, currency, price, result, requireSync: false)).ConfigureAwait(false);
         if (result.Success)
         {
-            ActivityLogEmitter.EmitMarketEvent(player, "CreateListingAtSlot", $"List slot {slot}", details: $"{price} {currency}; Slot={slot}");
+            ActivityLogEmitter.EmitMarketEvent(
+                player,
+                "CreateListingAtSlot",
+                $"List slot {slot}",
+                details: $"Price={result.Price};Currency={result.Currency};Slot={slot}",
+                itemSerial: result.Serial);
         }
 
         return (result.Success, result.Error);
@@ -481,7 +486,13 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
         await buyer.RunPersistenceExclusiveAsync(() => this.BuyListingCoreAsync(buyer, listingId, result, requireSync: false)).ConfigureAwait(false);
         if (result.Success)
         {
-            ActivityLogEmitter.EmitMarketEvent(buyer, "BuyListing", $"Buy {listingId}", details: $"Listing={listingId}");
+            ActivityLogEmitter.EmitMarketEvent(
+                buyer,
+                "BuyListing",
+                $"Buy {listingId}",
+                zenChange: string.Equals(result.Currency, "Zen", StringComparison.OrdinalIgnoreCase) ? -result.Price : 0,
+                details: $"Listing={listingId};Price={result.Price};Currency={result.Currency}",
+                itemSerial: result.Serial);
         }
 
         return (result.Success, result.Error);
@@ -501,7 +512,12 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
         await seller.RunPersistenceExclusiveAsync(() => this.CancelListingCoreAsync(seller, listingId, result, requireSync: false)).ConfigureAwait(false);
         if (result.Success)
         {
-            ActivityLogEmitter.EmitMarketEvent(seller, "CancelListing", $"Cancel {listingId}", details: $"Listing={listingId}");
+            ActivityLogEmitter.EmitMarketEvent(
+                seller,
+                "CancelListing",
+                $"Cancel {listingId}",
+                details: $"Listing={listingId}",
+                itemSerial: result.Serial);
         }
 
         return (result.Success, result.Error);
@@ -1522,6 +1538,9 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
             player.Show<IUpdateMoneyPlugIn>(x => x.UpdateMoneyAsync());
         }
 
+        result.Serial = item.Serial;
+        result.Price = price;
+        result.Currency = currency;
         result.Success = true;
         return;
 
@@ -2026,6 +2045,9 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
             buyer.Show<IUpdateMoneyPlugIn>(x => x.UpdateMoneyAsync());
         }
 
+        result.Serial = reserved.Serial ?? reserved.ItemSnapshot?.Serial;
+        result.Price = reserved.Price;
+        result.Currency = reserved.Currency;
         result.Success = true;
         return;
 
@@ -2150,6 +2172,7 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
         if (inventory.CheckInvSpace(probe) is not { } freeSlot)
         {
             QueueToSellerDeliveries();
+            result.Serial = removed.Serial ?? removed.ItemSnapshot?.Serial;
             result.Success = true;
             return;
         }
@@ -2171,6 +2194,7 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
         {
             await this.DeleteItemBestEffortAsync(seller, item, requireSync).ConfigureAwait(false);
             QueueToSellerDeliveries();
+            result.Serial = removed.Serial ?? removed.ItemSnapshot?.Serial;
             result.Success = true;
             return;
         }
@@ -2196,6 +2220,7 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
         }
 
         seller.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(item));
+        result.Serial = item.Serial ?? removed.Serial ?? removed.ItemSnapshot?.Serial;
         result.Success = true;
         return;
 
@@ -2913,5 +2938,11 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
         public long ClaimedZen { get; set; }
 
         public PendingCoinBalance ClaimedCoins { get; set; } = new();
+
+        public Guid? Serial { get; set; }
+
+        public long Price { get; set; }
+
+        public string Currency { get; set; } = string.Empty;
     }
 }

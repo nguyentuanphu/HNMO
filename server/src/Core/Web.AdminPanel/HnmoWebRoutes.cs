@@ -4,12 +4,48 @@
 
 namespace HNMO.Web.AdminPanel;
 
+using HNMO.GameLogic.ActivityLog;
+using HNMO.GameLogic.CustomModules;
+
 /// <summary>
-/// Single route-table file containing provisional HTTP route constants for HNMO web endpoints.
+/// Single route-table file containing provisional HTTP route constants for all HNMO web endpoints.
 /// Keep all provisional route paths here so final paths can be renamed in one place.
 /// </summary>
 public static class HnmoWebRoutes
 {
     /// <summary>Provisional anonymous read-only endpoint for the public item trail.</summary>
     public const string PublicItemTrail = "/api/public/item-trail";
+
+    /// <summary>Provisional anonymous read-only endpoint for public weekly leaderboards.</summary>
+    public const string PublicLeaderboard = "/api/public/leaderboards";
+
+    /// <summary>Provisional anonymous non-cached read-only endpoint for public item auctions.</summary>
+    public const string PublicAuction = "/api/public/auctions";
+
+    /// <summary>Provisional anonymous non-cached read-only endpoint for open public escrow contracts.</summary>
+    public const string PublicEscrowBrowse = "/api/public/escrow";
+
+    /// <summary>Provisional authenticated non-cached read-only endpoint for a caller's own escrow account view.</summary>
+    public const string EscrowAccountView = "/api/escrow/account";
+
+    /// <summary>Provisional anonymous read-only endpoint for sanitized custom module client slices.</summary>
+    public const string CustomModulesClientSlice = CustomModuleRoutes.ClientSlice;
+
+    /// <summary>Provisional host/admin-only endpoint for atomic custom module hot-reload.</summary>
+    public const string CustomModulesHostReload = CustomModuleRoutes.HostReload;
+
+    /// <summary>Provisional admin-only base route for the activity log viewer.</summary>
+    public const string ActivityLogAdminBase = ActivityLogAdminRoutes.Base;
+
+    /// <summary>Provisional admin-only route for querying activity log entries.</summary>
+    public const string ActivityLogAdminQuery = ActivityLogAdminRoutes.Query;
+
+    /// <summary>Provisional admin-only route for reading and updating activity log settings.</summary>
+    public const string ActivityLogAdminSettings = ActivityLogAdminRoutes.Settings;
+
+    /// <summary>Provisional admin-only route for previewing archived activity log cleanup.</summary>
+    public const string ActivityLogAdminArchivePreview = ActivityLogAdminRoutes.ArchivePreview;
+
+    /// <summary>Provisional admin-only route for executing confirmation-gated archived activity log cleanup.</summary>
+    public const string ActivityLogAdminArchiveCleanup = ActivityLogAdminRoutes.ArchiveCleanup;
 }

@@ -151,12 +151,21 @@ public class AntiCheatPlugIn :
             return;
         }
 
+        var now = player.GameContext.Clock.UtcNow;
+        var tel = this._telemetry.GetValue(player, _ => new());
+        var cooldown = TimeSpan.FromSeconds(Math.Max(1, cfg.SafeZoneLogCooldownSeconds));
+        if (tel.LastSafeZoneLogUtc != DateTime.MinValue && now - tel.LastSafeZoneLogUtc < cooldown)
+        {
+            return;
+        }
+
+        tel.LastSafeZoneLogUtc = now;
         AntiCheatAuditStore.Record(
             this.StateStore,
             cfg.FileName,
             new AntiCheatAuditEntry
             {
-                AtUtc = player.GameContext.Clock.UtcNow,
+                AtUtc = now,
                 Kind = "SafeZoneAttack",
                 Login = player.Account?.LoginName ?? string.Empty,
                 CharacterName = player.SelectedCharacter?.Name ?? string.Empty,
@@ -244,6 +253,8 @@ public class AntiCheatPlugIn :
         public DateTime LastAttackUtc { get; set; } = DateTime.MinValue;
 
         public DateTime LastBotFlagUtc { get; set; } = DateTime.MinValue;
+
+        public DateTime LastSafeZoneLogUtc { get; set; } = DateTime.MinValue;
 
         public List<double> IntervalsMs { get; } = [];
 
