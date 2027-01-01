@@ -184,6 +184,7 @@ namespace mu::ui::window
         void RmlFpsCapChanged(int index);
         void RmlToggleOfficeCompatMode();
         void RmlCycleVisualProfile();
+        void RmlToggleShowPing();
         void RmlToggleDisableEffects();
         void RmlToggleDisableParticles();
         void RmlToggleDisableSkillEffectModels();
@@ -405,6 +406,8 @@ namespace mu::ui::window
             // Interface/UI tab.
             bool showFpsCounter = false;
             Rml::String showFpsCounterLabel;
+            bool showPing = false;
+            Rml::String showPingLabel;
             bool showDebugInfo = false;
             Rml::String showDebugInfoLabel;
             std::vector<Rml::String> themeLabels;

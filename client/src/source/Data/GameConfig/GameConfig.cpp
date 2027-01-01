@@ -136,6 +136,7 @@ void GameConfig::Load()
                                   CfgDefaults::CfgMinUIScalePercent, CfgDefaults::CfgMaxUIScalePercent);
     m_enableAnimationTaskPool =
         ReadBool(CfgSectionUI, CfgKeyEnableAnimationTaskPool, CfgDefaultEnableAnimationTaskPool);
+    m_showPing = ReadBool(CfgSectionUI, CfgKeyShowPing, CfgDefaultShowPing);
 
     m_zoom = ReadInt(CfgSectionCamera, CfgKeyZoom, CfgDefaultZoom);
     m_sortParticleDraws = ReadBool(CfgSectionRender, CfgKeySortParticleDraws, CfgDefaultSortParticleDraws);
@@ -228,6 +229,7 @@ void GameConfig::Save()
     WriteString(CfgSectionUI, CfgKeyFont, m_fontSelection);
     WriteString(CfgSectionUI, CfgKeyRmlTheme, m_rmlTheme);
     WriteInt(CfgSectionUI, CfgKeyUIScalePercent, m_uiScalePercent);
+    WriteBool(CfgSectionUI, CfgKeyShowPing, m_showPing);
 
     WriteInt(CfgSectionCamera, CfgKeyZoom, m_zoom);
     WriteBool(CfgSectionRender, CfgKeyVSync, m_vsyncEnabled);
@@ -346,6 +348,11 @@ void GameConfig::SetDisableEffects(bool disabled)
 void GameConfig::SetOfficeCompatMode(bool enabled)
 {
     m_officeCompatMode = enabled;
+}
+
+void GameConfig::SetShowPing(bool enabled)
+{
+    m_showPing = enabled;
 }
 
 void GameConfig::SetDisableParticles(bool disabled)
