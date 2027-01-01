@@ -363,7 +363,8 @@ const copy = {
     intro:
       "Gather your party, explore the world, and begin a new adventure. Your journey starts here.",
     play: "Enter the game →",
-    explore: "Explore the realm",
+    explore: "Explore the server",
+    moreNav: "More",
     downloadClient: "Download PC client",
     browser: "Play directly in your browser with the game launcher.",
     live: "LIVE REALM",
@@ -867,6 +868,7 @@ const copy = {
       "Lập tổ đội, khám phá thế giới và bắt đầu cuộc phiêu lưu mới. Hành trình của bạn bắt đầu từ đây.",
     play: "Vào trò chơi →",
     explore: "Khám phá server",
+    moreNav: "Thêm",
     downloadClient: "Tải bản PC",
     browser: "Chơi ngay trên trình duyệt thông qua trình khởi chạy.",
     live: "SERVER ĐANG CHẠY",

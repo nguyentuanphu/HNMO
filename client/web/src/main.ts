@@ -1466,7 +1466,7 @@ function withQuickPlay(container: HTMLElement, source: RealmServers<SeasonServer
       pvp: server.meta?.pvpEnabled,
       load: server.load,
     }, vi);
-    const html = `▶ ${vi ? 'Chơi ngay' : 'Play now'}<small>${escapeHtml(quick.character)} · ${escapeHtml(label)}</small>`;
+    const html = `▶ ${vi ? 'Chơi ngay' : 'Play now'} <small>${escapeHtml(quick.character)} · ${escapeHtml(label)}</small>`;
     if (button.innerHTML !== html) button.innerHTML = html;
   };
   const stop = source.subscribe(sync);
@@ -1517,7 +1517,7 @@ async function chooseCharacter(connection: Connection): Promise<CharacterListEnt
   try {
     for (;;) {
       const choices: (CharacterListEntry | typeof NEW_CHARACTER)[] = characters.length < MAX_CHARACTERS ? [...characters, NEW_CHARACTER] : characters;
-      const picked = chooseFrom(ui.characters, choices, (c) => ('create' in c ? '+ Create a character<small>Dark Wizard, Dark Knight, Fairy Elf, …</small>' : `${escapeHtml(c.name)}<small>${levelAndClass(c.level, CLASSES[c.classIndex] ?? '')}</small>`));
+      const picked = chooseFrom(ui.characters, choices, (c) => ('create' in c ? '+ Create a character <small>Dark Wizard, Dark Knight, Fairy Elf, …</small>' : `${escapeHtml(c.name)} <small>${levelAndClass(c.level, CLASSES[c.classIndex] ?? '')}</small>`));
       // The buttons know their characters' places: a pick on the stage marks one, a double click or Enter presses it.
       ui.characters.querySelectorAll<HTMLButtonElement>('button.choice').forEach((button, index) => {
         const choice = choices[index];
@@ -2544,6 +2544,8 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     connection, root, world: state.world!, hero: state.hero!, playerId,
     onMessage: (text, kind, sender) => chat.add(text, kind, sender),
     onMapChanged: async (map, x, y) => {
+      state.autoPlay?.requestStop();
+      state.autoPlay?.stop();
       dockCoordinator?.closeNpcWindows();
       state.ground?.clear(); // the server sends the new map's drops
       await loadMap(map);
@@ -5394,6 +5396,6 @@ export function describeServerChoice(id: number, load: number, meta?: WebsiteSer
   if (typeof meta?.zenRate === 'number' && meta.zenRate !== 1) details.push(`Zen ${meta.zenRate}×`);
   if (meta?.pvpEnabled === false) details.push('Non-PvP');
   return inSeasonColumn
-    ? `<span class="server-name">${title}${vipBadge}</span><small>${details.join(' · ')}</small>`
-    : `${title}${vipBadge}<small>${details.join(' · ')}</small>`;
+    ? `<span class="server-name">${title}${vipBadge}</span> <small>${details.join(' · ')}</small>`
+    : `${title}${vipBadge} <small>${details.join(' · ')}</small>`;
 }

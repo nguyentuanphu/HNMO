@@ -518,7 +518,7 @@ export class OnlineWorld {
     this.teleports++;
     this.goal = null;
     this.followId = null;
-    this.clearCharacters();
+    if (packet.IsMapChange) this.clearCharacters();
     // Until the client is ready on the new map the server has the player on no map and drops every walk (then puts
     // the hero back, which ended a walk asked for meanwhile): a walk asked for now waits and starts from the new cell.
     this.changingMap = true;

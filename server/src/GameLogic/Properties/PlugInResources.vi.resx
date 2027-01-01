@@ -3486,4 +3486,10 @@
   <data name="EventInventorySettings_SeasonNineOnly_Description" xml:space="preserve">
     <value>Khi bật, Túi đồ sự kiện chỉ hoạt động trên server Season 9.</value>
   </data>
+  <data name="HubContestStandingPlugIn_Name" xml:space="preserve">
+    <value>Gửi thống kê sự kiện lên Hub</value>
+  </data>
+  <data name="HubContestStandingPlugIn_Description" xml:space="preserve">
+    <value>Gửi số lượt hoàn thành tổng hợp (không có tên người chơi) lên Hub khi sự kiện kết thúc. Mặc định tắt.</value>
+  </data>
 </root>

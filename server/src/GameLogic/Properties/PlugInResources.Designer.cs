@@ -7791,5 +7791,11 @@ namespace HNMO.GameLogic.Properties {
 
         /// <summary>Gets the localized EventInventorySettings_SeasonNineOnly_Description text.</summary>
         public static string EventInventorySettings_SeasonNineOnly_Description => ResourceManager.GetString("EventInventorySettings_SeasonNineOnly_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized HubContestStandingPlugIn_Name text.</summary>
+        public static string HubContestStandingPlugIn_Name => ResourceManager.GetString("HubContestStandingPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized HubContestStandingPlugIn_Description text.</summary>
+        public static string HubContestStandingPlugIn_Description => ResourceManager.GetString("HubContestStandingPlugIn_Description", resourceCulture)!;
     }
 }

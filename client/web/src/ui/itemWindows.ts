@@ -1140,6 +1140,8 @@ export class ItemWindows {
   onInspectDrops: ((item: Item) => boolean) | null = null;
   /** Returns true when the host has enabled the live Drop Guide. */
   dropGuideEnabled: () => boolean = () => false;
+  /** Returns true when a bag right-click must be ignored (e.g. own personal shop open). */
+  shouldBlockBagRightClick: (() => boolean) | null = null;
   /** The vault window was shown or hidden (HNMO's vault pages follow it). */
   onVaultShown: (shown: boolean) => void = () => undefined;
   /** The bag opened or closed. */
@@ -1189,9 +1191,11 @@ export class ItemWindows {
     for (const bagWindow of [this.bag, this.extension]) {
       // While trading, a right click on a bag item puts it into the trade (CTrade::ProcessMyInvenItemAutoMove).
       bagWindow.interceptRightClick = (slot, item) => {
-        if (!this.trade.isOpen) return false;
-        this.tradeHandlers.bagRightClick(slot, item);
-        return true;
+        if (this.trade.isOpen) {
+          this.tradeHandlers.bagRightClick(slot, item);
+          return true;
+        }
+        return this.shouldBlockBagRightClick?.() ?? false;
       };
       // In repair mode (shop or bag self-repair), a click on an item repairs it.
       bagWindow.onItemClick = (slot) => {

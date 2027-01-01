@@ -315,6 +315,79 @@ public class MapStudioServerTilesTests
         });
     }
 
+    /// <summary>Two servers of the same season apply pk_free and safezone concurrently and evacuate a player standing on a new wall.</summary>
+    [Test]
+    public async Task TwoServersOfSameSeason_ApplyPkFreeAndSafezoneConcurrently_AndEvacuatePlayerOnWallAsync()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "hnmo-mstiles-same-season-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var (priv, pub) = TestEd25519Helper.GenerateKeyPair();
+            var s6Dir = Path.Combine(tempDir, "s6-main");
+            Directory.CreateDirectory(s6Dir);
+            WriteSignedPack(Path.Combine(s6Dir, "map-0.json"), priv, "s6-main", "season63", mapId: 0, revision: 1, expiresAt: BaseNow.AddHours(1), new[]
+            {
+                new MapTileOverrideEntry { X1 = 50, Y1 = 50, X2 = 52, Y2 = 52, Flag = "safezone" },
+                new MapTileOverrideEntry { X1 = 60, Y1 = 60, X2 = 62, Y2 = 62, Flag = "pk_free" },
+                new MapTileOverrideEntry { X1 = 70, Y1 = 70, X2 = 70, Y2 = 70, Flag = "wall_blocked" },
+            });
+
+            var (ctx1, map1) = await CreateGameContextWithMapAsync(mapNumber: 0, isEventMap: false, includePkPlugIn: true).ConfigureAwait(false);
+            var (ctx2, map2) = await CreateGameContextWithMapAsync(mapNumber: 0, isEventMap: false, includePkPlugIn: true).ConfigureAwait(false);
+            await using var _1 = ctx1;
+            await using var _2 = ctx2;
+
+            var attacker1 = await PlayerTestHelper.CreatePlayerAsync(ctx1).ConfigureAwait(false);
+            var defender1 = await PlayerTestHelper.CreatePlayerAsync(ctx1).ConfigureAwait(false);
+            await attacker1.MoveAsync(new Point(60, 60)).ConfigureAwait(false);
+            await defender1.MoveAsync(new Point(61, 61)).ConfigureAwait(false);
+
+            var attacker2 = await PlayerTestHelper.CreatePlayerAsync(ctx2).ConfigureAwait(false);
+            var defender2 = await PlayerTestHelper.CreatePlayerAsync(ctx2).ConfigureAwait(false);
+            await attacker2.MoveAsync(new Point(60, 60)).ConfigureAwait(false);
+            await defender2.MoveAsync(new Point(61, 61)).ConfigureAwait(false);
+
+            var walledPlayer = await PlayerTestHelper.CreatePlayerAsync(ctx1).ConfigureAwait(false);
+            await walledPlayer.MoveAsync(new Point(70, 70)).ConfigureAwait(false);
+
+            SignedPackVerificationContext CreateS6Context() => new()
+            {
+                HostId = "0123456789abcdef",
+                RealmKey = "s6-main",
+                SeasonCode = "season63",
+                NowUtc = BaseNow,
+                TrustedKeysByKid = new Dictionary<string, byte[]>(StringComparer.Ordinal) { ["hub-ed25519-2026-q4"] = pub },
+                VerifiedPolicySwitches = new Dictionary<string, bool>(StringComparer.Ordinal) { ["map-studio:enabled"] = true },
+            };
+
+            MapStudioTileSyncPlugIn.ConfigureServer(ctx1, new MapOverridePackStore(tempDir), CreateS6Context);
+            MapStudioTileSyncPlugIn.ConfigureServer(ctx2, new MapOverridePackStore(tempDir), CreateS6Context);
+
+            await Task.WhenAll(
+                MapStudioTileSyncPlugIn.SyncNowAsync(ctx1),
+                MapStudioTileSyncPlugIn.SyncNowAsync(ctx2)).ConfigureAwait(false);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(map1.Terrain.SafezoneMap[50, 50], Is.True);
+                Assert.That(map2.Terrain.SafezoneMap[50, 50], Is.True);
+                Assert.That(map1.Terrain.FreePkMap[60, 60], Is.True);
+                Assert.That(map2.Terrain.FreePkMap[60, 60], Is.True);
+                Assert.That(attacker1.IsExemptedFromPlayerKillPenalty(defender1), Is.True);
+                Assert.That(attacker2.IsExemptedFromPlayerKillPenalty(defender2), Is.True);
+                Assert.That(map1.Terrain.WalkMap[70, 70], Is.False);
+                Assert.That(map2.Terrain.WalkMap[70, 70], Is.False);
+                Assert.That(walledPlayer.Position, Is.Not.EqualTo(new Point(70, 70)));
+                Assert.That(map1.Terrain.WalkMap[walledPlayer.Position.X, walledPlayer.Position.Y], Is.True);
+            });
+        }
+        finally
+        {
+            CleanupDir(tempDir);
+        }
+    }
+
     private static async Task<(GameContext Context, GameMap Map)> CreateGameContextWithMapAsync(
         short mapNumber,
         bool isEventMap,
