@@ -41,6 +41,9 @@ public sealed class AccountBlocks : IAccountBlocks
     /// <summary>Default host time zone identifier (matching the repository convention).</summary>
     public const string DefaultHostTimeZoneId = "Australia/Sydney";
 
+    /// <summary>Interval for checking shared cross-season account bans against online sessions.</summary>
+    public static readonly TimeSpan SharedAccountBanCheckInterval = TimeSpan.FromSeconds(15);
+
     private const string DigestPrefix = "hmac256:";
     private const int HmacKeyByteLength = 32;
 
@@ -48,14 +51,16 @@ public sealed class AccountBlocks : IAccountBlocks
 
     private readonly ConcurrentDictionary<(BlockKind Kind, string Key), List<AccountBlock>> _blocks = new();
     private readonly ConcurrentDictionary<string, byte> _deletedNames = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<(string AccountKey, AccountBlock Block), byte> _pendingSharedAccountKicks = new();
     private readonly List<Func<ModerationBanIssued, ValueTask>> _sessionKickers = [];
     private readonly Lock _kickerGate = new();
     private readonly IHnmoStateStore? _stateStore;
     private readonly string? _fileName;
     private readonly IHnmoStateStore? _sharedAccountBanStore;
     private readonly string? _sharedAccountBanFileName;
-    private readonly byte[] _hmacKey;
-    private readonly string _keyId;
+    private readonly byte[]? _hmacKey;
+    private readonly string? _keyId;
+    private readonly bool _isHostKeyInvalid;
     private readonly ILogger? _logger;
     private readonly Lock _persistGate = new();
 
@@ -84,18 +89,32 @@ public sealed class AccountBlocks : IAccountBlocks
         this._fileName = string.IsNullOrWhiteSpace(fileName) ? null : fileName;
         this._sharedAccountBanStore = sharedAccountBanStore;
         this._sharedAccountBanFileName = string.IsNullOrWhiteSpace(sharedAccountBanFileName) ? null : sharedAccountBanFileName;
-        this._hmacKey = LoadOrCreateHostKey(this._stateStore, this._fileName, hmacKeyPath);
-        this._keyId = ComputeKeyId(this._hmacKey);
+        var (key, isInvalid, keyPath, actualLength) = LoadOrCreateHostKey(this._stateStore, this._fileName, hmacKeyPath);
+        this._hmacKey = key;
+        this._isHostKeyInvalid = isInvalid;
+        this._keyId = key is null ? null : ComputeKeyId(key);
         this._logger = logger;
+        if (this._isHostKeyInvalid)
+        {
+            this._logger?.LogError(
+                "Host moderation HMAC key file '{KeyPath}' is invalid or corrupt (length {ActualLength}, expected {ExpectedLength}). The file was kept untouched; address and device entries cannot be verified until the operator repairs it.",
+                keyPath,
+                actualLength,
+                HmacKeyByteLength);
+        }
+
         this.LoadFromStore();
-        this.RefreshSharedAccountBans();
+        this.RefreshSharedAccountBans(queueNewActiveForKick: false, DateTime.UtcNow);
     }
 
     /// <summary>Gets the shared process-wide block list.</summary>
     public static AccountBlocks Instance { get; } = new();
 
-    /// <summary>Gets the short non-secret fingerprint of the current host HMAC key.</summary>
-    public string KeyId => this._keyId;
+    /// <summary>Gets the short non-secret fingerprint of the current host HMAC key, or <c>null</c> when the key file is invalid or corrupt.</summary>
+    public string? KeyId => this._keyId;
+
+    /// <summary>Gets a value indicating whether the configured host HMAC key file was invalid or corrupt and kept untouched.</summary>
+    public bool IsHostKeyInvalid => this._isHostKeyInvalid;
 
     /// <summary>Gets or sets the configured host time zone identifier used in player-facing ban notices.</summary>
     public string HostTimeZoneId { get; set; } = DefaultHostTimeZoneId;
@@ -260,8 +279,32 @@ public sealed class AccountBlocks : IAccountBlocks
     }
 
     /// <inheritdoc />
+    public async ValueTask CheckSharedAccountBansAsync(DateTime nowUtc)
+    {
+        this.RefreshSharedAccountBans(queueNewActiveForKick: true, nowUtc);
+        if (this._pendingSharedAccountKicks.IsEmpty)
+        {
+            return;
+        }
+
+        foreach (var entry in this._pendingSharedAccountKicks.Keys.ToArray())
+        {
+            if (!this._pendingSharedAccountKicks.TryRemove(entry, out _))
+            {
+                continue;
+            }
+
+            if (IsActive(entry.Block, nowUtc))
+            {
+                await this.NotifySessionKickersAsync(BlockKind.Account, entry.AccountKey, entry.Block).ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <inheritdoc />
     public async ValueTask AddAsync(string name, AccountBlock block, DateTime now)
     {
+        this.EnsureKeyUsableForWrite(block.Kind);
         var added = false;
         var stored = this.StampKeyId(block);
         var key = this.GetKey(stored.Kind, name);
@@ -293,6 +336,7 @@ public sealed class AccountBlocks : IAccountBlocks
     /// <inheritdoc />
     public async ValueTask AddRecordAsync(string name, AccountBlock block, DateTime now)
     {
+        this.EnsureKeyUsableForWrite(block.Kind);
         var added = false;
         var stored = this.StampKeyId(block);
         var key = this.GetKey(stored.Kind, name);
@@ -456,7 +500,9 @@ public sealed class AccountBlocks : IAccountBlocks
             return false;
         }
 
-        return string.IsNullOrEmpty(block.KeyId)
+        return this._isHostKeyInvalid
+            || string.IsNullOrEmpty(this._keyId)
+            || string.IsNullOrEmpty(block.KeyId)
             || !string.Equals(block.KeyId, this._keyId, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -483,9 +529,13 @@ public sealed class AccountBlocks : IAccountBlocks
         var line = $"{kindLabel} [{status}] ({expiry}) - {block.Issuer}: {reason}";
         if (this.CannotVerifyWithCurrentKey(block, effectiveNow))
         {
-            var warning = vietnamese
-                ? "[KHÔNG THỂ KIỂM TRA — khóa máy chủ đã đổi hoặc bị mất; mục này không còn khớp nữa]"
-                : "[UNVERIFIABLE — host key changed or lost; this entry can no longer match]";
+            var warning = this._isHostKeyInvalid
+                ? (vietnamese
+                    ? "[KHÔNG THỂ KIỂM TRA — tệp khóa máy chủ không hợp lệ/bị hỏng; được giữ nguyên]"
+                    : "[UNVERIFIABLE — can't verify: host key file is invalid/corrupt; kept untouched]")
+                : (vietnamese
+                    ? "[KHÔNG THỂ KIỂM TRA — khóa máy chủ đã đổi hoặc bị mất; mục này không còn khớp nữa]"
+                    : "[UNVERIFIABLE — host key changed or lost; this entry can no longer match]");
             return $"{line} {warning}";
         }
 
@@ -566,7 +616,7 @@ public sealed class AccountBlocks : IAccountBlocks
         }
     }
 
-    private static byte[] LoadOrCreateHostKey(IHnmoStateStore? stateStore, string? fileName, string? explicitKeyPath)
+    private static (byte[]? Key, bool IsInvalid, string? Path, int ActualLength) LoadOrCreateHostKey(IHnmoStateStore? stateStore, string? fileName, string? explicitKeyPath)
     {
         string? resolvedPath = null;
         if (!string.IsNullOrWhiteSpace(explicitKeyPath))
@@ -586,7 +636,7 @@ public sealed class AccountBlocks : IAccountBlocks
 
         if (resolvedPath is null)
         {
-            return RandomNumberGenerator.GetBytes(HmacKeyByteLength);
+            return (RandomNumberGenerator.GetBytes(HmacKeyByteLength), false, null, HmacKeyByteLength);
         }
 
         try
@@ -596,8 +646,11 @@ public sealed class AccountBlocks : IAccountBlocks
                 var existing = File.ReadAllBytes(resolvedPath);
                 if (existing.Length == HmacKeyByteLength)
                 {
-                    return existing;
+                    return (existing, false, resolvedPath, existing.Length);
                 }
+
+                // Never overwrite a corrupt or wrong-length host key file; preserve it for operator recovery.
+                return (null, true, resolvedPath, existing.Length);
             }
 
             var directory = Path.GetDirectoryName(resolvedPath);
@@ -622,11 +675,11 @@ public sealed class AccountBlocks : IAccountBlocks
             }
 
             File.Move(tempPath, resolvedPath, overwrite: true);
-            return generated;
+            return (generated, false, resolvedPath, generated.Length);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return RandomNumberGenerator.GetBytes(HmacKeyByteLength);
+            return (RandomNumberGenerator.GetBytes(HmacKeyByteLength), false, resolvedPath, 0);
         }
     }
 
@@ -709,6 +762,14 @@ public sealed class AccountBlocks : IAccountBlocks
             ? block with { KeyId = this._keyId }
             : block;
 
+    private void EnsureKeyUsableForWrite(BlockKind kind)
+    {
+        if (IsHashedKind(kind) && this._isHostKeyInvalid)
+        {
+            throw new InvalidOperationException("Cannot add address or device moderation records while the host HMAC key file is invalid or corrupt; the existing file was kept untouched.");
+        }
+    }
+
     private (BlockKind Kind, string Key) GetKey(BlockKind kind, string name)
     {
         if (!IsHashedKind(kind))
@@ -721,20 +782,26 @@ public sealed class AccountBlocks : IAccountBlocks
             return (kind, name);
         }
 
+        if (this._hmacKey is null)
+        {
+            return (kind, name.Trim());
+        }
+
         return (kind, this.ComputeDigest(kind, name));
     }
 
     private string ComputeDigest(BlockKind kind, string rawValue)
     {
+        var key = this._hmacKey ?? throw new InvalidOperationException("Host HMAC key is unavailable.");
         var normalized = NormalizeSensitiveTarget(kind, rawValue);
         var payload = Encoding.UTF8.GetBytes($"{(int)kind}:{normalized}");
-        var mac = HMACSHA256.HashData(this._hmacKey, payload);
+        var mac = HMACSHA256.HashData(key, payload);
         return DigestPrefix + Convert.ToHexStringLower(mac);
     }
 
     private bool MatchesStoredKey(BlockKind kind, string storedKey, string? candidate)
     {
-        if (string.IsNullOrWhiteSpace(candidate))
+        if (string.IsNullOrWhiteSpace(candidate) || (IsHashedKind(kind) && this._hmacKey is null))
         {
             return false;
         }
@@ -747,7 +814,7 @@ public sealed class AccountBlocks : IAccountBlocks
 
     private AccountBlock? Find(BlockKind kind, string? name, DateTime now)
     {
-        if (name is null || !this._blocks.TryGetValue(this.GetKey(kind, name), out var list))
+        if (name is null || (IsHashedKind(kind) && this._hmacKey is null) || !this._blocks.TryGetValue(this.GetKey(kind, name), out var list))
         {
             return null;
         }
@@ -816,7 +883,7 @@ public sealed class AccountBlocks : IAccountBlocks
             }
 
             var block = ToBlock(entry);
-            if (IsHashedKind(entry.Kind) && !entry.Name.StartsWith(DigestPrefix, StringComparison.Ordinal))
+            if (!this._isHostKeyInvalid && IsHashedKind(entry.Kind) && !entry.Name.StartsWith(DigestPrefix, StringComparison.Ordinal))
             {
                 migratedRawSensitiveEntry = true;
                 block = block with { KeyId = this._keyId };
@@ -850,7 +917,7 @@ public sealed class AccountBlocks : IAccountBlocks
             this.PersistToStore();
         }
 
-        if (unverifiableCount > 0 && this._logger is not null)
+        if (unverifiableCount > 0 && this._logger is not null && !this._isHostKeyInvalid)
         {
             this._logger.LogWarning(
                 "{Count} active address/device moderation record(s) cannot be verified with the current host key ({KeyId}) because the key file was changed or lost.",
@@ -859,7 +926,9 @@ public sealed class AccountBlocks : IAccountBlocks
         }
     }
 
-    private void RefreshSharedAccountBans()
+    private void RefreshSharedAccountBans() => this.RefreshSharedAccountBans(queueNewActiveForKick: true, DateTime.UtcNow);
+
+    private void RefreshSharedAccountBans(bool queueNewActiveForKick, DateTime nowUtc)
     {
         if (this._sharedAccountBanStore is null || this._sharedAccountBanFileName is null)
         {
@@ -910,6 +979,17 @@ public sealed class AccountBlocks : IAccountBlocks
             var localList = this._blocks.GetOrAdd((BlockKind.Account, accountKey), _ => []);
             lock (localList)
             {
+                if (queueNewActiveForKick)
+                {
+                    foreach (var block in sharedList)
+                    {
+                        if (IsActive(block, nowUtc) && !localList.Contains(block))
+                        {
+                            this._pendingSharedAccountKicks[(accountKey, block)] = 0;
+                        }
+                    }
+                }
+
                 localList.Clear();
                 localList.AddRange(sharedList);
             }

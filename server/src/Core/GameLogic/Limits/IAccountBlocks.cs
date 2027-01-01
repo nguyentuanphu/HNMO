@@ -89,6 +89,11 @@ public interface IAccountBlocks
     {
     }
 
+    /// <summary>Refreshes shared cross-season account bans and notifies session kickers for any newly active bans.</summary>
+    /// <param name="nowUtc">The current UTC timestamp.</param>
+    /// <returns>The task.</returns>
+    ValueTask CheckSharedAccountBansAsync(DateTime nowUtc) => default;
+
     /// <summary>Gets all currently active blocks for the given key.</summary>
     /// <param name="kind">The block kind.</param>
     /// <param name="name">The login name, character name, address, or device.</param>

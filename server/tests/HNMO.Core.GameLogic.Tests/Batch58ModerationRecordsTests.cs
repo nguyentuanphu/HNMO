@@ -442,9 +442,123 @@ internal sealed class Batch58ModerationRecordsTests
         });
     }
 
+    /// <summary>A wrong-length / corrupt host key file is never overwritten, logs an error, refuses new hashed writes, and flags active address/device records unverifiable.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task CorruptKeyFileIsNotOverwrittenAndFlagsEntriesUnverifiableAsync()
+    {
+        const string rawIp = "203.0.113.88";
+        const string rawDevice = "HWID-CORRUPT-01";
+        var statePath = Path.Combine(this._tempDir, "hnmo-state.json");
+        var keyPath = Path.Combine(this._tempDir, "moderation-hmac.key");
+        var store = new HnmoStateStore();
+        var now = DateTime.UtcNow;
+
+        var original = new AccountBlocks(store, statePath, hmacKeyPath: keyPath);
+        await original.AddRecordAsync(rawIp, new AccountBlock("IP ban", "Khóa IP", "admin1", now.AddHours(2)) { Kind = BlockKind.Address, IssuedAtUtc = now }, now).ConfigureAwait(false);
+        await original.AddRecordAsync(rawDevice, new AccountBlock("Device ban", "Khóa thiết bị", "admin1", null) { Kind = BlockKind.Device, IssuedAtUtc = now }, now).ConfigureAwait(false);
+
+        byte[] corruptBytes = [0x01, 0x02, 0x03, 0x04, 0x05];
+        await File.WriteAllBytesAsync(keyPath, corruptBytes).ConfigureAwait(false);
+
+        var logger = new RecordingLogger();
+        var reloaded = new AccountBlocks(store, statePath, hmacKeyPath: keyPath, logger: logger);
+        var bytesAfterLoad = await File.ReadAllBytesAsync(keyPath).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(bytesAfterLoad, Is.EqualTo(corruptBytes), "Corrupt/wrong-length key file must never be overwritten.");
+            Assert.That(reloaded.IsHostKeyInvalid, Is.True);
+            Assert.That(reloaded.KeyId, Is.Null);
+            Assert.That(logger.Errors, Has.Count.EqualTo(1));
+            Assert.That(logger.Errors[0], Does.Contain("kept untouched"));
+        });
+
+        Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await reloaded.AddRecordAsync("198.51.100.99", new AccountBlock("New IP", "IP mới", "admin1", null) { Kind = BlockKind.Address, IssuedAtUtc = now }, now).ConfigureAwait(false));
+
+        Assert.Multiple(async () =>
+        {
+            Assert.That(await reloaded.GetLoginBlockAsync("other", rawIp, null, now).ConfigureAwait(false), Is.Null);
+            Assert.That(await reloaded.GetLoginBlockAsync("other", null, rawDevice, now).ConfigureAwait(false), Is.Null);
+        });
+
+        var enLines = reloaded.GetOperatorSummaryLines(vietnamese: false, now);
+        var viLines = reloaded.GetOperatorSummaryLines(vietnamese: true, now);
+        Assert.Multiple(() =>
+        {
+            Assert.That(enLines.Count(l => l.Contains("can't verify: host key file is invalid/corrupt; kept untouched", StringComparison.Ordinal)), Is.EqualTo(2));
+            Assert.That(viLines.Count(l => l.Contains("tệp khóa máy chủ không hợp lệ/bị hỏng; được giữ nguyên", StringComparison.Ordinal)), Is.EqualTo(2));
+        });
+    }
+
+    /// <summary>When process 1 issues a shared Account ban, process 2's 15s periodic GameContext check detects it and kicks the online account immediately.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task CrossSeasonPeriodicCheckKicksOnlineAccountInOtherProcessAsync()
+    {
+        var sharedFile = Path.Combine(this._tempDir, AccountBlocks.DefaultSharedAccountBansFileName);
+        var keyPath = Path.Combine(this._tempDir, AccountBlocks.DefaultHmacKeyFileName);
+        var now = new DateTime(2027, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
+        var process1 = new AccountBlocks(new HnmoStateStore("s6"), Path.Combine(this._tempDir, "s6", "hnmo-state.json"), new HnmoStateStore(null), sharedFile, keyPath);
+        var process2 = new AccountBlocks(new HnmoStateStore("s9"), Path.Combine(this._tempDir, "s9", "hnmo-state.json"), new HnmoStateStore(null), sharedFile, keyPath);
+
+        var kicked = new List<ModerationBanIssued>();
+        process2.RegisterSessionKicker(issued =>
+        {
+            kicked.Add(issued);
+            return default;
+        });
+
+        var clock = new ManualClock { Shift = now - new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc) };
+        var plugInManager = new HNMO.Core.PlugIns.PlugInManager(null, Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance, new EmptyServiceProvider(), null);
+        await using var game2 = new GameContext(
+            new HNMO.Persistence.BasicModel.GameConfiguration(),
+            new HNMO.Persistence.InMemory.InMemoryPersistenceContextProvider(),
+            plugInManager,
+            Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance,
+            realm: RealmKind.SeasonNine,
+            clock: clock)
+        {
+            AccountBlocks = process2,
+        };
+
+        game2.ResumePeriodicTasks();
+        try
+        {
+            // Process 1 issues a shared Account ban while alice is online on Process 2.
+            var ban = new AccountBlock("Cross-season ban", "Khóa liên mùa", "admin", null) { Kind = BlockKind.Account, IssuedAtUtc = now };
+            await process1.AddRecordAsync("alice", ban, now).ConfigureAwait(false);
+            Assert.That(kicked, Is.Empty, "Before the 15s tick, process 2 has not checked the shared file yet.");
+
+            // Advance Process 2's clock by the shared-ban check interval (15s).
+            clock.Advance(AccountBlocks.SharedAccountBanCheckInterval.TotalMilliseconds);
+            Assert.That(() => kicked.Count, Is.EqualTo(1).After(2000, 10));
+            Assert.Multiple(() =>
+            {
+                Assert.That(kicked[0].Kind, Is.EqualTo(BlockKind.Account));
+                Assert.That(kicked[0].MatchesValue("ALICE"), Is.True);
+            });
+        }
+        finally
+        {
+            await game2.DisposeAsync().ConfigureAwait(false);
+        }
+
+        Assert.That(clock.RunningDelays, Is.Zero);
+    }
+
+    private sealed class EmptyServiceProvider : IServiceProvider
+    {
+        public object? GetService(Type serviceType) => null;
+    }
+
     private sealed class RecordingLogger : ILogger
     {
         public List<string> Warnings { get; } = [];
+
+        public List<string> Errors { get; } = [];
 
         public IDisposable? BeginScope<TState>(TState state)
             where TState : notnull
@@ -457,6 +571,10 @@ internal sealed class Batch58ModerationRecordsTests
             if (logLevel == LogLevel.Warning)
             {
                 this.Warnings.Add(formatter(state, exception));
+            }
+            else if (logLevel >= LogLevel.Error)
+            {
+                this.Errors.Add(formatter(state, exception));
             }
         }
     }
