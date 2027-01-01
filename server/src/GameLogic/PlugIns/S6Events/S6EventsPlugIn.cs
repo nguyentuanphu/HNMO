@@ -1818,15 +1818,29 @@ public sealed class S6EventsPlugIn :
 
                 if (reward.Coins > 0 && !string.IsNullOrWhiteSpace(reward.LoginName))
                 {
-                    await MissionCoinGranter.GrantRewardAsync(
+                    if (!MissionCoinGranter.CoinRewardsAllowed(player.GameContext))
+                    {
+                        return false;
+                    }
+
+                    var coinReference = string.IsNullOrWhiteSpace(reward.CoinReference) ? reward.RewardId : reward.CoinReference;
+                    var granted = await MissionCoinGranter.GrantRewardAsync(
                         player.GameContext,
                         new CoinGrant(
                             reward.LoginName,
                             reward.CoinType,
                             reward.Coins,
                             reward.ReasonEn,
-                            string.IsNullOrWhiteSpace(reward.CoinReference) ? reward.RewardId : reward.CoinReference),
+                            coinReference),
                         GrantedBy).ConfigureAwait(false);
+                    if (!granted)
+                    {
+                        using var checkCtx = player.GameContext.PersistenceContextProvider.CreateNewPlayerContext(player.GameContext.Configuration);
+                        if (await checkCtx.GetCashShopCoinGrantByReferenceAsync(coinReference).ConfigureAwait(false) is null)
+                        {
+                            return false;
+                        }
+                    }
                 }
 
                 return await S6EventsEngine.TryDeliverGoodsAsync(player, reward).ConfigureAwait(false);

@@ -823,6 +823,7 @@ public sealed class EventExtraPrizePart2Tests
         {
             gameContext.PlugInManager.RegisterPlugIn<IPeriodicTaskPlugIn, S6EventsPlugIn>();
             gameContext.PlugInManager.ActivatePlugIn<S6EventsPlugIn>();
+            gameContext.FeaturePlugIns.AddPlugIn(new HNMO.GameLogic.CashShop.CashShopFeaturePlugIn { Configuration = new HNMO.GameLogic.CashShop.CashShopSettings() }, true);
             var plugIn = S6EventsPlugIn.Get(gameContext)!;
             plugIn.Configuration = cfg;
 
@@ -872,6 +873,7 @@ public sealed class EventExtraPrizePart2Tests
         {
             gameContext.PlugInManager.RegisterPlugIn<IPeriodicTaskPlugIn, S6EventsPlugIn>();
             gameContext.PlugInManager.ActivatePlugIn<S6EventsPlugIn>();
+            gameContext.FeaturePlugIns.AddPlugIn(new HNMO.GameLogic.CashShop.CashShopFeaturePlugIn { Configuration = new HNMO.GameLogic.CashShop.CashShopSettings() }, true);
             var plugIn = S6EventsPlugIn.Get(gameContext)!;
             plugIn.Configuration = cfg;
 
@@ -1305,6 +1307,7 @@ public sealed class EventExtraPrizePart2Tests
         {
             gameContext.PlugInManager.RegisterPlugIn<IPeriodicTaskPlugIn, S6EventsPlugIn>();
             gameContext.PlugInManager.ActivatePlugIn<S6EventsPlugIn>();
+            gameContext.FeaturePlugIns.AddPlugIn(new HNMO.GameLogic.CashShop.CashShopFeaturePlugIn { Configuration = new HNMO.GameLogic.CashShop.CashShopSettings() }, true);
             var plugIn = S6EventsPlugIn.Get(gameContext)!;
             plugIn.Configuration = cfg;
 
@@ -1376,6 +1379,7 @@ public sealed class EventExtraPrizePart2Tests
         {
             gameContext.PlugInManager.RegisterPlugIn<IPeriodicTaskPlugIn, S6EventsPlugIn>();
             gameContext.PlugInManager.ActivatePlugIn<S6EventsPlugIn>();
+            gameContext.FeaturePlugIns.AddPlugIn(new HNMO.GameLogic.CashShop.CashShopFeaturePlugIn { Configuration = new HNMO.GameLogic.CashShop.CashShopSettings() }, true);
             var plugIn = S6EventsPlugIn.Get(gameContext)!;
             plugIn.Configuration = cfg;
 
@@ -1465,11 +1469,19 @@ public sealed class EventExtraPrizePart2Tests
         {
             gameContext.PlugInManager.RegisterPlugIn<IPeriodicTaskPlugIn, S6EventsPlugIn>();
             gameContext.PlugInManager.ActivatePlugIn<S6EventsPlugIn>();
+            gameContext.FeaturePlugIns.AddPlugIn(new HNMO.GameLogic.CashShop.CashShopFeaturePlugIn { Configuration = new HNMO.GameLogic.CashShop.CashShopSettings() }, true);
             var plugIn = S6EventsPlugIn.Get(gameContext)!;
             plugIn.Configuration = cfg;
 
             // 1. Stop right after atomic commit (between taking tokens and paying rewards).
             var player = await CreateAccountPlayerAsync(gameContext, "ex-stop", "ExStop").ConfigureAwait(false);
+            using (var actx = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration))
+            {
+                var acc = actx.CreateNew<Account>();
+                ((IIdentifiable)acc).Id = ((IIdentifiable)player.Account!).Id;
+                acc.LoginName = player.Account.LoginName;
+                await actx.SaveChangesAsync().ConfigureAwait(false);
+            }
             var token = player.PersistenceContext.CreateNew<Item>();
             token.Definition = tokenDef;
             token.Durability = 10;
@@ -1509,7 +1521,6 @@ public sealed class EventExtraPrizePart2Tests
             Assert.That(unknownPlayer.Money, Is.Zero);
 
             // 3. Coins-only prize: stop after coins granted and before mark delivered -> re-login delivers once and closes row.
-            gameContext.FeaturePlugIns.AddPlugIn(new HNMO.GameLogic.CashShop.CashShopFeaturePlugIn { Configuration = new HNMO.GameLogic.CashShop.CashShopSettings() }, true);
             {
                 var coinPlayer = await CreateAccountPlayerAsync(gameContext, "ex-coin", "ExCoin").ConfigureAwait(false);
                 var coinAccId = ((IIdentifiable)coinPlayer.Account!).Id;
@@ -1560,6 +1571,43 @@ public sealed class EventExtraPrizePart2Tests
                     Assert.That(grants, Has.Count.EqualTo(1));
                     var op = (await checkCtx.GetAsync<AssetOperation>().ConfigureAwait(false)).Single(o => o.Id == coinRowId);
                     Assert.That(op.PendingCount, Is.Zero);
+                }
+
+                // 4. Cash shop switched off: coins row stays open until cash shop is active again.
+                var offRef = "coin-off-ref";
+                var offOwed = new S6EventsOwedReward
+                {
+                    RewardId = Guid.NewGuid().ToString("N"),
+                    LoginName = coinPlayer.Account.LoginName,
+                    CharacterName = coinPlayer.SelectedCharacter.Name,
+                    ReasonEn = "25 WCoinC",
+                    ReasonVi = "25 WCoinC",
+                    Coins = 25,
+                    CoinType = CashShopCoinType.WCoinC,
+                    CoinReference = offRef,
+                };
+                var offRowId = Guid.Parse(offOwed.RewardId);
+                using (var qctx = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration))
+                {
+                    var row = qctx.CreateNew<AssetOperation>();
+                    row.Id = offRowId;
+                    row.AccountId = coinAccId;
+                    row.Kind = S6EventsPlugIn.WaitingRewardKind;
+                    row.PayloadHash = AssetOperationCommitter.PayloadHash(System.Text.Json.JsonSerializer.Serialize(offOwed));
+                    row.Source = "game";
+                    row.Detail = System.Text.Json.JsonSerializer.Serialize(offOwed);
+                    row.PendingKey = coinPlayer.SelectedCharacter.Name.Trim().ToLowerInvariant();
+                    row.PendingCount = 1;
+                    row.CreatedAt = DateTime.UtcNow;
+                    await qctx.SaveChangesAsync().ConfigureAwait(false);
+                }
+
+                gameContext.PlugInManager.DeactivatePlugIn<HNMO.GameLogic.CashShop.CashShopFeaturePlugIn>();
+                await ((ValueTask<HashSet<Guid>>)deliverMain.Invoke(plugIn, [coinPlayer, cfg, false])!).ConfigureAwait(false);
+                using (var checkOffCtx = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration))
+                {
+                    var offOp = (await checkOffCtx.GetAsync<AssetOperation>().ConfigureAwait(false)).Single(o => o.Id == offRowId);
+                    Assert.That(offOp.PendingCount, Is.EqualTo(1));
                 }
             }
         }
