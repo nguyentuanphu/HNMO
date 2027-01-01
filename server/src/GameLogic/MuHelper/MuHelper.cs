@@ -23,7 +23,6 @@ public class MuHelper : AsyncDisposable
     /// when the MU Helper is active.
     /// </summary>
     private static readonly IElement ActiveElement = new ConstantElement(1);
-    private static readonly ConcurrentDictionary<string, TimeSpan> DailyUsage = new();
 
     /// <summary>
     /// Associated player.
@@ -68,10 +67,7 @@ public class MuHelper : AsyncDisposable
     public async ValueTask<bool> TryStartAsync()
     {
         var configuration = this.CurrentConfiguration;
-        var classicOverride = PlugIns.ClassicRules.Active
-            && Classic.ClassicQuirksEvaluator.IsCurrentToggleActive(static c => c.ClassicAllowMuHelperAutoPlay);
-        if ((!configuration.Enabled && !classicOverride)
-            || (PlugIns.ClassicRules.Active && !classicOverride && this._player.GameContext.FeaturePlugIns.GetPlugIn<MuHelperFeaturePlugIn>() is null))
+        if (!this.IsFeatureAllowed(configuration))
         {
             await this._player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.MuHelperIsDisabled)).ConfigureAwait(false);
             return false;
@@ -106,7 +102,7 @@ public class MuHelper : AsyncDisposable
         }
 
         if (configuration.DailyHoursLimit > 0
-            && this.GetDailyUsage(this._player.GameContext.ServerTimeZone) >= TimeSpan.FromHours(configuration.DailyHoursLimit))
+            && MuHelperDailyUsageTracker.GetDailyUsage(this._player, this._player.GameContext.ServerTimeZone, this.Clock.GetUtcNow().UtcDateTime) >= TimeSpan.FromHours(configuration.DailyHoursLimit))
         {
             var vietnamese = string.Equals(this._player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
             await this._player.ShowBlueMessageAsync(vietnamese
@@ -165,6 +161,12 @@ public class MuHelper : AsyncDisposable
 
         try
         {
+            MuHelperDailyUsageTracker.FlushUsage(
+                this._player,
+                this._player.GameContext.ServerTimeZone,
+                ref this._lastUsageUtc,
+                this.Clock.GetUtcNow().UtcDateTime);
+
             this._player.Attributes?.RemoveElement(ActiveElement, Stats.IsMuHelperActive);
 
             await stopCts.CancelAsync().ConfigureAwait(false);
@@ -193,13 +195,35 @@ public class MuHelper : AsyncDisposable
     private int CalculateRequiredMoney() =>
         MuHelperZenCostCalculator.Calculate(this._player, this.CurrentConfiguration, this._startTimestamp);
 
+    private bool IsFeatureAllowed(MuHelperConfiguration configuration)
+    {
+        var classicOverride = PlugIns.ClassicRules.Active
+            && Classic.ClassicQuirksEvaluator.IsCurrentToggleActive(static c => c.ClassicAllowMuHelperAutoPlay);
+        if (classicOverride)
+        {
+            return true;
+        }
+
+        if (PlugIns.ClassicRules.Active && this._player.GameContext.FeaturePlugIns.GetPlugIn<MuHelperFeaturePlugIn>() is null)
+        {
+            return false;
+        }
+
+        return configuration.Enabled;
+    }
+
     /// <summary>
     /// Determines whether the host turned the feature off since the helper was started.
     /// </summary>
-    private bool IsTurnedOff() =>
-        this._player.GameContext.FeaturePlugIns.GetPlugIn<MuHelperFeaturePlugIn>() is null
-            ? this._startedWithFeature
-            : !this.CurrentConfiguration.Enabled;
+    private bool IsTurnedOff()
+    {
+        if (this._player.GameContext.FeaturePlugIns.GetPlugIn<MuHelperFeaturePlugIn>() is null && this._startedWithFeature)
+        {
+            return true;
+        }
+
+        return !this.IsFeatureAllowed(this.CurrentConfiguration);
+    }
 
     private async Task RunLoopAsync(PeriodicTimer? payTimer, CancellationToken cancellationToken)
     {
@@ -236,7 +260,12 @@ public class MuHelper : AsyncDisposable
                     return;
                 }
 
-                if (this.RecordAndCheckDailyLimitExceeded(this._player.GameContext.ServerTimeZone, currentConfig.DailyHoursLimit))
+                if (MuHelperDailyUsageTracker.RecordAndCheckExceeded(
+                    this._player,
+                    this._player.GameContext.ServerTimeZone,
+                    currentConfig.DailyHoursLimit,
+                    ref this._lastUsageUtc,
+                    this.Clock.GetUtcNow().UtcDateTime))
                 {
                     var vietnamese = string.Equals(this._player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
                     await this._player.ShowBlueMessageAsync(vietnamese
@@ -303,32 +332,5 @@ public class MuHelper : AsyncDisposable
     }
 
     /// <summary>Clears tracked daily Auto Play usage (for tests).</summary>
-    internal static void ResetDailyUsageForTests() => DailyUsage.Clear();
-
-    private string DailyUsageKey(TimeZoneInfo hostZone)
-    {
-        var nowLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(this.Clock.GetUtcNow().UtcDateTime, DateTimeKind.Utc), hostZone);
-        var charKey = this._player.SelectedCharacter is { Id: var cid } && cid != Guid.Empty
-            ? cid.ToString("N")
-            : this._player.Name;
-        return $"{charKey}|{nowLocal:yyyy-MM-dd}";
-    }
-
-    private TimeSpan GetDailyUsage(TimeZoneInfo hostZone)
-        => DailyUsage.TryGetValue(this.DailyUsageKey(hostZone), out var used) ? used : TimeSpan.Zero;
-
-    private bool RecordAndCheckDailyLimitExceeded(TimeZoneInfo hostZone, double dailyHoursLimit)
-    {
-        var nowUtc = this.Clock.GetUtcNow().UtcDateTime;
-        var delta = nowUtc - this._lastUsageUtc;
-        this._lastUsageUtc = nowUtc;
-        if (delta <= TimeSpan.Zero)
-        {
-            delta = TimeSpan.Zero;
-        }
-
-        var key = this.DailyUsageKey(hostZone);
-        var total = DailyUsage.AddOrUpdate(key, delta, (_, existing) => existing + delta);
-        return dailyHoursLimit > 0 && total >= TimeSpan.FromHours(dailyHoursLimit);
-    }
+    internal static void ResetDailyUsageForTests() => MuHelperDailyUsageTracker.ResetForTests();
 }

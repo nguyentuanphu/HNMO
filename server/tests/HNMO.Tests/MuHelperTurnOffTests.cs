@@ -302,6 +302,181 @@ public class MuHelperTurnOffTests
             .Verify(v => v.ShowMessageAsync(It.Is<string>(m => m.Contains("map", StringComparison.OrdinalIgnoreCase)), HNMO.Interfaces.MessageType.BlueNormal), Times.Exactly(2));
     }
 
+    /// <summary>Row 132 (1): StopAsync records elapsed usage so 3 x 4m sessions hit a 12m (0.2h) daily limit.</summary>
+    [Test]
+    public async ValueTask DailyUsage_RecordedOnStop_ThreeFourMinuteSessionsHitTwelveMinuteLimitAsync()
+    {
+        MuHelper.ResetDailyUsageForTests();
+        var config = new MuHelperConfiguration
+        {
+            MinLevel = 0,
+            CostPerStage = [0],
+            PayInterval = TimeSpan.FromMinutes(30),
+            DailyHoursLimit = 0.2, // 12 minutes
+        };
+        var (player, _) = await CreatePlayerAsync(config).ConfigureAwait(false);
+        var clock = new PaymentClock();
+        player.MuHelper.Clock = clock;
+
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.That(await player.MuHelper.TryStartAsync().ConfigureAwait(false), Is.True, $"Session {i + 1} should start.");
+            clock.Advance(TimeSpan.FromMinutes(4));
+            await player.MuHelper.StopAsync().ConfigureAwait(false);
+        }
+
+        Assert.That(await player.MuHelper.TryStartAsync().ConfigureAwait(false), Is.False, "4th start should be blocked after 3 x 4m = 12m.");
+        Mock.Get(player.ViewPlugIns.GetPlugIn<HNMO.GameLogic.Views.IShowMessagePlugIn>()!)
+            .Verify(v => v.ShowMessageAsync(It.Is<string>(m => m.Contains("time limit", StringComparison.OrdinalIgnoreCase)), HNMO.Interfaces.MessageType.BlueNormal), Times.Once);
+    }
+
+    /// <summary>Row 132 (2): Daily usage persists in the character state row and drops rows older than yesterday.</summary>
+    [Test]
+    public async ValueTask DailyUsage_PersistsToStateRow_AndPrunesOlderThanYesterdayAsync()
+    {
+        MuHelper.ResetDailyUsageForTests();
+        var config = new MuHelperConfiguration
+        {
+            MinLevel = 0,
+            CostPerStage = [0],
+            PayInterval = TimeSpan.FromMinutes(30),
+            DailyHoursLimit = 0.2, // 12 minutes
+        };
+        var (player, _) = await CreatePlayerAsync(config).ConfigureAwait(false);
+        player.SelectedCharacter!.Id = Guid.NewGuid();
+        var clock = new PaymentClock();
+        player.MuHelper.Clock = clock;
+
+        var backend = HNMO.Persistence.HnmoPlayerStateRowStoreRegistry.GetBackend(MuHelperDailyUsageTracker.DefaultStateKey);
+        var staleScope = $"{HNMO.Interfaces.HnmoSeasonInstance.Current}:{player.SelectedCharacter.Id:N}|2026-11-28";
+        var yesterdayScope = $"{HNMO.Interfaces.HnmoSeasonInstance.Current}:{player.SelectedCharacter.Id:N}|2026-11-30";
+        backend.UpsertBatch(
+            [
+                new HNMO.Persistence.HnmoFeatureRow(MuHelperDailyUsageTracker.DailyUsageFeatureKey, staleScope, "{\"usedTicks\":100}", DateTime.UtcNow),
+                new HNMO.Persistence.HnmoFeatureRow(MuHelperDailyUsageTracker.DailyUsageFeatureKey, yesterdayScope, "{\"usedTicks\":100}", DateTime.UtcNow),
+            ],
+            []);
+
+        Assert.That(await player.MuHelper.TryStartAsync().ConfigureAwait(false), Is.True);
+        clock.Advance(TimeSpan.FromMinutes(12));
+        await player.MuHelper.StopAsync().ConfigureAwait(false);
+
+        var rows = backend.LoadAll(MuHelperDailyUsageTracker.DailyUsageFeatureKey).Select(r => r.ScopeId).ToList();
+        Assert.That(rows, Does.Not.Contain(staleScope), "Rows older than yesterday must be pruned.");
+        Assert.That(rows, Does.Contain(yesterdayScope), "Yesterday's row must be kept.");
+
+        // Clear in-memory cache and verify the limit is still enforced from the persisted state row.
+        MuHelper.ResetDailyUsageForTests();
+        Assert.That(await player.MuHelper.TryStartAsync().ConfigureAwait(false), Is.False);
+    }
+
+    /// <summary>Row 132 (5): ClassicAllowMuHelperAutoPlay survives the first RunLoopAsync tick even when MuHelperConfiguration.Enabled is false.</summary>
+    [Test]
+    public async ValueTask ClassicAllowMuHelperAutoPlay_SurvivesFirstTickWhenFeatureDisabledAsync()
+    {
+        MuHelper.ResetDailyUsageForTests();
+        var wasClassic = HNMO.GameLogic.PlugIns.ClassicRules.ActiveOverride;
+        var prevHostConfig = HNMO.GameLogic.Classic.ClassicQuirksEvaluator.HostConfigOverride;
+        try
+        {
+            HNMO.GameLogic.PlugIns.ClassicRules.ActiveOverride = true;
+            HNMO.GameLogic.Classic.ClassicQuirksEvaluator.HostConfigOverride = new HNMO.GameLogic.Classic.ClassicQuirksConfig
+            {
+                ClassicAllowMuHelperAutoPlay = true,
+            };
+
+            var config = new MuHelperConfiguration
+            {
+                Enabled = false,
+                MinLevel = 0,
+                CostPerStage = [0],
+                PayInterval = TimeSpan.FromMinutes(1),
+            };
+            var (player, _) = await CreatePlayerAsync(config).ConfigureAwait(false);
+            var clock = new PaymentClock();
+            player.MuHelper.Clock = clock;
+
+            Assert.That(await player.MuHelper.TryStartAsync().ConfigureAwait(false), Is.True);
+            clock.Advance(TimeSpan.FromMinutes(1));
+            clock.Tick();
+            await Task.Delay(100).ConfigureAwait(false);
+
+            Assert.That(IsRunning(player), Is.True, "MU Helper must stay running past the first tick under ClassicAllowMuHelperAutoPlay.");
+            await player.MuHelper.StopAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            HNMO.GameLogic.PlugIns.ClassicRules.ActiveOverride = wasClassic;
+            HNMO.GameLogic.Classic.ClassicQuirksEvaluator.HostConfigOverride = prevHostConfig;
+        }
+    }
+
+    /// <summary>Row 132 (3): ZenPerMinute costs bots nothing in ZenConsumptionHandler.</summary>
+    [Test]
+    public async ValueTask ZenConsumptionHandler_BotExemptFromZenPerMinuteAsync()
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var plugIn = gameContext.FeaturePlugIns.GetPlugIn<MuHelperFeaturePlugIn>()!;
+        plugIn.Configuration = new MuHelperConfiguration
+        {
+            CostPerStage = [0],
+            PayInterval = TimeSpan.FromMinutes(1),
+            ZenPerMinute = 500,
+        };
+
+        var template = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        template.Account!.IsBot = true;
+        var bot = new HNMO.GameLogic.Offline.OfflinePlayer(gameContext)
+        {
+            Account = template.Account,
+            StartTimestamp = DateTime.UtcNow.AddMinutes(-5),
+        };
+        await bot.SetSelectedCharacterAsync(template.SelectedCharacter!).ConfigureAwait(false);
+        bot.Money = 1000;
+
+        var handler = new HNMO.GameLogic.Offline.ZenConsumptionHandler(bot);
+        Assert.That(await handler.DeductZenAsync().ConfigureAwait(false), Is.True);
+        Assert.That(bot.Money, Is.EqualTo(1000));
+    }
+
+    /// <summary>Row 132 (3): OfflinePlayerMuHelper enforces map + daily limit on real players, never on bots.</summary>
+    [Test]
+    public async ValueTask OfflinePlayerMuHelper_RealPlayerRespectsMapAndDailyLimit_BotExemptAsync()
+    {
+        MuHelper.ResetDailyUsageForTests();
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var plugIn = gameContext.FeaturePlugIns.GetPlugIn<MuHelperFeaturePlugIn>()!;
+        plugIn.Configuration = new MuHelperConfiguration
+        {
+            CostPerStage = [0],
+            PayInterval = TimeSpan.FromMinutes(1),
+            AllowedMapNumbers = [2], // Player starts on map 0 (Lorencia) -> disallowed for real players
+            DailyHoursLimit = 0.1,
+        };
+
+        var realTemplate = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        realTemplate.Account!.IsBot = false;
+        var realOffline = new HNMO.GameLogic.Offline.OfflinePlayer(gameContext)
+        {
+            Account = realTemplate.Account,
+        };
+        await realOffline.SetSelectedCharacterAsync(realTemplate.SelectedCharacter!).ConfigureAwait(false);
+        await using var realHelper = new HNMO.GameLogic.Offline.OfflinePlayerMuHelper(realOffline);
+        realHelper.Start();
+        Assert.That(realOffline.LiveSessionTracker.StopReason, Is.EqualTo(HNMO.GameLogic.Offline.LiveStopReason.Unavailable));
+
+        var botTemplate = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        botTemplate.Account!.IsBot = true;
+        var botOffline = new HNMO.GameLogic.Offline.OfflinePlayer(gameContext)
+        {
+            Account = botTemplate.Account,
+        };
+        await botOffline.SetSelectedCharacterAsync(botTemplate.SelectedCharacter!).ConfigureAwait(false);
+        await using var botHelper = new HNMO.GameLogic.Offline.OfflinePlayerMuHelper(botOffline);
+        botHelper.Start();
+        Assert.That(botOffline.LiveSessionTracker.StopReason, Is.Null, "Bots must not be stopped by AllowedMapNumbers or DailyHoursLimit.");
+    }
+
     private static async ValueTask<(Player Player, MuHelperFeaturePlugIn PlugIn)> CreatePlayerAsync(MuHelperConfiguration configuration)
     {
         var gameContext = GameContextTestHelper.CreateGameContext();

@@ -176,7 +176,7 @@ public static class LoginNameStates
     /// <summary>Gets the states somebody looked at which have no login name.</summary>
     public static IReadOnlySet<string> WithoutLoginNames { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
-        "absentGuildMasters", "autoplay.humanLoopPrefs", "bankEscrowPaid", "bankTopUpTaken", "bootstrap.nameDuplicates", "bot_store_daily_purchases", "bot_store_sold_items", "catchupCap", "customRanks", "customRanks.character", "engagement.dailyPkPairs", "engagement.dailyProgress", "engagement.passClaim", "engagement.passPoints", "engagement.weeklyPayout", "engagement.weeklyScore", "engagement.weeklySnapshot", "eventAlerts",
+        "absentGuildMasters", "autoplay.dailyUsage", "autoplay.humanLoopPrefs", "bankEscrowPaid", "bankTopUpTaken", "bootstrap.nameDuplicates", "bot_store_daily_purchases", "bot_store_sold_items", "catchupCap", "customRanks", "customRanks.character", "engagement.dailyPkPairs", "engagement.dailyProgress", "engagement.passClaim", "engagement.passPoints", "engagement.weeklyPayout", "engagement.weeklyScore", "engagement.weeklySnapshot", "eventAlerts",
         "event_daily_entries", "giftBox.activity", "giftBox.coinsHeld", "giftBox.letter", "giftBox.send", "guilds", "guilds.guild", "guilds.owed", "guilds.today", "holidayRuntime", "host.setupChecklist",
         "hostFeaturePauses", "hostPhoneReach", "hostWindow", "itemDefinitionsMeta", "liveViewConfig", "moderation.salt", "moneyGates", "monster.kills", "news", "news.post",
         "offlineWhispers", "offlineWhispers.queue", "partyOptions", "playerRanking", "playerRanking.character", "playerStore.pendingLock", "qol", "s9.muun", "seasonPlan",
