@@ -131,6 +131,28 @@ export class WindowMenu {
     this.doc.root.style.setProperty('--hud-scale', String(scale));
     this.doc.root.style.setProperty('--board-scale', '1');
     this.doc.update();
+    const basePx = nativeTextPx();
+    for (const label of this.doc.root.querySelectorAll('.menu-label')) {
+      const el = label as HTMLElement;
+      const row = el.closest('.menu-row') as HTMLElement | null;
+      if (!row) continue;
+      el.style.fontSize = `${basePx}px`;
+      const avail = row.getBoundingClientRect().width - 6;
+      const used = el.scrollWidth;
+      if (avail > 0 && used > avail) {
+        const nextPx = Math.max(8, Math.floor((basePx * avail) / used * 10) / 10);
+        el.style.fontSize = `${nextPx}px`;
+      }
+    }
+    const panel = this.doc.$('#panel');
+    if (panel) {
+      panel.style.transform = '';
+      const rect = panel.getBoundingClientRect();
+      const maxRight = window.innerWidth - 4;
+      if (rect.width > 0 && rect.right > maxRight) {
+        panel.style.transform = `translateX(${Math.round((maxRight - rect.right) / scale)}px)`;
+      }
+    }
   }
 
   private select(index: number): void {

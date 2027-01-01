@@ -449,6 +449,38 @@ export class MessageBox {
     this.doc = doc;
     doc.host.className = `rml-document rml-message_box_view game-dialog ${tag}`.trim();
     doc.host.style.zIndex = '95';
+    // Lay out generic message_box_view buttons (1, 2, or with input) inside the bottom of #panel
+    // instead of letting position:absolute collapse them onto (0,0).
+    if (!doc.root.querySelector('style[data-msgbox-buttons]')) {
+      const style = document.createElement('style');
+      style.setAttribute('data-msgbox-buttons', '');
+      style.textContent = `
+        #panel:not([data-kind="blood-castle-result"]):not([data-kind="chaos-castle-result"]):not([data-kind="devil-square-rank"]):not([data-kind="gem-disjoint"]):not([data-kind="guild-appoint"]) #buttons {
+          position: absolute !important; left: 12px !important; right: 12px !important; bottom: 18px !important;
+          display: flex !important; flex-direction: row !important; justify-content: center !important; align-items: center !important; gap: 8px !important;
+          z-index: 5 !important; pointer-events: none !important;
+        }
+        #panel:not([data-kind="blood-castle-result"]):not([data-kind="chaos-castle-result"]):not([data-kind="devil-square-rank"]):not([data-kind="gem-disjoint"]):not([data-kind="guild-appoint"]) #buttons .box-btn {
+          position: relative !important; inset: auto !important;
+          min-width: 72px !important; max-width: 100% !important; height: 26px !important; padding: 0 10px !important; box-sizing: border-box !important;
+          display: flex !important; align-items: center !important; justify-content: center !important;
+          overflow: visible !important; z-index: 5 !important; pointer-events: auto !important;
+        }
+        #panel:not([data-kind="blood-castle-result"]):not([data-kind="chaos-castle-result"]):not([data-kind="devil-square-rank"]):not([data-kind="gem-disjoint"]):not([data-kind="guild-appoint"]) #buttons .box-label {
+          position: relative !important; inset: auto !important;
+          display: inline-block !important; width: auto !important; height: auto !important;
+          margin: 0 !important; padding: 0 !important; transform: none !important;
+          color: #f0e2c0 !important; opacity: 1 !important; visibility: visible !important;
+          z-index: 6 !important; line-height: 1.2 !important; white-space: nowrap !important;
+          text-align: center !important; text-shadow: 0 1px 2px #000 !important;
+          overflow: visible !important; pointer-events: none !important;
+        }
+        #panel .box-line {
+          color: #c8c0b0;
+        }
+      `;
+      doc.root.appendChild(style);
+    }
     doc.$('#panel')?.addEventListener('pointerdown', (event) => event.stopPropagation());
     placeStage(doc);
     window.addEventListener('resize', this.onResize);
