@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlayerActions.Items;
 
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.ActivityLog;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Inventory;
@@ -70,6 +71,7 @@ public class SellItemToNpcAction
         }
 
         await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
+        ActivityLogEmitter.EmitMerchantSell(player, copy, price, merchant);
         player.Show<IItemSoldToNpcPlugIn>(x => x.ItemSoldToNpcAsync(true));
         if (player.GameContext.PlugInManager.GetPlugInPoint<IItemSoldToMerchantPlugIn>() is { } plugIn)
         {

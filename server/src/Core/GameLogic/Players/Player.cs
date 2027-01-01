@@ -109,6 +109,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
                 this.StartConflictDisconnect(showConflictMessage: false);
             },
             RepeatedConflictOutcome = () => this.StartConflictDisconnect(showConflictMessage: true),
+            SaveFailed = reason => ActivityLog.ActivityLogEmitter.WriteSaveFailure(this, reason),
         };
         this.ReportAlive();
         this._persistence.Saving += this.WritePlace;
@@ -1589,6 +1590,11 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         if (IsDead() && this._miniGame is IDeathObserver observer)
         {
             await this.RunLoggedAsync(() => observer.OnDeathAsync(this, death)).ConfigureAwait(false);
+        }
+
+        if (IsDead())
+        {
+            ActivityLog.ActivityLogEmitter.EmitPlayerDefeat(this, death.Killer);
         }
 
         if (this.GameContext.PlugInManager.GetPlugInPoint<IAttackableGotKilledPlugIn>() is { } plugIn)

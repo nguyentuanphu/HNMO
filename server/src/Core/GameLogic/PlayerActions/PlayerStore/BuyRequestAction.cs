@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.PlayerActions.PlayerStore;
 
 using System.Threading;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.ActivityLog;
 using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerShopCurrencies;
@@ -204,6 +205,7 @@ public class BuyRequestAction
             if (saved == TradeSaveResult.Saved)
             {
                 exchange.ShowPayment();
+                ActivityLogEmitter.EmitPersonalStoreSale(seller, buyer, item, price);
                 if (seller is Offline.OfflinePlayer { IsOffTrade: true } offlineSeller)
                 {
                     offlineSeller.NotifyOffTradeStoreMutated();

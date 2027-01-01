@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlayerActions.ItemConsumeActions;
 
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.ActivityLog;
 using HNMO.GameLogic.Consumption;
 using HNMO.GameLogic.Views.Inventory;
 
@@ -15,12 +16,18 @@ public abstract class ItemModifyConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
     /// <remarks>The client is also told if the item was used up in vain.</remarks>
     public override async ValueTask<bool> ConsumeItemAsync(Player player, Item item, Item? targetItem, FruitUsage fruitUsage)
     {
-        if (!await this.CanModifyAsync(player, item, targetItem, fruitUsage).ConfigureAwait(false)
-            || !await this.ModifyAsync(player, targetItem!).ConfigureAwait(false))
+        if (!await this.CanModifyAsync(player, item, targetItem, fruitUsage).ConfigureAwait(false))
         {
             return false;
         }
 
+        var before = ActivityLogEmitter.TrySnapshot(targetItem);
+        if (!await this.ModifyAsync(player, targetItem!).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        ActivityLogEmitter.EmitItemUpgrade(player, before, targetItem!, this.GetType().Name);
         player.Show<IItemUpgradedPlugIn>(x => x.ItemUpgradedAsync(targetItem!));
         ItemExpirySender.QueueItemExpiry(player, targetItem!);
         return true;

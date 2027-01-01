@@ -112,6 +112,9 @@ public interface IGameContext
     /// <summary>Gets the optional opt-in per-skill cooldown guard (null when disabled).</summary>
     ISkillCooldownGuard? SkillCooldownGuard => null;
 
+    /// <summary>Gets the optional non-blocking activity log service (null when unavailable).</summary>
+    ActivityLog.ActivityLogService? ActivityLog => null;
+
     /// <summary>Gets the optional opt-in capability lease verifier (null when disabled / passthrough).</summary>
     ICapabilityLeaseVerifier? CapabilityLeaseVerifier => null;
 
