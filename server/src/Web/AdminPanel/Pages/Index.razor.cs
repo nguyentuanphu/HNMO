@@ -33,6 +33,11 @@ public partial class Index : IDisposable
 
     private IList<IManageableServer> _servers = [];
 
+    /// <summary>Gets or sets the optional post-login Google link status query parameter.</summary>
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "google")]
+    public string? GoogleStatusQuery { get; set; }
+
     private AccountStatistics? _accountStatistics;
 
     private GuildStatistics? _guildStatistics;

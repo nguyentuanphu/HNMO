@@ -21,6 +21,15 @@
 </div>
 <PageHelp Text="@HelpResources.PageHelpTextIndex" />
 
+@if (string.Equals(this.GoogleStatusQuery, "linked", StringComparison.OrdinalIgnoreCase))
+{
+    <div id="dashboard-google-linked-alert" class="alert alert-success py-2 mb-3" role="status">
+        @(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+            ? "Đã liên kết tài khoản Google với tài khoản quản trị này."
+            : "Google account linked to this admin account.")
+    </div>
+}
+
 <AuthorizeView Policy="@AdminPolicies.Administrator">
     <DonationStrip />
 </AuthorizeView>

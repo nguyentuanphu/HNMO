@@ -134,14 +134,25 @@ else
                     <p class="text-secondary mb-2">@Resources.GoogleNoLinkedAccount</p>
                 }
 
-                <div class="mb-2" style="max-width: 22rem;">
-                    <label class="form-label small" for="google-reauth-secret">
-                        @Resources.GoogleReauthSecretLabel
-                    </label>
-                    <input id="google-reauth-secret" type="password" class="form-control form-control-sm" autocomplete="current-password"
-                           placeholder="@Resources.GoogleReauthSecretPlaceholder"
-                           @bind="@this._googleReauthSecret" />
-                </div>
+                @if (!this.HasRecentPasswordProof || this._externalLogin is { InvitePending: false })
+                {
+                    <div class="mb-2" style="max-width: 22rem;">
+                        <label class="form-label small" for="google-reauth-secret">
+                            @Resources.GoogleReauthSecretLabel
+                        </label>
+                        <input id="google-reauth-secret" type="password" class="form-control form-control-sm" autocomplete="current-password"
+                               placeholder="@Resources.GoogleReauthSecretPlaceholder"
+                               @bind="@this._googleReauthSecret" />
+                    </div>
+                }
+                else
+                {
+                    <p id="google-recent-proof-note" class="text-secondary small mb-2">
+                        @(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+                            ? "Phiên này vừa xác nhận mật khẩu trong 10 phút qua — không cần nhập lại mật khẩu để liên kết Google."
+                            : "Password verified in this session within the last 10 minutes — no need to re-enter it to link Google.")
+                    </p>
+                }
 
                 <div class="d-flex flex-wrap gap-2">
                     @if ((this._externalLogin is null || this._externalLogin.InvitePending) && this.GoogleAuth?.IsLinkSupported() == true)
