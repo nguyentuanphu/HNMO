@@ -1152,7 +1152,7 @@
 .s9w-mu_helper_config #box_o_list { min-height: 90px; padding: 4px; decorator: tiled-box(s9tex://textbg01.png, s9tex://textbg02.png, s9tex://textbg03.png,
 		s9tex://textbg04.png, s9tex://textbg05.png, s9tex://textbg06.png,
 		s9tex://textbg07.png, s9tex://textbg08.png, s9tex://textbg09.png); }
-.s9w-mu_helper_config #extra_list { height: 76px; background-color: transparent; border-width: 0px; decorator: none; }
+.s9w-mu_helper_config #extra_list { height: 52px; background-color: transparent; border-width: 0px; decorator: none; }
 .s9w-mu_helper_config .mh-extra-row { font-size: 12px; line-height: 16px; color: #d8d0c0; background-color: transparent; }
 .s9w-mu_helper_config .mh-extra-row:hover, .s9w-mu_helper_config .mh-extra-row.selected { color: #ffe0a0; background-color: transparent; decorator: image(s9tex://btn_ssbox01.png fill); }
 .s9w-mu_helper_config .hnmo-stat-row { background-color: transparent; }
