@@ -220,6 +220,7 @@ public static class WebApplicationExtensions
         app.MapEscrowEndpoints();
         app.MapCustomModulesEndpoints();
         app.MapActivityLogAdminEndpoints();
+        app.MapLiveEventViewEndpoints();
         app.MapAdminPanelMcp();
         app.MapControllers().RequireAuthorization();
         app.MapRazorComponents<App>().AddInteractiveServerRenderMode();

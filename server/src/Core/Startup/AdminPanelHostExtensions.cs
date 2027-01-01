@@ -10,6 +10,7 @@ using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic;
 using HNMO.GameLogic.ActivityLog;
 using HNMO.GameLogic.CustomModules;
+using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.PlugIns.Engagement;
 using HNMO.GameLogic.PlugIns.Escrow;
 using HNMO.GameLogic.PlugIns.ItemAuction;
@@ -138,5 +139,6 @@ public class AdminPanelHostExtensions : HostExtensions
         services.TryAddSingleton<ActivityLogAdminService>(sp => FindFirstGameContext(sp)?.ActivityLogAdmin!);
         services.TryAddSingleton<ActivityLogArchiveCleanupState>();
         services.TryAddSingleton<CustomModuleBundleManager>(sp => FindFirstGameContext(sp)?.CustomModules!);
+        services.TryAddSingleton<LiveEventViewService>();
     }
 }
