@@ -166,9 +166,9 @@ public:
         return m_antialiasing;
     }
     void SetAntialiasing(int samples);
-    bool GetEnhancedLighting() const { return m_enhancedLighting; }
+    bool GetEnhancedLighting() const { return !m_officeCompatMode && m_enhancedLighting; }
     void SetEnhancedLighting(bool enabled) { m_enhancedLighting = enabled; }
-    bool GetDynamicLights() const { return m_dynamicLights; }
+    bool GetDynamicLights() const { return !m_officeCompatMode && m_dynamicLights; }
     void SetDynamicLights(bool enabled) { m_dynamicLights = enabled; }
     bool GetSunlight() const
     {
@@ -180,24 +180,26 @@ public:
     }
     bool GetLightMood() const { return m_lightMood; }
     void SetLightMood(bool enabled) { m_lightMood = enabled; }
-    bool GetPostProcessing() const { return m_postProcessing; }
+    bool GetPostProcessing() const { return !m_officeCompatMode && m_postProcessing; }
     void SetPostProcessing(bool enabled) { m_postProcessing = enabled; }
 
     // DXP-23's per-system effect-cost toggles, promoted from console-only ($effects ...)
     // diagnostics to persisted, in-game-options-exposed settings -- see MainScene.h's
     // SetDisableEffects/SetDisableParticles/SetDisableSkillEffectModels/SetDisableBoids/
     // SetDisableWingShadow for what each one actually gates.
-    bool GetDisableEffects() const { return m_disableEffects; }
+    bool GetDisableEffects() const { return m_officeCompatMode || m_disableEffects; }
     void SetDisableEffects(bool disabled);
-    bool GetDisableParticles() const { return m_disableParticles; }
+    bool GetOfficeCompatMode() const { return m_officeCompatMode; }
+    void SetOfficeCompatMode(bool enabled);
+    bool GetDisableParticles() const { return m_officeCompatMode || m_disableParticles; }
     void SetDisableParticles(bool disabled);
-    bool GetDisableSkillEffectModels() const { return m_disableSkillEffectModels; }
+    bool GetDisableSkillEffectModels() const { return m_officeCompatMode || m_disableSkillEffectModels; }
     void SetDisableSkillEffectModels(bool disabled);
-    bool GetDisableBoids() const { return m_disableBoids; }
+    bool GetDisableBoids() const { return m_officeCompatMode || m_disableBoids; }
     void SetDisableBoids(bool disabled);
-    bool GetDisableWingShadow() const { return m_disableWingShadow; }
+    bool GetDisableWingShadow() const { return m_officeCompatMode || m_disableWingShadow; }
     void SetDisableWingShadow(bool disabled);
-    bool GetDisableBodyShadows() const { return m_disableBodyShadows; }
+    bool GetDisableBodyShadows() const { return m_officeCompatMode || m_disableBodyShadows; }
     void SetDisableBodyShadows(bool disabled);
 
     // User-chosen FPS cap when VSync is off; -1 = uncapped. Same promotion story as the toggles
@@ -289,6 +291,7 @@ private:
     bool m_postProcessing;
     std::wstring m_renderBackend;
     bool m_disableEffects;
+    bool m_officeCompatMode = false;
     bool m_disableParticles;
     bool m_disableSkillEffectModels;
     bool m_disableBoids;
