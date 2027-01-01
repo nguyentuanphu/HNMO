@@ -86,9 +86,9 @@ main {
     padding-bottom: 2rem !important;
 }
 
-/* Below 1440 px the season switcher, EN/VI, clock and profile take the first row and the search its own full row,
-   so nothing overlaps (with the sidebar open, a 1280 px screen leaves about 1030 px for the header). */
-@media (min-width: 768px) and (max-width: 1439.98px) {
+/* Below 1520 px (including 1280 px and 1440 px with the 250 px sidebar open) the season switcher, EN/VI, clock
+   and profile take the first row and the search its own full row, so nothing overlaps or clips EN/VI. */
+@media (min-width: 768px) and (max-width: 1519.98px) {
     .header-content {
         flex-wrap: wrap;
         padding: 0.4rem 0;

@@ -271,6 +271,30 @@ public partial class FinishSetup : ComponentBase, IDisposable
         this.MoveToStep(this._isFullMode ? 3 : 5);
     }
 
+    private string WebClientPlayUrl
+    {
+        get
+        {
+            var publicAddress = this._snapshot.NetworkAndMail.PublicAddress?.Trim();
+            if (!string.IsNullOrEmpty(publicAddress)
+                && Uri.TryCreate(publicAddress, UriKind.Absolute, out var publicUri)
+                && (publicUri.Scheme == Uri.UriSchemeHttp || publicUri.Scheme == Uri.UriSchemeHttps))
+            {
+                return publicUri.ToString();
+            }
+
+            var webPort = this._snapshot.NetworkAndMail.WebPort is >= 1 and <= 65535
+                ? this._snapshot.NetworkAndMail.WebPort
+                : 8080;
+            if (Uri.TryCreate(this.Navigation.BaseUri, UriKind.Absolute, out var baseUri))
+            {
+                return new UriBuilder(Uri.UriSchemeHttp, baseUri.Host, webPort).Uri.ToString();
+            }
+
+            return $"http://127.0.0.1:{webPort}/";
+        }
+    }
+
     private void MoveToStep(int step)
     {
         this._currentStep = step;
