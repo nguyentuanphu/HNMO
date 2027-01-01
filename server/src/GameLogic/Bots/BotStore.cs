@@ -233,7 +233,7 @@ internal sealed class BotStore
         {
             HnmoStateOwnership.EnsureFeatureWritableHere(DailyPurchaseFeatureKey);
             var backend = backendOverride ?? HnmoPlayerStateRowStoreRegistry.GetBackend(
-                System.IO.Path.Combine(AppContext.BaseDirectory, "save", HnmoStateStore.StateFileName));
+                HnmoStateStore.ResolveStateFilePath(HnmoStateStore.StateFileName) ?? System.IO.Path.GetFullPath(HnmoStateStore.StateFileName));
             if (backend is not IHnmoVersionedRowBackend versioned)
             {
                 return new Purchase(seller, null, [], today, maximum, false, null);
