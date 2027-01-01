@@ -98,6 +98,33 @@ public class StartFailureTests
         Assert.That(StartFailure.Explain(new IOException("write: No space left on device"), "X")?.Vi, Does.Contain("đã đầy"));
         Assert.That(StartFailure.Explain(new InvalidOperationException("could not create semaphores: No space left on device"), "X"), Is.Null);
         Assert.That(StartFailure.Explain(new InvalidOperationException("Something else."), "X"), Is.Null);
+
+        var admin = StartFailure.Explain(new InvalidOperationException("Execution of PostgreSQL by a user with administrative permissions is not permitted."), "X");
+        Assert.That(admin?.En, Does.Contain("Administrator or SYSTEM").And.Not.Contain("16"));
+        Assert.That(admin?.Vi, Does.Contain("Administrator hoặc SYSTEM").And.Not.Contain("16"));
+
+        var stalePid = StartFailure.Explain(new InvalidOperationException("FATAL: lock file \"postmaster.pid\" already exists"), "X");
+        Assert.That(stalePid?.En, Does.Contain("postmaster.pid").And.Contain("Restart the computer").And.Not.Contain("16").And.Not.Contain("remove"));
+        Assert.That(stalePid?.Vi, Does.Contain("postmaster.pid").And.Contain("khởi động lại máy tính").And.Not.Contain("16").And.Not.Contain("xóa"));
+
+        var portRefused = StartFailure.Explain(new InvalidOperationException("Failed to connect to 127.0.0.1:55432 (SocketException (10061))"), "X");
+        Assert.That(portRefused?.En, Does.Contain("55432").And.Not.Contain("16"));
+        Assert.That(portRefused?.Vi, Does.Contain("55432").And.Not.Contain("16"));
+
+        // Harmless log mentioning the database port must NOT be treated as a port-bind failure.
+        Assert.That(
+            StartFailure.Explain(new InvalidOperationException("Listening on 127.0.0.1:55432"), "X"),
+            Is.Null);
+
+        // Configured DatabasePort is used instead of hardcoded 55432.
+        var customPortRefused = StartFailure.Explain(new InvalidOperationException("Failed to connect to 127.0.0.1:55499 (SocketException (10061))"), "X", 55499);
+        Assert.That(customPortRefused?.En, Does.Contain("55499").And.Not.Contain("55432"));
+        Assert.That(customPortRefused?.Vi, Does.Contain("55499").And.Not.Contain("55432"));
+
+        // Taken web port must NOT be misattributed to PostgreSQL.
+        Assert.That(
+            StartFailure.Explain(new InvalidOperationException("Only one usage of each socket address (protocol/network address/port) is normally permitted. (127.0.0.1:8080)"), "X"),
+            Is.Null);
     }
 
     /// <summary>Both programs use the same file.</summary>
