@@ -107,6 +107,21 @@
                     </div>
                 </details>
             </div>
+            <div class="col-12" id="host-settings-discovery-help">
+                <div class="d-flex flex-wrap gap-3 align-items-center small text-muted">
+                    @foreach (var tip in HNMO.Web.AdminPanel.Services.MultiHostDiscoveryHelpEntries.All)
+                    {
+                        <span class="d-inline-flex align-items-center gap-1">
+                            <span>@L(tip.TitleEn, tip.TitleVi)</span>
+                            <InfoTip WhatItChangesEn="@tip.WhatItChangesEn"
+                                     WhatItChangesVi="@tip.WhatItChangesVi"
+                                     ImpactEn="@tip.ImpactEn"
+                                     ImpactVi="@tip.ImpactVi"
+                                     RequiresRestart="@tip.RequiresRestart" />
+                        </span>
+                    }
+                </div>
+            </div>
         </div>
     </CollapsibleSection>
 

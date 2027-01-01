@@ -345,3 +345,8 @@ div { display: block; }
 .hnmo-day.big { color: token(text-hint); }
 .hnmo-day.next { font-weight: bold; color: token(accent-gold); }
 .hnmo-day.claimed { color: token(text-primary); decorator: tiled-horizontal(hnmo-day-on-l, hnmo-day-on-m, hnmo-day-on-r); }
+
+.hnmo-inspect-grid { display: flex; flex-wrap: wrap; }
+.hnmo-inspect-slot { box-sizing: border-box; flex: 0 0 50%; display: flex; align-items: center; padding: 3dp 4dp; }
+.hnmo-inspect-icon { flex: 0 0 auto; width: 22dp; height: 22dp; margin-right: 4dp; pointer-events: none; }
+.hnmo-inspect-text { flex: 1 1 0; min-width: 0; white-space: normal; }

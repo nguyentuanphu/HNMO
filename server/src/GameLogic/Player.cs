@@ -1084,6 +1084,14 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             {
                 await attackerPlayer.ApplyMaceMasteryStunEffectAsync(this).ConfigureAwait(false);
             }
+
+            if (this.IsAlive && this.Account is not { IsBot: true })
+            {
+                global::HNMO.GameLogic.MuHelper.HumanLoopAutoPlayService.RecordPvpAttack(attackerPlayer, this);
+                var isInitiator = global::HNMO.GameLogic.MuHelper.HumanLoopAutoPlayService.DidPlayerInitiatePvp(this, attackerPlayer);
+                new global::HNMO.GameLogic.MuHelper.HumanLoopAutoPlayService()
+                    .ScheduleRetreatFromPk(this, attackerPlayer, isInitiator);
+            }
         }
 
         return hitInfo;

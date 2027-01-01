@@ -39,6 +39,8 @@ public partial class GameplayRules : ComponentBase
     private PlugInSettingsEdit? _playerRulesEdit;
     private int _respawnSeconds = PlayerRulesConfiguration.DefaultRespawnSeconds;
     private bool _dismantleCommandEnabled;
+    private bool _eventDailyLimitEnabled;
+    private int _eventDailyLimit = 6;
     private bool _isLoading = true;
     private bool _isSaving;
     private string? _savedMapRules;
@@ -207,6 +209,8 @@ public partial class GameplayRules : ComponentBase
         this._playerRulesEdit = PlugInSettingsEdit.Of(typeof(PlayerRulesPlugIn), saved, !exists || active, rules);
         this._respawnSeconds = rules.RespawnSeconds;
         this._dismantleCommandEnabled = rules.DismantleCommandEnabled;
+        this._eventDailyLimitEnabled = rules.EventDailyLimitEnabled;
+        this._eventDailyLimit = rules.EventDailyLimit;
     }
 
     private async Task SavePlayerRulesAsync()
@@ -214,6 +218,8 @@ public partial class GameplayRules : ComponentBase
         var rules = await this.ReadPlayerRulesAsync().ConfigureAwait(true);
         rules.RespawnSeconds = Math.Clamp(this._respawnSeconds, 1, PlayerRulesConfiguration.MaximumRespawnSeconds);
         rules.DismantleCommandEnabled = this._dismantleCommandEnabled;
+        rules.EventDailyLimitEnabled = this._eventDailyLimitEnabled;
+        rules.EventDailyLimit = Math.Clamp(this._eventDailyLimit, 0, 100);
         await this.SavePlugInAsync(this.LoadPlayerRulesAsync, this._playerRulesEdit, rules, true, L("Saved.", "Đã lưu.")).ConfigureAwait(true);
     }
 

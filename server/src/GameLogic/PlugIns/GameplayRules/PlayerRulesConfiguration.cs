@@ -25,6 +25,13 @@ public sealed class PlayerRulesConfiguration
     /// <summary>Gets or sets a value indicating whether the <c>/dismantle</c> salvage command is enabled (OFF by default).</summary>
     public bool DismantleCommandEnabled { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether the daily Chaos Castle / Arca Battle entry limit is enabled (OFF by default).</summary>
+    public bool EventDailyLimitEnabled { get; set; }
+
+    /// <summary>Gets or sets the daily Chaos Castle / Arca Battle entry limit per account (0 = no limit).</summary>
+    [Range(0, 100)]
+    public int EventDailyLimit { get; set; } = 6;
+
     /// <summary>
     /// Gets or sets the numbers of the skills which nobody can use. A skill of the master tree which strengthens one of
     /// them is off as well.

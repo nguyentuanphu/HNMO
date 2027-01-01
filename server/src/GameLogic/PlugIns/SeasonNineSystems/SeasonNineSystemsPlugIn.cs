@@ -322,6 +322,12 @@ public sealed class SeasonNineSystemsPlugIn :
             var owners = player.Party?.PartyList.AsEnumerable() ?? player.GetAsEnumerable();
             await map.AddAsync(new DroppedItem(item, monster.Position, map, null, owners)).ConfigureAwait(false);
         }
+
+        if (this.RollMuunDrop(player.GameContext, PentagramActions.NextRandom) is { } muunItem)
+        {
+            var owners = player.Party?.PartyList.AsEnumerable() ?? player.GetAsEnumerable();
+            await map.AddAsync(new DroppedItem(muunItem, monster.Position, map, null, owners)).ConfigureAwait(false);
+        }
     }
 
     private IReadOnlyList<Item> RollPentagramDrops(IGameContext gameContext, MonsterDefinition monster, Func<int, int> nextRandom)
@@ -330,4 +336,56 @@ public sealed class SeasonNineSystemsPlugIn :
            && monster[Attributes.Stats.Level] >= cfg.PentagramDropMinimumMonsterLevel
             ? PentagramDrops.RollAll(gameContext, cfg, monster.Number, nextRandom)
             : [];
+
+    /// <summary>
+    /// Rolls a Season 9 Muun drop from a killed monster using <see cref="SeasonNineSystemsConfiguration.MuunDropRatePermille"/> (n/10000).
+    /// </summary>
+    internal Item? RollMuunDrop(IGameContext gameContext, Func<int, int> nextRandom)
+    {
+        if (!this.IsActive()
+            || Arena.ArenaRules.Active
+            || this.Configuration is not { MuunEnabled: true } cfg)
+        {
+            return null;
+        }
+
+        cfg.NormalizeLegacyMuunDropDefault();
+        if (cfg.MuunDropRatePermille <= 0)
+        {
+            return null;
+        }
+
+        var chance = Math.Clamp(cfg.MuunDropRatePermille, 0, 10000);
+        if (nextRandom(10000) >= chance)
+        {
+            return null;
+        }
+
+        var specs = cfg.MuunPets is { Count: > 0 } ? cfg.MuunPets : SeasonNineSystemsCatalog.Muuns;
+        var baseDrops = specs
+            .Where(s => s.EvolutionItemGroup >= 0)
+            .Select(s => gameContext.Configuration.Items.FirstOrDefault(d => d.IsActive && d.Group == s.ItemGroup && d.Number == s.ItemNumber))
+            .Where(d => d is not null)
+            .Cast<HNMO.DataModel.Configuration.Items.ItemDefinition>()
+            .Distinct()
+            .ToList();
+
+        if (baseDrops.Count == 0)
+        {
+            baseDrops = specs
+                .Select(s => gameContext.Configuration.Items.FirstOrDefault(d => d.IsActive && d.Group == s.ItemGroup && d.Number == s.ItemNumber))
+                .Where(d => d is not null)
+                .Cast<HNMO.DataModel.Configuration.Items.ItemDefinition>()
+                .Distinct()
+                .ToList();
+        }
+
+        if (baseDrops.Count == 0)
+        {
+            return null;
+        }
+
+        var picked = baseDrops[nextRandom(baseDrops.Count)];
+        return new TemporaryItem { Definition = picked, Durability = 1 };
+    }
 }

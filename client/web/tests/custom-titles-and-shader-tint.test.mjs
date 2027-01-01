@@ -6,7 +6,14 @@ import {
   MAX_RESKIN_CONFIG_BYTES,
   MAX_TITLE_CODE_POINTS,
   TITLE_GLOW_LABELS,
+  activeCustomVisualsSlice,
   buildOverheadTitle,
+  clearCustomVisualsSlice,
+  fetchCustomVisualsSlice,
+  formatRankBadgeLabel,
+  getActiveCustomTitle,
+  getActiveItemTint,
+  getActiveRankBadge,
   validateShaderTintConfig,
 } from '../public/js/ui/customTitlesAndShaderTint.js';
 
@@ -71,4 +78,68 @@ test('shader-tint reskin validator enforces < 5 KB cap, clamps RGB/emissive, and
   assert.equal(validateShaderTintConfig('{broken').reason, 'invalid-json');
   assert.equal(validateShaderTintConfig('{}').reason, 'invalid-shape');
   assert.equal(validateShaderTintConfig('').reason, 'empty');
+});
+
+test('fetchCustomVisualsSlice loads all 4 seasons, supports ETag 304, fails closed on 204/expired, EN+VI, zero PvP bonus', async () => {
+  clearCustomVisualsSlice();
+  const seenHeaders = [];
+  const samplePayload = (season) => ({
+    enabled: true,
+    realmKey: season,
+    revision: 7,
+    expiresAtUtc: '2099-01-08T12:00:00+00:00',
+    zeroGameplayStatChange: true,
+    pvpBonusZero: true,
+    titles: [{ id: 'champ', sourceKind: 'weekly_top', titleEn: 'Hero!', titleVi: 'Anh hùng', colorHex: '#F1C67E', zeroGameplayStatChange: true }],
+    tints: [{ itemGroup: 12, itemNumber: 36, baseTintRgb: '#FFAA00', emissiveRgb: '#00FF88', emissiveStrength: 1.5, statBonus: 0 }],
+    weather: [{ enabled: true, mapNumber: 0, mode: 'festival-lanterns', intensity: 0.8, labelEn: 'Festival Lanterns', labelVi: 'Đèn lồng lễ hội' }],
+    rankBadges: [{ tierIndex: 1, pvmDamageBonusPercent: 10, pvmDefenseBonusPercent: 10, pvmExpBonusPercent: 15, pvpDamageBonusPercent: 99, pvpDefenseBonusPercent: 99, pvpExpBonusPercent: 99 }],
+  });
+
+  for (const season of ['s6', 's9', 'arena', 'classic']) {
+    const slice = await fetchCustomVisualsSlice(season, async (url, init) => {
+      assert.equal(url, `/portal/custom-visuals?season=${season}`);
+      seenHeaders.push(init?.headers ?? {});
+      return new Response(JSON.stringify(samplePayload(season)), {
+        status: 200,
+        headers: { 'content-type': 'application/json', etag: `"sha-${season}"` },
+      });
+    });
+    assert.ok(slice);
+    assert.equal(slice.realmKey, season);
+    assert.equal(slice.zeroGameplayStatChange, true);
+    assert.equal(slice.pvpBonusZero, true);
+    assert.equal(getActiveCustomTitle('en')?.text, 'Hero!');
+    assert.equal(getActiveCustomTitle('vi')?.text, 'Anh hùng');
+    assert.equal(getActiveItemTint(12, 36)?.statBonus, 0);
+    const badge = getActiveRankBadge(1);
+    assert.equal(badge?.pvpDamageBonusPercent, 0);
+    assert.equal(badge?.pvpDefenseBonusPercent, 0);
+    assert.equal(badge?.pvpExpBonusPercent, 0);
+    assert.ok(formatRankBadgeLabel(badge, 'en').includes('PvP +0%'));
+    assert.ok(formatRankBadgeLabel(badge, 'vi').includes('PvP +0%'));
+  }
+
+  // 304 Not Modified sends If-None-Match and keeps cached slice
+  const cachedSlice = await fetchCustomVisualsSlice('s6', async (_url, init) => {
+    assert.equal(init?.headers?.['If-None-Match'], '"sha-s6"');
+    return new Response(null, { status: 304 });
+  });
+  assert.equal(cachedSlice?.realmKey, 's6');
+
+  // 204 No Content (OFF) clears active slice
+  const offSlice = await fetchCustomVisualsSlice('s6', async () => new Response(null, { status: 204 }));
+  assert.equal(offSlice, null);
+  assert.equal(activeCustomVisualsSlice(), null);
+  assert.equal(getActiveCustomTitle('en'), null);
+  assert.equal(getActiveItemTint(12, 36), null);
+  assert.equal(getActiveRankBadge(1), null);
+
+  // Expired slice fails closed
+  const expired = await fetchCustomVisualsSlice('s6', async () => new Response(JSON.stringify({
+    ...samplePayload('s6'),
+    expiresAtUtc: '2020-01-01T00:00:00Z',
+  }), { status: 200 }));
+  assert.equal(expired, null);
+  assert.equal(activeCustomVisualsSlice(), null);
 });

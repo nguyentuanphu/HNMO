@@ -121,4 +121,67 @@ public class SmartDiagnosticsUiTests
             CultureInfo.CurrentUICulture = originalCulture;
         }
     }
+
+    [Test]
+    public void HostHealthDiagnosticsService_EvaluatesAllFiveChecks_AndIgnoresCouldNotRunInScore()
+    {
+        var now = new DateTimeOffset(2027, 1, 1, 3, 0, 0, TimeSpan.Zero);
+
+        // 1. All 5 could not run -> IsMeasured = false, score = 0.
+        var unmeasured = HostHealthDiagnosticsService.EvaluateSnapshot(new HostHealthSnapshotInput(
+            DatabaseUp: null,
+            FreeDiskBytes: null,
+            BackupCheckAvailable: false,
+            LastBackupCreatedUtc: null,
+            Seasons: null,
+            CurrentVersion: "1.1.0",
+            LatestKnown: false,
+            LatestVersion: null,
+            CheckedAtUtc: now));
+        Assert.That(unmeasured.IsMeasured, Is.False);
+        Assert.That(unmeasured.HealthScore, Is.EqualTo(0));
+        Assert.That(unmeasured.Checks.Count, Is.EqualTo(5));
+        Assert.That(unmeasured.Checks.All(c => c.Status == DiagnosticCheckStatus.CouldNotRun), Is.True);
+
+        // 2. 2 Passed (DB, disk), 1 Failed (seasons), 2 CouldNotRun (backup, version) -> (100+100+0)/3 = 67.
+        var partial = HostHealthDiagnosticsService.EvaluateSnapshot(new HostHealthSnapshotInput(
+            DatabaseUp: true,
+            FreeDiskBytes: 20L * 1024 * 1024 * 1024,
+            BackupCheckAvailable: false,
+            LastBackupCreatedUtc: null,
+            Seasons:
+            [
+                new HostSeasonState("s6", Enabled: true, Running: true),
+                new HostSeasonState("s9", Enabled: true, Running: false),
+            ],
+            CurrentVersion: "1.1.0",
+            LatestKnown: false,
+            LatestVersion: null,
+            CheckedAtUtc: now));
+        Assert.That(partial.IsMeasured, Is.True);
+        Assert.That(partial.HealthScore, Is.EqualTo(67));
+        Assert.That(partial.Checks.Single(c => c.Key == "database").Status, Is.EqualTo(DiagnosticCheckStatus.Passed));
+        Assert.That(partial.Checks.Single(c => c.Key == "disk_space").Status, Is.EqualTo(DiagnosticCheckStatus.Passed));
+        Assert.That(partial.Checks.Single(c => c.Key == "last_backup").Status, Is.EqualTo(DiagnosticCheckStatus.CouldNotRun));
+        Assert.That(partial.Checks.Single(c => c.Key == "seasons").Status, Is.EqualTo(DiagnosticCheckStatus.Failed));
+        Assert.That(partial.Checks.Single(c => c.Key == "version").Status, Is.EqualTo(DiagnosticCheckStatus.CouldNotRun));
+
+        // 3. All 5 measured: DB up, 20GB free, backup 2h ago, seasons running, version behind -> (100+100+100+100+60)/5 = 92.
+        var measured = HostHealthDiagnosticsService.EvaluateSnapshot(new HostHealthSnapshotInput(
+            DatabaseUp: true,
+            FreeDiskBytes: 20L * 1024 * 1024 * 1024,
+            BackupCheckAvailable: true,
+            LastBackupCreatedUtc: now.AddHours(-2),
+            Seasons:
+            [
+                new HostSeasonState("s6", Enabled: true, Running: true),
+            ],
+            CurrentVersion: "1.1.0",
+            LatestKnown: true,
+            LatestVersion: "1.1.1",
+            CheckedAtUtc: now));
+        Assert.That(measured.IsMeasured, Is.True);
+        Assert.That(measured.HealthScore, Is.EqualTo(92));
+        Assert.That(measured.Checks.Single(c => c.Key == "version").Status, Is.EqualTo(DiagnosticCheckStatus.Warning));
+    }
 }
