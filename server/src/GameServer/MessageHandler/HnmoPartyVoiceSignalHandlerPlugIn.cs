@@ -42,9 +42,7 @@ internal sealed class HnmoPartyVoiceSignalHandlerPlugIn : ISubPacketHandlerPlugI
     /// <inheritdoc />
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
-        if (player.SelectedCharacter is not { } hero
-            || player.Party is not { } party
-            || !PartyVoiceServerRelay.CurrentSettings.Enabled)
+        if (player.SelectedCharacter is not { } hero)
         {
             return;
         }
@@ -67,6 +65,18 @@ internal sealed class HnmoPartyVoiceSignalHandlerPlugIn : ISubPacketHandlerPlugI
         }
 
         var rawJson = Encoding.UTF8.GetString(payload);
+
+        // Allow clients to ask for the current host switch & STUN list even when disabled or solo.
+        if (rawJson.Contains("\"config-request\"", StringComparison.Ordinal))
+        {
+            await SendJsonAsync(player, PartyVoiceServerRelay.BuildConfigJson(PartyVoiceServerRelay.CurrentSettings)).ConfigureAwait(false);
+            return;
+        }
+
+        if (player.Party is not { } party || !PartyVoiceServerRelay.CurrentSettings.Enabled)
+        {
+            return;
+        }
         var members = party.PartyList;
         var memberNames = new List<string>(members.Count);
         foreach (var member in members)
@@ -90,37 +100,45 @@ internal sealed class HnmoPartyVoiceSignalHandlerPlugIn : ISubPacketHandlerPlugI
             PartyVoiceServerRelay.Shared.OnMemberLeft(hero.Name);
         }
 
-        var jsonByteCount = Encoding.UTF8.GetByteCount(forward.RewrittenJson);
+        var recipientSet = new HashSet<string>(forward.Recipients, StringComparer.Ordinal);
+        foreach (var member in members)
+        {
+            if (member is not RemotePlayer remote || !recipientSet.Contains(remote.Name))
+            {
+                continue;
+            }
+
+            await SendJsonAsync(remote, forward.RewrittenJson).ConfigureAwait(false);
+        }
+    }
+
+    internal static async ValueTask SendJsonAsync(Player target, string json)
+    {
+        if (target is not RemotePlayer remote || remote.Connection is not { Connected: true } connection)
+        {
+            return;
+        }
+
+        var jsonByteCount = Encoding.UTF8.GetByteCount(json);
         var totalLength = 5 + jsonByteCount + 1;
         if (totalLength > ushort.MaxValue)
         {
             return;
         }
 
-        var recipientSet = new HashSet<string>(forward.Recipients, StringComparer.Ordinal);
-        foreach (var member in members)
+        int Write()
         {
-            if (member is not RemotePlayer remote
-                || remote.Connection is not { Connected: true } connection
-                || !recipientSet.Contains(remote.Name))
-            {
-                continue;
-            }
-
-            int Write()
-            {
-                var span = connection.Output.GetSpan(totalLength)[..totalLength];
-                span[0] = 0xC2;
-                span[1] = (byte)(totalLength >> 8);
-                span[2] = (byte)(totalLength & 0xFF);
-                span[3] = ChatCommandGroupHandlerPlugIn.GroupKey;
-                span[4] = ResponseSubCode;
-                Encoding.UTF8.GetBytes(forward.RewrittenJson, span[5..^1]);
-                span[^1] = 0;
-                return totalLength;
-            }
-
-            await connection.SendAsync(Write).ConfigureAwait(false);
+            var span = connection.Output.GetSpan(totalLength)[..totalLength];
+            span[0] = 0xC2;
+            span[1] = (byte)(totalLength >> 8);
+            span[2] = (byte)(totalLength & 0xFF);
+            span[3] = ChatCommandGroupHandlerPlugIn.GroupKey;
+            span[4] = ResponseSubCode;
+            Encoding.UTF8.GetBytes(json, span[5..^1]);
+            span[^1] = 0;
+            return totalLength;
         }
+
+        await connection.SendAsync(Write).ConfigureAwait(false);
     }
 }

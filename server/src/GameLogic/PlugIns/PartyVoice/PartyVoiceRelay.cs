@@ -59,6 +59,57 @@ public sealed class PartyVoiceHostSettings
 
         return result;
     }
+
+    /// <summary>Resolves the default per-season settings file (<c>save/party-voice.json</c>).</summary>
+    public static string ResolveDefaultPath() => Path.Combine(AppContext.BaseDirectory, "save", "party-voice.json");
+
+    /// <summary>Loads settings from disk, falling back to default OFF with empty STUN list.</summary>
+    public static PartyVoiceHostSettings Load(string? path = null)
+    {
+        var file = string.IsNullOrWhiteSpace(path) ? ResolveDefaultPath() : path;
+        if (!File.Exists(file))
+        {
+            return new PartyVoiceHostSettings();
+        }
+
+        try
+        {
+            var loaded = JsonSerializer.Deserialize<PartyVoiceHostSettings>(File.ReadAllText(file));
+            if (loaded is null)
+            {
+                return new PartyVoiceHostSettings();
+            }
+
+            loaded.StunUrls = [.. loaded.GetSanitizedStunUrls()];
+            return loaded;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return new PartyVoiceHostSettings();
+        }
+    }
+
+    /// <summary>Saves sanitized settings atomically to disk and updates <see cref="PartyVoiceServerRelay.CurrentSettings"/>.</summary>
+    public static PartyVoiceHostSettings Save(PartyVoiceHostSettings settings, string? path = null)
+    {
+        var clean = new PartyVoiceHostSettings
+        {
+            Enabled = settings.Enabled,
+            StunUrls = [.. settings.GetSanitizedStunUrls()],
+        };
+        var file = string.IsNullOrWhiteSpace(path) ? ResolveDefaultPath() : path;
+        var dir = Path.GetDirectoryName(file);
+        if (!string.IsNullOrEmpty(dir))
+        {
+            Directory.CreateDirectory(dir);
+        }
+
+        var tmp = file + ".tmp";
+        File.WriteAllText(tmp, JsonSerializer.Serialize(clean, new JsonSerializerOptions { WriteIndented = true }));
+        File.Move(tmp, file, overwrite: true);
+        PartyVoiceServerRelay.UpdateSettings(clean);
+        return clean;
+    }
 }
 
 /// <summary>Validated party voice signaling message ready to forward (never logged).</summary>
@@ -77,7 +128,29 @@ public sealed class PartyVoiceServerRelay
     public static PartyVoiceServerRelay Shared { get; } = new();
 
     /// <summary>Per-season host settings resolver (OFF by default with empty STUN list until configured by host).</summary>
-    public static PartyVoiceHostSettings CurrentSettings { get; set; } = new();
+    public static PartyVoiceHostSettings CurrentSettings { get; set; } = PartyVoiceHostSettings.Load();
+
+    /// <summary>Raised whenever the host updates Party Voice settings in the Admin Panel.</summary>
+    public static event Action<PartyVoiceHostSettings>? SettingsChanged;
+
+    /// <summary>Updates <see cref="CurrentSettings"/> and notifies listeners.</summary>
+    public static void UpdateSettings(PartyVoiceHostSettings settings)
+    {
+        CurrentSettings = settings;
+        SettingsChanged?.Invoke(settings);
+    }
+
+    /// <summary>Builds the <c>0xF5 0x83</c> config JSON sent to web clients (no secrets, STUN only).</summary>
+    public static string BuildConfigJson(PartyVoiceHostSettings settings)
+    {
+        var payload = new
+        {
+            kind = "config",
+            enabled = settings.Enabled,
+            stunUrls = settings.GetSanitizedStunUrls(),
+        };
+        return JsonSerializer.Serialize(payload);
+    }
 
     private static readonly HashSet<string> AllowedKinds = new(StringComparer.Ordinal)
     {
