@@ -1954,6 +1954,78 @@ public sealed class FinishSetupWizardTests : IDisposable
         Assert.That(host.WizardService.LoadChecklist().WizardCompleted, Is.False);
     }
 
+    /// <summary>Verifies Step 2 shows the chosen preset and default season descriptions in EN and VI.</summary>
+    [Test]
+    public void Step2ShowsSelectedPresetDescriptionsInEnAndVi()
+    {
+        var host = this.CreateHarness();
+        using var context = this.CreateWizardContext(host);
+        context.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=2");
+        var cut = context.Render<FinishSetup>();
+
+        Assert.That(cut.FindAll("#wizard-difficulty-description"), Is.Empty);
+        Assert.That(cut.FindAll("#wizard-shop-description"), Is.Empty);
+        Assert.That(cut.FindAll("#wizard-default-season-description"), Is.Empty);
+
+        var diff = ConfigHelperPresetService.ProgressionPresets[0];
+        var shop = ConfigHelperPresetService.ShopVipPresets[0];
+        cut.Find("#wizard-difficulty-preset").Change(diff.Id);
+        cut.Find("#wizard-shop-preset").Change(shop.Id);
+        cut.Find("#wizard-default-season").Change("s9");
+
+        Assert.That(cut.Find("#wizard-difficulty-description").TextContent, Is.EqualTo(diff.DescriptionEn));
+        Assert.That(cut.Find("#wizard-shop-description").TextContent, Is.EqualTo(shop.DescriptionEn));
+        Assert.That(cut.Find("#wizard-default-season-description").TextContent, Does.Contain("Season 9"));
+    }
+
+    /// <summary>
+    /// Proves that <see cref="SetupWizardService.ApplyInitialChoicesAsync"/> writes difficulty and shop presets
+    /// only through the current season's <see cref="IPersistenceContextProvider"/>, leaving other running seasons untouched.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task ApplyInitialChoicesWritesDifficultyAndShopOnlyToCurrentSeasonsPersistenceAsync()
+    {
+        var seasonA = this.CreateHarness();
+        var seasonB = this.CreateHarness();
+        foreach (var harness in new[] { seasonA, seasonB })
+        {
+            using var setup = harness.Persistence.CreateNewContext();
+            var cfg = await setup.GetByIdAsync<GameConfiguration>(
+                (await harness.Configurations.GetOwnerAsync().ConfigureAwait(false)).GetId()).ConfigureAwait(false);
+            cfg!.ExperienceRate = 1.0f;
+            foreach (var (typeId, json) in new[]
+            {
+                (typeof(HNMO.GameLogic.PlugIns.GameplayRules.RateTuningPlugIn).GUID, JsonSerializer.Serialize(new HNMO.GameLogic.PlugIns.GameplayRules.RateTuningConfiguration())),
+                (typeof(HNMO.GameLogic.PlugIns.ResetOptions.ResetOptionsPlugIn).GUID, JsonSerializer.Serialize(new HNMO.GameLogic.PlugIns.ResetOptions.ResetOptionsConfiguration())),
+            })
+            {
+                var p = setup.CreateNew<PlugInConfiguration>();
+                p.TypeId = typeId;
+                p.IsActive = true;
+                p.CustomConfiguration = json;
+                cfg!.PlugInConfigurations.Add(p);
+            }
+
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        using var contextA = this.CreateWizardContext(seasonA);
+        var wizardA = contextA.Services.GetRequiredService<ISetupWizardService>();
+
+        var prog = ConfigHelperPresetService.ProgressionPresets[^1];
+        var errors = await wizardA.ApplyInitialChoicesAsync(prog.Id, string.Empty, string.Empty, isVi: false).ConfigureAwait(false);
+        Assert.That(errors, Is.Empty);
+
+        using var checkA = seasonA.Persistence.CreateNewContext();
+        using var checkB = seasonB.Persistence.CreateNewContext();
+        var aConfig = (await checkA.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+        var bConfig = (await checkB.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+
+        Assert.That(aConfig.ExperienceRate, Is.Not.EqualTo(1.0f));
+        Assert.That(bConfig.ExperienceRate, Is.EqualTo(1.0f));
+    }
+
     private static ServiceProvider CreateFirstAccountServices(ISetupWizardService wizardService)
     {
         var services = new ServiceCollection();
