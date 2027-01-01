@@ -735,6 +735,41 @@ export class SettingsWindow {
       const hdLabels = allowedHdTiers.map((tier) => allHdOptions.find((o) => o.value === tier)?.label ?? tier);
       const hdRow = this.dropdownRow(viGfx ? 'Đồ họa (Classic / HD)' : 'Visual preset', HD_VISUALS_DROPDOWN, hdLabels);
       hdRow.row.id = 'hnmo_hd_visuals';
+      const hdLabel = hdRow.row.querySelector<HTMLElement>('.option-row-label');
+      if (hdLabel) hdLabel.id = 'hnmo_hd_visuals_label';
+      hdRow.value.setAttribute('role', 'combobox');
+      hdRow.value.setAttribute('tabindex', '0');
+      hdRow.value.setAttribute('aria-haspopup', 'listbox');
+      hdRow.value.setAttribute('aria-controls', 'hnmo_hd_visuals_list');
+      hdRow.value.setAttribute('aria-labelledby', 'hnmo_hd_visuals_label');
+      hdRow.value.setAttribute('aria-expanded', 'false');
+      hdRow.list.id = 'hnmo_hd_visuals_list';
+      hdRow.list.setAttribute('role', 'listbox');
+      hdRow.list.setAttribute('aria-labelledby', 'hnmo_hd_visuals_label');
+      hdRow.options.forEach((opt, idx) => {
+        opt.id = `hnmo_hd_visuals_opt_${idx}`;
+        opt.setAttribute('role', 'option');
+        opt.setAttribute('tabindex', '-1');
+      });
+      hdRow.value.addEventListener('keydown', (event) => {
+        const isOpen = this.model.open_dropdown === HD_VISUALS_DROPDOWN;
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          this.model.open_dropdown = isOpen ? -1 : HD_VISUALS_DROPDOWN;
+          this.update();
+        } else if (event.key === 'Escape' && isOpen) {
+          event.preventDefault();
+          event.stopPropagation();
+          this.model.open_dropdown = -1;
+          this.update();
+        } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault();
+          const curIdx = Math.max(0, this.extras.hdTiers.indexOf(this.settings.quality.hdVisuals));
+          const nextIdx = (curIdx + (event.key === 'ArrowDown' ? 1 : -1) + this.extras.hdTiers.length) % this.extras.hdTiers.length;
+          this.choose(HD_VISUALS_DROPDOWN, nextIdx);
+          this.update();
+        }
+      });
       tex.row.after(hdRow.row);
       // The performance report (Ctrl+Shift+P too): records 15 seconds and shows what the frames cost.
       if (this.actions.performanceReport) {
@@ -1025,9 +1060,16 @@ export class SettingsWindow {
     const hdOpts = getHdVisualsTierOptions(vi ? 'vi' : 'en');
     const hdIndex = Math.max(0, hdTiers.indexOf(q.hdVisuals));
     const activeHdTier = hdTiers[hdIndex] ?? 'classic';
-    if (hdValue) hdValue.textContent = hdOpts.find((o) => o.value === activeHdTier)?.label ?? activeHdTier;
+    if (hdValue) {
+      hdValue.textContent = hdOpts.find((o) => o.value === activeHdTier)?.label ?? activeHdTier;
+      hdValue.setAttribute('aria-expanded', String(this.model.open_dropdown === HD_VISUALS_DROPDOWN));
+      hdValue.setAttribute('aria-activedescendant', `hnmo_hd_visuals_opt_${hdIndex}`);
+    }
     hdList?.classList.toggle('hidden', this.model.open_dropdown !== HD_VISUALS_DROPDOWN);
-    hdOptions.forEach((option, i) => option.classList.toggle('selected', i === hdIndex));
+    hdOptions.forEach((option, i) => {
+      option.classList.toggle('selected', i === hdIndex);
+      option.setAttribute('aria-selected', String(i === hdIndex));
+    });
   }
 
   // The volume bars: press or drag along a bar, or turn the wheel over it (COptionWindow::RmlGaugeEvent:
