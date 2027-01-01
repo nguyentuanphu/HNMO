@@ -144,17 +144,17 @@ public sealed class GoogleLinkInOneGoTests
         var http1 = new DefaultHttpContext();
         http1.Request.Scheme = "http";
         http1.Request.Host = new HostString("127.0.0.1", 8095);
-        var service1 = CreateGoogleAuthService(users, externalLogins, store, audit, httpContext: http1);
+        var service1 = CreateGoogleAuthService(users, externalLogins, store, audit);
         var proof1 = store.CreatePendingGoogleLink("sub-1", "one@example.com", emailVerified: true);
 
-        var res1 = await service1.CompleteLoginPageGoogleLinkAsync(admin1.Id, proof1).ConfigureAwait(false);
+        var res1 = await service1.CompleteLoginPageGoogleLinkAsync(admin1.Id, proof1, http1).ConfigureAwait(false);
         Assert.That(res1.Succeeded, Is.False);
         Assert.That(res1.StatusCode, Is.EqualTo("already_linked"));
         Assert.That(http1.Response.Headers.SetCookie.ToString(), Does.Contain(AdminAuthenticationDefaults.PendingGoogleLinkCookieName + "=;"));
         Assert.That(store.TryPeekPendingGoogleLink(proof1, out _), Is.False);
 
         // Second admin signing in later in the same browser cannot inherit the cancelled proof.
-        var res2 = await service1.CompleteLoginPageGoogleLinkAsync(admin2.Id, proof1).ConfigureAwait(false);
+        var res2 = await service1.CompleteLoginPageGoogleLinkAsync(admin2.Id, proof1, http1).ConfigureAwait(false);
         Assert.That(res2.Succeeded, Is.False);
         Assert.That(res2.StatusCode, Is.EqualTo("invalid_or_expired_proof"));
         Assert.That(await externalLogins.GetByUserIdAsync(admin2.Id, ExternalLoginProviders.Google).ConfigureAwait(false), Is.Null);
@@ -163,16 +163,16 @@ public sealed class GoogleLinkInOneGoTests
         var http2 = new DefaultHttpContext();
         http2.Request.Scheme = "http";
         http2.Request.Host = new HostString("127.0.0.1", 8095);
-        var service2 = CreateGoogleAuthService(users, externalLogins, store, audit, httpContext: http2);
+        var service2 = CreateGoogleAuthService(users, externalLogins, store, audit);
         var proof2 = store.CreatePendingGoogleLink("sub-2", "two@example.com", emailVerified: true);
 
-        var resDisabled = await service2.CompleteLoginPageGoogleLinkAsync(disabledAdmin.Id, proof2).ConfigureAwait(false);
+        var resDisabled = await service2.CompleteLoginPageGoogleLinkAsync(disabledAdmin.Id, proof2, http2).ConfigureAwait(false);
         Assert.That(resDisabled.Succeeded, Is.False);
         Assert.That(resDisabled.StatusCode, Is.EqualTo("ineligible"));
         Assert.That(http2.Response.Headers.SetCookie.ToString(), Does.Contain(AdminAuthenticationDefaults.PendingGoogleLinkCookieName + "=;"));
         Assert.That(store.TryPeekPendingGoogleLink(proof2, out _), Is.False);
 
-        var res2AfterDisabled = await service2.CompleteLoginPageGoogleLinkAsync(admin2.Id, proof2).ConfigureAwait(false);
+        var res2AfterDisabled = await service2.CompleteLoginPageGoogleLinkAsync(admin2.Id, proof2, http2).ConfigureAwait(false);
         Assert.That(res2AfterDisabled.Succeeded, Is.False);
         Assert.That(res2AfterDisabled.StatusCode, Is.EqualTo("invalid_or_expired_proof"));
         Assert.That(await externalLogins.GetByUserIdAsync(admin2.Id, ExternalLoginProviders.Google).ConfigureAwait(false), Is.Null);

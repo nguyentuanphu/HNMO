@@ -566,7 +566,7 @@ public sealed class AdminGoogleAuthService
             linkUserId: null,
             pendingFirstHostSetup: pendingSetup);
 
-        var startResult = await this.TryStartHubRelayCoreAsync(effective, tx, cancellationToken).ConfigureAwait(false);
+        var startResult = await this.TryStartHubRelayCoreAsync(effective, tx, chooseAccount: false, cancellationToken).ConfigureAwait(false);
         if (startResult.RefusalErrorCode is { } refusalCode)
         {
             this._stateStore.TryConsumeOAuthTransaction(tx.State, out _);
@@ -1541,12 +1541,13 @@ public sealed class AdminGoogleAuthService
     public async Task<LoginPageGoogleLinkResult> CompleteLoginPageGoogleLinkAsync(
         Guid userId,
         string? protectedPendingLinkCookie,
+        HttpContext? httpContext = null,
         CancellationToken cancellationToken = default)
     {
         if (!this.IsLinkSupported() || userId == Guid.Empty)
         {
             this._stateStore.CancelPendingGoogleLink(protectedPendingLinkCookie);
-            this.DeletePendingGoogleLinkCookie();
+            this.DeletePendingGoogleLinkCookie(httpContext);
             return new LoginPageGoogleLinkResult(false, "unavailable");
         }
 
@@ -1554,7 +1555,7 @@ public sealed class AdminGoogleAuthService
         if (targetUser is null || targetUser.IsDisabled || BootstrapAdminUserProvider.IsBootstrapUser(targetUser))
         {
             this._stateStore.CancelPendingGoogleLink(protectedPendingLinkCookie);
-            this.DeletePendingGoogleLinkCookie();
+            this.DeletePendingGoogleLinkCookie(httpContext);
             return new LoginPageGoogleLinkResult(false, "ineligible");
         }
 
@@ -1564,7 +1565,7 @@ public sealed class AdminGoogleAuthService
         if (existing is not null && !existing.InvitePending)
         {
             this._stateStore.CancelPendingGoogleLink(protectedPendingLinkCookie);
-            this.DeletePendingGoogleLinkCookie();
+            this.DeletePendingGoogleLinkCookie(httpContext);
             await this.WriteAuditAsync(
                 userId.ToString(),
                 targetUser.LoginName,
@@ -1576,7 +1577,7 @@ public sealed class AdminGoogleAuthService
             return new LoginPageGoogleLinkResult(false, "already_linked");
         }
 
-        this.DeletePendingGoogleLinkCookie();
+        this.DeletePendingGoogleLinkCookie(httpContext);
         if (!this._stateStore.TryConsumePendingGoogleLink(protectedPendingLinkCookie, out var pending) || pending is null)
         {
             return new LoginPageGoogleLinkResult(false, "invalid_or_expired_proof");
@@ -1620,9 +1621,8 @@ public sealed class AdminGoogleAuthService
         return new LoginPageGoogleLinkResult(false, "conflict");
     }
 
-    private void DeletePendingGoogleLinkCookie()
+    private void DeletePendingGoogleLinkCookie(HttpContext? httpContext)
     {
-        var httpContext = this._httpContextAccessor.HttpContext;
         if (httpContext is null || httpContext.Response.HasStarted)
         {
             return;
