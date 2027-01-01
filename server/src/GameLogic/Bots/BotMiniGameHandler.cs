@@ -37,15 +37,43 @@ internal static class BotMiniGameHandler
     }
 
     /// <summary>
-    /// Determines whether a bot may enter a mini game event. Always returns <see langword="false"/>.
+    /// Gets or sets the host timetable settings for bot event participation.
+    /// Defaults to <see cref="BotEventTimetableSettings.Disabled"/>.
+    /// </summary>
+    internal static BotEventTimetableSettings TimetableSettings { get; set; } = BotEventTimetableSettings.Disabled;
+
+    /// <summary>
+    /// Determines whether a bot may enter a mini game event. Returns <see langword="false"/> while
+    /// <see cref="TimetableSettings"/> is disabled (default).
     /// </summary>
     /// <param name="bot">The bot in question.</param>
     /// <param name="definition">The mini game definition.</param>
     /// <param name="reason">The human-readable refusal reason.</param>
-    /// <returns><see langword="false"/>.</returns>
+    /// <returns><see langword="true"/> only when enabled, scheduled, under hourly target, and real-player slots remain free.</returns>
     internal static bool IsEligible(Player bot, MiniGameDefinition definition, out string reason)
+        => IsEligible(bot, definition, DateTimeOffset.UtcNow, currentPlayersInEvent: 0, currentBotsInEvent: 0, totalActiveBotsOnRealm: 0, out reason);
+
+    /// <summary>
+    /// Determines whether a bot may enter a mini game event at <paramref name="utcNow"/> with explicit occupancy figures.
+    /// </summary>
+    internal static bool IsEligible(
+        Player bot,
+        MiniGameDefinition definition,
+        DateTimeOffset utcNow,
+        int currentPlayersInEvent,
+        int currentBotsInEvent,
+        int totalActiveBotsOnRealm,
+        out string reason)
     {
-        reason = "bots do not participate in events";
-        return false;
+        var eventKey = BotEventTimetablePolicy.ToEventKey(definition.Type);
+        return BotEventTimetablePolicy.CanBotEnterEvent(
+            TimetableSettings,
+            eventKey,
+            utcNow,
+            currentPlayersInEvent,
+            currentBotsInEvent,
+            definition.MaximumPlayerCount,
+            totalActiveBotsOnRealm,
+            out reason);
     }
 }
