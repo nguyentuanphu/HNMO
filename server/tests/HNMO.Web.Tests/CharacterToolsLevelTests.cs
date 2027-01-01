@@ -97,7 +97,7 @@ public sealed class CharacterToolsLevelTests
             Assert.That(this._character.Attributes.Select(a => a.Definition!.Id), Is.Unique.And.SupersetOf(master.StatAttributes.Select(a => a.Attribute!.Id)));
             Assert.That((this.Stat(Stats.Level), this.Stat(Stats.MasterLevel)), Is.EqualTo((400, 10)));
             Assert.That(this._character.MasterExperience, Is.EqualTo(table[10]));
-            Assert.That((this._character.LevelUpPoints, this._character.MasterLevelUpPoints), Is.EqualTo((7 + (397 * 5), 10)));
+            Assert.That((this._character.LevelUpPoints, this._character.MasterLevelUpPoints), Is.EqualTo((7 + (397 * 5) + (400 - 220), 10)));
         });
 
         await this.SaveAsync(new() { MasterLevel = 1, CharacterClassId = master.GetId() }).ConfigureAwait(false);
@@ -320,6 +320,55 @@ public sealed class CharacterToolsLevelTests
             Assert.That(this._character.LearnedSkills.Count(s => s.Skill?.Number == 77), Is.EqualTo(1));
             Assert.That(this.Stat(Stats.PointsPerLevelUp), Is.EqualTo(pointsBefore + 1));
             Assert.That(res2["classQuestRewardsEn"]?.GetValue<string>(), Is.Empty);
+        });
+    }
+
+    /// <summary>N80: Muse Elf at 250 gets +(250-220) points, quest marked finished (not offered again), and already-completed quest gets nothing more.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ClassChange_MuseElf_AtLevel250_CompensatesPoints_MarksQuestFinished_AndNormalCompletionGetsNothingMoreAsync()
+    {
+        await this.CreateAsync("S6", CharacterClassNumber.FairyElf, 250).ConfigureAwait(false);
+        var pointsBefore = this.Stat(Stats.PointsPerLevelUp);
+        var levelUpBefore = this._character.LevelUpPoints;
+
+        var res = await this._operations.EditOfflineCharacterAsync(
+            this._character.Name,
+            new CharacterEditRequest
+            {
+                Level = 250,
+                CharacterClassId = this.Class(CharacterClassNumber.MuseElf).GetId(),
+                Reason = "N80 level 250",
+            },
+            CancellationToken.None).ConfigureAwait(false);
+
+        var group0State = this._character.QuestStates.Single(s => s.Group == 0);
+        Assert.Multiple(() =>
+        {
+            Assert.That(this._character.LearnedSkills.Any(s => s.Skill?.Number == 77), Is.True);
+            Assert.That(this.Stat(Stats.PointsPerLevelUp), Is.EqualTo(pointsBefore + 1));
+            Assert.That(this._character.LevelUpPoints, Is.EqualTo(levelUpBefore + (250 - 220)));
+            Assert.That(group0State.LastFinishedQuest, Is.Not.Null);
+            Assert.That(group0State.ActiveQuest, Is.Null);
+            Assert.That(res["classQuestRewardsEn"]?.GetValue<string>(), Does.Contain("Infinity Arrow"));
+        });
+
+        // Running again with GiveClassQuestRewards on an already-completed character grants nothing more.
+        var resAgain = await this._operations.EditOfflineCharacterAsync(
+            this._character.Name,
+            new CharacterEditRequest
+            {
+                Level = 250,
+                GiveClassQuestRewards = true,
+                Reason = "N80 already completed",
+            },
+            CancellationToken.None).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(this.Stat(Stats.PointsPerLevelUp), Is.EqualTo(pointsBefore + 1));
+            Assert.That(this._character.LevelUpPoints, Is.EqualTo(levelUpBefore + (250 - 220)));
+            Assert.That(resAgain["classQuestRewardsEn"]?.GetValue<string>(), Is.Empty);
         });
     }
 

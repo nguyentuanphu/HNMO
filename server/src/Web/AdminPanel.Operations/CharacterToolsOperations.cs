@@ -471,7 +471,7 @@ public sealed class CharacterToolsOperations(
 
                         if (classChanged || request.GiveClassQuestRewards)
                         {
-                            (rewardNoteEn, rewardNoteVi) = ApplySkippedClassQuestRewards(edit, lockedChar, targetClass, config, level);
+                            (rewardNoteEn, rewardNoteVi) = await ApplySkippedClassQuestRewardsAsync(edit, lockedChar, targetClass, config, level).ConfigureAwait(false);
                         }
 
                         await AdminChangeExecution.SaveAsync(edit, cancellationToken).ConfigureAwait(false);
@@ -496,7 +496,7 @@ public sealed class CharacterToolsOperations(
             cancellationToken).ConfigureAwait(false);
     }
 
-    private static (string En, string Vi) ApplySkippedClassQuestRewards(
+    private static async ValueTask<(string En, string Vi)> ApplySkippedClassQuestRewardsAsync(
         IPlayerContext edit,
         Character lockedChar,
         CharacterClass? targetClass,
@@ -537,6 +537,7 @@ public sealed class CharacterToolsOperations(
 
         foreach (var quest in classQuests)
         {
+            var questRewardGranted = false;
             foreach (var skillReward in quest.Rewards.Where(r => r.RewardType == QuestRewardType.Skill && r.SkillReward is not null))
             {
                 var skill = skillReward.SkillReward!;
@@ -554,6 +555,7 @@ public sealed class CharacterToolsOperations(
                 entry.Skill = skill;
                 entry.Level = 0;
                 lockedChar.LearnedSkills.Add(entry);
+                questRewardGranted = true;
 
                 var skillName = skill.Name.ToString();
                 if (!string.IsNullOrWhiteSpace(skillName))
@@ -587,11 +589,39 @@ public sealed class CharacterToolsOperations(
                     else
                     {
                         statAttr.Value += attrReward.Value;
+                        if (attrDef.Id == Stats.PointsPerLevelUp.Id)
+                        {
+                            lockedChar.LevelUpPoints += Math.Max(0, level - quest.MinimumCharacterLevel) * (int)attrReward.Value;
+                        }
                     }
                 }
 
+                questRewardGranted = true;
                 grantedEn.Add("Gain Hero Status (+1 point/level)");
                 grantedVi.Add("Gain Hero Status (+1 điểm/cấp)");
+            }
+
+            if (questRewardGranted)
+            {
+                var questState = lockedChar.QuestStates.FirstOrDefault(s => s.Group == QuestExtensions.ClassQuestGroup);
+                if (questState is null)
+                {
+                    questState = edit.CreateNew<CharacterQuestState>();
+                    questState.Group = QuestExtensions.ClassQuestGroup;
+                    lockedChar.QuestStates.Add(questState);
+                }
+
+                var prevLastFinished = questState.LastFinishedQuest;
+                questState.SetFinished(quest);
+                if (prevLastFinished is not null && prevLastFinished.Number > quest.Number)
+                {
+                    questState.LastFinishedQuest = prevLastFinished;
+                }
+
+                if (questState.ActiveQuest?.Number == quest.Number)
+                {
+                    await questState.ClearAsync(edit).ConfigureAwait(false);
+                }
             }
         }
 
