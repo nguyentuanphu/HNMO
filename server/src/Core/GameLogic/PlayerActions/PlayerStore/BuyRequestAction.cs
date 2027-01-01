@@ -144,6 +144,7 @@ public class BuyRequestAction
             || store.GetItem(slot) != item
             || restrictions.IsBound(item)
             || restrictions.IsSalePending(seller, slot)
+            || AntiDupe.DuplicateItemDetector.IsItemFrozen(seller, item)
             || (AccountSafetyPlugIn.Find(seller.GameContext)?.IsItemLocked(seller, item) ?? false))
         {
             return ItemBuyResult.ItemBlock;

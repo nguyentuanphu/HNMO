@@ -39,29 +39,34 @@ public sealed class PlayerRestrictions(TestAccountList? testAccounts = null) : I
     }
 
     /// <inheritdoc />
-    public ValueTask<bool> RefuseLockedAsync(Player player, RestrictedAction action, Item? item, Action? showFailure = null)
+    public async ValueTask<bool> RefuseLockedAsync(Player player, RestrictedAction action, Item? item, Action? showFailure = null)
     {
+        if (await AntiDupe.DuplicateItemDetector.RefuseIfFrozenAsync(player, item, showFailure).ConfigureAwait(false))
+        {
+            return true;
+        }
+
         var safety = AccountSafetyPlugIn.Find(player.GameContext);
         if (safety is null)
         {
-            return new(false);
+            return false;
         }
 
         if (item is not null && safety.IsItemLocked(player, item))
         {
             showFailure?.Invoke();
             player.ShowMessage(() => player.GetText("This item is locked. Unlock it first.", "Vật phẩm này đang bị khóa. Hãy mở khóa trước."));
-            return new(true);
+            return true;
         }
 
         if (this.IsLocked(player, action, item))
         {
             showFailure?.Invoke();
             player.ShowMessage(() => player.GetText("Your account is locked. Use /unlock <pin> first.", "Tài khoản đang bị khóa. Hãy dùng /unlock <pin> trước."));
-            return new(true);
+            return true;
         }
 
-        return new(false);
+        return false;
     }
 
     /// <inheritdoc />

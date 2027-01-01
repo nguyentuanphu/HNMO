@@ -162,6 +162,14 @@ public class TradeButtonAction : BaseTradeAction
             return Outcome.Cancelled;
         }
 
+        if (firstOffer.Items.Any(i => AntiDupe.DuplicateItemDetector.IsItemFrozen(first, i))
+            || secondOffer.Items.Any(i => AntiDupe.DuplicateItemDetector.IsItemFrozen(second, i)))
+        {
+            first.ShowMessage(() => first.GetText(AntiDupe.DuplicateItemDetector.FrozenMessageEn, AntiDupe.DuplicateItemDetector.FrozenMessageVi));
+            second.ShowMessage(() => second.GetText(AntiDupe.DuplicateItemDetector.FrozenMessageEn, AntiDupe.DuplicateItemDetector.FrozenMessageVi));
+            return Outcome.Cancelled;
+        }
+
         var (firstMoney, secondMoney) = (first.TradingMoney, second.TradingMoney);
         if (!TradeOffer.Finish(new(first.Money, firstMoney), new(second.Money, secondMoney), first.MaximumMoney).Succeeded)
         {

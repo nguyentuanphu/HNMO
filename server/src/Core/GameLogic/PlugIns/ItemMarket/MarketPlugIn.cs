@@ -796,6 +796,7 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
                     && i.Definition is { } def
                     && i.ExpiresAtUtc is null
                     && !player.GameContext.Restrictions.IsBound(i)
+                    && !AntiDupe.DuplicateItemDetector.IsItemFrozen(player, i)
                     && (safety is null || !safety.IsItemLocked(player, i))
                     && !cfg.BannedItems.Contains($"{def.Group}:{def.Number}", StringComparer.OrdinalIgnoreCase))
                 .OrderBy(i => i.ItemSlot)
@@ -1336,6 +1337,14 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
             return;
         }
 
+        if (AntiDupe.DuplicateItemDetector.IsItemFrozen(player, item))
+        {
+            player.ShowMessage(() => player.GetText(AntiDupe.DuplicateItemDetector.FrozenMessageEn, AntiDupe.DuplicateItemDetector.FrozenMessageVi));
+            result.Error = "itemFrozen";
+            result.Success = false;
+            return;
+        }
+
         var safety = AccountSafetyPlugIn.Find(player.GameContext);
         if (safety is not null && safety.IsItemLocked(player, item))
         {
@@ -1343,6 +1352,8 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
             result.Success = false;
             return;
         }
+
+        _ = item.EnsureSerial();
 
         if (currentState is not null
             && currentState.Listings.Count(l => string.Equals(l.SellerLogin, account.LoginName, StringComparison.OrdinalIgnoreCase)) >= Math.Max(1, cfg.MaxListingsPerAccount))
@@ -1569,11 +1580,18 @@ public class MarketPlugIn : IFeaturePlugIn, ISupportCustomConfiguration<MarketCo
         var item = matching.FirstOrDefault(i =>
             i.ExpiresAtUtc is null
             && !player.GameContext.Restrictions.IsBound(i)
+            && !AntiDupe.DuplicateItemDetector.IsItemFrozen(player, i)
             && (safety is null || !safety.IsItemLocked(player, i)));
         if (item is null)
         {
+            if (matching.Any(i => AntiDupe.DuplicateItemDetector.IsItemFrozen(player, i)))
+            {
+                player.ShowMessage(() => player.GetText(AntiDupe.DuplicateItemDetector.FrozenMessageEn, AntiDupe.DuplicateItemDetector.FrozenMessageVi));
+            }
+
             result.Error = matching.Any(i => i.ExpiresAtUtc is not null) ? "timedItem"
                 : matching.Any(player.GameContext.Restrictions.IsBound) ? "boundItem"
+                : matching.Any(i => AntiDupe.DuplicateItemDetector.IsItemFrozen(player, i)) ? "itemFrozen"
                 : "itemLocked";
             result.Success = false;
             return default;

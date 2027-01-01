@@ -8,6 +8,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using HNMO.Core.PlugIns;
+using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
 using Microsoft.Extensions.Logging;
@@ -107,6 +108,51 @@ public class EscrowContractsPlugIn : IFeaturePlugIn, ISupportCustomConfiguration
             });
             return ValueTask.FromResult(result);
         });
+    }
+
+    /// <summary>Creates and persists a new escrow contract for <paramref name="item"/>, ensuring its permanent origin ID (<see cref="Item.Serial"/>) is populated for duplicate detection.</summary>
+    /// <param name="item">The escrowed item.</param>
+    /// <param name="sellerLogin">The seller account login.</param>
+    /// <param name="buyerLogin">The buyer account login.</param>
+    /// <param name="currency">The contract currency.</param>
+    /// <param name="price">The contract price.</param>
+    /// <param name="createdUtc">The UTC creation timestamp.</param>
+    /// <param name="deadlineUtc">The UTC contract deadline.</param>
+    /// <returns>The created escrow contract.</returns>
+    public EscrowContract CreateContract(
+        Item item,
+        string sellerLogin,
+        string buyerLogin,
+        string currency,
+        long price,
+        DateTime createdUtc,
+        DateTime deadlineUtc)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        var cfg = this.Configuration ?? new EscrowConfiguration();
+        var serial = item.EnsureSerial();
+        var contract = new EscrowContract
+        {
+            SellerLogin = sellerLogin,
+            BuyerLogin = buyerLogin,
+            Currency = currency,
+            Price = price,
+            CreatedUtc = createdUtc.ToUniversalTime(),
+            DeadlineUtc = deadlineUtc.ToUniversalTime(),
+            Status = EscrowContractStatus.Pending,
+            ItemSerial = serial,
+            ItemName = item.Definition?.Name.ToString() ?? string.Empty,
+            ItemLevel = item.Level,
+        };
+
+        this.StateStore.Update<EscrowState>(cfg.FileName, SectionKey, existing =>
+        {
+            var state = existing ?? new EscrowState();
+            state.OpenContracts.Add(contract);
+            return state;
+        });
+
+        return contract;
     }
 
     /// <summary>Records a contract as paid, preserving any prior <see cref="EscrowContract.PaidUtc"/> timestamp.</summary>
@@ -354,5 +400,8 @@ public class EscrowContractsPlugIn : IFeaturePlugIn, ISupportCustomConfiguration
         public DateTime? DisputedUtc { get; set; }
         public DateTime? ResolvedUtc { get; set; }
         public string? ResolutionNote { get; set; }
+        public Guid? ItemSerial { get; set; }
+        public string? ItemName { get; set; }
+        public byte? ItemLevel { get; set; }
     }
 }

@@ -8,6 +8,7 @@ using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Administration;
+using HNMO.GameLogic.AntiDupe;
 using HNMO.GameLogic.Arena;
 using HNMO.GameLogic.GuildWar;
 using HNMO.GameLogic.Limits;
@@ -201,6 +202,12 @@ public sealed class GameServerFactory(
         if (stateStore is not null)
         {
             ExtraEventPrizesPlugIn.ConfigureForContext(server.Context, stateStore, HnmoSaveFolder.DefaultStateFileName);
+            DuplicateItemDetector.ConfigureForContext(
+                server.Context,
+                new DuplicateItemDetector(
+                    stateStore,
+                    new DuplicateItemDetectorOptions { FileName = HnmoSaveFolder.DefaultStateFileName },
+                    loggerFactory.CreateLogger<DuplicateItemDetector>()));
         }
 
         HostFeatureSwitches.SetFor(server.Context, hostSettings.PlanFeatureSwitches);

@@ -79,6 +79,13 @@ public class ItemCraftAction
             return;
         }
 
+        if (window.Items.Any(x => AntiDupe.DuplicateItemDetector.IsItemFrozen(player, x)))
+        {
+            player.ShowMessage(() => player.GetText(AntiDupe.DuplicateItemDetector.FrozenMessageEn, AntiDupe.DuplicateItemDetector.FrozenMessageVi));
+            player.Show<IShowItemCraftingResultPlugIn>(x => x.ShowResultAsync(CraftingResult.IncorrectMixItems, null));
+            return;
+        }
+
         if (GetCraftings(player).FirstOrDefault(x => x.Number == mixTypeId) is not { } crafting || CreateHandler(player, crafting) is not { } handler)
         {
             player.Show<IShowItemCraftingResultPlugIn>(x => x.ShowResultAsync(CraftingResult.IncorrectMixItems, null));
