@@ -137,16 +137,39 @@ public sealed class HostHealthDiagnosticsService
 
         if (this._overviewService is not null)
         {
-            var servers = this._serversProvider?.Invoke() ?? [];
-            var overview = await this._overviewService.LoadAsync(servers, adminPath: null, cancellationToken).ConfigureAwait(false);
-            databaseUp = overview.DatabaseUp;
-            seasons = overview.Seasons;
-            currentVersion = overview.Version;
-            (backupCheckAvailable, lastBackupUtc) = ResolveBackupProbe(overview.LastBackup);
+            try
+            {
+                var servers = this._serversProvider?.Invoke() ?? [];
+                var overview = await this._overviewService.LoadAsync(servers, adminPath: null, cancellationToken).ConfigureAwait(false);
+                databaseUp = overview.DatabaseUp;
+                seasons = overview.Seasons;
+                currentVersion = overview.Version;
+                (backupCheckAvailable, lastBackupUtc) = ResolveBackupProbe(overview.LastBackup);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception)
+            {
+                // Leave overview probes as CouldNotRun when loading overview fails.
+            }
 
-            var latest = await this._overviewService.GetLatestAsync(forceRefresh: false, cancellationToken).ConfigureAwait(false);
-            latestKnown = latest.Known;
-            latestVersion = latest.Latest?.LatestTag;
+            try
+            {
+                var latest = await this._overviewService.GetLatestAsync(forceRefresh: false, cancellationToken).ConfigureAwait(false);
+                latestKnown = latest.Known;
+                latestVersion = latest.Latest?.LatestTag;
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception)
+            {
+                latestKnown = false;
+                latestVersion = null;
+            }
         }
 
         long? freeDiskBytes = null;
@@ -438,8 +461,8 @@ public sealed class HostHealthDiagnosticsService
                 "Không thể kiểm tra phiên bản mới nhất.");
         }
 
-        if (!TryParseNumericVersion(currentVersion, out var cur)
-            || !TryParseNumericVersion(latestVersion, out var lat))
+        if (!TryParseNumericVersion(currentVersion, out var cur, out var curPre)
+            || !TryParseNumericVersion(latestVersion, out var lat, out var latPre))
         {
             return new DiagnosticCheckLine(
                 "version",
@@ -450,7 +473,8 @@ public sealed class HostHealthDiagnosticsService
                 "Không thể kiểm tra phiên bản mới nhất.");
         }
 
-        if (cur < lat)
+        var isBehind = cur < lat || (cur == lat && curPre && !latPre);
+        if (isBehind)
         {
             return new DiagnosticCheckLine(
                 "version",
@@ -472,16 +496,29 @@ public sealed class HostHealthDiagnosticsService
             $"Đã cập nhật mới nhất ({currentVersion.Trim()}).");
     }
 
-    private static bool TryParseNumericVersion(string raw, out Version parsed)
+    private static bool TryParseNumericVersion(string raw, out Version parsed, out bool isPrerelease)
     {
         var clean = raw.Trim().TrimStart('v', 'V');
+        isPrerelease = false;
         var dash = clean.IndexOf('-');
         if (dash >= 0)
         {
+            isPrerelease = true;
             clean = clean[..dash];
         }
 
-        return Version.TryParse(clean, out parsed!);
+        if (!Version.TryParse(clean, out var v))
+        {
+            parsed = new Version(0, 0, 0, 0);
+            return false;
+        }
+
+        parsed = new Version(
+            v.Major,
+            v.Minor,
+            v.Build >= 0 ? v.Build : 0,
+            v.Revision >= 0 ? v.Revision : 0);
+        return true;
     }
 
     internal static (bool BackupCheckAvailable, DateTimeOffset? LastBackupUtc) ResolveBackupProbe(BackupInfo? lastBackup)
