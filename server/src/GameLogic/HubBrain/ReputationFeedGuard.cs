@@ -10,6 +10,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -153,13 +154,15 @@ public sealed class ReputationFeedGuard
     /// <param name="saveDir">Host save/data directory.</param>
     /// <param name="context">Verification context.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
+    /// <param name="accountToken">Optional host Hub account bearer token; falls back to <see cref="DeveloperHub.ReadState"/> when omitted.</param>
     /// <returns>The verification result.</returns>
     public async Task<SignedPackVerificationResult<ReputationFeedPayload>> SyncFromHubAsync(
         HttpClient http,
         Uri hubBaseUrl,
         string saveDir,
         SignedPackVerificationContext context,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? accountToken = null)
     {
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(hubBaseUrl);
@@ -173,14 +176,22 @@ public sealed class ReputationFeedGuard
                 "REPUTATION_FEATURE_DISABLED",
                 "Reputation feed sync is disabled by Hub policy.",
                 "Bảng tin chống gian lận đang tắt theo cấu hình Hub.");
-            this.ApplyResult(disabled);
+            this.ApplyResult(disabled, preserveGoodCopyOnFailure: false);
             return disabled;
         }
 
         byte[] rawBytes;
         try
         {
-            using var response = await http.GetAsync(new Uri(hubBaseUrl, HubFeedEndpoint), cancellationToken).ConfigureAwait(false);
+            var token = !string.IsNullOrWhiteSpace(accountToken) ? accountToken.Trim() : DeveloperHub.ReadState().HostAccountToken;
+            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(hubBaseUrl, HubFeedEndpoint));
+            if (!string.IsNullOrWhiteSpace(token))
+            {
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                request.Headers.Add("X-HNMO-Account", "1");
+            }
+
+            using var response = await http.SendAsync(request, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
                 var err = SignedPackVerificationResult<ReputationFeedPayload>.Fail(
@@ -206,7 +217,7 @@ public sealed class ReputationFeedGuard
         }
 
         var result = BrandAndFeedVerifiers.VerifyReputationFeed(rawBytes, context);
-        this.ApplyResult(result);
+        this.ApplyResult(result, preserveGoodCopyOnFailure: true);
         if (result.IsValid)
         {
             var filePath = Path.Combine(saveDir, FeedRelativePath.Replace('/', Path.DirectorySeparatorChar));
@@ -307,15 +318,19 @@ public sealed class ReputationFeedGuard
         }
     }
 
-    private void ApplyResult(SignedPackVerificationResult<ReputationFeedPayload> result)
+    private void ApplyResult(SignedPackVerificationResult<ReputationFeedPayload> result, bool preserveGoodCopyOnFailure = false)
     {
         lock (this._gate)
         {
             this._lastSyncUtc = DateTimeOffset.UtcNow;
             if (!result.IsValid || result.Payload is null)
             {
-                this._activeFeed = null;
-                this._activeFingerprints.Clear();
+                if (!preserveGoodCopyOnFailure || result.Status == SignedEnvelopeStatus.FeatureDisabled || this._activeFeed is null)
+                {
+                    this._activeFeed = null;
+                    this._activeFingerprints.Clear();
+                }
+
                 this._lastFailureReason = !string.IsNullOrWhiteSpace(result.MessageEn) ? result.MessageEn : result.Status.ToString();
                 return;
             }

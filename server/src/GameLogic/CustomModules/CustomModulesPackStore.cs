@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Threading;
 using System.Threading.Tasks;
 using HNMO.Interfaces.SignedStudio;
@@ -36,6 +37,7 @@ public sealed class CustomModulesPackStore
     /// <param name="switchEnabled">Whether <c>hub-brain:custom-modules</c> is enabled.</param>
     /// <param name="overrideTrustedKeys">Optional test public keys.</param>
     /// <param name="nowUtc">Optional UTC timestamp override.</param>
+    /// <param name="moduleSwitches">Optional per-module policy switch overrides.</param>
     /// <returns>Configured <see cref="SignedPackVerificationContext"/>.</returns>
     public static SignedPackVerificationContext BuildContext(
         string hostId,
@@ -43,7 +45,8 @@ public sealed class CustomModulesPackStore
         string seasonCode,
         bool switchEnabled,
         IReadOnlyList<byte[]>? overrideTrustedKeys = null,
-        DateTimeOffset? nowUtc = null)
+        DateTimeOffset? nowUtc = null,
+        IReadOnlyDictionary<string, bool>? moduleSwitches = null)
     {
         var keysByKid = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         Span<byte> rawKey = stackalloc byte[Ed25519Verifier.PublicKeySize];
@@ -55,6 +58,34 @@ public sealed class CustomModulesPackStore
             }
         }
 
+        bool ResolveSwitch(string fullKey, string shortKey)
+        {
+            if (moduleSwitches is null)
+            {
+                return switchEnabled;
+            }
+
+            if (moduleSwitches.TryGetValue(fullKey, out var fullOn))
+            {
+                return fullOn;
+            }
+
+            if (moduleSwitches.TryGetValue(shortKey, out var shortOn))
+            {
+                return shortOn;
+            }
+
+            return false;
+        }
+
+        var titlesOn = ResolveSwitch("custom:titles-and-crest-glow", "titles");
+        var tintsOn = ResolveSwitch("custom:shader-tint-reskin", "tints");
+        var invasionsOn = ResolveSwitch("custom:monster-invasion-builder", "invasions");
+        var weatherOn = ResolveSwitch("custom:map-weather-festival", "weather");
+        var ranksOn = ResolveSwitch("custom:rank-badge-and-rings", "ranks_and_rings")
+            || ResolveSwitch("custom:rank-badge-and-rings", "ranks");
+        var anyModuleOn = switchEnabled || titlesOn || tintsOn || invasionsOn || weatherOn || ranksOn;
+
         return new SignedPackVerificationContext
         {
             HostId = hostId,
@@ -65,20 +96,21 @@ public sealed class CustomModulesPackStore
             TrustedKeysByKid = keysByKid,
             VerifiedPolicySwitches = new Dictionary<string, bool>(StringComparer.Ordinal)
             {
-                [FeatureSwitch] = switchEnabled,
-                ["titles"] = switchEnabled,
-                ["tints"] = switchEnabled,
-                ["invasions"] = switchEnabled,
-                ["weather"] = switchEnabled,
-                ["ranks"] = switchEnabled,
+                [FeatureSwitch] = anyModuleOn,
+                ["titles"] = titlesOn,
+                ["tints"] = tintsOn,
+                ["invasions"] = invasionsOn,
+                ["weather"] = weatherOn,
+                ["ranks"] = ranksOn,
+                ["ranks_and_rings"] = ranksOn,
                 ["pets"] = switchEnabled,
                 ["sets"] = switchEnabled,
                 ["cards"] = switchEnabled,
-                ["custom:titles-and-crest-glow"] = switchEnabled,
-                ["custom:shader-tint-reskin"] = switchEnabled,
-                ["custom:monster-invasion-builder"] = switchEnabled,
-                ["custom:map-weather-festival"] = switchEnabled,
-                ["custom:rank-badge-and-rings"] = switchEnabled,
+                ["custom:titles-and-crest-glow"] = titlesOn,
+                ["custom:shader-tint-reskin"] = tintsOn,
+                ["custom:monster-invasion-builder"] = invasionsOn,
+                ["custom:map-weather-festival"] = weatherOn,
+                ["custom:rank-badge-and-rings"] = ranksOn,
             },
         };
     }
@@ -131,13 +163,15 @@ public sealed class CustomModulesPackStore
     /// <param name="saveDir">Host save/data directory.</param>
     /// <param name="context">Verification context.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
+    /// <param name="accountToken">Optional host Hub account bearer token; falls back to <see cref="DeveloperHub.ReadState"/> when omitted.</param>
     /// <returns>The verification result.</returns>
     public async Task<SignedPackVerificationResult<SignedCustomPackPayload>> SyncFromHubAsync(
         HttpClient http,
         Uri hubBaseUrl,
         string saveDir,
         SignedPackVerificationContext context,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? accountToken = null)
     {
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(hubBaseUrl);
@@ -151,7 +185,7 @@ public sealed class CustomModulesPackStore
                 "CUSTOM_MODULES_DISABLED",
                 "Custom Modules are disabled by Hub policy.",
                 "Module Tùy chỉnh đang tắt theo cấu hình Hub.");
-            this.ApplyResult(context.RealmKey, disabled);
+            this.ApplyResult(context.RealmKey, disabled, preserveGoodCopyOnFailure: false);
             return disabled;
         }
 
@@ -159,7 +193,15 @@ public sealed class CustomModulesPackStore
         try
         {
             var url = new Uri(hubBaseUrl, $"{HubCustomsEndpoint}?hostId={Uri.EscapeDataString(context.HostId)}&kind=custom&realmKey={Uri.EscapeDataString(context.RealmKey)}");
-            using var response = await http.GetAsync(url, cancellationToken).ConfigureAwait(false);
+            var token = !string.IsNullOrWhiteSpace(accountToken) ? accountToken.Trim() : DeveloperHub.ReadState().HostAccountToken;
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            if (!string.IsNullOrWhiteSpace(token))
+            {
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                request.Headers.Add("X-HNMO-Account", "1");
+            }
+
+            using var response = await http.SendAsync(request, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
                 return SignedPackVerificationResult<SignedCustomPackPayload>.Fail(
@@ -181,7 +223,7 @@ public sealed class CustomModulesPackStore
         }
 
         var result = this._verifier.Verify(rawBytes, context);
-        this.ApplyResult(context.RealmKey, result);
+        this.ApplyResult(context.RealmKey, result, preserveGoodCopyOnFailure: true);
         if (result.IsValid)
         {
             var filePath = PackFilePath(saveDir, context.RealmKey);
@@ -195,7 +237,10 @@ public sealed class CustomModulesPackStore
     private static string PackFilePath(string saveDir, string realmKey)
         => Path.Combine(saveDir, "custom-modules", $"custom-pack-{realmKey}.json");
 
-    private void ApplyResult(string realmKey, SignedPackVerificationResult<SignedCustomPackPayload> result)
+    private void ApplyResult(
+        string realmKey,
+        SignedPackVerificationResult<SignedCustomPackPayload> result,
+        bool preserveGoodCopyOnFailure = false)
     {
         lock (this._gate)
         {
@@ -203,7 +248,7 @@ public sealed class CustomModulesPackStore
             {
                 this._packsByRealm[realmKey] = result.Payload;
             }
-            else
+            else if (!preserveGoodCopyOnFailure || result.Status == SignedEnvelopeStatus.FeatureDisabled)
             {
                 this._packsByRealm.Remove(realmKey);
             }

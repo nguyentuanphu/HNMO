@@ -395,6 +395,145 @@ public class Hub1572WiringTests
         }
     }
 
+    /// <summary>
+    /// Verifies F1 (Bearer + X-HNMO-Account headers), F2 (separate per-module switches), and F4 (broken Hub answer
+    /// does not wipe the previously synced valid copy) for both ReputationFeedGuard and CustomModulesPackStore.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task SyncFromHub_SendsHostAuth_RespectsSeparateModuleSwitches_AndPreservesGoodCopyOnBrokenAnswerAsync()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "hnmo-1572-f1f4-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempRoot);
+        var (pubPem, privKey) = GenerateKeyPair();
+        var kid = Ed25519Verifier.ComputeKeyId(pubPem)!;
+        var now = new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        const string hostId = "0123456789abcdef";
+        var badFingerprint = new string('d', 64);
+
+        var returnBroken = false;
+        string? seenRepAuth = null;
+        string? seenRepAccountHeader = null;
+        string? seenCustAuth = null;
+        string? seenCustAccountHeader = null;
+
+        var goodRepEnvelope = SignEnvelope(
+            privKey,
+            kid,
+            SignedStudioDomains.ReputationFeedDomain,
+            SignedStudioDomains.ReputationFeedPrefix,
+            new
+            {
+                revision = 1,
+                issuedAtUtc = now.AddMinutes(-5),
+                expiresAtUtc = now.AddDays(7),
+                nonce = "rep-good-1",
+                entries = new[]
+                {
+                    new { fingerprintHash = badFingerprint, category = "packet_flood", severity = "high" },
+                },
+            });
+
+        var goodCustomEnvelope = SignEnvelope(
+            privKey,
+            kid,
+            SignedStudioDomains.CustomPackDomain,
+            SignedStudioDomains.CustomPackPrefix,
+            new
+            {
+                hostId,
+                realmKey = "s6",
+                seasonCode = "s6",
+                tier = "tier_3_custom_modules",
+                revision = 1,
+                issuedAtUtc = now.AddMinutes(-5),
+                expiresAtUtc = now.AddHours(2),
+                nonce = "cust-good-1",
+                switches = new Dictionary<string, bool>
+                {
+                    ["titles"] = true,
+                    ["tints"] = false,
+                    ["weather"] = false,
+                    ["ranks_and_rings"] = false,
+                    ["invasions"] = false,
+                },
+                titlesConfig = Array.Empty<object>(),
+                tintsConfig = new { },
+                weatherConfig = Array.Empty<object>(),
+                ranksAndRingsConfig = new { },
+                invasionsConfig = Array.Empty<object>(),
+            });
+
+        var hub = await StartTestHubAsync(app =>
+        {
+            app.MapGet("/api/hub-brain/reputation-feed", (Microsoft.AspNetCore.Http.HttpRequest req) =>
+            {
+                seenRepAuth = req.Headers.Authorization.ToString();
+                seenRepAccountHeader = req.Headers["X-HNMO-Account"].ToString();
+                return Microsoft.AspNetCore.Http.Results.Text(returnBroken ? "{broken-json" : goodRepEnvelope, "application/json");
+            });
+
+            app.MapGet("/api/studio-signed-pack", (Microsoft.AspNetCore.Http.HttpRequest req) =>
+            {
+                seenCustAuth = req.Headers.Authorization.ToString();
+                seenCustAccountHeader = req.Headers["X-HNMO-Account"].ToString();
+                return Microsoft.AspNetCore.Http.Results.Text(returnBroken ? "{broken-json" : goodCustomEnvelope, "application/json");
+            });
+        }).ConfigureAwait(false);
+
+        try
+        {
+            using var http = new HttpClient();
+
+            // F1 + F4: ReputationFeedGuard sends Bearer + X-HNMO-Account and preserves good copy on broken answer.
+            var guard = new ReputationFeedGuard();
+            var repCtx = ReputationFeedGuard.BuildContext(hostId, switchEnabled: true, [pubPem], now);
+            var repGood = await guard.SyncFromHubAsync(http, hub.BaseUri, tempRoot, repCtx, accountToken: "host-tok-1").ConfigureAwait(false);
+            Assert.That(repGood.IsValid, Is.True);
+            Assert.That(seenRepAuth, Is.EqualTo("Bearer host-tok-1"));
+            Assert.That(seenRepAccountHeader, Is.EqualTo("1"));
+            Assert.That(guard.ActiveEntryCount, Is.EqualTo(1));
+
+            // F1 + F2 + F4: CustomModulesPackStore sends Bearer + X-HNMO-Account, respects separate module switches,
+            // and preserves good copy on broken answer.
+            var store = new CustomModulesPackStore();
+            var separateSwitches = new Dictionary<string, bool>(StringComparer.Ordinal)
+            {
+                ["custom:titles-and-crest-glow"] = true,
+                ["custom:shader-tint-reskin"] = false,
+                ["custom:monster-invasion-builder"] = false,
+                ["custom:map-weather-festival"] = false,
+                ["custom:rank-badge-and-rings"] = false,
+            };
+            var custCtx = CustomModulesPackStore.BuildContext(hostId, "s6", "s6", switchEnabled: false, [pubPem], now, moduleSwitches: separateSwitches);
+            Assert.That(custCtx.VerifiedPolicySwitches["custom:titles-and-crest-glow"], Is.True);
+            Assert.That(custCtx.VerifiedPolicySwitches["custom:map-weather-festival"], Is.False);
+
+            var custGood = await store.SyncFromHubAsync(http, hub.BaseUri, tempRoot, custCtx, accountToken: "host-tok-2").ConfigureAwait(false);
+            Assert.That(custGood.IsValid, Is.True);
+            Assert.That(seenCustAuth, Is.EqualTo("Bearer host-tok-2"));
+            Assert.That(seenCustAccountHeader, Is.EqualTo("1"));
+            Assert.That(store.IsModuleActive("s6", "titles"), Is.True);
+
+            // Broken Hub answers must not wipe either good copy.
+            returnBroken = true;
+            var repBroken = await guard.SyncFromHubAsync(http, hub.BaseUri, tempRoot, repCtx, accountToken: "host-tok-1").ConfigureAwait(false);
+            Assert.That(repBroken.IsValid, Is.False);
+            Assert.That(guard.ActiveEntryCount, Is.EqualTo(1));
+            Assert.That(guard.EvaluateFingerprint(badFingerprint, ReputationEnforcementMode.AutoBlock, now), Is.EqualTo(ReputationEnforcementAction.Block));
+
+            var custBroken = await store.SyncFromHubAsync(http, hub.BaseUri, tempRoot, custCtx, accountToken: "host-tok-2").ConfigureAwait(false);
+            Assert.That(custBroken.IsValid, Is.False);
+            Assert.That(store.GetActivePack("s6"), Is.Not.Null);
+            Assert.That(store.IsModuleActive("s6", "titles"), Is.True);
+        }
+        finally
+        {
+            await hub.App.DisposeAsync().ConfigureAwait(false);
+            Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
     private sealed class TestLoginPlayer : Player, IHasClientMachineId
     {
         private readonly ICustomPlugInContainer<IViewPlugIn> _viewPlugIns;

@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Services;
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Net.Http;
 using System.Threading;
@@ -27,10 +28,19 @@ public sealed class HubBrainReputationSyncHostedService : BackgroundService
 
     private static readonly (string RealmKey, string SeasonCode)[] Realms =
     [
-        ("s6", "s6"),
-        ("s9", "s9"),
-        ("arena", "arena"),
-        ("classic", "classic"),
+        (HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonSix),
+        (HnmoSeasonInstance.SeasonNine, HnmoSeasonInstance.SeasonNine),
+        (HnmoSeasonInstance.Arena, HnmoSeasonInstance.Arena),
+        (HnmoSeasonInstance.Classic, HnmoSeasonInstance.Classic),
+    ];
+
+    private static readonly string[] CustomModuleSwitchKeys =
+    [
+        "custom:titles-and-crest-glow",
+        "custom:shader-tint-reskin",
+        "custom:monster-invasion-builder",
+        "custom:map-weather-festival",
+        "custom:rank-badge-and-rings",
     ];
 
     private readonly ReputationFeedGuard _guard;
@@ -70,30 +80,37 @@ public sealed class HubBrainReputationSyncHostedService : BackgroundService
             && policy.EnabledFeatures.Contains("hub-brain:anticheat-reputation-feed", StringComparer.OrdinalIgnoreCase);
 
         var hostId = HostMachineIdentity.MachineId;
+        var accountToken = DeveloperHub.ReadState().HostAccountToken;
         var context = ReputationFeedGuard.BuildContext(hostId, switchEnabled);
 
         this._guard.ReloadFromSaveDir(this._saveDir, context);
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
         if (switchEnabled)
         {
-            var result = await this._guard.SyncFromHubAsync(http, this._hubBaseUrl, this._saveDir, context, cancellationToken).ConfigureAwait(false);
+            var result = await this._guard.SyncFromHubAsync(http, this._hubBaseUrl, this._saveDir, context, cancellationToken, accountToken).ConfigureAwait(false);
             if (!result.IsValid)
             {
                 this._logger.LogDebug("Reputation feed sync did not activate ({ErrorCode}): {Message}", result.ErrorCode, result.MessageEn);
             }
         }
 
-        var customEnabled = policy.IsVerified
-            && policy.Status == FeaturePolicyStatus.Valid
-            && policy.EnabledFeatures.Contains("hub-brain:custom-modules", StringComparer.OrdinalIgnoreCase);
+        var policyValid = policy.IsVerified && policy.Status == FeaturePolicyStatus.Valid;
+        var customSwitches = new Dictionary<string, bool>(StringComparer.Ordinal);
+        var anyCustomSwitch = policyValid && policy.EnabledFeatures.Contains("hub-brain:custom-modules", StringComparer.OrdinalIgnoreCase);
+        foreach (var key in CustomModuleSwitchKeys)
+        {
+            var on = policyValid && (anyCustomSwitch || policy.EnabledFeatures.Contains(key, StringComparer.OrdinalIgnoreCase));
+            customSwitches[key] = on;
+            anyCustomSwitch |= on;
+        }
 
         foreach (var (realmKey, seasonCode) in Realms)
         {
-            var customCtx = CustomModulesPackStore.BuildContext(hostId, realmKey, seasonCode, customEnabled);
+            var customCtx = CustomModulesPackStore.BuildContext(hostId, realmKey, seasonCode, anyCustomSwitch, moduleSwitches: customSwitches);
             this._customModulesStore.ReloadFromSaveDir(this._saveDir, customCtx);
-            if (customEnabled)
+            if (anyCustomSwitch)
             {
-                await this._customModulesStore.SyncFromHubAsync(http, this._hubBaseUrl, this._saveDir, customCtx, cancellationToken).ConfigureAwait(false);
+                await this._customModulesStore.SyncFromHubAsync(http, this._hubBaseUrl, this._saveDir, customCtx, cancellationToken, accountToken).ConfigureAwait(false);
             }
         }
     }
