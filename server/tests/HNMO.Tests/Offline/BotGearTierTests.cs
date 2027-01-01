@@ -54,6 +54,7 @@ public class BotGearTierTests(bool classic)
         var gameContext = this.CreateGameContext("""{"Enabled":true,"MaxWearItemLevel":12}""");
         var settings = BotFeaturePlugIn.GetConfiguration(gameContext)!;
         Assert.That(settings.GearTier, Is.EqualTo(BotGearTierPresetId.Natural));
+        Assert.That(settings.CrowdPatternEnabled, Is.False);
         Assert.That(BotFairnessRules.GetEffectiveMaxWearItemLevel(gameContext), Is.EqualTo(12));
         Assert.That(BotFairnessRules.GetMaxWingTier(gameContext), Is.EqualTo(3));
         Assert.That(BotGearTierHandler.RollStarterLevel(settings, 6), Is.Null);

@@ -73,6 +73,30 @@ public class BotConfiguration
     public bool MakeRoomForPlayers { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether the number of bots follows <see cref="CrowdPattern"/> and the peak hours of
+    /// the host (see <see cref="BotCrowdPolicy"/>), instead of the curve of <see cref="PresenceRotation"/>. Disabled by default.
+    /// </summary>
+    public bool CrowdPatternEnabled { get; set; }
+
+    /// <summary>
+    /// Gets or sets the pattern which tells how many of the bots stay online outside of the peak hours.
+    /// </summary>
+    public HNMO.Interfaces.BotPopulationPresetId CrowdPattern { get; set; } = HNMO.Interfaces.BotPopulationPresetId.LivelyTownFarm;
+
+    /// <summary>
+    /// Gets or sets the hour (0..23, in the time zone of the host) at which the peak hours start.
+    /// </summary>
+    [Range(0, 23)]
+    public int CrowdPeakStartHour { get; set; } = 18;
+
+    /// <summary>
+    /// Gets or sets the hour (0..23, in the time zone of the host) at which the peak hours end. When it's the same as
+    /// <see cref="CrowdPeakStartHour"/>, the whole day is peak time.
+    /// </summary>
+    [Range(0, 23)]
+    public int CrowdPeakEndHour { get; set; } = 23;
+
+    /// <summary>
     /// Gets or sets the number of bot accounts. Together with <see cref="MaxCharactersPerAccount"/>
     /// this defines the generated bot population, e.g. 10 accounts × 5 characters = 50 bot characters.
     /// </summary>
@@ -372,11 +396,11 @@ public class BotConfiguration
             .ToList();
 
     /// <summary>
-    /// Applies a 1-click bot population preset (<see cref="HNMO.Interfaces.BotPresetsAndAntiKsPolicy"/>)
-    /// bounded safely by <see cref="HNMO.Interfaces.BotPopulationCapacityAdvisor"/>.
+    /// Fills in the numbers of a 1-click bot population preset (<see cref="HNMO.Interfaces.BotPresetsAndAntiKsPolicy"/>)
+    /// bounded safely by <see cref="HNMO.Interfaces.BotPopulationCapacityAdvisor"/>, and follows its pattern.
     /// </summary>
     /// <param name="presetId">The population preset identifier.</param>
-    /// <param name="maxPlayers">Maximum realm player capacity.</param>
+    /// <param name="maxPlayers">Maximum player capacity of the server.</param>
     /// <param name="isHostLinked">Whether the host is linked to Hub.</param>
     /// <returns>The resolved preset profile.</returns>
     public HNMO.Interfaces.BotPopulationPresetProfile ApplyPopulationPreset(
@@ -385,18 +409,16 @@ public class BotConfiguration
         bool isHostLinked = false)
     {
         var profile = HNMO.Interfaces.BotPresetsAndAntiKsPolicy.GetPreset(presetId);
-        var (targetPeak, check) = HNMO.Interfaces.BotPresetsAndAntiKsPolicy.EvaluatePresetForHour(
+        var (targetPeak, _) = HNMO.Interfaces.BotPresetsAndAntiKsPolicy.EvaluatePresetForHour(
             profile,
             profile.PeakStartHourUtc,
             maxPlayers,
             isHostLinked);
-        var charsPerAccount = Math.Clamp(profile.CharsPerAccount, 1, MaxCharactersPerAccountLimit);
-        this.MaxCharactersPerAccount = charsPerAccount;
-        this.NumberOfAccounts = Math.Max(0, (int)Math.Ceiling(Math.Min(profile.BotAccounts * charsPerAccount, Math.Max(0, Math.Max(targetPeak, check.EffectiveAllowedBots))) / (double)charsPerAccount));
+        this.MaxCharactersPerAccount = Math.Clamp(profile.CharsPerAccount, 1, MaxCharactersPerAccountLimit);
+        this.NumberOfAccounts = targetPeak / this.MaxCharactersPerAccount;
         this.BotCapacityPercent = Math.Clamp((int)Math.Round(profile.BotCapacityPct), 1, 100);
-        this.PresenceRotation = true;
-        this.MinOnlineSharePercent = Math.Clamp((int)Math.Round(profile.OffPeakMultiplier * 100.0), 10, 100);
-        this.EventTimetablePreset = presetId;
+        this.CrowdPatternEnabled = true;
+        this.CrowdPattern = presetId;
         return profile;
     }
 

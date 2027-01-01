@@ -147,7 +147,11 @@ public static class BotPresetsAndAntiKsPolicy
         ArgumentNullException.ThrowIfNull(preset);
 
         int normalizedHour = ((hourUtc % 24) + 24) % 24;
-        bool isPeak = normalizedHour >= preset.PeakStartHourUtc && normalizedHour <= preset.PeakEndHourUtc;
+
+        // Peak hours which go over midnight (20 to 2) start later than they end.
+        bool isPeak = preset.PeakStartHourUtc <= preset.PeakEndHourUtc
+            ? normalizedHour >= preset.PeakStartHourUtc && normalizedHour <= preset.PeakEndHourUtc
+            : normalizedHour >= preset.PeakStartHourUtc || normalizedHour <= preset.PeakEndHourUtc;
         double mult = isPeak
             ? Math.Clamp(preset.PeakHourMultiplier, 0.1, 1.0)
             : Math.Clamp(preset.OffPeakMultiplier, 0.1, 1.0);
