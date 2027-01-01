@@ -98,8 +98,15 @@ internal sealed class HnmoAutoPlayPrefsHandlerPlugIn : ISubPacketHandlerPlugIn
         var prefs = new CharacterHumanLoopPreferences(
             AutoStatEnabled: req.AutoStatEnabled && savedSplit is not null,
             SavedStatSplit: savedSplit,
-            AntiPkRetreatEnabled: req.AntiPkRetreat);
-        HumanLoopAutoPlayService.SetCharacterPreferences(character.Id, prefs);
+            AntiPkRetreatEnabled: req.AntiPkRetreat,
+            AutoMapProgressionEnabled: req.AutoMapProgression,
+            AutoJoinEventsEnabled: req.AutoJoinEvents);
+        if (!HumanLoopAutoPlayService.SetCharacterPreferences(character.Id, prefs))
+        {
+            await SendStateAsync(player, character.Id, ok: false, error: "save_failed").ConfigureAwait(false);
+            return;
+        }
+
         await SendStateAsync(player, character.Id, ok: true, error: null).ConfigureAwait(false);
     }
 
@@ -141,6 +148,8 @@ internal sealed class HnmoAutoPlayPrefsHandlerPlugIn : ISubPacketHandlerPlugIn
                 enePercent = split?.EnePercent ?? 0,
                 cmdPercent = split?.CmdPercent ?? 0,
                 antiPkRetreat = prefs.AntiPkRetreatEnabled,
+                autoMapProgression = prefs.AutoMapProgressionEnabled,
+                autoJoinEvents = prefs.AutoJoinEventsEnabled,
             },
             JsonOptions);
 
@@ -178,5 +187,7 @@ internal sealed class HnmoAutoPlayPrefsHandlerPlugIn : ISubPacketHandlerPlugIn
         int EnePercent = 0,
         int CmdPercent = 0,
         bool AntiPkRetreat = false,
+        bool AutoMapProgression = false,
+        bool AutoJoinEvents = false,
         bool QueryOnly = false);
 }
