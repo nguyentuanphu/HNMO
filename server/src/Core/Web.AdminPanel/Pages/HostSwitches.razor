@@ -1,0 +1,202 @@
+@page "/host-switches"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+@using System.Globalization
+@using HNMO.GameLogic
+@using HNMO.GameLogic.Bots
+@using HNMO.GameLogic.CastleSiege
+@using HNMO.GameLogic.EventBag
+@using HNMO.GameLogic.Parties
+@using HNMO.GameLogic.Seasons
+@inject IServiceProvider Services
+
+<PageTitle>@(IsVi ? "Công tắc server - HNMO AdminPanel" : "Host Switches - HNMO AdminPanel")</PageTitle>
+
+<h1>@(IsVi ? "Công tắc server" : "Host Switches")</h1>
+<p>@(IsVi ? "Bật hoặc tắt các tính năng tùy chọn của server; các thay đổi sẽ được lưu qua lần khởi động lại." : "Turn optional server features on or off; settings persist across restarts where supported.")</p>
+
+@if (!string.IsNullOrEmpty(_status))
+{
+    <div class="alert alert-info">@_status</div>
+}
+
+<div class="card mb-3">
+    <div class="card-body">
+        <h5 class="card-title">@(IsVi ? "Cửa hàng cá nhân của bot" : "Bots' Personal Store")</h5>
+        <p class="text-muted">@(IsVi ? "Cho phép bot mở cửa hàng cá nhân với hạn mức mua hàng ngày." : "Allows bots to open personal stores with daily purchase caps.")</p>
+        <div class="form-check mb-2">
+            <input class="form-check-input" type="checkbox" id="botStoreEnabled" @bind="_botStoreEnabled" />
+            <label class="form-check-label" for="botStoreEnabled">@(IsVi ? "Bật" : "Enabled")</label>
+        </div>
+        <div class="row g-2 mb-2">
+            <div class="col-md-4">
+                <label class="form-label">@(IsVi ? "Giới hạn mua thường/ngày/tài khoản" : "Normal daily cap per account")</label>
+                <input class="form-control" type="number" min="0" @bind="_botStoreDailyCap" />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">@(IsVi ? "Múi giờ" : "Time zone ID")</label>
+                <input class="form-control" @bind="_botStoreTimeZone" />
+            </div>
+        </div>
+        <button class="btn btn-primary" @onclick="SaveBotStore">@(IsVi ? "Lưu" : "Save")</button>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <h5 class="card-title">@(IsVi ? "Kỹ năng Công Thành Chiến trên bản đồ thường" : "Castle Siege Skills on Ordinary Maps")</h5>
+        <p class="text-muted">@(IsVi ? "Cho phép dùng bảy kỹ năng Công Thành Chiến ngoài bản đồ 30 (luôn tắt trên Classic)." : "Allows the seven Castle Siege skills outside map 30 (always locked off on Classic).")</p>
+        <div class="form-check mb-2">
+            <input class="form-check-input" type="checkbox" id="siegeSkillsEnabled" disabled="@_isClassic" @bind="_siegeSkillsEnabled" />
+            <label class="form-check-label" for="siegeSkillsEnabled">@(IsVi ? "Bật" : "Enabled")</label>
+        </div>
+        <button class="btn btn-primary" disabled="@(_gameContext is null)" @onclick="SaveSiegeSkillsAsync">@(IsVi ? "Lưu" : "Save")</button>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <h5 class="card-title">@(IsVi ? "Túi sự kiện (32 ô)" : "Event Bag (32 Slots)")</h5>
+        <p class="text-muted">@(IsVi ? "Cho phép gửi đồ vào túi sự kiện 32 ô; rút đồ luôn hoạt động để tránh kẹt vật phẩm." : "Allows depositing items into the 32-slot event bag; withdrawal always stays enabled so items are never stranded.")</p>
+        <div class="form-check mb-2">
+            <input class="form-check-input" type="checkbox" id="eventBagEnabled" @bind="_eventBagEnabled" />
+            <label class="form-check-label" for="eventBagEnabled">@(IsVi ? "Bật gửi đồ" : "Allow deposits")</label>
+        </div>
+        <div class="form-check mb-2">
+            <input class="form-check-input" type="checkbox" id="eventBagS9Only" @bind="_eventBagS9Only" />
+            <label class="form-check-label" for="eventBagS9Only">@(IsVi ? "Chỉ giới hạn ở Season 9" : "Restrict to Season 9")</label>
+        </div>
+        <button class="btn btn-primary" @onclick="SaveEventBag">@(IsVi ? "Lưu" : "Save")</button>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <h5 class="card-title">@(IsVi ? "Đàm thoại tổ đội (P2P)" : "Party Voice (P2P)")</h5>
+        <p class="text-muted">@(IsVi ? "Bật chuyển tiếp tín hiệu đàm thoại tổ đội ngang hàng và chỉ giữ lại các URL STUN hợp lệ." : "Enables peer-to-peer party voice signaling and keeps only valid STUN URLs (no TURN relays).")</p>
+        <div class="form-check mb-2">
+            <input class="form-check-input" type="checkbox" id="voiceEnabled" @bind="_voiceEnabled" />
+            <label class="form-check-label" for="voiceEnabled">@(IsVi ? "Bật" : "Enabled")</label>
+        </div>
+        <div class="mb-2">
+            <label class="form-label">@(IsVi ? "Danh sách STUN URL (mỗi dòng một địa chỉ)" : "STUN URLs (one per line)")</label>
+            <textarea class="form-control" rows="3" @bind="_voiceStunLines"></textarea>
+        </div>
+        <button class="btn btn-primary" @onclick="SavePartyVoice">@(IsVi ? "Lưu" : "Save")</button>
+    </div>
+</div>
+
+@code {
+    private BotStoreService? _botStore;
+    private EventBagService? _eventBag;
+    private PartyVoiceRelayService? _partyVoice;
+    private GameContext? _gameContext;
+
+    private bool _botStoreEnabled;
+    private int _botStoreDailyCap;
+    private string _botStoreTimeZone = string.Empty;
+
+    private bool _siegeSkillsEnabled;
+    private bool _isClassic;
+
+    private bool _eventBagEnabled;
+    private bool _eventBagS9Only = true;
+
+    private bool _voiceEnabled;
+    private string _voiceStunLines = string.Empty;
+
+    private string? _status;
+
+    private static bool IsVi => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        this._botStore = this.Services.GetService(typeof(BotStoreService)) as BotStoreService;
+        if (this._botStore is not null)
+        {
+            this._botStoreEnabled = this._botStore.Configuration.Enabled;
+            this._botStoreDailyCap = this._botStore.Configuration.NormalDailyAccountCap;
+            this._botStoreTimeZone = this._botStore.Configuration.TimeZoneId;
+        }
+
+        this._gameContext = this.Services.GetService(typeof(GameContext)) as GameContext;
+        if (this._gameContext is not null)
+        {
+            this._isClassic = this._gameContext.Realm == RealmKind.Classic;
+            this._siegeSkillsEnabled = CastleSiegeSkillSwitch.GetEffectiveAllowOnOrdinaryMaps(this._gameContext);
+        }
+
+        this._eventBag = this.Services.GetService(typeof(EventBagService)) as EventBagService;
+        if (this._eventBag is not null)
+        {
+            this._eventBagEnabled = this._eventBag.Configuration.Enabled;
+            this._eventBagS9Only = this._eventBag.Configuration.RestrictToSeasonNine;
+        }
+
+        this._partyVoice = this.Services.GetService(typeof(PartyVoiceRelayService)) as PartyVoiceRelayService;
+        if (this._partyVoice is not null)
+        {
+            var settings = this._partyVoice.GetSettings(DateTime.UtcNow);
+            this._voiceEnabled = settings.Enabled;
+            this._voiceStunLines = string.Join(Environment.NewLine, PartyVoiceSettings.SanitizeStunUrls(settings.StunUrls));
+        }
+    }
+
+    private void SaveBotStore()
+    {
+        if (this._botStore is null)
+        {
+            this._status = IsVi ? "Dịch vụ cửa hàng bot chưa được đăng ký." : "Bot store service is not registered.";
+            return;
+        }
+
+        this._botStore.Configuration.Enabled = this._botStoreEnabled;
+        this._botStore.Configuration.NormalDailyAccountCap = Math.Max(0, this._botStoreDailyCap);
+        this._botStore.Configuration.TimeZoneId = this._botStoreTimeZone?.Trim() ?? string.Empty;
+        this._botStore.SaveConfiguration();
+        this._status = IsVi ? "Đã lưu cài đặt cửa hàng bot." : "Saved bot store settings.";
+    }
+
+    private async Task SaveSiegeSkillsAsync()
+    {
+        if (this._gameContext is null)
+        {
+            this._status = IsVi ? "Chưa có server game nào đang chạy." : "No live game realm is running.";
+            return;
+        }
+
+        var effective = await CastleSiegeSkillSwitch.SetAllowOnOrdinaryMapsAsync(this._gameContext, this._siegeSkillsEnabled).ConfigureAwait(false);
+        this._siegeSkillsEnabled = effective;
+        this._status = IsVi ? "Đã lưu và thông báo cài đặt kỹ năng Công Thành Chiến." : "Saved and notified Castle Siege skill switch.";
+    }
+
+    private void SaveEventBag()
+    {
+        if (this._eventBag is null)
+        {
+            this._status = IsVi ? "Dịch vụ túi sự kiện chưa được đăng ký." : "Event bag service is not registered.";
+            return;
+        }
+
+        this._eventBag.Configuration.Enabled = this._eventBagEnabled;
+        this._eventBag.Configuration.RestrictToSeasonNine = this._eventBagS9Only;
+        this._status = IsVi ? "Đã lưu cài đặt túi sự kiện." : "Saved event bag settings.";
+    }
+
+    private void SavePartyVoice()
+    {
+        if (this._partyVoice is null)
+        {
+            this._status = IsVi ? "Dịch vụ đàm thoại tổ đội chưa được đăng ký." : "Party voice service is not registered.";
+            return;
+        }
+
+        var urls = (this._voiceStunLines ?? string.Empty)
+            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .ToList();
+        this._partyVoice.SaveSettings(new PartyVoiceSettings { Enabled = this._voiceEnabled, StunUrls = urls }, DateTime.UtcNow);
+        var saved = this._partyVoice.GetSettings(DateTime.UtcNow);
+        this._voiceStunLines = string.Join(Environment.NewLine, PartyVoiceSettings.SanitizeStunUrls(saved.StunUrls));
+        this._status = IsVi ? "Đã lưu cài đặt đàm thoại tổ đội." : "Saved party voice settings.";
+    }
+}
