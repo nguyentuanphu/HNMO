@@ -133,6 +133,11 @@ public sealed class HubFeatureGate : IHubFeatureGate
         "events_table_reminders",
         "dev-qa:bot-studio",
         "map-studio:enabled",
+        "autoplay_human_loop",
+        "autoplay_human_loop_referral",
+        "autoplay_human_loop_tester",
+        "crosshostarena",
+        "crossHostArena",
     };
 
     /// <summary>Section name in <c>hnmo-state.json</c> holding disable-only host and per-realm feature pauses.</summary>

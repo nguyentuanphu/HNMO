@@ -107,6 +107,21 @@
                     </div>
                 </details>
             </div>
+            <div class="col-12" id="host-settings-discovery-help">
+                <div class="d-flex flex-wrap gap-3 align-items-center small text-muted">
+                    @foreach (var tip in HNMO.Web.AdminPanel.Services.MultiHostDiscoveryHelpEntries.All)
+                    {
+                        <span class="d-inline-flex align-items-center gap-1">
+                            <span>@L(tip.TitleEn, tip.TitleVi)</span>
+                            <InfoTip WhatItChangesEn="@tip.WhatItChangesEn"
+                                     WhatItChangesVi="@tip.WhatItChangesVi"
+                                     ImpactEn="@tip.ImpactEn"
+                                     ImpactVi="@tip.ImpactVi"
+                                     RequiresRestart="@tip.RequiresRestart" />
+                        </span>
+                    }
+                </div>
+            </div>
         </div>
     </CollapsibleSection>
 
@@ -317,31 +332,6 @@
                     </button>
                 </div>
             </div>
-        </div>
-    </div>
-
-    <div class="card mb-3" id="settings-remote-admin">
-        <div class="card-header fw-bold d-flex align-items-center gap-2">
-            <span>@L("Remote Hub Admin Panel (i514)", "Quản trị từ xa qua HNMO Hub (i514)")</span>
-            <InfoTip WhatItChangesEn="Allows HNMO Hub to view and apply allow-listed game settings on this server with automatic backup, conflict stop, and persisted undo (default OFF)."
-                     WhatItChangesVi="Cho phép HNMO Hub xem và áp dụng các cài đặt game được phép trên server này kèm sao lưu tự động, dừng khi xung đột và hoàn tác được lưu lại (mặc định TẮT)."
-                     ImpactEn="Opt-in consent-once; you can turn it off anytime even while Hub is offline."
-                     ImpactVi="Chỉ bật khi bạn đồng ý; có thể tắt bất cứ lúc nào kể cả khi Hub ngoại tuyến."
-                     RequiresRestart="false" />
-        </div>
-        <div class="card-body">
-            <div class="form-check form-switch mb-2">
-                <input class="form-check-input" type="checkbox" id="host-settings-remote-admin-enabled" @bind="this._settings.RemoteAdminEnabled" />
-                <label class="form-check-label" for="host-settings-remote-admin-enabled">
-                    @L("Allow HNMO Hub remote game settings control (RemoteAdmin:Enabled)", "Cho phép HNMO Hub điều khiển cài đặt game từ xa (RemoteAdmin:Enabled)")
-                </label>
-            </div>
-            <p class="small text-muted mb-2">
-                @L("Every remote visit and setting change is logged with before/after diffs and persisted undo. Review the last 30 days in the audit log:", "Mọi lượt truy cập và thay đổi từ xa đều được ghi lại kèm so sánh trước/sau và nút hoàn tác. Xem nhật ký 30 ngày gần nhất:")
-            </p>
-            <a class="btn btn-sm btn-outline-secondary" id="host-settings-remote-admin-audit-link" href="audit">
-                @L("Open 30-day audit log", "Mở nhật ký kiểm toán 30 ngày")
-            </a>
         </div>
     </div>
 }

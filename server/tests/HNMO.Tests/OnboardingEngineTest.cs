@@ -433,6 +433,43 @@ public class OnboardingEngineTest
         Assert.That(publicDocument.RootElement.GetProperty("steps")[0].GetProperty("titleVi").GetString(), Is.EqualTo("Nói chuyện với một thương nhân"));
     }
 
+    /// <summary>OnboardingEngine.Copy (used by KitItemsOf) preserves StatsFirst.</summary>
+    [Test]
+    public void OnboardingEngineCopyPreservesStatsFirst()
+    {
+        var kit = new StarterKitConfiguration
+        {
+            Items = [new StarterKitItem { Group = 5, Number = 0, ClassNumber = 0, StatsFirst = true }],
+        };
+        var copied = OnboardingEngine.KitItemsOf(kit, 0);
+        Assert.That(copied, Has.Count.EqualTo(1));
+        Assert.That(copied[0].StatsFirst, Is.True);
+    }
+
+    /// <summary>StarterKitBuffConfiguration defaults to off on Classic 0.97d.</summary>
+    [Test]
+    public void StarterKitBuffDefaultsOffOnClassic()
+    {
+        Assert.That(StarterKitBuffConfiguration.DefaultEnabledForSeason(isClassic: true), Is.False);
+        Assert.That(StarterKitBuffConfiguration.DefaultEnabledForSeason(isClassic: false), Is.True);
+    }
+
+    /// <summary>Classes with IsActive = false cannot be created even if CanGetCreated = true.</summary>
+    [Test]
+    public void ClassicInactiveClassesWithCanGetCreatedCannotBeCreated()
+    {
+        var lorencia = new HNMO.Persistence.BasicModel.GameMapDefinition { Number = 0, IsActive = true };
+        var config = new HNMO.Persistence.BasicModel.GameConfiguration();
+        config.CharacterClasses.Add(new HNMO.Persistence.BasicModel.CharacterClass { Number = 4, IsActive = true, CanGetCreated = true, CreationAllowedFlag = 2, HomeMap = lorencia });
+        config.CharacterClasses.Add(new HNMO.Persistence.BasicModel.CharacterClass { Number = 16, IsActive = false, CanGetCreated = true, CreationAllowedFlag = 16, HomeMap = lorencia });
+        config.CharacterClasses.Add(new HNMO.Persistence.BasicModel.CharacterClass { Number = 20, IsActive = false, CanGetCreated = true, CreationAllowedFlag = 32, HomeMap = lorencia });
+        config.CharacterClasses.Add(new HNMO.Persistence.BasicModel.CharacterClass { Number = 24, IsActive = false, CanGetCreated = true, CreationAllowedFlag = 64, HomeMap = lorencia });
+
+        var account = new HNMO.Persistence.BasicModel.Account { LoginName = "test" };
+        var flags = HNMO.GameLogic.PlayerActions.Character.CreateCharacterAction.GetCreationFlags(account, config);
+        Assert.That(flags, Is.EqualTo(2));
+    }
+
     private static (int Zen, int Coins, int Points) ToldKit(OnboardingEngine engine, string characterId)
     {
         using var document = JsonDocument.Parse(OnboardingStateWriter.WriteState(engine, characterId, null, null, true, 0, null));

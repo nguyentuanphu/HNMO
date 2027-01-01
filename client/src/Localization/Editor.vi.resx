@@ -1209,7 +1209,7 @@
     <value>Một vật phẩm mới từ {0}</value>
   </data>
   <data name="New item note" xml:space="preserve">
-    <value>Tạo bản sao vật phẩm cùng mô hình tại một số còn trống và dùng bản sao kiểu hiển thị; các vật phẩm khác giữ nguyên kiểu hiển thị cũ. Trò chơi chỉ hiển thị vật phẩm mới khi máy chủ đã nhận dữ liệu của nó (Item Sync).</value>
+    <value>Tạo bản sao vật phẩm cùng mô hình tại một số còn trống và dùng bản sao kiểu hiển thị; các vật phẩm khác giữ nguyên kiểu hiển thị cũ. Trò chơi chỉ hiển thị vật phẩm mới khi server đã nhận dữ liệu của nó (Item Sync).</value>
   </data>
   <data name="Pick an item to apply to it" xml:space="preserve">
     <value>Chọn một mục trong công cụ mục để áp dụng thay đổi cho riêng mục đó hoặc cho một mục mới.</value>
@@ -1461,7 +1461,7 @@
     <value>Lệnh gọi được tạo đã kết thúc ở khung hình đầu tiên của nó: loại có thể cần mục tiêu, kỹ năng hoặc các giá trị lệnh gọi khác.</value>
   </data>
   <data name="World refused" xml:space="preserve">
-    <value>Mã loại này với SubType này thay đổi ký tự hoặc báo cho máy chủ (đá phóng đẩy nhân vật trở lại, chuyển lớp dừng nó lại, Lagul ghi vào chủ nhân của nó) nên bản xem trước không tạo ra nó.</value>
+    <value>Mã loại này với SubType này thay đổi ký tự hoặc báo cho server (đá phóng đẩy nhân vật trở lại, chuyển lớp dừng nó lại, Lagul ghi vào chủ nhân của nó) nên bản xem trước không tạo ra nó.</value>
   </data>
   <data name="Call values" xml:space="preserve">
     <value>Giá trị lệnh gọi</value>
@@ -2013,7 +2013,7 @@
     <value>Các tập tin mô hình</value>
   </data>
   <data name="Data checks what note" xml:space="preserve">
-    <value>Các vật phẩm và quái vật được kiểm tra khi Lưu của chúng sẽ ghi chúng; bảng tệp glTF mô hình, danh sách máy chủ, hiệu ứng và giao diện khi trò chơi đọc tệp của chúng khi bắt đầu.</value>
+    <value>Các vật phẩm và quái vật được kiểm tra khi Lưu của chúng sẽ ghi chúng; bảng tệp glTF mô hình, danh sách server, hiệu ứng và giao diện khi trò chơi đọc tệp của chúng khi bắt đầu.</value>
   </data>
   <data name="Data checks save note" xml:space="preserve">
     <value>Mỗi Lưu từ chối dữ liệu có vấn đề nghiêm trọng và lưu dữ liệu có lỗi và cảnh báo.</value>
@@ -2649,7 +2649,7 @@
     <value>Cộng với {0}, trọng số cấp độ {1}, phần trăm {2}</value>
   </data>
   <data name="The server keeps its own formulas" xml:space="preserve">
-    <value>Máy chủ (HNMO) giữ các công thức riêng cho đến khi chúng được đồng bộ hóa: những gì nó kiểm tra và tính toán có thể khác với những gì chúng đưa ra.</value>
+    <value>Server (HNMO) giữ các công thức riêng cho đến khi chúng được đồng bộ hóa: những gì nó kiểm tra và tính toán có thể khác với những gì chúng đưa ra.</value>
   </data>
   <data name="Items keep their values until made again" xml:space="preserve">
     <value>Các vật phẩm mà nhân vật của bạn đã có sẽ giữ nguyên giá trị của chúng cho đến khi chúng được tạo lại (ví dụ: sau khi đăng nhập lại).</value>
@@ -2718,7 +2718,7 @@
     <value>Áp dụng hoặc hoàn nguyên các thay đổi trước tiên.</value>
   </data>
   <data name="Server List" xml:space="preserve">
-    <value>Danh sách máy chủ</value>
+    <value>Danh sách server</value>
   </data>
   <data name="Save" xml:space="preserve">
     <value>Lưu</value>
@@ -2745,7 +2745,7 @@
     <value>Mã nhóm</value>
   </data>
   <data name="Servers {0} to {1}" xml:space="preserve">
-    <value>Máy chủ {0} đến {1}</value>
+    <value>Server {0} đến {1}</value>
   </data>
   <data name="Another group has the ID {0}." xml:space="preserve">
     <value>Một nhóm khác có ID {0}.</value>
@@ -2760,10 +2760,10 @@
     <value>Hiển thị bên dưới các kênh trong khi nhóm được chọn.</value>
   </data>
   <data name="Test server" xml:space="preserve">
-    <value>Máy chủ thử nghiệm</value>
+    <value>Server thử nghiệm</value>
   </data>
   <data name="Test server note" xml:space="preserve">
-    <value>Màn hình đăng nhập chỉ hiển thị nhóm máy chủ thử nghiệm đầu tiên, tại vị trí của nhóm đó trong danh sách.</value>
+    <value>Màn hình đăng nhập chỉ hiển thị nhóm server thử nghiệm đầu tiên, tại vị trí của nhóm đó trong danh sách.</value>
   </data>
   <data name="Channel" xml:space="preserve">
     <value>Kênh</value>
@@ -2772,16 +2772,16 @@
     <value>Trên màn hình đăng nhập</value>
   </data>
   <data name="Connect server" xml:space="preserve">
-    <value>Máy chủ kết nối</value>
+    <value>Server kết nối</value>
   </data>
   <data name="Sent, {0}% load" xml:space="preserve">
     <value>Đã gửi, {0}% load</value>
   </data>
   <data name="Groups the list does not have" xml:space="preserve">
-    <value>Máy chủ kết nối đã gửi máy chủ của các nhóm mà danh sách không có; màn hình đăng nhập không hiển thị chúng:</value>
+    <value>Server kết nối đã gửi server của các nhóm mà danh sách không có; màn hình đăng nhập không hiển thị chúng:</value>
   </data>
   <data name="Group {0}: servers {1}" xml:space="preserve">
-    <value>Nhóm {0}: máy chủ {1}</value>
+    <value>Nhóm {0}: server {1}</value>
   </data>
   <data name="Pick a group in the list." xml:space="preserve">
     <value>Chọn một nhóm trong danh sách.</value>
@@ -2811,7 +2811,7 @@
     <value>{0}: mô tả</value>
   </data>
   <data name="Step test server" xml:space="preserve">
-    <value>{0}: máy chủ thử nghiệm</value>
+    <value>{0}: server thử nghiệm</value>
   </data>
   <data name="Step channel" xml:space="preserve">
     <value>{0}: kênh {1}</value>
@@ -2883,7 +2883,7 @@
     <value>Văn bản không PvP</value>
   </data>
   <data name="Server list button" xml:space="preserve">
-    <value>Nút danh sách máy chủ</value>
+    <value>Nút danh sách server</value>
   </data>
   <data name="Login window" xml:space="preserve">
     <value>Cửa sổ đăng nhập</value>
@@ -2895,19 +2895,19 @@
     <value>Tin nhắn chụp màn hình</value>
   </data>
   <data name="Texts note" xml:space="preserve">
-    <value>Trường để trống sử dụng văn bản tiếng Anh, được hiển thị màu xám. Mỗi mẫu có thể sử dụng {name}, {channel}, {vip} và {pvp}; nút danh sách máy chủ cũng {load}, thông báo ảnh chụp màn hình cũng {character}. Một ô trống sẽ có một khoảng trắng bên cạnh và các dấu ngoặc để trống cũng vậy.</value>
+    <value>Trường để trống sử dụng văn bản tiếng Anh, được hiển thị màu xám. Mỗi mẫu có thể sử dụng {name}, {channel}, {vip} và {pvp}; nút danh sách server cũng {load}, thông báo ảnh chụp màn hình cũng {character}. Một ô trống sẽ có một khoảng trắng bên cạnh và các dấu ngoặc để trống cũng vậy.</value>
   </data>
   <data name="Not a placeholder of this template: {0}" xml:space="preserve">
     <value>Không phải là trình giữ chỗ của mẫu này: {0}</value>
   </data>
   <data name="Preview note" xml:space="preserve">
-    <value>Mọi sự kết hợp giữa loại PvP và VIP, dành cho kênh 1 của nhóm đã chọn, bằng ngôn ngữ được chọn ở trên. {load} của nút trống, đối với máy chủ có thể tham gia.</value>
+    <value>Mọi sự kết hợp giữa loại PvP và VIP, dành cho kênh 1 của nhóm đã chọn, bằng ngôn ngữ được chọn ở trên. {load} của nút trống, đối với server có thể tham gia.</value>
   </data>
   <data name="Load" xml:space="preserve">
     <value>Tải</value>
   </data>
   <data name="Load note" xml:space="preserve">
-    <value>Cách hiển thị nút máy chủ khi đầy (mức tải 100 % trở lên) hoặc quá tải (128 trở lên): chữ {load} và thanh tải gồm mười đoạn, mỗi đoạn 10 %, chuyển từ màu nền sang màu khi đầy. Mặc định dùng màu của giao diện; riêng chữ mức tải dùng màu của nút.</value>
+    <value>Cách hiển thị nút server khi đầy (mức tải 100 % trở lên) hoặc quá tải (128 trở lên): chữ {load} và thanh tải gồm mười đoạn, mỗi đoạn 10 %, chuyển từ màu nền sang màu khi đầy. Mặc định dùng màu của giao diện; riêng chữ mức tải dùng màu của nút.</value>
   </data>
   <data name="Load bar" xml:space="preserve">
     <value>Thanh tải</value>
@@ -2922,10 +2922,10 @@
     <value>Không sáng</value>
   </data>
   <data name="Full server" xml:space="preserve">
-    <value>Máy chủ đầy đủ</value>
+    <value>Server đầy đủ</value>
   </data>
   <data name="Overloaded server" xml:space="preserve">
-    <value>Máy chủ quá tải</value>
+    <value>Server quá tải</value>
   </data>
   <data name="Full text" xml:space="preserve">
     <value>Toàn văn</value>
@@ -3072,7 +3072,7 @@
     <value>Mỗi loại VIP và cài đặt PvP đều có một quy tắc.</value>
   </data>
   <data name="Colors note" xml:space="preserve">
-    <value>Màu riêng của danh sách là gốc danh sách Máy chủ của cửa sổ Màu.</value>
+    <value>Màu riêng của danh sách là gốc danh sách Server của cửa sổ Màu.</value>
   </data>
   <data name="New color" xml:space="preserve">
     <value>Màu mới</value>
@@ -3237,7 +3237,7 @@
     <value>Nhập từ {0}</value>
   </data>
   <data name="From HNMO, server {0}" xml:space="preserve">
-    <value>Từ HNMO, máy chủ {0}</value>
+    <value>Từ HNMO, server {0}</value>
   </data>
   <data name="The diff counts" xml:space="preserve">
     <value>Đã thêm {0}, {1} đã thay đổi các mục; Mục nhập công thức {2}</value>
@@ -3282,13 +3282,13 @@
     <value>Sai ở máy khách</value>
   </data>
   <data name="Wrong in server" xml:space="preserve">
-    <value>Lỗi trong máy chủ</value>
+    <value>Lỗi trong server</value>
   </data>
   <data name="What wrong in client means" xml:space="preserve">
-    <value>Giá trị của máy khách sai: hộp của nó vẫn giữ nguyên: kiểm tra nó để lấy của máy chủ. Bấm lại để hoàn tác. Được giữ trong Data/Items/Sync/KnownDifferences.json.</value>
+    <value>Giá trị của máy khách sai: hộp của nó vẫn giữ nguyên: kiểm tra nó để lấy của server. Bấm lại để hoàn tác. Được giữ trong Data/Items/Sync/KnownDifferences.json.</value>
   </data>
   <data name="What wrong in server means" xml:space="preserve">
-    <value>Giá trị của máy chủ sai: máy khách giữ nguyên giá trị của nó, do đó sự khác biệt vẫn không được kiểm tra (màu xám). Bấm lại để hoàn tác. Được giữ trong Data/Items/Sync/KnownDifferences.json.</value>
+    <value>Giá trị của server sai: máy khách giữ nguyên giá trị của nó, do đó sự khác biệt vẫn không được kiểm tra (màu xám). Bấm lại để hoàn tác. Được giữ trong Data/Items/Sync/KnownDifferences.json.</value>
   </data>
   <data name="What a mark of the item means" xml:space="preserve">
     <value>Được đánh dấu bằng toàn bộ vật phẩm. Thay đổi nó trên hàng của mục hoặc chọn phía bên kia cho riêng trường này. Được giữ trong Data/Items/Sync/KnownDifferences.json.</value>
@@ -3417,7 +3417,7 @@
     <value>So sánh hai tập tin</value>
   </data>
   <data name="What comparing files does" xml:space="preserve">
-    <value>So sánh hai tập tin trao đổi, ví dụ: xuất máy khách và xuất máy chủ: điều gì thay đổi từ tệp A sang tệp B, trong mọi ngôn ngữ. Không có gì được áp dụng; một sự khác biệt có thể được đánh dấu là đã biết.</value>
+    <value>So sánh hai tập tin trao đổi, ví dụ: xuất máy khách và xuất server: điều gì thay đổi từ tệp A sang tệp B, trong mọi ngôn ngữ. Không có gì được áp dụng; một sự khác biệt có thể được đánh dấu là đã biết.</value>
   </data>
   <data name="File A" xml:space="preserve">
     <value>Tập tin A</value>
@@ -3867,7 +3867,7 @@
     <value>Khi nào</value>
   </data>
   <data name="Sound event when note" xml:space="preserve">
-    <value>Hoạt ảnh: sự kiện diễn ra trong đó, khi tấn công bắt đầu bị đánh hoặc chết ở mỗi bước đi bộ và ở cuối mỗi vòng lặp của điểm dừng1 và điểm dừng2. Mỗi khung hình trong: mỗi khung hình quái vật được rút vào một trong số chúng; cơ hội rút ra mỗi khung hình. Một lần cho đến khi nó dừng lại: khung hình đầu tiên, quái vật được rút vào một trong số chúng; thì không có sự kiện nào của tập hợp diễn ra cho đến khi nó được rút ra ở điểm dừng 1, điểm dừng 2 hoặc đi bộ. Tín hiệu: trong khung tín hiệu của mô hình của quái vật. Mỗi khung hình trong một tín hiệu: mỗi quái vật khung hình được vẽ trong các khung của tín hiệu mô hình của nó. Bộ tính giờ: một khung hình được rút ra trong đó bộ đếm thời gian của mô hình của quái vật tích tắc. Khoảnh khắc: nơi trò chơi chơi chúng, bất kể hoạt ảnh nào: tấn công và đánh khi chúng bắt đầu, chết khi nó bắt đầu (cũng trong Chaos Castle), đứng khi quái vật được đặt ở trạng thái đứng (một cuộc đi bộ kết thúc, máy chủ dừng lại), đi bộ ở mỗi bước. Một sự kiện đặt tên cho hoạt ảnh, mỗi khung hình, một lần, tín hiệu, mỗi khung hình theo tín hiệu, bộ tính giờ hoặc khoảnh khắc.</value>
+    <value>Hoạt ảnh: sự kiện diễn ra trong đó, khi tấn công bắt đầu bị đánh hoặc chết ở mỗi bước đi bộ và ở cuối mỗi vòng lặp của điểm dừng1 và điểm dừng2. Mỗi khung hình trong: mỗi khung hình quái vật được rút vào một trong số chúng; cơ hội rút ra mỗi khung hình. Một lần cho đến khi nó dừng lại: khung hình đầu tiên, quái vật được rút vào một trong số chúng; thì không có sự kiện nào của tập hợp diễn ra cho đến khi nó được rút ra ở điểm dừng 1, điểm dừng 2 hoặc đi bộ. Tín hiệu: trong khung tín hiệu của mô hình của quái vật. Mỗi khung hình trong một tín hiệu: mỗi quái vật khung hình được vẽ trong các khung của tín hiệu mô hình của nó. Bộ tính giờ: một khung hình được rút ra trong đó bộ đếm thời gian của mô hình của quái vật tích tắc. Khoảnh khắc: nơi trò chơi chơi chúng, bất kể hoạt ảnh nào: tấn công và đánh khi chúng bắt đầu, chết khi nó bắt đầu (cũng trong Chaos Castle), đứng khi quái vật được đặt ở trạng thái đứng (một cuộc đi bộ kết thúc, server dừng lại), đi bộ ở mỗi bước. Một sự kiện đặt tên cho hoạt ảnh, mỗi khung hình, một lần, tín hiệu, mỗi khung hình theo tín hiệu, bộ tính giờ hoặc khoảnh khắc.</value>
   </data>
   <data name="Sound event on" xml:space="preserve">
     <value>trên</value>
@@ -3960,7 +3960,7 @@
     <value>Trình duyệt Mục liệt kê nó là "Mục nhập không có tên"</value>
   </data>
   <data name="Update from server" xml:space="preserve">
-    <value>Cập nhật từ máy chủ</value>
+    <value>Cập nhật từ server</value>
   </data>
   <data name="Admin panel address" xml:space="preserve">
     <value>Địa chỉ bảng quản trị</value>
@@ -3972,7 +3972,7 @@
     <value>Đang tải xuống {0} ...</value>
   </data>
   <data name="What Update from server does" xml:space="preserve">
-    <value>Cập nhật từ máy chủ sẽ tải xuống các mục của máy chủ HNMO từ bảng quản trị của nó và liệt kê chúng khác với mục của máy khách như thế nào, giống như tính năng Nhập. Enter khóa API của bảng quản trị; Hãy nhớ giữ nó làm địa chỉ trong kho khóa của hệ thống. Nếu không có, biến môi trường {0} sẽ lấp đầy trường.</value>
+    <value>Cập nhật từ server sẽ tải xuống các mục của server HNMO từ bảng quản trị của nó và liệt kê chúng khác với mục của máy khách như thế nào, giống như tính năng Nhập. Enter khóa API của bảng quản trị; Hãy nhớ giữ nó làm địa chỉ trong kho khóa của hệ thống. Nếu không có, biến môi trường {0} sẽ lấp đầy trường.</value>
   </data>
   <data name="Enter the address of the HNMO admin panel" xml:space="preserve">
     <value>Enter địa chỉ của bảng quản trị HNMO, ví dụ: https://admin.example.org hoặc http://localhost:8080.</value>
@@ -4008,7 +4008,7 @@
     <value>Các mục {0} chỉ có trong ứng dụng khách: chúng vẫn giữ nguyên trừ khi bạn kiểm tra chúng trong danh sách bên dưới.</value>
   </data>
   <data name="Only in the client ({0}), not on the server" xml:space="preserve">
-    <value>Chỉ trong máy khách ({0}), không phải trên máy chủ</value>
+    <value>Chỉ trong máy khách ({0}), không phải trên server</value>
   </data>
   <data name="Only in the client ({0}), not in the file" xml:space="preserve">
     <value>Chỉ trong máy khách ({0}), không có trong tệp</value>
@@ -4056,7 +4056,7 @@
     <value>Bảng quản trị không biết khóa API (401).</value>
   </data>
   <data name="From the server" xml:space="preserve">
-    <value>Từ máy chủ</value>
+    <value>Từ server</value>
   </data>
   <data name="Not saved yet: the changes are only in the editor" xml:space="preserve">
     <value>Chưa được lưu: các thay đổi chỉ có trong trình chỉnh sửa cho đến khi bạn lưu các mục.</value>
@@ -4101,7 +4101,7 @@
     <value>Chỉnh sửa màu sắc...</value>
   </data>
   <data name="Server list colors note" xml:space="preserve">
-    <value>Màu sắc riêng của danh sách, mỗi màu có một sắc thái cho mỗi chủ đề. Quy tắc màu nút và đặt tên tải theo ID của chúng; Lưu trong cửa sổ Danh sách máy chủ ghi chúng.</value>
+    <value>Màu sắc riêng của danh sách, mỗi màu có một sắc thái cho mỗi chủ đề. Quy tắc màu nút và đặt tên tải theo ID của chúng; Lưu trong cửa sổ Danh sách server ghi chúng.</value>
   </data>
   <data name="Remove a color" xml:space="preserve">
     <value>Xóa một màu</value>
@@ -4125,16 +4125,16 @@
     <value>Không có quy tắc và phần không tải sử dụng các màu sau: {0}</value>
   </data>
   <data name="Show offline servers in the game" xml:space="preserve">
-    <value>Hiển thị máy chủ ngoại tuyến trong trò chơi</value>
+    <value>Hiển thị server ngoại tuyến trong trò chơi</value>
   </data>
   <data name="Their load" xml:space="preserve">
     <value>Tải của họ</value>
   </data>
   <data name="Offline servers note" xml:space="preserve">
-    <value>Chỉ trình chỉnh sửa: màn hình đăng nhập cũng liệt kê mọi kênh từ 1 đến 20 của mọi nhóm mà máy chủ kết nối không gửi ở lần tải này, do đó bạn có thể thấy tên, màu sắc và thanh tải của nó. Nó không thể được tham gia. Trong danh sách kênh của một nhóm, mỗi người có thể bị loại khỏi hoặc được tải một kênh riêng cho đến khi trò chơi kết thúc.</value>
+    <value>Chỉ trình chỉnh sửa: màn hình đăng nhập cũng liệt kê mọi kênh từ 1 đến 20 của mọi nhóm mà server kết nối không gửi ở lần tải này, do đó bạn có thể thấy tên, màu sắc và thanh tải của nó. Nó không thể được tham gia. Trong danh sách kênh của một nhóm, mỗi người có thể bị loại khỏi hoặc được tải một kênh riêng cho đến khi trò chơi kết thúc.</value>
   </data>
   <data name="Only the editor shows this server; the connect server did not send it." xml:space="preserve">
-    <value>Chỉ người chỉnh sửa mới hiển thị máy chủ này; máy chủ kết nối không gửi nó.</value>
+    <value>Chỉ người chỉnh sửa mới hiển thị server này; server kết nối không gửi nó.</value>
   </data>
   <data name="Offline channels:" xml:space="preserve">
     <value>Các kênh ngoại tuyến:</value>
@@ -4149,7 +4149,7 @@
     <value>Hiển thị</value>
   </data>
   <data name="Offline channel note" xml:space="preserve">
-    <value>Chỉ trình chỉnh sửa: màn hình đăng nhập có liệt kê kênh này hay không, kênh mà máy chủ kết nối không gửi và tải ở thời điểm nào. Không có tải riêng của nó, nó có tải của họ. Giữ cho đến khi trò chơi kết thúc.</value>
+    <value>Chỉ trình chỉnh sửa: màn hình đăng nhập có liệt kê kênh này hay không, kênh mà server kết nối không gửi và tải ở thời điểm nào. Không có tải riêng của nó, nó có tải của họ. Giữ cho đến khi trò chơi kết thúc.</value>
   </data>
   <data name="Load slider note" xml:space="preserve">
     <value>Kéo hoặc nhấp đúp hoặc Ctrl+nhấp để nhập giá trị.</value>
@@ -4641,7 +4641,7 @@
     <value>(không có)</value>
   </data>
   <data name="Sound editor type tip" xml:space="preserve">
-    <value>Loại âm thanh của mã được tính là khi không có gì nêu tên nguồn hoặc địa điểm của nó: chẳng hạn như âm thanh của tin nhắn của máy chủ. Ai chơi thì vẫn quyết định trước.</value>
+    <value>Loại âm thanh của mã được tính là khi không có gì nêu tên nguồn hoặc địa điểm của nó: chẳng hạn như âm thanh của tin nhắn của server. Ai chơi thì vẫn quyết định trước.</value>
   </data>
   <data name="Sound editor channels tip" xml:space="preserve">
     <value>Kênh: có bao nhiêu bản sao âm thanh phát cùng lúc (1 đến 4).</value>
@@ -5670,36 +5670,36 @@
     <value>Lưu máy khách .att</value>
   </data>
   <data name="2) Server file (HNMO)" xml:space="preserve">
-    <value>2) Tệp máy chủ (HNMO)</value>
+    <value>2) Tệp server (HNMO)</value>
   </data>
   <data name="Auto server map number" xml:space="preserve">
-    <value>Số bản đồ máy chủ tự động</value>
+    <value>Số bản đồ server tự động</value>
   </data>
   <data name='Server "Number" = %d   (client folder = World%d)' xml:space="preserve">
-    <value>Máy chủ "Số" = %d (thư mục máy khách = World%d)</value>
+    <value>Server "Số" = %d (thư mục máy khách = World%d)</value>
   </data>
   <data name="Step 1: download this map's &quot;Terrain Data&quot; from the Admin Panel, then:" xml:space="preserve">
     <value>Bước 1: tải xuống "Dữ liệu địa hình" của bản đồ này từ Bảng quản trị, sau đó:</value>
   </data>
   <data name="Load server base .att..." xml:space="preserve">
-    <value>Tải cơ sở máy chủ .att...</value>
+    <value>Tải cơ sở server .att...</value>
   </data>
   <data name="Base: %s   |   %d tile(s) edited this session" xml:space="preserve">
     <value>Đế: %s |   (Các) ô %d đã chỉnh sửa phiên này</value>
   </data>
   <data name="ServerTerrainBaseNeeded" xml:space="preserve">
-    <value>Không có cơ sở máy chủ nào được tải. Nó là cần thiết nên chúng tôi chỉ thay đổi các ô bạn đã chỉnh sửa
-và giữ nguyên phần còn lại của bản đồ máy chủ.</value>
+    <value>Không có cơ sở server nào được tải. Nó là cần thiết nên chúng tôi chỉ thay đổi các ô bạn đã chỉnh sửa
+và giữ nguyên phần còn lại của bản đồ server.</value>
   </data>
   <data name="Step 2: Save server .att" xml:space="preserve">
-    <value>Bước 2: Lưu máy chủ .att</value>
+    <value>Bước 2: Lưu server .att</value>
   </data>
   <data name="ServerTerrainUploadInstructions" xml:space="preserve">
     <value>Tải kết quả lên trường "Dữ liệu địa hình" của Bảng quản trị.
 Không bao giờ tải ứng dụng khách .att lên đó - nó được mã hóa và có thể làm hỏng bản đồ.</value>
   </data>
   <data name="ClientServerMapMustMatch" xml:space="preserve">
-    <value>Máy khách + máy chủ phải khớp nhau, nếu không người chơi sẽ không đồng bộ hóa (đi xuyên tường/bị đẩy lùi).</value>
+    <value>Máy khách + server phải khớp nhau, nếu không người chơi sẽ không đồng bộ hóa (đi xuyên tường/bị đẩy lùi).</value>
   </data>
   <data name="Capture a top-down screenshot of the whole map to make a minimap." xml:space="preserve">
     <value>Chụp ảnh màn hình từ trên xuống của toàn bộ bản đồ để tạo bản đồ nhỏ.</value>

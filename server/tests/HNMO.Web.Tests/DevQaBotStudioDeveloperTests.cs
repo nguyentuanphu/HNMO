@@ -110,6 +110,63 @@ public sealed class DevQaBotStudioDeveloperTests
         Assert.That(guard.ActiveVisibleBotCount, Is.Zero, "a lease which is gone stops them for everybody");
     }
 
+    /// <summary>Row 134: /api/admin/devqa/lease is closed by default, requires a Hub-signed developer machine, and returns the signed lease when valid.</summary>
+    [Test]
+    public async Task LeaseEndpoint_ClosedByDefault_RequiresDeveloperMachine_AndHandsOutSignedLeaseAsync()
+    {
+        var guard = new DevQaSwarmGuard(isIsolatedTestMode: false);
+        var nonDevSvc = new DevQaBotStudioHostService(guard, () => true, this._folder, () => Issued.AddHours(1), isDeveloperMachine: () => false)
+        {
+            TrustedKeys = this._service.TrustedKeys,
+        };
+        var nonDev = await this.CallLeaseEndpointAsync(nonDevSvc, Login("dev@example.com")).ConfigureAwait(false);
+        Assert.That(nonDev.StatusCode, Is.EqualTo(403));
+        Assert.That(nonDev.Body, Does.Contain("developer_machine_required"));
+
+        var disabledSvc = new DevQaBotStudioHostService(guard, () => false, this._folder, () => Issued.AddHours(1), isDeveloperMachine: () => true)
+        {
+            TrustedKeys = this._service.TrustedKeys,
+        };
+        var disabled = await this.CallLeaseEndpointAsync(disabledSvc, Login("dev@example.com")).ConfigureAwait(false);
+        Assert.That(disabled.StatusCode, Is.EqualTo(403));
+        Assert.That(disabled.Body, Does.Contain("feature_disabled"));
+
+        var devSvc = new DevQaBotStudioHostService(guard, () => true, this._folder, () => Issued.AddHours(1), isDeveloperMachine: () => true)
+        {
+            TrustedKeys = this._service.TrustedKeys,
+        };
+        var ok = await this.CallLeaseEndpointAsync(devSvc, Login("dev@example.com")).ConfigureAwait(false);
+        Assert.That(ok.StatusCode, Is.EqualTo(200));
+        Assert.That(ok.Body, Does.Contain("HNMO-DEV-QA-LEASE-V1"));
+    }
+
+    private async Task<(int StatusCode, string Body)> CallLeaseEndpointAsync(
+        DevQaBotStudioHostService service,
+        AdminUserExternalLogin? login,
+        string scheme = "https",
+        string host = "play.example.com")
+    {
+        var userId = Guid.NewGuid();
+        var logins = new Mock<IAdminUserExternalLoginRepository>();
+        logins.Setup(l => l.GetByUserIdAsync(userId, ExternalLoginProviders.Google, It.IsAny<CancellationToken>())).ReturnsAsync(login);
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton(logins.Object);
+        await using var provider = services.BuildServiceProvider();
+        var context = new DefaultHttpContext
+        {
+            RequestServices = provider,
+            User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, userId.ToString())], "test")),
+        };
+        context.Request.Scheme = scheme;
+        context.Request.Host = new HostString(host);
+        using var body = new MemoryStream();
+        context.Response.Body = body;
+        var result = await DevQaBotStudioEndpoints.HandleLeaseAsync(context, service).ConfigureAwait(false);
+        await result.ExecuteAsync(context).ConfigureAwait(false);
+        return (context.Response.StatusCode, Encoding.UTF8.GetString(body.ToArray()));
+    }
+
     private static AdminUserExternalLogin Login(string email)
         => new() { ProviderSubject = "1", VerifiedEmail = email, NormalizedEmail = email.ToLowerInvariant() };
 

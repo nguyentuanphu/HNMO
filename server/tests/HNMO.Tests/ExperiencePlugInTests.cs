@@ -99,7 +99,27 @@ public class ExperiencePlugInTests
         var player = await this.CreatePlayerAsync(maximumLevel: 10, isMasterClass: true, level: 10).ConfigureAwait(false);
         var plugIn = new MasterLevelUpRecordingPlugIn();
         player.GameContext.PlugInManager.RegisterPlugInAtPlugInPoint<ICharacterMasterLevelUpPlugIn>(plugIn);
-        // The level up happens when the required experience is exceeded, so one more point is needed.
+        // With PreventExperienceOverflow=false (default), the 1 excess EXP carries into master level 1.
+        var requiredExperience = player.GameContext.MasterExperienceTable[1] + 1;
+
+        await player.AddMasterExperienceAsync((int)requiredExperience, null).ConfigureAwait(false);
+
+        Assert.That((int)player.Attributes![Stats.MasterLevel], Is.EqualTo(1));
+        Assert.That(player.SelectedCharacter!.MasterExperience, Is.EqualTo(requiredExperience));
+        Assert.That(plugIn.LevelUpCount, Is.EqualTo(1));
+    }
+
+    /// <summary>
+    /// Tests that when <see cref="GameConfiguration.PreventExperienceOverflow"/> is enabled,
+    /// excess master experience beyond the level-up threshold is discarded.
+    /// </summary>
+    [Test]
+    public async ValueTask MasterLevelUpWithPreventExperienceOverflowDiscardsExtraExperienceAsync()
+    {
+        var player = await this.CreatePlayerAsync(maximumLevel: 10, isMasterClass: true, level: 10).ConfigureAwait(false);
+        player.GameContext.Configuration.PreventExperienceOverflow = true;
+        var plugIn = new MasterLevelUpRecordingPlugIn();
+        player.GameContext.PlugInManager.RegisterPlugInAtPlugInPoint<ICharacterMasterLevelUpPlugIn>(plugIn);
         var requiredExperience = player.GameContext.MasterExperienceTable[1] + 1;
 
         await player.AddMasterExperienceAsync((int)requiredExperience, null).ConfigureAwait(false);

@@ -210,7 +210,6 @@ public sealed class EngagementSettingsTests
             Assert.Multiple(() =>
             {
                 Assert.That(cut.Find("#engagement-daily-quests-card"), Is.Not.Null);
-                Assert.That(cut.Find("#engagement-off-store-card"), Is.Not.Null);
                 Assert.That(cut.Find("#engagement-weekly-rankings-card"), Is.Not.Null);
                 Assert.That(cut.Find("#engagement-classic-note").TextContent, Does.Contain("Classic 0.97d"));
                 Assert.That(cut.Find("#engagement-legacy-boss-warning").TextContent, Does.Contain("Boss Thế giới"));

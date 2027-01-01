@@ -4,7 +4,7 @@
 	<link type="text/rcss" href="base.rcss"/>
 	<link type="text/rcss" href="login_main.rcss"/>
 </head>
-<body class="scene-window-scale">
+<body class="scene-window-scale" data-model="login_main">
 	<!-- Each .btn-icon-item wrapper only shows a caption in modern theme; legacy positions the
 	     button directly via .btn-icon-menu/.btn-icon-credit and leaves the wrapper unstyled.
 
@@ -24,6 +24,13 @@
 				<span class="btn-icon-label">✦</span>
 			</div>
 			<span id="credit_caption" class="btn-icon-caption">Credits</span>
+		</div>
+	</div>
+	<div id="login_host_brand" data-if="host_brand_name != '' || host_brand_src != ''">
+		<img id="login_host_brand_logo" data-if="host_brand_src != ''" data-attr-src="host_brand_src"/>
+		<div id="login_host_brand_text">
+			<span id="login_host_brand_name">{{host_brand_name}}</span>
+			<span id="login_host_brand_tagline" data-if="host_brand_tagline != ''">{{host_brand_tagline}}</span>
 		</div>
 	</div>
 </body>

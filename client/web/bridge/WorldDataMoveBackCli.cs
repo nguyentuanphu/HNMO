@@ -47,7 +47,7 @@ internal static class WorldDataMoveBackCli
     /// <returns>The exit code: 0 when the data is in the shared database.</returns>
     internal static async Task<int> RunAsync(string[] args, TextReader input, TextWriter output)
     {
-        var save = Array.IndexOf(args, "--save") is >= 0 and var index && index + 1 < args.Length ? args[index + 1] : Path.Combine(AppContext.BaseDirectory, "..", "save");
+        var save = Array.IndexOf(args, "--save") is >= 0 and var index && index + 1 < args.Length ? args[index + 1] : HnmoUpdater.DefaultDataDirFromBaseDirectory();
         var tokenFile = Path.Combine(Path.GetFullPath(save), HostSetupSecret.FileName);
         if (!File.Exists(tokenFile))
         {

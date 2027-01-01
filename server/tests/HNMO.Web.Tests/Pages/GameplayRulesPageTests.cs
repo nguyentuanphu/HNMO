@@ -40,6 +40,7 @@ public sealed class GameplayRulesPageTests
     private PlugInConfiguration _combatPlugin = null!;
     private PlugInConfiguration _guildLimitsPlugin = null!;
     private PlugInConfiguration _playerRulesPlugin = null!;
+    private Mock<IServerProvider> _serverProvider = null!;
 
     /// <summary>Sets up bUnit context and plugin configurations.</summary>
     /// <returns>The task.</returns>
@@ -99,11 +100,14 @@ public sealed class GameplayRulesPageTests
             new AdminChangeConfirmation(TimeProvider.System),
             new AdminWriteSettings { ReadOnly = false });
 
+        this._serverProvider = new Mock<IServerProvider>();
+        this._serverProvider.SetupGet(p => p.Servers).Returns([]);
         this._context = new BunitContext();
         this._context.JSInterop.Mode = JSRuntimeMode.Loose;
         this._context.Services.AddSingleton<IPersistenceContextProvider>(provider);
         this._context.Services.AddSingleton(writes);
         this._context.Services.AddSingleton(source.Object);
+        this._context.Services.AddSingleton(this._serverProvider.Object);
         this._context.Services.AddSingleton(Mock.Of<IToastService>());
         this._context.Services.AddSingleton(Mock.Of<ILogger<GameplayRules>>());
         this._context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
@@ -228,5 +232,26 @@ public sealed class GameplayRulesPageTests
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
         var cut = this._context.Render<GameplayRules>();
         cut.WaitForAssertion(() => Assert.That(cut.Find("h1").TextContent, Is.EqualTo("Luật bản đồ, Giờ vàng & Giới hạn chiến đấu")), LoadTimeout);
+    }
+
+    /// <summary>Saving per-map rules applies them to running game servers exposed by <see cref="IServerProvider"/>.</summary>
+    [Test]
+    public void SavingMapRulesCallsRunningServers()
+    {
+        var serverMock = new Mock<IGameServerContext>();
+        serverMock.Setup(s => s.GetMapsAsync()).ReturnsAsync([]);
+        var manageMock = serverMock.As<IManageableServer>();
+        this._serverProvider.SetupGet(p => p.Servers).Returns([manageMock.Object]);
+
+        var cut = this._context.Render<GameplayRules>();
+        cut.WaitForAssertion(() => Assert.That(cut.Find("#gr-map-card"), Is.Not.Null), LoadTimeout);
+
+        cut.Find("#gr-map-enabled").Change(true);
+        cut.Find("#gr-map-save").Click();
+        cut.WaitForAssertion(() =>
+        {
+            this._serverProvider.VerifyGet(p => p.Servers, Times.AtLeastOnce);
+            serverMock.Verify(s => s.GetMapsAsync(), Times.AtLeastOnce);
+        }, LoadTimeout);
     }
 }

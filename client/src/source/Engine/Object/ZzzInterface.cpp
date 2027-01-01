@@ -2,6 +2,7 @@
 ///////////////////////////////////////////////////////////////////////////////
 
 #include "stdafx.h"
+#include <atomic>
 #include <exception>
 #include "Core/Text/Utf8.h"
 #include "Guild/GuildTypes.h"
@@ -1598,7 +1599,7 @@ void Action(CHARACTER* c, OBJECT* o, bool Now)
             SendGetItem = ItemKey;
             SocketClient->ToGameServer()->SendPickupItemRequest(ItemKey);
         }
-        else if (g_pMyInventory->FindEmptySlotIncludingExtensions(&Items[ItemKey].Item) == -1)
+        else if (!g_pMyInventory->CanFitItemIncludingExtensions(&Items[ItemKey].Item))
         {
             wchar_t Text[256];
             mu_swprintf(Text, I18N::Game::InventoryIsFull);
@@ -3718,12 +3719,27 @@ void MoveInterface()
     }
 }
 
+namespace
+{
+std::atomic<bool> g_allowSiegeSkillsOutsideSiege{false};
+}
+
+void SetAllowSiegeSkillsOutsideSiege(bool allow)
+{
+    g_allowSiegeSkillsOutsideSiege.store(allow, std::memory_order_release);
+}
+
+bool IsAllowSiegeSkillsOutsideSiege()
+{
+    return g_allowSiegeSkillsOutsideSiege.load(std::memory_order_acquire);
+}
+
 bool IsCanBCSkill(int Type)
 {
     if (Type == 44 || Type == 45 || Type == 46 || Type == 57 || Type == 73 || Type == 74
         || Type == AT_SKILL_OCCUPY)
     {
-        if (!gMapManager.InBattleCastle() || !battleCastle::IsBattleCastleStart())
+        if (!IsAllowSiegeSkillsOutsideSiege() && (!gMapManager.InBattleCastle() || !battleCastle::IsBattleCastleStart()))
         {
             return false;
         }

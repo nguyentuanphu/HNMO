@@ -20,7 +20,7 @@ using HNMO.PlugIns;
 [Display(Name = nameof(PlugInResources.AuctionChatCommandPlugIn_Name), Description = nameof(PlugInResources.AuctionChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("42B5E810-3B7A-4F62-9A91-C1D42C7A2201")]
 [ChatCommandHelp(Command, typeof(AuctionChatCommandArgs), CharacterStatus.Normal)]
-public sealed class AuctionChatCommandPlugIn : ChatCommandPlugInBase<AuctionChatCommandArgs>, IDisabledByDefault
+public sealed class AuctionChatCommandPlugIn : ChatCommandPlugInBase<AuctionChatCommandArgs>
 {
     private const string Command = "/auction";
 

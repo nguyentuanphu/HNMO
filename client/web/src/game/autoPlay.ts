@@ -25,7 +25,7 @@ const NO_TARGET = 0xffff;
 
 // The desktop's skill numbers (ActionSkillType, _enum.h) the helper looks for.
 export const HelperSkill = {
-  ATTACK: 28, ATTACK_STR: 420,
+  ATTACK: 28, ATTACK_STR: 420, ATTACK_MASTERY: 422,
   DEFENSE: 27, DEFENSE_STR: 417, DEFENSE_MASTERY: 423,
   INFINITY_ARROW: 77, INFINITY_ARROW_STR: 441,
   SOUL_BARRIER: 16, SOUL_BARRIER_STR: 403, SOUL_BARRIER_PROFICIENCY: 404,
@@ -52,7 +52,7 @@ interface BuffRule { buff: number; timed: boolean; needsTarget: boolean }
 // BuffTarget's table.
 const BUFF_RULES = new Map<number, BuffRule>();
 const rule = (skills: number[], buff: number, timed: boolean, needsTarget: boolean) => { for (const skill of skills) BUFF_RULES.set(skill, { buff, timed, needsTarget }); };
-rule([Skill.ATTACK, Skill.ATTACK_STR], Buff.ATTACK, true, true);
+rule([Skill.ATTACK, Skill.ATTACK_STR, Skill.ATTACK_MASTERY], Buff.ATTACK, true, true);
 rule([Skill.DEFENSE, Skill.DEFENSE_STR, Skill.DEFENSE_MASTERY], Buff.DEFENSE, true, true);
 rule([Skill.INFINITY_ARROW, Skill.INFINITY_ARROW_STR], Buff.INFINITY_ARROW, false, false);
 rule([Skill.SOUL_BARRIER, Skill.SOUL_BARRIER_STR, Skill.SOUL_BARRIER_PROFICIENCY], Buff.WIZ_DEFENSE, true, true);
@@ -118,6 +118,8 @@ export interface AutoPlayWorld {
   message: (text: string) => void;
   /** Quick loot filter ('all' | 'jewels' | 'zen') when set from the touch HUD. */
   lootFilter?: () => 'all' | 'jewels' | 'zen';
+  /** False on Classic 0.97d where Ancient / Set items do not exist. */
+  allowAncient?: () => boolean;
 }
 
 // ComputeDistanceBetween: the distance in whole cells, rounded up.
@@ -125,9 +127,58 @@ export type TargetPriority = 'nearest' | 'aggroFirst' | 'lowestHp';
 
 export interface UltimateAutoPlayHooks {
   targetPriority?: TargetPriority;
+  bossFocus?: boolean;
   prioritizeRareDrops?: boolean;
   onKill?: () => void;
   onRareDropPicked?: () => void;
+}
+
+/** Monster type numbers matching CMuHelper::IsBossMonster in desktop MuHelper.cpp. */
+export const BOSS_MONSTER_NUMBERS: ReadonlySet<number> = new Set([
+  18, // Gorgon
+  38, // Balrog
+  42, // Red Dragon
+  44, // Golden Dragon
+  49, // Hydra
+  53, // Golden Titan
+  54, // Golden Soldier
+  59, // Zaikan
+  78, // Golden Goblin
+  80, // Golden Lizard King
+  81, // Golden Vepar
+  82, // Golden Tantallos
+  83, // Golden Wheel
+  161, // Illusion of Kundun 1
+  181, // Illusion of Kundun 2
+  189, // Illusion of Kundun 3
+  197, // Illusion of Kundun 4
+  267, // Illusion of Kundun 5
+  275, // Illusion of Kundun 7
+  295, // Erohim
+  309, // Hell Maine
+  338, // Illusion of Kundun 6
+  349, // Balgass
+  361, // Nightmare
+  362, // Maya Hand Left
+  363, // Maya Hand Right
+  364, // Maya
+  440, // Dark Elf
+  459, // Selupan
+  493, // Golden Dark Knight
+  494, // Golden Devil
+  495, // Golden Stone Golem
+  496, // Golden Crust
+  497, // Golden Satyros
+  498, // Golden Twin Tail
+  499, // Golden Iron Knight
+  500, // Golden Napin
+  501, // Golden Great Dragon
+  502, // Golden Rabbit
+  561, // Medusa
+]);
+
+export function isBossMonster(monster: Pick<Character, 'monsterNumber'>): boolean {
+  return monster.monsterNumber !== null && BOSS_MONSTER_NUMBERS.has(monster.monsterNumber);
 }
 
 const distanceBetween = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.ceil(Math.hypot(a.x - b.x, a.y - b.y));
@@ -498,9 +549,10 @@ export class AutoPlay {
 
   // HelperPickupFilter::ShouldPickUpHelperItem
   private wanted(drop: AutoPlayDrop): boolean {
+    const allowAncient = this.world.allowAncient?.() ?? true;
     const filter = this.world.lootFilter?.() ?? 'all';
     if (filter === 'zen') return !drop.item && drop.zen > 0 && this.allowed('pickZen');
-    if (filter === 'jewels') return !!drop.item && ((this.world.isJewel(drop.item) && this.allowed('pickJewel')) || (drop.item.ancientSet > 0 && this.allowed('pickAncient')) || (drop.item.excellent > 0 && this.allowed('pickExcellent')));
+    if (filter === 'jewels') return !!drop.item && ((this.world.isJewel(drop.item) && this.allowed('pickJewel')) || (allowAncient && drop.item.ancientSet > 0 && this.allowed('pickAncient')) || (drop.item.excellent > 0 && this.allowed('pickExcellent')));
     const config = this.config!;
     if (config.pickAllItems && this.allowed('pickAllItems')) return true;
     if (!config.pickSelectItems || !this.allowed('pickSelectItems')) return false;
@@ -508,7 +560,7 @@ export class AutoPlay {
     if (config.pickZen && this.allowed('pickZen') && !item && drop.zen > 0) return true;
     if (!item) return false;
     if ((config.pickJewel && this.allowed('pickJewel') && this.world.isJewel(item))
-      || (config.pickAncient && this.allowed('pickAncient') && item.ancientSet > 0)
+      || (allowAncient && config.pickAncient && this.allowed('pickAncient') && item.ancientSet > 0)
       || (config.pickExcellent && this.allowed('pickExcellent') && item.excellent > 0)) return true;
     if (config.pickExtraItems && this.allowed('pickExtraItems')) {
       const name = this.world.itemName(item);
@@ -623,23 +675,30 @@ export class AutoPlay {
     return this.currentTarget;
   }
 
-  // Picks the next monster in hunting range by the configured target priority (nearest by default).
+  // Picks the next monster in hunting range by the configured target priority (nearest by default),
+  // preferring bosses in hunting range first when bossFocus is enabled.
   private prioritizedTarget(now: number, monsters: Character[]): Character | null {
     const priority = this.ultimateHooks.targetPriority ?? 'nearest';
+    const focusBoss = this.ultimateHooks.bossFocus === true;
     const maxDist = this.effectiveHuntingDistance();
-    if (priority === 'nearest') return this.nearestTarget(now, monsters);
+    if (!focusBoss && priority === 'nearest') return this.nearestTarget(now, monsters);
     let best: Character | null = null;
+    let bestIsBoss = false;
     let bestScore = Infinity;
     let bestDistance = maxDist;
     for (const m of monsters) {
       if (this.coolingDown(m.id, now)) continue;
       const d = this.distanceTo(m);
       if (d > maxDist) continue;
+      const boss = focusBoss && isBossMonster(m);
       let score = d;
       if (priority === 'aggroFirst') score = this.attackers.has(m.id) ? d : 1000 + d;
       else if (priority === 'lowestHp') score = m.healthStatus >= 0 ? m.healthStatus * 100 : 1000 + d;
-      if (!best || score < bestScore || (score === bestScore && d < bestDistance)) {
+      if (!best
+        || (boss && !bestIsBoss)
+        || (boss === bestIsBoss && (score < bestScore || (score === bestScore && d < bestDistance)))) {
         best = m;
+        bestIsBoss = boss;
         bestScore = score;
         bestDistance = d;
       }

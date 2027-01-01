@@ -48895,7 +48895,7 @@ public readonly ref struct HnmoCharacterValuesRef
     /// <summary>
     /// Gets the initial length of this data packet. When the size is dynamic, this value may be bigger than actually needed.
     /// </summary>
-    public static int Length => 48;
+    public static int Length => 56;
 
     /// <summary>
     /// Gets the header of this packet.
@@ -48999,6 +48999,15 @@ public readonly ref struct HnmoCharacterValuesRef
     {
         get => ReadUInt32LittleEndian(this._data[44..]);
         set => WriteUInt32LittleEndian(this._data[44..], value);
+    }
+
+    /// <summary>
+    /// Gets or sets total monsters killed by the character in this season, or -1 when the kill counter is disabled.
+    /// </summary>
+    public ulong MonsterKills
+    {
+        get => ReadUInt64LittleEndian(this._data[48..]);
+        set => WriteUInt64LittleEndian(this._data[48..], value);
     }
 
     /// <summary>

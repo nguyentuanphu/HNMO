@@ -271,7 +271,7 @@ test('Cancel with the website unreachable says so and Retry asks again', async (
   await page.locator('.reconnect-dialog #cancel').click();
   const unreachable = page.locator('.confirm-dialog.reconnect-unreachable');
   await expect(unreachable.locator('#gcd_btn_primary')).toBeVisible({ timeout: 30_000 });
-  await expect(unreachable).toContainText("Can't reach the server.");
+  await expect(unreachable).toContainText("Can't connect right now.");
   await expect(unreachable).not.toContainText('session');
   await page.screenshot({ path: `${shots}/reconnect-cancel-unreachable.png` });
   // Still unreachable: the box comes back. Then reachable: the server choice.

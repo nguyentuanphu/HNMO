@@ -171,6 +171,7 @@ namespace mu::ui::window
         bool m_bRepairMode;
 
         bool m_bCanPushItem;
+        bool m_bImagesLoaded = false;
 
         UI::Items::ItemGridCells m_Cells;
         void UpdateCells();
@@ -197,7 +198,7 @@ namespace mu::ui::window
         CInventoryCtrl();
         virtual ~CInventoryCtrl();
 
-        bool Create(STORAGE_TYPE storageType, CItemMng* pNewItemMng, CObject* pOwner, int nColumn, int nRow, int nIndexOffset = 0);
+        bool Create(STORAGE_TYPE storageType, CItemMng* pNewItemMng, CObject* pOwner, int nColumn, int nRow, int nIndexOffset = 0, bool bLoadImages = true);
         void Release();
 
         // The slot number of the grid's first square (e.g. 12 for the inventory).
@@ -308,6 +309,7 @@ namespace mu::ui::window
         bool IsRepairMode();
 
         bool AreItemsStackable(ITEM* pSourceItem, ITEM* pTargetItem);
+        bool HasStackRoomFor(ITEM* pItem);
         bool CanPushItem();
         bool CanUpgradeItem(ITEM* pSourceItem, ITEM* pTargetItem);
 

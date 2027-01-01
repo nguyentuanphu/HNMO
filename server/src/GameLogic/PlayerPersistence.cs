@@ -226,6 +226,7 @@ internal sealed class PlayerPersistence
                     if (coordinatedSaved)
                     {
                         this.CommitPendingItemOrigins();
+                        PlugIns.MonsterKills.MonsterKillCounterPlugIn.FlushCharacter(this._player);
                     }
 
                     return coordinatedSaved;
@@ -235,12 +236,22 @@ internal sealed class PlayerPersistence
                 var saved = false;
                 try
                 {
-                    saved = await this._player.PersistenceContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                    var saveStart = System.Diagnostics.Stopwatch.GetTimestamp();
+                    try
+                    {
+                        saved = await this._player.PersistenceContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        HNMO.Interfaces.SeasonCostMeter.RecordDbSaveTicks(System.Diagnostics.Stopwatch.GetTimestamp() - saveStart);
+                    }
+
                     if (saved)
                     {
                         // K4: starting items given to an older character with no inventory or vault (Player.OnPlayerEnteredWorldAsync)
                         // get their origin once they are saved.
                         this.CommitPendingItemOrigins();
+                        PlugIns.MonsterKills.MonsterKillCounterPlugIn.FlushCharacter(this._player);
                     }
 
                     return saved;

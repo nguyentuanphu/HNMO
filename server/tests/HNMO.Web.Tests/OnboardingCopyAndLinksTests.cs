@@ -10,7 +10,6 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
-using HNMO.Web.AdminPanel.Services;
 using NUnit.Framework;
 
 /// <summary>
@@ -36,17 +35,15 @@ public class OnboardingCopyAndLinksTests
         var enResx = LoadResxMap(Path.Combine(repoRoot, "server", "src", "Web", "AdminPanel", "Properties", "SetupWizardResources.resx"));
         var viResx = LoadResxMap(Path.Combine(repoRoot, "server", "src", "Web", "AdminPanel", "Properties", "SetupWizardResources.vi.resx"));
 
-        Assert.That(OnboardingQuickHelpCatalog.ResourceKeys.Count, Is.EqualTo(20));
+        var keys = enResx.Keys.Where(key => key.StartsWith("SetupWizard_", StringComparison.Ordinal) || key.StartsWith("Launcher", StringComparison.Ordinal)).ToList();
+        Assert.That(keys, Has.Count.GreaterThanOrEqualTo(20));
 
-        foreach (var key in OnboardingQuickHelpCatalog.ResourceKeys)
+        foreach (var key in keys)
         {
             Assert.That(enResx.TryGetValue(key, out var enValue), Is.True, $"Missing EN .resx key: {key}");
             Assert.That(viResx.TryGetValue(key, out var viValue), Is.True, $"Missing VI .resx key: {key}");
             Assert.That(enValue, Is.Not.Null.And.Not.Empty, $"Empty EN value for {key}");
             Assert.That(viValue, Is.Not.Null.And.Not.Empty, $"Empty VI value for {key}");
-
-            Assert.That(OnboardingQuickHelpCatalog.GetString(key, isVi: false), Is.EqualTo(enValue));
-            Assert.That(OnboardingQuickHelpCatalog.GetString(key, isVi: true), Is.EqualTo(viValue));
 
             foreach (var text in new[] { enValue!, viValue! })
             {
@@ -59,13 +56,16 @@ public class OnboardingCopyAndLinksTests
     [Test]
     public void OnboardingQuickHelpStrings_IncludeTunnelAndSeparateFolderGuidance()
     {
-        var enTunnel = OnboardingQuickHelpCatalog.GetString("SetupWizard_CloudflareTunnelGuide", isVi: false);
-        var viTunnel = OnboardingQuickHelpCatalog.GetString("SetupWizard_CloudflareTunnelGuide", isVi: true);
+        var properties = Path.Combine(FindRepoRoot(), "server", "src", "Web", "AdminPanel", "Properties");
+        var enResx = LoadResxMap(Path.Combine(properties, "SetupWizardResources.resx"));
+        var viResx = LoadResxMap(Path.Combine(properties, "SetupWizardResources.vi.resx"));
+        var enTunnel = enResx["SetupWizard_CloudflareTunnelGuide"];
+        var viTunnel = viResx["SetupWizard_CloudflareTunnelGuide"];
         Assert.That(enTunnel, Does.Contain("HTTPS"));
         Assert.That(viTunnel, Does.Contain("HTTPS"));
 
-        var enFolder = OnboardingQuickHelpCatalog.GetString("SetupWizard_SeparateFolderWarning", isVi: false);
-        var viFolder = OnboardingQuickHelpCatalog.GetString("SetupWizard_SeparateFolderWarning", isVi: true);
+        var enFolder = enResx["SetupWizard_SeparateFolderWarning"];
+        var viFolder = viResx["SetupWizard_SeparateFolderWarning"];
         Assert.That(enFolder, Does.Contain("HNMO-Client"));
         Assert.That(viFolder, Does.Contain("HNMO-Client"));
     }

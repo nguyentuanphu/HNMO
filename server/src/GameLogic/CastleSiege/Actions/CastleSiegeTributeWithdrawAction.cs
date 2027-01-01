@@ -41,29 +41,11 @@ public sealed class CastleSiegeTributeWithdrawAction
                         && amount is > 0 and <= int.MaxValue
                         && amount <= context.Tribute)
                     {
-                        // The money leaves the treasury in the database first, so it can never be given twice.
+                        // Deduct tribute and credit player Zen in the same database save so a crash never drops Zen.
                         context.CollectTaxes();
-                        context.SiegeData.TributeMoney -= amount;
-                        try
-                        {
-                            await context.SaveOwnerAsync().ConfigureAwait(false);
-                        }
-                        catch
-                        {
-                            context.SiegeData.TributeMoney += amount;
-                            throw;
-                        }
-
-                        if (player.TryAddMoney((int)amount))
+                        if (await context.TryWithdrawTributeAtomicallyAsync(player, amount).ConfigureAwait(false))
                         {
                             result = CastleSiegeRequestResult.Success;
-                        }
-                        else
-                        {
-                            // It doesn't fit into the inventory. If this save fails, the next regular one repeats it.
-                            context.SiegeData.TributeMoney += amount;
-                            context.IsEconomyPersistencePending = true;
-                            await context.SaveOwnerAsync().ConfigureAwait(false);
                         }
                     }
                 }

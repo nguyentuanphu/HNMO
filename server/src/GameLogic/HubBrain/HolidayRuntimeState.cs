@@ -28,6 +28,7 @@ public static class HolidayRuntimeState
 
     private static readonly Lock Gate = new();
     private static volatile PersistedHolidayState? _cachedDefault;
+    private static bool? _cachedHostOptIn;
     private static string? _defaultStateFileOverride;
     private static string? _defaultSettingsFileOverride;
 
@@ -63,6 +64,16 @@ public static class HolidayRuntimeState
 
         /// <summary>Gets or sets the Zen drop multiplier.</summary>
         public double ZenDropMultiplier { get; set; } = 1.0;
+
+        /// <summary>Builds an active <see cref="HolidayPackSnapshot"/> when the Hub is temporarily unreachable.</summary>
+        public HolidayPackSnapshot ToUnreachableHubSnapshot() => new()
+        {
+            RealmKey = this.RealmKey,
+            IsActive = true,
+            Revision = this.Revision,
+            StatusEn = $"Holiday '{this.HolidayId}' continues (Hub unreachable).",
+            StatusVi = $"Sự kiện '{this.HolidayId}' tiếp tục chạy (tạm mất kết nối Hub).",
+        };
     }
 
     /// <summary>Persists or clears the active holiday multipliers from a verified <see cref="HolidayPackSnapshot"/>.</summary>
@@ -114,8 +125,7 @@ public static class HolidayRuntimeState
         string? stateFile = null,
         string? settingsFile = null)
     {
-        var effectiveSettings = ResolveSettingsPath(settingsFile, stateFile);
-        if (!HubBrainSettingsStore.TryLoad(effectiveSettings, out var hostSettings) || !hostSettings.HolidayOptIn)
+        if (!IsHostOptInEnabled(stateFile, settingsFile))
         {
             return (1.0f, 1.0f, 1.0f);
         }
@@ -144,12 +154,61 @@ public static class HolidayRuntimeState
             (float)state.ZenDropMultiplier);
     }
 
+    /// <summary>Returns the currently active holiday state if opted in and within window; otherwise <see langword="null"/>.</summary>
+    public static PersistedHolidayState? GetActiveSnapshot(
+        DateTimeOffset? nowUtc = null,
+        string? stateFile = null,
+        string? settingsFile = null)
+    {
+        if (!IsHostOptInEnabled(stateFile, settingsFile))
+        {
+            return null;
+        }
+
+        var state = LoadCore(stateFile);
+        if (state is null || !state.IsActive)
+        {
+            return null;
+        }
+
+        var utcNow = nowUtc ?? DateTimeOffset.UtcNow;
+        if (utcNow < state.StartUtc)
+        {
+            return null;
+        }
+
+        if (utcNow >= state.EndUtc || utcNow >= state.ExpiresAtUtc)
+        {
+            WriteState(new PersistedHolidayState { IsActive = false }, stateFile);
+            return null;
+        }
+
+        return state;
+    }
+
+    /// <summary>Stops any running holiday immediately and clears its persisted runtime state.</summary>
+    public static void StopNow(string? stateFile = null)
+    {
+        WriteState(new PersistedHolidayState { IsActive = false }, stateFile);
+        NotifySettingsChanged();
+    }
+
+    /// <summary>Invalidates the cached host opt-in flag after <c>hub-brain-settings.json</c> changes.</summary>
+    public static void NotifySettingsChanged()
+    {
+        lock (Gate)
+        {
+            _cachedHostOptIn = null;
+        }
+    }
+
     /// <summary>Clears the in-memory cache (simulating a server restart) and restores default paths.</summary>
     public static void ResetCacheForTests()
     {
         lock (Gate)
         {
             _cachedDefault = null;
+            _cachedHostOptIn = null;
             _defaultStateFileOverride = null;
             _defaultSettingsFileOverride = null;
         }
@@ -161,6 +220,7 @@ public static class HolidayRuntimeState
         lock (Gate)
         {
             _cachedDefault = null;
+            _cachedHostOptIn = null;
         }
     }
 
@@ -177,6 +237,26 @@ public static class HolidayRuntimeState
         }
 
         return new TestOverrideScope();
+    }
+
+    private static bool IsHostOptInEnabled(string? stateFile, string? settingsFile)
+    {
+        lock (Gate)
+        {
+            if (stateFile is null && settingsFile is null && _cachedHostOptIn is { } cached)
+            {
+                return cached;
+            }
+
+            var effectiveSettings = ResolveSettingsPath(settingsFile, stateFile);
+            var enabled = HubBrainSettingsStore.TryLoad(effectiveSettings, out var hostSettings) && hostSettings.HolidayOptIn;
+            if (stateFile is null && settingsFile is null)
+            {
+                _cachedHostOptIn = enabled;
+            }
+
+            return enabled;
+        }
     }
 
     private static PersistedHolidayState? LoadCore(string? stateFile)

@@ -11,12 +11,14 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Net.Http;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using HNMO.DataModel.Configuration;
 using HNMO.Integrity;
+using HNMO.Security.Core;
 
 /// <summary>Supported Hub Brain sync pack kinds (all <c>DEFAULT OFF</c>).</summary>
 public enum HubBrainPackKind
@@ -57,6 +59,20 @@ public sealed partial class HubBrainSyncClient
     public const string PresetLibraryFeatureId = "hub-brain:preset-library";
     public const string HolidaySchedulerFeatureId = "hub-brain:holiday-scheduler";
     public const string SmartDiagnosticsFeatureId = "hub-brain:smart-diagnostics";
+    public const string PresetPackDomain = "HNMO-PRESET-PACK-V1";
+
+    private static readonly byte[] PresetPackDomainPrefix = Encoding.UTF8.GetBytes("HNMO-PRESET-PACK-V1\n");
+
+    /// <summary>Optional SPKI Ed25519 public key PEM override for tests; production always uses pinned <see cref="SecurityKeys.Documents"/>.</summary>
+    public static string? PresetPackPublicKeyPem { get; set; }
+
+    /// <summary>Optional expected <c>keyId</c> override matching <see cref="PresetPackPublicKeyPem"/> for tests.</summary>
+    public static string? PresetPackExpectedKeyId { get; set; }
+
+    private static readonly JsonSerializerOptions HubJsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+    };
 
     private readonly Func<EffectiveFeaturePolicyState?>? _policyProvider;
     private readonly Func<string>? _hubBaseUrlProvider;
@@ -91,7 +107,22 @@ public sealed partial class HubBrainSyncClient
             : new HttpClient(httpMessageHandler, disposeHandler: false) { Timeout = timeout };
     }
 
-    /// <summary>Preset entry returned by Hub <c>GET /api/presets</c>.</summary>
+    /// <summary>Result returned by Hub <c>POST /api/smart-diagnostics</c>.</summary>
+    public sealed record SmartDiagnosticHubResponse(
+        int HealthScore,
+        DateTimeOffset CheckedAtUtc,
+        IReadOnlyList<HubBrainLaunchpadService.DiagnosticFinding> Findings);
+
+    /// <summary>Snapshot of a single mini-game event's active flag and timing durations.</summary>
+    public sealed record HubPresetEventTimeEntry(
+        string Type,
+        byte GameLevel,
+        bool IsActive,
+        int EnterDurationSeconds,
+        int GameDurationSeconds,
+        int ExitDurationSeconds);
+
+    /// <summary>Preset entry returned by Hub <c>GET /api/presets</c> or saved locally as a named template.</summary>
     public sealed record HubPresetEntry(
         string PresetId,
         string Slug,
@@ -102,7 +133,8 @@ public sealed partial class HubBrainSyncClient
         string Realm,
         IReadOnlyDictionary<string, double> NumericPatch,
         IReadOnlyDictionary<string, bool> BoolPatch,
-        IReadOnlyList<string> UnknownOrInvalidKeys);
+        IReadOnlyList<string> UnknownOrInvalidKeys,
+        IReadOnlyList<HubPresetEventTimeEntry>? EventTimes = null);
 
     /// <summary>Single setting diff shown before applying a preset.</summary>
     public sealed record HubPresetDiffRow(string Key, string LabelEn, string LabelVi, string OldValue, string NewValue);
@@ -152,6 +184,8 @@ public sealed partial class HubBrainSyncClient
         public TimeSpan? MoneyDropDurationApplied { get; init; }
         public byte? MaximumItemOptionLevelDropOld { get; init; }
         public byte? MaximumItemOptionLevelDropApplied { get; init; }
+        public List<HubPresetEventTimeEntry>? EventTimesOld { get; init; }
+        public List<HubPresetEventTimeEntry>? EventTimesApplied { get; init; }
     }
 
     /// <summary>Returns the Hub API path for <paramref name="kind"/>, or <see langword="null"/> when no Hub endpoint exists.</summary>
@@ -172,6 +206,98 @@ public sealed partial class HubBrainSyncClient
         this.ApplyFeaturePolicySwitch(HubBrainPackKind.HolidayPack, IsHubBrainFeatureEnabled(policy, HolidaySchedulerFeatureId));
         this.ApplyFeaturePolicySwitch(HubBrainPackKind.BrandPack, false);
         this.ApplyFeaturePolicySwitch(HubBrainPackKind.ReputationFeed, false);
+    }
+
+    /// <summary>Returns whether <c>hub-brain:smart-diagnostics</c> is explicitly enabled in verified Hub policy.</summary>
+    public bool IsSmartDiagnosticsHubEnabled()
+        => IsHubBrainFeatureEnabled(this._policyProvider?.Invoke(), SmartDiagnosticsFeatureId);
+
+    /// <summary>
+    /// Submits the exact redacted diagnostic payload shown on the page to Hub <c>POST /api/smart-diagnostics</c>
+    /// when <c>hub-brain:smart-diagnostics</c> is enabled in verified Hub policy. Fail-closed otherwise.
+    /// </summary>
+    public async Task<SmartDiagnosticHubResponse?> SubmitSmartDiagnosticsAsync(
+        string redactedPayloadJson,
+        CancellationToken cancellationToken = default)
+    {
+        if (!this.IsSmartDiagnosticsHubEnabled() || string.IsNullOrWhiteSpace(redactedPayloadJson))
+        {
+            return null;
+        }
+
+        if (Encoding.UTF8.GetByteCount(redactedPayloadJson) > DiagnosticRedactor.MaxPayloadBytes)
+        {
+            return null;
+        }
+
+        if (DiagnosticRedactor.ScrubAndCap(redactedPayloadJson).RedactionCount > 0)
+        {
+            return null;
+        }
+
+        if (!this.TryBuildHubUri("/api/smart-diagnostics", out var uri))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var content = new StringContent(redactedPayloadJson, Encoding.UTF8, "application/json");
+            using var response = await this._httpClient.PostAsync(uri, content, cancellationToken).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+            var root = doc.RootElement;
+            if (!root.TryGetProperty("healthScore", out var scoreEl) || !scoreEl.TryGetInt32(out var score))
+            {
+                return null;
+            }
+
+            var checkedAt = root.TryGetProperty("checkedAtUtc", out var tsEl) && tsEl.TryGetDateTimeOffset(out var parsedTs)
+                ? parsedTs
+                : DateTimeOffset.UtcNow;
+
+            var findings = new List<HubBrainLaunchpadService.DiagnosticFinding>();
+            if (root.TryGetProperty("findings", out var findingsEl) && findingsEl.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in findingsEl.EnumerateArray())
+                {
+                    var code = item.TryGetProperty("findingCode", out var codeEl) ? codeEl.GetString() ?? string.Empty : string.Empty;
+                    var severity = item.TryGetProperty("severity", out var sevEl) ? sevEl.GetString() ?? "info" : "info";
+                    var guideId = item.TryGetProperty("videoGuideId", out var gEl) ? gEl.GetString() ?? "g01" : "g01";
+                    var summaryEn = string.Empty;
+                    var summaryVi = string.Empty;
+                    if (item.TryGetProperty("summary", out var sumEl) && sumEl.ValueKind == JsonValueKind.Object)
+                    {
+                        summaryEn = sumEl.TryGetProperty("en", out var enEl) ? enEl.GetString() ?? string.Empty : string.Empty;
+                        summaryVi = sumEl.TryGetProperty("vi", out var viEl) ? viEl.GetString() ?? string.Empty : string.Empty;
+                    }
+
+                    findings.Add(new HubBrainLaunchpadService.DiagnosticFinding
+                    {
+                        FindingCode = code,
+                        Severity = severity,
+                        SummaryEn = summaryEn,
+                        SummaryVi = summaryVi,
+                        VideoGuideId = guideId,
+                    });
+                }
+            }
+
+            return new SmartDiagnosticHubResponse(Math.Clamp(score, 0, 100), checkedAt, findings);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     /// <summary>Fetches and parses Hub presets from <c>GET /api/presets</c> when <c>hub-brain:preset-library</c> is enabled; <see langword="null"/> on disabled/error/timeout.</summary>
@@ -202,7 +328,15 @@ public sealed partial class HubBrainSyncClient
 
                     await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
                     using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct).ConfigureAwait(false);
-                    parsed = ParsePresetsDocument(doc.RootElement);
+                    // Fail closed: require a valid signedEnvelope verified against pinned Hub key(s),
+                    // and parse ONLY signedEnvelope.payload (never the unsigned sibling `presets` field).
+                    if (!doc.RootElement.TryGetProperty("signedEnvelope", out var envEl)
+                        || !VerifySignedPresetEnvelope(envEl, PresetPackPublicKeyPem, DateTimeOffset.UtcNow, out var verifiedPayload, PresetPackExpectedKeyId))
+                    {
+                        return false;
+                    }
+
+                    parsed = ParsePresetsDocument(verifiedPayload);
                     return true;
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -217,6 +351,120 @@ public sealed partial class HubBrainSyncClient
             cancellationToken).ConfigureAwait(false);
 
         return ok ? parsed : null;
+    }
+
+    /// <summary>
+    /// Verifies a Hub <c>HNMO-PRESET-PACK-V1</c> Ed25519 envelope, covering <c>domain</c>, <c>keyId</c>,
+    /// <c>issuedAtUtc</c>, <c>expiresAtUtc</c>, and <c>payload</c>. Fails closed on any mismatch, unknown keyId, or expiry.
+    /// </summary>
+    public static bool VerifySignedPresetEnvelope(
+        JsonElement envelope,
+        string? overridePublicKeyPem,
+        DateTimeOffset nowUtc,
+        out JsonElement verifiedPayload,
+        string? overrideExpectedKeyId = null)
+    {
+        verifiedPayload = default;
+        if (envelope.ValueKind != JsonValueKind.Object)
+        {
+            return false;
+        }
+
+        if (!envelope.TryGetProperty("domain", out var domainEl)
+            || !string.Equals(domainEl.GetString(), PresetPackDomain, StringComparison.Ordinal)
+            || !envelope.TryGetProperty("keyId", out var keyIdEl)
+            || keyIdEl.GetString() is not { Length: > 0 } keyId
+            || !envelope.TryGetProperty("issuedAtUtc", out var issuedEl)
+            || !envelope.TryGetProperty("expiresAtUtc", out var expiresEl)
+            || !envelope.TryGetProperty("signatureBase64Url", out var sigEl)
+            || !envelope.TryGetProperty("payload", out var payloadEl)
+            || payloadEl.ValueKind != JsonValueKind.Object)
+        {
+            return false;
+        }
+
+        var issuedStr = issuedEl.GetString();
+        var expiresStr = expiresEl.GetString();
+        if (!DateTimeOffset.TryParse(issuedStr, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var issuedUtc)
+            || !DateTimeOffset.TryParse(expiresStr, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var expiresUtc)
+            || expiresUtc <= nowUtc
+            || issuedUtc > expiresUtc)
+        {
+            return false;
+        }
+
+        var sigStr = sigEl.GetString();
+        if (string.IsNullOrWhiteSpace(sigStr) || !TryDecodeBase64Url(sigStr, out var sigBytes) || sigBytes.Length != Ed25519Verifier.SignatureSize)
+        {
+            return false;
+        }
+
+        // Resolve the trusted Hub key matching envelope.keyId (pinned SecurityKeys.Documents in production).
+        byte[]? matchedKeyPem = null;
+        if (!string.IsNullOrWhiteSpace(overridePublicKeyPem))
+        {
+            if (!string.IsNullOrWhiteSpace(overrideExpectedKeyId)
+                && !string.Equals(keyId, overrideExpectedKeyId, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            matchedKeyPem = Encoding.UTF8.GetBytes(overridePublicKeyPem);
+        }
+        else
+        {
+            Span<byte> rawKey = stackalloc byte[Ed25519Verifier.PublicKeySize];
+            foreach (var docKey in SecurityKeys.Documents)
+            {
+                if (Ed25519Verifier.TryParsePemPublicKey(docKey, rawKey, out var kid)
+                    && string.Equals(kid, keyId, StringComparison.Ordinal))
+                {
+                    matchedKeyPem = docKey;
+                    break;
+                }
+            }
+        }
+
+        if (matchedKeyPem is null)
+        {
+            return false;
+        }
+
+        var relaxedOptions = new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+        var canonical = $"{{\"domain\":\"{PresetPackDomain}\",\"keyId\":{JsonSerializer.Serialize(keyId, relaxedOptions)},\"issuedAtUtc\":{JsonSerializer.Serialize(issuedStr, relaxedOptions)},\"expiresAtUtc\":{JsonSerializer.Serialize(expiresStr, relaxedOptions)},\"payload\":{payloadEl.GetRawText()}}}";
+        var canonicalBytes = Encoding.UTF8.GetBytes(canonical);
+        if (!Ed25519Verifier.VerifyDomainSeparatedPem(PresetPackDomainPrefix, canonicalBytes, sigBytes, matchedKeyPem))
+        {
+            return false;
+        }
+
+        verifiedPayload = payloadEl;
+        return true;
+    }
+
+    /// <summary>Convenience overload for verifying an envelope without reading out the payload.</summary>
+    public static bool VerifySignedPresetEnvelope(JsonElement envelope, string? overridePublicKeyPem, DateTimeOffset nowUtc)
+        => VerifySignedPresetEnvelope(envelope, overridePublicKeyPem, nowUtc, out _, overrideExpectedKeyId: null);
+
+    private static bool TryDecodeBase64Url(string input, out byte[] bytes)
+    {
+        try
+        {
+            var s = input.Replace('-', '+').Replace('_', '/');
+            s = (s.Length % 4) switch
+            {
+                2 => s + "==",
+                3 => s + "=",
+                _ => s,
+            };
+            bytes = Convert.FromBase64String(s);
+            return true;
+        }
+        catch (FormatException)
+        {
+            bytes = [];
+            return false;
+        }
     }
 
     /// <summary>Normalizes a season identifier (<c>s6</c>/<c>s6.3</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>); returns empty for unknown.</summary>
@@ -285,8 +533,33 @@ public sealed partial class HubBrainSyncClient
             AddRow("drops.money_drop_duration_seconds", ((int)config.MoneyDropDuration.TotalSeconds).ToString(CultureInfo.InvariantCulture), moneyDur.ToString(CultureInfo.InvariantCulture));
         if (preset.NumericPatch.TryGetValue("drops.maximum_item_option_level_drop", out var maxOpt))
             AddRow("drops.maximum_item_option_level_drop", config.MaximumItemOptionLevelDrop.ToString(CultureInfo.InvariantCulture), maxOpt.ToString(CultureInfo.InvariantCulture));
+        if (preset.EventTimes is { Count: > 0 } && config.MiniGameDefinitions is not null)
+        {
+            foreach (var et in preset.EventTimes)
+            {
+                var def = config.MiniGameDefinitions.FirstOrDefault(m =>
+                    string.Equals(m.Type.ToString(), et.Type, StringComparison.OrdinalIgnoreCase)
+                    && m.GameLevel == et.GameLevel);
+                if (def is null)
+                {
+                    continue;
+                }
+
+                var oldText = FormatEventTime(def.IsActive, (int)def.EnterDuration.TotalSeconds, (int)def.GameDuration.TotalSeconds, (int)def.ExitDuration.TotalSeconds);
+                var newText = FormatEventTime(et.IsActive, et.EnterDurationSeconds, et.GameDurationSeconds, et.ExitDurationSeconds);
+                if (!string.Equals(oldText, newText, StringComparison.Ordinal))
+                {
+                    var key = $"event.{et.Type}.{et.GameLevel}";
+                    rows.Add(new(key, $"Event {et.Type} Lv.{et.GameLevel}", $"Sự kiện {et.Type} cấp {et.GameLevel}", oldText, newText));
+                }
+            }
+        }
+
         return rows;
     }
+
+    private static string FormatEventTime(bool isActive, int enterSec, int gameSec, int exitSec)
+        => $"{(isActive ? "on" : "off")} (enter {enterSec}s / play {gameSec}s / exit {exitSec}s)";
 
     /// <summary>Validates season, keys, and strict bounds before mutating <paramref name="config"/>; refuses the whole preset on any violation.</summary>
     public static HubPresetApplyResult ValidateAndApplyPresetToConfiguration(
@@ -417,6 +690,60 @@ public sealed partial class HubBrainSyncClient
             config.MaximumItemOptionLevelDrop = maxOptApplied.Value;
         }
 
+        List<HubPresetEventTimeEntry>? eventTimesOld = null;
+        List<HubPresetEventTimeEntry>? eventTimesApplied = null;
+        if (preset.EventTimes is { Count: > 0 })
+        {
+            foreach (var et in preset.EventTimes)
+            {
+                if (et.EnterDurationSeconds is < 0 or > 86400
+                    || et.GameDurationSeconds is < 0 or > 86400
+                    || et.ExitDurationSeconds is < 0 or > 86400)
+                {
+                    return new HubPresetApplyResult(
+                        false,
+                        "out_of_bounds",
+                        $"Event timing for '{et.Type} Lv.{et.GameLevel}' is out of allowed range (0-86400s).",
+                        $"Thời gian sự kiện '{et.Type} cấp {et.GameLevel}' nằm ngoài giới hạn cho phép (0-86400 giây).");
+                }
+            }
+
+            if (config.MiniGameDefinitions is not null)
+            {
+                eventTimesOld = [];
+                eventTimesApplied = [];
+                foreach (var et in preset.EventTimes)
+                {
+                    var def = config.MiniGameDefinitions.FirstOrDefault(m =>
+                        string.Equals(m.Type.ToString(), et.Type, StringComparison.OrdinalIgnoreCase)
+                        && m.GameLevel == et.GameLevel);
+                    if (def is null)
+                    {
+                        continue;
+                    }
+
+                    eventTimesOld.Add(new HubPresetEventTimeEntry(
+                        def.Type.ToString(),
+                        def.GameLevel,
+                        def.IsActive,
+                        (int)def.EnterDuration.TotalSeconds,
+                        (int)def.GameDuration.TotalSeconds,
+                        (int)def.ExitDuration.TotalSeconds));
+                    def.IsActive = et.IsActive;
+                    def.EnterDuration = TimeSpan.FromSeconds(et.EnterDurationSeconds);
+                    def.GameDuration = TimeSpan.FromSeconds(et.GameDurationSeconds);
+                    def.ExitDuration = TimeSpan.FromSeconds(et.ExitDurationSeconds);
+                    eventTimesApplied.Add(new HubPresetEventTimeEntry(
+                        def.Type.ToString(),
+                        def.GameLevel,
+                        def.IsActive,
+                        (int)def.EnterDuration.TotalSeconds,
+                        (int)def.GameDuration.TotalSeconds,
+                        (int)def.ExitDuration.TotalSeconds));
+                }
+            }
+        }
+
         var snapshot = new HubPresetRollbackSnapshot
         {
             PresetSlug = preset.Slug,
@@ -445,6 +772,8 @@ public sealed partial class HubBrainSyncClient
             MoneyDropDurationApplied = moneyDurApplied,
             MaximumItemOptionLevelDropOld = maxOptOld,
             MaximumItemOptionLevelDropApplied = maxOptApplied,
+            EventTimesOld = eventTimesOld,
+            EventTimesApplied = eventTimesApplied,
         };
 
         return new HubPresetApplyResult(
@@ -475,7 +804,9 @@ public sealed partial class HubBrainSyncClient
             Realm = next.Realm,
             TitleEn = next.TitleEn,
             TitleVi = next.TitleVi,
-            ExperienceRateOld = existing.ExperienceRateOld ?? next.ExperienceRateOld,
+            ExperienceRateOld = existing.ExperienceRateApplied is { } prevExpApp && next.ExperienceRateOld is { } nextExpOld && Math.Abs(prevExpApp - nextExpOld) >= 0.0001f
+                ? nextExpOld
+                : existing.ExperienceRateOld ?? next.ExperienceRateOld,
             ExperienceRateApplied = next.ExperienceRateApplied ?? existing.ExperienceRateApplied,
             MasterExperienceRateOld = existing.MasterExperienceRateOld ?? next.MasterExperienceRateOld,
             MasterExperienceRateApplied = next.MasterExperienceRateApplied ?? existing.MasterExperienceRateApplied,
@@ -497,6 +828,8 @@ public sealed partial class HubBrainSyncClient
             MoneyDropDurationApplied = next.MoneyDropDurationApplied ?? existing.MoneyDropDurationApplied,
             MaximumItemOptionLevelDropOld = existing.MaximumItemOptionLevelDropOld ?? next.MaximumItemOptionLevelDropOld,
             MaximumItemOptionLevelDropApplied = next.MaximumItemOptionLevelDropApplied ?? existing.MaximumItemOptionLevelDropApplied,
+            EventTimesOld = existing.EventTimesOld ?? next.EventTimesOld,
+            EventTimesApplied = next.EventTimesApplied ?? existing.EventTimesApplied,
         };
     }
 
@@ -578,6 +911,39 @@ public sealed partial class HubBrainSyncClient
             else { skipped.Add("drops.maximum_item_option_level_drop"); }
         }
 
+        if (snapshot.EventTimesOld is { Count: > 0 } oldEvents && snapshot.EventTimesApplied is { Count: > 0 } appEvents && config.MiniGameDefinitions is not null)
+        {
+            foreach (var oldEt in oldEvents)
+            {
+                var appEt = appEvents.FirstOrDefault(a =>
+                    string.Equals(a.Type, oldEt.Type, StringComparison.OrdinalIgnoreCase) && a.GameLevel == oldEt.GameLevel);
+                var def = config.MiniGameDefinitions.FirstOrDefault(m =>
+                    string.Equals(m.Type.ToString(), oldEt.Type, StringComparison.OrdinalIgnoreCase) && m.GameLevel == oldEt.GameLevel);
+                if (appEt is null || def is null)
+                {
+                    continue;
+                }
+
+                var key = $"event.{oldEt.Type}.{oldEt.GameLevel}";
+                var matchesApplied = def.IsActive == appEt.IsActive
+                    && (int)def.EnterDuration.TotalSeconds == appEt.EnterDurationSeconds
+                    && (int)def.GameDuration.TotalSeconds == appEt.GameDurationSeconds
+                    && (int)def.ExitDuration.TotalSeconds == appEt.ExitDurationSeconds;
+                if (matchesApplied)
+                {
+                    def.IsActive = oldEt.IsActive;
+                    def.EnterDuration = TimeSpan.FromSeconds(oldEt.EnterDurationSeconds);
+                    def.GameDuration = TimeSpan.FromSeconds(oldEt.GameDurationSeconds);
+                    def.ExitDuration = TimeSpan.FromSeconds(oldEt.ExitDurationSeconds);
+                    restored.Add(key);
+                }
+                else
+                {
+                    skipped.Add(key);
+                }
+            }
+        }
+
         if (skipped.Count > 0)
         {
             var skippedEn = string.Join(", ", skipped.Select(k => GetSettingDisplayName(k).En));
@@ -606,7 +972,9 @@ public sealed partial class HubBrainSyncClient
         ArgumentNullException.ThrowIfNull(snapshot);
         Directory.CreateDirectory(directoryPath);
         var path = GetRollbackFilePath(directoryPath, snapshot.Realm);
-        File.WriteAllText(path, JsonSerializer.Serialize(snapshot));
+        var tempPath = $"{path}.tmp";
+        File.WriteAllText(tempPath, JsonSerializer.Serialize(snapshot));
+        File.Move(tempPath, path, overwrite: true);
     }
 
     public static HubPresetRollbackSnapshot? LoadRollbackSnapshot(string directoryPath, string realmKey)
@@ -712,6 +1080,20 @@ public sealed partial class HubBrainSyncClient
             ["drops.should_drop_money"] = config.ShouldDropMoney,
         };
 
+        var eventTimes = config.MiniGameDefinitions is null
+            ? []
+            : config.MiniGameDefinitions
+                .OrderBy(m => m.Type.ToString(), StringComparer.OrdinalIgnoreCase)
+                .ThenBy(m => m.GameLevel)
+                .Select(m => new HubPresetEventTimeEntry(
+                    m.Type.ToString(),
+                    m.GameLevel,
+                    m.IsActive,
+                    (int)m.EnterDuration.TotalSeconds,
+                    (int)m.GameDuration.TotalSeconds,
+                    (int)m.ExitDuration.TotalSeconds))
+                .ToList();
+
         return new HubPresetEntry(
             PresetId: $"custom:{normalizedRealm}:{slug}",
             Slug: slug,
@@ -722,7 +1104,8 @@ public sealed partial class HubBrainSyncClient
             Realm: normalizedRealm,
             NumericPatch: numeric,
             BoolPatch: bools,
-            UnknownOrInvalidKeys: []);
+            UnknownOrInvalidKeys: [],
+            EventTimes: eventTimes);
     }
 
     public static string GetCustomTemplatesFilePath(string directoryPath, string realmKey)

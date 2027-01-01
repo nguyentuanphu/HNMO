@@ -34,6 +34,8 @@ public sealed class LuckyNumberPlugIn :
 
     private (LuckyNumberConfiguration Config, LuckyNumberEngine Engine)? _engine;
     private DateTime _lastDrawCheckUtc = DateTime.MinValue;
+    private readonly System.Threading.Lock _pendingLoginsLock = new();
+    private readonly List<Task> _pendingLogins = [];
 
     /// <inheritdoc />
     public LuckyNumberConfiguration? Configuration { get; set; }
@@ -196,17 +198,50 @@ public sealed class LuckyNumberPlugIn :
         PayAndAnnounceAsync(gameContext.PersistenceContextProvider, gameContext.Configuration, EventChannels.Running(gameContext), engine, outcome);
 
     /// <inheritdoc />
-    public async ValueTask PlayerStateChangedAsync(Player player, State previousState, State currentState)
+    public ValueTask PlayerStateChangedAsync(Player player, State previousState, State currentState)
     {
-        if (currentState == PlayerState.EnteredWorld && player.SelectedCharacter is not null)
+        if (currentState != PlayerState.EnteredWorld || previousState != PlayerState.CharacterSelection || player.SelectedCharacter is null)
         {
-            await AccountRecordCommitter.FinishOpenAsync(
-                player,
-                OperationKind,
-                async (operationId, detail) => (await this.WriteRecordAsync(player, operationId, detail).ConfigureAwait(false)).ChangedPlayer,
-                this.GetEngine().Forget).ConfigureAwait(false);
-            await this.SendStateAsync(player, requested: false).ConfigureAwait(false);
+            return ValueTask.CompletedTask;
         }
+
+        var pendingTask = DetachedTask.Run(async () =>
+        {
+            try
+            {
+                await AccountRecordCommitter.FinishOpenAsync(
+                    player,
+                    OperationKind,
+                    async (operationId, detail) => (await this.WriteRecordAsync(player, operationId, detail).ConfigureAwait(false)).ChangedPlayer,
+                    this.GetEngine().Forget).ConfigureAwait(false);
+                await this.SendStateAsync(player, requested: false).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                player.Logger.LogWarning(ex, "Lucky number: finishing open records of {Player} failed.", player);
+            }
+        });
+        lock (this._pendingLoginsLock)
+        {
+            this._pendingLogins.RemoveAll(static task => task.IsCompleted);
+            this._pendingLogins.Add(pendingTask);
+        }
+
+        return ValueTask.CompletedTask;
+    }
+
+    /// <summary>Waits for any detached login record-completion tasks scheduled by this plug-in.</summary>
+    /// <returns>A task that completes when all pending login tasks finish.</returns>
+    internal Task WaitForPendingLoginsAsync()
+    {
+        Task[] snapshot;
+        lock (this._pendingLoginsLock)
+        {
+            snapshot = [.. this._pendingLogins];
+            this._pendingLogins.RemoveAll(static task => task.IsCompleted);
+        }
+
+        return snapshot.Length == 0 ? Task.CompletedTask : Task.WhenAll(snapshot);
     }
 
     /// <summary>Sends the player's current lucky number state via <c>F5 35</c>.</summary>

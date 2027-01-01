@@ -74,7 +74,7 @@ test('the reconnect tries wait longer each time (up to 16 s), resume with a tick
   let resumed = null;
   let cancelled = false;
   let clock = 0; // the fake sleep and now() share one clock
-  const run = (driver) => new Reconnector({ show: () => {}, now: () => clock, sleep: async (ms) => { waits.push(ms); clock += ms; }, cancelled: () => { cancelled = true; }, resume: (p, t) => { resumed = { p, t }; }, ...driver });
+  const run = (driver) => new Reconnector({ show: () => {}, now: () => clock, rand: () => 0.5, sleep: async (ms) => { waits.push(ms); clock += ms; }, cancelled: () => { cancelled = true; }, resume: (p, t) => { resumed = { p, t }; }, ...driver });
   // The server comes back at the third try.
   await run({ probe: async () => { if (++probes < 3) throw new Error('down'); }, ticket: async () => ({ ticket: 't', loginName: 'test2' }) }).run(plan);
   assert.equal(probes, 3);
@@ -108,6 +108,7 @@ function fakeRun(driver = {}) {
   const run = new Reconnector({
     show: (step, n) => log.shown.push(`${step}:${n}`),
     now: () => log.clock,
+    rand: () => 0.5,
     sleep: async (ms) => { log.clock += ms; },
     probe: async () => { log.probes++; },
     ticket: async () => { log.tickets++; return { ticket: 't', loginName: 'test2' }; },

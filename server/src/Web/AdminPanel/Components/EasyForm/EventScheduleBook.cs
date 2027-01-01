@@ -316,6 +316,7 @@ public sealed class EventScheduleBook(IPersistenceContextProvider persistence, G
                 Minutes = () => (int)Math.Round(settings.TaskDuration.TotalMinutes),
                 SetMinutes = minutes => settings.TaskDuration = TimeSpan.FromMinutes(minutes),
                 FindTheGm = settings as FindTheGmConfiguration,
+                InvasionMobs = isFindGm ? null : settings.Mobs,
                 ExtraPrize = HideExtraPrizes ? null : settings.ExtraPrize,
                 HasWinnerChoice = false,
                 FixedRecipient = isFindGm ? ExtraPrizeFixedRecipient.Winner : ExtraPrizeFixedRecipient.BossKiller,

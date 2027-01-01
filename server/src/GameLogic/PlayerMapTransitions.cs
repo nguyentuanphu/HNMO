@@ -63,6 +63,7 @@ internal sealed class PlayerMapTransitions
             return;
         }
 
+        var initialMap = player.CurrentMap;
         player.IsTeleporting = true;
         try
         {
@@ -78,21 +79,26 @@ internal sealed class PlayerMapTransitions
             await player.ForEachWorldObserverAsync<IShowSkillAnimationPlugIn>(p => p.ShowSkillAnimationAsync(player, player, teleportSkill, true), true).ConfigureAwait(false);
 
             await Task.Delay(300).ConfigureAwait(false);
+            if (!player.IsAlive || !ReferenceEquals(player.CurrentMap, initialMap) || !player.IsTeleporting)
+            {
+                return;
+            }
 
             await player.ForEachWorldObserverAsync<IObjectsOutOfScopePlugIn>(p => p.ObjectsOutOfScopeAsync(player.GetAsEnumerable()), false).ConfigureAwait(false);
 
             await Task.Delay(1500).ConfigureAwait(false);
-
-            if (player.IsAlive)
+            if (!player.IsAlive || !ReferenceEquals(player.CurrentMap, initialMap) || !player.IsTeleporting)
             {
-                await player.InvokeViewPlugInAsync<ITeleportPlugIn>(p => p.ShowTeleportedAsync(target)).ConfigureAwait(false);
+                return;
+            }
 
-                // We need to restore the previous position to make the Moving on the map data structure work correctly.
-                player.Position = previous;
-                if (player.CurrentMap is { } map)
-                {
-                    await this._movement.MoveOnMapAsync(map, target, MoveType.Teleport).ConfigureAwait(false);
-                }
+            await player.InvokeViewPlugInAsync<ITeleportPlugIn>(p => p.ShowTeleportedAsync(target)).ConfigureAwait(false);
+
+            // We need to restore the previous position to make the Moving on the map data structure work correctly.
+            player.Position = previous;
+            if (player.CurrentMap is { } map && ReferenceEquals(map, initialMap))
+            {
+                await this._movement.MoveOnMapAsync(map, target, MoveType.Teleport).ConfigureAwait(false);
             }
         }
         catch (Exception e)
@@ -240,8 +246,8 @@ internal sealed class PlayerMapTransitions
             await respawnPlugIn.RespawnAsync().ConfigureAwait(false);
             player.ForgetDialogOfPreviousMap();
             player.RestoreHealthIfNoneIsLeft();
-            await player.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
             await this.EndDialogOfPreviousMapAsync().ConfigureAwait(false);
+            await player.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
             player.IsAlive = true;
             await this.TryAddToMapAsync(map).ConfigureAwait(false);
         }
@@ -298,8 +304,8 @@ internal sealed class PlayerMapTransitions
         }
 
         player.RestoreHealthIfNoneIsLeft();
-        await player.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
         await this.EndDialogOfPreviousMapAsync().ConfigureAwait(false);
+        await player.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
         player.IsAlive = true;
 
         if (player.CurrentMiniGame?.GetEntrySpawnPosition(player) is { } spawnPosition)
@@ -537,7 +543,7 @@ internal sealed class PlayerMapTransitions
     {
         try
         {
-            await TemporaryStorageReturner.EndDialogAsync(this._player).ConfigureAwait(false);
+            await this._player.RunPersistenceExclusiveAsync(() => TemporaryStorageReturner.EndDialogAsync(this._player)).ConfigureAwait(false);
         }
         catch (Exception ex)
         {

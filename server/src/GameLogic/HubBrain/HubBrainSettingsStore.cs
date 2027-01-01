@@ -123,6 +123,7 @@ public static class HubBrainSettingsStore
         {
             File.WriteAllText(tempPath, JsonSerializer.Serialize(normalized, JsonOptions));
             File.Move(tempPath, fullPath, overwrite: true);
+            HolidayRuntimeState.NotifySettingsChanged();
         }
         finally
         {

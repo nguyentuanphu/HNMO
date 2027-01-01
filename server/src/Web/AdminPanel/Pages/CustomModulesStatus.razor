@@ -1,10 +1,14 @@
 @page "/custom-modules-status"
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
+@using HNMO.GameLogic.CustomModules
+@using HNMO.Interfaces
 @using HNMO.Web.AdminPanel.Auth
 @using HNMO.Web.AdminPanel.Components
 @using HNMO.Web.AdminPanel.Services
 @using Microsoft.AspNetCore.Authorization
+@using Microsoft.Extensions.DependencyInjection
+@inject IServiceProvider ServiceProvider
 
 <AdminPageTitle>@L("Custom Modules Studio Status", "Trạng thái Studio Module Tùy chỉnh")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Custom Modules Status", "Trạng thái Module Tùy chỉnh")" />
@@ -21,7 +25,7 @@
     <a class="btn btn-primary btn-sm"
        id="open-custom-modules-studio-btn"
        title="@L("Open Custom Modules Studio on hnmo.au", "Mở Studio Module Tùy chỉnh trên hnmo.au")"
-       href="https://hnmo.au/studio/customs"
+       href="https://hnmo.au/studio/custom"
        target="_blank"
        rel="noopener noreferrer">
         @L("Open Custom Modules Studio (on Hub)", "Mở Studio Module Tùy chỉnh (trên Hub)")
@@ -40,13 +44,35 @@
     </ul>
 </PageHelp>
 
-<ReferralProgressCard HubEnabled="@this.HubEnabled"
-                      StageIndex="@this.ReferralStageIndex"
-                      ActiveDays="2"
-                      RequiredDays="3"
-                      UptimeHours="16"
-                      RequiredHours="24"
-                      RemainingHours="8" />
+@if (this.HubEnabled == false || this.HasReferralProgress)
+{
+    <ReferralProgressCard HubEnabled="@this.EffectiveHubEnabled"
+                          StageIndex="@this.ReferralStageIndex"
+                          ActiveDays="@this.ActiveDays"
+                          RequiredDays="@this.RequiredDays"
+                          UptimeHours="@this.UptimeHours"
+                          RequiredHours="@this.RequiredHours"
+                          RemainingHours="@this.RemainingHours" />
+}
+
+<div class="d-flex align-items-center gap-2 flex-wrap mb-3" id="custom-modules-season-tabs" role="group" aria-label="@L("Season", "Season")">
+    @foreach (var season in AllSeasons)
+    {
+        var activePack = this.PackStore?.GetActivePack(season.Key);
+        var isSelected = string.Equals(this.RealmKey, season.Key, StringComparison.OrdinalIgnoreCase);
+        <button type="button"
+                class="btn btn-sm @(isSelected ? "btn-primary" : "btn-outline-secondary")"
+                data-season-key="@season.Key"
+                title="@L($"Show the modules of {season.Label}", $"Xem các module của {season.Label}")"
+                @onclick="() => this.RealmKey = season.Key">
+            @season.Label
+            @if (activePack is not null)
+            {
+                <span class="badge text-bg-success ms-1">@L("Loaded", "Đã tải")</span>
+            }
+        </button>
+    }
+</div>
 
 <div class="row g-3 mb-3" id="custom-modules-status-grid">
     @foreach (var mod in this.Modules)
@@ -58,7 +84,8 @@
                         <strong>@L(mod.TitleEn, mod.TitleVi)</strong>
                         <span class="badge @GetBadgeClass(mod.State)">@GetStateLabel(mod.State)</span>
                     </div>
-                    <p class="small text-muted flex-grow-1 mb-2">@L(mod.SummaryEn, mod.SummaryVi)</p>
+                    <p class="small text-muted mb-1">@L(mod.SummaryEn, mod.SummaryVi)</p>
+                    <p class="small text-body-secondary flex-grow-1 mb-2"><strong>@L("In-game:", "Trong game:")</strong> @L(mod.GamePlaceEn, mod.GamePlaceVi)</p>
                     <div class="d-flex gap-2 flex-wrap">
                         <a class="btn btn-sm btn-outline-primary" href="@mod.Route" title="@L("Open module settings page", "Mở trang cấu hình module")">@L("Open Module", "Mở trang")</a>
                         <a class="btn btn-sm btn-outline-secondary" href="/admin-guide" title="@L("Open Admin Guide", "Mở Hướng dẫn Admin")">@L("Guide", "Hướng dẫn")</a>
@@ -68,25 +95,204 @@
         </div>
     }
 </div>
+<div class="alert alert-secondary mt-3 small" id="custom-modules-waiting-hub">
+    @if (this.PackStore?.GetActivePack(this.RealmKey) is not null)
+    {
+        @L(
+            $"Signed Custom Modules pack loaded for this season ({this.CurrentSeasonLabel}).",
+            $"Đã tải gói Module Tùy chỉnh đã ký cho season này ({this.CurrentSeasonLabel}).")
+    }
+    else
+    {
+        @L("Waiting for the Hub (hnmo.au) to go live for remote pack sync.", "Đang chờ Hub (hnmo.au) mở kết nối live để đồng bộ gói từ xa.")
+    }
+</div>
+
+<h2 class="h5 mt-4 mb-2">@L("Host Game Feature Pages", "Trang Tính năng Game của Server")</h2>
+<div class="row g-3 mb-3" id="host-custom-features-grid">
+    @foreach (var feat in this.HostFeaturePages)
+    {
+        <div class="col-md-6 col-xl-3" data-host-feature-route="@feat.Route">
+            <div class="card h-100">
+                <div class="card-body d-flex flex-column">
+                    <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                        <strong>@L(feat.TitleEn, feat.TitleVi)</strong>
+                        <span class="badge text-bg-info">@L("Host Setting", "Cài đặt riêng")</span>
+                    </div>
+                    <p class="small text-muted flex-grow-1 mb-2">@L(feat.SummaryEn, feat.SummaryVi)</p>
+                    <div class="d-flex gap-2 flex-wrap">
+                        <a class="btn btn-sm btn-outline-primary" href="@feat.Route">@L("Open Settings", "Mở cài đặt")</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+<section class="card mb-3" id="row111-invasion-weather-card">
+    <div class="card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <strong>@L("Own Boss Invasion & Festival Weather (4 Seasons)", "Boss Xâm lăng & Thời tiết Lễ hội (4 Mùa)")</strong>
+        <span class="badge text-bg-secondary">@L("Off by default", "Mặc định tắt")</span>
+    </div>
+    <div class="card-body">
+        <p class="small text-muted mb-2">
+            @L("Reads verified custom packs across Season 6.3, Season 9, Arena, and Classic 0.97d. Stays off unless enabled by a signed pack.",
+               "Đọc gói tùy chỉnh đã xác minh cho Season 6.3, Season 9, Arena và Classic 0.97d. Mặc định tắt cho tới khi có gói đã ký bật lên.")
+        </p>
+        <div class="table-responsive">
+            <table class="table table-sm mb-0" id="row111-season-status-table">
+                <thead>
+                    <tr>
+                        <th>@L("Season", "Mùa")</th>
+                        <th>@L("Boss Invasion", "Boss Xâm lăng")</th>
+                        <th>@L("Festival Weather", "Thời tiết Lễ hội")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in this.GetSeasonStatuses())
+                    {
+                        <tr data-row111-season="@row.SeasonKey">
+                            <td>@L(row.LabelEn, row.LabelVi)</td>
+                            <td>
+                                <span class="badge @(row.InvasionOn ? "text-bg-success" : "text-bg-secondary")">
+                                    @(row.InvasionOn ? L($"Active ({row.InvasionCount})", $"Đang bật ({row.InvasionCount})") : L("Off", "Tắt"))
+                                </span>
+                            </td>
+                            <td>
+                                <span class="badge @(row.WeatherOn ? "text-bg-success" : "text-bg-secondary")">
+                                    @(row.WeatherOn ? L($"Active ({row.WeatherCount})", $"Đang bật ({row.WeatherCount})") : L("Off", "Tắt"))
+                                </span>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
 
 @code {
-    /// <summary>Gets or sets whether Hub integration is enabled.</summary>
+    /// <summary>Gets or sets whether Hub integration is enabled (when omitted, read from signed host Hub state).</summary>
     [Parameter]
-    public bool HubEnabled { get; set; }
+    public bool? HubEnabled { get; set; }
 
     /// <summary>Gets or sets the referral stage index.</summary>
     [Parameter]
-    public int ReferralStageIndex { get; set; } = 2;
+    public int ReferralStageIndex { get; set; }
 
-    private sealed record ModuleCard(string Route, string TitleEn, string TitleVi, string SummaryEn, string SummaryVi, string State);
+    /// <summary>Gets or sets the measured active days toward the Referral Time-Gate.</summary>
+    [Parameter]
+    public int ActiveDays { get; set; }
+
+    /// <summary>Gets or sets the required active days for the Referral Time-Gate.</summary>
+    [Parameter]
+    public int RequiredDays { get; set; } = 3;
+
+    /// <summary>Gets or sets the measured uptime hours toward the Referral Time-Gate.</summary>
+    [Parameter]
+    public int UptimeHours { get; set; }
+
+    /// <summary>Gets or sets the required uptime hours for the Referral Time-Gate.</summary>
+    [Parameter]
+    public int RequiredHours { get; set; } = 24;
+
+    /// <summary>Gets or sets the remaining hours for the Referral Time-Gate.</summary>
+    [Parameter]
+    public int RemainingHours { get; set; } = 24;
+
+    /// <summary>Gets or sets the target realm key (<see cref="HnmoSeasonInstance.SeasonSix"/>, <see cref="HnmoSeasonInstance.SeasonNine"/>, <see cref="HnmoSeasonInstance.Arena"/>, <see cref="HnmoSeasonInstance.Classic"/>).</summary>
+    [Parameter]
+    public string RealmKey { get; set; } = HnmoSeasonInstance.Current;
+
+    private sealed record SeasonInvasionWeatherStatus(string SeasonKey, string LabelEn, string LabelVi, bool InvasionOn, int InvasionCount, bool WeatherOn, int WeatherCount);
+
+    private static readonly (string Key, string Label)[] AllSeasons =
+    [
+        (HnmoSeasonInstance.SeasonSix, "Season 6.3"),
+        (HnmoSeasonInstance.SeasonNine, "Season 9"),
+        (HnmoSeasonInstance.Arena, "Arena"),
+        (HnmoSeasonInstance.Classic, "Classic 0.97d"),
+    ];
+
+    private static readonly (string Key, string LabelEn, string LabelVi)[] SupportedSeasons =
+    [
+        ("s6", "Season 6.3", "Season 6.3"),
+        ("s9", "Season 9", "Season 9"),
+        ("arena", "Arena", "Arena"),
+        ("classic", "Classic 0.97d", "Classic 0.97d"),
+    ];
+
+    private bool _policyHubEnabled;
+
+    private IReadOnlyList<SeasonInvasionWeatherStatus> GetSeasonStatuses()
+    {
+        var store = this.PackStore ?? CustomModulesPackStore.SharedDefault;
+        var rows = new List<SeasonInvasionWeatherStatus>(SupportedSeasons.Length);
+        foreach (var (key, labelEn, labelVi) in SupportedSeasons)
+        {
+            var pack = store.GetActivePack(key);
+            var invasionOn = store.IsModuleActive(key, CustomInvasionRuntime.ModuleSwitchKey);
+            var weatherOn = store.IsModuleActive(key, FestivalWeatherRuntime.ModuleSwitchKey);
+            rows.Add(new SeasonInvasionWeatherStatus(
+                key,
+                labelEn,
+                labelVi,
+                invasionOn,
+                invasionOn && pack is not null ? pack.InvasionsConfig.Count : 0,
+                weatherOn,
+                weatherOn && pack is not null ? pack.WeatherConfig.Count : 0));
+        }
+
+        return rows;
+    }
+
+    private bool EffectiveHubEnabled => this.HubEnabled ?? (this._policyHubEnabled || this.PackStore?.GetActivePack(this.RealmKey) is not null);
+
+    private bool HasReferralProgress => this.ReferralStageIndex > 0 || this.ActiveDays > 0 || this.UptimeHours > 0;
+
+    private string CurrentSeasonLabel => AllSeasons.FirstOrDefault(s => string.Equals(s.Key, this.RealmKey, StringComparison.OrdinalIgnoreCase)).Label ?? this.RealmKey;
+
+    private CustomModulesPackStore? PackStore => this.ServiceProvider.GetService<CustomModulesPackStore>();
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        if (this.HubEnabled is null)
+        {
+            this._policyHubEnabled = this.ServiceProvider.GetService<HNMO.Web.AdminPanel.Services.IHostHubLinkService>()?.GetOfflineStatus().IsLinked == true;
+        }
+    }
+
+    private string CardState(string moduleKey, string enabledDefault = "active")
+    {
+        if (this.PackStore is { } store && store.GetActivePack(this.RealmKey) is not null)
+        {
+            return store.IsModuleActive(this.RealmKey, moduleKey) ? "active" : "locked";
+        }
+
+        return this.EffectiveHubEnabled ? enabledDefault : "locked";
+    }
+
+    private sealed record ModuleCard(string Route, string TitleEn, string TitleVi, string SummaryEn, string SummaryVi, string GamePlaceEn, string GamePlaceVi, string State);
+
+    private sealed record HostFeatureCard(string Route, string TitleEn, string TitleVi, string SummaryEn, string SummaryVi);
 
     private IReadOnlyList<ModuleCard> Modules =>
     [
-        new("/custom-ranks", "Custom Ranks & Titles", "Danh hiệu tùy chỉnh", "EN/VI nameplate titles and PvM bonuses.", "Danh hiệu hiển thị và chỉ số PvM.", this.HubEnabled ? "active" : "locked"),
-        new("/talismans", "Talismans & Figurines", "Bùa & Tượng cộng chỉ số", "Passive inventory talismans and stat caps.", "Bùa thụ động trong hành trang và giới hạn.", this.HubEnabled ? "active" : "locked"),
-        new("/mounts", "Mount Chain (Shift+U)", "Chuỗi thú cưỡi (Shift+U)", "Golden Boss shards and Shift+U crafting.", "Mảnh Boss Hoàng Kim và ghép Shift+U.", this.HubEnabled ? "active" : "locked"),
-        new("/marriage", "Marriage System (/marry)", "Hệ thống Kết hôn (/marry)", "Devias ceremony, couple buffs, and warp.", "Nghi lễ Devias, buff cặp đôi và dịch chuyển.", this.HubEnabled ? "active" : "expired"),
-        new("/leftovers", "Combining Leftovers (Shift+O)", "Đổi đồ dư & Nâng hộp (Shift+O)", "Surplus item recycling into reward boxes.", "Ghép đồ dư thành hộp phần thưởng.", this.HubEnabled ? "active" : "locked"),
+        new("/custom-ranks", "Titles & Crest Glow", "Danh hiệu & Hào quang", "Signed EN/VI nameplate titles and crest glow from Hub pack.", "Danh hiệu hiển thị và hào quang từ gói Hub đã ký.", "Character nameplate & Custom Ranks panel (F5 48/49)", "Bảng tên nhân vật & Giao diện Danh hiệu (F5 48/49)", this.CardState("titles")),
+        new("/custom-modules-status", "Shader & Tint Reskin", "Đổi màu & Shader", "Signed client shader tint reskin slice from Hub pack.", "Gói đổi màu và shader client từ gói Hub đã ký.", "Client shader & tint reskin layer", "Lớp đổi màu & shader trong game", this.CardState("tints")),
+        new("/timetable", "Boss Invasion Builder", "Tạo Boss Xâm lăng", "Signed custom boss invasions and spawn schedules from Hub pack.", "Boss xâm lăng tùy chỉnh và lịch xuất hiện từ gói Hub đã ký.", "World Bosses & Invasions schedule", "Lịch Boss Thế giới & Xâm lăng", this.CardState("invasions")),
+        new("/timetable", "Map Weather Festival", "Thời tiết Lễ hội", "Signed seasonal map weather & festival atmosphere from Hub pack.", "Thời tiết lễ hội theo mùa trên bản đồ từ gói Hub đã ký.", "Map weather & festival effects", "Hiệu ứng thời tiết & lễ hội trên bản đồ", this.CardState("weather")),
+        new("/custom-ranks", "Rank Badges & Transform Rings", "Huy hiệu & Nhẫn Biến hình", "Signed PvM rank badges and transform rings from Hub pack.", "Huy hiệu PvM và nhẫn biến hình từ gói Hub đã ký.", "PvM rank badges & transform rings", "Huy hiệu PvM & nhẫn biến hình", this.CardState("ranks_and_rings")),
+    ];
+
+    private IReadOnlyList<HostFeatureCard> HostFeaturePages =>
+    [
+        new("/talismans", "Talismans & Figurines", "Bùa & Tượng cộng chỉ số", "Configured per host on its own Talismans page.", "Cấu hình riêng trên trang Bùa & Tượng."),
+        new("/mounts", "Mount Chain (Shift+U)", "Chuỗi thú cưỡi (Shift+U)", "Configured per host on its own Mount Chain page.", "Cấu hình riêng trên trang Chuỗi thú cưỡi."),
+        new("/marriage", "Marriage System (/marry)", "Hệ thống Kết hôn (/marry)", "Configured per host on its own Marriage page.", "Cấu hình riêng trên trang Kết hôn."),
+        new("/leftovers", "Combining Leftovers (Shift+O)", "Đổi đồ dư & Nâng hộp (Shift+O)", "Configured per host on its own Leftovers page.", "Cấu hình riêng trên trang Đổi đồ dư."),
     ];
 
     private static string GetBadgeClass(string state) => state switch

@@ -6,6 +6,7 @@ namespace HNMO.ClientLauncher.Core;
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Security.Cryptography;
@@ -46,6 +47,9 @@ public sealed class AutoIncidentReporter
 
     /// <summary>Hard HTTP timeout for non-blocking fire-and-forget reporting.</summary>
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromMilliseconds(4000);
+
+    /// <summary>Maximum time launcher shutdown/early-exit waits for background handoff spool uploads.</summary>
+    public static readonly TimeSpan StartupFlushWaitBudget = TimeSpan.FromSeconds(3);
 
     private static readonly string[] ForbiddenContextKeys =
     [
@@ -337,6 +341,280 @@ public sealed class AutoIncidentReporter
         catch (Exception)
         {
             return false;
+        }
+    }
+
+    /// <summary>Gets the client telemetry handoff spool directory for a log root.</summary>
+    public static string GetTelemetryHandoffDirectory(string? logDirectory = null)
+    {
+        var root = string.IsNullOrWhiteSpace(logDirectory)
+            ? ProblemReporter.GetDefaultClientLogDirectory()
+            : Path.GetFullPath(logDirectory);
+        return Path.Combine(root, "telemetry-handoff");
+    }
+
+    /// <summary>
+    /// Starts flushing spooled <c>telemetry-handoff/*.json</c> files on a background task using a dedicated
+    /// <see cref="HttpClient"/> and guarantees no exception escapes.
+    /// </summary>
+    /// <param name="logDirectory">Optional explicit client log directory (for tests).</param>
+    /// <returns>The background flush task.</returns>
+    public Task<int> StartHandoffSpoolFlush(string? logDirectory = null)
+    {
+        if (!this._enabled)
+        {
+            return Task.FromResult(0);
+        }
+
+        return Task.Run(async () =>
+        {
+            try
+            {
+                using var dedicatedHttp = new HttpClient { Timeout = this._timeout };
+                var dedicatedReporter = new AutoIncidentReporter(
+                    dedicatedHttp,
+                    this._installId,
+                    this._version,
+                    explicitSetting: true,
+                    endpointUrl: this._endpointUrl,
+                    timeout: this._timeout);
+                return await dedicatedReporter.FlushHandoffSpoolAsync(logDirectory).ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                return 0;
+            }
+        });
+    }
+
+    /// <summary>
+    /// Waits briefly for a background handoff flush task before launcher exit so early exits do not cut
+    /// off pending uploads while never holding up startup.
+    /// </summary>
+    /// <param name="flushTask">Task returned by <see cref="StartHandoffSpoolFlush"/>.</param>
+    /// <param name="maxWait">Maximum time to wait (defaults to <see cref="StartupFlushWaitBudget"/>).</param>
+    public static void WaitForHandoffFlushBestEffort(Task? flushTask, TimeSpan? maxWait = null)
+    {
+        if (flushTask is null || flushTask.IsCompleted)
+        {
+            return;
+        }
+
+        var budget = maxWait is { } wait && wait >= TimeSpan.Zero ? wait : StartupFlushWaitBudget;
+        try
+        {
+            flushTask.Wait(budget);
+        }
+        catch (Exception)
+        {
+        }
+    }
+
+    /// <summary>
+    /// Reads spooled <c>telemetry-handoff/*.json</c> files written by the native client, forwards
+    /// re-redacted incident payloads when reporting is enabled, and removes sent or invalid files.
+    /// </summary>
+    public async Task<int> FlushHandoffSpoolAsync(
+        string? logDirectory = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (!this._enabled)
+        {
+            return 0;
+        }
+
+        var sentCount = 0;
+        try
+        {
+            var candidateDirs = new List<string>();
+            if (!string.IsNullOrWhiteSpace(logDirectory))
+            {
+                candidateDirs.Add(GetTelemetryHandoffDirectory(logDirectory));
+            }
+            else
+            {
+                candidateDirs.Add(GetTelemetryHandoffDirectory(null));
+                candidateDirs.Add(GetTelemetryHandoffDirectory(AppContext.BaseDirectory));
+                candidateDirs.Add(GetTelemetryHandoffDirectory(Path.Combine(AppContext.BaseDirectory, "game")));
+            }
+
+            var seenDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            const int maxFilesPerStartup = 16;
+
+            foreach (var handoffDir in candidateDirs)
+            {
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    break;
+                }
+
+                if (!seenDirs.Add(handoffDir) || !Directory.Exists(handoffDir))
+                {
+                    continue;
+                }
+
+                IEnumerable<string> files;
+                try
+                {
+                    files = Directory.EnumerateFiles(handoffDir, "*.json", SearchOption.TopDirectoryOnly)
+                        .OrderBy(static p => p, StringComparer.OrdinalIgnoreCase)
+                        .Take(maxFilesPerStartup);
+                }
+                catch (Exception)
+                {
+                    continue;
+                }
+
+                foreach (var filePath in files)
+                {
+                    if (cancellationToken.IsCancellationRequested)
+                    {
+                        break;
+                    }
+
+                    try
+                    {
+                        var info = new FileInfo(filePath);
+                        if (!info.Exists || info.Length == 0 || info.Length > MaxPayloadBytes)
+                        {
+                            TryDeleteFile(filePath);
+                            continue;
+                        }
+
+                        var rawJson = await File.ReadAllTextAsync(filePath, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+                        if (!TryParseHandoffPayload(rawJson, out var category, out var severity, out var component, out var code, out var summary, out var context))
+                        {
+                            TryDeleteFile(filePath);
+                            continue;
+                        }
+
+                        if (await this.ReportAsync(category, severity, component, code, summary, context, cancellationToken).ConfigureAwait(false))
+                        {
+                            TryDeleteFile(filePath);
+                            sentCount++;
+                        }
+                    }
+                    catch (JsonException)
+                    {
+                        TryDeleteFile(filePath);
+                    }
+                    catch (Exception)
+                    {
+                    }
+                }
+            }
+        }
+        catch (Exception)
+        {
+        }
+
+        return sentCount;
+    }
+
+    private static bool TryParseHandoffPayload(
+        string rawJson,
+        out IncidentCategory category,
+        out string severity,
+        out string component,
+        out string code,
+        out string summary,
+        out Dictionary<string, object?> context)
+    {
+        category = IncidentCategory.Crash;
+        severity = "P1";
+        component = "desktop-client";
+        code = string.Empty;
+        summary = string.Empty;
+        context = new Dictionary<string, object?>(StringComparer.Ordinal);
+
+        using var doc = JsonDocument.Parse(rawJson);
+        if (doc.RootElement.ValueKind != JsonValueKind.Object)
+        {
+            return false;
+        }
+
+        var root = doc.RootElement;
+        var rawCategory = root.TryGetProperty("category", out var catProp) && catProp.ValueKind == JsonValueKind.String
+            ? catProp.GetString()
+            : null;
+        category = rawCategory switch
+        {
+            "crash" => IncidentCategory.Crash,
+            "network_protocol" => IncidentCategory.NetworkProtocol,
+            "gameplay_bug" => IncidentCategory.GameplayBug,
+            "security_anomaly" => IncidentCategory.SecurityAnomaly,
+            _ => IncidentCategory.Crash,
+        };
+
+        if (root.TryGetProperty("severity", out var sevProp) && sevProp.ValueKind == JsonValueKind.String &&
+            !string.IsNullOrWhiteSpace(sevProp.GetString()))
+        {
+            severity = sevProp.GetString()!.Trim();
+        }
+
+        if (root.TryGetProperty("component", out var compProp) && compProp.ValueKind == JsonValueKind.String &&
+            !string.IsNullOrWhiteSpace(compProp.GetString()))
+        {
+            component = compProp.GetString()!.Trim();
+        }
+
+        code = root.TryGetProperty("code", out var codeProp) && codeProp.ValueKind == JsonValueKind.String
+            ? codeProp.GetString()?.Trim() ?? string.Empty
+            : string.Empty;
+        summary = root.TryGetProperty("summaryRedacted", out var sumProp) && sumProp.ValueKind == JsonValueKind.String
+            ? sumProp.GetString() ?? string.Empty
+            : string.Empty;
+
+        if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(summary))
+        {
+            return false;
+        }
+
+        if (root.TryGetProperty("season", out var seasonProp) && seasonProp.ValueKind == JsonValueKind.String &&
+            !string.IsNullOrWhiteSpace(seasonProp.GetString()))
+        {
+            context["season"] = seasonProp.GetString()!.Trim();
+        }
+
+        if (root.TryGetProperty("platform", out var platProp) && platProp.ValueKind == JsonValueKind.String &&
+            !string.IsNullOrWhiteSpace(platProp.GetString()))
+        {
+            context["platform"] = platProp.GetString()!.Trim();
+        }
+
+        if (root.TryGetProperty("contextRedacted", out var ctxProp) && ctxProp.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var prop in ctxProp.EnumerateObject())
+            {
+                context[prop.Name] = prop.Value.ValueKind switch
+                {
+                    JsonValueKind.String => prop.Value.GetString(),
+                    JsonValueKind.Number when prop.Value.TryGetInt64(out var l) => l,
+                    JsonValueKind.Number => prop.Value.GetDouble(),
+                    JsonValueKind.True => true,
+                    JsonValueKind.False => false,
+                    _ => prop.Value.ToString(),
+                };
+            }
+        }
+
+        return true;
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
         }
     }
 

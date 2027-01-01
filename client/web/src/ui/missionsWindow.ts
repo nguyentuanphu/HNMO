@@ -30,6 +30,13 @@ export interface MissionBoard {
   milestones: { enabled: boolean; coinType: CoinType; levels: { level: number; coins: number }[]; coinsPerReset: number };
   invite: { enabled: boolean; code?: string; invitedBy?: string; rewarded: boolean; requiredLevel: number; inviterCoins: number; invitedCoins: number; coinType: CoinType };
   event?: { type: string; result?: string; ids?: string[]; coins?: number; text?: string };
+  engagement?: {
+    dailyQuestsEnabled: boolean;
+    weeklyRankingsEnabled: boolean;
+    seasonKey: string;
+    quests?: { id: string; titleEn: string; titleVi: string; current: number; target: number; completed: boolean; pointsReward: number }[];
+    milestones: { id: string; tier: number; points: number; requiredPoints: number; claimed: boolean; claimable: boolean; titleEn: string; titleVi: string }[];
+  };
 }
 
 export interface MissionsWindowOptions {
@@ -209,12 +216,13 @@ export class MissionsWindow {
         break;
       case 'claim': {
         const m = mission(event.ids?.[0]);
-        const name = m ? this.title(m) : '';
+        const eng = !m ? board.engagement?.milestones.find((t) => t.id === event.ids?.[0]) : undefined;
+        const name = m ? this.title(m) : (eng ? ((currentLanguage() === 'vi' ? eng.titleVi : eng.titleEn) || eng.titleEn) : '');
         if (event.result === 'Ok') say(tr('Reward of "%s" received.', name));
         else if (event.result === 'BagFull') say(tr('Your bag is full: make room, then claim "%s" again. It stays claimable.', name));
         else if (event.result === 'ZenFull') say(tr('You can\'t carry more zen: claim "%s" again later. It stays claimable.', name));
-        else if (event.result === 'AlreadyClaimed') say(tr('You already claimed this reward.'));
-        else if (event.result === 'NotFinished') say(tr('This mission isn\'t finished yet.'));
+        else if (event.result === 'AlreadyClaimed') say(event.text || tr('You already claimed this reward.'));
+        else if (event.result === 'NotFinished') say(event.text || tr('This mission isn\'t finished yet.'));
         break;
       }
       case 'streak':
@@ -277,6 +285,34 @@ export class MissionsWindow {
           state: mission.claimed ? tr('Claimed') : tr('In progress'),
         };
       });
+      if (m.tab === 'daily' && board.engagement?.dailyQuestsEnabled) {
+        for (const q of board.engagement.quests ?? []) {
+          m.rows.push({
+            id: q.id,
+            title: (currentLanguage() === 'vi' ? q.titleVi : q.titleEn) || q.titleEn,
+            reward: `+${number(q.pointsReward)} ${tr('Pass pts')}`,
+            width: `${Math.min(100, Math.round((q.current / Math.max(1, q.target)) * 100))}%`,
+            count: `${number(q.current)} / ${number(q.target)}`,
+            done: q.completed,
+            claimed: q.completed,
+            claimable: false,
+            state: q.completed ? tr('Completed') : tr('In progress'),
+          });
+        }
+        for (const tier of board.engagement.milestones) {
+          m.rows.push({
+            id: tier.id,
+            title: (currentLanguage() === 'vi' ? tier.titleVi : tier.titleEn) || tier.titleEn,
+            reward: tr('Gift Box (Alt+G)'),
+            width: `${Math.min(100, Math.round((tier.points / Math.max(1, tier.requiredPoints)) * 100))}%`,
+            count: `${number(tier.points)} / ${number(tier.requiredPoints)}`,
+            done: tier.points >= tier.requiredPoints,
+            claimed: tier.claimed,
+            claimable: tier.claimable,
+            state: tier.claimed ? tr('Claimed') : (tier.claimable ? tr('Free Pass') : tr('In progress')),
+          });
+        }
+      }
       m.is_empty = m.rows.length === 0;
       m.reset_text = tr('Starts again in %s', untilText(Date.now(), m.tab === 'daily' ? board.nextDaily : board.nextWeekly));
     }

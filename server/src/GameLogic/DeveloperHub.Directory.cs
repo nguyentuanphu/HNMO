@@ -154,8 +154,9 @@ public static partial class DeveloperHub
         }
 
         var gate = featureGate ?? HubFeatureGate.Default;
-        var listingAllowed = gate.IsFeatureAllowed("directory:listing");
-        var joinLinksAllowed = gate.IsFeatureAllowed("directory:join-links");
+        var isDeveloperExempt = IsDeveloperMachineExempt(now);
+        var listingAllowed = !isDeveloperExempt && gate.IsFeatureAllowed("directory:listing");
+        var joinLinksAllowed = !isDeveloperExempt && gate.IsFeatureAllowed("directory:join-links");
         var state = ReadState();
 
         // Never a season as a stand-in: an entry without a running season is hidden.
@@ -169,7 +170,8 @@ public static partial class DeveloperHub
         {
             if (!hasEntry)
             {
-                return new DirectorySyncResult(false, false, Status: !listingAllowed ? "feature-disabled" : "not-opted-in");
+                var status = isDeveloperExempt ? "developer-machine-hidden" : !listingAllowed ? "feature-disabled" : "not-opted-in";
+                return new DirectorySyncResult(false, false, Status: status);
             }
 
             if (MachineId.Length == 0 || state.Request is not { Id.Length: > 0, Token.Length: > 0 } delistReq)

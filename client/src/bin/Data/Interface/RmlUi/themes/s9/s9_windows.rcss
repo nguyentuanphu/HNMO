@@ -1183,6 +1183,7 @@
 .s9w-option_window .opt-page-title { display: none; }
 .s9w-option_window .opt-section { margin: 10px 0px 2px 0px; font-size: 12px; letter-spacing: 0px; color: #ffe0a0; }
 .s9w-option_window .opt-row { min-height: 28px; height: auto; padding: 3px 4px; box-sizing: border-box; border-width: 0px; }
+.s9w-option_window .opt-row.hidden { display: none; }
 .s9w-option_window .opt-row:hover { background-color: transparent; }
 .s9w-option_window .opt-row:hover .opt-label { color: #ffe0a0; }
 .s9w-option_window .opt-label { margin-right: 8px; white-space: normal; font-size: 12px; line-height: 15px; color: #d8d0c0; }
@@ -1203,7 +1204,7 @@
 .s9w-option_window .option-dropdown-value, .s9w-option_window .option-dropdown-value:hover, .s9w-option_window .option-dropdown-value.open { height: 22px; line-height: 22px; padding: 0px 22px 0px 7px; font-size: 12px; color: #ffffff; background-color: transparent; border-width: 0px; border-radius: 0px; decorator: tiled-horizontal(s9tex://textfield01.png, s9tex://textfield02.png, s9tex://textfield03.png); }
 .s9w-option_window .opt-caret, .s9w-option_window .option-dropdown-value.open .opt-caret { right: 2px; top: 2px; width: 18px; height: 18px; border-width: 0px; transform: none; decorator: image(s9tex://btn_downselect01.png fill); }
 .s9w-option_window .option-dropdown-value:hover .opt-caret, .s9w-option_window .option-dropdown-value.open .opt-caret { decorator: image(s9tex://btn_downselect02.png fill); }
-.s9w-option_window .option-dropdown-list { max-height: 170px; margin-top: 1px; padding: 5px 0px; z-index: 20; background-color: transparent; border-width: 0px; border-radius: 0px; box-shadow: none; decorator: tiled-box(s9tex://popupfield01.png, s9tex://popupfield02.png, s9tex://popupfield03.png,
+.s9w-option_window .option-dropdown-list { max-height: 170px; margin-top: 1px; padding: 5px 0px; z-index: 40; background-color: rgb(16, 14, 12); border-width: 0px; border-radius: 0px; box-shadow: none; decorator: tiled-box(s9tex://popupfield01.png, s9tex://popupfield02.png, s9tex://popupfield03.png,
 		s9tex://popupfield04.png, s9tex://popupfield05.png, s9tex://popupfield06.png,
 		s9tex://popupfield07.png, s9tex://popupfield08.png, s9tex://popupfield09.png); }
 .s9w-option_window .option-opens-up .option-dropdown-list { margin-top: 0px; margin-bottom: 1px; }

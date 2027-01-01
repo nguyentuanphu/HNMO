@@ -514,8 +514,27 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
         for (std::string name; words >> name;)
             hidden.insert(name);
     }
+    std::optional<std::set<std::string>> keptCssAnchors;
+    if (const auto keep = ThemeValue("S9CssOwned", documentName))
+    {
+        keptCssAnchors.emplace();
+        std::istringstream words(*keep);
+        for (std::string name; words >> name;)
+            keptCssAnchors->insert(name);
+    }
     for (const auto& [key, value] : GetActiveThemeSection("S9Anchors " + documentName))
     {
+        if (keptCssAnchors && keptCssAnchors->count(key) == 0)
+        {
+            // Hide single-target GFx buttons/shapes that CSS now draws cleanly.
+            if (value.find('+') == std::string::npos)
+            {
+                const std::string leaf = value.substr(value.find_last_of('/') + 1);
+                if (!leaf.empty() && leaf.front() != '@')
+                    hidden.insert(leaf);
+            }
+            continue;
+        }
         // "<spec>#<line>/<lines>": one line of a several-line text field, as a box of its own.
         const std::string spec = value.substr(0, value.find('#'));
         int line = -1, lines = 0;
@@ -632,6 +651,8 @@ void ApplyS9Layout(Rml::ElementDocument* document, const std::string& documentNa
     std::vector<Part> parts;
     for (const auto& [key, spec] : GetActiveThemeSection("S9Art " + documentName))
     {
+        if (keptCssAnchors && keptCssAnchors->count(key) == 0)
+            continue;
         Rml::Element* target = FindTarget(frame, key);
         const auto anchor = std::find_if(anchors.begin(), anchors.end(),
                                          [target](const Anchor& a) { return a.target == target; });

@@ -4,7 +4,7 @@
 // the character's damage (the character window step).
 
 import type { TooltipLine } from './itemTooltip.js';
-import { skillInfo, skillRequirement, SkillNumber, SkillUseType, type SkillStats } from './skills.js';
+import { CASTLE_SIEGE_ONLY_SKILLS, isSiegeSkillAnywhereAllowed, skillInfo, skillRequirement, SkillNumber, SkillUseType, type SkillStats } from './skills.js';
 
 const line = (text: string, color = 'white', bold = false): TooltipLine =>
   color === 'darkRed' ? { text, color: 'white', bold, background: 'darkRed', spacer: false } : { text, color, bold, background: null, spacer: false };
@@ -14,7 +14,7 @@ const blank = (): TooltipLine => ({ text: '', color: 'white', bold: false, backg
 const MASTERY = ['Ice attribute', 'Poison attribute', 'Lightning attribute', 'Fire attribute', 'Earth attribute', 'Wind attribute', 'Water attribute'];
 const COMBO_SKILLS = new Set([19, 20, 21, 22, 23, 41, 42, 43]); // Falling Slash … Slash, Twisting Slash, Rageful Blow, Death Stab
 // IsCastleSiegeOnlySkill: Rush, Javelin, Deep Impact, Spiral Slash, Death Cannon, Space Split, Occupy.
-const CASTLE_SIEGE_ONLY = new Set([44, 45, 46, SkillNumber.SPIRAL_SLASH, 73, 74, 269]);
+const CASTLE_SIEGE_ONLY = CASTLE_SIEGE_ONLY_SKILLS;
 const IMPALE = 47, PARTY_TELEPORT = 63;
 
 export function skillTooltipLines(skill: number, stats: SkillStats, classIndex: number, inParty = false): TooltipLine[] {
@@ -63,7 +63,7 @@ export function skillTooltipLines(skill: number, stats: SkillStats, classIndex: 
     if (skill === SkillNumber.PLASMA_STORM_FENRIR) {
       lines.push(line('When the attack is successful it will decrease the durability of', 'darkRed'), line('one of the certain weapons to 50%.', 'darkRed'));
     }
-    if (CASTLE_SIEGE_ONLY.has(skill)) lines.push(line('Only in Castle Siege', 'darkRed'));
+    if (CASTLE_SIEGE_ONLY.has(skill) && !isSiegeSkillAnywhereAllowed()) lines.push(line('Only in Castle Siege', 'darkRed'));
     if (skill >= SkillNumber.STUN && skill <= SkillNumber.REMOVAL_BUFF && skill !== 69) lines.push(line('Can be used during Castle Siege with required Kill Count', 'darkRed'));
     if (skill === IMPALE) lines.push(line('Can be used from the mount item', 'darkRed'));
   });

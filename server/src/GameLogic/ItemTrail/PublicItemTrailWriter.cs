@@ -71,6 +71,8 @@ public sealed class PublicItemTrailWriter : IAsyncDisposable, IDisposable
         "pk",
     };
 
+    private static readonly TimeSpan DisposeDrainTimeout = TimeSpan.FromSeconds(5);
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = false,
@@ -396,44 +398,33 @@ public sealed class PublicItemTrailWriter : IAsyncDisposable, IDisposable
             normalizedItemQuery = normalizedItemQuery[..60];
         }
 
-        var candidates = this.LoadEntriesInRange(realm, fromDate, toDate);
-        var filtered = new List<PublicItemTrailEntryDto>(candidates.Count);
-
-        foreach (var raw in candidates)
-        {
-            if (isClassic && string.Equals(raw.EventType, "resonance", StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            if (eventFilter is not null && !string.Equals(raw.EventType, eventFilter, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            if (!string.IsNullOrEmpty(characterFilter)
-                && !raw.CharacterName.Contains(characterFilter, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            if (!string.IsNullOrEmpty(normalizedItemQuery) && !MatchesItemQuery(raw.ItemSummary, normalizedItemQuery))
-            {
-                continue;
-            }
-
-            filtered.Add(ProjectEntryForResponse(raw, maskNames, isClassic));
-        }
-
-        filtered.Sort(static (a, b) => string.CompareOrdinal(b.TimestampUtc, a.TimestampUtc));
-
         var page = Math.Max(1, query.Page);
         var limit = Math.Clamp(query.Limit, 1, 100);
-        var total = filtered.Count;
-        var skip = (page - 1) * limit;
-        var pageItems = skip >= total
-            ? new List<PublicItemTrailEntryDto>()
-            : filtered.Skip(skip).Take(limit).ToList();
+        var skip = (page - 1L) * limit;
+        var total = 0;
+        var pageItems = new List<PublicItemTrailEntryDto>(limit);
+
+        // Newest first; only one day is in memory at a time.
+        foreach (var day in this.LoadDaysNewestFirst(realm, fromDate, toDate))
+        {
+            foreach (var raw in Enumerable.Reverse(day).OrderByDescending(e => e.TimestampUtc, StringComparer.Ordinal))
+            {
+                if ((isClassic && string.Equals(raw.EventType, "resonance", StringComparison.OrdinalIgnoreCase))
+                    || (eventFilter is not null && !string.Equals(raw.EventType, eventFilter, StringComparison.OrdinalIgnoreCase))
+                    || (!string.IsNullOrEmpty(characterFilter) && !raw.CharacterName.Contains(characterFilter, StringComparison.OrdinalIgnoreCase))
+                    || (!string.IsNullOrEmpty(normalizedItemQuery) && !MatchesItemQuery(raw.ItemSummary, normalizedItemQuery)))
+                {
+                    continue;
+                }
+
+                if (total >= skip && pageItems.Count < limit)
+                {
+                    pageItems.Add(ProjectEntryForResponse(raw, maskNames, isClassic));
+                }
+
+                total++;
+            }
+        }
 
         return new PublicItemTrailQueryResult
         {
@@ -592,7 +583,7 @@ public sealed class PublicItemTrailWriter : IAsyncDisposable, IDisposable
             return string.Empty;
         }
 
-        var decomposed = value.Trim().Normalize(NormalizationForm.FormD);
+        var decomposed = NormalizeOrKeep(value.Trim(), NormalizationForm.FormD);
         var sb = new StringBuilder(decomposed.Length);
         foreach (var ch in decomposed)
         {
@@ -608,7 +599,20 @@ public sealed class PublicItemTrailWriter : IAsyncDisposable, IDisposable
             });
         }
 
-        return sb.ToString().Normalize(NormalizationForm.FormC);
+        return NormalizeOrKeep(sb.ToString(), NormalizationForm.FormC);
+
+        static string NormalizeOrKeep(string text, NormalizationForm form)
+        {
+            try
+            {
+                return text.Normalize(form);
+            }
+            catch (ArgumentException)
+            {
+                // Half of a surrogate pair (a cut emoji) or U+FFFE: anyone can send it as search text.
+                return text;
+            }
+        }
     }
 
     /// <summary>
@@ -668,14 +672,21 @@ public sealed class PublicItemTrailWriter : IAsyncDisposable, IDisposable
         }
 
         this._writeChannel.Writer.TryComplete();
-        this._disposeCts.Cancel();
         try
         {
-            this._consumerTask.GetAwaiter().GetResult();
+            if (!this._consumerTask.Wait(DisposeDrainTimeout))
+            {
+                this._disposeCts.Cancel();
+                this._consumerTask.GetAwaiter().GetResult();
+            }
         }
         catch (OperationCanceledException)
         {
-            // Expected on dispose.
+            // Expected when drain times out.
+        }
+        catch (AggregateException ex) when (ex.InnerExceptions.All(e => e is OperationCanceledException))
+        {
+            // Expected when drain times out.
         }
 
         this._disposeCts.Dispose();
@@ -690,10 +701,21 @@ public sealed class PublicItemTrailWriter : IAsyncDisposable, IDisposable
         }
 
         this._writeChannel.Writer.TryComplete();
-        await this._disposeCts.CancelAsync().ConfigureAwait(false);
         try
         {
-            await this._consumerTask.ConfigureAwait(false);
+            await this._consumerTask.WaitAsync(DisposeDrainTimeout).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            await this._disposeCts.CancelAsync().ConfigureAwait(false);
+            try
+            {
+                await this._consumerTask.ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // Expected when drain times out.
+            }
         }
         catch (OperationCanceledException)
         {
@@ -720,7 +742,14 @@ public sealed class PublicItemTrailWriter : IAsyncDisposable, IDisposable
                     continue;
                 }
 
-                this.WriteEntryToDisk(item.Realm, item.UtcDate, item.RetentionDays, item.Entry);
+                try
+                {
+                    this.WriteEntryToDisk(item.Realm, item.UtcDate, item.RetentionDays, item.Entry);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // This entry is lost (a full disk, a locked file), but the next ones have to be written again.
+                }
             }
         }
         catch (OperationCanceledException)
@@ -794,63 +823,60 @@ public sealed class PublicItemTrailWriter : IAsyncDisposable, IDisposable
         };
     }
 
-    private List<PublicItemTrailEntryDto> LoadEntriesInRange(string realm, DateOnly fromDate, DateOnly toDate)
+    private IEnumerable<List<PublicItemTrailEntryDto>> LoadDaysNewestFirst(string realm, DateOnly fromDate, DateOnly toDate)
     {
-        var realmDir = Path.Combine(this._baseDirectory, realm);
-        var loaded = new List<PublicItemTrailEntryDto>();
-
-        if (Directory.Exists(realmDir))
+        var found = false;
+        for (var date = toDate; date >= fromDate; date = date.AddDays(-1))
         {
-            for (var date = fromDate; date <= toDate; date = date.AddDays(1))
+            var day = ReadDay(Path.Combine(this._baseDirectory, realm, $"{date:yyyy-MM-dd}.jsonl"));
+            if (day.Count > 0)
             {
-                var filePath = Path.Combine(realmDir, $"{date:yyyy-MM-dd}.jsonl");
-                if (!File.Exists(filePath))
+                found = true;
+                yield return day;
+            }
+        }
+
+        // Fallback to the in-memory tail ring buffer for newly queued items not yet flushed.
+        if (!found && this._ringBuffers.TryGetValue(realm, out var ring))
+        {
+            yield return ring.Snapshot()
+                .Where(entry => DateTimeOffset.TryParse(entry.TimestampUtc, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var ts)
+                    && DateOnly.FromDateTime(ts.UtcDateTime) is var d && d >= fromDate && d <= toDate)
+                .ToList();
+        }
+    }
+
+    private static List<PublicItemTrailEntryDto> ReadDay(string filePath)
+    {
+        var loaded = new List<PublicItemTrailEntryDto>();
+        try
+        {
+            // The writer has to be able to append meanwhile; on Windows it couldn't with the default sharing.
+            using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream, Encoding.UTF8);
+            while (reader.ReadLine() is { } line)
+            {
+                if (string.IsNullOrWhiteSpace(line))
                 {
                     continue;
                 }
 
-                foreach (var line in File.ReadLines(filePath, Encoding.UTF8))
+                try
                 {
-                    if (string.IsNullOrWhiteSpace(line))
+                    if (JsonSerializer.Deserialize<PublicItemTrailEntryDto>(line, JsonOptions) is { ItemSummary.ItemName: not null } dto)
                     {
-                        continue;
+                        loaded.Add(dto);
                     }
-
-                    try
-                    {
-                        var dto = JsonSerializer.Deserialize<PublicItemTrailEntryDto>(line, JsonOptions);
-                        if (dto is not null)
-                        {
-                            loaded.Add(dto);
-                        }
-                    }
-                    catch (JsonException)
-                    {
-                        // Skip malformed line defensively.
-                    }
+                }
+                catch (JsonException)
+                {
+                    // Skip malformed line defensively.
                 }
             }
         }
-
-        if (loaded.Count > 0)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return loaded;
-        }
-
-        // Fast fallback to in-memory tail ring buffer for newly queued items not yet flushed.
-        if (this._ringBuffers.TryGetValue(realm, out var ring))
-        {
-            foreach (var entry in ring.Snapshot())
-            {
-                if (DateTimeOffset.TryParse(entry.TimestampUtc, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var ts))
-                {
-                    var d = DateOnly.FromDateTime(ts.UtcDateTime);
-                    if (d >= fromDate && d <= toDate)
-                    {
-                        loaded.Add(entry);
-                    }
-                }
-            }
+            // No file for this day, or it can't be read: show the other days.
         }
 
         return loaded;

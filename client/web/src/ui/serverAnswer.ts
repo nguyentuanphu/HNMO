@@ -21,7 +21,7 @@ export function refusedInArena(quiet = false): boolean {
   if (inArena && !quiet) {
     say(tx(
       'This window belongs to your home server. Leave the Arena (Alt+A) to use it.',
-      'Cửa sổ này thuộc máy chủ nhà của bạn. Hãy rời Đấu trường (Alt+A) để dùng.',
+      'Cửa sổ này thuộc server nhà của bạn. Hãy rời Đấu trường (Alt+A) để dùng.',
     ));
   }
   return inArena;
@@ -30,7 +30,7 @@ export function refusedInArena(quiet = false): boolean {
 /** How long a window waits for the server's state before it says that there's none. */
 export const ANSWER_WAIT_MS = 8000;
 
-const notAvailable = (): string => tx('Not available on this server right now.', 'Hiện không dùng được trên máy chủ này.');
+const notAvailable = (): string => tx('Not available on this server right now.', 'Hiện không dùng được trên server này.');
 
 /** Marks a window's "Loading…" line: it changes to "not available" when the window still shows it after the wait. */
 export function loadingLine<T extends HTMLElement>(line: T): T {

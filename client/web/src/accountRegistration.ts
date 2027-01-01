@@ -55,7 +55,7 @@ guardCredentialInput(el<HTMLInputElement>('password'), 'password', () => say('re
 async function post(path: string, body: unknown): Promise<Record<string, unknown>> {
   const response = await fetch(path, { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const result: unknown = await response.json().catch(() => null);
-  if (!response.ok) throw new RegistrationError(response.status === 409 ? 'taken' : response.status === 429 ? 'busy' : response.status === 503 ? 'unavailable' : 'error');
+  if (!response.ok) throw new RegistrationError(response.status === 409 ? 'taken' : response.status === 429 ? 'busy' : (response.status === 502 || response.status === 503 || response.status === 504) ? 'unavailable' : 'error');
   if (!result || typeof result !== 'object' || Array.isArray(result)) throw new RegistrationError('unavailable');
   if ('error' in result && result.error) throw new RegistrationError('error');
   return result as Record<string, unknown>;

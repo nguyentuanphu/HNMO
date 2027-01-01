@@ -9,6 +9,12 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic;
+using HNMO.GameLogic.Classic;
+using HNMO.GameLogic.FunMode;
+using HNMO.GameLogic.ItemTrail;
+using HNMO.GameLogic.SeasonRules;
 using HNMO.Integrity;
 using HNMO.Security.Core;
 
@@ -40,77 +46,45 @@ public sealed class QuirksAndFunAdminService
     private readonly string _settingsFilePath;
     private readonly Func<EffectiveFeaturePolicyState?> _policyProvider;
     private readonly Func<DateTimeOffset> _clock;
+    private readonly IPublicItemTrailConfigStore? _publicItemTrailStore;
+    private readonly FunClonePurgeService? _purgeService;
     private readonly object _gate = new();
 
     /// <summary>Initializes a new instance of the <see cref="QuirksAndFunAdminService"/> class.</summary>
-    /// <param name="settingsFilePath">Path to per-season quirks &amp; fun settings JSON.</param>
+    /// <param name="settingsFilePath">Optional path to per-season quirks &amp; fun settings JSON.</param>
     /// <param name="policyProvider">Provider for verified Hub feature policy.</param>
     /// <param name="clock">Optional UTC clock.</param>
+    /// <param name="publicItemTrailStore">Optional shared <see cref="IPublicItemTrailConfigStore"/>.</param>
+    /// <param name="purgeService">Optional <see cref="FunClonePurgeService"/>.</param>
     public QuirksAndFunAdminService(
-        string settingsFilePath,
+        string? settingsFilePath = null,
         Func<EffectiveFeaturePolicyState?>? policyProvider = null,
-        Func<DateTimeOffset>? clock = null)
+        Func<DateTimeOffset>? clock = null,
+        IPublicItemTrailConfigStore? publicItemTrailStore = null,
+        FunClonePurgeService? purgeService = null)
     {
-        this._settingsFilePath = settingsFilePath ?? throw new ArgumentNullException(nameof(settingsFilePath));
-        this._policyProvider = policyProvider ?? (() => null);
+        this._settingsFilePath = string.IsNullOrWhiteSpace(settingsFilePath)
+            ? HNMO.GameLogic.LiveReload.QuirksAndFunSettingsStore.ResolveDefaultSettingsPath()
+            : settingsFilePath;
+        this._policyProvider = policyProvider ?? new Func<EffectiveFeaturePolicyState?>(() => HubFeatureGate.Default.CurrentPolicy);
         this._clock = clock ?? (() => DateTimeOffset.UtcNow);
+        this._publicItemTrailStore = publicItemTrailStore;
+        this._purgeService = purgeService;
     }
 
-    /// <summary>Persisted per-season Classic 0.97d quirks configuration (6 toggles, all default OFF).</summary>
-    public sealed class ClassicQuirksConfig
-    {
-        /// <summary>Gets or sets a value indicating whether Classic Legacy Mana Shield is enabled.</summary>
-        public bool ClassicLegacyManaShield { get; set; }
-
-        /// <summary>Gets or sets a value indicating whether Classic Agility Bug simulation is enabled.</summary>
-        public bool ClassicAgilityBugSimulation { get; set; }
-
-        /// <summary>Gets or sets a value indicating whether +15 items are allowed in Classic.</summary>
-        public bool ClassicAllowPlus15Items { get; set; }
-
-        /// <summary>Gets or sets a value indicating whether MuHelper/AutoPlay override is allowed in Classic.</summary>
-        public bool ClassicAllowMuHelperAutoPlay { get; set; }
-
-        /// <summary>Gets or sets a value indicating whether 0.97p+ skills and DK Combo are allowed in Classic.</summary>
-        public bool ClassicAllowPost097dSkillsAndCombo { get; set; }
-
-        /// <summary>Gets or sets a value indicating whether strict Classic Chaos Machine rates are enforced.</summary>
-        public bool ClassicStrictChaosMachineRates { get; set; }
-    }
-
-    /// <summary>Persisted per-season S6.3 / S9 quirks &amp; custom rules (10 toggles, all default OFF).</summary>
-    public sealed class S6S9QuirksConfig
-    {
-        /// <summary>Gets or sets uncapped Mana Shield and Swell Life.</summary>
-        public bool LegacyManaShieldAndSwellLifeUncapped { get; set; }
-
-        /// <summary>Gets or sets legacy S6/S9 agility breakpoints.</summary>
-        public bool LegacyAgilityBreakpoints { get; set; }
-
-        /// <summary>Gets or sets legacy Reflect hit-recoil stunlock.</summary>
-        public bool LegacyReflectStunlock { get; set; }
-
-        /// <summary>Gets or sets DW Teleport without PvP/CS cooldown.</summary>
-        public bool LegacyDwTeleportNoCooldown { get; set; }
-
-        /// <summary>Gets or sets legacy RF and Summoner PvP rules.</summary>
-        public bool LegacyRfAndSummonerPvpRules { get; set; }
-
-        /// <summary>Gets or sets Ancient + Excellent item combinations.</summary>
-        public bool AllowAncientPlusExcellent { get; set; }
-
-        /// <summary>Gets or sets Excellent + Socket item combinations.</summary>
-        public bool AllowExcellentPlusSocket { get; set; }
-
-        /// <summary>Gets or sets Harmony options on Ancient items.</summary>
-        public bool AllowHarmonyOnAncient { get; set; }
-
-        /// <summary>Gets or sets unlimited Pentagram trades (S9 only).</summary>
-        public bool PentagramUnlimitedTrades { get; set; }
-
-        /// <summary>Gets or sets classic PK Red item drop on death.</summary>
-        public bool PkRedDropItemsOnDeath { get; set; }
-    }
+    /// <summary>Creates the default singleton instance for DI.</summary>
+    /// <param name="publicItemTrailStore">Shared <see cref="IPublicItemTrailConfigStore"/>.</param>
+    /// <param name="purgeService">Shared <see cref="FunClonePurgeService"/>.</param>
+    /// <returns>A configured <see cref="QuirksAndFunAdminService"/>.</returns>
+    public static QuirksAndFunAdminService CreateDefault(
+        IPublicItemTrailConfigStore? publicItemTrailStore = null,
+        FunClonePurgeService? purgeService = null) =>
+        new(
+            settingsFilePath: null,
+            policyProvider: null,
+            clock: null,
+            publicItemTrailStore: publicItemTrailStore,
+            purgeService: purgeService);
 
     /// <summary>Persisted per-season Fun / Lucky x2 Mode configuration (default OFF).</summary>
     public sealed class FunLuckyModeConfig
@@ -129,6 +103,12 @@ public sealed class QuirksAndFunAdminService
 
         /// <summary>Gets or sets a value indicating whether <c>[Fun/Clone]</c> items are account-bound.</summary>
         public bool BindFunClonesToAccount { get; set; } = true;
+
+        /// <summary>Gets or sets a value indicating whether the nostalgic Vault / Chaos Machine ritual is enabled.</summary>
+        public bool NostalgicVaultChaosRitualEnabled { get; set; }
+
+        /// <summary>Gets or sets the per-player daily cap for nostalgic Vault / Chaos Machine rituals (clamped 1..20, default 3).</summary>
+        public int MaxDailyRitualClonesPerPlayer { get; set; } = 3;
     }
 
     /// <summary>Persisted per-season Soi Server / Public Item Trail configuration (<c>DEFAULT OFF</c>).</summary>
@@ -201,7 +181,13 @@ public sealed class QuirksAndFunAdminService
             try
             {
                 var json = File.ReadAllText(this._settingsFilePath);
-                return JsonSerializer.Deserialize<SeasonQuirksState>(json, JsonOptions) ?? new SeasonQuirksState();
+                var state = JsonSerializer.Deserialize<SeasonQuirksState>(json, JsonOptions) ?? new SeasonQuirksState();
+                if (!state.S6S9Quirks.PentagramTradeLimitConfigured)
+                {
+                    state.S6S9Quirks.PentagramUnlimitedTrades = true;
+                }
+
+                return state;
             }
             catch
             {
@@ -219,11 +205,19 @@ public sealed class QuirksAndFunAdminService
     public bool TrySaveClassicQuirks(ClassicQuirksConfig config, bool isClassicRealm, bool isVi, out string? error)
     {
         ArgumentNullException.ThrowIfNull(config);
-        if (!isClassicRealm || !this.IsHubEnabled(ClassicQuirksHubKey))
+        if (!isClassicRealm)
         {
             error = isVi
-                ? "Tùy chọn Classic 0.97d đang bị khóa bởi Hub hoặc không thuộc season Classic."
-                : "Classic 0.97d Quirks is locked by Hub or unavailable for this season.";
+                ? "Tùy chọn Classic 0.97d chỉ áp dụng cho season Classic 0.97d."
+                : "Classic 0.97d Quirks is only available in the Classic 0.97d season.";
+            return false;
+        }
+
+        if (!this.IsHubEnabled(ClassicQuirksHubKey))
+        {
+            error = isVi
+                ? "Tùy chọn Classic 0.97d đang bị khóa bởi Hub."
+                : "Classic 0.97d Quirks is locked by Hub.";
             return false;
         }
 
@@ -246,20 +240,36 @@ public sealed class QuirksAndFunAdminService
         ArgumentNullException.ThrowIfNull(config);
         var isS6OrS9 = string.Equals(seasonCode, "s6", StringComparison.OrdinalIgnoreCase)
             || string.Equals(seasonCode, "s9", StringComparison.OrdinalIgnoreCase);
-        if (!isS6OrS9 || !this.IsHubEnabled(S6S9QuirksHubKey))
+        if (!isS6OrS9)
         {
             error = isVi
-                ? "Quy tắc S6.3/S9 đang bị khóa bởi Hub hoặc không áp dụng cho season này."
-                : "S6.3/S9 Quirks & Rules is locked by Hub or unavailable for this season.";
+                ? "Quy tắc S6.3/S9 chỉ áp dụng cho Season 6.3 hoặc Season 9."
+                : "S6.3/S9 Quirks & Rules is only available in Season 6.3 or Season 9.";
             return false;
         }
 
-        if (!string.Equals(seasonCode, "s9", StringComparison.OrdinalIgnoreCase))
+        if (!this.IsHubEnabled(S6S9QuirksHubKey))
         {
-            config.PentagramUnlimitedTrades = false;
+            error = isVi
+                ? "Quy tắc S6.3/S9 đang bị khóa bởi Hub."
+                : "S6.3/S9 Quirks & Rules is locked by Hub.";
+            return false;
         }
 
         var state = this.LoadState();
+        if (!string.Equals(seasonCode, "s9", StringComparison.OrdinalIgnoreCase))
+        {
+            // Keep Season 9's pentagram trade settings when saving from Season 6.3.
+            config.PentagramUnlimitedTrades = state.S6S9Quirks.PentagramUnlimitedTrades;
+            config.PentagramTradeLimitConfigured = state.S6S9Quirks.PentagramTradeLimitConfigured;
+        }
+        else
+        {
+            config.PentagramTradeLimitConfigured = true;
+        }
+
+        config.PkRedDropChancePercent = Math.Clamp(config.PkRedDropChancePercent, 0, 100);
+
         state.S6S9Quirks = config;
         this.AppendAudit(state, "SaveS6S9Quirks", seasonCode, "Updated S6.3/S9 quirks & rules (LiveApply)");
         this.SaveState(state);
@@ -279,20 +289,29 @@ public sealed class QuirksAndFunAdminService
         var isSupported = string.Equals(seasonCode, "classic", StringComparison.OrdinalIgnoreCase)
             || string.Equals(seasonCode, "s6", StringComparison.OrdinalIgnoreCase)
             || string.Equals(seasonCode, "s9", StringComparison.OrdinalIgnoreCase);
-        if (!isSupported || !this.IsHubEnabled(FunLuckyHubKey))
+        if (!isSupported)
         {
             error = isVi
-                ? "Chế độ Fun / Lucky x2 đang bị khóa bởi Hub hoặc không áp dụng cho season này."
-                : "Fun / Lucky x2 Mode is locked by Hub or unavailable for this season.";
+                ? "Chế độ Fun / Lucky x2 chỉ áp dụng cho Classic 0.97d, Season 6.3 hoặc Season 9."
+                : "Fun / Lucky x2 Mode is only available in Classic 0.97d, Season 6.3, or Season 9.";
+            return false;
+        }
+
+        if (!this.IsHubEnabled(FunLuckyHubKey))
+        {
+            error = isVi
+                ? "Chế độ Fun / Lucky x2 đang bị khóa bởi Hub."
+                : "Fun / Lucky x2 Mode is locked by Hub.";
             return false;
         }
 
         config.LuckyDoubleChancePercent = Math.Clamp(config.LuckyDoubleChancePercent, 0, 25);
         config.MaxDailyGmClones = Math.Clamp(config.MaxDailyGmClones, 1, 100);
+        config.MaxDailyRitualClonesPerPlayer = Math.Clamp(config.MaxDailyRitualClonesPerPlayer, 1, 20);
 
         var state = this.LoadState();
         state.FunLucky = config;
-        this.AppendAudit(state, "SaveFunLuckyMode", seasonCode, $"Enabled={config.Enabled}, Chance={config.LuckyDoubleChancePercent}%, Bind={config.BindFunClonesToAccount}");
+        this.AppendAudit(state, "SaveFunLuckyMode", seasonCode, $"Enabled={config.Enabled}, Chance={config.LuckyDoubleChancePercent}%, Ritual={config.NostalgicVaultChaosRitualEnabled}, Bind={config.BindFunClonesToAccount}");
         this.SaveState(state);
         error = null;
         return true;
@@ -317,6 +336,13 @@ public sealed class QuirksAndFunAdminService
 
         config.RetentionDays = Math.Clamp(config.RetentionDays, 1, 30);
 
+        this._publicItemTrailStore?.SetSeasonConfig(seasonCode, new PublicItemTrailSeasonConfig
+        {
+            Enabled = config.Enabled,
+            MaskCharacterNames = config.MaskCharacterNames,
+            RetentionDays = config.RetentionDays,
+        });
+
         var state = this.LoadState();
         state.PublicItemTrail = config;
         var normalizedSeason = string.IsNullOrWhiteSpace(seasonCode) ? "s6" : seasonCode.Trim().ToLowerInvariant();
@@ -326,6 +352,26 @@ public sealed class QuirksAndFunAdminService
         this.SaveState(state);
         error = null;
         return true;
+    }
+
+    /// <summary>Loads Public Item Trail config synced with <see cref="IPublicItemTrailConfigStore"/> if present.</summary>
+    /// <param name="seasonCode">Target season code.</param>
+    /// <returns>The synced configuration.</returns>
+    public PublicItemTrailConfig LoadPublicItemTrailConfig(string seasonCode)
+    {
+        var local = this.LoadState().PublicItemTrail;
+        if (this._publicItemTrailStore is null)
+        {
+            return local;
+        }
+
+        var shared = this._publicItemTrailStore.GetSeasonConfig(seasonCode);
+        return new PublicItemTrailConfig
+        {
+            Enabled = shared.Enabled,
+            MaskCharacterNames = shared.MaskCharacterNames,
+            RetentionDays = shared.RetentionDays,
+        };
     }
 
     /// <summary>Executes Administrator-guarded 1-click purge of all <c>FunCloneTag</c> items.</summary>
@@ -363,7 +409,17 @@ public sealed class QuirksAndFunAdminService
             return false;
         }
 
-        purgedCount = purgeCallback?.Invoke() ?? 0;
+        if (purgeCallback is not null)
+        {
+            purgedCount = purgeCallback();
+        }
+        else
+        {
+            error = isVi
+                ? "Chưa kết nối trình dọn vật phẩm trực tiếp ở đây."
+                : "Live item purge is not connected here yet.";
+            return false;
+        }
         var state = this.LoadState();
         this.AppendAudit(state, "PurgeFunCloneItems", seasonCode, $"Purged {purgedCount} [Fun/Clone] items");
         this.SaveState(state);

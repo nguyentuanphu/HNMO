@@ -1,6 +1,9 @@
 @page "/custom-branding"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
 @using System.Globalization
+@using HNMO.Web.AdminPanel.Auth
 @using HNMO.Web.AdminPanel.Services
+@using Microsoft.AspNetCore.Authorization
 @using Microsoft.Extensions.DependencyInjection
 @inject IServiceProvider ServiceProvider
 
@@ -153,6 +156,7 @@
         {
             this._error = null;
             this._saved = true;
+            this.ServiceProvider.GetService<HostBrandState>()?.Invalidate();
             this._vm = this._service.LoadViewModel();
             this.CaptureBaseline();
         }

@@ -263,6 +263,11 @@ internal sealed class BotGenerator
         }
     }
 
+    /// <summary>Result of deleting all bot accounts in one pass.</summary>
+    /// <param name="Deleted">Number of deleted bot accounts.</param>
+    /// <param name="FailedLoginNames">Login names of accounts that could not be deleted (kept as bots).</param>
+    public readonly record struct DeleteAllBotsResult(int Deleted, IReadOnlyList<string> FailedLoginNames);
+
     /// <summary>
     /// Deletes all bot accounts with their characters, item storages and items.
     /// </summary>
@@ -271,11 +276,28 @@ internal sealed class BotGenerator
     /// <exception cref="InvalidOperationException">At least one bot account could not be deleted.</exception>
     public async ValueTask<int> DeleteAllBotsAsync(CancellationToken cancellationToken = default)
     {
+        var result = await this.DeleteAllBotsDetailedAsync(cancellationToken).ConfigureAwait(false);
+        if (result.FailedLoginNames.Count > 0)
+        {
+            throw new InvalidOperationException($"{result.FailedLoginNames.Count} of {result.Deleted + result.FailedLoginNames.Count} bot account(s) could not be deleted: {string.Join(", ", result.FailedLoginNames)}.");
+        }
+
+        return result.Deleted;
+    }
+
+    /// <summary>
+    /// Deletes all bot accounts without throwing on individual account failures, returning both the deleted count
+    /// and the login names of accounts that could not be deleted.
+    /// </summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A <see cref="DeleteAllBotsResult"/> detailing deleted count and failed login names.</returns>
+    public async ValueTask<DeleteAllBotsResult> DeleteAllBotsDetailedAsync(CancellationToken cancellationToken = default)
+    {
         using var context = this._gameContext.PersistenceContextProvider.CreateNewPlayerContext(this._gameContext.Configuration);
         var loginNames = await this.CollectBotLoginNamesAsync(context, cancellationToken).ConfigureAwait(false);
 
         var deleted = 0;
-        var failed = 0;
+        var failed = new List<string>();
         foreach (var loginName in loginNames)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -286,7 +308,7 @@ internal sealed class BotGenerator
             }
             else if (outcome == BotAccountDeleteOutcome.Failed)
             {
-                failed++;
+                failed.Add(loginName);
             }
             else
             {
@@ -294,12 +316,7 @@ internal sealed class BotGenerator
             }
         }
 
-        if (failed > 0)
-        {
-            throw new InvalidOperationException($"{failed} of {loginNames.Count} bot account(s) could not be deleted.");
-        }
-
-        return deleted;
+        return new DeleteAllBotsResult(deleted, failed);
     }
 
     /// <summary>

@@ -154,6 +154,7 @@ public sealed class AdminPanelConsolidationTests
         Assert.That(page.FindAll("#bots-lifecycle"), Has.Count.EqualTo(1));
         Assert.That(page.FindAll("#bots-maps-poc"), Has.Count.EqualTo(1));
         Assert.That(page.FindAll("#bots-monitor"), Has.Count.EqualTo(1));
+        Assert.That(page.Find("#bots-smart-chat"), Is.Not.Null);
         Assert.That(page.Find("#bots-map-0").GetAttribute("type"), Is.EqualTo("checkbox"));
 
         // The sentence tells the result before anything is saved.
@@ -418,8 +419,8 @@ public sealed class AdminPanelConsolidationTests
         page.Find("#bots-auto-wings").Change(true);
         page.Find("#bots-include-load").Change(false);
 
-        // Selling is off until the host wants it.
-        Assert.That(page.Find("#bots-stores").HasAttribute("checked"), Is.False);
+        // Selling is on without a saved value; the host can switch it off.
+        Assert.That(page.Find("#bots-stores").HasAttribute("checked"), Is.True);
         page.Find("#bots-stores").Change(true);
         page.Find("#bots-purchases").Change("500");
 

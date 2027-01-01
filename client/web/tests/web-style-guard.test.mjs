@@ -27,6 +27,7 @@ const ALLOWED_PUBLIC_PORTAL_CSS = new Set([
   'account-dashboard.css',
   'account-profile-preview.css',
   'home.css',
+  'website-build-planner.css',
   'website-event-guide.css',
   'website-fonts.css',
   'website-information.css',
@@ -47,6 +48,7 @@ const ALLOWED_UI_FLAT_STYLE_FILES = new Map([
   ['mobileHud.ts', 'pre-texture initial paint overridden by touchArt.ts LOOK + toast/hint text readability + life/cooldown fills'],
   ['touchControls.ts', 'pre-texture initial paint overridden by touchArt.ts LOOK'],
   ['combatOverlay.ts', 'native RGB monster health bars and overhead name label'],
+  ['powerSaverOverlay.ts', 'screen dimming overlay for phone AutoPlay power saver (rule 3) with bag-full warning banner'],
   ['fieldEventWindows.ts', 'overhead Kalima gate text label and .hnmo-build-bar native progress indicator'],
   ['itemTooltipView.ts', 'native RenderTipTextList black tooltip box and item highlight line bands'],
   ['instanceEventWindows.ts', 'plain text hover tooltip (.hnmo-temple-tooltip) in Illusion Temple'],
@@ -64,8 +66,15 @@ const ALLOWED_UI_FLAT_STYLE_FILES = new Map([
   ['characterWindow.ts', 'tooltip lines data model (no flat window chrome)'],
   ['masterLevelWindow.ts', 'tooltip lines data model (no flat window chrome)'],
   ['buffStrip.ts', 'tooltip lines data model (no flat window chrome)'],
+  ['itemCompareTooltip.ts', 'tooltip lines data model (no flat window chrome)'],
   ['liveWatch.ts', 'black #000 iframe canvas backdrop for account-page live spectator view (live-watch.html)'],
   ['contrastPresetHelper.ts', 'pure TS contrast-ratio math and palette preset tokens (no DOM/CSS styling)'],
+  ['windowLook.ts', 'owner-approved SVG frame/header, dark bevelled panel, stat boxes, and + button styling for web windows'],
+]);
+
+// Reason: Only owner-approved window look palettes may use CSS gradients outside game artwork.
+const ALLOWED_UI_GRADIENT_FILES = new Map([
+  ['windowLook.ts', 'owner-approved dark bevelled panel, EXP fill, stat-line fade, and + button gradients'],
 ]);
 
 // index.html selectors explicitly allowlisted (website/login portal, dimming overlays, plain text labels, scrollbars, helper panels).
@@ -77,8 +86,8 @@ const ALLOWED_INDEX_STYLE_FRAGMENTS = [
   'body[data-website-page="game"]', 'body.hnmo-offline', '#stageLabels', '#stageBrand', '.stage-label',
   'body:not(.dev-login)', 'body.ticket-entry', 'body.stage-pending', 'body.loading-bar', '@media',
   '#stagePlates', 'body.stage-dialog', '.season-badge', '.season-column', '#loginError', '.hint',
-  '#labels', '.label', '#soundButton', '.community', '.login-news', '.language-picker', '#guideButton',
-  '#settingsButton', '.hud', '#hudTools', '#hnmoBugButton', '#switchCharacterButton', '.hnmo-guide-button',
+  '#labels', '.label', '.community', '.login-news', '.language-picker',
+  '.hud', '.hnmo-guide-button',
   '@keyframes hnmo-guide-flash', 'body.hnmo-modern-hud', '#guide', '#hnmoCommunityCorner', '.map-picker',
   '.hnmo-vault-pages', '.hnmo-stacks-',
 ];
@@ -97,12 +106,14 @@ test('game UI modules under src/ui do not introduce CSS gradients or un-allowlis
   const tsFiles = fs.readdirSync(UI_SRC_DIR).filter((f) => f.endsWith('.ts') && !f.endsWith('.d.ts')).sort();
   for (const file of tsFiles) {
     const src = fs.readFileSync(path.join(UI_SRC_DIR, file), 'utf8');
-    // Rule: no linear-gradient or radial-gradient in any web game UI module.
-    assert.equal(
-      /(?:linear|radial)-gradient\s*\(/i.test(src),
-      false,
-      `${file} uses a CSS gradient instead of game artwork`,
-    );
+    // Rule: no linear-gradient or radial-gradient in any web game UI module (unless explicitly allowlisted).
+    if (!ALLOWED_UI_GRADIENT_FILES.has(file)) {
+      assert.equal(
+        /(?:linear|radial)-gradient\s*\(/i.test(src),
+        false,
+        `${file} uses a CSS gradient instead of game artwork`,
+      );
+    }
 
     const hasFlatStyle = /(?:background(?:-color)?\s*:(?!\s*(?:none\b|transparent\b|inherit\b|url\())['"]?[^;\n}]+|border(?:-(?:width|color|style|radius))?\s*:(?!\s*(?:0\b|none\b|transparent\b))['"]?[^;\n}]+)/i.test(
       src,

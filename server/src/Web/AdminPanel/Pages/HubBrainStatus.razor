@@ -1,10 +1,13 @@
 @page "/hub-brain"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
 @using System.Globalization
 @using System.IO
 @using HNMO.DataModel.Configuration
 @using HNMO.Interfaces
 @using HNMO.Persistence
+@using HNMO.Web.AdminPanel.Auth
 @using HNMO.Web.AdminPanel.Services
+@using Microsoft.AspNetCore.Authorization
 @using Microsoft.Extensions.Configuration
 @using Microsoft.Extensions.DependencyInjection
 @inject IServiceProvider ServiceProvider
@@ -27,42 +30,71 @@
         <section class="card mb-3" id="hub-brain-health-card">
             <div class="card-header d-flex align-items-center justify-content-between">
                 <strong>@L("Server Health Score (Quick Diagnose)", "Điểm Sức khỏe Server (Chẩn đoán Nhanh)")</strong>
-                <button type="button" class="btn btn-primary btn-sm" id="hub-brain-diagnose-btn" @onclick="this.RunDiagnose">
+                <button type="button" class="btn btn-primary btn-sm" id="hub-brain-diagnose-btn" @onclick="this.RunDiagnoseAsync">
                     @L("Quick Diagnose", "Chẩn đoán Nhanh")
                 </button>
             </div>
             <div class="card-body">
                 @if (this._diagnoseResult is { } diag)
                 {
-                    <div class="d-flex align-items-center gap-3 mb-3">
-                        <span class="badge fs-6 @(diag.HealthScore >= 80 ? "text-bg-success" : diag.HealthScore >= 50 ? "text-bg-warning" : "text-bg-danger")" id="hub-brain-health-score">
-                            @($"{diag.HealthScore}/100")
-                        </span>
-                        <span class="small text-body-secondary">
-                            @L("Checked on demand (zero background log upload)", "Kiểm tra theo yêu cầu (không tự động gửi nhật ký nền)")
-                        </span>
-                    </div>
-
-                    @if (diag.Findings.Count == 0)
+                    @if (!diag.IsMeasured)
                     {
-                        <p class="small text-success mb-0" id="hub-brain-no-findings">
-                            @L("No issues detected.", "Không phát hiện sự cố nào.")
-                        </p>
+                        <div class="d-flex align-items-center gap-3 mb-2">
+                            <span class="badge fs-6 text-bg-secondary" id="hub-brain-health-score">
+                                @L("Not checked yet", "Chưa kiểm tra")
+                            </span>
+                            <span class="small text-body-secondary" id="hub-brain-diagnose-unmeasured">
+                                @L("No diagnostic check was run yet (not checked yet).", "Chưa có kiểm tra nào được chạy (chưa kiểm tra).")
+                            </span>
+                        </div>
                     }
                     else
                     {
-                        <ul class="list-group list-group-flush" id="hub-brain-findings-list">
-                            @foreach (var finding in diag.Findings)
+                        <div class="d-flex align-items-center gap-3 mb-3">
+                            <span class="badge fs-6 @(diag.HealthScore >= 80 ? "text-bg-success" : diag.HealthScore >= 50 ? "text-bg-warning" : "text-bg-danger")" id="hub-brain-health-score">
+                                @($"{diag.HealthScore}/100")
+                            </span>
+                            <span class="small text-body-secondary">
+                                @L("Checked on demand (zero background log upload)", "Kiểm tra theo yêu cầu (không tự động gửi nhật ký nền)")
+                            </span>
+                        </div>
+
+                        @if (diag.Findings.Count == 0)
+                        {
+                            <p class="small text-success mb-0" id="hub-brain-no-findings">
+                                @L("No issues detected.", "Không phát hiện sự cố nào.")
+                            </p>
+                        }
+                        else
+                        {
+                            <ul class="list-group list-group-flush" id="hub-brain-findings-list">
+                                @foreach (var finding in diag.Findings)
+                                {
+                                    <li class="list-group-item d-flex align-items-center justify-content-between px-0">
+                                        <span>
+                                            <span class="badge text-bg-secondary me-2">@finding.FindingCode</span>
+                                            @L(finding.SummaryEn, finding.SummaryVi)
+                                        </span>
+                                        <a class="btn btn-outline-secondary btn-sm" id="@($"hub-brain-finding-guide-{finding.VideoGuideId}")"
+                                           href="@($"https://hnmo.au/guides/{finding.VideoGuideId}")" target="_blank" rel="noopener noreferrer">
+                                            @L($"Guide {finding.VideoGuideId}", $"Hướng dẫn {finding.VideoGuideId}")
+                                        </a>
+                                    </li>
+                                }
+                            </ul>
+                        }
+                    }
+
+                    @if (this._healthReport is { Checks.Count: > 0 } report)
+                    {
+                        <ul class="list-group list-group-flush mt-2" id="hub-brain-check-lines">
+                            @foreach (var check in report.Checks)
                             {
-                                <li class="list-group-item d-flex align-items-center justify-content-between px-0">
+                                <li class="list-group-item d-flex align-items-center justify-content-between px-0 py-1 small" data-check-key="@check.Key">
                                     <span>
-                                        <span class="badge text-bg-secondary me-2">@finding.FindingCode</span>
-                                        @L(finding.SummaryEn, finding.SummaryVi)
+                                        <strong>@L(check.LabelEn, check.LabelVi):</strong> @L(check.DetailEn, check.DetailVi)
                                     </span>
-                                    <a class="btn btn-outline-secondary btn-sm" id="@($"hub-brain-finding-guide-{finding.VideoGuideId}")"
-                                       href="@($"https://hnmo.au/guides/{finding.VideoGuideId}")" target="_blank" rel="noopener noreferrer">
-                                        @L($"Guide {finding.VideoGuideId}", $"Hướng dẫn {finding.VideoGuideId}")
-                                    </a>
+                                    <span class="badge @GetCheckBadgeClass(check.Status)">@GetCheckStatusText(check.Status)</span>
                                 </li>
                             }
                         </ul>
@@ -112,6 +144,23 @@
                     </label>
                 </div>
 
+                @if (this._activeHoliday is { } holiday)
+                {
+                    <div class="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 mb-3" id="hub-brain-active-holiday">
+                        <div>
+                            <strong>@L($"Running holiday: {holiday.HolidayId}", $"Sự kiện đang chạy: {holiday.HolidayId}")</strong>
+                            <div class="small">
+                                @L(
+                                    $"From {holiday.StartUtc:yyyy-MM-dd HH:mm} UTC to {holiday.EndUtc:yyyy-MM-dd HH:mm} UTC | EXP x{holiday.ExperienceMultiplier:0.##}, Drops x{holiday.ItemDropMultiplier:0.##}, Zen x{holiday.ZenDropMultiplier:0.##}",
+                                    $"Từ {holiday.StartUtc:yyyy-MM-dd HH:mm} UTC đến {holiday.EndUtc:yyyy-MM-dd HH:mm} UTC | EXP x{holiday.ExperienceMultiplier:0.##}, Rơi đồ x{holiday.ItemDropMultiplier:0.##}, Zen x{holiday.ZenDropMultiplier:0.##}")
+                            </div>
+                        </div>
+                        <button type="button" class="btn btn-outline-danger btn-sm" id="hub-brain-holiday-stop-btn" @onclick="this.StopHolidayNow">
+                            @L("Stop now", "Dừng ngay")
+                        </button>
+                    </div>
+                }
+
                 <div class="mb-3" style="max-width: 280px;">
                     <label class="form-label" for="hub-brain-reputation-mode">@L("Anti-Cheat Reputation Feed Mode", "Chế độ Bảng tin Chống gian lận")</label>
                     <select class="form-select form-select-sm" id="hub-brain-reputation-mode" @bind="settings.ReputationFeedMode">
@@ -124,6 +173,22 @@
                 <button type="button" class="btn btn-primary btn-sm" id="hub-brain-save-btn" @onclick="this.Save">
                     @L("Save Hub Brain Settings", "Lưu cài đặt Hub Brain")
                 </button>
+
+                @{
+                    var contestStatus = HNMO.GameLogic.PlugIns.HubContests.HubContestStandingPlugIn.LastStatus;
+                }
+                <p class="small text-body-secondary mt-3 mb-0" id="hub-brain-contest-last-status">
+                    @if (contestStatus is { } cs)
+                    {
+                        @L(
+                            $"Last contest standing sent: {cs.ContestId} ({cs.ServerCode}, {cs.FinisherCount}) at {cs.TimestampUtc:yyyy-MM-dd HH:mm} UTC — {cs.Outcome}",
+                            $"Kết quả sự kiện gửi gần nhất: {cs.ContestId} ({cs.ServerCode}, {cs.FinisherCount}) lúc {cs.TimestampUtc:yyyy-MM-dd HH:mm} UTC — {cs.Outcome}")
+                    }
+                    else
+                    {
+                        @L("Last contest standing sent: none yet (default off).", "Kết quả sự kiện gửi gần nhất: chưa gửi lần nào (mặc định tắt).")
+                    }
+                </p>
             </div>
         </section>
 
@@ -143,7 +208,7 @@
                     @if (this._presetsHubTimeout)
                     {
                         <div class="alert alert-warning py-2 mb-2" id="hub-brain-presets-timeout" role="status">
-                            @L("The Hub did not answer.", "Hub không phản hồi.")
+                            @L("The Hub preset list is unavailable or could not be verified.", "Danh sách preset từ Hub không khả dụng hoặc không xác minh được chữ ký.")
                         </div>
                     }
                     @if (this._presetStatusMessage is not null)
@@ -278,6 +343,8 @@
     private HubBrainLaunchpadService.HubBrainHostSettings? _settings;
     private HubBrainLaunchpadService.HubBrainHostSettings _baseline = new();
     private HubBrainLaunchpadService.QuickDiagnoseResult? _diagnoseResult;
+    private HostHealthReport? _healthReport;
+    private HNMO.GameLogic.HubBrain.HolidayRuntimeState.PersistedHolidayState? _activeHoliday;
     private bool _saved;
     private bool _presetsHubEnabled;
     private bool _presetsHubTimeout;
@@ -314,6 +381,7 @@
         {
             this._settings = this._service.LoadSettings();
             this._baseline = Clone(this._settings);
+            this._activeHoliday = HNMO.GameLogic.HubBrain.HolidayRuntimeState.GetActiveSnapshot();
         }
 
         var realm = this.CurrentRealmKey;
@@ -409,6 +477,17 @@
         if (config is null)
         {
             this._presetStatusMessage = L("Game configuration could not be loaded.", "Không thể tải cấu hình game.");
+            return;
+        }
+
+        if (preset.UnknownOrInvalidKeys.Count > 0)
+        {
+            var keys = string.Join(", ", preset.UnknownOrInvalidKeys);
+            this._pendingPreset = null;
+            this._pendingDiffs = [];
+            this._presetStatusMessage = L(
+                $"Preset '{preset.TitleEn}' was refused because it contains unsupported or invalid setting key(s): {keys}.",
+                $"Preset '{preset.TitleVi}' bị từ chối vì chứa khóa cài đặt không hỗ trợ hoặc không hợp lệ: {keys}.");
             return;
         }
 
@@ -512,15 +591,47 @@
         return null;
     }
 
-    private void RunDiagnose()
+    private async Task RunDiagnoseAsync()
     {
         if (this._service is null)
         {
             return;
         }
 
-        this._diagnoseResult = this._service.RunQuickDiagnose(this.DiagnoseCallback);
+        if (this.DiagnoseCallback is not null)
+        {
+            this._healthReport = null;
+            this._diagnoseResult = this._service.RunQuickDiagnose(this.DiagnoseCallback);
+            return;
+        }
+
+        var diagnostics = this.ServiceProvider.GetService<HostHealthDiagnosticsService>();
+        if (diagnostics is null)
+        {
+            this._healthReport = null;
+            this._diagnoseResult = this._service.RunQuickDiagnose(null);
+            return;
+        }
+
+        this._healthReport = await diagnostics.EvaluateAsync().ConfigureAwait(false);
+        this._diagnoseResult = this._service.RunQuickDiagnose(() => this._healthReport.ToQuickDiagnoseResult());
     }
+
+    private static string GetCheckBadgeClass(DiagnosticCheckStatus status) => status switch
+    {
+        DiagnosticCheckStatus.Passed => "text-bg-success",
+        DiagnosticCheckStatus.Warning => "text-bg-warning",
+        DiagnosticCheckStatus.Failed => "text-bg-danger",
+        _ => "text-bg-secondary",
+    };
+
+    private static string GetCheckStatusText(DiagnosticCheckStatus status) => status switch
+    {
+        DiagnosticCheckStatus.Passed => L("OK", "Đạt"),
+        DiagnosticCheckStatus.Warning => L("Warning", "Cảnh báo"),
+        DiagnosticCheckStatus.Failed => L("Failed", "Lỗi"),
+        _ => L("Not checked", "Chưa kiểm tra"),
+    };
 
     private void Save()
     {
@@ -532,6 +643,21 @@
         this._service.SaveSettings(this._settings);
         this._settings = this._service.LoadSettings();
         this._baseline = Clone(this._settings);
+        this._activeHoliday = HNMO.GameLogic.HubBrain.HolidayRuntimeState.GetActiveSnapshot();
+        this._saved = true;
+    }
+
+    private void StopHolidayNow()
+    {
+        if (this._service is null)
+        {
+            return;
+        }
+
+        this._service.StopActiveHoliday();
+        this._settings = this._service.LoadSettings();
+        this._baseline = Clone(this._settings);
+        this._activeHoliday = null;
         this._saved = true;
     }
 

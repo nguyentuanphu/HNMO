@@ -217,8 +217,11 @@ bool mu::ui::window::CPickedItem::GetTargetPos(CInventoryCtrl* pDest, int& iTarg
     {
         const POINT pointer = pDest->PointerPos();
         const POINT itemTopLeft = TopLeftIn(pDest, pointer.x, pointer.y);
+        const auto& geom = pDest->Geometry();
+        const int centerX = itemTopLeft.x + static_cast<int>(std::lround(geom.PitchX() * 0.5f));
+        const int centerY = itemTopLeft.y + static_cast<int>(std::lround(geom.PitchY() * 0.5f));
 
-        return pDest->GetSquarePosAtPt(itemTopLeft.x, itemTopLeft.y, iTargetColumnX, iTargetRowY);
+        return pDest->GetSquarePosAtPt(centerX, centerY, iTargetColumnX, iTargetRowY);
     }
     return false;
 }
@@ -424,7 +427,7 @@ bool mu::ui::window::CInventoryCtrl::CanChangeItemColorState(ITEM* pItem)
 }
 
 bool mu::ui::window::CInventoryCtrl::Create(STORAGE_TYPE storageType, CItemMng* pNewItemMng, CObject* pOwner,
-                                           int nColumn, int nRow, int nIndexOffset)
+                                           int nColumn, int nRow, int nIndexOffset, bool bLoadImages)
 {
     m_StorageType = storageType;
     m_nIndexOffset = nIndexOffset;
@@ -442,7 +445,11 @@ bool mu::ui::window::CInventoryCtrl::Create(STORAGE_TYPE storageType, CItemMng* 
     m_pdwItemCheckBox = new DWORD[nColumn * nRow];
     memset(m_pdwItemCheckBox, 0, sizeof(DWORD) * m_nColumn * m_nRow);
 
-    LoadImages();
+    m_bImagesLoaded = bLoadImages;
+    if (bLoadImages)
+    {
+        LoadImages();
+    }
 
     if (m_StorageType == STORAGE_TYPE::UNDEFINED)
     {
@@ -454,7 +461,11 @@ bool mu::ui::window::CInventoryCtrl::Create(STORAGE_TYPE storageType, CItemMng* 
 void mu::ui::window::CInventoryCtrl::Release()
 {
     RemoveAllItems();
-    UnloadImages();
+    if (m_bImagesLoaded)
+    {
+        UnloadImages();
+        m_bImagesLoaded = false;
+    }
 
     SAFE_DELETE(m_pdwItemCheckBox);
 
@@ -1146,7 +1157,10 @@ void mu::ui::window::CInventoryCtrl::UpdateCells()
     const ITEM_ATTRIBUTE* pItemAttr = &ItemAttribute[pPickItem->Type];
     int iColumnX = 0, iRowY = 0;
     int nItemColumn = pItemAttr->Width, nItemRow = pItemAttr->Height;
-    m_Geometry.CellOf(static_cast<float>(itemTopLeft.x), static_cast<float>(itemTopLeft.y), iColumnX, iRowY);
+    m_Geometry.CellOf(
+        static_cast<float>(itemTopLeft.x) + m_Geometry.PitchX() * 0.5f,
+        static_cast<float>(itemTopLeft.y) + m_Geometry.PitchY() * 0.5f,
+        iColumnX, iRowY);
 
     bool bWarning = false;
     if (iColumnX < 0 && iColumnX >= -nItemColumn)
@@ -1766,6 +1780,25 @@ bool mu::ui::window::CInventoryCtrl::AreItemsStackable(ITEM* pSourceItem, ITEM* 
     if (iSrcType == ITEM_ELITE_SD_POTION && (iSrcDurability < 50 && iTarDurability < 50))
     {
         return true;
+    }
+
+    return false;
+}
+
+bool mu::ui::window::CInventoryCtrl::HasStackRoomFor(ITEM* pItem)
+{
+    if (pItem == nullptr)
+    {
+        return false;
+    }
+
+    const size_t count = GetNumberOfItems();
+    for (size_t i = 0; i < count; ++i)
+    {
+        if (AreItemsStackable(pItem, GetItem(static_cast<int>(i))))
+        {
+            return true;
+        }
     }
 
     return false;

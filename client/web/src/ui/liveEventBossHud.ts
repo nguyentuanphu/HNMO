@@ -102,7 +102,7 @@ export function buildLiveEventBossHud(options: {
   const crossHostBadgeVisible = Boolean(options.crossHostGate?.clientMenuVisible);
   const crossHostBadgeLabel = crossHostBadgeVisible
     ? isVi
-      ? 'Sự kiện Giao Lưu Liên Máy Chủ'
+      ? 'Sự kiện Giao Lưu Liên Server'
       : 'Cross-Host Event'
     : undefined;
 

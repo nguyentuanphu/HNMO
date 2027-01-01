@@ -234,16 +234,9 @@ internal sealed class HostWindowForm : Form
     {
         this._tray = tray;
         this._diagnosticsPoller = new SeasonDiagnosticsPoller(async (realm, _) =>
-        {
-            var doc = await this._tray.GetJsonAsync($"/api/admin/season-diagnostics?realm={Uri.EscapeDataString(realm)}").ConfigureAwait(false);
-            if (doc is null)
-            {
-                return new SeasonDiagnosticsFetchResult(false, null, null);
-            }
-
-            var snap = SeasonDiagnosticsPoller.ParseSnapshot(doc.Value);
-            return new SeasonDiagnosticsFetchResult(snap is not null, snap is not null ? 200 : null, snap);
-        });
+            await this._tray.GetJsonAsync($"{SeasonDiagnosticsPoller.Path}?realm={Uri.EscapeDataString(realm)}").ConfigureAwait(false) is { } doc
+                ? SeasonDiagnosticsPoller.ParseSnapshot(doc)
+                : null);
         this._diagnosticsTimer = new System.Windows.Forms.Timer { Interval = SeasonDiagnosticsPoller.DefaultPollIntervalMs };
         this._diagnosticsTimer.Tick += async (_, _) => await this.PollDiagnosticsOnceAsync().ConfigureAwait(true);
         this.VisibleChanged += (_, _) =>
@@ -2192,6 +2185,7 @@ internal sealed class HostWindowForm : Form
             diagBtn.Text = nextExpanded
                 ? this.T("▾ Diagnostics", "▾ Chẩn đoán")
                 : this.T("▸ Diagnostics", "▸ Chẩn đoán");
+            diagLabel.Text = this.T("Loading diagnostics...", "Đang tải chẩn đoán...");
             diagLabel.Visible = nextExpanded;
             if (this._diagnosticsPoller.HasExpandedRealms)
             {

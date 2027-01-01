@@ -212,6 +212,11 @@ bool IsAllowlistedRule(const std::string& theme, const std::string& file, const 
         AllowEntry{"item_help.rcss", ".tip-line--hl-", "native item tooltip line highlights"},
         AllowEntry{"letter_read.rcss", "#header", "letter header text bar"},
         AllowEntry{"letter_read.rcss", "#body_pane", "letter body text backdrop"},
+        AllowEntry{"friend_shell.rcss", ".window-shell-sprite-back", "friend shell backdrop plate"},
+        AllowEntry{"friend_shell.rcss", "#tabs .", "friend shell tab button plate"},
+        AllowEntry{"friend_shell.rcss", "#reject", "friend shell reject button plate"},
+        AllowEntry{"friend_shell.rcss", ".btn", "friend shell action button plate"},
+        AllowEntry{"my_quest_info.rcss", ".s6-", "Season 6.3 quest window list and contents plates"},
         AllowEntry{"letter_read.rcss", "#photo_slot", "character portrait backdrop"},
         AllowEntry{"letter_write.rcss", "#photo_slot", "character portrait backdrop"},
         AllowEntry{"login_scene.rcss", ".line-text", "login info text backdrop"},
@@ -279,9 +284,6 @@ bool IsAllowlistedRule(const std::string& theme, const std::string& file, const 
         AllowEntry{"docked_panel_frame.rcss", ".scroll-pane scrollbarvertical slidertrack", "Classic scrollbar track border"},
         AllowEntry{"duel_window.rcss", "#back", "Classic duel box frame"},
         AllowEntry{"friend_shell.rcss", ".window-shell-", "Classic 0.97 DrawBarForm frame & bevel lines"},
-        AllowEntry{"friend_shell.rcss", "#window_shell_footer", "Classic 0.97 footer bar"},
-        AllowEntry{"friend_shell.rcss", "#tabs", "Classic 0.97 tab divider line & RGB tabs"},
-        AllowEntry{"friend_shell.rcss", ".actions", "Classic 0.97 actions bar bevel"},
         AllowEntry{"friend_shell.rcss", ".scroll-pane scrollbarvertical slidertrack", "Classic scrollbar track border"},
         AllowEntry{"generic_confirm_dialog.rcss", ".scroll-pane scrollbarvertical slidertrack", "Classic scrollbar track border"},
         AllowEntry{"generic_menu_dialog.rcss", ".gmd-button-row scrollbarvertical", "Classic menu scrollbar"},
@@ -310,6 +312,8 @@ bool IsAllowlistedRule(const std::string& theme, const std::string& file, const 
         AllowEntry{"match_status.rcss", "#countdown", "Classic match countdown plate"},
         AllowEntry{"message_box_view.rcss", ".scroll-pane scrollbarvertical slidertrack", "Classic scrollbar track border"},
         AllowEntry{"move_command.rcss", "#list scrollbarvertical slidertrack", "Classic scrollbar track border"},
+        AllowEntry{"my_quest_info.rcss", ".tab-btn.active", "Classic quest active tab bevel"},
+        AllowEntry{"my_quest_info.rcss", ".classic-", "Classic quest window list and contents plates"},
         AllowEntry{"msg_win.rcss", "#input_frame", "Classic input prompt backdrop"},
         AllowEntry{"mu_helper_common.rcss", ".mh-pane", "Classic DrawBarForm RGB border lines"},
         AllowEntry{"mu_helper_common.rcss", ".mh-box", "Classic DrawBarForm RGB border lines"},
@@ -358,6 +362,15 @@ bool IsAllowlistedRule(const std::string& theme, const std::string& file, const 
         AllowEntry{"s9_frames.rcss", ".s9-frame .skill-cell.selected", "selected skill highlight ring"},
         AllowEntry{"s9_frames.rcss", ".s9-frame #skill_grid .skill-cell:nth-child(n+21)", "inactive skill row dim"},
         AllowEntry{"s9_frames.rcss", "#panel.s9-frame[data-model=\"generic_confirm_dialog\"]", "modal dimming backdrop"},
+        AllowEntry{"trade.rcss", "#panel.s9-frame #your_confirm.checked", "partner trade accepted green highlight"},
+        AllowEntry{"trade.rcss", "#panel.s9-frame #my_confirm.waiting", "trade warning red cooldown highlight"},
+        AllowEntry{"trade.rcss", "#panel.s9-frame .item-warning-badge", "modified trade item warning pill"},
+        AllowEntry{"mix_inventory.rcss", "#panel.s9-frame .socket-row.selected .socket-row-back", "selected socket slot highlight"},
+        AllowEntry{"friend_shell.rcss", "#panel", "friend shell panel frame"},
+        AllowEntry{"friend_shell.rcss", ".check", "friend shell checkbox box"},
+        AllowEntry{"friend_shell.rcss", ".headers", "friend shell column header bar"},
+        AllowEntry{"friend_shell.rcss", ".scroll-pane", "friend shell scroll list backdrop"},
+        AllowEntry{"friend_shell.rcss", ".row", "friend shell row hover and selection tint"},
     };
 
     const auto matches = [&](const AllowEntry& e) {
@@ -466,8 +479,10 @@ TEST_CASE("desktop legacy, classic and s9 themes have no un-allowlisted flat box
     {
         CAPTURE(theme);
         const std::vector<std::string> violations = CheckThemeRcssRules(root, theme);
+        std::string joinedViolations;
         for (const std::string& v : violations)
-            INFO(v);
+            joinedViolations += "\n  " + v;
+        CAPTURE(joinedViolations);
         CHECK(violations.empty());
     }
 }

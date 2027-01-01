@@ -29,13 +29,31 @@ public sealed class HubBrainLaunchpadService
     private readonly object _gate = new();
 
     /// <summary>Initializes a new instance of the <see cref="HubBrainLaunchpadService"/> class.</summary>
-    /// <param name="settingsFilePath">Path to the local Hub Brain settings JSON file.</param>
+    /// <param name="settingsFilePath">Optional path to the local Hub Brain settings JSON file.</param>
     /// <param name="clock">Optional UTC clock.</param>
-    public HubBrainLaunchpadService(string settingsFilePath, Func<DateTimeOffset>? clock = null)
+    public HubBrainLaunchpadService(string? settingsFilePath = null, Func<DateTimeOffset>? clock = null)
     {
-        this._settingsFilePath = settingsFilePath ?? throw new ArgumentNullException(nameof(settingsFilePath));
+        this._settingsFilePath = string.IsNullOrWhiteSpace(settingsFilePath)
+            ? ResolveDefaultPath()
+            : settingsFilePath;
         this._clock = clock ?? (() => DateTimeOffset.UtcNow);
     }
+
+    private static string ResolveDefaultPath()
+    {
+        var stateFile = HNMO.GameLogic.DeveloperHub.StateFile;
+        var directory = !string.IsNullOrWhiteSpace(stateFile) ? Path.GetDirectoryName(stateFile) : null;
+        if (string.IsNullOrWhiteSpace(directory))
+        {
+            directory = Path.Combine(AppContext.BaseDirectory, "save");
+        }
+
+        return Path.Combine(directory, "hub-brain-settings.json");
+    }
+
+    /// <summary>Creates the default singleton instance for DI.</summary>
+    /// <returns>A configured <see cref="HubBrainLaunchpadService"/>.</returns>
+    public static HubBrainLaunchpadService CreateDefault() => new();
 
     /// <summary>Per-host opt-in settings (all DEFAULT OFF).</summary>
     public sealed class HubBrainHostSettings
@@ -72,8 +90,11 @@ public sealed class HubBrainLaunchpadService
     /// <summary>Result of an on-demand <c>Quick Diagnose</c> run.</summary>
     public sealed class QuickDiagnoseResult
     {
+        /// <summary>Gets or sets whether this result came from a real measurement (false when no diagnostic check ran).</summary>
+        public bool IsMeasured { get; set; } = true;
+
         /// <summary>Gets or sets the clamped <c>0..100</c> health score.</summary>
-        public int HealthScore { get; set; } = 100;
+        public int HealthScore { get; set; }
 
         /// <summary>Gets or sets the UTC check timestamp.</summary>
         public DateTimeOffset CheckedAtUtc { get; set; }
@@ -150,7 +171,8 @@ public sealed class HubBrainLaunchpadService
     {
         var raw = diagnoseCallback?.Invoke() ?? new QuickDiagnoseResult
         {
-            HealthScore = 100,
+            IsMeasured = false,
+            HealthScore = 0,
             CheckedAtUtc = this._clock(),
             Findings = [],
         };
@@ -192,7 +214,14 @@ public sealed class HubBrainLaunchpadService
             "Holiday scheduler is disabled by Hub policy; using defaults.",
             "Lịch sự kiện mùa đang tắt theo chính sách Hub; đang dùng mặc định.");
 
-        bool synced = await syncClient.SyncPackAsync(
+        if (!syncClient.IsEnabled(HubBrainPackKind.HolidayPack) || !this.LoadSettings().HolidayOptIn)
+        {
+            HNMO.GameLogic.HubBrain.HolidayRuntimeState.ActivateFromVerifiedSnapshot(applied, holidayStateFilePath);
+            return applied;
+        }
+
+        bool fetchedAny = false;
+        await syncClient.SyncPackAsync(
             HubBrainPackKind.HolidayPack,
             async ct =>
             {
@@ -202,6 +231,7 @@ public sealed class HubBrainLaunchpadService
                     return false;
                 }
 
+                fetchedAny = true;
                 var switches = new Dictionary<string, bool>(context.VerifiedPolicySwitches, StringComparer.Ordinal)
                 {
                     ["hub-brain:holiday-scheduler"] = syncClient.IsEnabled(HubBrainPackKind.HolidayPack),
@@ -212,11 +242,25 @@ public sealed class HubBrainLaunchpadService
             },
             cancellationToken).ConfigureAwait(false);
 
-        if (!synced && !applied.IsActive)
+        if (!fetchedAny)
         {
-            HNMO.GameLogic.HubBrain.HolidayRuntimeState.ActivateFromVerifiedSnapshot(applied, holidayStateFilePath);
+            // Transient Hub failure must not stop an already-running holiday.
+            var running = HNMO.GameLogic.HubBrain.HolidayRuntimeState.GetActiveSnapshot(context.NowUtc, holidayStateFilePath, this._settingsFilePath);
+            if (running is not null)
+            {
+                return running.ToUnreachableHubSnapshot();
+            }
         }
 
         return applied;
+    }
+
+    /// <summary>Stops any running holiday immediately and turns off <c>HolidayOptIn</c>.</summary>
+    public void StopActiveHoliday(string? holidayStateFilePath = null)
+    {
+        var current = this.LoadSettings();
+        current.HolidayOptIn = false;
+        this.SaveSettings(current);
+        HNMO.GameLogic.HubBrain.HolidayRuntimeState.StopNow(holidayStateFilePath);
     }
 }

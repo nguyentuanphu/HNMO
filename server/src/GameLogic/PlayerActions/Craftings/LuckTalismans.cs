@@ -31,7 +31,8 @@ internal static class LuckTalismans
     /// <returns>The success rate with them.</returns>
     internal static byte Add(IList<CraftingRequiredItemLink> itemLinks, IReadOnlyCollection<Item> talismans, byte successRate, byte maximumRate)
     {
-        if (talismans.Count == 0)
+        if (talismans.Count == 0
+            || (PlugIns.ClassicRules.Active && Classic.ClassicQuirksEvaluator.IsCurrentToggleActive(static c => c.ClassicStrictChaosMachineRates)))
         {
             return successRate;
         }

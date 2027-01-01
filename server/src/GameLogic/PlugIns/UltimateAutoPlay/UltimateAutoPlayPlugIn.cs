@@ -71,20 +71,31 @@ public sealed class UltimateAutoPlayPlugIn :
     public object CreateDefaultConfig() => new UltimateAutoPlayConfiguration { Enabled = !ClassicRules.Active };
 
     /// <inheritdoc />
-    public ValueTask PlayerStateChangedAsync(Player player, State previousState, State currentState)
+    public async ValueTask PlayerStateChangedAsync(Player player, State previousState, State currentState)
     {
         if (currentState == PlayerState.EnteredWorld && player.SelectedCharacter is not null)
         {
             this.WatchSettings(player.GameContext);
-            return SendPolicyAsync(player, this, this.Configuration ??= new UltimateAutoPlayConfiguration());
+            var config = this.Configuration ??= new UltimateAutoPlayConfiguration();
+            await SendPolicyAsync(player, this, config).ConfigureAwait(false);
+            if (config.OfflineSummary != UltimateFeatureMode.Off)
+            {
+                try
+                {
+                    await MuHelper.HumanLoopAutoPlayService.DeliverPendingOfflineSummaryAsync(player).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    player.Logger.LogWarning(ex, "Failed to deliver pending offline Auto Play summary for {Character}.", player.Name);
+                }
+            }
+            return;
         }
 
         if (currentState != PlayerState.EnteredWorld)
         {
             this._lastSentVipLevel.TryRemove(player, out _);
         }
-
-        return ValueTask.CompletedTask;
     }
 
     /// <inheritdoc />

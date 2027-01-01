@@ -58,10 +58,10 @@ export function buildXShopStatusBanner(
       severity: 'error',
       title: isVi ? 'Cửa hàng (X) đang tắt' : 'Cash Shop Unavailable',
       message: isVi
-        ? 'Máy chủ hiện đang tắt tính năng Cửa hàng (X).'
+        ? 'Server hiện đang tắt tính năng Cửa hàng (X).'
         : 'The Cash Shop plugin is currently disabled on this server.',
       actionHint: isVi
-        ? 'Hãy liên hệ quản trị viên máy chủ để biết lịch mở lại.'
+        ? 'Hãy liên hệ quản trị viên server để biết lịch mở lại.'
         : 'Check back later or contact the server admin.',
     };
   }

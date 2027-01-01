@@ -1,7 +1,7 @@
 // Mobile Touch HUD (Virtual Joystick, 4..8 slot thumb skill wheel >= 44px tap
 // targets, landscape orientation hint/lock helper) and AutoPlay Power Saver
 // (15 fps dimmed overlay showing Level, EXP%, Zen looted, Jewels looted;
-// strictly locked OFF on Classic 0.97d). EN + VI, zero deps, strict TS.
+// available in all realms including Classic 0.97d while Auto Play runs). EN + VI, zero deps, strict TS.
 
 export type MobileHudLocale = 'en' | 'vi';
 
@@ -156,8 +156,6 @@ export function buildAutoPlayPowerSaverOverlay(
   locale: MobileHudLocale = 'en',
 ): PowerSaverOverlayModel {
   const isVi = locale === 'vi';
-  const realmKey = input.realmKey.trim().toLowerCase();
-  const isClassic = realmKey === 'classic';
 
   const level = Number.isFinite(input.level) ? Math.max(1, Math.trunc(input.level)) : 1;
   const expPct = Number.isFinite(input.expPercent)
@@ -165,24 +163,6 @@ export function buildAutoPlayPowerSaverOverlay(
     : 0;
   const zen = fmtInt(input.zenLooted);
   const jewels = fmtInt(input.jewelsLooted);
-
-  if (isClassic) {
-    return {
-      enabled: false,
-      classicLockedOff: true,
-      targetFps: NORMAL_TARGET_FPS,
-      dimOpacity: 0,
-      title: isVi ? 'Tiết kiệm pin AutoPlay' : 'AutoPlay Power Saver',
-      levelText: `Lv.${level}`,
-      expText: `EXP: ${expPct}%`,
-      zenText: `Zen: ${zen}`,
-      jewelsText: isVi ? `Ngọc: ${jewels}` : `Jewels: ${jewels}`,
-      exitHint: '',
-      lockReason: isVi
-        ? 'Tiết kiệm pin AutoPlay bị khóa TẮT trên máy chủ Classic 0.97d.'
-        : 'AutoPlay Power Saver is locked OFF on Classic 0.97d realms.',
-    };
-  }
 
   const enabled = input.enabled === true;
   const dimOpacity = enabled

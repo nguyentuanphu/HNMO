@@ -22,6 +22,12 @@ public class GameServerContext : GameContext, IGameServerContext
 {
     private readonly GameServerDefinition _gameServerDefinition;
 
+    private IReadOnlyCollection<AttributeRequirement> _joinRequirementsSnapshot;
+
+    private readonly IDisposable? _definitionChangeRegistration;
+
+    private readonly IDisposable? _serverSettingsChangeRegistration;
+
     private readonly ConcurrentDictionary<uint, LockableList<Player>> _playersByGuild = new();
 
     /// <summary>
@@ -69,6 +75,7 @@ public class GameServerContext : GameContext, IGameServerContext
             changeMediator)
     {
         this._gameServerDefinition = gameServerDefinition;
+        this._joinRequirementsSnapshot = gameServerDefinition.JoinRequirements?.ToArray() ?? [];
         this.Id = gameServerDefinition.ServerID;
         this.GuildServer = guildServer;
         this.EventPublisher = eventPublisher;
@@ -76,6 +83,37 @@ public class GameServerContext : GameContext, IGameServerContext
         this.FriendServer = friendServer;
         this.MapHostLocator = mapHostLocator;
         this.ServerConfiguration = gameServerDefinition.ServerConfiguration ?? throw new InvalidOperationException("GameServerDefinition requires a ServerConfiguration");
+        if (gameServerDefinition.GetId() != Guid.Empty)
+        {
+            this._definitionChangeRegistration = changeMediator.RegisterObject(
+                gameServerDefinition,
+                this,
+                static (_, changed, ctx) =>
+                {
+                    ctx.ApplyLiveDefinition(changed);
+                    return ValueTask.CompletedTask;
+                },
+                null,
+                passUpdatedConfiguration: true);
+        }
+
+        if (this.ServerConfiguration.GetId() != Guid.Empty)
+        {
+            this._serverSettingsChangeRegistration = changeMediator.RegisterObject(
+                this.ServerConfiguration,
+                this,
+                static (_, changed, ctx) =>
+                {
+                    if (!ReferenceEquals(ctx.ServerConfiguration, changed))
+                    {
+                        ctx.ServerConfiguration.MaximumPlayers = changed.MaximumPlayers;
+                    }
+
+                    return ValueTask.CompletedTask;
+                },
+                null,
+                passUpdatedConfiguration: true);
+        }
     }
 
     /// <summary>
@@ -113,7 +151,7 @@ public class GameServerContext : GameContext, IGameServerContext
     public IMapHostLocator? MapHostLocator { get; }
 
     /// <inheritdoc/>
-    public IEnumerable<AttributeRequirement> JoinRequirements => this._gameServerDefinition.JoinRequirements ?? Enumerable.Empty<AttributeRequirement>();
+    public IEnumerable<AttributeRequirement> JoinRequirements => System.Threading.Volatile.Read(ref this._joinRequirementsSnapshot);
 
     /// <inheritdoc />
     public override float ExperienceRate => base.ExperienceRate * this._gameServerDefinition.ExperienceRate;
@@ -123,6 +161,45 @@ public class GameServerContext : GameContext, IGameServerContext
 
     /// <inheritdoc />
     public override bool PvpEnabled => this._gameServerDefinition.PvpEnabled;
+
+    /// <summary>Applies updated <see cref="GameServerDefinition"/> settings live without restarting the server.</summary>
+    /// <param name="changed">The updated definition.</param>
+    internal void ApplyLiveDefinition(GameServerDefinition changed)
+    {
+        if (!ReferenceEquals(this._gameServerDefinition, changed))
+        {
+            this._gameServerDefinition.Description = changed.Description;
+            this._gameServerDefinition.ExperienceRate = changed.ExperienceRate;
+            this._gameServerDefinition.PvpEnabled = changed.PvpEnabled;
+            if (changed.ServerConfiguration is { } newSc)
+            {
+                this.ServerConfiguration.MaximumPlayers = newSc.MaximumPlayers;
+            }
+        }
+
+        var nextSnapshot = changed.JoinRequirements?.ToArray() ?? [];
+        System.Threading.Volatile.Write(ref this._joinRequirementsSnapshot, nextSnapshot);
+    }
+
+    /// <inheritdoc />
+    protected override async ValueTask DisposeAsyncCore()
+    {
+        this._definitionChangeRegistration?.Dispose();
+        this._serverSettingsChangeRegistration?.Dispose();
+        await base.DisposeAsyncCore().ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            this._definitionChangeRegistration?.Dispose();
+            this._serverSettingsChangeRegistration?.Dispose();
+        }
+
+        base.Dispose(disposing);
+    }
 
     /// <inheritdoc />
     public override string ToString()

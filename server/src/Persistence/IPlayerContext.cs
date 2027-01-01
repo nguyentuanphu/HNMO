@@ -75,6 +75,32 @@ public interface IPlayerContext : IContext
     ValueTask<bool> CharacterNameExistsAsync(string characterName, Guid? excludeCharacterId = null, CancellationToken cancellationToken = default) => ValueTask.FromResult(false);
 
     /// <summary>
+    /// Returns the distinct <see cref="Account"/> IDs that own at least one item whose <see cref="Item.Serial"/>
+    /// is in <paramref name="serials"/> (in their vault or any character's inventory), without loading full account graphs.
+    /// </summary>
+    /// <param name="serials">The item serials to look up.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>Matching account IDs.</returns>
+    ValueTask<IReadOnlyList<Guid>> GetAccountIdsWithItemSerialsAsync(IReadOnlyCollection<Guid> serials, CancellationToken cancellationToken = default) => ValueTask.FromResult<IReadOnlyList<Guid>>([]);
+
+    /// <summary>
+    /// Returns the subset of <paramref name="serials"/> that still exist on any <see cref="Item"/> in persistence,
+    /// or <see langword="null"/> when the context does not support serial existence queries.
+    /// </summary>
+    /// <param name="serials">The item serials to check.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>Existing serials, or <see langword="null"/> if unsupported.</returns>
+    ValueTask<IReadOnlySet<Guid>?> GetExistingItemSerialsAsync(IReadOnlyCollection<Guid> serials, CancellationToken cancellationToken = default) => ValueTask.FromResult<IReadOnlySet<Guid>?>(null);
+
+    /// <summary>
+    /// Returns the <see cref="Account.LoginName"/> for <paramref name="accountId"/> without loading the full account graph.
+    /// </summary>
+    /// <param name="accountId">The account ID.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The login name, or <see langword="null"/> if not found.</returns>
+    ValueTask<string?> GetAccountLoginNameByIdAsync(Guid accountId, CancellationToken cancellationToken = default) => ValueTask.FromResult<string?>(null);
+
+    /// <summary>
     /// Authenticates the account by login name and password, returning minimal account state.
     /// This is a lightweight alternative to <see cref="GetAccountByLoginNameAsync(string, string, CancellationToken)"/>
     /// that avoids loading the full account data.
