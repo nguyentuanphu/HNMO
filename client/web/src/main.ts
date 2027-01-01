@@ -5637,6 +5637,36 @@ gameOptionsWindow = settingsWindow = setUpSettings(
 testSpeed.onChange(() => settingsWindow.refreshTestSpeed());
 // The login theme (it starts with the first click or key: browsers hold sound back until then).
 sounds.audio.playMusic(loginMusic(false));
+// Row 134: Dev/QA Bot Studio is strictly opt-in via ?devqa=1; without it, no request is made and no code is loaded.
+if (new URLSearchParams(location.search).get('devqa') === '1') {
+  void import('./devqa/devQaPanelView.js').then(async ({ fetchDevQaStatus, mountDevQaPanel, postDevQaStopAll }) => {
+    const status = await fetchDevQaStatus();
+    if (!status.featureAllowed || !status.leaseValid) return;
+    mountDevQaPanel({
+      host: document.body,
+      gateInput: {
+        masterSwitchEnabled: status.featureAllowed,
+        lease: {
+          leaseId: 'server-verified',
+          domain: 'HNMO-DEV-QA-LEASE-V1',
+          featureSwitch: 'dev-qa:bot-studio',
+          issuedAtUtc: new Date(Date.now() - 1000).toISOString(),
+          expiresAtUtc: new Date(Date.now() + 3600_000).toISOString(),
+          revoked: false,
+          maxVisibleBots: 5,
+          maxSwarmBots: 50,
+          allowIsolatedTestSpeedMultiplier: false,
+          isIsolatedTestMode: false,
+          signatureVerified: status.leaseValid,
+        },
+        nowMs: Date.now(),
+      },
+      locale: currentLanguage() === 'vi' ? 'vi' : 'en',
+      bindF9Hotkey: false, // F9 stays Top races.
+      onStopAll: () => { void postDevQaStopAll(); },
+    });
+  }).catch(() => undefined);
+}
 requestAnimationFrame(frame);
 }
 
