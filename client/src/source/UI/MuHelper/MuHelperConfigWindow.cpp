@@ -183,6 +183,8 @@ namespace
         l.uapDepositJewels = Tx("Auto-deposit Jewels (Shift+B)", "Tự gửi Ngọc (Shift+B)");
         l.uapPatrol = Tx("Multi-spot patrol", "Tuần tra nhiều điểm");
         l.uapPatrolIdle = Tx("Switch spot idle (s)", "Đổi điểm sau (giây)");
+        l.uapAutoStat = Tx("Auto add stats", "Tự cộng điểm");
+        l.uapAntiPkRetreat = Tx("Avoid attackers", "Tránh người chơi đang đánh mình");
         l.uapAutoMapProgression = Tx("Auto map progression", "Tự đổi map theo cấp");
         l.uapAutoJoinEvents = Tx("Auto join events", "Tự vào sự kiện");
         l.uapAddSpot = Tx("+ Add Current Spot", "+ Lưu vị trí hiện tại");
@@ -460,6 +462,24 @@ void CMuHelperConfigWindow::OnHnmoToggle(const Rml::String& key)
     else if (key == "alert_death") flip(s.alertOnDeath);
     else if (key == "alert_bag_full") flip(s.alertOnBagFull);
     else if (key == "patrol_enabled" && pol.enabled && pol.patrol.allowed) flip(s.patrolEnabled);
+    else if (key == "auto_stat")
+    {
+        if (state.ToggleAutoStat(!state.Prefs().autoStatEnabled) && SocketClient != nullptr)
+        {
+            const auto savePkt = state.BuildPrefsSavePacket();
+            if (!savePkt.empty())
+                SocketClient->Send(savePkt.data(), static_cast<int32_t>(savePkt.size()));
+        }
+    }
+    else if (key == "anti_pk_retreat")
+    {
+        if (state.ToggleAntiPkRetreat(!state.Prefs().antiPkRetreat) && SocketClient != nullptr)
+        {
+            const auto savePkt = state.BuildPrefsSavePacket();
+            if (!savePkt.empty())
+                SocketClient->Send(savePkt.data(), static_cast<int32_t>(savePkt.size()));
+        }
+    }
     else if (key == "auto_map_progression")
     {
         if (state.ToggleAutoMapProgression(!state.Prefs().autoMapProgression) && SocketClient != nullptr)
@@ -1154,6 +1174,8 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     hnmo.RegisterMember("prioritize_rare", &MuHelperHnmoModel::prioritizeRare);
     hnmo.RegisterMember("auto_deposit_jewels", &MuHelperHnmoModel::autoDepositJewels);
     hnmo.RegisterMember("patrol_enabled", &MuHelperHnmoModel::patrolEnabled);
+    hnmo.RegisterMember("auto_stat_enabled", &MuHelperHnmoModel::autoStatEnabled);
+    hnmo.RegisterMember("anti_pk_retreat", &MuHelperHnmoModel::antiPkRetreat);
     hnmo.RegisterMember("allow_auto_map_progression", &MuHelperHnmoModel::allowAutoMapProgression);
     hnmo.RegisterMember("allow_auto_join_events", &MuHelperHnmoModel::allowAutoJoinEvents);
     hnmo.RegisterMember("auto_map_progression", &MuHelperHnmoModel::autoMapProgression);
@@ -1288,6 +1310,8 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     labels.RegisterMember("stat_trips", &MuHelperConfigLabels::statTrips);
     labels.RegisterMember("uap_reset_stats", &MuHelperConfigLabels::uapResetStats);
     labels.RegisterMember("uap_autopick", &MuHelperConfigLabels::uapAutopick);
+    labels.RegisterMember("uap_auto_stat", &MuHelperConfigLabels::uapAutoStat);
+    labels.RegisterMember("uap_anti_pk_retreat", &MuHelperConfigLabels::uapAntiPkRetreat);
     labels.RegisterMember("uap_auto_map_progression", &MuHelperConfigLabels::uapAutoMapProgression);
     labels.RegisterMember("uap_auto_join_events", &MuHelperConfigLabels::uapAutoJoinEvents);
     c.Bind("labels", &model.labels);
@@ -1591,6 +1615,8 @@ void CMuHelperConfigWindow::SyncRmlModel()
     hnmo.autoDepositJewels = hs.autoDepositJewels;
     hnmo.patrolEnabled = hs.patrolEnabled;
     const auto& prefs = hnmoState.Prefs();
+    hnmo.autoStatEnabled = prefs.autoStatEnabled;
+    hnmo.antiPkRetreat = prefs.antiPkRetreat;
     hnmo.allowAutoMapProgression = prefs.allowAutoMapProgression;
     hnmo.allowAutoJoinEvents = prefs.allowAutoJoinEvents;
     hnmo.autoMapProgression = prefs.autoMapProgression;

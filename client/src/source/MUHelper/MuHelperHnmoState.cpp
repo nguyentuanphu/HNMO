@@ -171,6 +171,20 @@ namespace MUHelper
         });
     }
 
+    bool HnmoAutoPlayState::ToggleAutoStat(bool enabled)
+    {
+        m_prefs.autoStatEnabled = enabled;
+        m_prefsSaveErrorCode.clear();
+        return true;
+    }
+
+    bool HnmoAutoPlayState::ToggleAntiPkRetreat(bool enabled)
+    {
+        m_prefs.antiPkRetreat = enabled;
+        m_prefsSaveErrorCode.clear();
+        return true;
+    }
+
     bool HnmoAutoPlayState::ToggleAutoMapProgression(bool enabled)
     {
         if (!m_prefs.allowAutoMapProgression)

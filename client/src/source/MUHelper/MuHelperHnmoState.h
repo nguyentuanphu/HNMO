@@ -123,6 +123,8 @@ namespace MUHelper
         bool HandlePrefsPacket(const std::uint8_t* data, std::size_t size);
         std::vector<std::uint8_t> BuildPrefsQueryPacket() const;
         std::vector<std::uint8_t> BuildPrefsSavePacket() const;
+        bool ToggleAutoStat(bool enabled);
+        bool ToggleAntiPkRetreat(bool enabled);
         bool ToggleAutoMapProgression(bool enabled);
         bool ToggleAutoJoinEvents(bool enabled);
         const HnmoAutoPlayPrefs& Prefs() const { return m_prefs; }
