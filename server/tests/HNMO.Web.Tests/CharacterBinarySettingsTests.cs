@@ -201,4 +201,20 @@ public sealed class CharacterBinarySettingsTests
         cut.Find("#mh-hunting-range").Change("3");
         Assert.That(MuHelperBlobData.Parse(character.MuHelperConfiguration).HuntingRange, Is.EqualTo(3));
     }
+
+    /// <summary>Verifies extra-item names longer than 15 UTF-8 bytes are cut at a whole Vietnamese letter without replacement characters.</summary>
+    [Test]
+    public void MuHelperBlobData_CutsLongVietnameseExtraItemAtWholeLetter()
+    {
+        var data = new MuHelperBlobData();
+        data.ExtraItems[0] = "Ngọc Ước Nguyện"; // 19 bytes in UTF-8
+
+        var roundTripped = MuHelperBlobData.Parse(data.ToBytes());
+        Assert.Multiple(() =>
+        {
+            Assert.That(roundTripped.ExtraItems[0], Does.Not.Contain("\uFFFD"));
+            Assert.That(System.Text.Encoding.UTF8.GetByteCount(roundTripped.ExtraItems[0]), Is.LessThanOrEqualTo(15));
+            Assert.That("Ngọc Ước Nguyện".StartsWith(roundTripped.ExtraItems[0], StringComparison.Ordinal), Is.True);
+        });
+    }
 }
