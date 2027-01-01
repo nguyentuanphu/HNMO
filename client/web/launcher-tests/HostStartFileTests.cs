@@ -27,6 +27,14 @@ public sealed class HostStartFileTests
 {
     private static byte[] CreateMinimalPeStub()
     {
+        var realStubPath = Path.GetFullPath(Path.Combine(
+            TestContext.CurrentContext.TestDirectory,
+            "..", "..", "..", "..", "tools", "hnmo", "player-stub", "bin", "Release", "net48", "HNMO.HostStart.exe"));
+        if (File.Exists(realStubPath))
+        {
+            return File.ReadAllBytes(realStubPath);
+        }
+
         var bytes = new byte[512];
         bytes[0] = (byte)'M';
         bytes[1] = (byte)'Z';
@@ -211,6 +219,71 @@ public sealed class HostStartFileTests
         {
             Assert.That(hidden, Does.Not.Contain("hostStartDownloadLink"));
             Assert.That(shown, Does.Contain("hostStartDownloadLink"));
+        });
+    }
+
+    /// <summary>Verifies shared stub resolver finds ../web/player-stub/HNMO.HostStart.exe from server/ directory.</summary>
+    [Test]
+    public void ResolveBaseStubPath_FindsSiblingWebPlayerStubFromServerDir()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-n78-layout-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var serverDir = Path.Combine(root, "server");
+            var stubDir = Path.Combine(root, "web", "player-stub");
+            Directory.CreateDirectory(serverDir);
+            Directory.CreateDirectory(stubDir);
+            var stubPath = Path.Combine(stubDir, "HNMO.HostStart.exe");
+            File.WriteAllBytes(stubPath, [0x4D, 0x5A]);
+
+            var resolved = PeIconResourceWriter.ResolveBaseStubPath(serverDir);
+            Assert.That(resolved, Is.EqualTo(Path.GetFullPath(stubPath)));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>Verifies PeIconResourceWriter replaces RT_ICON resources in the real built HNMO.HostStart.exe and reads them back byte-for-byte.</summary>
+    [Test]
+    public void ReplaceIconResource_RoundTripsRealStubExeIcons()
+    {
+        var realStubPath = Path.GetFullPath(Path.Combine(
+            TestContext.CurrentContext.TestDirectory,
+            "..", "..", "..", "..", "tools", "hnmo", "player-stub", "bin", "Release", "net48", "HNMO.HostStart.exe"));
+        if (!File.Exists(realStubPath))
+        {
+            Assert.Ignore($"Built stub not found at {realStubPath}.");
+            return;
+        }
+
+        var stubBytes = File.ReadAllBytes(realStubPath);
+        byte[] frame16 = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x10, 0x11, 0x12, 0x13];
+        byte[] frame32 = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x20, 0x21, 0x22, 0x23];
+        byte[] frame48 = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x30, 0x31, 0x32, 0x33];
+        byte[] frame256 = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x40, 0x41, 0x42, 0x43];
+        var ico = HostStartFileBuilder.BuildMultiSizeIco(new Dictionary<int, byte[]>
+        {
+            [16] = frame16,
+            [32] = frame32,
+            [48] = frame48,
+            [256] = frame256,
+        });
+
+        var patched = PeIconResourceWriter.ReplaceIconResource(stubBytes, ico);
+        var readBack = PeIconResourceWriter.ReadIconsFromPe(patched);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(readBack, Has.Count.EqualTo(4));
+            Assert.That(readBack[0], Is.EqualTo(frame16));
+            Assert.That(readBack[1], Is.EqualTo(frame32));
+            Assert.That(readBack[2], Is.EqualTo(frame48));
+            Assert.That(readBack[3], Is.EqualTo(frame256));
         });
     }
 }

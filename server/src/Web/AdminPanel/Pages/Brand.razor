@@ -296,17 +296,12 @@ else
     <WebsiteBannerPreview Brand="this._brand" LogoUrl="@this.EffectivePreviewLogoUrl" Palette="this._palette" PictureUrl="@this._pictureUrl" />
 
     @{
-        var hostWebsiteBase = !string.IsNullOrWhiteSpace(this._brand.EffectiveWebsiteLogoUrl)
-            && Uri.TryCreate(this._brand.EffectiveWebsiteLogoUrl, UriKind.Absolute, out var logoBaseUri)
-            ? $"{logoBaseUri.Scheme}://{logoBaseUri.Authority}"
+        var hostSettings = HNMO.Web.AdminPanel.Services.HostSettings.Load();
+        var hostWebsiteBase = HNMO.Web.AdminPanel.Services.HostSettings.NormalizePublicDomainUrl(hostSettings.PublicDomainUrl);
+        var hostStartUrl = !string.IsNullOrWhiteSpace(hostWebsiteBase)
+            ? $"{hostWebsiteBase.TrimEnd('/')}/download/host-start.exe"
             : null;
-        var hostStartUrl = hostWebsiteBase is not null
-            ? $"{hostWebsiteBase}/download/host-start.exe"
-            : null;
-        var hostStartStubPresent =
-            System.IO.File.Exists(System.IO.Path.Combine(AppContext.BaseDirectory, "player-stub", "HNMO.HostStart.exe"))
-            || System.IO.File.Exists(System.IO.Path.Combine(AppContext.BaseDirectory, "web", "player-stub", "HNMO.HostStart.exe"))
-            || System.IO.File.Exists(System.IO.Path.Combine(AppContext.BaseDirectory, "app", "web", "player-stub", "HNMO.HostStart.exe"));
+        var hostStartStubPresent = PeIconResourceWriter.ResolveBaseStubPath(AppContext.BaseDirectory) is not null;
     }
     @if (hostStartUrl is not null && hostStartStubPresent)
     {

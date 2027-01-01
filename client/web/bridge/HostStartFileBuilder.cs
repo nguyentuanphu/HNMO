@@ -145,20 +145,9 @@ public static class HostStartFileBuilder
         }
     }
 
-    /// <summary>Finds the packaged <c>HNMO.HostStart.exe</c> base stub next to the web/bridge app.</summary>
+    /// <summary>Finds the packaged <c>HNMO.HostStart.exe</c> base stub using the shared cross-layout resolver.</summary>
     public static string? ResolveBaseStubPath(string baseDirectory)
-    {
-        var candidates = new[]
-        {
-            Path.Combine(baseDirectory, "player-stub", "HNMO.HostStart.exe"),
-            Path.Combine(baseDirectory, "web", "player-stub", "HNMO.HostStart.exe"),
-            Path.Combine(baseDirectory, "app", "player-stub", "HNMO.HostStart.exe"),
-            Path.Combine(baseDirectory, "app", "web", "player-stub", "HNMO.HostStart.exe"),
-            Path.Combine(baseDirectory, "HNMO.HostStart.exe"),
-        };
-
-        return candidates.FirstOrDefault(File.Exists);
-    }
+        => PeIconResourceWriter.ResolveBaseStubPath(baseDirectory);
 
     /// <summary>Sanitizes a host display name into a safe `.exe` file name while preserving Vietnamese accents.</summary>
     public static string SanitizeExecutableFileName(string? rawName)
@@ -245,7 +234,7 @@ public static class HostStartFileBuilder
             && brand.EffectiveIconPath.EndsWith(".ico", StringComparison.OrdinalIgnoreCase)
             && iconBytes is not null)
         {
-            TryPatchPeCheckSum(output);
+            output = PeIconResourceWriter.ReplaceIconResource(output, iconBytes);
         }
 
         var profilePayload = new Dictionary<string, object>
