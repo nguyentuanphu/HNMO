@@ -11,6 +11,7 @@
 #include "App/Control/ControlServer.h"
 #include "App/Platform/ClientMain.h"
 #include "App/Control/DrawPurityCheck.h"
+#include "App/HangWatchdog.h"
 #include "App/StartupCrashGuard.h"
 #include "Diagnostics/CrashTelemetryHandoff.h"
 #include "App/StartupErrorText.h"
@@ -2176,6 +2177,10 @@ bool StartClient(char* szCmdLine)
         });
     g_teardown.Push([] { App::UninstallStartupCrashHandlers(); });
 
+    const std::filesystem::path hangReportPath = std::filesystem::current_path() / "hang_report.txt";
+    App::GlobalHangWatchdog().Start(hangReportPath, App::kDefaultHangThresholdMs);
+    g_teardown.Push([] { App::GlobalHangWatchdog().Stop(); });
+
     // Installed before SDL starts so init failures are captured; SDL_Quit may still log, so it outlives SDL.
     static std::optional<Core::Log::Sdl::ScopedLogOutput> sdlLogOutput;
     sdlLogOutput.emplace();
@@ -2432,6 +2437,27 @@ bool StartClient(char* szCmdLine)
     if (cliOfficeCompat && !GameConfig::GetInstance().GetOfficeCompatMode())
     {
         GameConfig::GetInstance().SetOfficeCompatMode(true);
+    }
+
+    if (App::ConsumePendingHangReport(hangReportPath) && !GameConfig::GetInstance().GetOfficeCompatMode())
+    {
+        const bool isVi = StartupLocale() == "vi";
+        const SDL_MessageBoxButtonData buttons[2] = {
+            {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, isVi ? "Giữ nguyên" : "Keep current"},
+            {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1,
+             isVi ? "Dùng đồ họa thấp" : "Use lower graphics"},
+        };
+        const std::string promptMsg = isVi
+            ? "Lần trước game bị treo. Đã lưu báo cáo cục bộ (không có mật khẩu hoặc tên). Bạn có muốn mở lại với đồ họa thấp (Chế độ Máy Văn Phòng)?"
+            : "The game stopped responding last time. A local report was saved (no passwords or names). Start with lower graphics (Office Compat Mode)?";
+        const SDL_MessageBoxData boxData{
+            SDL_MESSAGEBOX_WARNING, nullptr, "HNMO", promptMsg.c_str(), 2, buttons, nullptr};
+        int buttonId = 0;
+        if (SDL_ShowMessageBox(&boxData, &buttonId) && buttonId == 1)
+        {
+            GameConfig::GetInstance().SetOfficeCompatMode(true);
+            GameConfig::GetInstance().Save();
+        }
     }
 
     const FontSizes initialFontSizes = CalculateFontSizes();

@@ -4,6 +4,7 @@
 #include <SDL3/SDL_main.h>
 
 #include "App/Platform/ClientMain.h"
+#include "App/HangWatchdog.h"
 #include "App/StartupCrashGuard.h"
 
 #include <string>
@@ -50,6 +51,7 @@ SDL_AppResult SDL_AppEvent(void* /*appState*/, SDL_Event* event)
 
 SDL_AppResult SDL_AppIterate(void* /*appState*/)
 {
+    App::GlobalHangWatchdog().RecordHeartbeat("SDL_AppIterate");
     const auto reportFailure = [](std::string_view phase, std::string_view detail)
     {
         ReportClientStartupFailure(phase, detail);

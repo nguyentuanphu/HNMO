@@ -357,3 +357,10 @@ mu_add_test(
         test_startup_crash_guard.cpp
         ${CMAKE_SOURCE_DIR}/src/source/App/StartupCrashGuard.cpp
 )
+
+mu_add_test(
+    NAME hang_watchdog_tests
+    SOURCES
+        test_hang_watchdog.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/App/HangWatchdog.cpp
+)
