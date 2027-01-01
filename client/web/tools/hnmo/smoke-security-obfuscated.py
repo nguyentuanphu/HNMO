@@ -1459,7 +1459,8 @@ def run_smoke(args: argparse.Namespace) -> None:
             (rml_smoke_dir / "themes" / "s9").mkdir(parents=True, exist_ok=True)
             (client_smoke_dir / "HNMO.exe").write_bytes(b"MZ-SMOKE-LAUNCHER")
             (client_smoke_dir / "game" / "HNMO-game.exe").write_bytes(b"MZ-SMOKE-GAME")
-            (client_smoke_dir / "Data" / "hnmo.pak").write_bytes(b"HPAK-SMOKE")
+            for pack_name in ("hnmo", "hnmo-monster", "hnmo-character", "hnmo-map", "hnmo-sound", "hnmo-season9"):
+                (client_smoke_dir / "Data" / f"{pack_name}.pak").write_bytes(b"HPAK-SMOKE")
             (client_smoke_dir / "Data" / "hnmo.pak.manifest.json").write_text('{"entries":[]}\n', encoding="utf-8")
             (client_smoke_dir / "Data" / "hnmo.pak.manifest.json.sig").write_text("sig\n", encoding="utf-8")
             (rml_smoke_dir / "credit_win.rml").write_text("<rml>credit</rml>\n", encoding="utf-8")

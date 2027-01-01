@@ -103,15 +103,17 @@ void SetSeasonRootFolder(const std::filesystem::path& folder);
 // The listed season folder, for logging (lists it on the first call).
 [[nodiscard]] std::size_t SeasonRootFileCount();
 
-// Loads and verifies Data/hnmo.pak (if present, or always when requirePak is true) using the embedded Ed25519
+// Loads and verifies the data packs in Data and their signed manifest (if present, or always when requirePak is true) using the embedded Ed25519
 // public key. Returns true when no pak is present in loose mode (requirePak == false) or when pak verification
 // succeeds. Returns false with a user-facing message (including "Repair files") if pak verification fails or
 // required packaged files are missing/invalid.
 class HnmoPak;
+[[nodiscard]] std::string_view DefaultPublicKeyPem();
 [[nodiscard]] bool InitializePak(
     std::string& errorOut,
     const std::filesystem::path& dataDir = L"Data",
-    bool requirePak = false);
+    bool requirePak = false,
+    std::string_view publicKeyPem = DefaultPublicKeyPem());
 void SetPakForTests(HnmoPak pak);
 void SetPakRootForTests(const std::filesystem::path& clientRoot);
 void ResetPakForTests();
@@ -135,22 +137,24 @@ void ResetPakForTests();
     std::string_view extension = {});
 [[nodiscard]] std::vector<std::string> ListPakSubdirectories(const std::filesystem::path& directory);
 
-[[nodiscard]] std::string_view DefaultPublicKeyPem();
+// Checks every file of the signed list Data/hnmo.client.integrity.json. With `pak`, the list must also name the packs with
+// the hashes of the pack manifest, so that a pack is hashed once and both signed files vouch for it.
 [[nodiscard]] bool VerifyClientIntegrity(
     std::string& errorOut,
     const std::filesystem::path& rootDir = {},
-    std::string_view publicKeyPem = DefaultPublicKeyPem());
+    std::string_view publicKeyPem = DefaultPublicKeyPem(),
+    const HnmoPak* pak = nullptr);
 [[nodiscard]] bool VerifyPreConnectCreditState(
     std::string& errorOut,
     const std::filesystem::path& rootDir = {},
     std::string_view publicKeyPem = DefaultPublicKeyPem());
 
 // Resolves the working directory from the executable's directory: moves up one level when running from
-// a packaged `game/` subfolder beside `../Data/hnmo.pak` (or packaged parent root), keeping dev builds
+// a packaged `game/` subfolder beside the packs in `../Data` (or packaged parent root), keeping dev builds
 // in place.
 [[nodiscard]] std::filesystem::path ResolveWorkingDirectory(const std::filesystem::path& baseDir);
 
 // True when `baseDir` (before or after ResolveWorkingDirectory) represents a packaged client installation
-// that must verify `Data/hnmo.pak` and fail closed rather than falling back to loose files mode.
+// that must verify its data packs and fail closed rather than falling back to loose files mode.
 [[nodiscard]] bool DetectPackagedClientLayout(const std::filesystem::path& baseDir);
 } // namespace Data::SeasonData

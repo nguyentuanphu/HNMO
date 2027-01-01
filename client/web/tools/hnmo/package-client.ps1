@@ -101,7 +101,8 @@ if ($ffmpeg) {
   $converted = 0
   foreach ($wav in $wavFiles) {
     $oggPath = [System.IO.Path]::ChangeExtension($wav.FullName, '.ogg')
-    & $ffmpeg.Source -nostdin -v error -y -i $wav.FullName -c:a libvorbis -q:a 3 $oggPath
+    # Bit-exact: without these flags every file gets a random stream number, and the sound pack changes with every build.
+    & $ffmpeg.Source -nostdin -v error -y -i $wav.FullName -map_metadata -1 -fflags +bitexact -flags:a +bitexact -c:a libvorbis -q:a 3 $oggPath
     if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $oggPath) -and (Get-Item -LiteralPath $oggPath).Length -gt 0) {
       Remove-Item -LiteralPath $wav.FullName -Force
       $converted++
@@ -133,7 +134,7 @@ if ($pyftsubset -and (Test-Path -LiteralPath (Join-Path $Out 'fonts') -PathType 
   }
 }
 
-# Fail before C3 packing so a stray config.ini or client.ini (e.g. Data\config.ini) cannot be packed into hnmo.pak.
+# Fail before C3 packing so a stray config.ini or client.ini (e.g. Data\config.ini) cannot be packed into a data pack.
 $strayConfigsBeforePack = @(Get-ChildItem -LiteralPath $Out -Recurse -File -Force | Where-Object { $_.Name -in @('config.ini', 'client.ini') })
 if ($strayConfigsBeforePack.Count -gt 0) {
   throw ("Loose config.ini or client.ini must not ship in the client folder (settings live in %APPDATA%\HNMO\client.ini): " + (($strayConfigsBeforePack | ForEach-Object { $_.FullName }) -join ', '))
@@ -177,24 +178,26 @@ $beforeFiles = @(Get-ChildItem -LiteralPath $Out -Recurse -File)
 $beforeCount = $beforeFiles.Count
 $beforeBytes = ($beforeFiles | Measure-Object -Property Length -Sum).Sum
 
-# C3: Pack Data, Data_S9, shaders, and fonts into Data\hnmo.pak + Data\hnmo.pak.manifest.json
+# C3: Pack Data, Data_S9, shaders, and fonts into the packs Data\hnmo-*.pak + Data\hnmo.pak.manifest.json, which names them.
 $python = Get-Command python3 -ErrorAction SilentlyContinue
 if (-not $python) { $python = Get-Command python -ErrorAction SilentlyContinue }
 $packScript = Join-Path $PSScriptRoot 'pack-client-data.py'
-if (-not $python) { throw 'python3 (or python) is required to pack Data\hnmo.pak.' }
+if (-not $python) { throw 'python3 (or python) is required to pack the game data.' }
 if (-not (Test-Path -LiteralPath $packScript -PathType Leaf)) { throw "Missing packer script: $packScript" }
-$pakPath = Join-Path $Out 'Data\hnmo.pak'
-$pakManifest = Join-Path $Out 'Data\hnmo.pak.manifest.json'
-& $python.Source $packScript pack --client-dir $Out --out-pak $pakPath --out-manifest $pakManifest --require-s9-interface
+$dataDir = Join-Path $Out 'Data'
+$pakManifest = Join-Path $dataDir 'hnmo.pak.manifest.json'
+& $python.Source $packScript pack --client-dir $Out --out-data-dir $dataDir --require-s9-interface
 if ($LASTEXITCODE -ne 0) { throw "pack-client-data.py failed ($LASTEXITCODE)." }
+$packNames = @((Get-Content -LiteralPath $pakManifest -Raw -Encoding UTF8 | ConvertFrom-Json).packs | ForEach-Object { $_.name })
+if ($packNames.Count -eq 0) { throw 'The pack manifest names no packs.' }
 
-# Remove loose Data, Data_S9, shaders, and fonts files now inside hnmo.pak
+# Remove loose Data, Data_S9, shaders, and fonts files now inside the packs
 foreach ($d in @('Data_S9', 'shaders', 'fonts')) {
   $p = Join-Path $Out $d
   if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force }
 }
-Get-ChildItem -LiteralPath (Join-Path $Out 'Data') -Force |
-  Where-Object { $_.Name -notin @('hnmo.pak', 'hnmo.pak.manifest.json', 'hnmo.pak.manifest.json.sig') } |
+Get-ChildItem -LiteralPath $dataDir -Force |
+  Where-Object { $_.Name -notin ($packNames + @('hnmo.pak.manifest.json', 'hnmo.pak.manifest.json.sig')) } |
   Remove-Item -Recurse -Force
 
 $afterFiles = @(Get-ChildItem -LiteralPath $Out -Recurse -File)
@@ -238,14 +241,14 @@ if ($readmeWritten -notmatch 'HNMO desktop client' -or $readmeWritten -notmatch 
 }
 
 # What the client cannot start without.
-$required = @('game\HNMO-game.exe', 'HNMO.exe', 'Data\hnmo.pak', 'Data\hnmo.pak.manifest.json', 'README.txt', 'version.txt')
+$required = @('game\HNMO-game.exe', 'HNMO.exe', 'Data\hnmo.pak.manifest.json', 'README.txt', 'version.txt') + @($packNames | ForEach-Object { Join-Path 'Data' $_ })
 foreach ($name in $required) {
   if (-not (Test-Path -LiteralPath (Join-Path $Out $name) -PathType Leaf)) { throw "Missing in the client folder: $name" }
 }
 foreach ($name in @('Data', 'licenses')) {
   if (-not (Test-Path -LiteralPath (Join-Path $Out $name) -PathType Container)) { throw "Missing folder in the client folder: $name" }
 }
-if (Test-Path -LiteralPath (Join-Path $Out 'fonts')) { throw 'Loose fonts\ folder must not ship outside Data\hnmo.pak.' }
+if (Test-Path -LiteralPath (Join-Path $Out 'fonts')) { throw 'Loose fonts\ folder must not ship outside the data packs.' }
 $forbiddenLoose = @(Get-ChildItem -LiteralPath $Out -Recurse -Force | Where-Object {
   ($_.PSIsContainer -and $_.Name -ieq 'fonts') -or
   (-not $_.PSIsContainer -and ($_.Extension -in @('.ttf', '.otf') -or $_.Name -in @('HNMOIcon.png', 'HNMO.ico')))

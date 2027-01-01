@@ -1795,7 +1795,7 @@ void UnregisterBundledFonts()
 #endif
 }
 
-// Privately register the bundled fonts in memory (from Data/hnmo.pak or loose ./fonts
+// Privately register the bundled fonts in memory (from the data packs or loose ./fonts
 // in dev builds) so GDI resolves their face names without installing them system-wide
 // or writing temp files. No-op off Windows, where bundled fonts are resolved by GdiText.
 bool RegisterBundledFonts()
