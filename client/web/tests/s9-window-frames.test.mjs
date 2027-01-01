@@ -87,6 +87,8 @@ test('openDocument injects S9 art style directly into shadow root (not document.
     assert.match(appended[0].textContent, /\/data\/Interface\/RmlUi\/themes\/s9\/art\/header_plate_s9\.png/);
     assert.match(appended[0].textContent, /#panel > #back/);
     assert.match(appended[0].textContent, /#panel > \.hnmo-title-banner/);
+    assert.match(appended[0].textContent, /height:\s*28px\s*!important/);
+    assert.match(appended[0].textContent, /#c8c0b0/);
     assert.doesNotMatch(appended[0].textContent, /box\.png|btn_s01\.png|btn_close01\.png/);
     assert.doesNotMatch(appended[0].textContent, /border-width:\s*0\s+8px|border:\s*12px/);
     assert.match(appended[0].textContent, /\.hnmo-btn/);

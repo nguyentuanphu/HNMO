@@ -456,17 +456,27 @@ export class MessageBox {
       style.setAttribute('data-msgbox-buttons', '');
       style.textContent = `
         #panel:not([data-kind="blood-castle-result"]):not([data-kind="chaos-castle-result"]):not([data-kind="devil-square-rank"]):not([data-kind="gem-disjoint"]):not([data-kind="guild-appoint"]) #buttons {
-          position: absolute; left: 12px; right: 12px; bottom: 18px;
-          display: flex; flex-direction: row; justify-content: center; align-items: center; gap: 8px;
-          pointer-events: none;
+          position: absolute !important; left: 12px !important; right: 12px !important; bottom: 18px !important;
+          display: flex !important; flex-direction: row !important; justify-content: center !important; align-items: center !important; gap: 8px !important;
+          z-index: 5 !important; pointer-events: none !important;
         }
         #panel:not([data-kind="blood-castle-result"]):not([data-kind="chaos-castle-result"]):not([data-kind="devil-square-rank"]):not([data-kind="gem-disjoint"]):not([data-kind="guild-appoint"]) #buttons .box-btn {
-          position: relative; left: auto; top: auto; right: auto; bottom: auto;
-          min-width: 72px; max-width: 100%; height: 26px; padding: 0 10px; box-sizing: border-box;
-          display: flex; align-items: center; justify-content: center; pointer-events: auto;
+          position: relative !important; inset: auto !important;
+          min-width: 72px !important; max-width: 100% !important; height: 26px !important; padding: 0 10px !important; box-sizing: border-box !important;
+          display: flex !important; align-items: center !important; justify-content: center !important;
+          overflow: visible !important; z-index: 5 !important; pointer-events: auto !important;
         }
         #panel:not([data-kind="blood-castle-result"]):not([data-kind="chaos-castle-result"]):not([data-kind="devil-square-rank"]):not([data-kind="gem-disjoint"]):not([data-kind="guild-appoint"]) #buttons .box-label {
-          position: relative; left: auto; top: auto; transform: none !important; white-space: nowrap;
+          position: relative !important; inset: auto !important;
+          display: inline-block !important; width: auto !important; height: auto !important;
+          margin: 0 !important; padding: 0 !important; transform: none !important;
+          color: #f0e2c0 !important; opacity: 1 !important; visibility: visible !important;
+          z-index: 6 !important; line-height: 1.2 !important; white-space: nowrap !important;
+          text-align: center !important; text-shadow: 0 1px 2px #000 !important;
+          overflow: visible !important; pointer-events: none !important;
+        }
+        #panel .box-line {
+          color: #c8c0b0;
         }
       `;
       doc.root.appendChild(style);

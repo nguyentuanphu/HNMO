@@ -228,6 +228,10 @@ export const S9_FALLBACK_WINDOW_CSS = `
   visibility: hidden !important;
 }
 #panel > .hnmo-title-banner {
+  top: 4px !important;
+  left: 6px !important;
+  right: 6px !important;
+  height: 28px !important;
   background-color: transparent !important;
   background-image: url("__S9_ART__/header_plate_s9.png") !important;
   background-size: 100% 100% !important;
@@ -235,8 +239,16 @@ export const S9_FALLBACK_WINDOW_CSS = `
   border: 0 !important;
   box-shadow: none !important;
 }
+#panel > .lines > .line,
+#panel > .s9-lines > .line,
+#panel > .frame-middles {
+  display: none !important;
+}
 #panel :is(.title, .panel-title, .dialog-title, #title, .hnmo-title) {
   color: #ffe0a0 !important;
+}
+#panel :is(.box-line, .hnmo-note, .hnmo-muted, .muted, .text-muted) {
+  color: #c8c0b0 !important;
 }
 #panel :is(button, .btn, .dialog-btn, .box-btn, .entry-btn, .menu-btn, .hnmo-btn, .kanturu-btn, .temple-btn, .igs-btn):not(.close-btn):not(#btn_close):not(#btn_exit):not(.hnmo-close):not(#frame_corner_close):not(#igs_close):not(.tab-btn):not(.hnmo-tab):not(.page-btn):not(.igs-page-btn):not(.igs-storage-page-btn):not(.arrow-btn):not(.icon-btn):not(.igs-icon-btn):not(.modern-icon-btn-px):not(.nq-more-up):not(.nq-more-down) {
   color: #f0e2c0 !important;
