@@ -166,9 +166,9 @@ public:
         return m_antialiasing;
     }
     void SetAntialiasing(int samples);
-    bool GetEnhancedLighting() const { return !m_officeCompatMode && m_enhancedLighting; }
+    bool GetEnhancedLighting() const { return m_enhancedLighting; }
     void SetEnhancedLighting(bool enabled) { m_enhancedLighting = enabled; }
-    bool GetDynamicLights() const { return !m_officeCompatMode && m_dynamicLights; }
+    bool GetDynamicLights() const { return m_dynamicLights; }
     void SetDynamicLights(bool enabled) { m_dynamicLights = enabled; }
     bool GetSunlight() const
     {
@@ -180,7 +180,7 @@ public:
     }
     bool GetLightMood() const { return m_lightMood; }
     void SetLightMood(bool enabled) { m_lightMood = enabled; }
-    bool GetPostProcessing() const { return !m_officeCompatMode && m_postProcessing; }
+    bool GetPostProcessing() const { return m_postProcessing; }
     void SetPostProcessing(bool enabled) { m_postProcessing = enabled; }
 
     // DXP-23's per-system effect-cost toggles, promoted from console-only ($effects ...)

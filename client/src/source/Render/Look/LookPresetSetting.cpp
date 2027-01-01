@@ -62,6 +62,12 @@ FeatureOverrides SavedChoices()
     choices.sunlight = offOnly(config.GetSunlight());
     choices.lightMood = offOnly(config.GetLightMood());
     choices.postProcessing = offOnly(config.GetPostProcessing());
+    if (config.GetOfficeCompatMode())
+    {
+        choices.enhancedLighting = false;
+        choices.dynamicLights = false;
+        choices.postProcessing = false;
+    }
     choices.lightMoodStrength = s_moodStrengthChoice;
     return choices;
 }
