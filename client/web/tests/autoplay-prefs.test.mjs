@@ -72,11 +72,31 @@ test('toggling autoMapProgression/autoJoinEvents sends F5 84 preserving existing
   client.setSwitch('autoMapProgression', true);
   assert.equal(client.state.autoMapProgression, true);
   const req1 = JSON.parse(new TextDecoder().decode(sent[0].subarray(5)));
-  assert.equal(req1.autoStatEnabled, true);
-  assert.equal(req1.strPercent, 60);
-  assert.equal(req1.antiPkRetreat, true);
-  assert.equal(req1.autoMapProgression, true);
-  assert.equal(req1.autoJoinEvents, false);
+  assert.deepEqual(req1, { autoMapProgression: true }, 'only the changed choice is sent; the server keeps the others');
+  assert.equal(client.state.strPercent, 60);
+  assert.equal(client.state.antiPkRetreat, true);
+});
+
+test('a player without a split can switch every choice: no zero shares are sent', () => {
+  const sent = [];
+  const client = new AutoPlayPrefsClient((b) => { sent.push(b); });
+  for (const key of ['autoStatEnabled', 'antiPkRetreat', 'autoMapProgression', 'autoJoinEvents', 'autoReset', 'afkSummary']) {
+    client.setSwitch(key, true);
+    assert.deepEqual(JSON.parse(new TextDecoder().decode(sent.at(-1).subarray(5))), { [key]: true });
+  }
+  client.setSplit({ strPercent: 40, agiPercent: 40, vitPercent: 20, enePercent: 0, cmdPercent: 0 });
+  assert.deepEqual(JSON.parse(new TextDecoder().decode(sent.at(-1).subarray(5))),
+    { strPercent: 40, agiPercent: 40, vitPercent: 20, enePercent: 0, cmdPercent: 0 });
+});
+
+test('auto reset and the summary come from the server, with what the host allows', () => {
+  const client = new AutoPlayPrefsClient(() => true);
+  assert.equal(client.state.afkSummary, true);
+  assert.equal(client.state.allowAutoReset, false);
+  client.handlePacket(makeF585({ ok: true, autoReset: true, afkSummary: false, allowAutoStat: true, allowAntiPkRetreat: true, allowAutoReset: true, allowAfkSummary: true }));
+  assert.equal(client.state.autoReset, true);
+  assert.equal(client.state.afkSummary, false);
+  for (const key of ['allowAutoStat', 'allowAntiPkRetreat', 'allowAutoReset', 'allowAfkSummary']) assert.equal(client.state[key], true);
 });
 
 test('save_failed response reverts switch back and surfaces short EN/VI message', async () => {

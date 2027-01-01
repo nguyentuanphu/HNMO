@@ -204,11 +204,17 @@ public sealed class BotManager
     /// saves its progress, like a regular logout.
     /// </summary>
     /// <param name="select">Selects the bot by its account and character slot; every one has the same chance without it.</param>
+    /// <param name="leavesLast">Tells which bots only leave when no other one can; <c>null</c> for none.</param>
     /// <returns>The name of the stopped bot's character, or null if no bot could leave.</returns>
-    public async ValueTask<string?> StopRandomBotAsync(Func<IReadOnlyList<(string Login, byte Slot)>, (string Login, byte Slot)>? select = null)
+    public async ValueTask<string?> StopRandomBotAsync(Func<IReadOnlyList<(string Login, byte Slot)>, (string Login, byte Slot)>? select = null, Func<BotPlayer, bool>? leavesLast = null)
     {
-        var candidates = this._bots
-            .Where(entry => !BotPartyHandler.HasHumanCompanion(entry.Value))
+        var free = this._bots.Where(entry => !BotPartyHandler.HasHumanCompanion(entry.Value)).ToList();
+        if (leavesLast is not null && free.Where(entry => !leavesLast(entry.Value)).ToList() is { Count: > 0 } others)
+        {
+            free = others;
+        }
+
+        var candidates = free
             .Select(entry => entry.Key)
             .Select(k => (Login: k[..k.LastIndexOf('/')], Slot: byte.Parse(k.AsSpan(k.LastIndexOf('/') + 1), System.Globalization.CultureInfo.InvariantCulture)))
             .ToList();

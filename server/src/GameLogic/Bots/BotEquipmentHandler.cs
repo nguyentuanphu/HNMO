@@ -71,6 +71,8 @@ internal static class BotEquipmentHandler
                 return;
             }
         }
+
+        await BotGearTierHandler.TryAdjustOneAsync(player, inventory).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -164,7 +166,7 @@ internal static class BotEquipmentHandler
             return null;
         }
 
-        var candidateScore = Score(item);
+        var candidateScore = Score(player, item);
         EquipSwap? best = null;
         var bestReplacedScore = 0;
         foreach (var slot in GetTargetSlots(definition))
@@ -195,7 +197,7 @@ internal static class BotEquipmentHandler
                 removed.Add(blocking);
             }
 
-            var replacedScore = removed.Sum(Score);
+            var replacedScore = removed.Sum(worn => BotGearTierHandler.IsUnwanted(player, worn) ? 0 : Score(player, worn));
             if (removed.Count > 0 && replacedScore + UpgradeScoreMargin > candidateScore)
             {
                 continue;
@@ -260,16 +262,17 @@ internal static class BotEquipmentHandler
 
     /// <summary>
     /// A rough, monotonic quality score of an equippable item: the definition's drop level tracks the
-    /// gear tier, the item level its upgrades, and excellent/ancient options add their extra worth.
+    /// gear tier, the item level its upgrades, and excellent/ancient options add their extra worth. The item level is the
+    /// one it gets by the gear tier of the host, so better gear still replaces raised gear.
     /// </summary>
-    private static int Score(Item item)
+    private static int Score(Player player, Item item)
     {
         if (item.Definition is not { } definition)
         {
             return 0;
         }
 
-        var score = definition.DropLevel + (item.Level * 3);
+        var score = definition.DropLevel + ((BotGearTierHandler.GetTierLevel(player, item) ?? item.Level) * 3);
         score += 12 * item.ItemOptions.Count(o => o.ItemOption?.OptionType == ItemOptionTypes.Excellent);
         if (item.ItemSetGroups.Any(s => s.AncientSetDiscriminator != 0))
         {

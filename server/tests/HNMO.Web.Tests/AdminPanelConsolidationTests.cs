@@ -169,6 +169,23 @@ public sealed class AdminPanelConsolidationTests
         Assert.That(page.Find("#bots-summary").TextContent, Is.EqualTo("Up to 100 bots in the evening and about 60 at the quietest hour, but never more than 60% of a server's places."));
         await page.Find("#bots-min-share").ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "100" }).ConfigureAwait(false);
         Assert.That(page.Find("#bots-summary").TextContent, Is.EqualTo("Up to 100 bots, day and night, but never more than 60% of a server's places."));
+
+        // Peak hours of the host: the numbers of the pattern, still within the host's own maximum.
+        Assert.That(page.FindAll("#bots-crowd-pattern"), Is.Empty, "off by default");
+        await page.Find("#bots-crowd-on").ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = true }).ConfigureAwait(false);
+        await page.Find("#bots-crowd-pattern").ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "FreshLaunch" }).ConfigureAwait(false);
+        await page.Find("#bots-crowd-start").ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "20" }).ConfigureAwait(false);
+        await page.Find("#bots-crowd-end").ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "2" }).ConfigureAwait(false);
+        Assert.That(page.Find("#bots-summary").TextContent, Is.EqualTo("Up to 100 bots from 20:00 to 2:00 and about 45 in the other hours, fewer when many real players are online, and never more than 60% of a server's places."));
+        Assert.That(page.Find("#bots-crowd-fill").GetAttribute("title"), Is.Not.Empty);
+        await page.Find("#bots-crowd-fill").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs()).ConfigureAwait(false);
+        Assert.That(page.Find("#bots-accounts").GetAttribute("value"), Is.Not.EqualTo("25").And.Not.EqualTo("0"));
+        Assert.That(page.Find("#bots-chars-per-account").GetAttribute("value"), Is.EqualTo("2"));
+        Assert.That(page.Find("#bots-capacity-percent").GetAttribute("value"), Is.EqualTo("25"));
+        await page.Find("#bots-accounts").ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "25" }).ConfigureAwait(false);
+        Assert.That(page.Find("#bots-gear-tier-result").TextContent, Does.StartWith("Bots wear what they find"));
+        await page.Find("#bots-gear-tier").ChangeAsync(new Microsoft.AspNetCore.Components.ChangeEventArgs { Value = "Mid9To11" }).ConfigureAwait(false);
+        Assert.That(page.Find("#bots-gear-tier-result").TextContent, Does.StartWith("New bots start with items of +9 to +11."));
         page.Find("#bots-map-0").Change(true);
         page.Find("#bots-poc-accounts").Change("Ann, Bob");
         Assert.That(page.FindAll("#bots-limit"), Is.Empty);
@@ -185,6 +202,11 @@ public sealed class AdminPanelConsolidationTests
         Assert.That(saved.NumberOfAccounts, Is.EqualTo(25));
         Assert.That(saved.MapsForbiddenForBots.Select(m => m.Number), Does.Contain((short)0));
         Assert.That(saved.ProofOfConceptAccounts, Is.EqualTo("Ann, Bob"));
+        Assert.That(saved.GearTier, Is.EqualTo(HNMO.Interfaces.BotGearTierPresetId.Mid9To11));
+        Assert.That(saved.MaxWearItemLevel, Is.EqualTo(15));
+        Assert.That(saved.CrowdPatternEnabled, Is.True);
+        Assert.That(saved.CrowdPattern, Is.EqualTo(HNMO.Interfaces.BotPopulationPresetId.FreshLaunch));
+        Assert.That((saved.CrowdPeakStartHour, saved.CrowdPeakEndHour), Is.EqualTo((20, 2)));
     }
 
     /// <summary>
@@ -350,6 +372,10 @@ public sealed class AdminPanelConsolidationTests
                 botPlugin.TypeId = typeof(BotFeaturePlugIn).GUID;
                 botPlugin.IsActive = true;
                 botPlugin.CustomConfiguration = JsonSerializer.Serialize(new BotConfiguration { Enabled = true, NumberOfAccounts = 40, MinOnlineSharePercent = 100 });
+                var crywolf = setup.CreateNew<GameMapDefinition>();
+                crywolf.Number = 34;
+                crywolf.Name = "Crywolf Fortress";
+                config.Maps.Add(crywolf);
                 config.PlugInConfigurations.Add(botPlugin);
                 await setup.SaveChangesAsync().ConfigureAwait(false);
             }
@@ -358,6 +384,18 @@ public sealed class AdminPanelConsolidationTests
             var page = bunit.Render<BotsSettings>();
             page.WaitForElement("#bots-limit", LoadTimeout);
             Assert.That(page.Find("#bots-limit").TextContent, Does.Contain("up to 10 bots"));
+
+            // The hint about the computer counts the bots which really come online, and forgets a map once it's forbidden.
+            string Hint() => page.Find("#bots-capacity-advisor").TextContent;
+            Assert.That(page.Find("#bots-can-carry").TextContent, Does.Match("About [1-9][0-9,]* bots"));
+            Assert.That(Hint(), Does.Contain("Bots: 10/10 ").And.Contain("Crywolf Fortress").And.Not.Contain("Arena"));
+            BotLimit.MaximumForTests = () => 25;
+            page.Render();
+            Assert.That(Hint(), Does.Contain("Bots: 25/25 "));
+            BotLimit.MaximumForTests = () => 10;
+            page.Find("#bots-map-34").Change(true);
+            Assert.That(Hint(), Does.Not.Contain("Crywolf"));
+            page.Find("#bots-map-34").Change(false);
             Assert.That(page.Find("#bots-limit a").GetAttribute("href"), Is.EqualTo("host-profile"));
             Assert.That(page.Find("#bots-summary").TextContent, Does.StartWith("Up to 10 bots"));
             Assert.That(page.Find("#bots-poc-accounts").HasAttribute("disabled"), Is.True);

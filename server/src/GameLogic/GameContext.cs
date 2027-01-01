@@ -468,6 +468,7 @@ public class GameContext : AsyncDisposable, IGameContext
 
         // ReSharper disable once InconsistentlySynchronizedField it's desired behavior to initialize the map outside the lock to keep locked timespan short.
         await this._mapInitializer.InitializeStateAsync(createdMap).ConfigureAwait(false);
+        await PlugIns.MapStudio.MapStudioTileSyncPlugIn.ApplyToMapOnOpenAsync(this, createdMap).ConfigureAwait(false);
         this.GameMapCreated?.Invoke(this, createdMap);
         MapCounter.Add(1);
 

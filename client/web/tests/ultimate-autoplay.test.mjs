@@ -99,14 +99,15 @@ test('A2: all 16 Autoplay character toggles/values default OFF (false / 0 / cust
 
   const onePageSrc = fs.readFileSync(path.resolve(__dirname, '../src/ui/autoPlayHnmoTabs.ts'), 'utf8');
   for (const sec of ['combat', 'buffs', 'recovery', 'loot', 'patrol', 'stats']) {
-    assert.match(onePageSrc, new RegExp(`data-ap-section=["']\\$\\{id\\}["']|sectionHtml\\('${sec}'`));
+    assert.match(onePageSrc, new RegExp(`data-ap-section=["']${sec}["']`));
   }
   assert.equal((onePageSrc.match(/id="uap-go-town"/g) ?? []).length, 1);
   assert.match(onePageSrc, /patrolIdleSeconds[\s\S]*?0,\s*120/);
-  assert.match(onePageSrc, /#panel\.hnmo-onepage-panel #tab_0/);
-  assert.match(onePageSrc, /#panel\.hnmo-onepage-panel #mhc_sticky_top/);
-  assert.match(onePageSrc, /#panel\.hnmo-onepage-panel #mhc_body/);
-  assert.match(onePageSrc, /#panel\.hnmo-onepage-panel \.hnmo-sec\.collapsed\s*\{\s*display:\s*block !important;/);
+  assert.match(onePageSrc, /#panel\.hnmo-onepage-panel > :not\(#hnmo_autoplay_onepage\)/);
+  assert.match(onePageSrc, /hnmo-theme-red/);
+  assert.match(onePageSrc, /hnmo-theme-classic/);
+  assert.match(onePageSrc, /hnmo-theme-blue/);
+  assert.match(onePageSrc, /data-ap-tab=/);
 
   const winSrc = fs.readFileSync(path.resolve(__dirname, '../src/ui/autoPlayWindows.ts'), 'utf8');
   assert.match(winSrc, /detailDoc\.host\.style\.display = !this\.hnmoTabs && this\.detailVisible \? '' : 'none'/);
