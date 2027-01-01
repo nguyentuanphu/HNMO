@@ -292,6 +292,11 @@ const CLASS_TIER_NAMES_EN: readonly (readonly [string, string, string])[] = [
   ['Rage Fighter', 'Rage Fighter', 'Fist Master'],
 ];
 
+/** Raw server class byte for a class's 3rd-class evolution (3/7/11/23 for DW/DK/Elf/SUM; 13/17/25 for MG/DL/RF). */
+export function thirdClassNumber(baseClass: number): number {
+  return (baseClass << 2) | (baseClass === 3 || baseClass === 4 || baseClass === 6 ? 1 : 3);
+}
+
 /** Class evolution step from raw server class byte: 0 = 1st, 1 = 2nd, 2 = 3rd. */
 export function classStepFromNumber(classNumber: number | undefined): 0 | 1 | 2 {
   const raw = typeof classNumber === 'number' && Number.isFinite(classNumber) && classNumber >= 0 ? classNumber : 0;
