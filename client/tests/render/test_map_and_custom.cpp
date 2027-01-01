@@ -520,6 +520,18 @@ TEST_CASE("CustomVisualsClient loads AD combined /portal/custom-visuals slice ac
     CHECK_FALSE(custom.HasActiveTitles());
     CHECK_FALSE(custom.HasActiveRanksOrRings());
 
+    // Broken JSON on 200 OK must NOT remember or overwrite the ETag.
+    responseStatus = 200;
+    response = adSlice;
+    responseEtag = "\"rev-good\"";
+    CHECK(custom.FetchAndApplyForSeason("s6", "srv-a:44405", 3500).accepted);
+    CHECK(custom.LastEtag() == "\"rev-good\"");
+    response = "{broken-json";
+    responseEtag = "\"rev-broken\"";
+    const auto brokenRes = custom.FetchAndApplyForSeason("s6", "srv-a:44405", 3600);
+    CHECK_FALSE(brokenRes.accepted);
+    CHECK(custom.LastEtag().empty());
+
     // Empty response (204 or unreachable) triggers 2-minute backoff.
     responseStatus = 200;
     response = adSlice;

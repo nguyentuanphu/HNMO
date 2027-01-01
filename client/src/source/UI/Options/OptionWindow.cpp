@@ -1091,15 +1091,27 @@ void mu::ui::window::COptionWindow::RmlCycleVisualProfile()
 
     auto& cfg = GameConfig::GetInstance();
     const bool isEnhancedLook = Render::Look::ActiveLookPreset() == LookPreset::Enhanced;
-    const bool isHd = isEnhancedLook &&
-                      cfg.GetAnisotropy() >= 16 &&
-                      cfg.GetPostProcessing() &&
-                      cfg.GetDynamicLights() &&
-                      cfg.GetEnhancedLighting();
+    const auto detected = Render::Look::DetectVisualProfile(
+        isEnhancedLook, cfg.GetAnisotropy(), cfg.GetAntialiasing(), !cfg.GetDisableWingShadow(),
+        cfg.GetEnhancedLighting(), cfg.GetDynamicLights(), cfg.GetPostProcessing());
 
-    const VisualProfileId nextId = !isEnhancedLook
-        ? VisualProfileId::Enhanced
-        : (isHd ? VisualProfileId::Classic : VisualProfileId::HD);
+    VisualProfileId nextId = VisualProfileId::Classic;
+    if (!detected.has_value())
+    {
+        nextId = VisualProfileId::Classic;
+    }
+    else if (*detected == VisualProfileId::Classic)
+    {
+        nextId = VisualProfileId::Enhanced;
+    }
+    else if (*detected == VisualProfileId::Enhanced)
+    {
+        nextId = VisualProfileId::HD;
+    }
+    else
+    {
+        nextId = VisualProfileId::Classic;
+    }
 
     const auto profile = Render::Look::DefaultHdVisualsProfile(nextId, ConsumerSurfaceId::DesktopAb);
     Render::Look::ApplyLookPreset(Render::Look::ToLookPreset(nextId));
@@ -1875,20 +1887,32 @@ void mu::ui::window::COptionWindow::SyncRmlModel()
                   : L"Office Compat Mode (low effects)");
     SyncLabel(model.enhancedGraphicsLabel, "enhanced_graphics_label",
               GameConfig::GetInstance().IsVietnamese()
-                  ? L"Mức đồ họa (khởi động lại cho khử răng cưa)"
-                  : L"Graphics level (restart for AA)");
+                  ? L"Mức đồ họa (đặt cùng khử răng cưa, độ nét vân, bóng, ánh sáng và hiệu ứng)"
+                  : L"Graphics level (sets edge smoothing, texture sharpness, shadows, lights and effects together)");
     {
         auto& cfg = GameConfig::GetInstance();
         const bool isEnhancedLook = Render::Look::ActiveLookPreset() == LookPreset::Enhanced;
-        const bool isHd = isEnhancedLook &&
-                          cfg.GetAnisotropy() >= 16 &&
-                          cfg.GetPostProcessing() &&
-                          cfg.GetDynamicLights() &&
-                          cfg.GetEnhancedLighting();
+        const auto detected = Render::Look::DetectVisualProfile(
+            isEnhancedLook, cfg.GetAnisotropy(), cfg.GetAntialiasing(), !cfg.GetDisableWingShadow(),
+            cfg.GetEnhancedLighting(), cfg.GetDynamicLights(), cfg.GetPostProcessing());
         const bool vi = cfg.IsVietnamese();
-        const wchar_t* valueLabel = !isEnhancedLook
-            ? (vi ? L"Cổ điển" : L"Classic")
-            : (isHd ? L"HD" : (vi ? L"Nâng cao" : L"Enhanced"));
+        const wchar_t* valueLabel = L"";
+        if (!detected.has_value())
+        {
+            valueLabel = vi ? L"Tự chỉnh" : L"Custom";
+        }
+        else if (*detected == Render::Look::VisualProfileId::Classic)
+        {
+            valueLabel = vi ? L"Cổ điển" : L"Classic";
+        }
+        else if (*detected == Render::Look::VisualProfileId::HD)
+        {
+            valueLabel = L"HD";
+        }
+        else
+        {
+            valueLabel = vi ? L"Nâng cao" : L"Enhanced";
+        }
         SyncLabel(model.visualProfileValueLabel, "visual_profile_value_label", valueLabel);
     }
     SyncLabel(model.disableEffectsLabel, "disable_effects_label", I18N::Game::DisableEffects);
