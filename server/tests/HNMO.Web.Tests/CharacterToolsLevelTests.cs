@@ -204,6 +204,152 @@ public sealed class CharacterToolsLevelTests
         Assert.That(this._character.Attributes.Any(a => a.Definition?.Id == Stats.MasterLevel.Id || a.Definition?.Id == Stats.BaseLeadership.Id), Is.False);
     }
 
+    /// <summary>N80: Changing to Muse Elf at level 220 grants Infinity Arrow (77), GainHeroStatusQuestCompleted, +1 point/level, and EN/VI result text.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ClassChange_MuseElfAt220_GrantsInfinityArrowAndHeroStatusAsync()
+    {
+        await this.CreateAsync("S6", CharacterClassNumber.FairyElf, 220).ConfigureAwait(false);
+        var pointsBefore = this.Stat(Stats.PointsPerLevelUp);
+
+        var res = await this._operations.EditOfflineCharacterAsync(
+            this._character.Name,
+            new CharacterEditRequest
+            {
+                Level = 220,
+                CharacterClassId = this.Class(CharacterClassNumber.MuseElf).GetId(),
+                Reason = "N80 MuseElf 220",
+            },
+            CancellationToken.None).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(this._character.LearnedSkills.Any(s => s.Skill?.Number == 77), Is.True);
+            Assert.That(this.Stat(Stats.GainHeroStatusQuestCompleted), Is.EqualTo(1));
+            Assert.That(this.Stat(Stats.PointsPerLevelUp), Is.EqualTo(pointsBefore + 1));
+            Assert.That(res["classQuestRewardsEn"]?.GetValue<string>(), Does.Contain("Infinity Arrow").And.Contain("Gain Hero Status"));
+            Assert.That(res["classQuestRewardsVi"]?.GetValue<string>(), Does.Contain("Infinity Arrow").And.Contain("Gain Hero Status"));
+        });
+    }
+
+    /// <summary>N80: Changing to High Elf at level 220+ traces Muse Elf ancestor quest and grants Infinity Arrow and Gain Hero Status.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ClassChange_HighElfAt220_GrantsInfinityArrowAndHeroStatusAsync()
+    {
+        await this.CreateAsync("S6", CharacterClassNumber.FairyElf, 250).ConfigureAwait(false);
+
+        var res = await this._operations.EditOfflineCharacterAsync(
+            this._character.Name,
+            new CharacterEditRequest
+            {
+                Level = 250,
+                CharacterClassId = this.Class(CharacterClassNumber.HighElf).GetId(),
+                Reason = "N80 HighElf 250",
+            },
+            CancellationToken.None).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(this._character.LearnedSkills.Any(s => s.Skill?.Number == 77), Is.True);
+            Assert.That(this.Stat(Stats.GainHeroStatusQuestCompleted), Is.EqualTo(1));
+            Assert.That(res["classQuestRewardsEn"]?.GetValue<string>(), Does.Contain("Infinity Arrow"));
+        });
+    }
+
+    /// <summary>N80: Changing to Muse Elf at level 219 grants no Gain Hero Status rewards.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ClassChange_MuseElfAt219_GrantsNothingAsync()
+    {
+        await this.CreateAsync("S6", CharacterClassNumber.FairyElf, 219).ConfigureAwait(false);
+        var pointsBefore = this.Stat(Stats.PointsPerLevelUp);
+
+        var res = await this._operations.EditOfflineCharacterAsync(
+            this._character.Name,
+            new CharacterEditRequest
+            {
+                Level = 219,
+                CharacterClassId = this.Class(CharacterClassNumber.MuseElf).GetId(),
+                Reason = "N80 MuseElf 219",
+            },
+            CancellationToken.None).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(this._character.LearnedSkills.Any(s => s.Skill?.Number == 77), Is.False);
+            Assert.That(this.Stat(Stats.PointsPerLevelUp), Is.EqualTo(pointsBefore));
+            Assert.That(res["classQuestRewardsEn"]?.GetValue<string>(), Is.Empty);
+        });
+    }
+
+    /// <summary>N80: Already-changed character with skill missing gets it via GiveClassQuestRewards tick; skill already present is never duplicated.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task GiveClassQuestRewards_AlreadyChanged_GrantsMissingOnceAndSkipsExistingAsync()
+    {
+        await this.CreateAsync("S6", CharacterClassNumber.MuseElf, 220).ConfigureAwait(false);
+        var pointsBefore = this.Stat(Stats.PointsPerLevelUp);
+
+        // First call with GiveClassQuestRewards = true grants missing rewards.
+        await this._operations.EditOfflineCharacterAsync(
+            this._character.Name,
+            new CharacterEditRequest
+            {
+                Level = 220,
+                CharacterClassId = this.Class(CharacterClassNumber.MuseElf).GetId(),
+                GiveClassQuestRewards = true,
+                Reason = "N80 backfill missing",
+            },
+            CancellationToken.None).ConfigureAwait(false);
+
+        // Second call with skill already present does not duplicate or double-grant PointsPerLevelUp.
+        var res2 = await this._operations.EditOfflineCharacterAsync(
+            this._character.Name,
+            new CharacterEditRequest
+            {
+                Level = 220,
+                CharacterClassId = this.Class(CharacterClassNumber.MuseElf).GetId(),
+                GiveClassQuestRewards = true,
+                Reason = "N80 idempotent",
+            },
+            CancellationToken.None).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(this._character.LearnedSkills.Count(s => s.Skill?.Number == 77), Is.EqualTo(1));
+            Assert.That(this.Stat(Stats.PointsPerLevelUp), Is.EqualTo(pointsBefore + 1));
+            Assert.That(res2["classQuestRewardsEn"]?.GetValue<string>(), Is.Empty);
+        });
+    }
+
+    /// <summary>N80: Classic 0.97d has no Infinity Arrow / Marlon quest rewards, so nothing is granted.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ClassChange_Classic097d_GrantsNothingAsync()
+    {
+        await this.CreateAsync("Classic", CharacterClassNumber.FairyElf, 220).ConfigureAwait(false);
+        var pointsBefore = this.Stat(Stats.PointsPerLevelUp);
+
+        var res = await this._operations.EditOfflineCharacterAsync(
+            this._character.Name,
+            new CharacterEditRequest
+            {
+                Level = 220,
+                CharacterClassId = this.Class(CharacterClassNumber.MuseElf).GetId(),
+                GiveClassQuestRewards = true,
+                Reason = "N80 Classic",
+            },
+            CancellationToken.None).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(this._character.LearnedSkills.Any(s => s.Skill?.Number == 77), Is.False);
+            Assert.That(this.Stat(Stats.PointsPerLevelUp), Is.EqualTo(pointsBefore));
+            Assert.That(res["classQuestRewardsEn"]?.GetValue<string>(), Is.Empty);
+        });
+    }
+
     private CharacterClass Class(CharacterClassNumber number) => this._game.CharacterClasses.Single(c => c.Number == (byte)number);
 
     private int Stat(AttributeDefinition stat) => (int)this._character.Attributes.Single(a => a.Definition?.Id == stat.Id).Value;
