@@ -91,13 +91,14 @@
 #panel.s9-frame #notice_line3 {
 	left: 76px;
 	font-size: 9.5px;
+	line-height: 11px;
 	color: #f2ead8;
 	font-weight: bold;
 	font-effect: outline(1px #000000);
 }
 #panel.s9-frame #notice_line1 { top: 327px; }
-#panel.s9-frame #notice_line2 { top: 338px; }
-#panel.s9-frame #notice_line3 { top: 349px; }
+#panel.s9-frame #notice_line2 { top: 340px; }
+#panel.s9-frame #notice_line3 { top: 353px; }
 #panel.s9-frame #warning_label {
 	left: 18px;
 	top: 327px;
