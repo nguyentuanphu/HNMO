@@ -8,10 +8,12 @@ using System.Collections.Concurrent;
 using System.Net;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic;
+using HNMO.GameLogic.AccountWatch;
 using HNMO.GameLogic.ActivityLog;
 using HNMO.GameLogic.Administration;
 using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.CustomModules;
+using HNMO.GameLogic.Dismantle;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.Parties;
 using HNMO.GameLogic.PlugIns.Engagement;
@@ -145,6 +147,8 @@ public class AdminPanelHostExtensions : HostExtensions
         services.TryAddSingleton<LiveEventViewService>();
         services.TryAddSingleton<HostRestartTracker>();
         services.TryAddSingleton<BotStoreService>();
+        services.TryAddSingleton<DismantleService>(sp => new DismantleService(botStoreService: sp.GetService<BotStoreService>()));
+        services.TryAddSingleton<AccountWatchService>();
         services.TryAddSingleton(sp =>
         {
             var voice = new PartyVoiceRelayService();

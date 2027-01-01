@@ -27,6 +27,9 @@ public static class ShopPrices
         [(14, 16)] = ["life", "jol"],
     };
 
+    /// <summary>Gets or sets an optional host fee calculator returning net Zen seller proceeds for a gross personal-store price.</summary>
+    public static Func<int, int>? ZenSellerProceedsCalculator { get; set; }
+
     /// <summary>Gets a value indicating whether a price is in a currency which the server allows.</summary>
     /// <param name="gameContext">The running game.</param>
     /// <param name="price">The price.</param>
@@ -107,7 +110,7 @@ public static class ShopPrices
             return new AccountCoinShopCurrencyExchange(buyer, seller, price);
         }
 
-        return price.Item is null ? new ZenShopCurrencyExchange(buyer, seller, price.Amount) : new ItemShopCurrencyExchange(buyer, seller, price);
+        return price.Item is null ? new ZenShopCurrencyExchange(buyer, seller, price.Amount, ZenSellerProceedsCalculator) : new ItemShopCurrencyExchange(buyer, seller, price);
     }
 
     private static bool IsSame(ItemDefinition one, ItemDefinition other) => (one.Group, one.Number) == (other.Group, other.Number);

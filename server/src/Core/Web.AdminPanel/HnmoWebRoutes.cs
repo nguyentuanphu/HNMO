@@ -69,4 +69,10 @@ public static class HnmoWebRoutes
 
     /// <summary>Provisional admin-only route for validating setup wizard fields without saving.</summary>
     public const string HostSetupWizardValidate = "/api/admin/host/setup-wizard/validate";
+
+    /// <summary>Provisional owner-only no-store route returning read-only live status for account watch.</summary>
+    public const string AccountWatchStatus = "/api/account-watch/status";
+
+    /// <summary>Provisional owner-only no-store route executing quick actions for account watch.</summary>
+    public const string AccountWatchAction = "/api/account-watch/action";
 }

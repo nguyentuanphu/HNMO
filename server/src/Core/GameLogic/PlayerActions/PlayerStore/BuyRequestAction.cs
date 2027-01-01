@@ -194,7 +194,20 @@ public class BuyRequestAction
         try
         {
             ShopPrice.Set(item, null);
-            if (!await bag.AddItemAsync(item).ConfigureAwait(false) || !await exchange.PayAsync().ConfigureAwait(false))
+            var placedInBag = false;
+            for (var attempt = 0; attempt < 3 && !placedInBag; attempt++)
+            {
+                if (bag.CheckInvSpace(item) is { } targetSlot)
+                {
+                    placedInBag = await bag.AddItemAsync(targetSlot, item).ConfigureAwait(false);
+                }
+                else
+                {
+                    break;
+                }
+            }
+
+            if (!placedInBag || !await exchange.PayAsync().ConfigureAwait(false))
             {
                 return ItemBuyResult.MoneyOverflowOrNotEnoughSpace;
             }
@@ -231,7 +244,19 @@ public class BuyRequestAction
                 await exchange.TakeBackAsync().ConfigureAwait(false);
                 await bag.RemoveItemAsync(item).ConfigureAwait(false);
                 ShopPrice.Set(item, price);
-                await store.AddItemAsync(slot, item).ConfigureAwait(false);
+                if (!await store.AddItemAsync(slot, item).ConfigureAwait(false) && store.StoreOpen)
+                {
+                    store.StoreOpen = false;
+                    try
+                    {
+                        await store.AddItemAsync(slot, item).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        store.StoreOpen = true;
+                    }
+                }
+
                 if (markedPending)
                 {
                     restrictions!.ClearPendingSale(sellerCharacter!, slot);
