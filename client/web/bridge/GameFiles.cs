@@ -46,7 +46,42 @@ internal sealed class GameFiles : IDisposable
     private readonly bool _enumerateLoose;
     private readonly bool _allowLooseFallback;
     private readonly GameFiles? _fallback;
+    private string? _overlayRoot;
     private readonly ConcurrentDictionary<string, Dictionary<string, string>?> _directories = new();
+
+    /// <summary>Sets an optional per-season world editor overlay directory checked before packed archives.</summary>
+    internal void SetOverlayRoot(string? overlayRoot)
+    {
+        this._overlayRoot = string.IsNullOrWhiteSpace(overlayRoot) ? null : Path.GetFullPath(overlayRoot);
+    }
+
+    private string? ResolveOverlayFile(string relativePath)
+    {
+        var overlay = this._overlayRoot;
+        if (string.IsNullOrWhiteSpace(overlay) || !Directory.Exists(overlay))
+        {
+            return null;
+        }
+
+        if (NormalizeRelativePath(relativePath) is not { } normalized)
+        {
+            return null;
+        }
+
+        var parts = normalized.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0 || parts.Any(p => p is "." or ".."))
+        {
+            return null;
+        }
+
+        var candidate = Path.GetFullPath(Path.Combine(overlay, Path.Combine(parts)));
+        if (!candidate.StartsWith(overlay + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        return File.Exists(candidate) ? candidate : null;
+    }
 
     // The web game asks for files that are often not there on purpose: an interface document in the theme's folder
     // before the shared one, a texture beside its model before the Effect folder, optional files such as
@@ -148,6 +183,17 @@ internal sealed class GameFiles : IDisposable
     /// </summary>
     public async Task<bool> TryServeAsync(HttpContext context, string relativePath)
     {
+        // Always serve per-season World Editor overlay files BEFORE the locked .hpk pack so edits arrive live with zero restart.
+        if (this.ResolveOverlayFile(relativePath) is { } overlayFile)
+        {
+            var overlayExt = Path.GetExtension(overlayFile);
+            var overlayMime = overlayExt.Equals(".tga", StringComparison.OrdinalIgnoreCase)
+                ? "image/x-tga"
+                : ContentTypes.GetValueOrDefault(overlayExt, "application/octet-stream");
+            await ServeLocalFileAsync(context, overlayFile, overlayMime).ConfigureAwait(false);
+            return true;
+        }
+
         if (this._packs is not null)
         {
             if (NormalizeRelativePath(relativePath) is { } normalized && TryResolveInPack(this._packs, normalized, out _))

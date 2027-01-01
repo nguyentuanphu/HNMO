@@ -371,9 +371,85 @@ public sealed class WorldEditorDataService : IDisposable
         }
 
         var ordered = entries.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => (kv.Key, kv.Value.OrigPath, kv.Value.Payload, kv.Value.ContentCode)).ToList();
-        WriteHpk2Archive(packPath, ordered);
-        this.InvalidatePackCache(packsDir);
-        return (packPath, ordered.Count);
+        try
+        {
+            WriteHpk2Archive(packPath, ordered);
+            this.InvalidatePackCache(packsDir);
+            return (packPath, ordered.Count);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // On Windows, the running web bridge holds worldN.hpk open with FileShare.Read.
+            // Write an isolated per-season overlay folder so changes arrive in the web game immediately without restart
+            // and without touching the original pack (allowing clean rollback to original).
+            var overlayDir = WritePerSeasonOverlay(packRoot, this._isSeasonNine, ordered);
+            return (overlayDir, ordered.Count);
+        }
+    }
+
+    /// <summary>Writes edited world entries to an isolated per-season overlay folder (zero file locking).</summary>
+    internal static string WritePerSeasonOverlay(
+        string dataRoot,
+        bool isSeasonNine,
+        IReadOnlyList<(string LowerPath, string OrigPath, byte[] Payload, byte ContentCode)> items,
+        string? seasonOverride = null)
+    {
+        var seasonKey = ResolveOverlaySeasonKey(isSeasonNine, seasonOverride);
+        var overlayRoot = Path.GetFullPath(Path.Combine(dataRoot, "editor-overlay", seasonKey));
+        Directory.CreateDirectory(overlayRoot);
+
+        foreach (var item in items)
+        {
+            var parts = SanitizePathParts(item.OrigPath);
+            if (parts is null || parts.Length == 0)
+            {
+                continue;
+            }
+
+            var target = Path.GetFullPath(Path.Combine(overlayRoot, Path.Combine(parts)));
+            if (!target.StartsWith(overlayRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var parent = Path.GetDirectoryName(target);
+            if (!string.IsNullOrWhiteSpace(parent))
+            {
+                Directory.CreateDirectory(parent);
+            }
+
+            WriteAtomic(target, item.Payload);
+        }
+
+        return overlayRoot;
+    }
+
+    /// <summary>Removes a per-season editor overlay so the original untouched pack is served again.</summary>
+    internal static bool ClearPerSeasonOverlay(string dataRoot, bool isSeasonNine, string? seasonOverride = null)
+    {
+        var seasonKey = ResolveOverlaySeasonKey(isSeasonNine, seasonOverride);
+        var overlayRoot = Path.GetFullPath(Path.Combine(dataRoot, "editor-overlay", seasonKey));
+        if (!Directory.Exists(overlayRoot))
+        {
+            return false;
+        }
+
+        Directory.Delete(overlayRoot, recursive: true);
+        return true;
+    }
+
+    private static string ResolveOverlaySeasonKey(bool isSeasonNine, string? seasonOverride)
+    {
+        if (!string.IsNullOrWhiteSpace(seasonOverride))
+        {
+            var cleaned = seasonOverride.Trim().ToLowerInvariant();
+            if (cleaned is "s6" or "s9" or "arena" or "classic")
+            {
+                return cleaned;
+            }
+        }
+
+        return isSeasonNine ? "s9" : "s6";
     }
 
     private static string[]? SanitizePathParts(string relativePath)
@@ -898,8 +974,25 @@ public sealed class WorldEditorDataService : IDisposable
         }
 
         var tempPath = $"{packPath}.{Guid.NewGuid():N}.tmp";
-        HpkCodec.WriteHpk2(tempPath, blobs, writeEntries);
-        File.Move(tempPath, packPath, overwrite: true);
+        try
+        {
+            HpkCodec.WriteHpk2(tempPath, blobs, writeEntries);
+            File.Move(tempPath, packPath, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(tempPath))
+            {
+                try
+                {
+                    File.Delete(tempPath);
+                }
+                catch (Exception)
+                {
+                    // Best-effort cleanup of temp archive file.
+                }
+            }
+        }
     }
 
     private void InvalidatePackCache(string packsDir)
