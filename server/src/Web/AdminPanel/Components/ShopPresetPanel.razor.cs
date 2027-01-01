@@ -6,7 +6,9 @@ namespace HNMO.Web.AdminPanel.Components;
 
 using System.Globalization;
 using HNMO.Web.AdminPanel.Operations;
+using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 /// <summary>Previews and saves a ready-made item level for all NPC shops, and puts the old levels back.</summary>
@@ -25,6 +27,10 @@ public partial class ShopPresetPanel
     [Inject]
     public ShopPresetOperations Operations { get; set; } = null!;
 
+    /// <summary>Gets or sets the service provider.</summary>
+    [Inject]
+    public IServiceProvider ServiceProvider { get; set; } = null!;
+
     /// <summary>Gets or sets the logger.</summary>
     [Inject]
     public ILogger<ShopPresetPanel> Logger { get; set; } = null!;
@@ -42,6 +48,11 @@ public partial class ShopPresetPanel
         }
 
         var count = await this.Operations.ApplyAsync(preview).ConfigureAwait(true);
+        if (count > 0)
+        {
+            this.ServiceProvider.GetService<IPendingRestartCoordinator>()?.MarkRestartRequired("default", RestartRequiredDomain.Settings);
+        }
+
         this._preview = null;
         this._notice = string.Format(CultureInfo.CurrentCulture, L("Saved: {0} items changed.", "Đã lưu: {0} món đã đổi."), count);
         await this.Saved.InvokeAsync().ConfigureAwait(true);
