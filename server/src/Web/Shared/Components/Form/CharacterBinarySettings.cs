@@ -553,12 +553,39 @@ public sealed class MuHelperBlobData
             var name = this.ExtraItems[i]?.Trim() ?? string.Empty;
             if (!string.IsNullOrEmpty(name))
             {
-                var bytes = Encoding.UTF8.GetBytes(name);
-                Array.Copy(bytes, 0, raw, start, Math.Min(bytes.Length, ExtraItemSlotLength));
+                WriteUtf8WholeElements(name, raw.AsSpan(start, ExtraItemSlotLength));
             }
         }
 
         return raw;
+    }
+
+    private static void WriteUtf8WholeElements(string text, Span<byte> destination)
+    {
+        var written = 0;
+        var enumerator = System.Globalization.StringInfo.GetTextElementEnumerator(text);
+        Span<byte> buf = stackalloc byte[32];
+        while (enumerator.MoveNext())
+        {
+            var element = enumerator.GetTextElement();
+            var byteCount = Encoding.UTF8.GetByteCount(element);
+            if (written + byteCount > destination.Length)
+            {
+                break;
+            }
+
+            if (byteCount <= buf.Length)
+            {
+                Encoding.UTF8.GetBytes(element, buf);
+                buf[..byteCount].CopyTo(destination[written..]);
+            }
+            else
+            {
+                Encoding.UTF8.GetBytes(element, destination[written..]);
+            }
+
+            written += byteCount;
+        }
     }
 }
 
