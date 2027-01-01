@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.Tests;
 
 using System.Globalization;
+using System.IO;
 using System.Text.Json;
 using System.Threading;
 using HNMO.DataModel.Configuration;
@@ -97,7 +98,12 @@ internal sealed class Batch59ItemAuctionTests
             });
 
             cfg.ShowSellerName = true;
-            Assert.That(service.GetPublicListings()[0].SellerLogin, Is.EqualTo("seller"));
+            var publicWithNames = service.GetPublicListings()[0];
+            Assert.Multiple(() =>
+            {
+                Assert.That(publicWithNames.SellerLogin, Is.Empty, "Account login must never be exposed publicly.");
+                Assert.That(publicWithNames.SellerCharacterName, Is.EqualTo("Seller"));
+            });
 
             // Self-bid refused.
             Assert.That((await service.PlaceBidAsync(seller, auctionId, 1_000).ConfigureAwait(false)).Error, Is.EqualTo("selfBid"));
@@ -354,6 +360,252 @@ internal sealed class Batch59ItemAuctionTests
         game.StopPeriodicTasks();
     }
 
+    [Test]
+    public async Task StopBetweenPayoutAndFinalizeDoesNotDoublePayOrDoubleDeliverAsync()
+    {
+        var stateStore = new JsonStateStore();
+        var def = MakeWeaponDef();
+        var world = new PlayerWorld();
+        world.Configuration.Items.Add(def);
+        var cfg = new ItemAuctionConfiguration { Enabled = true, SafeZoneOnly = false, FileName = HnmoSaveFolder.DefaultStateFileName };
+        var service = new ItemAuctionService(stateStore, cfg);
+        var winner = await EnterPlayerAsync(world, "winner", "Winner", money: 1_000).ConfigureAwait(false);
+        try
+        {
+            var deliveryOp = Guid.CreateVersion7();
+            var payoutOp = Guid.CreateVersion7();
+            var swordSnap = MarketItemSnapshot.Capture(MakeItem(def, 9, Guid.NewGuid()));
+            stateStore.Update<ItemAuctionState>(cfg.FileName, ItemAuctionService.SectionKey, _ => new ItemAuctionState
+            {
+                PendingDeliveries =
+                [
+                    new ItemAuctionPendingDelivery { ReferenceId = "d-stop", OperationId = deliveryOp, AuctionId = "a-stop", RecipientLogin = "winner", OriginalHolderLogin = "seller", ItemSnapshot = swordSnap, OriginId = swordSnap.Serial },
+                ],
+                PendingPayouts =
+                [
+                    new ItemAuctionPendingPayout { ReferenceId = "p-stop", OperationId = payoutOp, AuctionId = "a-stop", RecipientLogin = "winner", Currency = "Zen", Amount = 5_000, Reason = "outbidRefund" },
+                ],
+            });
+
+            // 1. Stop right between delivery Save 1 (DB + AssetOperation receipt) and Save 2 (StateStore removal).
+            stateStore.ThrowOnUpdatePredicate = next => next.PendingDeliveries.Count == 0;
+            Assert.ThrowsAsync<IOException>(async () => await service.ClaimPendingAsync(winner).ConfigureAwait(false));
+
+            // 2. Clear delivery fault, add payout fault -> delivery receipt skips re-delivery; payout Save 1 commits then Save 2 throws!
+            stateStore.ThrowOnUpdatePredicate = next => next.PendingPayouts.Count == 0;
+            Assert.ThrowsAsync<IOException>(async () => await service.ClaimPendingAsync(winner).ConfigureAwait(false));
+
+            // 3. Clear fault and replay ClaimPendingAsync: BOTH receipts exist, so neither item nor Zen is delivered twice!
+            stateStore.ThrowOnUpdatePredicate = null;
+            var replay = await service.ClaimPendingAsync(winner).ConfigureAwait(false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(replay.ClaimedItems, Is.Zero);
+                Assert.That(replay.ClaimedZen, Is.Zero);
+                Assert.That(winner.Inventory!.Items, Has.Exactly(1).Items);
+                Assert.That(winner.Money, Is.EqualTo(6_000));
+                var after = stateStore.Read<ItemAuctionState>(cfg.FileName, ItemAuctionService.SectionKey)!;
+                Assert.That(after.PendingDeliveries, Is.Empty);
+                Assert.That(after.PendingPayouts, Is.Empty);
+            });
+        }
+        finally
+        {
+            await winner.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    [Test]
+    public async Task StopBetweenPendingCreateAndSellerSaveRecoversCleanlyAsync()
+    {
+        var stateStore = new JsonStateStore();
+        var def = MakeWeaponDef();
+        var world = new PlayerWorld();
+        world.Configuration.Items.Add(def);
+        var cfg = new ItemAuctionConfiguration { Enabled = true, SafeZoneOnly = false, FileName = HnmoSaveFolder.DefaultStateFileName };
+        var service = new ItemAuctionService(stateStore, cfg);
+        var seller = await EnterPlayerAsync(world, "seller", "Seller", money: 50_000).ConfigureAwait(false);
+        try
+        {
+            // Sub-case A: pending create written, seller NEVER saved -> recovery aborts cleanly.
+            var uncommittedOp = Guid.CreateVersion7();
+            stateStore.Update<ItemAuctionState>(cfg.FileName, ItemAuctionService.SectionKey, _ => new ItemAuctionState
+            {
+                PendingCreates =
+                [
+                    new ItemAuctionPendingCreate { OperationId = uncommittedOp, AuctionId = "uncommitted-1", SellerLogin = "seller", SellerCharacterName = "Seller", Currency = "Zen", StartingPrice = 1_000 },
+                ],
+            });
+            Assert.That(await service.RecoverPendingOperationsAsync(seller).ConfigureAwait(false), Is.EqualTo(1));
+            Assert.Multiple(() =>
+            {
+                var afterAbort = stateStore.Read<ItemAuctionState>(cfg.FileName, ItemAuctionService.SectionKey)!;
+                Assert.That(afterAbort.PendingCreates, Is.Empty);
+                Assert.That(afterAbort.Auctions, Is.Empty);
+            });
+
+            // Sub-case B: seller committed with receipt, Step 3 finalize failed -> recovery activates auction once.
+            var sword = MakeItem(def, 7);
+            await seller.Inventory!.AddItemAsync(12, sword).ConfigureAwait(false);
+            stateStore.ThrowOnUpdatePredicate = next => next.Auctions.Count > 0;
+            var createRes = await service.CreateAuctionAsync(seller, 12, "Zen", 1_000).ConfigureAwait(false);
+            Assert.That(createRes.Error, Is.EqualTo("finalizePending"));
+            Assert.That(stateStore.Read<ItemAuctionState>(cfg.FileName, ItemAuctionService.SectionKey)!.PendingCreates, Has.Exactly(1).Items);
+
+            stateStore.ThrowOnUpdatePredicate = null;
+            Assert.That(await service.RecoverPendingOperationsAsync(seller).ConfigureAwait(false), Is.EqualTo(1));
+            Assert.Multiple(() =>
+            {
+                var afterRecover = stateStore.Read<ItemAuctionState>(cfg.FileName, ItemAuctionService.SectionKey)!;
+                Assert.That(afterRecover.PendingCreates, Is.Empty);
+                Assert.That(afterRecover.Auctions, Has.Exactly(1).Items);
+                Assert.That(afterRecover.Auctions[0].Status, Is.EqualTo(ItemAuctionStatus.Active));
+            });
+        }
+        finally
+        {
+            await seller.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    [Test]
+    public async Task StopBetweenPendingBidAndBidderSaveRecoversCleanlyAsync()
+    {
+        var stateStore = new JsonStateStore();
+        var def = MakeWeaponDef();
+        var world = new PlayerWorld();
+        world.Configuration.Items.Add(def);
+        var cfg = new ItemAuctionConfiguration { Enabled = true, SafeZoneOnly = false, FileName = HnmoSaveFolder.DefaultStateFileName };
+        var service = new ItemAuctionService(stateStore, cfg);
+        var seller = await EnterPlayerAsync(world, "seller", "Seller", money: 50_000).ConfigureAwait(false);
+        var bidder1 = await EnterPlayerAsync(world, "bidder1", "BidderOne", money: 50_000).ConfigureAwait(false);
+        var bidder2 = await EnterPlayerAsync(world, "bidder2", "BidderTwo", money: 50_000).ConfigureAwait(false);
+        try
+        {
+            await seller.Inventory!.AddItemAsync(12, MakeItem(def, 9)).ConfigureAwait(false);
+            var auctionId = (await service.CreateAuctionAsync(seller, 12, "Zen", 1_000).ConfigureAwait(false)).AuctionId!;
+            Assert.That((await service.PlaceBidAsync(bidder1, auctionId, 1_000).ConfigureAwait(false)).Success, Is.True);
+
+            // Sub-case A: pending bid written, bidder NEVER saved -> recovery aborts cleanly.
+            stateStore.Update<ItemAuctionState>(cfg.FileName, ItemAuctionService.SectionKey, s =>
+            {
+                s!.PendingBids.Add(new ItemAuctionPendingBid { OperationId = Guid.CreateVersion7(), AuctionId = auctionId, BidderLogin = "bidder2", BidderCharacterName = "BidderTwo", Currency = "Zen", BidAmount = 2_000 });
+                return s;
+            });
+            Assert.That(await service.RecoverPendingOperationsAsync(bidder2).ConfigureAwait(false), Is.EqualTo(1));
+            Assert.Multiple(() =>
+            {
+                var afterAbort = stateStore.Read<ItemAuctionState>(cfg.FileName, ItemAuctionService.SectionKey)!;
+                Assert.That(afterAbort.PendingBids, Is.Empty);
+                Assert.That(afterAbort.Auctions[0].BidCount, Is.EqualTo(1));
+                Assert.That(afterAbort.PendingPayouts, Is.Empty);
+            });
+
+            // Sub-case B: bidder2 committed with receipt, Step 3 finalize failed -> recovery applies bid once + queues outbid refund once.
+            stateStore.ThrowOnUpdatePredicate = next => next.Auctions[0].BidCount == 2;
+            var bidRes = await service.PlaceBidAsync(bidder2, auctionId, 2_000).ConfigureAwait(false);
+            Assert.That(bidRes.Error, Is.EqualTo("finalizePending"));
+            Assert.That(stateStore.Read<ItemAuctionState>(cfg.FileName, ItemAuctionService.SectionKey)!.PendingBids, Has.Exactly(1).Items);
+
+            stateStore.ThrowOnUpdatePredicate = null;
+            Assert.That(await service.RecoverPendingOperationsAsync(bidder2).ConfigureAwait(false), Is.EqualTo(1));
+            Assert.Multiple(() =>
+            {
+                var afterRecover = stateStore.Read<ItemAuctionState>(cfg.FileName, ItemAuctionService.SectionKey)!;
+                Assert.That(afterRecover.PendingBids, Is.Empty);
+                Assert.That(afterRecover.Auctions[0].BidCount, Is.EqualTo(2));
+                Assert.That(afterRecover.Auctions[0].CurrentBid, Is.EqualTo(2_000));
+                Assert.That(afterRecover.PendingPayouts, Has.Exactly(1).Items);
+                Assert.That(afterRecover.PendingPayouts[0].RecipientLogin, Is.EqualTo("bidder1"));
+                Assert.That(afterRecover.PendingPayouts[0].Amount, Is.EqualTo(1_000));
+            });
+        }
+        finally
+        {
+            await seller.DisposeAsync().ConfigureAwait(false);
+            await bidder1.DisposeAsync().ConfigureAwait(false);
+            await bidder2.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    [Test]
+    public async Task PublicListingsNeverExposeAccountLoginsAndCoinPayoutFailureAndPriceCapWorkAsync()
+    {
+        var stateStore = new JsonStateStore();
+        var def = MakeWeaponDef();
+        var world = new PlayerWorld();
+        world.Configuration.Items.Add(def);
+        var cfg = new ItemAuctionConfiguration { Enabled = true, SafeZoneOnly = false, ShowSellerName = false, FileName = HnmoSaveFolder.DefaultStateFileName };
+        var service = new ItemAuctionService(stateStore, cfg);
+        var seller = await EnterPlayerAsync(world, "secretSellerLogin", "SellerChar", money: 50_000, wCoinC: int.MaxValue).ConfigureAwait(false);
+        var bidder = await EnterPlayerAsync(world, "secretBidderLogin", "BidderChar", money: 50_000).ConfigureAwait(false);
+        try
+        {
+            var sword = MakeItem(def, 6);
+            await seller.Inventory!.AddItemAsync(12, sword).ConfigureAwait(false);
+
+            // Starting price above currency cap is refused with zero item/fee taken.
+            Assert.That((await service.CreateAuctionAsync(seller, 12, "Zen", 2_000_000_001L).ConfigureAwait(false)).Error, Is.EqualTo("priceTooHigh"));
+            Assert.That((await service.CreateAuctionAsync(seller, 12, "WCoinC", (long)int.MaxValue + 1).ConfigureAwait(false)).Error, Is.EqualTo("priceTooHigh"));
+            Assert.Multiple(() =>
+            {
+                Assert.That(seller.Inventory.GetItem(12), Is.SameAs(sword));
+                Assert.That(seller.Money, Is.EqualTo(50_000));
+            });
+
+            var auctionId = (await service.CreateAuctionAsync(seller, 12, "Zen", 1_000).ConfigureAwait(false)).AuctionId!;
+            Assert.That((await service.PlaceBidAsync(bidder, auctionId, 1_000).ConfigureAwait(false)).Success, Is.True);
+
+            // ShowSellerName = false -> hides logins AND character names for both seller and bidder.
+            var hidden = service.GetPublicListings()[0];
+            Assert.Multiple(() =>
+            {
+                Assert.That(hidden.SellerLogin, Is.Empty);
+                Assert.That(hidden.HighestBidderLogin, Is.Empty);
+                Assert.That(hidden.SellerCharacterName, Is.Empty);
+                Assert.That(hidden.HighestBidderCharacterName, Is.Empty);
+            });
+
+            // ShowSellerName = true -> shows character names, STILL hides both account logins.
+            cfg.ShowSellerName = true;
+            var shown = service.GetPublicListings()[0];
+            Assert.Multiple(() =>
+            {
+                Assert.That(shown.SellerLogin, Is.Empty);
+                Assert.That(shown.HighestBidderLogin, Is.Empty);
+                Assert.That(shown.SellerCharacterName, Is.EqualTo("SellerChar"));
+                Assert.That(shown.HighestBidderCharacterName, Is.EqualTo("BidderChar"));
+            });
+
+            // Coin payout failure (int.MaxValue overflow) emits EN/VI notice and retains pending payout.
+            stateStore.Update<ItemAuctionState>(cfg.FileName, ItemAuctionService.SectionKey, s =>
+            {
+                s!.PendingPayouts.Add(new ItemAuctionPendingPayout { ReferenceId = "coin-overflow", OperationId = Guid.CreateVersion7(), AuctionId = auctionId, RecipientLogin = "secretSellerLogin", Currency = "WCoinC", Amount = 500 });
+                return s;
+            });
+
+            var sellerViews = (PlayerViews)seller.ViewPlugIns;
+            PlayerMessage.Culture = CultureInfo.InvariantCulture;
+            sellerViews.TakeLog();
+            _ = await service.ClaimPendingAsync(seller).ConfigureAwait(false);
+            Assert.That(sellerViews.TakeLog().Any(x => x.Contains(ItemAuctionService.CoinPayoutFailedMessageEn, StringComparison.Ordinal)), Is.True);
+
+            PlayerMessage.Culture = CultureInfo.GetCultureInfo("vi-VN");
+            sellerViews.TakeLog();
+            _ = await service.ClaimPendingAsync(seller).ConfigureAwait(false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(sellerViews.TakeLog().Any(x => x.Contains(ItemAuctionService.CoinPayoutFailedMessageVi, StringComparison.Ordinal)), Is.True);
+                Assert.That(stateStore.Read<ItemAuctionState>(cfg.FileName, ItemAuctionService.SectionKey)!.PendingPayouts.Any(p => p.ReferenceId == "coin-overflow"), Is.True);
+            });
+        }
+        finally
+        {
+            await seller.DisposeAsync().ConfigureAwait(false);
+            await bidder.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
     private static Model.ItemDefinition MakeWeaponDef()
         => new() { Id = Guid.NewGuid(), Group = 0, Number = 14, Width = 1, Height = 1, Name = "Dragon Sword", Durability = 50, IsTradable = true };
 
@@ -410,6 +662,8 @@ internal sealed class Batch59ItemAuctionTests
         private readonly Lock _lock = new();
         private readonly Dictionary<(string File, string Section), string> _raw = [];
 
+        public Func<ItemAuctionState, bool>? ThrowOnUpdatePredicate { get; set; }
+
         public T? Read<T>(string? fileName, string sectionKey)
             where T : class
         {
@@ -428,6 +682,11 @@ internal sealed class Batch59ItemAuctionTests
                 var key = (fileName ?? string.Empty, sectionKey);
                 var existing = this._raw.TryGetValue(key, out var json) ? JsonSerializer.Deserialize<T>(json, Options) : null;
                 var next = mutator(existing);
+                if (next is ItemAuctionState auctionState && this.ThrowOnUpdatePredicate?.Invoke(auctionState) is true)
+                {
+                    throw new IOException("Simulated store failure between saves.");
+                }
+
                 this._raw[key] = JsonSerializer.Serialize(next, Options);
                 return next;
             }

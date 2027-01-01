@@ -10,6 +10,9 @@ public sealed class ItemAuctionPendingPayout
     /// <summary>Gets or sets the unique payout reference identifier.</summary>
     public string ReferenceId { get; set; } = Guid.NewGuid().ToString("N");
 
+    /// <summary>Gets or sets the unique atomic operation ID checked before payout and saved with the player commit.</summary>
+    public Guid OperationId { get; set; } = Guid.CreateVersion7();
+
     /// <summary>Gets or sets the originating auction identifier.</summary>
     public string AuctionId { get; set; } = string.Empty;
 

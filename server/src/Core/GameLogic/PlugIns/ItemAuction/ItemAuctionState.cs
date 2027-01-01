@@ -10,6 +10,12 @@ public sealed class ItemAuctionState
     /// <summary>Gets or sets all auction records.</summary>
     public List<ItemAuctionRecord> Auctions { get; set; } = [];
 
+    /// <summary>Gets or sets in-flight auction creations recorded before deducting the seller's item and fee.</summary>
+    public List<ItemAuctionPendingCreate> PendingCreates { get; set; } = [];
+
+    /// <summary>Gets or sets in-flight bids recorded before deducting the bidder's funds.</summary>
+    public List<ItemAuctionPendingBid> PendingBids { get; set; } = [];
+
     /// <summary>Gets or sets pending item deliveries waiting to be claimed.</summary>
     public List<ItemAuctionPendingDelivery> PendingDeliveries { get; set; } = [];
 

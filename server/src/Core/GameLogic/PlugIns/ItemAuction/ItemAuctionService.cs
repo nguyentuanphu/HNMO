@@ -4,7 +4,10 @@
 
 namespace HNMO.GameLogic.PlugIns.ItemAuction;
 
+using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
+using System.Text;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Administration;
@@ -13,11 +16,13 @@ using HNMO.GameLogic.PlugIns.AccountSafety;
 using HNMO.GameLogic.PlugIns.ItemMarket;
 using HNMO.GameLogic.Seasons;
 using HNMO.GameLogic.Views.Inventory;
+using HNMO.Persistence;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
-/// Player-to-player Item Auction service with atomic escrow holding, outbid refunds, anti-snipe extensions,
-/// periodic 15-second settlement, login auto-claim, and safe recovery on uncertain commits.
+/// Player-to-player Item Auction service with write-ahead pending create/bid intents, atomic operation-ID receipts
+/// for deliveries and payouts, outbid refunds, anti-snipe extensions, periodic 15-second settlement, login recovery/claim,
+/// and strict public listing privacy.
 /// </summary>
 public sealed class ItemAuctionService
 {
@@ -26,6 +31,12 @@ public sealed class ItemAuctionService
 
     /// <summary>Fallback maximum inventory Zen when <see cref="Player.MaximumMoney"/> is unavailable.</summary>
     public const int FallbackMaximumMoney = 2_000_000_000;
+
+    /// <summary>English notice shown when a coin payout cannot be credited right now.</summary>
+    public const string CoinPayoutFailedMessageEn = "Your auction coin payout could not be delivered right now and stays saved for retry.";
+
+    /// <summary>Vietnamese notice shown when a coin payout cannot be credited right now.</summary>
+    public const string CoinPayoutFailedMessageVi = "Tiền coin đấu giá hiện chưa thể cộng vào tài khoản và vẫn được giữ an toàn để thử lại.";
 
     /// <summary>Default periodic settlement interval (15 seconds).</summary>
     public static readonly TimeSpan SettlementInterval = TimeSpan.FromSeconds(15);
@@ -53,7 +64,7 @@ public sealed class ItemAuctionService
     /// <summary>Gets or sets the logger.</summary>
     public ILogger Logger { get; set; }
 
-    /// <summary>Gets or sets an optional outcome-aware save hook used to persist player state deterministically.</summary>
+    /// <summary>Gets or sets an optional outcome-aware save hook used by tests to simulate definitive failures or uncertain commits.</summary>
     public Func<Player, string, ValueTask<MarketSaveOutcome>>? SavePlayerWithOutcome { get; set; }
 
     /// <summary>Gets or sets an optional hook cleaning up an empty held storage row after a committed claim.</summary>
@@ -81,7 +92,17 @@ public sealed class ItemAuctionService
         return ContextServices.TryGetValue(context, out var service) ? service : null;
     }
 
-    /// <summary>Delivers pending auction items and payouts on player login when a service is bound.</summary>
+    /// <summary>Derives a deterministic <see cref="Guid"/> operation ID from a string reference.</summary>
+    /// <param name="referenceId">The reference identifier.</param>
+    /// <returns>The deterministic operation identifier.</returns>
+    public static Guid ToOperationId(string referenceId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(referenceId);
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes("hnmo:auction:" + referenceId.Trim()));
+        return new Guid(hash.AsSpan(0, 16));
+    }
+
+    /// <summary>Recovers pending intents and delivers pending auction items and payouts on player login when a service is bound.</summary>
     /// <param name="player">The entering player.</param>
     /// <returns>The task.</returns>
     public static async ValueTask ClaimOnLoginAsync(Player player)
@@ -93,7 +114,10 @@ public sealed class ItemAuctionService
         }
     }
 
-    /// <summary>Returns public auction listings, masking seller identity when <see cref="ItemAuctionConfiguration.ShowSellerName"/> is <c>false</c>.</summary>
+    /// <summary>
+    /// Returns public auction listings without any account data (no seller or bidder login/ID/email).
+    /// Character names for both seller and bidder are included ONLY when <see cref="ItemAuctionConfiguration.ShowSellerName"/> is <c>true</c>.
+    /// </summary>
     /// <param name="includeClosed">Whether to include non-active auctions.</param>
     /// <returns>Public listing snapshots.</returns>
     public IReadOnlyList<ItemAuctionRecord> GetPublicListings(bool includeClosed = false)
@@ -111,7 +135,7 @@ public sealed class ItemAuctionService
             .Select(a => new ItemAuctionRecord
             {
                 Id = a.Id,
-                SellerLogin = cfg.ShowSellerName ? a.SellerLogin : string.Empty,
+                SellerLogin = string.Empty,
                 SellerCharacterName = cfg.ShowSellerName ? a.SellerCharacterName : string.Empty,
                 Group = a.Group,
                 Number = a.Number,
@@ -121,8 +145,8 @@ public sealed class ItemAuctionService
                 Currency = a.Currency,
                 StartingPrice = a.StartingPrice,
                 CurrentBid = a.CurrentBid,
-                HighestBidderLogin = a.HighestBidderLogin,
-                HighestBidderCharacterName = a.HighestBidderCharacterName,
+                HighestBidderLogin = string.Empty,
+                HighestBidderCharacterName = cfg.ShowSellerName ? a.HighestBidderCharacterName : string.Empty,
                 BidCount = a.BidCount,
                 CreatedAtUtc = a.CreatedAtUtc,
                 EndsAtUtc = a.EndsAtUtc,
@@ -132,7 +156,7 @@ public sealed class ItemAuctionService
             .ToList();
     }
 
-    /// <summary>Creates an auction by escrowing the item from <paramref name="slot"/> and charging the flat Zen listing fee atomically.</summary>
+    /// <summary>Creates an auction by recording a durable pending create intent first, then escrowing the item and charging the Zen fee atomically with its operation ID.</summary>
     /// <param name="player">The seller.</param>
     /// <param name="slot">The bag slot of the item.</param>
     /// <param name="currency">The auction currency.</param>
@@ -145,7 +169,7 @@ public sealed class ItemAuctionService
         return player.RunPersistenceExclusiveAsync(() => this.CreateAuctionCoreAsync(player, slot, currency, startingPrice, durationHours));
     }
 
-    /// <summary>Places a bid on an active auction, deducting funds atomically and queuing a full refund for any outbid bidder.</summary>
+    /// <summary>Places a bid by recording a durable pending bid intent first, then deducting funds atomically with its operation ID.</summary>
     /// <param name="player">The bidder.</param>
     /// <param name="auctionId">The auction identifier.</param>
     /// <param name="bidAmount">The bid amount.</param>
@@ -194,6 +218,7 @@ public sealed class ItemAuctionService
                         auction.Status = ItemAuctionStatus.ExpiredNoBids;
                         state.PendingDeliveries.Add(new ItemAuctionPendingDelivery
                         {
+                            OperationId = Guid.CreateVersion7(),
                             AuctionId = auction.Id,
                             RecipientLogin = auction.SellerLogin,
                             OriginalHolderLogin = auction.SellerLogin,
@@ -210,6 +235,7 @@ public sealed class ItemAuctionService
                         auction.Status = ItemAuctionStatus.Settled;
                         state.PendingDeliveries.Add(new ItemAuctionPendingDelivery
                         {
+                            OperationId = Guid.CreateVersion7(),
                             AuctionId = auction.Id,
                             RecipientLogin = auction.HighestBidderLogin,
                             OriginalHolderLogin = auction.SellerLogin,
@@ -225,6 +251,7 @@ public sealed class ItemAuctionService
                         {
                             state.PendingPayouts.Add(new ItemAuctionPendingPayout
                             {
+                                OperationId = Guid.CreateVersion7(),
                                 AuctionId = auction.Id,
                                 RecipientLogin = auction.SellerLogin,
                                 Currency = auction.Currency,
@@ -254,12 +281,22 @@ public sealed class ItemAuctionService
         return settledCount;
     }
 
-    /// <summary>Settles ended auctions and claims all deliverable items and payouts for <paramref name="player"/>.</summary>
+    /// <summary>Reconciles any in-flight pending creates/bids for <paramref name="player"/> by checking their durable operation receipts.</summary>
+    /// <param name="player">The player whose pending operations to recover.</param>
+    /// <returns>The number of pending create/bid intents reconciled.</returns>
+    public ValueTask<int> RecoverPendingOperationsAsync(Player player)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        return player.RunPersistenceExclusiveAsync(() => this.RecoverPendingOperationsCoreAsync(player));
+    }
+
+    /// <summary>Reconciles pending creates/bids, settles ended auctions, and claims all deliverable items and payouts for <paramref name="player"/>.</summary>
     /// <param name="player">The claiming player.</param>
     /// <returns>The claim summary.</returns>
     public async ValueTask<ItemAuctionResult> ClaimPendingAsync(Player player)
     {
         ArgumentNullException.ThrowIfNull(player);
+        _ = await this.RecoverPendingOperationsAsync(player).ConfigureAwait(false);
         _ = this.SettleEndedAuctions(player.GameContext.Clock.UtcNow, player.Logger);
         return await player.RunPersistenceExclusiveAsync(() => this.ClaimPendingCoreAsync(player)).ConfigureAwait(false);
     }
@@ -366,6 +403,200 @@ public sealed class ItemAuctionService
     private static int GetMaximumMoney(Player player)
         => player.MaximumMoney > 0 ? player.MaximumMoney : FallbackMaximumMoney;
 
+    private static long GetMaxAllowedAmount(Player player, string canonicalCurrency)
+        => string.Equals(canonicalCurrency, "Zen", StringComparison.OrdinalIgnoreCase)
+            ? GetMaximumMoney(player)
+            : int.MaxValue;
+
+    private static Guid ResolveOperationId(Guid storedOperationId, string referenceId)
+        => storedOperationId != Guid.Empty ? storedOperationId : ToOperationId(referenceId);
+
+    private static string ApplyCommittedCreate(ItemAuctionState state, ItemAuctionPendingCreate pending, ItemAuctionConfiguration cfg, DateTime nowUtc)
+    {
+        var opKey = pending.OperationId.ToString("N");
+        state.PendingCreates.RemoveAll(c => c.OperationId == pending.OperationId);
+        if (!state.AppliedOperationRefs.Add(opKey))
+        {
+            return pending.AuctionId;
+        }
+
+        if (state.Auctions.Any(a => string.Equals(a.Id, pending.AuctionId, StringComparison.Ordinal)))
+        {
+            return pending.AuctionId;
+        }
+
+        var record = new ItemAuctionRecord
+        {
+            Id = pending.AuctionId,
+            SellerLogin = pending.SellerLogin,
+            SellerCharacterName = pending.SellerCharacterName,
+            Group = pending.Group,
+            Number = pending.Number,
+            Level = pending.Level,
+            OriginId = pending.OriginId,
+            ItemSnapshot = pending.ItemSnapshot,
+            Currency = pending.Currency,
+            StartingPrice = pending.StartingPrice,
+            CurrentBid = 0,
+            BidCount = 0,
+            CreatedAtUtc = pending.CreatedAtUtc,
+            EndsAtUtc = pending.EndsAtUtc,
+            Status = ItemAuctionStatus.Active,
+            Version = 1,
+        };
+        state.Auctions.Add(record);
+        AppendActivity(state, cfg, $"{nowUtc:O} create {record.Id} seller={pending.SellerLogin} item={pending.Group}:{pending.Number}+{pending.Level} start={pending.StartingPrice} {pending.Currency}");
+        return record.Id;
+    }
+
+    private static bool ApplyCommittedBid(ItemAuctionState state, ItemAuctionPendingBid pending, ItemAuctionConfiguration cfg, DateTime nowUtc)
+    {
+        var opKey = pending.OperationId.ToString("N");
+        state.PendingBids.RemoveAll(b => b.OperationId == pending.OperationId);
+        if (!state.AppliedOperationRefs.Add(opKey))
+        {
+            return true;
+        }
+
+        var target = state.Auctions.FirstOrDefault(a => string.Equals(a.Id, pending.AuctionId, StringComparison.Ordinal));
+        var required = target is null ? null : cfg.ComputeMinimumNextBid(target.CurrentBid, target.StartingPrice, target.BidCount);
+        var rejected = target is null
+            || target.Status != ItemAuctionStatus.Active
+            || target.EndsAtUtc <= nowUtc
+            || string.Equals(target.SellerLogin, pending.BidderLogin, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(target.HighestBidderLogin, pending.BidderLogin, StringComparison.OrdinalIgnoreCase)
+            || required is null
+            || pending.BidAmount < required.Value;
+
+        if (rejected)
+        {
+            // Funds were already saved atomically with the bidder's operation receipt; queue a guaranteed full refund payout.
+            state.PendingPayouts.Add(new ItemAuctionPendingPayout
+            {
+                OperationId = Guid.CreateVersion7(),
+                AuctionId = pending.AuctionId,
+                RecipientLogin = pending.BidderLogin,
+                Currency = pending.Currency,
+                Amount = pending.BidAmount,
+                Reason = "outbidRefund",
+                CreatedAtUtc = nowUtc,
+            });
+            AppendActivity(state, cfg, $"{nowUtc:O} bid_refund_queued {pending.AuctionId} bidder={pending.BidderLogin} amount={pending.BidAmount} {pending.Currency}");
+            return false;
+        }
+
+        if (target!.BidCount > 0 && target.CurrentBid > 0 && !string.IsNullOrWhiteSpace(target.HighestBidderLogin))
+        {
+            state.PendingPayouts.Add(new ItemAuctionPendingPayout
+            {
+                OperationId = Guid.CreateVersion7(),
+                AuctionId = target.Id,
+                RecipientLogin = target.HighestBidderLogin,
+                Currency = target.Currency,
+                Amount = target.CurrentBid,
+                Reason = "outbidRefund",
+                CreatedAtUtc = nowUtc,
+            });
+        }
+
+        target.CurrentBid = pending.BidAmount;
+        target.HighestBidderLogin = pending.BidderLogin;
+        target.HighestBidderCharacterName = pending.BidderCharacterName;
+        target.BidCount++;
+        target.Version++;
+
+        var extSeconds = Math.Clamp(cfg.AntiSnipeExtensionSeconds, 0, 600);
+        if (extSeconds > 0)
+        {
+            var ext = TimeSpan.FromSeconds(extSeconds);
+            if (target.EndsAtUtc - nowUtc <= ext)
+            {
+                target.EndsAtUtc = nowUtc + ext;
+            }
+        }
+
+        AppendActivity(state, cfg, $"{nowUtc:O} bid {target.Id} bidder={pending.BidderLogin} amount={pending.BidAmount} {target.Currency}");
+        return true;
+    }
+
+    private static async ValueTask<bool> IsOperationCommittedAsync(Player player, Guid operationId)
+    {
+        if (operationId == Guid.Empty)
+        {
+            return false;
+        }
+
+        return await player.PersistenceContext.GetAssetOperationAsync(operationId).ConfigureAwait(false) is not null;
+    }
+
+    private async ValueTask<int> RecoverPendingOperationsCoreAsync(Player player)
+    {
+        if (player.Account is not { } account)
+        {
+            return 0;
+        }
+
+        var cfg = this.Configuration;
+        var state = this.StateStore.Read<ItemAuctionState>(cfg.FileName, SectionKey);
+        if (state is null)
+        {
+            return 0;
+        }
+
+        var nowUtc = player.GameContext.Clock.UtcNow.ToUniversalTime();
+        var reconciled = 0;
+
+        var myCreates = state.PendingCreates
+            .Where(c => string.Equals(c.SellerLogin, account.LoginName, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        foreach (var pending in myCreates)
+        {
+            var committed = await IsOperationCommittedAsync(player, pending.OperationId).ConfigureAwait(false);
+            _ = this.StateStore.Update<ItemAuctionState>(cfg.FileName, SectionKey, existing =>
+            {
+                var next = existing ?? new ItemAuctionState();
+                if (committed)
+                {
+                    _ = ApplyCommittedCreate(next, pending, cfg, nowUtc);
+                }
+                else
+                {
+                    next.PendingCreates.RemoveAll(c => c.OperationId == pending.OperationId);
+                    AppendActivity(next, cfg, $"{nowUtc:O} create_aborted {pending.AuctionId} seller={pending.SellerLogin}");
+                }
+
+                return next;
+            });
+            reconciled++;
+        }
+
+        var myBids = state.PendingBids
+            .Where(b => string.Equals(b.BidderLogin, account.LoginName, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        foreach (var pending in myBids)
+        {
+            var committed = await IsOperationCommittedAsync(player, pending.OperationId).ConfigureAwait(false);
+            _ = this.StateStore.Update<ItemAuctionState>(cfg.FileName, SectionKey, existing =>
+            {
+                var next = existing ?? new ItemAuctionState();
+                if (committed)
+                {
+                    _ = ApplyCommittedBid(next, pending, cfg, nowUtc);
+                }
+                else
+                {
+                    next.PendingBids.RemoveAll(b => b.OperationId == pending.OperationId);
+                    AppendActivity(next, cfg, $"{nowUtc:O} bid_aborted {pending.AuctionId} bidder={pending.BidderLogin}");
+                }
+
+                return next;
+            });
+            reconciled++;
+        }
+
+        return reconciled;
+    }
+
     private async ValueTask<ItemAuctionResult> CreateAuctionCoreAsync(Player player, byte slot, string currency, long startingPrice, int? durationHours)
     {
         var cfg = this.Configuration;
@@ -404,6 +635,16 @@ public sealed class ItemAuctionService
             return Fail(player, "currencyDisabled", "This currency is not available for auctions.", "Loại tiền này không khả dụng cho đấu giá.");
         }
 
+        var maxStartingPrice = GetMaxAllowedAmount(player, canonicalCurrency);
+        if (startingPrice > maxStartingPrice)
+        {
+            return Fail(
+                player,
+                "priceTooHigh",
+                $"Starting price exceeds the maximum allowed amount ({maxStartingPrice.ToString(CultureInfo.InvariantCulture)}).",
+                $"Giá khởi điểm vượt quá mức tối đa cho phép ({maxStartingPrice.ToString(CultureInfo.InvariantCulture)}).");
+        }
+
         if (slot < StorageLayout.Inventory.SingleSlotCount || slot == EquipmentSlots.PentagramSlot || inventory.GetItem(slot) is not { Definition: { } def } item)
         {
             return Fail(player, "invalidSlot", "Choose a valid item from your bag.", "Hãy chọn vật phẩm hợp lệ trong túi đồ.");
@@ -435,29 +676,81 @@ public sealed class ItemAuctionService
             return Fail(player, "bannedItem", "This item is not allowed on the auction house.", "Vật phẩm này không được phép đấu giá.");
         }
 
-        var originId = item.EnsureSerial();
-        var currentState = this.StateStore.Read<ItemAuctionState>(cfg.FileName, SectionKey);
-        if (currentState is not null)
-        {
-            if (currentState.Auctions.Count(a => a.Status == ItemAuctionStatus.Active && string.Equals(a.SellerLogin, account.LoginName, StringComparison.OrdinalIgnoreCase)) >= Math.Clamp(cfg.MaxActiveAuctionsPerAccount, 1, 50))
-            {
-                return Fail(player, "limitReached", "You have reached your active auction limit.", "Bạn đã đạt giới hạn số phiên đấu giá đang hoạt động.");
-            }
-
-            if (currentState.Auctions.Any(a => a.Status == ItemAuctionStatus.Active && a.OriginId == originId))
-            {
-                return Fail(player, "duplicateItem", "This item is already listed in an active auction.", "Vật phẩm này đang nằm trong một phiên đấu giá khác.");
-            }
-        }
-
         var listingFee = Math.Clamp(cfg.ListingZenFee, 0L, 100_000_000L);
-        if (listingFee > 0 && (player.Money < listingFee || !player.TryRemoveMoney((int)listingFee)))
+        if (listingFee > 0 && player.Money < listingFee)
         {
             return Fail(player, "notEnoughZen", "You do not have enough Zen for the listing fee.", "Bạn không đủ Zen để trả phí đăng đấu giá.");
         }
 
+        var originId = item.EnsureSerial();
         var snapshot = MarketItemSnapshot.Capture(item);
+        var nowUtc = player.GameContext.Clock.UtcNow.ToUniversalTime();
+        var pending = new ItemAuctionPendingCreate
+        {
+            OperationId = Guid.CreateVersion7(),
+            AuctionId = Guid.NewGuid().ToString("N")[..12],
+            SellerLogin = account.LoginName,
+            SellerCharacterName = character.Name,
+            Group = def.Group,
+            Number = def.Number,
+            Level = item.Level,
+            OriginId = originId,
+            ItemSnapshot = snapshot,
+            Currency = canonicalCurrency,
+            StartingPrice = startingPrice,
+            ListingZenFee = listingFee,
+            CreatedAtUtc = nowUtc,
+            EndsAtUtc = nowUtc.AddHours(cfg.ClampDurationHours(durationHours)),
+        };
+
+        // STEP 1: Record durable pending create intent BEFORE taking the seller's item or listing fee.
+        var preReject = string.Empty;
+        _ = this.StateStore.Update<ItemAuctionState>(cfg.FileName, SectionKey, existing =>
+        {
+            var state = existing ?? new ItemAuctionState();
+            if (this.Configuration.IsClosing)
+            {
+                preReject = "closing";
+                return state;
+            }
+
+            var myCount = state.Auctions.Count(a => a.Status == ItemAuctionStatus.Active && string.Equals(a.SellerLogin, account.LoginName, StringComparison.OrdinalIgnoreCase))
+                + state.PendingCreates.Count(c => string.Equals(c.SellerLogin, account.LoginName, StringComparison.OrdinalIgnoreCase));
+            if (myCount >= Math.Clamp(cfg.MaxActiveAuctionsPerAccount, 1, 50))
+            {
+                preReject = "limitReached";
+                return state;
+            }
+
+            if (state.Auctions.Any(a => a.Status == ItemAuctionStatus.Active && a.OriginId == originId)
+                || state.PendingCreates.Any(c => c.OriginId == originId))
+            {
+                preReject = "duplicateItem";
+                return state;
+            }
+
+            state.PendingCreates.Add(pending);
+            return state;
+        });
+
+        if (preReject.Length > 0)
+        {
+            return preReject switch
+            {
+                "closing" => Fail(player, preReject, "The auction house is closing; new listings are disabled.", "Nhà đấu giá đang đóng; không thể đăng vật phẩm mới."),
+                "limitReached" => Fail(player, preReject, "You have reached your active auction limit.", "Bạn đã đạt giới hạn số phiên đấu giá đang hoạt động."),
+                _ => Fail(player, preReject, "This item is already listed in an active auction.", "Vật phẩm này đang nằm trong một phiên đấu giá khác."),
+            };
+        }
+
+        // STEP 2: Deduct listing fee and escrow item, then commit atomically with OperationId receipt.
         var originalSlot = item.ItemSlot;
+        if (listingFee > 0 && !player.TryRemoveMoney((int)listingFee))
+        {
+            this.RemovePendingCreate(pending.OperationId);
+            return Fail(player, "notEnoughZen", "You do not have enough Zen for the listing fee.", "Bạn không đủ Zen để trả phí đăng đấu giá.");
+        }
+
         if (!await inventory.RemoveItemAsync(item).ConfigureAwait(false))
         {
             if (listingFee > 0)
@@ -465,11 +758,11 @@ public sealed class ItemAuctionService
                 player.TryAddMoney((int)listingFee);
             }
 
+            this.RemovePendingCreate(pending.OperationId);
             return Fail(player, "removeFailed", "Could not remove the item from your bag.", "Không thể lấy vật phẩm khỏi túi đồ.");
         }
 
-        var opRef = Guid.NewGuid().ToString("N");
-        var saveOutcome = await this.SavePlayerOutcomeAsync(player, opRef).ConfigureAwait(false);
+        var (saveOutcome, _) = await this.SavePlayerWithReceiptAsync(player, pending.OperationId, "AuctionCreate", pending.AuctionId).ConfigureAwait(false);
         if (saveOutcome == MarketSaveOutcome.DefinitiveFailure)
         {
             await inventory.AddItemAsync(originalSlot, item).ConfigureAwait(false);
@@ -478,84 +771,34 @@ public sealed class ItemAuctionService
                 player.TryAddMoney((int)listingFee);
             }
 
+            this.RemovePendingCreate(pending.OperationId);
             return Fail(player, "saveFailed", "Could not save your auction. Item and fee were returned.", "Không thể lưu đấu giá. Vật phẩm và phí đã được hoàn lại.");
         }
 
         if (saveOutcome == MarketSaveOutcome.Unknown)
         {
             this.MarkAccountUncertain(account.LoginName);
-            this.Logger.LogWarning("Uncertain commit while creating auction {OpRef} for {Login}; not reverting local state.", opRef, account.LoginName);
+            this.Logger.LogWarning("Uncertain commit while creating auction {AuctionId} ({OpId}) for {Login}; leaving pending create for recovery.", pending.AuctionId, pending.OperationId, account.LoginName);
             return Fail(player, "saveUnknown", "Auction save status is uncertain. Please relog to verify.", "Trạng thái lưu đấu giá chưa xác định. Vui lòng đăng nhập lại để kiểm tra.");
         }
 
-        var nowUtc = player.GameContext.Clock.UtcNow.ToUniversalTime();
-        var endsAtUtc = nowUtc.AddHours(cfg.ClampDurationHours(durationHours));
-        var createdId = string.Empty;
-        var rejectCode = string.Empty;
+        // STEP 3: Finalize pending create into an active auction (idempotent via OperationId).
+        var createdId = pending.AuctionId;
         try
         {
             _ = this.StateStore.Update<ItemAuctionState>(cfg.FileName, SectionKey, existing =>
             {
                 var state = existing ?? new ItemAuctionState();
-                if (this.Configuration.IsClosing)
-                {
-                    rejectCode = "closing";
-                    return state;
-                }
-
-                if (state.Auctions.Count(a => a.Status == ItemAuctionStatus.Active && string.Equals(a.SellerLogin, account.LoginName, StringComparison.OrdinalIgnoreCase)) >= Math.Clamp(cfg.MaxActiveAuctionsPerAccount, 1, 50))
-                {
-                    rejectCode = "limitReached";
-                    return state;
-                }
-
-                if (state.Auctions.Any(a => a.Status == ItemAuctionStatus.Active && a.OriginId == originId))
-                {
-                    rejectCode = "duplicateItem";
-                    return state;
-                }
-
-                var record = new ItemAuctionRecord
-                {
-                    SellerLogin = account.LoginName,
-                    SellerCharacterName = character.Name,
-                    Group = def.Group,
-                    Number = def.Number,
-                    Level = item.Level,
-                    OriginId = originId,
-                    ItemSnapshot = snapshot,
-                    Currency = canonicalCurrency,
-                    StartingPrice = startingPrice,
-                    CurrentBid = 0,
-                    BidCount = 0,
-                    CreatedAtUtc = nowUtc,
-                    EndsAtUtc = endsAtUtc,
-                    Status = ItemAuctionStatus.Active,
-                    Version = 1,
-                };
-                createdId = record.Id;
-                state.Auctions.Add(record);
-                state.AppliedOperationRefs.Add(opRef);
-                AppendActivity(state, cfg, $"{nowUtc:O} create {record.Id} seller={account.LoginName} item={def.Group}:{def.Number}+{item.Level} start={startingPrice} {canonicalCurrency}");
+                createdId = ApplyCommittedCreate(state, pending, cfg, nowUtc);
                 return state;
             });
         }
+#pragma warning disable CA1031 // PendingCreate remains durably recorded with its committed OperationId for recovery on next login.
         catch (Exception ex)
+#pragma warning restore CA1031
         {
-            this.Logger.LogWarning(ex, "Auction store write failed for {OpRef}; restoring item and fee.", opRef);
-            rejectCode = "storeFailed";
-        }
-
-        if (rejectCode.Length > 0)
-        {
-            await inventory.AddItemAsync(originalSlot, item).ConfigureAwait(false);
-            if (listingFee > 0)
-            {
-                player.TryAddMoney((int)listingFee);
-            }
-
-            _ = await this.SavePlayerOutcomeAsync(player, $"{opRef}:rollback").ConfigureAwait(false);
-            return Fail(player, rejectCode, "Could not create the auction. Item and fee were returned.", "Không thể tạo đấu giá. Vật phẩm và phí đã được hoàn lại.");
+            this.Logger.LogWarning(ex, "Auction finalize write failed for {AuctionId} ({OpId}); pending create remains for recovery.", pending.AuctionId, pending.OperationId);
+            return Fail(player, "finalizePending", "Auction was saved and will finish activating shortly.", "Phiên đấu giá đã được lưu và sẽ hoàn tất kích hoạt ngay sau đó.");
         }
 
         player.Show<IItemRemovedPlugIn>(x => x.RemoveItemAsync(originalSlot));
@@ -621,27 +864,84 @@ public sealed class ItemAuctionService
             return Fail(player, "currencyDisabled", "This currency is not available for bidding.", "Loại tiền này không khả dụng để đặt giá.");
         }
 
-        if (string.Equals(preview.SellerLogin, account.LoginName, StringComparison.OrdinalIgnoreCase))
-        {
-            return Fail(player, "selfBid", "You cannot bid on your own auction.", "Bạn không thể tự đặt giá đấu giá của chính mình.");
-        }
-
-        if (string.Equals(preview.HighestBidderLogin, account.LoginName, StringComparison.OrdinalIgnoreCase))
-        {
-            return Fail(player, "alreadyHighest", "You are already the highest bidder.", "Bạn đang là người đặt giá cao nhất.");
-        }
-
-        var minBid = cfg.ComputeMinimumNextBid(preview.CurrentBid, preview.StartingPrice, preview.BidCount);
-        if (minBid is null || bidAmount < minBid.Value)
-        {
-            return Fail(player, "bidTooLow", $"Minimum next bid is {minBid?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "unavailable"}.", $"Giá đặt tối thiểu tiếp theo là {minBid?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "không khả dụng"}.");
-        }
-
-        if (bidAmount > int.MaxValue)
+        if (bidAmount > GetMaxAllowedAmount(player, canonicalCurrency))
         {
             return Fail(player, "amountTooHigh", "Bid amount exceeds supported currency limit.", "Số tiền đặt giá vượt giới hạn hỗ trợ.");
         }
 
+        var pending = new ItemAuctionPendingBid
+        {
+            OperationId = Guid.CreateVersion7(),
+            AuctionId = auctionId,
+            BidderLogin = account.LoginName,
+            BidderCharacterName = character.Name,
+            Currency = canonicalCurrency,
+            BidAmount = bidAmount,
+            CreatedAtUtc = nowUtc,
+        };
+
+        // STEP 1: Record durable pending bid intent BEFORE deducting bidder funds.
+        var preReject = string.Empty;
+        long? preMinBid = null;
+        _ = this.StateStore.Update<ItemAuctionState>(cfg.FileName, SectionKey, existing =>
+        {
+            var state = existing ?? new ItemAuctionState();
+            var target = state.Auctions.FirstOrDefault(a => string.Equals(a.Id, auctionId, StringComparison.Ordinal));
+            if (this.Configuration.IsClosing)
+            {
+                preReject = "closing";
+                return state;
+            }
+
+            if (target is null)
+            {
+                preReject = "notFound";
+                return state;
+            }
+
+            if (target.Status != ItemAuctionStatus.Active || target.EndsAtUtc <= nowUtc)
+            {
+                preReject = "ended";
+                return state;
+            }
+
+            if (string.Equals(target.SellerLogin, account.LoginName, StringComparison.OrdinalIgnoreCase))
+            {
+                preReject = "selfBid";
+                return state;
+            }
+
+            if (string.Equals(target.HighestBidderLogin, account.LoginName, StringComparison.OrdinalIgnoreCase))
+            {
+                preReject = "alreadyHighest";
+                return state;
+            }
+
+            preMinBid = cfg.ComputeMinimumNextBid(target.CurrentBid, target.StartingPrice, target.BidCount);
+            if (preMinBid is null || bidAmount < preMinBid.Value)
+            {
+                preReject = "bidTooLow";
+                return state;
+            }
+
+            state.PendingBids.Add(pending);
+            return state;
+        });
+
+        if (preReject.Length > 0)
+        {
+            return preReject switch
+            {
+                "selfBid" => Fail(player, preReject, "You cannot bid on your own auction.", "Bạn không thể tự đặt giá đấu giá của chính mình."),
+                "alreadyHighest" => Fail(player, preReject, "You are already the highest bidder.", "Bạn đang là người đặt giá cao nhất."),
+                "bidTooLow" => Fail(player, preReject, $"Minimum next bid is {preMinBid?.ToString(CultureInfo.InvariantCulture) ?? "unavailable"}.", $"Giá đặt tối thiểu tiếp theo là {preMinBid?.ToString(CultureInfo.InvariantCulture) ?? "không khả dụng"}."),
+                "ended" => Fail(player, preReject, "This auction has already ended.", "Phiên đấu giá này đã kết thúc."),
+                "closing" => Fail(player, preReject, "The auction house is closing; new bids are disabled.", "Nhà đấu giá đang đóng; không thể đặt giá mới."),
+                _ => Fail(player, preReject, "Auction not found.", "Không tìm thấy phiên đấu giá."),
+            };
+        }
+
+        // STEP 2: Deduct funds and commit atomically with OperationId receipt.
         CashShopCoinType coinType = default;
         CashShopCoinGrant? receipt = null;
         var isZen = string.Equals(canonicalCurrency, "Zen", StringComparison.OrdinalIgnoreCase);
@@ -649,11 +949,13 @@ public sealed class ItemAuctionService
         {
             if (player.Money < bidAmount || !player.TryRemoveMoney((int)bidAmount))
             {
+                this.RemovePendingBid(pending.OperationId);
                 return Fail(player, "notEnoughFunds", "You do not have enough Zen for this bid.", "Bạn không đủ Zen để đặt giá này.");
             }
         }
         else if (!TryParseCoinType(canonicalCurrency, out coinType) || !account.TryPay(coinType, (int)bidAmount))
         {
+            this.RemovePendingBid(pending.OperationId);
             return Fail(player, "notEnoughFunds", "You do not have enough coins for this bid.", "Bạn không đủ coin để đặt giá này.");
         }
         else
@@ -661,110 +963,43 @@ public sealed class ItemAuctionService
             receipt = CashShopBalanceReceipt.Record(player.PersistenceContext, account, (coinType, -(int)bidAmount), CashShopBalanceReason.Escrow, auctionId, nowUtc);
         }
 
-        var opRef = Guid.NewGuid().ToString("N");
-        var saveOutcome = await this.SavePlayerOutcomeAsync(player, opRef).ConfigureAwait(false);
+        var (saveOutcome, _) = await this.SavePlayerWithReceiptAsync(player, pending.OperationId, "AuctionBid", auctionId).ConfigureAwait(false);
         if (saveOutcome == MarketSaveOutcome.DefinitiveFailure)
         {
             await this.RefundLocalBidAsync(player, account, isZen, coinType, (int)bidAmount, receipt).ConfigureAwait(false);
+            this.RemovePendingBid(pending.OperationId);
             return Fail(player, "saveFailed", "Could not save your bid. Your funds were returned.", "Không thể lưu lượt đặt giá. Tiền đã được hoàn lại.");
         }
 
         if (saveOutcome == MarketSaveOutcome.Unknown)
         {
             this.MarkAccountUncertain(account.LoginName);
-            this.Logger.LogWarning("Uncertain commit while bidding on auction {AuctionId} ({OpRef}) for {Login}; not reverting local state.", auctionId, opRef, account.LoginName);
+            this.Logger.LogWarning("Uncertain commit while bidding on auction {AuctionId} ({OpId}) for {Login}; leaving pending bid for recovery.", auctionId, pending.OperationId, account.LoginName);
             return Fail(player, "saveUnknown", "Bid save status is uncertain. Please relog to verify.", "Trạng thái lưu đặt giá chưa xác định. Vui lòng đăng nhập lại để kiểm tra.");
         }
 
-        var rejectCode = string.Empty;
+        // STEP 3: Finalize pending bid (idempotent via OperationId; auto-queues refund if outbid/ended concurrently).
+        var accepted = false;
         try
         {
             _ = this.StateStore.Update<ItemAuctionState>(cfg.FileName, SectionKey, existing =>
             {
                 var state = existing ?? new ItemAuctionState();
-                var target = state.Auctions.FirstOrDefault(a => string.Equals(a.Id, auctionId, StringComparison.Ordinal));
-                if (this.Configuration.IsClosing)
-                {
-                    rejectCode = "closing";
-                    return state;
-                }
-
-                if (target is null)
-                {
-                    rejectCode = "notFound";
-                    return state;
-                }
-
-                if (target.Status != ItemAuctionStatus.Active || target.EndsAtUtc <= nowUtc)
-                {
-                    rejectCode = "ended";
-                    return state;
-                }
-
-                if (string.Equals(target.SellerLogin, account.LoginName, StringComparison.OrdinalIgnoreCase))
-                {
-                    rejectCode = "selfBid";
-                    return state;
-                }
-
-                if (string.Equals(target.HighestBidderLogin, account.LoginName, StringComparison.OrdinalIgnoreCase))
-                {
-                    rejectCode = "alreadyHighest";
-                    return state;
-                }
-
-                var required = cfg.ComputeMinimumNextBid(target.CurrentBid, target.StartingPrice, target.BidCount);
-                if (required is null || bidAmount < required.Value)
-                {
-                    rejectCode = "bidTooLow";
-                    return state;
-                }
-
-                if (target.BidCount > 0 && target.CurrentBid > 0 && !string.IsNullOrWhiteSpace(target.HighestBidderLogin))
-                {
-                    state.PendingPayouts.Add(new ItemAuctionPendingPayout
-                    {
-                        AuctionId = target.Id,
-                        RecipientLogin = target.HighestBidderLogin,
-                        Currency = target.Currency,
-                        Amount = target.CurrentBid,
-                        Reason = "outbidRefund",
-                        CreatedAtUtc = nowUtc,
-                    });
-                }
-
-                target.CurrentBid = bidAmount;
-                target.HighestBidderLogin = account.LoginName;
-                target.HighestBidderCharacterName = character.Name;
-                target.BidCount++;
-                target.Version++;
-
-                var extSeconds = Math.Clamp(cfg.AntiSnipeExtensionSeconds, 0, 600);
-                if (extSeconds > 0)
-                {
-                    var ext = TimeSpan.FromSeconds(extSeconds);
-                    if (target.EndsAtUtc - nowUtc <= ext)
-                    {
-                        target.EndsAtUtc = nowUtc + ext;
-                    }
-                }
-
-                state.AppliedOperationRefs.Add(opRef);
-                AppendActivity(state, cfg, $"{nowUtc:O} bid {target.Id} bidder={account.LoginName} amount={bidAmount} {target.Currency}");
+                accepted = ApplyCommittedBid(state, pending, cfg, nowUtc);
                 return state;
             });
         }
+#pragma warning disable CA1031 // PendingBid remains durably recorded with its committed OperationId for recovery on next login.
         catch (Exception ex)
+#pragma warning restore CA1031
         {
-            this.Logger.LogWarning(ex, "Auction store bid write failed for {AuctionId}; restoring funds.", auctionId);
-            rejectCode = "storeFailed";
+            this.Logger.LogWarning(ex, "Auction finalize bid write failed for {AuctionId} ({OpId}); pending bid remains for recovery.", auctionId, pending.OperationId);
+            return Fail(player, "finalizePending", "Bid was saved and will finish applying shortly.", "Lượt đặt giá đã được lưu và sẽ hoàn tất áp dụng ngay sau đó.");
         }
 
-        if (rejectCode.Length > 0)
+        if (!accepted)
         {
-            await this.RefundLocalBidAsync(player, account, isZen, coinType, (int)bidAmount, receipt).ConfigureAwait(false);
-            _ = await this.SavePlayerOutcomeAsync(player, $"{opRef}:rollback").ConfigureAwait(false);
-            return Fail(player, rejectCode, "Bid could not be accepted. Your funds were returned.", "Không thể chấp nhận lượt đặt giá. Tiền đã được hoàn lại.");
+            return Fail(player, "outbidRefunded", "Auction state changed while saving; a full refund payout was queued.", "Phiên đấu giá đã thay đổi khi lưu; tiền hoàn lại đã được xếp hàng chờ nhận.");
         }
 
         if (isZen)
@@ -825,6 +1060,7 @@ public sealed class ItemAuctionService
             target.Version++;
             state.PendingDeliveries.Add(new ItemAuctionPendingDelivery
             {
+                OperationId = Guid.CreateVersion7(),
                 AuctionId = target.Id,
                 RecipientLogin = target.SellerLogin,
                 OriginalHolderLogin = target.SellerLogin,
@@ -890,6 +1126,13 @@ public sealed class ItemAuctionService
 
         foreach (var delivery in deliveries)
         {
+            var opId = ResolveOperationId(delivery.OperationId, delivery.ReferenceId);
+            if (await IsOperationCommittedAsync(player, opId).ConfigureAwait(false))
+            {
+                this.RemovePendingDelivery(delivery.ReferenceId);
+                continue;
+            }
+
             if (delivery.ItemSnapshot is not { } snapshot || snapshot.FindDefinition(player.GameContext) is not { } definition)
             {
                 this.FlagDeliveryForReview(delivery.ReferenceId, "missingHeldItem");
@@ -922,30 +1165,30 @@ public sealed class ItemAuctionService
                 continue;
             }
 
-            var outcome = await this.SavePlayerOutcomeAsync(player, delivery.ReferenceId).ConfigureAwait(false);
-            if (outcome == MarketSaveOutcome.DefinitiveFailure)
+            var (outcome, alreadyCommitted) = await this.SavePlayerWithReceiptAsync(player, opId, "AuctionDelivery", delivery.AuctionId).ConfigureAwait(false);
+            if (outcome == MarketSaveOutcome.DefinitiveFailure || alreadyCommitted)
             {
                 _ = await inventory.RemoveItemAsync(newItem).ConfigureAwait(false);
                 await player.PersistenceContext.DeleteAsync(newItem).ConfigureAwait(false);
+                if (alreadyCommitted)
+                {
+                    this.RemovePendingDelivery(delivery.ReferenceId);
+                }
+
                 continue;
             }
 
             if (outcome == MarketSaveOutcome.Unknown)
             {
                 this.MarkAccountUncertain(account.LoginName);
-                this.Logger.LogWarning("Uncertain commit claiming auction delivery {Ref} for {Login}; halting further claims.", delivery.ReferenceId, account.LoginName);
+                this.Logger.LogWarning("Uncertain commit claiming auction delivery {Ref} ({OpId}) for {Login}; halting further claims.", delivery.ReferenceId, opId, account.LoginName);
                 result.Success = false;
                 result.Error = "saveUnknown";
                 player.ShowMessage(() => player.GetText("Claim save status is uncertain. Further claims are paused.", "Trạng thái lưu nhận vật phẩm chưa xác định. Các lượt nhận tiếp theo đã tạm dừng."));
                 return result;
             }
 
-            _ = this.StateStore.Update<ItemAuctionState>(cfg.FileName, SectionKey, existing =>
-            {
-                var next = existing ?? new ItemAuctionState();
-                next.PendingDeliveries.RemoveAll(d => string.Equals(d.ReferenceId, delivery.ReferenceId, StringComparison.Ordinal));
-                return next;
-            });
+            this.RemovePendingDelivery(delivery.ReferenceId);
             result.ClaimedItems++;
             player.Show<IItemAppearPlugIn>(x => x.ItemAppearAsync(newItem));
 
@@ -975,6 +1218,13 @@ public sealed class ItemAuctionService
                 continue;
             }
 
+            var opId = ResolveOperationId(payout.OperationId, payout.ReferenceId);
+            if (await IsOperationCommittedAsync(player, opId).ConfigureAwait(false))
+            {
+                this.RemovePendingPayout(payout.ReferenceId);
+                continue;
+            }
+
             var isZen = string.Equals(payout.Currency, "Zen", StringComparison.OrdinalIgnoreCase);
             CashShopCoinType coinType = default;
             CashShopCoinGrant? receipt = null;
@@ -992,6 +1242,8 @@ public sealed class ItemAuctionService
                 || (long)account.GetCoins(coinType) + payout.Amount > int.MaxValue
                 || !account.TryChangeCoins(coinType, (int)payout.Amount, out _))
             {
+                this.Logger.LogWarning("Could not deliver auction coin payout {Ref} ({Currency} {Amount}) for {Login}; keeping pending.", payout.ReferenceId, payout.Currency, payout.Amount, account.LoginName);
+                player.ShowMessage(() => player.GetText(CoinPayoutFailedMessageEn, CoinPayoutFailedMessageVi));
                 continue;
             }
             else
@@ -999,8 +1251,8 @@ public sealed class ItemAuctionService
                 receipt = CashShopBalanceReceipt.Record(player.PersistenceContext, account, (coinType, (int)payout.Amount), CashShopBalanceReason.Escrow, payout.AuctionId, player.GameContext.Clock.UtcNow);
             }
 
-            var outcome = await this.SavePlayerOutcomeAsync(player, payout.ReferenceId).ConfigureAwait(false);
-            if (outcome == MarketSaveOutcome.DefinitiveFailure)
+            var (outcome, alreadyCommitted) = await this.SavePlayerWithReceiptAsync(player, opId, "AuctionPayout", payout.AuctionId).ConfigureAwait(false);
+            if (outcome == MarketSaveOutcome.DefinitiveFailure || alreadyCommitted)
             {
                 if (isZen)
                 {
@@ -1010,6 +1262,15 @@ public sealed class ItemAuctionService
                 {
                     await CashShopBalanceReceipt.RemoveAsync(player.PersistenceContext, receipt).ConfigureAwait(false);
                     _ = account.TryChangeCoins(coinType, -(int)payout.Amount, out _);
+                    if (!alreadyCommitted)
+                    {
+                        player.ShowMessage(() => player.GetText(CoinPayoutFailedMessageEn, CoinPayoutFailedMessageVi));
+                    }
+                }
+
+                if (alreadyCommitted)
+                {
+                    this.RemovePendingPayout(payout.ReferenceId);
                 }
 
                 continue;
@@ -1018,19 +1279,14 @@ public sealed class ItemAuctionService
             if (outcome == MarketSaveOutcome.Unknown)
             {
                 this.MarkAccountUncertain(account.LoginName);
-                this.Logger.LogWarning("Uncertain commit claiming auction payout {Ref} for {Login}; halting further claims.", payout.ReferenceId, account.LoginName);
+                this.Logger.LogWarning("Uncertain commit claiming auction payout {Ref} ({OpId}) for {Login}; halting further claims.", payout.ReferenceId, opId, account.LoginName);
                 result.Success = false;
                 result.Error = "saveUnknown";
                 player.ShowMessage(() => player.GetText("Payout save status is uncertain. Further claims are paused.", "Trạng thái lưu nhận tiền chưa xác định. Các lượt nhận tiếp theo đã tạm dừng."));
                 return result;
             }
 
-            _ = this.StateStore.Update<ItemAuctionState>(cfg.FileName, SectionKey, existing =>
-            {
-                var next = existing ?? new ItemAuctionState();
-                next.PendingPayouts.RemoveAll(p => string.Equals(p.ReferenceId, payout.ReferenceId, StringComparison.Ordinal));
-                return next;
-            });
+            this.RemovePendingPayout(payout.ReferenceId);
 
             if (isZen)
             {
@@ -1057,6 +1313,46 @@ public sealed class ItemAuctionService
             await CashShopBalanceReceipt.RemoveAsync(player.PersistenceContext, receipt).ConfigureAwait(false);
             _ = account.TryChangeCoins(coinType, amount, out _);
         }
+    }
+
+    private void RemovePendingCreate(Guid operationId)
+    {
+        _ = this.StateStore.Update<ItemAuctionState>(this.Configuration.FileName, SectionKey, existing =>
+        {
+            var next = existing ?? new ItemAuctionState();
+            next.PendingCreates.RemoveAll(c => c.OperationId == operationId);
+            return next;
+        });
+    }
+
+    private void RemovePendingBid(Guid operationId)
+    {
+        _ = this.StateStore.Update<ItemAuctionState>(this.Configuration.FileName, SectionKey, existing =>
+        {
+            var next = existing ?? new ItemAuctionState();
+            next.PendingBids.RemoveAll(b => b.OperationId == operationId);
+            return next;
+        });
+    }
+
+    private void RemovePendingDelivery(string referenceId)
+    {
+        _ = this.StateStore.Update<ItemAuctionState>(this.Configuration.FileName, SectionKey, existing =>
+        {
+            var next = existing ?? new ItemAuctionState();
+            next.PendingDeliveries.RemoveAll(d => string.Equals(d.ReferenceId, referenceId, StringComparison.Ordinal));
+            return next;
+        });
+    }
+
+    private void RemovePendingPayout(string referenceId)
+    {
+        _ = this.StateStore.Update<ItemAuctionState>(this.Configuration.FileName, SectionKey, existing =>
+        {
+            var next = existing ?? new ItemAuctionState();
+            next.PendingPayouts.RemoveAll(p => string.Equals(p.ReferenceId, referenceId, StringComparison.Ordinal));
+            return next;
+        });
     }
 
     private void FlagDeliveryForReview(string referenceId, string reason)
@@ -1093,24 +1389,57 @@ public sealed class ItemAuctionService
         }
     }
 
-    private async ValueTask<MarketSaveOutcome> SavePlayerOutcomeAsync(Player player, string referenceId)
+    private async ValueTask<(MarketSaveOutcome Outcome, bool AlreadyCommitted)> SavePlayerWithReceiptAsync(Player player, Guid operationId, string kind, string detail)
     {
         if (player.SavesDisabled)
         {
-            return MarketSaveOutcome.DefinitiveFailure;
+            return (MarketSaveOutcome.DefinitiveFailure, false);
         }
 
         if (this.SavePlayerWithOutcome is { } hook)
         {
             try
             {
-                return await hook(player, referenceId).ConfigureAwait(false);
+                return (await hook(player, operationId.ToString("N")).ConfigureAwait(false), false);
             }
 #pragma warning disable CA1031 // Unknown exception from persistence hook must halt blindly reverting local state.
             catch (Exception)
 #pragma warning restore CA1031
             {
-                return MarketSaveOutcome.Unknown;
+                return (MarketSaveOutcome.Unknown, false);
+            }
+        }
+
+        if (player.Account is { } account && account.GetAccountId() is var accountId && accountId != Guid.Empty)
+        {
+            try
+            {
+                var request = new AssetOperationRequest
+                {
+                    OperationId = operationId,
+                    AccountId = accountId,
+                    Kind = kind,
+                    PayloadHash = operationId.ToString("N"),
+                    Source = SeasonRegistry.ToFeatureSeasonKey(player.GameContext.Realm),
+                    Detail = detail,
+                };
+                var status = await player.PersistenceContext.SaveChangesWithAssetOperationAsync(request).ConfigureAwait(false);
+                return status switch
+                {
+                    AssetCommitStatus.Committed => (MarketSaveOutcome.Saved, false),
+                    AssetCommitStatus.AlreadyCommitted => (MarketSaveOutcome.Saved, true),
+                    _ => (MarketSaveOutcome.DefinitiveFailure, false),
+                };
+            }
+            catch (PersistenceConflictException)
+            {
+                return (MarketSaveOutcome.DefinitiveFailure, false);
+            }
+#pragma warning disable CA1031 // Unknown exception must halt blindly reverting local state.
+            catch (Exception)
+#pragma warning restore CA1031
+            {
+                return (player.PersistenceContext.LastSaveFailedBeforeCommit ? MarketSaveOutcome.DefinitiveFailure : MarketSaveOutcome.Unknown, false);
             }
         }
 
@@ -1119,18 +1448,16 @@ public sealed class ItemAuctionService
             var saved = await player.SaveProgressAsync().ConfigureAwait(false);
             if (saved)
             {
-                return MarketSaveOutcome.Saved;
+                return (MarketSaveOutcome.Saved, false);
             }
 
-            return player.PersistenceContext.HasIndeterminateCoinCommit
-                ? MarketSaveOutcome.Unknown
-                : MarketSaveOutcome.DefinitiveFailure;
+            return (player.PersistenceContext.HasIndeterminateCoinCommit ? MarketSaveOutcome.Unknown : MarketSaveOutcome.DefinitiveFailure, false);
         }
 #pragma warning disable CA1031 // Indeterminate save exception must halt blindly reverting local state.
         catch (Exception)
 #pragma warning restore CA1031
         {
-            return MarketSaveOutcome.Unknown;
+            return (MarketSaveOutcome.Unknown, false);
         }
     }
 }
