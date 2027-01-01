@@ -130,10 +130,10 @@ public static class MapStudioTileApplier
 
             switch (obj)
             {
-                case Player player:
+                case Player player when ReferenceEquals(player.CurrentMap, map):
                     await player.MoveAsync(target).ConfigureAwait(false);
                     break;
-                case Monster monster:
+                case Monster monster when ReferenceEquals(monster.CurrentMap, map):
                     await monster.MoveAsync(target).ConfigureAwait(false);
                     break;
             }
