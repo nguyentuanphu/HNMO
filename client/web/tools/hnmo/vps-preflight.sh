@@ -158,7 +158,7 @@ if [ -n "$EXPECTED_DATABASES" ]; then
     exit 2
   fi
   while IFS= read -r db_item; do
-    db_item="${db_item,,}"
+    db_item="$(printf '%s' "$db_item" | tr '[:upper:]' '[:lower:]')"
     case "$db_item" in
       hnmo|hnmo_s9|hnmo_arena|hnmo_classic|classic) ;;
       *)
@@ -364,7 +364,7 @@ check_ports() {
   if [ "${#exposed_int[@]}" -gt 0 ]; then
     add_result "ports" "FAIL" "Internal port(s) bound non-loopback: ${exposed_int[*]}" "Cổng nội bộ đang mở ra ngoài loopback: ${exposed_int[*]}"
   elif [ "$ALLOW_BOUND_PORTS" -eq 0 ] && { [ "${#busy_pub[@]}" -gt 0 ] || [ "${#busy_int[@]}" -gt 0 ]; }; then
-    add_result "ports" "FAIL" "Port(s) already in use (pass --allow-bound-ports for running stack): ${busy_pub[*]} ${busy_int[*]}" "Cổng đang được sử dụng (thêm --allow-bound-ports nếu kiểm tra hệ thống đang chạy): ${busy_pub[*]} ${busy_int[*]}"
+    add_result "ports" "FAIL" "Port(s) already in use (pass --allow-bound-ports for running stack): ${busy_pub[*]:-} ${busy_int[*]:-}" "Cổng đang được sử dụng (thêm --allow-bound-ports nếu kiểm tra hệ thống đang chạy): ${busy_pub[*]:-} ${busy_int[*]:-}"
   else
     add_result "ports" "PASS" "Verified public TCP/UDP and loopback-only internal port bindings" "Đã kiểm tra cổng TCP/UDP công khai và cổng nội bộ chỉ nghe loopback"
   fi
@@ -391,7 +391,7 @@ ufw_rule_matches_port() {
         sub_port="${sub%/*}"
         sub_proto="${sub#*/}"
       fi
-      if [ -n "$sub_proto" ] && [ "${sub_proto,,}" != "$proto" ]; then
+      if [ -n "$sub_proto" ] && [ "$(printf '%s' "$sub_proto" | tr '[:upper:]' '[:lower:]')" != "$proto" ]; then
         continue
       fi
       if [ "$sub_port" = "$port" ]; then
@@ -437,7 +437,7 @@ ipt_rule_matches_port() {
   local rule="$1" proto="$2" port="$3"
   local rule_proto=""
   if [[ "$rule" =~ [[:space:]]-p[[:space:]]+([^[:space:]]+) ]]; then
-    rule_proto="${BASH_REMATCH[1],,}"
+    rule_proto="$(printf '%s' "${BASH_REMATCH[1]}" | tr '[:upper:]' '[:lower:]')"
     if [ "$rule_proto" != "all" ] && [ "$rule_proto" != "$proto" ]; then
       return 1
     fi
@@ -468,7 +468,7 @@ ipt_rule_is_established_only() {
   local rule="$1"
   local states
   if [[ "$rule" =~ --(ct)?state[[:space:]]+([^[:space:]]+) ]]; then
-    states="${BASH_REMATCH[2]^^}"
+    states="$(printf '%s' "${BASH_REMATCH[2]}" | tr '[:lower:]' '[:upper:]')"
     if [[ "$states" == *ESTABLISHED* || "$states" == *RELATED* ]] && [[ "$states" != *NEW* ]]; then
       return 0
     fi
@@ -603,7 +603,7 @@ check_firewall() {
     while IFS= read -r line; do
       [ -n "$line" ] || continue
       if [[ "$line" =~ ^-P[[:space:]]+INPUT[[:space:]]+([A-Za-z]+) ]]; then
-        policy="${BASH_REMATCH[1]^^}"
+        policy="$(printf '%s' "${BASH_REMATCH[1]}" | tr '[:lower:]' '[:upper:]')"
       elif [[ "$line" =~ ^-A[[:space:]]+INPUT[[:space:]]+ ]]; then
         ipt_rules+=("$line")
         if ipt_rule_is_unconditional_drop "$line"; then
@@ -792,10 +792,10 @@ cert_hostname_matches() {
   local host="$1"
   shift
   local target="${host%.}" pat suffix prefix
-  target="${target,,}"
+  target="$(printf '%s' "$target" | tr '[:upper:]' '[:lower:]')"
   for pat in "$@"; do
     pat="${pat%.}"
-    pat="${pat,,}"
+    pat="$(printf '%s' "$pat" | tr '[:upper:]' '[:lower:]')"
     [ -n "$pat" ] || continue
     if [ "$pat" = "$target" ]; then
       return 0
@@ -872,7 +872,7 @@ check_tls_cert() {
   fi
 
   now_epoch="$(date -u +%s)"
-  end_epoch="$(date -u -d "$not_after_str" +%s 2>/dev/null || true)"
+  end_epoch="$(date -u -d "$not_after_str" +%s 2>/dev/null || date -u -j -f "%b %e %H:%M:%S %Y %Z" "$not_after_str" +%s 2>/dev/null || true)"
   if [ -z "$end_epoch" ]; then
     if [ -n "$pem_tmp" ]; then rm -f "$pem_tmp"; fi
     add_result "tls-cert" "FAIL" "Failed to convert certificate expiry '$not_after_str' to timestamp."
@@ -901,7 +901,7 @@ check_tls_cert() {
 
   if [ -n "$pem_tmp" ]; then rm -f "$pem_tmp"; fi
 
-  if [ -n "$DOMAIN" ] && ! cert_hostname_matches "$DOMAIN" "${names[@]}"; then
+  if [ -n "$DOMAIN" ] && ! cert_hostname_matches "$DOMAIN" ${names[@]+"${names[@]}"}; then
     add_result "tls-cert" "FAIL" "Certificate names [${names[*]:-none}] do not match domain '$DOMAIN'." "Tên trong chứng chỉ [${names[*]:-none}] không khớp tên miền '$DOMAIN'."
     return
   fi
@@ -944,7 +944,7 @@ find_python() {
 
 extract_i273_sql_from_backup() {
   local backup_file="$1"
-  local lower="${backup_file,,}"
+  local lower="$(printf '%s' "$backup_file" | tr '[:upper:]' '[:lower:]')"
   if [[ "$lower" == *.sql ]]; then
     cat "$backup_file"
     return 0
@@ -978,9 +978,8 @@ with zipfile.ZipFile(io.BytesIO(data)) as zf:
 }
 
 parse_i273_sql_databases() {
-  local line db current_db=""
+  local line db current_db="" seen_dbs=" "
   local -a found=()
-  local -A seen=()
   while IFS= read -r line; do
     if [[ "$line" == "-- HNMO_DB_BEGIN "* ]]; then
       db="${line#-- HNMO_DB_BEGIN }"
@@ -989,11 +988,13 @@ parse_i273_sql_databases() {
         echo "__ERR__:Nested i273 section inside '$current_db'"
         return 1
       fi
-      if [ -n "${seen[$db]:-}" ]; then
-        echo "__ERR__:Duplicate i273 section '$db'"
-        return 1
-      fi
-      seen["$db"]=1
+      case "$seen_dbs" in
+        *" $db "*)
+          echo "__ERR__:Duplicate i273 section '$db'"
+          return 1
+          ;;
+      esac
+      seen_dbs="${seen_dbs}${db} "
       current_db="$db"
       found+=("$db")
     elif [[ "$line" == "-- HNMO_DB_END "* ]]; then
@@ -1055,7 +1056,7 @@ check_backup() {
     return
   fi
 
-  local lower_latest="${latest_file,,}" found_raw="" err_line="" exp_db missing_dbs=() found_dbs=()
+  local lower_latest="$(printf '%s' "$latest_file" | tr '[:upper:]' '[:lower:]')" found_raw="" err_line="" exp_db missing_dbs=() found_dbs=()
   if [[ "$lower_latest" == *.sql ]] || [[ "$lower_latest" == *.zip ]]; then
     local sql_content=""
     sql_content="$(extract_i273_sql_from_backup "$latest_path" 2>/dev/null || true)"
