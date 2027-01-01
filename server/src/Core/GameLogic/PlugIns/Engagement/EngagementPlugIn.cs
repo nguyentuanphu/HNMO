@@ -668,6 +668,10 @@ public class EngagementPlugIn :
             {
                 skipReason = "category_disabled";
             }
+            else if (realm == RealmKind.Classic && category == EngagementRankingCategory.BossKills && cfg.EligibleBossMonsterNumbers.Count == 0)
+            {
+                skipReason = "no_eligible_bosses";
+            }
             else if (!validation.IsValid)
             {
                 skipReason = "invalid_config";
@@ -1038,6 +1042,24 @@ public class EngagementPlugIn :
         }
 
         return rows;
+    }
+
+    /// <summary>Gets read-only snapshot metadata (<c>Exists</c>, <c>Skipped</c>, <c>IntegrityHash</c>) without exposing internal delivery data.</summary>
+    /// <param name="realm">The realm kind.</param>
+    /// <param name="category">The ranking category.</param>
+    /// <param name="weekKey">The ISO week key.</param>
+    /// <returns>Read-only metadata for the requested snapshot key.</returns>
+    public (bool Exists, bool Skipped, string? IntegrityHash) GetPublicSnapshotMetadata(RealmKind realm, EngagementRankingCategory category, string weekKey)
+    {
+        var cfg = this.Configuration ?? new EngagementConfiguration();
+        var snapshotKey = EngagementHashing.BuildSnapshotKey(realm, category, weekKey);
+        var state = this.StateStore.Read<EngagementStoreState>(cfg.FileName, SectionKey);
+        if (state is null || !state.Snapshots.TryGetValue(snapshotKey, out var snapshot))
+        {
+            return (false, false, null);
+        }
+
+        return (true, snapshot.Skipped, snapshot.IntegrityHash);
     }
 
     /// <summary>Gets a player's live season points when engagement is enabled, or <c>0</c> when disabled, missing account, or on Arena.</summary>
