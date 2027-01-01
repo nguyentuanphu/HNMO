@@ -579,6 +579,10 @@ public sealed class FinishSetupWizardTests : IDisposable
         using var context = this.CreateWizardContext(host);
         var cut = context.Render<FinishSetup>();
 
+        Assert.That(cut.FindAll("#wizard-seasons-link"), Is.Empty);
+        Assert.That(cut.FindAll("#wizard-step1-host-settings-link"), Is.Empty);
+        Assert.That(cut.FindAll("#wizard-website-plugin-link"), Is.Empty);
+        cut.Find("#wizard-open-full-btn").Click();
         Assert.That(cut.Find("#wizard-step1-host-settings-link").GetAttribute("href"), Is.EqualTo("host-settings"));
 
         cut.Find("#wizard-next-1").Click();
