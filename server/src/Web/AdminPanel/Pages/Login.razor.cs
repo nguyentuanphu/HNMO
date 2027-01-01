@@ -461,6 +461,10 @@ public partial class Login : IAsyncDisposable
                 claims.FirstOrDefault(c => c.Type == System.Security.Claims.ClaimTypes.NameIdentifier)?.Value,
                 out var signedInUserId))
         {
+            // AuthEndpoints.SignInEndpointPath already deleted PendingGoogleLinkCookieName on the browser's HTTP
+            // response during signIn; CompleteLoginPageGoogleLinkAsync also cancels/consumes the single-use
+            // server-side proof on every outcome (including ineligible and already_linked) since this interactive
+            // Blazor circuit has no HTTP response.
             var linkOutcome = await googleAuth
                 .CompleteLoginPageGoogleLinkAsync(signedInUserId, this._pendingGoogleLinkCookie)
                 .ConfigureAwait(true);

@@ -378,7 +378,8 @@ public sealed class GoogleLinkInOneGoTests
             Google = new AdminGoogleAuthOptions
             {
                 Mode = mode,
-                HubOrigin = hubOrigin,
+                HubBaseUrlOverride = hubOrigin,
+                AllowTestOverrides = hubOrigin is not null,
                 ClientId = "cid.apps.googleusercontent.com",
                 ClientSecret = "csecret",
             },
