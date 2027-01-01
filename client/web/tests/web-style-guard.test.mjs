@@ -44,6 +44,7 @@ const ALLOWED_UI_FLAT_STYLE_FILES = new Map([
   ['rcssUnits.ts', 'RCSS-to-CSS compiler helper parsing background: declarations'],
   ['rml.ts', 'RML/RCSS runtime style compiler emitting background: none/url() declarations'],
   ['touchArt.ts', 'game-art LOOK overrides for touch HUD + light-to-alpha masks'],
+  ['seasonNineFallback.ts', 'Season 9 PNG frame, title and button pictures for windows without a layout of their own'],
   ['seasonNineLook.ts', 'Season 9 PNG sprite background/border-image rules emitted via at(...) helper'],
   ['mobileHud.ts', 'pre-texture initial paint overridden by touchArt.ts LOOK + toast/hint text readability + life/cooldown fills'],
   ['touchControls.ts', 'pre-texture initial paint overridden by touchArt.ts LOOK'],

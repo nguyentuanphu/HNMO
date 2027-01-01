@@ -559,6 +559,10 @@
       "kind": "helper",
       "note": "Lays the interface documents out on their Season 9 frames"
     },
+    "seasonNineFallback.ts": {
+      "kind": "helper",
+      "note": "Season 9 frame and buttons for windows without a Season 9 layout of their own"
+    },
     "seasonNineLook.ts": {
       "kind": "helper",
       "note": "Season 9 pictures for the windows only that season has"
