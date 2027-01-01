@@ -628,7 +628,19 @@ export class LetterWriteWindow extends ShellWindow<LetterWriteModel> {
     return (element?.value ?? this.model[name]).trim();
   }
 
-  sending(state: boolean): void { this.model.sending = state; this.refresh(); }
+  private sendTimer: ReturnType<typeof setTimeout> | null = null;
+
+  sending(state: boolean): void {
+    if (this.sendTimer !== null) { clearTimeout(this.sendTimer); this.sendTimer = null; }
+    this.model.sending = state;
+    if (state) {
+      this.sendTimer = setTimeout(() => {
+        this.sendTimer = null;
+        if (this.model.sending) { this.model.sending = false; this.refresh(); }
+      }, 8000);
+    }
+    this.refresh();
+  }
 
   /** Fills the fields (the tests and SetMailtoText / SetMainTitleText). */
   fill(values: { to?: string; subject?: string; body?: string }): void {
@@ -669,5 +681,8 @@ export class LetterWriteWindow extends ShellWindow<LetterWriteModel> {
     void askInGame('Do you wish to quit writing this letter?').then((yes) => { if (yes) this.close(); });
   }
 
-  protected override onClosed(): void { this.actions.closed(); }
+  protected override onClosed(): void {
+    if (this.sendTimer !== null) { clearTimeout(this.sendTimer); this.sendTimer = null; }
+    this.actions.closed();
+  }
 }

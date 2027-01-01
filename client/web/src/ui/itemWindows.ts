@@ -965,13 +965,21 @@ export class ShopWindow extends ItemWindow<ShopModel> {
       repair_gold_text: '0', repair_gold_tier: 'base',
       window_close: () => onClose(),
       npc_shop_repair_click: () => onRepairMode(),
-      npc_shop_repair_all_click: () => inventory.repair(0xff, false),
+      npc_shop_repair_all_click: () => {
+        const now = Date.now();
+        if (now - this.lastRepairAllAt < 1500) return;
+        this.lastRepairAllAt = now;
+        inventory.repair(0xff, false);
+      },
     };
     super({ inventory, picked, documentName: 'npc_shop', grid: SHOP, storage: SHOP_STORAGE, model });
     this.onSell = onSell;
   }
 
   private readonly onSell: (slot: number, item: Item) => void;
+  private lastBuySlot = -1;
+  private lastBuyAt = 0;
+  private lastRepairAllAt = 0;
 
   // A click buys the item under the mouse; with a bag item on the cursor it sells that item (InventoryProcess).
   override click(event: MouseEvent): void {
@@ -987,7 +995,13 @@ export class ShopWindow extends ItemWindow<ShopModel> {
       return;
     }
     const slot = this.itemAtGridSlot(this.gridSlotAt(this.pointOf(event)));
-    if (slot !== null) this.inventory.buy(slot);
+    if (slot !== null) {
+      const now = Date.now();
+      if (slot === this.lastBuySlot && now - this.lastBuyAt < 400) return;
+      this.lastBuySlot = slot;
+      this.lastBuyAt = now;
+      this.inventory.buy(slot);
+    }
   }
 
   override updateModel(): void {

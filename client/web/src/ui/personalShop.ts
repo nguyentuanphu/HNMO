@@ -504,6 +504,10 @@ export class PersonalShop {
   private readonly options: PersonalShopOptions;
   private myShopOpenToken = 0;
   private purchaseOpenToken = 0;
+  private openingStore = false;
+  private startingOffTrade = false;
+  private closingStore = false;
+  private buyingItem = false;
 
   constructor(options: PersonalShopOptions) {
     this.options = options;
@@ -621,6 +625,7 @@ export class PersonalShop {
   /** ClosingProcess: an item on the cursor goes back. `closeBag` also closes the inventory (the X button). */
   closeMyShop(closeBag = false): void {
     this.myShopOpenToken++;
+    this.closingStore = false;
     const { itemWindows } = this.options;
     if (itemWindows.picked.source) itemWindows.picked.drop();
     this.myShop.close();
@@ -648,16 +653,21 @@ export class PersonalShop {
   }
 
   private async startOffTrade(): Promise<void> {
-    if (!this.isOpen) return;
-    const vi = currentLanguage() === 'vi';
-    const promptText = vi
-      ? 'Bật treo cửa hàng offline (/offtrade)? Nhân vật sẽ ở lại trong thành giữ cửa hàng mở và bạn sẽ thoát khỏi trò chơi.'
-      : 'Start offline trade (/offtrade)? Your character will stay in town with your store open and disconnect this session.';
-    if (!(await this.options.confirm(promptText))) return;
-    this.options.connection.send('ClientToServer', 'PublicChatMessage', {
-      Character: this.options.heroName,
-      Message: '/offtrade',
-    });
+    if (!this.isOpen || this.startingOffTrade) return;
+    this.startingOffTrade = true;
+    try {
+      const vi = currentLanguage() === 'vi';
+      const promptText = vi
+        ? 'Bật treo cửa hàng offline (/offtrade)? Nhân vật sẽ ở lại trong thành giữ cửa hàng mở và bạn sẽ thoát khỏi trò chơi.'
+        : 'Start offline trade (/offtrade)? Your character will stay in town with your store open and disconnect this session.';
+      if (!(await this.options.confirm(promptText))) return;
+      this.options.connection.send('ClientToServer', 'PublicChatMessage', {
+        Character: this.options.heroName,
+        Message: '/offtrade',
+      });
+    } finally {
+      this.startingOffTrade = false;
+    }
   }
 
   private tooltip(window: ItemWindow<ItemWindowModel>, item: Item | null, sale: boolean): void {
@@ -684,18 +694,24 @@ export class PersonalShop {
   // my_shop_open_click: with a name and every price set, asks once and sends PlayerShopOpen; an open store's
   // name is changed at once. The windows close.
   private async openButton(): Promise<void> {
-    if (this.myShop.model.open_locked) return;
+    if (this.myShop.model.open_locked || this.openingStore) return;
     const title = this.myShop.model.shop_title.trim().slice(0, TITLE_MAX);
     if (!title || this.hasUndecidedPrice()) { this.options.message(SHOP_TEXT.noNameOrPrice); return; }
-    if (!this.isOpen && !(await this.options.confirm(SHOP_TEXT.wantToOpen))) return;
-    this.title = title;
-    this.options.connection.send('ClientToServer', 'PlayerShopOpen', { StoreName: title });
-    this.closeMyShop(true);
+    this.openingStore = true;
+    try {
+      if (!this.isOpen && !(await this.options.confirm(SHOP_TEXT.wantToOpen))) return;
+      this.title = title;
+      this.options.connection.send('ClientToServer', 'PlayerShopOpen', { StoreName: title });
+      this.closeMyShop(true);
+    } finally {
+      this.openingStore = false;
+    }
   }
 
   /** The Close button (my_shop_close_click): PlayerShopClose. */
   closeStore(): void {
-    if (!this.isOpen) return;
+    if (!this.isOpen || this.closingStore) return;
+    this.closingStore = true;
     this.options.connection.send('ClientToServer', 'PlayerShopClose', {});
     this.closeMyShop(true);
   }
@@ -774,11 +790,16 @@ export class PersonalShop {
   // A click on a store item: the question, then PlayerShopItemBuyRequest.
   private async buy(slot: number, item: Item): Promise<void> {
     const seller = this.seller;
-    if (!seller) return;
+    if (!seller || this.buyingItem) return;
+    this.buyingItem = true;
     this.buyingSlot = slot;
-    if (!(await this.options.confirm(`${SHOP_TEXT.wantToBuy}\n${itemNameOf(item)}`))) return;
-    if (this.seller?.id !== seller.id || !this.purchase.stock.has(slot)) return;
-    this.options.connection.send('ClientToServer', 'PlayerShopItemBuyRequest', { PlayerId: seller.id, PlayerName: seller.name, ItemSlot: slot });
+    try {
+      if (!(await this.options.confirm(`${SHOP_TEXT.wantToBuy}\n${itemNameOf(item)}`))) return;
+      if (this.seller?.id !== seller.id || !this.purchase.stock.has(slot)) return;
+      this.options.connection.send('ClientToServer', 'PlayerShopItemBuyRequest', { PlayerId: seller.id, PlayerName: seller.name, ItemSlot: slot });
+    } finally {
+      this.buyingItem = false;
+    }
   }
 
   /**
