@@ -235,22 +235,50 @@ public class HostUpdateTests
     }
 
     [Test]
-    public void OffPastTheDeadlineInstallsAtTheNextStartAfterACountdown()
+    public void OffPastTheDeadlineGetsAFreshWindowAtNextQuietTime_NeverAtOnce()
     {
         var seen = Local("2026-12-12 21:00", Sydney);
         var state = HostUpdatePlanner.Detected(new HostUpdateState(), Release106, "1.0.5", seen, Four, Sydney, []);
 
-        // The computer was off for five days; HNMO starts at 14:00 on the 17th.
-        var start = Local("2026-12-17 14:00", Sydney);
+        // The computer was off for 30 days; HNMO starts at 14:00 on 2027-01-11.
+        var start = Local("2027-01-11 14:00", Sydney);
         var actions = new List<HostUpdateAction>();
         state = Run(state, start, "1.0.5", Four, Sydney, true, null, actions);
-        Assert.That(state.Phase, Is.EqualTo(HostUpdatePhases.Countdown));
-        Assert.That(state.ScheduledUtc, Is.EqualTo(start.AddMinutes(10)));
-        Assert.That(actions.Where(a => a.Kind == HostUpdateAction.Notice).Select(a => a.MinutesLeft), Is.EqualTo(new[] { 10 }));
+        Assert.That(state.Phase, Is.EqualTo(HostUpdatePhases.Scheduled));
+        Assert.That(state.ScheduledUtc, Is.EqualTo(Local("2027-01-12 04:00", Sydney)));
+        Assert.That(state.DeadlineUtc, Is.EqualTo(start.AddDays(1)));
+        Assert.That(actions.Any(a => a.Kind is HostUpdateAction.Install or HostUpdateAction.Prepare or HostUpdateAction.Notice), Is.False, "never installs or warns at once");
+    }
 
-        actions.Clear();
-        state = Run(state, start.AddMinutes(10), "1.0.5", Four, Sydney, false, null, actions);
-        Assert.That(actions.Count(a => a.Kind == HostUpdateAction.Install), Is.EqualTo(1));
+    [Test]
+    public void NetworkMissingAtStart_DoesNotUseUpAttempt_AndRetriesAtNextQuietTime()
+    {
+        var seen = Local("2026-12-12 21:00", Sydney);
+        var state = HostUpdatePlanner.Detected(new HostUpdateState(), Release106, "1.0.5", seen, Four, Sydney, []);
+        var prepareAt = Local("2026-12-13 03:35", Sydney);
+        state = HostUpdatePlanner.Step(state, prepareAt, "1.0.5", Four, Sydney, false, null, false, []);
+        Assert.That(state.Phase, Is.EqualTo(HostUpdatePhases.Preparing));
+
+        state = HostUpdatePlanner.Outcome(state, prepareAt.AddMinutes(1), false, HostUpdateOutcome.Unreachable("offline"), "1.0.5", Four, Sydney, []);
+        Assert.That(state.Attempts, Is.EqualTo(0));
+        Assert.That(state.Phase, Is.EqualTo(HostUpdatePhases.Scheduled));
+        Assert.That(state.ScheduledUtc, Is.EqualTo(Local("2026-12-14 04:00", Sydney)));
+    }
+
+    [Test]
+    public void CountdownCutOffAfter30DaysOff_GetsFreshWindowToNextQuietTime()
+    {
+        var seen = Local("2026-12-12 21:00", Sydney);
+        var state = HostUpdatePlanner.Detected(new HostUpdateState(), Release106, "1.0.5", seen, Four, Sydney, []);
+        state = state with { Phase = HostUpdatePhases.Countdown, ScheduledUtc = Local("2026-12-13 04:00", Sydney), NoticesSent = [10] };
+
+        var boot = Local("2027-01-11 15:00", Sydney);
+        var actions = new List<HostUpdateAction>();
+        state = Run(state, boot, "1.0.5", Four, Sydney, true, null, actions);
+        Assert.That(state.Phase, Is.EqualTo(HostUpdatePhases.Scheduled));
+        Assert.That(state.ScheduledUtc, Is.EqualTo(Local("2027-01-12 04:00", Sydney)));
+        Assert.That(state.DeadlineUtc, Is.EqualTo(boot.AddDays(1)));
+        Assert.That(actions.Any(a => a.Kind is HostUpdateAction.Install or HostUpdateAction.Notice), Is.False);
     }
 
     [Test]

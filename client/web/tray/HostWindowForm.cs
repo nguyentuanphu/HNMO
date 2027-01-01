@@ -2732,7 +2732,9 @@ internal sealed class HostWindowForm : Form
         }
         else if (status.Available)
         {
-            this.SetActionText(UpdateKey, $"⇧ Update to {status.Latest}", $"⇧ Cập nhật lên {status.Latest}");
+            var trialEn = status.TestVersion ? " (Trial version)" : string.Empty;
+            var trialVi = status.TestVersion ? " (Bản thử)" : string.Empty;
+            this.SetActionText(UpdateKey, $"⇧ Update to {status.Latest}{trialEn}", $"⇧ Cập nhật lên {status.Latest}{trialVi}");
         }
         else
         {

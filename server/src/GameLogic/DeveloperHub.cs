@@ -727,7 +727,11 @@ public static partial class DeveloperHub
         IReadOnlyList<HubUpdateFile> Files,
         string? DownloadBase,
         string? Token,
-        string Error);
+        string Error,
+        bool TestVersion = false,
+        bool Tester = false,
+        string? SignedManifest = null,
+        string? ManifestSignature = null);
 
     /// <summary>
     /// Calls <c>POST /api/update-check</c> with this folder's licence, machine id, and build stamp before any
@@ -737,12 +741,14 @@ public static partial class DeveloperHub
     /// <param name="licenceFile">Optional licence text (defaults to <see cref="LicenceFile"/>).</param>
     /// <param name="client">Optional HTTP client (tests).</param>
     /// <param name="cancellationToken">Cancellation token.</param>
+    /// <param name="currentVersion">Optional running HNMO version (sent only when the host is linked).</param>
     /// <returns>The authorization result.</returns>
     public static async Task<HubUpdateCheckResult> CheckForUpdateAsync(
         string buildStamp,
         string? licenceFile = null,
         HttpClient? client = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? currentVersion = null)
     {
         var hub = Url;
         var text = licenceFile ?? LicenceFile;
@@ -762,6 +768,26 @@ public static partial class DeveloperHub
         {
             payload["licenceId"] = LicenceIdOf(text) ?? string.Empty;
             payload["licence"] = Convert.ToBase64String(Encoding.UTF8.GetBytes(text));
+        }
+
+        var link = ReadState().HostAccountLink;
+        if (link is { Payload.Length: > 0, Signature.Length: > 0 })
+        {
+            var hostLink = new JsonObject
+            {
+                ["payload"] = link.Payload,
+                ["signature"] = link.Signature,
+            };
+            if (!string.IsNullOrWhiteSpace(link.KeyId))
+            {
+                hostLink["keyId"] = link.KeyId;
+            }
+
+            payload["hostLink"] = hostLink;
+            if (!string.IsNullOrWhiteSpace(currentVersion))
+            {
+                payload["version"] = currentVersion.Trim();
+            }
         }
 
         try
@@ -827,7 +853,11 @@ public static partial class DeveloperHub
                 return new HubUpdateCheckResult(false, false, null, null, [], null, null, "Update-check returned no files.");
             }
 
-            return new HubUpdateCheckResult(true, false, manifestVersion, notes, files, downloadBase, token, string.Empty);
+            var tester = root.TryGetProperty("tester", out var tr) && tr.ValueKind == JsonValueKind.True;
+            var testVersion = root.TryGetProperty("testVersion", out var tv) && tv.ValueKind == JsonValueKind.True;
+            var signedManifest = root.TryGetProperty("signedManifest", out var sm) && sm.ValueKind == JsonValueKind.String ? sm.GetString() : null;
+            var manifestSignature = root.TryGetProperty("manifestSignature", out var ms) && ms.ValueKind == JsonValueKind.String ? ms.GetString() : null;
+            return new HubUpdateCheckResult(true, false, manifestVersion, notes, files, downloadBase, token, string.Empty, testVersion, tester, signedManifest, manifestSignature);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or OperationCanceledException)
         {

@@ -3957,7 +3957,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     if (event.key === 'Home') { event.preventDefault(); autoPlay.toggle(); }
     const pressedLetter = letterOf(event);
     if (pressedLetter === 'Z' && event.altKey && !event.ctrlKey && !event.metaKey) { event.preventDefault(); void settingsWindow.toggleTab(3); }
-    else if (pressedLetter === 'Z' && event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) { event.preventDefault(); void settingsWindow.toggleTab(4); }
+    else if (pressedLetter === 'Z' && event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) { event.preventDefault(); void settingsWindow.toggleTab(2); }
     else if (isPlainKey(event, 'Z')) { event.preventDefault(); void settingsWindow.toggle(); }
   });
   resetSiegeSkillAnywhere();

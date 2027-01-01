@@ -252,8 +252,7 @@ async function runMobileLandscapeControlSweep(
       hostSelector: '.rml-mu_helper_config',
       panelSelector: '#panel',
       closeSelectors: [
-        { hostSelector: '.rml-mu_helper_config', selector: '#btn_exit' },
-        { hostSelector: '.rml-mu_helper_config', selector: '#frame_corner_close' },
+        { hostSelector: '.rml-mu_helper_config', selector: '#hnmo-ap-close' },
       ],
       verifyArtwork: true,
       label: 'MU Helper Settings',

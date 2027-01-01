@@ -56,7 +56,9 @@ internal sealed partial class HostWindow
         }
         else if (status.Available)
         {
-            this.SetText(UpdateKey, $"⇧ Update to {status.Latest}", $"⇧ Cập nhật lên {status.Latest}");
+            var trialEn = status.TestVersion ? " (Trial version)" : string.Empty;
+            var trialVi = status.TestVersion ? " (Bản thử)" : string.Empty;
+            this.SetText(UpdateKey, $"⇧ Update to {status.Latest}{trialEn}", $"⇧ Cập nhật lên {status.Latest}{trialVi}");
         }
         else
         {

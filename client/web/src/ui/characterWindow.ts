@@ -29,11 +29,14 @@ const PANEL_HEIGHT = 429;
 const TEXT_MARGIN = 16;     // the frame's art at each side, which no text runs onto
 const SUMMARY_MARGIN = 21;  // the same for the box with the level and experience
 const LABEL_WIDTH = 66;     // the plate of a stat's name, left of its value
-/** For the web only, the desktop reads the same rcss: a stat's name on one line in the middle of its 74 units, the level clear of the line below it. */
+/** For the web only, the desktop reads the same rcss (whose image-color tints pictures only, here it would darken the texts too): a stat's name on one line in the middle of its 74 units, the level clear of the line below it. */
 const WEB_CSS = `
-.attr-label.counter-scaled { left: 15px; width: calc(68px * var(--root-scale)); margin-left: 0; white-space: nowrap; }
-.exp-label.counter-scaled { left: 16px; width: calc(52px * var(--root-scale)); overflow: hidden; white-space: nowrap; }
-.exp-text.counter-scaled { left: 70px; width: calc(99px * var(--root-scale)); text-align: right; }
+#panel { filter: none; }
+#panel::before { content: ''; position: absolute; inset: 0; background: rgba(8, 11, 16, .4); pointer-events: none; }
+.classic-header-plate ~ #classname, .classic-header-plate ~ #servername { line-height: calc(9px * var(--root-scale)); } .classic-header-plate ~ #classname { top: 26.5px; } .classic-header-plate ~ #servername { top: 36.5px; }
+.attr-label.counter-scaled { left: 20px; width: calc(64px * var(--root-scale)); margin-left: 0; white-space: nowrap; }
+.exp-label.counter-scaled { left: 16px; white-space: nowrap; }
+.exp-text.counter-scaled { left: 75px; width: calc(96px * var(--root-scale)); text-align: right; }
 .point-text.counter-scaled, .point-probability-text.counter-scaled { left: 16px; width: calc(154px * var(--root-scale)); white-space: nowrap; }
 .level-text.counter-scaled { top: 56px; }
 `;
@@ -470,10 +473,10 @@ export class CharacterWindow {
       }
       return frame.right - margin * scale - element.getBoundingClientRect().left;
     };
-    fit('.exp-label', () => 52 * scale, 5);
+    fit('.exp-label', () => 58 * scale, 5);
     fit('.exp-text', toRight(SUMMARY_MARGIN), 4);
     fit('.point-probability-text, .point-text, .kills-text', toRight(SUMMARY_MARGIN));
-    fit('.attr-label', () => 68 * scale);
+    fit('.attr-label', () => 62 * scale);
     fit('#name', () => 128 * scale, 7.2);
     for (const row of panel.querySelectorAll<HTMLElement>('.attr-lines .attr-row')) {
       const lab = row.querySelector<HTMLElement>('.attr-row-lab');

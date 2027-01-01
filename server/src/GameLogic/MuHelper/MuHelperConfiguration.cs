@@ -35,7 +35,7 @@ public class MuHelperConfiguration
 
     /// <summary>
     /// Gets or sets a value indicating whether MU Helper may be started by players.
-    /// Enabled by default on Season 6.3 and Season 9; disabled by default on Classic 0.97d.
+    /// Enabled by default in every season. Classic servers set up before 1.1.0 keep their stored choice (off by default then).
     /// </summary>
     [Display(ResourceType = typeof(PlugInResources), Name = nameof(PlugInResources.MuHelperConfiguration_Enabled_Name), Description = nameof(PlugInResources.MuHelperConfiguration_Enabled_Description))]
     public bool Enabled { get; set; } = true;
