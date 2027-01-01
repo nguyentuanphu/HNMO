@@ -30,7 +30,6 @@ public static class LoginNameStates
         new("bankTopUpReceipts", Own("[].Login", Lower)),
         new("bankTopUpUnverified", Typed("[].Login", Lower)),
         new("bankTopUps", Own("[].Login", Lower)),
-        new("bot_store_daily_purchases"),
         new("bugReports", Own("Reports[].Login"), Keys("AutoAccountCounts", Lower), Own("AutoGroups[].Accounts[]", Lower)),
         new("combiningLeftovers", Log("Log[].LoginName"), Reference("Owed.*[].Reference")),
         new(
@@ -177,7 +176,7 @@ public static class LoginNameStates
     /// <summary>Gets the states somebody looked at which have no login name.</summary>
     public static IReadOnlySet<string> WithoutLoginNames { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
-        "absentGuildMasters", "autoplay.humanLoopPrefs", "bankEscrowPaid", "bankTopUpTaken", "bootstrap.nameDuplicates", "catchupCap", "customRanks", "customRanks.character", "engagement.dailyPkPairs", "engagement.dailyProgress", "engagement.passClaim", "engagement.passPoints", "engagement.weeklyPayout", "engagement.weeklyScore", "engagement.weeklySnapshot", "eventAlerts",
+        "absentGuildMasters", "autoplay.humanLoopPrefs", "bankEscrowPaid", "bankTopUpTaken", "bootstrap.nameDuplicates", "bot_store_daily_purchases", "catchupCap", "customRanks", "customRanks.character", "engagement.dailyPkPairs", "engagement.dailyProgress", "engagement.passClaim", "engagement.passPoints", "engagement.weeklyPayout", "engagement.weeklyScore", "engagement.weeklySnapshot", "eventAlerts",
         "event_daily_entries", "giftBox.activity", "giftBox.coinsHeld", "giftBox.letter", "giftBox.send", "guilds", "guilds.guild", "guilds.owed", "guilds.today", "holidayRuntime", "host.setupChecklist",
         "hostFeaturePauses", "hostPhoneReach", "hostWindow", "itemDefinitionsMeta", "liveViewConfig", "moderation.salt", "moneyGates", "monster.kills", "news", "news.post",
         "offlineWhispers", "offlineWhispers.queue", "partyOptions", "playerRanking", "playerRanking.character", "playerStore.pendingLock", "qol", "s9.muun", "seasonPlan",
