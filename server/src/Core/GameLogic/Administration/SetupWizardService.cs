@@ -555,11 +555,12 @@ public static class SetupWizardService
     }
 
     /// <summary>
-    /// Returns whether a reachability probe may connect to <paramref name="address"/>.
-    /// Blocks private, link-local, reserved, multicast, and unspecified addresses while allowing explicit loopback.
+    /// Returns whether an outgoing call or probe may connect to <paramref name="address"/>.
+    /// Only public routable addresses are allowed; loopback, unspecified, private, link-local,
+    /// shared/CGNAT, multicast, reserved, documentation, and special IPv6 notations are refused.
     /// </summary>
     /// <param name="address">Resolved IP address.</param>
-    /// <returns><c>true</c> if allowed for probing.</returns>
+    /// <returns><c>true</c> if the address is public and allowed.</returns>
     public static bool IsProbeAddressAllowed(IPAddress address)
     {
         ArgumentNullException.ThrowIfNull(address);
@@ -569,75 +570,16 @@ public static class SetupWizardService
             address = address.MapToIPv4();
         }
 
-        if (IPAddress.IsLoopback(address))
-        {
-            return true;
-        }
-
-        if (address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any))
+        if (IPAddress.IsLoopback(address)
+            || address.Equals(IPAddress.Any)
+            || address.Equals(IPAddress.IPv6Any))
         {
             return false;
         }
 
         if (address.AddressFamily == AddressFamily.InterNetwork)
         {
-            var b = address.GetAddressBytes();
-            if (b[0] == 0)
-            {
-                return false;
-            }
-
-            if (b[0] == 10)
-            {
-                return false;
-            }
-
-            if (b[0] == 100 && b[1] >= 64 && b[1] <= 127)
-            {
-                return false;
-            }
-
-            if (b[0] == 169 && b[1] == 254)
-            {
-                return false;
-            }
-
-            if (b[0] == 172 && b[1] >= 16 && b[1] <= 31)
-            {
-                return false;
-            }
-
-            if (b[0] == 192 && b[1] == 0 && b[2] == 2)
-            {
-                return false;
-            }
-
-            if (b[0] == 192 && b[1] == 168)
-            {
-                return false;
-            }
-
-            if (b[0] == 198 && (b[1] == 18 || b[1] == 19))
-            {
-                return false;
-            }
-
-            if (b[0] == 198 && b[1] == 51 && b[2] == 100)
-            {
-                return false;
-            }
-
-            if (b[0] == 203 && b[1] == 0 && b[2] == 113)
-            {
-                return false;
-            }
-
-            if (b[0] >= 224)
-            {
-                return false;
-            }
-
-            return true;
+            return IsPublicIpv4(address.GetAddressBytes());
         }
 
         if (address.AddressFamily == AddressFamily.InterNetworkV6)
@@ -655,10 +597,131 @@ public static class SetupWizardService
                 return false;
             }
 
+            // Unspecified, loopback, and deprecated IPv4-compatible IPv6 (::/96)
+            if (b[0] == 0 && b[1] == 0 && b[2] == 0 && b[3] == 0
+                && b[4] == 0 && b[5] == 0 && b[6] == 0 && b[7] == 0
+                && b[8] == 0 && b[9] == 0 && b[10] == 0 && b[11] == 0)
+            {
+                return false;
+            }
+
+            // IPv4-translated (::ffff:0:0:0/96)
+            if (b[0] == 0 && b[1] == 0 && b[2] == 0 && b[3] == 0
+                && b[4] == 0 && b[5] == 0 && b[6] == 0 && b[7] == 0
+                && b[8] == 0xFF && b[9] == 0xFF && b[10] == 0 && b[11] == 0)
+            {
+                return IsPublicIpv4(b.AsSpan(12, 4));
+            }
+
+            // NAT64 local-use prefix (64:ff9b:1::/48)
+            if (b[0] == 0x00 && b[1] == 0x64 && b[2] == 0xFF && b[3] == 0x9B && b[4] == 0x00 && b[5] == 0x01)
+            {
+                return false;
+            }
+
+            // NAT64 well-known prefix (64:ff9b::/96) embeds IPv4 in bytes 12..15
+            if (b[0] == 0x00 && b[1] == 0x64 && b[2] == 0xFF && b[3] == 0x9B
+                && b[4] == 0 && b[5] == 0 && b[6] == 0 && b[7] == 0
+                && b[8] == 0 && b[9] == 0 && b[10] == 0 && b[11] == 0)
+            {
+                return IsPublicIpv4(b.AsSpan(12, 4));
+            }
+
+            // Documentation (2001:db8::/32)
+            if (b[0] == 0x20 && b[1] == 0x01 && b[2] == 0x0D && b[3] == 0xB8)
+            {
+                return false;
+            }
+
+            // Teredo tunneling (2001:0000::/32)
+            if (b[0] == 0x20 && b[1] == 0x01 && b[2] == 0x00 && b[3] == 0x00)
+            {
+                return false;
+            }
+
+            // 6to4 tunneling (2002::/16) embeds IPv4 in bytes 2..5
+            if (b[0] == 0x20 && b[1] == 0x02)
+            {
+                return IsPublicIpv4(b.AsSpan(2, 4));
+            }
+
+            // Discard-only (0100::/64)
+            if (b[0] == 0x01 && b[1] == 0x00 && b[2] == 0 && b[3] == 0
+                && b[4] == 0 && b[5] == 0 && b[6] == 0 && b[7] == 0)
+            {
+                return false;
+            }
+
+            // Multicast (ff00::/8)
+            if (b[0] == 0xFF)
+            {
+                return false;
+            }
+
             return true;
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Resolves <paramref name="host"/> and verifies that every notation and resolved address is strictly public.
+    /// Rejects loopback, localhost names, private/reserved ranges, IPv6 special prefixes, and legacy IPv4 notations resolving non-publicly.
+    /// </summary>
+    /// <param name="host">Candidate hostname or IP literal (including bracketed IPv6 or legacy numeric IPv4).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Validation result with allowed public addresses when valid.</returns>
+    public static async Task<(bool Allowed, IPAddress[] Addresses, string ErrorEn, string ErrorVi)> ResolveAllowedPublicAddressesAsync(
+        string? host,
+        CancellationToken cancellationToken = default)
+    {
+        var target = (host ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(target))
+        {
+            return (false, [], "Address is empty.", "Địa chỉ trống.");
+        }
+
+        // Strip enclosing IPv6 brackets such as [::1]
+        if (target.StartsWith('[') && target.EndsWith(']'))
+        {
+            target = target[1..^1].Trim();
+        }
+
+        // Strip trailing DNS root dot for checks (e.g. "localhost.")
+        var normalized = target.TrimEnd('.');
+        if (string.IsNullOrEmpty(normalized))
+        {
+            return (false, [], "Address is empty.", "Địa chỉ trống.");
+        }
+
+        // Block localhost and local-domain names before DNS resolution.
+        if (string.Equals(normalized, "localhost", StringComparison.OrdinalIgnoreCase)
+            || normalized.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase)
+            || normalized.EndsWith(".local", StringComparison.OrdinalIgnoreCase))
+        {
+            return (false, [], $"Address '{target}' points to this computer or a local network and is blocked.", $"Địa chỉ '{target}' trỏ tới máy này hoặc mạng nội bộ nên bị chặn.");
+        }
+
+        IPAddress[] addresses;
+        if (TryParseAnyIpNotation(normalized, out var literal) && literal is not null)
+        {
+            addresses = [literal];
+        }
+        else if (!IsValidDomainName(normalized))
+        {
+            return (false, [], $"'{target}' is not a valid domain name or IP address.", $"'{target}' không phải tên miền hoặc địa chỉ IP hợp lệ.");
+        }
+        else
+        {
+            addresses = await Dns.GetHostAddressesAsync(normalized, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (addresses.Length == 0 || addresses.Any(ip => !IsProbeAddressAllowed(ip)))
+        {
+            return (false, [], $"Address '{target}' resolved to a blocked local, private, or reserved network address.", $"Địa chỉ '{target}' trỏ tới địa chỉ nội bộ hoặc dành riêng bị chặn.");
+        }
+
+        return (true, addresses, string.Empty, string.Empty);
     }
 
     /// <summary>Saves outbound email enabled state and clears the password from memory immediately.</summary>
@@ -709,27 +772,14 @@ public static class SetupWizardService
 
         try
         {
-            IPAddress[] addresses;
-            if (IPAddress.TryParse(target, out var literal))
+            var resolved = await ResolveAllowedPublicAddressesAsync(target, cts.Token).ConfigureAwait(false);
+            if (!resolved.Allowed)
             {
-                addresses = [literal];
-            }
-            else if (!IsValidDomainName(target))
-            {
-                return (false, $"'{target}' is not a valid domain name or IP address.", $"'{target}' không phải tên miền hoặc địa chỉ IP hợp lệ.");
-            }
-            else
-            {
-                addresses = await Dns.GetHostAddressesAsync(target, cts.Token).ConfigureAwait(false);
-            }
-
-            if (addresses.Length == 0 || addresses.Any(ip => !IsProbeAddressAllowed(ip)))
-            {
-                return (false, $"Address '{target}' resolved to a blocked private or reserved network address.", $"Địa chỉ '{target}' trỏ tới dải mạng nội bộ hoặc dành riêng bị chặn.");
+                return (false, resolved.ErrorEn, resolved.ErrorVi);
             }
 
             using var client = new TcpClient();
-            await client.ConnectAsync(addresses[0], port, cts.Token).ConfigureAwait(false);
+            await client.ConnectAsync(resolved.Addresses[0], port, cts.Token).ConfigureAwait(false);
             return (true, $"Reached {target}:{port} successfully.", $"Đã kết nối thành công tới {target}:{port}.");
         }
         catch (OperationCanceledException)
@@ -792,6 +842,12 @@ public static class SetupWizardService
 
         try
         {
+            var resolved = await ResolveAllowedPublicAddressesAsync(host, cts.Token).ConfigureAwait(false);
+            if (!resolved.Allowed)
+            {
+                return (false, resolved.ErrorEn, resolved.ErrorVi);
+            }
+
             using var message = new MailMessage(from, to)
             {
                 Subject = "HNMO setup test email",
@@ -992,8 +1048,195 @@ public static class SetupWizardService
             or (>= '\u2066' and <= '\u2069')
             or '\uFEFF';
 
+    private static bool IsPublicIpv4(ReadOnlySpan<byte> b)
+    {
+        if (b.Length != 4)
+        {
+            return false;
+        }
+
+        // 0.0.0.0/8 (unspecified / this network)
+        if (b[0] == 0)
+        {
+            return false;
+        }
+
+        // 10.0.0.0/8 (RFC 1918 private)
+        if (b[0] == 10)
+        {
+            return false;
+        }
+
+        // 100.64.0.0/10 (RFC 6598 CGNAT)
+        if (b[0] == 100 && b[1] >= 64 && b[1] <= 127)
+        {
+            return false;
+        }
+
+        // 127.0.0.0/8 (loopback)
+        if (b[0] == 127)
+        {
+            return false;
+        }
+
+        // 169.254.0.0/16 (link-local)
+        if (b[0] == 169 && b[1] == 254)
+        {
+            return false;
+        }
+
+        // 172.16.0.0/12 (RFC 1918 private)
+        if (b[0] == 172 && b[1] >= 16 && b[1] <= 31)
+        {
+            return false;
+        }
+
+        // 192.0.0.0/24 (IETF protocol assignments) & 192.0.2.0/24 (TEST-NET-1)
+        if (b[0] == 192 && b[1] == 0 && (b[2] == 0 || b[2] == 2))
+        {
+            return false;
+        }
+
+        // 192.168.0.0/16 (RFC 1918 private)
+        if (b[0] == 192 && b[1] == 168)
+        {
+            return false;
+        }
+
+        // 198.18.0.0/15 (benchmarking)
+        if (b[0] == 198 && (b[1] == 18 || b[1] == 19))
+        {
+            return false;
+        }
+
+        // 198.51.100.0/24 (TEST-NET-2)
+        if (b[0] == 198 && b[1] == 51 && b[2] == 100)
+        {
+            return false;
+        }
+
+        // 203.0.113.0/24 (TEST-NET-3)
+        if (b[0] == 203 && b[1] == 0 && b[2] == 113)
+        {
+            return false;
+        }
+
+        // 224.0.0.0/4 (multicast) & 240.0.0.0/4 (reserved / broadcast)
+        if (b[0] >= 224)
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool TryParseAnyIpNotation(string value, out IPAddress? address)
+    {
+        if (IPAddress.TryParse(value, out address))
+        {
+            return true;
+        }
+
+        // Handle legacy IPv4 numeric notations (decimal, hex, octal, shortened a.b, a.b.c).
+        var parts = value.Split('.');
+        if (parts.Length is < 1 or > 4)
+        {
+            address = null;
+            return false;
+        }
+
+        Span<ulong> parsed = stackalloc ulong[4];
+        for (var i = 0; i < parts.Length; i++)
+        {
+            if (!TryParseIpv4Part(parts[i], out parsed[i]))
+            {
+                address = null;
+                return false;
+            }
+        }
+
+        uint ipv4;
+        switch (parts.Length)
+        {
+            case 1:
+                if (parsed[0] > uint.MaxValue)
+                {
+                    address = null;
+                    return false;
+                }
+
+                ipv4 = (uint)parsed[0];
+                break;
+            case 2:
+                if (parsed[0] > 0xFF || parsed[1] > 0xFFFFFF)
+                {
+                    address = null;
+                    return false;
+                }
+
+                ipv4 = ((uint)parsed[0] << 24) | (uint)parsed[1];
+                break;
+            case 3:
+                if (parsed[0] > 0xFF || parsed[1] > 0xFF || parsed[2] > 0xFFFF)
+                {
+                    address = null;
+                    return false;
+                }
+
+                ipv4 = ((uint)parsed[0] << 24) | ((uint)parsed[1] << 16) | (uint)parsed[2];
+                break;
+            default:
+                if (parsed[0] > 0xFF || parsed[1] > 0xFF || parsed[2] > 0xFF || parsed[3] > 0xFF)
+                {
+                    address = null;
+                    return false;
+                }
+
+                ipv4 = ((uint)parsed[0] << 24) | ((uint)parsed[1] << 16) | ((uint)parsed[2] << 8) | (uint)parsed[3];
+                break;
+        }
+
+        address = new IPAddress([(byte)(ipv4 >> 24), (byte)(ipv4 >> 16), (byte)(ipv4 >> 8), (byte)ipv4]);
+        return true;
+    }
+
+    private static bool TryParseIpv4Part(string part, out ulong value)
+    {
+        value = 0;
+        if (string.IsNullOrEmpty(part))
+        {
+            return false;
+        }
+
+        if (part.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+        {
+            return part.Length > 2 && ulong.TryParse(part.AsSpan(2), System.Globalization.NumberStyles.AllowHexSpecifier, System.Globalization.CultureInfo.InvariantCulture, out value);
+        }
+
+        if (part.Length > 1 && part[0] == '0')
+        {
+            foreach (var ch in part)
+            {
+                if (ch is < '0' or > '7')
+                {
+                    return false;
+                }
+
+                value = (value * 8) + (ulong)(ch - '0');
+                if (value > uint.MaxValue)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        return ulong.TryParse(part, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out value);
+    }
+
     private static bool IsValidDomainOrIp(string value)
-        => IPAddress.TryParse(value, out _) || IsValidDomainName(value);
+        => TryParseAnyIpNotation(value, out _) || IsValidDomainName(value);
 
     private static bool IsValidDomainOrIpv4(string value)
         => (IPAddress.TryParse(value, out var ip) && ip.AddressFamily == AddressFamily.InterNetwork)

@@ -215,15 +215,22 @@ internal sealed class Batch66SetupWizardTests
             Assert.That(SetupWizardService.ValidateNetworkEndpoint("play.example.com", 70000, string.Empty).IsValid, Is.False);
             Assert.That(SetupWizardService.ValidateNetworkEndpoint("play.example.com", 8080, "2001:db8::1").IsValid, Is.False);
 
-            Assert.That(SetupWizardService.IsProbeAddressAllowed(IPAddress.Loopback), Is.True);
-            Assert.That(SetupWizardService.IsProbeAddressAllowed(IPAddress.IPv6Loopback), Is.True);
+            Assert.That(SetupWizardService.IsProbeAddressAllowed(IPAddress.Loopback), Is.False);
+            Assert.That(SetupWizardService.IsProbeAddressAllowed(IPAddress.IPv6Loopback), Is.False);
             Assert.That(SetupWizardService.IsProbeAddressAllowed(IPAddress.Any), Is.False);
+            Assert.That(SetupWizardService.IsProbeAddressAllowed(IPAddress.IPv6Any), Is.False);
+            Assert.That(SetupWizardService.IsProbeAddressAllowed(IPAddress.Parse("::ffff:127.0.0.1")), Is.False);
             Assert.That(SetupWizardService.IsProbeAddressAllowed(IPAddress.Parse("10.0.0.1")), Is.False);
             Assert.That(SetupWizardService.IsProbeAddressAllowed(IPAddress.Parse("172.16.0.1")), Is.False);
             Assert.That(SetupWizardService.IsProbeAddressAllowed(IPAddress.Parse("192.168.1.1")), Is.False);
             Assert.That(SetupWizardService.IsProbeAddressAllowed(IPAddress.Parse("169.254.1.1")), Is.False);
             Assert.That(SetupWizardService.IsProbeAddressAllowed(IPAddress.Parse("100.64.0.1")), Is.False);
+            Assert.That(SetupWizardService.IsProbeAddressAllowed(IPAddress.Parse("fe80::1")), Is.False);
+            Assert.That(SetupWizardService.IsProbeAddressAllowed(IPAddress.Parse("fc00::1")), Is.False);
+            Assert.That(SetupWizardService.IsProbeAddressAllowed(IPAddress.Parse("fd00::1")), Is.False);
+            Assert.That(SetupWizardService.IsProbeAddressAllowed(IPAddress.Parse("2001:db8::1")), Is.False);
             Assert.That(SetupWizardService.IsProbeAddressAllowed(IPAddress.Parse("8.8.8.8")), Is.True);
+            Assert.That(SetupWizardService.IsProbeAddressAllowed(IPAddress.Parse("2001:4860:4860::8888")), Is.True);
 
             Assert.That(password, Is.Null);
             Assert.That(SetupWizardService.CanSendTestEmail(doc), Is.False);
