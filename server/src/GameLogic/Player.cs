@@ -644,6 +644,23 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     }
 
     /// <summary>
+    /// Gets the pending <c>[Fun/Clone]</c> bonus items rolled on Chaos Mix success to deliver when the crafting dialog closes.
+    /// </summary>
+    internal System.Collections.Concurrent.ConcurrentQueue<Item> PendingLuckyMixBonusItems { get; } = new();
+
+    /// <summary>
+    /// Clears any undelivered Chaos Mix <c>[Fun/Clone]</c> bonus items (for example on disconnect or death).
+    /// This is intentional: the pending bonus is held only in memory until the crafting window closes so a
+    /// disconnect before close never risks delivering a duplicate copy on a subsequent login.
+    /// </summary>
+    internal void ClearPendingLuckyMixBonusItems()
+    {
+        while (this.PendingLuckyMixBonusItems.TryDequeue(out _))
+        {
+        }
+    }
+
+    /// <summary>
     /// Gets those who watch the game over the shoulder of this player (the live view): they see the same hits. Nobody
     /// else is told about the damage between this player and others.
     /// </summary>
@@ -1732,6 +1749,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         await this._persistence.RunExclusiveAsync(() => this._storages.RestoreTemporaryStorageItemsAsync()).ConfigureAwait(false);
 
         this.OpenedNpc = null;
+        this.ClearPendingLuckyMixBonusItems();
 
         // The timed effects of consumed items are kept with the character, with the rest of their time, before they
         // are cleared below.
