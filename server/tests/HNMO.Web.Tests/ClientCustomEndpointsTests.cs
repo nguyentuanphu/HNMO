@@ -8,64 +8,19 @@ namespace HNMO.Web.Tests;
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
 using HNMO.GameLogic.CustomModules;
 using HNMO.Web.AdminPanel.API;
-using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
 
 [TestFixture]
 public sealed class ClientCustomEndpointsTests
 {
-    [Test]
-    public async Task ServeMapOverride_And_CustomModule_EnforceETag304_204WhenOffOrExpired_AndByteCaps()
-    {
-        var sync = new HubSignedPackSyncClient();
-        var now = DateTimeOffset.Parse("2026-12-30T09:00:00Z");
-
-        // Disabled -> 204
-        var offResp = ClientCustomContentEndpoints.ServeMapOverride(sync, 0, null, now);
-        Assert.That(offResp.StatusCode, Is.EqualTo(StatusCodes.Status204NoContent));
-
-        // Oversized (> 32 KB) map override rejected fail-closed
-        byte[] tooBig = new byte[HubSignedPackSyncClient.MaxMapOverrideBytes + 1];
-        var oversizedStatus = await sync.SyncNowAsync(
-            "map-0",
-            featureEnabled: true,
-            HubSignedPackSyncClient.MaxMapOverrideBytes,
-            _ => Task.FromResult<(byte[]?, int, DateTimeOffset, bool)>((tooBig, 1, now.AddDays(1), true)),
-            now);
-        Assert.That(oversizedStatus.Enabled, Is.False);
-
-        // Valid map override -> 200 with ETag & SHA256, then 304 on If-None-Match
-        byte[] validMap = Encoding.UTF8.GetBytes("{\"mapId\":0,\"rev\":2}");
-        var okStatus = await sync.SyncNowAsync(
-            "map-0",
-            featureEnabled: true,
-            HubSignedPackSyncClient.MaxMapOverrideBytes,
-            _ => Task.FromResult<(byte[]?, int, DateTimeOffset, bool)>((validMap, 2, now.AddDays(7), true)),
-            now);
-        Assert.That(okStatus.Enabled, Is.True);
-
-        var ok200 = ClientCustomContentEndpoints.ServeMapOverride(sync, 0, null, now);
-        Assert.That(ok200.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
-        Assert.That(ok200.ETag, Is.Not.Null);
-
-        var notMod304 = ClientCustomContentEndpoints.ServeMapOverride(sync, 0, ok200.ETag, now);
-        Assert.That(notMod304.StatusCode, Is.EqualTo(StatusCodes.Status304NotModified));
-
-        // Expired lease -> 204
-        var expired204 = ClientCustomContentEndpoints.ServeMapOverride(sync, 0, null, now.AddDays(8));
-        Assert.That(expired204.StatusCode, Is.EqualTo(StatusCodes.Status204NoContent));
-
-        // Instant revoke -> 204
-        sync.Revoke("map-0");
-        Assert.That(ClientCustomContentEndpoints.ServeMapOverride(sync, 0, null, now).StatusCode, Is.EqualTo(StatusCodes.Status204NoContent));
-    }
-
     [Test]
     public void ServeCustomVisualsSlice_EnforcesETag304_And204WhenOffOrExpired()
     {
@@ -107,5 +62,73 @@ public sealed class ClientCustomEndpointsTests
         Assert.That(
             ClientCustomContentEndpoints.ServeCustomVisualsSlice("s6", null, now.AddDays(6), store).StatusCode,
             Is.EqualTo(StatusCodes.Status204NoContent));
+    }
+
+    [Test]
+    public async Task WebsiteController_GetCustomVisuals_Returns204_200_304_AndBridgeRouteExists()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var store = new CustomModulesPackStore();
+        var services = new ServiceCollection()
+            .AddSingleton(store)
+            .AddLogging()
+            .BuildServiceProvider();
+
+        var controller = new WebsiteController(null!, null!)
+        {
+            ControllerContext = new Microsoft.AspNetCore.Mvc.ControllerContext
+            {
+                HttpContext = new DefaultHttpContext { RequestServices = services },
+            },
+        };
+
+        // Off -> 204
+        var offCtx = new DefaultHttpContext { RequestServices = services };
+        controller.ControllerContext.HttpContext = offCtx;
+        await controller.GetCustomVisuals("s6").ExecuteAsync(offCtx);
+        Assert.That(offCtx.Response.StatusCode, Is.EqualTo(StatusCodes.Status204NoContent));
+
+        // Active -> 200 with ETag & X-HNMO-SHA256
+        var field = typeof(CustomModulesPackStore).GetField("_packsByRealm", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var dict = (Dictionary<string, SignedCustomPackPayload>)field.GetValue(store)!;
+        dict["s6"] = new SignedCustomPackPayload
+        {
+            RealmKey = "s6",
+            Revision = 1,
+            ExpiresAtUtc = now.AddDays(1),
+            Switches = new Dictionary<string, bool> { ["titles"] = true },
+            TitlesConfig = [new SignedTitleDefinition { Id = "t1", TitleText = new LocalizedLabel { En = "Champion", Vi = "Quán quân" } }],
+        };
+
+        var okCtx = new DefaultHttpContext { RequestServices = services };
+        okCtx.Response.Body = new MemoryStream();
+        controller.ControllerContext.HttpContext = okCtx;
+        await controller.GetCustomVisuals("s6").ExecuteAsync(okCtx);
+        var etag = okCtx.Response.Headers.ETag.ToString();
+        Assert.Multiple(() =>
+        {
+            Assert.That(okCtx.Response.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
+            Assert.That(etag, Is.Not.Empty);
+            Assert.That(okCtx.Response.Headers["X-HNMO-SHA256"].ToString(), Is.Not.Empty);
+        });
+
+        // Matching If-None-Match -> 304
+        var nmCtx = new DefaultHttpContext { RequestServices = services };
+        nmCtx.Request.Headers.IfNoneMatch = etag;
+        controller.ControllerContext.HttpContext = nmCtx;
+        await controller.GetCustomVisuals("s6").ExecuteAsync(nmCtx);
+        Assert.That(nmCtx.Response.StatusCode, Is.EqualTo(StatusCodes.Status304NotModified));
+
+        // Verify bridge Portal.cs forwards /portal/custom-visuals -> api/website/client/custom-visuals
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "client", "web", "bridge", "Portal.cs")))
+        {
+            dir = dir.Parent;
+        }
+
+        Assert.That(dir, Is.Not.Null);
+        var portalCs = File.ReadAllText(Path.Combine(dir!.FullName, "client", "web", "bridge", "Portal.cs"));
+        Assert.That(portalCs, Does.Contain("/portal/custom-visuals"));
+        Assert.That(portalCs, Does.Contain("api/website/client/custom-visuals"));
     }
 }

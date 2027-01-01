@@ -11,32 +11,15 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using HNMO.GameLogic.CustomModules;
-using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Http;
 
 /// <summary>
-/// Read-only <c>ETag</c>/<c>304</c> + SHA-256 verified serving helpers for Hub-signed
-/// <c>/api/client/maps/{mapId}/override.json</c> and <c>/api/client/custom/{module}.json</c>.
-/// Returns <c>204 No Content</c> when OFF, expired, or revoked. Contains zero editor code.
+/// Read-only <c>ETag</c>/<c>304</c> + SHA-256 verified serving helper for
+/// <c>GET /api/website/client/custom-visuals</c> (forwarded by bridge <c>GET /portal/custom-visuals?season=&lt;s6|s9|arena|classic&gt;</c>).
+/// Returns <c>204 No Content</c> when OFF, missing, or expired. Contains zero editor code.
 /// </summary>
 public static class ClientCustomContentEndpoints
 {
-    /// <summary>Serves a cached map override (<c>map-{mapId}</c>) with ETag/304 or 204 when inactive.</summary>
-    public static ClientPackHttpResponse ServeMapOverride(
-        HubSignedPackSyncClient syncClient,
-        int mapId,
-        string? ifNoneMatch,
-        DateTimeOffset nowUtc)
-        => ServePack(syncClient, $"map-{mapId}", ifNoneMatch, nowUtc);
-
-    /// <summary>Serves a cached custom module slice (<c>custom-{module}</c>) with ETag/304 or 204 when inactive.</summary>
-    public static ClientPackHttpResponse ServeCustomModule(
-        HubSignedPackSyncClient syncClient,
-        string module,
-        string? ifNoneMatch,
-        DateTimeOffset nowUtc)
-        => ServePack(syncClient, $"custom-{module}", ifNoneMatch, nowUtc);
-
     /// <summary>
     /// Serves the verified <see cref="CustomVisualsSliceBuilder.CustomVisualsSlice"/> JSON for <paramref name="realmKey"/>
     /// with <c>ETag</c>/<c>304</c> + SHA-256, or <c>204 No Content</c> when OFF, missing, or expired.
@@ -65,26 +48,6 @@ public static class ClientCustomContentEndpoints
         }
 
         return new ClientPackHttpResponse(StatusCodes.Status200OK, etag, sha256Hex, bytes);
-    }
-
-    private static ClientPackHttpResponse ServePack(
-        HubSignedPackSyncClient syncClient,
-        string packKey,
-        string? ifNoneMatch,
-        DateTimeOffset nowUtc)
-    {
-        if (!syncClient.TryGetActive(packKey, nowUtc, out var entry) || entry is null)
-        {
-            return new ClientPackHttpResponse(StatusCodes.Status204NoContent, null, null, Array.Empty<byte>());
-        }
-
-        if (!string.IsNullOrWhiteSpace(ifNoneMatch)
-            && string.Equals(ifNoneMatch.Trim(), entry.ETag, StringComparison.Ordinal))
-        {
-            return new ClientPackHttpResponse(StatusCodes.Status304NotModified, entry.ETag, entry.Sha256Hex, Array.Empty<byte>());
-        }
-
-        return new ClientPackHttpResponse(StatusCodes.Status200OK, entry.ETag, entry.Sha256Hex, entry.PayloadBytes);
     }
 }
 
