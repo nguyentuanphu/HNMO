@@ -72,7 +72,7 @@ public sealed class CastleSiegeSkillsOrdinaryMapsTests
     {
         var context = GameContextTestHelper.CreateGameContext();
         var rules = new PlayerRulesConfiguration { AllowCastleSiegeSkillsOnOrdinaryMaps = true };
-        context.FeaturePlugIns.AddPlugIn(new PlayerRulesPlugIn { Configuration = rules }, true);
+        context.FeaturePlugIns.GetPlugIn<PlayerRulesPlugIn>()!.Configuration = rules;
         var player = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
         player.SelectedCharacter!.Id = Guid.NewGuid();
         player.Attributes!.AddElement(new SimpleElement(1000, AggregateType.AddRaw), Stats.MaximumMana);
