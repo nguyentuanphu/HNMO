@@ -10,6 +10,9 @@ public sealed class ExtraEventPrizesConfiguration
     /// <summary>Gets or sets a value indicating whether extra event prizes are enabled.</summary>
     public bool Enabled { get; set; }
 
+    /// <summary>Gets or sets who receives extra prizes when an event ends (defaults to all finishers).</summary>
+    public ExtraEventRecipientMode RecipientMode { get; set; } = ExtraEventRecipientMode.AllFinishers;
+
     /// <summary>Gets or sets the extra prize bundle for Blood Castle.</summary>
     public HnmoRewardConfig BloodCastle { get; set; } = new();
 

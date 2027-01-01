@@ -11,6 +11,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.CastleSiege;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.Properties;
@@ -80,19 +81,80 @@ public class ExtraEventPrizesPlugIn :
         return ledger.GetPendingForCharacter(characterId, store, fileName);
     }
 
+    /// <summary>Rolls independent item chances once, clamping counts to 1–20 and levels to 0–15.</summary>
+    /// <param name="entries">The configured roll entries.</param>
+    /// <param name="nextUnitDouble">Random source returning uniform doubles in <c>[0, 1)</c>.</param>
+    /// <returns>The winning normalized reward items.</returns>
+    public static IReadOnlyList<HnmoRewardItemConfig> RollItemsOnce(
+        IEnumerable<ExtraEventPrizeRollItem>? entries,
+        Func<double> nextUnitDouble)
+    {
+        ArgumentNullException.ThrowIfNull(nextUnitDouble);
+        if (entries is null)
+        {
+            return [];
+        }
+
+        var winners = new List<HnmoRewardItemConfig>();
+        foreach (var entry in entries)
+        {
+            if (entry is not null && entry.ShouldAward(nextUnitDouble()))
+            {
+                winners.Add(entry.ToRewardItem());
+            }
+        }
+
+        return winners;
+    }
+
+    /// <summary>Clears the paused-account guard after an operator resolves an unknown save outcome.</summary>
+    /// <param name="context">The game context.</param>
+    /// <param name="accountLogin">The account login to resume.</param>
+    public static void ClearPausedAccount(IGameContext context, string accountLogin)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (string.IsNullOrWhiteSpace(accountLogin))
+        {
+            return;
+        }
+
+        ContextLedgers.GetValue(context, _ => new AwardLedger()).ClearPausedAccount(accountLogin);
+    }
+
+    /// <summary>Attempts to queue a waiting prize entry, rejecting conflicting owner or semantic payload for the same identifier.</summary>
+    /// <param name="context">The game context.</param>
+    /// <param name="pending">The waiting prize entry.</param>
+    /// <param name="logger">Optional logger for conflict diagnostics.</param>
+    /// <returns><c>true</c> if queued or idempotently matched; <c>false</c> if rejected due to conflict.</returns>
+    public static bool TryQueuePendingPrize(IGameContext context, PendingExtraEventPrize pending, ILogger? logger = null)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(pending);
+        var (store, fileName) = ResolveStore(context, Find(context));
+        var ledger = ContextLedgers.GetValue(context, _ => new AwardLedger());
+        return ledger.QueuePending(pending, store, fileName, logger ?? context.LoggerFactory.CreateLogger<ExtraEventPrizesPlugIn>());
+    }
+
     /// <summary>Attempts to deliver any waiting extra event prizes for an entering player inside their save turn.</summary>
     /// <param name="player">The entering player.</param>
     /// <returns>The number of waiting prizes delivered.</returns>
     public static async ValueTask<int> DeliverPendingOnLoginAsync(Player player)
     {
         ArgumentNullException.ThrowIfNull(player);
-        if (player.SelectedCharacter is not { } character)
+        if (player.SelectedCharacter is not { } character
+            || player.GameContext.Realm == RealmKind.Arena
+            || BotFairnessRules.IsBot(player))
         {
             return 0;
         }
 
         var (store, fileName) = ResolveStore(player.GameContext, Find(player.GameContext));
         var ledger = ContextLedgers.GetValue(player.GameContext, _ => new AwardLedger());
+        if (player.Account?.LoginName is { Length: > 0 } loginName && ledger.IsAccountPaused(loginName))
+        {
+            return 0;
+        }
+
         IReadOnlyList<PendingExtraEventPrize> due;
         try
         {
@@ -133,6 +195,11 @@ public class ExtraEventPrizesPlugIn :
             }
             finally
             {
+                if (player.SavesDisabled && player.Account?.LoginName is { Length: > 0 } pausedLogin)
+                {
+                    ledger.PauseAccount(pausedLogin);
+                }
+
                 if (outcome == RewardGrantOutcome.Granted)
                 {
                     ledger.CompletePending(pending.GrantReference, store, fileName, player.Logger);
@@ -176,6 +243,11 @@ public class ExtraEventPrizesPlugIn :
     public static async ValueTask<bool> TryAwardAsync(Player player, ExtraEventPrizeKind kind, string grantReference)
     {
         ArgumentNullException.ThrowIfNull(player);
+        if (player.GameContext.Realm == RealmKind.Arena || BotFairnessRules.IsBot(player))
+        {
+            return false;
+        }
+
         var plugIn = Find(player.GameContext);
         var prize = plugIn?.Configuration?.GetPrize(kind);
         if (plugIn is null || prize is null || string.IsNullOrWhiteSpace(grantReference))
@@ -186,6 +258,11 @@ public class ExtraEventPrizesPlugIn :
         var normalizedRef = grantReference.Trim();
         var (store, fileName) = ResolveStore(player.GameContext, plugIn);
         var ledger = ContextLedgers.GetValue(player.GameContext, _ => new AwardLedger());
+        if (player.Account?.LoginName is { Length: > 0 } accountLogin && ledger.IsAccountPaused(accountLogin))
+        {
+            return false;
+        }
+
         if (!ledger.TryReserve(normalizedRef, store, fileName, allowPending: true))
         {
             return false;
@@ -206,6 +283,11 @@ public class ExtraEventPrizesPlugIn :
         }
         finally
         {
+            if (player.SavesDisabled && player.Account?.LoginName is { Length: > 0 } pausedLogin)
+            {
+                ledger.PauseAccount(pausedLogin);
+            }
+
             if (outcome == RewardGrantOutcome.Granted)
             {
                 ledger.CompletePending(normalizedRef, store, fileName, player.Logger);
@@ -286,10 +368,17 @@ public class ExtraEventPrizesPlugIn :
             return;
         }
 
+        if (this.Configuration.RecipientMode == ExtraEventRecipientMode.WinnersOnly && winner is not null)
+        {
+            recipients = [winner];
+        }
+
         var instanceKey = GetInstanceKey(miniGame);
         foreach (var player in recipients.Distinct())
         {
-            if (player.SelectedCharacter is not { } character)
+            if (player.SelectedCharacter is not { } character
+                || player.GameContext.Realm == RealmKind.Arena
+                || BotFairnessRules.IsBot(player))
             {
                 continue;
             }
@@ -318,6 +407,8 @@ public class ExtraEventPrizesPlugIn :
         {
             if (player.GuildStatus is not { } guildStatus
                 || player.SelectedCharacter is not { } character
+                || player.GameContext.Realm == RealmKind.Arena
+                || BotFairnessRules.IsBot(player)
                 || !await context.IsOwnerAsync(guildStatus.GuildId).ConfigureAwait(false))
             {
                 continue;
@@ -390,7 +481,32 @@ public class ExtraEventPrizesPlugIn :
         private readonly HashSet<string> _awarded = new(StringComparer.Ordinal);
         private readonly Dictionary<string, PendingExtraEventPrize> _pending = new(StringComparer.Ordinal);
         private readonly HashSet<string> _inFlight = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _pausedAccounts = new(StringComparer.OrdinalIgnoreCase);
         private IHnmoStateStore? _loadedStore;
+
+        public bool IsAccountPaused(string accountLogin)
+        {
+            lock (this._gate)
+            {
+                return this._pausedAccounts.Contains(accountLogin);
+            }
+        }
+
+        public void PauseAccount(string accountLogin)
+        {
+            lock (this._gate)
+            {
+                this._pausedAccounts.Add(accountLogin);
+            }
+        }
+
+        public void ClearPausedAccount(string accountLogin)
+        {
+            lock (this._gate)
+            {
+                this._pausedAccounts.Remove(accountLogin);
+            }
+        }
 
         public IReadOnlyList<PendingExtraEventPrize> GetPendingForCharacter(Guid characterId, IHnmoStateStore? store, string? fileName)
         {
@@ -446,18 +562,33 @@ public class ExtraEventPrizesPlugIn :
             }
         }
 
-        public void QueuePending(PendingExtraEventPrize pending, IHnmoStateStore? store, string? fileName, ILogger logger)
+        public bool QueuePending(PendingExtraEventPrize pending, IHnmoStateStore? store, string? fileName, ILogger logger)
         {
             lock (this._gate)
             {
+                this.EnsureLoadedLocked(store, fileName);
                 this._inFlight.Remove(pending.GrantReference);
                 if (this._awarded.Contains(pending.GrantReference))
                 {
-                    return;
+                    return true;
+                }
+
+                if (this._pending.TryGetValue(pending.GrantReference, out var existing))
+                {
+                    if (IsSemanticallyEqual(existing, pending))
+                    {
+                        return true;
+                    }
+
+                    logger.LogWarning(
+                        "Rejected conflicting extra event prize re-queue for reference '{Reference}' (owner or payload mismatch).",
+                        pending.GrantReference);
+                    return false;
                 }
 
                 this._pending[pending.GrantReference] = ClonePending(pending);
                 this.PersistPendingLocked(store, fileName, logger);
+                return true;
             }
         }
 
@@ -483,6 +614,20 @@ public class ExtraEventPrizesPlugIn :
                 this._inFlight.Remove(grantRef);
             }
         }
+
+        private static bool IsSemanticallyEqual(PendingExtraEventPrize a, PendingExtraEventPrize b)
+            => string.Equals(a.AccountLogin, b.AccountLogin, StringComparison.OrdinalIgnoreCase)
+                && a.Kind == b.Kind
+                && a.CharacterId == b.CharacterId
+                && a.Zen == b.Zen
+                && a.Coins == b.Coins
+                && a.CoinType == b.CoinType
+                && a.Items.Count == b.Items.Count
+                && a.Items.Zip(b.Items).All(pair =>
+                    pair.First.Group == pair.Second.Group
+                    && pair.First.Number == pair.Second.Number
+                    && pair.First.Level == pair.Second.Level
+                    && pair.First.Count == pair.Second.Count);
 
         private void EnsureLoadedLocked(IHnmoStateStore? store, string? fileName)
         {
