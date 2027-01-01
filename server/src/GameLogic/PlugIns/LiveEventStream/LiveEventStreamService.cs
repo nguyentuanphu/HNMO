@@ -49,6 +49,7 @@ public sealed class LiveEventStreamService
     private const int MaxMonstersPerSnapshot = 200;
     private static readonly TimeSpan DefaultViewerLease = TimeSpan.FromSeconds(30);
 
+    private readonly object _viewerLock = new();
     private readonly ConcurrentDictionary<string, DateTimeOffset> _viewers = new(StringComparer.Ordinal);
 
     /// <summary>Attempts to register or refresh a signed-in viewer slot, enforcing <paramref name="maxViewers"/>.</summary>
@@ -59,23 +60,26 @@ public sealed class LiveEventStreamService
             return false;
         }
 
-        this.PruneExpired(utcNow);
         var cap = Math.Clamp(maxViewers, 1, 500);
         var expiresAt = utcNow + (lease ?? DefaultViewerLease);
 
-        if (this._viewers.ContainsKey(viewerId))
+        lock (this._viewerLock)
         {
+            this.PruneExpired(utcNow);
+            if (this._viewers.ContainsKey(viewerId))
+            {
+                this._viewers[viewerId] = expiresAt;
+                return true;
+            }
+
+            if (this._viewers.Count >= cap)
+            {
+                return false;
+            }
+
             this._viewers[viewerId] = expiresAt;
             return true;
         }
-
-        if (this._viewers.Count >= cap)
-        {
-            return false;
-        }
-
-        this._viewers[viewerId] = expiresAt;
-        return true;
     }
 
     /// <summary>Releases a viewer slot immediately.</summary>
@@ -90,8 +94,11 @@ public sealed class LiveEventStreamService
     /// <summary>Returns the current number of active non-expired viewers.</summary>
     public int GetActiveViewerCount(DateTimeOffset utcNow)
     {
-        this.PruneExpired(utcNow);
-        return this._viewers.Count;
+        lock (this._viewerLock)
+        {
+            this.PruneExpired(utcNow);
+            return this._viewers.Count;
+        }
     }
 
     /// <summary>Builds read-only snapshots of active Blood Castle and Devil Square instances.</summary>
@@ -186,7 +193,7 @@ public sealed class LiveEventStreamService
             miniGame.Definition.GameLevel,
             miniGame.State.ToString(),
             miniGame.Map.Definition.Number,
-            miniGame.Map.Definition.Name ?? string.Empty,
+            miniGame.Map.Definition.Name.Value ?? string.Empty,
             participants,
             monsters);
         return ValueTask.FromResult(snapshot);

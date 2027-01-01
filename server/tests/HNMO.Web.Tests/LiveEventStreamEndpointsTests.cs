@@ -1,0 +1,58 @@
+// <copyright file="LiveEventStreamEndpointsTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Web.Tests;
+
+using System.Security.Claims;
+using HNMO.GameLogic;
+using HNMO.GameLogic.PlugIns.LiveEventStream;
+using HNMO.Web.Api;
+using Microsoft.AspNetCore.Http;
+using NUnit.Framework;
+
+/// <summary>
+/// Route tests for Row 81 (<c>GET /api/events/live</c>): 401 unauthenticated, 403 when off,
+/// and 200 when at least one server has the stream enabled.
+/// </summary>
+[TestFixture]
+public sealed class LiveEventStreamEndpointsTests
+{
+    [Test]
+    public async ValueTask Endpoint_Returns401Unauthenticated_403WhenOff_200WhenSecondServerOnAsync()
+    {
+        var serverOff = GameContextTestHelper.CreateGameContext();
+        var serverOn = GameContextTestHelper.CreateGameContext();
+        var streamService = new LiveEventStreamService();
+
+        var anonHttp = new DefaultHttpContext();
+        var r401 = await LiveEventStreamEndpoints.HandleGetLiveEventsAsync(anonHttp, null, null, [serverOff], streamService).ConfigureAwait(false);
+        var s401 = (r401 as IStatusCodeHttpResult)?.StatusCode;
+
+        var authedHttp = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity(
+                [new Claim(ClaimTypes.Name, "viewer1")],
+                authenticationType: "TestAuth")),
+        };
+
+        var r403 = await LiveEventStreamEndpoints.HandleGetLiveEventsAsync(authedHttp, null, null, [serverOff], streamService).ConfigureAwait(false);
+        var s403 = (r403 as IStatusCodeHttpResult)?.StatusCode;
+
+        serverOn.FeaturePlugIns.AddPlugIn(new LiveEventStreamPlugIn
+        {
+            Configuration = new LiveEventStreamConfiguration { Enabled = true, MaxViewers = 10 },
+        }, true);
+
+        // First server is OFF, second server is ON -> endpoint returns 200 (not 403).
+        var r200 = await LiveEventStreamEndpoints.HandleGetLiveEventsAsync(authedHttp, null, null, [serverOff, serverOn], streamService).ConfigureAwait(false);
+        var s200 = (r200 as IStatusCodeHttpResult)?.StatusCode;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(s401, Is.EqualTo(401));
+            Assert.That(s403, Is.EqualTo(403));
+            Assert.That(s200, Is.EqualTo(200));
+        });
+    }
+}

@@ -68,33 +68,28 @@ public static class LiveEventStreamEndpoints
             return Results.Json(new LiveEventErrorResponse { Error = "unavailable" }, statusCode: StatusCodes.Status503ServiceUnavailable);
         }
 
-        var config = contexts
-            .Select(c => c.FeaturePlugIns.GetPlugIn<LiveEventStreamPlugIn>()?.Configuration)
-            .FirstOrDefault(cfg => cfg is not null)
-            ?? new LiveEventStreamConfiguration();
-        if (!config.Enabled)
+        var enabledServers = contexts
+            .Select(c => (Context: c, Config: c.FeaturePlugIns.GetPlugIn<LiveEventStreamPlugIn>()?.Configuration ?? new LiveEventStreamConfiguration()))
+            .Where(pair => pair.Config.Enabled)
+            .ToList();
+        if (enabledServers.Count == 0)
         {
             return Results.Json(new LiveEventErrorResponse { Error = "disabled" }, statusCode: StatusCodes.Status403Forbidden);
         }
 
+        var maxViewers = enabledServers.Max(pair => pair.Config.MaxViewers);
         var streamService = streamServiceOverride ?? SharedStreamService;
         var now = DateTimeOffset.UtcNow;
-        if (!streamService.TryAcquireViewerSlot(viewerId, config.MaxViewers, now))
+        if (!streamService.TryAcquireViewerSlot(viewerId, maxViewers, now))
         {
             return Results.Json(
-                new LiveEventErrorResponse { Error = "viewer_limit_reached", MaxViewers = config.MaxViewers },
+                new LiveEventErrorResponse { Error = "viewer_limit_reached", MaxViewers = maxViewers },
                 statusCode: StatusCodes.Status429TooManyRequests);
         }
 
         var allEvents = new List<LiveEventSnapshot>();
-        foreach (var context in contexts)
+        foreach (var (context, serverConfig) in enabledServers)
         {
-            var serverConfig = context.FeaturePlugIns.GetPlugIn<LiveEventStreamPlugIn>()?.Configuration ?? config;
-            if (!serverConfig.Enabled)
-            {
-                continue;
-            }
-
             var events = await streamService.BuildSnapshotsAsync(context, serverConfig, type, level).ConfigureAwait(false);
             allEvents.AddRange(events);
         }
@@ -102,7 +97,7 @@ public static class LiveEventStreamEndpoints
         return Results.Json(new LiveEventStreamResponse(
             Enabled: true,
             ActiveViewers: streamService.GetActiveViewerCount(now),
-            MaxViewers: config.MaxViewers,
+            MaxViewers: maxViewers,
             Events: allEvents));
     }
 

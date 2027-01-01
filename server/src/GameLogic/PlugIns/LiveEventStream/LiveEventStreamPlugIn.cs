@@ -22,9 +22,6 @@ public sealed class LiveEventStreamPlugIn :
 {
     private static readonly LiveEventStreamConfiguration Default = new();
 
-    /// <summary>Shared viewer tracker per plug-in instance.</summary>
-    public LiveEventStreamService StreamService { get; } = new();
-
     /// <inheritdoc />
     public LiveEventStreamConfiguration? Configuration { get; set; }
 
