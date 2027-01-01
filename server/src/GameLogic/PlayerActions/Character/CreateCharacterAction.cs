@@ -8,6 +8,7 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.BannedWords;
 using HNMO.GameLogic.Views.Character;
+using HNMO.Persistence;
 
 /// <summary>
 /// Action to create a new character in the character selection screen.

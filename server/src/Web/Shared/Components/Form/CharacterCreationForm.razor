@@ -59,6 +59,8 @@ else
 
     private bool _allowReservedName;
 
+    private bool _characterInitialized;
+
     /// <summary>
     /// Gets or sets the character which is being created.
     /// </summary>
@@ -182,8 +184,12 @@ else
 
             this._freeSlot = freshFreeSlot;
             this.Character.CharacterSlot = freshFreeSlot.Value;
-            this.PersistenceContext.InitializeNewCharacter(this.Character, validCharacterClass);
-            this.InvokeCharacterCreatedPlugIns(this._gameConfiguration);
+            if (!this._characterInitialized)
+            {
+                this.PersistenceContext.InitializeNewCharacter(this.Character, validCharacterClass);
+                this.InvokeCharacterCreatedPlugIns(this._gameConfiguration);
+                this._characterInitialized = true;
+            }
             try
             {
                 await this.OnValidSubmit.InvokeAsync().ConfigureAwait(true);

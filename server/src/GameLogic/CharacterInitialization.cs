@@ -76,7 +76,7 @@ public static class CharacterInitialization
     /// <returns>The lowest free slot; or <c>null</c> when every allowed slot is used.</returns>
     public static byte? GetFreeCharacterSlot(IEnumerable<byte> usedSlots, GameConfiguration configuration)
     {
-        var maxSlots = Math.Max(0, configuration.MaximumCharactersPerAccount);
+        var maxSlots = Math.Max(0, (int)configuration.MaximumCharactersPerAccount);
         if (maxSlots <= 0)
         {
             return null;
