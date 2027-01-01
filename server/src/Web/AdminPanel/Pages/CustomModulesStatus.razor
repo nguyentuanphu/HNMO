@@ -63,6 +63,7 @@
         <button type="button"
                 class="btn btn-sm @(isSelected ? "btn-primary" : "btn-outline-secondary")"
                 data-season-key="@season.Key"
+                title="@L($"Show the modules of {season.Label}", $"Xem các module của {season.Label}")"
                 @onclick="() => this.RealmKey = season.Key">
             @season.Label
             @if (activePack is not null)
