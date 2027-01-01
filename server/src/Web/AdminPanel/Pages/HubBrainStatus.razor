@@ -139,8 +139,8 @@
                         {
                             <span>
                                 @L(
-                                    $"Active entries: {this._feedActiveEntries} | Last sync: {(this._feedLastSyncUtc?.ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture) ?? "Never")}",
-                                    $"Mục đang hoạt động: {this._feedActiveEntries} | Đồng bộ gần nhất: {(this._feedLastSyncUtc?.ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture) ?? "Chưa có")}")
+                                    $"Active entries: {this._feedActiveEntries} | Last sync: {(this._feedLastSyncUtc is { } syncUtc ? TimeZoneInfo.ConvertTime(syncUtc, this._hostTimeZone).ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) : "Never")}",
+                                    $"Mục đang hoạt động: {this._feedActiveEntries} | Đồng bộ gần nhất: {(this._feedLastSyncUtc is { } syncUtcVi ? TimeZoneInfo.ConvertTime(syncUtcVi, this._hostTimeZone).ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) : "Chưa có")}")
                             </span>
                             @if (!string.IsNullOrWhiteSpace(this._feedLastFailure))
                             {
@@ -179,7 +179,7 @@
                             <thead>
                                 <tr>
                                     <th>@L("Account", "Tài khoản")</th>
-                                    <th>@L("Time (UTC)", "Thời gian (UTC)")</th>
+                                    <th>@L("Time", "Thời gian")</th>
                                     <th>@L("Reason", "Lý do")</th>
                                 </tr>
                             </thead>
@@ -188,7 +188,7 @@
                                 {
                                     <tr>
                                         <td>@w.Username</td>
-                                        <td>@w.RecordedAtUtc.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)</td>
+                                        <td>@TimeZoneInfo.ConvertTime(w.RecordedAtUtc, this._hostTimeZone).ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)</td>
                                         <td>@L("Matched Anti-Cheat Reputation Feed (warn_only)", "Khớp Bảng tin Chống gian lận (chỉ cảnh báo)")</td>
                                     </tr>
                                 }
@@ -211,6 +211,7 @@
     private int _feedActiveEntries;
     private DateTimeOffset? _feedLastSyncUtc;
     private string? _feedLastFailure;
+    private TimeZoneInfo _hostTimeZone = TimeZoneInfo.Local;
     private bool _saved;
 
     /// <summary>Optional callback invoked when clicking Quick Diagnose.</summary>
@@ -239,6 +240,8 @@
 
     private void RefreshFeedState()
     {
+        var hostSettings = HNMO.Interfaces.HostSettingsStore.TryLoad(HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
+        this._hostTimeZone = HNMO.Interfaces.HostSettings.ResolveTimeZone(hostSettings?.TimeZoneId);
         var guard = HNMO.GameLogic.HubBrain.ReputationFeedGuard.SharedDefault;
         this._warnings = guard.GetWarnings();
         this._feedActiveEntries = guard.ActiveEntryCount;

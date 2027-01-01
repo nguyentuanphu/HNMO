@@ -207,11 +207,14 @@ public class Hub1572WiringTests
             using var ctx = new Bunit.BunitContext();
             ctx.Services.AddSingleton<HNMO.Web.Shared.Services.NavigationHistory>();
             ctx.Services.AddSingleton(store);
-            var page = ctx.Render<CustomModulesStatus>(p => p.Add(x => x.RealmKey, "s6"));
+            // Open without passing parameters, matching how a host navigates to /custom-modules-status.
+            var page = ctx.Render<CustomModulesStatus>();
             Assert.That(page.FindAll("#custom-modules-not-connected"), Is.Empty);
             Assert.That(page.Find("#open-custom-modules-studio-btn").GetAttribute("href"), Is.EqualTo("https://hnmo.au/studio/customs"));
-            Assert.That(page.Find("#custom-modules-waiting-hub").TextContent, Does.Contain("Signed Custom Modules pack loaded for 2 of 4 seasons"));
+            Assert.That(page.Find("#custom-modules-waiting-hub").TextContent, Does.Contain("Signed Custom Modules pack loaded for this season (Season 6.3)."));
             Assert.That(page.FindAll("[data-season-key]").Count, Is.EqualTo(4));
+            Assert.That(page.Markup, Does.Contain("Arena"));
+            Assert.That(page.Markup, Does.Contain("Classic 0.97d"));
             Assert.That(page.Markup, Does.Contain("Active"));
             Assert.That(page.Markup, Does.Contain("Character nameplate"));
         }

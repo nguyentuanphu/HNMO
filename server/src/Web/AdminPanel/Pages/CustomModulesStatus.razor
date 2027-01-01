@@ -2,6 +2,7 @@
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
 @using HNMO.GameLogic.CustomModules
+@using HNMO.Interfaces
 @using HNMO.Web.AdminPanel.Auth
 @using HNMO.Web.AdminPanel.Components
 @using HNMO.Web.AdminPanel.Services
@@ -43,9 +44,9 @@
     </ul>
 </PageHelp>
 
-@if (!this.HubEnabled || this.HasReferralProgress)
+@if (this.HubEnabled == false || this.HasReferralProgress)
 {
-    <ReferralProgressCard HubEnabled="@this.HubEnabled"
+    <ReferralProgressCard HubEnabled="@this.EffectiveHubEnabled"
                           StageIndex="@this.ReferralStageIndex"
                           ActiveDays="@this.ActiveDays"
                           RequiredDays="@this.RequiredDays"
@@ -54,7 +55,7 @@
                           RemainingHours="@this.RemainingHours" />
 }
 
-<div class="d-flex align-items-center gap-2 flex-wrap mb-3" id="custom-modules-season-tabs" role="group" aria-label="@L("Season", "Mùa")">
+<div class="d-flex align-items-center gap-2 flex-wrap mb-3" id="custom-modules-season-tabs" role="group" aria-label="@L("Season", "Season")">
     @foreach (var season in AllSeasons)
     {
         var activePack = this.PackStore?.GetActivePack(season.Key);
@@ -94,11 +95,11 @@
     }
 </div>
 <div class="alert alert-secondary mt-3 small" id="custom-modules-waiting-hub">
-    @if (this.LoadedSeasonCount > 0)
+    @if (this.PackStore?.GetActivePack(this.RealmKey) is not null)
     {
         @L(
-            $"Signed Custom Modules pack loaded for {this.LoadedSeasonCount} of {AllSeasons.Length} seasons (showing {this.RealmKey}).",
-            $"Đã tải gói Module Tùy chỉnh đã ký cho {this.LoadedSeasonCount}/{AllSeasons.Length} mùa (đang xem {this.RealmKey}).")
+            $"Signed Custom Modules pack loaded for this season ({this.CurrentSeasonLabel}).",
+            $"Đã tải gói Module Tùy chỉnh đã ký cho season này ({this.CurrentSeasonLabel}).")
     }
     else
     {
@@ -107,9 +108,9 @@
 </div>
 
 @code {
-    /// <summary>Gets or sets whether Hub integration is enabled.</summary>
+    /// <summary>Gets or sets whether Hub integration is enabled (when omitted, read from signed host Hub state).</summary>
     [Parameter]
-    public bool HubEnabled { get; set; }
+    public bool? HubEnabled { get; set; }
 
     /// <summary>Gets or sets the referral stage index.</summary>
     [Parameter]
@@ -135,23 +136,38 @@
     [Parameter]
     public int RemainingHours { get; set; } = 24;
 
-    /// <summary>Gets or sets the target realm key (<c>s6</c>, <c>s9</c>, <c>c097</c>, <c>c99</c>).</summary>
+    /// <summary>Gets or sets the target realm key (<see cref="HnmoSeasonInstance.SeasonSix"/>, <see cref="HnmoSeasonInstance.SeasonNine"/>, <see cref="HnmoSeasonInstance.Arena"/>, <see cref="HnmoSeasonInstance.Classic"/>).</summary>
     [Parameter]
-    public string RealmKey { get; set; } = "s6";
+    public string RealmKey { get; set; } = HnmoSeasonInstance.Current;
 
     private static readonly (string Key, string Label)[] AllSeasons =
     [
-        ("s6", "Season 6 (s6)"),
-        ("s9", "Season 9 (s9)"),
-        ("c097", "Classic 0.97d (c097)"),
-        ("c99", "Classic 0.99b (c99)"),
+        (HnmoSeasonInstance.SeasonSix, "Season 6.3"),
+        (HnmoSeasonInstance.SeasonNine, "Season 9"),
+        (HnmoSeasonInstance.Arena, "Arena"),
+        (HnmoSeasonInstance.Classic, "Classic 0.97d"),
     ];
+
+    private bool _policyHubEnabled;
+
+    private bool EffectiveHubEnabled => this.HubEnabled ?? (this._policyHubEnabled || this.PackStore?.GetActivePack(this.RealmKey) is not null);
 
     private bool HasReferralProgress => this.ReferralStageIndex > 0 || this.ActiveDays > 0 || this.UptimeHours > 0;
 
-    private int LoadedSeasonCount => AllSeasons.Count(s => this.PackStore?.GetActivePack(s.Key) is not null);
+    private string CurrentSeasonLabel => AllSeasons.FirstOrDefault(s => string.Equals(s.Key, this.RealmKey, StringComparison.OrdinalIgnoreCase)).Label ?? this.RealmKey;
 
     private CustomModulesPackStore? PackStore => this.ServiceProvider.GetService<CustomModulesPackStore>();
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        if (this.HubEnabled is null)
+        {
+            var saveDir = System.IO.Path.Combine(AppContext.BaseDirectory, "save");
+            this._policyHubEnabled = new HNMO.Integrity.SeasonAdmissionService(saveDir).GetLinkStatus().IsLinked;
+        }
+    }
 
     private string CardState(string moduleKey, string enabledDefault = "active")
     {
@@ -160,7 +176,7 @@
             return store.IsModuleActive(this.RealmKey, moduleKey) ? "active" : "locked";
         }
 
-        return this.HubEnabled ? enabledDefault : "locked";
+        return this.EffectiveHubEnabled ? enabledDefault : "locked";
     }
 
     private sealed record ModuleCard(string Route, string TitleEn, string TitleVi, string SummaryEn, string SummaryVi, string GamePlaceEn, string GamePlaceVi, string State);
