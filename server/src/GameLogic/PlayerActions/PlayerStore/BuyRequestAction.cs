@@ -278,6 +278,11 @@ public class BuyRequestAction
                                 player.Logger.LogCritical("Bought item {0} didn't fit into the inventory of {1} after the payment.", item, player.Name);
                             }
 
+                            if (botPurchase is not null)
+                            {
+                                item.EnsureSerial();
+                            }
+
                             var saveOutcome = await SaveSaleWithOutcomeAsync(purchase, item, itemContext).ConfigureAwait(false);
                             if (saveOutcome != SaleSaveOutcome.Saved)
                             {

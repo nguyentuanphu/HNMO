@@ -231,4 +231,51 @@ public class DismantleSalvageTests
         var (_, jewels) = DismantleChatCommandPlugIn.CalculateYield(item);
         Assert.That(jewels, Is.Empty);
     }
+
+    /// <summary>Verifies bot-sold item mark survives cache reset (restart) and is dropped when cleared.</summary>
+    [Test]
+    public void BotSoldItem_SurvivesCacheReset_AndClearedWhenGone()
+    {
+        var backend = new HNMO.Persistence.InMemoryHnmoPlayerStateRowBackend();
+        var def = new HNMO.Persistence.BasicModel.ItemDefinition { Group = 0, Number = 1, Name = "Short Sword", Width = 1, Height = 2 };
+        var item = new HNMO.Persistence.BasicModel.Item { Id = Guid.NewGuid(), Definition = def, Level = 9, Durability = 20 };
+
+        HNMO.GameLogic.Bots.BotStore.ResetBotSoldItemsCacheForTests();
+        HNMO.GameLogic.Bots.BotStore.MarkBotSoldItem(item, backend);
+        Assert.That(item.Serial, Is.Not.Null.And.Not.EqualTo(Guid.Empty));
+        Assert.That(backend.LoadAll(HNMO.GameLogic.Bots.BotStore.BotSoldItemsFeatureKey), Has.Count.EqualTo(1));
+
+        // Simulate server restart by clearing the in-memory cache.
+        HNMO.GameLogic.Bots.BotStore.ResetBotSoldItemsCacheForTests();
+        Assert.That(HNMO.GameLogic.Bots.BotStore.IsBotSoldItem(item, backend), Is.True);
+
+        // Simulate item gone (dismantled): row is deleted from the state store.
+        HNMO.GameLogic.Bots.BotStore.ClearBotSoldItem(item, backend);
+        HNMO.GameLogic.Bots.BotStore.ResetBotSoldItemsCacheForTests();
+        Assert.That(HNMO.GameLogic.Bots.BotStore.IsBotSoldItem(item, backend), Is.False);
+        Assert.That(backend.LoadAll(HNMO.GameLogic.Bots.BotStore.BotSoldItemsFeatureKey), Is.Empty);
+    }
+
+    /// <summary>Verifies a full Zen purse refuses dismantle before removing the item.</summary>
+    [Test]
+    public async Task FullPurse_RefusesBeforeRemovingItemAsync()
+    {
+        var gameContext = CreateContext(enabled: true);
+        AddBlessSoulChaosDefinitions(gameContext.Configuration);
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var sword = CreateSwordItem(gameContext, level: 9);
+        Assert.That(await player.Inventory!.AddItemAsync(12, sword).ConfigureAwait(false), Is.True);
+
+        player.Money = gameContext.Configuration.MaximumInventoryMoney;
+        var cmd = new DismantleChatCommandPlugIn();
+        await cmd.HandleCommandAsync(player, "/dismantle 12").ConfigureAwait(false);
+        await cmd.HandleCommandAsync(player, "/dismantle 12").ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(player.Money, Is.EqualTo(gameContext.Configuration.MaximumInventoryMoney));
+            Assert.That(player.Inventory.Items.ToList(), Has.Count.EqualTo(1));
+            Assert.That(player.Inventory.GetItem(12), Is.SameAs(sword));
+        });
+    }
 }
