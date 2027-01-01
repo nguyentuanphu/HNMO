@@ -18,7 +18,7 @@ import { loadSkillData, skillInfo } from '../game/skills.js';
 import { BaseClass, characterSheet, withServerValues, type CharacterSheet, type HeroStats, type LineSource, type ServerCharacterValues, type WornItem } from '../game/characterCalc.js';
 import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
 import { currentLanguage, localText, onLanguageChange } from '../i18n.js';
-import { measureText, panelTextPx, textScale, uiScale, fittedPanelScale, fittedDockTop } from './nativeText.js';
+import { measureText, panelTextPx, textScale, uiScale, dockedRowScale, fittedDockTop } from './nativeText.js';
 import { dockedPanelWidth, placeSeasonNineDocked, SEASON_NINE_UNIT } from './seasonNineLayout.js';
 import { refusedInArena } from './serverAnswer.js';
 
@@ -385,7 +385,7 @@ export class CharacterWindow {
     const s9Effective = placeSeasonNineDocked(this.doc, this.panel, right, totalWidth, false);
     const scale = s9Effective !== null
       ? s9Effective / unit
-      : fittedPanelScale(totalWidth, Math.max(height, shared?.height ?? 0));
+      : dockedRowScale(totalWidth, Math.max(height, shared?.height ?? 0));
     if (s9Effective === null) {
       Object.assign(this.panel.style, {
         left: `${window.innerWidth - (right + width) * scale}px`,

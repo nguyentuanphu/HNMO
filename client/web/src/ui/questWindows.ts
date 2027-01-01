@@ -26,7 +26,7 @@ import { loadTooltipData } from '../game/itemTooltip.js';
 import { divideStringByPixel, loadQuestScripts, reduceStringByPixel, setMeasureFont, type Letters } from '../game/questData.js';
 import { LEGACY_DIALOGS, type LegacyDialog } from '../game/legacyQuestDialog.generated.js';
 import { QuestLog, formatText, monsterName, type QuestEvents, type QuestHero, type RewardRow } from '../game/quests.js';
-import { fitElementLine, fittedDockTop, fittedPanelScale, panelTextPx, textScale } from './nativeText.js';
+import { fitElementLine, fittedDockTop, dockedRowScale, panelTextPx, textScale } from './nativeText.js';
 import { dockedPanelWidth, isShortLandscape, placeSeasonNineDocked, SEASON_NINE_UNIT } from './seasonNineLayout.js';
 import { isPlainKey, isTyping } from '../game/windowKeys.js';
 
@@ -78,7 +78,7 @@ class DockedDocument<M extends RmlModel & { text_px: number }> {
   smallestText = (): number => (matchMedia(SMALL_SCREEN).matches ? READABLE_PX : 0);
   /** The letters its texts are cut into lines with: larger ones than the window's size gives, on a small screen. */
   get letters(): Letters | undefined {
-    return matchMedia(SMALL_SCREEN).matches ? { px: this.model.text_px * textScale(), scale: fittedPanelScale(PANEL_WIDTH, PANEL_HEIGHT) } : undefined;
+    return matchMedia(SMALL_SCREEN).matches ? { px: this.model.text_px * textScale(), scale: dockedRowScale(PANEL_WIDTH, PANEL_HEIGHT) } : undefined;
   }
   /** A fresh document, before its first layout. */
   opened: (doc: RmlDocument) => void = () => undefined;
@@ -99,7 +99,7 @@ class DockedDocument<M extends RmlModel & { text_px: number }> {
     run = this.opening ??= (() => {
       const epoch = ++this.openEpoch;
       const p = (async () => {
-        const doc = await openDocument(this.name, this.model, { parent: this.parent, scale: fittedPanelScale(PANEL_WIDTH, PANEL_HEIGHT) });
+        const doc = await openDocument(this.name, this.model, { parent: this.parent, scale: dockedRowScale(PANEL_WIDTH, PANEL_HEIGHT) });
         if (!this.wanted || epoch !== this.openEpoch || this.doc) { doc.close(); return; }
         this.doc = doc;
         doc.host.style.zIndex = '28';
@@ -161,13 +161,13 @@ class DockedDocument<M extends RmlModel & { text_px: number }> {
       const effective = placeSeasonNineDocked(this.doc, root, right, total);
       if (effective !== null) {
         const unit = frame.canvasDp ? 1 : SEASON_NINE_UNIT;
-        const fitScale = isShortLandscape() ? 1 : fittedPanelScale(total, frame.height * unit);
+        const fitScale = isShortLandscape() ? 1 : dockedRowScale(total, frame.height * unit);
         this.model.text_px = panelTextPx(fitScale, this.doc.root);
         this.doc.update();
         return;
       }
     }
-    const scale = fittedPanelScale(total, PANEL_HEIGHT);
+    const scale = dockedRowScale(total, PANEL_HEIGHT);
     this.doc.setScale(scale);
     Object.assign(root.style, {
       left: `${window.innerWidth - (right + width) * scale}px`, top: `${fittedDockTop(PANEL_HEIGHT, scale)}px`, transform: `scale(${scale})`, transformOrigin: 'left top',

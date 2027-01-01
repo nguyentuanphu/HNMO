@@ -6,7 +6,7 @@
 import { addWebStyle, isTouchViewport, openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
 import type { Party } from '../game/party.js';
 import type { Connection } from '../net/connection.js';
-import { panelTextPx, fittedPanelScale, fittedDockTop } from './nativeText.js';
+import { panelTextPx, dockedRowScale, fittedDockTop } from './nativeText.js';
 import { dockedPanelWidth, placeSeasonNineDocked, SEASON_NINE_UNIT } from './seasonNineLayout.js';
 import type { PartyVoiceManager } from '../game/partyVoice.js';
 import { PartyVoicePanel } from './partyVoicePanel.js';
@@ -102,7 +102,7 @@ export class PartyWindow {
     // OpenningProcess(): the newest list from the server.
     this.options.connection.send('ClientToServer', 'PartyListRequest', {});
     this.refresh();
-    const doc = await openDocument('party_info', this.model, { parent: this.options.parent ?? document.body, scale: fittedPanelScale(PANEL_WIDTH, 429) });
+    const doc = await openDocument('party_info', this.model, { parent: this.options.parent ?? document.body, scale: dockedRowScale(PANEL_WIDTH, 429) });
     if (!this.wanted || epoch !== this.openEpoch || this.doc) { doc.close(); return; }
     this.doc = doc;
     doc.host.style.zIndex = '28';
@@ -179,7 +179,7 @@ export class PartyWindow {
       this.doc.update();
       return;
     }
-    const scale = fittedPanelScale(PANEL_WIDTH, 429);
+    const scale = dockedRowScale(PANEL_WIDTH, 429);
     this.doc.setScale(scale);
     Object.assign(panel.style, {
       left: `${window.innerWidth - PANEL_WIDTH * scale}px`,

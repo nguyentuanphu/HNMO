@@ -17,7 +17,7 @@ import { ItemTooltipView, type ScreenBox } from './itemTooltipView.js';
 import type { TooltipCharacter, TooltipLine } from '../game/itemTooltip.js';
 import { isHighValue, isSellingBan } from '../game/itemUse.js';
 import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
-import { nativeTextPxInBox, panelTextPx, textScale, uiScale, dockTop, fittedPanelScale, fittedDockTop, framedTop } from './nativeText.js';
+import { nativeTextPxInBox, panelTextPx, textScale, uiScale, dockTop, dockedRowScale, fittedDockTop, framedTop } from './nativeText.js';
 import { SEASON_NINE_UNIT } from './seasonNineLayout.js';
 import { isPlainKey, isTyping } from '../game/windowKeys.js';
 
@@ -358,7 +358,7 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
     if (!this.doc) return;
     const { height, unit } = this.size, frame = this.doc.seasonNine;
     const row = frame && line ? line : { top: 0, height: height * unit };
-    const scale = fittedPanelScale(totalWidth, row.height);
+    const scale = dockedRowScale(totalWidth, row.height);
     Object.assign(this.panel.style, {
       left: `${window.innerWidth - (right + this.dockedWidth) * scale}px`,
       top: `${frame ? framedTop(row.top, row.height, scale) : fittedDockTop(height, scale)}px`,
