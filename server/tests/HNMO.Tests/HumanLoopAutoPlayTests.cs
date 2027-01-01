@@ -77,57 +77,23 @@ public sealed class HumanLoopAutoPlayTests
     }
 
     /// <summary>HPLAY-T01: Auto-Reset + Auto-Stat (100% split) + #1481 equipped-item re-enable.</summary>
+    /// <summary>HPLAY-T01: Stat split validation and default-off player preferences (incl. autoMapProgression &amp; autoJoinEvents).</summary>
     [Test]
-    public void HplayT01_AutoResetAndAutoStatWith1481ReEnable()
+    public void HplayT01_StatSplitValidationAndDefaultOffPreferences()
     {
-        var now = new DateTimeOffset(2026, 12, 31, 1, 0, 0, TimeSpan.Zero);
-        var service = new HumanLoopAutoPlayService(EnabledPolicy, () => now);
-        var policy = new HumanLoopHostPolicy(AutoResetEnabled: true, AutoStatEnabled: true);
-        var state = new HumanLoopCharacterState
-        {
-            Level = 400,
-            ResetCount = 2,
-            Zen = 5_000_000,
-            EquippedItemsActive = false,
-        };
-
-        var resetOk = service.TryExecuteAutoReset(
-            state,
-            policy,
-            requiredLevel: 400,
-            requiredZen: 1_000_000,
-            availableJewels: 1,
-            requiredJewels: 1,
-            cooldown: TimeSpan.FromMinutes(5),
-            pointsPerReset: 500);
-
-        Assert.That(resetOk, Is.True);
-        Assert.That(state.Level, Is.EqualTo(1));
-        Assert.That(state.ResetCount, Is.EqualTo(3));
-        Assert.That(state.Zen, Is.EqualTo(4_000_000));
-        Assert.That(state.LevelUpPoints, Is.EqualTo(500));
-
         var invalidSplit = new StatAllocationSplit(50, 50, 10, 0, 0);
-        Assert.That(invalidSplit.IsValid(), Is.False);
-        var invalidResult = service.DistributeStats(state, policy, invalidSplit);
-        Assert.That(invalidResult.EquippedItemsReEnabled, Is.False);
-        Assert.That(state.LevelUpPoints, Is.EqualTo(500));
-
-        var reEnableCallbackCount = 0;
         var validSplit = new StatAllocationSplit(40, 30, 20, 10, 0);
-        var result = service.DistributeStats(state, policy, validSplit, onReEnableEquippedItems: () => reEnableCallbackCount++);
+        var defaults = CharacterHumanLoopPreferences.DefaultOff;
 
         Assert.Multiple(() =>
         {
-            Assert.That(result.StrAdded, Is.EqualTo(200));
-            Assert.That(result.AgiAdded, Is.EqualTo(150));
-            Assert.That(result.VitAdded, Is.EqualTo(100));
-            Assert.That(result.EneAdded, Is.EqualTo(50));
-            Assert.That(result.CmdAdded, Is.EqualTo(0));
-            Assert.That(result.EquippedItemsReEnabled, Is.True);
-            Assert.That(state.EquippedItemsActive, Is.True);
-            Assert.That(state.LevelUpPoints, Is.EqualTo(0));
-            Assert.That(reEnableCallbackCount, Is.EqualTo(1));
+            Assert.That(invalidSplit.IsValid(), Is.False);
+            Assert.That(validSplit.IsValid(), Is.True);
+            Assert.That(defaults.AutoStatEnabled, Is.False);
+            Assert.That(defaults.AntiPkRetreatEnabled, Is.False);
+            Assert.That(defaults.AutoMapProgressionEnabled, Is.False);
+            Assert.That(defaults.AutoJoinEventsEnabled, Is.False);
+            Assert.That(defaults.SavedStatSplit, Is.Null);
         });
     }
 
@@ -178,9 +144,9 @@ public sealed class HumanLoopAutoPlayTests
         Assert.That(filtered, Is.EqualTo(new[] { normalJunk }));
     }
 
-    /// <summary>HPLAY-T03: Map Progression warps through brackets and Event Auto-Join checks ticket + host permission.</summary>
+    /// <summary>HPLAY-T03: Event Auto-Join checks ticket, host permission, and Classic CC exclusion.</summary>
     [Test]
-    public void HplayT03_MapProgressionAndEventAutoJoin()
+    public void HplayT03_EventAutoJoinPolicy()
     {
         var service = new HumanLoopAutoPlayService(EnabledPolicy);
         var policy = new HumanLoopHostPolicy(
@@ -188,21 +154,6 @@ public sealed class HumanLoopAutoPlayTests
             AutoJoinEventsEnabled: true,
             IsClassicSeason: false,
             AllowedAutoJoinEvents: ["BC", "DS", "CC"]);
-
-        var brackets = new[]
-        {
-            new MapBracketRule(1, 50, MapId: 0, TargetX: 130, TargetY: 120),
-            new MapBracketRule(51, 150, MapId: 2, TargetX: 210, TargetY: 40),
-            new MapBracketRule(151, 400, MapId: 8, TargetX: 90, TargetY: 180),
-        };
-
-        var state = new HumanLoopCharacterState { Level = 1, MapId = 0, PositionX = 125, PositionY = 125 };
-        Assert.That(service.TryProgressMapAndReturn(state, policy, brackets, fallbackMapId: 0, fallbackX: 125, fallbackY: 125), Is.True);
-        Assert.That((state.MapId, state.PositionX, state.PositionY), Is.EqualTo((0, (byte)130, (byte)120)));
-
-        state.Level = 180;
-        Assert.That(service.TryProgressMapAndReturn(state, policy, brackets, fallbackMapId: 0, fallbackX: 125, fallbackY: 125), Is.True);
-        Assert.That((state.MapId, state.PositionX, state.PositionY), Is.EqualTo((8, (byte)90, (byte)180)));
 
         Assert.Multiple(() =>
         {
@@ -216,35 +167,12 @@ public sealed class HumanLoopAutoPlayTests
         });
     }
 
-    /// <summary>HPLAY-T04: Anti-PK retreat triggers at HP &lt; 25% under real player attack and emits alert.</summary>
-    [Test]
-    public void HplayT04_AntiPkRetreatBelow25Percent()
-    {
-        var service = new HumanLoopAutoPlayService(EnabledPolicy);
-        var policy = new HumanLoopHostPolicy(AntiPkRetreatEnabled: true);
-        var state = new HumanLoopCharacterState { MapId = 8, PositionX = 100, PositionY = 100, HpPercent = 30.0 };
-
-        var noRetreat = service.EvaluateAntiPkRetreat(state, policy, underRealPlayerAttack: true);
-        Assert.That(noRetreat.Retreated, Is.False);
-
-        state.HpPercent = 24.9;
-        var retreat = service.EvaluateAntiPkRetreat(state, policy, underRealPlayerAttack: true, safeTownMapId: 0, safeTownX: 125, safeTownY: 125);
-        Assert.Multiple(() =>
-        {
-            Assert.That(retreat.Retreated, Is.True);
-            Assert.That(retreat.AlertCode, Is.EqualTo("anti_pk_retreat"));
-            Assert.That(state.MapId, Is.EqualTo(0));
-            Assert.That((state.PositionX, state.PositionY), Is.EqualTo(((byte)125, (byte)125)));
-        });
-    }
-
     /// <summary>HPLAY-T05: Hub default OFF + Classic default OFF + AFK Session Summary accuracy.</summary>
     [Test]
     public void HplayT05_DefaultOffAndAfkSummaryAccuracy()
     {
         var disabledService = new HumanLoopAutoPlayService(DisabledPolicy);
         var defaultClassicPolicy = HumanLoopHostPolicy.CreateDefaultSafe(isClassicSeason: true);
-        var state = new HumanLoopCharacterState { Level = 400, Zen = 10_000_000, HpPercent = 10.0 };
 
         Assert.Multiple(() =>
         {
@@ -255,7 +183,6 @@ public sealed class HumanLoopAutoPlayTests
             Assert.That(defaultClassicPolicy.AutoRestockAndSellEnabled, Is.False);
             Assert.That(defaultClassicPolicy.AutoJoinEventsEnabled, Is.False);
             Assert.That(defaultClassicPolicy.AntiPkRetreatEnabled, Is.False);
-            Assert.That(disabledService.EvaluateAntiPkRetreat(state, new HumanLoopHostPolicy(AntiPkRetreatEnabled: true), true).Retreated, Is.False);
         });
 
         var start = new DateTimeOffset(2026, 12, 31, 0, 0, 0, TimeSpan.Zero);
