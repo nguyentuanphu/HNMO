@@ -531,77 +531,81 @@ public sealed class CharacterToolsOperations(
             .Where(q => q.Group == QuestExtensions.ClassQuestGroup
                 && q.QualifiedCharacter is { } qc
                 && lineageIds.Contains(qc.GetId())
-                && level >= q.MinimumCharacterLevel)
+                && (qc.GetId() != targetClass.GetId() || level >= q.MinimumCharacterLevel))
             .OrderBy(q => q.MinimumCharacterLevel)
             .ThenBy(q => q.Number);
 
         foreach (var quest in classQuests)
         {
+            var isPriorClassQuest = quest.QualifiedCharacter!.GetId() != targetClass.GetId();
             var questRewardGranted = false;
-            foreach (var skillReward in quest.Rewards.Where(r => r.RewardType == QuestRewardType.Skill && r.SkillReward is not null))
+            if (level >= quest.MinimumCharacterLevel)
             {
-                var skill = skillReward.SkillReward!;
-                if (!ClassicRules.IsSkillAllowed(skill.Number))
+                foreach (var skillReward in quest.Rewards.Where(r => r.RewardType == QuestRewardType.Skill && r.SkillReward is not null))
                 {
-                    continue;
-                }
-
-                if (lockedChar.LearnedSkills.Any(e => e.Skill?.Number == skill.Number))
-                {
-                    continue;
-                }
-
-                var entry = edit.CreateNew<SkillEntry>();
-                entry.Skill = skill;
-                entry.Level = 0;
-                lockedChar.LearnedSkills.Add(entry);
-                questRewardGranted = true;
-
-                var skillName = skill.Name.ToString();
-                if (!string.IsNullOrWhiteSpace(skillName))
-                {
-                    grantedEn.Add(skillName);
-                    grantedVi.Add(skillName);
-                }
-            }
-
-            // Grant GainHeroStatusQuestCompleted and its sibling +1 point/level reward only if not already completed.
-            var hasHeroStatusFlag = quest.Rewards.Any(r =>
-                r.RewardType == QuestRewardType.Attribute
-                && r.AttributeReward?.Id == Stats.GainHeroStatusQuestCompleted.Id);
-            if (hasHeroStatusFlag && ReadStat(lockedChar, Stats.GainHeroStatusQuestCompleted) < 1)
-            {
-                foreach (var attrReward in quest.Rewards.Where(r => r.RewardType == QuestRewardType.Attribute && r.AttributeReward is not null))
-                {
-                    var attrDef = attrReward.AttributeReward!;
-                    var statAttr = lockedChar.Attributes.FirstOrDefault(a => a.Definition?.Id == attrDef.Id);
-                    if (statAttr is null)
+                    var skill = skillReward.SkillReward!;
+                    if (!ClassicRules.IsSkillAllowed(skill.Number))
                     {
-                        var resolvedDef = config.Attributes.FirstOrDefault(a => a.Id == attrDef.Id) ?? attrDef;
-                        statAttr = edit.CreateNew<StatAttribute>(resolvedDef, 0f);
-                        lockedChar.Attributes.Add(statAttr);
+                        continue;
                     }
 
-                    if (attrDef.Id == Stats.GainHeroStatusQuestCompleted.Id)
+                    if (lockedChar.LearnedSkills.Any(e => e.Skill?.Number == skill.Number))
                     {
-                        statAttr.Value = Math.Max(statAttr.Value, attrReward.Value);
+                        continue;
                     }
-                    else
+
+                    var entry = edit.CreateNew<SkillEntry>();
+                    entry.Skill = skill;
+                    entry.Level = 0;
+                    lockedChar.LearnedSkills.Add(entry);
+                    questRewardGranted = true;
+
+                    var skillName = skill.Name.ToString();
+                    if (!string.IsNullOrWhiteSpace(skillName))
                     {
-                        statAttr.Value += attrReward.Value;
-                        if (attrDef.Id == Stats.PointsPerLevelUp.Id)
+                        grantedEn.Add(skillName);
+                        grantedVi.Add(skillName);
+                    }
+                }
+
+                // Grant GainHeroStatusQuestCompleted and its sibling +1 point/level reward only if not already completed.
+                var hasHeroStatusFlag = quest.Rewards.Any(r =>
+                    r.RewardType == QuestRewardType.Attribute
+                    && r.AttributeReward?.Id == Stats.GainHeroStatusQuestCompleted.Id);
+                if (hasHeroStatusFlag && ReadStat(lockedChar, Stats.GainHeroStatusQuestCompleted) < 1)
+                {
+                    foreach (var attrReward in quest.Rewards.Where(r => r.RewardType == QuestRewardType.Attribute && r.AttributeReward is not null))
+                    {
+                        var attrDef = attrReward.AttributeReward!;
+                        var statAttr = lockedChar.Attributes.FirstOrDefault(a => a.Definition?.Id == attrDef.Id);
+                        if (statAttr is null)
                         {
-                            lockedChar.LevelUpPoints += Math.Max(0, level - quest.MinimumCharacterLevel) * (int)attrReward.Value;
+                            var resolvedDef = config.Attributes.FirstOrDefault(a => a.Id == attrDef.Id) ?? attrDef;
+                            statAttr = edit.CreateNew<StatAttribute>(resolvedDef, 0f);
+                            lockedChar.Attributes.Add(statAttr);
+                        }
+
+                        if (attrDef.Id == Stats.GainHeroStatusQuestCompleted.Id)
+                        {
+                            statAttr.Value = Math.Max(statAttr.Value, attrReward.Value);
+                        }
+                        else
+                        {
+                            statAttr.Value += attrReward.Value;
+                            if (attrDef.Id == Stats.PointsPerLevelUp.Id)
+                            {
+                                lockedChar.LevelUpPoints += Math.Max(0, level - quest.MinimumCharacterLevel) * (int)attrReward.Value;
+                            }
                         }
                     }
-                }
 
-                questRewardGranted = true;
-                grantedEn.Add("Gain Hero Status (+1 point/level)");
-                grantedVi.Add("Gain Hero Status (+1 điểm/cấp)");
+                    questRewardGranted = true;
+                    grantedEn.Add("Gain Hero Status (+1 point/level)");
+                    grantedVi.Add("Gain Hero Status (+1 điểm/cấp)");
+                }
             }
 
-            if (questRewardGranted)
+            if (questRewardGranted || isPriorClassQuest)
             {
                 var questState = lockedChar.QuestStates.FirstOrDefault(s => s.Group == QuestExtensions.ClassQuestGroup);
                 if (questState is null)
