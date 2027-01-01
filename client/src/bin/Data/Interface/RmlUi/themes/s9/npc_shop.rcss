@@ -54,14 +54,16 @@
 #panel.s9-frame #frame_corner_close { filter: brightness(1.4); }
 #panel.s9-frame #title {
 	position: absolute;
-	display: block;
+	display: flex;
+	align-items: center;
+	justify-content: center;
 	left: 44px;
 	top: 35px;
 	width: 206px;
 	height: 24px;
 	overflow: hidden;
 	text-align: center;
-	font-size: 17px;
+	font-size: 16px;
 	line-height: 20px;
 	font-weight: bold;
 	font-effect: outline(1px #000000);
@@ -69,7 +71,7 @@
 	white-space: nowrap;
 	pointer-events: none;
 }
-#panel.s9-frame #title .text-fit { display: block; width: 100%; white-space: nowrap; text-align: center; }
+#panel.s9-frame #title .text-fit { display: inline-block; font-size: calc(17px * var(--root-scale, 1)); white-space: nowrap; text-align: center; }
 #panel.s9-frame #tax_rate {
 	font-size: 11px;
 	font-weight: bold;
