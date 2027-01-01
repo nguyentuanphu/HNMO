@@ -308,6 +308,11 @@ type TripStep = 'warpToTown' | 'walkToSeller' | 'talk' | 'sell' | 'buy' | 'buyMa
 
 const OPTIONAL_DEFAULT_FREE_KEYS = new Set<UltimateFeatureKey>(['stopTimer', 'alerts', 'hudBar', 'autoPickSkills']);
 
+/** Exact identity snapshot of a bag item so slow-network junk selling never hits a moved/swapped item. */
+function itemSellKey(item: Item): string {
+  return `${item.group}:${item.number}:${item.level}:${item.excellent}:${item.ancientSet}:${item.optionLevel}:${item.durability}:${(item.sockets ?? []).join(',')}`;
+}
+
 export class AutoPlayExtras {
   settings: AutoPlayExtrasSettings;
   policy: UltimateAutoPlayPolicy = defaultPolicy();
@@ -318,7 +323,11 @@ export class AutoPlayExtras {
   private startedAt = 0;
   private wasActive = false;
   private hasSavedSettings: boolean;
-  private trip: { step: TripStep; map: number; spot: { x: number; y: number }; since: number; bought: number; boughtMana: number; lastAt: number } | null = null;
+  private appliedPolicyDefaults = false;
+  private trip: {
+    step: TripStep; map: number; spot: { x: number; y: number }; since: number; bought: number; boughtMana: number; lastAt: number;
+    sellPlan?: Map<number, string>; sellSent?: Set<number>;
+  } | null = null;
   private bagFullAlerted = false;
   private wasDead = false;
   private pendingDeathReturn: { map: number; spot: { x: number; y: number }; respawnedAt: number } | null = null;
@@ -398,7 +407,8 @@ export class AutoPlayExtras {
           features: { extrasTown: extrasFallback, ...rawFeatures },
           defaults: parsed.defaults && typeof parsed.defaults === 'object' ? parsed.defaults : undefined,
         };
-        if (!this.hasSavedSettings && this.policy.defaults) {
+        if (!this.hasSavedSettings && !this.appliedPolicyDefaults && !this.trip && this.policy.defaults) {
+          this.appliedPolicyDefaults = true;
           this.settings = {
             ...defaultExtrasSettings(),
             ...this.policy.defaults,
@@ -435,8 +445,10 @@ export class AutoPlayExtras {
 
   private syncUltimateHooks(): void {
     const allowTarget = this.isFeatureAllowed('targetPriority');
+    const allowBossFocus = this.isFeatureAllowed('bossFocus');
     this.world.applyUltimateHooks?.({
       targetPriority: allowTarget ? this.settings.targetPriority : 'nearest',
+      bossFocus: allowBossFocus && this.settings.bossFocus,
       prioritizeRareDrops: allowTarget && this.settings.prioritizeRareDrops,
       onKill: () => { this.stats.kills++; },
       onRareDropPicked: () => { this.stats.rarePickups++; },
@@ -638,9 +650,30 @@ export class AutoPlayExtras {
       }
       case 'sell': {
         if (this.world.selling()) return;
-        const junk = this.world.bagItems().find(([, item]) =>
-          !this.world.isKeeper(item) && !this.world.isHealingPotion(item) && !(this.world.isManaPotion?.(item) ?? false));
-        if (junk) { if (this.due(now, 500)) this.world.sell(junk[0]); return; }
+        const bag = new Map(this.world.bagItems());
+        if (!trip.sellPlan) {
+          trip.sellPlan = new Map();
+          trip.sellSent = new Set();
+          for (const [slot, item] of bag) {
+            if (!this.world.isKeeper(item) && !this.world.isHealingPotion(item) && !(this.world.isManaPotion?.(item) ?? false)) {
+              trip.sellPlan.set(slot, itemSellKey(item));
+            }
+          }
+        }
+        const sent = trip.sellSent!;
+        for (const [slot, expectedKey] of [...trip.sellPlan.entries()]) {
+          if (sent.has(slot)) continue;
+          const item = bag.get(slot);
+          if (!item || itemSellKey(item) !== expectedKey || this.world.isKeeper(item) || this.world.isHealingPotion(item) || (this.world.isManaPotion?.(item) ?? false)) {
+            trip.sellPlan.delete(slot);
+            continue;
+          }
+          if (this.due(now, 500)) {
+            sent.add(slot);
+            this.world.sell(slot);
+          }
+          return;
+        }
         this.next('buy', now);
         return;
       }

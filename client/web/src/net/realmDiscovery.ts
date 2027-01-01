@@ -118,7 +118,7 @@ export function parseMovingData(data: unknown): number | null {
 /** The player's text for it. */
 export function movingDataText(percent: number, vi: boolean): string {
   return vi
-    ? `Máy chủ đang chuyển dữ liệu game sau bản cập nhật (${percent}%). Mọi game tạm đóng và sẽ tự mở lại khi xong.`
+    ? `Server đang chuyển dữ liệu game sau bản cập nhật (${percent}%). Mọi game tạm đóng và sẽ tự mở lại khi xong.`
     : `The server is moving its game data after an update (${percent}%). All games are closed and open again when it's done.`;
 }
 
@@ -499,18 +499,18 @@ export function realmTexts(vi: boolean): { checking: string; closed: string; ret
   const reason = (r: RealmReason | undefined): string => {
     const kind = r?.kind ?? 'network';
     switch (kind) {
-      case 'timeout': return vi ? 'Máy chủ web không trả lời kịp.' : 'The web server did not answer in time.';
+      case 'timeout': return vi ? 'Không kịp nhận phản hồi. Hãy thử lại.' : 'Timed out waiting for a reply. Please try again.';
       case 'offline': return vi ? 'Có vẻ bạn đang ngoại tuyến.' : 'You seem to be offline.';
-      case 'network': return vi ? 'Không kết nối được tới máy chủ web.' : 'Could not reach the web server.';
+      case 'network': return vi ? 'Không kết nối được. Hãy kiểm tra mạng và thử lại.' : 'Could not connect. Please check your network and try again.';
       case 'http':
         return r?.status === 404
-          ? (vi ? 'Máy chủ web này không báo thông tin mùa khác.' : 'This web server does not report the other seasons.')
-          : (vi ? 'Máy chủ web không tải được thông tin mùa khác.' : 'The web server could not load the other seasons.');
+          ? (vi ? 'Chưa có thông tin các season khác.' : 'Other seasons are not listed right now.')
+          : (vi ? 'Không tải được thông tin các season khác.' : 'Could not load the other seasons right now.');
       case 'bad-json': return vi ? 'Câu trả lời không đọc được.' : 'The answer could not be read.';
       case 'bad-schema': return vi ? 'Câu trả lời không đúng dạng mong đợi.' : 'The answer was not in the expected form.';
-      case 'bad-port': return vi ? 'Máy chủ web báo cổng không hợp lệ.' : 'The web server reported an invalid port.';
-      case 'duplicate-port': return vi ? 'Máy chủ web báo trùng cổng.' : 'The web server reported the same port twice.';
-      case 'servers': return vi ? 'Không tải được danh sách máy chủ.' : 'The server list could not be loaded.';
+      case 'bad-port': return vi ? 'Thông tin cổng kết nối không hợp lệ.' : 'Invalid connection port information.';
+      case 'duplicate-port': return vi ? 'Thông tin cổng kết nối bị trùng.' : 'Duplicate connection port information.';
+      case 'servers': return vi ? 'Không tải được danh sách.' : 'Could not load the list.';
     }
   };
   return vi

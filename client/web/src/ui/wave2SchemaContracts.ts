@@ -151,7 +151,7 @@ export function resolveAutoPlayHostPolicy(
       smartLootCategories: [],
       lockReason:
         locale === 'vi'
-          ? 'AutoPlay bị khóa TẮT trên máy chủ Classic 0.97d.'
+          ? 'AutoPlay bị khóa TẮT trên server Classic 0.97d.'
           : 'AutoPlay is locked OFF on Classic 0.97d realms.',
     };
   }
@@ -212,7 +212,7 @@ export function evaluateCrossHostVenueGate(
     disclaimer: 'display-only-cross-host-exhibition',
     label:
       locale === 'vi'
-        ? 'Đấu Trường Giao Lưu Liên Máy Chủ'
+        ? 'Đấu Trường Giao Lưu Liên Server'
         : 'Cross-Host Exhibition Arena',
   };
 }

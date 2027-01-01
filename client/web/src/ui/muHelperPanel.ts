@@ -187,9 +187,9 @@ export function buildMuHelperPanelView(input: {
   const offLevelAllowed = autoPlayAllowed && input.policy.allowOffLevel;
 
   const policyNotice = !autoPlayAllowed
-    ? (isVi ? 'AutoPlay đang khóa trên máy chủ Classic 0.97d.' : 'AutoPlay is locked OFF on Classic 0.97d.')
+    ? (isVi ? 'AutoPlay đang khóa trên server Classic 0.97d.' : 'AutoPlay is locked OFF on Classic 0.97d.')
     : !ultimateAllowed && input.activeTab === 'ultimate'
-      ? (isVi ? 'Máy chủ đã tắt Ultimate / Treo offline.' : 'Ultimate / Offline AutoPlay is disabled by host policy.')
+      ? (isVi ? 'Server đã tắt Ultimate / Treo offline.' : 'Ultimate / Offline AutoPlay is disabled by host policy.')
       : null;
 
   return {

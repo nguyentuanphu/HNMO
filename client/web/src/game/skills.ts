@@ -202,6 +202,45 @@ export function forgetServerSkillRequirements(): void {
   serverRequirements.clear();
 }
 
+/** Seven Castle Siege skills gated outside a running siege unless the host enables F5 87 (N84). */
+export const CASTLE_SIEGE_ONLY_SKILLS: ReadonlySet<number> = new Set([44, 45, 46, 57, 73, 74, 269]);
+
+/** Server -> Client subcode under group 0xF5 carrying one byte (0 = OFF, 1 = ON). */
+export const CASTLE_SIEGE_SKILL_SUBCODE = 0x87;
+
+let siegeSkillsAnywhere = false;
+
+/** True when the current server has enabled Castle Siege skills on ordinary maps via F5 87 (OFF by default). */
+export function isSiegeSkillAnywhereAllowed(): boolean {
+  return siegeSkillsAnywhere;
+}
+
+/** Updates the host switch from F5 87. */
+export function setSiegeSkillAnywhereAllowed(allowed: boolean): void {
+  siegeSkillsAnywhere = Boolean(allowed);
+}
+
+/** Resets the host switch back to OFF when leaving a server or starting a new session. */
+export function resetSiegeSkillAnywhere(): void {
+  siegeSkillsAnywhere = false;
+}
+
+/** Parses C1 [len>=5] 0xF5 0x87 <0|1>. Returns null when the packet is not F5 87. */
+export function parseSiegeSkillAnywherePacket(bytes: Uint8Array): boolean | null {
+  if (bytes.length < 5 || bytes[0] !== 0xc1 || bytes[2] !== 0xf5 || bytes[3] !== CASTLE_SIEGE_SKILL_SUBCODE) return null;
+  return bytes[4] !== 0;
+}
+
+/** Single rule for whether a skill may be used right now with respect to the Castle Siege gate. */
+export function isCastleSiegeSkillAllowed(
+  skill: number,
+  siegeBattleStarted: boolean,
+  allowedAnywhere: boolean = siegeSkillsAnywhere,
+): boolean {
+  if (!CASTLE_SIEGE_ONLY_SKILLS.has(skill)) return true;
+  return siegeBattleStarted || allowedAnywhere;
+}
+
 /** Reads the server's requirements: per skill the number and level (2 bytes), strength, agility, energy and command (4). */
 export function readServerSkillRequirements(bytes: Uint8Array): boolean {
   if (bytes.length < 5 || bytes[0] !== 0xc2 || bytes[3] !== 0xf5 || bytes[4] !== 0x7a) return false;

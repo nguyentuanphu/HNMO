@@ -8,9 +8,17 @@ namespace HNMO.Web.AdminPanel.Services;
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Net.Http;
+using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using HNMO.DataModel.Configuration;
+using HNMO.Integrity;
+using HNMO.Security.Core;
 
 /// <summary>Supported Hub Brain sync pack kinds (all <c>DEFAULT OFF</c>).</summary>
 public enum HubBrainPackKind
@@ -48,6 +56,28 @@ public sealed partial class HubBrainSyncClient
     public const int MaxBroadcastNoticeChars = 160;
     public const int RestartCountdownSeconds = 10;
 
+    public const string PresetLibraryFeatureId = "hub-brain:preset-library";
+    public const string HolidaySchedulerFeatureId = "hub-brain:holiday-scheduler";
+    public const string SmartDiagnosticsFeatureId = "hub-brain:smart-diagnostics";
+    public const string PresetPackDomain = "HNMO-PRESET-PACK-V1";
+
+    private static readonly byte[] PresetPackDomainPrefix = Encoding.UTF8.GetBytes("HNMO-PRESET-PACK-V1\n");
+
+    /// <summary>Optional SPKI Ed25519 public key PEM override for tests; production always uses pinned <see cref="SecurityKeys.Documents"/>.</summary>
+    public static string? PresetPackPublicKeyPem { get; set; }
+
+    /// <summary>Optional expected <c>keyId</c> override matching <see cref="PresetPackPublicKeyPem"/> for tests.</summary>
+    public static string? PresetPackExpectedKeyId { get; set; }
+
+    private static readonly JsonSerializerOptions HubJsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+    };
+
+    private readonly Func<EffectiveFeaturePolicyState?>? _policyProvider;
+    private readonly Func<string>? _hubBaseUrlProvider;
+    private readonly HttpClient _httpClient;
+
     private readonly Dictionary<HubBrainPackKind, bool> _enabledSwitches = new()
     {
         [HubBrainPackKind.PresetPack] = false,
@@ -55,6 +85,956 @@ public sealed partial class HubBrainSyncClient
         [HubBrainPackKind.ReputationFeed] = false,
         [HubBrainPackKind.HolidayPack] = false,
     };
+
+    /// <summary>Initializes a new instance of the <see cref="HubBrainSyncClient"/> class.</summary>
+    public HubBrainSyncClient()
+        : this(policyProvider: null, hubBaseUrlProvider: null, httpMessageHandler: null, requestTimeout: null)
+    {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="HubBrainSyncClient"/> class wired to Hub policy and endpoints.</summary>
+    public HubBrainSyncClient(
+        Func<EffectiveFeaturePolicyState?>? policyProvider,
+        Func<string>? hubBaseUrlProvider,
+        HttpMessageHandler? httpMessageHandler = null,
+        TimeSpan? requestTimeout = null)
+    {
+        this._policyProvider = policyProvider;
+        this._hubBaseUrlProvider = hubBaseUrlProvider;
+        var timeout = requestTimeout ?? TimeSpan.FromSeconds(10);
+        this._httpClient = httpMessageHandler is null
+            ? new HttpClient { Timeout = timeout }
+            : new HttpClient(httpMessageHandler, disposeHandler: false) { Timeout = timeout };
+    }
+
+    /// <summary>Result returned by Hub <c>POST /api/smart-diagnostics</c>.</summary>
+    public sealed record SmartDiagnosticHubResponse(
+        int HealthScore,
+        DateTimeOffset CheckedAtUtc,
+        IReadOnlyList<HubBrainLaunchpadService.DiagnosticFinding> Findings);
+
+    /// <summary>Preset entry returned by Hub <c>GET /api/presets</c>.</summary>
+    public sealed record HubPresetEntry(
+        string PresetId,
+        string Slug,
+        string TitleEn,
+        string TitleVi,
+        string DescriptionEn,
+        string DescriptionVi,
+        string Realm,
+        IReadOnlyDictionary<string, double> NumericPatch,
+        IReadOnlyDictionary<string, bool> BoolPatch,
+        IReadOnlyList<string> UnknownOrInvalidKeys);
+
+    /// <summary>Single setting diff shown before applying a preset.</summary>
+    public sealed record HubPresetDiffRow(string Key, string LabelEn, string LabelVi, string OldValue, string NewValue);
+
+    /// <summary>Result of validating and applying a Hub preset.</summary>
+    public sealed record HubPresetApplyResult(
+        bool Applied,
+        string Code,
+        string MessageEn,
+        string MessageVi,
+        HubPresetRollbackSnapshot? Snapshot = null);
+
+    /// <summary>Result of rolling back a previously applied Hub preset.</summary>
+    public sealed record HubPresetRollbackResult(
+        bool RolledBack,
+        IReadOnlyList<string> RestoredKeys,
+        IReadOnlyList<string> SkippedModifiedKeys,
+        string MessageEn,
+        string MessageVi);
+
+    /// <summary>Snapshot of previous and applied <see cref="GameConfiguration"/> values persisted per realm.</summary>
+    public sealed class HubPresetRollbackSnapshot
+    {
+        public string PresetSlug { get; init; } = string.Empty;
+        public string Realm { get; init; } = string.Empty;
+        public string TitleEn { get; init; } = string.Empty;
+        public string TitleVi { get; init; } = string.Empty;
+        public float? ExperienceRateOld { get; init; }
+        public float? ExperienceRateApplied { get; init; }
+        public float? MasterExperienceRateOld { get; init; }
+        public float? MasterExperienceRateApplied { get; init; }
+        public short? MaximumLevelOld { get; init; }
+        public short? MaximumLevelApplied { get; init; }
+        public short? MaximumMasterLevelOld { get; init; }
+        public short? MaximumMasterLevelApplied { get; init; }
+        public byte? ExcellentItemDropLevelDeltaOld { get; init; }
+        public byte? ExcellentItemDropLevelDeltaApplied { get; init; }
+        public byte? ExcellentDropLevelBonusOld { get; init; }
+        public byte? ExcellentDropLevelBonusApplied { get; init; }
+        public byte? AncientDropLevelBonusOld { get; init; }
+        public byte? AncientDropLevelBonusApplied { get; init; }
+        public bool? ShouldDropMoneyOld { get; init; }
+        public bool? ShouldDropMoneyApplied { get; init; }
+        public TimeSpan? ItemDropDurationOld { get; init; }
+        public TimeSpan? ItemDropDurationApplied { get; init; }
+        public TimeSpan? MoneyDropDurationOld { get; init; }
+        public TimeSpan? MoneyDropDurationApplied { get; init; }
+        public byte? MaximumItemOptionLevelDropOld { get; init; }
+        public byte? MaximumItemOptionLevelDropApplied { get; init; }
+    }
+
+    /// <summary>Returns the Hub API path for <paramref name="kind"/>, or <see langword="null"/> when no Hub endpoint exists.</summary>
+    public static string? GetHubEndpointPath(HubBrainPackKind kind) => kind switch
+    {
+        HubBrainPackKind.PresetPack => "/api/presets",
+        HubBrainPackKind.HolidayPack => "/api/seasonal-packs",
+        HubBrainPackKind.BrandPack => null,
+        HubBrainPackKind.ReputationFeed => null,
+        _ => null,
+    };
+
+    /// <summary>Refreshes <see cref="HubBrainPackKind"/> switches from verified Hub feature policy (fail-closed <c>DEFAULT OFF</c>).</summary>
+    public void RefreshSwitchesFromPolicy()
+    {
+        var policy = this._policyProvider?.Invoke();
+        this.ApplyFeaturePolicySwitch(HubBrainPackKind.PresetPack, IsHubBrainFeatureEnabled(policy, PresetLibraryFeatureId));
+        this.ApplyFeaturePolicySwitch(HubBrainPackKind.HolidayPack, IsHubBrainFeatureEnabled(policy, HolidaySchedulerFeatureId));
+        this.ApplyFeaturePolicySwitch(HubBrainPackKind.BrandPack, false);
+        this.ApplyFeaturePolicySwitch(HubBrainPackKind.ReputationFeed, false);
+    }
+
+    /// <summary>Returns whether <c>hub-brain:smart-diagnostics</c> is explicitly enabled in verified Hub policy.</summary>
+    public bool IsSmartDiagnosticsHubEnabled()
+        => IsHubBrainFeatureEnabled(this._policyProvider?.Invoke(), SmartDiagnosticsFeatureId);
+
+    /// <summary>
+    /// Submits the exact redacted diagnostic payload shown on the page to Hub <c>POST /api/smart-diagnostics</c>
+    /// when <c>hub-brain:smart-diagnostics</c> is enabled in verified Hub policy. Fail-closed otherwise.
+    /// </summary>
+    public async Task<SmartDiagnosticHubResponse?> SubmitSmartDiagnosticsAsync(
+        string redactedPayloadJson,
+        CancellationToken cancellationToken = default)
+    {
+        if (!this.IsSmartDiagnosticsHubEnabled() || string.IsNullOrWhiteSpace(redactedPayloadJson))
+        {
+            return null;
+        }
+
+        if (Encoding.UTF8.GetByteCount(redactedPayloadJson) > DiagnosticRedactor.MaxPayloadBytes)
+        {
+            return null;
+        }
+
+        if (DiagnosticRedactor.ScrubAndCap(redactedPayloadJson).RedactionCount > 0)
+        {
+            return null;
+        }
+
+        if (!this.TryBuildHubUri("/api/smart-diagnostics", out var uri))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var content = new StringContent(redactedPayloadJson, Encoding.UTF8, "application/json");
+            using var response = await this._httpClient.PostAsync(uri, content, cancellationToken).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+            var root = doc.RootElement;
+            if (!root.TryGetProperty("healthScore", out var scoreEl) || !scoreEl.TryGetInt32(out var score))
+            {
+                return null;
+            }
+
+            var checkedAt = root.TryGetProperty("checkedAtUtc", out var tsEl) && tsEl.TryGetDateTimeOffset(out var parsedTs)
+                ? parsedTs
+                : DateTimeOffset.UtcNow;
+
+            var findings = new List<HubBrainLaunchpadService.DiagnosticFinding>();
+            if (root.TryGetProperty("findings", out var findingsEl) && findingsEl.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in findingsEl.EnumerateArray())
+                {
+                    var code = item.TryGetProperty("findingCode", out var codeEl) ? codeEl.GetString() ?? string.Empty : string.Empty;
+                    var severity = item.TryGetProperty("severity", out var sevEl) ? sevEl.GetString() ?? "info" : "info";
+                    var guideId = item.TryGetProperty("videoGuideId", out var gEl) ? gEl.GetString() ?? "g01" : "g01";
+                    var summaryEn = string.Empty;
+                    var summaryVi = string.Empty;
+                    if (item.TryGetProperty("summary", out var sumEl) && sumEl.ValueKind == JsonValueKind.Object)
+                    {
+                        summaryEn = sumEl.TryGetProperty("en", out var enEl) ? enEl.GetString() ?? string.Empty : string.Empty;
+                        summaryVi = sumEl.TryGetProperty("vi", out var viEl) ? viEl.GetString() ?? string.Empty : string.Empty;
+                    }
+
+                    findings.Add(new HubBrainLaunchpadService.DiagnosticFinding
+                    {
+                        FindingCode = code,
+                        Severity = severity,
+                        SummaryEn = summaryEn,
+                        SummaryVi = summaryVi,
+                        VideoGuideId = guideId,
+                    });
+                }
+            }
+
+            return new SmartDiagnosticHubResponse(Math.Clamp(score, 0, 100), checkedAt, findings);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Fetches and parses Hub presets from <c>GET /api/presets</c> when <c>hub-brain:preset-library</c> is enabled; <see langword="null"/> on disabled/error/timeout.</summary>
+    public async Task<IReadOnlyList<HubPresetEntry>?> FetchPresetsAsync(CancellationToken cancellationToken = default)
+    {
+        if (this._policyProvider is not null)
+        {
+            this.RefreshSwitchesFromPolicy();
+        }
+
+        IReadOnlyList<HubPresetEntry>? parsed = null;
+        bool ok = await this.SyncPackAsync(
+            HubBrainPackKind.PresetPack,
+            async ct =>
+            {
+                if (!this.TryBuildHubUri("/api/presets", out var uri))
+                {
+                    return false;
+                }
+
+                try
+                {
+                    using var response = await this._httpClient.GetAsync(uri, ct).ConfigureAwait(false);
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        return false;
+                    }
+
+                    await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+                    using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct).ConfigureAwait(false);
+                    // Fail closed: require a valid signedEnvelope verified against pinned Hub key(s),
+                    // and parse ONLY signedEnvelope.payload (never the unsigned sibling `presets` field).
+                    if (!doc.RootElement.TryGetProperty("signedEnvelope", out var envEl)
+                        || !VerifySignedPresetEnvelope(envEl, PresetPackPublicKeyPem, DateTimeOffset.UtcNow, out var verifiedPayload, PresetPackExpectedKeyId))
+                    {
+                        return false;
+                    }
+
+                    parsed = ParsePresetsDocument(verifiedPayload);
+                    return true;
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch
+                {
+                    return false;
+                }
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        return ok ? parsed : null;
+    }
+
+    /// <summary>
+    /// Verifies a Hub <c>HNMO-PRESET-PACK-V1</c> Ed25519 envelope, covering <c>domain</c>, <c>keyId</c>,
+    /// <c>issuedAtUtc</c>, <c>expiresAtUtc</c>, and <c>payload</c>. Fails closed on any mismatch, unknown keyId, or expiry.
+    /// </summary>
+    public static bool VerifySignedPresetEnvelope(
+        JsonElement envelope,
+        string? overridePublicKeyPem,
+        DateTimeOffset nowUtc,
+        out JsonElement verifiedPayload,
+        string? overrideExpectedKeyId = null)
+    {
+        verifiedPayload = default;
+        if (envelope.ValueKind != JsonValueKind.Object)
+        {
+            return false;
+        }
+
+        if (!envelope.TryGetProperty("domain", out var domainEl)
+            || !string.Equals(domainEl.GetString(), PresetPackDomain, StringComparison.Ordinal)
+            || !envelope.TryGetProperty("keyId", out var keyIdEl)
+            || keyIdEl.GetString() is not { Length: > 0 } keyId
+            || !envelope.TryGetProperty("issuedAtUtc", out var issuedEl)
+            || !envelope.TryGetProperty("expiresAtUtc", out var expiresEl)
+            || !envelope.TryGetProperty("signatureBase64Url", out var sigEl)
+            || !envelope.TryGetProperty("payload", out var payloadEl)
+            || payloadEl.ValueKind != JsonValueKind.Object)
+        {
+            return false;
+        }
+
+        var issuedStr = issuedEl.GetString();
+        var expiresStr = expiresEl.GetString();
+        if (!DateTimeOffset.TryParse(issuedStr, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var issuedUtc)
+            || !DateTimeOffset.TryParse(expiresStr, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var expiresUtc)
+            || expiresUtc <= nowUtc
+            || issuedUtc > expiresUtc)
+        {
+            return false;
+        }
+
+        var sigStr = sigEl.GetString();
+        if (string.IsNullOrWhiteSpace(sigStr) || !TryDecodeBase64Url(sigStr, out var sigBytes) || sigBytes.Length != Ed25519Verifier.SignatureSize)
+        {
+            return false;
+        }
+
+        // Resolve the trusted Hub key matching envelope.keyId (pinned SecurityKeys.Documents in production).
+        byte[]? matchedKeyPem = null;
+        if (!string.IsNullOrWhiteSpace(overridePublicKeyPem))
+        {
+            if (!string.IsNullOrWhiteSpace(overrideExpectedKeyId)
+                && !string.Equals(keyId, overrideExpectedKeyId, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            matchedKeyPem = Encoding.UTF8.GetBytes(overridePublicKeyPem);
+        }
+        else
+        {
+            Span<byte> rawKey = stackalloc byte[Ed25519Verifier.PublicKeySize];
+            foreach (var docKey in SecurityKeys.Documents)
+            {
+                if (Ed25519Verifier.TryParsePemPublicKey(docKey, rawKey, out var kid)
+                    && string.Equals(kid, keyId, StringComparison.Ordinal))
+                {
+                    matchedKeyPem = docKey;
+                    break;
+                }
+            }
+        }
+
+        if (matchedKeyPem is null)
+        {
+            return false;
+        }
+
+        var relaxedOptions = new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+        var canonical = $"{{\"domain\":\"{PresetPackDomain}\",\"keyId\":{JsonSerializer.Serialize(keyId, relaxedOptions)},\"issuedAtUtc\":{JsonSerializer.Serialize(issuedStr, relaxedOptions)},\"expiresAtUtc\":{JsonSerializer.Serialize(expiresStr, relaxedOptions)},\"payload\":{payloadEl.GetRawText()}}}";
+        var canonicalBytes = Encoding.UTF8.GetBytes(canonical);
+        if (!Ed25519Verifier.VerifyDomainSeparatedPem(PresetPackDomainPrefix, canonicalBytes, sigBytes, matchedKeyPem))
+        {
+            return false;
+        }
+
+        verifiedPayload = payloadEl;
+        return true;
+    }
+
+    /// <summary>Convenience overload for verifying an envelope without reading out the payload.</summary>
+    public static bool VerifySignedPresetEnvelope(JsonElement envelope, string? overridePublicKeyPem, DateTimeOffset nowUtc)
+        => VerifySignedPresetEnvelope(envelope, overridePublicKeyPem, nowUtc, out _, overrideExpectedKeyId: null);
+
+    private static bool TryDecodeBase64Url(string input, out byte[] bytes)
+    {
+        try
+        {
+            var s = input.Replace('-', '+').Replace('_', '/');
+            s = (s.Length % 4) switch
+            {
+                2 => s + "==",
+                3 => s + "=",
+                _ => s,
+            };
+            bytes = Convert.FromBase64String(s);
+            return true;
+        }
+        catch (FormatException)
+        {
+            bytes = [];
+            return false;
+        }
+    }
+
+    /// <summary>Normalizes a season identifier (<c>s6</c>/<c>s6.3</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>); returns empty for unknown.</summary>
+    public static string NormalizeRealmKey(string? realm)
+    {
+        var trimmed = (realm ?? string.Empty).Trim().ToLowerInvariant();
+        return trimmed switch
+        {
+            "s6" or "s6.3" or "season6" or "season6.3" => "s6.3",
+            "s9" or "season9" => "s9",
+            "arena" => "arena",
+            "classic" => "classic",
+            _ => string.Empty,
+        };
+    }
+
+    /// <summary>Returns plain-word EN/VI display names for a preset setting key.</summary>
+    public static (string En, string Vi) GetSettingDisplayName(string key) => key switch
+    {
+        "rates.exp_multiplier" => ("Experience rate", "Tỷ lệ kinh nghiệm (EXP)"),
+        "rates.master_exp_multiplier" => ("Master experience rate", "Tỷ lệ kinh nghiệm Master"),
+        "rates.maximum_level" => ("Maximum level", "Cấp tối đa"),
+        "rates.maximum_master_level" => ("Maximum master level", "Cấp Master tối đa"),
+        "drops.excellent_item_drop_level_delta" => ("Excellent drop level gap", "Chênh lệch cấp rơi đồ Hoàn Hảo"),
+        "drops.excellent_drop_level_bonus" => ("Excellent level bonus", "Cấp cộng đồ Hoàn Hảo"),
+        "drops.ancient_drop_level_bonus" => ("Ancient level bonus", "Cấp cộng đồ Thần"),
+        "drops.should_drop_money" => ("Drop Zen", "Rơi Zen"),
+        "drops.item_drop_duration_seconds" => ("Item ground duration (s)", "Thời gian vật phẩm trên đất (giây)"),
+        "drops.money_drop_duration_seconds" => ("Zen ground duration (s)", "Thời gian Zen trên đất (giây)"),
+        "drops.maximum_item_option_level_drop" => ("Max item option level", "Cấp dòng tối đa khi rơi"),
+        _ => (key, key),
+    };
+
+    /// <summary>Builds a side-by-side preview of old and new values before applying <paramref name="preset"/>.</summary>
+    public static IReadOnlyList<HubPresetDiffRow> PreviewPresetDiff(GameConfiguration config, HubPresetEntry preset)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        ArgumentNullException.ThrowIfNull(preset);
+
+        var rows = new List<HubPresetDiffRow>();
+        void AddRow(string key, string oldVal, string newVal)
+        {
+            var (en, vi) = GetSettingDisplayName(key);
+            rows.Add(new(key, en, vi, oldVal, newVal));
+        }
+
+        if (preset.NumericPatch.TryGetValue("rates.exp_multiplier", out var exp))
+            AddRow("rates.exp_multiplier", config.ExperienceRate.ToString(CultureInfo.InvariantCulture), exp.ToString(CultureInfo.InvariantCulture));
+        if (preset.NumericPatch.TryGetValue("rates.master_exp_multiplier", out var mexp))
+            AddRow("rates.master_exp_multiplier", config.MasterExperienceRate.ToString(CultureInfo.InvariantCulture), mexp.ToString(CultureInfo.InvariantCulture));
+        if (preset.NumericPatch.TryGetValue("rates.maximum_level", out var maxLvl))
+            AddRow("rates.maximum_level", config.MaximumLevel.ToString(CultureInfo.InvariantCulture), maxLvl.ToString(CultureInfo.InvariantCulture));
+        if (preset.NumericPatch.TryGetValue("rates.maximum_master_level", out var maxMaster))
+            AddRow("rates.maximum_master_level", config.MaximumMasterLevel.ToString(CultureInfo.InvariantCulture), maxMaster.ToString(CultureInfo.InvariantCulture));
+        if (preset.NumericPatch.TryGetValue("drops.excellent_item_drop_level_delta", out var excDelta))
+            AddRow("drops.excellent_item_drop_level_delta", config.ExcellentItemDropLevelDelta.ToString(CultureInfo.InvariantCulture), excDelta.ToString(CultureInfo.InvariantCulture));
+        if (preset.NumericPatch.TryGetValue("drops.excellent_drop_level_bonus", out var excBonus))
+            AddRow("drops.excellent_drop_level_bonus", config.ExcellentDropLevelBonus.ToString(CultureInfo.InvariantCulture), excBonus.ToString(CultureInfo.InvariantCulture));
+        if (preset.NumericPatch.TryGetValue("drops.ancient_drop_level_bonus", out var ancBonus))
+            AddRow("drops.ancient_drop_level_bonus", config.AncientDropLevelBonus.ToString(CultureInfo.InvariantCulture), ancBonus.ToString(CultureInfo.InvariantCulture));
+        if (preset.BoolPatch.TryGetValue("drops.should_drop_money", out var dropMoney))
+            AddRow("drops.should_drop_money", config.ShouldDropMoney.ToString(), dropMoney.ToString());
+        if (preset.NumericPatch.TryGetValue("drops.item_drop_duration_seconds", out var itemDur))
+            AddRow("drops.item_drop_duration_seconds", ((int)config.ItemDropDuration.TotalSeconds).ToString(CultureInfo.InvariantCulture), itemDur.ToString(CultureInfo.InvariantCulture));
+        if (preset.NumericPatch.TryGetValue("drops.money_drop_duration_seconds", out var moneyDur))
+            AddRow("drops.money_drop_duration_seconds", ((int)config.MoneyDropDuration.TotalSeconds).ToString(CultureInfo.InvariantCulture), moneyDur.ToString(CultureInfo.InvariantCulture));
+        if (preset.NumericPatch.TryGetValue("drops.maximum_item_option_level_drop", out var maxOpt))
+            AddRow("drops.maximum_item_option_level_drop", config.MaximumItemOptionLevelDrop.ToString(CultureInfo.InvariantCulture), maxOpt.ToString(CultureInfo.InvariantCulture));
+        return rows;
+    }
+
+    /// <summary>Validates season, keys, and strict bounds before mutating <paramref name="config"/>; refuses the whole preset on any violation.</summary>
+    public static HubPresetApplyResult ValidateAndApplyPresetToConfiguration(
+        GameConfiguration config,
+        HubPresetEntry preset,
+        string expectedRealm)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        ArgumentNullException.ThrowIfNull(preset);
+
+        var normalizedExpected = NormalizeRealmKey(expectedRealm);
+        var normalizedPresetRealm = NormalizeRealmKey(preset.Realm);
+        if (string.IsNullOrEmpty(normalizedExpected) || !string.Equals(normalizedExpected, normalizedPresetRealm, StringComparison.Ordinal))
+        {
+            return new HubPresetApplyResult(
+                false,
+                "season_mismatch",
+                $"Preset '{preset.Slug}' is for season '{preset.Realm}', not this server's season '{expectedRealm}'.",
+                $"Preset '{preset.Slug}' dành cho season '{preset.Realm}', không khớp season '{expectedRealm}' của server này.");
+        }
+
+        if (preset.UnknownOrInvalidKeys.Count > 0)
+        {
+            var bad = string.Join(", ", preset.UnknownOrInvalidKeys);
+            return new HubPresetApplyResult(
+                false,
+                "unknown_or_invalid_key",
+                $"Preset '{preset.Slug}' contains unsupported or invalid setting keys: {bad}.",
+                $"Preset '{preset.Slug}' chứa khóa cài đặt không hợp lệ hoặc chưa được hỗ trợ: {bad}.");
+        }
+
+        // Validate every single key strictly against normal settings bounds before mutating anything.
+        if (!ValidatePresetBounds(preset, out var invalidKey))
+        {
+            return new HubPresetApplyResult(
+                false,
+                "out_of_range",
+                $"Preset '{preset.Slug}' has an out-of-range value for '{invalidKey}'.",
+                $"Preset '{preset.Slug}' có giá trị vượt giới hạn cho phép ở '{invalidKey}'.");
+        }
+
+        float? expOld = null, expApplied = null;
+        float? mexpOld = null, mexpApplied = null;
+        short? maxLvlOld = null, maxLvlApplied = null;
+        short? maxMasterOld = null, maxMasterApplied = null;
+        byte? excDeltaOld = null, excDeltaApplied = null;
+        byte? excBonusOld = null, excBonusApplied = null;
+        byte? ancBonusOld = null, ancBonusApplied = null;
+        bool? dropMoneyOld = null, dropMoneyApplied = null;
+        TimeSpan? itemDurOld = null, itemDurApplied = null;
+        TimeSpan? moneyDurOld = null, moneyDurApplied = null;
+        byte? maxOptOld = null, maxOptApplied = null;
+
+        if (preset.NumericPatch.TryGetValue("rates.exp_multiplier", out var exp))
+        {
+            expOld = config.ExperienceRate;
+            expApplied = (float)exp;
+            config.ExperienceRate = expApplied.Value;
+        }
+
+        if (preset.NumericPatch.TryGetValue("rates.master_exp_multiplier", out var mexp))
+        {
+            mexpOld = config.MasterExperienceRate;
+            mexpApplied = (float)mexp;
+            config.MasterExperienceRate = mexpApplied.Value;
+        }
+
+        if (preset.NumericPatch.TryGetValue("rates.maximum_level", out var maxLvl))
+        {
+            maxLvlOld = config.MaximumLevel;
+            maxLvlApplied = (short)Math.Round(maxLvl);
+            config.MaximumLevel = maxLvlApplied.Value;
+        }
+
+        if (preset.NumericPatch.TryGetValue("rates.maximum_master_level", out var maxMaster))
+        {
+            maxMasterOld = config.MaximumMasterLevel;
+            maxMasterApplied = (short)Math.Round(maxMaster);
+            config.MaximumMasterLevel = maxMasterApplied.Value;
+        }
+
+        if (preset.NumericPatch.TryGetValue("drops.excellent_item_drop_level_delta", out var excDelta))
+        {
+            excDeltaOld = config.ExcellentItemDropLevelDelta;
+            excDeltaApplied = (byte)Math.Round(excDelta);
+            config.ExcellentItemDropLevelDelta = excDeltaApplied.Value;
+        }
+
+        if (preset.NumericPatch.TryGetValue("drops.excellent_drop_level_bonus", out var excBonus))
+        {
+            excBonusOld = config.ExcellentDropLevelBonus;
+            excBonusApplied = (byte)Math.Round(excBonus);
+            config.ExcellentDropLevelBonus = excBonusApplied.Value;
+        }
+
+        if (preset.NumericPatch.TryGetValue("drops.ancient_drop_level_bonus", out var ancBonus))
+        {
+            ancBonusOld = config.AncientDropLevelBonus;
+            ancBonusApplied = (byte)Math.Round(ancBonus);
+            config.AncientDropLevelBonus = ancBonusApplied.Value;
+        }
+
+        if (preset.BoolPatch.TryGetValue("drops.should_drop_money", out var dropMoney))
+        {
+            dropMoneyOld = config.ShouldDropMoney;
+            dropMoneyApplied = dropMoney;
+            config.ShouldDropMoney = dropMoneyApplied.Value;
+        }
+
+        if (preset.NumericPatch.TryGetValue("drops.item_drop_duration_seconds", out var itemDur))
+        {
+            itemDurOld = config.ItemDropDuration;
+            itemDurApplied = TimeSpan.FromSeconds(Math.Round(itemDur));
+            config.ItemDropDuration = itemDurApplied.Value;
+        }
+
+        if (preset.NumericPatch.TryGetValue("drops.money_drop_duration_seconds", out var moneyDur))
+        {
+            moneyDurOld = config.MoneyDropDuration;
+            moneyDurApplied = TimeSpan.FromSeconds(Math.Round(moneyDur));
+            config.MoneyDropDuration = moneyDurApplied.Value;
+        }
+
+        if (preset.NumericPatch.TryGetValue("drops.maximum_item_option_level_drop", out var maxOpt))
+        {
+            maxOptOld = config.MaximumItemOptionLevelDrop;
+            maxOptApplied = (byte)Math.Round(maxOpt);
+            config.MaximumItemOptionLevelDrop = maxOptApplied.Value;
+        }
+
+        var snapshot = new HubPresetRollbackSnapshot
+        {
+            PresetSlug = preset.Slug,
+            Realm = normalizedExpected,
+            TitleEn = preset.TitleEn,
+            TitleVi = preset.TitleVi,
+            ExperienceRateOld = expOld,
+            ExperienceRateApplied = expApplied,
+            MasterExperienceRateOld = mexpOld,
+            MasterExperienceRateApplied = mexpApplied,
+            MaximumLevelOld = maxLvlOld,
+            MaximumLevelApplied = maxLvlApplied,
+            MaximumMasterLevelOld = maxMasterOld,
+            MaximumMasterLevelApplied = maxMasterApplied,
+            ExcellentItemDropLevelDeltaOld = excDeltaOld,
+            ExcellentItemDropLevelDeltaApplied = excDeltaApplied,
+            ExcellentDropLevelBonusOld = excBonusOld,
+            ExcellentDropLevelBonusApplied = excBonusApplied,
+            AncientDropLevelBonusOld = ancBonusOld,
+            AncientDropLevelBonusApplied = ancBonusApplied,
+            ShouldDropMoneyOld = dropMoneyOld,
+            ShouldDropMoneyApplied = dropMoneyApplied,
+            ItemDropDurationOld = itemDurOld,
+            ItemDropDurationApplied = itemDurApplied,
+            MoneyDropDurationOld = moneyDurOld,
+            MoneyDropDurationApplied = moneyDurApplied,
+            MaximumItemOptionLevelDropOld = maxOptOld,
+            MaximumItemOptionLevelDropApplied = maxOptApplied,
+        };
+
+        return new HubPresetApplyResult(
+            true,
+            "applied",
+            $"Applied preset '{preset.TitleEn}'. Changes take effect immediately without a server restart; you can go back to restore your previous settings.",
+            $"Đã áp dụng preset '{preset.TitleVi}'. Thay đổi có hiệu lực ngay lập tức không cần khởi động lại server; bạn có thể bấm Quay lại để khôi phục cài đặt cũ.",
+            snapshot);
+    }
+
+    /// <summary>
+    /// Merges <paramref name="next"/> into <paramref name="existing"/> when multiple presets are applied
+    /// sequentially, preserving the earliest <c>Old</c> values and updating <c>Applied</c> to the latest values.
+    /// </summary>
+    public static HubPresetRollbackSnapshot MergeRollbackSnapshots(
+        HubPresetRollbackSnapshot? existing,
+        HubPresetRollbackSnapshot next)
+    {
+        ArgumentNullException.ThrowIfNull(next);
+        if (existing is null)
+        {
+            return next;
+        }
+
+        return new HubPresetRollbackSnapshot
+        {
+            PresetSlug = next.PresetSlug,
+            Realm = next.Realm,
+            TitleEn = next.TitleEn,
+            TitleVi = next.TitleVi,
+            ExperienceRateOld = existing.ExperienceRateOld ?? next.ExperienceRateOld,
+            ExperienceRateApplied = next.ExperienceRateApplied ?? existing.ExperienceRateApplied,
+            MasterExperienceRateOld = existing.MasterExperienceRateOld ?? next.MasterExperienceRateOld,
+            MasterExperienceRateApplied = next.MasterExperienceRateApplied ?? existing.MasterExperienceRateApplied,
+            MaximumLevelOld = existing.MaximumLevelOld ?? next.MaximumLevelOld,
+            MaximumLevelApplied = next.MaximumLevelApplied ?? existing.MaximumLevelApplied,
+            MaximumMasterLevelOld = existing.MaximumMasterLevelOld ?? next.MaximumMasterLevelOld,
+            MaximumMasterLevelApplied = next.MaximumMasterLevelApplied ?? existing.MaximumMasterLevelApplied,
+            ExcellentItemDropLevelDeltaOld = existing.ExcellentItemDropLevelDeltaOld ?? next.ExcellentItemDropLevelDeltaOld,
+            ExcellentItemDropLevelDeltaApplied = next.ExcellentItemDropLevelDeltaApplied ?? existing.ExcellentItemDropLevelDeltaApplied,
+            ExcellentDropLevelBonusOld = existing.ExcellentDropLevelBonusOld ?? next.ExcellentDropLevelBonusOld,
+            ExcellentDropLevelBonusApplied = next.ExcellentDropLevelBonusApplied ?? existing.ExcellentDropLevelBonusApplied,
+            AncientDropLevelBonusOld = existing.AncientDropLevelBonusOld ?? next.AncientDropLevelBonusOld,
+            AncientDropLevelBonusApplied = next.AncientDropLevelBonusApplied ?? existing.AncientDropLevelBonusApplied,
+            ShouldDropMoneyOld = existing.ShouldDropMoneyOld ?? next.ShouldDropMoneyOld,
+            ShouldDropMoneyApplied = next.ShouldDropMoneyApplied ?? existing.ShouldDropMoneyApplied,
+            ItemDropDurationOld = existing.ItemDropDurationOld ?? next.ItemDropDurationOld,
+            ItemDropDurationApplied = next.ItemDropDurationApplied ?? existing.ItemDropDurationApplied,
+            MoneyDropDurationOld = existing.MoneyDropDurationOld ?? next.MoneyDropDurationOld,
+            MoneyDropDurationApplied = next.MoneyDropDurationApplied ?? existing.MoneyDropDurationApplied,
+            MaximumItemOptionLevelDropOld = existing.MaximumItemOptionLevelDropOld ?? next.MaximumItemOptionLevelDropOld,
+            MaximumItemOptionLevelDropApplied = next.MaximumItemOptionLevelDropApplied ?? existing.MaximumItemOptionLevelDropApplied,
+        };
+    }
+
+    /// <summary>
+    /// Restores untouched fields from <paramref name="snapshot"/> without silently overwriting
+    /// any setting that the host modified manually after applying the preset.
+    /// </summary>
+    public static HubPresetRollbackResult RollbackPresetOnConfiguration(GameConfiguration config, HubPresetRollbackSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        ArgumentNullException.ThrowIfNull(snapshot);
+
+        var restored = new List<string>();
+        var skipped = new List<string>();
+
+        if (snapshot.ExperienceRateOld is { } expOld && snapshot.ExperienceRateApplied is { } expApp)
+        {
+            if (Math.Abs(config.ExperienceRate - expApp) < 0.0001f) { config.ExperienceRate = expOld; restored.Add("rates.exp_multiplier"); }
+            else { skipped.Add("rates.exp_multiplier"); }
+        }
+
+        if (snapshot.MasterExperienceRateOld is { } mexpOld && snapshot.MasterExperienceRateApplied is { } mexpApp)
+        {
+            if (Math.Abs(config.MasterExperienceRate - mexpApp) < 0.0001f) { config.MasterExperienceRate = mexpOld; restored.Add("rates.master_exp_multiplier"); }
+            else { skipped.Add("rates.master_exp_multiplier"); }
+        }
+
+        if (snapshot.MaximumLevelOld is { } maxLvlOld && snapshot.MaximumLevelApplied is { } maxLvlApp)
+        {
+            if (config.MaximumLevel == maxLvlApp) { config.MaximumLevel = maxLvlOld; restored.Add("rates.maximum_level"); }
+            else { skipped.Add("rates.maximum_level"); }
+        }
+
+        if (snapshot.MaximumMasterLevelOld is { } maxMasterOld && snapshot.MaximumMasterLevelApplied is { } maxMasterApp)
+        {
+            if (config.MaximumMasterLevel == maxMasterApp) { config.MaximumMasterLevel = maxMasterOld; restored.Add("rates.maximum_master_level"); }
+            else { skipped.Add("rates.maximum_master_level"); }
+        }
+
+        if (snapshot.ExcellentItemDropLevelDeltaOld is { } excDeltaOld && snapshot.ExcellentItemDropLevelDeltaApplied is { } excDeltaApp)
+        {
+            if (config.ExcellentItemDropLevelDelta == excDeltaApp) { config.ExcellentItemDropLevelDelta = excDeltaOld; restored.Add("drops.excellent_item_drop_level_delta"); }
+            else { skipped.Add("drops.excellent_item_drop_level_delta"); }
+        }
+
+        if (snapshot.ExcellentDropLevelBonusOld is { } excBonusOld && snapshot.ExcellentDropLevelBonusApplied is { } excBonusApp)
+        {
+            if (config.ExcellentDropLevelBonus == excBonusApp) { config.ExcellentDropLevelBonus = excBonusOld; restored.Add("drops.excellent_drop_level_bonus"); }
+            else { skipped.Add("drops.excellent_drop_level_bonus"); }
+        }
+
+        if (snapshot.AncientDropLevelBonusOld is { } ancBonusOld && snapshot.AncientDropLevelBonusApplied is { } ancBonusApp)
+        {
+            if (config.AncientDropLevelBonus == ancBonusApp) { config.AncientDropLevelBonus = ancBonusOld; restored.Add("drops.ancient_drop_level_bonus"); }
+            else { skipped.Add("drops.ancient_drop_level_bonus"); }
+        }
+
+        if (snapshot.ShouldDropMoneyOld is { } dropMoneyOld && snapshot.ShouldDropMoneyApplied is { } dropMoneyApp)
+        {
+            if (config.ShouldDropMoney == dropMoneyApp) { config.ShouldDropMoney = dropMoneyOld; restored.Add("drops.should_drop_money"); }
+            else { skipped.Add("drops.should_drop_money"); }
+        }
+
+        if (snapshot.ItemDropDurationOld is { } itemDurOld && snapshot.ItemDropDurationApplied is { } itemDurApp)
+        {
+            if (config.ItemDropDuration == itemDurApp) { config.ItemDropDuration = itemDurOld; restored.Add("drops.item_drop_duration_seconds"); }
+            else { skipped.Add("drops.item_drop_duration_seconds"); }
+        }
+
+        if (snapshot.MoneyDropDurationOld is { } moneyDurOld && snapshot.MoneyDropDurationApplied is { } moneyDurApp)
+        {
+            if (config.MoneyDropDuration == moneyDurApp) { config.MoneyDropDuration = moneyDurOld; restored.Add("drops.money_drop_duration_seconds"); }
+            else { skipped.Add("drops.money_drop_duration_seconds"); }
+        }
+
+        if (snapshot.MaximumItemOptionLevelDropOld is { } maxOptOld && snapshot.MaximumItemOptionLevelDropApplied is { } maxOptApp)
+        {
+            if (config.MaximumItemOptionLevelDrop == maxOptApp) { config.MaximumItemOptionLevelDrop = maxOptOld; restored.Add("drops.maximum_item_option_level_drop"); }
+            else { skipped.Add("drops.maximum_item_option_level_drop"); }
+        }
+
+        if (skipped.Count > 0)
+        {
+            var skippedEn = string.Join(", ", skipped.Select(k => GetSettingDisplayName(k).En));
+            var skippedVi = string.Join(", ", skipped.Select(k => GetSettingDisplayName(k).Vi));
+            return new HubPresetRollbackResult(
+                restored.Count > 0,
+                restored,
+                skipped,
+                $"Kept manually edited settings ({skippedEn}) without overwriting them; restored {restored.Count} unchanged setting(s) immediately (no restart needed).",
+                $"Đã giữ nguyên các mục bạn tự chỉnh sau khi áp dụng ({skippedVi}) và khôi phục ngay {restored.Count} mục còn lại (không cần khởi động lại).");
+        }
+
+        return new HubPresetRollbackResult(
+            true,
+            restored,
+            skipped,
+            "Restored previous settings. Changes take effect immediately without a server restart.",
+            "Đã khôi phục cài đặt cũ. Thay đổi có hiệu lực ngay lập tức, không cần khởi động lại server.");
+    }
+
+    public static string GetRollbackFilePath(string directoryPath, string realmKey)
+        => Path.Combine(directoryPath, $"hub-preset-rollback-{NormalizeRealmKey(realmKey)}.json");
+
+    public static void SaveRollbackSnapshot(string directoryPath, HubPresetRollbackSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        Directory.CreateDirectory(directoryPath);
+        var path = GetRollbackFilePath(directoryPath, snapshot.Realm);
+        var tempPath = $"{path}.tmp";
+        File.WriteAllText(tempPath, JsonSerializer.Serialize(snapshot));
+        File.Move(tempPath, path, overwrite: true);
+    }
+
+    public static HubPresetRollbackSnapshot? LoadRollbackSnapshot(string directoryPath, string realmKey)
+    {
+        var path = GetRollbackFilePath(directoryPath, realmKey);
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<HubPresetRollbackSnapshot>(File.ReadAllText(path));
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public static void DeleteRollbackSnapshot(string directoryPath, string realmKey)
+    {
+        var path = GetRollbackFilePath(directoryPath, realmKey);
+        if (File.Exists(path))
+        {
+            File.Delete(path);
+        }
+    }
+
+    private static bool ValidatePresetBounds(HubPresetEntry preset, out string invalidKey)
+    {
+        foreach (var (key, val) in preset.NumericPatch)
+        {
+            bool valid = key switch
+            {
+                "rates.exp_multiplier" => !double.IsNaN(val) && val >= 0.1 && val <= 10000.0,
+                "rates.master_exp_multiplier" => !double.IsNaN(val) && val >= 0.1 && val <= 10000.0,
+                "rates.maximum_level" => IsWholeNumberInRange(val, 1, 400),
+                "rates.maximum_master_level" => IsWholeNumberInRange(val, 0, 400),
+                "drops.excellent_item_drop_level_delta" => IsWholeNumberInRange(val, 0, 100),
+                "drops.excellent_drop_level_bonus" => IsWholeNumberInRange(val, 0, 200),
+                "drops.ancient_drop_level_bonus" => IsWholeNumberInRange(val, 0, 200),
+                "drops.item_drop_duration_seconds" => IsWholeNumberInRange(val, 5, 600),
+                "drops.money_drop_duration_seconds" => IsWholeNumberInRange(val, 5, 600),
+                "drops.maximum_item_option_level_drop" => IsWholeNumberInRange(val, 0, 7),
+                _ => false,
+            };
+
+            if (!valid)
+            {
+                invalidKey = key;
+                return false;
+            }
+        }
+
+        foreach (var key in preset.BoolPatch.Keys)
+        {
+            if (key != "drops.should_drop_money")
+            {
+                invalidKey = key;
+                return false;
+            }
+        }
+
+        invalidKey = string.Empty;
+        return true;
+    }
+
+    private static bool IsWholeNumberInRange(double value, int min, int max)
+        => !double.IsNaN(value) && !double.IsInfinity(value) && Math.Abs(value - Math.Round(value)) < 0.0001 && value >= min && value <= max;
+
+    private static IReadOnlyList<HubPresetEntry> ParsePresetsDocument(JsonElement root)
+    {
+        var list = new List<HubPresetEntry>();
+        if (!root.TryGetProperty("presets", out var presetsEl) || presetsEl.ValueKind != JsonValueKind.Array)
+        {
+            return list;
+        }
+
+        foreach (var item in presetsEl.EnumerateArray())
+        {
+            var presetId = item.TryGetProperty("presetId", out var idEl) ? idEl.GetString() ?? string.Empty : string.Empty;
+            var slug = item.TryGetProperty("slug", out var slugEl) ? slugEl.GetString() ?? string.Empty : string.Empty;
+            var realm = item.TryGetProperty("realm", out var realmEl) ? realmEl.GetString() ?? string.Empty : string.Empty;
+            if (string.IsNullOrWhiteSpace(slug))
+            {
+                continue;
+            }
+
+            var (titleEn, titleVi) = ReadLocalized(item, "title", slug);
+            var (descEn, descVi) = ReadLocalized(item, "description", string.Empty);
+
+            var numericPatch = new Dictionary<string, double>(StringComparer.Ordinal);
+            var boolPatch = new Dictionary<string, bool>(StringComparer.Ordinal);
+            var unknownOrInvalid = new List<string>();
+            if (item.TryGetProperty("settingsPatch", out var patchEl) && patchEl.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var prop in patchEl.EnumerateObject())
+                {
+                    if (prop.Name == "drops.should_drop_money")
+                    {
+                        if (prop.Value.ValueKind == JsonValueKind.True || prop.Value.ValueKind == JsonValueKind.False)
+                        {
+                            boolPatch[prop.Name] = prop.Value.GetBoolean();
+                        }
+                        else
+                        {
+                            unknownOrInvalid.Add(prop.Name);
+                        }
+                    }
+                    else if (IsKnownNumericPresetKey(prop.Name))
+                    {
+                        if (prop.Value.ValueKind == JsonValueKind.Number && prop.Value.TryGetDouble(out var num))
+                        {
+                            numericPatch[prop.Name] = num;
+                        }
+                        else
+                        {
+                            unknownOrInvalid.Add(prop.Name);
+                        }
+                    }
+                    else
+                    {
+                        unknownOrInvalid.Add(prop.Name);
+                    }
+                }
+            }
+
+            list.Add(new HubPresetEntry(presetId, slug, titleEn, titleVi, descEn, descVi, realm, numericPatch, boolPatch, unknownOrInvalid));
+        }
+
+        return list;
+    }
+
+    private static bool IsKnownNumericPresetKey(string key) => key is
+        "rates.exp_multiplier"
+        or "rates.master_exp_multiplier"
+        or "rates.maximum_level"
+        or "rates.maximum_master_level"
+        or "drops.excellent_item_drop_level_delta"
+        or "drops.excellent_drop_level_bonus"
+        or "drops.ancient_drop_level_bonus"
+        or "drops.item_drop_duration_seconds"
+        or "drops.money_drop_duration_seconds"
+        or "drops.maximum_item_option_level_drop";
+
+    private static (string En, string Vi) ReadLocalized(JsonElement parent, string propertyName, string fallback)
+    {
+        if (parent.TryGetProperty(propertyName, out var obj) && obj.ValueKind == JsonValueKind.Object)
+        {
+            var en = obj.TryGetProperty("en", out var enEl) ? enEl.GetString() ?? fallback : fallback;
+            var vi = obj.TryGetProperty("vi", out var viEl) ? viEl.GetString() ?? en : en;
+            return (en, vi);
+        }
+
+        return (fallback, fallback);
+    }
+
+    private static bool IsHubBrainFeatureEnabled(EffectiveFeaturePolicyState? policy, string featureId)
+    {
+        if (policy is null || !policy.IsVerified || !policy.IsFeatureAllowed(featureId))
+        {
+            return false;
+        }
+
+        for (int i = 0; i < policy.EnabledFeatures.Count; i++)
+        {
+            if (string.Equals(policy.EnabledFeatures[i], featureId, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool TryBuildHubUri(string relativePath, out Uri? uri)
+    {
+        uri = null;
+        var baseUrl = this._hubBaseUrlProvider?.Invoke();
+        if (string.IsNullOrWhiteSpace(baseUrl)
+            || !Uri.TryCreate(baseUrl.TrimEnd('/') + relativePath, UriKind.Absolute, out var parsed)
+            || (parsed.Scheme != Uri.UriSchemeHttps && !(parsed.Scheme == Uri.UriSchemeHttp && parsed.IsLoopback)))
+        {
+            return false;
+        }
+
+        uri = parsed;
+        return true;
+    }
 
     /// <summary>Gets whether a Hub Brain pack kind is enabled (always defaults to <c>false</c>).</summary>
     public bool IsEnabled(HubBrainPackKind kind)

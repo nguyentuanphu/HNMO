@@ -114,7 +114,7 @@ internal class CraftingTalismansDataTest
         Assert.That(chaosAssembly.Durability, Is.EqualTo(1));
         Assert.That(new[] { luck, chaosAssembly }, Has.All.Matches<ItemDefinition>(item => !item.IsTradable && !item.IsSellableToNpc && !item.IsPersonalStoreSellable && item.Name.ValueInNeutralLanguage.Length > 0));
         Assert.That(luck.IsDroppable, Is.False);
-        Assert.That(chaosAssembly.IsDroppable, Is.True);
+        Assert.That(chaosAssembly.IsDroppable, Is.False);
 
         var chaosMachine = gameConfiguration.Monsters.First(m => m.NpcWindow == NpcWindow.ChaosMachine).ItemCraftings;
         var petTrainer = gameConfiguration.Monsters.First(m => m.NpcWindow == NpcWindow.PetTrainer).ItemCraftings;

@@ -83,6 +83,41 @@ public static class BridgeRuntimeFeaturePolicy
         return !IsPausedInStateFiles(dir, canonical, realm);
     }
 
+    /// <summary>Returns the representative <see cref="SeasonSwitchEntry"/> when a validly signed Hub policy places all four seasons under emergency stop.</summary>
+    public static SeasonSwitchEntry? GetActiveHostBlock(
+        string? saveDirectory = null,
+        DateTimeOffset? nowUtc = null,
+        string? machineId = null,
+        string? legacyMachineId = null,
+        byte[]? overridePublicKeyPem = null)
+    {
+        var dir = string.IsNullOrWhiteSpace(saveDirectory)
+            ? Path.Combine(AppContext.BaseDirectory, "save")
+            : Path.GetFullPath(saveDirectory);
+        var hubStatePath = Path.Combine(dir, HubFolderLimits.StateFileName);
+        var now = nowUtc ?? DateTimeOffset.UtcNow;
+        var resolvedMachine = machineId ?? HostMachineIdentity.MachineId;
+        var resolvedLegacy = legacyMachineId ?? HostMachineIdentity.LegacyMachineId;
+        var policy = EvaluatePersistedPolicy(
+            hubStatePath,
+            now,
+            resolvedMachine,
+            resolvedLegacy,
+            overridePublicKeyPem);
+        return SeasonSwitchEvaluator.IsAllSeasonsEmergencyStop(policy, now, resolvedMachine, resolvedLegacy, out var rep)
+            ? rep
+            : null;
+    }
+
+    /// <summary>Returns <see langword="true"/> when a validly signed Hub host block is active.</summary>
+    public static bool IsHostBlocked(
+        string? saveDirectory = null,
+        DateTimeOffset? nowUtc = null,
+        string? machineId = null,
+        string? legacyMachineId = null,
+        byte[]? overridePublicKeyPem = null)
+        => GetActiveHostBlock(saveDirectory, nowUtc, machineId, legacyMachineId, overridePublicKeyPem) is not null;
+
     /// <summary>Determines whether <paramref name="realm"/> is allowed (enforcing <c>whitelabel-classic:classic</c> on Classic realms).</summary>
     /// <param name="realm">Target realm (<c>s6</c>, <c>s9</c>, <c>classic</c>, or <c>arena</c>).</param>
     /// <param name="saveDirectory">Save folder path.</param>

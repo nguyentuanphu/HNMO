@@ -32,6 +32,14 @@ else if (this._configuration is { } c)
 {
     <section class="card mb-3" id="ed-settings">
         <div class="card-body">
+            <div class="form-check form-switch mb-2">
+                <input class="form-check-input" id="ed-enabled" type="checkbox" @bind="c.Enabled" />
+                <label class="form-check-label" for="ed-enabled">@L("Enabled (collect & show economy data)", "Bật (thu thập & hiển thị dữ liệu kinh tế)")</label>
+            </div>
+            @if (!c.Enabled)
+            {
+                <div class="alert alert-secondary py-2 mb-2" id="ed-disabled-banner">@L("Economy dashboard collecting and display are currently off.", "Thu thập và hiển thị bảng kinh tế hiện đang tắt.")</div>
+            }
             <div class="row g-2 align-items-end">
                 <div class="col-md-2">
                     <label class="form-label" for="ed-pct" title="@L("Minimum day-over-day % jump before flagging an anomaly", "Tỷ lệ tăng % tối thiểu so với hôm trước để báo bất thường")">@L("Jump % threshold", "Ngưỡng tăng %")</label>
@@ -52,7 +60,7 @@ else if (this._configuration is { } c)
             </div>
             <div class="mt-3">
                 <SaveBar DefaultsOf="[typeof(HNMO.GameLogic.PlugIns.Economy.EconomyDashboardPlugIn)]" Id="ed-save" IsSaving="this._isSaving" OnSave="this.SaveAsync">
-                    <button type="button" class="btn btn-outline-primary" id="ed-capture" disabled="@this._isSaving" title="@L("Scan economy totals and update today's snapshot", "Quét kinh tế và cập nhật thống kê hôm nay")" @onclick="this.CaptureNowAsync">@L("Capture today's snapshot", "Chụp thống kê hôm nay")</button>
+                    <button type="button" class="btn btn-outline-primary" id="ed-capture" disabled="@(this._isSaving || !c.Enabled)" title="@L("Scan economy totals and update today's snapshot", "Quét kinh tế và cập nhật thống kê hôm nay")" @onclick="this.CaptureNowAsync">@L("Capture today's snapshot", "Chụp thống kê hôm nay")</button>
                 </SaveBar>
             </div>
         </div>

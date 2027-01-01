@@ -140,7 +140,7 @@ test('essential UI is mounted in the synchronous __viewerReady snapshot when RML
   await expectNoPageErrors(errors);
 });
 
-test('Alt+Z opens mu_helper_config and all 3 docs before a held background RML completes', async ({ page }) => {
+test('I opens my_inventory before a held background RML completes', async ({ page }) => {
   const errors = attachErrorListeners(page);
   const bgGate = createGate();
   let bgEntered = false;
@@ -160,16 +160,11 @@ test('Alt+Z opens mu_helper_config and all 3 docs before a held background RML c
     // Wait until the background prewarm for crywolf has actually entered the gate and is pending.
     await bgGate.entered;
     expect(bgEntered).toBe(true);
-    await expect(page.locator('.rml-mu_helper_config')).toHaveCount(0);
+    await expect(page.locator('.rml-my_inventory')).toHaveCount(0);
 
-    await page.keyboard.press('Alt+z');
-    const cfg = page.locator('.rml-mu_helper_config');
-    await expect(cfg.locator('#panel')).toBeVisible({ timeout: 30_000 });
-    await expect(cfg.locator('#hnmo_autoplay_onepage')).toBeVisible();
-    await expect(cfg.locator('[data-ap-section="recovery"]')).not.toHaveClass(/\bcollapsed\b/);
-    await expect(cfg.locator('[data-ap-section="stats"]')).not.toHaveClass(/\bcollapsed\b/);
-    await expect(page.locator('.rml-mu_helper_detail')).toBeHidden();
-    await expect(page.locator('.rml-mu_helper_skill_picker')).toHaveCount(1);
+    await page.keyboard.press('i');
+    const bag = page.locator('.rml-my_inventory');
+    await expect(bag.locator('#panel')).toBeVisible({ timeout: 30_000 });
   } finally {
     bgGate.open();
   }

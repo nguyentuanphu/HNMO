@@ -77,46 +77,46 @@ bool CanExecuteSkill(CHARACTER* c, ActionSkillType Skill, float Distance)
         return false;
     }
 
+    const ActionSkillType baseSkill = gSkillManager.MasterSkillToBaseSkillIndex(Skill);
+
     if (c->SafeZone)
     {
         if ((gMapManager.InBloodCastle() == true) || gMapManager.InChaosCastle() == true)
         {
-            if (Skill != AT_SKILL_HEALING
-                && Skill != AT_SKILL_HEALING_STR
-                && Skill != AT_SKILL_DEFENSE
-                && Skill != AT_SKILL_DEFENSE_STR
-                && Skill != AT_SKILL_DEFENSE_MASTERY
-                && Skill != AT_SKILL_ATTACK
-                && Skill != AT_SKILL_ATTACK_STR
-                && Skill != AT_SKILL_ATTACK_MASTERY
-                && Skill != AT_SKILL_SOUL_BARRIER
-                && Skill != AT_SKILL_SOUL_BARRIER_STR
-                && Skill != AT_SKILL_SOUL_BARRIER_PROFICIENCY
-                && Skill != AT_SKILL_SWELL_LIFE
-                && Skill != AT_SKILL_SWELL_LIFE_STR
-                && Skill != AT_SKILL_SWELL_LIFE_PROFICIENCY
-                && Skill != AT_SKILL_INFINITY_ARROW
-                && Skill != AT_SKILL_INFINITY_ARROW_STR
-                && Skill != AT_SKILL_EXPANSION_OF_WIZARDRY
-                && Skill != AT_SKILL_EXPANSION_OF_WIZARDRY_STR
-                && Skill != AT_SKILL_EXPANSION_OF_WIZARDRY_MASTERY
-                && Skill != AT_SKILL_RECOVER
-                && Skill != AT_SKILL_ALICE_BERSERKER
-                && Skill != AT_SKILL_ALICE_BERSERKER_STR
-                && Skill != AT_SKILL_IMPROVE_AG
-                && Skill != AT_SKILL_ADD_CRITICAL
-                && Skill != AT_SKILL_ADD_CRITICAL_STR1
-                && Skill != AT_SKILL_ADD_CRITICAL_STR2
-                && Skill != AT_SKILL_ADD_CRITICAL_STR3
-                && Skill != AT_SKILL_PARTY_TELEPORT
-                && (Skill<AT_SKILL_STUN || Skill>AT_SKILL_REMOVAL_BUFF)
-                && Skill != AT_SKILL_BRAND_OF_SKILL
+            if (baseSkill != AT_SKILL_HEALING
+                && baseSkill != AT_SKILL_DEFENSE
+                && baseSkill != AT_SKILL_ATTACK
+                && baseSkill != AT_SKILL_SOUL_BARRIER
+                && baseSkill != AT_SKILL_SWELL_LIFE
+                && baseSkill != AT_SKILL_INFINITY_ARROW
+                && baseSkill != AT_SKILL_EXPANSION_OF_WIZARDRY
+                && baseSkill != AT_SKILL_RECOVER
+                && baseSkill != AT_SKILL_ALICE_BERSERKER
+                && baseSkill != AT_SKILL_IMPROVE_AG
+                && baseSkill != AT_SKILL_ADD_CRITICAL
+                && baseSkill != AT_SKILL_PARTY_TELEPORT
+                && (baseSkill < AT_SKILL_STUN || baseSkill > AT_SKILL_REMOVAL_BUFF)
+                && baseSkill != AT_SKILL_BRAND_OF_SKILL
+                && baseSkill != AT_SKILL_ATT_UP_OURFORCES
+                && baseSkill != AT_SKILL_HP_UP_OURFORCES
+                && baseSkill != AT_SKILL_DEF_UP_OURFORCES
+                && baseSkill != AT_SKILL_IRON_DEFENSE
+                && baseSkill != AT_SKILL_CURE
+                && baseSkill != AT_SKILL_PARTY_HEALING
+                && baseSkill != AT_SKILL_BLESS
+                && baseSkill != AT_SKILL_SUMMON_SATYROS
+                && baseSkill != AT_SKILL_BLOOD_HOWLING
+                && baseSkill != AT_SKILL_SPELL_OF_PROTECTION
+                && baseSkill != AT_SKILL_SPELL_OF_PURSUIT
                 )
             {
                 return false;
             }
         }
-        return false;
+        else
+        {
+            return false;
+        }
     }
 
     if (gMapManager.IsCursedTemple())
@@ -250,6 +250,8 @@ int ExecuteSkill(CHARACTER* c, ActionSkillType Skill, float Distance)
         c->SkillSuccess = false;
     }
 
+    const ActionSkillType baseSkill = gSkillManager.MasterSkillToBaseSkillIndex(Skill);
+
     if (
         g_pOption->IsAutoAttack()
         && gMapManager.WorldActive != WD_6STADIUM
@@ -260,57 +262,48 @@ int ExecuteSkill(CHARACTER* c, ActionSkillType Skill, float Distance)
             Attacking = GameLogic::Skills::MasterActives::KeepsAutoAttack(Skill) ? 2 : -1;
         }
         else if (ClassIndex == CLASS_ELF
-            && (Skill != AT_SKILL_TRIPLE_SHOT
-                && Skill != AT_SKILL_TRIPLE_SHOT_STR
-                && Skill != AT_SKILL_TRIPLE_SHOT_MASTERY
-                && Skill != AT_SKILL_MULTI_SHOT
-                && Skill != AT_SKILL_BOW
-                && Skill != AT_SKILL_PENETRATION
-                && Skill != AT_SKILL_PENETRATION_STR
-                && Skill != AT_SKILL_BLAST_CROSSBOW4
-                && Skill != AT_SKILL_PLASMA_STORM_FENRIR
+            && (baseSkill != AT_SKILL_TRIPLE_SHOT
+                && baseSkill != AT_SKILL_MULTI_SHOT
+                && baseSkill != AT_SKILL_BOW
+                && baseSkill != AT_SKILL_PENETRATION
+                && baseSkill != AT_SKILL_BLAST_CROSSBOW4
+                && baseSkill != AT_SKILL_PLASMA_STORM_FENRIR
                 ))
         {
             Attacking = -1;
         }
-        else if (ClassIndex == CLASS_KNIGHT && (Skill == AT_SKILL_SWELL_LIFE || Skill == AT_SKILL_SWELL_LIFE_STR || Skill == AT_SKILL_SWELL_LIFE_PROFICIENCY))
+        else if (ClassIndex == CLASS_KNIGHT && baseSkill == AT_SKILL_SWELL_LIFE)
         {
             Attacking = -1;
         }
         else if (ClassIndex == CLASS_DARK_LORD
-            && (Skill == AT_SKILL_ADD_CRITICAL || Skill == AT_SKILL_ADD_CRITICAL_STR1 || Skill == AT_SKILL_ADD_CRITICAL_STR2 || Skill == AT_SKILL_ADD_CRITICAL_STR3
-                || Skill == AT_SKILL_PARTY_TELEPORT))
+            && (baseSkill == AT_SKILL_ADD_CRITICAL || baseSkill == AT_SKILL_PARTY_TELEPORT))
         {
             Attacking = -1;
         }
         else if (ClassIndex == CLASS_WIZARD
-            && (Skill == AT_SKILL_NOVA_BEGIN || Skill == AT_SKILL_NOVA))
+            && (baseSkill == AT_SKILL_NOVA_BEGIN || baseSkill == AT_SKILL_NOVA))
         {
             Attacking = -1;
         }
-        else if (Skill >= AT_SKILL_STUN && Skill <= AT_SKILL_REMOVAL_BUFF)
+        else if (baseSkill >= AT_SKILL_STUN && baseSkill <= AT_SKILL_REMOVAL_BUFF)
         {
             Attacking = -1;
         }
-        else if (Skill == AT_SKILL_BRAND_OF_SKILL)
+        else if (baseSkill == AT_SKILL_BRAND_OF_SKILL)
         {
             Attacking = -1;
         }
-        else if (Skill == AT_SKILL_ALICE_THORNS
-            || Skill == AT_SKILL_ALICE_BERSERKER
-            || Skill == AT_SKILL_ALICE_BERSERKER_STR
-            || Skill == AT_SKILL_ALICE_SLEEP
-            || Skill == AT_SKILL_ALICE_SLEEP_STR
-            || Skill == AT_SKILL_ALICE_BLIND || Skill == AT_SKILL_ALICE_WEAKNESS || Skill == AT_SKILL_ALICE_ENERVATION)
+        else if (baseSkill == AT_SKILL_ALICE_THORNS
+            || baseSkill == AT_SKILL_ALICE_BERSERKER
+            || baseSkill == AT_SKILL_ALICE_SLEEP
+            || baseSkill == AT_SKILL_ALICE_BLIND || baseSkill == AT_SKILL_ALICE_WEAKNESS || baseSkill == AT_SKILL_ALICE_ENERVATION)
         {
             Attacking = -1;
         }
-        else if (AT_SKILL_ATT_UP_OURFORCES == Skill
-            || AT_SKILL_HP_UP_OURFORCES == Skill
-            || AT_SKILL_HP_UP_OURFORCES_STR == Skill
-            || AT_SKILL_DEF_UP_OURFORCES == Skill
-            || AT_SKILL_DEF_UP_OURFORCES_STR == Skill
-            || AT_SKILL_DEF_UP_OURFORCES_MASTERY == Skill
+        else if (AT_SKILL_ATT_UP_OURFORCES == baseSkill
+            || AT_SKILL_HP_UP_OURFORCES == baseSkill
+            || AT_SKILL_DEF_UP_OURFORCES == baseSkill
             )
         {
             Attacking = -1;
@@ -341,6 +334,10 @@ int ExecuteSkill(CHARACTER* c, ActionSkillType Skill, float Distance)
         return (int) ExecuteSkillComplete(c);
     }
 
+    g_MovementSkill.m_bMagic = TRUE;
+    g_MovementSkill.m_iSkill = Hero->CurrentSkill;
+    g_MovementSkill.m_iTarget = CheckAttack() ? SelectedCharacter : -1;
+
     if (ClassIndex != CLASS_WIZARD)
     {
         CheckTarget(c);
@@ -361,27 +358,32 @@ int ExecuteSkill(CHARACTER* c, ActionSkillType Skill, float Distance)
                     }
                     else
                     {
-                        switch (Skill)
+                        switch (baseSkill)
                         {
                         case AT_SKILL_CHAOTIC_DISEIER:
                         case AT_SKILL_IMPALE:
                         case AT_SKILL_RIDER:
                         case AT_SKILL_DEATHSTAB:
-                        case AT_SKILL_DEATHSTAB_STR:
                         case AT_SKILL_FORCE:
                         case AT_SKILL_FORCE_WAVE:
-                        case AT_SKILL_FORCE_WAVE_STR:
                         case AT_SKILL_FIREBURST:
-                        case AT_SKILL_FIREBURST_STR:
-                        case AT_SKILL_FIREBURST_MASTERY:
                         case AT_SKILL_EARTHSHAKE:
-                        case AT_SKILL_EARTHSHAKE_STR:
-                        case AT_SKILL_EARTHSHAKE_MASTERY:
                         case AT_SKILL_THUNDER_STRIKE:
                         case AT_SKILL_SPACE_SPLIT:
                         case AT_SKILL_PLASMA_STORM_FENRIR:
                         case AT_SKILL_FIRE_SCREAM:
-                        case AT_SKILL_FIRE_SCREAM_STR:
+                        case AT_SKILL_TWISTING_SLASH:
+                        case AT_SKILL_RAGEFUL_BLOW:
+                        case AT_SKILL_FIRE_SLASH:
+                        case AT_SKILL_STRIKE_OF_DESTRUCTION:
+                        case AT_SKILL_FLAME_STRIKE:
+                        case AT_SKILL_GIGANTIC_STORM:
+                        case AT_SKILL_SPIRAL_SLASH:
+                        case AT_SKILL_FALLING_SLASH:
+                        case AT_SKILL_LUNGE:
+                        case AT_SKILL_UPPERCUT:
+                        case AT_SKILL_CYCLONE:
+                        case AT_SKILL_SLASH:
                             bOk = true;
                             break;
                         default:
@@ -427,6 +429,33 @@ int ExecuteSkill(CHARACTER* c, ActionSkillType Skill, float Distance)
             }
         }
     }
+
+    auto isKnightBranchDarkSkill = [](ActionSkillType base) -> bool
+    {
+        switch (base)
+        {
+        case AT_SKILL_BLOCKING:
+        case AT_SKILL_FALLING_SLASH:
+        case AT_SKILL_LUNGE:
+        case AT_SKILL_UPPERCUT:
+        case AT_SKILL_CYCLONE:
+        case AT_SKILL_SLASH:
+        case AT_SKILL_TWISTING_SLASH:
+        case AT_SKILL_RAGEFUL_BLOW:
+        case AT_SKILL_DEATHSTAB:
+        case AT_SKILL_IMPALE:
+        case AT_SKILL_FIRE_SLASH:
+        case AT_SKILL_POWER_SLASH:
+        case AT_SKILL_SPIRAL_SLASH:
+        case AT_SKILL_STRIKE_OF_DESTRUCTION:
+        case AT_SKILL_FLAME_STRIKE:
+        case AT_SKILL_GIGANTIC_STORM:
+            return true;
+        default:
+            return false;
+        }
+    };
+
     if (ClassIndex == CLASS_ELF)
     {
         GameLogic::Combat::AttackElf(c, Skill, Distance);
@@ -439,11 +468,13 @@ int ExecuteSkill(CHARACTER* c, ActionSkillType Skill, float Distance)
     {
         AttackRagefighter(c, Skill, Distance);
     }
-    if (ClassIndex == CLASS_WIZARD || ClassIndex == CLASS_DARK || ClassIndex == CLASS_SUMMONER)
+    if (ClassIndex == CLASS_WIZARD || (ClassIndex == CLASS_DARK && !isKnightBranchDarkSkill(baseSkill)) || ClassIndex == CLASS_SUMMONER)
     {
         GameLogic::Combat::AttackWizard(c, Skill, Distance);
     }
-    if ((Skill >= AT_SKILL_STUN && Skill <= AT_SKILL_REMOVAL_BUFF))
+    if ((baseSkill >= AT_SKILL_STUN && baseSkill <= AT_SKILL_REMOVAL_BUFF)
+        || (baseSkill >= AT_SKILL_SPELL_OF_PROTECTION && baseSkill <= AT_SKILL_SHIELD_BURN_S9)
+        || baseSkill == AT_SKILL_CURSED_TEMPLE_SUBLIMATION)
     {
         GameLogic::Combat::AttackCommon(c, Skill, Distance);
     }

@@ -1,6 +1,9 @@
 @page "/public-item-trail"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
 @using System.Globalization
+@using HNMO.Web.AdminPanel.Auth
 @using HNMO.Web.AdminPanel.Services
+@using Microsoft.AspNetCore.Authorization
 @using Microsoft.Extensions.DependencyInjection
 @inject IServiceProvider ServiceProvider
 
@@ -73,19 +76,24 @@
     private bool _saved;
     private string? _error;
 
-    /// <summary>Season code (<c>s6</c>, <c>s9</c>, <c>classic</c>, or <c>arena</c>).</summary>
+    private string _effectiveSeason = "s6";
+
+    /// <summary>Optional test override for season code (<c>s6</c>, <c>s9</c>, <c>classic</c>, or <c>arena</c>).</summary>
     [Parameter]
-    public string SeasonCode { get; set; } = "s6";
+    public string? SeasonCode { get; set; }
 
     /// <inheritdoc />
     protected override void OnInitialized()
     {
         base.OnInitialized();
         this._service = this.ServiceProvider.GetService<QuirksAndFunAdminService>();
+        this._effectiveSeason = string.IsNullOrWhiteSpace(this.SeasonCode)
+            ? AdminPanelSeason.Of(this.ServiceProvider)
+            : this.SeasonCode.Trim();
         if (this._service is not null && this._service.IsHubEnabled(QuirksAndFunAdminService.PublicItemTrailHubKey))
         {
             this._isVisible = true;
-            this._config = this._service.LoadState().PublicItemTrail;
+            this._config = this._service.LoadPublicItemTrailConfig(this._effectiveSeason);
         }
     }
 
@@ -97,7 +105,7 @@
         }
 
         var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
-        this._saved = this._service.TrySavePublicItemTrail(this._config, this.SeasonCode, isVi, out this._error);
+        this._saved = this._service.TrySavePublicItemTrail(this._config, this._effectiveSeason, isVi, out this._error);
     }
 
     private static string L(string en, string vi) =>

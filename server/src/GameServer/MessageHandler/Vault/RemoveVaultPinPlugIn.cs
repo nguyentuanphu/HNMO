@@ -36,6 +36,11 @@ internal class RemoveVaultPinPlugIn : ISubPacketHandlerPlugIn
             return;
         }
 
+        if (!PasswordCheckLimit.TryTake(player))
+        {
+            return;
+        }
+
         RemoveVaultPin message = packet;
         await this._unlockVaultAction.RemovePinAsync(player, message.Password).ConfigureAwait(false);
     }

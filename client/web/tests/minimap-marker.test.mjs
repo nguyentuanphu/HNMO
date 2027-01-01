@@ -6,6 +6,7 @@ import {
   normalizeMinimapMarkers,
   pickTopMarkerAt,
 } from '../src/ui/minimapMarkerHelper.ts';
+import { elementToQuad, rotateQuad90Cw } from '../public/js/ui/miniMap.js';
 
 test('clamps MU coordinates strictly to 0..255', () => {
   assert.equal(clampMuCoord(-10), 0);
@@ -62,4 +63,26 @@ test('returns localized EN and VI map titles with season gating across Classic, 
   assert.equal(getMapTitle(51, 's6.3', 'en'), 'Elbeland');
   assert.equal(getMapTitle(91, 's6.3', 'vi'), 'Bản đồ #91');
   assert.equal(getMapTitle(91, 's9', 'en'), 'Acheron');
+});
+
+test('rotateQuad90Cw turns the Season 9 NaviMap quad 90 degrees clockwise in place', () => {
+  const base = {
+    topLeft: { x: 100, y: 200 },
+    topRight: { x: 300, y: 200 },
+    bottomLeft: { x: 100, y: 400 },
+  };
+  const rotated = rotateQuad90Cw(base);
+  assert.deepEqual(rotated, {
+    topLeft: { x: 300, y: 200 },
+    topRight: { x: 300, y: 400 },
+    bottomLeft: { x: 100, y: 200 },
+  });
+  const m = elementToQuad(rotated, 200, 200);
+  // Texture (0,0) -> topRight (300, 200); texture (200, 0) -> bottomRight (300, 400); texture (0, 200) -> topLeft (100, 200).
+  assert.equal(m.e, 300);
+  assert.equal(m.f, 200);
+  assert.equal(m.a, 0);
+  assert.equal(m.b, 1);
+  assert.equal(m.c, -1);
+  assert.equal(m.d, 0);
 });

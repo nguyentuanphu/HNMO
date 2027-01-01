@@ -1,6 +1,7 @@
 
 #include "stdafx.h"
 #include "UI/NPCs/NPCShop.h"
+#include "UI/Hnmo/HnmoNpcBuyBackWindow.h"
 #include "I18N/All.h"
 
 #include "Audio/DSPlaySound.h"
@@ -450,10 +451,12 @@ void mu::ui::window::CNPCShop::OpenningProcess()
     {
         m_bIsNPCShopOpen = true;
     }
+    mu::ui::hnmo::CHnmoNpcBuyBackWindow::Instance().OnShopOpened();
 }
 
 void mu::ui::window::CNPCShop::ClosingProcess()
 {
+    mu::ui::hnmo::CHnmoNpcBuyBackWindow::Instance().OnShopClosed();
     SocketClient->ToGameServer()->SendCloseNpcRequest();
 
     m_dwShopState = SHOP_STATE_BUYNSELL;

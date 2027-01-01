@@ -87,18 +87,18 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
         IMapHostLocator? mapHostLocator = null)
     {
         this.Id = gameServerDefinition.ServerID;
-        this.Description = gameServerDefinition.Description;
         this.ConfigurationId = gameServerDefinition.GetId();
         this._logger = loggerFactory.CreateLogger<GameServer>();
         this._observationHandler = packetArchive is null
             ? null
-            : new NetworkObservationHandler(packetArchive, this.Id, this.Description, loggerFactory.CreateLogger<NetworkObservationHandler>());
+            : new NetworkObservationHandler(packetArchive, this.Id, gameServerDefinition.Description, loggerFactory.CreateLogger<NetworkObservationHandler>());
         try
         {
             var gameConfiguration = gameServerDefinition.GameConfiguration ?? throw Error.NotInitializedProperty(gameServerDefinition, nameof(gameServerDefinition.GameConfiguration));
             var dropGenerator = new DefaultDropGenerator(gameConfiguration, Rand.GetRandomizer());
             var mapInitializer = new GameServerMapInitializer(gameServerDefinition, loggerFactory.CreateLogger<GameServerMapInitializer>(), dropGenerator, changeMediator);
             this._gameContext = new GameServerContext(gameServerDefinition, guildServer, eventPublisher, loginServer, friendServer, persistenceContextProvider, mapInitializer, loggerFactory, plugInManager, dropGenerator, changeMediator, mapHostLocator);
+            HNMO.GameLogic.PlugIns.MapStudio.MapStudioTileSyncPlugIn.ConfigureDefaultServer(this._gameContext);
             dropGenerator.GameContext = this._gameContext;
             this._gameContext.GameMapCreated += (_, _) => this.OnPropertyChanged(nameof(this.Context));
             this._gameContext.GameMapRemoved += (_, _) => this.OnPropertyChanged(nameof(this.Context));
@@ -123,7 +123,7 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
     public Guid ConfigurationId { get; }
 
     /// <inheritdoc/>
-    public string Description { get; }
+    public string Description => this._gameContext.Description;
 
     /// <summary>
     /// Gets the server context.

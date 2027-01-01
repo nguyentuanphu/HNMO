@@ -74,7 +74,7 @@
     <value>Không thể tải Kho Thưởng Gremory.</value>
   </data>
   <data name="S9 Gremory Claim Timeout" xml:space="preserve">
-    <value>Máy chủ không trả lời. Hãy xem lại danh sách và thử lại.</value>
+    <value>Chưa nhận được phản hồi. Hãy xem lại danh sách và thử lại.</value>
   </data>
   <data name="S9 Gremory Claim Failed" xml:space="preserve">
     <value>Không nhận được phần thưởng.</value>
@@ -155,7 +155,7 @@
     <value>Tìm Cửa Hàng Cá Nhân</value>
   </data>
   <data name="S9 Store Search Intro" xml:space="preserve">
-    <value>Tìm vật phẩm trong mọi cửa hàng cá nhân đang mở trên máy chủ. Muốn mua, hãy đi đến cửa hàng.</value>
+    <value>Tìm vật phẩm trong mọi cửa hàng cá nhân đang mở trên server. Muốn mua, hãy đi đến cửa hàng.</value>
   </data>
   <data name="S9 Store Search Label" xml:space="preserve">
     <value>Tên vật phẩm:</value>
@@ -197,10 +197,10 @@
     <value>Sắp ra mắt</value>
   </data>
   <data name="S9 Event Inventory Coming Soon" xml:space="preserve">
-    <value>Túi sự kiện chưa có trên máy chủ; vật phẩm sự kiện vào túi đồ.</value>
+    <value>Túi sự kiện chưa có trên server; vật phẩm sự kiện vào túi đồ.</value>
   </data>
   <data name="S9 Rummy Hint" xml:space="preserve">
-    <value>MU Rummy dùng lệnh /rummy của máy chủ, khi chủ server đã bật. Bài trên tay và điểm hiện trong khung chat.</value>
+    <value>MU Rummy dùng lệnh /rummy của server, khi chủ server đã bật. Bài trên tay và điểm hiện trong khung chat.</value>
   </data>
   <data name="S9 Rummy Status" xml:space="preserve">
     <value>Xem Trạng Thái</value>
@@ -227,7 +227,7 @@
     <value>Vui lòng nhập mật khẩu tài khoản game.</value>
   </data>
   <data name="Please check on http://muonline.webzen.com site" xml:space="preserve">
-    <value>Vui lòng kiểm tra trên trang web máy chủ</value>
+    <value>Vui lòng kiểm tra trên trang web server</value>
   </data>
   <data name="Enter your WEBZEN.COM password." xml:space="preserve">
     <value>Nhập mật khẩu tài khoản game.</value>
@@ -341,7 +341,7 @@
     <value>Địa chỉ IP của bạn đã dùng hết giờ chơi của gói thuê bao.</value>
   </data>
   <data name="Only players age 18 and over are permitted to connect to this server" xml:space="preserve">
-    <value>Chỉ người chơi từ 18 tuổi trở lên mới được vào máy chủ này</value>
+    <value>Chỉ người chơi từ 18 tuổi trở lên mới được vào server này</value>
   </data>
   <data name="Please purchase 'gold channel ticket' to enter." xml:space="preserve">
     <value>Vui lòng mua "vé kênh vàng" để vào kênh này.</value>
@@ -389,16 +389,16 @@
     <value>Đang kiểm tra tài khoản</value>
   </data>
   <data name="You are connected to the server" xml:space="preserve">
-    <value>Bạn đã kết nối tới máy chủ</value>
+    <value>Bạn đã kết nối tới server</value>
   </data>
   <data name="Since Helheim server" xml:space="preserve">
-    <value>Vì máy chủ PvP</value>
+    <value>Vì server PvP</value>
   </data>
   <data name="tends to be crowded" xml:space="preserve">
     <value>thường rất đông,</value>
   </data>
   <data name="we recommend that you use other servers." xml:space="preserve">
-    <value>bạn nên chọn máy chủ khác.</value>
+    <value>bạn nên chọn server khác.</value>
   </data>
   <data name="System Menu" xml:space="preserve">
     <value>Menu hệ thống</value>
@@ -407,7 +407,7 @@
     <value>Thoát trò chơi</value>
   </data>
   <data name="Select Server" xml:space="preserve">
-    <value>Chọn máy chủ</value>
+    <value>Chọn server</value>
   </data>
   <data name="Option385" xml:space="preserve">
     <value>Tùy chọn</value>
@@ -422,7 +422,7 @@
     <value>Hãy chọn gói bạn muốn tặng.</value>
   </data>
   <data name="The host website is not available." xml:space="preserve">
-    <value>Không tìm thấy website của máy chủ.</value>
+    <value>Hiện không mở được trang thông tin.</value>
   </data>
   <data name="Send Gift Items" xml:space="preserve">
     <value>Tặng vật phẩm</value>
@@ -512,7 +512,7 @@
     <value>Tài khoản này đang bị khóa tạm thời. Vui lòng thử lại sau.</value>
   </data>
   <data name="Cannot connect to the server at" xml:space="preserve">
-    <value>Không thể kết nối tới %s:%d. Máy chủ có thể đang tắt.</value>
+    <value>Không thể kết nối lúc này. Vui lòng thử lại sau.</value>
   </data>
   <data name="Credits" xml:space="preserve">
     <value>Tác giả</value>
@@ -1676,7 +1676,7 @@
     <value>Lệnh</value>
   </data>
   <data name="ChatCommandsNotSupported" xml:space="preserve">
-    <value>Máy chủ này không cung cấp danh sách lệnh.</value>
+    <value>Server này không cung cấp danh sách lệnh.</value>
   </data>
   <data name="ChatCommandsExecute" xml:space="preserve">
     <value>Thực hiện</value>
@@ -3080,7 +3080,7 @@
     <value>Chào mừng đến với %s</value>
   </data>
   <data name="Obtained %d Exp" xml:space="preserve">
-    <value>Nhận được %d EXP</value>
+    <value>Nhận được %llu EXP</value>
   </data>
   <data name="Hero" xml:space="preserve">
     <value>Anh hùng</value>
@@ -3887,7 +3887,7 @@
     <value>Tên nhân vật không hợp lệ, hoặc tên đã tồn tại</value>
   </data>
   <data name="Master EXP achievement %d" xml:space="preserve">
-    <value>Nhận được %d EXP Master</value>
+    <value>Nhận được %llu EXP Master</value>
   </data>
   <data name="Zen is insufficient." xml:space="preserve">
     <value>Không đủ Zen.</value>
@@ -4835,7 +4835,7 @@
     <value> Tên bạn</value>
   </data>
   <data name="Server" xml:space="preserve">
-    <value>Máy chủ</value>
+    <value>Server</value>
   </data>
   <data name="Enter the ID of the friend you'd like to add" xml:space="preserve">
     <value>Nhập tên nhân vật muốn kết bạn</value>
@@ -4892,7 +4892,7 @@
     <value>Không thể sử dụng</value>
   </data>
   <data name=" %2d Server" xml:space="preserve">
-    <value> Máy chủ %2d</value>
+    <value> Server %2d</value>
   </data>
   <data name="Read letter: %s" xml:space="preserve">
     <value>Đọc thư: %s</value>
@@ -6656,28 +6656,28 @@
     <value>Đồng ý với các điều kiện trên</value>
   </data>
   <data name="Do you want to move your account into the divided server?" xml:space="preserve">
-    <value>Bạn muốn kết nối đến máy chủ khác?</value>
+    <value>Bạn muốn kết nối đến server khác?</value>
   </data>
   <data name="1)After moving your account into the divided server," xml:space="preserve">
-    <value>1) Sau khi chuyển tài khoản sang máy chủ đã tách,</value>
+    <value>1) Sau khi chuyển tài khoản sang server đã tách,</value>
   </data>
   <data name="you can not move your account back to the previous server." xml:space="preserve">
-    <value>bạn không thể chuyển tài khoản về máy chủ cũ.</value>
+    <value>bạn không thể chuyển tài khoản về server cũ.</value>
   </data>
   <data name="2)After moving your account into the divided server," xml:space="preserve">
-    <value>2) Sau khi chuyển tài khoản sang máy chủ đã tách,</value>
+    <value>2) Sau khi chuyển tài khoản sang server đã tách,</value>
   </data>
   <data name="all the character info and items under your account" xml:space="preserve">
     <value>toàn bộ thông tin nhân vật và vật phẩm trong tài khoản</value>
   </data>
   <data name="will move into the divided server" xml:space="preserve">
-    <value>sẽ được chuyển sang máy chủ đã tách</value>
+    <value>sẽ được chuyển sang server đã tách</value>
   </data>
   <data name="when you login the divided server." xml:space="preserve">
-    <value>khi đăng nhập máy chủ đã tách.</value>
+    <value>khi đăng nhập server đã tách.</value>
   </data>
   <data name="3)After moving your account into the divided server" xml:space="preserve">
-    <value>3) Sau khi chuyển tài khoản sang máy chủ đã tách</value>
+    <value>3) Sau khi chuyển tài khoản sang server đã tách</value>
   </data>
   <data name="game will be automatically closed" xml:space="preserve">
     <value>trò chơi sẽ tự động đóng</value>
@@ -6692,10 +6692,10 @@
     <value>Thử</value>
   </data>
   <data name="The TEST server is intended for testing," xml:space="preserve">
-    <value>Sau khi kiểm tra máy chủ hiện tại:... Ngày... Tháng... Năm..., tạo máy chủ mới</value>
+    <value>Sau khi kiểm tra server hiện tại:... Ngày... Tháng... Năm..., tạo server mới</value>
   </data>
   <data name="therefore, data loss may occur." xml:space="preserve">
-    <value>Sau khi kiểm tra lại máy chủ cũ, hy vọng ở máy chủ mới sẽ có đông người chơi</value>
+    <value>Sau khi kiểm tra lại server cũ, hy vọng ở server mới sẽ có đông người chơi</value>
   </data>
   <data name="Absorb 30%% of damage" xml:space="preserve">
     <value>Hấp thụ 30%% sức sát thương</value>
@@ -6767,7 +6767,7 @@
     <value>Đặt trước: Cửa sổ Chat</value>
   </data>
   <data name="ServerMigrationErrorPleaseContactA" xml:space="preserve">
-    <value>Những lỗi phát sinh trong Game sẽ gây ra thiệt hại cho người chơi</value>
+    <value>Lỗi chuyển thế giới: vui lòng liên hệ hỗ trợ để được giúp.</value>
   </data>
   <data name="Reserve : MFGS" xml:space="preserve">
     <value>Đặt trước: MFGS</value>
@@ -7502,7 +7502,7 @@
     <value>Lane (Duy nhất)</value>
   </data>
   <data name="New Server" xml:space="preserve">
-    <value>Máy chủ mới</value>
+    <value>Server mới</value>
   </data>
   <data name="TheGoddessThatTheAncientForefathers" xml:space="preserve">
     <value>Nữ thần được tổ tiên thờ phụng từ trước khi lục địa hình thành; Hera là mẹ của đất đai, mùa màng và sự sinh sôi.</value>
@@ -7514,16 +7514,16 @@
     <value>Hiền nhân trong các trận chiến chống thế lực tà ác; Lorch là hiền nhân và thi sĩ đã viết nhạc về cuộc chiến chống cái ác.</value>
   </data>
   <data name="Season 4 Test Server" xml:space="preserve">
-    <value>Máy chủ thử nghiệm Season 4</value>
+    <value>Server thử nghiệm Season 4</value>
   </data>
   <data name="This is a test server for Season 4." xml:space="preserve">
-    <value>Đây là máy chủ thử nghiệm Season 4.</value>
+    <value>Đây là server thử nghiệm Season 4.</value>
   </data>
   <data name="Corporate server" xml:space="preserve">
-    <value>Máy chủ nội bộ</value>
+    <value>Server nội bộ</value>
   </data>
   <data name="Test server for the corporate internal use." xml:space="preserve">
-    <value>Máy chủ thử nghiệm dùng nội bộ.</value>
+    <value>Server thử nghiệm dùng nội bộ.</value>
   </data>
   <data name="There are not enough items for the exchange." xml:space="preserve">
     <value>Thiếu vật phẩm cần thiết để thay thế</value>
@@ -8264,13 +8264,13 @@
     <value>Cho phép điều chỉnh 500 điểm chỉ số của nhân vật.\nChỉ dùng được trên trang web.</value>
   </data>
   <data name="LetsYouTransferACharacterTo" xml:space="preserve">
-    <value>Cho phép chuyển nhân vật sang tài khoản khác trong cùng máy chủ.\nChỉ dùng được trên trang web.</value>
+    <value>Cho phép chuyển nhân vật sang tài khoản khác trong cùng server.\nChỉ dùng được trên trang web.</value>
   </data>
   <data name="LetsYouRenameTheCharacterNCan" xml:space="preserve">
     <value>Cho phép đổi tên nhân vật.\nChỉ dùng được trên trang web.</value>
   </data>
   <data name="LetsYouTransferACharacterTo2984" xml:space="preserve">
-    <value>Cho phép chuyển nhân vật sang máy chủ khác trong cùng tài khoản.\nChỉ dùng được trên trang web.</value>
+    <value>Cho phép chuyển nhân vật sang server khác trong cùng tài khoản.\nChỉ dùng được trên trang web.</value>
   </data>
   <data name="AllowsYouToRequestACharacter" xml:space="preserve">
     <value>Cho phép yêu cầu chuyển nhân vật một lần và đổi tên nhân vật một lần.\nChỉ dùng được trên trang web.</value>
@@ -8747,7 +8747,7 @@
     <value>Thoát khỏi trò chơi.</value>
   </data>
   <data name="Moving back to server selection window." xml:space="preserve">
-    <value>Quay lại cửa sổ chọn máy chủ.</value>
+    <value>Quay lại cửa sổ chọn server.</value>
   </data>
   <data name="Moving to safety." xml:space="preserve">
     <value>Di chuyển đến nơi an toàn.</value>

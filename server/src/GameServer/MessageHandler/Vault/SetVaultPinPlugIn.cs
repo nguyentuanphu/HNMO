@@ -36,6 +36,11 @@ internal class SetVaultPinPlugIn : ISubPacketHandlerPlugIn
             return;
         }
 
+        if (!PasswordCheckLimit.TryTake(player))
+        {
+            return;
+        }
+
         SetVaultPin message = packet;
         await this._setVaultPinAction.SetPinAsync(player, message.Pin.ToString(), message.Password).ConfigureAwait(false);
     }

@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlugIns.GameplayRules;
 
 using System.ComponentModel.DataAnnotations;
+using HNMO.DataModel.Configuration;
 
 /// <summary>
 /// Configuration for <see cref="MonsterAiPlugIn"/> (monster chase, leash, and heal-on-leash rules).
@@ -29,4 +30,14 @@ public sealed class MonsterAiConfiguration
 
     /// <summary>Gets or sets a value indicating whether the monster's drop belongs to the top damage dealer instead of the last hitter.</summary>
     public bool DropToTopDamageDealer { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether killing a boss distributes a coin pool proportionally by damage dealt (OFF by default).</summary>
+    public bool BossDamageRewardEnabled { get; set; }
+
+    /// <summary>Gets or sets the coin type for boss damage-share rewards.</summary>
+    public CashShopCoinType BossDamageRewardCoinType { get; set; } = CashShopCoinType.WCoinC;
+
+    /// <summary>Gets or sets the total coin pool split among damagers when a boss is killed.</summary>
+    [Range(0, 1_000_000)]
+    public int BossDamageRewardCoins { get; set; } = 100;
 }

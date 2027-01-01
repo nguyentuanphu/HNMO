@@ -54,6 +54,8 @@ public:
         const std::vector<std::string>& layer0Keys,
         const std::vector<std::string>& layer1Keys);
     static HnmoPak CreateFromEntriesForTests(const std::vector<std::pair<std::string, std::string>>& entries);
+    static HnmoPak CreateFromLayer1EntriesForTests(
+        const std::vector<std::pair<std::string, std::vector<uint8_t>>>& entries);
 
     bool ReadEntry(
         bool seasonNine,
@@ -90,6 +92,7 @@ private:
     std::unordered_map<std::string, PakEntry> m_layer0;
     std::unordered_map<std::string, PakEntry> m_layer1;
     std::unordered_map<std::string, std::vector<uint8_t>> m_testContents;
+    std::unordered_map<std::string, std::vector<uint8_t>> m_testLayer1Contents;
     mutable std::unique_ptr<IoState> m_ioState = std::make_unique<IoState>();
 };
 } // namespace Data::SeasonData

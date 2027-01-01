@@ -14,6 +14,7 @@
 #include "Render/Textures/ZzzTexture.h"
 #include "Engine/Object/ZzzInterface.h"
 #include "Engine/Object/ZzzInventory.h"
+#include "UI/Inventory/EquipmentMoveLock.h"
 #include "Engine/Object/ItemOptionLines.h"
 #include "Engine/Object/ItemTooltipText.h"
 #include "Engine/Object/ItemTooltipValues.h"
@@ -444,9 +445,12 @@ void SendRequestUse(int Index, int Target, bool addPoints)
 
 bool SendRequestEquipmentItem(STORAGE_TYPE iSrcType, int iSrcIndex, ITEM* pItem, STORAGE_TYPE iDstType, int iDstIndex)
 {
-    if (EquipmentItem || NULL == pItem) return false;
+    const auto nowMs = mu::ui::inventory::EquipmentMoveLock::NowMs();
+    if (mu::ui::inventory::EquipmentMoveLock::Instance().IsLocked(EquipmentItem, nowMs) || NULL == pItem)
+        return false;
 
     EquipmentItem = true;
+    mu::ui::inventory::EquipmentMoveLock::Instance().Acquire(nowMs);
 
     BYTE splitType;
     if (pItem->option_380)

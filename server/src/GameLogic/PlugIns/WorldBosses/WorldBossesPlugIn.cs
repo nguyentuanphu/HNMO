@@ -13,6 +13,7 @@ using HNMO.GameLogic.CastleSiege;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Offline;
+using HNMO.GameLogic.PlugIns.Difficulty;
 using HNMO.GameLogic.PlugIns.Missions;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.Views;
@@ -365,9 +366,11 @@ public class WorldBossesPlugIn : IPeriodicTaskPlugIn, IAttackableGotHitPlugIn, I
 
     private static bool TryGetKeys(Player player, out string characterId, out string login)
     {
-        characterId = player.SelectedCharacter?.Id.ToString() ?? string.Empty;
+        // The player can leave at any moment.
+        var id = player.SelectedCharacter?.Id ?? Guid.Empty;
+        characterId = id == Guid.Empty ? string.Empty : id.ToString();
         login = player.Account?.LoginName ?? string.Empty;
-        return characterId.Length > 0 && login.Length > 0 && player.SelectedCharacter!.Id != Guid.Empty;
+        return characterId.Length > 0 && login.Length > 0;
     }
 
     private static bool IsVietnamese(Player player) => player.Culture.TwoLetterISOLanguageName == "vi";
@@ -639,15 +642,15 @@ public class WorldBossesPlugIn : IPeriodicTaskPlugIn, IAttackableGotHitPlugIn, I
             Instances.TryRemove(monster, out _);
         }
 
+        gameContext ??= Contexts.Values.FirstOrDefault();
         var engine = this.GetEngine();
-        var outcome = engine.Kill(instanceId, lastHitCharacterId, DateTime.UtcNow);
+        var outcome = engine.Kill(instanceId, lastHitCharacterId, DateTime.UtcNow, zen => DifficultyPlugIn.GetBossZen(gameContext, zen));
         if (outcome is null)
         {
             return;
         }
 
         var record = outcome.Record;
-        gameContext ??= Contexts.Values.FirstOrDefault();
         gameContext?.LoggerFactory.CreateLogger<WorldBossesPlugIn>().LogInformation("World bosses: {Instance} was killed; {Count} players did damage.", instanceId, record.Lines.Count);
         var boss = engine.Boss(record.BossId);
         if (boss is not null && gameContext is not null)

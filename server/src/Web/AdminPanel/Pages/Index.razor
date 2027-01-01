@@ -89,9 +89,12 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
 }
 
 <AuthorizeView Policy="@AdminPolicies.Administrator">
-    <HostQuickStatusStrip />
+    <HostQuickStatusStrip EnabledSeasonsSummary="@this._realEnabledSeasonsSummary"
+                          OnlineModeSummary="@this._realOnlineMode" />
     <HostOnboardingChecklist />
-    <HostSupportSummary />
+    <HostSupportSummary EnabledSeasons="@this._realEnabledSeasonsSummary"
+                        PortMap="@this.RealPortMapSummary"
+                        OnlineMode="@this._realOnlineMode" />
     <HostReferralInviteCard />
     @{
         var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
@@ -373,6 +376,13 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
             </ul>
         </section>
     </div>
+
+    @if (!SharedHost)
+    {
+        <AuthorizeView Policy="@AdminPolicies.Administrator">
+            <HNMO.Web.AdminPanel.Components.AdminInfographics Servers="@this._servers" />
+        </AuthorizeView>
+    }
 
     <div class="dashboard-grid dashboard-details">
         <section class="card h-100">

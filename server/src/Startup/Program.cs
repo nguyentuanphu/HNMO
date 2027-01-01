@@ -81,6 +81,9 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     /// <summary>Gets or sets the resolved standalone host mode for this process.</summary>
     internal static HnmoHostMode HostMode { get; set; } = HnmoHostMode.AllInOne;
 
+    /// <summary>Gets a value indicating whether demo/in-memory ports were already shifted in-memory.</summary>
+    internal static bool RuntimePortsShiftedInMemory { get; private set; }
+
     /// <summary>The connect server's port of a new save (Season 6.3).</summary>
     private const int DefaultConnectServerPort = 44406;
 
@@ -173,6 +176,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
         var settingsPath = HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
         var live = settings ?? HNMO.Interfaces.HostSettingsStore.TryLoad(settingsPath, skipGrandfatherCheck: isDemo);
+        var saveDir = Path.GetDirectoryName(Path.GetFullPath(settingsPath)) ?? ".";
         bool linked;
         if (isHubLinked.HasValue)
         {
@@ -180,7 +184,6 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         }
         else if (settings is null)
         {
-            var saveDir = Path.GetDirectoryName(Path.GetFullPath(settingsPath)) ?? ".";
             linked = !isDemo || File.Exists(Path.Combine(saveDir, "developer-hub.json"))
                 ? new HNMO.Integrity.SeasonAdmissionService(saveDir).GetLinkStatus().IsLinked
                 : false;
@@ -190,7 +193,12 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             linked = false;
         }
 
-        return HNMO.Interfaces.HnmoSeasonInstance.IsPlayableSeason(live, season, linked);
+        if (isDemo && !File.Exists(Path.Combine(saveDir, "developer-hub.json")))
+        {
+            return HNMO.Interfaces.HnmoSeasonInstance.IsPlayableSeason(live, season, linked);
+        }
+
+        return HNMO.Integrity.SavedHostRules.IsPlayableSeason(saveDir, live, linked, season);
     }
 
     /// <summary>
@@ -1356,7 +1364,9 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                 return reporter;
             })
             .AddHostedService(sp => sp.GetRequiredService<ServerIncidentTelemetry>())
-            .AddHostedService<HNMO.Interfaces.ItemTraceFlushService>(); // first, so it stops last (after the game servers' saves)
+            .AddSingleton<HNMO.Interfaces.LiveReload.ILiveConfigReloadService, HNMO.GameLogic.LiveReload.LiveConfigReloadService>()
+            .AddHostedService<HNMO.Interfaces.ItemTraceFlushService>() // first, so it stops last (after the game servers' saves)
+            .AddHostedService<HostBlockHostedService>();
 
         if (!isDemo && PersistenceContextProvider.ResolveConnectionString() is { Length: > 0 } databaseConnection)
         {
@@ -2047,6 +2057,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         }
 
         await portContext.SaveChangesAsync().ConfigureAwait(false);
+        RuntimePortsShiftedInMemory = true;
     }
 
     /// <summary>Gets the name of this program's season in the log.</summary>
@@ -2522,15 +2533,22 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     /// <param name="connectionString">The connection string of the database.</param>
     /// <param name="loggerFactory">The logger factory.</param>
     /// <returns>The task.</returns>
-    private static Task RecoverInterruptedRestoreAsync(string connectionString, ILoggerFactory loggerFactory)
+    internal static Task RecoverInterruptedRestoreAsync(
+        string connectionString,
+        ILoggerFactory loggerFactory,
+        Func<string, ILoggerFactory, CancellationToken, Task>? recoverOnceAsync = null,
+        Func<TimeSpan, CancellationToken, Task>? delayAsync = null)
         => ThrowIfWorldDataMovedAsync(
             async token =>
             {
-                await RecoverInterruptedRestoreOnceAsync(connectionString, loggerFactory, token).ConfigureAwait(false);
+                await (recoverOnceAsync is not null
+                    ? recoverOnceAsync(connectionString, loggerFactory, token)
+                    : RecoverInterruptedRestoreOnceAsync(connectionString, loggerFactory, token)).ConfigureAwait(false);
                 return false;
             },
             HnmoSeasonInstance.Current,
-            TryGetDatabaseName(connectionString));
+            TryGetDatabaseName(connectionString),
+            delayAsync: delayAsync);
 
     private static async Task RecoverInterruptedRestoreOnceAsync(string connectionString, ILoggerFactory loggerFactory, CancellationToken cancellationToken)
     {
@@ -2621,39 +2639,10 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             this._logger.Information("Standalone shared host mode: applying schema migrations without world seeding.");
             if (resolvedConnectionString is { Length: > 0 } sharedConn)
             {
-                // Before the migrations, which would create a missing database.
-                await RecoverInterruptedRestoreAsync(sharedConn, loggerFactory).ConfigureAwait(false);
-                await using (var dataContext = new EntityDataContext())
-                {
-                    if ((await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.GetPendingMigrationsAsync(dataContext.Database).ConfigureAwait(false)).Any())
-                    {
-                        if (SeasonDatabaseLogins.HasActiveProcessLoginOverride())
-                        {
-                            throw new StartupCancelledException(
-                                "The database schema must be updated by the owner login before starting with a scoped season database login. Start via the launcher or run '--prepare-db' first.");
-                        }
-
-                        await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.MigrateAsync(dataContext.Database).ConfigureAwait(false);
-                    }
-                }
-
-                await using (var adminContext = new HNMO.Persistence.EntityFramework.AdminAuth.AdminPanelContext())
-                {
-                    if ((await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.GetPendingMigrationsAsync(adminContext.Database).ConfigureAwait(false)).Any())
-                    {
-                        if (SeasonDatabaseLogins.HasActiveProcessLoginOverride())
-                        {
-                            throw new StartupCancelledException(
-                                "The admin database schema must be updated by the owner login before starting with a scoped season database login. Start via the launcher or run '--prepare-db' first.");
-                        }
-
-                        await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.MigrateAsync(adminContext.Database).ConfigureAwait(false);
-                    }
-
-                    await HNMO.Persistence.EntityFramework.AdminAuth.AdminRbacMigration.EnsureReadyAndMigratedAsync(adminContext).ConfigureAwait(false);
-                }
-
-                await PostgresBootstrap.EnsureSharedSchemaAsync(sharedConn, loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
+                await MigrateSharedHostDatabaseAsync(
+                    sharedConn,
+                    SeasonDatabaseLogins.HasActiveProcessLoginOverride(),
+                    loggerFactory).ConfigureAwait(false);
                 var primary = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory))?.GetPrimarySeason() ?? HnmoSeasonInstance.SeasonSix;
                 if (await SharedSettingsTransfer.TakeOverFromPrimarySeasonAsync(sharedConn, primary).ConfigureAwait(false) is > 0 and var taken)
                 {
@@ -3280,6 +3269,72 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                 await sharedCoinUpkeep.DisposeAsync().ConfigureAwait(false);
             }
         }
+    }
+
+    internal static async Task MigrateSharedHostDatabaseAsync(
+        string sharedConn,
+        bool hasProcessLoginOverride,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken = default,
+        Func<string, ILoggerFactory, CancellationToken, Task>? recoverOnceAsync = null,
+        Func<TimeSpan, CancellationToken, Task>? delayAsync = null)
+    {
+        var bootstrapLogger = loggerFactory.CreateLogger(typeof(PostgresBootstrap));
+        // Wait for PostgreSQL and recover any interrupted snapshot swap before either path opens the DB.
+        await RecoverInterruptedRestoreAsync(sharedConn, loggerFactory, recoverOnceAsync, delayAsync).ConfigureAwait(false);
+        if (hasProcessLoginOverride)
+        {
+            await using (var dataContext = new EntityDataContext())
+            {
+                if ((await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.GetPendingMigrationsAsync(dataContext.Database, cancellationToken).ConfigureAwait(false)).Any())
+                {
+                    throw new StartupCancelledException(
+                        "The database schema must be updated by the owner login before starting with a scoped season database login. Start via the launcher or run '--prepare-db' first.");
+                }
+            }
+
+            await using (var adminContext = new HNMO.Persistence.EntityFramework.AdminAuth.AdminPanelContext())
+            {
+                if ((await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.GetPendingMigrationsAsync(adminContext.Database, cancellationToken).ConfigureAwait(false)).Any())
+                {
+                    throw new StartupCancelledException(
+                        "The admin database schema must be updated by the owner login before starting with a scoped season database login. Start via the launcher or run '--prepare-db' first.");
+                }
+
+                await HNMO.Persistence.EntityFramework.AdminAuth.AdminRbacMigration.EnsureReadyAndMigratedAsync(adminContext, cancellationToken).ConfigureAwait(false);
+            }
+
+            await PostgresBootstrap.EnsureSharedSchemaAsync(sharedConn, bootstrapLogger, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        // Hold the migration advisory lock across EF Core migrations, RBAC setup, and shared schema bootstrap
+        // so Shared Host never races with PostgresSharedAccountStore.EnsureSharedSchemaMigratedAsync (pg_namespace 23505).
+        await PostgresBootstrap.WithDatabaseBootstrapLockAsync(
+            sharedConn,
+            async conn =>
+            {
+                await using (var dataContext = new EntityDataContext())
+                {
+                    if ((await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.GetPendingMigrationsAsync(dataContext.Database, cancellationToken).ConfigureAwait(false)).Any())
+                    {
+                        await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.MigrateAsync(dataContext.Database, cancellationToken).ConfigureAwait(false);
+                    }
+                }
+
+                await using (var adminContext = new HNMO.Persistence.EntityFramework.AdminAuth.AdminPanelContext())
+                {
+                    if ((await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.GetPendingMigrationsAsync(adminContext.Database, cancellationToken).ConfigureAwait(false)).Any())
+                    {
+                        await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.MigrateAsync(adminContext.Database, cancellationToken).ConfigureAwait(false);
+                    }
+
+                    await HNMO.Persistence.EntityFramework.AdminAuth.AdminRbacMigration.EnsureReadyAndMigratedAsync(adminContext, cancellationToken).ConfigureAwait(false);
+                }
+
+                await PostgresBootstrap.EnsureSharedSchemaUnlockedAsync(conn, sharedConn, bootstrapLogger, cancellationToken).ConfigureAwait(false);
+            },
+            cancellationToken).ConfigureAwait(false);
     }
 
     private sealed class PrepareNoOpChangeListener : HNMO.Persistence.EntityFramework.IConfigurationChangeListener

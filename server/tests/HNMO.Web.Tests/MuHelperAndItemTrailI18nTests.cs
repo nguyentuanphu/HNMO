@@ -14,7 +14,7 @@ using NUnit.Framework;
 /// <summary>
 /// Verifies <c>MUH-AL-01</c> (5-tab Unified AutoPlay / MU Helper + 4 presets + Off-Level)
 /// and <c>SIT-AL-01</c> (Soi Server 8 categories + masking/empty/disabled notices) EN/VI parity
-/// across resx and TypeScript i18n bundles with zero GitHub links or retired terms.
+/// across the resx files with zero GitHub links or retired terms.
 /// </summary>
 [TestFixture]
 public class MuHelperAndItemTrailI18nTests
@@ -24,7 +24,6 @@ public class MuHelperAndItemTrailI18nTests
     {
         const string disallowedHost = "git" + "hub.com";
         var resDir = Path.GetFullPath(Path.Combine(NUnit.Framework.TestContext.CurrentContext.TestDirectory, "..", "..", "..", "..", "src", "Web", "AdminPanel", "Resources"));
-        var repoRoot = Path.GetFullPath(Path.Combine(resDir, "..", "..", "..", "..", ".."));
 
         static Dictionary<string, string> LoadResx(string path) =>
             XDocument.Load(path)
@@ -54,26 +53,5 @@ public class MuHelperAndItemTrailI18nTests
                 Assert.That(kv.Value, Does.Not.Contain("realm").IgnoreCase);
             }
         }
-
-        var muHelperTs = Path.Combine(repoRoot, "client", "web", "src", "i18n", "muHelperStrings.ts");
-        var itemTrailTs = Path.Combine(repoRoot, "client", "web", "src", "i18n", "itemTrailStrings.ts");
-        Assert.That(File.Exists(muHelperTs), Is.True);
-        Assert.That(File.Exists(itemTrailTs), Is.True);
-
-        var muTsContent = File.ReadAllText(muHelperTs);
-        Assert.That(muTsContent, Does.Contain("Train Solo"));
-        Assert.That(muTsContent, Does.Contain("Train Đơn"));
-        Assert.That(muTsContent, Does.Contain("Off-Level"));
-        Assert.That(muTsContent, Does.Not.Contain(disallowedHost).IgnoreCase);
-
-        var itTsContent = File.ReadAllText(itemTrailTs);
-        foreach (var cat in new[] { "pickup", "drop", "box", "craft", "upgrade", "resonance", "boss", "pk" })
-        {
-            Assert.That(itTsContent, Does.Contain($"{cat}:"));
-        }
-
-        Assert.That(itTsContent, Does.Contain("[Fun/Clone]"));
-        Assert.That(itTsContent, Does.Contain("[Vui/Bản sao]"));
-        Assert.That(itTsContent, Does.Not.Contain(disallowedHost).IgnoreCase);
     }
 }

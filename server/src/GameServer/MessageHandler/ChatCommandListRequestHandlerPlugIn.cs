@@ -22,6 +22,9 @@ using HNMO.PlugIns;
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]
 internal class ChatCommandListRequestHandlerPlugIn : ISubPacketHandlerPlugIn
 {
+    /// <summary>The answer has about 19 KB; a client asks for it when a window opens.</summary>
+    private static readonly HnmoPacketRateLimiter RateLimiter = new(burst: 10, perSecond: 1);
+
     /// <inheritdoc/>
     public bool IsEncryptionExpected => false;
 
@@ -31,7 +34,7 @@ internal class ChatCommandListRequestHandlerPlugIn : ISubPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
-        if (player.SelectedCharacter is null)
+        if (player.SelectedCharacter is null || !RateLimiter.TryTake(player))
         {
             return;
         }

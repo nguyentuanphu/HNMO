@@ -7,6 +7,7 @@ import { read } from '../net/packets.js';
 import type { Connection } from '../net/connection.js';
 import { BAG, VAULT, Equipment, Inventory, NpcWindow, Storage, type Item } from './inventory.js';
 import { allItemDefinitions, itemDefinition, type ItemDefinition } from './items.js';
+import { currentLanguage } from '../i18n.js';
 
 /** The desktop's item type: group * 512 + number. */
 export const itemType = (group: number, number: number): number => group * MAX_ITEM_INDEX + number;
@@ -213,11 +214,17 @@ export type UseDecision = 'use' | 'handled' | 'continue';
 
 const between = (type: number, first: number, last: number) => type >= first && type <= last;
 
+// IsSealOrCharm: seals, auras and the other items whose effect starts by using them, and the charms, which work in the
+// bag (the server says so). Some of them have a ring slot in the item data, but nobody can wear them.
+const isSealOrCharm = (type: number): boolean => between(type, HELPER + 43, HELPER + 45) || type === HELPER + 62 || type === HELPER + 63
+  || between(type, HELPER + 93, HELPER + 95) || type === HELPER + 104 || type === HELPER + 105 || between(type, HELPER + 128, HELPER + 134)
+  || type === POTION + 140;
+
 // CInventoryActionController::TryConsumeItem, for the items that are used at once. Fruits, reset
 // fruits, event tickets and talismans that open a dialog first come with their windows.
 export function consumeDecision(item: Item, context: UseContext): UseDecision {
   const type = typeOf(item);
-  if (type === ItemKind.TOWN_PORTAL_SCROLL || type === ItemKind.MAGIC_BACKPACK || type === ItemKind.VAULT_EXPANSION_CERTIFICATE) return 'use';
+  if (isSealOrCharm(type) || type === ItemKind.TOWN_PORTAL_SCROLL || type === ItemKind.MAGIC_BACKPACK || type === ItemKind.VAULT_EXPANSION_CERTIFICATE) return 'use';
   if (type === HELPER + 15 || between(type, HELPER + 54, HELPER + 58) || type === HELPER + 66) return 'handled';
   const isPotion = between(type, ItemKind.APPLE, ItemKind.ALE) || between(type, ItemKind.SMALL_SHIELD_POTION, ItemKind.LARGE_COMPLEX_POTION);
   if (isPotion || (type === ItemKind.REMEDY_OF_LOVE && item.level === 0)
@@ -234,16 +241,12 @@ export function consumeDecision(item: Item, context: UseContext): UseDecision {
     if (context.safeZone) { context.message("Can't be used in the safe zone."); return 'handled'; }
     return 'use';
   }
-  if (type === ItemKind.LIFE_STONE) return item.level === 0 || item.level === 1 ? 'use' : 'handled';
-  // Skill scrolls, orbs and crystals: learnt when the level, energy and strength are enough.
+  if (type === ItemKind.LIFE_STONE) return 'use';
+  // Skill scrolls, orbs and crystals: the server learns them, or tells what is missing.
   const group = item.group;
   const isSkillBook = group === 15 || between(type, WING + 7, WING + 14) || between(type, WING + 16, WING + 19)
     || type === WING + 20 || between(type, WING + 21, WING + 24) || type === WING + 35 || between(type, WING + 44, WING + 48);
-  if (isSkillBook) {
-    const requirements = itemDefinition(item.group, item.number)?.requirements ?? {};
-    if (context.level >= (requirements.level ?? 0) && context.energy >= (requirements.energy ?? 0) && context.strength >= (requirements.strength ?? 0)) return 'use';
-    return 'handled';
-  }
+  if (isSkillBook) return 'use';
   if (isKnownWithDialog(type)) return 'handled';
   return 'continue';
 }
@@ -431,11 +434,17 @@ export function rightClickBagItem(slot: number, item: Item, context: RightClickC
   if (decision === 'handled') return;
   const equipSlot = equipSlotFor(item, inventory.items, context.classIndex);
   if (typeof equipSlot === 'number') { inventory.move(Storage.INVENTORY, slot, Storage.INVENTORY, equipSlot); return; }
-  if (equipSlot === null) return; // wearable, but its slots are taken
+  if (equipSlot === null) {
+    context.message(currentLanguage() === 'vi'
+      ? 'Vị trí trang bị đó đã có đồ. Hãy tháo món đang mang trước.'
+      : 'That equipment slot is already occupied. Unequip the current item first.');
+    return;
+  }
+  // Can't be worn or put on the ground: the server uses it, or tells what it's for.
+  if (itemDefinition(item.group, item.number)?.droppable === false) { context.user.use(slot); return; }
   const cell = context.heroCell();
   if (!cell) return;
   if (isHighValue(item)) { context.message('You are not allowed to drop this expensive item.'); return; }
-  if (itemDefinition(item.group, item.number)?.droppable === false) { context.message('This item cannot be dropped.'); return; }
   inventory.dropToGround(slot, cell);
 }
 
@@ -481,4 +490,109 @@ export function jewelApplies(jewel: Item, target: Item): boolean | 'confirm' {
     else if (jewelType === POTION + 160 && target.durability > 0) ok = true;
   }
   return ok;
+}
+
+export interface SellJunkFilterOptions {
+  isBound?: (slot: number, item: Item) => boolean;
+  isLocked?: (slot: number, item: Item) => boolean;
+}
+
+/** Whether a bag item is safe to sell via "Sell Junk": plain non-ammo gear in regular bag slots 12..75 without value/ban/bound/lock/socket/harmony. */
+export function isSellableJunk(slot: number, item: Item, options?: SellJunkFilterOptions): boolean {
+  if (slot < 12 || slot >= 76) return false;
+  if (item.group > 11) return false;
+  if (isHighValue(item) || isSellingBan(item)) return false;
+  if (hasTag(typeOf(item), 'ammunition')) return false;
+  if (item.sockets.length > 0 || item.harmony !== 0) return false;
+  if (options?.isBound?.(slot, item) || options?.isLocked?.(slot, item)) return false;
+  return true;
+}
+
+export interface SellJunkEntry {
+  slot: number;
+  item: Item;
+}
+
+function isSameSellJunkItem(a: Item, b: Item): boolean {
+  if (
+    a.group !== b.group ||
+    a.number !== b.number ||
+    a.level !== b.level ||
+    a.durability !== b.durability ||
+    a.skill !== b.skill ||
+    a.luck !== b.luck ||
+    a.optionLevel !== b.optionLevel ||
+    a.optionType !== b.optionType ||
+    a.excellent !== b.excellent ||
+    a.ancientSet !== b.ancientSet ||
+    a.ancientBonus !== b.ancientBonus ||
+    a.harmony !== b.harmony ||
+    a.socketBonus !== b.socketBonus ||
+    a.sockets.length !== b.sockets.length
+  ) {
+    return false;
+  }
+  for (let i = 0; i < a.sockets.length; i++) {
+    if (a.sockets[i] !== b.sockets[i]) return false;
+  }
+  return true;
+}
+
+export function collectSellJunkSlots(items: ReadonlyMap<number, Item>, options?: SellJunkFilterOptions): number[] {
+  const junkSlots: number[] = [];
+  for (const [slot, item] of items) {
+    if (isSellableJunk(slot, item, options)) junkSlots.push(slot);
+  }
+  return junkSlots;
+}
+
+export function collectSellJunkEntries(items: ReadonlyMap<number, Item>, options?: SellJunkFilterOptions): SellJunkEntry[] {
+  const entries: SellJunkEntry[] = [];
+  for (const [slot, item] of items) {
+    if (isSellableJunk(slot, item, options)) {
+      entries.push({ slot, item: { ...item, sockets: [...item.sockets] } });
+    }
+  }
+  return entries;
+}
+
+/** Walks `entries` once in order: waits while the previous sale is pending, re-checks item identity & `isSellableJunk` right before selling, and moves on once answered, refused, or timed out. */
+export function runSellJunkQueue(
+  entries: readonly (number | SellJunkEntry)[],
+  hooks: {
+    isShopOpen: () => boolean;
+    hasItem?: (slot: number) => boolean;
+    getItem?: (slot: number) => Item | undefined;
+    filterOptions?: SellJunkFilterOptions;
+    isSellingPending: () => boolean;
+    sell: (slot: number) => boolean;
+    schedule: (fn: () => void, delayMs: number) => void;
+    delayMs?: number;
+  },
+): void {
+  const delay = hooks.delayMs ?? 180;
+  let index = 0;
+  const sellNext = () => {
+    if (!hooks.isShopOpen() || index >= entries.length) return;
+    if (hooks.isSellingPending()) {
+      hooks.schedule(sellNext, delay);
+      return;
+    }
+    const entry = entries[index];
+    const slot = typeof entry === 'number' ? entry : entry.slot;
+    if (hooks.getItem) {
+      const current = hooks.getItem(slot);
+      if (!current) { index++; sellNext(); return; }
+      if (typeof entry !== 'number' && !isSameSellJunkItem(entry.item, current)) { index++; sellNext(); return; }
+      if (!isSellableJunk(slot, current, hooks.filterOptions)) { index++; sellNext(); return; }
+    } else if (hooks.hasItem && !hooks.hasItem(slot)) {
+      index++;
+      sellNext();
+      return;
+    }
+    hooks.sell(slot);
+    index++;
+    hooks.schedule(sellNext, delay);
+  };
+  sellNext();
 }

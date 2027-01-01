@@ -1,0 +1,38 @@
+<rml>
+<head>
+	<title>Storage Extension</title>
+	<link type="text/rcss" href="base.rcss"/>
+	<link type="text/rcss" href="item_grid.rcss"/>
+	<link type="text/rcss" href="storage_ext.rcss"/>
+</head>
+<body data-model="storage_ext">
+	<!-- Season 9 Bronze & Crimson Expanded Vault laid out over mcStorageInven by S9ThemeLayout. -->
+	<div id="panel" data-style---text-px="text_px + 'px'">
+		<div class="storext-header-rail"></div>
+		<div class="s9-panel-scrim"></div>
+		<div class="s9-frame-overlay"></div>
+		<div class="s9-header-plate"></div>
+		<div class="s9-divider"></div>
+		<div id="frame_corner_close" data-event-click="window_close"></div>
+
+		<div id="item_grid" class="native-anchor item-grid">
+			<div class="item-grid-cells">
+				<div data-for="c : grid_cells" data-attr-class="'item-cell ' + c.tint + ' ' + c.drop">
+					<div class="item-cell-art"></div><div class="item-cell-drop"></div>
+				</div>
+			</div>
+			<div class="item-grid-frame">
+				<div class="igf igf-t"></div><div class="igf igf-b"></div><div class="igf igf-l"></div><div class="igf igf-r"></div>
+				<div class="igf igf-tl"></div><div class="igf igf-tr"></div><div class="igf igf-bl"></div><div class="igf igf-br"></div>
+			</div>
+		</div>
+		<img id="item_view" class="item-view"/>
+		<div id="item_grid_counts" class="item-grid-counts">
+			<div class="item-count" data-for="c : grid_cells"><span class="item-count-text counter-scaled" data-if="c.count != ''">{{c.count}}</span></div>
+		</div>
+		<span class="sharp-text" id="title"><span class="text-fit">{{title}}</span></span>
+
+		<div id="btn_exit" class="ext-btn" data-event-click="storage_ext_exit_click" data-attr-data-hint="exit_tooltip"></div>
+	</div>
+</body>
+</rml>

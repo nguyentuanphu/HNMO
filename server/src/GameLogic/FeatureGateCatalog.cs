@@ -166,6 +166,7 @@ public static class FeatureGateCatalog
                 ["merchants"] = "studio-content:npcs",
                 ["buffer-npc"] = "studio-content:npcs",
                 ["teleport-npc"] = "studio-content:npcs",
+                ["difficulty"] = "studio-content:rules-balance",
                 ["rate-tuning"] = "studio-content:rules-balance",
                 ["gameplay-rules"] = "studio-content:rules-balance",
                 ["catchup"] = "studio-content:rules-balance",
@@ -183,6 +184,7 @@ public static class FeatureGateCatalog
                 ["season-plan"] = "studio-content:rules-balance",
                 ["monster-strength"] = "studio-content:rules-balance",
                 ["arena"] = "studio-content:arena",
+                ["cross-host-arena"] = "crossHostArena",
                 ["import-server"] = "studio-content:import-server",
 
                 ["bots"] = "scale-bots:ai-bots",

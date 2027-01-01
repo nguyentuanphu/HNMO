@@ -643,52 +643,63 @@ public class CastleSiegeEconomyTests
     }
 
     /// <summary>
-    /// The treasury is reduced in the database before the money is given; without the save there is no money.
+    /// Verifies that a failed atomic save during tribute withdrawal leaves both the player's Zen and the castle treasury untouched.
     /// </summary>
     [Test]
     public async Task TributeIsOnlyGivenAfterItWasSavedAsync()
     {
-        var failSave = false;
-        (int Money, long Tribute)? atSave = null;
-        TestFixture fixture = null!;
-        fixture = await CreateFixtureAsync(provider =>
-        {
-            var failing = new Mock<IPersistenceContextProvider>();
-            failing.Setup(p => p.CreateNewPlayerContext(It.IsAny<GameConfiguration>()))
-                .Returns((GameConfiguration configuration) => provider.CreateNewPlayerContext(configuration));
-            failing.Setup(p => p.CreateNewContext()).Returns(provider.CreateNewContext);
-            failing.Setup(p => p.CreateNewTypedContext(It.IsAny<Type>(), It.IsAny<bool>(), It.IsAny<GameConfiguration>()))
-                .Returns((Type type, bool cache, GameConfiguration configuration) =>
-                {
-                    if (!failSave)
-                    {
-                        return provider.CreateNewTypedContext(type, cache, configuration);
-                    }
-
-                    atSave = (fixture.Owner.Money, fixture.Context.SiegeData.TributeMoney);
-                    throw new InvalidOperationException("The database is not available.");
-                });
-            return failing.Object;
-        }).ConfigureAwait(false);
+        var fixture = await CreateFixtureAsync().ConfigureAwait(false);
         fixture.Context.CurrentState = CastleSiegeState.End;
         fixture.Context.SiegeData.TributeMoney = 500;
         await fixture.Context.SaveOwnerAsync().ConfigureAwait(false);
         fixture.Owner.Money = 0;
 
-        failSave = true;
-        Assert.ThrowsAsync<InvalidOperationException>(async () => await new CastleSiegeTributeWithdrawAction().WithdrawAsync(fixture.Owner, fixture.Context, 500).ConfigureAwait(false));
-        failSave = false;
-        Assert.Multiple(() =>
+        fixture.Owner.SuspectReconciler = static () => ValueTask.FromResult(false);
+        try
         {
-            Assert.That(atSave, Is.EqualTo((0, 0L)), "At the save the treasury is reduced and the player has nothing yet.");
+            Assert.That(await new CastleSiegeTributeWithdrawAction().WithdrawAsync(fixture.Owner, fixture.Context, 500).ConfigureAwait(false), Is.False);
+        }
+        finally
+        {
+            fixture.Owner.SuspectReconciler = null;
+        }
+
+        Assert.Multiple(async () =>
+        {
             Assert.That(fixture.Owner.Money, Is.Zero);
             Assert.That(fixture.Context.SiegeData.TributeMoney, Is.EqualTo(500));
+            Assert.That((await ReadSiegeDataAsync(fixture).ConfigureAwait(false)).TributeMoney, Is.EqualTo(500));
         });
 
         fixture.Owner.Money = int.MaxValue - 100;
         Assert.That(await new CastleSiegeTributeWithdrawAction().WithdrawAsync(fixture.Owner, fixture.Context, 500).ConfigureAwait(false), Is.False);
         Assert.That(fixture.Owner.Money, Is.EqualTo(int.MaxValue - 100));
         Assert.That((await ReadSiegeDataAsync(fixture).ConfigureAwait(false)).TributeMoney, Is.EqualTo(500));
+    }
+
+    /// <summary>
+    /// Verifies that withdrawing tribute twice against the in-memory store keeps the castle row stored and updates both amounts.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task WithdrawTwiceInMemoryKeepsCastleRowAndBothAmountsAsync()
+    {
+        var fixture = await CreateFixtureAsync().ConfigureAwait(false);
+        fixture.Context.CurrentState = CastleSiegeState.End;
+        fixture.Context.SiegeData.TributeMoney = 1_000;
+        await fixture.Context.SaveOwnerAsync().ConfigureAwait(false);
+        fixture.Owner.Money = 0;
+
+        Assert.That(await new CastleSiegeTributeWithdrawAction().WithdrawAsync(fixture.Owner, fixture.Context, 300).ConfigureAwait(false), Is.True);
+        Assert.That(await new CastleSiegeTributeWithdrawAction().WithdrawAsync(fixture.Owner, fixture.Context, 250).ConfigureAwait(false), Is.True);
+
+        var stored = await ReadSiegeDataAsync(fixture).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(stored.Id, Is.EqualTo(fixture.Context.SiegeData.Id));
+            Assert.That(stored.TributeMoney, Is.EqualTo(450));
+            Assert.That(fixture.Owner.Money, Is.EqualTo(550));
+        });
     }
 
     private static async ValueTask<CastleSiegeData> ReadSiegeDataAsync(TestFixture fixture)

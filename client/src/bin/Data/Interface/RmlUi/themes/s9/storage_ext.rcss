@@ -1,0 +1,105 @@
+/* Season 9 Bronze & Crimson Expanded Vault over GFx mcStorageInven. */
+
+@spritesheet ext-s9-scrim-sheet   { src: "art/panel_scrim_s9.png";  ext-s9-scrim:   0px 0px 616px 1136px; }
+@spritesheet ext-s9-frame-sheet   { src: "art/frame_bronze_s9.png"; ext-s9-frame:   0px 0px 654px 1278px; }
+@spritesheet ext-s9-header-sheet  { src: "art/header_plate_s9.png"; ext-s9-header:  0px 0px 480px 64px; }
+@spritesheet ext-s9-divider-sheet { src: "art/divider_s9.png";      ext-s9-divider: 0px 0px 566px 24px; }
+@spritesheet ext-s9-cell-sheet    { src: "art/inv_cell_s9.png";     ext-s9-cell:    0px 0px 88px 88px; }
+@spritesheet ext-s9-rim-sheet     { src: "art/slot_rim_s9.png"; resolution: 4x; ext-s9-rim: 0px 0px 128px 128px; ext-s9-rim-inner: 16px 16px 96px 96px; }
+
+#panel.s9-frame {
+	position: absolute;
+	transform-origin: left top;
+	font-family: "token(font-body)";
+	color: #ffffff;
+}
+#panel.s9-frame.slot-placed { pointer-events: none; }
+
+#panel.s9-frame .s9-panel-scrim {
+	position: absolute;
+	left: 9px;
+	top: 58px;
+	width: 309px;
+	height: 572px;
+	decorator: image(ext-s9-scrim);
+	pointer-events: none;
+}
+#panel.s9-frame .s9-frame-overlay {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 327px;
+	height: 639px;
+	decorator: image(ext-s9-frame);
+	pointer-events: none;
+}
+#panel.s9-frame .s9-header-plate {
+	position: absolute;
+	left: 34px;
+	top: 30px;
+	width: 226px;
+	height: 32px;
+	decorator: image(ext-s9-header);
+	pointer-events: none;
+}
+#panel.s9-frame .s9-divider {
+	position: absolute;
+	left: 22px;
+	top: 530px;
+	width: 283px;
+	height: 12px;
+	decorator: image(ext-s9-divider);
+	pointer-events: none;
+}
+#panel.s9-frame #frame_corner_close { filter: brightness(1.4); }
+
+#panel.s9-frame #title {
+	position: absolute;
+	display: block;
+	left: 44px;
+	top: 35px;
+	width: 206px;
+	height: 24px;
+	overflow: hidden;
+	text-align: center;
+	font-size: 17px;
+	line-height: 20px;
+	font-weight: bold;
+	font-effect: outline(1px #000000);
+	color: #fffaf2;
+	white-space: nowrap;
+	pointer-events: none;
+}
+#panel.s9-frame #title .text-fit { display: block; width: 100%; white-space: nowrap; text-align: center; }
+
+#panel.s9-frame #btn_exit { filter: brightness(1.22); }
+#panel.s9-frame #btn_exit:hover { filter: brightness(1.38); }
+#panel.s9-frame #item_grid .item-cell-art {
+	width: var(--item-cell);
+	height: var(--item-cell);
+	decorator: image(ext-s9-cell);
+	opacity: 0.72;
+}
+#panel.s9-frame #item_grid .item-grid-frame {
+	display: block;
+	left: -2px;
+	top: -2px;
+	right: -2px;
+	bottom: -2px;
+	border-width: 0;
+	border-radius: 0;
+	box-shadow: none;
+	decorator: ninepatch(ext-s9-rim, ext-s9-rim-inner);
+	pointer-events: none;
+}
+#panel.s9-frame #item_grid .igf { display: none; }
+#panel.s9-frame #item_grid_counts .item-count-text {
+	right: 2px;
+	top: auto;
+	bottom: 1px;
+	transform-origin: right bottom;
+	font-size: calc(9.5px * var(--root-scale, 1));
+	color: #ffffff;
+	font-weight: bold;
+	font-effect: outline(1px #000000);
+}

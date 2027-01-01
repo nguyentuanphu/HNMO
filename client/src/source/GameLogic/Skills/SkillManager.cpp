@@ -84,6 +84,38 @@ const std::map<ActionSkillType, ActionSkillType> SKILL_REPLACEMENTS = {
     {AT_SKILL_HP_UP_OURFORCES_STR, AT_SKILL_HP_UP_OURFORCES},
     {AT_SKILL_DEF_UP_OURFORCES_STR, AT_SKILL_DEF_UP_OURFORCES},
     {AT_SKILL_DEF_UP_OURFORCES_MASTERY, AT_SKILL_DEF_UP_OURFORCES_STR},
+    // Rank 6-9 master strengtheners, proficiencies, and masteries for existing active/buff skills:
+    {AT_SKILL_DEATHSTAB_PROFICIENCY, AT_SKILL_DEATHSTAB_STR},
+    {AT_SKILL_DEATHSTAB_MASTERY, AT_SKILL_DEATHSTAB_PROFICIENCY},
+    {AT_SKILL_STRIKE_OF_DESTRUCTION_PROF, AT_SKILL_STRIKE_OF_DESTRUCTION_STR},
+    {AT_SKILL_STRIKE_OF_DESTRUCTION_MASTERY, AT_SKILL_STRIKE_OF_DESTRUCTION_PROF},
+    {AT_SKILL_SWELL_LIFE_MASTERY, AT_SKILL_SWELL_LIFE_PROFICIENCY},
+    {AT_SKILL_METEO_STR, AT_SKILL_METEO},
+    {AT_SKILL_METEO_MASTERY, AT_SKILL_METEO_STR},
+    {AT_SKILL_ICE_STORM_STR, AT_SKILL_ICE_STORM},
+    {AT_SKILL_ICE_STORM_MASTERY, AT_SKILL_ICE_STORM_STR},
+    {AT_SKILL_SOUL_BARRIER_MASTERY, AT_SKILL_SOUL_BARRIER_PROFICIENCY},
+    {AT_SKILL_MULTI_SHOT_STR, AT_SKILL_MULTI_SHOT},
+    {AT_SKILL_MULTI_SHOT_MASTERY, AT_SKILL_MULTI_SHOT_STR},
+    {AT_SKILL_ALICE_WEAKNESS_STR, AT_SKILL_ALICE_WEAKNESS},
+    {AT_SKILL_ALICE_ENERVATION_STR, AT_SKILL_ALICE_ENERVATION},
+    {AT_SKILL_ALICE_DRAINLIFE_MASTERY, AT_SKILL_ALICE_DRAINLIFE_STR},
+    {AT_SKILL_BerserkerProficiency, AT_SKILL_ALICE_BERSERKER_STR},
+    {AT_SKILL_ALICE_BERSERKER_MASTERY, AT_SKILL_BerserkerProficiency},
+    {AT_SKILL_ICE_MASTERY_MG, AT_SKILL_ICE_STR_MG},
+    {AT_SKILL_FLAME_STRIKE_STR, AT_SKILL_FLAME_STRIKE},
+    {AT_SKILL_FLAME_STRIKE_MASTERY, AT_SKILL_FLAME_STRIKE_STR},
+    {AT_SKILL_FIRE_SLASH_MASTERY, AT_SKILL_FIRE_SLASH_STR},
+    {AT_SKILL_GIGANTIC_STORM_STR, AT_SKILL_GIGANTIC_STORM},
+    {AT_SKILL_ELECTRIC_SPARK_STR, AT_SKILL_THUNDER_STRIKE},
+    {AT_SKILL_FIRE_SCREAM_MASTERY, AT_SKILL_FIRE_SCREAM_STR},
+    {AT_SKILL_ADD_CRITICAL_MASTERY, AT_SKILL_ADD_CRITICAL_STR3},
+    {AT_SKILL_CHAOTIC_DISEIER_STR, AT_SKILL_CHAOTIC_DISEIER},
+    {AT_SKILL_DRAGON_ROAR_MASTERY, AT_SKILL_DRAGON_ROAR_STR},
+    {AT_SKILL_CHAIN_DRIVE_MASTERY, AT_SKILL_CHAIN_DRIVE_STR},
+    {AT_SKILL_DARKSIDE_MASTERY, AT_SKILL_DARKSIDE_STR},
+    {AT_SKILL_DRAGON_KICK_STR, AT_SKILL_DRAGON_KICK},
+    {AT_SKILL_DRAGON_KICK_MASTERY, AT_SKILL_DRAGON_KICK_STR},
     // The strengtheners of the rank 6-9 active skills (GameLogic/Skills/MasterActiveSkills.h).
     {AT_SKILL_BLOOD_STORM_STR, AT_SKILL_BLOOD_STORM},
     {AT_SKILL_EARTH_PRISON_STR, AT_SKILL_EARTH_PRISON},
@@ -245,7 +277,14 @@ void CSkillManager::GetSkillInformation_Damage(int iType, int* piDamage)
 
 float CSkillManager::GetSkillDistance(int Index, CHARACTER* c)
 {
-    auto Distance = static_cast<float>(GameLogic::Skills::SkillDistance(Index, static_cast<int>(SkillAttribute[Index].Distance)));
+    const ActionSkillType baseSkill = MasterSkillToBaseSkillIndex(static_cast<ActionSkillType>(Index));
+    int rawDistance = static_cast<int>(SkillAttribute[Index].Distance);
+    if (rawDistance <= 0 && baseSkill != static_cast<ActionSkillType>(Index))
+    {
+        rawDistance = static_cast<int>(SkillAttribute[baseSkill].Distance);
+    }
+
+    auto Distance = static_cast<float>(GameLogic::Skills::SkillDistance(Index, rawDistance));
 
     if (c != nullptr && c->Helper.Type == MODEL_DARK_HORSE_ITEM)
     {
@@ -260,16 +299,15 @@ float CSkillManager::GetSkillDistance(int Index, CHARACTER* c)
 
 bool CSkillManager::CheckSkillDelay(int SkillIndex)
 {
-    int Skill = CharacterAttribute->Skill[SkillIndex];
+    const int Skill = CharacterAttribute->Skill[SkillIndex];
+    const ActionSkillType baseSkill = MasterSkillToBaseSkillIndex(static_cast<ActionSkillType>(Skill));
 
-    int Delay = SkillAttribute[Skill].Delay;
+    const int Delay = SkillAttribute[Skill].Delay;
 
     if (!CheckAttack() && (
-        Skill == AT_SKILL_CHAIN_DRIVE ||
-        Skill == AT_SKILL_CHAIN_DRIVE_STR ||
-        Skill == AT_SKILL_DRAGON_ROAR ||
-        Skill == AT_SKILL_DRAGON_ROAR_STR ||
-        Skill == AT_SKILL_DRAGON_KICK))
+        baseSkill == AT_SKILL_CHAIN_DRIVE ||
+        baseSkill == AT_SKILL_DRAGON_ROAR ||
+        baseSkill == AT_SKILL_DRAGON_KICK))
     {
         return false;
     }

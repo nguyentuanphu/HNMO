@@ -88,7 +88,7 @@ const faults = (page: Page, document_: string) => page.evaluate((name) => {
     if (drawn.width < 1) continue;
     // A row scrolled out of its list isn't seen.
     let list: Element | null = element;
-    while (list && !/auto|scroll|hidden/.test(getComputedStyle(list).overflowY)) list = list.parentElement;
+    while (list && !/auto|scroll/.test(getComputedStyle(list).overflowY)) list = list.parentElement;
     if (list && list.id !== 'panel') {
       const seen = list.getBoundingClientRect();
       if (drawn.top < seen.top - 0.5 || drawn.bottom > seen.bottom + 0.5) continue;

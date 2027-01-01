@@ -709,6 +709,11 @@ public class LoginAction
             var active = username is null ? null : this.BanService.FindActiveLoginBlock(username, null, null, now);
             if (active is null && username is not null && this.BanService.HasExpiredAccountBanOnly(username, now))
             {
+                if (HNMO.Persistence.SharedAccountStore.Current is { } sharedStore)
+                {
+                    await sharedStore.SetAccountStateAsync(username, AccountState.Normal).ConfigureAwait(false);
+                }
+
                 return true;
             }
 
@@ -751,6 +756,19 @@ public class LoginAction
             if (previousState != PlayerState.LoginScreen || player.Account is not null || player.LoginServerRegistration is not null)
             {
                 await this.HandleAlreadyConnectedAsync(player, username).ConfigureAwait(false);
+                return (false, null);
+            }
+
+            if (HostBlockCoordinator.Shared.AreLoginsBlocked)
+            {
+                var block = HostBlockCoordinator.Shared.ActiveBlock;
+                var payload = System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    reasonEn = block?.ReasonEn ?? "This server is shutting down soon.",
+                    reasonVi = block?.ReasonVi ?? "Server sắp dừng hoạt động.",
+                });
+                await player.InvokeViewPlugInAsync<IHnmoBanNoticeViewPlugIn>(v => v.SendBanNoticeAsync(payload)).ConfigureAwait(false);
+                await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.TemporaryBlocked)).ConfigureAwait(false);
                 return (false, null);
             }
 

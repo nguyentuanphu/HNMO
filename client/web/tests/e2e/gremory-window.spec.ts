@@ -117,7 +117,7 @@ test('an unanswered claim frees the buttons after the timeout', async ({ page })
   await panel.locator(`[data-reward-id="${jewel.id}"] .hnmo-gremory-claim`).click();
   await expect(panel.locator('.hnmo-gremory-claim').first()).toBeDisabled();
   await expect.poll(() => page.evaluate(() => (window as unknown as Win).__sent.map((s) => s.name))).toEqual(['HnmoGremoryCaseRequest', 'HnmoGremoryCaseClaim', 'HnmoGremoryCaseRequest']);
-  expect(await page.evaluate(() => (window as unknown as Win).__chat)).toContain('No answer from the server. Check the list and try again.');
+  expect(await page.evaluate(() => (window as unknown as Win).__chat)).toContain('No answer yet. Check the list and try again.');
   await feed(page, 'HnmoGremoryCaseList', { ok: true, max: 50, rewards: [jewel, sword] });
   await expect(panel.locator('.hnmo-gremory-claim').first()).toBeEnabled();
   expect(errors).toEqual([]);

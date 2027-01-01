@@ -12,6 +12,7 @@ from pathlib import Path
 MAGIC = b"HNMOPAK1"
 VERSION = 1
 FLAG_COMPRESSED = 1
+S9_REQUIRED_ENTRY = (1, "data/interface/gfx/mainframe.ozg")
 EXCLUDED_FILENAMES = frozenset({"thumbs.db", "desktop.ini", "descript.ion", ".ds_store"})
 EXCLUDED_EXTENSIONS = (".psd", ".attbak", ".bak", ".tmp", ".xcf", ".pdn", ".orig")
 
@@ -63,8 +64,10 @@ def collect_entries(client_dir: Path) -> list[tuple[int, str, Path]]:
     return entries
 
 
-def pack(client_dir: Path, out_pak: Path, out_manifest: Path) -> dict:
+def pack(client_dir: Path, out_pak: Path, out_manifest: Path, *, require_s9_interface: bool = False) -> dict:
     entries = collect_entries(client_dir)
+    if require_s9_interface and not any((layer, norm_path) == S9_REQUIRED_ENTRY for layer, norm_path, _ in entries):
+        raise ValueError("Missing required Season 9 interface asset in hnmo.pak: data/interface/gfx/mainframe.ozg")
     out_pak.parent.mkdir(parents=True, exist_ok=True)
 
     index_records: list[tuple[int, int, bytes, int, int, int, bytes]] = []
@@ -117,7 +120,7 @@ def pack(client_dir: Path, out_pak: Path, out_manifest: Path) -> dict:
     return manifest
 
 
-def verify_pak(pak_path: Path, manifest_path: Path) -> None:
+def verify_pak(pak_path: Path, manifest_path: Path, *, require_s9_interface: bool = False) -> None:
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     if manifest.get("format") != "HNMOPAK1" or manifest.get("schemaVersion") != 1:
         raise ValueError("Invalid hnmo.pak manifest format.")
@@ -141,6 +144,7 @@ def verify_pak(pak_path: Path, manifest_path: Path) -> None:
             raise ValueError("hnmo.pak index hash mismatch.")
 
         pos = 0
+        seen_s9_required = False
         for _ in range(count):
             if pos + ENTRY_STRUCT.size > len(index_bytes):
                 raise ValueError("Truncated hnmo.pak index record.")
@@ -150,6 +154,8 @@ def verify_pak(pak_path: Path, manifest_path: Path) -> None:
                 raise ValueError("Truncated hnmo.pak index path.")
             entry_path = index_bytes[pos : pos + path_len].decode("utf-8", errors="replace")
             pos += path_len
+            if (_layer, entry_path) == S9_REQUIRED_ENTRY:
+                seen_s9_required = True
             f.seek(offset)
             payload = f.read(comp_size)
             if len(payload) != comp_size:
@@ -162,6 +168,8 @@ def verify_pak(pak_path: Path, manifest_path: Path) -> None:
                 raise ValueError(f"Entry hash mismatch: {entry_path}")
         if pos != len(index_bytes):
             raise ValueError("Trailing bytes in hnmo.pak index.")
+        if require_s9_interface and not seen_s9_required:
+            raise ValueError("Missing required Season 9 interface asset in hnmo.pak: data/interface/gfx/mainframe.ozg")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -172,17 +180,19 @@ def main(argv: list[str] | None = None) -> int:
     p_pack.add_argument("--client-dir", type=Path, required=True)
     p_pack.add_argument("--out-pak", type=Path, required=True)
     p_pack.add_argument("--out-manifest", type=Path, required=True)
+    p_pack.add_argument("--require-s9-interface", action="store_true")
 
     p_ver = sub.add_parser("verify")
     p_ver.add_argument("--pak", type=Path, required=True)
     p_ver.add_argument("--manifest", type=Path, required=True)
+    p_ver.add_argument("--require-s9-interface", action="store_true")
 
     args = parser.parse_args(argv)
     if args.cmd == "pack":
-        m = pack(args.client_dir, args.out_pak, args.out_manifest)
+        m = pack(args.client_dir, args.out_pak, args.out_manifest, require_s9_interface=args.require_s9_interface)
         print(f"Packed {m['entryCount']} entries into {args.out_pak} ({m['pakSize']} bytes).")
         return 0
-    verify_pak(args.pak, args.manifest)
+    verify_pak(args.pak, args.manifest, require_s9_interface=args.require_s9_interface)
     print(f"Verified {args.pak} successfully.")
     return 0
 

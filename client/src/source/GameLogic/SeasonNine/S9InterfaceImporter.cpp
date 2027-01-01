@@ -1,5 +1,6 @@
 #include "GameLogic/SeasonNine/S9InterfaceImporter.h"
 
+#include "Data/SeasonData/SeasonDataRoot.h"
 #include "GameLogic/SeasonNine/MetadataEndpoint.h"
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "GameLogic/SeasonNine/S9DdsDecoder.h"
@@ -182,6 +183,52 @@ bool ReadBoundedFile(const std::filesystem::path& path, std::size_t maxBytes, st
         return false;
     }
     return true;
+}
+
+bool ReadBoundedPakOrFile(const std::filesystem::path& path, bool fromPak, std::size_t maxBytes,
+                          std::vector<std::uint8_t>& outBytes, std::string* outError)
+{
+    if (!fromPak)
+    {
+        return ReadBoundedFile(path, maxBytes, outBytes, outError);
+    }
+    outBytes.clear();
+    if (!Data::SeasonData::ReadPakOrDiskBytes(path.wstring(), outBytes, outError))
+    {
+        outBytes.clear();
+        if (outError && outError->empty())
+        {
+            *outError = "pak_read_failed";
+        }
+        return false;
+    }
+    if (outBytes.empty() || outBytes.size() > maxBytes)
+    {
+        outBytes.clear();
+        if (outError)
+        {
+            *outError = "file_size_out_of_bounds";
+        }
+        return false;
+    }
+    return true;
+}
+
+std::optional<std::filesystem::path> ResolvePakAssetPath(const std::filesystem::path& root,
+                                                           const std::string& relativeUtf8,
+                                                           std::string* outError)
+{
+    std::vector<std::string> segments;
+    if (!NormalizeRelativeSegments(relativeUtf8, segments, outError))
+    {
+        return std::nullopt;
+    }
+    std::filesystem::path candidate = root;
+    for (const auto& seg : segments)
+    {
+        candidate /= std::filesystem::u8path(seg);
+    }
+    return candidate;
 }
 
 bool WriteBinaryFile(const std::filesystem::path& path, std::span<const std::uint8_t> bytes, std::string* outError)
@@ -719,16 +766,81 @@ S9ImportResult ImportS9InterfaceAssets(const S9ImportOptions& options)
     }
 
     const std::filesystem::path cacheRoot = options.cacheRoot.empty() ? DefaultS9CacheRoot() : options.cacheRoot;
+    std::error_code rootEc;
+    const bool hasDiskRoot = !IsSymlinkOrReparsePoint(options.sourceRoot) &&
+                             std::filesystem::is_directory(options.sourceRoot, rootEc);
+    bool usePak = false;
     std::filesystem::path gfxRoot = options.sourceRoot;
-    if (!recipe.gfxSubdir.empty() && recipe.gfxSubdir != ".")
+    if (hasDiskRoot)
     {
-        auto resolvedSubdir = ResolveContainedAssetPath(options.sourceRoot, recipe.gfxSubdir, &result.errorCode);
-        if (!resolvedSubdir)
+        if (!recipe.gfxSubdir.empty() && recipe.gfxSubdir != ".")
         {
+            auto resolvedSubdir = ResolveContainedAssetPath(options.sourceRoot, recipe.gfxSubdir, &result.errorCode);
+            if (!resolvedSubdir)
+            {
+                return result;
+            }
+            gfxRoot = *resolvedSubdir;
+        }
+    }
+    else if (Data::SeasonData::IsPakActive())
+    {
+        if (!recipe.gfxSubdir.empty() && recipe.gfxSubdir != ".")
+        {
+            auto resolvedSubdir = ResolvePakAssetPath(options.sourceRoot, recipe.gfxSubdir, &result.errorCode);
+            if (!resolvedSubdir)
+            {
+                return result;
+            }
+            gfxRoot = *resolvedSubdir;
+        }
+        if (!Data::SeasonData::PakDirectoryExists(gfxRoot))
+        {
+            result.errorCode = "invalid_source_root";
             return result;
         }
-        gfxRoot = *resolvedSubdir;
+        usePak = true;
     }
+    else
+    {
+        if (!recipe.gfxSubdir.empty() && recipe.gfxSubdir != ".")
+        {
+            auto resolvedSubdir = ResolveContainedAssetPath(options.sourceRoot, recipe.gfxSubdir, &result.errorCode);
+            if (!resolvedSubdir)
+            {
+                return result;
+            }
+            gfxRoot = *resolvedSubdir;
+        }
+        else if (IsSymlinkOrReparsePoint(options.sourceRoot))
+        {
+            result.errorCode = "root_symlink_rejected";
+            return result;
+        }
+        else
+        {
+            result.errorCode = "invalid_source_root";
+            return result;
+        }
+    }
+
+    auto resolveAsset = [&](const std::string& relUtf8) -> std::optional<std::filesystem::path> {
+        if (!usePak)
+        {
+            return ResolveContainedAssetPath(gfxRoot, relUtf8, &result.errorCode);
+        }
+        auto candidate = ResolvePakAssetPath(gfxRoot, relUtf8, &result.errorCode);
+        if (!candidate)
+        {
+            return std::nullopt;
+        }
+        if (!Data::SeasonData::PakContains(candidate->wstring()))
+        {
+            result.errorCode = "asset_not_found";
+            return std::nullopt;
+        }
+        return candidate;
+    };
 
     std::vector<DecodedOzgFrame> decodedFrames;
     decodedFrames.reserve(recipe.frames.size());
@@ -736,13 +848,13 @@ S9ImportResult ImportS9InterfaceAssets(const S9ImportOptions& options)
 
     for (const auto& frame : recipe.frames)
     {
-        const auto resolvedOzg = ResolveContainedAssetPath(gfxRoot, frame.ozgFile, &result.errorCode);
+        const auto resolvedOzg = resolveAsset(frame.ozgFile);
         if (!resolvedOzg)
         {
             return result;
         }
         std::vector<std::uint8_t> ozgBytes;
-        if (!ReadBoundedFile(*resolvedOzg, kMaxS9OzgFileBytes, ozgBytes, &result.errorCode))
+        if (!ReadBoundedPakOrFile(*resolvedOzg, usePak, kMaxS9OzgFileBytes, ozgBytes, &result.errorCode))
         {
             return result;
         }
@@ -770,7 +882,7 @@ S9ImportResult ImportS9InterfaceAssets(const S9ImportOptions& options)
             }
             const std::string pngRel = ReplaceExtensionLower(ext.fileName, ".png");
             const std::string ozdRel = ReplaceExtensionLower(ext.fileName, ".ozd");
-            const auto resolvedOzd = ResolveContainedAssetPath(gfxRoot, ozdRel, &result.errorCode);
+            const auto resolvedOzd = resolveAsset(ozdRel);
             if (!resolvedOzd)
             {
                 return result;
@@ -814,7 +926,7 @@ S9ImportResult ImportS9InterfaceAssets(const S9ImportOptions& options)
     }
     for (auto& [pngRel, dep] : depByPngRel)
     {
-        if (!ReadBoundedFile(dep.resolvedPath, kMaxS9OzdFileBytes, dep.rawBytes, &result.errorCode))
+        if (!ReadBoundedPakOrFile(dep.resolvedPath, usePak, kMaxS9OzdFileBytes, dep.rawBytes, &result.errorCode))
         {
             return result;
         }
@@ -1348,11 +1460,16 @@ S9ImportResult RunEnsureS9BundleUncached(
 {
     S9ImportResult res;
     std::error_code ec;
-    if (!localDataS9Dir.empty() &&
-        std::filesystem::is_directory(localDataS9Dir / "Interface" / "GFx", ec))
+    const bool hasLooseLocal =
+        !localDataS9Dir.empty() && std::filesystem::is_directory(localDataS9Dir / "Interface" / "GFx", ec);
+    const std::filesystem::path pakLocalS9Dir =
+        localDataS9Dir.empty() ? std::filesystem::path("Data_S9") : localDataS9Dir;
+    const bool hasPakLocal = !hasLooseLocal && Data::SeasonData::IsPakActive() &&
+                             Data::SeasonData::PakDirectoryExists(pakLocalS9Dir / "Interface" / "GFx");
+    if (hasLooseLocal || hasPakLocal)
     {
         S9ImportOptions opts;
-        opts.sourceRoot = localDataS9Dir;
+        opts.sourceRoot = hasLooseLocal ? localDataS9Dir : pakLocalS9Dir;
         opts.cacheRoot = root;
         opts.recipePath = recipePath;
         opts.realmId = "s9";

@@ -74,48 +74,6 @@ else
         <section class="card" id="wizard-step-1" aria-labelledby="wizard-step-1-title">
             <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <h2 class="h5 mb-0" id="wizard-step-1-title">@L("Step 1 of 5 — Seasons & HNMO Hub", "Bước 1 / 5 — Các season & HNMO Hub")</h2>
-                <div class="row g-3 mb-3" id="wizard-final-launchpad">
-                    <div class="col-md-4">
-                        <div class="card h-100 border-primary">
-                            <div class="card-body d-flex flex-column">
-                                <h3 class="h6 mb-2">@L("1. Play Now on Web", "1. Chơi ngay trên Web")</h3>
-                                <p class="small text-body-secondary flex-grow-1">
-                                    @L("Open your live Web Client in a new browser tab.", "Mở Web Client của server trong tab trình duyệt mới.")
-                                </p>
-                                <a class="btn btn-primary btn-sm" id="wizard-launchpad-play-web" href="/" target="_blank" rel="noopener noreferrer">
-                                    @L("Play Now on Web", "Chơi ngay trên Web")
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="card h-100 border">
-                            <div class="card-body d-flex flex-column">
-                                <h3 class="h6 mb-2">@L("2. Share Online (1-Click Cloudflare Tunnel)", "2. Chia sẻ Online (1 chạm Cloudflare Tunnel)")</h3>
-                                <p class="small text-body-secondary flex-grow-1">
-                                    @L("Share over HTTPS with zero router port-forwarding.", "Chia sẻ qua HTTPS không cần mở port router.")
-                                </p>
-                                <a class="btn btn-outline-primary btn-sm" id="wizard-launchpad-tunnel-btn" href="host-settings">
-                                    @L("Share Online (1-Click Cloudflare Tunnel)", "Chia sẻ Online (1 chạm Cloudflare Tunnel)")
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="card h-100 border">
-                            <div class="card-body d-flex flex-column">
-                                <h3 class="h6 mb-2">@L("3. Get Desktop Client", "3. Tải Desktop Client")</h3>
-                                <p class="small text-body-secondary flex-grow-1" id="wizard-launchpad-folder-note">
-                                    @L("Install into a separate folder (e.g. HNMO-Client), never inside HNMO-Server.", "Cài vào thư mục riêng (vd. HNMO-Client), không đặt trong HNMO-Server.")
-                                </p>
-                                <a class="btn btn-outline-secondary btn-sm" id="wizard-launchpad-desktop-client" href="download">
-                                    @L("Get Desktop Client", "Tải Desktop Client")
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
                 <div class="d-flex flex-wrap gap-2">
                     <a class="btn btn-sm btn-outline-secondary" id="wizard-seasons-link" href="seasons">@L("Seasons & Worlds", "Các Season & Thế giới")</a>
                     <a class="btn btn-sm btn-outline-secondary" id="wizard-step1-host-settings-link" href="host-settings">@L("Server settings", "Cài đặt server")</a>
@@ -159,48 +117,6 @@ else
 
                             @if (this._snapshot.IsHostComputer)
                             {
-                                <div class="row g-3 mb-3" id="wizard-final-launchpad">
-                    <div class="col-md-4">
-                        <div class="card h-100 border-primary">
-                            <div class="card-body d-flex flex-column">
-                                <h3 class="h6 mb-2">@L("1. Play Now on Web", "1. Chơi ngay trên Web")</h3>
-                                <p class="small text-body-secondary flex-grow-1">
-                                    @L("Open your live Web Client in a new browser tab.", "Mở Web Client của server trong tab trình duyệt mới.")
-                                </p>
-                                <a class="btn btn-primary btn-sm" id="wizard-launchpad-play-web" href="/" target="_blank" rel="noopener noreferrer">
-                                    @L("Play Now on Web", "Chơi ngay trên Web")
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="card h-100 border">
-                            <div class="card-body d-flex flex-column">
-                                <h3 class="h6 mb-2">@L("2. Share Online (1-Click Cloudflare Tunnel)", "2. Chia sẻ Online (1 chạm Cloudflare Tunnel)")</h3>
-                                <p class="small text-body-secondary flex-grow-1">
-                                    @L("Share over HTTPS with zero router port-forwarding.", "Chia sẻ qua HTTPS không cần mở port router.")
-                                </p>
-                                <a class="btn btn-outline-primary btn-sm" id="wizard-launchpad-tunnel-btn" href="host-settings">
-                                    @L("Share Online (1-Click Cloudflare Tunnel)", "Chia sẻ Online (1 chạm Cloudflare Tunnel)")
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="card h-100 border">
-                            <div class="card-body d-flex flex-column">
-                                <h3 class="h6 mb-2">@L("3. Get Desktop Client", "3. Tải Desktop Client")</h3>
-                                <p class="small text-body-secondary flex-grow-1" id="wizard-launchpad-folder-note">
-                                    @L("Install into a separate folder (e.g. HNMO-Client), never inside HNMO-Server.", "Cài vào thư mục riêng (vd. HNMO-Client), không đặt trong HNMO-Server.")
-                                </p>
-                                <a class="btn btn-outline-secondary btn-sm" id="wizard-launchpad-desktop-client" href="download">
-                                    @L("Get Desktop Client", "Tải Desktop Client")
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
                 <div class="d-flex flex-wrap gap-2">
                                     @if (!this._snapshot.HubLink.IsLinked)
                                     {
@@ -248,48 +164,6 @@ else
                         {
                             <div class="alert alert-warning py-2 mt-2 mb-0 d-flex flex-wrap align-items-center justify-content-between gap-2" id="wizard-hub-pending-box">
                                 <span class="small">@L("Finish signing in with Google in your browser, then return here:", "Hoàn tất đăng nhập Google trên trình duyệt rồi quay lại đây:")</span>
-                                <div class="row g-3 mb-3" id="wizard-final-launchpad">
-                    <div class="col-md-4">
-                        <div class="card h-100 border-primary">
-                            <div class="card-body d-flex flex-column">
-                                <h3 class="h6 mb-2">@L("1. Play Now on Web", "1. Chơi ngay trên Web")</h3>
-                                <p class="small text-body-secondary flex-grow-1">
-                                    @L("Open your live Web Client in a new browser tab.", "Mở Web Client của server trong tab trình duyệt mới.")
-                                </p>
-                                <a class="btn btn-primary btn-sm" id="wizard-launchpad-play-web" href="/" target="_blank" rel="noopener noreferrer">
-                                    @L("Play Now on Web", "Chơi ngay trên Web")
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="card h-100 border">
-                            <div class="card-body d-flex flex-column">
-                                <h3 class="h6 mb-2">@L("2. Share Online (1-Click Cloudflare Tunnel)", "2. Chia sẻ Online (1 chạm Cloudflare Tunnel)")</h3>
-                                <p class="small text-body-secondary flex-grow-1">
-                                    @L("Share over HTTPS with zero router port-forwarding.", "Chia sẻ qua HTTPS không cần mở port router.")
-                                </p>
-                                <a class="btn btn-outline-primary btn-sm" id="wizard-launchpad-tunnel-btn" href="host-settings">
-                                    @L("Share Online (1-Click Cloudflare Tunnel)", "Chia sẻ Online (1 chạm Cloudflare Tunnel)")
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="card h-100 border">
-                            <div class="card-body d-flex flex-column">
-                                <h3 class="h6 mb-2">@L("3. Get Desktop Client", "3. Tải Desktop Client")</h3>
-                                <p class="small text-body-secondary flex-grow-1" id="wizard-launchpad-folder-note">
-                                    @L("Install into a separate folder (e.g. HNMO-Client), never inside HNMO-Server.", "Cài vào thư mục riêng (vd. HNMO-Client), không đặt trong HNMO-Server.")
-                                </p>
-                                <a class="btn btn-outline-secondary btn-sm" id="wizard-launchpad-desktop-client" href="download">
-                                    @L("Get Desktop Client", "Tải Desktop Client")
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
                 <div class="d-flex flex-wrap gap-2">
                                     <a id="wizard-hub-open-url"
                                        class="btn btn-sm btn-warning"
@@ -408,48 +282,6 @@ else
                 </div>
 
                 @this.SavingBar(1)
-                <div class="row g-3 mb-3" id="wizard-final-launchpad">
-                    <div class="col-md-4">
-                        <div class="card h-100 border-primary">
-                            <div class="card-body d-flex flex-column">
-                                <h3 class="h6 mb-2">@L("1. Play Now on Web", "1. Chơi ngay trên Web")</h3>
-                                <p class="small text-body-secondary flex-grow-1">
-                                    @L("Open your live Web Client in a new browser tab.", "Mở Web Client của server trong tab trình duyệt mới.")
-                                </p>
-                                <a class="btn btn-primary btn-sm" id="wizard-launchpad-play-web" href="/" target="_blank" rel="noopener noreferrer">
-                                    @L("Play Now on Web", "Chơi ngay trên Web")
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="card h-100 border">
-                            <div class="card-body d-flex flex-column">
-                                <h3 class="h6 mb-2">@L("2. Share Online (1-Click Cloudflare Tunnel)", "2. Chia sẻ Online (1 chạm Cloudflare Tunnel)")</h3>
-                                <p class="small text-body-secondary flex-grow-1">
-                                    @L("Share over HTTPS with zero router port-forwarding.", "Chia sẻ qua HTTPS không cần mở port router.")
-                                </p>
-                                <a class="btn btn-outline-primary btn-sm" id="wizard-launchpad-tunnel-btn" href="host-settings">
-                                    @L("Share Online (1-Click Cloudflare Tunnel)", "Chia sẻ Online (1 chạm Cloudflare Tunnel)")
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="card h-100 border">
-                            <div class="card-body d-flex flex-column">
-                                <h3 class="h6 mb-2">@L("3. Get Desktop Client", "3. Tải Desktop Client")</h3>
-                                <p class="small text-body-secondary flex-grow-1" id="wizard-launchpad-folder-note">
-                                    @L("Install into a separate folder (e.g. HNMO-Client), never inside HNMO-Server.", "Cài vào thư mục riêng (vd. HNMO-Client), không đặt trong HNMO-Server.")
-                                </p>
-                                <a class="btn btn-outline-secondary btn-sm" id="wizard-launchpad-desktop-client" href="download">
-                                    @L("Get Desktop Client", "Tải Desktop Client")
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
                 <div class="d-flex flex-wrap gap-2">
                     <button type="button"
                             class="btn btn-outline-primary"
@@ -472,7 +304,7 @@ else
                             id="wizard-skip-step-1"
                             title="@L("Move to Step 2 without saving changes here", "Chuyển sang Bước 2 mà chưa lưu thay đổi")"
                             @onclick="() => this.GoToStep(2)">
-                        @L("Next without saving", "Bỏ qua bước này")
+                        @L("Skip this step", "Bỏ qua bước này")
                     </button>
                 </div>
             </div>
@@ -483,48 +315,6 @@ else
         <section class="card" id="wizard-step-2" aria-labelledby="wizard-step-2-title">
             <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <h2 class="h5 mb-0" id="wizard-step-2-title">@L("Step 2 of 5 — Brand", "Bước 2 / 5 — Thương hiệu")</h2>
-                <div class="row g-3 mb-3" id="wizard-final-launchpad">
-                    <div class="col-md-4">
-                        <div class="card h-100 border-primary">
-                            <div class="card-body d-flex flex-column">
-                                <h3 class="h6 mb-2">@L("1. Play Now on Web", "1. Chơi ngay trên Web")</h3>
-                                <p class="small text-body-secondary flex-grow-1">
-                                    @L("Open your live Web Client in a new browser tab.", "Mở Web Client của server trong tab trình duyệt mới.")
-                                </p>
-                                <a class="btn btn-primary btn-sm" id="wizard-launchpad-play-web" href="/" target="_blank" rel="noopener noreferrer">
-                                    @L("Play Now on Web", "Chơi ngay trên Web")
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="card h-100 border">
-                            <div class="card-body d-flex flex-column">
-                                <h3 class="h6 mb-2">@L("2. Share Online (1-Click Cloudflare Tunnel)", "2. Chia sẻ Online (1 chạm Cloudflare Tunnel)")</h3>
-                                <p class="small text-body-secondary flex-grow-1">
-                                    @L("Share over HTTPS with zero router port-forwarding.", "Chia sẻ qua HTTPS không cần mở port router.")
-                                </p>
-                                <a class="btn btn-outline-primary btn-sm" id="wizard-launchpad-tunnel-btn" href="host-settings">
-                                    @L("Share Online (1-Click Cloudflare Tunnel)", "Chia sẻ Online (1 chạm Cloudflare Tunnel)")
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="card h-100 border">
-                            <div class="card-body d-flex flex-column">
-                                <h3 class="h6 mb-2">@L("3. Get Desktop Client", "3. Tải Desktop Client")</h3>
-                                <p class="small text-body-secondary flex-grow-1" id="wizard-launchpad-folder-note">
-                                    @L("Install into a separate folder (e.g. HNMO-Client), never inside HNMO-Server.", "Cài vào thư mục riêng (vd. HNMO-Client), không đặt trong HNMO-Server.")
-                                </p>
-                                <a class="btn btn-outline-secondary btn-sm" id="wizard-launchpad-desktop-client" href="download">
-                                    @L("Get Desktop Client", "Tải Desktop Client")
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
                 <div class="d-flex flex-wrap gap-2">
                     <a class="btn btn-sm btn-outline-secondary" id="wizard-brand-link" href="host-profile">@L("Host profile & Logo", "Hồ sơ server & Logo")</a>
                     @if (this.IsWhiteLabelAllowed)
@@ -571,7 +361,7 @@ else
                             <input id="wizard-brand-name"
                                    class="form-control"
                                    maxlength="60"
-                                   placeholder="@L("e.g. Saigon MU / My Classic MU", "vd. Saigon MU / My Classic MU")"
+                                   placeholder="@L("e.g. Saigon Classic / Community S6", "vd. Saigon Classic / Cộng đồng S6")"
                                    @bind="this._snapshot.Brand.Name"
                                    @bind:event="oninput" />
                             <div class="form-text">@L("3–40 characters; cannot use the default 'HenryN Mu Online'.", "3–40 ký tự; không dùng tên mặc định 'HenryN Mu Online'.")</div>
@@ -581,7 +371,7 @@ else
                             <input id="wizard-brand-description"
                                    class="form-control"
                                    maxlength="200"
-                                   placeholder="@L("Classic & modern MU seasons for friends.", "Các server MU dành cho cộng đồng.")"
+                                   placeholder="@L("Classic & modern seasons for friends.", "Các season dành cho cộng đồng.")"
                                    @bind="this._snapshot.Brand.ShortDescription"
                                    @bind:event="oninput" />
                             <div class="form-text">@L("Up to 200 plain-text characters.", "Tối đa 200 ký tự văn bản thuần.")</div>
@@ -592,26 +382,32 @@ else
                         <div class="col-md-4">
                             <label class="form-label fw-semibold" for="wizard-difficulty-preset">@L("Difficulty preset", "Gói độ khó")</label>
                             <select id="wizard-difficulty-preset" class="form-select form-select-sm" @bind="this._difficultyPreset">
-                                <option value="easy">@L("Easy (Fun / Weekend)", "Dễ (Giải trí / Cuối tuần)")</option>
-                                <option value="medium">@L("Medium (Balanced — Recommended)", "Trung bình (Cân bằng — Khuyên dùng)")</option>
-                                <option value="hard">@L("Hard (Classic Grind)", "Khó (Cày cuốc cổ điển)")</option>
+                                <option value="">@L("Keep as it is", "Giữ nguyên hiện tại")</option>
+                                @foreach (var preset in ConfigHelperPresetService.ProgressionPresets)
+                                {
+                                    <option value="@preset.Id">@(IsVi ? preset.NameVi : preset.NameEn)</option>
+                                }
                             </select>
-                            <div class="form-text">@L("Can be changed later in Admin Panel.", "Có thể đổi lại sau trong Trang quản trị.")</div>
+                            <div class="form-text">@L("You can change it later under Config Helper.", "Bạn có thể đổi lại sau trong mục Trợ lý cấu hình.")</div>
                         </div>
                         <div class="col-md-4">
-                            <label class="form-label fw-semibold" for="wizard-shop-preset">@L("Shop preset", "Gói Cửa hàng NPC")</label>
+                            <label class="form-label fw-semibold" for="wizard-shop-preset">@L("Shop & VIP preset", "Gói Cửa hàng & VIP")</label>
                             <select id="wizard-shop-preset" class="form-select form-select-sm" @bind="this._shopPreset">
-                                <option value="original_plus0">@L("Original +0", "Nguyên bản +0")</option>
-                                <option value="balanced_plus3_5">@L("Balanced +3..+5", "Cân bằng +3..+5")</option>
-                                <option value="fun_plus7">@L("Fun +7 with Luck", "Giải trí +7 có Luck")</option>
+                                <option value="">@L("Keep as it is", "Giữ nguyên hiện tại")</option>
+                                @foreach (var preset in ConfigHelperPresetService.ShopVipPresets)
+                                {
+                                    <option value="@preset.Id">@(IsVi ? preset.NameVi : preset.NameEn)</option>
+                                }
                             </select>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-semibold" for="wizard-default-season">@L("Default season", "Season mặc định")</label>
                             <select id="wizard-default-season" class="form-select form-select-sm" @bind="this._defaultSeason">
-                                <option value="s6">@L("Season 6.3", "Season 6.3")</option>
-                                <option value="s9">@L("Season 9", "Season 9")</option>
-                                <option value="classic">@L("Classic 0.97d", "Classic 0.97d")</option>
+                                <option value="">@L("Keep as it is", "Giữ nguyên hiện tại")</option>
+                                <option value="s6">Season 6.3</option>
+                                <option value="s9">Season 9</option>
+                                <option value="classic">Classic 0.97d</option>
+                                <option value="arena">@L("Arena", "Đấu trường")</option>
                             </select>
                             @if (string.Equals(this._defaultSeason, "classic", StringComparison.Ordinal))
                             {
@@ -624,48 +420,6 @@ else
 
                     @this.SavingBar(2)
                 }
-                <div class="row g-3 mb-3" id="wizard-final-launchpad">
-                    <div class="col-md-4">
-                        <div class="card h-100 border-primary">
-                            <div class="card-body d-flex flex-column">
-                                <h3 class="h6 mb-2">@L("1. Play Now on Web", "1. Chơi ngay trên Web")</h3>
-                                <p class="small text-body-secondary flex-grow-1">
-                                    @L("Open your live Web Client in a new browser tab.", "Mở Web Client của server trong tab trình duyệt mới.")
-                                </p>
-                                <a class="btn btn-primary btn-sm" id="wizard-launchpad-play-web" href="/" target="_blank" rel="noopener noreferrer">
-                                    @L("Play Now on Web", "Chơi ngay trên Web")
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="card h-100 border">
-                            <div class="card-body d-flex flex-column">
-                                <h3 class="h6 mb-2">@L("2. Share Online (1-Click Cloudflare Tunnel)", "2. Chia sẻ Online (1 chạm Cloudflare Tunnel)")</h3>
-                                <p class="small text-body-secondary flex-grow-1">
-                                    @L("Share over HTTPS with zero router port-forwarding.", "Chia sẻ qua HTTPS không cần mở port router.")
-                                </p>
-                                <a class="btn btn-outline-primary btn-sm" id="wizard-launchpad-tunnel-btn" href="host-settings">
-                                    @L("Share Online (1-Click Cloudflare Tunnel)", "Chia sẻ Online (1 chạm Cloudflare Tunnel)")
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="card h-100 border">
-                            <div class="card-body d-flex flex-column">
-                                <h3 class="h6 mb-2">@L("3. Get Desktop Client", "3. Tải Desktop Client")</h3>
-                                <p class="small text-body-secondary flex-grow-1" id="wizard-launchpad-folder-note">
-                                    @L("Install into a separate folder (e.g. HNMO-Client), never inside HNMO-Server.", "Cài vào thư mục riêng (vd. HNMO-Client), không đặt trong HNMO-Server.")
-                                </p>
-                                <a class="btn btn-outline-secondary btn-sm" id="wizard-launchpad-desktop-client" href="download">
-                                    @L("Get Desktop Client", "Tải Desktop Client")
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
                 <div class="d-flex flex-wrap gap-2">
                     <button type="button"
                             class="btn btn-outline-secondary"
@@ -698,7 +452,7 @@ else
                             id="wizard-skip-step-2"
                             title="@L("Move to Step 3 without saving changes here", "Chuyển sang Bước 3 mà chưa lưu thay đổi")"
                             @onclick="() => this.GoToStep(3)">
-                        @(this.IsWhiteLabelAllowed ? L("Next without saving", "Bỏ qua bước này") : L("Continue", "Tiếp tục"))
+                        @(this.IsWhiteLabelAllowed ? L("Skip this step", "Bỏ qua bước này") : L("Continue", "Tiếp tục"))
                     </button>
                 </div>
             </div>
@@ -709,48 +463,6 @@ else
         <section class="card" id="wizard-step-3" aria-labelledby="wizard-step-3-title">
             <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <h2 class="h5 mb-0" id="wizard-step-3-title">@L("Step 3 of 5 — Address, Reachability & Email", "Bước 3 / 5 — Địa chỉ, Kết nối & Email")</h2>
-                <div class="row g-3 mb-3" id="wizard-final-launchpad">
-                    <div class="col-md-4">
-                        <div class="card h-100 border-primary">
-                            <div class="card-body d-flex flex-column">
-                                <h3 class="h6 mb-2">@L("1. Play Now on Web", "1. Chơi ngay trên Web")</h3>
-                                <p class="small text-body-secondary flex-grow-1">
-                                    @L("Open your live Web Client in a new browser tab.", "Mở Web Client của server trong tab trình duyệt mới.")
-                                </p>
-                                <a class="btn btn-primary btn-sm" id="wizard-launchpad-play-web" href="/" target="_blank" rel="noopener noreferrer">
-                                    @L("Play Now on Web", "Chơi ngay trên Web")
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="card h-100 border">
-                            <div class="card-body d-flex flex-column">
-                                <h3 class="h6 mb-2">@L("2. Share Online (1-Click Cloudflare Tunnel)", "2. Chia sẻ Online (1 chạm Cloudflare Tunnel)")</h3>
-                                <p class="small text-body-secondary flex-grow-1">
-                                    @L("Share over HTTPS with zero router port-forwarding.", "Chia sẻ qua HTTPS không cần mở port router.")
-                                </p>
-                                <a class="btn btn-outline-primary btn-sm" id="wizard-launchpad-tunnel-btn" href="host-settings">
-                                    @L("Share Online (1-Click Cloudflare Tunnel)", "Chia sẻ Online (1 chạm Cloudflare Tunnel)")
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="card h-100 border">
-                            <div class="card-body d-flex flex-column">
-                                <h3 class="h6 mb-2">@L("3. Get Desktop Client", "3. Tải Desktop Client")</h3>
-                                <p class="small text-body-secondary flex-grow-1" id="wizard-launchpad-folder-note">
-                                    @L("Install into a separate folder (e.g. HNMO-Client), never inside HNMO-Server.", "Cài vào thư mục riêng (vd. HNMO-Client), không đặt trong HNMO-Server.")
-                                </p>
-                                <a class="btn btn-outline-secondary btn-sm" id="wizard-launchpad-desktop-client" href="download">
-                                    @L("Get Desktop Client", "Tải Desktop Client")
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
                 <div class="d-flex flex-wrap gap-2">
                     <a class="btn btn-sm btn-outline-secondary" id="wizard-host-settings-link" href="host-settings">@L("Advanced Host settings", "Cài đặt Host nâng cao")</a>
                     <a class="btn btn-sm btn-outline-secondary" id="wizard-email-settings-link" href="email-settings">@L("Email settings", "Cài đặt Email")</a>
@@ -963,48 +675,6 @@ else
                 </div>
 
                 @this.SavingBar(3)
-                <div class="row g-3 mb-3" id="wizard-final-launchpad">
-                    <div class="col-md-4">
-                        <div class="card h-100 border-primary">
-                            <div class="card-body d-flex flex-column">
-                                <h3 class="h6 mb-2">@L("1. Play Now on Web", "1. Chơi ngay trên Web")</h3>
-                                <p class="small text-body-secondary flex-grow-1">
-                                    @L("Open your live Web Client in a new browser tab.", "Mở Web Client của server trong tab trình duyệt mới.")
-                                </p>
-                                <a class="btn btn-primary btn-sm" id="wizard-launchpad-play-web" href="/" target="_blank" rel="noopener noreferrer">
-                                    @L("Play Now on Web", "Chơi ngay trên Web")
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="card h-100 border">
-                            <div class="card-body d-flex flex-column">
-                                <h3 class="h6 mb-2">@L("2. Share Online (1-Click Cloudflare Tunnel)", "2. Chia sẻ Online (1 chạm Cloudflare Tunnel)")</h3>
-                                <p class="small text-body-secondary flex-grow-1">
-                                    @L("Share over HTTPS with zero router port-forwarding.", "Chia sẻ qua HTTPS không cần mở port router.")
-                                </p>
-                                <a class="btn btn-outline-primary btn-sm" id="wizard-launchpad-tunnel-btn" href="host-settings">
-                                    @L("Share Online (1-Click Cloudflare Tunnel)", "Chia sẻ Online (1 chạm Cloudflare Tunnel)")
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="card h-100 border">
-                            <div class="card-body d-flex flex-column">
-                                <h3 class="h6 mb-2">@L("3. Get Desktop Client", "3. Tải Desktop Client")</h3>
-                                <p class="small text-body-secondary flex-grow-1" id="wizard-launchpad-folder-note">
-                                    @L("Install into a separate folder (e.g. HNMO-Client), never inside HNMO-Server.", "Cài vào thư mục riêng (vd. HNMO-Client), không đặt trong HNMO-Server.")
-                                </p>
-                                <a class="btn btn-outline-secondary btn-sm" id="wizard-launchpad-desktop-client" href="download">
-                                    @L("Get Desktop Client", "Tải Desktop Client")
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
                 <div class="d-flex flex-wrap gap-2">
                     <button type="button"
                             class="btn btn-outline-secondary"
@@ -1034,7 +704,7 @@ else
                             id="wizard-skip-step-3"
                             title="@L("Move to Step 4 without saving changes here", "Chuyển sang Bước 4 mà chưa lưu thay đổi")"
                             @onclick="() => this.GoToStep(4)">
-                        @L("Next without saving", "Bỏ qua bước này")
+                        @L("Skip this step", "Bỏ qua bước này")
                     </button>
                 </div>
             </div>
@@ -1060,7 +730,7 @@ else
                     </div>
                     <div class="card-body">
                         <div class="alert alert-light border small py-2 mb-3" id="wizard-player-google-isolation-note">
-                            @L("Players sign up using your OWN Google Cloud OAuth Client ID (/portal/google and /portal/google-ticket). HNMO Hub's admin Google sign-in from Step 1 is strictly for host linking and is NEVER offered or used as a fallback for players.", "Người chơi đăng ký bằng Google Cloud OAuth Client ID RIÊNG của bạn (/portal/google và /portal/google-ticket). Đăng nhập Google của HNMO Hub ở Bước 1 chỉ dành cho chủ server và KHÔNG BAO GIỜ được dùng chung hay làm dự phòng cho người chơi.")
+                            @L("Players sign up using your OWN Google Cloud OAuth Client ID on your server website. HNMO Hub's admin Google sign-in from Step 1 is strictly for the host and is NEVER offered or used as a fallback for players.", "Người chơi đăng ký bằng Google Cloud OAuth Client ID RIÊNG của bạn trên trang web của server. Đăng nhập Google của HNMO Hub ở Bước 1 chỉ dành cho chủ server và KHÔNG BAO GIỜ được dùng chung hay làm dự phòng cho người chơi.")
                         </div>
 
                         @if (!this._snapshot.PlayerGoogle.Enabled)
@@ -1115,7 +785,7 @@ else
                                 </div>
 
                                 <div class="mb-3" id="wizard-player-google-redirects">
-                                    <div class="form-label small fw-semibold mb-1">@L("Authorised redirect URIs (/account.html, /portal/google, /portal/google-ticket)", "Redirect URIs hợp lệ (/account.html, /portal/google, /portal/google-ticket)")</div>
+                                    <div class="form-label small fw-semibold mb-1">@L("Authorised redirect URIs", "Các địa chỉ chuyển hướng hợp lệ")</div>
                                     @for (var uriIndex = 0; uriIndex < oauthEndpoints.AuthorizedRedirectUris.Count; uriIndex++)
                                     {
                                         var index = uriIndex;
@@ -1160,7 +830,7 @@ else
                                                 class="btn btn-sm btn-outline-primary"
                                                 id="wizard-player-google-test-btn"
                                                 disabled="@this._busy"
-                                                title="@L("Validate your Google Client ID format and check local Website /portal/google readiness", "Kiểm tra định dạng Google Client ID và trạng thái sẵn sàng của /portal/google")"
+                                                title="@L("Validate your Google Client ID format and check player Google sign-in readiness", "Kiểm tra định dạng Google Client ID và trạng thái sẵn sàng đăng nhập Google cho người chơi")"
                                                 @onclick="this.TestPlayerGoogleAsync">
                                             @L("Test sign-in", "Kiểm tra đăng nhập")
                                         </button>
@@ -1195,48 +865,6 @@ else
                 </div>
 
                 @this.SavingBar(4)
-                <div class="row g-3 mb-3" id="wizard-final-launchpad">
-                    <div class="col-md-4">
-                        <div class="card h-100 border-primary">
-                            <div class="card-body d-flex flex-column">
-                                <h3 class="h6 mb-2">@L("1. Play Now on Web", "1. Chơi ngay trên Web")</h3>
-                                <p class="small text-body-secondary flex-grow-1">
-                                    @L("Open your live Web Client in a new browser tab.", "Mở Web Client của server trong tab trình duyệt mới.")
-                                </p>
-                                <a class="btn btn-primary btn-sm" id="wizard-launchpad-play-web" href="/" target="_blank" rel="noopener noreferrer">
-                                    @L("Play Now on Web", "Chơi ngay trên Web")
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="card h-100 border">
-                            <div class="card-body d-flex flex-column">
-                                <h3 class="h6 mb-2">@L("2. Share Online (1-Click Cloudflare Tunnel)", "2. Chia sẻ Online (1 chạm Cloudflare Tunnel)")</h3>
-                                <p class="small text-body-secondary flex-grow-1">
-                                    @L("Share over HTTPS with zero router port-forwarding.", "Chia sẻ qua HTTPS không cần mở port router.")
-                                </p>
-                                <a class="btn btn-outline-primary btn-sm" id="wizard-launchpad-tunnel-btn" href="host-settings">
-                                    @L("Share Online (1-Click Cloudflare Tunnel)", "Chia sẻ Online (1 chạm Cloudflare Tunnel)")
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="card h-100 border">
-                            <div class="card-body d-flex flex-column">
-                                <h3 class="h6 mb-2">@L("3. Get Desktop Client", "3. Tải Desktop Client")</h3>
-                                <p class="small text-body-secondary flex-grow-1" id="wizard-launchpad-folder-note">
-                                    @L("Install into a separate folder (e.g. HNMO-Client), never inside HNMO-Server.", "Cài vào thư mục riêng (vd. HNMO-Client), không đặt trong HNMO-Server.")
-                                </p>
-                                <a class="btn btn-outline-secondary btn-sm" id="wizard-launchpad-desktop-client" href="download">
-                                    @L("Get Desktop Client", "Tải Desktop Client")
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
                 <div class="d-flex flex-wrap gap-2">
                     <button type="button"
                             class="btn btn-outline-secondary"
@@ -1266,7 +894,7 @@ else
                             id="wizard-skip-step-4"
                             title="@L("Move to Step 5 without saving changes here", "Chuyển sang Bước 5 mà chưa lưu thay đổi")"
                             @onclick="() => this.GoToStep(5)">
-                        @L("Next without saving", "Bỏ qua bước này")
+                        @L("Skip this step", "Bỏ qua bước này")
                     </button>
                 </div>
             </div>
@@ -1297,48 +925,6 @@ else
                                         @L("No backup archive created yet. Back up regularly before editing items, rates, or updating HNMO.", "Chưa có tệp sao lưu nào. Hãy sao lưu định kỳ trước khi chỉnh sửa vật phẩm, tỉ lệ hoặc cập nhật HNMO.")
                                     }
                                 </p>
-                                <div class="row g-3 mb-3" id="wizard-final-launchpad">
-                    <div class="col-md-4">
-                        <div class="card h-100 border-primary">
-                            <div class="card-body d-flex flex-column">
-                                <h3 class="h6 mb-2">@L("1. Play Now on Web", "1. Chơi ngay trên Web")</h3>
-                                <p class="small text-body-secondary flex-grow-1">
-                                    @L("Open your live Web Client in a new browser tab.", "Mở Web Client của server trong tab trình duyệt mới.")
-                                </p>
-                                <a class="btn btn-primary btn-sm" id="wizard-launchpad-play-web" href="/" target="_blank" rel="noopener noreferrer">
-                                    @L("Play Now on Web", "Chơi ngay trên Web")
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="card h-100 border">
-                            <div class="card-body d-flex flex-column">
-                                <h3 class="h6 mb-2">@L("2. Share Online (1-Click Cloudflare Tunnel)", "2. Chia sẻ Online (1 chạm Cloudflare Tunnel)")</h3>
-                                <p class="small text-body-secondary flex-grow-1">
-                                    @L("Share over HTTPS with zero router port-forwarding.", "Chia sẻ qua HTTPS không cần mở port router.")
-                                </p>
-                                <a class="btn btn-outline-primary btn-sm" id="wizard-launchpad-tunnel-btn" href="host-settings">
-                                    @L("Share Online (1-Click Cloudflare Tunnel)", "Chia sẻ Online (1 chạm Cloudflare Tunnel)")
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="card h-100 border">
-                            <div class="card-body d-flex flex-column">
-                                <h3 class="h6 mb-2">@L("3. Get Desktop Client", "3. Tải Desktop Client")</h3>
-                                <p class="small text-body-secondary flex-grow-1" id="wizard-launchpad-folder-note">
-                                    @L("Install into a separate folder (e.g. HNMO-Client), never inside HNMO-Server.", "Cài vào thư mục riêng (vd. HNMO-Client), không đặt trong HNMO-Server.")
-                                </p>
-                                <a class="btn btn-outline-secondary btn-sm" id="wizard-launchpad-desktop-client" href="download">
-                                    @L("Get Desktop Client", "Tải Desktop Client")
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
                 <div class="d-flex flex-wrap gap-2">
                                     <a class="btn btn-sm btn-outline-primary" id="wizard-safety-backup-link" href="server-control">@L("Server control & backups", "Điều khiển & sao lưu")</a>
                                     <a class="btn btn-sm btn-outline-secondary" id="wizard-safety-retention-link" href="db-log-retention">@L("GFS backup retention", "Lịch giữ bản sao lưu GFS")</a>
@@ -1357,48 +943,6 @@ else
                                             : L("2FA is not enabled yet. Enable an authenticator app before exposing admin access over HTTPS.", "Xác thực 2 lớp (2FA) chưa bật. Hãy bật ứng dụng xác thực trước khi mở quyền quản trị qua HTTPS."))
                                         : L("Review admin 2FA, recovery codes, and player vault/item safety rules.", "Kiểm tra bảo mật 2FA quản trị, mã khôi phục và quy tắc bảo vệ tài khoản người chơi."))
                                 </p>
-                                <div class="row g-3 mb-3" id="wizard-final-launchpad">
-                    <div class="col-md-4">
-                        <div class="card h-100 border-primary">
-                            <div class="card-body d-flex flex-column">
-                                <h3 class="h6 mb-2">@L("1. Play Now on Web", "1. Chơi ngay trên Web")</h3>
-                                <p class="small text-body-secondary flex-grow-1">
-                                    @L("Open your live Web Client in a new browser tab.", "Mở Web Client của server trong tab trình duyệt mới.")
-                                </p>
-                                <a class="btn btn-primary btn-sm" id="wizard-launchpad-play-web" href="/" target="_blank" rel="noopener noreferrer">
-                                    @L("Play Now on Web", "Chơi ngay trên Web")
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="card h-100 border">
-                            <div class="card-body d-flex flex-column">
-                                <h3 class="h6 mb-2">@L("2. Share Online (1-Click Cloudflare Tunnel)", "2. Chia sẻ Online (1 chạm Cloudflare Tunnel)")</h3>
-                                <p class="small text-body-secondary flex-grow-1">
-                                    @L("Share over HTTPS with zero router port-forwarding.", "Chia sẻ qua HTTPS không cần mở port router.")
-                                </p>
-                                <a class="btn btn-outline-primary btn-sm" id="wizard-launchpad-tunnel-btn" href="host-settings">
-                                    @L("Share Online (1-Click Cloudflare Tunnel)", "Chia sẻ Online (1 chạm Cloudflare Tunnel)")
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="card h-100 border">
-                            <div class="card-body d-flex flex-column">
-                                <h3 class="h6 mb-2">@L("3. Get Desktop Client", "3. Tải Desktop Client")</h3>
-                                <p class="small text-body-secondary flex-grow-1" id="wizard-launchpad-folder-note">
-                                    @L("Install into a separate folder (e.g. HNMO-Client), never inside HNMO-Server.", "Cài vào thư mục riêng (vd. HNMO-Client), không đặt trong HNMO-Server.")
-                                </p>
-                                <a class="btn btn-outline-secondary btn-sm" id="wizard-launchpad-desktop-client" href="download">
-                                    @L("Get Desktop Client", "Tải Desktop Client")
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
                 <div class="d-flex flex-wrap gap-2">
                                     <a class="btn btn-sm btn-outline-primary" id="wizard-safety-2fa-link" href="account/security">@L("2FA & Security", "Bảo mật 2 lớp (2FA)")</a>
                                     <a class="btn btn-sm btn-outline-secondary" id="wizard-safety-player-link" href="account-safety">@L("Account Safety", "Bảo mật tài khoản")</a>
@@ -1472,12 +1016,12 @@ else
                     <div class="col-md-4">
                         <div class="card h-100 border">
                             <div class="card-body d-flex flex-column">
-                                <h3 class="h6 mb-2">@L("2. Share Online (1-Click Cloudflare Tunnel)", "2. Chia sẻ Online (1 chạm Cloudflare Tunnel)")</h3>
+                                <h3 class="h6 mb-2">@L("2. Share Online (Domain & HTTPS)", "2. Chia sẻ Online (Tên miền & HTTPS)")</h3>
                                 <p class="small text-body-secondary flex-grow-1">
-                                    @L("Share over HTTPS with zero router port-forwarding.", "Chia sẻ qua HTTPS không cần mở port router.")
+                                    @L("Open Domain & HTTPS to set up your public web address and start the tunnel.", "Mở trang Tên miền & HTTPS để cài đặt địa chỉ web công khai và bật tunnel.")
                                 </p>
-                                <a class="btn btn-outline-primary btn-sm" id="wizard-launchpad-tunnel-btn" href="host-settings">
-                                    @L("Share Online (1-Click Cloudflare Tunnel)", "Chia sẻ Online (1 chạm Cloudflare Tunnel)")
+                                <a class="btn btn-outline-primary btn-sm" id="wizard-launchpad-tunnel-btn" href="domain-https">
+                                    @L("Open Domain & HTTPS", "Mở Tên miền & HTTPS")
                                 </a>
                             </div>
                         </div>

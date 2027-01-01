@@ -357,6 +357,43 @@ public class WorldBossEngineTest
         }
     }
 
+    /// <summary>Killing the same boss again after a server restart produces a distinct instance id and reward reference even at the same timestamp.</summary>
+    [Test]
+    public void SameBossKilledAgainAfterRestartGetsDistinctInstanceIdAndReward()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"hnmo-bosses-restart-{Guid.NewGuid():N}.json");
+        try
+        {
+            var configuration = new WorldBossesConfiguration();
+            var boss = configuration.Bosses.First();
+            var now = Utc(2026, 11, 15, 9, 0);
+
+            var firstEngine = new WorldBossEngine(configuration, new WorldBossStore(file));
+            var firstSpawn = firstEngine.RegisterSpawn(boss, 0, 10, 10, 10_000, now);
+            firstEngine.RecordDamage(firstSpawn.InstanceId, "c1", "Hero", "acc1", null, 5000);
+            var firstOutcome = firstEngine.Kill(firstSpawn.InstanceId, "c1", now)!;
+            lock (firstEngine.Store.Lock)
+            {
+                firstEngine.Store.SaveIfChanged();
+            }
+
+            // Simulate server restart with a new store/engine reading the same persisted file.
+            var restartedEngine = new WorldBossEngine(configuration, new WorldBossStore(file));
+            var secondSpawn = restartedEngine.RegisterSpawn(boss, 0, 10, 10, 10_000, now);
+            Assert.That(secondSpawn.InstanceId, Is.Not.EqualTo(firstSpawn.InstanceId));
+
+            restartedEngine.RecordDamage(secondSpawn.InstanceId, "c1", "Hero", "acc1", null, 5000);
+            var secondOutcome = restartedEngine.Kill(secondSpawn.InstanceId, "c1", now)!;
+
+            Assert.That(secondOutcome.Rewards["c1"], Is.Not.Empty);
+            Assert.That(secondOutcome.Rewards["c1"][0].Reference, Is.Not.EqualTo(firstOutcome.Rewards["c1"][0].Reference));
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
     private static DateTime Utc(int year, int month, int day, int hour, int minute) => new(year, month, day, hour, minute, 0, DateTimeKind.Utc);
 
     private static WorldBossEngine Engine(params WorldBossDefinition[] bosses) =>

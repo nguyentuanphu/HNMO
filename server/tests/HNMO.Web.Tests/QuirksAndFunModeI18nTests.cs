@@ -57,11 +57,11 @@ public class QuirksAndFunModeI18nTests
     }
 
     [Test]
-    public void HelpEntryCatalogs_CoverAll6Classic_10S6S9_AndFunModePurge_WithZeroHygieneHits()
+    public void HelpEntryCatalogs_CoverAll6Classic_9S6S9_AndFunModePurge_WithZeroHygieneHits()
     {
         const string disallowedHost = "git" + "hub.com";
         Assert.That(ClassicQuirksHelpEntries.All.Count, Is.EqualTo(6));
-        Assert.That(S6S9QuirksHelpEntries.All.Count, Is.EqualTo(10));
+        Assert.That(S6S9QuirksHelpEntries.All.Count, Is.EqualTo(9));
         Assert.That(FunLuckyModeHelpEntries.All.Count, Is.EqualTo(6));
         Assert.That(FunLuckyModeHelpEntries.All.Any(x => x.Key == "nostalgicVaultChaosRitualEnabled" && x.WhatItChangesEn.Contains("<= 2 seconds")), Is.True);
         Assert.That(ClassicQuirksHelpEntries.All.Any(x => x.Key == "ClassicAgilityBugSimulation" && x.WhatItChangesEn.Contains("Dinorant")), Is.True);

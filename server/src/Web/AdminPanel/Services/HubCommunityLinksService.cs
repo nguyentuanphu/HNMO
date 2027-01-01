@@ -281,28 +281,19 @@ public sealed partial class HubCommunityLinksService
             return false;
         }
 
-        var endpoint = baseUrl.TrimEnd('/') + "/api/community-links";
-        if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var uri)
+        if (!Uri.TryCreate(baseUrl.TrimEnd('/') + "/api/community-links", UriKind.Absolute, out var uri)
             || !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
 
-        try
-        {
-            using var response = await this._httpClient.GetAsync(uri, cancellationToken).ConfigureAwait(false);
-            if (!response.IsSuccessStatusCode)
-            {
-                return false;
-            }
-
-            var payload = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-            return this.TryApplyPayload(payload, "hub-cdn-fetch");
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
+        var result = await DeveloperHub.FetchCommunityLinksAsync(baseUrl, this._httpClient, cancellationToken).ConfigureAwait(false);
+        if (!result.Ok || result.Payload is null)
         {
             return false;
         }
+
+        return this.TryApplyPayload(result.Payload.ToJsonString(), "hub-cdn-fetch");
     }
 
     private static string ResolveDefaultCachePath()

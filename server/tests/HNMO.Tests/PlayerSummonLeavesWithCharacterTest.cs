@@ -73,8 +73,15 @@ public class PlayerSummonLeavesWithCharacterTest
         await movement.AddToMapAsync(nextMap).ConfigureAwait(false);
 
         Assert.That(summon.CurrentMap, Is.SameAs(nextMap));
+        player.Position = new Point(60, 60);
         await summon.MoveAsync(new Point(60, 60)).ConfigureAwait(false);
         Assert.That(summon.Position, Is.EqualTo(new Point(60, 60)));
+        var deadline = DateTime.UtcNow.AddSeconds(2);
+        while (!nextMap.GetNpcsInRange(new Point(60, 60), 3).Contains(summon) && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(10).ConfigureAwait(false);
+        }
+
         Assert.That(nextMap.GetNpcsInRange(new Point(60, 60), 3), Does.Contain(summon));
 
         await movement.RemoveAsync().ConfigureAwait(false);
@@ -113,6 +120,7 @@ public class PlayerSummonLeavesWithCharacterTest
         {
             Id = Guid.NewGuid(),
             ObjectKind = NpcObjectKind.Monster,
+            MoveDelay = TimeSpan.FromMinutes(1),
         };
         monsterDefinition.Attributes.Add(new MonsterAttribute { AttributeDefinition = Stats.MaximumHealth, Value = 1000 });
         return monsterDefinition;
