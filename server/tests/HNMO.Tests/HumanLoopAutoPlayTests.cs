@@ -907,4 +907,56 @@ public sealed class HumanLoopAutoPlayTests
             Assert.That((player.Position.X, player.Position.Y), Is.EqualTo((savedSpot.X, savedSpot.Y)));
         });
     }
+
+    /// <summary>
+    /// Verifies that per-character Auto Play preferences persist via <see cref="HNMO.Persistence.HnmoPlayerStateRowStoreRegistry"/>
+    /// and that <see cref="HumanLoopAutoPlayService.ValidateStatSplitForCharacter"/> rejects invalid splits.
+    /// </summary>
+    [Test]
+    public async ValueTask CharacterPreferences_PersistAndValidateStatSplitAsync()
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var character = player.SelectedCharacter!;
+        if (character.Id == Guid.Empty)
+        {
+            character.Id = Guid.NewGuid();
+        }
+
+        // Validation: negative, sum != 100, Command on class without Command.
+        Assert.Multiple(() =>
+        {
+            Assert.That(HumanLoopAutoPlayService.ValidateStatSplitForCharacter(character, new StatAllocationSplit(-1, 51, 50, 0, 0), out var negErr), Is.False);
+            Assert.That(negErr, Is.EqualTo("negative_percent"));
+            Assert.That(HumanLoopAutoPlayService.ValidateStatSplitForCharacter(character, new StatAllocationSplit(50, 20, 20, 0, 0), out var sumErr), Is.False);
+            Assert.That(sumErr, Is.EqualTo("sum_not_100"));
+            Assert.That(HumanLoopAutoPlayService.ValidateStatSplitForCharacter(character, new StatAllocationSplit(40, 40, 10, 0, 10), out var cmdErr), Is.False);
+            Assert.That(cmdErr, Is.EqualTo("command_not_supported"));
+            Assert.That(HumanLoopAutoPlayService.ValidateStatSplitForCharacter(character, new StatAllocationSplit(50, 30, 20, 0, 0), out var okErr), Is.True);
+            Assert.That(okErr, Is.Null);
+        });
+
+        // Persistence round-trip via HnmoPlayerStateRowStoreRegistry.
+        var tempFile = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hnmo-ap-prefs-{Guid.NewGuid():N}.state.json");
+        try
+        {
+            var saved = new CharacterHumanLoopPreferences(
+                AutoStatEnabled: true,
+                SavedStatSplit: new StatAllocationSplit(50, 30, 20, 0, 0),
+                AntiPkRetreatEnabled: true);
+            HumanLoopAutoPlayService.SetCharacterPreferences(character.Id, saved, tempFile);
+
+            var rows = HNMO.Persistence.HnmoPlayerStateRowStoreRegistry.GetBackend(tempFile)
+                .LoadAll(HumanLoopAutoPlayService.PreferencesFeatureKey);
+            Assert.That(rows.Any(r => r.ScopeId.EndsWith(character.Id.ToString("N"), StringComparison.Ordinal)), Is.True);
+            Assert.That(HumanLoopAutoPlayService.GetCharacterPreferences(character.Id, tempFile), Is.EqualTo(saved));
+        }
+        finally
+        {
+            if (System.IO.File.Exists(tempFile))
+            {
+                System.IO.File.Delete(tempFile);
+            }
+        }
+    }
 }
