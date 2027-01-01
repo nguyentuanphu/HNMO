@@ -246,18 +246,113 @@ public sealed class HumanLoopAutoPlayService
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, (Guid TargetId, DateTimeOffset AtUtc)> LastPvpStrike = new();
     private static readonly TimeSpan PvpInitiatorWindow = TimeSpan.FromSeconds(30);
 
-    /// <summary>Gets the per-character opt-in preferences (strictly OFF / no saved split by default).</summary>
-    public static CharacterHumanLoopPreferences GetCharacterPreferences(Guid characterId)
-        => characterId != Guid.Empty && CharacterPrefs.TryGetValue(characterId, out var prefs)
-            ? prefs
-            : CharacterHumanLoopPreferences.DefaultOff;
+    /// <summary>Feature key for persisted per-character Auto Play preferences in <c>hnmo.player_feature_state</c>.</summary>
+    public const string PreferencesFeatureKey = "autoplay.humanLoopPrefs";
 
-    /// <summary>Sets the per-character opt-in preferences.</summary>
-    public static void SetCharacterPreferences(Guid characterId, CharacterHumanLoopPreferences prefs)
+    private static readonly System.Text.Json.JsonSerializerOptions PrefsJsonOptions = new(System.Text.Json.JsonSerializerDefaults.Web);
+
+    /// <summary>Gets the per-character opt-in preferences (strictly OFF / no saved split by default), loading from persistent state on cache miss.</summary>
+    public static CharacterHumanLoopPreferences GetCharacterPreferences(Guid characterId, string? stateFilePath = null)
     {
-        if (characterId != Guid.Empty)
+        if (characterId == Guid.Empty)
         {
-            CharacterPrefs[characterId] = prefs ?? CharacterHumanLoopPreferences.DefaultOff;
+            return CharacterHumanLoopPreferences.DefaultOff;
+        }
+
+        if (CharacterPrefs.TryGetValue(characterId, out var cached))
+        {
+            return cached;
+        }
+
+        var loaded = LoadCharacterPreferencesFromStore(characterId, stateFilePath) ?? CharacterHumanLoopPreferences.DefaultOff;
+        CharacterPrefs[characterId] = loaded;
+        return loaded;
+    }
+
+    /// <summary>Sets and persists the per-character opt-in preferences per character and season.</summary>
+    public static void SetCharacterPreferences(Guid characterId, CharacterHumanLoopPreferences prefs, string? stateFilePath = null)
+    {
+        if (characterId == Guid.Empty)
+        {
+            return;
+        }
+
+        var normalized = prefs ?? CharacterHumanLoopPreferences.DefaultOff;
+        CharacterPrefs[characterId] = normalized;
+        SaveCharacterPreferencesToStore(characterId, normalized, stateFilePath);
+    }
+
+    /// <summary>
+    /// Validates a player-supplied stat split: non-negative percentages, sum strictly equal to <c>100</c>,
+    /// and <see cref="StatAllocationSplit.CmdPercent"/> equal to <c>0</c> for classes without Command.
+    /// </summary>
+    public static bool ValidateStatSplitForCharacter(Character? character, StatAllocationSplit? split, out string? errorCode)
+    {
+        if (split is null)
+        {
+            errorCode = "missing_split";
+            return false;
+        }
+
+        if (split.StrPercent < 0 || split.AgiPercent < 0 || split.VitPercent < 0 || split.EnePercent < 0 || split.CmdPercent < 0)
+        {
+            errorCode = "negative_percent";
+            return false;
+        }
+
+        if ((split.StrPercent + split.AgiPercent + split.VitPercent + split.EnePercent + split.CmdPercent) != 100)
+        {
+            errorCode = "sum_not_100";
+            return false;
+        }
+
+        var hasCommand = character?.CharacterClass?.GetStatAttribute(Stats.BaseLeadership) is { IncreasableByPlayer: true };
+        if (!hasCommand && split.CmdPercent > 0)
+        {
+            errorCode = "command_not_supported";
+            return false;
+        }
+
+        errorCode = null;
+        return true;
+    }
+
+    private static string BuildPrefsScopeId(Guid characterId)
+        => $"{HNMO.Interfaces.HnmoSeasonInstance.Current}:{characterId:N}";
+
+    private static CharacterHumanLoopPreferences? LoadCharacterPreferencesFromStore(Guid characterId, string? stateFilePath)
+    {
+        try
+        {
+            var scopeId = BuildPrefsScopeId(characterId);
+            var row = HnmoPlayerStateRowStoreRegistry.GetBackend(stateFilePath)
+                .LoadAll(PreferencesFeatureKey)
+                .FirstOrDefault(r => string.Equals(r.ScopeId, scopeId, StringComparison.Ordinal));
+            if (row is null || string.IsNullOrWhiteSpace(row.PayloadJson))
+            {
+                return null;
+            }
+
+            return System.Text.Json.JsonSerializer.Deserialize<CharacterHumanLoopPreferences>(row.PayloadJson, PrefsJsonOptions);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private static void SaveCharacterPreferencesToStore(Guid characterId, CharacterHumanLoopPreferences prefs, string? stateFilePath)
+    {
+        try
+        {
+            var scopeId = BuildPrefsScopeId(characterId);
+            var json = System.Text.Json.JsonSerializer.Serialize(prefs, PrefsJsonOptions);
+            HnmoPlayerStateRowStoreRegistry.GetBackend(stateFilePath)
+                .UpsertBatch([new HnmoFeatureRow(PreferencesFeatureKey, scopeId, json, DateTime.UtcNow)], []);
+        }
+        catch (Exception)
+        {
+            // Keep in-memory state if the backing store is unavailable during isolated unit tests.
         }
     }
 
