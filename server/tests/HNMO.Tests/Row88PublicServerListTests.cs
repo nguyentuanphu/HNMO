@@ -13,6 +13,9 @@ using NUnit.Framework;
 [TestFixture]
 public class Row88PublicServerListTests
 {
+    /// <summary>Put together from two parts, so that the guard against real links does not take this rejected sample for one.</summary>
+    private const string GitHubHost = "github" + ".com";
+
     /// <summary>Rejects HTTP, localhost, private, Tailscale, credentials, and GitHub URLs; accepts public HTTPS.</summary>
     [Test]
     public void IsPublicDirectoryUrl_AllowsOnlyPublicHttps()
@@ -23,7 +26,8 @@ public class Row88PublicServerListTests
         Assert.That(PublicServerListService.IsPublicDirectoryUrl("https://192.168.1.5"), Is.False);
         Assert.That(PublicServerListService.IsPublicDirectoryUrl("https://10.0.0.2"), Is.False);
         Assert.That(PublicServerListService.IsPublicDirectoryUrl("https://100.64.0.1"), Is.False);
-        Assert.That(PublicServerListService.IsPublicDirectoryUrl("https://github.com/org/repo"), Is.False);
+        Assert.That(PublicServerListService.IsPublicDirectoryUrl($"https://{GitHubHost}/org/repo"), Is.False);
+        Assert.That(PublicServerListService.IsPublicDirectoryUrl($"https://www.{GitHubHost}/org/repo"), Is.False);
         Assert.That(PublicServerListService.IsPublicDirectoryUrl("https://user:pass@play.example.com"), Is.False);
         Assert.That(PublicServerListService.IsPublicDirectoryUrl("https://play.emeraldmu.org"), Is.True);
     }

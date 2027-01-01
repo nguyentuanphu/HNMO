@@ -1038,7 +1038,7 @@ public static class HostSettingsValidator
             || host.EndsWith(".localhost", StringComparison.Ordinal)
             || host.EndsWith(".local", StringComparison.Ordinal)
             || host.EndsWith(".internal", StringComparison.Ordinal)
-            || host.Contains("github.com", StringComparison.Ordinal))
+            || host.Split('.').Any(label => label is "github" or "githubusercontent"))
         {
             return false;
         }
