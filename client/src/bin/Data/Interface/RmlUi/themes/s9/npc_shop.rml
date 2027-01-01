@@ -9,6 +9,7 @@
 	<!-- Season 9 Bronze & Crimson NPC Shop laid out over mcNPCShop by S9ThemeLayout. -->
 	<div id="panel" data-style---text-px="text_px + 'px'">
 		<div class="s9-panel-scrim"></div>
+		<div class="s9-shop-blank-scrim" data-class-hidden="repair_visible"></div>
 		<div class="s9-frame-overlay"></div>
 		<div class="s9-header-plate"></div>
 		<div class="s9-divider"></div>
