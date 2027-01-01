@@ -250,7 +250,7 @@ public partial class MerchantShops : IDisposable
             }
 
             var summary = await this.Operations.SaveAsync(selected.Merchant.GetId(), candidate, this._stop.Token).ConfigureAwait(true);
-            this.ServiceProvider.GetService<IPendingRestartCoordinator>()?.MarkRestartRequired("default", RestartRequiredDomain.MapTerrainOrUpgrade);
+            this.ServiceProvider.GetService<IPendingRestartCoordinator>()?.MarkRestartRequired("default", RestartRequiredDomain.Settings);
             this._notice = string.Format(Resources.ShopEditorSaved, SummaryText(summary));
             await this.LoadAsync().ConfigureAwait(true);
             this._selected = this._rows.FirstOrDefault(r => r.Merchant.GetId() == selected.Merchant.GetId());

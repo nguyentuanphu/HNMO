@@ -69,6 +69,7 @@ public partial class PendingRestartBanner : IDisposable
         RestartRequiredDomain.SeasonEnableDisable => L("Season", "Season"),
         RestartRequiredDomain.NetworkPortsOrDatabase => L("Ports / DB", "Cổng / CSDL"),
         RestartRequiredDomain.MapTerrainOrUpgrade => L("Map / Upgrade", "Bản đồ / Nâng cấp"),
+        RestartRequiredDomain.Settings => L("Settings", "Cài đặt"),
         _ => domain.ToString(),
     };
 

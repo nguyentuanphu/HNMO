@@ -320,6 +320,9 @@ public abstract class EditBase : ComponentBase, IAsyncDisposable
         return await this.SaveContextAsync(context).ConfigureAwait(true);
     }
 
+    /// <summary>Gets the restart-required domain to mark when this editor saves changes, or <see langword="null"/> if saving does not require a restart.</summary>
+    protected virtual RestartRequiredDomain? PendingRestartDomainOnSave => null;
+
     /// <summary>
     /// Saves the changes.
     /// </summary>
@@ -362,9 +365,9 @@ public abstract class EditBase : ComponentBase, IAsyncDisposable
 
                 await this.RemoveEmptyItemsAsync(context).ConfigureAwait(true);
                 var success = await this.SaveContextAsync(context).ConfigureAwait(true);
-                if (success)
+                if (success && this.PendingRestartDomainOnSave is { } restartDomain)
                 {
-                    this.ServiceProvider.GetService<IPendingRestartCoordinator>()?.MarkRestartRequired("default", RestartRequiredDomain.NetworkPortsOrDatabase);
+                    this.ServiceProvider.GetService<IPendingRestartCoordinator>()?.MarkRestartRequired("default", restartDomain);
                 }
 
                 var text = success ? Resources.SavedChanges : Resources.NoChangesToSave;

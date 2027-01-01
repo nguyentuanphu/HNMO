@@ -172,4 +172,32 @@ public sealed class PendingRestartBannerAndToastTests
             Assert.That(cut.FindAll("#pending-restart-banner"), Is.Empty);
         }
     }
+
+    /// <summary>Verifies Settings domain renders localized text and ClearPendingRestartDomains only clears specified domains.</summary>
+    [Test]
+    public void ClearPendingRestartDomainsOnlyClearsReloadedDomains()
+    {
+        var coordinator = new PendingRestartCoordinator();
+        coordinator.MarkRestartRequired("default", RestartRequiredDomain.NetworkPortsOrDatabase);
+        coordinator.MarkRestartRequired("default", RestartRequiredDomain.Settings);
+        coordinator.MarkRestartRequired("default", RestartRequiredDomain.MapTerrainOrUpgrade);
+
+        var originalCulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+            using var ctx = new BunitContext();
+            ctx.Services.AddSingleton<IPendingRestartCoordinator>(coordinator);
+            var cut = ctx.Render<PendingRestartBanner>();
+            Assert.That(cut.Find("#pending-restart-domains").TextContent, Does.Contain("Cài đặt"));
+
+            coordinator.ClearPendingRestartDomains("default", RestartRequiredDomain.Settings, RestartRequiredDomain.MapTerrainOrUpgrade);
+            Assert.That(coordinator.GetPendingDomains("default"), Is.EqualTo(new[] { RestartRequiredDomain.NetworkPortsOrDatabase }));
+            Assert.That(cut.Find("#pending-restart-domains").TextContent, Does.Not.Contain("Cài đặt").And.Contain("Cổng / CSDL"));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = originalCulture;
+        }
+    }
 }

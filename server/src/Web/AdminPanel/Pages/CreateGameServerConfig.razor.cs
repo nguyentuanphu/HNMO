@@ -18,7 +18,6 @@ using HNMO.Web.Shared.Components.Modal;
 using HNMO.Web.Shared.Components.Toast;
 using HNMO.Web.Shared.Services;
 using Microsoft.AspNetCore.Components;
-using Microsoft.Extensions.DependencyInjection;
 
 /// <summary>
 /// Razor page that shows objects of the specified type in a grid.
@@ -27,9 +26,6 @@ public partial class CreateGameServerConfig : ComponentBase, IAsyncDisposable
 {
     [Inject]
     private ILogger<CreateGameServerConfig> Logger { get; set; } = null!;
-
-    [Inject]
-    private IServiceProvider ServiceProvider { get; set; } = null!;
 
     private Task? _loadTask;
     private CancellationTokenSource? _disposeCts;
@@ -203,7 +199,6 @@ public partial class CreateGameServerConfig : ComponentBase, IAsyncDisposable
 
             if (success)
             {
-                this.ServiceProvider.GetService<IPendingRestartCoordinator>()?.MarkRestartRequired("default", RestartRequiredDomain.NetworkPortsOrDatabase);
                 this.ToastService.ShowSuccess(Resources.GameServerConfigurationSavedInfo);
                 await this.ServerInstanceManager.InitializeGameServerAsync(gameServerDefinition.ServerID).ConfigureAwait(true);
                 this.NavigationManager.NavigateTo("servers");

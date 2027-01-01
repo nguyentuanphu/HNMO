@@ -541,7 +541,7 @@ public partial class EditItemDrops : ComponentBase, IAsyncDisposable
                 var success = await context.SaveChangesAsync().ConfigureAwait(true);
                 if (success)
                 {
-                    this.ServiceProvider.GetService<IPendingRestartCoordinator>()?.MarkRestartRequired("default", RestartRequiredDomain.MapTerrainOrUpgrade);
+                    this.ServiceProvider.GetService<IPendingRestartCoordinator>()?.MarkRestartRequired("default", RestartRequiredDomain.Settings);
                 }
 
                 var text = success ? Resources.SavedChanges : Resources.NoChangesToSave;
