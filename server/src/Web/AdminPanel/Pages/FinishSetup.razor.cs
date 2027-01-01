@@ -53,6 +53,9 @@ public partial class FinishSetup : ComponentBase, IDisposable
     private string? _playerGoogleCopyMessage;
     private string _savedBrandName = string.Empty;
     private bool _isFullMode;
+    private bool _pendingPlayerRateConfirm;
+    private bool _pendingPlayerRateAdvance;
+    private bool _confirmPlayerRateOverwrite;
     private bool _disposed;
 
     /// <summary>Gets or sets an optional 1-based step override from the query string (1–5).</summary>
@@ -369,11 +372,25 @@ public partial class FinishSetup : ComponentBase, IDisposable
                 return;
             }
 
+            if (this._isFullMode
+                && !string.IsNullOrWhiteSpace(this._difficultyPreset)
+                && !this._confirmPlayerRateOverwrite
+                && await this.WizardService.HasRealPlayersInCurrentSeasonAsync().ConfigureAwait(true))
+            {
+                this._pendingPlayerRateConfirm = true;
+                this._pendingPlayerRateAdvance = advance;
+                return;
+            }
+
+            this._pendingPlayerRateConfirm = false;
+            this._confirmPlayerRateOverwrite = false;
+
             var choiceErrors = await this.WizardService.ApplyInitialChoicesAsync(
                 this._difficultyPreset,
                 this._isFullMode ? this._shopPreset : string.Empty,
                 this._isFullMode ? this._defaultSeason : string.Empty,
-                IsVi).ConfigureAwait(true);
+                IsVi,
+                explicitFullModeChoice: this._isFullMode).ConfigureAwait(true);
             if (choiceErrors.Count > 0)
             {
                 this._errors.AddRange(choiceErrors);
@@ -398,6 +415,12 @@ public partial class FinishSetup : ComponentBase, IDisposable
         {
             this._busy = false;
         }
+    }
+
+    private Task ConfirmPlayerRateOverwriteAsync()
+    {
+        this._confirmPlayerRateOverwrite = true;
+        return this.SaveStep2BrandAsync(this._pendingPlayerRateAdvance);
     }
 
     private async Task CheckAddressAsync()

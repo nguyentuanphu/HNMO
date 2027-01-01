@@ -53,6 +53,7 @@ public interface ISetupWizardService
     /// <param name="shopPresetId">The shop/VIP preset ID.</param>
     /// <param name="defaultSeason">The default season key (<c>s6</c>, <c>s9</c>, <c>classic</c>, or <c>arena</c>).</param>
     /// <param name="isVi">Whether Vietnamese messages should be returned.</param>
+    /// <param name="explicitFullModeChoice">When <see langword="true"/> (explicit choice in 5-step full mode), applies to the currently open season even if rates were already customized.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>Validation errors, or empty when applied.</returns>
     Task<IReadOnlyList<string>> ApplyInitialChoicesAsync(
@@ -60,8 +61,13 @@ public interface ISetupWizardService
         string shopPresetId,
         string defaultSeason,
         bool isVi,
+        bool explicitFullModeChoice = false,
         CancellationToken cancellationToken = default)
         => Task.FromResult<IReadOnlyList<string>>([]);
+
+    /// <summary>Returns whether real player characters exist in the currently open season.</summary>
+    Task<bool> HasRealPlayersInCurrentSeasonAsync(CancellationToken cancellationToken = default)
+        => Task.FromResult(false);
 
     /// <summary>
     /// Applies any pending Step 2 difficulty preset to the current running season if not yet applied,

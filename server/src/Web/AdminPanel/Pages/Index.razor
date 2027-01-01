@@ -114,6 +114,7 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
                 <button type="button"
                         class="btn btn-sm btn-primary"
                         id="dashboard-server-name-save"
+                        title="@(isVi ? "Lưu tên server" : "Save server name")"
                         disabled="@this._savingCustomServerName"
                         @onclick="this.SaveCustomServerNameFromDashboardAsync">
                     @(isVi ? "Lưu tên server" : "Save server name")
@@ -246,6 +247,7 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
                     <button type="button"
                             class="btn btn-sm btn-outline-secondary"
                             id="finish-setup-hide-btn"
+                            title="@(isVi ? "Ẩn danh sách thiết lập" : "Hide setup checklist")"
                             @onclick="() => this.SetChecklistHidden(true)">
                         @(isVi ? "Ẩn" : "Hide")
                     </button>
@@ -263,6 +265,7 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
                     <button type="button"
                             class="btn btn-sm btn-outline-secondary"
                             id="finish-setup-hide-btn"
+                            title="@(isVi ? "Ẩn danh sách thiết lập" : "Hide setup checklist")"
                             @onclick="() => this.SetChecklistHidden(true)">
                         @(isVi ? "Ẩn" : "Hide")
                     </button>
@@ -284,6 +287,7 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
                     <button type="button"
                             class="btn btn-sm btn-outline-secondary"
                             id="finish-setup-hide-btn"
+                            title="@(isVi ? "Ẩn danh sách thiết lập" : "Hide setup checklist")"
                             @onclick="() => this.SetChecklistHidden(true)">
                         @(isVi ? "Ẩn" : "Hide")
                     </button>

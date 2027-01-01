@@ -2270,6 +2270,7 @@ public sealed class SetupWizardService : ISetupWizardService
             pluginOps,
             context,
             gameConfig,
+            explicitFullModeChoice: false,
             cancellationToken).ConfigureAwait(false);
         if (errors.Count == 0)
         {
@@ -2287,12 +2288,15 @@ public sealed class SetupWizardService : ISetupWizardService
         PluginWriteOperations? pluginOps,
         IContext context,
         GameConfiguration? gameConfig,
+        bool explicitFullModeChoice,
         CancellationToken cancellationToken)
     {
         var errors = new List<string>();
         var difficultyChecklist = this.LoadChecklist();
         var currentSeason = HnmoSeasonInstance.Current;
-        var hasPlayers = await HasRealPlayersAsync(persistence, gameConfig, cancellationToken).ConfigureAwait(false);
+        var hasPlayers = explicitFullModeChoice
+            ? false
+            : await HasRealPlayersAsync(persistence, gameConfig, cancellationToken).ConfigureAwait(false);
 
         var (_, rateActive, rateSaved) = await PlugInSettings.ReadStoredAsync<RateTuningConfiguration>(
             persistence,
@@ -2306,9 +2310,10 @@ public sealed class SetupWizardService : ISetupWizardService
             cancellationToken).ConfigureAwait(false);
         var resetConfig = resetSaved ?? new ResetOptionsConfiguration();
 
-        var alreadyApplied = difficultyChecklist.DifficultyAppliedSeasons.Contains(currentSeason);
-        var hostChanged = (gameConfig is not null && Math.Abs(gameConfig.ExperienceRate - 1.0f) > 0.001f)
-            || (rateSaved is { Enabled: true });
+        var alreadyApplied = !explicitFullModeChoice && difficultyChecklist.DifficultyAppliedSeasons.Contains(currentSeason);
+        var hostChanged = !explicitFullModeChoice
+            && ((gameConfig is not null && Math.Abs(gameConfig.ExperienceRate - 1.0f) > 0.001f)
+                || (rateSaved is { Enabled: true }));
 
         if (!alreadyApplied)
         {
@@ -2343,10 +2348,27 @@ public sealed class SetupWizardService : ISetupWizardService
             }
         }
 
-        difficultyChecklist.PendingDifficultyPresetId = progressionPreset.Id;
+        if (!explicitFullModeChoice)
+        {
+            difficultyChecklist.PendingDifficultyPresetId = progressionPreset.Id;
+        }
+
         difficultyChecklist.DifficultyAppliedSeasons.Add(currentSeason);
         this.SaveChecklist(difficultyChecklist);
         return errors;
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> HasRealPlayersInCurrentSeasonAsync(CancellationToken cancellationToken = default)
+    {
+        if (this._services.GetService<IPersistenceContextProvider>() is not { } persistence)
+        {
+            return false;
+        }
+
+        using var context = persistence.CreateNewContext();
+        var gameConfig = (await context.GetAsync<GameConfiguration>(cancellationToken).ConfigureAwait(false)).FirstOrDefault();
+        return await HasRealPlayersAsync(persistence, gameConfig, cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task<bool> HasRealPlayersAsync(
@@ -2369,6 +2391,7 @@ public sealed class SetupWizardService : ISetupWizardService
         string shopPresetId,
         string defaultSeason,
         bool isVi,
+        bool explicitFullModeChoice = false,
         CancellationToken cancellationToken = default)
     {
         var hasDifficulty = !string.IsNullOrWhiteSpace(difficultyPresetId);
@@ -2443,6 +2466,7 @@ public sealed class SetupWizardService : ISetupWizardService
                     pluginOps,
                     context,
                     gameConfig,
+                    explicitFullModeChoice,
                     cancellationToken).ConfigureAwait(false);
                 if (difficultyErrors.Count > 0)
                 {
