@@ -158,11 +158,42 @@ public partial class BotsSettings : ComponentBase
             return L("No bot accounts are made.", "Không tạo tài khoản bot nào.");
         }
 
+        if (cfg.CrowdPatternEnabled)
+        {
+            var peakStart = Math.Clamp(cfg.CrowdPeakStartHour, 0, 23);
+            var peakEnd = Math.Clamp(cfg.CrowdPeakEndHour, 0, 23);
+            var peak = BotCrowdPolicy.GetTarget(cfg, most, this._maxPlayers, peakStart, 0);
+            return peakStart == peakEnd
+                ? string.Format(L("Up to {0:N0} bots all day, fewer when many real players are online, and never more than {1}% of a server's places.", "Cả ngày tối đa {0:N0} bot, ít hơn khi có nhiều người chơi thật, và không quá {1}% số chỗ của server."), peak, share)
+                : string.Format(L("Up to {0:N0} bots from {1}:00 to {2}:00 and about {3:N0} in the other hours, fewer when many real players are online, and never more than {4}% of a server's places.", "Từ {1}:00 đến {2}:00 tối đa {0:N0} bot, giờ khác khoảng {3:N0} bot, ít hơn khi có nhiều người chơi thật, và không quá {4}% số chỗ của server."), peak, peakStart, peakEnd, BotCrowdPolicy.GetTarget(cfg, most, this._maxPlayers, peakEnd, 0), share);
+        }
+
         var fewest = (int)Math.Round(most * Math.Clamp(cfg.MinOnlineSharePercent, 0, 100) / 100.0);
         return cfg.PresenceRotation && fewest < most
             ? string.Format(L("Up to {0:N0} bots in the evening and about {1:N0} at the quietest hour, but never more than {2}% of a server's places.", "Buổi tối tối đa {0:N0} bot, lúc vắng nhất khoảng {1:N0} bot, nhưng không quá {2}% số chỗ của server."), most, fewest, share)
             : string.Format(L("Up to {0:N0} bots, day and night, but never more than {1}% of a server's places.", "Tối đa {0:N0} bot cả ngày đêm, nhưng không quá {1}% số chỗ của server."), most, share);
     }
+
+    /// <summary>Gets what the chosen gear means, together with the other limits of the host.</summary>
+    private string GearSummary(BotConfiguration cfg)
+    {
+        var ceiling = cfg.GetGearCeiling();
+        if (ceiling.Preset.Id == BotGearTierPresetId.Natural)
+        {
+            return L("Bots wear what they find and upgrade it themselves, within the limits below.", "Bot mặc đồ tự nhặt và tự nâng cấp, trong các giới hạn bên dưới.");
+        }
+
+        return string.Format(
+            L("New bots start with items of +{0} to +{1}. Bots you already have change one worn item at a time while they play; items above +{1} are lowered for good. An item only goes as high as the bot's stats allow. Wings up to tier {2}. {3}", "Bot mới có đồ từ +{0} đến +{1}. Bot đã có đổi dần từng món đang mặc trong lúc chơi; đồ trên +{1} bị hạ cấp luôn. Mỗi món chỉ lên tới mức chỉ số của bot cho phép. Cánh tối đa cấp {2}. {3}"),
+            ceiling.EffectiveMinItemLevel,
+            ceiling.EffectiveMaxItemLevel,
+            ceiling.EffectiveMaxWingTier,
+            ceiling.EffectiveExcellentAllowed
+                ? L("Excellent items are allowed.", "Được mặc đồ Hoàn Hảo.")
+                : L("No Excellent items: a worn one stays until the bot finds another item for its place.", "Không mặc đồ Hoàn Hảo: món đang mặc còn giữ cho tới khi bot nhặt được món khác thay vào."));
+    }
+
+    private void FillInPattern(BotConfiguration cfg) => cfg.ApplyPopulationPreset(BotCrowdPolicy.GetPattern(cfg), this._maxPlayers, !BotLimit.IsLimited);
 
     private string GetMapCheckboxId(int index, GameMapDefinition map)
     {
@@ -217,6 +248,8 @@ public partial class BotsSettings : ComponentBase
 
         cfg.BotCapacityPercent = cfg.GetEffectiveBotCapacityPercent();
         cfg.MinOnlineSharePercent = Math.Clamp(cfg.MinOnlineSharePercent, 0, 100);
+        cfg.CrowdPeakStartHour = Math.Clamp(cfg.CrowdPeakStartHour, 0, 23);
+        cfg.CrowdPeakEndHour = Math.Clamp(cfg.CrowdPeakEndHour, 0, 23);
         cfg.JewelStockPerKind = cfg.GetEffectiveJewelStockPerKind();
         cfg.PotionStockCharges = cfg.GetEffectivePotionStockCharges();
         cfg.MaximumPurchasesPerDay = Math.Clamp(cfg.MaximumPurchasesPerDay, 0, 100);

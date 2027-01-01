@@ -71,11 +71,11 @@ else
                     <label class="form-check-label" for="bots-enabled">@L("Spawn bots after server start", "Sinh bot sau khi server khởi động")</label>
                 </div>
                 <div class="form-check form-switch">
-                    <input class="form-check-input" type="checkbox" id="bots-rotation" @bind="cfg.PresenceRotation" />
+                    <input class="form-check-input" type="checkbox" id="bots-rotation" @bind="cfg.PresenceRotation" disabled="@cfg.CrowdPatternEnabled" />
                     <label class="form-check-label" for="bots-rotation">@L("Fewer bots at night, most in the evening", "Ban đêm ít bot, buổi tối đông nhất")</label>
                 </div>
                 <div class="form-check form-switch">
-                    <input class="form-check-input" type="checkbox" id="bots-make-room" @bind="cfg.MakeRoomForPlayers" disabled="@(!cfg.PresenceRotation)" />
+                    <input class="form-check-input" type="checkbox" id="bots-make-room" @bind="cfg.MakeRoomForPlayers" disabled="@(!cfg.PresenceRotation || cfg.CrowdPatternEnabled)" />
                     <label class="form-check-label" for="bots-make-room">@L("One bot leaves for every real player online", "Mỗi người chơi thật online thì bớt một bot")</label>
                     <div class="form-text">@L("Never fewer bots than at the quietest hour. A bot in a party with a player stays.", "Không ít hơn số bot lúc vắng nhất. Bot đang chung nhóm với người chơi thì ở lại.")</div>
                 </div>
@@ -131,9 +131,43 @@ else
                 </div>
                 <div class="col-md-3">
                     <label class="form-label" for="bots-min-share">@L("Bots online at the quietest hour (%)", "Bot online lúc vắng nhất (%)")</label>
-                    <input id="bots-min-share" type="number" min="0" max="100" class="form-control form-control-sm" @bind="cfg.MinOnlineSharePercent" />
+                    <input id="bots-min-share" type="number" min="0" max="100" class="form-control form-control-sm" @bind="cfg.MinOnlineSharePercent" disabled="@cfg.CrowdPatternEnabled" />
                     <div class="form-text">@L("100 keeps all bots online day and night.", "100 = mọi bot online cả ngày đêm.")</div>
                 </div>
+            </div>
+
+            <div class="border rounded p-2 mt-3" id="bots-crowd">
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" id="bots-crowd-on" @bind="cfg.CrowdPatternEnabled" />
+                    <label class="form-check-label" for="bots-crowd-on">@L("Follow my own peak hours", "Theo giờ cao điểm của tôi")</label>
+                    <div class="form-text">@L("All bots are online in the peak hours and only a part of them in the other hours. Every real player online replaces one bot, down to half of the quiet hours. The number changes in small steps, at most once a minute. This takes the place of the night and evening rule above.", "Giờ cao điểm mọi bot đều online, giờ khác chỉ một phần. Mỗi người chơi thật online thay chỗ một bot, thấp nhất còn một nửa số bot của giờ vắng. Số bot thay đổi từng bước nhỏ, mỗi phút nhiều nhất một lần. Cách này thay cho quy tắc ban đêm và buổi tối ở trên.")</div>
+                </div>
+                @if (cfg.CrowdPatternEnabled)
+                {
+                    <div class="row g-3 mt-0">
+                        <div class="col-md-4">
+                            <label class="form-label" for="bots-crowd-pattern">@L("Pattern", "Kiểu")</label>
+                            <select id="bots-crowd-pattern" class="form-select form-select-sm" @bind="cfg.CrowdPattern">
+                                @foreach (var id in Enum.GetValues<BotPopulationPresetId>())
+                                {
+                                    var pattern = BotPresetsAndAntiKsPolicy.GetPreset(id);
+                                    <option value="@id">@string.Format(L("{0}: {1:0}% in the quiet hours", "{0}: {1:0}% lúc vắng"), L(pattern.NameEn, pattern.NameVi), pattern.OffPeakMultiplier * 100)</option>
+                                }
+                            </select>
+                            <button type="button" class="btn btn-outline-secondary btn-sm mt-2" id="bots-crowd-fill" title="@L("Fills in the accounts, characters and places which suit this pattern. Nothing is saved until you press Save.", "Điền số tài khoản, nhân vật và số chỗ hợp với kiểu này. Chưa lưu gì cho tới khi bạn bấm Lưu.")" @onclick="() => this.FillInPattern(cfg)">@L("Fill in suitable numbers", "Điền số phù hợp")</button>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label" for="bots-crowd-start">@L("Peak hours start at (0–23)", "Giờ cao điểm bắt đầu (0–23)")</label>
+                            <input id="bots-crowd-start" type="number" min="0" max="23" class="form-control form-control-sm" @bind="cfg.CrowdPeakStartHour" />
+                            <div class="form-text">@L("In the time zone of the clock at the top of this page.", "Theo múi giờ của đồng hồ ở đầu trang.")</div>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label" for="bots-crowd-end">@L("Peak hours end at (0–23)", "Giờ cao điểm kết thúc (0–23)")</label>
+                            <input id="bots-crowd-end" type="number" min="0" max="23" class="form-control form-control-sm" @bind="cfg.CrowdPeakEndHour" />
+                            <div class="form-text">@L("May be after midnight, like 20 to 2. The same hour twice means the whole day.", "Có thể qua nửa đêm, ví dụ 20 đến 2. Hai giờ giống nhau là cả ngày.")</div>
+                        </div>
+                    </div>
+                }
             </div>
 
             @{
@@ -261,6 +295,17 @@ else
             <h2 class="h5 mb-0">@L("4. Fair play: items, bosses and the player count", "4. Công bằng: trang bị, boss và số người chơi")</h2>
         </div>
         <div class="card-body">
+            <div class="mb-3">
+                <label class="form-label" for="bots-gear-tier">@L("Gear of the bots", "Trang bị của bot")</label>
+                <select id="bots-gear-tier" class="form-select form-select-sm" style="max-width: 360px;" @bind="cfg.GearTier">
+                    @foreach (var id in Enum.GetValues<BotGearTierPresetId>())
+                    {
+                        var tier = BotGearTierPresets.GetPreset(id);
+                        <option value="@id">@L(tier.NameEn, tier.NameVi)</option>
+                    }
+                </select>
+                <div class="form-text" id="bots-gear-tier-result">@this.GearSummary(cfg)</div>
+            </div>
             <div class="row g-3 mb-3">
                 <div class="col-md-4">
                     <label class="form-label" for="bots-max-wear-level">@L("Highest item level a bot may wear (0–15)", "Cấp cường hóa trang bị tối đa cho bot (0–15)")</label>
