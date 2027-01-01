@@ -45,7 +45,7 @@ public sealed class LiveEventStreamEndpointsTests
 
         // First server is OFF, second server is ON -> endpoint returns 200 (not 403).
         var r200 = await LiveEventStreamEndpoints.HandleGetLiveEventsAsync(authedHttp, null, null, [serverOff, serverOn], streamService).ConfigureAwait(false);
-        var s200 = (r200 as IStatusCodeHttpResult)?.StatusCode;
+        var s200 = StatusOf(r200);
 
         Assert.Multiple(() =>
         {
@@ -75,11 +75,15 @@ public sealed class LiveEventStreamEndpointsTests
             };
 
             var res = await LiveEventStreamEndpoints.HandleGetLiveEventsAsync(probeHttp, null, null, [serverOn], streamService, probe: true).ConfigureAwait(false);
-            Assert.That((res as IStatusCodeHttpResult)?.StatusCode, Is.EqualTo(200));
+            Assert.That(StatusOf(res), Is.EqualTo(200));
         }
 
         Assert.That(streamService.GetActiveViewerCount(DateTimeOffset.UtcNow), Is.EqualTo(0), "Ten probe calls must leave all viewer slots free.");
     }
+
+    /// <summary>A JSON result without an explicit status code is sent as 200.</summary>
+    private static int? StatusOf(IResult result)
+        => result is IStatusCodeHttpResult status ? status.StatusCode ?? StatusCodes.Status200OK : null;
 
     private static IGameContext CreateTestContext(bool enabled)
     {
@@ -93,7 +97,7 @@ public sealed class LiveEventStreamEndpointsTests
             }, true);
         }
 
-        var config = new GameConfiguration();
+        var config = new HNMO.Persistence.BasicModel.GameConfiguration();
         var contextMock = new Mock<IGameContext>();
         contextMock.SetupGet(c => c.FeaturePlugIns).Returns(featurePlugIns);
         contextMock.SetupGet(c => c.Configuration).Returns(config);

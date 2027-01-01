@@ -71,7 +71,7 @@ test('switching hdVisuals Classic -> Enhanced -> HD changes texture anisotropy o
   }
 });
 
-test('applyTextureAnisotropy caches textures across crowded-town refreshes (< 1ms) and updates new objects only', () => {
+test('applyTextureAnisotropy caches textures across crowded-town refreshes and updates new objects only', () => {
   const meshes = Array.from({ length: 2000 }, () => ({
     material: {
       map: { isTexture: true, anisotropy: 1, needsUpdate: false },
@@ -83,11 +83,13 @@ test('applyTextureAnisotropy caches textures across crowded-town refreshes (< 1m
   const first = applyTextureAnisotropy(scene, 8);
   assert.equal(first, 4000);
 
-  const t0 = performance.now();
-  const repeat = applyTextureAnisotropy(scene, 8);
-  const elapsedMs = performance.now() - t0;
-  assert.equal(repeat, 0);
-  assert.ok(elapsedMs < 5, `expected fast cached refresh, got ${elapsedMs.toFixed(2)}ms`);
+  // A wall-clock limit fails on a busy computer: count the work instead. A cached texture isn't read again.
+  let reads = 0;
+  for (const mesh of meshes) {
+    Object.defineProperty(mesh.material.map, 'anisotropy', { configurable: true, get: () => { reads++; return 1; }, set: () => { reads++; } });
+  }
+  assert.equal(applyTextureAnisotropy(scene, 8), 0);
+  assert.equal(reads, 0, 'cached textures must be skipped on a repeated refresh');
 
   const lateTex = { isTexture: true, anisotropy: 1, needsUpdate: false };
   meshes.push({ material: { map: lateTex, uniforms: {} } });
