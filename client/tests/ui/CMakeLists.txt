@@ -152,6 +152,12 @@ mu_add_test(
 )
 
 mu_add_test(
+    NAME picked_stack_rules_tests
+    SOURCES
+        test_picked_stack_rules.cpp
+)
+
+mu_add_test(
     NAME tooltip_placement_tests
     SOURCES
         test_tooltip_placement.cpp
