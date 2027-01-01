@@ -574,6 +574,7 @@ export class AutoPlaySettingsWindow {
     this.blurField();
     for (const stop of this.stops.splice(0)) stop();
     this.hnmoTabs?.unmount();
+    this.loadedFrom = null;
     this.configDoc?.close();
     this.detailDoc?.close();
     this.pickerDoc?.close();

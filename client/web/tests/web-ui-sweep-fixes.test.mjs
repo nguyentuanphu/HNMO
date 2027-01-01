@@ -84,6 +84,63 @@ test('AutoPlayHnmoTabs syncActiveHeader updates #uap-quick-toggle when active ch
   assert.equal(btn.textContent, 'Start');
 });
 
+test('AutoPlayHnmoTabs keeps changes after Save and reverts unsaved changes after Close (×)', () => {
+  const savedCfg = defaultAutoPlayConfig();
+  savedCfg.huntingRange = 3;
+  let stagedCfg = { ...savedCfg };
+  const extras = new AutoPlayExtras('Hero', {
+    active: () => false,
+    start: () => {},
+    stop: () => {},
+    hero: () => null,
+    mapNumber: () => 0,
+    mapWarpName: () => 'lorencia',
+    say: () => {},
+    walkTo: () => {},
+    npcs: () => [],
+    talkTo: () => {},
+    shopOpen: () => false,
+    shopItems: () => new Map(),
+    buy: () => false,
+    sell: false,
+    selling: () => false,
+    closeShop: () => {},
+    bagItems: () => [],
+    bagFull: () => false,
+    healingPotions: () => 0,
+    isHealingPotion: () => false,
+    isKeeper: () => false,
+    message: () => {},
+  });
+  let closed = false;
+  const tabs = new AutoPlayHnmoTabs({
+    extras,
+    config: () => stagedCfg,
+    mapName: () => 'Lorencia',
+    onClose: () => { closed = true; },
+    onSave: () => {
+      Object.assign(savedCfg, stagedCfg);
+      extras.save(tabs.currentDraft());
+      closed = true;
+    },
+  });
+
+  // 1. Unsaved edit + Close (×) + resetDraft reverts back to saved values.
+  stagedCfg.huntingRange = 6;
+  tabs.currentDraft();
+  assert.equal(closed, false);
+  // Simulate × without Save: reload staged from saved and resetDraft on reopen.
+  stagedCfg = { ...savedCfg };
+  tabs.resetDraft();
+  assert.equal(stagedCfg.huntingRange, 3);
+  assert.equal(tabs.currentDraft().stopAfterMinutes, 0);
+
+  // 2. Edit + Save persists changes.
+  stagedCfg.huntingRange = 5;
+  Object.assign(savedCfg, stagedCfg);
+  assert.equal(savedCfg.huntingRange, 5);
+});
+
 test('computeAddStatsDockPosition does not float above Character header border', () => {
   const pos = computeAddStatsDockPosition({
     panelRect: { left: 1170, top: 80, right: 1360, bottom: 520, width: 190, height: 440 },

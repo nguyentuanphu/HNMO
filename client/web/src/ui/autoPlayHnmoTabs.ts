@@ -1070,7 +1070,6 @@ export class AutoPlayHnmoTabs {
       <div class="hnmo-sec-title">${tx('Character Self-Care', 'Tự lo cho nhân vật')}</div>
       ${p ? prefSwitchRow('autoStatEnabled', tx('Auto add stats', 'Tự cộng điểm'), p.autoStatEnabled) : ''}
       ${p?.allowAutoMapProgression ? prefSwitchRow('autoMapProgression', tx('Auto change map by level', 'Tự đổi map theo cấp'), p.autoMapProgression) : ''}
-      ${extrasSwitchRow('returnWhenBagFull', tx('Return to town to buy potions, repair & sell', 'Về làng mua thuốc, sửa và bán đồ') + town.tag, d.returnWhenBagFull, town.disabled)}
       ${extrasNumberRow('stopAfterMinutes', tx('Stop after (minutes, 0 = off)', 'Tự dừng sau (phút, 0 = tắt)') + stopT.tag, d.stopAfterMinutes, 0, 1440, stopT.disabled)}
       <button type="button" id="uap-go-town" class="hnmo-btn hnmo-btn-full"${town.disabled ? ' disabled' : ''}>${tx('Trip to Town Now', 'Về thành ngay')}${town.tag}</button>
       <div class="hnmo-sublabel">${tx('Returns to Potion Girl in Lorencia then comes back.', 'Về chỗ bán Bình Máu ở Lorencia rồi quay lại.')}</div>
