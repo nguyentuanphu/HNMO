@@ -243,6 +243,12 @@ public static class EventInventoryStore
                 return;
             }
 
+            if (FunMode.FunCloneTag.IsFunClone(item))
+            {
+                result = new(false, Guid.Empty, null, "funClone");
+                return;
+            }
+
             using var characterLock = await LockFor(character.Id).LockAsync().ConfigureAwait(false);
             var realm = CurrentRealm();
             var rows = await player.PersistenceContext.GetPendingAssetOperationsAsync(accountId).ConfigureAwait(false);
@@ -268,10 +274,10 @@ public static class EventInventoryStore
                 Item = snapshot,
             };
 
-            // Remove from bag before committing the AssetOperation row, but only mark the Item row
-            // as deleted AFTER the commit succeeds so a refused save can never delete the item on
-            // the player's next normal save.
+            // Stage both bag removal and DB row deletion BEFORE committing the AssetOperation row so
+            // PostgreSQL deletes the item and inserts the Event Inventory record in ONE transaction.
             await inventory.RemoveItemAsync(item).ConfigureAwait(false);
+            await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
             var detail = JsonSerializer.Serialize(record, JsonOptions);
             var hash = HashOf($"{entryId:N}|{character.Id:N}|{realm}|{slot}|{serial:N}|{snapshot.Group}:{snapshot.Number}");
             var request = new AssetOperationRequest(entryId, accountId, Kind, hash, "bag", detail, [], CharacterKey(character.Id), 1);
@@ -281,25 +287,17 @@ public static class EventInventoryStore
             {
                 status = await player.PersistenceContext.SaveChangesWithAssetOperationAsync(request).ConfigureAwait(false);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex)
             {
-                // Commit outcome is unknown: read the receipt from a fresh context before reverting anything.
+                // Commit outcome is unknown (including cancellation mid-save): read the receipt from a fresh context.
                 player.Logger.LogWarning(ex, "Event Inventory deposit {EntryId} for {Player} lost its answer; checking receipt.", entryId, player);
                 var confirmed = await CheckReceiptAsync(player.GameContext.PersistenceContextProvider, player.GameContext.Configuration, entryId, hash, player.Logger).ConfigureAwait(false);
-                if (confirmed == false)
+                if (confirmed != true)
                 {
-                    await inventory.AddItemAsync(mainBagSlot, item).ConfigureAwait(false);
-                    result = new(false, entryId, null, "dbError");
-                    return;
-                }
-
-                if (confirmed is null)
-                {
-                    // Nobody knows whether the commit landed: use the standard disconnect-without-save guard
-                    // so no further save or queued packet can overwrite the database with a bag missing the item.
-                    // The next login loads the database's exact truth (either in the bag or in Event Inventory).
+                    // Because the item row deletion was already staged in this context, disconnect without saving
+                    // so no subsequent save can corrupt either the bag or Event Inventory; next login reloads DB truth.
                     player.DisconnectWithoutSave(accountId, entryId);
-                    result = new(false, entryId, null, "uncertain");
+                    result = new(false, entryId, null, confirmed == false ? "dbError" : "uncertain");
                     return;
                 }
 
@@ -308,13 +306,10 @@ public static class EventInventoryStore
 
             if (status is not (AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted))
             {
-                await inventory.AddItemAsync(mainBagSlot, item).ConfigureAwait(false);
+                player.DisconnectWithoutSave(accountId, entryId);
                 result = new(false, entryId, null, "dbError");
                 return;
             }
-
-            await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
-            await player.SaveProgressAsync().ConfigureAwait(false);
 
             ItemTraceHelper.RecordMove(item, "BagToEventInventory", player, details: $"EventSlot={slot}");
             await player.InvokeViewPlugInAsync<IItemRemovedPlugIn>(p => p.RemoveItemAsync(mainBagSlot)).ConfigureAwait(false);
@@ -365,10 +360,23 @@ public static class EventInventoryStore
                 return;
             }
 
-            var tempItem = entry.Record.Item.CreateItem(player.GameContext.Configuration, out _);
+            var tempItem = entry.Record.Item.CreateItem(player.GameContext.Configuration, out var missing);
             if (tempItem is null)
             {
                 result = new(false, entryId, null, "unknownItem");
+                return;
+            }
+
+            if (missing > 0)
+            {
+                player.Logger.LogWarning(
+                    "Event Inventory withdraw refused for {Player} ({EntryId}, {Group}:{Number}) because {MissingCount} item part(s) are missing.",
+                    player.SelectedCharacter?.Name ?? player.Name,
+                    entryId,
+                    entry.Record.Item.Group,
+                    entry.Record.Item.Number,
+                    missing);
+                result = new(false, entryId, null, "missingItemParts");
                 return;
             }
 
@@ -410,9 +418,9 @@ public static class EventInventoryStore
             {
                 status = await player.PersistenceContext.SaveChangesWithAssetOperationAsync(request).ConfigureAwait(false);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex)
             {
-                // Commit outcome is unknown: read the receipt from a fresh context before reverting anything.
+                // Commit outcome is unknown (including cancellation mid-save): read the receipt from a fresh context before reverting anything.
                 player.Logger.LogWarning(ex, "Event Inventory withdraw {WithdrawId} for {Player} lost its answer; checking receipt.", withdrawId, player);
                 var confirmed = await CheckReceiptAsync(player.GameContext.PersistenceContextProvider, player.GameContext.Configuration, withdrawId, hash, player.Logger).ConfigureAwait(false);
                 if (confirmed == false)
@@ -576,7 +584,7 @@ public static class EventInventoryStore
 
             return string.Equals(receipt.PayloadHash, expectedHash, StringComparison.Ordinal);
         }
-        catch (Exception readError) when (readError is not OperationCanceledException)
+        catch (Exception readError)
         {
             logger.LogError(readError, "Event Inventory receipt lookup failed for operation {OperationId}; leaving state un-reverted to avoid duplication.", operationId);
             return null;
