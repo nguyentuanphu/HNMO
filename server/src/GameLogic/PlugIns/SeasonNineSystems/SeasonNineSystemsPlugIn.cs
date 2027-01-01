@@ -108,7 +108,7 @@ public sealed class SeasonNineSystemsPlugIn :
     /// <returns>Plain-ASCII JSON payload.</returns>
     public static string BuildRealmIdentityJson(IGameContext gameContext)
     {
-        if (Get(gameContext) is { } s9 && s9.IsActive() && s9.Configuration is not null)
+        if (HnmoSeasonInstance.IsSeasonNine || (Get(gameContext) is { } s9 && s9.IsActive()))
         {
             return System.Text.Json.JsonSerializer.Serialize(new
             {
@@ -155,8 +155,9 @@ public sealed class SeasonNineSystemsPlugIn :
         var hubPolicy = EvaluateFeaturePolicyOverride();
         var eventsTableReminders = PlayerInspectService.IsHubSwitchEnabled("events_table_reminders", hubPolicy);
         var inspectEquipment = PlayerInspectService.IsHubSwitchEnabled(PlayerInspectService.FeatureSwitchKey, hubPolicy);
-        if (Get(gameContext) is { } s9 && s9.IsActive() && s9.Configuration is { } cfg)
+        if (HnmoSeasonInstance.IsSeasonNine || (Get(gameContext) is { } s9 && s9.IsActive() && s9.Configuration is not null))
         {
+            var s9Cfg = Get(gameContext)?.Configuration;
             return System.Text.Json.JsonSerializer.Serialize(new
             {
                 v = 2,
@@ -164,7 +165,7 @@ public sealed class SeasonNineSystemsPlugIn :
                 realm = HnmoSeasonInstance.SeasonNine,
                 isClassic = false,
                 isArena = false,
-                minimap = cfg.SeasonNineMinimapEnabled,
+                minimap = s9Cfg?.SeasonNineMinimapEnabled ?? false,
                 cashShop,
                 payments,
                 muHelper = muHelperConfig.Enabled && muHelperPlugin is not null,

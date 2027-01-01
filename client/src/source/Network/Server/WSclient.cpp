@@ -14290,13 +14290,13 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
             {
                 g_ConsoleDebug->Write(MCD_RECEIVE, L"Recv [0xF5][0x%02x] (unknown)", subcode);
             }
-            else if (!wasS9 && GameLogic::SeasonNine::ClientState().IsSeasonNineRealm() &&
+            else if (GameLogic::SeasonNine::ClientState().IsSeasonNineRealm() &&
                      UI::RmlBridge::GetActiveThemeName() != "s9")
             {
                 UI::RmlBridge::SetActiveThemeName("s9");
                 UI::RmlBridge::BeginAsyncThemeReload();
                 mu::log::Get("data")->info("[F5-59] Theme switched to 's9' from game connection");
-                if (UI::RmlBridge::GetActiveThemeName() != "s9")
+                if (!wasS9 && UI::RmlBridge::GetActiveThemeName() != "s9")
                 {
                     const char* locale = I18N::GetCurrentLocale();
                     const bool vi =

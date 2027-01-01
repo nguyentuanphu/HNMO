@@ -46,7 +46,9 @@ public sealed class ArenaRulesTest
         Assert.That(ArenaRules.AccountLanguageSubCode, Is.EqualTo(HNMO.Network.Packets.ClientToServer.HnmoAccountLanguage.SubCode));
         Assert.That(ArenaRules.ClientDeviceSubCode, Is.EqualTo((byte)0x71));
         Assert.That(ArenaRules.ClientDeviceSubCode, Is.EqualTo(HNMO.Network.Packets.ClientToServer.HnmoClientDevice.SubCode));
-        var allowed = new[] { ArenaRules.TicketLoginSubCode, ArenaRules.ClientDeviceSubCode, ArenaRules.ArenaTravelSubCode, ArenaRules.BugReportSubCode, ArenaRules.AccountLanguageSubCode };
+        Assert.That(ArenaRules.SeasonNineClientRequestSubCode, Is.EqualTo((byte)0x58));
+        Assert.That(ArenaRules.SeasonNineClientRequestSubCode, Is.EqualTo(HNMO.Network.Packets.ClientToServer.HnmoSeasonNineClientRequest.SubCode));
+        var allowed = new[] { ArenaRules.TicketLoginSubCode, ArenaRules.ClientDeviceSubCode, ArenaRules.ArenaTravelSubCode, ArenaRules.BugReportSubCode, ArenaRules.AccountLanguageSubCode, ArenaRules.SeasonNineClientRequestSubCode };
         for (var code = 2; code <= 0xFF; code++)
         {
             Assert.That(ArenaRules.AllowsHnmoMessage((byte)code, true), Is.EqualTo(allowed.Contains((byte)code)), $"F5 {code:X2} in the Arena");
