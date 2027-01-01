@@ -135,3 +135,20 @@ TEST_CASE("an item shown alone stands in the middle of its box")
     CHECK(none.dx == doctest::Approx(0.f));
     CHECK(none.dy == doctest::Approx(0.f));
 }
+
+TEST_CASE("half-cell center offset picks the cell covering the majority of a dragged item")
+{
+    const UI::Items::GridGeometry grid(100.f, 200.f, 20.f, 20.f, 8, 8);
+    int col = -1;
+    int row = -1;
+
+    // Top-left 1 px left of column 1 (95% inside column 1): half-cell center lands in column 1, not 0.
+    CHECK(grid.CellAt(119.f + grid.PitchX() * 0.5f, 219.f + grid.PitchY() * 0.5f, col, row));
+    CHECK(col == 1);
+    CHECK(row == 1);
+
+    // Top-left 11 px left of column 1 (55% inside column 0): half-cell center stays in column 0.
+    CHECK(grid.CellAt(109.f + grid.PitchX() * 0.5f, 209.f + grid.PitchY() * 0.5f, col, row));
+    CHECK(col == 0);
+    CHECK(row == 0);
+}
