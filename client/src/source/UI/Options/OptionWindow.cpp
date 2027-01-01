@@ -1,6 +1,7 @@
 
 #include "stdafx.h"
 #include "UI/Options/OptionWindow.h"
+#include "Render/Effects/ClassicPlus15Effect.h"
 #include "UI/Core/WindowSystem.h"
 #include "UI/RmlBridge/RmlPointer.h"
 #include "Render/Textures/TexturePack.h"
@@ -438,6 +439,8 @@ void mu::ui::window::COptionWindow::BindRmlModel(Rml::DataModelConstructor& c, O
     // Graphics tab -- DXP-23's per-system effect-cost toggles.
     c.Bind("office_compat_mode", &model.officeCompatMode);
     c.Bind("office_compat_mode_label", &model.officeCompatModeLabel);
+    c.Bind("classic_plus15_effect", &model.classicPlus15Effect);
+    c.Bind("classic_plus15_effect_label", &model.classicPlus15EffectLabel);
     c.Bind("disable_effects", &model.disableEffects);
     c.Bind("disable_effects_label", &model.disableEffectsLabel);
     c.Bind("disable_particles", &model.disableParticles);
@@ -586,6 +589,8 @@ void mu::ui::window::COptionWindow::BindRmlModel(Rml::DataModelConstructor& c, O
 
     c.BindEventCallback("option_toggle_office_compat_mode",
         [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { RmlToggleOfficeCompatMode(); });
+    c.BindEventCallback("option_toggle_classic_plus15_effect",
+        [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { RmlToggleClassicPlus15Effect(); });
     c.BindEventCallback("option_toggle_disable_effects",
         [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { RmlToggleDisableEffects(); });
     c.BindEventCallback("option_toggle_disable_particles",
@@ -859,6 +864,7 @@ void mu::ui::window::COptionWindow::SyncImpliedEffectRows(OptionRmlModel& model)
     const bool noBodyShadows = !m_bRenderAllEffects;
     const bool noWingShadow = noBodyShadows || m_bDisableBodyShadows;
     syncFlag(model.officeCompatMode, "office_compat_mode", m_bOfficeCompatMode);
+    syncFlag(model.classicPlus15Effect, "classic_plus15_effect", GameConfig::GetInstance().GetClassicPlus15Effect());
     syncFlag(model.skillEffectModelsLocked, "skill_effect_models_locked", m_bDisableEffects);
     syncFlag(model.boidsLocked, "boids_locked", m_bDisableEffects);
     syncFlag(model.bodyShadowsLocked, "body_shadows_locked", noBodyShadows);
@@ -1074,6 +1080,13 @@ void mu::ui::window::COptionWindow::RmlFpsCapChanged(int index)
     // VSync toggle re-asserts -1 (a pre-existing characteristic of SetTargetFps, not new here).
     SetTargetFps(fps);
     GameConfig::GetInstance().SetFpsCap(fps);
+    GameConfig::GetInstance().Save();
+}
+
+void mu::ui::window::COptionWindow::RmlToggleClassicPlus15Effect()
+{
+    const bool next = !GameConfig::GetInstance().GetClassicPlus15Effect();
+    GameConfig::GetInstance().SetClassicPlus15Effect(next);
     GameConfig::GetInstance().Save();
 }
 
@@ -1824,6 +1837,10 @@ void mu::ui::window::COptionWindow::SyncRmlModel()
               GameConfig::GetInstance().IsVietnamese()
                   ? L"Chế độ máy văn phòng (giảm hiệu ứng)"
                   : L"Office Compat Mode (low effects)");
+    SyncLabel(model.classicPlus15EffectLabel, "classic_plus15_effect_label",
+              GameConfig::GetInstance().IsVietnamese()
+                  ? L"Hiệu ứng trong suốt +15 Cổ điển 0.97d (Chỉ hiển thị)"
+                  : L"Classic 0.97d +15 Transparent Effect (Visual Only)");
     SyncLabel(model.disableEffectsLabel, "disable_effects_label", I18N::Game::DisableEffects);
     SyncLabel(model.disableParticlesLabel, "disable_particles_label", I18N::Game::DisableParticles);
     SyncLabel(model.disableSkillEffectModelsLabel, "disable_skill_effect_models_label",

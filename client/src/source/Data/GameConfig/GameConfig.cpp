@@ -161,6 +161,7 @@ void GameConfig::Load()
     m_disableWingShadow = ReadBool(CfgSectionRender, CfgKeyDisableWingShadow, CfgDefaultDisableWingShadow);
     m_disableBodyShadows = ReadBool(CfgSectionRender, CfgKeyDisableBodyShadows, CfgDefaultDisableBodyShadows);
     m_officeCompatMode = ReadBool(CfgSectionRender, CfgKeyOfficeCompatMode, CfgDefaultOfficeCompatMode);
+    m_classicPlus15Effect = ReadBool(CfgSectionRender, CfgKeyClassicPlus15Effect, CfgDefaultClassicPlus15Effect);
     m_fpsCap = GameConfigValidation::ValidateFpsCap(ReadInt(CfgSectionRender, CfgKeyFpsCap, CfgDefaultFpsCap));
     m_texturePack = ReadString(CfgSectionRender, CfgKeyTexturePack, CfgDefaultTexturePack);
     m_useS6PlayerModels = ReadBool(CfgSectionRender, CfgKeyUseS6PlayerModels, CfgDefaultUseS6PlayerModels);
@@ -246,6 +247,7 @@ void GameConfig::Save()
     WriteBool(CfgSectionRender, CfgKeyDisableWingShadow, m_disableWingShadow);
     WriteBool(CfgSectionRender, CfgKeyDisableBodyShadows, m_disableBodyShadows);
     WriteBool(CfgSectionRender, CfgKeyOfficeCompatMode, m_officeCompatMode);
+    WriteBool(CfgSectionRender, CfgKeyClassicPlus15Effect, m_classicPlus15Effect);
     WriteInt(CfgSectionRender, CfgKeyFpsCap, m_fpsCap);
     WriteString(CfgSectionRender, CfgKeyTexturePack, m_texturePack);
     WriteBool(CfgSectionRender, CfgKeyUseS6PlayerModels, m_useS6PlayerModels);
@@ -346,6 +348,11 @@ void GameConfig::SetDisableEffects(bool disabled)
 void GameConfig::SetOfficeCompatMode(bool enabled)
 {
     m_officeCompatMode = enabled;
+}
+
+void GameConfig::SetClassicPlus15Effect(bool enabled)
+{
+    m_classicPlus15Effect = enabled;
 }
 
 void GameConfig::SetDisableParticles(bool disabled)
