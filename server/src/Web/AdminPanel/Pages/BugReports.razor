@@ -50,6 +50,7 @@ else
             <span class="text-muted small">@L("(Sydney days)", "(theo ngày Sydney)")</span>
             <button type="button" class="btn btn-sm btn-primary ms-auto" id="auto-save" title="@L("Save the automatic report settings", "Lưu cài đặt báo lỗi tự động")" disabled="@this._saving" @onclick="this.SaveAutoSettingsAsync">@L("Save", "Lưu")</button>
         </div>
+        <div class="mb-3"><SettingsTools DefaultsOf="[]" /></div>
 
         <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
             <label for="auto-filter">@L("Show", "Hiện")</label>
