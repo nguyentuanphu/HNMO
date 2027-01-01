@@ -7,6 +7,8 @@
 // the chat, also while the window is closed.
 
 import { currentLanguage, onLanguageChange, translate } from '../i18n.js';
+import { currentSeason } from '../dataRoot.js';
+import { applyApprovedWindowLook } from './windowLook.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { openDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { typographyScale } from './nativeText.js';
@@ -162,6 +164,7 @@ export class MissionsWindow {
       if (!this.wanted) { doc.close(); return; }
       this.doc = doc;
       doc.host.classList.add('hnmo-missions');
+      if (currentSeason() === 'classic') applyApprovedWindowLook(doc, 'menu', 'classic');
       doc.host.setAttribute('role', 'dialog');
       doc.host.setAttribute('aria-label', tr('Missions'));
       doc.root.addEventListener('pointerdown', (event) => event.stopPropagation());

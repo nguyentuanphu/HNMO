@@ -7,6 +7,8 @@
 // answers that one in the chat itself), waiting rewards given. The buttons send HnmoGiftCodesAction (F5 1C).
 
 import { deviceId } from '../deviceId.js';
+import { currentSeason } from '../dataRoot.js';
+import { applyApprovedWindowLook } from './windowLook.js';
 import { giftCodeCoinsNote, giftCodeIdentityText } from '../giftCodeIdentity.js';
 import { currentLanguage, onLanguageChange } from '../i18n.js';
 import { getHostTimeZone } from '../hostTimeZone.js';
@@ -129,6 +131,7 @@ export class GiftCodesWindow {
       if (!this.wanted) { doc.close(); return; }
       this.doc = doc;
       doc.host.classList.add('hnmo-gift-codes');
+      if (currentSeason() === 'classic') applyApprovedWindowLook(doc, 'menu', 'classic');
       doc.host.setAttribute('role', 'dialog');
       doc.host.setAttribute('aria-label', tr('Gift code'));
       doc.root.addEventListener('pointerdown', (event) => event.stopPropagation());

@@ -4,6 +4,8 @@
 // progress boxes (CProgressMsgBox). Nothing here knows an event; ui/fieldEventWindows.ts wires them.
 
 import { canvasContext2d, failureWaits, loadImage, openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
+import { currentSeason } from '../dataRoot.js';
+import { applyApprovedWindowLook } from './windowLook.js';
 import { dockedRowScale, fittedDockTop, nativeLineHeightPx, nativeTextPx, nativeTextPxInBox, uiScale } from './nativeText.js';
 import { dockedPanelWidth, placeSeasonNineDocked } from './seasonNineLayout.js';
 
@@ -275,6 +277,7 @@ export class FieldDialogs {
     this.model.input_value = '';
     if (!this.doc) {
       const doc = await openDocument('generic_confirm_dialog', this.model, { parent: document.body });
+      if (currentSeason() === 'classic') applyApprovedWindowLook(doc, 'menu', 'classic');
       this.doc = doc;
       doc.host.style.zIndex = '95';
       doc.$('#panel')?.addEventListener('pointerdown', (event) => event.stopPropagation());

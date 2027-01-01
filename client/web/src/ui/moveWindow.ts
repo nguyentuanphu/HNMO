@@ -2,6 +2,8 @@
 // zen; a click on a map the hero may enter warps there (WarpCommandRequest with the server's key).
 
 import { openDocument, type RmlDocument, type RmlModel } from './rml.js';
+import { currentSeason } from '../dataRoot.js';
+import { applyApprovedWindowLook } from './windowLook.js';
 import { realmFeatures } from '../game/seasonNineClient.js';
 import { BATTLE_ZONE_WARP_INDEX, canWarp, loadWarps, offeredWarps, warpCost, warpLevel, type Warp, type WarpCheck } from '../game/warps.js';
 import { fittedPanelScale, panelTextPx, uiScale } from './nativeText.js';
@@ -64,6 +66,7 @@ export class MoveWindow {
     if (this.doc) return;
     this.warps = offeredWarps(await loadWarps(), realmFeatures().isClassic);
     this.doc = await openDocument('move_command', this.model, { parent: document.body });
+    if (currentSeason() === 'classic') applyApprovedWindowLook(this.doc, 'menu', 'classic');
     this.doc.host.style.zIndex = '40';
     const fixStyle = document.createElement('style');
     fixStyle.textContent = MOVE_FIX_CSS;

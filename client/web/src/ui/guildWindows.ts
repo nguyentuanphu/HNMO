@@ -8,6 +8,8 @@
 // Leaving, disbanding and releasing ask for the account's password, as the desktop does.
 
 import { addWebStyle, openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
+import { currentSeason } from '../dataRoot.js';
+import { applyApprovedWindowLook } from './windowLook.js';
 import { editorCellColor, GuildStatus, markCellColor, MARK_CELLS, type Guild, type GuildMark } from '../game/guild.js';
 import { askInGame, noticeInGame, promptInGame } from './socialDialogs.js';
 import { MessageBox } from './gameDialogs.js';
@@ -126,6 +128,7 @@ abstract class DockedWindow<M extends RmlModel & { text_px: number }> {
     this.refresh();
     const doc = await openDocument(this.documentName, this.model, { parent: this.docked.parent ?? document.body, scale: dockedRowScale(PANEL_WIDTH, PANEL_HEIGHT) });
     if (!this.wanted || epoch !== this.openEpoch || this.doc) { doc.close(); return; }
+    applyApprovedWindowLook(doc, 'guild', currentSeason());
     this.doc = doc;
     doc.host.style.zIndex = '28';
     addWebStyle(doc, WEB_CSS);

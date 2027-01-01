@@ -7,6 +7,8 @@
 // chat. The panel's button sends HnmoGuildsAction (F5 13).
 
 import { currentLanguage, onLanguageChange } from '../i18n.js';
+import { currentSeason } from '../dataRoot.js';
+import { applyApprovedWindowLook } from './windowLook.js';
 import { read, type PacketValues } from '../net/packets.js';
 import { openDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { applySeasonNineArtStyle } from './seasonNineLook.js';
@@ -135,6 +137,7 @@ export class GuildLevelsWindow {
       if (!this.wanted) { doc.close(); return; }
       this.doc = doc;
       doc.host.classList.add('hnmo-guild-levels');
+      if (currentSeason() === 'classic') applyApprovedWindowLook(doc, 'menu', 'classic');
       applySeasonNineArtStyle(doc.root, `
         #panel { background-image: url("__S9_ART__/panel_scrim_s9.png") !important; background-size: 100% 100% !important; color: #fffaf2 !important; }
         #panel .msg-frame, #panel .frame, #panel .bg { background-image: url("__S9_ART__/frame_bronze_s9.png") !important; background-size: 100% 100% !important; }

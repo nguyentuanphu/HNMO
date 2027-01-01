@@ -8,6 +8,8 @@
 // The duel state is game/duel.ts.
 
 import { loadImage, openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
+import { currentSeason } from '../dataRoot.js';
+import { applyApprovedWindowLook } from './windowLook.js';
 import { DUEL_ENEMY, DUEL_HERO, DuelText, fill, type Duel } from '../game/duel.js';
 import { translate } from '../i18n.js';
 import { fitTextPx, fittedDockTop, fittedPanelScale, measureText, nativeLineHeightPx, nativeTextPx, uiScale } from './nativeText.js';
@@ -153,6 +155,7 @@ export class DuelScoreHud {
     this.opening = openDocument('duel_window', this.model, { parent: document.body }).then((doc) => {
       if (!this.shown) { doc.close(); return; }
       this.doc = doc;
+      if (currentSeason() === 'classic') applyApprovedWindowLook(doc, 'menu', 'classic');
       doc.host.style.zIndex = '12';
       doc.host.style.pointerEvents = 'none';
       placeHud(doc, 509, 359);
