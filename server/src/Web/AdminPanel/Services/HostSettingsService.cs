@@ -189,6 +189,7 @@ public sealed class HostSettingsService : IHostSettingsService
         this._brandState = brandState;
         this._isHubLinkedProvider = isHubLinkedProvider;
         this.SettingsFilePath = HostSettingsStore.ResolveDefaultPath(baseDirectory);
+        _ = HostSettingsRestartRules.GetOrCaptureProcessBaseline(this, this.Load);
     }
 
     /// <inheritdoc />

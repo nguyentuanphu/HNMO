@@ -86,6 +86,37 @@ public class HostSettingsPageTests
         Assert.That(reloaded.FindAll("div.alert.alert-warning").Any(a => a.TextContent.Contains(note, System.StringComparison.Ordinal)), Is.True);
     }
 
+    /// <summary>Changing a startup-only setting before HostSettingsPage is first opened still shows the restart banner.</summary>
+    [Test]
+    public async Task RestartBannerShowsWhenStartupSettingChangedBeforePageFirstOpenedAsync()
+    {
+        var tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hnmo-hs-baseline-{System.Guid.NewGuid():N}");
+        System.IO.Directory.CreateDirectory(tempDir);
+        try
+        {
+            var service = new HostSettingsService(tempDir);
+            var updated = service.Load();
+            updated.WebPort = 18080;
+            await service.SaveAsync(updated, null);
+
+            using var ctx = new BunitContext();
+            ctx.Services.AddSingleton<IHostSettingsService>(service);
+            ctx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+            ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(HostRequest(forwarded: false));
+
+            var cut = ctx.Render<HostSettingsPage>();
+            var note = HNMO.Web.AdminPanel.Properties.Resources.HostSettingsRestartNote;
+            Assert.That(cut.FindAll("div.alert.alert-warning").Any(a => a.TextContent.Contains(note, System.StringComparison.Ordinal)), Is.True);
+        }
+        finally
+        {
+            if (System.IO.Directory.Exists(tempDir))
+            {
+                System.IO.Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
     /// <summary>Every public property of HostSettings must be classified as either startup-only or live-reloaded.</summary>
     [Test]
     public void EveryHostSettingsPropertyIsClassifiedForRestartBanner()
