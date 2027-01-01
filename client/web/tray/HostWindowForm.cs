@@ -2049,17 +2049,7 @@ internal sealed class HostWindowForm : Form
         this._zaloBtn.Visible = !string.IsNullOrWhiteSpace(this._zaloUrl);
     }
 
-    private string ResolveSaveDirectory()
-    {
-        var save = Path.Combine(this._tray.RootDir, "save");
-        if (Directory.Exists(save))
-        {
-            return save;
-        }
-
-        var data = Path.Combine(this._tray.RootDir, "data");
-        return Directory.Exists(data) ? data : save;
-    }
+    private string ResolveSaveDirectory() => Path.Combine(this._tray.RootDir, "save");
 
     private void OpenCommunityUrl(string? url, string label)
     {
