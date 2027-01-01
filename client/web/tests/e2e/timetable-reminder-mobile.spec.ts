@@ -14,8 +14,10 @@ test.describe('Event reminder row on 375px phone', () => {
       for (const lang of ['en', 'vi'] as const) {
         await page.goto(`/index.html?season=${season}`);
         const result = await page.evaluate(async ({ lang }) => {
-          const i18n = await import('/js/i18n.js');
-          const { TimetableWindow } = await import('/js/ui/timetableWindow.js');
+          const i18nPath = '/js/i18n.js';
+          const ttPath = '/js/ui/timetableWindow.js';
+          const i18n = await import(i18nPath);
+          const { TimetableWindow } = await import(ttPath);
           await i18n.setLanguage(lang);
 
           const w = new TimetableWindow({
@@ -36,8 +38,8 @@ test.describe('Event reminder row on 375px phone', () => {
                 kind: 'Event',
                 kindVi: 'Sự kiện',
                 active: false,
-                secondsUntil: 1800,
-                nextStart: now + 1800_000,
+                secondsUntil: 3600,
+                nextStart: now + 3600_000,
                 endsAt: null,
                 schedule: '00:00, 02:00, 04:00',
               },

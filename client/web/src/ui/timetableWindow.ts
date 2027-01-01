@@ -12,10 +12,12 @@ import {
   createEventReminder,
   evaluateDueReminders,
   parseEventReminders,
+  reconcileRemindersWithTimetable,
   serializeEventReminders,
   type DueReminderAlert,
   type EventReminderRecord,
 } from './eventsTimetableModal.js';
+import { currentSeason } from '../dataRoot.js';
 import { HnmoModalPanel } from './hnmoPanel.js';
 import { loadingLine, refusedInArena } from './serverAnswer.js';
 
@@ -130,6 +132,7 @@ export class TimetableWindow {
 
   start(): void {
     this.loadReminders();
+    if (refusedInArena(true)) return;
     this.request();
     if (this.reminderTimer === null) {
       this.reminderTimer = window.setInterval(() => this.checkDueReminders(), 5000);
@@ -139,7 +142,8 @@ export class TimetableWindow {
   private loadReminders(): void {
     try {
       const raw = window.localStorage?.getItem(EVENT_REMINDERS_STORAGE_KEY);
-      this.reminders = parseEventReminders(raw, Date.now() + this.skew);
+      // Do not prune by local clock before the first server answer arrives.
+      this.reminders = parseEventReminders(raw);
     } catch {
       this.reminders = [];
     }
@@ -155,6 +159,9 @@ export class TimetableWindow {
 
   private toggleReminder(entry: TimetableEntryState, leadMinutes: number): void {
     if (!entry.nextStart) return;
+    const nowMs = Date.now() + this.skew;
+    if (entry.nextStart - nowMs <= leadMinutes * 60_000) return;
+    const season = currentSeason();
     const nextStartUtc = new Date(entry.nextStart).toISOString();
     const record = createEventReminder(
       {
@@ -166,6 +173,7 @@ export class TimetableWindow {
         isOpenNow: entry.active,
       },
       leadMinutes,
+      season,
     );
     if (!record) return;
     const existingIdx = this.reminders.findIndex((r) => r.id === record.id);
@@ -184,17 +192,43 @@ export class TimetableWindow {
     this.render();
   }
 
-  private checkDueReminders(): void {
-    if (this.reminders.length === 0) return;
+  private reconcileWithState(): void {
+    if (!this.state) return;
     const nowMs = Date.now() + this.skew;
+    const season = currentSeason();
+    const reconciled = reconcileRemindersWithTimetable(this.reminders, {
+      seasonCode: season,
+      off: this.state.off === true,
+      entries: (this.state.entries ?? []).map((e) => ({
+        eventId: e.id,
+        active: e.active,
+        nextStartUtc: e.nextStart ? new Date(e.nextStart).toISOString() : null,
+      })),
+      effectiveNowMs: nowMs,
+    });
+    if (JSON.stringify(reconciled) !== JSON.stringify(this.reminders)) {
+      this.reminders = reconciled;
+      this.saveReminders();
+    }
+  }
+
+  private checkDueReminders(): void {
+    // Wait for first server answer so server clock skew and cancelled/moved events are known.
+    if (!this.state || this.state.off === true || refusedInArena(true)) return;
+    if (this.reminders.length === 0) return;
+    this.reconcileWithState();
+    const nowMs = Date.now() + this.skew;
+    const season = currentSeason();
     const lang = currentLanguage() === 'vi' ? 'vi' : 'en';
     const notificationGranted = typeof Notification !== 'undefined' && Notification.permission === 'granted';
     const { updated, alerts } = evaluateDueReminders(this.reminders, nowMs, {
       audioMuted: this.options.isAudioMuted?.() ?? false,
       notificationGranted,
       locale: lang,
+      seasonCode: season,
     });
     const pruned = updated.filter((r) => {
+      if (r.seasonCode && r.seasonCode !== season) return true;
       const startMs = Date.parse(r.eventStartUtc);
       return Number.isFinite(startMs) && startMs > nowMs;
     });
@@ -252,6 +286,7 @@ export class TimetableWindow {
       if (typeof parsed.now === 'number') {
         this.skew = parsed.now - Date.now();
       }
+      this.checkDueReminders();
       if (this.panel.isOpen) this.render();
     } catch {
       // Ignore malformed JSON.
@@ -379,33 +414,38 @@ export class TimetableWindow {
       }
 
       if (!entry.active && entry.nextStart) {
-        const nextStartUtc = new Date(entry.nextStart).toISOString();
-        const remindRow = el('div');
-        Object.assign(remindRow.style, {
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          gap: '4px',
-          marginTop: '6px',
-          maxWidth: '100%',
-          boxSizing: 'border-box',
-        });
-        remindRow.append(el('span', L('Remind:', 'Nhắc:'), 'hnmo-muted'));
-        for (const mins of REMINDER_PRESET_MINUTES) {
-          const expectedId = `${entry.id}@${nextStartUtc}@${mins}m`;
-          const armed = this.reminders.some((r) => r.id === expectedId && !r.fired);
-          const btn = el(
-            'button',
-            L(`${mins}m`, `${mins}p`),
-            armed ? 'hnmo-btn hnmo-btn-primary' : 'hnmo-btn',
-          );
-          btn.type = 'button';
-          btn.style.flex = '0 0 auto';
-          btn.setAttribute('aria-pressed', armed ? 'true' : 'false');
-          btn.addEventListener('click', () => this.toggleReminder(entry, mins));
-          remindRow.append(btn);
+        const msLeft = entry.nextStart - (Date.now() + this.skew);
+        const eligiblePresets = REMINDER_PRESET_MINUTES.filter((mins) => msLeft > mins * 60_000);
+        if (eligiblePresets.length > 0) {
+          const nextStartUtc = new Date(entry.nextStart).toISOString();
+          const season = currentSeason();
+          const remindRow = el('div');
+          Object.assign(remindRow.style, {
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            gap: '4px',
+            marginTop: '6px',
+            maxWidth: '100%',
+            boxSizing: 'border-box',
+          });
+          remindRow.append(el('span', L('Remind:', 'Nhắc:'), 'hnmo-muted'));
+          for (const mins of eligiblePresets) {
+            const expectedId = `${season}:${entry.id}@${nextStartUtc}@${mins}m`;
+            const armed = this.reminders.some((r) => r.id === expectedId && !r.fired);
+            const btn = el(
+              'button',
+              L(`${mins}m`, `${mins}p`),
+              armed ? 'hnmo-btn hnmo-btn-primary' : 'hnmo-btn',
+            );
+            btn.type = 'button';
+            btn.style.flex = '0 0 auto';
+            btn.setAttribute('aria-pressed', armed ? 'true' : 'false');
+            btn.addEventListener('click', () => this.toggleReminder(entry, mins));
+            remindRow.append(btn);
+          }
+          card.append(remindRow);
         }
-        card.append(remindRow);
       }
 
       body.append(card);
