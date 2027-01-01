@@ -768,6 +768,98 @@ internal sealed class BotStore
         }
     }
 
+    private static readonly TimeSpan StaleCleanupInterval = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan StaleMinAge = TimeSpan.FromMinutes(10);
+    private const int StaleCleanupBatchSize = 100;
+    private static long _nextStaleCleanupTicks;
+
+    /// <summary>Periodically removes a bounded batch of <c>bot_store_sold_items</c> rows whose items no longer exist.</summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <returns>The number of deleted rows.</returns>
+    public static async ValueTask<int> CleanupStaleBotSoldItemsIfDueAsync(IGameContext gameContext)
+    {
+        var nowTicks = DateTime.UtcNow.Ticks;
+        var nextTicks = System.Threading.Volatile.Read(ref _nextStaleCleanupTicks);
+        if (nowTicks < nextTicks
+            || System.Threading.Interlocked.CompareExchange(ref _nextStaleCleanupTicks, nowTicks + StaleCleanupInterval.Ticks, nextTicks) != nextTicks)
+        {
+            return 0;
+        }
+
+        using var context = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration);
+        return await CleanupStaleBotSoldItemsAsync(
+            (serials, ct) => context.GetExistingItemSerialsAsync(serials, ct),
+            utcNow: DateTime.UtcNow).ConfigureAwait(false);
+    }
+
+    /// <summary>Removes at most <paramref name="maxBatch"/> stale <c>bot_store_sold_items</c> rows whose items no longer exist.</summary>
+    /// <param name="getExistingSerials">Lookup returning existing item serials (or <see langword="null"/> if unsupported).</param>
+    /// <param name="backendOverride">Optional state backend override, for tests.</param>
+    /// <param name="maxBatch">Maximum rows to inspect per batch.</param>
+    /// <param name="minAge">Minimum row age before pruning.</param>
+    /// <param name="utcNow">Optional UTC timestamp.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The number of deleted rows.</returns>
+    internal static async ValueTask<int> CleanupStaleBotSoldItemsAsync(
+        Func<IReadOnlyCollection<Guid>, System.Threading.CancellationToken, ValueTask<IReadOnlySet<Guid>?>> getExistingSerials,
+        IHnmoPlayerStateRowBackend? backendOverride = null,
+        int maxBatch = StaleCleanupBatchSize,
+        TimeSpan? minAge = null,
+        DateTime? utcNow = null,
+        System.Threading.CancellationToken cancellationToken = default)
+    {
+        if (maxBatch <= 0)
+        {
+            return 0;
+        }
+
+        try
+        {
+            HnmoStateOwnership.EnsureFeatureWritableHere(BotSoldItemsFeatureKey);
+            var backend = GetRowBackend(backendOverride);
+            var cutoff = (utcNow ?? DateTime.UtcNow) - (minAge ?? StaleMinAge);
+            var candidates = backend.LoadAll(BotSoldItemsFeatureKey)
+                .Where(r => r.UpdatedAtUtc <= cutoff && Guid.TryParse(r.ScopeId, out var s) && s != Guid.Empty)
+                .OrderBy(r => r.UpdatedAtUtc)
+                .Take(maxBatch)
+                .Select(r => (Row: r, Serial: Guid.Parse(r.ScopeId)))
+                .ToList();
+
+            if (candidates.Count == 0)
+            {
+                return 0;
+            }
+
+            var existing = await getExistingSerials(candidates.Select(c => c.Serial).ToArray(), cancellationToken).ConfigureAwait(false);
+            if (existing is null)
+            {
+                return 0;
+            }
+
+            var deletes = new List<(string Feature, string ScopeId)>();
+            foreach (var (row, serial) in candidates)
+            {
+                if (!existing.Contains(serial))
+                {
+                    deletes.Add((BotSoldItemsFeatureKey, row.ScopeId));
+                    BotSoldItemIds.TryRemove(serial, out _);
+                }
+            }
+
+            if (deletes.Count > 0)
+            {
+                backend.UpsertBatch([], deletes);
+            }
+
+            return deletes.Count;
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceWarning($"BotStore: failed to clean up stale bot-sold items ({ex.GetType().Name}: {ex.Message}).");
+            return 0;
+        }
+    }
+
     private static BotConfiguration? GetConfiguration(Player player)
         => BotFeaturePlugIn.GetConfiguration(player.GameContext) is { PersonalStores: true } configuration ? configuration : null;
 

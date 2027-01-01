@@ -990,6 +990,30 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext, IS
     }
 
     /// <inheritdoc />
+    public async ValueTask<IReadOnlySet<Guid>?> GetExistingItemSerialsAsync(
+        IReadOnlyCollection<Guid> serials,
+        CancellationToken cancellationToken = default)
+    {
+        if (serials.Count == 0)
+        {
+            return new HashSet<Guid>();
+        }
+
+        var serialList = serials.ToArray();
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        using (this.RepositoryProvider.ContextStack.UseContext(this))
+        {
+            var found = await this.Context.Set<Item>()
+                .AsNoTracking()
+                .Where(item => item.Serial != null && serialList.Contains(item.Serial.Value))
+                .Select(item => item.Serial!.Value)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            return found.ToHashSet();
+        }
+    }
+
+    /// <inheritdoc />
     public async ValueTask<IReadOnlyList<Guid>> GetAccountIdsWithItemSerialsAsync(
         IReadOnlyCollection<Guid> serials,
         CancellationToken cancellationToken = default)
