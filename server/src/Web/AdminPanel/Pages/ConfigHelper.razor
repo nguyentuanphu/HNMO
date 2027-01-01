@@ -1314,8 +1314,7 @@ else
                                                     <th>@L("Rank", "Hạng")</th>
                                                     <th>@L("Min Points", "Điểm tối thiểu")</th>
                                                     <th>@L("Max Pos", "Vị trí tối đa")</th>
-                                                    <th>@L("Reward Group", "Nhóm quà")</th>
-                                                    <th>@L("Reward Number", "Mã quà")</th>
+                                                    <th>@L("Reward item", "Vật phẩm thưởng")</th>
                                                     <th>@L("Count", "Số lượng")</th>
                                                 </tr>
                                             </thead>
@@ -1329,13 +1328,12 @@ else
                                                         <td><input type="number" min="0" class="form-control form-control-sm" @bind="rankDef.MaximumRankingPosition" aria-label="@L("Max Pos", "Vị trí tối đa")" /></td>
                                                         @if (reward is not null)
                                                         {
-                                                            <td><input type="number" min="0" max="15" class="form-control form-control-sm" @bind="reward.ItemGroup" aria-label="@L("Reward Group", "Nhóm quà")" /></td>
-                                                            <td><input type="number" min="0" class="form-control form-control-sm" @bind="reward.ItemNumber" aria-label="@L("Reward Number", "Mã quà")" /></td>
+                                                            <td><LookupNumberField Kind="GamePictureKind.Item" PictureSize="48" Group="reward.ItemGroup" Number="reward.ItemNumber" Chosen="choice => { reward.ItemGroup = (byte)choice.Group; reward.ItemNumber = (short)choice.Number; }" /></td>
                                                             <td><input type="number" min="0" class="form-control form-control-sm" @bind="reward.Count" aria-label="@L("Count", "Số lượng")" /></td>
                                                         }
                                                         else
                                                         {
-                                                            <td colspan="3" class="text-muted small text-center">—</td>
+                                                            <td colspan="2" class="text-muted small text-center">—</td>
                                                         }
                                                     </tr>
                                                 }

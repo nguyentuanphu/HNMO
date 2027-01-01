@@ -81,9 +81,9 @@ else
                                         <table class="table table-sm table-bordered mb-1">
                                             <thead>
                                                 <tr>
-                                                    <th>@L("Monster ID", "Mã quái")</th>
+                                                    <th>@L("Monster", "Quái")</th>
                                                     <th>@L("Count", "Số lượng")</th>
-                                                    <th>@L("Map IDs", "Mã bản đồ")</th>
+                                                    <th>@L("Maps", "Bản đồ")</th>
                                                     <th></th>
                                                 </tr>
                                             </thead>
@@ -93,16 +93,22 @@ else
                                                     var mIdx = mi;
                                                     var mob = mobs[mIdx];
                                                     <tr>
-                                                        <td><input type="number" min="0" class="form-control form-control-sm" @bind="mob.MonsterId" aria-label="@L("Monster ID", "Mã quái")" /></td>
+                                                        <td><LookupNumberField Kind="GamePictureKind.Monster" PictureSize="48" Number="mob.MonsterId" NumberChanged="n => mob.MonsterId = (ushort)Math.Max(0, n)" /></td>
                                                         <td><input type="number" min="1" max="254" class="form-control form-control-sm" @bind="mob.Count" aria-label="@L("Count", "Số lượng")" /></td>
-                                                        <td><input type="text" class="form-control form-control-sm" value="@string.Join(",", mob.MapIds)" @onchange="args => { var parsed = (args.Value?.ToString() ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(s => ushort.TryParse(s, out var id) ? (ushort?)id : null).Where(id => id.HasValue).Select(id => id!.Value).ToList(); mob.MapIds = parsed; }" aria-label="@L("Map IDs", "Mã bản đồ")" /></td>
+                                                        <td>
+                                                            <MapsField Maps="this.MobMaps(mob)" Changed="() => this.SyncMobMaps(mob)" />
+                                                            @if (mob.MapIds.Count == 0)
+                                                            {
+                                                                <div class="small text-danger mt-1 timetable-mob-map-error">@L("Choose at least one map (a monster without a map cannot be saved).", "Hãy chọn ít nhất một bản đồ (không thể lưu quái khi chưa chọn bản đồ).")</div>
+                                                            }
+                                                        </td>
                                                         <td><button type="button" class="btn btn-sm btn-outline-danger" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintDelete" @onclick="() => mobs.RemoveAt(mIdx)">×</button></td>
                                                     </tr>
                                                 }
                                             </tbody>
                                         </table>
                                     </div>
-                                    <button type="button" class="btn btn-sm btn-outline-secondary" title="@L("Add event monster", "Thêm quái sự kiện")" @onclick="() => mobs.Add(new HNMO.GameLogic.PlugIns.InvasionEvents.InvasionSpawnConfiguration { MonsterId = 0, Count = 1, MapIds = new List<ushort> { 0 } })">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" title="@L("Add event monster", "Thêm quái sự kiện")" @onclick="() => this.AddMob(mobs)">
                                         @L("+ Add monster", "+ Thêm quái")
                                     </button>
                                 </div>

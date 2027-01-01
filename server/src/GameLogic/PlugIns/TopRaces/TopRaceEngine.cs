@@ -159,8 +159,7 @@ public sealed class TopRaceEngine
             }
         }
 
-        return race.Prizes.FirstOrDefault(p => p.Class is null && rank >= p.RankFrom && rank <= Math.Max(p.RankFrom, p.RankTo) && !p.IsEmpty)
-            ?? race.Prizes.FirstOrDefault(p => rank >= p.RankFrom && rank <= Math.Max(p.RankFrom, p.RankTo) && !p.IsEmpty);
+        return race.Prizes.FirstOrDefault(p => p.Class is null && rank >= p.RankFrom && rank <= Math.Max(p.RankFrom, p.RankTo) && !p.IsEmpty);
     }
 
     /// <summary>Gets the reference of a prize.</summary>
