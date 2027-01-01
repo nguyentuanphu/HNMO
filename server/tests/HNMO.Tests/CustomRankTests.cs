@@ -53,6 +53,60 @@ public class CustomRankTests
         }
     }
 
+    /// <summary>Verifies the shared F5 49 JSON payload exposes grantedIds, activeTitleId, and activeBadgeId identically for web and installed clients.</summary>
+    [Test]
+    public void BuildSharedPayloadJsonExposesGrantedAndActiveFieldsAndClearsOnRevoke()
+    {
+        var tempFile = Path.Combine(Path.GetTempPath(), $"custom-ranks-payload-{Guid.NewGuid():N}.json");
+        try
+        {
+            var store = CustomRankStore.Open(tempFile);
+            var config = new CustomRankConfiguration
+            {
+                Enabled = true,
+                FileName = tempFile,
+                Tiers =
+                [
+                    new() { Id = "siege", Priority = 90, TitleEn = "[Siege Lord]", TitleVi = "[Chủ Thành]", RequiredAchievementKey = "castle_winner" },
+                ],
+            };
+            var engine = new CustomRankEngine(config, store);
+            var hero = new CustomRankSubject("HeroThree", Level: 10, MasterLevel: 0, Resets: 0, VipLevel: 0, MissionsClaimed: 0);
+
+            Assert.That(store.GrantAchievement("HeroThree", "castle_winner"), Is.True);
+            Assert.That(engine.TrySelectRank(hero, "siege", out _, out _), Is.True);
+
+            using (var doc = System.Text.Json.JsonDocument.Parse(CustomRanksPlugIn.BuildSharedPayloadJson(config, store, hero, [hero])))
+            {
+                var me = doc.RootElement.GetProperty("me");
+                Assert.That(me.GetProperty("resolvedRankId").GetString(), Is.EqualTo("siege"));
+                Assert.That(me.GetProperty("activeTitleId").GetString(), Is.EqualTo("siege"));
+                Assert.That(me.GetProperty("activeBadgeId").GetString(), Is.EqualTo("siege"));
+                var granted = me.GetProperty("grantedIds").EnumerateArray().Select(e => e.GetString()).ToArray();
+                Assert.That(granted, Is.EqualTo(new[] { "castle_winner" }));
+            }
+
+            Assert.That(store.RevokeAchievement("HeroThree", "castle_winner"), Is.True);
+            Assert.That(engine.TrySelectRank(hero, "siege", out _, out _), Is.False);
+
+            using (var doc = System.Text.Json.JsonDocument.Parse(CustomRanksPlugIn.BuildSharedPayloadJson(config, store, hero, [hero])))
+            {
+                var me = doc.RootElement.GetProperty("me");
+                Assert.That(me.GetProperty("resolvedRankId").GetString(), Is.EqualTo(string.Empty));
+                Assert.That(me.GetProperty("activeTitleId").GetString(), Is.EqualTo(string.Empty));
+                Assert.That(me.GetProperty("activeBadgeId").GetString(), Is.EqualTo(string.Empty));
+                Assert.That(me.GetProperty("grantedIds").GetArrayLength(), Is.EqualTo(0));
+            }
+        }
+        finally
+        {
+            if (File.Exists(tempFile))
+            {
+                File.Delete(tempFile);
+            }
+        }
+    }
+
     /// <summary>Verifies players can equip an unlocked title or reset to auto, while locked titles are rejected.</summary>
     [Test]
     public void TrySelectRankHonorsUnlockedTiersAndRejectsLockedOnes()

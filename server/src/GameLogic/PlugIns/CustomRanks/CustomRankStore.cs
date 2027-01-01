@@ -88,20 +88,47 @@ public sealed class CustomRankStore
         }
     }
 
+    /// <summary>Sanitizes a title/badge/achievement key: rejects empty, oversized (&gt;64), control chars, HTML brackets, and quotes.</summary>
+    /// <param name="raw">Raw input key.</param>
+    /// <returns>The trimmed valid key, or <c>null</c> when invalid.</returns>
+    public static string? SanitizeKey(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        var trimmed = raw.Trim();
+        if (trimmed.Length is 0 or > 64)
+        {
+            return null;
+        }
+
+        foreach (var ch in trimmed)
+        {
+            if (char.IsControl(ch) || ch is '<' or '>' or '"' or '\'')
+            {
+                return null;
+            }
+        }
+
+        return trimmed;
+    }
+
     /// <summary>Grants an achievement key to a character.</summary>
     /// <param name="characterName">The character name.</param>
     /// <param name="achievementKey">The achievement key.</param>
     /// <returns><c>true</c> if added; <c>false</c> if invalid or already held.</returns>
     public bool GrantAchievement(string characterName, string achievementKey)
     {
-        if (string.IsNullOrWhiteSpace(characterName) || string.IsNullOrWhiteSpace(achievementKey))
+        var trimmedAch = SanitizeKey(achievementKey);
+        if (string.IsNullOrWhiteSpace(characterName) || trimmedAch is null)
         {
             return false;
         }
 
         var display = characterName.Trim();
         var key = NormalizeKey(display);
-        var trimmedAch = achievementKey.Trim();
         lock (this._stateStore?.SyncRoot ?? this._gate)
         {
             var record = this.GetOrCreateMutable(key, display);
@@ -116,19 +143,19 @@ public sealed class CustomRankStore
         }
     }
 
-    /// <summary>Revokes an achievement key from a character.</summary>
+    /// <summary>Revokes an achievement key from a character (and clears <c>SelectedRankId</c> if it matched).</summary>
     /// <param name="characterName">The character name.</param>
     /// <param name="achievementKey">The achievement key.</param>
     /// <returns><c>true</c> if removed.</returns>
     public bool RevokeAchievement(string characterName, string achievementKey)
     {
-        if (string.IsNullOrWhiteSpace(characterName) || string.IsNullOrWhiteSpace(achievementKey))
+        var trimmedAch = SanitizeKey(achievementKey);
+        if (string.IsNullOrWhiteSpace(characterName) || trimmedAch is null)
         {
             return false;
         }
 
         var key = NormalizeKey(characterName);
-        var trimmedAch = achievementKey.Trim();
         lock (this._stateStore?.SyncRoot ?? this._gate)
         {
             if (!this._data.Characters.TryGetValue(key, out var record))
@@ -137,12 +164,84 @@ public sealed class CustomRankStore
             }
 
             var removed = record.AchievementKeys.RemoveAll(k => string.Equals(k, trimmedAch, StringComparison.OrdinalIgnoreCase)) > 0;
+            if (removed && string.Equals(record.SelectedRankId, trimmedAch, StringComparison.OrdinalIgnoreCase))
+            {
+                record.SelectedRankId = string.Empty;
+            }
+
             if (removed)
             {
                 this.SaveKeyLocked(key);
             }
 
             return removed;
+        }
+    }
+
+    /// <summary>
+    /// Moves a character's titles/badges to <paramref name="newCharacterName"/> when renamed and removes the old key,
+    /// so a future character created with the old name never inherits them (N74).
+    /// </summary>
+    /// <param name="oldCharacterName">The former character name.</param>
+    /// <param name="newCharacterName">The new character name.</param>
+    /// <returns><c>true</c> if an entry was moved.</returns>
+    public bool RenameCharacter(string oldCharacterName, string newCharacterName)
+    {
+        if (string.IsNullOrWhiteSpace(oldCharacterName) || string.IsNullOrWhiteSpace(newCharacterName))
+        {
+            return false;
+        }
+
+        var oldKey = NormalizeKey(oldCharacterName);
+        var newDisplay = newCharacterName.Trim();
+        var newKey = NormalizeKey(newDisplay);
+        if (oldKey == newKey)
+        {
+            return false;
+        }
+
+        lock (this._stateStore?.SyncRoot ?? this._gate)
+        {
+            if (!this._data.Characters.Remove(oldKey, out var record))
+            {
+                return false;
+            }
+
+            record.CharacterName = newDisplay;
+            this._data.Characters[newKey] = record;
+            this._charSync.MarkDirty(oldKey);
+            this._charSync.MarkDirty(newKey);
+            if (this._stateStore is not null)
+            {
+                this._charSync.SaveChanges(this._rowBackend, FeatureCharacters, this._data.Characters, JsonOptions, useDirtySetOnly: true);
+            }
+
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Removes a deleted character's titles/badges so a future character created with the same name never inherits them (N74).
+    /// </summary>
+    /// <param name="characterName">The deleted character name.</param>
+    /// <returns><c>true</c> if an entry was removed.</returns>
+    public bool DeleteCharacter(string characterName)
+    {
+        if (string.IsNullOrWhiteSpace(characterName))
+        {
+            return false;
+        }
+
+        var key = NormalizeKey(characterName);
+        lock (this._stateStore?.SyncRoot ?? this._gate)
+        {
+            if (!this._data.Characters.Remove(key))
+            {
+                return false;
+            }
+
+            this.SaveKeyLocked(key);
+            return true;
         }
     }
 

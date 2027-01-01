@@ -162,7 +162,13 @@ else if (this._configuration is { } cfg)
                 </div>
                 <div class="col-md-4">
                     <label class="form-label mb-1">@L("Achievement Key", "Mã Thành Tựu")</label>
-                    <input type="text" class="form-control form-control-sm" @bind="this._grantKey" placeholder="castle_winner" />
+                    <input type="text" class="form-control form-control-sm" list="custom-rank-key-suggestions" @bind="this._grantKey" placeholder="castle_winner" />
+                    <datalist id="custom-rank-key-suggestions">
+                        @foreach (var suggestion in this.SuggestedKeys())
+                        {
+                            <option value="@suggestion"></option>
+                        }
+                    </datalist>
                 </div>
                 <div class="col-md-4">
                     <button type="button" class="btn btn-sm btn-success me-1"
@@ -192,7 +198,18 @@ else if (this._configuration is { } cfg)
                         {
                             <tr>
                                 <td>@h.CharacterName</td>
-                                <td>@string.Join(", ", h.AchievementKeys)</td>
+                                <td>
+                                    @foreach (var key in h.AchievementKeys)
+                                    {
+                                        <span class="badge text-bg-light border me-1 mb-1">
+                                            @key
+                                            <button type="button"
+                                                    class="btn btn-link btn-sm p-0 ms-1 text-danger text-decoration-none"
+                                                    title="@L("Revoke this title/badge from this character.", "Thu hồi danh hiệu/huy hiệu này khỏi nhân vật.")"
+                                                    @onclick="() => this.RevokeSingleKeyAsync(h.CharacterName, key)">×</button>
+                                        </span>
+                                    }
+                                </td>
                             </tr>
                         }
                     </tbody>
