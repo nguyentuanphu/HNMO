@@ -63,6 +63,139 @@ namespace MUHelper
         return true;
     }
 
+    namespace
+    {
+        std::vector<std::uint8_t> EncodeF5Packet(std::uint8_t subCode, const nlohmann::json& payload)
+        {
+            const std::string jsonText = payload.dump();
+            const std::size_t totalLen = 5 + jsonText.size();
+            std::vector<std::uint8_t> packet(totalLen);
+            packet[0] = 0xC2;
+            packet[1] = static_cast<std::uint8_t>((totalLen >> 8) & 0xFFu);
+            packet[2] = static_cast<std::uint8_t>(totalLen & 0xFFu);
+            packet[3] = 0xF5;
+            packet[4] = subCode;
+            std::copy(jsonText.begin(), jsonText.end(), packet.begin() + 5);
+            return packet;
+        }
+
+        bool ParseAllowedFlag(const nlohmann::json& parsed, const char* primaryKey, const char* altKey, const char* featureKey, bool fallback)
+        {
+            if (parsed.contains(primaryKey) && parsed[primaryKey].is_boolean())
+                return parsed[primaryKey].get<bool>();
+            if (parsed.contains(altKey) && parsed[altKey].is_boolean())
+                return parsed[altKey].get<bool>();
+            if (parsed.contains("features") && parsed["features"].is_object())
+            {
+                const auto& f = parsed["features"];
+                if (f.contains(featureKey) && f[featureKey].is_boolean())
+                    return f[featureKey].get<bool>();
+            }
+            return fallback;
+        }
+    }
+
+    bool HnmoAutoPlayState::HandlePrefsPacket(const std::uint8_t* data, std::size_t size)
+    {
+        if (data == nullptr || size <= 5 || data[0] != 0xC2 || data[3] != 0xF5 || data[4] != 0x85)
+            return false;
+
+        const char* start = reinterpret_cast<const char*>(data + 5);
+        const std::size_t maxLen = size - 5;
+        const void* nul = std::memchr(start, '\0', maxLen);
+        const std::size_t len = nul != nullptr ? static_cast<std::size_t>(static_cast<const char*>(nul) - start) : maxLen;
+        if (len == 0)
+            return false;
+
+        const json parsed = json::parse(start, start + len, nullptr, false);
+        if (parsed.is_discarded() || !parsed.is_object())
+            return false;
+
+        const bool ok = parsed.value("ok", true);
+        std::string error;
+        if (parsed.contains("error") && parsed["error"].is_string())
+            error = parsed["error"].get<std::string>();
+
+        const HnmoAutoPlayPrefs& base = ok ? m_prefs : m_confirmedPrefs;
+        HnmoAutoPlayPrefs next = base;
+        next.allowAutoMapProgression = ParseAllowedFlag(parsed, "allowAutoMapProgression", "autoMapProgressionAllowed", "autoMapProgression", base.allowAutoMapProgression);
+        next.allowAutoJoinEvents = ParseAllowedFlag(parsed, "allowAutoJoinEvents", "autoJoinEventsAllowed", "autoJoinEvents", base.allowAutoJoinEvents);
+
+        auto boolOr = [&](const char* key, bool fallback) {
+            return parsed.contains(key) && parsed[key].is_boolean() ? parsed[key].get<bool>() : fallback;
+        };
+        auto intOr = [&](const char* key, int fallback) {
+            return parsed.contains(key) && parsed[key].is_number_integer() ? parsed[key].get<int>() : fallback;
+        };
+
+        next.autoStatEnabled = boolOr("autoStatEnabled", base.autoStatEnabled);
+        next.strPercent = intOr("strPercent", base.strPercent);
+        next.agiPercent = intOr("agiPercent", base.agiPercent);
+        next.vitPercent = intOr("vitPercent", base.vitPercent);
+        next.enePercent = intOr("enePercent", base.enePercent);
+        next.cmdPercent = intOr("cmdPercent", base.cmdPercent);
+        next.antiPkRetreat = boolOr("antiPkRetreat", base.antiPkRetreat);
+        next.autoMapProgression = boolOr("autoMapProgression", base.autoMapProgression);
+        next.autoJoinEvents = boolOr("autoJoinEvents", base.autoJoinEvents);
+
+        m_confirmedPrefs = next;
+        m_prefs = next;
+        if (!ok)
+        {
+            m_prefsSaveErrorCode = error.empty() ? "save_failed" : error;
+        }
+        else
+        {
+            m_prefsSaveErrorCode.clear();
+        }
+        return true;
+    }
+
+    std::vector<std::uint8_t> HnmoAutoPlayState::BuildPrefsQueryPacket() const
+    {
+        return EncodeF5Packet(0x84, json{{"queryOnly", true}});
+    }
+
+    std::vector<std::uint8_t> HnmoAutoPlayState::BuildPrefsSavePacket() const
+    {
+        return EncodeF5Packet(0x84, json{
+            {"autoStatEnabled", m_prefs.autoStatEnabled},
+            {"strPercent", m_prefs.strPercent},
+            {"agiPercent", m_prefs.agiPercent},
+            {"vitPercent", m_prefs.vitPercent},
+            {"enePercent", m_prefs.enePercent},
+            {"cmdPercent", m_prefs.cmdPercent},
+            {"antiPkRetreat", m_prefs.antiPkRetreat},
+            {"autoMapProgression", m_prefs.autoMapProgression},
+            {"autoJoinEvents", m_prefs.autoJoinEvents},
+        });
+    }
+
+    bool HnmoAutoPlayState::ToggleAutoMapProgression(bool enabled)
+    {
+        if (!m_prefs.allowAutoMapProgression)
+            return false;
+        m_prefs.autoMapProgression = enabled;
+        m_prefsSaveErrorCode.clear();
+        return true;
+    }
+
+    bool HnmoAutoPlayState::ToggleAutoJoinEvents(bool enabled)
+    {
+        if (!m_prefs.allowAutoJoinEvents)
+            return false;
+        m_prefs.autoJoinEvents = enabled;
+        m_prefsSaveErrorCode.clear();
+        return true;
+    }
+
+    void HnmoAutoPlayState::ResetPrefsForTesting()
+    {
+        m_prefs = HnmoAutoPlayPrefs{};
+        m_confirmedPrefs = HnmoAutoPlayPrefs{};
+        m_prefsSaveErrorCode.clear();
+    }
+
     void HnmoAutoPlayState::ApplyPreset(UltimatePreset preset)
     {
         m_settings.preset = preset;

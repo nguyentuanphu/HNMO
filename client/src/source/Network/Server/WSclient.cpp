@@ -14094,6 +14094,10 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
         {
             MUHelper::HnmoState().HandlePolicyPacket(ReceiveBuffer, static_cast<std::size_t>(Size));
         }
+        else if (!bIsC1C3 && subcode == 0x85)
+        {
+            MUHelper::HnmoState().HandlePrefsPacket(ReceiveBuffer, static_cast<std::size_t>(Size));
+        }
         else if (!bIsC1C3 && subcode == 0x09)
         {
             mu::ui::hnmo::CHnmoMissionsWindow::Instance().HandlePacket(ReceiveBuffer, static_cast<std::size_t>(Size));

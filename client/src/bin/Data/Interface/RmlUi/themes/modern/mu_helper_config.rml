@@ -213,6 +213,9 @@
 									<div id="uap-go-town" class="hnmo-btn" data-class-disabled="!hnmo.extras_town_allowed" data-event-click="muhelper_hnmo_action('go_town')"><span class="mh-text">{{labels.trip_to_town}}</span></div>
 									<div class="mh-text hnmo-hint">{{labels.extras_hint}}</div>
 									<div class="hnmo-divider"></div>
+									<div id="uap_prefs_save_error" class="mh-text hnmo-hint" data-class-hidden="hnmo.prefs_save_error == ''">{{hnmo.prefs_save_error}}</div>
+									<div id="hnmo_auto_map_progression_row" class="hnmo-row clickable" data-class-hidden="!hnmo.allow_auto_map_progression" data-event-click="muhelper_hnmo_toggle('auto_map_progression')"><span class="mh-text hnmo-label">{{labels.uap_auto_map_progression}}</span><div class="checkbox-box modern-checkbox-px" data-class-checked="hnmo.auto_map_progression"></div></div>
+									<div id="hnmo_auto_join_events_row" class="hnmo-row clickable" data-class-hidden="!hnmo.allow_auto_join_events" data-event-click="muhelper_hnmo_toggle('auto_join_events')"><span class="mh-text hnmo-label">{{labels.uap_auto_join_events}}</span><div class="checkbox-box modern-checkbox-px" data-class-checked="hnmo.auto_join_events"></div></div>
 									<div class="hnmo-row clickable" data-class-disabled="!hnmo.patrol_allowed" data-event-click="muhelper_hnmo_toggle('patrol_enabled')"><span class="mh-text hnmo-label">{{labels.uap_patrol}}</span><div class="checkbox-box modern-checkbox-px" data-class-checked="hnmo.patrol_enabled"></div></div>
 									<div class="hnmo-row" data-class-disabled="!hnmo.patrol_allowed"><span class="mh-text hnmo-label">{{labels.uap_patrol_idle}}</span><input id="hnmo_patrol_idle" type="text" class="hnmo-num" data-value="hnmo.patrol_idle_seconds"/></div>
 									<div class="mhc-btn-row">
