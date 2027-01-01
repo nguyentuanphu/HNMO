@@ -28,8 +28,11 @@
 	height: auto;
 	padding: calc(2px * var(--root-scale));
 	font-family: "token(font-body)";
-	background-color: #15100d;
-	border: 2px #e4be7b;
+	background-color: #090807;
+	border-top: 2px #d4a65a;
+	border-left: 2px #d4a65a;
+	border-right: 2px #6b4922;
+	border-bottom: 2px #6b4922;
 	box-sizing: border-box;
 }
 
@@ -44,7 +47,10 @@
 	display: flex;
 	flex-direction: column;
 	background-color: #15100d;
-	border: 1px #6b4e29;
+	border-top: 1px #9c7238;
+	border-left: 1px #9c7238;
+	border-right: 1px #4b3418;
+	border-bottom: 1px #4b3418;
 	box-sizing: border-box;
 }
 
@@ -69,8 +75,8 @@
 	flex: 1 1 auto;
 	min-width: 0;
 	font-family: "DejaVu Serif";
-	color: #fff2cc;
-	font-size: calc(10px * var(--root-scale));
+	color: #ffffff;
+	font-size: calc(14px * var(--root-scale));
 	font-weight: bold;
 	font-effect: outline(1px #000000);
 	white-space: nowrap;

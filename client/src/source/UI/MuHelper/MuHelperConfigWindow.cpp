@@ -110,6 +110,7 @@ namespace
         l.presetResetOff = Tx("Reset All OFF", "Tắt hết");
         l.range = Narrow(I18N::Game::Range);
         l.distance = Tx("Return after", "Về chỗ cũ sau");
+        l.distanceDesc = Tx("0 = return immediately", "0 = về ngay");
         l.basicSkill = Narrow(I18N::Game::BasicSkill);
         l.activationSkill1 = Narrow(I18N::Game::ActivationSkill1);
         l.activationSkill2 = Narrow(I18N::Game::ActivationSkill2);
@@ -1030,7 +1031,6 @@ void CMuHelperConfigWindow::SaveConfig()
 
 void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperConfigRmlModel& model)
 {
-    c.Bind("text_px", &model.textPx);
     c.Bind("helper_active", &model.helperActive);
     c.Bind("active_tab", &model.activeTab);
     c.Bind("status_text", &model.statusText);
@@ -1193,6 +1193,7 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     labels.RegisterMember("offlevel_status", &MuHelperConfigLabels::offlevelStatus);
     labels.RegisterMember("range", &MuHelperConfigLabels::range);
     labels.RegisterMember("distance", &MuHelperConfigLabels::distance);
+    labels.RegisterMember("distance_desc", &MuHelperConfigLabels::distanceDesc);
     labels.RegisterMember("basic_skill", &MuHelperConfigLabels::basicSkill);
     labels.RegisterMember("activation_skill1", &MuHelperConfigLabels::activationSkill1);
     labels.RegisterMember("activation_skill2", &MuHelperConfigLabels::activationSkill2);

@@ -28,8 +28,11 @@
 	height: auto;
 	padding: calc(2px * var(--root-scale));
 	font-family: "token(font-body)";
-	background-color: #0a0908;
-	border: 2px #e4be7b;
+	background-color: #090807;
+	border-top: 2px #d4a65a;
+	border-left: 2px #d4a65a;
+	border-right: 2px #6b4922;
+	border-bottom: 2px #6b4922;
 	box-sizing: border-box;
 }
 
@@ -44,7 +47,10 @@
 	display: flex;
 	flex-direction: column;
 	background-color: #141210;
-	border: 1px #6b4e29;
+	border-top: 1px #9c7238;
+	border-left: 1px #9c7238;
+	border-right: 1px #4b3418;
+	border-bottom: 1px #4b3418;
 	box-sizing: border-box;
 }
 
@@ -52,7 +58,7 @@
 
 /* Header bar: coloured steel-blue S6.3 bar with title, state text, Start/Stop button, and x */
 #mhc_header.ap-hd {
-	height: calc(24px * var(--root-scale));
+	height: calc(26px * var(--root-scale));
 	padding: 0 calc(6px * var(--root-scale)) 0 calc(9px * var(--root-scale));
 	display: flex;
 	flex-direction: row;
@@ -68,9 +74,9 @@
 	top: auto;
 	flex: 1 1 auto;
 	min-width: 0;
-	color: #fff0c4;
+	color: #ffffff;
 	font-family: "DejaVu Serif";
-	font-size: calc(10px * var(--root-scale));
+	font-size: calc(14px * var(--root-scale));
 	font-weight: bold;
 	font-effect: outline(1px #000000);
 	white-space: nowrap;

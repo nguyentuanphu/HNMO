@@ -98,7 +98,7 @@ namespace mu::ui::window
         Rml::String uapAutoMapProgression, uapAutoJoinEvents;
         Rml::String statTime, statKills, statExp, statZen, statTrips, uapResetStats, uapAutopick;
         Rml::String appliesChar, secSkills, secRange, skillMain, skill1, skill2, skillSupport;
-        Rml::String attackRange, rangeUnit, origPosDesc, counterRanged, usePetDesc;
+        Rml::String attackRange, rangeUnit, origPosDesc, distanceDesc, counterRanged, usePetDesc;
     };
 
     struct MuHelperHnmoModel
