@@ -2089,13 +2089,20 @@ async function travelDestination(settings: LoginSettings, connectServer: { host:
   }
   const realm = travelFallbackRealm(want.column, want.realm);
   if (!realm) throw new DestinationGoneError(destinationGone());
-  const fresh = await realmDiscovery().requireFresh();
-  const route = fresh.fresh ? routeOf(fresh.realms[realm], connectServer) : null;
-  if (!route || (want.port !== undefined && route.port !== want.port)) throw new DestinationGoneError(destinationGone());
-  const servers = await loadRealmServers(settings, realm, route, seasonSixMeta).catch(() => [] as SeasonServer[]);
-  const found = servers.find(matches);
-  if (!found) throw new DestinationGoneError(destinationGone());
-  return found;
+  const maxAttempts = 3;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const fresh = await realmDiscovery().requireFresh();
+    const route = fresh.fresh ? routeOf(fresh.realms[realm], connectServer) : null;
+    if (route && (want.port === undefined || route.port === want.port)) {
+      const servers = await loadRealmServers(settings, realm, route, seasonSixMeta).catch(() => [] as SeasonServer[]);
+      const found = servers.find(matches);
+      if (found) return found;
+    }
+    if (attempt < maxAttempts) {
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+  }
+  throw new DestinationGoneError(destinationGone());
 }
 
 async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena' | 'home', resume?: ResumePlan, preferredSeason?: LaunchSeasonKey): Promise<void> {
