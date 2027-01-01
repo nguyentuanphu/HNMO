@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { OnlineWorld } from '../public/js/game/online.js';
 
-function makeOnlineWorld() {
+function makeOnlineWorld(t) {
   const sent = [];
   const heroPlaced = [];
   const mapLoads = [];
@@ -41,12 +41,14 @@ function makeOnlineWorld() {
     playerId: 1,
     onMapChanged: async (map, x, y) => { mapLoads.push({ map, x, y }); },
   });
+  // The ping timer of the world would keep the test process alive.
+  t.after(() => online.dispose());
   online.characters.set(42, monster);
   return { online, sent, heroPlaced, mapLoads, removed, monsterPlaced };
 }
 
-test('Row 147 #1: same-map Teleport keeps monsters; real map change clears them', async () => {
-  const { online, sent, heroPlaced, mapLoads, removed } = makeOnlineWorld();
+test('Row 147 #1: same-map Teleport keeps monsters; real map change clears them', async (t) => {
+  const { online, sent, heroPlaced, mapLoads, removed } = makeOnlineWorld(t);
 
   // Same-map Teleport (IsMapChange = false)
   await online.mapChanged({ IsMapChange: false, MapNumber: 0, PositionX: 110, PositionY: 112, Rotation: 0 });
@@ -63,8 +65,8 @@ test('Row 147 #1: same-map Teleport keeps monsters; real map change clears them'
   assert.deepEqual(removed, ['m42', 'release:42']);
 });
 
-test('Row 147 #10: ObjectMoved snaps a teleporting monster immediately', () => {
-  const { online, monsterPlaced } = makeOnlineWorld();
+test('Row 147 #10: ObjectMoved snaps a teleporting monster immediately', (t) => {
+  const { online, monsterPlaced } = makeOnlineWorld(t);
   online.moved({ ObjectId: 42, PositionX: 120, PositionY: 125 });
   assert.deepEqual(monsterPlaced, [{ x: 120, y: 125 }]);
 });
