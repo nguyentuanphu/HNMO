@@ -78,6 +78,7 @@ internal sealed class TrayAppContext : ApplicationContext
     private DateTime _updateButtonReadUtc = DateTime.MinValue;
     private DateTimeOffset _processStartedUtc = DateTimeOffset.MinValue;
     private Icon? _currentIcon;
+    private Image? _customBrandImage;
 
     public TrayAppContext(string rootDir, EventWaitHandle showEvent)
     {
@@ -1129,6 +1130,16 @@ internal sealed class TrayAppContext : ApplicationContext
         }
     }
 
+    internal void SetCustomBrandIcon(Image? custom)
+    {
+        this._customBrandImage?.Dispose();
+        this._customBrandImage = custom is not null ? new Bitmap(custom) : null;
+        var oldIcon = this._currentIcon;
+        this._currentIcon = CreateStatusIcon(this._status, this._customBrandImage);
+        this._notifyIcon.Icon = this._currentIcon;
+        oldIcon?.Dispose();
+    }
+
     private void SetStatus(TrayStatus status)
     {
         if (this._status == status)
@@ -1140,7 +1151,7 @@ internal sealed class TrayAppContext : ApplicationContext
 
         this._status = status;
         var oldIcon = this._currentIcon;
-        this._currentIcon = CreateStatusIcon(status);
+        this._currentIcon = CreateStatusIcon(status, this._customBrandImage);
         this._notifyIcon.Icon = this._currentIcon;
         this._notifyIcon.Text = TrayState.StatusText(status, this._controlForm.SeasonsNotOpen.Count, this.Settings.Language);
         oldIcon?.Dispose();
@@ -1264,14 +1275,14 @@ internal sealed class TrayAppContext : ApplicationContext
         Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
     }
 
-    private static Icon CreateStatusIcon(TrayStatus status)
+    private static Icon CreateStatusIcon(TrayStatus status, Image? customImage = null)
     {
         using var bmp = new Bitmap(32, 32);
         using (var g = Graphics.FromImage(bmp))
         {
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            g.DrawImage(HnmoLogo.Picture, new Rectangle(0, 0, 32, 32));
+            g.DrawImage(customImage ?? HnmoLogo.Picture, new Rectangle(0, 0, 32, 32));
 
             var dotColor = status switch
             {
