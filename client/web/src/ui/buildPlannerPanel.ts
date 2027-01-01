@@ -409,16 +409,7 @@ export function mountBuildPlanner(
       loadBtn.className = 'bp-preset-load';
       loadBtn.textContent = `${preset.name} · ${preset.classCode} Lv.${preset.level} (${preset.realmKey})`;
       loadBtn.addEventListener('click', () => {
-        realmKey = REALMS.some((r) => r.key === preset.realmKey) ? preset.realmKey : 's6';
-        classCode = isClassAllowedOnRealm(preset.classCode, realmKey)
-          ? preset.classCode
-          : getAllowedClassesForRealm(realmKey)[0];
-        level = Math.min(preset.level, getMaxLevelForRealm(realmKey));
-        resets = preset.resets;
-        buildName = preset.name;
-        stats = normalizeStatsForClass(classCode, preset.stats);
-        setStatus(t('Loaded saved build.', 'Đã tải bản phối đã lưu.'));
-        renderAll();
+        applyLoadedBuild(preset, 'Loaded saved build.', 'Đã tải bản phối đã lưu.');
       });
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
@@ -481,24 +472,50 @@ export function mountBuildPlanner(
     renderPresets();
   }
 
+  function applyLoadedBuild(
+    input: {
+      name: string;
+      classCode: CharacterClassCode;
+      realmKey: PlannerRealmKey;
+      level: number;
+      resets: number;
+      stats: StatAllocation;
+    },
+    successEn: string,
+    successVi: string,
+  ): boolean {
+    const targetRealm: PlannerRealmKey = REALMS.some((r) => r.key === input.realmKey) ? input.realmKey : 's6';
+    if (!isClassAllowedOnRealm(input.classCode, targetRealm)) {
+      const profile = CLASS_PROFILES[input.classCode];
+      const realmDef = REALMS.find((r) => r.key === targetRealm);
+      const clsLabel = profile ? (locale === 'vi' ? profile.labelVi : profile.labelEn) : input.classCode;
+      const realmLabel = realmDef ? (locale === 'vi' ? realmDef.vi : realmDef.en) : targetRealm;
+      setStatus(
+        t(`${clsLabel} does not exist in ${realmLabel}.`, `${clsLabel} không có trong ${realmLabel}.`),
+        true,
+      );
+      return false;
+    }
+    realmKey = targetRealm;
+    hostConfig = loadCachedRealmConfig(safeStorage(), realmKey);
+    classCode = input.classCode;
+    level = Math.min(input.level, effectiveMaxLevel());
+    resets = input.resets;
+    buildName = input.name;
+    stats = normalizeStatsForClass(classCode, input.stats);
+    setStatus(t(successEn, successVi));
+    renderAll();
+    void syncHostConfigForRealm(realmKey);
+    return true;
+  }
+
   function applyShareCode(raw: string): boolean {
     const decoded = decodeShareCode(raw.trim());
     if (!decoded.ok || !decoded.preset) {
       setStatus(decoded.message[locale], true);
       return false;
     }
-    const p = decoded.preset;
-    realmKey = REALMS.some((r) => r.key === p.realmKey) ? p.realmKey : 's6';
-    classCode = isClassAllowedOnRealm(p.classCode, realmKey)
-      ? p.classCode
-      : getAllowedClassesForRealm(realmKey)[0];
-    level = Math.min(p.level, getMaxLevelForRealm(realmKey));
-    resets = p.resets;
-    buildName = p.name;
-    stats = normalizeStatsForClass(classCode, p.stats);
-    setStatus(t('Imported build code.', 'Đã nhập mã bản phối.'));
-    renderAll();
-    return true;
+    return applyLoadedBuild(decoded.preset, 'Imported build code.', 'Đã nhập mã bản phối.');
   }
 
   root.querySelectorAll<HTMLButtonElement>('.bp-lang-btn').forEach((btn) => {

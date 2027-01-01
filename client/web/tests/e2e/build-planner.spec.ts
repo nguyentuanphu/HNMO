@@ -61,4 +61,51 @@ test.describe('Offline Character Build Planner (website & phone)', () => {
     await overlay.locator('.close').click();
     await expect(overlay).toBeHidden();
   });
+
+  test('loading a saved build loads the target season host numbers and rejects missing classes without switching to DW', async ({ page }) => {
+    await page.route('**/website/settings', (route) => route.fulfill({ json: { theme: 'classic' } }));
+    await page.route('**/game-name.json', (route) => route.fulfill({ json: { name: 'HNMO' } }));
+    await page.route('**/website/build-calculator**', (route) => route.fulfill({ status: 503 }));
+    await page.route('**/website/server-guide**', (route) => route.fulfill({ status: 503 }));
+    await page.route('**/website/resets**', (route) => route.fulfill({ status: 503 }));
+
+    await page.addInitScript(() => {
+      localStorage.setItem('hnmo.planner.v1.config.s6', JSON.stringify({ maxLevel: 400, pointsPerReset: 500 }));
+      localStorage.setItem('hnmo.planner.v1.config.s9', JSON.stringify({ maxLevel: 450, pointsPerReset: 900, pointsPerLevel: { DK: 8 } }));
+      localStorage.setItem('hnmo.planner.v1.presets', JSON.stringify([
+        {
+          id: 'p-s9',
+          name: 'S9 DK',
+          classCode: 'DK',
+          realmKey: 's9',
+          level: 450,
+          resets: 1,
+          stats: { str: 28, agi: 20, vit: 25, ene: 10, cmd: 0 },
+          updatedAtUtc: '2027-01-01T00:00:00.000Z',
+        },
+        {
+          id: 'p-bad-classic-dl',
+          name: 'Bad Classic DL',
+          classCode: 'DL',
+          realmKey: 'classic',
+          level: 350,
+          resets: 0,
+          stats: { str: 26, agi: 20, vit: 20, ene: 15, cmd: 25 },
+          updatedAtUtc: '2027-01-01T00:00:00.000Z',
+        },
+      ]));
+    });
+
+    await page.goto('/build-planner.html');
+    await page.locator('.bp-preset-load', { hasText: 'S9 DK' }).click();
+    await expect(page.locator('.bp-level')).toHaveAttribute('max', '450');
+    await expect(page.locator('.bp-level')).toHaveValue('450');
+    // 449 * 8 + 900 = 4492
+    await expect(page.locator('.bp-pts-available')).toContainText('4,492');
+
+    // Disallowed class in Classic stays on DK (does NOT silently switch to DW) and shows error.
+    await page.locator('.bp-preset-load', { hasText: 'Bad Classic DL' }).click();
+    await expect(page.locator('.bp-class')).toHaveValue('DK');
+    await expect(page.locator('.bp-status')).toContainText('does not exist in Classic 0.97d');
+  });
 });
