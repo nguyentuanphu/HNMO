@@ -14,7 +14,7 @@ using HNMO.Security.Core;
 
 /// <summary>
 /// The words the admin panel uses for the host's player limit (owner decision 6 Dec 2026): it is the "Server plan" /
-/// "Gói máy chủ", and a host without a plan file is on the Community plan, never "without a licence". The plan file, its
+/// "Gói server", and a host without a plan file is on the Community plan, never "without a licence". The plan file, its
 /// messages in the log and every internal name keep the old licence names.
 /// </summary>
 public static partial class ServerPlanText
@@ -27,7 +27,7 @@ public static partial class ServerPlanText
 
     /// <summary>Gets the page's name.</summary>
     /// <param name="vi">Whether in Vietnamese.</param>
-    /// <returns>"Server plan" or "Gói máy chủ".</returns>
+    /// <returns>"Server plan" or "Gói server".</returns>
     public static string Name(bool vi) => vi ? "Gói server" : "Server plan";
 
     /// <summary>Gets the effective Community plan concurrent player limit allowed by <paramref name="rules"/>.</summary>

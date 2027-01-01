@@ -1047,7 +1047,7 @@ public static class HostSetupEndpoints
             errorStatus = "InvalidServerName";
             errorCode = "invalid-server-name";
             errorMessage = isVi
-                ? "Vui lòng đặt tên riêng cho máy chủ của bạn (không dùng tên mặc định 'HenryN Mu Online')."
+                ? "Vui lòng đặt tên riêng cho server của bạn (không dùng tên mặc định 'HenryN Mu Online')."
                 : "Please choose your own server name (cannot use the default 'HenryN Mu Online').";
             return false;
         }
@@ -1057,7 +1057,7 @@ public static class HostSetupEndpoints
             errorStatus = "InvalidServerName";
             errorCode = "invalid-server-name-length";
             errorMessage = isVi
-                ? "Tên máy chủ phải từ 3 đến 40 ký tự."
+                ? "Tên server phải từ 3 đến 40 ký tự."
                 : "Server name must be 3 to 40 characters.";
             return false;
         }
@@ -1067,7 +1067,7 @@ public static class HostSetupEndpoints
             errorStatus = "InvalidServerName";
             errorCode = "invalid-server-name-chars";
             errorMessage = isVi
-                ? "Tên máy chủ không được chứa ký tự <, > hoặc ký tự điều khiển."
+                ? "Tên server không được chứa ký tự <, > hoặc ký tự điều khiển."
                 : "Server name cannot contain <, >, or control characters.";
             return false;
         }

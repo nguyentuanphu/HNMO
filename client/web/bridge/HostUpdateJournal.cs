@@ -183,13 +183,13 @@ internal static class HostUpdateJournal
                 backupError));
             WriteLastResult(updatesDir, "failed_pre_swap", fromVersion,
                 $"Update aborted before stopping server: {backupError}",
-                $"Đã hủy cập nhật trước khi dừng máy chủ: {backupError}");
+                $"Đã hủy cập nhật trước khi dừng server: {backupError}");
             return new HostUpdateSwapOutcome(
                 Succeeded: false,
                 RolledBack: false,
                 HostUpdateJournalPhases.FailedPreSwap,
                 $"Pre-update backup failed ({backupError}); live server untouched.",
-                $"Sao lưu trước cập nhật thất bại ({backupError}); máy chủ đang chạy không bị ảnh hưởng.");
+                $"Sao lưu trước cập nhật thất bại ({backupError}); server đang chạy không bị ảnh hưởng.");
         }
 
         string appDir = Path.Combine(rootDir, "app");

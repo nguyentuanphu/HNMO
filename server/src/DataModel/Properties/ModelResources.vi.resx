@@ -454,7 +454,7 @@
     <value>Chat Server</value>
   </data>
   <data name="ChatServerDefinition_ServerId_Caption" xml:space="preserve">
-    <value>Id máy chủ</value>
+    <value>Id server</value>
   </data>
   <data name="ChatServerDefinition_Description_Caption" xml:space="preserve">
     <value>Mô tả</value>
@@ -544,7 +544,7 @@
     <value>Id cấu hình</value>
   </data>
   <data name="ConnectServerDefinition_ServerId_Caption" xml:space="preserve">
-    <value>Id máy chủ</value>
+    <value>Id server</value>
   </data>
   <data name="ConnectServerDefinition_Description_Caption" xml:space="preserve">
     <value>Mô tả</value>
@@ -589,7 +589,7 @@
     <value>Số yêu cầu IP tối đa</value>
   </data>
   <data name="ConnectServerDefinition_MaxServerListRequests_Caption" xml:space="preserve">
-    <value>Số yêu cầu danh sách máy chủ tối đa</value>
+    <value>Số yêu cầu danh sách server tối đa</value>
   </data>
   <data name="DamageType_TypeCaption" xml:space="preserve">
     <value>Loại sát thương</value>
@@ -1045,7 +1045,7 @@
     <value>Game Server</value>
   </data>
   <data name="GameServerDefinition_ServerID_Caption" xml:space="preserve">
-    <value>ID máy chủ</value>
+    <value>ID server</value>
   </data>
   <data name="GameServerDefinition_Description_Caption" xml:space="preserve">
     <value>Mô tả</value>
@@ -1057,7 +1057,7 @@
     <value>Bật PvP</value>
   </data>
   <data name="GameServerDefinition_ServerConfiguration_Caption" xml:space="preserve">
-    <value>Cấu hình máy chủ</value>
+    <value>Cấu hình server</value>
   </data>
   <data name="GameServerDefinition_GameConfiguration_Caption" xml:space="preserve">
     <value>Cấu hình game</value>
@@ -2704,10 +2704,10 @@
     <value>Tất cả</value>
   </data>
   <data name="ServerEndpoint_TypeCaption" xml:space="preserve">
-    <value>Điểm kết nối máy chủ</value>
+    <value>Điểm kết nối server</value>
   </data>
   <data name="ServerEndpoint_TypeCaptionPlural" xml:space="preserve">
-    <value>Điểm kết nối máy chủ</value>
+    <value>Điểm kết nối server</value>
   </data>
   <data name="ServerEndpoint_NetworkPort_Caption" xml:space="preserve">
     <value>Cổng mạng</value>
@@ -3130,7 +3130,7 @@
     <value>Dữ liệu địa hình</value>
   </data>
   <data name="GameMapTerrainVariant_TerrainData_Description" xml:space="preserve">
-    <value>Nội dung tệp *.att của máy chủ.</value>
+    <value>Nội dung tệp *.att của server.</value>
   </data>
   <data name="GameMapDefinition_TerrainVariants_Caption" xml:space="preserve">
     <value>Biến thể địa hình</value>
@@ -3727,7 +3727,7 @@
     <value>Kỳ giới hạn Lord's Mix</value>
   </data>
   <data name="CastleSiegeConfiguration_LordsMixLimitPeriod_Description" xml:space="preserve">
-    <value>Kỳ tính giới hạn Lord's Mix: theo ngày (tính lại lúc nửa đêm theo múi giờ của máy chủ) hoặc theo mỗi kỳ công thành (tính lại khi công thành kết thúc).</value>
+    <value>Kỳ tính giới hạn Lord's Mix: theo ngày (tính lại lúc nửa đêm theo múi giờ của server) hoặc theo mỗi kỳ công thành (tính lại khi công thành kết thúc).</value>
   </data>
   <data name="CastleSiegeData_LordsMixCount_Caption" xml:space="preserve">
     <value>Số lần Lord's Mix</value>
@@ -3739,7 +3739,7 @@
     <value>Ngày tính Lord's Mix</value>
   </data>
   <data name="CastleSiegeData_LordsMixCountDate_Description" xml:space="preserve">
-    <value>Ngày (theo múi giờ của máy chủ) của lần Lord's Mix gần nhất đã tính, dùng cho giới hạn theo ngày.</value>
+    <value>Ngày (theo múi giờ của server) của lần Lord's Mix gần nhất đã tính, dùng cho giới hạn theo ngày.</value>
   </data>
   <data name="ItemCraftingResultItem_ExcellentOptionChance_Caption" xml:space="preserve">
     <value>Tỷ lệ dòng hoàn hảo</value>

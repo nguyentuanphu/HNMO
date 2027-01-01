@@ -2578,7 +2578,7 @@
     <value>Xử lý xác nhận giá cửa hàng</value>
   </data>
   <data name="CashShopPricesShownHandlerPlugIn_Description" xml:space="preserve">
-    <value>Xử lý gói tin xác nhận game đang hiện giá của máy chủ (mã 0xD2, 0x16).</value>
+    <value>Xử lý gói tin xác nhận game đang hiện giá của server (mã 0xD2, 0x16).</value>
   </data>
   <data name="ShowCashShopPricesExtendedPlugIn_Name" xml:space="preserve">
     <value>Hiện giá cửa hàng tiền mặt (mở rộng)</value>
@@ -2662,7 +2662,7 @@
     <value>Xử lý nổ vũ khí công thành</value>
   </data>
   <data name="CastleSiegeWeaponExplosionHandlerPlugIn_Description" xml:space="preserve">
-    <value>Nhận yêu cầu nổ vũ khí của client. Sát thương của máy công thành do máy chủ tính khi đạn rơi xuống, nên yêu cầu này không có tác dụng.</value>
+    <value>Nhận yêu cầu nổ vũ khí của client. Sát thương của máy công thành do server tính khi đạn rơi xuống, nên yêu cầu này không có tác dụng.</value>
   </data>
   <data name="CastleSiegeStatusHandlerPlugIn_Name" xml:space="preserve">
     <value>Xử lý yêu cầu tình trạng Công thành chiến</value>
@@ -2692,7 +2692,7 @@
     <value>Xử lý yêu cầu nhiệm vụ HNMO</value>
   </data>
   <data name="HnmoMissionsRequestHandlerPlugIn_Description" xml:space="preserve">
-    <value>Xử lý yêu cầu của cửa sổ nhiệm vụ: máy chủ gửi nhiệm vụ, chuỗi ngày, lịch đăng nhập và xu kiếm được.</value>
+    <value>Xử lý yêu cầu của cửa sổ nhiệm vụ: server gửi nhiệm vụ, chuỗi ngày, lịch đăng nhập và xu kiếm được.</value>
   </data>
   <data name="HnmoMissionsActionHandlerPlugIn_Name" xml:space="preserve">
     <value>Xử lý thao tác nhiệm vụ HNMO</value>
@@ -3012,7 +3012,7 @@
     <value>HNMO: xử lý tìm cửa hàng cá nhân Season 9</value>
   </data>
   <data name="HnmoStoreSearchRequestHandlerPlugIn_Description" xml:space="preserve">
-    <value>Tìm vật phẩm theo tên trong các cửa hàng cá nhân đang mở trên máy chủ này.</value>
+    <value>Tìm vật phẩm theo tên trong các cửa hàng cá nhân đang mở trên server này.</value>
   </data>
   <data name="HnmoMuRummyCommandHandlerPlugIn_Name" xml:space="preserve">
     <value>HNMO: xử lý lệnh MU Rummy</value>
@@ -3066,7 +3066,7 @@
     <value>Đồng bộ hồi chiêu kỹ năng</value>
   </data>
   <data name="SyncSkillCooldownsPlugIn_Description" xml:space="preserve">
-    <value>Gửi thời gian hồi chiêu kỹ năng đang chạy trên máy chủ cho client khi vào game (F5 62).</value>
+    <value>Gửi thời gian hồi chiêu kỹ năng đang chạy trên server cho client khi vào game (F5 62).</value>
   </data>
   <data name="HnmoArenaTravelViewPlugIn_Name" xml:space="preserve">
     <value>HNMO: hiển thị vé đến Đấu trường</value>
@@ -3216,19 +3216,19 @@
     <value>HNMO: xử lý chỉ số nhân vật</value>
   </data>
   <data name="HnmoCharacterValuesRequestHandlerPlugIn_Description" xml:space="preserve">
-    <value>Trả lời các chỉ số trong cửa sổ nhân vật đúng như máy chủ dùng khi chiến đấu.</value>
+    <value>Trả lời các chỉ số trong cửa sổ nhân vật đúng như server dùng khi chiến đấu.</value>
   </data>
   <data name="HnmoCharacterValuesViewPlugIn_Name" xml:space="preserve">
     <value>HNMO: hiển thị chỉ số nhân vật</value>
   </data>
   <data name="HnmoCharacterValuesViewPlugIn_Description" xml:space="preserve">
-    <value>Gửi các chỉ số trong cửa sổ nhân vật đúng như máy chủ dùng khi chiến đấu.</value>
+    <value>Gửi các chỉ số trong cửa sổ nhân vật đúng như server dùng khi chiến đấu.</value>
   </data>
   <data name="HnmoSkillRequirementsViewPlugIn_Name" xml:space="preserve">
     <value>HNMO: hiển thị điều kiện kỹ năng</value>
   </data>
   <data name="HnmoSkillRequirementsViewPlugIn_Description" xml:space="preserve">
-    <value>Gửi các điều kiện mà kỹ năng yêu cầu ở nhân vật đúng như máy chủ kiểm tra.</value>
+    <value>Gửi các điều kiện mà kỹ năng yêu cầu ở nhân vật đúng như server kiểm tra.</value>
   </data>
   <data name="HnmoNpcBuyBackHandlerPlugIn_Name" xml:space="preserve">
     <value>HNMO: xử lý mua lại NPC</value>

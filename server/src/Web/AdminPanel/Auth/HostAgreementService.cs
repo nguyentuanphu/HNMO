@@ -246,7 +246,7 @@ public sealed class HostAgreementService : IDisposable
         {
             status = "HostAgreementRequired",
             message = isVi
-                ? "Hãy mở trang quản trị và đồng ý bản cam kết của chủ máy chủ trước."
+                ? "Hãy mở trang quản trị và đồng ý bản cam kết của chủ server trước."
                 : "Open the admin panel and accept the host agreement first.",
         }).ConfigureAwait(false);
     }

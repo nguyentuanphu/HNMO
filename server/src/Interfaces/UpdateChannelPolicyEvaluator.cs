@@ -93,7 +93,7 @@ public static class UpdateChannelPolicyEvaluator
                 UpdateChannel.Stable,
                 true,
                 "Host is pinned to Stable; skipping Canary build.",
-                "Máy chủ đang ghim kênh Stable; bỏ qua bản Canary.",
+                "Server đang ghim kênh Stable; bỏ qua bản Canary.",
                 "Pinned to Stable: skipping Canary build.",
                 "Đang ghim kênh Ổn định (Stable): bỏ qua bản Canary.");
         }

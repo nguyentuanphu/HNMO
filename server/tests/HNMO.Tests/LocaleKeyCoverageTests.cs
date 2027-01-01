@@ -116,6 +116,61 @@ public sealed class LocaleKeyCoverageTests
         }
     }
 
+    /// <summary>
+    /// Refuses the retired Vietnamese phrase <c>máy chủ</c> in <c>*.vi.resx</c>, <c>L("...", "...")</c> calls,
+    /// and <c>client/web/**/vi.json</c> (must say <c>server</c>/<c>Server</c> instead).
+    /// </summary>
+    [Test]
+    public void VietnameseCopy_RefusesRetiredMayChuWord()
+    {
+        var root = FindRepoRoot();
+        var violations = new List<string>();
+        var serverSrc = Path.Combine(root, "server", "src");
+        var clientWeb = Path.Combine(root, "client", "web");
+
+        foreach (var file in Directory.EnumerateFiles(serverSrc, "*.vi.resx", SearchOption.AllDirectories))
+        {
+            var doc = XDocument.Load(file);
+            foreach (var data in doc.Root?.Elements("data") ?? [])
+            {
+                var value = data.Element("value")?.Value;
+                if (value is not null && value.Contains("máy chủ", StringComparison.OrdinalIgnoreCase))
+                {
+                    violations.Add($"{Path.GetRelativePath(root, file)}[{data.Attribute("name")?.Value}]");
+                }
+            }
+        }
+
+        var lCallRegex = new Regex(@"\bL\s*\(\s*""(?:\\.|[^""\\])*""\s*,\s*""((?:\\.|[^""\\])*)""\s*\)", RegexOptions.Compiled);
+        foreach (var file in Directory.EnumerateFiles(serverSrc, "*.*", SearchOption.AllDirectories)
+            .Where(f => f.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".razor", StringComparison.OrdinalIgnoreCase)))
+        {
+            var content = File.ReadAllText(file);
+            foreach (Match match in lCallRegex.Matches(content))
+            {
+                if (match.Groups[1].Value.Contains("máy chủ", StringComparison.OrdinalIgnoreCase))
+                {
+                    violations.Add($"{Path.GetRelativePath(root, file)}: {match.Groups[1].Value}");
+                }
+            }
+        }
+
+        foreach (var file in Directory.EnumerateFiles(clientWeb, "vi.json", SearchOption.AllDirectories))
+        {
+            if (file.Contains("node_modules", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (File.ReadAllText(file).Contains("máy chủ", StringComparison.OrdinalIgnoreCase))
+            {
+                violations.Add(Path.GetRelativePath(root, file));
+            }
+        }
+
+        Assert.That(violations, Is.Empty, "Vietnamese texts must say 'server', never 'máy chủ':" + Environment.NewLine + string.Join(Environment.NewLine, violations));
+    }
+
     private static HashSet<string> ReadResxKeys(string path)
     {
         var doc = XDocument.Load(path);

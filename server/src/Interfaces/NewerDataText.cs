@@ -19,7 +19,7 @@ public static class NewerDataText
     /// <summary>
     /// The Vietnamese text.
     /// </summary>
-    public const string Vi = "Một phiên bản HNMO mới hơn đã chuyển dữ liệu game của máy chủ này, nên phiên bản này không dùng được dữ liệu đó. Chưa có gì bị thay đổi. "
+    public const string Vi = "Một phiên bản HNMO mới hơn đã chuyển dữ liệu game của server này, nên phiên bản này không dùng được dữ liệu đó. Chưa có gì bị thay đổi. "
         + "Hãy cài lại phiên bản HNMO mới hơn, hoặc khôi phục bản sao lưu từ trước lần cập nhật đó.";
 
     /// <summary>

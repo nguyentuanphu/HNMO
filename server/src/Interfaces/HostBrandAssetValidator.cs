@@ -69,7 +69,7 @@ public static class HostBrandAssetValidator
         if (string.IsNullOrWhiteSpace(serverName) || serverName.Length > 48)
         {
             errorsEn.Add("Server name must be 1..48 characters; using default HNMO branding.");
-            errorsVi.Add("Tên máy chủ phải từ 1..48 ký tự; quay về nhãn mặc định HNMO.");
+            errorsVi.Add("Tên server phải từ 1..48 ký tự; quay về nhãn mặc định HNMO.");
             serverName = DefaultServerName;
         }
 

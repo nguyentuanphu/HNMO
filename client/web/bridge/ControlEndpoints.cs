@@ -678,7 +678,7 @@ internal static class ControlEndpoints
 
             if (HNMO.Integrity.BridgeRuntimeFeaturePolicy.IsHostBlocked(saveDir))
             {
-                return Results.Json(new { ok = false, status = "failed", messageKey = "hostBlocked", message = "Server is blocked by the Hub. / Máy chủ đang bị Hub khóa." }, statusCode: 403);
+                return Results.Json(new { ok = false, status = "failed", messageKey = "hostBlocked", message = "Server is blocked by the Hub. / Server đang bị Hub khóa." }, statusCode: 403);
             }
 
             // The host's own Start removes the emergency lock; the updater asks to keep it.
@@ -761,7 +761,7 @@ internal static class ControlEndpoints
 
             if (HNMO.Integrity.BridgeRuntimeFeaturePolicy.IsHostBlocked(saveDir))
             {
-                return Results.Json(new { ok = false, status = "failed", messageKey = "hostBlocked", message = "Server is blocked by the Hub. / Máy chủ đang bị Hub khóa." }, statusCode: 403);
+                return Results.Json(new { ok = false, status = "failed", messageKey = "hostBlocked", message = "Server is blocked by the Hub. / Server đang bị Hub khóa." }, statusCode: 403);
             }
 
             var op = await launcher.BeginControlOperationRichAsync("restart", normalized, ct => launcher.RestartRealmCoreAsync(normalized, ct), waitToken: hostStopping, operationToken: hostStopping).ConfigureAwait(false);
@@ -791,7 +791,7 @@ internal static class ControlEndpoints
 
             if (HNMO.Integrity.BridgeRuntimeFeaturePolicy.IsHostBlocked(saveDir))
             {
-                return Results.Json(new { ok = false, status = "failed", messageKey = "hostBlocked", message = "Server is blocked by the Hub. / Máy chủ đang bị Hub khóa." }, statusCode: 403);
+                return Results.Json(new { ok = false, status = "failed", messageKey = "hostBlocked", message = "Server is blocked by the Hub. / Server đang bị Hub khóa." }, statusCode: 403);
             }
 
             var op = await launcher.BeginControlOperationRichAsync("start", normalized, ct => launcher.UnlockAndStartRealmAsync(normalized, ct), waitToken: hostStopping, operationToken: hostStopping).ConfigureAwait(false);

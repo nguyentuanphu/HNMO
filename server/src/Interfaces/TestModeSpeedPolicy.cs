@@ -213,7 +213,7 @@ public sealed class TestModeSpeedController
             else if (!isHostCaller)
             {
                 error = L("Host computer only.", "Chỉ làm được trên máy chạy HNMO.");
-                entry = this.RecordLocked(who, "blocked", speedMultiplier, fastClickToMove, accepted: false, "Refused a test speed change which did not come from the host computer.", "Từ chối đổi tốc độ thử: yêu cầu không đến từ chính máy chủ.");
+                entry = this.RecordLocked(who, "blocked", speedMultiplier, fastClickToMove, accepted: false, "Refused a test speed change which did not come from the host computer.", "Từ chối đổi tốc độ thử: yêu cầu không đến từ chính server.");
             }
             else if (!IsValidMultiplier(speedMultiplier))
             {
@@ -280,7 +280,7 @@ public sealed class TestModeSpeedController
         {
             if (logIfBlocked)
             {
-                this.RecordBlockedUsage(loginName, multiplier, fastClick, "host_only", "Refused the test speed-up: the player is not on the host computer.", "Từ chối tăng tốc thử nghiệm: người chơi không ngồi tại máy chủ.");
+                this.RecordBlockedUsage(loginName, multiplier, fastClick, "host_only", "Refused the test speed-up: the player is not on the host computer.", "Từ chối tăng tốc thử nghiệm: người chơi không ngồi tại server.");
             }
 
             return new PlayerTestSpeedDecision(false, OffMultiplier, false, "host_only");

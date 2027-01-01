@@ -561,7 +561,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             if (HostMode == HnmoHostMode.Shared)
             {
                 realmName = "Shared Host";
-                realmNameVi = "Máy chủ dùng chung";
+                realmNameVi = "Server dùng chung";
             }
             else
             {
@@ -1020,7 +1020,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     private async Task ScheduleCleanSaveAndShutdownForCreditTamperAsync(string? creditFiles)
     {
         this._logger.Fatal(
-            "HNMO integrity: developer credit or fixed theme files were modified during runtime ({Files}). Scheduling clean state save and shutdown; next startup will be refused. / Phát hiện tệp ghi công nhà phát triển hoặc giao diện cố định bị sửa khi đang chạy ({Files}). Đang lưu trạng thái an toàn và tắt máy chủ; lần khởi động tiếp theo sẽ bị từ chối.",
+            "HNMO integrity: developer credit or fixed theme files were modified during runtime ({Files}). Scheduling clean state save and shutdown; next startup will be refused. / Phát hiện tệp ghi công nhà phát triển hoặc giao diện cố định bị sửa khi đang chạy ({Files}). Đang lưu trạng thái an toàn và tắt server; lần khởi động tiếp theo sẽ bị từ chối.",
             creditFiles ?? string.Empty);
 
         try
@@ -2376,7 +2376,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         var dbPartVi = string.IsNullOrWhiteSpace(databaseName) ? string.Empty : $" (cơ sở dữ liệu '{databaseName}')";
         var codePart = string.IsNullOrWhiteSpace(sqlState) ? string.Empty : $" [SQLSTATE {sqlState}]";
         return $"Database check failed after {maxAttempts} attempts for realm '{season}'{dbPartEn}{codePart}. Startup aborted without dropping or seeding the database. / "
-            + $"Kiểm tra cơ sở dữ liệu thất bại sau {maxAttempts} lần thử cho máy chủ '{season}'{dbPartVi}{codePart}. Đã dừng khởi động mà không xóa hay khởi tạo lại cơ sở dữ liệu.";
+            + $"Kiểm tra cơ sở dữ liệu thất bại sau {maxAttempts} lần thử cho server '{season}'{dbPartVi}{codePart}. Đã dừng khởi động mà không xóa hay khởi tạo lại cơ sở dữ liệu.";
     }
 
     internal static async Task<DatabaseInitializationDecision> ResolveDatabaseInitializationDecisionAsync(

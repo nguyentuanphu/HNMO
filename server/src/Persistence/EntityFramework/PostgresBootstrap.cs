@@ -1640,7 +1640,7 @@ public static class PostgresBootstrap
 
         // Log counts only; never emit player login names into server log files.
         logger?.LogWarning(
-            "Case-insensitive login uniqueness check found {ClashingAccountCount} clashing account(s) across {ClashingGroupCount} group(s); skipped creating unique index ix_account_login_name_lower so startup continues. Rename duplicate accounts manually in Admin Panel. (Kiểm tra trùng tên đăng nhập không phân biệt hoa/thường phát hiện {ClashingAccountCountVi} tài khoản thuộc {ClashingGroupCountVi} nhóm bị trùng; tạm bỏ qua chỉ mục ix_account_login_name_lower để máy chủ tiếp tục khởi động, vui lòng đổi tên thủ công trong Trang Quản Trị.)",
+            "Case-insensitive login uniqueness check found {ClashingAccountCount} clashing account(s) across {ClashingGroupCount} group(s); skipped creating unique index ix_account_login_name_lower so startup continues. Rename duplicate accounts manually in Admin Panel. (Kiểm tra trùng tên đăng nhập không phân biệt hoa/thường phát hiện {ClashingAccountCountVi} tài khoản thuộc {ClashingGroupCountVi} nhóm bị trùng; tạm bỏ qua chỉ mục ix_account_login_name_lower để server tiếp tục khởi động, vui lòng đổi tên thủ công trong Trang Quản Trị.)",
             clashingLogins.Count,
             groupCount,
             clashingLogins.Count,
