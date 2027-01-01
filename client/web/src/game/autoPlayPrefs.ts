@@ -129,7 +129,7 @@ export function formatAutoPlayPrefsError(error: string | null): string {
   return vi ? `Không lưu được lựa chọn Auto Play (${error}).` : `Could not save Auto Play choice (${error}).`;
 }
 
-export type AutoPlayPrefSwitchKey = 'autoMapProgression' | 'autoJoinEvents';
+export type AutoPlayPrefSwitchKey = 'autoStatEnabled' | 'antiPkRetreat' | 'autoMapProgression' | 'autoJoinEvents';
 
 export class AutoPlayPrefsClient {
   private confirmed: AutoPlayPrefsState = defaultAutoPlayPrefsState();
