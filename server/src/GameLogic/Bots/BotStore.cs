@@ -788,42 +788,7 @@ internal sealed class BotStore
 
         using var context = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration);
         return await CleanupStaleBotSoldItemsAsync(
-            async (serials, ct) =>
-            {
-                var found = await context.GetExistingItemSerialsAsync(serials, ct).ConfigureAwait(false);
-                if (found is null)
-                {
-                    return null;
-                }
-
-                // Also preserve items currently parked in Event Inventory (stored as AssetOperation snapshots).
-                var result = new HashSet<Guid>(found);
-                var missing = serials.Where(s => !result.Contains(s)).ToArray();
-                if (missing.Length > 0)
-                {
-                    var pendingEventOps = await context.GetRecentAssetOperationsAsync(
-                        500,
-                        [PlugIns.EventInventory.EventInventoryStore.Kind],
-                        ct).ConfigureAwait(false);
-                    foreach (var op in pendingEventOps)
-                    {
-                        if (op.PendingCount <= 0 || string.IsNullOrEmpty(op.Detail))
-                        {
-                            continue;
-                        }
-
-                        foreach (var serial in missing)
-                        {
-                            if (op.Detail.Contains(serial.ToString("D"), StringComparison.OrdinalIgnoreCase))
-                            {
-                                result.Add(serial);
-                            }
-                        }
-                    }
-                }
-
-                return result;
-            },
+            (serials, ct) => context.GetExistingItemSerialsAsync(serials, ct),
             utcNow: DateTime.UtcNow).ConfigureAwait(false);
     }
 
