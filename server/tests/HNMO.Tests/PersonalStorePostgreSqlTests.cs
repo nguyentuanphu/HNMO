@@ -547,6 +547,7 @@ internal class PersonalStorePostgreSqlTests
             item.Durability = 1;
             item.SetStorePrice(new ShopPrice(1, CoinType: CashShopCoinType.WCoinC));
             Assert.That(await seller.ShopStorage!.AddItemAsync(StoreSlot, item).ConfigureAwait(false), Is.True);
+            seller.SelectedCharacter!.StoreName = "OffTrade Test";
             seller.ShopStorage.StoreOpen = true;
             Assert.That(await seller.SaveProgressAsync().ConfigureAwait(false), Is.True);
 
