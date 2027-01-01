@@ -154,12 +154,12 @@ public sealed class CastleSiegeSkillsOrdinaryMapsTests
     }
 
     [Test]
-    public void PacketF587_BuildsExactSixByteFrame()
+    public void PacketF587_BuildsExactFiveByteC1Frame()
     {
         Assert.Multiple(() =>
         {
-            Assert.That(HnmoCastleSiegeSkillRuleViewPlugIn.BuildFrame(false), Is.EqualTo(new byte[] { 0xC2, 0x00, 0x06, 0xF5, 0x87, 0x00 }));
-            Assert.That(HnmoCastleSiegeSkillRuleViewPlugIn.BuildFrame(true), Is.EqualTo(new byte[] { 0xC2, 0x00, 0x06, 0xF5, 0x87, 0x01 }));
+            Assert.That(HnmoCastleSiegeSkillRuleViewPlugIn.BuildFrame(false), Is.EqualTo(new byte[] { 0xC1, 0x05, 0xF5, 0x87, 0x00 }));
+            Assert.That(HnmoCastleSiegeSkillRuleViewPlugIn.BuildFrame(true), Is.EqualTo(new byte[] { 0xC1, 0x05, 0xF5, 0x87, 0x01 }));
         });
     }
 

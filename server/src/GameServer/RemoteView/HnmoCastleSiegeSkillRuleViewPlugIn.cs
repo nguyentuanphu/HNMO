@@ -31,9 +31,9 @@ public sealed class HnmoCastleSiegeSkillRuleViewPlugIn : IHnmoCastleSiegeSkillRu
     /// <param name="player">The remote player.</param>
     public HnmoCastleSiegeSkillRuleViewPlugIn(RemotePlayer player) => this._player = player;
 
-    /// <summary>Builds the exact 6-byte <c>C2 00 06 F5 87 [0|1]</c> frame.</summary>
+    /// <summary>Builds the exact 5-byte <c>C1 05 F5 87 [0|1]</c> frame (web client reads C1 05 F5 87 x; desktop accepts both).</summary>
     public static byte[] BuildFrame(bool allowedOnOrdinaryMaps)
-        => [0xC2, 0x00, 0x06, 0xF5, SubCode, allowedOnOrdinaryMaps ? (byte)1 : (byte)0];
+        => [0xC1, 0x05, 0xF5, SubCode, allowedOnOrdinaryMaps ? (byte)1 : (byte)0];
 
     /// <inheritdoc />
     public async ValueTask ShowCastleSiegeSkillRuleAsync(bool allowedOnOrdinaryMaps)
