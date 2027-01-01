@@ -9,6 +9,7 @@ using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.Engagement;
 using HNMO.GameServer.Properties;
 using HNMO.Interfaces;
 
@@ -40,6 +41,11 @@ public class HnmoMissionsRequestHandlerPlugIn : ISubPacketHandlerPlugIn
         if (HnmoF5HandlerGuards.GetFeature<MissionsPlugIn>(sender) is { } plugIn)
         {
             await plugIn.SendStateAsync(sender, true).ConfigureAwait(false);
+        }
+
+        if (HnmoF5HandlerGuards.GetFeature<EngagementPlugIn>(sender) is { Configuration.DailyQuestsEnabled: true } engagement)
+        {
+            await engagement.SendMissionWindowAsync(sender, true).ConfigureAwait(false);
         }
     }
 }

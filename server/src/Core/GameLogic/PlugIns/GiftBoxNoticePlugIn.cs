@@ -259,6 +259,12 @@ public class GiftBoxNoticePlugIn : IPlayerStateChangedPlugIn, IPeriodicTaskPlugI
 
         /// <summary>Gets or sets the coin type name.</summary>
         public string CoinType { get; set; } = "GoblinPoints";
+
+        /// <summary>Gets or sets a value indicating whether the reward is bound to the recipient account.</summary>
+        public bool Bound { get; set; }
+
+        /// <summary>Gets or sets an optional idempotent delivery reference preventing duplicate letters.</summary>
+        public string? Reference { get; set; }
     }
 
     private sealed class SessionNoticeState

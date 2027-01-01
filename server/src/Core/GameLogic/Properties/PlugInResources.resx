@@ -3703,6 +3703,12 @@
   <data name="SeasonNineEventsPlugIn_Name" xml:space="preserve">
     <value>Season 9 Events</value>
   </data>
+  <data name="EngagementPlugIn_Description" xml:space="preserve">
+    <value>Host-configured daily quests, free-only milestone pass, and automated weekly rankings with signed policy gating.</value>
+  </data>
+  <data name="EngagementPlugIn_Name" xml:space="preserve">
+    <value>Engagement Suite</value>
+  </data>
   <data name="WerewolfQuarrelNpcPlugIn_Name" xml:space="preserve">
     <value>Werewolf Quarrel</value>
   </data>

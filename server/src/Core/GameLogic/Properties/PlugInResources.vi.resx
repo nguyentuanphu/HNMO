@@ -3702,6 +3702,12 @@
   <data name="SeasonNineEventsPlugIn_Name" xml:space="preserve">
     <value>Sự kiện Season 9</value>
   </data>
+  <data name="EngagementPlugIn_Description" xml:space="preserve">
+    <value>Nhiệm vụ ngày do máy chủ cấu hình, vé mốc miễn phí và bảng xếp hạng tuần tự động có kiểm tra chính sách được ký.</value>
+  </data>
+  <data name="EngagementPlugIn_Name" xml:space="preserve">
+    <value>Hệ thống Nhiệm vụ &amp; Xếp hạng</value>
+  </data>
   <data name="WerewolfQuarrelNpcPlugIn_Name" xml:space="preserve">
     <value>Người sói Quarrel</value>
   </data>
