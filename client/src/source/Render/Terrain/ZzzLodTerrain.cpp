@@ -23,7 +23,10 @@
 #include "Engine/Pathing/ZzzPath.h"
 #include "Render/Textures/ZzzTexture.h"
 #include "Engine/Object/ZzzInfomation.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
+#include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "World/MapInfra/MapOverrideClient.h"
+#include "World/MapInfra/MapOverridePortalFetcher.h"
 #include "Engine/Object/ZzzObject.h"
 #include "Engine/Object/ZzzCharacter.h"
 #include "Engine/Object/ZzzInterface.h"
@@ -280,6 +283,28 @@ int OpenTerrainAttribute(wchar_t* FileName)
         return (-1);
     }
 
+    World::MapInfra::InstallMapOverridePortalFetcher();
+    const auto& s9State = GameLogic::SeasonNine::SeasonNineClientState::Instance();
+    std::string_view mapSeason = "s6";
+    switch (GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm())
+    {
+    case GameLogic::SeasonNine::RealmKey::Classic:
+        mapSeason = "classic";
+        break;
+    case GameLogic::SeasonNine::RealmKey::SeasonNine:
+        mapSeason = "s9";
+        break;
+    case GameLogic::SeasonNine::RealmKey::Arena:
+        mapSeason = "arena";
+        break;
+    case GameLogic::SeasonNine::RealmKey::SeasonSix:
+    default:
+        mapSeason = s9State.IsClassicRealm()
+            ? "classic"
+            : (s9State.IsSeasonNineRealm() ? "s9" : "s6");
+        break;
+    }
+    World::MapInfra::GlobalMapOverrideClient().FetchAndApplyForMap(iMap, mapSeason);
     World::MapInfra::GlobalMapOverrideClient().SnapshotVanillaAndApplyTerrain(
         iMap, std::span<std::uint16_t>(TerrainWall, TERRAIN_SIZE * TERRAIN_SIZE));
 

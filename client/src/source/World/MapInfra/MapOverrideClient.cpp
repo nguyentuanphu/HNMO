@@ -615,6 +615,91 @@ std::vector<ResolvedObjectVisual> MapOverrideClient::GetPlacedObjects(
     return placed;
 }
 
+MapOverrideLoadResult MapOverrideClient::FetchAndApplyForMap(
+    int mapId,
+    std::string_view seasonCode,
+    const std::optional<MapAnnouncement>& announcement)
+{
+    MapOverrideLoadResult out;
+    out.mapId = mapId;
+
+    if (announcement.has_value())
+    {
+        if (!announcement->enabled)
+        {
+            RevertMapToVanilla(mapId);
+            out.revertedToVanilla = true;
+            return out;
+        }
+        if (!ShouldFetchForAnnouncement(*announcement, seasonCode))
+        {
+            out.accepted = HasActiveOverride(mapId);
+            out.revision = announcement->revision;
+            return out;
+        }
+    }
+
+    if (!m_fetcher)
+    {
+        out.errorCode = "no_fetcher";
+        return out;
+    }
+
+    const std::string raw = m_fetcher(mapId, seasonCode);
+    if (raw.empty())
+    {
+        out.errorCode = "fetch_empty";
+        return out;
+    }
+
+    if (raw.size() > kMaxMapOverrideBytes)
+    {
+        RevertMapToVanilla(mapId);
+        out.revertedToVanilla = true;
+        out.errorCode = "payload_too_large";
+        return out;
+    }
+
+    const json probe = json::parse(raw.begin(), raw.end(), nullptr, false);
+    if (probe.is_discarded() || !probe.is_object())
+    {
+        RevertMapToVanilla(mapId);
+        out.revertedToVanilla = true;
+        out.errorCode = "invalid_json";
+        return out;
+    }
+
+    const bool isEnabled = !probe.contains("enabled") || !probe["enabled"].is_boolean() || probe["enabled"].get<bool>();
+    const bool isVanilla = probe.contains("isVanilla") && probe["isVanilla"].is_boolean() && probe["isVanilla"].get<bool>();
+    if (!isEnabled || isVanilla)
+    {
+        RevertMapToVanilla(mapId);
+        out.revertedToVanilla = true;
+        out.errorCode = "feature_disabled";
+        return out;
+    }
+
+    MapAnnouncement effective;
+    if (announcement.has_value())
+    {
+        effective = *announcement;
+    }
+    else
+    {
+        effective.mapId = mapId;
+        effective.revision = probe.contains("revision") && probe["revision"].is_number_integer()
+            ? probe["revision"].get<int>()
+            : 1;
+        effective.expectedSha256 = probe.contains("sha256") && probe["sha256"].is_string()
+            ? probe["sha256"].get<std::string>()
+            : ComputeLowerHexSha256(raw);
+        effective.byteSize = raw.size();
+        effective.enabled = true;
+    }
+
+    return LoadVerifiedOverrideJson(raw, effective, seasonCode, {}, announcement.has_value());
+}
+
 void MapOverrideClient::FormatWorldObjectRef(int index, char* buffer, std::size_t bufferSize) noexcept
 {
     if (buffer == nullptr || bufferSize == 0)

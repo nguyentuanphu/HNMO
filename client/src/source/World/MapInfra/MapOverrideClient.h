@@ -6,6 +6,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -116,6 +117,16 @@ struct ResolvedObjectVisual
 class MapOverrideClient
 {
 public:
+    /// Injectable HTTP fetcher returning raw map-override.json body (empty on error/timeout).
+    using OverrideFetchFn = std::function<std::string(int mapId, std::string_view seasonCode)>;
+    void SetOverrideFetcher(OverrideFetchFn fetcher) { m_fetcher = std::move(fetcher); }
+
+    /// Fetches, verifies, and applies map-override.json for a map (no polling; reverts on enabled:false).
+    MapOverrideLoadResult FetchAndApplyForMap(
+        int mapId,
+        std::string_view seasonCode,
+        const std::optional<MapAnnouncement>& announcement = std::nullopt);
+
     /// Returns true only when an EnterMap / Hot-Reload announcement should trigger a single fetch (no polling).
     [[nodiscard]] bool ShouldFetchForAnnouncement(
         const MapAnnouncement& announcement,
@@ -165,6 +176,7 @@ public:
 
 private:
     std::vector<VerifiedMapOverride> m_activeOverrides;
+    OverrideFetchFn m_fetcher;
     mutable int m_snapshotMapId = -1;
     mutable std::vector<std::uint16_t> m_vanillaSnapshot;
 };
