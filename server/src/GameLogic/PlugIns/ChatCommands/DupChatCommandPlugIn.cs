@@ -53,7 +53,7 @@ public class DupChatCommandPlugIn : ChatCommandPlugInBase<DupChatCommandArgs>
         }
 
         var count = arguments.Count <= 0 ? 1 : arguments.Count;
-        var gmActor = gameMaster.Account?.LoginName ?? gameMaster.SelectedCharacter?.Name ?? "gm";
+        var gmActor = FunLuckyModeService.ResolveAccountCapKey(gameMaster);
         var result = FunLuckyModeService.Default.TryGmDup(
             seasonKey,
             policy,
@@ -61,7 +61,8 @@ public class DupChatCommandPlugIn : ChatCommandPlugInBase<DupChatCommandArgs>
             isAuthorized,
             gmActor,
             sourceItem,
-            count);
+            count,
+            reserveCap: false);
 
         if (!result.Succeeded || result.ClonedItems.Count == 0)
         {
@@ -70,23 +71,16 @@ public class DupChatCommandPlugIn : ChatCommandPlugInBase<DupChatCommandArgs>
             return;
         }
 
-        var grantedCount = 0;
         foreach (var clone in result.ClonedItems)
         {
             if (await FunLuckyModeService.TryAddFunCloneToInventoryAndSaveAsync(gameMaster, clone).ConfigureAwait(false))
             {
-                grantedCount++;
+                FunLuckyModeService.Default.CommitGmDupCount(gmActor, 1);
             }
             else
             {
                 break;
             }
-        }
-
-        var ungranted = result.ClonedItems.Count - grantedCount;
-        if (ungranted > 0)
-        {
-            FunLuckyModeService.Default.RollbackGmDupCount(gmActor, ungranted);
         }
     }
 

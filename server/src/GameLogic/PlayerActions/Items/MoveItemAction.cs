@@ -161,7 +161,7 @@ public class MoveItemAction
             if (FunMode.FunLuckyModeService.IsEnabled(seasonKey, policy, funCfg)
                 && funCfg.NostalgicVaultChaosRitualEnabled)
             {
-                var playerKey = player.SelectedCharacter?.Name ?? player.Account?.LoginName ?? string.Empty;
+                var playerKey = FunMode.FunLuckyModeService.ResolveAccountCapKey(player);
                 var source = toStorage == Storages.Vault
                     ? FunMode.VaultOrChaosRitualSource.Vault
                     : FunMode.VaultOrChaosRitualSource.ChaosMachine;
@@ -224,7 +224,7 @@ public class MoveItemAction
         return toStorage switch
         {
             Storages.Trade when !definition.IsTradable || item.IsBoundToOwner() => nameof(PlayerMessage.ItemCannotBeTraded),
-            Storages.Vault when !definition.IsStorable => nameof(PlayerMessage.ItemCannotBeStored),
+            Storages.Vault when !definition.IsStorable || FunMode.FunCloneTag.IsFunClone(item) => nameof(PlayerMessage.ItemCannotBeStored),
             Storages.PersonalStore when !definition.IsPersonalStoreSellable || item.IsBoundToOwner() => nameof(PlayerMessage.ItemCannotBeSoldInPersonalStore),
             _ => null,
         };

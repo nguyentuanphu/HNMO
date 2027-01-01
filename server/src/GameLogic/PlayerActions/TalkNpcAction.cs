@@ -201,16 +201,16 @@ public class TalkNpcAction
             return;
         }
 
-        var playerKey = player.SelectedCharacter?.Name ?? player.Account?.LoginName ?? string.Empty;
-        var result = FunMode.FunLuckyModeService.Default.CompleteVaultChaosRitual(seasonKey, policy, funCfg, playerKey, source);
+        var playerKey = FunMode.FunLuckyModeService.ResolveAccountCapKey(player);
+        var result = FunMode.FunLuckyModeService.Default.CompleteVaultChaosRitual(seasonKey, policy, funCfg, playerKey, source, reserveCap: false);
         if (!result.Triggered || result.ClonedItem is not { } clone)
         {
             return;
         }
 
-        if (!await FunMode.FunLuckyModeService.TryAddFunCloneToInventoryAndSaveAsync(player, clone).ConfigureAwait(false))
+        if (await FunMode.FunLuckyModeService.TryAddFunCloneToInventoryAndSaveAsync(player, clone).ConfigureAwait(false))
         {
-            FunMode.FunLuckyModeService.Default.RollbackRitualCount(playerKey);
+            FunMode.FunLuckyModeService.Default.CommitRitualCount(playerKey);
         }
     }
 

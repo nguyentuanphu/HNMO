@@ -279,7 +279,7 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
                         FunMode.LuckyDoubleTrigger.ChaosMixSuccess,
                         item,
                         Rand.NextInt(0, 100),
-                        player.SelectedCharacter?.Name ?? "system");
+                        FunMode.FunLuckyModeService.ResolveAccountCapKey(player));
                     if (luckyResult.Triggered && luckyResult.ClonedItem is { } bonusItem)
                     {
                         await FunMode.FunLuckyModeService.TryAddFunCloneToInventoryAndSaveAsync(player, bonusItem).ConfigureAwait(false);

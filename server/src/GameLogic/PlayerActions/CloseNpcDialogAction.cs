@@ -29,7 +29,7 @@ public class CloseNpcDialogAction
             player.Logger.LogDebug($"Player {player.SelectedCharacter?.Name} closes NPC {player.OpenedNpc}");
             if (npc.Definition.NpcWindow is NpcWindow.VaultStorage or NpcWindow.ChaosMachine)
             {
-                var playerKey = player.SelectedCharacter?.Name ?? player.Account?.LoginName ?? string.Empty;
+                var playerKey = FunMode.FunLuckyModeService.ResolveAccountCapKey(player);
                 FunMode.FunLuckyModeService.Default.CloseOrCancelVaultChaosRitual(playerKey);
             }
 

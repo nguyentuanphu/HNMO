@@ -15,7 +15,9 @@ using HNMO.GameLogic;
 using HNMO.GameLogic.FunMode;
 using HNMO.Integrity;
 using HNMO.Interfaces;
+using HNMO.Persistence;
 using HNMO.Security.Core;
+using Moq;
 using NUnit.Framework;
 using BasicModel = HNMO.Persistence.BasicModel;
 
@@ -160,7 +162,7 @@ public sealed class FunModeConnectTests
         var savedOk = await FunLuckyModeService.TryAddFunCloneToInventoryAndSaveAsync(
             player,
             dup2.ClonedItems[0],
-            saveOverride: () => ValueTask.FromResult(false)).ConfigureAwait(false);
+            saveOverride: () => throw new PersistenceConflictException(new InvalidOperationException("conflict"))).ConfigureAwait(false);
         Assert.That(savedOk, Is.False);
         Assert.That(player.Inventory!.Items.Any(FunCloneTag.IsFunClone), Is.False);
 
@@ -226,5 +228,91 @@ public sealed class FunModeConnectTests
         Assert.That(exported.Exported, Is.True);
         Assert.That(exported.PassportJson, Does.Contain("\"itemIndex\":0"));
         Assert.That(exported.PassportJson, Does.Not.Contain("\"itemIndex\":1"));
+    }
+
+    /// <summary>AQ-1/2/3/4/5: BackupInventory check, DisconnectWithoutSave on unknown save, account-ID cap key, post-save cap write, and unbound-copy trade/shop/market/vault refusal.</summary>
+    [Test]
+    public async Task AqFaults_BackupInventory_DisconnectWithoutSave_AccountCapKey_PostSaveWrite_AndUnboundRefusalAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        player.SelectedCharacter!.Name = "CharOne";
+        var accountId = Guid.NewGuid();
+        typeof(Player).GetProperty(nameof(Player.Account))!.SetValue(player, new BasicModel.Account { Id = accountId, LoginName = "acct1" });
+        Assert.That(FunLuckyModeService.ResolveAccountCapKey(player), Is.EqualTo($"acc:{accountId:N}"));
+
+        // AQ-3: Changing character name keeps the same account cap key.
+        player.SelectedCharacter.Name = "CharTwo";
+        Assert.That(FunLuckyModeService.ResolveAccountCapKey(player), Is.EqualTo($"acc:{accountId:N}"));
+
+        // AQ-5: Even if bindToAccount = false, [Fun/Clone] stays marked and IsBoundToOwner() is true; Vault/Trade/PersonalStore refuse it.
+        var now = new DateTimeOffset(2026, 12, 31, 12, 0, 0, TimeSpan.Zero);
+        var unboundClone = new BasicModel.Item
+        {
+            Serial = Guid.NewGuid(),
+            Definition = new BasicModel.ItemDefinition { Group = 0, Number = 0, Width = 1, Height = 2, IsTradable = true, IsStorable = true, IsPersonalStoreSellable = true },
+            ItemSlot = 12,
+        };
+        FunCloneTag.Register(unboundClone.Serial!.Value, bindToAccount: false, "GmDup", "gm1", "test", now);
+        Assert.Multiple(() =>
+        {
+            Assert.That(FunCloneTag.IsFunClone(unboundClone), Is.True);
+            Assert.That(unboundClone.IsBoundToOwner(), Is.True);
+        });
+
+        await player.Inventory!.AddItemAsync(12, unboundClone).ConfigureAwait(false);
+        var moveAction = new HNMO.GameLogic.PlayerActions.Items.MoveItemAction();
+        await moveAction.MoveItemAsync(player, 12, Storages.Inventory, 0, Storages.Vault).ConfigureAwait(false);
+        Assert.That(player.Inventory.GetItem(12), Is.SameAs(unboundClone), "Vault must refuse [Fun/Clone] even when BindFunClonesToAccount=false");
+
+        // AQ-4: reserveCap=false does not write daily cap file until CommitGmDupCount.
+        var svc = new FunLuckyModeService(dailyCapFilePath: this._dailyCapPath, utcNow: () => now);
+        var policy = new EffectiveFeaturePolicyState(
+            FeaturePolicyStatus.Valid,
+            IsVerified: true,
+            EnforceFeatureGates: false,
+            GlobalDisable: [],
+            EnabledFeatures: [FunLuckyModeService.HubSwitchKey],
+            DisabledFeatures: [],
+            Revision: 1,
+            IssuedAt: now.AddMinutes(-5),
+            ExpiresAt: now.AddDays(1),
+            Message: "ok");
+        var cfg = new FunLuckyModeConfig { Enabled = true, GmCloneCommandEnabled = true, MaxDailyGmClones = 1, BindFunClonesToAccount = false };
+        var dupRes = svc.TryGmDup("s6", policy, cfg, true, FunLuckyModeService.ResolveAccountCapKey(player), unboundClone, 1, reserveCap: false);
+        Assert.That(dupRes.Succeeded, Is.True);
+        Assert.That(File.Exists(this._dailyCapPath), Is.False, "Daily cap must not be written before item is saved.");
+
+        svc.CommitGmDupCount(FunLuckyModeService.ResolveAccountCapKey(player), 1);
+        Assert.That(File.Exists(this._dailyCapPath), Is.True);
+
+        // AQ-1: BackupInventory non-null refuses copy without adding or saving.
+        player.BackupInventory = new BackupItemStorage(player.Inventory.ItemStorage);
+        var saveCalled = false;
+        var blockedByBackup = await FunLuckyModeService.TryAddFunCloneToInventoryAndSaveAsync(
+            player,
+            dupRes.ClonedItems[0],
+            saveOverride: () =>
+            {
+                saveCalled = true;
+                return ValueTask.FromResult(true);
+            }).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(blockedByBackup, Is.False);
+            Assert.That(saveCalled, Is.False);
+        });
+        player.BackupInventory = null;
+
+        // AQ-2: Unknown save (false) calls DisconnectWithoutSave instead of removing the item in memory.
+        var okSaveFalse = await FunLuckyModeService.TryAddFunCloneToInventoryAndSaveAsync(
+            player,
+            dupRes.ClonedItems[0],
+            saveOverride: () => ValueTask.FromResult(false)).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(okSaveFalse, Is.False);
+            Assert.That(player.SavesDisabled, Is.True);
+            Assert.That(player.DisconnectWithoutSaveTask, Is.Not.Null);
+        });
     }
 }
