@@ -37,7 +37,7 @@
             {
                 <div class="mb-3">
                     <label class="form-label" for="shared-reason">@Resources.SharedAccountReason</label>
-                    <input class="form-control" id="shared-reason" maxlength="1000" @bind="this._reason" />
+                    <input class="form-control" id="shared-reason" maxlength="1000" @bind="this._reason" @bind:event="oninput" />
                 </div>
             }
 
@@ -58,7 +58,7 @@
                     </div>
                     <div class="col-sm-4">
                         <label class="form-label" for="shared-password">@Resources.SharedAccountNewPassword</label>
-                        <input class="form-control" type="password" autocomplete="new-password" id="shared-password" maxlength="20" @bind="this._password" />
+                        <input class="form-control" type="password" autocomplete="new-password" id="shared-password" maxlength="20" @bind="this._password" @bind:event="oninput" />
                     </div>
                     <div class="col-auto">
                         <button type="button" class="btn btn-primary" id="shared-password-save" title="@Resources.PageHelpHintSave" @onclick="this.SavePasswordAsync">@Resources.SharedAccountSetPassword</button>
@@ -68,11 +68,11 @@
             <div class="row g-2 align-items-end">
                 <div class="col-sm-4">
                     <label class="form-label" for="shared-email">@Caption(nameof(Account.EMail))</label>
-                    <input class="form-control" type="email" id="shared-email" @bind="this._email" />
+                    <input class="form-control" type="email" id="shared-email" @bind="this._email" @bind:event="oninput" />
                 </div>
                 <div class="col-sm-2">
                     <label class="form-label" for="shared-language">@Caption(nameof(Account.LanguageIsoCode))</label>
-                    <input class="form-control" id="shared-language" maxlength="3" @bind="this._accountLanguage" />
+                    <input class="form-control" id="shared-language" maxlength="3" @bind="this._accountLanguage" @bind:event="oninput" />
                 </div>
                 <div class="col-sm-3">
                     <label class="form-label" for="shared-chat-ban">@Resources.SharedAccountChatBanUtc</label>
@@ -82,7 +82,7 @@
                 {
                     <div class="col-sm-3">
                         <label class="form-label" for="shared-security-code">@Resources.SharedAccountNewSecurityCode</label>
-                        <input class="form-control" type="password" autocomplete="new-password" id="shared-security-code" maxlength="10" @bind="this._securityCode" />
+                        <input class="form-control" type="password" autocomplete="new-password" id="shared-security-code" maxlength="10" @bind="this._securityCode" @bind:event="oninput" />
                     </div>
                     <div class="col-auto">
                         <button type="button" class="btn btn-primary" id="shared-details-save" title="@Resources.PageHelpHintSave" @onclick="this.SaveDetailsAsync">@Resources.SharedAccountSaveDetails</button>
@@ -116,6 +116,16 @@
     /// <summary>Gets or sets the callback after a change, which reads the shared account again.</summary>
     [Parameter]
     public EventCallback OnChanged { get; set; }
+
+    /// <summary>Gets a value indicating whether any input in this card has unsaved changes.</summary>
+    public bool HasUnsavedChanges
+        => this._state != this.Value.State
+           || this._email != this.Value.EMail
+           || this._accountLanguage != (this.Value.LanguageIsoCode ?? string.Empty)
+           || this._chatBanUntil != this.Value.ChatBanUntil
+           || !string.IsNullOrEmpty(this._password)
+           || !string.IsNullOrEmpty(this._securityCode)
+           || !string.IsNullOrEmpty(this._reason);
 
     [Inject]
     private IServiceProvider Services { get; set; } = null!;
