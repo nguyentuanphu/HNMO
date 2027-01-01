@@ -359,16 +359,23 @@ public sealed class CustomModulesPackStore
         {
             localResult = this.LoadSavedForSeason(saveDir, realmKey, seasonCode, overrideTrustedKeys, nowUtc, overridePolicySwitches);
         }
-        var hubUri = hubBaseUrl ?? (Uri.TryCreate(DeveloperHub.Url, UriKind.Absolute, out var configured) ? configured : null);
-        if (hubUri is null)
-        {
-            return localResult;
-        }
 
         var context = BuildContextFromPolicy(realmKey, seasonCode, overrideTrustedKeys, nowUtc, overridePolicySwitches);
         if (string.IsNullOrWhiteSpace(context.HostId)
             || !context.VerifiedPolicySwitches.TryGetValue(FeatureSwitch, out var enabled)
             || !enabled)
+        {
+            var disabled = SignedPackVerificationResult<SignedCustomPackPayload>.Fail(
+                SignedEnvelopeStatus.FeatureDisabled,
+                "CUSTOM_MODULES_DISABLED",
+                "Custom Modules are disabled by Hub policy.",
+                "Module Tùy chỉnh đang tắt theo cấu hình Hub.");
+            this.ApplyResult(context.RealmKey, disabled, preserveGoodCopyOnFailure: false);
+            return localResult ?? disabled;
+        }
+
+        var hubUri = hubBaseUrl ?? (Uri.TryCreate(DeveloperHub.Url, UriKind.Absolute, out var configured) ? configured : null);
+        if (hubUri is null)
         {
             return localResult;
         }

@@ -256,6 +256,80 @@ public sealed class CustomModulesHourlyRefreshTests
         }
     }
 
+    /// <summary>
+    /// Verifies that when the Hub switches the feature off, the next hourly tick clears the active pack.
+    /// </summary>
+    [Test]
+    public async Task FeatureSwitchedOff_ClearsActivePackOnNextHourlyTickAsync()
+    {
+        var (pubPem, privKey) = GenerateKeyPair();
+        var kid = Ed25519Verifier.ComputeKeyId(pubPem)!;
+        var now = DateTimeOffset.UtcNow;
+        var hostId = DeveloperHub.MachineId;
+        var onSwitches = new Dictionary<string, bool>(StringComparer.Ordinal)
+        {
+            ["hub-brain:custom-modules"] = true,
+            ["custom:titles-and-crest-glow"] = true,
+        };
+        var offSwitches = new Dictionary<string, bool>(StringComparer.Ordinal)
+        {
+            ["hub-brain:custom-modules"] = false,
+            ["custom:titles-and-crest-glow"] = false,
+        };
+
+        var store = new CustomModulesPackStore();
+        using var http = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(SignCustomPack(privKey, kid, hostId, "s9", revision: 1, now.AddMinutes(-5), now.AddHours(4), titles: true), Encoding.UTF8, "application/json"),
+        }));
+
+        var servers = new Mock<IServerProvider>();
+        servers.SetupGet(s => s.Servers).Returns([]);
+        var licences = new Mock<IHostLicenseProvider>();
+        var service = new DeveloperHubWeeklyService(servers.Object, licences.Object, NullLogger<DeveloperHubWeeklyService>.Instance, isPrimaryHub: () => false);
+
+        await service.RunHourlyTickAsync(store, http, [pubPem], now, onSwitches, "s9").ConfigureAwait(false);
+        Assert.That(store.GetActivePack("s9", now), Is.Not.Null);
+
+        await service.RunHourlyTickAsync(store, http, [pubPem], now, offSwitches, "s9").ConfigureAwait(false);
+        Assert.That(store.GetActivePack("s9", now), Is.Null);
+    }
+
+    /// <summary>
+    /// Verifies that when the host is unlinked (empty <c>HostId</c>), the next hourly tick clears the active pack.
+    /// </summary>
+    [Test]
+    public async Task HostUnlinked_ClearsActivePackOnNextHourlyTickAsync()
+    {
+        var (pubPem, privKey) = GenerateKeyPair();
+        var kid = Ed25519Verifier.ComputeKeyId(pubPem)!;
+        var now = DateTimeOffset.UtcNow;
+        var hostId = DeveloperHub.MachineId;
+        var onSwitches = new Dictionary<string, bool>(StringComparer.Ordinal)
+        {
+            ["hub-brain:custom-modules"] = true,
+            ["custom:titles-and-crest-glow"] = true,
+        };
+
+        var store = new CustomModulesPackStore();
+        using var http = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(SignCustomPack(privKey, kid, hostId, "s9", revision: 1, now.AddMinutes(-5), now.AddHours(4), titles: true), Encoding.UTF8, "application/json"),
+        }));
+
+        var servers = new Mock<IServerProvider>();
+        servers.SetupGet(s => s.Servers).Returns([]);
+        var licences = new Mock<IHostLicenseProvider>();
+        var service = new DeveloperHubWeeklyService(servers.Object, licences.Object, NullLogger<DeveloperHubWeeklyService>.Instance, isPrimaryHub: () => false);
+
+        await service.RunHourlyTickAsync(store, http, [pubPem], now, onSwitches, "s9").ConfigureAwait(false);
+        Assert.That(store.GetActivePack("s9", now), Is.Not.Null);
+
+        DeveloperHub.MachineId = string.Empty;
+        await service.RunHourlyTickAsync(store, http, [pubPem], now, onSwitches, "s9").ConfigureAwait(false);
+        Assert.That(store.GetActivePack("s9", now), Is.Null);
+    }
+
     private static string SignCustomPack(
         Ed25519PrivateKeyParameters privKey,
         string kid,
