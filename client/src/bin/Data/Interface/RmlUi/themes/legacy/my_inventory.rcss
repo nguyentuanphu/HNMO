@@ -61,7 +61,7 @@
 #title {
 	position: absolute;
 	left: 24px;
-	top: 11px;
+	top: 10px;
 	width: 142px;
 	height: 18px;
 	cursor: move;
@@ -73,7 +73,7 @@
 	overflow: hidden;
 	text-align: center;
 	transform-origin: center top;
-	font-size: calc(15.5px * var(--root-scale));
+	font-size: calc(13.5px * var(--root-scale));
 	color: #ffffff;
 	font-weight: bold;
 	font-effect: outline(1px #000000);
@@ -84,7 +84,7 @@
 .option-labels {
 	position: absolute;
 	left: calc(95px - 78px * var(--root-scale, 1));
-	top: 29px;
+	top: 31px;
 	z-index: 4;
 	width: calc(156px * var(--root-scale, 1));
 	--fit-w: 156px;
