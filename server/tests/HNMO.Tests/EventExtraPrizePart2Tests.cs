@@ -1267,6 +1267,170 @@ public sealed class EventExtraPrizePart2Tests
                     || row.Kind == EventExtraPrizeService.WaitingRewardKind + "-delivery"))
             .ToList();
     }
+
+    /// <summary>Verifies default Cherry Blossom and Lucky Coin configurations grant no extra prize.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task CherryBlossomAndLuckyCoin_DefaultGivesNoExtraPrizeAsync(bool isCherryBlossom)
+    {
+        var (gameContext, bless) = CreateGameWithBless();
+        var branchDef = new BasicModel.ItemDefinition { Group = 14, Number = (short)(isCherryBlossom ? 90 : 100), Name = "Token", Width = 1, Height = 1, Durability = 255, IsActive = true };
+        gameContext.Configuration.Items.Add(branchDef);
+
+        var cfg = new S6EventsConfiguration
+        {
+            Enabled = true,
+            CherryBlossomEnabled = true,
+            LuckyCoinEnabled = true,
+            CherryBlossomTiers =
+            [
+                new S6ExchangeTier
+                {
+                    RequiredCount = 10,
+                    Rewards = [new S6ExchangeRewardEntry { Weight = 100, NameEn = "Bless", NameVi = "Bless", ItemGroup = 14, ItemNumber = 13, ItemCount = 1 }],
+                },
+            ],
+            LuckyCoinTiers =
+            [
+                new S6ExchangeTier
+                {
+                    RequiredCount = 10,
+                    Rewards = [new S6ExchangeRewardEntry { Weight = 100, NameEn = "Bless", NameVi = "Bless", ItemGroup = 14, ItemNumber = 13, ItemCount = 1 }],
+                },
+            ],
+            FileName = Path.Combine(Path.GetTempPath(), $"hnmo-ep2-exdef-{Guid.NewGuid():N}.json"),
+        };
+        try
+        {
+            gameContext.PlugInManager.RegisterPlugIn<IPeriodicTaskPlugIn, S6EventsPlugIn>();
+            gameContext.PlugInManager.ActivatePlugIn<S6EventsPlugIn>();
+            var plugIn = S6EventsPlugIn.Get(gameContext)!;
+            plugIn.Configuration = cfg;
+
+            var player = await CreateAccountPlayerAsync(gameContext, "ex-def", "ExDef").ConfigureAwait(false);
+            var token = player.PersistenceContext.CreateNew<Item>();
+            token.Definition = branchDef;
+            token.Durability = 10;
+            Assert.That(await player.Inventory!.AddItemAsync(12, token).ConfigureAwait(false), Is.True);
+
+            await plugIn.HandleExchangeCommandAsync(player, isCherryBlossom, 10).ConfigureAwait(false);
+
+            Assert.That(player.Money, Is.Zero);
+            Assert.That(player.Inventory.Items.Count(i => i.Definition == bless), Is.EqualTo(1));
+            Assert.That(await AllLedgerRowsAsync(player).ConfigureAwait(false), Is.Empty);
+        }
+        finally
+        {
+            if (File.Exists(cfg.FileName))
+            {
+                File.Delete(cfg.FileName);
+            }
+        }
+    }
+
+    /// <summary>Verifies Cherry Blossom and Lucky Coin extra prizes are granted once, queued when bag is full, and idempotent on repeated request.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task CherryBlossomAndLuckyCoin_ExtraPrizeGrantedOnce_FullBagQueues_AndRepeatedRequestIsIdempotentAsync(bool isCherryBlossom)
+    {
+        var (gameContext, bless) = CreateGameWithBless();
+        var tokenDef = new BasicModel.ItemDefinition { Group = 14, Number = (short)(isCherryBlossom ? 90 : 100), Name = "Token", Width = 1, Height = 1, Durability = 255, IsActive = true };
+        var fillerDef = new BasicModel.ItemDefinition { Group = 14, Number = 15, Name = "ZenCoin", Width = 1, Height = 1, Durability = 1, IsActive = true };
+        gameContext.Configuration.Items.Add(tokenDef);
+        gameContext.Configuration.Items.Add(fillerDef);
+
+        var prize = new ExtraEventPrize
+        {
+            Enabled = true,
+            Zen = 12_345,
+            Items = [new ExtraEventPrizeItem { Group = 14, Number = 13, Level = 0, Count = 1, ChancePercent = 100 }],
+        };
+        var cfg = new S6EventsConfiguration
+        {
+            Enabled = true,
+            CherryBlossomEnabled = true,
+            LuckyCoinEnabled = true,
+            CherryBlossomExtraPrize = isCherryBlossom ? prize : new(),
+            LuckyCoinExtraPrize = isCherryBlossom ? new() : prize,
+            CherryBlossomTiers =
+            [
+                new S6ExchangeTier
+                {
+                    RequiredCount = 10,
+                    Rewards = [new S6ExchangeRewardEntry { Weight = 100, NameEn = "1k Zen", NameVi = "1k Zen", Zen = 1_000 }],
+                },
+            ],
+            LuckyCoinTiers =
+            [
+                new S6ExchangeTier
+                {
+                    RequiredCount = 10,
+                    Rewards = [new S6ExchangeRewardEntry { Weight = 100, NameEn = "1k Zen", NameVi = "1k Zen", Zen = 1_000 }],
+                },
+            ],
+            FileName = Path.Combine(Path.GetTempPath(), $"hnmo-ep2-exok-{Guid.NewGuid():N}.json"),
+        };
+        try
+        {
+            gameContext.PlugInManager.RegisterPlugIn<IPeriodicTaskPlugIn, S6EventsPlugIn>();
+            gameContext.PlugInManager.ActivatePlugIn<S6EventsPlugIn>();
+            var plugIn = S6EventsPlugIn.Get(gameContext)!;
+            plugIn.Configuration = cfg;
+
+            // 1. Normal exchange: extra prize (Zen + Bless) is granted once.
+            var player = await CreateAccountPlayerAsync(gameContext, "ex-ok", "ExOk").ConfigureAwait(false);
+            var token = player.PersistenceContext.CreateNew<Item>();
+            token.Definition = tokenDef;
+            token.Durability = 10;
+            Assert.That(await player.Inventory!.AddItemAsync(12, token).ConfigureAwait(false), Is.True);
+
+            await plugIn.HandleExchangeCommandAsync(player, isCherryBlossom, 10).ConfigureAwait(false);
+            Assert.That(player.Money, Is.EqualTo(1_000 + 12_345));
+            Assert.That(player.Inventory.Items.Count(i => i.Definition == bless), Is.EqualTo(1));
+
+            // 2. Full bag: exchange succeeds, extra prize is queued in EventRewardLedger and delivers once space opens.
+            var fullPlayer = await CreateAccountPlayerAsync(gameContext, "ex-full", "ExFull").ConfigureAwait(false);
+            var fullToken = fullPlayer.PersistenceContext.CreateNew<Item>();
+            fullToken.Definition = tokenDef;
+            fullToken.Durability = 11;
+            Assert.That(await fullPlayer.Inventory!.AddItemAsync(12, fullToken).ConfigureAwait(false), Is.True);
+            for (byte slot = 13; slot < 76; slot++)
+            {
+                var filler = fullPlayer.PersistenceContext.CreateNew<Item>();
+                filler.Definition = fillerDef;
+                await fullPlayer.Inventory.AddItemAsync(slot, filler).ConfigureAwait(false);
+            }
+
+            await plugIn.HandleExchangeCommandAsync(fullPlayer, isCherryBlossom, 10).ConfigureAwait(false);
+            Assert.That(fullPlayer.Inventory.Items.Count(i => i.Definition == bless), Is.Zero);
+            var pending = await AllLedgerRowsAsync(fullPlayer).ConfigureAwait(false);
+            Assert.That(pending.Any(r => r.Kind == EventExtraPrizeService.WaitingRewardKind && r.PendingCount > 0), Is.True);
+
+            // Free slot 13 and deliver waiting extra prize.
+            var toRemove = fullPlayer.Inventory.GetItem(13)!;
+            await fullPlayer.Inventory.RemoveItemAsync(toRemove).ConfigureAwait(false);
+            await EventExtraPrizeService.DeliverWaitingAsync(fullPlayer, announce: false).ConfigureAwait(false);
+            Assert.That(fullPlayer.Inventory.Items.Count(i => i.Definition == bless), Is.EqualTo(1));
+            Assert.That(fullPlayer.Money, Is.EqualTo(1_000 + 12_345));
+
+            // 3. Repeated request with the same exchange reference must not grant twice.
+            await fullPlayer.Inventory.RemoveItemAsync(fullPlayer.Inventory.GetItem(14)!).ConfigureAwait(false);
+            var repeatRef = "repeat-ref-1";
+            await S6EventsPlugIn.GrantExchangeExtraPrizeAsync(fullPlayer, cfg, isCherryBlossom, repeatRef).ConfigureAwait(false);
+            await S6EventsPlugIn.GrantExchangeExtraPrizeAsync(fullPlayer, cfg, isCherryBlossom, repeatRef).ConfigureAwait(false);
+            Assert.That(fullPlayer.Inventory.Items.Count(i => i.Definition == bless), Is.EqualTo(2));
+            Assert.That(fullPlayer.Money, Is.EqualTo(1_000 + 12_345 + 12_345));
+        }
+        finally
+        {
+            if (File.Exists(cfg.FileName))
+            {
+                File.Delete(cfg.FileName);
+            }
+        }
+    }
 }
 
 internal static class FindTheGmInvasionTestExtensions

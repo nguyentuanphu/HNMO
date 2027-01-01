@@ -99,7 +99,7 @@ else
             </EventCard>
         }
 
-        @if (this.Shows(this._blossom, GamePictureKind.Item, 14, 90))
+        @if (!EventScheduleBook.HideSeasonSixOnlyExchanges && this.Shows(this._blossom, GamePictureKind.Item, 14, 90))
         {
             <EventCard Id="s6-blossom" InitiallyExpanded="false" Title="@L("Cherry Blossom Exchange", "Đổi Hoa Đào")" About="@L("Players trade collected branches for rewards, at the NPC or with /blossom.", "Người chơi đổi cành đào lấy quà, tại NPC hoặc bằng /blossom.")"
                        @bind-IsOn="this._blossom.IsOn" Summary="@this.ExchangeSummary(this._configuration.CherryBlossomNpcNumber, this._configuration.CherryBlossomItemGroup, this._configuration.CherryBlossomItemNumber, this._configuration.CherryBlossomTiers, "/blossom")">
@@ -108,13 +108,19 @@ else
                     <div class="event-fields">
                         <div class="event-fields__wide"><LookupNumberField Kind="GamePictureKind.Npc" Label="@L("At this NPC", "Tại NPC này")" PictureSize="64" Number="this._configuration.CherryBlossomNpcNumber" NumberChanged="number => this._configuration.CherryBlossomNpcNumber = (short)number" /></div>
                         <div class="event-fields__wide"><LookupNumberField Kind="GamePictureKind.Item" Label="@L("Players bring", "Người chơi mang đến")" PictureSize="64" @bind-Group="this._configuration.CherryBlossomItemGroup" Number="this._configuration.CherryBlossomItemNumber" NumberChanged="number => this._configuration.CherryBlossomItemNumber = (short)number" /></div>
+                        @if (!EventScheduleBook.HideExtraPrizes)
+                        {
+                            <div class="event-fields__all">
+                                <ExtraPrizeField Id="s6-blossom-extra-prize" Prize="this._configuration.CherryBlossomExtraPrize" HasWinnerChoice="false" FixedRecipient="ExtraPrizeFixedRecipient.AllFinishers" Game="this._game" Changed="this.StateHasChanged" />
+                            </div>
+                        }
                     </div>
                     @this.Tiers(this._configuration.CherryBlossomTiers)
                 </ChildContent>
             </EventCard>
         }
 
-        @if (this.Shows(this._luckyCoin, GamePictureKind.Item, 14, 100))
+        @if (!EventScheduleBook.HideSeasonSixOnlyExchanges && this.Shows(this._luckyCoin, GamePictureKind.Item, 14, 100))
         {
             <EventCard Id="s6-luckycoin" InitiallyExpanded="false" Title="@L("Lucky Coin Exchange", "Đổi Xu May Mắn")" About="@L("Players trade Lucky Coins for rewards, at the NPC or with /luckycoin.", "Người chơi đổi Xu May Mắn lấy quà, tại NPC hoặc bằng /luckycoin.")"
                        @bind-IsOn="this._luckyCoin.IsOn" Summary="@this.ExchangeSummary(this._configuration.LuckyCoinNpcNumber, this._configuration.LuckyCoinItemGroup, this._configuration.LuckyCoinItemNumber, this._configuration.LuckyCoinTiers, "/luckycoin")">
@@ -124,6 +130,12 @@ else
                         <div class="event-fields__wide"><LookupNumberField Kind="GamePictureKind.Npc" Label="@L("At this NPC", "Tại NPC này")" PictureSize="64" Number="this._configuration.LuckyCoinNpcNumber" NumberChanged="number => this._configuration.LuckyCoinNpcNumber = (short)number" /></div>
                         <div class="event-fields__wide"><LookupNumberField Kind="GamePictureKind.Item" Label="@L("Players bring", "Người chơi mang đến")" PictureSize="64" @bind-Group="this._configuration.LuckyCoinItemGroup" Number="this._configuration.LuckyCoinItemNumber" NumberChanged="number => this._configuration.LuckyCoinItemNumber = (short)number" /></div>
                         <AmountField Id="s6-luckycoin-drop" TValue="double" Label="@L("Lucky Coin from a golden monster", "Xu May Mắn từ quái vàng")" Hint="@L("How many of 100 killed golden monsters drop a coin. 0: none.", "Trong 100 quái vàng bị hạ có bao nhiêu con rơi xu. 0: không rơi.")" Unit="%" Step="any" Min="0d" Max="100d" Value="@(this._configuration.LuckyCoinDropRatePer10k / 100d)" ValueChanged="percent => this._configuration.LuckyCoinDropRatePer10k = (int)Math.Round(percent * 100)" />
+                        @if (!EventScheduleBook.HideExtraPrizes)
+                        {
+                            <div class="event-fields__all">
+                                <ExtraPrizeField Id="s6-luckycoin-extra-prize" Prize="this._configuration.LuckyCoinExtraPrize" HasWinnerChoice="false" FixedRecipient="ExtraPrizeFixedRecipient.AllFinishers" Game="this._game" Changed="this.StateHasChanged" />
+                            </div>
+                        }
                     </div>
                     @this.Tiers(this._configuration.LuckyCoinTiers)
                 </ChildContent>

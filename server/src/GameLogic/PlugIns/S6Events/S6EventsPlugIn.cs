@@ -269,13 +269,13 @@ public sealed class S6EventsPlugIn :
             return;
         }
 
-        if (cfg.CherryBlossomEnabled && npc.Definition.Number == cfg.CherryBlossomNpcNumber)
+        if (!ClassicRules.Active && !Arena.ArenaRules.Active && cfg.CherryBlossomEnabled && npc.Definition.Number == cfg.CherryBlossomNpcNumber)
         {
             await this.ExchangeTokensAsync(player, cfg, isCherryBlossom: true, requestedCount: 0).ConfigureAwait(false);
             eventArgs.HasBeenHandled = true;
             eventArgs.LeavesDialogOpen = false;
         }
-        else if (cfg.LuckyCoinEnabled && npc.Definition.Number == cfg.LuckyCoinNpcNumber)
+        else if (!ClassicRules.Active && !Arena.ArenaRules.Active && cfg.LuckyCoinEnabled && npc.Definition.Number == cfg.LuckyCoinNpcNumber)
         {
             await this.ExchangeTokensAsync(player, cfg, isCherryBlossom: false, requestedCount: 0).ConfigureAwait(false);
             eventArgs.HasBeenHandled = true;
@@ -314,6 +314,7 @@ public sealed class S6EventsPlugIn :
     private TemporaryItem? RollLuckyCoin(IGameContext gameContext, MonsterDefinition monster, IRandomizer randomizer)
         => this.Configuration is { Enabled: true, LuckyCoinEnabled: true, LuckyCoinDropRatePer10k: > 0 } cfg
            && !ClassicRules.Active
+           && !Arena.ArenaRules.Active
            && GoldenMonsterNumbers.Contains(monster.Number)
            && randomizer.NextInt(0, 10_000) < cfg.LuckyCoinDropRatePer10k
            && gameContext.Configuration.Items.FirstOrDefault(i => i.Group == cfg.LuckyCoinItemGroup && i.Number == cfg.LuckyCoinItemNumber) is { IsActive: true } coin
@@ -1312,6 +1313,11 @@ public sealed class S6EventsPlugIn :
 
     private async ValueTask<bool> ExchangeTokensAsync(Player player, S6EventsConfiguration cfg, bool isCherryBlossom, int requestedCount)
     {
+        if (ClassicRules.Active || Arena.ArenaRules.Active)
+        {
+            return false;
+        }
+
         var enabled = isCherryBlossom ? cfg.CherryBlossomEnabled : cfg.LuckyCoinEnabled;
         if (!enabled)
         {
@@ -1361,6 +1367,9 @@ public sealed class S6EventsPlugIn :
             return false;
         }
 
+        var exchangeRef = $"s6-ex-{(isCherryBlossom ? "cb" : "lc")}-{Guid.NewGuid():N}";
+        await player.PersistenceContext.SaveChangesAsync().ConfigureAwait(false);
+
         await this.DeliverRewardAsync(
             player.GameContext,
             player,
@@ -1376,14 +1385,41 @@ public sealed class S6EventsPlugIn :
             reward.NameEn,
             reward.NameVi,
             cfg,
-            $"s6-ex-{(isCherryBlossom ? "cb" : "lc")}-{Guid.NewGuid():N}",
+            exchangeRef,
             boundTokens).ConfigureAwait(false);
+
+        await GrantExchangeExtraPrizeAsync(player, cfg, isCherryBlossom, exchangeRef).ConfigureAwait(false);
 
         await this.SendLocalizedBlueAsync(
             player,
             $"Exchanged {tier.RequiredCount} tokens -> Received: {reward.NameEn}!",
             $"Đã đổi {tier.RequiredCount} vật phẩm -> Nhận: {reward.NameVi}!").ConfigureAwait(false);
         return true;
+    }
+
+    /// <summary>Grants the optional <see cref="EventRewards.ExtraEventPrize"/> once for a saved Cherry Blossom or Lucky Coin exchange.</summary>
+    internal static ValueTask GrantExchangeExtraPrizeAsync(
+        Player player,
+        S6EventsConfiguration cfg,
+        bool isCherryBlossom,
+        string exchangeRef)
+    {
+        var extraPrize = isCherryBlossom ? cfg.CherryBlossomExtraPrize : cfg.LuckyCoinExtraPrize;
+        if (!extraPrize.Enabled)
+        {
+            return ValueTask.CompletedTask;
+        }
+
+        return EventRewards.EventExtraPrizeService.GrantForEventAsync(
+            player.GameContext,
+            extraPrize,
+            isCherryBlossom ? "s6-cherry-blossom" : "s6-lucky-coin",
+            exchangeRef,
+            [player],
+            [player],
+            hasSeparateWinner: false,
+            isCherryBlossom ? "Cherry Blossom Exchange" : "Lucky Coin Exchange",
+            isCherryBlossom ? "Đổi Hoa Đào" : "Đổi Xu May Mắn");
     }
 
     private async ValueTask StartLmsRegistrationAsync(IGameContext gameContext, S6EventsConfiguration cfg)
