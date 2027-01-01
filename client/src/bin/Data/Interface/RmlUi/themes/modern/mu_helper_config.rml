@@ -261,6 +261,10 @@
 					<div id="sec_patrol_social" class="ap-sec">
 						<div class="ap-h2"><span class="mh-text">{{labels.sec_patrol}}</span></div>
 						<div id="uap_prefs_save_error" class="ap-sub" data-class-hidden="hnmo.prefs_save_error == ''">{{hnmo.prefs_save_error}}</div>
+						<div id="hnmo_auto_reset_row" class="ap-row clickable" data-class-hidden="!hnmo.allow_auto_reset" data-event-click="muhelper_hnmo_toggle('auto_reset')">
+							<div class="ap-row-l"><span class="ap-label">{{labels.uap_auto_reset}}</span></div>
+							<div class="ap-switch" data-class-checked="hnmo.auto_reset"><div class="ap-switch-knob"></div></div>
+						</div>
 						<div id="hnmo_auto_stat_row" class="ap-row clickable" data-event-click="muhelper_hnmo_toggle('auto_stat')">
 							<div class="ap-row-l"><span class="ap-label">{{labels.uap_auto_stat}}</span></div>
 							<div class="ap-switch" data-class-checked="hnmo.auto_stat_enabled"><div class="ap-switch-knob"></div></div>
@@ -291,6 +295,10 @@
 						<div class="ap-row clickable" data-event-click="muhelper_hnmo_toggle('alert_bag_full')">
 							<div class="ap-row-l"><span class="ap-label">{{labels.extras_alert_bag_full}}</span></div>
 							<div class="ap-switch" data-class-checked="hnmo.alert_bag_full"><div class="ap-switch-knob"></div></div>
+						</div>
+						<div id="hnmo_afk_summary_row" class="ap-row clickable" data-class-hidden="!hnmo.allow_afk_summary" data-event-click="muhelper_hnmo_toggle('afk_summary')">
+							<div class="ap-row-l"><span class="ap-label">{{labels.uap_afk_summary}}</span></div>
+							<div class="ap-switch" data-class-checked="hnmo.afk_summary"><div class="ap-switch-knob"></div></div>
 						</div>
 						<div class="ap-hr"></div>
 						<div id="sec_hud_stats" class="ap-h2"><span class="mh-text">{{labels.sec_hud}}</span></div>

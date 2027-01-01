@@ -95,7 +95,7 @@ namespace mu::ui::window
         Rml::String uapUseMana, uapManaPct, uapManaBuy, uapUseSd, uapSdPct, uapRetreatHp, uapAutoReturn, uapShowHud;
         Rml::String uapSparkle, uapBossFocus, uapTargetPriority, uapRareDrops, uapDepositJewels;
         Rml::String uapPatrol, uapPatrolIdle, uapAddSpot, uapClearSpots;
-        Rml::String uapAutoStat, uapAntiPkRetreat, uapAutoMapProgression, uapAutoJoinEvents;
+        Rml::String uapAutoReset, uapAfkSummary, uapAutoStat, uapAntiPkRetreat, uapAutoMapProgression, uapAutoJoinEvents;
         Rml::String statTime, statKills, statExp, statZen, statTrips, uapResetStats, uapAutopick;
         Rml::String appliesChar, secSkills, secRange, skillMain, skill1, skill2, skillSupport;
         Rml::String attackRange, rangeUnit, origPosDesc, distanceDesc, counterRanged, usePetDesc;
@@ -115,6 +115,10 @@ namespace mu::ui::window
         bool targetAllowed = false;
         bool jewelAllowed = false;
         bool patrolAllowed = false;
+        bool autoReset = false;
+        bool afkSummary = false;
+        bool allowAutoReset = false;
+        bool allowAfkSummary = false;
         bool autoStatEnabled = false;
         bool antiPkRetreat = false;
         bool allowAutoMapProgression = false;

@@ -94,6 +94,10 @@ namespace MUHelper
         bool antiPkRetreat = false;
         bool autoMapProgression = false;
         bool autoJoinEvents = false;
+        bool autoReset = false;
+        bool afkSummary = false;
+        bool allowAutoReset = false;
+        bool allowAfkSummary = false;
         bool allowAutoMapProgression = false;
         bool allowAutoJoinEvents = false;
     };
@@ -123,6 +127,8 @@ namespace MUHelper
         bool HandlePrefsPacket(const std::uint8_t* data, std::size_t size);
         std::vector<std::uint8_t> BuildPrefsQueryPacket() const;
         std::vector<std::uint8_t> BuildPrefsSavePacket() const;
+        bool ToggleAutoReset(bool enabled);
+        bool ToggleAfkSummary(bool enabled);
         bool ToggleAutoStat(bool enabled);
         bool ToggleAntiPkRetreat(bool enabled);
         bool ToggleAutoMapProgression(bool enabled);

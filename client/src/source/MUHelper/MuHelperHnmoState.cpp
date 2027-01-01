@@ -118,6 +118,12 @@ namespace MUHelper
 
         const HnmoAutoPlayPrefs& base = ok ? m_prefs : m_confirmedPrefs;
         HnmoAutoPlayPrefs next = base;
+        next.allowAutoReset = parsed.contains("allowAutoReset") && parsed["allowAutoReset"].is_boolean()
+            ? parsed["allowAutoReset"].get<bool>()
+            : false;
+        next.allowAfkSummary = parsed.contains("allowAfkSummary") && parsed["allowAfkSummary"].is_boolean()
+            ? parsed["allowAfkSummary"].get<bool>()
+            : false;
         next.allowAutoMapProgression = ParseAllowedFlag(parsed, "allowAutoMapProgression", "autoMapProgressionAllowed", "autoMapProgression", base.allowAutoMapProgression);
         next.allowAutoJoinEvents = ParseAllowedFlag(parsed, "allowAutoJoinEvents", "autoJoinEventsAllowed", "autoJoinEvents", base.allowAutoJoinEvents);
 
@@ -128,6 +134,8 @@ namespace MUHelper
             return parsed.contains(key) && parsed[key].is_number_integer() ? parsed[key].get<int>() : fallback;
         };
 
+        next.autoReset = boolOr("autoReset", base.autoReset);
+        next.afkSummary = boolOr("afkSummary", base.afkSummary);
         next.autoStatEnabled = boolOr("autoStatEnabled", base.autoStatEnabled);
         next.strPercent = intOr("strPercent", base.strPercent);
         next.agiPercent = intOr("agiPercent", base.agiPercent);
@@ -159,6 +167,8 @@ namespace MUHelper
     std::vector<std::uint8_t> HnmoAutoPlayState::BuildPrefsSavePacket() const
     {
         return EncodeF5Packet(0x84, json{
+            {"autoReset", m_prefs.autoReset},
+            {"afkSummary", m_prefs.afkSummary},
             {"autoStatEnabled", m_prefs.autoStatEnabled},
             {"strPercent", m_prefs.strPercent},
             {"agiPercent", m_prefs.agiPercent},
@@ -169,6 +179,24 @@ namespace MUHelper
             {"autoMapProgression", m_prefs.autoMapProgression},
             {"autoJoinEvents", m_prefs.autoJoinEvents},
         });
+    }
+
+    bool HnmoAutoPlayState::ToggleAutoReset(bool enabled)
+    {
+        if (!m_prefs.allowAutoReset)
+            return false;
+        m_prefs.autoReset = enabled;
+        m_prefsSaveErrorCode.clear();
+        return true;
+    }
+
+    bool HnmoAutoPlayState::ToggleAfkSummary(bool enabled)
+    {
+        if (!m_prefs.allowAfkSummary)
+            return false;
+        m_prefs.afkSummary = enabled;
+        m_prefsSaveErrorCode.clear();
+        return true;
     }
 
     bool HnmoAutoPlayState::ToggleAutoStat(bool enabled)
