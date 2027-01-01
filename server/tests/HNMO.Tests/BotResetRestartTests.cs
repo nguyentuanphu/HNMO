@@ -87,4 +87,115 @@ public sealed class BotResetRestartTests
             Assert.That(cfg.ResetBots, Is.True);
         });
     }
+
+    [Test]
+    public async ValueTask Purge_OneAccountRefuses_SwitchesOffOnceAndDoesNotRetryAsync()
+    {
+        var cfg = new BotConfiguration { Enabled = true, PurgeBots = true, ResetBots = true };
+        var deleteCalls = 0;
+
+        await BotFeaturePlugIn.ExecuteOneShotPurgeAsync(
+            cfg,
+            () => ValueTask.FromResult(true),
+            () =>
+            {
+                deleteCalls++;
+                return ValueTask.FromResult(new BotGenerator.DeleteAllBotsResult(1, ["bot_stuck"]));
+            },
+            NullLogger.Instance).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(deleteCalls, Is.EqualTo(1));
+            Assert.That(cfg.Enabled, Is.False);
+            Assert.That(cfg.PurgeBots, Is.False);
+            Assert.That(cfg.ResetBots, Is.False);
+            Assert.That(BotFeaturePlugIn.LastResetFailedAccounts, Is.EqualTo(new[] { "bot_stuck" }));
+        });
+    }
+
+    [Test]
+    public async ValueTask Purge_WhenPersistFails_AbortsAndRestoresFlagsAsync()
+    {
+        var cfg = new BotConfiguration { Enabled = true, PurgeBots = true, ResetBots = true };
+        var deleted = false;
+
+        await BotFeaturePlugIn.ExecuteOneShotPurgeAsync(
+            cfg,
+            () => ValueTask.FromResult(false),
+            () =>
+            {
+                deleted = true;
+                return ValueTask.FromResult(new BotGenerator.DeleteAllBotsResult(2, []));
+            },
+            NullLogger.Instance).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(deleted, Is.False);
+            Assert.That(cfg.Enabled, Is.True);
+            Assert.That(cfg.PurgeBots, Is.True);
+            Assert.That(cfg.ResetBots, Is.True);
+        });
+    }
+
+    [Test]
+    public async ValueTask TwoGameServers_SecondWaitsUntilFirstFinishesDeletingEvenOnFailureAsync()
+    {
+        const string season = "test-n87-two-servers";
+        var deleteStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var allowDeleteFinish = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cfg = new BotConfiguration { ResetBots = true, NumberOfAccounts = 2 };
+
+        var resetTask = BotFeaturePlugIn.ExecuteOneShotResetAsync(
+            cfg,
+            () => ValueTask.FromResult(true),
+            async () =>
+            {
+                deleteStarted.SetResult(true);
+                await allowDeleteFinish.Task.ConfigureAwait(false);
+                throw new InvalidOperationException("simulated transient failure");
+            },
+            NullLogger.Instance,
+            season).AsTask();
+
+        await deleteStarted.Task.ConfigureAwait(false);
+        Assert.That(BotFeaturePlugIn.IsResetInProgress(season), Is.True);
+
+        allowDeleteFinish.SetResult(true);
+        try
+        {
+            await resetTask.ConfigureAwait(false);
+        }
+        catch (InvalidOperationException)
+        {
+            // Expected simulated failure; barrier must still clear so server 2 can proceed.
+        }
+
+        Assert.That(BotFeaturePlugIn.IsResetInProgress(season), Is.False);
+    }
+
+    [Test]
+    public async ValueTask LastResetFailedAccounts_AreScopedPerSeasonAsync()
+    {
+        await BotFeaturePlugIn.ExecuteOneShotResetAsync(
+            new BotConfiguration { ResetBots = true },
+            () => ValueTask.FromResult(true),
+            () => ValueTask.FromResult(new BotGenerator.DeleteAllBotsResult(1, ["s6_stuck"])),
+            NullLogger.Instance,
+            "season-a").ConfigureAwait(false);
+
+        await BotFeaturePlugIn.ExecuteOneShotResetAsync(
+            new BotConfiguration { ResetBots = true },
+            () => ValueTask.FromResult(true),
+            () => ValueTask.FromResult(new BotGenerator.DeleteAllBotsResult(1, ["s9_stuck"])),
+            NullLogger.Instance,
+            "season-b").ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(BotFeaturePlugIn.GetLastResetFailedAccounts("season-a"), Is.EqualTo(new[] { "s6_stuck" }));
+            Assert.That(BotFeaturePlugIn.GetLastResetFailedAccounts("season-b"), Is.EqualTo(new[] { "s9_stuck" }));
+        });
+    }
 }
