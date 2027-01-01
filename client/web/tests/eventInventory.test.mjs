@@ -5,11 +5,11 @@ import {
   encodeEventInventoryPacket,
 } from '../src/ui/eventInventoryProtocol.ts';
 
-test('encodeEventInventoryPacket encodes list/deposit/withdraw with C2 F5 7D header', () => {
+test('encodeEventInventoryPacket encodes list/deposit/withdraw with C2 F5 80 header', () => {
   const listBuf = encodeEventInventoryPacket({ action: 'list' });
   assert.equal(listBuf[0], 0xc2);
   assert.equal(listBuf[3], 0xf5);
-  assert.equal(listBuf[4], 0x7d);
+  assert.equal(listBuf[4], 0x80);
   assert.deepEqual(JSON.parse(new TextDecoder().decode(listBuf.subarray(5))), { action: 'list' });
 
   const depositBuf = encodeEventInventoryPacket({ action: 'deposit', mainBagSlot: 12, slot: 3 });
@@ -26,7 +26,7 @@ test('encodeEventInventoryPacket encodes list/deposit/withdraw with C2 F5 7D hea
   });
 });
 
-test('decodeEventInventoryPacket parses valid C2 F5 7E payload and rejects malformed input', () => {
+test('decodeEventInventoryPacket parses valid C2 F5 81 payload and rejects malformed input', () => {
   const json = JSON.stringify({
     enabled: true,
     capacity: 32,
@@ -52,7 +52,7 @@ test('decodeEventInventoryPacket parses valid C2 F5 7E payload and rejects malfo
   frame[1] = (frame.length >> 8) & 0xff;
   frame[2] = frame.length & 0xff;
   frame[3] = 0xf5;
-  frame[4] = 0x7e;
+  frame[4] = 0x81;
   frame.set(payload, 5);
 
   const decoded = decodeEventInventoryPacket(frame);
@@ -63,5 +63,5 @@ test('decodeEventInventoryPacket parses valid C2 F5 7E payload and rejects malfo
   assert.equal(decoded.entries[0].itemName, 'Card Piece');
 
   assert.equal(decodeEventInventoryPacket(new Uint8Array([0xc2, 0, 5, 0xf5, 0x7c])), null);
-  assert.equal(decodeEventInventoryPacket(new Uint8Array([0xc2, 0, 8, 0xf5, 0x7e, 0x7b, 0x20, 0x20])), null);
+  assert.equal(decodeEventInventoryPacket(new Uint8Array([0xc2, 0, 8, 0xf5, 0x81, 0x7b, 0x20, 0x20])), null);
 });

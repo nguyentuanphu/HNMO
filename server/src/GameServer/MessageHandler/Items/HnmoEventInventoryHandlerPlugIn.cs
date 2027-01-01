@@ -20,7 +20,7 @@ using HNMO.Persistence;
 using HNMO.PlugIns;
 
 /// <summary>
-/// Handles HNMO 32-slot Event Inventory requests (<c>F5 7D</c>) and sends updated state (<c>F5 7E</c>).
+/// Handles HNMO 32-slot Event Inventory requests (<c>F5 80</c>) and sends updated state (<c>F5 81</c>).
 /// Depositing requires <see cref="EventInventoryFeaturePlugIn"/> enabled (Season 9 only by default);
 /// withdrawing already-stored items always works even if the host later disables the switch.
 /// </summary>
@@ -31,11 +31,11 @@ using HNMO.PlugIns;
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]
 internal sealed class HnmoEventInventoryHandlerPlugIn : ISubPacketHandlerPlugIn
 {
-    /// <summary>Client-to-server request subcode (<c>F5 7D</c>).</summary>
-    public const byte RequestSubCode = 0x7D;
+    /// <summary>Client-to-server request subcode (<c>F5 80</c>).</summary>
+    public const byte RequestSubCode = 0x80;
 
-    /// <summary>Server-to-client response subcode (<c>F5 7E</c>).</summary>
-    public const byte ResponseSubCode = 0x7E;
+    /// <summary>Server-to-client response subcode (<c>F5 81</c>).</summary>
+    public const byte ResponseSubCode = 0x81;
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly HnmoPacketRateLimiter RateLimiter = new(burst: 16, perSecond: 5.0);

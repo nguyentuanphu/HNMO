@@ -1,4 +1,4 @@
-// Pure packet codec for HNMO 32-slot Event Inventory (F5 7D request -> C2 F5 7E JSON state).
+// Pure packet codec for HNMO 32-slot Event Inventory (F5 80 request -> C2 F5 81 JSON state).
 
 export interface EventInventoryEntryView {
   entryId: string;
@@ -26,8 +26,8 @@ export type EventInventoryRequest =
   | { action: 'withdraw'; entryId: string };
 
 const GROUP_KEY = 0xf5;
-const REQUEST_SUBCODE = 0x7d;
-const RESPONSE_SUBCODE = 0x7e;
+const REQUEST_SUBCODE = 0x80;
+const RESPONSE_SUBCODE = 0x81;
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
