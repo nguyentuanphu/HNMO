@@ -48,7 +48,7 @@ import { PerfReportWindow } from './ui/perfReportWindow.js';
 import { applyPixelRatio, frameDue, isBatterySaver, performanceFlags, type HudMode } from './render/quality.js';
 import { Talismans } from './game/talismans.js';
 import { collectSellJunkEntries, findItemReverse, HOTKEY_LETTERS, isHighValue, jewelApplies, isSellingBan, ItemHotkeys, ItemUser, itemTypesInUseOrder, rightClickBagItem, runSellJunkQueue } from './game/itemUse.js';
-import { loadSkillData, masterSkillToBaseSkill, forgetServerSkillRequirements, parseServerCooldownsPacket, readServerSkillRequirements, skillCooldowns, skillEffectOf, SkillList, skillInfo, skillRequirementsMet, skillUsableWithEquipment } from './game/skills.js';
+import { isCastleSiegeSkillAllowed, loadSkillData, masterSkillToBaseSkill, forgetServerSkillRequirements, parseServerCooldownsPacket, parseSiegeSkillAnywherePacket, readServerSkillRequirements, resetSiegeSkillAnywhere, setSiegeSkillAnywhereAllowed, skillCooldowns, skillEffectOf, SkillList, skillInfo, skillRequirementsMet, skillUsableWithEquipment } from './game/skills.js';
 import { skillTooltipLines } from './game/skillTooltip.js';
 import { isRepairedWithAll, loadItemValueData, repairAllCost } from './game/itemValue.js';
 import { CharacterWindow } from './ui/characterWindow.js';
@@ -3112,7 +3112,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     cast: (skill, target) => state.combat?.cast(target, { ...target.cell }, skill) ?? false,
     attack: (target) => state.combat?.attack(target),
     busy: () => (state.combat?.busy ?? false) || online.hero.isPlayingOnce,
-    skillUsable: (skill) => [...skills.skills.values()].includes(skill) && skillRequirementsMet(skill, stats, character.classIndex),
+    skillUsable: (skill) => [...skills.skills.values()].includes(skill) && skillRequirementsMet(skill, stats, character.classIndex) && isCastleSiegeSkillAllowed(skill, Boolean(state.fieldEvents?.siege.battleStarted)),
     knowsSkill: (skill) => [...skills.skills.values()].includes(skill),
     // The helper picks its next action itself after a support cast (CastSkill's Attacking = -1).
     castSupport: (skill, target) => {
@@ -3799,9 +3799,19 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     else if (pressedLetter === 'Z' && event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) { event.preventDefault(); void settingsWindow.toggleTab(4); }
     else if (isPlainKey(event, 'Z')) { event.preventDefault(); void settingsWindow.toggle(); }
   });
+  resetSiegeSkillAnywhere();
+  connection.onPacket((bytes) => {
+    const allowed = parseSiegeSkillAnywherePacket(bytes);
+    if (allowed !== null) {
+      setSiegeSkillAnywhereAllowed(allowed);
+      hud.refreshSkills();
+    }
+  });
   hud.setSkills({
     list: skills,
-    usable: (skill) => skillRequirementsMet(skill, stats, character.classIndex) && skillUsableWithEquipment(skill, {
+    usable: (skill) => skillRequirementsMet(skill, stats, character.classIndex)
+      && isCastleSiegeSkillAllowed(skill, Boolean(state.fieldEvents?.siege.battleStarted))
+      && skillUsableWithEquipment(skill, {
       right: inventory.items.get(0) ?? null, left: inventory.items.get(1) ?? null, helper: inventory.items.get(8) ?? null,
       strength: stats.strength, agility: stats.agility,
     }, (item) => itemDefinition(item.group, item.number)?.weaponKind),
@@ -3820,7 +3830,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   if (state.combat) state.combat.skills = {
     current: () => { const skill = skills.skillAt(skills.current); return skill > 0 ? skill : null; },
     mana: () => stats.mana, ability: () => stats.ability,
-    requirementsMet: (skill) => skillRequirementsMet(skill, stats, character.classIndex),
+    requirementsMet: (skill) => skillRequirementsMet(skill, stats, character.classIndex) && isCastleSiegeSkillAllowed(skill, Boolean(state.fieldEvents?.siege.battleStarted)),
     outOfMana: () => {
       // FindManaItemIndex: drink the best mana potion there is.
       for (const type of itemTypesInUseOrder('manaPotion')) {
