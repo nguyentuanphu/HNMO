@@ -12,7 +12,7 @@ import { currentSeason } from '../dataRoot.js';
 import { applyApprovedWindowLook } from './windowLook.js';
 import { DUEL_ENEMY, DUEL_HERO, DuelText, fill, type Duel } from '../game/duel.js';
 import { translate } from '../i18n.js';
-import { fitTextPx, fittedDockTop, fittedPanelScale, measureText, nativeLineHeightPx, nativeTextPx, uiScale } from './nativeText.js';
+import { fitTextPx, fittedDockTop, fittedPanelScale, measureText, nativeLineHeightPx, nativeTextPx, panelTextPx, uiScale } from './nativeText.js';
 import { dockedPanelWidth, placeSeasonNineDocked } from './seasonNineLayout.js';
 
 const PANEL_WIDTH = 190; // the docked windows' width
@@ -282,8 +282,9 @@ export class DuelWatchWindow {
     if (!panel) return;
     const right = this.options.dockRight?.() ?? 0;
     const fitW = Math.max(right + this.dockedWidth, this.options.dockTotalWidth?.() ?? 0);
-    if (placeSeasonNineDocked(this.doc, panel, right, fitW) !== null) {
-      const px = nativeTextPx();
+    const s9Scale = placeSeasonNineDocked(this.doc, panel, right, fitW);
+    if (s9Scale !== null) {
+      const px = panelTextPx(s9Scale, this.doc.root);
       Object.assign(this.model, { text_px: px, bold_text_px: px, subtitle_px: px, label_line_px: nativeLineHeightPx() });
       this.sync();
       return;
@@ -291,7 +292,7 @@ export class DuelWatchWindow {
     const scale = fittedPanelScale(fitW, 429, screenScale());
     this.doc.setScale(scale);
     Object.assign(panel.style, { left: `${window.innerWidth - (right + PANEL_WIDTH) * scale}px`, top: `${fittedDockTop(429, scale)}px`, transform: `scale(${scale})`, transformOrigin: 'left top' });
-    const px = nativeTextPx();
+    const px = panelTextPx(scale, this.doc.root);
     const subText = translate(DuelText.SelectColosseum) ?? DuelText.SelectColosseum;
     const subtitlePx = fitTextPx(px, measureText(subText, px) * 1.15, 172 * scale, 5);
     Object.assign(this.model, { text_px: px, bold_text_px: px, subtitle_px: subtitlePx, label_line_px: nativeLineHeightPx() });
