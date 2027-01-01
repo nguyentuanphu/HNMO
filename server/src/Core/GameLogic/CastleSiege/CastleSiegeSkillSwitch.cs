@@ -51,7 +51,7 @@ public static class CastleSiegeSkillSwitch
     public static bool GetConfiguredAllowOnOrdinaryMaps(IGameContext gameContext)
     {
         ArgumentNullException.ThrowIfNull(gameContext);
-        return States.TryGetValue(gameContext, out var state) && Volatile.Read(ref state.ConfiguredAllow) != 0;
+        return States.TryGetValue(gameContext, out var state) && state.GetConfiguredAllow();
     }
 
     /// <summary>Gets the effective ordinary-map flag for <paramref name="gameContext"/> (always <c>false</c> on Classic).</summary>
@@ -70,7 +70,7 @@ public static class CastleSiegeSkillSwitch
     {
         ArgumentNullException.ThrowIfNull(gameContext);
         var state = States.GetOrCreateValue(gameContext);
-        Volatile.Write(ref state.Notifier, notifier);
+        state.SetNotifier(notifier);
     }
 
     /// <summary>Updates the host toggle for <paramref name="gameContext"/> and notifies all connected players with the new effective flag.</summary>
@@ -81,10 +81,10 @@ public static class CastleSiegeSkillSwitch
     {
         ArgumentNullException.ThrowIfNull(gameContext);
         var state = States.GetOrCreateValue(gameContext);
-        Volatile.Write(ref state.ConfiguredAllow, allow ? 1 : 0);
+        state.SetConfiguredAllow(allow);
 
         var effective = GetEffectiveAllowOnOrdinaryMaps(gameContext);
-        if (Volatile.Read(ref state.Notifier) is { } notifier)
+        if (state.GetNotifier() is { } notifier)
         {
             foreach (var player in await gameContext.GetPlayersAsync().ConfigureAwait(false))
             {
@@ -101,7 +101,7 @@ public static class CastleSiegeSkillSwitch
     public static ValueTask NotifyPlayerAsync(Player player)
     {
         ArgumentNullException.ThrowIfNull(player);
-        if (States.TryGetValue(player.GameContext, out var state) && Volatile.Read(ref state.Notifier) is { } notifier)
+        if (States.TryGetValue(player.GameContext, out var state) && state.GetNotifier() is { } notifier)
         {
             return notifier(player, GetEffectiveAllowOnOrdinaryMaps(player.GameContext));
         }
@@ -133,7 +133,15 @@ public static class CastleSiegeSkillSwitch
 
     private sealed class SwitchState
     {
-        public int ConfiguredAllow;
-        public Func<Player, bool, ValueTask>? Notifier;
+        private int _configuredAllow;
+        private Func<Player, bool, ValueTask>? _notifier;
+
+        public bool GetConfiguredAllow() => Volatile.Read(ref this._configuredAllow) != 0;
+
+        public void SetConfiguredAllow(bool allow) => Volatile.Write(ref this._configuredAllow, allow ? 1 : 0);
+
+        public Func<Player, bool, ValueTask>? GetNotifier() => Volatile.Read(ref this._notifier);
+
+        public void SetNotifier(Func<Player, bool, ValueTask>? notifier) => Volatile.Write(ref this._notifier, notifier);
     }
 }

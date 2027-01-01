@@ -9,7 +9,9 @@ using System.Threading;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
+using HNMO.GameLogic.Administration;
 using HNMO.GameLogic.CastleSiege;
+using HNMO.GameLogic.PlayerActions.Character;
 using HNMO.GameLogic.Seasons;
 using HNMO.Interfaces;
 using HNMO.Network;
@@ -93,6 +95,80 @@ public sealed class RealmHost(HostExtensions? extensions = null)
         }
 
         return flushedOrigins;
+    }
+
+    /// <summary>Captures the startup-only host settings baseline once for the deduplicated restart banner.</summary>
+    /// <param name="tracker">The host restart tracker.</param>
+    /// <param name="configuration">The startup configuration.</param>
+    /// <param name="realm">The realm profile.</param>
+    public static void CaptureStartupRestartBaseline(HostRestartTracker tracker, IConfiguration configuration, RealmProfile realm)
+    {
+        ArgumentNullException.ThrowIfNull(tracker);
+        ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(realm);
+
+        var snapshot = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["ListenUrls"] = configuration["ASPNETCORE_URLS"],
+            ["NetworkPorts"] = configuration["NetworkPorts"],
+            ["GameAddress"] = configuration["GameAddress"],
+            ["GameAddressRefreshInterval"] = configuration["GameAddressRefreshInterval"],
+            ["ManagementPort"] = configuration["AdminPanel:BasePort"],
+            ["DatabaseHost"] = configuration["Database:Host"],
+            ["DatabaseName"] = configuration["Database:Name"],
+            ["DatabaseUser"] = configuration["Database:User"],
+            ["DatabasePort"] = configuration["Database:Port"],
+            ["DatabaseSharedHostMode"] = configuration["SharedAccountStore:SameDatabase"],
+            ["HostTimeZone"] = configuration["TimeZone"] ?? TimeZoneInfo.Local.Id,
+            ["ActiveSeasons"] = configuration["ActiveSeasons"] ?? realm.Season,
+            ["HiddenSeasons"] = configuration["HiddenSeasons"],
+            ["LauncherToggle"] = configuration["Launcher:Enabled"],
+        };
+        tracker.CaptureBaseline(snapshot);
+    }
+
+    /// <summary>Runs non-destructive startup character-slot repair planning across accounts and logs moves or blocking overflows.</summary>
+    /// <param name="accounts">Map of account ID to character slot records loaded at startup.</param>
+    /// <param name="maxSlots">Maximum allowed character slots per account.</param>
+    /// <param name="logger">The logger.</param>
+    /// <returns>Aggregate counts of checked accounts, planned moves, and unresolved overflow records.</returns>
+    public static (int AccountsChecked, int TotalMoves, int TotalUnresolved) PlanStartupCharacterSlotRepair(
+        IReadOnlyDictionary<Guid, IReadOnlyList<CharacterSlotRecord>> accounts,
+        int maxSlots,
+        Microsoft.Extensions.Logging.ILogger logger)
+    {
+        ArgumentNullException.ThrowIfNull(accounts);
+        ArgumentNullException.ThrowIfNull(logger);
+
+        var accountsChecked = 0;
+        var totalMoves = 0;
+        var totalUnresolved = 0;
+
+        foreach (var (accountId, records) in accounts)
+        {
+            accountsChecked++;
+            var plan = CharacterSlotRepair.PlanRepair(records, maxSlots);
+            totalMoves += plan.Moves.Count;
+            totalUnresolved += plan.Unresolved.Count;
+
+            if (plan.Moves.Count > 0)
+            {
+                logger.LogWarning(
+                    "Character slot repair planned {MoveCount} move(s) for account {AccountId}.",
+                    plan.Moves.Count,
+                    accountId);
+            }
+
+            if (!plan.CanCreateUniqueConstraint)
+            {
+                logger.LogError(
+                    "Character slot repair found {OverflowCount} unresolved overflow character(s) for account {AccountId}; unique slot constraint must stay blocked.",
+                    plan.Unresolved.Count,
+                    accountId);
+            }
+        }
+
+        return (accountsChecked, totalMoves, totalUnresolved);
     }
 
     /// <summary>Runs the realm until it's told to end.</summary>
@@ -361,6 +437,17 @@ public sealed class RealmHost(HostExtensions? extensions = null)
         }
 
         await services.GetRequiredService<StoredConfigurationCheck>().RunAsync(cancellationToken).ConfigureAwait(false);
+        if (services.GetService<HostRestartTracker>() is { } restartTracker)
+        {
+            CaptureStartupRestartBaseline(restartTracker, services.GetRequiredService<IConfiguration>(), realm);
+        }
+
+        if (services.GetService<Func<CancellationToken, Task<IReadOnlyDictionary<Guid, IReadOnlyList<CharacterSlotRecord>>>>>() is { } loadSlotRecords)
+        {
+            var records = await loadSlotRecords(cancellationToken).ConfigureAwait(false);
+            PlanStartupCharacterSlotRepair(records, CharacterSlotRepair.DefaultMaximumCharactersPerAccount, logger);
+        }
+
         await this._extensions.OnDatabaseReadyAsync(services, cancellationToken).ConfigureAwait(false);
         this._extensions.ConfigureHost(host);
 

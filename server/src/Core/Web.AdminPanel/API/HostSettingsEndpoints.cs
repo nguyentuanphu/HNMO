@@ -1,0 +1,386 @@
+// <copyright file="HostSettingsEndpoints.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Web.AdminPanel.API;
+
+using System.IO;
+using System.Net;
+using HNMO.GameLogic;
+using HNMO.GameLogic.Administration;
+using HNMO.GameLogic.Bots;
+using HNMO.GameLogic.CastleSiege;
+using HNMO.GameLogic.Parties;
+using HNMO.GameLogic.Seasons;
+using HNMO.Web.AdminPanel.Auth;
+using HNMO.Web.AdminPanel.Services;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+/// <summary>
+/// Maps administrator-only HTTP endpoints wiring host settings that require no new client message number:
+/// Castle Siege skill switch, party voice settings, bots' personal store settings, restart banner, and setup wizard.
+/// </summary>
+public static class HostSettingsEndpoints
+{
+    private const string ChecklistFileName = "setup-checklist.json";
+
+    /// <summary>Maps all administrator-only host settings and setup-wizard endpoints.</summary>
+    /// <param name="endpoints">The endpoint route builder.</param>
+    /// <returns>The endpoint route builder.</returns>
+    public static IEndpointRouteBuilder MapHostSettingsEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        ArgumentNullException.ThrowIfNull(endpoints);
+
+        endpoints.MapGet(HnmoWebRoutes.HostCastleSiegeSkills, HandleGetSiegeSkills).RequireAuthorization(AdminPolicies.Administrator);
+        endpoints.MapPut(HnmoWebRoutes.HostCastleSiegeSkills, HandlePutSiegeSkillsAsync).RequireAuthorization(AdminPolicies.Administrator);
+        endpoints.MapGet(HnmoWebRoutes.HostPartyVoiceSettings, HandleGetPartyVoice).RequireAuthorization(AdminPolicies.Administrator);
+        endpoints.MapPut(HnmoWebRoutes.HostPartyVoiceSettings, HandlePutPartyVoice).RequireAuthorization(AdminPolicies.Administrator);
+        endpoints.MapGet(HnmoWebRoutes.HostBotStoreSettings, HandleGetBotStore).RequireAuthorization(AdminPolicies.Administrator);
+        endpoints.MapPut(HnmoWebRoutes.HostBotStoreSettings, HandlePutBotStore).RequireAuthorization(AdminPolicies.Administrator);
+        endpoints.MapGet(HnmoWebRoutes.HostRestartBanner, HandleGetRestartBanner).RequireAuthorization(AdminPolicies.Administrator);
+        endpoints.MapGet(HnmoWebRoutes.HostSetupWizard, HandleGetSetupWizard).RequireAuthorization(AdminPolicies.Administrator);
+        endpoints.MapPut(HnmoWebRoutes.HostSetupWizard, HandlePutSetupWizard).RequireAuthorization(AdminPolicies.Administrator);
+        endpoints.MapPost(HnmoWebRoutes.HostSetupWizardValidate, HandleValidateSetupField).RequireAuthorization(AdminPolicies.Administrator);
+        return endpoints;
+    }
+
+    private static IResult HandleGetSiegeSkills(HttpContext httpContext)
+    {
+        var gameContext = httpContext.RequestServices.GetService<GameContext>();
+        if (gameContext is null)
+        {
+            return Unavailable("No live game realm is running.", "Chưa có máy chủ game nào đang chạy.");
+        }
+
+        return Results.Ok(new
+        {
+            configuredAllow = CastleSiegeSkillSwitch.GetConfiguredAllowOnOrdinaryMaps(gameContext),
+            effectiveAllow = CastleSiegeSkillSwitch.GetEffectiveAllowOnOrdinaryMaps(gameContext),
+            isClassic = gameContext.Realm == RealmKind.Classic,
+            siegeSkillNumbers = CastleSiegeSkillSwitch.SiegeSkillNumbers.Order().ToArray(),
+        });
+    }
+
+    private static async Task<IResult> HandlePutSiegeSkillsAsync(HttpContext httpContext, SiegeSkillUpdateRequest request)
+    {
+        var gameContext = httpContext.RequestServices.GetService<GameContext>();
+        if (gameContext is null)
+        {
+            return Unavailable("No live game realm is running.", "Chưa có máy chủ game nào đang chạy.");
+        }
+
+        var effective = await CastleSiegeSkillSwitch.SetAllowOnOrdinaryMapsAsync(gameContext, request.Allow).ConfigureAwait(false);
+        return Results.Ok(new
+        {
+            configuredAllow = CastleSiegeSkillSwitch.GetConfiguredAllowOnOrdinaryMaps(gameContext),
+            effectiveAllow = effective,
+            isClassic = gameContext.Realm == RealmKind.Classic,
+        });
+    }
+
+    private static IResult HandleGetPartyVoice(HttpContext httpContext)
+    {
+        var service = httpContext.RequestServices.GetService<PartyVoiceRelayService>() ?? new PartyVoiceRelayService();
+        var settings = service.GetSettings(DateTime.UtcNow);
+        return Results.Ok(new
+        {
+            enabled = settings.Enabled,
+            stunUrls = PartyVoiceSettings.SanitizeStunUrls(settings.StunUrls),
+        });
+    }
+
+    private static IResult HandlePutPartyVoice(HttpContext httpContext, PartyVoiceUpdateRequest request)
+    {
+        var service = httpContext.RequestServices.GetService<PartyVoiceRelayService>();
+        if (service is null)
+        {
+            return Unavailable("Party voice service is not registered.", "Dịch vụ đàm thoại tổ đội chưa được đăng ký.");
+        }
+
+        service.SaveSettings(
+            new PartyVoiceSettings
+            {
+                Enabled = request.Enabled,
+                StunUrls = request.StunUrls ?? [],
+            },
+            DateTime.UtcNow);
+
+        var updated = service.GetSettings(DateTime.UtcNow);
+        return Results.Ok(new
+        {
+            enabled = updated.Enabled,
+            stunUrls = PartyVoiceSettings.SanitizeStunUrls(updated.StunUrls),
+        });
+    }
+
+    private static IResult HandleGetBotStore(HttpContext httpContext)
+    {
+        var service = httpContext.RequestServices.GetService<BotStoreService>();
+        if (service is null)
+        {
+            return Unavailable("Bot store service is not registered.", "Dịch vụ cửa hàng bot chưa được đăng ký.");
+        }
+
+        var cfg = service.Configuration;
+        return Results.Ok(new
+        {
+            enabled = cfg.Enabled,
+            normalDailyAccountCap = cfg.NormalDailyAccountCap,
+            specialDailyAccountCap = BotStoreConfiguration.SpecialDailyAccountCap,
+            specialDailySeasonCap = BotStoreConfiguration.SpecialDailySeasonCap,
+            timeZoneId = cfg.TimeZoneId,
+        });
+    }
+
+    private static IResult HandlePutBotStore(HttpContext httpContext, BotStoreUpdateRequest request)
+    {
+        var service = httpContext.RequestServices.GetService<BotStoreService>();
+        if (service is null)
+        {
+            return Unavailable("Bot store service is not registered.", "Dịch vụ cửa hàng bot chưa được đăng ký.");
+        }
+
+        var cfg = service.Configuration;
+        cfg.Enabled = request.Enabled;
+        if (request.NormalDailyAccountCap is { } cap)
+        {
+            cfg.NormalDailyAccountCap = Math.Max(0, cap);
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.TimeZoneId))
+        {
+            cfg.TimeZoneId = request.TimeZoneId.Trim();
+        }
+
+        return Results.Ok(new
+        {
+            enabled = cfg.Enabled,
+            normalDailyAccountCap = cfg.NormalDailyAccountCap,
+            specialDailyAccountCap = BotStoreConfiguration.SpecialDailyAccountCap,
+            specialDailySeasonCap = BotStoreConfiguration.SpecialDailySeasonCap,
+            timeZoneId = cfg.TimeZoneId,
+        });
+    }
+
+    private static IResult HandleGetRestartBanner(HttpContext httpContext)
+    {
+        var tracker = httpContext.RequestServices.GetService<HostRestartTracker>();
+        if (tracker is null)
+        {
+            return Unavailable("Restart tracker is not registered.", "Bộ theo dõi khởi động lại chưa được đăng ký.");
+        }
+
+        var configuration = httpContext.RequestServices.GetRequiredService<IConfiguration>();
+        var realm = httpContext.RequestServices.GetService<AdminPanelRealmContext>();
+        var saved = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["ListenUrls"] = configuration["ASPNETCORE_URLS"],
+            ["NetworkPorts"] = configuration["NetworkPorts"],
+            ["GameAddress"] = configuration["GameAddress"],
+            ["GameAddressRefreshInterval"] = configuration["GameAddressRefreshInterval"],
+            ["ManagementPort"] = configuration["AdminPanel:BasePort"],
+            ["DatabaseHost"] = configuration["Database:Host"],
+            ["DatabaseName"] = configuration["Database:Name"],
+            ["DatabaseUser"] = configuration["Database:User"],
+            ["DatabasePort"] = configuration["Database:Port"],
+            ["DatabaseSharedHostMode"] = configuration["SharedAccountStore:SameDatabase"],
+            ["HostTimeZone"] = configuration["TimeZone"] ?? TimeZoneInfo.Local.Id,
+            ["ActiveSeasons"] = configuration["ActiveSeasons"] ?? realm?.SeasonKey,
+            ["HiddenSeasons"] = configuration["HiddenSeasons"],
+            ["LauncherToggle"] = configuration["Launcher:Enabled"],
+        };
+
+        var dbPasswordChanged = string.Equals(configuration["Database:PasswordChanged"], "true", StringComparison.OrdinalIgnoreCase);
+        return Results.Ok(tracker.EvaluateBanner(saved, dbPasswordChanged));
+    }
+
+    private static IResult HandleGetSetupWizard(HttpContext httpContext, bool full = false, SetupWizardStep? jumpTo = null)
+    {
+        var path = ResolveChecklistPath(httpContext.RequestServices);
+        var doc = SetupWizardService.LoadChecklist(path, legacyPerSeasonProgress: null, out var corruptBackup);
+        var mode = SetupWizardService.ResolveMode(doc.CompletedOnce, full, jumpTo);
+        var steps = SetupWizardService.GetSteps(mode);
+        return Results.Ok(new
+        {
+            mode = mode.ToString(),
+            steps = steps.Select(s => s.ToString()).ToArray(),
+            canFinish = SetupWizardService.CanSkipOrFinishServerNameStep(doc),
+            preservedCorruptBackup = corruptBackup,
+            checklist = doc,
+        });
+    }
+
+    private static IResult HandlePutSetupWizard(HttpContext httpContext, SetupWizardUpdateRequest request)
+    {
+        var path = ResolveChecklistPath(httpContext.RequestServices);
+        var doc = SetupWizardService.LoadChecklist(path, legacyPerSeasonProgress: null, out _);
+
+        if (request.ServerName is not null)
+        {
+            var check = SetupWizardService.ValidateServerName(request.ServerName, doc.CustomServerName);
+            if (!check.IsValid)
+            {
+                return Results.BadRequest(new { errorEn = check.ErrorEn, errorVi = check.ErrorVi });
+            }
+
+            doc.CustomServerName = check.NormalizedValue;
+        }
+
+        if (request.Description is not null)
+        {
+            var check = SetupWizardService.ValidateDescription(request.Description);
+            if (!check.IsValid)
+            {
+                return Results.BadRequest(new { errorEn = check.ErrorEn, errorVi = check.ErrorVi });
+            }
+
+            doc.ServerDescription = check.NormalizedValue;
+        }
+
+        if (request.PublicAddress is not null || request.WebPort is not null || request.GameAddress is not null)
+        {
+            var pub = request.PublicAddress ?? doc.PublicAddress;
+            var port = request.WebPort ?? doc.WebPort ?? 8080;
+            var game = request.GameAddress ?? doc.GameAddress;
+            var check = SetupWizardService.ValidateNetworkEndpoint(pub, port, game);
+            if (!check.IsValid)
+            {
+                return Results.BadRequest(new { errorEn = check.ErrorEn, errorVi = check.ErrorVi });
+            }
+
+            doc.PublicAddress = check.NormalizedValue;
+            doc.WebPort = port;
+            doc.GameAddress = (game ?? string.Empty).Trim();
+        }
+
+        if (request.OutboundEmailEnabled is { } emailEnabled)
+        {
+            var transientPassword = request.SmtpPassword;
+            SetupWizardService.SaveOutboundEmail(doc, emailEnabled, ref transientPassword);
+        }
+
+        if (request.SkipGoogleSignIn)
+        {
+            SetupWizardService.SkipGoogleSignIn(doc);
+        }
+        else if (request.GoogleClientId is not null)
+        {
+            var check = SetupWizardService.ValidateGoogleClientId(request.GoogleClientId);
+            if (!check.IsValid)
+            {
+                return Results.BadRequest(new { errorEn = check.ErrorEn, errorVi = check.ErrorVi });
+            }
+
+            doc.GoogleClientId = check.NormalizedValue;
+        }
+
+        if (request.SetStep is { } step && request.SetStepChecked is { } isChecked)
+        {
+            SetupWizardService.SetStepChecked(doc, step, isChecked);
+        }
+
+        if (request.DismissAtStep is { } dismissStep)
+        {
+            SetupWizardService.DismissWizard(doc, dismissStep);
+        }
+
+        if (request.Complete)
+        {
+            if (!SetupWizardService.CompleteWizard(doc))
+            {
+                return Results.BadRequest(new
+                {
+                    errorEn = "A custom server name must be saved before finishing the setup wizard.",
+                    errorVi = "Cần lưu tên máy chủ riêng trước khi hoàn tất trình hướng dẫn thiết lập.",
+                });
+            }
+        }
+
+        SetupWizardService.SaveChecklist(path, doc);
+        return Results.Ok(new
+        {
+            canFinish = SetupWizardService.CanSkipOrFinishServerNameStep(doc),
+            checklist = doc,
+        });
+    }
+
+    private static IResult HandleValidateSetupField(SetupWizardValidateRequest request)
+    {
+        if (request.ProbeIp is not null)
+        {
+            if (!IPAddress.TryParse(request.ProbeIp, out var ip))
+            {
+                return Results.BadRequest(new { allowed = false, errorEn = "Invalid IP address.", errorVi = "Địa chỉ IP không hợp lệ." });
+            }
+
+            return Results.Ok(new { allowed = SetupWizardService.IsProbeAddressAllowed(ip) });
+        }
+
+        if (request.ServerName is not null)
+        {
+            return Results.Ok(SetupWizardService.ValidateServerName(request.ServerName, request.ExistingSavedName));
+        }
+
+        if (request.GoogleClientId is not null)
+        {
+            return Results.Ok(SetupWizardService.ValidateGoogleClientId(request.GoogleClientId));
+        }
+
+        if (request.PublicAddress is not null || request.WebPort is not null)
+        {
+            return Results.Ok(SetupWizardService.ValidateNetworkEndpoint(request.PublicAddress, request.WebPort ?? 0, request.GameAddress));
+        }
+
+        return Results.BadRequest(new { errorEn = "Provide a field to validate.", errorVi = "Vui lòng cung cấp trường cần kiểm tra." });
+    }
+
+    private static string ResolveChecklistPath(IServiceProvider services)
+    {
+        var configuration = services.GetRequiredService<IConfiguration>();
+        var configured = configuration["AdminPanel:SetupChecklistPath"];
+        if (!string.IsNullOrWhiteSpace(configured))
+        {
+            return configured;
+        }
+
+        return WebApplicationExtensions.ResolveAdminSavePath(ChecklistFileName, null)
+            ?? Path.Combine(AppContext.BaseDirectory, ChecklistFileName);
+    }
+
+    private static IResult Unavailable(string errorEn, string errorVi)
+        => Results.Json(new { ok = false, errorEn, errorVi }, statusCode: StatusCodes.Status503ServiceUnavailable);
+
+    private sealed record SiegeSkillUpdateRequest(bool Allow);
+
+    private sealed record PartyVoiceUpdateRequest(bool Enabled, List<string>? StunUrls);
+
+    private sealed record BotStoreUpdateRequest(bool Enabled, int? NormalDailyAccountCap, string? TimeZoneId);
+
+    private sealed record SetupWizardUpdateRequest(
+        string? ServerName = null,
+        string? Description = null,
+        string? PublicAddress = null,
+        int? WebPort = null,
+        string? GameAddress = null,
+        bool? OutboundEmailEnabled = null,
+        string? SmtpPassword = null,
+        string? GoogleClientId = null,
+        bool SkipGoogleSignIn = false,
+        SetupWizardStep? SetStep = null,
+        bool? SetStepChecked = null,
+        SetupWizardStep? DismissAtStep = null,
+        bool Complete = false);
+
+    private sealed record SetupWizardValidateRequest(
+        string? ServerName = null,
+        string? ExistingSavedName = null,
+        string? PublicAddress = null,
+        int? WebPort = null,
+        string? GameAddress = null,
+        string? GoogleClientId = null,
+        string? ProbeIp = null);
+}

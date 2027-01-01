@@ -9,8 +9,11 @@ using System.Net;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic;
 using HNMO.GameLogic.ActivityLog;
+using HNMO.GameLogic.Administration;
+using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.CustomModules;
 using HNMO.GameLogic.MiniGames;
+using HNMO.GameLogic.Parties;
 using HNMO.GameLogic.PlugIns.Engagement;
 using HNMO.GameLogic.PlugIns.Escrow;
 using HNMO.GameLogic.PlugIns.ItemAuction;
@@ -140,5 +143,17 @@ public class AdminPanelHostExtensions : HostExtensions
         services.TryAddSingleton<ActivityLogArchiveCleanupState>();
         services.TryAddSingleton<CustomModuleBundleManager>(sp => FindFirstGameContext(sp)?.CustomModules!);
         services.TryAddSingleton<LiveEventViewService>();
+        services.TryAddSingleton<HostRestartTracker>();
+        services.TryAddSingleton<BotStoreService>();
+        services.TryAddSingleton(sp =>
+        {
+            var voice = new PartyVoiceRelayService();
+            if (FindFirstGameContext(sp) is { } ctx && PartyVoiceRelayService.ForContext(ctx) is null)
+            {
+                PartyVoiceRelayService.ConfigureForContext(ctx, voice);
+            }
+
+            return voice;
+        });
     }
 }

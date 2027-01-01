@@ -221,6 +221,7 @@ public static class WebApplicationExtensions
         app.MapCustomModulesEndpoints();
         app.MapActivityLogAdminEndpoints();
         app.MapLiveEventViewEndpoints();
+        app.MapHostSettingsEndpoints();
         app.MapAdminPanelMcp();
         app.MapControllers().RequireAuthorization();
         app.MapRazorComponents<App>().AddInteractiveServerRenderMode();

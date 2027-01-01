@@ -16,7 +16,9 @@ using HNMO.FriendServer;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Administration;
 using HNMO.GameLogic.Arena;
+using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.Limits;
+using HNMO.GameLogic.Parties;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameServer;
 using HNMO.GuildServer;
@@ -48,6 +50,9 @@ public static class RealmServices
     public static IServiceCollection AddRealm(this IServiceCollection services, RealmProfile realm, string[] args, StartupOptions options, IConfiguration configuration, HostExtensions extensions)
     {
         services.AddSingleton(realm).AddSingleton(options).AddSingleton(extensions.GetServerSettings(realm));
+        services.TryAddSingleton<HostRestartTracker>();
+        services.TryAddSingleton<BotStoreService>();
+        services.TryAddSingleton<PartyVoiceRelayService>();
         services.AddSingleton(x => IpAddressResolverFactory.CreateIpResolver(args, ReadResolver(configuration), x.GetRequiredService<ILoggerFactory>()));
         services.AddSingleton<IIpAddressResolver>(x => x.GetRequiredService<ConfigurableIpResolver>());
         services.AddNetworkObservation(configuration);

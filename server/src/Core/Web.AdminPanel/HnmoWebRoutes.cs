@@ -51,4 +51,22 @@ public static class HnmoWebRoutes
 
     /// <summary>Provisional authenticated read-only route for live Blood Castle / Devil Square snapshots.</summary>
     public const string LiveEventView = "/api/live-events/view";
+
+    /// <summary>Provisional admin-only route for reading and toggling Castle Siege skills on ordinary maps.</summary>
+    public const string HostCastleSiegeSkills = "/api/admin/host/castle-siege-skills";
+
+    /// <summary>Provisional admin-only route for reading and saving party voice STUN/enabled settings.</summary>
+    public const string HostPartyVoiceSettings = "/api/admin/host/party-voice";
+
+    /// <summary>Provisional admin-only route for reading and updating bots' personal store settings.</summary>
+    public const string HostBotStoreSettings = "/api/admin/host/bot-store";
+
+    /// <summary>Provisional admin-only route evaluating the deduplicated startup-only restart banner.</summary>
+    public const string HostRestartBanner = "/api/admin/host/restart-banner";
+
+    /// <summary>Provisional admin-only route for reading and updating the setup wizard checklist.</summary>
+    public const string HostSetupWizard = "/api/admin/host/setup-wizard";
+
+    /// <summary>Provisional admin-only route for validating setup wizard fields without saving.</summary>
+    public const string HostSetupWizardValidate = "/api/admin/host/setup-wizard/validate";
 }
