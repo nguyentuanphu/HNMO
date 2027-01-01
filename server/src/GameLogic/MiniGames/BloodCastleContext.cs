@@ -102,6 +102,11 @@ public sealed class BloodCastleContext : MiniGameContext
     /// <param name="player">The player who talks to Archangel.</param>
     public async ValueTask TalkToNpcArchangelAsync(Player player)
     {
+        if (player.Account?.IsBot == true)
+        {
+            return;
+        }
+
         if (this._winner is not null)
         {
             await player.InvokeViewPlugInAsync<IShowDialogPlugIn>(p => p.ShowDialogAsync(DialogCategoryMain, (byte)DialogNumber.EventFinished)).ConfigureAwait(false);
@@ -222,6 +227,7 @@ public sealed class BloodCastleContext : MiniGameContext
         var sortedFinishers = finishers
             .Select(this.GetGameStateOfFinisher)
             .WhereNotNull()
+            .Where(state => state.Player.Account?.IsBot != true)
             .OrderByDescending(state => state.Score)
             .ToList();
 

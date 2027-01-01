@@ -126,9 +126,9 @@ public static class BotEventTimetablePolicy
             Math.Max(1, settings.RealmMaxPlayers),
             settings.IsHostLinked);
 
-        if (targetBotsAtHour <= 0 || totalActiveBotsOnRealm >= targetBotsAtHour)
+        if (targetBotsAtHour <= 0)
         {
-            reason = "hourly bot target reached";
+            reason = "hourly bot target is zero";
             return false;
         }
 

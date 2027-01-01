@@ -221,7 +221,7 @@ public class BotMiniGameHandlerTest
         var isLinked = HNMO.GameLogic.HostFeatureSource.Current()?.IsLinked ?? DeveloperHub.IsHostLinkedToHub().IsLinked;
         var (target, _) = HNMO.Interfaces.BotPresetsAndAntiKsPolicy.EvaluatePresetForHour(preset, 14, 100, isLinked);
 
-        var blocked = BotMiniGameHandler.IsEligible(
+        var allowed = BotMiniGameHandler.IsEligible(
             bot,
             definition,
             new DateTimeOffset(2027, 1, 1, 14, 0, 0, TimeSpan.Zero),
@@ -232,8 +232,8 @@ public class BotMiniGameHandlerTest
 
         Assert.Multiple(() =>
         {
-            Assert.That(blocked, Is.False);
-            Assert.That(reason, Is.EqualTo("hourly bot target reached"));
+            Assert.That(allowed, Is.True, "A server already at its target bot population may still send bots into scheduled events.");
+            Assert.That(reason, Is.Empty);
         });
     }
 

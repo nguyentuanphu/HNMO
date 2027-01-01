@@ -147,8 +147,7 @@ internal static class BotMiniGameHandler
                 return false;
             }
 
-            await EnterAction.TryEnterMiniGameAsync(bot, definition.Type, definition.GameLevel, 0xFF).ConfigureAwait(false);
-            if (bot.CurrentMiniGame is not null)
+            if (await EnterAction.TryEnterBotWithoutTicketOrFeeAsync(bot, definition).ConfigureAwait(false))
             {
                 return true;
             }

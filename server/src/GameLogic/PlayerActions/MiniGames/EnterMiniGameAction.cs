@@ -170,6 +170,55 @@ public class EnterMiniGameAction
     }
 
     /// <summary>
+    /// Internal path allowing a server-side bot to enter an eligible scheduled mini game without requiring
+    /// or consuming a ticket item or entrance fee (creates no items). Real players must always use
+    /// <see cref="TryEnterMiniGameAsync"/>.
+    /// </summary>
+    /// <param name="bot">The bot player.</param>
+    /// <param name="miniGameDefinition">The mini game definition.</param>
+    /// <returns><see langword="true"/> when the bot entered the event.</returns>
+    internal async ValueTask<bool> TryEnterBotWithoutTicketOrFeeAsync(Player bot, MiniGameDefinition miniGameDefinition)
+    {
+        if (bot.Account?.IsBot != true
+            || bot.SelectedCharacter?.CharacterClass is null
+            || bot.CurrentMiniGame is not null
+            || !miniGameDefinition.IsAvailable()
+            || (miniGameDefinition.RequiresMasterClass && !bot.SelectedCharacter.CharacterClass.IsMasterClass)
+            || IsBusy(bot, miniGameDefinition.Type)
+            || !this.CheckPlayerKillState(miniGameDefinition, bot)
+            || miniGameDefinition.Entrance is not { } entrance)
+        {
+            return false;
+        }
+
+        var isSpecialCharacter = bot.SelectedCharacter.IsSpecialCharacter();
+        var characterLevel = bot.Attributes![Stats.Level];
+        var minLevel = isSpecialCharacter ? miniGameDefinition.MinimumSpecialCharacterLevel : miniGameDefinition.MinimumCharacterLevel;
+        var maxLevel = isSpecialCharacter ? miniGameDefinition.MaximumSpecialCharacterLevel : miniGameDefinition.MaximumCharacterLevel;
+        if (characterLevel < minLevel || characterLevel > maxLevel)
+        {
+            return false;
+        }
+
+        var miniGame = await bot.GameContext.MiniGames.GetOrCreateAsync(miniGameDefinition, bot).ConfigureAwait(false);
+        var enterResult = await miniGame.TryEnterAsync(bot).ConfigureAwait(false);
+        if (enterResult != EnterResult.Success)
+        {
+            return false;
+        }
+
+        if (!miniGameDefinition.AllowParty && bot.Party is { } party)
+        {
+            await party.KickMySelfAsync(bot).ConfigureAwait(false);
+        }
+
+        await bot.MagicEffectList.ClearEffectsAfterDeathAsync().ConfigureAwait(false);
+        await bot.RemoveSummonAsync().ConfigureAwait(false);
+        await bot.WarpToAsync(entrance).ConfigureAwait(false);
+        return bot.CurrentMiniGame is not null;
+    }
+
+    /// <summary>
     /// Shows the reason why the player can't enter the mini game. The client only knows a fixed set of
     /// refusal codes per event, and they don't cover every case the server checks - so the reason is
     /// told in plain words, by the npc the player is talking to, or as a system message when the entry

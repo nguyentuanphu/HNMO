@@ -272,7 +272,7 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
             evictedBot.PlayerPickedUpItem -= this.OnPlayerPickedUpItemAsync;
             if (evictedBot.IsAlive && ReferenceEquals(evictedBot.CurrentMap, this.Map))
             {
-                _ = evictedBot.WarpToSafezoneAsync();
+                await this.WarpEvictedBotAsync(evictedBot).ConfigureAwait(false);
             }
         }
 
@@ -1033,6 +1033,18 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
     /// Frees the map of this game. Every run of a game creates its own map instance, and the NPCs on it
     /// are registered for configuration changes, which would keep the map alive for as long as the server runs.
     /// </summary>
+    private async ValueTask WarpEvictedBotAsync(Player evictedBot)
+    {
+        try
+        {
+            await evictedBot.WarpToSafezoneAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogWarning(ex, "Failed to warp evicted bot {BotName} back to safezone.", evictedBot.Name);
+        }
+    }
+
     private async ValueTask TearDownMapAsync()
     {
         // Players which weren't part of the game (e.g. a game master) may still be on the map.
