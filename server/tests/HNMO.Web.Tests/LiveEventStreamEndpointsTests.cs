@@ -5,10 +5,14 @@
 namespace HNMO.Web.Tests;
 
 using System.Security.Claims;
+using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.LiveEventStream;
+using HNMO.PlugIns;
 using HNMO.Web.Api;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 using NUnit.Framework;
 
 /// <summary>
@@ -21,8 +25,8 @@ public sealed class LiveEventStreamEndpointsTests
     [Test]
     public async ValueTask Endpoint_Returns401Unauthenticated_403WhenOff_200WhenSecondServerOnAsync()
     {
-        var serverOff = GameContextTestHelper.CreateGameContext();
-        var serverOn = GameContextTestHelper.CreateGameContext();
+        var serverOff = CreateTestContext(enabled: false);
+        var serverOn = CreateTestContext(enabled: true);
         var streamService = new LiveEventStreamService();
 
         var anonHttp = new DefaultHttpContext();
@@ -39,11 +43,6 @@ public sealed class LiveEventStreamEndpointsTests
         var r403 = await LiveEventStreamEndpoints.HandleGetLiveEventsAsync(authedHttp, null, null, [serverOff], streamService).ConfigureAwait(false);
         var s403 = (r403 as IStatusCodeHttpResult)?.StatusCode;
 
-        serverOn.FeaturePlugIns.AddPlugIn(new LiveEventStreamPlugIn
-        {
-            Configuration = new LiveEventStreamConfiguration { Enabled = true, MaxViewers = 10 },
-        }, true);
-
         // First server is OFF, second server is ON -> endpoint returns 200 (not 403).
         var r200 = await LiveEventStreamEndpoints.HandleGetLiveEventsAsync(authedHttp, null, null, [serverOff, serverOn], streamService).ConfigureAwait(false);
         var s200 = (r200 as IStatusCodeHttpResult)?.StatusCode;
@@ -54,5 +53,24 @@ public sealed class LiveEventStreamEndpointsTests
             Assert.That(s403, Is.EqualTo(403));
             Assert.That(s200, Is.EqualTo(200));
         });
+    }
+
+    private static IGameContext CreateTestContext(bool enabled)
+    {
+        var plugInManager = new PlugInManager(null, NullLoggerFactory.Instance, null, null);
+        var featurePlugIns = new FeaturePlugInContainer(plugInManager);
+        if (enabled)
+        {
+            featurePlugIns.AddPlugIn(new LiveEventStreamPlugIn
+            {
+                Configuration = new LiveEventStreamConfiguration { Enabled = true, MaxViewers = 10 },
+            }, true);
+        }
+
+        var config = new GameConfiguration();
+        var contextMock = new Mock<IGameContext>();
+        contextMock.SetupGet(c => c.FeaturePlugIns).Returns(featurePlugIns);
+        contextMock.SetupGet(c => c.Configuration).Returns(config);
+        return contextMock.Object;
     }
 }
