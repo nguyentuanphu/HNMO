@@ -65,6 +65,7 @@ namespace CfgKeys
     // started with --enable-taskpool; manual config.ini edit only.
     inline constexpr wchar_t CfgKeyEnableAnimationTaskPool[] = L"EnableAnimationTaskPool";
     inline constexpr wchar_t CfgKeyShowPing[] = L"ShowPing";
+    inline constexpr wchar_t CfgKeyMapWeather[] = L"MapWeather";
 
     // Camera
     inline constexpr wchar_t CfgKeyZoom[] = L"Zoom";
@@ -159,6 +160,7 @@ namespace CfgDefaults
 
     inline constexpr bool CfgDefaultEnableAnimationTaskPool = false;
     inline constexpr bool CfgDefaultShowPing = false;
+    inline constexpr bool CfgDefaultMapWeather = true;
 
     // Opt-in until real effects have been visually checked on target hardware.
     inline constexpr bool CfgDefaultSortParticleDraws = false;
