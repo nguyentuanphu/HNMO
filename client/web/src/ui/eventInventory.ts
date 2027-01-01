@@ -59,7 +59,7 @@ function ensureStyles(): void {
       position: absolute;
       inset: 22px 12px 10px 12px;
       border-radius: 3px;
-      background: radial-gradient(120% 70% at 50% 42%, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.62)), linear-gradient(180deg, #1b2024 0%, #101417 100%);
+      background-color: #14191c;
       box-shadow: 0 6px 24px rgba(0, 0, 0, 0.78);
       z-index: -1;
       pointer-events: none;
