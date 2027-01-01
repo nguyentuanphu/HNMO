@@ -68,6 +68,15 @@ public sealed class FinishSetupInitialChoicesTests
 
         var nav = ctx.Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();
         nav.NavigateTo("/finish-setup?step=2");
+        var threeStepCut = ctx.Render<FinishSetup>();
+        Assert.Multiple(() =>
+        {
+            Assert.That(threeStepCut.Find("#wizard-difficulty-preset").InnerHtml, Does.Contain("Keep as it is"));
+            Assert.That(threeStepCut.FindAll("#wizard-shop-preset"), Is.Empty);
+            Assert.That(threeStepCut.FindAll("#wizard-default-season"), Is.Empty);
+        });
+
+        nav.NavigateTo("/finish-setup?step=2&full=1");
         var cut = ctx.Render<FinishSetup>();
 
         Assert.Multiple(() =>
@@ -146,12 +155,13 @@ public sealed class FinishSetupInitialChoicesTests
             Assert.That(gc.ExperienceRate, Is.EqualTo(50.0f).Within(0.01f));
         }
 
-        // 2. Host explicitly picks a difficulty preset, shop preset, and default season.
+        // 2. Host explicitly picks a difficulty preset, shop preset, and default season in full mode.
         var applyErrors = await wizard.ApplyInitialChoicesAsync(
             "classic-hard",
             "launch-promo-15",
             "s9",
-            isVi: false).ConfigureAwait(false);
+            isVi: false,
+            explicitFullModeChoice: true).ConfigureAwait(false);
         Assert.That(applyErrors, Is.Empty);
 
         using (var verifyApplyCtx = persistence.CreateNewContext())
@@ -231,8 +241,8 @@ public sealed class FinishSetupInitialChoicesTests
 
         var wizard = new SetupWizardService(services, sharedChecklistPath: checklistPath);
 
-        // Apply choices for this realm.
-        var applyErrors = await wizard.ApplyInitialChoicesAsync("classic-hard", "launch-promo-15", seasonKey, isVi: false).ConfigureAwait(false);
+        // Apply explicit full-mode choices for this realm.
+        var applyErrors = await wizard.ApplyInitialChoicesAsync("classic-hard", "launch-promo-15", seasonKey, isVi: false, explicitFullModeChoice: true).ConfigureAwait(false);
         Assert.That(applyErrors, Is.Empty);
 
         using (var verifyCtx = persistence.CreateNewContext())
@@ -269,6 +279,7 @@ public sealed class FinishSetupInitialChoicesTests
         Assert.That(reopen, Is.EqualTo((string.Empty, string.Empty, string.Empty)));
         var reopenErrors = await wizard.ApplyInitialChoicesAsync(reopen.DifficultyPresetId, reopen.ShopPresetId, reopen.DefaultSeason, isVi: false).ConfigureAwait(false);
         Assert.That(reopenErrors, Is.Empty);
+        await wizard.ApplyPendingDifficultyForCurrentSeasonAsync().ConfigureAwait(false);
 
         using (var verifyReopenCtx = persistence.CreateNewContext())
         {

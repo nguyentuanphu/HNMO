@@ -407,6 +407,15 @@ else
                             @if (ConfigHelperPresetService.ProgressionPresets.FirstOrDefault(p => string.Equals(p.Id, this._difficultyPreset, StringComparison.OrdinalIgnoreCase)) is { } selectedDifficulty)
                             {
                                 <div class="form-text text-body" id="wizard-difficulty-description">@(IsVi ? selectedDifficulty.DescriptionVi : selectedDifficulty.DescriptionEn)</div>
+                                @if (this._isFullMode)
+                                {
+                                    var openSeason = HNMO.Interfaces.HnmoSeasonInstance.Describe(HNMO.Interfaces.HnmoSeasonInstance.Current);
+                                    <div class="form-text text-primary" id="wizard-difficulty-open-season-note">
+                                        @(IsVi
+                                            ? $"Sẽ áp dụng cho season đang mở ({openSeason.DisplayNameVi})."
+                                            : $"Will apply to the currently open season ({openSeason.DisplayName}).")
+                                    </div>
+                                }
                             }
                             <div class="form-text">@L("You can change it later under Config Helper.", "Bạn có thể đổi lại sau trong mục Trợ lý cấu hình.")</div>
                         </div>
@@ -455,6 +464,25 @@ else
                         </div>
                         }
                     </div>
+
+                @if (this._pendingPlayerRateConfirm)
+                {
+                    <div id="wizard-player-rate-confirm-box" class="alert alert-warning py-2 mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2" role="alert">
+                        <span class="small">
+                            @L(
+                                "Real players exist in this season. Applying this difficulty preset will change player rates.",
+                                "Season này đã có người chơi thật. Áp dụng gói độ khó này sẽ thay đổi tỷ lệ của người chơi.")
+                        </span>
+                        <button type="button"
+                                class="btn btn-sm btn-warning"
+                                id="wizard-confirm-player-rates-btn"
+                                disabled="@this._busy"
+                                title="@L("Confirm changing player rates for this season", "Xác nhận đổi tỷ lệ người chơi cho season này")"
+                                @onclick="this.ConfirmPlayerRateOverwriteAsync">
+                            @L("Confirm & apply", "Xác nhận & áp dụng")
+                        </button>
+                    </div>
+                }
 
                     @this.SavingBar(2)
                 <div class="d-flex flex-wrap gap-2">
