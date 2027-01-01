@@ -193,13 +193,7 @@ internal static class HostUpdateWiring
         var service = new HostUpdateService(
             saveDir,
             actions,
-            token => LatestReleaseFile.ResolveUrl(
-                HNMO.Interfaces.HostSettingsStore.TryLoad(settingsPath)?.TrialUpdatesEnabled == true,
-                HNMO.Integrity.BridgeRuntimeFeaturePolicy.EvaluatePersistedPolicy(
-                    saveDir,
-                    DateTimeOffset.UtcNow,
-                    HNMO.Integrity.PlayerLicense.MachineId,
-                    HNMO.Integrity.PlayerLicense.LegacyMachineId).DeveloperMachine == true) is { Length: > 0 } url
+            token => LatestReleaseFile.Url is { Length: > 0 } url
                 ? LatestReleaseFile.FetchAsync(clients.CreateClient(HnmoUpdater.DownloadClientName), url, trust, token)
                 : Task.FromResult<(LatestRelease?, string?)>((null, "update checks are off on this server")),
             () => ReadSettings(settingsPath),
@@ -209,6 +203,33 @@ internal static class HostUpdateWiring
             {
                 var topology = ResolveTopology(options, HostSettingsStore.TryLoad(settingsPath));
                 return (topology.StandaloneSharedHostMode, topology.Realms.Count > 0);
+            },
+            token =>
+            {
+                var updateCheckUrl = DeveloperHubAddress.UpdateCheck;
+                if (string.IsNullOrWhiteSpace(updateCheckUrl))
+                {
+                    return Task.FromResult<(LatestRelease?, string?)>((null, null));
+                }
+
+                var hostLink = TunnelEndpoints.ReadSignedHostReceipt(saveDir);
+                if (hostLink is null)
+                {
+                    return Task.FromResult<(LatestRelease?, string?)>((null, null));
+                }
+
+                var licenceText = updater.ReadLicenceText();
+                var hasLicence = !string.IsNullOrWhiteSpace(licenceText);
+                var body = HnmoUpdater.BuildUpdateCheckBody(
+                    HostMachineIdentity.MachineId,
+                    HostMachineIdentity.LegacyMachineId,
+                    updater.ReadBuildStamp(),
+                    HnmoUpdater.CurrentHostTarget(),
+                    hasLicence ? HnmoUpdater.ReadLicenceId(licenceText!) : null,
+                    hasLicence ? Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(licenceText!)) : null,
+                    hostLink,
+                    actions.CurrentVersion);
+                return LatestReleaseFile.FetchTrialAsync(http, updateCheckUrl, body, trust, actions.CurrentVersion, token);
             });
 
         app.MapGet("/api/control/host-update", (HttpContext ctx) => hasHostToken(ctx) ? Results.Ok(service.View()) : Results.StatusCode(StatusCodes.Status403Forbidden));

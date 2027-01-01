@@ -66,7 +66,8 @@ internal sealed record HostUpdateView(
     DateTime? LastCheckUtc,
     string? LastCheckProblem,
     bool StandaloneSharedHostMode = false,
-    bool IsZeroSeasonSharedHost = false);
+    bool IsZeroSeasonSharedHost = false,
+    bool TestVersion = false);
 
 /// <summary>Runs the host update flow in the launcher.</summary>
 internal sealed class HostUpdateService
@@ -81,6 +82,7 @@ internal sealed class HostUpdateService
     private readonly TimeProvider _time;
     private readonly ILogger _logger;
     private readonly Func<(bool StandaloneSharedHostMode, bool HasPlayableRealms)>? _topology;
+    private readonly Func<CancellationToken, Task<(LatestRelease? Release, string? Problem)>>? _readTrial;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private int _started;
 
@@ -99,7 +101,8 @@ internal sealed class HostUpdateService
         Func<(TimeOnly Quiet, TimeZoneInfo Zone)> settings,
         TimeProvider time,
         ILogger logger,
-        Func<(bool StandaloneSharedHostMode, bool HasPlayableRealms)>? topology = null)
+        Func<(bool StandaloneSharedHostMode, bool HasPlayableRealms)>? topology = null,
+        Func<CancellationToken, Task<(LatestRelease? Release, string? Problem)>>? readTrial = null)
     {
         this._saveDir = saveDir;
         this._actions = actions;
@@ -108,6 +111,7 @@ internal sealed class HostUpdateService
         this._time = time;
         this._logger = logger;
         this._topology = topology;
+        this._readTrial = readTrial;
     }
 
     /// <summary>Gets the state file's path.</summary>
@@ -192,7 +196,8 @@ internal sealed class HostUpdateService
             state.LastCheckUtc,
             state.LastCheckProblem,
             sharedMode,
-            sharedMode && !hasPlayableRealms);
+            sharedMode && !hasPlayableRealms,
+            state.TestVersion);
     }
 
     private (bool StandaloneSharedHostMode, bool HasPlayableRealms) ResolveTopology()
@@ -291,6 +296,20 @@ internal sealed class HostUpdateService
         {
             // Read outside the lock (a slow network never holds the endpoints).
             var (release, problem) = await this._readLatest(cancellationToken).ConfigureAwait(false);
+            if (this._readTrial is not null && TunnelEndpoints.ReadSignedHostReceipt(this._saveDir) is not null)
+            {
+                var (trialRelease, trialProblem) = await this._readTrial(cancellationToken).ConfigureAwait(false);
+                if (trialProblem is not null)
+                {
+                    release = null;
+                    problem = trialProblem;
+                }
+                else if (trialRelease is not null)
+                {
+                    release = trialRelease;
+                    problem = null;
+                }
+            }
             await this.MutateAsync(
                 (s, now, quiet, zone, actions) =>
                 {

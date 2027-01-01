@@ -96,6 +96,9 @@ internal sealed record HostUpdateState
 
     /// <summary>Gets when the preparation (the update check and the download) started.</summary>
     public DateTime? PrepareStartedUtc { get; init; }
+
+    /// <summary>Gets a value indicating whether the offered version is a trial/test release.</summary>
+    public bool TestVersion { get; init; }
 }
 
 /// <summary>The phases of <see cref="HostUpdateState.Phase"/>.</summary>
@@ -327,6 +330,7 @@ internal static class HostUpdatePlanner
             state = state with
             {
                 LatestVersion = null,
+                TestVersion = false,
                 Phase = HostUpdatePhases.None,
                 ScheduledUtc = null,
                 DeadlineUtc = null,
@@ -346,7 +350,7 @@ internal static class HostUpdatePlanner
         if (state.LatestVersion is { } known && !HnmoUpdater.IsNewer(latest.Version, known))
         {
             // The same version (keep its schedule; the notes may have been corrected) or an older copy of the file.
-            return latest.Version == known ? state with { ReleaseDate = latest.ReleaseDate, NotesEn = latest.NotesEn, NotesVi = latest.NotesVi } : state;
+            return latest.Version == known ? state with { ReleaseDate = latest.ReleaseDate, NotesEn = latest.NotesEn, NotesVi = latest.NotesVi, TestVersion = latest.TestVersion } : state;
         }
 
         var deadline = nowUtc + MaxWait;
@@ -355,6 +359,7 @@ internal static class HostUpdatePlanner
         return state with
         {
             LatestVersion = latest.Version,
+            TestVersion = latest.TestVersion,
             ReleaseDate = latest.ReleaseDate,
             NotesEn = latest.NotesEn,
             NotesVi = latest.NotesVi,

@@ -20,6 +20,10 @@
     <div class="alert @(view.Phase is "refused" or "failed" ? "alert-danger" : "alert-info") d-flex flex-wrap align-items-center gap-2" role="status" id="host-update-banner" data-phase="@view.Phase">
         <span class="oi oi-data-transfer-download" aria-hidden="true"></span>
         <span id="host-update-banner-text">@BannerText(view)</span>
+        @if (view.TestVersion)
+        {
+            <span class="badge bg-info text-dark" id="host-update-banner-trial">@L("Trial version", "Bản thử")</span>
+        }
         @if (view.Phase is "refused" or "failed")
         {
             <button type="button" class="btn btn-sm btn-light" id="host-update-retry" title="@L("Plan the update again at the next quiet time", "Lên lịch cập nhật lại vào giờ yên tĩnh kế tiếp")" @onclick="this.RetryAsync">@L("Try again", "Thử lại")</button>
@@ -35,7 +39,12 @@
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h2 class="modal-title h5" id="host-update-popup-title">@L($"HNMO {shown.Latest} is available", $"Đã có HNMO {shown.Latest}")</h2>
+                    <h2 class="modal-title h5" id="host-update-popup-title">@L($"HNMO {shown.Latest} is available", $"Đã có HNMO {shown.Latest}")
+                        @if (shown.TestVersion)
+                        {
+                            <span class="badge bg-info text-dark ms-1" id="host-update-popup-trial">@L("Trial version", "Bản thử")</span>
+                        }
+                    </h2>
                 </div>
                 <div class="modal-body">
                     <p class="mb-2" id="host-update-popup-when">@BannerText(shown)</p>
@@ -271,5 +280,6 @@
         string TimeZone,
         string QuietTime,
         int Attempts,
-        string? LastError);
+        string? LastError,
+        bool TestVersion = false);
 }

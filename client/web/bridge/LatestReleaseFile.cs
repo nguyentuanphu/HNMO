@@ -14,6 +14,7 @@
 // an update manifest or an integrity list (both signed without a prefix), and theirs never verifies as a latest file.
 using System.Globalization;
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 
 /// <summary>A checked latest file.</summary>
@@ -21,7 +22,7 @@ using System.Text.Json;
 /// <param name="ReleaseDate">Its release date (yyyy-MM-dd).</param>
 /// <param name="NotesEn">Short English notes.</param>
 /// <param name="NotesVi">Short Vietnamese notes.</param>
-internal sealed record LatestRelease(string Version, string ReleaseDate, string NotesEn, string NotesVi);
+internal sealed record LatestRelease(string Version, string ReleaseDate, string NotesEn, string NotesVi, bool TestVersion = false);
 
 /// <summary>Reads and checks the latest file.</summary>
 internal static class LatestReleaseFile
@@ -34,12 +35,6 @@ internal static class LatestReleaseFile
 
     /// <summary>The default address of the latest file.</summary>
     public const string DefaultUrl = "https://download.hnmo.au/latest.json";
-
-    /// <summary>The default address of the developer-only trial release file.</summary>
-    public const string TrialUrl = "https://download.hnmo.au/trial/latest.json";
-
-    /// <summary>Optional test override for <see cref="TrialUrl"/> in Debug builds (or <c>off</c>/<c>none</c>).</summary>
-    public const string TrialUrlVariableName = "HNMO_TRIAL_LATEST_URL";
 
     /// <summary>
     /// The environment variable for the host: "off" (or "none") turns the weekly check off. Another address is taken only
@@ -85,39 +80,6 @@ internal static class LatestReleaseFile
 
             return HNMO.Interfaces.DeveloperHubAddress.Url.Length == 0 ? string.Empty : DefaultUrl;
         }
-    }
-
-    /// <summary>
-    /// Resolves the release manifest URL: returns the trial URL only when <paramref name="useTrialChannel"/> is enabled
-    /// and <paramref name="isDeveloperComputer"/> is <see langword="true"/>; otherwise returns the standard release <see cref="Url"/>.
-    /// </summary>
-    /// <param name="useTrialChannel">Whether the host opted into trial updates (off by default).</param>
-    /// <param name="isDeveloperComputer">Whether the Hub marked this computer as a developer computer.</param>
-    /// <returns>The resolved manifest URL, or empty when disabled.</returns>
-    public static string ResolveUrl(bool useTrialChannel, bool isDeveloperComputer)
-    {
-        if (!useTrialChannel || !isDeveloperComputer)
-        {
-            return Url;
-        }
-
-        var configured = Environment.GetEnvironmentVariable(TrialUrlVariableName);
-        if (configured is not null)
-        {
-            var trimmed = configured.Trim();
-            if (trimmed.Equals("off", StringComparison.OrdinalIgnoreCase) || trimmed.Equals("none", StringComparison.OrdinalIgnoreCase))
-            {
-                return string.Empty;
-            }
-#if DEBUG
-            if (trimmed.Length > 0)
-            {
-                return trimmed;
-            }
-#endif
-        }
-
-        return HNMO.Interfaces.DeveloperHubAddress.Url.Length == 0 ? string.Empty : TrialUrl;
     }
 
     /// <summary>Checks a latest file: its signature with the trusted keys, then its content.</summary>
@@ -306,5 +268,128 @@ internal static class LatestReleaseFile
     {
         var value = (text ?? string.Empty).Trim();
         return value.Length <= MaxNotesLength ? value : value[..MaxNotesLength];
+    }
+
+    /// <summary>
+    /// Asks the Hub's <c>POST /api/update-check</c> for a waiting trial release (linked tester hosts only),
+    /// returning a verified <see cref="LatestRelease"/> with <see cref="LatestRelease.TestVersion"/> when one is
+    /// offered, <c>(null, problem)</c> when a signed trial offer fails verification, or <c>(null, null)</c> when
+    /// there is no waiting trial or the Hub is unreachable.
+    /// </summary>
+    public static async Task<(LatestRelease? Release, string? Problem)> FetchTrialAsync(
+        HttpClient http,
+        string updateCheckUrl,
+        object requestBody,
+        UpdateTrust trust,
+        string currentVersion,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(updateCheckUrl))
+        {
+            return (null, null);
+        }
+
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(10));
+            using var response = await http.PostAsJsonAsync(updateCheckUrl, requestBody, timeout.Token).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                return (null, null);
+            }
+
+            var json = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
+            var release = ParseTrialRelease(json, trust, currentVersion, out var problem);
+            return (release, problem);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
+        {
+            return (null, null);
+        }
+    }
+
+    /// <summary>
+    /// Parses and verifies a <c>POST /api/update-check</c> response when <c>testVersion: true</c> is set,
+    /// requiring a valid trusted signature on <c>signedManifest</c> + <c>manifestSignature</c>.
+    /// </summary>
+    public static LatestRelease? ParseTrialRelease(string json, UpdateTrust trust, string currentVersion, out string? problem)
+    {
+        problem = null;
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return null;
+            }
+
+            if (!root.TryGetProperty("testVersion", out var tv) || tv.ValueKind != JsonValueKind.True)
+            {
+                return null;
+            }
+
+            string? Text(string name) => root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+            var manifestVersion = Text("manifestVersion")?.Trim();
+            if (string.IsNullOrWhiteSpace(manifestVersion))
+            {
+                problem = "the trial release names no version";
+                return null;
+            }
+
+            var signedText = Text("signedManifest");
+            var signatureText = Text("manifestSignature");
+            if (string.IsNullOrWhiteSpace(signedText) || string.IsNullOrWhiteSpace(signatureText))
+            {
+                problem = SignatureProblemPrefix + "the trial release is not signed";
+                return null;
+            }
+
+            byte[] manifestBytes;
+            byte[] signatureBytes;
+            try
+            {
+                manifestBytes = Convert.FromBase64String(signedText);
+                signatureBytes = Convert.FromBase64String(signatureText);
+            }
+            catch (FormatException)
+            {
+                problem = SignatureProblemPrefix + "the trial manifest can't be read";
+                return null;
+            }
+
+            var sigProblem = trust.CheckSignature(manifestBytes, signatureBytes);
+            if (sigProblem is not null)
+            {
+                problem = SignatureProblemPrefix + sigProblem;
+                return null;
+            }
+
+            var parsed = ParsedManifest.TryParse(manifestBytes, out var manifestProblem);
+            if (parsed is null)
+            {
+                problem = SignatureProblemPrefix + (manifestProblem ?? "the trial manifest is invalid");
+                return null;
+            }
+
+            if (!string.Equals(parsed.Version, manifestVersion, StringComparison.Ordinal))
+            {
+                problem = SignatureProblemPrefix + $"the hub offers {manifestVersion} but the signed manifest is for {parsed.Version}";
+                return null;
+            }
+
+            if (!HnmoUpdater.IsNewer(parsed.Version, currentVersion))
+            {
+                return null;
+            }
+
+            var notes = Clip(Text("notes"));
+            return new LatestRelease(parsed.Version, string.Empty, notes, notes, TestVersion: true);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 }
