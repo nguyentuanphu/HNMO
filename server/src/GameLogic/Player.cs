@@ -650,6 +650,8 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
 
     /// <summary>
     /// Clears any undelivered Chaos Mix <c>[Fun/Clone]</c> bonus items (for example on disconnect or death).
+    /// This is intentional: the pending bonus is held only in memory until the crafting window closes so a
+    /// disconnect before close never risks delivering a duplicate copy on a subsequent login.
     /// </summary>
     internal void ClearPendingLuckyMixBonusItems()
     {
