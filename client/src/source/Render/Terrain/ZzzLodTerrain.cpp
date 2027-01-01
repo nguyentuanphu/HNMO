@@ -23,6 +23,7 @@
 #include "Engine/Pathing/ZzzPath.h"
 #include "Render/Textures/ZzzTexture.h"
 #include "Engine/Object/ZzzInfomation.h"
+#include "App/HangWatchdog.h"
 #include "World/MapInfra/MapOverrideClient.h"
 #include "Engine/Object/ZzzObject.h"
 #include "Engine/Object/ZzzCharacter.h"
@@ -267,8 +268,12 @@ int OpenTerrainAttribute(wchar_t* FileName)
         break;
     }
 
+    App::GlobalHangWatchdog().RecordHeartbeat("OpenTerrainAttribute");
+    App::GlobalHangWatchdog().RecordBreadcrumb("map_load=" + std::to_string(iMap));
     for (int i = 0; i < TERRAIN_SIZE * TERRAIN_SIZE; i++)
     {
+        if ((i & 0x3FFF) == 0)
+            App::GlobalHangWatchdog().RecordHeartbeat("OpenTerrainAttribute");
         TerrainWall[i] = TerrainWall[i] & 0xFF;
         if (TerrainWall[i] >= 128)
             Error = true;

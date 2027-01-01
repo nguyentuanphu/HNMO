@@ -88,6 +88,18 @@ TEST_CASE("HangWatchdog writes one redacted report on stall and rotates it on ne
     CHECK(std::filesystem::exists(rotatedPath));
     CHECK_FALSE(ConsumePendingHangReport(reportPath));
 
+    // Sleep/wake clock jump between watchdog ticks does not trigger a false hang.
+    watchdog.RecordHeartbeat("RenderScene", 20000);
+    CHECK_FALSE(watchdog.CheckOnce(45000, 21000));
+    CHECK_FALSE(watchdog.DidReportCurrentStall());
+
+    // Pausing (e.g. window drag) suppresses stall reporting and resets heartbeat on resume.
+    watchdog.RecordHeartbeat("RenderScene", 50000);
+    watchdog.SetPaused(true, 51000);
+    CHECK_FALSE(watchdog.CheckOnce(70000, 69000));
+    watchdog.SetPaused(false, 70000);
+    CHECK_FALSE(watchdog.CheckOnce(72000, 71000));
+
     watchdog.Stop();
     std::filesystem::remove(reportPath, ec);
     std::filesystem::remove(rotatedPath, ec);

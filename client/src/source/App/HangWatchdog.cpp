@@ -175,6 +175,17 @@ void HangWatchdog::RecordHeartbeat(std::string_view phase, std::int64_t nowMs) n
     }
 }
 
+void HangWatchdog::SetPaused(bool paused, std::int64_t nowMs) noexcept
+{
+    m_paused.store(paused);
+    if (!paused)
+    {
+        const std::int64_t ts = nowMs >= 0 ? nowMs : SteadyNowMs();
+        m_lastHeartbeatMs.store(ts);
+        m_reportedThisStall.store(false);
+    }
+}
+
 void HangWatchdog::RecordBreadcrumb(std::string_view line)
 {
     std::string clean = SanitizeHangReportLine(line);
@@ -186,8 +197,21 @@ void HangWatchdog::RecordBreadcrumb(std::string_view line)
     }
 }
 
-bool HangWatchdog::CheckOnce(std::int64_t nowMs)
+bool HangWatchdog::CheckOnce(std::int64_t nowMs, std::int64_t prevWatchTickMs)
 {
+    constexpr std::int64_t kSleepJumpThresholdMs = 3000;
+    if (m_paused.load())
+    {
+        m_lastHeartbeatMs.store(nowMs);
+        return false;
+    }
+    if (prevWatchTickMs > 0 && (nowMs - prevWatchTickMs) > kSleepJumpThresholdMs)
+    {
+        // System sleep/wake or debugger pause: reset heartbeat instead of reporting a false hang.
+        m_lastHeartbeatMs.store(nowMs);
+        m_reportedThisStall.store(false);
+        return false;
+    }
     const std::int64_t last = m_lastHeartbeatMs.load();
     if (last <= 0)
         return false;
@@ -211,14 +235,17 @@ bool HangWatchdog::CheckOnce(std::int64_t nowMs)
 
 void HangWatchdog::WatchLoop()
 {
+    std::int64_t prevTick = SteadyNowMs();
     std::unique_lock<std::mutex> lock(m_mutex);
     while (m_running.load())
     {
         m_cv.wait_for(lock, std::chrono::seconds(1), [this]() { return !m_running.load(); });
         if (!m_running.load())
             break;
+        const std::int64_t now = SteadyNowMs();
         lock.unlock();
-        CheckOnce(SteadyNowMs());
+        CheckOnce(now, prevTick);
+        prevTick = now;
         lock.lock();
     }
 }

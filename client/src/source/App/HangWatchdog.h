@@ -50,10 +50,12 @@ public:
 
     void RecordHeartbeat(std::string_view phase, std::int64_t nowMs = -1) noexcept;
     void RecordBreadcrumb(std::string_view line);
+    void SetPaused(bool paused, std::int64_t nowMs = -1) noexcept;
+    [[nodiscard]] bool IsPaused() const noexcept { return m_paused.load(); }
 
     /// Evaluates whether the heartbeat is stale; writes the report once per stall episode.
-    /// Exposed for deterministic unit testing without sleeping.
-    bool CheckOnce(std::int64_t nowMs);
+    /// When `clockJumpMs` exceeds kSleepJumpThresholdMs, treats it as sleep/wake and resets heartbeat.
+    bool CheckOnce(std::int64_t nowMs, std::int64_t prevWatchTickMs = -1);
 
     [[nodiscard]] bool IsRunning() const noexcept { return m_running.load(); }
     [[nodiscard]] bool DidReportCurrentStall() const noexcept { return m_reportedThisStall.load(); }
@@ -65,6 +67,7 @@ private:
     std::filesystem::path m_reportPath;
     std::int64_t m_thresholdMs = kDefaultHangThresholdMs;
     std::atomic<bool> m_running{false};
+    std::atomic<bool> m_paused{false};
     std::atomic<bool> m_reportedThisStall{false};
     std::atomic<std::int64_t> m_lastHeartbeatMs{0};
 
