@@ -253,7 +253,9 @@ public sealed class CustomModulesPackStore
         {
             var filePath = PackFilePath(saveDir, context.RealmKey);
             Directory.CreateDirectory(Path.GetDirectoryName(filePath)!);
-            await File.WriteAllBytesAsync(filePath, rawBytes, cancellationToken).ConfigureAwait(false);
+            var tempPath = filePath + ".tmp";
+            await File.WriteAllBytesAsync(tempPath, rawBytes, cancellationToken).ConfigureAwait(false);
+            File.Move(tempPath, filePath, overwrite: true);
         }
 
         return result;
@@ -352,7 +354,11 @@ public sealed class CustomModulesPackStore
             return null;
         }
 
-        var localResult = this.LoadSavedForSeason(saveDir, realmKey, seasonCode, overrideTrustedKeys, nowUtc, overridePolicySwitches);
+        SignedPackVerificationResult<SignedCustomPackPayload>? localResult = null;
+        if (this.GetActivePack(realmKey, nowUtc) is null)
+        {
+            localResult = this.LoadSavedForSeason(saveDir, realmKey, seasonCode, overrideTrustedKeys, nowUtc, overridePolicySwitches);
+        }
         var hubUri = hubBaseUrl ?? (Uri.TryCreate(DeveloperHub.Url, UriKind.Absolute, out var configured) ? configured : null);
         if (hubUri is null)
         {
