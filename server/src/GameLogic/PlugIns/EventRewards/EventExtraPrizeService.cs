@@ -155,7 +155,13 @@ internal static class EventExtraPrizeService
 
             if (accountId != Guid.Empty)
             {
-                var existing = await FindExistingOperationAsync(gameContext, rewardId).ConfigureAwait(false);
+                var (readOk, existing) = await FindExistingOperationAsync(gameContext, rewardId).ConfigureAwait(false);
+                if (!readOk)
+                {
+                    // State is unclear (database read failed): do not re-roll or queue a second grant.
+                    continue;
+                }
+
                 if (existing is not null)
                 {
                     // Never re-roll an already-queued grant for the same player and run.
@@ -474,17 +480,17 @@ internal static class EventExtraPrizeService
         return granted;
     }
 
-    private static async ValueTask<AssetOperation?> FindExistingOperationAsync(IGameContext gameContext, Guid rewardId)
+    private static async ValueTask<(bool ReadOk, AssetOperation? Operation)> FindExistingOperationAsync(IGameContext gameContext, Guid rewardId)
     {
         try
         {
             using var context = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration);
-            return await context.GetAssetOperationAsync(rewardId).ConfigureAwait(false);
+            return (true, await context.GetAssetOperationAsync(rewardId).ConfigureAwait(false));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             gameContext.LoggerFactory.CreateLogger(typeof(EventExtraPrizeService)).LogWarning(ex, "Could not inspect existing event extra prize operation {RewardId}.", rewardId);
-            return null;
+            return (false, null);
         }
     }
 
