@@ -51,8 +51,8 @@
                 @foreach (var tier in state.Milestones)
                 {
                     var unlocked = state.QualifiedHostsCount >= tier.RequiredQualifiedHosts;
-                    var capNote = tier.RaisedFreePlayerCap is > 0 && tier.RaisedFreeSeasonCap is > 0
-                        ? (IsVi ? $" ({tier.RaisedFreePlayerCap} người / {tier.RaisedFreeSeasonCap} season)" : $" ({tier.RaisedFreePlayerCap} players / {tier.RaisedFreeSeasonCap} seasons)")
+                    var capNote = tier.RaisedFreePlayerCap is > 0
+                        ? (IsVi ? $" ({tier.RaisedFreePlayerCap} người)" : $" ({tier.RaisedFreePlayerCap} players)")
                         : string.Empty;
                     var badgeText = $"{(IsVi ? tier.Title.Vi : tier.Title.En)}{capNote}";
                     <span class="badge @(unlocked ? "text-bg-success" : "text-bg-secondary")"

@@ -54,4 +54,36 @@ public class Row49FiveHostGiftTests
         Assert.That(gift.Unlocks, Does.Contain("hub-pro-ai-gm-assistant"));
         Assert.That(gift.Unlocks, Does.Contain("cosmetic-transmog-wardrobe"));
     }
+
+    /// <summary>
+    /// Verifies CommunityPlayerLimit reads ONLY the signed HostFeatureRules.PlayerLimit (never the card):
+    /// 4 hosts = 10, 5 hosts = 25, drop back = 10, missing/invalid signature = 10, offline never raised.
+    /// </summary>
+    [Test]
+    public void CommunityPlayerLimit_ReadsSignedHostSwitchClaimsOnly()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var linkedDefault = new HNMO.Integrity.HostFeatureRules(isLinked: true, noticeEndsUtc: null, nowUtc: now);
+        var linkedFiveHosts = new HNMO.Integrity.HostFeatureRules(
+            isLinked: true,
+            noticeEndsUtc: null,
+            nowUtc: now,
+            hostSwitches: new HNMO.Integrity.HostFeatureSwitches(new Dictionary<string, bool>(), PlayerLimit: 25));
+        var offlineWith25 = new HNMO.Integrity.HostFeatureRules(
+            isLinked: false,
+            noticeEndsUtc: null,
+            nowUtc: now,
+            hostSwitches: new HNMO.Integrity.HostFeatureSwitches(new Dictionary<string, bool>(), PlayerLimit: 25));
+
+        // 4 hosts / dropped back (null) -> normal 10
+        Assert.That(ServerPlanText.CommunityPlayerLimit(linkedDefault), Is.EqualTo(10));
+        // 5 hosts (signed PlayerLimit = 25) -> 25
+        Assert.That(ServerPlanText.CommunityPlayerLimit(linkedFiveHosts), Is.EqualTo(25));
+        // Dropped back to null -> 10
+        Assert.That(ServerPlanText.CommunityPlayerLimit(linkedDefault), Is.EqualTo(10));
+        // Missing / expired / wrong signature (null rules) -> normal 10
+        Assert.That(ServerPlanText.CommunityPlayerLimit(null), Is.EqualTo(10));
+        // Offline host is never raised above default maximum (10)
+        Assert.That(ServerPlanText.CommunityPlayerLimit(offlineWith25), Is.EqualTo(10));
+    }
 }

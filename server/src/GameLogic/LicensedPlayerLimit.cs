@@ -465,9 +465,20 @@ public static class LicensedPlayerLimit
         }
     }
 
-    /// <summary>A host without a linked account and without a licence has fewer places than the free plan.</summary>
-    private static int BoundForHost(int maximum, bool hasEntitlement)
-        => !hasEntitlement && HostFeatureSource.Current()?.PlayerLimit is { } limit ? Math.Min(maximum, limit) : maximum;
+    /// <summary>
+    /// Applies the signed Hub <see cref="HostFeatureRules.PlayerLimit"/> for hosts without a paid licence:
+    /// linked hosts can receive a raised limit (e.g. 25 from the 5-host referral gift); offline hosts are only ever
+    /// lowered. Missing, expired, or invalid signatures return <paramref name="maximum"/> (normal limit).
+    /// </summary>
+    internal static int BoundForHost(int maximum, bool hasEntitlement)
+    {
+        if (hasEntitlement || HostFeatureSource.Current() is not { } rules || rules.PlayerLimit is not { } limit)
+        {
+            return maximum;
+        }
+
+        return rules.IsLinked ? limit : Math.Min(maximum, limit);
+    }
 
     /// <summary>
     /// The limit in force. One that was derived here follows the licence in both directions, so it comes back by itself when the
