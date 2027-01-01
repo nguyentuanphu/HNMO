@@ -10,7 +10,8 @@ import { FONT_FAMILY, TEXT_RENDERING, fitOverflowingLines, fitTextToBoxes, loadT
 import { createDocumentScheduler } from './rmlScheduler.js';
 import { cssUrl, decoratorList, imageColorCss, ninepatchBorderWidths, onPaintArea, parseSpriteResolution, remToDocumentRem, screenLessDocument, tiledHorizontalCss } from './rcssUnits.js';
 import { currentSeason } from '../dataRoot.js';
-import { applySeasonNineFrame, fitSeasonNineTexts, hasSeasonNineFrame, parseThemeIni, rulesFor, type SeasonNineSize } from './seasonNineLayout.js';
+import { applySeasonNineFrame, fitSeasonNineTexts, hasSeasonNineFrame, parseThemeIni, rulesFor, SEASON_NINE_LOOK_DOCUMENTS, type SeasonNineSize } from './seasonNineLayout.js';
+import { syncSeasonNineLook } from './seasonNineLook.js';
 import { seasonNineCanvas } from './seasonNinePictures.js';
 import { completeLater, createFailureWaits, createRetryLimit, retryQuickFailures, type RetryLimit } from './pictureRetry.js';
 
@@ -1069,6 +1070,9 @@ export async function openDocument(
     if (attribute.name.startsWith('data-') && attribute.name !== 'data-model') root.setAttribute(attribute.name, attribute.value);
   }
   shadow.append(root);
+  if (!seasonNine && SEASON_NINE_LOOK_DOCUMENTS.has(name)) {
+    syncSeasonNineLook(root.querySelector<HTMLElement>('#panel') ?? root);
+  }
 
   loadThemeFonts();
   const updaters: Updater[] = [];
