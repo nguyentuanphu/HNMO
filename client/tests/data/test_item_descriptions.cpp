@@ -5,6 +5,7 @@
 #include "ClientDataScope.h"
 #include "ItemStatProfilesScope.h"
 
+#include "Core/Platform/ProcessLocale.h"
 #include "Data/DataHandler/ItemData/ItemDataHandler.h"
 #include "Data/GameData/ItemData/ItemDataValidation.h"
 #include "Data/GameData/ItemData/ItemDatabase.h"
@@ -15,6 +16,7 @@
 #include "Engine/Object/ZzzInventory.h"
 
 #include <algorithm>
+#include <clocale>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -308,6 +310,8 @@ TEST_CASE("A line an item adds to its tooltip layout warns about a language the 
 
 TEST_CASE("A description is in the UI's language also when the item names stay English [data][items]")
 {
+    const std::string previousProcessLocale = std::setlocale(LC_ALL, nullptr);
+    Core::Platform::ApplyProcessLocale();
     ItemDefinition jewel = MakeJewel();
     ItemDescriptionLine line = Line("It is used to increase your item level up to 6");
     line.text.Set("vi", "Dùng để nâng cấp vật phẩm lên tối đa cấp 6");
@@ -334,6 +338,7 @@ TEST_CASE("A description is in the UI's language also when the item names stay E
     CHECK(namesLocale == "en");
     REQUIRE_FALSE(rows.empty());
     CHECK(rows[0].starts_with(L"Dùng để nâng cấp"));
+    std::setlocale(LC_ALL, previousProcessLocale.c_str());
 }
 
 TEST_CASE("A level value is in the UI's language also when the item names stay English [data][items]")

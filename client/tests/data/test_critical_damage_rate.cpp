@@ -6,6 +6,7 @@
 #include "HeroScope.h"
 #include "TooltipDataScope.h"
 
+#include "Core/Platform/ProcessLocale.h"
 #include "Core/Utilities/StringUtils.h"
 #include "Data/DataHandler/ItemData/ItemDataHandler.h"
 #include "Engine/Object/ZzzCharacter.h"
@@ -23,6 +24,7 @@
 #include "UI/Inventory/ItemMng.h"
 
 #include <algorithm>
+#include <clocale>
 #include <cwctype>
 #include <filesystem>
 #include <memory>
@@ -279,6 +281,8 @@ TEST_CASE("The hero's own mastered buff adds its master skill's value to the cri
 // The line shows what the worn items add, and what the own buff adds in brackets; its hint lists every part above 0.
 TEST_CASE("The character window's critical damage rate line and its hint [data][items]")
 {
+    const std::string previousProcessLocale = std::setlocale(LC_ALL, nullptr);
+    Core::Platform::ApplyProcessLocale();
     ClientDataScope client(ClientDirectory);
     I18N::SetLocale("en");
     std::string errorMessage;
@@ -340,6 +344,7 @@ TEST_CASE("The character window's critical damage rate line and its hint [data][
     I18N::SetLocale("vi");
     CHECK(UI::Character::BuildCriticalDamageRateLine(rate).text == "Tỉ lệ chí mạng: 33% (+29%)");
     I18N::SetLocale("en");
+    std::setlocale(LC_ALL, previousProcessLocale.c_str());
 }
 
 // The Cloud set (the Brass Helm's set 1 and the Brass Pants' set 2) adds 50 and 20 %, a weapon's harmony option
@@ -522,6 +527,8 @@ TEST_CASE("The character window's damage line hint [data][items]")
 // excellent damage bonus, the damage range, the language or a name they show.
 TEST_CASE("The critical hit texts are built again only when what they show changes [data][items]")
 {
+    const std::string previousProcessLocale = std::setlocale(LC_ALL, nullptr);
+    Core::Platform::ApplyProcessLocale();
     ClientDataScope client(ClientDirectory);
     I18N::SetLocale("en");
     std::string errorMessage;
@@ -559,6 +566,7 @@ TEST_CASE("The critical hit texts are built again only when what they show chang
     I18N::SetLocale("en");
     parts.locale = "en";
     CHECK(texts.Update(parts));
+    std::setlocale(LC_ALL, previousProcessLocale.c_str());
 
     // A buff's skill renamed (the skill editor) and the Scroll of Battle renamed ("Translate item names", the item
     // editor): the tables change, not the parts.

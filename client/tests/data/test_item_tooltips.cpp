@@ -690,6 +690,7 @@ TEST_CASE("The basic tooltip values are the full ones but for the stat lines' [d
 
 TEST_CASE("An item's duration text follows the UI's language [data][items][tooltip]")
 {
+    ProcessLocaleScope locale;
     ClientDataScope client(ClientDirectory);
     std::string errorMessage;
     REQUIRE(g_ItemDataHandler.Load(errorMessage));
@@ -881,6 +882,7 @@ TEST_CASE("The item names of windows and ground labels come from the name lines 
 // the tooltip snapshot is English.
 TEST_CASE("The item cases' lines are in the UI's language [data][items][tooltip]")
 {
+    ProcessLocaleScope locale;
     ClientDataScope client(ClientDirectory);
     std::string errorMessage;
     REQUIRE(g_ItemDataHandler.Load(errorMessage));
