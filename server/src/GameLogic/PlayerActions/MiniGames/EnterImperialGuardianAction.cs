@@ -82,11 +82,28 @@ public class EnterImperialGuardianAction
             return;
         }
 
-        await this._enterAction.TryEnterMiniGameAsync(player, MiniGameType.ImperialGuardian, day, UndefinedTicketSlot).ConfigureAwait(false);
-        if (player.CurrentMiniGame is ImperialGuardianContext)
+        await player.RunPersistenceExclusiveAsync(async () =>
         {
-            await MiniGameTickets.UseAsync(player, ticket).ConfigureAwait(false);
-        }
+            if (FindTicket(player, day) is not { } currentTicket)
+            {
+                await ShowResultAsync(player, ImperialGuardianEnterResult.MissingTicket, day).ConfigureAwait(false);
+                return;
+            }
+
+            if (definition.TicketItem is not null)
+            {
+                await this._enterAction.TryEnterMiniGameAsync(player, MiniGameType.ImperialGuardian, day, currentTicket.ItemSlot).ConfigureAwait(false);
+                return;
+            }
+
+            // Hold the player's persistence lock across entry and consumption so the fallback ticket
+            // cannot be moved/traded in between and is never deleted when entry fails.
+            await this._enterAction.TryEnterMiniGameAsync(player, MiniGameType.ImperialGuardian, day, UndefinedTicketSlot).ConfigureAwait(false);
+            if (player.CurrentMiniGame is ImperialGuardianContext)
+            {
+                await MiniGameTickets.UseAsync(player, currentTicket).ConfigureAwait(false);
+            }
+        }).ConfigureAwait(false);
     }
 
     /// <summary>

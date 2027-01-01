@@ -70,7 +70,7 @@ test('the dialogs are the desktop documents and answer like them', async ({ page
   await expect(page.locator('.mix-method-dialog')).toHaveCount(0);
   await expect.poll(() => answers(page).then((a) => a.slice(6))).toEqual([1, null, null]);
 
-  // The unified 1-page Autoplay panel inside Window 1: Shift+Z expands Loot & Town.
+  // The unified 1-page Autoplay panel inside Window 1: Shift+Z (tab 4) expands Loot & Town (Alt+Z, tab 3, is Ultimate: Recovery & Stats).
   await page.keyboard.press('Shift+Z');
   const helperCfg = page.locator('.rml-mu_helper_config');
   await expect(helperCfg.locator('#panel')).toBeVisible({ timeout: 30_000 });

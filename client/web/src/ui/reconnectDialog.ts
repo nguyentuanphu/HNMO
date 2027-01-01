@@ -88,12 +88,35 @@ export interface ReconnectDialogOptions {
   onCancel: () => void;
 }
 
+export function formatReconnectCountdown(countdown: number, lang: string = currentLanguage(), attempt?: number, maxTries = 20): string {
+  const vi = lang === 'vi';
+  if (countdown <= 0) {
+    if (attempt !== undefined && attempt >= 0) return vi ? `Lần thử ${attempt + 1}/${maxTries}` : `Attempt ${attempt + 1}/${maxTries}`;
+    return '';
+  }
+  const base = vi ? `Thử lại sau ${countdown} giây...` : `Retrying in ${countdown} seconds...`;
+  if (attempt !== undefined && attempt >= 0) {
+    return `${base} (${attempt + 1}/${maxTries})`;
+  }
+  return base;
+}
+
+export function reconnectTitleText(lang: string = currentLanguage()): string {
+  return lang === 'vi' ? 'Mất kết nối' : 'Connection lost';
+}
+
+export function reconnectWaitingOfflineText(lang: string = currentLanguage()): string {
+  return lang === 'vi' ? 'Đang chờ kết nối mạng...' : 'Waiting for network...';
+}
+
 /** The open box. */
 export class ReconnectDialog {
   private doc: RmlDocument | null = null;
   private closed = false;
   private step: ReconnectStep = 'probing';
   private countdown = 0;
+  private attempt: number | undefined = undefined;
+  private waitingOffline = false;
   private note = '';
   private dim = DIM_ALPHA;
   readonly model: RmlModel;
@@ -102,7 +125,7 @@ export class ReconnectDialog {
   constructor(options: ReconnectDialogOptions) {
     this.model = {
       dim_alpha: DIM_ALPHA, root_x: 0, root_y: 0, root_scale: 1, text_px: 12, bold_text_px: 12,
-      title_text: 'Connection lost', step_text: STEP_TEXT.probing, countdown_text: '', cancel_label: cancelButtonLabel(), progress_width: 0,
+      title_text: reconnectTitleText(), step_text: STEP_TEXT.probing, countdown_text: '', cancel_label: cancelButtonLabel(), progress_width: 0,
       reconnect_cancel: () => { if (!this.closed) options.onCancel(); },
     };
     window.addEventListener('resize', this.onResize);
@@ -116,10 +139,17 @@ export class ReconnectDialog {
     }).catch((error: unknown) => console.warn('Interface', error));
   }
 
-  /** The step shown and the seconds to the next try (0: none). */
-  set(step: ReconnectStep, countdown = 0): void {
+  /** The step shown, the seconds to the next try (0: none), and optional 0-based attempt index. */
+  set(step: ReconnectStep, countdown = 0, attempt?: number): void {
     this.step = step;
     this.countdown = countdown;
+    if (attempt !== undefined) this.attempt = attempt;
+    this.render();
+  }
+
+  /** Whether the reconnect loop is currently waiting on an offline network. */
+  setWaitingOffline(waiting: boolean): void {
+    this.waitingOffline = waiting;
     this.render();
   }
 
@@ -149,8 +179,12 @@ export class ReconnectDialog {
     const scale = boxScale(window.innerWidth, window.innerHeight);
     placeModel(m, scale, boxPlace(window.innerWidth, window.innerHeight, scale));
     m.dim_alpha = this.dim;
-    m.step_text = this.countdown > 0 && this.note ? this.note : STEP_TEXT[this.step];
-    m.countdown_text = this.countdown > 0 ? `Retrying in ${this.countdown} seconds...` : '';
+    const lang = currentLanguage();
+    m.title_text = reconnectTitleText(lang);
+    m.step_text = this.waitingOffline
+      ? reconnectWaitingOfflineText(lang)
+      : (this.countdown > 0 && this.note ? this.note : STEP_TEXT[this.step]);
+    m.countdown_text = formatReconnectCountdown(this.countdown, lang, this.attempt);
     const label = cancelButtonLabel();
     m.cancel_label = label;
     this.doc?.$('#cancel')?.setAttribute('aria-label', label);

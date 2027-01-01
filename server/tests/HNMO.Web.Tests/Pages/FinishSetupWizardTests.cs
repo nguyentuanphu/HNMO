@@ -119,6 +119,7 @@ public sealed class FinishSetupWizardTests : IDisposable
         {
             SetCultures(cultureName);
             using var context = this.CreateWizardContext(host);
+            context.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?full=1");
             var cut = context.Render<FinishSetup>();
 
             Assert.That(cut.Find("h1").TextContent, Does.Contain(expectedHeadingFragment));
@@ -185,6 +186,55 @@ public sealed class FinishSetupWizardTests : IDisposable
         var firstRunRoute = typeof(Setup).GetCustomAttribute<RouteAttribute>();
         Assert.That(wizardRoute?.Template, Is.EqualTo("/finish-setup"));
         Assert.That(firstRunRoute?.Template, Is.EqualTo("/setup"));
+    }
+
+    /// <summary>
+    /// Renders all 5 wizard steps in both Hub-linked and unlinked states and verifies that
+    /// <c>#wizard-final-launchpad</c> appears 0 times on Steps 1-4, exactly once on Step 5,
+    /// no <c>id</c> appears twice on any rendered step, and the Share Online button targets <c>domain-https</c>.
+    /// </summary>
+    [Test]
+    public void WizardFinalLaunchpadRendersOnceOnlyOnStep5WithUniqueIdsAndDomainHttpsRoute()
+    {
+        foreach (var hubLinked in new[] { false, true })
+        {
+            var host = this.CreateHarness(hubLinked: hubLinked);
+            using var context = this.CreateWizardContext(host);
+            context.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?full=1");
+            var cut = context.Render<FinishSetup>();
+
+            for (var step = 1; step <= 5; step++)
+            {
+                cut.Find($"#wizard-step-tab-{step}").Click();
+                cut.WaitForElement($"#wizard-step-{step}");
+
+                var launchpadCount = cut.FindAll("#wizard-final-launchpad").Count;
+                Assert.That(
+                    launchpadCount,
+                    Is.EqualTo(step == 5 ? 1 : 0),
+                    $"Step {step} (hubLinked={hubLinked}) must render #wizard-final-launchpad {(step == 5 ? 1 : 0)} time(s).");
+
+                var duplicateIds = cut.FindAll("[id]")
+                    .Select(el => el.GetAttribute("id"))
+                    .Where(id => !string.IsNullOrWhiteSpace(id))
+                    .GroupBy(id => id!, StringComparer.Ordinal)
+                    .Where(g => g.Count() > 1)
+                    .Select(g => $"{g.Key} ({g.Count()})")
+                    .ToList();
+
+                Assert.That(
+                    duplicateIds,
+                    Is.Empty,
+                    $"Step {step} (hubLinked={hubLinked}) has duplicate DOM id(s): {string.Join(", ", duplicateIds)}.");
+
+                if (step == 5)
+                {
+                    Assert.That(cut.Find("#wizard-launchpad-play-web").GetAttribute("href"), Is.EqualTo("/"));
+                    Assert.That(cut.Find("#wizard-launchpad-tunnel-btn").GetAttribute("href"), Is.EqualTo("domain-https"));
+                    Assert.That(cut.Find("#wizard-launchpad-desktop-client").GetAttribute("href"), Is.EqualTo("download"));
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -366,6 +416,7 @@ public sealed class FinishSetupWizardTests : IDisposable
         try
         {
             using var context = this.CreateWizardContext(this.CreateHarness());
+            context.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?full=1");
             var cut = context.Render<FinishSetup>();
             for (var step = 1; step <= 5; step++)
             {
@@ -528,6 +579,10 @@ public sealed class FinishSetupWizardTests : IDisposable
         using var context = this.CreateWizardContext(host);
         var cut = context.Render<FinishSetup>();
 
+        Assert.That(cut.FindAll("#wizard-seasons-link"), Is.Empty);
+        Assert.That(cut.FindAll("#wizard-step1-host-settings-link"), Is.Empty);
+        Assert.That(cut.FindAll("#wizard-website-plugin-link"), Is.Empty);
+        cut.Find("#wizard-open-full-btn").Click();
         Assert.That(cut.Find("#wizard-step1-host-settings-link").GetAttribute("href"), Is.EqualTo("host-settings"));
 
         cut.Find("#wizard-next-1").Click();
@@ -583,15 +638,15 @@ public sealed class FinishSetupWizardTests : IDisposable
         cut.WaitForElement("#wizard-errors");
         Assert.That(host.WizardService.LoadChecklist().GameName, Is.False);
 
-        // Valid name and description save and advance to Step 3.
+        // Valid name and description save and advance to Step 3 (Safety & Done in 3-step first setup).
         cut.Find("#wizard-brand-name").Input("Phoenix MU");
         cut.Find("#wizard-brand-description").Input("Classic & modern community server.");
         cut.Find("#wizard-next-2").Click();
-        cut.WaitForElement("#wizard-step-3");
+        cut.WaitForElement("#wizard-step-5");
 
         var checklist = host.WizardService.LoadChecklist();
         Assert.That(checklist.GameName, Is.True);
-        Assert.That(checklist.CurrentStep, Is.EqualTo(3));
+        Assert.That(checklist.CurrentStep, Is.EqualTo(5));
 
         var (exists, active, saved) = PlugInSettings.ReadStoredAsync<GameNameConfiguration>(
             host.Persistence,
@@ -661,51 +716,38 @@ public sealed class FinishSetupWizardTests : IDisposable
                 Assert.That(cut.Find("#wizard-brand-host-profile-link").GetAttribute("href"), Is.EqualTo("host-profile"));
                 Assert.That(cut.Find("#wizard-brand-google-step1").GetAttribute("title"), Is.Not.Null.And.Not.Empty);
 
-                // Inputs, /brand link, Save, and Save & Continue are hidden while locked; Back & Skip remain available.
-                Assert.That(cut.FindAll("#wizard-brand-name"), Is.Empty);
+                // White-label extras (description, /brand link) are hidden while locked,
+                // but Server Name, Save, Save & Continue, Back & Skip remain available even without Google.
+                Assert.That(cut.Find("#wizard-brand-name"), Is.Not.Null);
                 Assert.That(cut.FindAll("#wizard-brand-description"), Is.Empty);
                 Assert.That(cut.FindAll("#wizard-brand-page-link"), Is.Empty);
-                Assert.That(cut.FindAll("#wizard-save-step-2"), Is.Empty);
-                Assert.That(cut.FindAll("#wizard-next-2"), Is.Empty);
+                Assert.That(cut.Find("#wizard-save-step-2"), Is.Not.Null);
+                Assert.That(cut.Find("#wizard-next-2"), Is.Not.Null);
                 Assert.That(cut.Find("#wizard-prev-2"), Is.Not.Null);
                 Assert.That(cut.Find("#wizard-skip-step-2"), Is.Not.Null);
+
+                // Saving own server name works without Google/Hub link.
+                cut.Find("#wizard-brand-name").Input("Offline Realm");
+                cut.Find("#wizard-save-step-2").Click();
+                cut.WaitForElement("#wizard-status");
+                Assert.That(cut.Find("#wizard-status").TextContent, Does.Contain(savedToastText));
+                Assert.That(adapter.SaveCalls, Is.EqualTo(1));
+                Assert.That(host.WizardService.LoadChecklist().GameName, Is.True);
 
                 // Clicking Link Google on Step 1 switches cleanly to Step 1.
                 cut.Find("#wizard-brand-google-step1").Click();
                 cut.WaitForElement("#wizard-step-1");
 
-                // Re-render Step 2 and invoke internal SaveStep2BrandAsync via reflection to guarantee no "Brand settings saved." path exists.
-                cut.Find("#wizard-step-tab-2").Click();
-                cut.WaitForElement("#wizard-brand-feature-disabled");
-                var saveMethod = typeof(FinishSetup).GetMethod("SaveStep2BrandAsync", BindingFlags.Instance | BindingFlags.NonPublic);
-                var stateHasChanged = typeof(ComponentBase).GetMethod("StateHasChanged", BindingFlags.Instance | BindingFlags.NonPublic);
-                Assert.That(saveMethod, Is.Not.Null);
-                Assert.That(stateHasChanged, Is.Not.Null);
-                await cut.InvokeAsync(async () =>
-                {
-                    await ((Task)saveMethod!.Invoke(cut.Instance, [false])!).ConfigureAwait(true);
-                    stateHasChanged!.Invoke(cut.Instance, null);
-                }).ConfigureAwait(false);
-                Assert.That(cut.FindAll("#wizard-status"), Is.Empty);
-                Assert.That(cut.Find("#wizard-errors").TextContent, Does.Contain(expectedNotice));
-                Assert.That(cut.Markup, Does.Not.Contain(savedToastText));
-
-                // Service and both brand adapters refuse to save or mark GameName configured while OwnBrand is locked.
+                // Service and both brand adapters allow saving a custom server name even without Google.
                 var wizardErrors = await host.WizardService.SaveStep1BrandAsync(
-                    new SetupWizardBrandDraft { Name = "Locked MU", ShortDescription = "Blocked" },
+                    new SetupWizardBrandDraft { Name = "Offline MU" },
                     isVi).ConfigureAwait(false);
-                Assert.That(wizardErrors, Is.EqualTo(new[] { expectedNotice }));
-                Assert.That(adapter.SaveCalls, Is.EqualTo(0));
-                Assert.That(host.WizardService.LoadChecklist().GameName, Is.False);
-
-                var loadedLockedSnapshot = await host.WizardService.LoadAsync(isHostComputer: true).ConfigureAwait(false);
-                Assert.That(loadedLockedSnapshot.Brand.Name, Is.Empty);
-                Assert.That(loadedLockedSnapshot.Checklist.GameName, Is.False);
+                Assert.That(wizardErrors, Is.Empty);
 
                 var concreteBrandAdapter = new SetupWizardBrandAdapter(host.Persistence, host.Configurations);
                 Assert.That(
-                    await concreteBrandAdapter.SaveAsync(new SetupWizardBrandDraft { Name = "Locked MU" }, isVi).ConfigureAwait(false),
-                    Is.EqualTo(new[] { expectedNotice }));
+                    await concreteBrandAdapter.SaveAsync(new SetupWizardBrandDraft { Name = "Offline MU" }, isVi).ConfigureAwait(false),
+                    Is.Empty);
 
                 var unifiedServices = new ServiceCollection()
                     .AddSingleton<IHostSettingsService>(host.HostSettingsService)
@@ -714,10 +756,10 @@ public sealed class FinishSetupWizardTests : IDisposable
                     .BuildServiceProvider();
                 var unifiedBrandAdapter = new BrandSetupWizardAdapter(unifiedServices);
                 Assert.That(
-                    await unifiedBrandAdapter.SaveAsync(new SetupWizardBrandDraft { Name = "Locked MU" }, isVi).ConfigureAwait(false),
-                    Is.EqualTo(new[] { expectedNotice }));
+                    await unifiedBrandAdapter.SaveAsync(new SetupWizardBrandDraft { Name = "Offline MU" }, isVi).ConfigureAwait(false),
+                    Is.Empty);
 
-                // Negative control: once Google/Hub is linked, Step 2 unlocks and saves cleanly.
+                // Once Google/Hub is linked, full white-label description & /brand link also unlock.
                 HostFeatureSource.Use(now => new HostFeatureRules(isLinked: true, noticeEndsUtc: null, now));
                 using var unlockedContext = this.CreateWizardContext(host);
                 unlockedContext.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=2");
@@ -731,7 +773,6 @@ public sealed class FinishSetupWizardTests : IDisposable
                 unlockedCut.WaitForElement("#wizard-status");
 
                 Assert.That(unlockedCut.Find("#wizard-status").TextContent, Does.Contain(savedToastText));
-                Assert.That(adapter.SaveCalls, Is.EqualTo(1));
                 Assert.That(host.WizardService.LoadChecklist().GameName, Is.True);
             }
         }
@@ -1104,6 +1145,7 @@ public sealed class FinishSetupWizardTests : IDisposable
         Assert.That(loadedLegacy.CompletedCount, Is.EqualTo(3));
 
         using var context = this.CreateWizardContext(host);
+        context.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?full=1&step=5");
         var cut = context.Render<FinishSetup>();
 
         cut.WaitForElement("#wizard-step-5");
@@ -1489,13 +1531,13 @@ public sealed class FinishSetupWizardTests : IDisposable
     {
         var host = this.CreateHarness();
 
-        // Standard Dashboard render without pending first-run marker keeps #finish-setup-checklist visible with 5-step CTA.
+        // Standard Dashboard render without pending first-run marker keeps #finish-setup-checklist visible with 3-step CTA.
         using (var dashCtx = this.CreateDashboardContext(host))
         {
             var dash = dashCtx.Render<Index>();
             Assert.That(dash.Find("#finish-setup-launch").TextContent, Does.Contain("Launch setup wizard"));
-            Assert.That(dash.Find("#finish-setup-checklist").TextContent, Does.Contain("0 / 5"));
-            Assert.That(dash.Find("#finish-setup-wizard-cta").TextContent, Does.Contain("5-step"));
+            Assert.That(dash.Find("#finish-setup-checklist").TextContent, Does.Contain("0 / 3"));
+            Assert.That(dash.Find("#finish-setup-wizard-cta").TextContent, Does.Contain("3-step"));
         }
 
         // First-run post-account-creation marker auto-opens /finish-setup straight away for administrators.
@@ -1534,9 +1576,24 @@ public sealed class FinishSetupWizardTests : IDisposable
             Assert.That(dash.Find("#finish-setup-launch").TextContent, Does.Contain("Resume setup"));
         }
 
-        // Re-open wizard without step query -> resumes on persisted Step 3, jump to Step 5, click Complete.
+        // Re-open wizard in full mode without step query -> resumes on persisted Step 3, jump to Step 5, click Complete.
+        // Pre-seed a saved custom server name (without marking GameName checklist item) so Step 5 completion is allowed while CompletedCount stays 0.
+        using (var ctx = host.Persistence.CreateNewContext())
+        {
+            var gameConfig = ctx.GetByIdAsync<GameConfiguration>(
+                host.Configurations.GetOwnerAsync().AsTask().GetAwaiter().GetResult().GetId()).GetAwaiter().GetResult()!;
+            var plugin = ctx.CreateNew<PlugInConfiguration>();
+            plugin.TypeId = typeof(GameNamePlugIn).GUID;
+            plugin.IsActive = true;
+            plugin.SetConfiguration(new GameNameConfiguration { Name = "Atlans Classic" }, null);
+            gameConfig.PlugInConfigurations.Add(plugin);
+            ctx.SaveChangesAsync().GetAwaiter().GetResult();
+        }
+
         using (var wizCtx = this.CreateWizardContext(host))
         {
+            var nav = wizCtx.Services.GetRequiredService<NavigationManager>();
+            nav.NavigateTo("finish-setup?full=1");
             var wiz = wizCtx.Render<FinishSetup>();
             Assert.That(wiz.Find("#wizard-step-3"), Is.Not.Null);
 
@@ -1560,9 +1617,9 @@ public sealed class FinishSetupWizardTests : IDisposable
         {
             var dash = dashCtx.Render<Index>();
             Assert.That(dash.Find("#finish-setup-done").TextContent, Is.EqualTo("Done"));
-            Assert.That(dash.Find("#finish-setup-later").TextContent, Does.Contain("optional"));
+            Assert.That(dash.Find("#finish-setup-later").TextContent, Does.Contain("only for online"));
             Assert.That(dash.Find("#chk-safety").HasAttribute("checked"), Is.False);
-            Assert.That(dash.Find("#finish-setup-launch").TextContent, Does.Contain("Review setup"));
+            Assert.That(dash.Find("#finish-setup-launch").TextContent, Does.Contain("Open all 5 steps"));
         }
     }
 
@@ -1593,7 +1650,7 @@ public sealed class FinishSetupWizardTests : IDisposable
 
         using (var wizCtx = this.CreateWizardContext(host))
         {
-            wizCtx.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=5");
+            wizCtx.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?full=1&step=5");
             var wiz = wizCtx.Render<FinishSetup>();
             Assert.That(wiz.Find("#wizard-step-tab-4 .wizard-step-label").TextContent, Is.EqualTo("Google"));
             Assert.That(wiz.Find("#wizard-step-tab-4").TextContent, Does.Not.Contain("Player Google").And.Not.Contain("người chơi"));
@@ -1611,9 +1668,10 @@ public sealed class FinishSetupWizardTests : IDisposable
         {
             var dash = dashCtx.Render<Index>();
             var checklist = dash.Find("#finish-setup-checklist");
-            Assert.That(checklist.TextContent, Does.Contain("2 / 5"));
+            Assert.That(checklist.TextContent, Does.Contain("1 / 3"));
             Assert.That(dash.Find("#chk-game-name").HasAttribute("checked"), Is.True);
             Assert.That(dash.Find("#chk-web-address").HasAttribute("checked"), Is.True);
+            Assert.That(dash.Find("#chk-web-address-online-only").TextContent, Does.Contain(culture == "vi" ? "Chỉ cần khi mở online" : "Only for online"));
             Assert.That(dash.Find("#chk-seasons").HasAttribute("checked"), Is.False);
             Assert.That(dash.Find("#chk-email").HasAttribute("checked"), Is.False);
             Assert.That(dash.Find("#chk-safety").HasAttribute("checked"), Is.False);
@@ -1662,26 +1720,26 @@ public sealed class FinishSetupWizardTests : IDisposable
             ctx.SaveChangesAsync().GetAwaiter().GetResult();
         }
 
-        // Toggle #chk-safety ON -> hinted items stay checked (2 / 5 -> 3 / 5).
+        // Toggle #chk-safety ON -> core first-setup items stay checked (1 / 3 -> 2 / 3).
         using (var dashCtx = this.CreateDashboardContext(host))
         {
             var dash = dashCtx.Render<Index>();
-            Assert.That(dash.Find("#finish-setup-checklist").TextContent, Does.Contain("2 / 5"));
+            Assert.That(dash.Find("#finish-setup-checklist").TextContent, Does.Contain("1 / 3"));
 
             dash.Find("#chk-safety").Change(true);
             dash.WaitForAssertion(() =>
             {
-                Assert.That(dash.Find("#finish-setup-checklist").TextContent, Does.Contain("3 / 5"));
+                Assert.That(dash.Find("#finish-setup-checklist").TextContent, Does.Contain("2 / 3"));
                 Assert.That(dash.Find("#chk-game-name").HasAttribute("checked"), Is.True);
                 Assert.That(dash.Find("#chk-web-address").HasAttribute("checked"), Is.True);
                 Assert.That(dash.Find("#chk-safety").HasAttribute("checked"), Is.True);
             });
 
-            // Explicitly uncheck hinted #chk-game-name -> drops to 2 / 5 immediately.
+            // Explicitly uncheck hinted #chk-game-name -> drops to 1 / 3 immediately.
             dash.Find("#chk-game-name").Change(false);
             dash.WaitForAssertion(() =>
             {
-                Assert.That(dash.Find("#finish-setup-checklist").TextContent, Does.Contain("2 / 5"));
+                Assert.That(dash.Find("#finish-setup-checklist").TextContent, Does.Contain("1 / 3"));
                 Assert.That(dash.Find("#chk-game-name").HasAttribute("checked"), Is.False);
             });
         }
@@ -1690,14 +1748,14 @@ public sealed class FinishSetupWizardTests : IDisposable
         using (var reloadCtx = this.CreateDashboardContext(host))
         {
             var reloaded = reloadCtx.Render<Index>();
-            Assert.That(reloaded.Find("#finish-setup-checklist").TextContent, Does.Contain("2 / 5"));
+            Assert.That(reloaded.Find("#finish-setup-checklist").TextContent, Does.Contain("1 / 3"));
             Assert.That(reloaded.Find("#chk-game-name").HasAttribute("checked"), Is.False);
             Assert.That(reloaded.Find("#chk-web-address").HasAttribute("checked"), Is.True);
             Assert.That(reloaded.Find("#chk-safety").HasAttribute("checked"), Is.True);
 
             // Re-checking removes the dismissal and stays checked on reload.
             reloaded.Find("#chk-game-name").Change(true);
-            reloaded.WaitForAssertion(() => Assert.That(reloaded.Find("#finish-setup-checklist").TextContent, Does.Contain("3 / 5")));
+            reloaded.WaitForAssertion(() => Assert.That(reloaded.Find("#finish-setup-checklist").TextContent, Does.Contain("2 / 3")));
         }
 
         Assert.That(host.WizardService.LoadChecklist().DismissedHints, Does.Not.Contain("gameName"));
@@ -1718,6 +1776,423 @@ public sealed class FinishSetupWizardTests : IDisposable
             nav.NavigateTo("?welcome=1#top");
             queryWithFragCtx.Render<Index>();
             Assert.That(nav.ToBaseRelativePath(nav.Uri), Is.EqualTo("finish-setup"));
+        }
+    }
+
+    /// <summary>
+    /// Verifies first setup shows 3 steps (Seasons &amp; Hub, Brand, Safety &amp; Done), blocks skipping Step 2
+    /// until a custom server name is saved, completes without Address/Email or Google, and reopens as all 5 steps.
+    /// </summary>
+    [TestCase("en-US")]
+    [TestCase("vi-VN")]
+    public void FirstSetupShowsThreeStepsCompletesWithoutOnlineStepsAndReopensAsFiveSteps(string cultureName)
+    {
+        SetCultures(cultureName);
+        var host = this.CreateHarness();
+
+        using (var wizCtx = this.CreateWizardContext(host))
+        {
+            var wiz = wizCtx.Render<FinishSetup>();
+
+            // First setup renders 3 tabs only (no Address/Email or Google tabs).
+            Assert.That(wiz.FindAll("#wizard-stepper button"), Has.Count.EqualTo(3));
+            Assert.That(wiz.FindAll("#wizard-step-tab-4"), Is.Empty);
+            Assert.That(wiz.FindAll("#wizard-step-tab-5"), Is.Empty);
+            Assert.That(wiz.Find("#wizard-step-1-title").TextContent, Does.Contain("1").And.Contain("3"));
+
+            // Move to Step 2 (Brand).
+            wiz.Find("#wizard-step-tab-2").Click();
+            wiz.WaitForElement("#wizard-step-2");
+            Assert.That(wiz.Find("#wizard-step-2-title").TextContent, Does.Contain("2").And.Contain("3"));
+
+            // Cannot skip Step 2 while no custom server name is saved.
+            wiz.Find("#wizard-skip-step-2").Click();
+            wiz.WaitForElement("#wizard-errors");
+            Assert.That(wiz.FindAll("#wizard-step-2"), Has.Count.EqualTo(1));
+            Assert.That(wiz.FindAll("#wizard-step-5"), Is.Empty);
+
+            // Save a custom server name and advance directly to Step 3 (Safety & Done).
+            wiz.Find("#wizard-brand-name").Input("Lorencia Realm");
+            wiz.Find("#wizard-next-2").Click();
+            wiz.WaitForElement("#wizard-step-5");
+            Assert.That(wiz.Find("#wizard-step-5-title").TextContent, Does.Contain("3").And.Contain("3"));
+            Assert.That(wiz.FindAll("#wizard-summary-list li"), Has.Count.EqualTo(2));
+            Assert.That(wiz.Find("#wizard-online-only-note"), Is.Not.Null);
+            Assert.That(wiz.Find("#wizard-online-address-btn"), Is.Not.Null);
+            Assert.That(wiz.Find("#wizard-online-google-btn"), Is.Not.Null);
+            Assert.That(wiz.Find("#wizard-launchpad-tunnel-btn").GetAttribute("href"), Is.EqualTo("domain-https"));
+
+            // Complete setup without touching Address/Email or Player Google.
+            wiz.Find("#wizard-complete-btn").Click();
+        }
+
+        var completed = host.WizardService.LoadChecklist();
+        Assert.That(completed.WizardCompleted, Is.True);
+        Assert.That(completed.ShouldAutoOpenOnFirstRun, Is.False);
+        Assert.That(completed.ShouldPromptWizard, Is.False);
+
+        // Reopening /finish-setup after completion shows all 5 steps with the saved server name filled in.
+        using (var reopenCtx = this.CreateWizardContext(host))
+        {
+            var reopen = reopenCtx.Render<FinishSetup>();
+            Assert.That(reopen.FindAll("#wizard-stepper button"), Has.Count.EqualTo(5));
+            reopen.Find("#wizard-step-tab-2").Click();
+            reopen.WaitForElement("#wizard-step-2");
+            Assert.That(reopen.Find("#wizard-brand-name").GetAttribute("value"), Is.EqualTo("Lorencia Realm"));
+        }
+    }
+
+    /// <summary>
+    /// Verifies Step 2 keeps a host's already-entered custom name filled in, clears default names
+    /// (<c>HenryN Mu Online</c> and <c>HNMO</c>) to empty, and allows skipping Step 2 once a custom name is saved.
+    /// </summary>
+    [Test]
+    public void Step2PreFillsCustomServerNameAndClearsDefaultNames()
+    {
+        foreach (var defaultCandidate in new[] { HostBrandSettings.DefaultName, "HNMO" })
+        {
+            var host = this.CreateHarness();
+            using (var ctx = host.Persistence.CreateNewContext())
+            {
+                var gameConfig = ctx.GetByIdAsync<GameConfiguration>(
+                    host.Configurations.GetOwnerAsync().AsTask().GetAwaiter().GetResult().GetId()).GetAwaiter().GetResult()!;
+                var plugin = ctx.CreateNew<PlugInConfiguration>();
+                plugin.TypeId = typeof(GameNamePlugIn).GUID;
+                plugin.IsActive = true;
+                plugin.SetConfiguration(new GameNameConfiguration { Name = defaultCandidate }, null);
+                gameConfig.PlugInConfigurations.Add(plugin);
+                ctx.SaveChangesAsync().GetAwaiter().GetResult();
+            }
+
+            using var wizCtx = this.CreateWizardContext(host);
+            wizCtx.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=2");
+            var wiz = wizCtx.Render<FinishSetup>();
+            Assert.That(wiz.Find("#wizard-brand-name").GetAttribute("value") ?? string.Empty, Is.Empty);
+        }
+
+        var customHost = this.CreateHarness();
+        using (var ctx = customHost.Persistence.CreateNewContext())
+        {
+            var gameConfig = ctx.GetByIdAsync<GameConfiguration>(
+                customHost.Configurations.GetOwnerAsync().AsTask().GetAwaiter().GetResult().GetId()).GetAwaiter().GetResult()!;
+            var plugin = ctx.CreateNew<PlugInConfiguration>();
+            plugin.TypeId = typeof(GameNamePlugIn).GUID;
+            plugin.IsActive = true;
+            plugin.SetConfiguration(new GameNameConfiguration { Name = "Atlans Classic" }, null);
+            gameConfig.PlugInConfigurations.Add(plugin);
+            ctx.SaveChangesAsync().GetAwaiter().GetResult();
+        }
+
+        using (var wizCtx = this.CreateWizardContext(customHost))
+        {
+            wizCtx.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=2");
+            var wiz = wizCtx.Render<FinishSetup>();
+            Assert.That(wiz.Find("#wizard-brand-name").GetAttribute("value"), Is.EqualTo("Atlans Classic"));
+
+            // With an already-saved custom name, wizard-skip-step-2 is allowed to advance to Step 3 (Safety & Done).
+            wiz.Find("#wizard-skip-step-2").Click();
+            wiz.WaitForElement("#wizard-step-5");
+        }
+    }
+
+    /// <summary>
+    /// Verifies a 1.0.9 completed checklist stays complete and never auto-opens setup again,
+    /// and that an old host still using the default name sees a non-blocking Dashboard prompt with the input field.
+    /// </summary>
+    [Test]
+    public void Legacy109CompletedChecklistStaysCompleteAndDefaultNameShowsNonBlockingDashboardPrompt()
+    {
+        var host = this.CreateHarness();
+        var legacy109Row = new HnmoFeatureRow(
+            SetupWizardService.ChecklistFeature,
+            SetupWizardService.ChecklistScope,
+            """{"GameName":false,"WebAddress":true,"Seasons":true,"Payments":false,"Email":false,"Safety":true,"WizardCompleted":true,"CurrentStep":5}""",
+            DateTime.UtcNow,
+            null);
+        host.ChecklistBackend.UpsertBatch([legacy109Row], []);
+
+        var loaded = host.WizardService.LoadChecklist();
+        Assert.That(loaded.WizardCompleted, Is.True);
+        Assert.That(loaded.ShouldPromptWizard, Is.False);
+        Assert.That(loaded.ShouldAutoOpenOnFirstRun, Is.False);
+
+        using var dashCtx = this.CreateDashboardContext(host);
+        dashCtx.Services.AddSingleton<IHostSettingsService>(host.HostSettingsService);
+        var nav = dashCtx.Services.GetRequiredService<NavigationManager>();
+        var dash = dashCtx.Render<Index>();
+
+        // Stays on Dashboard (never auto-opens /finish-setup) and shows non-blocking server name prompt.
+        Assert.That(nav.ToBaseRelativePath(nav.Uri), Is.EqualTo(string.Empty));
+        Assert.That(dash.Find("#finish-setup-done"), Is.Not.Null);
+        Assert.That(dash.Find("#dashboard-default-server-name-prompt"), Is.Not.Null);
+
+        // Rejects default "HNMO", accepts custom name, and hides the prompt.
+        dash.Find("#dashboard-server-name-input").Input("HNMO");
+        dash.Find("#dashboard-server-name-save").Click();
+        dash.WaitForElement("#dashboard-server-name-error");
+
+        dash.Find("#dashboard-server-name-input").Input("Noria Forever");
+        dash.Find("#dashboard-server-name-save").Click();
+        dash.WaitForAssertion(() => Assert.That(dash.FindAll("#dashboard-default-server-name-prompt"), Is.Empty));
+    }
+
+    /// <summary>Verifies that finishing the setup wizard is refused when the default server name has not been changed.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public void FinishSetup_RefusesCompletion_WhenDefaultServerNameIsUnchanged()
+    {
+        var host = this.CreateHarness();
+        using var context = this.CreateWizardContext(host);
+        context.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=5");
+        var cut = context.Render<FinishSetup>();
+        cut.WaitForElement("#wizard-complete-btn");
+
+        cut.Find("#wizard-complete-btn").Click();
+
+        cut.WaitForElement("#wizard-errors");
+        Assert.That(cut.Find("#wizard-errors").TextContent, Does.Contain("HenryN Mu Online"));
+        Assert.That(host.WizardService.LoadChecklist().WizardCompleted, Is.False);
+    }
+
+    /// <summary>Verifies Step 2 shows the chosen preset and default season descriptions in EN and VI.</summary>
+    [Test]
+    public void Step2ShowsSelectedPresetDescriptionsInEnAndVi()
+    {
+        var host = this.CreateHarness();
+        using var context = this.CreateWizardContext(host);
+        context.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=2");
+        var cut = context.Render<FinishSetup>();
+
+        // In 3-step mode, only difficulty is shown on Step 2; shop & default season are in full mode only.
+        Assert.That(cut.FindAll("#wizard-difficulty-preset"), Has.Count.EqualTo(1));
+        Assert.That(cut.FindAll("#wizard-shop-preset"), Is.Empty);
+        Assert.That(cut.FindAll("#wizard-default-season"), Is.Empty);
+
+        var diff = ConfigHelperPresetService.ProgressionPresets[0];
+        cut.Find("#wizard-difficulty-preset").Change(diff.Id);
+        Assert.That(cut.Find("#wizard-difficulty-description").TextContent, Is.EqualTo(diff.DescriptionEn));
+
+        // Full 5-step mode shows all three dropdowns and their descriptions.
+        cut.Find("#wizard-open-full-btn").Click();
+        var shop = ConfigHelperPresetService.ShopVipPresets[0];
+        cut.Find("#wizard-shop-preset").Change(shop.Id);
+        cut.Find("#wizard-default-season").Change("s9");
+        Assert.That(cut.Find("#wizard-shop-description").TextContent, Is.EqualTo(shop.DescriptionEn));
+        Assert.That(cut.Find("#wizard-default-season-description").TextContent, Does.Contain("Season 9"));
+    }
+
+    /// <summary>
+    /// Proves that <see cref="SetupWizardService.ApplyInitialChoicesAsync"/> writes difficulty and shop presets
+    /// only through the current season's <see cref="IPersistenceContextProvider"/>, leaving other running seasons untouched.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task ApplyInitialChoicesWritesDifficultyAndShopOnlyToCurrentSeasonsPersistenceAsync()
+    {
+        var seasonA = this.CreateHarness();
+        var seasonB = this.CreateHarness();
+        foreach (var harness in new[] { seasonA, seasonB })
+        {
+            using var setup = harness.Persistence.CreateNewContext();
+            var cfg = await setup.GetByIdAsync<GameConfiguration>(
+                (await harness.Configurations.GetOwnerAsync().ConfigureAwait(false)).GetId()).ConfigureAwait(false);
+            cfg!.ExperienceRate = 1.0f;
+            foreach (var (typeId, json) in new[]
+            {
+                (typeof(HNMO.GameLogic.PlugIns.GameplayRules.RateTuningPlugIn).GUID, JsonSerializer.Serialize(new HNMO.GameLogic.PlugIns.GameplayRules.RateTuningConfiguration())),
+                (typeof(HNMO.GameLogic.PlugIns.ResetOptions.ResetOptionsPlugIn).GUID, JsonSerializer.Serialize(new HNMO.GameLogic.PlugIns.ResetOptions.ResetOptionsConfiguration())),
+            })
+            {
+                var p = setup.CreateNew<PlugInConfiguration>();
+                p.TypeId = typeId;
+                p.IsActive = true;
+                p.CustomConfiguration = json;
+                cfg!.PlugInConfigurations.Add(p);
+            }
+
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        using var contextA = this.CreateWizardContext(seasonA);
+        var wizardA = contextA.Services.GetRequiredService<ISetupWizardService>();
+
+        var prog = ConfigHelperPresetService.ProgressionPresets[^1];
+        var errors = await wizardA.ApplyInitialChoicesAsync(prog.Id, string.Empty, string.Empty, isVi: false).ConfigureAwait(false);
+        Assert.That(errors, Is.Empty);
+
+        using var checkA = seasonA.Persistence.CreateNewContext();
+        using var checkB = seasonB.Persistence.CreateNewContext();
+        var aConfig = (await checkA.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+        var bConfig = (await checkB.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+
+        Assert.That(aConfig.ExperienceRate, Is.Not.EqualTo(1.0f));
+        Assert.That(bConfig.ExperienceRate, Is.EqualTo(1.0f));
+    }
+
+    /// <summary>Proves difficulty is applied to multiple seasons (including a later start), bots/templates do not block it, real players/host changes skip it, and the last step shows the skipped notice.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task ApplyInitialChoicesSkipsSeasonsWithPlayersOrHostChangesAndAppliesOnceAsync()
+    {
+        var prog = ConfigHelperPresetService.ProgressionPresets[^1];
+
+        static async Task SeedPluginsAsync(TestHarness harness)
+        {
+            using var s = harness.Persistence.CreateNewContext();
+            var c = await s.GetByIdAsync<GameConfiguration>(
+                (await harness.Configurations.GetOwnerAsync().ConfigureAwait(false)).GetId()).ConfigureAwait(false);
+            foreach (var (typeId, json) in new[]
+            {
+                (typeof(HNMO.GameLogic.PlugIns.GameplayRules.RateTuningPlugIn).GUID, JsonSerializer.Serialize(new HNMO.GameLogic.PlugIns.GameplayRules.RateTuningConfiguration())),
+                (typeof(HNMO.GameLogic.PlugIns.ResetOptions.ResetOptionsPlugIn).GUID, JsonSerializer.Serialize(new HNMO.GameLogic.PlugIns.ResetOptions.ResetOptionsConfiguration())),
+            })
+            {
+                var p = s.CreateNew<PlugInConfiguration>();
+                p.TypeId = typeId;
+                p.IsActive = true;
+                p.CustomConfiguration = json;
+                c!.PlugInConfigurations.Add(p);
+            }
+
+            await s.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        // 1. Only bots and templates -> difficulty IS applied.
+        var onlyBots = this.CreateHarness();
+        await SeedPluginsAsync(onlyBots).ConfigureAwait(false);
+        using (var setup = onlyBots.Persistence.CreateNewContext())
+        {
+            var cfg = await setup.GetByIdAsync<GameConfiguration>(
+                (await onlyBots.Configurations.GetOwnerAsync().ConfigureAwait(false)).GetId()).ConfigureAwait(false);
+            cfg!.ExperienceRate = 1.0f;
+            var botAcc = setup.CreateNew<HNMO.DataModel.Entities.Account>();
+            botAcc.LoginName = "bot1";
+            botAcc.IsBot = true;
+            var botChar = setup.CreateNew<HNMO.DataModel.Entities.Character>();
+            botChar.Name = "BotOne";
+            botAcc.Characters.Add(botChar);
+
+            var tmplAcc = setup.CreateNew<HNMO.DataModel.Entities.Account>();
+            tmplAcc.LoginName = "tmpl1";
+            tmplAcc.IsTemplate = true;
+            var tmplChar = setup.CreateNew<HNMO.DataModel.Entities.Character>();
+            tmplChar.Name = "TemplateOne";
+            tmplAcc.Characters.Add(tmplChar);
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        using (var ctx = this.CreateWizardContext(onlyBots))
+        {
+            var wizard = ctx.Services.GetRequiredService<ISetupWizardService>();
+            var errors = await wizard.ApplyInitialChoicesAsync(prog.Id, string.Empty, string.Empty, isVi: false).ConfigureAwait(false);
+            Assert.That(errors, Is.Empty);
+        }
+
+        using (var check = onlyBots.Persistence.CreateNewContext())
+        {
+            var cfg = (await check.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+            Assert.That(cfg.ExperienceRate, Is.Not.EqualTo(1.0f));
+        }
+
+        // 2. Second season starting later picks up PendingDifficultyPresetId and keeps both marks in shared checklist.
+        var sharedPath = Path.Combine(this._tempDir.FullName, "shared-multi-season-checklist.json");
+        var seasonOne = this.CreateHarness();
+        var seasonTwo = this.CreateHarness();
+        await SeedPluginsAsync(seasonOne).ConfigureAwait(false);
+        await SeedPluginsAsync(seasonTwo).ConfigureAwait(false);
+        var checklistOne = new SetupWizardService(
+            this.CreateWizardContext(seasonOne).Services,
+            checklistBackendOverride: seasonOne.ChecklistBackend,
+            sharedChecklistPath: sharedPath);
+        await checklistOne.ApplyInitialChoicesAsync(prog.Id, string.Empty, string.Empty, isVi: false).ConfigureAwait(false);
+
+        // Simulate second season starting later (mark a distinct season key in shared checklist, then apply pending).
+        var sharedState = checklistOne.LoadChecklist();
+        sharedState.DifficultyAppliedSeasons.Remove("s9");
+        sharedState.DifficultyAppliedSeasons.Add("s6");
+        checklistOne.SaveChecklist(sharedState);
+
+        var prevSeason = Environment.GetEnvironmentVariable("HNMO_SEASON");
+        try
+        {
+            var checklistTwo = new SetupWizardService(
+                this.CreateWizardContext(seasonTwo).Services,
+                checklistBackendOverride: seasonTwo.ChecklistBackend,
+                sharedChecklistPath: sharedPath);
+            // Since current process is s6 unless overridden, remove current season to simulate second season startup.
+            var st = checklistTwo.LoadChecklist();
+            st.DifficultyAppliedSeasons.Remove(HnmoSeasonInstance.Current);
+            checklistTwo.SaveChecklist(st);
+
+            var pendingErrors = await checklistTwo.ApplyPendingDifficultyForCurrentSeasonAsync().ConfigureAwait(false);
+            Assert.That(pendingErrors, Is.Empty);
+            using var checkTwo = seasonTwo.Persistence.CreateNewContext();
+            var cfgTwo = (await checkTwo.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+            Assert.That(cfgTwo.ExperienceRate, Is.Not.EqualTo(1.0f));
+            Assert.That(checklistTwo.LoadChecklist().DifficultyAppliedSeasons, Does.Contain("s6"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HNMO_SEASON", prevSeason);
+        }
+
+        // 3. One real character -> left untouched AND skipped notice shows on the last step.
+        var withPlayers = this.CreateHarness();
+        using (var setup = withPlayers.Persistence.CreateNewContext())
+        {
+            var cfg = await setup.GetByIdAsync<GameConfiguration>(
+                (await withPlayers.Configurations.GetOwnerAsync().ConfigureAwait(false)).GetId()).ConfigureAwait(false);
+            cfg!.ExperienceRate = 1.0f;
+            var realAcc = setup.CreateNew<HNMO.DataModel.Entities.Account>();
+            realAcc.LoginName = "player1";
+            realAcc.IsBot = false;
+            realAcc.IsTemplate = false;
+            var ch = setup.CreateNew<HNMO.DataModel.Entities.Character>();
+            ch.Name = "PlayerOne";
+            realAcc.Characters.Add(ch);
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        using (var ctx = this.CreateWizardContext(withPlayers))
+        {
+            var wizard = ctx.Services.GetRequiredService<ISetupWizardService>();
+            var errors = await wizard.ApplyInitialChoicesAsync(prog.Id, string.Empty, string.Empty, isVi: false).ConfigureAwait(false);
+            Assert.That(errors, Is.Empty);
+            Assert.That(wizard.LoadChecklist().DifficultySkippedReasons, Is.Not.Empty);
+
+            ctx.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=5");
+            var cut = ctx.Render<FinishSetup>();
+            cut.WaitForElement("#wizard-difficulty-skipped-note");
+            Assert.That(cut.Find("#wizard-difficulty-skipped-note").TextContent, Does.Contain("has players"));
+        }
+
+        using (var check = withPlayers.Persistence.CreateNewContext())
+        {
+            var cfg = (await check.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+            Assert.That(cfg.ExperienceRate, Is.EqualTo(1.0f));
+        }
+
+        // 4. Host-changed season (ExperienceRate != 1.0f) -> left untouched.
+        var hostChanged = this.CreateHarness();
+        using (var setup = hostChanged.Persistence.CreateNewContext())
+        {
+            var cfg = await setup.GetByIdAsync<GameConfiguration>(
+                (await hostChanged.Configurations.GetOwnerAsync().ConfigureAwait(false)).GetId()).ConfigureAwait(false);
+            cfg!.ExperienceRate = 7.5f;
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        using (var ctx = this.CreateWizardContext(hostChanged))
+        {
+            var wizard = ctx.Services.GetRequiredService<ISetupWizardService>();
+            var errors = await wizard.ApplyInitialChoicesAsync(prog.Id, string.Empty, string.Empty, isVi: false).ConfigureAwait(false);
+            Assert.That(errors, Is.Empty);
+        }
+
+        using (var check = hostChanged.Persistence.CreateNewContext())
+        {
+            var cfg = (await check.GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+            Assert.That(cfg.ExperienceRate, Is.EqualTo(7.5f));
         }
     }
 

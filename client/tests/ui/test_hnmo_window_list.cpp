@@ -9,6 +9,8 @@
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "UI/Dialogs/WindowMenuRmlModel.h"
 #include "UI/Hnmo/HnmoWindowList.h"
+#include "UI/QoL/EquipmentInspectWindow.h"
+#include "UI/QoL/EventsTimetableWindow.h"
 #include "UI/RmlBridge/RmlNativeTextFit.h"
 #include "json.hpp"
 
@@ -161,7 +163,31 @@ TEST_CASE("the windows the server names as off are left out [ui][hnmo]")
     // An older server doesn't send the list.
     REQUIRE(Settings(R"({"season":"s6","isClassic":false})"));
     CHECK_FALSE(state.HnmoWindowOff("missions"));
+    CHECK_FALSE(state.EventsTableRemindersEnabled());
+    CHECK_FALSE(state.InspectEquipmentEnabled());
+    CHECK_FALSE(UI::QoL::GlobalEventsTimetableWindow().IsFeatureEnabled());
+    CHECK_FALSE(UI::QoL::GlobalEquipmentInspectWindow().IsFeatureEnabled());
+
+    // Enabling Hub switches via client-settings turns on F8 Events Timetable and Equipment Inspect across seasons.
+    for (const char* season : {"s6", "s9", "arena", "classic"})
+    {
+        CAPTURE(season);
+        const std::string payload = std::string(R"({"season":")") + season +
+            R"(","isClassic":)" + (std::string_view(season) == "classic" ? "true" : "false") +
+            R"(,"eventsTableReminders":true,"inspectEquipment":true})";
+        REQUIRE(Settings(payload));
+        CHECK(state.EventsTableRemindersEnabled());
+        CHECK(state.InspectEquipmentEnabled());
+        CHECK(UI::QoL::GlobalEventsTimetableWindow().IsFeatureEnabled());
+        CHECK(UI::QoL::GlobalEquipmentInspectWindow().IsFeatureEnabled());
+        CHECK(UI::QoL::GlobalEventsTimetableWindow().HandleToggleHotkeyF8());
+        CHECK(UI::QoL::GlobalEquipmentInspectWindow().ShouldShowContextMenuAction());
+    }
     state.Reset();
+    CHECK_FALSE(state.EventsTableRemindersEnabled());
+    CHECK_FALSE(state.InspectEquipmentEnabled());
+    CHECK_FALSE(UI::QoL::GlobalEventsTimetableWindow().IsFeatureEnabled());
+    CHECK_FALSE(UI::QoL::GlobalEquipmentInspectWindow().IsFeatureEnabled());
 }
 
 TEST_CASE("the HNMO boxes of the window menu stay on the screen in every theme [ui][hnmo]")

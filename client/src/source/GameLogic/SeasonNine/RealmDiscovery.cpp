@@ -926,6 +926,25 @@ bool RefreshRealmMetadata(const MetadataEndpoint& endpoint, RealmKey targetRealm
                                            nullptr);
 }
 
+bool IsWebsiteUnreachableFailure(RealmFailureKind kind, int httpStatus)
+{
+    if (kind == RealmFailureKind::Http)
+    {
+        return httpStatus == 502 || httpStatus == 503 || httpStatus == 504 ||
+               (httpStatus >= 520 && httpStatus <= 529);
+    }
+    switch (kind)
+    {
+    case RealmFailureKind::Timeout:
+    case RealmFailureKind::Network:
+    case RealmFailureKind::Tls:
+    case RealmFailureKind::BadConfig:
+        return true;
+    default:
+        return false;
+    }
+}
+
 bool RefreshRealmMetadataWithFetcher(const MetadataEndpoint& endpoint, RealmKey targetRealm,
                                      const HttpGetFn& fetcher, uint16_t effectiveS6Port,
                                      RealmFailureKind* outErrorKind, std::string* outErrorPath)
@@ -953,9 +972,9 @@ bool RefreshRealmMetadataWithFetcher(const MetadataEndpoint& endpoint, RealmKey 
     const uint64_t order = cache.BeginRefresh(targetRealm);
     if (!endpoint.ok)
     {
-        // Refused settings (http to a remote host, a bad host or port, a missing CA file): nothing is requested, and
-        // the realm can't be dialled until the settings are fixed.
-        cache.FailRefreshIfCurrent(order, expectedGen, targetRealm, nullptr);
+        // Refused settings (http to a remote host, a bad host or port, a missing CA file): nothing is requested.
+        // In direct mode with no discovery yet, leave ConnectServer login open so F5 59 can drive the realm.
+        cache.FailRefreshIfCurrent(order, expectedGen, targetRealm, nullptr, /*websiteUnreachable=*/true);
         setErr(RealmFailureKind::BadConfig, "endpoint");
         return false;
     }
@@ -964,9 +983,11 @@ bool RefreshRealmMetadataWithFetcher(const MetadataEndpoint& endpoint, RealmKey 
     const HttpFetchResult seasonsResp = fetcher(base + "/data/seasons.json", 2500);
     if (!seasonsResp.ok)
     {
-        cache.FailRefreshIfCurrent(order, expectedGen, targetRealm, nullptr);
-        setErr(seasonsResp.failureKind != RealmFailureKind::None ? seasonsResp.failureKind : RealmFailureKind::Network,
-               "/data/seasons.json");
+        const RealmFailureKind errKind =
+            seasonsResp.failureKind != RealmFailureKind::None ? seasonsResp.failureKind : RealmFailureKind::Network;
+        cache.FailRefreshIfCurrent(order, expectedGen, targetRealm, nullptr,
+                                   IsWebsiteUnreachableFailure(errKind, seasonsResp.httpStatus));
+        setErr(errKind, "/data/seasons.json");
         return false;
     }
 
@@ -1196,27 +1217,27 @@ std::string DescribeMetadataFailure(RealmFailureKind kind)
         return {};
     case RealmFailureKind::Tls:
         return "HTTPS to the server failed: the certificate is not trusted, has another name, or TLS is older than 1.2. "
-               "Nothing was sent over plain HTTP. / Kết nối HTTPS tới máy chủ thất bại: chứng chỉ không được tin cậy, "
+               "Nothing was sent over plain HTTP. / Kết nối HTTPS tới server thất bại: chứng chỉ không được tin cậy, "
                "sai tên, hoặc TLS cũ hơn 1.2. Không có gì được gửi qua HTTP thường.";
     case RealmFailureKind::SchemeRefused:
-        return "The server's address uses a scheme this client refuses (only https). / Địa chỉ máy chủ dùng giao thức "
+        return "The server's address uses a scheme this client refuses (only https). / Địa chỉ server dùng giao thức "
                "mà máy khách từ chối (chỉ chấp nhận https).";
     case RealmFailureKind::BadConfig:
         return "client.ini WebScheme, WebPort, WebCaFile or the server address is refused. / WebScheme, WebPort, "
-               "WebCaFile hoặc địa chỉ máy chủ trong client.ini bị từ chối.";
+               "WebCaFile hoặc địa chỉ server trong client.ini bị từ chối.";
     case RealmFailureKind::TooLarge:
-        return "The server sent more data than a server list can be; it was refused. / Máy chủ gửi dữ liệu lớn hơn "
-               "mức cho phép của danh sách máy chủ; dữ liệu bị từ chối.";
+        return "The server sent more data than a server list can be; it was refused. / Server gửi dữ liệu lớn hơn "
+               "mức cho phép của danh sách server; dữ liệu bị từ chối.";
     case RealmFailureKind::Timeout:
-        return "The server did not answer in time. / Máy chủ không trả lời kịp.";
+        return "The server did not answer in time. / Server không trả lời kịp.";
     case RealmFailureKind::Redirect:
-        return "The server answered with a redirect, which this client never follows. / Máy chủ trả về chuyển hướng, "
+        return "The server answered with a redirect, which this client never follows. / Server trả về chuyển hướng, "
                "máy khách không bao giờ đi theo.";
     case RealmFailureKind::Network:
     case RealmFailureKind::Http:
-        return "The server's realm list could not be read. / Không đọc được danh sách realm của máy chủ.";
+        return "The server's realm list could not be read. / Không đọc được danh sách realm của server.";
     default:
-        return "The server's realm list is invalid and was refused. / Danh sách realm của máy chủ không hợp lệ và bị "
+        return "The server's realm list is invalid and was refused. / Danh sách realm của server không hợp lệ và bị "
                "từ chối.";
     }
 }
@@ -1344,7 +1365,7 @@ std::optional<WebsiteDataSnapshot> RealmSessionCache::GetWebsiteData(RealmKey re
 bool RealmSessionCache::CanDialConnectEndpoint(RealmKey realm) const
 {
     std::lock_guard<std::mutex> lock(m_mutex);
-    if (realm == RealmKey::SeasonSix && m_classicDirectMode && !m_discovery.ok && m_dialable.find(realm) == m_dialable.end())
+    if (m_classicDirectMode && !m_discovery.ok && realm == m_activeRealm && m_dialable.find(realm) == m_dialable.end())
     {
         return true;
     }
@@ -1359,8 +1380,8 @@ bool RealmSessionCache::CanDialConnectEndpoint(RealmKey realm) const
 bool RealmSessionCache::CanDialGameServer(int serverId) const
 {
     std::lock_guard<std::mutex> lock(m_mutex);
-    if (m_activeRealm == RealmKey::SeasonSix && m_classicDirectMode && !m_discovery.ok
-        && m_websiteCache.find(m_activeRealm) == m_websiteCache.end())
+    if (m_classicDirectMode && !m_discovery.ok && m_websiteCache.find(m_activeRealm) == m_websiteCache.end() &&
+        m_dialable.find(m_activeRealm) == m_dialable.end())
     {
         return true;
     }
@@ -1386,8 +1407,8 @@ bool RealmSessionCache::CanDialGameServer(int serverId) const
 bool RealmSessionCache::BeginServerConnectRequest(int serverId)
 {
     std::lock_guard<std::mutex> lock(m_mutex);
-    if (m_activeRealm == RealmKey::SeasonSix && m_classicDirectMode && !m_discovery.ok
-        && m_websiteCache.find(m_activeRealm) == m_websiteCache.end())
+    if (m_classicDirectMode && !m_discovery.ok && m_websiteCache.find(m_activeRealm) == m_websiteCache.end() &&
+        m_dialable.find(m_activeRealm) == m_dialable.end())
     {
         m_pendingServerId = serverId;
         m_pendingGeneration = m_generation;
@@ -1435,8 +1456,8 @@ bool RealmSessionCache::ConsumeValidPendingServerChoice(int* serverIdOut)
     {
         return false;
     }
-    if (m_activeRealm == RealmKey::SeasonSix && m_classicDirectMode && !m_discovery.ok
-        && m_websiteCache.find(m_activeRealm) == m_websiteCache.end())
+    if (m_classicDirectMode && !m_discovery.ok && m_websiteCache.find(m_activeRealm) == m_websiteCache.end() &&
+        m_dialable.find(m_activeRealm) == m_dialable.end())
     {
         if (serverIdOut != nullptr)
         {
@@ -1494,19 +1515,26 @@ bool RealmSessionCache::CommitRefreshIfCurrent(uint64_t refreshOrder, uint64_t e
 }
 
 void RealmSessionCache::FailRefreshIfCurrent(uint64_t refreshOrder, uint64_t expectedGeneration, RealmKey targetRealm,
-                                             const SeasonsDiscoveryResult* optionalDiscovery)
+                                             const SeasonsDiscoveryResult* optionalDiscovery,
+                                             bool websiteUnreachable)
 {
     std::lock_guard<std::mutex> lock(m_mutex);
     if (refreshOrder != m_refreshOrder || expectedGeneration != m_generation)
     {
         return;
     }
-    m_dialable[targetRealm] = false;
     m_websiteCache.erase(targetRealm);
     if (optionalDiscovery != nullptr)
     {
         m_discovery = *optionalDiscovery;
     }
+    if (websiteUnreachable && m_classicDirectMode && !m_discovery.ok && optionalDiscovery == nullptr)
+    {
+        // Website could not be reached before any discovery succeeded: keep direct ConnectServer login & reconnect open.
+        m_dialable.erase(targetRealm);
+        return;
+    }
+    m_dialable[targetRealm] = false;
 }
 
 void RealmSessionCache::SwitchRealm(RealmKey realm, uint16_t connectPort)
@@ -1521,6 +1549,7 @@ void RealmSessionCache::SwitchRealm(RealmKey realm, uint16_t connectPort)
             m_websiteCache.clear();
             m_dialable.clear();
             m_classicDirectMode = false;
+            m_realmFromGameConnection = false;
             m_pendingServerId = -1;
             m_pendingGeneration = 0;
             resetS9 = true;
@@ -1534,6 +1563,27 @@ void RealmSessionCache::SwitchRealm(RealmKey realm, uint16_t connectPort)
     }
 }
 
+bool RealmSessionCache::ApplyRealmFromGameConnection(RealmKey realm)
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    const bool changed = (m_activeRealm != realm);
+    m_activeRealm = realm;
+    m_realmFromGameConnection = true;
+    if (!m_discovery.ok)
+    {
+        // No website discovery governs this session: keep direct connect enabled for whichever realm F5 59 reports.
+        m_classicDirectMode = true;
+        m_dialable.erase(realm);
+    }
+    return changed;
+}
+
+bool RealmSessionCache::IsRealmFromGameConnection() const
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    return m_realmFromGameConnection;
+}
+
 void RealmSessionCache::ClearAll()
 {
     {
@@ -1544,6 +1594,7 @@ void RealmSessionCache::ClearAll()
         m_dialable.clear();
         m_discovery = {};
         m_classicDirectMode = true;
+        m_realmFromGameConnection = false;
         m_activeRealm = RealmKey::SeasonSix;
         m_activeConnectPort = 44406;
         m_pendingServerId = -1;

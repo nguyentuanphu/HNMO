@@ -1,5 +1,7 @@
 #include <doctest.h>
 
+#include "Data/SeasonData/HnmoPak.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "GameLogic/SeasonNine/S9DdsDecoder.h"
 #include "GameLogic/SeasonNine/S9GfxParser.h"
@@ -1040,6 +1042,107 @@ TEST_CASE("S9 interface importer waits past 5s for active cold import and shares
         CHECK(r.ok);
         CHECK(r.errorCode.empty());
         CHECK(ValidateS9BundleManifest(r.bundleDir));
+    }
+
+    fs::remove_all(tempRoot, ec);
+}
+
+TEST_CASE("EnsureS9BundleFromLocalOrHost reads layer-1 Data_S9 GFx from hnmo.pak with empty cache and no network [data][season]")
+{
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const fs::path tempRoot = fs::temp_directory_path() / "hnmo_s9_pak_importer_test";
+    fs::remove_all(tempRoot, ec);
+    const fs::path packedRoot = tempRoot / "packed_client";
+    const fs::path cacheRoot = tempRoot / "empty_s9_cache";
+    fs::create_directories(packedRoot / "Data", ec);
+    REQUIRE(!ec);
+
+    auto makeDds = [](std::uint8_t r, std::uint8_t g, std::uint8_t b, std::uint8_t a) {
+        std::vector<std::uint8_t> dds = MakeDdsHeader(2, 2, 0x41u, 0u, 32u, 0x00FF0000u, 0x0000FF00u, 0x000000FFu, 0xFF000000u);
+        for (int i = 0; i < 4; ++i)
+        {
+            dds.push_back(b);
+            dds.push_back(g);
+            dds.push_back(r);
+            dds.push_back(a);
+        }
+        return dds;
+    };
+
+    auto makeGfx = [](const std::string& imageName) {
+        std::vector<std::uint8_t> extBody;
+        PushU16(extBody, 1);
+        PushU16(extBody, 0);
+        PushU16(extBody, 14);
+        PushU16(extBody, 3);
+        PushU16(extBody, 2);
+        extBody.push_back(4);
+        extBody.insert(extBody.end(), {'i', 'm', 'g', '1'});
+        extBody.push_back(static_cast<std::uint8_t>(imageName.size()));
+        extBody.insert(extBody.end(), imageName.begin(), imageName.end());
+        auto tExt = MakeTag(1009, extBody);
+        auto tEnd = MakeTag(0, {});
+
+        std::vector<std::uint8_t> gfx = {'G', 'F', 'X', 9, 0, 0, 0, 0, 0x00, 0x00, 0x1E, 0x01, 0x00};
+        gfx.insert(gfx.end(), tExt.begin(), tExt.end());
+        gfx.insert(gfx.end(), tEnd.begin(), tEnd.end());
+        const std::uint32_t totalLen = static_cast<std::uint32_t>(gfx.size());
+        gfx[4] = static_cast<std::uint8_t>(totalLen & 0xFFu);
+        gfx[5] = static_cast<std::uint8_t>((totalLen >> 8) & 0xFFu);
+        gfx[6] = static_cast<std::uint8_t>((totalLen >> 16) & 0xFFu);
+        gfx[7] = static_cast<std::uint8_t>((totalLen >> 24) & 0xFFu);
+        return gfx;
+    };
+
+    const fs::path recipePath = tempRoot / "recipe.json";
+    {
+        std::ofstream rOut(recipePath, std::ios::binary | std::ios::trunc);
+        rOut << R"({"schemaVersion":1,"recipeVersion":1,"gfxSubdir":"Interface/GFx","frames":[{"id":"MainFrame","ozgFile":"MainFrame.ozg"}]})";
+    }
+
+    const std::vector<std::uint8_t> ozgBytes = BmdModulusTest::Encrypt(0, 3, makeGfx("MainFrame1.dds"));
+    const std::vector<std::uint8_t> ozdBytes = BmdModulusTest::Encrypt(0, 3, makeDds(64, 128, 192, 255));
+
+    struct ScopedPak
+    {
+        explicit ScopedPak(Data::SeasonData::HnmoPak pak, const fs::path& root)
+        {
+            Data::SeasonData::SetPakForTests(std::move(pak));
+            Data::SeasonData::SetPakRootForTests(root);
+        }
+        ~ScopedPak() { Data::SeasonData::ResetPakForTests(); }
+    };
+
+    {
+        ScopedPak pakGuard(
+            Data::SeasonData::HnmoPak::CreateFromLayer1EntriesForTests({
+                {"data/interface/gfx/mainframe.ozg", ozgBytes},
+                {"data/interface/gfx/mainframe1.ozd", ozdBytes},
+            }),
+            packedRoot);
+
+        // Loose Data_S9 does not exist in packedRoot; cacheRoot is empty; endpoint is nullptr.
+        REQUIRE_FALSE(fs::exists(packedRoot / "Data_S9"));
+        const S9ImportResult imported = EnsureS9BundleFromLocalOrHostWithFetcher(
+            nullptr, packedRoot / "Data_S9", cacheRoot, nullptr, recipePath);
+        INFO("pak import errorCode=" << imported.errorCode);
+        REQUIRE(imported.ok);
+        CHECK(imported.errorCode.empty());
+        CHECK(ValidateS9BundleManifest(imported.bundleDir));
+        CHECK(imported.convertedGfxCount == 1);
+        CHECK(imported.convertedPngCount == 1);
+        CHECK(ResolveS9BundleTexture(imported.bundleDir, "MainFrame1.png").has_value());
+    }
+
+    {
+        // Missing S9 interface assets in both disk and pak must fail with an error code (not silent success).
+        const fs::path emptyCache = tempRoot / "empty_cache_missing";
+        ScopedPak emptyPak(Data::SeasonData::HnmoPak::CreateFromLayeredKeysForTests({}, {}), packedRoot);
+        const S9ImportResult missing = EnsureS9BundleFromLocalOrHostWithFetcher(
+            nullptr, packedRoot / "Data_S9", emptyCache, nullptr, recipePath);
+        CHECK_FALSE(missing.ok);
+        CHECK_FALSE(missing.errorCode.empty());
     }
 
     fs::remove_all(tempRoot, ec);

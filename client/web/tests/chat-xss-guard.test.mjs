@@ -3,47 +3,23 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import {
-  DEFAULT_MAX_CHAT_LENGTH,
-  DEFAULT_MAX_NAME_LENGTH,
-  escapeHtmlText,
-  formatSafeChatLine,
-  sanitizeChatText,
-  sanitizeEntityName,
-  sanitizeServerNotice,
-  stripControlAndBidi,
-} from '../src/ui/chatSanitizer.ts';
+import { escapeHtml } from '../src/ui/escapeHtml.ts';
+import { sanitizeChatText } from '../public/js/game/chat.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
-test('escapeHtmlText neutralizes <script> and <img onerror=...> payloads', () => {
-  const script = '<script>alert("xss")</script>';
-  assert.equal(escapeHtmlText(script), '&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;');
-
-  const img = `<img src=x onerror='alert(1)'>`;
-  assert.equal(escapeHtmlText(img), '&lt;img src=x onerror=&#39;alert(1)&#39;&gt;');
+test('escapeHtml neutralizes <script> and <img onerror=...> payloads', () => {
+  assert.equal(escapeHtml('<script>alert("xss")</script>'), '&#60;script&#62;alert(&#34;xss&#34;)&#60;/script&#62;');
+  assert.equal(escapeHtml(`<img src=x onerror='alert(1)'>`), '&#60;img src=x onerror=&#39;alert(1)&#39;&#62;');
 });
 
-test('stripControlAndBidi removes C0/C1 control chars and Unicode bidi overrides', () => {
-  const spoofed = 'Admin\u202E\u0007\u2066\u200F\u061Ctxt.exe\u0000\u001B[31m';
-  assert.equal(stripControlAndBidi(spoofed), 'Admintxt.exe[31m');
-});
+test('sanitizeChatText strips C0/C1 control chars, Unicode bidi overrides, newlines, and preserves surrogate pairs', () => {
+  const spoofed = 'Admin\u202E\u0007\u2066txt.exe\u0000\u001B[31m\nnext';
+  assert.equal(sanitizeChatText(spoofed), 'Admintxt.exe[31m next');
 
-test('sanitizeChatText, sanitizeEntityName, and sanitizeServerNotice clamp oversized payloads safely', () => {
-  const huge = 'a'.repeat(500);
-  assert.equal(sanitizeChatText(huge).length, DEFAULT_MAX_CHAT_LENGTH);
-  assert.equal(sanitizeEntityName(huge).length, DEFAULT_MAX_NAME_LENGTH);
-  assert.equal(sanitizeServerNotice('n'.repeat(800)).length, 512);
-
-  // Never split a trailing surrogate pair on truncation.
-  const withEmoji = `${'x'.repeat(255)}⚔`;
-  const clamped = sanitizeChatText(withEmoji, 256);
-  assert.ok(clamped.length <= 256);
-
-  // Non-string inputs fail closed to empty string.
-  assert.equal(sanitizeChatText(null), '');
-  assert.equal(sanitizeEntityName(undefined), '');
-  assert.equal(formatSafeChatLine('Hero\u202E', 'hello\n<script>'), 'Hero: hello <script>');
+  const withEmoji = `${'x'.repeat(9)}⚔`;
+  assert.equal(sanitizeChatText(withEmoji, 10), withEmoji);
+  assert.equal(Array.from(sanitizeChatText(`${withEmoji}y`, 10)).length, 10);
 });
 
 test('chat/party/guild/notice UI modules contain no unescaped innerHTML user-string sinks', () => {

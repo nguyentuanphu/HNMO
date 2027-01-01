@@ -4,6 +4,7 @@ import { expect, type Page } from '@playwright/test';
 export async function websiteAccountFixture(page: Page, loginName: string, password: string): Promise<void> {
   let authenticated = false;
   await page.context().route('**/portal/**', route => route.fulfill({ status: 503, json: { error: 'fixture-unavailable' } }));
+  await page.context().route('**/portal/afk-companion/status*', route => route.fulfill({ status: 200, json: { enabled: false, feature: 'mobile_afk_companion' } }));
   await page.route('**/portal/status', route => route.fulfill({ json: { ready: true } }));
   await page.route('**/portal/session', route => {
     const method = route.request().method();

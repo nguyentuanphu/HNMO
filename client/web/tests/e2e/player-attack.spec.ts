@@ -6,7 +6,7 @@ import {
   moveAndLand, openInventory, panelPoint, screenPointOf, walkIntoView, type GameView,
 } from './helpers.js';
 
-interface Seen { name: string; kind: string; equipment?: { helm?: { group: number; number: number } | null } }
+interface Seen { name: string; kind: string; dead?: boolean; isWalking?: boolean; equipment?: { helm?: { group: number; number: number } | null } }
 interface FightGame {
   hero: { name: string };
   online: {
@@ -20,6 +20,38 @@ type BagWin = Window & { __game: GameView };
 
 const nameOf = (page: Page) => page.evaluate(() => (window as unknown as Win).__game.hero.name);
 const targetOf = (page: Page) => page.evaluate(() => (window as unknown as Win).__game.combat.target?.name ?? null);
+
+/** Waits until both players are standing still and the target's screen point is stable on the canvas. */
+async function waitForStandingTargetPoint(attacker: Page, defender: Page, enemy: string): Promise<{ x: number; y: number }> {
+  await expect.poll(() => attacker.evaluate(() => (window as unknown as Win).__game.online.hero.isWalking), { timeout: 60_000 }).toBe(false);
+  await expect.poll(() => defender.evaluate(() => (window as unknown as Win).__game.online.hero.isWalking), { timeout: 60_000 }).toBe(false);
+  await attacker.waitForFunction((name) => {
+    const g = (window as unknown as Win).__game;
+    const c = [...g.online.characters.values()].find((p) => p.name === name);
+    return Boolean(c && !c.dead && !c.isWalking);
+  }, enemy, { timeout: 60_000 });
+
+  let point: { x: number; y: number } | null = null;
+  await expect.poll(async () => {
+    const first = await screenPointOf(attacker, enemy);
+    if (!first) return false;
+    await attacker.waitForTimeout(150);
+    const second = await screenPointOf(attacker, enemy);
+    if (!second) return false;
+    if (Math.hypot(first.x - second.x, first.y - second.y) > 2) return false;
+    const onCanvas = await attacker.evaluate(({ x, y }) => {
+      const view = document.querySelector('#view');
+      if (!view) return false;
+      const r = view.getBoundingClientRect();
+      return x >= r.left + 4 && x <= r.right - 4 && y >= r.top + 4 && y <= r.bottom - 4
+        && document.elementFromPoint(x, y) === view;
+    }, second);
+    if (!onCanvas) return false;
+    point = second;
+    return true;
+  }, { timeout: 60_000 }).toBe(true);
+  return point!;
+}
 
 async function pair(browser: import('@playwright/test').Browser, first: string, second: string) {
   const contexts = [await browser.newContext(), await browser.newContext()];
@@ -38,7 +70,7 @@ test('a click on another player attacks only with Ctrl', async ({ browser }) => 
   const { a, b, errors, close } = await pair(browser, 'test7', 'test8');
   try {
     // Out of the town's safe zone, on the way to the spiders (combat.spec.ts).
-    for (const goal of [{ x: 150, y: 100 }, { x: 155, y: 85 }]) {
+    for (const goal of [{ x: 150, y: 100 }, { x: 155, y: 85 }, { x: 160, y: 70 }]) {
       await a.evaluate((cell) => (window as unknown as Win).__game.online.walkTo(cell), goal);
       await expect.poll(() => a.evaluate(() => (window as unknown as Win).__game.online.hero.isWalking), { timeout: 60_000 }).toBe(false);
     }
@@ -55,16 +87,55 @@ test('a click on another player attacks only with Ctrl', async ({ browser }) => 
     });
     const id = await a.evaluate((name) => [...(window as unknown as Win).__game.online.characters].find(([, c]) => c.name === name)?.[0], enemy);
 
-    await clickAt(a, (await screenPointOf(a, enemy))!);
+    const peacePoint = await waitForStandingTargetPoint(a, b, enemy);
+    await clickAt(a, peacePoint);
     await a.waitForTimeout(2_000);
     expect(await targetOf(a)).not.toBe(enemy);
     expect(await a.evaluate(() => (window as unknown as Win).__hits)).not.toContain(id);
 
     await a.keyboard.down('Control');
     await expect(async () => {
-      await clickAt(a, (await screenPointOf(a, enemy))!);
-      await expect.poll(() => a.evaluate(() => (window as unknown as Win).__hits), { timeout: 5_000 }).toContain(id);
+      if ((await targetOf(a)) !== enemy) {
+        const targetPoint = await waitForStandingTargetPoint(a, b, enemy);
+        await clickAt(a, targetPoint);
+      }
+      await expect.poll(() => targetOf(a), { timeout: 5_000 }).toBe(enemy);
     }).toPass({ timeout: 60_000 });
+    try {
+      await expect.poll(() => a.evaluate(() => (window as unknown as Win).__hits), { timeout: 30_000 }).toContain(id);
+    } catch (err) {
+      const diag = await a.evaluate((name) => {
+        const g = (window as unknown as Win).__game as unknown as {
+          hero: { name: string; cell: { x: number; y: number }; position: { distanceTo(p: unknown): number }; isWalking: boolean; isPlayingOnce: boolean; dead: boolean };
+          online: {
+            characters: Map<number, { name: string; cell: { x: number; y: number }; position: unknown; dead?: boolean; isWalking?: boolean }>;
+            world: { flags: Uint8Array };
+            cellNextTo(c: { x: number; y: number }): { x: number; y: number } | null;
+          };
+          combat: { target: { name: string; id: number } | null };
+        };
+        const target = [...g.online.characters.values()].find((c) => c.name === name) ?? null;
+        const idx = g.hero.cell.y * 256 + g.hero.cell.x;
+        return {
+          heroCell: g.hero.cell,
+          heroFlag: g.online.world.flags[idx] ?? null,
+          inSafeZone: ((g.online.world.flags[idx] ?? 0) & 1) !== 0,
+          heroWalking: g.hero.isWalking,
+          heroPlayingOnce: g.hero.isPlayingOnce,
+          heroDead: g.hero.dead,
+          targetName: g.combat.target?.name ?? null,
+          targetId: g.combat.target?.id ?? null,
+          enemyCell: target?.cell ?? null,
+          enemyDead: target?.dead ?? null,
+          enemyWalking: target?.isWalking ?? null,
+          cellNextTo: target ? g.online.cellNextTo(target.cell) : null,
+          distanceInCells: target ? Number((g.hero.position.distanceTo(target.position) / 100).toFixed(2)) : null,
+          hits: (window as unknown as Win).__hits ?? [],
+        };
+      }, enemy);
+      console.error('player-attack diag:', JSON.stringify(diag));
+      throw new Error(`${(err as Error).message}\nplayer-attack diag: ${JSON.stringify(diag)}`);
+    }
     await a.screenshot({ path: 'test-results/player-attack.png' });
     await a.keyboard.up('Control');
     await expectNoPageErrors(errors);

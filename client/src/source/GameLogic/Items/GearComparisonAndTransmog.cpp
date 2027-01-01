@@ -239,7 +239,7 @@ UxLocalizedText GetDropGuideTitleCopy()
 UxLocalizedText GetDropGuideLiveNoticeCopy()
 {
     return {"Synced live from this server's active drop settings.",
-            "Đồng bộ trực tiếp từ cấu hình rơi đồ đang bật của máy chủ."};
+            "Đồng bộ trực tiếp từ cấu hình rơi đồ đang bật của server."};
 }
 
 UxLocalizedText GetDropGuideEmptyCopy()
@@ -376,7 +376,7 @@ UxValidationResult ValidateGearComparisonConfig(const GearComparisonConfig& conf
 UxValidationResult ValidateTransmogWardrobeConfig(const TransmogWardrobeConfig& config, std::string_view realmKey)
 {
     if (!IsValidRealmSlug(realmKey))
-        return FailUx("invalid_realm_key", "Invalid realmKey.", "Mã máy chủ không hợp lệ.");
+        return FailUx("invalid_realm_key", "Invalid realmKey.", "Mã server không hợp lệ.");
     if (!config.preservesRealStats || config.mutatesItemSerialization || !config.pureVisualOnly ||
         !config.compatibleClassCheck)
     {
@@ -413,7 +413,7 @@ UxValidationResult ValidateTransmogWardrobeConfig(const TransmogWardrobeConfig& 
         {
             return FailUx("post_097d_skin_blocked_on_classic",
                           "Post-0.97d cosmetic look is blocked on Classic.",
-                          "Ngoại hình sau 0.97d bị chặn trên máy chủ Classic.");
+                          "Ngoại hình sau 0.97d bị chặn trên server Classic.");
         }
     }
 

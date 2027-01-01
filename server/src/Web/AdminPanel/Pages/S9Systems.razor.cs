@@ -114,6 +114,7 @@ public partial class S9Systems : ComponentBase
             var cfg = saved ?? new SeasonNineSystemsConfiguration();
             this._configuration = JsonSerializer.Deserialize<SeasonNineSystemsConfiguration>(JsonSerializer.Serialize(cfg))
                 ?? new SeasonNineSystemsConfiguration();
+            this._configuration.NormalizeLegacyMuunDropDefault();
 
             // The tables are shown as they apply: the saved ones, or the built-in ones.
             this._words = new GameWords(await this.GameConfigurationSource.GetOwnerAsync(Guid.Empty, default).ConfigureAwait(true));

@@ -440,6 +440,249 @@ public class SignedMapPackVerifierTests
 
         return dir?.FullName ?? throw new DirectoryNotFoundException("Repository root not found.");
     }
+
+    [Test]
+    public void MapOverridePackStore_WrongSignature_FallsBackToVanilla()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "hnmo-map-pack-sig-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var realmDir = Path.Combine(tempDir, "s6");
+            Directory.CreateDirectory(realmDir);
+
+            var (privA, _) = TestEd25519Helper.GenerateKeyPair();
+            var (_, pubB) = TestEd25519Helper.GenerateKeyPair();
+            var payload = CreateValidPayload();
+            payload.Revision = 1;
+            payload.RealmKey = "s6";
+            var envelope = TestEd25519Helper.SignEnvelope(
+                SignedStudioDomains.MapOverrideDomain,
+                SignedStudioDomains.MapOverridePrefix,
+                "hub-ed25519-2026-q4",
+                1,
+                payload,
+                privA);
+            File.WriteAllBytes(Path.Combine(realmDir, "map-0.json"), envelope);
+
+            var store = new MapOverridePackStore(tempDir);
+            var context = CreateValidContext(pubB);
+            context.RealmKey = "s6";
+            var snapshot = store.GetOrLoadFromDisk(0, context);
+
+            Assert.That(snapshot.IsVanilla, Is.True);
+            Assert.That(snapshot.Payload, Is.Null);
+            Assert.That(snapshot.Revision, Is.EqualTo(0));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    [Test]
+    public void MapOverridePackStore_ExpiredFile_FallsBackToVanilla()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "hnmo-map-pack-exp-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var realmDir = Path.Combine(tempDir, "s6");
+            Directory.CreateDirectory(realmDir);
+
+            var (priv, pub) = TestEd25519Helper.GenerateKeyPair();
+            var payload = CreateValidPayload();
+            payload.Revision = 2;
+            payload.RealmKey = "s6";
+            payload.ExpiresAtUtc = BaseNow.AddMinutes(10);
+            var envelope = TestEd25519Helper.SignEnvelope(
+                SignedStudioDomains.MapOverrideDomain,
+                SignedStudioDomains.MapOverridePrefix,
+                "hub-ed25519-2026-q4",
+                1,
+                payload,
+                priv);
+            File.WriteAllBytes(Path.Combine(realmDir, "map-0.json"), envelope);
+
+            var store = new MapOverridePackStore(tempDir);
+
+            // 1. Active before expiry
+            var activeCtx = CreateValidContext(pub);
+            activeCtx.RealmKey = "s6";
+            activeCtx.NowUtc = BaseNow;
+            var active = store.GetOrLoadFromDisk(0, activeCtx);
+            Assert.That(active.IsVanilla, Is.False);
+            Assert.That(active.Revision, Is.EqualTo(2));
+
+            // 2. Expired after ExpiresAtUtc -> reverts cached entry to vanilla
+            var expiredCtx = CreateValidContext(pub);
+            expiredCtx.RealmKey = "s6";
+            expiredCtx.NowUtc = payload.ExpiresAtUtc.AddSeconds(1);
+            var expired = store.GetOrLoadFromDisk(0, expiredCtx);
+            Assert.That(expired.IsVanilla, Is.True);
+            Assert.That(expired.Payload, Is.Null);
+
+            // 3. Fresh store reading an already-expired file on disk -> vanilla and remembered without re-reading
+            var freshStore = new MapOverridePackStore(tempDir);
+            var onDiskExpired = freshStore.GetOrLoadFromDisk(0, expiredCtx);
+            Assert.That(onDiskExpired.IsVanilla, Is.True);
+            Assert.That(onDiskExpired.Payload, Is.Null);
+            Assert.That(freshStore.GetOrLoadFromDisk(0, expiredCtx).IsVanilla, Is.True);
+            Assert.That(freshStore.DiskReadCount, Is.EqualTo(1));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    [Test]
+    public void MapOverridePackStore_ReplaceAndDeleteFile_UpdatesRevisionAndRevertsToVanilla()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "hnmo-map-pack-reload-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var realmDir = Path.Combine(tempDir, "s6");
+            Directory.CreateDirectory(realmDir);
+            var packFile = Path.Combine(realmDir, "map-0.json");
+
+            var (priv, pub) = TestEd25519Helper.GenerateKeyPair();
+            var store = new MapOverridePackStore(tempDir);
+            var context = CreateValidContext(pub);
+            context.RealmKey = "s6";
+
+            // 1. Write rev 1
+            var rev1 = CreateValidPayload();
+            rev1.Revision = 1;
+            rev1.RealmKey = "s6";
+            rev1.Nonce = "n_reload_rev1";
+            File.WriteAllBytes(packFile, TestEd25519Helper.SignEnvelope(
+                SignedStudioDomains.MapOverrideDomain,
+                SignedStudioDomains.MapOverridePrefix,
+                "hub-ed25519-2026-q4",
+                1,
+                rev1,
+                priv));
+            File.SetLastWriteTimeUtc(packFile, new DateTime(2026, 12, 31, 10, 0, 0, DateTimeKind.Utc));
+
+            var s1 = store.GetOrLoadFromDisk(0, context);
+            Assert.That(s1.IsVanilla, Is.False);
+            Assert.That(s1.Revision, Is.EqualTo(1));
+
+            // 2. Replace with rev 2 (updated timestamp & nonce) -> next request sees rev 2
+            var rev2 = CreateValidPayload();
+            rev2.Revision = 2;
+            rev2.RealmKey = "s6";
+            rev2.Nonce = "n_reload_rev2";
+            File.WriteAllBytes(packFile, TestEd25519Helper.SignEnvelope(
+                SignedStudioDomains.MapOverrideDomain,
+                SignedStudioDomains.MapOverridePrefix,
+                "hub-ed25519-2026-q4",
+                1,
+                rev2,
+                priv));
+            File.SetLastWriteTimeUtc(packFile, new DateTime(2026, 12, 31, 10, 5, 0, DateTimeKind.Utc));
+
+            var s2 = store.GetOrLoadFromDisk(0, context);
+            Assert.That(s2.IsVanilla, Is.False);
+            Assert.That(s2.Revision, Is.EqualTo(2));
+
+            // 3. Delete file -> next request returns vanilla
+            File.Delete(packFile);
+            var s3 = store.GetOrLoadFromDisk(0, context);
+            Assert.That(s3.IsVanilla, Is.True);
+            Assert.That(s3.Payload, Is.Null);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    [Test]
+    public void MapOverridePackStore_RemembersMissingAndRefusedFileUntilChanged()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "hnmo-map-pack-negcache-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var realmDir = Path.Combine(tempDir, "s6");
+            Directory.CreateDirectory(realmDir);
+            var packFile = Path.Combine(realmDir, "map-0.json");
+
+            var (privA, pubA) = TestEd25519Helper.GenerateKeyPair();
+            var (_, pubB) = TestEd25519Helper.GenerateKeyPair();
+            var store = new MapOverridePackStore(tempDir);
+            var context = CreateValidContext(pubB);
+            context.RealmKey = "s6";
+
+            // 1. Missing file is not read from disk and does not retain cache entries
+            Assert.That(store.GetOrLoadFromDisk(0, context).IsVanilla, Is.True);
+            Assert.That(store.GetOrLoadFromDisk(0, context).IsVanilla, Is.True);
+            Assert.That(store.DiskReadCount, Is.EqualTo(0));
+            Assert.That(store.SnapshotCount, Is.EqualTo(0));
+
+            // Non-existent / out-of-range map IDs never grow _snapshots
+            for (var missingMapId = 90; missingMapId < 120; missingMapId++)
+            {
+                Assert.That(store.GetOrLoadFromDisk(missingMapId, context).IsVanilla, Is.True);
+            }
+            Assert.That(store.GetOrLoadFromDisk(99999, context).IsVanilla, Is.True);
+            Assert.That(store.SnapshotCount, Is.EqualTo(0));
+
+            // 2. Refused file (wrong signature) is read once and remembered until it changes
+            var badPayload = CreateValidPayload();
+            badPayload.Revision = 1;
+            badPayload.RealmKey = "s6";
+            badPayload.Nonce = "n_bad_sig";
+            File.WriteAllBytes(packFile, TestEd25519Helper.SignEnvelope(
+                SignedStudioDomains.MapOverrideDomain,
+                SignedStudioDomains.MapOverridePrefix,
+                "hub-ed25519-2026-q4",
+                1,
+                badPayload,
+                privA));
+            File.SetLastWriteTimeUtc(packFile, new DateTime(2026, 12, 31, 10, 0, 0, DateTimeKind.Utc));
+
+            Assert.That(store.GetOrLoadFromDisk(0, context).IsVanilla, Is.True);
+            Assert.That(store.GetOrLoadFromDisk(0, context).IsVanilla, Is.True);
+            Assert.That(store.DiskReadCount, Is.EqualTo(1));
+
+            // 3. Replacing with a valid file (updated timestamp & nonce) invalidates the remembered refusal
+            var validCtx = CreateValidContext(pubA);
+            validCtx.RealmKey = "s6";
+            var goodPayload = CreateValidPayload();
+            goodPayload.Revision = 3;
+            goodPayload.RealmKey = "s6";
+            goodPayload.Nonce = "n_good_sig";
+            File.WriteAllBytes(packFile, TestEd25519Helper.SignEnvelope(
+                SignedStudioDomains.MapOverrideDomain,
+                SignedStudioDomains.MapOverridePrefix,
+                "hub-ed25519-2026-q4",
+                1,
+                goodPayload,
+                privA));
+            File.SetLastWriteTimeUtc(packFile, new DateTime(2026, 12, 31, 10, 5, 0, DateTimeKind.Utc));
+
+            var loaded = store.GetOrLoadFromDisk(0, validCtx);
+            Assert.That(loaded.IsVanilla, Is.False);
+            Assert.That(loaded.Revision, Is.EqualTo(3));
+            Assert.That(store.DiskReadCount, Is.EqualTo(2));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
 }
 
 internal static class TestEd25519Helper

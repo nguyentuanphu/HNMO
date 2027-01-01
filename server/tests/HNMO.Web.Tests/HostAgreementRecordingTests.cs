@@ -94,6 +94,18 @@ public sealed class HostAgreementRecordingTests
         Assert.That(recording.TryAnnounce("admin-blocked"), Is.False);
     }
 
+    /// <summary>Pins the SHA-256 hashes of the 2026-12-24 Host Agreement (EN and VI) so accepted legal copy cannot drift silently.</summary>
+    [Test]
+    public void HostAgreement_2026_12_24_HashesArePinned()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(HostAgreement.Version, Is.EqualTo("2026-12-24"));
+            Assert.That(HostAgreement.Text("en").Hash, Is.EqualTo("7fccd7d3dc2c4a47b0133516e3b6764a52676cc88792d0b43d3bc470d8b779f1"));
+            Assert.That(HostAgreement.Text("vi").Hash, Is.EqualTo("5f37174efca18f71e9fbc2808e7d3595603c319acdbc426a8c7309ea87e4b076"));
+        });
+    }
+
     private static IHostSettingsService CreateSettings(string saveDir)
     {
         var mock = new Mock<IHostSettingsService>();

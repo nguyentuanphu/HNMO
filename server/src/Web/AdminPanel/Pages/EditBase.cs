@@ -217,6 +217,12 @@ public abstract class EditBase : ComponentBase, IAsyncDisposable
         await base.SetParametersAsync(parameters).ConfigureAwait(true);
     }
 
+    /// <summary>Gets a value indicating whether the requested entity was not found.</summary>
+    protected bool IsNotFound => this._loadingState == DataLoadingState.NotFound;
+
+    /// <summary>Gets a value indicating whether the requested entity is still loading.</summary>
+    protected bool IsLoading => this._loadingState is DataLoadingState.NotLoadedYet or DataLoadingState.LoadingStarted or DataLoadingState.Loading;
+
     /// <inheritdoc />
     protected override async Task OnParametersSetAsync()
     {

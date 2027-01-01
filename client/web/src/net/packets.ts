@@ -62,13 +62,27 @@ const HEADER_TYPE: Record<HeaderType, number> = { C1: 0xc1, C2: 0xc2, C3: 0xc3, 
 const textDecoder = new TextDecoder('utf-8');
 const textEncoder = new TextEncoder();
 
+export function isValidPacketHeader(byte: number): boolean {
+  return byte >= 0xc1 && byte <= 0xc4;
+}
+
 export function packetLength(bytes: Uint8Array): number {
-  return bytes[0] === 0xc2 || bytes[0] === 0xc4 ? (bytes[1] << 8) | bytes[2] : bytes[1];
+  if (bytes.byteLength < 2 || !isValidPacketHeader(bytes[0])) return 0;
+  const extended = bytes[0] === 0xc2 || bytes[0] === 0xc4;
+  const headerSize = extended ? 4 : 3;
+  if (bytes.byteLength < headerSize) return 0;
+  const declared = extended ? (bytes[1] << 8) | bytes[2] : bytes[1];
+  if (declared < headerSize || declared > bytes.byteLength) return 0;
+  const code = bytes[extended ? 3 : 2];
+  if (code === 0xf5 && declared < headerSize + 1) return 0;
+  return declared;
 }
 
 export function packetCode(bytes: Uint8Array): PacketHeader {
+  if (bytes.byteLength < 3 || !isValidPacketHeader(bytes[0])) return { code: 0, subCode: 0 };
   const offset = bytes[0] === 0xc2 || bytes[0] === 0xc4 ? 3 : 2;
-  return { code: bytes[offset], subCode: bytes[offset + 1] };
+  if (bytes.byteLength <= offset) return { code: 0, subCode: 0 };
+  return { code: bytes[offset], subCode: bytes.byteLength > offset + 1 ? bytes[offset + 1] : 0 };
 }
 
 function findStructure(group: string, packet: PacketDef | undefined, name: string | undefined): StructureDef {

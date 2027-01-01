@@ -46,7 +46,77 @@ internal sealed class GameFiles : IDisposable
     private readonly bool _enumerateLoose;
     private readonly bool _allowLooseFallback;
     private readonly GameFiles? _fallback;
+    private string? _overlayRoot;
     private readonly ConcurrentDictionary<string, Dictionary<string, string>?> _directories = new();
+
+    /// <summary>Sets an optional per-season world editor overlay directory checked before packed archives.</summary>
+    internal void SetOverlayRoot(string? overlayRoot)
+    {
+        this._overlayRoot = string.IsNullOrWhiteSpace(overlayRoot) ? null : Path.GetFullPath(overlayRoot);
+    }
+
+    private string? ResolveOverlayFile(string relativePath) =>
+        ResolveOverlayFileFromRoot(this._overlayRoot, relativePath);
+
+    /// <summary>
+    /// Serves a file from an explicit per-season World Editor overlay folder only (no pack handles opened),
+    /// returning <c>false</c> when no overlay override exists so callers can fall through to the shared base route.
+    /// </summary>
+    internal static async Task<bool> TryServeOverlayOnlyAsync(HttpContext context, string? overlayRoot, string relativePath)
+    {
+        if (ResolveOverlayFileFromRoot(overlayRoot, relativePath) is not { } overlayFile)
+        {
+            return false;
+        }
+
+        var overlayExt = Path.GetExtension(overlayFile);
+        var overlayMime = overlayExt.Equals(".tga", StringComparison.OrdinalIgnoreCase)
+            ? "image/x-tga"
+            : ContentTypes.GetValueOrDefault(overlayExt, "application/octet-stream");
+        await ServeLocalFileAsync(context, overlayFile, overlayMime).ConfigureAwait(false);
+        return true;
+    }
+
+    private static string? ResolveOverlayFileFromRoot(string? overlay, string relativePath)
+    {
+        if (string.IsNullOrWhiteSpace(overlay) || !Directory.Exists(overlay))
+        {
+            return null;
+        }
+
+        var normalizedOverlay = Path.GetFullPath(overlay);
+        if (NormalizeRelativePath(relativePath) is not { } normalized)
+        {
+            return null;
+        }
+
+        var parts = normalized.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0 || parts.Any(p => p is "." or ".."))
+        {
+            return null;
+        }
+
+        var candidate = Path.GetFullPath(Path.Combine(normalizedOverlay, Path.Combine(parts)));
+        if (!candidate.StartsWith(normalizedOverlay + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        if (File.Exists(candidate))
+        {
+            return candidate;
+        }
+
+        // Case-insensitive match on Linux for mixed-case legacy world asset requests.
+        var lowerParts = parts.Select(p => p.ToLowerInvariant()).ToArray();
+        var lowerCandidate = Path.GetFullPath(Path.Combine(normalizedOverlay, Path.Combine(lowerParts)));
+        if (lowerCandidate.StartsWith(normalizedOverlay + Path.DirectorySeparatorChar, StringComparison.Ordinal) && File.Exists(lowerCandidate))
+        {
+            return lowerCandidate;
+        }
+
+        return null;
+    }
 
     // The web game asks for files that are often not there on purpose: an interface document in the theme's folder
     // before the shared one, a texture beside its model before the Effect folder, optional files such as
@@ -148,6 +218,17 @@ internal sealed class GameFiles : IDisposable
     /// </summary>
     public async Task<bool> TryServeAsync(HttpContext context, string relativePath)
     {
+        // Always serve per-season World Editor overlay files BEFORE the locked .hpk pack so edits arrive live with zero restart.
+        if (this.ResolveOverlayFile(relativePath) is { } overlayFile)
+        {
+            var overlayExt = Path.GetExtension(overlayFile);
+            var overlayMime = overlayExt.Equals(".tga", StringComparison.OrdinalIgnoreCase)
+                ? "image/x-tga"
+                : ContentTypes.GetValueOrDefault(overlayExt, "application/octet-stream");
+            await ServeLocalFileAsync(context, overlayFile, overlayMime).ConfigureAwait(false);
+            return true;
+        }
+
         if (this._packs is not null)
         {
             if (NormalizeRelativePath(relativePath) is { } normalized && TryResolveInPack(this._packs, normalized, out _))
@@ -325,7 +406,23 @@ internal sealed class GameFiles : IDisposable
             return;
         }
 
-        context.Response.Headers.CacheControl = "public, no-cache, must-revalidate";
+        await ServePackEntryAsync(context, packs, entry, entry.ContentType).ConfigureAwait(false);
+    }
+
+    /// <summary>Answers with a file of a pack: ETag, 304, byte ranges, HEAD, and Zstd for a browser which takes it.</summary>
+    /// <param name="context">The request.</param>
+    /// <param name="packs">The archive.</param>
+    /// <param name="entry">The file.</param>
+    /// <param name="contentType">Its content type.</param>
+    /// <param name="cacheControl">The Cache-Control header. The browser asks again each time by default, so an update is seen at once.</param>
+    internal static async Task ServePackEntryAsync(
+        HttpContext context,
+        DataPackArchive packs,
+        PackEntry entry,
+        string contentType,
+        string? cacheControl = "public, no-cache, must-revalidate")
+    {
+        context.Response.Headers.CacheControl = cacheControl;
         if (entry.Compression == HpkCompression.Zstd)
         {
             context.Response.Headers.Append("Vary", "Accept-Encoding");
@@ -357,7 +454,7 @@ internal sealed class GameFiles : IDisposable
         if (serveCompressed)
         {
             var compressedLength = entry.EffectiveCompressedLength;
-            context.Response.ContentType = entry.ContentType;
+            context.Response.ContentType = contentType;
             context.Response.Headers.ContentEncoding = "zstd";
             context.Response.ContentLength = compressedLength;
 
@@ -381,7 +478,7 @@ internal sealed class GameFiles : IDisposable
 
         var isPartial = rangeStatus == ByteRangeStatus.Partial;
 
-        context.Response.ContentType = entry.ContentType;
+        context.Response.ContentType = contentType;
         context.Response.ContentLength = rangeLength;
         if (isPartial)
         {

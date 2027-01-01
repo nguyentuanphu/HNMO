@@ -1336,8 +1336,8 @@ contains "README.txt names HNMO-linux-x64.deb" "$(cat "$here/README.txt")" "HNMO
 contains "README.txt has both English and Vietnamese" "$(cat "$here/README.txt")" "Tiếng Việt"
 contains "package-client.ps1 README has English" "$(cat "$here/package-client.ps1")" "Extract this folder anywhere you can write to"
 contains "package-client.ps1 README has Vietnamese" "$(cat "$here/package-client.ps1")" "Giải nén thư mục này vào nơi bạn có quyền ghi"
-lacks "README.txt macOS section does not say chủ máy chủ" "$(cat "$here/README.txt")" "chủ máy chủ"
-lacks "start-hnmo.sh does not say chủ máy chủ" "$(cat "$here/start-hnmo.sh")" "chủ máy chủ"
+lacks "README.txt macOS section does not say chủ server" "$(cat "$here/README.txt")" "chủ server"
+lacks "start-hnmo.sh does not say chủ server" "$(cat "$here/start-hnmo.sh")" "chủ server"
 
 echo
 echo "$pass passed, $failed failed"

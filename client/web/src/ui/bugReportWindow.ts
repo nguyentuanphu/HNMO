@@ -36,16 +36,30 @@ export interface BugReportState {
 
 type Send = (name: string, fields: PacketValues) => void;
 
-const MAX_ERRORS = 10;
+const MAX_ERRORS = 20;
 const recentErrors: string[] = [];
 let errorLogInstalled = false;
+
+const SECRET_KV_RE = /\b(password|passwd|session|sessionid|token|hnmo_login_ticket|apikey|api_key|secret)\s*[:=]\s*[^\s&;,"']+/gi;
+const BEARER_RE = /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi;
+const COOKIE_RE = /\b(?:Cookie|Set-Cookie)\s*:\s*[^\r\n]+/gi;
+const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
+
+/** Redacts auth tokens, cookies, secret key-value pairs, and emails from bug report diagnostics. */
+export function redactBugReportSecrets(raw: string): string {
+  return raw
+    .replace(BEARER_RE, 'Bearer [REDACTED]')
+    .replace(COOKIE_RE, 'Cookie: [REDACTED]')
+    .replace(SECRET_KV_RE, '$1=[REDACTED]')
+    .replace(EMAIL_RE, '[EMAIL]');
+}
 
 function tx(en: string, vi: string): string {
   return currentLanguage() === 'vi' ? vi : en;
 }
 
 function remember(text: string): void {
-  const line = text.replace(/\s+/g, ' ').slice(0, 200);
+  const line = redactBugReportSecrets(text).replace(/\s+/g, ' ').slice(0, 200);
   recentErrors.push(`${new Date().toISOString().slice(11, 19)} ${line}`);
   if (recentErrors.length > MAX_ERRORS) recentErrors.shift();
 }
@@ -85,7 +99,7 @@ export function technicalDetails(extra: Record<string, string | number | null | 
     ...Object.entries(extra).filter(([, v]) => v !== null && v !== undefined && v !== '').map(([k, v]) => `${k} ${String(v)}`),
   ];
   if (recentErrors.length) lines.push('recent errors:', ...recentErrors);
-  return lines.join('\n');
+  return redactBugReportSecrets(lines.join('\n'));
 }
 
 /** JSON with only ASCII characters (the server reads \u escapes). */

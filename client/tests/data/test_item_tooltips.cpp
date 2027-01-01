@@ -690,6 +690,7 @@ TEST_CASE("The basic tooltip values are the full ones but for the stat lines' [d
 
 TEST_CASE("An item's duration text follows the UI's language [data][items][tooltip]")
 {
+    ProcessLocaleScope locale;
     ClientDataScope client(ClientDirectory);
     std::string errorMessage;
     REQUIRE(g_ItemDataHandler.Load(errorMessage));
@@ -710,10 +711,10 @@ TEST_CASE("An item's duration text follows the UI's language [data][items][toolt
     const std::wstring english = GetItemTooltipText(values, TooltipValue::AddOptionDuration);
     CHECK(english == written());
     // The same time after a language change is written again in the new language.
-    I18N::SetLocale("de");
-    const std::wstring german = GetItemTooltipText(values, TooltipValue::AddOptionDuration);
-    CHECK(german == written());
-    CHECK(german != english);
+    I18N::SetLocale("vi");
+    const std::wstring vietnameseTime = GetItemTooltipText(values, TooltipValue::AddOptionDuration);
+    CHECK(vietnameseTime == written());
+    CHECK(vietnameseTime != english);
     I18N::SetLocale("en");
     CHECK(GetItemTooltipText(values, TooltipValue::AddOptionDuration) == english);
 }
@@ -733,10 +734,10 @@ TEST_CASE("An item's luck lines are its option texts in the UI's language [data]
     CHECK(HasLine(english, L"Luck (success rate of Jewel of Soul +25%)", TEXT_COLOR_BLUE));
     CHECK(HasLine(english, L"Luck (critical damage rate +5%)", TEXT_COLOR_BLUE));
     {
-        UiLocaleScope german("de");
+        UiLocaleScope vietnamese("vi");
         const std::vector<ItemTooltipLine> lines = Engine::Items::TooltipSnapshot::TooltipOfParameters(kris);
-        CHECK(HasLine(lines, L"Glück (Erfolgsrate von Juwel der Seele +25%)", TEXT_COLOR_BLUE));
-        CHECK(HasLine(lines, L"Glück (kritische Schadensrate +5%)", TEXT_COLOR_BLUE));
+        CHECK(HasLine(lines, L"May mắn (tỉ lệ thành công của Ngọc Tâm Linh +25%)", TEXT_COLOR_BLUE));
+        CHECK(HasLine(lines, L"May mắn (tỉ lệ sát thương chí mạng +5%)", TEXT_COLOR_BLUE));
     }
     CHECK(Engine::Items::TooltipSnapshot::TooltipOfParameters(kris).size() == english.size());
 }
@@ -881,6 +882,7 @@ TEST_CASE("The item names of windows and ground labels come from the name lines 
 // the tooltip snapshot is English.
 TEST_CASE("The item cases' lines are in the UI's language [data][items][tooltip]")
 {
+    ProcessLocaleScope locale;
     ClientDataScope client(ClientDirectory);
     std::string errorMessage;
     REQUIRE(g_ItemDataHandler.Load(errorMessage));
@@ -888,7 +890,7 @@ TEST_CASE("The item cases' lines are in the UI's language [data][items][tooltip]
     HeroScope hero;
     MakeBladeMaster(hero.Hero());
     TextMeasureScope measure(&FixedWidthMeasure);
-    UiLocaleScope german("de");
+    UiLocaleScope vietnamese("vi");
 
     const auto lines = [](int group, int number, int level)
     {
@@ -909,16 +911,16 @@ TEST_CASE("The item cases' lines are in the UI's language [data][items][tooltip]
     const std::vector<std::wstring> boxOfLuck = lines(14, 11, 14);
     const std::vector<std::wstring> jackOLantern = lines(14, 46, 0);
 
-    CHECK(has(bundle, L"10 Juwel des Segens kombiniert"));
-    CHECK(has(bundle, L"Kann nach dem Zerlegen verwendet werden"));
-    CHECK(has(arrows, L"Erhöht den Schaden um 3%"));
-    CHECK(has(arrows, L"Zusätzlicher Schaden +1"));
-    CHECK(has(boxOfLuck, L"Freier Eintritt nach Kalima"));
-    CHECK(has(boxOfLuck, L"Kann nicht verkauft werden."));
+    CHECK(has(bundle, L"10 Ngọc Ước Nguyện đã gộp"));
+    CHECK(has(bundle, L"Dùng được sau khi tháo gỡ"));
+    CHECK(has(arrows, L"Tăng 3% sát thương"));
+    CHECK(has(arrows, L"Sát thương cộng thêm +1"));
+    CHECK(has(boxOfLuck, L"Vào Kalima miễn phí"));
+    CHECK(has(boxOfLuck, L"Không thể bán."));
     CHECK(std::any_of(jackOLantern.begin(), jackOLantern.end(),
                       [](const std::wstring& text)
                       {
-                          return text.starts_with(L"Angriffsgeschwindigkeit +") &&
+                          return text.starts_with(L"Tăng tốc độ tấn công +") &&
                                  text.find(L'{') == std::wstring::npos;
                       }));
 }
@@ -1215,11 +1217,11 @@ TEST_CASE("A tooltip's name color goes by the item's kind, level and options in 
     const std::string uiLocale = I18N::GetCurrentLocale();
     const bool translateItemNames = g_ItemDataHandler.GetTranslateItemNames();
     g_ItemDataHandler.SetTranslateItemNames(true);
-    I18N::SetLocale("pt");
-    const std::wstring portuguese = name(9, false, false, false).text;
+    I18N::SetLocale("vi");
+    const std::wstring vietnamese = name(9, false, false, false).text;
     I18N::SetLocale(uiLocale.c_str());
     g_ItemDataHandler.SetTranslateItemNames(translateItemNames);
-    CHECK(portuguese == L"Cris +9");
+    CHECK(vietnamese == L"Kris +9");
 
     SetItemTooltipTextMeasure(nullptr);
 }
@@ -1305,11 +1307,11 @@ TEST_CASE("A bundle's name has its count at every level [data][items][tooltip]")
     const std::string uiLocale = I18N::GetCurrentLocale();
     const bool translateItemNames = g_ItemDataHandler.GetTranslateItemNames();
     g_ItemDataHandler.SetTranslateItemNames(true);
-    I18N::SetLocale("es");
-    const std::wstring spanish = GetItemNameText(ITEM_WING + 142, 3);
+    I18N::SetLocale("vi");
+    const std::wstring vietnamese = GetItemNameText(ITEM_WING + 142, 3);
     I18N::SetLocale(uiLocale.c_str());
     g_ItemDataHandler.SetTranslateItemNames(translateItemNames);
-    CHECK(spanish == L"Fardo de Piedras de Más Baja Refinación x40");
+    CHECK(vietnamese == L"Gói Đá Tinh Luyện Cấp Thấp x40");
 }
 
 TEST_CASE("With translated item names off, the names are English and the rest of the tooltip is translated "
@@ -1325,7 +1327,7 @@ TEST_CASE("With translated item names off, the names are English and the rest of
     const std::string uiLocale = I18N::GetCurrentLocale();
     const bool translateItemNames = g_ItemDataHandler.GetTranslateItemNames();
     g_ItemDataHandler.SetTranslateItemNames(false);
-    I18N::SetLocale("de");
+    I18N::SetLocale("vi");
     const auto has = [](const std::vector<ItemTooltipLine>& lines, std::wstring_view start)
     {
         return std::any_of(lines.begin(), lines.end(),
@@ -1342,8 +1344,8 @@ TEST_CASE("With translated item names off, the names are English and the rest of
     SetItemTooltipTextMeasure(nullptr);
 
     CHECK(has(wings, L"Wings of Elf"));
-    CHECK(has(wings, L"Verteidigung:"));
-    CHECK(has(wings, L"Haltbarkeit:"));
+    CHECK(has(wings, L"Phòng thủ:"));
+    CHECK(has(wings, L"Độ bền:"));
     CHECK_FALSE(has(wings, L"Defense:"));
     CHECK(std::any_of(ring.begin(), ring.end(),
                       [](const ItemTooltipLine& line) { return line.text.ends_with(L"Transformation Ring"); }));

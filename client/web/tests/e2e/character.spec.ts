@@ -25,14 +25,16 @@ test('the character window shows the hero and spends a point on a stat', async (
   await expect(window.locator('#name')).toHaveText(name);
   await expect(window.locator('.level-text')).toContainText(`Level: ${before.level}`);
   await expect(window.locator('.attr-value-str')).toHaveText(String(before.strength));
-  await expect(window.locator('.levelup-point-text')).toHaveText(`Point: ${before.levelUpPoints}`);
+  await expect(window.locator('.levelup-point-text')).toHaveText('Point');
+  await expect(window.locator('.levelup-point-value')).toHaveText(String(before.levelUpPoints));
   await expect(window.locator('.attr-lines-str span').first()).toContainText('Dmg');
   await page.screenshot({ path: 'test-results/character.png' });
 
   // Strength's "+": the server answers and the window shows one more strength and one point less.
   await window.locator('#btn_stat_str').click();
   await expect(window.locator('.attr-value-str')).toHaveText(String(before.strength + 1));
-  await expect(window.locator('.levelup-point-text')).toHaveText(`Point: ${before.levelUpPoints - 1}`);
+  await expect(window.locator('.levelup-point-text')).toHaveText('Point');
+  await expect(window.locator('.levelup-point-value')).toHaveText(String(before.levelUpPoints - 1));
   const after = await heroStats(page);
   expect(after.strength).toBe(before.strength + 1);
   expect(after.levelUpPoints).toBe(before.levelUpPoints - 1);

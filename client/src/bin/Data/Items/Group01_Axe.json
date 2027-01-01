@@ -6,10 +6,6 @@
       "number": 0,
       "name": {
         "en": "Small Axe",
-        "de": "Kleine Axt",
-        "es": "Hacha Pequeña",
-        "pl": "Mały topór",
-        "pt": "Machado pequeno",
         "vi": "Rìu nhỏ"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -41,10 +37,6 @@
       "number": 1,
       "name": {
         "en": "Hand Axe",
-        "de": "Handaxt",
-        "es": "Hacha de Mano",
-        "pl": "Toporek",
-        "pt": "Machado de mão",
         "vi": "Rìu tay"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -76,10 +68,6 @@
       "number": 2,
       "name": {
         "en": "Double Axe",
-        "de": "Doppelaxt",
-        "es": "Hacha Doble",
-        "pl": "Podwójny topór",
-        "pt": "Machado duplo",
         "vi": "Rìu đôi"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -108,10 +96,6 @@
       "number": 3,
       "name": {
         "en": "Tomahawk",
-        "de": "Tomahawk",
-        "es": "Tomahawk",
-        "pl": "Tomahawk",
-        "pt": "Machadinha",
         "vi": "Tomahawk"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -141,10 +125,6 @@
       "number": 4,
       "name": {
         "en": "Elven Axe",
-        "de": "Elfenaxt",
-        "es": "Hacha de los Elfos",
-        "pl": "Elfi topór",
-        "pt": "Machado élfico",
         "vi": "Rìu yêu tinh"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -174,10 +154,6 @@
       "number": 5,
       "name": {
         "en": "Battle Axe",
-        "de": "Kampfaxt",
-        "es": "Hacha de Batalla",
-        "pl": "Topór bojowy",
-        "pt": "Machado de batalha",
         "vi": "Rìu chiến"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -207,10 +183,6 @@
       "number": 6,
       "name": {
         "en": "Nikea Axe",
-        "de": "Nikea-Axt",
-        "es": "Hacha Nikea",
-        "pl": "Topór Nikei",
-        "pt": "Machado de Nikea",
         "vi": "Rìu Nikkea"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -240,10 +212,6 @@
       "number": 7,
       "name": {
         "en": "Larkan Axe",
-        "de": "Larkan-Axt",
-        "es": "Hacha Larkan",
-        "pl": "Topór Larkana",
-        "pt": "Machado de Larkan",
         "vi": "Rìu Larkan"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],
@@ -272,10 +240,6 @@
       "number": 8,
       "name": {
         "en": "Crescent Axe",
-        "de": "Halbmondaxt",
-        "es": "Hacha Medialuna",
-        "pl": "Topór półksiężyca",
-        "pt": "Machado crescente",
         "vi": "Rìu lưỡi liềm"
       },
       "options": ["luck", "physicalDamageOption", "excellentPhysicalAttack"],

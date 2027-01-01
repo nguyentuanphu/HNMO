@@ -157,6 +157,9 @@
 	min-height: 20dp;
 	margin-bottom: 6dp;
 }
+.option-row.hidden {
+	display: none;
+}
 /* A part of the row above it: indented under its label, its control still in the column. */
 .option-sub-row .option-row-label {
 	margin-right: -12dp;
@@ -283,8 +286,8 @@
 	max-height: 90dp;
 	overflow-y: auto;
 	padding: 4dp 5dp;
-	z-index: 20;
-	background-color: transparent;
+	z-index: 40;
+	background-color: rgb(14, 14, 16);
 	border-width: 0;
 	pointer-events: auto;
 	decorator: tiled-box(opt-dd-tl, opt-dd-t, opt-dd-tr, opt-dd-l, option-back, opt-dd-r, opt-dd-bl, opt-dd-b, opt-dd-br);

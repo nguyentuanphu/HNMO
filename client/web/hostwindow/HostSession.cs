@@ -392,8 +392,15 @@ internal sealed class HostSession : IDisposable
             this.SetStatus(TrayStatus.Error, stopped: true);
             TrayLog.Write(this.Root, $"HNMO did not start (code {script.ExitCode}).");
             var culture = new CultureInfo(this.Settings.Language);
-            var (text, log) = TrayState.StoppedMessage(script.ExitCode, TrayState.ReadStartError(this.Root, this._since, culture), culture);
+            var reason = TrayState.ReadStartError(this.Root, this._since, culture);
+            var (text, log) = TrayState.StoppedMessage(script.ExitCode, reason, culture);
             window.ShowAgain();
+            if (!File.Exists(Path.Combine(this.Root, "save", "logs", log)))
+            {
+                window.ShowError(TrayState.StoppedWithoutLogMessage(script.ExitCode, reason, culture));
+                return;
+            }
+
             await window.AskForLogAsync(text, log).ConfigureAwait(true);
         }
     }

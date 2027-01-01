@@ -451,7 +451,8 @@ public sealed class ArenaTeams
         }
 
         var now = DateTime.UtcNow;
-        var day = ArenaRanking.SydneyDay(now);
+        var hostZone = fighters.Count > 0 ? fighters[0].Player.GameContext.ServerTimeZone : ArenaRanking.SydneyTime;
+        var day = ArenaRanking.DayKey(now, hostZone);
         foreach (var (player, side) in fighters)
         {
             var won = battle.Winner == (side == 1 ? 1 : -1);

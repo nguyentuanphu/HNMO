@@ -4,11 +4,15 @@
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
 
 #include "Character/CharacterManager.h"
+#include "Core/Utilities/Log/MuLogger.h"
 #include "Core/Utilities/StringUtils.h"
 #include "Data/GameConfig/GameConfig.h"
 #include "Network/Server/WSclient.h"
 #include "Render/Effects/ZzzEffect.h"
 #include "UI/Core/WindowSystem.h"
+#include "UI/Hnmo/HnmoInspectBridge.h"
+#include "UI/QoL/EquipmentInspectWindow.h"
+#include "UI/QoL/EventsTimetableWindow.h"
 
 #include "json.hpp"
 
@@ -163,9 +167,14 @@ void SeasonNineClientState::Reset()
     m_sdShieldEnabled = true;
     m_gensEnabled = true;
     m_socketsEnabled = true;
+    m_eventsTableRemindersEnabled = false;
+    m_inspectEquipmentEnabled = false;
     m_windowsOff.clear();
     m_muun = {};
     m_pentagram = {};
+    m_muHelperPolicy = {};
+    UI::QoL::GlobalEventsTimetableWindow().SetFeatureEnabled(false);
+    UI::QoL::GlobalEquipmentInspectWindow().SetFeatureEnabled(false);
 }
 
 bool SeasonNineClientState::IsClassicRealm() const
@@ -210,6 +219,16 @@ bool SeasonNineClientState::SocketsEnabled() const
     return m_hasServerFeatures ? m_socketsEnabled : !IsClassicRealm();
 }
 
+bool SeasonNineClientState::EventsTableRemindersEnabled() const
+{
+    return m_hasServerFeatures && m_eventsTableRemindersEnabled;
+}
+
+bool SeasonNineClientState::InspectEquipmentEnabled() const
+{
+    return m_hasServerFeatures && m_inspectEquipmentEnabled;
+}
+
 bool SeasonNineClientState::HnmoWindowOff(std::string_view name) const
 {
     return std::find(m_windowsOff.begin(), m_windowsOff.end(), name) != m_windowsOff.end();
@@ -217,6 +236,7 @@ bool SeasonNineClientState::HnmoWindowOff(std::string_view name) const
 
 void SeasonNineClientState::RequestAllOnce()
 {
+    mu::ui::hnmo::HnmoInspectBridge::Install();
     if (m_requested || SocketClient == nullptr)
     {
         return;
@@ -229,6 +249,15 @@ void SeasonNineClientState::RequestAllOnce()
         SocketClient->ToGameServer()->SendHnmoMuunCommand(1, 0);
         SocketClient->ToGameServer()->SendHnmoPentagramCommand(1, 0, 0, 0);
     }
+}
+
+void SeasonNineClientState::RequestRealmIdentity()
+{
+    if (SocketClient == nullptr)
+        return;
+
+    mu::log::Get("data")->info("[F5-58] Requesting realm identity after login (before character list)");
+    SocketClient->ToGameServer()->SendHnmoSeasonNineClientRequest();
 }
 
 void SeasonNineClientState::RequestFeatures()
@@ -296,9 +325,46 @@ void SeasonNineClientState::HandleClientSettingsJson(const std::string& jsonText
     }
 
     const std::string season = parsed.value("season", std::string{});
+    const std::string realmStr = parsed.value("realm", std::string{});
+    const bool isArenaFlag = parsed.value("isArena", false);
+    const std::string effectiveRealmKey = !realmStr.empty() ? realmStr : (isArenaFlag ? "arena" : season);
+
+    std::optional<RealmKey> parsedRealm;
+    if (effectiveRealmKey == "s9")
+    {
+        parsedRealm = RealmKey::SeasonNine;
+    }
+    else if (effectiveRealmKey == "classic")
+    {
+        parsedRealm = RealmKey::Classic;
+    }
+    else if (effectiveRealmKey == "arena")
+    {
+        parsedRealm = RealmKey::Arena;
+    }
+    else if (effectiveRealmKey == "s6")
+    {
+        parsedRealm = RealmKey::SeasonSix;
+    }
+    if (parsedRealm.has_value())
+    {
+        const bool realmChanged = RealmSessionCache::Instance().ApplyRealmFromGameConnection(*parsedRealm);
+        mu::log::Get("data")->info("[F5-59] Game connection announced realm='{}' (changed={})",
+                                   effectiveRealmKey, realmChanged);
+    }
+
+    const bool hasFeatureFlags =
+        parsed.contains("minimap") || parsed.contains("cashShop") || parsed.contains("muHelper") ||
+        parsed.contains("windowsOff") || parsed.contains("payments");
+
+    m_isClassicRealm = parsed.value("isClassic", effectiveRealmKey == "classic");
+    m_isSeasonNineRealm = effectiveRealmKey.empty() ? !m_isClassicRealm : (effectiveRealmKey == "s9");
+    if (!hasFeatureFlags)
+    {
+        return;
+    }
+
     m_hasServerFeatures = true;
-    m_isClassicRealm = parsed.value("isClassic", season == "classic");
-    m_isSeasonNineRealm = season.empty() ? !m_isClassicRealm : (season == "s9");
     m_minimapMarkers = parsed.value("minimap", !m_isClassicRealm);
     m_cashShopEnabled = parsed.value("cashShop", !m_isClassicRealm);
     m_paymentsEnabled = parsed.value("payments", false);
@@ -307,12 +373,40 @@ void SeasonNineClientState::HandleClientSettingsJson(const std::string& jsonText
     m_sdShieldEnabled = parsed.value("sdShield", !m_isClassicRealm);
     m_gensEnabled = parsed.value("gens", !m_isClassicRealm);
     m_socketsEnabled = parsed.value("sockets", !m_isClassicRealm);
+    m_eventsTableRemindersEnabled = parsed.value("eventsTableReminders", false);
+    m_inspectEquipmentEnabled = parsed.value("inspectEquipment", false);
+    UI::QoL::GlobalEventsTimetableWindow().SetFeatureEnabled(m_eventsTableRemindersEnabled);
+    UI::QoL::GlobalEquipmentInspectWindow().SetFeatureEnabled(m_inspectEquipmentEnabled);
     m_windowsOff.clear();
     if (parsed.contains("windowsOff") && parsed["windowsOff"].is_array())
     {
         for (const auto& name : parsed["windowsOff"])
             if (name.is_string())
                 m_windowsOff.push_back(name.get<std::string>());
+    }
+    m_muHelperPolicy = {};
+    if (parsed.contains("muHelperPolicy") && parsed["muHelperPolicy"].is_object())
+    {
+        const auto& mp = parsed["muHelperPolicy"];
+        m_muHelperPolicy.enabled = mp.value("enabled", true);
+        m_muHelperPolicy.vipLevel = mp.value("vipLevel", 0);
+        if (mp.contains("features") && mp["features"].is_object())
+        {
+            const auto& mf = mp["features"];
+            auto readFeat = [&](const char* key, MuHelperFeatureAccess& out)
+            {
+                if (!mf.contains(key) || !mf[key].is_object())
+                    return;
+                const auto& o = mf[key];
+                out.mode = o.value("mode", out.mode);
+                out.allowed = o.value("allowed", out.allowed);
+                out.vipRequired = o.value("vipRequired", out.vipRequired);
+                out.requiredVipLevel = o.value("requiredVipLevel", out.requiredVipLevel);
+            };
+            readFeat("buffs", m_muHelperPolicy.buffs);
+            readFeat("partySupport", m_muHelperPolicy.partySupport);
+            readFeat("partyHeal", m_muHelperPolicy.partyHeal);
+        }
     }
 }
 

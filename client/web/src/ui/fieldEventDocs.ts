@@ -4,7 +4,7 @@
 // progress boxes (CProgressMsgBox). Nothing here knows an event; ui/fieldEventWindows.ts wires them.
 
 import { canvasContext2d, failureWaits, loadImage, openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
-import { fittedDockTop, fittedPanelScale, nativeLineHeightPx, nativeTextPx, nativeTextPxInBox, uiScale } from './nativeText.js';
+import { dockedRowScale, fittedDockTop, nativeLineHeightPx, nativeTextPx, nativeTextPxInBox, uiScale } from './nativeText.js';
 import { dockedPanelWidth, placeSeasonNineDocked } from './seasonNineLayout.js';
 
 export const PANEL_WIDTH = 190;   // the docked windows' width
@@ -106,7 +106,7 @@ export function dockRight(doc: RmlDocument, rightPx = 0, totalWidthPx = 0): numb
       return s9Scale;
     }
   }
-  const scale = fittedPanelScale(fitW, 429, screenScale());
+  const scale = dockedRowScale(fitW, 429, screenScale());
   doc.setScale(scale);
   if (panel) {
     Object.assign(panel.style, {

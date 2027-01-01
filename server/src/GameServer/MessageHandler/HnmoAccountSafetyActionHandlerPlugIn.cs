@@ -47,7 +47,7 @@ internal class HnmoAccountSafetyActionHandlerPlugIn : ISubPacketHandlerPlugIn
             {
                 var vi = player.Culture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
                 await player.ShowBlueMessageAsync(vi
-                    ? "Tính năng bảo vệ tài khoản hiện không khả dụng trên máy chủ này."
+                    ? "Tính năng bảo vệ tài khoản hiện không khả dụng trên server này."
                     : "Account safety isn't enabled on this server.").ConfigureAwait(false);
                 return;
             }

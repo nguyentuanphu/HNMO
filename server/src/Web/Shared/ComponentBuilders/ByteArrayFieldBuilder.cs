@@ -5,6 +5,7 @@
 namespace HNMO.Web.Shared.ComponentBuilders;
 
 using System.Reflection;
+using HNMO.DataModel.Entities;
 using HNMO.Web.Shared.Components.Form;
 using HNMO.Web.Shared.Services;
 using Microsoft.AspNetCore.Components.Rendering;
@@ -15,7 +16,19 @@ using Microsoft.AspNetCore.Components.Rendering;
 public class ByteArrayFieldBuilder : BaseComponentBuilder, IComponentBuilder
 {
     /// <inheritdoc/>
-    public int BuildComponent(object model, PropertyInfo propertyInfo, RenderTreeBuilder builder, int currentIndex, IChangeNotificationService notificationService) => this.BuildField<byte[]>(model, typeof(ByteArrayField), propertyInfo, builder, currentIndex, notificationService);
+    public int BuildComponent(object model, PropertyInfo propertyInfo, RenderTreeBuilder builder, int currentIndex, IChangeNotificationService notificationService)
+    {
+        var fieldType = model is Character
+            ? propertyInfo.Name switch
+            {
+                nameof(Character.KeyConfiguration) => typeof(KeyConfigurationField),
+                nameof(Character.MuHelperConfiguration) => typeof(MuHelperConfigurationField),
+                _ => typeof(ByteArrayField),
+            }
+            : typeof(ByteArrayField);
+
+        return this.BuildField<byte[]>(model, fieldType, propertyInfo, builder, currentIndex, notificationService);
+    }
 
     /// <inheritdoc/>
     public bool CanBuildComponent(PropertyInfo propertyInfo) => propertyInfo.PropertyType == typeof(byte[]);

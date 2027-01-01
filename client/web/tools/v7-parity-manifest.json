@@ -1,16 +1,8 @@
 {
   "windows": {
-    "a11yModal.ts": {
-      "kind": "helper",
-      "note": "Shared modal focus-trap, Escape handling, and ARIA dialog helper."
-    },
     "addStatsWindow.ts": {
       "kind": "desktop",
       "desktopRml": "add_stats_window.rml"
-    },
-    "arenaQueueHudFormatter.ts": {
-      "kind": "helper",
-      "note": "Arena queue HUD state and timer formatting helper."
     },
     "arenaWindow.ts": {
       "kind": "planned",
@@ -21,19 +13,10 @@
       "kind": "desktop",
       "desktopRml": "mu_helper_bar.rml"
     },
-    "autoPlayExtrasPanel.ts": {
-      "kind": "planned",
-      "group": 1,
-      "targetRml": "mu_helper_detail.rml"
-    },
     "autoPlayHnmoTabs.ts": {
       "kind": "planned",
       "group": 1,
       "targetRml": "mu_helper_detail.rml"
-    },
-    "autoPlayPolicyMapper.ts": {
-      "kind": "helper",
-      "note": "AutoPlay policy normalization and tier mapping helper."
     },
     "autoPlayPresetsAndLoot.ts": {
       "kind": "helper",
@@ -47,26 +30,22 @@
       "kind": "desktop",
       "desktopRml": "buff_strip.rml"
     },
-    "bugReportDiagnostics.ts": {
+    "buildPlannerOverlay.ts": {
       "kind": "helper",
-      "note": "Client-side bug report diagnostics payload builder."
+      "note": "Offline-safe modal overlay mounting the Build Planner on phone and login screens."
+    },
+    "buildPlannerPanel.ts": {
+      "kind": "helper",
+      "note": "Interactive EN/VI UI controller for offlineBuildPlanner across all 4 seasons."
     },
     "bugReportWindow.ts": {
       "kind": "planned",
       "group": 7,
       "targetRml": "bug_report_window.rml"
     },
-    "cameraLockControl.ts": {
-      "kind": "helper",
-      "note": "Camera lock and zoom clamp control helper."
-    },
     "cashShop.ts": {
       "kind": "desktop",
       "desktopRml": "in_game_shop.rml"
-    },
-    "cashShopBuyRequest.ts": {
-      "kind": "helper",
-      "note": "Pure CashShopItemBuyRequest builder and server PurchaseAsync parity validator."
     },
     "cashShopReceiptFormatter.ts": {
       "kind": "helper",
@@ -81,10 +60,6 @@
       "group": 2,
       "targetRml": "onboarding_window.rml"
     },
-    "chaosMixPreviewHelper.ts": {
-      "kind": "helper",
-      "note": "Chaos Mix preview rate and material summary helper."
-    },
     "characterLabel.ts": {
       "kind": "helper",
       "note": "Level and class of a character as text nodes of their own, so that both follow the language"
@@ -93,17 +68,9 @@
       "kind": "desktop",
       "desktopRml": "character_info.rml"
     },
-    "chatCommandHelper.ts": {
-      "kind": "helper",
-      "note": "Chat slash-command parsing and validation helper."
-    },
     "chatCommandWindow.ts": {
       "kind": "desktop",
       "desktopRml": "chat_command.rml"
-    },
-    "chatSanitizer.ts": {
-      "kind": "helper",
-      "note": "Chat message sanitization and control-character strip helper."
     },
     "coinRewards.ts": {
       "kind": "planned",
@@ -132,21 +99,17 @@
       "kind": "desktop",
       "desktopRml": "generic_confirm_dialog.rml"
     },
-    "contrastPresetHelper.ts": {
-      "kind": "helper",
-      "note": "UI contrast preset selection and CSS token helper."
-    },
     "crossHostDisclaimerModal.ts": {
       "kind": "helper",
       "note": "Mandatory EN/VI Cross-Host Arena disclaimer modal state and consent guard."
     },
-    "currencyInputGuard.ts": {
-      "kind": "helper",
-      "note": "Safe numeric currency input clamping and formatting guard."
-    },
     "customTitlesAndShaderTint.ts": {
       "kind": "helper",
       "note": "Overhead title, guild crest glow, and <5KB shader-tint reskin validator."
+    },
+    "dropGuideWindow.ts": {
+      "kind": "web-only",
+      "reason": "In-game Drop Guide panel backed by live /api/website/item-guide and season gameArt frames."
     },
     "duelAndGens.ts": {
       "kind": "helper",
@@ -164,6 +127,10 @@
       "kind": "helper",
       "note": "Read-only 12-slot Equipment Inspect modal model and HideMyEquipment toggle."
     },
+    "equipmentInspectWindow.ts": {
+      "kind": "helper",
+      "note": "In-game read-only Equipment Inspect modal using HnmoModalPanel and liveItemArt."
+    },
     "escapeHtml.ts": {
       "kind": "helper",
       "note": "HTML escaping utility"
@@ -177,14 +144,6 @@
       "kind": "planned",
       "group": 3,
       "targetRml": "timetable_window.rml"
-    },
-    "eventCountdownHelper.ts": {
-      "kind": "helper",
-      "note": "Event countdown duration and status formatting helper."
-    },
-    "eventCountdownQueue.ts": {
-      "kind": "helper",
-      "note": "Sorted event countdown queue state helper."
     },
     "eventWindows.ts": {
       "kind": "helper",
@@ -246,10 +205,6 @@
       "group": 5,
       "targetRml": "guild_levels_window.rml"
     },
-    "guildSiegeHudFormatter.ts": {
-      "kind": "helper",
-      "note": "Guild siege HUD score and timer formatting helper."
-    },
     "guildWindows.ts": {
       "kind": "desktop",
       "desktopRml": "guild_info.rml"
@@ -257,6 +212,10 @@
     "hdVisualsProfile.ts": {
       "kind": "helper",
       "note": "HD character, wing, and skill visuals tier profile and fallback helper."
+    },
+    "hostMediaLoader.ts": {
+      "kind": "helper",
+      "note": "Fail-closed loader for Hub-hosted brand studio pictures and name (HNMO-BRAND-PACK-V1)."
     },
     "hnmoPanel.ts": {
       "kind": "helper",
@@ -266,17 +225,13 @@
       "kind": "desktop",
       "desktopRml": "hud_status.rml"
     },
-    "inputThrottleGuard.ts": {
-      "kind": "helper",
-      "note": "UI button and action input throttle guard helper."
-    },
     "instanceEventWindows.ts": {
       "kind": "desktop",
       "desktopRml": "blood_castle_enter.rml"
     },
-    "itemGridBoundsGuard.ts": {
+    "itemCompareTooltip.ts": {
       "kind": "helper",
-      "note": "Inventory and vault grid bounds validation guard."
+      "note": "Deterministic gear comparison and equip-block reason lines for ItemTooltipView."
     },
     "itemIcons.ts": {
       "kind": "helper",
@@ -285,10 +240,6 @@
     "itemStacks.ts": {
       "kind": "helper",
       "note": "Item stack count helper"
-    },
-    "itemTooltipFormatter.ts": {
-      "kind": "helper",
-      "note": "Item tooltip line formatting and option summary helper."
     },
     "itemTooltipView.ts": {
       "kind": "desktop",
@@ -302,11 +253,6 @@
       "kind": "helper",
       "note": "Shared inventory/vault item grid helper"
     },
-    "jewelBankWidget.ts": {
-      "kind": "planned",
-      "group": 4,
-      "targetRml": "jewel_bank_window.rml"
-    },
     "jewelBankWindow.ts": {
       "kind": "planned",
       "group": 4,
@@ -315,10 +261,6 @@
     "kanturuWindow.ts": {
       "kind": "desktop",
       "desktopRml": "kanturu_enter.rml"
-    },
-    "keybindingGuard.ts": {
-      "kind": "helper",
-      "note": "Keybinding conflict and reserved-key validation guard."
     },
     "layoutCache.ts": {
       "kind": "helper",
@@ -336,10 +278,6 @@
     "liveEventBossHud.ts": {
       "kind": "helper",
       "note": "Compact toggleable EN/VI Live Event and Boss Tracker HUD model."
-    },
-    "liveEventsAuthGate.ts": {
-      "kind": "helper",
-      "note": "Fail-closed live events authenticated access gate helper."
     },
     "liveItemArt.ts": {
       "kind": "web-only",
@@ -399,6 +337,10 @@
       "kind": "helper",
       "note": "Lightweight per-map weather and festival lighting/particle model."
     },
+    "mapWeatherRenderer.ts": {
+      "kind": "helper",
+      "note": "Draws the per-map weather (leaves, snow, rain) in the 3D scene with the game's own textures."
+    },
     "marketWidget.ts": {
       "kind": "planned",
       "group": 4,
@@ -418,10 +360,6 @@
       "kind": "desktop",
       "desktopRml": "master_level.rml"
     },
-    "masterSkillTreeValidator.ts": {
-      "kind": "helper",
-      "note": "Master skill tree prerequisite and point-cap validator."
-    },
     "menuWindows.ts": {
       "kind": "desktop",
       "desktopRml": "sys_menu.rml"
@@ -429,10 +367,6 @@
     "miniMap.ts": {
       "kind": "desktop",
       "desktopRml": "mini_map.rml"
-    },
-    "minimapMarkerHelper.ts": {
-      "kind": "helper",
-      "note": "Minimap marker projection and visibility helper."
     },
     "missionsWindow.ts": {
       "kind": "planned",
@@ -451,6 +385,10 @@
       "kind": "helper",
       "note": "Mobile touch HUD (virtual joystick, skill wheel) and 15fps Power Saver helper."
     },
+    "powerSaverOverlay.ts": {
+      "kind": "helper",
+      "note": "Thin controller and pure helpers wiring the 15fps phone AutoPlay Power Saver dimmed overlay."
+    },
     "mountChainWindow.ts": {
       "kind": "planned",
       "group": 6,
@@ -468,10 +406,6 @@
     "muHelperPanel.ts": {
       "kind": "helper",
       "note": "Unified 5-tab AutoPlay / MU Helper + Ultimate & Offline AutoPlay panel model (100% real game art)."
-    },
-    "muunPentagramFormatter.ts": {
-      "kind": "helper",
-      "note": "Muun and Pentagram stats formatting helper."
     },
     "muunWindow.ts": {
       "kind": "desktop",
@@ -493,6 +427,22 @@
     "newsWindow.ts": {
       "kind": "desktop",
       "desktopRml": "news_window.rml"
+    },
+    "eventInventory.ts": {
+      "kind": "desktop",
+      "desktopRml": "event_inventory.rml"
+    },
+    "eventInventoryProtocol.ts": {
+      "kind": "helper",
+      "note": "32-slot Event Inventory packet encoder/decoder (F5 80/81)."
+    },
+    "npcBuyBack.ts": {
+      "kind": "desktop",
+      "desktopRml": "npc_buyback_window.rml"
+    },
+    "npcBuyBackProtocol.ts": {
+      "kind": "helper",
+      "note": "NPC Buy-Back packet encoder/decoder (F5 7B/7C)."
     },
     "npcWindows.ts": {
       "kind": "desktop",
@@ -565,10 +515,6 @@
       "group": 7,
       "targetRml": "server_select.rml"
     },
-    "realmSwitcherAndSpectator.ts": {
-      "kind": "helper",
-      "note": "Realm switcher and spectator link state helper."
-    },
     "reconnectDialog.ts": {
       "kind": "desktop",
       "desktopRml": "reconnect_dialog.rml"
@@ -613,6 +559,10 @@
       "kind": "helper",
       "note": "Lays the interface documents out on their Season 9 frames"
     },
+    "seasonNineFallback.ts": {
+      "kind": "helper",
+      "note": "Season 9 frame and buttons for windows without a Season 9 layout of their own"
+    },
     "seasonNineLook.ts": {
       "kind": "helper",
       "note": "Season 9 pictures for the windows only that season has"
@@ -625,10 +575,6 @@
       "kind": "planned",
       "group": 6,
       "targetRml": "season_plan_window.rml"
-    },
-    "seasonUiCapabilities.ts": {
-      "kind": "helper",
-      "note": "Season-specific UI capability flags helper."
     },
     "serverAnswer.ts": {
       "kind": "helper",
@@ -650,10 +596,6 @@
     "socialDialogs.ts": {
       "kind": "helper",
       "note": "Shared social dialog helper"
-    },
-    "socialRosterFormatter.ts": {
-      "kind": "helper",
-      "note": "Party/guild/friend roster formatting helper."
     },
     "teleportNpcWindow.ts": {
       "kind": "planned",
@@ -708,10 +650,6 @@
       "kind": "helper",
       "note": "Shared vault pagination helper"
     },
-    "viewportClampHelper.ts": {
-      "kind": "helper",
-      "note": "Floating window viewport clamping helper."
-    },
     "vipWindow.ts": {
       "kind": "planned",
       "group": 6,
@@ -724,6 +662,18 @@
     "windowFold.ts": {
       "kind": "helper",
       "note": "Puts the open windows of the touch HUD away and brings them back"
+    },
+    "partyVoicePanel.ts": {
+      "kind": "helper",
+      "note": "Opt-in per-session WebRTC party voice controls (IP notice, HTTPS check, Backquote PTT, mute, deafen, 0-100% volume)"
+    },
+    "liveEventsWatchClient.ts": {
+      "kind": "helper",
+      "note": "Calls AE's GET /api/events/live (with probe=1 on open), localizes event names/states, and projects map dots."
+    },
+    "windowLook.ts": {
+      "kind": "helper",
+      "note": "Approved forged-metal SVG window look and per-season palettes for web UI windows"
     },
     "worldBossWindow.ts": {
       "kind": "planned",

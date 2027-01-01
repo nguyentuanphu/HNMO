@@ -12,10 +12,13 @@ using System.Threading;
 using HNMO.AttributeSystem;
 using HNMO.DataModel;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.Quests;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlayerActions;
+using HNMO.GameLogic.PlayerActions.Quests;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.GameLogic.PlugIns.ResetOptions;
 using HNMO.Interfaces;
@@ -377,6 +380,8 @@ public sealed class CharacterToolsOperations(
             {
                 var zenDelta = 0L;
                 var summary = string.Empty;
+                var rewardNoteEn = string.Empty;
+                var rewardNoteVi = string.Empty;
                 await this.WithOfflineReservationAsync(
                     account.LoginName,
                     async () =>
@@ -442,6 +447,7 @@ public sealed class CharacterToolsOperations(
 
                         var level = ReadStat(lockedChar, Stats.Level);
                         var masterLevel = ReadStat(lockedChar, Stats.MasterLevel);
+                        var classChanged = targetClass is not null && targetClass.GetId() != beforeClassObj?.GetId();
                         if (level != beforeLevel)
                         {
                             lockedChar.Experience = ResetApplier.ExperienceOfLevel(GameContext.BuildExperienceTable(config.ExperienceFormula, config.MaximumLevel), level);
@@ -463,11 +469,17 @@ public sealed class CharacterToolsOperations(
                             lockedChar.MasterLevelUpPoints += masterPoints;
                         }
 
+                        if (classChanged || request.GiveClassQuestRewards)
+                        {
+                            (rewardNoteEn, rewardNoteVi) = await ApplySkippedClassQuestRewardsAsync(edit, lockedChar, targetClass, config, level).ConfigureAwait(false);
+                        }
+
                         await AdminChangeExecution.SaveAsync(edit, cancellationToken).ConfigureAwait(false);
                         var masterText = masterLevel != beforeMasterLevel ? $" M:{beforeMasterLevel}->{masterLevel}" : string.Empty;
                         var masterResetText = downgradedFromMaster ? $" MasterSkills:{masterSkillsRemoved}->0 MasterPoints:{beforeMasterPoints}->0" : string.Empty;
                         var pointsText = (points > 0 ? $" Points:+{points}" : string.Empty) + (masterPoints > 0 ? $" MasterPoints:+{masterPoints}" : string.Empty);
-                        summary = $"EditOffline L:{beforeLevel}->{level}{masterText}{masterResetText} Z:{beforeZen}->{lockedChar.Inventory?.Money ?? 0} C:{beforeClass}->{lockedChar.CharacterClass?.Name}{pointsText} | Reason: {cleanReason}";
+                        var questText = string.IsNullOrEmpty(rewardNoteEn) ? string.Empty : $" {rewardNoteEn}";
+                        summary = $"EditOffline L:{beforeLevel}->{level}{masterText}{masterResetText} Z:{beforeZen}->{lockedChar.Inventory?.Money ?? 0} C:{beforeClass}->{lockedChar.CharacterClass?.Name}{pointsText}{questText} | Reason: {cleanReason}";
                     }).ConfigureAwait(false);
 
                 this.RecordActivity(account.LoginName, trimmedName, actor.Name, zenDelta, summary);
@@ -477,9 +489,154 @@ public sealed class CharacterToolsOperations(
                     ["updated"] = true,
                     ["reason"] = cleanReason,
                     ["summary"] = summary,
+                    ["classQuestRewardsEn"] = rewardNoteEn,
+                    ["classQuestRewardsVi"] = rewardNoteVi,
                 };
             },
             cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async ValueTask<(string En, string Vi)> ApplySkippedClassQuestRewardsAsync(
+        IPlayerContext edit,
+        Character lockedChar,
+        CharacterClass? targetClass,
+        GameConfiguration config,
+        int level)
+    {
+        if (targetClass is null || ClassicRules.Active || config.MaximumMasterLevel <= 0)
+        {
+            return (string.Empty, string.Empty);
+        }
+
+        // Trace the target class's ancestor lineage from season configuration (e.g. Fairy Elf -> Muse Elf -> High Elf).
+        var lineageIds = new HashSet<Guid> { targetClass.GetId() };
+        var added = true;
+        while (added)
+        {
+            added = false;
+            foreach (var cls in config.CharacterClasses)
+            {
+                if (cls.NextGenerationClass is { } next && lineageIds.Contains(next.GetId()) && lineageIds.Add(cls.GetId()))
+                {
+                    added = true;
+                }
+            }
+        }
+
+        var grantedEn = new List<string>();
+        var grantedVi = new List<string>();
+
+        var classQuests = config.Monsters
+            .SelectMany(m => m.Quests)
+            .Where(q => q.Group == QuestExtensions.ClassQuestGroup
+                && q.QualifiedCharacter is { } qc
+                && lineageIds.Contains(qc.GetId())
+                && (qc.GetId() != targetClass.GetId() || level >= q.MinimumCharacterLevel))
+            .OrderBy(q => q.MinimumCharacterLevel)
+            .ThenBy(q => q.Number);
+
+        foreach (var quest in classQuests)
+        {
+            var isPriorClassQuest = quest.QualifiedCharacter!.GetId() != targetClass.GetId();
+            var questRewardGranted = false;
+            if (level >= quest.MinimumCharacterLevel)
+            {
+                foreach (var skillReward in quest.Rewards.Where(r => r.RewardType == QuestRewardType.Skill && r.SkillReward is not null))
+                {
+                    var skill = skillReward.SkillReward!;
+                    if (!ClassicRules.IsSkillAllowed(skill.Number))
+                    {
+                        continue;
+                    }
+
+                    if (lockedChar.LearnedSkills.Any(e => e.Skill?.Number == skill.Number))
+                    {
+                        continue;
+                    }
+
+                    var entry = edit.CreateNew<SkillEntry>();
+                    entry.Skill = skill;
+                    entry.Level = 0;
+                    lockedChar.LearnedSkills.Add(entry);
+                    questRewardGranted = true;
+
+                    var skillName = skill.Name.ToString();
+                    if (!string.IsNullOrWhiteSpace(skillName))
+                    {
+                        grantedEn.Add(skillName);
+                        grantedVi.Add(skillName);
+                    }
+                }
+
+                // Grant GainHeroStatusQuestCompleted and its sibling +1 point/level reward only if not already completed.
+                var hasHeroStatusFlag = quest.Rewards.Any(r =>
+                    r.RewardType == QuestRewardType.Attribute
+                    && r.AttributeReward?.Id == Stats.GainHeroStatusQuestCompleted.Id);
+                if (hasHeroStatusFlag && ReadStat(lockedChar, Stats.GainHeroStatusQuestCompleted) < 1)
+                {
+                    foreach (var attrReward in quest.Rewards.Where(r => r.RewardType == QuestRewardType.Attribute && r.AttributeReward is not null))
+                    {
+                        var attrDef = attrReward.AttributeReward!;
+                        var statAttr = lockedChar.Attributes.FirstOrDefault(a => a.Definition?.Id == attrDef.Id);
+                        if (statAttr is null)
+                        {
+                            var resolvedDef = config.Attributes.FirstOrDefault(a => a.Id == attrDef.Id) ?? attrDef;
+                            statAttr = edit.CreateNew<StatAttribute>(resolvedDef, 0f);
+                            lockedChar.Attributes.Add(statAttr);
+                        }
+
+                        if (attrDef.Id == Stats.GainHeroStatusQuestCompleted.Id)
+                        {
+                            statAttr.Value = Math.Max(statAttr.Value, attrReward.Value);
+                        }
+                        else
+                        {
+                            statAttr.Value += attrReward.Value;
+                            if (attrDef.Id == Stats.PointsPerLevelUp.Id)
+                            {
+                                lockedChar.LevelUpPoints += Math.Max(0, level - quest.MinimumCharacterLevel) * (int)attrReward.Value;
+                            }
+                        }
+                    }
+
+                    questRewardGranted = true;
+                    grantedEn.Add("Gain Hero Status (+1 point/level)");
+                    grantedVi.Add("Gain Hero Status (+1 điểm/cấp)");
+                }
+            }
+
+            if (questRewardGranted || isPriorClassQuest)
+            {
+                var questState = lockedChar.QuestStates.FirstOrDefault(s => s.Group == QuestExtensions.ClassQuestGroup);
+                if (questState is null)
+                {
+                    questState = edit.CreateNew<CharacterQuestState>();
+                    questState.Group = QuestExtensions.ClassQuestGroup;
+                    lockedChar.QuestStates.Add(questState);
+                }
+
+                var prevLastFinished = questState.LastFinishedQuest;
+                questState.SetFinished(quest);
+                if (prevLastFinished is not null && prevLastFinished.Number > quest.Number)
+                {
+                    questState.LastFinishedQuest = prevLastFinished;
+                }
+
+                if (questState.ActiveQuest?.Number == quest.Number)
+                {
+                    await questState.ClearAsync(edit).ConfigureAwait(false);
+                }
+            }
+        }
+
+        if (grantedEn.Count == 0)
+        {
+            return (string.Empty, string.Empty);
+        }
+
+        return (
+            $"Class-quest rewards granted: {string.Join(", ", grantedEn)}.",
+            $"Đã tặng phần thưởng nhiệm vụ chuyển lớp: {string.Join(", ", grantedVi)}.");
     }
 
     private static string ValidateCharacterName(string characterName)

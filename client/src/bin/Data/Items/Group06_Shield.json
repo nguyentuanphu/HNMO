@@ -6,10 +6,6 @@
       "number": 0,
       "name": {
         "en": "Small Shield",
-        "de": "Kleiner Schild",
-        "es": "Escudo Pequeño",
-        "pl": "Mała tarcza",
-        "pt": "Escudo pequeno",
         "vi": "Khiên nhỏ"
       },
       "options": ["luck", "defenseRateOption", "excellentDefense"],
@@ -38,10 +34,6 @@
       "number": 1,
       "name": {
         "en": "Horn Shield",
-        "de": "Hornschild",
-        "es": "Escudo Cuerno",
-        "pl": "Rogowa tarcza",
-        "pt": "Escudo de chifre",
         "vi": "Khiên sừng"
       },
       "options": ["luck", "defenseRateOption", "excellentDefense"],
@@ -68,10 +60,6 @@
       "number": 2,
       "name": {
         "en": "Kite Shield",
-        "de": "Normannenschild",
-        "es": "Escudo Cometa",
-        "pl": "Tarcza migdałowa",
-        "pt": "Escudo ogival",
         "vi": "Khiên Diều"
       },
       "options": ["luck", "defenseRateOption", "excellentDefense"],
@@ -98,10 +86,6 @@
       "number": 3,
       "name": {
         "en": "Elven Shield",
-        "de": "Elfenschild",
-        "es": "Escudo de los Elfos",
-        "pl": "Elfia tarcza",
-        "pt": "Escudo élfico",
         "vi": "Khiên yêu tinh"
       },
       "options": ["luck", "defenseRateOption", "excellentDefense"],
@@ -127,10 +111,6 @@
       "number": 4,
       "name": {
         "en": "Buckler",
-        "de": "Faustschild",
-        "es": "Broquel",
-        "pl": "Puklerz",
-        "pt": "Broquel",
         "vi": "Khiên Tròn Nhỏ"
       },
       "options": ["luck", "defenseRateOption", "excellentDefense"],
@@ -160,10 +140,6 @@
       "number": 5,
       "name": {
         "en": "Dragon Slayer Shield",
-        "de": "Drachentöterschild",
-        "es": "Escudo Mata Dragones",
-        "pl": "Tarcza Pogromcy Smoków",
-        "pt": "Escudo do matador de dragões",
         "vi": "Khiên diệt rồng"
       },
       "options": ["luck", "defenseRateOption", "excellentDefense"],
@@ -192,10 +168,6 @@
       "number": 6,
       "name": {
         "en": "Skull Shield",
-        "de": "Schädelschild",
-        "es": "Escudo Calavera",
-        "pl": "Tarcza czaszki",
-        "pt": "Escudo da caveira",
         "vi": "Khiên đầu lâu"
       },
       "options": ["luck", "defenseRateOption", "excellentDefense"],
@@ -225,10 +197,6 @@
       "number": 7,
       "name": {
         "en": "Spiked Shield",
-        "de": "Stachelschild",
-        "es": "Escudo con Púas",
-        "pl": "Kolczasta tarcza",
-        "pt": "Escudo com espinhos",
         "vi": "Khiên có gai"
       },
       "options": ["luck", "defenseRateOption", "excellentDefense"],
@@ -256,10 +224,6 @@
       "number": 8,
       "name": {
         "en": "Tower Shield",
-        "de": "Turmschild",
-        "es": "Escudo Torre",
-        "pl": "Tarcza wieżowa",
-        "pt": "Escudo de torre",
         "vi": "Khiên Tháp"
       },
       "options": ["luck", "defenseRateOption", "excellentDefense"],
@@ -288,10 +252,6 @@
       "number": 9,
       "name": {
         "en": "Plate Shield",
-        "de": "Plattenschild",
-        "es": "Escudo de Plata",
-        "pl": "Płytowa tarcza",
-        "pt": "Escudo de placa",
         "vi": "Khiên Thép Tấm"
       },
       "options": ["luck", "defenseRateOption", "excellentDefense"],
@@ -319,10 +279,6 @@
       "number": 10,
       "name": {
         "en": "Large Round Shield",
-        "de": "Großer Rundschild",
-        "es": "Escudo Redondo Grande",
-        "pl": "Duża okrągła tarcza",
-        "pt": "Grande escudo redondo",
         "vi": "Khiên tròn lớn"
       },
       "options": ["luck", "defenseRateOption", "excellentDefense"],
@@ -350,10 +306,6 @@
       "number": 11,
       "name": {
         "en": "Serpent Shield",
-        "de": "Schlangenschild",
-        "es": "Escudo Serpiente",
-        "pl": "Wężowa tarcza",
-        "pt": "Escudo da serpente",
         "vi": "Khiên rắn"
       },
       "options": ["luck", "defenseRateOption", "excellentDefense"],
@@ -382,10 +334,6 @@
       "number": 12,
       "name": {
         "en": "Bronze Shield",
-        "de": "Bronzeschild",
-        "es": "Escudo de Bronce",
-        "pl": "Brązowa tarcza",
-        "pt": "Escudo de bronze",
         "vi": "Khiên đồng"
       },
       "options": ["luck", "defenseRateOption", "excellentDefense"],
@@ -412,10 +360,6 @@
       "number": 13,
       "name": {
         "en": "Dragon Shield",
-        "de": "Drachenschild",
-        "es": "Escudo Dragón",
-        "pl": "Smocza tarcza",
-        "pt": "Escudo do dragão",
         "vi": "Khiên rồng"
       },
       "options": ["luck", "defenseRateOption", "excellentDefense"],
@@ -443,10 +387,6 @@
       "number": 14,
       "name": {
         "en": "Legendary Shield",
-        "de": "Legendärer Schild",
-        "es": "Escudo Legendario",
-        "pl": "Legendarna tarcza",
-        "pt": "Escudo lendário",
         "vi": "Khiên huyền thoại"
       },
       "options": ["luck", "defenseRateOption", "excellentDefense"],
@@ -474,10 +414,6 @@
       "number": 15,
       "name": {
         "en": "Grand Soul Shield",
-        "de": "Großseelenschild",
-        "es": "Escudo Gran Alma",
-        "pl": "Tarcza Wielkiej Duszy",
-        "pt": "Grande escudo da alma",
         "vi": "Khiên Đại Hồn"
       },
       "options": ["luck", "defenseRateOption", "excellentDefense"],
@@ -503,10 +439,6 @@
       "number": 16,
       "name": {
         "en": "Elemental Shield",
-        "de": "Elementarschild",
-        "es": "Escudo Elemental",
-        "pl": "Tarcza żywiołów",
-        "pt": "Escudo elemental",
         "vi": "Khiên Nguyên Tố"
       },
       "options": ["luck", "defenseRateOption", "excellentDefense"],
@@ -533,10 +465,6 @@
       "number": 17,
       "name": {
         "en": "Crimson Glory",
-        "de": "Purpurruhm",
-        "es": "Gloria Carmesí",
-        "pl": "Szkarłatna Chwała",
-        "pt": "Glória carmesim",
         "vi": "Khiên Vinh Quang Đỏ"
       },
       "options": ["luck", "defenseRateOption", "excellentDefense"],
@@ -564,10 +492,6 @@
       "number": 18,
       "name": {
         "en": "Salamander Shield",
-        "de": "Salamanderschild",
-        "es": "Escudo Salamandra",
-        "pl": "Tarcza Salamandry",
-        "pt": "Escudo da salamandra",
         "vi": "Khiên Salamander"
       },
       "options": ["luck", "defenseRateOption", "excellentDefense"],
@@ -595,10 +519,6 @@
       "number": 19,
       "name": {
         "en": "Frost Barrier",
-        "de": "Frostbarriere",
-        "es": "Barrera Congelada",
-        "pl": "Mroźna Bariera",
-        "pt": "Barreira gelada",
         "vi": "Khiên Băng Giá"
       },
       "options": ["luck", "defenseRateOption", "excellentDefense"],
@@ -626,10 +546,6 @@
       "number": 20,
       "name": {
         "en": "Guardian Shield",
-        "de": "Wächterschild",
-        "es": "Escudo Guardián",
-        "pl": "Tarcza Strażnika",
-        "pt": "Escudo do guardião",
         "vi": "Khiên Hộ Vệ"
       },
       "options": ["luck", "defenseRateOption", "excellentDefense"],
@@ -657,10 +573,6 @@
       "number": 21,
       "name": {
         "en": "Cross Shield",
-        "de": "Kreuzschild",
-        "es": "Escudo Cruz",
-        "pl": "Tarcza z krzyżem",
-        "pt": "Escudo em cruz",
         "vi": "Khiên Chữ Thập"
       },
       "options": ["luck", "defenseRateOption", "excellentDefense"],
@@ -687,9 +599,7 @@
       "number": 22,
       "name": {
         "en": "Lazy Wind Shield",
-        "de": "Träger-Wind-Schild",
-        "vi": "Khiên Gió Lười",
-        "zh-CN": "慵懒之风盾"
+        "vi": "Khiên Gió Lười"
       },
       "options": ["luck", "defenseRateOption", "excellentDefense"],
       "width": 2,
@@ -715,9 +625,7 @@
       "number": 23,
       "name": {
         "en": "Light Lord Shield",
-        "de": "Lichtlord-Schild",
-        "vi": "Khiên Chúa Tể Ánh Sáng",
-        "zh-CN": "光之领主盾"
+        "vi": "Khiên Chúa Tể Ánh Sáng"
       },
       "options": ["luck", "defenseRateOption", "excellentDefense"],
       "width": 2,
@@ -743,9 +651,7 @@
       "number": 24,
       "name": {
         "en": "Dark Devil Shield",
-        "de": "Dunkelteufel-Schild",
-        "vi": "Khiên Ác Quỷ Bóng Tối",
-        "zh-CN": "暗黑恶魔盾"
+        "vi": "Khiên Ác Quỷ Bóng Tối"
       },
       "options": ["luck", "defenseRateOption", "excellentDefense"],
       "width": 2,
@@ -770,9 +676,7 @@
       "number": 25,
       "name": {
         "en": "Magic Knight Shield",
-        "de": "Magieritter-Schild",
-        "vi": "Khiên Hiệp Sĩ Phép Thuật",
-        "zh-CN": "魔剑士之盾"
+        "vi": "Khiên Hiệp Sĩ Phép Thuật"
       },
       "options": ["luck", "defenseRateOption", "excellentDefense"],
       "width": 2,
@@ -798,9 +702,7 @@
       "number": 26,
       "name": {
         "en": "Ambition Shield",
-        "de": "Ehrgeiz-Schild",
-        "vi": "Khiên Tham Vọng",
-        "zh-CN": "野心之盾"
+        "vi": "Khiên Tham Vọng"
       },
       "options": ["luck", "defenseRateOption", "excellentDefense"],
       "width": 2,

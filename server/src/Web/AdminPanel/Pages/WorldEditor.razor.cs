@@ -817,18 +817,19 @@ public partial class WorldEditor : IAsyncDisposable
                 this.ToastService.ShowError(this._statusMessage);
                 return;
             }
-            var written = new List<string>(this.DataService.WriteClientAttributes(this._selectedMap.Number, attributes));
+            var activeSeason = HNMO.Interfaces.HnmoSeasonInstance.Current;
+            var written = new List<string>(this.DataService.WriteClientAttributes(this._selectedMap.Number, attributes, activeSeason));
 
             var rawObjB64 = await this._editorHandle.InvokeAsync<string?>("getRawObjectsBase64").ConfigureAwait(true);
             if (!string.IsNullOrEmpty(rawObjB64))
             {
-                written.AddRange(this.DataService.WriteClientObjects(this._selectedMap.Number, Convert.FromBase64String(rawObjB64)));
+                written.AddRange(this.DataService.WriteClientObjects(this._selectedMap.Number, Convert.FromBase64String(rawObjB64), activeSeason));
             }
 
             var lightJpgB64 = await this._editorHandle.InvokeAsync<string?>("getLightMapJpegBase64", false).ConfigureAwait(true);
             if (!string.IsNullOrEmpty(lightJpgB64))
             {
-                written.AddRange(this.DataService.WriteClientLightMap(this._selectedMap.Number, Convert.FromBase64String(lightJpgB64)));
+                written.AddRange(this.DataService.WriteClientLightMap(this._selectedMap.Number, Convert.FromBase64String(lightJpgB64), activeSeason));
             }
 
             var targetSummary = written.Count > 0
@@ -1010,12 +1011,11 @@ public partial class WorldEditor : IAsyncDisposable
         this._statusDetails = [];
         try
         {
-            var (packPath, entryCount) = this.DataService.RebuildWorldPack(this._selectedMap.Number);
-            var packName = FolderSeatStatus.DisplayNameOf(packPath);
+            var (packPath, entryCount) = this.DataService.RebuildWorldPack(this._selectedMap.Number, HNMO.Interfaces.HnmoSeasonInstance.Current);
             this._statusDetails = this.IsHostComputer && FolderSeatStatus.LooksLikeFullPath(packPath) ? [packPath] : [];
             this._statusMessage = L(
-                $"Rebuilt .hpk map pack: {packName} ({entryCount} entries).",
-                $"Đã đóng gói lại .hpk bản đồ: {packName} ({entryCount} tệp).");
+                $"Saved {entryCount} files to the live web overlay — the web game shows it now; the installed desktop game does not yet.",
+                $"Đã lưu {entryCount} tệp vào lớp phủ web trực tiếp — game trên web hiển thị ngay; bản cài đặt trên máy tính chưa hiển thị.");
             this.ToastService.ShowSuccess(this._statusMessage);
         }
         catch (Exception ex)

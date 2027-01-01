@@ -209,15 +209,15 @@ TEST_CASE("ServerListManager: the button names the server's load only when it ca
     CHECK(load(2) == "Overloaded");
 
     // In the game's language.
-    I18N::SetLocale("de");
+    I18N::SetLocale("vi");
     Data::ServerList::ServerListData list = List({Group(0, "Valhalla")});
-    list.load.full.text.Set("de", "(Voll)");
-    TestServerListManager germanManager;
-    germanManager.SetServerList(list);
-    germanManager.InsertServerGroup(ServerId(0, 2), 100);
-    const std::vector<CServerGroup*> german = GroupsInOrder(germanManager);
-    REQUIRE(german.size() == 1);
-    CHECK(germanManager.GetServerLoadText(*german[0]->GetServerInfo(0)) == "(Voll)");
+    list.load.full.text.Set("vi", "(Đầy)");
+    TestServerListManager viManager;
+    viManager.SetServerList(list);
+    viManager.InsertServerGroup(ServerId(0, 2), 100);
+    const std::vector<CServerGroup*> viGroups = GroupsInOrder(viManager);
+    REQUIRE(viGroups.size() == 1);
+    CHECK(viManager.GetServerLoadText(*viGroups[0]->GetServerInfo(0)) == "(Đầy)");
     I18N::SetLocale("en");
 }
 
@@ -321,10 +321,10 @@ TEST_CASE("ServerListManager: the UTF-8 title is built again only when something
     manager.SetServerList(list);
     CHECK(manager.GetSelectServerTitleUtf8(ChannelNamePlace::Login) == "[Valhalla-2 (Open PvP)]");
 
-    list.names.pvp.Set("es", "PvP abierto");
+    list.names.pvp.Set("vi", "PvP mở");
     manager.SetServerList(list);
-    I18N::SetLocale("es");
-    CHECK(manager.GetSelectServerTitleUtf8(ChannelNamePlace::Login) == "[Valhalla-2 (PvP abierto)]");
+    I18N::SetLocale("vi");
+    CHECK(manager.GetSelectServerTitleUtf8(ChannelNamePlace::Login) == "[Valhalla-2 (PvP mở)]");
     I18N::SetLocale("en");
     CHECK(manager.GetSelectServerTitleUtf8(ChannelNamePlace::Login) == "[Valhalla-2 (Open PvP)]");
     CHECK(manager.GetSelectServerTitleUtf8(ChannelNamePlace::CharacterInfo) == "[Valhalla-2 (Open PvP)]");
@@ -360,15 +360,15 @@ TEST_CASE("ServerListManager: the selected channel follows the list's changes to
 TEST_CASE("ServerListManager: the titles follow the list's texts in the game's language")
 {
     ServerListData list = List({Group(0, "Valhalla")});
-    list.vipTypes[0].name.Set("es", "Oro");
-    list.names.nonPvp.Set("es", "no PvP");
-    list.names.Template(ChannelNamePlace::Login).Set("es", "[{name}-{channel} ({pvp} {vip})]");
+    list.vipTypes[0].name.Set("vi", "Vàng");
+    list.names.nonPvp.Set("vi", "không PvP");
+    list.names.Template(ChannelNamePlace::Login).Set("vi", "[{name}-{channel} ({pvp} {vip})]");
     TestServerListManager manager;
     manager.SetServerList(list);
     manager.SetSelectServerInfo(0, L"Valhalla", 1, Channel(false, "gold"));
 
-    I18N::SetLocale("es");
-    CHECK(manager.GetSelectServerTitle(ChannelNamePlace::Login) == L"[Valhalla-1 (no PvP Oro)]");
+    I18N::SetLocale("vi");
+    CHECK(manager.GetSelectServerTitle(ChannelNamePlace::Login) == L"[Valhalla-1 (không PvP Vàng)]");
     I18N::SetLocale("en");
     CHECK(manager.GetSelectServerTitle(ChannelNamePlace::Login) == L"[Valhalla-1 (Gold Non-PvP)]");
 }

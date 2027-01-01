@@ -250,6 +250,9 @@ internal sealed class BotNavigator : AsyncDisposable
     /// </summary>
     private static readonly TimeSpan ChaosMachineCheckInterval = TimeSpan.FromSeconds(30);
 
+    /// <summary>How often the bot checks whether an allowed scheduled mini-game event (Blood Castle, Devil Square) is open.</summary>
+    private static readonly TimeSpan ScheduledEventCheckInterval = TimeSpan.FromSeconds(30);
+
     /// <summary>Cooldown after a chaos machine trip which came to nothing (no route, no warp there, or a refused mix).</summary>
     private static readonly TimeSpan ChaosMachineCooldown = TimeSpan.FromMinutes(10);
 
@@ -433,6 +436,7 @@ internal sealed class BotNavigator : AsyncDisposable
     /// a population does not crowd the goblin at once after a restart.
     /// </summary>
     private DateTime _nextChaosMachineCheckUtc;
+    private DateTime _nextScheduledEventCheckUtc;
 
     /// <summary>
     /// When the bot considers a buff trip again. Like the shopping check, the first one is spread over the
@@ -477,6 +481,7 @@ internal sealed class BotNavigator : AsyncDisposable
         this._player = player;
         this._timeProvider = timeProvider;
         this._nextChaosMachineCheckUtc = this.UtcNow + (ChaosMachineCooldown * Rand.NextDouble());
+        this._nextScheduledEventCheckUtc = this.UtcNow + (ScheduledEventCheckInterval * Rand.NextDouble());
         this._nextBuffCheckUtc = this.UtcNow + (BuffCooldown * Rand.NextDouble());
         this._nextShoppingCheckUtc = this.UtcNow + (ShoppingCooldown * Rand.NextDouble());
         this._teamPlay = new BotTeamPlay(player, timeProvider);
@@ -1560,6 +1565,17 @@ internal sealed class BotNavigator : AsyncDisposable
         if (await this.TryChaosMachineTripAsync(map, inSafezone, cancellationToken).ConfigureAwait(false))
         {
             return;
+        }
+
+        // Scheduled mini-game events (Blood Castle, Devil Square): only runs when the host enables
+        // BotConfiguration.EventTimetableEnabled (off by default). Never takes slots reserved for real players.
+        if (this.UtcNow >= this._nextScheduledEventCheckUtc)
+        {
+            this._nextScheduledEventCheckUtc = this.UtcNow + ScheduledEventCheckInterval;
+            if (await BotMiniGameHandler.TryEnterScheduledEventAsync(this._player, this._timeProvider.GetUtcNow()).ConfigureAwait(false))
+            {
+                return;
+            }
         }
 
         // Armed revenge (a player killed this bot; it respawned on the same map) overrides the
@@ -3422,7 +3438,7 @@ internal sealed class BotNavigator : AsyncDisposable
 
         // Only grounds in the part of the map the bot can walk to: on the Lost Tower, the strongest
         // monsters stand on a floor above, and picking them made every walk fail and the bot stand idle.
-        var mapRegions = BotMapRegions.Get(map.Definition);
+        var mapRegions = map.GetBotRegions();
         var region = mapRegions.GetRegion(this._player.Position);
         int[] regions = [region];
         var candidates = map.Definition.MonsterSpawns

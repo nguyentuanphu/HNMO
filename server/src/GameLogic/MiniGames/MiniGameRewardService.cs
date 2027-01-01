@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.MiniGames;
 
 using System.Collections.Concurrent;
 using HNMO.DataModel.Statistics;
+using HNMO.GameLogic.PlugIns.Difficulty;
 using HNMO.GameLogic.PlugIns.GremoryCase;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.Persistence;
@@ -97,6 +98,11 @@ internal sealed class MiniGameRewardService
     /// <returns>The bonus score, the given money and the given experience.</returns>
     public async Task<(int BonusScore, int GivenMoney, int GivenExperience)> GiveRewardsAndGetBonusScoreAsync(Player player, int rank, Func<MiniGameReward, bool>? rewardFilter = null)
     {
+        if (player.Account?.IsBot == true)
+        {
+            return (0, 0, 0);
+        }
+
         return await player.RunPersistenceExclusiveAsync(async () =>
         {
             int bonusScore = 0;
@@ -130,9 +136,14 @@ internal sealed class MiniGameRewardService
     /// <param name="prize">The prize bag.</param>
     public async ValueTask GivePrizeAsync(Player player, PrizeBag prize)
     {
+        if (player.Account?.IsBot == true)
+        {
+            return;
+        }
+
         await player.RunPersistenceExclusiveAsync(async () =>
         {
-            await GiveMoneyAsync(player, prize.Zen).ConfigureAwait(false);
+            await GiveMoneyAsync(player, DifficultyPlugIn.GetEventZen(this._gameContext, prize.Zen)).ConfigureAwait(false);
             var randomizer = Rand.GetRandomizer();
             if (prize.Draw(this._gameContext.Configuration, randomizer) is not { } item)
             {
@@ -165,6 +176,11 @@ internal sealed class MiniGameRewardService
             var timestamp = DateTime.UtcNow;
             foreach (var score in scoreEntries)
             {
+                if (this._gameContext.GetPlayerByCharacterName(score.Character.Name)?.Account?.IsBot == true)
+                {
+                    continue;
+                }
+
                 var entry = context.CreateNew<MiniGameRankingEntry>();
                 entry.GameInstanceId = instanceId;
                 entry.Rank = score.Rank;
@@ -222,7 +238,7 @@ internal sealed class MiniGameRewardService
 
                 break;
             case MiniGameRewardType.Money:
-                return (0, await GiveMoneyAsync(player, reward.RewardAmount).ConfigureAwait(false), 0);
+                return (0, await GiveMoneyAsync(player, DifficultyPlugIn.GetEventZen(this._gameContext, reward.RewardAmount)).ConfigureAwait(false), 0);
             case MiniGameRewardType.Item:
                 await this.GiveItemRewardAsync(player, reward).ConfigureAwait(false);
                 break;

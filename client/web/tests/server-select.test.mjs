@@ -99,7 +99,7 @@ test('shared server/channel naming matches desktop FormatSharedChannelLabel acro
   assert.match(accountPlaySrc, /DEFAULT_GAME_NAME/);
 
   const calcHtml = fs.readFileSync(path.resolve(__dirname, '../public/calculator.html'), 'utf8');
-  assert.match(calcHtml, /<title>\{game\} · Stats &amp; Build Calculator<\/title>/);
+  assert.match(calcHtml, /<title>HNMO · Stats &amp; Build Calculator<\/title>/);
   assert.match(calcHtml, /<span data-game-name><\/span>/);
 });
 

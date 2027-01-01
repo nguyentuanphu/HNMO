@@ -246,7 +246,7 @@ export class RankingWindow {
     } else {
       leftSummary.textContent = this.loading
         ? (this.answer.isLate ? this.answer.label : tx('Loading server rankings…', 'Đang tải bảng xếp hạng…'))
-        : tx('Server leaderboards', 'Bảng xếp hạng máy chủ');
+        : tx('Server leaderboards', 'Bảng xếp hạng server');
     }
     summary.appendChild(leftSummary);
 
@@ -314,7 +314,7 @@ export class RankingWindow {
     if (!s) {
       const waiting = document.createElement('p');
       waiting.className = 'hnmo-muted';
-      waiting.textContent = this.answer.isLate ? this.answer.label : tx('Waiting for server rankings…', 'Đang chờ dữ liệu xếp hạng từ máy chủ…');
+      waiting.textContent = this.answer.isLate ? this.answer.label : tx('Waiting for server rankings…', 'Đang chờ dữ liệu xếp hạng từ server…');
       body.appendChild(waiting);
       return;
     }

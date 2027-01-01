@@ -82,6 +82,7 @@ else
                     @if (this.Services.GetService(typeof(IDomainTunnelService)) is IDomainTunnelService)
                     {
                         <button type="button" class="btn btn-sm btn-outline-primary" id="btn-host-domain-check"
+                                title="@L("Check your public domain and HTTPS connection now", "Kiểm tra tên miền công khai và kết nối HTTPS ngay bây giờ")"
                                 disabled="@this._checkingDomain"
                                 @onclick="this.CheckDomainNowAsync">
                             @(this._checkingDomain ? L("Checking…", "Đang kiểm tra…") : L("Check", "Kiểm tra"))

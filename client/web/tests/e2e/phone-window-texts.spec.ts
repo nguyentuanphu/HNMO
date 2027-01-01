@@ -5,7 +5,7 @@ import { test, expect, type Page } from '@playwright/test';
 type Open = () => Promise<void>;
 type Win = Window & { __windows: Record<string, Open>; __closeAll(): void };
 
-const SIZES = [[667, 375], [844, 390], [1280, 720]] as const;
+const SIZES = [[360, 740], [390, 844], [667, 375], [740, 360], [844, 390], [1280, 720]] as const;
 const WINDOWS: [string, string][] = [['bag', 'my_inventory'], ['shop', 'npc_shop'], ['vault', 'storage'], ['trade', 'trade'], ['party', 'party_info'], ['guild', 'guild_info'],
   ['quest', 'my_quest_info'], ['skills', 'master_level'], ['pet', 'pet_info'], ['command', 'command_window'], ['move', 'move_command']];
 
@@ -88,7 +88,7 @@ const faults = (page: Page, document_: string) => page.evaluate((name) => {
     if (drawn.width < 1) continue;
     // A row scrolled out of its list isn't seen.
     let list: Element | null = element;
-    while (list && !/auto|scroll|hidden/.test(getComputedStyle(list).overflowY)) list = list.parentElement;
+    while (list && !/auto|scroll/.test(getComputedStyle(list).overflowY)) list = list.parentElement;
     if (list && list.id !== 'panel') {
       const seen = list.getBoundingClientRect();
       if (drawn.top < seen.top - 0.5 || drawn.bottom > seen.bottom + 0.5) continue;

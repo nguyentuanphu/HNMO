@@ -59,6 +59,10 @@ public sealed class EconomyDashboardOperations(
     {
         ArgumentNullException.ThrowIfNull(config);
         await executor.RequireAsync(AdminRoles.Administrator, cancellationToken).ConfigureAwait(false);
+        if (!config.Enabled)
+        {
+            throw new InvalidOperationException("Economy dashboard collecting is disabled.");
+        }
 
         var owner = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
         using var context = persistence.CreateNewPlayerContext(owner);

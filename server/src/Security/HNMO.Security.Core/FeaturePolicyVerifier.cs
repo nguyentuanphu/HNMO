@@ -469,7 +469,8 @@ public static class FeaturePolicyVerifier
 
         if (element.ValueKind != JsonValueKind.Object
             || !TryParseLimit(element, "players", out var players)
-            || !TryParseLimit(element, "bots", out var bots))
+            || !TryParseLimit(element, "bots", out var bots)
+            || !TryParseLimit(element, "referralPlayers", out var referralPlayers))
         {
             return false;
         }
@@ -494,7 +495,7 @@ public static class FeaturePolicyVerifier
             }
         }
 
-        switches = new HostSwitchClaims(features, players, bots);
+        switches = new HostSwitchClaims(features, players, bots, referralPlayers);
         return true;
     }
 

@@ -88,21 +88,15 @@ public sealed class S6S9QuirksTests
         });
     }
 
-    /// <summary>S69-T04: LegacyDwTeleportNoCooldown removes cooldown while preserving mana and destination checks.</summary>
+    /// <summary>S69-T04: Old saved JSON containing legacyDwTeleportNoCooldown still loads cleanly without error.</summary>
     [Test]
-    public void S69_T04_LegacyDwTeleportNoCooldown_PreservesManaAndSafezoneChecks()
+    public void S69_T04_LegacyDwTeleportNoCooldown_OldSavedJsonStillLoads()
     {
-        var hubOn = MakePolicy([S6S9QuirksEvaluator.HubSwitchKey]);
-        var hostOn = new S6S9QuirksConfig { LegacyDwTeleportNoCooldown = true };
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(S6S9QuirksEvaluator.CanBypassDwTeleportCooldown("s9", hubOn, S6S9QuirksConfig.CreateDefault(), true, true), Is.False);
-            Assert.That(S6S9QuirksEvaluator.CanBypassDwTeleportCooldown("s9", hubOn, hostOn, hasRequiredMana: false, isDestinationValid: true), Is.False);
-            Assert.That(S6S9QuirksEvaluator.CanBypassDwTeleportCooldown("s9", hubOn, hostOn, hasRequiredMana: true, isDestinationValid: false), Is.False);
-            Assert.That(S6S9QuirksEvaluator.CanBypassDwTeleportCooldown("s9", hubOn, hostOn, hasRequiredMana: true, isDestinationValid: true), Is.True);
-            Assert.That(S6S9QuirksEvaluator.CanBypassDwTeleportCooldown("classic", hubOn, hostOn, true, true), Is.False);
-        });
+        const string legacyJson = """{"schemaVersion":1,"legacyDwTeleportNoCooldown":true,"pkRedDropItemsOnDeath":true,"pkRedDropChancePercent":40}""";
+        var loaded = System.Text.Json.JsonSerializer.Deserialize<S6S9QuirksConfig>(legacyJson);
+        Assert.That(loaded, Is.Not.Null);
+        Assert.That(loaded!.PkRedDropItemsOnDeath, Is.True);
+        Assert.That(loaded.PkRedDropChancePercent, Is.EqualTo(40));
     }
 
     /// <summary>S69-T05: LegacyRfAndSummonerPvpRules restores RF range and unreduced Summoner Sleep PvP duration.</summary>
@@ -170,20 +164,28 @@ public sealed class S6S9QuirksTests
         });
     }
 
-    /// <summary>S69-T09: PentagramUnlimitedTrades is strictly s9-only and ignored on s6, classic, and arena.</summary>
+    /// <summary>S69-T09: PentagramUnlimitedTrades is strictly s9-only, defaults to unlimited (even for unconfigured legacy false), holds without Hub, and enforces limit 5 when configured OFF.</summary>
     [Test]
     public void S69_T09_PentagramUnlimitedTrades_S9Only()
     {
         var hubOn = MakePolicy([S6S9QuirksEvaluator.HubSwitchKey]);
-        var hostOn = new S6S9QuirksConfig { PentagramUnlimitedTrades = true };
+        var hubOff = MakePolicy([]) with { DisabledFeatures = [S6S9QuirksEvaluator.HubSwitchKey] };
+        var legacyUnconfiguredFalse = new S6S9QuirksConfig { PentagramUnlimitedTrades = false, PentagramTradeLimitConfigured = false };
+        var hostLimitOn = new S6S9QuirksConfig { PentagramUnlimitedTrades = false, PentagramTradeLimitConfigured = true };
+        var hostUnlimited = new S6S9QuirksConfig { PentagramUnlimitedTrades = true, PentagramTradeLimitConfigured = true };
 
         Assert.Multiple(() =>
         {
-            Assert.That(S6S9QuirksEvaluator.CanTradePentagram("s9", hubOn, S6S9QuirksConfig.CreateDefault(), 5), Is.False);
-            Assert.That(S6S9QuirksEvaluator.CanTradePentagram("s9", hubOn, hostOn, 5), Is.True);
-            Assert.That(S6S9QuirksEvaluator.CanTradePentagram("s6", hubOn, hostOn, 5), Is.False);
-            Assert.That(S6S9QuirksEvaluator.CanTradePentagram("classic", hubOn, hostOn, 5), Is.False);
-            Assert.That(S6S9QuirksEvaluator.CanTradePentagram("arena", hubOn, hostOn, 5), Is.False);
+            Assert.That(S6S9QuirksEvaluator.CanTradePentagram("s9", hubOn, S6S9QuirksConfig.CreateDefault(), 5), Is.True);
+            Assert.That(S6S9QuirksEvaluator.CanTradePentagram("s9", hubOn, legacyUnconfiguredFalse, 5), Is.True);
+            Assert.That(S6S9QuirksEvaluator.CanTradePentagram("s9", hubOn, hostLimitOn, 5), Is.False);
+            Assert.That(S6S9QuirksEvaluator.CanTradePentagram("s9", hubOff, hostLimitOn, 5), Is.False);
+            Assert.That(S6S9QuirksEvaluator.CanTradePentagram("s9", hubOn, hostUnlimited, 5), Is.True);
+            Assert.That(S6S9QuirksEvaluator.CanTradePentagram("s9", hubOff, hostUnlimited, 5), Is.True);
+            Assert.That(S6S9QuirksEvaluator.CanTradePentagram("s9", hubOn, hostLimitOn, 5), Is.False, "S9 with host limit on refuses 6th trade");
+            Assert.That(S6S9QuirksEvaluator.CanTradePentagram("s6", hubOn, hostUnlimited, 5), Is.True);
+            Assert.That(S6S9QuirksEvaluator.CanTradePentagram("classic", hubOn, hostUnlimited, 5), Is.True);
+            Assert.That(S6S9QuirksEvaluator.CanTradePentagram("arena", hubOn, hostUnlimited, 5), Is.True);
         });
     }
 

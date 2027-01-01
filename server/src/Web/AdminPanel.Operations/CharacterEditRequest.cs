@@ -40,6 +40,9 @@ public sealed class CharacterEditRequest
     /// <summary>Gets or sets a value indicating whether a raised level gives the points which the game gives for the added levels.</summary>
     public bool GivePointsForAddedLevels { get; set; } = true;
 
+    /// <summary>Gets or sets a value indicating whether to grant missing class-quest skills and rewards for the character's class line and level.</summary>
+    public bool GiveClassQuestRewards { get; set; }
+
     /// <summary>Gets or sets the required operator reason for audit and activity logs.</summary>
     public string Reason { get; set; } = string.Empty;
 }

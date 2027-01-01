@@ -37,7 +37,7 @@
     <value>Play Now on Web</value>
   </data>
   <data name="SetupWizard_PlayNowWebHint" xml:space="preserve">
-    <value>Opens your live Web Client once the realm passes its readiness check.</value>
+    <value>Opens your live Web Client once the server passes its readiness check.</value>
   </data>
   <data name="SetupWizard_CloudflareTunnelTitle" xml:space="preserve">
     <value>Share Online (1-Click Cloudflare Tunnel)</value>

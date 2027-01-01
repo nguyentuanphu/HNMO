@@ -502,14 +502,33 @@ void CreateLogInScene()
                     if (discovery.ok)
                     {
                         auto& mutableCache = GameLogic::SeasonNine::RealmSessionCache::Instance();
-                        g_ServerPort = GameLogic::SeasonNine::ActivateRealmOfConnectPort(
-                            discovery, static_cast<uint16_t>(g_ServerPort));
+                        if (!mutableCache.IsRealmFromGameConnection())
+                        {
+                            g_ServerPort = GameLogic::SeasonNine::ActivateRealmOfConnectPort(
+                                discovery, static_cast<uint16_t>(g_ServerPort));
+                        }
                         if (GameLogic::SeasonNine::CanDialRealm(discovery, mutableCache.ActiveRealm()))
                         {
                             (void)GameLogic::SeasonNine::RefreshRealmMetadata(endpoint, mutableCache.ActiveRealm());
                         }
                     }
+                    else
+                    {
+                        mu::log::Get("data")->warn(
+                            "Website metadata /data/seasons.json was invalid; using the realm reported by the game connection.");
+                    }
                 }
+                else
+                {
+                    mu::log::Get("data")->warn(
+                        "Website metadata unreachable ({}/data/seasons.json); using the realm reported by the game connection.",
+                        endpoint.BaseUrl());
+                }
+            }
+            else
+            {
+                mu::log::Get("data")->warn(
+                    "Website metadata endpoint unavailable; using the realm reported by the game connection.");
             }
         }
         if (kind == ConnectionKind::GameServer || cache.CanDialConnectEndpoint(cache.ActiveRealm()))

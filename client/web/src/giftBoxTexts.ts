@@ -61,6 +61,7 @@ export function formatSydneyTime(isoUtc: string | null | undefined, language: 'e
   const dt = new Date(isoUtc);
   if (Number.isNaN(dt.getTime())) return isoUtc;
   try {
+    const label = timeZone === 'Australia/Sydney' ? 'Sydney' : timeZone;
     return `${dt.toLocaleString(language === 'vi' ? 'vi-VN' : 'en-AU', {
       timeZone,
       year: 'numeric',
@@ -68,7 +69,7 @@ export function formatSydneyTime(isoUtc: string | null | undefined, language: 'e
       day: '2-digit',
       hour: '2-digit',
       minute: '2-digit',
-    })} (Sydney)`;
+    })} (${label})`;
   } catch {
     return isoUtc;
   }

@@ -92,39 +92,63 @@ public class ClearInventoryChatCommandPlugIn : ChatCommandPlugInBase<ClearInvent
             }
         }
 
-        var itemsToRemove = targetPlayer.Inventory.Items
-            .Where(item => item is not null && ItemCosts.IsInBag(item))
-            .ToList();
-        var keptItems = itemsToRemove.RemoveAll(item => IsKept(targetPlayer, item, isGameMaster));
-        if (keptItems > 0)
+        await targetPlayer.RunPersistenceExclusiveAsync(async () =>
         {
-            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.ProtectedItemsKept), keptItems).ConfigureAwait(false);
-        }
-
-        if (itemsToRemove.Count == 0)
-        {
-            return;
-        }
-
-        if (removeMoney && !player.TryRemoveMoney(configuration.MoneyCost))
-        {
-            if (configuration.NotEnoughMoneyMessage.GetTranslation(player.Culture) is { Length: > 0 } notEnoughMoneyMessage)
+            if (IsTradingOrMixing(targetPlayer))
             {
-                await player.ShowBlueMessageAsync(notEnoughMoneyMessage).ConfigureAwait(false);
+                var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+                await player.ShowBlueMessageAsync(isVi
+                    ? "Không thể xóa túi đồ khi người chơi đang giao dịch hoặc ép đồ."
+                    : "Cannot clear inventory while the player is trading or crafting.").ConfigureAwait(false);
+                return;
             }
 
-            return;
-        }
+            var itemsToRemove = targetPlayer.Inventory.Items
+                .Where(item => item is not null && ItemCosts.IsInBag(item))
+                .ToList();
+            var keptItems = itemsToRemove.RemoveAll(item => IsKept(targetPlayer, item, isGameMaster));
+            if (keptItems > 0)
+            {
+                await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.ProtectedItemsKept), keptItems).ConfigureAwait(false);
+            }
 
-        foreach (var item in itemsToRemove)
-        {
-            await targetPlayer.DestroyInventoryItemAsync(item).ConfigureAwait(false);
-        }
+            if (itemsToRemove.Count == 0)
+            {
+                return;
+            }
 
-        if (configuration.InventoryClearedMessage.GetTranslation(player.Culture) is { Length: > 0 } clearedMessage)
-        {
-            await player.ShowBlueMessageAsync(clearedMessage).ConfigureAwait(false);
-        }
+            if (removeMoney && !player.TryRemoveMoney(configuration.MoneyCost))
+            {
+                if (configuration.NotEnoughMoneyMessage.GetTranslation(player.Culture) is { Length: > 0 } notEnoughMoneyMessage)
+                {
+                    await player.ShowBlueMessageAsync(notEnoughMoneyMessage).ConfigureAwait(false);
+                }
+
+                return;
+            }
+
+            foreach (var item in itemsToRemove)
+            {
+                await targetPlayer.DestroyInventoryItemAsync(item).ConfigureAwait(false);
+            }
+
+            if (configuration.InventoryClearedMessage.GetTranslation(player.Culture) is { Length: > 0 } clearedMessage)
+            {
+                await player.ShowBlueMessageAsync(clearedMessage).ConfigureAwait(false);
+            }
+        }).ConfigureAwait(false);
+    }
+
+    private static bool IsTradingOrMixing(Player targetPlayer)
+    {
+        var state = targetPlayer.PlayerState.CurrentState;
+        return state == PlayerState.TradeRequested
+            || state == PlayerState.TradeOpened
+            || state == PlayerState.TradeButtonPressed
+            || state == PlayerState.NpcDialogOpened
+            || targetPlayer.TradeSession is not null
+            || targetPlayer.BackupInventory is not null
+            || targetPlayer.TemporaryStorage?.Items.Any() is true;
     }
 
     /// <summary>

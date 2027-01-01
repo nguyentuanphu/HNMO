@@ -11,6 +11,13 @@
 import * as THREE from 'three';
 import { loadTexture } from '../bmd.js';
 import type { AnimatedModel, LightFactor, ModelPart } from '../bmd.js';
+import { currentSeason } from '../dataRoot.js';
+import { classicPlus15On } from '../ui/settingsWindow.js';
+import { hdVisualsState } from '../render/quality.js';
+import { resolveItemUpgradeVisualProfile } from '../ui/itemUpgradeVisualProfile.js';
+import { getActiveItemTint } from '../ui/customTitlesAndShaderTint.js';
+import { resolveClassicPlus15Effect } from '../ui/uxTransmogDropAndClassic15.js';
+import { realmFeatures } from './seasonNineClient.js';
 import type { AppearanceItem, ItemGlowData } from './items.js';
 import { glowLevelOf } from './itemVariants.js';
 
@@ -219,10 +226,37 @@ const glowKinds = new WeakMap<THREE.Object3D, GlowKind>();
 /** Where the item is drawn: in a window or on the ground the skin is hidden (BMD HideSkin). */
 export type GlowPlace = 'worn' | 'inventory' | 'ground';
 
+/** Applies the Classic 0.97d +15 transparent / chrome-alpha effect to worn +15 item meshes when enabled. */
+export function applyClassicPlus15Transparency(parts: ModelPart[], itemLevel: number, enabled: boolean, isClassic: boolean): void {
+  if (!isClassic) return;
+  const params = resolveClassicPlus15Effect({ enabled }, itemLevel);
+  if (!params.activeOnItem) return;
+  for (const part of parts) {
+    const material = part.mesh.material;
+    if (!material.visible) continue;
+    material.transparent = true;
+    material.opacity = params.chromeAlpha;
+  }
+}
+
+/** Applies a custom visual shader tint (N74, zero stat change) to worn item parts when active. */
+export function applyCustomItemTint(parts: ModelPart[], itemGroup: number, itemNumber: number): void {
+  const tint = getActiveItemTint(itemGroup, itemNumber);
+  if (!tint) return;
+  const colorValue = new THREE.Color(tint.baseTintRgb);
+  for (const part of parts) {
+    part.tint = (part.tint ? part.tint.clone() : new THREE.Color(1, 1, 1)).multiply(colorValue);
+  }
+}
+
 // Adds the glow of an item (level, excellent, ancient) to the given parts of a model.
 // `glow` is the item model's "glow" data; `item` holds glowLevel, excellent and ancient.
 export async function addItemGlow(model: AnimatedModel, parts: ModelPart[], glow: ItemGlowData = {}, item: AppearanceItem, place: GlowPlace = 'worn'): Promise<void> {
   const level = glowLevelOf(glow, item.glowLevel ?? 0);
+  if (place === 'worn') {
+    applyClassicPlus15Transparency(parts, level, classicPlus15On(), realmFeatures().isClassic || currentSeason() === 'classic');
+    applyCustomItemTint(parts, item.group, item.number);
+  }
   const passes = levelPasses(level);
   const excellent = item.excellent && glow.excellent !== false;
   const ancient = item.ancient && !excellent;
@@ -262,10 +296,19 @@ export async function addItemGlow(model: AnimatedModel, parts: ModelPart[], glow
   }
 
   if (shine) {
+    const hd = hdVisualsState();
+    const upgradeBoost = hd.effectiveTier === 'classic'
+      ? 1
+      : resolveItemUpgradeVisualProfile({
+        level,
+        quality: hd.effectiveTier === 'hd' ? 'enhanced' : 'standard',
+        isExcellent: excellent,
+        isAncient: ancient,
+      }).specularBoost;
     // RenderPartObjectBodyColor2 per pass: glowing in the shine colour times its brightness and opacity, on the
     // shine meshes; a "texture" pass with the meshes' own texture, a "reflection" pass moving as its motion says.
     for (const pass of shine.passes ?? []) {
-      const strength = (pass.brightness ?? 1) * (pass.opacity ?? 1);
+      const strength = (pass.brightness ?? 1) * (pass.opacity ?? 1) * upgradeBoost;
       const passColor = glow.shineWhite ? color('white') : shineColor.clone().multiplyScalar(strength * (shine.light ?? 1));
       if (pass.kind === 'texture') {
         for (const part of parts.filter((p) => onShine(p.meshIndex) && shown(p) && p.mesh.material.map)) {

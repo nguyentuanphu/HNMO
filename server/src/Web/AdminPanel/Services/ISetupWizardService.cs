@@ -39,6 +39,45 @@ public interface ISetupWizardService
     /// <returns>Validation errors, or empty when saved.</returns>
     Task<IReadOnlyList<string>> SaveStep1BrandAsync(SetupWizardBrandDraft draft, bool isVi, CancellationToken cancellationToken = default);
 
+    /// <summary>Loads the initial difficulty, NPC shop, and default season choices for Step 2 (always defaulting to keep-as-is).</summary>
+    /// <returns>Empty strings for keep-as-is so existing host settings are never overwritten unintentionally.</returns>
+    (string DifficultyPresetId, string ShopPresetId, string DefaultSeason) LoadInitialChoices()
+        => (string.Empty, string.Empty, string.Empty);
+
+    /// <summary>
+    /// Applies the selected difficulty and NPC shop presets from <see cref="ConfigHelperPresetService"/>
+    /// and persists the default season to <see cref="HNMO.Persistence.Worlds.WorldRegistryService"/> when non-empty.
+    /// Empty values leave existing host settings untouched.
+    /// </summary>
+    /// <param name="difficultyPresetId">The difficulty/progression preset ID.</param>
+    /// <param name="shopPresetId">The shop/VIP preset ID.</param>
+    /// <param name="defaultSeason">The default season key (<c>s6</c>, <c>s9</c>, <c>classic</c>, or <c>arena</c>).</param>
+    /// <param name="isVi">Whether Vietnamese messages should be returned.</param>
+    /// <param name="explicitFullModeChoice">When <see langword="true"/> (explicit choice in 5-step full mode), applies to the currently open season even if rates were already customized.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>Validation errors, or empty when applied.</returns>
+    Task<IReadOnlyList<string>> ApplyInitialChoicesAsync(
+        string difficultyPresetId,
+        string shopPresetId,
+        string defaultSeason,
+        bool isVi,
+        bool explicitFullModeChoice = false,
+        CancellationToken cancellationToken = default)
+        => Task.FromResult<IReadOnlyList<string>>([]);
+
+    /// <summary>Returns whether real player characters exist in the currently open season.</summary>
+    Task<bool> HasRealPlayersInCurrentSeasonAsync(CancellationToken cancellationToken = default)
+        => Task.FromResult(false);
+
+    /// <summary>
+    /// Applies any pending Step 2 difficulty preset to the current running season if not yet applied,
+    /// skipping seasons that have real player characters or host-modified rates.
+    /// </summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>Validation errors, or empty.</returns>
+    Task<IReadOnlyList<string>> ApplyPendingDifficultyForCurrentSeasonAsync(CancellationToken cancellationToken = default)
+        => Task.FromResult<IReadOnlyList<string>>([]);
+
     /// <summary>Validates and saves Step 3 (Public Address &amp; optional Outbound Email) and updates the checklist.</summary>
     /// <param name="draft">The network and SMTP draft.</param>
     /// <param name="isHostComputer">Whether the caller is on the host computer.</param>
@@ -330,6 +369,18 @@ public sealed class SetupWizardChecklistState
     /// <summary>Gets or sets a value indicating whether optional player Google sign-up was saved with a host Client ID.</summary>
     public bool PlayerGoogleConfigured { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether the host hid the finish-setup reminder box on the Dashboard.</summary>
+    public bool ChecklistHidden { get; set; }
+
+    /// <summary>Gets or sets the difficulty preset id chosen in Step 2 to apply once per enabled untouched season.</summary>
+    public string? PendingDifficultyPresetId { get; set; }
+
+    /// <summary>Gets or sets the season keys (<c>s6</c>, <c>s9</c>, <c>classic</c>, <c>arena</c>) that already received or skipped the initial difficulty preset.</summary>
+    public HashSet<string> DifficultyAppliedSeasons { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Gets or sets the skip reasons (<c>players</c> or <c>hostChanged</c>) keyed by season key for seasons left untouched.</summary>
+    public Dictionary<string, string> DifficultySkippedReasons { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Gets or sets the UTC timestamp when the wizard was marked completed.</summary>
     public DateTime? CompletedAtUtc { get; set; }
 
@@ -353,7 +404,7 @@ public sealed class SetupWizardChecklistState
 
     /// <summary>Gets a value indicating whether the host did anything here yet.</summary>
     [JsonIgnore]
-    public bool HasProgress => this.WizardCompleted || this.WizardDismissed || this.PendingFirstRunAutoOpen || this.CompletedCount > 0
+    public bool HasProgress => this.WizardCompleted || this.WizardDismissed || this.ChecklistHidden || this.PendingFirstRunAutoOpen || this.CompletedCount > 0
         || this.CurrentStep > 1 || this.Payments || this.ClassicSelected || this.PlayerGoogleConfigured || this.PlayerGoogleSkipped || this.DismissedHints.Count > 0;
 
     /// <summary>Gets the count of completed checklist items (0–5).</summary>
@@ -363,6 +414,13 @@ public sealed class SetupWizardChecklistState
         + (this.GameName ? 1 : 0)
         + (this.WebAddress ? 1 : 0)
         + (this.Email ? 1 : 0)
+        + (this.Safety ? 1 : 0);
+
+    /// <summary>Gets the count of completed core first-setup items (Seasons, Brand/GameName, Safety; 0–3).</summary>
+    [JsonIgnore]
+    public int FirstSetupCompletedCount =>
+        (this.Seasons ? 1 : 0)
+        + (this.GameName ? 1 : 0)
         + (this.Safety ? 1 : 0);
 
     /// <summary>Gets a value indicating whether the dashboard should highlight the wizard launch prompt.</summary>
@@ -385,6 +443,10 @@ public sealed class SetupWizardChecklistState
         Safety = this.Safety,
         WizardCompleted = this.WizardCompleted,
         WizardDismissed = this.WizardDismissed,
+        ChecklistHidden = this.ChecklistHidden,
+        PendingDifficultyPresetId = this.PendingDifficultyPresetId,
+        DifficultyAppliedSeasons = new(this.DifficultyAppliedSeasons, StringComparer.OrdinalIgnoreCase),
+        DifficultySkippedReasons = new(this.DifficultySkippedReasons, StringComparer.OrdinalIgnoreCase),
         PendingFirstRunAutoOpen = this.PendingFirstRunAutoOpen,
         CurrentStep = Math.Clamp(this.CurrentStep, 1, 5),
         ClassicSelected = this.ClassicSelected,

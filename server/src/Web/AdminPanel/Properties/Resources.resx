@@ -5356,7 +5356,7 @@ On your account page, open Security and paste this code to confirm your new emai
     <value>Season settings saved.</value>
   </data>
   <data name="SeasonSixRealmRule" xml:space="preserve">
-    <value>Season 6.3 realm. Can be turned off while another playable realm is on (cannot be off while Arena is on).</value>
+    <value>Season 6.3 realm. Can be turned off while another playable season (Season 9 or Classic) is on.</value>
   </data>
   <data name="SeasonsRestartRequired" xml:space="preserve">
     <value>Season switches changed. Restart HNMO so the launcher starts or stops the updated worlds.</value>

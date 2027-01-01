@@ -221,6 +221,62 @@ internal static class EventExtraPrizeService
         }
     }
 
+    /// <summary>
+    /// Pre-rolls an extra prize for a single online player without writing to the database, so the caller can commit
+    /// it atomically alongside asset consumption (e.g. via <see cref="AssetOperationCommitter.CommitAsync"/>).
+    /// </summary>
+    internal static (Guid RewardId, ExtraEventPrizeOwedReward Owed, string PayloadJson)? PrepareOwedForPlayer(
+        Player player,
+        ExtraEventPrize? prize,
+        string eventKey,
+        string runId,
+        string reasonEn,
+        string reasonVi,
+        IRandomizer? randomizer = null)
+    {
+        if (ArenaRules.Active || prize is not { Enabled: true })
+        {
+            return null;
+        }
+
+        var configuredZen = Math.Clamp(prize.Zen, 0, MaxZen);
+        var validCandidates = prize.Items
+            .Where(item => item is { Group: >= 0, Number: >= 0, Count: > 0 }
+                && double.IsFinite(item.ChancePercent)
+                && item.ChancePercent > 0)
+            .ToList();
+        if (configuredZen <= 0 && validCandidates.Count == 0)
+        {
+            return null;
+        }
+
+        var loginName = player.Account?.LoginName ?? string.Empty;
+        var characterName = player.SelectedCharacter?.Name ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(characterName))
+        {
+            return null;
+        }
+
+        var grantedItems = RollItems(player.GameContext.Configuration, validCandidates, randomizer ?? Rand.GetRandomizer());
+        if (configuredZen <= 0 && grantedItems.Count == 0)
+        {
+            return null;
+        }
+
+        var rewardId = EventRewardLedger.RewardIdFor(WaitingRewardKind, $"{eventKey}:{runId}", loginName, characterName);
+        var owed = new ExtraEventPrizeOwedReward
+        {
+            RewardId = rewardId.ToString("N"),
+            LoginName = loginName,
+            CharacterName = characterName,
+            ReasonEn = reasonEn,
+            ReasonVi = reasonVi,
+            Zen = configuredZen,
+            Items = grantedItems,
+        };
+        return (rewardId, owed, JsonSerializer.Serialize(owed));
+    }
+
     private static ExtraPrizeRecipient FromPlayer(Player player) => new(
         player,
         player.Account is { } account ? account.GetId() : Guid.Empty,

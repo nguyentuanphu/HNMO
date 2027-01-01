@@ -187,10 +187,10 @@ namespace
         l.uapResetStats = Tx("Reset Stats", "Đặt lại thống kê");
         l.uapAutopick = Tx("Auto-Pick Best Skills", "Tự chọn kỹ năng tốt nhất");
         l.policyDisabledNotice = Tx("Ultimate & Off-Level features follow host server policy.",
-                                    "Tính năng Ultimate & Off-Level tuân theo cấu hình máy chủ.");
+                                    "Tính năng Ultimate & Off-Level tuân theo cấu hình server.");
         l.offlevelButton = Tx("Start Offline Leveling (/offlevel)", "Bật Cày Offline (/offlevel)");
         l.offlevelHint = Tx("Disconnects safely while keeping AutoPlay running offline.",
-                            "Ngắt kết nối an toàn và tiếp tục tự cày trên máy chủ.");
+                            "Ngắt kết nối an toàn và tiếp tục tự cày trên server.");
         l.extraFilterCount = Tx("0 / 12", "0 / 12");
         l.offlevelStatus = Tx("Ready", "Sẵn sàng");
     }
@@ -608,7 +608,7 @@ void CMuHelperConfigWindow::TriggerOfflineLeveling()
     if (!pol.enabled || !cs.MuHelperEnabled())
     {
         m_offlevelStatus = Tx("Offline Leveling is disabled by server policy.",
-                              "Cày Offline hiện bị khóa theo cấu hình máy chủ.");
+                              "Cày Offline hiện bị khóa theo cấu hình server.");
         return;
     }
 
@@ -631,7 +631,7 @@ void CMuHelperConfigWindow::TriggerOfflineLeveling()
     else
     {
         m_offlevelStatus = Tx("Offline Leveling armed (connect to realm to start /offlevel).",
-                              "Cày Offline đã sẵn sàng (cần vào máy chủ để chạy /offlevel).");
+                              "Cày Offline đã sẵn sàng (cần vào server để chạy /offlevel).");
     }
 }
 
@@ -1029,6 +1029,8 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
     auto policyFlags = c.RegisterStruct<MuHelperPolicyFlags>();
     policyFlags.RegisterMember("combo_allowed", &MuHelperPolicyFlags::comboAllowed);
     policyFlags.RegisterMember("offlevel_allowed", &MuHelperPolicyFlags::offlevelAllowed);
+    policyFlags.RegisterMember("buffs_allowed", &MuHelperPolicyFlags::buffsAllowed);
+    policyFlags.RegisterMember("buffs_notice", &MuHelperPolicyFlags::buffsNotice);
     c.Bind("policy_flags", &model.policyFlags);
 
     c.Bind("hunt_range", &model.huntRange);
@@ -1487,9 +1489,23 @@ void CMuHelperConfigWindow::SyncRmlModel()
     const auto& hs = hnmoState.Settings();
     const auto& st = hnmoState.Stats();
 
+    const auto& cs = GameLogic::SeasonNine::ClientState();
+    const auto& mhPol = cs.MuHelperPolicy();
     MuHelperPolicyFlags polFlags;
-    polFlags.comboAllowed = !GameLogic::SeasonNine::ClientState().IsClassicRealm();
-    polFlags.offlevelAllowed = pol.enabled && GameLogic::SeasonNine::ClientState().MuHelperEnabled();
+    polFlags.comboAllowed = !cs.IsClassicRealm();
+    polFlags.offlevelAllowed = pol.enabled && cs.MuHelperEnabled();
+    polFlags.buffsAllowed = mhPol.enabled && mhPol.buffs.allowed;
+    if (!polFlags.buffsAllowed)
+    {
+        if (!mhPol.enabled || mhPol.buffs.mode == 0)
+            polFlags.buffsNotice = Tx("Buffs: Disabled by server", "Server đã tắt Buff");
+        else if (mhPol.buffs.requiredVipLevel >= 2)
+            polFlags.buffsNotice = Tx("Buffs: VIP 2+ Only", "Buff: Chỉ VIP 2+");
+        else if (mhPol.buffs.vipRequired || mhPol.buffs.mode >= 2)
+            polFlags.buffsNotice = Tx("Buffs: VIP Only", "Buff: Chỉ VIP");
+        else
+            polFlags.buffsNotice = Tx("Buffs: Off", "Buff: Tắt");
+    }
     SyncField(m_RmlView.Binder(), &MuHelperConfigRmlModel::policyFlags, "policy_flags", polFlags);
 
     MuHelperHnmoModel& hnmo = model.hnmo;

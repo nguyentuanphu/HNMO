@@ -17,7 +17,7 @@
              ImpactVi="Cập nhật thương hiệu hiển thị trên launcher và website sau khi lưu."
              RequiresRestart="false" />
 </div>
-<PageHelp Text="@L("Customize your server's Game Name, Logo, Icon, and Background. Unlocks automatically once your host reaches Hub Referral Milestone 1.", "Tùy chỉnh Tên game, Logo, Biểu tượng và Hình nền riêng cho máy chủ. Tự động mở khóa khi đạt Mốc Giới thiệu 1 trên HNMO Hub.")" />
+<PageHelp Text="@L("Customize your server's Game Name, Logo, Icon, and Background. Unlocks automatically once your host reaches Hub Referral Milestone 1.", "Tùy chỉnh Tên game, Logo, Biểu tượng và Hình nền riêng cho server. Tự động mở khóa khi đạt Mốc Giới thiệu 1 trên HNMO Hub.")" />
 
 @if (this._vm is { } vm)
 {
@@ -43,7 +43,7 @@
         {
             <div class="alert alert-warning d-flex align-items-center justify-content-between py-2" id="custom-brand-dirty-badge" role="status">
                 <span>@L("Unsaved changes", "Có thay đổi chưa lưu")</span>
-                <button type="button" class="btn btn-outline-secondary btn-sm" id="custom-brand-discard-btn" @onclick="this.Discard">
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="custom-brand-discard-btn" title="@L("Discard unsaved branding changes", "Hoàn tác các thay đổi thương hiệu chưa lưu")" @onclick="this.Discard">
                     @L("Discard changes", "Hoàn tác thay đổi")
                 </button>
             </div>
@@ -85,6 +85,7 @@
                 </div>
 
                 <button type="button" class="btn btn-primary btn-sm" id="custom-brand-save-btn"
+                        title="@L("Save custom branding settings", "Lưu cài đặt thương hiệu tùy chỉnh")"
                         disabled="@(!vm.IsUnlocked)" @onclick="this.Save">
                     @L("Save branding", "Lưu thương hiệu")
                 </button>

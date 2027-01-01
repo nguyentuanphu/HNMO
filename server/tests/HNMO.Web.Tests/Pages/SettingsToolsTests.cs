@@ -8,7 +8,10 @@ using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using Bunit;
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.GameplayRules;
+using HNMO.GameLogic.PlugIns.ItemAuction;
 using HNMO.GameLogic.PlugIns.Qol;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.Components.EasyForm;
@@ -42,6 +45,40 @@ public sealed class SettingsToolsTests
         cut.WaitForState(() => page.PlugIn.CustomConfiguration == before.CustomConfiguration, TimeSpan.FromSeconds(10));
         Assert.That(page.PlugIn.IsActive, Is.EqualTo(before.IsActive));
         cut.WaitForState(() => cut.FindAll("#settings-undo").Count == 0, TimeSpan.FromSeconds(10));
+    }
+
+    /// <summary>Auction page renders shared undo via SaveBar and restores the previous settings.</summary>
+    [Test]
+    public void AuctionPageCanUndoLastSave()
+    {
+        using var page = new EasyPageHarness<IFeaturePlugIn, ItemAuctionPlugIn, AuctionConfiguration>(_ => new AuctionConfiguration { MaxAuctionsPerAccount = 5 });
+        var before = page.PlugIn.CustomConfiguration;
+        var cut = page.Render<Auction>("#auction-max");
+        Assert.That(cut.FindAll("#settings-undo"), Is.Empty);
+        cut.Find("#auction-max").Change("12");
+        page.Save(cut, ".event-save button");
+        Assert.That(page.Saved.MaxAuctionsPerAccount, Is.EqualTo(12));
+        cut.WaitForElement("#settings-undo", TimeSpan.FromSeconds(10)).Click();
+        cut.WaitForElement("#settings-tools-yes", TimeSpan.FromSeconds(10)).Click();
+        cut.WaitForState(() => page.PlugIn.CustomConfiguration == before, TimeSpan.FromSeconds(10));
+        Assert.That(page.Saved.MaxAuctionsPerAccount, Is.EqualTo(5));
+    }
+
+    /// <summary>GameplayRules page records saves via PageSave and restores the previous settings via shared SettingsTools.</summary>
+    [Test]
+    public void GameplayRulesPageCanUndoLastSave()
+    {
+        using var page = new EasyPageHarness<IFeaturePlugIn, CombatLimitsPlugIn, CombatLimitsConfiguration>(_ => new CombatLimitsConfiguration { Enabled = true, MaxDamagePerHit = 1000 });
+        var before = page.PlugIn.CustomConfiguration;
+        var cut = page.Render<GameplayRules>("#gr-max-dmg");
+        Assert.That(cut.FindAll("#settings-undo"), Is.Empty);
+        cut.Find("#gr-max-dmg").Change("2500");
+        page.Save(cut, "#gr-combat-save");
+        Assert.That(page.Saved.MaxDamagePerHit, Is.EqualTo(2500));
+        cut.WaitForElement("#settings-undo", TimeSpan.FromSeconds(10)).Click();
+        cut.WaitForElement("#settings-tools-yes", TimeSpan.FromSeconds(10)).Click();
+        cut.WaitForState(() => page.PlugIn.CustomConfiguration == before, TimeSpan.FromSeconds(10));
+        Assert.That(page.Saved.MaxDamagePerHit, Is.EqualTo(1000));
     }
 
     /// <summary>The switch of a feature and its settings are saved in two steps and undone as one.</summary>

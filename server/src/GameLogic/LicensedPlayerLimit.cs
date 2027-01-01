@@ -184,7 +184,9 @@ public static class LicensedPlayerLimit
             return false;
         }
 
-        var effectiveMaximum = ReevaluateAndEnforceCore(DateTime.UtcNow, out var query);
+        var nowUtc = DateTime.UtcNow;
+        var isDeveloperExempt = DeveloperHub.IsDeveloperMachineExempt(nowUtc);
+        var effectiveMaximum = ReevaluateAndEnforceCore(nowUtc, out var query);
         var elsewhere = Elsewhere();
         lock (Sync)
         {
@@ -192,14 +194,14 @@ public static class LicensedPlayerLimit
             var inGame = Admitted.Keys.Union(elsewhere, StringComparer.OrdinalIgnoreCase).Count();
             var alreadyIn = Admitted.ContainsKey(loginName) || elsewhere.Contains(loginName, StringComparer.OrdinalIgnoreCase);
 
-            // Enforce player capacity immediately with no over-limit grace period.
-            if (!alreadyIn && inGame >= effectiveMaximum)
+            // Enforce player capacity immediately with no over-limit grace period (unless Hub-signed developer machine).
+            if (!isDeveloperExempt && !alreadyIn && inGame >= effectiveMaximum)
             {
                 return false;
             }
 
-            // The security library decides for itself; both have to agree.
-            if (!alreadyIn && query is not null && !EntitlementAuthority.Admits(query, inGame))
+            // The security library decides for itself; both have to agree (unless Hub-signed developer machine).
+            if (!isDeveloperExempt && !alreadyIn && query is not null && !EntitlementAuthority.Admits(query, inGame))
             {
                 return false;
             }
@@ -451,6 +453,11 @@ public static class LicensedPlayerLimit
 
     private static int ResolveEffectiveMaximum(DateTime nowUtc)
     {
+        if (!FolderSeat.IsBlocked && DeveloperHub.IsDeveloperMachineExempt(nowUtc))
+        {
+            return int.MaxValue;
+        }
+
         var limits = EvaluateSource(nowUtc);
         lock (LimitSync)
         {
@@ -458,9 +465,26 @@ public static class LicensedPlayerLimit
         }
     }
 
-    /// <summary>A host without a linked account and without a licence has fewer places than the free plan.</summary>
-    private static int BoundForHost(int maximum, bool hasEntitlement)
-        => !hasEntitlement && HostFeatureSource.Current()?.PlayerLimit is { } limit ? Math.Min(maximum, limit) : maximum;
+    /// <summary>
+    /// Applies the signed Hub limits for hosts without a paid licence:
+    /// <see cref="HostFeatureRules.PlayerLimit"/> only ever lowers; <see cref="HostFeatureRules.ReferralPlayerCap"/>
+    /// (separate signed field <c>referralPlayers</c>) raises a free linked host up to at most 25.
+    /// Missing, expired, or invalid signatures return <paramref name="maximum"/> (normal limit).
+    /// </summary>
+    internal static int BoundForHost(int maximum, bool hasEntitlement)
+        => BoundForHostWithRules(maximum, hasEntitlement, HostFeatureSource.Current());
+
+    /// <summary>Pure helper tested directly for all Row 49 referral player limit edge cases.</summary>
+    internal static int BoundForHostWithRules(int maximum, bool hasEntitlement, HostFeatureRules? rules)
+    {
+        if (hasEntitlement || rules is null)
+        {
+            return maximum;
+        }
+
+        var effective = rules.PlayerLimit is { } limit ? Math.Min(maximum, limit) : maximum;
+        return rules.ReferralPlayerCap is { } referralCap ? Math.Max(effective, referralCap) : effective;
+    }
 
     /// <summary>
     /// The limit in force. One that was derived here follows the licence in both directions, so it comes back by itself when the

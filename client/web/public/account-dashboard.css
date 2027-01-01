@@ -397,3 +397,24 @@ body:has(#accountDashboard.authenticated) main { max-width: 1100px; }
 .hnmo-live-push-kinds label { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text); }
 .table-more { margin-top: 10px; }
 button.secondary.table-more { background: transparent; color: var(--gold); border: 1px solid var(--gold); }
+
+.hnmo-afk-wrap { display: grid; gap: 12px; }
+.hnmo-afk-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.hnmo-afk-toolbar select { min-width: 150px; }
+.hnmo-afk-status-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.hnmo-afk-badge { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid var(--line); color: var(--muted); }
+.hnmo-afk-badge.is-on { border-color: #3f9c63; color: #7ae5a0; background: rgba(63, 156, 99, .14); }
+.hnmo-afk-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.hnmo-afk-card { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: rgba(255, 255, 255, .025); }
+.hnmo-afk-label { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.hnmo-afk-value { font-size: 16px; font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
+.hnmo-afk-hp-track { height: 8px; margin-top: 6px; border-radius: 999px; background: rgba(255, 255, 255, .08); overflow: hidden; }
+.hnmo-afk-hp-fill { height: 100%; border-radius: 999px; background: #d44d4d; transition: width .2s ease; }
+.hnmo-afk-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.hnmo-afk-stop { background: #b83838 !important; color: #fff !important; border-color: #d44d4d !important; }
+.hnmo-afk-loot-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; max-height: 280px; overflow-y: auto; }
+.hnmo-afk-loot-item { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: rgba(255, 255, 255, .02); font-size: 13px; }
+.hnmo-afk-loot-item.is-excellent { border-color: #4ea873; }
+.hnmo-afk-loot-item.is-ancient { border-color: #4f92d4; }
+.hnmo-afk-loot-item.is-rare { border-color: #c9a24a; }
+.hnmo-afk-loot-meta { font-size: 12px; color: var(--muted); }

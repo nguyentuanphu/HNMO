@@ -281,3 +281,70 @@ test('every option of the server has a Vietnamese name, which keeps the value an
     Object.assign(globalThis, saved);
   }
 });
+
+test('row 44: renderElements renders worn element strengths/bonuses and empty-pentagram message in EN and VI', async () => {
+  const saved = { document: globalThis.document, window: globalThis.window, fetch: globalThis.fetch, MutationObserver: globalThis.MutationObserver, HTMLElement: globalThis.HTMLElement };
+  const texts = [];
+  class FakeElement {
+    constructor() {
+      this.style = { setProperty() {} };
+      this.classList = { add() {}, remove() {}, toggle() {} };
+      this.dataset = {};
+      this.children = [];
+      this.listeners = {};
+    }
+    setAttribute() {}
+    append(...nodes) { this.children.push(...nodes); }
+    appendChild(node) { this.children.push(node); return node; }
+    replaceChildren(...nodes) { this.children = [...nodes]; }
+    remove() {}
+    addEventListener(name, call) { this.listeners[name] = call; }
+    set textContent(v) { if (v) texts.push(String(v)); }
+    get textContent() { return ''; }
+  }
+  const element = () => new FakeElement();
+  globalThis.HTMLElement = FakeElement;
+  globalThis.document = { ...element(), body: element(), head: element(), documentElement: { ...element(), lang: 'en' }, getElementById: () => null, createElement: element, createTextNode: () => element(), querySelectorAll: () => [], addEventListener() {} };
+  globalThis.window = { location: { search: '' }, innerWidth: 1280, innerHeight: 800, addEventListener() {} };
+  globalThis.MutationObserver = class { observe() {} };
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ texts: {} }) });
+  try {
+    const itemWindows = { picked: null, bag: {}, tooltip: { hide() {} }, dock() {}, closeAll() {} };
+    const pane = new window.PentagramWindow({ inventory: { onChange() {} }, itemWindows, sendBytes() {}, message() {}, elementalHit() {} });
+    pane.tab = 'elements';
+    await i18n.setLanguage('en');
+    pane.host = element();
+    texts.length = 0;
+    pane.renderElements({ v: 1, enabled: true, worn: null, items: [] });
+    assert.ok(texts.includes('No pentagram is worn.'));
+
+    pane.host = null;
+    await i18n.setLanguage('vi');
+    pane.host = element();
+    texts.length = 0;
+    pane.renderElements({ v: 1, enabled: true, worn: null, items: [] });
+    assert.ok(texts.includes('Chưa đeo ngũ hành.'));
+
+    pane.host = null;
+    await i18n.setLanguage('en');
+    pane.host = element();
+    texts.length = 0;
+    pane.renderElements({ v: 1, enabled: true, worn: { number: 210, element: 1, usable: 1, errtels: [errtel] }, items: [] });
+    assert.ok(texts.includes('Weak against'));
+    assert.ok(texts.includes('Your own'));
+    assert.ok(texts.includes('Strong against'));
+    assert.ok(texts.some((t) => /^\+\d+%$/.test(t)));
+
+    pane.host = null;
+    await i18n.setLanguage('vi');
+    pane.host = element();
+    texts.length = 0;
+    pane.renderElements({ v: 1, enabled: true, worn: { number: 210, element: 1, usable: 1, errtels: [errtel] }, items: [] });
+    assert.ok(texts.includes('Yếu trước'));
+    assert.ok(texts.includes('Của bạn'));
+    assert.ok(texts.includes('Mạnh trước'));
+  } finally {
+    await i18n.setLanguage('en');
+    Object.assign(globalThis, saved);
+  }
+});

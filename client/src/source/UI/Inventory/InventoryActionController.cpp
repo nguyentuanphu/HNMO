@@ -3,6 +3,7 @@
 
 #include "stdafx.h"
 #include "UI/Inventory/InventoryActionController.h"
+#include "UI/Inventory/InventoryMoveRules.h"
 #include "UI/Inventory/MyInventory.h"
 #include "UI/Inventory/InventoryCtrl.h"
 #include "UI/Core/WindowSystem.h"
@@ -132,7 +133,8 @@ bool CInventoryActionController::TryMoveItem(CInventoryCtrl* targetControl, CPic
     const auto sourceStorageType = pPickedItem->GetSourceStorageType();
     const auto targetStorageType = targetControl->GetStorageType();
 
-    if (iTargetIndex != iSourceIndex)
+    if (ShouldSendInventoryMove(static_cast<int>(sourceStorageType), iSourceIndex,
+                                static_cast<int>(targetStorageType), iTargetIndex))
     {
         return SendRequestEquipmentItem(sourceStorageType, iSourceIndex, pPickItem, targetStorageType, iTargetIndex);
     }

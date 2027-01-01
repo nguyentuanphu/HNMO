@@ -27,6 +27,7 @@ const ALLOWED_PUBLIC_PORTAL_CSS = new Set([
   'account-dashboard.css',
   'account-profile-preview.css',
   'home.css',
+  'website-build-planner.css',
   'website-event-guide.css',
   'website-fonts.css',
   'website-information.css',
@@ -43,10 +44,12 @@ const ALLOWED_UI_FLAT_STYLE_FILES = new Map([
   ['rcssUnits.ts', 'RCSS-to-CSS compiler helper parsing background: declarations'],
   ['rml.ts', 'RML/RCSS runtime style compiler emitting background: none/url() declarations'],
   ['touchArt.ts', 'game-art LOOK overrides for touch HUD + light-to-alpha masks'],
+  ['seasonNineFallback.ts', 'Season 9 PNG frame, title and button pictures for windows without a layout of their own'],
   ['seasonNineLook.ts', 'Season 9 PNG sprite background/border-image rules emitted via at(...) helper'],
   ['mobileHud.ts', 'pre-texture initial paint overridden by touchArt.ts LOOK + toast/hint text readability + life/cooldown fills'],
   ['touchControls.ts', 'pre-texture initial paint overridden by touchArt.ts LOOK'],
   ['combatOverlay.ts', 'native RGB monster health bars and overhead name label'],
+  ['powerSaverOverlay.ts', 'screen dimming overlay for phone AutoPlay power saver (rule 3) with bag-full warning banner'],
   ['fieldEventWindows.ts', 'overhead Kalima gate text label and .hnmo-build-bar native progress indicator'],
   ['itemTooltipView.ts', 'native RenderTipTextList black tooltip box and item highlight line bands'],
   ['instanceEventWindows.ts', 'plain text hover tooltip (.hnmo-temple-tooltip) in Illusion Temple'],
@@ -64,8 +67,14 @@ const ALLOWED_UI_FLAT_STYLE_FILES = new Map([
   ['characterWindow.ts', 'tooltip lines data model (no flat window chrome)'],
   ['masterLevelWindow.ts', 'tooltip lines data model (no flat window chrome)'],
   ['buffStrip.ts', 'tooltip lines data model (no flat window chrome)'],
+  ['itemCompareTooltip.ts', 'tooltip lines data model (no flat window chrome)'],
   ['liveWatch.ts', 'black #000 iframe canvas backdrop for account-page live spectator view (live-watch.html)'],
-  ['contrastPresetHelper.ts', 'pure TS contrast-ratio math and palette preset tokens (no DOM/CSS styling)'],
+  ['windowLook.ts', 'owner-approved SVG frame/header, dark bevelled panel, stat boxes, and + button styling for web windows'],
+]);
+
+// Reason: Only owner-approved window look palettes may use CSS gradients outside game artwork.
+const ALLOWED_UI_GRADIENT_FILES = new Map([
+  ['windowLook.ts', 'owner-approved dark bevelled panel, EXP fill, stat-line fade, and + button gradients'],
 ]);
 
 // index.html selectors explicitly allowlisted (website/login portal, dimming overlays, plain text labels, scrollbars, helper panels).
@@ -97,12 +106,14 @@ test('game UI modules under src/ui do not introduce CSS gradients or un-allowlis
   const tsFiles = fs.readdirSync(UI_SRC_DIR).filter((f) => f.endsWith('.ts') && !f.endsWith('.d.ts')).sort();
   for (const file of tsFiles) {
     const src = fs.readFileSync(path.join(UI_SRC_DIR, file), 'utf8');
-    // Rule: no linear-gradient or radial-gradient in any web game UI module.
-    assert.equal(
-      /(?:linear|radial)-gradient\s*\(/i.test(src),
-      false,
-      `${file} uses a CSS gradient instead of game artwork`,
-    );
+    // Rule: no linear-gradient or radial-gradient in any web game UI module (unless explicitly allowlisted).
+    if (!ALLOWED_UI_GRADIENT_FILES.has(file)) {
+      assert.equal(
+        /(?:linear|radial)-gradient\s*\(/i.test(src),
+        false,
+        `${file} uses a CSS gradient instead of game artwork`,
+      );
+    }
 
     const hasFlatStyle = /(?:background(?:-color)?\s*:(?!\s*(?:none\b|transparent\b|inherit\b|url\())['"]?[^;\n}]+|border(?:-(?:width|color|style|radius))?\s*:(?!\s*(?:0\b|none\b|transparent\b))['"]?[^;\n}]+)/i.test(
       src,

@@ -140,6 +140,13 @@ public class GameContext : AsyncDisposable, IGameContext
             this.Configuration = configuration;
             this.PersistenceContextProvider = persistenceContextProvider;
             this.PlugInManager = plugInManager;
+            this.PlugInManager.PlugInConfigurationChanged += (_, e) =>
+            {
+                if (e.PlugInType == typeof(PlugIns.GameplayRules.MapRulesPlugIn))
+                {
+                    _ = DetachedTask.Run(() => PlugIns.GameplayRules.MapRulesPlugIn.ApplyToMapsAsync(this).AsTask());
+                }
+            };
             this._mapInitializer = mapInitializer;
             if (mapInitializer is MapInitializer initializer)
             {
@@ -209,10 +216,19 @@ public class GameContext : AsyncDisposable, IGameContext
     public event EventHandler? LoggedInPlayerCountChanged;
 
     /// <inheritdoc />
-    public virtual float ExperienceRate => this.Configuration.ExperienceRate * PlugIns.HostWindowRuntimeState.GetExperienceMultiplier();
+    public virtual float ExperienceRate => this.Configuration.ExperienceRate * this.GetEffectiveEventExperienceMultiplier() * PlugIns.Difficulty.DifficultyPlugIn.GetExperienceFactor(this);
 
     /// <inheritdoc />
-    public virtual float MasterExperienceRate => this.Configuration.MasterExperienceRate * PlugIns.HostWindowRuntimeState.GetExperienceMultiplier();
+    public virtual float MasterExperienceRate => this.Configuration.MasterExperienceRate * this.GetEffectiveEventExperienceMultiplier() * PlugIns.Difficulty.DifficultyPlugIn.GetExperienceFactor(this);
+
+    private float GetEffectiveEventExperienceMultiplier()
+    {
+        var hostWindowMult = PlugIns.HostWindowRuntimeState.GetExperienceMultiplier();
+        var holidayMult = HubBrain.HolidayRuntimeState.GetExperienceMultiplier();
+        var happyHourMult = PlugIns.PeriodicTasks.HappyHourPlugIn.GetExperienceMultiplier(this);
+        var effectiveHolidayMult = happyHourMult > 1.0f ? Math.Max(1.0f, holidayMult / happyHourMult) : holidayMult;
+        return Math.Max(hostWindowMult, effectiveHolidayMult);
+    }
 
     /// <inheritdoc />
     public virtual bool PvpEnabled { get; } = true;
@@ -432,6 +448,8 @@ public class GameContext : AsyncDisposable, IGameContext
             }
 
             this._mapList.Add(mapId, createdMap);
+            createdMap.MapSpeedMultiplier = PlugIns.GameplayRules.MapRulesPlugIn.GetSpeedMultiplierOfMap(this, createdMap.Definition.Number);
+            createdMap.DarkElf412RespawnDelay = PlugIns.SeasonNineEvents.SeasonNineEventsPlugIn.GetDarkElfRespawnDelay(this);
             createdMap.ObjectAdded += async args =>
             {
                 if (this.PlugInManager.GetPlugInPoint<IObjectAddedToMapPlugIn>() is { } plugInPoint)

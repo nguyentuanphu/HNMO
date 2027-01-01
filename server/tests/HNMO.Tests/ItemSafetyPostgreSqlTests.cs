@@ -274,18 +274,20 @@ internal class ItemSafetyPostgreSqlTests : PlayerPostgreSqlTestBase
         await this.AssertPiecesAsync(buyer, 2).ConfigureAwait(false);
     }
 
-    /// <summary>A drop of a player who can't be saved is refused, the item stays in the bag.</summary>
+    /// <summary>A player who can't be saved drops nothing: no item lies on the ground, and the database keeps all pieces for the next login.</summary>
     /// <returns>A task.</returns>
     [Test]
     public async Task APlayerWhoCannotBeSavedDropsNothingAsync()
     {
         var player = await this.EnterMapAsync("test2").ConfigureAwait(false);
-        var item = await this.AddPotionsAsync(player, BagSlot, Pieces).ConfigureAwait(false);
+        await this.AddPotionsAsync(player, BagSlot, Pieces).ConfigureAwait(false);
+        Assert.That(await player.SaveProgressAsync().ConfigureAwait(false), Is.True);
         player.DisableSavesForTests();
 
         await new DropItemAction().DropItemAsync(player, BagSlot, player.Position).ConfigureAwait(false);
 
-        Assert.That(player.Inventory!.GetItem(BagSlot), Is.SameAs(item));
+        Assert.That(player.CurrentMap!.GetDropsInRange(player.Position, 10).OfType<DroppedItem>(), Is.Empty);
+        await this.AssertPiecesAsync(player, Pieces).ConfigureAwait(false);
     }
 
     /// <summary>Opening one box of a stack uses up one box, the others stay in the bag and in the database.</summary>

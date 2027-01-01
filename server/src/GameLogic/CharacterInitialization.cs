@@ -48,6 +48,82 @@ public static class CharacterInitialization
         return string.IsNullOrWhiteSpace(nameRegex) || Regex.IsMatch(name, nameRegex);
     }
 
+    private sealed class RefCountedLock
+    {
+        public System.Threading.SemaphoreSlim Gate { get; } = new(1, 1);
+
+        public int RefCount { get; set; }
+    }
+
+    private sealed class AccountSlotLockLease(Guid accountId, RefCountedLock entry) : IDisposable
+    {
+        private bool _disposed;
+
+        public void Dispose()
+        {
+            if (this._disposed)
+            {
+                return;
+            }
+
+            this._disposed = true;
+            entry.Gate.Release();
+            lock (AccountSlotLocksGuard)
+            {
+                entry.RefCount--;
+                if (entry.RefCount <= 0)
+                {
+                    AccountSlotLocks.Remove(accountId);
+                }
+            }
+        }
+    }
+
+    private static readonly object AccountSlotLocksGuard = new();
+    private static readonly Dictionary<Guid, RefCountedLock> AccountSlotLocks = new();
+
+    /// <summary>
+    /// Acquires the process-wide per-account lock shared by game-server and admin-panel character creation
+    /// so both read persisted slots and allocate the next free slot without racing. Removes the lock entry
+    /// once no callers hold or wait on it.
+    /// </summary>
+    /// <param name="accountId">The account identifier.</param>
+    /// <param name="cancellationToken">Optional cancellation token.</param>
+    /// <returns>A disposable lease that releases the lock and prunes unused entries.</returns>
+    public static async ValueTask<IDisposable> AcquireAccountSlotLockAsync(Guid accountId, System.Threading.CancellationToken cancellationToken = default)
+    {
+        RefCountedLock entry;
+        lock (AccountSlotLocksGuard)
+        {
+            if (!AccountSlotLocks.TryGetValue(accountId, out entry!))
+            {
+                entry = new RefCountedLock();
+                AccountSlotLocks[accountId] = entry;
+            }
+
+            entry.RefCount++;
+        }
+
+        try
+        {
+            await entry.Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            return new AccountSlotLockLease(accountId, entry);
+        }
+        catch
+        {
+            lock (AccountSlotLocksGuard)
+            {
+                entry.RefCount--;
+                if (entry.RefCount <= 0)
+                {
+                    AccountSlotLocks.Remove(accountId);
+                }
+            }
+
+            throw;
+        }
+    }
+
     /// <summary>
     /// Gets the first character slot of the account which isn't used by a character.
     /// </summary>
@@ -55,12 +131,37 @@ public static class CharacterInitialization
     /// <param name="configuration">The game configuration, which defines the available slots.</param>
     /// <returns>The free slot; or <c>null</c>, if all slots are used.</returns>
     public static byte? GetFreeCharacterSlot(this Account account, GameConfiguration configuration)
+        => GetFreeCharacterSlot(account.Characters.Select(c => c.CharacterSlot), configuration);
+
+    /// <summary>
+    /// Gets the first free character slot in <c>[0, configuration.MaximumCharactersPerAccount)</c> not present in <paramref name="usedSlots"/>.
+    /// </summary>
+    /// <param name="usedSlots">The slots already occupied.</param>
+    /// <param name="configuration">The game configuration defining <see cref="GameConfiguration.MaximumCharactersPerAccount"/>.</param>
+    /// <returns>The lowest free slot; or <c>null</c> when every allowed slot is used.</returns>
+    public static byte? GetFreeCharacterSlot(IEnumerable<byte> usedSlots, GameConfiguration configuration)
     {
-        var usedSlots = account.Characters.Select(c => (int)c.CharacterSlot);
-        return Enumerable.Range(0, configuration.MaximumCharactersPerAccount)
-            .Except(usedSlots)
-            .Select(slot => (byte?)slot)
-            .FirstOrDefault();
+        var maxSlots = Math.Max(0, (int)configuration.MaximumCharactersPerAccount);
+        if (maxSlots <= 0)
+        {
+            return null;
+        }
+
+        var used = new HashSet<int>();
+        foreach (var slot in usedSlots)
+        {
+            used.Add(slot);
+        }
+
+        for (var slot = 0; slot < maxSlots && slot <= byte.MaxValue; slot++)
+        {
+            if (!used.Contains(slot))
+            {
+                return (byte)slot;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>

@@ -50,6 +50,9 @@ public sealed class ItemPickupHandler
     private ushort? _walkTargetId;
     private int _walksToTarget;
 
+    /// <summary>Gets or sets an optional callback invoked with the item name when a rare item (Jewel, Excellent, or Ancient) is picked up.</summary>
+    public Action<string>? RareItemPickedUp { get; set; }
+
     /// <summary>
     /// Initializes a new instance of the <see cref="ItemPickupHandler"/> class.
     /// </summary>
@@ -115,6 +118,10 @@ public sealed class ItemPickupHandler
                 {
                     this._ignoredDrops[drop.Id] = now + IgnoreDuration;
                 }
+                else if (drop is DroppedItem pickedUp && IsRareDrop(pickedUp.Item))
+                {
+                    this.RareItemPickedUp?.Invoke(pickedUp.Item.Definition?.Name ?? "Rare item");
+                }
             }
             else if (distance < nearestDistance)
             {
@@ -128,6 +135,11 @@ public sealed class ItemPickupHandler
             await this.WalkToDropAsync(nearestOutOfReach, now).ConfigureAwait(false);
         }
     }
+
+    private static bool IsRareDrop(Item item)
+        => IsJewel(item)
+           || item.ItemSetGroups.Count > 0
+           || item.ItemOptions.Any(o => o.ItemOption?.OptionType == ItemOptionTypes.Excellent);
 
     private static bool IsJewel(Item item)
     {

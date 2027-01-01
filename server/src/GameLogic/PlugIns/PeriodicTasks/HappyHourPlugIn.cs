@@ -35,6 +35,11 @@ public class HappyHourPlugIn : PeriodicTaskBasePlugIn<HappyHourConfiguration, Pe
     /// </summary>
     private static readonly ConditionalWeakTable<IGameContext, StrongBox<double>> ActiveExcellentDropBonuses = new();
 
+    /// <summary>
+    /// The EXP multipliers of the running happy hours, by game context.
+    /// </summary>
+    private static readonly ConditionalWeakTable<IGameContext, StrongBox<float>> ActiveExperienceMultipliers = new();
+
     /// <inheritdoc />
     public object CreateDefaultConfig() => HappyHourConfiguration.Default;
 
@@ -84,6 +89,14 @@ public class HappyHourPlugIn : PeriodicTaskBasePlugIn<HappyHourConfiguration, Pe
         => ActiveItemDropMultipliers.TryGetValue(gameContext, out var multiplier) ? multiplier.Value : 1.0;
 
     /// <summary>
+    /// Gets the EXP multiplier of a running happy hour of the game context (1 when none runs).
+    /// </summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <returns>The EXP multiplier.</returns>
+    public static float GetExperienceMultiplier(IGameContext gameContext)
+        => ActiveExperienceMultipliers.TryGetValue(gameContext, out var multiplier) ? multiplier.Value : 1.0f;
+
+    /// <summary>
     /// Gets the extra chance of the common excellent item drop of a running happy hour of the game context (0 when none runs).
     /// </summary>
     /// <param name="gameContext">The game context.</param>
@@ -121,7 +134,9 @@ public class HappyHourPlugIn : PeriodicTaskBasePlugIn<HappyHourConfiguration, Pe
     /// <inheritdoc/>
     protected override ValueTask OnStartedAsync(PeriodicTaskGameServerState state)
     {
-        this.GetMultiplierElement(state.Context).Value = this.Configuration?.ExperienceMultiplier ?? 1;
+        var expMult = this.Configuration?.ExperienceMultiplier ?? 1;
+        this.GetMultiplierElement(state.Context).Value = expMult;
+        ActiveExperienceMultipliers.AddOrUpdate(state.Context, new StrongBox<float>(expMult));
         ActiveItemDropMultipliers.AddOrUpdate(state.Context, new StrongBox<double>(1 + (Math.Max(0, this.Configuration?.ItemDropBonusPercent ?? 0) / 100.0)));
         ActiveExcellentDropBonuses.AddOrUpdate(state.Context, new StrongBox<double>(Math.Max(0, this.Configuration?.ExcellentDropBonusPerTenThousand ?? 0) / 10000.0));
 
@@ -129,13 +144,14 @@ public class HappyHourPlugIn : PeriodicTaskBasePlugIn<HappyHourConfiguration, Pe
     }
 
     /// <inheritdoc/>
-    protected override ValueTask OnFinishedAsync(PeriodicTaskGameServerState state)
+    protected override async ValueTask OnFinishedAsync(PeriodicTaskGameServerState state)
     {
         this.GetMultiplierElement(state.Context).Value = 1;
+        ActiveExperienceMultipliers.Remove(state.Context);
         ActiveItemDropMultipliers.Remove(state.Context);
         ActiveExcellentDropBonuses.Remove(state.Context);
 
-        return ValueTask.CompletedTask;
+        await state.Context.ForEachPlayerAsync(this.TrySendEndMessageAsync).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -174,6 +190,35 @@ public class HappyHourPlugIn : PeriodicTaskBasePlugIn<HappyHourConfiguration, Pe
         catch (Exception ex)
         {
             player.Logger.LogDebug(ex, "Unexpected error sending start message.");
+        }
+    }
+
+    /// <summary>
+    /// Send a golden message to player's client when Happy Hour ends.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    protected async Task TrySendEndMessageAsync(Player player)
+    {
+        var configuration = this.Configuration;
+
+        if (configuration is null)
+        {
+            return;
+        }
+
+        if (!this.IsPlayerOnMap(player))
+        {
+            return;
+        }
+
+        try
+        {
+            var message = configuration.EndMessage.GetTranslation(player.Culture) is { Length: > 0 } translation ? translation : player.GetLocalizedMessage(nameof(PlayerMessage.HappyHourEventHasBeenEnded));
+            await player.InvokeViewPlugInAsync<IShowMessagePlugIn>(p => p.ShowMessageAsync(message, Interfaces.MessageType.GoldenCenter)).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            player.Logger.LogDebug(ex, "Unexpected error sending end message.");
         }
     }
 }

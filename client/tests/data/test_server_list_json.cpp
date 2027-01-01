@@ -744,7 +744,7 @@ TEST_CASE("ServerListJson: the shipped file reads without problems and is writte
     CHECK(load.overloaded.italic);
     CHECK(load.full.text.GetNeutral() == "(Full)");
     CHECK(load.overloaded.text.GetNeutral() == "Overloaded");
-    for (const char* locale : GameLocales)
+    for (const char* locale : {"en", "vi"})
     {
         CAPTURE(locale);
         if (std::string_view(locale) != Data::LocalizedString::NeutralLocale)

@@ -121,6 +121,17 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
         try
         {
             var now = DateTime.UtcNow;
+            if (Path.GetDirectoryName(DeveloperHub.StateFile) is { Length: > 0 } saveDir)
+            {
+                var realmKey = HnmoSeasonInstance.Current;
+                if (!string.Equals(realmKey, "shared", StringComparison.OrdinalIgnoreCase))
+                {
+                    await HNMO.GameLogic.CustomModules.CustomModulesPackStore.SharedDefault
+                        .InitializeForSeasonAsync(saveDir, realmKey, realmKey)
+                        .ConfigureAwait(false);
+                }
+            }
+
             if (DeveloperHub.IsRequestCheckDue(now))
             {
                 await this.FetchLicenceAsync().ConfigureAwait(false);

@@ -327,6 +327,29 @@ public class HostWindowRealmSwitchEndpointTests
         }
     }
 
+    /// <summary>HostWindowSupport.Evaluate defers multi-season gating to admission so unlinked+ON is allowed and linked+OFF returns severalSeasonsDisabled.</summary>
+    [Test]
+    public void Evaluate_RespectsSeveralSeasonsSwitchViaAdmission()
+    {
+        var current = new HostSettings { SeasonSixEnabled = true, SeasonNineEnabled = false };
+        var proposed = new HostSettings { SeasonSixEnabled = true, SeasonNineEnabled = true };
+
+        var allowAdmission = new StubAdmission(new SeasonAdmissionDecision(true, "allowed", "All 4 seasons are unlocked.", "Đã mở khóa 4 season."));
+        var allowedDecision = HostWindowSupport.Evaluate(current, proposed, allowAdmission, new HashSet<string>(), seasonNineDataAvailable: true, isHubLinked: false, currentlyBoundPorts: null, checkPorts: false);
+        Assert.That(allowedDecision.Allowed, Is.True);
+
+        var denyAdmission = new StubAdmission(new SeasonAdmissionDecision(
+            false,
+            SeasonAdmissionRules.SeveralSeasonsDisabledErrorKey,
+            SeasonAdmissionRules.SeveralSeasonsDisabledMessageEn,
+            SeasonAdmissionRules.SeveralSeasonsDisabledMessageVi));
+        var deniedDecision = HostWindowSupport.Evaluate(current, proposed, denyAdmission, new HashSet<string>(), seasonNineDataAvailable: true, isHubLinked: true, currentlyBoundPorts: null, checkPorts: false);
+        Assert.That(deniedDecision.Allowed, Is.False);
+        Assert.That(deniedDecision.ReasonKey, Is.EqualTo(SeasonAdmissionRules.SeveralSeasonsDisabledErrorKey));
+        Assert.That(deniedDecision.ReasonEn, Is.EqualTo(SeasonAdmissionRules.SeveralSeasonsDisabledMessageEn));
+        Assert.That(deniedDecision.ReasonVi, Is.EqualTo(SeasonAdmissionRules.SeveralSeasonsDisabledMessageVi));
+    }
+
     /// <summary>Classic 0.97d runs alone: with Classic on, Season 6.3 can be switched off from the host window.</summary>
     [Test]
     public async Task RealmSwitch_ClassicStandalone_AllowsTurningSeasonSixOffAsync()
@@ -445,6 +468,32 @@ public class HostWindowRealmSwitchEndpointTests
         }
     }
 
+    [Test]
+    public void Evaluate_AllowsUnlinkedWithSeveralSeasonsOn_WhenCheckPortsIsTrue()
+    {
+        var current = new HostSettings { SeasonSixEnabled = true, ClassicEnabled = false };
+        var proposed = new HostSettings { SeasonSixEnabled = true, ClassicEnabled = true };
+        var allowedDecision = new SeasonAdmissionDecision(
+            true,
+            "ok",
+            "ok",
+            "ok",
+            LinkStatus: new HostHubLinkStatus(false, null, null, [], null, "Not linked"));
+
+        var result = HostWindowSupport.Evaluate(
+            current,
+            proposed,
+            new StubAdmission(allowedDecision),
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "s6" },
+            seasonNineDataAvailable: true,
+            isHubLinked: false,
+            currentlyBoundPorts: null,
+            checkPorts: true);
+
+        Assert.That(result.Allowed, Is.True);
+        Assert.That(result.StatusCode, Is.EqualTo(200));
+    }
+
     private static async Task WithSettingsAsync(HostSettings initial, Func<string, string, Task> body)
     {
         var root = Path.Combine(Path.GetTempPath(), "hnmo-realm-apply-" + Guid.NewGuid().ToString("N"));
@@ -468,6 +517,13 @@ public class HostWindowRealmSwitchEndpointTests
             {
             }
         }
+    }
+
+    private sealed class StubAdmission(SeasonAdmissionDecision decision) : ISeasonAdmissionService
+    {
+        public HostHubLinkStatus GetLinkStatus() => decision.LinkStatus ?? new HostHubLinkStatus(false, null, null, [], null, "Not linked");
+        public SeasonAdmissionDecision EvaluateSave(HostSettings proposed, HostSettings? current, IReadOnlySet<string>? runningRealms = null, HostHubLinkStatus? overrideLinkStatus = null) => decision;
+        public SeasonAdmissionDecision EvaluateStart(HostSettings settings, string? targetSeason = null, IReadOnlySet<string>? runningRealms = null, HostHubLinkStatus? overrideLinkStatus = null) => decision;
     }
 
     private sealed class FixedJsonHandler(Func<string> body) : HttpMessageHandler

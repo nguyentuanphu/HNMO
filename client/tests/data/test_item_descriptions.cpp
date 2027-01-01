@@ -5,6 +5,7 @@
 #include "ClientDataScope.h"
 #include "ItemStatProfilesScope.h"
 
+#include "Core/Platform/ProcessLocale.h"
 #include "Data/DataHandler/ItemData/ItemDataHandler.h"
 #include "Data/GameData/ItemData/ItemDataValidation.h"
 #include "Data/GameData/ItemData/ItemDatabase.h"
@@ -15,6 +16,7 @@
 #include "Engine/Object/ZzzInventory.h"
 
 #include <algorithm>
+#include <clocale>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -308,23 +310,25 @@ TEST_CASE("A line an item adds to its tooltip layout warns about a language the 
 
 TEST_CASE("A description is in the UI's language also when the item names stay English [data][items]")
 {
+    const std::string previousProcessLocale = std::setlocale(LC_ALL, nullptr);
+    Core::Platform::ApplyProcessLocale();
     ItemDefinition jewel = MakeJewel();
     ItemDescriptionLine line = Line("It is used to increase your item level up to 6");
-    line.text.Set("de", "Wird verwendet, um das Gegenstandslevel auf bis zu 6 zu erhöhen");
+    line.text.Set("vi", "Dùng để nâng cấp vật phẩm lên tối đa cấp 6");
     jewel.description = {line};
 
     // Once a test has loaded the item data, switching the UI language refills ItemAttribute, so the switch needs an
     // item table of its own.
     ClientDataScope client(ShippedClientDirectory);
 
-    // "Translate item names" off: the item names are English, the UI German. The option keeps the names English
+    // "Translate item names" off: the item names are English, the UI Vietnamese. The option keeps the names English
     // also when the loaded item data follows the language switch.
     const bool translateItemNames = g_ItemDataHandler.GetTranslateItemNames();
     const std::string itemNameLocale = g_ItemDatabase.GetDisplayLocale();
     const std::string uiLocale = I18N::GetCurrentLocale();
     g_ItemDataHandler.SetTranslateItemNames(false);
     g_ItemDatabase.SetDisplayLocale("en");
-    I18N::SetLocale("de");
+    I18N::SetLocale("vi");
     const std::string namesLocale = g_ItemDatabase.GetDisplayLocale();
     const std::vector<std::wstring> rows = WriteRows(jewel);
     I18N::SetLocale(uiLocale.c_str());
@@ -333,7 +337,8 @@ TEST_CASE("A description is in the UI's language also when the item names stay E
 
     CHECK(namesLocale == "en");
     REQUIRE_FALSE(rows.empty());
-    CHECK(rows[0].starts_with(L"Wird verwendet"));
+    CHECK(rows[0].starts_with(L"Dùng để nâng cấp"));
+    std::setlocale(LC_ALL, previousProcessLocale.c_str());
 }
 
 TEST_CASE("A level value is in the UI's language also when the item names stay English [data][items]")
@@ -343,11 +348,11 @@ TEST_CASE("A level value is in the UI's language also when the item names stay E
     stat.name = "stat";
     ItemLevelValue energy;
     energy.text.Set("en", "ENG");
-    energy.text.Set("de", "ENE");
+    energy.text.Set("vi", "NL");
     stat.values = {energy};
     fruit.levelValues = {stat};
     ItemDescriptionLine line = Line("{stat} +1");
-    line.text.Set("de", "{stat} +1");
+    line.text.Set("vi", "{stat} +1");
     fruit.description = {line};
 
     // Once a test has loaded the item data, switching the UI language refills ItemAttribute, so the switch needs an
@@ -356,11 +361,11 @@ TEST_CASE("A level value is in the UI's language also when the item names stay E
     const std::string itemNameLocale = g_ItemDatabase.GetDisplayLocale();
     const std::string uiLocale = I18N::GetCurrentLocale();
     g_ItemDatabase.SetDisplayLocale("en");
-    I18N::SetLocale("de");
+    I18N::SetLocale("vi");
     const std::vector<std::wstring> rows = WriteRows(fruit);
     I18N::SetLocale(uiLocale.c_str());
     g_ItemDatabase.SetDisplayLocale(itemNameLocale);
 
     REQUIRE(rows.size() == 1);
-    CHECK(rows[0] == L"ENE +1");
+    CHECK(rows[0] == L"NL +1");
 }

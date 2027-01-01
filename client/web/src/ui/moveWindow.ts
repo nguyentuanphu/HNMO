@@ -14,6 +14,7 @@ interface MoveModel extends RmlModel {
 }
 
 const MOVE_FIX_CSS = `
+#panel:not(.s9-frame) { margin-top: 0 !important; }
 #panel:not(.s9-frame) #list_box { overflow-y: auto !important; overflow-x: hidden !important; bottom: 34px !important; }
 #panel:not(.s9-frame) #close_bar { height: 24px !important; bottom: 4px !important; display: flex !important; align-items: center !important; justify-content: center !important; }
 /* In the middle of its bar: the theme's label is 2000px wide with a margin to match, which here pushed it out of the window. */
@@ -22,8 +23,8 @@ const MOVE_FIX_CSS = `
 #panel #head .col { width: var(--fit-w, auto); overflow: hidden; }
 #panel:not(.s9-frame) #head .col { text-align: center; }
 #panel #head .col .text-fit { display: block; width: 100%; white-space: nowrap; }
-#panel:not(.s9-frame) #head .col-strife { left: 4% !important; --fit-w: 68px; font-size: 0.78em; }
-#panel:not(.s9-frame) #head .col-map { left: 37% !important; --fit-w: 44px; }
+#panel:not(.s9-frame) #head .col-strife { left: 4px !important; transform: none !important; text-align: left !important; --fit-w: 56px; font-size: 0.78em; }
+#panel:not(.s9-frame) #head .col-map { left: 40% !important; --fit-w: 44px; }
 #panel:not(.s9-frame) #head .col-level { left: 61% !important; --fit-w: 46px; }
 #panel:not(.s9-frame) #head .col-zen { left: 85% !important; --fit-w: 40px; }
 #panel.s9-frame #head .col-strife { --fit-w: 44px; }
@@ -117,9 +118,14 @@ export class MoveWindow {
     this.doc.update();
   }
 
+  private lastWarpAt = 0;
+
   private choose(index: number): void {
+    const now = Date.now();
+    if (now - this.lastWarpAt < 500) return;
     const warp = this.warps.find((w) => w.index === index);
     if (!warp || !canWarp(warp, this.actions.check())) return;
+    this.lastWarpAt = now;
     this.actions.warp(warp);
     this.close();
   }

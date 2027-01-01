@@ -56,6 +56,168 @@ public class HostSettingsPageTests
         Assert.That(fakeRestart.Requested, Is.True);
     }
 
+    /// <summary>Verifies the restart-needed bar only appears after saving a setting that actually requires a restart.</summary>
+    [Test]
+    public void RestartBannerOnlyAppearsWhenRestartRequiringSettingChanges()
+    {
+        using var ctx = new BunitContext();
+        var fakeService = new FakeHostSettingsService();
+        ctx.Services.AddSingleton<IHostSettingsService>(fakeService);
+        ctx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+        ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(HostRequest(forwarded: false));
+
+        var cut = ctx.Render<HostSettingsPage>();
+        var note = HNMO.Web.AdminPanel.Properties.Resources.HostSettingsRestartNote;
+
+        // 1. Not shown on initial load.
+        Assert.That(cut.FindAll("div.alert.alert-warning").Any(a => a.TextContent.Contains(note, System.StringComparison.Ordinal)), Is.False);
+
+        // 2. Saving without any restart-requiring change keeps it hidden.
+        cut.Find("#save-host-settings-btn").Click();
+        Assert.That(cut.FindAll("div.alert.alert-warning").Any(a => a.TextContent.Contains(note, System.StringComparison.Ordinal)), Is.False);
+
+        // 3. Changing WebPort and saving shows the restart-needed bar.
+        cut.Find("#web-port").Change("8088");
+        cut.Find("#save-host-settings-btn").Click();
+        Assert.That(cut.FindAll("div.alert.alert-warning").Any(a => a.TextContent.Contains(note, System.StringComparison.Ordinal)), Is.True);
+
+        // 4. Reloading the page keeps the restart-needed bar visible until the server restarts.
+        var reloaded = ctx.Render<HostSettingsPage>();
+        Assert.That(reloaded.FindAll("div.alert.alert-warning").Any(a => a.TextContent.Contains(note, System.StringComparison.Ordinal)), Is.True);
+    }
+
+    /// <summary>Changing a startup-only setting before HostSettingsPage is first opened still shows the restart banner.</summary>
+    [Test]
+    public async Task RestartBannerShowsWhenStartupSettingChangedBeforePageFirstOpenedAsync()
+    {
+        var tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hnmo-hs-baseline-{System.Guid.NewGuid():N}");
+        // With a "save" folder beside the program folder nothing outside of tempDir is read or written.
+        var programDir = System.IO.Path.Combine(tempDir, "server");
+        System.IO.Directory.CreateDirectory(programDir);
+        System.IO.Directory.CreateDirectory(System.IO.Path.Combine(tempDir, "save"));
+
+        // Another test may have named a settings file; this one needs its own.
+        var previousFile = System.Environment.GetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName);
+        try
+        {
+            System.Environment.SetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName, null);
+            var service = new HostSettingsService(programDir);
+            var updated = service.Load();
+            updated.WebPort = 18080;
+            await service.SaveAsync(updated, null);
+
+            using var ctx = new BunitContext();
+            ctx.Services.AddSingleton<IHostSettingsService>(service);
+            ctx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+            ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(HostRequest(forwarded: false));
+
+            var cut = ctx.Render<HostSettingsPage>();
+            var note = HNMO.Web.AdminPanel.Properties.Resources.HostSettingsRestartNote;
+            Assert.That(cut.FindAll("div.alert.alert-warning").Any(a => a.TextContent.Contains(note, System.StringComparison.Ordinal)), Is.True);
+        }
+        finally
+        {
+            System.Environment.SetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName, previousFile);
+            if (System.IO.Directory.Exists(tempDir))
+            {
+                System.IO.Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>Every public property of HostSettings must be classified as either startup-only or live-reloaded.</summary>
+    [Test]
+    public void EveryHostSettingsPropertyIsClassifiedForRestartBanner()
+    {
+        var allProps = typeof(HostSettings)
+            .GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
+            .Select(p => p.Name)
+            .ToArray();
+
+        var overlap = HostSettingsRestartRules.StartupOnlyFields.Intersect(HostSettingsRestartRules.LiveFields).ToArray();
+        var unclassified = allProps.Where(name => !HostSettingsRestartRules.StartupOnlyFields.Contains(name) && !HostSettingsRestartRules.LiveFields.Contains(name)).ToArray();
+
+        Assert.That(overlap, Is.Empty, "Properties cannot be both startup-only and live.");
+        Assert.That(unclassified, Is.Empty, "Every HostSettings property must be classified in HostSettingsRestartRules.");
+    }
+
+    /// <summary>Changing startup-only path settings shows the restart-needed banner.</summary>
+    /// <param name="inputId">The input selector.</param>
+    [TestCase("#data-path")]
+    [TestCase("#vendor-path")]
+    [TestCase("#web-root")]
+    public void RestartBannerAppearsWhenStartupPathsChange(string inputId)
+    {
+        using var ctx = new BunitContext();
+        ctx.Services.AddSingleton<IHostSettingsService>(new FakeHostSettingsService());
+        ctx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+        ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(HostRequest(forwarded: false));
+
+        var cut = ctx.Render<HostSettingsPage>();
+        var note = HNMO.Web.AdminPanel.Properties.Resources.HostSettingsRestartNote;
+
+        cut.Find(inputId).Change("custom-folder");
+        cut.Find("#save-host-settings-btn").Click();
+        Assert.That(cut.FindAll("div.alert.alert-warning").Any(a => a.TextContent.Contains(note, System.StringComparison.Ordinal)), Is.True);
+    }
+
+    /// <summary>Changing startup-only web URLs or launcher switch shows the restart-needed banner.</summary>
+    /// <param name="changeLauncher">Whether to toggle launcher enabled instead of web URLs.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void RestartBannerAppearsWhenWebUrlsOrLauncherChange(bool changeLauncher)
+    {
+        using var ctx = new BunitContext();
+        ctx.Services.AddSingleton<IHostSettingsService>(new FakeHostSettingsService());
+        ctx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+        ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(HostRequest(forwarded: false));
+
+        var cut = ctx.Render<HostSettingsPage>();
+        var note = HNMO.Web.AdminPanel.Properties.Resources.HostSettingsRestartNote;
+
+        if (changeLauncher)
+        {
+            cut.Find("#launcher-enabled").Change(true);
+        }
+        else
+        {
+            cut.Find("#web-urls").Change("http://0.0.0.0:18080");
+        }
+
+        cut.Find("#save-host-settings-btn").Click();
+        Assert.That(cut.FindAll("div.alert.alert-warning").Any(a => a.TextContent.Contains(note, System.StringComparison.Ordinal)), Is.True);
+    }
+
+    /// <summary>Changing relay or connection idle timeout settings shows the restart-needed banner.</summary>
+    /// <param name="inputId">The input selector.</param>
+    /// <param name="value">The new value.</param>
+    [TestCase("#relay-hosts", "127.0.0.1, localhost, 10.0.0.5")]
+    [TestCase("#relay-loopback", false)]
+    [TestCase("#relay-connect-timeout", "25")]
+    [TestCase("#connection-idle-timeout", "180")]
+    public void RestartBannerAppearsWhenRelayOrConnectionTimeoutsChange(string inputId, object value)
+    {
+        using var ctx = new BunitContext();
+        ctx.Services.AddSingleton<IHostSettingsService>(new FakeHostSettingsService());
+        ctx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+        ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(HostRequest(forwarded: false));
+
+        var cut = ctx.Render<HostSettingsPage>();
+        var note = HNMO.Web.AdminPanel.Properties.Resources.HostSettingsRestartNote;
+
+        if (value is bool b)
+        {
+            cut.Find(inputId).Change(b);
+        }
+        else
+        {
+            cut.Find(inputId).Change(value.ToString()!);
+        }
+
+        cut.Find("#save-host-settings-btn").Click();
+        Assert.That(cut.FindAll("div.alert.alert-warning").Any(a => a.TextContent.Contains(note, System.StringComparison.Ordinal)), Is.True);
+    }
+
     /// <summary>The host is told when an own PostgreSQL can't prepare transactions, and only then.</summary>
     /// <param name="isOff">Whether it can't.</param>
     [TestCase(false)]

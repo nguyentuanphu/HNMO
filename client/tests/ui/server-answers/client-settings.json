@@ -1,7 +1,9 @@
 {
   "v": 2,
   "season": "s6",
+  "realm": "s6",
   "isClassic": false,
+  "isArena": false,
   "minimap": false,
   "cashShop": true,
   "payments": false,
@@ -10,6 +12,8 @@
   "sdShield": true,
   "gens": true,
   "sockets": true,
+  "eventsTableReminders": false,
+  "inspectEquipment": false,
   "windowsOff": [
     "vip",
     "arena"

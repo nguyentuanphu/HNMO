@@ -22,6 +22,8 @@
 #include <unordered_map>
 #include <unordered_set>
 #include "Engine/Object/ZzzCharacter.h"
+#include "Data/GameConfig/GameConfig.h"
+#include "Render/Effects/ClassicPlus15Effect.h"
 #include "Render/Look/CustomVisualsClient.h"
 #include "Render/Terrain/ZzzLodTerrain.h"
 #include "World/MapInfra/MapOverrideClient.h"
@@ -7537,6 +7539,34 @@ void RenderPartObjectEffect(const OBJECT* o, int Type, const vec3_t Light, float
     if (renderLevel < 4)
     {
         Level = std::min<int>(Level, renderLevel * 2 + 5);
+    }
+
+    if (GameConfig::GetInstance().GetClassicPlus15Effect() &&
+        Type >= MODEL_ITEM && Type < MODEL_ITEM + MAX_ITEM &&
+        ItemLevel >= Render::Effects::kPlus15RequiredUpgradeLevel)
+    {
+        const int rel = Type - MODEL_ITEM;
+        const int itemGroup = rel / MAX_ITEM_INDEX;
+        const auto slotCat = (itemGroup >= 7 && itemGroup <= 11)
+            ? Render::Effects::ClassicPlus15SlotCategory::Armor
+            : ((itemGroup >= 0 && itemGroup <= 6)
+                ? Render::Effects::ClassicPlus15SlotCategory::Weapon
+                : (itemGroup == 12 ? Render::Effects::ClassicPlus15SlotCategory::Wings
+                                   : Render::Effects::ClassicPlus15SlotCategory::Other));
+        const bool isClassic =
+            GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm() ==
+                GameLogic::SeasonNine::RealmKey::Classic ||
+            GameLogic::SeasonNine::SeasonNineClientState::Instance().IsClassicRealm();
+        const bool weakGpu = GameConfig::GetInstance().GetOfficeCompatMode() || renderLevel <= 1;
+        Render::Effects::ClassicPlus15TransparentEffectConfig p15Cfg;
+        p15Cfg.enabled = true;
+        const auto eval = Render::Effects::EvaluateClassicPlus15Pass(
+            p15Cfg, slotCat, ItemLevel, isClassic, weakGpu);
+        if (eval.mode == Render::Effects::Plus15RenderMode::ChromeAlphaTwoPass)
+        {
+            const auto chrome = Render::Effects::ComputeClassicPlus15ChromeAlpha(0.5f, p15Cfg);
+            Alpha *= chrome.alpha;
+        }
     }
 
     if (DrawsShadow(o))

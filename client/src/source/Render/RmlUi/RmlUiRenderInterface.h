@@ -1,6 +1,7 @@
 #pragma once
 
 #include "stdafx.h"
+#include <RmlUi/Core/FileInterface.h>
 #include <RmlUi_Renderer_SDL_GPU.h>
 #include <functional>
 #include <unordered_map>
@@ -19,6 +20,10 @@ public:
 
     Rml::TextureHandle LoadTexture(Rml::Vector2i& texture_dimensions, const Rml::String& source) override;
     void ReleaseTexture(Rml::TextureHandle texture_handle) override;
+
+    // True when `source`/`normalized` should decode through SDL_image instead of CGlobalBitmap's OZJ/OZT/OZP path.
+    static bool ShouldUseSdlPngLoader(const Rml::String& source, const Rml::String& normalized,
+                                      Rml::FileInterface* fileInterface = nullptr);
 
     // Texture sources the game draws itself (RmlUiRuntimeHooks::resolveTexture).
     using TextureSourceResolver = std::function<bool(const Rml::String& source, void*& texture, int& width, int& height)>;

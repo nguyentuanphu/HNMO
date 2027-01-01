@@ -99,7 +99,7 @@ else
             </EventCard>
         }
 
-        @if (this.Shows(this._blossom, GamePictureKind.Item, 14, 90))
+        @if (!EventScheduleBook.HideSeasonSixOnlyExchanges && this.Shows(this._blossom, GamePictureKind.Item, 14, 90))
         {
             <EventCard Id="s6-blossom" InitiallyExpanded="false" Title="@L("Cherry Blossom Exchange", "Đổi Hoa Đào")" About="@L("Players trade collected branches for rewards, at the NPC or with /blossom.", "Người chơi đổi cành đào lấy quà, tại NPC hoặc bằng /blossom.")"
                        @bind-IsOn="this._blossom.IsOn" Summary="@this.ExchangeSummary(this._configuration.CherryBlossomNpcNumber, this._configuration.CherryBlossomItemGroup, this._configuration.CherryBlossomItemNumber, this._configuration.CherryBlossomTiers, "/blossom")">
@@ -108,13 +108,19 @@ else
                     <div class="event-fields">
                         <div class="event-fields__wide"><LookupNumberField Kind="GamePictureKind.Npc" Label="@L("At this NPC", "Tại NPC này")" PictureSize="64" Number="this._configuration.CherryBlossomNpcNumber" NumberChanged="number => this._configuration.CherryBlossomNpcNumber = (short)number" /></div>
                         <div class="event-fields__wide"><LookupNumberField Kind="GamePictureKind.Item" Label="@L("Players bring", "Người chơi mang đến")" PictureSize="64" @bind-Group="this._configuration.CherryBlossomItemGroup" Number="this._configuration.CherryBlossomItemNumber" NumberChanged="number => this._configuration.CherryBlossomItemNumber = (short)number" /></div>
+                        @if (!EventScheduleBook.HideExtraPrizes)
+                        {
+                            <div class="event-fields__all">
+                                <ExtraPrizeField Id="s6-blossom-extra-prize" Prize="this._configuration.CherryBlossomExtraPrize" HasWinnerChoice="false" FixedRecipient="ExtraPrizeFixedRecipient.AllFinishers" Game="this._game" Changed="this.StateHasChanged" />
+                            </div>
+                        }
                     </div>
                     @this.Tiers(this._configuration.CherryBlossomTiers)
                 </ChildContent>
             </EventCard>
         }
 
-        @if (this.Shows(this._luckyCoin, GamePictureKind.Item, 14, 100))
+        @if (!EventScheduleBook.HideSeasonSixOnlyExchanges && this.Shows(this._luckyCoin, GamePictureKind.Item, 14, 100))
         {
             <EventCard Id="s6-luckycoin" InitiallyExpanded="false" Title="@L("Lucky Coin Exchange", "Đổi Xu May Mắn")" About="@L("Players trade Lucky Coins for rewards, at the NPC or with /luckycoin.", "Người chơi đổi Xu May Mắn lấy quà, tại NPC hoặc bằng /luckycoin.")"
                        @bind-IsOn="this._luckyCoin.IsOn" Summary="@this.ExchangeSummary(this._configuration.LuckyCoinNpcNumber, this._configuration.LuckyCoinItemGroup, this._configuration.LuckyCoinItemNumber, this._configuration.LuckyCoinTiers, "/luckycoin")">
@@ -124,6 +130,12 @@ else
                         <div class="event-fields__wide"><LookupNumberField Kind="GamePictureKind.Npc" Label="@L("At this NPC", "Tại NPC này")" PictureSize="64" Number="this._configuration.LuckyCoinNpcNumber" NumberChanged="number => this._configuration.LuckyCoinNpcNumber = (short)number" /></div>
                         <div class="event-fields__wide"><LookupNumberField Kind="GamePictureKind.Item" Label="@L("Players bring", "Người chơi mang đến")" PictureSize="64" @bind-Group="this._configuration.LuckyCoinItemGroup" Number="this._configuration.LuckyCoinItemNumber" NumberChanged="number => this._configuration.LuckyCoinItemNumber = (short)number" /></div>
                         <AmountField Id="s6-luckycoin-drop" TValue="double" Label="@L("Lucky Coin from a golden monster", "Xu May Mắn từ quái vàng")" Hint="@L("How many of 100 killed golden monsters drop a coin. 0: none.", "Trong 100 quái vàng bị hạ có bao nhiêu con rơi xu. 0: không rơi.")" Unit="%" Step="any" Min="0d" Max="100d" Value="@(this._configuration.LuckyCoinDropRatePer10k / 100d)" ValueChanged="percent => this._configuration.LuckyCoinDropRatePer10k = (int)Math.Round(percent * 100)" />
+                        @if (!EventScheduleBook.HideExtraPrizes)
+                        {
+                            <div class="event-fields__all">
+                                <ExtraPrizeField Id="s6-luckycoin-extra-prize" Prize="this._configuration.LuckyCoinExtraPrize" HasWinnerChoice="false" FixedRecipient="ExtraPrizeFixedRecipient.AllFinishers" Game="this._game" Changed="this.StateHasChanged" />
+                            </div>
+                        }
                     </div>
                     @this.Tiers(this._configuration.LuckyCoinTiers)
                 </ChildContent>
@@ -149,6 +161,12 @@ else
                             <label class="form-label" for="s6-xmas-last" title="@L("For example 01-06; it can lie in the next year. Empty: all year.", "Ví dụ 01-06; có thể sang năm sau. Để trống: quanh năm.")">@L("Last day (month-day)", "Ngày cuối (tháng-ngày)")</label>
                             <input id="s6-xmas-last" type="text" class="form-control form-control-sm" maxlength="5" @bind="this._configuration.XMasLastDay" />
                         </div>
+                        @if (!EventScheduleBook.HideExtraPrizes && !HNMO.GameLogic.PlugIns.ClassicRules.Active)
+                        {
+                            <div class="event-fields__all">
+                                <ExtraPrizeField Id="s6-xmas-extra-prize" Prize="this._configuration.XMasExtraPrize" HasWinnerChoice="false" FixedRecipient="ExtraPrizeFixedRecipient.AllFinishers" Game="this._game" Changed="this.StateHasChanged" />
+                            </div>
+                        }
                     </div>
                 </ChildContent>
             </EventCard>
@@ -163,6 +181,12 @@ else
                     <div class="event-fields">
                         <AmountField Label="@L("How rare finds are", "Độ hiếm khi đào")" Hint="@L("1,000,000 is normal. Twice as much makes every find half as likely.", "1.000.000 là bình thường. Gấp đôi thì cơ hội trúng còn một nửa.")" Min="1000" Max="10_000_000" @bind-Value="this._configuration.MiningChanceDenominator" />
                         <AmountField Label="@L("Pick can be repaired to", "Sửa cuốc tối đa đến")" Unit="@L("durability", "độ bền")" Min="1" Max="255" @bind-Value="this._configuration.MiningRepairMaxDurability" />
+                        @if (!EventScheduleBook.HideExtraPrizes && !HNMO.GameLogic.PlugIns.ClassicRules.Active)
+                        {
+                            <div class="event-fields__all">
+                                <ExtraPrizeField Id="s6-mining-extra-prize" Prize="this._configuration.MiningExtraPrize" HasWinnerChoice="false" FixedRecipient="ExtraPrizeFixedRecipient.AllFinishers" Game="this._game" Changed="this.StateHasChanged" />
+                            </div>
+                        }
                     </div>
                 </ChildContent>
             </EventCard>
@@ -179,6 +203,12 @@ else
                         <AmountField Label="@L("Pieces for one deck", "Số mảnh cho một bộ bài")" Min="1" Max="255" @bind-Value="this._configuration.MuRummyRequiredPieces" />
                         <AmountField Label="@L("Small prize from", "Giải nhỏ từ")" Unit="@L("points", "điểm")" Min="10" Max="1000" @bind-Value="this._configuration.MuRummyRewardScoreFirst" />
                         <AmountField Label="@L("Big prize from", "Giải lớn từ")" Unit="@L("points", "điểm")" Min="20" Max="2000" @bind-Value="this._configuration.MuRummyRewardScoreSecond" />
+                        @if (!EventScheduleBook.HideExtraPrizes && !HNMO.GameLogic.PlugIns.ClassicRules.Active)
+                        {
+                            <div class="event-fields__all">
+                                <ExtraPrizeField Id="s6-rummy-extra-prize" Prize="this._configuration.MuRummyExtraPrize" HasWinnerChoice="false" FixedRecipient="ExtraPrizeFixedRecipient.Winner" Game="this._game" Changed="this.StateHasChanged" />
+                            </div>
+                        }
                     </div>
                 </ChildContent>
             </EventCard>
@@ -207,7 +237,7 @@ else
                     <table class="table table-sm table-striped mb-0 stack-table">
                         <thead>
                             <tr>
-                                <th>@L("Time (Sydney)", "Giờ (Sydney)")</th>
+                                <th>@L("Server time", "Giờ server")</th>
                                 <th>@L("Winner", "Nhà Vô Địch")</th>
                                 <th>@L("Kills", "Hạ Gục")</th>
                                 <th>@L("Reward", "Phần Thưởng")</th>
@@ -217,7 +247,7 @@ else
                             @foreach (var win in this._state.LmsHistory.Take(20))
                             {
                                 <tr>
-                                    <td data-label="@L("Time (Sydney)", "Giờ (Sydney)")">@win.CompletedAtSydney</td>
+                                    <td data-label="@L("Server time", "Giờ server")">@win.CompletedAtSydney</td>
                                     <td data-label="@L("Winner", "Nhà Vô Địch")">@win.CharacterName (@win.LoginName)</td>
                                     <td data-label="@L("Kills", "Hạ Gục")">@win.Kills</td>
                                     <td data-label="@L("Reward", "Phần Thưởng")">@win.RewardSummary</td>

@@ -246,3 +246,19 @@ TEST_CASE("HDV-08 Office PC / Integrated GPU Compatibility preset disables heavy
     CHECK(Render::Look::DetectIntegratedOrOfficeGpu("Some Generic Adapter", 512));
     CHECK_FALSE(Render::Look::DetectIntegratedOrOfficeGpu("Discrete Shader Adapter 8GB", 8192));
 }
+
+TEST_CASE("HDV-09 DetectVisualProfile identifies Classic, Enhanced, HD, or Custom [render][hd-visuals]")
+{
+    CHECK(Render::Look::DetectVisualProfile(false, 4, 0, false, false, false, false) ==
+          Render::Look::VisualProfileId::Classic);
+    CHECK(Render::Look::DetectVisualProfile(true, 8, 2, true, true, true, true) ==
+          Render::Look::VisualProfileId::Enhanced);
+    CHECK(Render::Look::DetectVisualProfile(true, 16, 4, true, true, true, true) ==
+          Render::Look::VisualProfileId::HD);
+
+    // Mixed user tweaks must resolve to nullopt (Custom / Tu chinh).
+    CHECK_FALSE(Render::Look::DetectVisualProfile(true, 8, 4, true, true, true, true).has_value());
+    CHECK_FALSE(Render::Look::DetectVisualProfile(true, 16, 0, true, true, true, true).has_value());
+    CHECK_FALSE(Render::Look::DetectVisualProfile(false, 8, 0, false, false, false, false).has_value());
+    CHECK_FALSE(Render::Look::DetectVisualProfile(true, 16, 4, false, true, true, true).has_value());
+}

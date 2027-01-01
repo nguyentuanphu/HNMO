@@ -332,7 +332,7 @@ export class AudioSystem {
   unlock(): void {
     const context = this.context;
     this.unlocked = true;
-    if (context === null) {
+    if (context === null || context.state === 'closed') {
       this.detachUnlockListeners();
     } else if (!this.hidden && context.state !== 'running') {
       context.resume().then(() => {
@@ -344,7 +344,7 @@ export class AudioSystem {
     } else if (context.state === 'running') {
       this.detachUnlockListeners();
     }
-    if (!this.hidden && this.music !== null && this.music.paused) {
+    if (!this.hidden && this.music !== null && this.music.paused && this.music.src !== '') {
       this.music.play().catch(() => undefined);
     }
   }

@@ -63,8 +63,8 @@ else
                 <td>
                     @if (this._confirmRemoveProvider == link.Provider)
                     {
-                        <button type="button" class="btn btn-sm btn-danger me-1" disabled="@this._isRemoving" @onclick="async () => { this._confirmRemoveProvider = null; await this.OnRemoveAsync(link.Provider); }">@Resources.Remove?</button>
-                        <button type="button" class="btn btn-sm btn-secondary" disabled="@this._isRemoving" @onclick="() => this._confirmRemoveProvider = null">@Resources.Cancel</button>
+                        <button type="button" class="btn btn-sm btn-danger me-1" title="@HelpResources.PageHelpHintDelete" disabled="@this._isRemoving" @onclick="async () => { this._confirmRemoveProvider = null; await this.OnRemoveAsync(link.Provider); }">@Resources.Remove?</button>
+                        <button type="button" class="btn btn-sm btn-secondary" title="@Resources.Cancel" disabled="@this._isRemoving" @onclick="() => this._confirmRemoveProvider = null">@Resources.Cancel</button>
                     }
                     else
                     {

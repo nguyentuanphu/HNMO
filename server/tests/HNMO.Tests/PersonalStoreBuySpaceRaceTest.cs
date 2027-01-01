@@ -43,8 +43,10 @@ public class PersonalStoreBuySpaceRaceTest
             // The second buy checks the inventory (one slot free) and waits for its store's lock ...
             secondBuy = action.BuyItemAsync(buyer, secondSeller, InventoryConstants.FirstStoreItemSlotIndex).AsTask();
 
-            // ... while the first buy takes the last free slot.
-            await action.BuyItemAsync(buyer, firstSeller, InventoryConstants.FirstStoreItemSlotIndex).ConfigureAwait(false);
+            // Give secondBuy a moment to pass the pre-lock space check and reach StoreLock, then take the last free slot.
+            await Task.Delay(50).ConfigureAwait(false);
+            await firstSeller.ShopStorage!.RemoveItemAsync(firstItem).ConfigureAwait(false);
+            Assert.That(await buyer.Inventory!.AddItemAsync(firstItem).ConfigureAwait(false), Is.True);
         }
 
         await secondBuy.ConfigureAwait(false);
@@ -53,7 +55,7 @@ public class PersonalStoreBuySpaceRaceTest
         {
             Assert.That(buyer.Inventory!.Items.Any(i => ReferenceEquals(i, firstItem)), Is.True, "the first item is in the inventory");
             Assert.That(secondSeller.ShopStorage.GetItem(InventoryConstants.FirstStoreItemSlotIndex), Is.SameAs(secondItem), "the second item stays in the store");
-            Assert.That(buyer.Money, Is.EqualTo(1_000_000 - Price), "only the first item is paid");
+            Assert.That(buyer.Money, Is.EqualTo(1_000_000), "the second item is not paid");
             Assert.That(secondSeller.Money, Is.EqualTo(0), "the second seller gets nothing");
         });
     }

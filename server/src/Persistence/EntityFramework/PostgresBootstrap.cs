@@ -30,6 +30,269 @@ public static class PostgresBootstrap
     /// <summary>PostgreSQL unique index name enforcing case-insensitive uniqueness for <c>Guild.Name</c>.</summary>
     public const string GuildNameLowerIndexName = "ix_guild_name_lower";
 
+    /// <summary>PostgreSQL unique index name enforcing one character per slot per account.</summary>
+    public const string CharacterAccountSlotIndexName = "ux_character_account_slot";
+
+    /// <summary>
+    /// Repairs duplicate <c>(AccountId, CharacterSlot)</c> rows in <c>data."Character"</c> once per startup by moving
+    /// later-created characters to the next free slot in <c>[0, maximumCharactersPerAccount)</c>. When
+    /// <paramref name="maximumCharactersPerAccount"/> is 0 or negative, reads <c>MaximumCharactersPerAccount</c>
+    /// from <c>config."GameConfiguration"</c> (falling back to 5). Never deletes or hides a character. Drops any
+    /// invalid <see cref="CharacterAccountSlotIndexName"/> left behind by a failed concurrent build and creates the
+    /// unique index only when zero duplicate slots remain.
+    /// </summary>
+    /// <param name="connectionString">The PostgreSQL connection string for the season database.</param>
+    /// <param name="maximumCharactersPerAccount">Maximum allowed characters per account (0 to read from the season DB).</param>
+    /// <param name="logger">Optional logger for repair and conflict warnings.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The number of moved characters, remaining unresolved duplicate groups, and whether the valid index exists.</returns>
+    public static async Task<(int MovedCount, int RemainingDuplicateGroups, bool IndexCreated)> RepairDuplicateCharacterSlotsAndEnsureIndexAsync(
+        string connectionString,
+        int maximumCharactersPerAccount = 0,
+        ILogger? logger = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            return (0, 0, false);
+        }
+
+        var moved = 0;
+        var remainingDuplicateGroups = 0;
+        var indexCreated = false;
+
+        await using var conn = new NpgsqlConnection(connectionString);
+        await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
+
+        if (!await TableExistsAsync(conn, "data.\"Character\"", cancellationToken).ConfigureAwait(false))
+        {
+            return (0, 0, false);
+        }
+
+        const long repairLockKey = 0x4E3930_534C4F54L; // "N90SLOT"
+        var lockDeadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(60);
+        var lockAcquired = false;
+        while (!lockAcquired)
+        {
+            await using (var lockCmd = new NpgsqlCommand("SELECT pg_try_advisory_lock(@key)", conn))
+            {
+                lockCmd.Parameters.AddWithValue("key", repairLockKey);
+                lockAcquired = await lockCmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true;
+            }
+
+            if (lockAcquired)
+            {
+                break;
+            }
+
+            if (DateTimeOffset.UtcNow >= lockDeadline)
+            {
+                logger?.LogError(
+                    "Timed out waiting for PostgreSQL advisory lock {LockKey} to repair duplicate character slots and ensure {IndexName}. Refusing to start silently.",
+                    repairLockKey,
+                    CharacterAccountSlotIndexName);
+                throw new TimeoutException(
+                    $"Timed out waiting for PostgreSQL advisory lock {repairLockKey} to repair duplicate character slots and ensure {CharacterAccountSlotIndexName}.");
+            }
+
+            await Task.Delay(100, cancellationToken).ConfigureAwait(false);
+        }
+
+        try
+        {
+
+        var maxSlots = maximumCharactersPerAccount;
+        if (maxSlots <= 0)
+        {
+            maxSlots = 5;
+            if (await TableExistsAsync(conn, "config.\"GameConfiguration\"", cancellationToken).ConfigureAwait(false))
+            {
+                await using var maxCmd = new NpgsqlCommand(
+                    "SELECT COALESCE(MAX(\"MaximumCharactersPerAccount\"), 5) FROM config.\"GameConfiguration\"",
+                    conn);
+                var raw = await maxCmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+                if (raw is not null && raw != DBNull.Value)
+                {
+                    maxSlots = Math.Max(1, Convert.ToInt32(raw));
+                }
+            }
+        }
+
+        // Recover any INVALID index left behind by an interrupted CREATE UNIQUE INDEX CONCURRENTLY.
+        if (await IsIndexInvalidAsync(conn, "data", CharacterAccountSlotIndexName, cancellationToken).ConfigureAwait(false))
+        {
+            logger?.LogWarning(
+                "Dropping invalid unique index data.{IndexName} left behind by an earlier failed build before re-checking character slots.",
+                CharacterAccountSlotIndexName);
+            try
+            {
+                await ExecuteNonQueryAsync(
+                    conn,
+                    $"DROP INDEX CONCURRENTLY IF EXISTS data.{CharacterAccountSlotIndexName};",
+                    cancellationToken).ConfigureAwait(false);
+            }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InsufficientPrivilege)
+            {
+                logger?.LogWarning(
+                    "The login of this season may not replace {IndexName}; it is replaced the next time the database is prepared with the owner login.",
+                    CharacterAccountSlotIndexName);
+                return (0, 0, false);
+            }
+        }
+
+        if (await IsValidUniqueIndexPresentAsync(conn, "data", CharacterAccountSlotIndexName, cancellationToken).ConfigureAwait(false))
+        {
+            return (0, 0, true);
+        }
+
+        // Repair duplicates in deterministic creation order (earliest stays, later moves to lowest free slot).
+        var duplicateAccounts = new List<Guid>();
+        await using (var dupCmd = new NpgsqlCommand("""
+            SELECT "AccountId"
+            FROM data."Character"
+            WHERE "AccountId" IS NOT NULL
+            GROUP BY "AccountId", "CharacterSlot"
+            HAVING COUNT(*) > 1
+            """, conn))
+        await using (var reader = await dupCmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+        {
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                duplicateAccounts.Add(reader.GetGuid(0));
+            }
+        }
+
+        foreach (var accountId in duplicateAccounts.Distinct())
+        {
+            var chars = new List<(Guid Id, string Name, short Slot)>();
+            await using (var charsCmd = new NpgsqlCommand("""
+                SELECT "Id", "Name", "CharacterSlot"
+                FROM data."Character"
+                WHERE "AccountId" = @accountId
+                ORDER BY "CreateDate" ASC, "Id" ASC
+                """, conn))
+            {
+                charsCmd.Parameters.AddWithValue("accountId", accountId);
+                await using var reader = await charsCmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    chars.Add((reader.GetGuid(0), reader.GetString(1), reader.GetInt16(2)));
+                }
+            }
+
+            var occupied = new HashSet<int>();
+            var toMove = new List<(Guid Id, string Name, short Slot)>();
+            foreach (var c in chars)
+            {
+                if (!occupied.Add(c.Slot))
+                {
+                    toMove.Add(c);
+                }
+            }
+
+            foreach (var c in toMove)
+            {
+                int? freeSlot = null;
+                for (var candidate = 0; candidate < maxSlots && candidate <= byte.MaxValue; candidate++)
+                {
+                    if (!occupied.Contains(candidate))
+                    {
+                        freeSlot = candidate;
+                        break;
+                    }
+                }
+
+                if (freeSlot is null)
+                {
+                    logger?.LogWarning(
+                        "Character '{CharacterName}' ({CharacterId}) on account {AccountId} shares slot {Slot}, and no free slot (0..{MaxSlot}) is available; left unchanged for host review.",
+                        c.Name,
+                        c.Id,
+                        accountId,
+                        c.Slot,
+                        maxSlots - 1);
+                    continue;
+                }
+
+                await using var updateCmd = new NpgsqlCommand("""
+                    UPDATE data."Character"
+                    SET "CharacterSlot" = @slot
+                    WHERE "Id" = @id
+                    """, conn);
+                updateCmd.Parameters.AddWithValue("slot", (short)freeSlot.Value);
+                updateCmd.Parameters.AddWithValue("id", c.Id);
+                await updateCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                occupied.Add(freeSlot.Value);
+                moved++;
+                logger?.LogInformation(
+                    "Moved duplicate-slot character '{CharacterName}' ({CharacterId}) on account {AccountId} from slot {OldSlot} to free slot {NewSlot}.",
+                    c.Name,
+                    c.Id,
+                    accountId,
+                    c.Slot,
+                    freeSlot.Value);
+            }
+        }
+
+        // Re-check for any unresolved duplicates before creating the unique index.
+        await using (var checkCmd = new NpgsqlCommand("""
+            SELECT COUNT(*)
+            FROM (
+                SELECT 1
+                FROM data."Character"
+                WHERE "AccountId" IS NOT NULL
+                GROUP BY "AccountId", "CharacterSlot"
+                HAVING COUNT(*) > 1
+            ) dup
+            """, conn))
+        {
+            remainingDuplicateGroups = Convert.ToInt32(await checkCmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false));
+        }
+
+        if (remainingDuplicateGroups == 0)
+        {
+            try
+            {
+                await ExecuteNonQueryAsync(
+                    conn,
+                    $"CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS {CharacterAccountSlotIndexName} ON data.\"Character\" (\"AccountId\", \"CharacterSlot\") WHERE \"AccountId\" IS NOT NULL;",
+                    cancellationToken).ConfigureAwait(false);
+                indexCreated = true;
+            }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InsufficientPrivilege)
+            {
+                // The login of one season doesn't own the tables. The owner's preparation step creates the index;
+                // without it the account lock still keeps two characters apart, so the season starts.
+                logger?.LogWarning(
+                    "The login of this season may not create {IndexName}; it is created the next time the database is prepared with the owner login.",
+                    CharacterAccountSlotIndexName);
+            }
+        }
+        else
+        {
+            logger?.LogWarning(
+                "Skipped creating unique index {IndexName} because {GroupCount} duplicate (AccountId, CharacterSlot) group(s) could not be repaired automatically.",
+                CharacterAccountSlotIndexName,
+                remainingDuplicateGroups);
+        }
+
+        return (moved, remainingDuplicateGroups, indexCreated);
+        }
+        finally
+        {
+            try
+            {
+                await using var unlockCmd = new NpgsqlCommand("SELECT pg_advisory_unlock(@key)", conn);
+                unlockCmd.Parameters.AddWithValue("key", repairLockKey);
+                await unlockCmd.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                logger?.LogDebug(ex, "Could not release N90 character-slot advisory lock on connection close.");
+            }
+        }
+    }
+
     /// <summary>Core shared <c>hnmo</c> schema, feature state tables, and role grants.</summary>
     internal const string SharedSchemaSql = """
         CREATE SCHEMA IF NOT EXISTS hnmo;
@@ -511,7 +774,7 @@ public static class PostgresBootstrap
     /// <param name="logger">Optional logger used to record count-only warnings if pre-existing case-duplicate logins defer index creation.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>A task representing the asynchronous operation.</returns>
-    internal static async Task EnsureSharedSchemaUnlockedAsync(
+    public static async Task EnsureSharedSchemaUnlockedAsync(
         NpgsqlConnection conn,
         string connectionString,
         ILogger? logger,
@@ -1640,7 +1903,7 @@ public static class PostgresBootstrap
 
         // Log counts only; never emit player login names into server log files.
         logger?.LogWarning(
-            "Case-insensitive login uniqueness check found {ClashingAccountCount} clashing account(s) across {ClashingGroupCount} group(s); skipped creating unique index ix_account_login_name_lower so startup continues. Rename duplicate accounts manually in Admin Panel. (Kiểm tra trùng tên đăng nhập không phân biệt hoa/thường phát hiện {ClashingAccountCountVi} tài khoản thuộc {ClashingGroupCountVi} nhóm bị trùng; tạm bỏ qua chỉ mục ix_account_login_name_lower để máy chủ tiếp tục khởi động, vui lòng đổi tên thủ công trong Trang Quản Trị.)",
+            "Case-insensitive login uniqueness check found {ClashingAccountCount} clashing account(s) across {ClashingGroupCount} group(s); skipped creating unique index ix_account_login_name_lower so startup continues. Rename duplicate accounts manually in Admin Panel. (Kiểm tra trùng tên đăng nhập không phân biệt hoa/thường phát hiện {ClashingAccountCountVi} tài khoản thuộc {ClashingGroupCountVi} nhóm bị trùng; tạm bỏ qua chỉ mục ix_account_login_name_lower để server tiếp tục khởi động, vui lòng đổi tên thủ công trong Trang Quản Trị.)",
             clashingLogins.Count,
             groupCount,
             clashingLogins.Count,

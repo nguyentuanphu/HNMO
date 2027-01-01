@@ -405,17 +405,17 @@ else if (!this._moveDoneDismissed && this._worldDataMove is { IsDone: true })
         }
 
         <div class="d-flex flex-wrap gap-2 align-items-center mb-4">
-            <button type="button" id="save-seasons-btn" class="btn btn-primary" disabled="@this._switching" @onclick="this.SaveAsync">@Resources.SeasonsSaveButton</button>
+            <button type="button" id="save-seasons-btn" class="btn btn-primary" title="@Resources.SeasonsSaveButton" disabled="@this._switching" @onclick="this.SaveAsync">@Resources.SeasonsSaveButton</button>
             @if (this.RestartService.IsSupported)
             {
                 @if (!this._confirmRestart)
                 {
-                    <button type="button" id="restart-seasons-btn" class="btn btn-outline-danger" @onclick="() => this._confirmRestart = true">@Resources.SeasonsRestartButton</button>
+                    <button type="button" id="restart-seasons-btn" class="btn btn-outline-danger" title="@Resources.SeasonsRestartButton" @onclick="() => this._confirmRestart = true">@Resources.SeasonsRestartButton</button>
                 }
                 else
                 {
-                    <button type="button" id="confirm-restart-seasons-btn" class="btn btn-danger" @onclick="this.RestartAsync">@Resources.SeasonsRestartConfirm</button>
-                    <button type="button" id="cancel-restart-seasons-btn" class="btn btn-outline-secondary" @onclick="() => this._confirmRestart = false">@Resources.SeasonsRestartCancel</button>
+                    <button type="button" id="confirm-restart-seasons-btn" class="btn btn-danger" title="@Resources.SeasonsRestartConfirm" @onclick="this.RestartAsync">@Resources.SeasonsRestartConfirm</button>
+                    <button type="button" id="cancel-restart-seasons-btn" class="btn btn-outline-secondary" title="@Resources.SeasonsRestartCancel" @onclick="() => this._confirmRestart = false">@Resources.SeasonsRestartCancel</button>
                 }
             }
         </div>
@@ -457,6 +457,7 @@ else
                 @if (this.IsHostComputer)
                 {
                     <button type="button" class="btn btn-sm btn-outline-primary" id="@($"season-show-{season}")"
+                            title="@L("Show this season on the website and launcher again", "Hiện lại season này trên website và launcher")"
                             disabled="@this._switching"
                             @onclick="() => this.ShowSeasonAgainAsync(season)">
                         @L("Show again", "Hiện lại")

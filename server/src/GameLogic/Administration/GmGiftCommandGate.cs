@@ -49,27 +49,32 @@ public static class GmGiftCommandGate
     {
         var login = gameMaster.Account?.LoginName ?? string.Empty;
         var cleanReason = reason?.Trim() ?? string.Empty;
+        var isVi = gameMaster.Culture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
         string? refusal;
+        string? playerRefusal = null;
         if (string.IsNullOrWhiteSpace(login))
         {
-            refusal = "The GM has no account.";
+            refusal = "This GM character has no account.";
+            playerRefusal = isVi ? "Nhân vật GM này chưa có tài khoản." : refusal;
         }
         else if (Authority is { } authority)
         {
             try
             {
                 refusal = await authority.CheckAsync(login, command, target, values, cleanReason, itemCount, coinCount, hostOnly).ConfigureAwait(false);
+                playerRefusal = refusal;
             }
             catch (Exception ex)
             {
                 // Fail closed: a check that can't run doesn't allow anything.
                 gameMaster.Logger.LogError(ex, "The gift check of {command} failed.", command);
-                refusal = "The gift check is not available right now.";
+                refusal = "Gift check is not available right now.";
+                playerRefusal = isVi ? "Hiện không kiểm tra được quyền tặng quà." : refusal;
             }
         }
         else
         {
-            refusal = CheckHostOnly(login);
+            (refusal, playerRefusal) = CheckHostOnly(login, isVi);
         }
 
         var entry = new GmCommandLogEntry(
@@ -91,14 +96,18 @@ public static class GmGiftCommandGate
         {
             // Nothing is given without a log row.
             gameMaster.Logger.LogError(ex, "The GM command log could not be written for {command}.", command);
-            refusal ??= "The GM command log is not available right now.";
+            if (refusal is null)
+            {
+                refusal = "GM command log is not available right now.";
+                playerRefusal = isVi ? "Hiện không ghi được nhật ký lệnh GM." : refusal;
+            }
         }
 
         if (refusal is not null)
         {
             // Also in the server log, so a refused command can be diagnosed without the GM's chat.
             gameMaster.Logger.LogInformation("The gated GM command {command} of account {account} was refused: {refusal}", command, login, refusal);
-            await gameMaster.ShowBlueMessageAsync($"{command}: {refusal}").ConfigureAwait(false);
+            await gameMaster.ShowBlueMessageAsync($"{command}: {playerRefusal ?? refusal}").ConfigureAwait(false);
             return false;
         }
 
@@ -150,11 +159,15 @@ public static class GmGiftCommandGate
             failureReason);
     }
 
-    private static string? CheckHostOnly(string login)
+    private static (string? LogRefusal, string? PlayerRefusal) CheckHostOnly(string login, bool isVi)
     {
         var settings = HostSettingsStore.TryLoad(HostSettingsPathOverride ?? HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory)) ?? new HostSettings();
-        return settings.HostGameAccounts.Any(a => string.Equals(a?.Trim(), login, StringComparison.OrdinalIgnoreCase))
-            ? null
-            : "Only the host's game accounts may use this command.";
+        if (settings.HostGameAccounts.Any(a => string.Equals(a?.Trim(), login, StringComparison.OrdinalIgnoreCase)))
+        {
+            return (null, null);
+        }
+
+        const string En = "Only the host's game accounts may use this command.";
+        return (En, isVi ? "Chỉ tài khoản game của chủ server mới dùng được lệnh này." : En);
     }
 }

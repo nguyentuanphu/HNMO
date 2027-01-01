@@ -137,16 +137,17 @@ public sealed class SeasonNineEventsStore
         }
     }
 
-    /// <summary>Appends a Season 9 event history record with Sydney timestamp.</summary>
+    /// <summary>Appends a Season 9 event history record with host-timezone timestamp.</summary>
     /// <param name="entry">History record.</param>
-    public void RecordHistory(S9EventHistoryEntry entry)
+    /// <param name="timeZone">Optional host time zone; defaults to <c>Australia/Sydney</c>.</param>
+    public void RecordHistory(S9EventHistoryEntry entry, TimeZoneInfo? timeZone = null)
     {
         ArgumentNullException.ThrowIfNull(entry);
         if (string.IsNullOrWhiteSpace(entry.CompletedAtSydney))
         {
-            var sydneyTz = TimetableEngine.ResolveTimeZone("Australia/Sydney");
+            var zone = timeZone ?? TimetableEngine.ResolveTimeZone("Australia/Sydney");
             var utc = DateTime.SpecifyKind(entry.CompletedAtUtc == default ? DateTime.UtcNow : entry.CompletedAtUtc, DateTimeKind.Utc);
-            entry.CompletedAtSydney = TimeZoneInfo.ConvertTimeFromUtc(utc, sydneyTz)
+            entry.CompletedAtSydney = TimeZoneInfo.ConvertTimeFromUtc(utc, zone)
                 .ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
         }
 

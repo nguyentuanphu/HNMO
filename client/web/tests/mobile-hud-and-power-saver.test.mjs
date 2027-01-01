@@ -42,7 +42,7 @@ test('builds 4..8 slot thumb skill wheel with >= 44px tap targets and landscape 
   assert.equal(landscape.showRotateHint, false);
 });
 
-test('AutoPlay Power Saver uses 15 fps dimmed overlay with stats and stays locked OFF on Classic 0.97d', () => {
+test('AutoPlay Power Saver uses 15 fps dimmed overlay with stats across all realms including Classic 0.97d', () => {
   const classic = buildAutoPlayPowerSaverOverlay(
     {
       realmKey: 'classic',
@@ -54,10 +54,10 @@ test('AutoPlay Power Saver uses 15 fps dimmed overlay with stats and stays locke
     },
     'vi',
   );
-  assert.equal(classic.classicLockedOff, true);
-  assert.equal(classic.enabled, false);
-  assert.equal(classic.targetFps, NORMAL_TARGET_FPS);
-  assert.ok(classic.lockReason?.includes('Classic 0.97d'));
+  assert.equal(classic.classicLockedOff, false);
+  assert.equal(classic.enabled, true);
+  assert.equal(classic.targetFps, 15);
+  assert.ok(classic.dimOpacity >= 0.65 && classic.dimOpacity <= 0.92);
 
   const s9 = buildAutoPlayPowerSaverOverlay(
     {
