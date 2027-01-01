@@ -3727,6 +3727,12 @@ public class PlugInResources
     /// <summary>Gets the text <c>AuctionChatCommandPlugIn_Name</c>.</summary>
     public static string AuctionChatCommandPlugIn_Name => GetText(nameof(AuctionChatCommandPlugIn_Name));
 
+    /// <summary>Gets the text <c>EscrowChatCommandPlugIn_Description</c>.</summary>
+    public static string EscrowChatCommandPlugIn_Description => GetText(nameof(EscrowChatCommandPlugIn_Description));
+
+    /// <summary>Gets the text <c>EscrowChatCommandPlugIn_Name</c>.</summary>
+    public static string EscrowChatCommandPlugIn_Name => GetText(nameof(EscrowChatCommandPlugIn_Name));
+
     /// <summary>Gets the text <c>WerewolfQuarrelNpcPlugIn_Name</c>.</summary>
     public static string WerewolfQuarrelNpcPlugIn_Name => GetText(nameof(WerewolfQuarrelNpcPlugIn_Name));
 

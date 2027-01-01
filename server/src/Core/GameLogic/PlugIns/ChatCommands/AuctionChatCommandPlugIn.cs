@@ -16,6 +16,7 @@ using HNMO.GameLogic.Properties;
 [Guid("9F4B2C7E-3A18-4D6E-8B52-7C0D1E9A4F31")]
 [PlugIn]
 [Display(Name = nameof(PlugInResources.AuctionChatCommandPlugIn_Name), Description = nameof(PlugInResources.AuctionChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
+[ChatCommandHelp(Command)]
 public class AuctionChatCommandPlugIn : IChatCommandPlugIn
 {
     /// <summary>Chat command prefix.</summary>

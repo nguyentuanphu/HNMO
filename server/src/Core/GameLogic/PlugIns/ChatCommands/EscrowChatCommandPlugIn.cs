@@ -4,14 +4,17 @@
 
 namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlugIns.Escrow;
+using HNMO.GameLogic.Properties;
 
 /// <summary>Handles <c>/escrow [status|cancel &lt;id&gt;|claim]</c> (EN/VI chat command, zero new wire opcodes).</summary>
 [Guid("7B2E4C91-5D1A-4F83-9C64-2A8E0B7D3F51")]
 [PlugIn]
+[Display(Name = nameof(PlugInResources.EscrowChatCommandPlugIn_Name), Description = nameof(PlugInResources.EscrowChatCommandPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [ChatCommandHelp(Command, typeof(EscrowChatCommandArgs))]
 public class EscrowChatCommandPlugIn : ChatCommandPlugInBase<EscrowChatCommandArgs>
 {

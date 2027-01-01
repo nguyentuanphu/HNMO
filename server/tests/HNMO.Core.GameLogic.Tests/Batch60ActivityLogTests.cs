@@ -284,11 +284,11 @@ internal sealed class Batch60ActivityLogTests
         Assert.That(service.TryArchive(now.AddHours(6).AddMinutes(1), force: false), Is.EqualTo(1));
 
         // Storage key switch flushes old store best-effort and warns on failure.
-        service.Enqueue(new ActivityLogEntry { TimestampUtc = now, Kind = ActivityEventKind.Loot, Account = "switchOk", ItemSummary = "Gem" });
+        service.Enqueue(new ActivityLogEntry { TimestampUtc = now, Kind = ActivityEventKind.Trade, Account = "switchOk", ItemSummary = "Gem" });
         Assert.That(service.SwitchStorageKey("activityLogV2"), Is.True);
         Assert.That(inner.ReadRows(ActivityLogSettings.DefaultStorageKey, out _).Any(r => r.Account == "switchOk"), Is.True);
 
-        service.Enqueue(new ActivityLogEntry { TimestampUtc = now, Kind = ActivityEventKind.Loot, Account = "switchFail", ItemSummary = "Gem" });
+        service.Enqueue(new ActivityLogEntry { TimestampUtc = now, Kind = ActivityEventKind.Trade, Account = "switchFail", ItemSummary = "Gem" });
         wrapper.FailNextAppend = true;
         Assert.That(service.SwitchStorageKey("activityLogV3"), Is.False);
         Assert.That(logger.Warnings.Any(w => w.Contains("Best-effort flush", StringComparison.Ordinal)), Is.True);

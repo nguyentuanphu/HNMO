@@ -410,6 +410,7 @@ internal sealed class Group2ReviewFixesTests : GameContextTestBase
         saveGate.SaveCalls = 0;
         saveGate.ThrowUnclearOnce = true;
         await resetsPlugIn.TryResetAsync(player, npc: null).ConfigureAwait(false);
+        await player.PendingConflictDisconnectTask.ConfigureAwait(false);
         Assert.That(player.SavesDisabled, Is.True);
         Assert.That(player.PlayerState.CurrentState, Is.EqualTo(PlayerState.Finished));
         Assert.That(saveGate.SaveCalls, Is.EqualTo(1));

@@ -3714,6 +3714,12 @@
   <data name="AuctionChatCommandPlugIn_Name" xml:space="preserve">
     <value>Lệnh chat đấu giá</value>
   </data>
+  <data name="EscrowChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Xử lý lệnh chat '/escrow' (status, cancel, claim).</value>
+  </data>
+  <data name="EscrowChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh chat ký gửi</value>
+  </data>
   <data name="WerewolfQuarrelNpcPlugIn_Name" xml:space="preserve">
     <value>Người sói Quarrel</value>
   </data>

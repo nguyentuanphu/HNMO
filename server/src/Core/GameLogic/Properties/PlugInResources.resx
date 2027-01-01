@@ -3715,6 +3715,12 @@
   <data name="AuctionChatCommandPlugIn_Name" xml:space="preserve">
     <value>Auction chat command</value>
   </data>
+  <data name="EscrowChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Handles the chat command '/escrow' (status, cancel, claim).</value>
+  </data>
+  <data name="EscrowChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Escrow chat command</value>
+  </data>
   <data name="WerewolfQuarrelNpcPlugIn_Name" xml:space="preserve">
     <value>Werewolf Quarrel</value>
   </data>
