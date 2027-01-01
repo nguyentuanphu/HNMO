@@ -154,6 +154,14 @@ public partial class AutoPlay : ComponentBase
             EventText.Amount(c.CostPerStage[^1] * 100L));
     }
 
+    private static string FormatAllowedMaps(IEnumerable<short>? maps) =>
+        maps is null ? string.Empty : string.Join(", ", maps);
+
+    private static void SetAllowedMaps(MuHelperConfiguration helper, string? raw)
+    {
+        helper.AllowedMapNumbers = HNMO.GameLogic.PlugIns.BufferNpc.BufferNpcEngine.ParseShortIdList(raw);
+    }
+
     private static IEnumerable<(UltimateFeatureMode Mode, string Label)> ModeLabels() =>
     [
         (UltimateFeatureMode.Off, L("Nobody", "Không ai")),

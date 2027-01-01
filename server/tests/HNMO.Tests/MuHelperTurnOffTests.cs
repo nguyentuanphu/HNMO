@@ -212,6 +212,96 @@ public class MuHelperTurnOffTests
         Assert.That(IsRunning(player), Is.False);
     }
 
+    /// <summary>Row 132: ZenPerMinute charges via TryRemoveMoney and stops with one chat line when money runs out.</summary>
+    [Test]
+    public async ValueTask ZenPerMinute_ChargesAndStopsWithChatLineWhenOutOfMoneyAsync()
+    {
+        MuHelper.ResetDailyUsageForTests();
+        var config = new MuHelperConfiguration
+        {
+            MinLevel = 0,
+            CostPerStage = [],
+            PayInterval = TimeSpan.FromMinutes(1),
+            ZenPerMinute = 200,
+        };
+        var (player, _) = await CreatePlayerAsync(config).ConfigureAwait(false);
+        player.Money = 350;
+        var clock = new PaymentClock();
+        player.MuHelper.Clock = clock;
+
+        Assert.That(await player.MuHelper.TryStartAsync().ConfigureAwait(false), Is.True);
+        Assert.That(player.Money, Is.EqualTo(150));
+
+        clock.Tick();
+        await WaitUntilStoppedAsync(player).ConfigureAwait(false);
+        Assert.That(player.Money, Is.EqualTo(150));
+
+        Mock.Get(player.ViewPlugIns.GetPlugIn<HNMO.GameLogic.Views.IShowMessagePlugIn>()!)
+            .Verify(v => v.ShowMessageAsync(It.Is<string>(m => m.Contains("not enough Zen", StringComparison.OrdinalIgnoreCase)), HNMO.Interfaces.MessageType.BlueNormal), Times.Once);
+    }
+
+    /// <summary>Row 132: DailyHoursLimit stops with a chat line when reached and refuses restart on the same day.</summary>
+    [Test]
+    public async ValueTask DailyHoursLimit_StopsAndRefusesRestartSameDayAsync()
+    {
+        MuHelper.ResetDailyUsageForTests();
+        var config = new MuHelperConfiguration
+        {
+            MinLevel = 0,
+            CostPerStage = [0],
+            PayInterval = TimeSpan.FromMinutes(30),
+            DailyHoursLimit = 1.0,
+        };
+        var (player, _) = await CreatePlayerAsync(config).ConfigureAwait(false);
+        var clock = new PaymentClock();
+        player.MuHelper.Clock = clock;
+
+        Assert.That(await player.MuHelper.TryStartAsync().ConfigureAwait(false), Is.True);
+        clock.Advance(TimeSpan.FromMinutes(30));
+        clock.Tick();
+        await Task.Delay(100).ConfigureAwait(false);
+        Assert.That(IsRunning(player), Is.True);
+
+        clock.Advance(TimeSpan.FromMinutes(30));
+        clock.Tick();
+        await WaitUntilStoppedAsync(player).ConfigureAwait(false);
+
+        Assert.That(await player.MuHelper.TryStartAsync().ConfigureAwait(false), Is.False);
+        Mock.Get(player.ViewPlugIns.GetPlugIn<HNMO.GameLogic.Views.IShowMessagePlugIn>()!)
+            .Verify(v => v.ShowMessageAsync(It.Is<string>(m => m.Contains("time limit", StringComparison.OrdinalIgnoreCase)), HNMO.Interfaces.MessageType.BlueNormal), Times.Exactly(2));
+    }
+
+    /// <summary>Row 132: AllowedMapNumbers blocks disallowed maps at start and stops if the character moves to one.</summary>
+    [Test]
+    public async ValueTask AllowedMapNumbers_BlocksDisallowedMapAtStartAndStopsOnTickAsync()
+    {
+        MuHelper.ResetDailyUsageForTests();
+        var config = new MuHelperConfiguration
+        {
+            MinLevel = 0,
+            CostPerStage = [0],
+            PayInterval = TimeSpan.FromMinutes(1),
+            AllowedMapNumbers = [2],
+        };
+        var (player, _) = await CreatePlayerAsync(config).ConfigureAwait(false);
+        var clock = new PaymentClock();
+        player.MuHelper.Clock = clock;
+
+        // Player starts on map 0 (Lorencia), which is not in [2].
+        Assert.That(await player.MuHelper.TryStartAsync().ConfigureAwait(false), Is.False);
+
+        // Allow map 0, start, then disallow map 0 to simulate moving onto a disallowed map.
+        config.AllowedMapNumbers = [0];
+        Assert.That(await player.MuHelper.TryStartAsync().ConfigureAwait(false), Is.True);
+
+        config.AllowedMapNumbers = [2];
+        clock.Tick();
+        await WaitUntilStoppedAsync(player).ConfigureAwait(false);
+
+        Mock.Get(player.ViewPlugIns.GetPlugIn<HNMO.GameLogic.Views.IShowMessagePlugIn>()!)
+            .Verify(v => v.ShowMessageAsync(It.Is<string>(m => m.Contains("map", StringComparison.OrdinalIgnoreCase)), HNMO.Interfaces.MessageType.BlueNormal), Times.Exactly(2));
+    }
+
     private static async ValueTask<(Player Player, MuHelperFeaturePlugIn PlugIn)> CreatePlayerAsync(MuHelperConfiguration configuration)
     {
         var gameContext = GameContextTestHelper.CreateGameContext();
@@ -243,6 +333,11 @@ public class MuHelperTurnOffTests
     private sealed class PaymentClock : TimeProvider
     {
         private readonly List<(TimerCallback Callback, object? State)> _timers = [];
+        private DateTimeOffset _utcNow = new(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+
+        public override DateTimeOffset GetUtcNow() => this._utcNow;
+
+        public void Advance(TimeSpan duration) => this._utcNow = this._utcNow.Add(duration);
 
         public void Tick() => this._timers.ForEach(t => t.Callback(t.State));
 

@@ -4,7 +4,9 @@
 
 namespace HNMO.GameLogic.MuHelper;
 
+using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 using System.Threading;
 using HNMO.AttributeSystem;
 using HNMO.GameLogic.Attributes;
@@ -21,6 +23,7 @@ public class MuHelper : AsyncDisposable
     /// when the MU Helper is active.
     /// </summary>
     private static readonly IElement ActiveElement = new ConstantElement(1);
+    private static readonly ConcurrentDictionary<string, TimeSpan> DailyUsage = new();
 
     /// <summary>
     /// Associated player.
@@ -35,6 +38,7 @@ public class MuHelper : AsyncDisposable
     private CancellationTokenSource? _stopCts;
     private Task? _runTask;
     private DateTime _startTimestamp;
+    private DateTime _lastUsageUtc;
     private bool _startedWithFeature;
 
     /// <summary>
@@ -92,6 +96,25 @@ public class MuHelper : AsyncDisposable
             return false;
         }
 
+        if (this._player.CurrentMap?.Definition is { } mapDef && !configuration.IsMapAllowed(mapDef.Number))
+        {
+            var vietnamese = string.Equals(this._player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+            await this._player.ShowBlueMessageAsync(vietnamese
+                ? "Không thể bật tự động đánh ở bản đồ này."
+                : "Auto Play is not allowed on this map.").ConfigureAwait(false);
+            return false;
+        }
+
+        if (configuration.DailyHoursLimit > 0
+            && this.GetDailyUsage(this._player.GameContext.ServerTimeZone) >= TimeSpan.FromHours(configuration.DailyHoursLimit))
+        {
+            var vietnamese = string.Equals(this._player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+            await this._player.ShowBlueMessageAsync(vietnamese
+                ? "Bạn đã hết thời gian tự động đánh hôm nay."
+                : "You have reached today's Auto Play time limit.").ConfigureAwait(false);
+            return false;
+        }
+
         if (this._player.BackupInventory is not null)
         {
             // The helper waits while a trade or crafting dialog is open, so that the money doesn't change during it.
@@ -103,6 +126,7 @@ public class MuHelper : AsyncDisposable
         }
 
         this._startTimestamp = DateTime.UtcNow;
+        this._lastUsageUtc = this.Clock.GetUtcNow().UtcDateTime;
         var requiredMoney = this.CalculateRequiredMoney();
 
         if (!this._player.TryRemoveMoney(requiredMoney))
@@ -201,8 +225,34 @@ public class MuHelper : AsyncDisposable
                     return;
                 }
 
+                var currentConfig = this.CurrentConfiguration;
+                if (this._player.CurrentMap?.Definition is { } currentMap && !currentConfig.IsMapAllowed(currentMap.Number))
+                {
+                    var vietnamese = string.Equals(this._player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+                    await this._player.ShowBlueMessageAsync(vietnamese
+                        ? "Tự động đánh đã dừng: bản đồ này không cho phép tự động đánh."
+                        : "Auto Play stopped: this map does not allow Auto Play.").ConfigureAwait(false);
+                    _ = this.StopAsync().AsTask();
+                    return;
+                }
+
+                if (this.RecordAndCheckDailyLimitExceeded(this._player.GameContext.ServerTimeZone, currentConfig.DailyHoursLimit))
+                {
+                    var vietnamese = string.Equals(this._player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+                    await this._player.ShowBlueMessageAsync(vietnamese
+                        ? "Tự động đánh đã dừng: bạn đã hết thời gian hôm nay."
+                        : "Auto Play stopped: you have reached today's time limit.").ConfigureAwait(false);
+                    _ = this.StopAsync().AsTask();
+                    return;
+                }
+
                 if (!await this.TryCollectAsync(cancellationToken).ConfigureAwait(false))
                 {
+                    var vietnamese = string.Equals(this._player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+                    await this._player.ShowBlueMessageAsync(vietnamese
+                        ? "Tự động đánh đã dừng: không đủ Zen."
+                        : "Auto Play stopped: not enough Zen.").ConfigureAwait(false);
+
                     // Not awaited, for the same reason as above.
                     _ = this.StopAsync().AsTask();
                     return;
@@ -250,5 +300,35 @@ public class MuHelper : AsyncDisposable
         }
 
         return amount is not null;
+    }
+
+    /// <summary>Clears tracked daily Auto Play usage (for tests).</summary>
+    internal static void ResetDailyUsageForTests() => DailyUsage.Clear();
+
+    private string DailyUsageKey(TimeZoneInfo hostZone)
+    {
+        var nowLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(this.Clock.GetUtcNow().UtcDateTime, DateTimeKind.Utc), hostZone);
+        var charKey = this._player.SelectedCharacter is { Id: var cid } && cid != Guid.Empty
+            ? cid.ToString("N")
+            : this._player.Name;
+        return $"{charKey}|{nowLocal:yyyy-MM-dd}";
+    }
+
+    private TimeSpan GetDailyUsage(TimeZoneInfo hostZone)
+        => DailyUsage.TryGetValue(this.DailyUsageKey(hostZone), out var used) ? used : TimeSpan.Zero;
+
+    private bool RecordAndCheckDailyLimitExceeded(TimeZoneInfo hostZone, double dailyHoursLimit)
+    {
+        var nowUtc = this.Clock.GetUtcNow().UtcDateTime;
+        var delta = nowUtc - this._lastUsageUtc;
+        this._lastUsageUtc = nowUtc;
+        if (delta <= TimeSpan.Zero)
+        {
+            delta = TimeSpan.Zero;
+        }
+
+        var key = this.DailyUsageKey(hostZone);
+        var total = DailyUsage.AddOrUpdate(key, delta, (_, existing) => existing + delta);
+        return dailyHoursLimit > 0 && total >= TimeSpan.FromHours(dailyHoursLimit);
     }
 }
