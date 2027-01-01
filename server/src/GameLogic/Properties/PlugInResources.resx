@@ -1344,6 +1344,15 @@
   <data name="MuHelperConfiguration_DefaultAutoAcceptGuild_Name" xml:space="preserve">
     <value>Default: Auto accept Guild party</value>
   </data>
+  <data name="MuHelperConfiguration_ZenPerMinute_Name" xml:space="preserve">
+    <value>Zen charged per minute of Auto Play</value>
+  </data>
+  <data name="MuHelperConfiguration_DailyHoursLimit_Name" xml:space="preserve">
+    <value>Auto Play hours per character and day (0 = no limit)</value>
+  </data>
+  <data name="MuHelperConfiguration_AllowedMapNumbers_Name" xml:space="preserve">
+    <value>Maps where Auto Play may run (empty = all)</value>
+  </data>
   <data name="RecoverConsumeHandlerConfiguration_TotalRecoverPercentage_Name" xml:space="preserve">
     <value>Total recover percentage</value>
   </data>
