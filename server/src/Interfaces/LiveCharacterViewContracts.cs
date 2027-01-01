@@ -188,6 +188,9 @@ public sealed class LiveViewConfig
     /// <summary>Gets or sets a value indicating whether live character view is enabled on this host.</summary>
     public bool Enabled { get; set; } = true;
 
+    /// <summary>Gets or sets a value indicating whether watching live events on the web is enabled on this host (OFF by default).</summary>
+    public bool LiveEventsEnabled { get; set; }
+
     /// <summary>Gets or sets the minimum VIP tier required for <see cref="LiveViewParts.StatsLoot"/> (default <c>1</c>, <c>0</c> = free).</summary>
     public int StatsLootVipTier { get; set; } = 1;
 
@@ -229,6 +232,7 @@ public sealed class LiveViewConfig
     public LiveViewConfig Normalized() => new()
     {
         Enabled = this.Enabled,
+        LiveEventsEnabled = this.LiveEventsEnabled,
         StatsLootVipTier = Math.Max(0, this.StatsLootVipTier),
         MinimapVipTier = Math.Max(0, this.MinimapVipTier),
         WatchLiveVipTier = Math.Max(0, this.WatchLiveVipTier),

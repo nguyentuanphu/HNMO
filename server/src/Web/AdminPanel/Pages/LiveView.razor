@@ -49,6 +49,10 @@
         </div>
 
         <h2 class="h5">@this.L("Watching live", "Xem trực tiếp")</h2>
+        <div class="form-check form-switch mb-3">
+            <input class="form-check-input" type="checkbox" id="lv-events-enabled" @bind="this._config.LiveEventsEnabled" />
+            <label class="form-check-label fw-semibold" for="lv-events-enabled">@this.L("Players can watch live events (off by default)", "Người chơi được xem sự kiện trực tiếp (mặc định tắt)")</label>
+        </div>
         <div class="row g-3">
             <div class="col-md-4" title="@this.L("How many windows may watch the same character at once.", "Bao nhiêu cửa sổ được xem cùng một nhân vật một lúc.")">
                 <label class="form-label" for="lv-per-character">@this.L("Viewers per character (1 or 2)", "Người xem mỗi nhân vật (1 hoặc 2)")</label>
