@@ -4,7 +4,7 @@
 // (my_quest_info.rml) with the quest, its summary and requirements; giving it up empties the list again.
 // test0's first character is level 1: Spider Hunt is for levels 1 to 14 (Quests.cs, group 18).
 import { test, expect, type Page } from '@playwright/test';
-import { enterWorld, expectNoPageErrors } from './helpers.js';
+import { enterWorld, expectNoPageErrors, moveAndLand } from './helpers.js';
 
 interface Npc { id: number; kind: string; monsterNumber: number | null; dead?: boolean; cell: { x: number; y: number } }
 interface QuestGame {
@@ -170,6 +170,7 @@ test('talks to an NPC, accepts a quest and finds it in the quest window', async 
 
   // Disconnect and reconnect: quest progress (1/10) is preserved.
   await enterWorld(page, 'test0');
+  await moveAndLand(page, 'lorencia');
   await page.keyboard.press('t');
   await expect(page.locator('.rml-my_quest_info #panel')).toBeVisible(OPEN);
   await expect.poll(() => texts(page, '.rml-my_quest_info .quest-row'), OPEN).toEqual(['1.Spider Hunt!']);
