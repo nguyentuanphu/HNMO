@@ -16,6 +16,7 @@ public static class HnmoPlayerStateRowStoreRegistry
 {
     private static readonly ConcurrentDictionary<string, IHnmoPlayerStateRowBackend> Backends = new(StringComparer.OrdinalIgnoreCase);
     private static Func<string, IHnmoPlayerStateRowBackend>? _postgresFactory;
+    private static Func<IReadOnlyList<IHnmoPlayerStateRowBackend>>? _otherSeasonBackendsFactory;
 
     /// <summary>Gets a value indicating whether a PostgreSQL row backend factory is configured.</summary>
     public static bool HasPostgresFactory => TestWorldScope.Current is null && Volatile.Read(ref _postgresFactory) is not null;
@@ -27,10 +28,23 @@ public static class HnmoPlayerStateRowStoreRegistry
         Volatile.Write(ref _postgresFactory, factory);
     }
 
+    /// <summary>Configures a factory returning row backends for other seasons' databases (for migrating legacy account claims).</summary>
+    /// <param name="factory">Factory returning other seasons' row backends, or <c>null</c>.</param>
+    public static void ConfigureOtherSeasonBackendsFactory(Func<IReadOnlyList<IHnmoPlayerStateRowBackend>>? factory)
+    {
+        Volatile.Write(ref _otherSeasonBackendsFactory, factory);
+    }
+
+    /// <summary>Returns row backends for other seasons' databases when configured.</summary>
+    /// <returns>Other seasons' row backends.</returns>
+    public static IReadOnlyList<IHnmoPlayerStateRowBackend> GetOtherSeasonBackends()
+        => Volatile.Read(ref _otherSeasonBackendsFactory)?.Invoke() ?? [];
+
     /// <summary>Clears any configured PostgreSQL factory (for isolated unit tests).</summary>
     public static void ResetForTests()
     {
         Volatile.Write(ref _postgresFactory, null);
+        Volatile.Write(ref _otherSeasonBackendsFactory, null);
         Backends.Clear();
     }
 

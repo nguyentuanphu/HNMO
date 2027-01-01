@@ -139,17 +139,46 @@ public sealed class OnboardingStore
     {
         var accountBackend = this.AccountBackend;
         if (!ReferenceEquals(accountBackend, this._rowBackend)
-            && this._stateStore is not null
-            && this._rowBackend is IHnmoVersionedRowBackend localBackend
-            && localBackend.FindVersioned(FeatureClaims, key) is { } existingLocal)
+            && this._stateStore is not null)
         {
-            if (accountBackend is IHnmoVersionedRowBackend sharedBackend)
+            if (this._rowBackend is IHnmoVersionedRowBackend localBackend
+                && localBackend.FindVersioned(FeatureClaims, key) is { } existingLocal)
             {
-                _ = sharedBackend.TryCommit(new HnmoVersionedWrite(existingLocal.Row, null), [], [], []);
+                if (accountBackend is IHnmoVersionedRowBackend sharedBackend)
+                {
+                    _ = sharedBackend.TryCommit(new HnmoVersionedWrite(existingLocal.Row, null), [], [], []);
+                }
+
+                var existingHolder = JsonSerializer.Deserialize<ClaimPayload>(existingLocal.Row.PayloadJson, JsonOptions)?.Holder;
+                return string.Equals(existingHolder, holder, StringComparison.Ordinal) ? OnboardingClaim.HeldBySame : OnboardingClaim.HeldByOther;
             }
 
-            var existingHolder = JsonSerializer.Deserialize<ClaimPayload>(existingLocal.Row.PayloadJson, JsonOptions)?.Holder;
-            return string.Equals(existingHolder, holder, StringComparison.Ordinal) ? OnboardingClaim.HeldBySame : OnboardingClaim.HeldByOther;
+            foreach (var otherBackend in HnmoPlayerStateRowStoreRegistry.GetOtherSeasonBackends())
+            {
+                if (ReferenceEquals(otherBackend, accountBackend) || ReferenceEquals(otherBackend, this._rowBackend))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    if (otherBackend is IHnmoVersionedRowBackend versionedOther
+                        && versionedOther.FindVersioned(FeatureClaims, key) is { } existingOther)
+                    {
+                        if (accountBackend is IHnmoVersionedRowBackend sharedBackend)
+                        {
+                            _ = sharedBackend.TryCommit(new HnmoVersionedWrite(existingOther.Row, null), [], [], []);
+                        }
+
+                        var existingHolder = JsonSerializer.Deserialize<ClaimPayload>(existingOther.Row.PayloadJson, JsonOptions)?.Holder;
+                        return string.Equals(existingHolder, holder, StringComparison.Ordinal) ? OnboardingClaim.HeldBySame : OnboardingClaim.HeldByOther;
+                    }
+                }
+                catch
+                {
+                    // Another season's DB may not exist on this host.
+                }
+            }
         }
 
         return this.TryClaimCore(accountBackend, key, holder, nowUtc, []);
@@ -257,17 +286,24 @@ public sealed class OnboardingStore
         var m2 = this._accSync.LoadOrMigrate(accountBackend, FeatureAccounts, data.Accounts, JsonOptions);
         if (!ReferenceEquals(accountBackend, this._rowBackend))
         {
-            var localAccounts = new Dictionary<string, OnboardingAccountState>(StringComparer.OrdinalIgnoreCase);
-            var localSync = new HnmoFeatureRowSync<OnboardingAccountState>();
-            localSync.LoadOrMigrate(this._rowBackend, FeatureAccounts, localAccounts, JsonOptions);
-            var tookOver = false;
-            foreach (var (key, value) in localAccounts)
+            var tookOver = this.TakeOverLegacyAccountRows(this._rowBackend, accountBackend, data.Accounts);
+            foreach (var otherBackend in HnmoPlayerStateRowStoreRegistry.GetOtherSeasonBackends())
             {
-                if (data.Accounts.TryAdd(key, value))
+                if (ReferenceEquals(otherBackend, accountBackend) || ReferenceEquals(otherBackend, this._rowBackend))
                 {
-                    this._accSync.MarkDirty(key);
-                    this._changed = true;
-                    tookOver = true;
+                    continue;
+                }
+
+                try
+                {
+                    if (this.TakeOverLegacyAccountRows(otherBackend, accountBackend, data.Accounts))
+                    {
+                        tookOver = true;
+                    }
+                }
+                catch
+                {
+                    // Another season's DB may not exist on this host.
                 }
             }
 
@@ -285,6 +321,44 @@ public sealed class OnboardingStore
         }
 
         return data;
+    }
+
+    private static bool IsAccountScopedClaimKey(string key)
+        => key.StartsWith("account|", StringComparison.Ordinal)
+           || key.StartsWith("money|", StringComparison.Ordinal)
+           || key.StartsWith("gift|", StringComparison.Ordinal);
+
+    private bool TakeOverLegacyAccountRows(
+        IHnmoPlayerStateRowBackend sourceBackend,
+        IHnmoPlayerStateRowBackend accountBackend,
+        Dictionary<string, OnboardingAccountState> targetAccounts)
+    {
+        var tookOver = false;
+        var localAccounts = new Dictionary<string, OnboardingAccountState>(StringComparer.OrdinalIgnoreCase);
+        var localSync = new HnmoFeatureRowSync<OnboardingAccountState>();
+        localSync.LoadOrMigrate(sourceBackend, FeatureAccounts, localAccounts, JsonOptions);
+        foreach (var (key, value) in localAccounts)
+        {
+            if (targetAccounts.TryAdd(key, value))
+            {
+                this._accSync.MarkDirty(key);
+                this._changed = true;
+                tookOver = true;
+            }
+        }
+
+        if (accountBackend is IHnmoVersionedRowBackend sharedBackend)
+        {
+            foreach (var claimRow in sourceBackend.LoadAll(FeatureClaims))
+            {
+                if (IsAccountScopedClaimKey(claimRow.ScopeId))
+                {
+                    _ = sharedBackend.TryCommit(new HnmoVersionedWrite(claimRow, null), [], [], []);
+                }
+            }
+        }
+
+        return tookOver;
     }
 
     /// <summary>The content of a claim row.</summary>

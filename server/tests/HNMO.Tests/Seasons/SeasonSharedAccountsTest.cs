@@ -561,4 +561,60 @@ public class SeasonSharedAccountsTest
             }
         }
     }
+
+    /// <summary>Verifies an old mark in Season A (not running) blocks a second gift/account/money claim on first login in Season B.</summary>
+    [Test]
+    public void OldMarkInSeasonA_FirstLoginInSeasonB_GivesNoSecondGift()
+    {
+        var previousStore = SharedAccountStore.Current;
+        var tempDir = Path.Combine(Path.GetTempPath(), "hnmo-old-season-a-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var seasonAPath = Path.Combine(tempDir, "seasonA.json");
+            var seasonBPath = Path.Combine(tempDir, "seasonB.json");
+            var sharedPath = Path.Combine(tempDir, "shared.json");
+            var now = DateTime.UtcNow;
+
+            // Season A took the account/money/gift claims BEFORE the multi-season update, and Season A is NOT running now.
+            var oldSeasonA = new OnboardingStore(seasonAPath);
+            Assert.Multiple(() =>
+            {
+                Assert.That(oldSeasonA.TryClaim("account|hero", "char-a", now), Is.EqualTo(OnboardingClaim.Claimed));
+                Assert.That(oldSeasonA.TryClaim("money|hero", "char-a", now), Is.EqualTo(OnboardingClaim.Claimed));
+                Assert.That(oldSeasonA.TryClaim("gift|hero|step1", "char-a", now), Is.EqualTo(OnboardingClaim.Claimed));
+            });
+
+            // Now Season B starts with SharedAccountStore and access to Season A's row backend.
+            var seasonABackend = HnmoPlayerStateRowStoreRegistry.GetBackend(seasonAPath);
+            HnmoPlayerStateRowStoreRegistry.ConfigureOtherSeasonBackendsFactory(() => [seasonABackend]);
+
+            var sharedBackend = HnmoPlayerStateRowStoreRegistry.GetBackend(sharedPath);
+            SharedAccountStore.Current = new FakeSharedStoreWithBackend(
+                new SharedAccount("hero", "hash", "1234", "hero@example.com", AccountState.Normal, "en", null, default),
+                sharedBackend);
+
+            // First login in Season B must copy Season A's old marks and refuse a second gift/account/money claim.
+            var seasonB = new OnboardingStore(seasonBPath);
+            Assert.Multiple(() =>
+            {
+                Assert.That(seasonB.TryClaimAccount("account|hero", "char-b", now), Is.EqualTo(OnboardingClaim.HeldByOther));
+                Assert.That(seasonB.TryClaimAccount("money|hero", "char-b", now), Is.EqualTo(OnboardingClaim.HeldByOther));
+                Assert.That(seasonB.TryClaimAccount("gift|hero|step1", "char-b", now), Is.EqualTo(OnboardingClaim.HeldByOther));
+            });
+        }
+        finally
+        {
+            HnmoPlayerStateRowStoreRegistry.ConfigureOtherSeasonBackendsFactory(null);
+            SharedAccountStore.Current = previousStore;
+            try
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+            catch
+            {
+                // Ignore temp cleanup failure.
+            }
+        }
+    }
 }
