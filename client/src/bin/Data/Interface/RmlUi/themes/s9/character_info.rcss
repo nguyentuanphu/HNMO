@@ -138,10 +138,10 @@
 	pointer-events: none;
 }
 .exp-label { top: 119px; width: 34px; height: 12px; text-align: left; }
-.exp-text  { left: 60px; top: 119px; width: 245px; height: 12px; overflow: hidden; text-align: right; }
+.exp-text  { left: 60px; top: 119px; width: 243px; height: 12px; overflow: hidden; text-align: right; }
 .exp-text .text-fit { display: block; width: 100%; white-space: nowrap; text-align: right; }
-.point-probability-text { top: 130px; width: 283px; height: 12px; text-align: left; }
-.point-text { top: 140px; width: 283px; height: 15px; overflow: hidden; text-align: left; }
+.point-probability-text { top: 129px; width: 283px; height: 12px; text-align: left; }
+.point-text { top: 142px; width: 283px; height: 14px; overflow: hidden; text-align: left; }
 
 .levelup-point-plate {
 	position: absolute;
@@ -198,7 +198,7 @@
 	color: #ffffff;
 	pointer-events: none;
 }
-.attr-label { left: 32px; width: 132px; text-align: left; font-size: 13.5px; }
+.attr-label { left: 26px; width: 55px; text-align: left; font-size: 11px; }
 .attr-value { left: 168px; width: 96px; text-align: right; font-size: 15.5px; }
 .attr-label.hidden, .attr-value.hidden { display: none; }
 

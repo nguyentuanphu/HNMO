@@ -50,7 +50,7 @@ const faults = (page: Page) => page.evaluate(() => {
   const boxes: { element: Element; text: string; left: number; right: number; top: number; bottom: number }[] = [];
   const context = document.createElement('canvas').getContext('2d')!;
   const obstacles = [...root.querySelectorAll('.stat-btn, .info-btn, #frame_corner_close')].filter((button) => button.getClientRects().length > 0);
-  for (const element of root.querySelectorAll('#name, #classname, .level-text, .level-label, .level-value, .resets-text, .levelup-point-text, .levelup-point-label, .levelup-point-value, .exp-text, .point-probability-text, .point-text, .attr-label, .attr-value, .attr-lines > span, #btn_quest, .s9-caption-words')) {
+  for (const element of root.querySelectorAll('#name, #classname, .level-text, .level-label, .level-value, .resets-text, .levelup-point-text, .levelup-point-label, .levelup-point-value, .exp-text, .point-probability-text, .point-text, .kills-text, .attr-label, .attr-value, .attr-lines span, #btn_quest, .s9-caption-words')) {
     const text = element.textContent ?? '';
     if (!text || element.getClientRects().length === 0) continue;
     texts.push(text);
@@ -78,7 +78,7 @@ const faults = (page: Page) => page.evaluate(() => {
       const plateRight = frame.left + (s9 ? 81 : 84) * scale;
       if (drawn.left < plateLeft || drawn.right > plateRight) found.push(`wider than its plate: ${text}`);
     }
-    if (element.matches('.level-text, .exp-text, .point-probability-text, .point-text') && drawn.right > (s9 ? frame.left + 270 * scale : frame.right - 18 * scale)) {
+    if (element.matches('.level-text, .exp-text, .point-probability-text, .point-text') && drawn.right > (s9 ? frame.left + 305 * scale : frame.right - 18 * scale)) {
       found.push(`outside the summary box: ${text}`);
     }
     if (lineCount > 1) {

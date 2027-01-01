@@ -436,9 +436,29 @@ export class CharacterWindow {
       }
     };
     const toRight = (margin: number) => (element: HTMLElement): number => frame.right - margin * scale - element.getBoundingClientRect().left;
-    fit('.exp-text, .point-probability-text, .point-text', toRight(SUMMARY_MARGIN));
+    fit('.exp-text, .point-probability-text, .point-text, .kills-text', toRight(SUMMARY_MARGIN));
     fit('.attr-label', () => 68 * scale);
     fit('#name', () => 128 * scale, 7.2);
+    for (const row of panel.querySelectorAll<HTMLElement>('.attr-lines .attr-row')) {
+      const lab = row.querySelector<HTMLElement>('.attr-row-lab');
+      const val = row.querySelector<HTMLElement>('.attr-row-val');
+      if (!lab || !val || row.getClientRects().length === 0) continue;
+      row.style.removeProperty('font-size');
+      const rowW = row.getBoundingClientRect().width;
+      const range = document.createRange();
+      range.selectNodeContents(lab);
+      const labW = range.getBoundingClientRect().width;
+      range.selectNodeContents(val);
+      const valW = range.getBoundingClientRect().width;
+      const needed = labW + valW + 4 * scale;
+      if (rowW > 0 && needed > rowW) {
+        const computed = getComputedStyle(row);
+        const basePx = Number.parseFloat(computed.fontSize) || this.model.text_px;
+        const minPx = 5.5;
+        const fitted = Math.max(minPx, (basePx / scale) * (rowW / needed) * 0.94);
+        row.style.setProperty('font-size', `calc(${fitted.toFixed(2)}px * var(--root-scale))`, 'important');
+      }
+    }
   }
 
   /** Split "Label: value" stat lines into left/right columns and "Level | Resets" into left/right on non-S9 web windows. */
