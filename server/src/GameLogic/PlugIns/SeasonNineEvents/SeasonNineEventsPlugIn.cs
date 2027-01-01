@@ -574,9 +574,44 @@ public sealed class SeasonNineEventsPlugIn :
             {
                 if (this.IsEventLive("arca"))
                 {
+                    var arcaRules = GameplayRules.PlayerRulesPlugIn.For(player.GameContext);
+                    var arcaDailyLimit = arcaRules.EventDailyLimitEnabled ? arcaRules.EventDailyLimit : 0;
+                    var arcaRealmKey = player.GameContext.Configuration.GetId().ToString("N");
+                    var arcaConsumed = false;
+                    var arcaCount = 0;
+                    if (arcaDailyLimit > 0 && player.Account is { IsBot: false } arcaAccount)
+                    {
+                        if (!MiniGames.EventEntryAndRankingService.Shared.TryConsumeDailyEntry(
+                            arcaAccount.GetId(),
+                            MiniGames.EventEntryAndRankingService.ArcaBattleEventKey,
+                            out arcaCount,
+                            out var arcaUsed,
+                            player.GameContext.ServerTimeZone,
+                            arcaDailyLimit,
+                            arcaRealmKey))
+                        {
+                            await this.SendLocalizedBlueAsync(
+                                player,
+                                $"Daily Arca Battle entry limit reached ({arcaUsed}/{arcaDailyLimit}). Try again tomorrow.",
+                                $"Đã đạt giới hạn tham gia Chiến Trường Arca hôm nay ({arcaUsed}/{arcaDailyLimit}). Hãy quay lại vào ngày mai.").ConfigureAwait(false);
+                            break;
+                        }
+
+                        arcaConsumed = true;
+                    }
+
                     if (this._activeMatches.TryGetValue("arca", out var arcaMatch)
                         && !arcaMatch.TryAdmitArcaParticipant(player, cfg.ArcaBattleMaxGuilds, cfg.ArcaBattleMaxGuildMembers, out var refusal))
                     {
+                        if (arcaConsumed && player.Account is { IsBot: false } releaseArcaAccount)
+                        {
+                            MiniGames.EventEntryAndRankingService.Shared.ReleaseDailyEntry(
+                                releaseArcaAccount.GetId(),
+                                MiniGames.EventEntryAndRankingService.ArcaBattleEventKey,
+                                player.GameContext.ServerTimeZone,
+                                arcaRealmKey);
+                        }
+
                         if (refusal == "no_guild")
                         {
                             await this.SendLocalizedBlueAsync(
