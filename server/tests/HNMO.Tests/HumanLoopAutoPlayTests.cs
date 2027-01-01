@@ -959,4 +959,63 @@ public sealed class HumanLoopAutoPlayTests
             }
         }
     }
+
+    /// <summary>
+    /// Verifies that two players hitting each other simultaneously with Anti-PK retreat ON
+    /// do not block or deadlock each other because retreats are scheduled on each victim's own turn.
+    /// </summary>
+    [Test]
+    public async ValueTask AntiPkRetreat_TwoPlayersHittingEachOtherSimultaneously_DoesNotDeadlockAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        var playerA = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+        var playerB = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+        playerA.SelectedCharacter!.Id = Guid.NewGuid();
+        playerB.SelectedCharacter!.Id = Guid.NewGuid();
+
+        var uapPlugIn = UltimateAutoPlayPlugIn.Get(context) ?? new UltimateAutoPlayPlugIn();
+        uapPlugIn.Configuration = new UltimateAutoPlayConfiguration
+        {
+            Enabled = true,
+            AntiPkRetreat = UltimateFeatureMode.Free,
+        };
+        if (UltimateAutoPlayPlugIn.Get(context) is null)
+        {
+            context.PlugInManager.RegisterPlugInAtPlugInPoint<HNMO.GameLogic.PlugIns.IPlayerStateChangedPlugIn>(uapPlugIn);
+        }
+
+        foreach (var p in new[] { playerA, playerB })
+        {
+            p.IsAlive = true;
+            p.Attributes!.AddElement(new ConstantElement(1), Stats.IsMuHelperActive);
+            p.Attributes.AddElement(new SimpleElement(1000, AggregateType.AddRaw), Stats.MaximumHealth);
+            p.Attributes[Stats.CurrentHealth] = 100; // 10% < 25%
+            p.CurrentMap!.Definition.ExitGates.Add(new HNMO.Persistence.BasicModel.ExitGate
+            {
+                IsSpawnGate = true,
+                X1 = 125,
+                Y1 = 125,
+                X2 = 125,
+                Y2 = 125,
+                Map = p.CurrentMap.Definition,
+            });
+            HumanLoopAutoPlayService.SetCharacterPreferences(
+                p.SelectedCharacter!.Id,
+                new CharacterHumanLoopPreferences(AntiPkRetreatEnabled: true));
+        }
+
+        var gate = new Mock<IHubFeatureGate>();
+        gate.Setup(g => g.IsFeatureAllowed(HumanLoopAutoPlayService.FeatureSwitchKey)).Returns(true);
+        var service = new HumanLoopAutoPlayService(EnabledPolicy);
+
+        var t1 = Task.Run(() => service.ScheduleRetreatFromPk(playerA, playerB, isInitiator: false, gate.Object));
+        var t2 = Task.Run(() => service.ScheduleRetreatFromPk(playerB, playerA, isInitiator: false, gate.Object));
+        var results = await Task.WhenAll(t1, t2).WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(results[0], Is.True);
+            Assert.That(results[1], Is.True);
+        });
+    }
 }
