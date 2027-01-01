@@ -139,9 +139,12 @@ export class WindowMenu {
         const row = el.closest('.menu-row') as HTMLElement | null;
         if (!row) continue;
         el.style.fontSize = `${basePx}px`;
-        const avail = row.getBoundingClientRect().width - 10;
-        const used = el.scrollWidth;
-        if (avail > 0 && used > avail) {
+        const avail = Math.max(24, row.getBoundingClientRect().width - 14);
+        const range = typeof document.createRange === 'function' ? document.createRange() : null;
+        if (range) range.selectNodeContents(el);
+        const measured = range ? range.getBoundingClientRect().width : el.scrollWidth;
+        const used = Math.max(el.scrollWidth, measured);
+        if (used > avail) {
           const nextPx = Math.max(8, Math.floor((basePx * avail) / used * 10) / 10);
           el.style.fontSize = `${nextPx}px`;
         }

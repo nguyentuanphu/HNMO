@@ -633,8 +633,8 @@ const MENU_CSS = `
   text-shadow: 0 1px 2px #000 !important;
   z-index: 5 !important;
 }
-#panel :is(.menu-row, .menu-btn, .sys-btn, .sys-btn#btn_close, .menu-btn#btn_close, .btn, button, .dialog-btn, .box-btn, .entry-btn, .hnmo-btn, .kanturu-btn, .temple-btn, .igs-btn):not(.close-btn):not(#btn_close):not(#btn_exit):not(.hnmo-close):not(#frame_corner_close):not(#igs_close):not(.tab-btn):not(.hnmo-tab):not(.page-btn):not(.igs-page-btn):not(.igs-storage-page-btn):not(.arrow-btn):not(.icon-btn):not(.igs-icon-btn):not(.modern-icon-btn-px),
-#panel :is(.sys-btn#btn_close, .menu-btn#btn_close) {
+#panel :is(.menu-row, .menu-btn, .sys-btn, .btn, button, .dialog-btn, .box-btn, .entry-btn, .hnmo-btn, .kanturu-btn, .temple-btn, .igs-btn):not(.close-btn):not(#btn_close):not(#btn_exit):not(.hnmo-close):not(#frame_corner_close):not(#igs_close):not(.tab-btn):not(.hnmo-tab):not(.page-btn):not(.igs-page-btn):not(.igs-storage-page-btn):not(.arrow-btn):not(.icon-btn):not(.igs-icon-btn):not(.modern-icon-btn-px),
+#panel :is(.btn#btn_close, .sys-btn#btn_close, .menu-btn#btn_close) {
   border: 1px solid var(--m3) !important;
   background: linear-gradient(180deg, var(--a1), var(--a2) 48%, var(--a3) 52%, var(--a2)) !important;
   background-image: linear-gradient(180deg, var(--a1), var(--a2) 48%, var(--a3) 52%, var(--a2)) !important;
@@ -645,7 +645,7 @@ const MENU_CSS = `
   z-index: 4 !important;
 }
 #panel :is(.menu-row, .menu-btn, .sys-btn, .btn, button, .dialog-btn, .box-btn, .entry-btn, .hnmo-btn, .kanturu-btn, .temple-btn, .igs-btn):not(.close-btn):not(#btn_close):not(#btn_exit):not(.hnmo-close):not(#frame_corner_close):not(#igs_close):not(.tab-btn):not(.hnmo-tab):not(.page-btn):not(.igs-page-btn):not(.igs-storage-page-btn):not(.arrow-btn):not(.icon-btn):not(.igs-icon-btn):not(.modern-icon-btn-px):is(:hover, :active),
-#panel :is(.sys-btn#btn_close, .menu-btn#btn_close):is(:hover, :active) {
+#panel :is(.btn#btn_close, .sys-btn#btn_close, .menu-btn#btn_close):is(:hover, :active) {
   background: linear-gradient(90deg, var(--p1), var(--p2)) !important;
   background-image: linear-gradient(90deg, var(--p1), var(--p2)) !important;
   border-color: var(--p3) !important;

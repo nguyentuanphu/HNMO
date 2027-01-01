@@ -29,6 +29,7 @@ export const SEASON_NINE_LOOK_DOCUMENTS = new Set([
   'hnmo_perf_report',
   'hnmo_top_races',
   'hnmo_world_bosses',
+  'reconnect_dialog',
 ]);
 
 export const SEASON_NINE_CANVAS_HEIGHT = 768;

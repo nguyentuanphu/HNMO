@@ -33,6 +33,7 @@ test('SEASON_NINE_LOOK_DOCUMENTS covers all approved windows without S9 files an
     'hnmo_perf_report',
     'hnmo_top_races',
     'hnmo_world_bosses',
+    'reconnect_dialog',
   ];
   for (const name of expected) {
     assert.equal(SEASON_NINE_LOOK_DOCUMENTS.has(name), true, `missing ${name}`);
