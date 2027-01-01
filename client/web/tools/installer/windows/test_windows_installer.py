@@ -23,7 +23,13 @@ class WindowsInstallerTests(unittest.TestCase):
         self.assertIn('Source: "{#SourceDir}\\HNMO Server.exe"', text)
         self.assertIn('Source: "{#SourceDir}\\data\\packs\\*"; DestDir: "{app}\\data\\packs"; Flags: onlyifdoesntexist', text)
         self.assertIn("CurUninstallStepChanged", text)
+        self.assertIn("MB_YESNO or MB_DEFBUTTON1", text)
         self.assertIn("Do not install HNMO Server inside the HNMO Desktop Client folder", text)
+        self.assertIn("Tạo biểu tượng trên màn hình nền", text)
+        self.assertIn("Cho phép kết nối LAN / trực tiếp", text)
+        self.assertIn("Khởi động HNMO Server ngay", text)
+        self.assertIn("Không cài đặt HNMO Server bên trong thư mục HNMO Desktop Client", text)
+        self.assertIn("Giữ lại dữ liệu lưu và cơ sở dữ liệu server (Khuyên dùng)?", text)
 
     def test_script_rejects_incomplete_source_dir(self) -> None:
         tmp = Path(tempfile.mkdtemp(prefix="hnmo-win-inst-bad-"))
