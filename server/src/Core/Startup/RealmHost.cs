@@ -171,6 +171,75 @@ public sealed class RealmHost(HostExtensions? extensions = null)
         return (accountsChecked, totalMoves, totalUnresolved);
     }
 
+    /// <summary>
+    /// Executes planned character-slot repair moves and enforces the unique slot constraint only when
+    /// zero unresolved overflow records remain across all accounts.
+    /// </summary>
+    /// <param name="accounts">Map of account ID to character slot records loaded at startup.</param>
+    /// <param name="maxSlots">Maximum allowed character slots per account.</param>
+    /// <param name="applyMoveAsync">Callback persisting a single slot relocation move.</param>
+    /// <param name="ensureUniqueConstraintAsync">Callback enforcing uniqueness after all conflicts are resolved.</param>
+    /// <param name="logger">The logger.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Aggregate counts and whether uniqueness was enforced.</returns>
+    public static async Task<(int AccountsChecked, int AppliedMoves, int TotalUnresolved, bool UniqueEnforced)> ExecuteStartupCharacterSlotRepairAsync(
+        IReadOnlyDictionary<Guid, IReadOnlyList<CharacterSlotRecord>> accounts,
+        int maxSlots,
+        Func<Guid, CharacterSlotMove, CancellationToken, Task>? applyMoveAsync,
+        Func<CancellationToken, Task>? ensureUniqueConstraintAsync,
+        Microsoft.Extensions.Logging.ILogger logger,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(accounts);
+        ArgumentNullException.ThrowIfNull(logger);
+
+        var accountsChecked = 0;
+        var appliedMoves = 0;
+        var totalUnresolved = 0;
+
+        foreach (var (accountId, records) in accounts)
+        {
+            accountsChecked++;
+            var plan = CharacterSlotRepair.PlanRepair(records, maxSlots);
+            totalUnresolved += plan.Unresolved.Count;
+
+            foreach (var move in plan.Moves)
+            {
+                if (applyMoveAsync is not null)
+                {
+                    await applyMoveAsync(accountId, move, cancellationToken).ConfigureAwait(false);
+                    appliedMoves++;
+                }
+            }
+
+            if (plan.Moves.Count > 0)
+            {
+                logger.LogWarning(
+                    "Character slot repair applied {AppliedCount}/{PlannedCount} move(s) for account {AccountId}.",
+                    applyMoveAsync is not null ? plan.Moves.Count : 0,
+                    plan.Moves.Count,
+                    accountId);
+            }
+
+            if (!plan.CanCreateUniqueConstraint)
+            {
+                logger.LogError(
+                    "Character slot repair found {OverflowCount} unresolved overflow character(s) for account {AccountId}; unique slot constraint stays blocked.",
+                    plan.Unresolved.Count,
+                    accountId);
+            }
+        }
+
+        var uniqueEnforced = false;
+        if (totalUnresolved == 0 && ensureUniqueConstraintAsync is not null)
+        {
+            await ensureUniqueConstraintAsync(cancellationToken).ConfigureAwait(false);
+            uniqueEnforced = true;
+        }
+
+        return (accountsChecked, appliedMoves, totalUnresolved, uniqueEnforced);
+    }
+
     /// <summary>Runs the realm until it's told to end.</summary>
     /// <param name="args">The arguments of the program.</param>
     /// <param name="cancellationToken">Ends the realm.</param>
@@ -445,7 +514,15 @@ public sealed class RealmHost(HostExtensions? extensions = null)
         if (services.GetService<Func<CancellationToken, Task<IReadOnlyDictionary<Guid, IReadOnlyList<CharacterSlotRecord>>>>>() is { } loadSlotRecords)
         {
             var records = await loadSlotRecords(cancellationToken).ConfigureAwait(false);
-            PlanStartupCharacterSlotRepair(records, CharacterSlotRepair.DefaultMaximumCharactersPerAccount, logger);
+            var applyMove = services.GetService<Func<Guid, CharacterSlotMove, CancellationToken, Task>>();
+            var ensureUnique = services.GetService<Func<CancellationToken, Task>>();
+            await ExecuteStartupCharacterSlotRepairAsync(
+                records,
+                CharacterSlotRepair.DefaultMaximumCharactersPerAccount,
+                applyMove,
+                ensureUnique,
+                logger,
+                cancellationToken).ConfigureAwait(false);
         }
 
         await this._extensions.OnDatabaseReadyAsync(services, cancellationToken).ConfigureAwait(false);

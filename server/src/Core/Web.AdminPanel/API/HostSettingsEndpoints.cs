@@ -11,6 +11,7 @@ using HNMO.GameLogic.Administration;
 using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.CastleSiege;
 using HNMO.GameLogic.Parties;
+using HNMO.GameLogic.PlayerActions.Character;
 using HNMO.GameLogic.Seasons;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Services;
@@ -45,6 +46,7 @@ public static class HostSettingsEndpoints
         endpoints.MapGet(HnmoWebRoutes.HostSetupWizard, HandleGetSetupWizard).RequireAuthorization(AdminPolicies.Administrator);
         endpoints.MapPut(HnmoWebRoutes.HostSetupWizard, HandlePutSetupWizard).RequireAuthorization(AdminPolicies.Administrator);
         endpoints.MapPost(HnmoWebRoutes.HostSetupWizardValidate, HandleValidateSetupField).RequireAuthorization(AdminPolicies.Administrator);
+        endpoints.MapGet(HnmoWebRoutes.HostCharacterSlots, HandleGetCharacterSlotsAsync).RequireAuthorization(AdminPolicies.Administrator);
         return endpoints;
     }
 
@@ -349,6 +351,42 @@ public static class HostSettingsEndpoints
 
         return WebApplicationExtensions.ResolveAdminSavePath(ChecklistFileName, null)
             ?? Path.Combine(AppContext.BaseDirectory, ChecklistFileName);
+    }
+
+    private static async Task<IResult> HandleGetCharacterSlotsAsync(HttpContext httpContext, System.Threading.CancellationToken cancellationToken)
+    {
+        var loader = httpContext.RequestServices.GetService<Func<System.Threading.CancellationToken, Task<IReadOnlyDictionary<Guid, IReadOnlyList<CharacterSlotRecord>>>>>();
+        if (loader is null)
+        {
+            return Unavailable("Character slot loader is not registered.", "Bộ đọc ô nhân vật chưa được đăng ký.");
+        }
+
+        var accounts = await loader(cancellationToken).ConfigureAwait(false);
+        var reports = new List<object>();
+        var totalMoves = 0;
+        var totalUnresolved = 0;
+        foreach (var (accountId, records) in accounts)
+        {
+            var plan = CharacterSlotRepair.PlanRepair(records, CharacterSlotRepair.DefaultMaximumCharactersPerAccount);
+            totalMoves += plan.Moves.Count;
+            totalUnresolved += plan.Unresolved.Count;
+            reports.Add(new
+            {
+                accountId,
+                moveCount = plan.Moves.Count,
+                unresolvedCount = plan.Unresolved.Count,
+                canCreateUniqueConstraint = plan.CanCreateUniqueConstraint,
+            });
+        }
+
+        return Results.Ok(new
+        {
+            accountsChecked = accounts.Count,
+            totalMoves,
+            totalUnresolved,
+            canCreateUniqueConstraint = totalUnresolved == 0,
+            accounts = reports,
+        });
     }
 
     private static IResult Unavailable(string errorEn, string errorVi)

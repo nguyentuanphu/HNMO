@@ -75,4 +75,7 @@ public static class HnmoWebRoutes
 
     /// <summary>Provisional owner-only no-store route executing quick actions for account watch.</summary>
     public const string AccountWatchAction = "/api/account-watch/action";
+
+    /// <summary>Provisional admin-only route inspecting character slot repair plans and uniqueness readiness.</summary>
+    public const string HostCharacterSlots = "/api/admin/host/character-slots";
 }

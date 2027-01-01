@@ -15,6 +15,12 @@ public static class AccountSlotLock
     private static readonly Lock Gate = new();
     private static readonly Dictionary<string, Entry> Entries = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Gets or sets an optional database-level advisory lock factory (for example, PostgreSQL <c>pg_advisory_xact_lock</c>) acquired around character-slot assignment.</summary>
+    public static Func<string, CancellationToken, ValueTask<IAsyncDisposable>>? DatabaseLockFactory { get; set; }
+
+    /// <summary>Gets or sets an optional fresh database reader returning currently used slot indices for an account ID.</summary>
+    public static Func<Guid, CancellationToken, ValueTask<IReadOnlyCollection<byte>?>>? FreshSlotsReader { get; set; }
+
     /// <summary>Gets the count of currently tracked account lock entries (0 when idle).</summary>
     public static int ActiveLockCount
     {

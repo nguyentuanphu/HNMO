@@ -5,10 +5,12 @@
 namespace HNMO.GameLogic.PlayerActions.Character;
 
 using System.Text.RegularExpressions;
+using System.Threading;
 using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views.Character;
@@ -95,9 +97,16 @@ public class CreateCharacterAction
             ? account.LoginName
             : $"__account_{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(account):X8}";
         using var slotLease = await AccountSlotLock.AcquireAsync(accountKey).ConfigureAwait(false);
+        await using var dbLease = AccountSlotLock.DatabaseLockFactory is { } lockFactory
+            ? await lockFactory(accountKey, CancellationToken.None).ConfigureAwait(false)
+            : null;
         var maxSlots = Math.Min((int)configuration.MaximumCharactersPerAccount, MaximumCharacters);
+        var usedSlots = AccountSlotLock.FreshSlotsReader is { } freshReader
+            ? await freshReader(account.GetAccountId(), CancellationToken.None).ConfigureAwait(false)
+            : null;
+        var occupied = usedSlots ?? account.Characters.Select(x => x.CharacterSlot).ToArray();
         var slot = Enumerable.Range(0, maxSlots).Select(x => (byte)x)
-            .Except(account.Characters.Select(x => x.CharacterSlot)).Cast<byte?>().FirstOrDefault();
+            .Except(occupied).Cast<byte?>().FirstOrDefault();
         var realm = player.GameContext.Realm;
         if (slot is null)
         {
