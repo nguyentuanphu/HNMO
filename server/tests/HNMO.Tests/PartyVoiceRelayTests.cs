@@ -24,8 +24,8 @@ public sealed class PartyVoiceRelayTests
         settings.StunUrls.Add("stun:stun.l.google.com:19302");
 
         Assert.That(settings.GetSanitizedStunUrls(), Is.EqualTo(new[] { "stun:stun.l.google.com:19302" }));
-        Assert.That(PartyVoiceHostSettings.ClientSignalSubCode, Is.EqualTo(0x80));
-        Assert.That(PartyVoiceHostSettings.ServerSignalSubCode, Is.EqualTo(0x81));
+        Assert.That(PartyVoiceHostSettings.ClientSignalSubCode, Is.EqualTo(0x82));
+        Assert.That(PartyVoiceHostSettings.ServerSignalSubCode, Is.EqualTo(0x83));
     }
 
     [Test]
@@ -71,5 +71,18 @@ public sealed class PartyVoiceRelayTests
         // Leaving clears bucket
         relay.OnMemberLeft("Alice");
         Assert.That(relay.TryValidateAndRewrite("Alice", true, party, """{"kind":"ice"}""", 1050), Is.Not.Null);
+    }
+
+    [Test]
+    public void Relay_RefusesMalformedKindToAndDuplicateKeysWithoutThrowing()
+    {
+        var relay = new PartyVoiceServerRelay();
+        var party = new[] { "Alice", "Bob" };
+
+        Assert.That(relay.TryValidateAndRewrite("Alice", true, party, """{"kind":123}""", 1000), Is.Null);
+        Assert.That(relay.TryValidateAndRewrite("Alice", true, party, """{"kind":{}}""", 1000), Is.Null);
+        Assert.That(relay.TryValidateAndRewrite("Alice", true, party, """{"kind":"join","to":42}""", 1000), Is.Null);
+        Assert.That(relay.TryValidateAndRewrite("Alice", true, party, """{"kind":"join","kind":"ice"}""", 1000), Is.Null);
+        Assert.That(relay.TryValidateAndRewrite("Alice", true, party, """[]""", 1000), Is.Null);
     }
 }

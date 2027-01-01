@@ -18,11 +18,11 @@ using System.Text.Json.Nodes;
 /// </summary>
 public sealed class PartyVoiceHostSettings
 {
-    /// <summary>Reserved <c>0xF5</c> subcode for Client -&gt; Server party voice signaling (<c>0x7D</c>/<c>0x7E</c> are taken).</summary>
-    public const byte ClientSignalSubCode = 0x80;
+    /// <summary>Reserved <c>0xF5</c> subcode for Client -&gt; Server party voice signaling (<c>0x7D</c>/<c>0x7E</c> AN, <c>0x80</c>/<c>0x81</c> AE).</summary>
+    public const byte ClientSignalSubCode = 0x82;
 
     /// <summary>Reserved <c>0xF5</c> subcode for Server -&gt; Client party voice signaling.</summary>
-    public const byte ServerSignalSubCode = 0x81;
+    public const byte ServerSignalSubCode = 0x83;
 
     /// <summary>Maximum allowed signaling JSON payload size in UTF-8 bytes.</summary>
     public const int MaxSignalBytes = 8192;
@@ -150,69 +150,91 @@ public sealed class PartyVoiceServerRelay
             return null;
         }
 
-        JsonObject? obj;
+        JsonDocument doc;
         try
         {
-            obj = JsonNode.Parse(rawJson) as JsonObject;
+            doc = JsonDocument.Parse(rawJson);
         }
         catch (JsonException)
         {
             return null;
         }
 
-        if (obj is null)
+        using (doc)
         {
-            return null;
-        }
-
-        var kind = obj["kind"]?.GetValue<string>();
-        if (kind is null || !AllowedKinds.Contains(kind))
-        {
-            return null;
-        }
-
-        // Always overwrite "from" with the server-authenticated character name.
-        obj["from"] = serverSenderName;
-
-        var recipients = new List<string>();
-        if (obj.TryGetPropertyValue("to", out var toNode) && toNode is not null)
-        {
-            string? to;
-            try
-            {
-                to = toNode.GetValue<string>();
-            }
-            catch (InvalidOperationException)
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
             {
                 return null;
             }
 
-            if (string.IsNullOrEmpty(to)
-                || string.Equals(to, serverSenderName, StringComparison.Ordinal)
-                || !partySet.Contains(to))
+            // Refuse duplicate JSON keys (e.g. {"kind":"join","kind":"ice"}) to prevent ambiguous parsing.
+            var seenKeys = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var prop in root.EnumerateObject())
             {
-                return null;
-            }
-
-            recipients.Add(to);
-        }
-        else
-        {
-            foreach (var member in partySet)
-            {
-                if (!string.Equals(member, serverSenderName, StringComparison.Ordinal))
+                if (!seenKeys.Add(prop.Name))
                 {
-                    recipients.Add(member);
+                    return null;
                 }
             }
-        }
 
-        if (recipients.Count == 0)
-        {
-            return null;
-        }
+            if (!root.TryGetProperty("kind", out var kindProp)
+                || kindProp.ValueKind != JsonValueKind.String
+                || kindProp.GetString() is not { } kind
+                || !AllowedKinds.Contains(kind))
+            {
+                return null;
+            }
 
-        return new PartyVoiceForward(recipients, obj.ToJsonString());
+            var recipients = new List<string>();
+            if (root.TryGetProperty("to", out var toProp) && toProp.ValueKind != JsonValueKind.Null)
+            {
+                if (toProp.ValueKind != JsonValueKind.String)
+                {
+                    return null;
+                }
+
+                var to = toProp.GetString();
+                if (string.IsNullOrEmpty(to)
+                    || string.Equals(to, serverSenderName, StringComparison.Ordinal)
+                    || !partySet.Contains(to))
+                {
+                    return null;
+                }
+
+                recipients.Add(to);
+            }
+            else
+            {
+                foreach (var member in partySet)
+                {
+                    if (!string.Equals(member, serverSenderName, StringComparison.Ordinal))
+                    {
+                        recipients.Add(member);
+                    }
+                }
+            }
+
+            if (recipients.Count == 0)
+            {
+                return null;
+            }
+
+            // Rewrite JSON with server-authenticated "from" (never trust client-supplied "from").
+            var rewritten = new JsonObject();
+            foreach (var prop in root.EnumerateObject())
+            {
+                if (string.Equals(prop.Name, "from", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                rewritten[prop.Name] = JsonNode.Parse(prop.Value.GetRawText());
+            }
+
+            rewritten["from"] = serverSenderName;
+            return new PartyVoiceForward(recipients, rewritten.ToJsonString());
+        }
     }
 
     private sealed class TokenBucket(double initialTokens, long nowMs)
