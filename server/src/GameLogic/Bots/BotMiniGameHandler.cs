@@ -37,24 +37,8 @@ internal static class BotMiniGameHandler
     }
 
     /// <summary>
-    /// Gets or sets the host timetable settings for bot event participation.
-    /// Defaults to <see cref="BotEventTimetableSettings.Disabled"/>.
-    /// </summary>
-    internal static BotEventTimetableSettings TimetableSettings { get; set; } = BotEventTimetableSettings.Disabled;
-
-    /// <summary>
-    /// Determines whether a bot may enter a mini game event. Returns <see langword="false"/> while
-    /// <see cref="TimetableSettings"/> is disabled (default).
-    /// </summary>
-    /// <param name="bot">The bot in question.</param>
-    /// <param name="definition">The mini game definition.</param>
-    /// <param name="reason">The human-readable refusal reason.</param>
-    /// <returns><see langword="true"/> only when enabled, scheduled, under hourly target, and real-player slots remain free.</returns>
-    internal static bool IsEligible(Player bot, MiniGameDefinition definition, out string reason)
-        => IsEligible(bot, definition, DateTimeOffset.UtcNow, currentPlayersInEvent: 0, currentBotsInEvent: 0, totalActiveBotsOnRealm: 0, out reason);
-
-    /// <summary>
-    /// Determines whether a bot may enter a mini game event at <paramref name="utcNow"/> with explicit occupancy figures.
+    /// Determines whether a bot may enter a mini game event at <paramref name="utcNow"/> with explicit occupancy figures,
+    /// reading per-season host settings from <see cref="BotFeaturePlugIn.Configuration"/> (defaults to disabled).
     /// </summary>
     internal static bool IsEligible(
         Player bot,
@@ -65,9 +49,18 @@ internal static class BotMiniGameHandler
         int totalActiveBotsOnRealm,
         out string reason)
     {
+        var settings = BotEventTimetableSettings.Disabled;
+        if (bot.GameContext.FeaturePlugIns.GetPlugIn<BotFeaturePlugIn>()?.Configuration is { } botConfig)
+        {
+            settings = new BotEventTimetableSettings(
+                Enabled: botConfig.EventTimetableEnabled,
+                ReservedSlotsForRealPlayers: Math.Clamp(botConfig.ReservedEventSlotsForRealPlayers, 1, 20),
+                RealmMaxPlayers: Math.Max(1, bot.GameContext.Configuration.MaximumPlayers));
+        }
+
         var eventKey = BotEventTimetablePolicy.ToEventKey(definition.Type);
         return BotEventTimetablePolicy.CanBotEnterEvent(
-            TimetableSettings,
+            settings,
             eventKey,
             utcNow,
             currentPlayersInEvent,

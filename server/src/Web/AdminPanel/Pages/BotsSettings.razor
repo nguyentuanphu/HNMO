@@ -245,6 +245,19 @@ else
                         <label class="form-check-label" for="bots-include-load">@L("Count bots as players", "Tính bot vào số người chơi")</label>
                         <div class="form-text">@L("Changes the player count in the server list, admin totals, and Discord. Bots never appear on the website or take up real-player slots.", "Thay đổi số người chơi ở danh sách server, tổng quan admin và Discord. Bot không bao giờ hiện trên website hay chiếm chỗ của người chơi thật.")</div>
                     </div>
+                    <hr class="my-2" />
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="bots-event-timetable" @bind="cfg.EventTimetableEnabled" />
+                        <label class="form-check-label" for="bots-event-timetable">@L("Bots join scheduled events (Blood Castle, Devil Square, boss hunts)", "Bot tham gia sự kiện theo lịch (Huyết Lâu, Quảng Trường Quỷ, săn Boss)")</label>
+                        <div class="form-text">@L("Off by default. When enabled, bots only join during scheduled hours and never take slots reserved for real players.", "Mặc định tắt. Khi bật, bot chỉ vào đúng khung giờ sự kiện và không bao giờ chiếm chỗ dành riêng cho người chơi thật.")</div>
+                    </div>
+                    @if (cfg.EventTimetableEnabled)
+                    {
+                        <div class="mt-2" style="max-width: 260px;">
+                            <label class="form-label mb-1" for="bots-event-reserved-slots">@L("Slots reserved for real players", "Số chỗ dành riêng cho người chơi thật")</label>
+                            <input class="form-control form-control-sm" type="number" min="1" max="20" id="bots-event-reserved-slots" @bind="cfg.ReservedEventSlotsForRealPlayers" />
+                        </div>
+                    }
                 </div>
             </div>
 
