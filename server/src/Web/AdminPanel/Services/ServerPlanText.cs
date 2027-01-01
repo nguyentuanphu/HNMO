@@ -34,14 +34,19 @@ public static partial class ServerPlanText
     /// <param name="rules">Active host rules, or <see langword="null"/> when no restrictions apply.</param>
     /// <param name="fallback">Default limit when the host rules impose no lower cap.</param>
     /// <returns>Effective player cap.</returns>
-    public static int CommunityPlayerLimit(HostFeatureRules? rules, int fallback = LicensedPlayerLimit.DefaultMaximum)
+    public static int CommunityPlayerLimit(HostFeatureRules? rules, int fallback = LicensedPlayerLimit.DefaultMaximum, bool hasEntitlement = false)
     {
-        if (rules is null)
+        if (hasEntitlement || rules is null)
         {
             return fallback;
         }
 
         var effective = rules.PlayerLimit is { } cap ? Math.Min(fallback, cap) : fallback;
+        if (rules.PlayerLimit is { } explicitCap && explicitCap < LicensedPlayerLimit.DefaultMaximum)
+        {
+            return effective;
+        }
+
         return rules.ReferralPlayerCap is { } referralCap ? Math.Max(effective, referralCap) : effective;
     }
 
@@ -228,7 +233,7 @@ public static partial class ServerPlanText
     /// <returns>Localized alert line.</returns>
     public static string LicenseStatusCommunityLine(LicenseStatusInfo license, HostFeatureRules? rules, bool vi)
     {
-        var cap = CommunityPlayerLimit(rules, license.MaximumPlayers);
+        var cap = CommunityPlayerLimit(rules, license.MaximumPlayers, hasEntitlement: license.IsValid);
         if (rules is { IsNoticeTime: true })
         {
             var offlineCap = HostFeatureRules.DefaultOfflinePlayerLimit;
