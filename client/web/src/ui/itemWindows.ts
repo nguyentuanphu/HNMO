@@ -603,9 +603,13 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
 export class InventoryWindow extends ItemWindow<InventoryModel> {
   slotBoxes!: Map<number, Box>; // set by layout()
   private stopRealmFeatures: (() => void) | null = null;
+  private readonly isEventInventoryAvailable?: () => boolean;
+  private readonly onOpenEventInventory?: () => void;
+  private eventInvBtn: HTMLButtonElement | null = null;
 
-  constructor({ inventory, picked, onClose, onExpand, onSelfRepair }: {
+  constructor({ inventory, picked, onClose, onExpand, onSelfRepair, isEventInventoryAvailable, onOpenEventInventory }: {
     inventory: Inventory; picked: PickedItem; onClose: () => void; onExpand?: () => void; onSelfRepair?: () => void;
+    isEventInventoryAvailable?: () => boolean; onOpenEventInventory?: () => void;
   }) {
     const model: InventoryModel = {
       text_px: 12, title: 'Inventory', gold_text: '0', gold_tier: 'base',
@@ -622,6 +626,8 @@ export class InventoryWindow extends ItemWindow<InventoryModel> {
       my_inventory_socket_option_hover() {}, my_inventory_socket_option_unhover() {},
     };
     super({ inventory, picked, documentName: 'my_inventory', grid: BAG, storage: Storage.INVENTORY, model });
+    this.isEventInventoryAvailable = isEventInventoryAvailable;
+    this.onOpenEventInventory = onOpenEventInventory;
   }
 
   override async open(parent: HTMLElement): Promise<void> {
@@ -630,12 +636,47 @@ export class InventoryWindow extends ItemWindow<InventoryModel> {
       this.stopRealmFeatures = onRealmFeaturesChange(() => this.refresh());
     }
     this.syncSocketLabel();
+    this.mountEventInventoryButton();
   }
 
   override close(): void {
     this.stopRealmFeatures?.();
     this.stopRealmFeatures = null;
+    this.eventInvBtn = null;
     super.close();
+  }
+
+  refreshEventInventoryButton(): void {
+    if (!this.eventInvBtn) return;
+    const vi = currentLanguage() === 'vi';
+    this.eventInvBtn.textContent = vi ? 'Túi sự kiện' : 'Event Bag';
+    this.eventInvBtn.hidden = !(this.isEventInventoryAvailable?.() ?? false);
+  }
+
+  private mountEventInventoryButton(): void {
+    const panel = this.doc?.$('#panel');
+    if (!panel || this.eventInvBtn) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = 'btn_event_inventory';
+    btn.className = 'inv-btn hnmo-btn';
+    Object.assign(btn.style, {
+      position: 'absolute',
+      left: '14px',
+      bottom: '12px',
+      zIndex: '4',
+      padding: '2px 8px',
+      fontSize: '11px',
+      minHeight: '24px',
+    });
+    btn.addEventListener('pointerdown', (e) => e.stopPropagation());
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.onOpenEventInventory?.();
+    });
+    panel.appendChild(btn);
+    this.eventInvBtn = btn;
+    this.refreshEventInventoryButton();
   }
 
   private syncSocketLabel(): void {
@@ -1136,6 +1177,14 @@ export class ItemWindows {
   onInspectDrops: ((item: Item) => boolean) | null = null;
   /** Returns true when the host has enabled the live Drop Guide. */
   dropGuideEnabled: () => boolean = () => false;
+  /** Returns true when the host has enabled Event Inventory or stored items remain. */
+  eventInventoryAvailable: () => boolean = () => false;
+  /** Opens/toggles the Event Inventory panel from the bag button. */
+  onOpenEventInventory: (() => void) | null = null;
+  /** Refreshes the bag's Event Inventory button visibility/label. */
+  refreshEventInventoryButton(): void {
+    this.bag.refreshEventInventoryButton();
+  }
   /** The vault window was shown or hidden (HNMO's vault pages follow it). */
   onVaultShown: (shown: boolean) => void = () => undefined;
   /** The bag opened or closed. */
@@ -1169,6 +1218,8 @@ export class ItemWindows {
       inventory, picked: this.picked, onClose: () => this.closeAll(),
       onExpand: () => { void this.toggleExtension(); },
       onSelfRepair: () => { if (!this.shop.isOpen) this.selfRepairMode = !this.selfRepairMode; },
+      isEventInventoryAvailable: () => this.eventInventoryAvailable(),
+      onOpenEventInventory: () => this.onOpenEventInventory?.(),
     });
     this.extension = new InventoryExtensionWindow({ inventory, picked: this.picked, extensions, onClose: () => { this.extension.close(); this.placeAll(); } });
     this.vault = new VaultWindow({ inventory, picked: this.picked, onClose: () => this.closeAll(), onMoney: (toVault) => this.askMoney(toVault) });

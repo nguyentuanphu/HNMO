@@ -169,6 +169,8 @@ export interface SysMenuOptions {
   onOptions: () => void;
   onToggleLanguage?: () => void;
   onReportBug?: () => void;
+  onEventInventory?: () => void;
+  isEventInventoryAvailable?: () => boolean;
 }
 
 /** CSysMenuWin (sys_menu.rml), opened from WindowMenu's "System (Esc)" or by pressing Escape when no other window is open. */
@@ -288,6 +290,9 @@ export class SysMenu {
     const vi = currentLanguage() === 'vi';
     if (this.options.onSwitchCharacter) {
       extras.push({ id: 'btn_switch_character', label: vi ? 'Đổi nhân vật' : 'Switch Character', onClick: () => this.options.onSwitchCharacter?.(), closeFirst: true });
+    }
+    if (this.options.onEventInventory && this.options.isEventInventoryAvailable?.()) {
+      extras.push({ id: 'btn_event_inventory', label: vi ? 'Túi đồ sự kiện' : 'Event Inventory', onClick: () => this.options.onEventInventory?.(), closeFirst: true });
     }
     if (this.options.onToggleLanguage) {
       extras.push({ id: 'btn_language', label: vi ? 'Ngôn ngữ: VN' : 'Language: EN', onClick: () => this.options.onToggleLanguage?.(), closeFirst: false });

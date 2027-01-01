@@ -146,6 +146,7 @@ export interface MobileHudActions {
   isMuted?: () => boolean;
   /** Back to the character list. */
   switchCharacter?: () => void;
+  isEventInventoryAvailable?: () => boolean;
 }
 
 interface Labels {
@@ -326,10 +327,11 @@ function writeValue(key: string, value: string): void {
 }
 
 /** The grouped menu (left: groups, right: buttons); keys and window events as the desktop's keys open them. */
-interface MenuEntry { icon: string; art?: TouchIcon; en: string; vi: string; key?: string; event?: string; run?: (hud: MobileHud) => void; /** The present choice; the entry stays open and shows the next one. */ state?: (hud: MobileHud) => string }
+interface MenuEntry { icon: string; art?: TouchIcon; en: string; vi: string; key?: string; event?: string; run?: (hud: MobileHud) => void; /** The present choice; the entry stays open and shows the next one. */ state?: (hud: MobileHud) => string; visible?: (hud: MobileHud) => boolean }
 const MENU_GROUPS: { id: keyof Labels['groups']; entries: MenuEntry[] }[] = [
   { id: 'character', entries: [
     { icon: 'I', en: 'Bag', vi: 'Túi đồ', key: 'i' },
+    { icon: 'EI', en: 'Event bag', vi: 'Túi sự kiện', event: 'hnmo-event-inventory-open', visible: (hud) => hud.isEventInventoryAvailable() },
     { icon: 'C', en: 'Character', vi: 'Nhân vật', key: 'c' },
     { icon: '+', en: 'Add stats', vi: 'Cộng điểm', event: 'hnmo-add-stats-open' },
     { icon: 'T', en: 'Quests', vi: 'Nhiệm vụ', key: 't' },
@@ -1291,6 +1293,10 @@ export class MobileHud {
     this.actions.openGuide();
   }
 
+  isEventInventoryAvailable(): boolean {
+    return this.actions.isEventInventoryAvailable?.() === true;
+  }
+
   /** Back to the character list, after asking. */
   switchCharacter(): void {
     if (!window.confirm(labels().switchConfirm)) return;
@@ -2167,6 +2173,7 @@ export class MobileHud {
         if (entry.event === 'hnmo-market-open' && cls.contains('hnmo-no-market')) continue;
         if (entry.event === 'hnmo-escrow-open' && cls.contains('hnmo-no-escrow')) continue;
         if (cls.contains('hnmo-classic-realm') && isClassicExcludedMenuEvent(entry.event)) continue;
+        if (entry.visible && !entry.visible(this)) continue;
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'mh-menu-item';
