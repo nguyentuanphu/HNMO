@@ -1952,6 +1952,14 @@ public sealed class FinishSetupWizardTests : IDisposable
         cut.WaitForElement("#wizard-errors");
         Assert.That(cut.Find("#wizard-errors").TextContent, Does.Contain("HenryN Mu Online"));
         Assert.That(host.WizardService.LoadChecklist().WizardCompleted, Is.False);
+
+        // Button inside #wizard-errors returns the host directly to Step 2 (Brand).
+        cut.Find("#wizard-errors-back-to-step-2").Click();
+        cut.WaitForElement("#wizard-brand-name");
+
+        // Skipping the entire setup still remains possible with the default name.
+        cut.Find("#wizard-skip-btn").Click();
+        Assert.That(host.WizardService.LoadChecklist().WizardDismissed, Is.True);
     }
 
     /// <summary>Verifies Step 2 shows the chosen preset and default season descriptions in EN and VI.</summary>

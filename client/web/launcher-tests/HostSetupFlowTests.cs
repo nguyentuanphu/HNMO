@@ -140,4 +140,22 @@ public sealed class HostSetupFlowTests
             Directory.Delete(tempDir, true);
         }
     }
+
+    /// <summary>Verifies an upgraded 1.0.9 host (account exists, no checklist file) does not get the setup window by itself.</summary>
+    [Test]
+    public void Upgraded109Host_WithAccountAndNoChecklistFile_DoesNotShowSetupByItself()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "hnmo-109-upgrade-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var setupCompleted = HostSetupFlow.IsChecklistCompletedOrSkipped(tempDir, hasAdminAccount: true);
+            Assert.That(setupCompleted, Is.True);
+            Assert.That(HostSetupFlow.ShouldShowSetupByItself(hasAdminAccount: true, setupCompleted: setupCompleted), Is.False);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
 }
