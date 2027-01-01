@@ -5,8 +5,10 @@
 namespace HNMO.Web.Tests.AdminAuth;
 
 using System.Globalization;
+using System.Net;
 using System.Net.Http;
 using System.Security.Claims;
+using System.Text.Json;
 using System.Threading;
 using Bunit;
 using HNMO.Interfaces;
@@ -113,12 +115,111 @@ public sealed class GoogleLinkInOneGoTests
         Assert.That(replay.Succeeded, Is.False);
         Assert.That(replay.StatusCode, Is.EqualTo("invalid_or_expired_proof"));
 
-        // Alice already has a link: a new proof must NOT silently replace it.
+        // Alice already has a link: a new proof must NOT silently replace it, AND must cancel the pending link.
         var secondProof = store.CreatePendingGoogleLink("sub-other", "other@example.com", emailVerified: true);
         var replaceAttempt = await service.CompleteLoginPageGoogleLinkAsync(alice.Id, secondProof).ConfigureAwait(false);
         Assert.That(replaceAttempt.Succeeded, Is.False);
         Assert.That(replaceAttempt.StatusCode, Is.EqualTo("already_linked"));
         Assert.That((await externalLogins.GetByUserIdAsync(alice.Id, ExternalLoginProviders.Google).ConfigureAwait(false))?.ProviderSubject, Is.EqualTo("sub-alice"));
+        Assert.That(store.TryPeekPendingGoogleLink(secondProof, out _), Is.False);
+    }
+
+    /// <summary>Two admins in one browser: when admin 1 fails with already_linked or ineligible, pending link is cancelled and cookie is deleted so admin 2 cannot be linked.</summary>
+    [Test]
+    public async Task TwoAdminsInOneBrowser_IneligibleOrAlreadyLinkedCancelsPendingLinkAndClearsCookieAsync()
+    {
+        var users = new InMemoryAdminUserRepository();
+        var externalLogins = new InMemoryAdminUserExternalLoginRepository(users);
+        var audit = new RecordingAuditRepository();
+        var store = new AdminGoogleAuthStateStore(DataProtectionProvider.Create("test-n89-two-admins"));
+
+        var admin1 = new AdminUser { Id = Guid.NewGuid(), LoginName = "admin1", NormalizedLoginName = "ADMIN1", Roles = AdminRoles.Administrator, PasswordHash = "h", SecurityStamp = "s1" };
+        var disabledAdmin = new AdminUser { Id = Guid.NewGuid(), LoginName = "disabled", NormalizedLoginName = "DISABLED", Roles = AdminRoles.Administrator, IsDisabled = true, PasswordHash = "h", SecurityStamp = "s2" };
+        var admin2 = new AdminUser { Id = Guid.NewGuid(), LoginName = "admin2", NormalizedLoginName = "ADMIN2", Roles = AdminRoles.Administrator, PasswordHash = "h", SecurityStamp = "s3" };
+        await users.AddAsync(admin1).ConfigureAwait(false);
+        await users.AddAsync(disabledAdmin).ConfigureAwait(false);
+        await users.AddAsync(admin2).ConfigureAwait(false);
+        await externalLogins.BindDirectAsync(admin1.Id, ExternalLoginProviders.Google, "sub-existing", "existing@example.com", admin1.Id).ConfigureAwait(false);
+
+        var http1 = new DefaultHttpContext();
+        http1.Request.Scheme = "http";
+        http1.Request.Host = new HostString("127.0.0.1", 8095);
+        var service1 = CreateGoogleAuthService(users, externalLogins, store, audit, httpContext: http1);
+        var proof1 = store.CreatePendingGoogleLink("sub-1", "one@example.com", emailVerified: true);
+
+        var res1 = await service1.CompleteLoginPageGoogleLinkAsync(admin1.Id, proof1).ConfigureAwait(false);
+        Assert.That(res1.Succeeded, Is.False);
+        Assert.That(res1.StatusCode, Is.EqualTo("already_linked"));
+        Assert.That(http1.Response.Headers.SetCookie.ToString(), Does.Contain(AdminAuthenticationDefaults.PendingGoogleLinkCookieName + "=;"));
+        Assert.That(store.TryPeekPendingGoogleLink(proof1, out _), Is.False);
+
+        // Second admin signing in later in the same browser cannot inherit the cancelled proof.
+        var res2 = await service1.CompleteLoginPageGoogleLinkAsync(admin2.Id, proof1).ConfigureAwait(false);
+        Assert.That(res2.Succeeded, Is.False);
+        Assert.That(res2.StatusCode, Is.EqualTo("invalid_or_expired_proof"));
+        Assert.That(await externalLogins.GetByUserIdAsync(admin2.Id, ExternalLoginProviders.Google).ConfigureAwait(false), Is.Null);
+
+        // Ineligible (disabled) admin also cancels pending link and deletes the cookie.
+        var http2 = new DefaultHttpContext();
+        http2.Request.Scheme = "http";
+        http2.Request.Host = new HostString("127.0.0.1", 8095);
+        var service2 = CreateGoogleAuthService(users, externalLogins, store, audit, httpContext: http2);
+        var proof2 = store.CreatePendingGoogleLink("sub-2", "two@example.com", emailVerified: true);
+
+        var resDisabled = await service2.CompleteLoginPageGoogleLinkAsync(disabledAdmin.Id, proof2).ConfigureAwait(false);
+        Assert.That(resDisabled.Succeeded, Is.False);
+        Assert.That(resDisabled.StatusCode, Is.EqualTo("ineligible"));
+        Assert.That(http2.Response.Headers.SetCookie.ToString(), Does.Contain(AdminAuthenticationDefaults.PendingGoogleLinkCookieName + "=;"));
+        Assert.That(store.TryPeekPendingGoogleLink(proof2, out _), Is.False);
+
+        var res2AfterDisabled = await service2.CompleteLoginPageGoogleLinkAsync(admin2.Id, proof2).ConfigureAwait(false);
+        Assert.That(res2AfterDisabled.Succeeded, Is.False);
+        Assert.That(res2AfterDisabled.StatusCode, Is.EqualTo("invalid_or_expired_proof"));
+        Assert.That(await externalLogins.GetByUserIdAsync(admin2.Id, ExternalLoginProviders.Google).ConfigureAwait(false), Is.Null);
+    }
+
+    /// <summary>Choose another Google account over HubRelay forwards chooseAccount=true and prompt=select_account to /api/admin-auth/start.</summary>
+    [Test]
+    public async Task HubRelayStartAsync_ForwardsChooseAccountAndSelectAccountPromptAsync()
+    {
+        var users = new InMemoryAdminUserRepository();
+        var externalLogins = new InMemoryAdminUserExternalLoginRepository(users);
+        var audit = new RecordingAuditRepository();
+        var store = new AdminGoogleAuthStateStore(DataProtectionProvider.Create("test-n89-hub-choose"));
+
+        string? capturedBody = null;
+        var handler = new StubHttpMessageHandler(async req =>
+        {
+            capturedBody = await req.Content!.ReadAsStringAsync().ConfigureAwait(false);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"relayStartUrl":"https://hub.example.test/auth/start/123"}""", System.Text.Encoding.UTF8, "application/json"),
+            };
+        });
+        var factory = new Mock<IHttpClientFactory>();
+        factory.Setup(f => f.CreateClient(It.IsAny<string>())).Returns(new HttpClient(handler));
+
+        var httpContext = new DefaultHttpContext();
+        httpContext.Connection.RemoteIpAddress = IPAddress.Loopback;
+        httpContext.Request.Scheme = "http";
+        httpContext.Request.Host = new HostString("127.0.0.1", 8095);
+        httpContext.Request.QueryString = new QueryString("?chooseAccount=1");
+
+        var service = CreateGoogleAuthService(
+            users,
+            externalLogins,
+            store,
+            audit,
+            mode: AdminGoogleSignInMode.HubRelay,
+            hubOrigin: "https://hub.example.test",
+            httpContext: httpContext,
+            httpClientFactory: factory.Object);
+
+        await service.StartAsync(httpContext, CancellationToken.None).ConfigureAwait(false);
+        Assert.That(capturedBody, Is.Not.Null);
+        using var doc = JsonDocument.Parse(capturedBody!);
+        Assert.That(doc.RootElement.GetProperty("chooseAccount").GetBoolean(), Is.True);
+        Assert.That(doc.RootElement.GetProperty("prompt").GetString(), Is.EqualTo("select_account"));
     }
 
     /// <summary>10-minute session password proof expires after 10 minutes and rejects Google-only or Remember-Me-only sessions.</summary>
@@ -262,7 +363,11 @@ public sealed class GoogleLinkInOneGoTests
         IAdminUserRepository users,
         IAdminUserExternalLoginRepository externalLogins,
         AdminGoogleAuthStateStore store,
-        IAdminAuditRepository audit)
+        IAdminAuditRepository audit,
+        AdminGoogleSignInMode mode = AdminGoogleSignInMode.Direct,
+        string? hubOrigin = null,
+        HttpContext? httpContext = null,
+        IHttpClientFactory? httpClientFactory = null)
     {
         var services = new ServiceCollection();
         var dp = DataProtectionProvider.Create("test-n89-svc");
@@ -272,7 +377,8 @@ public sealed class GoogleLinkInOneGoTests
         {
             Google = new AdminGoogleAuthOptions
             {
-                Mode = AdminGoogleSignInMode.Direct,
+                Mode = mode,
+                HubOrigin = hubOrigin,
                 ClientId = "cid.apps.googleusercontent.com",
                 ClientSecret = "csecret",
             },
@@ -290,7 +396,8 @@ public sealed class GoogleLinkInOneGoTests
         services.AddSingleton(new BootstrapAdminUserProvider(options, hasher, protector, NullLogger<BootstrapAdminUserProvider>.Instance));
         services.AddSingleton<SignInTicketService>();
         services.AddSingleton<TrustedBrowserService>();
-        services.AddSingleton<IHttpClientFactory>(Mock.Of<IHttpClientFactory>());
+        services.AddSingleton<IHttpContextAccessor>(new HttpContextAccessor { HttpContext = httpContext });
+        services.AddSingleton<IHttpClientFactory>(httpClientFactory ?? Mock.Of<IHttpClientFactory>());
         services.AddScoped<AdminUserStore>();
         services.AddScoped<IUserStore<AdminUser>>(sp => sp.GetRequiredService<AdminUserStore>());
         services.AddIdentityCore<AdminUser>().AddDefaultTokenProviders();
@@ -452,5 +559,11 @@ public sealed class GoogleLinkInOneGoTests
             IReadOnlyList<AdminAuditEntry> items = this.Entries.Skip(skip).Take(take).ToList();
             return ValueTask.FromResult((items, this.Entries.Count));
         }
+    }
+
+    private sealed class StubHttpMessageHandler(Func<HttpRequestMessage, Task<HttpResponseMessage>> handler) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => handler(request);
     }
 }

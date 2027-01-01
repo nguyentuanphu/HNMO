@@ -299,6 +299,7 @@ public sealed class AdminGoogleAuthService
         var callbackUrl = $"{origin}{pathBase}{AdminAuthenticationDefaults.GoogleCallbackEndpointPath}";
         var panelBaseUri = $"{origin}{pathBase}/";
         var rawReturnUrl = httpContext.Request.Query["returnUrl"].FirstOrDefault();
+        var chooseAccount = string.Equals(httpContext.Request.Query["chooseAccount"].FirstOrDefault(), "1", StringComparison.Ordinal);
         var safeReturnUrl = isLinkFlow
             ? string.Empty
             : ReturnUrlValidator.GetSafeReturnUrl(rawReturnUrl, panelBaseUri);
@@ -313,7 +314,7 @@ public sealed class AdminGoogleAuthService
         string? redirectUrl;
         if (effective.ActiveMode == AdminGoogleSignInMode.HubRelay)
         {
-            var hubStart = await this.TryStartHubRelayCoreAsync(effective, tx, cancellationToken).ConfigureAwait(false);
+            var hubStart = await this.TryStartHubRelayCoreAsync(effective, tx, chooseAccount, cancellationToken).ConfigureAwait(false);
             if (hubStart.RefusalErrorCode is { } refusalCode)
             {
                 this._stateStore.TryConsumeOAuthTransaction(tx.State, out _);
@@ -1544,12 +1545,16 @@ public sealed class AdminGoogleAuthService
     {
         if (!this.IsLinkSupported() || userId == Guid.Empty)
         {
+            this._stateStore.CancelPendingGoogleLink(protectedPendingLinkCookie);
+            this.DeletePendingGoogleLinkCookie();
             return new LoginPageGoogleLinkResult(false, "unavailable");
         }
 
         var targetUser = await this._users.GetByIdAsync(userId).ConfigureAwait(false);
         if (targetUser is null || targetUser.IsDisabled || BootstrapAdminUserProvider.IsBootstrapUser(targetUser))
         {
+            this._stateStore.CancelPendingGoogleLink(protectedPendingLinkCookie);
+            this.DeletePendingGoogleLinkCookie();
             return new LoginPageGoogleLinkResult(false, "ineligible");
         }
 
@@ -1558,6 +1563,8 @@ public sealed class AdminGoogleAuthService
             .ConfigureAwait(false);
         if (existing is not null && !existing.InvitePending)
         {
+            this._stateStore.CancelPendingGoogleLink(protectedPendingLinkCookie);
+            this.DeletePendingGoogleLinkCookie();
             await this.WriteAuditAsync(
                 userId.ToString(),
                 targetUser.LoginName,
@@ -1569,6 +1576,7 @@ public sealed class AdminGoogleAuthService
             return new LoginPageGoogleLinkResult(false, "already_linked");
         }
 
+        this.DeletePendingGoogleLinkCookie();
         if (!this._stateStore.TryConsumePendingGoogleLink(protectedPendingLinkCookie, out var pending) || pending is null)
         {
             return new LoginPageGoogleLinkResult(false, "invalid_or_expired_proof");
@@ -1610,6 +1618,28 @@ public sealed class AdminGoogleAuthService
             new { reason = bind.Status.ToString(), via = "login_one_go" },
             cancellationToken).ConfigureAwait(false);
         return new LoginPageGoogleLinkResult(false, "conflict");
+    }
+
+    private void DeletePendingGoogleLinkCookie()
+    {
+        var httpContext = this._httpContextAccessor.HttpContext;
+        if (httpContext is null || httpContext.Response.HasStarted)
+        {
+            return;
+        }
+
+        var pathBase = AdminRequestOrigin.EffectivePathBase(httpContext);
+        var effective = this.ResolveEffectiveSettings();
+        httpContext.Response.Cookies.Delete(
+            AdminAuthenticationDefaults.PendingGoogleLinkCookieName,
+            new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = AdminRequestOrigin.IsEffectiveHttps(httpContext, effective.TrustedControlProxies),
+                SameSite = SameSiteMode.Lax,
+                IsEssential = true,
+                Path = string.IsNullOrEmpty(pathBase) ? "/" : pathBase,
+            });
     }
 
     private async Task<IResult> CompleteFirstHostSetupCallbackAsync(
@@ -1970,11 +2000,12 @@ public sealed class AdminGoogleAuthService
         EffectiveGoogleSettings settings,
         AdminGoogleAuthStateStore.OAuthTransaction tx,
         CancellationToken cancellationToken)
-        => (await this.TryStartHubRelayCoreAsync(settings, tx, cancellationToken).ConfigureAwait(false)).RedirectUrl;
+        => (await this.TryStartHubRelayCoreAsync(settings, tx, chooseAccount: false, cancellationToken).ConfigureAwait(false)).RedirectUrl;
 
     private async Task<HubStartResult> TryStartHubRelayCoreAsync(
         EffectiveGoogleSettings settings,
         AdminGoogleAuthStateStore.OAuthTransaction tx,
+        bool chooseAccount,
         CancellationToken cancellationToken)
     {
         if (settings.HubOrigin is null)
@@ -1999,6 +2030,8 @@ public sealed class AdminGoogleAuthService
                     legacyMachine = string.IsNullOrWhiteSpace(hostIdentity.LegacyMachineId) ? null : hostIdentity.LegacyMachineId,
                     folder = string.IsNullOrWhiteSpace(hostIdentity.FolderCode) ? null : hostIdentity.FolderCode,
                     legacyFolder = string.IsNullOrWhiteSpace(hostIdentity.LegacyFolderCode) ? null : hostIdentity.LegacyFolderCode,
+                    chooseAccount = chooseAccount ? true : (bool?)null,
+                    prompt = chooseAccount ? "select_account" : null,
                 }),
             };
 
