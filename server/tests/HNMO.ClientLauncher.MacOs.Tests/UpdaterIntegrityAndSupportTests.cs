@@ -20,6 +20,7 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using HNMO.ClientLauncher.Core;
+using HNMO.ClientLauncher.Tests;
 using Org.BouncyCastle.Crypto.Generators;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Crypto.Signers;
@@ -120,27 +121,10 @@ public sealed class UpdaterIntegrityAndSupportTests
         Directory.CreateDirectory(dataDir);
 
         var payload = Encoding.UTF8.GetBytes("HNMO-PAK-PAYLOAD");
-        var indexBytes = Encoding.UTF8.GetBytes("HNMOPAK1-INDEX-ENTRY-BYTES");
-        const long indexOffset = 24 + 16;
-        var pakBytes = new byte[indexOffset + indexBytes.Length];
-        Encoding.ASCII.GetBytes("HNMOPAK1").CopyTo(pakBytes, 0);
-        BinaryPrimitives.WriteUInt32LittleEndian(pakBytes.AsSpan(8, 4), 1);
-        BinaryPrimitives.WriteUInt32LittleEndian(pakBytes.AsSpan(12, 4), 1);
-        BinaryPrimitives.WriteUInt64LittleEndian(pakBytes.AsSpan(16, 8), (ulong)indexOffset);
-        payload.CopyTo(pakBytes, 24);
-        indexBytes.CopyTo(pakBytes, (int)indexOffset);
-
-        var indexSha = Convert.ToHexString(SHA256.HashData(indexBytes)).ToLowerInvariant();
-        var manifestJson = JsonSerializer.Serialize(new
-        {
-            schemaVersion = 1,
-            format = "HNMOPAK1",
-            entryCount = 1,
-            indexOffset,
-            indexSha256 = indexSha,
-            pakSize = (long)pakBytes.Length,
-        });
-        var manifestBytes = new UTF8Encoding(false).GetBytes(manifestJson);
+        var indexOffset = 24 + payload.Length;
+        var pakBytes = TestClientPacks.BuildPack(payload);
+        var manifestBytes = TestClientPacks.BuildManifest(pakBytes);
+        TestClientPacks.WriteOthers(_tempDir);
         var validSigBytes = SignDetachedBytes(PakRepairAndUpdater.PakManifestDomain, manifestBytes, priv, pubPem);
 
         var pakPath = Path.Combine(dataDir, "hnmo.pak");
@@ -195,6 +179,19 @@ public sealed class UpdaterIntegrityAndSupportTests
         File.SetLastWriteTimeUtc(pakPath, mtime);
         var tamperedResult = await PakRepairAndUpdater.VerifyLocalFilesAsync(_tempDir, forceFullHash: true, publicKeyPem: pubPem, userDataDirectory: this._tempDir);
         Assert.That(tamperedResult.IsValid, Is.False);
+
+        // So must a change of the content, which the index doesn't show, in any pack; every changed pack is named.
+        await File.WriteAllBytesAsync(pakPath, pakBytes);
+        foreach (var name in new[] { "hnmo-map.pak", "hnmo-season9.pak" })
+        {
+            var changed = (byte[])TestClientPacks.Others[name].Clone();
+            changed[24] ^= 0xFF;
+            await File.WriteAllBytesAsync(Path.Combine(dataDir, name), changed);
+        }
+
+        var tamperedContent = await PakRepairAndUpdater.VerifyLocalFilesAsync(_tempDir, forceFullHash: true, publicKeyPem: pubPem, userDataDirectory: this._tempDir);
+        Assert.That(tamperedContent.Mismatches, Is.EqualTo(new[] { "Data/hnmo-map.pak (SHA-256 mismatch)", "Data/hnmo-season9.pak (SHA-256 mismatch)" }));
+        TestClientPacks.WriteOthers(_tempDir);
 
         // Restore valid pak & signature, delete manifest -> must NEVER return valid (even when signature check is opted out).
         await File.WriteAllBytesAsync(pakPath, pakBytes);

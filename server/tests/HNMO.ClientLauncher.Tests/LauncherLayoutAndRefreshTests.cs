@@ -584,6 +584,7 @@ public sealed class LauncherLayoutAndRefreshTests
             File.WriteAllText(Path.Combine(tmpDir, "game", "HNMO-game.exe"), "exe");
             var (pakBytes, pakManifestBytes) = ClientUpdaterHardeningTests.BuildValidPak();
             var pakSigBytes = ClientUpdaterHardeningTests.SignJsonDetached(keyPair, pubPem, pakManifestBytes, PakRepairAndUpdater.PakSignDomain);
+            TestClientPacks.WriteOthers(tmpDir);
             File.WriteAllBytes(Path.Combine(tmpDir, "Data", "hnmo.pak"), pakBytes);
             File.WriteAllBytes(Path.Combine(tmpDir, "Data", "hnmo.pak.manifest.json"), pakManifestBytes);
             File.WriteAllBytes(Path.Combine(tmpDir, "Data", "hnmo.pak.manifest.json.sig"), pakSigBytes);

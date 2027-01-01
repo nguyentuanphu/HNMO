@@ -4,12 +4,12 @@
 
 namespace HNMO.ClientLauncher;
 
-using System.Buffers.Binary;
 using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Reflection;
+using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -18,7 +18,7 @@ using System.Threading.Tasks;
 using HNMO.ClientLauncher.Core;
 
 /// <summary>
-/// Result of verifying local client files and <c>Data\hnmo.pak</c>.
+/// Result of verifying local client files and the data packs.
 /// </summary>
 public sealed record PakVerifyResult(bool IsValid, string Message, IReadOnlyList<string> MissingOrCorruptFiles)
 {
@@ -27,11 +27,17 @@ public sealed record PakVerifyResult(bool IsValid, string Message, IReadOnlyList
 }
 
 /// <summary>
+/// The signed list of all files of a client.
+/// </summary>
+/// <param name="Version">The version of the client.</param>
+/// <param name="Files">The SHA-256 of each relative path.</param>
+internal sealed record ClientIntegrityList(string? Version, IReadOnlyDictionary<string, string> Files);
+
+/// <summary>
 /// Release info read from signed <c>latest.json</c> + <c>latest.json.sig</c>.
 /// </summary>
 public sealed record HubReleaseInfo(string Version, string? ClientUrl, string? ClientManifestUrl);
 
-/// <summary>
 /// <summary>
 /// Primary CTA mode shown on the Mock-up V2 player launcher.
 /// </summary>
@@ -90,7 +96,7 @@ public sealed record PakRepairExecutionResult(
     PakVerifyResult VerifyResult);
 
 /// <summary>
-/// Verifies <c>Data\hnmo.pak</c> Ed25519 signature &amp; integrity, detached client integrity manifests,
+/// Verifies the Ed25519 signature of the data packs (<see cref="ClientPacks"/>) &amp; integrity, detached client integrity manifests,
 /// checks signed hub updates, and applies delta updates and repairs.
 /// </summary>
 public static class PakRepairAndUpdater
@@ -107,15 +113,15 @@ public static class PakRepairAndUpdater
     private const string EmbeddedPublicKeyResourceSuffix = "integrity-pub.pem";
     private const string ClientIntegrityManifestRelPath = "Data/hnmo.client.integrity.json";
     private const string ClientIntegritySignatureRelPath = "Data/hnmo.client.integrity.json.sig";
-    private const string ClientIntegritySignDomain = "HNMO-CLIENT-INTEGRITY-V1\n";
+    internal const string ClientIntegritySignDomain = "HNMO-CLIENT-INTEGRITY-V1\n";
 
     private static readonly string[] RequiredClientIntegrityPaths =
     [
         "HNMO.exe",
         "game/HNMO-game.exe",
-        "Data/hnmo.pak",
-        "Data/hnmo.pak.manifest.json",
-        "Data/hnmo.pak.manifest.json.sig",
+        .. ClientPacks.Names.Select(name => "Data/" + name),
+        "Data/" + ClientPacks.ManifestName,
+        "Data/" + ClientPacks.SignatureName,
     ];
 
     /// <summary>
@@ -161,13 +167,13 @@ public static class PakRepairAndUpdater
     }
 
     /// <summary>
-    /// Verifies that required client files, <c>Data\hnmo.pak</c>, and its Ed25519-signed manifest <c>.sig</c> are intact.
+    /// Verifies that required client files, the data packs, and their Ed25519-signed manifest <c>.sig</c> are intact.
     /// </summary>
     public static PakVerifyResult VerifyLocalFiles(string clientDir) =>
         VerifyLocalFiles(clientDir, trustedPublicKeysPem: null, requireSignatures: IsPackagedBuild);
 
     /// <summary>
-    /// Verifies that required client files, <c>Data\hnmo.pak</c>, and its Ed25519-signed manifest <c>.sig</c> are intact
+    /// Verifies that required client files, the data packs, and their Ed25519-signed manifest <c>.sig</c> are intact
     /// against <paramref name="trustedPublicKeysPem"/> (defaulting to embedded <c>integrity-pub.pem</c>).
     /// </summary>
     public static PakVerifyResult VerifyLocalFiles(string clientDir, IReadOnlyList<byte[]>? trustedPublicKeysPem, string? language = null) =>
@@ -246,8 +252,8 @@ public static class PakRepairAndUpdater
         string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase) ? vietnamese : english;
 
     /// <summary>The result for a file which is there, but isn't the one of the release.</summary>
-    private static PakVerifyResult Damaged(string? language, string english, string file) =>
-        new(false, Text(language, english, $"Tệp {file.Replace('\\', '/')} bị hỏng hoặc không đúng bản phát hành. Hãy chạy Sửa lỗi tệp game."), [file]);
+    private static PakVerifyResult Damaged(string? language, string english, params string[] files) =>
+        new(false, Text(language, english, $"Tệp {string.Join(", ", files).Replace('\\', '/')} bị hỏng hoặc không đúng bản phát hành. Hãy chạy Sửa lỗi tệp game."), files);
 
     private static PakVerifyResult VerifyLocalFiles(
         string clientDir,
@@ -262,15 +268,17 @@ public static class PakRepairAndUpdater
             missing.Add(GameExeLocator.DefaultFileName);
         }
 
-        var pakPath = Path.Combine(clientDir, "Data", "hnmo.pak");
         var manifestPath = Path.Combine(clientDir, "Data", "hnmo.pak.manifest.json");
         var sigPath = Path.Combine(clientDir, "Data", "hnmo.pak.manifest.json.sig");
         var clientIntegrityPath = Path.Combine(clientDir, "Data", "hnmo.client.integrity.json");
         var clientIntegritySigPath = Path.Combine(clientDir, "Data", "hnmo.client.integrity.json.sig");
 
-        if (!File.Exists(pakPath))
+        foreach (var name in ClientPacks.Names)
         {
-            missing.Add(Path.Combine("Data", "hnmo.pak"));
+            if (!File.Exists(Path.Combine(clientDir, "Data", name)))
+            {
+                missing.Add(Path.Combine("Data", name));
+            }
         }
 
         if (!File.Exists(manifestPath))
@@ -301,48 +309,26 @@ public static class PakRepairAndUpdater
             }
 
             reading = Path.Combine("Data", "hnmo.pak.manifest.json");
-            using var doc = JsonDocument.Parse(manifestBytes);
-            var root = doc.RootElement;
-            if (!root.TryGetProperty("format", out var formatProp)
-                || !string.Equals(formatProp.GetString(), "HNMOPAK1", StringComparison.Ordinal)
-                || !root.TryGetProperty("entryCount", out var countProp)
-                || !countProp.TryGetUInt32(out var expectedCount)
-                || expectedCount == 0
-                || !root.TryGetProperty("indexOffset", out var offsetProp)
-                || !offsetProp.TryGetInt64(out var expectedIndexOffset)
-                || expectedIndexOffset < 24
-                || !root.TryGetProperty("indexSha256", out var indexShaProp)
-                || string.IsNullOrWhiteSpace(indexShaProp.GetString())
-                || !root.TryGetProperty("pakSize", out var pakSizeProp)
-                || !pakSizeProp.TryGetInt64(out var expectedPakSize)
-                || expectedPakSize <= expectedIndexOffset)
+            if (ClientPacks.TryParseManifest(manifestBytes) is not { } packs)
             {
                 return Damaged(language, "Pak manifest is invalid.", reading);
             }
 
-            reading = Path.Combine("Data", "hnmo.pak");
-            var actualSize = new FileInfo(pakPath).Length;
-            if (actualSize != expectedPakSize)
+            // Size, header and index first: that takes no time and names every damaged pack at once.
+            var damaged = new List<(string File, string Difference)>();
+            foreach (var pack in packs)
             {
-                return Damaged(language, "Data\\hnmo.pak size mismatch. Please repair files.", reading);
+                reading = Path.Combine("Data", pack.Name);
+                if (ClientPacks.FindQuickMismatch(Path.Combine(clientDir, reading), pack) is { } difference)
+                {
+                    damaged.Add((reading, difference));
+                }
             }
 
-            using var fs = new FileStream(pakPath, FileMode.Open, FileAccess.Read, FileShare.Read);
-            Span<byte> hdr = stackalloc byte[24];
-            if (fs.Read(hdr) != 24
-                || Encoding.ASCII.GetString(hdr[..8]) != "HNMOPAK1"
-                || BinaryPrimitives.ReadUInt32LittleEndian(hdr[8..12]) != 1
-                || BinaryPrimitives.ReadUInt32LittleEndian(hdr[12..16]) != expectedCount
-                || BinaryPrimitives.ReadUInt64LittleEndian(hdr[16..24]) != (ulong)expectedIndexOffset)
+            if (damaged.Count > 0)
             {
-                return Damaged(language, "Data\\hnmo.pak header mismatch. Please repair files.", reading);
-            }
-
-            fs.Position = expectedIndexOffset;
-            var actualIndexSha = Convert.ToHexString(SHA256.HashData(fs)).ToLowerInvariant();
-            if (!string.Equals(actualIndexSha, indexShaProp.GetString(), StringComparison.OrdinalIgnoreCase))
-            {
-                return Damaged(language, "Data\\hnmo.pak index checksum mismatch. Please repair files.", reading);
+                var english = string.Join(", ", damaged.Select(entry => $"{entry.File} {entry.Difference}"));
+                return Damaged(language, $"{english}. Please repair files.", damaged.Select(entry => entry.File).ToArray());
             }
 
             var verifyClientIntegrity = requireSignatures
@@ -355,11 +341,22 @@ public static class PakRepairAndUpdater
                     clientIntegrityPath,
                     clientIntegritySigPath,
                     trustedPublicKeysPem,
+                    packs,
                     language,
                     ref reading);
                 if (!clientIntegrityResult.IsValid)
                 {
                     return clientIntegrityResult;
+                }
+            }
+            else
+            {
+                // Without the list of all files, the manifest of the packs is what their content is compared with.
+                var expected = packs.ToDictionary(pack => "Data/" + pack.Name, pack => pack.Sha256, StringComparer.OrdinalIgnoreCase);
+                var changed = FindChangedFiles(Path.GetFullPath(clientDir), expected, ref reading);
+                if (changed.Count > 0)
+                {
+                    return Mismatches(language, changed);
                 }
             }
 
@@ -638,6 +635,7 @@ public static class PakRepairAndUpdater
                     relaunchArgs,
                     relaunchServerKey,
                     relaunchSeason,
+                    trustedPublicKeysPem,
                     lockTimeout: null,
                     cancellationToken).ConfigureAwait(false);
 
@@ -818,6 +816,10 @@ public static class PakRepairAndUpdater
                     progress,
                     allowRunnerHandoff,
                     relaunchArgs: null,
+                    relaunchServerKey: null,
+                    relaunchSeason: null,
+                    trustedPublicKeysPem,
+                    lockTimeout: null,
                     cancellationToken).ConfigureAwait(false);
 
                 if (archiveResult.Apply.RestartRequired)
@@ -1020,6 +1022,7 @@ public static class PakRepairAndUpdater
         string clientIntegrityPath,
         string clientIntegritySigPath,
         IReadOnlyList<byte[]>? trustedPublicKeysPem,
+        IReadOnlyList<ClientPack> packs,
         string? language,
         ref string reading)
     {
@@ -1049,6 +1052,76 @@ public static class PakRepairAndUpdater
         }
 
         reading = ClientIntegrityManifestRelPath;
+        if (TryReadClientIntegrity(integrityBytes, out var problem) is not { } integrity)
+        {
+            return Damaged(language, problem, ClientIntegrityManifestRelPath);
+        }
+
+        // Two lists of the same packs, each signed: if they differ, they are of two releases.
+        var foreign = packs
+            .Where(pack => integrity.Files.TryGetValue("Data/" + pack.Name, out var listed) && !string.Equals(listed, pack.Sha256, StringComparison.OrdinalIgnoreCase))
+            .Select(pack => "Data/" + pack.Name)
+            .ToList();
+        if (foreign.Count > 0)
+        {
+            return Mismatches(language, foreign);
+        }
+
+        var fullRoot = Path.GetFullPath(clientDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var mismatches = FindChangedFiles(fullRoot, integrity.Files, ref reading);
+        mismatches.AddRange(RequiredClientIntegrityPaths.Where(required => !integrity.Files.ContainsKey(required)));
+        return mismatches.Count > 0
+            ? Mismatches(language, mismatches)
+            : new PakVerifyResult(true, Text(language, "All client files verified.", "Mọi tệp game đều đúng."), Array.Empty<string>());
+    }
+
+    private static PakVerifyResult Mismatches(string? language, IReadOnlyList<string> files) =>
+        new(
+            false,
+            Text(
+                language,
+                $"Client integrity verification failed for {string.Join(", ", files)}. Please repair files.",
+                $"Các tệp này bị thiếu, hỏng hoặc không đúng bản phát hành: {string.Join(", ", files)}. Hãy chạy Sửa lỗi tệp game."),
+            files);
+
+    /// <summary>Returns the files which are missing or have another hash, in the order of the list.</summary>
+    private static List<string> FindChangedFiles(string fullRoot, IReadOnlyDictionary<string, string> expected, ref string reading)
+    {
+        var paths = expected.Keys.ToDictionary(rel => rel, rel => Path.GetFullPath(Path.Combine(fullRoot, rel.Replace('/', Path.DirectorySeparatorChar))));
+        var hashes = ClientPacks.HashFiles(paths.Values.Where(File.Exists));
+        var changed = new List<string>();
+        foreach (var (rel, sha256) in expected)
+        {
+            if (!hashes.TryGetValue(paths[rel], out var hash))
+            {
+                changed.Add(rel);
+                continue;
+            }
+
+            if (hash.Error is { } error)
+            {
+                reading = rel;
+                ExceptionDispatchInfo.Throw(error);
+            }
+
+            if (!string.Equals(hash.Sha256, sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                changed.Add(rel);
+            }
+        }
+
+        return changed;
+    }
+
+    /// <summary>
+    /// Reads the list of all files of a client, whose signature the caller has checked.
+    /// </summary>
+    /// <param name="integrityBytes">The content of <c>hnmo.client.integrity.json</c>.</param>
+    /// <param name="problem">What is wrong with the list, or an empty text.</param>
+    /// <returns>The version and the hash of each relative path, or <c>null</c>.</returns>
+    internal static ClientIntegrityList? TryReadClientIntegrity(byte[] integrityBytes, out string problem)
+    {
+        problem = "Client integrity manifest format is invalid.";
         using var doc = JsonDocument.Parse(integrityBytes);
         var root = doc.RootElement;
         if (!root.TryGetProperty("schemaVersion", out var schemaProp)
@@ -1060,68 +1133,36 @@ public static class PakRepairAndUpdater
             || filesProp.ValueKind != JsonValueKind.Array
             || filesProp.GetArrayLength() == 0)
         {
-            return Damaged(language, "Client integrity manifest format is invalid.", ClientIntegrityManifestRelPath);
+            return null;
         }
 
-        var fullRoot = Path.GetFullPath(clientDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var mismatches = new List<string>();
+        var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in filesProp.EnumerateArray())
         {
             if (!entry.TryGetProperty("path", out var pProp)
                 || !entry.TryGetProperty("sha256", out var hProp))
             {
-                return Damaged(language, "Malformed entry in client integrity manifest.", ClientIntegrityManifestRelPath);
+                problem = "Malformed entry in client integrity manifest.";
+                return null;
             }
 
             var rel = pProp.GetString();
             var expectedSha = hProp.GetString();
             if (string.IsNullOrWhiteSpace(rel) || string.IsNullOrWhiteSpace(expectedSha) || !IsSafeRelativePath(rel))
             {
-                return Damaged(language, $"Unsafe path in client integrity manifest: {rel}", ClientIntegrityManifestRelPath);
+                problem = $"Unsafe path in client integrity manifest: {rel}";
+                return null;
             }
 
-            if (!seenPaths.Add(rel))
+            if (!files.TryAdd(rel, expectedSha))
             {
-                return Damaged(language, $"Duplicate path in client integrity manifest: {rel}", ClientIntegrityManifestRelPath);
-            }
-
-            var candidate = Path.GetFullPath(Path.Combine(fullRoot, rel.Replace('/', Path.DirectorySeparatorChar)));
-            if (!candidate.StartsWith(fullRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
-                || !File.Exists(candidate))
-            {
-                mismatches.Add(rel);
-                continue;
-            }
-
-            reading = rel;
-            var actualSha = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(candidate))).ToLowerInvariant();
-            if (!string.Equals(actualSha, expectedSha, StringComparison.OrdinalIgnoreCase))
-            {
-                mismatches.Add(rel);
+                problem = $"Duplicate path in client integrity manifest: {rel}";
+                return null;
             }
         }
 
-        foreach (var req in RequiredClientIntegrityPaths)
-        {
-            if (!seenPaths.Contains(req))
-            {
-                mismatches.Add(req);
-            }
-        }
-
-        if (mismatches.Count > 0)
-        {
-            return new PakVerifyResult(
-                false,
-                Text(
-                    language,
-                    $"Client integrity verification failed for {string.Join(", ", mismatches)}. Please repair files.",
-                    $"Các tệp này bị thiếu, hỏng hoặc không đúng bản phát hành: {string.Join(", ", mismatches)}. Hãy chạy Sửa lỗi tệp game."),
-                mismatches);
-        }
-
-        return new PakVerifyResult(true, Text(language, "All client files verified.", "Mọi tệp game đều đúng."), Array.Empty<string>());
+        problem = string.Empty;
+        return new ClientIntegrityList(TryGetFirstString(root, "version"), files);
     }
 
     private static bool IsSafeRelativePath(string rel)

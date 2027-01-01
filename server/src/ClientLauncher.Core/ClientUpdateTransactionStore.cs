@@ -186,6 +186,7 @@ public static class ClientUpdateTransactionStore
         // Before target modification starts, rollback is simply discarding staging artifacts.
         if (journal.State is ClientUpdateState.Planned or ClientUpdateState.Downloading or ClientUpdateState.Verified)
         {
+            KeepFinishedDownloads(fullRoot, journal);
             DeleteDirectorySafeIfNotReparsePoint(journal.JobDirectory);
             DeleteJournal(fullRoot);
             return new ClientUpdateRecoveryResult(ClientUpdateState.Committed, RecoveryRequired: true, WasRolledBack: false);
@@ -266,6 +267,49 @@ public static class ClientUpdateTransactionStore
     }
 
     /// <summary>
+    /// Returns where a finished download waits for the next attempt.
+    /// </summary>
+    /// <param name="cacheDirectory">Download resume cache directory.</param>
+    /// <param name="sha256">The hash of the file.</param>
+    /// <returns>The path inside <paramref name="cacheDirectory"/>.</returns>
+    internal static string FinishedDownloadPath(string cacheDirectory, string sha256)
+    {
+        if (sha256.Length != 64 || !sha256.All(char.IsAsciiHexDigit))
+        {
+            throw new InvalidOperationException("Manifest contains an invalid file hash.");
+        }
+
+        return Path.Combine(cacheDirectory, sha256.ToLowerInvariant() + ".done");
+    }
+
+    /// <summary>
+    /// Moves the finished files of an update which stopped while downloading into the resume cache, so that the next
+    /// attempt doesn't fetch them again. It checks their hash before it uses them.
+    /// </summary>
+    /// <param name="clientRoot">Client root directory.</param>
+    /// <param name="journal">Transaction journal.</param>
+    internal static void KeepFinishedDownloads(string clientRoot, ClientUpdateJournal journal)
+    {
+        var cacheDirectory = GetDownloadCacheDirectory(clientRoot);
+        foreach (var file in journal.Files)
+        {
+            try
+            {
+                var info = new FileInfo(file.StagingFilePath);
+                if (info.Exists && info.Length == file.ExpectedSize && (info.Attributes & FileAttributes.ReparsePoint) == 0)
+                {
+                    Directory.CreateDirectory(cacheDirectory);
+                    File.Move(info.FullName, FinishedDownloadPath(cacheDirectory, file.ExpectedSha256), overwrite: true);
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                // The file is downloaded again.
+            }
+        }
+    }
+
+    /// <summary>
     /// Prunes stale or excess files from the download resume cache without traversing symlinks/reparse points.
     /// </summary>
     /// <param name="cacheDirectory">Download resume cache directory.</param>
@@ -275,7 +319,7 @@ public static class ClientUpdateTransactionStore
     public static void PruneDownloadResumeCache(
         string cacheDirectory,
         TimeSpan? maxAge = null,
-        long maxTotalBytes = 512L * 1024 * 1024,
+        long maxTotalBytes = 2L * 1024 * 1024 * 1024,
         ISet<string>? activeCachePaths = null)
     {
         if (string.IsNullOrWhiteSpace(cacheDirectory) || !Directory.Exists(cacheDirectory))

@@ -288,6 +288,7 @@ public sealed class WssRelayForwarderTests
             var sigBytes = ClientUpdaterHardeningTests.SignJsonDetached(keyPair, pubPem, manifestBytes, PakRepairAndUpdater.PakSignDomain);
             var dataDir = Path.Combine(tempDir, "Data");
             Directory.CreateDirectory(dataDir);
+            TestClientPacks.Write(Path.GetDirectoryName(dataDir)!, TestClientPacks.Others);
             await File.WriteAllBytesAsync(Path.Combine(dataDir, "hnmo.pak"), pakBytes);
             await File.WriteAllBytesAsync(Path.Combine(dataDir, "hnmo.pak.manifest.json"), manifestBytes);
             await File.WriteAllBytesAsync(Path.Combine(dataDir, "hnmo.pak.manifest.json.sig"), sigBytes);

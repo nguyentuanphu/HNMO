@@ -104,6 +104,7 @@ public class C4LauncherTests
             var pakPath = Path.Combine(tmpDir, "Data", "hnmo.pak");
             var manifestPath = Path.Combine(tmpDir, "Data", "hnmo.pak.manifest.json");
             var sigPath = Path.Combine(tmpDir, "Data", "hnmo.pak.manifest.json.sig");
+            TestClientPacks.WriteOthers(tmpDir);
             File.WriteAllBytes(pakPath, pakBytes);
             File.WriteAllBytes(manifestPath, manifestBytes);
             File.WriteAllBytes(sigPath, sigBytes);
@@ -163,22 +164,10 @@ public class C4LauncherTests
         {
             File.WriteAllText(Path.Combine(tmpDir, "game", "HNMO-game.exe"), "exe");
             var pakPath = Path.Combine(tmpDir, "Data", "hnmo.pak");
-            var payload = Encoding.UTF8.GetBytes("s6-payload");
-            var indexBytes = Encoding.UTF8.GetBytes("INDEX-RECORD-BYTES");
-            const long indexOffset = 24 + 10;
-            var pakBytes = new byte[indexOffset + indexBytes.Length];
-            Encoding.ASCII.GetBytes("HNMOPAK1").CopyTo(pakBytes, 0);
-            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(pakBytes.AsSpan(8, 4), 1);
-            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(pakBytes.AsSpan(12, 4), 1);
-            System.Buffers.Binary.BinaryPrimitives.WriteUInt64LittleEndian(pakBytes.AsSpan(16, 8), (ulong)indexOffset);
-            payload.CopyTo(pakBytes, 24);
-            indexBytes.CopyTo(pakBytes, (int)indexOffset);
+            var (pakBytes, builtManifest) = ClientUpdaterHardeningTests.BuildValidPak(Encoding.UTF8.GetBytes("s6-payload"));
+            TestClientPacks.WriteOthers(tmpDir);
             File.WriteAllBytes(pakPath, pakBytes);
-
-            var indexSha = Convert.ToHexString(SHA256.HashData(indexBytes)).ToLowerInvariant();
-            File.WriteAllText(
-                Path.Combine(tmpDir, "Data", "hnmo.pak.manifest.json"),
-                $"{{\"schemaVersion\":1,\"format\":\"HNMOPAK1\",\"entryCount\":1,\"indexOffset\":{indexOffset},\"indexSha256\":\"{indexSha}\",\"pakSize\":{pakBytes.Length}}}");
+            File.WriteAllBytes(Path.Combine(tmpDir, "Data", "hnmo.pak.manifest.json"), builtManifest);
 
             var fakeSig = Convert.ToBase64String(new byte[64]);
             File.WriteAllText(
@@ -229,6 +218,7 @@ public class C4LauncherTests
                 $"{{\"path\":\"HNMO.exe\",\"sha256\":\"{ShaHex("HNMO.exe")}\",\"role\":\"credit\"}}," +
                 $"{{\"path\":\"game/HNMO-game.exe\",\"sha256\":\"{ShaHex(Path.Combine("game", "HNMO-game.exe"))}\",\"role\":\"credit\"}}," +
                 $"{{\"path\":\"Data/hnmo.pak\",\"sha256\":\"{ShaHex(Path.Combine("Data", "hnmo.pak"))}\",\"role\":\"credit\"}}," +
+                string.Concat(TestClientPacks.Others.Keys.Select(name => $"{{\"path\":\"Data/{name}\",\"sha256\":\"{ShaHex(Path.Combine("Data", name))}\",\"role\":\"credit\"}},")) +
                 $"{{\"path\":\"Data/hnmo.pak.manifest.json\",\"sha256\":\"{ShaHex(Path.Combine("Data", "hnmo.pak.manifest.json"))}\",\"role\":\"credit\"}}," +
                 $"{{\"path\":\"Data/hnmo.pak.manifest.json.sig\",\"sha256\":\"{ShaHex(Path.Combine("Data", "hnmo.pak.manifest.json.sig"))}\",\"role\":\"credit\"}}," +
                 $"{{\"path\":\"README.txt\",\"sha256\":\"{ShaHex("README.txt")}\"}}]}}";
