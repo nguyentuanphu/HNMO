@@ -297,6 +297,7 @@ public sealed class FunLuckyModeService
     private readonly Func<DateTimeOffset> _utcNow;
     private readonly string? _dailyCapFilePath;
     private readonly Lock _dailyCapGate = new();
+    private readonly object _dailyCapLock = new();
     private readonly ConcurrentDictionary<(string Actor, DateOnly SydneyDate), int> _dailyGmCounts = new();
     private readonly ConcurrentDictionary<(string PlayerKey, DateOnly SydneyDate), int> _dailyRitualCounts = new();
     private readonly ConcurrentDictionary<string, PendingRitualState> _pendingRituals = new(StringComparer.OrdinalIgnoreCase);
@@ -560,8 +561,33 @@ public sealed class FunLuckyModeService
         var sydneyDate = GetSydneyDate(now);
         var key = (actor.ToUpperInvariant(), sydneyDate);
 
-        var currentUsed = this._dailyGmCounts.GetOrAdd(key, 0);
-        if (currentUsed + quantity > dailyCap)
+        int newUsed;
+        bool rejected;
+        int currentUsed;
+        lock (this._dailyCapLock)
+        {
+            currentUsed = this._dailyGmCounts.GetOrAdd(key, 0);
+            if (currentUsed + quantity > dailyCap)
+            {
+                rejected = true;
+                newUsed = currentUsed;
+            }
+            else
+            {
+                rejected = false;
+                if (reserveCap)
+                {
+                    newUsed = this._dailyGmCounts.AddOrUpdate(key, quantity, (_, existing) => existing + quantity);
+                    this.SaveDailyCaps();
+                }
+                else
+                {
+                    newUsed = currentUsed + quantity;
+                }
+            }
+        }
+
+        if (rejected)
         {
             var remaining = Math.Max(0, dailyCap - currentUsed);
             this.RecordAudit(new FunModeAuditEntry(
@@ -573,17 +599,6 @@ public sealed class FunLuckyModeService
                 remaining,
                 now));
             return new GmDupResult(false, Array.Empty<Item>(), remaining, "daily_cap_exceeded");
-        }
-
-        int newUsed;
-        if (reserveCap)
-        {
-            newUsed = this._dailyGmCounts.AddOrUpdate(key, quantity, (_, existing) => existing + quantity);
-            this.SaveDailyCaps();
-        }
-        else
-        {
-            newUsed = currentUsed + quantity;
         }
 
         var remainingAfter = Math.Max(0, dailyCap - newUsed);
@@ -724,8 +739,32 @@ public sealed class FunLuckyModeService
         var dailyCap = Math.Clamp(config.MaxDailyRitualClonesPerPlayer, 1, MaxDailyRitualClonesCap);
         var sydneyDate = GetSydneyDate(now);
         var capKey = (normalized.ToUpperInvariant(), sydneyDate);
-        var used = this._dailyRitualCounts.GetOrAdd(capKey, 0);
-        if (used >= dailyCap)
+        int newUsed;
+        bool rejected;
+        lock (this._dailyCapLock)
+        {
+            var used = this._dailyRitualCounts.GetOrAdd(capKey, 0);
+            if (used >= dailyCap)
+            {
+                rejected = true;
+                newUsed = used;
+            }
+            else
+            {
+                rejected = false;
+                if (reserveCap)
+                {
+                    newUsed = this._dailyRitualCounts.AddOrUpdate(capKey, 1, (_, existing) => existing + 1);
+                    this.SaveDailyCaps();
+                }
+                else
+                {
+                    newUsed = used + 1;
+                }
+            }
+        }
+
+        if (rejected)
         {
             this.RecordAudit(new FunModeAuditEntry(
                 "VaultChaosRitualRejected",
@@ -736,17 +775,6 @@ public sealed class FunLuckyModeService
                 0,
                 now));
             return new LuckyDoubleResult(false, null, "daily_cap_exceeded");
-        }
-
-        int newUsed;
-        if (reserveCap)
-        {
-            newUsed = this._dailyRitualCounts.AddOrUpdate(capKey, 1, (_, existing) => existing + 1);
-            this.SaveDailyCaps();
-        }
-        else
-        {
-            newUsed = used + 1;
         }
 
         var remaining = Math.Max(0, dailyCap - newUsed);
@@ -784,8 +812,30 @@ public sealed class FunLuckyModeService
 
         var actor = string.IsNullOrWhiteSpace(gmActorName) ? "gm" : gmActorName.Trim();
         var key = (actor.ToUpperInvariant(), GetSydneyDate(this._utcNow()));
-        this._dailyGmCounts.AddOrUpdate(key, quantity, (_, existing) => existing + quantity);
-        this.SaveDailyCaps();
+        lock (this._dailyCapLock)
+        {
+            this._dailyGmCounts.AddOrUpdate(key, quantity, (_, existing) => existing + quantity);
+            this.SaveDailyCaps();
+        }
+    }
+
+    /// <summary>Releases previously reserved GM <c>/dup</c> daily cap count when saving fails or a clone cannot fit.</summary>
+    /// <param name="gmActorName">The GM actor/account key.</param>
+    /// <param name="quantity">The number of reserved uses to refund.</param>
+    public void ReleaseGmDupCount(string gmActorName, int quantity = 1)
+    {
+        if (quantity <= 0)
+        {
+            return;
+        }
+
+        var actor = string.IsNullOrWhiteSpace(gmActorName) ? "gm" : gmActorName.Trim();
+        var key = (actor.ToUpperInvariant(), GetSydneyDate(this._utcNow()));
+        lock (this._dailyCapLock)
+        {
+            this._dailyGmCounts.AddOrUpdate(key, 0, (_, existing) => Math.Max(0, existing - quantity));
+            this.SaveDailyCaps();
+        }
     }
 
     /// <summary>Commits a player Vault/Chaos ritual daily count after the cloned item has been saved.</summary>

@@ -62,7 +62,7 @@ public class DupChatCommandPlugIn : ChatCommandPlugInBase<DupChatCommandArgs>
             gmActor,
             sourceItem,
             count,
-            reserveCap: false);
+            reserveCap: true);
 
         if (!result.Succeeded || result.ClonedItems.Count == 0)
         {
@@ -71,16 +71,23 @@ public class DupChatCommandPlugIn : ChatCommandPlugInBase<DupChatCommandArgs>
             return;
         }
 
+        var savedCount = 0;
         foreach (var clone in result.ClonedItems)
         {
             if (await FunLuckyModeService.TryAddFunCloneToInventoryAndSaveAsync(gameMaster, clone).ConfigureAwait(false))
             {
-                FunLuckyModeService.Default.CommitGmDupCount(gmActor, 1);
+                savedCount++;
             }
             else
             {
                 break;
             }
+        }
+
+        var unused = result.ClonedItems.Count - savedCount;
+        if (unused > 0)
+        {
+            FunLuckyModeService.Default.ReleaseGmDupCount(gmActor, unused);
         }
     }
 

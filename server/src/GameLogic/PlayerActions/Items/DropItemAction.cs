@@ -48,7 +48,7 @@ public class DropItemAction
         var isOpenableBox = item.Definition is { IsDroppable: true }
             && item.Definition.DropItems is { } dropItems
             && dropItems.Any(di => di.SourceItemLevel == item.Level);
-        if (item.Definition is { IsDroppable: false } || (item.IsBoundToOwner() && !isOpenableBox))
+        if (item.Definition is { IsDroppable: false } || FunMode.FunCloneTag.IsFunClone(item) || (item.IsBoundToOwner() && !isOpenableBox))
         {
             player.Logger.LogWarning(
                 "Player {0} tried to drop {1}, which its item definition doesn't allow. The client item data may differ from the server.",
