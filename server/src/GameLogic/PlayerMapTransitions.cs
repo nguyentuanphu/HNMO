@@ -63,6 +63,7 @@ internal sealed class PlayerMapTransitions
             return;
         }
 
+        var initialMap = player.CurrentMap;
         player.IsTeleporting = true;
         try
         {
@@ -78,21 +79,26 @@ internal sealed class PlayerMapTransitions
             await player.ForEachWorldObserverAsync<IShowSkillAnimationPlugIn>(p => p.ShowSkillAnimationAsync(player, player, teleportSkill, true), true).ConfigureAwait(false);
 
             await Task.Delay(300).ConfigureAwait(false);
+            if (!player.IsAlive || !ReferenceEquals(player.CurrentMap, initialMap) || !player.IsTeleporting)
+            {
+                return;
+            }
 
             await player.ForEachWorldObserverAsync<IObjectsOutOfScopePlugIn>(p => p.ObjectsOutOfScopeAsync(player.GetAsEnumerable()), false).ConfigureAwait(false);
 
             await Task.Delay(1500).ConfigureAwait(false);
-
-            if (player.IsAlive)
+            if (!player.IsAlive || !ReferenceEquals(player.CurrentMap, initialMap) || !player.IsTeleporting)
             {
-                await player.InvokeViewPlugInAsync<ITeleportPlugIn>(p => p.ShowTeleportedAsync(target)).ConfigureAwait(false);
+                return;
+            }
 
-                // We need to restore the previous position to make the Moving on the map data structure work correctly.
-                player.Position = previous;
-                if (player.CurrentMap is { } map)
-                {
-                    await this._movement.MoveOnMapAsync(map, target, MoveType.Teleport).ConfigureAwait(false);
-                }
+            await player.InvokeViewPlugInAsync<ITeleportPlugIn>(p => p.ShowTeleportedAsync(target)).ConfigureAwait(false);
+
+            // We need to restore the previous position to make the Moving on the map data structure work correctly.
+            player.Position = previous;
+            if (player.CurrentMap is { } map && ReferenceEquals(map, initialMap))
+            {
+                await this._movement.MoveOnMapAsync(map, target, MoveType.Teleport).ConfigureAwait(false);
             }
         }
         catch (Exception e)

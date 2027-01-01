@@ -162,13 +162,19 @@ public sealed class WebsiteAccountEmailController(
         catch (Exception exception) when (exception is System.Net.Mail.SmtpException or OperationCanceledException or CryptographicException)
         {
             challenges.Write(account.GetId(), challenge with { State = "failed" }, now);
-            logger.LogWarning("Email confirmation delivery failed for account {AccountId}.", account.GetId());
+            logger.LogWarning("Email confirmation delivery failed ({ErrorKind}) for account {AccountId}.", FormatDeliveryErrorKind(exception), account.GetId());
             return this.StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "mail-send" });
         }
 
         challenges.Write(account.GetId(), challenge with { State = "pending" }, now);
         return this.Ok(new { sent = true, expiresAt = challenge.ExpiresAtUtc });
     }
+
+    /// <summary>Formats the exception kind for logging without including email addresses or codes.</summary>
+    internal static string FormatDeliveryErrorKind(Exception exception)
+        => exception is System.Net.Mail.SmtpException smtpEx
+            ? $"{nameof(System.Net.Mail.SmtpException)}:{smtpEx.StatusCode}"
+            : exception.GetType().Name;
 
     private async ValueTask<IActionResult> ApplyAsync(GameConfiguration configuration, IPlayerContext context, Account account, WebsiteEmailRequest request, WebsiteEmailChallenge? current, DateTime now, CancellationToken cancellationToken)
     {
