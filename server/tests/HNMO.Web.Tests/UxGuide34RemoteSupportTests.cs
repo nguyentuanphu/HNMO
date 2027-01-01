@@ -52,7 +52,7 @@ public class UxGuide34RemoteSupportTests
         Assert.That(AdminNavCatalog.FindByRoute("remote-support"), Is.Not.Null);
 
         var scopes = RemoteSupportConsentCard.AllowedScopes;
-        Assert.That(scopes, Has.Count.EqualTo(3));
+        Assert.That(scopes, Has.Count.EqualTo(4));
         foreach (var s in scopes)
         {
             Assert.That(s.TitleEn, Is.Not.Null.And.Not.Empty);

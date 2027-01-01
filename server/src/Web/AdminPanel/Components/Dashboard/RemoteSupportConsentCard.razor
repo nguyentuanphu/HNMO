@@ -1,4 +1,18 @@
 ﻿@using System.Globalization
+@using System.IO
+@using System.Text.Json
+@using System.Threading
+@using HNMO.GameLogic
+@using HNMO.Interfaces
+@using HNMO.Persistence.AdminAuth
+@using HNMO.Web.AdminPanel.Operations
+@using HNMO.Web.AdminPanel.Services
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.Extensions.DependencyInjection
+@using Microsoft.Extensions.Logging
+@implements IDisposable
+@inject IServiceProvider Services
+@inject ILogger<RemoteSupportConsentCard> Logger
 
 <div class="card border-danger-subtle mb-3" id="remote-support-consent-card">
     <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2 py-2">
@@ -21,8 +35,8 @@
     <div class="card-body py-3 small">
         <p class="text-body-secondary mb-3">
             @(IsVi
-                ? "Quyền quản trị từ xa của Hub luôn ở trạng thái TẮT mặc định. Bạn chỉ bật khi cần hỗ trợ trực tiếp, chọn thời hạn tự động hết hạn, và có thể thu hồi ngay lập tức bất kỳ lúc nào."
-                : "Hub Remote-Admin / Support consent stays OFF by default. Enable it only when requesting live support, pick an automatic expiry window, or revoke immediately at any time.")
+                ? "Mặc định TẮT. Khi bật, tài khoản HNMO đã liên kết với server này gửi được các lệnh bên dưới qua Hub, cho tới khi hết thời hạn hoặc bạn thu hồi. Mỗi lệnh đều được ghi vào Nhật ký quản trị trước khi chạy."
+                : "Off by default. Once enabled, the HNMO account linked to this server can send the commands below through the Hub until the time is over or you revoke it. Every command is written to the Admin Audit before it runs.")
         </p>
 
         <div class="mb-3">
@@ -49,7 +63,8 @@
                         class="btn btn-sm btn-danger"
                         id="remote-support-revoke-btn"
                         title="@(IsVi ? "Thu hồi ngay quyền hỗ trợ từ xa" : "Revoke remote-support consent immediately")"
-                        @onclick="this.RevokeImmediately">
+                        disabled="@this._busy"
+                        @onclick="this.RevokeImmediatelyAsync">
                     @(IsVi ? "Thu hồi ngay lập tức" : "Revoke Immediately")
                 </button>
             </div>
@@ -68,16 +83,21 @@
                 <button type="button"
                         class="btn btn-sm btn-outline-warning"
                         id="remote-support-enable-btn"
+                        disabled="@(this._busy || this._blockedReason is not null)"
                         title="@(IsVi ? "Bật hỗ trợ từ xa có thời hạn" : "Enable time-bounded remote support")"
-                        @onclick="this.EnableConsent">
+                        @onclick="this.EnableConsentAsync">
                     @(IsVi ? "Bật hỗ trợ có thời hạn" : "Enable Time-Bounded Consent")
                 </button>
             </div>
+            @if (this._blockedReason is not null)
+            {
+                <div class="text-body-secondary mt-2" id="remote-support-blocked" role="status">@this._blockedReason</div>
+            }
         }
 
         @if (!string.IsNullOrEmpty(this._validationError))
         {
-            <div class="text-danger mt-2" id="remote-support-error">@this._validationError</div>
+            <div class="text-danger mt-2" id="remote-support-error" role="alert">@this._validationError</div>
         }
     </div>
 </div>
@@ -111,26 +131,40 @@
     public static IReadOnlyList<ConsentScopeItem> AllowedScopes { get; } =
     [
         new(
-            "read-diagnostics",
-            "Read-only diagnostics",
-            "Chẩn đoán chỉ đọc",
-            "Inspect server status, redacted logs, and port/database health without touching player passwords or secrets.",
-            "Xem trạng thái server, nhật ký đã ẩn bí mật và sức khỏe cổng/CSDL mà không truy cập mật khẩu hay khóa bí mật."),
+            "server-status",
+            "Server status",
+            "Trạng thái server",
+            "Number of game servers and players online, running time and version.",
+            "Số game server, số người chơi đang online, thời gian chạy và phiên bản."),
+        new(
+            "global-notice",
+            "Notice to all players",
+            "Thông báo cho mọi người chơi",
+            "Shows one line of text to everybody who is online.",
+            "Hiện một dòng chữ cho tất cả người đang online."),
+        new(
+            "player-moderation",
+            "Disconnect or ban a player",
+            "Ngắt kết nối hoặc khóa người chơi",
+            "Disconnects a player who is online, or bans their account. Unban it on this panel.",
+            "Ngắt kết nối người đang online hoặc khóa tài khoản của họ. Mở khóa trên trang quản trị này."),
         new(
             "service-restart",
-            "Restart game services",
-            "Khởi động lại dịch vụ game",
-            "Start or restart ConnectServer / GameServer instances when troubleshooting with single-use stepUpToken.",
-            "Bật hoặc khởi động lại ConnectServer / GameServer khi xử lý sự cố với stepUpToken dùng một lần."),
-        new(
-            "config-review",
-            "Guided config review",
-            "Rà soát cấu hình có hướng dẫn",
-            "Suggest or apply audited AdminPanel settings recorded in Admin Audit.",
-            "Đề xuất hoặc áp dụng cài đặt AdminPanel được ghi đầy đủ vào Nhật ký quản trị."),
+            "Restart the server",
+            "Khởi động lại server",
+            "Restarts this season's server, after a notice of up to 5 minutes.",
+            "Khởi động lại server của mùa này, có báo trước tối đa 5 phút."),
     ];
 
+    /// <summary>Gets or sets how the link with the hub is checked (tests).</summary>
+    [Parameter]
+    public Func<bool>? CheckLinked { get; set; }
+
     private ConsentState _state = ConsentState.DefaultOff;
+    private Timer? _timer;
+    private string? _blockedReason;
+    private bool _busy;
+    private bool _disposed;
     private int _selectedMinutes = 60;
     private string? _validationError;
 
@@ -142,7 +176,7 @@
     /// </summary>
     public static (bool Ok, ConsentState State, string? Error) TryEnable(int durationMinutes, DateTimeOffset nowUtc, bool isVi)
     {
-        if (durationMinutes < 1 || durationMinutes > 240)
+        if (durationMinutes < 1 || durationMinutes > HubRemoteControlConsent.MaxMinutes)
         {
             return (
                 false,
@@ -175,16 +209,178 @@
         return isVi ? $"còn {totalMinutes} phút" : $"{totalMinutes} min remaining";
     }
 
-    private void EnableConsent()
+    /// <inheritdoc />
+    public void Dispose()
     {
-        var result = TryEnable(this._selectedMinutes, DateTimeOffset.UtcNow, IsVi);
-        this._state = result.State;
-        this._validationError = result.Error;
+        this._disposed = true;
+        this._timer?.Dispose();
     }
 
-    private void RevokeImmediately()
+    /// <inheritdoc />
+    protected override void OnInitialized()
     {
-        this._state = Revoke();
+        this.Refresh();
+        this._timer = new Timer(_ => _ = this.TickAsync(), null, TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(20));
+    }
+
+    private async Task TickAsync()
+    {
+        try
+        {
+            if (!this._disposed)
+            {
+                await this.InvokeAsync(() =>
+                {
+                    if (!this._disposed && !this._busy)
+                    {
+                        this.Refresh();
+                        this.StateHasChanged();
+                    }
+                }).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException)
+        {
+            // The page was closed meanwhile.
+        }
+    }
+
+    /// <summary>Shows what is saved, not what was clicked here: another page may have changed it, or the time is over.</summary>
+    private void Refresh()
+    {
+        try
+        {
+            var settings = this.Services.GetService<IHostSettingsService>()?.Load();
+            var now = DateTimeOffset.UtcNow;
+            this._state = HubRemoteControlConsent.IsGiven(settings, now)
+                ? new ConsentState(true, settings!.HubRemoteControlUntilUtc, (int)Math.Ceiling((settings.HubRemoteControlUntilUtc!.Value - now).TotalMinutes))
+                : ConsentState.DefaultOff;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or HostSettingsUnreadableException)
+        {
+            this.Logger.LogWarning(ex, "The host settings could not be read.");
+            this._state = ConsentState.DefaultOff;
+        }
+
+        this._blockedReason = this.GetBlockedReason();
+    }
+
+    private string? GetBlockedReason()
+    {
+        if (this.Services.GetService<IHostSettingsService>() is null
+            || this.Services.GetService<IAdminAuditRepository>() is null
+            || this.Services.GetService<AdminAuditSettings>() is { IsDemo: true })
+        {
+            return IsVi ? "Không dùng được ở đây: server này không lưu Nhật ký quản trị." : "Not available here: this server keeps no Admin Audit.";
+        }
+
+        return (this.CheckLinked ?? (() => DeveloperHub.IsRemoteControlPossible))()
+            ? null
+            : IsVi ? "Hãy liên kết server này với tài khoản HNMO của bạn trước." : "Link this server with your HNMO account first.";
+    }
+
+    private async Task EnableConsentAsync()
+    {
+        this._blockedReason = this.GetBlockedReason();
+        if (this._busy || this._blockedReason is not null)
+        {
+            return;
+        }
+
+        var result = TryEnable(this._selectedMinutes, DateTimeOffset.UtcNow, IsVi);
+        this._validationError = result.Error;
+        if (!result.Ok)
+        {
+            return;
+        }
+
+        this._busy = true;
+        try
+        {
+            // The history comes first: without it the permission isn't given.
+            var auditId = await this.AddAuditAsync("hub_remote_consent_given", new { minutes = result.State.DurationMinutes, untilUtc = result.State.ExpiresAtUtc }).ConfigureAwait(true);
+            await this.SaveAsync(result.State.ExpiresAtUtc).ConfigureAwait(true);
+            await this.Services.GetRequiredService<IAdminAuditRepository>().CompleteAsync(auditId, "Succeeded", "{}").ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            this.Logger.LogError(ex, "The permission for the remote control could not be saved.");
+            this._validationError = IsVi ? "Có lỗi khi lưu. Hãy xem trạng thái ở trên rồi thử lại." : "Something went wrong while saving. Check the state above and try again.";
+        }
+        finally
+        {
+            this._busy = false;
+            this.Refresh();
+        }
+    }
+
+    private async Task RevokeImmediatelyAsync()
+    {
+        if (this._busy)
+        {
+            return;
+        }
+
+        this._busy = true;
         this._validationError = null;
+        try
+        {
+            await this.SaveAsync(null).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            this.Logger.LogError(ex, "The permission for the remote control could not be taken back.");
+            this._validationError = IsVi ? "Chưa thu hồi được: tệp cài đặt đang không ghi được. Hãy thử lại." : "Not revoked yet: the settings file can't be written now. Try again.";
+            this._busy = false;
+            this.Refresh();
+            return;
+        }
+
+        try
+        {
+            var auditId = await this.AddAuditAsync("hub_remote_consent_revoked", new { }).ConfigureAwait(true);
+            await this.Services.GetRequiredService<IAdminAuditRepository>().CompleteAsync(auditId, "Succeeded", "{}").ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // It is taken back all the same.
+            this.Logger.LogError(ex, "Taking back the permission for the remote control could not be written to the admin audit.");
+        }
+        finally
+        {
+            this._busy = false;
+            this.Refresh();
+        }
+    }
+
+    private async Task SaveAsync(DateTimeOffset? untilUtc)
+    {
+        // Loaded anew: another page or the server launcher may have changed something else meanwhile.
+        var service = this.Services.GetRequiredService<IHostSettingsService>();
+        var settings = service.LoadToSave();
+        settings.HubRemoteControlUntilUtc = untilUtc;
+        await service.SaveAsync(settings, null).ConfigureAwait(true);
+    }
+
+    private async Task<Guid> AddAuditAsync(string operation, object arguments)
+    {
+        var actor = "host";
+        if (this.Services.GetService<AuthenticationStateProvider>() is { } authentication)
+        {
+            actor = (await authentication.GetAuthenticationStateAsync().ConfigureAwait(true)).User.Identity?.Name is { Length: > 0 } name ? name : actor;
+        }
+
+        var id = Guid.NewGuid();
+        await this.Services.GetRequiredService<IAdminAuditRepository>().AddAsync(new AdminAuditEntry
+        {
+            Id = id,
+            StartedAt = DateTime.UtcNow,
+            PrincipalId = actor,
+            PrincipalName = actor,
+            Frontend = "panel",
+            Operation = operation,
+            ArgumentsJson = JsonSerializer.Serialize(arguments),
+        }).ConfigureAwait(true);
+        return id;
     }
 }
