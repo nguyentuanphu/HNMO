@@ -78,7 +78,7 @@ public partial class AutoPlay : ComponentBase
         new("uap-mode-automap", L("Auto map progression", "Tự chuyển bản đồ theo cấp"), L("Warps to the next hunting map bracket as the character levels up.", "Tự chuyển sang bản đồ săn quái phù hợp khi nhân vật tăng cấp."), c => c.AutoMapProgression, (c, mode) => c.AutoMapProgression = mode),
         new("uap-mode-autoevents", L("Auto-join BC / DS / CC", "Tự vào sự kiện BC / DS / CC"), L("Enters scheduled Blood Castle, Devil Square, or Chaos Castle when eligible.", "Tự vào Huyết Lâu, Quảng Trường Quỷ hoặc Hỗn Nguyên Lâu khi đủ điều kiện."), c => c.AutoJoinEvents, (c, mode) => c.AutoJoinEvents = mode),
         new("uap-mode-antipkretreat", L("Anti-PK retreat", "Tự lùi về thành khi bị PK"), L("Retreats to the safezone when attacked by another player below HP threshold.", "Tự về khu an toàn khi bị người chơi khác tấn công dưới ngưỡng máu."), c => c.AntiPkRetreat, (c, mode) => c.AntiPkRetreat = mode),
-        new("uap-mode-offlinesummary", L("Offline AFK summary", "Thống kê AFK ngoại tuyến"), L("Tracks kills, EXP, Zen, and rare drops for offline Auto Play sessions.", "Ghi nhận quái tiêu diệt, EXP, Zen và đồ hiếm cho phiên treo máy ngoại tuyến."), c => c.OfflineSummary, (c, mode) => c.OfflineSummary = mode),
+        new("uap-mode-offlinesummary", L("Offline AFK summary", "Thống kê AFK ngoại tuyến"), L("Tracks levels, resets, Zen, deaths, and rare drops for offline Auto Play sessions.", "Ghi nhận cấp độ, reset, Zen, số lần chết và đồ hiếm cho phiên treo máy ngoại tuyến."), c => c.OfflineSummary, (c, mode) => c.OfflineSummary = mode),
     ];
 
     private static IReadOnlyList<HelperFunctionGroup> HelperFunctionGroups() =>

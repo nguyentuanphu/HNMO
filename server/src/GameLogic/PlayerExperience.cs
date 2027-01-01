@@ -297,6 +297,13 @@ internal sealed class PlayerExperience
 
             player.GameContext.PlugInManager.GetPlugInPoint<ICharacterLevelUpPlugIn>()?.CharacterLeveledUp(player);
 
+            if (MuHelper.HumanLoopAutoPlayService.IsHumanLoopFeatureAllowed(player, static c => c.AutoStat)
+                && player.SelectedCharacter.LevelUpPoints > 0)
+            {
+                var split = MuHelper.HumanLoopAutoPlayService.GetDefaultStatSplit(player);
+                await new MuHelper.HumanLoopAutoPlayService().TryAllocateStatsAsync(player, split).ConfigureAwait(false);
+            }
+
             await player.InvokeViewPlugInAsync<IUpdateLevelPlugIn>(p => p.UpdateLevelAsync()).ConfigureAwait(false);
             await player.ForEachWorldObserverAsync<IShowEffectPlugIn>(p => p.ShowEffectAsync(player, IShowEffectPlugIn.EffectType.LevelUp), true).ConfigureAwait(false);
 

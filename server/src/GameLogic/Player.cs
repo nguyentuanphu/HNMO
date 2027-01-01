@@ -1083,6 +1083,11 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             {
                 await attackerPlayer.ApplyMaceMasteryStunEffectAsync(this).ConfigureAwait(false);
             }
+
+            if (this.IsAlive && this.Account is not { IsBot: true })
+            {
+                await new MuHelper.HumanLoopAutoPlayService().TryRetreatFromPkAsync(this, attackerPlayer).ConfigureAwait(false);
+            }
         }
 
         return hitInfo;

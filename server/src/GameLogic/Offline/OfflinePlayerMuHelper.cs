@@ -538,6 +538,13 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
             }
         }
 
+        if (this._player.SelectedCharacter is { LevelUpPoints: > 0 }
+            && MuHelper.HumanLoopAutoPlayService.IsHumanLoopFeatureAllowed(this._player, static c => c.AutoStat))
+        {
+            var split = MuHelper.HumanLoopAutoPlayService.GetDefaultStatSplit(this._player);
+            await new MuHelper.HumanLoopAutoPlayService().TryAllocateStatsAsync(this._player, split).ConfigureAwait(false);
+        }
+
         await MuHelper.HumanLoopAutoPlayService.TryProgressLiveMapFromWarpListAsync(this._player).ConfigureAwait(false);
     }
 

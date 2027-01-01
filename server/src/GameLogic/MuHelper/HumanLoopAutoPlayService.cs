@@ -392,6 +392,19 @@ public sealed class HumanLoopAutoPlayService
     }
 
     /// <summary>
+    /// Returns the default balanced stat allocation split for <paramref name="player"/> (used when no per-player
+    /// split preference is saved yet).
+    /// </summary>
+    public static StatAllocationSplit GetDefaultStatSplit(Player player)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        var hasCommand = player.Attributes?[Stats.BaseLeadership] > 0;
+        return hasCommand
+            ? new StatAllocationSplit(20, 20, 20, 20, 20)
+            : new StatAllocationSplit(25, 25, 25, 25, 0);
+    }
+
+    /// <summary>
     /// Allocates unspent <see cref="Character.LevelUpPoints"/> on a live <see cref="Player"/> via
     /// <see cref="IncreaseStatsAction"/> inside <see cref="Player.RunPersistenceExclusiveAsync(Func{ValueTask}, CancellationToken)"/>.
     /// Caps each stat at its maximum, stops cleanly when all stats are full, and ignores Command for classes without it.
