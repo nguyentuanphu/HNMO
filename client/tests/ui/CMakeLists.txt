@@ -152,6 +152,12 @@ mu_add_test(
 )
 
 mu_add_test(
+    NAME inventory_move_rules_tests
+    SOURCES
+        test_inventory_move_rules.cpp
+)
+
+mu_add_test(
     NAME tooltip_placement_tests
     SOURCES
         test_tooltip_placement.cpp
