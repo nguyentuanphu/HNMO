@@ -55,14 +55,15 @@ public sealed class DismantleChatCommandPlugIn : ChatCommandPlugInBase<Dismantle
 
     /// <summary>Computes dismantle rewards (Zen and optional Jewel number in group 14/12) for <paramref name="item"/>.</summary>
     /// <param name="item">The item to dismantle.</param>
+    /// <param name="config">Optional game configuration used to suppress jewel rewards for items sold by merchants.</param>
     /// <returns>Zen reward and jewel (Group, Number) pairs.</returns>
-    public static (int Zen, IReadOnlyList<(byte Group, short Number)> Jewels) CalculateYield(Item item)
+    public static (int Zen, IReadOnlyList<(byte Group, short Number)> Jewels) CalculateYield(Item item, HNMO.DataModel.Configuration.GameConfiguration? config = null)
     {
         var zen = 5_000 + (item.Level * 2_500);
         var jewels = new List<(byte Group, short Number)>();
 
         var hasExcellent = item.ItemOptions?.Any(o => o.ItemOption?.OptionType == ItemOptionTypes.Excellent) ?? false;
-        var hasAncient = (item.ItemSetGroups?.Count ?? 0) > 0;
+        var hasAncient = HasAncientSet(item);
         var hasSocket = item.SocketCount > 0;
 
         if (hasAncient || hasSocket)
@@ -81,7 +82,47 @@ public sealed class DismantleChatCommandPlugIn : ChatCommandPlugInBase<Dismantle
             jewels.Add((12, 15)); // Jewel of Chaos
         }
 
+        var sellingPrice = new ItemPriceCalculator().CalculateSellingPrice(item);
+        if (sellingPrice >= 0 && zen > sellingPrice)
+        {
+            zen = (int)sellingPrice;
+        }
+
+        if (config is not null && !hasExcellent && !hasAncient && !hasSocket && IsSoldByMerchant(item, config))
+        {
+            jewels.Clear();
+        }
+
         return (zen, jewels);
+    }
+
+    private static bool HasAncientSet(Item item)
+        => item.ItemSetGroups?.Any(g => g.AncientSetDiscriminator != 0) ?? false;
+
+    private static bool IsSoldByMerchant(Item item, HNMO.DataModel.Configuration.GameConfiguration config)
+    {
+        if (item.Definition is not { } def)
+        {
+            return false;
+        }
+
+        foreach (var npc in config.Monsters)
+        {
+            if (npc.NpcWindow != HNMO.DataModel.Configuration.NpcWindow.Merchant || npc.MerchantStore?.Items is null)
+            {
+                continue;
+            }
+
+            foreach (var storeItem in npc.MerchantStore.Items)
+            {
+                if (ReferenceEquals(storeItem.Definition, def) && storeItem.Level >= item.Level)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Checks whether <paramref name="item"/> is eligible to be dismantled.</summary>
@@ -98,14 +139,14 @@ public sealed class DismantleChatCommandPlugIn : ChatCommandPlugInBase<Dismantle
         {
             return item.Level >= 1
                 || item.SocketCount > 0
-                || (item.ItemSetGroups?.Count ?? 0) > 0
+                || HasAncientSet(item)
                 || (item.ItemOptions?.Any(o => o.ItemOption?.OptionType == ItemOptionTypes.Excellent) ?? false);
         }
 
         return def.ItemSlot?.ItemSlots.Contains(InventoryConstants.WingsSlot) == true
             && (item.Level >= 1
                 || item.SocketCount > 0
-                || (item.ItemSetGroups?.Count ?? 0) > 0
+                || HasAncientSet(item)
                 || (item.ItemOptions?.Any(o => o.ItemOption?.OptionType == ItemOptionTypes.Excellent) ?? false)
                 || def.Group == 12);
     }
@@ -123,8 +164,8 @@ public sealed class DismantleChatCommandPlugIn : ChatCommandPlugInBase<Dismantle
         if (!PlayerRulesPlugIn.For(player.GameContext).DismantleCommandEnabled)
         {
             await ShowEnViBlueAsync(player, 
-                "Item dismantling is disabled on this server.",
-                "Tách vật phẩm đang tắt trên máy chủ này.").ConfigureAwait(false);
+                "Item dismantling is turned off.",
+                "Tách đồ đang tắt.").ConfigureAwait(false);
             return;
         }
 
@@ -218,8 +259,8 @@ public sealed class DismantleChatCommandPlugIn : ChatCommandPlugInBase<Dismantle
             return;
         }
 
-        var (zen, jewels) = CalculateYield(item);
         var config = player.GameContext.Configuration;
+        var (zen, jewels) = CalculateYield(item, config);
         var itemDefs = jewels
             .Select(j => config.Items.FirstOrDefault(d => d.Group == j.Group && d.Number == j.Number))
             .Where(d => d is not null)
@@ -228,8 +269,8 @@ public sealed class DismantleChatCommandPlugIn : ChatCommandPlugInBase<Dismantle
         if (itemDefs.Count != jewels.Count)
         {
             await ShowEnViBlueAsync(player, 
-                "Cannot dismantle this item because a reward jewel is not configured in this realm.",
-                "Không thể tách vật phẩm vì ngọc thưởng chưa được cấu hình ở máy chủ này.").ConfigureAwait(false);
+                "Cannot dismantle this item because a reward jewel is not configured.",
+                "Không thể tách vật phẩm vì ngọc thưởng chưa được cấu hình.").ConfigureAwait(false);
             return;
         }
 
@@ -251,7 +292,7 @@ public sealed class DismantleChatCommandPlugIn : ChatCommandPlugInBase<Dismantle
                 optParts.Add("Exc");
             }
 
-            if ((item.ItemSetGroups?.Count ?? 0) > 0)
+            if (HasAncientSet(item))
             {
                 optParts.Add("Ancient");
             }

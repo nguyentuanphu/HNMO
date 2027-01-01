@@ -166,4 +166,59 @@ public class DismantleSalvageTests
 
         return new HNMO.Persistence.BasicModel.Item { Id = Guid.NewGuid(), Definition = def, Level = level, Durability = 20 };
     }
+
+    /// <summary>Verifies buying any merchant item in any season and dismantling it never gains Zen or jewels.</summary>
+    [Test]
+    public async Task MerchantItems_AllSeasons_DismantleDoesNotGainZenOrJewelsAsync()
+    {
+        var priceCalculator = new ItemPriceCalculator();
+        var initializers = new Func<HNMO.Persistence.InMemory.InMemoryPersistenceContextProvider, ValueTask>[]
+        {
+            async p => await new HNMO.Persistence.Initialization.VersionSeasonSix.DataInitialization(p, new Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory()).CreateInitialDataAsync(0, false).ConfigureAwait(false),
+            async p => await new HNMO.Persistence.Initialization.Version097d.DataInitialization(p, new Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory()).CreateInitialDataAsync(0, false).ConfigureAwait(false),
+            async p => await new HNMO.Persistence.Initialization.Version095d.DataInitialization(p, new Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory()).CreateInitialDataAsync(0, false).ConfigureAwait(false),
+        };
+
+        var checkedCount = 0;
+        foreach (var init in initializers)
+        {
+            var provider = new HNMO.Persistence.InMemory.InMemoryPersistenceContextProvider();
+            await init(provider).ConfigureAwait(false);
+            var config = (await provider.CreateNewConfigurationContext().GetAsync<GameConfiguration>().ConfigureAwait(false)).First();
+
+            foreach (var npc in config.Monsters.Where(m => m.NpcWindow == NpcWindow.Merchant && m.MerchantStore?.Items is not null))
+            {
+                foreach (var storeItem in npc.MerchantStore!.Items)
+                {
+                    if (!DismantleChatCommandPlugIn.IsDismantleableEquipment(storeItem))
+                    {
+                        continue;
+                    }
+
+                    checkedCount++;
+                    var buyPrice = ItemPriceCalculator.CalculateBuyingPrice(storeItem);
+                    var (zen, jewels) = DismantleChatCommandPlugIn.CalculateYield(storeItem, config);
+                    Assert.That(zen, Is.LessThanOrEqualTo(buyPrice), $"Merchant {npc.Designation} item {storeItem.Definition?.Name} +{storeItem.Level} gained Zen ({zen} > {buyPrice})");
+                    Assert.That(jewels, Is.Empty, $"Merchant {npc.Designation} item {storeItem.Definition?.Name} +{storeItem.Level} must not yield jewels");
+                }
+            }
+        }
+
+        Assert.That(checkedCount, Is.GreaterThan(0));
+    }
+
+    /// <summary>Verifies non-ancient item set groups (<c>AncientSetDiscriminator == 0</c>) are not treated as ancient.</summary>
+    [Test]
+    public void NonAncientItemSetGroup_IsNotTreatedAsAncient()
+    {
+        var def = new HNMO.Persistence.BasicModel.ItemDefinition { Group = 0, Number = 1, Name = "Short Sword", Width = 1, Height = 2 };
+        var item = new HNMO.Persistence.BasicModel.Item { Id = Guid.NewGuid(), Definition = def, Level = 0, Durability = 20 };
+        item.ItemSetGroups.Add(new HNMO.Persistence.BasicModel.ItemOfItemSet { AncientSetDiscriminator = 0 });
+
+        Assert.That(DismantleChatCommandPlugIn.IsDismantleableEquipment(item), Is.False);
+
+        item.Level = 1;
+        var (_, jewels) = DismantleChatCommandPlugIn.CalculateYield(item);
+        Assert.That(jewels, Is.Empty);
+    }
 }
