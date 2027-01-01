@@ -50,6 +50,7 @@ public class GameContext : IGameContext, IAsyncDisposable
     private readonly PeriodicWork _eachSecond;
     private readonly PeriodicWork _marketRecovery;
     private readonly PeriodicWork _guildWarRetry;
+    private readonly PeriodicWork _activityLog;
     private readonly TaskCompletionSource _end = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly AsyncLocal<MapInMaking?> _mapInMaking = new();
     private int _waitingForLoginCount;
@@ -99,11 +100,13 @@ public class GameContext : IGameContext, IAsyncDisposable
         this.DuelRules = new CurrentDuelRules(this);
         this.ClearMasterRules = GameLogic.ClearMasterRules.Instance;
         this.EventRules = HnmoEventRules.Instance;
+        this.ActivityLog = new(clock: this.Clock, logger: loggerFactory.CreateLogger<ActivityLog.ActivityLogService>());
         this._tasks = new(this.Clock, this._logger, () => TaskInterval, () => this.PlugInManager.GetPlugInPoint<IPeriodicTaskPlugIn>()?.ExecuteTaskAsync(this) ?? default);
         this._recovery = new(this.Clock, this._logger, this.GetRecoveryInterval, this.RecoverAsync);
         this._eachSecond = new(this.Clock, this._logger, () => TaskInterval, this.PartyManager.UpdateAsync);
         this._marketRecovery = new(this.Clock, this._logger, () => PlugIns.ItemMarket.MarketPlugIn.PendingPurchaseRecheckInterval, this.RunMarketMaintenanceAsync);
         this._guildWarRetry = new(this.Clock, this._logger, this.GetGuildWarVictoryRetryInterval, this.FlushPendingGuildWarVictoriesAsync);
+        this._activityLog = new(this.Clock, this._logger, () => TimeSpan.FromSeconds(5), this.RunActivityLogTickAsync);
         this.WarnAboutMissingKinds();
     }
 
@@ -124,6 +127,9 @@ public class GameContext : IGameContext, IAsyncDisposable
 
     /// <summary>Gets the features which can be switched on and off.</summary>
     public FeaturePlugInContainer FeaturePlugIns { get; }
+
+    /// <summary>Gets the activity log service for this game context.</summary>
+    public ActivityLog.ActivityLogService ActivityLog { get; }
 
     /// <inheritdoc />
     public ILoggerFactory LoggerFactory { get; }
@@ -493,6 +499,7 @@ public class GameContext : IGameContext, IAsyncDisposable
             this._eachSecond.Stop();
             this._marketRecovery.Stop();
             this._guildWarRetry.Stop();
+            this._activityLog.Stop();
         }
     }
 
@@ -508,6 +515,7 @@ public class GameContext : IGameContext, IAsyncDisposable
                 this._eachSecond.Start();
                 this._marketRecovery.Start();
                 this._guildWarRetry.Start();
+                this._activityLog.Start();
             }
         }
     }
@@ -532,6 +540,7 @@ public class GameContext : IGameContext, IAsyncDisposable
                 this._eachSecond.Stop();
                 this._marketRecovery.Stop();
                 this._guildWarRetry.Stop();
+                this._activityLog.Stop();
             }
         }
 
@@ -549,7 +558,7 @@ public class GameContext : IGameContext, IAsyncDisposable
                 await this.WaitForAsync(miniGames.DisposeAsync().AsTask()).ConfigureAwait(false);
             }
 
-            await this.WaitForAsync(Task.WhenAll(this._tasks.End, this._recovery.End, this._eachSecond.End, this._marketRecovery.End, this._guildWarRetry.End)).ConfigureAwait(false);
+            await this.WaitForAsync(Task.WhenAll(this._tasks.End, this._recovery.End, this._eachSecond.End, this._marketRecovery.End, this._guildWarRetry.End, this._activityLog.End)).ConfigureAwait(false);
             List<Task> maps;
             lock (this._lock)
             {
@@ -779,6 +788,12 @@ public class GameContext : IGameContext, IAsyncDisposable
         {
             this._logger.LogError(exception, "Jewel Bank pending freeze retry failed.");
         }
+    }
+
+    private ValueTask RunActivityLogTickAsync()
+    {
+        this.ActivityLog.Tick(this.Clock.UtcNow);
+        return default;
     }
 
     private sealed record MapInMaking(GameMap Map, TaskCompletionSource<GameMap?> Source, MapInMaking? Outer);

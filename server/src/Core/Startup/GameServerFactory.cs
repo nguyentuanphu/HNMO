@@ -158,6 +158,11 @@ public sealed class GameServerFactory(
         if (stateStore is not null)
         {
             ExtraEventPrizesPlugIn.ConfigureForContext(server.Context, stateStore, HnmoSaveFolder.DefaultStateFileName);
+            if (server.Context is GameContext gameContext)
+            {
+                gameContext.ActivityLog.ConfigurePersistence(
+                    new HNMO.GameLogic.ActivityLog.HnmoStateStoreActivityLogPersistence(stateStore, HnmoSaveFolder.DefaultStateFileName));
+            }
         }
 
         HostFeatureSwitches.SetFor(server.Context, hostSettings.PlanFeatureSwitches);
