@@ -197,7 +197,7 @@ test('all HUD, menu, and window buttons open, act, or close as on the desktop cl
   await expect(helperCfg).toHaveCount(0);
   await page.locator('.rml-mu_helper_bar #btn_config').click();
   await expect(helperCfg.locator('#panel')).toBeVisible(OPEN);
-  await helperCfg.locator('#btn_save').click();
+  await helperCfg.locator('#hnmo-ap-save').click();
   await expect(helperCfg).toHaveCount(0);
 
   // Safe zone guard on Start button, then step outside Lorencia safe zone to verify live Start/Stop & HUD bar.
@@ -206,7 +206,7 @@ test('all HUD, menu, and window buttons open, act, or close as on the desktop cl
 
   await page.evaluate(() => (window as unknown as { __game: { online: { say(t: string): void } } }).__game.online.say('/move lorencia'));
   await page.waitForTimeout(3_000);
-  for (const goal of [{ x: 150, y: 100 }, { x: 155, y: 85 }, { x: 160, y: 70 }]) {
+  for (const goal of [{ x: 134, y: 100 }, { x: 155, y: 85 }, { x: 160, y: 70 }]) {
     await page.evaluate((cell) => (window as unknown as { __game: { online: { walkTo(c: { x: number; y: number }): boolean } } }).__game.online.walkTo(cell), goal);
     await expect.poll(
       () => page.evaluate(() => (window as unknown as { __game: { online: { hero: { isWalking: boolean } } } }).__game.online.hero.isWalking),
