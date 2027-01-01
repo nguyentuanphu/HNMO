@@ -26,10 +26,10 @@
 	top: calc(8px * var(--root-scale));
 	width: calc(245px + 140px * var(--root-scale));
 	height: auto;
-	padding: calc(3px * var(--root-scale));
+	padding: calc(2px * var(--root-scale));
 	font-family: "token(font-body)";
 	background-color: #0a0908;
-	border: 1px #c89d5c;
+	border: 2px #e4be7b;
 	box-sizing: border-box;
 }
 
@@ -44,7 +44,7 @@
 	display: flex;
 	flex-direction: column;
 	background-color: #141210;
-	border: 1px #523b1e;
+	border: 1px #6b4e29;
 	box-sizing: border-box;
 }
 
@@ -69,8 +69,8 @@
 	flex: 1 1 auto;
 	min-width: 0;
 	color: #fff0c4;
-	font-family: "token(font-heading)";
-	font-size: calc(9.5px * var(--root-scale));
+	font-family: "DejaVu Serif";
+	font-size: calc(10px * var(--root-scale));
 	font-weight: bold;
 	font-effect: outline(1px #000000);
 	white-space: nowrap;
@@ -198,7 +198,7 @@
 }
 #mhc_body .ap-sk-box.mh-slot:hover { border-color: #d9543f; }
 .ap-sk-plus { color: #ffffff; font-size: calc(12px * var(--root-scale)); font-weight: bold; }
-.ap-sk-name { color: #ffffff; font-size: calc(7px * var(--root-scale)); font-weight: normal; white-space: nowrap; }
+.ap-sk-name { color: #ffffff; font-size: calc(7.5px * var(--root-scale)); font-weight: normal; white-space: nowrap; }
 
 .ap-btn {
 	flex: 0 0 auto;
@@ -239,7 +239,7 @@
 .ap-row.disabled { opacity: 0.55; cursor: not-allowed; }
 .ap-row-l { flex: 1 1 auto; min-width: 0; padding-right: calc(6px * var(--root-scale)); display: flex; flex-direction: column; justify-content: center; }
 .ap-label { color: #ffffff; font-size: calc(9px * var(--root-scale)); font-weight: bold; line-height: calc(11.5px * var(--root-scale)); }
-.ap-sub { color: #d9cfbd; font-size: calc(7px * var(--root-scale)); font-weight: normal; line-height: calc(9px * var(--root-scale)); margin-top: calc(1px * var(--root-scale)); }
+.ap-sub { color: #d9cfbd; font-size: calc(7.5px * var(--root-scale)); font-weight: normal; line-height: calc(9.5px * var(--root-scale)); margin-top: calc(1px * var(--root-scale)); }
 
 .ap-stepper {
 	display: flex;
@@ -308,7 +308,7 @@
 	background-color: #141210;
 	box-sizing: border-box;
 }
-.ap-foot-note { flex: 1 1 auto; min-width: 0; color: #efe5d2; font-size: calc(7px * var(--root-scale)); font-weight: normal; white-space: nowrap; }
+.ap-foot-note { flex: 1 1 auto; min-width: 0; color: #efe5d2; font-size: calc(7.5px * var(--root-scale)); font-weight: normal; white-space: nowrap; }
 #mhc_footer .ap-btn { margin-left: calc(5px * var(--root-scale)); }
 
 /* Tabs 2-5 existing controls */
