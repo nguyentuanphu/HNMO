@@ -344,6 +344,7 @@ jobs:
           done
           POSTGRES_DIR="$GITHUB_WORKSPACE/pg/pgsql" POSTGRES_UNIX_DIR="$GITHUB_WORKSPACE/pg" \
             POSTGRES_WIN_CRT_DIR="$GITHUB_WORKSPACE/win-crt" \
+            HNMO_BUILD_PGDATA_TEMPLATE=1 \
             client/web/tools/package-hnmo.sh "$GITHUB_WORKSPACE/server" portable "$GITHUB_WORKSPACE/HNMO"
       - name: Pack it
         run: |
@@ -426,6 +427,7 @@ jobs:
             export POSTGRES_UNIX_DIR="$GITHUB_WORKSPACE/pg"
           fi
           HNMO_DATA_FROM="$GITHUB_WORKSPACE/portable/HNMO" \
+            HNMO_BUILD_PGDATA_TEMPLATE=1 \
             client/web/tools/package-hnmo.sh "$GITHUB_WORKSPACE/server" "$TARGET" "$GITHUB_WORKSPACE/HNMO"
       - name: Check that the game data is the portable package's, then pack the program part
         env:
@@ -989,6 +991,7 @@ jobs:
           done
           export POSTGRES_UNIX_DIR="$GITHUB_WORKSPACE/pg"
           HNMO_DATA_FROM="$GITHUB_WORKSPACE/portable/HNMO" \
+            HNMO_BUILD_PGDATA_TEMPLATE=1 \
             client/web/tools/package-hnmo.sh "$GITHUB_WORKSPACE/server" macos "$GITHUB_WORKSPACE/HNMO"
       - name: Check that the game data is the portable package's, then pack the program part
         run: |

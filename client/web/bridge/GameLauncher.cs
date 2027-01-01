@@ -8055,6 +8055,7 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
     private async Task StartDatabaseAsync(CancellationToken cancellationToken)
     {
         DatabasePath.RemoveLeftOverLinks(logger);
+        var usedPgDataTemplate = false;
         if (!File.Exists(Path.Combine(this.DatabaseDirectory, "PG_VERSION")))
         {
             if (IsNonEmptyDirectory(this.DatabaseDirectory))
@@ -8062,49 +8063,80 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 throw new InvalidOperationException(BuildNonEmptyDatabaseWithoutVersionError(this.DatabaseDirectory));
             }
 
-            var databaseParent = Path.GetDirectoryName(this.DatabaseDirectory)
-                ?? throw new InvalidOperationException($"Invalid database directory '{this.DatabaseDirectory}'.");
-            Directory.CreateDirectory(databaseParent);
-            FolderRights.EnsureForCurrentUser(databaseParent, logger);
-            var stagingDir = Path.Combine(databaseParent, $"database.init-{Guid.NewGuid():N}");
-            Directory.CreateDirectory(stagingDir);
-
-            this._progress?.SetPhase(LaunchPhase.CreatingDatabase, "Creating the save game database");
-            logger.LogInformation("Creating the save game database in {Directory} (staging: {StagingDirectory})...", this.DatabaseDirectory, stagingDir);
-            var passwordFile = Path.Combine(this.Full(options.SavePath), $"db-password-{Guid.NewGuid():N}.tmp");
-            await File.WriteAllTextAsync(passwordFile, this.CurrentDatabasePassword(), cancellationToken).ConfigureAwait(false);
-            try
+            var templateDir = Directory.Exists(this.Full("../pgdata-template"))
+                ? this.Full("../pgdata-template")
+                : this.Full("pgdata-template");
+            if (File.Exists(Path.Combine(templateDir, "pgdata-template.meta.json")))
             {
-                await WithProgressAsync(
-                    logger,
-                    "Still creating the save game database (the first time can take a few minutes on Windows)",
-                    () => RunAsync(this.PostgresTool("initdb"), ["-D", DatabasePath.For(stagingDir), "-U", "postgres", "--pwfile", DatabasePath.For(passwordFile), "-A", "scram-sha-256", "-E", "UTF8", "--locale=C"], cancellationToken)).ConfigureAwait(false);
-
-                cancellationToken.ThrowIfCancellationRequested();
-
-                if (!File.Exists(Path.Combine(stagingDir, "PG_VERSION")))
+                this._progress?.SetPhase(LaunchPhase.CreatingDatabase, "Preparing the save game database");
+                var pgVersion = await this.ReadPostgresMajorMinorVersionAsync(cancellationToken).ConfigureAwait(false);
+                var freeBytes = ReadAvailableFreeBytes(this.DatabaseDirectory);
+                var unpack = await PgDataTemplateUnpacker.TryUnpackAsync(
+                    templateDir,
+                    this.DatabaseDirectory,
+                    this.Full(options.SavePath),
+                    pgVersion,
+                    freeBytes,
+                    cancellationToken).ConfigureAwait(false);
+                logger.LogInformation("{Message}", unpack.MessageEn);
+                if (unpack.UsedTemplate)
                 {
-                    throw new InvalidOperationException(
-                        $"PostgreSQL initdb did not produce PG_VERSION in '{stagingDir}'; existing directory '{this.DatabaseDirectory}' was preserved untouched. / "
-                        + $"PostgreSQL initdb không tạo được PG_VERSION trong '{stagingDir}'; thư mục '{this.DatabaseDirectory}' đã được giữ nguyên.");
+                    usedPgDataTemplate = true;
+                    // Temporarily allow loopback trust only until StartWithConnectionLimitAsync rotates the postgres role password and reloads scram-sha-256.
+                    await File.WriteAllTextAsync(
+                        Path.Combine(this.DatabaseDirectory, "pg_hba.conf"),
+                        "host    all             all             127.0.0.1/32            trust\nhost    all             all             ::1/128                 trust\n",
+                        Encoding.UTF8,
+                        cancellationToken).ConfigureAwait(false);
                 }
-
-                await this.MoveInitializedDatabaseFromStagingAsync(stagingDir, cancellationToken).ConfigureAwait(false);
-                logger.LogInformation("The save game database is created.");
             }
-            finally
+
+            if (!usedPgDataTemplate)
             {
-                await DeleteStagingDirectoryBestEffortAsync(stagingDir, logger).ConfigureAwait(false);
+                var databaseParent = Path.GetDirectoryName(this.DatabaseDirectory)
+                    ?? throw new InvalidOperationException($"Invalid database directory '{this.DatabaseDirectory}'.");
+                Directory.CreateDirectory(databaseParent);
+                FolderRights.EnsureForCurrentUser(databaseParent, logger);
+                var stagingDir = Path.Combine(databaseParent, $"database.init-{Guid.NewGuid():N}");
+                Directory.CreateDirectory(stagingDir);
+
+                this._progress?.SetPhase(LaunchPhase.CreatingDatabase, "Creating the save game database");
+                logger.LogInformation("Creating the save game database in {Directory} (staging: {StagingDirectory})...", this.DatabaseDirectory, stagingDir);
+                var passwordFile = Path.Combine(this.Full(options.SavePath), $"db-password-{Guid.NewGuid():N}.tmp");
+                await File.WriteAllTextAsync(passwordFile, this.CurrentDatabasePassword(), cancellationToken).ConfigureAwait(false);
                 try
                 {
-                    if (File.Exists(passwordFile))
+                    await WithProgressAsync(
+                        logger,
+                        "Still creating the save game database (the first time can take a few minutes on Windows)",
+                        () => RunAsync(this.PostgresTool("initdb"), ["-D", DatabasePath.For(stagingDir), "-U", "postgres", "--pwfile", DatabasePath.For(passwordFile), "-A", "scram-sha-256", "-E", "UTF8", "--locale=C"], cancellationToken)).ConfigureAwait(false);
+
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    if (!File.Exists(Path.Combine(stagingDir, "PG_VERSION")))
                     {
-                        File.Delete(passwordFile);
+                        throw new InvalidOperationException(
+                            $"PostgreSQL initdb did not produce PG_VERSION in '{stagingDir}'; existing directory '{this.DatabaseDirectory}' was preserved untouched. / "
+                            + $"PostgreSQL initdb không tạo được PG_VERSION trong '{stagingDir}'; thư mục '{this.DatabaseDirectory}' đã được giữ nguyên.");
                     }
+
+                    await this.MoveInitializedDatabaseFromStagingAsync(stagingDir, cancellationToken).ConfigureAwait(false);
+                    logger.LogInformation("The save game database is created.");
                 }
-                catch (Exception cleanupEx) when (cleanupEx is IOException or UnauthorizedAccessException)
+                finally
                 {
-                    logger.LogWarning(cleanupEx, "Could not clean temporary database password file.");
+                    await DeleteStagingDirectoryBestEffortAsync(stagingDir, logger).ConfigureAwait(false);
+                    try
+                    {
+                        if (File.Exists(passwordFile))
+                        {
+                            File.Delete(passwordFile);
+                        }
+                    }
+                    catch (Exception cleanupEx) when (cleanupEx is IOException or UnauthorizedAccessException)
+                    {
+                        logger.LogWarning(cleanupEx, "Could not clean temporary database password file.");
+                    }
                 }
             }
         }
@@ -8179,6 +8211,10 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
             cancellationToken).ConfigureAwait(false);
 
         this._databaseStarted = true;
+        if (usedPgDataTemplate)
+        {
+            await this.RotateTemplateDatabaseCredentialsAsync(cancellationToken).ConfigureAwait(false);
+        }
         logger.LogInformation("The database is running.");
         await this.EnsureDatabaseExistsAsync(this.SharedDatabaseName(), cancellationToken).ConfigureAwait(false);
         await this.SettleOpenCoinChangesBeforeLaunchAsync(cancellationToken).ConfigureAwait(false);
@@ -8212,6 +8248,90 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
         {
             // Mock/fake-script database tests or unreachable local endpoints skip pre-launch Npgsql settlement cleanly.
             logger.LogDebug(ex, "Skipped pre-launch open coin check because PostgreSQL could not be reached.");
+        }
+    }
+
+    private async Task<string> ReadPostgresMajorMinorVersionAsync(CancellationToken cancellationToken)
+    {
+        var psi = new ProcessStartInfo
+        {
+            FileName = this.PostgresToolFile("postgres"),
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            CreateNoWindow = true,
+        };
+        psi.ArgumentList.Add("--version");
+        using var process = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start postgres --version.");
+        var output = await process.StandardOutput.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+        await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+        // Expected format: "postgres (PostgreSQL) 16.4" -> "16.4"
+        var parts = output.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var ver = parts.Length > 0 ? parts[^1].Trim() : string.Empty;
+        var dotParts = ver.Split('.', StringSplitOptions.RemoveEmptyEntries);
+        return dotParts.Length >= 2 ? $"{dotParts[0]}.{dotParts[1]}" : ver;
+    }
+
+    private static long ReadAvailableFreeBytes(string path)
+    {
+        try
+        {
+            var root = Path.GetPathRoot(Path.GetFullPath(path));
+            return string.IsNullOrEmpty(root) ? long.MaxValue : new DriveInfo(root).AvailableFreeSpace;
+        }
+        catch
+        {
+            return long.MaxValue;
+        }
+    }
+
+    private async Task RotateTemplateDatabaseCredentialsAsync(CancellationToken cancellationToken)
+    {
+        var escapedPassword = this.CurrentDatabasePassword().Replace("'", "''", StringComparison.Ordinal);
+        var sqlPath = Path.Combine(this.Full(options.SavePath), $"db-rotate-{Guid.NewGuid():N}.sql");
+        var sql =
+            $"DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'postgres') THEN " +
+            $"CREATE ROLE postgres WITH SUPERUSER CREATEDB CREATEROLE LOGIN PASSWORD '{escapedPassword}'; " +
+            $"ELSE ALTER ROLE postgres WITH SUPERUSER CREATEDB CREATEROLE LOGIN PASSWORD '{escapedPassword}'; END IF; END $$; " +
+            $"ALTER ROLE hnmo_bootstrap WITH NOLOGIN;\n";
+        await File.WriteAllTextAsync(sqlPath, sql, Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await RunAsync(
+                this.PostgresTool("psql"),
+                ["-h", "127.0.0.1", "-p", options.DatabasePort.ToString(), "-U", "hnmo_bootstrap", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-f", DatabasePath.For(sqlPath)],
+                cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(sqlPath))
+                {
+                    File.Delete(sqlPath);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                logger.LogWarning(ex, "Could not clean temporary database rotation file.");
+            }
+        }
+
+        await File.WriteAllTextAsync(
+            Path.Combine(this.DatabaseDirectory, "pg_hba.conf"),
+            "# HNMO hardened loopback-only authentication\n" +
+            "host    all             all             127.0.0.1/32            scram-sha-256\n" +
+            "host    all             all             ::1/128                 scram-sha-256\n",
+            Encoding.UTF8,
+            cancellationToken).ConfigureAwait(false);
+        await RunAsync(
+            this.PostgresTool("pg_ctl"),
+            ["reload", "-D", DatabasePath.For(this.DatabaseDirectory)],
+            cancellationToken).ConfigureAwait(false);
+
+        var bootstrapCreds = Path.Combine(this.Full(options.SavePath), "pg-credentials.json");
+        if (File.Exists(bootstrapCreds))
+        {
+            File.Delete(bootstrapCreds);
         }
     }
 

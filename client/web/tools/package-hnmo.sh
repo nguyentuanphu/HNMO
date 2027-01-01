@@ -904,10 +904,36 @@ printf '  %-16s %10s %10s\n' "TOTAL" "$TOTAL_FILES" "${mb:-$TOTAL_MB} MB"
 
 # Optional 1.1.0 clean root layout (SO-HVR-02) and pre-seeded pgdata-template (SO-HVR-04).
 if [ "${HNMO_BUILD_PGDATA_TEMPLATE:-0}" = 1 ]; then
-  PG_TEMPLATE_BIN="${POSTGRES_DIR:+$POSTGRES_DIR/bin}"
-  PG_TEMPLATE_BIN="${PG_TEMPLATE_BIN:-${POSTGRES_BIN:-/usr/lib/postgresql/16/bin}}"
-  if [ -x "$PG_TEMPLATE_BIN/initdb" ]; then
+  PG_TEMPLATE_BIN="${POSTGRES_BIN:-}"
+  if [ -z "$PG_TEMPLATE_BIN" ]; then
+    case "$(uname -s)" in
+      Linux)
+        if [ -n "${POSTGRES_UNIX_DIR:-}" ] && [ -x "$POSTGRES_UNIX_DIR/linux-x64/bin/initdb" ]; then
+          PG_TEMPLATE_BIN="$POSTGRES_UNIX_DIR/linux-x64/bin"
+        else
+          PG_TEMPLATE_BIN="/usr/lib/postgresql/16/bin"
+        fi
+        ;;
+      Darwin)
+        if [ -n "${POSTGRES_UNIX_DIR:-}" ] && [ -x "$POSTGRES_UNIX_DIR/osx-arm64/bin/initdb" ]; then
+          PG_TEMPLATE_BIN="$POSTGRES_UNIX_DIR/osx-arm64/bin"
+        elif [ -n "${POSTGRES_UNIX_DIR:-}" ] && [ -x "$POSTGRES_UNIX_DIR/osx-x64/bin/initdb" ]; then
+          PG_TEMPLATE_BIN="$POSTGRES_UNIX_DIR/osx-x64/bin"
+        else
+          PG_TEMPLATE_BIN="/opt/homebrew/opt/postgresql@16/bin"
+        fi
+        ;;
+      *)
+        PG_TEMPLATE_BIN="${POSTGRES_DIR:+$POSTGRES_DIR/bin}"
+        PG_TEMPLATE_BIN="${PG_TEMPLATE_BIN:-/usr/lib/postgresql/16/bin}"
+        ;;
+    esac
+  fi
+  if [ -x "$PG_TEMPLATE_BIN/initdb" ] || [ -x "$PG_TEMPLATE_BIN/initdb.exe" ]; then
     bash "$WEB/tools/hnmo/build-pgdata-template.sh" "$PG_TEMPLATE_BIN" "$OUT/pgdata-template" "$HNMO_VERSION"
+  else
+    echo "ERROR: HNMO_BUILD_PGDATA_TEMPLATE=1 but initdb was not found or is not executable at '$PG_TEMPLATE_BIN/initdb'." >&2
+    exit 1
   fi
 fi
 

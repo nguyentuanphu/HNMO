@@ -11,29 +11,47 @@ HNMO_VERSION="${3:-1.1.0}"
 SEED_SQL_DIR="${4:-}"
 
 WORK_DIR="$(mktemp -d)"
-trap 'if [ -f "$WORK_DIR/pgdata/postmaster.pid" ]; then "$PG_BIN/pg_ctl" -D "$WORK_DIR/pgdata" stop -m fast >/dev/null 2>&1 || true; fi; rm -rf "$WORK_DIR"' EXIT
+IS_WIN=0
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*) IS_WIN=1 ;;
+esac
+PG_WORK="$WORK_DIR"
+if [ "$IS_WIN" = 1 ] && command -v cygpath >/dev/null 2>&1; then
+  PG_WORK="$(cygpath -m "$WORK_DIR")"
+fi
+trap 'if [ -f "$WORK_DIR/pgdata/postmaster.pid" ]; then "$PG_BIN/pg_ctl" -D "$PG_WORK/pgdata" stop -m fast >/dev/null 2>&1 || true; fi; rm -rf "$WORK_DIR"' EXIT
 
 PGDATA="$WORK_DIR/pgdata"
+PGDATA_NATIVE="$PG_WORK/pgdata"
 mkdir -p "$PGDATA" "$OUT_DIR"
 
 # Initialize deterministic cluster with temporary bootstrap role (runtime replaces with fresh CSPRNG secret).
 "$PG_BIN/initdb" \
-  -D "$PGDATA" \
+  -D "$PGDATA_NATIVE" \
   --encoding=UTF8 \
   --locale=C \
   --username=hnmo_bootstrap \
   --auth-local=trust \
   --auth-host=scram-sha-256 >/dev/null
 
+if [ "$IS_WIN" = 1 ]; then
+  printf 'host\tall\tall\t127.0.0.1/32\ttrust\nhost\tall\tall\t::1/128\ttrust\n' > "$PGDATA/pg_hba.conf"
+fi
+
 PORT="${HNMO_TEMPLATE_PG_PORT:-55499}"
-"$PG_BIN/pg_ctl" -D "$PGDATA" -l "$WORK_DIR/pg.log" -o "-p $PORT -k $WORK_DIR -c listen_addresses=127.0.0.1" start >/dev/null
+PG_OPTS="-p $PORT -c listen_addresses=127.0.0.1"
+if [ "$IS_WIN" = 0 ]; then
+  PG_OPTS="$PG_OPTS -k $PG_WORK"
+fi
+"$PG_BIN/pg_ctl" -D "$PGDATA_NATIVE" -l "$PG_WORK/pg.log" -o "$PG_OPTS" start >/dev/null 2>&1
 
 for db in hnmo hnmo_s9 hnmo_arena hnmo_classic; do
   "$PG_BIN/createdb" -h 127.0.0.1 -p "$PORT" -U hnmo_bootstrap "$db"
   if [ -n "$SEED_SQL_DIR" ] && [ -f "$SEED_SQL_DIR/$db.sql" ]; then
     "$PG_BIN/psql" -h 127.0.0.1 -p "$PORT" -U hnmo_bootstrap -d "$db" -v ON_ERROR_STOP=1 -f "$SEED_SQL_DIR/$db.sql" >/dev/null
   fi
-  "$PG_BIN/psql" -h 127.0.0.1 -p "$PORT" -U hnmo_bootstrap -d "$db" -c "VACUUM (FREEZE, ANALYZE); CHECKPOINT;" >/dev/null
+  "$PG_BIN/psql" -h 127.0.0.1 -p "$PORT" -U hnmo_bootstrap -d "$db" -c "VACUUM (FREEZE, ANALYZE);" >/dev/null
+  "$PG_BIN/psql" -h 127.0.0.1 -p "$PORT" -U hnmo_bootstrap -d "$db" -c "CHECKPOINT;" >/dev/null
 done
 
 # Verify 0 player accounts/characters/admin rows if schema exists.
@@ -60,7 +78,10 @@ for db in hnmo hnmo_s9 hnmo_arena hnmo_classic; do
   "
 done
 
-"$PG_BIN/pg_ctl" -D "$PGDATA" stop -m fast >/dev/null
+"$PG_BIN/pg_ctl" -D "$PGDATA_NATIVE" stop -m fast >/dev/null
+if [ "$IS_WIN" = 1 ]; then
+  printf 'host\tall\tall\t127.0.0.1/32\tscram-sha-256\nhost\tall\tall\t::1/128\tscram-sha-256\n' > "$PGDATA/pg_hba.conf"
+fi
 if [ -f "$PGDATA/postmaster.pid" ]; then
   echo "ERROR: postmaster.pid still present after clean stop" >&2
   exit 2
