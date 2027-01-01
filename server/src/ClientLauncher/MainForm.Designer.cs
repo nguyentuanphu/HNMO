@@ -670,6 +670,7 @@ partial class MainForm
         this._serverCardsPanel = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill,
+            MaximumSize = new Size(0, 260),
             Margin = new Padding(0, 0, 0, 8),
             Padding = Padding.Empty,
             FlowDirection = FlowDirection.TopDown,
@@ -1006,24 +1007,24 @@ partial class MainForm
         this._playBoxTable.Controls.Add(this._offlineHintLabel, 0, 4);
         this._playBoxTable.Controls.Add(this._progressLabel, 0, 5);
         this._playBoxTable.Controls.Add(this._updateProgressBar, 0, 6);
-        this._playBoxTable.Controls.Add(this._signInHintLabel, 0, 7);
-        this._playBoxTable.Controls.Add(this._playButton, 0, 8);
-        this._playBoxTable.Controls.Add(this._secondaryWebTable, 0, 9);
-        this._playBoxTable.Controls.Add(this._usePasswordButton, 0, 10);
-        this._playBoxTable.Controls.Add(this._passwordRowPanel, 0, 11);
-
         this._desktopShortcutCheckBox = new CheckBox
         {
             AutoSize = true,
             Anchor = AnchorStyles.Left,
-            Margin = new Padding(0, 8, 0, 0),
+            Margin = new Padding(0, 6, 0, 2),
             ForeColor = textLight,
             Text = LauncherLocalization.Get("PutShortcutOnDesktop", "en"),
             Checked = false,
             UseMnemonic = false,
         };
         this._desktopShortcutCheckBox.CheckedChanged += this.DesktopShortcutCheckedChanged;
-        this._playBoxTable.Controls.Add(this._desktopShortcutCheckBox, 0, 12);
+
+        this._playBoxTable.Controls.Add(this._signInHintLabel, 0, 7);
+        this._playBoxTable.Controls.Add(this._playButton, 0, 8);
+        this._playBoxTable.Controls.Add(this._desktopShortcutCheckBox, 0, 9);
+        this._playBoxTable.Controls.Add(this._secondaryWebTable, 0, 10);
+        this._playBoxTable.Controls.Add(this._usePasswordButton, 0, 11);
+        this._playBoxTable.Controls.Add(this._passwordRowPanel, 0, 12);
 
         this._playBoxCard.Controls.Add(this._playBoxTable);
 

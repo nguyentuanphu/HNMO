@@ -3110,8 +3110,18 @@ public partial class MainForm : Form
                 ? resumeTarget.SelectedSeason
                 : resumeTarget.LastPlayedSeason!;
             var seasonName = resumeTarget.Seasons
-                .FirstOrDefault(x => string.Equals(x.Id, seasonId, StringComparison.OrdinalIgnoreCase))?.Name
-                ?? seasonId;
+                .FirstOrDefault(x => string.Equals(x.Id, seasonId, StringComparison.OrdinalIgnoreCase))?.Name;
+            if (string.IsNullOrWhiteSpace(seasonName) || string.Equals(seasonName, seasonId, StringComparison.OrdinalIgnoreCase))
+            {
+                seasonName = seasonId.Trim().ToLowerInvariant() switch
+                {
+                    "s6" => "Season 6.3",
+                    "s9" => "Season 9",
+                    "arena" => "Arena",
+                    "classic" => "Classic 0.97d",
+                    _ => seasonId,
+                };
+            }
             this._isResumeButtonShown = true;
             this._resumeButton.Visible = true;
             this._resumeButton.Tag = resumeTarget;
