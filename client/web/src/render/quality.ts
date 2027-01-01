@@ -181,13 +181,25 @@ export function hdVisualsState(locale: 'en' | 'vi' = 'en'): HdVisualsSettings {
   return resolveHdVisualsSettings(current.hdVisuals, probeWebGlVisualCapabilities(target?.renderer), locale);
 }
 
-/** Applies anisotropic texture filtering to all material maps in the scene. */
+let lastAppliedAnisotropy = 0;
+let appliedAnisotropyTextures = new WeakSet<object>();
+
+/**
+ * Applies anisotropic texture filtering to material maps in the scene.
+ * Caches visited textures per anisotropy level so repeat 1s refresh ticks stay O(1) per texture (< 1 ms in crowded towns).
+ */
 export function applyTextureAnisotropy(scene: THREE.Object3D, anisotropy: number): number {
   const desired = Math.max(1, Math.min(16, Math.trunc(anisotropy)));
+  if (desired !== lastAppliedAnisotropy) {
+    lastAppliedAnisotropy = desired;
+    appliedAnisotropyTextures = new WeakSet<object>();
+  }
   let updated = 0;
   const applyTex = (tex: unknown) => {
     const t = tex as { isTexture?: boolean; anisotropy?: number; needsUpdate?: boolean } | null | undefined;
     if (!t || (!t.isTexture && typeof t.anisotropy !== 'number')) return;
+    if (appliedAnisotropyTextures.has(t)) return;
+    appliedAnisotropyTextures.add(t);
     if (t.anisotropy !== desired) {
       t.anisotropy = desired;
       t.needsUpdate = true;

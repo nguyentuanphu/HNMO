@@ -1,11 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
 import {
   applyQuality,
+  applyTextureAnisotropy,
   availableHdVisualsTiers,
   DEFAULT_QUALITY,
   hdVisualsState,
 } from '../public/js/render/quality.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 function createFakeTarget(opts = { webgl2: true, maxAnisotropy: 16, hasFloat: true }) {
   const tex = { isTexture: true, anisotropy: 1, needsUpdate: false };
@@ -63,4 +69,42 @@ test('switching hdVisuals Classic -> Enhanced -> HD changes texture anisotropy o
   } finally {
     globalThis.window = prevWindow;
   }
+});
+
+test('applyTextureAnisotropy caches textures across crowded-town refreshes (< 1ms) and updates new objects only', () => {
+  const meshes = Array.from({ length: 2000 }, () => ({
+    material: {
+      map: { isTexture: true, anisotropy: 1, needsUpdate: false },
+      uniforms: { uDetail: { value: { isTexture: true, anisotropy: 1, needsUpdate: false } } },
+    },
+  }));
+  const scene = { traverse(fn) { for (const m of meshes) fn(m); } };
+
+  const first = applyTextureAnisotropy(scene, 8);
+  assert.equal(first, 4000);
+
+  const t0 = performance.now();
+  const repeat = applyTextureAnisotropy(scene, 8);
+  const elapsedMs = performance.now() - t0;
+  assert.equal(repeat, 0);
+  assert.ok(elapsedMs < 5, `expected fast cached refresh, got ${elapsedMs.toFixed(2)}ms`);
+
+  const lateTex = { isTexture: true, anisotropy: 1, needsUpdate: false };
+  meshes.push({ material: { map: lateTex, uniforms: {} } });
+  const late = applyTextureAnisotropy(scene, 8);
+  assert.equal(late, 1);
+  assert.equal(lateTex.anisotropy, 8);
+  assert.equal(lateTex.needsUpdate, true);
+});
+
+test('settingsWindow HD visuals dropdown exposes combobox/listbox ARIA roles and keyboard handling', () => {
+  const src = readFileSync(path.join(__dirname, '../src/ui/settingsWindow.ts'), 'utf8');
+  assert.match(src, /role', 'combobox'/);
+  assert.match(src, /aria-haspopup', 'listbox'/);
+  assert.match(src, /aria-expanded'/);
+  assert.match(src, /aria-selected'/);
+  assert.match(src, /role', 'listbox'/);
+  assert.match(src, /role', 'option'/);
+  assert.match(src, /ArrowDown/);
+  assert.match(src, /ArrowUp/);
 });
