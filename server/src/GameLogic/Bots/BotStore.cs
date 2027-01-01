@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.Bots;
 
 using System.Text.Json;
 using HNMO.DataModel.Configuration.Items;
+using HNMO.GameLogic.FunMode;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlayerActions.Craftings;
@@ -44,6 +45,10 @@ internal sealed class BotStore
     internal static readonly TimeSpan Pause = TimeSpan.FromHours(2);
 
     internal const string DailyPurchaseFeatureKey = "bot_store_daily_purchases";
+
+    internal const int MaximumSpecialPurchasesPerDayPerAccount = 1;
+
+    internal const int MaximumSpecialPurchasesPerDayPerSeason = 3;
 
     private const int StoresAroundRange = 15;
 
@@ -99,7 +104,8 @@ internal sealed class BotStore
     public static bool IsWare(Item item)
     {
         if (item.Definition is not { IsActive: true, IsPersonalStoreSellable: true, IsBoundToCharacter: false } definition
-            || GiftItemRegistry.IsBound(item.Serial))
+            || GiftItemRegistry.IsBound(item.Serial)
+            || FunCloneTag.IsFunClone(item))
         {
             return false;
         }
@@ -178,6 +184,17 @@ internal sealed class BotStore
     }
 
     /// <summary>
+    /// Determines whether an item is a special ware (Jewel of Bless/Soul/Chaos or Excellent item) subject to stricter
+    /// daily caps (1/day per account, 3/day per season).
+    /// </summary>
+    /// <param name="item">The item.</param>
+    /// <returns><c>true</c> if special.</returns>
+    public static bool IsSpecialWare(Item? item)
+        => item?.Definition is { } def
+           && (IsSingleTradableJewel(def, item)
+               || item.ItemOptions.Any(o => o.ItemOption?.OptionType == ItemOptionTypes.Excellent));
+
+    /// <summary>
     /// Begins the purchase of an item from the store of a bot, backed by a versioned state row so the daily limit is
     /// shared across processes and restarts.
     /// </summary>
@@ -185,12 +202,14 @@ internal sealed class BotStore
     /// <param name="buyer">The buyer.</param>
     /// <param name="timeProvider">The time provider, for tests.</param>
     /// <param name="backendOverride">Optional state backend override, for tests.</param>
+    /// <param name="item">Optional item being bought (used to enforce 1/day account and 3/day season caps on jewels and Excellent items).</param>
     /// <returns>The purchase; <c>null</c>, if the seller is no bot.</returns>
     public static Purchase? BeginPurchase(
         Player seller,
         Player buyer,
         TimeProvider? timeProvider = null,
-        IHnmoPlayerStateRowBackend? backendOverride = null)
+        IHnmoPlayerStateRowBackend? backendOverride = null,
+        Item? item = null)
     {
         if (seller.Account?.IsBot != true)
         {
@@ -199,14 +218,14 @@ internal sealed class BotStore
 
         if (GetConfiguration(seller) is not { } configuration || buyer.Account is not { } account)
         {
-            return new Purchase(seller, null, null, default, 0, false, null);
+            return new Purchase(seller, null, [], default, 0, false, null);
         }
 
         var utcNow = (timeProvider ?? TimeProvider.System).GetUtcNow().UtcDateTime;
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(utcNow, buyer.GameContext.ServerTimeZone));
         var maximum = Math.Max(0, configuration.MaximumPurchasesPerDay);
         var id = account.GetId();
-        var scopeId = BuildScopeId(id);
+        var reservedScopes = new List<string>();
 
         try
         {
@@ -215,52 +234,50 @@ internal sealed class BotStore
                 System.IO.Path.Combine(AppContext.BaseDirectory, "save", HnmoStateStore.StateFileName));
             if (backend is not IHnmoVersionedRowBackend versioned)
             {
-                return new Purchase(seller, null, null, today, maximum, false, null);
+                return new Purchase(seller, null, [], today, maximum, false, null);
             }
 
-            for (var attempt = 0; attempt < MaxCommitRetries; attempt++)
+            var accountScope = BuildScopeId(id);
+            if (!TryIncrementQuota(versioned, accountScope, today, maximum, utcNow))
             {
-                var existing = versioned.FindVersioned(DailyPurchaseFeatureKey, scopeId);
-                int currentCount;
-                long? expectedVersion;
-                if (existing is null)
-                {
-                    currentCount = 0;
-                    expectedVersion = null;
-                }
-                else
-                {
-                    if (!TryParsePayload(existing.Row.PayloadJson, out var payload))
-                    {
-                        // Corrupt or unreadable row: fail closed.
-                        return new Purchase(seller, null, null, today, maximum, false, null);
-                    }
-
-                    currentCount = payload.Day == today ? payload.Count : 0;
-                    expectedVersion = existing.Version;
-                }
-
-                if (currentCount >= maximum)
-                {
-                    return new Purchase(seller, null, null, today, maximum, false, null);
-                }
-
-                var nextJson = JsonSerializer.Serialize(new PurchaseQuotaPayload(today, currentCount + 1));
-                if (versioned.TryCommit(
-                        new HnmoVersionedWrite(new HnmoFeatureRow(DailyPurchaseFeatureKey, scopeId, nextJson, utcNow), expectedVersion),
-                        [],
-                        []))
-                {
-                    return new Purchase(seller, id, scopeId, today, maximum, true, versioned);
-                }
+                return new Purchase(seller, null, [], today, maximum, false, null);
             }
+
+            reservedScopes.Add(accountScope);
+
+            if (IsSpecialWare(item))
+            {
+                var specialAccountScope = BuildSpecialAccountScopeId(id);
+                if (!TryIncrementQuota(versioned, specialAccountScope, today, MaximumSpecialPurchasesPerDayPerAccount, utcNow))
+                {
+                    ReleaseScopes(versioned, reservedScopes, today);
+                    return new Purchase(seller, null, [], today, maximum, false, null);
+                }
+
+                reservedScopes.Add(specialAccountScope);
+
+                var specialSeasonScope = BuildSpecialSeasonScopeId();
+                if (!TryIncrementQuota(versioned, specialSeasonScope, today, MaximumSpecialPurchasesPerDayPerSeason, utcNow))
+                {
+                    ReleaseScopes(versioned, reservedScopes, today);
+                    return new Purchase(seller, null, [], today, maximum, false, null);
+                }
+
+                reservedScopes.Add(specialSeasonScope);
+            }
+
+            return new Purchase(seller, id, reservedScopes, today, maximum, true, versioned);
         }
         catch (Exception ex)
         {
             System.Diagnostics.Trace.TraceWarning($"BotStore: failed to reserve daily purchase ({ex.GetType().Name}: {ex.Message}).");
+            if (reservedScopes.Count > 0 && backendOverride is IHnmoVersionedRowBackend rollbackBackend)
+            {
+                ReleaseScopes(rollbackBackend, reservedScopes, today);
+            }
         }
 
-        return new Purchase(seller, null, null, today, maximum, false, null);
+        return new Purchase(seller, null, [], today, maximum, false, null);
     }
 
     /// <summary>
@@ -294,7 +311,7 @@ internal sealed class BotStore
         {
             if (FindFreeSafezoneCell(map, this._bot) is { } freeCell)
             {
-                this._bot.Position = freeCell;
+                await this._bot.MoveAsync(freeCell).ConfigureAwait(false);
             }
             else
             {
@@ -492,6 +509,100 @@ internal sealed class BotStore
         return $"{season}|{accountId:N}";
     }
 
+    private static string BuildSpecialAccountScopeId(Guid accountId)
+    {
+        var season = string.IsNullOrWhiteSpace(HnmoSeasonInstance.Current) ? "default" : HnmoSeasonInstance.Current.Trim();
+        return $"{season}|special|acc|{accountId:N}";
+    }
+
+    private static string BuildSpecialSeasonScopeId()
+    {
+        var season = string.IsNullOrWhiteSpace(HnmoSeasonInstance.Current) ? "default" : HnmoSeasonInstance.Current.Trim();
+        return $"{season}|special|season";
+    }
+
+    private static bool TryIncrementQuota(
+        IHnmoVersionedRowBackend versioned,
+        string scopeId,
+        DateOnly today,
+        int maximum,
+        DateTime utcNow)
+    {
+        for (var attempt = 0; attempt < MaxCommitRetries; attempt++)
+        {
+            var existing = versioned.FindVersioned(DailyPurchaseFeatureKey, scopeId);
+            int currentCount;
+            long? expectedVersion;
+            if (existing is null)
+            {
+                currentCount = 0;
+                expectedVersion = null;
+            }
+            else
+            {
+                if (!TryParsePayload(existing.Row.PayloadJson, out var payload))
+                {
+                    return false;
+                }
+
+                currentCount = payload.Day == today ? payload.Count : 0;
+                expectedVersion = existing.Version;
+            }
+
+            if (currentCount >= maximum)
+            {
+                return false;
+            }
+
+            var nextJson = JsonSerializer.Serialize(new PurchaseQuotaPayload(today, currentCount + 1));
+            if (versioned.TryCommit(
+                    new HnmoVersionedWrite(new HnmoFeatureRow(DailyPurchaseFeatureKey, scopeId, nextJson, utcNow), expectedVersion),
+                    [],
+                    []))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static void ReleaseScopes(IHnmoVersionedRowBackend backend, IReadOnlyList<string> scopeIds, DateOnly day)
+    {
+        foreach (var scopeId in scopeIds)
+        {
+            try
+            {
+                for (var attempt = 0; attempt < MaxCommitRetries; attempt++)
+                {
+                    var existing = backend.FindVersioned(DailyPurchaseFeatureKey, scopeId);
+                    if (existing is null || !TryParsePayload(existing.Row.PayloadJson, out var current))
+                    {
+                        break;
+                    }
+
+                    if (current.Day != day || current.Count <= 0)
+                    {
+                        break;
+                    }
+
+                    var nextJson = JsonSerializer.Serialize(new PurchaseQuotaPayload(current.Day, current.Count - 1));
+                    if (backend.TryCommit(
+                            new HnmoVersionedWrite(new HnmoFeatureRow(DailyPurchaseFeatureKey, scopeId, nextJson, DateTime.UtcNow), existing.Version),
+                            [],
+                            []))
+                    {
+                        break;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning($"BotStore: failed to release daily purchase ({ex.GetType().Name}: {ex.Message}).");
+            }
+        }
+    }
+
     private static bool TryParsePayload(string json, out PurchaseQuotaPayload payload)
     {
         try
@@ -526,7 +637,7 @@ internal sealed class BotStore
 
         private readonly Guid? _buyerAccount;
 
-        private readonly string? _scopeId;
+        private readonly IReadOnlyList<string> _scopeIds;
 
         private readonly DateOnly _day;
 
@@ -539,7 +650,7 @@ internal sealed class BotStore
         /// </summary>
         /// <param name="seller">The bot.</param>
         /// <param name="buyerAccount">The account of the buyer for which the purchase counts.</param>
-        /// <param name="scopeId">The versioned-row scope key.</param>
+        /// <param name="scopeIds">The versioned-row scope keys reserved for this purchase.</param>
         /// <param name="day">The day for which it counts.</param>
         /// <param name="maximumPerDay">The number of purchases which an account may make in a day.</param>
         /// <param name="isAllowed">Whether the purchase is allowed.</param>
@@ -547,7 +658,7 @@ internal sealed class BotStore
         public Purchase(
             Player seller,
             Guid? buyerAccount,
-            string? scopeId,
+            IReadOnlyList<string> scopeIds,
             DateOnly day,
             int maximumPerDay,
             bool isAllowed,
@@ -555,7 +666,7 @@ internal sealed class BotStore
         {
             this._seller = seller;
             this._buyerAccount = buyerAccount;
-            this._scopeId = scopeId;
+            this._scopeIds = scopeIds;
             this._day = day;
             this.MaximumPerDay = maximumPerDay;
             this.IsAllowed = isAllowed;
@@ -607,40 +718,12 @@ internal sealed class BotStore
         /// <inheritdoc />
         public void Dispose()
         {
-            if (this._isCompleted || this._buyerAccount is null || this._scopeId is null || this._backend is null)
+            if (this._isCompleted || this._buyerAccount is null || this._scopeIds.Count == 0 || this._backend is null)
             {
                 return;
             }
 
-            try
-            {
-                for (var attempt = 0; attempt < MaxCommitRetries; attempt++)
-                {
-                    var existing = this._backend.FindVersioned(DailyPurchaseFeatureKey, this._scopeId);
-                    if (existing is null || !TryParsePayload(existing.Row.PayloadJson, out var current))
-                    {
-                        return;
-                    }
-
-                    if (current.Day != this._day || current.Count <= 0)
-                    {
-                        return;
-                    }
-
-                    var nextJson = JsonSerializer.Serialize(new PurchaseQuotaPayload(current.Day, current.Count - 1));
-                    if (this._backend.TryCommit(
-                            new HnmoVersionedWrite(new HnmoFeatureRow(DailyPurchaseFeatureKey, this._scopeId, nextJson, DateTime.UtcNow), existing.Version),
-                            [],
-                            []))
-                    {
-                        return;
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Trace.TraceWarning($"BotStore: failed to release daily purchase ({ex.GetType().Name}: {ex.Message}).");
-            }
+            ReleaseScopes(this._backend, this._scopeIds, this._day);
         }
     }
 }

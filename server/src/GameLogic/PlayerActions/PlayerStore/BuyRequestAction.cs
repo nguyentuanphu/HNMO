@@ -114,7 +114,7 @@ public class BuyRequestAction
             return;
         }
 
-        using var botPurchase = Bots.BotStore.BeginPurchase(requestedPlayer, player);
+        using var botPurchase = Bots.BotStore.BeginPurchase(requestedPlayer, player, item: item);
         if (botPurchase is { IsAllowed: false })
         {
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.StoreSellsNoMoreToday), botPurchase.MaximumPerDay).ConfigureAwait(false);

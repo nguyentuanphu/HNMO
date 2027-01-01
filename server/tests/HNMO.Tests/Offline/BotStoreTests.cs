@@ -498,6 +498,75 @@ public class BotStoreTests
         }
     }
 
+    /// <summary>Fun clones are refused by IsWare; jewels/Excellent items enforce 1/day per account and 3/day per season.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task FunCloneRefused_AndSpecialWaresEnforce1PerAccountAnd3PerSeasonAsync()
+    {
+        var funClone = CreateItem();
+        funClone.Serial = Guid.NewGuid();
+        HNMO.GameLogic.FunMode.FunCloneTag.Register(funClone.Serial.Value, true, "LuckyX2", "Hero", "test", DateTimeOffset.UtcNow);
+        Assert.That(BotStore.IsWare(funClone), Is.False);
+
+        var tempFile = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hnmo-botstore-sp-{Guid.NewGuid():N}.state.json");
+        try
+        {
+            var bot = await CreateBotAsync(maximumPurchases: 5).ConfigureAwait(false);
+            var time = new BotForbiddenHomeMapTests.ManualTimeProvider(new DateTimeOffset(2026, 12, 29, 10, 0, 0, TimeSpan.Zero));
+            var backend = HnmoPlayerStateRowStoreRegistry.GetBackend(tempFile);
+            var excItem = CreateItem(option: ItemOptionTypes.Excellent);
+
+            var buyers = new List<Player>();
+            for (var i = 0; i < 4; i++)
+            {
+                buyers.Add(await CreateBuyerAsync(bot).ConfigureAwait(false));
+            }
+
+            // Account 0 buys 1st special ware -> allowed; 2nd special ware same account -> refused (1/day per account).
+            using (var p0a = BotStore.BeginPurchase(bot, buyers[0], time, backend, excItem)!)
+            {
+                Assert.That(p0a.IsAllowed, Is.True);
+                p0a.Complete(new ShopPrice(1));
+            }
+
+            using (var p0b = BotStore.BeginPurchase(bot, buyers[0], time, backend, excItem)!)
+            {
+                Assert.That(p0b.IsAllowed, Is.False);
+            }
+
+            // Accounts 1 and 2 take slots 2/3 and 3/3 for the season.
+            using (var p1 = BotStore.BeginPurchase(bot, buyers[1], time, backend, excItem)!)
+            {
+                Assert.That(p1.IsAllowed, Is.True);
+                p1.Complete(new ShopPrice(1));
+            }
+
+            using (var p2 = BotStore.BeginPurchase(bot, buyers[2], time, backend, excItem)!)
+            {
+                Assert.That(p2.IsAllowed, Is.True);
+                p2.Complete(new ShopPrice(1));
+            }
+
+            // Account 3 cannot buy a special ware (3/day season cap reached), even though it can still buy plain gear.
+            using (var p3Special = BotStore.BeginPurchase(bot, buyers[3], time, backend, excItem)!)
+            {
+                Assert.That(p3Special.IsAllowed, Is.False);
+            }
+
+            using (var p3Plain = BotStore.BeginPurchase(bot, buyers[3], time, backend, CreateItem())!)
+            {
+                Assert.That(p3Plain.IsAllowed, Is.True);
+            }
+        }
+        finally
+        {
+            if (System.IO.File.Exists(tempFile))
+            {
+                System.IO.File.Delete(tempFile);
+            }
+        }
+    }
+
     private static readonly Point Town = new(100, 100);
 
     private static async ValueTask OpenStoreAsync(OfflinePlayer bot, Item item)
