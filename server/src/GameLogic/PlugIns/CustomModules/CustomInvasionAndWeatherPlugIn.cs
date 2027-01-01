@@ -6,7 +6,7 @@ namespace HNMO.GameLogic.PlugIns.CustomModules;
 
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -16,23 +16,27 @@ using System.Threading.Tasks;
 using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.CustomModules;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.World;
 using HNMO.Interfaces;
-using HNMO.Pathfinding;
 using HNMO.PlugIns;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
 /// Periodic plug-in that wires row 111 (<see cref="CustomInvasionRuntime"/> and <see cref="FestivalWeatherRuntime"/>)
-/// into every season using <see cref="CustomModulesPackStore"/> (left untouched from AF).
+/// into every season and every game server instance using <see cref="CustomModulesPackStore"/> (left untouched from AF).
 /// Default-OFF and fail-closed unless a verified custom pack enables the switch.
 /// </summary>
 [PlugIn]
-[Display(Name = "Custom Boss Invasion & Festival Weather", Description = "Spawns signed custom boss invasions with restart-safe cooldowns and applies pack-configured festival weather across all four seasons.")]
+[Display(
+    Name = nameof(PlugInResources.CustomInvasionAndWeatherPlugIn_Name),
+    Description = nameof(PlugInResources.CustomInvasionAndWeatherPlugIn_Description),
+    ResourceType = typeof(PlugInResources))]
 [Guid("6B8C9B72-7C2E-4D1F-9B51-9A3E5D8C1111")]
 public sealed class CustomInvasionAndWeatherPlugIn : IPeriodicTaskPlugIn, IObjectAddedToMapPlugIn, IAttackableGotKilledPlugIn
 {
@@ -42,20 +46,13 @@ public sealed class CustomInvasionAndWeatherPlugIn : IPeriodicTaskPlugIn, IObjec
     private static readonly TimeSpan TickInterval = TimeSpan.FromSeconds(15);
 
     private readonly CustomModulesPackStore _packStore;
-    private readonly CustomInvasionRuntime _invasionRuntime;
     private readonly FestivalWeatherRuntime _weatherRuntime;
     private readonly Func<DateTimeOffset> _clock;
     private readonly Func<string> _realmKeyResolver;
     private readonly string? _explicitStateFilePath;
     private readonly TimeSpan _bossLifetime;
     private readonly PerServerSchedule _schedule = new();
-    private readonly object _sync = new();
-
-    private readonly Dictionary<Monster, ActiveBossRecord> _activeBosses = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<string, HashSet<Monster>> _livingByKey = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> _warnedMissingKeys = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> _loadedRealms = new(StringComparer.OrdinalIgnoreCase);
-    private readonly ConditionalWeakTable<IGameContext, Dictionary<int, (byte Weather, byte Variation, string Mode)>> _weatherByContext = new();
+    private readonly ConditionalWeakTable<IGameContext, ServerState> _states = new();
 
     /// <summary>Initializes a new instance of the <see cref="CustomInvasionAndWeatherPlugIn"/> class.</summary>
     public CustomInvasionAndWeatherPlugIn()
@@ -71,7 +68,7 @@ public sealed class CustomInvasionAndWeatherPlugIn : IPeriodicTaskPlugIn, IObjec
     /// <param name="clock">Optional UTC clock.</param>
     /// <param name="realmKeyResolver">Optional realm key resolver.</param>
     /// <param name="bossLifetime">Optional boss lifetime before despawn.</param>
-    /// <param name="onBossReward">Optional reward callback invoked strictly once when a spawned boss dies.</param>
+    /// <param name="onBossReward">Optional additional hook invoked strictly once when a spawned boss dies (built-in reward still runs).</param>
     public CustomInvasionAndWeatherPlugIn(
         CustomModulesPackStore packStore,
         string? stateFilePath = null,
@@ -81,7 +78,6 @@ public sealed class CustomInvasionAndWeatherPlugIn : IPeriodicTaskPlugIn, IObjec
         Action<Monster, SignedInvasionDefinition>? onBossReward = null)
     {
         this._packStore = packStore ?? throw new ArgumentNullException(nameof(packStore));
-        this._invasionRuntime = new CustomInvasionRuntime(this._packStore);
         this._weatherRuntime = new FestivalWeatherRuntime(this._packStore);
         this._explicitStateFilePath = stateFilePath;
         this._clock = clock ?? (() => DateTimeOffset.UtcNow);
@@ -90,23 +86,24 @@ public sealed class CustomInvasionAndWeatherPlugIn : IPeriodicTaskPlugIn, IObjec
         this.OnBossReward = onBossReward;
     }
 
-    /// <summary>Optional hook invoked strictly once per spawned boss death.</summary>
+    /// <summary>Optional extra hook invoked strictly once per spawned boss death after the built-in reward.</summary>
     public Action<Monster, SignedInvasionDefinition>? OnBossReward { get; set; }
-
-    /// <summary>Gets the count of currently tracked living custom invasion bosses.</summary>
-    public int LivingBossCount
-    {
-        get
-        {
-            lock (this._sync)
-            {
-                return this._activeBosses.Count;
-            }
-        }
-    }
 
     /// <summary>Gets the underlying festival weather runtime.</summary>
     public FestivalWeatherRuntime WeatherRuntime => this._weatherRuntime;
+
+    /// <summary>Returns the count of currently tracked living custom invasion bosses for <paramref name="gameContext"/>.</summary>
+    /// <param name="gameContext">Target game server context.</param>
+    /// <returns>Number of living bosses tracked on that server.</returns>
+    public int GetLivingBossCount(IGameContext gameContext)
+    {
+        ArgumentNullException.ThrowIfNull(gameContext);
+        var state = this.GetOrCreateState(gameContext);
+        lock (state.Sync)
+        {
+            return state.ActiveBosses.Count;
+        }
+    }
 
     /// <inheritdoc />
     public void ForceStart()
@@ -122,6 +119,7 @@ public sealed class CustomInvasionAndWeatherPlugIn : IPeriodicTaskPlugIn, IObjec
             return;
         }
 
+        var logger = gameContext.LoggerFactory.CreateLogger<CustomInvasionAndWeatherPlugIn>();
         try
         {
             var nowUtc = this._clock();
@@ -130,7 +128,7 @@ public sealed class CustomInvasionAndWeatherPlugIn : IPeriodicTaskPlugIn, IObjec
         }
         catch (Exception ex)
         {
-            Trace.TraceError($"CustomInvasionAndWeatherPlugIn execution failed: {ex}");
+            logger.LogError(ex, "CustomInvasionAndWeatherPlugIn execution failed.");
         }
         finally
         {
@@ -139,12 +137,12 @@ public sealed class CustomInvasionAndWeatherPlugIn : IPeriodicTaskPlugIn, IObjec
     }
 
     /// <summary>
-    /// Runs one tick directly (used by <see cref="ExecuteTaskAsync"/> and integration tests).
+    /// Runs one tick directly for a specific game server (used by <see cref="ExecuteTaskAsync"/> and integration tests).
     /// </summary>
     /// <param name="gameContext">Target game context.</param>
     /// <param name="realmKey">Realm key (<c>s6</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>).</param>
     /// <param name="nowUtc">Current UTC timestamp.</param>
-    /// <returns>Number of boss monsters spawned during this tick.</returns>
+    /// <returns>Number of boss monsters spawned during this tick on this server.</returns>
     public async ValueTask<int> RunTickAsync(GameContext gameContext, string realmKey, DateTimeOffset nowUtc)
     {
         ArgumentNullException.ThrowIfNull(gameContext);
@@ -153,13 +151,15 @@ public sealed class CustomInvasionAndWeatherPlugIn : IPeriodicTaskPlugIn, IObjec
             return 0;
         }
 
-        this.EnsureStateLoaded(realmKey);
+        var state = this.GetOrCreateState(gameContext);
+        var logger = gameContext.LoggerFactory.CreateLogger<CustomInvasionAndWeatherPlugIn>();
+        this.EnsureStateLoaded(state, gameContext, realmKey, logger);
 
-        await this.DespawnExpiredBossesAsync(nowUtc).ConfigureAwait(false);
+        await this.DespawnExpiredBossesAsync(state, nowUtc).ConfigureAwait(false);
 
-        var spawned = await this.EvaluateAndSpawnInvasionsAsync(gameContext, realmKey, nowUtc).ConfigureAwait(false);
+        var spawned = await this.EvaluateAndSpawnInvasionsAsync(state, gameContext, realmKey, nowUtc, logger).ConfigureAwait(false);
 
-        await this.SyncWeatherAsync(gameContext, realmKey, nowUtc).ConfigureAwait(false);
+        await this.SyncWeatherAsync(state, gameContext, realmKey, nowUtc).ConfigureAwait(false);
 
         return spawned;
     }
@@ -172,38 +172,48 @@ public sealed class CustomInvasionAndWeatherPlugIn : IPeriodicTaskPlugIn, IObjec
             return;
         }
 
-        var mapId = map.Definition.Number;
-        if (this._weatherByContext.TryGetValue(player.GameContext, out var states))
+        if (!this._states.TryGetValue(player.GameContext, out var state))
         {
-            (byte Weather, byte Variation, string Mode) current;
-            lock (this._sync)
-            {
-                if (!states.TryGetValue(mapId, out current) || current.Mode == "clear")
-                {
-                    return;
-                }
-            }
+            return;
+        }
 
-            try
+        var mapId = map.Definition.Number;
+        (byte Weather, byte Variation, string Mode) current;
+        lock (state.Sync)
+        {
+            if (!state.WeatherByMap.TryGetValue(mapId, out current) || current.Mode == "clear")
             {
-                await player.InvokeViewPlugInAsync<IWeatherStatusUpdatePlugIn>(p => p.ShowWeatherAsync(current.Weather, current.Variation)).ConfigureAwait(false);
+                return;
             }
-            catch (Exception ex)
-            {
-                player.Logger.LogDebug(ex, "CustomInvasionAndWeatherPlugIn: failed to send weather on map enter.");
-            }
+        }
+
+        try
+        {
+            await player.InvokeViewPlugInAsync<IWeatherStatusUpdatePlugIn>(p => p.ShowWeatherAsync(current.Weather, current.Variation)).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            player.Logger.LogDebug(ex, "CustomInvasionAndWeatherPlugIn: failed to send weather on map enter.");
         }
     }
 
     /// <inheritdoc />
-    public ValueTask AttackableGotKilledAsync(IAttackable killed, IAttacker? killer)
+    public async ValueTask AttackableGotKilledAsync(IAttackable killed, IAttacker? killer)
     {
-        if (killed is Monster monster)
+        if (killed is Monster monster && monster.CurrentMap is not null)
         {
-            this.TryGrantBossRewardOnce(monster);
+            await this.TryGrantBossRewardOnceAsync(monster, killer).ConfigureAwait(false);
         }
+    }
 
-        return ValueTask.CompletedTask;
+    /// <summary>Computes the built-in Zen bonus awarded for defeating a custom invasion boss.</summary>
+    /// <param name="definition">The boss invasion definition.</param>
+    /// <returns>Clamped Zen bonus (50,000 .. 2,000,000).</returns>
+    public static int ComputeBossZenReward(SignedInvasionDefinition definition)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        var scaled = (int)Math.Round(100_000.0 * Math.Clamp(definition.HpMultiplier, 0.5, 20.0));
+        return Math.Clamp(scaled, 50_000, 2_000_000);
     }
 
     private static string ResolveCurrentRealmKey()
@@ -218,6 +228,16 @@ public sealed class CustomInvasionAndWeatherPlugIn : IPeriodicTaskPlugIn, IObjec
         };
     }
 
+    private static string ResolveServerTag(IGameContext gameContext)
+    {
+        if (gameContext is IGameServerContext gsc)
+        {
+            return gsc.Id.ToString(CultureInfo.InvariantCulture);
+        }
+
+        return $"ctx-{RuntimeHelpers.GetHashCode(gameContext)}";
+    }
+
     private static (byte Weather, byte Variation) MapModeToPacketBytes(string clientMode) => clientMode switch
     {
         "rain" => (1, 0),
@@ -228,7 +248,38 @@ public sealed class CustomInvasionAndWeatherPlugIn : IPeriodicTaskPlugIn, IObjec
         _ => (0, 0),
     };
 
-    private string GetStateFilePath(string realmKey)
+    private static void ApplyDamageMultiplier(Monster monster, float multiplier)
+    {
+        if (Math.Abs(multiplier - 1.0f) < 0.001f)
+        {
+            return;
+        }
+
+        if (monster.Attributes[Stats.MinimumPhysBaseDmg] > 0)
+        {
+            monster.Attributes.AddElement(new SimpleElement(multiplier, AggregateType.Multiplicate), Stats.MinimumPhysBaseDmg);
+        }
+
+        if (monster.Attributes[Stats.MaximumPhysBaseDmg] > 0)
+        {
+            monster.Attributes.AddElement(new SimpleElement(multiplier, AggregateType.Multiplicate), Stats.MaximumPhysBaseDmg);
+        }
+    }
+
+    private static async ValueTask AnnounceWaveAsync(GameContext gameContext, string en, string vi)
+    {
+        await gameContext.ForEachPlayerAsync(async player =>
+        {
+            var isVi = player.Culture?.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) == true;
+            var msg = isVi ? vi : en;
+            await player.InvokeViewPlugInAsync<IShowMessagePlugIn>(p => p.ShowMessageAsync(msg, MessageType.GoldenCenter)).ConfigureAwait(false);
+        }).ConfigureAwait(false);
+    }
+
+    private ServerState GetOrCreateState(IGameContext gameContext)
+        => this._states.GetValue(gameContext, _ => new ServerState(new CustomInvasionRuntime(this._packStore)));
+
+    private string GetStateFilePath(IGameContext gameContext, string realmKey)
     {
         if (!string.IsNullOrWhiteSpace(this._explicitStateFilePath))
         {
@@ -236,20 +287,23 @@ public sealed class CustomInvasionAndWeatherPlugIn : IPeriodicTaskPlugIn, IObjec
         }
 
         var safeRealm = realmKey.Trim().ToLowerInvariant();
-        return Path.Combine(AppContext.BaseDirectory, $"custom-invasion-state-{safeRealm}.json");
+        var serverTag = ResolveServerTag(gameContext);
+        return Path.Combine(AppContext.BaseDirectory, "save", $"custom-invasion-state-{safeRealm}-{serverTag}.json");
     }
 
-    private void EnsureStateLoaded(string realmKey)
+    private void EnsureStateLoaded(ServerState state, IGameContext gameContext, string realmKey, ILogger logger)
     {
-        lock (this._sync)
+        lock (state.Sync)
         {
-            if (!this._loadedRealms.Add(realmKey))
+            if (state.StateLoaded)
             {
                 return;
             }
+
+            state.StateLoaded = true;
         }
 
-        var path = this.GetStateFilePath(realmKey);
+        var path = this.GetStateFilePath(gameContext, realmKey);
         try
         {
             if (!File.Exists(path))
@@ -266,21 +320,21 @@ public sealed class CustomInvasionAndWeatherPlugIn : IPeriodicTaskPlugIn, IObjec
 
             foreach (var (key, ts) in saved)
             {
-                this._invasionRuntime.SeedLastSpawn(key, ts);
+                state.InvasionRuntime.SeedLastSpawn(key, ts);
             }
         }
         catch (Exception ex)
         {
-            Trace.TraceWarning($"CustomInvasionAndWeatherPlugIn: failed to read state file '{path}': {ex.Message}");
+            logger.LogWarning(ex, "CustomInvasionAndWeatherPlugIn: failed to read state file {Path}.", path);
         }
     }
 
-    private void PersistState(string realmKey)
+    private void PersistState(ServerState state, IGameContext gameContext, string realmKey, ILogger logger)
     {
-        var path = this.GetStateFilePath(realmKey);
+        var path = this.GetStateFilePath(gameContext, realmKey);
         try
         {
-            var snapshot = this._invasionRuntime.GetLastSpawnsSnapshot();
+            var snapshot = state.InvasionRuntime.GetLastSpawnsSnapshot();
             var dir = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(dir))
             {
@@ -293,29 +347,29 @@ public sealed class CustomInvasionAndWeatherPlugIn : IPeriodicTaskPlugIn, IObjec
         }
         catch (Exception ex)
         {
-            Trace.TraceWarning($"CustomInvasionAndWeatherPlugIn: failed to persist state file '{path}': {ex.Message}");
+            logger.LogWarning(ex, "CustomInvasionAndWeatherPlugIn: failed to persist state file {Path}.", path);
         }
     }
 
-    private bool HasLivingBossForKey(string invasionKey)
+    private static bool HasLivingBossForKey(ServerState state, string invasionKey)
     {
-        lock (this._sync)
+        lock (state.Sync)
         {
-            if (!this._livingByKey.TryGetValue(invasionKey, out var set) || set.Count == 0)
+            if (!state.LivingByKey.TryGetValue(invasionKey, out var set) || set.Count == 0)
             {
                 return false;
             }
 
-            set.RemoveWhere(m => !m.IsAlive || !this._activeBosses.ContainsKey(m));
+            set.RemoveWhere(m => !m.IsAlive || !state.ActiveBosses.ContainsKey(m));
             return set.Count > 0;
         }
     }
 
-    private void LogMissingOnce(string key, ILogger logger, string message)
+    private static void LogMissingOnce(ServerState state, string key, ILogger logger, string message)
     {
-        lock (this._sync)
+        lock (state.Sync)
         {
-            if (!this._warnedMissingKeys.Add(key))
+            if (!state.WarnedMissingKeys.Add(key))
             {
                 return;
             }
@@ -324,7 +378,12 @@ public sealed class CustomInvasionAndWeatherPlugIn : IPeriodicTaskPlugIn, IObjec
         logger.LogWarning("{Message}", message);
     }
 
-    private async ValueTask<int> EvaluateAndSpawnInvasionsAsync(GameContext gameContext, string realmKey, DateTimeOffset nowUtc)
+    private async ValueTask<int> EvaluateAndSpawnInvasionsAsync(
+        ServerState state,
+        GameContext gameContext,
+        string realmKey,
+        DateTimeOffset nowUtc,
+        ILogger logger)
     {
         if (!this._packStore.IsModuleActive(realmKey, CustomInvasionRuntime.ModuleSwitchKey))
         {
@@ -337,13 +396,12 @@ public sealed class CustomInvasionAndWeatherPlugIn : IPeriodicTaskPlugIn, IObjec
             return 0;
         }
 
-        var duePlans = this._invasionRuntime.EvaluateDueInvasions(realmKey, nowUtc);
+        var duePlans = state.InvasionRuntime.EvaluateDueInvasions(realmKey, nowUtc);
         if (duePlans.Count == 0)
         {
             return 0;
         }
 
-        var logger = gameContext.LoggerFactory.CreateLogger<CustomInvasionAndWeatherPlugIn>();
         var maps = await gameContext.GetMapsAsync().ConfigureAwait(false);
         var totalSpawned = 0;
 
@@ -351,8 +409,8 @@ public sealed class CustomInvasionAndWeatherPlugIn : IPeriodicTaskPlugIn, IObjec
         {
             var plan = duePlans[i];
 
-            // Do not spawn a second wave next to a living wave.
-            if (this.HasLivingBossForKey(plan.InvasionKey))
+            // Do not spawn a second wave next to a living wave on this server.
+            if (HasLivingBossForKey(state, plan.InvasionKey))
             {
                 continue;
             }
@@ -360,7 +418,8 @@ public sealed class CustomInvasionAndWeatherPlugIn : IPeriodicTaskPlugIn, IObjec
             var monsterDef = gameContext.Configuration.Monsters.FirstOrDefault(m => m.Number == plan.MonsterId);
             if (monsterDef is null)
             {
-                this.LogMissingOnce(
+                LogMissingOnce(
+                    state,
                     $"missing-monster:{plan.InvasionKey}",
                     logger,
                     $"CustomInvasionAndWeatherPlugIn: skipping monster #{plan.MonsterId} on realm '{realmKey}' because it does not exist in this season.");
@@ -370,7 +429,8 @@ public sealed class CustomInvasionAndWeatherPlugIn : IPeriodicTaskPlugIn, IObjec
             var gameMap = maps.FirstOrDefault(m => m.Definition.Number == plan.MapId);
             if (gameMap is null)
             {
-                this.LogMissingOnce(
+                LogMissingOnce(
+                    state,
                     $"missing-map:{plan.InvasionKey}",
                     logger,
                     $"CustomInvasionAndWeatherPlugIn: skipping map #{plan.MapId} on realm '{realmKey}' because it does not exist in this season.");
@@ -424,7 +484,7 @@ public sealed class CustomInvasionAndWeatherPlugIn : IPeriodicTaskPlugIn, IObjec
                 await gameMap.AddAsync(monster).ConfigureAwait(false);
                 monster.OnSpawn();
 
-                this.TrackSpawnedBoss(monster, plan.InvasionKey, gameMap, sourceDef, nowUtc);
+                this.TrackSpawnedBoss(state, gameContext, monster, plan.InvasionKey, gameMap, sourceDef, nowUtc);
                 spawnedForPlan++;
             }
 
@@ -435,38 +495,27 @@ public sealed class CustomInvasionAndWeatherPlugIn : IPeriodicTaskPlugIn, IObjec
             }
         }
 
-        this.PersistState(realmKey);
+        this.PersistState(state, gameContext, realmKey, logger);
         return totalSpawned;
     }
 
-    private static void ApplyDamageMultiplier(Monster monster, float multiplier)
+    private void TrackSpawnedBoss(
+        ServerState state,
+        GameContext gameContext,
+        Monster monster,
+        string invasionKey,
+        GameMap map,
+        SignedInvasionDefinition def,
+        DateTimeOffset nowUtc)
     {
-        if (Math.Abs(multiplier - 1.0f) < 0.001f)
+        var record = new ActiveBossRecord(gameContext, invasionKey, map, def, nowUtc + this._bossLifetime);
+        lock (state.Sync)
         {
-            return;
-        }
-
-        if (monster.Attributes[Stats.MinimumPhysBaseDmg] > 0)
-        {
-            monster.Attributes.AddElement(new SimpleElement(multiplier, AggregateType.Multiplicate), Stats.MinimumPhysBaseDmg);
-        }
-
-        if (monster.Attributes[Stats.MaximumPhysBaseDmg] > 0)
-        {
-            monster.Attributes.AddElement(new SimpleElement(multiplier, AggregateType.Multiplicate), Stats.MaximumPhysBaseDmg);
-        }
-    }
-
-    private void TrackSpawnedBoss(Monster monster, string invasionKey, GameMap map, SignedInvasionDefinition def, DateTimeOffset nowUtc)
-    {
-        var record = new ActiveBossRecord(invasionKey, map, def, nowUtc + this._bossLifetime);
-        lock (this._sync)
-        {
-            this._activeBosses[monster] = record;
-            if (!this._livingByKey.TryGetValue(invasionKey, out var set))
+            state.ActiveBosses[monster] = record;
+            if (!state.LivingByKey.TryGetValue(invasionKey, out var set))
             {
                 set = new HashSet<Monster>(ReferenceEqualityComparer.Instance);
-                this._livingByKey[invasionKey] = set;
+                state.LivingByKey[invasionKey] = set;
             }
 
             set.Add(monster);
@@ -475,37 +524,82 @@ public sealed class CustomInvasionAndWeatherPlugIn : IPeriodicTaskPlugIn, IObjec
         void OnDied(object? sender, DeathInformation e)
         {
             monster.Died -= OnDied;
-            this.TryGrantBossRewardOnce(monster);
+            var killer = map.GetObject(e.KillerId) as IAttacker;
+            _ = this.TryGrantBossRewardOnceAsync(monster, killer);
         }
 
         monster.Died += OnDied;
     }
 
-    private void TryGrantBossRewardOnce(Monster monster)
+    private async ValueTask TryGrantBossRewardOnceAsync(Monster monster, IAttacker? killer)
     {
-        ActiveBossRecord? record;
-        lock (this._sync)
+        if (killer?.GetResponsiblePlayer() is not { } responsible)
         {
-            if (!this._activeBosses.Remove(monster, out record))
+            return;
+        }
+
+        if (!this._states.TryGetValue(responsible.GameContext, out var state))
+        {
+            return;
+        }
+
+        ActiveBossRecord? record;
+        lock (state.Sync)
+        {
+            if (!state.ActiveBosses.Remove(monster, out record))
             {
                 return;
             }
 
-            if (this._livingByKey.TryGetValue(record.InvasionKey, out var set))
+            if (state.LivingByKey.TryGetValue(record.InvasionKey, out var set))
             {
                 set.Remove(monster);
+            }
+        }
+
+        // Built-in real reward: killer + live non-bot party members on the same map share the bonus Zen.
+        if (!BotFairnessRules.IsBot(responsible))
+        {
+            var recipients = responsible.Party is { } party
+                ? party.PartyList.OfType<Player>()
+                    .Where(p => !BotFairnessRules.IsBot(p) && ReferenceEquals(p.CurrentMap, record.Map))
+                    .ToList()
+                : new List<Player> { responsible };
+
+            if (recipients.Count == 0)
+            {
+                recipients.Add(responsible);
+            }
+
+            var totalZen = ComputeBossZenReward(record.Definition);
+            var share = Math.Max(1, totalZen / recipients.Count);
+            foreach (var recipient in recipients)
+            {
+                recipient.TryAddMoney(share);
+                var isVi = recipient.Culture?.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) == true;
+                var notice = isVi
+                    ? $"Thưởng tiêu diệt Boss xâm lăng: +{share:N0} Zen!"
+                    : $"Custom boss invasion reward: +{share:N0} Zen!";
+                try
+                {
+                    await recipient.InvokeViewPlugInAsync<IShowMessagePlugIn>(p => p.ShowMessageAsync(notice, MessageType.BlueNormal)).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    recipient.Logger.LogDebug(ex, "CustomInvasionAndWeatherPlugIn: failed to notify boss reward.");
+                }
             }
         }
 
         this.OnBossReward?.Invoke(monster, record.Definition);
     }
 
-    private async ValueTask DespawnExpiredBossesAsync(DateTimeOffset nowUtc)
+    private async ValueTask DespawnExpiredBossesAsync(ServerState state, DateTimeOffset nowUtc)
     {
         List<(Monster Monster, ActiveBossRecord Record)> expired = [];
-        lock (this._sync)
+        lock (state.Sync)
         {
-            foreach (var (monster, record) in this._activeBosses)
+            foreach (var (monster, record) in state.ActiveBosses)
             {
                 if (!monster.IsAlive || nowUtc >= record.ExpiresAtUtc)
                 {
@@ -515,8 +609,8 @@ public sealed class CustomInvasionAndWeatherPlugIn : IPeriodicTaskPlugIn, IObjec
 
             foreach (var (monster, record) in expired)
             {
-                this._activeBosses.Remove(monster);
-                if (this._livingByKey.TryGetValue(record.InvasionKey, out var set))
+                state.ActiveBosses.Remove(monster);
+                if (state.LivingByKey.TryGetValue(record.InvasionKey, out var set))
                 {
                     set.Remove(monster);
                 }
@@ -532,20 +626,9 @@ public sealed class CustomInvasionAndWeatherPlugIn : IPeriodicTaskPlugIn, IObjec
         }
     }
 
-    private static async ValueTask AnnounceWaveAsync(GameContext gameContext, string en, string vi)
-    {
-        await gameContext.ForEachPlayerAsync(async player =>
-        {
-            var isVi = player.Culture?.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) == true;
-            var msg = isVi ? vi : en;
-            await player.InvokeViewPlugInAsync<IShowMessagePlugIn>(p => p.ShowMessageAsync(msg, MessageType.GoldenCenter)).ConfigureAwait(false);
-        }).ConfigureAwait(false);
-    }
-
-    private async ValueTask SyncWeatherAsync(GameContext gameContext, string realmKey, DateTimeOffset nowUtc)
+    private async ValueTask SyncWeatherAsync(ServerState state, GameContext gameContext, string realmKey, DateTimeOffset nowUtc)
     {
         var maps = await gameContext.GetMapsAsync().ConfigureAwait(false);
-        var states = this._weatherByContext.GetValue(gameContext, _ => new Dictionary<int, (byte, byte, string)>());
         var changedMaps = new Dictionary<int, (byte Weather, byte Variation)>();
 
         foreach (var map in maps)
@@ -554,9 +637,9 @@ public sealed class CustomInvasionAndWeatherPlugIn : IPeriodicTaskPlugIn, IObjec
             var msg = this._weatherRuntime.ResolveActiveWeather(realmKey, mapId, nowUtc);
             var (weatherByte, variationByte) = MapModeToPacketBytes(msg.Mode);
 
-            lock (this._sync)
+            lock (state.Sync)
             {
-                var hadPrev = states.TryGetValue(mapId, out var prev);
+                var hadPrev = state.WeatherByMap.TryGetValue(mapId, out var prev);
                 var modeChanged = hadPrev
                     ? (prev.Mode != msg.Mode || prev.Weather != weatherByte || prev.Variation != variationByte)
                     : msg.Mode != "clear";
@@ -566,7 +649,7 @@ public sealed class CustomInvasionAndWeatherPlugIn : IPeriodicTaskPlugIn, IObjec
                     continue;
                 }
 
-                states[mapId] = (weatherByte, variationByte, msg.Mode);
+                state.WeatherByMap[mapId] = (weatherByte, variationByte, msg.Mode);
                 changedMaps[mapId] = (weatherByte, variationByte);
             }
         }
@@ -590,7 +673,25 @@ public sealed class CustomInvasionAndWeatherPlugIn : IPeriodicTaskPlugIn, IObjec
         }).ConfigureAwait(false);
     }
 
+    private sealed class ServerState(CustomInvasionRuntime invasionRuntime)
+    {
+        public object Sync { get; } = new();
+
+        public CustomInvasionRuntime InvasionRuntime { get; } = invasionRuntime;
+
+        public Dictionary<Monster, ActiveBossRecord> ActiveBosses { get; } = new(ReferenceEqualityComparer.Instance);
+
+        public Dictionary<string, HashSet<Monster>> LivingByKey { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public HashSet<string> WarnedMissingKeys { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public Dictionary<int, (byte Weather, byte Variation, string Mode)> WeatherByMap { get; } = new();
+
+        public bool StateLoaded { get; set; }
+    }
+
     private sealed record ActiveBossRecord(
+        GameContext Context,
         string InvasionKey,
         GameMap Map,
         SignedInvasionDefinition Definition,

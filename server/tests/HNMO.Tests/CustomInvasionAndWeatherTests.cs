@@ -209,6 +209,7 @@ public sealed class CustomInvasionAndWeatherTests
     {
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
         var gameContext = (GameContext)player.GameContext;
+        gameContext.Configuration.MaximumInventoryMoney = 2_000_000_000;
         var map = player.CurrentMap!;
         var mapNumber = map.Definition.Number;
 
@@ -257,7 +258,7 @@ public sealed class CustomInvasionAndWeatherTests
 
             var spawned = await plugIn.RunTickAsync(gameContext, realmKey, t0).ConfigureAwait(false);
             Assert.That(spawned, Is.EqualTo(1));
-            Assert.That(plugIn.LivingBossCount, Is.EqualTo(1));
+            Assert.That(plugIn.GetLivingBossCount(gameContext), Is.EqualTo(1));
 
             var boss = map.GetAttackablesInRange(player.Position, 30).OfType<Monster>().FirstOrDefault(m => m.Definition.Number == 275);
             Assert.That(boss, Is.Not.Null);
@@ -277,7 +278,7 @@ public sealed class CustomInvasionAndWeatherTests
 
             // After boss lifetime -> expired boss is removed from the map.
             await plugIn.RunTickAsync(gameContext, realmKey, t0.AddMinutes(11)).ConfigureAwait(false);
-            Assert.That(plugIn.LivingBossCount, Is.EqualTo(0));
+            Assert.That(plugIn.GetLivingBossCount(gameContext), Is.EqualTo(0));
             Assert.That(map.GetAttackablesInRange(player.Position, 30).OfType<Monster>().Any(m => ReferenceEquals(m, boss)), Is.False);
         }
         finally
@@ -289,12 +290,13 @@ public sealed class CustomInvasionAndWeatherTests
         }
     }
 
-    /// <summary>Reward fires strictly once for the exact spawned boss object, never for a normal monster of the same type.</summary>
+    /// <summary>Built-in reward grants Zen strictly once for the exact spawned boss object, never for a normal monster of the same type.</summary>
     [Test]
     public async Task PlugIn_RewardOnlyOnExactSpawnedBossObject_OnceAsync()
     {
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
         var gameContext = (GameContext)player.GameContext;
+        gameContext.Configuration.MaximumInventoryMoney = 2_000_000_000;
         var map = player.CurrentMap!;
         var mapNumber = map.Definition.Number;
 
@@ -315,16 +317,18 @@ public sealed class CustomInvasionAndWeatherTests
                     X = player.Position.X,
                     Y = player.Position.Y,
                     SpawnCount = 1,
+                    HpMultiplier = 2.0,
                 },
             ],
         });
 
-        var rewards = 0;
         var stateFile = Path.Combine(Path.GetTempPath(), $"hnmo-row111-reward-{Guid.NewGuid():N}.json");
         try
         {
             var t0 = new DateTimeOffset(2027, 1, 1, 12, 0, 0, TimeSpan.Zero);
-            var plugIn = new CustomInvasionAndWeatherPlugIn(store, stateFile, () => t0, () => "s6", TimeSpan.FromMinutes(10), (_, _) => rewards++);
+            // No OnBossReward test hook — exercises the built-in real reward path as the server creates it.
+            var plugIn = new CustomInvasionAndWeatherPlugIn(store, stateFile, () => t0, () => "s6", TimeSpan.FromMinutes(10));
+            var moneyBefore = player.Money;
 
             Assert.That(await plugIn.RunTickAsync(gameContext, "s6", t0).ConfigureAwait(false), Is.EqualTo(1));
             var spawnedBoss = map.GetAttackablesInRange(player.Position, 30).OfType<Monster>().Single(m => m.Definition.Number == 275);
@@ -334,12 +338,12 @@ public sealed class CustomInvasionAndWeatherTests
             var normalMonster = new Monster(normalArea, monsterDef, map, gameContext.DropGenerator, new BasicMonsterIntelligence(), gameContext.PlugInManager, gameContext.PathFinderPool);
             normalMonster.Initialize();
             await plugIn.AttackableGotKilledAsync(normalMonster, player).ConfigureAwait(false);
-            Assert.That(rewards, Is.EqualTo(0));
+            Assert.That(player.Money, Is.EqualTo(moneyBefore));
 
-            // Calling kill twice for the spawned boss grants the reward strictly once.
+            // Calling kill twice for the spawned boss grants the built-in Zen reward strictly once.
             await plugIn.AttackableGotKilledAsync(spawnedBoss, player).ConfigureAwait(false);
             await plugIn.AttackableGotKilledAsync(spawnedBoss, player).ConfigureAwait(false);
-            Assert.That(rewards, Is.EqualTo(1));
+            Assert.That(player.Money, Is.EqualTo(moneyBefore + 200_000));
         }
         finally
         {
@@ -348,5 +352,49 @@ public sealed class CustomInvasionAndWeatherTests
                 File.Delete(stateFile);
             }
         }
+    }
+
+    /// <summary>Two separate game servers sharing one plug-in instance each spawn their own independent wave.</summary>
+    [Test]
+    public async Task PlugIn_TwoGameServersInOneProcess_EachSpawnsOwnWaveAsync()
+    {
+        var player1 = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var player2 = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var ctx1 = (GameContext)player1.GameContext;
+        var ctx2 = (GameContext)player2.GameContext;
+        var mapNumber = player1.CurrentMap!.Definition.Number;
+
+        var monsterDef = new MonsterDefinition { Id = Guid.NewGuid(), Number = 275, Designation = "Golden Kundun", ObjectKind = NpcObjectKind.Monster };
+        monsterDef.Attributes.Add(new MonsterAttribute { AttributeDefinition = Stats.MaximumHealth, Value = 500f });
+        ctx1.Configuration.Monsters.Add(monsterDef);
+        ctx2.Configuration.Monsters.Add(monsterDef);
+
+        var store = CreateStoreWithPack("s6", new SignedCustomPackPayload
+        {
+            RealmKey = "s6",
+            Switches = new Dictionary<string, bool> { ["invasions"] = true },
+            InvasionsConfig =
+            [
+                new SignedInvasionDefinition
+                {
+                    MonsterId = 275,
+                    MapId = mapNumber,
+                    X = player1.Position.X,
+                    Y = player1.Position.Y,
+                    SpawnCount = 1,
+                },
+            ],
+        });
+
+        var t0 = new DateTimeOffset(2027, 1, 1, 12, 0, 0, TimeSpan.Zero);
+        var sharedPlugIn = new CustomInvasionAndWeatherPlugIn(store, null, () => t0, () => "s6", TimeSpan.FromMinutes(10));
+
+        Assert.That(await sharedPlugIn.RunTickAsync(ctx1, "s6", t0).ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That(await sharedPlugIn.RunTickAsync(ctx2, "s6", t0).ConfigureAwait(false), Is.EqualTo(1));
+        Assert.Multiple(() =>
+        {
+            Assert.That(sharedPlugIn.GetLivingBossCount(ctx1), Is.EqualTo(1));
+            Assert.That(sharedPlugIn.GetLivingBossCount(ctx2), Is.EqualTo(1));
+        });
     }
 }
