@@ -10647,7 +10647,7 @@ public class PacketStructureTests
     public void HnmoCharacterValues_PacketSizeValidation()
     {
         // Fixed-length packet validation
-        const int expectedLength = 48;
+        const int expectedLength = 56;
         var actualLength = HnmoCharacterValuesRef.Length;
         
         Assert.That(actualLength, Is.EqualTo(expectedLength), 

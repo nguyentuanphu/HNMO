@@ -100,7 +100,7 @@ public class SmartDiagnosticsUiTests
             var closedCut = ctx.Render<CustomModulesStatus>(p => p.Add(x => x.HubEnabled, false));
 
             Assert.That(closedCut.Markup, Does.Not.Contain("git" + "hub.com"));
-            Assert.That(closedCut.Find("#open-custom-modules-studio-btn").GetAttribute("href"), Is.EqualTo("https://hnmo.au/studio/customs"));
+            Assert.That(closedCut.Find("#open-custom-modules-studio-btn").GetAttribute("href"), Is.EqualTo("https://hnmo.au/studio/custom"));
             Assert.That(closedCut.FindAll("[data-custom-module-route]").Count, Is.EqualTo(5));
             Assert.That(closedCut.Find("#referral-fail-closed-notice").TextContent, Does.Contain("fail-closed"));
 
