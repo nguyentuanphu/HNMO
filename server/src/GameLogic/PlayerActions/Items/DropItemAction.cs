@@ -125,7 +125,7 @@ public class DropItemAction
         // We have to save here already. Otherwise, if the item got modified since last
         // save point by the dropper, changes would not be saved by the picking up player!
         var isSaved = false;
-        var uncertain = false;
+        var conflict = false;
         try
         {
             isSaved = await player.SaveProgressAsync().ConfigureAwait(false);
@@ -133,22 +133,26 @@ public class DropItemAction
         catch (PersistenceConflictException ex)
         {
             player.Logger.LogWarning(ex, "Persistence conflict saving before dropping {Item} of {Player}; the drop is cancelled.", item, player);
+            conflict = true;
         }
         catch (Exception ex)
         {
             player.Logger.LogError(ex, "Uncertain failure saving before dropping {Item} of {Player}; disconnecting without save.", item, player);
-            uncertain = true;
             player.DisconnectWithoutSave(player.Account?.GetId() ?? Guid.Empty, Guid.NewGuid());
             if (ex is OperationCanceledException)
             {
                 throw;
             }
+
+            return;
         }
 
         if (!isSaved)
         {
-            if (uncertain || player.SavesDisabled)
+            if (!conflict)
             {
+                player.Logger.LogError("Saving before dropping {Item} returned false for {Player}; disconnecting without save.", item, player);
+                player.DisconnectWithoutSave(player.Account?.GetId() ?? Guid.Empty, Guid.NewGuid());
                 return;
             }
 
@@ -173,8 +177,13 @@ public class DropItemAction
         }
         catch (Exception ex)
         {
-            player.Logger.LogError(ex, "Adding dropped {Item} to map failed for {Player}; restoring to bag.", item, player);
-            await droppedItem.DisposeAsync().ConfigureAwait(false);
+            player.Logger.LogError(ex, "Adding dropped {Item} to map failed for {Player}; checking ground claim before restoring.", item, player);
+            if (!await droppedItem.TryClaimForRollbackAsync().ConfigureAwait(false))
+            {
+                player.Logger.LogWarning("Dropped {Item} was already claimed on the ground; skipping bag restore for {Player}.", item, player);
+                return;
+            }
+
             if (wasItemPersisted)
             {
                 player.PersistenceContext.Attach(item);
@@ -185,13 +194,21 @@ public class DropItemAction
                 await player.Inventory.AddItemAsync(item).ConfigureAwait(false);
             }
 
+            var restoredSaved = false;
             try
             {
-                await player.SaveProgressAsync().ConfigureAwait(false);
+                restoredSaved = await player.SaveProgressAsync().ConfigureAwait(false);
             }
             catch (Exception saveEx)
             {
                 player.Logger.LogError(saveEx, "Restoring {Item} to bag after failed map add failed to save for {Player}; disconnecting without save.", item, player);
+                player.DisconnectWithoutSave(player.Account?.GetId() ?? Guid.Empty, Guid.NewGuid());
+                return;
+            }
+
+            if (!restoredSaved)
+            {
+                player.Logger.LogError("Restoring {Item} to bag after failed map add returned false for {Player}; disconnecting without save.", item, player);
                 player.DisconnectWithoutSave(player.Account?.GetId() ?? Guid.Empty, Guid.NewGuid());
                 return;
             }

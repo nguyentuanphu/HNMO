@@ -84,7 +84,7 @@ public sealed class PkRedDeathDropSafetyTests
         Assert.That(saveCalledWhileRemovedFromBag, Is.True);
         Assert.That(player.Inventory.GetItem(12), Is.Null);
 
-        // Now test failed save -> item is restored to bag.
+        // Now test clean persistence conflict -> item is restored to bag.
         var item2 = new BasicModel.Item
         {
             Definition = new BasicModel.ItemDefinition { Group = 0, Number = 1, Width = 1, Height = 1, IsDroppable = true },
@@ -97,7 +97,7 @@ public sealed class PkRedDeathDropSafetyTests
             player.Inventory,
             player.CurrentMap!,
             item2,
-            saveOverride: () => ValueTask.FromResult(false)).ConfigureAwait(false);
+            saveOverride: () => throw new PersistenceConflictException(new InvalidOperationException("conflict"))).ConfigureAwait(false);
 
         Assert.That(player.Inventory.GetItem(13), Is.SameAs(item2));
     }
@@ -195,6 +195,88 @@ public sealed class PkRedDeathDropSafetyTests
         Assert.That(player.SavesDisabled, Is.True);
         Assert.That(player.DisconnectWithoutSaveTask, Is.Not.Null);
         Assert.That(player.Inventory.GetItem(17), Is.Null);
+    }
+
+    /// <summary>F1: Save returning false is treated as an unknown result: disconnects without save and does not restore in memory.</summary>
+    [Test]
+    public async Task F1_PkRedDrop_WhenSaveReturnsFalse_DisconnectsWithoutSaveAndDoesNotRestoreAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var item = new BasicModel.Item
+        {
+            Definition = new BasicModel.ItemDefinition { Group = 0, Number = 6, Width = 1, Height = 1, IsDroppable = true },
+            ItemSlot = 18,
+        };
+        await player.Inventory!.AddItemAsync(18, item).ConfigureAwait(false);
+
+        await InvokeTryDropPkRedItemAsync(
+            player,
+            player.Inventory,
+            player.CurrentMap!,
+            item,
+            saveOverride: () => ValueTask.FromResult(false)).ConfigureAwait(false);
+
+        Assert.That(player.SavesDisabled, Is.True);
+        Assert.That(player.DisconnectWithoutSaveTask, Is.Not.Null);
+        Assert.That(player.Inventory.GetItem(18), Is.Null);
+    }
+
+    /// <summary>SC-1: If another player already picked up the ground item before a later error, rollback skips bag restore.</summary>
+    [Test]
+    public async Task SC1_PkRedDrop_WhenItemAlreadyPickedUpBeforeThrow_SkipsBagRestoreAsync()
+    {
+        var dropper = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var picker = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var item = new BasicModel.Item
+        {
+            Definition = new BasicModel.ItemDefinition { Group = 0, Number = 7, Width = 1, Height = 1, IsDroppable = true },
+            ItemSlot = 19,
+        };
+        await dropper.Inventory!.AddItemAsync(19, item).ConfigureAwait(false);
+
+        await InvokeTryDropPkRedItemAsync(
+            dropper,
+            dropper.Inventory,
+            dropper.CurrentMap!,
+            item,
+            addToMapOverride: async dropped =>
+            {
+                await dropper.CurrentMap!.AddAsync(dropped).ConfigureAwait(false);
+                typeof(DroppedItem).GetField("_dropTimestamp", BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .SetValue(dropped, DateTime.UtcNow.AddMinutes(-1));
+                var (picked, _) = await dropped.TryPickUpByAsync(picker).ConfigureAwait(false);
+                Assert.That(picked, Is.True);
+                throw new InvalidOperationException("post-add failure");
+            }).ConfigureAwait(false);
+
+        Assert.That(dropper.Inventory.GetItem(19), Is.Null);
+        Assert.That(picker.Inventory!.Items.Any(i => ReferenceEquals(i, item)), Is.True);
+    }
+
+    /// <summary>SC-2: If expiry already claimed the ground item before rollback, rollback skips bag restore.</summary>
+    [Test]
+    public async Task SC2_PkRedDrop_WhenExpiryAlreadyStartedBeforeThrow_SkipsBagRestoreAsync()
+    {
+        var dropper = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var item = new BasicModel.Item
+        {
+            Definition = new BasicModel.ItemDefinition { Group = 0, Number = 8, Width = 1, Height = 1, IsDroppable = true },
+            ItemSlot = 20,
+        };
+        await dropper.Inventory!.AddItemAsync(20, item).ConfigureAwait(false);
+
+        await InvokeTryDropPkRedItemAsync(
+            dropper,
+            dropper.Inventory,
+            dropper.CurrentMap!,
+            item,
+            addToMapOverride: async dropped =>
+            {
+                await dropped.ExpireAsync().ConfigureAwait(false);
+                throw new InvalidOperationException("map add failed during expiry");
+            }).ConfigureAwait(false);
+
+        Assert.That(dropper.Inventory.GetItem(20), Is.Null);
     }
 
     private static async ValueTask InvokeTryDropPkRedItemAsync(

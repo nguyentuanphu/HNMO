@@ -3044,7 +3044,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         await inv.RemoveItemAsync(candidate).ConfigureAwait(false);
 
         var isSaved = false;
-        var uncertain = false;
+        var conflict = false;
         try
         {
             isSaved = saveOverride is not null
@@ -3054,22 +3054,26 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         catch (PersistenceConflictException ex)
         {
             this.Logger.LogWarning(ex, "Persistence conflict saving before PK-red death drop of {Item} for {Player}; drop cancelled.", candidate, this);
+            conflict = true;
         }
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Uncertain failure saving before PK-red death drop of {Item} for {Player}; disconnecting without save.", candidate, this);
-            uncertain = true;
             this.DisconnectWithoutSave(this.Account?.GetId() ?? Guid.Empty, Guid.NewGuid());
             if (ex is OperationCanceledException)
             {
                 throw;
             }
+
+            return;
         }
 
         if (!isSaved)
         {
-            if (uncertain || this.SavesDisabled)
+            if (!conflict)
             {
+                this.Logger.LogError("Saving before PK-red death drop of {Item} returned false for {Player}; disconnecting without save.", candidate, this);
+                this.DisconnectWithoutSave(this.Account?.GetId() ?? Guid.Empty, Guid.NewGuid());
                 return;
             }
 
@@ -3097,18 +3101,14 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             {
                 await deathMap.AddAsync(dropped).ConfigureAwait(false);
             }
-
-            var mapName = deathMap.Definition?.Name.ValueInNeutralLanguage ?? string.Empty;
-            ItemTraceHelper.RecordMove(candidate, ItemMoveKinds.Drop, this, details: mapName);
-            activity?.RecordDrop(this, candidate, mapName);
-            ItemTrail.PublicItemTrailWriter.RecordEvent(this, candidate, "drop", mapName);
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Adding PK-red dropped {Item} to map failed for {Player}; restoring to bag.", candidate, this);
-            if (dropped is not null)
+            this.Logger.LogError(ex, "Adding PK-red dropped {Item} to map failed for {Player}; checking ground claim before restoring.", candidate, this);
+            if (dropped is not null && !await dropped.TryClaimForRollbackAsync().ConfigureAwait(false))
             {
-                await dropped.DisposeAsync().ConfigureAwait(false);
+                this.Logger.LogWarning("PK-red dropped {Item} was already claimed on the ground; skipping bag restore for {Player}.", candidate, this);
+                return;
             }
 
             if (wasItemPersisted)
@@ -3121,9 +3121,10 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
                 await inv.AddItemAsync(candidate).ConfigureAwait(false);
             }
 
+            var restoredSaved = false;
             try
             {
-                await this.SaveOwnContextAsync().ConfigureAwait(false);
+                restoredSaved = await this.SaveOwnContextAsync().ConfigureAwait(false);
             }
             catch (Exception saveEx)
             {
@@ -3132,8 +3133,21 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
                 return;
             }
 
+            if (!restoredSaved)
+            {
+                this.Logger.LogError("Restoring {Item} to bag after failed map add returned false for {Player}; disconnecting without save.", candidate, this);
+                this.DisconnectWithoutSave(this.Account?.GetId() ?? Guid.Empty, Guid.NewGuid());
+                return;
+            }
+
             await this.InvokeViewPlugInAsync<Views.Inventory.IUpdateInventoryListPlugIn>(p => p.UpdateInventoryListAsync()).ConfigureAwait(false);
+            return;
         }
+
+        var mapName = deathMap.Definition?.Name.ValueInNeutralLanguage ?? string.Empty;
+        ItemTraceHelper.RecordMove(candidate, ItemMoveKinds.Drop, this, details: mapName);
+        activity?.RecordDrop(this, candidate, mapName);
+        ItemTrail.PublicItemTrailWriter.RecordEvent(this, candidate, "drop", mapName);
     }
 
     /// <summary>
