@@ -551,6 +551,10 @@ public sealed class HumanLoopAutoPlayTests
         gameContext.Configuration.Maps.Add(map8);
 
         var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+
+        // The player switched it on; the host and the Hub still decide.
+        player.SelectedCharacter!.Id = Guid.NewGuid();
+        HumanLoopAutoPlayService.SetCharacterPreferences(player.SelectedCharacter.Id, new CharacterHumanLoopPreferences(AutoMapProgressionEnabled: true));
         player.Attributes![Stats.Level] = 120;
 
         var uapPlugIn = UltimateAutoPlayPlugIn.Get(gameContext) ?? new UltimateAutoPlayPlugIn();
@@ -598,6 +602,10 @@ public sealed class HumanLoopAutoPlayTests
     {
         var gameContext = GameContextTestHelper.CreateGameContext();
         var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+
+        // The player switched it on; the host and the Hub still decide.
+        player.SelectedCharacter!.Id = Guid.NewGuid();
+        HumanLoopAutoPlayService.SetCharacterPreferences(player.SelectedCharacter.Id, new CharacterHumanLoopPreferences(AutoJoinEventsEnabled: true));
         var uapPlugIn = UltimateAutoPlayPlugIn.Get(gameContext) ?? new UltimateAutoPlayPlugIn();
         uapPlugIn.Configuration = new UltimateAutoPlayConfiguration
         {
@@ -762,6 +770,10 @@ public sealed class HumanLoopAutoPlayTests
         });
 
         var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+
+        // The player switched it on; the host and the Hub still decide.
+        player.SelectedCharacter!.Id = Guid.NewGuid();
+        HumanLoopAutoPlayService.SetCharacterPreferences(player.SelectedCharacter.Id, new CharacterHumanLoopPreferences(AutoJoinEventsEnabled: true));
         player.Attributes![Stats.Level] = 100;
         var savedSpot = (Map: player.CurrentMap!.Definition, X: (byte)130, Y: (byte)120);
         await player.WarpToAsync(new HNMO.Persistence.BasicModel.ExitGate { Map = savedSpot.Map, X1 = savedSpot.X, X2 = savedSpot.X, Y1 = savedSpot.Y, Y2 = savedSpot.Y }).ConfigureAwait(false);

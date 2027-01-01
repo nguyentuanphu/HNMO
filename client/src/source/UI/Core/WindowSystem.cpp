@@ -24,6 +24,8 @@ extern int LoadingWorld;
 using namespace SEASON3B;
 using namespace mu::ui::window;
 
+extern BOOL g_bPacketAfter_EquipmentItem;
+
 namespace
 {
     bool IsHeroPositionLayoutInterface(DWORD dwKey)
@@ -1709,7 +1711,6 @@ void CSystem::HideAllForLogout()
     }
 
     // 3. Locked bag / repair mode / storage lock and item buffers (pure local resets, zero packets/audio).
-    extern BOOL g_bPacketAfter_EquipmentItem;
     EquipmentItem = false;
     mu::ui::inventory::EquipmentMoveLock::Instance().Release();
     g_bPacketAfter_EquipmentItem = FALSE;

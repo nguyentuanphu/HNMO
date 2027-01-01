@@ -282,10 +282,10 @@ public static class EventInventoryStore
             var hash = HashOf($"{entryId:N}|{character.Id:N}|{realm}|{slot}|{serial:N}|{snapshot.Group}:{snapshot.Number}");
             var request = new AssetOperationRequest(entryId, accountId, Kind, hash, "bag", detail, [], CharacterKey(character.Id), 1);
 
-            AssetCommitStatus status;
+            AssetCommitStatus? status;
             try
             {
-                status = await player.PersistenceContext.SaveChangesWithAssetOperationAsync(request).ConfigureAwait(false);
+                status = await AssetOperationCommitter.CommitAsync(player, request).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -302,6 +302,13 @@ public static class EventInventoryStore
                 }
 
                 status = AssetCommitStatus.Committed;
+            }
+
+            if (status is null)
+            {
+                player.DisconnectWithoutSave(accountId, entryId);
+                result = new(false, entryId, null, "uncertain");
+                return;
             }
 
             if (status is not (AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted))
@@ -413,10 +420,10 @@ public static class EventInventoryStore
                 DeliveredOperationId: entryId,
                 DeliveredCount: 1);
 
-            AssetCommitStatus status;
+            AssetCommitStatus? status;
             try
             {
-                status = await player.PersistenceContext.SaveChangesWithAssetOperationAsync(request).ConfigureAwait(false);
+                status = await AssetOperationCommitter.CommitAsync(player, request).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -442,6 +449,13 @@ public static class EventInventoryStore
                 }
 
                 status = AssetCommitStatus.Committed;
+            }
+
+            if (status is null)
+            {
+                player.DisconnectWithoutSave(accountId, entryId);
+                result = new(false, entryId, null, "uncertain");
+                return;
             }
 
             if (status is not (AssetCommitStatus.Committed or AssetCommitStatus.AlreadyCommitted))
