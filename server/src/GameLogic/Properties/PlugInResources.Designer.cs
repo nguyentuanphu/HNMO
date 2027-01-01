@@ -6890,6 +6890,12 @@ namespace HNMO.GameLogic.Properties {
                 return ResourceManager.GetString("UnlockItemChatCommandPlugIn_Description", resourceCulture);
             }
         }
+
+        /// <summary>Gets the localized DupChatCommandPlugIn_Name text.</summary>
+        public static string DupChatCommandPlugIn_Name => ResourceManager.GetString("DupChatCommandPlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized DupChatCommandPlugIn_Description text.</summary>
+        public static string DupChatCommandPlugIn_Description => ResourceManager.GetString("DupChatCommandPlugIn_Description", resourceCulture)!;
         /// <summary>Gets the localized VIP plug-in text.</summary>
         public static string VipPlugIn_Name => ResourceManager.GetString("VipPlugIn_Name", resourceCulture)!;
 
