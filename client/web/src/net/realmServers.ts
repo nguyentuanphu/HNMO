@@ -1,6 +1,6 @@
 // The server list of the start screen with its optional realms (Season 9, the Arena): Season 6.3's servers are there at
-// once, each realm's column follows its discovery state (net/realmDiscovery.ts) and its own server list. The plain list,
-// the World 74 window and the status bar all read this one object, so they agree.
+// once, each realm's column follows its discovery state (net/realmDiscovery.ts) and its own server list. The server
+// window over World 74 and the status bar all read this one object, so they agree.
 //
 // What it guarantees:
 //  - a realm that is loading or unknown is never read as closed: with one Season 6.3 server left the choice is NOT made
@@ -148,7 +148,7 @@ export class RealmServers<S extends RealmServerBase> {
     });
   }
 
-  /** Season 6.3's server (or a realm's, once confirmed) chosen without the player's click (quick play, the single server). */
+  /** Season 6.3's server (or a realm's, once confirmed) chosen without the player's click (the single server). */
   private settle(server: S): void {
     if (this.disposed || this.picking) return;
     this.picking = true;

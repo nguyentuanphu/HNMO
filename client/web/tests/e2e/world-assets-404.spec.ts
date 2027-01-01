@@ -4,6 +4,7 @@
 // with their reason.
 import { test, expect, type Page, type Response } from '@playwright/test';
 import { expectNoPageErrors } from './helpers.js';
+import { pickServerInStage, STAGE_GROUPS, stageGroups } from './serverChoice.js';
 
 const SEASONS = ['s6', 's9', 'classic', 'arena'] as const;
 const WORLD_DATA_URL_RE = /\/data\/(?:(?:s6|s9|classic|arena)\/)?World[^?#]*/i;
@@ -42,16 +43,15 @@ for (const season of SEASONS) {
     await page.fill('#username', 'test9');
     await page.fill('#password', 'test9');
     await page.click('button.primary');
-    await page.waitForSelector('#servers .choice, #characters .choice, #loginError:not([hidden])', { timeout: 60_000 });
+    await page.waitForSelector(`${STAGE_GROUPS}, #characters .choice, #loginError:not([hidden])`, { timeout: 120_000 });
     await throwIfLoginError(page);
 
-    const serversVisible = await page.isVisible('#servers .choice >> nth=0');
-    if (serversVisible) {
-      const seasonServer = page.locator(`#servers .season-${season} .choice`).first();
-      if ((await seasonServer.count()) === 0 || !(await seasonServer.isVisible())) {
+    if (await page.isVisible(`${STAGE_GROUPS} >> nth=0`)) {
+      const others = await page.locator(STAGE_GROUPS).count() > 1;
+      if (others && (await stageGroups(page, season).count()) === 0) {
         test.skip(true, `${season} server is not running on this host`);
       }
-      await seasonServer.click();
+      await pickServerInStage(page, { season: others ? season : undefined });
     } else {
       const activeSeason = await page.evaluate(async () => {
         const mod = await import('/js/dataRoot.js' as string) as { currentSeason(): string };

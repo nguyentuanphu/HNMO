@@ -364,7 +364,7 @@ test('live E2E and soak files use genuine server play (zero packet feed(), zero 
   const helpersSrc = fs.readFileSync(path.join(e2eDir, 'liveHelpers.ts'), 'utf8');
   assert.ok(helpersSrc.includes('export function evaluateEventCompatibility'), 'compatibility export missing');
   assert.ok(helpersSrc.includes('export function resolveSeasonColumn'), 'column resolver missing');
-  assert.ok(helpersSrc.includes('.season-${requested} .choice'), 'enterSeasonAccount & compatibility must support requested season column');
+  assert.match(helpersSrc, /openStageWorld\(page, only \? undefined : requested/, 'enterSeasonAccount & compatibility must open the requested season in the 3D stage');
 
   const mobileHelpersSrc = fs.readFileSync(path.join(e2eDir, 'mobileHudHelpers.ts'), 'utf8');
   assert.ok(mobileHelpersSrc.includes('MOBILE_LANDSCAPE_VIEWPORTS'));

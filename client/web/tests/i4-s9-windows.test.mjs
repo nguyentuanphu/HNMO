@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { elementToQuad, rotateQuad90Cw } from '../public/js/ui/miniMap.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const { decodeOzpOrPngBytes } = await import(pathToFileURL(path.resolve(__dirname, '../public/js/ui/rml.js')).href);
@@ -281,4 +282,26 @@ test('EventInventoryRummyWindow wires F5 6C commands and F5 6D state updates end
     globalThis.document = prevDoc;
     globalThis.window = prevWin;
   }
+});
+
+test('rotateQuad90Cw turns the Season 9 NaviMap quad 90 degrees clockwise in place', () => {
+  const base = {
+    topLeft: { x: 100, y: 200 },
+    topRight: { x: 300, y: 200 },
+    bottomLeft: { x: 100, y: 400 },
+  };
+  const rotated = rotateQuad90Cw(base);
+  assert.deepEqual(rotated, {
+    topLeft: { x: 300, y: 200 },
+    topRight: { x: 300, y: 400 },
+    bottomLeft: { x: 100, y: 200 },
+  });
+  const m = elementToQuad(rotated, 200, 200);
+  // Texture (0,0) -> topRight (300, 200); texture (200, 0) -> bottomRight (300, 400); texture (0, 200) -> topLeft (100, 200).
+  assert.equal(m.e, 300);
+  assert.equal(m.f, 200);
+  assert.equal(m.a, 0);
+  assert.equal(m.b, 1);
+  assert.equal(m.c, -1);
+  assert.equal(m.d, 0);
 });

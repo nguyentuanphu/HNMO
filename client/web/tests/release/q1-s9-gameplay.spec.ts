@@ -1,6 +1,7 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import { expectNoPageErrors, moveAndLand } from '../e2e/helpers.js';
 import { computeHpRatio, validateQ1CombatAndShop, validateQ1S9Realm } from '../releaseCheckValidators.mjs';
+import { pickServerInStage, STAGE_GROUPS } from '../e2e/serverChoice.js';
 
 interface Fighter { id: number; name?: string; kind: string; monsterNumber?: number | null; dead: boolean; cell: { x: number; y: number } }
 interface BagItem { group: number; number: number; width: number; height: number; durability?: number }
@@ -333,11 +334,10 @@ test('Q1: S9 character enters world, kills monster, picks up drop, buys from S9 
   await page.fill('#password', account);
   await page.click('button.primary');
 
-  const s9Server = page.locator('#servers .season-s9 .choice').first();
-  await page.waitForSelector('#servers .season-s9 .choice, #characters .choice', { timeout: 60_000 });
-  if (await s9Server.isVisible()) {
-    await s9Server.click();
-  }
+  await page.waitForSelector(`${STAGE_GROUPS}, #characters .choice`, { timeout: 120_000 });
+  // A Season 9 server on its own says no season: its only world is the one to open.
+  const only = (await page.locator(STAGE_GROUPS).count()) <= 1;
+  await pickServerInStage(page, { season: only ? undefined : 's9' });
   await page.waitForSelector('#characters .choice', { timeout: 60_000 });
 
   const cards = page.locator('#characters .choice[data-slot]');

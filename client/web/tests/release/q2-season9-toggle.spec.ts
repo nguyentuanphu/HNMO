@@ -3,6 +3,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { enterWorld, expectNoPageErrors } from '../e2e/helpers.js';
 import { assertPortClosed, assertQ2BothRealmsReady } from './q2-q3-helpers.mjs';
+import { pickServerInStage, STAGE_GROUPS, stageGroups, type StageSeason } from '../e2e/serverChoice.js';
 
 interface SeasonsPayload {
   realms?: {
@@ -36,15 +37,14 @@ async function gotoAdminSeasons(page: Page, adminBase: string, adminUser: string
   await expect(page.locator('#s9-enabled, input[type="checkbox"]').first()).toBeVisible({ timeout: 20_000 });
 }
 
-async function loginToRealmByLabel(page: Page, username: string, realmLabelPattern: RegExp): Promise<string> {
+async function loginToRealm(page: Page, username: string, season: StageSeason): Promise<string> {
   await page.goto('/index.html?devlogin=1');
   await page.fill('#username', username);
   await page.fill('#password', username);
   await page.click('button.primary');
 
-  const matchingColumn = page.locator('#servers .season-column', { hasText: realmLabelPattern });
-  await expect(matchingColumn).toHaveCount(1, { timeout: 60_000 });
-  await matchingColumn.locator('.choice').first().click();
+  await expect(stageGroups(page, season).first()).toBeVisible({ timeout: 120_000 });
+  await pickServerInStage(page, { season });
 
   await page.waitForSelector('#characters .choice', { timeout: 60_000 });
   await page.locator('#characters .choice').first().click();
@@ -90,8 +90,8 @@ test('Q2: R1 turning Season 9 on, restarting, logging into both realms, and turn
     assertQ2BothRealmsReady(afterEnable.realms?.s6?.state, afterEnable.realms?.s9?.state);
 
     // 3. Connect server / server choice lists BOTH realms by real identity, and a character logs into each.
-    const heroS6 = await loginToRealmByLabel(page, account, /6\.3|S6/i);
-    const heroS9 = await loginToRealmByLabel(page, account, /Season 9|S9/i);
+    const heroS6 = await loginToRealm(page, account, 's6');
+    const heroS9 = await loginToRealm(page, account, 's9');
     expect(heroS6.trim().length).toBeGreaterThan(0);
     expect(heroS9.trim().length).toBeGreaterThan(0);
 
@@ -112,8 +112,8 @@ test('Q2: R1 turning Season 9 on, restarting, logging into both realms, and turn
     await page.fill('#username', account);
     await page.fill('#password', account);
     await page.click('button.primary');
-    await page.waitForSelector('#servers .choice, #characters .choice', { timeout: 60_000 });
-    await expect(page.locator('#servers .season-s9 .choice')).toHaveCount(0);
+    await page.waitForSelector(`${STAGE_GROUPS}, #characters .choice`, { timeout: 60_000 });
+    await expect(stageGroups(page, 's9')).toHaveCount(0);
     await enterWorld(page, account);
 
     // Verify no orphan S9 listener remains on s9Port.

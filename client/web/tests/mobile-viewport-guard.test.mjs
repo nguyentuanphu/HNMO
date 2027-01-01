@@ -35,6 +35,6 @@ test('mobileHud.ts preserves 44px touch targets and safe-area clamping at 390x84
 test('index.html defines responsive breakpoints covering 390x844 and 414x896 viewports', () => {
   assert.match(INDEX_HTML, /@media\s*\(max-width:\s*399px\)/);
   assert.match(INDEX_HTML, /@media\s*\(max-width:\s*480px\)/);
-  assert.match(INDEX_HTML, /@media\s*\(max-width:\s*560px\)/);
   assert.match(INDEX_HTML, /@media\s*\(max-width:\s*600px\)/);
+  assert.doesNotMatch(INDEX_HTML, /id="servers"/);
 });

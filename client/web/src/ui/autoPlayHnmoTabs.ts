@@ -601,6 +601,16 @@ export class AutoPlayHnmoTabs {
     this.render();
   }
 
+  /**
+   * "All OFF" beside the presets: turns off what a preset turns on. The player's skills, buffs, range, pick-up choices and
+   * patrol spots stay as they are, typed values included; only "Reset" in the foot starts everything again.
+   */
+  turnExtrasOff(): void {
+    this.captureInputs();
+    this.draft = { ...defaultExtrasSettings(), patrolSpots: [...this.draft.patrolSpots] };
+    this.render();
+  }
+
   currentDraft(): AutoPlayExtrasSettings {
     this.captureInputs();
     return { ...this.draft, patrolSpots: [...this.draft.patrolSpots] };
@@ -1226,10 +1236,7 @@ export class AutoPlayHnmoTabs {
         this.host.onMessage?.(tx(`Autoplay preset applied: ${preset}.`, `Đã áp dụng chế độ Autoplay: ${preset}.`));
       });
     }
-    root.querySelector('#uap-reset-all')?.addEventListener('click', () => {
-      this.host.onResetAll?.();
-      this.render();
-    });
+    root.querySelector('#uap-reset-all')?.addEventListener('click', () => this.turnExtrasOff());
 
     for (const row of root.querySelectorAll<HTMLElement>('[data-pref-toggle]')) {
       row.addEventListener('click', () => {

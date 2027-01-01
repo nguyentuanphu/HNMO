@@ -326,7 +326,7 @@ test('installAutoErrorReports skips webgl auto-report when onContextLost returns
   }
 });
 
-test('beforeinstallprompt is captured early and #touchInstall waits until lobby, clears #quickPlay, and hides on world loading/gameplay', async () => {
+test('beforeinstallprompt is captured early and #touchInstall waits until lobby, and hides on world loading/gameplay', async () => {
   const env = installLobbyDomEnv('en');
   try {
     const { installTouchControls, LOBBY_STATE_EVENT } = await import('../public/js/ui/touchControls.js');
@@ -359,15 +359,11 @@ test('beforeinstallprompt is captured early and #touchInstall waits until lobby,
     assert.match(hint.textContent, /Put HNMO on your home screen/);
     assert.equal(hint.classList.contains('corner'), false);
 
-    // 5. Quick Play button at bottom-center shifts #touchInstall to corner so they do not collide.
-    const qp = env.doc.createElement('button');
-    qp.id = 'quickPlay';
-    env.servers.append(qp);
+    // 5. The server choice over the stage: #touchInstall stays centered.
     notify();
-    assert.equal(hint.classList.contains('corner'), true);
+    assert.equal(hint.classList.contains('corner'), false);
 
-    // 6. Character-select lobby across all 4 seasons (s6, s9, arena, classic): stays cleanly centered when #quickPlay closes.
-    qp.remove();
+    // 6. Character-select lobby across all 4 seasons (s6, s9, arena, classic): stays cleanly centered.
     env.servers.hidden = true;
     env.characters.hidden = false;
     env.body.classList.add('character-stage');

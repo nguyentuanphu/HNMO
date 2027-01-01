@@ -5,7 +5,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { buildSeasonPack, formatSummary } from '../tools/build-s9-pack.mjs';
+import { buildSeasonPack, formatSummary, SEASON_INTERFACE } from '../tools/build-s9-pack.mjs';
+import { SEASON_INTERFACE as SEASON_INTERFACE_TS } from '../tools/build-s9-pack.ts';
 
 function makeTree(root, files) {
   for (const [rel, content] of Object.entries(files)) {
@@ -139,4 +140,19 @@ test('finished package gate (package-hnmo.sh + check-s9-leak.py) requires Interf
   assert.match(pkgScript, /check-s9-leak\.py"?\s+--reject-editor-files\s+--require-s9-gfx\b/);
   assert.match(guardScript, /--require-s9-gfx/);
   assert.match(guardScript, /interface\/gfx\/mainframe\.ozg/);
+});
+
+test('every frame the Season 9 look names is in the repository and goes into the pack', () => {
+  const bin = fileURLToPath(new URL('../../src/bin', import.meta.url));
+  const theme = fs.readFileSync(path.join(bin, 'Data/Interface/RmlUi/themes/s9/theme.ini'), 'utf8').replaceAll('\r\n', '\n');
+  const documents = theme.split('[S9Documents]')[1].split(/\n\[/)[0];
+  const frames = [...new Set([...documents.matchAll(/^\w+\.rml=(\w+):/gm)].map((match) => match[1]))];
+  assert.ok(frames.length > 20, `${frames.length} frames`);
+
+  const files = new Set(fs.readdirSync(path.join(bin, 'Data_S9/Interface/GFx')).map((name) => name.toLowerCase()));
+  for (const frame of frames) {
+    assert.ok(files.has(`${frame.toLowerCase()}.ozg`), `${frame}.ozg is missing`);
+    assert.match(`Interface/GFx/${frame}.ozg`, SEASON_INTERFACE);
+    assert.match(`Interface/GFx/${frame}.ozg`, SEASON_INTERFACE_TS);
+  }
 });

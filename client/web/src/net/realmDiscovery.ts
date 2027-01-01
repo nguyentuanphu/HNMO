@@ -1,5 +1,5 @@
 // Discovery of the optional realms next to Season 6.3 (Season 9 and the Arena) from the web server's
-// /data/seasons.json, shared by the server choice (plain list and World 74 window) and the Arena window.
+// /data/seasons.json, shared by the server choice and the Arena window.
 //
 // Each optional realm is in one of four states:
 //   loading  - nothing is known yet (or a retry is under way): "Checking...", never read as "closed";

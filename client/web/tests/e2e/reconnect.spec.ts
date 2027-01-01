@@ -11,6 +11,7 @@
 // page.route, and the relay answers a ticket login with the account's own login (test accounts: password = name).
 import { test, expect, type Page, type WebSocketRoute } from '@playwright/test';
 import { enterWorld, chatText } from './helpers.js';
+import { openStageWorld, pickServerInStage, STAGE_GROUPS } from './serverChoice.js';
 
 type Win = Window & { __game: { hero?: { name: string } | null; mapNumber: number | null; connection?: { closed: boolean; close(): void } }; __viewerReady?: boolean; __beforeDrop?: boolean };
 const shots = process.env.HNMO_SHOTS ?? 'test-results';
@@ -72,8 +73,7 @@ async function routeRelay(page: Page): Promise<Relay> {
 /** Enters as a player does: with the website's ticket (no login form), the first server and character. */
 async function enterWithTicket(page: Page, account: string): Promise<void> {
   await page.goto(`/index.html#ticket=entry-fixture&account=${account}`);
-  await page.waitForSelector('#servers .choice, #characters .choice', { timeout: 120_000 });
-  if (await page.isVisible('#servers .choice >> nth=0')) await page.click('#servers .choice >> nth=0');
+  await pickServerInStage(page);
   await page.waitForSelector('#characters .choice', { timeout: 120_000 });
   await page.click('#characters .choice >> nth=0');
   await page.waitForFunction(() => (window as unknown as Win).__viewerReady, null, { timeout: 180_000 });
@@ -180,7 +180,7 @@ test('the tries go on until Cancel; with a valid website session Cancel lands on
 
   await Promise.all([page.waitForEvent('load', { timeout: 30_000 }), box.locator('#cancel').click()]);
   expect(tickets).toBe(1);
-  await page.waitForSelector('#servers .choice', { state: 'attached', timeout: 60_000 });
+  await page.waitForSelector(STAGE_GROUPS, { timeout: 120_000 });
   await expect(page.locator('.reconnect-dialog')).toHaveCount(0);
   await expect(page.locator('#username')).toBeHidden();
   expect(await page.evaluate(() => (window as unknown as Win).__viewerReady ?? false)).toBe(false);
@@ -188,11 +188,7 @@ test('the tries go on until Cancel; with a valid website session Cancel lands on
   await page.setViewportSize({ width: 1280, height: 720 });
   await expect(page.locator('body.stage-world')).toHaveCount(1, { timeout: 120_000 });
   // With one world its servers are there at once; with several the player picks the world first.
-  const rows = page.locator('#stageServers .server-row:not(.server-row-sizer)');
-  const worlds = page.locator('#stageServers .server-group-btn');
-  await expect(rows.or(worlds).first()).toBeVisible({ timeout: 30_000 });
-  if (!(await rows.first().isVisible())) await worlds.first().click();
-  await expect(rows.first()).toBeVisible({ timeout: 30_000 });
+  await openStageWorld(page);
   await page.waitForTimeout(1500);
   await page.screenshot({ path: `${shots}/reconnect-cancel-server-choice.png` });
 });
@@ -279,6 +275,6 @@ test('Cancel with the website unreachable says so and Retry asks again', async (
   await expect(unreachable.locator('#gcd_btn_primary')).toBeVisible({ timeout: 30_000 });
   reachable = true;
   await Promise.all([page.waitForEvent('load', { timeout: 30_000 }), unreachable.locator('#gcd_btn_primary').click()]);
-  await page.waitForSelector('#servers .choice', { state: 'attached', timeout: 60_000 });
+  await page.waitForSelector(STAGE_GROUPS, { timeout: 120_000 });
   expect(await page.evaluate(() => (window as unknown as Win).__viewerReady ?? false)).toBe(false);
 });
