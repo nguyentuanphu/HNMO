@@ -196,6 +196,39 @@ public class WorldEditorTests
         Assert.That(System.Text.Encoding.ASCII.GetString(magic), Is.EqualTo("HPK2"));
     }
 
+    /// <summary>Verifies N88: when world1.hpk is held open with FileShare.Read (as the web bridge does on Windows), RebuildWorldPack cleans up .tmp files and writes an isolated per-season overlay instead of failing with Access denied.</summary>
+    [Test]
+    public void RebuildWorldPack_WhenPackHeldOpenByBridge_CleansTempAndWritesOverlay()
+    {
+        var serverDir = Path.Combine(this._tempRoot, "lockedSrv");
+        var webDir = Path.Combine(this._tempRoot, "lockedWeb");
+        var packsDir = Path.Combine(serverDir, "packs");
+        Directory.CreateDirectory(packsDir);
+        Directory.CreateDirectory(Path.Combine(webDir, "World1"));
+        File.WriteAllBytes(Path.Combine(webDir, "World1", "TerrainHeight.OZB"), Enumerable.Repeat((byte)0x11, 128).ToArray());
+
+        using var editor = new WorldEditorDataService(serverDir, webDir);
+        var (packPath, _) = editor.RebuildWorldPack(0);
+        Assert.That(File.Exists(packPath), Is.True);
+
+        // Update loose file and hold world1.hpk open exactly like client/web/bridge/DataPack.cs (FileShare.Read).
+        var updatedBytes = Enumerable.Repeat((byte)0x77, 128).ToArray();
+        File.WriteAllBytes(Path.Combine(webDir, "World1", "TerrainHeight.OZB"), updatedBytes);
+
+        using var heldOpen = new FileStream(packPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var (resultPath, count) = editor.RebuildWorldPack(0);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(count, Is.GreaterThanOrEqualTo(1));
+            Assert.That(resultPath, Does.Contain(Path.Combine("editor-overlay", "s6")));
+            Assert.That(Directory.GetFiles(packsDir, "*.tmp"), Is.Empty, "No .tmp archive leftover allowed on locked pack.");
+            var overlayFile = Path.Combine(resultPath, "World1", "TerrainHeight.OZB");
+            Assert.That(File.Exists(overlayFile), Is.True);
+            Assert.That(File.ReadAllBytes(overlayFile), Is.EqualTo(updatedBytes));
+        });
+    }
+
     /// <summary>Verifies <see cref="WorldEditorDataService"/> reads HPK2 packs (including Zstd and external CAS blobs), excludes editor junk, and invalidates cached handles cleanly across rebuilds.</summary>
     /// <returns>Asynchronous task.</returns>
     [Test]

@@ -781,11 +781,13 @@ if (!isToolCommand
 // for whatever the pack doesn't have. The web game asks under the root of the world the player picked, so a
 // Season 9 pack never changes what a Season 6 world shows.
 var gameFiles = new GameFiles(fullDataPath, app.Logger);
+gameFiles.SetOverlayRoot(Path.Combine(fullDataPath, "editor-overlay", "s6"));
 app.Lifetime.ApplicationStopping.Register(gameFiles.Dispose);
 var s9Files = DataLayoutMigration.OpenSeasonNineFiles(fullDataPath, configuredS9Data, contentRoot, gameFiles, app.Logger);
 launcherOptions.SeasonNineDataAvailable = s9Files is not null;
 if (s9Files is not null)
 {
+    s9Files.SetOverlayRoot(Path.Combine(fullDataPath, "editor-overlay", "s9"));
     app.Lifetime.ApplicationStopping.Register(s9Files.Dispose);
 }
 var vendorRoot = Path.GetFullPath(Path.Combine(contentRoot, (HasArg("--HNMO:VendorPath") ? app.Configuration["HNMO:VendorPath"] : hostSettings?.VendorPath) ?? app.Configuration["HNMO:VendorPath"] ?? "../node_modules"));
