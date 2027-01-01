@@ -933,7 +933,7 @@ public sealed class HumanLoopAutoPlayService
                     }
                 }
             },
-            CancellationToken.None);
+            System.Threading.CancellationToken.None);
 
         return true;
     }
