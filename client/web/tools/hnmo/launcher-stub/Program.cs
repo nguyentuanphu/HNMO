@@ -9,6 +9,8 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -16,7 +18,12 @@ namespace HNMO.ServerLauncher;
 
 internal static class Program
 {
-    private const string MutexName = @"Local\HNMO.Server.Launcher";
+    internal static string SingleInstanceMutexName(string rootDir)
+    {
+        var normalized = Path.GetFullPath(rootDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).ToLowerInvariant();
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalized)))[..16];
+        return $@"Local\HNMO.Server.Launcher.{hash}";
+    }
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool AllocConsole();
@@ -31,13 +38,12 @@ internal static class Program
             AllocConsole();
         }
 
-        using var singleInstance = new Mutex(initiallyOwned: true, MutexName, out bool createdNew);
+        string rootDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        using var singleInstance = new Mutex(initiallyOwned: true, SingleInstanceMutexName(rootDir), out bool createdNew);
         if (!createdNew && !LauncherGuard.IsPassthroughCliCommand(args))
         {
             return (int)LauncherExitCode.Ok;
         }
-
-        string rootDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var outcome = LauncherGuard.Evaluate(
             rootDir,
             isNetworkDrive: path =>
