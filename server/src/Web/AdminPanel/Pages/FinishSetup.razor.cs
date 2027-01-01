@@ -746,6 +746,15 @@ public partial class FinishSetup : ComponentBase, IDisposable
 
     private void CompleteAndGoDashboard()
     {
+        if (!this.HasSavedCustomServerName)
+        {
+            this._errors.Clear();
+            this._errors.Add(L(
+                "Save your own server name in Step 2 before finishing setup (the default 'HenryN Mu Online' cannot be kept).",
+                "Hãy lưu tên server riêng ở Bước 2 trước khi hoàn tất thiết lập (không thể giữ tên mặc định 'HenryN Mu Online')."));
+            return;
+        }
+
         this._snapshot.Checklist = this.WizardService.CompleteWizard(syncAllCompletedSteps: false);
         this.ToastService?.ShowSuccess(L("Setup is done. Items without a tick are optional; you find them on the Dashboard.", "Đã thiết lập xong. Các mục chưa đánh dấu là tùy chọn, có trên Bảng điều khiển."));
         this.Navigation.NavigateTo(string.Empty);

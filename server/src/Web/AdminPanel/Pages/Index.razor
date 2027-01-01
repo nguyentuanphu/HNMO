@@ -132,16 +132,19 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
                         PortMap="@this.RealPortMapSummary"
                         OnlineMode="@this._realOnlineMode" />
     <HostReferralInviteCard />
-    @if (this._hideFinishSetupBox)
+    @if (this._checklist.ChecklistHidden)
     {
-        <div class="d-flex justify-content-end mb-3" id="finish-setup-checklist-hidden">
-            <button type="button"
-                    class="btn btn-sm btn-outline-secondary"
-                    id="finish-setup-show-btn"
-                    @onclick="() => this._hideFinishSetupBox = false">
-                @(isVi ? "Hiện danh sách thiết lập" : "Show setup checklist")
-            </button>
-        </div>
+        @if (!this._checklist.WizardCompleted)
+        {
+            <div class="d-flex justify-content-end mb-3" id="finish-setup-checklist-hidden">
+                <button type="button"
+                        class="btn btn-sm btn-outline-secondary"
+                        id="finish-setup-show-btn"
+                        @onclick="() => this.SetChecklistHidden(false)">
+                    @(isVi ? "Hiện danh sách thiết lập" : "Show setup checklist")
+                </button>
+            </div>
+        }
     }
     else
     {
@@ -243,7 +246,7 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
                     <button type="button"
                             class="btn btn-sm btn-outline-secondary"
                             id="finish-setup-hide-btn"
-                            @onclick="() => this._hideFinishSetupBox = true">
+                            @onclick="() => this.SetChecklistHidden(true)">
                         @(isVi ? "Ẩn" : "Hide")
                     </button>
                 </div>
@@ -260,7 +263,7 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
                     <button type="button"
                             class="btn btn-sm btn-outline-secondary"
                             id="finish-setup-hide-btn"
-                            @onclick="() => this._hideFinishSetupBox = true">
+                            @onclick="() => this.SetChecklistHidden(true)">
                         @(isVi ? "Ẩn" : "Hide")
                     </button>
                 </div>
@@ -281,7 +284,7 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
                     <button type="button"
                             class="btn btn-sm btn-outline-secondary"
                             id="finish-setup-hide-btn"
-                            @onclick="() => this._hideFinishSetupBox = true">
+                            @onclick="() => this.SetChecklistHidden(true)">
                         @(isVi ? "Ẩn" : "Hide")
                     </button>
                 </div>

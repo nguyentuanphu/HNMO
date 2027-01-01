@@ -354,6 +354,9 @@ public sealed class SetupWizardChecklistState
     /// <summary>Gets or sets a value indicating whether optional player Google sign-up was saved with a host Client ID.</summary>
     public bool PlayerGoogleConfigured { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether the host hid the finish-setup reminder box on the Dashboard.</summary>
+    public bool ChecklistHidden { get; set; }
+
     /// <summary>Gets or sets the UTC timestamp when the wizard was marked completed.</summary>
     public DateTime? CompletedAtUtc { get; set; }
 
@@ -377,7 +380,7 @@ public sealed class SetupWizardChecklistState
 
     /// <summary>Gets a value indicating whether the host did anything here yet.</summary>
     [JsonIgnore]
-    public bool HasProgress => this.WizardCompleted || this.WizardDismissed || this.PendingFirstRunAutoOpen || this.CompletedCount > 0
+    public bool HasProgress => this.WizardCompleted || this.WizardDismissed || this.ChecklistHidden || this.PendingFirstRunAutoOpen || this.CompletedCount > 0
         || this.CurrentStep > 1 || this.Payments || this.ClassicSelected || this.PlayerGoogleConfigured || this.PlayerGoogleSkipped || this.DismissedHints.Count > 0;
 
     /// <summary>Gets the count of completed checklist items (0–5).</summary>
@@ -416,6 +419,7 @@ public sealed class SetupWizardChecklistState
         Safety = this.Safety,
         WizardCompleted = this.WizardCompleted,
         WizardDismissed = this.WizardDismissed,
+        ChecklistHidden = this.ChecklistHidden,
         PendingFirstRunAutoOpen = this.PendingFirstRunAutoOpen,
         CurrentStep = Math.Clamp(this.CurrentStep, 1, 5),
         ClassicSelected = this.ClassicSelected,

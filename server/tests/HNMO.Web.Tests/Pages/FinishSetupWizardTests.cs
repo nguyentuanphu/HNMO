@@ -1573,6 +1573,19 @@ public sealed class FinishSetupWizardTests : IDisposable
         }
 
         // Re-open wizard in full mode without step query -> resumes on persisted Step 3, jump to Step 5, click Complete.
+        // Pre-seed a saved custom server name (without marking GameName checklist item) so Step 5 completion is allowed while CompletedCount stays 0.
+        using (var ctx = host.Persistence.CreateNewContext())
+        {
+            var gameConfig = ctx.GetByIdAsync<GameConfiguration>(
+                host.Configurations.GetOwnerAsync().AsTask().GetAwaiter().GetResult().GetId()).GetAwaiter().GetResult()!;
+            var plugin = ctx.CreateNew<PlugInConfiguration>();
+            plugin.TypeId = typeof(GameNamePlugIn).GUID;
+            plugin.IsActive = true;
+            plugin.SetConfiguration(new GameNameConfiguration { Name = "Atlans Classic" }, null);
+            gameConfig.PlugInConfigurations.Add(plugin);
+            ctx.SaveChangesAsync().GetAwaiter().GetResult();
+        }
+
         using (var wizCtx = this.CreateWizardContext(host))
         {
             var nav = wizCtx.Services.GetRequiredService<NavigationManager>();
@@ -1917,6 +1930,24 @@ public sealed class FinishSetupWizardTests : IDisposable
         dash.Find("#dashboard-server-name-input").Input("Noria Forever");
         dash.Find("#dashboard-server-name-save").Click();
         dash.WaitForAssertion(() => Assert.That(dash.FindAll("#dashboard-default-server-name-prompt"), Is.Empty));
+    }
+
+    /// <summary>Verifies that finishing the setup wizard is refused when the default server name has not been changed.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public void FinishSetup_RefusesCompletion_WhenDefaultServerNameIsUnchanged()
+    {
+        var host = this.CreateHarness();
+        using var context = this.CreateWizardContext(host);
+        context.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=5");
+        var cut = context.Render<FinishSetup>();
+        cut.WaitForElement("#wizard-complete-btn");
+
+        cut.Find("#wizard-complete-btn").Click();
+
+        cut.WaitForElement("#wizard-errors");
+        Assert.That(cut.Find("#wizard-errors").TextContent, Does.Contain("HenryN Mu Online"));
+        Assert.That(host.WizardService.LoadChecklist().WizardCompleted, Is.False);
     }
 
     private static ServiceProvider CreateFirstAccountServices(ISetupWizardService wizardService)

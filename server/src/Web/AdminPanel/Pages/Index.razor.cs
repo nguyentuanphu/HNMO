@@ -90,7 +90,6 @@ public partial class Index : IDisposable
 
     private bool _showBannedWordsMigrationNotice;
 
-    private bool _hideFinishSetupBox;
     private bool _needsCustomServerName;
     private string _customServerNameInput = string.Empty;
     private string? _customServerNameError;
@@ -889,6 +888,18 @@ public partial class Index : IDisposable
                 SetupWizardService.UpdateDismissedHint(this._checklist, "email", value);
                 break;
             case "safety": this._checklist.Safety = value; break;
+        }
+
+        this.PersistChecklistFallback();
+    }
+
+    private void SetChecklistHidden(bool hidden)
+    {
+        this._checklist.ChecklistHidden = hidden;
+        if (this.ServiceProvider.GetService<ISetupWizardService>() is { } wizard)
+        {
+            wizard.SaveChecklist(this._checklist);
+            return;
         }
 
         this.PersistChecklistFallback();
