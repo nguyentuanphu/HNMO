@@ -24,6 +24,7 @@ public static class AdminNavCatalog
                 new("logged-in", "dashboard", "oi-pulse", "Online Accounts", "Tài khoản online", "See who is logged in right now and kick sessions.", "Xem tài khoản đang trực tuyến và ngắt kết nối.", "accounts", "bots", "chat-log"),
                 new("economy-dashboard", "dashboard", "oi-graph", "Economy & Alerts", "Kinh tế & Cảnh báo", "Daily Zen, coins, jewels trend charts and anomaly alerts.", "Biểu đồ xu hướng Zen, coin, ngọc và cảnh báo bất thường.", "market", "jewel-bank", "activity-log"),
                 new("finish-setup", "dashboard", "oi-check", "Finish setup", "Hoàn tất thiết lập", "Guided 5-step setup wizard: seasons and Hub link; brand; public address and optional email; optional player Google sign-in; safety and finish.", "Trình hướng dẫn thiết lập 5 bước: các season và liên kết Hub; thương hiệu; địa chỉ công khai và email tùy chọn; Google cho người chơi; an toàn và hoàn tất.", "host-profile", "host-settings", "seasons"),
+                new("download", "dashboard", "oi-data-transfer-download", "Get Desktop Client", "Tải Desktop Client", "Download the Desktop Client and install it in a separate folder from the server.", "Tải Desktop Client và cài vào thư mục riêng biệt với thư mục server.", "domain-https", "finish-setup", "server-control"),
             ]),
         new(
             "profile",
@@ -248,6 +249,7 @@ public static class AdminNavCatalog
     {
         ["server-control"] = AdminNavScope.Shared,
         ["finish-setup"] = AdminNavScope.Shared,
+        ["download"] = AdminNavScope.Shared,
         ["seasons"] = AdminNavScope.Shared,
         ["host-settings"] = AdminNavScope.Shared,
         ["domain-https"] = AdminNavScope.Shared,
