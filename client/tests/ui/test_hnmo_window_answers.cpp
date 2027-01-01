@@ -479,10 +479,10 @@ TEST_CASE("the Arena window offers what can be joined or left [ui][hnmo]")
     REQUIRE(model.sections.size() == 4);
     const auto& war = model.sections[0];
     CHECK(war.head == "Guild war");
-    CHECK(war.status.find("Next: Sat 20:00 Sydney (in 2:05).") == 0);
+    CHECK(war.status.find("Next: Sat 20:00 server time (in 2:05).") == 0);
     CHECK(war.action == 9);
     const auto& royale = model.sections[1];
-    CHECK(royale.status.find("Next match: 22:00 Sydney (in 1:05). Signed up: 1 ") == 0);
+    CHECK(royale.status.find("Next match: 22:00 server time (in 1:05). Signed up: 1 ") == 0);
     CHECK(royale.action == 8);
     CHECK(royale.enabled);
     CHECK(model.sections[2].action == 6);
