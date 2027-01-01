@@ -3450,6 +3450,12 @@
   <data name="BotConfiguration_SmartAmbientChat_Description" xml:space="preserve">
     <value>Bot thỉnh thoảng đăng câu trò chuyện tự nhiên theo tính cách tại khu an toàn và chợ.</value>
   </data>
+  <data name="DismantleChatCommandPlugIn_Name" xml:space="preserve">
+    <value>Lệnh /dismantle tách vật phẩm</value>
+  </data>
+  <data name="DismantleChatCommandPlugIn_Description" xml:space="preserve">
+    <value>Cho phép người chơi tách trang bị đủ điều kiện thành Zen và Ngọc.</value>
+  </data>
   <data name="CustomInvasionAndWeatherPlugIn_Name" xml:space="preserve">
     <value>Boss Xâm lăng Tùy chỉnh &amp; Thời tiết Lễ hội</value>
   </data>
