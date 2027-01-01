@@ -36,7 +36,30 @@ size_t WriteBoundedCallback(char* ptr, size_t size, size_t nmemb, void* userdata
     return bytes;
 }
 
-std::string FetchCustomVisualsSlice(std::string_view seasonCode, std::string_view ifNoneMatchEtag)
+size_t WriteHeaderCallback(char* buffer, size_t size, size_t nitems, void* userdata)
+{
+    auto* etagOut = static_cast<std::string*>(userdata);
+    const size_t total = size * nitems;
+    std::string_view line(buffer, total);
+    if (line.size() > 5 &&
+        (line[0] == 'E' || line[0] == 'e') &&
+        (line[1] == 'T' || line[1] == 't') &&
+        (line[2] == 'a' || line[2] == 'A') &&
+        (line[3] == 'g' || line[3] == 'G') &&
+        line[4] == ':')
+    {
+        line.remove_prefix(5);
+        while (!line.empty() && (line.front() == ' ' || line.front() == '\t'))
+            line.remove_prefix(1);
+        while (!line.empty() && (line.back() == '\r' || line.back() == '\n' || line.back() == ' ' || line.back() == '\t'))
+            line.remove_suffix(1);
+        if (line.size() <= 128)
+            *etagOut = std::string(line);
+    }
+    return total;
+}
+
+CustomVisualsClient::CustomVisualsFetchResponse FetchCustomVisualsSlice(std::string_view seasonCode, std::string_view ifNoneMatchEtag)
 {
     const auto& cfg = GameConfig::GetInstance();
     const std::string host = cfg.GetEffectiveWebHostUtf8();
@@ -57,6 +80,7 @@ std::string FetchCustomVisualsSlice(std::string_view seasonCode, std::string_vie
     }
 
     BoundedBody body;
+    std::string responseEtag;
     struct curl_slist* headers = nullptr;
     if (!ifNoneMatchEtag.empty())
     {
@@ -68,6 +92,8 @@ std::string FetchCustomVisualsSlice(std::string_view seasonCode, std::string_vie
     curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, WriteBoundedCallback);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &body);
+    curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, WriteHeaderCallback);
+    curl_easy_setopt(curl, CURLOPT_HEADERDATA, &responseEtag);
     curl_easy_setopt(curl, CURLOPT_TIMEOUT, 2L);
     curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 1L);
     curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L);
@@ -84,11 +110,11 @@ std::string FetchCustomVisualsSlice(std::string_view seasonCode, std::string_vie
     }
     curl_easy_cleanup(curl);
 
-    if (rc != CURLE_OK || body.overflow || httpCode != 200)
+    if (rc != CURLE_OK || body.overflow)
     {
         return {};
     }
-    return body.data;
+    return {static_cast<int>(httpCode), std::move(body.data), std::move(responseEtag)};
 }
 } // namespace
 

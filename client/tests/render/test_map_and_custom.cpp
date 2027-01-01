@@ -7,7 +7,9 @@
 #include "Render/Look/CustomVisualsClient.h"
 #include "World/MapInfra/MapOverrideClient.h"
 
+#include <chrono>
 #include <string>
+#include <thread>
 #include <vector>
 
 using namespace Render::Look;
@@ -438,10 +440,14 @@ TEST_CASE("CustomVisualsClient loads AD combined /portal/custom-visuals slice ac
 {
     CustomVisualsClient custom;
     std::string response;
+    int responseStatus = 200;
+    std::string responseEtag = "\"rev-7\"";
+    std::string lastSentEtag;
     int fetchCalls = 0;
-    custom.SetSliceFetcher([&](std::string_view, std::string_view) {
+    custom.SetSliceFetcher([&](std::string_view, std::string_view ifNoneMatch) -> CustomVisualsClient::CustomVisualsFetchResponse {
         ++fetchCalls;
-        return response;
+        lastSentEtag = std::string(ifNoneMatch);
+        return {responseStatus, response, responseEtag};
     });
 
     const std::string adSlice = R"({
@@ -460,12 +466,15 @@ TEST_CASE("CustomVisualsClient loads AD combined /portal/custom-visuals slice ac
     for (const std::string_view season : {"s6", "s9", "arena", "classic"})
     {
         response = adSlice;
+        responseStatus = 200;
+        responseEtag = "\"rev-7\"";
         const auto res = custom.FetchAndApplyForSeason(season, "srv-a:44405", 1000);
         CHECK(res.accepted);
         CHECK(custom.HasActiveTints());
         CHECK(custom.HasActiveWeather());
         CHECK(custom.HasActiveTitles());
         CHECK(custom.HasActiveRanksOrRings());
+        CHECK(custom.LastEtag() == "\"rev-7\"");
 
         // PvP strictly zeroes rank bonuses.
         const auto pvpRank = custom.ResolveRankAndRingVisual("tier_1", "", "en", true, true);
@@ -478,7 +487,21 @@ TEST_CASE("CustomVisualsClient loads AD combined /portal/custom-visuals slice ac
         CHECK(custom.ResolveOverheadTitle("champ", "vi", false, false).sanitizedTitleText == "Anh hùng");
     }
 
+    // ETag is sent on subsequent request, and 304 Not Modified preserves active visuals without backoff.
+    response.clear();
+    responseStatus = 304;
+    const auto res304 = custom.FetchAndApplyForSeason("classic", "srv-a:44405", 1500);
+    CHECK(res304.accepted);
+    CHECK(lastSentEtag == "\"rev-7\"");
+    CHECK(custom.LastEtag() == "\"rev-7\"");
+    CHECK(custom.HasActiveTints());
+    CHECK(custom.HasActiveWeather());
+    CHECK(custom.HasActiveTitles());
+    CHECK(custom.HasActiveRanksOrRings());
+    CHECK_FALSE(custom.IsFetchBackedOff(1500));
+
     // Classic 0.97d purity: 3rd wings (12, 36) rejected from tints slice while keeping other sections safe.
+    responseStatus = 200;
     response = R"({
       "enabled": true,
       "tints": [{ "itemGroup": 12, "itemNumber": 36, "baseTintRgb": "#FFAA00" }]
@@ -487,6 +510,7 @@ TEST_CASE("CustomVisualsClient loads AD combined /portal/custom-visuals slice ac
     CHECK_FALSE(custom.HasActiveTints());
 
     // enabled: false reverts everything to defaults.
+    responseStatus = 200;
     response = R"({"enabled": false})";
     const auto offRes = custom.FetchAndApplyForSeason("s6", "srv-a:44405", 3000);
     CHECK_FALSE(offRes.accepted);
@@ -497,9 +521,11 @@ TEST_CASE("CustomVisualsClient loads AD combined /portal/custom-visuals slice ac
     CHECK_FALSE(custom.HasActiveRanksOrRings());
 
     // Empty response (204 or unreachable) triggers 2-minute backoff.
+    responseStatus = 200;
     response = adSlice;
     CHECK(custom.FetchAndApplyForSeason("s6", "srv-a:44405", 4000).accepted);
     response.clear();
+    responseStatus = 204;
     const int beforeEmpty = fetchCalls;
     CHECK(custom.FetchAndApplyForSeason("s6", "srv-a:44405", 5000).errorCode == "fetch_empty");
     CHECK(custom.IsFetchBackedOff(5000 + 60000));
@@ -508,17 +534,28 @@ TEST_CASE("CustomVisualsClient loads AD combined /portal/custom-visuals slice ac
     CHECK(fetchCalls == beforeEmpty + 1);
 
     // Server change clears previous server's visuals and resets backoff.
+    responseStatus = 200;
     response = adSlice;
     CHECK(custom.FetchAndApplyForSeason("s6", "srv-a:44405", 200000).accepted);
     CHECK(custom.HasActiveTitles());
     response.clear();
+    responseStatus = 0;
     CHECK_FALSE(custom.FetchAndApplyForSeason("s6", "srv-b:44405", 201000).accepted);
     CHECK_FALSE(custom.HasActiveTitles());
+    CHECK(custom.LastEtag().empty());
 
     // Generation counter increments across async requests so stale replies never overwrite newer ones.
     const auto genBefore = custom.FetchGeneration();
+    const int callsBeforeAsync = fetchCalls;
     custom.RequestAsyncFetchForSeason("s6", "srv-c:44405", 300000);
     CHECK(custom.FetchGeneration() == genBefore + 1);
     custom.RequestAsyncFetchForSeason("s9", "srv-c:44405", 300001);
     CHECK(custom.FetchGeneration() == genBefore + 2);
+
+    // Wait briefly for the detached test threads to finish before stack-local references go out of scope.
+    for (int wait = 0; wait < 200 && fetchCalls < callsBeforeAsync + 2; ++wait)
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
 }
