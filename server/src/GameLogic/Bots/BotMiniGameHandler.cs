@@ -66,10 +66,13 @@ internal static class BotMiniGameHandler
             var realmMaxPlayers = bot.GameContext is IGameServerContext serverContext && serverContext.ServerConfiguration.MaximumPlayers > 0
                 ? serverContext.ServerConfiguration.MaximumPlayers
                 : 100;
+            var isHostLinked = HostFeatureSource.Current()?.IsLinked ?? DeveloperHub.IsHostLinkedToHub().IsLinked;
             settings = new BotEventTimetableSettings(
                 Enabled: botConfig.EventTimetableEnabled,
+                PresetId: botConfig.EventTimetablePreset,
                 ReservedSlotsForRealPlayers: Math.Clamp(botConfig.ReservedEventSlotsForRealPlayers, 1, 20),
-                RealmMaxPlayers: realmMaxPlayers);
+                RealmMaxPlayers: realmMaxPlayers,
+                IsHostLinked: isHostLinked);
         }
 
         var eventKey = BotEventTimetablePolicy.ToEventKey(definition.Type);

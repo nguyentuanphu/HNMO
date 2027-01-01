@@ -139,7 +139,7 @@ public static class BotEventTimetablePolicy
         }
 
         int reserved = Math.Max(1, settings.ReservedSlotsForRealPlayers);
-        if (eventMaxPlayers <= 0 || currentPlayersInEvent + reserved >= eventMaxPlayers)
+        if (eventMaxPlayers <= 0 || currentPlayersInEvent + currentBotsInEvent + reserved >= eventMaxPlayers)
         {
             reason = "slot reserved for real players";
             return false;

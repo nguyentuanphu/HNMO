@@ -64,28 +64,89 @@ internal sealed class MiniGamePlayerRegistry
     /// <returns>A value indicating whether entering had success.</returns>
     public async ValueTask<EnterResult> TryEnterAsync(Player player, Func<Player, ValueTask<bool>> areEquippedItemsAllowedAsync, Func<bool>? allowEnterWhilePlaying = null)
     {
+        var (result, _) = await this.TryEnterWithPolicyAsync(player, areEquippedItemsAllowedAsync, allowEnterWhilePlaying, canBotEnter: null).ConfigureAwait(false);
+        return result;
+    }
+
+    /// <summary>
+    /// Atomically evaluates occupancy, bot eligibility, and optional pre-start bot eviction for a real player
+    /// in one step under the registry's writer lock.
+    /// </summary>
+    /// <param name="player">The player trying to enter.</param>
+    /// <param name="areEquippedItemsAllowedAsync">Checks whether equipped items are permitted.</param>
+    /// <param name="allowEnterWhilePlaying">Whether entering is allowed while running.</param>
+    /// <param name="canBotEnter">Optional synchronous eligibility check for bots given <c>(humansInEvent, botsInEvent)</c>.</param>
+    /// <returns>The entry result and any bot that gave up its slot before the start so a real player could enter.</returns>
+    public async ValueTask<(EnterResult Result, Player? EvictedBot)> TryEnterWithPolicyAsync(
+        Player player,
+        Func<Player, ValueTask<bool>> areEquippedItemsAllowedAsync,
+        Func<bool>? allowEnterWhilePlaying,
+        Func<int, int, bool>? canBotEnter)
+    {
+        Player? evictedBot = null;
         using (await this._lock.WriterLockAsync().ConfigureAwait(false))
         {
             if (this._state != MiniGameState.Open
                 && !((allowEnterWhilePlaying?.Invoke() ?? false) && this._state is MiniGameState.Playing or MiniGameState.Closed))
             {
-                return EnterResult.NotOpen;
+                return (EnterResult.NotOpen, null);
+            }
+
+            bool isBot = player.Account?.IsBot == true;
+            if (isBot && canBotEnter is not null)
+            {
+                int humans = 0;
+                int bots = 0;
+                foreach (var p in this._players)
+                {
+                    if (p.Account?.IsBot == true)
+                    {
+                        bots++;
+                    }
+                    else
+                    {
+                        humans++;
+                    }
+                }
+
+                if (!canBotEnter(humans, bots))
+                {
+                    return (EnterResult.Failed, null);
+                }
             }
 
             if (this._players.Count >= this._definition.MaximumPlayerCount)
             {
-                return EnterResult.Full;
+                if (!isBot && this._state == MiniGameState.Open)
+                {
+                    evictedBot = this._players.FirstOrDefault(p => p.Account?.IsBot == true);
+                    if (evictedBot is null)
+                    {
+                        return (EnterResult.Full, null);
+                    }
+
+                    this._players.Remove(evictedBot);
+                }
+                else
+                {
+                    return (EnterResult.Full, null);
+                }
             }
 
             if (!await areEquippedItemsAllowedAsync(player).ConfigureAwait(false))
             {
-                return EnterResult.Failed;
+                if (evictedBot is not null)
+                {
+                    this._players.Add(evictedBot);
+                }
+
+                return (EnterResult.Failed, null);
             }
 
             this._players.Add(player);
         }
 
-        return EnterResult.Success;
+        return (EnterResult.Success, evictedBot);
     }
 
     /// <summary>

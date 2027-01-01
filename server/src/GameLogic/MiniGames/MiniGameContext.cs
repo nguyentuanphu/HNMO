@@ -247,17 +247,35 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
     /// <returns>A value indicating whether entering had success.</returns>
     public async ValueTask<EnterResult> TryEnterAsync(Player player)
     {
+        Func<int, int, bool>? canBotEnter = null;
         if (player.Account?.IsBot == true && player.GameContext is not Bots.TestRuns.BotTestWorld)
         {
-            this._players.CountHumansAndBots(out var humans, out var bots);
             var totalBots = Bots.BotMiniGameHandler.CountActiveBotsOnRealm(player.GameContext);
-            if (!Bots.BotMiniGameHandler.IsEligible(player, this.Definition, DateTimeOffset.UtcNow, humans, bots, totalBots, out _))
+            canBotEnter = (humans, bots) => Bots.BotMiniGameHandler.IsEligible(
+                player,
+                this.Definition,
+                DateTimeOffset.UtcNow,
+                humans,
+                bots,
+                totalBots,
+                out _);
+        }
+
+        var (result, evictedBot) = await this._players.TryEnterWithPolicyAsync(
+            player,
+            this.AreEquippedItemsAllowedAsync,
+            () => this.AllowEnterWhilePlaying,
+            canBotEnter).ConfigureAwait(false);
+        if (evictedBot is not null)
+        {
+            evictedBot.CurrentMiniGame = null;
+            evictedBot.PlayerPickedUpItem -= this.OnPlayerPickedUpItemAsync;
+            if (evictedBot.IsAlive && ReferenceEquals(evictedBot.CurrentMap, this.Map))
             {
-                return EnterResult.Failed;
+                _ = evictedBot.WarpToSafezoneAsync();
             }
         }
 
-        var result = await this._players.TryEnterAsync(player, this.AreEquippedItemsAllowedAsync, () => this.AllowEnterWhilePlaying).ConfigureAwait(false);
         if (result != EnterResult.Success)
         {
             return result;

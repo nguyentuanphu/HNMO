@@ -56,6 +56,17 @@ public sealed class BotEventTimetableTests
             totalActiveBotsOnRealm: 0,
             out var blockedReason);
 
+        // 10 max, 2 reserved, 1 bot inside -> 7 humans + 1 bot + 2 reserved = 10 -> no room for another bot.
+        var blockedWithBots = BotEventTimetablePolicy.CanBotEnterEvent(
+            settings,
+            "BloodCastle",
+            new DateTimeOffset(2027, 1, 1, 14, 0, 0, TimeSpan.Zero),
+            currentPlayersInEvent: 7,
+            currentBotsInEvent: 1,
+            eventMaxPlayers: 10,
+            totalActiveBotsOnRealm: 0,
+            out var blockedWithBotsReason);
+
         var allowed = BotEventTimetablePolicy.CanBotEnterEvent(
             settings,
             "BloodCastle",
@@ -70,6 +81,8 @@ public sealed class BotEventTimetableTests
         {
             Assert.That(blocked, Is.False);
             Assert.That(blockedReason, Is.EqualTo("slot reserved for real players"));
+            Assert.That(blockedWithBots, Is.False);
+            Assert.That(blockedWithBotsReason, Is.EqualTo("slot reserved for real players"));
             Assert.That(allowed, Is.True);
             Assert.That(allowedReason, Is.Empty);
         });

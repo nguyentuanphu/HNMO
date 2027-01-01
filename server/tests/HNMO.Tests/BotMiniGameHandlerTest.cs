@@ -137,6 +137,118 @@ public class BotMiniGameHandlerTest
     }
 
     /// <summary>
+    /// (b)+(c): When a real player enters a full event containing a bot before the start, the bot gives up its place
+    /// atomically under the registry lock so the real player enters successfully.
+    /// </summary>
+    [Test]
+    public async ValueTask FullEventWithBot_RealPlayerEvictsBotBeforeStartAsync()
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        gameContext.FeaturePlugIns.AddPlugIn(new BotFeaturePlugIn
+        {
+            Configuration = new BotConfiguration
+            {
+                EventTimetableEnabled = true,
+                ReservedEventSlotsForRealPlayers = 1,
+            },
+        }, true);
+
+        var definition = CreateMiniGameDefinition(gameContext, MiniGameType.BloodCastle);
+        definition.MaximumPlayerCount = 2;
+
+        var bot = await CreateBotAsync(gameContext, "SeatBot").ConfigureAwait(false);
+        var human1 = await CreateHumanAsync(gameContext, "Human1").ConfigureAwait(false);
+        var human2 = await CreateHumanAsync(gameContext, "Human2").ConfigureAwait(false);
+
+        var registry = new MiniGamePlayerRegistry(definition);
+        var (r1, _) = await registry.TryEnterWithPolicyAsync(bot, _ => ValueTask.FromResult(true), null, (h, b) => h + b < definition.MaximumPlayerCount).ConfigureAwait(false);
+        var (r2, _) = await registry.TryEnterWithPolicyAsync(human1, _ => ValueTask.FromResult(true), null, null).ConfigureAwait(false);
+        var (r3, evicted) = await registry.TryEnterWithPolicyAsync(human2, _ => ValueTask.FromResult(true), null, null).ConfigureAwait(false);
+
+        registry.CountHumansAndBots(out var humansAfter, out var botsAfter);
+        Assert.Multiple(() =>
+        {
+            Assert.That(r1, Is.EqualTo(EnterResult.Success));
+            Assert.That(r2, Is.EqualTo(EnterResult.Success));
+            Assert.That(r3, Is.EqualTo(EnterResult.Success));
+            Assert.That(evicted, Is.SameAs(bot));
+            Assert.That(humansAfter, Is.EqualTo(2));
+            Assert.That(botsAfter, Is.EqualTo(0));
+        });
+    }
+
+    /// <summary>
+    /// (d): <see cref="BotMiniGameHandler.IsEligible"/> uses the host's configured preset and link state.
+    /// </summary>
+    [Test]
+    public async ValueTask IsEligible_UsesConfiguredPresetAndHostLinkStateAsync()
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var cfg = new BotConfiguration
+        {
+            EventTimetableEnabled = true,
+            ReservedEventSlotsForRealPlayers = 2,
+            EventTimetablePreset = HNMO.Interfaces.BotPopulationPresetId.FreshLaunch,
+        };
+        gameContext.FeaturePlugIns.AddPlugIn(new BotFeaturePlugIn { Configuration = cfg }, true);
+
+        var bot = await CreateBotAsync(gameContext, "PresetBot").ConfigureAwait(false);
+        var definition = CreateMiniGameDefinition(gameContext, MiniGameType.BloodCastle);
+        definition.MaximumPlayerCount = 10;
+
+        var preset = HNMO.Interfaces.BotPresetsAndAntiKsPolicy.GetPreset(HNMO.Interfaces.BotPopulationPresetId.FreshLaunch);
+        var isLinked = HNMO.GameLogic.PlugIns.HostFeatureSource.Current()?.IsLinked ?? DeveloperHub.IsHostLinkedToHub().IsLinked;
+        var (target, _) = HNMO.Interfaces.BotPresetsAndAntiKsPolicy.EvaluatePresetForHour(preset, 14, 100, isLinked);
+
+        var blocked = BotMiniGameHandler.IsEligible(
+            bot,
+            definition,
+            new DateTimeOffset(2027, 1, 1, 14, 0, 0, TimeSpan.Zero),
+            currentPlayersInEvent: 0,
+            currentBotsInEvent: 0,
+            totalActiveBotsOnRealm: target,
+            out var reason);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(blocked, Is.False);
+            Assert.That(reason, Is.EqualTo("hourly bot target reached"));
+        });
+    }
+
+    /// <summary>
+    /// (e): Bots never receive event rewards, prize bags, or ranking entries.
+    /// </summary>
+    [Test]
+    public async ValueTask RewardService_SkipsBotsForRewardsAndPrizesAsync()
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var bot = await CreateBotAsync(gameContext, "RewardBot").ConfigureAwait(false);
+        var definition = CreateMiniGameDefinition(gameContext, MiniGameType.BloodCastle);
+        definition.Rewards.Add(new MiniGameReward { RewardType = MiniGameRewardType.Money, RewardAmount = 500_000 });
+        var map = new GameMap(gameContext.Configuration.Maps.Single(), TimeSpan.FromMinutes(1), 8);
+        var service = new MiniGameRewardService(
+            definition,
+            gameContext,
+            map,
+            () => gameContext.DropGenerator,
+            () => TimeSpan.Zero,
+            () => bot,
+            _ => true,
+            _ => true,
+            gameContext.LoggerFactory.CreateLogger<BotMiniGameHandlerTest>(),
+            this);
+
+        var result = await service.GiveRewardsAndGetBonusScoreAsync(bot, rank: 1).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.BonusScore, Is.EqualTo(0));
+            Assert.That(result.GivenMoney, Is.EqualTo(0));
+            Assert.That(result.GivenExperience, Is.EqualTo(0));
+        });
+    }
+
+    /// <summary>
     /// <see cref="MiniGameContext.TryEnterAsync"/> rejects bot accounts while allowing human players.
     /// </summary>
     [TestCase(MiniGameType.BloodCastle)]
