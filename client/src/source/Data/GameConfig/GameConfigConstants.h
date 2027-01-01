@@ -101,7 +101,6 @@ namespace CfgKeys
     inline constexpr wchar_t CfgKeyDisableBodyShadows[] = L"DisableBodyShadows";
     // Light compatibility mode for office PCs / integrated GPUs without a dedicated graphics card.
     inline constexpr wchar_t CfgKeyOfficeCompatMode[] = L"OfficeCompatMode";
-    inline constexpr wchar_t CfgKeyVisualProfile[] = L"VisualProfile";
     // User-chosen FPS cap when VSync is off; -1 = uncapped. Same promotion story as the toggles
     // above, this time for the console-only `$fps <N>` diagnostic.
     inline constexpr wchar_t CfgKeyFpsCap[] = L"FpsCap";
@@ -184,7 +183,6 @@ namespace CfgDefaults
     inline constexpr bool CfgDefaultDisableWingShadow = false;
     inline constexpr bool CfgDefaultDisableBodyShadows = false;
     inline constexpr bool CfgDefaultOfficeCompatMode = false;
-    inline constexpr wchar_t CfgDefaultVisualProfile[] = L"enhanced";
     inline constexpr int CfgDefaultFpsCap = -1;  // Uncapped
     inline constexpr wchar_t CfgDefaultTexturePack[] = L""; // The original textures
     inline constexpr bool CfgDefaultUseS6PlayerModels = true;

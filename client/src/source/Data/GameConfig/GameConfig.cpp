@@ -161,7 +161,6 @@ void GameConfig::Load()
     m_disableWingShadow = ReadBool(CfgSectionRender, CfgKeyDisableWingShadow, CfgDefaultDisableWingShadow);
     m_disableBodyShadows = ReadBool(CfgSectionRender, CfgKeyDisableBodyShadows, CfgDefaultDisableBodyShadows);
     m_officeCompatMode = ReadBool(CfgSectionRender, CfgKeyOfficeCompatMode, CfgDefaultOfficeCompatMode);
-    m_visualProfile = ReadString(CfgSectionRender, CfgKeyVisualProfile, CfgDefaultVisualProfile);
     m_fpsCap = GameConfigValidation::ValidateFpsCap(ReadInt(CfgSectionRender, CfgKeyFpsCap, CfgDefaultFpsCap));
     m_texturePack = ReadString(CfgSectionRender, CfgKeyTexturePack, CfgDefaultTexturePack);
     m_useS6PlayerModels = ReadBool(CfgSectionRender, CfgKeyUseS6PlayerModels, CfgDefaultUseS6PlayerModels);
@@ -247,7 +246,6 @@ void GameConfig::Save()
     WriteBool(CfgSectionRender, CfgKeyDisableWingShadow, m_disableWingShadow);
     WriteBool(CfgSectionRender, CfgKeyDisableBodyShadows, m_disableBodyShadows);
     WriteBool(CfgSectionRender, CfgKeyOfficeCompatMode, m_officeCompatMode);
-    WriteString(CfgSectionRender, CfgKeyVisualProfile, m_visualProfile);
     WriteInt(CfgSectionRender, CfgKeyFpsCap, m_fpsCap);
     WriteString(CfgSectionRender, CfgKeyTexturePack, m_texturePack);
     WriteBool(CfgSectionRender, CfgKeyUseS6PlayerModels, m_useS6PlayerModels);
@@ -348,11 +346,6 @@ void GameConfig::SetDisableEffects(bool disabled)
 void GameConfig::SetOfficeCompatMode(bool enabled)
 {
     m_officeCompatMode = enabled;
-}
-
-void GameConfig::SetVisualProfile(const std::wstring& profile)
-{
-    m_visualProfile = profile;
 }
 
 void GameConfig::SetDisableParticles(bool disabled)

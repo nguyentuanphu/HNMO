@@ -191,8 +191,6 @@ public:
     void SetDisableEffects(bool disabled);
     bool GetOfficeCompatMode() const { return m_officeCompatMode; }
     void SetOfficeCompatMode(bool enabled);
-    std::wstring GetVisualProfile() const { return m_visualProfile; }
-    void SetVisualProfile(const std::wstring& profile);
     bool GetDisableParticles() const { return m_officeCompatMode || m_disableParticles; }
     void SetDisableParticles(bool disabled);
     bool GetDisableSkillEffectModels() const { return m_officeCompatMode || m_disableSkillEffectModels; }
@@ -294,7 +292,6 @@ private:
     std::wstring m_renderBackend;
     bool m_disableEffects;
     bool m_officeCompatMode = false;
-    std::wstring m_visualProfile = L"enhanced";
     bool m_disableParticles;
     bool m_disableSkillEffectModels;
     bool m_disableBoids;

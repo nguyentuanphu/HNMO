@@ -439,7 +439,6 @@ void mu::ui::window::COptionWindow::BindRmlModel(Rml::DataModelConstructor& c, O
     // Graphics tab -- DXP-23's per-system effect-cost toggles.
     c.Bind("office_compat_mode", &model.officeCompatMode);
     c.Bind("office_compat_mode_label", &model.officeCompatModeLabel);
-    c.Bind("visual_profile_label", &model.visualProfileLabel);
     c.Bind("visual_profile_value_label", &model.visualProfileValueLabel);
     c.Bind("disable_effects", &model.disableEffects);
     c.Bind("disable_effects_label", &model.disableEffectsLabel);
@@ -589,8 +588,6 @@ void mu::ui::window::COptionWindow::BindRmlModel(Rml::DataModelConstructor& c, O
 
     c.BindEventCallback("option_toggle_office_compat_mode",
         [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { RmlToggleOfficeCompatMode(); });
-    c.BindEventCallback("option_cycle_visual_profile",
-        [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { RmlCycleVisualProfile(); });
     c.BindEventCallback("option_toggle_disable_effects",
         [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { RmlToggleDisableEffects(); });
     c.BindEventCallback("option_toggle_disable_particles",
@@ -1085,42 +1082,38 @@ void mu::ui::window::COptionWindow::RmlFpsCapChanged(int index)
 void mu::ui::window::COptionWindow::RmlCycleVisualProfile()
 {
     using Render::Look::ConsumerSurfaceId;
+    using Render::Look::DynamicLightsMode;
     using Render::Look::VisualProfileId;
 
-    const std::wstring current = GameConfig::GetInstance().GetVisualProfile();
-    VisualProfileId nextId = VisualProfileId::Enhanced;
-    std::wstring nextKey = L"enhanced";
-    int nextAniso = 4;
-    int nextAa = 2;
-    if (current == L"classic")
-    {
-        nextId = VisualProfileId::Enhanced;
-        nextKey = L"enhanced";
-        nextAniso = 4;
-        nextAa = 2;
-    }
-    else if (current == L"enhanced")
-    {
-        nextId = VisualProfileId::HD;
-        nextKey = L"hd";
-        nextAniso = 8;
-        nextAa = 4;
-    }
-    else
-    {
-        nextId = VisualProfileId::Classic;
-        nextKey = L"classic";
-        nextAniso = 1;
-        nextAa = 0;
-    }
+    auto& cfg = GameConfig::GetInstance();
+    const bool isEnhancedLook = Render::Look::ActiveLookPreset() == LookPreset::Enhanced;
+    const bool isHd = isEnhancedLook &&
+                      cfg.GetAnisotropy() >= 16 &&
+                      cfg.GetPostProcessing() &&
+                      cfg.GetDynamicLights() &&
+                      cfg.GetEnhancedLighting();
+
+    const VisualProfileId nextId = !isEnhancedLook
+        ? VisualProfileId::Enhanced
+        : (isHd ? VisualProfileId::Classic : VisualProfileId::HD);
 
     const auto profile = Render::Look::DefaultHdVisualsProfile(nextId, ConsumerSurfaceId::DesktopAb);
-    (void)profile;
     Render::Look::ApplyLookPreset(Render::Look::ToLookPreset(nextId));
-    GameConfig::GetInstance().SetVisualProfile(nextKey);
-    GameConfig::GetInstance().SetAnisotropy(nextAniso);
-    GameConfig::GetInstance().SetAntialiasing(nextAa);
-    GameConfig::GetInstance().Save();
+
+    const bool useDynamic = profile.specularAndShading.dynamicLightsMode == DynamicLightsMode::Grid128;
+    const bool usePostFx = profile.specularAndShading.bloomEnabled;
+    const int nextAa = nextId == VisualProfileId::Classic ? 0 : (nextId == VisualProfileId::HD ? 4 : 2);
+
+    cfg.SetAnisotropy(profile.anisotropyLevel);
+    cfg.SetAntialiasing(nextAa);
+    cfg.SetDisableWingShadow(!profile.wingsAndAura.wingShadowEnabled);
+    cfg.SetEnhancedLighting(nextId != VisualProfileId::Classic);
+    cfg.SetDynamicLights(useDynamic);
+    cfg.SetPostProcessing(usePostFx);
+    cfg.Save();
+
+    SetDisableWingShadow(!profile.wingsAndAura.wingShadowEnabled);
+    m_bDisableWingShadow = !profile.wingsAndAura.wingShadowEnabled;
 }
 
 void mu::ui::window::COptionWindow::RmlToggleOfficeCompatMode()
@@ -1202,8 +1195,7 @@ void mu::ui::window::COptionWindow::RmlToggleDisableBodyShadows()
 // [Render] Look, switches the Enhanced features and clears developer overrides.
 void mu::ui::window::COptionWindow::RmlToggleEnhancedGraphics()
 {
-    const bool enhanced = Render::Look::ActiveLookPreset() == LookPreset::Enhanced;
-    Render::Look::ApplyLookPreset(enhanced ? LookPreset::Classic : LookPreset::Enhanced);
+    RmlCycleVisualProfile();
 }
 
 void mu::ui::window::COptionWindow::RmlToggleEnhancedFeature(int feature)
@@ -1870,14 +1862,22 @@ void mu::ui::window::COptionWindow::SyncRmlModel()
               GameConfig::GetInstance().IsVietnamese()
                   ? L"Chế độ máy văn phòng (giảm hiệu ứng)"
                   : L"Office Compat Mode (low effects)");
-    SyncLabel(model.visualProfileLabel, "visual_profile_label",
-              GameConfig::GetInstance().IsVietnamese() ? L"Mức đồ họa" : L"Graphics level");
+    SyncLabel(model.enhancedGraphicsLabel, "enhanced_graphics_label",
+              GameConfig::GetInstance().IsVietnamese()
+                  ? L"Mức đồ họa (khởi động lại cho khử răng cưa)"
+                  : L"Graphics level (restart for AA)");
     {
-        const std::wstring profileKey = GameConfig::GetInstance().GetVisualProfile();
-        const bool vi = GameConfig::GetInstance().IsVietnamese();
-        const wchar_t* valueLabel = (profileKey == L"classic")
+        auto& cfg = GameConfig::GetInstance();
+        const bool isEnhancedLook = Render::Look::ActiveLookPreset() == LookPreset::Enhanced;
+        const bool isHd = isEnhancedLook &&
+                          cfg.GetAnisotropy() >= 16 &&
+                          cfg.GetPostProcessing() &&
+                          cfg.GetDynamicLights() &&
+                          cfg.GetEnhancedLighting();
+        const bool vi = cfg.IsVietnamese();
+        const wchar_t* valueLabel = !isEnhancedLook
             ? (vi ? L"Cổ điển" : L"Classic")
-            : ((profileKey == L"hd") ? L"HD" : (vi ? L"Nâng cao" : L"Enhanced"));
+            : (isHd ? L"HD" : (vi ? L"Nâng cao" : L"Enhanced"));
         SyncLabel(model.visualProfileValueLabel, "visual_profile_value_label", valueLabel);
     }
     SyncLabel(model.disableEffectsLabel, "disable_effects_label", I18N::Game::DisableEffects);
@@ -1887,7 +1887,6 @@ void mu::ui::window::COptionWindow::SyncRmlModel()
     SyncLabel(model.disableBoidsLabel, "disable_boids_label", I18N::Game::DisableAmbientWildlife);
     SyncLabel(model.disableWingShadowLabel, "disable_wing_shadow_label", I18N::Game::DisableWingShadow);
     SyncLabel(model.disableBodyShadowsLabel, "disable_body_shadows_label", I18N::Game::DisableShadows);
-    SyncLabel(model.enhancedGraphicsLabel, "enhanced_graphics_label", I18N::Game::EnhancedGraphics);
     SyncLabel(model.lookLightingLabel, "look_lighting_label", I18N::Game::EnhancedLighting);
     SyncLabel(model.lookDynamicLightsLabel, "look_dynamic_lights_label", I18N::Game::DynamicLights);
     SyncLabel(model.lookSunlightLabel, "look_sunlight_label", I18N::Game::Sunlight);
