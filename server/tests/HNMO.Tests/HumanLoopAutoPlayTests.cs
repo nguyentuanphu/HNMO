@@ -945,4 +945,34 @@ public sealed class HumanLoopAutoPlayTests
             Assert.That(results[1], Is.True);
         });
     }
+
+    /// <summary>
+    /// Verifies that if a player logs out between the PK hit and the detached retreat running,
+    /// <see cref="HumanLoopAutoPlayService.ExecuteScheduledRetreatAsync"/> skips warping to safezone.
+    /// </summary>
+    [Test]
+    public async ValueTask AntiPkRetreat_LoggedOutBeforeRetreat_DoesNotWarpAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        var player = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+        var charId = Guid.NewGuid();
+        player.SelectedCharacter!.Id = charId;
+        player.IsAlive = true;
+        var initialPos = new Point(50, 50);
+        await player.CurrentMap!.MoveAsync(player, initialPos, new object(), MoveType.Instant).ConfigureAwait(false);
+        player.CurrentMap.Definition.ExitGates.Add(new HNMO.Persistence.BasicModel.ExitGate
+        {
+            IsSpawnGate = true,
+            X1 = 125,
+            Y1 = 125,
+            X2 = 125,
+            Y2 = 125,
+            Map = player.CurrentMap.Definition,
+        });
+
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.Disconnected).ConfigureAwait(false);
+        await HumanLoopAutoPlayService.ExecuteScheduledRetreatAsync(player, charId).ConfigureAwait(false);
+
+        Assert.That(player.Position, Is.EqualTo(initialPos));
+    }
 }

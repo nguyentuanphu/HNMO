@@ -781,26 +781,30 @@ public sealed class HumanLoopAutoPlayService
         }
 
         _ = DetachedTask.Run(
-            async () =>
-            {
-                try
-                {
-                    if (player.IsAlive && HnmoWarpGuard.SafeTownRefusal(player) is null)
-                    {
-                        await player.WarpToSafezoneAsync().ConfigureAwait(false);
-                    }
-                }
-                finally
-                {
-                    if (characterId != Guid.Empty)
-                    {
-                        ActiveRetreats.TryRemove(characterId, out _);
-                    }
-                }
-            },
+            () => ExecuteScheduledRetreatAsync(player, characterId),
             System.Threading.CancellationToken.None);
 
         return true;
+    }
+
+    internal static async Task ExecuteScheduledRetreatAsync(Player player, Guid characterId)
+    {
+        try
+        {
+            if (player.PlayerState.CurrentState == PlayerState.EnteredWorld
+                && player.IsAlive
+                && HnmoWarpGuard.SafeTownRefusal(player) is null)
+            {
+                await player.WarpToSafezoneAsync().ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            if (characterId != Guid.Empty)
+            {
+                ActiveRetreats.TryRemove(characterId, out _);
+            }
+        }
     }
 
     private static bool ShouldRetreatFromPk(
