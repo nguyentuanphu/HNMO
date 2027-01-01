@@ -9,7 +9,7 @@ import { applyApprovedWindowLook, approvedButtonLook } from './windowLook.js';
 import { addWebStyle, openDocument, prepareDocument, syncDockedRightClearance } from './rml.js';
 import type { RmlDocument, RmlModel } from './rml.js';
 import { dismissConfirm, showConfirm } from './gameDialogs.js';
-import { drawItem } from './itemIcons.js';
+import { drawItem, itemModelRetryDelayMs } from './itemIcons.js';
 import { BAG, VAULT, SHOP, SHOP_STORAGE, TRADE, Equipment, Inventory, NpcWindow, Storage } from '../game/inventory.js';
 import type { Item, ItemGrid } from '../game/inventory.js';
 import { itemDefinition, itemName } from '../game/items.js';
@@ -343,8 +343,12 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
     this.onOpenChange?.(true);
   }
 
+  private retryTimer: number | null = null;
+  private retryDelayAt = Infinity;
+
   close() {
     const wasOpen = Boolean(this.doc);
+    if (this.retryTimer !== null) { clearTimeout(this.retryTimer); this.retryTimer = null; this.retryDelayAt = Infinity; }
     this.wanted = false;
     this.doc?.close();
     this.doc = null;
@@ -609,7 +613,20 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
         canvas.height = Math.round(box.h * scale);
         const currentEntry = entry;
         void drawItem(canvas, item, isEquipSlot ? {} : { pixelsPerReference: scale * cell / CELL }).then((ok) => {
-          if (!ok && currentEntry.signature === signature) currentEntry.signature = undefined;
+          if (ok || currentEntry.signature !== signature) return;
+          currentEntry.signature = undefined;
+          const delay = itemModelRetryDelayMs(item);
+          if (delay === null || !this.isOpen) return;
+          const waitMs = Math.max(50, delay + 25);
+          const fireAt = Date.now() + waitMs;
+          if (this.retryTimer !== null && fireAt >= this.retryDelayAt) return;
+          if (this.retryTimer !== null) clearTimeout(this.retryTimer);
+          this.retryDelayAt = fireAt;
+          this.retryTimer = window.setTimeout(() => {
+            this.retryTimer = null;
+            this.retryDelayAt = Infinity;
+            if (this.isOpen) this.drawItems();
+          }, waitMs);
         });
       }
     }

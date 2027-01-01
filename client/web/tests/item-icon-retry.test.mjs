@@ -17,13 +17,12 @@ test('itemIcons caps retries with backoff pause, evicts failed/null models, and 
   assert.ok(deletes.length >= 2, `expected eviction on both null return and catch, found ${deletes.length}`);
 });
 
-test('itemWindows clears entry.signature when drawItem resolves false so refresh retries', () => {
+test('itemWindows clears entry.signature and schedules one retry redraw when drawItem resolves false', () => {
   const src = fs.readFileSync(path.join(root, 'src/ui/itemWindows.ts'), 'utf8');
-  assert.match(
-    src,
-    /void drawItem\(canvas, item,[^\n]*\)\.then\(\(ok\) => \{\s*if \(!ok && currentEntry\.signature === signature\) currentEntry\.signature = undefined;/,
-    'drawItem returning false must clear entry.signature so the next refresh redraws the slot',
-  );
+  assert.match(src, /itemModelRetryDelayMs/, 'itemWindows must consult the retry backoff delay');
+  assert.match(src, /currentEntry\.signature = undefined;/, 'drawItem returning false must clear entry.signature');
+  assert.match(src, /this\.retryTimer = window\.setTimeout\(/, 'itemWindows must schedule a redraw after the pause expires');
+  assert.match(src, /if \(this\.retryTimer !== null\) \{ clearTimeout\(this\.retryTimer\);/, 'close() must clear any pending retry timer');
 });
 
 test('bmd.fetchBytes evicts rejected fetches so loadModel retry actually hits the network', () => {
