@@ -51,6 +51,7 @@ SDL_AppResult SDL_AppEvent(void* /*appState*/, SDL_Event* event)
 
 SDL_AppResult SDL_AppIterate(void* /*appState*/)
 {
+    App::GlobalHangWatchdog().MarkFirstFrame();
     App::GlobalHangWatchdog().RecordHeartbeat("SDL_AppIterate");
     const auto reportFailure = [](std::string_view phase, std::string_view detail)
     {

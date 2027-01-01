@@ -149,16 +149,18 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
     /// <param name="storedPort">The definition's port.</param>
     /// <param name="hostConnectServerPort">The host settings' connect server port (Season 6.3's), if there are settings.</param>
     /// <param name="seasonOffset">The season's port offset (HnmoSeasonInstance.PortOffsetFor).</param>
+    /// <param name="runtimePortOffset">Optional runtime folder port offset.</param>
     /// <returns>The port to listen on.</returns>
-    internal static int ResolveClientListenerPort(int storedPort, int? hostConnectServerPort, int seasonOffset)
+    internal static int ResolveClientListenerPort(int storedPort, int? hostConnectServerPort, int seasonOffset, int runtimePortOffset = 0)
     {
+        var port = storedPort;
         if (hostConnectServerPort is > 0 and not DefaultWebConnectServerPort
             && storedPort == DefaultWebConnectServerPort + seasonOffset)
         {
-            return hostConnectServerPort.Value + seasonOffset;
+            port = hostConnectServerPort.Value + seasonOffset;
         }
 
-        return storedPort;
+        return DeveloperFolderPortPlanner.ApplyOffset(port, runtimePortOffset);
     }
 
     /// <summary>
@@ -308,7 +310,8 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
         var baseClassicPort = Math.Max(1, baseWebPort - 1);
         var idleTimeout = TimeSpan.FromSeconds(hostSettings is { ConnectionIdleTimeoutSeconds: >= 5 } ? hostSettings.ConnectionIdleTimeoutSeconds : 120);
         var seasonOffset = HnmoSeasonInstance.PortOffsetFor(HnmoSeasonInstance.Current);
-        var usedPorts = new HashSet<int>(existingDefinitions.Select(d => ResolveClientListenerPort(d.ClientListenerPort, hostSettings?.ConnectServerPort, seasonOffset)));
+        var runtimePortOffset = Program.RuntimePortsShiftedInMemory ? 0 : DeveloperFolderPortPlanner.ResolveRuntimePortOffset();
+        var usedPorts = new HashSet<int>(existingDefinitions.Select(d => ResolveClientListenerPort(d.ClientListenerPort, hostSettings?.ConnectServerPort, seasonOffset, runtimePortOffset)));
         var usedServerIds = new HashSet<int>(existingDefinitions.Select(d => (int)d.ServerId));
         var result = new List<(string Realm, ConnectServerDefinition Definition)>();
 
@@ -685,10 +688,12 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
         var hostSettings = LoadHostSettings();
         if (!isSynthesizedPort)
         {
+            var runtimePortOffset = Program.RuntimePortsShiftedInMemory ? 0 : DeveloperFolderPortPlanner.ResolveRuntimePortOffset();
             connectServerDefinition.ClientListenerPort = ResolveClientListenerPort(
                 connectServerDefinition.ClientListenerPort,
                 hostSettings?.ConnectServerPort,
-                HnmoSeasonInstance.PortOffsetFor(HnmoSeasonInstance.Current));
+                HnmoSeasonInstance.PortOffsetFor(HnmoSeasonInstance.Current),
+                runtimePortOffset);
         }
 
         var idleSeconds = hostSettings is { ConnectionIdleTimeoutSeconds: >= 5 }

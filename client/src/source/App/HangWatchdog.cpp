@@ -135,7 +135,7 @@ std::int64_t HangWatchdog::SteadyNowMs() noexcept
         .count();
 }
 
-void HangWatchdog::Start(std::filesystem::path reportPath, std::int64_t thresholdMs)
+void HangWatchdog::Start(std::filesystem::path reportPath, std::int64_t thresholdMs, bool startPaused)
 {
     Stop();
     {
@@ -143,6 +143,7 @@ void HangWatchdog::Start(std::filesystem::path reportPath, std::int64_t threshol
         m_reportPath = std::move(reportPath);
         m_thresholdMs = std::max<std::int64_t>(1000, thresholdMs);
         m_reportedThisStall.store(false);
+        m_waitingForFirstFrame.store(startPaused);
         m_lastHeartbeatMs.store(SteadyNowMs());
         m_running.store(true);
     }
@@ -157,6 +158,16 @@ void HangWatchdog::Stop() noexcept
     if (m_thread.joinable())
     {
         m_thread.join();
+    }
+}
+
+void HangWatchdog::MarkFirstFrame(std::int64_t nowMs) noexcept
+{
+    if (m_waitingForFirstFrame.exchange(false))
+    {
+        const std::int64_t ts = nowMs >= 0 ? nowMs : SteadyNowMs();
+        m_lastHeartbeatMs.store(ts);
+        m_reportedThisStall.store(false);
     }
 }
 
@@ -200,7 +211,7 @@ void HangWatchdog::RecordBreadcrumb(std::string_view line)
 bool HangWatchdog::CheckOnce(std::int64_t nowMs, std::int64_t prevWatchTickMs)
 {
     constexpr std::int64_t kSleepJumpThresholdMs = 3000;
-    if (m_paused.load())
+    if (m_waitingForFirstFrame.load() || m_paused.load())
     {
         m_lastHeartbeatMs.store(nowMs);
         return false;

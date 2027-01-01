@@ -194,6 +194,8 @@ void mu::ui::window::CCharacterInfoWindow::BindRmlModel(Rml::DataModelConstructo
     c.Bind("exp_percent", &model.expPercent);
     c.Bind("point_probability_text", &model.pointProbabilityText);
     c.Bind("point_text", &model.pointText);
+    c.Bind("show_kills", &model.showKills);
+    c.Bind("kills_text", &model.killsText);
 
     c.Bind("language", &model.language);
     c.Bind("str_label", &model.strLabel);
@@ -694,6 +696,19 @@ void mu::ui::window::CCharacterInfoWindow::BuildTableTexts()
               StringUtils::WideToNarrow(strPointProbability));
 
     SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::pointText, "point_text", StringUtils::WideToNarrow(strPoint));
+
+    const auto* serverValues = GameLogic::Character::ServerValues().Current();
+    const bool showKills = serverValues != nullptr && serverValues->monsterKills >= 0;
+    Rml::String killsText;
+    if (showKills)
+    {
+        std::string digits = std::to_string(serverValues->monsterKills);
+        for (int pos = static_cast<int>(digits.size()) - 3; pos > 0; pos -= 3)
+            digits.insert(static_cast<std::size_t>(pos), ",");
+        killsText = (IsVietnameseLocale() ? "\xC4\x90\xC3\xA3 di\xE1\xBB\x87t: " : "Kills: ") + digits;
+    }
+    SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::showKills, "show_kills", showKills);
+    SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::killsText, "kills_text", killsText);
 }
 
 void mu::ui::window::CCharacterInfoWindow::BuildAttributeLines()

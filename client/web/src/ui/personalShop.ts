@@ -515,6 +515,7 @@ export class PersonalShop {
     this.purchase = new PurchaseShopWindow({ inventory, picked: itemWindows.picked, onClose: () => itemWindows.closeAll() });
     itemWindows.dock(this.myShop, () => { this.closeMyShop(false); return true; });
     itemWindows.dock(this.purchase, () => { this.closePurchase(); return true; });
+    itemWindows.shouldBlockBagRightClick = () => this.myShop.isOpen;
     this.myShop.onPlace = (from, target) => this.place(from, target);
     this.myShop.onPriceClick = (slot) => { void this.changePrice(slot); };
     this.myShop.onOffTrade = () => { void this.startOffTrade(); };

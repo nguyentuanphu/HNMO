@@ -254,7 +254,7 @@ else
                         <select class="form-select form-select-sm" id="gr-mob-boss-coin-type" @bind="this._monsterAiConfig.BossDamageRewardCoinType">
                             <option value="@HNMO.DataModel.Configuration.CashShopCoinType.WCoinC">WCoinC</option>
                             <option value="@HNMO.DataModel.Configuration.CashShopCoinType.WCoinP">WCoinP</option>
-                            <option value="@HNMO.DataModel.Configuration.CashShopCoinType.GoblinPoints">GoblinPoint</option>
+                            <option value="@HNMO.DataModel.Configuration.CashShopCoinType.GoblinPoints">@L("Goblin Points", "Điểm Goblin")</option>
                         </select>
                     </div>
                     <div class="col-md-4">
@@ -306,6 +306,16 @@ else
                 <div class="col-md-4">
                     <label class="form-label" for="gr-respawn-seconds">@L("Seconds until the player appears again", "Số giây chờ hồi sinh")</label>
                     <input class="form-control form-control-sm" id="gr-respawn-seconds" type="number" min="1" max="@PlayerRulesConfiguration.MaximumRespawnSeconds" @bind="this._respawnSeconds" />
+                </div>
+                <div class="col-md-4">
+                    <div class="form-check mt-4">
+                        <input class="form-check-input" id="gr-qol-eventlimit-enabled" type="checkbox" @bind="this._eventDailyLimitEnabled" />
+                        <label class="form-check-label" for="gr-qol-eventlimit-enabled">@L("Enable daily Chaos Castle / Arca limit", "Bật giới hạn lượt Hỗn Nguyên / Arca mỗi ngày")</label>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="gr-qol-eventlimit">@L("Daily entries per account (0 = none)", "Số lượt mỗi ngày / tài khoản (0 = không giới hạn)")</label>
+                    <input class="form-control form-control-sm" id="gr-qol-eventlimit" type="number" min="0" max="100" @bind="this._eventDailyLimit" />
                 </div>
             </div>
             <p class="form-text">@L("Without a change it is 3 seconds. Mini games (for example Blood Castle) and duels keep their own time. Skills and quests are switched on and off on the page \"Content Activation\".", "Nếu không đổi thì là 3 giây. Mini game (ví dụ Blood Castle) và đấu tay đôi giữ thời gian riêng. Kỹ năng và nhiệm vụ bật tắt ở trang \"Bật/tắt nội dung\".")</p>

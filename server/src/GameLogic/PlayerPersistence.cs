@@ -226,6 +226,7 @@ internal sealed class PlayerPersistence
                     if (coordinatedSaved)
                     {
                         this.CommitPendingItemOrigins();
+                        PlugIns.MonsterKills.MonsterKillCounterPlugIn.FlushCharacter(this._player);
                     }
 
                     return coordinatedSaved;
@@ -250,6 +251,7 @@ internal sealed class PlayerPersistence
                         // K4: starting items given to an older character with no inventory or vault (Player.OnPlayerEnteredWorldAsync)
                         // get their origin once they are saved.
                         this.CommitPendingItemOrigins();
+                        PlugIns.MonsterKills.MonsterKillCounterPlugIn.FlushCharacter(this._player);
                     }
 
                     return saved;

@@ -81,6 +81,9 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     /// <summary>Gets or sets the resolved standalone host mode for this process.</summary>
     internal static HnmoHostMode HostMode { get; set; } = HnmoHostMode.AllInOne;
 
+    /// <summary>Gets a value indicating whether demo/in-memory ports were already shifted in-memory.</summary>
+    internal static bool RuntimePortsShiftedInMemory { get; private set; }
+
     /// <summary>The connect server's port of a new save (Season 6.3).</summary>
     private const int DefaultConnectServerPort = 44406;
 
@@ -2054,6 +2057,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         }
 
         await portContext.SaveChangesAsync().ConfigureAwait(false);
+        RuntimePortsShiftedInMemory = true;
     }
 
     /// <summary>Gets the name of this program's season in the log.</summary>

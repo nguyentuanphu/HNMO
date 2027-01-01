@@ -67,7 +67,7 @@ public class GameMapTerrainTests
     /// <returns>The terrain data, including its three byte header.</returns>
     /// <summary>
     /// Tests that loading other terrain data replaces the whole terrain, e.g. to switch to the terrain of an event state
-    /// and back, and that the grids stay the same instances, which are referenced e.g. by the path finder.
+    /// and back. The grids are swapped as a whole, so no reader sees a half-filled grid.
     /// </summary>
     [Test]
     public void LoadTerrainDataReplacesTheWholeTerrain()
@@ -75,11 +75,9 @@ public class GameMapTerrainTests
         var peace = CreateTerrainData(safezoneAt: (10, 10), walkableAt: (5, 5));
         var war = CreateTerrainData(safezoneAt: null, walkableAt: (6, 6));
         var terrain = new GameMapTerrain(peace);
-        var aiGrid = terrain.AIgrid;
 
         terrain.LoadTerrainData(war);
         AssertSameTerrain(terrain, new GameMapTerrain(war));
-        Assert.That(terrain.AIgrid, Is.SameAs(aiGrid));
         Assert.That(terrain.AnyWalkableCoordinate, Is.EqualTo(new Pathfinding.Point(6, 6)));
 
         terrain.LoadTerrainData(peace);

@@ -13,6 +13,7 @@ import { loadTexture } from '../bmd.js';
 import type { AnimatedModel, LightFactor, ModelPart } from '../bmd.js';
 import { currentSeason } from '../dataRoot.js';
 import { classicPlus15On } from '../ui/settingsWindow.js';
+import { getActiveItemTint } from '../ui/customTitlesAndShaderTint.js';
 import { resolveClassicPlus15Effect } from '../ui/uxTransmogDropAndClassic15.js';
 import { realmFeatures } from './seasonNineClient.js';
 import type { AppearanceItem, ItemGlowData } from './items.js';
@@ -236,12 +237,23 @@ export function applyClassicPlus15Transparency(parts: ModelPart[], itemLevel: nu
   }
 }
 
+/** Applies a custom visual shader tint (N74, zero stat change) to worn item parts when active. */
+export function applyCustomItemTint(parts: ModelPart[], itemGroup: number, itemNumber: number): void {
+  const tint = getActiveItemTint(itemGroup, itemNumber);
+  if (!tint) return;
+  const colorValue = new THREE.Color(tint.baseTintRgb);
+  for (const part of parts) {
+    part.tint = (part.tint ? part.tint.clone() : new THREE.Color(1, 1, 1)).multiply(colorValue);
+  }
+}
+
 // Adds the glow of an item (level, excellent, ancient) to the given parts of a model.
 // `glow` is the item model's "glow" data; `item` holds glowLevel, excellent and ancient.
 export async function addItemGlow(model: AnimatedModel, parts: ModelPart[], glow: ItemGlowData = {}, item: AppearanceItem, place: GlowPlace = 'worn'): Promise<void> {
   const level = glowLevelOf(glow, item.glowLevel ?? 0);
   if (place === 'worn') {
     applyClassicPlus15Transparency(parts, level, classicPlus15On(), realmFeatures().isClassic || currentSeason() === 'classic');
+    applyCustomItemTint(parts, item.group, item.number);
   }
   const passes = levelPasses(level);
   const excellent = item.excellent && glow.excellent !== false;

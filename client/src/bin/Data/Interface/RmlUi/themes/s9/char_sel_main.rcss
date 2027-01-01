@@ -72,13 +72,13 @@
 	display: block;
 	width: 54dp;
 	box-sizing: border-box;
-	padding: 0 4dp;
+	padding: 0 5dp;
 	height: 30dp;
 	bottom: 11dp;
 	line-height: 30dp;
 	text-align: center;
 	white-space: nowrap;
-	font-size: 1em;
+	font-size: 0.85em;
 	color: #ffe273;
 	font-weight: bold;
 	font-effect: outline(1px black);

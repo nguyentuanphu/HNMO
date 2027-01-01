@@ -24,6 +24,7 @@ public static class AdminNavCatalog
                 new("logged-in", "dashboard", "oi-pulse", "Online Accounts", "Tài khoản online", "See who is logged in right now and kick sessions.", "Xem tài khoản đang trực tuyến và ngắt kết nối.", "accounts", "bots", "chat-log"),
                 new("economy-dashboard", "dashboard", "oi-graph", "Economy & Alerts", "Kinh tế & Cảnh báo", "Daily Zen, coins, jewels trend charts and anomaly alerts.", "Biểu đồ xu hướng Zen, coin, ngọc và cảnh báo bất thường.", "market", "jewel-bank", "activity-log"),
                 new("finish-setup", "dashboard", "oi-check", "Finish setup", "Hoàn tất thiết lập", "Guided 5-step setup wizard: seasons and Hub link; brand; public address and optional email; optional player Google sign-in; safety and finish.", "Trình hướng dẫn thiết lập 5 bước: các season và liên kết Hub; thương hiệu; địa chỉ công khai và email tùy chọn; Google cho người chơi; an toàn và hoàn tất.", "host-profile", "host-settings", "seasons"),
+                new("download", "dashboard", "oi-data-transfer-download", "Get Desktop Client", "Tải Desktop Client", "Download the Desktop Client and install it in a separate folder from the server.", "Tải Desktop Client và cài vào thư mục riêng biệt với thư mục server.", "domain-https", "finish-setup", "server-control"),
             ]),
         new(
             "profile",
@@ -37,6 +38,7 @@ public static class AdminNavCatalog
                 new("website-appearance", "profile", "oi-brush", "Website appearance", "Giao diện website", "Pick the theme of the public website from previews of the six themes.", "Chọn giao diện của website công khai từ bản xem của sáu giao diện.", "host-profile", "news", "plugins"),
                 new("hub-brain", "profile", "oi-pulse", "Hub Brain & Quick Diagnose", "Hub Brain & Chẩn đoán Nhanh", "Run on-demand Quick Diagnose for a 0-100 Health Score with g01-g30 guides and per-host opt-in toggles.", "Chạy Chẩn đoán Nhanh xem Điểm Sức khỏe 0-100 kèm video g01-g30 và tùy chọn tham gia Hub.", "host-profile", "server-control", "map-studio"),
                 new("email-settings", "profile", "oi-envelope-closed", "Website Email (SMTP)", "Email Website (SMTP)", "Configure encrypted SMTP mail credentials for website verification.", "Cấu hình server gửi email SMTP mã hóa cho website.", "host-profile", "account/security", "users"),
+                new("party-voice-settings", "profile", "oi-microphone", "Party voice chat", "Voice chat party", "Turn peer-to-peer party voice chat on or off (off by default) and set STUN servers.", "Bật/tắt voice chat party trực tiếp (mặc định tắt) và cấu hình server STUN.", "host-settings", "seasons", "server-control"),
                 new("server-plan", "profile", "oi-key", "Server plan", "Gói server", "Your plan, its limits, and asking the HNMO developer for a plan.", "Gói đang dùng, giới hạn và xin gói từ nhà phát triển HNMO.", "host-settings", "seasons", "server-control") { SectionEn = "License & Plan", SectionVi = "Giấy phép & Gói dịch vụ", SearchKeywords = "licence license giấy phép bản quyền trial dùng thử renew gia hạn upgrade nâng cấp" },
                 new("payments", "profile", "oi-spreadsheet", "Payments overview", "Tổng quan thanh toán", "Every top-up of the players: totals per day and method, and the ones waiting for the money.", "Mọi lần nạp của người chơi: tổng theo ngày và phương thức, và các lần đang chờ tiền về.", "bank-topups", "topup-milestones", "coins-currencies") { SectionEn = "Money, Top-ups & VIP", SectionVi = "Tiền tệ, Nạp & VIP" },
                 new("bank-topups", "profile", "oi-dollar", "Bank Top-ups", "Nạp qua ngân hàng", "Your bank accounts for VietQR top-ups; confirm players' transfers.", "Tài khoản ngân hàng nhận nạp VietQR; xác nhận chuyển khoản của người chơi.", "topup-milestones", "cash-shop-catalog", "accounts"),
@@ -248,6 +250,7 @@ public static class AdminNavCatalog
     {
         ["server-control"] = AdminNavScope.Shared,
         ["finish-setup"] = AdminNavScope.Shared,
+        ["download"] = AdminNavScope.Shared,
         ["seasons"] = AdminNavScope.Shared,
         ["host-settings"] = AdminNavScope.Shared,
         ["domain-https"] = AdminNavScope.Shared,

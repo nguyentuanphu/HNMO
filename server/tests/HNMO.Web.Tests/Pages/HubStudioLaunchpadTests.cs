@@ -140,6 +140,11 @@ public sealed class HubStudioLaunchpadTests
             ctx.Services.AddSingleton<NavigationHistory>();
             ctx.Services.AddSingleton(service);
 
+            var unmeasuredCut = ctx.Render<HubBrainStatus>();
+            unmeasuredCut.Find("#hub-brain-diagnose-btn").Click();
+            Assert.That(unmeasuredCut.Find("#hub-brain-health-score").TextContent, Does.Contain("Chưa kiểm tra"));
+            Assert.That(unmeasuredCut.Markup, Does.Not.Contain("100/100"));
+
             var cut = ctx.Render<HubBrainStatus>(p => p.Add(
                 x => x.DiagnoseCallback,
                 () => new HubBrainLaunchpadService.QuickDiagnoseResult

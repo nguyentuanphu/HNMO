@@ -38,6 +38,7 @@ public sealed class HnmoCharacterValuesViewPlugIn : IHnmoCharacterValuesViewPlug
             (uint)values.AttackRatePvp,
             (uint)values.Defense,
             (uint)values.DefenseRate,
-            (uint)values.DefenseRatePvp).ConfigureAwait(false);
+            (uint)values.DefenseRatePvp,
+            unchecked((ulong)values.MonsterKills)).ConfigureAwait(false);
     }
 }

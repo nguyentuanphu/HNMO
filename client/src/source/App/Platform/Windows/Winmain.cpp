@@ -1088,6 +1088,17 @@ static bool SDLCALL Win32MessageHook(void* /*userdata*/, MSG* msg)
     if (msg->hwnd != nullptr && msg->hwnd != g_hWnd)
         return true;
 
+    if (msg->message == WM_ENTERSIZEMOVE)
+    {
+        App::GlobalHangWatchdog().SetPaused(true);
+        return true;
+    }
+    if (msg->message == WM_EXITSIZEMOVE)
+    {
+        App::GlobalHangWatchdog().SetPaused(false);
+        return true;
+    }
+
     // Only F10's zoom lock, Enter's legacy input flag and posted WM_DESTROY
     // shutdown requests need this bridge. SDL dispatches everything else.
     const bool isZoomLockKey = msg->message == WM_SYSKEYDOWN && msg->wParam == VK_F10;
@@ -2178,7 +2189,9 @@ bool StartClient(char* szCmdLine)
     g_teardown.Push([] { App::UninstallStartupCrashHandlers(); });
 
     const std::filesystem::path hangReportPath = std::filesystem::current_path() / "hang_report.txt";
-    App::GlobalHangWatchdog().Start(hangReportPath, App::kDefaultHangThresholdMs);
+    // Start paused until the first real frame (SDL_AppIterate) so reading the recovery prompt
+    // or unpacking files after an update never writes a false hang report.
+    App::GlobalHangWatchdog().Start(hangReportPath, App::kDefaultHangThresholdMs, /*startPaused=*/true);
     g_teardown.Push([] { App::GlobalHangWatchdog().Stop(); });
 
     // Installed before SDL starts so init failures are captured; SDL_Quit may still log, so it outlives SDL.

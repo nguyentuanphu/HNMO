@@ -47,4 +47,7 @@ public enum OfflineTradeDenialReason
 
     /// <summary>The player does not have enough Zen for the configured opening fee.</summary>
     NotEnoughZen = 12,
+
+    /// <summary>The personal store does not have a non-empty name.</summary>
+    StoreNameRequired = 13,
 }

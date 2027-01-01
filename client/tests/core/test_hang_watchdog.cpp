@@ -104,3 +104,30 @@ TEST_CASE("HangWatchdog writes one redacted report on stall and rotates it on ne
     std::filesystem::remove(reportPath, ec);
     std::filesystem::remove(rotatedPath, ec);
 }
+
+TEST_CASE("HangWatchdog stays quiet before first frame so modal prompts and unpack cannot loop")
+{
+    const std::filesystem::path reportPath = MakeTempReportPath();
+    std::error_code ec;
+    std::filesystem::remove(reportPath, ec);
+
+    HangWatchdog watchdog;
+    watchdog.Start(reportPath, 5000, /*startPaused=*/true);
+    CHECK(watchdog.IsWaitingForFirstFrame());
+
+    // Simulate reading the recovery dialog or unpacking files for > 20 seconds before frame 1.
+    CHECK_FALSE(watchdog.CheckOnce(10000, 9000));
+    CHECK_FALSE(watchdog.CheckOnce(25000, 24000));
+    CHECK_FALSE(watchdog.CheckOnce(40000, 39000));
+    CHECK_FALSE(std::filesystem::exists(reportPath));
+
+    // Once SDL_AppIterate marks the first frame, real stalls report normally.
+    watchdog.MarkFirstFrame(40000);
+    CHECK_FALSE(watchdog.IsWaitingForFirstFrame());
+    CHECK_FALSE(watchdog.CheckOnce(44999, 44000));
+    CHECK(watchdog.CheckOnce(45000, 44000));
+    CHECK(std::filesystem::exists(reportPath));
+
+    watchdog.Stop();
+    std::filesystem::remove(reportPath, ec);
+}

@@ -333,7 +333,7 @@ public class ItemTraceK4ReviewTests
     }
 
     /// <summary>
-    /// A drop whose save fails is cancelled and writes no Drop move; a drop that happens (control) writes one.
+    /// A drop whose save is uncertain disconnects the player without a save and writes no Drop move; a drop that happens (control) writes one.
     /// </summary>
     /// <param name="saveFails">Whether the save before the drop fails.</param>
     /// <returns>The task.</returns>
@@ -357,7 +357,8 @@ public class ItemTraceK4ReviewTests
         await new DropItemAction().DropItemAsync(player, InventorySlot, player.Position).ConfigureAwait(false);
         await ItemTraceRegistry.FlushAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
 
-        Assert.That(player.Inventory.Items.Contains(jewel), Is.EqualTo(saveFails), "a failed save cancels the drop");
+        // An uncertain save: nothing lies on the ground, and the player loads the item from the database at the next login.
+        Assert.That(player.DisconnectWithoutSaveTask is not null, Is.EqualTo(saveFails), "an uncertain save disconnects without a save");
         var moves = await ItemTraceRegistry.GetTimelineAsync(jewel.Serial!.Value).ConfigureAwait(false);
         Assert.That(moves.Select(m => m.EventKind), saveFails ? Is.Empty : Is.EqualTo(new[] { ItemMoveKinds.Drop }));
     }

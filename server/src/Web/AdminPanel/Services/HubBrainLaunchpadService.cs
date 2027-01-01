@@ -90,8 +90,11 @@ public sealed class HubBrainLaunchpadService
     /// <summary>Result of an on-demand <c>Quick Diagnose</c> run.</summary>
     public sealed class QuickDiagnoseResult
     {
+        /// <summary>Gets or sets whether this result came from a real measurement (false when no diagnostic check ran).</summary>
+        public bool IsMeasured { get; set; } = true;
+
         /// <summary>Gets or sets the clamped <c>0..100</c> health score.</summary>
-        public int HealthScore { get; set; } = 100;
+        public int HealthScore { get; set; }
 
         /// <summary>Gets or sets the UTC check timestamp.</summary>
         public DateTimeOffset CheckedAtUtc { get; set; }
@@ -168,7 +171,8 @@ public sealed class HubBrainLaunchpadService
     {
         var raw = diagnoseCallback?.Invoke() ?? new QuickDiagnoseResult
         {
-            HealthScore = 100,
+            IsMeasured = false,
+            HealthScore = 0,
             CheckedAtUtc = this._clock(),
             Findings = [],
         };

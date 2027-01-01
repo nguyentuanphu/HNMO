@@ -17,6 +17,7 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.PlayerStore;
 using HNMO.GameLogic.PlayerShopCurrencies;
+using HNMO.GameLogic.PlugIns.OfflineTrade;
 using HNMO.GameLogic.Views;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -494,6 +495,88 @@ internal class PersonalStorePostgreSqlTests
     }
 
     /// <summary>
+    /// Verifies in PostgreSQL that an offline-store coin sale with price 1 and 50 % fee deducts 1 coin from the buyer,
+    /// creates no payout grant for the seller (1 - ceil/round-up fee = 0), and transfers item ownership cleanly.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task OffTradeSaleFee_PriceOneFiftyPercent_PersistsZeroPayoutAndExactFeeAsync()
+    {
+        var offTradePlugInCfg = new PlugInConfiguration
+        {
+            TypeId = typeof(OfflineTradePlugIn).GUID,
+            IsActive = true,
+            CustomConfiguration = System.Text.Json.JsonSerializer.Serialize(new OfflineTradeConfiguration
+            {
+                SafeZoneOnly = false,
+                MinimumLevel = 0,
+                SaleFeePercent = 50,
+            }),
+        };
+        var currenciesPlugInCfg = new PlugInConfiguration
+        {
+            TypeId = typeof(PlayerShopCurrenciesFeaturePlugIn).GUID,
+            IsActive = true,
+            CustomConfiguration = System.Text.Json.JsonSerializer.Serialize(new PlayerShopCurrenciesConfiguration
+            {
+                IsWCoinCAllowed = true,
+            }),
+        };
+
+        var prevOverride = OfflineTradePlugIn.IsOffStoreHubEnabledOverride;
+        OfflineTradePlugIn.IsOffStoreHubEnabledOverride = static () => true;
+        try
+        {
+            var mapInitializer = new MapInitializer(this._configuration, new NullLogger<MapInitializer>(), NullDropGenerator.Instance, null);
+            var plugInManager = new PlugInManager([offTradePlugInCfg, currenciesPlugInCfg], new NullLoggerFactory(), null, null);
+            await using var gameContext = new GameContext(this._configuration, this._contextProvider, mapInitializer, new NullLoggerFactory(), plugInManager, NullDropGenerator.Instance, new ConfigurationChangeMediator());
+            mapInitializer.PlugInManager = gameContext.PlugInManager;
+            mapInitializer.PathFinderPool = gameContext.PathFinderPool;
+
+            var seller = await this.LoadIntoContextAsync(gameContext, "test6").ConfigureAwait(false);
+            var buyer = await this.LoadIntoContextAsync(gameContext, "test7").ConfigureAwait(false);
+            await this.ClearStoragesAndReceiptsAsync(seller).ConfigureAwait(false);
+            await this.ClearStoragesAndReceiptsAsync(buyer).ConfigureAwait(false);
+
+            buyer.Account!.WCoinC = 10;
+            Assert.That(await buyer.SaveProgressAsync().ConfigureAwait(false), Is.True);
+
+            var jewelDef = this._configuration.Items.First(d => d.Group == JewelGroup && d.Number == JewelOfBless);
+            var item = seller.PersistenceContext.CreateNew<Item>();
+            item.Definition = jewelDef;
+            item.Durability = 1;
+            item.SetStorePrice(new ShopPrice(1, CoinType: CashShopCoinType.WCoinC));
+            Assert.That(await seller.ShopStorage!.AddItemAsync(StoreSlot, item).ConfigureAwait(false), Is.True);
+            seller.SelectedCharacter!.StoreName = "OffTrade Test";
+            seller.ShopStorage.StoreOpen = true;
+            Assert.That(await seller.SaveProgressAsync().ConfigureAwait(false), Is.True);
+
+            Assert.That(await OfflineTradePlugIn.TryStartAsync(seller).ConfigureAwait(false), Is.True);
+            Assert.That(gameContext.OfflinePlayerManager.TryGetPlayer("test6", out var offSeller), Is.True);
+
+            await offSeller!.AddObserverAsync(buyer).ConfigureAwait(false);
+            await new BuyRequestAction().BuyItemAsync(buyer, offSeller, StoreSlot).ConfigureAwait(false);
+
+            var pendingGrants = (await seller.PersistenceContext.GetPendingCashShopCoinGrantsAsync(seller.Account!.GetId()).ConfigureAwait(false))
+                .Where(g => g.Reference?.StartsWith("playerstore:", StringComparison.Ordinal) is true)
+                .ToList();
+            Assert.Multiple(() =>
+            {
+                Assert.That(buyer.Account.WCoinC, Is.EqualTo(9));
+                Assert.That(buyer.Inventory!.Items, Does.Contain(item));
+                Assert.That(pendingGrants.Sum(g => g.Amount), Is.EqualTo(0));
+            });
+            Assert.That(await this.OwnerOfAsync(item.GetId()).ConfigureAwait(false), Is.EqualTo("test7"));
+
+            await gameContext.OfflinePlayerManager.StopAsync("test6").ConfigureAwait(false);
+        }
+        finally
+        {
+            OfflineTradePlugIn.IsOffStoreHubEnabledOverride = prevOverride;
+        }
+    }
+
+    /// <summary>
     /// Verifies with PostgreSQL read-back that when <see cref="BuyRequestAction"/> exercises the atomic trade path
     /// (<see cref="IAtomicTradeContext"/>) and encounters a save failure (throws before commit, throws after commit, or
     /// refuses), the sold item and payment (Zen or Jewel) each exist exactly once in PostgreSQL and receipts match the
@@ -871,6 +954,20 @@ internal class PersonalStorePostgreSqlTests
         return player;
     }
 
+    private async Task<Player> LoadIntoContextAsync(GameContext gameContext, string login)
+    {
+        var player = new TestPlayer(gameContext);
+        player.Account = await player.PersistenceContext.GetAccountByLoginNameAsync(login).ConfigureAwait(false);
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
+        var selected = player.Account!.Characters.OrderBy(c => c.Name, StringComparer.Ordinal).First();
+        this._loadedCharacterIds[login] = selected.GetId();
+        await player.SetSelectedCharacterAsync(selected).ConfigureAwait(false);
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+        return player;
+    }
+
     private sealed class TestPlayer : Player
     {
         public TestPlayer(IGameContext gameContext)
@@ -878,7 +975,24 @@ internal class PersonalStorePostgreSqlTests
         {
         }
 
-        protected override ICustomPlugInContainer<IViewPlugIn> CreateViewPlugInContainer() => new MockViewPlugInContainer();
+        protected override ICustomPlugInContainer<IViewPlugIn> CreateViewPlugInContainer() => new WithShopCurrenciesViewPlugInContainer();
+    }
+
+    private sealed class WithShopCurrenciesViewPlugInContainer : ICustomPlugInContainer<IViewPlugIn>
+    {
+        private readonly MockViewPlugInContainer _inner = new();
+        private readonly HNMO.GameLogic.Views.PlayerShop.IShowShopCurrenciesPlugIn _shopCurrencies = Moq.Mock.Of<HNMO.GameLogic.Views.PlayerShop.IShowShopCurrenciesPlugIn>();
+
+        public TPlugIn? GetPlugIn<TPlugIn>()
+            where TPlugIn : class, IViewPlugIn
+        {
+            if (typeof(TPlugIn) == typeof(HNMO.GameLogic.Views.PlayerShop.IShowShopCurrenciesPlugIn))
+            {
+                return (TPlugIn)(object)this._shopCurrencies;
+            }
+
+            return this._inner.GetPlugIn<TPlugIn>();
+        }
     }
 
     private sealed class OneDatabaseSettingProvider : IDatabaseConnectionSettingProvider
