@@ -69,6 +69,16 @@ public static class PostgresBootstrap
             return (0, 0, false);
         }
 
+        const long repairLockKey = 0x4E3930_534C4F54L; // "N90SLOT"
+        await using (var lockCmd = new NpgsqlCommand("SELECT pg_advisory_lock(@key)", conn))
+        {
+            lockCmd.Parameters.AddWithValue("key", repairLockKey);
+            await lockCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        try
+        {
+
         var maxSlots = maximumCharactersPerAccount;
         if (maxSlots <= 0)
         {
@@ -224,6 +234,13 @@ public static class PostgresBootstrap
         }
 
         return (moved, remainingDuplicateGroups, indexCreated);
+        }
+        finally
+        {
+            await using var unlockCmd = new NpgsqlCommand("SELECT pg_advisory_unlock(@key)", conn);
+            unlockCmd.Parameters.AddWithValue("key", repairLockKey);
+            await unlockCmd.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false);
+        }
     }
 
     /// <summary>Core shared <c>hnmo</c> schema, feature state tables, and role grants.</summary>

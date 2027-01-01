@@ -171,48 +171,40 @@ else
             return;
         }
 
-        var slotGate = CharacterInitialization.GetAccountSlotLock(this.Account.GetId());
-        await slotGate.WaitAsync().ConfigureAwait(true);
+        using var slotLease = await CharacterInitialization.AcquireAccountSlotLockAsync(this.Account.GetId()).ConfigureAwait(true);
+        var persistedSlots = this.PersistenceContext is IPlayerContext slotPlayerContext
+            ? await slotPlayerContext.GetUsedCharacterSlotsAsync(this.Account.GetId(), this.Character.GetId()).ConfigureAwait(true)
+            : [];
+        var usedSlots = this.Account.Characters
+            .Where(c => !ReferenceEquals(c, this.Character))
+            .Select(c => c.CharacterSlot)
+            .Concat(persistedSlots)
+            .ToList();
+        var freshFreeSlot = CharacterInitialization.GetFreeCharacterSlot(usedSlots, this._gameConfiguration);
+        if (freshFreeSlot is null || persistedSlots.Count >= this._gameConfiguration.MaximumCharactersPerAccount)
+        {
+            this._freeSlot = null;
+            this._validationMessages.Add(nameField, string.Format(Resources.NoFreeCharacterSlot, this._gameConfiguration.MaximumCharactersPerAccount));
+            this._editContext.NotifyValidationStateChanged();
+            return;
+        }
+
+        this._freeSlot = freshFreeSlot;
+        this.Character.CharacterSlot = freshFreeSlot.Value;
+        if (!this._characterInitialized)
+        {
+            this.PersistenceContext.InitializeNewCharacter(this.Character, validCharacterClass);
+            this.InvokeCharacterCreatedPlugIns(this._gameConfiguration);
+            this._characterInitialized = true;
+        }
         try
         {
-            var persistedSlots = this.PersistenceContext is IPlayerContext slotPlayerContext
-                ? await slotPlayerContext.GetUsedCharacterSlotsAsync(this.Account.GetId(), this.Character.GetId()).ConfigureAwait(true)
-                : [];
-            var usedSlots = this.Account.Characters
-                .Where(c => !ReferenceEquals(c, this.Character))
-                .Select(c => c.CharacterSlot)
-                .Concat(persistedSlots)
-                .ToList();
-            var freshFreeSlot = CharacterInitialization.GetFreeCharacterSlot(usedSlots, this._gameConfiguration);
-            if (freshFreeSlot is null || persistedSlots.Count >= this._gameConfiguration.MaximumCharactersPerAccount)
-            {
-                this._freeSlot = null;
-                this._validationMessages.Add(nameField, string.Format(Resources.NoFreeCharacterSlot, this._gameConfiguration.MaximumCharactersPerAccount));
-                this._editContext.NotifyValidationStateChanged();
-                return;
-            }
-
-            this._freeSlot = freshFreeSlot;
-            this.Character.CharacterSlot = freshFreeSlot.Value;
-            if (!this._characterInitialized)
-            {
-                this.PersistenceContext.InitializeNewCharacter(this.Character, validCharacterClass);
-                this.InvokeCharacterCreatedPlugIns(this._gameConfiguration);
-                this._characterInitialized = true;
-            }
-            try
-            {
-                await this.OnValidSubmit.InvokeAsync().ConfigureAwait(true);
-            }
-            catch (Exception ex) when (IsCharacterSlotUniqueViolation(ex))
-            {
-                this._validationMessages.Add(nameField, string.Format(Resources.NoFreeCharacterSlot, this._gameConfiguration.MaximumCharactersPerAccount));
-                this._editContext.NotifyValidationStateChanged();
-            }
+            await this.OnValidSubmit.InvokeAsync().ConfigureAwait(true);
         }
-        finally
+        catch (Exception ex) when (IsCharacterSlotUniqueViolation(ex))
         {
-            slotGate.Release();
+            this._validationMessages.Add(nameField, string.Format(Resources.NoFreeCharacterSlot, this._gameConfiguration.MaximumCharactersPerAccount));
+            this._editContext.NotifyValidationStateChanged();
         }
     }
 

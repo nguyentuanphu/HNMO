@@ -138,8 +138,7 @@ public class CreateCharacterAction
             return null;
         }
 
-        var slotGate = CharacterInitialization.GetAccountSlotLock(account.GetId());
-        await slotGate.WaitAsync().ConfigureAwait(false);
+        using var slotLease = await CharacterInitialization.AcquireAccountSlotLockAsync(account.GetId()).ConfigureAwait(false);
         DataModel.Entities.Character? character = null;
         try
         {
@@ -195,10 +194,6 @@ public class CreateCharacterAction
             }
 
             return null;
-        }
-        finally
-        {
-            slotGate.Release();
         }
 
         player.Logger.LogDebug("Creating Character Complete.");

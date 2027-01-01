@@ -35,22 +35,19 @@ public class CharacterSlotUniquenessTests
     }
 
     /// <summary>
-    /// Per-account slot lock returns the same semaphore instance for the same account ID so
-    /// game server and admin panel serialize creation on the same account.
+    /// Per-account slot lock serializes concurrent acquires for the same account ID and prunes its entry once released.
     /// </summary>
     [Test]
-    public void GetAccountSlotLock_ReturnsSameInstancePerAccount()
+    public async ValueTask AcquireAccountSlotLockAsync_SerializesSameAccountAndReleasesCleanlyAsync()
     {
         var accountId = Guid.NewGuid();
-        var lockA = CharacterInitialization.GetAccountSlotLock(accountId);
-        var lockB = CharacterInitialization.GetAccountSlotLock(accountId);
-        var lockOther = CharacterInitialization.GetAccountSlotLock(Guid.NewGuid());
-
-        Assert.Multiple(() =>
+        using (var first = await CharacterInitialization.AcquireAccountSlotLockAsync(accountId).ConfigureAwait(false))
         {
-            Assert.That(lockA, Is.SameAs(lockB));
-            Assert.That(lockA, Is.Not.SameAs(lockOther));
-        });
+            var secondTask = CharacterInitialization.AcquireAccountSlotLockAsync(accountId).AsTask();
+            Assert.That(secondTask.IsCompleted, Is.False);
+            first.Dispose();
+            using var second = await secondTask.ConfigureAwait(false);
+        }
     }
 
     /// <summary>

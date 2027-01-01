@@ -458,6 +458,14 @@ public partial class EditAccount : EditBase
             {
                 if (pageOriginalSlots.Contains(character.CharacterSlot))
                 {
+                    var isDeletedInSameSave = before.IsSlotFromDeletedCharacter(account, character.CharacterSlot);
+                    if (isDeletedInSameSave)
+                    {
+                        throw new HostVisibleException(L(
+                            "Save the deletion first, then move another character into that slot.",
+                            "Hãy lưu việc xóa nhân vật trước, rồi mới chuyển nhân vật khác vào ô đó."));
+                    }
+
                     throw new HostVisibleException(L(
                         "Swapping character slots in one save is not supported. Move one character to a free slot first, save, then move the other.",
                         "Không thể đổi chỗ ô nhân vật trong cùng một lần lưu. Hãy chuyển một nhân vật sang ô trống trước, lưu lại, rồi mới chuyển nhân vật kia."));
@@ -503,6 +511,9 @@ public partial class EditAccount : EditBase
             => this._characterSlots.TryGetValue(character, out slot);
 
         public HashSet<byte> GetAllOriginalCharacterSlots() => [.. this._characterSlots.Values];
+
+        public bool IsSlotFromDeletedCharacter(Account currentAccount, byte slot)
+            => this._characterSlots.Any(kvp => kvp.Value == slot && !currentAccount.Characters.Contains(kvp.Key));
 
         public static AccountSnapshot Take(Account account)
         {
