@@ -18,6 +18,12 @@ public static partial class CustomModuleTextSanitizer
     /// <summary>Maximum length of an invasion announcement.</summary>
     public const int MaxAnnouncementLength = 160;
 
+    /// <summary>Default neutral hex RGB color used when a client slice receives an invalid hex color.</summary>
+    public const string DefaultNeutralColorHex = "#FFFFFF";
+
+    /// <summary>Default neutral emissive hex RGB color used when a client slice receives an invalid emissive hex color.</summary>
+    public const string DefaultEmissiveColorHex = "#000000";
+
     private static readonly string[] ForbiddenTokens =
     [
         "<script",
@@ -96,6 +102,76 @@ public static partial class CustomModuleTextSanitizer
         return CheckSafeText(text, "Announcement", "Thông báo", out errorEn, out errorVi);
     }
 
+    /// <summary>Returns <paramref name="hex"/> when it is a valid 6-digit hex RGB color; otherwise falls back to <paramref name="fallback"/>.</summary>
+    /// <param name="hex">Candidate color string.</param>
+    /// <param name="fallback">Default neutral color fallback.</param>
+    /// <returns>The validated or fallback hex RGB color.</returns>
+    public static string NormalizeColorOrDefault(string? hex, string fallback = DefaultNeutralColorHex)
+        => IsValidHexRgb(hex) ? hex!.ToUpperInvariant() : fallback;
+
+    /// <summary>Sanitizes display text for client slices: strips markup tags, newlines, control/bidi characters, and caps at <paramref name="maxRunes"/> Unicode code points.</summary>
+    /// <param name="text">Raw display text.</param>
+    /// <param name="maxRunes">Maximum Unicode scalar values (default 24).</param>
+    /// <returns>The sanitized, length-capped string.</returns>
+    public static string SanitizeForClientDisplay(string? text, int maxRunes = MaxTitleRunes)
+    {
+        if (string.IsNullOrWhiteSpace(text) || maxRunes <= 0)
+        {
+            return string.Empty;
+        }
+
+        // Strip <...> markup tags first.
+        var stripped = MarkupTagRegex().Replace(text, string.Empty);
+        var runes = new List<System.Text.Rune>(Math.Min(stripped.Length, maxRunes));
+        var prevSpace = false;
+        foreach (var rune in stripped.EnumerateRunes())
+        {
+            if (rune.Value is '<' or '>' or '\r' or '\n')
+            {
+                continue;
+            }
+
+            if (System.Text.Rune.IsControl(rune) || (rune.IsBmp && IsInvisibleOrBidi((char)rune.Value)))
+            {
+                continue;
+            }
+
+            if (System.Text.Rune.IsWhiteSpace(rune))
+            {
+                if (runes.Count == 0 || prevSpace)
+                {
+                    continue;
+                }
+
+                runes.Add(new System.Text.Rune(' '));
+                prevSpace = true;
+            }
+            else
+            {
+                runes.Add(rune);
+                prevSpace = false;
+            }
+
+            if (runes.Count >= maxRunes)
+            {
+                break;
+            }
+        }
+
+        while (runes.Count > 0 && runes[^1].Value == ' ')
+        {
+            runes.RemoveAt(runes.Count - 1);
+        }
+
+        var sb = new System.Text.StringBuilder(runes.Count * 2);
+        foreach (var rune in runes)
+        {
+            sb.Append(rune);
+        }
+
+        return sb.ToString();
+    }
+
     private static bool CheckSafeText(string text, string labelEn, string labelVi, out string errorEn, out string errorVi)
     {
         foreach (var ch in text)
@@ -140,4 +216,7 @@ public static partial class CustomModuleTextSanitizer
 
     [GeneratedRegex("^#[0-9A-Fa-f]{6}$", RegexOptions.CultureInvariant)]
     private static partial Regex HexRgbRegex();
+
+    [GeneratedRegex("<[^>]*>", RegexOptions.CultureInvariant)]
+    private static partial Regex MarkupTagRegex();
 }
