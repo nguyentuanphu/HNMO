@@ -29,6 +29,15 @@ public sealed class S6EventsOwedReward
     /// <summary>Gets or sets Zen amount.</summary>
     public uint Zen { get; set; }
 
+    /// <summary>Gets or sets coin amount granted via <see cref="Missions.MissionCoinGranter"/>.</summary>
+    public int Coins { get; set; }
+
+    /// <summary>Gets or sets coin type for <see cref="Coins"/>.</summary>
+    public DataModel.Configuration.CashShopCoinType CoinType { get; set; }
+
+    /// <summary>Gets or sets idempotent coin grant reference.</summary>
+    public string CoinReference { get; set; } = string.Empty;
+
     /// <summary>Gets or sets item group (-1 = none).</summary>
     public int ItemGroup { get; set; } = -1;
 

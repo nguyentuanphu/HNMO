@@ -1375,8 +1375,14 @@ public sealed class S6EventsPlugIn :
             return false;
         }
 
+        var coins = reward.Coins > 0 && boundTokens is null ? reward.Coins : 0;
+        if (reward.Coins > 0 && boundTokens is not null)
+        {
+            await this.SendLocalizedBlueAsync(player, "No coins are given for bound items.", "Vật phẩm đã khóa không được đổi ra xu.").ConfigureAwait(false);
+        }
+
         var exchangeRef = $"s6-ex-{(isCherryBlossom ? "cb" : "lc")}-{Guid.NewGuid():N}";
-        var hasMainGoods = reward.Zen > 0 || (reward.ItemGroup >= 0 && reward.ItemCount > 0);
+        var hasMainGoods = coins > 0 || reward.Zen > 0 || (reward.ItemGroup >= 0 && reward.ItemCount > 0);
         var mainRewardId = hasMainGoods
             ? EventRewardLedger.RewardIdFor(WaitingRewardKind, exchangeRef, loginName, charName)
             : Guid.Empty;
@@ -1389,6 +1395,9 @@ public sealed class S6EventsPlugIn :
                 ReasonEn = reward.NameEn,
                 ReasonVi = reward.NameVi,
                 Zen = reward.Zen,
+                Coins = coins,
+                CoinType = reward.CoinType,
+                CoinReference = exchangeRef,
                 ItemGroup = reward.ItemGroup,
                 ItemNumber = reward.ItemNumber,
                 ItemLevel = reward.ItemLevel,
@@ -1471,21 +1480,6 @@ public sealed class S6EventsPlugIn :
         if (AfterExchangeCommitForTests is { } afterCommit)
         {
             await afterCommit(player).ConfigureAwait(false);
-        }
-
-        var coins = reward.Coins;
-        if (coins > 0 && boundTokens is not null)
-        {
-            coins = 0;
-            await this.SendLocalizedBlueAsync(player, "No coins are given for bound items.", "Vật phẩm đã khóa không được đổi ra xu.").ConfigureAwait(false);
-        }
-
-        if (coins > 0 && !string.IsNullOrWhiteSpace(loginName))
-        {
-            await MissionCoinGranter.GrantRewardAsync(
-                player.GameContext,
-                new CoinGrant(loginName, reward.CoinType, coins, reward.NameEn, exchangeRef),
-                GrantedBy).ConfigureAwait(false);
         }
 
         if (mainOwed is not null)
@@ -1817,11 +1811,24 @@ public sealed class S6EventsPlugIn :
             WaitingRewardKind,
             async payload => System.Text.Json.JsonSerializer.Deserialize<S6EventsOwedReward>(payload) is { } reward
                 && await S6EventsEngine.TryDeliverGoodsAsync(player, reward).ConfigureAwait(false)).ConfigureAwait(false);
-        if (announce)
+        foreach (var (_, payload) in delivered)
         {
-            foreach (var (_, payload) in delivered)
+            if (System.Text.Json.JsonSerializer.Deserialize<S6EventsOwedReward>(payload) is { } reward)
             {
-                if (System.Text.Json.JsonSerializer.Deserialize<S6EventsOwedReward>(payload) is { } reward)
+                if (reward.Coins > 0 && !string.IsNullOrWhiteSpace(reward.LoginName))
+                {
+                    await MissionCoinGranter.GrantRewardAsync(
+                        player.GameContext,
+                        new CoinGrant(
+                            reward.LoginName,
+                            reward.CoinType,
+                            reward.Coins,
+                            reward.ReasonEn,
+                            string.IsNullOrWhiteSpace(reward.CoinReference) ? reward.RewardId : reward.CoinReference),
+                        GrantedBy).ConfigureAwait(false);
+                }
+
+                if (announce)
                 {
                     await this.SendLocalizedBlueAsync(player, $"Delivered queued event reward: {reward.ReasonEn}.", $"Đã phát phần thưởng sự kiện còn nợ: {reward.ReasonVi}.").ConfigureAwait(false);
                 }

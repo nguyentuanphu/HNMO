@@ -1456,7 +1456,7 @@ public sealed class EventExtraPrizePart2Tests
                 new S6ExchangeTier
                 {
                     RequiredCount = 10,
-                    Rewards = [new S6ExchangeRewardEntry { Weight = 100, NameEn = "5k Zen", NameVi = "5k Zen", Zen = 5_000 }],
+                    Rewards = [new S6ExchangeRewardEntry { Weight = 100, NameEn = "5k Zen + 25 WCoinC", NameVi = "5k Zen + 25 WCoinC", Zen = 5_000, Coins = 25, CoinType = CashShopCoinType.WCoinC }],
                 },
             ],
             FileName = Path.Combine(Path.GetTempPath(), $"hnmo-ep2-stop-{Guid.NewGuid():N}.json"),
