@@ -56,7 +56,7 @@ async function joined(name: string): Promise<string> {
 }
 
 /** The sheet. A length is a pixel of the season's own layout; the pictures' files are scaled to powers of two, so cuts are in percent. */
-function sheet(at: (name: string) => string): string {
+export function sheet(at: (name: string) => string): string {
   const W = `.${LOOK_CLASS}`, P = `${W} .hnmo-panel`;
   const button = (name: string) => `border-image: ${at(name)} 0 23% fill / 0 16px stretch;`;
   const tab = (name: string) => `border-image: ${at(name)} 0 11% fill / 0 12px stretch;`;
