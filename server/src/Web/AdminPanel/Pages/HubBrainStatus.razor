@@ -238,8 +238,8 @@
                                         {
                                             <tr>
                                                 <td>@L(row.LabelEn, row.LabelVi)</td>
-                                                <td>@row.OldValue</td>
-                                                <td><strong>@row.NewValue</strong></td>
+                                                <td>@L(row.OldValue, row.OldValueVi ?? row.OldValue)</td>
+                                                <td><strong>@L(row.NewValue, row.NewValueVi ?? row.NewValue)</strong></td>
                                             </tr>
                                         }
                                     </tbody>
@@ -299,6 +299,7 @@
                             <button type="button"
                                     class="btn btn-outline-success"
                                     id="hub-brain-template-save-btn"
+                                    title="@L("Save current rates, drops, and event times as a named template", "Lưu tỷ lệ, rớt đồ và giờ sự kiện hiện tại thành mẫu")"
                                     @onclick="this.SaveCurrentTemplateAsync">
                                 @L("Save template", "Lưu mẫu")
                             </button>
@@ -317,12 +318,14 @@
                                             <button type="button"
                                                     class="btn btn-outline-primary btn-sm"
                                                     id="@($"hub-brain-template-apply-{tpl.Slug}")"
+                                                    title="@L("Preview and apply this saved template", "Xem trước và áp dụng mẫu đã lưu này")"
                                                     @onclick="() => this.ApplyPresetAsync(tpl)">
                                                 @L("Apply", "Áp dụng")
                                             </button>
                                             <button type="button"
                                                     class="btn btn-outline-danger btn-sm"
                                                     id="@($"hub-brain-template-delete-{tpl.Slug}")"
+                                                    title="@L("Delete this saved template", "Xóa mẫu đã lưu này")"
                                                     @onclick="() => this.DeleteCustomTemplate(tpl.Slug)">
                                                 @L("Delete", "Xóa")
                                             </button>
@@ -394,7 +397,17 @@
         if (rollbackDir is not null)
         {
             this._presetRollback = HubBrainSyncClient.LoadRollbackSnapshot(rollbackDir, realm);
-            this._customTemplates = HubBrainSyncClient.LoadCustomTemplates(rollbackDir, realm);
+            try
+            {
+                this._customTemplates = HubBrainSyncClient.LoadCustomTemplates(rollbackDir, realm);
+            }
+            catch (InvalidDataException)
+            {
+                this._customTemplates = [];
+                this._presetStatusMessage = L(
+                    "Saved templates file is damaged and was left untouched.",
+                    "Tệp mẫu đã lưu bị hỏng và được giữ nguyên để không bị ghi đè.");
+            }
         }
 
         var syncClient = this.ServiceProvider.GetService<HubBrainSyncClient>();
@@ -443,12 +456,21 @@
             return;
         }
 
-        var template = HubBrainSyncClient.CaptureCurrentSettingsAsTemplate(config, this._newTemplateName, realm);
-        this._customTemplates = HubBrainSyncClient.SaveCustomTemplate(dir, template);
-        this._newTemplateName = string.Empty;
-        this._presetStatusMessage = L(
-            $"Saved template \"{template.TitleEn}\".",
-            $"Đã lưu mẫu \"{template.TitleVi}\".");
+        try
+        {
+            var template = HubBrainSyncClient.CaptureCurrentSettingsAsTemplate(config, this._newTemplateName, realm);
+            this._customTemplates = HubBrainSyncClient.SaveCustomTemplate(dir, template);
+            this._newTemplateName = string.Empty;
+            this._presetStatusMessage = L(
+                $"Saved template \"{template.TitleEn}\".",
+                $"Đã lưu mẫu \"{template.TitleVi}\".");
+        }
+        catch (InvalidDataException)
+        {
+            this._presetStatusMessage = L(
+                "Could not save: the existing templates file is damaged and was left untouched.",
+                "Không thể lưu: tệp mẫu hiện có bị hỏng và được giữ nguyên.");
+        }
     }
 
     private void DeleteCustomTemplate(string slug)
@@ -460,8 +482,17 @@
             return;
         }
 
-        this._customTemplates = HubBrainSyncClient.DeleteCustomTemplate(dir, realm, slug);
-        this._presetStatusMessage = L("Template deleted.", "Đã xóa mẫu.");
+        try
+        {
+            this._customTemplates = HubBrainSyncClient.DeleteCustomTemplate(dir, realm, slug);
+            this._presetStatusMessage = L("Template deleted.", "Đã xóa mẫu.");
+        }
+        catch (InvalidDataException)
+        {
+            this._presetStatusMessage = L(
+                "Could not delete: the existing templates file is damaged and was left untouched.",
+                "Không thể xóa: tệp mẫu hiện có bị hỏng và được giữ nguyên.");
+        }
     }
 
     private async Task ApplyPresetAsync(HubBrainSyncClient.HubPresetEntry preset)

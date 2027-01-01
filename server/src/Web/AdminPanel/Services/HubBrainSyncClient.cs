@@ -137,7 +137,14 @@ public sealed partial class HubBrainSyncClient
         IReadOnlyList<HubPresetEventTimeEntry>? EventTimes = null);
 
     /// <summary>Single setting diff shown before applying a preset.</summary>
-    public sealed record HubPresetDiffRow(string Key, string LabelEn, string LabelVi, string OldValue, string NewValue);
+    public sealed record HubPresetDiffRow(
+        string Key,
+        string LabelEn,
+        string LabelVi,
+        string OldValue,
+        string NewValue,
+        string? OldValueVi = null,
+        string? NewValueVi = null);
 
     /// <summary>Result of validating and applying a Hub preset.</summary>
     public sealed record HubPresetApplyResult(
@@ -545,12 +552,14 @@ public sealed partial class HubBrainSyncClient
                     continue;
                 }
 
-                var oldText = FormatEventTime(def.IsActive, (int)def.EnterDuration.TotalSeconds, (int)def.GameDuration.TotalSeconds, (int)def.ExitDuration.TotalSeconds);
-                var newText = FormatEventTime(et.IsActive, et.EnterDurationSeconds, et.GameDurationSeconds, et.ExitDurationSeconds);
-                if (!string.Equals(oldText, newText, StringComparison.Ordinal))
+                var oldEn = FormatEventTime(def.IsActive, (int)def.EnterDuration.TotalSeconds, (int)def.GameDuration.TotalSeconds, (int)def.ExitDuration.TotalSeconds);
+                var newEn = FormatEventTime(et.IsActive, et.EnterDurationSeconds, et.GameDurationSeconds, et.ExitDurationSeconds);
+                if (!string.Equals(oldEn, newEn, StringComparison.Ordinal))
                 {
+                    var oldVi = FormatEventTimeVi(def.IsActive, (int)def.EnterDuration.TotalSeconds, (int)def.GameDuration.TotalSeconds, (int)def.ExitDuration.TotalSeconds);
+                    var newVi = FormatEventTimeVi(et.IsActive, et.EnterDurationSeconds, et.GameDurationSeconds, et.ExitDurationSeconds);
                     var key = $"event.{et.Type}.{et.GameLevel}";
-                    rows.Add(new(key, $"Event {et.Type} Lv.{et.GameLevel}", $"Sự kiện {et.Type} cấp {et.GameLevel}", oldText, newText));
+                    rows.Add(new(key, $"Event {et.Type} Lv.{et.GameLevel}", $"Sự kiện {GetEventTypeDisplayNameVi(et.Type)} cấp {et.GameLevel}", oldEn, newEn, oldVi, newVi));
                 }
             }
         }
@@ -560,6 +569,23 @@ public sealed partial class HubBrainSyncClient
 
     private static string FormatEventTime(bool isActive, int enterSec, int gameSec, int exitSec)
         => $"{(isActive ? "on" : "off")} (enter {enterSec}s / play {gameSec}s / exit {exitSec}s)";
+
+    private static string FormatEventTimeVi(bool isActive, int enterSec, int gameSec, int exitSec)
+        => $"{(isActive ? "bật" : "tắt")} (vào {enterSec}s / chơi {gameSec}s / thoát {exitSec}s)";
+
+    private static string GetEventTypeDisplayNameVi(string type) => type switch
+    {
+        "BloodCastle" => "Lâu Đài Máu",
+        "DevilSquare" => "Quảng Trường Quỷ",
+        "ChaosCastle" => "Lâu Đài Hỗn Loạn",
+        "IllusionTemple" => "Đền Ảo Ảnh",
+        "WhiteWizard" => "Phù Thủy Trắng",
+        "GoldenInvasion" => "Quái Vàng",
+        "RedDragon" => "Rồng Đỏ",
+        "Kanturu" => "Kanturu",
+        "Crywolf" => "Pháo Đài Sói",
+        _ => type,
+    };
 
     /// <summary>Validates season, keys, and strict bounds before mutating <paramref name="config"/>; refuses the whole preset on any violation.</summary>
     public static HubPresetApplyResult ValidateAndApplyPresetToConfiguration(
@@ -804,35 +830,69 @@ public sealed partial class HubBrainSyncClient
             Realm = next.Realm,
             TitleEn = next.TitleEn,
             TitleVi = next.TitleVi,
-            ExperienceRateOld = existing.ExperienceRateApplied is { } prevExpApp && next.ExperienceRateOld is { } nextExpOld && Math.Abs(prevExpApp - nextExpOld) >= 0.0001f
-                ? nextExpOld
-                : existing.ExperienceRateOld ?? next.ExperienceRateOld,
+            ExperienceRateOld = PickMergedOld(existing.ExperienceRateApplied, existing.ExperienceRateOld, next.ExperienceRateOld, (a, b) => Math.Abs(a - b) < 0.0001f),
             ExperienceRateApplied = next.ExperienceRateApplied ?? existing.ExperienceRateApplied,
-            MasterExperienceRateOld = existing.MasterExperienceRateOld ?? next.MasterExperienceRateOld,
+            MasterExperienceRateOld = PickMergedOld(existing.MasterExperienceRateApplied, existing.MasterExperienceRateOld, next.MasterExperienceRateOld, (a, b) => Math.Abs(a - b) < 0.0001f),
             MasterExperienceRateApplied = next.MasterExperienceRateApplied ?? existing.MasterExperienceRateApplied,
-            MaximumLevelOld = existing.MaximumLevelOld ?? next.MaximumLevelOld,
+            MaximumLevelOld = PickMergedOld(existing.MaximumLevelApplied, existing.MaximumLevelOld, next.MaximumLevelOld, (a, b) => a == b),
             MaximumLevelApplied = next.MaximumLevelApplied ?? existing.MaximumLevelApplied,
-            MaximumMasterLevelOld = existing.MaximumMasterLevelOld ?? next.MaximumMasterLevelOld,
+            MaximumMasterLevelOld = PickMergedOld(existing.MaximumMasterLevelApplied, existing.MaximumMasterLevelOld, next.MaximumMasterLevelOld, (a, b) => a == b),
             MaximumMasterLevelApplied = next.MaximumMasterLevelApplied ?? existing.MaximumMasterLevelApplied,
-            ExcellentItemDropLevelDeltaOld = existing.ExcellentItemDropLevelDeltaOld ?? next.ExcellentItemDropLevelDeltaOld,
+            ExcellentItemDropLevelDeltaOld = PickMergedOld(existing.ExcellentItemDropLevelDeltaApplied, existing.ExcellentItemDropLevelDeltaOld, next.ExcellentItemDropLevelDeltaOld, (a, b) => a == b),
             ExcellentItemDropLevelDeltaApplied = next.ExcellentItemDropLevelDeltaApplied ?? existing.ExcellentItemDropLevelDeltaApplied,
-            ExcellentDropLevelBonusOld = existing.ExcellentDropLevelBonusOld ?? next.ExcellentDropLevelBonusOld,
+            ExcellentDropLevelBonusOld = PickMergedOld(existing.ExcellentDropLevelBonusApplied, existing.ExcellentDropLevelBonusOld, next.ExcellentDropLevelBonusOld, (a, b) => a == b),
             ExcellentDropLevelBonusApplied = next.ExcellentDropLevelBonusApplied ?? existing.ExcellentDropLevelBonusApplied,
-            AncientDropLevelBonusOld = existing.AncientDropLevelBonusOld ?? next.AncientDropLevelBonusOld,
+            AncientDropLevelBonusOld = PickMergedOld(existing.AncientDropLevelBonusApplied, existing.AncientDropLevelBonusOld, next.AncientDropLevelBonusOld, (a, b) => a == b),
             AncientDropLevelBonusApplied = next.AncientDropLevelBonusApplied ?? existing.AncientDropLevelBonusApplied,
-            ShouldDropMoneyOld = existing.ShouldDropMoneyOld ?? next.ShouldDropMoneyOld,
+            ShouldDropMoneyOld = PickMergedOld(existing.ShouldDropMoneyApplied, existing.ShouldDropMoneyOld, next.ShouldDropMoneyOld, (a, b) => a == b),
             ShouldDropMoneyApplied = next.ShouldDropMoneyApplied ?? existing.ShouldDropMoneyApplied,
-            ItemDropDurationOld = existing.ItemDropDurationOld ?? next.ItemDropDurationOld,
+            ItemDropDurationOld = PickMergedOld(existing.ItemDropDurationApplied, existing.ItemDropDurationOld, next.ItemDropDurationOld, (a, b) => a == b),
             ItemDropDurationApplied = next.ItemDropDurationApplied ?? existing.ItemDropDurationApplied,
-            MoneyDropDurationOld = existing.MoneyDropDurationOld ?? next.MoneyDropDurationOld,
+            MoneyDropDurationOld = PickMergedOld(existing.MoneyDropDurationApplied, existing.MoneyDropDurationOld, next.MoneyDropDurationOld, (a, b) => a == b),
             MoneyDropDurationApplied = next.MoneyDropDurationApplied ?? existing.MoneyDropDurationApplied,
-            MaximumItemOptionLevelDropOld = existing.MaximumItemOptionLevelDropOld ?? next.MaximumItemOptionLevelDropOld,
+            MaximumItemOptionLevelDropOld = PickMergedOld(existing.MaximumItemOptionLevelDropApplied, existing.MaximumItemOptionLevelDropOld, next.MaximumItemOptionLevelDropOld, (a, b) => a == b),
             MaximumItemOptionLevelDropApplied = next.MaximumItemOptionLevelDropApplied ?? existing.MaximumItemOptionLevelDropApplied,
-            EventTimesOld = existing.EventTimesOld ?? next.EventTimesOld,
+            EventTimesOld = MergeEventTimeOld(existing.EventTimesApplied, existing.EventTimesOld, next.EventTimesOld),
             EventTimesApplied = next.EventTimesApplied ?? existing.EventTimesApplied,
         };
     }
 
+    private static T? PickMergedOld<T>(T? prevApplied, T? prevOld, T? nextOld, Func<T, T, bool> equals)
+        where T : struct
+    {
+        if (prevApplied is { } pa && nextOld is { } no && !equals(pa, no))
+        {
+            return no;
+        }
+
+        return prevOld ?? nextOld;
+    }
+
+    private static List<HubPresetEventTimeEntry>? MergeEventTimeOld(
+        List<HubPresetEventTimeEntry>? prevApplied,
+        List<HubPresetEventTimeEntry>? prevOld,
+        List<HubPresetEventTimeEntry>? nextOld)
+    {
+        if (nextOld is null || nextOld.Count == 0)
+        {
+            return prevOld;
+        }
+
+        if (prevOld is null || prevApplied is null)
+        {
+            return nextOld;
+        }
+
+        var merged = new List<HubPresetEventTimeEntry>(nextOld.Count);
+        foreach (var no in nextOld)
+        {
+            var pa = prevApplied.FirstOrDefault(e => string.Equals(e.Type, no.Type, StringComparison.OrdinalIgnoreCase) && e.GameLevel == no.GameLevel);
+            var po = prevOld.FirstOrDefault(e => string.Equals(e.Type, no.Type, StringComparison.OrdinalIgnoreCase) && e.GameLevel == no.GameLevel);
+            merged.Add(pa is not null && pa == no && po is not null ? po : no);
+        }
+
+        return merged;
+    }
     /// <summary>
     /// Restores untouched fields from <paramref name="snapshot"/> without silently overwriting
     /// any setting that the host modified manually after applying the preset.
@@ -1119,15 +1179,17 @@ public sealed partial class HubBrainSyncClient
             return [];
         }
 
+        List<HubPresetEntry>? list;
         try
         {
-            var list = JsonSerializer.Deserialize<List<HubPresetEntry>>(File.ReadAllText(path));
-            return list is null ? [] : list;
+            list = JsonSerializer.Deserialize<List<HubPresetEntry>>(File.ReadAllText(path));
         }
-        catch
+        catch (JsonException ex)
         {
-            return [];
+            throw new InvalidDataException($"Saved templates file is damaged and will not be overwritten: {Path.GetFileName(path)}", ex);
         }
+
+        return list ?? throw new InvalidDataException($"Saved templates file is damaged and will not be overwritten: {Path.GetFileName(path)}");
     }
 
     public static IReadOnlyList<HubPresetEntry> SaveCustomTemplate(string directoryPath, HubPresetEntry template)
@@ -1145,7 +1207,9 @@ public sealed partial class HubBrainSyncClient
         }
 
         var path = GetCustomTemplatesFilePath(directoryPath, normalizedRealm);
-        File.WriteAllText(path, JsonSerializer.Serialize(list));
+        var tmpPath = $"{path}.tmp";
+        File.WriteAllText(tmpPath, JsonSerializer.Serialize(list));
+        File.Move(tmpPath, path, overwrite: true);
         return list;
     }
 
@@ -1157,7 +1221,9 @@ public sealed partial class HubBrainSyncClient
             .ToList();
         var path = GetCustomTemplatesFilePath(directoryPath, normalizedRealm);
         Directory.CreateDirectory(directoryPath);
-        File.WriteAllText(path, JsonSerializer.Serialize(list));
+        var tmpPath = $"{path}.tmp";
+        File.WriteAllText(tmpPath, JsonSerializer.Serialize(list));
+        File.Move(tmpPath, path, overwrite: true);
         return list;
     }
 

@@ -897,7 +897,10 @@ public sealed class HubBrainSyncAndRedactTests
             var diffs = HubBrainSyncClient.PreviewPresetDiff(config, reloaded[0]);
             Assert.That(diffs.Any(d => d.Key == "rates.exp_multiplier" && d.OldValue == "1" && d.NewValue == "5"), Is.True);
             Assert.That(diffs.Any(d => d.Key == "drops.should_drop_money" && d.OldValue == "False" && d.NewValue == "True"), Is.True);
-            Assert.That(diffs.Any(d => d.Key == "event.BloodCastle.1"), Is.True);
+            var eventDiff = diffs.First(d => d.Key == "event.BloodCastle.1");
+            Assert.That(eventDiff.LabelVi, Does.Contain("Lâu Đài Máu"));
+            Assert.That(eventDiff.OldValueVi, Does.Contain("tắt"));
+            Assert.That(eventDiff.NewValueVi, Does.Contain("bật"));
 
             var applied = HubBrainSyncClient.ValidateAndApplyPresetToConfiguration(config, reloaded[0], "s6");
             Assert.That(applied.Applied, Is.True);
@@ -913,9 +916,32 @@ public sealed class HubBrainSyncAndRedactTests
             Assert.That(bloodCastle.IsActive, Is.False);
             Assert.That(bloodCastle.GameDuration, Is.EqualTo(TimeSpan.FromSeconds(600)));
 
+            // MergeRollbackSnapshots must preserve manual edits on non-EXP fields too.
+            var merged = HubBrainSyncClient.MergeRollbackSnapshots(
+                new HubBrainSyncClient.HubPresetRollbackSnapshot
+                {
+                    Realm = "s6.3",
+                    MaximumLevelOld = 350,
+                    MaximumLevelApplied = 380,
+                },
+                new HubBrainSyncClient.HubPresetRollbackSnapshot
+                {
+                    Realm = "s6.3",
+                    MaximumLevelOld = 390,
+                    MaximumLevelApplied = 400,
+                });
+            Assert.That(merged.MaximumLevelOld, Is.EqualTo((short)390));
+
             var afterDelete = HubBrainSyncClient.DeleteCustomTemplate(tempDir, "s6", "weekend-x2");
             Assert.That(afterDelete, Is.Empty);
             Assert.That(HubBrainSyncClient.LoadCustomTemplates(tempDir, "s6"), Is.Empty);
+
+            // Damaged file must throw and MUST NOT be overwritten.
+            var filePath = HubBrainSyncClient.GetCustomTemplatesFilePath(tempDir, "s6");
+            System.IO.File.WriteAllText(filePath, "{corrupt-json");
+            Assert.Throws<System.IO.InvalidDataException>(() => HubBrainSyncClient.LoadCustomTemplates(tempDir, "s6"));
+            Assert.Throws<System.IO.InvalidDataException>(() => HubBrainSyncClient.SaveCustomTemplate(tempDir, captured));
+            Assert.That(System.IO.File.ReadAllText(filePath), Is.EqualTo("{corrupt-json"));
         }
         finally
         {
