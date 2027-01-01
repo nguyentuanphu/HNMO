@@ -366,7 +366,7 @@
 	margin-top: 4dp;
 	padding: 4dp 0;
 	overflow-y: auto;
-	z-index: 20;
+	z-index: 40;
 	pointer-events: auto;
 	background-color: rgb(16, 19, 24);
 	border: 1dp rgba(255, 255, 255, 60);

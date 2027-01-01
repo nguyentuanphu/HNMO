@@ -73,23 +73,31 @@ public sealed class Row108ContestsAndReviewsSenderTests
     {
         using var handler = new CapturingHandler();
         using var http = new HttpClient(handler);
+        var previousHubEnv = Environment.GetEnvironmentVariable("HNMO_HUB_URL");
+        Environment.SetEnvironmentVariable("HNMO_HUB_URL", string.Empty);
+        try
+        {
+            var res = await DeveloperHub.SubmitContestStandingAsync(
+                contestId: "weekly-boss",
+                serverCode: "hnmo-s6",
+                serverName: "HNMO S6",
+                season: "s6",
+                score: 120,
+                label: "Boss Kills",
+                hubBaseUrl: "https://hub.example.test",
+                client: http,
+                accountToken: "test-token",
+                enabled: true,
+                machine: "0011223344556677",
+                labelVi: "Hạ Boss",
+                badgeId: "top1").ConfigureAwait(false);
 
-        var res = await DeveloperHub.SubmitContestStandingAsync(
-            contestId: "weekly-boss",
-            serverCode: "hnmo-s6",
-            serverName: "HNMO S6",
-            season: "s6",
-            score: 120,
-            label: "Boss Kills",
-            hubBaseUrl: "https://hub.example.test",
-            client: http,
-            accountToken: "test-token",
-            enabled: true,
-            machine: "0011223344556677",
-            labelVi: "Hạ Boss",
-            badgeId: "top1").ConfigureAwait(false);
-
-        Assert.That(res.Ok, Is.True);
+            Assert.That(res.Ok, Is.True);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HNMO_HUB_URL", previousHubEnv);
+        }
         Assert.That(handler.Calls, Has.Count.EqualTo(1));
         Assert.That(handler.Calls[0].Uri?.AbsolutePath, Is.EqualTo("/api/contests/submit"));
 

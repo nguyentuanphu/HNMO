@@ -486,4 +486,179 @@ public sealed class FunModeConnectTests
             HNMO.GameLogic.PlayerActions.Items.BaseItemCraftingHandler.LuckyMixContextOverride.Value = null;
         }
     }
+
+    /// <summary>SellItemToNpcAction refuses [Fun/Clone] items across all 4 realms (no real Zen gained).</summary>
+    [TestCase("s6")]
+    [TestCase("s9")]
+    [TestCase("arena")]
+    [TestCase("classic")]
+    public async Task FunClone_SellToNpc_IsBlockedAsync(string realm)
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        ((GameContext)player.GameContext).Configuration.MaximumInventoryMoney = 2_000_000_000;
+        var npc = new HNMO.DataModel.Configuration.MonsterDefinition
+        {
+            Number = 250,
+            Designation = "Shopkeeper",
+            MerchantStore = new BasicModel.ItemStorage(),
+        };
+        player.OpenedNpc = new HNMO.GameLogic.NPC.NonPlayerCharacter(
+            new BasicModel.MonsterSpawnArea { GameMap = player.CurrentMap!.Definition, MonsterDefinition = npc, Quantity = 1 },
+            npc,
+            player.CurrentMap);
+
+        var clone = new BasicModel.Item
+        {
+            Serial = Guid.NewGuid(),
+            Definition = new BasicModel.ItemDefinition
+            {
+                Group = 0,
+                Number = 0,
+                Width = 1,
+                Height = 2,
+                Name = "Clone Kris",
+                IsSellableToNpc = true,
+                IsDroppable = true,
+                IsTradable = true,
+                IsStorable = true,
+                Durability = 10,
+            },
+            Durability = 10,
+            ItemSlot = 12,
+        };
+        FunCloneTag.Register(clone.Serial!.Value, bindToAccount: false, "GmDup", "gm1", realm, DateTimeOffset.UtcNow);
+        await player.Inventory!.AddItemAsync(12, clone).ConfigureAwait(false);
+        var moneyBefore = player.Money;
+
+        var sellAction = new HNMO.GameLogic.PlayerActions.Items.SellItemToNpcAction();
+        var sold = await sellAction.SellItemAsync(player, 12).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(sold, Is.False);
+            Assert.That(player.Inventory.GetItem(12), Is.SameAs(clone));
+            Assert.That(player.Money, Is.EqualTo(moneyBefore));
+        });
+    }
+
+    /// <summary>MoveItemAction blocks [Fun/Clone] items from entering ChaosMachine and every non-inventory storage.</summary>
+    [TestCase("s6", Storages.ChaosMachine)]
+    [TestCase("s9", Storages.ChaosMachine)]
+    [TestCase("arena", Storages.ChaosMachine)]
+    [TestCase("classic", Storages.ChaosMachine)]
+    [TestCase("s6", Storages.Refinery)]
+    [TestCase("s6", Storages.PetTrainer)]
+    [TestCase("s6", Storages.Smelting)]
+    [TestCase("s6", Storages.ChaosCardMaster)]
+    [TestCase("s6", Storages.SeedCrafting)]
+    public async Task FunClone_MoveToNonInventoryStorage_IsBlockedAsync(string realm, Storages targetStorage)
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var clone = new BasicModel.Item
+        {
+            Serial = Guid.NewGuid(),
+            Definition = new BasicModel.ItemDefinition
+            {
+                Group = 12,
+                Number = 15,
+                Width = 1,
+                Height = 1,
+                Name = "Clone Jewel",
+                IsTradable = true,
+                IsStorable = true,
+                IsPersonalStoreSellable = true,
+                Durability = 1,
+            },
+            Durability = 1,
+            ItemSlot = 12,
+        };
+        FunCloneTag.Register(clone.Serial!.Value, bindToAccount: false, "GmDup", "gm1", realm, DateTimeOffset.UtcNow);
+        await player.Inventory!.AddItemAsync(12, clone).ConfigureAwait(false);
+
+        var moveAction = new HNMO.GameLogic.PlayerActions.Items.MoveItemAction();
+        await moveAction.MoveItemAsync(player, 12, Storages.Inventory, 0, targetStorage).ConfigureAwait(false);
+
+        Assert.That(player.Inventory.GetItem(12), Is.SameAs(clone), $"{targetStorage} must refuse [Fun/Clone] in {realm}");
+    }
+
+    /// <summary>DropItemAction blocks [Fun/Clone] openable boxes from dropping ground loot.</summary>
+    [TestCase("s6")]
+    [TestCase("s9")]
+    [TestCase("arena")]
+    [TestCase("classic")]
+    public async Task FunClone_DropOpenableBox_IsBlockedAsync(string realm)
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var boxDef = new BasicModel.ItemDefinition
+        {
+            Group = 14,
+            Number = 11,
+            Width = 1,
+            Height = 1,
+            Name = "Box of Kundun",
+            IsDroppable = true,
+            Durability = 1,
+        };
+        boxDef.DropItems.Add(new BasicModel.ItemDropItemGroup
+        {
+            SourceItemLevel = 1,
+            Chance = 1.0,
+        });
+        var cloneBox = new BasicModel.Item
+        {
+            Serial = Guid.NewGuid(),
+            Definition = boxDef,
+            Level = 1,
+            Durability = 1,
+            ItemSlot = 12,
+        };
+        FunCloneTag.Register(cloneBox.Serial!.Value, bindToAccount: false, "GmDup", "gm1", realm, DateTimeOffset.UtcNow);
+        await player.Inventory!.AddItemAsync(12, cloneBox).ConfigureAwait(false);
+
+        var dropAction = new HNMO.GameLogic.PlayerActions.Items.DropItemAction();
+        await dropAction.DropItemAsync(player, 12, player.Position).ConfigureAwait(false);
+
+        Assert.That(player.Inventory.GetItem(12), Is.SameAs(cloneBox), $"DropItemAction must refuse [Fun/Clone] openable box in {realm}");
+    }
+
+    /// <summary>Two concurrent /dup calls at cap-1 allow strictly one and ReleaseGmDupCount refunds failed saves.</summary>
+    [Test]
+    public async Task FunDup_ConcurrentAtCapMinusOne_AllowsOnlyOne_AndReleaseRefundsAsync()
+    {
+        var now = new DateTimeOffset(2026, 12, 31, 10, 0, 0, TimeSpan.Zero);
+        var policy = new EffectiveFeaturePolicyState(
+            FeaturePolicyStatus.Valid,
+            IsVerified: true,
+            EnforceFeatureGates: false,
+            GlobalDisable: [],
+            EnabledFeatures: [FunLuckyModeService.HubSwitchKey],
+            DisabledFeatures: [],
+            Revision: 1,
+            IssuedAt: now.AddMinutes(-5),
+            ExpiresAt: now.AddDays(1),
+            Message: "ok");
+        var cfg = new FunLuckyModeConfig { Enabled = true, GmCloneCommandEnabled = true, MaxDailyGmClones = 1 };
+        var svc = new FunLuckyModeService(dailyCapFilePath: this._dailyCapPath, utcNow: () => now);
+        var source = new BasicModel.Item
+        {
+            Definition = new BasicModel.ItemDefinition { Group = 0, Number = 0, Width = 1, Height = 2, Name = "Kris", Durability = 10 },
+            Durability = 10,
+        };
+
+        var tasks = Enumerable.Range(0, 2)
+            .Select(_ => Task.Run(() => svc.TryGmDup("s6", policy, cfg, true, "gm-race", source, 1, reserveCap: true)))
+            .ToArray();
+        var results = await Task.WhenAll(tasks).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(results.Count(r => r.Succeeded), Is.EqualTo(1));
+            Assert.That(results.Count(r => r.ReasonCode == "daily_cap_exceeded"), Is.EqualTo(1));
+        });
+
+        // Refund the reserved slot when save fails -> next call can succeed again.
+        svc.ReleaseGmDupCount("gm-race", 1);
+        var retry = svc.TryGmDup("s6", policy, cfg, true, "gm-race", source, 1, reserveCap: true);
+        Assert.That(retry.Succeeded, Is.True);
+    }
 }

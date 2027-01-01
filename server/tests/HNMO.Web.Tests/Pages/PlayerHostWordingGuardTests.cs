@@ -88,7 +88,6 @@ public sealed partial class PlayerHostWordingGuardTests
         "encrypted-restore-missing-realms",
         "hn-pill-realms",
         "hn-realm-chips",
-        "Explore the realm", // WebsiteBannerPreview.razor: mirrors client/web/src/website.ts ("Khám phá vương quốc" / PlayerTextsTests)
     };
 
     private static readonly string[] TechnicalTokenPrefixes =

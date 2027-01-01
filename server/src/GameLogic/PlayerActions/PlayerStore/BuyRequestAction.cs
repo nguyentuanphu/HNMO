@@ -114,10 +114,21 @@ public class BuyRequestAction
             return;
         }
 
-        using var botPurchase = Bots.BotStore.BeginPurchase(requestedPlayer, player);
+        using var botPurchase = Bots.BotStore.BeginPurchase(requestedPlayer, player, item: item);
         if (botPurchase is { IsAllowed: false })
         {
-            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.StoreSellsNoMoreToday), botPurchase.MaximumPerDay).ConfigureAwait(false);
+            if (botPurchase.IsSeasonSoldOut)
+            {
+                var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+                await player.InvokeViewPlugInAsync<IShowMessagePlugIn>(p => p.ShowMessageAsync(
+                    isVi ? "Hôm nay đã bán hết rồi." : "Sold out for today.",
+                    MessageType.BlueNormal)).ConfigureAwait(false);
+            }
+            else
+            {
+                await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.StoreSellsNoMoreToday), botPurchase.MaximumPerDay).ConfigureAwait(false);
+            }
+
             await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.ItemBlock, null)).ConfigureAwait(false);
             return;
         }
@@ -272,6 +283,8 @@ public class BuyRequestAction
                             {
                                 if (saveOutcome == SaleSaveOutcome.FailedUncertainDisconnected || price.Kind == ShopPriceKind.AccountCoin)
                                 {
+                                    botPurchase?.KeepConsumed();
+
                                     // Keep PendingPlayerStoreSale persisted and locked (for AccountCoin) and avoid UndoSaleAsync when
                                     // commit outcome is uncertain; disconnect both sessions without saving so stale state cannot overwrite DB.
                                     if (price.Kind == ShopPriceKind.AccountCoin)

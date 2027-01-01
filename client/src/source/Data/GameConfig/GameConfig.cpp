@@ -137,6 +137,7 @@ void GameConfig::Load()
     m_enableAnimationTaskPool =
         ReadBool(CfgSectionUI, CfgKeyEnableAnimationTaskPool, CfgDefaultEnableAnimationTaskPool);
     m_showPing = ReadBool(CfgSectionUI, CfgKeyShowPing, CfgDefaultShowPing);
+    m_mapWeather = ReadBool(CfgSectionRender, CfgKeyMapWeather, CfgDefaultMapWeather);
 
     m_zoom = ReadInt(CfgSectionCamera, CfgKeyZoom, CfgDefaultZoom);
     m_sortParticleDraws = ReadBool(CfgSectionRender, CfgKeySortParticleDraws, CfgDefaultSortParticleDraws);
@@ -187,6 +188,7 @@ void GameConfig::Load()
     m_disableWingShadow = ReadBool(CfgSectionRender, CfgKeyDisableWingShadow, CfgDefaultDisableWingShadow);
     m_disableBodyShadows = ReadBool(CfgSectionRender, CfgKeyDisableBodyShadows, CfgDefaultDisableBodyShadows);
     m_officeCompatMode = ReadBool(CfgSectionRender, CfgKeyOfficeCompatMode, CfgDefaultOfficeCompatMode);
+    m_classicPlus15Effect = ReadBool(CfgSectionRender, CfgKeyClassicPlus15Effect, CfgDefaultClassicPlus15Effect);
     m_fpsCap = GameConfigValidation::ValidateFpsCap(ReadInt(CfgSectionRender, CfgKeyFpsCap, CfgDefaultFpsCap));
     m_texturePack = ReadString(CfgSectionRender, CfgKeyTexturePack, CfgDefaultTexturePack);
     m_useS6PlayerModels = ReadBool(CfgSectionRender, CfgKeyUseS6PlayerModels, CfgDefaultUseS6PlayerModels);
@@ -255,6 +257,7 @@ void GameConfig::Save()
     WriteString(CfgSectionUI, CfgKeyRmlTheme, m_rmlTheme);
     WriteInt(CfgSectionUI, CfgKeyUIScalePercent, m_uiScalePercent);
     WriteBool(CfgSectionUI, CfgKeyShowPing, m_showPing);
+    WriteBool(CfgSectionRender, CfgKeyMapWeather, m_mapWeather);
 
     WriteInt(CfgSectionCamera, CfgKeyZoom, m_zoom);
     WriteBool(CfgSectionRender, CfgKeyVSync, m_vsyncEnabled);
@@ -273,6 +276,7 @@ void GameConfig::Save()
     WriteBool(CfgSectionRender, CfgKeyDisableWingShadow, m_disableWingShadow);
     WriteBool(CfgSectionRender, CfgKeyDisableBodyShadows, m_disableBodyShadows);
     WriteBool(CfgSectionRender, CfgKeyOfficeCompatMode, m_officeCompatMode);
+    WriteBool(CfgSectionRender, CfgKeyClassicPlus15Effect, m_classicPlus15Effect);
     WriteInt(CfgSectionRender, CfgKeyFpsCap, m_fpsCap);
     WriteString(CfgSectionRender, CfgKeyTexturePack, m_texturePack);
     WriteBool(CfgSectionRender, CfgKeyUseS6PlayerModels, m_useS6PlayerModels);
@@ -375,9 +379,19 @@ void GameConfig::SetOfficeCompatMode(bool enabled)
     m_officeCompatMode = enabled;
 }
 
+void GameConfig::SetClassicPlus15Effect(bool enabled)
+{
+    m_classicPlus15Effect = enabled;
+}
+
 void GameConfig::SetShowPing(bool enabled)
 {
     m_showPing = enabled;
+}
+
+void GameConfig::SetMapWeather(bool enabled)
+{
+    m_mapWeather = enabled;
 }
 
 void GameConfig::SetDisableParticles(bool disabled)

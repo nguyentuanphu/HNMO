@@ -94,7 +94,7 @@ export async function mountEventAlertsWidget(
       const p = document.createElement('p');
       p.textContent = tx(
         'Browser push event alerts are currently turned off by the host.',
-        'Thông báo trình duyệt cho sự kiện hiện đang tắt trên máy chủ.',
+        'Thông báo trình duyệt cho sự kiện hiện đang tắt trên server.',
       );
       wrap.append(p);
       container.append(wrap);

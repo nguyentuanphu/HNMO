@@ -48,7 +48,7 @@ import { PerfReportWindow } from './ui/perfReportWindow.js';
 import { applyPixelRatio, frameDue, isBatterySaver, performanceFlags, type HudMode } from './render/quality.js';
 import { Talismans } from './game/talismans.js';
 import { collectSellJunkEntries, findItemReverse, HOTKEY_LETTERS, isHighValue, jewelApplies, isSellingBan, ItemHotkeys, ItemUser, itemTypesInUseOrder, rightClickBagItem, runSellJunkQueue } from './game/itemUse.js';
-import { loadSkillData, masterSkillToBaseSkill, forgetServerSkillRequirements, parseServerCooldownsPacket, readServerSkillRequirements, skillCooldowns, skillEffectOf, SkillList, skillInfo, skillRequirementsMet, skillUsableWithEquipment } from './game/skills.js';
+import { isCastleSiegeSkillAllowed, loadSkillData, masterSkillToBaseSkill, forgetServerSkillRequirements, parseServerCooldownsPacket, parseSiegeSkillAnywherePacket, readServerSkillRequirements, resetSiegeSkillAnywhere, setSiegeSkillAnywhereAllowed, skillCooldowns, skillEffectOf, SkillList, skillInfo, skillRequirementsMet, skillUsableWithEquipment } from './game/skills.js';
 import { skillTooltipLines } from './game/skillTooltip.js';
 import { isRepairedWithAll, loadItemValueData, repairAllCost } from './game/itemValue.js';
 import { CharacterWindow } from './ui/characterWindow.js';
@@ -158,6 +158,7 @@ import { characterSelectedSound, interfaceClickSound } from './audio/soundEvents
 import { CharacterStage, type StageCharacter } from './scenes/characterStage.js';
 import { AUTO_PLAY_DATA_LENGTH, decodeAutoPlayConfig, encodeAutoPlayConfig, initialAutoPlayConfig, type AutoPlayConfig } from './game/autoPlayConfig.js';
 import { AutoPlaySettingsWindow } from './ui/autoPlayWindows.js';
+import { AutoPlayPrefsClient } from './game/autoPlayPrefs.js';
 import { maxDurability, repairCost } from './game/itemValue.js';
 import { keepNextGradeSparkles } from './render/effects/nextGrade.js';
 import { DarkSideDash } from './render/effects/darkSideDash.js';
@@ -2014,7 +2015,7 @@ class StartupAbortedError extends Error {
 }
 
 const destinationGone = (): string => (currentLanguage() === 'vi'
-  ? 'Máy chủ cần vào hiện không còn hoặc không xác nhận được. Hãy đăng nhập lại để chọn máy chủ.'
+  ? 'Server cần vào hiện không còn hoặc không xác nhận được. Hãy đăng nhập lại để chọn server.'
   : 'The server to enter is not available any more, or could not be confirmed. Log in again to choose a server.');
 
 /** The server being played (its start screen column and id): where "Leave the Arena" comes back to. */
@@ -2198,7 +2199,7 @@ async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena'
   }
   if (!source.decided && !source.servers().length && source.allClosed()) { source.dispose(); throw new Error('The connect server lists no game servers.'); }
   // The list is there: the status line says what to do next and fades, instead of covering the servers.
-  setStatus(currentLanguage() === 'vi' ? 'Chọn máy chủ.' : 'Choose a server.', 1);
+  setStatus(currentLanguage() === 'vi' ? 'Chọn server.' : 'Choose a server.', 1);
   // Servers of one world stand together, in the order of the worlds list.
   base.sort((a, b) => (a.meta?.worldOrder ?? 0) - (b.meta?.worldOrder ?? 0) || a.id - b.id);
   const quick = loadQuickPlay();
@@ -3112,7 +3113,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     cast: (skill, target) => state.combat?.cast(target, { ...target.cell }, skill) ?? false,
     attack: (target) => state.combat?.attack(target),
     busy: () => (state.combat?.busy ?? false) || online.hero.isPlayingOnce,
-    skillUsable: (skill) => [...skills.skills.values()].includes(skill) && skillRequirementsMet(skill, stats, character.classIndex),
+    skillUsable: (skill) => [...skills.skills.values()].includes(skill) && skillRequirementsMet(skill, stats, character.classIndex) && isCastleSiegeSkillAllowed(skill, Boolean(state.fieldEvents?.siege.battleStarted)),
     knowsSkill: (skill) => [...skills.skills.values()].includes(skill),
     // The helper picks its next action itself after a support cast (CastSkill's Attacking = -1).
     castSupport: (skill, target) => {
@@ -3163,8 +3164,13 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   let autoPlayConfig: AutoPlayConfig = initialAutoPlayConfig();
   autoPlay.setConfig(autoPlayConfig);
   state.autoPlay = autoPlay;
+  const autoPlayPrefs = new AutoPlayPrefsClient(
+    (frame) => { connection.sendBytes(frame); },
+    (msg) => { chat.add(msg, 'system'); },
+  );
   const settingsWindow = new AutoPlaySettingsWindow({
     skills, classIndex: character.classIndex, config: () => autoPlayConfig,
+    prefs: autoPlayPrefs,
     onSave: (config) => {
       autoPlayConfig = config;
       autoPlay.setConfig(config);
@@ -3193,6 +3199,10 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   };
   connection.onPacket(applyServerConfig);
   earlyPackets.forEach(applyServerConfig);
+  const applyAutoPlayPrefs = (bytes: Uint8Array) => { autoPlayPrefs.handlePacket(bytes); };
+  connection.onPacket(applyAutoPlayPrefs);
+  earlyPackets.forEach(applyAutoPlayPrefs);
+  autoPlayPrefs.query();
   const autoPlayBar = new AutoPlayBar({ settings: () => { void settingsWindow.toggle(); }, toggle: () => autoPlay.toggle() });
   state.autoPlayBar = autoPlayBar;
   const autoPlayBarReady = autoPlayBar.open();
@@ -3799,9 +3809,19 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     else if (pressedLetter === 'Z' && event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) { event.preventDefault(); void settingsWindow.toggleTab(4); }
     else if (isPlainKey(event, 'Z')) { event.preventDefault(); void settingsWindow.toggle(); }
   });
+  resetSiegeSkillAnywhere();
+  connection.onPacket((bytes) => {
+    const allowed = parseSiegeSkillAnywherePacket(bytes);
+    if (allowed !== null) {
+      setSiegeSkillAnywhereAllowed(allowed);
+      hud.refreshSkills();
+    }
+  });
   hud.setSkills({
     list: skills,
-    usable: (skill) => skillRequirementsMet(skill, stats, character.classIndex) && skillUsableWithEquipment(skill, {
+    usable: (skill) => skillRequirementsMet(skill, stats, character.classIndex)
+      && isCastleSiegeSkillAllowed(skill, Boolean(state.fieldEvents?.siege.battleStarted))
+      && skillUsableWithEquipment(skill, {
       right: inventory.items.get(0) ?? null, left: inventory.items.get(1) ?? null, helper: inventory.items.get(8) ?? null,
       strength: stats.strength, agility: stats.agility,
     }, (item) => itemDefinition(item.group, item.number)?.weaponKind),
@@ -3820,7 +3840,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   if (state.combat) state.combat.skills = {
     current: () => { const skill = skills.skillAt(skills.current); return skill > 0 ? skill : null; },
     mana: () => stats.mana, ability: () => stats.ability,
-    requirementsMet: (skill) => skillRequirementsMet(skill, stats, character.classIndex),
+    requirementsMet: (skill) => skillRequirementsMet(skill, stats, character.classIndex) && isCastleSiegeSkillAllowed(skill, Boolean(state.fieldEvents?.siege.battleStarted)),
     outOfMana: () => {
       // FindManaItemIndex: drink the best mana potion there is.
       for (const type of itemTypesInUseOrder('manaPotion')) {
@@ -4330,7 +4350,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       window.setTimeout(() => window.location.reload(), 120);
     });
   };
-  const doSwitchServer = () => leaveWorld(2, currentLanguage() === 'vi' ? 'Quay lại màn hình chọn máy chủ?' : 'Return to the server selection screen?');
+  const doSwitchServer = () => leaveWorld(2, currentLanguage() === 'vi' ? 'Quay lại màn hình chọn server?' : 'Return to the server selection screen?');
   state.switchServer = doSwitchServer;
   const sysMenu = new SysMenu({
     click: () => sounds.click(),

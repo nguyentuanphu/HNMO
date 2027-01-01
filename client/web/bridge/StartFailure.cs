@@ -48,13 +48,27 @@ internal static class StartFailure
     internal static void Report(string saveDir, string fallbackPath, Exception error, DateTimeOffset utcNow)
     {
         var (en, vi) = Explain(error, saveDir, ReadDatabasePort(saveDir)) ?? ($"HNMO stopped because of an error: {error.Message}", $"HNMO dừng vì gặp lỗi: {error.Message}");
+        Report(saveDir, fallbackPath, en, vi, error.ToString(), utcNow);
+    }
+
+    /// <summary>
+    /// Writes a reason in plain words. It never throws: the program ends anyway.
+    /// </summary>
+    /// <param name="saveDir">The save folder.</param>
+    /// <param name="fallbackPath">The file to use when the save folder can't be written.</param>
+    /// <param name="en">The reason in English.</param>
+    /// <param name="vi">The reason in Vietnamese.</param>
+    /// <param name="details">More for the log, or <c>null</c>.</param>
+    /// <param name="utcNow">The time.</param>
+    internal static void Report(string saveDir, string fallbackPath, string en, string vi, string? details, DateTimeOffset utcNow)
+    {
         var logs = Path.Combine(saveDir, "logs");
         Try(() =>
         {
             Directory.CreateDirectory(logs);
             File.AppendAllText(
                 Path.Combine(logs, "launcher.log"),
-                $"{ControlOperations.FormatSydneyTime(utcNow)} {en} / {vi}{Environment.NewLine}{error}{Environment.NewLine}");
+                $"{ControlOperations.FormatSydneyTime(utcNow)} {en} / {vi}{Environment.NewLine}{(details is null ? string.Empty : details + Environment.NewLine)}");
         });
 
         var json = ToJson(en, vi, utcNow);
@@ -66,6 +80,19 @@ internal static class StartFailure
                 File.WriteAllText(fallbackPath, json);
             });
         }
+    }
+
+    /// <summary>
+    /// Explains why HNMO stopped when another program already holds the configured web port.
+    /// </summary>
+    /// <param name="port">The web port.</param>
+    /// <param name="owner">The program which has it, or <c>null</c> when that can't be found out.</param>
+    /// <returns>The text in English and Vietnamese.</returns>
+    internal static (string En, string Vi) ExplainTakenWebPort(int port, string? owner)
+    {
+        var program = owner is null ? string.Empty : $": {owner}";
+        return ($"Another program uses port {port}{program}. HNMO needs this port for the web game. Close that program and start HNMO again, or give HNMO another port: change the number {port} in WebPort and WebUrls in save/hnmo-settings.json.",
+            $"Một chương trình khác đang dùng cổng {port}{program}. HNMO cần cổng này cho game trên web. Hãy tắt chương trình đó rồi mở lại HNMO, hoặc đổi cổng của HNMO: sửa số {port} ở WebPort và WebUrls trong save/hnmo-settings.json.");
     }
 
     /// <summary>

@@ -221,6 +221,17 @@ public class MoveItemAction
             return nameof(PlayerMessage.TimeLimitedItemStaysInBag);
         }
 
+        if (toStorage != Storages.Inventory && FunMode.FunCloneTag.IsFunClone(item))
+        {
+            // A [Fun/Clone] copy stays in the character's bag: never trade, vault, personal store, or any crafting/mix storage.
+            return toStorage switch
+            {
+                Storages.Vault => nameof(PlayerMessage.ItemCannotBeStored),
+                Storages.PersonalStore => nameof(PlayerMessage.ItemCannotBeSoldInPersonalStore),
+                _ => nameof(PlayerMessage.ItemCannotBeTraded),
+            };
+        }
+
         return toStorage switch
         {
             Storages.Trade when !definition.IsTradable || item.IsBoundToOwner() => nameof(PlayerMessage.ItemCannotBeTraded),

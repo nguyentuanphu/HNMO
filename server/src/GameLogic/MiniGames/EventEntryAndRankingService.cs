@@ -28,13 +28,13 @@ public sealed class EventEntryAndRankingService
 
     private const string DailyEntryFeature = "event_daily_entries";
 
+    private const int MaxCommitRetries = 16;
+
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly TimeZoneInfo DefaultHostTz = HostSettings.CurrentTimeZone();
 
     private readonly IHnmoPlayerStateRowBackend? _backendOverride;
     private readonly Func<DateTimeOffset> _utcNow;
-    private readonly Dictionary<string, int> _dailyCountCache = new(StringComparer.Ordinal);
-    private bool _dailyLoaded;
     private readonly object _gate = new();
 
     /// <summary>Initializes a new instance of the <see cref="EventEntryAndRankingService"/> class.</summary>
@@ -101,6 +101,53 @@ public sealed class EventEntryAndRankingService
         var scope = $"{realmKey}:{eventKey}:{dayKey}:{accountId:N}";
         lock (this._gate)
         {
+            if (this.Backend is IHnmoVersionedRowBackend versioned)
+            {
+                for (var attempt = 0; attempt < MaxCommitRetries; attempt++)
+                {
+                    if (!TryReadVersionedDailyCount(versioned, scope, out usedToday, out var expectedVersion))
+                    {
+                        loadFailed = true;
+                        newCount = 0;
+                        return false;
+                    }
+
+                    loadFailed = false;
+                    if (maxDailyEntries > 0 && usedToday >= maxDailyEntries)
+                    {
+                        newCount = usedToday;
+                        return false;
+                    }
+
+                    HnmoStateOwnership.EnsureFeatureWritableHere(DailyEntryFeature);
+                    newCount = usedToday + 1;
+                    var payload = JsonSerializer.Serialize(new DailyEntryRecord(accountId, eventKey, dayKey, newCount, now), JsonOptions);
+                    try
+                    {
+                        if (versioned.TryCommit(
+                                new HnmoVersionedWrite(
+                                    new HnmoFeatureRow(DailyEntryFeature, scope, payload, now.UtcDateTime, now.UtcDateTime.AddDays(2)),
+                                    expectedVersion),
+                                [],
+                                []))
+                        {
+                            return true;
+                        }
+                    }
+                    catch
+                    {
+                        loadFailed = true;
+                        newCount = 0;
+                        return false;
+                    }
+                }
+
+                loadFailed = true;
+                usedToday = 0;
+                newCount = 0;
+                return false;
+            }
+
             if (!this.TryLoadDailyCount(scope, out usedToday))
             {
                 loadFailed = true;
@@ -117,9 +164,8 @@ public sealed class EventEntryAndRankingService
 
             HnmoStateOwnership.EnsureFeatureWritableHere(DailyEntryFeature);
             newCount = usedToday + 1;
-            this._dailyCountCache[scope] = newCount;
-            var payload = JsonSerializer.Serialize(new DailyEntryRecord(accountId, eventKey, dayKey, newCount, now), JsonOptions);
-            this.Backend.UpsertBatch([new(DailyEntryFeature, scope, payload, now.UtcDateTime, now.UtcDateTime.AddDays(2))], []);
+            var fallbackPayload = JsonSerializer.Serialize(new DailyEntryRecord(accountId, eventKey, dayKey, newCount, now), JsonOptions);
+            this.Backend.UpsertBatch([new(DailyEntryFeature, scope, fallbackPayload, now.UtcDateTime, now.UtcDateTime.AddDays(2))], []);
             return true;
         }
     }
@@ -136,16 +182,48 @@ public sealed class EventEntryAndRankingService
         var scope = $"{realmKey}:{eventKey}:{dayKey}:{accountId:N}";
         lock (this._gate)
         {
-            if (!this.TryLoadDailyCount(scope, out var current) || current <= 0)
+            if (this.Backend is IHnmoVersionedRowBackend versioned)
+            {
+                for (var attempt = 0; attempt < MaxCommitRetries; attempt++)
+                {
+                    if (!TryReadVersionedDailyCount(versioned, scope, out var current, out var expectedVersion) || current <= 0)
+                    {
+                        return;
+                    }
+
+                    HnmoStateOwnership.EnsureFeatureWritableHere(DailyEntryFeature);
+                    var next = current - 1;
+                    var payload = JsonSerializer.Serialize(new DailyEntryRecord(accountId, eventKey, dayKey, next, now), JsonOptions);
+                    try
+                    {
+                        if (versioned.TryCommit(
+                                new HnmoVersionedWrite(
+                                    new HnmoFeatureRow(DailyEntryFeature, scope, payload, now.UtcDateTime, now.UtcDateTime.AddDays(2)),
+                                    expectedVersion),
+                                [],
+                                []))
+                        {
+                            return;
+                        }
+                    }
+                    catch
+                    {
+                        return;
+                    }
+                }
+
+                return;
+            }
+
+            if (!this.TryLoadDailyCount(scope, out var fallbackCurrent) || fallbackCurrent <= 0)
             {
                 return;
             }
 
             HnmoStateOwnership.EnsureFeatureWritableHere(DailyEntryFeature);
-            var next = current - 1;
-            this._dailyCountCache[scope] = next;
-            var payload = JsonSerializer.Serialize(new DailyEntryRecord(accountId, eventKey, dayKey, next, now), JsonOptions);
-            this.Backend.UpsertBatch([new(DailyEntryFeature, scope, payload, now.UtcDateTime, now.UtcDateTime.AddDays(2))], []);
+            var fallbackNext = fallbackCurrent - 1;
+            var fallbackPayload = JsonSerializer.Serialize(new DailyEntryRecord(accountId, eventKey, dayKey, fallbackNext, now), JsonOptions);
+            this.Backend.UpsertBatch([new(DailyEntryFeature, scope, fallbackPayload, now.UtcDateTime, now.UtcDateTime.AddDays(2))], []);
         }
     }
 
@@ -156,45 +234,62 @@ public sealed class EventEntryAndRankingService
         return local.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     }
 
-    private bool TryLoadDailyCount(string scope, out int count)
+    private static bool TryReadVersionedDailyCount(IHnmoVersionedRowBackend versioned, string scope, out int count, out long? expectedVersion)
     {
-        if (!this._dailyLoaded)
+        count = 0;
+        expectedVersion = null;
+        try
         {
-            var loaded = new Dictionary<string, int>(StringComparer.Ordinal);
-            try
+            var row = versioned.FindVersioned(DailyEntryFeature, scope);
+            if (row is null)
             {
-                foreach (var row in this.Backend.LoadAll(DailyEntryFeature))
-                {
-                    try
-                    {
-                        var rec = JsonSerializer.Deserialize<DailyEntryRecord>(row.PayloadJson, JsonOptions);
-                        if (rec is not null)
-                        {
-                            loaded[row.ScopeId] = rec.Count;
-                        }
-                    }
-                    catch
-                    {
-                        // Ignore malformed row.
-                    }
-                }
+                return true;
             }
-            catch
+
+            var rec = JsonSerializer.Deserialize<DailyEntryRecord>(row.Row.PayloadJson, JsonOptions);
+            if (rec is null || rec.Count < 0)
             {
-                count = 0;
                 return false;
             }
 
-            foreach (var kv in loaded)
+            count = rec.Count;
+            expectedVersion = row.Version;
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private bool TryLoadDailyCount(string scope, out int count)
+    {
+        count = 0;
+        try
+        {
+            foreach (var row in this.Backend.LoadAll(DailyEntryFeature))
             {
-                this._dailyCountCache[kv.Key] = kv.Value;
+                if (!string.Equals(row.ScopeId, scope, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var rec = JsonSerializer.Deserialize<DailyEntryRecord>(row.PayloadJson, JsonOptions);
+                if (rec is null || rec.Count < 0)
+                {
+                    return false;
+                }
+
+                count = rec.Count;
+                return true;
             }
 
-            this._dailyLoaded = true;
+            return true;
         }
-
-        count = this._dailyCountCache.TryGetValue(scope, out var existing) ? existing : 0;
-        return true;
+        catch
+        {
+            return false;
+        }
     }
 
     private sealed record DailyEntryRecord(Guid AccountId, string EventKey, string DayKey, int Count, DateTimeOffset UpdatedAtUtc);

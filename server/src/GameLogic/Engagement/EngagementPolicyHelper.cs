@@ -126,27 +126,57 @@ public static class EngagementPolicyHelper
         return true;
     }
 
+    /// <summary>
+    /// Resolves the host's configured timezone (from <paramref name="timeZoneId"/> or <see cref="HostSettingsStore"/>),
+    /// matching <see cref="HnmoTime.ResolveZone"/> when unset.
+    /// </summary>
+    /// <param name="timeZoneId">Optional explicit timezone ID.</param>
+    /// <returns>The resolved <see cref="TimeZoneInfo"/> (with DST rules).</returns>
+    public static TimeZoneInfo ResolveHostTimeZone(string? timeZoneId = null)
+    {
+        var configured = string.IsNullOrWhiteSpace(timeZoneId)
+            ? HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory))?.TimeZoneId
+            : timeZoneId;
+        return HnmoTime.ResolveZone(configured);
+    }
+
+    /// <summary>Returns the host's local calendar date key (<c>yyyy-MM-dd</c>).</summary>
+    /// <param name="utcNow">The UTC timestamp.</param>
+    /// <param name="timeZone">Optional resolved timezone; defaults to <see cref="ResolveHostTimeZone"/>.</param>
+    /// <returns>The local calendar date key.</returns>
+    public static string GetDateKey(DateTimeOffset utcNow, TimeZoneInfo? timeZone = null)
+    {
+        var zone = timeZone ?? ResolveHostTimeZone();
+        var local = TimeZoneInfo.ConvertTime(utcNow.ToUniversalTime(), zone);
+        return local.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// Returns the ISO week key (<c>YYYY-Www</c>) in the host's timezone and the local timestamp.
+    /// </summary>
+    /// <param name="utcNow">The UTC timestamp.</param>
+    /// <param name="timeZone">Optional resolved timezone; defaults to <see cref="ResolveHostTimeZone"/>.</param>
+    /// <returns>The <c>YYYY-Www</c> week key and local time.</returns>
+    public static (string WeekKey, DateTimeOffset LocalTime) GetWeekInfo(DateTimeOffset utcNow, TimeZoneInfo? timeZone = null)
+    {
+        var zone = timeZone ?? ResolveHostTimeZone();
+        var local = TimeZoneInfo.ConvertTime(utcNow.ToUniversalTime(), zone);
+        var week = ISOWeek.GetWeekOfYear(local.DateTime);
+        var year = ISOWeek.GetYear(local.DateTime);
+        return ($"{year:D4}-W{week:D2}", local);
+    }
+
     /// <summary>Returns the <c>Australia/Sydney</c> local calendar date key (<c>yyyy-MM-dd</c>).</summary>
     /// <param name="utcNow">The UTC timestamp.</param>
     /// <returns>The Sydney local calendar date key.</returns>
-    public static string GetSydneyDateKey(DateTimeOffset utcNow)
-    {
-        var sydney = TimeZoneInfo.ConvertTime(utcNow.ToUniversalTime(), SydneyZone);
-        return sydney.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-    }
+    public static string GetSydneyDateKey(DateTimeOffset utcNow) => GetDateKey(utcNow, SydneyZone);
 
     /// <summary>
     /// Returns the ISO week key (<c>YYYY-Www</c>) in <c>Australia/Sydney</c> and the local Sydney timestamp.
     /// </summary>
     /// <param name="utcNow">The UTC timestamp.</param>
     /// <returns>The <c>YYYY-Www</c> week key and local Sydney time.</returns>
-    public static (string WeekKey, DateTimeOffset SydneyLocal) GetSydneyWeekInfo(DateTimeOffset utcNow)
-    {
-        var sydney = TimeZoneInfo.ConvertTime(utcNow.ToUniversalTime(), SydneyZone);
-        var week = ISOWeek.GetWeekOfYear(sydney.DateTime);
-        var year = ISOWeek.GetYear(sydney.DateTime);
-        return ($"{year:D4}-W{week:D2}", sydney);
-    }
+    public static (string WeekKey, DateTimeOffset SydneyLocal) GetSydneyWeekInfo(DateTimeOffset utcNow) => GetWeekInfo(utcNow, SydneyZone);
 
     /// <summary>Derives a deterministic non-empty <see cref="Guid"/> from an idempotency key.</summary>
     /// <param name="idempotencyKey">The canonical idempotency key.</param>

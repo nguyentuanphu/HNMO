@@ -5,6 +5,7 @@ import { currentLanguage } from '../i18n.js';
 import { currentSeason } from '../dataRoot.js';
 import { normalizeExtraItems, PetAttackMode, SkillActivation, type AutoPlayConfig } from '../game/autoPlayConfig.js';
 import { defaultExtrasSettings, type AutoPlayExtras, type AutoPlayExtrasSettings, type UltimateFeatureKey, type UltimatePreset } from '../game/autoPlayExtras.js';
+import type { AutoPlayPrefsClient, AutoPlayPrefSwitchKey } from '../game/autoPlayPrefs.js';
 import type { TargetPriority } from '../game/autoPlay.js';
 import { skillIconSprite, skillInfo } from '../game/skills.js';
 import { gameArtStyle } from './gameArt.js';
@@ -34,6 +35,7 @@ export interface AutoPlayHnmoTabsHost {
   selectedSkills?: () => readonly number[];
   features?: ClassFeatureFlags;
   extras: AutoPlayExtras;
+  prefs?: AutoPlayPrefsClient;
   mapName: (map: number) => string;
   isActive?: () => boolean;
   onToggleActive?: () => void;
@@ -297,6 +299,7 @@ export class AutoPlayHnmoTabs {
   private onePageEl: HTMLElement | null = null;
   private scrollEl: HTMLElement | null = null;
   private panelEl: HTMLElement | null = null;
+  private stopPrefs: (() => void) | null = null;
 
   private draft: AutoPlayExtrasSettings;
   private extraItemInput = '';
@@ -379,11 +382,15 @@ export class AutoPlayHnmoTabs {
       panel.append(onePage);
     }
     this.onePageEl = onePage;
+    this.stopPrefs?.();
+    this.stopPrefs = this.host.prefs?.onChange(() => this.render()) ?? null;
     this.render();
     this.refitFooterLabels();
   }
 
   unmount(): void {
+    this.stopPrefs?.();
+    this.stopPrefs = null;
     this.panelEl?.classList.remove('hnmo-onepage-panel');
     this.onePageEl?.remove();
     this.configRoot = this.onePageEl = this.scrollEl = this.panelEl = null;
@@ -798,11 +805,16 @@ export class AutoPlayHnmoTabs {
     const pat = this.badge('patrol');
     const frB = this.muhBadge('autoAcceptFriend');
     const guB = this.muhBadge('autoAcceptGuild');
+    const p = this.host.prefs?.state;
+    const prefRow = (key: AutoPlayPrefSwitchKey, label: string, checked: boolean) =>
+      `<div class="hnmo-check-row${checked ? ' checked' : ''}" data-pref-toggle="${key}"><span class="hnmo-box">${checked ? '✓' : ''}</span><span class="hnmo-lbl">${label}</span></div>`;
     const spotsHtml = d.patrolSpots.length === 0
       ? `<span class="hnmo-stat-row">${tx('No patrol spots saved.', 'Chưa lưu điểm tuần tra.')}</span>`
       : d.patrolSpots.map((s, idx) => `<div class="hnmo-foot">#${idx + 1} ${this.host.mapName(s.map)} (${s.x}, ${s.y})</div>`).join('');
 
     return `<div class="hnmo-col">
+      ${p?.allowAutoMapProgression ? prefRow('autoMapProgression', tx('Auto map progression', 'Tự chuyển bản đồ'), p.autoMapProgression) : ''}
+      ${p?.allowAutoJoinEvents ? prefRow('autoJoinEvents', tx('Auto join events', 'Tự tham gia sự kiện'), p.autoJoinEvents) : ''}
       ${uapCheckboxRow('patrolEnabled', tx('Multi-spot patrol', 'Tuần tra nhiều điểm') + pat.tag, d.patrolEnabled, pat.disabled)}
       ${uapNumberRow('patrolIdleSeconds', tx('Switch spot idle (s)', 'Đổi điểm sau (giây)'), d.patrolIdleSeconds, 0, 120, pat.disabled)}
       <div id="uap-spots-list">${spotsHtml}</div>
@@ -877,6 +889,15 @@ export class AutoPlayHnmoTabs {
       this.render();
     });
 
+    for (const row of root.querySelectorAll<HTMLElement>('[data-pref-toggle]')) {
+      row.addEventListener('click', () => {
+        const key = row.dataset.prefToggle as AutoPlayPrefSwitchKey;
+        const prefs = this.host.prefs;
+        if (!prefs) return;
+        this.captureInputs();
+        prefs.setSwitch(key, !prefs.state[key]);
+      });
+    }
     const cfg = this.host.config?.();
     if (cfg) {
       for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-cfg-step]')) {

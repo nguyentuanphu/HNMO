@@ -191,11 +191,18 @@ public class TalkNpcAction
         }
     }
 
-    private static async ValueTask TryCompleteVaultChaosRitualAsync(Player player, FunMode.VaultOrChaosRitualSource source)
+    internal static async ValueTask TryCompleteVaultChaosRitualAsync(
+        Player player,
+        FunMode.VaultOrChaosRitualSource source,
+        FunMode.FunLuckyModeService? service = null,
+        FunMode.FunLuckyModeConfig? funCfgOverride = null,
+        HNMO.Integrity.EffectiveFeaturePolicyState? policyOverride = null,
+        Func<ValueTask<bool>>? saveOverride = null)
     {
+        service ??= FunMode.FunLuckyModeService.Default;
         var seasonKey = HNMO.Interfaces.HnmoSeasonInstance.Current;
-        var funCfg = LiveReload.QuirksAndFunSettingsStore.Load().FunLucky;
-        var policy = DeveloperHub.EvaluateFeaturePolicy();
+        var funCfg = funCfgOverride ?? LiveReload.QuirksAndFunSettingsStore.Load().FunLucky;
+        var policy = policyOverride ?? DeveloperHub.EvaluateFeaturePolicy();
         if (!FunMode.FunLuckyModeService.IsEnabled(seasonKey, policy, funCfg)
             || !funCfg.NostalgicVaultChaosRitualEnabled)
         {
@@ -203,15 +210,16 @@ public class TalkNpcAction
         }
 
         var playerKey = FunMode.FunLuckyModeService.ResolveAccountCapKey(player);
-        var result = FunMode.FunLuckyModeService.Default.CompleteVaultChaosRitual(seasonKey, policy, funCfg, playerKey, source, reserveCap: false);
+        var result = service.CompleteVaultChaosRitual(seasonKey, policy, funCfg, playerKey, source, reserveCap: true, timeZone: player.GameContext.ServerTimeZone);
         if (!result.Triggered || result.ClonedItem is not { } clone)
         {
             return;
         }
 
-        if (await FunMode.FunLuckyModeService.TryAddFunCloneToInventoryAndSaveAsync(player, clone).ConfigureAwait(false))
+        var outcome = await FunMode.FunLuckyModeService.TryAddFunCloneToInventoryAndSaveOutcomeAsync(player, clone, saveOverride).ConfigureAwait(false);
+        if (outcome == FunMode.FunCloneSaveOutcome.CertainNotSaved)
         {
-            FunMode.FunLuckyModeService.Default.CommitRitualCount(playerKey);
+            service.ReleaseRitualCount(playerKey, 1, result.ReservedDate);
         }
     }
 

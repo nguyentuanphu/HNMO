@@ -3275,4 +3275,22 @@
   <data name="HubContestStandingPlugIn_Description" xml:space="preserve">
     <value>Posts aggregate-only event completion counts (no player names) to the Hub when a contest ends. Off by default.</value>
   </data>
+  <data name="BotConfiguration_BlessStorePrice_Name" xml:space="preserve">
+    <value>Bot Shop: Jewel of Bless Price (Zen)</value>
+  </data>
+  <data name="BotConfiguration_BlessStorePrice_Description" xml:space="preserve">
+    <value>Minimum Zen price for a single Jewel of Bless sold in a bot's personal store.</value>
+  </data>
+  <data name="BotConfiguration_SoulStorePrice_Name" xml:space="preserve">
+    <value>Bot Shop: Jewel of Soul Price (Zen)</value>
+  </data>
+  <data name="BotConfiguration_SoulStorePrice_Description" xml:space="preserve">
+    <value>Minimum Zen price for a single Jewel of Soul sold in a bot's personal store.</value>
+  </data>
+  <data name="BotConfiguration_ChaosStorePrice_Name" xml:space="preserve">
+    <value>Bot Shop: Jewel of Chaos Price (Zen)</value>
+  </data>
+  <data name="BotConfiguration_ChaosStorePrice_Description" xml:space="preserve">
+    <value>Minimum Zen price for a single Jewel of Chaos sold in a bot's personal store.</value>
+  </data>
 </root>

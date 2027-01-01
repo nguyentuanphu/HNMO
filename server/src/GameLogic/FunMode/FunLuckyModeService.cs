@@ -23,6 +23,19 @@ using HNMO.Persistence;
 using HNMO.Security.Core;
 using Microsoft.Extensions.Logging;
 
+/// <summary>Tri-state outcome of persisting a <c>[Fun/Clone]</c> copy into a player's bag.</summary>
+public enum FunCloneSaveOutcome
+{
+    /// <summary>Committed to persistence cleanly.</summary>
+    Saved,
+
+    /// <summary>Guaranteed nothing was persisted (bag full, backup/temp storage open, add rejected, or conflict).</summary>
+    CertainNotSaved,
+
+    /// <summary>Save threw an unexpected error or returned <see langword="false"/>; do NOT refund daily cap.</summary>
+    UncertainSaveFailure,
+}
+
 /// <summary>
 /// Per-season Fun / Lucky x2 Mode configuration persisted in per-season JSON settings
 /// under <c>funLuckyModeConfig</c> (all flags <c>DEFAULT OFF</c>, zero database migrations).
@@ -156,10 +169,12 @@ public sealed record FunModeAuditEntry(
 /// <param name="Triggered">Whether a bonus clone was granted.</param>
 /// <param name="ClonedItem">The newly cloned item with a fresh unique serial and <c>FunCloneTag</c>, or <see langword="null"/>.</param>
 /// <param name="ReasonCode">Machine-readable outcome code.</param>
+/// <param name="ReservedDate">Host-local date reserved when <c>reserveCap</c> was set, if any.</param>
 public sealed record LuckyDoubleResult(
     bool Triggered,
     Item? ClonedItem,
-    string ReasonCode);
+    string ReasonCode,
+    DateOnly? ReservedDate = null);
 
 /// <summary>
 /// Result of a GM <c>/dup</c> command invocation.
@@ -295,8 +310,10 @@ public sealed class FunLuckyModeService
     public static readonly TimeSpan NostalgicRitualWindow = TimeSpan.FromSeconds(2);
 
     private readonly Func<DateTimeOffset> _utcNow;
+    private readonly Func<TimeZoneInfo> _timeZone;
     private readonly string? _dailyCapFilePath;
     private readonly Lock _dailyCapGate = new();
+    private readonly object _dailyCapLock = new();
     private readonly ConcurrentDictionary<(string Actor, DateOnly SydneyDate), int> _dailyGmCounts = new();
     private readonly ConcurrentDictionary<(string PlayerKey, DateOnly SydneyDate), int> _dailyRitualCounts = new();
     private readonly ConcurrentDictionary<string, PendingRitualState> _pendingRituals = new(StringComparer.OrdinalIgnoreCase);
@@ -310,9 +327,10 @@ public sealed class FunLuckyModeService
     /// </summary>
     /// <param name="utcNow">Optional UTC clock for deterministic testing.</param>
     /// <param name="dailyCapFilePath">Optional file path for persisting daily caps across restarts.</param>
-    public FunLuckyModeService(Func<DateTimeOffset>? utcNow = null, string? dailyCapFilePath = null)
+    public FunLuckyModeService(Func<DateTimeOffset>? utcNow = null, string? dailyCapFilePath = null, TimeZoneInfo? timeZone = null)
     {
         this._utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
+        this._timeZone = timeZone is not null ? () => timeZone : HostSettings.CurrentTimeZone;
         this._dailyCapFilePath = string.IsNullOrWhiteSpace(dailyCapFilePath) ? null : dailyCapFilePath;
         this.LoadDailyCaps();
     }
@@ -416,29 +434,18 @@ public sealed class FunLuckyModeService
         return group is >= 0 and <= 15;
     }
 
-    /// <summary>Converts a UTC timestamp to the current <c>Australia/Sydney</c> calendar date.</summary>
-    /// <param name="utcNow">UTC timestamp.</param>
-    /// <returns>The <see cref="DateOnly"/> in <c>Australia/Sydney</c>.</returns>
-    public static DateOnly GetSydneyDate(DateTimeOffset utcNow)
-    {
-        TimeZoneInfo sydneyTz;
-        try
-        {
-            sydneyTz = TimeZoneInfo.FindSystemTimeZoneById("Australia/Sydney");
-        }
-        catch (TimeZoneNotFoundException)
-        {
-            try
-            {
-                sydneyTz = TimeZoneInfo.FindSystemTimeZoneById("AUS Eastern Standard Time");
-            }
-            catch (TimeZoneNotFoundException)
-            {
-                sydneyTz = TimeZoneInfo.CreateCustomTimeZone("Australia/Sydney", TimeSpan.FromHours(10), "Australia/Sydney", "Australia/Sydney");
-            }
-        }
+    /// <summary>Gets the current host-local calendar date using the service clock and host time zone.</summary>
+    /// <param name="timeZone">Optional explicit host time zone; defaults to <see cref="HostSettings.CurrentTimeZone"/>.</param>
+    /// <returns>The host-local <see cref="DateOnly"/>.</returns>
+    public DateOnly GetCurrentLocalDate(TimeZoneInfo? timeZone = null) => GetSydneyDate(this._utcNow(), timeZone ?? this._timeZone());
 
-        var local = TimeZoneInfo.ConvertTime(utcNow, sydneyTz);
+    /// <summary>Returns the host's local calendar date for daily cap bucketing (method name retained for compatibility).</summary>
+    /// <param name="utcNow">UTC timestamp.</param>
+    /// <param name="timeZone">Optional explicit host time zone; defaults to <see cref="HostSettings.CurrentTimeZone"/>.</param>
+    /// <returns>The <see cref="DateOnly"/> in the host's time zone.</returns>
+    public static DateOnly GetSydneyDate(DateTimeOffset utcNow, TimeZoneInfo? timeZone = null)
+    {
+        var local = TimeZoneInfo.ConvertTime(utcNow, timeZone ?? HostSettings.CurrentTimeZone());
         return DateOnly.FromDateTime(local.DateTime);
     }
 
@@ -557,11 +564,36 @@ public sealed class FunLuckyModeService
         var actor = string.IsNullOrWhiteSpace(gmActorName) ? "gm" : gmActorName.Trim();
         var dailyCap = Math.Clamp(config.MaxDailyGmClones, 1, MaxDailyGmClonesCap);
         var now = this._utcNow();
-        var sydneyDate = GetSydneyDate(now);
+        var sydneyDate = GetSydneyDate(now, this._timeZone());
         var key = (actor.ToUpperInvariant(), sydneyDate);
 
-        var currentUsed = this._dailyGmCounts.GetOrAdd(key, 0);
-        if (currentUsed + quantity > dailyCap)
+        int newUsed;
+        bool rejected;
+        int currentUsed;
+        lock (this._dailyCapLock)
+        {
+            currentUsed = this._dailyGmCounts.GetOrAdd(key, 0);
+            if (currentUsed + quantity > dailyCap)
+            {
+                rejected = true;
+                newUsed = currentUsed;
+            }
+            else
+            {
+                rejected = false;
+                if (reserveCap)
+                {
+                    newUsed = this._dailyGmCounts.AddOrUpdate(key, quantity, (_, existing) => existing + quantity);
+                    this.SaveDailyCaps();
+                }
+                else
+                {
+                    newUsed = currentUsed + quantity;
+                }
+            }
+        }
+
+        if (rejected)
         {
             var remaining = Math.Max(0, dailyCap - currentUsed);
             this.RecordAudit(new FunModeAuditEntry(
@@ -573,17 +605,6 @@ public sealed class FunLuckyModeService
                 remaining,
                 now));
             return new GmDupResult(false, Array.Empty<Item>(), remaining, "daily_cap_exceeded");
-        }
-
-        int newUsed;
-        if (reserveCap)
-        {
-            newUsed = this._dailyGmCounts.AddOrUpdate(key, quantity, (_, existing) => existing + quantity);
-            this.SaveDailyCaps();
-        }
-        else
-        {
-            newUsed = currentUsed + quantity;
         }
 
         var remainingAfter = Math.Max(0, dailyCap - newUsed);
@@ -681,7 +702,8 @@ public sealed class FunLuckyModeService
         FunLuckyModeConfig? config,
         string playerKey,
         VaultOrChaosRitualSource source,
-        bool reserveCap = true)
+        bool reserveCap = true,
+        TimeZoneInfo? timeZone = null)
     {
         if (string.IsNullOrWhiteSpace(playerKey))
         {
@@ -722,10 +744,34 @@ public sealed class FunLuckyModeService
         }
 
         var dailyCap = Math.Clamp(config.MaxDailyRitualClonesPerPlayer, 1, MaxDailyRitualClonesCap);
-        var sydneyDate = GetSydneyDate(now);
+        var sydneyDate = GetSydneyDate(now, timeZone ?? this._timeZone());
         var capKey = (normalized.ToUpperInvariant(), sydneyDate);
-        var used = this._dailyRitualCounts.GetOrAdd(capKey, 0);
-        if (used >= dailyCap)
+        int newUsed;
+        bool rejected;
+        lock (this._dailyCapLock)
+        {
+            var used = this._dailyRitualCounts.GetOrAdd(capKey, 0);
+            if (used >= dailyCap)
+            {
+                rejected = true;
+                newUsed = used;
+            }
+            else
+            {
+                rejected = false;
+                if (reserveCap)
+                {
+                    newUsed = this._dailyRitualCounts.AddOrUpdate(capKey, 1, (_, existing) => existing + 1);
+                    this.SaveDailyCaps();
+                }
+                else
+                {
+                    newUsed = used + 1;
+                }
+            }
+        }
+
+        if (rejected)
         {
             this.RecordAudit(new FunModeAuditEntry(
                 "VaultChaosRitualRejected",
@@ -736,17 +782,6 @@ public sealed class FunLuckyModeService
                 0,
                 now));
             return new LuckyDoubleResult(false, null, "daily_cap_exceeded");
-        }
-
-        int newUsed;
-        if (reserveCap)
-        {
-            newUsed = this._dailyRitualCounts.AddOrUpdate(capKey, 1, (_, existing) => existing + 1);
-            this.SaveDailyCaps();
-        }
-        else
-        {
-            newUsed = used + 1;
         }
 
         var remaining = Math.Max(0, dailyCap - newUsed);
@@ -769,7 +804,7 @@ public sealed class FunLuckyModeService
             remaining,
             now));
 
-        return new LuckyDoubleResult(true, cloned, "granted");
+        return new LuckyDoubleResult(true, cloned, "granted", reserveCap ? sydneyDate : null);
     }
 
     /// <summary>Commits GM <c>/dup</c> daily count after the cloned item(s) have been saved.</summary>
@@ -783,9 +818,32 @@ public sealed class FunLuckyModeService
         }
 
         var actor = string.IsNullOrWhiteSpace(gmActorName) ? "gm" : gmActorName.Trim();
-        var key = (actor.ToUpperInvariant(), GetSydneyDate(this._utcNow()));
-        this._dailyGmCounts.AddOrUpdate(key, quantity, (_, existing) => existing + quantity);
-        this.SaveDailyCaps();
+        var key = (actor.ToUpperInvariant(), GetSydneyDate(this._utcNow(), this._timeZone()));
+        lock (this._dailyCapLock)
+        {
+            this._dailyGmCounts.AddOrUpdate(key, quantity, (_, existing) => existing + quantity);
+            this.SaveDailyCaps();
+        }
+    }
+
+    /// <summary>Releases previously reserved GM <c>/dup</c> daily cap count when saving is certainly known not to have happened.</summary>
+    /// <param name="gmActorName">The GM actor/account key.</param>
+    /// <param name="quantity">The number of reserved uses to refund.</param>
+    /// <param name="reservedDate">Optional date captured when the slot was reserved (handles midnight rollover).</param>
+    public void ReleaseGmDupCount(string gmActorName, int quantity = 1, DateOnly? reservedDate = null)
+    {
+        if (quantity <= 0)
+        {
+            return;
+        }
+
+        var actor = string.IsNullOrWhiteSpace(gmActorName) ? "gm" : gmActorName.Trim();
+        var key = (actor.ToUpperInvariant(), reservedDate ?? GetSydneyDate(this._utcNow(), this._timeZone()));
+        lock (this._dailyCapLock)
+        {
+            this._dailyGmCounts.AddOrUpdate(key, 0, (_, existing) => Math.Max(0, existing - quantity));
+            this.SaveDailyCaps();
+        }
     }
 
     /// <summary>Commits a player Vault/Chaos ritual daily count after the cloned item has been saved.</summary>
@@ -797,9 +855,28 @@ public sealed class FunLuckyModeService
             return;
         }
 
-        var key = (playerKey.Trim().ToUpperInvariant(), GetSydneyDate(this._utcNow()));
+        var key = (playerKey.Trim().ToUpperInvariant(), GetSydneyDate(this._utcNow(), this._timeZone()));
         this._dailyRitualCounts.AddOrUpdate(key, 1, (_, existing) => existing + 1);
         this.SaveDailyCaps();
+    }
+
+    /// <summary>Rolls back a reserved vault/chaos ritual daily count when adding to bag or saving fails cleanly.</summary>
+    /// <param name="playerKey">Player/account key.</param>
+    /// <param name="quantity">Number of slots to release.</param>
+    /// <param name="reservedDate">Host-local date captured before the save attempt, so midnight rollover never refunds the wrong day.</param>
+    public void ReleaseRitualCount(string playerKey, int quantity = 1, DateOnly? reservedDate = null)
+    {
+        if (quantity <= 0 || string.IsNullOrWhiteSpace(playerKey))
+        {
+            return;
+        }
+
+        var key = (playerKey.Trim().ToUpperInvariant(), reservedDate ?? GetSydneyDate(this._utcNow(), this._timeZone()));
+        lock (this._dailyCapLock)
+        {
+            this._dailyRitualCounts.AddOrUpdate(key, 0, (_, existing) => Math.Max(0, existing - quantity));
+            this.SaveDailyCaps();
+        }
     }
 
     /// <summary>Rolls back a GM <c>/dup</c> daily count when adding to bag or saving fails.</summary>
@@ -813,7 +890,7 @@ public sealed class FunLuckyModeService
         }
 
         var actor = string.IsNullOrWhiteSpace(gmActorName) ? "gm" : gmActorName.Trim();
-        var key = (actor.ToUpperInvariant(), GetSydneyDate(this._utcNow()));
+        var key = (actor.ToUpperInvariant(), GetSydneyDate(this._utcNow(), this._timeZone()));
         this._dailyGmCounts.AddOrUpdate(key, 0, (_, existing) => Math.Max(0, existing - quantity));
         this.SaveDailyCaps();
     }
@@ -827,7 +904,7 @@ public sealed class FunLuckyModeService
             return;
         }
 
-        var key = (playerKey.Trim().ToUpperInvariant(), GetSydneyDate(this._utcNow()));
+        var key = (playerKey.Trim().ToUpperInvariant(), GetSydneyDate(this._utcNow(), this._timeZone()));
         this._dailyRitualCounts.AddOrUpdate(key, 0, (_, existing) => Math.Max(0, existing - 1));
         this.SaveDailyCaps();
     }
@@ -841,6 +918,19 @@ public sealed class FunLuckyModeService
         Item clone,
         Func<ValueTask<bool>>? saveOverride = null)
     {
+        return await TryAddFunCloneToInventoryAndSaveOutcomeAsync(player, clone, saveOverride).ConfigureAwait(false)
+            == FunCloneSaveOutcome.Saved;
+    }
+
+    /// <summary>
+    /// Adds a <c>[Fun/Clone]</c> item into <paramref name="player"/>'s bag and saves, returning a tri-state outcome so callers
+    /// refund reserved daily cap slots only on <see cref="FunCloneSaveOutcome.CertainNotSaved"/>.
+    /// </summary>
+    public static async ValueTask<FunCloneSaveOutcome> TryAddFunCloneToInventoryAndSaveOutcomeAsync(
+        Player player,
+        Item clone,
+        Func<ValueTask<bool>>? saveOverride = null)
+    {
         return await player.RunPersistenceExclusiveAsync(async () =>
         {
             var isVi = player.Culture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
@@ -849,7 +939,7 @@ public sealed class FunLuckyModeService
                 await player.ShowBlueMessageAsync(isVi
                     ? "Không thể nhận bản sao [Vui/Bản sao] khi đang mở giao dịch hoặc máy Chaos."
                     : "Cannot receive [Fun/Clone] copy while a trade or crafting machine is open.").ConfigureAwait(false);
-                return false;
+                return FunCloneSaveOutcome.CertainNotSaved;
             }
 
             if (player.Inventory is not { } inventory || inventory.CheckInvSpace(clone) is not { } slot)
@@ -857,7 +947,7 @@ public sealed class FunLuckyModeService
                 await player.ShowBlueMessageAsync(isVi
                     ? "Túi đồ không đủ chỗ trống để nhận bản sao [Vui/Bản sao]."
                     : "Your bag has no room for the [Fun/Clone] copy.").ConfigureAwait(false);
-                return false;
+                return FunCloneSaveOutcome.CertainNotSaved;
             }
 
             var persistent = clone is TemporaryItem temp
@@ -869,7 +959,7 @@ public sealed class FunLuckyModeService
                 await player.ShowBlueMessageAsync(isVi
                     ? "Túi đồ đã thay đổi trước khi thêm bản sao [Vui/Bản sao]."
                     : "Your bag changed before the [Fun/Clone] copy could be added.").ConfigureAwait(false);
-                return false;
+                return FunCloneSaveOutcome.CertainNotSaved;
             }
 
             var saved = false;
@@ -894,7 +984,7 @@ public sealed class FunLuckyModeService
                     throw;
                 }
 
-                return false;
+                return FunCloneSaveOutcome.UncertainSaveFailure;
             }
 
             if (!saved)
@@ -903,7 +993,7 @@ public sealed class FunLuckyModeService
                 {
                     player.Logger.LogError("Saving [Fun/Clone] item returned false for {Player}; disconnecting without save.", player);
                     player.DisconnectWithoutSave(player.Account?.GetId() ?? Guid.Empty, Guid.NewGuid());
-                    return false;
+                    return FunCloneSaveOutcome.UncertainSaveFailure;
                 }
 
                 await inventory.RemoveItemAsync(persistent).ConfigureAwait(false);
@@ -911,7 +1001,7 @@ public sealed class FunLuckyModeService
                 await player.ShowBlueMessageAsync(isVi
                     ? "Lưu dữ liệu thất bại; không có bản sao nào được tạo."
                     : "Saving failed; no [Fun/Clone] copy was kept.").ConfigureAwait(false);
-                return false;
+                return FunCloneSaveOutcome.CertainNotSaved;
             }
 
             await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(persistent)).ConfigureAwait(false);
@@ -919,7 +1009,7 @@ public sealed class FunLuckyModeService
             await player.ShowBlueMessageAsync(isVi
                 ? $"Đã nhận bản sao {badge}."
                 : $"Received {badge} copy.").ConfigureAwait(false);
-            return true;
+            return FunCloneSaveOutcome.Saved;
         }).ConfigureAwait(false);
     }
 

@@ -221,50 +221,147 @@ public sealed class MonsterKillCounterPlugIn :
                 this.TryRetryLoad(characterId, entry);
             }
 
-            string json;
-            long flushedTotal;
-            lock (entry.Gate)
+            for (var attempt = 0; attempt < 5; attempt++)
             {
-                if (entry.Corrupt)
+                string json;
+                long flushedTotal;
+                Dictionary<short, long> flushedByMonster;
+                long? expectedVersion;
+                lock (entry.Gate)
                 {
-                    return true;
+                    if (entry.Corrupt)
+                    {
+                        return true;
+                    }
+
+                    if (!entry.Loaded)
+                    {
+                        return false;
+                    }
+
+                    if (!entry.Dirty)
+                    {
+                        return true;
+                    }
+
+                    flushedTotal = entry.Total;
+                    flushedByMonster = new Dictionary<short, long>(entry.ByMonster);
+                    expectedVersion = entry.Version;
+                    json = JsonSerializer.Serialize(new KillPayload(flushedTotal, flushedByMonster), JsonOptions);
                 }
 
-                if (!entry.Loaded)
+                var scopeId = BuildScopeId(seasonName, characterId);
+                if (backend is IHnmoVersionedRowBackend versioned)
                 {
+                    bool committed;
+                    try
+                    {
+                        committed = versioned.TryCommit(
+                            new HnmoVersionedWrite(new HnmoFeatureRow(FeatureKey, scopeId, json, DateTime.UtcNow), expectedVersion),
+                            [],
+                            []);
+                    }
+                    catch (Exception ex)
+                    {
+                        System.Diagnostics.Trace.TraceWarning(
+                            $"MonsterKillCounter: failed to save kills for {characterId} ({ex.GetType().Name}: {ex.Message}).");
+                        return false;
+                    }
+
+                    if (committed)
+                    {
+                        lock (entry.Gate)
+                        {
+                            entry.FlushedTotal = flushedTotal;
+                            entry.FlushedByMonster = flushedByMonster;
+                            entry.Version = (expectedVersion ?? 0) + 1;
+                            if (entry.Total == flushedTotal)
+                            {
+                                entry.Dirty = false;
+                            }
+                        }
+
+                        return true;
+                    }
+
+                    // Version conflict: another server saved meanwhile. Re-read latest and add only kills since our last good save.
+                    if (!this.TryLoadFromStore(characterId, out var latestTotal, out var latestByMonster, out var latestVersion, out var corrupt))
+                    {
+                        return false;
+                    }
+
+                    if (corrupt)
+                    {
+                        lock (entry.Gate)
+                        {
+                            entry.Corrupt = true;
+                        }
+
+                        return true;
+                    }
+
+                    lock (entry.Gate)
+                    {
+                        var deltaTotal = Math.Max(0, entry.Total - entry.FlushedTotal);
+                        var deltaByMonster = new Dictionary<short, long>();
+                        foreach (var (mob, count) in entry.ByMonster)
+                        {
+                            var delta = count - entry.FlushedByMonster.GetValueOrDefault(mob);
+                            if (delta > 0)
+                            {
+                                deltaByMonster[mob] = delta;
+                            }
+                        }
+
+                        entry.ByMonster.Clear();
+                        if (latestByMonster is not null)
+                        {
+                            foreach (var (mob, count) in latestByMonster)
+                            {
+                                entry.ByMonster[mob] = count;
+                            }
+                        }
+
+                        foreach (var (mob, delta) in deltaByMonster)
+                        {
+                            CollectionsMarshal.GetValueRefOrAddDefault(entry.ByMonster, mob, out _) += delta;
+                        }
+
+                        entry.Total = latestTotal + deltaTotal;
+                        entry.FlushedTotal = latestTotal;
+                        entry.FlushedByMonster = latestByMonster is not null ? new Dictionary<short, long>(latestByMonster) : new();
+                        entry.Version = latestVersion;
+                        entry.Dirty = deltaTotal > 0;
+                    }
+
+                    continue;
+                }
+
+                try
+                {
+                    backend.UpsertBatch([new HnmoFeatureRow(FeatureKey, scopeId, json, DateTime.UtcNow, null)], []);
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Trace.TraceWarning(
+                        $"MonsterKillCounter: failed to save kills for {characterId} ({ex.GetType().Name}: {ex.Message}).");
                     return false;
                 }
 
-                if (!entry.Dirty)
+                lock (entry.Gate)
                 {
-                    return true;
+                    entry.FlushedTotal = flushedTotal;
+                    entry.FlushedByMonster = flushedByMonster;
+                    if (entry.Total == flushedTotal)
+                    {
+                        entry.Dirty = false;
+                    }
                 }
 
-                flushedTotal = entry.Total;
-                json = JsonSerializer.Serialize(new KillPayload(entry.Total, entry.ByMonster), JsonOptions);
+                return true;
             }
 
-            var scopeId = BuildScopeId(seasonName, characterId);
-            try
-            {
-                backend.UpsertBatch([new HnmoFeatureRow(FeatureKey, scopeId, json, DateTime.UtcNow, null)], []);
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Trace.TraceWarning(
-                    $"MonsterKillCounter: failed to save kills for {characterId} ({ex.GetType().Name}: {ex.Message}).");
-                return false;
-            }
-
-            lock (entry.Gate)
-            {
-                if (entry.Total == flushedTotal)
-                {
-                    entry.Dirty = false;
-                }
-            }
-
-            return true;
+            return false;
         }
 
         public void RemoveEntry(Guid characterId)
@@ -284,7 +381,7 @@ public sealed class MonsterKillCounterPlugIn :
         private CharacterKillEntry LoadEntry(Guid characterId)
         {
             var entry = new CharacterKillEntry();
-            if (!this.TryLoadFromStore(characterId, out var loadedTotal, out var loadedByMonster, out var corrupt))
+            if (!this.TryLoadFromStore(characterId, out var loadedTotal, out var loadedByMonster, out var loadedVersion, out var corrupt))
             {
                 return entry;
             }
@@ -296,11 +393,14 @@ public sealed class MonsterKillCounterPlugIn :
             }
 
             entry.Total = loadedTotal;
+            entry.FlushedTotal = loadedTotal;
+            entry.Version = loadedVersion;
             if (loadedByMonster is not null)
             {
                 foreach (var (mob, count) in loadedByMonster)
                 {
                     entry.ByMonster[mob] = count;
+                    entry.FlushedByMonster[mob] = count;
                 }
             }
 
@@ -310,7 +410,7 @@ public sealed class MonsterKillCounterPlugIn :
 
         private void TryRetryLoad(Guid characterId, CharacterKillEntry entry)
         {
-            if (!this.TryLoadFromStore(characterId, out var loadedTotal, out var loadedByMonster, out var corrupt))
+            if (!this.TryLoadFromStore(characterId, out var loadedTotal, out var loadedByMonster, out var loadedVersion, out var corrupt))
             {
                 return;
             }
@@ -329,11 +429,14 @@ public sealed class MonsterKillCounterPlugIn :
                 }
 
                 entry.Total += loadedTotal;
+                entry.FlushedTotal = loadedTotal;
+                entry.Version = loadedVersion;
                 if (loadedByMonster is not null)
                 {
                     foreach (var (mob, count) in loadedByMonster)
                     {
                         CollectionsMarshal.GetValueRefOrAddDefault(entry.ByMonster, mob, out _) += count;
+                        entry.FlushedByMonster[mob] = count;
                     }
                 }
 
@@ -345,18 +448,60 @@ public sealed class MonsterKillCounterPlugIn :
             Guid characterId,
             out long total,
             out Dictionary<short, long>? byMonster,
+            out long? version,
             out bool corrupt)
         {
             total = 0;
             byMonster = null;
+            version = null;
             corrupt = false;
             var scopeId = BuildScopeId(seasonName, characterId);
+            if (backend is IHnmoVersionedRowBackend versioned)
+            {
+                HnmoVersionedRow? versionedRow;
+                try
+                {
+                    versionedRow = versioned.FindVersioned(FeatureKey, scopeId);
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Trace.TraceWarning(
+                        $"MonsterKillCounter: failed to load kills for {characterId} ({ex.GetType().Name}: {ex.Message}).");
+                    return false;
+                }
+
+                if (versionedRow is null)
+                {
+                    return true;
+                }
+
+                try
+                {
+                    var payload = JsonSerializer.Deserialize<KillPayload>(versionedRow.Row.PayloadJson, JsonOptions);
+                    if (payload is not null)
+                    {
+                        total = payload.Total;
+                        byMonster = payload.ByMonster;
+                        version = versionedRow.Version;
+                        return true;
+                    }
+
+                    corrupt = true;
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Trace.TraceWarning(
+                        $"MonsterKillCounter: corrupt kills row for {characterId} ({ex.GetType().Name}: {ex.Message}); leaving row untouched.");
+                    corrupt = true;
+                    return true;
+                }
+            }
+
             IReadOnlyList<HnmoFeatureRow> rows;
             try
             {
-                rows = backend is IHnmoVersionedRowBackend versioned
-                    ? versioned.LoadScopeRows(FeatureKey, scopeId)
-                    : backend.LoadAll(FeatureKey);
+                rows = backend.LoadAll(FeatureKey);
             }
             catch (Exception ex)
             {
@@ -406,7 +551,13 @@ public sealed class MonsterKillCounterPlugIn :
 
         public long Total { get; set; }
 
+        public long FlushedTotal { get; set; }
+
+        public long? Version { get; set; }
+
         public Dictionary<short, long> ByMonster { get; init; } = new();
+
+        public Dictionary<short, long> FlushedByMonster { get; set; } = new();
 
         public bool Dirty { get; set; }
 

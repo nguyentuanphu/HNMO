@@ -223,4 +223,49 @@ public class EventDailyLimitTests
                 Times.Never);
         }
     }
+
+    /// <summary>Two separate processes sharing one versioned backend see each other's entries and retry on conflict.</summary>
+    [Test]
+    public void TwoProcesses_VersionedBackend_ShareStateAndRefuseCorruptRows()
+    {
+        var tempFile = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"hnmo-ev31-{Guid.NewGuid():N}.state.json");
+        try
+        {
+            var now = new DateTimeOffset(2026, 12, 30, 12, 0, 0, TimeSpan.Zero);
+            var backendA = HnmoPlayerStateRowStoreRegistry.GetBackend(tempFile);
+            var backendB = HnmoPlayerStateRowStoreRegistry.GetBackend(tempFile);
+            var svcA = new EventEntryAndRankingService(backendA, () => now);
+            var svcB = new EventEntryAndRankingService(backendB, () => now);
+            var accountId = Guid.NewGuid();
+
+            // Process A warms up, then Process B consumes 1/2.
+            Assert.That(svcA.TryConsumeDailyEntry(accountId, EventEntryAndRankingService.ChaosCastleEventKey, out var countA1, out _, TimeZoneInfo.Utc, maxDailyEntries: 2, realmKey: "s6"), Is.True);
+            Assert.That(countA1, Is.EqualTo(1));
+
+            // Process B sees 1 used from Process A and consumes 2/2.
+            Assert.That(svcB.TryConsumeDailyEntry(accountId, EventEntryAndRankingService.ChaosCastleEventKey, out var countB2, out _, TimeZoneInfo.Utc, maxDailyEntries: 2, realmKey: "s6"), Is.True);
+            Assert.That(countB2, Is.EqualTo(2));
+
+            // Process A sees 2/2 used (not stale cache) and refuses 3rd entry.
+            Assert.That(svcA.TryConsumeDailyEntry(accountId, EventEntryAndRankingService.ChaosCastleEventKey, out _, out var usedA, out var loadFailedA, TimeZoneInfo.Utc, maxDailyEntries: 2, realmKey: "s6"), Is.False);
+            Assert.That(loadFailedA, Is.False);
+            Assert.That(usedA, Is.EqualTo(2));
+
+            // Corrupt row -> fail-closed (loadFailed = true, refused instead of counting as 0).
+            var versionedB = (IHnmoVersionedRowBackend)backendB;
+            var scope = $"s6:{EventEntryAndRankingService.ChaosCastleEventKey}:2026-12-30:{accountId:N}";
+            var row = versionedB.FindVersioned("event_daily_entries", scope)!;
+            Assert.That(versionedB.TryCommit(new HnmoVersionedWrite(new HnmoFeatureRow("event_daily_entries", scope, "{corrupt", now.UtcDateTime), row.Version), [], []), Is.True);
+
+            Assert.That(svcA.TryConsumeDailyEntry(accountId, EventEntryAndRankingService.ChaosCastleEventKey, out _, out _, out var loadFailedCorrupt, TimeZoneInfo.Utc, maxDailyEntries: 2, realmKey: "s6"), Is.False);
+            Assert.That(loadFailedCorrupt, Is.True);
+        }
+        finally
+        {
+            if (System.IO.File.Exists(tempFile))
+            {
+                System.IO.File.Delete(tempFile);
+            }
+        }
+    }
 }
