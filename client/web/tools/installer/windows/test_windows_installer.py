@@ -21,9 +21,9 @@ class WindowsInstallerTests(unittest.TestCase):
         self.assertIn("PrivilegesRequired=lowest", text)
         self.assertIn("OutputBaseFilename=HNMO-Server-Setup", text)
         self.assertIn('Source: "{#SourceDir}\\HNMO Server.exe"', text)
-        self.assertIn('Source: "{#SourceDir}\\HNMO Server.dll"', text)
-        self.assertIn('Source: "{#SourceDir}\\HNMO Server.runtimeconfig.json"', text)
-        self.assertIn('Source: "{#SourceDir}\\HNMO Server.deps.json"', text)
+        self.assertNotIn("HNMO Server.dll", text)
+        self.assertNotIn("HNMO Server.runtimeconfig.json", text)
+        self.assertNotIn("HNMO Server.deps.json", text)
         self.assertIn('Source: "{#SourceDir}\\app\\*"', text)
         self.assertIn("CurUninstallStepChanged", text)
         self.assertNotIn("DelTree", text)
@@ -62,37 +62,19 @@ class WindowsInstallerTests(unittest.TestCase):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
-    def test_script_rejects_missing_launcher_sidecar(self) -> None:
-        tmp = Path(tempfile.mkdtemp(prefix="hnmo-win-inst-sidecar-"))
-        try:
-            src = tmp / "HNMO-win-x64"
-            (src / "app").mkdir(parents=True)
-            (src / "HNMO Server.exe").write_bytes(b"stub")
-            (src / "HNMO Server.dll").write_bytes(b"dll")
-            (src / "HNMO Server.runtimeconfig.json").write_text("{}", encoding="utf-8")
-            # Intentionally omit HNMO Server.deps.json
-            out = tmp / "out"
-            res = subprocess.run(
-                [
-                    "powershell",
-                    "-NoProfile",
-                    "-ExecutionPolicy",
-                    "Bypass",
-                    "-File",
-                    str(SCRIPT),
-                    "-SourceDir",
-                    str(src),
-                    "-OutDir",
-                    str(out),
-                    "-DryRun",
-                ],
-                capture_output=True,
-                text=True,
-            )
-            self.assertNotEqual(res.returncode, 0)
-            self.assertIn("HNMO Server.deps.json", res.stderr + res.stdout)
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
+    def test_launcher_stub_targets_net48_without_dotnet10(self) -> None:
+        stub_csproj = WIN_DIR.parents[1] / "hnmo" / "launcher-stub" / "HNMO.Server.Launcher.csproj"
+        csproj_text = stub_csproj.read_text(encoding="utf-8")
+        self.assertIn("<TargetFramework>net48</TargetFramework>", csproj_text)
+        self.assertIn("Microsoft.NETFramework.ReferenceAssemblies", csproj_text)
+        self.assertNotIn("net10.0-windows", csproj_text)
+
+        pkg_script = WIN_DIR.parents[1] / "package-hnmo.sh"
+        pkg_text = pkg_script.read_text(encoding="utf-8")
+        launcher_lines = [line for line in pkg_text.splitlines() if "HNMO.Server.Launcher.csproj" in line]
+        self.assertTrue(launcher_lines, "package-hnmo.sh must publish HNMO.Server.Launcher.csproj")
+        for line in launcher_lines:
+            self.assertNotIn("--no-self-contained", line)
 
     def test_script_dry_run_and_mock_iscc_produce_setup_exe(self) -> None:
         tmp = Path(tempfile.mkdtemp(prefix="hnmo-win-inst-ok-"))
@@ -100,9 +82,6 @@ class WindowsInstallerTests(unittest.TestCase):
             src = tmp / "HNMO-win-x64"
             (src / "app").mkdir(parents=True)
             (src / "HNMO Server.exe").write_bytes(b"stub")
-            (src / "HNMO Server.dll").write_bytes(b"dll")
-            (src / "HNMO Server.runtimeconfig.json").write_text("{}", encoding="utf-8")
-            (src / "HNMO Server.deps.json").write_text("{}", encoding="utf-8")
             out = tmp / "dist"
 
             dry = subprocess.run(

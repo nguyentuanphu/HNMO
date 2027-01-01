@@ -28,11 +28,8 @@ Name: "desktopicon"; Description: "Create a desktop shortcut / Tạo biểu tư�
 Name: "firewall"; Description: "Allow LAN / direct connections (local ports; not needed for Cloudflare Tunnel) / Cho phép kết nối LAN / trực tiếp (cổng nội bộ; không cần cho Cloudflare Tunnel)"; GroupDescription: "Optional network rules / Quy tắc mạng tùy chọn:"; Flags: unchecked
 
 [Files]
-; Overwrite HNMO Server.exe + sidecars + app/ (including app/Data/packs) ONLY; strictly preserve save/ on upgrades.
+; Overwrite HNMO Server.exe + app/ (including app/Data/packs) ONLY; strictly preserve save/ on upgrades.
 Source: "{#SourceDir}\HNMO Server.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#SourceDir}\HNMO Server.dll"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#SourceDir}\HNMO Server.runtimeconfig.json"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#SourceDir}\HNMO Server.deps.json"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\app\*"; DestDir: "{app}\app"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]

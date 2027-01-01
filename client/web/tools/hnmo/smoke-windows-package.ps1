@@ -12,7 +12,7 @@ $dataRoot = Join-Path $PackageDir "save"
 
 if (Test-Path -LiteralPath (Join-Path $PackageDir "app")) {
     $topEntries = @(Get-ChildItem -LiteralPath $PackageDir -Force | Select-Object -ExpandProperty Name | Sort-Object)
-    foreach ($required in @("HNMO Server.exe", "HNMO Server.dll", "HNMO Server.runtimeconfig.json", "HNMO Server.deps.json", "app")) {
+    foreach ($required in @("HNMO Server.exe", "app")) {
         if ($topEntries -notcontains $required) {
             throw "Clean 1.1.0 root missing '$required'. Found: $($topEntries -join ', ')"
         }

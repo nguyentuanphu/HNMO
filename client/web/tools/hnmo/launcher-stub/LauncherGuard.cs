@@ -9,7 +9,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 
-namespace HNMO.ServerLauncher;
+namespace HNMO.ServerLauncher
+{
 
 /// <summary>Deterministic exit codes for <c>HNMO Server.exe</c>.</summary>
 internal enum LauncherExitCode
@@ -64,18 +65,18 @@ internal static class LauncherGuard
     /// <summary>Checks whether <paramref name="path"/> is a UNC or network-share path (e.g. Parallels <c>\\Mac\Home\Downloads\...</c>).</summary>
     public static bool IsUncOrNetworkPath(string? path, Func<string, bool>? isNetworkDrive = null)
     {
-        if (string.IsNullOrWhiteSpace(path))
+        if (path is null || string.IsNullOrWhiteSpace(path))
         {
             return false;
         }
 
-        string trimmed = path.Trim();
+        string trimmed = path!.Trim();
         if (trimmed.StartsWith(@"\\", StringComparison.Ordinal) || trimmed.StartsWith("//", StringComparison.Ordinal))
         {
             return true;
         }
 
-        if (!Path.IsPathFullyQualified(trimmed))
+        if (!IsPathFullyQualifiedCompat(trimmed))
         {
             return true;
         }
@@ -93,17 +94,31 @@ internal static class LauncherGuard
         return false;
     }
 
-    /// <summary>Checks whether the folder looks like an unextracted Windows Explorer zip temp directory.</summary>
-    public static bool IsInsideUnextractedZip(string? rootDir)
+    private static bool IsPathFullyQualifiedCompat(string path)
     {
-        if (string.IsNullOrWhiteSpace(rootDir))
+#if NETFRAMEWORK
+        if (path.Length >= 3 && char.IsLetter(path[0]) && path[1] == ':' && (path[2] == '\\' || path[2] == '/'))
         {
             return true;
         }
 
-        string normalized = rootDir.Replace('/', '\\');
-        return normalized.Contains(@"\Temp\Temp", StringComparison.OrdinalIgnoreCase)
-               && normalized.Contains(".zip", StringComparison.OrdinalIgnoreCase);
+        return path.StartsWith(@"\\", StringComparison.Ordinal) || path.StartsWith("//", StringComparison.Ordinal);
+#else
+        return Path.IsPathFullyQualified(path);
+#endif
+    }
+
+    /// <summary>Checks whether the folder looks like an unextracted Windows Explorer zip temp directory.</summary>
+    public static bool IsInsideUnextractedZip(string? rootDir)
+    {
+        if (rootDir is null || string.IsNullOrWhiteSpace(rootDir))
+        {
+            return true;
+        }
+
+        string normalized = rootDir!.Replace('/', '\\');
+        return normalized.IndexOf(@"\Temp\Temp", StringComparison.OrdinalIgnoreCase) >= 0
+               && normalized.IndexOf(".zip", StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
     /// <summary>Evaluates all first-run safety checks before spawning <c>app/web/HNMO.exe</c>.</summary>
@@ -280,3 +295,13 @@ internal static class LauncherGuard
         }
     }
 }
+}
+
+#if NETFRAMEWORK
+namespace System.Runtime.CompilerServices
+{
+    internal static class IsExternalInit
+    {
+    }
+}
+#endif
