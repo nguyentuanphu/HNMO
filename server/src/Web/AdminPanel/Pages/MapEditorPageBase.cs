@@ -96,12 +96,12 @@ public abstract class MapEditorPageBase<TEditor> : ComponentBase, IDisposable
     [Inject]
     private NavigationManager NavigationManager { get; set; } = null!;
 
-    /// <summary>
-    /// Gets or sets the JavaScript runtime.
-    /// </summary>
     [Inject]
     private IServiceProvider ServiceProvider { get; set; } = null!;
 
+    /// <summary>
+    /// Gets or sets the JavaScript runtime.
+    /// </summary>
     [Inject]
     private IJSRuntime JavaScript { get; set; } = null!;
 
@@ -328,7 +328,10 @@ public abstract class MapEditorPageBase<TEditor> : ComponentBase, IDisposable
         {
             var context = await this.GameConfigurationSource.GetContextAsync().ConfigureAwait(true);
             var success = await context.SaveChangesAsync().ConfigureAwait(true);
-            this._hasLocalChanges = false;
+            if (success)
+            {
+                this._hasLocalChanges = false;
+            }
             var text = success ? Resources.SavedChanges : Resources.NoChangesToSave;
             this.ToastService.ShowSuccess(text);
         }

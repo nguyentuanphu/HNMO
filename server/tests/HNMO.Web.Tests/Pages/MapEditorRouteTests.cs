@@ -99,6 +99,73 @@ public class MapEditorRouteTests
         Assert.That(await sharedContext.Object.SaveChangesAsync(), Is.True);
     }
 
+    /// <summary>
+    /// Creating, deleting, or undoing an object on the map marks local changes so switching maps prompts before discarding.
+    /// </summary>
+    /// <param name="action">The map action to perform (<c>create</c>, <c>delete</c>, or <c>undo</c>).</param>
+    [TestCase("create")]
+    [TestCase("delete")]
+    [TestCase("undo")]
+    public void MapActionsMarkLocalChangesAndPromptWhenSwitchingMap(string action)
+    {
+        using var context = new BunitContext();
+        context.JSInterop.Mode = JSRuntimeMode.Loose;
+        var provider = new InMemoryPersistenceContextProvider();
+        using var setup = provider.CreateNewContext();
+        var configuration = setup.CreateNew<GameConfiguration>();
+        var map1 = setup.CreateNew<GameMapDefinition>();
+        map1.Number = 0;
+        var spawn = setup.CreateNew<MonsterSpawnArea>();
+        spawn.X1 = 10;
+        spawn.Y1 = 10;
+        spawn.X2 = 20;
+        spawn.Y2 = 20;
+        map1.MonsterSpawns.Add(spawn);
+        var map2 = setup.CreateNew<GameMapDefinition>();
+        map2.Number = 1;
+        configuration.Maps.Add(map1);
+        configuration.Maps.Add(map2);
+
+        var dirtyContext = new Mock<IContext>();
+        dirtyContext.SetupGet(c => c.HasChanges).Returns(true);
+        var source = new Mock<IDataSource<GameConfiguration>>();
+        source.Setup(data => data.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(configuration);
+        source.Setup(data => data.GetContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(dirtyContext.Object);
+
+        var notifications = new ChangeNotificationService();
+        context.Services.AddSingleton(source.Object);
+        context.Services.AddSingleton<IChangeNotificationService>(notifications);
+        context.Services.AddSingleton(new LoadingOverlayService());
+        context.Services.AddSingleton(Mock.Of<IModalService>());
+        context.Services.AddSingleton(Mock.Of<IToastService>());
+        context.Services.AddSingleton(new AdminPolicyGuard(null!, null!));
+        context.ComponentFactories.AddStub<PageHelp>();
+        context.ComponentFactories.AddStub<Breadcrumb>();
+        context.ComponentFactories.AddStub<MapEditor>(builder => builder.AddMarkupContent(0, "<div class=\"editor-fixture\"></div>"));
+
+        var page = context.Render<EditMap>();
+        page.WaitForState(() => page.FindAll(".editor-fixture").Count == 1);
+
+        var confirm = context.JSInterop.Setup<bool>("window.confirm", _ => true).SetResult(false);
+
+        // Simulate MapEditor notifying after ConfirmCreation / RemoveFocusedObject / UndoLastAction.
+        object target = action switch
+        {
+            "create" => setup.CreateNew<MonsterSpawnArea>(),
+            "delete" => spawn,
+            _ => map1,
+        };
+        notifications.NotifyChange(target, null);
+
+        var editorStub = page.FindComponent<Bunit.TestDoubles.Stub<MapEditor>>();
+        var changing = editorStub.Instance.Parameters.Get(p => p.SelectedMapChanging);
+        var args = new MapChangingArgs(map2.GetId());
+        page.InvokeAsync(() => changing.InvokeAsync(args)).GetAwaiter().GetResult();
+
+        Assert.That(confirm.Invocations, Has.Count.EqualTo(1));
+        Assert.That(args.Cancel, Is.True);
+    }
+
     private static BunitContext CreateContext()
     {
         var context = new BunitContext();
