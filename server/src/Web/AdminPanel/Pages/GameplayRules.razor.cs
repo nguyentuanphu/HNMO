@@ -226,9 +226,9 @@ public partial class GameplayRules : ComponentBase
 
         await this.SavePlugInAsync(this.LoadPlayerRulesAsync, this._playerRulesEdit, rules, true, L("Saved.", "Đã lưu.")).ConfigureAwait(true);
         if (!HNMO.GameLogic.PlugIns.ClassicRules.Active
-            && this.ServiceProvider.GetService(typeof(IList<HNMO.Interfaces.IManageableServer>)) is IList<HNMO.Interfaces.IManageableServer> servers)
+            && this.ServerProvider is { } provider)
         {
-            var contexts = servers.OfType<HNMO.GameLogic.IGameServer>().Select(gs => gs.Context);
+            var contexts = provider.Servers.OfType<HNMO.GameLogic.IGameServerContextProvider>().Select(s => (HNMO.GameLogic.IGameContext)s.Context).ToList();
             await PlayerRulesPlugIn.BroadcastCastleSiegeSkillRuleAsync(contexts, rules.AllowCastleSiegeSkillsOnOrdinaryMaps).ConfigureAwait(true);
         }
     }
