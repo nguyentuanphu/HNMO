@@ -100,7 +100,7 @@ public class SmartDiagnosticsUiTests
             var closedCut = ctx.Render<CustomModulesStatus>(p => p.Add(x => x.HubEnabled, false));
 
             Assert.That(closedCut.Markup, Does.Not.Contain("git" + "hub.com"));
-            Assert.That(closedCut.Find("#open-custom-modules-studio-btn").GetAttribute("href"), Is.EqualTo("https://hnmo.au/studio/customs"));
+            Assert.That(closedCut.Find("#open-custom-modules-studio-btn").GetAttribute("href"), Is.EqualTo("https://hnmo.au/studio/custom"));
             Assert.That(closedCut.FindAll("[data-custom-module-route]").Count, Is.EqualTo(5));
             Assert.That(closedCut.Find("#referral-fail-closed-notice").TextContent, Does.Contain("fail-closed"));
 
@@ -183,5 +183,52 @@ public class SmartDiagnosticsUiTests
         Assert.That(measured.IsMeasured, Is.True);
         Assert.That(measured.HealthScore, Is.EqualTo(92));
         Assert.That(measured.Checks.Single(c => c.Key == "version").Status, Is.EqualTo(DiagnosticCheckStatus.Warning));
+    }
+
+    [Test]
+    public void HostHealthDiagnosticsService_UnreadableVersionAndBackup_AreCouldNotRun_AndSydneyTimestampIgnoresHostZone()
+    {
+        var now = new DateTimeOffset(2027, 1, 1, 8, 0, 0, TimeSpan.Zero);
+
+        // 1. Unreadable version must be CouldNotRun, never "Up to date".
+        var badCurVer = HostHealthDiagnosticsService.EvaluateSnapshot(new HostHealthSnapshotInput(
+            DatabaseUp: true,
+            FreeDiskBytes: 20L * 1024 * 1024 * 1024,
+            BackupCheckAvailable: true,
+            LastBackupCreatedUtc: null,
+            Seasons: [new HostSeasonState("s6", Enabled: true, Running: true)],
+            CurrentVersion: "dev-build",
+            LatestKnown: true,
+            LatestVersion: "1.1.0",
+            CheckedAtUtc: now));
+        var verLine = badCurVer.Checks.Single(c => c.Key == "version");
+        Assert.That(verLine.Status, Is.EqualTo(DiagnosticCheckStatus.CouldNotRun));
+        Assert.That(verLine.DetailEn, Does.Contain("Could not check"));
+
+        // 2. Unreadable backup timestamp must be CouldNotRun, never "No backup found yet".
+        var (availBad, tsBad) = HostHealthDiagnosticsService.ResolveBackupProbe(new HNMO.Interfaces.BackupInfo("b1.zip", 1024, "not-a-timestamp"));
+        Assert.That(availBad, Is.False);
+        Assert.That(tsBad, Is.Null);
+        var badBackupReport = HostHealthDiagnosticsService.EvaluateSnapshot(new HostHealthSnapshotInput(
+            DatabaseUp: true,
+            FreeDiskBytes: 20L * 1024 * 1024 * 1024,
+            BackupCheckAvailable: availBad,
+            LastBackupCreatedUtc: tsBad,
+            Seasons: [new HostSeasonState("s6", Enabled: true, Running: true)],
+            CurrentVersion: "1.1.0",
+            LatestKnown: true,
+            LatestVersion: "1.1.0",
+            CheckedAtUtc: now));
+        var backupLine = badBackupReport.Checks.Single(c => c.Key == "last_backup");
+        Assert.That(backupLine.Status, Is.EqualTo(DiagnosticCheckStatus.CouldNotRun));
+        Assert.That(backupLine.DetailEn, Does.Contain("Could not check"));
+
+        // 3. Plain "yyyy-MM-dd HH:mm" is Sydney time regardless of host timezone (Sydney, UTC, US).
+        var expectedUtc = new DateTimeOffset(2027, 1, 1, 6, 0, 0, TimeSpan.Zero); // 17:00 AEDT (UTC+11)
+        foreach (var hostTz in new[] { "Australia/Sydney", "UTC", "America/New_York" })
+        {
+            var parsed = HostHealthDiagnosticsService.TryParseSydneyTimestamp("2027-01-01 17:00", hostTz);
+            Assert.That(parsed, Is.EqualTo(expectedUtc), $"Host zone {hostTz} must not shift Sydney backup timestamp");
+        }
     }
 }
