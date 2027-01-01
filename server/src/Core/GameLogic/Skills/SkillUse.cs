@@ -11,6 +11,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Bots;
+using HNMO.GameLogic.CastleSiege;
 using HNMO.GameLogic.Combat;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.SpeedChecks;
@@ -110,6 +111,7 @@ internal static class SkillUse
     /// <returns><c>true</c>, if nothing is missing.</returns>
     public static bool CanUse(Player player, Skill skill)
         => CanAct(player)
+            && CastleSiegeSkillSwitch.CanUseSkill(player, skill)
             && skill.Requirements.All(x => x.Attribute is null || player.Attributes![x.Attribute] >= x.MinimumValue)
             && GetCosts(player, skill).All(x => player.Attributes![x.Attribute] >= x.Amount)
             && player.GameContext.SkillRules.HasEquipment(player, skill);

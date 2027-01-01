@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.PlayerActions.Skills;
 
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.CastleSiege;
 using HNMO.GameLogic.Skills;
 
 /// <summary>Hits a target which the client names after it used a skill on an area.</summary>
@@ -20,6 +21,7 @@ public class AreaSkillHitAction
     public async ValueTask AttackTargetAsync(Player player, IAttackable target, SkillEntry skill, byte animationCounter = 0)
     {
         if (skill.Skill is { SkillType: SkillType.AreaSkillExplicitHits } definition
+            && CastleSiegeSkillSwitch.CanUseSkill(player, definition)
             && SkillUse.CanAttack(player, target, byte.MaxValue)
             && player.SkillHitValidator.IsTargetInArea((ushort)definition.Number, target.Position, animationCounter))
         {
