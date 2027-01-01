@@ -14,6 +14,7 @@ using HNMO.GameLogic.Bridge;
 using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.Offline;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Tests.Bridge;
 using HNMO.GameLogic.Tests.Map;
 using HNMO.Interfaces;
@@ -42,6 +43,7 @@ internal sealed class PlayerWorld : IGameServerContext, IServiceProvider, ILogge
         this.ItemPrices = new(new ItemPriceCalculator(), this.ItemStatSettings, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
         this.ItemPowerUpFactory = new ItemPowerUpFactory(this.Configuration, this.ItemStatSettings);
         this.PlugInManager = new(null, NullLoggerFactory.Instance, this, null);
+        this.FeaturePlugIns = new(this.PlugInManager);
         this.PlugInManager.RegisterPlugInAtPlugInPoint<GameLogic.PlugIns.IPeriodicTaskPlugIn>(new GameLogic.PlugIns.SelfDefensePlugIn());
         this.PlugInManager.RegisterPlugInAtPlugInPoint<GameLogic.PlugIns.IPeriodicTaskPlugIn>(new GameLogic.PlugIns.ShieldRecoveryHiatusPlugIn());
         this.PlugInManager.RegisterPlugInAtPlugInPoint<GameLogic.PlugIns.IAttackableMovedPlugIn>(new GameLogic.PlugIns.UpdateIsInSafezoneAfterPlayerMoved());
@@ -65,6 +67,9 @@ internal sealed class PlayerWorld : IGameServerContext, IServiceProvider, ILogge
 
     /// <inheritdoc />
     public PlugInManager PlugInManager { get; }
+
+    /// <inheritdoc />
+    public FeaturePlugInContainer FeaturePlugIns { get; }
 
     /// <inheritdoc />
     public ILoggerFactory LoggerFactory => this;
