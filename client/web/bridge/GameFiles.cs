@@ -55,14 +55,36 @@ internal sealed class GameFiles : IDisposable
         this._overlayRoot = string.IsNullOrWhiteSpace(overlayRoot) ? null : Path.GetFullPath(overlayRoot);
     }
 
-    private string? ResolveOverlayFile(string relativePath)
+    private string? ResolveOverlayFile(string relativePath) =>
+        ResolveOverlayFileFromRoot(this._overlayRoot, relativePath);
+
+    /// <summary>
+    /// Serves a file from an explicit per-season World Editor overlay folder only (no pack handles opened),
+    /// returning <c>false</c> when no overlay override exists so callers can fall through to the shared base route.
+    /// </summary>
+    internal static async Task<bool> TryServeOverlayOnlyAsync(HttpContext context, string? overlayRoot, string relativePath)
     {
-        var overlay = this._overlayRoot;
+        if (ResolveOverlayFileFromRoot(overlayRoot, relativePath) is not { } overlayFile)
+        {
+            return false;
+        }
+
+        var overlayExt = Path.GetExtension(overlayFile);
+        var overlayMime = overlayExt.Equals(".tga", StringComparison.OrdinalIgnoreCase)
+            ? "image/x-tga"
+            : ContentTypes.GetValueOrDefault(overlayExt, "application/octet-stream");
+        await ServeLocalFileAsync(context, overlayFile, overlayMime).ConfigureAwait(false);
+        return true;
+    }
+
+    private static string? ResolveOverlayFileFromRoot(string? overlay, string relativePath)
+    {
         if (string.IsNullOrWhiteSpace(overlay) || !Directory.Exists(overlay))
         {
             return null;
         }
 
+        var normalizedOverlay = Path.GetFullPath(overlay);
         if (NormalizeRelativePath(relativePath) is not { } normalized)
         {
             return null;
@@ -74,8 +96,8 @@ internal sealed class GameFiles : IDisposable
             return null;
         }
 
-        var candidate = Path.GetFullPath(Path.Combine(overlay, Path.Combine(parts)));
-        if (!candidate.StartsWith(overlay + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        var candidate = Path.GetFullPath(Path.Combine(normalizedOverlay, Path.Combine(parts)));
+        if (!candidate.StartsWith(normalizedOverlay + Path.DirectorySeparatorChar, StringComparison.Ordinal))
         {
             return null;
         }
@@ -87,8 +109,8 @@ internal sealed class GameFiles : IDisposable
 
         // Case-insensitive match on Linux for mixed-case legacy world asset requests.
         var lowerParts = parts.Select(p => p.ToLowerInvariant()).ToArray();
-        var lowerCandidate = Path.GetFullPath(Path.Combine(overlay, Path.Combine(lowerParts)));
-        if (lowerCandidate.StartsWith(overlay + Path.DirectorySeparatorChar, StringComparison.Ordinal) && File.Exists(lowerCandidate))
+        var lowerCandidate = Path.GetFullPath(Path.Combine(normalizedOverlay, Path.Combine(lowerParts)));
+        if (lowerCandidate.StartsWith(normalizedOverlay + Path.DirectorySeparatorChar, StringComparison.Ordinal) && File.Exists(lowerCandidate))
         {
             return lowerCandidate;
         }

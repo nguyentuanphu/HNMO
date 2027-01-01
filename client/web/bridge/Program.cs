@@ -792,13 +792,8 @@ if (s9Files is not null)
     app.Lifetime.ApplicationStopping.Register(s9Files.Dispose);
 }
 
-var arenaFiles = new GameFiles(fullDataPath, app.Logger);
-arenaFiles.SetOverlayRoot(Path.Combine(dataParentDir, "save", "editor-overlay", "arena"));
-app.Lifetime.ApplicationStopping.Register(arenaFiles.Dispose);
-
-var classicFiles = new GameFiles(fullDataPath, app.Logger);
-classicFiles.SetOverlayRoot(Path.Combine(dataParentDir, "save", "editor-overlay", "classic"));
-app.Lifetime.ApplicationStopping.Register(classicFiles.Dispose);
+var arenaOverlayRoot = Path.Combine(dataParentDir, "save", "editor-overlay", "arena");
+var classicOverlayRoot = Path.Combine(dataParentDir, "save", "editor-overlay", "classic");
 var vendorRoot = Path.GetFullPath(Path.Combine(contentRoot, (HasArg("--HNMO:VendorPath") ? app.Configuration["HNMO:VendorPath"] : hostSettings?.VendorPath) ?? app.Configuration["HNMO:VendorPath"] ?? "../node_modules"));
 var allowedHosts = hostSettings?.RelayAllowedHosts ?? app.Configuration.GetSection("Relay:AllowedHosts").Get<string[]>() ?? ["127.0.0.1", "localhost"];
 var allowLoopback = hostSettings?.RelayAllowLoopback ?? app.Configuration.GetValue("Relay:AllowLoopback", true);
@@ -1357,23 +1352,40 @@ app.MapGet("/data/seasons.json", (HttpContext context) =>
 });
 app.MapGet("/data/s9/Interface/GFx/{fileName}", (HttpContext context, string fileName) =>
     S9InterfaceAssetEndpoint.HandleAsync(context, s9Files, fileName));
-app.MapGet("/data/arena/{**path}", async (HttpContext context, string path) =>
+async Task ServeBaseDataAsync(HttpContext context, string path)
 {
-    if (await arenaFiles.TryServeAsync(context, path).ConfigureAwait(false))
+    if (await TryServeWebDataAsync(context, path).ConfigureAwait(false) || await gameFiles.TryServeAsync(context, path).ConfigureAwait(false))
     {
         return;
     }
 
-    context.Response.StatusCode = StatusCodes.Status404NotFound;
+    // A map only Season 9 has, played by a Season 6.3 / Arena / Classic world: its files come from the Season 9 pack.
+    // Every file the base game has was answered above, so those worlds keep their own looks.
+    if (s9Files is not null && SeasonData.IsSeasonNineOnlyMapFile(path) && await s9Files.TryServeAsync(context, path).ConfigureAwait(false))
+    {
+        return;
+    }
+
+    await gameFiles.ServeAsync(context, path).ConfigureAwait(false);
+}
+
+app.MapGet("/data/arena/{**path}", async (HttpContext context, string path) =>
+{
+    if (await GameFiles.TryServeOverlayOnlyAsync(context, arenaOverlayRoot, path).ConfigureAwait(false))
+    {
+        return;
+    }
+
+    await ServeBaseDataAsync(context, path).ConfigureAwait(false);
 });
 app.MapGet("/data/classic/{**path}", async (HttpContext context, string path) =>
 {
-    if (await classicFiles.TryServeAsync(context, path).ConfigureAwait(false))
+    if (await GameFiles.TryServeOverlayOnlyAsync(context, classicOverlayRoot, path).ConfigureAwait(false))
     {
         return;
     }
 
-    context.Response.StatusCode = StatusCodes.Status404NotFound;
+    await ServeBaseDataAsync(context, path).ConfigureAwait(false);
 });
 app.MapGet("/data/s9/{**path}", async (HttpContext context, string path) =>
 {
@@ -1430,22 +1442,7 @@ app.MapGet("/data/s9/{**path}", async (HttpContext context, string path) =>
 
     await gameFiles.ServeAsync(context, path).ConfigureAwait(false);
 });
-app.MapGet("/data/{**path}", async (HttpContext context, string path) =>
-{
-    if (await TryServeWebDataAsync(context, path).ConfigureAwait(false) || await gameFiles.TryServeAsync(context, path).ConfigureAwait(false))
-    {
-        return;
-    }
-
-    // A map only Season 9 has, played by a Season 6.3 world: its files come from the Season 9 pack. Every file the
-    // base game has was answered above, so Season 6.3 keeps its own looks.
-    if (s9Files is not null && SeasonData.IsSeasonNineOnlyMapFile(path) && await s9Files.TryServeAsync(context, path).ConfigureAwait(false))
-    {
-        return;
-    }
-
-    await gameFiles.ServeAsync(context, path).ConfigureAwait(false);
-});
+app.MapGet("/data/{**path}", (HttpContext context, string path) => ServeBaseDataAsync(context, path));
 // The website's own requests need a world (accounts with their characters, market, guides): with a Shared Host they go to
 // the first season which is on, as without one. The web pages leave the season out for that one.
 portalOptions.PlayableApiBaseUrlResolver = HasArg("--Portal:ApiBaseUrl")
