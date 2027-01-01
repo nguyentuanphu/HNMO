@@ -1431,6 +1431,93 @@ public sealed class EventExtraPrizePart2Tests
             }
         }
     }
+
+    /// <summary>Verifies stopping between atomic token+ledger commit and delivery loses nothing and delivers once, and unknown commit outcome disconnects without saving.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task CherryBlossom_StopBetweenCommitAndDelivery_AndUnknownOutcome_AreSafeAsync()
+    {
+        var (gameContext, bless) = CreateGameWithBless();
+        var tokenDef = new BasicModel.ItemDefinition { Group = 14, Number = 90, Name = "Token", Width = 1, Height = 1, Durability = 255, IsActive = true };
+        gameContext.Configuration.Items.Add(tokenDef);
+
+        var cfg = new S6EventsConfiguration
+        {
+            Enabled = true,
+            CherryBlossomEnabled = true,
+            CherryBlossomExtraPrize = new ExtraEventPrize
+            {
+                Enabled = true,
+                Zen = 20_000,
+                Items = [new ExtraEventPrizeItem { Group = 14, Number = 13, Level = 0, Count = 1, ChancePercent = 100 }],
+            },
+            CherryBlossomTiers =
+            [
+                new S6ExchangeTier
+                {
+                    RequiredCount = 10,
+                    Rewards = [new S6ExchangeRewardEntry { Weight = 100, NameEn = "5k Zen", NameVi = "5k Zen", Zen = 5_000 }],
+                },
+            ],
+            FileName = Path.Combine(Path.GetTempPath(), $"hnmo-ep2-stop-{Guid.NewGuid():N}.json"),
+        };
+        try
+        {
+            gameContext.PlugInManager.RegisterPlugIn<IPeriodicTaskPlugIn, S6EventsPlugIn>();
+            gameContext.PlugInManager.ActivatePlugIn<S6EventsPlugIn>();
+            var plugIn = S6EventsPlugIn.Get(gameContext)!;
+            plugIn.Configuration = cfg;
+
+            // 1. Stop right after atomic commit (between taking tokens and paying rewards).
+            var player = await CreateAccountPlayerAsync(gameContext, "ex-stop", "ExStop").ConfigureAwait(false);
+            var token = player.PersistenceContext.CreateNew<Item>();
+            token.Definition = tokenDef;
+            token.Durability = 10;
+            Assert.That(await player.Inventory!.AddItemAsync(12, token).ConfigureAwait(false), Is.True);
+
+            S6EventsPlugIn.AfterExchangeCommitForTests = _ => throw new OperationCanceledException("Simulated stop after commit.");
+            Assert.ThrowsAsync<OperationCanceledException>(() => plugIn.HandleExchangeCommandAsync(player, isCherryBlossom: true, 10).AsTask());
+            S6EventsPlugIn.AfterExchangeCommitForTests = null;
+
+            // Tokens taken, nothing delivered yet, both owed rewards waiting in ledger.
+            Assert.That(player.Money, Is.Zero);
+            Assert.That(player.Inventory.Items.Count(i => i.Definition == bless), Is.Zero);
+            Assert.That(player.Inventory.Items.Any(i => i.Definition == tokenDef), Is.False);
+
+            // Simulate next login delivery: delivers both main + extra prize once, never twice.
+            var deliverMain = typeof(S6EventsPlugIn).GetMethod("DeliverWaitingGoodsAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            await ((ValueTask<HashSet<Guid>>)deliverMain.Invoke(plugIn, [player, cfg, false])!).ConfigureAwait(false);
+            await EventExtraPrizeService.DeliverWaitingAsync(player, announce: false).ConfigureAwait(false);
+            await ((ValueTask<HashSet<Guid>>)deliverMain.Invoke(plugIn, [player, cfg, false])!).ConfigureAwait(false);
+            await EventExtraPrizeService.DeliverWaitingAsync(player, announce: false).ConfigureAwait(false);
+
+            Assert.That(player.Money, Is.EqualTo(5_000 + 20_000));
+            Assert.That(player.Inventory.Items.Count(i => i.Definition == bless), Is.EqualTo(1));
+
+            // 2. Unknown commit outcome (null) disconnects without saving.
+            var unknownPlayer = await CreateAccountPlayerAsync(gameContext, "ex-unk", "ExUnk").ConfigureAwait(false);
+            var unkToken = unknownPlayer.PersistenceContext.CreateNew<Item>();
+            unkToken.Definition = tokenDef;
+            unkToken.Durability = 10;
+            Assert.That(await unknownPlayer.Inventory!.AddItemAsync(12, unkToken).ConfigureAwait(false), Is.True);
+
+            S6EventsPlugIn.CommitExchangeForTests = (_, _) => ValueTask.FromResult<AssetCommitStatus?>(null);
+            await plugIn.HandleExchangeCommandAsync(unknownPlayer, isCherryBlossom: true, 10).ConfigureAwait(false);
+            S6EventsPlugIn.CommitExchangeForTests = null;
+
+            Assert.That(unknownPlayer.SavesDisabled, Is.True);
+            Assert.That(unknownPlayer.Money, Is.Zero);
+        }
+        finally
+        {
+            S6EventsPlugIn.AfterExchangeCommitForTests = null;
+            S6EventsPlugIn.CommitExchangeForTests = null;
+            if (File.Exists(cfg.FileName))
+            {
+                File.Delete(cfg.FileName);
+            }
+        }
+    }
 }
 
 internal static class FindTheGmInvasionTestExtensions
