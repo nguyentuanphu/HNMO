@@ -853,6 +853,25 @@ public sealed class FunLuckyModeService
         this.SaveDailyCaps();
     }
 
+    /// <summary>Rolls back a reserved vault/chaos ritual daily count when adding to bag or saving fails cleanly.</summary>
+    /// <param name="playerKey">Player/account key.</param>
+    /// <param name="quantity">Number of slots to release.</param>
+    /// <param name="reservedDate">Host-local date captured before the save attempt, so midnight rollover never refunds the wrong day.</param>
+    public void ReleaseRitualCount(string playerKey, int quantity = 1, DateOnly? reservedDate = null)
+    {
+        if (quantity <= 0 || string.IsNullOrWhiteSpace(playerKey))
+        {
+            return;
+        }
+
+        var key = (playerKey.Trim().ToUpperInvariant(), reservedDate ?? GetSydneyDate(this._utcNow()));
+        lock (this._dailyCapLock)
+        {
+            this._dailyRitualCounts.AddOrUpdate(key, 0, (_, existing) => Math.Max(0, existing - quantity));
+            this.SaveDailyCaps();
+        }
+    }
+
     /// <summary>Rolls back a GM <c>/dup</c> daily count when adding to bag or saving fails.</summary>
     /// <param name="gmActorName">The GM actor name.</param>
     /// <param name="quantity">Quantity to roll back.</param>

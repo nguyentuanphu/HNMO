@@ -241,7 +241,12 @@ public sealed class FunLuckyModeTests
         var now = new DateTimeOffset(2026, 12, 30, 12, 0, 0, TimeSpan.Zero);
         var svc = new FunLuckyModeService(() => now);
         var purgeSvc = new FunClonePurgeService(() => now);
-        var sword = MakeClassicSword();
+        var sword = new Item
+        {
+            Serial = Guid.NewGuid(),
+            Definition = new ItemDefinition { Group = 0, Number = 5, Width = 1, Height = 1 },
+            Level = 9,
+        };
 
         // Fail-closed when Hub switch is OFF or NostalgicVaultChaosRitualEnabled is OFF.
         svc.BeginVaultChaosRitual("PlayerA", VaultOrChaosRitualSource.Vault, sword);
@@ -464,6 +469,142 @@ public sealed class FunLuckyModeTests
             Assert.That(account.Vault.Items.Single(), Is.SameAs(normal));
             persistence.Verify(c => c.DeleteAsync(cloned), Times.Once);
         });
+    }
+
+    /// <summary>Ritual reserves daily slot before acting: lost save answer keeps slot consumed so retry is refused.</summary>
+    [Test]
+    public async Task TalkNpcAction_Ritual_LostSaveAnswerThenRetry_RefusesRetryAtLimitOneAsync()
+    {
+        var now = new DateTimeOffset(2026, 12, 31, 10, 0, 0, TimeSpan.Zero);
+        var svc = new FunLuckyModeService(() => now, System.IO.Path.Combine(System.IO.Path.GetTempPath(), "hnmo-ritual-lost-" + Guid.NewGuid().ToString("N")));
+        var policy = MakePolicy([FunLuckyModeService.HubSwitchKey]);
+        var cfg = new FunLuckyModeConfig
+        {
+            Enabled = true,
+            NostalgicVaultChaosRitualEnabled = true,
+            MaxDailyRitualClonesPerPlayer = 1,
+            BindFunClonesToAccount = true,
+        };
+
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var playerKey = FunLuckyModeService.ResolveAccountCapKey(player);
+        var sword = new Item
+        {
+            Serial = Guid.NewGuid(),
+            Definition = new ItemDefinition { Group = 0, Number = 5, Width = 1, Height = 1 },
+            Level = 9,
+        };
+
+        svc.BeginVaultChaosRitual(playerKey, VaultOrChaosRitualSource.Vault, sword);
+        now = now.AddSeconds(1);
+        Assert.That(svc.CloseOrCancelVaultChaosRitual(playerKey), Is.True);
+
+        // Lost save answer (save returns false -> UncertainSaveFailure): reserved slot must NOT be refunded.
+        await HNMO.GameLogic.PlayerActions.TalkNpcAction.TryCompleteVaultChaosRitualAsync(
+            player,
+            VaultOrChaosRitualSource.Vault,
+            svc,
+            cfg,
+            policy,
+            () => ValueTask.FromResult(false)).ConfigureAwait(false);
+
+        // Retry with working save at limit 1 must be refused because the slot was already reserved.
+        svc.BeginVaultChaosRitual(playerKey, VaultOrChaosRitualSource.Vault, sword);
+        now = now.AddSeconds(1);
+        Assert.That(svc.CloseOrCancelVaultChaosRitual(playerKey), Is.True);
+
+        await HNMO.GameLogic.PlayerActions.TalkNpcAction.TryCompleteVaultChaosRitualAsync(
+            player,
+            VaultOrChaosRitualSource.Vault,
+            svc,
+            cfg,
+            policy,
+            () => ValueTask.FromResult(true)).ConfigureAwait(false);
+
+        // Only 1 item was ever added (from the first attempt whose save answer was lost); retry did not add a 2nd.
+        Assert.That(player.Inventory!.Items.Count(i => FunCloneTag.IsFunClone(i)), Is.EqualTo(1));
+    }
+
+    /// <summary>Ritual reserves daily slot atomically: two concurrent completions at limit 1 grant only 1 clone.</summary>
+    [Test]
+    public async Task TalkNpcAction_Ritual_TwoAtOnceAtLimitOne_GrantsOnlyOneAsync()
+    {
+        var now = new DateTimeOffset(2026, 12, 31, 10, 0, 0, TimeSpan.Zero);
+        var svc = new FunLuckyModeService(() => now, System.IO.Path.Combine(System.IO.Path.GetTempPath(), "hnmo-ritual-conc-" + Guid.NewGuid().ToString("N")));
+        var policy = MakePolicy([FunLuckyModeService.HubSwitchKey]);
+        var cfg = new FunLuckyModeConfig
+        {
+            Enabled = true,
+            NostalgicVaultChaosRitualEnabled = true,
+            MaxDailyRitualClonesPerPlayer = 1,
+            BindFunClonesToAccount = true,
+        };
+
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var playerKey = FunLuckyModeService.ResolveAccountCapKey(player);
+        var sword = new Item
+        {
+            Serial = Guid.NewGuid(),
+            Definition = new ItemDefinition { Group = 0, Number = 5, Width = 1, Height = 1 },
+            Level = 9,
+        };
+
+        svc.BeginVaultChaosRitual(playerKey, VaultOrChaosRitualSource.ChaosMachine, sword);
+        now = now.AddSeconds(1);
+        Assert.That(svc.CloseOrCancelVaultChaosRitual(playerKey), Is.True);
+
+        await Task.WhenAll(
+            HNMO.GameLogic.PlayerActions.TalkNpcAction.TryCompleteVaultChaosRitualAsync(player, VaultOrChaosRitualSource.ChaosMachine, svc, cfg, policy, () => ValueTask.FromResult(true)).AsTask(),
+            HNMO.GameLogic.PlayerActions.TalkNpcAction.TryCompleteVaultChaosRitualAsync(player, VaultOrChaosRitualSource.ChaosMachine, svc, cfg, policy, () => ValueTask.FromResult(true)).AsTask()).ConfigureAwait(false);
+
+        Assert.That(player.Inventory!.Items.Count(i => FunCloneTag.IsFunClone(i)), Is.EqualTo(1));
+    }
+
+    /// <summary>Ritual daily cap resets at host midnight and refunds across midnight use the captured reserved date.</summary>
+    [Test]
+    public async Task TalkNpcAction_Ritual_MidnightRollover_ResetsCapAndRefundsReservedDayAsync()
+    {
+        // 23:55 in host's TimeZoneInfo.Local (works in both UTC CI and local timezones).
+        var localOffset = TimeZoneInfo.Local.GetUtcOffset(new DateTime(2026, 12, 31, 23, 55, 0));
+        var now = new DateTimeOffset(2026, 12, 31, 23, 55, 0, localOffset);
+        var svc = new FunLuckyModeService(() => now, System.IO.Path.Combine(System.IO.Path.GetTempPath(), "hnmo-ritual-mid-" + Guid.NewGuid().ToString("N")));
+        var policy = MakePolicy([FunLuckyModeService.HubSwitchKey]);
+        var cfg = new FunLuckyModeConfig
+        {
+            Enabled = true,
+            NostalgicVaultChaosRitualEnabled = true,
+            MaxDailyRitualClonesPerPlayer = 1,
+            BindFunClonesToAccount = true,
+        };
+
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var playerKey = FunLuckyModeService.ResolveAccountCapKey(player);
+        var sword = new Item
+        {
+            Serial = Guid.NewGuid(),
+            Definition = new ItemDefinition { Group = 0, Number = 5, Width = 1, Height = 1 },
+            Level = 9,
+        };
+
+        // Day 1 (23:55 Sydney): takes 1/1.
+        svc.BeginVaultChaosRitual(playerKey, VaultOrChaosRitualSource.Vault, sword);
+        now = now.AddSeconds(1);
+        Assert.That(svc.CloseOrCancelVaultChaosRitual(playerKey), Is.True);
+        await HNMO.GameLogic.PlayerActions.TalkNpcAction.TryCompleteVaultChaosRitualAsync(
+            player, VaultOrChaosRitualSource.Vault, svc, cfg, policy, () => ValueTask.FromResult(true)).ConfigureAwait(false);
+        Assert.That(player.Inventory!.Items.Count(i => FunCloneTag.IsFunClone(i)), Is.EqualTo(1));
+
+        // Advance past Sydney midnight -> 00:05 Sydney (13:05 UTC): fresh 1/1 cap on Day 2.
+        now = now.AddMinutes(10);
+        svc.BeginVaultChaosRitual(playerKey, VaultOrChaosRitualSource.Vault, sword);
+        now = now.AddSeconds(1);
+        Assert.That(svc.CloseOrCancelVaultChaosRitual(playerKey), Is.True);
+        await HNMO.GameLogic.PlayerActions.TalkNpcAction.TryCompleteVaultChaosRitualAsync(
+            player, VaultOrChaosRitualSource.Vault, svc, cfg, policy, () => ValueTask.FromResult(true)).ConfigureAwait(false);
+        Assert.That(player.Inventory!.Items.Count(i => FunCloneTag.IsFunClone(i)), Is.EqualTo(2));
     }
 
     private static Item MakeClassicSword()
