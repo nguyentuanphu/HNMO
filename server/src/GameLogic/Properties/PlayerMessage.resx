@@ -1443,4 +1443,13 @@ Inventory Extensions: {18}</value>
   <data name="CharmWorksInInventory" xml:space="preserve">
     <value>{0} works while it is in your inventory. You don't need to use it.</value>
   </data>
+  <data name="WarpLevelRequirement" xml:space="preserve">
+    <value>You need to be level {0} to warp.</value>
+  </data>
+  <data name="WarpTargetNotInitialized" xml:space="preserve">
+    <value>You can't warp there right now.</value>
+  </data>
+  <data name="WarpZenRequirement" xml:space="preserve">
+    <value>You need {0} Zen to warp.</value>
+  </data>
 </root>

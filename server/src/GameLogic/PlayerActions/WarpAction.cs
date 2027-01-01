@@ -101,13 +101,13 @@ public class WarpAction
         var requirement = player.SelectedCharacter?.GetEffectiveMoveLevelRequirement(warpInfo.LevelRequirement);
         if (requirement > player.Attributes?[Stats.Level])
         {
-            errorMessage = $"You need to be level {requirement} in order to warp";
+            errorMessage = player.GetLocalizedMessage(nameof(Properties.PlayerMessage.WarpLevelRequirement), requirement);
             return false;
         }
 
         if (warpInfo.Gate?.Map is null)
         {
-            errorMessage = "The warp target is not initialized";
+            errorMessage = player.GetLocalizedMessage(nameof(Properties.PlayerMessage.WarpTargetNotInitialized));
             return false;
         }
 
@@ -121,7 +121,7 @@ public class WarpAction
         var costs = GetCosts(player, warpInfo);
         if (!player.TryRemoveMoney(costs))
         {
-            errorMessage = $"You need {costs} in order to warp";
+            errorMessage = player.GetLocalizedMessage(nameof(Properties.PlayerMessage.WarpZenRequirement), costs);
             return false;
         }
 

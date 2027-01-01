@@ -53,7 +53,10 @@ public sealed class RankingChatCommandPlugIn : IChatCommandPlugIn
         for (var i = 0; i < top5.Count; i++)
         {
             var e = top5[i];
-            await player.ShowBlueMessageAsync($"#{i + 1} {e.Name} — RS {e.Resets} | Lv {e.Level} (+ML {e.MasterLevel})").ConfigureAwait(false);
+            var line = isVi
+                ? $"#{i + 1} {e.Name} — Reset {e.Resets} | Cấp {e.Level} (+Master {e.MasterLevel})"
+                : $"#{i + 1} {e.Name} — Reset {e.Resets} | Level {e.Level} (+Master {e.MasterLevel})";
+            await player.ShowBlueMessageAsync(line).ConfigureAwait(false);
         }
     }
 }

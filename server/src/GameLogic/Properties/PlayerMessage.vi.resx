@@ -1334,4 +1334,13 @@ Mở rộng hành trang: {18}</value>
   <data name="CharmWorksInInventory" xml:space="preserve">
     <value>{0} có tác dụng khi nằm trong túi đồ. Bạn không cần bấm dùng.</value>
   </data>
+  <data name="WarpLevelRequirement" xml:space="preserve">
+    <value>Bạn cần đạt cấp {0} để dịch chuyển.</value>
+  </data>
+  <data name="WarpTargetNotInitialized" xml:space="preserve">
+    <value>Hiện chưa thể dịch chuyển tới nơi này.</value>
+  </data>
+  <data name="WarpZenRequirement" xml:space="preserve">
+    <value>Bạn cần {0} Zen để dịch chuyển.</value>
+  </data>
 </root>
