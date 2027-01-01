@@ -72,7 +72,7 @@ internal sealed class Batch59StoreSearchTests : GameContextTestBase
         });
     }
 
-    /// <summary>Queries outside 2..40 chars return localized EN/VI errors without scanning or consuming cooldown; 2s cooldown blocks rapid repeats via ManualClock.</summary>
+    /// <summary>Queries under 2 chars return localized EN/VI errors without scanning or consuming cooldown; queries over 40 chars are truncated to 40 and accepted; 2s cooldown blocks rapid repeats via ManualClock.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task SearchEnforcesQueryLengthAndTwoSecondCooldownAsync()
@@ -83,17 +83,14 @@ internal sealed class Batch59StoreSearchTests : GameContextTestBase
         var service = new PersonalStoreSearchService();
 
         var tooShort = await service.SearchAsync(buyer, "a").ConfigureAwait(false);
-        var tooLong = await service.SearchAsync(buyer, new string('x', 41)).ConfigureAwait(false);
         Assert.Multiple(() =>
         {
             Assert.That(tooShort.Ok, Is.False);
             Assert.That(tooShort.Error, Is.EqualTo("queryLength"));
-            Assert.That(tooShort.Message, Does.Contain("2").And.Contain("40"));
-            Assert.That(tooLong.Ok, Is.False);
-            Assert.That(tooLong.Error, Is.EqualTo("queryLength"));
+            Assert.That(tooShort.Message, Does.Contain("2"));
         });
 
-        // Invalid queries must NOT have consumed cooldown -> valid search immediately succeeds.
+        // Invalid too-short query must NOT have consumed cooldown -> valid search immediately succeeds.
         var first = await service.SearchAsync(buyer, "Sword").ConfigureAwait(false);
         Assert.That(first.Ok, Is.True);
 
@@ -107,10 +104,15 @@ internal sealed class Batch59StoreSearchTests : GameContextTestBase
             Assert.That(second.Message, Does.Contain("chờ"));
         });
 
-        // 2 seconds total elapsed -> succeeds again.
+        // 2 seconds total elapsed -> query longer than 40 chars is truncated to 40 and succeeds.
         clock.Advance(1000);
-        var third = await service.SearchAsync(buyer, "Sword").ConfigureAwait(false);
-        Assert.That(third.Ok, Is.True);
+        var truncatedQuery = await service.SearchAsync(buyer, "  " + new string('x', 45) + "  ").ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(truncatedQuery.Ok, Is.True);
+            Assert.That(truncatedQuery.Query, Is.EqualTo(new string('x', PersonalStoreSearchService.MaxQueryLength)));
+            Assert.That(truncatedQuery.Query, Has.Length.EqualTo(40));
+        });
     }
 
     /// <summary>Excludes closed stores, disconnected players, battle zones, mini-game entrance maps, unpriced items, and bound items, calling bound check only after name match.</summary>
@@ -247,6 +249,50 @@ internal sealed class Batch59StoreSearchTests : GameContextTestBase
         var npc = new NonPlayerCharacter(area, npcDef, player.CurrentMap!) { Position = player.Position };
 
         await new TalkNpcAction().TalkToNpcAsync(player, npc).ConfigureAwait(false);
+
+        Assert.That(views.LastStoreSearchJson, Is.Not.Null);
+        using var doc = JsonDocument.Parse(views.LastStoreSearchJson!);
+        Assert.Multiple(() =>
+        {
+            Assert.That(doc.RootElement.GetProperty("ok").GetBoolean(), Is.True);
+            Assert.That(doc.RootElement.GetProperty("total").GetInt32(), Is.Zero);
+            Assert.That(doc.RootElement.GetProperty("partial").GetBoolean(), Is.False);
+            Assert.That(doc.RootElement.GetProperty("truncated").GetBoolean(), Is.False);
+            Assert.That(doc.RootElement.GetProperty("entries").GetArrayLength(), Is.Zero);
+        });
+    }
+
+    /// <summary>Season 9 defaults its market bulletin board NPC to #651 (while other realms default to #547), and per-realm overrides resolve through cached FeaturePlugIns.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task SeasonNineBulletinBoardNpcDefaultsTo651AndOpensEmptyResultAsync()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(PersonalStoreSearchService.GetBulletinBoardNpcNumber(RealmKind.SeasonNine), Is.EqualTo(651));
+            Assert.That(PersonalStoreSearchService.GetBulletinBoardNpcNumber(RealmKind.SeasonSix), Is.EqualTo(547));
+            Assert.That(PersonalStoreSearchService.GetBulletinBoardNpcNumber(RealmKind.Arena), Is.EqualTo(547));
+            Assert.That(PersonalStoreSearchService.GetBulletinBoardNpcNumber(RealmKind.Classic), Is.EqualTo(547));
+        });
+
+        await using var context = this.CreateContext(RealmKind.SeasonNine);
+        var views = new CapturingPlayerViews();
+        var player = new Player(context, views);
+        views.Inner.Player = player;
+        await this.EnterAsyncIntoContext(context, player, "S9BoardVisitor").ConfigureAwait(false);
+
+        // #547 is NOT the Season 9 default bulletin board NPC.
+        var s6BoardDef = new Model.MonsterDefinition { Number = PersonalStoreSearchService.DefaultBulletinNpcNumber, Designation = "S6 Board", ObjectKind = NpcObjectKind.PassiveNpc };
+        var s6Area = new Model.MonsterSpawnArea { X1 = player.Position.X, X2 = player.Position.X, Y1 = player.Position.Y, Y2 = player.Position.Y };
+        var s6BoardNpc = new NonPlayerCharacter(s6Area, s6BoardDef, player.CurrentMap!) { Position = player.Position };
+        await new TalkNpcAction().TalkToNpcAsync(player, s6BoardNpc).ConfigureAwait(false);
+        Assert.That(views.LastStoreSearchJson, Is.Null);
+
+        // #651 opens the empty successful search result on Season 9.
+        var s9BoardDef = new Model.MonsterDefinition { Number = PersonalStoreSearchService.DefaultSeasonNineBulletinNpcNumber, Designation = "S9 Market Board", ObjectKind = NpcObjectKind.PassiveNpc };
+        var s9Area = new Model.MonsterSpawnArea { X1 = player.Position.X, X2 = player.Position.X, Y1 = player.Position.Y, Y2 = player.Position.Y };
+        var s9BoardNpc = new NonPlayerCharacter(s9Area, s9BoardDef, player.CurrentMap!) { Position = player.Position };
+        await new TalkNpcAction().TalkToNpcAsync(player, s9BoardNpc).ConfigureAwait(false);
 
         Assert.That(views.LastStoreSearchJson, Is.Not.Null);
         using var doc = JsonDocument.Parse(views.LastStoreSearchJson!);

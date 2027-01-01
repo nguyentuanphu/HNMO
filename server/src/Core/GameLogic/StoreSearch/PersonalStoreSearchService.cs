@@ -30,8 +30,11 @@ public sealed class PersonalStoreSearchService
     /// <summary>Maximum number of store items inspected per search.</summary>
     public const int MaxInspectedItems = 5_000;
 
-    /// <summary>Default market bulletin board NPC number.</summary>
+    /// <summary>Default market bulletin board NPC number for Season 6, Arena, and Classic.</summary>
     public const short DefaultBulletinNpcNumber = 547;
+
+    /// <summary>Default market bulletin board NPC number for Season 9.</summary>
+    public const short DefaultSeasonNineBulletinNpcNumber = 651;
 
     /// <summary>Per-player search cooldown duration.</summary>
     public static readonly TimeSpan Cooldown = TimeSpan.FromSeconds(2);
@@ -67,6 +70,36 @@ public sealed class PersonalStoreSearchService
         return JsonSerializer.Serialize(result, JsonOptions);
     }
 
+    /// <summary>Gets the default market bulletin board NPC number for the specified realm.</summary>
+    /// <param name="realm">The realm kind.</param>
+    /// <returns><c>651</c> for <see cref="RealmKind.SeasonNine"/>; otherwise <c>547</c>.</returns>
+    public static short GetBulletinBoardNpcNumber(RealmKind realm)
+        => realm == RealmKind.SeasonNine ? DefaultSeasonNineBulletinNpcNumber : DefaultBulletinNpcNumber;
+
+    /// <summary>Resolves the effective market bulletin board NPC number for <paramref name="gameContext"/> using the cached feature plug-in container.</summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <returns>The configured per-realm NPC number when set; otherwise <see cref="MarketConfiguration.MarketNpcNumber"/> on non-Season-9 realms or the realm default.</returns>
+    public static short GetBulletinBoardNpcNumber(IGameContext gameContext)
+    {
+        ArgumentNullException.ThrowIfNull(gameContext);
+        if (PlugIns.ItemMarket.MarketPlugIn.Find(gameContext)?.Configuration is { } config)
+        {
+            if (config.BulletinBoardNpcNumbers is { } perRealm
+                && perRealm.TryGetValue(gameContext.Realm, out var configured)
+                && configured > 0)
+            {
+                return configured;
+            }
+
+            if (gameContext.Realm != RealmKind.SeasonNine && config.MarketNpcNumber > 0)
+            {
+                return config.MarketNpcNumber;
+            }
+        }
+
+        return GetBulletinBoardNpcNumber(gameContext.Realm);
+    }
+
     /// <summary>Sends an empty successful search result to open the store search window when talking to the market bulletin board NPC.</summary>
     /// <param name="player">The player opening the bulletin board.</param>
     /// <returns>The task.</returns>
@@ -77,9 +110,9 @@ public sealed class PersonalStoreSearchService
         return player.InvokeViewPlugInAsync<IHnmoS9ServerFeaturesViewPlugIn>(v => v.ShowStoreSearchResultAsync(json));
     }
 
-    /// <summary>Cleans control characters and trims surrounding whitespace from raw search input.</summary>
+    /// <summary>Cleans control characters, trims surrounding whitespace, and truncates to <see cref="MaxQueryLength"/> characters.</summary>
     /// <param name="rawQuery">The raw input text.</param>
-    /// <returns>The cleaned trimmed query.</returns>
+    /// <returns>The cleaned query, at most <see cref="MaxQueryLength"/> characters long.</returns>
     public static string CleanQuery(string? rawQuery)
     {
         if (string.IsNullOrWhiteSpace(rawQuery))
@@ -118,7 +151,19 @@ public sealed class PersonalStoreSearchService
             prevSpace = false;
         }
 
-        return sb.ToString().Trim();
+        var cleaned = sb.ToString().Trim();
+        if (cleaned.Length > MaxQueryLength)
+        {
+            var cut = MaxQueryLength;
+            if (char.IsHighSurrogate(cleaned[cut - 1]))
+            {
+                cut--;
+            }
+
+            cleaned = cleaned[..cut].TrimEnd();
+        }
+
+        return cleaned;
     }
 
     /// <summary>Determines whether <paramref name="map"/> is restricted from store search (battle zones and mini-game entrance maps).</summary>
@@ -155,7 +200,7 @@ public sealed class PersonalStoreSearchService
         ArgumentNullException.ThrowIfNull(requester);
 
         var query = CleanQuery(rawQuery);
-        if (query.Length < MinQueryLength || query.Length > MaxQueryLength)
+        if (query.Length < MinQueryLength)
         {
             return new StoreSearchResult
             {
@@ -163,8 +208,8 @@ public sealed class PersonalStoreSearchService
                 Query = query,
                 Error = "queryLength",
                 Message = requester.GetText(
-                    $"Please enter between {MinQueryLength} and {MaxQueryLength} characters to search.",
-                    $"Vui lòng nhập từ {MinQueryLength} đến {MaxQueryLength} ký tự để tìm kiếm."),
+                    $"Please enter at least {MinQueryLength} characters to search.",
+                    $"Vui lòng nhập ít nhất {MinQueryLength} ký tự để tìm kiếm."),
             };
         }
 

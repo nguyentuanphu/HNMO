@@ -10,6 +10,7 @@ using HNMO.GameLogic.Bridge;
 using HNMO.GameLogic.Limits;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.Offline;
+using HNMO.GameLogic.PlugIns;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using Microsoft.Extensions.Logging;
@@ -29,6 +30,9 @@ public interface IGameContext
 
     /// <summary>Gets the plug-ins.</summary>
     PlugInManager PlugInManager { get; }
+
+    /// <summary>Gets the cached container of feature plug-ins, or <c>null</c> when the context does not provide one.</summary>
+    FeaturePlugInContainer? FeaturePlugIns => null;
 
     /// <summary>Gets the factory of the loggers.</summary>
     ILoggerFactory LoggerFactory { get; }

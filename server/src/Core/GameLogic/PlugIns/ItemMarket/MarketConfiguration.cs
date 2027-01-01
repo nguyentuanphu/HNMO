@@ -28,6 +28,10 @@ public sealed class MarketConfiguration
     public int MaxListingsPerAccount { get; set; } = 10;
     public int ExpiryHours { get; set; } = 168;
     public short MarketNpcNumber { get; set; } = 547;
+
+    /// <summary>Gets or sets optional per-realm market bulletin board NPC numbers. When absent for the running realm, Season 9 defaults to 651 and other realms use <see cref="MarketNpcNumber"/>.</summary>
+    public Dictionary<RealmKind, short> BulletinBoardNpcNumbers { get; set; } = [];
+
     public bool SafeZoneOnly { get; set; } = true;
 
     /// <summary>Gets or sets a value indicating whether the market is closing (refuses new listings, buys, and access fees while allowing cancels and claims).</summary>

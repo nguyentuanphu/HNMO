@@ -149,8 +149,7 @@ public class TalkNpcAction
 
         if (!args.HasBeenHandled)
         {
-            var boardNpcNumber = new FeaturePlugInContainer(player.GameContext.PlugInManager).GetPlugIn<PlugIns.ItemMarket.MarketPlugIn>()?.Configuration?.MarketNpcNumber
-                ?? StoreSearch.PersonalStoreSearchService.DefaultBulletinNpcNumber;
+            var boardNpcNumber = StoreSearch.PersonalStoreSearchService.GetBulletinBoardNpcNumber(player.GameContext);
             if (npc.Definition.Number == boardNpcNumber)
             {
                 await StoreSearch.PersonalStoreSearchService.OpenBulletinBoardAsync(player).ConfigureAwait(false);
