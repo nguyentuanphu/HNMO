@@ -1156,12 +1156,17 @@ public sealed class HumanLoopAutoPlayTests
         serverContext.SetupGet(c => c.FeaturePlugIns).Returns(gameContext.FeaturePlugIns);
         serverContext.SetupGet(c => c.LoggerFactory).Returns(gameContext.LoggerFactory);
         serverContext.SetupGet(c => c.PersistenceContextProvider).Returns(gameContext.PersistenceContextProvider);
+        serverContext.SetupGet(c => c.MiniGames).Returns(gameContext.MiniGames);
+        serverContext.SetupGet(c => c.OfflinePlayerManager).Returns(gameContext.OfflinePlayerManager);
+        serverContext.SetupGet(c => c.ServerTimeZone).Returns(gameContext.ServerTimeZone);
+        serverContext.Setup(c => c.GetMapAsync(It.IsAny<ushort>(), It.IsAny<bool>())).Returns((ushort id, bool c) => gameContext.GetMapAsync(id, c));
         var remote = new HNMO.GameServer.RemoteView.RemotePlayer(serverContext.Object, connection.Object, default)
         {
             Account = template.Account,
         };
         template.SelectedCharacter!.Id = Guid.NewGuid();
         await remote.SetSelectedCharacterAsync(template.SelectedCharacter).ConfigureAwait(false);
+        output.SetLength(0);
         return (remote, output);
     }
 
