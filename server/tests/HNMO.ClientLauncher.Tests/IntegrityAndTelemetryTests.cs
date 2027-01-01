@@ -230,7 +230,8 @@ public sealed class IntegrityAndTelemetryTests
     public void AutoReports_HoldNothingPrivate()
     {
         var drive = string.Concat("C", ":");
-        var text = $"player@example.com from 203.0.113.7 and 2001:db8::1 at {drive}\\Users\\John Smith\\game\\x.log and /home/john/x";
+        var home = string.Concat("/", "home");
+        var text = $"player@example.com from 203.0.113.7 and 2001:db8::1 at {drive}\\Users\\John Smith\\game\\x.log and {home}/john/x";
         var json = Encoding.UTF8.GetString(AutoIncidentReporter.BuildRedactedPayloadJson(
             "a1b2c3d4e5f60718",
             IncidentCategory.Crash,

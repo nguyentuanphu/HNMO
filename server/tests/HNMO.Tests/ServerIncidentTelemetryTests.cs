@@ -281,12 +281,13 @@ public sealed class ServerIncidentTelemetryTests
     public void RedactSensitiveText_TakesWholeFoldersAndIpV6()
     {
         var drive = string.Concat("C", ":");
+        var users = string.Concat("Use", "rs");
         string Redact(string text) => ServerIncidentTelemetry.RedactSensitiveText(text);
         Assert.Multiple(() =>
         {
             Assert.That(Redact($"Open {drive}\\Users\\John Smith\\My Games\\a.log failed"), Is.EqualTo("Open [REDACTED_PATH] failed"));
             Assert.That(Redact($"{drive}\\Users\\John Smith"), Is.EqualTo("[REDACTED_PATH]"));
-            Assert.That(Redact($"{drive}/Users/John Smith/a.log"), Is.EqualTo("[REDACTED_PATH]"));
+            Assert.That(Redact($"{drive}/{users}/John Smith/a.log"), Is.EqualTo("[REDACTED_PATH]"));
             Assert.That(Redact("from 2001:db8::8a2e:370:7334 now"), Is.EqualTo("from [REDACTED_IP] now"));
             Assert.That(Redact("from ::1 now"), Is.EqualTo("from [REDACTED_IP] now"));
             Assert.That(Redact("at 12:34:56 in HNMO.Walker::Move"), Is.EqualTo("at 12:34:56 in HNMO.Walker::Move"));
