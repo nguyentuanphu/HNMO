@@ -533,7 +533,7 @@ public class BotFeaturePlugIn : IFeaturePlugIn, IPeriodicTaskPlugIn, ISupportCus
         var generator = new BotGenerator(gameContext, logger);
         var partition = state.Partition = await BotServerPartition.CreateAsync(gameContext, configuration, logger).ConfigureAwait(false);
 
-        if (configuration.ResetBots && !partition.IsGenerator)
+        if (!partition.IsGenerator && (IsResetInProgress(HNMO.Interfaces.HnmoSeasonInstance.Current) || configuration.ResetBots))
         {
             if (IsResetInProgress(HNMO.Interfaces.HnmoSeasonInstance.Current) || await IsResetPendingAsync(gameContext, logger).ConfigureAwait(false))
             {
