@@ -213,6 +213,9 @@ namespace mu::ui::window
         // The settings the server sent, or the defaults (MainScene, on entering the game).
         void LoadSavedConfig(const MUHelper::ConfigData& config);
         void Reset();
+        void OnHnmoToggle(const Rml::String& key);
+        void OnRavenMode(int mode);
+        void OnSkillSubCon(int skillIndex, int subIdx);
         void SelectTab(int tabIndex);
         int ActiveTab() const { return m_activeTab; }
         void ApplyQuickPreset(int presetIndex);
@@ -228,7 +231,6 @@ namespace mu::ui::window
         void TriggerOfflineLeveling();
 
         void OnToggle(const Rml::String& key);
-        void OnSkillSubCon(int skillIndex, int subIdx);
         void OnButton(const Rml::String& key);
         void OnHnmoAction(const Rml::String& key);
         void OnSlotClick(int slot);

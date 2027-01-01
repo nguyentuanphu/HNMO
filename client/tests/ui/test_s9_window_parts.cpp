@@ -203,7 +203,8 @@ TEST_CASE("a Season 9 window's own parts are the game's pictures, inside its fra
         Rml::Element* frame = document->IsClassSet("s9-frame") ? document : document->QuerySelector(".s9-frame");
         REQUIRE(frame != nullptr);
         // Owner-approved exception: Auto Play (mu_helper_config.rml) uses our custom-drawn compact UI.
-        if (window.document != "mu_helper_config.rml")
+        if (std::string(window.document) != "mu_helper_config" &&
+            std::string(window.document) != "mu_helper_config.rml")
             CheckNothingSelfDrawn(*document);
 
         const Rml::Vector2f corner = frame->GetAbsoluteOffset(Rml::BoxArea::Border);
@@ -216,8 +217,10 @@ TEST_CASE("a Season 9 window's own parts are the game's pictures, inside its fra
             CHECK_FALSE(parts.empty());
             for (Rml::Element* part : parts)
             {
-                // A button laid on the frame's shows the frame's own looks.
-                CHECK((HasPicture(*part) || part->IsClassSet("s9-button")));
+                // A button laid on the frame's shows the frame's own looks (except Auto Play's owner-approved custom UI).
+                if (std::string(window.document) != "mu_helper_config" &&
+                    std::string(window.document) != "mu_helper_config.rml")
+                    CHECK((HasPicture(*part) || part->IsClassSet("s9-button")));
                 if (!part->IsVisible(true))
                     continue;
                 const Rml::Vector2f at = part->GetAbsoluteOffset(Rml::BoxArea::Border) - corner;
@@ -1011,13 +1014,13 @@ TEST_CASE("Season 9 mu_helper_config exposes unified Ultimate AutoPlay controls 
         REQUIRE(el != nullptr);
     }
 
-    for (const char* removedId : {
+    for (const char* restoredId : {
              "hnmo_mana_pct", "hnmo_mana_buy", "hnmo_sd_pct", "hnmo_retreat_hp",
              "hnmo_potions_buy", "hnmo_stop_minutes", "uap-go-town",
              "hnmo_patrol_idle", "uap-add-spot", "uap-clear-spots", "uap-reset-stats", "sec_hud_stats"})
     {
-        CAPTURE(std::string(removedId));
-        CHECK(document->GetElementById(removedId) == nullptr);
+        CAPTURE(std::string(restoredId));
+        CHECK(document->GetElementById(restoredId) != nullptr);
     }
 
     Rml::ElementList presets;

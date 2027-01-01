@@ -430,6 +430,35 @@ void CMuHelperConfigWindow::OnHnmoAction(const Rml::String& key)
     }
 }
 
+void CMuHelperConfigWindow::OnHnmoToggle(const Rml::String& key)
+{
+    auto& state = MUHelper::HnmoState();
+    const auto& pol = state.Policy();
+    auto& s = state.Settings();
+    auto flip = [](bool& value) { value = !value; };
+
+    if (key == "use_mana" && (!pol.enabled || pol.manaSdPotions.allowed)) flip(s.useManaPotion);
+    else if (key == "use_sd" && (!pol.enabled || pol.manaSdPotions.allowed)) flip(s.useSdPotion);
+    else if (key == "return_out_potions" && (!pol.enabled || pol.extrasTown.allowed)) flip(s.returnWhenOutOfPotions);
+    else if (key == "auto_deposit_jewels" && (!pol.enabled || pol.jewelDeposit.allowed)) flip(s.autoDepositJewels);
+    else if (key == "prioritize_rare" && (!pol.enabled || pol.targetPriority.allowed)) flip(s.prioritizeRareDrops);
+    else if (key == "return_bag_full" && (!pol.enabled || pol.extrasTown.allowed)) flip(s.returnWhenBagFull);
+    else if (key == "sell_junk" && (!pol.enabled || pol.extrasTown.allowed)) flip(s.sellJunk);
+    else if (key == "boss_focus" && (!pol.enabled || pol.bossFocus.allowed)) flip(s.bossFocus);
+    else if (key == "sparkle_guide" && (!pol.enabled || pol.sparkleGuide.allowed)) flip(s.sparkleGuide);
+    else if (key == "auto_return_death" && (!pol.enabled || pol.survival.allowed)) flip(s.autoReturnAfterDeath);
+    else if (key == "alert_death") flip(s.alertOnDeath);
+    else if (key == "alert_bag_full") flip(s.alertOnBagFull);
+    else if (key == "patrol_enabled" && (!pol.enabled || pol.patrol.allowed)) flip(s.patrolEnabled);
+}
+
+void CMuHelperConfigWindow::OnRavenMode(int mode)
+{
+    if (mode < 0 || mode > 2)
+        return;
+    UI::MuHelper::StagedConfig().iDarkRavenMode = mode;
+}
+
 void CMuHelperConfigWindow::SelectTab(int tabIndex)
 {
     BlurFocusedField();
@@ -1239,6 +1268,24 @@ void CMuHelperConfigWindow::BindRmlModel(Rml::DataModelConstructor& c, MuHelperC
         {
             if (args.size() == 1)
                 OnHnmoAction(args[0].Get<Rml::String>());
+        });
+    c.BindEventCallback("muhelper_hnmo_toggle",
+        [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
+        {
+            if (args.size() == 1)
+                OnHnmoToggle(args[0].Get<Rml::String>());
+        });
+    c.BindEventCallback("muhelper_skill_sub",
+        [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
+        {
+            if (args.size() == 2)
+                OnSkillSubCon(args[0].Get<int>(-1), args[1].Get<int>(-1));
+        });
+    c.BindEventCallback("muhelper_raven_mode",
+        [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
+        {
+            if (args.size() == 1)
+                OnRavenMode(args[0].Get<int>(-1));
         });
     c.BindEventCallback("muhelper_toggle",
         [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)

@@ -1864,6 +1864,11 @@ int CMyInventory::FindHealingItemIndex() const
     return FindItemIndexWithTagInUseOrder(Data::Items::ItemTag::HealingPotion);
 }
 
+int CMyInventory::FindShieldPotionItemIndex() const
+{
+    return FindItemIndexWithTagInUseOrder(Data::Items::ItemTag::ShieldPotion);
+}
+
 int CMyInventory::FindItemIndexWithTagInUseOrder(Data::Items::ItemTag tag) const
 {
     for (const int itemType : g_ItemDatabase.GetItemTypesWithTagInUseOrder(tag))

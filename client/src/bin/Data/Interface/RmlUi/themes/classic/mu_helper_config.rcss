@@ -136,7 +136,8 @@
 /* Body */
 #mhc_body.ap-pg {
 	position: relative;
-	min-height: calc(252px * var(--root-scale));
+	height: calc(265px * var(--root-scale));
+	overflow-y: auto;
 	padding: calc(6px * var(--root-scale)) calc(9px * var(--root-scale)) calc(5px * var(--root-scale)) calc(9px * var(--root-scale));
 	background-color: #141210;
 	box-sizing: border-box;
@@ -343,6 +344,13 @@
 .hnmo-label { flex: 1 1 auto; min-width: 0; padding-right: calc(8px * var(--root-scale)); }
 .hnmo-num { width: calc(30px * var(--root-scale)); height: calc(16px * var(--root-scale)); flex: 0 0 auto; box-sizing: border-box; background-color: #0b0a09; color: #ffffff; font-weight: bold; border: 1px #3a3f42; padding: calc(1px * var(--root-scale)) calc(4px * var(--root-scale)); font-size: calc(8px * var(--root-scale)); text-align: center; }
 .hnmo-hint { color: #d9cfbd; font-size: calc(6.5px * var(--root-scale)); }
-.hnmo-tier { color: #d9543f; font-weight: bold; text-align: center; }
+.hnmo-tier { color: #d9543f; font-weight: bold; text-align: left; }
 .hnmo-divider { height: 1px; background-color: #3a3f42; margin: 4px 0; }
-
+.mhc-inline-ctrl { display: flex; flex-direction: row; align-items: center; gap: calc(6px * var(--root-scale)); }
+.mhc-cond-bar { display: flex; flex-direction: row; flex-wrap: wrap; gap: calc(4px * var(--root-scale)); margin: calc(2px * var(--root-scale)) 0; }
+.mhc-radios { display: flex; flex-direction: row; flex-wrap: wrap; gap: calc(4px * var(--root-scale)); margin: calc(2px * var(--root-scale)) 0; }
+.mhc-mini-chip { padding: calc(2px * var(--root-scale)) calc(6px * var(--root-scale)); border: 1px #3a3f42; background-color: #1f2326; cursor: pointer; pointer-events: auto; }
+.mhc-mini-chip.active { border-color: #ffcb63; background-color: #3d3017; }
+.mhc-mini-chip .mh-text { font-size: calc(6.5px * var(--root-scale)); color: #ffffff; }
+.mhc-btn-row { display: flex; flex-direction: row; flex-wrap: wrap; gap: calc(6px * var(--root-scale)); margin: calc(3px * var(--root-scale)) 0; }
+.hnmo-stat-row { display: flex; flex-direction: row; align-items: center; justify-content: space-between; width: 100%; min-height: calc(16px * var(--root-scale)); }

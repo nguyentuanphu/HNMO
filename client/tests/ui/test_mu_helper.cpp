@@ -315,12 +315,13 @@ TEST_CASE("MuHelperConfigWindow gates Advanced tab on policy, hides dead control
     CHECK(tab3->IsClassSet("hidden"));
     CHECK(configDoc->GetElementById("tab_panel_ultimate")->IsClassSet("hidden"));
 
-    // 2. Dead controls without real actions are removed from Tab 4.
-    for (const char* removedId : {"uap-go-town", "uap-add-spot", "uap-clear-spots", "uap-reset-stats",
-                                  "sec_hud_stats", "hnmo_mana_pct", "hnmo_sd_pct", "hnmo_retreat_hp",
-                                  "hnmo_stop_minutes", "hnmo_patrol_idle", "hnmo_potions_buy"})
+    // 2. Restored HNMO controls and HUD stats section are present in mu_helper_config.rml.
+    for (const char* restoredId : {"uap-go-town", "uap-add-spot", "uap-clear-spots", "uap-reset-stats",
+                                   "sec_hud_stats", "hnmo_mana_pct", "hnmo_sd_pct", "hnmo_retreat_hp",
+                                   "hnmo_stop_minutes", "hnmo_patrol_idle", "hnmo_potions_buy"})
     {
-        CHECK(configDoc->GetElementById(removedId) == nullptr);
+        CAPTURE(std::string(restoredId));
+        CHECK(configDoc->GetElementById(restoredId) != nullptr);
     }
     CHECK(configDoc->GetElementById("uap-offlevel") != nullptr);
     CHECK(configDoc->GetElementById("uap_policy_notice") != nullptr);
@@ -538,7 +539,7 @@ TEST_CASE("Desktop mu_helper_config exposes unified 5-tab controls across legacy
         for (const char* id : kRemovedIds)
         {
             CAPTURE(std::string(id));
-            CHECK(doc->GetElementById(id) == nullptr);
+            CHECK(doc->GetElementById(id) != nullptr);
         }
 
         Rml::ElementList hiddenRows;
@@ -634,4 +635,63 @@ TEST_CASE("4 Quick Presets populate valid settings and obey Classic 0.97d combo 
     UI::MuHelper::StagedConfig() = previousStaged;
     MUHelper::g_MuHelper.Load(previousBot);
     MUHelper::HnmoState().Settings() = previousHnmo;
+}
+
+TEST_CASE("OnHnmoToggle and OnRavenMode toggle all 13 HNMO switches and raven mode on and off [ui][muhelper]")
+{
+    const MUHelper::ConfigData previousStaged = UI::MuHelper::StagedConfig();
+    const MUHelper::HnmoAutoPlaySettings previousHnmo = MUHelper::HnmoState().Settings();
+    const MUHelper::UltimateAutoPlayPolicy previousPolicy = MUHelper::HnmoState().Policy();
+
+    MUHelper::UltimateAutoPlayPolicy allowAll;
+    allowAll.enabled = true;
+    allowAll.isVip = true;
+    allowAll.vipLevel = 3;
+    allowAll.sparkleGuide.allowed = true;
+    allowAll.extrasTown.allowed = true;
+    allowAll.manaSdPotions.allowed = true;
+    allowAll.jewelDeposit.allowed = true;
+    allowAll.targetPriority.allowed = true;
+    allowAll.patrol.allowed = true;
+    allowAll.survival.allowed = true;
+    allowAll.bossFocus.allowed = true;
+    allowAll.presetsStats.allowed = true;
+    MUHelper::HnmoState().SetPolicyForTesting(allowAll);
+    MUHelper::HnmoState().Settings() = MUHelper::HnmoAutoPlaySettings{};
+
+    mu::ui::window::CMuHelperConfigWindow win;
+    const auto& s = MUHelper::HnmoState().Settings();
+    const char* keys[] = {
+        "use_mana", "use_sd", "return_out_potions", "auto_deposit_jewels",
+        "prioritize_rare", "return_bag_full", "sell_junk", "boss_focus",
+        "sparkle_guide", "auto_return_death", "alert_death", "alert_bag_full",
+        "patrol_enabled"
+    };
+    const bool* ptrs[] = {
+        &s.useManaPotion, &s.useSdPotion, &s.returnWhenOutOfPotions, &s.autoDepositJewels,
+        &s.prioritizeRareDrops, &s.returnWhenBagFull, &s.sellJunk, &s.bossFocus,
+        &s.sparkleGuide, &s.autoReturnAfterDeath, &s.alertOnDeath, &s.alertOnBagFull,
+        &s.patrolEnabled
+    };
+    for (size_t i = 0; i < std::size(keys); ++i)
+    {
+        CAPTURE(std::string(keys[i]));
+        CHECK_FALSE(*ptrs[i]);
+        win.OnHnmoToggle(keys[i]);
+        CHECK(*ptrs[i]);
+        win.OnHnmoToggle(keys[i]);
+        CHECK_FALSE(*ptrs[i]);
+    }
+
+    win.OnRavenMode(2);
+    CHECK(UI::MuHelper::StagedConfig().iDarkRavenMode == 2);
+    win.OnRavenMode(0);
+    CHECK(UI::MuHelper::StagedConfig().iDarkRavenMode == 0);
+
+    win.OnSkillSubCon(1, 2);
+    CHECK((UI::MuHelper::StagedConfig().aiSkillCondition[1] & MUHelper::ON_CONDITION) != 0);
+
+    MUHelper::HnmoState().SetPolicyForTesting(previousPolicy);
+    MUHelper::HnmoState().Settings() = previousHnmo;
+    UI::MuHelper::StagedConfig() = previousStaged;
 }

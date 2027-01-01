@@ -5,6 +5,7 @@
 #include "GameLogic/Automation/Pickup.h"
 #include "GameLogic/Automation/Skill.h"
 #include "GameLogic/Combat/SkillExecution.h"
+#include "GameLogic/Items/ItemCategories.h"
 #include "GameLogic/Items/ShopRestrictions.h"
 
 #include <thread>
@@ -16,6 +17,8 @@
 #include "Engine/Object/ZzzCharacter.h"
 #include "Engine/Object/ZzzInterface.h"
 #include "Engine/Object/PlayerActionState.h"
+#include "UI/Chat/MessageType.h"
+#include "UI/Core/WindowManager.h"
 #include "UI/Core/WindowSystem.h"
 #include "Core/Utilities/Log/muConsoleDebug.h"
 #include "Character/CharacterManager.h"
@@ -26,6 +29,7 @@
 #include "Scenes/SceneCore.h"
 
 #include "MuHelper.h"
+#include "MuHelperHnmoState.h"
 
 constexpr int MAX_ACTIONABLE_DISTANCE = 10;
 constexpr int DEFAULT_DURABILITY_THRESHOLD = 50;
@@ -141,6 +145,11 @@ namespace MUHelper
 
         m_bTimerActivatedBuffOngoing = false;
         m_bPetActivated = false;
+        m_bAlertedBagFull = false;
+        m_bAlertedDeath = false;
+        m_iPatrolIdleSeconds = 0;
+        m_patrolIndex = 0;
+        MUHelper::HnmoState().SetOnTrip(false, "");
 
         m_bActive = true;
 
@@ -186,8 +195,43 @@ namespace MUHelper
 
         m_now = now;
 
+        auto& hnmoState = MUHelper::HnmoState();
+        const auto& hnmo = hnmoState.Settings();
+
+        if (Hero->Dead > 0 || !Hero->Object.Live)
+        {
+            if (hnmo.alertOnDeath && !m_bAlertedDeath && g_pSystemLogBox != nullptr)
+            {
+                g_pSystemLogBox->AddText(L"[Auto Play] Character died.", mu::ui::window::TYPE_ERROR_MESSAGE);
+                m_bAlertedDeath = true;
+            }
+            if (hnmo.autoReturnAfterDeath)
+            {
+                m_bResumeAfterDeath = true;
+            }
+            return;
+        }
+        m_bAlertedDeath = false;
+        if (m_bResumeAfterDeath && !Hero->SafeZone)
+        {
+            m_bResumeAfterDeath = false;
+        }
+
+        if (hnmoState.OnTrip())
+        {
+            hnmoState.SetOnTrip(false, "In town");
+            TriggerTownReturn(L"Trip to town");
+            return;
+        }
+
         if (Hero->SafeZone)
         {
+            if (m_bResumeAfterDeath && hnmo.autoReturnAfterDeath)
+            {
+                if (GameLogic::Automation::WalkTo(m_posOriginal.x, m_posOriginal.y) == GameLogic::Automation::MoveResult::Arrived)
+                    m_bResumeAfterDeath = false;
+                return;
+            }
             g_ConsoleDebug->Write(MCD_NORMAL, L"[MU Helper] Entered safezone. Stopping.");
             TriggerStop();
             return;
@@ -199,7 +243,35 @@ namespace MUHelper
         {
             m_iSecondsElapsed++;
             m_iSecondsAway = bAway ? m_iSecondsAway + 1 : 0;
+            m_iPatrolIdleSeconds = (m_iCurrentTarget == -1 && m_iCurrentItem == MAX_ITEMS) ? (m_iPatrolIdleSeconds + 1) : 0;
             m_nextSecondAt += std::chrono::seconds(1);
+        }
+        hnmoState.Stats().elapsedMs = static_cast<uint64_t>(m_iSecondsElapsed) * 1000ULL;
+
+        if (hnmo.stopAfterMinutes > 0 && m_iSecondsElapsed >= hnmo.stopAfterMinutes * 60)
+        {
+            if (g_pSystemLogBox != nullptr)
+                g_pSystemLogBox->AddText(L"[Auto Play] Stop timer reached.", mu::ui::window::TYPE_SYSTEM_MESSAGE);
+            TriggerStop();
+            return;
+        }
+
+        if (g_pMyInventory != nullptr && g_pMyInventory->FindEmptySlot(1, 1) == -1)
+        {
+            if (hnmo.alertOnBagFull && !m_bAlertedBagFull && g_pSystemLogBox != nullptr)
+            {
+                g_pSystemLogBox->AddText(L"[Auto Play] Inventory is full.", mu::ui::window::TYPE_ERROR_MESSAGE);
+                m_bAlertedBagFull = true;
+            }
+            if (hnmo.returnWhenBagFull)
+            {
+                TriggerTownReturn(L"Inventory full");
+                return;
+            }
+        }
+        else
+        {
+            m_bAlertedBagFull = false;
         }
 
         Work();
@@ -248,6 +320,26 @@ namespace MUHelper
             }
 
             Attack();
+
+            if (m_iCurrentTarget == -1 && m_iCurrentItem == MAX_ITEMS)
+            {
+                const auto& hnmo = MUHelper::HnmoState().Settings();
+                if (hnmo.patrolEnabled && !hnmo.patrolSpots.empty())
+                {
+                    if (m_patrolIndex >= hnmo.patrolSpots.size())
+                        m_patrolIndex = 0;
+                    const auto& spot = hnmo.patrolSpots[m_patrolIndex];
+                    const int idleLimit = std::max(3, hnmo.patrolIdleSeconds);
+                    if (spot.map == gMapManager.WorldActive && m_iPatrolIdleSeconds >= idleLimit)
+                    {
+                        if (GameLogic::Automation::WalkTo(spot.x, spot.y) == GameLogic::Automation::MoveResult::Arrived)
+                        {
+                            m_patrolIndex = (m_patrolIndex + 1) % hnmo.patrolSpots.size();
+                            m_iPatrolIdleSeconds = 0;
+                        }
+                    }
+                }
+            }
 
             RepairEquipments();
         }
@@ -633,8 +725,19 @@ namespace MUHelper
 
     int CMuHelper::ConsumePotion()
     {
+        const auto& hnmo = MUHelper::HnmoState().Settings();
         int64_t iLife = CharacterAttribute->Life;
         int64_t iLifeMax = CharacterAttribute->LifeMax;
+
+        if (hnmo.retreatHpPercent > 0 && iLifeMax > 0 && iLife > 0)
+        {
+            const int64_t iLifePct = (iLife * 100 + iLifeMax - 1) / iLifeMax;
+            if (iLifePct <= hnmo.retreatHpPercent)
+            {
+                TriggerTownReturn(L"Low HP retreat");
+                return 0;
+            }
+        }
 
         if (m_config.bUseHealPotion && iLifeMax > 0 && iLife > 0)
         {
@@ -645,6 +748,46 @@ namespace MUHelper
                 if (iPotionIndex != -1)
                 {
                     SendRequestUse(iPotionIndex, 0);
+                }
+                else if (hnmo.returnWhenOutOfPotions)
+                {
+                    TriggerTownReturn(L"Out of HP potions");
+                    return 0;
+                }
+            }
+        }
+
+        if (hnmo.useManaPotion && hnmo.manaThreshold > 0 && CharacterAttribute->ManaMax > 0 && CharacterAttribute->Mana > 0)
+        {
+            const int64_t iMana = CharacterAttribute->Mana;
+            const int64_t iManaMax = CharacterAttribute->ManaMax;
+            const int64_t iManaPct = (iMana * 100 + iManaMax - 1) / iManaMax;
+            if (iManaPct <= hnmo.manaThreshold)
+            {
+                const int iManaIndex = (g_pMyInventory != nullptr) ? g_pMyInventory->FindManaItemIndex() : -1;
+                if (iManaIndex != -1)
+                {
+                    SendRequestUse(iManaIndex, 0);
+                }
+                else if (hnmo.returnWhenOutOfPotions)
+                {
+                    TriggerTownReturn(L"Out of Mana potions");
+                    return 0;
+                }
+            }
+        }
+
+        if (hnmo.useSdPotion && hnmo.sdThreshold > 0 && CharacterAttribute->ShieldMax > 0 && CharacterAttribute->Shield > 0)
+        {
+            const int64_t iSd = CharacterAttribute->Shield;
+            const int64_t iSdMax = CharacterAttribute->ShieldMax;
+            const int64_t iSdPct = (iSd * 100 + iSdMax - 1) / iSdMax;
+            if (iSdPct <= hnmo.sdThreshold)
+            {
+                const int iSdIndex = (g_pMyInventory != nullptr) ? g_pMyInventory->FindShieldPotionItemIndex() : -1;
+                if (iSdIndex != -1)
+                {
+                    SendRequestUse(iSdIndex, 0);
                 }
             }
         }
@@ -822,7 +965,11 @@ namespace MUHelper
         {
             const auto* target = FindCharacterByKey(m_iCurrentTarget);
             if (target == nullptr || !target->Object.Live || target->Dead > 0)
+            {
+                if (target != nullptr)
+                    ++MUHelper::HnmoState().Stats().kills;
                 DeleteTarget(m_iCurrentTarget);
+            }
             else if (IsWithinHuntingRange(m_iCurrentTarget))
             {
                 // A target which is still far and healthy gives way to a monster right next to the hero.
@@ -841,8 +988,83 @@ namespace MUHelper
         if (m_config.bLongRangeCounterAttack)
             m_iCurrentTarget = GetFarthestAttackingTarget();
         if (m_iCurrentTarget == -1)
-            m_iCurrentTarget = GetNearestTarget();
+        {
+            const auto& hnmo = MUHelper::HnmoState().Settings();
+            if (hnmo.bossFocus || hnmo.targetPriority != MUHelper::TargetPriority::Nearest)
+                m_iCurrentTarget = SelectPrioritizedTarget();
+            else
+                m_iCurrentTarget = GetNearestTarget();
+        }
         return m_iCurrentTarget != -1;
+    }
+
+    int CMuHelper::SelectPrioritizedTarget()
+    {
+        const auto& hnmo = MUHelper::HnmoState().Settings();
+        int bestId = -1;
+        int bestScore = INT_MAX;
+        std::set<int> setTargets;
+        {
+            _targetsLock.lock();
+            setTargets = m_setTargets;
+            _targetsLock.unlock();
+        }
+
+        for (const int& iMonsterId : setTargets)
+        {
+            const int iIndex = FindCharacterIndex(iMonsterId);
+            if (iIndex < 0 || iIndex >= MAX_CHARACTERS_CLIENT)
+                continue;
+            CHARACTER* pTarget = &CharactersClient[iIndex];
+            if (!IsMonster(pTarget) || IsTargetCoolingDown(iMonsterId))
+                continue;
+
+            const int iDistance = ComputeDistanceFromTarget(pTarget);
+            if (iDistance > m_iHuntingDistance)
+                continue;
+
+            int score = iDistance * 10;
+            if (hnmo.bossFocus && pTarget->Level >= 80)
+                score -= 10000;
+            if (hnmo.targetPriority == MUHelper::TargetPriority::AggroFirst &&
+                m_setTargetsAttacking.contains(iMonsterId))
+                score -= 5000;
+            else if (hnmo.targetPriority == MUHelper::TargetPriority::LowestHp &&
+                     pTarget->HealthStatus >= 0.f)
+                score = static_cast<int>(pTarget->HealthStatus * 1000.f) + iDistance;
+
+            if (score < bestScore)
+            {
+                bestScore = score;
+                bestId = iMonsterId;
+            }
+        }
+        return bestId;
+    }
+
+    bool CMuHelper::IsRareDropItem(const ITEM* item) const
+    {
+        if (item == nullptr)
+            return false;
+        return (item->ExcellentFlags != 0) || (item->AncientDiscriminator != 0) ||
+               GameLogic::Items::IsJewelItem(item);
+    }
+
+    void CMuHelper::TriggerTownReturn(const wchar_t* reason)
+    {
+        if (g_pSystemLogBox != nullptr && reason != nullptr)
+        {
+            std::wstring msg = L"[Auto Play] ";
+            msg += reason;
+            msg += L" — returning to town.";
+            g_pSystemLogBox->AddText(msg.c_str(), mu::ui::window::TYPE_SYSTEM_MESSAGE);
+        }
+        if (Hero != nullptr && SocketClient != nullptr)
+        {
+            const std::u16string heroU16(reinterpret_cast<const char16_t*>(Hero->ID));
+            SocketClient->ToGameServer()->SendPublicChatMessage(heroU16.c_str(), u"/move lorencia");
+        }
+        TriggerStop();
     }
 
     int CMuHelper::Attack()
@@ -1140,6 +1362,9 @@ namespace MUHelper
             _itemsLock.unlock();
         }
 
+        const bool prioritizeRare = MUHelper::HnmoState().Settings().prioritizeRareDrops;
+        bool bestIsRare = false;
+
         for (const int& iItemId : setItems)
         {
             if (!ShouldObtainItem(iItemId, m_now))
@@ -1147,14 +1372,24 @@ namespace MUHelper
                 continue;
             }
 
+            const bool isRare = prioritizeRare && IsRareDropItem(&Items[iItemId].Item);
             int iItemX = (int)(Items[iItemId].Object.Position[0] / TERRAIN_SCALE);
             int iItemY = (int)(Items[iItemId].Object.Position[1] / TERRAIN_SCALE);
 
             int iDistance = ComputeDistanceBetween({ Hero->PositionX, Hero->PositionY }, { iItemX, iItemY });
-            if (iDistance <= iMinDistance)
+            if (iDistance <= m_config.iObtainingRange)
             {
-                iMinDistance = iDistance;
-                iClosestItemId = iItemId;
+                if (isRare && !bestIsRare)
+                {
+                    bestIsRare = true;
+                    iMinDistance = iDistance;
+                    iClosestItemId = iItemId;
+                }
+                else if (isRare == bestIsRare && iDistance < iMinDistance)
+                {
+                    iMinDistance = iDistance;
+                    iClosestItemId = iItemId;
+                }
             }
         }
 

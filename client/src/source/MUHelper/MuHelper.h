@@ -125,7 +125,16 @@ private:
     GameLogic::Automation::AttackSkillRotation m_attackSkills;
     bool IsLowHealthForLooting() const;
     bool SelectAttackTarget();
+    int SelectPrioritizedTarget();
+    bool IsRareDropItem(const ITEM* item) const;
+    void TriggerTownReturn(const wchar_t* reason);
     GameLogic::Automation::SkillResult CastSkill(ActionSkillType skill, bool targetRequired, int target);
+
+    bool m_bAlertedBagFull = false;
+    bool m_bAlertedDeath = false;
+    bool m_bResumeAfterDeath = false;
+    int m_iPatrolIdleSeconds = 0;
+    std::size_t m_patrolIndex = 0;
 
 public:
     ActionSkillType GetCurrentSkill() const
