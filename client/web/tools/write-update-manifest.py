@@ -67,7 +67,8 @@ def list_files(folder: str) -> list[dict]:
         if rel_root == '.':
             dirs[:] = [d for d in dirs if d not in SKIP_TOP and d != 'app.prev' and not d.startswith('app.failed-')]
         elif rel_root == 'data':
-            dirs[:] = [d for d in dirs if d.lower() not in SKIP_DATA_SUBDIRS]
+            dirs[:] = [d for d in dirs if d.lower() == 'packs']
+            continue
         dirs.sort()
         for name in sorted(names):
             rel = os.path.normpath(os.path.join(rel_root, name)).replace(os.sep, '/')
